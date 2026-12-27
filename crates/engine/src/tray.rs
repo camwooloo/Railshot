@@ -11,33 +11,26 @@ pub enum TrayEvent {
     Quit,
 }
 
-const SIDE: u32 = 32;
+/// The number of the icon that `build.rs` puts into the program.
+#[cfg(windows)]
+const ICON: u16 = 1;
 
-/// A glowing crystal on dark stone, painted in code.
-fn picture() -> Vec<u8> {
-    let middle = (SIDE as f32 - 1.0) / 2.0;
-    let mut rgba = Vec::with_capacity((SIDE * SIDE * 4) as usize);
-    for y in 0..SIDE {
-        for x in 0..SIDE {
-            let (dx, dy) = ((x as f32 - middle).abs(), (y as f32 - middle).abs());
-            let corner = ((dx - 9.0).max(0.0).powi(2) + (dy - 9.0).max(0.0).powi(2)).sqrt();
-            let plate = (7.0 - corner).clamp(0.0, 1.0);
-            let crystal = dx / 7.5 + dy / 12.5;
-            let glow = ((1.0 - crystal) * 6.0).clamp(0.0, 1.0);
-            let heart = (1.0 - crystal * 1.7).clamp(0.0, 1.0);
-            let mix = |stone: f32, ember: f32, hot: f32| {
-                let c = ember + (hot - ember) * heart;
-                (stone + (c - stone) * glow) as u8
-            };
-            rgba.extend([mix(26.0, 255.0, 255.0), mix(24.0, 90.0, 225.0), mix(28.0, 16.0, 160.0), (plate * 255.0) as u8]);
-        }
-    }
-    rgba
+/// The icons for the title bar and the taskbar. Each size has its own drawing, so none is scaled here.
+#[cfg(windows)]
+pub fn dress(window: &winit::window::Window) {
+    use winit::platform::windows::{IconExtWindows, WindowExtWindows};
+    use winit::window::Icon;
+    let scale = window.scale_factor();
+    let icon = |side: f64| {
+        let side = (side * scale).round() as u32;
+        Icon::from_resource(ICON, Some(winit::dpi::PhysicalSize::new(side, side))).ok()
+    };
+    window.set_window_icon(icon(16.0));
+    window.set_taskbar_icon(icon(32.0));
 }
 
-pub fn window_icon() -> Option<winit::window::Icon> {
-    winit::window::Icon::from_rgba(picture(), SIDE, SIDE).ok()
-}
+#[cfg(not(windows))]
+pub fn dress(_: &winit::window::Window) {}
 
 #[cfg(windows)]
 pub struct Tray(#[expect(dead_code, reason = "the icon goes away when this is dropped")] tray_icon::TrayIcon);
@@ -45,7 +38,7 @@ pub struct Tray(#[expect(dead_code, reason = "the icon goes away when this is dr
 #[cfg(windows)]
 impl Tray {
     /// Must be called on the thread that runs the event loop.
-    pub fn new(proxy: EventLoopProxy<Wake>) -> Result<Self, String> {
+    pub fn new(proxy: EventLoopProxy<Wake>, scale: f64) -> Result<Self, String> {
         use tray_icon::menu::{Menu, MenuEvent, MenuItem};
         use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
@@ -57,7 +50,8 @@ impl Tray {
             menu.append(&item).map_err(|e| e.to_string())?;
             known.push((item.id().clone(), event));
         }
-        let icon = Icon::from_rgba(picture(), SIDE, SIDE).map_err(|e| e.to_string())?;
+        let side = (16.0 * scale).round() as u32;
+        let icon = Icon::from_resource(ICON, Some((side, side))).map_err(|e| e.to_string())?;
         let tray = TrayIconBuilder::new()
             .with_icon(icon)
             .with_tooltip("Railshot is running for an AI tool. Click to open it")
@@ -85,7 +79,7 @@ pub struct Tray;
 
 #[cfg(not(windows))]
 impl Tray {
-    pub fn new(_: EventLoopProxy<Wake>) -> Result<Self, String> {
+    pub fn new(_: EventLoopProxy<Wake>, _: f64) -> Result<Self, String> {
         Err("there is no tray icon on this system yet".into())
     }
 }

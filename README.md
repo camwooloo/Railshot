@@ -1,4 +1,9 @@
-# Railshot
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/logo-on-dark.svg">
+    <img src="assets/logo/logo-on-light.svg" alt="Railshot" width="440">
+  </picture>
+</h1>
 
 A game engine in Rust for all kinds of games, with its own renderer and visual editor. It runs on Windows.
 **Very high frame rates come first.** AI tools can work in the editor too, over [MCP](https://modelcontextprotocol.io).

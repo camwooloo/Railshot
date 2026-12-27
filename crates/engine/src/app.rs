@@ -163,15 +163,15 @@ impl Engine {
         let attributes = Window::default_attributes()
             .with_title("Railshot")
             .with_inner_size(PhysicalSize::new(args.size.0, args.size.1))
-            .with_window_icon(tray::window_icon())
             .with_visible(!args.background)
             .with_active(!args.no_focus && !args.background)
             .with_fullscreen((args.fullscreen && !args.background).then_some(Fullscreen::Borderless(None)));
         let window = Arc::new(el.create_window(attributes).map_err(|e| e.to_string())?);
+        tray::dress(&window);
         let mut renderer = Renderer::new(window.clone(), args.render)?;
         renderer.set_offscreen(args.background);
         // Without the icon the engine still works, and AI tools can still close it.
-        let tray = args.background.then(|| Tray::new(proxy.clone())).and_then(|t| t.map_err(|e| eprintln!("no tray icon: {e}")).ok());
+        let tray = args.background.then(|| Tray::new(proxy.clone(), window.scale_factor())).and_then(|t| t.map_err(|e| eprintln!("no tray icon: {e}")).ok());
         let ctx = egui::Context::default();
         editor::dress(&ctx);
         let egui = egui_winit::State::new(ctx.clone(), ctx.viewport_id(), &window, None, None, Some(8192));
