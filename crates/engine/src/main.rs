@@ -11,6 +11,7 @@ mod play;
 mod remote;
 mod render;
 mod scene;
+mod tray;
 
 use std::path::PathBuf;
 
@@ -26,6 +27,7 @@ railshot [options]
   --latency N         frames that may wait in line: 1 to 3, 2 is the default
   --bench SECONDS     fly a fixed route, save a report and close
   --mute              no sound
+  --background        no window and no sound, only an icon in the system tray to open it
   --no-focus          don't take the keyboard from the program in front
   --root FOLDER       the project folder, when started from somewhere else";
 
@@ -37,6 +39,7 @@ pub struct Args {
     pub fullscreen: bool,
     pub mute: bool,
     pub no_focus: bool,
+    pub background: bool,
     pub bench: Option<f32>,
     pub render: render::Options,
 }
@@ -50,6 +53,7 @@ fn args() -> Result<Args, String> {
         fullscreen: false,
         mute: false,
         no_focus: false,
+        background: false,
         bench: None,
         render: render::Options::default(),
     };
@@ -79,6 +83,7 @@ fn args() -> Result<Args, String> {
             "--latency" => a.render.latency = number(value()?)?.clamp(1, 3),
             "--bench" => a.bench = Some(value()?.parse::<f32>().map_err(|e| e.to_string())?.clamp(1.0, 120.0)),
             "--mute" => a.mute = true,
+            "--background" => a.background = true,
             "--no-focus" => a.no_focus = true,
             "--root" => root = Some(PathBuf::from(value()?)),
             "--help" | "-h" => {

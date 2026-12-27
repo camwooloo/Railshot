@@ -31,6 +31,7 @@ cargo build --profile fast             # quicker build while working
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
 | `assets.rs` | 3D Builds and STL import, style guide colours |
 | `app.rs` | Window, input, benchmark, answers to AI tools |
+| `tray.rs` | The system tray icon, for when AI tools use the engine without a window |
 | `remote.rs` | The local control link that the MCP server uses |
 | `crates/mcp` | The MCP server |
 | `scenes/`, `models/`, `reports/` | Levels, imported models, benchmark reports |
@@ -40,7 +41,8 @@ cargo build --profile fast             # quicker build while working
 The `railshot` server in `.mcp.json` gives the tools. Start with `start_engine`, look with `get_scene` and
 `take_screenshot`, change things with `change_scene`, and check with another screenshot.
 `walk` tests whether a level can be walked through. Nothing is kept until `save_scene`.
-Someone may be using the computer, so leave `take_focus` off unless asked.
+The engine then runs without a window or sound, so it never interrupts the person at the computer. They can open
+it from its system tray icon. Never start it from the command line for your own checks without `--background`.
 
 ## Rules for speed
 

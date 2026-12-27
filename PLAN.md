@@ -45,6 +45,8 @@ engine over MCP. The engine never needs to sign in to claude.ai.
 3D Builds does not make weapons, not even as props or replicas. Weapon models for the game
 need their own path: built in the engine, or imported from other modelling tools.
 
+AI tools use the engine without a window or sound. Only a person can open it, from the system tray.
+
 ## Steps
 
 1. **First version:** one lit room to walk in, FPS counter, editor with select and move,

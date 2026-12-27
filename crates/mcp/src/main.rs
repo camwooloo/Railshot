@@ -24,6 +24,8 @@ Units are metres and degrees. Y is up. A yaw of 0 looks towards -Z, and 90 looks
 A position is the centre of an object. Use stand_on to put its underside at a height instead.
 Make related changes in one change_scene call: it is one undo step, and nothing changes if any part fails.
 Look at the result with take_screenshot. Changes stay in memory until save_scene.
+The engine runs without a window. To look for themselves, the person clicks its icon in the system tray.
+Call close_engine when the work is done, unless the person has the window open.
 A person may be using the engine at the same time, so keep to what was asked, and undo rather than clear.";
 
 const OBJECT: &str = "\
@@ -51,18 +53,16 @@ fn tools() -> Vec<Tool> {
     vec![
         tool(
             "start_engine",
-            "Open the engine window. Does nothing if it is already open.".into(),
+            "Start the engine in the background: no window and no sound, so it never interrupts the person. Every tool works without a window. A person who wants to look clicks the Railshot icon in the system tray; you can't open the window for them. Does nothing if the engine is already running.".into(),
             json!({
                 "mode": { "type": "string", "enum": ["edit", "play"], "description": "edit (default) or play" },
                 "scene": text("A scene to open, by name. The first room if left out"),
-                "width": { "type": "integer" }, "height": { "type": "integer" },
-                "fullscreen": flag("Fill the screen"),
-                "take_focus": flag("Bring the window to the front. Off by default, so as not to interrupt the person"),
+                "width": { "type": "integer", "description": "Of the picture, 1600 if left out" }, "height": { "type": "integer", "description": "900 if left out" },
             }),
             &[],
             false,
         ),
-        tool("close_engine", "Close the engine window. Refused while there are unsaved changes.".into(),
+        tool("close_engine", "Close the engine. Refused while there are unsaved changes.".into(),
             json!({ "discard_changes": flag("Close even so. Only when the person agrees") }), &[], false),
         tool("get_status", "What the engine is doing: mode, open scene, unsaved changes, player, camera, models and elements.".into(), json!({}), &[], true),
         tool("get_scene", "List the objects in the open scene with its settings.".into(),
@@ -111,8 +111,8 @@ fn tools() -> Vec<Tool> {
         tool("take_screenshot", "A picture of what the engine shows now.".into(),
             json!({ "with_interface": flag("With the editor's panels or the FPS counter"), "full_size": flag("Not reduced to 1600 pixels wide"),
                 "save_as": text("Also save it as reports/NAME.png") }), &[], true),
-        tool("get_performance", "Live numbers: FPS, 1% low, frame times, processor and graphics card time, draw calls. The editor is limited to 240 FPS, and to 60 in the background, so use run_benchmark to measure speed.".into(), json!({}), &[], true),
-        tool("run_benchmark", "Fly a fixed route at full speed, and save a report in reports/. The window must be visible. Compare reports only with the same size, build and settings.".into(),
+        tool("get_performance", "Live numbers: FPS, 1% low, frame times, processor and graphics card time, draw calls. Without a window almost nothing is drawn, so use run_benchmark to measure speed.".into(), json!({}), &[], true),
+        tool("run_benchmark", "Fly a fixed route at full speed, and save a report in reports/. Works without a window; frames are then drawn but not shown, so compare those reports only with each other. Also compare only the same size, build and settings.".into(),
             json!({ "seconds": number("1 to 60, 8 if left out") }), &[], false),
         tool("list_models", "Imported models with their real size and triangle count.".into(), json!({}), &[], true),
         tool("import_model", "Bring a model file from this computer into the project: a 3D Builds export in the 'built 1' JSON format (keeps parts, colours, materials and size) or an .stl file. An older model with the same name is replaced. Then place it with change_scene.".into(),
@@ -171,12 +171,8 @@ fn start(root: &Path, args: &Value) -> Result<Value, String> {
     if let (Some(w), Some(h)) = (args["width"].as_u64(), args["height"].as_u64()) {
         c.args(["--size", &format!("{w}x{h}")]);
     }
-    if args["fullscreen"] == true {
-        c.arg("--fullscreen");
-    }
-    if args["take_focus"] != true {
-        c.arg("--no-focus");
-    }
+    // Never in the way of the person at the computer. They can open the window from the tray.
+    c.arg("--background");
     // Standard output belongs to MCP, so the engine must not write to it.
     c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     #[cfg(windows)]

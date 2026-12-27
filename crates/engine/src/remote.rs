@@ -5,6 +5,7 @@
 //! Each line is one request `{"token", "command", "args"}` and gets one line back:
 //! `{"ok": true, "result"}` or `{"ok": false, "error"}`.
 
+use crate::app::Wake;
 use serde_json::{Value, json};
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -40,7 +41,7 @@ impl Drop for Link {
     }
 }
 
-pub fn listen(root: &Path, proxy: EventLoopProxy<Request>) -> Result<Link, String> {
+pub fn listen(root: &Path, proxy: EventLoopProxy<Wake>) -> Result<Link, String> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     // Every RandomState starts from the operating system's random numbers.
@@ -61,7 +62,7 @@ pub fn listen(root: &Path, proxy: EventLoopProxy<Request>) -> Result<Link, Strin
     Ok(Link(file))
 }
 
-fn serve(stream: TcpStream, token: &str, proxy: &EventLoopProxy<Request>) -> std::io::Result<()> {
+fn serve(stream: TcpStream, token: &str, proxy: &EventLoopProxy<Wake>) -> std::io::Result<()> {
     stream.set_nodelay(true)?;
     let mut out = stream.try_clone()?;
     let mut reader = BufReader::new(stream);
@@ -77,7 +78,7 @@ fn serve(stream: TcpStream, token: &str, proxy: &EventLoopProxy<Request>) -> std
         }
         let (reply, answer) = mpsc::channel();
         let command = request["command"].as_str().unwrap_or("").to_string();
-        let sent = proxy.send_event(Request { command, args: request["args"].clone(), reply });
+        let sent = proxy.send_event(Wake::Request(Request { command, args: request["args"].clone(), reply }));
         let result = match sent {
             Ok(()) => answer.recv_timeout(Duration::from_secs(180)).unwrap_or(Err("the engine stopped or took too long".into())),
             Err(_) => Err("the engine is closing".into()),

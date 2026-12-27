@@ -48,6 +48,9 @@ The project has an `.mcp.json`, so [Claude Code](https://claude.com/claude-code)
 open this folder. Approve the `railshot` server, then ask for something like "add two pillars by the door and
 show me". For other MCP programs, use `target\release\railshot-mcp.exe` as a stdio server.
 
+AI tools never get in your way: the engine they start has no window and no sound, only an icon in the system
+tray. Click it to watch or join in. Close the window and the engine goes back to the tray.
+
 The server only talks to the engine on your own computer, with a new secret key each time the engine starts.
 
 ## Where things are

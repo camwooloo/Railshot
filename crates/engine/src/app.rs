@@ -8,6 +8,7 @@ use crate::perf::{Perf, Stats};
 use crate::play::{Input, Play};
 use crate::remote::{Link, Reply, Request};
 use crate::render::{Renderer, View};
+use crate::tray::{self, Tray, TrayEvent};
 use base64::Engine as _;
 use egui::{Align2, Color32, FontId, pos2};
 use glam::{Quat, Vec2, Vec3};
@@ -19,32 +20,44 @@ use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
 /// The editor doesn't need thousands of frames. This leaves the graphics card cool.
 const EDITOR_FPS: f32 = 240.0;
 const BACKGROUND_FPS: f32 = 60.0;
+/// Without a window only physics runs, and nothing at all is drawn until a picture is asked for.
+const HIDDEN_PLAY_FPS: f32 = 60.0;
+const HIDDEN_EDIT_FPS: f32 = 5.0;
 const HUD_EVERY: Duration = Duration::from_millis(200);
 const LOOK: f32 = 0.0011;
 const PLAY_FOV: f32 = 72.0;
 /// Time for the graphics card to reach full speed before a benchmark counts.
 const WARM_UP: f32 = 1.5;
 
+/// What can wake the engine besides the window itself.
+#[derive(Debug)]
+pub enum Wake {
+    Request(Request),
+    Tray(TrayEvent),
+}
+
 pub fn run(args: Args) -> Result<(), String> {
     let doc = Doc::open(&args.root, args.scene.as_deref())?;
-    let events = EventLoop::<Request>::with_user_event().build().map_err(|e| e.to_string())?;
+    let events = EventLoop::<Wake>::with_user_event().build().map_err(|e| e.to_string())?;
     let link = match args.bench {
         Some(_) => None,
         None => Some(crate::remote::listen(&args.root, events.create_proxy())?),
     };
-    let mut app = App { args, doc: Some(doc), link, engine: None, error: None };
+    let proxy = events.create_proxy();
+    let mut app = App { proxy, args, doc: Some(doc), link, engine: None, error: None };
     events.run_app(&mut app).map_err(|e| e.to_string())?;
     app.error.map_or(Ok(()), Err)
 }
 
 struct App {
+    proxy: EventLoopProxy<Wake>,
     args: Args,
     doc: Option<Doc>,
     #[expect(dead_code, reason = "removes its file when the engine closes")]
@@ -53,10 +66,10 @@ struct App {
     error: Option<String>,
 }
 
-impl ApplicationHandler<Request> for App {
+impl ApplicationHandler<Wake> for App {
     fn resumed(&mut self, el: &ActiveEventLoop) {
         let Some(doc) = self.doc.take() else { return };
-        match Engine::new(el, &self.args, doc) {
+        match Engine::new(el, &self.args, doc, &self.proxy) {
             Ok(e) => self.engine = Some(e),
             Err(e) => {
                 self.error = Some(e);
@@ -74,10 +87,12 @@ impl ApplicationHandler<Request> for App {
             e.mouse(delta.0 as f32, delta.1 as f32);
         }
     }
-    fn user_event(&mut self, el: &ActiveEventLoop, r: Request) {
-        match &mut self.engine {
-            Some(e) => e.request(el, r),
-            None => drop(r.reply.send(Err("the engine is still starting".into()))),
+    fn user_event(&mut self, el: &ActiveEventLoop, wake: Wake) {
+        match (&mut self.engine, wake) {
+            (Some(e), Wake::Request(r)) => e.request(el, r),
+            (None, Wake::Request(r)) => drop(r.reply.send(Err("the engine is still starting".into()))),
+            (Some(e), Wake::Tray(t)) => e.tray_event(el, t),
+            (None, Wake::Tray(_)) => {}
         }
     }
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
@@ -87,7 +102,7 @@ impl ApplicationHandler<Request> for App {
             return;
         }
         el.set_control_flow(ControlFlow::Poll);
-        if let Err(problem) = e.frame() {
+        if let Err(problem) = e.frame(false) {
             self.error = Some(problem);
             el.exit();
         }
@@ -114,6 +129,10 @@ struct Walk {
 }
 
 struct Engine {
+    /// Only there when started in the background. Closing the window then goes back to the tray.
+    tray: Option<Tray>,
+    hidden: bool,
+    mute: bool,
     window: Arc<Window>,
     renderer: Renderer,
     ctx: egui::Context,
@@ -140,19 +159,27 @@ struct Engine {
 }
 
 impl Engine {
-    fn new(el: &ActiveEventLoop, args: &Args, doc: Doc) -> Result<Self, String> {
+    fn new(el: &ActiveEventLoop, args: &Args, doc: Doc, proxy: &EventLoopProxy<Wake>) -> Result<Self, String> {
         let attributes = Window::default_attributes()
             .with_title("Railshot")
             .with_inner_size(PhysicalSize::new(args.size.0, args.size.1))
-            .with_active(!args.no_focus)
-            .with_fullscreen(args.fullscreen.then_some(Fullscreen::Borderless(None)));
+            .with_window_icon(tray::window_icon())
+            .with_visible(!args.background)
+            .with_active(!args.no_focus && !args.background)
+            .with_fullscreen((args.fullscreen && !args.background).then_some(Fullscreen::Borderless(None)));
         let window = Arc::new(el.create_window(attributes).map_err(|e| e.to_string())?);
-        let renderer = Renderer::new(window.clone(), args.render)?;
+        let mut renderer = Renderer::new(window.clone(), args.render)?;
+        renderer.set_offscreen(args.background);
+        // Without the icon the engine still works, and AI tools can still close it.
+        let tray = args.background.then(|| Tray::new(proxy.clone())).and_then(|t| t.map_err(|e| eprintln!("no tray icon: {e}")).ok());
         let ctx = egui::Context::default();
         editor::dress(&ctx);
         let egui = egui_winit::State::new(ctx.clone(), ctx.viewport_id(), &window, None, None, Some(8192));
         let now = Instant::now();
         let mut engine = Self {
+            tray,
+            hidden: args.background,
+            mute: args.mute,
             window,
             renderer,
             ctx,
@@ -160,13 +187,13 @@ impl Engine {
             doc,
             editor: Editor::new(),
             play: None,
-            audio: if args.mute { None } else { Audio::new() },
+            audio: if args.mute || args.background { None } else { Audio::new() },
             perf: Perf::new(2.0),
             stats: Stats::default(),
             keys: HashSet::new(),
             jump: false,
             captured: false,
-            focused: !args.no_focus,
+            focused: !args.no_focus && !args.background,
             seen: (0, 0),
             started: now,
             last_frame: now,
@@ -183,6 +210,43 @@ impl Engine {
             engine.start_play();
         }
         Ok(engine)
+    }
+
+    fn tray_event(&mut self, el: &ActiveEventLoop, event: TrayEvent) {
+        match event {
+            TrayEvent::Open => self.set_hidden(false),
+            TrayEvent::Hide => self.set_hidden(true),
+            TrayEvent::Quit => {
+                self.keep_unsaved();
+                el.exit();
+            }
+        }
+    }
+
+    /// Only a person opens or hides the window. AI tools have no command for it.
+    fn set_hidden(&mut self, hidden: bool) {
+        if !hidden {
+            self.window.set_minimized(false);
+            self.window.set_visible(true);
+            self.window.focus_window();
+        }
+        if hidden == self.hidden || self.bench.is_some() && hidden {
+            return;
+        }
+        self.hidden = hidden;
+        if hidden {
+            self.capture(false);
+            self.keys.clear();
+            self.editor.flying = false;
+            self.focused = false;
+            self.window.set_fullscreen(None);
+            self.window.set_visible(false);
+            self.audio = None;
+        } else if !self.mute {
+            self.audio = Audio::new();
+        }
+        self.renderer.set_offscreen(hidden);
+        self.after_switch();
     }
 
     fn start_play(&mut self) {
@@ -241,6 +305,7 @@ impl Engine {
             let _ = self.egui.on_window_event(&self.window, &event);
         }
         match event {
+            WindowEvent::CloseRequested if self.tray.is_some() => self.set_hidden(true),
             WindowEvent::CloseRequested => {
                 self.keep_unsaved();
                 el.exit();
@@ -311,6 +376,9 @@ impl Engine {
 
     /// The limit on frames right now, if there is one.
     fn cap(&self) -> Option<f32> {
+        if self.hidden && self.bench.is_none() {
+            return Some(if self.play.is_some() { HIDDEN_PLAY_FPS } else { HIDDEN_EDIT_FPS });
+        }
         match (self.bench.is_some(), self.focused, self.play.is_some()) {
             (true, ..) | (_, true, true) => None,
             (_, true, false) => Some(EDITOR_FPS),
@@ -329,7 +397,8 @@ impl Engine {
         self.keys.contains(&KeyCode::ShiftLeft)
     }
 
-    fn frame(&mut self) -> Result<(), String> {
+    /// `picture` asks for a drawn frame even when there is no window.
+    fn frame(&mut self, picture: bool) -> Result<(), String> {
         let now = Instant::now();
         let real = (now - self.last_frame).as_secs_f32();
         self.last_frame = now;
@@ -370,6 +439,9 @@ impl Engine {
         }
 
         self.sync();
+        if self.hidden && self.bench.is_none() && !picture {
+            return Ok(());
+        }
         self.interface(now);
         let view = self.view();
         let exposure = self.doc.scene.environment.exposure;
@@ -455,7 +527,7 @@ impl Engine {
             // The closure may run twice, so what it asks for is only kept from the last time.
             ctx.run_ui(raw, |ui| actions = editor.show(ui, doc, &facts))
         };
-        if !self.captured {
+        if !self.captured && !self.hidden {
             self.egui.handle_platform_output(&self.window, out.platform_output);
         }
         let jobs = ctx.tessellate(out.shapes, out.pixels_per_point);
@@ -539,6 +611,7 @@ impl Engine {
             "time": utc_now(),
             "scene": self.doc.file,
             "build": if cfg!(debug_assertions) { "debug" } else { "release" },
+            "window": self.window_state(),
             "fullscreen": self.window.fullscreen().is_some(),
             "msaa": self.renderer.options.msaa,
             "latency": self.renderer.options.latency,
@@ -582,8 +655,13 @@ impl Engine {
         })
     }
 
+    fn window_state(&self) -> &str {
+        if self.hidden { "hidden" } else { "open" }
+    }
+
     fn status(&self) -> Value {
         json!({
+            "window": self.window_state(),
             "mode": if self.play.is_some() { "play" } else { "edit" },
             "scene": self.doc.scene.name,
             "scene_file": self.doc.file,
@@ -743,13 +821,17 @@ impl Engine {
                 Ok(json!({ "eye": round(self.view().eye), "looks_towards": round(self.view().rot * Vec3::NEG_Z) }))
             }
             "performance" => {
-                let mut v = json!({ "recent": self.perf.stats(), "frame_limit": self.cap() });
+                let mut v = if self.hidden {
+                    json!({ "window": "hidden", "note": "nothing is drawn without a window, so there are no live numbers. Use run_benchmark" })
+                } else {
+                    json!({ "window": "open", "recent": self.perf.stats(), "frame_limit": self.cap() })
+                };
                 merge(&mut v, self.picture());
                 Ok(v)
             }
             "screenshot" => {
                 self.last_hud = None;
-                self.frame()?;
+                self.frame(true)?;
                 let ui = args["with_interface"].as_bool().unwrap_or(false);
                 let mut image = self.renderer.screenshot(ui)?;
                 if args["full_size"] != true {

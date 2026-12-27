@@ -11,6 +11,7 @@ use crate::mesh::{DRAWN, Mesh, Vertex};
 use crate::scene::{Environment, LightKind, Material, Rgb};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Quat, Vec3};
+use std::collections::VecDeque;
 use std::ops::Range;
 use std::sync::{Arc, mpsc};
 use std::time::Instant;
@@ -212,11 +213,19 @@ impl Image {
     }
 }
 
+struct Offscreen {
+    target: wgpu::TextureView,
+    /// Frames that the graphics card may still be working on.
+    sent: VecDeque<wgpu::SubmissionIndex>,
+}
+
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
+    /// Where frames go while there is no window to show them in.
+    offscreen: Option<Offscreen>,
     pub adapter_name: String,
     pub backend: String,
     /// Seconds the last frame spent waiting for the graphics card and the screen.
@@ -613,7 +622,7 @@ impl Renderer {
         }
 
         Ok(Self {
-            surface, device, queue, config, adapter_name, backend, waited: 0.0, options,
+            surface, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options,
             vertices, indices, meshes, instances, instance_capacity, batches: vec![],
             frame_buffer, frame_layout, frame_group, material_group, post_buffer, post_layout, linear,
             scene_pipeline, particle_pipeline, shadow_pipeline, bright_pipeline, down_pipeline, up_pipeline, final_pipeline,
@@ -718,7 +727,24 @@ impl Renderer {
         self.config.width as f32 / self.config.height as f32
     }
     pub fn present_mode(&self) -> String {
-        format!("{:?}", self.config.present_mode)
+        if self.offscreen.is_some() { "Offscreen".into() } else { format!("{:?}", self.config.present_mode) }
+    }
+
+    /// Draw into a picture that nobody sees, instead of the window.
+    pub fn set_offscreen(&mut self, on: bool) {
+        self.offscreen = on.then(|| {
+            let target = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("offscreen"),
+                size: wgpu::Extent3d { width: self.config.width, height: self.config.height, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: self.config.format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            });
+            Offscreen { target: target.create_view(&Default::default()), sent: VecDeque::new() }
+        });
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -728,6 +754,9 @@ impl Renderer {
         (self.config.width, self.config.height) = (width, height);
         self.surface.configure(&self.device, &self.config);
         self.targets = Self::make_targets(&self.device, &self.post_layout, &self.post_buffer, &self.linear, &self.config, self.options.msaa);
+        if self.offscreen.is_some() {
+            self.set_offscreen(true);
+        }
     }
 
     /// Replace everything that is drawn. Only call this when something has changed.
@@ -842,22 +871,30 @@ impl Renderer {
     pub fn render(&mut self, view: &View, time: f32, exposure: f32) -> Result<bool, String> {
         use wgpu::CurrentSurfaceTexture as C;
         let before = Instant::now();
-        let next = self.surface.get_current_texture();
-        self.waited = before.elapsed().as_secs_f32();
-        let output = match next {
-            C::Success(t) => t,
-            C::Suboptimal(t) => {
-                // Still usable. The resize event that follows sets the right size.
-                t
+        let (output, target) = if let Some(o) = &mut self.offscreen {
+            // The same number of frames may wait in line as with a window.
+            while o.sent.len() >= self.options.latency as usize {
+                let wait = wgpu::PollType::Wait { submission_index: o.sent.pop_front(), timeout: None };
+                self.device.poll(wait).map_err(|e| e.to_string())?;
             }
-            C::Outdated | C::Lost => {
-                self.surface.configure(&self.device, &self.config);
-                return Ok(false);
-            }
-            C::Timeout | C::Occluded => return Ok(false),
-            C::Validation => return Err("the graphics card refused the frame".into()),
+            self.waited = before.elapsed().as_secs_f32();
+            (None, o.target.clone())
+        } else {
+            let next = self.surface.get_current_texture();
+            self.waited = before.elapsed().as_secs_f32();
+            let output = match next {
+                // When suboptimal, the resize event that follows sets the right size.
+                C::Success(t) | C::Suboptimal(t) => t,
+                C::Outdated | C::Lost => {
+                    self.surface.configure(&self.device, &self.config);
+                    return Ok(false);
+                }
+                C::Timeout | C::Occluded => return Ok(false),
+                C::Validation => return Err("the graphics card refused the frame".into()),
+            };
+            let view = output.texture.create_view(&Default::default());
+            (Some(output), view)
         };
-        let target = output.texture.create_view(&Default::default());
 
         self.data.view_proj = view.matrix(self.aspect()).to_cols_array_2d();
         self.data.cam = view.eye.extend(time).to_array();
@@ -877,7 +914,7 @@ impl Renderer {
             encoder.resolve_query_set(&t.queries, 0..6, &t.resolve, 0);
             encoder.copy_buffer_to_buffer(&t.resolve, 0, &t.read, 0, 48);
         }
-        self.queue.submit([encoder.finish()]);
+        let sent = self.queue.submit([encoder.finish()]);
         if let (true, Some(t)) = (timed, &mut self.timer) {
             let (tx, rx) = mpsc::channel();
             t.read.slice(..).map_async(wgpu::MapMode::Read, move |r| {
@@ -885,7 +922,11 @@ impl Renderer {
             });
             t.waiting = Some(rx);
         }
-        self.queue.present(output);
+        if let Some(output) = output {
+            self.queue.present(output);
+        } else if let Some(o) = &mut self.offscreen {
+            o.sent.push_back(sent);
+        }
         self.frame += 1;
         Ok(true)
     }
