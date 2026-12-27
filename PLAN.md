@@ -1,8 +1,17 @@
 # Railshot plan
 
-A Windows game engine in Rust for fast sci-fi first-person shooters.
+A game engine in Rust for all kinds of games, on Windows first. The long-term goal is an engine that can
+compete with the big ones, such as Unreal Engine.
 Very high FPS comes first. When a feature and frame rate conflict, frame rate wins
 or the feature gets a cheaper form.
+
+## For every kind of game
+
+- The core (renderer, physics, scenes, sound, editor, MCP) knows nothing about any one kind of game.
+- What belongs to a kind of game, such as a first-person player, is a part that a project can swap or leave out.
+  Today the first-person player is still built in. Step 3 moves it out.
+- The first-person room is the first example. A fast shooter is the first real test, because it asks the most of
+  frame rate and input. Later examples cover other kinds.
 
 ## Choices
 
@@ -53,6 +62,8 @@ AI tools use the engine without a window or sound. Only a person can open it, fr
    3D Builds import, MCP connection, benchmark.
 2. **Richer content:** glTF import with textures, moving parts from 3D Builds joints such as doors,
    more lights, baked light for soft bounce.
-3. **Shooter feel:** first weapon in the hand, shooting, hits, recoil, jump and slide, menus from Design.
-4. **Enemies and abilities:** animation, simple AI, elements and the Unleash effect.
-5. **Big levels:** loading in pieces, hiding what can't be seen, upscaling (DLSS).
+3. **Any kind of game:** game logic apart from the engine, with scripting, and cameras and players to choose from:
+   first person, third person, top-down and side view. Menus from Design.
+4. **Living worlds:** character animation, simple AI, effects.
+5. **First full example:** a fast first-person shooter, then a small game of another kind.
+6. **Big levels:** loading in pieces, hiding what can't be seen, upscaling (DLSS).

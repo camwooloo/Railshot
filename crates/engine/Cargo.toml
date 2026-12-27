@@ -1,6 +1,6 @@
 [package]
 name = "railshot"
-description = "A fast first-person shooter engine with its own renderer and editor"
+description = "A fast game engine for all kinds of games, with its own renderer and visual editor"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

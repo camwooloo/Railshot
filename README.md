@@ -1,11 +1,13 @@
 # Railshot
 
-A game engine in Rust for fast sci-fi first-person shooters on Windows, with its own renderer and editor.
+A game engine in Rust for all kinds of games, with its own renderer and visual editor. It runs on Windows.
 **Very high frame rates come first.** AI tools can work in the editor too, over [MCP](https://modelcontextprotocol.io).
 
 ![The first room](docs/first-room.png)
 
-> Railshot is at its very first version: one room, one lamp with shadows, a basic editor. Expect things to change.
+> **Where it is today:** the very first version, with one example room, a first-person player and a basic editor.
+> Other cameras and players, game scripting and bigger worlds are still to come. The goal is a full engine that can
+> stand next to the big ones, and [the plan](PLAN.md) shows the way there.
 
 ## What it does
 
@@ -13,7 +15,7 @@ A game engine in Rust for fast sci-fi first-person shooters on Windows, with its
   and copies of a shape share one draw call. The first room runs at about 1,600 FPS at 2560x1440 on an
   RTX 5070 Ti and a Ryzen 9950X3D, with the slowest 1% of frames at about 650 FPS.
 - **Editor in the same program.** Press F1 while playing. Select, move, turn, duplicate, undo and save.
-- **Physics and movement** at a fixed 120 steps a second, with mouse input read every frame.
+- **Physics and first-person movement** at a fixed 120 steps a second, with mouse input read every frame.
 - **Works with AI tools.** 20 MCP tools to inspect and change scenes, play, walk through a level,
   take screenshots and measure speed.
 - **Model import** from Claude's 3D Builds exports (with parts, colours and real sizes) and STL files.

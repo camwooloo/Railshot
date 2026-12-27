@@ -1,6 +1,7 @@
 # Railshot
 
-A game engine in Rust for fast sci-fi first-person shooters on Windows. **Very high FPS comes first.**
+A game engine in Rust for all kinds of games, on Windows first. **Very high FPS comes first.**
+Keep anything that only suits one kind of game, such as shooters, out of the core.
 The plan and the order of work are in `PLAN.md`. The look:
 real materials in dark stone rooms,
 one nearly white lamp, one element that glows on a small part of the picture, no perfect mirrors.
