@@ -1,6 +1,7 @@
 //! Ties everything together: the window, input, playing, editing and requests from AI tools.
 
 use crate::Args;
+use crate::assets::Reading;
 use crate::audio::Audio;
 use crate::doc::{self, Doc};
 use crate::editor::{self, Action, Editor, Facts};
@@ -8,7 +9,7 @@ use crate::perf::{Perf, Stats};
 use crate::play::{Game, Play};
 use crate::player::Input;
 use crate::remote::{Link, Reply, Request};
-use crate::render::{Renderer, View};
+use crate::render::{Quality, Renderer, View};
 use crate::scene::PlayerKind;
 use crate::script;
 use crate::tray::{self, Tray, TrayEvent};
@@ -587,10 +588,11 @@ impl Engine {
 
     /// Bring the graphics card up to date with the scene.
     fn sync(&mut self) {
-        if self.seen.0 != self.doc.assets_revision {
+        if self.seen.0 != self.doc.assets_revision || self.renderer.pictures_wanted {
             self.seen = (self.doc.assets_revision, 0);
-            let meshes: Vec<_> = self.doc.library.models.iter().map(|m| &m.1.mesh).collect();
-            self.renderer.set_models(&meshes);
+            let models: Vec<_> = self.doc.library.models.iter().map(|m| &m.1).collect();
+            let surfaces: Vec<_> = self.doc.library.surfaces.iter().map(|m| &m.1).collect();
+            self.renderer.set_models(&models, &surfaces);
             self.renderer.set_style(&self.doc.style);
         }
         let changed = self.seen.1 != self.doc.revision;
@@ -601,7 +603,7 @@ impl Engine {
                 p.rebuild(&self.doc.scene, self.doc.library.clone(), &self.doc.scripts());
             }
             self.seen.1 = self.doc.revision;
-            self.renderer.set_environment(&self.doc.scene.environment, self.doc.room());
+            self.renderer.set_environment(&self.doc.scene.environment, self.doc.room(), self.doc.scene.spawn.into());
             let star = if self.doc.unsaved() { "*" } else { "" };
             self.window.set_title(&format!("{}{star}", self.doc.scene.name));
         }
@@ -614,14 +616,14 @@ impl Engine {
                     p.draw(|scene, poses, figure| {
                         let mut items = doc.items(&scene.objects, poses);
                         items.extend(doc.items(figure, &Default::default()));
-                        renderer.set_items(&items);
+                        renderer.set_items(&items, !changed);
                         renderer.set_lights(&doc.lights(&scene.objects, poses));
                     });
                 }
             }
             None if changed => {
                 let (objects, still) = (&self.doc.scene.objects, Default::default());
-                self.renderer.set_items(&self.doc.items(objects, &still));
+                self.renderer.set_items(&self.doc.items(objects, &still), false);
                 self.renderer.set_lights(&self.doc.lights(objects, &still));
             }
             None => {}
@@ -657,6 +659,7 @@ impl Engine {
                 draw_calls: self.renderer.draw_calls,
                 adapter: &self.renderer.adapter_name,
                 note: self.note.as_ref().map(|n| n.0.as_str()),
+                quality: self.renderer.options.quality,
             };
             let (editor, doc) = (&mut self.editor, &mut self.doc);
             // The closure may run twice, so what it asks for is only kept from the last time.
@@ -673,7 +676,23 @@ impl Engine {
                     self.start_play();
                     self.capture(self.takes_mouse());
                 }
+                Action::Quality(q) => self.renderer.set_quality(q),
                 Action::Note(n) => self.note = Some((n, now)),
+                Action::Choose { folder } => {
+                    let ask = rfd::FileDialog::new().set_parent(&*self.window);
+                    let chosen = if folder {
+                        ask.set_title("A folder with a model or with pictures").pick_folder()
+                    } else {
+                        ask.set_title("Import a model").add_filter("Models", &["glb", "gltf", "fbx", "obj", "stl", "json"]).pick_file()
+                    };
+                    if let Some(path) = chosen {
+                        self.note = Some((self.editor.bring_in(&mut self.doc, &path), now));
+                    }
+                }
+                Action::BringIn(paths) => {
+                    let said: Vec<String> = paths.iter().map(|p| self.editor.bring_in(&mut self.doc, p)).collect();
+                    self.note = Some((said.join(". "), now));
+                }
             }
         }
         if self.play.is_none() {
@@ -770,7 +789,8 @@ impl Engine {
             "present_mode": self.renderer.present_mode(),
             "width": w,
             "height": h,
-            "gpu_ms": { "scene": g.scene, "bloom": g.bloom, "finish": g.finish, "total": g.scene + g.bloom + g.finish },
+            "quality": self.renderer.options.quality,
+            "gpu_ms": { "effects": g.effects, "scene": g.scene, "bloom": g.bloom, "finish": g.finish, "total": g.effects + g.scene + g.bloom + g.finish },
             "draw_calls": self.renderer.draw_calls,
             "triangles": self.renderer.triangles,
         })
@@ -886,6 +906,7 @@ impl Engine {
             }
             "apply" => {
                 let ops = args["ops"].as_array().ok_or("'ops' must be a list")?;
+                let ops = &ops.iter().map(|op| self.doc.resolve(op)).collect::<Result<Vec<_>, _>>()?;
                 // Load models first, so that objects can take their real size.
                 for name in ops.iter().filter_map(|o| o["object"]["model"].as_str()) {
                     let folder = self.doc.root.join("models");
@@ -966,6 +987,9 @@ impl Engine {
             }
             "screenshot" => {
                 self.last_hud = None;
+                self.renderer.hurry();
+                self.frame(true)?;
+                // Reflections use the picture before, so there has to be one.
                 self.frame(true)?;
                 let ui = args["with_interface"].as_bool().unwrap_or(false);
                 let mut image = self.renderer.screenshot(ui)?;
@@ -1023,11 +1047,40 @@ impl Engine {
                 merge(&mut done, self.log(10));
                 Ok(done)
             }
+            "styles" => {
+                let list: Vec<Value> = self.doc.graphics_styles().iter().map(|(n, about)| json!({ "name": n, "looks_like": about })).collect();
+                let mut v = json!({ "styles": list });
+                if args["settings"] == true {
+                    let e = match args["name"].as_str() {
+                        Some(n) => self.doc.graphics_style(n)?,
+                        None => self.doc.scene.environment.clone(),
+                    };
+                    v["settings_of"] = json!(args["name"].as_str().unwrap_or("the open scene"));
+                    v["settings"] = e.explain();
+                }
+                Ok(v)
+            }
+            "save_style" => {
+                self.doc.save_graphics_style(text("name")?, args["about"].as_str().unwrap_or(""))?;
+                Ok(json!({ "saved_as": format!("styles/{}.json", text("name")?) }))
+            }
+            "quality" => {
+                let level = text("level")?;
+                self.renderer.set_quality(Quality::parse(level).ok_or("the level must be low, medium, high or ultra")?);
+                Ok(json!({ "quality": self.renderer.options.quality }))
+            }
             "models" => {
                 let all: Vec<Value> = self.doc.model_files().iter().map(|m| self.doc.model_info(m, false)).collect();
                 Ok(json!(all))
             }
-            "import_model" => self.doc.import_model(text("name")?, Path::new(text("path")?)),
+            "import_model" => {
+                let how = Reading { scale: args["scale"].as_f64().unwrap_or(1.0) as f32, normals_down: args["directx_normals"] == true };
+                self.doc.import_model(text("name")?, Path::new(text("path")?), how)
+            }
+            "import_material" => {
+                self.doc.import_material(text("name")?, Path::new(text("folder")?), &args["settings"], args["directx_normals"] == true)
+            }
+            "materials" => Ok(json!(self.doc.material_files().iter().map(|m| self.doc.material_info(m)).collect::<Vec<_>>())),
             "import_style" => Ok(json!(self.doc.import_style(Path::new(text("path")?))?)),
             "close" => {
                 if self.doc.unsaved() && args["discard_changes"] != true {

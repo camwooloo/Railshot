@@ -1,6 +1,7 @@
 //! The scene: plain data that the editor, the game and AI tools all work on.
 
 use crate::assets::plain_name;
+pub use crate::look::Environment;
 use glam::{EulerRot, Quat, Vec3};
 use serde::de::Error as _;
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,10 @@ pub struct Rgb(pub [u8; 3]);
 impl Rgb {
     pub const fn hex(v: u32) -> Self {
         Self([(v >> 16) as u8, (v >> 8) as u8, v as u8])
+    }
+    pub fn from_linear(c: Vec3) -> Self {
+        let f = |v: f32| if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+        Self([c.x, c.y, c.z].map(|v| (f(v.max(0.0)).clamp(0.0, 1.0) * 255.0).round() as u8))
     }
     pub fn parse(text: &str) -> Option<Self> {
         let t = text.trim().strip_prefix('#')?;
@@ -88,10 +93,19 @@ pub enum Material {
     Ceramic,
     Walnut,
     Polymer,
+    /// Only a colour.
+    Plain,
+    Plaster,
+    /// Shines in its own colour, for lamps and screens.
+    Glowing,
+    Cobblestone,
+    Bricks,
+    RoofTiles,
+    Grass,
 }
 
 impl Material {
-    pub const ALL: [Material; 9] = [
+    pub const ALL: [Material; 16] = [
         Material::Stone,
         Material::Flagstone,
         Material::EmberBasalt,
@@ -101,6 +115,13 @@ impl Material {
         Material::Ceramic,
         Material::Walnut,
         Material::Polymer,
+        Material::Plain,
+        Material::Plaster,
+        Material::Glowing,
+        Material::Cobblestone,
+        Material::Bricks,
+        Material::RoofTiles,
+        Material::Grass,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -113,6 +134,13 @@ impl Material {
             Material::Ceramic => "Ceramic plate",
             Material::Walnut => "Walnut",
             Material::Polymer => "Polymer",
+            Material::Plain => "Plain",
+            Material::Plaster => "Plaster",
+            Material::Glowing => "Glowing",
+            Material::Cobblestone => "Cobblestone",
+            Material::Bricks => "Bricks",
+            Material::RoofTiles => "Roof tiles",
+            Material::Grass => "Grass",
         }
     }
 }
@@ -166,6 +194,9 @@ pub struct Object {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     pub material: Material,
+    /// A material made from pictures, by its name in the `materials` folder. It takes the place of `material`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub surface: Option<String>,
     /// Recolours the material.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tint: Option<Rgb>,
@@ -175,7 +206,7 @@ pub struct Object {
     pub rotation: [f32; 3],
     /// Full size in metres.
     pub size: [f32; 3],
-    /// Strength of the glow in ember basalt.
+    /// Strength of the glow in ember basalt and glowing.
     pub glow: f32,
     /// Which element of the style guide glows: fire, lightning, void, ice and so on.
     pub element: String,
@@ -207,6 +238,7 @@ impl Default for Object {
             shape: Shape::Box,
             model: None,
             material: Material::Steel,
+            surface: None,
             tint: None,
             position: [0.0; 3],
             rotation: [0.0; 3],
@@ -233,33 +265,6 @@ impl Object {
     }
     pub fn scale(&self) -> Vec3 {
         Vec3::from(self.size)
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Environment {
-    /// Cool light from everywhere, so shadows are not pure black.
-    pub ambient: Rgb,
-    pub ambient_strength: f32,
-    /// Colour and thickness of the mist near the floor.
-    pub mist: Rgb,
-    pub mist_density: f32,
-    pub exposure: f32,
-    /// How much drifts in the air, 0 to 1.
-    pub dust: f32,
-}
-
-impl Default for Environment {
-    fn default() -> Self {
-        Self {
-            ambient: Rgb::hex(0x9fb6d8),
-            ambient_strength: 0.36,
-            mist: Rgb::hex(0x302c2c),
-            mist_density: 0.028,
-            exposure: 1.0,
-            dust: 1.0,
-        }
     }
 }
 
@@ -412,11 +417,11 @@ impl Scene {
             }
             check_object(o)?;
         }
-        let e = &self.environment;
-        if !self.spawn.iter().chain(&[self.spawn_yaw, e.ambient_strength, e.mist_density, e.exposure, e.dust])
+        self.environment.check()?;
+        if !self.spawn.iter().chain(&[self.spawn_yaw])
             .all(|v| v.is_finite() && v.abs() <= LIMIT)
         {
-            return Err("the scene settings hold a number that is out of range".into());
+            return Err("the start point holds a number that is out of range".into());
         }
         let p = &self.player;
         let within = |name: &str, v: f32, low: f32, high: f32| {
@@ -445,8 +450,8 @@ pub fn check_object(o: &Object) -> Result<(), String> {
     if !o.size.iter().all(|v| ok(v) && *v >= 0.005) {
         return Err(format!("'{}': every size must be at least 0.005 m", o.name));
     }
-    if let Some(s) = &o.script {
-        plain_name(s)?;
+    for name in [&o.script, &o.surface].into_iter().flatten() {
+        plain_name(name)?;
     }
     if let Some(l) = &o.light {
         if !(0.0..=LIMIT).contains(&l.intensity)

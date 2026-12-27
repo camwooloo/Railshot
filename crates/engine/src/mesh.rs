@@ -19,6 +19,8 @@ pub struct Vertex {
 pub struct Mesh {
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
+    /// For models with pictures: which stretch of the indices has which of the model's materials.
+    pub groups: Vec<(std::ops::Range<u32>, usize)>,
 }
 
 /// Draw order of the shapes in the shared buffers.

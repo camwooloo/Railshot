@@ -1,15 +1,17 @@
 //! Things that come from outside: models from 3D Builds and colours from a style guide.
 
+use crate::import;
 use crate::mesh::{Mesh, Vertex, tangent_for};
 use crate::scene::{Material, Rgb};
+use crate::surface::{Surface, files_in, picture_sets, tidy_name};
 use base64::Engine as _;
 use glam::{Mat4, Vec3};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// More than this is refused, so that one wrong file can't stall the engine.
-const MAX_TRIANGLES: usize = 4_000_000;
+pub const MAX_TRIANGLES: usize = 4_000_000;
 const MAX_FILE: u64 = 600_000_000;
 
 #[derive(Clone)]
@@ -19,9 +21,11 @@ pub struct Model {
     /// Real size in metres.
     pub size: Vec3,
     pub parts: Vec<PartInfo>,
+    /// The materials that came with it, in the order of the mesh's groups.
+    pub surfaces: Vec<Surface>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PartInfo {
     pub name: String,
     pub material: String,
@@ -114,7 +118,7 @@ impl Model {
         match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase().as_str() {
             "json" => Self::from_built(&bytes),
             "stl" => Self::from_stl(&bytes),
-            _ => Err("only 3D Builds exports (.json) and .stl files can be imported in this version".into()),
+            _ => Err("this kind of file can't be imported. Use .glb, .gltf, .fbx, .obj, .stl or a 3D Builds export (.json)".into()),
         }
         .map_err(show)
     }
@@ -256,7 +260,89 @@ impl Model {
                 mesh.indices.push(index);
             }
         }
-        Ok(Self { mesh, size, parts })
+        Ok(Self { mesh, size, parts, surfaces: vec![] })
+    }
+
+    /// Write the engine's own copy of a model with pictures: a folder with the shape and its materials.
+    fn save(&self, folder: &Path) -> Result<(), String> {
+        let show = |e: std::io::Error| format!("the model could not be saved: {e}");
+        std::fs::create_dir_all(folder).map_err(show)?;
+        let names: Vec<String> = self.surfaces.iter().enumerate().map(|(i, s)| format!("{i}-{}", tidy_name(&s.info.about))).collect();
+        let result: Vec<Result<(), String>> = std::thread::scope(|t| {
+            let all: Vec<_> = self.surfaces.iter().zip(&names).map(|(s, n)| t.spawn(move || s.save(&folder.join(n)))).collect();
+            all.into_iter().map(|h| h.join().unwrap_or(Err("the model could not be saved".into()))).collect()
+        });
+        result.into_iter().collect::<Result<(), _>>()?;
+        let head = Head {
+            size: self.size.to_array(),
+            parts: self.parts.clone(),
+            groups: self.mesh.groups.clone(),
+            surfaces: names,
+            vertices: self.mesh.vertices.len(),
+            indices: self.mesh.indices.len(),
+        };
+        let head = serde_json::to_vec(&head).map_err(|e| e.to_string())?;
+        let mut out = MAGIC.to_vec();
+        out.extend((head.len() as u32).to_le_bytes());
+        out.extend(head);
+        out.extend_from_slice(bytemuck::cast_slice(&self.mesh.vertices));
+        out.extend_from_slice(bytemuck::cast_slice(&self.mesh.indices));
+        std::fs::write(folder.join(OWN_FILE), out).map_err(show)
+    }
+
+    fn open(folder: &Path) -> Result<Self, String> {
+        let bytes = std::fs::read(folder.join(OWN_FILE)).map_err(|e| e.to_string())?;
+        let damaged = || format!("{}: the model file is damaged. Import it again", folder.file_name().unwrap_or_default().to_string_lossy());
+        let rest = bytes.strip_prefix(MAGIC).ok_or_else(damaged)?;
+        let (length, rest) = rest.split_first_chunk::<4>().ok_or_else(damaged)?;
+        let (head, rest) = rest.split_at_checked(u32::from_le_bytes(*length) as usize).ok_or_else(damaged)?;
+        let head: Head = serde_json::from_slice(head).map_err(|_| damaged())?;
+        let vertices = head.vertices.checked_mul(size_of::<Vertex>()).ok_or_else(damaged)?;
+        let (vertices, indices) = rest.split_at_checked(vertices).ok_or_else(damaged)?;
+        if Some(indices.len()) != head.indices.checked_mul(4) || head.indices > MAX_TRIANGLES * 3 {
+            return Err(damaged());
+        }
+        let mesh = Mesh { vertices: bytemuck::pod_collect_to_vec(vertices), indices: bytemuck::pod_collect_to_vec(indices), groups: head.groups };
+        let groups_fit = mesh.groups.iter().all(|(r, s)| r.start <= r.end && r.end as usize <= mesh.indices.len() && *s < head.surfaces.len());
+        if !groups_fit || mesh.indices.iter().any(|i| *i as usize >= mesh.vertices.len()) {
+            return Err(damaged());
+        }
+        for name in &head.surfaces {
+            plain_name(name)?;
+        }
+        let surfaces: Vec<Result<Surface, String>> = std::thread::scope(|t| {
+            let all: Vec<_> = head.surfaces.iter().map(|n| t.spawn(move || Surface::load(&folder.join(n)))).collect();
+            all.into_iter().map(|h| h.join().unwrap_or(Err("a material could not be read".into()))).collect()
+        });
+        Ok(Self { mesh, size: head.size.into(), parts: head.parts, surfaces: surfaces.into_iter().collect::<Result<_, _>>()? })
+    }
+}
+
+const OWN_FILE: &str = "model.bin";
+const MAGIC: &[u8] = b"railshot model 1\n";
+
+#[derive(Serialize, Deserialize)]
+struct Head {
+    size: [f32; 3],
+    parts: Vec<PartInfo>,
+    groups: Vec<(std::ops::Range<u32>, usize)>,
+    surfaces: Vec<String>,
+    vertices: usize,
+    indices: usize,
+}
+
+/// How to read a file from another program.
+#[derive(Clone, Copy)]
+pub struct Reading {
+    /// Makes the model larger or smaller, for files with the wrong unit.
+    pub scale: f32,
+    /// Bumps were made for DirectX, as in Unreal, where green points down.
+    pub normals_down: bool,
+}
+
+impl Default for Reading {
+    fn default() -> Self {
+        Self { scale: 1.0, normals_down: false }
     }
 }
 
@@ -264,6 +350,8 @@ impl Model {
 #[derive(Clone, Default)]
 pub struct Library {
     pub models: Vec<(String, Model)>,
+    /// Materials made from pictures. They are folders in the project's `materials` folder.
+    pub surfaces: Vec<(String, Surface)>,
 }
 
 /// Only plain names, so a name can never point outside its folder.
@@ -284,6 +372,10 @@ impl Library {
             return Ok(false);
         }
         plain_name(name)?;
+        if folder.join(name).join(OWN_FILE).is_file() {
+            self.models.push((name.into(), Model::open(&folder.join(name))?));
+            return Ok(true);
+        }
         let path = ["json", "stl"]
             .map(|e| folder.join(format!("{name}.{e}")))
             .into_iter()
@@ -293,15 +385,46 @@ impl Library {
         Ok(true)
     }
     /// Copy a file into the project and load it, replacing an older version of the same name.
-    pub fn import(&mut self, folder: &Path, name: &str, source: &Path) -> Result<(), String> {
+    /// Returns what the person should know about how it was read.
+    pub fn import(&mut self, folder: &Path, name: &str, source: &Path, how: Reading) -> Result<Vec<String>, String> {
         plain_name(name)?;
-        let model = Model::load(source)?;
+        if !(0.000_01..=100_000.0).contains(&how.scale) {
+            return Err("the scale must be from 0.00001 to 100000".into());
+        }
+        let source = &model_in(source)?;
         let ext = source.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-        let target = folder.join(format!("{name}.{ext}"));
-        if source.canonicalize().ok() != target.canonicalize().ok() || !target.exists() {
-            std::fs::copy(source, &target).map_err(|e| format!("the model could not be copied: {e}"))?;
-        }
+        let own = folder.join(name);
+        let (model, notes) = if import::ENDINGS.contains(&ext.as_str()) {
+            if std::fs::metadata(source).map_err(|e| e.to_string())?.len() > MAX_FILE {
+                return Err("the file is larger than 600 MB".into());
+            }
+            let i = import::read(source, how.scale, how.normals_down)?;
+            let mut model = i.model;
+            model.surfaces = std::thread::scope(|t| {
+                let all: Vec<_> = i.recipes.iter().map(|r| t.spawn(|| r.cook())).collect();
+                all.into_iter().map(|h| h.join().map_err(|_| "a material could not be made")).collect::<Result<_, _>>()
+            })?;
+            // Written beside the old one first, so that a full disk never costs the old one.
+            let fresh = folder.join(format!("{name}.new"));
+            let _ = std::fs::remove_dir_all(&fresh);
+            model.save(&fresh)?;
+            if own.join(OWN_FILE).is_file() {
+                std::fs::remove_dir_all(&own).map_err(|e| format!("the older model could not be replaced: {e}"))?;
+            }
+            std::fs::rename(&fresh, &own).map_err(|e| format!("the model could not be saved: {e}"))?;
+            (model, i.notes)
+        } else {
+            let model = Model::load(source)?;
+            let target = folder.join(format!("{name}.{ext}"));
+            if source.canonicalize().ok() != target.canonicalize().ok() || !target.exists() {
+                std::fs::copy(source, &target).map_err(|e| format!("the model could not be copied: {e}"))?;
+            }
+            if own.join(OWN_FILE).is_file() {
+                std::fs::remove_dir_all(&own).map_err(|e| format!("the older model could not be replaced: {e}"))?;
+            }
+            (model, vec![])
+        };
         for other in ["json", "stl"].iter().filter(|e| **e != ext) {
             let _ = std::fs::remove_file(folder.join(format!("{name}.{other}")));
         }
@@ -309,8 +432,68 @@ impl Library {
             Some(i) => self.models[i].1 = model,
             None => self.models.push((name.into(), model)),
         }
+        Ok(notes)
+    }
+
+    pub fn find_surface(&self, name: &str) -> Option<usize> {
+        self.surfaces.iter().position(|(n, _)| n == name)
+    }
+    /// Load a material if it isn't loaded yet. Returns true if the list has changed.
+    pub fn need_surface(&mut self, folder: &Path, name: &str) -> Result<bool, String> {
+        if self.find_surface(name).is_some() {
+            return Ok(false);
+        }
+        let own = folder.join(plain_name(name)?);
+        if !own.join("material.json").is_file() {
+            return Err(format!("there is no material called '{name}' in the materials folder"));
+        }
+        self.surfaces.push((name.into(), Surface::load(&own)?));
+        Ok(true)
+    }
+    /// Make a material from the pictures in a folder, found by their usual names.
+    pub fn import_surface(&mut self, folder: &Path, name: &str, source: &Path, change: impl FnOnce(&mut Surface), normals_down: bool) -> Result<(), String> {
+        plain_name(name)?;
+        if !source.is_dir() {
+            return Err(format!("{} is not a folder. Give the folder that the pictures are in", source.display()));
+        }
+        let sets: Vec<_> = picture_sets(source).into_iter().filter(|s| s.has_color()).collect();
+        let set = match &sets[..] {
+            [] => return Err("no colour picture was found in that folder. Its name should end in something like _color, _diff, _albedo or _basecolor".into()),
+            [one] => one,
+            many => {
+                let names: Vec<_> = many.iter().take(20).map(|s| s.name.as_str()).collect();
+                return Err(format!("the folder holds more than one material: {}. Put each in a folder of its own", names.join(", ")));
+            }
+        };
+        let mut made = set.recipe(normals_down)?.cook();
+        change(&mut made);
+        let own = folder.join(name);
+        made.save(&own)?;
+        let made = Surface::load(&own)?;
+        match self.find_surface(name) {
+            Some(i) => self.surfaces[i].1 = made,
+            None => self.surfaces.push((name.into(), made)),
+        }
         Ok(())
     }
+}
+
+pub fn holds_model(folder: &Path) -> bool {
+    model_in(folder).is_ok()
+}
+
+/// The model in a folder, such as an unpacked download. The largest file is the most detailed one.
+fn model_in(source: &Path) -> Result<PathBuf, String> {
+    if !source.is_dir() {
+        return Ok(source.into());
+    }
+    for ending in import::ENDINGS {
+        let files = files_in(source).into_iter().filter(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case(ending)));
+        if let Some(f) = files.max_by_key(|f| std::fs::metadata(f).map_or(0, |m| m.len())) {
+            return Ok(f);
+        }
+    }
+    Err("no .glb, .gltf, .fbx or .obj file was found in that folder".into())
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

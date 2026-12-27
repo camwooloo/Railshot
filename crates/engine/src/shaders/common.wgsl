@@ -2,20 +2,33 @@ struct Light {
     pos_range: vec4<f32>,
     color_kind: vec4<f32>,   // w: 0 point, 1 spot
     dir_cos: vec4<f32>,      // w: cosine of the cone's edge
-    extra: vec4<f32>,        // x: cosine of the inner cone, y: 1 if it casts the shadow map
+    extra: vec4<f32>,        // x: cosine of the inner cone, y: first shadow layer + 1 (0 without shadows)
 };
 struct Frame {
-    view_proj: mat4x4<f32>,
-    shadow_proj: mat4x4<f32>,
-    cam: vec4<f32>,          // w: time in seconds
-    right: vec4<f32>,
-    up: vec4<f32>,
+    inv_view_proj: mat4x4<f32>,
+    prev_view_proj: mat4x4<f32>,
+    right: vec4<f32>,        // w: tan of half the view's width
+    up: vec4<f32>,           // w: tan of half the view's height
     ambient: vec4<f32>,      // rgb
     mist: vec4<f32>,         // w: density
-    misc: vec4<f32>,         // x: dust, y: light count, z: glow source count, w: shadow texel size
+    misc: vec4<f32>,         // x: dust, y: light count, z: glow source count, w: shadow map size
     room_min: vec4<f32>,
-    room_max: vec4<f32>,
-    lights: array<Light, 16>,
+    room_max: vec4<f32>,     // w: 1 when it is a closed room
+    sun_dir: vec4<f32>,      // towards the sun, w: 1 when there is one
+    sun_color: vec4<f32>,    // w: tangent of its radius, for soft shadows
+    sky_top: vec4<f32>,      // w: 1 when there is a sky
+    sky_horizon: vec4<f32>,  // w: clouds
+    sky_ground: vec4<f32>,   // w: stars
+    shading: vec4<f32>,      // x: bands of light (0 is realistic), y: texture detail, z: facets, w: light on the rims
+    effects: vec4<f32>,      // x: occlusion, y: bounced light, z: reflections, w: light shafts
+    weather: vec4<f32>,      // x: wetness, y: rain, z: snow, w: haze
+    screen: vec4<f32>,       // size in pixels, and one divided by it
+    grid_min: vec4<f32>,     // w: 1 when bounced light is ready
+    grid_size: vec4<f32>,    // w: distance between two probes
+    cube_at: vec4<f32>,      // where the reflections were captured, w: smallest level of the cube
+    shadow_proj: array<mat4x4<f32>, 16>,
+    shadow_info: array<vec4<f32>, 16>, // x: near, y: far (0 for the sun), z: width in metres at 1 m, or of the whole map, w: unused
+    lights: array<Light, 32>,
     glows: array<vec4<f32>, 8>, // position, and size + 100 * element, of things that throw embers
     materials: array<vec4<f32>, 16>, // tile size in metres, metalness, edge wear, normal strength
     detail: array<vec4<f32>, 16>,    // x: 1 / average brightness
@@ -27,8 +40,13 @@ struct Instance {
     scale_glow: vec4<f32>,
     tag: vec4<u32>,          // material, edge kind (0 none, 1 box, 2 cylinder), element, colour
 };
+/// The camera of this pass: the player's, a lamp's or a probe's.
+struct Eye { view_proj: mat4x4<f32>, cam: vec4<f32> }; // w: time in seconds
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<storage, read> instances: array<Instance>;
+@group(0) @binding(2) var<uniform> eye: Eye;
+
+const PI = 3.14159265;
 
 fn unpack(c: u32) -> vec3<f32> {
     let s = vec3<f32>((vec3(c) >> vec3(16u, 8u, 0u)) & vec3(255u)) / 255.0;
@@ -37,4 +55,65 @@ fn unpack(c: u32) -> vec3<f32> {
 fn rotate(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
     let t = 2.0 * cross(q.xyz, v);
     return v + q.w * t + cross(q.xyz, t);
+}
+fn hash2(p: vec2<f32>) -> f32 {
+    var v = vec2<u32>(vec2<i32>(floor(p)) + 65536) * vec2(1597334677u, 3812015801u);
+    let n = (v.x ^ v.y) * 1597334677u;
+    return f32((n ^ (n >> 15u)) & 0xffffffu) / 16777215.0;
+}
+fn noise2(p: vec2<f32>) -> f32 {
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash2(p), hash2(p + vec2(1.0, 0.0)), u.x), mix(hash2(p + vec2(0.0, 1.0)), hash2(p + vec2(1.0, 1.0)), u.x), u.y);
+}
+fn cloud_noise(p0: vec2<f32>) -> f32 {
+    var p = p0; var sum = 0.0; var amp = 0.5;
+    for (var i = 0; i < 5; i++) {
+        sum += amp * noise2(p);
+        p = mat2x2(1.6, 1.2, -1.2, 1.6) * p + 3.1;
+        amp *= 0.5;
+    }
+    return sum;
+}
+
+/// The sky without clouds and stars, which is also what far things fade into.
+fn clear_sky(dir: vec3<f32>) -> vec3<f32> {
+    let up = dir.y;
+    var c = mix(frame.sky_horizon.rgb, frame.sky_top.rgb, pow(saturate(up), 0.5));
+    c = mix(c, frame.sky_ground.rgb, smoothstep(0.0, -0.12, up));
+    let s = max(dot(dir, frame.sun_dir.xyz), 0.0) * frame.sun_dir.w;
+    let warm = frame.sun_color.rgb * (0.018 * pow(s, 8.0) + 0.05 * pow(s, 90.0));
+    return c + warm * smoothstep(-0.1, 0.05, up);
+}
+
+/// The colour of the sky. The sun's disc is left out of captures, because the sun is a light there already.
+fn sky(dir: vec3<f32>, disc: bool) -> vec3<f32> {
+    if (frame.sky_top.w < 0.5) { return frame.mist.rgb * min(frame.mist.w * 30.0, 1.0); }
+    let up = dir.y;
+    var c = clear_sky(dir);
+    let s = max(dot(dir, frame.sun_dir.xyz), 0.0) * frame.sun_dir.w;
+    if (up > 0.0 && frame.sky_ground.w > 0.0) {
+        // Stars sit in small cells of the sky, most of them faint.
+        let p = dir / max(max(abs(dir.x), abs(dir.y)), abs(dir.z)) * 90.0;
+        let cell = floor(p);
+        let r = hash2(cell.xy + cell.z * 57.0);
+        let d = length(fract(p) - 0.5);
+        c += vec3(0.9, 0.95, 1.1) * smoothstep(0.985, 1.0, r) * smoothstep(0.28, 0.0, d) * frame.sky_ground.w * smoothstep(0.0, 0.25, up);
+    }
+    var cover = 0.0;
+    if (up > 0.01 && frame.sky_horizon.w > 0.0) {
+        let at = dir.xz / (up + 0.12) * 1.1 + eye.cam.w * vec2(0.004, 0.002);
+        let n = cloud_noise(at);
+        let low = 0.78 - 0.55 * frame.sky_horizon.w;
+        cover = smoothstep(low, low + 0.28, n) * smoothstep(0.01, 0.2, up);
+        // Thicker towards the sun side is brighter, the far side darker.
+        let lit = saturate(0.5 + 1.6 * (n - cloud_noise(at + frame.sun_dir.xz * 0.16)));
+        let light = frame.sun_color.rgb * 0.10 * frame.sun_dir.w * (0.35 + lit + 1.5 * pow(s, 10.0));
+        c = mix(c, mix(frame.sky_horizon.rgb, frame.sky_top.rgb, 0.35) * 0.75 + light, cover * 0.92);
+    }
+    if (disc && frame.sun_dir.w > 0.5) {
+        let size = 0.99996 - frame.sun_color.w * frame.sun_color.w * 0.5;
+        c += frame.sun_color.rgb * 30.0 * smoothstep(size, size + 0.00004, s) * (1.0 - cover);
+    }
+    return c;
 }

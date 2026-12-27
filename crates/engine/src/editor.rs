@@ -2,10 +2,13 @@
 
 use crate::doc::Doc;
 use crate::perf::{Perf, Stats};
-use crate::render::{GpuTimes, NEAR, View};
+use crate::look::{Knob, Tone};
+use crate::render::{Quality, GpuTimes, NEAR, View};
 use crate::scene::{Light, LightKind, Material, Object, PlayerKind, Rgb, Shape};
 use egui::{Align, Color32, CornerRadius, FontFamily, FontId, Layout, Margin, Pos2, Rect, RichText, Sense, Stroke, TextStyle, pos2, vec2};
 use glam::{Quat, Vec3, Vec4};
+use std::path::{Path, PathBuf};
+use crate::surface::tidy_name;
 
 // Colours from the weapon style guide.
 pub const INK: Color32 = Color32::from_rgb(0xf3, 0xf1, 0xec);
@@ -85,6 +88,11 @@ struct Drag {
 pub enum Action {
     Play,
     Note(String),
+    Quality(Quality),
+    /// Ask for a model file, or for a folder with a model or pictures.
+    Choose { folder: bool },
+    /// Files or folders dropped on the window.
+    BringIn(Vec<PathBuf>),
 }
 
 pub struct Editor {
@@ -110,6 +118,7 @@ pub struct Facts<'a> {
     pub triangles: u32,
     pub draw_calls: u32,
     pub adapter: &'a str,
+    pub quality: Quality,
     pub note: Option<&'a str>,
 }
 
@@ -155,9 +164,13 @@ impl Editor {
     pub fn show(&mut self, ui: &mut egui::Ui, doc: &mut Doc, facts: &Facts) -> Vec<Action> {
         let mut actions = vec![];
         self.keys(ui, doc, &mut actions);
+        let dropped: Vec<PathBuf> = ui.ctx().input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
+        if !dropped.is_empty() {
+            actions.push(Action::BringIn(dropped));
+        }
         let bar = egui::Frame::new().fill(PANEL).inner_margin(Margin::symmetric(10, 6));
         egui::Panel::top("bar").frame(bar).show(ui, |ui| self.toolbar(ui, doc, facts, &mut actions));
-        egui::Panel::bottom("speed").frame(bar).exact_size(74.0).show(ui, |ui| performance(ui, facts));
+        egui::Panel::bottom("speed").frame(bar).exact_size(74.0).show(ui, |ui| performance(ui, facts, &mut actions));
         let side = egui::Frame::new().fill(PANEL).inner_margin(Margin::same(10));
         egui::Panel::left("objects").frame(side).default_size(220.0).show(ui, |ui| self.list(ui, doc));
         egui::Panel::right("settings").frame(side).default_size(300.0).show(ui, |ui| {
@@ -200,6 +213,50 @@ impl Editor {
         {
             self.focus(&o);
         }
+    }
+
+    fn add_model(&mut self, doc: &mut Doc, name: String, actions: &mut Vec<Action>) {
+        let i = doc.library.find(&name).unwrap_or(0);
+        let size = doc.library.models[i].1.size.to_array();
+        self.add(doc, Object { name: name.clone(), shape: Shape::Model, model: Some(name), size, ..Default::default() }, actions);
+    }
+
+    /// Import a model and put it in the scene, or import a material and put it on the selected object.
+    /// Returns what to tell the person.
+    pub fn bring_in(&mut self, doc: &mut Doc, source: &Path) -> String {
+        let base = tidy_name(source.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
+        let base = if base.is_empty() { "imported".to_string() } else { base };
+        let free = |taken: Vec<String>| {
+            let mut name = base.clone();
+            let mut n = 2;
+            while taken.contains(&name) {
+                name = format!("{base}-{n}");
+                n += 1;
+            }
+            name
+        };
+        let only_pictures = source.is_dir() && !crate::assets::holds_model(source);
+        let done = if only_pictures {
+            let name = free(doc.material_files());
+            doc.import_material(&name, source, &serde_json::Value::Null, false).map(|_| {
+                if let Some(mut o) = doc.selected.and_then(|id| doc.scene.get(id)).filter(|o| o.shape != Shape::Model && o.shape != Shape::None).cloned() {
+                    o.surface = Some(name.clone());
+                    doc.edit_live(o);
+                    doc.commit();
+                }
+                format!("Imported the material {name}")
+            })
+        } else {
+            let name = free(doc.model_files());
+            doc.import_model(&name, source, Default::default()).map(|about| {
+                let mut actions = vec![];
+                self.add_model(doc, name.clone(), &mut actions);
+                doc.commit();
+                let notes: Vec<&str> = about["notes"].as_array().into_iter().flatten().filter_map(|n| n.as_str()).collect();
+                [vec![format!("Imported {name}").as_str()], notes].concat().join(". ")
+            })
+        };
+        done.unwrap_or_else(|e| format!("Could not import {}: {e}", source.file_name().unwrap_or_default().to_string_lossy()))
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui, doc: &mut Doc, facts: &Facts, actions: &mut Vec<Action>) {
@@ -253,6 +310,15 @@ impl Editor {
                     self.add(doc, light, actions);
                     ui.close();
                 }
+                ui.separator();
+                if ui.button("Import a model...").on_hover_text("GLB, glTF, FBX, OBJ, STL or a 3D Builds export. You can also drop files on the window").clicked() {
+                    actions.push(Action::Choose { folder: false });
+                    ui.close();
+                }
+                if ui.button("Import a folder...").on_hover_text("An unpacked download with a model and its pictures, or only the pictures of a material").clicked() {
+                    actions.push(Action::Choose { folder: true });
+                    ui.close();
+                }
                 let models = doc.model_files();
                 if !models.is_empty() {
                     ui.separator();
@@ -264,10 +330,7 @@ impl Editor {
                         match std::rc::Rc::make_mut(&mut doc.library).need(&folder, &name) {
                             Ok(new) => {
                                 doc.assets_revision += new as u64;
-                                let i = doc.library.find(&name).unwrap_or(0);
-                                let size = doc.library.models[i].1.size.to_array();
-                                let o = Object { name: name.clone(), shape: Shape::Model, model: Some(name), size, ..Default::default() };
-                                self.add(doc, o, actions);
+                                self.add_model(doc, name, actions);
                             }
                             Err(e) => actions.push(Action::Note(e)),
                         }
@@ -639,7 +702,7 @@ fn outline(paint: &egui::Painter, lens: &Lens, o: &Object) {
     }
 }
 
-fn performance(ui: &mut egui::Ui, f: &Facts) {
+fn performance(ui: &mut egui::Ui, f: &Facts, actions: &mut Vec<Action>) {
     ui.horizontal(|ui| {
         let number = |ui: &mut egui::Ui, value: String, name: &str| {
             ui.vertical(|ui| {
@@ -652,9 +715,22 @@ fn performance(ui: &mut egui::Ui, f: &Facts) {
         let s = &f.stats;
         number(ui, format!("{:.0}", s.fps_average), "FPS (capped here)");
         number(ui, format!("{:.2} ms", s.cpu_ms), "Processor");
-        number(ui, format!("{:.2} ms", f.gpu.scene + f.gpu.bloom + f.gpu.finish), "Graphics card");
+        number(ui, format!("{:.2} ms", f.gpu.effects + f.gpu.scene + f.gpu.bloom + f.gpu.finish), "Graphics card");
         number(ui, format!("{}", f.draw_calls), "Draw calls");
         number(ui, format!("{:.1}k", f.triangles as f32 / 1000.0), "Triangles");
+        ui.vertical(|ui| {
+            let mut quality = f.quality;
+            egui::ComboBox::from_id_salt("quality").width(76.0).selected_text(quality.label()).show_ui(ui, |ui| {
+                for q in Quality::ALL {
+                    ui.selectable_value(&mut quality, q, q.label());
+                }
+            });
+            ui.label(RichText::new("Quality").small());
+            if quality != f.quality {
+                actions.push(Action::Quality(quality));
+            }
+        });
+        ui.add_space(12.0);
         ui.vertical(|ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
             let p = ui.painter_at(rect);
@@ -729,9 +805,16 @@ fn inspector(ui: &mut egui::Ui, doc: &mut Doc) {
         if o.shape != Shape::None {
             if o.shape != Shape::Model {
                 ui.label("Material");
-                egui::ComboBox::from_id_salt("material").selected_text(o.material.label()).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("material").selected_text(o.surface.as_deref().unwrap_or(o.material.label())).show_ui(ui, |ui| {
                     for m in Material::ALL {
-                        ui.selectable_value(&mut o.material, m, m.label());
+                        if ui.selectable_label(o.surface.is_none() && o.material == m, m.label()).clicked() {
+                            (o.material, o.surface) = (m, None);
+                        }
+                    }
+                    for m in doc.material_files() {
+                        if ui.selectable_label(o.surface.as_ref() == Some(&m), &m).clicked() {
+                            o.surface = Some(m);
+                        }
                     }
                 });
                 ui.end_row();
@@ -749,10 +832,12 @@ fn inspector(ui: &mut egui::Ui, doc: &mut Doc) {
             });
             ui.end_row();
         }
-        if o.material == Material::EmberBasalt && o.shape != Shape::None && o.shape != Shape::Model {
-            ui.label("Element");
-            element(ui, "element", &mut o.element, &names);
-            ui.end_row();
+        if matches!(o.material, Material::EmberBasalt | Material::Glowing) && o.surface.is_none() && o.shape != Shape::None && o.shape != Shape::Model {
+            if o.material == Material::EmberBasalt {
+                ui.label("Element");
+                element(ui, "element", &mut o.element, &names);
+                ui.end_row();
+            }
             ui.label("Glow");
             ui.add(egui::Slider::new(&mut o.glow, 0.0..=3.0));
             ui.end_row();
@@ -880,25 +965,56 @@ fn player_settings(ui: &mut egui::Ui, doc: &mut Doc) {
 
 fn room_settings(ui: &mut egui::Ui, doc: &mut Doc) {
     player_settings(ui, doc);
-    ui.label(RichText::new("Room").heading().color(INK));
+    ui.label(RichText::new("Graphics style").heading().color(INK));
     let mut e = doc.scene.environment.clone();
-    egui::Grid::new("air").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-        let mut slider = |name: &str, v: &mut f32, top: f32| {
-            ui.label(name);
-            ui.add(egui::Slider::new(v, 0.0..=top));
-            ui.end_row();
-        };
-        slider("Brightness", &mut e.exposure, 4.0);
-        slider("Fill light", &mut e.ambient_strength, 2.0);
-        slider("Mist", &mut e.mist_density, 0.2);
-        slider("Dust", &mut e.dust, 2.0);
-        ui.label("Fill colour");
-        ui.color_edit_button_srgb(&mut e.ambient.0);
-        ui.end_row();
-        ui.label("Mist colour");
-        ui.color_edit_button_srgb(&mut e.mist.0);
-        ui.end_row();
+    let styles = doc.graphics_styles();
+    let now = styles.iter().find(|s| doc.graphics_style(&s.0).is_ok_and(|x| x == e));
+    egui::ComboBox::from_id_salt("graphics style").width(220.0).selected_text(now.map_or("My own", |s| &s.0)).show_ui(ui, |ui| {
+        for (name, about) in &styles {
+            if ui.selectable_label(now.is_some_and(|n| n.0 == *name), name).on_hover_text(about).clicked()
+                && let Ok(chosen) = doc.graphics_style(name)
+            {
+                e = chosen;
+            }
+        }
     });
+    let mut group = "";
+    let mut settings = e.all();
+    while let Some(first) = settings.first().map(|s| s.group) {
+        let rest = settings.split_off(settings.iter().position(|s| s.group != first).unwrap_or(settings.len()));
+        let mut title = first.to_string();
+        title[..1].make_ascii_uppercase();
+        egui::CollapsingHeader::new(title).id_salt(first).default_open(group.is_empty()).show(ui, |ui| {
+            egui::Grid::new(first).num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                for s in settings {
+                    let mut name = s.name.replace('_', " ");
+                    name[..1].make_ascii_uppercase();
+                    ui.label(name).on_hover_text(s.about);
+                    match s.knob {
+                        Knob::Number(v, (low, high)) => {
+                            ui.add(egui::Slider::new(v, low..=high));
+                        }
+                        Knob::Colour(c) => {
+                            ui.color_edit_button_srgb(&mut c.0);
+                        }
+                        Knob::Switch(b) => {
+                            ui.checkbox(b, "");
+                        }
+                        Knob::Curve(t) => {
+                            egui::ComboBox::from_id_salt("tone").selected_text(t.label()).show_ui(ui, |ui| {
+                                for x in Tone::ALL {
+                                    ui.selectable_value(t, x, x.label());
+                                }
+                            });
+                        }
+                    }
+                    ui.end_row();
+                }
+            });
+        });
+        group = first;
+        settings = rest;
+    }
     if e != doc.scene.environment {
         doc.edit_environment(e);
     }
@@ -947,6 +1063,7 @@ mod tests {
                 perf: &perf,
                 stats: Stats::default(),
                 gpu: GpuTimes::default(),
+                quality: Default::default(),
                 triangles: 0,
                 draw_calls: 0,
                 adapter: "",
@@ -1052,5 +1169,27 @@ mod tests {
         let far = (l.view.eye - o.pos()).length();
         assert!(t < far && t > far - 1.0);
         assert!(hit_box(&o, &l.ray(pos2(100.0, 100.0))).is_none());
+    }
+
+    #[test]
+    fn dropped_files_become_models_and_materials() {
+        let mut d = Desk::new("import");
+        let from = d.doc.root.join("downloads");
+        std::fs::create_dir_all(from.join("Red Tiles")).unwrap();
+        std::fs::write(from.join("Old Sign.obj"), "o Sign\nv 0 0 0\nv 2 0 0\nv 2 1 0\nv 0 1 0\nf 1 2 3 4\n").unwrap();
+        image::RgbaImage::from_pixel(8, 8, image::Rgba([200, 10, 10, 255])).save(from.join("Red Tiles/tiles_basecolor.png")).unwrap();
+        let before = d.doc.scene.objects.len();
+        for name in ["old-sign", "old-sign-2"] {
+            let said = d.editor.bring_in(&mut d.doc, &from.join("Old Sign.obj"));
+            assert!(said.starts_with("Imported"), "{said}");
+            let o = d.doc.selected.and_then(|id| d.doc.scene.get(id)).unwrap();
+            assert_eq!(o.model.as_deref(), Some(name));
+        }
+        assert_eq!(d.doc.scene.objects.len(), before + 2);
+        d.doc.selected = d.doc.scene.objects.iter().find(|o| o.shape == Shape::Box).map(|o| o.id);
+        let said = d.editor.bring_in(&mut d.doc, &from.join("Red Tiles"));
+        assert!(said.starts_with("Imported"), "{said}");
+        assert_eq!(d.doc.selected.and_then(|id| d.doc.scene.get(id)).unwrap().surface.as_deref(), Some("red-tiles"));
+        assert!(d.editor.bring_in(&mut d.doc, &from.join("missing.glb")).starts_with("Could not import"));
     }
 }
