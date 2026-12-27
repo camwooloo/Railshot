@@ -1,0 +1,53 @@
+{
+  "name": "Weapon style guide",
+  "elements": [
+    {
+      "name": "fire",
+      "deep": "#8a1500",
+      "mid": "#ff5a10",
+      "hot": "#ffd48a"
+    },
+    {
+      "name": "lightning",
+      "deep": "#0a3cff",
+      "mid": "#28b4ff",
+      "hot": "#d8f6ff"
+    },
+    {
+      "name": "void",
+      "deep": "#3a08b8",
+      "mid": "#a23cff",
+      "hot": "#f3d8ff"
+    },
+    {
+      "name": "ice",
+      "deep": "#1450c8",
+      "mid": "#5ab8ff",
+      "hot": "#e6f8ff"
+    },
+    {
+      "name": "thread",
+      "deep": "#067a1c",
+      "mid": "#3ff05a",
+      "hot": "#e2ffc8"
+    },
+    {
+      "name": "blossom",
+      "deep": "#8a2450",
+      "mid": "#ff7fae",
+      "hot": "#ffe9f1"
+    },
+    {
+      "name": "lily",
+      "deep": "#6a0610",
+      "mid": "#ff2436",
+      "hot": "#ffd9cf"
+    },
+    {
+      "name": "brass",
+      "deep": "#7a3a0c",
+      "mid": "#ffb052",
+      "hot": "#fff1d6"
+    }
+  ]
+}

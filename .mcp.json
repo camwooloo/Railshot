@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "railshot": {
+      "command": "${CLAUDE_PROJECT_DIR:-.}/target/release/railshot-mcp.exe",
+      "args": []
+    }
+  }
+}

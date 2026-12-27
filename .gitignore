@@ -1,0 +1,11 @@
+/target
+/.railshot
+
+# Made on each computer
+/reports
+*-unsaved.json
+/.claude/settings.local.json
+
+# Private test model, not part of the project
+/models/server-rack.json
+/scenes/model-test.json

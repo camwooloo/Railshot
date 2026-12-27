@@ -1,0 +1,531 @@
+//! The scene: plain data that the editor, the game and AI tools all work on.
+
+use glam::{EulerRot, Quat, Vec3};
+use serde::de::Error as _;
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+/// A colour, written in files as "#rrggbb" like everywhere else on a computer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rgb(pub [u8; 3]);
+
+impl Rgb {
+    pub const fn hex(v: u32) -> Self {
+        Self([(v >> 16) as u8, (v >> 8) as u8, v as u8])
+    }
+    pub fn parse(text: &str) -> Option<Self> {
+        let t = text.trim().strip_prefix('#')?;
+        (t.len() == 6 && t.is_ascii()).then(|| u32::from_str_radix(t, 16).ok().map(Self::hex))?
+    }
+    /// The amount of light, as the renderer needs it.
+    pub fn linear(self) -> Vec3 {
+        let f = |c: u8| {
+            let c = c as f32 / 255.0;
+            if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+        };
+        Vec3::new(f(self.0[0]), f(self.0[1]), f(self.0[2]))
+    }
+}
+impl std::fmt::Display for Rgb {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let [r, g, b] = self.0;
+        write!(f, "#{r:02x}{g:02x}{b:02x}")
+    }
+}
+impl Serialize for Rgb {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
+}
+impl<'de> Deserialize<'de> for Rgb {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(d)?;
+        Rgb::parse(&text).ok_or_else(|| D::Error::custom(format!("'{text}' is not a colour like #ff5a10")))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shape {
+    /// Nothing to draw. Used for lights.
+    None,
+    Box,
+    Sphere,
+    Cylinder,
+    Crystal,
+    Rock,
+    /// An imported model, named by the object's `model`.
+    Model,
+}
+
+impl Shape {
+    pub const ALL: [Shape; 6] =
+        [Shape::Box, Shape::Sphere, Shape::Cylinder, Shape::Crystal, Shape::Rock, Shape::None];
+    pub fn label(self) -> &'static str {
+        match self {
+            Shape::None => "None",
+            Shape::Box => "Box",
+            Shape::Sphere => "Sphere",
+            Shape::Cylinder => "Cylinder",
+            Shape::Crystal => "Crystal",
+            Shape::Rock => "Rock",
+            Shape::Model => "Model",
+        }
+    }
+}
+
+/// The order matches the texture layers in `bake.wgsl` and the table in `render.rs`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Material {
+    Stone,
+    Flagstone,
+    EmberBasalt,
+    Steel,
+    Iron,
+    Gold,
+    Ceramic,
+    Walnut,
+    Polymer,
+}
+
+impl Material {
+    pub const ALL: [Material; 9] = [
+        Material::Stone,
+        Material::Flagstone,
+        Material::EmberBasalt,
+        Material::Steel,
+        Material::Iron,
+        Material::Gold,
+        Material::Ceramic,
+        Material::Walnut,
+        Material::Polymer,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            Material::Stone => "Dark stone",
+            Material::Flagstone => "Flagstone",
+            Material::EmberBasalt => "Ember basalt",
+            Material::Steel => "Worn steel",
+            Material::Iron => "Dark iron",
+            Material::Gold => "Aged gold",
+            Material::Ceramic => "Ceramic plate",
+            Material::Walnut => "Walnut",
+            Material::Polymer => "Polymer",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LightKind {
+    Point,
+    /// Shines along the object's own "down" direction.
+    Spot,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Light {
+    pub kind: LightKind,
+    pub color: Rgb,
+    /// Takes its colour from this element of the style guide instead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub element: Option<String>,
+    pub intensity: f32,
+    /// Metres.
+    pub range: f32,
+    /// Full cone angle in degrees, spots only.
+    pub angle: f32,
+    /// Only the first spot light with shadows casts them in this version.
+    pub shadows: bool,
+}
+
+impl Default for Light {
+    fn default() -> Self {
+        Self {
+            kind: LightKind::Point,
+            color: Rgb::hex(0xfff2e0),
+            element: None,
+            intensity: 12.0,
+            range: 8.0,
+            angle: 80.0,
+            shadows: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Object {
+    pub id: u32,
+    pub name: String,
+    pub shape: Shape,
+    /// Name of an imported model, when the shape is `model`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    pub material: Material,
+    /// Recolours the material.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tint: Option<Rgb>,
+    /// Centre, in metres. Y is up.
+    pub position: [f32; 3],
+    /// Degrees around X, Y and Z, applied as yaw (Y), pitch (X), roll (Z).
+    pub rotation: [f32; 3],
+    /// Full size in metres.
+    pub size: [f32; 3],
+    /// Strength of the glow in ember basalt.
+    pub glow: f32,
+    /// Which element of the style guide glows: fire, lightning, void, ice and so on.
+    pub element: String,
+    /// Blocks the player and other objects.
+    pub solid: bool,
+    /// Falls and can be pushed while playing.
+    pub dynamic: bool,
+    /// Can't be picked by clicking in the view.
+    pub locked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub light: Option<Light>,
+}
+
+impl Default for Object {
+    fn default() -> Self {
+        Self {
+            id: 0,
+            name: "Object".into(),
+            shape: Shape::Box,
+            model: None,
+            material: Material::Steel,
+            tint: None,
+            position: [0.0; 3],
+            rotation: [0.0; 3],
+            size: [1.0; 3],
+            glow: 1.0,
+            element: "fire".into(),
+            solid: true,
+            dynamic: false,
+            locked: false,
+            light: None,
+        }
+    }
+}
+
+impl Object {
+    pub fn pos(&self) -> Vec3 {
+        Vec3::from(self.position)
+    }
+    pub fn quat(&self) -> Quat {
+        let [x, y, z] = self.rotation.map(f32::to_radians);
+        Quat::from_euler(EulerRot::YXZ, y, x, z)
+    }
+    pub fn scale(&self) -> Vec3 {
+        Vec3::from(self.size)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Environment {
+    /// Cool light from everywhere, so shadows are not pure black.
+    pub ambient: Rgb,
+    pub ambient_strength: f32,
+    /// Colour and thickness of the mist near the floor.
+    pub mist: Rgb,
+    pub mist_density: f32,
+    pub exposure: f32,
+    /// How much drifts in the air, 0 to 1.
+    pub dust: f32,
+}
+
+impl Default for Environment {
+    fn default() -> Self {
+        Self {
+            ambient: Rgb::hex(0x9fb6d8),
+            ambient_strength: 0.36,
+            mist: Rgb::hex(0x302c2c),
+            mist_density: 0.028,
+            exposure: 1.0,
+            dust: 1.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Scene {
+    pub name: String,
+    /// Where the player's feet start, and the direction they face in degrees.
+    pub spawn: [f32; 3],
+    pub spawn_yaw: f32,
+    pub environment: Environment,
+    pub objects: Vec<Object>,
+}
+
+impl Default for Scene {
+    fn default() -> Self {
+        Self {
+            name: "Untitled".into(),
+            spawn: [0.0, 0.05, 0.0],
+            spawn_yaw: 0.0,
+            environment: Environment::default(),
+            objects: vec![],
+        }
+    }
+}
+
+const LIMIT: f32 = 10_000.0;
+
+impl Scene {
+    pub fn get(&self, id: u32) -> Option<&Object> {
+        self.objects.iter().find(|o| o.id == id)
+    }
+    pub fn get_mut(&mut self, id: u32) -> Option<&mut Object> {
+        self.objects.iter_mut().find(|o| o.id == id)
+    }
+    pub fn next_id(&self) -> u32 {
+        self.objects.iter().map(|o| o.id).max().unwrap_or(0) + 1
+    }
+    pub fn add(&mut self, mut object: Object) -> u32 {
+        object.id = self.next_id();
+        let id = object.id;
+        self.objects.push(object);
+        id
+    }
+    pub fn load(path: &Path) -> Result<Self, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let scene: Scene =
+            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        scene.check()?;
+        Ok(scene)
+    }
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        // Write beside the file first, so a crash never leaves half a scene.
+        let temp = path.with_extension("json.tmp");
+        std::fs::write(&temp, text)
+            .and_then(|_| std::fs::rename(&temp, path))
+            .map_err(|e| format!("{}: {e}", path.display()))
+    }
+    /// Refuse values that would break physics or drawing.
+    pub fn check(&self) -> Result<(), String> {
+        let mut ids = std::collections::HashSet::new();
+        for o in &self.objects {
+            if !ids.insert(o.id) {
+                return Err(format!("two objects have the id {}", o.id));
+            }
+            check_object(o)?;
+        }
+        let e = &self.environment;
+        if !self.spawn.iter().chain(&[self.spawn_yaw, e.ambient_strength, e.mist_density, e.exposure, e.dust])
+            .all(|v| v.is_finite() && v.abs() <= LIMIT)
+        {
+            return Err("the scene settings hold a number that is out of range".into());
+        }
+        Ok(())
+    }
+}
+
+pub fn check_object(o: &Object) -> Result<(), String> {
+    let ok = |v: &f32| v.is_finite() && v.abs() <= LIMIT;
+    if !o.position.iter().chain(&o.rotation).chain(&[o.glow]).all(ok) {
+        return Err(format!("'{}' has a number that is out of range", o.name));
+    }
+    if !o.size.iter().all(|v| ok(v) && *v >= 0.005) {
+        return Err(format!("'{}': every size must be at least 0.005 m", o.name));
+    }
+    if let Some(l) = &o.light {
+        if !(0.0..=LIMIT).contains(&l.intensity)
+            || !(0.1..=1000.0).contains(&l.range)
+            || !(5.0..=160.0).contains(&l.angle)
+        {
+            return Err(format!(
+                "'{}': the light needs a positive strength, a range of 0.1 to 1000 m and an angle of 5 to 160 degrees",
+                o.name
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The first room: dark stone, one nearly white lamp, and fire as the only element.
+pub fn default_room() -> Scene {
+    use Material::*;
+    let mut s = Scene {
+        name: "The first room".into(),
+        spawn: [0.0, 0.05, 5.6],
+        spawn_yaw: 0.0,
+        ..Default::default()
+    };
+    let obj = |name: &str, shape, material, position, size| Object {
+        name: name.into(),
+        shape,
+        material,
+        position,
+        size,
+        ..Default::default()
+    };
+    let turn = |mut o: Object, rotation| {
+        o.rotation = rotation;
+        o
+    };
+    let shell = |mut o: Object| {
+        o.locked = true;
+        o
+    };
+    let loose = |mut o: Object| {
+        o.dynamic = true;
+        o
+    };
+    let glow = |mut o: Object, g| {
+        o.glow = g;
+        o
+    };
+
+    // The room, 14 by 16 metres and 5 high.
+    s.add(shell(obj("Floor", Shape::Box, Flagstone, [0.0, -0.25, 0.0], [14.0, 0.5, 16.0])));
+    s.add(shell(obj("Ceiling", Shape::Box, Stone, [0.0, 5.25, 0.0], [14.0, 0.5, 16.0])));
+    s.add(shell(obj("Wall north", Shape::Box, Stone, [0.0, 2.5, -8.25], [15.0, 5.0, 0.5])));
+    s.add(shell(obj("Wall south", Shape::Box, Stone, [0.0, 2.5, 8.25], [15.0, 5.0, 0.5])));
+    s.add(shell(obj("Wall west", Shape::Box, Stone, [-7.25, 2.5, 0.0], [0.5, 5.0, 16.0])));
+    s.add(shell(obj("Wall east", Shape::Box, Stone, [7.25, 2.5, 0.0], [0.5, 5.0, 16.0])));
+
+    for (i, (x, z)) in [(-4.6, -4.6), (4.6, -4.6), (-4.6, 3.4), (4.6, 3.4)].into_iter().enumerate() {
+        let n = i + 1;
+        s.add(obj(&format!("Column {n} base"), Shape::Box, Iron, [x, 0.2, z], [1.15, 0.4, 1.15]));
+        s.add(obj(&format!("Column {n}"), Shape::Cylinder, Stone, [x, 2.5, z], [0.8, 4.3, 0.8]));
+        s.add(obj(&format!("Column {n} collar"), Shape::Cylinder, Gold, [x, 0.47, z], [0.92, 0.14, 0.92]));
+        s.add(obj(&format!("Column {n} top"), Shape::Box, Iron, [x, 4.8, z], [1.15, 0.4, 1.15]));
+    }
+    for (i, z) in [-4.6, 3.4].into_iter().enumerate() {
+        s.add(obj(&format!("Beam {}", i + 1), Shape::Box, Iron, [0.0, 4.82, z], [14.0, 0.3, 0.5]));
+    }
+
+    // The heart of the room: old stone that fire has broken into.
+    s.add(obj("Plinth step", Shape::Box, Flagstone, [0.0, 0.1, -2.2], [3.4, 0.2, 3.4]));
+    s.add(obj("Plinth", Shape::Box, Stone, [0.0, 0.47, -2.2], [2.0, 0.54, 2.0]));
+    s.add(obj("Plinth rim", Shape::Box, Gold, [0.0, 0.64, -2.2], [2.06, 0.05, 2.06]));
+    s.add(turn(
+        glow(obj("Ember heart", Shape::Crystal, EmberBasalt, [0.0, 2.05, -2.2], [0.95, 2.3, 0.95]), 1.0),
+        [6.0, 20.0, -5.0],
+    ));
+    for (i, (p, z, r)) in [
+        ([0.85, 1.35, -1.9], 0.26, [20.0, 40.0, 10.0]),
+        ([-0.8, 1.7, -2.5], 0.20, [70.0, 10.0, 30.0]),
+        ([0.65, 2.65, -2.6], 0.16, [10.0, 80.0, 50.0]),
+        ([-0.62, 2.45, -1.75], 0.13, [40.0, 20.0, 80.0]),
+        ([-0.45, 1.05, -1.5], 0.15, [15.0, 60.0, 25.0]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        s.add(turn(
+            glow(obj(&format!("Ember shard {}", i + 1), Shape::Rock, EmberBasalt, p, [z * 1.5, z, z]), 0.7),
+            r,
+        ));
+    }
+    let mut ember = obj("Ember light", Shape::None, Stone, [0.0, 1.7, -2.2], [0.3; 3]);
+    ember.solid = false;
+    ember.light = Some(Light {
+        element: Some("fire".into()),
+        intensity: 9.0,
+        range: 8.0,
+        ..Default::default()
+    });
+    s.add(ember);
+
+    // The main lamp. Nearly white, so materials keep their own colour.
+    let mut lamp = turn(
+        obj("Main lamp", Shape::Cylinder, Iron, [2.6, 4.55, 2.2], [0.5, 0.35, 0.5]),
+        [35.0, 32.0, 0.0],
+    );
+    lamp.solid = false;
+    lamp.light = Some(Light {
+        kind: LightKind::Spot,
+        color: Rgb::hex(0xfff2e0),
+        element: None,
+        intensity: 120.0,
+        range: 18.0,
+        angle: 116.0,
+        shadows: true,
+    });
+    s.add(lamp);
+    let mut fill = obj("Cool fill", Shape::None, Stone, [-3.4, 3.7, 4.8], [0.3; 3]);
+    fill.solid = false;
+    fill.light = Some(Light {
+        color: Rgb::hex(0x9fb6d8),
+        intensity: 7.0,
+        range: 14.0,
+        ..Default::default()
+    });
+    s.add(fill);
+    let mut soft = obj("Soft light", Shape::None, Stone, [0.8, 3.6, -5.4], [0.3; 3]);
+    soft.solid = false;
+    soft.light = Some(Light { color: Rgb::hex(0xfff2e0), intensity: 8.0, range: 11.0, ..Default::default() });
+    s.add(soft);
+
+    // Things to walk around, climb and push.
+    s.add(loose(obj("Steel crate", Shape::Box, Steel, [3.5, 0.5, 0.6], [1.0; 3])));
+    s.add(loose(turn(obj("Steel crate small", Shape::Box, Steel, [3.4, 1.3, 0.7], [0.6; 3]), [0.0, 24.0, 0.0])));
+    s.add(loose(turn(obj("Ceramic case", Shape::Box, Ceramic, [2.2, 0.35, 1.3], [1.3, 0.7, 0.7]), [0.0, -18.0, 0.0])));
+    s.add(loose(obj("Gold sphere", Shape::Sphere, Gold, [-2.7, 1.16, 1.2], [0.42; 3])));
+    s.add(loose(obj("Iron drum", Shape::Cylinder, Iron, [-5.6, 0.55, -1.2], [0.75, 1.1, 0.75])));
+    s.add(loose(obj("Iron drum 2", Shape::Cylinder, Steel, [-5.5, 0.55, -2.2], [0.75, 1.1, 0.75])));
+
+    s.add(obj("Bench top", Shape::Box, Walnut, [-3.0, 0.89, 1.2], [2.4, 0.12, 0.9]));
+    for (i, x) in [-4.0, -2.0].into_iter().enumerate() {
+        s.add(obj(&format!("Bench leg {}", i + 1), Shape::Box, Iron, [x, 0.415, 1.2], [0.12, 0.83, 0.8]));
+    }
+    for i in 0..4 {
+        let h = 0.2 * (i + 1) as f32;
+        let z = 5.6 + 0.42 * i as f32;
+        s.add(obj(&format!("Step {}", i + 1), Shape::Box, Flagstone, [-5.4, h * 0.5, z], [2.4, h, 0.42]));
+    }
+    s.add(obj("Ledge", Shape::Box, Flagstone, [-5.4, 0.4, 7.45], [2.4, 0.8, 1.1]));
+    for (i, (x, z, r)) in [(5.9, -6.9, 0.9), (5.1, -7.3, 0.5), (6.3, -6.0, 0.45), (-6.2, -6.8, 0.7)].into_iter().enumerate() {
+        s.add(turn(
+            obj(&format!("Rubble {}", i + 1), Shape::Rock, Stone, [x, r * 0.32, z], [r * 1.3, r * 0.9, r]),
+            [10.0 * i as f32, 70.0 * i as f32, 0.0],
+        ));
+    }
+
+    // A sword on the north wall, built from the same parts as everything else.
+    let tilt = 14.0;
+    s.add(shellless(turn(glow(obj("Sword blade", Shape::Box, EmberBasalt, [0.35, 3.02, -7.92], [2.3, 0.15, 0.035]), 1.0), [0.0, 0.0, tilt])));
+    s.add(shellless(turn(obj("Sword guard", Shape::Cylinder, Gold, [-0.79, 2.735, -7.92], [0.26, 0.04, 0.26]), [0.0, 0.0, tilt + 90.0])));
+    s.add(shellless(turn(obj("Sword grip", Shape::Box, Walnut, [-1.15, 2.645, -7.92], [0.68, 0.09, 0.055]), [0.0, 0.0, tilt])));
+    s
+}
+
+fn shellless(mut o: Object) -> Object {
+    o.solid = false;
+    o
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_room_is_valid_and_survives_saving() {
+        let room = default_room();
+        room.check().unwrap();
+        let text = serde_json::to_string(&room).unwrap();
+        assert_eq!(serde_json::from_str::<Scene>(&text).unwrap(), room);
+    }
+
+    #[test]
+    fn colours_read_and_write() {
+        assert_eq!(Rgb::parse("#ff5a10").unwrap().to_string(), "#ff5a10");
+        assert!(Rgb::parse("ff5a10").is_none() && Rgb::parse("#ff5a1").is_none() && Rgb::parse("#ééé").is_none());
+    }
+
+    #[test]
+    fn bad_numbers_are_refused() {
+        let mut o = Object::default();
+        o.size[0] = 0.0;
+        assert!(check_object(&o).is_err());
+        let mut o = Object::default();
+        o.position[1] = f32::NAN;
+        assert!(check_object(&o).is_err());
+    }
+}

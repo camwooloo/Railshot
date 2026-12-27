@@ -1,0 +1,106 @@
+//! Railshot: one program that is both the game and its editor.
+
+mod app;
+mod assets;
+mod audio;
+mod doc;
+mod editor;
+mod mesh;
+mod perf;
+mod play;
+mod remote;
+mod render;
+mod scene;
+
+use std::path::PathBuf;
+
+const HELP: &str = "\
+railshot [options]
+  --edit              start in the editor (F1 switches at any time)
+  --scene NAME        open scenes/NAME.json
+  --size WxH          size of the picture, such as 2560x1440
+  --fullscreen        fill the screen (F11 switches at any time)
+  --vsync             follow the screen instead of running free
+  --backend NAME      vulkan (default) or dx12
+  --msaa N            smoothing of edges: 1 or 4 (default)
+  --latency N         frames that may wait in line: 1 to 3, 2 is the default
+  --bench SECONDS     fly a fixed route, save a report and close
+  --mute              no sound
+  --no-focus          don't take the keyboard from the program in front
+  --root FOLDER       the project folder, when started from somewhere else";
+
+pub struct Args {
+    pub root: PathBuf,
+    pub scene: Option<String>,
+    pub edit: bool,
+    pub size: (u32, u32),
+    pub fullscreen: bool,
+    pub mute: bool,
+    pub no_focus: bool,
+    pub bench: Option<f32>,
+    pub render: render::Options,
+}
+
+fn args() -> Result<Args, String> {
+    let mut a = Args {
+        root: PathBuf::new(),
+        scene: None,
+        edit: false,
+        size: (1600, 900),
+        fullscreen: false,
+        mute: false,
+        no_focus: false,
+        bench: None,
+        render: render::Options::default(),
+    };
+    let mut root = None;
+    let mut list = std::env::args().skip(1);
+    while let Some(arg) = list.next() {
+        let mut value = || list.next().ok_or(format!("{arg} needs a value"));
+        let number = |v: String| v.parse::<u32>().map_err(|_| format!("'{v}' is not a number"));
+        match arg.as_str() {
+            "--edit" => a.edit = true,
+            "--scene" => a.scene = Some(value()?),
+            "--size" => {
+                let v = value()?;
+                let (w, h) = v.split_once('x').ok_or("--size looks like 1920x1080")?;
+                a.size = (number(w.into())?.clamp(320, 16384), number(h.into())?.clamp(200, 16384));
+            }
+            "--fullscreen" => a.fullscreen = true,
+            "--vsync" => a.render.vsync = true,
+            "--backend" => {
+                a.render.backend = match value()?.as_str() {
+                    "vulkan" => wgpu::Backends::VULKAN,
+                    "dx12" => wgpu::Backends::DX12,
+                    other => return Err(format!("unknown backend '{other}'")),
+                }
+            }
+            "--msaa" => a.render.msaa = if number(value()?)? > 1 { 4 } else { 1 },
+            "--latency" => a.render.latency = number(value()?)?.clamp(1, 3),
+            "--bench" => a.bench = Some(value()?.parse::<f32>().map_err(|e| e.to_string())?.clamp(1.0, 120.0)),
+            "--mute" => a.mute = true,
+            "--no-focus" => a.no_focus = true,
+            "--root" => root = Some(PathBuf::from(value()?)),
+            "--help" | "-h" => {
+                println!("{HELP}");
+                std::process::exit(0);
+            }
+            other => return Err(format!("unknown option '{other}'\n\n{HELP}")),
+        }
+    }
+    a.root = root.or_else(find_root).ok_or("the project folder was not found. Use --root")?;
+    Ok(a)
+}
+
+/// The project is the nearest folder that has a `scenes` folder, from here or from the program upwards.
+fn find_root() -> Option<PathBuf> {
+    let start = [std::env::current_dir().ok(), std::env::current_exe().ok()];
+    start.into_iter().flatten().find_map(|p| p.ancestors().find(|a| a.join("scenes").is_dir()).map(Into::into))
+}
+
+fn main() {
+    if let Err(e) = args().and_then(app::run) {
+        eprintln!("{e}");
+        std::process::exit(1);
+    }
+}

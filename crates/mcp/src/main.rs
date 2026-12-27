@@ -1,0 +1,289 @@
+//! Lets AI tools such as Claude use the engine over MCP.
+//!
+//! It is a small program that the AI tool starts itself. It speaks MCP on standard input and
+//! output, and passes everything on to a running engine through the engine's control link.
+
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, JsonObject, ListToolsResult,
+    PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
+};
+use rmcp::service::RequestContext;
+use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader, Write};
+use std::net::{Ipv4Addr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const GUIDE: &str = "\
+Controls Railshot, a game engine that runs on this computer: inspect and change scenes, play, and measure speed.
+Call start_engine first, unless get_status already answers.
+Units are metres and degrees. Y is up. A yaw of 0 looks towards -Z, and 90 looks towards -X.
+A position is the centre of an object. Use stand_on to put its underside at a height instead.
+Make related changes in one change_scene call: it is one undo step, and nothing changes if any part fails.
+Look at the result with take_screenshot. Changes stay in memory until save_scene.
+A person may be using the engine at the same time, so keep to what was asked, and undo rather than clear.";
+
+const OBJECT: &str = "\
+Fields of an object, all optional: name; shape: none, box, sphere, cylinder, crystal, rock or model; \
+model: the name of an imported model (sets the shape, and the model's real size unless size is given); \
+material: stone, flagstone, ember_basalt, steel, iron, gold, ceramic, walnut or polymer; \
+tint: '#rrggbb' to recolour it, or null; position: [x,y,z]; rotation: [x,y,z] in degrees; size: [x,y,z]; \
+stand_on: a height, in place of position y; glow: strength of the cracks in ember_basalt; \
+element: which style guide element glows, such as fire, lightning, void or ice; \
+solid: blocks the player; dynamic: loose, can be pushed and falls; locked: can't be picked by clicking (for walls); \
+light: null or {kind: point or spot (shines along the object's own -Y), color, element (replaces color), \
+intensity (10 is a small lamp, 100 a strong spot), range, angle, shadows (one spot per scene)}.";
+
+fn tools() -> Vec<Tool> {
+    let tool = |name: &'static str, about: String, fields: Value, needed: &[&str], reads: bool| {
+        let schema = json!({ "type": "object", "properties": fields, "required": needed, "additionalProperties": false });
+        let Value::Object(schema) = schema else { unreachable!() };
+        Tool::new(name, about, Arc::new(schema)).with_annotations(ToolAnnotations::new().read_only(reads).open_world(false))
+    };
+    let point = |about: &str| json!({ "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": about });
+    let text = |about: &str| json!({ "type": "string", "description": about });
+    let number = |about: &str| json!({ "type": "number", "description": about });
+    let flag = |about: &str| json!({ "type": "boolean", "description": about });
+    let id = || json!({ "type": "integer", "description": "The object's id" });
+    vec![
+        tool(
+            "start_engine",
+            "Open the engine window. Does nothing if it is already open.".into(),
+            json!({
+                "mode": { "type": "string", "enum": ["edit", "play"], "description": "edit (default) or play" },
+                "scene": text("A scene to open, by name. The first room if left out"),
+                "width": { "type": "integer" }, "height": { "type": "integer" },
+                "fullscreen": flag("Fill the screen"),
+                "take_focus": flag("Bring the window to the front. Off by default, so as not to interrupt the person"),
+            }),
+            &[],
+            false,
+        ),
+        tool("close_engine", "Close the engine window. Refused while there are unsaved changes.".into(),
+            json!({ "discard_changes": flag("Close even so. Only when the person agrees") }), &[], false),
+        tool("get_status", "What the engine is doing: mode, open scene, unsaved changes, player, camera, models and elements.".into(), json!({}), &[], true),
+        tool("get_scene", "List the objects in the open scene with its settings.".into(),
+            json!({ "find": text("Only objects with this in their name"), "details": flag("All fields of every object") }), &[], true),
+        tool("get_object", "All fields of one object.".into(), json!({ "id": id() }), &["id"], true),
+        tool(
+            "change_scene",
+            format!("Make one or many changes as a single undo step. If one fails, none are made. {OBJECT}"),
+            json!({ "ops": {
+                "type": "array", "minItems": 1,
+                "description": "Done in order",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "op": { "type": "string", "enum": ["add", "update", "delete", "environment", "scene"] },
+                        "id": { "type": "integer", "description": "For update and delete" },
+                        "object": { "type": "object", "description": "For add and update: the fields to set" },
+                        "environment": { "type": "object", "description": "For environment: ambient '#rrggbb', ambient_strength, mist '#rrggbb', mist_density, exposure, dust" },
+                        "name": { "type": "string", "description": "For scene: its title" },
+                        "spawn": point("For scene: where the player starts, at the feet"),
+                        "spawn_yaw": { "type": "number", "description": "For scene" },
+                        "clear": { "type": "boolean", "description": "For scene: remove all objects. To start a new level, save the old one first, then clear, build and save under a new name" },
+                    },
+                    "required": ["op"],
+                }
+            } }),
+            &["ops"],
+            false,
+        ),
+        tool("select_object", "Select an object in the editor, so the person sees which one is meant. No id clears the selection.".into(), json!({ "id": id() }), &[], false),
+        tool("undo", "Take back the last change, or bring it back with redo.".into(), json!({ "redo": flag("Redo instead") }), &[], false),
+        tool("save_scene", "Save the open scene.".into(), json!({ "name": text("Save under this name: letters, digits, _ and -. The open file if left out") }), &[], false),
+        tool("open_scene", "Open a saved scene. Refused while there are unsaved changes.".into(),
+            json!({ "name": text("The name of the scene"), "discard_changes": flag("Open even so. Only when the person agrees") }), &["name"], false),
+        tool("play", "Start playing from the scene's start point.".into(), json!({}), &[], false),
+        tool("stop", "Stop playing and go back to the editor. Loose objects return to their places.".into(), json!({}), &[], false),
+        tool("walk", "Walk the player for some seconds, then report where they are. Starts playing if needed. Good for testing whether a level can be walked through.".into(),
+            json!({
+                "forward": number("-1 to 1"), "right": number("-1 to 1"),
+                "seconds": number("0 to 30, 1 if left out. 0 only turns the player"),
+                "yaw": number("Turn to this direction first"), "pitch": number("Look up or down, -89 to 89"),
+                "run": flag("Run"), "jump": flag("Jump at the start"),
+            }), &[], false),
+        tool("set_camera", "Place the view. In play mode it places the player.".into(),
+            json!({ "eye": point("Where to look from"), "target": point("What to look at"), "object": { "type": "integer", "description": "Or: the id of an object to show" } }), &[], false),
+        tool("take_screenshot", "A picture of what the engine shows now.".into(),
+            json!({ "with_interface": flag("With the editor's panels or the FPS counter"), "full_size": flag("Not reduced to 1600 pixels wide"),
+                "save_as": text("Also save it as reports/NAME.png") }), &[], true),
+        tool("get_performance", "Live numbers: FPS, 1% low, frame times, processor and graphics card time, draw calls. The editor is limited to 240 FPS, and to 60 in the background, so use run_benchmark to measure speed.".into(), json!({}), &[], true),
+        tool("run_benchmark", "Fly a fixed route at full speed, and save a report in reports/. The window must be visible. Compare reports only with the same size, build and settings.".into(),
+            json!({ "seconds": number("1 to 60, 8 if left out") }), &[], false),
+        tool("list_models", "Imported models with their real size and triangle count.".into(), json!({}), &[], true),
+        tool("import_model", "Bring a model file from this computer into the project: a 3D Builds export in the 'built 1' JSON format (keeps parts, colours, materials and size) or an .stl file. An older model with the same name is replaced. Then place it with change_scene.".into(),
+            json!({ "path": text("Full path of the file"), "name": text("A short name: letters, digits, _ and -") }), &["path", "name"], false),
+        tool("import_style", "Read element colours from the tokens.json of a Design System artifact. Everything that glows changes at once.".into(),
+            json!({ "path": text("Full path of tokens.json") }), &["path"], false),
+    ]
+}
+
+/// The project folder: the nearest one with a `scenes` folder.
+fn find_root() -> Option<PathBuf> {
+    let start = [std::env::var_os("RAILSHOT_ROOT").map(PathBuf::from), std::env::current_exe().ok(), std::env::current_dir().ok()];
+    start.into_iter().flatten().find_map(|p| p.ancestors().find(|a| a.join("scenes").is_dir()).map(Into::into))
+}
+
+/// Send one command to the running engine.
+fn send(root: &Path, command: &str, args: &Value) -> Result<Value, String> {
+    let closed = "the engine isn't running. Call start_engine first";
+    let about = std::fs::read_to_string(root.join(".railshot/control.json")).map_err(|_| closed)?;
+    let about: Value = serde_json::from_str(&about).map_err(|_| closed)?;
+    let port = about["port"].as_u64().and_then(|p| u16::try_from(p).ok()).ok_or(closed)?;
+    let mut stream = TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), Duration::from_secs(2)).map_err(|_| closed)?;
+    let lost = |e: std::io::Error| format!("the connection to the engine was lost: {e}");
+    stream.set_read_timeout(Some(Duration::from_secs(190))).map_err(lost)?;
+    writeln!(stream, "{}", json!({ "token": about["token"], "command": command, "args": args })).map_err(lost)?;
+    let mut line = String::new();
+    BufReader::new(stream).read_line(&mut line).map_err(lost)?;
+    let mut answer: Value = serde_json::from_str(&line).map_err(|_| "the engine closed the connection".to_string())?;
+    if answer["ok"] == true {
+        Ok(answer["result"].take())
+    } else {
+        Err(answer["error"].as_str().unwrap_or("unknown problem").into())
+    }
+}
+
+fn start(root: &Path, args: &Value) -> Result<Value, String> {
+    if let Ok(status) = send(root, "status", &json!({})) {
+        return Ok(json!({ "already_running": true, "status": status }));
+    }
+    // The engine that was built together with this program comes first.
+    let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.to_path_buf()));
+    let program = beside
+        .into_iter()
+        .chain(["release", "fast", "debug"].map(|p| root.join("target").join(p)))
+        .map(|p| p.join(format!("railshot{}", std::env::consts::EXE_SUFFIX)))
+        .find(|p| p.is_file())
+        .ok_or("the engine isn't built yet. Run: cargo build --release")?;
+    let mut c = Command::new(&program);
+    c.arg("--root").arg(root).current_dir(root);
+    if args["mode"] != "play" {
+        c.arg("--edit");
+    }
+    if let Some(s) = args["scene"].as_str() {
+        c.args(["--scene", s]);
+    }
+    if let (Some(w), Some(h)) = (args["width"].as_u64(), args["height"].as_u64()) {
+        c.args(["--size", &format!("{w}x{h}")]);
+    }
+    if args["fullscreen"] == true {
+        c.arg("--fullscreen");
+    }
+    if args["take_focus"] != true {
+        c.arg("--no-focus");
+    }
+    // Standard output belongs to MCP, so the engine must not write to it.
+    c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000); // No console window.
+    }
+    let mut child = c.spawn().map_err(|e| format!("the engine did not start: {e}"))?;
+    let began = Instant::now();
+    while began.elapsed() < Duration::from_secs(30) {
+        if let Ok(Some(_)) = child.try_wait() {
+            let mut why = String::new();
+            if let Some(mut e) = child.stderr.take() {
+                let _ = std::io::Read::read_to_string(&mut e, &mut why);
+            }
+            return Err(format!("the engine closed again: {}", why.trim()));
+        }
+        if let Ok(status) = send(root, "status", &json!({})) {
+            // Keep reading, so that the engine never waits on a full pipe.
+            if let Some(e) = child.stderr.take() {
+                std::thread::spawn(move || std::io::copy(&mut BufReader::new(e), &mut std::io::sink()));
+            }
+            return Ok(json!({ "started": true, "status": status }));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Err("the engine did not answer within 30 seconds".into())
+}
+
+fn call(name: &str, args: Value) -> Result<Value, String> {
+    let root = find_root().ok_or("the project folder was not found. Set RAILSHOT_ROOT to it")?;
+    let command = match name {
+        "start_engine" => return start(&root, &args),
+        "close_engine" => "close",
+        "get_status" => "status",
+        "get_scene" => "scene",
+        "get_object" => "object",
+        "change_scene" => "apply",
+        "select_object" => "select",
+        "undo" if args["redo"] == true => "redo",
+        "undo" => "undo",
+        "save_scene" => "save",
+        "open_scene" => "open",
+        "play" | "stop" | "walk" | "import_model" | "import_style" => name,
+        "set_camera" => "camera",
+        "take_screenshot" => "screenshot",
+        "get_performance" => "performance",
+        "run_benchmark" => "benchmark",
+        "list_models" => "models",
+        other => return Err(format!("unknown tool '{other}'")),
+    };
+    send(&root, command, &args)
+}
+
+struct Server;
+
+impl ServerHandler for Server {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("railshot", env!("CARGO_PKG_VERSION")))
+            .with_instructions(GUIDE)
+    }
+
+    async fn list_tools(&self, _: Option<PaginatedRequestParams>, _: RequestContext<RoleServer>) -> Result<ListToolsResult, ErrorData> {
+        Ok(ListToolsResult::with_all_items(tools()))
+    }
+
+    async fn call_tool(&self, r: CallToolRequestParams, _: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
+        let args = Value::Object(r.arguments.unwrap_or_else(JsonObject::new));
+        let name = r.name.to_string();
+        let result = tokio::task::spawn_blocking(move || call(&name, args)).await;
+        let answer = match result.unwrap_or_else(|e| Err(e.to_string())) {
+            Ok(mut v) => {
+                let image = v.get_mut("png").map(Value::take);
+                if let (Some(Value::String(png)), Some(o)) = (image, v.as_object_mut()) {
+                    o.remove("png");
+                    CallToolResult::success(vec![ContentBlock::image(png, "image/png"), ContentBlock::text(v.to_string())])
+                } else {
+                    CallToolResult::success(vec![ContentBlock::text(v.to_string())])
+                }
+            }
+            Err(e) => CallToolResult::error(vec![ContentBlock::text(e)]),
+        };
+        Ok(answer.into())
+    }
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    Server.serve(rmcp::transport::stdio()).await?.waiting().await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn tools_are_well_formed() {
+        let tools = super::tools();
+        let mut names: Vec<_> = tools.iter().map(|t| t.name.to_string()).collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), tools.len());
+        for t in &tools {
+            let known = t.input_schema["properties"].as_object().unwrap();
+            for r in t.input_schema["required"].as_array().unwrap() {
+                assert!(known.contains_key(r.as_str().unwrap()), "{}", t.name);
+            }
+        }
+    }
+}

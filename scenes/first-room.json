@@ -1,0 +1,1560 @@
+{
+  "name": "The first room",
+  "spawn": [
+    0.0,
+    0.05,
+    5.6
+  ],
+  "spawn_yaw": 0.0,
+  "environment": {
+    "ambient": "#9fb6d8",
+    "ambient_strength": 0.36,
+    "mist": "#302c2c",
+    "mist_density": 0.028,
+    "exposure": 1.0,
+    "dust": 1.0
+  },
+  "objects": [
+    {
+      "id": 1,
+      "name": "Floor",
+      "shape": "box",
+      "material": "flagstone",
+      "position": [
+        0.0,
+        -0.25,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        14.0,
+        0.5,
+        16.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 2,
+      "name": "Ceiling",
+      "shape": "box",
+      "material": "stone",
+      "position": [
+        0.0,
+        5.25,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        14.0,
+        0.5,
+        16.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 3,
+      "name": "Wall north",
+      "shape": "box",
+      "material": "stone",
+      "position": [
+        0.0,
+        2.5,
+        -8.25
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        15.0,
+        5.0,
+        0.5
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 4,
+      "name": "Wall south",
+      "shape": "box",
+      "material": "stone",
+      "position": [
+        0.0,
+        2.5,
+        8.25
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        15.0,
+        5.0,
+        0.5
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 5,
+      "name": "Wall west",
+      "shape": "box",
+      "material": "stone",
+      "position": [
+        -7.25,
+        2.5,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.5,
+        5.0,
+        16.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 6,
+      "name": "Wall east",
+      "shape": "box",
+      "material": "stone",
+      "position": [
+        7.25,
+        2.5,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.5,
+        5.0,
+        16.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 7,
+      "name": "Column 1 base",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -4.6,
+        0.2,
+        -4.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.15,
+        0.4,
+        1.15
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 8,
+      "name": "Column 1",
+      "shape": "cylinder",
+      "material": "stone",
+      "position": [
+        -4.6,
+        2.5,
+        -4.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.8,
+        4.3,
+        0.8
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 9,
+      "name": "Column 1 collar",
+      "shape": "cylinder",
+      "material": "gold",
+      "position": [
+        -4.6,
+        0.47,
+        -4.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.92,
+        0.14,
+        0.92
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 10,
+      "name": "Column 1 top",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -4.6,
+        4.8,
+        -4.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.15,
+        0.4,
+        1.15
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 11,
+      "name": "Column 2 base",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        4.6,
+        0.2,
+        -4.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.15,
+        0.4,
+        1.15
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 12,
+      "name": "Column 2",
+      "shape": "cylinder",
+      "material": "stone",
+      "position": [
+        4.6,
+        2.5,
+        -4.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.8,
+        4.3,
+        0.8
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 13,
+      "name": "Column 2 collar",
+      "shape": "cylinder",
+      "material": "gold",
+      "position": [
+        4.6,
+        0.47,
+        -4.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.92,
+        0.14,
+        0.92
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 14,
+      "name": "Column 2 top",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        4.6,
+        4.8,
+        -4.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.15,
+        0.4,
+        1.15
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 15,
+      "name": "Column 3 base",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -4.6,
+        0.2,
+        3.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.15,
+        0.4,
+        1.15
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 16,
+      "name": "Column 3",
+      "shape": "cylinder",
+      "material": "stone",
+      "position": [
+        -4.6,
+        2.5,
+        3.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.8,
+        4.3,
+        0.8
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 17,
+      "name": "Column 3 collar",
+      "shape": "cylinder",
+      "material": "gold",
+      "position": [
+        -4.6,
+        0.47,
+        3.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.92,
+        0.14,
+        0.92
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 18,
+      "name": "Column 3 top",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -4.6,
+        4.8,
+        3.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.15,
+        0.4,
+        1.15
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 19,
+      "name": "Column 4 base",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        4.6,
+        0.2,
+        3.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.15,
+        0.4,
+        1.15
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 20,
+      "name": "Column 4",
+      "shape": "cylinder",
+      "material": "stone",
+      "position": [
+        4.6,
+        2.5,
+        3.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.8,
+        4.3,
+        0.8
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 21,
+      "name": "Column 4 collar",
+      "shape": "cylinder",
+      "material": "gold",
+      "position": [
+        4.6,
+        0.47,
+        3.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.92,
+        0.14,
+        0.92
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 22,
+      "name": "Column 4 top",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        4.6,
+        4.8,
+        3.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.15,
+        0.4,
+        1.15
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 23,
+      "name": "Beam 1",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        0.0,
+        4.82,
+        -4.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        14.0,
+        0.3,
+        0.5
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 24,
+      "name": "Beam 2",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        0.0,
+        4.82,
+        3.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        14.0,
+        0.3,
+        0.5
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 25,
+      "name": "Plinth step",
+      "shape": "box",
+      "material": "flagstone",
+      "position": [
+        0.0,
+        0.1,
+        -2.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.4,
+        0.2,
+        3.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 26,
+      "name": "Plinth",
+      "shape": "box",
+      "material": "stone",
+      "position": [
+        0.0,
+        0.47,
+        -2.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        0.54,
+        2.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 27,
+      "name": "Plinth rim",
+      "shape": "box",
+      "material": "gold",
+      "position": [
+        0.0,
+        0.64,
+        -2.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.06,
+        0.05,
+        2.06
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 28,
+      "name": "Ember heart",
+      "shape": "crystal",
+      "material": "ember_basalt",
+      "position": [
+        0.0,
+        2.05,
+        -2.2
+      ],
+      "rotation": [
+        6.0,
+        20.0,
+        -5.0
+      ],
+      "size": [
+        0.95,
+        2.3,
+        0.95
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 29,
+      "name": "Ember shard 1",
+      "shape": "rock",
+      "material": "ember_basalt",
+      "position": [
+        0.85,
+        1.35,
+        -1.9
+      ],
+      "rotation": [
+        20.0,
+        40.0,
+        10.0
+      ],
+      "size": [
+        0.39,
+        0.26,
+        0.26
+      ],
+      "glow": 0.7,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 30,
+      "name": "Ember shard 2",
+      "shape": "rock",
+      "material": "ember_basalt",
+      "position": [
+        -0.8,
+        1.7,
+        -2.5
+      ],
+      "rotation": [
+        70.0,
+        10.0,
+        30.0
+      ],
+      "size": [
+        0.3,
+        0.2,
+        0.2
+      ],
+      "glow": 0.7,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 31,
+      "name": "Ember shard 3",
+      "shape": "rock",
+      "material": "ember_basalt",
+      "position": [
+        0.65,
+        2.65,
+        -2.6
+      ],
+      "rotation": [
+        10.0,
+        80.0,
+        50.0
+      ],
+      "size": [
+        0.24,
+        0.16,
+        0.16
+      ],
+      "glow": 0.7,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 32,
+      "name": "Ember shard 4",
+      "shape": "rock",
+      "material": "ember_basalt",
+      "position": [
+        -0.62,
+        2.45,
+        -1.75
+      ],
+      "rotation": [
+        40.0,
+        20.0,
+        80.0
+      ],
+      "size": [
+        0.195,
+        0.13,
+        0.13
+      ],
+      "glow": 0.7,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 33,
+      "name": "Ember shard 5",
+      "shape": "rock",
+      "material": "ember_basalt",
+      "position": [
+        -0.45,
+        1.05,
+        -1.5
+      ],
+      "rotation": [
+        15.0,
+        60.0,
+        25.0
+      ],
+      "size": [
+        0.22500001,
+        0.15,
+        0.15
+      ],
+      "glow": 0.7,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 34,
+      "name": "Ember light",
+      "shape": "none",
+      "material": "stone",
+      "position": [
+        0.0,
+        1.7,
+        -2.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.3,
+        0.3,
+        0.3
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "point",
+        "color": "#fff2e0",
+        "element": "fire",
+        "intensity": 9.0,
+        "range": 8.0,
+        "angle": 80.0,
+        "shadows": false
+      }
+    },
+    {
+      "id": 35,
+      "name": "Main lamp",
+      "shape": "cylinder",
+      "material": "iron",
+      "position": [
+        2.6,
+        4.55,
+        2.2
+      ],
+      "rotation": [
+        35.0,
+        32.0,
+        0.0
+      ],
+      "size": [
+        0.5,
+        0.35,
+        0.5
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "spot",
+        "color": "#fff2e0",
+        "intensity": 120.0,
+        "range": 18.0,
+        "angle": 116.0,
+        "shadows": true
+      }
+    },
+    {
+      "id": 36,
+      "name": "Cool fill",
+      "shape": "none",
+      "material": "stone",
+      "position": [
+        -3.4,
+        3.7,
+        4.8
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.3,
+        0.3,
+        0.3
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "point",
+        "color": "#9fb6d8",
+        "intensity": 7.0,
+        "range": 14.0,
+        "angle": 80.0,
+        "shadows": false
+      }
+    },
+    {
+      "id": 37,
+      "name": "Soft light",
+      "shape": "none",
+      "material": "stone",
+      "position": [
+        0.8,
+        3.6,
+        -5.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.3,
+        0.3,
+        0.3
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "point",
+        "color": "#fff2e0",
+        "intensity": 8.0,
+        "range": 11.0,
+        "angle": 80.0,
+        "shadows": false
+      }
+    },
+    {
+      "id": 38,
+      "name": "Steel crate",
+      "shape": "box",
+      "material": "steel",
+      "position": [
+        3.5,
+        0.5,
+        0.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": true,
+      "locked": false
+    },
+    {
+      "id": 39,
+      "name": "Steel crate small",
+      "shape": "box",
+      "material": "steel",
+      "position": [
+        3.4,
+        1.3,
+        0.7
+      ],
+      "rotation": [
+        0.0,
+        24.0,
+        0.0
+      ],
+      "size": [
+        0.6,
+        0.6,
+        0.6
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": true,
+      "locked": false
+    },
+    {
+      "id": 40,
+      "name": "Ceramic case",
+      "shape": "box",
+      "material": "ceramic",
+      "position": [
+        2.2,
+        0.35,
+        1.3
+      ],
+      "rotation": [
+        0.0,
+        -18.0,
+        0.0
+      ],
+      "size": [
+        1.3,
+        0.7,
+        0.7
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": true,
+      "locked": false
+    },
+    {
+      "id": 41,
+      "name": "Gold sphere",
+      "shape": "sphere",
+      "material": "gold",
+      "position": [
+        -2.7,
+        1.16,
+        1.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.42,
+        0.42,
+        0.42
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": true,
+      "locked": false
+    },
+    {
+      "id": 42,
+      "name": "Iron drum",
+      "shape": "cylinder",
+      "material": "iron",
+      "position": [
+        -5.6,
+        0.55,
+        -1.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.75,
+        1.1,
+        0.75
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": true,
+      "locked": false
+    },
+    {
+      "id": 43,
+      "name": "Iron drum 2",
+      "shape": "cylinder",
+      "material": "steel",
+      "position": [
+        -5.5,
+        0.55,
+        -2.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.75,
+        1.1,
+        0.75
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": true,
+      "locked": false
+    },
+    {
+      "id": 44,
+      "name": "Bench top",
+      "shape": "box",
+      "material": "walnut",
+      "position": [
+        -3.0,
+        0.89,
+        1.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.4,
+        0.12,
+        0.9
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 45,
+      "name": "Bench leg 1",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -4.0,
+        0.415,
+        1.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.12,
+        0.83,
+        0.8
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 46,
+      "name": "Bench leg 2",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -2.0,
+        0.415,
+        1.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.12,
+        0.83,
+        0.8
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 47,
+      "name": "Step 1",
+      "shape": "box",
+      "material": "flagstone",
+      "position": [
+        -5.4,
+        0.1,
+        5.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.4,
+        0.2,
+        0.42
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 48,
+      "name": "Step 2",
+      "shape": "box",
+      "material": "flagstone",
+      "position": [
+        -5.4,
+        0.2,
+        6.02
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.4,
+        0.4,
+        0.42
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 49,
+      "name": "Step 3",
+      "shape": "box",
+      "material": "flagstone",
+      "position": [
+        -5.4,
+        0.3,
+        6.44
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.4,
+        0.6,
+        0.42
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 50,
+      "name": "Step 4",
+      "shape": "box",
+      "material": "flagstone",
+      "position": [
+        -5.4,
+        0.4,
+        6.8599997
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.4,
+        0.8,
+        0.42
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 51,
+      "name": "Ledge",
+      "shape": "box",
+      "material": "flagstone",
+      "position": [
+        -5.4,
+        0.4,
+        7.45
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.4,
+        0.8,
+        1.1
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 52,
+      "name": "Rubble 1",
+      "shape": "rock",
+      "material": "stone",
+      "position": [
+        5.9,
+        0.288,
+        -6.9
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.17,
+        0.80999994,
+        0.9
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 53,
+      "name": "Rubble 2",
+      "shape": "rock",
+      "material": "stone",
+      "position": [
+        5.1,
+        0.16,
+        -7.3
+      ],
+      "rotation": [
+        10.0,
+        70.0,
+        0.0
+      ],
+      "size": [
+        0.65,
+        0.45,
+        0.5
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 54,
+      "name": "Rubble 3",
+      "shape": "rock",
+      "material": "stone",
+      "position": [
+        6.3,
+        0.144,
+        -6.0
+      ],
+      "rotation": [
+        20.0,
+        140.0,
+        0.0
+      ],
+      "size": [
+        0.585,
+        0.40499997,
+        0.45
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 55,
+      "name": "Rubble 4",
+      "shape": "rock",
+      "material": "stone",
+      "position": [
+        -6.2,
+        0.22399999,
+        -6.8
+      ],
+      "rotation": [
+        30.0,
+        210.0,
+        0.0
+      ],
+      "size": [
+        0.90999997,
+        0.63,
+        0.7
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 56,
+      "name": "Sword blade",
+      "shape": "box",
+      "material": "ember_basalt",
+      "position": [
+        0.35,
+        3.02,
+        -7.92
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        14.0
+      ],
+      "size": [
+        2.3,
+        0.15,
+        0.035
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 57,
+      "name": "Sword guard",
+      "shape": "cylinder",
+      "material": "gold",
+      "position": [
+        -0.79,
+        2.735,
+        -7.92
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        104.0
+      ],
+      "size": [
+        0.26,
+        0.04,
+        0.26
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 58,
+      "name": "Sword grip",
+      "shape": "box",
+      "material": "walnut",
+      "position": [
+        -1.15,
+        2.645,
+        -7.92
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        14.0
+      ],
+      "size": [
+        0.68,
+        0.09,
+        0.055
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    }
+  ]
+}

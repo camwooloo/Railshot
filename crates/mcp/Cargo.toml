@@ -1,0 +1,13 @@
+[package]
+name = "railshot-mcp"
+description = "MCP server that lets AI tools work in the Railshot editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io"] }
+tokio = { version = "1", features = ["rt", "macros", "time", "io-std", "sync"] }
+serde_json.workspace = true

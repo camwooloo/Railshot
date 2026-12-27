@@ -1,0 +1,996 @@
+//! The visual editor: a list of objects, their settings, and handles for moving them in the room.
+
+use crate::doc::Doc;
+use crate::perf::{Perf, Stats};
+use crate::render::{GpuTimes, NEAR, View};
+use crate::scene::{Light, LightKind, Material, Object, Rgb, Shape};
+use egui::{Align, Color32, CornerRadius, FontFamily, FontId, Layout, Margin, Pos2, Rect, RichText, Sense, Stroke, TextStyle, pos2, vec2};
+use glam::{Quat, Vec3, Vec4};
+
+// Colours from the weapon style guide.
+pub const INK: Color32 = Color32::from_rgb(0xf3, 0xf1, 0xec);
+pub const MUTED: Color32 = Color32::from_rgb(0xb3, 0xb2, 0xb0);
+const GROUND: Color32 = Color32::from_rgb(0x0a, 0x0a, 0x0c);
+const PANEL: Color32 = Color32::from_rgb(0x15, 0x15, 0x1a);
+const LINE: Color32 = Color32::from_rgb(0x34, 0x34, 0x3d);
+const ACCENT: Color32 = Color32::from_rgb(0xff, 0x5a, 0x10);
+const HOT: Color32 = Color32::from_rgb(0xff, 0xd4, 0x8a);
+const AXES: [Color32; 3] =
+    [Color32::from_rgb(0xff, 0x4d, 0x4d), Color32::from_rgb(0x6f, 0xe0, 0x5a), Color32::from_rgb(0x4d, 0xa3, 0xff)];
+
+/// Set fonts and colours once.
+pub fn dress(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    let folder = std::env::var("WINDIR").unwrap_or("C:\\Windows".into());
+    if let Ok(font) = std::fs::read(format!("{folder}\\Fonts\\bahnschrift.ttf")) {
+        fonts.font_data.insert("bahnschrift".into(), std::sync::Arc::new(egui::FontData::from_owned(font)));
+        fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "bahnschrift".into());
+    }
+    ctx.set_fonts(fonts);
+    ctx.set_theme(egui::Theme::Dark);
+    ctx.all_styles_mut(|s| {
+        for (style, size) in
+            [(TextStyle::Body, 13.5), (TextStyle::Button, 13.5), (TextStyle::Small, 11.5), (TextStyle::Heading, 17.0)]
+        {
+            s.text_styles.insert(style, FontId::proportional(size));
+        }
+        s.spacing.item_spacing = vec2(6.0, 6.0);
+        s.spacing.button_padding = vec2(10.0, 4.0);
+        s.interaction.selectable_labels = false;
+        s.animation_time = 0.08;
+        let v = &mut s.visuals;
+        v.override_text_color = None;
+        v.panel_fill = PANEL;
+        v.window_fill = PANEL;
+        v.window_stroke = Stroke::new(1.0, LINE);
+        v.extreme_bg_color = GROUND;
+        v.faint_bg_color = Color32::from_rgb(0x1b, 0x1b, 0x21);
+        v.selection.bg_fill = Color32::from_rgb(0x6b, 0x2a, 0x0c);
+        v.selection.stroke = Stroke::new(1.0, HOT);
+        v.hyperlink_color = HOT;
+        v.window_corner_radius = CornerRadius::same(4);
+        v.menu_corner_radius = CornerRadius::same(4);
+        let w = &mut v.widgets;
+        for (state, fill, line, text) in [
+            (&mut w.noninteractive, PANEL, LINE, MUTED),
+            (&mut w.inactive, Color32::from_rgb(0x23, 0x23, 0x2a), LINE, INK),
+            (&mut w.hovered, Color32::from_rgb(0x2e, 0x2e, 0x37), MUTED, INK),
+            (&mut w.active, Color32::from_rgb(0x3a, 0x3a, 0x45), ACCENT, INK),
+            (&mut w.open, Color32::from_rgb(0x2e, 0x2e, 0x37), LINE, INK),
+        ] {
+            state.bg_fill = fill;
+            state.weak_bg_fill = fill;
+            state.bg_stroke = Stroke::new(1.0, line);
+            state.fg_stroke = Stroke::new(1.0, text);
+            state.corner_radius = CornerRadius::same(2);
+            state.expansion = 0.0;
+        }
+    });
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Handle {
+    Axis(usize),
+    /// Moves along the two axes other than this one.
+    Plane(usize),
+}
+
+struct Drag {
+    handle: Handle,
+    start: Vec3,
+    grab: Vec3,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    Play,
+    Note(String),
+}
+
+pub struct Editor {
+    pub eye: Vec3,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub fov: f32,
+    speed: f32,
+    drag: Option<Drag>,
+    search: String,
+    save_name: Option<String>,
+    snap: bool,
+    /// The right mouse button is held over the room: look around and fly.
+    pub flying: bool,
+    /// Where the room shows between the panels, in points.
+    pub viewport: Rect,
+}
+
+pub struct Facts<'a> {
+    pub perf: &'a Perf,
+    pub stats: Stats,
+    pub gpu: GpuTimes,
+    pub triangles: u32,
+    pub draw_calls: u32,
+    pub adapter: &'a str,
+    pub note: Option<&'a str>,
+}
+
+impl Editor {
+    pub fn new() -> Self {
+        Self {
+            eye: Vec3::new(3.6, 3.1, 7.0),
+            yaw: 0.42,
+            pitch: -0.25,
+            fov: 65f32.to_radians(),
+            speed: 5.0,
+            drag: None,
+            search: String::new(),
+            save_name: None,
+            snap: false,
+            flying: false,
+            viewport: Rect::ZERO,
+        }
+    }
+
+    pub fn view(&self) -> View {
+        View { eye: self.eye, rot: Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch), fov: self.fov }
+    }
+    pub fn look(&mut self, right: f32, down: f32) {
+        self.yaw = (self.yaw - right).rem_euclid(std::f32::consts::TAU);
+        self.pitch = (self.pitch - down).clamp(-1.55, 1.55);
+    }
+    /// x: right, y: up, z: back.
+    pub fn fly(&mut self, dt: f32, wish: Vec3, fast: bool) {
+        self.eye += self.view().rot * wish.clamp_length_max(1.0) * self.speed * if fast { 3.0 } else { 1.0 } * dt;
+        self.eye = self.eye.clamp(Vec3::splat(-9000.0), Vec3::splat(9000.0));
+    }
+    pub fn look_at(&mut self, target: Vec3) {
+        let d = (target - self.eye).normalize_or(Vec3::NEG_Z);
+        self.yaw = (-d.x).atan2(-d.z).rem_euclid(std::f32::consts::TAU);
+        self.pitch = d.y.clamp(-1.0, 1.0).asin().clamp(-1.55, 1.55);
+    }
+    pub fn focus(&mut self, o: &Object) {
+        let away = (o.scale().length() * 1.1).max(1.0);
+        self.eye = o.pos() + self.view().rot * Vec3::Z * away;
+    }
+
+    pub fn show(&mut self, ui: &mut egui::Ui, doc: &mut Doc, facts: &Facts) -> Vec<Action> {
+        let mut actions = vec![];
+        self.keys(ui, doc, &mut actions);
+        let bar = egui::Frame::new().fill(PANEL).inner_margin(Margin::symmetric(10, 6));
+        egui::Panel::top("bar").frame(bar).show(ui, |ui| self.toolbar(ui, doc, facts, &mut actions));
+        egui::Panel::bottom("speed").frame(bar).exact_size(74.0).show(ui, |ui| performance(ui, facts));
+        let side = egui::Frame::new().fill(PANEL).inner_margin(Margin::same(10));
+        egui::Panel::left("objects").frame(side).default_size(220.0).show(ui, |ui| self.list(ui, doc));
+        egui::Panel::right("settings").frame(side).default_size(300.0).show(ui, |ui| {
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| inspector(ui, doc));
+        });
+        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.room(ui, doc));
+        // Letting go of the mouse or a text field ends one undo step.
+        if !ui.ctx().input(|i| i.pointer.any_down()) && !ui.ctx().egui_wants_keyboard_input() {
+            doc.commit();
+        }
+        actions
+    }
+
+    fn keys(&mut self, ui: &egui::Ui, doc: &mut Doc, actions: &mut Vec<Action>) {
+        if ui.ctx().egui_wants_keyboard_input() || self.flying {
+            return;
+        }
+        use egui::{Key, Modifiers};
+        let hit = |m: Modifiers, k: Key| ui.ctx().input_mut(|i| i.consume_key(m, k));
+        if hit(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || hit(Modifiers::COMMAND, Key::Y) {
+            doc.redo();
+        }
+        if hit(Modifiers::COMMAND, Key::Z) {
+            doc.undo();
+        }
+        if hit(Modifiers::COMMAND, Key::S) {
+            actions.push(Action::Note(doc.save(None).map_or_else(|e| e, |f| format!("Saved {f}"))));
+        }
+        if hit(Modifiers::COMMAND, Key::D) {
+            duplicate(doc);
+        }
+        if hit(Modifiers::NONE, Key::Delete) {
+            delete(doc);
+        }
+        if hit(Modifiers::NONE, Key::Escape) {
+            doc.selected = None;
+        }
+        if hit(Modifiers::NONE, Key::F)
+            && let Some(o) = doc.selected.and_then(|id| doc.scene.get(id)).cloned()
+        {
+            self.focus(&o);
+        }
+    }
+
+    fn toolbar(&mut self, ui: &mut egui::Ui, doc: &mut Doc, facts: &Facts, actions: &mut Vec<Action>) {
+        ui.horizontal(|ui| {
+            let play = egui::Button::new(RichText::new("Play").color(GROUND).strong()).fill(HOT);
+            if ui.add(play).on_hover_text("Walk around the room (F1)").clicked() {
+                actions.push(Action::Play);
+            }
+            ui.separator();
+            ui.menu_button("Scene", |ui| {
+                if ui.button("Save  (Ctrl S)").clicked() {
+                    actions.push(Action::Note(doc.save(None).map_or_else(|e| e, |f| format!("Saved {f}"))));
+                    ui.close();
+                }
+                if ui.button("Save under a new name…").clicked() {
+                    self.save_name = Some(format!("{}-2", doc.file));
+                    ui.close();
+                }
+                ui.separator();
+                ui.label("Open");
+                for name in doc.scenes() {
+                    if ui.selectable_label(name == doc.file, &name).clicked() {
+                        if doc.unsaved() {
+                            actions.push(Action::Note("Save this scene or undo its changes before opening another.".into()));
+                        } else {
+                            match doc.load(&name) {
+                                Ok(w) => actions.extend(w.into_iter().map(Action::Note)),
+                                Err(e) => actions.push(Action::Note(e)),
+                            }
+                        }
+                        ui.close();
+                    }
+                }
+            });
+            ui.menu_button("Add", |ui| {
+                for shape in Shape::ALL.into_iter().filter(|s| *s != Shape::None) {
+                    if ui.button(shape.label()).clicked() {
+                        self.add(doc, Object { name: shape.label().into(), shape, ..Default::default() }, actions);
+                        ui.close();
+                    }
+                }
+                if ui.button("Light").clicked() {
+                    let light = Object {
+                        name: "Light".into(),
+                        shape: Shape::None,
+                        solid: false,
+                        size: [0.3; 3],
+                        light: Some(Light::default()),
+                        ..Default::default()
+                    };
+                    self.add(doc, light, actions);
+                    ui.close();
+                }
+                let models = doc.model_files();
+                if !models.is_empty() {
+                    ui.separator();
+                    ui.label("Models");
+                }
+                for name in models {
+                    if ui.button(&name).clicked() {
+                        let folder = doc.root.join("models");
+                        match doc.library.need(&folder, &name) {
+                            Ok(new) => {
+                                doc.assets_revision += new as u64;
+                                let i = doc.library.find(&name).unwrap_or(0);
+                                let size = doc.library.models[i].1.size.to_array();
+                                let o = Object { name: name.clone(), shape: Shape::Model, model: Some(name), size, ..Default::default() };
+                                self.add(doc, o, actions);
+                            }
+                            Err(e) => actions.push(Action::Note(e)),
+                        }
+                        ui.close();
+                    }
+                }
+            });
+            if ui.add_enabled(doc.can_undo(), egui::Button::new("Undo")).clicked() {
+                doc.undo();
+            }
+            if ui.add_enabled(doc.can_redo(), egui::Button::new("Redo")).clicked() {
+                doc.redo();
+            }
+            ui.checkbox(&mut self.snap, "Snap").on_hover_text("Move in steps of 0.25 m. Holding Ctrl does the same.");
+            ui.separator();
+            if let Some(name) = &mut self.save_name {
+                ui.add(egui::TextEdit::singleline(name).desired_width(140.0));
+                let name = name.clone();
+                if ui.button("Save").clicked() {
+                    actions.push(Action::Note(match doc.save(Some(&name)) {
+                        Ok(f) => {
+                            self.save_name = None;
+                            format!("Saved {f}")
+                        }
+                        Err(e) => e,
+                    }));
+                } else if ui.button("Cancel").clicked() {
+                    self.save_name = None;
+                }
+            } else {
+                let dot = if doc.unsaved() { "  (not saved)" } else { "" };
+                ui.label(RichText::new(format!("{}{dot}", doc.scene.name)).color(INK));
+            }
+            if let Some(note) = facts.note {
+                ui.label(RichText::new(note).color(HOT));
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(RichText::new("Right mouse: look and fly with WASD, Q, E   ·   F: focus").small());
+            });
+        });
+    }
+
+    fn add(&mut self, doc: &mut Doc, mut o: Object, actions: &mut Vec<Action>) {
+        let at = self.eye + self.view().rot * Vec3::NEG_Z * 3.5f32.max(o.scale().length() * 1.2);
+        o.position = (at * 100.0).round().to_array().map(|v| v / 100.0);
+        if o.shape != Shape::None {
+            o.position[1] = o.position[1].max(o.size[1] * 0.5);
+        }
+        match doc.edit(|s, _| Ok(s.add(o))) {
+            Ok(id) => doc.selected = Some(id),
+            Err(e) => actions.push(Action::Note(e)),
+        }
+    }
+
+    fn list(&mut self, ui: &mut egui::Ui, doc: &mut Doc) {
+        ui.label(RichText::new("Objects").heading().color(INK));
+        ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Find").desired_width(f32::INFINITY));
+        let find = self.search.to_lowercase();
+        let rows: Vec<(u32, String, bool)> = doc
+            .scene
+            .objects
+            .iter()
+            .filter(|o| find.is_empty() || o.name.to_lowercase().contains(&find))
+            .map(|o| (o.id, o.name.clone(), o.locked))
+            .collect();
+        ui.spacing_mut().item_spacing.y = 1.0;
+        egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, 20.0, rows.len(), |ui, range| {
+            for (id, name, locked) in &rows[range] {
+                let on = doc.selected == Some(*id);
+                let text = RichText::new(name).color(if on { INK } else if *locked { LINE.gamma_multiply(2.0) } else { MUTED });
+                let row = ui.with_layout(Layout::top_down_justified(Align::LEFT), |ui| {
+                    ui.add(egui::Button::selectable(on, text).truncate().min_size(vec2(0.0, 20.0)))
+                });
+                let row = row.inner;
+                if row.clicked() {
+                    doc.selected = Some(*id);
+                }
+                if row.double_clicked()
+                    && let Some(o) = doc.scene.get(*id).cloned()
+                {
+                    self.focus(&o);
+                }
+            }
+        });
+    }
+
+    /// The part of the window where the room shows: picking, handles and flying.
+    fn room(&mut self, ui: &mut egui::Ui, doc: &mut Doc) {
+        let rect = ui.max_rect();
+        self.viewport = rect;
+        let r = ui.allocate_rect(rect, Sense::click_and_drag());
+        let full = ui.ctx().content_rect();
+        let lens = Lens { view: self.view(), rect: full };
+        let paint = ui.painter_at(rect);
+        if r.drag_started_by(egui::PointerButton::Secondary) || (r.hovered() && ui.input(|i| i.pointer.secondary_pressed())) {
+            self.flying = true;
+        }
+        if r.hovered() {
+            let scroll = ui.input(|i| i.smooth_scroll_delta().y);
+            if self.flying {
+                self.speed = (self.speed * (scroll * 0.004).exp()).clamp(0.5, 60.0);
+            } else if scroll != 0.0 {
+                self.eye += self.view().rot * Vec3::NEG_Z * scroll * 0.012;
+            }
+        }
+
+        // Lights have no body, so they get a mark that can be clicked.
+        let mut marks = vec![];
+        for o in doc.scene.objects.iter().filter(|o| o.light.is_some() && o.shape == Shape::None) {
+            if let Some(p) = lens.point(o.pos()) {
+                let on = doc.selected == Some(o.id);
+                paint.circle(p, 7.0, GROUND.gamma_multiply(0.6), Stroke::new(1.5, if on { ACCENT } else { HOT }));
+                paint.circle_filled(p, 2.5, HOT);
+                marks.push((o.id, p));
+            }
+        }
+
+        let pointer = ui.input(|i| i.pointer.latest_pos()).filter(|p| rect.contains(*p) || self.drag.is_some());
+        let mut hot = None;
+        if let Some(o) = doc.selected.and_then(|id| doc.scene.get(id)).cloned() {
+            outline(&paint, &lens, &o);
+            let handles = handles(&lens, o.pos());
+            hot = self.drag.as_ref().map(|d| d.handle).or_else(|| {
+                let p = pointer.filter(|_| r.hovered() && !self.flying)?;
+                handles.iter().rev().find(|h| h.near(p)).map(|h| h.handle)
+            });
+            for h in &handles {
+                h.draw(&paint, hot == Some(h.handle));
+            }
+            if let Some(p) = pointer {
+                let ray = lens.ray(p);
+                if self.drag.is_none()
+                    && ui.input(|i| i.pointer.primary_pressed())
+                    && let Some(handle) = hot
+                    && let Some(grab) = slide(handle, o.pos(), &ray)
+                {
+                    self.drag = Some(Drag { handle, start: o.pos(), grab });
+                }
+                if let Some(d) = &self.drag
+                    && let Some(now) = slide(d.handle, d.start, &ray)
+                {
+                    let mut to = d.start + (now - d.grab);
+                    if self.snap || ui.input(|i| i.modifiers.command) {
+                        for i in 0..3 {
+                            if (to[i] - d.start[i]).abs() > 1e-5 {
+                                to[i] = (to[i] / 0.25).round() * 0.25;
+                            }
+                        }
+                    }
+                    doc.edit_live(Object { position: to.to_array(), ..o.clone() });
+                    paint.text(
+                        p + vec2(16.0, 16.0),
+                        egui::Align2::LEFT_TOP,
+                        format!("{:.2}  {:.2}  {:.2}", to.x, to.y, to.z),
+                        FontId::proportional(13.0),
+                        INK,
+                    );
+                }
+            }
+        }
+        if !ui.input(|i| i.pointer.primary_down()) {
+            self.drag = None;
+        }
+        if r.clicked_by(egui::PointerButton::Primary)
+            && hot.is_none()
+            && let Some(p) = pointer
+        {
+            let mark = marks.iter().find(|(_, at)| at.distance(p) < 10.0).map(|m| m.0);
+            doc.selected = mark.or_else(|| pick(doc, &lens.ray(p)));
+        }
+        if hot.is_some() {
+            ui.set_cursor_icon(egui::CursorIcon::Grab);
+        }
+    }
+}
+
+fn duplicate(doc: &mut Doc) {
+    let Some(mut o) = doc.selected.and_then(|id| doc.scene.get(id)).cloned() else { return };
+    o.position[0] += o.size[0].max(0.25);
+    if !o.name.ends_with(" copy") {
+        o.name += " copy";
+    }
+    if let Ok(id) = doc.edit(|s, _| Ok(s.add(o))) {
+        doc.selected = Some(id);
+    }
+}
+fn delete(doc: &mut Doc) {
+    if let Some(id) = doc.selected {
+        let _ = doc.edit(|s, _| {
+            s.objects.retain(|o| o.id != id);
+            Ok(())
+        });
+    }
+}
+
+struct Ray {
+    from: Vec3,
+    dir: Vec3,
+}
+
+/// Turns places in the room into places on screen and back.
+struct Lens {
+    view: View,
+    rect: Rect,
+}
+
+impl Lens {
+    fn clip(&self, p: Vec3) -> Vec4 {
+        self.view.matrix(self.rect.aspect_ratio()) * p.extend(1.0)
+    }
+    fn to_screen(&self, c: Vec4) -> Pos2 {
+        let n = c / c.w;
+        self.rect.min + vec2((n.x * 0.5 + 0.5) * self.rect.width(), (0.5 - n.y * 0.5) * self.rect.height())
+    }
+    fn point(&self, p: Vec3) -> Option<Pos2> {
+        let c = self.clip(p);
+        (c.w > NEAR).then(|| self.to_screen(c))
+    }
+    /// A line, cut off where it passes behind the eye.
+    fn line(&self, a: Vec3, b: Vec3) -> Option<[Pos2; 2]> {
+        let (mut a, mut b) = (self.clip(a), self.clip(b));
+        if a.w < NEAR && b.w < NEAR {
+            return None;
+        }
+        if a.w < NEAR {
+            a = a.lerp(b, (NEAR - a.w) / (b.w - a.w));
+        } else if b.w < NEAR {
+            b = b.lerp(a, (NEAR - b.w) / (a.w - b.w));
+        }
+        Some([self.to_screen(a), self.to_screen(b)])
+    }
+    fn ray(&self, p: Pos2) -> Ray {
+        let x = (p.x - self.rect.min.x) / self.rect.width() * 2.0 - 1.0;
+        let y = 1.0 - (p.y - self.rect.min.y) / self.rect.height() * 2.0;
+        let t = (self.view.fov * 0.5).tan();
+        let dir = self.view.rot * Vec3::new(x * t * self.rect.aspect_ratio(), y * t, -1.0).normalize();
+        Ray { from: self.view.eye, dir }
+    }
+}
+
+/// How far along the ray it enters the object's box.
+fn hit_box(o: &Object, ray: &Ray) -> Option<f32> {
+    let back = o.quat().inverse();
+    let (from, dir) = (back * (ray.from - o.pos()), back * ray.dir);
+    let h = o.scale() * 0.5;
+    let (a, b) = ((-h - from) / dir, (h - from) / dir);
+    let (enter, leave) = (a.min(b).max_element(), a.max(b).min_element());
+    // Starting inside a box doesn't count, or a large one would swallow every click.
+    (enter <= leave && enter > 0.0).then_some(enter)
+}
+
+fn pick(doc: &Doc, ray: &Ray) -> Option<u32> {
+    let nearest = |locked: bool| {
+        doc.scene
+            .objects
+            .iter()
+            .filter(|o| o.shape != Shape::None && o.locked == locked)
+            .filter_map(|o| Some((hit_box(o, ray)?, o.id)))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+    };
+    // Locked walls can't be picked, but they do hide what is behind them.
+    let wall = nearest(true).map_or(f32::INFINITY, |w| w.0);
+    nearest(false).filter(|n| n.0 < wall + 0.3).map(|n| n.1)
+}
+
+/// The point on the handle's line or plane that the ray points at.
+fn slide(handle: Handle, at: Vec3, ray: &Ray) -> Option<Vec3> {
+    match handle {
+        Handle::Axis(i) => {
+            let axis = Vec3::AXES[i];
+            let across = axis.dot(ray.dir);
+            let down = 1.0 - across * across;
+            if down < 1e-4 {
+                return None;
+            }
+            let w = at - ray.from;
+            let t = (across * ray.dir.dot(w) - axis.dot(w)) / down;
+            Some(at + axis * t.clamp(-500.0, 500.0))
+        }
+        Handle::Plane(i) => {
+            let normal = Vec3::AXES[i];
+            let slope = ray.dir.dot(normal);
+            let t = (at - ray.from).dot(normal) / slope;
+            (slope.abs() > 0.02 && t > 0.0 && t < 500.0).then(|| ray.from + ray.dir * t)
+        }
+    }
+}
+
+struct Shown {
+    handle: Handle,
+    points: Vec<Pos2>,
+}
+
+fn handles(lens: &Lens, at: Vec3) -> Vec<Shown> {
+    let mut all = vec![];
+    // Always the same size on screen.
+    let size = (at - lens.view.eye).length() * (lens.view.fov * 0.5).tan() * 0.24;
+    if lens.point(at).is_none() {
+        return all;
+    }
+    for i in 0..3 {
+        let (a, b) = (Vec3::AXES[(i + 1) % 3], Vec3::AXES[(i + 2) % 3]);
+        let corners = [(0.28, 0.28), (0.52, 0.28), (0.52, 0.52), (0.28, 0.52)].map(|(x, y)| lens.point(at + (a * x + b * y) * size));
+        if let Some(points) = corners.into_iter().collect() {
+            all.push(Shown { handle: Handle::Plane(i), points });
+        }
+    }
+    for i in 0..3 {
+        if let Some(l) = lens.line(at, at + Vec3::AXES[i] * size) {
+            all.push(Shown { handle: Handle::Axis(i), points: l.to_vec() });
+        }
+    }
+    all
+}
+
+impl Shown {
+    fn near(&self, p: Pos2) -> bool {
+        match self.handle {
+            Handle::Axis(_) => {
+                let (a, b) = (self.points[0], self.points[1]);
+                let d = b - a;
+                let t = ((p - a).dot(d) / d.length_sq().max(1e-6)).clamp(0.0, 1.0);
+                d.length() > 6.0 && p.distance(a + d * t) < 8.0
+            }
+            Handle::Plane(_) => {
+                let side = |i: usize| {
+                    let (a, b) = (self.points[i], self.points[(i + 1) % 4]);
+                    (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
+                };
+                let s = [side(0), side(1), side(2), side(3)];
+                s.iter().all(|v| *v > 0.0) || s.iter().all(|v| *v < 0.0)
+            }
+        }
+    }
+    fn draw(&self, paint: &egui::Painter, hot: bool) {
+        match self.handle {
+            Handle::Axis(i) => {
+                let c = if hot { HOT } else { AXES[i] };
+                let (a, b) = (self.points[0], self.points[1]);
+                paint.line_segment([a, b], Stroke::new(5.0, GROUND.gamma_multiply(0.5)));
+                paint.line_segment([a, b], Stroke::new(if hot { 4.0 } else { 2.5 }, c));
+                let d = (b - a).normalized();
+                let n = vec2(-d.y, d.x);
+                let tip = vec![b + d * 13.0, b + n * 5.5, b - n * 5.5];
+                paint.add(egui::Shape::convex_polygon(tip, c, Stroke::NONE));
+            }
+            Handle::Plane(i) => {
+                let c = if hot { HOT } else { AXES[i] };
+                let fill = c.gamma_multiply(if hot { 0.7 } else { 0.35 });
+                paint.add(egui::Shape::convex_polygon(self.points.clone(), fill, Stroke::new(1.0, c)));
+            }
+        }
+    }
+}
+
+fn outline(paint: &egui::Painter, lens: &Lens, o: &Object) {
+    let corner = |i: usize| {
+        let s = Vec3::new((i & 1) as f32 - 0.5, (i >> 1 & 1) as f32 - 0.5, (i >> 2 & 1) as f32 - 0.5);
+        o.pos() + o.quat() * (s * o.scale())
+    };
+    for i in 0..8 {
+        for bit in [1, 2, 4] {
+            if i & bit == 0
+                && let Some(l) = lens.line(corner(i), corner(i | bit))
+            {
+                paint.line_segment(l, Stroke::new(1.5, ACCENT));
+            }
+        }
+    }
+}
+
+fn performance(ui: &mut egui::Ui, f: &Facts) {
+    ui.horizontal(|ui| {
+        let number = |ui: &mut egui::Ui, value: String, name: &str| {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                ui.label(RichText::new(value).size(20.0).color(INK));
+                ui.label(RichText::new(name).small());
+            });
+            ui.add_space(12.0);
+        };
+        let s = &f.stats;
+        number(ui, format!("{:.0}", s.fps_average), "FPS (capped here)");
+        number(ui, format!("{:.2} ms", s.cpu_ms), "Processor");
+        number(ui, format!("{:.2} ms", f.gpu.scene + f.gpu.bloom + f.gpu.finish), "Graphics card");
+        number(ui, format!("{}", f.draw_calls), "Draw calls");
+        number(ui, format!("{:.1}k", f.triangles as f32 / 1000.0), "Triangles");
+        ui.vertical(|ui| {
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
+            let p = ui.painter_at(rect);
+            p.rect_filled(rect, 2.0, GROUND);
+            let times: Vec<f32> = f.perf.recent(240).collect();
+            let top = times.iter().copied().fold(8.0, f32::max);
+            let w = rect.width() / 240.0;
+            let points: Vec<Pos2> = times
+                .iter()
+                .enumerate()
+                .map(|(i, t)| pos2(rect.min.x + i as f32 * w, rect.max.y - 2.0 - t / top * (rect.height() - 4.0)))
+                .collect();
+            p.add(egui::Shape::line(points, Stroke::new(1.0, ACCENT)));
+            ui.label(RichText::new(format!("Frame times, up to {top:.0} ms   ·   {}", f.adapter)).small());
+        });
+    });
+}
+
+fn inspector(ui: &mut egui::Ui, doc: &mut Doc) {
+    let Some(old) = doc.selected.and_then(|id| doc.scene.get(id)).cloned() else {
+        room_settings(ui, doc);
+        return;
+    };
+    let mut o = old.clone();
+    ui.horizontal(|ui| {
+        ui.add(egui::TextEdit::singleline(&mut o.name).desired_width(200.0));
+        ui.label(RichText::new(format!("id {}", o.id)).small());
+    });
+    ui.horizontal(|ui| {
+        if ui.button("Duplicate").on_hover_text("Ctrl D").clicked() {
+            duplicate(doc);
+        }
+        if ui.button("Delete").on_hover_text("Del").clicked() {
+            delete(doc);
+        }
+    });
+    if doc.selected != Some(old.id) {
+        return;
+    }
+    ui.separator();
+    let row = |ui: &mut egui::Ui, name: &str, v: &mut [f32; 3], speed: f32, low: f32| {
+        ui.horizontal(|ui| {
+            ui.set_height(24.0);
+            ui.allocate_ui_with_layout(vec2(54.0, 24.0), Layout::left_to_right(Align::Center), |ui| {
+                ui.set_min_size(vec2(54.0, 24.0));
+                ui.label(name);
+            });
+            for (i, v) in v.iter_mut().enumerate() {
+                ui.visuals_mut().widgets.inactive.bg_stroke.color = AXES[i].gamma_multiply(0.45);
+                ui.add_sized([68.0, 24.0], egui::DragValue::new(v).speed(speed).range(low..=9999.0).max_decimals(3));
+            }
+        });
+    };
+    row(ui, "Position", &mut o.position, 0.02, -9999.0);
+    row(ui, "Turn °", &mut o.rotation, 0.5, -9999.0);
+    row(ui, "Size", &mut o.size, 0.01, 0.005);
+    ui.separator();
+
+    let names: Vec<String> = doc.style.elements.iter().map(|e| e.name.clone()).collect();
+    egui::Grid::new("look").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+        ui.label("Shape");
+        if o.shape == Shape::Model {
+            ui.label(RichText::new(format!("Model: {}", o.model.as_deref().unwrap_or("none"))).color(INK));
+        } else {
+            egui::ComboBox::from_id_salt("shape").selected_text(o.shape.label()).show_ui(ui, |ui| {
+                for s in Shape::ALL {
+                    ui.selectable_value(&mut o.shape, s, s.label());
+                }
+            });
+        }
+        ui.end_row();
+        if o.shape != Shape::None {
+            if o.shape != Shape::Model {
+                ui.label("Material");
+                egui::ComboBox::from_id_salt("material").selected_text(o.material.label()).show_ui(ui, |ui| {
+                    for m in Material::ALL {
+                        ui.selectable_value(&mut o.material, m, m.label());
+                    }
+                });
+                ui.end_row();
+            }
+            ui.label("Colour");
+            ui.horizontal(|ui| {
+                let mut own = o.tint.is_some();
+                ui.checkbox(&mut own, "");
+                if own {
+                    ui.color_edit_button_srgb(&mut o.tint.get_or_insert(Rgb::hex(0xb3b2b0)).0);
+                } else {
+                    o.tint = None;
+                    ui.label("From the material");
+                }
+            });
+            ui.end_row();
+        }
+        if o.material == Material::EmberBasalt && o.shape != Shape::None && o.shape != Shape::Model {
+            ui.label("Element");
+            element(ui, "element", &mut o.element, &names);
+            ui.end_row();
+            ui.label("Glow");
+            ui.add(egui::Slider::new(&mut o.glow, 0.0..=3.0));
+            ui.end_row();
+        }
+    });
+    ui.separator();
+    ui.horizontal_wrapped(|ui| {
+        ui.checkbox(&mut o.solid, "Solid").on_hover_text("The player and loose objects can't pass through it");
+        ui.add_enabled(o.solid, egui::Checkbox::new(&mut o.dynamic, "Loose")).on_hover_text("It can be pushed and falls");
+        ui.checkbox(&mut o.locked, "Locked").on_hover_text("Can't be picked by clicking in the room");
+    });
+    ui.separator();
+    let mut lit = o.light.is_some();
+    ui.checkbox(&mut lit, "Gives light");
+    if !lit {
+        o.light = None;
+    } else {
+        let l = o.light.get_or_insert_default();
+        egui::Grid::new("light").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+            ui.label("Kind");
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut l.kind, LightKind::Point, "All around");
+                ui.selectable_value(&mut l.kind, LightKind::Spot, "Lamp");
+            });
+            ui.end_row();
+            ui.label("Colour");
+            ui.horizontal(|ui| {
+                let mut name = l.element.clone().unwrap_or("own colour".into());
+                let mut all = vec!["own colour".to_string()];
+                all.extend(names.iter().cloned());
+                element(ui, "light element", &mut name, &all);
+                l.element = (name != all[0]).then_some(name);
+                if l.element.is_none() {
+                    ui.color_edit_button_srgb(&mut l.color.0);
+                }
+            });
+            ui.end_row();
+            ui.label("Strength");
+            ui.add(egui::DragValue::new(&mut l.intensity).speed(0.2).range(0.0..=9999.0));
+            ui.end_row();
+            ui.label("Reach");
+            ui.add(egui::DragValue::new(&mut l.range).speed(0.1).range(0.1..=1000.0).suffix(" m"));
+            ui.end_row();
+            if l.kind == LightKind::Spot {
+                ui.label("Opening");
+                ui.add(egui::Slider::new(&mut l.angle, 5.0..=160.0).suffix("°"));
+                ui.end_row();
+                ui.label("Shadows");
+                ui.checkbox(&mut l.shadows, "").on_hover_text("One lamp in the scene can cast shadows");
+                ui.end_row();
+            }
+        });
+    }
+    if o != old {
+        doc.edit_live(o);
+    }
+}
+
+fn element(ui: &mut egui::Ui, id: &str, value: &mut String, names: &[String]) {
+    egui::ComboBox::from_id_salt(id).selected_text(value.clone()).show_ui(ui, |ui| {
+        for n in names {
+            ui.selectable_value(value, n.clone(), n);
+        }
+    });
+}
+
+fn room_settings(ui: &mut egui::Ui, doc: &mut Doc) {
+    ui.label(RichText::new("Room").heading().color(INK));
+    let mut e = doc.scene.environment.clone();
+    egui::Grid::new("air").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+        let mut slider = |name: &str, v: &mut f32, top: f32| {
+            ui.label(name);
+            ui.add(egui::Slider::new(v, 0.0..=top));
+            ui.end_row();
+        };
+        slider("Brightness", &mut e.exposure, 4.0);
+        slider("Fill light", &mut e.ambient_strength, 2.0);
+        slider("Mist", &mut e.mist_density, 0.2);
+        slider("Dust", &mut e.dust, 2.0);
+        ui.label("Fill colour");
+        ui.color_edit_button_srgb(&mut e.ambient.0);
+        ui.end_row();
+        ui.label("Mist colour");
+        ui.color_edit_button_srgb(&mut e.mist.0);
+        ui.end_row();
+    });
+    if e != doc.scene.environment {
+        doc.edit_environment(e);
+    }
+    ui.separator();
+    ui.label("Click an object in the room or in the list to change it.");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lens() -> Lens {
+        let mut e = Editor::new();
+        e.eye = Vec3::new(2.0, 3.0, 6.0);
+        e.look_at(Vec3::new(0.0, 1.0, 0.0));
+        Lens { view: e.view(), rect: Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 900.0)) }
+    }
+
+    /// Runs the whole editor with made-up mouse and key input, without a window.
+    struct Desk {
+        ctx: egui::Context,
+        editor: Editor,
+        doc: Doc,
+        time: f64,
+    }
+
+    impl Desk {
+        fn new(name: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("railshot-editor-{}-{name}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            let ctx = egui::Context::default();
+            dress(&ctx);
+            let mut d = Self { ctx, editor: Editor::new(), doc: Doc::open(&root, None).unwrap(), time: 0.0 };
+            d.editor.eye = Vec3::new(-1.2, 2.2, 4.6);
+            d.editor.look_at(Vec3::new(2.8, 0.7, 0.6));
+            d.frame(vec![]);
+            d.frame(vec![]);
+            d
+        }
+        fn frame(&mut self, events: Vec<egui::Event>) {
+            self.time += 1.0 / 60.0;
+            let screen_rect = Some(Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 900.0)));
+            let raw = egui::RawInput { screen_rect, events, time: Some(self.time), focused: true, ..Default::default() };
+            let perf = Perf::new(1.0);
+            let facts = Facts {
+                perf: &perf,
+                stats: Stats::default(),
+                gpu: GpuTimes::default(),
+                triangles: 0,
+                draw_calls: 0,
+                adapter: "",
+                note: None,
+            };
+            let (editor, doc) = (&mut self.editor, &mut self.doc);
+            let mut out = self.ctx.run_ui(raw, |ui| drop(editor.show(ui, doc, &facts)));
+            out.textures_delta.clear();
+        }
+        fn mouse(&mut self, from: Pos2, to: Pos2) {
+            let button = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            self.frame(vec![egui::Event::PointerMoved(from)]);
+            self.frame(vec![button(from, true)]);
+            for i in 1..=5 {
+                self.frame(vec![egui::Event::PointerMoved(from + (to - from) * (i as f32 / 5.0))]);
+            }
+            self.frame(vec![button(to, false)]);
+            self.frame(vec![]);
+        }
+        fn key(&mut self, key: egui::Key, modifiers: egui::Modifiers) {
+            for pressed in [true, false] {
+                self.frame(vec![egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers }]);
+            }
+        }
+        fn lens(&self) -> Lens {
+            Lens { view: self.editor.view(), rect: Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 900.0)) }
+        }
+    }
+    impl Drop for Desk {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.doc.root);
+        }
+    }
+
+    #[test]
+    fn select_move_undo_and_delete_with_the_mouse() {
+        let mut d = Desk::new("mouse");
+        let case = d.doc.scene.objects.iter().find(|o| o.name == "Ceramic case").unwrap().clone();
+        let at = d.lens().point(case.pos()).unwrap();
+        d.mouse(at, at);
+        assert_eq!(d.doc.selected, Some(case.id), "a click selects");
+
+        // Pull the red arrow one metre to the right.
+        let lens = d.lens();
+        let grip = case.pos() + Vec3::X * 0.5;
+        let (from, to) = (lens.point(grip).unwrap(), lens.point(grip + Vec3::X).unwrap());
+        d.mouse(from, to);
+        let moved = d.doc.scene.get(case.id).unwrap().pos() - case.pos();
+        assert!((moved - Vec3::X).length() < 0.02, "moved by {moved:?}");
+        assert_eq!(d.doc.selected, Some(case.id), "still selected after moving");
+
+        d.key(egui::Key::Z, egui::Modifiers::COMMAND);
+        assert_eq!(d.doc.scene.get(case.id).unwrap().pos(), case.pos(), "one undo takes the whole move back");
+        d.key(egui::Key::D, egui::Modifiers::COMMAND);
+        assert_ne!(d.doc.selected, Some(case.id));
+        let count = d.doc.scene.objects.len();
+        d.key(egui::Key::Delete, egui::Modifiers::NONE);
+        assert_eq!((d.doc.scene.objects.len(), d.doc.selected), (count - 1, None));
+
+        // A click on bare wall selects nothing.
+        d.doc.selected = Some(case.id);
+        let wall = d.lens().point(Vec3::new(3.0, 3.2, -8.0)).unwrap();
+        d.mouse(wall, wall);
+        assert_eq!(d.doc.selected, None);
+    }
+
+    #[test]
+    fn screen_and_room_agree() {
+        let l = lens();
+        let centre = l.point(Vec3::new(0.0, 1.0, 0.0)).unwrap();
+        assert!(centre.distance(pos2(800.0, 450.0)) < 0.5, "{centre:?}");
+        for p in [Vec3::new(1.0, 0.5, -2.0), Vec3::new(-2.0, 2.0, 1.0)] {
+            let r = l.ray(l.point(p).unwrap());
+            let off = (p - r.from).cross(r.dir).length();
+            assert!(off < 1e-3, "{off}");
+        }
+    }
+
+    #[test]
+    fn handles_move_along_their_axis() {
+        let l = lens();
+        let at = Vec3::new(0.0, 1.0, 0.0);
+        for i in 0..3 {
+            let goal = at + Vec3::AXES[i] * 1.5;
+            let to = slide(Handle::Axis(i), at, &l.ray(l.point(goal).unwrap())).unwrap();
+            assert!((to - goal).length() < 1e-2, "axis {i}: {to:?}");
+        }
+        let goal = Vec3::new(1.2, 1.0, -0.7);
+        let to = slide(Handle::Plane(1), at, &l.ray(l.point(goal).unwrap())).unwrap();
+        assert!((to - goal).length() < 1e-2);
+    }
+
+    #[test]
+    fn clicks_find_the_nearest_box() {
+        let o = Object { position: [0.0, 1.0, 0.0], rotation: [0.0, 45.0, 0.0], ..Default::default() };
+        let l = lens();
+        let t = hit_box(&o, &l.ray(pos2(800.0, 450.0))).unwrap();
+        let far = (l.view.eye - o.pos()).length();
+        assert!(t < far && t > far - 1.0);
+        assert!(hit_box(&o, &l.ray(pos2(100.0, 100.0))).is_none());
+    }
+}

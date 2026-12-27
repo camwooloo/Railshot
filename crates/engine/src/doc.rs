@@ -1,0 +1,458 @@
+//! The open scene, with undo and everything the editor and AI tools may do to it.
+
+use crate::assets::{Library, Style, plain_name};
+use crate::mesh::DRAWN;
+use crate::render::{DrawItem, LightItem};
+use crate::scene::{Environment, Material, Object, Scene, Shape, check_object, default_room};
+use glam::{Quat, Vec3};
+use serde_json::{Map, Value, json};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+const UNDO_LEVELS: usize = 200;
+pub const START_SCENE: &str = "first-room";
+
+pub struct Doc {
+    pub root: PathBuf,
+    /// Name of the scene file, without folder or ending.
+    pub file: String,
+    pub scene: Scene,
+    pub library: Library,
+    pub style: Style,
+    pub selected: Option<u32>,
+    /// Goes up with every change, so that others know when to update.
+    pub revision: u64,
+    /// Goes up when models or style colours change.
+    pub assets_revision: u64,
+    saved: Scene,
+    undo: Vec<Scene>,
+    redo: Vec<Scene>,
+    before: Option<Scene>,
+}
+
+impl Doc {
+    pub fn open(root: &Path, file: Option<&str>) -> Result<Self, String> {
+        let style = match std::fs::read_to_string(root.join("style.json")) {
+            Ok(text) => serde_json::from_str(&text).map_err(|e| format!("style.json: {e}"))?,
+            Err(_) => Style::default(),
+        };
+        let mut doc = Self {
+            root: root.into(),
+            file: String::new(),
+            scene: Scene::default(),
+            saved: Scene::default(),
+            library: Library::default(),
+            style,
+            selected: None,
+            revision: 1,
+            assets_revision: 1,
+            undo: vec![],
+            redo: vec![],
+            before: None,
+        };
+        let name = file.unwrap_or(START_SCENE);
+        if file.is_none() && !doc.scene_path(name)?.exists() {
+            doc.scene = default_room();
+            doc.save(Some(name))?;
+        } else {
+            for warning in doc.load(name)? {
+                eprintln!("{warning}");
+            }
+        }
+        Ok(doc)
+    }
+
+    fn scene_path(&self, name: &str) -> Result<PathBuf, String> {
+        Ok(self.root.join("scenes").join(format!("{}.json", plain_name(name)?)))
+    }
+    fn models(&self) -> PathBuf {
+        self.root.join("models")
+    }
+
+    pub fn load(&mut self, name: &str) -> Result<Vec<String>, String> {
+        let scene = Scene::load(&self.scene_path(name)?)?;
+        let warnings = self.need_models(&scene).err().into_iter().collect();
+        (self.saved, self.scene, self.file) = (scene.clone(), scene, name.into());
+        (self.undo, self.redo, self.before, self.selected) = (vec![], vec![], None, None);
+        self.revision += 1;
+        Ok(warnings)
+    }
+
+    pub fn save(&mut self, name: Option<&str>) -> Result<String, String> {
+        let name = name.unwrap_or(&self.file).to_string();
+        let path = self.scene_path(&name)?;
+        std::fs::create_dir_all(self.root.join("scenes")).map_err(|e| e.to_string())?;
+        self.scene.save(&path)?;
+        self.saved = self.scene.clone();
+        self.file = name;
+        Ok(format!("scenes/{}.json", self.file))
+    }
+
+    pub fn unsaved(&self) -> bool {
+        self.scene != self.saved
+    }
+
+    pub fn scenes(&self) -> Vec<String> {
+        self.names("scenes", &["json"])
+    }
+    pub fn model_files(&self) -> Vec<String> {
+        self.names("models", &["json", "stl"])
+    }
+    fn names(&self, folder: &str, endings: &[&str]) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(self.root.join(folder))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|f| f.path())
+            .filter(|p| p.extension().is_some_and(|e| endings.iter().any(|x| e == *x)))
+            .filter_map(|p| Some(p.file_stem()?.to_str()?.to_string()))
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn need_models(&mut self, scene: &Scene) -> Result<(), String> {
+        let folder = self.models();
+        let mut problem = Ok(());
+        for o in scene.objects.iter().filter(|o| o.shape == Shape::Model) {
+            let result = match &o.model {
+                Some(name) => self.library.need(&folder, name),
+                None => Err(format!("'{}' has the shape 'model', so it needs a model name", o.name)),
+            };
+            match result {
+                Ok(true) => self.assets_revision += 1,
+                Ok(false) => {}
+                Err(e) => problem = Err(e),
+            }
+        }
+        problem
+    }
+
+    pub fn import_model(&mut self, name: &str, source: &Path) -> Result<Value, String> {
+        self.library.import(&self.models(), name, source)?;
+        self.assets_revision += 1;
+        self.revision += 1;
+        Ok(self.model_info(name, true))
+    }
+
+    pub fn model_info(&self, name: &str, parts: bool) -> Value {
+        let Some(m) = self.library.find(name).map(|i| &self.library.models[i].1) else {
+            return json!({ "name": name, "loaded": false });
+        };
+        let mut v = json!({
+            "name": name,
+            "loaded": true,
+            "size_m": m.size.to_array(),
+            "triangles": m.mesh.indices.len() / 3,
+            "part_count": m.parts.len(),
+        });
+        if parts {
+            v["parts"] = json!(m.parts.iter().take(100).collect::<Vec<_>>());
+        }
+        v
+    }
+
+    pub fn import_style(&mut self, source: &Path) -> Result<&Style, String> {
+        let text = std::fs::read_to_string(source).map_err(|e| format!("{}: {e}", source.display()))?;
+        let style = Style::from_tokens(&text)?;
+        let text = serde_json::to_string_pretty(&style).map_err(|e| e.to_string())?;
+        std::fs::write(self.root.join("style.json"), text).map_err(|e| e.to_string())?;
+        self.style = style;
+        self.assets_revision += 1;
+        self.revision += 1;
+        Ok(&self.style)
+    }
+
+    // Changes
+
+    fn push_undo(&mut self, old: Scene) {
+        self.undo.push(old);
+        if self.undo.len() > UNDO_LEVELS {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+        self.revision += 1;
+    }
+
+    /// Change the scene as one undo step. Nothing changes if any part of it fails.
+    pub fn edit<R>(&mut self, change: impl FnOnce(&mut Scene, &Library) -> Result<R, String>) -> Result<R, String> {
+        self.commit();
+        let mut new = self.scene.clone();
+        let result = change(&mut new, &self.library)?;
+        new.check()?;
+        self.need_models(&new)?;
+        if new != self.scene {
+            let old = std::mem::replace(&mut self.scene, new);
+            self.push_undo(old);
+        }
+        if self.selected.is_some_and(|id| self.scene.get(id).is_none()) {
+            self.selected = None;
+        }
+        Ok(result)
+    }
+
+    /// Change one object while a mouse button or a text field is still in use.
+    /// Everything up to the next `commit` becomes one undo step.
+    pub fn edit_live(&mut self, object: Object) {
+        if check_object(&object).is_err() || self.scene.get(object.id).is_none_or(|o| *o == object) {
+            return;
+        }
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        if let Some(o) = self.scene.get_mut(object.id) {
+            *o = object;
+        }
+        self.revision += 1;
+    }
+    pub fn edit_environment(&mut self, environment: Environment) {
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        self.scene.environment = environment;
+        self.revision += 1;
+    }
+    pub fn commit(&mut self) {
+        if let Some(old) = self.before.take()
+            && old != self.scene
+        {
+            self.push_undo(old);
+        }
+    }
+
+    pub fn undo(&mut self) -> bool {
+        self.commit();
+        let Some(old) = self.undo.pop() else { return false };
+        self.redo.push(std::mem::replace(&mut self.scene, old));
+        self.after_undo()
+    }
+    pub fn redo(&mut self) -> bool {
+        self.commit();
+        let Some(new) = self.redo.pop() else { return false };
+        self.undo.push(std::mem::replace(&mut self.scene, new));
+        self.after_undo()
+    }
+    fn after_undo(&mut self) -> bool {
+        self.revision += 1;
+        if self.selected.is_some_and(|id| self.scene.get(id).is_none()) {
+            self.selected = None;
+        }
+        true
+    }
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty() || self.before.is_some()
+    }
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    // Drawing
+
+    pub fn items(&self, poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<DrawItem> {
+        self.scene
+            .objects
+            .iter()
+            .filter_map(|o| {
+                let mesh = match o.shape {
+                    Shape::Model => DRAWN.len() + self.library.find(o.model.as_deref()?)?,
+                    s => DRAWN.iter().position(|d| *d == s)?,
+                };
+                let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
+                Some(DrawItem {
+                    mesh,
+                    material: o.material,
+                    pos,
+                    rot,
+                    scale: o.scale(),
+                    glow: if o.material == Material::EmberBasalt { o.glow } else { 0.0 },
+                    element: self.style.element(&o.element).unwrap_or(0),
+                    tint: o.tint,
+                    seed: o.id,
+                })
+            })
+            .collect()
+    }
+
+    pub fn lights(&self, poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<LightItem> {
+        self.scene
+            .objects
+            .iter()
+            .filter_map(|o| {
+                let l = o.light.as_ref()?;
+                let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
+                let element = l.element.as_deref().and_then(|e| self.style.element(e));
+                let color = element.map_or(l.color, |e| self.style.elements[e].mid);
+                Some(LightItem {
+                    kind: l.kind,
+                    pos,
+                    dir: rot * Vec3::NEG_Y,
+                    color: color.linear() * l.intensity,
+                    range: l.range,
+                    angle: l.angle,
+                    shadows: l.shadows,
+                })
+            })
+            .collect()
+    }
+
+    /// The inside of the room around the start point, found from the fixed walls.
+    pub fn room(&self) -> (Vec3, Vec3) {
+        let from = Vec3::from(self.scene.spawn) + Vec3::Y;
+        let (mut low, mut high) = (Vec3::splat(-1000.0), Vec3::splat(1000.0));
+        for o in self.scene.objects.iter().filter(|o| o.locked && o.shape == Shape::Box && o.rotation == [0.0; 3]) {
+            let (a, b) = (o.pos() - o.scale() * 0.5, o.pos() + o.scale() * 0.5);
+            for axis in 0..3 {
+                let covers = (0..3).all(|i| i == axis || (a[i] <= from[i] && from[i] <= b[i]));
+                if covers && b[axis] <= from[axis] {
+                    low[axis] = low[axis].max(b[axis]);
+                } else if covers && a[axis] >= from[axis] {
+                    high[axis] = high[axis].min(a[axis]);
+                }
+            }
+        }
+        (low, high)
+    }
+}
+
+/// Lay the fields of `patch` over `old`. A null clears a field. Lights are merged field by field.
+fn merge(old: &mut Map<String, Value>, patch: &Map<String, Value>) {
+    for (k, v) in patch {
+        match (old.get_mut(k), v) {
+            (_, Value::Null) => {
+                old.remove(k);
+            }
+            (Some(Value::Object(o)), Value::Object(p)) => merge(o, p),
+            _ => {
+                old.insert(k.clone(), v.clone());
+            }
+        }
+    }
+}
+
+/// Build an object from the fields an AI tool sent. `stand_on` puts the underside at that height.
+fn patched(old: &Object, patch: &Value, library: &Library) -> Result<Object, String> {
+    let mut patch = patch.as_object().ok_or("the object must be a set of fields")?.clone();
+    let stand = patch.remove("stand_on").map(|v| v.as_f64().ok_or("stand_on must be a number")).transpose()?;
+    patch.remove("id");
+    let Value::Object(mut fields) = json!(old) else { return Err("internal error".into()) };
+    merge(&mut fields, &patch);
+    if patch.contains_key("model") && !patch["model"].is_null() {
+        fields.insert("shape".into(), json!("model"));
+    }
+    let mut new: Object = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("object field: {e}"))?;
+    if new.shape == Shape::Model
+        && !patch.contains_key("size")
+        && new.model != old.model
+        && let Some(i) = new.model.as_deref().and_then(|m| library.find(m))
+    {
+        new.size = library.models[i].1.size.to_array();
+    }
+    if let Some(y) = stand {
+        let m = glam::Mat3::from_quat(new.quat());
+        let reach = Vec3::new(m.x_axis.y, m.y_axis.y, m.z_axis.y).abs().dot(new.scale()) * 0.5;
+        new.position[1] = y as f32 + reach;
+    }
+    check_object(&new)?;
+    Ok(new)
+}
+
+/// One change to a scene, as AI tools write it.
+pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, String> {
+    let id = |v: &Value| -> Result<u32, String> {
+        v["id"].as_u64().and_then(|i| u32::try_from(i).ok()).ok_or_else(|| "a number is needed for 'id'".to_string())
+    };
+    match op["op"].as_str().unwrap_or("") {
+        "add" => {
+            let o = patched(&Object::default(), &op["object"], library)?;
+            let new = scene.add(o);
+            Ok(json!({ "added": new }))
+        }
+        "update" => {
+            let id = id(op)?;
+            let old = scene.get(id).ok_or(format!("there is no object with the id {id}"))?;
+            let new = patched(old, &op["object"], library)?;
+            if let Some(o) = scene.get_mut(id) {
+                *o = new;
+            }
+            Ok(json!({ "updated": id }))
+        }
+        "delete" => {
+            let id = id(op)?;
+            let n = scene.objects.len();
+            scene.objects.retain(|o| o.id != id);
+            if n == scene.objects.len() {
+                return Err(format!("there is no object with the id {id}"));
+            }
+            Ok(json!({ "deleted": id }))
+        }
+        "environment" => {
+            let Value::Object(mut fields) = json!(scene.environment) else { return Err("internal error".into()) };
+            merge(&mut fields, op["environment"].as_object().ok_or("'environment' must be a set of fields")?);
+            scene.environment = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("environment field: {e}"))?;
+            Ok(json!({ "environment": scene.environment }))
+        }
+        "scene" => {
+            if let Some(name) = op["name"].as_str() {
+                scene.name = name.into();
+            }
+            if !op["spawn"].is_null() {
+                scene.spawn = serde_json::from_value(op["spawn"].clone()).map_err(|e| format!("spawn: {e}"))?;
+            }
+            if let Some(yaw) = op["spawn_yaw"].as_f64() {
+                scene.spawn_yaw = yaw as f32;
+            }
+            if op["clear"] == true {
+                scene.objects.clear();
+            }
+            Ok(json!({ "scene": scene.name }))
+        }
+        other => Err(format!("unknown op '{other}'. Use add, update, delete, environment or scene")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn doc(name: &str) -> Doc {
+        let root = std::env::temp_dir().join(format!("railshot-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        Doc::open(&root, None).unwrap()
+    }
+
+    #[test]
+    fn a_failed_batch_changes_nothing() {
+        let mut d = doc("batch");
+        let before = d.scene.clone();
+        let ops = [json!({"op": "add", "object": {"name": "Ok"}}), json!({"op": "delete", "id": 9999})];
+        let r = d.edit(|s, l| ops.iter().map(|o| apply(s, o, l)).collect::<Result<Vec<_>, _>>());
+        assert!(r.is_err() && d.scene == before && !d.can_undo());
+        let _ = std::fs::remove_dir_all(&d.root);
+    }
+
+    #[test]
+    fn add_update_undo_and_save() {
+        let mut d = doc("undo");
+        let op = json!({"op": "add", "object": {"name": "Lamp", "size": [1, 2, 1], "stand_on": 0, "light": {"element": "void"}}});
+        let id = d.edit(|s, l| apply(s, &op, l)).unwrap()["added"].as_u64().unwrap() as u32;
+        assert_eq!(d.scene.get(id).unwrap().position[1], 1.0);
+        let op = json!({"op": "update", "id": id, "object": {"light": {"intensity": 5}}});
+        d.edit(|s, l| apply(s, &op, l)).unwrap();
+        let light = d.scene.get(id).unwrap().light.clone().unwrap();
+        assert_eq!((light.intensity, light.element.as_deref()), (5.0, Some("void")));
+        assert!(d.edit(|s, l| apply(s, &json!({"op": "update", "id": id, "object": {"colour": 1}}), l)).is_err(), "unknown fields must be refused");
+        assert!(d.unsaved() && d.undo() && d.undo() && !d.undo() && !d.unsaved());
+        assert!(d.redo() && d.scene.get(id).is_some());
+        assert!(d.save(Some("../out")).is_err());
+        d.save(Some("copy")).unwrap();
+        assert_eq!(d.scenes(), ["copy", START_SCENE]);
+        let _ = std::fs::remove_dir_all(&d.root);
+    }
+
+    #[test]
+    fn finds_the_room() {
+        let d = doc("room");
+        assert_eq!(d.room(), (Vec3::new(-7.0, 0.0, -8.0), Vec3::new(7.0, 5.0, 8.0)));
+        let _ = std::fs::remove_dir_all(&d.root);
+    }
+}
