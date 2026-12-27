@@ -12,6 +12,7 @@ use std::path::Path;
 const MAX_TRIANGLES: usize = 4_000_000;
 const MAX_FILE: u64 = 600_000_000;
 
+#[derive(Clone)]
 pub struct Model {
     /// Scaled to fit a cube of one metre, like the basic shapes.
     pub mesh: Mesh,
@@ -260,7 +261,7 @@ impl Model {
 }
 
 /// Imported models by name. They are files in the project's `models` folder.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Library {
     pub models: Vec<(String, Model)>,
 }

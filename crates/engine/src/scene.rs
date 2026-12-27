@@ -1,5 +1,6 @@
 //! The scene: plain data that the editor, the game and AI tools all work on.
 
+use crate::assets::plain_name;
 use glam::{EulerRot, Quat, Vec3};
 use serde::de::Error as _;
 use serde::{Deserialize, Serialize};
@@ -184,8 +185,18 @@ pub struct Object {
     pub dynamic: bool,
     /// Can't be picked by clicking in the view.
     pub locked: bool,
+    /// False for things that only do something, such as an invisible wall.
+    #[serde(skip_serializing_if = "is_true")]
+    pub visible: bool,
+    /// Name of a script in the `scripts` folder that runs for this object while playing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub script: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub light: Option<Light>,
+}
+
+fn is_true(v: &bool) -> bool {
+    *v
 }
 
 impl Default for Object {
@@ -205,6 +216,8 @@ impl Default for Object {
             solid: true,
             dynamic: false,
             locked: false,
+            visible: true,
+            script: None,
             light: None,
         }
     }
@@ -250,6 +263,83 @@ impl Default for Environment {
     }
 }
 
+/// How the player is seen and moves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayerKind {
+    /// The view is the player's own eyes.
+    FirstPerson,
+    /// The camera follows behind the shoulder, and the mouse turns it.
+    ThirdPerson,
+    /// The camera looks down from above. The player turns to where they walk.
+    TopDown,
+    /// The camera looks from the side. The player moves left, right and up only.
+    SideView,
+    /// No player and a camera that stands still, for puzzle or strategy games made with scripts.
+    None,
+}
+
+impl PlayerKind {
+    pub const ALL: [PlayerKind; 5] =
+        [PlayerKind::FirstPerson, PlayerKind::ThirdPerson, PlayerKind::TopDown, PlayerKind::SideView, PlayerKind::None];
+    pub fn label(self) -> &'static str {
+        match self {
+            PlayerKind::FirstPerson => "First person",
+            PlayerKind::ThirdPerson => "Third person",
+            PlayerKind::TopDown => "Top-down",
+            PlayerKind::SideView => "Side view",
+            PlayerKind::None => "No player",
+        }
+    }
+    /// Whether the mouse turns the view. In the other kinds it stays a pointer.
+    pub fn mouse_look(self) -> bool {
+        matches!(self, PlayerKind::FirstPerson | PlayerKind::ThirdPerson)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PlayerSettings {
+    pub kind: PlayerKind,
+    /// Metres a second.
+    pub walk_speed: f32,
+    pub run_speed: f32,
+    /// Metres. 0 means no jumping.
+    pub jump_height: f32,
+    pub gravity: f32,
+    pub height: f32,
+    /// How far the camera is from the player. Not used in first person.
+    pub camera_distance: f32,
+    /// Top-down only: 90 looks straight down.
+    pub camera_tilt: f32,
+    /// Vertical field of view in degrees.
+    pub fov: f32,
+    /// The id of the object that shows the player when they can be seen. A plain figure if left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<u32>,
+}
+
+impl Default for PlayerSettings {
+    fn default() -> Self {
+        Self {
+            kind: PlayerKind::FirstPerson,
+            walk_speed: 5.0,
+            run_speed: 7.8,
+            jump_height: 1.1,
+            gravity: 17.0,
+            height: 1.8,
+            camera_distance: 4.5,
+            camera_tilt: 60.0,
+            fov: 72.0,
+            body: None,
+        }
+    }
+}
+
+fn usual<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Scene {
@@ -257,6 +347,11 @@ pub struct Scene {
     /// Where the player's feet start, and the direction they face in degrees.
     pub spawn: [f32; 3],
     pub spawn_yaw: f32,
+    #[serde(skip_serializing_if = "usual")]
+    pub player: PlayerSettings,
+    /// Scripts that run for the whole scene, not for one object.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub scripts: Vec<String>,
     pub environment: Environment,
     pub objects: Vec<Object>,
 }
@@ -267,6 +362,8 @@ impl Default for Scene {
             name: "Untitled".into(),
             spawn: [0.0, 0.05, 0.0],
             spawn_yaw: 0.0,
+            player: PlayerSettings::default(),
+            scripts: vec![],
             environment: Environment::default(),
             objects: vec![],
         }
@@ -321,6 +418,21 @@ impl Scene {
         {
             return Err("the scene settings hold a number that is out of range".into());
         }
+        let p = &self.player;
+        let within = |name: &str, v: f32, low: f32, high: f32| {
+            (low..=high).contains(&v).then_some(()).ok_or_else(|| format!("the player's {name} must be from {low} to {high}"))
+        };
+        within("walk_speed", p.walk_speed, 0.0, 200.0)?;
+        within("run_speed", p.run_speed, 0.0, 200.0)?;
+        within("jump_height", p.jump_height, 0.0, 100.0)?;
+        within("gravity", p.gravity, 0.1, 200.0)?;
+        within("height", p.height, 0.2, 20.0)?;
+        within("camera_distance", p.camera_distance, 0.5, 500.0)?;
+        within("camera_tilt", p.camera_tilt, 10.0, 90.0)?;
+        within("fov", p.fov, 10.0, 130.0)?;
+        for s in &self.scripts {
+            plain_name(s)?;
+        }
         Ok(())
     }
 }
@@ -332,6 +444,9 @@ pub fn check_object(o: &Object) -> Result<(), String> {
     }
     if !o.size.iter().all(|v| ok(v) && *v >= 0.005) {
         return Err(format!("'{}': every size must be at least 0.005 m", o.name));
+    }
+    if let Some(s) = &o.script {
+        plain_name(s)?;
     }
     if let Some(l) = &o.light {
         if !(0.0..=LIMIT).contains(&l.intensity)

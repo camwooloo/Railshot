@@ -8,10 +8,13 @@ mod editor;
 mod mesh;
 mod perf;
 mod play;
+mod player;
 mod remote;
 mod render;
 mod scene;
+mod script;
 mod tray;
+mod world;
 
 use std::path::PathBuf;
 

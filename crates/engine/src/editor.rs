@@ -3,7 +3,7 @@
 use crate::doc::Doc;
 use crate::perf::{Perf, Stats};
 use crate::render::{GpuTimes, NEAR, View};
-use crate::scene::{Light, LightKind, Material, Object, Rgb, Shape};
+use crate::scene::{Light, LightKind, Material, Object, PlayerKind, Rgb, Shape};
 use egui::{Align, Color32, CornerRadius, FontFamily, FontId, Layout, Margin, Pos2, Rect, RichText, Sense, Stroke, TextStyle, pos2, vec2};
 use glam::{Quat, Vec3, Vec4};
 
@@ -261,7 +261,7 @@ impl Editor {
                 for name in models {
                     if ui.button(&name).clicked() {
                         let folder = doc.root.join("models");
-                        match doc.library.need(&folder, &name) {
+                        match std::rc::Rc::make_mut(&mut doc.library).need(&folder, &name) {
                             Ok(new) => {
                                 doc.assets_revision += new as u64;
                                 let i = doc.library.find(&name).unwrap_or(0);
@@ -762,7 +762,12 @@ fn inspector(ui: &mut egui::Ui, doc: &mut Doc) {
     ui.horizontal_wrapped(|ui| {
         ui.checkbox(&mut o.solid, "Solid").on_hover_text("The player and loose objects can't pass through it");
         ui.add_enabled(o.solid, egui::Checkbox::new(&mut o.dynamic, "Loose")).on_hover_text("It can be pushed and falls");
+        ui.checkbox(&mut o.visible, "Visible").on_hover_text("Turn it off for invisible walls and zones");
         ui.checkbox(&mut o.locked, "Locked").on_hover_text("Can't be picked by clicking in the room");
+    });
+    ui.horizontal(|ui| {
+        ui.label("Script").on_hover_text("What it does while playing. Scripts are files in the scripts folder");
+        script_choice(ui, "script", &mut o.script, doc);
     });
     ui.separator();
     let mut lit = o.light.is_some();
@@ -819,7 +824,62 @@ fn element(ui: &mut egui::Ui, id: &str, value: &mut String, names: &[String]) {
     });
 }
 
+/// Choose one of the project's scripts, or none.
+fn script_choice(ui: &mut egui::Ui, id: &str, value: &mut Option<String>, doc: &Doc) {
+    egui::ComboBox::from_id_salt(id).selected_text(value.as_deref().unwrap_or("None")).show_ui(ui, |ui| {
+        ui.selectable_value(value, None, "None");
+        for f in doc.script_files() {
+            ui.selectable_value(value, Some(f.clone()), f);
+        }
+    });
+}
+
+fn player_settings(ui: &mut egui::Ui, doc: &mut Doc) {
+    ui.label(RichText::new("Player").heading().color(INK));
+    let (mut p, mut scripts) = (doc.scene.player.clone(), doc.scene.scripts.clone());
+    egui::Grid::new("player").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+        ui.label("Camera");
+        egui::ComboBox::from_id_salt("kind").selected_text(p.kind.label()).show_ui(ui, |ui| {
+            for k in PlayerKind::ALL {
+                ui.selectable_value(&mut p.kind, k, k.label());
+            }
+        });
+        ui.end_row();
+        let mut number = |name: &str, v: &mut f32, low: f32, high: f32, unit: &str| {
+            ui.label(name);
+            ui.add(egui::DragValue::new(v).speed(0.05).range(low..=high).suffix(unit));
+            ui.end_row();
+        };
+        if p.kind != PlayerKind::None {
+            number("Walks", &mut p.walk_speed, 0.0, 200.0, " m/s");
+            number("Runs", &mut p.run_speed, 0.0, 200.0, " m/s");
+            number("Jumps", &mut p.jump_height, 0.0, 100.0, " m");
+            number("Height", &mut p.height, 0.2, 20.0, " m");
+        }
+        if !matches!(p.kind, PlayerKind::None | PlayerKind::FirstPerson) {
+            number("Distance", &mut p.camera_distance, 0.5, 500.0, " m");
+        }
+        if p.kind == PlayerKind::TopDown {
+            number("Tilt", &mut p.camera_tilt, 10.0, 90.0, "°");
+        }
+        number("Field of view", &mut p.fov, 10.0, 130.0, "°");
+        ui.label("Game script").on_hover_text("Runs for the whole scene. Scripts are files in the scripts folder");
+        let mut first = scripts.first().cloned();
+        let old = first.clone();
+        script_choice(ui, "game script", &mut first, doc);
+        if first != old {
+            scripts.splice(..scripts.len().min(1), first);
+        }
+        ui.end_row();
+    });
+    if p != doc.scene.player || scripts != doc.scene.scripts {
+        doc.edit_rules(p, scripts);
+    }
+    ui.separator();
+}
+
 fn room_settings(ui: &mut egui::Ui, doc: &mut Doc) {
+    player_settings(ui, doc);
     ui.label(RichText::new("Room").heading().color(INK));
     let mut e = doc.scene.environment.clone();
     egui::Grid::new("air").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {

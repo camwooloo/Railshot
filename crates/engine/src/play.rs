@@ -1,185 +1,80 @@
-//! Walking around: physics for loose objects and a player who can walk, run and jump.
+//! Playing: brings the world, the player and the scripts together, one fixed step at a time.
 
 use crate::assets::Library;
-use crate::mesh::Mesh;
-use crate::scene::{Object, Scene, Shape};
-use glam::{Quat, Vec2, Vec3};
-use rapier3d::control::{CharacterAutostep, CharacterCollision, CharacterLength, KinematicCharacterController};
-use rapier3d::prelude::*;
+use crate::player::{Input, Player};
+use crate::render::View;
+use crate::scene::{Material, Object, Rgb, Scene, Shape};
+use crate::script::{Log, Scripts};
+use crate::world::{STEP, World};
+use glam::{Quat, Vec3};
+use std::cell::{Ref, RefCell, RefMut};
 use std::collections::HashMap;
+use std::path::Path;
+use std::rc::Rc;
 
-/// Physics runs at a fixed rate. Frames in between are blended, so movement stays smooth at any FPS.
-const STEP: f32 = 1.0 / 120.0;
-const RADIUS: f32 = 0.35;
-const HEIGHT: f32 = 1.8;
-const EYE: f32 = 1.65;
-const WALK: f32 = 5.0;
-const RUN: f32 = 7.8;
-const GRAVITY: f32 = 17.0;
-const JUMP: f32 = 6.1;
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Input {
-    /// x: right, y: forward.
-    pub walk: Vec2,
-    pub run: bool,
-    pub jump: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Sound {
-    Step(f32),
-    Land(f32),
+/// What scripts and the engine share.
+pub struct Game {
+    pub world: World,
+    pub player: Player,
+    /// A camera that a script has placed: where it is and what it looks at, before and after this step.
+    pub camera: Option<[(Vec3, Vec3); 2]>,
+    pub log: Log,
 }
 
 pub struct Play {
-    world: PhysicsWorld,
-    loose: Vec<Loose>,
-    body: RigidBodyHandle,
-    controller: KinematicCharacterController,
+    game: Rc<RefCell<Game>>,
+    scripts: Option<Scripts>,
     spare: f32,
-    /// Centre of the player's body.
-    pos: Vec3,
-    old_pos: Vec3,
-    velocity: Vec3,
-    grounded: bool,
-    air_time: f32,
-    jump_wish: f32,
-    stride: f32,
-    /// How many steps in a row something has been in the way.
-    blocked: u32,
-    /// Smooths the view when stepping up.
-    lift: f32,
-    spawn: Vec3,
-    pub yaw: f32,
-    pub pitch: f32,
-    /// True when loose objects have moved since the last time they were drawn.
-    pub moved: bool,
-    pub sounds: Vec<Sound>,
-}
-
-struct Loose {
-    id: u32,
-    body: RigidBodyHandle,
-    old: (Vec3, Quat),
-    new: (Vec3, Quat),
-}
-
-fn collider(o: &Object, library: &Library) -> Option<ColliderBuilder> {
-    let s = o.scale();
-    let h = s * 0.5;
-    let hull = |shape| {
-        let points: Vec<Vector> = Mesh::of(shape).vertices.iter().map(|v| Vec3::from(v.pos) * s).collect();
-        ColliderBuilder::convex_hull(&points).unwrap_or_else(|| ColliderBuilder::cuboid(h.x, h.y, h.z))
-    };
-    let round = |a: f32, b: f32| (a - b).abs() < 0.02 * a.max(b);
-    Some(match o.shape {
-        Shape::None => return None,
-        Shape::Box => ColliderBuilder::cuboid(h.x, h.y, h.z),
-        Shape::Sphere if round(s.x, s.y) && round(s.y, s.z) => ColliderBuilder::ball(h.x),
-        Shape::Cylinder if round(s.x, s.z) => ColliderBuilder::cylinder(h.y, h.x),
-        Shape::Model => {
-            let model = &library.models[library.find(o.model.as_deref()?)?].1;
-            if o.dynamic {
-                ColliderBuilder::cuboid(h.x, h.y, h.z)
-            } else {
-                let points = model.mesh.vertices.iter().map(|v| Vec3::from(v.pos) * s).collect();
-                let triangles = model.mesh.indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
-                ColliderBuilder::trimesh(points, triangles).unwrap_or_else(|_| ColliderBuilder::cuboid(h.x, h.y, h.z))
-            }
-        }
-        other => hull(other),
-    })
+    was_moving: bool,
 }
 
 impl Play {
-    pub fn new(scene: &Scene, library: &Library) -> Self {
-        let mut world = PhysicsWorld::new();
-        world.gravity = Vec3::new(0.0, -9.81, 0.0);
-        world.integration_parameters.dt = STEP;
-        let mut loose = vec![];
-        for o in scene.objects.iter().filter(|o| o.solid) {
-            let Some(c) = collider(o, library) else { continue };
-            let pose = Pose::from_parts(o.pos(), o.quat());
-            if o.dynamic {
-                let c = c.density(350.0).friction(0.7).restitution(0.1);
-                let (body, _) = world.insert(RigidBodyBuilder::dynamic().pose(pose).angular_damping(0.4), c);
-                let at = (o.pos(), o.quat());
-                loose.push(Loose { id: o.id, body, old: at, new: at });
-            } else {
-                world.insert_collider(c.position(pose).friction(0.8), None);
-            }
-        }
-        let spawn = Vec3::from(scene.spawn) + Vec3::Y * (HEIGHT * 0.5 + 0.02);
-        let (body, _) = world.insert(
-            RigidBodyBuilder::kinematic_position_based().translation(spawn),
-            ColliderBuilder::capsule_y(HEIGHT * 0.5 - RADIUS, RADIUS),
-        );
-        world.step();
-        Self {
-            world,
-            loose,
-            body,
-            controller: KinematicCharacterController {
-                offset: CharacterLength::Absolute(0.02),
-                autostep: Some(CharacterAutostep {
-                    max_height: CharacterLength::Absolute(0.45),
-                    min_width: CharacterLength::Absolute(0.2),
-                    include_dynamic_bodies: false,
-                }),
-                snap_to_ground: Some(CharacterLength::Absolute(0.25)),
-                ..Default::default()
-            },
-            spare: 0.0,
-            pos: spawn,
-            old_pos: spawn,
-            velocity: Vec3::ZERO,
-            grounded: true,
-            air_time: 0.0,
-            jump_wish: 0.0,
-            stride: 0.0,
-            blocked: 0,
-            lift: 0.0,
-            spawn,
-            yaw: scene.spawn_yaw.to_radians(),
-            pitch: 0.0,
-            moved: false,
-            sounds: vec![],
-        }
+    /// Scripts are read from `folder`. Problems in them go to the log, and the rest of the game still runs.
+    pub fn new(scene: &Scene, library: Rc<Library>, folder: &Path) -> Self {
+        let mut world = World::new(scene, library);
+        let player = Player::new(&mut world, scene);
+        world.physics.step();
+        let game = Rc::new(RefCell::new(Game { world, player, camera: None, log: Log::default() }));
+        let scripts = Scripts::new(&game, folder);
+        Self { game, scripts, spare: 0.0, was_moving: false }
     }
 
     /// Start again from a changed scene without moving the player.
-    pub fn rebuild(&mut self, scene: &Scene, library: &Library) {
-        let mut new = Play::new(scene, library);
-        (new.pos, new.old_pos, new.velocity) = (self.pos, self.pos, self.velocity);
-        (new.yaw, new.pitch, new.moved) = (self.yaw, self.pitch, true);
+    pub fn rebuild(&mut self, scene: &Scene, library: Rc<Library>, folder: &Path) {
+        let new = Play::new(scene, library, folder);
+        {
+            let (old, mut now) = (self.game.borrow(), new.game.borrow_mut());
+            now.player.resume(&old.player);
+            now.world.input = old.world.input.clone();
+        }
         *self = new;
     }
 
+    pub fn game(&self) -> Ref<'_, Game> {
+        self.game.borrow()
+    }
+    pub fn game_mut(&self) -> RefMut<'_, Game> {
+        self.game.borrow_mut()
+    }
+    pub fn scripts(&self) -> Option<&Scripts> {
+        self.scripts.as_ref()
+    }
+
+    /// Run a piece of script code in this game, for testing.
+    pub fn run(&mut self, code: &str) -> Result<serde_json::Value, String> {
+        if self.scripts.is_none() {
+            self.scripts = Scripts::empty(&self.game);
+        }
+        self.scripts.as_mut().ok_or("scripts could not start")?.run(code)
+    }
+
     pub fn look(&mut self, right: f32, down: f32) {
-        self.yaw = (self.yaw - right).rem_euclid(std::f32::consts::TAU);
-        self.pitch = (self.pitch - down).clamp(-1.55, 1.55);
-    }
-
-    pub fn place(&mut self, feet: Vec3) {
-        self.pos = feet + Vec3::Y * (HEIGHT * 0.5 + 0.02);
-        self.old_pos = self.pos;
-        self.velocity = Vec3::ZERO;
-    }
-
-    pub fn feet(&self) -> Vec3 {
-        self.pos - Vec3::Y * (HEIGHT * 0.5)
-    }
-    pub fn grounded(&self) -> bool {
-        self.grounded
-    }
-    pub fn speed(&self) -> f32 {
-        Vec2::new(self.velocity.x, self.velocity.z).length()
+        self.game.borrow_mut().player.look(right, down);
     }
 
     pub fn update(&mut self, dt: f32, input: Input) {
         if input.jump {
-            self.jump_wish = 0.12;
+            self.game.borrow_mut().player.jump();
         }
         // After a long hitch, slow down rather than try to catch up.
         self.spare = (self.spare + dt).min(STEP * 12.0);
@@ -190,155 +85,185 @@ impl Play {
     }
 
     fn step(&mut self, input: Input) {
-        self.old_pos = self.pos;
-        let turn = Quat::from_rotation_y(self.yaw);
-        let wish = turn * Vec3::new(input.walk.x, 0.0, -input.walk.y).clamp_length_max(1.0) * if input.run { RUN } else { WALK };
-        // Quick to start and stop on the ground, gentler in the air.
-        let grip = 1.0 - (-STEP * if self.grounded { 14.0 } else { 2.5 }).exp();
-        self.velocity.x += (wish.x - self.velocity.x) * grip;
-        self.velocity.z += (wish.z - self.velocity.z) * grip;
-        self.jump_wish -= STEP;
-        if self.jump_wish > 0.0 && self.air_time < 0.1 {
-            (self.velocity.y, self.jump_wish, self.air_time) = (JUMP, 0.0, 1.0);
-            self.grounded = false;
-        }
-        // Standing on something, the snap to the ground below does the work of gravity.
-        if !self.grounded {
-            self.velocity.y -= GRAVITY * STEP;
-        }
-        let rising = self.velocity.y > 0.0;
-
-        let capsule = rapier3d::parry::shape::Capsule::new_y(HEIGHT * 0.5 - RADIUS, RADIUS);
-        let pose = Pose::from_parts(self.pos, Quat::IDENTITY);
-        let filter = QueryFilter::default().exclude_rigid_body(self.body);
-        let controller =
-            KinematicCharacterController { snap_to_ground: self.controller.snap_to_ground.filter(|_| !rising), ..self.controller };
-        let mut hits: Vec<CharacterCollision> = vec![];
-        let queries = self.world.query_pipeline_with_filter(filter);
-        let done = controller.move_shape(STEP, &queries, &capsule, &pose, self.velocity * STEP, |c| hits.push(c));
-        if !hits.is_empty() && !self.loose.is_empty() {
-            let w = &mut self.world;
-            let mut queries = w.broad_phase.as_query_pipeline_mut(
-                w.narrow_phase.query_dispatcher(),
-                &mut w.bodies,
-                &mut w.colliders,
-                QueryFilter::default().exclude_rigid_body(self.body),
-            );
-            controller.solve_character_collision_impulses(STEP, &mut queries, &capsule, 80.0, &hits);
-        }
-        let moved = done.translation;
-        self.pos += moved;
-        let climbed = moved.y - self.velocity.y.max(0.0) * STEP;
-        if done.grounded && !rising && climbed.abs() > 0.01 {
-            self.lift -= climbed;
-        }
-        self.lift *= (-STEP * 16.0).exp();
-
-        let was = self.grounded;
-        self.grounded = done.grounded && !rising;
-        if self.grounded {
-            if !was && self.velocity.y < -2.5 {
-                self.sounds.push(Sound::Land((-self.velocity.y / 9.0).min(1.0)));
+        {
+            let g = &mut *self.game.borrow_mut();
+            if g.world.moving {
+                self.was_moving = true;
             }
-            (self.velocity.y, self.air_time) = (0.0, 0.0);
-            self.stride += Vec2::new(moved.x, moved.z).length();
-            if self.stride > if input.run { 2.5 } else { 1.9 } {
-                self.stride = 0.0;
-                self.sounds.push(Sound::Step(if input.run { 1.0 } else { 0.7 }));
-            }
-        } else {
-            self.air_time += STEP;
-            if rising && moved.y < self.velocity.y * STEP * 0.2 {
-                self.velocity.y = 0.0; // Hit the ceiling.
+            g.world.begin_step();
+            if let Some([old, new]) = &mut g.camera {
+                *old = *new;
             }
         }
-        // Lose speed that a wall has stopped.
-        let real = moved / STEP;
-        let blocked = Vec2::new(real.x, real.z).length() < self.speed() * 0.5;
-        self.blocked = if blocked { self.blocked + 1 } else { 0 };
-        if self.blocked > 4 {
-            (self.velocity.x, self.velocity.z) = (real.x, real.z);
+        // Nothing is borrowed here, because scripts use the game themselves.
+        if let Some(s) = &mut self.scripts {
+            s.step(STEP);
         }
-        if self.pos.y < -40.0 {
-            (self.pos, self.old_pos, self.velocity) = (self.spawn, self.spawn, Vec3::ZERO);
-        }
-
-        if let Some(b) = self.world.bodies.get_mut(self.body) {
-            b.set_next_kinematic_translation(self.pos);
-        }
-        self.world.step();
-        for l in &mut self.loose {
-            l.old = l.new;
-            let b = &self.world.bodies[l.body];
-            if !b.is_sleeping() || l.old != l.new {
-                l.new = (b.translation(), *b.rotation());
-            }
-            self.moved |= l.new.0.distance_squared(l.old.0) > 1e-10 || l.new.1.dot(l.old.1).abs() < 0.999_999_9;
-        }
+        let g = &mut *self.game.borrow_mut();
+        g.world.input.pressed.clear();
+        g.player.step(&mut g.world, input);
+        g.world.physics_step();
     }
 
-    /// Where the player's eye is right now.
-    pub fn eye(&self) -> Vec3 {
-        let t = self.spare / STEP;
-        self.old_pos.lerp(self.pos, t) + Vec3::Y * (EYE - HEIGHT * 0.5 + self.lift)
+    /// True when the picture of the objects has to be brought up to date.
+    pub fn take_moved(&mut self) -> bool {
+        let w = &mut self.game.borrow_mut().world;
+        // Once more after everything has come to rest, so that the last blend is finished.
+        let last = std::mem::take(&mut self.was_moving);
+        std::mem::take(&mut w.changed) || w.moving || last
     }
-    pub fn rot(&self) -> Quat {
-        Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch)
+
+    fn blend(&self) -> f32 {
+        self.spare / STEP
     }
-    /// Places of loose objects, by object id.
-    pub fn poses(&self) -> HashMap<u32, (Vec3, Quat)> {
-        let t = self.spare / STEP;
-        self.loose.iter().map(|l| (l.id, (l.old.0.lerp(l.new.0, t), l.old.1.slerp(l.new.1, t)))).collect()
+
+    pub fn view(&self) -> View {
+        let (g, t) = (self.game.borrow(), self.blend());
+        if let Some([a, b]) = g.camera {
+            let (eye, target) = (a.0.lerp(b.0, t), a.1.lerp(b.1, t));
+            let d = (target - eye).normalize_or(Vec3::NEG_Z);
+            let yaw = if d.x.abs() + d.z.abs() < 1e-4 { 0.0 } else { (-d.x).atan2(-d.z) };
+            let rot = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(d.y.clamp(-1.0, 1.0).asin());
+            return View { eye, rot, fov: g.player.settings.fov.to_radians() };
+        }
+        g.player.view(&g.world, t)
     }
+
+    /// Everything to draw: the game's own objects, where they are right now, and the player's figure.
+    pub fn draw<R>(&self, draw: impl FnOnce(&Scene, &HashMap<u32, (Vec3, Quat)>, &[Object]) -> R) -> R {
+        let (g, t) = (&mut *self.game.borrow_mut(), self.blend());
+        let mut poses = g.world.poses(t);
+        let seen = g.player.seen() || g.camera.is_some() && g.player.exists();
+        let (at, rot) = g.player.body(t);
+        let mut parts = vec![];
+        if let Some(b) = g.world.scene.player.body.and_then(|id| g.world.scene.get_mut(id)) {
+            b.visible = seen;
+            poses.insert(b.id, (at, rot));
+        } else if seen {
+            parts = figure(at, rot, g.player.settings.height, g.player.radius());
+        }
+        draw(&g.world.scene, &poses, &parts)
+    }
+}
+
+/// A plain figure for players without a model: a rounded body with something that shows the front.
+fn figure(at: Vec3, rot: Quat, height: f32, radius: f32) -> Vec<Object> {
+    let (d, middle) = (radius * 2.0, height * 0.5 - radius);
+    let (yaw, ..) = rot.to_euler(glam::EulerRot::YXZ);
+    let part = |shape, up: f32, forward: f32, size: [f32; 3], tint: u32| Object {
+        id: u32::MAX,
+        shape,
+        material: Material::Polymer,
+        tint: Some(Rgb::hex(tint)),
+        position: (at + Vec3::Y * up + rot * Vec3::NEG_Z * forward).to_array(),
+        rotation: [0.0, yaw.to_degrees(), 0.0],
+        size,
+        ..Default::default()
+    };
+    vec![
+        part(Shape::Cylinder, 0.0, 0.0, [d, middle * 2.0, d], 0xd8d4cc),
+        part(Shape::Sphere, middle, 0.0, [d; 3], 0xd8d4cc),
+        part(Shape::Sphere, -middle, 0.0, [d; 3], 0xd8d4cc),
+        part(Shape::Box, middle + radius * 0.1, radius * 0.8, [d * 0.7, d * 0.25, d * 0.35], 0x2b3440),
+    ]
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::default_room;
+    use crate::scene::{PlayerKind, default_room};
+    use glam::Vec2;
 
+    fn start(scene: &Scene) -> Play {
+        Play::new(scene, Rc::default(), Path::new("no-scripts"))
+    }
     fn run(p: &mut Play, seconds: f32, input: Input) {
         for _ in 0..(seconds * 240.0) as usize {
             p.update(1.0 / 240.0, input);
         }
     }
+    fn feet(p: &Play) -> Vec3 {
+        p.game().player.feet()
+    }
 
     #[test]
     fn walks_and_is_stopped_by_walls() {
-        let mut p = Play::new(&default_room(), &Library::default());
+        let mut p = start(&default_room());
         run(&mut p, 0.5, Input::default());
-        assert!(p.grounded() && p.feet().y.abs() < 0.1, "stands on the floor: {:?}", p.feet());
-        let start = p.feet();
+        assert!(p.game().player.grounded() && feet(&p).y.abs() < 0.1, "stands on the floor: {:?}", feet(&p));
+        let start = feet(&p);
         run(&mut p, 1.0, Input { walk: Vec2::X, ..Default::default() });
-        let went = p.feet().x - start.x;
+        let went = feet(&p).x - start.x;
         assert!((4.0..5.2).contains(&went), "walked {went} m in a second");
         run(&mut p, 4.0, Input { walk: Vec2::X, run: true, ..Default::default() });
-        assert!(p.feet().x < 7.0, "went through the wall: {:?}", p.feet());
+        assert!(feet(&p).x < 7.0, "went through the wall: {:?}", feet(&p));
     }
 
     #[test]
     fn jumps_and_climbs_steps() {
-        let mut p = Play::new(&default_room(), &Library::default());
+        let mut p = start(&default_room());
         run(&mut p, 0.3, Input::default());
         p.update(STEP, Input { jump: true, ..Default::default() });
         let mut top = 0.0f32;
         for _ in 0..60 {
             p.update(STEP, Input::default());
-            top = top.max(p.feet().y);
+            top = top.max(feet(&p).y);
         }
         assert!((0.8..1.4).contains(&top), "jumped {top} m");
-        p.place(Vec3::new(-5.4, 0.05, 4.8));
-        p.yaw = std::f32::consts::PI; // Towards the steps, which rise to the south.
+        {
+            let mut g = p.game_mut();
+            g.player.place(Vec3::new(-5.4, 0.05, 4.8));
+            g.player.yaw = std::f32::consts::PI; // Towards the steps, which rise to the south.
+        }
         run(&mut p, 1.0, Input { walk: Vec2::Y, ..Default::default() });
-        assert!(p.feet().y > 0.7, "climbed to {:?}", p.feet());
+        assert!(feet(&p).y > 0.7, "climbed to {:?}", feet(&p));
     }
 
     #[test]
     fn loose_things_come_to_rest() {
-        let mut p = Play::new(&default_room(), &Library::default());
+        let mut p = start(&default_room());
         run(&mut p, 6.0, Input::default());
-        p.moved = false;
-        run(&mut p, 0.5, Input::default());
-        assert!(!p.moved, "something keeps moving, which would redraw shadows for ever");
+        p.take_moved();
+        for _ in 0..60 {
+            p.update(STEP, Input::default());
+            assert!(!p.take_moved(), "something keeps moving, which would redraw shadows for ever");
+        }
+    }
+
+    #[test]
+    fn every_kind_of_player_moves_and_is_in_view() {
+        for kind in PlayerKind::ALL {
+            let mut scene = default_room();
+            scene.player.kind = kind;
+            let mut p = start(&scene);
+            run(&mut p, 0.3, Input::default());
+            let before = feet(&p);
+            run(&mut p, 0.5, Input { walk: Vec2::new(1.0, 0.0), ..Default::default() });
+            let went = feet(&p) - before;
+            if kind == PlayerKind::None {
+                assert!(went.length() < 0.01, "there is no player to move");
+                assert!(p.draw(|_, _, figure| figure.is_empty()));
+                continue;
+            }
+            assert!(went.x > 1.5 && went.z.abs() < 0.05, "{kind:?} went {went:?}");
+            let view = p.view();
+            let middle = feet(&p) + Vec3::Y * 0.9;
+            if kind == PlayerKind::FirstPerson {
+                assert!(view.eye.distance(middle) < 1.0);
+            } else {
+                let at = view.matrix(1.6).project_point3(middle);
+                assert!(at.x.abs() < 0.8 && at.y.abs() < 0.8 && at.z > 0.0, "{kind:?} is not in the picture: {at:?}");
+                assert!(p.draw(|_, _, figure| !figure.is_empty()), "{kind:?} has no figure");
+            }
+        }
+    }
+
+    #[test]
+    fn a_side_view_player_stays_in_the_plane() {
+        let mut scene = default_room();
+        scene.player.kind = PlayerKind::SideView;
+        let mut p = start(&scene);
+        run(&mut p, 1.0, Input { walk: Vec2::new(0.5, 1.0), run: true, ..Default::default() });
+        assert!((feet(&p).z - scene.spawn[2]).abs() < 0.001);
     }
 }

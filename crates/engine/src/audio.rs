@@ -1,6 +1,6 @@
 //! Sounds, made in code for now: footsteps and landing on stone.
 
-use crate::play::Sound;
+use crate::world::Sound;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundSettings};
 use kira::{AudioManager, AudioManagerSettings, Decibels, DefaultBackend, Frame};
 

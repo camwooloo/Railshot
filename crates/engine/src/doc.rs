@@ -3,11 +3,12 @@
 use crate::assets::{Library, Style, plain_name};
 use crate::mesh::DRAWN;
 use crate::render::{DrawItem, LightItem};
-use crate::scene::{Environment, Material, Object, Scene, Shape, check_object, default_room};
+use crate::scene::{Environment, Material, Object, PlayerSettings, Scene, Shape, check_object, default_room};
 use glam::{Quat, Vec3};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 const UNDO_LEVELS: usize = 200;
 pub const START_SCENE: &str = "first-room";
@@ -17,7 +18,7 @@ pub struct Doc {
     /// Name of the scene file, without folder or ending.
     pub file: String,
     pub scene: Scene,
-    pub library: Library,
+    pub library: Rc<Library>,
     pub style: Style,
     pub selected: Option<u32>,
     /// Goes up with every change, so that others know when to update.
@@ -41,7 +42,7 @@ impl Doc {
             file: String::new(),
             scene: Scene::default(),
             saved: Scene::default(),
-            library: Library::default(),
+            library: Rc::default(),
             style,
             selected: None,
             revision: 1,
@@ -98,6 +99,13 @@ impl Doc {
     pub fn model_files(&self) -> Vec<String> {
         self.names("models", &["json", "stl"])
     }
+    /// The folder with the project's scripts.
+    pub fn scripts(&self) -> PathBuf {
+        self.root.join("scripts")
+    }
+    pub fn script_files(&self) -> Vec<String> {
+        self.names("scripts", &["luau"])
+    }
     fn names(&self, folder: &str, endings: &[&str]) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(self.root.join(folder))
             .into_iter()
@@ -116,7 +124,7 @@ impl Doc {
         let mut problem = Ok(());
         for o in scene.objects.iter().filter(|o| o.shape == Shape::Model) {
             let result = match &o.model {
-                Some(name) => self.library.need(&folder, name),
+                Some(name) => Rc::make_mut(&mut self.library).need(&folder, name),
                 None => Err(format!("'{}' has the shape 'model', so it needs a model name", o.name)),
             };
             match result {
@@ -129,7 +137,8 @@ impl Doc {
     }
 
     pub fn import_model(&mut self, name: &str, source: &Path) -> Result<Value, String> {
-        self.library.import(&self.models(), name, source)?;
+        let folder = self.models();
+        Rc::make_mut(&mut self.library).import(&folder, name, source)?;
         self.assets_revision += 1;
         self.revision += 1;
         Ok(self.model_info(name, true))
@@ -212,6 +221,13 @@ impl Doc {
         self.scene.environment = environment;
         self.revision += 1;
     }
+    pub fn edit_rules(&mut self, player: PlayerSettings, scripts: Vec<String>) {
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        (self.scene.player, self.scene.scripts) = (player, scripts);
+        self.revision += 1;
+    }
     pub fn commit(&mut self) {
         if let Some(old) = self.before.take()
             && old != self.scene
@@ -246,12 +262,12 @@ impl Doc {
         !self.redo.is_empty()
     }
 
-    // Drawing
+    // Drawing. While playing, the scene is the game's own copy, which scripts can change.
 
-    pub fn items(&self, poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<DrawItem> {
-        self.scene
-            .objects
+    pub fn items(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<DrawItem> {
+        objects
             .iter()
+            .filter(|o| o.visible)
             .filter_map(|o| {
                 let mesh = match o.shape {
                     Shape::Model => DRAWN.len() + self.library.find(o.model.as_deref()?)?,
@@ -273,10 +289,10 @@ impl Doc {
             .collect()
     }
 
-    pub fn lights(&self, poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<LightItem> {
-        self.scene
-            .objects
+    pub fn lights(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<LightItem> {
+        objects
             .iter()
+            .filter(|o| o.visible)
             .filter_map(|o| {
                 let l = o.light.as_ref()?;
                 let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
@@ -330,7 +346,7 @@ fn merge(old: &mut Map<String, Value>, patch: &Map<String, Value>) {
 }
 
 /// Build an object from the fields an AI tool sent. `stand_on` puts the underside at that height.
-fn patched(old: &Object, patch: &Value, library: &Library) -> Result<Object, String> {
+pub fn patched(old: &Object, patch: &Value, library: &Library) -> Result<Object, String> {
     let mut patch = patch.as_object().ok_or("the object must be a set of fields")?.clone();
     let stand = patch.remove("stand_on").map(|v| v.as_f64().ok_or("stand_on must be a number")).transpose()?;
     patch.remove("id");
@@ -403,6 +419,16 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             }
             if op["clear"] == true {
                 scene.objects.clear();
+                scene.scripts.clear();
+                scene.player = Default::default();
+            }
+            if !op["player"].is_null() {
+                let Value::Object(mut fields) = json!(scene.player) else { return Err("internal error".into()) };
+                merge(&mut fields, op["player"].as_object().ok_or("'player' must be a set of fields")?);
+                scene.player = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("player field: {e}"))?;
+            }
+            if !op["scripts"].is_null() {
+                scene.scripts = serde_json::from_value(op["scripts"].clone()).map_err(|e| format!("scripts: {e}"))?;
             }
             Ok(json!({ "scene": scene.name }))
         }

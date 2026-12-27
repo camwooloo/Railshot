@@ -23,6 +23,7 @@ Call start_engine first, unless get_status already answers.
 Units are metres and degrees. Y is up. A yaw of 0 looks towards -Z, and 90 looks towards -X.
 A position is the centre of an object. Use stand_on to put its underside at a height instead.
 Make related changes in one change_scene call: it is one undo step, and nothing changes if any part fails.
+What a game does is written in scripts: read script_guide before writing one, then play, walk and read_log to test it.
 Look at the result with take_screenshot. Changes stay in memory until save_scene.
 The engine runs without a window. To look for themselves, the person clicks its icon in the system tray.
 Call close_engine when the work is done, unless the person has the window open.
@@ -36,6 +37,7 @@ tint: '#rrggbb' to recolour it, or null; position: [x,y,z]; rotation: [x,y,z] in
 stand_on: a height, in place of position y; glow: strength of the cracks in ember_basalt; \
 element: which style guide element glows, such as fire, lightning, void or ice; \
 solid: blocks the player; dynamic: loose, can be pushed and falls; locked: can't be picked by clicking (for walls); \
+visible: false hides it, for invisible walls and zones; script: name of a script that runs for this object, or null; \
 light: null or {kind: point or spot (shines along the object's own -Y), color, element (replaces color), \
 intensity (10 is a small lamp, 100 a strong spot), range, angle, shadows (one spot per scene)}.";
 
@@ -84,6 +86,8 @@ fn tools() -> Vec<Tool> {
                         "name": { "type": "string", "description": "For scene: its title" },
                         "spawn": point("For scene: where the player starts, at the feet"),
                         "spawn_yaw": { "type": "number", "description": "For scene" },
+                        "player": { "type": "object", "description": "For scene: kind first_person, third_person, top_down, side_view (moves along X only) or none (a still camera at the start point, for games made with scripts), walk_speed, run_speed, jump_height, gravity, height, camera_distance, camera_tilt (top_down, 90 is straight down), fov, body (id of the object that shows the player; a plain figure if null)" },
+                        "scripts": { "type": "array", "items": { "type": "string" }, "description": "For scene: names of the scripts that run for the whole scene" },
                         "clear": { "type": "boolean", "description": "For scene: remove all objects. To start a new level, save the old one first, then clear, build and save under a new name" },
                     },
                     "required": ["op"],
@@ -105,7 +109,17 @@ fn tools() -> Vec<Tool> {
                 "seconds": number("0 to 30, 1 if left out. 0 only turns the player"),
                 "yaw": number("Turn to this direction first"), "pitch": number("Look up or down, -89 to 89"),
                 "run": flag("Run"), "jump": flag("Jump at the start"),
+                "keys": { "type": "array", "items": { "type": "string" }, "description": "Hold these keys meanwhile, for scripts that read them, such as e or mouse1" },
             }), &[], false),
+        tool("script_guide", "How to write scripts for this engine: everything they can do, with an example. Read it before the first script.".into(), json!({}), &[], true),
+        tool("write_script", "Save a script as scripts/NAME.luau. It is checked first, and nothing is saved if it has a mistake in its grammar. If the game is playing, all scripts start again with it. An older script with the same name is replaced.".into(),
+            json!({ "name": text("Letters, digits, _ and -"), "source": text("The whole script") }), &["name", "source"], false),
+        tool("read_script", "Read a script.".into(), json!({ "name": text("Its name") }), &["name"], true),
+        tool("list_scripts", "The project's scripts, and what they run for in the open scene.".into(), json!({}), &[], true),
+        tool("read_log", "What scripts have printed since playing started, their errors with file and line, and the texts on the screen.".into(),
+            json!({ "lines": { "type": "integer", "description": "50 if left out" } }), &[], true),
+        tool("run_code", "Run a line or more of script code in the game that is playing, and get back what it returns. For testing: return player.position, or find('Door').data.open. Only changes the running game, never the scene.".into(),
+            json!({ "code": text("Luau code. Use return for the answer") }), &["code"], false),
         tool("set_camera", "Place the view. In play mode it places the player.".into(),
             json!({ "eye": point("Where to look from"), "target": point("What to look at"), "object": { "type": "integer", "description": "Or: the id of an object to show" } }), &[], false),
         tool("take_screenshot", "A picture of what the engine shows now.".into(),
@@ -216,7 +230,9 @@ fn call(name: &str, args: Value) -> Result<Value, String> {
         "undo" => "undo",
         "save_scene" => "save",
         "open_scene" => "open",
-        "play" | "stop" | "walk" | "import_model" | "import_style" => name,
+        "play" | "stop" | "walk" | "import_model" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
+        "list_scripts" => "scripts",
+        "read_log" => "log",
         "set_camera" => "camera",
         "take_screenshot" => "screenshot",
         "get_performance" => "performance",
