@@ -810,6 +810,7 @@ impl Engine {
     // Benchmark
 
     fn start_bench(&mut self, seconds: f32, reply: Option<Reply>) {
+        self.renderer.hurry();
         let was_playing = self.play.is_some();
         self.start_play();
         self.capture(false);
@@ -902,6 +903,7 @@ impl Engine {
             "upscale": self.renderer.options.upscale,
             "dlss": match self.renderer.dlss() {
                 None => self.renderer.dlss_problem(),
+                Some(true) if self.renderer.dlss_starting() => "starting",
                 Some(true) if self.renderer.options.upscale != Upscale::Off => "on",
                 Some(true) => "on, once upscaling is on",
                 Some(false) => "off",

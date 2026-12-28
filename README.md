@@ -149,7 +149,8 @@ NVIDIA's files can't be part of an open source project, so you add them yourself
    ```
 3. Start with `--upscale quality --dlss on`, tick DLSS in the editor, or ask your AI tool for it.
 
-It needs Vulkan. On other cards, or when the file is missing, Railshot's own upscaling takes over. NVIDIA's library tells NVIDIA
+NVIDIA's library takes a few seconds to start. Until then, on other cards, or when the file is missing, Railshot's own
+upscaling does the work. It needs Vulkan. NVIDIA's library tells NVIDIA
 which card, driver and program it runs with. If you give a game with DLSS to others, the licence asks for a notice in it:
 see section 9.5 of the DLSS Programming Guide in the SDK.
 

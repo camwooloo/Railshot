@@ -25,6 +25,28 @@ pub struct Frame<'a> {
     pub fresh: bool,
 }
 
+/// DLSS on its way. NVIDIA's library checks and loads all of its parts first, which takes seconds, so another thread waits for it.
+pub struct Starting(Option<std::thread::JoinHandle<Result<Dlss, String>>>);
+
+impl Starting {
+    pub fn new(device: &wgpu::Device) -> Self {
+        let device = device.clone();
+        Self(Some(std::thread::spawn(move || Dlss::new(&device))))
+    }
+    /// What came of it. None while it is still on its way, unless the caller would rather wait.
+    pub fn done(&mut self, wait: bool) -> Option<Result<Dlss, String>> {
+        let there = self.0.take_if(|t| wait || t.is_finished())?;
+        Some(there.join().unwrap_or_else(|_| Err("DLSS broke while it started".into())))
+    }
+}
+
+impl Drop for Starting {
+    fn drop(&mut self) {
+        // It must not be in the middle of something when the program ends.
+        drop(self.done(true));
+    }
+}
+
 #[cfg(not(feature = "dlss"))]
 mod without {
     use crate::render::Upscale;
@@ -240,6 +262,9 @@ mod with {
         feature: *mut Feature,
         made: Option<Made>,
     }
+
+    // SAFETY: only one thread has it at a time, and NVIDIA's library doesn't ask for the same one every time.
+    unsafe impl Send for Dlss {}
 
     impl Dlss {
         pub fn new(device: &wgpu::Device) -> Result<Self, String> {

@@ -703,6 +703,9 @@ pub struct Renderer {
     far_group: wgpu::BindGroup,
     /// Started the first time it is wanted. The error stays, so that it is only tried once.
     dlss: Option<Result<Dlss, String>>,
+    dlss_coming: Option<dlss::Starting>,
+    /// The next frame has to have everything that was asked for.
+    complete: bool,
     /// One pixel that tells DLSS how bright the picture will be.
     brightness: wgpu::Texture,
     /// There is no earlier picture that fits.
@@ -1341,7 +1344,7 @@ impl Renderer {
             shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
             old_instances, placed: vec![], moved: false,
             order, order_capacity: 1024, groups: vec![], seen: vec![], balls: vec![],
-            reach, keys: vec![], sorted: vec![], changed: vec![], move_pipelines, upscale_layout, upscale_buffer, upscale_pipeline, lines_pipeline, far_pipeline, far_group, dlss: None, brightness, fresh: true,
+            reach, keys: vec![], sorted: vec![], changed: vec![], move_pipelines, upscale_layout, upscale_buffer, upscale_pipeline, lines_pipeline, far_pipeline, far_group, dlss: None, dlss_coming: None, complete: false, brightness, fresh: true,
             last_eye: Vec3::ZERO,
             frame_buffer, eyes, frame_layout, frame_group, near_lights, material_layout, material_views, material_group, surface_sampler, compare, linear,
             screen_layout, effect_layout, blank, post_buffer, post_layout,
@@ -1362,6 +1365,21 @@ impl Renderer {
     pub fn set_dlss(&mut self, on: bool) {
         self.options.dlss = on;
         self.settle_look();
+    }
+
+    /// Take over from the engine's own upscaling once DLSS has started.
+    fn meet_dlss(&mut self, wait: bool) {
+        let Some(result) = self.dlss_coming.as_mut().and_then(|d| d.done(wait)) else { return };
+        self.dlss_coming = None;
+        match result {
+            Ok(d) => self.dlss = Some(Ok(d)),
+            Err(why) => self.lose_dlss(why),
+        }
+        self.settle_look();
+    }
+
+    pub fn dlss_starting(&self) -> bool {
+        self.dlss_coming.is_some()
     }
 
     /// Whether DLSS does the upscaling. None when it can't.
@@ -2140,11 +2158,8 @@ impl Renderer {
             rays: if !trace { 0 } else if upscale != Upscale::Off { 1 } else if q >= Quality::High { 6 } else { 3 },
         };
         let dlss = self.options.dlss && upscale != Upscale::Off && dlss::possible();
-        if dlss && self.dlss.is_none() {
-            self.dlss = Some(Dlss::new(&self.device));
-            if let Some(Err(why)) = &self.dlss {
-                eprintln!("{why}. The engine's own upscaling takes over.");
-            }
+        if dlss && self.dlss.is_none() && self.dlss_coming.is_none() {
+            self.dlss_coming = Some(dlss::Starting::new(&self.device));
         }
         let needs = Needs {
             variant,
@@ -2191,8 +2206,9 @@ impl Renderer {
         }
     }
 
-    /// Finish bounced light before the next frame instead of a little at a time, for pictures.
+    /// Finish bounced light before the next frame instead of a little at a time, and wait for DLSS, for pictures and measurements.
     pub fn hurry(&mut self) {
+        self.complete = true;
         self.surround.at_once = true;
     }
 
@@ -2219,6 +2235,8 @@ impl Renderer {
     /// Draw and show one frame. Returns false if the window can't be drawn to right now.
     pub fn render(&mut self, view: &View, time: f32, exposure: f32) -> Result<bool, String> {
         use wgpu::CurrentSurfaceTexture as C;
+        let wait = std::mem::take(&mut self.complete);
+        self.meet_dlss(wait);
         if let (None, Some(r)) = (&self.offscreen, &self.reflex) {
             r.drawing();
         }
