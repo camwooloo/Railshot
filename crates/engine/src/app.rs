@@ -20,7 +20,7 @@ use base64::Engine as _;
 use egui::{Align2, Color32, FontId, pos2};
 use glam::{Quat, Vec2, Vec3};
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -292,6 +292,16 @@ impl Engine {
         self.seen.1 = 0;
         self.editor.flying = false;
         self.after_switch();
+    }
+    /// Load the models that changes need first, so that objects can take their real size.
+    fn load_for(&mut self, ops: &[Value]) -> Result<(), String> {
+        let folder = self.doc.root.join("models");
+        for name in ops.iter().flat_map(doc::models_of) {
+            if std::rc::Rc::make_mut(&mut self.doc.library).need(&folder, &name)? {
+                self.doc.assets_revision += 1;
+            }
+        }
+        Ok(())
     }
     /// Load the walking figure where the player can be seen.
     fn need_person(&mut self) {
@@ -1005,13 +1015,7 @@ impl Engine {
             "apply" => {
                 let ops = args["ops"].as_array().ok_or("'ops' must be a list")?;
                 let ops = &ops.iter().map(|op| self.doc.resolve(op)).collect::<Result<Vec<_>, _>>()?;
-                // Load models first, so that objects can take their real size.
-                for name in ops.iter().flat_map(doc::models_of) {
-                    let folder = self.doc.root.join("models");
-                    if std::rc::Rc::make_mut(&mut self.doc.library).need(&folder, &name)? {
-                        self.doc.assets_revision += 1;
-                    }
-                }
+                self.load_for(ops)?;
                 let done = self.doc.edit(|scene, library| {
                     ops.iter()
                         .enumerate()
@@ -1137,10 +1141,40 @@ impl Engine {
                     "note": "Discord is only told while a person plays in the open window",
                 }))
             }
+            "blocks" => {
+                let mut themes: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
+                for b in crate::kit::all().filter(|b| !b.theme.is_empty() && args["theme"].as_str().is_none_or(|t| t == b.theme)) {
+                    themes.entry(b.theme).or_default().push(json!(format!("{}: {}", b.name, b.about)));
+                }
+                Ok(json!(themes))
+            }
+            "starters" => Ok(json!(crate::starters::ALL.iter().map(|s| json!({ "game": s.name, "about": s.about, "style": s.style })).collect::<Vec<_>>())),
+            "start_game" => {
+                if self.doc.unsaved() && args["discard_changes"] != true {
+                    return Err("the open scene has unsaved changes. Save it first, or pass discard_changes: true".into());
+                }
+                let game = text("game")?;
+                let starter = crate::starters::find(game).ok_or_else(|| {
+                    let all: Vec<_> = crate::starters::ALL.iter().map(|s| s.name).collect();
+                    format!("there is no starter game '{game}'. There are: {}", all.join(", "))
+                })?;
+                let ops = starter.ops(args["style"].as_str());
+                let ops = ops.iter().map(|op| self.doc.resolve(op)).collect::<Result<Vec<_>, _>>()?;
+                self.load_for(&ops)?;
+                let mut scene = starter.scene(&ops, &self.doc.library)?;
+                if let Some(t) = args["title"].as_str() {
+                    scene.name = t.into();
+                }
+                self.stop_play();
+                self.doc.begin(scene, args["name"].as_str().map_or(Ok(starter.name), |n| crate::assets::plain_name(n).map(|_| n))?);
+                self.editor.eye = starter.camera.0.into();
+                self.editor.look_at(starter.camera.1.into());
+                Ok(json!({ "made": self.doc.scene.name, "scene": self.doc.file, "objects": self.doc.scene.objects.len(), "how_it_plays": starter.about,
+                    "next": "Look with take_screenshot, test with play and walk, change it with change_scene, and keep it with save_scene" }))
+            }
             "script_guide" => Ok(json!({ "guide": script::guide() })),
             "read_script" => {
-                let file = script::path(&self.doc.scripts(), text("name")?)?;
-                let source = std::fs::read_to_string(&file).map_err(|_| format!("there is no script scripts/{}.luau", args["name"].as_str().unwrap_or("")))?;
+                let source = script::source(&self.doc.scripts(), text("name")?)?;
                 Ok(json!({ "source": source }))
             }
             "write_script" => {

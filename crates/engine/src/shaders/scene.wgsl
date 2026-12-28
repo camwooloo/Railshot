@@ -405,6 +405,9 @@ fn bands(x: f32, blur: f32) -> f32 {
         n = normalize(mix(n, ng, lies * 0.7));
     }
 
+    // Metal shows only what it mirrors. In styles without reflections it gets a plain colour, or it would be black.
+    metal *= saturate(frame.effects.z * 2.5);
+
     // Keep tiny highlights from sparkling far away.
     let dn = fwidth(n);
     rough = clamp(sqrt(rough * rough + min(dot(dn, dn) * 0.35, 0.18)), 0.05, 0.95);

@@ -42,7 +42,24 @@ pub struct World {
     /// A script asked for another scene.
     pub next_scene: Option<String>,
     pub discord: crate::discord::Presence,
+    /// Bright bits that fly for a moment.
+    pub sparks: Vec<Spark>,
+    luck: u32,
 }
+
+#[derive(Clone, Copy, Debug)]
+pub struct Spark {
+    pub old: Vec3,
+    pub at: Vec3,
+    speed: Vec3,
+    pub size: f32,
+    pub color: crate::scene::Rgb,
+    /// Seconds.
+    pub left: f32,
+    pub life: f32,
+}
+
+const MAX_SPARKS: usize = 1000;
 
 /// The physical side of an object.
 #[derive(Default)]
@@ -202,6 +219,8 @@ impl World {
             own_sounds: HashSet::new(),
             next_scene: None,
             discord: Default::default(),
+            sparks: vec![],
+            luck: 7,
         };
         for i in 0..w.scene.objects.len() {
             let thing = w.make(i);
@@ -337,8 +356,40 @@ impl World {
         }
     }
 
+    /// Throw some sparks from a place in all directions.
+    pub fn burst(&mut self, at: Vec3, count: usize, speed: f32, size: f32, color: crate::scene::Rgb) {
+        let mut chance = || {
+            self.luck = self.luck.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (self.luck >> 8) as f32 / (1u32 << 24) as f32
+        };
+        for _ in 0..count.min(MAX_SPARKS.saturating_sub(self.sparks.len())) {
+            let (turn, up) = (chance() * std::f32::consts::TAU, chance() * 1.6 - 0.6);
+            let way = Vec3::new(turn.sin(), up, turn.cos()).normalize_or(Vec3::Y);
+            let life = 0.35 + chance() * 0.5;
+            let fast = speed * (0.4 + 0.6 * chance());
+            self.sparks.push(Spark { old: at, at, speed: way * fast + Vec3::Y * speed * 0.4, size: size * (0.6 + 0.8 * chance()), color, left: life, life });
+        }
+    }
+
+    fn fly(&mut self) {
+        if self.sparks.is_empty() {
+            return;
+        }
+        // Also when the last one goes, so that it disappears from the picture.
+        self.moving = true;
+        self.sparks.retain_mut(|s| {
+            s.old = s.at;
+            s.speed += Vec3::NEG_Y * 9.0 * STEP;
+            s.speed *= 1.0 - 1.5 * STEP;
+            s.at += s.speed * STEP;
+            s.left -= STEP;
+            s.left > 0.0
+        });
+    }
+
     /// Let physics move everything that is loose.
     pub fn physics_step(&mut self) {
+        self.fly();
         self.physics.step();
         let (now, listen) = (self.time, self.scene.sound.impacts && self.time > 0.4);
         let mut bumps = vec![];

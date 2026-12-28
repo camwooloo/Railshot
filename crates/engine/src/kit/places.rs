@@ -7,6 +7,7 @@ pub const BLOCKS: &[Block] = &[
     Block { name: "dungeon-wall", theme: "dungeon", about: "Wall of large old blocks, 4 m wide and 4 m high. Put them side by side", make: dungeon_wall },
     Block { name: "dungeon-floor", theme: "dungeon", about: "Floor of worn slabs, 4 x 4 m, flush with the ground", make: dungeon_floor },
     Block { name: "dungeon-arch", theme: "dungeon", about: "Doorway with an arch, 4 m wide, to walk through. Fits the wall", make: dungeon_arch },
+    Block { name: "portcullis", theme: "dungeon", about: "Iron gate that fits into the arch. Use the script door", make: portcullis },
     Block { name: "pillar", theme: "dungeon", about: "Carved stone pillar, 4 m. Variants 3 and 6 are broken", make: pillar },
     Block { name: "wall-torch", theme: "dungeon", about: "Burning torch on an iron arm with light. Its back is on the wall. Place it 2 m up", make: torch },
     Block { name: "brazier", theme: "dungeon", about: "Iron bowl of fire on three legs, with light", make: brazier },
@@ -30,9 +31,9 @@ pub const BLOCKS: &[Block] = &[
     Block { name: "antenna", theme: "space", about: "Dish antenna on a mast, 6 m", make: antenna },
     Block { name: "space-dome", theme: "space", about: "Domed living pod with windows, 8 m wide, for planets", make: dome },
     Block { name: "coin", theme: "pickups", about: "Gold coin with a star, 0.6 m. Use the script coin", make: coin },
-    Block { name: "gem", theme: "pickups", about: "Cut gem that glows", make: gem },
-    Block { name: "heart", theme: "pickups", about: "Heart, for health", make: heart },
-    Block { name: "key", theme: "pickups", about: "Large old key", make: key },
+    Block { name: "gem", theme: "pickups", about: "Cut gem that glows. Use the script coin with data {kind: gem}", make: gem },
+    Block { name: "heart", theme: "pickups", about: "Heart, for health. Use the script heart", make: heart },
+    Block { name: "key", theme: "pickups", about: "Large old key. Use the script key", make: key },
     Block { name: "star", theme: "pickups", about: "Glowing star, for goals", make: star },
     Block { name: "potion", theme: "pickups", about: "Round bottle with a glowing drink", make: potion },
     Block { name: "platform", theme: "platforms", about: "Floating piece of ground with grass on top, 3 x 3 m, flat to stand on", make: platform },
@@ -40,7 +41,7 @@ pub const BLOCKS: &[Block] = &[
     Block { name: "brick-block", theme: "platforms", about: "Bevelled brick cube, 1 m", make: brick_block },
     Block { name: "question-block", theme: "platforms", about: "Golden glowing surprise cube, 1 m", make: surprise_block },
     Block { name: "spring", theme: "platforms", about: "Red spring pad. Use the script spring", make: spring },
-    Block { name: "goal-flag", theme: "platforms", about: "Tall flag that marks the goal", make: flag },
+    Block { name: "goal-flag", theme: "platforms", about: "Tall flag that marks the goal. Use the script goal", make: flag },
 ];
 
 const OLD: [u32; 4] = [0x6a665e, 0x7a756c, 0x5c5852, 0x848076];
@@ -290,6 +291,23 @@ fn statue(m: &mut Maker) {
         // The hood.
         m.turned(vec3(0.0, 1.98, -0.02), Quat::from_rotation_x(0.25), |m| m.lathe(&[(0.23, -0.2), (0.2, 0.0), (0.17, 0.14), (0.08, 0.26), (0.0, 0.3)], 14));
     });
+}
+
+fn portcullis(m: &mut Maker) {
+    m.paint(Iron, 0x4a4640);
+    for i in 0..7 {
+        let x = (i as f32 - 3.0) * 0.36;
+        m.cube(vec3(x, 1.62, 0.0), vec3(0.075, 3.0, 0.075));
+        m.at(vec3(x, 0.0, 0.0), 0.0, |m| m.lathe(&[(0.0, 0.0), (0.05, 0.13), (0.0, 0.14)], 4));
+    }
+    for j in 0..5 {
+        m.cube(vec3(0.0, 0.42 + j as f32 * 0.62, 0.0), vec3(2.36, 0.09, 0.05));
+        m.paint(Iron, 0x6a645a);
+        for i in 0..7 {
+            m.lump(vec3((i as f32 - 3.0) * 0.36, 0.42 + j as f32 * 0.62, 0.045), vec3(0.035, 0.035, 0.02), 1, 0.0, false);
+        }
+        m.paint(Iron, 0x4a4640);
+    }
 }
 
 fn stairs(m: &mut Maker) {

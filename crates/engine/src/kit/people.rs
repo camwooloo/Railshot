@@ -5,6 +5,7 @@ use Material::*;
 
 pub const BLOCKS: &[Block] = &[
     Block { name: "person", theme: "people", about: "Friendly standing person, 1.8 m. Eight outfits as variants: the same as the player's `outfit`", make: person },
+    Block { name: "slime", theme: "people", about: "Small round creature with big eyes, 0.6 m, in five colours. Use the script foe", make: slime },
     Block { name: "part-head", theme: "", about: "A part of the walking player", make: head },
     Block { name: "part-body", theme: "", about: "A part of the walking player", make: body },
     Block { name: "part-arm", theme: "", about: "A part of the walking player", make: arm },
@@ -249,6 +250,27 @@ fn foot(m: &mut Maker) {
     for i in 0..3 {
         m.block(vec3(0.0, -0.375 + i as f32 * 0.032, 0.055 - i as f32 * 0.003), vec3(0.06, 0.008, 0.012), 0.003);
     }
+}
+
+/// A round, wobbly creature with big eyes.
+fn slime(m: &mut Maker) {
+    let c = m.choose(&[0x5fd64a, 0x3aa8f0, 0xf0608a, 0xf0a030, 0x9a6af0]);
+    m.paint(Polymer, c);
+    m.lathe(&[(0.0, 0.0), (0.36, 0.0), (0.45, 0.04), (0.47, 0.12), (0.44, 0.27), (0.37, 0.41), (0.26, 0.52), (0.13, 0.585), (0.0, 0.6)], 32);
+    for (i, a) in [0.5f32, 1.7, 2.6, 3.9, 5.2].into_iter().enumerate() {
+        m.lump(vec3(a.sin() * 0.42, 0.035, a.cos() * 0.42), vec3(0.1, 0.04, 0.1) * (1.0 - i as f32 * 0.08), 2, 0.0, false);
+    }
+    for s in [-1.0f32, 1.0] {
+        m.paint(Ceramic, 0xffffff);
+        m.lump(vec3(s * 0.145, 0.33, 0.37), vec3(0.088, 0.105, 0.05), 3, 0.0, false);
+        m.paint(Ceramic, 0x14161c);
+        m.lump(vec3(s * 0.135, 0.325, 0.408), vec3(0.045, 0.06, 0.022), 2, 0.0, false);
+        m.paint(Glowing, 0xffffff);
+        m.lump(vec3(s * 0.135 + 0.015, 0.35, 0.427), vec3(0.013, 0.016, 0.006), 1, 0.0, false);
+        m.paint(Polymer, 0xf08a90);
+        m.lump(vec3(s * 0.26, 0.225, 0.372), vec3(0.04, 0.022, 0.015), 1, 0.0, false);
+    }
+    m.at(vec3(0.0, 0.215, 0.32), 0.0, |m| m.scaled(Vec3::ZERO, vec3(1.7, 1.5, 1.0), |m| smile(m, vec3(0.0, 0.0, 0.113))));
 }
 
 fn person(m: &mut Maker) {

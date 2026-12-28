@@ -318,6 +318,29 @@ impl Editor {
                     self.add(doc, light, actions);
                     ui.close();
                 }
+                ui.menu_button("Building blocks", |ui| {
+                    let mut themes: Vec<&str> = crate::kit::all().map(|b| b.theme).filter(|t| !t.is_empty()).collect();
+                    themes.dedup();
+                    for theme in themes {
+                        ui.menu_button(theme, |ui| {
+                            egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                                for b in crate::kit::all().filter(|b| b.theme == theme) {
+                                    if ui.button(b.name).on_hover_text(b.about).clicked() {
+                                        let name = crate::kit::model_name(b.name, 1);
+                                        match std::rc::Rc::make_mut(&mut doc.library).need(Path::new(""), &name) {
+                                            Ok(new) => {
+                                                doc.assets_revision += new as u64;
+                                                self.add_model(doc, name, actions);
+                                            }
+                                            Err(e) => actions.push(Action::Note(e)),
+                                        }
+                                        ui.close();
+                                    }
+                                }
+                            });
+                        });
+                    }
+                });
                 ui.separator();
                 if ui.button("Import a model...").on_hover_text("GLB, glTF, FBX, OBJ, STL or a 3D Builds export. You can also drop files on the window").clicked() {
                     actions.push(Action::Choose { folder: false });

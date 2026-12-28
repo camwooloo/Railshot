@@ -5,6 +5,7 @@ pub use crate::look::Environment;
 use glam::{EulerRot, Quat, Vec3};
 use serde::de::Error as _;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// A colour, written in files as "#rrggbb" like everywhere else on a computer.
@@ -222,6 +223,9 @@ pub struct Object {
     /// Name of a script in the `scripts` folder that runs for this object while playing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub script: Option<String>,
+    /// What its script starts with in `self.data`: settings by name.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub data: BTreeMap<String, serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub light: Option<Light>,
 }
@@ -250,6 +254,7 @@ impl Default for Object {
             locked: false,
             visible: true,
             script: None,
+            data: BTreeMap::new(),
             light: None,
         }
     }

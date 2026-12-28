@@ -19,7 +19,7 @@
     "body": 1
   },
   "scripts": [
-    "coins"
+    "rules"
   ],
   "environment": {
     "sky_strength": 1.0,

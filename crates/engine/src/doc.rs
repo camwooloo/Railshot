@@ -86,6 +86,15 @@ impl Doc {
         Ok(warnings)
     }
 
+    /// Begin a new scene under a name that isn't taken yet. The one that was open stays as it was saved.
+    pub fn begin(&mut self, scene: Scene, name: &str) {
+        let taken = self.scenes();
+        let free = std::iter::once(name.to_string()).chain((2..).map(|i| format!("{name}-{i}"))).find(|n| !taken.contains(n));
+        (self.scene, self.saved, self.file) = (scene, Scene::default(), free.unwrap_or_else(|| name.into()));
+        (self.undo, self.redo, self.before, self.selected) = (vec![], vec![], None, None);
+        self.revision += 1;
+    }
+
     pub fn save(&mut self, name: Option<&str>) -> Result<String, String> {
         let name = name.unwrap_or(&self.file).to_string();
         let path = self.scene_path(&name)?;
@@ -122,7 +131,11 @@ impl Doc {
         self.root.join("sounds")
     }
     pub fn script_files(&self) -> Vec<String> {
-        self.names("scripts", &["luau"])
+        let mut all = self.names("scripts", &["luau"]);
+        all.extend(crate::ready::ALL.iter().map(|r| r.name.to_string()));
+        all.sort();
+        all.dedup();
+        all
     }
     /// The graphics styles to choose from: the ready-made ones, then the project's own.
     /// One of the project's own takes the place of a ready-made one with the same name.

@@ -155,6 +155,18 @@ impl Play {
             let s = &g.player.settings;
             parts = person(at, rot, s.height, s.outfit, g.player.pose(t), &g.world.library).unwrap_or_else(|| figure(at, rot, s.height, g.player.radius()));
         }
+        parts.extend(g.world.sparks.iter().map(|s| Object {
+            id: u32::MAX,
+            shape: Shape::Crystal,
+            material: Material::Glowing,
+            tint: Some(s.color),
+            glow: 2.5,
+            position: s.old.lerp(s.at, t).to_array(),
+            rotation: [s.left * 500.0, s.left * 300.0, 0.0],
+            size: [(s.size * (s.left / s.life).sqrt()).max(0.005); 3],
+            solid: false,
+            ..Default::default()
+        }));
         draw(&g.world.scene, &poses, &parts)
     }
 }
