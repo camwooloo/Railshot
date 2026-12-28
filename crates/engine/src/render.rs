@@ -12,6 +12,7 @@
 use crate::assets::{Model, Style};
 use crate::mesh::{DRAWN, Mesh, Vertex};
 use crate::rays::Rays;
+use crate::dlss::{self, Dlss};
 use crate::reflex::{Reflex, Timing};
 use crate::look::Tone;
 use crate::scene::{Environment, LightKind, Material, Rgb};
@@ -118,6 +119,11 @@ impl Upscale {
     pub fn parse(text: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|u| u.label().eq_ignore_ascii_case(text))
     }
+    /// Size of the scene as it is drawn, for a picture of this size.
+    fn drawn(self, whole: (u32, u32)) -> (u32, u32) {
+        let smaller = |n: u32| ((n as f32 * self.scale()).round() as u32).max(1);
+        (smaller(whole.0), smaller(whole.1))
+    }
     /// Part of the width and height that is drawn.
     pub fn scale(self) -> f32 {
         [1.0, 1.0, 1.0 / 1.5, 0.58, 0.5][self as usize]
@@ -198,6 +204,8 @@ pub struct Options {
     pub latency: u32,
     pub quality: Quality,
     pub upscale: Upscale,
+    /// Let NVIDIA's DLSS do the upscaling. Asked for. It only happens in builds and on cards that have it.
+    pub dlss: bool,
     /// Asked for. It only happens on cards that can do it.
     pub rays: bool,
     pub reflex: Reflex,
@@ -212,6 +220,8 @@ impl Default for Options {
             latency: 2,
             quality: Quality::High,
             upscale: Upscale::Off,
+            // It looks better in motion, but the engine's own way is a lot faster.
+            dlss: false,
             rays: false,
             reflex: Reflex::default(),
         }
@@ -540,6 +550,7 @@ struct Needs {
     focus: bool,
     paint: bool,
     upscale: Upscale,
+    dlss: bool,
 }
 
 /// Average graphics card time in milliseconds for each part of a frame.
@@ -548,6 +559,8 @@ pub struct GpuTimes {
     /// The first pass, hidden light near surfaces and light shafts.
     pub effects: f32,
     pub scene: f32,
+    /// Making the large picture out of the small one, and what a lens does to it.
+    pub upscale: f32,
     pub bloom: f32,
     pub finish: f32,
 }
@@ -685,6 +698,13 @@ pub struct Renderer {
     upscale_buffer: wgpu::Buffer,
     upscale_pipeline: wgpu::RenderPipeline,
     lines_pipeline: wgpu::RenderPipeline,
+    /// The motion of the sky, which only DLSS wants to have in the picture.
+    far_pipeline: wgpu::RenderPipeline,
+    far_group: wgpu::BindGroup,
+    /// Started the first time it is wanted. The error stays, so that it is only tried once.
+    dlss: Option<Result<Dlss, String>>,
+    /// One pixel that tells DLSS how bright the picture will be.
+    brightness: wgpu::Texture,
     /// There is no earlier picture that fits.
     fresh: bool,
     last_eye: Vec3,
@@ -1237,6 +1257,19 @@ impl Renderer {
             label: "upscale", layout: &layout(&[Some(&upscale_layout)]), module: &upscale_shader, vs: "vs", fs: Some("fs"),
             buffers: &[], targets: &[Some(LARGE.into())], depth: None, samples: 1, topology: TriangleList, cull: None, front: ccw, constants: &[],
         });
+        let far_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("far"),
+            entries: &[buffer_entry(5, S::FRAGMENT, wgpu::BufferBindingType::Uniform)],
+        });
+        let far_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("far"), layout: &far_layout, entries: &[wgpu::BindGroupEntry { binding: 5, resource: upscale_buffer.as_entire_binding() }],
+        });
+        let far_pipeline = pipeline(&device, PipelineInfo {
+            label: "far", layout: &layout(&[Some(&far_layout)]), module: &upscale_shader, vs: "vs", fs: Some("fs_far"),
+            buffers: &[], targets: &[Some(MOTION.into())], depth: Some(depth(false, wgpu::CompareFunction::Equal, Default::default())),
+            samples: 1, topology: TriangleList, cull: None, front: ccw, constants: &[],
+        });
+        let brightness = texture_for(&device, "brightness", (1, 1), wgpu::TextureFormat::R32Float, 1, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST);
         let shadow_pipelines = solid(&[], back, |kind, _, cull| pipeline(&device, PipelineInfo {
             label: "shadow", layout: if kind == 2 { &cut_only } else { &frame_only }, module: &scene_shader,
             vs: if kind == 2 { "vs_depth_cut" } else { "vs_depth" }, fs: (kind == 2).then_some("fs_depth_cut"),
@@ -1308,7 +1341,7 @@ impl Renderer {
             shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
             old_instances, placed: vec![], moved: false,
             order, order_capacity: 1024, groups: vec![], seen: vec![], balls: vec![],
-            reach, keys: vec![], sorted: vec![], changed: vec![], move_pipelines, upscale_layout, upscale_buffer, upscale_pipeline, lines_pipeline, fresh: true,
+            reach, keys: vec![], sorted: vec![], changed: vec![], move_pipelines, upscale_layout, upscale_buffer, upscale_pipeline, lines_pipeline, far_pipeline, far_group, dlss: None, brightness, fresh: true,
             last_eye: Vec3::ZERO,
             frame_buffer, eyes, frame_layout, frame_group, near_lights, material_layout, material_views, material_group, surface_sampler, compare, linear,
             screen_layout, effect_layout, blank, post_buffer, post_layout,
@@ -1323,6 +1356,26 @@ impl Renderer {
     pub fn set_upscale(&mut self, upscale: Upscale) {
         self.options.upscale = upscale;
         self.settle_look();
+    }
+
+    /// Let DLSS do the upscaling, or the engine's own way.
+    pub fn set_dlss(&mut self, on: bool) {
+        self.options.dlss = on;
+        self.settle_look();
+    }
+
+    /// Whether DLSS does the upscaling. None when it can't.
+    pub fn dlss(&self) -> Option<bool> {
+        (dlss::possible() && !matches!(self.dlss, Some(Err(_)))).then_some(self.options.dlss)
+    }
+
+    /// Why DLSS isn't there.
+    pub fn dlss_problem(&self) -> &str {
+        match &self.dlss {
+            Some(Err(why)) => why,
+            _ if dlss::BUILT_IN => "DLSS needs an RTX graphics card with a recent driver, and Vulkan",
+            _ => "this build has no DLSS. It has to be built with the dlss feature, see the README",
+        }
     }
 
     /// Change how much the graphics card does. Takes a moment.
@@ -1562,8 +1615,7 @@ impl Renderer {
         use wgpu::{BindingResource::{Sampler, TextureView}, TextureUsages as U};
         let samples = needs.variant.samples.max(1);
         let whole = (config.width, config.height);
-        let smaller = |n: u32| ((n as f32 * needs.upscale.scale()).round() as u32).max(1);
-        let size = (smaller(whole.0), smaller(whole.1));
+        let size = needs.upscale.drawn(whole);
         let half = (size.0.div_ceil(2), size.1.div_ceil(2));
         let color = (samples > 1).then(|| texture(device, "scene msaa", size, HDR, samples, false));
         let resolved_texture = texture_for(device, "scene", size, HDR, 1, U::RENDER_ATTACHMENT | U::TEXTURE_BINDING | U::COPY_SRC);
@@ -1603,8 +1655,10 @@ impl Renderer {
             ])
         };
         let large = pre.as_ref().and_then(|p| p.motion.as_ref()).map(|motion| {
-            let texture = texture_for(device, "large", whole, LARGE, 1, U::RENDER_ATTACHMENT | U::TEXTURE_BINDING | U::COPY_SRC);
-            let past = texture_for(device, "large before", whole, LARGE, 1, U::TEXTURE_BINDING | U::COPY_DST);
+            // DLSS keeps the earlier pictures itself.
+            let (write, before) = if needs.dlss { (U::STORAGE_BINDING, (1, 1)) } else { (U::COPY_SRC, whole) };
+            let texture = texture_for(device, "large", whole, LARGE, 1, U::RENDER_ATTACHMENT | U::TEXTURE_BINDING | write);
+            let past = texture_for(device, "large before", before, LARGE, 1, U::TEXTURE_BINDING | U::COPY_DST);
             let sources = bind(device, upscale_layout, vec![
                 TextureView(&resolved), TextureView(first_depth), TextureView(motion), TextureView(&past.create_view(&Default::default())),
                 Sampler(sampler), upscale_buffer.as_entire_binding(),
@@ -1628,6 +1682,12 @@ impl Renderer {
     }
 
     fn renew_targets(&mut self) {
+        let whole = self.size();
+        if let (true, Some(Ok(d))) = (self.needs.dlss, &mut self.dlss) {
+            if let Err(e) = d.prepare(&self.queue, self.needs.upscale.drawn(whole), whole, self.needs.upscale) {
+                self.lose_dlss(e);
+            }
+        }
         self.targets = Self::make_targets(
             &self.device, &self.post_layout, &self.screen_layout, &self.effect_layout, &self.blank, &self.post_buffer, &self.linear, &self.config,
             self.needs, &self.upscale_layout, &self.upscale_buffer,
@@ -1647,6 +1707,13 @@ impl Renderer {
             self.targets.screen_group = bind(&self.device, layout, all);
         }
         self.fresh = true;
+    }
+
+    /// Go on without DLSS.
+    fn lose_dlss(&mut self, why: String) {
+        eprintln!("{why}. The engine's own upscaling takes over.");
+        self.dlss = Some(Err(why));
+        self.needs.dlss = false;
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -2072,12 +2139,20 @@ impl Renderer {
             // Several frames together make soft shadows out of a single ray.
             rays: if !trace { 0 } else if upscale != Upscale::Off { 1 } else if q >= Quality::High { 6 } else { 3 },
         };
+        let dlss = self.options.dlss && upscale != Upscale::Off && dlss::possible();
+        if dlss && self.dlss.is_none() {
+            self.dlss = Some(Dlss::new(&self.device));
+            if let Some(Err(why)) = &self.dlss {
+                eprintln!("{why}. The engine's own upscaling takes over.");
+            }
+        }
         let needs = Needs {
             variant,
             pre: variant.occlusion || variant.shafts || variant.mirror > 0 || e.outline > 0.0 || e.blur > 0.0 || upscale != Upscale::Off,
             focus: e.blur > 0.0,
             paint: e.paint > 0.0,
             upscale,
+            dlss: dlss && matches!(self.dlss, Some(Ok(_))),
         };
         if needs != self.needs || self.scenes.is_empty() {
             self.needs = needs;
@@ -2181,9 +2256,10 @@ impl Renderer {
         let shift = Vec2::new(jitter.x * 2.0 / width as f32, -jitter.y * 2.0 / height as f32);
         let seen = Mat4::from_translation(shift.extend(0.0)) * steady;
         self.data.shift = [shift.x, shift.y, if on { self.needs.upscale.scale().log2() - 0.5 } else { 0.0 }, if on { (self.frame % 64 + 1) as f32 } else { 0.0 }];
+        let mut fresh = false;
         if on {
             let (w, h) = self.size();
-            let jump = self.last_eye.distance(view.eye) > 4.0;
+            fresh = std::mem::take(&mut self.fresh) || self.last_eye.distance(view.eye) > 4.0;
             let old = Mat4::from_cols_array_2d(&self.data.prev_view_proj);
             self.queue.write_buffer(&self.upscale_buffer, 0, bytemuck::bytes_of(&UpscaleData {
                 reproject: (old * steady.inverse()).to_cols_array_2d(),
@@ -2191,8 +2267,11 @@ impl Renderer {
                 large: [w as f32, h as f32, 1.0 / w as f32, 1.0 / h as f32],
                 jitter: jitter.to_array(),
                 exposure: exposure.max(0.001),
-                fresh: (std::mem::take(&mut self.fresh) || jump) as u32 as f32,
+                fresh: fresh as u32 as f32,
             }));
+            if self.needs.dlss {
+                self.queue.write_texture(self.brightness.as_image_copy(), &exposure.max(0.001).to_le_bytes(), Default::default(), self.brightness.size());
+            }
         }
         self.last_eye = view.eye;
         if self.all_lights.len() > MAX_LIGHTS && self.lights_from.distance(view.eye) > 2.0 {
@@ -2244,7 +2323,8 @@ impl Renderer {
         }
         self.draw_effects(&mut encoder, timed);
         self.draw_scene(&mut encoder, timed);
-        self.draw_large(&mut encoder);
+        let mut commands = vec![];
+        self.draw_large(&mut encoder, &mut commands, jitter, fresh);
         self.draw_lens(&mut encoder);
         self.draw_bloom(&mut encoder, timed);
         self.draw_final(&mut encoder, &target, true, timed);
@@ -2255,7 +2335,8 @@ impl Renderer {
             encoder.resolve_query_set(&t.queries, 0..count, &t.resolve, 0);
             encoder.copy_buffer_to_buffer(&t.resolve, 0, &t.read, 0, 64);
         }
-        let sent = self.queue.submit([encoder.finish()]);
+        commands.push(encoder.finish());
+        let sent = self.queue.submit(commands);
         if std::mem::take(&mut self.moved) {
             for i in self.changed.drain(..) {
                 let at = i as u64 * size_of::<GpuInstance>() as u64;
@@ -2299,6 +2380,7 @@ impl Renderer {
                     let mix = |old: f32, new: f32| if old == 0.0 { new } else { old * 0.9 + new * 0.1 };
                     let g = &mut self.gpu_times;
                     (g.scene, g.bloom, g.finish) = (mix(g.scene, ms(0)), mix(g.bloom, ms(2)), mix(g.finish, ms(4)));
+                    g.upscale = if self.needs.upscale == Upscale::Off { 0.0 } else { mix(g.upscale, ms(1)) };
                     g.effects = if t.effects { mix(g.effects, ms(6)) } else { 0.0 };
                 }
                 t.read.unmap();
@@ -2407,11 +2489,13 @@ impl Renderer {
     }
 
     /// Make the large picture out of the small one and the earlier ones.
-    fn draw_large(&self, encoder: &mut wgpu::CommandEncoder) {
+    /// DLSS needs commands of its own, so what came before it goes to `commands` and `encoder` starts anew.
+    fn draw_large(&mut self, encoder: &mut wgpu::CommandEncoder, commands: &mut Vec<wgpu::CommandBuffer>, jitter: Vec2, fresh: bool) {
         let Some(l) = &self.targets.large else { return };
         let lines = (self.look.outline > 0.0).then_some((&self.targets.resolved, wgpu::LoadOp::Load, &self.lines_pipeline, &l.lines));
-        let grow = (&l.view, wgpu::LoadOp::Clear(wgpu::Color::BLACK), &self.upscale_pipeline, &l.group);
-        for (view, load, pipeline, group) in lines.into_iter().chain([grow]) {
+        // With DLSS this is only there so that the picture is never empty.
+        let grow = (!self.needs.dlss || fresh).then_some((&l.view, wgpu::LoadOp::Clear(wgpu::Color::BLACK), &self.upscale_pipeline, &l.group));
+        for (view, load, pipeline, group) in lines.into_iter().chain(grow) {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("upscale"),
                 color_attachments: &[color(view, load)],
@@ -2421,7 +2505,35 @@ impl Renderer {
             pass.set_bind_group(0, group, &[]);
             pass.draw(0..3, 0..1);
         }
-        encoder.copy_texture_to_texture(l.texture.as_image_copy(), l.past.as_image_copy(), l.past.size());
+        if !self.needs.dlss {
+            encoder.copy_texture_to_texture(l.texture.as_image_copy(), l.past.as_image_copy(), l.past.size());
+            return;
+        }
+        let Some(Pre { depth, motion: Some(motion), .. }) = &self.targets.pre else { return };
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("far"),
+                color_attachments: &[color(motion, wgpu::LoadOp::Load)],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: depth, depth_ops: None, stencil_ops: None }),
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.far_pipeline);
+            pass.set_bind_group(0, &self.far_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        let Some(Ok(dlss)) = &mut self.dlss else { return };
+        let exposure = self.brightness.create_view(&Default::default());
+        let frame = dlss::Frame { color: &self.targets.resolved, depth, motion, exposure: &exposure, output: &l.view, jitter: jitter.to_array(), fresh };
+        match dlss.draw(encoder, frame) {
+            Ok(own) => {
+                let next = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("after dlss") });
+                commands.extend([std::mem::replace(encoder, next).finish(), own]);
+            }
+            Err(why) => {
+                self.lose_dlss(why);
+                self.renew_targets();
+            }
+        }
     }
 
     /// What a camera or a brush does to the finished picture.

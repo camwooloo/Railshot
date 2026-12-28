@@ -76,10 +76,11 @@ Done:
 4. **Discord:** what a player is doing, party size, join requests and invites, with a few settings or script calls.
 5. **Good from the start:** more detail in every style, built-in sounds, movement that feels good without tuning, a walking
    character, building blocks, ready-made scripts and starter games, so that a short request to an AI tool gives a good game quickly.
+6. **DLSS**, as an optional part. NVIDIA's own files can't be in this repository, so it is added on your own computer.
+   It stays cleaner in motion than our own upscaling, but costs more time than it saves in scenes as light as these.
 
 Next:
 
-6. **DLSS**, as an optional part. NVIDIA's own files can't be in this repository, so it is added on your own computer.
 7. **Big scenes:** skip what is hidden behind other things, simpler models far away, compressed pictures, loading in pieces.
 8. **Living worlds:** animation of imported characters, moving parts from 3D Builds joints, simple AI, effects, menus from Design.
 9. **Full examples:** a fast first-person shooter, then a small game of another kind.

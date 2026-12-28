@@ -93,6 +93,7 @@ pub enum Action {
     Note(String),
     Quality(Quality),
     Upscale(Upscale),
+    Dlss(bool),
     Rays(bool),
     Reflex(Reflex),
     /// Ask for a model file, or for a folder with a model or pictures.
@@ -126,6 +127,8 @@ pub struct Facts<'a> {
     pub adapter: &'a str,
     pub quality: Quality,
     pub upscale: Upscale,
+    /// None when the build or the graphics card can't do it.
+    pub dlss: Option<bool>,
     /// None when the graphics card can't do it.
     pub rays: Option<bool>,
     pub reflex: Option<Reflex>,
@@ -760,7 +763,7 @@ fn performance(ui: &mut egui::Ui, f: &Facts, actions: &mut Vec<Action>) {
         let s = &f.stats;
         number(ui, format!("{:.0}", s.fps_average), "FPS (capped here)");
         number(ui, format!("{:.2} ms", s.cpu_ms), "Processor");
-        number(ui, format!("{:.2} ms", f.gpu.effects + f.gpu.scene + f.gpu.bloom + f.gpu.finish), "Graphics card");
+        number(ui, format!("{:.2} ms", f.gpu.effects + f.gpu.scene + f.gpu.upscale + f.gpu.bloom + f.gpu.finish), "Graphics card");
         number(ui, format!("{}", f.draw_calls), "Draw calls");
         number(ui, format!("{:.1}k", f.triangles as f32 / 1000.0), "Triangles");
         ui.vertical(|ui| {
@@ -787,6 +790,11 @@ fn performance(ui: &mut egui::Ui, f: &Facts, actions: &mut Vec<Action>) {
                 actions.push(Action::Upscale(upscale));
             }
         });
+        if let Some(mut on) = f.dlss
+            && ui.checkbox(&mut on, "DLSS").on_hover_text("NVIDIA's network does the upscaling. Calmer and sharper than the engine's own way, but slower").changed()
+        {
+            actions.push(Action::Dlss(on));
+        }
         if let Some(mut mode) = f.reflex {
             ui.horizontal(|ui| {
                 ui.label("Reflex").on_hover_text("Less delay between the mouse and the picture. Costs a few frames per second");
@@ -1179,6 +1187,7 @@ mod tests {
                 gpu: GpuTimes::default(),
                 quality: Default::default(),
                 upscale: Default::default(),
+                dlss: None,
                 rays: None,
                 reflex: None,
                 triangles: 0,

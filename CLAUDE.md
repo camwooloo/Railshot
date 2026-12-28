@@ -14,6 +14,7 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 cargo test                             # quick, needs no window
 cargo build --release -p railshot      # the build to measure and play
 cargo build --profile fast             # quicker build while working
+cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS_SDK to the SDK's folder first
 ```
 
 - Close the engine before building it. While Claude is connected, `railshot-mcp.exe` is in use, so build
@@ -27,6 +28,7 @@ cargo build --profile fast             # quicker build while working
 | --- | --- |
 | `crates/engine/src/render.rs`, `shaders/` | Our renderer. Materials are painted once at the start in `bake.wgsl` |
 | `rays.rs`, `reflex.rs` | Ray traced shadows and reflections, and lower input delay. Both need Vulkan |
+| `dlss.rs` | NVIDIA DLSS, only in builds with the `dlss` feature and NVIDIA's SDK. Never commit any of its files |
 | `discord.rs` | Status, group size and invites. Only sent while a person plays in the open window. Test it with a stand-in, never the real Discord |
 | `look.rs` | Every setting of the look with its description, and the built-in graphics styles |
 | `surround.rs` | Bounced light and reflections |

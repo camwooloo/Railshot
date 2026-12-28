@@ -4,6 +4,7 @@ mod app;
 mod assets;
 mod audio;
 mod discord;
+mod dlss;
 mod doc;
 mod editor;
 mod import;
@@ -42,6 +43,7 @@ railshot [options]
   --backend NAME      vulkan (default) or dx12
   --quality LEVEL     low, medium, high (default) or ultra
   --upscale MODE      off (default), native, quality, balanced or performance: draw smaller and scale up
+  --dlss MODE         let NVIDIA's DLSS do the upscaling: on or off (default). Only in builds that have it
   --reflex MODE       lower input delay on NVIDIA cards: off, on or boost
   --rays              ray traced shadows and reflections, on graphics cards that can do it
   --msaa N            smoothing of edges: 1 or 4 (default)
@@ -113,6 +115,14 @@ fn args() -> Result<Args, String> {
             "--upscale" => {
                 let v = value()?;
                 a.render.upscale = render::Upscale::parse(&v).ok_or(format!("'{v}' is not off, native, quality, balanced or performance"))?;
+            }
+            "--dlss" => {
+                a.render.dlss = match value()?.as_str() {
+                    "on" if !dlss::BUILT_IN => return Err("this build has no DLSS. It has to be built with the dlss feature, see the README".into()),
+                    "on" => true,
+                    "off" => false,
+                    v => return Err(format!("'{v}' is not on or off")),
+                }
             }
             "--reflex" => a.render.reflex = reflex::Reflex::parse(&value()?)?,
             "--rays" => a.render.rays = true,

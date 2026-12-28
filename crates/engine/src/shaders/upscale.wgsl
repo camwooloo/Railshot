@@ -21,6 +21,12 @@ struct V { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
     return V(vec4(p * 2.0 - 1.0, 0.0, 1.0), vec2(p.x, 1.0 - p.y));
 }
 
+/// How the sky moved, for DLSS. Things write their own motion when they are drawn.
+@fragment fn fs_far(v: V) -> @location(0) vec4<f32> {
+    let old = u.reproject * vec4(v.uv.x * 2.0 - 1.0, 1.0 - v.uv.y * 2.0, 0.0, 1.0);
+    return vec4(vec2(old.x, -old.y) / old.w * 0.5 + 0.5 - v.uv, 0.0, 0.0);
+}
+
 // Very bright pixels count for less, or they would flicker.
 fn tame(c: vec3<f32>) -> vec3<f32> { let e = c * u.exposure; return e / (1.0 + max(e.r, max(e.g, e.b))); }
 fn wild(c: vec3<f32>) -> vec3<f32> { return c / max(1.0 - max(c.r, max(c.g, c.b)), 0.002) / u.exposure; }

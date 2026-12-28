@@ -68,6 +68,7 @@ in your own words, then change any of its settings and save it as your own. Thes
 - **Lifelike light.** Sun and sky, bounced light, soft shadows, reflections, light shafts, fog, rain and snow, and
   materials with real roughness and metal. Or none of that: the drawn styles use the same renderer.
 - **Faster on any graphics card.** Upscaling draws at a smaller size and scales up sharply. NVIDIA Reflex lowers input delay.
+  [NVIDIA DLSS](#dlss) can be added.
 - **Ray tracing as an option**, for exact shadows and reflections on cards that can do it.
 - **Discord.** Show what a player is doing and how big their group is, with invites and join requests, from a few lines of script.
 - **Four quality levels** for slow and fast computers. See [how fast it is](#how-fast-it-is).
@@ -115,6 +116,42 @@ In the old town with upscaling, the driver measured 1.9 to 2.1 ms from input to 
 | <img src="docs/rays-off.jpg" alt="A wet town square at night. Reflected lamps are too bright and in the wrong place"> | <img src="docs/rays-on.jpg" alt="The same square with ray tracing. Lamps are mirrored in the right place"> |
 
 `railshot.exe --fullscreen --bench 8 --quality low` measures your own computer.
+
+## DLSS
+
+DLSS builds a large picture out of small ones with a network that NVIDIA trained, on RTX cards. Things that move stay cleaner
+than with Railshot's own upscaling. It is not faster: at 2560x1440 it takes about 0.9 ms a frame on an RTX 5070 Ti, and
+Railshot's own way 0.2 ms.
+
+![The same view with a sliding camera: full size, Railshot's own upscaling with trails behind thin things, and DLSS without them](docs/dlss.jpg)
+
+*Left: drawn at full size, standing still. Middle and right: a quarter of the pixels, with Railshot's own upscaling and with DLSS, while the camera slides at 6 metres a second.*
+
+| Average FPS in the village, high quality | 2560x1440 | 3840x2160 |
+| :-- | --: | --: |
+| Full size | 384 | 244 |
+| Upscaling: quality | 516 | 328 |
+| Upscaling: quality, DLSS | 371 | 234 |
+| Upscaling: performance | 648 | 395 |
+| Upscaling: performance, DLSS | 411 | 255 |
+
+These are averages of two runs, measured later than the tables above. DLSS pays off in speed where drawing a frame takes much longer
+than here.
+
+NVIDIA's files can't be part of an open source project, so you add them yourself:
+
+1. Download the [DLSS SDK](https://github.com/NVIDIA/DLSS) 310.7 and read its licence. Only use it if you agree to it.
+2. Build with it. The build puts `nvngx_dlss.dll` next to the program.
+
+   ```powershell
+   $env:DLSS_SDK = "C:\path\to\DLSS"
+   cargo build --release -p railshot --features dlss
+   ```
+3. Start with `--upscale quality --dlss on`, tick DLSS in the editor, or ask your AI tool for it.
+
+It needs Vulkan. On other cards, or when the file is missing, Railshot's own upscaling takes over. NVIDIA's library tells NVIDIA
+which card, driver and program it runs with. If you give a game with DLSS to others, the licence asks for a notice in it:
+see section 9.5 of the DLSS Programming Guide in the SDK.
 
 ## Get started
 

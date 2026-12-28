@@ -753,6 +753,7 @@ impl Engine {
                 note: self.note.as_ref().map(|n| n.0.as_str()),
                 quality: self.renderer.options.quality,
                 upscale: self.renderer.options.upscale,
+                dlss: self.renderer.dlss(),
                 reflex: self.renderer.reflex(),
                 rays: self.renderer.can_trace().then_some(self.renderer.options.rays),
             };
@@ -780,6 +781,7 @@ impl Engine {
                 },
                 Action::Quality(q) => self.renderer.set_quality(q),
                 Action::Upscale(u) => self.renderer.set_upscale(u),
+                Action::Dlss(on) => self.renderer.set_dlss(on),
                 Action::Reflex(mode) => self.renderer.set_reflex(mode),
                 Action::Rays(on) => self.renderer.set_rays(on),
                 Action::Note(n) => self.note = Some((n, now)),
@@ -898,11 +900,17 @@ impl Engine {
             "height": h,
             "quality": self.renderer.options.quality,
             "upscale": self.renderer.options.upscale,
+            "dlss": match self.renderer.dlss() {
+                None => self.renderer.dlss_problem(),
+                Some(true) if self.renderer.options.upscale != Upscale::Off => "on",
+                Some(true) => "on, once upscaling is on",
+                Some(false) => "off",
+            },
             "reflex": self.renderer.reflex().map_or(json!("not possible here"), |r| json!(r)),
             "input_delay": self.renderer.delay(),
             "ray_tracing": if !self.renderer.can_trace() { "not possible here" } else if self.renderer.options.rays { "on" } else { "off" },
             "drawn_at": self.renderer.drawn_size(),
-            "gpu_ms": { "effects": g.effects, "scene": g.scene, "bloom": g.bloom, "finish": g.finish, "total": g.effects + g.scene + g.bloom + g.finish },
+            "gpu_ms": { "effects": g.effects, "scene": g.scene, "upscale": g.upscale, "bloom": g.bloom, "finish": g.finish, "total": g.effects + g.scene + g.upscale + g.bloom + g.finish },
             "draw_calls": self.renderer.draw_calls,
             "triangles": self.renderer.triangles,
         })
@@ -1215,10 +1223,13 @@ impl Engine {
             }
             "quality" => {
                 let (level, upscale) = (args["level"].as_str(), args["upscale"].as_str());
-                let rays = args["ray_tracing"].as_bool();
+                let (rays, dlss) = (args["ray_tracing"].as_bool(), args["dlss"].as_bool());
                 let reflex = args["reflex"].as_str().map(Reflex::parse).transpose()?;
-                if level.is_none() && upscale.is_none() && rays.is_none() && reflex.is_none() {
-                    return Err("'level', 'upscale', 'ray_tracing' or 'reflex' is needed".into());
+                if level.is_none() && upscale.is_none() && rays.is_none() && reflex.is_none() && dlss.is_none() {
+                    return Err("'level', 'upscale', 'dlss', 'ray_tracing' or 'reflex' is needed".into());
+                }
+                if dlss == Some(true) && self.renderer.dlss().is_none() {
+                    return Err(self.renderer.dlss_problem().into());
                 }
                 if reflex.is_some_and(|r| r != Reflex::Off) && self.renderer.reflex().is_none() {
                     return Err("Reflex needs an NVIDIA graphics card, and Vulkan".into());
@@ -1231,6 +1242,9 @@ impl Engine {
                 if let Some(q) = level {
                     self.renderer.set_quality(q);
                 }
+                if let Some(on) = dlss {
+                    self.renderer.set_dlss(on);
+                }
                 if let Some(u) = upscale {
                     self.renderer.set_upscale(u);
                 }
@@ -1240,7 +1254,7 @@ impl Engine {
                 if let Some(on) = rays {
                     self.renderer.set_rays(on);
                 }
-                Ok(json!({ "reflex": self.renderer.reflex(), "ray_tracing": self.renderer.options.rays, "quality": self.renderer.options.quality, "upscale": self.renderer.options.upscale, "drawn_at": self.renderer.drawn_size() }))
+                Ok(json!({ "reflex": self.renderer.reflex(), "ray_tracing": self.renderer.options.rays, "quality": self.renderer.options.quality, "upscale": self.renderer.options.upscale, "dlss": self.renderer.dlss() == Some(true), "drawn_at": self.renderer.drawn_size() }))
             }
             "models" => {
                 let all: Vec<Value> = self.doc.model_files().iter().map(|m| self.doc.model_info(m, false)).collect();
