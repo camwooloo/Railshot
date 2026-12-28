@@ -6,7 +6,7 @@ struct Post {
     dark_tint: vec4<f32>,                                   // rgb, w: brightness of the first step for bloom
     light_tint: vec4<f32>,
     focus: f32, blur: f32, paint: f32, fringe: f32,
-    size: vec4<f32>,                                        // of the picture, w: 1 when there was a first pass
+    size: vec4<f32>,                                        // of the picture, z: how much to sharpen, w: 1 when lines are still to be drawn
 };
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
@@ -48,10 +48,12 @@ fn weigh(c: vec3<f32>) -> vec4<f32> {
     return vec4(c, 1.0);
 }
 
-fn distance_at(p: vec2<i32>) -> f32 {
+fn distance_in(p: vec2<i32>) -> f32 {
     let size = vec2<i32>(textureDimensions(depth_tex));
     return 0.05 / max(textureLoad(depth_tex, clamp(p, vec2(0), size - 1), 0), 1e-6);
 }
+/// The scene may have been drawn smaller than the finished picture.
+fn distance_at(p: vec2<f32>) -> f32 { return distance_in(vec2<i32>(p / post.size.xy * vec2<f32>(textureDimensions(depth_tex)))); }
 
 // Things away from the point of focus blur, as in a camera.
 fn blur_of(z: f32, focus: f32) -> f32 { return clamp((1.0 - focus / z) * post.blur * 14.0, -14.0, 14.0) * post.size.y / 1080.0; }
@@ -62,10 +64,10 @@ fn blur_of(z: f32, focus: f32) -> f32 { return clamp((1.0 - focus / z) * post.bl
         focus = 1000.0;
         for (var i = 0; i < 9; i++) {
             let at = (vec2(0.5) + (vec2(f32(i % 3), f32(i / 3)) - 1.0) * 0.02) * post.size.xy;
-            focus = min(focus, distance_at(vec2<i32>(at)));
+            focus = min(focus, distance_at(at));
         }
     }
-    let here = distance_at(vec2<i32>(v.pos.xy));
+    let here = distance_at(v.pos.xy);
     let own = abs(blur_of(here, focus));
     var sum = s(v.uv); var weight = 1.0;
     let most = 14.0 * abs(post.blur) * post.size.y / 1080.0;
@@ -74,7 +76,7 @@ fn blur_of(z: f32, focus: f32) -> f32 { return clamp((1.0 - focus / z) * post.bl
         let r = sqrt((f32(i) + 0.5) / 40.0) * most;
         let a = f32(i) * 2.39996 + turn;
         let o = vec2(cos(a), sin(a)) * r;
-        let z = distance_at(vec2<i32>(v.pos.xy + o));
+        let z = distance_at(v.pos.xy + o);
         var size = abs(blur_of(z, focus));
         // What lies behind must not spread over what is sharp in front of it.
         if (z > here) { size = min(size, own * 2.0); }
@@ -143,16 +145,16 @@ fn neutral(c0: vec3<f32>) -> vec3<f32> {
 
 /// 1 on the edge of a thing. Compares direction, object and distance of the pixels around.
 fn edge(at: vec2<i32>, wide: f32) -> f32 {
-    let size = vec2<i32>(post.size.xy) - 1;
+    let size = vec2<i32>(textureDimensions(pre_tex)) - 1;
     let w = max(i32(round(wide * 0.5)), 1);
     let mid = textureLoad(pre_tex, at, 0);
-    let z = distance_at(at);
+    let z = distance_in(at);
     var e = 0.0;
     for (var i = 0; i < 8; i++) {
         let a = f32(i) * 0.7854;
         let q = clamp(at + vec2<i32>(round(vec2(cos(a), sin(a)) * f32(w))), vec2(0), size);
         let o = textureLoad(pre_tex, q, 0);
-        let oz = distance_at(q);
+        let oz = distance_in(q);
         // The line lies on the nearer thing only, so it doesn't get twice as wide.
         if (oz < z * 0.98 && abs(o.a - mid.a) > 0.001) { continue; }
         let step = saturate((abs(oz - z) / z - 0.04) * 12.0);
@@ -165,6 +167,12 @@ fn edge(at: vec2<i32>, wide: f32) -> f32 {
 
 fn hash(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
+// Lines around things, drawn before the picture is made larger so that they turn out smooth.
+@fragment fn fs_lines(v: V) -> @location(0) vec4<f32> {
+    let wide = post.outline * f32(textureDimensions(pre_tex).y) / 1080.0;
+    return vec4(post.outline_color.rgb, edge(vec2<i32>(v.pos.xy), wide) * post.outline_color.a);
+}
+
 @fragment fn fs_final(v: V) -> @location(0) vec4<f32> {
     var at = v.pos.xy;
     var uv = v.uv;
@@ -174,6 +182,14 @@ fn hash(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2(0.067
         uv = at / post.size.xy;
     }
     var c = textureLoad(src, vec2<i32>(min(at, post.size.xy - 1.0)), 0).rgb;
+    if (post.size.z > 0.0) {
+        // Brings back a little of what is lost between small pixels, never beyond the pixels around.
+        let p = vec2<i32>(v.pos.xy); let most = vec2<i32>(post.size.xy) - 1;
+        let n = textureLoad(src, max(p - vec2(0, 1), vec2(0)), 0).rgb; let s1 = textureLoad(src, min(p + vec2(0, 1), most), 0).rgb;
+        let w = textureLoad(src, max(p - vec2(1, 0), vec2(0)), 0).rgb; let e = textureLoad(src, min(p + vec2(1, 0), most), 0).rgb;
+        let low = min(c, min(min(n, s1), min(w, e))); let high = max(c, max(max(n, s1), max(w, e)));
+        c = clamp(c + (c * 4.0 - n - s1 - w - e) * post.size.z, low, high);
+    }
     let q = uv - 0.5;
     if (post.fringe > 0.0) {
         let o = q * dot(q, q) * post.fringe * 0.03;

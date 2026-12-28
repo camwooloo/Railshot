@@ -9,7 +9,9 @@ use crate::perf::{Perf, Stats};
 use crate::play::{Game, Play};
 use crate::player::Input;
 use crate::remote::{Link, Reply, Request};
-use crate::render::{Quality, Renderer, View};
+use crate::discord::{self, Discord};
+use crate::reflex::Reflex;
+use crate::render::{Quality, Upscale, Renderer, View};
 use crate::scene::PlayerKind;
 use crate::script;
 use crate::tray::{self, Tray, TrayEvent};
@@ -168,6 +170,8 @@ struct Engine {
     note: Option<(String, Instant)>,
     bench: Option<Bench>,
     walk: Option<Walk>,
+    /// Only there while a person plays in the window, and the project has an application id.
+    discord: Option<Discord>,
     quit: bool,
 }
 
@@ -218,6 +222,7 @@ impl Engine {
             note: None,
             bench: None,
             walk: None,
+            discord: None,
             quit: false,
         };
         if let Some(seconds) = args.bench {
@@ -267,7 +272,9 @@ impl Engine {
 
     fn start_play(&mut self) {
         self.doc.commit();
-        self.play = Some(Play::new(&self.doc.scene, self.doc.library.clone(), &self.doc.scripts()));
+        // The next scene of a running game goes on with the same group of players.
+        let before = self.play.take().map(|p| std::mem::take(&mut p.game_mut().world.discord)).unwrap_or_default();
+        self.play = Some(Play::after(before, &self.doc.scene, self.doc.library.clone(), &self.doc.scripts()));
         self.seen.1 = 0;
         self.editor.flying = false;
         self.after_switch();
@@ -451,6 +458,7 @@ impl Engine {
 
     /// `picture` asks for a drawn frame even when there is no window.
     fn frame(&mut self, picture: bool) -> Result<(), String> {
+        self.renderer.input_read();
         let now = Instant::now();
         let real = (now - self.last_frame).as_secs_f32();
         self.last_frame = now;
@@ -502,6 +510,7 @@ impl Engine {
             let _ = w.reply.send(Ok(result));
         }
 
+        self.tell_discord();
         self.sync();
         if self.hidden && self.bench.is_none() && !picture {
             return Ok(());
@@ -518,6 +527,29 @@ impl Engine {
         self.perf.add(real, cpu);
         self.bench_frame(real, cpu, drawn);
         Ok(())
+    }
+
+    /// Friends see what a person plays, never what an AI tool tries out without a window.
+    fn tell_discord(&mut self) {
+        let settings = &self.doc.discord;
+        let seen = !self.hidden && self.bench.is_none() && !settings.application_id.is_empty();
+        let (true, Some(p)) = (seen, &self.play) else {
+            if let Some(d) = &mut self.discord {
+                d.rest();
+            }
+            return;
+        };
+        if !self.discord.as_ref().is_some_and(|d| d.is_for(&settings.application_id)) {
+            if settings.start_from_invites
+                && let Err(e) = discord::start_from_invites(&settings.application_id, &self.doc.root)
+            {
+                eprintln!("{e}");
+            }
+            self.discord = Some(Discord::new(&settings.application_id));
+        }
+        if let Some(d) = &mut self.discord {
+            d.update(&mut p.game_mut().world.discord, settings, &self.doc.scene.name);
+        }
     }
 
     /// One frame of the running game.
@@ -660,6 +692,9 @@ impl Engine {
                 adapter: &self.renderer.adapter_name,
                 note: self.note.as_ref().map(|n| n.0.as_str()),
                 quality: self.renderer.options.quality,
+                upscale: self.renderer.options.upscale,
+                reflex: self.renderer.reflex(),
+                rays: self.renderer.can_trace().then_some(self.renderer.options.rays),
             };
             let (editor, doc) = (&mut self.editor, &mut self.doc);
             // The closure may run twice, so what it asks for is only kept from the last time.
@@ -677,6 +712,9 @@ impl Engine {
                     self.capture(self.takes_mouse());
                 }
                 Action::Quality(q) => self.renderer.set_quality(q),
+                Action::Upscale(u) => self.renderer.set_upscale(u),
+                Action::Reflex(mode) => self.renderer.set_reflex(mode),
+                Action::Rays(on) => self.renderer.set_rays(on),
                 Action::Note(n) => self.note = Some((n, now)),
                 Action::Choose { folder } => {
                     let ask = rfd::FileDialog::new().set_parent(&*self.window);
@@ -792,6 +830,11 @@ impl Engine {
             "width": w,
             "height": h,
             "quality": self.renderer.options.quality,
+            "upscale": self.renderer.options.upscale,
+            "reflex": self.renderer.reflex().map_or(json!("not possible here"), |r| json!(r)),
+            "input_delay": self.renderer.delay(),
+            "ray_tracing": if !self.renderer.can_trace() { "not possible here" } else if self.renderer.options.rays { "on" } else { "off" },
+            "drawn_at": self.renderer.drawn_size(),
             "gpu_ms": { "effects": g.effects, "scene": g.scene, "bloom": g.bloom, "finish": g.finish, "total": g.effects + g.scene + g.bloom + g.finish },
             "draw_calls": self.renderer.draw_calls,
             "triangles": self.renderer.triangles,
@@ -993,6 +1036,15 @@ impl Engine {
                 self.frame(true)?;
                 // Reflections use the picture before, so there has to be one.
                 self.frame(true)?;
+                // Upscaling needs several frames, during which nothing in the game may move.
+                let (view, time) = (self.view(), self.started.elapsed().as_secs_f32());
+                let frames = if args["as_is"] == true { 0 } else { self.renderer.frames_to_settle() };
+                // For checking upscaling: the camera slides to this place at so many metres a second, at 120 frames a second.
+                let slide = args["sliding"].as_f64().unwrap_or(0.0) as f32 / 120.0;
+                for i in (0..frames).rev() {
+                    let view = View { eye: view.eye - view.rot * Vec3::X * slide * i as f32, ..view };
+                    self.renderer.render(&view, time, self.doc.scene.environment.exposure)?;
+                }
                 let ui = args["with_interface"].as_bool().unwrap_or(false);
                 let mut image = self.renderer.screenshot(ui)?;
                 if args["full_size"] != true {
@@ -1015,6 +1067,22 @@ impl Engine {
                     json!({ "name": name, "runs_for_the_scene": s.scripts.iter().any(|x| x == name), "on_objects": objects })
                 };
                 Ok(json!({ "scripts": self.doc.script_files().iter().map(|n| used(n)).collect::<Vec<_>>() }))
+            }
+            "discord" => {
+                if args.as_object().is_some_and(|a| !a.is_empty()) {
+                    let mut now = serde_json::to_value(&self.doc.discord).map_err(|e| e.to_string())?;
+                    merge(&mut now, args.clone());
+                    let new = serde_json::from_value::<discord::Settings>(now).map_err(|e| e.to_string())?.checked()?;
+                    new.save(&self.doc.root)?;
+                    self.doc.discord = new;
+                }
+                let state = self.discord.as_ref().map(Discord::state).unwrap_or_default();
+                let since = 0;
+                Ok(json!({
+                    "settings": self.doc.discord, "connection": state,
+                    "would_show": self.play.as_ref().map(|p| p.game().world.discord.activity(&self.doc.discord, &self.doc.scene.name, since)),
+                    "note": "Discord is only told while a person plays in the open window",
+                }))
             }
             "script_guide" => Ok(json!({ "guide": script::GUIDE })),
             "read_script" => {
@@ -1067,9 +1135,33 @@ impl Engine {
                 Ok(json!({ "saved_as": format!("styles/{}.json", text("name")?) }))
             }
             "quality" => {
-                let level = text("level")?;
-                self.renderer.set_quality(Quality::parse(level).ok_or("the level must be low, medium, high or ultra")?);
-                Ok(json!({ "quality": self.renderer.options.quality }))
+                let (level, upscale) = (args["level"].as_str(), args["upscale"].as_str());
+                let rays = args["ray_tracing"].as_bool();
+                let reflex = args["reflex"].as_str().map(Reflex::parse).transpose()?;
+                if level.is_none() && upscale.is_none() && rays.is_none() && reflex.is_none() {
+                    return Err("'level', 'upscale', 'ray_tracing' or 'reflex' is needed".into());
+                }
+                if reflex.is_some_and(|r| r != Reflex::Off) && self.renderer.reflex().is_none() {
+                    return Err("Reflex needs an NVIDIA graphics card, and Vulkan".into());
+                }
+                if rays == Some(true) && !self.renderer.can_trace() {
+                    return Err("ray tracing needs a graphics card that can do it, and Vulkan".into());
+                }
+                let level = level.map(|l| Quality::parse(l).ok_or("the level must be low, medium, high or ultra")).transpose()?;
+                let upscale = upscale.map(|u| Upscale::parse(u).ok_or("upscale must be off, native, quality, balanced or performance")).transpose()?;
+                if let Some(q) = level {
+                    self.renderer.set_quality(q);
+                }
+                if let Some(u) = upscale {
+                    self.renderer.set_upscale(u);
+                }
+                if let Some(mode) = reflex {
+                    self.renderer.set_reflex(mode);
+                }
+                if let Some(on) = rays {
+                    self.renderer.set_rays(on);
+                }
+                Ok(json!({ "reflex": self.renderer.reflex(), "ray_tracing": self.renderer.options.rays, "quality": self.renderer.options.quality, "upscale": self.renderer.options.upscale, "drawn_at": self.renderer.drawn_size() }))
             }
             "models" => {
                 let all: Vec<Value> = self.doc.model_files().iter().map(|m| self.doc.model_info(m, false)).collect();

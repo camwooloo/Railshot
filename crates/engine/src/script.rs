@@ -5,6 +5,7 @@
 //! Scripts can't reach files, the network or other programs. `GUIDE` is what AI tools read first.
 
 use crate::assets::plain_name;
+use crate::discord::{News, Party, Shown};
 use crate::doc::patched;
 use crate::play::Game;
 use crate::scene::{Object, Rgb};
@@ -61,6 +62,15 @@ WORLD    raycast(from, direction, distance) returns nil or {object, position, no
          time() seconds since the start.   load_scene("name")
 SCREEN   text("score", "Coins: 3", {x=0.5, y=0.1, size=32, color="#ffffff"}) shows words, x and y go from 0 to 1.
          text("score") takes them away.
+DISCORD  What friends see, and invites. It needs an application id, which set_discord keeps for the project. Without one,
+         and while no window is open, these do nothing. The game shows the name of the scene until it says more.
+         discord.show{details="Level 3", state="Looking for a way out", image="cave", image_text="The cave",
+           small_image="", small_image_text="", ends_in=90, buttons={{label="Website", url="https://..."}}}
+         discord.party{id="room-7", size=2, max=4, code="secret"} shows the group and lets others join. discord.party() ends it.
+           The code goes only to someone who joins. With a code, Discord shows no buttons.
+         on("discord_join", function(code) ... end)      this player accepted an invite: bring them to the game with that code
+         on("discord_request", function(who) ... end)    who.id, who.name asks to join. discord.answer(who.id, true) lets them
+         discord.connected() tells whether Discord is there. Connecting the players themselves is up to the game.
 TIMERS   after(2, function() ... end)   every(0.5, function() ... end)   both return a function that cancels them
 MESSAGES send("door_open", anything)    on("door_open", function(anything) ... end)    between all scripts
 LOG      print(...) goes to the log, which read_log returns. Errors land there too, with file and line, and stop only
@@ -524,7 +534,34 @@ impl Scripts {
         self.problem(Some(i), text);
     }
 
+    /// Hand over what came from Discord. It waits for a scene in which a script listens.
+    fn discord(&mut self) {
+        let listens = |name: &str| self.shared.listeners.borrow().iter().any(|l| l.0 == name);
+        let (join, request) = (listens("discord_join"), listens("discord_request"));
+        let news = {
+            let kept = &mut self.game.borrow_mut().world.discord.news;
+            let (now, later) = std::mem::take(kept).into_iter().partition::<Vec<_>, _>(|n| match n {
+                News::Join(_) => join,
+                News::Request { .. } => request,
+            });
+            *kept = later;
+            now
+        };
+        for n in news {
+            let message = match n {
+                News::Join(code) => self.lua.create_string(code).map(|s| ("discord_join", Value::String(s))),
+                News::Request { id, name } => self.lua.create_table_from([("id", id), ("name", name)]).map(|t| ("discord_request", Value::Table(t))),
+            };
+            if let Ok((name, value)) = message {
+                self.shared.messages.borrow_mut().push((name.into(), value));
+            }
+        }
+    }
+
     pub fn step(&mut self, dt: f32) {
+        if !self.game.borrow().world.discord.news.is_empty() {
+            self.discord();
+        }
         for i in 0..self.instances.len() {
             if let Some(f) = self.instances[i].update.clone() {
                 self.call(i, &f, dt);
@@ -812,6 +849,31 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
         m.push((name, value));
         Ok(())
     })?)?;
+    let discord = lua.create_table()?;
+    let gm = game.clone();
+    discord.set("show", lua.create_function(move |lua, v: Value| {
+        let shown: Shown = lua.from_value(v)?;
+        gm.borrow_mut().world.discord.show(shown).map_err(lua_error)
+    })?)?;
+    let gm = game.clone();
+    discord.set("party", lua.create_function(move |lua, v: Option<Table>| {
+        let party = v.map(|t| lua.from_value::<Party>(Value::Table(t))).transpose()?;
+        party.as_ref().map_or(Ok(()), Party::check).map_err(lua_error)?;
+        gm.borrow_mut().world.discord.party = party;
+        Ok(())
+    })?)?;
+    let gm = game.clone();
+    discord.set("answer", lua.create_function(move |_, (id, yes): (String, bool)| {
+        let answers = &mut gm.borrow_mut().world.discord.answers;
+        if answers.len() < 100 && !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
+            answers.push((id, yes));
+        }
+        Ok(())
+    })?)?;
+    let gm = game.clone();
+    discord.set("connected", lua.create_function(move |_, ()| Ok(gm.borrow().world.discord.connected))?)?;
+    g.set("discord", discord)?;
+
     let sh = shared.clone();
     g.set("on", lua.create_function(move |_, (name, f): (String, Function)| {
         sh.listeners.borrow_mut().push((name, f, sh.now.get()));
@@ -878,6 +940,25 @@ mod tests {
     }
     fn with(name: &str, script: &str, o: Object) -> Object {
         Object { name: name.into(), script: Some(script.into()), ..o }
+    }
+
+    #[test]
+    fn discord_hands_over_invites_once_a_script_listens() {
+        let mut t = Try::new("discord", vec![], &[("rules", "
+            discord.show{details='Level 3', state='Exploring'}
+            discord.party{id='room', size=1, max=4, code='abc'}
+            on('discord_join', function(code) print('join ' .. code) end)
+            after(0.5, function() on('discord_request', function(who) print(who.name) discord.answer(who.id, true) end) end)
+            print(pcall(discord.party, {id='x', size=5, max=4}))")]);
+        t.play.game_mut().world.discord.news = vec![super::News::Request { id: "42".into(), name: "sam".into() }, super::News::Join("their-game".into())];
+        t.run(1.0, Input::default());
+        let log = t.log();
+        assert!(log.contains("false") && log.contains("max that isn't smaller"), "{log}");
+        assert!(log.find("join their-game").unwrap() < log.find("sam").unwrap(), "{log}");
+        let g = t.play.game();
+        let d = &g.world.discord;
+        assert_eq!((d.shown.details.as_str(), d.party.as_ref().map(|p| p.max)), ("Level 3", Some(4)));
+        assert_eq!(d.answers, [("42".to_string(), true)]);
     }
 
     #[test]

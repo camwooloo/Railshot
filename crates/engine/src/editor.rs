@@ -3,7 +3,8 @@
 use crate::doc::Doc;
 use crate::perf::{Perf, Stats};
 use crate::look::{Knob, Tone};
-use crate::render::{Quality, GpuTimes, NEAR, View};
+use crate::reflex::Reflex;
+use crate::render::{Quality, Upscale, GpuTimes, NEAR, View};
 use crate::scene::{Light, LightKind, Material, Object, PlayerKind, Rgb, Shape};
 use egui::{Align, Color32, CornerRadius, FontFamily, FontId, Layout, Margin, Pos2, Rect, RichText, Sense, Stroke, TextStyle, pos2, vec2};
 use glam::{Quat, Vec3, Vec4};
@@ -89,6 +90,9 @@ pub enum Action {
     Play,
     Note(String),
     Quality(Quality),
+    Upscale(Upscale),
+    Rays(bool),
+    Reflex(Reflex),
     /// Ask for a model file, or for a folder with a model or pictures.
     Choose { folder: bool },
     /// Files or folders dropped on the window.
@@ -119,6 +123,10 @@ pub struct Facts<'a> {
     pub draw_calls: u32,
     pub adapter: &'a str,
     pub quality: Quality,
+    pub upscale: Upscale,
+    /// None when the graphics card can't do it.
+    pub rays: Option<bool>,
+    pub reflex: Option<Reflex>,
     pub note: Option<&'a str>,
 }
 
@@ -730,6 +738,37 @@ fn performance(ui: &mut egui::Ui, f: &Facts, actions: &mut Vec<Action>) {
                 actions.push(Action::Quality(quality));
             }
         });
+        ui.vertical(|ui| {
+            let mut upscale = f.upscale;
+            egui::ComboBox::from_id_salt("upscale").width(96.0).selected_text(upscale.label()).show_ui(ui, |ui| {
+                for u in Upscale::ALL {
+                    ui.selectable_value(&mut upscale, u, u.label());
+                }
+            });
+            ui.label(RichText::new("Upscaling").small()).on_hover_text("Draw the scene smaller and build the full picture from several frames");
+            if upscale != f.upscale {
+                actions.push(Action::Upscale(upscale));
+            }
+        });
+        if let Some(mut mode) = f.reflex {
+            ui.horizontal(|ui| {
+                ui.label("Reflex").on_hover_text("Less delay between the mouse and the picture. Costs a few frames per second");
+                let before = mode;
+                egui::ComboBox::from_id_salt("reflex").selected_text(mode.label()).show_ui(ui, |ui| {
+                    for m in Reflex::ALL {
+                        ui.selectable_value(&mut mode, m, m.label());
+                    }
+                });
+                if mode != before {
+                    actions.push(Action::Reflex(mode));
+                }
+            });
+        }
+        if let Some(mut on) = f.rays
+            && ui.checkbox(&mut on, "Ray tracing").on_hover_text("Exact shadows and reflections. Needs much more of the graphics card").changed()
+        {
+            actions.push(Action::Rays(on));
+        }
         ui.add_space(12.0);
         ui.vertical(|ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
@@ -963,8 +1002,41 @@ fn player_settings(ui: &mut egui::Ui, doc: &mut Doc) {
     ui.separator();
 }
 
+fn discord_settings(ui: &mut egui::Ui, doc: &mut Doc) {
+    egui::CollapsingHeader::new("Discord").show(ui, |ui| {
+        let id = egui::Id::unique("discord draft");
+        let mut d = ui.data(|m| m.get_temp(id)).unwrap_or_else(|| doc.discord.clone());
+        let mut done = false;
+        egui::Grid::new("discord").num_columns(2).show(ui, |ui| {
+            let mut text = |ui: &mut egui::Ui, name: &str, about: &str, value: &mut String| {
+                ui.label(name).on_hover_text(about);
+                done |= ui.add(egui::TextEdit::singleline(value).desired_width(150.0)).lost_focus();
+                ui.end_row();
+            };
+            text(ui, "Application id", "The long number of your game's application on discord.com/developers/applications", &mut d.application_id);
+            text(ui, "Picture", "The name of a picture you uploaded there, under Rich Presence, Art Assets", &mut d.image);
+            text(ui, "Picture text", "Shown when pointing at the picture", &mut d.image_text);
+        });
+        done |= ui.checkbox(&mut d.start_from_invites, "Invites can start the game")
+            .on_hover_text("Tells Windows about this game the next time it is played, for your user only").changed();
+        let checked = d.clone().checked();
+        if let Err(e) = &checked {
+            ui.label(RichText::new(e).small());
+        }
+        if done && d != doc.discord
+            && let Ok(new) = checked
+            && new.save(&doc.root).is_ok()
+        {
+            doc.discord = new;
+        }
+        ui.data_mut(|m| if d == doc.discord { m.remove::<crate::discord::Settings>(id); } else { m.insert_temp(id, d); });
+        ui.label(RichText::new("Friends see the game while you play it in this window. Scripts decide what it says.").small());
+    });
+}
+
 fn room_settings(ui: &mut egui::Ui, doc: &mut Doc) {
     player_settings(ui, doc);
+    discord_settings(ui, doc);
     ui.label(RichText::new("Graphics style").heading().color(INK));
     let mut e = doc.scene.environment.clone();
     let styles = doc.graphics_styles();
@@ -1064,6 +1136,9 @@ mod tests {
                 stats: Stats::default(),
                 gpu: GpuTimes::default(),
                 quality: Default::default(),
+                upscale: Default::default(),
+                rays: None,
+                reflex: None,
                 triangles: 0,
                 draw_calls: 0,
                 adapter: "",
