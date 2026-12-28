@@ -279,9 +279,21 @@ fn bands(x: f32, blur: f32) -> f32 {
         b = textureSampleBias(tex_b, samp, v.uv, mat_id, frame.shift.z);
     }
     if (!PICTURES && detail < 0.999) {
-        let plain = textureSampleLevel(tex_a, samp, v.uv, mat_id, 12.0);
-        a = vec4(mix(plain.rgb, a.rgb, detail), a.w);
-        b = mix(vec4(0.5, 0.5, 0.6, 1.0), b, detail);
+        var plain = textureSampleLevel(tex_a, samp, v.uv, mat_id, 12.0).rgb;
+        var calm = vec4(0.5, 0.5, 0.6, 1.0);
+        let pattern = frame.ambient.w;
+        if (pattern > 0.0) {
+            // The large shapes of the material as somebody would draw them: clear joints, and a few clean tones.
+            let form = textureSampleBias(tex_b, samp, v.uv, mat_id, frame.shift.z + 1.0);
+            let tone = dot(textureSampleBias(tex_a, samp, v.uv, mat_id, frame.shift.z + 2.5).rgb, vec3(0.2126, 0.7152, 0.0722)) * frame.detail[mat_id].x;
+            let k = clamp(tone, 0.3, 1.7) * 3.5;
+            let steps = (floor(k) + smoothstep(0.35, 0.65, fract(k))) / 3.5;
+            let joint = smoothstep(0.42, 0.62, form.w);
+            plain *= mix(1.0, mix(0.45, 1.0, joint) * (0.55 + 0.45 * steps), pattern);
+            calm = vec4(mix(vec2(0.5), form.xy, 0.4 * pattern), 0.6, mix(1.0, joint, 0.5 * pattern));
+        }
+        a = vec4(mix(plain, a.rgb, detail), a.w);
+        b = mix(calm, b, detail);
     }
 
     var ng = normalize(v.normal);
@@ -303,6 +315,26 @@ fn bands(x: f32, blur: f32) -> f32 {
             // Painted things show less of the pattern below than bare ones.
             let bright = dot(a.rgb, vec3(0.2126, 0.7152, 0.0722)) * frame.detail[mat_id].x;
             albedo = unpack(v.color) * mix(1.0, clamp(bright, 0.3, 1.5), 0.45);
+        }
+    }
+    // Nothing outside a workshop is the same all over: broad stains, streaks down walls, dirt near the ground, moss on top.
+    let age = frame.room_min.w;
+    if (age > 0.0 && mat_id != 11u && mat_id != 9u) {
+        let w = v.world;
+        let broad = noise2(w.xz * 0.45 + w.y * 0.37) * 0.6 + noise2(w.xz * 1.7 - w.y * 1.3) * 0.4;
+        let soft_k = age * (0.35 + 0.65 * detail) * (1.0 - 0.6 * mat.y);
+        albedo *= 1.0 + (broad - 0.5) * 0.55 * soft_k;
+        albedo *= mix(vec3(1.0), mix(vec3(0.95, 0.99, 1.06), vec3(1.06, 1.0, 0.92), noise2(w.zx * 0.23 + w.y * 0.2 + 9.0)), soft_k);
+        let up = abs(ng.y);
+        if (up < 0.5) {
+            let along = dot(w, vec3(ng.z, 0.0, -ng.x));
+            let run = smoothstep(0.55, 0.95, noise2(vec2(along * 5.0, w.y * 0.35)) * 0.7 + noise2(vec2(along * 13.0, w.y * 0.6)) * 0.3 + 0.12);
+            let foot = v.local.y + o.scale_glow.y * 0.5;
+            let dirt = smoothstep(1.1, 0.0, foot + broad * 0.7 - 0.35) * smoothstep(0.6, 2.0, o.scale_glow.y);
+            albedo *= 1.0 - soft_k * (run * 0.28 + dirt * 0.42);
+        } else if (ng.y > 0.5 && frame.sky_top.w > 0.5 && mat.y < 0.5 && mat_id != 15u && !PICTURES) {
+            let moss = smoothstep(0.60, 0.78, noise2(w.xz * 0.9 + 40.0) * 0.55 + noise2(w.xz * 4.3) * 0.3 + (1.0 - b.w) * 0.35);
+            albedo = mix(albedo, vec3(0.055, 0.082, 0.022) * (0.6 + broad), moss * soft_k * 0.55);
         }
     }
     // A lamp: material 11 shines in its own colour.
@@ -572,7 +604,9 @@ fn plain_vertex(i: u32, pos: vec3<f32>, normal: vec3<f32>, part: u32) -> N {
     let o = instances[i];
     let s = o.scale_glow.xyz;
     let world = o.pos.xyz + rotate(o.rot, pos * s);
-    return N(eye.view_proj * vec4(world, 1.0), rotate(o.rot, normalize(normal / s)), (i * 73u + (part & 0xffffffu) % 251u) % 255u + 1u);
+    // Leaves have the number 0, so that no lines are drawn between them.
+    let leaf = (part >> 28u) == 9u;
+    return N(eye.view_proj * vec4(world, 1.0), rotate(o.rot, normalize(normal / s)), select((i * 73u + (part & 0xffffffu) % 251u) % 255u + 1u, 0u, leaf));
 }
 @vertex fn vs_pre(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(4) part: u32) -> N {
     return plain_vertex(i, pos, normal, part);
@@ -588,7 +622,7 @@ fn cut_vertex(i: u32, pos: vec3<f32>, normal: vec3<f32>, tangent: vec3<f32>, uv:
     let s = o.scale_glow.xyz;
     let at = picture_at(uv, part, vec2(length(tangent * s), length(cross(normal, tangent) * s)));
     let clip = eye.view_proj * vec4(o.pos.xyz + rotate(o.rot, pos * s), 1.0);
-    return C(clip, at, rotate(o.rot, normalize(normal / s)), (i * 73u + (part & 0xffffffu) % 251u) % 255u + 1u);
+    return C(clip, at, rotate(o.rot, normalize(normal / s)), 0u);
 }
 @vertex fn vs_depth_cut(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
     @location(2) tangent: vec3<f32>, @location(3) uv: vec2<f32>, @location(4) part: u32) -> C { return cut_vertex(i, pos, normal, tangent, uv, part); }

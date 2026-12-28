@@ -1786,7 +1786,7 @@ impl Renderer {
         let e = &self.look;
         let d = &mut self.data;
         let sky = |c: Rgb, w: f32| (c.linear() * e.sky_strength).extend(w).to_array();
-        d.ambient = (e.ambient.linear() * e.ambient_strength).extend(0.0).to_array();
+        d.ambient = (e.ambient.linear() * e.ambient_strength).extend(e.pattern).to_array();
         d.mist = e.mist.linear().extend(e.mist_density).to_array();
         d.misc[0] = e.dust;
         let sun = e.sun_strength > 0.0 && e.sun_height > -2.0;
@@ -1803,7 +1803,7 @@ impl Renderer {
         d.weather = [e.wetness, e.rain, e.snow, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
         let closed = self.closed();
         let d = &mut self.data;
-        d.room_min = self.room.0.extend(0.0).to_array();
+        d.room_min = self.room.0.extend(self.look.weathering).to_array();
         d.room_max = self.room.1.extend(closed as u32 as f32).to_array();
 
         let (e, q) = (&self.look, self.options.quality);

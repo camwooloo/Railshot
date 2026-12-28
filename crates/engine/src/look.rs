@@ -176,6 +176,8 @@ settings! {
     "drawing" {
         light_bands: f32 = 0.0, (0.0, 8.0), "0 is realistic light. 2 or 3 gives light in clear steps, as in a cartoon";
         texture_detail: f32 = 1.0, (0.0, 1.0), "How much of the fine pattern of materials shows. 0 gives clean, plain colours, as in cartoons and low-poly games";
+        pattern: f32 = 0.0, (0.0, 1.0), "Used when texture_detail is low: draws the large shapes in materials cleanly, such as every stone, brick, plank and tile. 1 gives drawn styles their detail";
+        weathering: f32 = 0.5, (0.0, 1.0), "Broad stains, streaks down walls, dirt near the ground and moss on top, so that large surfaces never look empty. 0 is brand new, 1 is old and worn";
         facets: bool = false, ANY, "Every triangle is one flat face, for a low-poly look. Best on rocks, crystals and models";
         rim_light: f32 = 0.0, (0.0, 3.0), "A bright edge around things, to lift them from the background";
         outline: f32 = 0.0, (0.0, 10.0), "Width of the drawn lines around things, in pixels at 1080p. 2 is a comic, 5 is bold";
@@ -238,6 +240,7 @@ pub fn built_in() -> Vec<Style> {
     let drawn = Environment {
         light_bands: 2.0,
         texture_detail: 0.0,
+        pattern: 0.9,
         reflections: 0.0,
         occlusion: 0.6,
         dust: 0.0,

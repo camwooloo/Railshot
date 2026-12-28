@@ -155,6 +155,8 @@ fn edge(at: vec2<i32>, wide: f32) -> f32 {
         let q = clamp(at + vec2<i32>(round(vec2(cos(a), sin(a)) * f32(w))), vec2(0), size);
         let o = textureLoad(pre_tex, q, 0);
         let oz = distance_in(q);
+        // Both are leaves of a tree or blades of grass. The sky has the number 0 as well, but is far away.
+        if (o.a + mid.a == 0.0 && max(z, oz) < 2000.0) { continue; }
         // The line lies on the nearer thing only, so it doesn't get twice as wide.
         if (oz < z * 0.98 && abs(o.a - mid.a) > 0.001) { continue; }
         let step = saturate((abs(oz - z) / z - 0.04) * 12.0);

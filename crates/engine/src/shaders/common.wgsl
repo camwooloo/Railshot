@@ -9,10 +9,10 @@ struct Frame {
     prev_view_proj: mat4x4<f32>,
     right: vec4<f32>,        // w: tan of half the view's width
     up: vec4<f32>,           // w: tan of half the view's height
-    ambient: vec4<f32>,      // rgb
+    ambient: vec4<f32>,      // rgb, w: how clearly the large shapes in materials are drawn when texture detail is low
     mist: vec4<f32>,         // w: density
     misc: vec4<f32>,         // x: dust, y: light count, z: glow source count, w: shadow map size
-    room_min: vec4<f32>,
+    room_min: vec4<f32>,     // w: stains, dirt and moss
     room_max: vec4<f32>,     // w: 1 when it is a closed room
     sun_dir: vec4<f32>,      // towards the sun, w: 1 when there is one
     sun_color: vec4<f32>,    // w: tangent of its radius, for soft shadows
@@ -77,6 +77,12 @@ fn cloud_noise(p0: vec2<f32>) -> f32 {
     return sum;
 }
 
+fn cloud_heap(p: vec2<f32>) -> f32 {
+    let group = noise2(p * 0.55 + 7.0);
+    let n = cloud_noise(p * 1.5 + vec2(noise2(p * 2.0), noise2(p * 2.0 + 5.0)) * 0.35);
+    return n * 0.72 + group * 0.34;
+}
+
 /// The sky without clouds and stars, which is also what far things fade into.
 fn clear_sky(dir: vec3<f32>) -> vec3<f32> {
     let up = dir.y;
@@ -103,14 +109,24 @@ fn sky(dir: vec3<f32>, disc: bool) -> vec3<f32> {
     }
     var cover = 0.0;
     if (up > 0.01 && frame.sky_horizon.w > 0.0) {
-        let at = dir.xz / (up + 0.12) * 1.1 + eye.cam.w * vec2(0.004, 0.002);
-        let n = cloud_noise(at);
-        let low = 0.78 - 0.55 * frame.sky_horizon.w;
-        cover = smoothstep(low, low + 0.28, n) * smoothstep(0.01, 0.2, up);
-        // Thicker towards the sun side is brighter, the far side darker.
-        let lit = saturate(0.5 + 1.6 * (n - cloud_noise(at + frame.sun_dir.xz * 0.16)));
-        let light = frame.sun_color.rgb * 0.10 * frame.sun_dir.w * (0.35 + lit + 1.5 * pow(s, 10.0));
-        c = mix(c, mix(frame.sky_horizon.rgb, frame.sky_top.rgb, 0.35) * 0.75 + light, cover * 0.92);
+        let at = dir.xz / (up + 0.16) * 1.25 + eye.cam.w * vec2(0.004, 0.002);
+        // Heaps of cloud: large groups, each with a billowing edge.
+        let n = cloud_heap(at);
+        let low = 0.70 - 0.50 * frame.sky_horizon.w;
+        let edge = select(0.16, 0.035, frame.shading.x > 0.5);
+        cover = smoothstep(low, low + edge, n) * smoothstep(0.01, 0.14, up);
+        if (cover > 0.0) {
+            // Light that gets through from the side of the sun: bright rims, and grey where the cloud is thick.
+            let toward = normalize(frame.sun_dir.xz + vec2(0.001, 0.0)) * (0.10 + 0.12 * (1.0 - frame.sun_dir.y));
+            let ahead = max(cloud_heap(at + toward) - low, 0.0) + 0.6 * max(cloud_heap(at + toward * 2.4) - low, 0.0);
+            var lit = exp(-ahead * 5.5);
+            let thick = saturate((n - low) * 2.6);
+            if (frame.shading.x > 0.5) { lit = mix(0.35, 1.0, smoothstep(0.42, 0.50, lit)); }
+            let light = frame.sun_color.rgb * frame.sun_dir.w * (0.05 + 0.24 * lit + (0.35 * pow(s, 6.0) + 1.2 * pow(s, 40.0)) * (1.0 - thick));
+            let shade = mix(frame.sky_horizon.rgb, frame.sky_top.rgb, 0.45) * mix(0.95, 0.62, thick);
+            // Far clouds fade into the horizon.
+            c = mix(c, mix(frame.sky_horizon.rgb, shade + light, smoothstep(0.0, 0.30, up)), cover * 0.96);
+        }
     }
     if (disc && frame.sun_dir.w > 0.5) {
         let size = 0.99996 - frame.sun_color.w * frame.sun_color.w * 0.5;
