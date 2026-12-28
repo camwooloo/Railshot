@@ -68,6 +68,14 @@ pub const ALL: &[Starter] = &[
         build: forest,
     },
     Starter {
+        name: "moon-base",
+        about: "Third person with little gravity: long, high jumps between the domes of a base on a moon. Collect 10 power crystals and start the reactor",
+        style: "space",
+        camera: ([4.6, 2.4, 9.5], [-0.8, 2.6, -8.0]),
+        floats: false,
+        build: moon,
+    },
+    Starter {
         name: "blank",
         about: "Only a meadow, a sky and a player, for a game of your own",
         style: "realistic-day",
@@ -277,7 +285,7 @@ fn side(b: &mut Build) {
     }
     b.put("platform", 1, [12.2, 1.5, 0.0], 0.0);
     for (i, x) in [30.4, 34.4, 38.4].into_iter().enumerate() {
-        b.live("platform", 2 + i as u32, [x, 0.6 + i as f32 * 0.5, 0.0], 0.0, true, "crumble", json!({}));
+        b.live("platform", 2 + i as u32, [x, 0.6 + i as f32 * 0.5, 0.0], 0.0, true, "crumble", json!({ "holds": 1.1 }));
     }
     b.live("platform", 1, [60.5, 1.2, 0.0], 0.0, true, "mover", json!({ "to": [9, 0, 0], "seconds": 3.5 }));
     for (i, (x, y, block)) in [(5.0, 2.6, "brick-block"), (6.0, 2.6, "question-block"), (7.0, 2.6, "brick-block"), (20.0, 2.6, "brick-block"), (21.0, 2.6, "brick-block"), (22.0, 2.6, "question-block"), (50.0, 3.8, "brick-block"), (51.0, 3.8, "question-block"), (52.0, 3.8, "brick-block")]
@@ -292,11 +300,14 @@ fn side(b: &mut Build) {
         [3.0, 0.4, 0.0], [5.0, 4.0, 0.0], [6.0, 4.0, 0.0], [7.0, 4.0, 0.0], [12.2, 2.0, 0.0], [17.0, 0.4, 0.0], [20.0, 4.0, 0.0], [22.0, 4.0, 0.0], [30.4, 1.4, 0.0], [34.4, 1.9, 0.0],
         [38.4, 2.4, 0.0], [51.0, 5.2, 0.0], [56.6, 8.0, 0.0], [58.2, 8.0, 0.0], [65.0, 2.6, 0.0], [76.0, 3.4, 0.0], [80.0, 3.4, 0.0],
     ]);
-    for (v, x, y) in [(1, 9.0, 0.0), (2, 24.0, 0.0), (3, 47.5, 1.0), (4, 83.0, 3.0)] {
+    for (v, x, y) in [(1, 9.0, 0.0), (2, 24.0, 0.0), (3, 79.5, 3.0), (4, 86.5, 3.0)] {
         b.foe(v, [x, y, 0.0], json!({ "line": true, "speed": 1.7, "sees": 0, "roams": 2.2 }));
     }
-    b.live("campfire", 1, [45.4, 1.0, -0.9], 0.0, false, "checkpoint", json!({}));
-    b.op(json!({ "op": "add", "object": { "name": "Checkpoint", "shape": "none", "solid": false, "position": [75.0, 5.0, 0.0], "size": [1, 4, 3], "script": "checkpoint" } }));
+    b.put("campfire", 1, [45.4, 1.0, -1.2], 0.0);
+    // Tall, so that nobody jumps over them.
+    for (x, y) in [(45.4, 3.0), (75.0, 5.0)] {
+        b.op(json!({ "op": "add", "object": { "name": "Checkpoint", "shape": "none", "solid": false, "position": [x, y, 0.0], "size": [1, 4, 3], "script": "checkpoint" } }));
+    }
     b.live("goal-flag", 1, [91.5, 3.0, 0.0], 0.0, false, "goal", json!({ "words": "You reached the flag!" }));
     // Things that only look good, behind and in front of the way.
     for (block, v, x, y, z) in [
@@ -437,6 +448,39 @@ fn forest(b: &mut Build) {
     b.op(json!({ "op": "scatter", "blocks": ["grass", "grass", "fern", "flowers", "grass"], "from": [-32, 0, -32], "to": [32, 0, 32], "count": 1300, "apart": 0.8, "clear": [{ "from": [-3, -3], "to": [3, 3] }], "variants": 4, "seed": 2, "object": { "solid": false } }));
 }
 
+fn moon(b: &mut Build) {
+    b.scene("Moon base", [0.0, 0.1, 6.0], 0.0, json!({ "kind": "third_person", "gravity": 4.5, "jump_height": 2.8, "jumps": 2, "air_control": 0.5, "outfit": 4, "camera_distance": 5.5 }));
+    b.op(json!({ "op": "add", "object": { "name": "Dust", "shape": "box", "material": "plaster", "tint": "#8d8a86", "size": [420, 1, 420], "position": [0, -0.56, 0], "locked": true } }));
+    for x in -2..=2 {
+        for z in -4..=0 {
+            if x == 0 || z == -2 || (x as i32).abs() + (z + 2i32).abs() < 3 {
+                b.put("station-floor", 1 + (x * 3 + z * 5i32).unsigned_abs() % 3, [x as f32 * 4.0, 0.0, z as f32 * 4.0 + 0.5], 0.0);
+            }
+        }
+    }
+    b.put("energy-core", 1, [0.0, 0.0, -7.5], 0.0);
+    b.op(json!({ "op": "add", "object": { "name": "Reactor", "shape": "none", "solid": false, "position": [0, 1.5, -7.5], "size": [4.4, 3, 4.4], "script": "goal", "data": { "needs_all": true, "words": "The reactor runs again!" } } }));
+    for (block, v, x, z, yaw) in [
+        ("space-dome", 1, -13.5, -8.0, 80.0), ("space-dome", 2, 13.5, -9.5, -80.0), ("space-dome", 3, -7.0, -24.0, 20.0), ("antenna", 1, 9.5, -20.0, -30.0), ("antenna", 2, -19.0, 5.0, 60.0),
+        ("console", 1, -3.6, -4.4, 50.0), ("console", 2, 3.6, -4.4, -50.0), ("space-crate", 1, 4.9, 0.8, 10.0), ("space-crate", 2, 6.4, 1.3, -20.0), ("space-crate", 3, 5.6, -0.6, 35.0), ("space-crate", 1, -5.4, 1.4, 15.0),
+        ("station-door", 1, 0.0, -17.6, 0.0), ("station-wall", 1, 4.0, -17.6, 0.0), ("station-wall", 2, -4.0, -17.6, 0.0),
+    ] {
+        b.put(block, v, [x, 0.0, z], yaw);
+    }
+    b.put("space-crate", 2, [5.4, 1.2, 0.5], 40.0);
+    b.person(8, [-2.6, 0.0, 2.2], 30.0, "Ivo", &["The reactor stopped an hour ago.", "Bring ten power crystals to it. And enjoy the jumping!"]);
+    for (i, p) in [[5.4, 2.7, 0.5], [-13.5, 5.6, -8.0], [13.5, 5.6, -9.5], [0.0, 4.6, -17.6], [-24.0, 0.6, -10.0], [22.0, 0.6, 4.0], [10.0, 0.6, 18.0], [-12.0, 0.6, 16.0], [-7.0, 5.6, -24.0], [24.0, 0.6, -26.0]].into_iter().enumerate() {
+        b.live("gem", 1 + i as u32 % 5, p, 0.0, false, "coin", json!({ "kind": "crystal", "color": "#7ae8ff" }));
+    }
+    let clear = json!([{ "from": [-19, -30], "to": [19, 9] }]);
+    let grey = json!({ "tint": "#7d7a76" });
+    b.op(json!({ "op": "scatter", "blocks": ["rock"], "from": [-70, -0.1, -70], "to": [70, -0.1, 70], "count": 150, "apart": 4, "clear": clear, "variants": 6, "seed": 6, "scale": [0.4, 1.9], "object": grey }));
+    for i in 0..18 {
+        let (a, r) = (i as f32 / 18.0 * 6.283, 105.0 + (i * 37 % 40) as f32);
+        b.op(json!({ "op": "place", "block": "mountain", "variant": 1 + i % 5, "at": [a.sin() * r, -4.0, a.cos() * r], "yaw": i as f32 * 71.0, "scale": 0.7 + (i % 3) as f32 * 0.2, "object": grey }));
+    }
+}
+
 fn blank(b: &mut Build) {
     b.scene("New game", [0.0, 0.1, 4.0], 0.0, json!({ "kind": "third_person" }));
     b.slab("Meadow", "grass", [320.0, 1.0, 320.0], [0.0, -0.5, 0.0]);
@@ -471,7 +515,8 @@ mod tests {
         for s in ALL {
             let (scene, library) = made(s);
             let mut p = Play::new(&scene, library, Path::new("no-scripts"));
-            for i in 0..360 {
+            // Long enough to land again where there is little gravity.
+            for i in 0..480 {
                 p.update(1.0 / 120.0, Input { jump: i == 150, ..Default::default() });
             }
             let g = p.game();
@@ -513,18 +558,21 @@ mod tests {
     fn the_platformer_can_be_finished() {
         let (scene, library) = made(find("side-platformer").unwrap());
         let mut p = Play::new(&scene, library, Path::new("no-scripts"));
-        let (mut stuck, mut last, mut best, mut riding) = (0, 0.0f32, 0.0f32, false);
+        let (mut stuck, mut last, mut best, mut riding, mut falls) = (0, 0.0f32, 0.0f32, false, 0);
         let lift = scene.objects.iter().find(|o| o.script.as_deref() == Some("mover")).unwrap().id;
         for _ in 0..120 * 90 {
             let feet = p.game().player.feet();
             best = best.max(feet.x);
             stuck = if (feet.x - last).abs() < 0.01 { stuck + 1 } else { 0 };
+            falls += (feet.x < last - 3.0) as u32;
             last = feet.x;
             let ground = |ahead: f32| {
                 let g = p.game();
                 g.world.ray(feet + glam::Vec3::new(ahead, 0.3, 0.0), glam::Vec3::NEG_Y, 1.5, |who| who == crate::world::PLAYER).is_some()
             };
             let on = p.game().player.grounded();
+            // Running would jump right over the small platforms.
+            let run = !(28.0..43.0).contains(&feet.x);
             // Step onto the moving platform when it is here, and stay on it until the other side is close.
             let lift = p.game().world.at(lift).map(|i| p.game().world.things[i].new.0.x).unwrap();
             if !riding && feet.x > 53.0 && lift < 60.6 {
@@ -533,9 +581,16 @@ mod tests {
                 continue;
             }
             let wait = riding && feet.x > 60.0 && feet.x < 71.5 && lift < 69.0 && on;
-            let jump = on && !wait && (!ground(0.9) || stuck > 6);
+            let foe = {
+                let w = &p.game().world;
+                scene.objects.iter().filter(|o| o.script.as_deref() == Some("foe")).filter_map(|o| w.at(o.id)).any(|i| {
+                    let gap = w.things[i].new.0 - feet;
+                    (0.0..2.0).contains(&gap.x) && gap.y.abs() < 1.0
+                })
+            };
+            let jump = on && !wait && (!ground([0.9, 0.5, 0.7][falls as usize % 3]) || foe || stuck > 6);
             let walk = if wait { (lift - feet.x).clamp(-1.0, 1.0) } else { 1.0 };
-            p.update(1.0 / 120.0, Input { walk: glam::Vec2::X * walk, run: true, jump, ..Default::default() });
+            p.update(1.0 / 120.0, Input { walk: glam::Vec2::X * walk, run, jump, ..Default::default() });
             if p.game().world.texts.contains_key("time") {
                 return;
             }

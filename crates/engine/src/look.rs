@@ -312,17 +312,17 @@ pub fn built_in() -> Vec<Style> {
             pixel_size: 5.0, color_levels: 7.0, light_bands: 0.0, texture_detail: 0.5, saturation: 1.3, contrast: 1.1, reflections: 0.2, clouds: 0.4, ..drawn.clone()
         }),
         style("noir", "Black and white film: strong contrast, mist, grain and hard lamps. For crime and mystery", Environment {
-            exposure: 2.0, saturation: 0.0, contrast: 1.3, grain: 0.6, mist_density: 0.03, mist: Rgb::hex(0x2c2c2c), shafts: 2.2, vignette: 1.0, wetness: 0.35,
+            exposure: 1.15, saturation: 0.0, contrast: 1.3, grain: 0.6, mist_density: 0.03, mist: Rgb::hex(0x2c2c2c), shafts: 2.2, vignette: 1.0, wetness: 0.35,
             sky_strength: 0.03, sky_top: Rgb::hex(0x30343c), sky_horizon: Rgb::hex(0x8a8e96), sun_strength: 0.45, sun_turn: 110.0, sun_height: 28.0, clouds: 0.6, ..Default::default()
         }),
         style("horror", "Sickly, dark and foggy, with little colour and heavy corners", Environment {
-            exposure: 2.3, mist_density: 0.05, mist: Rgb::hex(0x26302a), saturation: 0.65, sun_strength: 0.12, sun_turn: 60.0, sun_height: 24.0, sun_color: Rgb::hex(0xc8e8d0), clouds: 0.8, weathering: 1.0, wetness: 0.3, contrast: 1.15, occlusion: 2.0, grain: 0.7, vignette: 1.0, lens_fringe: 0.5,
+            exposure: 0.8, mist_density: 0.05, mist: Rgb::hex(0x26302a), saturation: 0.5, sun_strength: 0.12, sun_turn: 60.0, sun_height: 24.0, sun_color: Rgb::hex(0xc8e8d0), clouds: 0.8, weathering: 1.0, wetness: 0.3, contrast: 1.15, occlusion: 2.0, grain: 0.7, vignette: 1.0, lens_fringe: 0.5,
             shadow_tint: Rgb::hex(0xe0f5e6), highlight_tint: Rgb::hex(0xf4ffe4), dust: 1.6, sky_strength: 0.012, sky_top: Rgb::hex(0x3a4a48), sky_horizon: Rgb::hex(0x5c6c64),
             ..Default::default()
         }),
         style("dreamy-pastel", "Pale, glowing and soft, with blurred distance. For cosy, magical and wellness games", Environment {
             exposure: 0.72, light_bands: 0.0, texture_detail: 0.35, reflections: 0.4, sun_softness: 3.0, sun_strength: 2.6, sun_color: Rgb::hex(0xffe0d8), sky_top: Rgb::hex(0xa9b8ee),
-            sky_horizon: Rgb::hex(0xffdfe6), sky_strength: 1.3, saturation: 0.95, contrast: 0.85, bloom: 0.6, blur: 0.45, haze: 2.5, bounce: 1.5, occlusion: 0.7,
+            sky_horizon: Rgb::hex(0xffdfe6), sky_strength: 1.3, saturation: 1.0, contrast: 0.95, bloom: 0.5, blur: 0.12, haze: 2.5, bounce: 1.5, occlusion: 0.7,
             warmth: 0.2, rim_light: 0.3, clouds: 0.5, ..drawn
         }),
     ]

@@ -62,7 +62,7 @@ fn picture_at(uv: vec2<f32>, part: u32, size: vec2<f32>) -> vec2<f32> {
 }
 
 @vertex fn vs(
-    @builtin(instance_index) i: u32,
+    @location(5) i: u32,
     @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
     @location(2) tangent: vec3<f32>, @location(3) uv: vec2<f32>, @location(4) part: u32,
 ) -> V {
@@ -610,7 +610,7 @@ fn lamp_glow(l: Light, view: vec3<f32>, dist: f32) -> vec3<f32> {
 @fragment fn fs_nothing() {}
 
 // Shadow maps and the first pass: position only.
-@vertex fn vs_depth(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>) -> @invariant @builtin(position) vec4<f32> {
+@vertex fn vs_depth(@location(5) i: u32, @location(0) pos: vec3<f32>) -> @invariant @builtin(position) vec4<f32> {
     let o = instances[i];
     return eye.view_proj * vec4(o.pos.xyz + rotate(o.rot, pos * o.scale_glow.xyz), 1.0);
 }
@@ -625,7 +625,7 @@ fn plain_vertex(i: u32, pos: vec3<f32>, normal: vec3<f32>, part: u32) -> N {
     let leaf = (part >> 28u) == 9u;
     return N(eye.view_proj * vec4(world, 1.0), rotate(o.rot, normalize(normal / s)), select((i * 73u + (part & 0xffffffu) % 251u) % 255u + 1u, 0u, leaf));
 }
-@vertex fn vs_pre(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(4) part: u32) -> N {
+@vertex fn vs_pre(@location(5) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(4) part: u32) -> N {
     return plain_vertex(i, pos, normal, part);
 }
 @fragment fn fs_pre(v: N) -> @location(0) vec4<f32> {
@@ -641,10 +641,10 @@ fn cut_vertex(i: u32, pos: vec3<f32>, normal: vec3<f32>, tangent: vec3<f32>, uv:
     let clip = eye.view_proj * vec4(o.pos.xyz + rotate(o.rot, pos * s), 1.0);
     return C(clip, at, rotate(o.rot, normalize(normal / s)), 0u);
 }
-@vertex fn vs_depth_cut(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
+@vertex fn vs_depth_cut(@location(5) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
     @location(2) tangent: vec3<f32>, @location(3) uv: vec2<f32>, @location(4) part: u32) -> C { return cut_vertex(i, pos, normal, tangent, uv, part); }
 @fragment fn fs_depth_cut(v: C) { cut(textureSample(skin_color, skin_samp, v.uv).w, v.uv, dpdx(v.uv), dpdy(v.uv)); }
-@vertex fn vs_pre_cut(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
+@vertex fn vs_pre_cut(@location(5) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
     @location(2) tangent: vec3<f32>, @location(3) uv: vec2<f32>, @location(4) part: u32) -> C { return cut_vertex(i, pos, normal, tangent, uv, part); }
 @fragment fn fs_pre_cut(v: C, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     cut(textureSample(skin_color, skin_samp, v.uv).w, v.uv, dpdx(v.uv), dpdy(v.uv));
@@ -666,12 +666,12 @@ fn moved(v: M, normal: vec3<f32>) -> Moved {
     let old = vec2(v.old.x, -v.old.y) / v.old.z * 0.5 + 0.5;
     return Moved(vec4(normal * 0.5 + 0.5, f32(v.id) / 255.0), old - here);
 }
-@vertex fn vs_move(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(4) part: u32) -> M {
+@vertex fn vs_move(@location(5) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(4) part: u32) -> M {
     let n = plain_vertex(i, pos, normal, part);
     return M(n.clip, vec2(0.0), n.normal, n.id, old_place(i, pos));
 }
 @fragment fn fs_move(v: M) -> Moved { return moved(v, normalize(v.normal)); }
-@vertex fn vs_move_cut(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
+@vertex fn vs_move_cut(@location(5) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
     @location(2) tangent: vec3<f32>, @location(3) uv: vec2<f32>, @location(4) part: u32) -> M {
     let c = cut_vertex(i, pos, normal, tangent, uv, part);
     return M(c.clip, c.uv, c.normal, c.id, old_place(i, pos));

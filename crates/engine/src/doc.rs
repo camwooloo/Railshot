@@ -394,12 +394,14 @@ impl Doc {
     // Drawing. While playing, the scene is the game's own copy, which scripts can change.
 
     pub fn items(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<DrawItem> {
+        // Looked up for every object many times a second, so not by going through the list each time.
+        let models: HashMap<&str, usize> = self.library.models.iter().enumerate().map(|(i, m)| (m.0.as_str(), i)).collect();
         objects
             .iter()
             .filter(|o| o.visible)
             .filter_map(|o| {
                 let mesh = match o.shape {
-                    Shape::Model => DRAWN.len() + self.library.find(o.model.as_deref()?)?,
+                    Shape::Model => DRAWN.len() + *models.get(o.model.as_deref()?)?,
                     s => DRAWN.iter().position(|d| *d == s)?,
                 };
                 let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));

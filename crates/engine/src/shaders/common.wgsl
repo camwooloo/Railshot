@@ -112,10 +112,13 @@ fn sky(dir: vec3<f32>, disc: bool) -> vec3<f32> {
     let s = max(dot(dir, frame.sun_dir.xyz), 0.0) * frame.sun_dir.w;
     if (up > 0.0 && frame.sky_ground.w > 0.0) {
         // Stars sit in small cells of the sky, most of them faint.
-        let p = dir / max(max(abs(dir.x), abs(dir.y)), abs(dir.z)) * 90.0;
-        let cell = floor(p);
-        let r = hash2(cell.xy + cell.z * 57.0);
-        let d = length(fract(p) - 0.5);
+        let a = abs(dir);
+        var p = vec3(dir.xy / a.z, 3.0 + sign(dir.z));
+        if (a.x >= a.y && a.x >= a.z) { p = vec3(dir.yz / a.x, 13.0 + sign(dir.x)); }
+        else if (a.y >= a.z) { p = vec3(dir.xz / a.y, 23.0); }
+        let cell = floor(p.xy * 90.0);
+        let r = hash2(cell + p.z * 57.0);
+        let d = length(fract(p.xy * 90.0) - 0.5);
         c += vec3(0.9, 0.95, 1.1) * smoothstep(0.985, 1.0, r) * smoothstep(0.28, 0.0, d) * frame.sky_ground.w * smoothstep(0.0, 0.25, up);
     }
     var cover = 0.0;
