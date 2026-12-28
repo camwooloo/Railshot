@@ -1,53 +1,284 @@
-//! Sounds, made in code for now: footsteps and landing on stone.
+//! Plays sounds: the built-in ones, and files from the project's `sounds` folder.
 
-use crate::world::Sound;
-use kira::sound::static_sound::{StaticSoundData, StaticSoundSettings};
-use kira::{AudioManager, AudioManagerSettings, Decibels, DefaultBackend, Frame};
+use crate::sound::{RATE, SOUNDS, info, make};
+use crate::world::{How, Sound};
+use glam::Vec3;
+use kira::effect::reverb::{ReverbBuilder, ReverbHandle};
+use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle, StaticSoundSettings};
+use kira::track::{TrackBuilder, TrackHandle};
+use kira::{AudioManager, AudioManagerSettings, Decibels, Frame, Mix, Tween};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
-pub struct Audio {
-    manager: AudioManager<DefaultBackend>,
-    steps: Vec<StaticSoundData>,
-    land: StaticSoundData,
-    next: usize,
+pub const FILES: &[&str] = &["wav", "ogg", "mp3", "flac"];
+/// Bigger files would take too long to unpack and too much memory.
+const LARGEST: u64 = 60 << 20;
+/// The same sound can't start again sooner. Ten things that land together would only be loud.
+const APART: Duration = Duration::from_millis(28);
+
+/// Tests must not make a noise.
+#[cfg(test)]
+type Speakers = kira::backend::mock::MockBackend;
+#[cfg(not(test))]
+type Speakers = kira::DefaultBackend;
+
+type Shelf = Arc<Mutex<HashMap<String, Vec<StaticSoundData>>>>;
+
+struct Loop {
+    handle: StaticSoundHandle,
+    volume: f32,
+    /// Weather and wind are quieter under a roof.
+    outside: bool,
 }
 
-fn thud(seed: u32, seconds: f32, tone: f32, bright: f32) -> StaticSoundData {
-    const RATE: u32 = 48_000;
-    let (mut r, mut low, mut lower) = (seed | 1, 0.0f32, 0.0f32);
-    let count = (RATE as f32 * seconds) as usize;
-    let frames: Vec<Frame> = (0..count)
-        .map(|i| {
-            let t = i as f32 / RATE as f32;
-            r ^= r << 13;
-            r ^= r >> 17;
-            r ^= r << 5;
-            let noise = r as f32 / u32::MAX as f32 * 2.0 - 1.0;
-            low += (noise - low) * bright;
-            lower += (low - lower) * 0.06;
-            let body = (t * std::f32::consts::TAU * tone * (1.0 - t * 1.5)).sin() * (-t * 38.0).exp() * 0.55;
-            let grit = (low - lower) * (-t * 30.0).exp() * 0.9;
-            let v = (body + grit) * (t * 900.0).min(1.0) * ((seconds - t) * 60.0).min(1.0);
-            Frame::from_mono(v)
-        })
-        .collect();
-    StaticSoundData { sample_rate: RATE, frames: frames.into(), settings: StaticSoundSettings::default(), slice: None }
+pub struct Audio {
+    manager: AudioManager<Speakers>,
+    /// Sounds that happen in the world, with the echo of the place around the player.
+    place: TrackHandle,
+    reverb: ReverbHandle,
+    built_in: Shelf,
+    files: Shelf,
+    seen: HashMap<PathBuf, Option<SystemTime>>,
+    loops: HashMap<String, Loop>,
+    /// Loops that were asked for before their sound was ready.
+    waiting: Vec<Sound>,
+    last: HashMap<String, Instant>,
+    count: u32,
+    pub volume: f32,
+    ear: Vec3,
+    right: Vec3,
+    roof: bool,
+}
+
+fn settings() -> AudioManagerSettings<Speakers> {
+    #[allow(unused_mut)]
+    let mut s = AudioManagerSettings::<Speakers>::default();
+    #[cfg(test)]
+    {
+        s.backend_settings.sample_rate = RATE;
+    }
+    s
+}
+fn decibels(strength: f32) -> Decibels {
+    Decibels(20.0 * strength.max(0.0005).log10())
+}
+fn slowly(seconds: f32) -> Tween {
+    Tween { duration: Duration::from_secs_f32(seconds), ..Default::default() }
 }
 
 impl Audio {
     /// Returns nothing when the computer has no sound output. The game then runs silently.
     pub fn new() -> Option<Self> {
-        let manager = AudioManager::<DefaultBackend>::new(AudioManagerSettings::default()).ok()?;
-        let steps = (0..5).map(|i| thud(7919 * (i + 3), 0.16, 74.0 + 5.0 * i as f32, 0.20 + 0.03 * i as f32)).collect();
-        Some(Self { manager, steps, land: thud(4242, 0.3, 52.0, 0.16), next: 0 })
-    }
-    pub fn play(&mut self, sound: Sound) {
-        let (data, strength) = match sound {
-            Sound::Step(s) => {
-                self.next = (self.next + 2) % self.steps.len();
-                (&self.steps[self.next], s * 0.35)
+        let mut manager = AudioManager::<Speakers>::new(settings()).ok()?;
+        let mut track = TrackBuilder::new();
+        let reverb = track.add_effect(ReverbBuilder::new().feedback(0.72).damping(0.45).mix(Mix(0.04)));
+        let place = manager.add_sub_track(track).ok()?;
+        let built_in = Shelf::default();
+        let shelf = built_in.clone();
+        std::thread::spawn(move || {
+            for s in SOUNDS {
+                let versions = (0..s.versions).filter_map(|v| make(s.name, v)).map(|d| StaticSoundData {
+                    sample_rate: RATE,
+                    frames: d.into_iter().map(|[left, right]| Frame { left, right }).collect(),
+                    settings: StaticSoundSettings::default(),
+                    slice: None,
+                });
+                let versions = versions.collect();
+                if let Ok(mut shelf) = shelf.lock() {
+                    shelf.insert(s.name.into(), versions);
+                }
             }
-            Sound::Land(s) => (&self.land, s * 0.8),
+        });
+        Some(Self {
+            manager, place, reverb, built_in,
+            files: Shelf::default(),
+            seen: HashMap::new(),
+            loops: HashMap::new(),
+            waiting: vec![],
+            last: HashMap::new(),
+            count: 0,
+            volume: 1.0,
+            ear: Vec3::ZERO,
+            right: Vec3::X,
+            roof: false,
+        })
+    }
+
+    /// A game begins: read new files in the project's folder, and start in silence.
+    pub fn begin(&mut self, folder: &Path) {
+        self.stop_all();
+        let mut fresh = vec![];
+        for (name, path) in files(folder) {
+            let at = std::fs::metadata(&path).ok().filter(|m| m.len() <= LARGEST).and_then(|m| m.modified().ok());
+            if at.is_some() && self.seen.get(&path) != Some(&at) {
+                self.seen.insert(path.clone(), at);
+                fresh.push((name, path));
+            }
+        }
+        if fresh.is_empty() {
+            return;
+        }
+        let shelf = self.files.clone();
+        std::thread::spawn(move || {
+            for (name, path) in fresh {
+                match (StaticSoundData::from_file(&path), shelf.lock()) {
+                    (Ok(d), Ok(mut shelf)) => drop(shelf.insert(name, vec![d])),
+                    (Err(e), _) => eprintln!("{}: {e}", path.display()),
+                    _ => {}
+                }
+            }
+        });
+    }
+
+    pub fn stop_all(&mut self) {
+        self.waiting.clear();
+        for (_, mut l) in self.loops.drain() {
+            l.handle.stop(slowly(0.25));
+        }
+    }
+
+    /// Where the listener is, and what lies around: whether there is a roof, and how far the walls are.
+    pub fn listen(&mut self, ear: Vec3, right: Vec3) {
+        (self.ear, self.right) = (ear, right);
+        for s in std::mem::take(&mut self.waiting) {
+            self.play(s);
+        }
+    }
+    pub fn surroundings(&mut self, roof: bool, walls: f32) {
+        let size = (walls / 14.0).clamp(0.0, 1.0);
+        self.reverb.set_mix(Mix(if roof { 0.09 + 0.13 * size } else { 0.03 }), slowly(0.6));
+        self.reverb.set_feedback(if roof { 0.62 + 0.24 * size as f64 } else { 0.6 }, slowly(0.6));
+        if roof != self.roof {
+            self.roof = roof;
+            let whole = self.volume;
+            for l in self.loops.values_mut().filter(|l| l.outside) {
+                l.handle.set_volume(decibels(l.volume * whole * if roof { 0.3 } else { 1.0 }), slowly(0.8));
+            }
+        }
+    }
+
+    pub fn play(&mut self, s: Sound) {
+        if s.how == How::Stop {
+            if let Some(mut l) = self.loops.remove(&s.name) {
+                l.handle.stop(slowly(0.6));
+            }
+            return self.waiting.retain(|w| w.name != s.name);
+        }
+        let on = s.how == How::Loop;
+        if on && self.loops.contains_key(&s.name) {
+            return;
+        }
+        let (now, mut loud) = (Instant::now(), s.volume * self.volume);
+        let mut pan = 0.0;
+        if let Some(at) = s.at {
+            let to = at - self.ear;
+            let far = to.length();
+            loud /= 1.0 + (far / 7.0).powi(2);
+            pan = to.normalize_or_zero().dot(self.right) * 0.75 * (far / 2.0).min(1.0);
+        }
+        if loud < 0.004 || !on && self.last.get(&s.name).is_some_and(|t| now - *t < APART) {
+            return;
+        }
+        self.count = self.count.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let pick = (self.count >> 16) as usize;
+        let from = |shelf: &Shelf| shelf.lock().ok().and_then(|m| m.get(&s.name).filter(|v| !v.is_empty()).map(|v| v[pick % v.len()].clone()));
+        let Some(data) = from(&self.files).or_else(|| from(&self.built_in)) else {
+            if on && self.waiting.len() < 32 {
+                self.waiting.push(s);
+            }
+            return;
         };
-        let _ = self.manager.play(data.volume(Decibels(20.0 * strength.max(0.01).log10())));
+        // Sounds with several versions happen again and again, so no two of them are quite alike.
+        let vary = if info(&s.name).is_some_and(|i| i.versions > 1) { 1.0 + ((pick % 97) as f32 / 48.0 - 1.0) * 0.05 } else { 1.0 };
+        let outside = on && s.at.is_none() && matches!(&*s.name, "rain" | "wind" | "air" | "birds" | "night" | "city");
+        let hidden = if outside && self.roof { 0.3 } else { 1.0 };
+        let data = data.volume(decibels(loud * hidden)).playback_rate((s.pitch * vary) as f64).panning(pan);
+        let data = if on { data.loop_region(0.0..).fade_in_tween(slowly(0.8)) } else { data };
+        // What isn't in the world, such as buttons and music, has no echo.
+        let handle = if s.at.is_some() { self.place.play(data) } else { self.manager.play(data) };
+        match handle {
+            Ok(handle) if on => drop(self.loops.insert(s.name, Loop { handle, volume: s.volume, outside })),
+            _ => drop(self.last.insert(s.name, now)),
+        }
+    }
+}
+
+/// Sound files in a project's folder, by the name that scripts use.
+pub fn files(folder: &Path) -> Vec<(String, PathBuf)> {
+    let Ok(list) = std::fs::read_dir(folder) else { return vec![] };
+    let mut all: Vec<_> = list
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| FILES.iter().any(|f| e.eq_ignore_ascii_case(f))))
+        .filter_map(|p| Some((p.file_stem()?.to_str()?.to_string(), p)))
+        .collect();
+    all.sort();
+    all
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sound(name: &str, how: How) -> Sound {
+        Sound { name: name.into(), volume: 1.0, pitch: 1.0, at: None, how }
+    }
+    fn run(a: &mut Audio) {
+        let b = a.manager.backend_mut();
+        b.on_start_processing();
+        for _ in 0..8 {
+            b.process();
+        }
+    }
+
+    #[test]
+    fn sounds_play_loop_and_stop() {
+        let mut a = Audio::new().unwrap();
+        // Asked for before it is ready, a loop starts as soon as it is.
+        a.play(sound("water", How::Loop));
+        for _ in 0..400 {
+            if a.built_in.lock().unwrap().len() == SOUNDS.len() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        a.listen(Vec3::ZERO, Vec3::X);
+        assert!(a.loops.contains_key("water") && a.waiting.is_empty());
+        a.surroundings(true, 6.0);
+        a.play(Sound::once("step/stone", 1.0, Vec3::new(3.0, 0.0, 0.0)));
+        run(&mut a);
+        assert_eq!((a.manager.main_track().num_sounds(), a.place.num_sounds()), (1, 1));
+        // Too far away to be heard, and the same again too soon.
+        a.play(Sound::once("step/stone", 1.0, Vec3::new(3.0, 0.0, 0.0)));
+        a.play(Sound::once("coin", 1.0, Vec3::new(3000.0, 0.0, 0.0)));
+        a.play(sound("no such sound", How::Once));
+        run(&mut a);
+        assert_eq!(a.place.num_sounds(), 1);
+        a.play(sound("water", How::Stop));
+        assert!(a.loops.is_empty());
+    }
+
+    #[test]
+    fn a_projects_own_files_are_found() {
+        let folder = std::env::temp_dir().join(format!("railshot-sounds-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        // A tenth of a second of silence, 8000 numbers of one byte a second.
+        let mut f = b"RIFF\x44\x03\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x40\x1f\0\0\x01\0\x08\0data\x20\x03\0\0".to_vec();
+        f.extend([128u8; 800]);
+        std::fs::write(folder.join("horn.wav"), f).unwrap();
+        std::fs::write(folder.join("notes.txt"), "no sound").unwrap();
+        assert_eq!(files(&folder).len(), 1);
+        let mut a = Audio::new().unwrap();
+        a.begin(&folder);
+        for _ in 0..100 {
+            if !a.files.lock().unwrap().is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(a.files.lock().unwrap()["horn"][0].num_frames(), 800);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

@@ -2,7 +2,8 @@
 
 use crate::assets::Library;
 use crate::discord::Presence;
-use crate::player::{Input, Player};
+use crate::kit;
+use crate::player::{Input, Player, Pose};
 use crate::render::View;
 use crate::scene::{Material, Object, Rgb, Scene, Shape};
 use crate::script::{Log, Scripts};
@@ -40,6 +41,8 @@ impl Play {
     pub fn after(discord: Presence, scene: &Scene, library: Rc<Library>, folder: &Path) -> Self {
         let mut world = World::new(scene, library);
         world.discord = discord;
+        // The sounds folder is next to the scripts.
+        world.own_sounds = crate::audio::files(&folder.with_file_name("sounds")).into_iter().map(|f| f.0).collect();
         let player = Player::new(&mut world, scene);
         world.physics.step();
         let game = Rc::new(RefCell::new(Game { world, player, camera: None, log: Log::default() }));
@@ -133,7 +136,7 @@ impl Play {
             let d = (target - eye).normalize_or(Vec3::NEG_Z);
             let yaw = if d.x.abs() + d.z.abs() < 1e-4 { 0.0 } else { (-d.x).atan2(-d.z) };
             let rot = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(d.y.clamp(-1.0, 1.0).asin());
-            return View { eye, rot, fov: g.player.settings.fov.to_radians() };
+            return View { eye, rot: rot * g.player.shaking(t), fov: g.player.settings.fov.to_radians() };
         }
         g.player.view(&g.world, t)
     }
@@ -149,10 +152,93 @@ impl Play {
             b.visible = seen;
             poses.insert(b.id, (at, rot));
         } else if seen {
-            parts = figure(at, rot, g.player.settings.height, g.player.radius());
+            let s = &g.player.settings;
+            parts = person(at, rot, s.height, s.outfit, g.player.pose(t), &g.world.library).unwrap_or_else(|| figure(at, rot, s.height, g.player.radius()));
         }
         draw(&g.world.scene, &poses, &parts)
     }
+}
+
+/// The names of the models that the walking player is made of.
+pub fn person_parts(outfit: u32) -> impl Iterator<Item = String> {
+    kit::people::PARTS.iter().map(move |p| kit::model_name(p, outfit))
+}
+
+/// Somebody who walks, runs and jumps. Nothing when the parts aren't loaded.
+fn person(middle: Vec3, rot: Quat, height: f32, outfit: u32, p: Pose, library: &Library) -> Option<Vec<Object>> {
+    use kit::people::*;
+    use std::f32::consts::PI;
+    let k = height / 1.8;
+    let turn = Quat::from_rotation_x;
+    // Parts look towards +Z, and players walk towards -Z.
+    let ahead = rot * Quat::from_rotation_y(PI);
+    let ground = 1.0 - p.air;
+    let run = ((p.swing - 0.55) / 0.8).clamp(0.0, 1.0);
+    let go = p.swing.min(1.0) * ground;
+    // Thigh and knee of a leg. The knee only bends while the foot is off the ground.
+    let bend = |phase: f32| {
+        let lift = (phase + 0.55).cos().max(0.0);
+        let walk = (go * (0.42 + 0.33 * run) * phase.sin() + 0.1 * run * go, go * (0.62 + 0.95 * run) * lift + 0.12 * go);
+        (walk.0, walk.1)
+    };
+    let (mut left, mut right) = (bend(p.cycle), bend(p.cycle + PI));
+    // In the air one knee comes up, and before landing both legs reach down.
+    let (tuck, reach) = (p.air * (0.55 + 0.45 * p.rise), p.air * (0.5 - 0.5 * p.rise));
+    left = (left.0 + tuck * 1.05 + reach * 0.35, left.1 + tuck * 1.35 + reach * 0.45);
+    right = (right.0 - tuck * 0.15 + reach * 0.12, right.1 + tuck * 0.85 + reach * 0.5);
+    let crouch = (p.dip * 3.2).min(0.8);
+    left = (left.0 + crouch, left.1 + crouch * 2.0);
+    right = (right.0 + crouch, right.1 + crouch * 2.0);
+    // The hips are as high as the leg that stands lets them be, so feet never sink into the ground or float.
+    let long = |(hip, knee): (f32, f32)| THIGH * hip.cos() + SHIN * (hip - knee).cos();
+    let hop = go * run * 0.05 * (0.5 - 0.5 * (p.cycle * 2.0 + 0.6).cos());
+    let hips = long(left).max(long(right)) * ground + (THIGH + SHIN) * p.air + hop;
+    let drop = hips - (THIGH + SHIN);
+    let lean = turn(0.05 * go + 0.17 * run * go + crouch * 0.35 - 0.1 * p.air * p.rise);
+    let twist = Quat::from_rotation_y((0.1 + 0.08 * run) * go * p.cycle.sin());
+    // Everything above the hips turns around them.
+    let waist = Vec3::Y * HIP.y;
+    let above = lean * twist;
+    let chest = |at: Vec3| waist + Vec3::Y * drop + above * (at - waist);
+    let mut all = Vec::with_capacity(11);
+    let foot = middle - Vec3::Y * (height * 0.5);
+    let mut put = |part: usize, joint: Vec3, turned: Quat| -> Option<()> {
+        let name = kit::model_name(PARTS[part], outfit);
+        let m = &library.models[library.find(&name)?].1;
+        let r = ahead * turned;
+        let at = foot + ahead * (joint * k) + r * (m.centre * k);
+        let (y, x, z) = r.to_euler(glam::EulerRot::YXZ);
+        all.push(Object {
+            id: u32::MAX,
+            shape: Shape::Model,
+            model: Some(name),
+            material: Material::Plain,
+            position: at.to_array(),
+            rotation: [x, y, z].map(f32::to_degrees),
+            size: (m.size * k).to_array(),
+            ..Default::default()
+        });
+        Some(())
+    };
+    put(1, chest(Vec3::ZERO), above)?;
+    put(0, chest(NECK), lean.slerp(Quat::IDENTITY, 0.6) * Quat::from_rotation_y(p.head) * turn(-0.08 * run * go))?;
+    for (side, leg, phase) in [(1.0f32, left, p.cycle + PI), (-1.0, right, p.cycle)] {
+        let mirror = Vec3::new(side, 1.0, 1.0);
+        // Turning around X by a negative angle swings a hanging leg forwards.
+        let hip = Vec3::Y * drop + HIP * mirror;
+        let thigh = turn(-leg.0);
+        put(4, hip, thigh)?;
+        put(5, hip + thigh * Vec3::NEG_Y * THIGH, turn(leg.1 - leg.0))?;
+        // Arms swing against the legs, bent while running, and go up in the air.
+        let swing = go * (0.42 + 0.35 * run) * phase.sin();
+        let out = 0.1 + 0.06 * run * go + p.air * (0.75 + 0.45 * reach);
+        let upper = above * Quat::from_rotation_z(side * out) * turn(-swing - 0.25 * p.air + 0.12 * run * go);
+        let shoulder = chest(SHOULDER * mirror);
+        put(2, shoulder, upper)?;
+        let elbow = 0.18 + 0.2 * go + 1.15 * run * go + 0.55 * p.air + 0.25 * go * phase.sin().max(0.0);
+        put(3, shoulder + upper * Vec3::NEG_Y * UPPER_ARM, upper * turn(-elbow))?;
+    }
+    Some(all)
 }
 
 /// A plain figure for players without a model: a rounded body with something that shows the front.
@@ -226,6 +312,96 @@ mod tests {
         }
         run(&mut p, 1.0, Input { walk: Vec2::Y, ..Default::default() });
         assert!(feet(&p).y > 0.7, "climbed to {:?}", feet(&p));
+    }
+
+    /// How high the player gets with a jump, and with one more in the air when `again` is set.
+    fn height_of_jump(jumps: u32, let_go: bool, again: bool) -> f32 {
+        let mut scene = default_room();
+        scene.player.jumps = jumps;
+        let mut p = start(&scene);
+        run(&mut p, 0.3, Input::default());
+        p.update(STEP, Input { jump: true, ..Default::default() });
+        let mut top = 0.0f32;
+        for i in 0..150 {
+            p.update(STEP, Input { let_go: let_go && i > 5, jump: again && i == 38, ..Default::default() });
+            top = top.max(feet(&p).y);
+        }
+        top
+    }
+
+    #[test]
+    fn jumps_can_be_short_and_double() {
+        let (full, short) = (height_of_jump(1, false, false), height_of_jump(1, true, false));
+        assert!((1.0..1.2).contains(&full), "jumped {full} m");
+        assert!(short < full * 0.7 && short > 0.2, "a short jump went {short} m of {full} m");
+        assert!(height_of_jump(2, false, true) > full * 1.6, "the second jump did nothing");
+        assert!(height_of_jump(1, false, true) < full * 1.05, "jumped in the air without being allowed to");
+    }
+
+    #[test]
+    fn starts_and_stops_quickly() {
+        let mut p = start(&default_room());
+        run(&mut p, 0.3, Input::default());
+        run(&mut p, 0.2, Input { walk: Vec2::X, ..Default::default() });
+        assert!(p.game().player.speed() > 4.7, "only {} m/s after 0.2 s", p.game().player.speed());
+        let before = feet(&p);
+        run(&mut p, 0.3, Input::default());
+        assert!(p.game().player.speed() < 0.05 && feet(&p).distance(before) < 0.45, "slid {} m", feet(&p).distance(before));
+    }
+
+    #[test]
+    fn a_throw_keeps_its_speed_in_the_air() {
+        let mut p = start(&default_room());
+        run(&mut p, 0.3, Input::default());
+        p.game_mut().player.launch(Vec3::new(9.0, 5.0, 0.0));
+        run(&mut p, 0.25, Input::default());
+        assert!(p.game().player.speed() > 7.0, "slowed down to {}", p.game().player.speed());
+    }
+
+    #[test]
+    fn steps_landings_and_bumps_are_heard() {
+        let mut p = start(&default_room());
+        run(&mut p, 0.6, Input::default());
+        run(&mut p, 1.0, Input { walk: Vec2::X, ..Default::default() });
+        p.update(STEP, Input { jump: true, ..Default::default() });
+        run(&mut p, 1.2, Input::default());
+        let g = p.game();
+        let count = |start: &str| g.world.sounds.iter().filter(|s| s.name.starts_with(start)).count();
+        assert!((2..=5).contains(&count("step/")), "{:?}", g.world.heard);
+        assert_eq!((count("jump"), count("land/")), (1, 1), "{:?}", g.world.heard);
+        for s in &g.world.sounds {
+            assert!(crate::sound::info(&s.name).is_some(), "there is no sound {}", s.name);
+        }
+    }
+
+    #[test]
+    fn falling_things_are_heard_and_then_quiet() {
+        let mut scene = default_room();
+        let ball = Object { shape: Shape::Sphere, material: Material::Steel, dynamic: true, position: [0.0, 2.5, 0.0], size: [0.4; 3], ..Default::default() };
+        scene.add(ball);
+        let mut p = start(&scene);
+        run(&mut p, 5.0, Input::default());
+        let heard = p.game().world.sounds.iter().filter(|s| s.name == "hit/metal").count();
+        assert!((1..12).contains(&heard), "{heard} bumps");
+        p.game_mut().world.sounds.clear();
+        run(&mut p, 2.0, Input::default());
+        assert!(p.game().world.sounds.is_empty(), "something at rest makes a noise: {:?}", p.game().world.sounds);
+    }
+
+    #[test]
+    fn cameras_come_to_rest_on_the_player() {
+        for kind in PlayerKind::ALL {
+            let mut scene = default_room();
+            scene.player.kind = kind;
+            let mut p = start(&scene);
+            run(&mut p, 1.0, Input { walk: Vec2::X, run: true, ..Default::default() });
+            p.game_mut().player.shake(1.0);
+            run(&mut p, 4.0, Input::default());
+            let moving = p.view();
+            p.game_mut().player.settings.camera_motion = 0.0;
+            let still = p.view();
+            assert!(moving.eye.distance(still.eye) < 0.02 && moving.rot.angle_between(still.rot) < 0.01, "{kind:?}: {:?} {:?}", moving.eye, still.eye);
+        }
     }
 
     #[test]

@@ -19,6 +19,7 @@ mod remote;
 mod render;
 mod scene;
 mod script;
+mod sound;
 mod surface;
 mod surround;
 mod tray;

@@ -9,6 +9,7 @@ use std::f32::consts::{PI, TAU};
 
 mod city;
 mod nature;
+pub mod people;
 mod places;
 mod village;
 
@@ -33,7 +34,7 @@ pub struct Block {
 }
 
 pub fn all() -> impl Iterator<Item = &'static Block> {
-    [village::BLOCKS, nature::BLOCKS, city::BLOCKS, places::BLOCKS].into_iter().flatten()
+    [village::BLOCKS, nature::BLOCKS, city::BLOCKS, people::BLOCKS, places::BLOCKS].into_iter().flatten()
 }
 pub fn find(name: &str) -> Option<&'static Block> {
     all().find(|b| b.name == name)
@@ -48,7 +49,7 @@ pub fn make(name: &str) -> Result<Model, String> {
     let (block, variant) = rest.split_once('/').unwrap_or((rest, "1"));
     let variant = variant.parse().ok().filter(|v| (1..=MAX_VARIANT).contains(v)).ok_or_else(|| format!("'{name}': the variant must be a number from 1 to {MAX_VARIANT}"))?;
     let block = find(block).ok_or_else(|| {
-        let names: Vec<&str> = all().map(|b| b.name).collect();
+        let names: Vec<&str> = all().filter(|b| !b.theme.is_empty()).map(|b| b.name).collect();
         format!("there is no building block called '{block}'. There are: {}", names.join(", "))
     })?;
     let seed = block.name.bytes().fold(variant.wrapping_mul(0x9e37_79b9), |h, c| (h ^ c as u32).wrapping_mul(0x0100_0193));
@@ -138,13 +139,23 @@ impl Maker {
         self.m = old;
     }
 
+    /// Stretch or flatten what is built inside.
+    pub fn scaled(&mut self, pos: Vec3, by: Vec3, f: impl FnOnce(&mut Self)) {
+        let old = self.m;
+        self.m = old * Mat4::from_scale_rotation_translation(by, Quat::IDENTITY, pos);
+        f(self);
+        self.m = old;
+    }
+
     // Solids
 
     pub fn tri(&mut self, p: [Vec3; 3], n: [Vec3; 3]) {
         let m = self.m;
+        // Normals of flattened things turn the other way.
+        let turn = glam::Mat3::from_mat4(m).inverse().transpose();
         self.tris.push(Tri {
             pos: p.map(|p| m.transform_point3(p)),
-            normal: n.map(|n| m.transform_vector3(n).normalize_or_zero()),
+            normal: n.map(|n| (turn * n).normalize_or_zero()),
             part: self.part,
             grain: m.transform_vector3(self.grain),
         });
@@ -444,7 +455,7 @@ mod tests {
                 assert!(m.size.max_element() < 80.0, "{} is {}", b.name, m.size);
                 assert!(m.mesh.indices.len() / 3 < 60_000, "{} has {} triangles", b.name, m.mesh.indices.len() / 3);
                 let low = m.centre.y - m.size.y * 0.5;
-                assert!((-3.0..0.3).contains(&low), "{} starts at {low}", b.name);
+                assert!(b.theme.is_empty() || (-3.0..0.3).contains(&low), "{} starts at {low}", b.name);
             }
         }
         assert!(make("kit/nothing/1").is_err() && make("kit/barrel/0").is_err() && make("kit/../x").is_err());

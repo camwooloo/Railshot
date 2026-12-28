@@ -3,6 +3,7 @@
 use crate::Args;
 use crate::assets::Reading;
 use crate::audio::Audio;
+use crate::world::{How, PLAYER, Sound};
 use crate::doc::{self, Doc};
 use crate::editor::{self, Action, Editor, Facts};
 use crate::perf::{Perf, Stats};
@@ -42,6 +43,8 @@ const BENCH_FOV: f32 = 72.0;
 /// Moving things are drawn in a new place at most this often, which is more than any screen shows.
 const FOLLOW_EVERY: Duration = Duration::from_micros(1500);
 const LOOK_FOR_NEW_SCRIPTS: Duration = Duration::from_millis(500);
+/// How often the size of the place around the player is looked at, for its echo.
+const LISTEN_AROUND: Duration = Duration::from_millis(400);
 /// Time for the graphics card to reach full speed before a benchmark counts.
 const WARM_UP: f32 = 1.5;
 
@@ -160,6 +163,7 @@ struct Engine {
     pointer: Vec2,
     last_follow: Instant,
     last_script_check: Instant,
+    last_listen: Instant,
     captured: bool,
     focused: bool,
     seen: (u64, u64),
@@ -212,6 +216,7 @@ impl Engine {
             pointer: Vec2::splat(0.5),
             last_follow: now,
             last_script_check: now,
+            last_listen: now,
             captured: false,
             focused: !args.no_focus && !args.background,
             seen: (0, 0),
@@ -265,6 +270,10 @@ impl Engine {
             self.audio = None;
         } else if !self.mute {
             self.audio = Audio::new();
+            if let (Some(a), Some(_)) = (&mut self.audio, &self.play) {
+                a.begin(&self.doc.sounds());
+            }
+            self.start_ambience();
         }
         self.renderer.set_offscreen(hidden);
         self.after_switch();
@@ -272,15 +281,42 @@ impl Engine {
 
     fn start_play(&mut self) {
         self.doc.commit();
+        self.need_person();
         // The next scene of a running game goes on with the same group of players.
         let before = self.play.take().map(|p| std::mem::take(&mut p.game_mut().world.discord)).unwrap_or_default();
         self.play = Some(Play::after(before, &self.doc.scene, self.doc.library.clone(), &self.doc.scripts()));
+        if let Some(a) = &mut self.audio {
+            a.begin(&self.doc.sounds());
+        }
+        self.start_ambience();
         self.seen.1 = 0;
         self.editor.flying = false;
         self.after_switch();
     }
+    /// Load the walking figure where the player can be seen.
+    fn need_person(&mut self) {
+        let p = &self.doc.scene.player;
+        if matches!(p.kind, PlayerKind::FirstPerson | PlayerKind::None) || p.body.is_some() {
+            return;
+        }
+        for name in crate::play::person_parts(p.outfit) {
+            if std::rc::Rc::make_mut(&mut self.doc.library).need(Path::new(""), &name).unwrap_or(false) {
+                self.doc.assets_revision += 1;
+            }
+        }
+    }
+    fn start_ambience(&mut self) {
+        let (Some(_), Some(p)) = (&self.audio, &self.play) else { return };
+        let w = &mut p.game_mut().world;
+        if let Some((name, volume)) = crate::world::ambience(&w.scene) {
+            w.sounds.push(Sound { name, volume, pitch: 1.0, at: None, how: How::Loop });
+        }
+    }
     fn stop_play(&mut self) {
         self.play = None;
+        if let Some(a) = &mut self.audio {
+            a.stop_all();
+        }
         self.seen.1 = 0;
         if let Some(w) = self.walk.take() {
             let _ = w.reply.send(Err("playing was stopped".into()));
@@ -471,6 +507,7 @@ impl Engine {
             ),
             run: self.shift(),
             jump: std::mem::take(&mut self.jump),
+            let_go: !self.keys.contains(&KeyCode::Space),
         };
         if let Some(w) = &mut self.walk {
             input = w.input;
@@ -567,10 +604,21 @@ impl Engine {
             let w = &mut p.game_mut().world;
             (std::mem::take(&mut w.sounds), w.next_scene.take(), std::mem::take(&mut w.texts_changed))
         };
-        for s in sounds {
-            if let Some(a) = &mut self.audio {
-                a.play(s);
+        if let Some(a) = &mut self.audio {
+            let view = p.view();
+            {
+                let g = p.game();
+                let ear = if g.player.exists() && g.camera.is_none() { g.player.feet() + Vec3::Y * g.player.settings.height * 0.9 } else { view.eye };
+                a.volume = g.world.scene.sound.volume;
+                a.listen(ear, view.rot * Vec3::X);
+                if now - self.last_listen > LISTEN_AROUND {
+                    self.last_listen = now;
+                    let far = |d: Vec3| g.world.ray(ear, d, 40.0, |who| who == PLAYER).map_or(40.0, |h| h.distance);
+                    let walls = [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z].map(far).iter().sum::<f32>() / 4.0;
+                    a.surroundings(far(Vec3::Y) < 40.0, walls);
+                }
             }
+            sounds.into_iter().for_each(|s| a.play(s));
         }
         if words {
             self.last_hud = None;
@@ -599,13 +647,14 @@ impl Engine {
     fn log(&self, count: usize) -> Value {
         let Some(p) = &self.play else { return json!({}) };
         let g = p.game();
-        if g.log.lines.is_empty() && p.scripts().is_none() {
+        if g.log.lines.is_empty() && p.scripts().is_none() && g.world.heard.is_empty() {
             return json!({});
         }
         let skip = g.log.lines.len().saturating_sub(count);
         let lines: Vec<String> = g.log.lines.iter().skip(skip).map(|(t, l)| format!("{t:.2}s {l}")).collect();
         let texts: serde_json::Map<String, Value> = g.world.texts.iter().map(|(k, t)| (k.clone(), json!(t.text))).collect();
-        json!({ "log": lines, "script_errors": g.log.errors, "texts_on_screen": texts })
+        json!({ "log": lines, "script_errors": g.log.errors, "texts_on_screen": texts,
+            "last_sounds": g.world.heard.iter().map(|(t, n)| format!("{t:.2}s {n}")).collect::<Vec<_>>() })
     }
 
     fn view(&self) -> View {
@@ -620,6 +669,9 @@ impl Engine {
 
     /// Bring the graphics card up to date with the scene.
     fn sync(&mut self) {
+        if self.play.is_some() && self.seen.1 != self.doc.revision {
+            self.need_person();
+        }
         if self.seen.0 != self.doc.assets_revision || self.renderer.pictures_wanted {
             self.seen = (self.doc.assets_revision, 0);
             let models: Vec<_> = self.doc.library.models.iter().map(|m| &m.1).collect();
@@ -905,6 +957,7 @@ impl Engine {
                     walk: Vec2::new(n("right").unwrap_or(0.0), n("forward").unwrap_or(0.0)).clamp_length_max(1.0),
                     run: r.args["run"] == true,
                     jump: r.args["jump"] == true,
+                    let_go: false,
                 };
                 let left = n("seconds").unwrap_or(1.0).clamp(0.0, 30.0);
                 self.walk = Some(Walk { input, left, keys, reply: r.reply });
@@ -1084,7 +1137,7 @@ impl Engine {
                     "note": "Discord is only told while a person plays in the open window",
                 }))
             }
-            "script_guide" => Ok(json!({ "guide": script::GUIDE })),
+            "script_guide" => Ok(json!({ "guide": script::guide() })),
             "read_script" => {
                 let file = script::path(&self.doc.scripts(), text("name")?)?;
                 let source = std::fs::read_to_string(&file).map_err(|_| format!("there is no script scripts/{}.luau", args["name"].as_str().unwrap_or("")))?;

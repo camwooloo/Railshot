@@ -117,6 +117,10 @@ impl Doc {
     pub fn scripts(&self) -> PathBuf {
         self.root.join("scripts")
     }
+    /// The project's own sound files.
+    pub fn sounds(&self) -> PathBuf {
+        self.root.join("sounds")
+    }
     pub fn script_files(&self) -> Vec<String> {
         self.names("scripts", &["luau"])
     }
@@ -697,11 +701,17 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
                 scene.objects.clear();
                 scene.scripts.clear();
                 scene.player = Default::default();
+                scene.sound = Default::default();
             }
             if !op["player"].is_null() {
                 let Value::Object(mut fields) = json!(scene.player) else { return Err("internal error".into()) };
                 merge(&mut fields, op["player"].as_object().ok_or("'player' must be a set of fields")?);
                 scene.player = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("player field: {e}"))?;
+            }
+            if !op["sound"].is_null() {
+                let Value::Object(mut fields) = json!(scene.sound) else { return Err("internal error".into()) };
+                merge(&mut fields, op["sound"].as_object().ok_or("'sound' must be a set of fields")?);
+                scene.sound = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("sound field: {e}"))?;
             }
             if !op["scripts"].is_null() {
                 scene.scripts = serde_json::from_value(op["scripts"].clone()).map_err(|e| format!("scripts: {e}"))?;

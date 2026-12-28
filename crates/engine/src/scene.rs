@@ -319,7 +319,15 @@ pub struct PlayerSettings {
     pub camera_tilt: f32,
     /// Vertical field of view in degrees.
     pub fov: f32,
-    /// The id of the object that shows the player when they can be seen. A plain figure if left out.
+    /// How many times in a row the player can jump. 2 is a double jump.
+    pub jumps: u32,
+    /// How much the player can steer in the air. 1 is as much as on the ground.
+    pub air_control: f32,
+    /// Bobbing, dipping on landing, leaning and widening the view when running, from 0 (perfectly still) to 2.
+    pub camera_motion: f32,
+    /// What the built-in walking figure wears, from 1 to 8.
+    pub outfit: u32,
+    /// The id of an object that shows the player instead of the walking figure.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<u32>,
 }
@@ -336,8 +344,32 @@ impl Default for PlayerSettings {
             camera_distance: 4.5,
             camera_tilt: 60.0,
             fov: 72.0,
+            jumps: 1,
+            air_control: 0.35,
+            camera_motion: 1.0,
+            outfit: 1,
             body: None,
         }
+    }
+}
+
+/// Sounds that a scene makes by itself.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SoundSettings {
+    /// Of everything together, from 0 to 2.
+    pub volume: f32,
+    /// Steps, jumps and landings of the player, by what they stand on.
+    pub movement: bool,
+    /// Loose objects that fall or bump into something.
+    pub impacts: bool,
+    /// What can always be heard: the name of an endless sound, "auto" for one that fits the weather, or "none".
+    pub ambience: String,
+}
+
+impl Default for SoundSettings {
+    fn default() -> Self {
+        Self { volume: 1.0, movement: true, impacts: true, ambience: "auto".into() }
     }
 }
 
@@ -354,6 +386,8 @@ pub struct Scene {
     pub spawn_yaw: f32,
     #[serde(skip_serializing_if = "usual")]
     pub player: PlayerSettings,
+    #[serde(skip_serializing_if = "usual")]
+    pub sound: SoundSettings,
     /// Scripts that run for the whole scene, not for one object.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub scripts: Vec<String>,
@@ -368,6 +402,7 @@ impl Default for Scene {
             spawn: [0.0, 0.05, 0.0],
             spawn_yaw: 0.0,
             player: PlayerSettings::default(),
+            sound: SoundSettings::default(),
             scripts: vec![],
             environment: Environment::default(),
             objects: vec![],
@@ -435,6 +470,13 @@ impl Scene {
         within("camera_distance", p.camera_distance, 0.5, 500.0)?;
         within("camera_tilt", p.camera_tilt, 10.0, 90.0)?;
         within("fov", p.fov, 10.0, 130.0)?;
+        within("jumps", p.jumps as f32, 0.0, 100.0)?;
+        within("outfit", p.outfit as f32, 1.0, crate::kit::MAX_VARIANT as f32)?;
+        within("air_control", p.air_control, 0.0, 1.0)?;
+        within("camera_motion", p.camera_motion, 0.0, 2.0)?;
+        if !(0.0..=2.0).contains(&self.sound.volume) {
+            return Err("the sound's volume must be from 0 to 2".into());
+        }
         for s in &self.scripts {
             plain_name(s)?;
         }

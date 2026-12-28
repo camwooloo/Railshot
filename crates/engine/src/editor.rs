@@ -978,6 +978,11 @@ fn player_settings(ui: &mut egui::Ui, doc: &mut Doc) {
             number("Walks", &mut p.walk_speed, 0.0, 200.0, " m/s");
             number("Runs", &mut p.run_speed, 0.0, 200.0, " m/s");
             number("Jumps", &mut p.jump_height, 0.0, 100.0, " m");
+            let mut jumps = p.jumps as f32;
+            number("Jumps in a row", &mut jumps, 0.0, 100.0, "");
+            p.jumps = jumps.round() as u32;
+            number("Steers in the air", &mut p.air_control, 0.0, 1.0, "");
+            number("Camera motion", &mut p.camera_motion, 0.0, 2.0, "");
             number("Height", &mut p.height, 0.2, 20.0, " m");
         }
         if !matches!(p.kind, PlayerKind::None | PlayerKind::FirstPerson) {
