@@ -79,10 +79,11 @@ Done:
 6. **DLSS**, as an optional part. NVIDIA's own files can't be in this repository, so it is added on your own computer.
    It stays cleaner in motion than our own upscaling, but costs more time than it saves in scenes as light as these.
 7. **First showcase:** a landing bay whose parts all come from 3D Builds, with glowing parts and worn edges in imported designs.
+8. **Imported characters that move:** skeletons and animations from GLB and FBX files, bent on the graphics card, that fit
+   themselves to how a character is moved.
 
 Next:
 
-8. **Imported characters that move:** play the animations that come with a model.
 9. **Big scenes:** skip what is hidden behind other things, simpler models far away, compressed pictures, loading in pieces.
 10. **Living worlds:** moving parts from 3D Builds joints, simple AI, effects, menus from Design.
 11. **Full examples:** a fast first-person shooter, then a small game of another kind.

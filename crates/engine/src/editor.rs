@@ -261,7 +261,16 @@ impl Editor {
             })
         } else {
             let name = free(doc.model_files());
-            doc.import_model(&name, source, Default::default()).map(|about| {
+            // A file with nothing but movements is for the character that is selected.
+            let character = doc.selected.and_then(|id| doc.scene.get(id)).filter(|o| doc.library.rig(o).is_some()).and_then(|o| o.model.clone());
+            let first = doc.import_model(&name, source, Default::default());
+            if let (Err(_), Some(model)) = (&first, character)
+                && let Ok(about) = doc.import_animations(&model, source, None)
+            {
+                let added: Vec<&str> = about["added"].as_array().into_iter().flatten().filter_map(|n| n.as_str()).collect();
+                return format!("{model} can do this now: {}", added.join(", "));
+            }
+            first.map(|about| {
                 let mut actions = vec![];
                 self.add_model(doc, name.clone(), &mut actions);
                 doc.commit();
@@ -899,6 +908,17 @@ fn inspector(ui: &mut egui::Ui, doc: &mut Doc) {
                         if ui.selectable_label(o.surface.as_ref() == Some(&m), &m).clicked() {
                             o.surface = Some(m);
                         }
+                    }
+                });
+                ui.end_row();
+            }
+            if let Some(r) = doc.library.rig(&o) {
+                ui.label("Animation").on_hover_text("To add more, drop animation files for the same skeleton on this window");
+                egui::ComboBox::from_id_salt("animation").selected_text(o.animation.as_deref().unwrap_or("By itself")).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut o.animation, None, "By itself").on_hover_text("Stands, walks, runs and jumps as it is moved");
+                    ui.selectable_value(&mut o.animation, Some("none".into()), "None");
+                    for name in r.names() {
+                        ui.selectable_value(&mut o.animation, Some(name.into()), name);
                     }
                 });
                 ui.end_row();

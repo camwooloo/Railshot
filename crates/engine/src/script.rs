@@ -61,6 +61,14 @@ OBJECTS  `self` is the object the script belongs to (nil in a scene script).
   o:move_to(v)  place it there at once. Setting o.position moves it smoothly, and carries a player who stands on it
   o:push(v)     a push in kg m/s, for loose objects    o:look_at(v)    o:destroy()
 
+ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by how they are moved and by the names of
+  their animations (list_models shows them). So move them with o.position, turn them with o:look_at, and that is enough.
+  o:animate("Wave")     plays one to its end over that, and returns its seconds. For attacks, greetings and hits.
+                        o:animate("Death", {hold=true}) stays in the last pose, {speed=1.5} plays it faster
+  o.animation = "Sit"   plays one again and again until it is nil again. "none" keeps still
+  o:rest()              ends what o:animate has started.   o.playing is the name of what plays now, o.animations a list
+  To show the player as such a character, give the player's `body` setting the id of the object.
+
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
          player.exists, player.data. Compare with other == player.
 INPUT    input.down("w") held now, input.pressed("space") since the last step, input.pointer() returns two vectors:
@@ -219,6 +227,11 @@ impl Handle {
     fn place(&self, pos: Vec3, rot: glam::Quat, jump: bool) {
         self.game.borrow_mut().world.set_pose(self.id, pos, rot, jump);
     }
+    fn mover<R>(&self, f: impl FnOnce(&mut crate::world::Mover) -> R) -> mlua::Result<R> {
+        let w = &mut self.game.borrow_mut().world;
+        let i = w.at(self.id).ok_or_else(|| self.gone())?;
+        w.things[i].mover.as_deref_mut().map(f).ok_or_else(|| lua_error("this object has no animations. Only imported models with a skeleton have some"))
+    }
     fn body<R>(&self, f: impl FnOnce(&mut rapier3d::prelude::RigidBody) -> R) -> mlua::Result<R> {
         let w = &mut self.game.borrow_mut().world;
         let i = w.at(self.id).ok_or_else(|| self.gone())?;
@@ -272,6 +285,15 @@ impl UserData for Handle {
             h.game.borrow_mut().world.remake(h.id);
             Ok(())
         });
+        f.add_field_method_get("animation", |_, h| h.read(|o| o.animation.clone()));
+        f.add_field_method_set("animation", |_, h, v: Option<String>| {
+            if let Some(name) = v.as_deref().filter(|n| *n != "none") {
+                h.mover(|m| m.rig.find(name).map(drop).ok_or_else(|| crate::rig::no_such(&m.rig, name)))?.map_err(lua_error)?;
+            }
+            h.write(|o| o.animation = v)
+        });
+        f.add_field_method_get("animations", |_, h| Ok(h.mover(|m| m.rig.clips.iter().map(|c| c.name.clone()).collect::<Vec<_>>()).unwrap_or_default()));
+        f.add_field_method_get("playing", |_, h| h.mover(|m| m.motion.playing(&m.rig).map(str::to_string)));
         f.add_field_method_get("visible", |_, h| h.read(|o| o.visible));
         f.add_field_method_set("visible", |_, h, v: bool| h.write(|o| o.visible = v));
         f.add_field_method_get("solid", |_, h| h.read(|o| o.solid));
@@ -317,9 +339,21 @@ impl UserData for Handle {
             let (pos, _) = h.pose()?;
             let d = (from_lua(v)? - pos).normalize_or(Vec3::NEG_Z);
             let yaw = (-d.x).atan2(-d.z);
+            // Characters stay upright, and look towards +Z in their files.
+            if h.mover(|_| ()).is_ok() {
+                h.place(pos, glam::Quat::from_rotation_y(yaw + std::f32::consts::PI), false);
+                return Ok(());
+            }
             h.place(pos, glam::Quat::from_rotation_y(yaw) * glam::Quat::from_rotation_x(d.y.clamp(-1.0, 1.0).asin()), false);
             Ok(())
         });
+        m.add_method("animate", |_, h, (name, how): (String, Option<Table>)| {
+            let speed = how.as_ref().and_then(|t| t.get::<Option<f32>>("speed").transpose()).transpose()?.unwrap_or(1.0);
+            let hold = how.as_ref().and_then(|t| t.get::<Option<bool>>("hold").transpose()).transpose()?.unwrap_or(false);
+            let speed = finite(speed)?;
+            h.mover(|m| m.motion.play(&m.rig, &name, speed, hold))?.map_err(lua_error)
+        });
+        m.add_method("rest", |_, h, ()| h.mover(|m| m.motion.stop()));
         m.add_method("destroy", |_, h, ()| {
             h.game.borrow_mut().world.destroy(h.id);
             Ok(())
@@ -1017,6 +1051,45 @@ mod tests {
     }
     fn with(name: &str, script: &str, o: Object) -> Object {
         Object { name: name.into(), script: Some(script.into()), ..o }
+    }
+
+    /// A model that stands, walks and runs, as the player and as somebody whom a script moves.
+    #[test]
+    fn characters_move_by_themselves_and_as_told() {
+        let mut library = crate::assets::Library::default();
+        library.models.push(("pole".into(), crate::rig::tests::model()));
+        let who = |name: &str| Object { name: name.into(), shape: Shape::Model, model: Some("pole".into()), size: [0.5, 2.0, 0.5], solid: false, ..Default::default() };
+        let mut scene = Scene::default();
+        scene.add(Object { position: [0.0, -0.5, 0.0], size: [80.0, 1.0, 80.0], ..Default::default() });
+        let hero = scene.add(who("Hero"));
+        scene.add(Object { position: [5.0, 1.0, 5.0], ..who("Guard") });
+        scene.player.body = Some(hero);
+        scene.player.kind = crate::scene::PlayerKind::ThirdPerson;
+        let mut play = Play::new(&scene, Rc::new(library), &PathBuf::from("no-scripts"));
+        let go = |p: &mut Play, seconds: f32, input: Input| (0..(seconds / STEP) as usize).for_each(|_| p.update(STEP * 1.0001, input));
+        let playing = |p: &mut Play, name: &str| p.run(&format!("return find('{name}').playing")).unwrap().to_string();
+        go(&mut play, 1.0, Input::default());
+        assert!(playing(&mut play, "Hero").contains("Idle") && playing(&mut play, "Guard").contains("Idle"));
+        assert!(play.take_moved(), "breathing has to be drawn");
+        go(&mut play, 1.0, Input { walk: Vec2::Y, ..Default::default() });
+        let hero_plays = playing(&mut play, "Hero");
+        assert!(hero_plays.contains("Walk") || hero_plays.contains("Run"), "{hero_plays}");
+        assert!(playing(&mut play, "Guard").contains("Idle"));
+        play.draw(|_, _, figures, _| assert!(figures.len() == 2 && figures.values().all(|f| f.len() == 2)));
+
+        play.run("every(1/120, function() local g = find('Guard') g.position += vec(0, 0, 2/120) end)").unwrap();
+        go(&mut play, 1.0, Input::default());
+        assert!(playing(&mut play, "Guard").contains("Walk"), "{}", playing(&mut play, "Guard"));
+        let told = play.run("local g = find('Guard') return table.concat({tostring(g:animate('attack')), #g.animations, g.playing, tostring((pcall(function() g:animate('Dance') end)))}, ' ')").unwrap().to_string();
+        assert!(told.contains("0.5") && told.contains('4') && told.contains("Attack") && told.contains("false"), "{told}");
+        go(&mut play, 1.0, Input::default());
+        assert!(playing(&mut play, "Guard").contains("Walk"), "the attack is over");
+        play.run("find('Guard').animation = 'Attack'").unwrap();
+        go(&mut play, 1.0, Input::default());
+        assert!(playing(&mut play, "Guard").contains("Attack"), "again and again");
+        // It looks along +Z, so turning towards something in that direction is no turn.
+        let turn = play.run("local g = find('Guard') g:look_at(g.position + vec(0, 3, 9)) return g.rotation.y").unwrap();
+        assert!(turn.to_string().trim_matches('"').parse::<f32>().is_ok_and(|v| v.abs() < 0.01 || (v.abs() - 360.0).abs() < 0.01), "{turn}");
     }
 
     #[test]

@@ -2,6 +2,7 @@
 
 use crate::import;
 use crate::mesh::{Mesh, Vertex, tangent_for};
+use crate::rig::Rig;
 use crate::scene::{Material, Rgb};
 use crate::surface::{Surface, files_in, picture_sets, tidy_name};
 use base64::Engine as _;
@@ -9,6 +10,7 @@ use glam::{Mat4, Vec3};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// More than this is refused, so that one wrong file can't stall the engine.
 pub const MAX_TRIANGLES: usize = 4_000_000;
@@ -27,6 +29,8 @@ pub struct Model {
     pub centre: Vec3,
     /// Lamps of a building block, measured from its origin on the ground.
     pub lamps: Vec<crate::kit::Lamp>,
+    /// Its bones and animations, if it can move.
+    pub rig: Option<Arc<Rig>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -348,26 +352,31 @@ impl Model {
                 mesh.indices.push(index);
             }
         }
-        Ok(Self { mesh, size, parts, surfaces: vec![], centre, lamps: vec![] })
+        Ok(Self { mesh, size, parts, surfaces: vec![], centre, lamps: vec![], rig: None })
     }
 
     /// Write the engine's own copy of a model with pictures: a folder with the shape and its materials.
     fn save(&self, folder: &Path) -> Result<(), String> {
         let show = |e: std::io::Error| format!("the model could not be saved: {e}");
         std::fs::create_dir_all(folder).map_err(show)?;
-        let names: Vec<String> = self.surfaces.iter().enumerate().map(|(i, s)| format!("{i}-{}", tidy_name(&s.info.about))).collect();
+        let names = self.surface_folders();
         let result: Vec<Result<(), String>> = std::thread::scope(|t| {
             let all: Vec<_> = self.surfaces.iter().zip(&names).map(|(s, n)| t.spawn(move || s.save(&folder.join(n)))).collect();
             all.into_iter().map(|h| h.join().unwrap_or(Err("the model could not be saved".into()))).collect()
         });
         result.into_iter().collect::<Result<(), _>>()?;
+        self.save_shape(&folder.join(OWN_FILE))
+    }
+
+    fn save_shape(&self, file: &Path) -> Result<(), String> {
         let head = Head {
             size: self.size.to_array(),
             parts: self.parts.clone(),
             groups: self.mesh.groups.clone(),
-            surfaces: names,
+            surfaces: self.surface_folders(),
             vertices: self.mesh.vertices.len(),
             indices: self.mesh.indices.len(),
+            rig: self.rig.as_ref().map(|r| r.head()),
         };
         let head = serde_json::to_vec(&head).map_err(|e| e.to_string())?;
         let mut out = MAGIC.to_vec();
@@ -375,7 +384,14 @@ impl Model {
         out.extend(head);
         out.extend_from_slice(bytemuck::cast_slice(&self.mesh.vertices));
         out.extend_from_slice(bytemuck::cast_slice(&self.mesh.indices));
-        std::fs::write(folder.join(OWN_FILE), out).map_err(show)
+        if let Some(r) = &self.rig {
+            out.extend(r.bytes());
+        }
+        std::fs::write(file, out).map_err(|e| format!("the model could not be saved: {e}"))
+    }
+
+    fn surface_folders(&self) -> Vec<String> {
+        self.surfaces.iter().enumerate().map(|(i, s)| format!("{i}-{}", tidy_name(&s.info.about))).collect()
     }
 
     fn open(folder: &Path) -> Result<Self, String> {
@@ -384,12 +400,17 @@ impl Model {
         let rest = bytes.strip_prefix(MAGIC).ok_or_else(damaged)?;
         let (length, rest) = rest.split_first_chunk::<4>().ok_or_else(damaged)?;
         let (head, rest) = rest.split_at_checked(u32::from_le_bytes(*length) as usize).ok_or_else(damaged)?;
-        let head: Head = serde_json::from_slice(head).map_err(|_| damaged())?;
+        let mut head: Head = serde_json::from_slice(head).map_err(|_| damaged())?;
         let vertices = head.vertices.checked_mul(size_of::<Vertex>()).ok_or_else(damaged)?;
-        let (vertices, indices) = rest.split_at_checked(vertices).ok_or_else(damaged)?;
-        if Some(indices.len()) != head.indices.checked_mul(4) || head.indices > MAX_TRIANGLES * 3 {
+        let (vertices, rest) = rest.split_at_checked(vertices).ok_or_else(damaged)?;
+        let (indices, rest) = rest.split_at_checked(head.indices.checked_mul(4).ok_or_else(damaged)?).ok_or_else(damaged)?;
+        if head.indices > MAX_TRIANGLES * 3 || head.rig.is_none() && !rest.is_empty() {
             return Err(damaged());
         }
+        let rig = match head.rig.take() {
+            Some(h) => Some(Arc::new(Rig::read(h, rest, head.vertices).ok_or_else(damaged)?)),
+            None => None,
+        };
         let mesh = Mesh { vertices: bytemuck::pod_collect_to_vec(vertices), indices: bytemuck::pod_collect_to_vec(indices), groups: head.groups };
         let groups_fit = mesh.groups.iter().all(|(r, s)| r.start <= r.end && r.end as usize <= mesh.indices.len() && *s < head.surfaces.len());
         if !groups_fit || mesh.indices.iter().any(|i| *i as usize >= mesh.vertices.len()) {
@@ -402,7 +423,7 @@ impl Model {
             let all: Vec<_> = head.surfaces.iter().map(|n| t.spawn(move || Surface::load(&folder.join(n)))).collect();
             all.into_iter().map(|h| h.join().unwrap_or(Err("a material could not be read".into()))).collect()
         });
-        Ok(Self { mesh, size: head.size.into(), parts: head.parts, surfaces: surfaces.into_iter().collect::<Result<_, _>>()?, centre: Vec3::ZERO, lamps: vec![] })
+        Ok(Self { mesh, size: head.size.into(), parts: head.parts, surfaces: surfaces.into_iter().collect::<Result<_, _>>()?, centre: Vec3::ZERO, lamps: vec![], rig })
     }
 }
 
@@ -417,6 +438,8 @@ struct Head {
     surfaces: Vec<String>,
     vertices: usize,
     indices: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rig: Option<crate::rig::Head>,
 }
 
 /// How to read a file from another program.
@@ -451,6 +474,13 @@ pub fn plain_name(name: &str) -> Result<&str, String> {
 }
 
 impl Library {
+    /// The bones of the model that an object shows.
+    pub fn rig(&self, o: &crate::scene::Object) -> Option<&Arc<Rig>> {
+        if o.shape != crate::scene::Shape::Model {
+            return None;
+        }
+        self.models[self.find(o.model.as_deref()?)?].1.rig.as_ref()
+    }
     pub fn find(&self, name: &str) -> Option<usize> {
         self.models.iter().position(|(n, _)| n == name)
     }
@@ -525,6 +555,39 @@ impl Library {
             None => self.models.push((name.into(), model)),
         }
         Ok(notes)
+    }
+
+    /// Give an imported model the animations of another file whose bones have the same names.
+    pub fn import_motion(&mut self, folder: &Path, name: &str, source: &Path, call: Option<&str>) -> Result<Vec<String>, String> {
+        let model = self.find(name).map(|i| &mut self.models[i].1).ok_or_else(|| format!("there is no model called '{name}'"))?;
+        let old = model.rig.clone().ok_or_else(|| format!("'{name}' has no skeleton, so it can't take over animations"))?;
+        if std::fs::metadata(source).map_err(|e| format!("{}: {e}", source.display()))?.len() > MAX_FILE {
+            return Err("the file is larger than 600 MB".into());
+        }
+        let raw = import::read_motion(source)?;
+        let mut rig = (*old).clone();
+        let mut added = vec![];
+        for (i, c) in raw.clips.iter().enumerate() {
+            let (mut c, fit) = rig.adopt(&raw.bones, &raw.rest, c);
+            if fit < 3 && fit < old.bones.len() {
+                return Err(format!("only {fit} bones of this file have the same names as those of '{name}', so its animations don't fit"));
+            }
+            if let Some(call) = call.map(str::trim).filter(|c| !c.is_empty()) {
+                c.name = if i == 0 { call.into() } else { format!("{call} {}", i + 1) };
+            }
+            added.push(c.name.clone());
+            rig.add(c);
+        }
+        rig.measure(&import::corners(&model.mesh), model.size);
+        let before = model.rig.replace(Arc::new(rig));
+        let own = folder.join(plain_name(name)?);
+        let fresh = own.join("model.new");
+        let saved = model.save_shape(&fresh).and_then(|_| std::fs::rename(&fresh, own.join(OWN_FILE)).map_err(|e| format!("the model could not be saved: {e}")));
+        if let Err(e) = saved {
+            model.rig = before;
+            return Err(e);
+        }
+        Ok(added)
     }
 
     pub fn find_surface(&self, name: &str) -> Option<usize> {

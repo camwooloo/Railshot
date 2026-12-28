@@ -42,6 +42,8 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
+| `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
+| `figures.rs`, `shaders/pose.wgsl` | Bends characters on the graphics card, only when their pose changes |
 | `app.rs` | Window, input, benchmark, answers to AI tools |
 | `tray.rs` | The system tray icon, for when AI tools use the engine without a window |
 | `remote.rs` | The local control link that the MCP server uses |
@@ -59,6 +61,13 @@ For a look, read `list_graphics_styles`, start from the closest style and change
 For game rules, read `script_guide` first.
 The engine then runs without a window or sound, so it never interrupts the person at the computer. They can open
 it from its system tray icon. Never start it from the command line for your own checks without `--background`.
+
+## Characters
+
+`import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the
+same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, jump and fall play by themselves.
+Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.
+Characters look towards +Z in their files. Changing faces (morph targets) are not supported yet.
 
 ## Rules for speed
 

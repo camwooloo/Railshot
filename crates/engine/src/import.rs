@@ -4,9 +4,10 @@
 
 use crate::assets::{MAX_TRIANGLES, Model, PartInfo};
 use crate::mesh::{Mesh, Vertex};
+use crate::rig::{Bone, Clip, LONGEST, Place, RATE, Raw, Rig, Share};
 use crate::scene::{Material, Rgb};
 use crate::surface::{Channel, PictureSet, Recipe, files_in, open_picture, picture_sets};
-use glam::{Mat4, Vec2, Vec3};
+use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use image::RgbaImage;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -29,7 +30,42 @@ struct Piece {
     /// Direction of the picture's right side, and whether it is mirrored.
     tangent: Vec<(Vec3, bool)>,
     indices: Vec<u32>,
+    /// Which joints move each corner, in files with a skeleton or animations.
+    shares: Vec<Share>,
 }
+
+impl Piece {
+    /// Many files share one list of corners between all materials. Only keep those that this one needs.
+    fn keep_used(&mut self) {
+        let mut place = vec![u32::MAX; self.pos.len()];
+        let mut used = vec![];
+        for i in &mut self.indices {
+            let p = &mut place[*i as usize];
+            if *p == u32::MAX {
+                *p = used.len() as u32;
+                used.push(*i as usize);
+            }
+            *i = *p;
+        }
+        fn only<T: Copy>(all: &mut Vec<T>, used: &[usize], count: usize) {
+            // Lists of another length are worked out anew later.
+            *all = if all.len() == count { used.iter().map(|i| all[*i]).collect() } else { vec![] };
+        }
+        let count = self.pos.len();
+        only(&mut self.pos, &used, count);
+        only(&mut self.normal, &used, count);
+        only(&mut self.uv, &used, count);
+        only(&mut self.tangent, &used, count);
+        only(&mut self.shares, &used, count);
+    }
+}
+
+/// What one file holds.
+type Parts = (Vec<Piece>, Vec<Recipe>, Raw);
+
+/// More bones and longer animations than any character has.
+const MOST_BONES: usize = 1024;
+const MOST_PLACES: usize = 6_000_000;
 
 pub struct Import {
     pub model: Model,
@@ -41,12 +77,69 @@ pub struct Import {
 pub fn read(path: &Path, scale: f32, normals_down: bool) -> Result<Import, String> {
     let ending = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
     let mut notes = vec![];
-    let (pieces, recipes) = match ending.as_str() {
+    let (pieces, recipes, mut raw) = match ending.as_str() {
         "glb" | "gltf" => read_gltf(path, &mut notes)?,
         _ => read_fbx(path, normals_down, &mut notes)?,
     };
-    let (model, recipes) = build(pieces, recipes, scale)?;
+    raw.tidy(&stem(path));
+    let (model, recipes) = build(pieces, recipes, raw, scale)?;
+    if let Some(r) = &model.rig {
+        notes.push(match r.names()[..] {
+            [] => "the model has a skeleton but no animations. Add some from other files with the same bones".into(),
+            ref names => format!("animations: {}", names.join(", ")),
+        });
+    }
     Ok(Import { model, recipes, notes })
+}
+
+/// Only the skeleton and the animations of a file, which needs no shape for this.
+pub fn read_motion(path: &Path) -> Result<Raw, String> {
+    let ending = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let mut raw = match ending.as_str() {
+        "glb" | "gltf" => read_gltf(path, &mut vec![])?.2,
+        "fbx" => read_fbx(path, false, &mut vec![])?.2,
+        _ => return Err("animations come from GLB, glTF or FBX files".into()),
+    };
+    raw.tidy(&stem(path));
+    if raw.clips.is_empty() { Err("there is no animation in this file".into()) } else { Ok(raw) }
+}
+
+fn stem(path: &Path) -> String {
+    path.file_stem().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+/// How many poses to keep of an animation, and the time of each.
+fn moments(seconds: f32) -> Vec<f32> {
+    let last = (seconds * RATE).ceil().max(1.0) as usize;
+    (0..=last).map(|i| seconds * i as f32 / last as f32).collect()
+}
+
+/// The value between two keys.
+fn between(times: &[f32], values: &[Vec4], way: gltf::animation::Interpolation, turn: bool, t: f32) -> Option<Vec4> {
+    use gltf::animation::Interpolation as I;
+    let cubic = way == I::CubicSpline;
+    let value = |i: usize| values.get(if cubic { i * 3 + 1 } else { i }).copied();
+    let next = times.partition_point(|k| *k <= t);
+    if next == 0 || next == times.len() {
+        return value(next.saturating_sub(1));
+    }
+    let (a, mut b) = (value(next - 1)?, value(next)?);
+    let long = times[next] - times[next - 1];
+    let k = if long > 0.0 { (t - times[next - 1]) / long } else { 1.0 };
+    Some(match way {
+        I::Step => a,
+        I::Linear => {
+            if turn && a.dot(b) < 0.0 {
+                b = -b;
+            }
+            a.lerp(b, k)
+        }
+        I::CubicSpline => {
+            let (out, into) = (*values.get((next - 1) * 3 + 2)? * long, *values.get(next * 3)? * long);
+            let (k2, k3) = (k * k, k * k * k);
+            a * (2.0 * k3 - 3.0 * k2 + 1.0) + out * (k3 - 2.0 * k2 + k) + b * (3.0 * k2 - 2.0 * k3) + into * (k3 - k2)
+        }
+    })
 }
 
 /// Lower levels of detail and shapes for collisions lie on top of the real one in many files.
@@ -56,7 +149,7 @@ fn is_extra(name: &str) -> bool {
     ["UCX_", "UBX_", "USP_", "UCP_"].iter().any(|p| n.starts_with(p)) || lod.is_some_and(|c| ('1'..='9').contains(&c))
 }
 
-fn read_gltf(path: &Path, notes: &mut Vec<String>) -> Result<(Vec<Piece>, Vec<Recipe>), String> {
+fn read_gltf(path: &Path, notes: &mut Vec<String>) -> Result<Parts, String> {
     let (doc, buffers, images) = gltf::import(path).map_err(|e| match e {
         gltf::Error::Validation(_) => format!("this file needs something the engine can't read, such as Draco compression ({e}). Export it without compression"),
         e => e.to_string(),
@@ -129,19 +222,55 @@ fn read_gltf(path: &Path, notes: &mut Vec<String>) -> Result<(Vec<Piece>, Vec<Re
         recipes.push(r);
     }
     let mut pieces = vec![];
-    let mut skinned = false;
     let scene = doc.default_scene().or_else(|| doc.scenes().next()).ok_or("the file has no scene")?;
-    let mut open: Vec<(gltf::Node, Mat4)> = scene.nodes().map(|n| (n, Mat4::IDENTITY)).collect();
-    let mut plain = None;
-    while let Some((node, above)) = open.pop() {
+    // Every node is a bone, because each of them can be moved.
+    let mut raw = Raw::default();
+    let mut bone_of: HashMap<usize, usize> = HashMap::new();
+    let mut nodes = vec![];
+    let mut open: Vec<(gltf::Node, Option<u16>, Mat4, bool)> = scene.nodes().map(|n| (n, None, Mat4::IDENTITY, false)).collect();
+    while let Some((node, parent, above, extra)) = open.pop() {
         let name = node.name().unwrap_or("part").to_string();
-        if is_extra(&name) {
+        let extra = extra || is_extra(&name);
+        let m = above * Mat4::from_cols_array_2d(&node.transform().matrix());
+        let bone = raw.bones.len();
+        bone_of.insert(node.index(), bone);
+        let (at, turn, size) = node.transform().decomposed();
+        raw.rest.push(Place::new(at.into(), Quat::from_array(turn).normalize(), size.into()));
+        raw.bones.push(Bone { name: name.clone(), parent });
+        open.extend(node.children().map(|c| (c, Some(bone.min(u16::MAX as usize) as u16), m, extra)));
+        if !extra {
+            nodes.push((node, name, bone, m));
+        }
+    }
+    let has_skin = nodes.iter().any(|n| n.0.skin().is_some());
+    let moves = doc.animations().next().is_some();
+    let rigged = (has_skin || moves) && raw.bones.len() <= MOST_BONES;
+    if (has_skin || moves) && !rigged {
+        notes.push(format!("the file has {} moving parts, more than the {MOST_BONES} that can be animated, so the model stands still", raw.bones.len()));
+    }
+    let world = raw.globals();
+    let mut plain = None;
+    for (node, name, bone, m) in nodes {
+        let Some(mesh) = node.mesh() else { continue };
+        // A shape with a skin is placed by its bones, and not by where its node is.
+        let skin = node.skin().and_then(|s| {
+            let from: Vec<Mat4> = s.reader(|b| buffers.get(b.index()).map(|d| &d.0[..])).read_inverse_bind_matrices()
+                .map_or(vec![], |i| i.map(|m| Mat4::from_cols_array_2d(&m)).collect());
+            let all: Option<Vec<(usize, Mat4)>> = s.joints().enumerate()
+                .map(|(i, j)| Some((*bone_of.get(&j.index())?, from.get(i).copied().unwrap_or(Mat4::IDENTITY)))).collect();
+            all.filter(|a| !a.is_empty())
+        });
+        let m = skin.as_ref().map_or(m, |s| world[s[0].0] * s[0].1);
+        let back = m.inverse();
+        let mut joints = vec![];
+        if rigged && back.is_finite() {
+            joints = match &skin {
+                Some(s) => s.iter().map(|(b, from)| raw.joint(*b, *from * back)).collect(),
+                None => vec![raw.joint(bone, back)],
+            };
+        } else if rigged {
             continue;
         }
-        let m = above * Mat4::from_cols_array_2d(&node.transform().matrix());
-        open.extend(node.children().map(|c| (c, m)));
-        skinned |= node.skin().is_some();
-        let Some(mesh) = node.mesh() else { continue };
         for p in mesh.primitives() {
             if p.mode() != gltf::mesh::Mode::Triangles {
                 continue;
@@ -149,6 +278,18 @@ fn read_gltf(path: &Path, notes: &mut Vec<String>) -> Result<(Vec<Piece>, Vec<Re
             let reader = p.reader(|b| buffers.get(b.index()).map(|d| &d.0[..]));
             let Some(pos) = reader.read_positions() else { continue };
             let pos: Vec<Vec3> = pos.map(|v| m.transform_point3(v.into())).collect();
+            let shares: Vec<Share> = if joints.is_empty() {
+                vec![]
+            } else {
+                let mut all: Vec<Vec<(u16, f32)>> = vec![vec![]; pos.len()];
+                for set in (0..4).take_while(|_| skin.is_some()) {
+                    let (Some(j), Some(w)) = (reader.read_joints(set), reader.read_weights(set)) else { break };
+                    for ((to, j), w) in all.iter_mut().zip(j.into_u16()).zip(w.into_f32()) {
+                        to.extend(j.iter().zip(w).filter_map(|(j, w)| Some((*joints.get(*j as usize)?, w))));
+                    }
+                }
+                all.into_iter().map(|a| if a.iter().any(|w| w.1 > 0.0) { Share::new(a) } else { Share::new(vec![(joints[0], 1.0)]) }).collect()
+            };
             let nm = m.inverse().transpose();
             let material = p.material().index().unwrap_or_else(|| {
                 *plain.get_or_insert_with(|| {
@@ -184,26 +325,86 @@ fn read_gltf(path: &Path, notes: &mut Vec<String>) -> Result<(Vec<Piece>, Vec<Re
                 pos,
                 uv,
                 indices,
+                shares,
             });
         }
     }
-    if skinned || doc.animations().next().is_some() {
-        notes.push("the model has animations. It is imported standing still, because animated models are not supported yet".into());
+    if rigged {
+        raw.skin = has_skin;
+        gltf_clips(&doc, &buffers, &bone_of, &mut raw, notes);
+    } else {
+        raw = Raw::default();
     }
-    Ok((pieces, recipes))
+    Ok((pieces, recipes, raw))
+}
+
+fn gltf_clips(doc: &gltf::Document, buffers: &[gltf::buffer::Data], bone_of: &HashMap<usize, usize>, raw: &mut Raw, notes: &mut Vec<String>) {
+    use gltf::animation::util::ReadOutputs as O;
+    let (mut faces, mut total) = (false, 0);
+    for a in doc.animations() {
+        let mut tracks = vec![];
+        for c in a.channels() {
+            let reader = c.reader(|b| buffers.get(b.index()).map(|d| &d.0[..]));
+            let (Some(times), Some(values)) = (reader.read_inputs(), reader.read_outputs()) else { continue };
+            let times: Vec<f32> = times.collect();
+            let (kind, values): (u8, Vec<Vec4>) = match values {
+                O::Translations(v) => (0, v.map(|v| Vec3::from(v).extend(0.0)).collect()),
+                O::Rotations(v) => (1, v.into_f32().map(Vec4::from).collect()),
+                O::Scales(v) => (2, v.map(|v| Vec3::from(v).extend(0.0)).collect()),
+                O::MorphTargetWeights(_) => {
+                    faces = true;
+                    continue;
+                }
+            };
+            if let Some(bone) = bone_of.get(&c.target().node().index()).filter(|_| !times.is_empty()) {
+                tracks.push((*bone, kind, times, values, c.sampler().interpolation()));
+            }
+        }
+        let start = tracks.iter().map(|t| t.2[0]).fold(f32::INFINITY, f32::min);
+        let end = tracks.iter().filter_map(|t| t.2.last()).copied().fold(0.0, f32::max);
+        let seconds = (end - start).min(LONGEST);
+        if !(seconds > 0.01) {
+            continue;
+        }
+        let times = moments(seconds);
+        total += times.len() * raw.bones.len();
+        if total > MOST_PLACES {
+            notes.push("there are more animations than fit, so the last ones are left out".into());
+            break;
+        }
+        let mut places = Vec::with_capacity(times.len() * raw.bones.len());
+        for t in times {
+            let from = places.len();
+            places.extend_from_slice(&raw.rest);
+            for (bone, kind, keys, values, way) in &tracks {
+                let Some(v) = between(keys, values, *way, *kind == 1, start + t).filter(|v| v.is_finite()) else { continue };
+                let p: &mut Place = &mut places[from + bone];
+                match kind {
+                    0 => p.at = v.truncate(),
+                    1 => p.turn = v.normalize_or(Vec4::W).to_array(),
+                    _ => p.size = v.truncate(),
+                }
+            }
+        }
+        raw.clips.push(Clip { name: a.name().unwrap_or("").into(), seconds, speed: 0.0, places });
+    }
+    if faces {
+        notes.push("the animation of faces and other changing shapes is not supported yet. Bones are".into());
+    }
 }
 
 fn wide(bytes: &[u8]) -> Option<Vec<u16>> {
     Some(bytes.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect())
 }
 
-fn read_fbx(path: &Path, normals_down: bool, notes: &mut Vec<String>) -> Result<(Vec<Piece>, Vec<Recipe>), String> {
+fn read_fbx(path: &Path, normals_down: bool, notes: &mut Vec<String>) -> Result<Parts, String> {
     let name = path.to_str().ok_or("the path has letters that can't be read")?;
     let scene = ufbx::load_file(name, ufbx::LoadOpts {
         target_axes: ufbx::CoordinateAxes::right_handed_y_up(),
         target_unit_meters: 1.0,
         obj_search_mtl_by_filename: true,
         ignore_animation: false,
+        inherit_mode_handling: ufbx::InheritModeHandling::HelperNodes,
         generate_missing_normals: true,
         load_external_files: true,
         ignore_missing_external_files: true,
@@ -295,7 +496,44 @@ fn read_fbx(path: &Path, normals_down: bool, notes: &mut Vec<String>) -> Result<
 
     let mut pieces = vec![];
     let mut plain = None;
-    let mut moving = false;
+    let whole = |m: &ufbx::Matrix| {
+        let c = [m.m00, m.m10, m.m20, 0.0, m.m01, m.m11, m.m21, 0.0, m.m02, m.m12, m.m22, 0.0, m.m03, m.m13, m.m23, 1.0];
+        Mat4::from_cols_array(&c.map(|v| v as f32))
+    };
+    let place = |t: ufbx::Transform| {
+        let (a, r, s) = (t.translation, t.rotation, t.scale);
+        let turn = Quat::from_xyzw(r.x as f32, r.y as f32, r.z as f32, r.w as f32).normalize();
+        Place::new(Vec3::new(a.x as f32, a.y as f32, a.z as f32), turn, Vec3::new(s.x as f32, s.y as f32, s.z as f32))
+    };
+    let has_skin = scene.nodes.iter().any(|n| n.mesh.as_ref().is_some_and(|m| m.skin_deformers.len() > 0));
+    let many = scene.nodes.len();
+    let mut raw = Raw::default();
+    let animated = scene.anim_stacks.iter().any(|s| s.time_end > s.time_begin);
+    let rigged = (has_skin || animated) && many <= MOST_BONES;
+    raw.skin = has_skin;
+    if rigged {
+        for n in &scene.nodes {
+            raw.bones.push(Bone { name: n.element.name.to_string(), parent: n.parent.as_ref().map(|p| p.element.typed_id as u16) });
+            raw.rest.push(place(ufbx::Transform { translation: n.local_transform.translation, rotation: n.local_transform.rotation, scale: n.local_transform.scale }));
+        }
+        let mut total = 0;
+        for s in &scene.anim_stacks {
+            let seconds = ((s.time_end - s.time_begin) as f32).min(LONGEST);
+            if !(seconds > 0.01) {
+                continue;
+            }
+            let times = moments(seconds);
+            total += times.len() * many;
+            if total > MOST_PLACES {
+                notes.push("there are more animations than fit, so the last ones are left out".into());
+                break;
+            }
+            let places = times.iter().flat_map(|t| scene.nodes.iter().map(|n| place(ufbx::evaluate_transform(&s.anim, n, s.time_begin + *t as f64)))).collect();
+            raw.clips.push(Clip { name: s.element.name.to_string(), seconds, speed: 0.0, places });
+        }
+    } else if has_skin || animated {
+        notes.push(format!("the file has {many} moving parts, more than the {MOST_BONES} that can be animated, so the model stands still"));
+    }
     for node in &scene.nodes {
         let Some(mesh) = &node.mesh else { continue };
         let mut above = node.parent.as_ref();
@@ -307,8 +545,29 @@ fn read_fbx(path: &Path, normals_down: bool, notes: &mut Vec<String>) -> Result<
         if extra || !node.visible {
             continue;
         }
-        moving |= mesh.skin_deformers.len() > 0;
-        let m = &node.geometry_to_world;
+        // A shape with a skin is placed by its bones, and not by where its node is.
+        let skin = mesh.skin_deformers.iter().next().filter(|_| rigged);
+        let first = skin.and_then(|s| s.clusters.iter().find_map(|c| Some(ufbx::matrix_mul(&c.bone_node.as_ref()?.node_to_world, &c.geometry_to_bone))));
+        let m = first.as_ref().unwrap_or(&node.geometry_to_world);
+        let back = whole(m).inverse();
+        if rigged && !back.is_finite() {
+            continue;
+        }
+        let own = if rigged { raw.joint(node.element.typed_id as usize, whole(&node.node_to_world).inverse()) } else { 0 };
+        let joints: Vec<Option<u16>> = skin.map_or(vec![], |s| {
+            s.clusters.iter().map(|c| Some(raw.joint(c.bone_node.as_ref()?.element.typed_id as usize, whole(&c.geometry_to_bone) * back))).collect()
+        });
+        let share = |corner: usize| {
+            let all = skin.and_then(|s| {
+                let v = s.vertices.as_ref().get(corner)?;
+                let from = v.weight_begin as usize;
+                let list = s.weights.as_ref().get(from..from + v.num_weights as usize)?;
+                Some(list.iter().filter_map(|w| Some(((*joints.get(w.cluster_index as usize)?)?, w.weight as f32))).collect::<Vec<_>>())
+            });
+            // Corners without a bone go along with the first one, so that they stay with the body.
+            let usual = joints.iter().flatten().next().copied().unwrap_or(own);
+            Share::new(all.filter(|a| a.iter().any(|w| w.1 > 0.0)).unwrap_or(vec![(usual, 1.0)]))
+        };
         let nm = ufbx::matrix_for_normals(m);
         let flipped = ufbx::matrix_determinant(m) < 0.0;
         let v3 = |v: ufbx::Vec3| Vec3::new(v.x as f32, v.y as f32, v.z as f32);
@@ -337,6 +596,9 @@ fn read_fbx(path: &Path, normals_down: bool, notes: &mut Vec<String>) -> Result<
                         ];
                         let index = *seen.entry(key).or_insert_with(|| {
                             piece.pos.push(v3(ufbx::transform_position(m, mesh.vertex_position[i])));
+                            if rigged {
+                                piece.shares.push(share(key[0] as usize));
+                            }
                             if mesh.vertex_normal.exists {
                                 piece.normal.push(v3(ufbx::transform_direction(&nm, mesh.vertex_normal[i])).normalize_or_zero());
                             }
@@ -353,14 +615,11 @@ fn read_fbx(path: &Path, normals_down: bool, notes: &mut Vec<String>) -> Result<
             pieces.push(piece);
         }
     }
-    if moving {
-        notes.push("the model has a skeleton. It is imported standing still, because animated models are not supported yet".into());
-    }
-    Ok((pieces, recipes))
+    Ok((pieces, recipes, raw))
 }
 
 /// Put all pieces into one mesh that fits a cube of one metre, like the basic shapes.
-fn build(mut pieces: Vec<Piece>, recipes: Vec<Recipe>, scale: f32) -> Result<(Model, Vec<Recipe>), String> {
+fn build(mut pieces: Vec<Piece>, recipes: Vec<Recipe>, raw: Raw, scale: f32) -> Result<(Model, Vec<Recipe>), String> {
     pieces.retain(|p| p.indices.len() > 2);
     if pieces.iter().map(|p| p.indices.len() / 3).sum::<usize>() > MAX_TRIANGLES {
         return Err("the model has more than 4 million triangles".into());
@@ -373,6 +632,7 @@ fn build(mut pieces: Vec<Piece>, recipes: Vec<Recipe>, scale: f32) -> Result<(Mo
         for v in &mut p.pos {
             *v *= scale;
         }
+        p.keep_used();
     }
     let points = || pieces.iter().flat_map(|p| p.indices.iter().map(|i| p.pos[*i as usize]));
     let low = points().fold(Vec3::INFINITY, Vec3::min);
@@ -391,10 +651,12 @@ fn build(mut pieces: Vec<Piece>, recipes: Vec<Recipe>, scale: f32) -> Result<(Mo
     used.sort();
     used.dedup();
     let mut mesh = Mesh::default();
+    let mut shares = vec![];
     let mut parts: Vec<PartInfo> = vec![];
     pieces.sort_by_key(|p| p.material);
     for p in &mut pieces {
         fill(p);
+        shares.append(&mut p.shares);
         let material = used.iter().position(|u| *u == p.material).unwrap_or(0) as u32;
         let from = mesh.indices.len() as u32;
         let start = mesh.vertices.len() as u32;
@@ -442,7 +704,16 @@ fn build(mut pieces: Vec<Piece>, recipes: Vec<Recipe>, scale: f32) -> Result<(Mo
         });
     }
     let recipes = used.iter().map(|u| recipes[*u].clone()).collect();
-    Ok((Model { mesh, size, parts, surfaces: vec![], centre: Vec3::ZERO, lamps: vec![] }, recipes))
+    let rig = ((raw.skin || !raw.clips.is_empty()) && !raw.joints.is_empty() && shares.len() == mesh.vertices.len()).then(|| {
+        let mut rig = Rig::new(raw, Mat4::from_translation(-centre) * Mat4::from_scale(Vec3::splat(scale)), shares);
+        rig.measure(&corners(&mesh), size);
+        Arc::new(rig)
+    });
+    Ok((Model { mesh, size, parts, surfaces: vec![], centre: Vec3::ZERO, lamps: vec![], rig }, recipes))
+}
+
+pub fn corners(mesh: &Mesh) -> Vec<Vec3> {
+    mesh.vertices.iter().map(|v| v.pos.into()).collect()
 }
 
 /// Work out normals and the direction of the picture where the file leaves them out.
@@ -553,6 +824,86 @@ mod tests {
         let s = i.recipes[0].cook();
         assert!(s.color.is_none() && s.info.metal == 1.0 && (s.info.roughness - 0.3).abs() < 1e-6);
         assert_ne!(i.model.mesh.vertices[0].part & PART_NO_UV, 0);
+        let _ = std::fs::remove_dir_all(f);
+    }
+
+    /// The strip is two metres high, and its upper half bends to the left around its middle.
+    fn check_bend(i: &Import, way: &str) {
+        let (m, r) = (&i.model, i.model.rig.as_ref().expect(way));
+        assert!((m.size - Vec3::new(0.2, 2.0, 0.005)).length() < 1e-3, "{way}: {:?}", m.size);
+        assert_eq!(r.names(), ["Bend"], "{way}");
+        let c = &r.clips[0];
+        assert!((c.seconds - 1.0).abs() < 1e-3, "{way}: {}", c.seconds);
+        let n = r.bones.len();
+        let at = |pose: &[Place], corner: usize| r.moved(&r.figure(pose), corner, Vec3::from(m.mesh.vertices[corner].pos) * m.size) + Vec3::Y;
+        for corner in 0..4 {
+            let rest = Vec3::from(m.mesh.vertices[corner].pos) * m.size + Vec3::Y;
+            for still in [&r.rest[..], &c.places[..n]] {
+                assert!(at(still, corner).distance(rest) < 1e-3, "{way}: {rest} went to {}", at(still, corner));
+            }
+            let bent = at(&c.places[c.places.len() - n..], corner);
+            let expected = if rest.y > 1.0 { Vec3::new(-1.0, 1.0 + rest.x, 0.0) } else { rest };
+            assert!(bent.distance(expected) < 1e-3, "{way}: {rest} went to {bent}, not {expected}");
+        }
+        assert!(r.reach.x > 4.9, "{way}: bent, it reaches further: {}", r.reach);
+    }
+
+    #[test]
+    fn reads_skeletons_and_their_animations() {
+        let f = folder("bend");
+        std::fs::write(f.join("bend.fbx"), include_str!("../tests/bend.fbx")).unwrap();
+        let fbx = read(&f.join("bend.fbx"), 1.0, false).unwrap();
+        check_bend(&fbx, "fbx");
+
+        // The same in a glTF, where a node above the bones makes everything half as large.
+        let mut b: Vec<u8> = vec![];
+        let mut views = vec![];
+        let mut put = |bytes: &[u8]| {
+            views.push(serde_json::json!({"buffer": 0, "byteOffset": b.len(), "byteLength": bytes.len()}));
+            b.extend(bytes);
+        };
+        put(bytemuck::cast_slice(&[[-0.1f32, 0., 0.], [0.1, 0., 0.], [0.1, 2., 0.], [-0.1, 2., 0.]]));
+        put(bytemuck::cast_slice(&[0u16, 1, 2, 0, 2, 3]));
+        put(&[[0u8, 0, 0, 0], [0, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0]].concat());
+        put(bytemuck::cast_slice(&[[1f32, 0., 0., 0.]; 4]));
+        let twice = Mat4::from_scale(Vec3::splat(2.0));
+        put(bytemuck::cast_slice(&[twice.to_cols_array(), (Mat4::from_translation(Vec3::Y * -2.0) * twice).to_cols_array()]));
+        put(bytemuck::cast_slice(&[0.5f32, 1.5]));
+        put(bytemuck::cast_slice(&[[0f32, 0., 0., 1.], [0., 0., 0.5f32.sqrt(), 0.5f32.sqrt()]]));
+        std::fs::write(f.join("b.bin"), &b).unwrap();
+        let text = serde_json::json!({
+            "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0, 3]}],
+            "nodes": [{"name": "Rig", "scale": [0.5, 0.5, 0.5], "children": [1]}, {"name": "Hips", "children": [2]}, {"name": "Spine", "translation": [0, 2, 0]},
+                {"name": "Strip", "mesh": 0, "skin": 0, "translation": [5, 5, 5]}],
+            "skins": [{"joints": [1, 2], "inverseBindMatrices": 4}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 2, "WEIGHTS_0": 3}, "indices": 1}]}],
+            "animations": [{"name": "Bend", "samplers": [{"input": 5, "output": 6}], "channels": [{"sampler": 0, "target": {"node": 2, "path": "rotation"}}]}],
+            "buffers": [{"uri": "b.bin", "byteLength": b.len()}], "bufferViews": views,
+            "accessors": [
+                {"bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-0.1, 0, 0], "max": [0.1, 2, 0]},
+                {"bufferView": 1, "componentType": 5123, "count": 6, "type": "SCALAR"},
+                {"bufferView": 2, "componentType": 5121, "count": 4, "type": "VEC4"},
+                {"bufferView": 3, "componentType": 5126, "count": 4, "type": "VEC4"},
+                {"bufferView": 4, "componentType": 5126, "count": 2, "type": "MAT4"},
+                {"bufferView": 5, "componentType": 5126, "count": 2, "type": "SCALAR", "min": [0.5], "max": [1.5]},
+                {"bufferView": 6, "componentType": 5126, "count": 2, "type": "VEC4"},
+            ],
+        });
+        std::fs::write(f.join("bend.gltf"), text.to_string()).unwrap();
+        check_bend(&read(&f.join("bend.gltf"), 1.0, false).unwrap(), "gltf");
+
+        // Taken into a project, saved, given another animation, and opened again.
+        let models = f.join("models");
+        let mut library = crate::assets::Library::default();
+        library.import(&models, "strip", &f.join("bend.gltf"), Default::default()).unwrap();
+        assert_eq!(library.import_motion(&models, "strip", &f.join("bend.fbx"), Some("Bow")).unwrap(), ["Bow"]);
+        let mut again = crate::assets::Library::default();
+        again.need(&models, "strip").unwrap();
+        let r = again.models[0].1.rig.clone().unwrap();
+        assert_eq!(r.names(), ["Bend", "Bow"]);
+        let same = r.figure(&r.clips[0].places[r.clips[0].places.len() - r.bones.len()..]);
+        let bow = r.figure(&r.clips[1].places[r.clips[1].places.len() - r.bones.len()..]);
+        assert!(same.iter().flatten().zip(bow.iter().flatten()).all(|(a, b)| a.abs_diff_eq(*b, 1e-3)), "{same:?} {bow:?}");
         let _ = std::fs::remove_dir_all(f);
     }
 

@@ -705,17 +705,20 @@ impl Engine {
                 if changed || now - self.last_follow >= FOLLOW_EVERY && p.take_moved() {
                     self.last_follow = now;
                     let (doc, renderer) = (&self.doc, &mut self.renderer);
-                    p.draw(|scene, poses, figure| {
-                        let mut items = doc.items(&scene.objects, poses);
-                        items.extend(doc.items(figure, &Default::default()));
-                        renderer.set_items(&items, !changed);
+                    p.draw(|scene, poses, figures, more| {
+                        let mut shown = vec![];
+                        let mut items = doc.items(&scene.objects, poses, figures, &mut shown);
+                        items.extend(doc.items(more, &Default::default(), figures, &mut shown));
+                        renderer.set_items(&items, &shown, !changed);
                         renderer.set_lights(&doc.lights(&scene.objects, poses));
                     });
                 }
             }
             None if changed => {
                 let (objects, still) = (&self.doc.scene.objects, Default::default());
-                self.renderer.set_items(&self.doc.items(objects, &still), false);
+                let mut shown = vec![];
+                let items = self.doc.items(objects, &still, &Default::default(), &mut shown);
+                self.renderer.set_items(&items, &shown, false);
                 self.renderer.set_lights(&self.doc.lights(objects, &still));
             }
             None => {}
@@ -1266,6 +1269,7 @@ impl Engine {
                 let how = Reading { scale: args["scale"].as_f64().unwrap_or(1.0) as f32, normals_down: args["directx_normals"] == true };
                 self.doc.import_model(text("name")?, Path::new(text("path")?), how)
             }
+            "import_animations" => self.doc.import_animations(text("model")?, Path::new(text("path")?), args["name"].as_str()),
             "import_material" => {
                 self.doc.import_material(text("name")?, Path::new(text("folder")?), &args["settings"], args["directx_normals"] == true)
             }

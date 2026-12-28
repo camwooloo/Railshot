@@ -5,6 +5,7 @@ use crate::discord::Presence;
 use crate::kit;
 use crate::player::{Input, Player, Pose};
 use crate::render::View;
+use crate::rig::Figure;
 use crate::scene::{Material, Object, Rgb, Scene, Shape};
 use crate::script::{Log, Scripts};
 use crate::world::{STEP, World};
@@ -115,6 +116,7 @@ impl Play {
         g.world.input.pressed.clear();
         g.player.step(&mut g.world, input);
         g.world.physics_step();
+        g.world.animate((g.player.velocity, g.player.grounded()));
     }
 
     /// True when the picture of the objects has to be brought up to date.
@@ -142,7 +144,7 @@ impl Play {
     }
 
     /// Everything to draw: the game's own objects, where they are right now, and the player's figure.
-    pub fn draw<R>(&self, draw: impl FnOnce(&Scene, &HashMap<u32, (Vec3, Quat)>, &[Object]) -> R) -> R {
+    pub fn draw<R>(&self, draw: impl FnOnce(&Scene, &HashMap<u32, (Vec3, Quat)>, &HashMap<u32, Figure>, &[Object]) -> R) -> R {
         let (g, t) = (&mut *self.game.borrow_mut(), self.blend());
         let mut poses = g.world.poses(t);
         let seen = g.player.seen() || g.camera.is_some() && g.player.exists();
@@ -150,6 +152,12 @@ impl Play {
         let mut parts = vec![];
         if let Some(b) = g.world.scene.player.body.and_then(|id| g.world.scene.get_mut(id)) {
             b.visible = seen;
+            let (mut at, mut rot) = (at, rot);
+            if g.world.library.rig(b).is_some() {
+                // Characters look towards +Z in their files, and players walk towards -Z. Their feet are on the ground.
+                rot *= Quat::from_rotation_y(std::f32::consts::PI);
+                at.y += (b.size[1] - g.player.settings.height) * 0.5;
+            }
             poses.insert(b.id, (at, rot));
         } else if seen {
             let s = &g.player.settings;
@@ -167,7 +175,7 @@ impl Play {
             solid: false,
             ..Default::default()
         }));
-        draw(&g.world.scene, &poses, &parts)
+        draw(&g.world.scene, &poses, &g.world.figures(t), &parts)
     }
 }
 
@@ -439,7 +447,7 @@ mod tests {
             let went = feet(&p) - before;
             if kind == PlayerKind::None {
                 assert!(went.length() < 0.01, "there is no player to move");
-                assert!(p.draw(|_, _, figure| figure.is_empty()));
+                assert!(p.draw(|_, _, _, figure| figure.is_empty()));
                 continue;
             }
             assert!(went.x > 1.5 && went.z.abs() < 0.05, "{kind:?} went {went:?}");
@@ -450,7 +458,7 @@ mod tests {
             } else {
                 let at = view.matrix(1.6).project_point3(middle);
                 assert!(at.x.abs() < 0.8 && at.y.abs() < 0.8 && at.z > 0.0, "{kind:?} is not in the picture: {at:?}");
-                assert!(p.draw(|_, _, figure| !figure.is_empty()), "{kind:?} has no figure");
+                assert!(p.draw(|_, _, _, figure| !figure.is_empty()), "{kind:?} has no figure");
             }
         }
     }

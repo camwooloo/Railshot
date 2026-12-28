@@ -125,12 +125,13 @@ impl Rays {
     }
 
     /// Only does something after a change.
-    pub fn build(&mut self, encoder: &mut wgpu::CommandEncoder, v: &Vertices, meshes: &[Vec<Part>]) {
-        if !std::mem::take(&mut self.moved) {
+    /// `bent` are the shapes of figures that have another pose.
+    pub fn build(&mut self, encoder: &mut wgpu::CommandEncoder, v: &Vertices, meshes: &[Vec<Part>], bent: &[usize]) {
+        if !std::mem::take(&mut self.moved) && bent.is_empty() {
             return;
         }
         let new = std::mem::take(&mut self.new);
-        let entries: Vec<_> = self.shapes.iter().zip(&self.sizes).zip(meshes).filter(|_| new).map(|((blas, sizes), parts)| wgpu::BlasBuildEntry {
+        let entries: Vec<_> = self.shapes.iter().zip(&self.sizes).zip(meshes).enumerate().filter(|(i, _)| new || bent.contains(i)).map(|(_, ((blas, sizes), parts))| wgpu::BlasBuildEntry {
             blas,
             geometry: wgpu::BlasGeometries::TriangleGeometries(sizes.iter().zip(parts).map(|(size, p)| wgpu::BlasTriangleGeometry {
                 size,

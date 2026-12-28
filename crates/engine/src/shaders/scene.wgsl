@@ -685,6 +685,7 @@ struct M {
     @location(3) old: vec3<f32>,
 };
 struct Moved { @location(0) normal: vec4<f32>, @location(1) by: vec2<f32> };
+// `pos` is where the corner was, because figures also move by themselves.
 fn old_place(i: u32, pos: vec3<f32>) -> vec3<f32> {
     let o = before_now[i];
     return (frame.prev_view_proj * vec4(o.pos.xyz + rotate(o.rot, pos * o.scale_glow.xyz), 1.0)).xyw;
@@ -694,15 +695,15 @@ fn moved(v: M, normal: vec3<f32>) -> Moved {
     let old = vec2(v.old.x, -v.old.y) / v.old.z * 0.5 + 0.5;
     return Moved(vec4(normal * 0.5 + 0.5, f32(v.id) / 255.0), old - here);
 }
-@vertex fn vs_move(@location(5) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(4) part: u32) -> M {
+@vertex fn vs_move(@location(5) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(4) part: u32, @location(6) old: vec3<f32>) -> M {
     let n = plain_vertex(i, pos, normal, part);
-    return M(n.clip, vec2(0.0), n.normal, n.id, old_place(i, pos));
+    return M(n.clip, vec2(0.0), n.normal, n.id, old_place(i, old));
 }
 @fragment fn fs_move(v: M) -> Moved { return moved(v, normalize(v.normal)); }
 @vertex fn vs_move_cut(@location(5) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
-    @location(2) tangent: vec3<f32>, @location(3) uv: vec2<f32>, @location(4) part: u32) -> M {
+    @location(2) tangent: vec3<f32>, @location(3) uv: vec2<f32>, @location(4) part: u32, @location(6) old: vec3<f32>) -> M {
     let c = cut_vertex(i, pos, normal, tangent, uv, part);
-    return M(c.clip, c.uv, c.normal, c.id, old_place(i, pos));
+    return M(c.clip, c.uv, c.normal, c.id, old_place(i, old));
 }
 @fragment fn fs_move_cut(v: M, @builtin(front_facing) front: bool) -> Moved {
     cut(textureSampleBias(skin_color, skin_samp, v.uv, frame.shift.z).w, v.uv, dpdx(v.uv), dpdy(v.uv));

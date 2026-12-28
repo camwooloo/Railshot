@@ -11,7 +11,9 @@
 
 use crate::assets::{Model, Style};
 use crate::mesh::{DRAWN, Mesh, Vertex};
+use crate::figures::Figures;
 use crate::rays::Rays;
+use crate::rig::Figure;
 use crate::dlss::{self, Dlss};
 use crate::reflex::{Reflex, Timing};
 use crate::look::Tone;
@@ -242,6 +244,8 @@ pub struct DrawItem {
     pub element: usize,
     pub tint: Option<Rgb>,
     pub seed: u32,
+    /// Its place in the list of poses, for models that move.
+    pub pose: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -281,6 +285,8 @@ struct Draws<'a> {
     order: &'a wgpu::Buffer,
     seen: &'a [Range<u32>],
     minor: bool,
+    /// How many bytes further the places of figures in the last picture are, where motion is drawn.
+    before: Option<u64>,
 }
 
 impl Draws<'_> {
@@ -301,11 +307,17 @@ impl Draws<'_> {
         pass.set_vertex_buffer(1, self.order.slice(..));
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
         let mut set = (usize::MAX, usize::MAX);
+        let mut moving = None;
         if pictures {
             // The pipelines ask for one, also where nothing reads it.
             pass.set_bind_group(3, &self.no_skin.group, &[]);
         }
         for b in self.batches.iter().filter(|b| (self.minor || !b.minor) && !self.seen[b.group].is_empty()) {
+            if let Some(before) = self.before.filter(|_| moving != Some(b.figure)) {
+                // Everything but figures keeps its shape.
+                pass.set_vertex_buffer(2, self.vertices.slice(if b.figure { before } else { 0 }..));
+                moving = Some(b.figure);
+            }
             let skin = b.skin.and_then(|i| Some((i, self.skins.get(i)?)));
             let kind = skin.map_or(0, |(_, s)| 1 + s.cutout as usize);
             if set.0 != kind {
@@ -499,6 +511,7 @@ struct Batch {
     skin: Option<usize>,
     /// Its place in `Renderer::groups`.
     group: usize,
+    figure: bool,
     /// Too small for its number of triangles to matter for bounced light.
     minor: bool,
 }
@@ -636,6 +649,10 @@ pub struct Renderer {
 
     shapes: Vertices,
     corner_count: u32,
+    /// Models that can move, and the shapes of those that are in use.
+    figures: Option<Figures>,
+    /// How many of `meshes` belong to no figure.
+    still_meshes: usize,
     meshes: Vec<Vec<Part>>,
     skins: Vec<Skin>,
     no_skin: Skin,
@@ -925,6 +942,13 @@ const VERTICES: wgpu::VertexBufferLayout = wgpu::VertexBufferLayout {
     attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32x2, 4 => Uint32],
 };
 
+/// Where a corner was in the last picture.
+const BEFORE: wgpu::VertexBufferLayout = wgpu::VertexBufferLayout {
+    array_stride: size_of::<Vertex>() as u64,
+    step_mode: wgpu::VertexStepMode::Vertex,
+    attributes: &wgpu::vertex_attr_array![6 => Float32x3],
+};
+
 /// The number of the thing to draw. A list of them says what can be seen from somewhere.
 const ORDER: wgpu::VertexBufferLayout = wgpu::VertexBufferLayout {
     array_stride: 4,
@@ -1061,7 +1085,7 @@ impl Renderer {
         surface.configure(&device, &config);
 
         // Shapes.
-        let (shapes, corner_count, meshes, reach) = Self::geometry(&device, &[], 0, can_trace);
+        let (shapes, corner_count, meshes, reach) = Self::geometry(&device, &[], 0, can_trace, false);
 
         let uniform = |label, size| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -1246,7 +1270,7 @@ impl Renderer {
         let move_pipelines = solid(&[], back, |kind, _, cull| pipeline(&device, PipelineInfo {
             label: "first pass with motion", layout: if kind == 2 { &cut_only } else { &frame_only }, module: &scene_shader,
             vs: if kind == 2 { "vs_move_cut" } else { "vs_move" }, fs: Some(if kind == 2 { "fs_move_cut" } else { "fs_move" }),
-            buffers: &[Some(VERTICES), Some(ORDER)], targets: &[Some(NORMALS.into()), Some(MOTION.into())],
+            buffers: &[Some(VERTICES), Some(ORDER), Some(BEFORE)], targets: &[Some(NORMALS.into()), Some(MOTION.into())],
             depth: Some(depth(true, wgpu::CompareFunction::GreaterEqual, Default::default())),
             samples: 1, topology: TriangleList, cull, front: ccw, constants: &[],
         }));
@@ -1341,7 +1365,7 @@ impl Renderer {
         Ok(Self {
             reflex: Timing::new(&device, options.reflex),
             surface, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options,
-            shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
+            still_meshes: meshes.len(), figures: None, shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
             old_instances, placed: vec![], moved: false,
             order, order_capacity: 1024, groups: vec![], seen: vec![], balls: vec![],
             reach, keys: vec![], sorted: vec![], changed: vec![], move_pipelines, upscale_layout, upscale_buffer, upscale_pipeline, lines_pipeline, far_pipeline, far_group, dlss: None, dlss_coming: None, complete: false, brightness, fresh: true,
@@ -1466,7 +1490,7 @@ impl Renderer {
     }
 
     /// `skins` is how many materials come before those of the models.
-    fn geometry(device: &wgpu::Device, models: &[&Mesh], mut skins: usize, trace: bool) -> (Vertices, u32, Vec<Vec<Part>>, Vec<Vec3>) {
+    fn geometry(device: &wgpu::Device, models: &[&Mesh], mut skins: usize, trace: bool, figures: bool) -> (Vertices, u32, Vec<Vec<Part>>, Vec<Vec3>) {
         let basic = DRAWN.map(Mesh::of);
         let (mut vertices, mut indices, mut meshes) = (Vec::<Vertex>::new(), Vec::<u32>::new(), vec![]);
         let reach = basic.iter().chain(models.iter().copied()).map(|m| m.vertices.iter().fold(Vec3::ZERO, |a, v| a.max(Vec3::from(v.pos).abs()))).collect();
@@ -1486,8 +1510,9 @@ impl Renderer {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents, usage })
         };
         let more = if trace { wgpu::BufferUsages::BLAS_INPUT | wgpu::BufferUsages::STORAGE } else { wgpu::BufferUsages::empty() };
+        let bend = if figures { wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST } else { wgpu::BufferUsages::empty() };
         let shapes = Vertices {
-            corners: init("vertices", bytemuck::cast_slice(&vertices), wgpu::BufferUsages::VERTEX | more),
+            corners: init("vertices", bytemuck::cast_slice(&vertices), wgpu::BufferUsages::VERTEX | more | bend),
             order: init("indices", bytemuck::cast_slice(&indices), wgpu::BufferUsages::INDEX | more),
         };
         (shapes, vertices.len() as u32, meshes, reach)
@@ -1497,7 +1522,11 @@ impl Renderer {
     /// `surfaces` are the materials that objects can name.
     pub fn set_models(&mut self, models: &[&Model], surfaces: &[&Surface]) {
         let meshes: Vec<_> = models.iter().map(|m| &m.mesh).collect();
-        (self.shapes, self.corner_count, self.meshes, self.reach) = Self::geometry(&self.device, &meshes, surfaces.len(), self.can_trace);
+        (self.shapes, self.corner_count, self.meshes, self.reach) = Self::geometry(&self.device, &meshes, surfaces.len(), self.can_trace, models.iter().any(|m| m.rig.is_some()));
+        self.still_meshes = self.meshes.len();
+        let first = DRAWN.len();
+        let bases: Vec<u32> = self.meshes[first..].iter().map(|m| m.first().map_or(0, |p| p.base as u32)).collect();
+        self.figures = Figures::new(&self.device, models, &bases, first, self.corner_count);
         self.skins.clear();
         let all = surfaces.iter().copied().chain(models.iter().flat_map(|m| {
             // As many as the mesh counts, so that the numbers of the next model stay right.
@@ -1539,6 +1568,39 @@ impl Renderer {
         if self.offscreen.is_some() { None } else { self.reflex.as_ref()?.delay() }
     }
 
+    /// Give each figure a mesh of its own. Returns the meshes that have changed, and whether the rest can stay.
+    fn pose_figures(&mut self, items: &mut [DrawItem], poses: &[Figure], moved: bool) -> (Vec<bool>, bool) {
+        let Some(figures) = &mut self.figures else { return (vec![], moved) };
+        let who: Vec<usize> = (0..items.len()).filter(|i| items[*i].pose.is_some_and(|p| p < poses.len())).collect();
+        let (slots, grown) = figures.assign(&who.iter().map(|i| items[*i].mesh).collect::<Vec<_>>());
+        if grown {
+            figures.grow(&self.device, &self.queue, &mut self.shapes.corners);
+            self.meshes.truncate(self.still_meshes);
+            self.reach.truncate(self.still_meshes);
+            for (mesh, base, reach) in figures.meshes() {
+                let parts = self.meshes[mesh].iter().map(|p| Part { range: p.range.clone(), base: base as i32, skin: p.skin }).collect();
+                self.meshes.push(parts);
+                self.reach.push(reach);
+            }
+        }
+        let mut bent = vec![false; self.meshes.len()];
+        for (i, slot) in who.into_iter().zip(slots) {
+            let Some(slot) = slot else { continue };
+            let pose = items[i].pose.map_or(&poses[0], |p| &poses[p]);
+            items[i].mesh = self.still_meshes + slot;
+            if figures.pose(slot, pose, !moved || grown) {
+                bent[items[i].mesh] = true;
+            }
+        }
+        if grown && self.rays.is_some() {
+            // What is in them no longer fits the list of shapes.
+            self.placed.clear();
+            self.start_rays();
+            self.renew_targets();
+        }
+        (bent, moved && !grown)
+    }
+
     /// Whether this graphics card can follow rays.
     pub fn can_trace(&self) -> bool {
         self.can_trace
@@ -1551,7 +1613,7 @@ impl Renderer {
 
     /// Hand every shape and its place to the graphics card.
     fn start_rays(&mut self) {
-        let mut rays = Rays::new(&self.device, &self.meshes, &self.skins, self.corner_count);
+        let mut rays = Rays::new(&self.device, &self.meshes, &self.skins, (self.shapes.corners.size() / size_of::<Vertex>() as u64) as u32);
         rays.place(&self.device, &self.queue, &self.placed, &self.skins);
         self.rays = Some(rays);
         if self.ray_scene.is_none() {
@@ -1787,7 +1849,15 @@ impl Renderer {
 
     /// Replace everything that is drawn. Only call this when something has changed.
     /// When things only `moved`, bounced light stays as it is.
-    pub fn set_items(&mut self, items: &[DrawItem], moved: bool) {
+    /// `poses` are those that the items ask for.
+    pub fn set_items(&mut self, items: &[DrawItem], poses: &[Figure], mut moved: bool) {
+        let mut own = vec![];
+        let mut bent: Vec<bool> = vec![];
+        let items = if poses.is_empty() || self.figures.is_none() { items } else {
+            own.extend_from_slice(items);
+            (bent, moved) = self.pose_figures(&mut own, poses, moved);
+            &own[..]
+        };
         // Large pieces such as walls go last, so that whatever hides them is already in place.
         const BOX: usize = 0;
         const CYLINDER: usize = 2;
@@ -1816,7 +1886,8 @@ impl Renderer {
                 let start = self.groups.last().map_or(0, |g| g.end);
                 let count = group.len() as u32;
                 for p in &self.meshes[d.mesh] {
-                    self.batches.push(Batch { range: p.range.clone(), base: p.base, skin: p.skin.or(d.skin), group: self.groups.len(), minor: minor(d) });
+                    let figure = d.mesh >= self.still_meshes;
+                    self.batches.push(Batch { range: p.range.clone(), base: p.base, skin: p.skin.or(d.skin), group: self.groups.len(), figure, minor: minor(d) });
                     self.triangles += count * p.range.len() as u32 / 3;
                     self.draw_calls += 1;
                 }
@@ -1867,7 +1938,7 @@ impl Renderer {
             let suns = if self.sun.is_some() { SUN_MAPS } else { 0 };
             for i in 0..placed.len() {
                 let now = &placed[i];
-                if bytemuck::bytes_of(&now.gpu) == bytemuck::bytes_of(&self.placed[i].gpu) {
+                if bytemuck::bytes_of(&now.gpu) == bytemuck::bytes_of(&self.placed[i].gpu) && !bent.get(now.mesh).is_some_and(|b| *b) {
                     continue;
                 }
                 let balls = [self.balls[i], ball(now)];
@@ -2314,8 +2385,9 @@ impl Renderer {
         let timed = self.frame % GPU_TIME_EVERY == 0 && self.timer.as_ref().is_some_and(|t| t.waiting.is_none());
         let mut encoder = self.device.create_command_encoder(&Default::default());
         self.write_frame();
+        let bent: Vec<usize> = self.figures.as_mut().map_or(vec![], |f| f.draw(&self.queue, &mut encoder)).iter().map(|i| self.still_meshes + i).collect();
         if let Some(rays) = &mut self.rays {
-            rays.build(&mut encoder, &self.shapes, &self.meshes);
+            rays.build(&mut encoder, &self.shapes, &self.meshes, &bent);
         }
         let seen = self.look_around(view, &steady);
         self.draw_shadows(&mut encoder, &seen);
@@ -2418,7 +2490,7 @@ impl Renderer {
     }
 
     fn draws(&self) -> Draws<'_> {
-        Draws { vertices: &self.shapes.corners, indices: &self.shapes.order, skins: &self.skins, no_skin: &self.no_skin, batches: &self.batches, order: &self.order, seen: &self.seen, minor: true }
+        Draws { vertices: &self.shapes.corners, indices: &self.shapes.order, skins: &self.skins, no_skin: &self.no_skin, batches: &self.batches, order: &self.order, seen: &self.seen, minor: true, before: None }
     }
 
     fn write_frame(&mut self) {
@@ -2450,7 +2522,7 @@ impl Renderer {
     }
 
     fn renew_surround(&mut self, encoder: &mut wgpu::CommandEncoder, time: f32) {
-        let draws = Draws { vertices: &self.shapes.corners, indices: &self.shapes.order, skins: &self.skins, no_skin: &self.no_skin, batches: &self.batches, order: &self.order, seen: &self.groups, minor: false };
+        let draws = Draws { vertices: &self.shapes.corners, indices: &self.shapes.order, skins: &self.skins, no_skin: &self.no_skin, batches: &self.batches, order: &self.order, seen: &self.groups, minor: false, before: None };
         let triangles = self.batches.iter().filter(|b| !b.minor).map(|b| self.groups[b.group].len() * b.range.len() / 3).sum();
         let (capture, frame, material, blank) = (&self.capture, &self.frame_group, &self.material_group, &self.blank.screen);
         self.surround.step(&self.queue, encoder, &self.eyes, time, triangles, &|pass, eye| {
@@ -2488,7 +2560,8 @@ impl Renderer {
                 ..Default::default()
             });
             pass.set_bind_group(0, &self.frame_group, &[0]);
-            self.draws().draw(&mut pass, if pre.motion.is_some() { &self.move_pipelines } else { &self.pre_pipelines }, false);
+            let before = pre.motion.as_ref().map(|_| self.figures.as_ref().map_or(0, Figures::before));
+            Draws { before, ..self.draws() }.draw(&mut pass, if pre.motion.is_some() { &self.move_pipelines } else { &self.pre_pipelines }, false);
         }
         let last = steps.len().saturating_sub(1);
         for (i, ((view, group), pipeline)) in steps.into_iter().enumerate() {

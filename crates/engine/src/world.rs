@@ -4,11 +4,13 @@
 
 use crate::assets::Library;
 use crate::mesh::Mesh;
+use crate::rig::{Figure, Going, Motion, Rig};
 use crate::scene::{Material, Object, Scene, Shape};
 use glam::{EulerRot, Quat, Vec3};
 use rapier3d::prelude::{ColliderBuilder, ColliderHandle, FeatureId, PhysicsWorld, Pose, QueryFilter, Ray, RigidBodyBuilder, RigidBodyHandle, SharedShape, Vector};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// Physics runs at a fixed rate. Frames in between are blended, so movement stays smooth at any FPS.
 pub const STEP: f32 = 1.0 / 120.0;
@@ -73,6 +75,15 @@ pub struct Thing {
     /// How fast it was after the last step, to notice when something stops it.
     speed: Vec3,
     quiet_until: f32,
+    /// Its bones, for models that can move.
+    pub mover: Option<Box<Mover>>,
+}
+
+pub struct Mover {
+    pub rig: Arc<Rig>,
+    pub motion: Motion,
+    /// Metres a second along the ground, smoothed.
+    pace: f32,
 }
 
 /// A sound to play now, by the name of a built-in one or of a file.
@@ -167,7 +178,11 @@ fn collider(o: &Object, library: &Library) -> Option<ColliderBuilder> {
         Shape::Cylinder if round(s.x, s.z) => ColliderBuilder::cylinder(h.y, h.x),
         Shape::Model => {
             let model = &library.models[library.find(o.model.as_deref()?)?].1;
-            if o.dynamic {
+            if model.rig.as_ref().is_some_and(|r| r.has_skin()) {
+                // Files show characters with their arms spread out, which nobody should bump into.
+                let r = h.x.min(h.z).max(h.y * 0.25).min(h.y);
+                if h.z > h.y * 1.2 { ColliderBuilder::cuboid(h.x, h.y, h.z) } else { ColliderBuilder::capsule_y(h.y - r, r) }
+            } else if o.dynamic {
                 ColliderBuilder::cuboid(h.x, h.y, h.z)
             } else {
                 let points = model.mesh.vertices.iter().map(|v| Vec3::from(v.pos) * s).collect();
@@ -234,6 +249,7 @@ impl World {
         let o = &self.scene.objects[i];
         let at = (o.pos(), o.quat());
         let mut t = Thing { old: at, new: at, ..Default::default() };
+        t.mover = self.library.rig(o).filter(|r| !r.clips.is_empty()).map(|r| Box::new(Mover { rig: r.clone(), motion: Motion::default(), pace: 0.0 }));
         // The object that shows the player follows them, and must not block them.
         if !o.solid || self.scene.player.body == Some(o.id) {
             return t;
@@ -319,6 +335,11 @@ impl World {
         }
         let mut new = self.make(i);
         (new.old, new.new, new.away) = (old.old, old.new, old.away);
+        if let (Some(a), Some(b)) = (&mut new.mover, old.mover)
+            && Arc::ptr_eq(&a.rig, &b.rig)
+        {
+            *a = b;
+        }
         self.things[i] = new;
         self.set_pose(id, old.new.0, old.new.1, false);
         self.changed = true;
@@ -418,6 +439,26 @@ impl World {
             let name = format!("hit/{}", self.sounds_like(o, None));
             self.play(Sound { pitch, ..Sound::once(name, (bump / 7.0).clamp(0.08, 1.0), at) });
         }
+    }
+
+    /// Let everything with bones go on. `player` is how fast the player goes, and whether they stand on something.
+    pub fn animate(&mut self, player: (Vec3, bool)) {
+        let body = self.scene.player.body;
+        for (t, o) in self.things.iter_mut().zip(&self.scene.objects) {
+            let Some(m) = t.mover.as_deref_mut().filter(|_| o.visible) else { continue };
+            let by = if body == Some(o.id) { player.0 } else { (t.new.0 - t.old.0) / STEP };
+            let speed = Vec3::new(by.x, 0.0, by.z).length();
+            m.pace += (speed - m.pace) * 0.12;
+            let air = (body == Some(o.id) && !player.1).then_some(by.y);
+            let going = Going { speed: m.pace, air, scale: o.scale().y / m.rig.height.max(0.01) };
+            self.moving |= m.motion.step(&m.rig, o.animation.as_deref(), going);
+        }
+    }
+
+    /// Where the bones of everything visible are. `t` goes from the last step (0) to this one (1).
+    pub fn figures(&self, t: f32) -> HashMap<u32, Figure> {
+        let all = self.things.iter().zip(&self.scene.objects).filter(|(_, o)| o.visible);
+        all.filter_map(|(a, o)| Some((o.id, a.mover.as_ref()?))).map(|(id, m)| (id, m.rig.figure(&m.motion.pose(&m.rig, t)))).collect()
     }
 
     pub fn play(&mut self, sound: Sound) {

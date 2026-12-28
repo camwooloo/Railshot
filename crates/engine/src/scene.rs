@@ -195,6 +195,9 @@ pub struct Object {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     pub material: Material,
+    /// Which of the model's animations plays. Left out, the engine picks one that fits how it moves. `none` keeps it still.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub animation: Option<String>,
     /// A material made from pictures, by its name in the `materials` folder. It takes the place of `material`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub surface: Option<String>,
@@ -241,6 +244,7 @@ impl Default for Object {
             name: "Object".into(),
             shape: Shape::Box,
             model: None,
+            animation: None,
             material: Material::Steel,
             surface: None,
             tint: None,
