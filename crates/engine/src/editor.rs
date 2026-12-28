@@ -3,6 +3,7 @@
 use crate::doc::Doc;
 use crate::perf::{Perf, Stats};
 use crate::look::{Knob, Tone};
+use crate::reflex::Reflex;
 use crate::render::{Quality, Upscale, GpuTimes, NEAR, View};
 use crate::scene::{Light, LightKind, Material, Object, PlayerKind, Rgb, Shape};
 use egui::{Align, Color32, CornerRadius, FontFamily, FontId, Layout, Margin, Pos2, Rect, RichText, Sense, Stroke, TextStyle, pos2, vec2};
@@ -91,6 +92,7 @@ pub enum Action {
     Quality(Quality),
     Upscale(Upscale),
     Rays(bool),
+    Reflex(Reflex),
     /// Ask for a model file, or for a folder with a model or pictures.
     Choose { folder: bool },
     /// Files or folders dropped on the window.
@@ -124,6 +126,7 @@ pub struct Facts<'a> {
     pub upscale: Upscale,
     /// None when the graphics card can't do it.
     pub rays: Option<bool>,
+    pub reflex: Option<Reflex>,
     pub note: Option<&'a str>,
 }
 
@@ -747,6 +750,20 @@ fn performance(ui: &mut egui::Ui, f: &Facts, actions: &mut Vec<Action>) {
                 actions.push(Action::Upscale(upscale));
             }
         });
+        if let Some(mut mode) = f.reflex {
+            ui.horizontal(|ui| {
+                ui.label("Reflex").on_hover_text("Less delay between the mouse and the picture. Costs a few frames per second");
+                let before = mode;
+                egui::ComboBox::from_id_salt("reflex").selected_text(mode.label()).show_ui(ui, |ui| {
+                    for m in Reflex::ALL {
+                        ui.selectable_value(&mut mode, m, m.label());
+                    }
+                });
+                if mode != before {
+                    actions.push(Action::Reflex(mode));
+                }
+            });
+        }
         if let Some(mut on) = f.rays
             && ui.checkbox(&mut on, "Ray tracing").on_hover_text("Exact shadows and reflections. Needs much more of the graphics card").changed()
         {
@@ -1088,6 +1105,7 @@ mod tests {
                 quality: Default::default(),
                 upscale: Default::default(),
                 rays: None,
+                reflex: None,
                 triangles: 0,
                 draw_calls: 0,
                 adapter: "",

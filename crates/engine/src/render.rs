@@ -12,6 +12,7 @@
 use crate::assets::{Model, Style};
 use crate::mesh::{DRAWN, Mesh, Vertex};
 use crate::rays::Rays;
+use crate::reflex::{Reflex, Timing};
 use crate::look::Tone;
 use crate::scene::{Environment, LightKind, Material, Rgb};
 use crate::surface::Surface;
@@ -195,6 +196,7 @@ pub struct Options {
     pub upscale: Upscale,
     /// Asked for. It only happens on cards that can do it.
     pub rays: bool,
+    pub reflex: Reflex,
 }
 
 impl Default for Options {
@@ -207,6 +209,7 @@ impl Default for Options {
             quality: Quality::High,
             upscale: Upscale::Off,
             rays: false,
+            reflex: Reflex::default(),
         }
     }
 }
@@ -538,6 +541,8 @@ struct Offscreen {
 }
 
 pub struct Renderer {
+    /// Only there on graphics cards with Reflex.
+    reflex: Option<Timing>,
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -858,7 +863,8 @@ impl Renderer {
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
         desc.backends = options.backend;
         desc.flags = if cfg!(debug_assertions) { wgpu::InstanceFlags::debugging() } else { wgpu::InstanceFlags::empty() };
-        let instance = wgpu::Instance::new(desc);
+        let own = if options.backend == wgpu::Backends::VULKAN && !cfg!(debug_assertions) { crate::reflex::instance() } else { None };
+        let instance = own.unwrap_or_else(|| wgpu::Instance::new(desc));
         let size = window.inner_size();
         let surface = instance.create_surface(window).map_err(|e| format!("no drawing surface: {e}"))?;
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
@@ -1165,6 +1171,7 @@ impl Renderer {
         }
 
         Ok(Self {
+            reflex: Timing::new(&device, options.reflex),
             surface, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options,
             shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
             old_instances, placed: vec![], moved: false, move_pipelines, upscale_layout, upscale_buffer, upscale_pipeline, lines_pipeline, fresh: true,
@@ -1300,6 +1307,26 @@ impl Renderer {
             self.renew_targets();
         }
         self.surround.at_once = true;
+    }
+
+    /// None when this graphics card doesn't have it.
+    pub fn reflex(&self) -> Option<Reflex> {
+        self.reflex.as_ref().map(|r| r.mode)
+    }
+    pub fn set_reflex(&mut self, mode: Reflex) {
+        self.options.reflex = mode;
+        if let Some(r) = &mut self.reflex {
+            r.mode = mode;
+        }
+    }
+    /// The mouse and keys for the next frame have been read.
+    pub fn input_read(&self) {
+        if let (None, Some(r)) = (&self.offscreen, &self.reflex) {
+            r.input_read();
+        }
+    }
+    pub fn delay(&self) -> Option<crate::reflex::Delay> {
+        if self.offscreen.is_some() { None } else { self.reflex.as_ref()?.delay() }
     }
 
     /// Whether this graphics card can follow rays.
@@ -1864,6 +1891,9 @@ impl Renderer {
     /// Draw and show one frame. Returns false if the window can't be drawn to right now.
     pub fn render(&mut self, view: &View, time: f32, exposure: f32) -> Result<bool, String> {
         use wgpu::CurrentSurfaceTexture as C;
+        if let (None, Some(r)) = (&self.offscreen, &self.reflex) {
+            r.drawing();
+        }
         let before = Instant::now();
         let (output, target) = if let Some(o) = &mut self.offscreen {
             // The same number of frames may wait in line as with a window.
@@ -1981,7 +2011,15 @@ impl Renderer {
             t.waiting = Some(rx);
         }
         if let Some(output) = output {
+            if let Some(r) = &self.reflex {
+                r.showing();
+            }
             self.queue.present(output);
+            if let Some(r) = &mut self.reflex {
+                r.shown();
+                // The next thing to happen is reading the mouse and keys.
+                r.sleep();
+            }
         } else if let Some(o) = &mut self.offscreen {
             o.sent.push_back(sent);
         }

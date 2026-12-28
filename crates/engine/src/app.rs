@@ -9,6 +9,7 @@ use crate::perf::{Perf, Stats};
 use crate::play::{Game, Play};
 use crate::player::Input;
 use crate::remote::{Link, Reply, Request};
+use crate::reflex::Reflex;
 use crate::render::{Quality, Upscale, Renderer, View};
 use crate::scene::PlayerKind;
 use crate::script;
@@ -451,6 +452,7 @@ impl Engine {
 
     /// `picture` asks for a drawn frame even when there is no window.
     fn frame(&mut self, picture: bool) -> Result<(), String> {
+        self.renderer.input_read();
         let now = Instant::now();
         let real = (now - self.last_frame).as_secs_f32();
         self.last_frame = now;
@@ -661,6 +663,7 @@ impl Engine {
                 note: self.note.as_ref().map(|n| n.0.as_str()),
                 quality: self.renderer.options.quality,
                 upscale: self.renderer.options.upscale,
+                reflex: self.renderer.reflex(),
                 rays: self.renderer.can_trace().then_some(self.renderer.options.rays),
             };
             let (editor, doc) = (&mut self.editor, &mut self.doc);
@@ -680,6 +683,7 @@ impl Engine {
                 }
                 Action::Quality(q) => self.renderer.set_quality(q),
                 Action::Upscale(u) => self.renderer.set_upscale(u),
+                Action::Reflex(mode) => self.renderer.set_reflex(mode),
                 Action::Rays(on) => self.renderer.set_rays(on),
                 Action::Note(n) => self.note = Some((n, now)),
                 Action::Choose { folder } => {
@@ -797,6 +801,8 @@ impl Engine {
             "height": h,
             "quality": self.renderer.options.quality,
             "upscale": self.renderer.options.upscale,
+            "reflex": self.renderer.reflex().map_or(json!("not possible here"), |r| json!(r)),
+            "input_delay": self.renderer.delay(),
             "ray_tracing": if !self.renderer.can_trace() { "not possible here" } else if self.renderer.options.rays { "on" } else { "off" },
             "drawn_at": self.renderer.drawn_size(),
             "gpu_ms": { "effects": g.effects, "scene": g.scene, "bloom": g.bloom, "finish": g.finish, "total": g.effects + g.scene + g.bloom + g.finish },
@@ -1085,8 +1091,12 @@ impl Engine {
             "quality" => {
                 let (level, upscale) = (args["level"].as_str(), args["upscale"].as_str());
                 let rays = args["ray_tracing"].as_bool();
-                if level.is_none() && upscale.is_none() && rays.is_none() {
-                    return Err("'level', 'upscale' or 'ray_tracing' is needed".into());
+                let reflex = args["reflex"].as_str().map(Reflex::parse).transpose()?;
+                if level.is_none() && upscale.is_none() && rays.is_none() && reflex.is_none() {
+                    return Err("'level', 'upscale', 'ray_tracing' or 'reflex' is needed".into());
+                }
+                if reflex.is_some_and(|r| r != Reflex::Off) && self.renderer.reflex().is_none() {
+                    return Err("Reflex needs an NVIDIA graphics card, and Vulkan".into());
                 }
                 if rays == Some(true) && !self.renderer.can_trace() {
                     return Err("ray tracing needs a graphics card that can do it, and Vulkan".into());
@@ -1099,10 +1109,13 @@ impl Engine {
                 if let Some(u) = upscale {
                     self.renderer.set_upscale(u);
                 }
+                if let Some(mode) = reflex {
+                    self.renderer.set_reflex(mode);
+                }
                 if let Some(on) = rays {
                     self.renderer.set_rays(on);
                 }
-                Ok(json!({ "ray_tracing": self.renderer.options.rays, "quality": self.renderer.options.quality, "upscale": self.renderer.options.upscale, "drawn_at": self.renderer.drawn_size() }))
+                Ok(json!({ "reflex": self.renderer.reflex(), "ray_tracing": self.renderer.options.rays, "quality": self.renderer.options.quality, "upscale": self.renderer.options.upscale, "drawn_at": self.renderer.drawn_size() }))
             }
             "models" => {
                 let all: Vec<Value> = self.doc.model_files().iter().map(|m| self.doc.model_info(m, false)).collect();

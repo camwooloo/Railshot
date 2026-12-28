@@ -148,7 +148,8 @@ fn tools() -> Vec<Tool> {
         tool("set_quality", "How much the graphics card does for the picture: low, medium, high (default) or ultra. Lower is faster. Upscaling draws the scene smaller and builds the full picture from several frames: off (default), native (full size, only smoother), quality, balanced or performance (half the width and height). Ray tracing gives exact shadows and reflections on cards that can do it, at a high cost. It looks best together with upscaling. None of these belong to the scene.".into(),
             json!({ "level": { "type": "string", "enum": ["low", "medium", "high", "ultra"] },
                 "upscale": { "type": "string", "enum": ["off", "native", "quality", "balanced", "performance"] },
-                "ray_tracing": { "type": "boolean" } }), &[], false),
+                "ray_tracing": { "type": "boolean" },
+                "reflex": { "type": "string", "enum": ["off", "on", "boost"], "description": "Lower input delay on NVIDIA cards. Only matters with an open window" } }), &[], false),
         tool("import_style", "Read element colours from the tokens.json of a Design System artifact. Everything that glows changes at once.".into(),
             json!({ "path": text("Full path of tokens.json") }), &["path"], false),
     ]

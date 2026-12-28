@@ -12,6 +12,7 @@ mod perf;
 mod play;
 mod player;
 mod rays;
+mod reflex;
 mod remote;
 mod render;
 mod scene;
@@ -33,6 +34,7 @@ railshot [options]
   --backend NAME      vulkan (default) or dx12
   --quality LEVEL     low, medium, high (default) or ultra
   --upscale MODE      off (default), native, quality, balanced or performance: draw smaller and scale up
+  --reflex MODE       lower input delay on NVIDIA cards: off, on or boost
   --rays              ray traced shadows and reflections, on graphics cards that can do it
   --msaa N            smoothing of edges: 1 or 4 (default)
   --latency N         frames that may wait in line: 1 to 3, 2 is the default
@@ -98,6 +100,7 @@ fn args() -> Result<Args, String> {
                 let v = value()?;
                 a.render.upscale = render::Upscale::parse(&v).ok_or(format!("'{v}' is not off, native, quality, balanced or performance"))?;
             }
+            "--reflex" => a.render.reflex = reflex::Reflex::parse(&value()?)?,
             "--rays" => a.render.rays = true,
             "--msaa" => a.render.msaa = if number(value()?)? > 1 { 4 } else { 1 },
             "--latency" => a.render.latency = number(value()?)?.clamp(1, 3),
