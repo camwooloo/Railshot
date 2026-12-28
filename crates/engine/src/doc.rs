@@ -1,10 +1,11 @@
 //! The open scene, with undo and everything the editor and AI tools may do to it.
 
+use crate::starters::Starter;
 use crate::assets::{Library, Reading, Style, plain_name};
 use crate::look;
 use crate::mesh::DRAWN;
 use crate::render::{DrawItem, LightItem};
-use crate::scene::{Environment, Material, Object, PlayerSettings, Scene, Shape, check_object, default_room};
+use crate::scene::{Environment, LightKind, Material, Object, PlayerSettings, Scene, Shape, check_object, default_room};
 use glam::{Quat, Vec3};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -86,6 +87,44 @@ impl Doc {
         Ok(warnings)
     }
 
+    /// Begin a new scene under a name that isn't taken yet. The one that was open stays as it was saved.
+    /// Load the models that these changes name. Returns with an error if one can't be found.
+    pub fn load_for(&mut self, ops: &[Value]) -> Result<(), String> {
+        let folder = self.root.join("models");
+        for name in ops.iter().flat_map(models_of) {
+            if Rc::make_mut(&mut self.library).need(&folder, &name)? {
+                self.assets_revision += 1;
+            }
+        }
+        Ok(())
+    }
+
+    /// Put a starter game in the place of the open scene. It is not saved yet.
+    pub fn start_game(&mut self, game: &str, style: Option<&str>, title: Option<&str>, file: Option<&str>) -> Result<&'static Starter, String> {
+        let starter = crate::starters::find(game).ok_or_else(|| {
+            let all: Vec<_> = crate::starters::ALL.iter().map(|s| s.name).collect();
+            format!("there is no starter game '{game}'. There are: {}", all.join(", "))
+        })?;
+        let file = file.map_or(Ok(starter.name), crate::assets::plain_name)?;
+        let ops = starter.ops(style);
+        let ops = ops.iter().map(|op| self.resolve(op)).collect::<Result<Vec<_>, _>>()?;
+        self.load_for(&ops)?;
+        let mut scene = starter.scene(&ops, &self.library)?;
+        if let Some(t) = title {
+            scene.name = t.into();
+        }
+        self.begin(scene, file);
+        Ok(starter)
+    }
+
+    fn begin(&mut self, scene: Scene, name: &str) {
+        let taken = self.scenes();
+        let free = std::iter::once(name.to_string()).chain((2..).map(|i| format!("{name}-{i}"))).find(|n| !taken.contains(n));
+        (self.scene, self.saved, self.file) = (scene, Scene::default(), free.unwrap_or_else(|| name.into()));
+        (self.undo, self.redo, self.before, self.selected) = (vec![], vec![], None, None);
+        self.revision += 1;
+    }
+
     pub fn save(&mut self, name: Option<&str>) -> Result<String, String> {
         let name = name.unwrap_or(&self.file).to_string();
         let path = self.scene_path(&name)?;
@@ -117,8 +156,16 @@ impl Doc {
     pub fn scripts(&self) -> PathBuf {
         self.root.join("scripts")
     }
+    /// The project's own sound files.
+    pub fn sounds(&self) -> PathBuf {
+        self.root.join("sounds")
+    }
     pub fn script_files(&self) -> Vec<String> {
-        self.names("scripts", &["luau"])
+        let mut all = self.names("scripts", &["luau"]);
+        all.extend(crate::ready::ALL.iter().map(|r| r.name.to_string()));
+        all.sort();
+        all.dedup();
+        all
     }
     /// The graphics styles to choose from: the ready-made ones, then the project's own.
     /// One of the project's own takes the place of a ready-made one with the same name.
@@ -377,12 +424,14 @@ impl Doc {
     // Drawing. While playing, the scene is the game's own copy, which scripts can change.
 
     pub fn items(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<DrawItem> {
+        // Looked up for every object many times a second, so not by going through the list each time.
+        let models: HashMap<&str, usize> = self.library.models.iter().enumerate().map(|(i, m)| (m.0.as_str(), i)).collect();
         objects
             .iter()
             .filter(|o| o.visible)
             .filter_map(|o| {
                 let mesh = match o.shape {
-                    Shape::Model => DRAWN.len() + self.library.find(o.model.as_deref()?)?,
+                    Shape::Model => DRAWN.len() + *models.get(o.model.as_deref()?)?,
                     s => DRAWN.iter().position(|d| *d == s)?,
                 };
                 let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
@@ -393,7 +442,7 @@ impl Doc {
                     pos,
                     rot,
                     scale: o.scale(),
-                    glow: if matches!(o.material, Material::EmberBasalt | Material::Glowing) { o.glow } else { 0.0 },
+                    glow: if o.shape == Shape::Model || matches!(o.material, Material::EmberBasalt | Material::Glowing) { o.glow } else { 0.0 },
                     element: self.style.element(&o.element).unwrap_or(0),
                     tint: o.tint,
                     seed: o.id,
@@ -403,10 +452,7 @@ impl Doc {
     }
 
     pub fn lights(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<LightItem> {
-        objects
-            .iter()
-            .filter(|o| o.visible)
-            .filter_map(|o| {
+        let own = objects.iter().filter(|o| o.visible).filter_map(|o| {
                 let l = o.light.as_ref()?;
                 let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
                 let element = l.element.as_deref().and_then(|e| self.style.element(e));
@@ -420,8 +466,26 @@ impl Doc {
                     angle: l.angle,
                     shadows: l.shadows,
                 })
+            });
+        // Building blocks bring their own lamps. The glow of the object is their strength.
+        let built_in = objects.iter().filter(|o| o.visible && o.glow > 0.0 && o.shape == Shape::Model).flat_map(|o| {
+            let model = o.model.as_deref().and_then(|m| self.library.find(m)).map(|i| &self.library.models[i].1);
+            let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
+            model.into_iter().flat_map(move |m| {
+                let k = o.scale() / m.size;
+                let size = k.element_product().cbrt();
+                m.lamps.iter().map(move |l| LightItem {
+                    kind: LightKind::Point,
+                    pos: pos + rot * ((l.at - m.centre) * k),
+                    dir: Vec3::NEG_Y,
+                    color: l.color.linear() * l.intensity * o.glow * size * size,
+                    range: l.range * size.max(0.3),
+                    angle: 80.0,
+                    shadows: false,
+                })
             })
-            .collect()
+        });
+        own.chain(built_in).collect()
     }
 
     /// The inside of the room around the start point, found from the fixed walls.
@@ -485,6 +549,121 @@ pub fn patched(old: &Object, patch: &Value, library: &Library) -> Result<Object,
     Ok(new)
 }
 
+/// The most pieces that one row or scatter may add.
+const MAX_AT_ONCE: usize = 5000;
+
+/// How many different variants of a block a row or scatter uses.
+fn kinds_of(op: &Value) -> u64 {
+    op["variants"].as_u64().unwrap_or(3).clamp(1, 12)
+}
+
+/// All models that a change needs, so that they can be loaded before.
+pub fn models_of(op: &Value) -> Vec<String> {
+    if let Some(m) = op["object"]["model"].as_str() {
+        return vec![m.into()];
+    }
+    if !matches!(op["op"].as_str(), Some("place" | "row" | "scatter")) {
+        return vec![];
+    }
+    let one = op["block"].as_str().into_iter();
+    let many = op["blocks"].as_array().into_iter().flatten().filter_map(|b| b.as_str());
+    let variants: Vec<u64> = match op["variant"].as_u64() {
+        Some(v) => vec![v],
+        None if op["op"] == "place" => vec![1],
+        None => (1..=kinds_of(op)).collect(),
+    };
+    one.chain(many).flat_map(|b| variants.iter().map(move |v| full_name(b, *v))).collect()
+}
+
+/// A block's name for people and tools is short. An imported model can stand in for a block.
+fn full_name(block: &str, variant: u64) -> String {
+    if crate::kit::find(block).is_some() { crate::kit::model_name(block, variant.min(u32::MAX as u64) as u32) } else { block.into() }
+}
+
+fn place_of(v: &Value, what: &str) -> Result<Vec3, String> {
+    let n: Vec<f32> = v.as_array().into_iter().flatten().filter_map(|x| x.as_f64()).map(|x| x as f32).collect();
+    match n[..] {
+        [x, y, z] => Ok(Vec3::new(x, y, z)),
+        [x, z] => Ok(Vec3::new(x, 0.0, z)),
+        _ => Err(format!("'{what}' must be [x, y, z] with y on the ground, or [x, z]")),
+    }
+}
+
+/// A block that stands with its origin at a place.
+fn placed(op: &Value, at: &Value, yaw: f32, scale: f32, library: &Library) -> Result<Object, String> {
+    let block = op["block"].as_str().ok_or("'block' must be the name of a building block, from list_blocks")?;
+    if !(0.01..=1000.0).contains(&scale) {
+        return Err("the scale must be from 0.01 to 1000".into());
+    }
+    let name = full_name(block, op["variant"].as_u64().unwrap_or(1));
+    let model = &library.models[library.find(&name).ok_or_else(|| format!("there is no building block or model called '{block}'"))?].1;
+    let foot = if name.starts_with(crate::kit::PREFIX) { model.centre } else { Vec3::Y * model.size.y * 0.5 };
+    let turn = Quat::from_rotation_y(yaw.to_radians());
+    let base = Object {
+        name: op["name"].as_str().unwrap_or(block).into(),
+        shape: Shape::Model,
+        model: Some(name),
+        size: (model.size * scale).to_array(),
+        position: (place_of(at, "at")? + turn * (foot * scale)).to_array(),
+        rotation: [0.0, yaw, 0.0],
+        ..Default::default()
+    };
+    if op["object"].is_null() { Ok(base) } else { patched(&base, &op["object"], library) }
+}
+
+/// Many blocks over an area, at chance places that keep apart from each other and from what is kept clear.
+fn scatter(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, String> {
+    let blocks: Vec<&str> = op["blocks"].as_array().into_iter().flatten().chain([&op["block"]]).filter_map(|b| b.as_str()).collect();
+    if blocks.is_empty() {
+        return Err("'blocks' must be a list of building blocks, from list_blocks".into());
+    }
+    let (a, b) = (place_of(&op["from"], "from")?, place_of(&op["to"], "to")?);
+    let count = op["count"].as_u64().ok_or("'count' must say how many")? as usize;
+    if count > MAX_AT_ONCE {
+        return Err(format!("the most at once is {MAX_AT_ONCE}"));
+    }
+    let apart = op["apart"].as_f64().unwrap_or(0.0) as f32;
+    let sizes: Vec<f32> = op["scale"].as_array().into_iter().flatten().filter_map(|v| v.as_f64()).map(|v| v as f32).collect();
+    let (small, large) = match sizes[..] {
+        [a, b] => (a, b),
+        _ => op["scale"].as_f64().map_or((0.85, 1.2), |s| (s as f32, s as f32)),
+    };
+    let mut clear = vec![];
+    for c in op["clear"].as_array().into_iter().flatten() {
+        clear.push((place_of(&c["from"], "clear.from")?, place_of(&c["to"], "clear.to")?));
+    }
+    let mut seed = op["seed"].as_u64().unwrap_or(1).wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+    let mut chance = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 40) as f32 / (1u64 << 24) as f32
+    };
+    let mut used: Vec<Vec3> = vec![];
+    let mut ids = vec![];
+    for _ in 0..count * 20 {
+        if ids.len() == count {
+            break;
+        }
+        let at = Vec3::new(a.x + (b.x - a.x) * chance(), a.y, a.z + (b.z - a.z) * chance());
+        let (pick, kind, yaw, size) = (chance(), chance(), chance() * 360.0 - 180.0, small + (large - small) * chance());
+        let inside = |(p, q): &(Vec3, Vec3)| at.x >= p.x.min(q.x) && at.x <= p.x.max(q.x) && at.z >= p.z.min(q.z) && at.z <= p.z.max(q.z);
+        if clear.iter().any(inside) || used.iter().any(|u| u.distance_squared(at) < apart * apart) {
+            continue;
+        }
+        used.push(at);
+        let mut one = op.clone();
+        one["block"] = json!(blocks[((pick * blocks.len() as f32) as usize).min(blocks.len() - 1)]);
+        one["variant"] = json!(op["variant"].as_u64().unwrap_or((kind * kinds_of(op) as f32) as u64 + 1));
+        ids.push(scene.add(placed(&one, &json!(at.to_array()), yaw, size, library)?));
+    }
+    let mut done = json!({ "added": ids.len(), "first_id": ids.first(), "last_id": ids.last() });
+    if ids.len() < count {
+        done["note"] = json!("there was no room for more. Use a smaller 'apart' or a larger area");
+    }
+    Ok(done)
+}
+
 /// One change to a scene, as AI tools write it.
 pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, String> {
     let id = |v: &Value| -> Result<u32, String> {
@@ -505,6 +684,38 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             }
             Ok(json!({ "updated": id }))
         }
+        "place" => {
+            let o = placed(op, &op["at"], op["yaw"].as_f64().unwrap_or(0.0) as f32, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
+            Ok(json!({ "added": scene.add(o) }))
+        }
+        "row" => {
+            let (from, to) = (place_of(&op["from"], "from")?, place_of(&op["to"], "to")?);
+            let first = placed(op, &op["from"], 0.0, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
+            let step = first.size[0] + op["gap"].as_f64().unwrap_or(0.0) as f32;
+            let way = to - from;
+            let count = (way.length() / step.max(0.05)).round().max(1.0) as usize;
+            if count > MAX_AT_ONCE {
+                return Err(format!("this row would need {count} pieces, the most is {MAX_AT_ONCE}"));
+            }
+            let along = way.normalize_or(Vec3::X);
+            // The front of the pieces looks to the right of the way.
+            let yaw = (-along.z).atan2(along.x).to_degrees() + op["yaw"].as_f64().unwrap_or(0.0) as f32;
+            // Stretched a little, so that the row ends exactly where it should.
+            let room = way.length() / count as f32;
+            let mut ids = vec![];
+            for i in 0..count {
+                let at = from + way * ((i as f32 + 0.5) / count as f32);
+                let mut one = op.clone();
+                one["variant"] = json!(op["variant"].as_u64().unwrap_or(i as u64 % kinds_of(op) + 1));
+                let mut o = placed(&one, &json!(at.to_array()), yaw, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
+                if op["gap"].is_null() {
+                    o.size[0] *= (room / step).clamp(0.8, 1.25);
+                }
+                ids.push(scene.add(o));
+            }
+            Ok(json!({ "added": ids }))
+        }
+        "scatter" => scatter(scene, op, library),
         "delete" => {
             let id = id(op)?;
             let n = scene.objects.len();
@@ -535,18 +746,24 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
                 scene.objects.clear();
                 scene.scripts.clear();
                 scene.player = Default::default();
+                scene.sound = Default::default();
             }
             if !op["player"].is_null() {
                 let Value::Object(mut fields) = json!(scene.player) else { return Err("internal error".into()) };
                 merge(&mut fields, op["player"].as_object().ok_or("'player' must be a set of fields")?);
                 scene.player = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("player field: {e}"))?;
             }
+            if !op["sound"].is_null() {
+                let Value::Object(mut fields) = json!(scene.sound) else { return Err("internal error".into()) };
+                merge(&mut fields, op["sound"].as_object().ok_or("'sound' must be a set of fields")?);
+                scene.sound = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("sound field: {e}"))?;
+            }
             if !op["scripts"].is_null() {
                 scene.scripts = serde_json::from_value(op["scripts"].clone()).map_err(|e| format!("scripts: {e}"))?;
             }
             Ok(json!({ "scene": scene.name }))
         }
-        other => Err(format!("unknown op '{other}'. Use add, update, delete, environment or scene")),
+        other => Err(format!("unknown op '{other}'. Use add, place, row, scatter, update, delete, environment or scene")),
     }
 }
 

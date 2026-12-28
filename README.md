@@ -8,62 +8,78 @@
 A game engine in Rust for all kinds of games, with its own renderer and visual editor. It runs on Windows.
 **Very high frame rates come first.** AI tools can work in the editor too, over [MCP](https://modelcontextprotocol.io).
 
-![The old town at golden hour, in third person](docs/games/third-person.jpg)
+![A village square with a fountain, market stalls and a tower, in third person](docs/games/village-quest.jpg)
 
-> **Where it is today:** an early version. You can build scenes, choose a look and a kind of player, import models, and
-> script small games. Character animation, bigger worlds and much more are still to come. The goal is a full engine that
-> can stand next to the big ones, and [the plan](PLAN.md) shows the way there.
+> **Where it is today:** an early version. You can start from a ready-made game, build scenes, choose a look and a kind of
+> player, import models, and script small games. Imported character animation, bigger worlds, multiplayer and much more are
+> still to come. The goal is a full engine that can stand next to the big ones, and [the plan](PLAN.md) shows the way there.
 
 Every picture on this page is a real capture from the engine.
 
-## For every kind of game
+## Start from a game that already plays
 
-A scene chooses its own player and camera, or none at all when a script does everything.
+Seven small games come with the engine, each with its own goal, creatures, sounds and people to talk to. Start one, change
+whatever you like, and it is yours. In the editor they are under Scene > New from a starter game, and AI tools can start
+them in one step.
 
-| First person | Third person |
-| :-: | :-: |
-| <img src="docs/games/first-person.jpg" alt="A dark hall in first person"> | <img src="docs/games/third-person.jpg" alt="An explorer in an old town, seen from behind"> |
-| `--scene first-room` | `--scene old-town` |
-| **Top-down** | **Side view** |
-| <img src="docs/games/top-down.jpg" alt="A kitchen garden seen from above"> | <img src="docs/games/side-view.jpg" alt="Grassy steps with coins, seen from the side"> |
-| `--scene top-down`: pick the pumpkins | `--scene side-view`: collect the coins |
+| Third person | First person | Side view |
+| :-: | :-: | :-: |
+| <img src="docs/games/village-quest.jpg" alt="An explorer on a village square"> | <img src="docs/games/neon-city.jpg" alt="A wet city street at night with neon signs"> | <img src="docs/games/side-platformer.jpg" alt="Floating grassy ground with coins and bricks, seen from the side"> |
+| `--game village-quest` | `--game neon-city` | `--game side-platformer` |
+| **Top-down** | **Third person, climbing** | **First person, underground** |
+| <img src="docs/games/top-down-forest.jpg" alt="A forest clearing with a campfire, seen from above"> | <img src="docs/games/sky-islands.jpg" alt="Islands floating above the clouds"> | <img src="docs/games/dungeon-escape.jpg" alt="A torchlit hall with columns and a gate"> |
+| `--game top-down-forest` | `--game sky-islands` | `--game dungeon-escape` |
+| **Low gravity** | | |
+| <img src="docs/games/moon-base.jpg" alt="Domes and a glowing reactor on a moon"> | | |
+| `--game moon-base` | | |
+
+`--game blank` is a meadow and a player for a game of your own. A scene can also have no player at all, when a script does
+everything.
 
 ## In every graphics style
 
-The same town, the same models, 16 ready-made styles. Pick one in the editor or ask your AI tool for the look you want
-in your own words, then change any of its settings and save it as your own. Only the direction of the sun was set for
-these pictures.
+16 ready-made styles, and any scene can use any of them. Pick one in the editor or ask your AI tool for the look you want
+in your own words, then change any of its settings and save it as your own. These are the starter games, each in a few of them.
 
 | `realistic-day` | `golden-hour` | `overcast` | `moonlit-night` |
 | :-: | :-: | :-: | :-: |
-| <img src="docs/styles/realistic-day.jpg" alt="The old town in the realistic-day style"> | <img src="docs/styles/golden-hour.jpg" alt="The old town in the golden-hour style"> | <img src="docs/styles/overcast.jpg" alt="The old town in the overcast style"> | <img src="docs/styles/moonlit-night.jpg" alt="The old town in the moonlit-night style"> |
+| <img src="docs/styles/realistic-day.jpg" alt="The village in the realistic-day style"> | <img src="docs/styles/golden-hour.jpg" alt="The village in the golden-hour style"> | <img src="docs/styles/overcast.jpg" alt="The village in the overcast style"> | <img src="docs/styles/moonlit-night.jpg" alt="The village in the moonlit-night style"> |
 | Lifelike clear daylight | Low evening sun and long shadows | Soft grey daylight | Blue moonlight, stars and lamps |
 | **`rainy-neon`** | **`winter`** | **`space`** | **`dark-hall`** |
-| <img src="docs/styles/rainy-neon.jpg" alt="The old town in the rainy-neon style"> | <img src="docs/styles/winter.jpg" alt="The old town in the winter style"> | <img src="docs/styles/space.jpg" alt="The old town in the space style"> | <img src="docs/styles/dark-hall.jpg" alt="The old town in the dark-hall style"> |
+| <img src="docs/styles/rainy-neon.jpg" alt="The city street in the rainy-neon style"> | <img src="docs/styles/winter.jpg" alt="The village in the winter style"> | <img src="docs/styles/space.jpg" alt="The moon base in the space style"> | <img src="docs/styles/dark-hall.jpg" alt="The dungeon in the dark-hall style"> |
 | Wet city night with mirrors in every puddle | Falling snow that lies on everything | Hard sun, black sky, no air | Dark, misty and lit by lamps |
 | **`cartoon`** | **`comic-ink`** | **`hand-painted`** | **`low-poly`** |
-| <img src="docs/styles/cartoon.jpg" alt="The old town in the cartoon style"> | <img src="docs/styles/comic-ink.jpg" alt="The old town in the comic-ink style"> | <img src="docs/styles/hand-painted.jpg" alt="The old town in the hand-painted style"> | <img src="docs/styles/low-poly.jpg" alt="The old town in the low-poly style"> |
+| <img src="docs/styles/cartoon.jpg" alt="The platformer in the cartoon style"> | <img src="docs/styles/comic-ink.jpg" alt="The city street in the comic-ink style"> | <img src="docs/styles/hand-painted.jpg" alt="The forest in the hand-painted style"> | <img src="docs/styles/low-poly.jpg" alt="The sky islands in the low-poly style"> |
 | Clean colours, two steps of light, outlines | Black ink on paper | Soft brush strokes | Flat facets and plain colours |
 | **`retro-pixel`** | **`noir`** | **`horror`** | **`dreamy-pastel`** |
-| <img src="docs/styles/retro-pixel.jpg" alt="The old town in the retro-pixel style"> | <img src="docs/styles/noir.jpg" alt="The old town in the noir style"> | <img src="docs/styles/horror.jpg" alt="The old town in the horror style"> | <img src="docs/styles/dreamy-pastel.jpg" alt="The old town in the dreamy-pastel style"> |
+| <img src="docs/styles/retro-pixel.jpg" alt="The platformer in the retro-pixel style"> | <img src="docs/styles/noir.jpg" alt="The city street in the noir style"> | <img src="docs/styles/horror.jpg" alt="The dungeon in the horror style"> | <img src="docs/styles/dreamy-pastel.jpg" alt="The sky islands in the dreamy-pastel style"> |
 | Big pixels and few colours | Black and white film | Sickly, dark and foggy | Pale, glowing and soft |
 
 ## What it does
 
+- **Building blocks.** About 90 detailed pieces, from timber houses, trees and mountains to shop fronts, cars, dungeon walls and
+  space domes, in several variants. They fit every style. Place one, a row, or a thousand scattered ones in a single step.
+- **Sound without any work.** 55 built-in sounds, made by the engine itself: steps that suit the ground, landings, impacts, doors, coins,
+  rain, wind and echo indoors. Your own WAV, OGG, MP3 and FLAC files go in a `sounds` folder.
+- **Movement that feels good from the start.** Forgiving jumps, quick starts and stops, soft cameras, and a walking, running and
+  jumping character with eight outfits. All of it can be tuned or replaced.
+- **Ready-made scripts** for coins, keys, doors, springs, moving and crumbling platforms, checkpoints, creatures, talking
+  people and goals. Give one to an object and it works.
 - **Lifelike light.** Sun and sky, bounced light, soft shadows, reflections, light shafts, fog, rain and snow, and
   materials with real roughness and metal. Or none of that: the drawn styles use the same renderer.
 - **Faster on any graphics card.** Upscaling draws at a smaller size and scales up sharply. NVIDIA Reflex lowers input delay.
+  [NVIDIA DLSS](#dlss) can be added.
 - **Ray tracing as an option**, for exact shadows and reflections on cards that can do it.
 - **Discord.** Show what a player is doing and how big their group is, with invites and join requests, from a few lines of script.
 - **Four quality levels** for slow and fast computers. See [how fast it is](#how-fast-it-is).
 - **Models from almost anywhere.** GLB, glTF, FBX, OBJ and STL, with their pictures and materials, so models from
   [Fab](https://www.fab.com) and similar sites work when they come in one of those formats. Drop a file on the editor, use
-  Add > Import, or ask your AI tool. Material picture sets work too. Animations are not imported yet.
+  Add > Import a model, or ask your AI tool. Material picture sets work too. Animations are not imported yet.
 - **Game scripts** in [Luau](https://luau.org), a small and fast language. They reload while you play.
 - **Editor in the same program.** Press F1 while playing. Select, move, turn, duplicate, undo and save.
 - **Physics** at a fixed 120 steps a second, with mouse input read every frame.
-- **Works with AI tools.** They can build scenes, choose styles, write and test scripts, play, take
-  screenshots and measure speed over MCP.
+- **Works with AI tools.** They can start a game from a starter, build scenes, choose styles, write and test scripts, play,
+  take screenshots and measure speed over MCP.
 - **Models from Claude.** [3D Builds](https://claude.ai) exports come in with their parts, colours and real sizes.
 
 ![The editor](docs/editor.jpg)
@@ -71,25 +87,27 @@ these pictures.
 ## How fast it is
 
 Average FPS, with the average of the slowest 1% of frames in brackets, at 2560x1440 on an RTX 5070 Ti and a
-Ryzen 9950X3D. Drawn without a window, best of three runs, because other programs were open.
+Ryzen 9950X3D. Drawn without a window, one run of two seconds each, while other programs were open, so expect some
+differences. The village has 4.2 million triangles, and the city street is wet and full of lamps.
 
-| Quality | First room | Old town (1,340 objects, 670,000 triangles) |
-| --- | --- | --- |
-| Low | 1,619 (584) | 889 (346) |
-| Medium | 1,244 (574) | 772 (316) |
-| High, the default | 844 (467) | 555 (262) |
-| Ultra | 589 (342) | 503 (256) |
+| Quality | First room | Village | City street |
+| --- | --- | --- | --- |
+| Low | 1,605 (703) | 527 (330) | 580 (333) |
+| Medium | 1,173 (553) | 419 (289) | 514 (325) |
+| High, the default | 803 (464) | 398 (283) | 408 (264) |
+| Ultra | 573 (375) | 336 (242) | 290 (160) |
 
-At high quality, with the options in the editor's Performance panel (average of two runs):
+At high quality, with the options in the editor's Performance panel:
 
-| | First room | Old town |
-| --- | --- | --- |
-| High | 820 | 560 |
-| Upscaling: quality | 1,139 | 793 |
-| Upscaling: balanced | 1,326 | 865 |
-| Upscaling: performance | 1,432 | 981 |
-| Ray tracing | 705 | 400 |
-| Ray tracing, upscaling: quality | 1,069 | 677 |
+| | First room | Village | City street |
+| --- | --- | --- | --- |
+| High | 803 | 399 | 407 |
+| Upscaling: quality | 1,176 | 505 | 671 |
+| Upscaling: performance | 1,532 | 659 | 860 |
+| Ray tracing | 667 | 302 | 313 |
+| Ray tracing, upscaling: quality | 973 | 458 | 527 |
+
+Only what can be seen is drawn, and a shadow is only drawn again when something moves in it.
 
 In the old town with upscaling, the driver measured 1.9 to 2.1 ms from input to finished picture with Reflex, and 3.9 to 4.6 ms without.
 
@@ -98,6 +116,43 @@ In the old town with upscaling, the driver measured 1.9 to 2.1 ms from input to 
 | <img src="docs/rays-off.jpg" alt="A wet town square at night. Reflected lamps are too bright and in the wrong place"> | <img src="docs/rays-on.jpg" alt="The same square with ray tracing. Lamps are mirrored in the right place"> |
 
 `railshot.exe --fullscreen --bench 8 --quality low` measures your own computer.
+
+## DLSS
+
+DLSS builds a large picture out of small ones with a network that NVIDIA trained, on RTX cards. Things that move stay cleaner
+than with Railshot's own upscaling. It is not faster: at 2560x1440 it takes about 0.9 ms a frame on an RTX 5070 Ti, and
+Railshot's own way 0.2 ms.
+
+![The same view with a sliding camera: full size, Railshot's own upscaling with trails behind thin things, and DLSS without them](docs/dlss.jpg)
+
+*Left: drawn at full size, standing still. Middle and right: a quarter of the pixels, with Railshot's own upscaling and with DLSS, while the camera slides at 6 metres a second.*
+
+| Average FPS in the village, high quality | 2560x1440 | 3840x2160 |
+| :-- | --: | --: |
+| Full size | 384 | 244 |
+| Upscaling: quality | 516 | 328 |
+| Upscaling: quality, DLSS | 371 | 234 |
+| Upscaling: performance | 648 | 395 |
+| Upscaling: performance, DLSS | 411 | 255 |
+
+These are averages of two runs, measured later than the tables above. DLSS pays off in speed where drawing a frame takes much longer
+than here.
+
+NVIDIA's files can't be part of an open source project, so you add them yourself:
+
+1. Download the [DLSS SDK](https://github.com/NVIDIA/DLSS) 310.7 and read its licence. Only use it if you agree to it.
+2. Build with it. The build puts `nvngx_dlss.dll` next to the program.
+
+   ```powershell
+   $env:DLSS_SDK = "C:\path\to\DLSS"
+   cargo build --release -p railshot --features dlss
+   ```
+3. Start with `--upscale quality --dlss on`, tick DLSS in the editor, or ask your AI tool for it.
+
+NVIDIA's library takes a few seconds to start. Until then, on other cards, or when the file is missing, Railshot's own
+upscaling does the work. It needs Vulkan. NVIDIA's library tells NVIDIA
+which card, driver and program it runs with. If you give a game with DLSS to others, the licence asks for a notice in it:
+see section 9.5 of the DLSS Programming Guide in the SDK.
 
 ## Get started
 
@@ -118,13 +173,14 @@ cargo build --release
 | F11 | Full screen |
 | Ctrl+S | Save the scene in the editor |
 
-`railshot.exe --scene old-town` opens another example, and `railshot.exe --help` lists all options.
+`railshot.exe --game village-quest` starts one of the games above, `--style cartoon` with it changes the look, and
+`railshot.exe --help` lists all options.
 
 ## Use it with an AI tool
 
 The project has an `.mcp.json`, so [Claude Code](https://claude.com/claude-code) finds the server when you
-open this folder. Approve the `railshot` server, then ask for something like "make this look like a cosy
-autumn evening, and show me". For other MCP programs, use `target\release\railshot-mcp.exe` as a stdio server.
+open this folder. Approve the `railshot` server, then ask for something like "make a small platformer in a snowy village,
+and show me", or "make this look like a cosy autumn evening". For other MCP programs, use `target\release\railshot-mcp.exe` as a stdio server.
 
 AI tools never get in your way: the engine they start has no window and no sound, only an icon in the system
 tray. Click it to watch or join in. Close the window and the engine goes back to the tray.
@@ -148,8 +204,8 @@ multiplayer of its own yet.
 
 ## Where things are
 
-`crates/engine` is the engine and editor, and `crates/mcp` is the MCP server. `scenes`, `scripts`, `models` and
-`materials` hold the examples, and your own.
+`crates/engine` is the engine and editor, and `crates/mcp` is the MCP server. `scenes`, `scripts`, `models`, `materials` and
+`sounds` hold the examples, and your own.
 [PLAN.md](PLAN.md) has the design choices and what comes next.
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to help.
 

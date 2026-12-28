@@ -6,6 +6,10 @@
 *-unsaved.json
 /.claude/settings.local.json
 
+# NVIDIA's files must never be in this repository
+nvngx_*.dll
+nvsdk_ngx*
+
 # Private test model, not part of the project
 /models/server-rack.json
 /scenes/model-test.json

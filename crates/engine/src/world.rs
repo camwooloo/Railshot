@@ -4,10 +4,10 @@
 
 use crate::assets::Library;
 use crate::mesh::Mesh;
-use crate::scene::{Object, Scene, Shape};
+use crate::scene::{Material, Object, Scene, Shape};
 use glam::{EulerRot, Quat, Vec3};
-use rapier3d::prelude::{ColliderBuilder, ColliderHandle, PhysicsWorld, Pose, QueryFilter, Ray, RigidBodyBuilder, RigidBodyHandle, SharedShape, Vector};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use rapier3d::prelude::{ColliderBuilder, ColliderHandle, FeatureId, PhysicsWorld, Pose, QueryFilter, Ray, RigidBodyBuilder, RigidBodyHandle, SharedShape, Vector};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 /// Physics runs at a fixed rate. Frames in between are blended, so movement stays smooth at any FPS.
@@ -35,10 +35,31 @@ pub struct World {
     pub texts: BTreeMap<String, Text>,
     pub texts_changed: bool,
     pub sounds: Vec<Sound>,
+    /// The last sounds and when they were played, for those who can't listen.
+    pub heard: VecDeque<(f32, String)>,
+    /// Names of the project's own sound files.
+    pub own_sounds: HashSet<String>,
     /// A script asked for another scene.
     pub next_scene: Option<String>,
     pub discord: crate::discord::Presence,
+    /// Bright bits that fly for a moment.
+    pub sparks: Vec<Spark>,
+    luck: u32,
 }
+
+#[derive(Clone, Copy, Debug)]
+pub struct Spark {
+    pub old: Vec3,
+    pub at: Vec3,
+    speed: Vec3,
+    pub size: f32,
+    pub color: crate::scene::Rgb,
+    /// Seconds.
+    pub left: f32,
+    pub life: f32,
+}
+
+const MAX_SPARKS: usize = 1000;
 
 /// The physical side of an object.
 #[derive(Default)]
@@ -49,12 +70,46 @@ pub struct Thing {
     pub new: (Vec3, Quat),
     /// It isn't where the scene file puts it any more.
     pub away: bool,
+    /// How fast it was after the last step, to notice when something stops it.
+    speed: Vec3,
+    quiet_until: f32,
+}
+
+/// A sound to play now, by the name of a built-in one or of a file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sound {
+    pub name: String,
+    pub volume: f32,
+    /// 1 is as it was made, 2 is an octave higher and twice as fast.
+    pub pitch: f32,
+    /// Where it comes from. Nothing means everywhere, for buttons and music.
+    pub at: Option<Vec3>,
+    pub how: How,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Sound {
-    Step(f32),
-    Land(f32),
+pub enum How {
+    Once,
+    Loop,
+    Stop,
+}
+
+impl Sound {
+    pub fn once(name: impl Into<String>, volume: f32, at: Vec3) -> Self {
+        Self { name: name.into(), volume, pitch: 1.0, at: Some(at), how: How::Once }
+    }
+}
+
+/// What a material sounds like when something touches it.
+fn surface(m: Material) -> &'static str {
+    use Material::*;
+    match m {
+        Steel | Iron | Gold => "metal",
+        Walnut => "wood",
+        Grass => "grass",
+        Polymer | Plain | Glowing => "soft",
+        Stone | Flagstone | EmberBasalt | Ceramic | Plaster | Cobblestone | Bricks | RoofTiles => "stone",
+    }
 }
 
 /// Keys and mouse buttons, by plain names such as "w", "space" and "mouse1".
@@ -85,6 +140,18 @@ pub struct Hit {
     pub distance: f32,
 }
 
+/// What can be heard all the time in a scene, and how loud.
+pub fn ambience(s: &Scene) -> Option<(String, f32)> {
+    let e = &s.environment;
+    match s.sound.ambience.trim() {
+        "none" | "" => None,
+        "auto" if e.rain > 0.05 => Some(("rain".into(), 0.35 + 0.65 * e.rain)),
+        "auto" if e.snow > 0.05 => Some(("wind".into(), 0.5)),
+        "auto" => Some(("air".into(), 0.6)),
+        name => Some((name.into(), 1.0)),
+    }
+}
+
 fn collider(o: &Object, library: &Library) -> Option<ColliderBuilder> {
     let s = o.scale();
     let h = s * 0.5;
@@ -104,7 +171,11 @@ fn collider(o: &Object, library: &Library) -> Option<ColliderBuilder> {
                 ColliderBuilder::cuboid(h.x, h.y, h.z)
             } else {
                 let points = model.mesh.vertices.iter().map(|v| Vec3::from(v.pos) * s).collect();
-                let triangles = model.mesh.indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
+                let hard = |t: &&[u32]| !crate::kit::is_leaf(model.mesh.vertices[t[0] as usize].part);
+                let triangles: Vec<_> = model.mesh.indices.chunks_exact(3).filter(hard).map(|t| [t[0], t[1], t[2]]).collect();
+                if triangles.is_empty() {
+                    return None;
+                }
                 ColliderBuilder::trimesh(points, triangles).unwrap_or_else(|_| ColliderBuilder::cuboid(h.x, h.y, h.z))
             }
         }
@@ -144,8 +215,12 @@ impl World {
             texts: BTreeMap::new(),
             texts_changed: false,
             sounds: vec![],
+            heard: VecDeque::new(),
+            own_sounds: HashSet::new(),
             next_scene: None,
             discord: Default::default(),
+            sparks: vec![],
+            luck: 7,
         };
         for i in 0..w.scene.objects.len() {
             let thing = w.make(i);
@@ -281,19 +356,112 @@ impl World {
         }
     }
 
+    /// Throw some sparks from a place in all directions.
+    pub fn burst(&mut self, at: Vec3, count: usize, speed: f32, size: f32, color: crate::scene::Rgb) {
+        let mut chance = || {
+            self.luck = self.luck.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (self.luck >> 8) as f32 / (1u32 << 24) as f32
+        };
+        for _ in 0..count.min(MAX_SPARKS.saturating_sub(self.sparks.len())) {
+            let (turn, up) = (chance() * std::f32::consts::TAU, chance() * 1.6 - 0.6);
+            let way = Vec3::new(turn.sin(), up, turn.cos()).normalize_or(Vec3::Y);
+            let life = 0.35 + chance() * 0.5;
+            let fast = speed * (0.4 + 0.6 * chance());
+            self.sparks.push(Spark { old: at, at, speed: way * fast + Vec3::Y * speed * 0.4, size: size * (0.6 + 0.8 * chance()), color, left: life, life });
+        }
+    }
+
+    fn fly(&mut self) {
+        if self.sparks.is_empty() {
+            return;
+        }
+        // Also when the last one goes, so that it disappears from the picture.
+        self.moving = true;
+        self.sparks.retain_mut(|s| {
+            s.old = s.at;
+            s.speed += Vec3::NEG_Y * 9.0 * STEP;
+            s.speed *= 1.0 - 1.5 * STEP;
+            s.at += s.speed * STEP;
+            s.left -= STEP;
+            s.left > 0.0
+        });
+    }
+
     /// Let physics move everything that is loose.
     pub fn physics_step(&mut self) {
+        self.fly();
         self.physics.step();
+        let (now, listen) = (self.time, self.scene.sound.impacts && self.time > 0.4);
+        let mut bumps = vec![];
         for (t, o) in self.things.iter_mut().zip(&mut self.scene.objects) {
             let Some(b) = t.body.and_then(|b| self.physics.bodies.get(b)) else { continue };
             if b.is_sleeping() {
+                t.speed = Vec3::ZERO;
                 continue;
+            }
+            let speed = b.linvel();
+            let bump = (speed - t.speed - self.physics.gravity * STEP).length();
+            t.speed = speed;
+            if listen && bump > 0.9 && now > t.quiet_until {
+                t.quiet_until = now + 0.09;
+                bumps.push((o.id, bump, t.old.0));
             }
             t.new = (b.translation(), *b.rotation());
             t.away = true;
             o.position = t.new.0.to_array();
             self.moving |= t.new.0.distance_squared(t.old.0) > 1e-10 || t.new.1.dot(t.old.1).abs() < 0.999_999_9;
         }
+        for (id, bump, at) in bumps {
+            let Some(o) = self.object(id) else { continue };
+            // Big things sound deeper.
+            let pitch = (0.6 / o.scale().max_element()).powf(0.35).clamp(0.55, 1.7);
+            let name = format!("hit/{}", self.sounds_like(o, None));
+            self.play(Sound { pitch, ..Sound::once(name, (bump / 7.0).clamp(0.08, 1.0), at) });
+        }
+    }
+
+    pub fn play(&mut self, sound: Sound) {
+        if self.sounds.len() < 200 {
+            if self.heard.len() >= 24 {
+                self.heard.pop_front();
+            }
+            if sound.how != How::Stop {
+                self.heard.push_back((self.time, sound.name.clone()));
+            }
+            self.sounds.push(sound);
+        }
+    }
+
+    /// What an object sounds like. Models can be made of several things, so a triangle can be named.
+    fn sounds_like(&self, o: &Object, triangle: Option<u32>) -> &'static str {
+        if o.shape != Shape::Model {
+            return if o.surface.is_some() { "stone" } else { surface(o.material) };
+        }
+        let model = o.model.as_deref().and_then(|m| self.library.find(m)).map(|i| &self.library.models[i].1);
+        let Some(mesh) = model.map(|m| &m.mesh) else { return "stone" };
+        let hard = |t: &&[u32]| !crate::kit::is_leaf(mesh.vertices[t[0] as usize].part);
+        let mut triangles = mesh.indices.chunks_exact(3).filter(hard);
+        let Some(t) = triangles.nth(triangle.unwrap_or(0) as usize) else { return "stone" };
+        let part = mesh.vertices[t[0] as usize].part;
+        if part == 0 { surface(o.material) } else { Material::ALL.get((part >> 24) as usize & 15).map_or("stone", |m| surface(*m)) }
+    }
+
+    /// What someone at this place stands on.
+    pub fn ground(&self, from: Vec3, far: f32) -> &'static str {
+        let test = |_: ColliderHandle, c: &rapier3d::prelude::Collider| c.user_data != PLAYER;
+        let filter = QueryFilter::default().predicate(&test);
+        let Some((c, hit)) = self.physics.cast_ray_and_get_normal(&Ray::new(from, Vec3::NEG_Y), far, true, filter) else { return "stone" };
+        let snow = self.scene.environment.snow > 0.3;
+        if snow && self.ray(from, Vec3::Y, 60.0, |d| d == PLAYER).is_none() {
+            return "snow";
+        }
+        let id = self.physics.colliders.get(c).and_then(|c| u32::try_from(c.user_data).ok());
+        let triangle = match hit.feature {
+            // The backs of triangles are counted after all the fronts.
+            FeatureId::Face(i) => Some(i),
+            _ => None,
+        };
+        id.and_then(|id| self.object(id)).map_or("stone", |o| self.sounds_like(o, triangle))
     }
 
     /// Places of everything that isn't where the scene has it. `t` goes from the last step (0) to this one (1).

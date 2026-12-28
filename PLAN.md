@@ -10,7 +10,7 @@ or the feature gets a cheaper form.
 - The core (renderer, physics, scenes, sound, editor, MCP) knows nothing about any one kind of game.
 - What belongs to a kind of game, such as a player and its camera, is a part that a scene chooses or leaves out:
   first person, third person, top-down, side view or none. Game rules are scripts.
-- There is an example scene for each. A fast shooter is the first big test, because it asks the most of
+- There is a starter game for each. A fast shooter is the first big test, because it asks the most of
   frame rate and input.
 
 ## Choices
@@ -32,6 +32,7 @@ or the feature gets a cheaper form.
   are redrawn only when something moves.
 - Objects that share a shape are drawn together in one call.
 - Physics runs at a fixed 120 steps per second. Looking around uses the newest mouse input every frame.
+- Things out of view are skipped, for the picture and for each shadow. Moving something only redraws the shadows it touches.
 - The FPS counter is rebuilt a few times a second, not every frame.
 - Every change to the renderer is checked with the built-in benchmark, in a release build.
 
@@ -73,12 +74,13 @@ Done:
 3. **Graphics card features:** upscaling that works on every card, ray traced shadows and reflections as an option, and lower
    input delay with Reflex. Ray tracing and Reflex need Vulkan and turn themselves off where a card can't do them.
 4. **Discord:** what a player is doing, party size, join requests and invites, with a few settings or script calls.
+5. **Good from the start:** more detail in every style, built-in sounds, movement that feels good without tuning, a walking
+   character, building blocks, ready-made scripts and starter games, so that a short request to an AI tool gives a good game quickly.
+6. **DLSS**, as an optional part. NVIDIA's own files can't be in this repository, so it is added on your own computer.
+   It stays cleaner in motion than our own upscaling, but costs more time than it saves in scenes as light as these.
 
 Next:
 
-5. **Good from the start:** more detail in every style, satisfying sounds, movement that feels good without tuning, and
-   ready-made building blocks, so that a short request to an AI tool gives a good game quickly.
-6. **DLSS**, as an optional part. NVIDIA's own files can't be in this repository, so it is added on your own computer.
-7. **Big scenes:** skip what can't be seen, simpler models far away, compressed pictures, loading in pieces.
-8. **Living worlds:** character animation, moving parts from 3D Builds joints, simple AI, effects, menus from Design.
+7. **Big scenes:** skip what is hidden behind other things, simpler models far away, compressed pictures, loading in pieces.
+8. **Living worlds:** animation of imported characters, moving parts from 3D Builds joints, simple AI, effects, menus from Design.
 9. **Full examples:** a fast first-person shooter, then a small game of another kind.

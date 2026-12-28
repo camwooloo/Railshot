@@ -129,14 +129,15 @@ fn traced_mirror(world: vec3<f32>, n: vec3<f32>, r0: vec3<f32>, rough: f32, pixe
         c += ember(a.w, o, place);
     }
     // Snow and water change little here, so they are left out.
-    let count = u32(frame.misc.y);
     var light = vec3(0.0);
     if (frame.sun_dir.w > 0.5) {
         let nl = dot(m, frame.sun_dir.xyz);
         if (nl > 0.0) { light += frame.sun_color.rgb * nl * sun_shadow(place, m, pixel); }
     }
-    for (var i = 0u; i < count; i++) {
-        let l = frame.lights[i];
+    var left = lamps_near(place);
+    while (left != 0u) {
+        let l = frame.lights[firstTrailingBit(left)];
+        left &= left - 1u;
         let d = l.pos_range.xyz - place;
         let dist2 = dot(d, d);
         let range2 = l.pos_range.w * l.pos_range.w;

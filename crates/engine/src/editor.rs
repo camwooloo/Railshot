@@ -88,9 +88,12 @@ struct Drag {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     Play,
+    /// Put this starter game in the place of the open scene.
+    StartGame(&'static str),
     Note(String),
     Quality(Quality),
     Upscale(Upscale),
+    Dlss(bool),
     Rays(bool),
     Reflex(Reflex),
     /// Ask for a model file, or for a folder with a model or pictures.
@@ -124,6 +127,8 @@ pub struct Facts<'a> {
     pub adapter: &'a str,
     pub quality: Quality,
     pub upscale: Upscale,
+    /// None when the build or the graphics card can't do it.
+    pub dlss: Option<bool>,
     /// None when the graphics card can't do it.
     pub rays: Option<bool>,
     pub reflex: Option<Reflex>,
@@ -283,6 +288,18 @@ impl Editor {
                     self.save_name = Some(format!("{}-2", doc.file));
                     ui.close();
                 }
+                ui.menu_button("New from a starter game", |ui| {
+                    for s in crate::starters::ALL {
+                        if ui.button(s.name).on_hover_text(s.about).clicked() {
+                            actions.push(if doc.unsaved() {
+                                Action::Note("Save this scene or undo its changes before starting another.".into())
+                            } else {
+                                Action::StartGame(s.name)
+                            });
+                            ui.close();
+                        }
+                    }
+                });
                 ui.separator();
                 ui.label("Open");
                 for name in doc.scenes() {
@@ -318,6 +335,29 @@ impl Editor {
                     self.add(doc, light, actions);
                     ui.close();
                 }
+                ui.menu_button("Building blocks", |ui| {
+                    let mut themes: Vec<&str> = crate::kit::all().map(|b| b.theme).filter(|t| !t.is_empty()).collect();
+                    themes.dedup();
+                    for theme in themes {
+                        ui.menu_button(theme, |ui| {
+                            egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                                for b in crate::kit::all().filter(|b| b.theme == theme) {
+                                    if ui.button(b.name).on_hover_text(b.about).clicked() {
+                                        let name = crate::kit::model_name(b.name, 1);
+                                        match std::rc::Rc::make_mut(&mut doc.library).need(Path::new(""), &name) {
+                                            Ok(new) => {
+                                                doc.assets_revision += new as u64;
+                                                self.add_model(doc, name, actions);
+                                            }
+                                            Err(e) => actions.push(Action::Note(e)),
+                                        }
+                                        ui.close();
+                                    }
+                                }
+                            });
+                        });
+                    }
+                });
                 ui.separator();
                 if ui.button("Import a model...").on_hover_text("GLB, glTF, FBX, OBJ, STL or a 3D Builds export. You can also drop files on the window").clicked() {
                     actions.push(Action::Choose { folder: false });
@@ -723,7 +763,7 @@ fn performance(ui: &mut egui::Ui, f: &Facts, actions: &mut Vec<Action>) {
         let s = &f.stats;
         number(ui, format!("{:.0}", s.fps_average), "FPS (capped here)");
         number(ui, format!("{:.2} ms", s.cpu_ms), "Processor");
-        number(ui, format!("{:.2} ms", f.gpu.effects + f.gpu.scene + f.gpu.bloom + f.gpu.finish), "Graphics card");
+        number(ui, format!("{:.2} ms", f.gpu.effects + f.gpu.scene + f.gpu.upscale + f.gpu.bloom + f.gpu.finish), "Graphics card");
         number(ui, format!("{}", f.draw_calls), "Draw calls");
         number(ui, format!("{:.1}k", f.triangles as f32 / 1000.0), "Triangles");
         ui.vertical(|ui| {
@@ -750,6 +790,11 @@ fn performance(ui: &mut egui::Ui, f: &Facts, actions: &mut Vec<Action>) {
                 actions.push(Action::Upscale(upscale));
             }
         });
+        if let Some(mut on) = f.dlss
+            && ui.checkbox(&mut on, "DLSS").on_hover_text("NVIDIA's network does the upscaling. Calmer and sharper than the engine's own way, but slower").changed()
+        {
+            actions.push(Action::Dlss(on));
+        }
         if let Some(mut mode) = f.reflex {
             ui.horizontal(|ui| {
                 ui.label("Reflex").on_hover_text("Less delay between the mouse and the picture. Costs a few frames per second");
@@ -978,6 +1023,11 @@ fn player_settings(ui: &mut egui::Ui, doc: &mut Doc) {
             number("Walks", &mut p.walk_speed, 0.0, 200.0, " m/s");
             number("Runs", &mut p.run_speed, 0.0, 200.0, " m/s");
             number("Jumps", &mut p.jump_height, 0.0, 100.0, " m");
+            let mut jumps = p.jumps as f32;
+            number("Jumps in a row", &mut jumps, 0.0, 100.0, "");
+            p.jumps = jumps.round() as u32;
+            number("Steers in the air", &mut p.air_control, 0.0, 1.0, "");
+            number("Camera motion", &mut p.camera_motion, 0.0, 2.0, "");
             number("Height", &mut p.height, 0.2, 20.0, " m");
         }
         if !matches!(p.kind, PlayerKind::None | PlayerKind::FirstPerson) {
@@ -1137,6 +1187,7 @@ mod tests {
                 gpu: GpuTimes::default(),
                 quality: Default::default(),
                 upscale: Default::default(),
+                dlss: None,
                 rays: None,
                 reflex: None,
                 triangles: 0,

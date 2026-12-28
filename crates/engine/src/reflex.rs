@@ -81,8 +81,8 @@ unsafe extern "system" fn device_proc(device: vk::Device, name: *const c_char) -
 
 const NEEDED: [&CStr; 2] = [ash::nv::low_latency2::NAME, ash::khr::present_id::NAME];
 
-/// Whether the driver of this card knows Reflex.
-unsafe fn possible(card: vk::PhysicalDevice) -> Option<bool> {
+/// What the driver of this card can add.
+unsafe fn extensions(card: vk::PhysicalDevice) -> Option<Vec<vk::ExtensionProperties>> {
     let instance = vk::Instance::from_raw(INSTANCE.load(Relaxed));
     let f = unsafe { INSTANCE_PROC.get()?(instance, c"vkEnumerateDeviceExtensionProperties".as_ptr())? };
     let list = unsafe { std::mem::transmute::<unsafe extern "system" fn(), vk::PFN_vkEnumerateDeviceExtensionProperties>(f) };
@@ -90,32 +90,43 @@ unsafe fn possible(card: vk::PhysicalDevice) -> Option<bool> {
     unsafe { list(card, std::ptr::null(), &mut count, std::ptr::null_mut()) }.result().ok()?;
     let mut all = vec![vk::ExtensionProperties::default(); count as usize];
     unsafe { list(card, std::ptr::null(), &mut count, all.as_mut_ptr()) }.result().ok()?;
-    Some(NEEDED.iter().all(|n| all.iter().any(|e| e.extension_name_as_c_str() == Ok(n))))
+    Some(all)
 }
 
 unsafe extern "system" fn create_device(
     card: vk::PhysicalDevice, info: *const vk::DeviceCreateInfo<'_>, memory: *const vk::AllocationCallbacks<'_>, out: *mut vk::Device,
 ) -> vk::Result {
     let Some(real) = CREATE_DEVICE.get() else { return vk::Result::ERROR_INITIALIZATION_FAILED };
-    if unsafe { possible(card) } == Some(true) {
+    let there = unsafe { extensions(card) }.unwrap_or_default();
+    let has = |all: &[&CStr]| all.iter().all(|n| there.iter().any(|e| e.extension_name_as_c_str() == Ok(n)));
+    let reflex = has(&NEEDED);
+    let dlss = crate::dlss::device_extensions(vk::Instance::from_raw(INSTANCE.load(Relaxed)), card).filter(|n| has(n));
+    // With everything, then with less, should the driver not like it.
+    for (reflex, dlss) in [(reflex, dlss.as_deref()), (reflex, None)] {
+        if !reflex && dlss.is_none() {
+            continue;
+        }
         let mut more = unsafe { *info };
         let mut names = match more.enabled_extension_count {
             0 => vec![],
             n => unsafe { std::slice::from_raw_parts(more.pp_enabled_extension_names, n as usize) }.to_vec(),
         };
-        for n in NEEDED {
-            if !names.iter().any(|e| unsafe { CStr::from_ptr(*e) } == n) {
+        for n in NEEDED.iter().filter(|_| reflex).chain(dlss.unwrap_or_default()) {
+            if !names.iter().any(|e| unsafe { CStr::from_ptr(*e) } == *n) {
                 names.push(n.as_ptr());
             }
         }
         let mut ids = vk::PhysicalDevicePresentIdFeaturesKHR::default().present_id(true);
-        ids.p_next = more.p_next.cast_mut();
-        more.p_next = (&raw const ids).cast();
+        if reflex {
+            ids.p_next = more.p_next.cast_mut();
+            more.p_next = (&raw const ids).cast();
+        }
         more.enabled_extension_count = names.len() as u32;
         more.pp_enabled_extension_names = names.as_ptr();
         let result = unsafe { real(card, &more, memory, out) };
         if result == vk::Result::SUCCESS {
-            READY.store(true, Relaxed);
+            READY.store(reflex, Relaxed);
+            crate::dlss::started(dlss.is_some());
             return result;
         }
     }
@@ -148,7 +159,7 @@ unsafe extern "system" fn present(queue: vk::Queue, info: *const vk::PresentInfo
     unsafe { real(queue, &more) }
 }
 
-/// Start Vulkan with room for Reflex. None when that doesn't work, then wgpu starts it in its own way.
+/// Start Vulkan with room for Reflex and DLSS. None when that doesn't work, then wgpu starts it in its own way.
 pub fn instance() -> Option<wgpu::Instance> {
     use wgpu::hal::vulkan;
     let flags = wgpu::InstanceFlags::empty();
@@ -161,7 +172,12 @@ pub fn instance() -> Option<wgpu::Instance> {
         if version < vk::API_VERSION_1_3 {
             return None;
         }
-        let extensions = vulkan::Instance::desired_extensions(&entry, version, flags).ok()?;
+        let mut extensions = vulkan::Instance::desired_extensions(&entry, version, flags).ok()?;
+        for n in crate::dlss::instance_extensions(&entry) {
+            if !extensions.contains(&n) {
+                extensions.push(n);
+            }
+        }
         let names: Vec<_> = extensions.iter().map(|e| e.as_ptr()).collect();
         let app = vk::ApplicationInfo::default().application_name(c"railshot").engine_name(c"railshot").api_version(vk::API_VERSION_1_3);
         let raw = entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app).enabled_extension_names(&names), None).ok()?;

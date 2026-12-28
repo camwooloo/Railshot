@@ -160,7 +160,7 @@ fn walnut(uv: vec2<f32>) -> Surf {
 fn polymer(uv: vec2<f32>) -> Surf {
     let peel = fbm(uv, vec2(60), 3, 4);
     let scuff = smoothstep(0.56, 0.72, fbm(uv, vec2(5), 6, 44));
-    return Surf(peel * 0.0012, vec3(0.52 + 0.08 * (peel - 0.45)) * (1.0 - 0.28 * scuff), 0.0, 0.42 + 0.22 * scuff, 1.0 - 0.25 * scuff);
+    return Surf(peel * 0.0012, vec3(0.52 + 0.08 * (peel - 0.45)) * (1.0 - 0.10 * scuff), 0.0, 0.42 + 0.22 * scuff, 1.0 - 0.25 * scuff);
 }
 
 fn plaster(uv: vec2<f32>) -> Surf {

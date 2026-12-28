@@ -7,16 +7,20 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+# NVIDIA DLSS. Needs NVIDIA's DLSS SDK, which is not part of this project. See "DLSS" in the README.
+dlss = []
+
 [dependencies]
 wgpu = { version = "30.0.2", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "dx12"] }
-# The same version as in wgpu. Only for Reflex.
+# The same version as in wgpu. Only for Reflex and DLSS.
 ash = "0.38"
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
 egui = { version = "0.38.1", default-features = false, features = ["default_fonts", "bytemuck"] }
 egui-winit = { version = "0.38.1", default-features = false, features = ["clipboard"] }
 egui-wgpu = { version = "0.38.1", default-features = false }
 rapier3d = "0.36.1"
-kira = { version = "0.12.6", default-features = false, features = ["cpal"] }
+kira = { version = "0.12.6", default-features = false, features = ["cpal", "wav", "pcm", "ogg", "vorbis", "mp3", "flac"] }
 mlua = { version = "0.12.3", features = ["luau", "vendored", "serde"] }
 glam = { version = "0.33.12", features = ["bytemuck"] }
 bytemuck = { version = "1.25", features = ["derive"] }

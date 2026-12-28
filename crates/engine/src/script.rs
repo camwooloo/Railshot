@@ -9,12 +9,12 @@ use crate::discord::{News, Party, Shown};
 use crate::doc::patched;
 use crate::play::Game;
 use crate::scene::{Object, Rgb};
-use crate::world::{PLAYER, Text, reach};
+use crate::world::{How, PLAYER, Sound, Text, reach};
 use glam::Vec3;
 use mlua::{Error, Function, Lua, LuaSerdeExt, MetaMethod, Table, UserData, UserDataFields, UserDataMethods, Value, Variadic, Vector, VmState};
 use rapier3d::prelude::SharedShape;
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime};
@@ -24,7 +24,16 @@ const TIME_LIMIT: Duration = Duration::from_millis(500);
 const MEMORY_LIMIT: usize = 512 << 20;
 const LOG_LINES: usize = 500;
 
-pub const GUIDE: &str = r##"Scripts are Luau. Save one with write_script, then attach it with change_scene:
+/// The guide with the names of all built-in sounds.
+pub fn guide() -> String {
+    let line = |s: &crate::sound::Info| format!("  {:<14}{}{}\n", s.name, s.about, if s.endless { " (endless)" } else { "" });
+    let ready: String = crate::ready::ALL.iter().map(|r| format!("  {:<12}{}\n", r.name, r.about())).collect();
+    format!("{GUIDE}\nREADY-MADE SCRIPTS\n  They need no file: use them by name, and give settings in the object's `data`. Add \"rules\" to the scene's scripts
+  to count, show and win. To change one, read it with read_script and save it under the same name with write_script.
+{ready}\nBUILT-IN SOUNDS\n{}", crate::sound::SOUNDS.iter().map(line).collect::<String>())
+}
+
+const GUIDE: &str = r##"Scripts are Luau. Save one with write_script, then attach it with change_scene:
 an object's `script` field runs it for that object, and op "scene" with `scripts: [..]` runs it for the whole scene.
 Every object with a script gets its own copy, with its own variables.
 
@@ -47,7 +56,8 @@ OBJECTS  `self` is the object the script belongs to (nil in a scene script).
   Read and set: o.position o.rotation o.size o.visible o.solid o.tint ("#ff8800" or nil) o.glow o.light (its strength)
                 o.velocity (loose objects)
   Read only:    o.id o.name o.exists
-  o.data        a table to keep anything in. Other scripts can read and change it
+  o.data        a table to keep anything in. Other scripts can read and change it. It starts with the object's `data`
+                from change_scene, so one script can serve many objects with different settings
   o:move_to(v)  place it there at once. Setting o.position moves it smoothly, and carries a player who stands on it
   o:push(v)     a push in kg m/s, for loose objects    o:look_at(v)    o:destroy()
 
@@ -56,8 +66,16 @@ PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.o
 INPUT    input.down("w") held now, input.pressed("space") since the last step, input.pointer() returns two vectors:
          where the camera is, and the direction through the mouse pointer.
          Names: a-z 0-9 space shift ctrl alt tab enter escape up down left right mouse1 mouse2 mouse3
-CAMERA   camera.set(eye, target) takes over the view, camera.release() gives it back, camera.fov
+SOUND    sound("coin") plays a built-in sound, or a wav, ogg, mp3 or flac file from the project's sounds folder by its name.
+         sound("hit/metal", {at=self.position, volume=0.8, pitch=1.2}) comes from a place, and gets quieter with distance.
+         sound("music", {loop=true, volume=0.4}) goes on until stop_sound("music").
+         Steps, jumps, landings, falling objects and the weather are heard without any script. The scene's `sound` settings
+         are volume, movement, impacts and ambience ("auto", "none", or an endless sound such as "city").
+         For a satisfying game, give every action of the player a sound, and small things a pitch that rises with each one.
+CAMERA   camera.shake(0.5) shakes the view for a moment, from 0.1 for a bump to 1 for an explosion.
+         camera.set(eye, target) takes over the view, camera.release() gives it back, camera.fov
          camera.position and camera.direction tell where it is.
+EFFECTS  burst(position, {count=12, speed=3, size=0.07, color="#ffd24a"}) throws bright sparks, for pickups, hits and wins.
 WORLD    raycast(from, direction, distance) returns nil or {object, position, normal, distance}. object can be player
          time() seconds since the start.   load_scene("name")
 SCREEN   text("score", "Coins: 3", {x=0.5, y=0.1, size=32, color="#ffffff"}) shows words, x and y go from 0 to 1.
@@ -209,11 +227,18 @@ impl Handle {
     }
 }
 
-fn data(lua: &Lua, shared: &Shared, key: u128) -> mlua::Result<Table> {
+/// What belongs to an object or the player. It begins with the settings from the scene.
+fn data(lua: &Lua, shared: &Shared, key: u128, settings: impl FnOnce() -> BTreeMap<String, serde_json::Value>) -> mlua::Result<Table> {
     if let Some(t) = shared.data.borrow().get(&key) {
         return Ok(t.clone());
     }
     let t = lua.create_table()?;
+    for (k, v) in settings() {
+        // Nothing in Lua's own words, so that a script can test for it.
+        if !v.is_null() {
+            t.set(k, lua.to_value(&v)?)?;
+        }
+    }
     shared.data.borrow_mut().insert(key, t.clone());
     Ok(t)
 }
@@ -277,7 +302,7 @@ impl UserData for Handle {
             let v = from_lua(v)?;
             h.body(|b| b.set_linvel(v, true))
         });
-        f.add_field_method_get("data", |lua, h| data(lua, &h.shared, h.id as u128));
+        f.add_field_method_get("data", |lua, h| data(lua, &h.shared, h.id as u128, || h.read(|o| o.data.clone()).unwrap_or_default()));
     }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_method("move_to", |_, h, v: Vector| {
@@ -339,7 +364,7 @@ impl UserData for PlayerHandle {
             p.0.borrow_mut().player.enabled = v;
             Ok(())
         });
-        f.add_field_method_get("data", |lua, p| data(lua, &p.1, PLAYER));
+        f.add_field_method_get("data", |lua, p| data(lua, &p.1, PLAYER, BTreeMap::new));
     }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("player"));
@@ -359,6 +384,11 @@ impl UserData for CameraHandle {
         });
     }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_function("shake", |lua, strength: f32| {
+            let game = lua.app_data_ref::<Shares>().ok_or_else(|| lua_error("internal error"))?;
+            game.borrow_mut().player.shake(finite(strength)?.clamp(0.0, 3.0));
+            Ok(())
+        });
         m.add_function("set", |lua, (a, b): (Vector, Vector)| {
             let to = (from_lua(a)?, from_lua(b)?);
             let game = lua.app_data_ref::<Shares>().ok_or_else(|| lua_error("internal error"))?;
@@ -390,6 +420,15 @@ fn colour(text: &str) -> mlua::Result<Rgb> {
 
 pub fn path(folder: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(folder.join(format!("{}.luau", plain_name(name)?)))
+}
+
+/// The text of a script: the project's own, or the one that comes with the engine.
+pub fn source(folder: &Path, name: &str) -> Result<String, String> {
+    match (std::fs::read_to_string(path(folder, name)?), crate::ready::find(name)) {
+        (Ok(s), _) => Ok(s),
+        (_, Some(r)) => Ok(r.source.into()),
+        _ => Err(format!("there is no script scripts/{name}.luau")),
+    }
 }
 
 /// Find mistakes in the writing without running anything.
@@ -450,7 +489,7 @@ impl Scripts {
             Ok(f) => f,
             Err(e) => return self.problem(None, e),
         };
-        let source = std::fs::read_to_string(&file);
+        let source = source(&self.folder, name);
         self.files.insert(name.into(), std::fs::metadata(&file).and_then(|m| m.modified()).ok());
         let i = self.instances.len();
         self.instances.push(Instance {
@@ -781,6 +820,31 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
         Ok(())
     })?)?;
 
+    let gm = game.clone();
+    g.set("sound", lua.create_function(move |_, (name, o): (String, Option<Table>)| {
+        let w = &mut gm.borrow_mut().world;
+        if crate::sound::info(&name).is_none() && !w.own_sounds.contains(&name) {
+            return Err(lua_error(format!("there is no sound '{name}'. The script guide lists the built-in ones, and files go into the sounds folder")));
+        }
+        let mut s = Sound { name, volume: 1.0, pitch: 1.0, at: None, how: How::Once };
+        if let Some(o) = o {
+            let get = |k: &str| o.get::<Option<f32>>(k);
+            s.volume = finite(get("volume")?.unwrap_or(1.0))?.clamp(0.0, 4.0);
+            s.pitch = finite(get("pitch")?.unwrap_or(1.0))?.clamp(0.1, 8.0);
+            s.at = o.get::<Option<Vector>>("at")?.map(from_lua).transpose()?;
+            if o.get::<Option<bool>>("loop")? == Some(true) {
+                s.how = How::Loop;
+            }
+        }
+        w.play(s);
+        Ok(())
+    })?)?;
+    let gm = game.clone();
+    g.set("stop_sound", lua.create_function(move |_, name: String| {
+        gm.borrow_mut().world.play(Sound { name, volume: 0.0, pitch: 1.0, at: None, how: How::Stop });
+        Ok(())
+    })?)?;
+
     let input = lua.create_table()?;
     let gm = game.clone();
     input.set("down", lua.create_function(move |_, key: String| Ok(gm.borrow().world.input.down.contains(&key)))?)?;
@@ -792,6 +856,19 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
         Ok((to_lua(a), to_lua(b)))
     })?)?;
     g.set("input", input)?;
+
+    let gm = game.clone();
+    g.set("burst", lua.create_function(move |_, (at, o): (Vector, Option<Table>)| {
+        let get = |k: &str, normal: f32| match &o {
+            Some(o) => finite(o.get::<Option<f32>>(k)?.unwrap_or(normal)),
+            None => Ok(normal),
+        };
+        let color = o.as_ref().map(|o| o.get::<Option<String>>("color")).transpose()?.flatten();
+        let color = color.map_or(Ok(Rgb::hex(0xffd24a)), |c| colour(&c))?;
+        let (count, speed, size) = (get("count", 12.0)?.clamp(0.0, 200.0), get("speed", 3.0)?.clamp(0.0, 50.0), get("size", 0.07)?.clamp(0.01, 2.0));
+        gm.borrow_mut().world.burst(from_lua(at)?, count as usize, speed, size, color);
+        Ok(())
+    })?)?;
 
     let gm = game.clone();
     g.set("text", lua.create_function(move |_, (id, words, style): (String, Option<String>, Option<Table>)| {

@@ -9,10 +9,12 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 ```powershell
 .\target\release\railshot.exe          # play (F1 editor, F11 full screen, Esc frees the mouse)
 .\target\release\railshot.exe --edit   # start in the editor
+.\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
 cargo test                             # quick, needs no window
 cargo build --release -p railshot      # the build to measure and play
 cargo build --profile fast             # quicker build while working
+cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS_SDK to the SDK's folder first
 ```
 
 - Close the engine before building it. While Claude is connected, `railshot-mcp.exe` is in use, so build
@@ -26,11 +28,16 @@ cargo build --profile fast             # quicker build while working
 | --- | --- |
 | `crates/engine/src/render.rs`, `shaders/` | Our renderer. Materials are painted once at the start in `bake.wgsl` |
 | `rays.rs`, `reflex.rs` | Ray traced shadows and reflections, and lower input delay. Both need Vulkan |
+| `dlss.rs` | NVIDIA DLSS, only in builds with the `dlss` feature and NVIDIA's SDK. Never commit any of its files |
 | `discord.rs` | Status, group size and invites. Only sent while a person plays in the open window. Test it with a stand-in, never the real Discord |
 | `look.rs` | Every setting of the look with its description, and the built-in graphics styles |
 | `surround.rs` | Bounced light and reflections |
 | `play.rs`, `player.rs`, `world.rs` | Physics at 120 steps a second, the kinds of players, the running game |
 | `script.rs` | Luau scripts. `GUIDE` in it is what AI tools read |
+| `ready.rs`, `ready/` | Ready-made scripts. A project script of the same name replaces one |
+| `kit.rs`, `kit/` | Building blocks and the walking figure, made in code. Never add weapons to them |
+| `starters.rs` | The starter games. A test plays each of them to the end |
+| `sound.rs`, `audio.rs` | How the built-in sounds are made, and playing them |
 | `editor.rs` | The editor |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
@@ -39,13 +46,15 @@ cargo build --profile fast             # quicker build while working
 | `tray.rs` | The system tray icon, for when AI tools use the engine without a window |
 | `remote.rs` | The local control link that the MCP server uses |
 | `crates/mcp` | The MCP server |
-| `scenes/`, `scripts/`, `models/`, `materials/`, `reports/` | Levels, game scripts, imported models and materials, benchmark reports |
+| `scenes/`, `scripts/`, `models/`, `materials/`, `sounds/`, `reports/` | Levels, game scripts, imported models, materials and sounds, benchmark reports |
 
 ## Working in the engine over MCP
 
 The `railshot` server in `.mcp.json` gives the tools. Start with `start_engine`, look with `get_scene` and
 `take_screenshot`, change things with `change_scene`, and check with another screenshot.
 `walk` tests whether a level can be walked through. Nothing is kept until `save_scene`.
+For a new game, start from the closest one in `list_starter_games` with `start_game`. It already plays, sounds and looks right.
+For places, use `list_building_blocks` and the `place`, `row` and `scatter` changes instead of plain boxes.
 For a look, read `list_graphics_styles`, start from the closest style and change its settings to fit the person's words.
 For game rules, read `script_guide` first.
 The engine then runs without a window or sound, so it never interrupts the person at the computer. They can open
@@ -57,7 +66,7 @@ it from its system tray icon. Never start it from the command line for your own 
   with the same size and settings. Repeat it: other programs on this PC also use the graphics card.
 - The first room at low quality and the old town at high are the two to compare.
 - No work per frame for things that haven't changed. Shadows, object lists and the FPS counter are cached.
-- One draw call for each kind of shape, however many copies there are.
+- One draw call for each kind of shape, however many copies there are, and only for copies that can be seen.
 
 ## Claude artifacts and the engine
 

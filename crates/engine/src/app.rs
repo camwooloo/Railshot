@@ -3,6 +3,7 @@
 use crate::Args;
 use crate::assets::Reading;
 use crate::audio::Audio;
+use crate::world::{How, PLAYER, Sound};
 use crate::doc::{self, Doc};
 use crate::editor::{self, Action, Editor, Facts};
 use crate::perf::{Perf, Stats};
@@ -19,7 +20,7 @@ use base64::Engine as _;
 use egui::{Align2, Color32, FontId, pos2};
 use glam::{Quat, Vec2, Vec3};
 use serde_json::{Value, json};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -42,6 +43,8 @@ const BENCH_FOV: f32 = 72.0;
 /// Moving things are drawn in a new place at most this often, which is more than any screen shows.
 const FOLLOW_EVERY: Duration = Duration::from_micros(1500);
 const LOOK_FOR_NEW_SCRIPTS: Duration = Duration::from_millis(500);
+/// How often the size of the place around the player is looked at, for its echo.
+const LISTEN_AROUND: Duration = Duration::from_millis(400);
 /// Time for the graphics card to reach full speed before a benchmark counts.
 const WARM_UP: f32 = 1.5;
 
@@ -53,7 +56,10 @@ pub enum Wake {
 }
 
 pub fn run(args: Args) -> Result<(), String> {
-    let doc = Doc::open(&args.root, args.scene.as_deref())?;
+    let mut doc = Doc::open(&args.root, args.scene.as_deref())?;
+    if let Some(game) = &args.game {
+        doc.start_game(game, args.style.as_deref(), None, None)?;
+    }
     let events = EventLoop::<Wake>::with_user_event().build().map_err(|e| e.to_string())?;
     let link = match args.bench {
         Some(_) => None,
@@ -160,6 +166,7 @@ struct Engine {
     pointer: Vec2,
     last_follow: Instant,
     last_script_check: Instant,
+    last_listen: Instant,
     captured: bool,
     focused: bool,
     seen: (u64, u64),
@@ -212,6 +219,7 @@ impl Engine {
             pointer: Vec2::splat(0.5),
             last_follow: now,
             last_script_check: now,
+            last_listen: now,
             captured: false,
             focused: !args.no_focus && !args.background,
             seen: (0, 0),
@@ -265,6 +273,10 @@ impl Engine {
             self.audio = None;
         } else if !self.mute {
             self.audio = Audio::new();
+            if let (Some(a), Some(_)) = (&mut self.audio, &self.play) {
+                a.begin(&self.doc.sounds());
+            }
+            self.start_ambience();
         }
         self.renderer.set_offscreen(hidden);
         self.after_switch();
@@ -272,15 +284,47 @@ impl Engine {
 
     fn start_play(&mut self) {
         self.doc.commit();
+        self.need_person();
         // The next scene of a running game goes on with the same group of players.
         let before = self.play.take().map(|p| std::mem::take(&mut p.game_mut().world.discord)).unwrap_or_default();
         self.play = Some(Play::after(before, &self.doc.scene, self.doc.library.clone(), &self.doc.scripts()));
+        if let Some(a) = &mut self.audio {
+            a.begin(&self.doc.sounds());
+        }
+        self.start_ambience();
         self.seen.1 = 0;
         self.editor.flying = false;
         self.after_switch();
     }
+    /// Load the models that changes need first, so that objects can take their real size.
+    fn look_from(&mut self, starter: &crate::starters::Starter) {
+        self.editor.eye = starter.camera.0.into();
+        self.editor.look_at(starter.camera.1.into());
+    }
+    /// Load the walking figure where the player can be seen.
+    fn need_person(&mut self) {
+        let p = &self.doc.scene.player;
+        if matches!(p.kind, PlayerKind::FirstPerson | PlayerKind::None) || p.body.is_some() {
+            return;
+        }
+        for name in crate::play::person_parts(p.outfit) {
+            if std::rc::Rc::make_mut(&mut self.doc.library).need(Path::new(""), &name).unwrap_or(false) {
+                self.doc.assets_revision += 1;
+            }
+        }
+    }
+    fn start_ambience(&mut self) {
+        let (Some(_), Some(p)) = (&self.audio, &self.play) else { return };
+        let w = &mut p.game_mut().world;
+        if let Some((name, volume)) = crate::world::ambience(&w.scene) {
+            w.sounds.push(Sound { name, volume, pitch: 1.0, at: None, how: How::Loop });
+        }
+    }
     fn stop_play(&mut self) {
         self.play = None;
+        if let Some(a) = &mut self.audio {
+            a.stop_all();
+        }
         self.seen.1 = 0;
         if let Some(w) = self.walk.take() {
             let _ = w.reply.send(Err("playing was stopped".into()));
@@ -471,6 +515,7 @@ impl Engine {
             ),
             run: self.shift(),
             jump: std::mem::take(&mut self.jump),
+            let_go: !self.keys.contains(&KeyCode::Space),
         };
         if let Some(w) = &mut self.walk {
             input = w.input;
@@ -567,10 +612,21 @@ impl Engine {
             let w = &mut p.game_mut().world;
             (std::mem::take(&mut w.sounds), w.next_scene.take(), std::mem::take(&mut w.texts_changed))
         };
-        for s in sounds {
-            if let Some(a) = &mut self.audio {
-                a.play(s);
+        if let Some(a) = &mut self.audio {
+            let view = p.view();
+            {
+                let g = p.game();
+                let ear = if g.player.exists() && g.camera.is_none() { g.player.feet() + Vec3::Y * g.player.settings.height * 0.9 } else { view.eye };
+                a.volume = g.world.scene.sound.volume;
+                a.listen(ear, view.rot * Vec3::X);
+                if now - self.last_listen > LISTEN_AROUND {
+                    self.last_listen = now;
+                    let far = |d: Vec3| g.world.ray(ear, d, 40.0, |who| who == PLAYER).map_or(40.0, |h| h.distance);
+                    let walls = [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z].map(far).iter().sum::<f32>() / 4.0;
+                    a.surroundings(far(Vec3::Y) < 40.0, walls);
+                }
             }
+            sounds.into_iter().for_each(|s| a.play(s));
         }
         if words {
             self.last_hud = None;
@@ -599,13 +655,14 @@ impl Engine {
     fn log(&self, count: usize) -> Value {
         let Some(p) = &self.play else { return json!({}) };
         let g = p.game();
-        if g.log.lines.is_empty() && p.scripts().is_none() {
+        if g.log.lines.is_empty() && p.scripts().is_none() && g.world.heard.is_empty() {
             return json!({});
         }
         let skip = g.log.lines.len().saturating_sub(count);
         let lines: Vec<String> = g.log.lines.iter().skip(skip).map(|(t, l)| format!("{t:.2}s {l}")).collect();
         let texts: serde_json::Map<String, Value> = g.world.texts.iter().map(|(k, t)| (k.clone(), json!(t.text))).collect();
-        json!({ "log": lines, "script_errors": g.log.errors, "texts_on_screen": texts })
+        json!({ "log": lines, "script_errors": g.log.errors, "texts_on_screen": texts,
+            "last_sounds": g.world.heard.iter().map(|(t, n)| format!("{t:.2}s {n}")).collect::<Vec<_>>() })
     }
 
     fn view(&self) -> View {
@@ -620,6 +677,9 @@ impl Engine {
 
     /// Bring the graphics card up to date with the scene.
     fn sync(&mut self) {
+        if self.play.is_some() && self.seen.1 != self.doc.revision {
+            self.need_person();
+        }
         if self.seen.0 != self.doc.assets_revision || self.renderer.pictures_wanted {
             self.seen = (self.doc.assets_revision, 0);
             let models: Vec<_> = self.doc.library.models.iter().map(|m| &m.1).collect();
@@ -693,6 +753,7 @@ impl Engine {
                 note: self.note.as_ref().map(|n| n.0.as_str()),
                 quality: self.renderer.options.quality,
                 upscale: self.renderer.options.upscale,
+                dlss: self.renderer.dlss(),
                 reflex: self.renderer.reflex(),
                 rays: self.renderer.can_trace().then_some(self.renderer.options.rays),
             };
@@ -711,8 +772,16 @@ impl Engine {
                     self.start_play();
                     self.capture(self.takes_mouse());
                 }
+                Action::StartGame(game) => match self.doc.start_game(game, None, None, None) {
+                    Ok(starter) => {
+                        self.look_from(starter);
+                        self.note = Some((format!("{}. Save it to keep it", starter.about), now));
+                    }
+                    Err(e) => self.note = Some((e, now)),
+                },
                 Action::Quality(q) => self.renderer.set_quality(q),
                 Action::Upscale(u) => self.renderer.set_upscale(u),
+                Action::Dlss(on) => self.renderer.set_dlss(on),
                 Action::Reflex(mode) => self.renderer.set_reflex(mode),
                 Action::Rays(on) => self.renderer.set_rays(on),
                 Action::Note(n) => self.note = Some((n, now)),
@@ -741,6 +810,7 @@ impl Engine {
     // Benchmark
 
     fn start_bench(&mut self, seconds: f32, reply: Option<Reply>) {
+        self.renderer.hurry();
         let was_playing = self.play.is_some();
         self.start_play();
         self.capture(false);
@@ -831,11 +901,18 @@ impl Engine {
             "height": h,
             "quality": self.renderer.options.quality,
             "upscale": self.renderer.options.upscale,
+            "dlss": match self.renderer.dlss() {
+                None => self.renderer.dlss_problem(),
+                Some(true) if self.renderer.dlss_starting() => "starting",
+                Some(true) if self.renderer.options.upscale != Upscale::Off => "on",
+                Some(true) => "on, once upscaling is on",
+                Some(false) => "off",
+            },
             "reflex": self.renderer.reflex().map_or(json!("not possible here"), |r| json!(r)),
             "input_delay": self.renderer.delay(),
             "ray_tracing": if !self.renderer.can_trace() { "not possible here" } else if self.renderer.options.rays { "on" } else { "off" },
             "drawn_at": self.renderer.drawn_size(),
-            "gpu_ms": { "effects": g.effects, "scene": g.scene, "bloom": g.bloom, "finish": g.finish, "total": g.effects + g.scene + g.bloom + g.finish },
+            "gpu_ms": { "effects": g.effects, "scene": g.scene, "upscale": g.upscale, "bloom": g.bloom, "finish": g.finish, "total": g.effects + g.scene + g.upscale + g.bloom + g.finish },
             "draw_calls": self.renderer.draw_calls,
             "triangles": self.renderer.triangles,
         })
@@ -905,6 +982,7 @@ impl Engine {
                     walk: Vec2::new(n("right").unwrap_or(0.0), n("forward").unwrap_or(0.0)).clamp_length_max(1.0),
                     run: r.args["run"] == true,
                     jump: r.args["jump"] == true,
+                    let_go: false,
                 };
                 let left = n("seconds").unwrap_or(1.0).clamp(0.0, 30.0);
                 self.walk = Some(Walk { input, left, keys, reply: r.reply });
@@ -952,13 +1030,7 @@ impl Engine {
             "apply" => {
                 let ops = args["ops"].as_array().ok_or("'ops' must be a list")?;
                 let ops = &ops.iter().map(|op| self.doc.resolve(op)).collect::<Result<Vec<_>, _>>()?;
-                // Load models first, so that objects can take their real size.
-                for name in ops.iter().filter_map(|o| o["object"]["model"].as_str()) {
-                    let folder = self.doc.root.join("models");
-                    if std::rc::Rc::make_mut(&mut self.doc.library).need(&folder, name)? {
-                        self.doc.assets_revision += 1;
-                    }
-                }
+                self.doc.load_for(ops)?;
                 let done = self.doc.edit(|scene, library| {
                     ops.iter()
                         .enumerate()
@@ -1084,10 +1156,27 @@ impl Engine {
                     "note": "Discord is only told while a person plays in the open window",
                 }))
             }
-            "script_guide" => Ok(json!({ "guide": script::GUIDE })),
+            "blocks" => {
+                let mut themes: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
+                for b in crate::kit::all().filter(|b| !b.theme.is_empty() && args["theme"].as_str().is_none_or(|t| t == b.theme)) {
+                    themes.entry(b.theme).or_default().push(json!(format!("{}: {}", b.name, b.about)));
+                }
+                Ok(json!(themes))
+            }
+            "starters" => Ok(json!(crate::starters::ALL.iter().map(|s| json!({ "game": s.name, "about": s.about, "style": s.style })).collect::<Vec<_>>())),
+            "start_game" => {
+                if self.doc.unsaved() && args["discard_changes"] != true {
+                    return Err("the open scene has unsaved changes. Save it first, or pass discard_changes: true".into());
+                }
+                let starter = self.doc.start_game(text("game")?, args["style"].as_str(), args["title"].as_str(), args["name"].as_str())?;
+                self.stop_play();
+                self.look_from(starter);
+                Ok(json!({ "made": self.doc.scene.name, "scene": self.doc.file, "objects": self.doc.scene.objects.len(), "how_it_plays": starter.about,
+                    "next": "Look with take_screenshot, test with play and walk, change it with change_scene, and keep it with save_scene" }))
+            }
+            "script_guide" => Ok(json!({ "guide": script::guide() })),
             "read_script" => {
-                let file = script::path(&self.doc.scripts(), text("name")?)?;
-                let source = std::fs::read_to_string(&file).map_err(|_| format!("there is no script scripts/{}.luau", args["name"].as_str().unwrap_or("")))?;
+                let source = script::source(&self.doc.scripts(), text("name")?)?;
                 Ok(json!({ "source": source }))
             }
             "write_script" => {
@@ -1136,10 +1225,13 @@ impl Engine {
             }
             "quality" => {
                 let (level, upscale) = (args["level"].as_str(), args["upscale"].as_str());
-                let rays = args["ray_tracing"].as_bool();
+                let (rays, dlss) = (args["ray_tracing"].as_bool(), args["dlss"].as_bool());
                 let reflex = args["reflex"].as_str().map(Reflex::parse).transpose()?;
-                if level.is_none() && upscale.is_none() && rays.is_none() && reflex.is_none() {
-                    return Err("'level', 'upscale', 'ray_tracing' or 'reflex' is needed".into());
+                if level.is_none() && upscale.is_none() && rays.is_none() && reflex.is_none() && dlss.is_none() {
+                    return Err("'level', 'upscale', 'dlss', 'ray_tracing' or 'reflex' is needed".into());
+                }
+                if dlss == Some(true) && self.renderer.dlss().is_none() {
+                    return Err(self.renderer.dlss_problem().into());
                 }
                 if reflex.is_some_and(|r| r != Reflex::Off) && self.renderer.reflex().is_none() {
                     return Err("Reflex needs an NVIDIA graphics card, and Vulkan".into());
@@ -1152,6 +1244,9 @@ impl Engine {
                 if let Some(q) = level {
                     self.renderer.set_quality(q);
                 }
+                if let Some(on) = dlss {
+                    self.renderer.set_dlss(on);
+                }
                 if let Some(u) = upscale {
                     self.renderer.set_upscale(u);
                 }
@@ -1161,7 +1256,7 @@ impl Engine {
                 if let Some(on) = rays {
                     self.renderer.set_rays(on);
                 }
-                Ok(json!({ "reflex": self.renderer.reflex(), "ray_tracing": self.renderer.options.rays, "quality": self.renderer.options.quality, "upscale": self.renderer.options.upscale, "drawn_at": self.renderer.drawn_size() }))
+                Ok(json!({ "reflex": self.renderer.reflex(), "ray_tracing": self.renderer.options.rays, "quality": self.renderer.options.quality, "upscale": self.renderer.options.upscale, "dlss": self.renderer.dlss() == Some(true), "drawn_at": self.renderer.drawn_size() }))
             }
             "models" => {
                 let all: Vec<Value> = self.doc.model_files().iter().map(|m| self.doc.model_info(m, false)).collect();

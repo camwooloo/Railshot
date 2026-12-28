@@ -20,6 +20,9 @@ use std::time::{Duration, Instant};
 const GUIDE: &str = "\
 Controls Railshot, a game engine that runs on this computer: inspect and change scenes, play, and measure speed.
 Call start_engine first, unless get_status already answers.
+The quickest way to a good game: start_game with the starter that is closest to the person's idea and a graphics style, then change it.
+Build places from list_building_blocks with the ops place, row and scatter, not from plain boxes: they are detailed and stand on the ground by themselves.
+Sound, movement and an animated player work without doing anything. Ready-made scripts (coins, keys, doors, springs, creatures, goals) are in script_guide.
 Units are metres and degrees. Y is up. A yaw of 0 looks towards -Z, and 90 looks towards -X.
 A position is the centre of an object. Use stand_on to put its underside at a height instead.
 Make related changes in one change_scene call: it is one undo step, and nothing changes if any part fails.
@@ -39,7 +42,7 @@ tint: '#rrggbb' to recolour it, or null; position: [x,y,z]; rotation: [x,y,z] in
 stand_on: a height, in place of position y; glow: strength of glowing and of the cracks in ember_basalt; \
 element: which style guide element glows, such as fire, lightning, void or ice; \
 solid: blocks the player; dynamic: loose, can be pushed and falls; locked: can't be picked by clicking (for walls); \
-visible: false hides it, for invisible walls and zones; script: name of a script that runs for this object, or null; \
+visible: false hides it, for invisible walls and zones; script: name of a script that runs for this object, or null, own or ready-made; data: settings for the script, such as {\"key\": \"gate\"}; \
 light: null or {kind: point or spot (shines along the object's own -Y), color, element (replaces color), \
 intensity (10 is a small lamp, 100 a strong spot), range, angle, shadows (one spot per scene)}.";
 
@@ -81,16 +84,31 @@ fn tools() -> Vec<Tool> {
                 "items": {
                     "type": "object",
                     "properties": {
-                        "op": { "type": "string", "enum": ["add", "update", "delete", "environment", "scene"] },
+                        "op": { "type": "string", "enum": ["add", "place", "row", "scatter", "update", "delete", "environment", "scene"], "description": "place puts one building block or model on a spot, row makes a line of them such as a fence, scatter spreads many over an area such as a forest" },
+                        "block": { "type": "string", "description": "For place, row and scatter: a name from list_building_blocks, or an imported model" },
+                        "blocks": { "type": "array", "items": { "type": "string" }, "description": "For scatter: several to choose from. Name one twice to get more of it" },
+                        "variant": { "type": "integer", "minimum": 1, "maximum": 999, "description": "Every number gives a different build or colour of the block. Row and scatter mix them if left out" },
+                        "variants": { "type": "integer", "description": "For row and scatter: how many different ones to mix, 1 to 12" },
+                        "at": { "type": "array", "items": { "type": "number" }, "description": "For place: [x, y, z] of its foot, y is the ground" },
+                        "yaw": { "type": "number", "description": "For place and row: turned by this. At 0 the front looks towards +Z" },
+                        "scale": { "description": "For place and row a number, for scatter also [smallest, largest]" },
+                        "from": { "type": "array", "items": { "type": "number" }, "description": "For row and scatter: one end or corner, [x, y, z]" },
+                        "to": { "type": "array", "items": { "type": "number" }, "description": "For row and scatter: the other end or corner" },
+                        "gap": { "type": "number", "description": "For row: metres between the pieces, as for lamps along a street. Without it they touch" },
+                        "count": { "type": "integer", "description": "For scatter: how many" },
+                        "apart": { "type": "number", "description": "For scatter: least metres between them" },
+                        "clear": { "type": "array", "items": { "type": "object" }, "description": "For scatter: areas to keep free, each {from: [x, z], to: [x, z]}, for paths and houses" },
+                        "seed": { "type": "integer", "description": "For scatter: another number gives another arrangement" },
                         "id": { "type": "integer", "description": "For update and delete" },
-                        "object": { "type": "object", "description": "For add and update: the fields to set" },
+                        "object": { "type": "object", "description": "For add and update: the fields to set. For place, row and scatter: fields on top, such as script, data or solid" },
                         "environment": { "type": "object", "description": "For environment: settings of the look to change, by the names that list_graphics_styles explains" },
                         "style": { "type": "string", "description": "For environment: start from this graphics style, which replaces all settings of the look. Settings in environment then go on top" },
                         "name": { "type": "string", "description": "For scene: its title" },
                         "spawn": point("For scene: where the player starts, at the feet"),
                         "spawn_yaw": { "type": "number", "description": "For scene" },
-                        "player": { "type": "object", "description": "For scene: kind first_person, third_person, top_down, side_view (moves along X only) or none (a still camera at the start point, for games made with scripts), walk_speed, run_speed, jump_height, gravity, height, camera_distance, camera_tilt (top_down, 90 is straight down), fov, body (id of the object that shows the player; a plain figure if null)" },
-                        "scripts": { "type": "array", "items": { "type": "string" }, "description": "For scene: names of the scripts that run for the whole scene" },
+                        "player": { "type": "object", "description": "For scene: kind first_person, third_person, top_down, side_view (moves along X only) or none (a still camera at the start point, for games made with scripts), walk_speed, run_speed, jump_height, gravity, height, camera_distance, camera_tilt (top_down, 90 is straight down), fov, jumps (2 allows one more in the air), air_control (0 to 1), camera_motion (0 to 2, how much the view moves with steps and landings), outfit (1 to 8, clothes of the walking figure), body (id of an object that shows the player instead of the walking figure)" },
+                        "sound": { "type": "object", "description": "For scene: volume (0 to 2), movement (steps and jumps, true or false), impacts (true or false), ambience (auto, none, or an endless sound such as rain, birds, city, cave)" },
+                        "scripts": { "type": "array", "items": { "type": "string" }, "description": "For scene: names of the scripts that run for the whole scene. rules is ready-made: it counts finds, keeps hearts and checkpoints, and ends the game at a goal" },
                         "clear": { "type": "boolean", "description": "For scene: remove all objects. To start a new level, save the old one first, then clear, build and save under a new name" },
                     },
                     "required": ["op"],
@@ -99,6 +117,16 @@ fn tools() -> Vec<Tool> {
             &["ops"],
             false,
         ),
+        tool("list_starter_games", "Small complete games to start from, each with a detailed place, a player, sounds, rules and a goal.".into(), json!({}), &[], true),
+        tool("start_game", "Make a new scene from a starter game in one step, in any graphics style. It is not saved until save_scene, and the scene that was open stays as it was saved. Refused while there are unsaved changes.".into(),
+            json!({
+                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "blank"] },
+                "style": text("A name from list_graphics_styles. The starter's own if left out"),
+                "name": text("Name of the scene file: letters, digits, _ and -"), "title": text("Title of the game"),
+                "discard_changes": flag("Go on even so. Only when the person agrees"),
+            }), &["game"], false),
+        tool("list_building_blocks", "About 90 detailed ready-made things in real size, by theme: houses, trees, streets, dungeons, space stations, people, pickups, platforms. Each has many variants. Use them with the ops place, row and scatter of change_scene.".into(),
+            json!({ "theme": text("Only this theme: village, nature, city, people, dungeon, indoors, space, pickups or platforms") }), &[], true),
         tool("select_object", "Select an object in the editor, so the person sees which one is meant. No id clears the selection.".into(), json!({ "id": id() }), &[], false),
         tool("undo", "Take back the last change, or bring it back with redo.".into(), json!({ "redo": flag("Redo instead") }), &[], false),
         tool("save_scene", "Save the open scene.".into(), json!({ "name": text("Save under this name: letters, digits, _ and -. The open file if left out") }), &[], false),
@@ -145,9 +173,10 @@ fn tools() -> Vec<Tool> {
             json!({ "settings": flag("Also explain every setting"), "name": text("With settings: those of this style, instead of the open scene") }), &[], true),
         tool("save_graphics_style", "Keep the look of the open scene as a named style in styles/, for other scenes.".into(),
             json!({ "name": text("Letters, digits, _ and -"), "about": text("One sentence on what it looks like and what it is for") }), &["name", "about"], false),
-        tool("set_quality", "How much the graphics card does for the picture: low, medium, high (default) or ultra. Lower is faster. Upscaling draws the scene smaller and builds the full picture from several frames: off (default), native (full size, only smoother), quality, balanced or performance (half the width and height). Ray tracing gives exact shadows and reflections on cards that can do it, at a high cost. It looks best together with upscaling. None of these belong to the scene.".into(),
+        tool("set_quality", "How much the graphics card does for the picture: low, medium, high (default) or ultra. Lower is faster. Upscaling draws the scene smaller and builds the full picture from several frames: off (default), native (full size, only smoother), quality, balanced or performance (half the width and height). DLSS lets NVIDIA's network do that, in builds and on cards that have it. Ray tracing gives exact shadows and reflections on cards that can do it, at a high cost. It looks best together with upscaling. None of these belong to the scene.".into(),
             json!({ "level": { "type": "string", "enum": ["low", "medium", "high", "ultra"] },
                 "upscale": { "type": "string", "enum": ["off", "native", "quality", "balanced", "performance"] },
+                "dlss": { "type": "boolean" },
                 "ray_tracing": { "type": "boolean" },
                 "reflex": { "type": "string", "enum": ["off", "on", "boost"], "description": "Lower input delay on NVIDIA cards. Only matters with an open window" } }), &[], false),
         tool("set_discord", "Connect the game to Discord: what friends see while someone plays, group size, join requests and invites. The person makes an application at discord.com/developers/applications and gives its application id. Scripts decide what is shown, see DISCORD in script_guide. Without arguments it returns the settings, the connection and what would be shown. Settings are kept in discord.json at once.".into(),
@@ -255,6 +284,9 @@ fn call(name: &str, args: Value) -> Result<Value, String> {
         "open_scene" => "open",
         "play" | "stop" | "walk" | "import_model" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
         "list_scripts" => "scripts",
+        "list_starter_games" => "starters",
+        "start_game" => "start_game",
+        "list_building_blocks" => "blocks",
         "read_log" => "log",
         "set_camera" => "camera",
         "take_screenshot" => "screenshot",

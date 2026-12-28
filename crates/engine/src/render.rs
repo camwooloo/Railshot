@@ -12,13 +12,14 @@
 use crate::assets::{Model, Style};
 use crate::mesh::{DRAWN, Mesh, Vertex};
 use crate::rays::Rays;
+use crate::dlss::{self, Dlss};
 use crate::reflex::{Reflex, Timing};
 use crate::look::Tone;
 use crate::scene::{Environment, LightKind, Material, Rgb};
 use crate::surface::Surface;
 use crate::surround::Surround;
 use bytemuck::{Pod, Zeroable};
-use glam::{Mat4, Quat, Vec2, Vec3};
+use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::sync::{Arc, mpsc};
@@ -36,6 +37,8 @@ const SUN_MAPS: usize = 3;
 const SUN_NEAR: [f32; 2] = [9.0, 36.0];
 const BLOOM_LEVELS: usize = 5;
 pub const MAX_LIGHTS: usize = 32;
+/// The space around all lamps is cut into this many cells. Each cell knows which lamps reach it.
+const NEAR_CELLS: glam::UVec3 = glam::UVec3::new(32, 8, 32);
 const MAX_GLOWS: usize = 8;
 pub const MAX_ELEMENTS: usize = 16;
 const PARTICLES: u32 = 1500;
@@ -116,6 +119,11 @@ impl Upscale {
     pub fn parse(text: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|u| u.label().eq_ignore_ascii_case(text))
     }
+    /// Size of the scene as it is drawn, for a picture of this size.
+    fn drawn(self, whole: (u32, u32)) -> (u32, u32) {
+        let smaller = |n: u32| ((n as f32 * self.scale()).round() as u32).max(1);
+        (smaller(whole.0), smaller(whole.1))
+    }
     /// Part of the width and height that is drawn.
     pub fn scale(self) -> f32 {
         [1.0, 1.0, 1.0 / 1.5, 0.58, 0.5][self as usize]
@@ -151,6 +159,8 @@ struct Variant {
 
 struct ScenePipelines {
     variant: Variant,
+    /// Depth only, drawn before, so that the costly light is only worked out for what is in front.
+    first: wgpu::RenderPipeline,
     solid: Solid,
     sky: wgpu::RenderPipeline,
 }
@@ -194,6 +204,8 @@ pub struct Options {
     pub latency: u32,
     pub quality: Quality,
     pub upscale: Upscale,
+    /// Let NVIDIA's DLSS do the upscaling. Asked for. It only happens in builds and on cards that have it.
+    pub dlss: bool,
     /// Asked for. It only happens on cards that can do it.
     pub rays: bool,
     pub reflex: Reflex,
@@ -208,6 +220,8 @@ impl Default for Options {
             latency: 2,
             quality: Quality::High,
             upscale: Upscale::Off,
+            // It looks better in motion, but the engine's own way is a lot faster.
+            dlss: false,
             rays: false,
             reflex: Reflex::default(),
         }
@@ -263,20 +277,35 @@ struct Draws<'a> {
     skins: &'a [Skin],
     no_skin: &'a Skin,
     batches: &'a [Batch],
+    /// Which entries of `order` each group of the same things uses.
+    order: &'a wgpu::Buffer,
+    seen: &'a [Range<u32>],
     minor: bool,
 }
 
 impl Draws<'_> {
+    /// Only how far away things are, without those that have parts cut away.
+    fn draw_depth(&self, pass: &mut wgpu::RenderPass, pipeline: &wgpu::RenderPipeline) {
+        pass.set_vertex_buffer(0, self.vertices.slice(..));
+        pass.set_vertex_buffer(1, self.order.slice(..));
+        pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+        pass.set_bind_group(3, &self.no_skin.group, &[]);
+        pass.set_pipeline(pipeline);
+        for b in self.batches.iter().filter(|b| !self.seen[b.group].is_empty() && b.skin.and_then(|i| self.skins.get(i)).is_none_or(|s| !s.cutout)) {
+            pass.draw_indexed(b.range.clone(), b.base, self.seen[b.group].clone());
+        }
+    }
     /// Shadows and the first pass need `pictures` only for what is cut away.
     fn draw(&self, pass: &mut wgpu::RenderPass, pipelines: &Solid, pictures: bool) {
         pass.set_vertex_buffer(0, self.vertices.slice(..));
+        pass.set_vertex_buffer(1, self.order.slice(..));
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
         let mut set = (usize::MAX, usize::MAX);
         if pictures {
             // The pipelines ask for one, also where nothing reads it.
             pass.set_bind_group(3, &self.no_skin.group, &[]);
         }
-        for b in self.batches.iter().filter(|b| self.minor || !b.minor) {
+        for b in self.batches.iter().filter(|b| (self.minor || !b.minor) && !self.seen[b.group].is_empty()) {
             let skin = b.skin.and_then(|i| Some((i, self.skins.get(i)?)));
             let kind = skin.map_or(0, |(_, s)| 1 + s.cutout as usize);
             if set.0 != kind {
@@ -287,7 +316,7 @@ impl Draws<'_> {
                 pass.set_bind_group(3, &s.group, &[]);
                 set.1 = i;
             }
-            pass.draw_indexed(b.range.clone(), b.base, b.instances.clone());
+            pass.draw_indexed(b.range.clone(), b.base, self.seen[b.group].clone());
         }
     }
 }
@@ -297,6 +326,49 @@ struct Shadow {
     eye: Eye,
     info: [f32; 4],
     dirty: bool,
+    /// Something moved in it that only shows in a sharper map for now.
+    stale: bool,
+}
+
+/// What can be seen from somewhere: six planes, and the size below which nothing shows.
+struct Volume {
+    planes: [Vec4; 6],
+    from: Vec3,
+    /// The smallest radius that shows, in metres, and how much larger it gets with each metre of distance.
+    least: (f32, f32),
+}
+
+impl Volume {
+    fn new(m: &[[f32; 4]; 4], from: Vec3, least: (f32, f32)) -> Self {
+        let m = Mat4::from_cols_array_2d(m);
+        let [x, y, z, w] = [m.row(0), m.row(1), m.row(2), m.row(3)];
+        let planes = [w + x, w - x, w + y, w - y, z, w - z].map(|p| {
+            let length = p.truncate().length();
+            // An endless view has no plane at the far end.
+            if length > 1e-6 { p / length } else { Vec4::W }
+        });
+        Self { planes, from, least }
+    }
+    /// `ball` is a middle and a radius.
+    fn sees(&self, ball: Vec4) -> bool {
+        let at = ball.truncate().extend(1.0);
+        self.planes.iter().all(|p| p.dot(at) >= -ball.w)
+            && (self.least == (0.0, 0.0) || ball.w >= self.least.0 + self.least.1 * (ball.truncate().distance(self.from) - ball.w))
+    }
+    /// Whether something is well within the four sides, whatever its height.
+    fn holds(&self, ball: Vec4, edge: f32) -> bool {
+        let at = ball.truncate().extend(1.0);
+        self.planes[..4].iter().all(|p| p.dot(at) > ball.w + edge)
+    }
+}
+
+impl Shadow {
+    fn volume(&self, texels: u32) -> Volume {
+        let flat = self.info[1] == 0.0;
+        // Things smaller than a dot of the map leave no shadow worth drawing.
+        let least = if flat { (self.info[2] / texels as f32 * 0.75, 0.0) } else { (0.0, 0.0) };
+        Volume::new(&self.eye.view_proj, Vec3::ZERO, least)
+    }
 }
 
 #[repr(C)]
@@ -342,6 +414,8 @@ struct FrameData {
     grid_min: [f32; 4],
     grid_size: [f32; 4],
     cube_at: [f32; 4],
+    near_min: [f32; 4],
+    near_size: [f32; 4],
     shadow_proj: [[[f32; 4]; 4]; MAX_SHADOWS],
     shadow_info: [[f32; 4]; MAX_SHADOWS],
     lights: [GpuLight; MAX_LIGHTS],
@@ -374,6 +448,7 @@ struct PostData {
     paint: f32,
     fringe: f32,
     size: [f32; 4],
+    adapt: [f32; 4],
 }
 
 #[repr(C)]
@@ -422,7 +497,8 @@ struct Batch {
     range: Range<u32>,
     base: i32,
     skin: Option<usize>,
-    instances: Range<u32>,
+    /// Its place in `Renderer::groups`.
+    group: usize,
     /// Too small for its number of triangles to matter for bounced light.
     minor: bool,
 }
@@ -474,6 +550,7 @@ struct Needs {
     focus: bool,
     paint: bool,
     upscale: Upscale,
+    dlss: bool,
 }
 
 /// Average graphics card time in milliseconds for each part of a frame.
@@ -482,6 +559,8 @@ pub struct GpuTimes {
     /// The first pass, hidden light near surfaces and light shafts.
     pub effects: f32,
     pub scene: f32,
+    /// Making the large picture out of the small one, and what a lens does to it.
+    pub upscale: f32,
     pub bloom: f32,
     pub finish: f32,
 }
@@ -564,6 +643,22 @@ pub struct Renderer {
     painter: Painter,
     instances: wgpu::Buffer,
     instance_capacity: usize,
+    /// Numbers of things: first all of them, then what each view of this frame can see.
+    order: wgpu::Buffer,
+    order_capacity: usize,
+    /// Things that are drawn together, as places in `placed`.
+    groups: Vec<Range<u32>>,
+    /// What the camera sees of each group.
+    seen: Vec<Range<u32>>,
+    /// The middle and radius of everything in `placed`.
+    balls: Vec<Vec4>,
+    /// How far each mesh reaches from its middle, before it is made larger.
+    reach: Vec<Vec3>,
+    /// What decides the order of the things, for each thing, and that order.
+    keys: Vec<u64>,
+    sorted: Vec<u32>,
+    /// Things that have moved since the last frame.
+    changed: Vec<u32>,
     /// The same list as the last frame saw it, and what it has to become.
     old_instances: wgpu::Buffer,
     placed: Vec<Placed>,
@@ -576,6 +671,7 @@ pub struct Renderer {
     eyes: wgpu::Buffer,
     frame_layout: wgpu::BindGroupLayout,
     frame_group: wgpu::BindGroup,
+    near_lights: wgpu::Buffer,
     material_layout: wgpu::BindGroupLayout,
     material_views: (wgpu::TextureView, wgpu::TextureView),
     material_group: wgpu::BindGroup,
@@ -602,6 +698,16 @@ pub struct Renderer {
     upscale_buffer: wgpu::Buffer,
     upscale_pipeline: wgpu::RenderPipeline,
     lines_pipeline: wgpu::RenderPipeline,
+    /// The motion of the sky, which only DLSS wants to have in the picture.
+    far_pipeline: wgpu::RenderPipeline,
+    far_group: wgpu::BindGroup,
+    /// Started the first time it is wanted. The error stays, so that it is only tried once.
+    dlss: Option<Result<Dlss, String>>,
+    dlss_coming: Option<dlss::Starting>,
+    /// The next frame has to have everything that was asked for.
+    complete: bool,
+    /// One pixel that tells DLSS how bright the picture will be.
+    brightness: wgpu::Texture,
     /// There is no earlier picture that fits.
     fresh: bool,
     last_eye: Vec3,
@@ -620,6 +726,9 @@ pub struct Renderer {
     room: (Vec3, Vec3),
     spawn: Vec3,
     lights: Vec<LightItem>,
+    all_lights: Vec<LightItem>,
+    /// Where the camera was when the lamps were picked.
+    lights_from: Vec3,
     shadow_layers: Vec<wgpu::TextureView>,
     shadows: Vec<Shadow>,
     sun: Option<Vec3>,
@@ -788,9 +897,14 @@ fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module:
     let topology = wgpu::PrimitiveTopology::TriangleList;
     ScenePipelines {
         variant,
+        first: pipeline(device, PipelineInfo {
+            label: "scene depth", layout, module, vs: "vs_depth", fs: Some("fs_nothing"), buffers: &[Some(VERTICES), Some(ORDER)],
+            targets: &[Some(wgpu::ColorTargetState { format: target[0].as_ref().map_or(HDR, |t| t.format), blend: None, write_mask: wgpu::ColorWrites::empty() })],
+            depth: Some(depth(true)), samples, topology, constants: &[], cull: Some(wgpu::Face::Back), front: wgpu::FrontFace::Ccw,
+        }),
         // Cube pictures are mirrored, and probes need to see the backs of things to know that they are inside one.
         solid: solid(&constants, (!capture).then_some(wgpu::Face::Back), |_, constants, cull| pipeline(device, PipelineInfo {
-            label: "scene", layout, module, vs: "vs", fs: Some("fs"), buffers: &[Some(VERTICES)], targets: &target, depth: Some(depth(true)),
+            label: "scene", layout, module, vs: "vs", fs: Some("fs"), buffers: &[Some(VERTICES), Some(ORDER)], targets: &target, depth: Some(depth(true)),
             samples, topology, constants, cull, front: if capture { wgpu::FrontFace::Cw } else { wgpu::FrontFace::Ccw },
         })),
         sky: pipeline(device, PipelineInfo {
@@ -809,6 +923,13 @@ const VERTICES: wgpu::VertexBufferLayout = wgpu::VertexBufferLayout {
     array_stride: size_of::<Vertex>() as u64,
     step_mode: wgpu::VertexStepMode::Vertex,
     attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32x2, 4 => Uint32],
+};
+
+/// The number of the thing to draw. A list of them says what can be seen from somewhere.
+const ORDER: wgpu::VertexBufferLayout = wgpu::VertexBufferLayout {
+    array_stride: 4,
+    step_mode: wgpu::VertexStepMode::Instance,
+    attributes: &wgpu::vertex_attr_array![5 => Uint32],
 };
 
 fn color(view: &wgpu::TextureView, load: wgpu::LoadOp<wgpu::Color>) -> Option<wgpu::RenderPassColorAttachment<'_>> {
@@ -856,6 +977,31 @@ pub fn buffer_entry(binding: u32, vis: wgpu::ShaderStages, ty: wgpu::BufferBindi
         ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None },
         count: None,
     }
+}
+
+/// Which lamps reach each cell of the space around them, one bit for each lamp. Returns the lowest corner and the size of a cell too.
+fn lamps_by_place(lights: &[LightItem]) -> (Vec3, Vec3, Vec<u32>) {
+    let n = NEAR_CELLS;
+    let mut cells = vec![0u32; n.element_product() as usize];
+    let low = lights.iter().map(|l| l.pos - l.range).reduce(Vec3::min).unwrap_or(Vec3::ZERO);
+    let high = lights.iter().map(|l| l.pos + l.range).reduce(Vec3::max).unwrap_or(Vec3::ONE);
+    let size = ((high - low) / n.as_vec3()).max(Vec3::splat(0.01));
+    for (i, l) in lights.iter().enumerate() {
+        let cell = |p: Vec3| ((p - low) / size).floor().as_ivec3().clamp(glam::IVec3::ZERO, n.as_ivec3() - 1).as_uvec3();
+        let (a, b) = (cell(l.pos - l.range), cell(l.pos + l.range));
+        for z in a.z..=b.z {
+            for y in a.y..=b.y {
+                for x in a.x..=b.x {
+                    let corner = low + glam::UVec3::new(x, y, z).as_vec3() * size;
+                    let nearest = l.pos.clamp(corner, corner + size);
+                    if nearest.distance_squared(l.pos) <= l.range * l.range {
+                        cells[(x + n.x * (y + n.y * z)) as usize] |= 1 << i;
+                    }
+                }
+            }
+        }
+    }
+    (low, size, cells)
 }
 
 impl Renderer {
@@ -915,7 +1061,7 @@ impl Renderer {
         surface.configure(&device, &config);
 
         // Shapes.
-        let (shapes, corner_count, meshes) = Self::geometry(&device, &[], 0, can_trace);
+        let (shapes, corner_count, meshes, reach) = Self::geometry(&device, &[], 0, can_trace);
 
         let uniform = |label, size| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -928,6 +1074,7 @@ impl Renderer {
         let frame_buffer = uniform("frame", size_of::<FrameData>() as u64);
         let post_buffer = uniform("post", size_of::<PostData>() as u64);
         let eyes = uniform("eyes", (FIRST_PROBE_EYE + crate::surround::EYES) as u64 * EYE_STRIDE);
+        let order = Self::order_buffer(&device, 1024);
         let instance_capacity = 256;
         let instances = Self::instance_buffer(&device, instance_capacity);
         let old_instances = Self::instance_buffer(&device, instance_capacity);
@@ -950,9 +1097,16 @@ impl Renderer {
                     count: None,
                 },
                 buffer_entry(3, S::VERTEX, wgpu::BufferBindingType::Storage { read_only: true }),
+                buffer_entry(4, S::FRAGMENT, wgpu::BufferBindingType::Storage { read_only: true }),
             ],
         });
-        let frame_group = Self::frame_group(&device, &frame_layout, &frame_buffer, &instances, &eyes, &old_instances);
+        let near_lights = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("lamps by place"),
+            size: (NEAR_CELLS.element_product() * 4) as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let frame_group = Self::frame_group(&device, &frame_layout, [&frame_buffer, &instances, &eyes, &old_instances, &near_lights]);
 
         let painter = Painter::new(&device);
         let material_views = painter.bake(&device, &queue);
@@ -1024,13 +1178,14 @@ impl Renderer {
             color: blank_color,
             depth: blank_depth,
         };
+        let in_both = |e| wgpu::BindGroupLayoutEntry { visibility: S::VERTEX_FRAGMENT, ..e };
         let post_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("post"),
             entries: &[
                 tex_entry(0, wgpu::TextureViewDimension::D2),
-                sampler_entry(1, wgpu::SamplerBindingType::Filtering),
-                tex_entry(2, wgpu::TextureViewDimension::D2),
-                buffer_entry(3, S::FRAGMENT, wgpu::BufferBindingType::Uniform),
+                in_both(sampler_entry(1, wgpu::SamplerBindingType::Filtering)),
+                in_both(tex_entry(2, wgpu::TextureViewDimension::D2)),
+                buffer_entry(3, S::VERTEX_FRAGMENT, wgpu::BufferBindingType::Uniform),
                 depth_entry(4, wgpu::TextureViewDimension::D2),
                 tex_entry(5, wgpu::TextureViewDimension::D2),
             ],
@@ -1084,14 +1239,14 @@ impl Renderer {
         let pre_pipelines = solid(&[], back, |kind, _, cull| pipeline(&device, PipelineInfo {
             label: "first pass", layout: if kind == 2 { &cut_only } else { &frame_only }, module: &scene_shader,
             vs: if kind == 2 { "vs_pre_cut" } else { "vs_pre" }, fs: Some(if kind == 2 { "fs_pre_cut" } else { "fs_pre" }),
-            buffers: &[Some(VERTICES)], targets: &[Some(NORMALS.into())],
+            buffers: &[Some(VERTICES), Some(ORDER)], targets: &[Some(NORMALS.into())],
             depth: Some(depth(true, wgpu::CompareFunction::GreaterEqual, Default::default())),
             samples: 1, topology: TriangleList, cull, front: ccw, constants: &[],
         }));
         let move_pipelines = solid(&[], back, |kind, _, cull| pipeline(&device, PipelineInfo {
             label: "first pass with motion", layout: if kind == 2 { &cut_only } else { &frame_only }, module: &scene_shader,
             vs: if kind == 2 { "vs_move_cut" } else { "vs_move" }, fs: Some(if kind == 2 { "fs_move_cut" } else { "fs_move" }),
-            buffers: &[Some(VERTICES)], targets: &[Some(NORMALS.into()), Some(MOTION.into())],
+            buffers: &[Some(VERTICES), Some(ORDER)], targets: &[Some(NORMALS.into()), Some(MOTION.into())],
             depth: Some(depth(true, wgpu::CompareFunction::GreaterEqual, Default::default())),
             samples: 1, topology: TriangleList, cull, front: ccw, constants: &[],
         }));
@@ -1105,10 +1260,23 @@ impl Renderer {
             label: "upscale", layout: &layout(&[Some(&upscale_layout)]), module: &upscale_shader, vs: "vs", fs: Some("fs"),
             buffers: &[], targets: &[Some(LARGE.into())], depth: None, samples: 1, topology: TriangleList, cull: None, front: ccw, constants: &[],
         });
+        let far_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("far"),
+            entries: &[buffer_entry(5, S::FRAGMENT, wgpu::BufferBindingType::Uniform)],
+        });
+        let far_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("far"), layout: &far_layout, entries: &[wgpu::BindGroupEntry { binding: 5, resource: upscale_buffer.as_entire_binding() }],
+        });
+        let far_pipeline = pipeline(&device, PipelineInfo {
+            label: "far", layout: &layout(&[Some(&far_layout)]), module: &upscale_shader, vs: "vs", fs: Some("fs_far"),
+            buffers: &[], targets: &[Some(MOTION.into())], depth: Some(depth(false, wgpu::CompareFunction::Equal, Default::default())),
+            samples: 1, topology: TriangleList, cull: None, front: ccw, constants: &[],
+        });
+        let brightness = texture_for(&device, "brightness", (1, 1), wgpu::TextureFormat::R32Float, 1, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST);
         let shadow_pipelines = solid(&[], back, |kind, _, cull| pipeline(&device, PipelineInfo {
             label: "shadow", layout: if kind == 2 { &cut_only } else { &frame_only }, module: &scene_shader,
             vs: if kind == 2 { "vs_depth_cut" } else { "vs_depth" }, fs: (kind == 2).then_some("fs_depth_cut"),
-            buffers: &[Some(VERTICES)], targets: &[],
+            buffers: &[Some(VERTICES), Some(ORDER)], targets: &[],
             depth: Some(depth(true, wgpu::CompareFunction::LessEqual,
                 wgpu::DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.0 })),
             samples: 1, topology: TriangleList, cull, front: ccw, constants: &[],
@@ -1120,7 +1288,7 @@ impl Renderer {
             samples, topology: TriangleStrip, cull: None, front: ccw, constants: &[],
         }));
         let post = |label, fs, targets| pipeline(&device, PipelineInfo {
-            label, layout: &post_only, module: &post_shader, vs: "vs", fs: Some(fs),
+            label, layout: &post_only, module: &post_shader, vs: if label == "final" { "vs_final" } else { "vs" }, fs: Some(fs),
             buffers: &[], targets, depth: None, samples: 1, topology: TriangleList, cull: None, front: ccw, constants: &[],
         });
         let bright_pipeline = post("bright", "fs_bright", &hdr);
@@ -1174,14 +1342,16 @@ impl Renderer {
             reflex: Timing::new(&device, options.reflex),
             surface, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options,
             shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
-            old_instances, placed: vec![], moved: false, move_pipelines, upscale_layout, upscale_buffer, upscale_pipeline, lines_pipeline, fresh: true,
+            old_instances, placed: vec![], moved: false,
+            order, order_capacity: 1024, groups: vec![], seen: vec![], balls: vec![],
+            reach, keys: vec![], sorted: vec![], changed: vec![], move_pipelines, upscale_layout, upscale_buffer, upscale_pipeline, lines_pipeline, far_pipeline, far_group, dlss: None, dlss_coming: None, complete: false, brightness, fresh: true,
             last_eye: Vec3::ZERO,
-            frame_buffer, eyes, frame_layout, frame_group, material_layout, material_views, material_group, surface_sampler, compare, linear,
+            frame_buffer, eyes, frame_layout, frame_group, near_lights, material_layout, material_views, material_group, surface_sampler, compare, linear,
             screen_layout, effect_layout, blank, post_buffer, post_layout,
             scene_shader, scene_layout, scenes: vec![], capture, particle_pipelines, shadow_pipelines, pre_pipelines, effects,
             bright_pipeline, down_pipeline, up_pipeline, focus_pipeline, paint_pipeline, final_pipeline,
             look: Environment::default(), needs, bounds: (Vec3::NEG_ONE, Vec3::ONE), room: (Vec3::NEG_ONE, Vec3::ONE), spawn: Vec3::ZERO,
-            lights: vec![], shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
+            lights: vec![], all_lights: vec![], lights_from: Vec3::ZERO, shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
             gpu_times: GpuTimes::default(), frame: 0, ui, triangles: 0, draw_calls: 0, shadow_redraws: 0, pictures_wanted: false,
         })
     }
@@ -1189,6 +1359,41 @@ impl Renderer {
     pub fn set_upscale(&mut self, upscale: Upscale) {
         self.options.upscale = upscale;
         self.settle_look();
+    }
+
+    /// Let DLSS do the upscaling, or the engine's own way.
+    pub fn set_dlss(&mut self, on: bool) {
+        self.options.dlss = on;
+        self.settle_look();
+    }
+
+    /// Take over from the engine's own upscaling once DLSS has started.
+    fn meet_dlss(&mut self, wait: bool) {
+        let Some(result) = self.dlss_coming.as_mut().and_then(|d| d.done(wait)) else { return };
+        self.dlss_coming = None;
+        match result {
+            Ok(d) => self.dlss = Some(Ok(d)),
+            Err(why) => self.lose_dlss(why),
+        }
+        self.settle_look();
+    }
+
+    pub fn dlss_starting(&self) -> bool {
+        self.dlss_coming.is_some()
+    }
+
+    /// Whether DLSS does the upscaling. None when it can't.
+    pub fn dlss(&self) -> Option<bool> {
+        (dlss::possible() && !matches!(self.dlss, Some(Err(_)))).then_some(self.options.dlss)
+    }
+
+    /// Why DLSS isn't there.
+    pub fn dlss_problem(&self) -> &str {
+        match &self.dlss {
+            Some(Err(why)) => why,
+            _ if dlss::BUILT_IN => "DLSS needs an RTX graphics card with a recent driver, and Vulkan",
+            _ => "this build has no DLSS. It has to be built with the dlss feature, see the README",
+        }
     }
 
     /// Change how much the graphics card does. Takes a moment.
@@ -1261,9 +1466,10 @@ impl Renderer {
     }
 
     /// `skins` is how many materials come before those of the models.
-    fn geometry(device: &wgpu::Device, models: &[&Mesh], mut skins: usize, trace: bool) -> (Vertices, u32, Vec<Vec<Part>>) {
+    fn geometry(device: &wgpu::Device, models: &[&Mesh], mut skins: usize, trace: bool) -> (Vertices, u32, Vec<Vec<Part>>, Vec<Vec3>) {
         let basic = DRAWN.map(Mesh::of);
         let (mut vertices, mut indices, mut meshes) = (Vec::<Vertex>::new(), Vec::<u32>::new(), vec![]);
+        let reach = basic.iter().chain(models.iter().copied()).map(|m| m.vertices.iter().fold(Vec3::ZERO, |a, v| a.max(Vec3::from(v.pos).abs()))).collect();
         for m in basic.iter().chain(models.iter().copied()) {
             let start = indices.len() as u32;
             let base = vertices.len() as i32;
@@ -1284,14 +1490,14 @@ impl Renderer {
             corners: init("vertices", bytemuck::cast_slice(&vertices), wgpu::BufferUsages::VERTEX | more),
             order: init("indices", bytemuck::cast_slice(&indices), wgpu::BufferUsages::INDEX | more),
         };
-        (shapes, vertices.len() as u32, meshes)
+        (shapes, vertices.len() as u32, meshes, reach)
     }
 
     /// Load imported models onto the graphics card. They are numbered after the basic shapes.
     /// `surfaces` are the materials that objects can name.
     pub fn set_models(&mut self, models: &[&Model], surfaces: &[&Surface]) {
         let meshes: Vec<_> = models.iter().map(|m| &m.mesh).collect();
-        (self.shapes, self.corner_count, self.meshes) = Self::geometry(&self.device, &meshes, surfaces.len(), self.can_trace);
+        (self.shapes, self.corner_count, self.meshes, self.reach) = Self::geometry(&self.device, &meshes, surfaces.len(), self.can_trace);
         self.skins.clear();
         let all = surfaces.iter().copied().chain(models.iter().flat_map(|m| {
             // As many as the mesh counts, so that the numbers of the next model stay right.
@@ -1301,6 +1507,10 @@ impl Renderer {
         self.skins = all.map(|s| self.painter.skin(&self.device, &self.queue, &self.skin_layout, &self.surface_sampler, s, most)).collect();
         self.pictures_wanted = false;
         self.batches.clear();
+        self.groups.clear();
+        self.seen.clear();
+        self.balls.clear();
+        self.keys.clear();
         self.placed.clear();
         if self.rays.is_some() {
             self.start_rays();
@@ -1376,7 +1586,16 @@ impl Renderer {
         })
     }
 
-    fn frame_group(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, frame: &wgpu::Buffer, instances: &wgpu::Buffer, eyes: &wgpu::Buffer, old: &wgpu::Buffer) -> wgpu::BindGroup {
+    fn order_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("order"),
+            size: (capacity * 4) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
+    }
+
+    fn frame_group(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, [frame, instances, eyes, old, near]: [&wgpu::Buffer; 5]) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("frame"),
             layout,
@@ -1392,6 +1611,7 @@ impl Renderer {
                     }),
                 },
                 wgpu::BindGroupEntry { binding: 3, resource: old.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 4, resource: near.as_entire_binding() },
             ],
         })
     }
@@ -1413,8 +1633,7 @@ impl Renderer {
         use wgpu::{BindingResource::{Sampler, TextureView}, TextureUsages as U};
         let samples = needs.variant.samples.max(1);
         let whole = (config.width, config.height);
-        let smaller = |n: u32| ((n as f32 * needs.upscale.scale()).round() as u32).max(1);
-        let size = (smaller(whole.0), smaller(whole.1));
+        let size = needs.upscale.drawn(whole);
         let half = (size.0.div_ceil(2), size.1.div_ceil(2));
         let color = (samples > 1).then(|| texture(device, "scene msaa", size, HDR, samples, false));
         let resolved_texture = texture_for(device, "scene", size, HDR, 1, U::RENDER_ATTACHMENT | U::TEXTURE_BINDING | U::COPY_SRC);
@@ -1454,8 +1673,10 @@ impl Renderer {
             ])
         };
         let large = pre.as_ref().and_then(|p| p.motion.as_ref()).map(|motion| {
-            let texture = texture_for(device, "large", whole, LARGE, 1, U::RENDER_ATTACHMENT | U::TEXTURE_BINDING | U::COPY_SRC);
-            let past = texture_for(device, "large before", whole, LARGE, 1, U::TEXTURE_BINDING | U::COPY_DST);
+            // DLSS keeps the earlier pictures itself.
+            let (write, before) = if needs.dlss { (U::STORAGE_BINDING, (1, 1)) } else { (U::COPY_SRC, whole) };
+            let texture = texture_for(device, "large", whole, LARGE, 1, U::RENDER_ATTACHMENT | U::TEXTURE_BINDING | write);
+            let past = texture_for(device, "large before", before, LARGE, 1, U::TEXTURE_BINDING | U::COPY_DST);
             let sources = bind(device, upscale_layout, vec![
                 TextureView(&resolved), TextureView(first_depth), TextureView(motion), TextureView(&past.create_view(&Default::default())),
                 Sampler(sampler), upscale_buffer.as_entire_binding(),
@@ -1479,6 +1700,12 @@ impl Renderer {
     }
 
     fn renew_targets(&mut self) {
+        let whole = self.size();
+        if let (true, Some(Ok(d))) = (self.needs.dlss, &mut self.dlss) {
+            if let Err(e) = d.prepare(&self.queue, self.needs.upscale.drawn(whole), whole, self.needs.upscale) {
+                self.lose_dlss(e);
+            }
+        }
         self.targets = Self::make_targets(
             &self.device, &self.post_layout, &self.screen_layout, &self.effect_layout, &self.blank, &self.post_buffer, &self.linear, &self.config,
             self.needs, &self.upscale_layout, &self.upscale_buffer,
@@ -1498,6 +1725,13 @@ impl Renderer {
             self.targets.screen_group = bind(&self.device, layout, all);
         }
         self.fresh = true;
+    }
+
+    /// Go on without DLSS.
+    fn lose_dlss(&mut self, why: String) {
+        eprintln!("{why}. The engine's own upscaling takes over.");
+        self.dlss = Some(Err(why));
+        self.needs.dlss = false;
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -1564,71 +1798,115 @@ impl Renderer {
             let area = d.scale.abs().element_product().powf(2.0 / 3.0);
             area < 16.0 && area < 0.001 * triangles[d.mesh] as f32
         };
-        let mut all: Vec<GpuInstance> = Vec::with_capacity(items.len());
-        let mut kinds = Vec::with_capacity(items.len());
-        self.batches.clear();
-        (self.triangles, self.draw_calls) = (PARTICLES * 2, 2);
-        let mut skins: Vec<Option<usize>> = items.iter().map(|d| d.skin).collect();
-        skins.sort();
-        skins.dedup();
-        for (large, is_minor) in [(false, false), (false, true), (true, false)] {
-            for mesh in 0..self.meshes.len() {
-                for skin in &skins {
-                    let start = all.len() as u32;
-                    all.extend(items.iter().filter(|d| d.mesh == mesh && big(d) == large && minor(d) == is_minor && d.skin == *skin).map(|d| GpuInstance {
-                        pos: d.pos.extend((d.seed.wrapping_mul(2654435761) >> 22) as f32 / 97.0).to_array(),
-                        rot: d.rot.to_array(),
-                        scale_glow: d.scale.extend(d.glow).to_array(),
-                        tag: [
-                            d.material as u32,
-                            match mesh {
-                                BOX if !large => 1,
-                                CYLINDER => 2,
-                                _ => 0,
-                            },
-                            d.element.min(MAX_ELEMENTS - 1) as u32,
-                            d.tint.map_or(0, |Rgb([r, g, b])| 1 << 31 | (r as u32) << 16 | (g as u32) << 8 | b as u32),
-                        ],
-                    }));
-                    let end = all.len() as u32;
-                    kinds.resize(all.len(), (mesh, *skin));
-                    if end > start {
-                        for p in &self.meshes[mesh] {
-                            self.batches.push(Batch { range: p.range.clone(), base: p.base, skin: p.skin.or(*skin), instances: start..end, minor: is_minor });
-                            self.triangles += (end - start) * p.range.len() as u32 / 3;
-                            self.draw_calls += 1;
-                        }
-                    }
+        // Things with the same number are drawn together, in the order of the numbers.
+        let key = |d: &DrawItem| {
+            let class = if minor(d) { 1 } else if big(d) { 2 } else { 0u64 };
+            class << 60 | (d.mesh as u64) << 30 | d.skin.map_or(0, |s| s as u64 + 1)
+        };
+        let keys: Vec<u64> = items.iter().map(key).collect();
+        let same = moved && keys == self.keys;
+        if !same {
+            self.sorted = (0..items.len() as u32).collect();
+            self.sorted.sort_by_key(|i| keys[*i as usize]);
+            self.batches.clear();
+            self.groups.clear();
+            (self.triangles, self.draw_calls) = (PARTICLES * 2, 2);
+            for group in self.sorted.chunk_by(|a, b| keys[*a as usize] == keys[*b as usize]) {
+                let d = &items[group[0] as usize];
+                let start = self.groups.last().map_or(0, |g| g.end);
+                let count = group.len() as u32;
+                for p in &self.meshes[d.mesh] {
+                    self.batches.push(Batch { range: p.range.clone(), base: p.base, skin: p.skin.or(d.skin), group: self.groups.len(), minor: minor(d) });
+                    self.triangles += count * p.range.len() as u32 / 3;
+                    self.draw_calls += 1;
                 }
+                self.groups.push(start..start + count);
             }
+            // Changing the kind of surface costs time. Things that are cut away go last.
+            let cut = |b: &Batch| b.skin.and_then(|i| self.skins.get(i)).map_or(0, |s| 1 + s.cutout as usize);
+            self.batches.sort_by_key(cut);
+            self.keys = keys;
         }
-        // Changing the kind of surface costs time. Things that are cut away go last.
-        let cut = |b: &Batch| b.skin.and_then(|i| self.skins.get(i)).map_or(0, |s| 1 + s.cutout as usize);
-        self.batches.sort_by_key(cut);
-        if all.len() > self.instance_capacity {
-            self.instance_capacity = all.len().next_power_of_two();
+        let placed: Vec<Placed> = self.sorted.iter().map(|i| {
+            let d = &items[*i as usize];
+            Placed {
+                gpu: GpuInstance {
+                    pos: d.pos.extend((d.seed.wrapping_mul(2654435761) >> 22) as f32 / 97.0).to_array(),
+                    rot: d.rot.to_array(),
+                    scale_glow: d.scale.extend(d.glow).to_array(),
+                    tag: [
+                        d.material as u32,
+                        match d.mesh {
+                            BOX if !big(d) => 1,
+                            CYLINDER => 2,
+                            _ => 0,
+                        },
+                        d.element.min(MAX_ELEMENTS - 1) as u32,
+                        d.tint.map_or(0, |Rgb([r, g, b])| 1 << 31 | (r as u32) << 16 | (g as u32) << 8 | b as u32),
+                    ],
+                },
+                mesh: d.mesh,
+                skin: d.skin,
+            }
+        }).collect();
+        let ball = |p: &Placed| {
+            let [x, y, z, _] = p.gpu.pos;
+            // A little more than needed, for the shift of upscaling and rounding.
+            Vec4::new(x, y, z, (Vec3::from_slice(&p.gpu.scale_glow) * self.reach[p.mesh]).length() * 1.01 + 0.01)
+        };
+        if placed.len() > self.instance_capacity {
+            self.instance_capacity = placed.len().next_power_of_two();
             self.instances = Self::instance_buffer(&self.device, self.instance_capacity);
             self.old_instances = Self::instance_buffer(&self.device, self.instance_capacity);
-            self.frame_group = Self::frame_group(&self.device, &self.frame_layout, &self.frame_buffer, &self.instances, &self.eyes, &self.old_instances);
+            self.frame_group = Self::frame_group(&self.device, &self.frame_layout, [&self.frame_buffer, &self.instances, &self.eyes, &self.old_instances, &self.near_lights]);
         }
-        if !all.is_empty() {
+        if same {
+            // Usually only a few things have moved.
+            let texels = self.options.quality.shadow_size();
+            let volumes: Vec<Volume> = self.shadows.iter().map(|s| s.volume(texels)).collect();
+            let suns = if self.sun.is_some() { SUN_MAPS } else { 0 };
+            for i in 0..placed.len() {
+                let now = &placed[i];
+                if bytemuck::bytes_of(&now.gpu) == bytemuck::bytes_of(&self.placed[i].gpu) {
+                    continue;
+                }
+                let balls = [self.balls[i], ball(now)];
+                self.balls[i] = balls[1];
+                self.changed.push(i as u32);
+                self.queue.write_buffer(&self.instances, (i * size_of::<GpuInstance>()) as u64, bytemuck::bytes_of(&now.gpu));
+                for (n, v) in volumes.iter().enumerate() {
+                    if self.shadows[n].dirty || !balls.iter().any(|b| v.sees(*b)) {
+                        continue;
+                    }
+                    // The sun's shadow of something falls straight down its own map, and the sharpest map is the one that shows.
+                    let sharper = (1..suns).contains(&n) && {
+                        let edge = self.shadows[n - 1].info[2] * 0.04;
+                        balls.iter().all(|b| volumes[n - 1].holds(*b, edge))
+                    };
+                    if sharper { self.shadows[n].stale = true } else { self.shadows[n].dirty = true }
+                }
+            }
+            self.moved |= !self.changed.is_empty();
+        } else {
+            self.balls = placed.iter().map(ball).collect();
+            let all: Vec<GpuInstance> = placed.iter().map(|p| p.gpu).collect();
+            // Another list of things, so nothing is known about where they were.
             self.queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&all));
-            if !moved || all.len() != self.placed.len() {
-                // Another list of things, so nothing is known about where they were.
-                self.queue.write_buffer(&self.old_instances, 0, bytemuck::cast_slice(&all));
-                self.moved = false;
-            } else {
-                self.moved = true;
+            self.queue.write_buffer(&self.old_instances, 0, bytemuck::cast_slice(&all));
+            self.changed.clear();
+            self.moved = false;
+            self.fit_order(placed.len() * 4);
+            let every: Vec<u32> = (0..placed.len() as u32).collect();
+            self.queue.write_buffer(&self.order, 0, bytemuck::cast_slice(&every));
+            for s in &mut self.shadows {
+                s.dirty = true;
             }
         }
-        self.placed = all.into_iter().zip(kinds).map(|(gpu, (mesh, skin))| Placed { gpu, mesh, skin }).collect();
+        self.placed = placed;
         if let Some(rays) = &mut self.rays
             && rays.place(&self.device, &self.queue, &self.placed, &self.skins)
         {
             self.renew_targets();
-        }
-        for s in &mut self.shadows {
-            s.dirty = true;
         }
         if !moved {
             // Things far outside the rest, such as an endless ground, don't stretch the box without end.
@@ -1656,14 +1934,64 @@ impl Renderer {
         self.data.glows[..glows.len()].copy_from_slice(&glows);
     }
 
+    fn fit_order(&mut self, count: usize) {
+        if count > self.order_capacity {
+            self.order_capacity = count.next_power_of_two();
+            self.order = Self::order_buffer(&self.device, self.order_capacity);
+            let every: Vec<u32> = (0..self.placed.len() as u32).collect();
+            self.queue.write_buffer(&self.order, 0, bytemuck::cast_slice(&every));
+        }
+    }
+
+    /// Write down what the camera and every shadow map to draw can see. The lists of the shadow maps come back.
+    fn look_around(&mut self, view: &View, m: &Mat4) -> Vec<Vec<Range<u32>>> {
+        let start = self.placed.len() as u32;
+        let mut list = Vec::with_capacity(self.placed.len() * 2);
+        let mut look = |v: &Volume| -> Vec<Range<u32>> {
+            self.groups.iter().map(|g| {
+                let from = list.len() as u32;
+                list.extend(g.clone().filter(|i| v.sees(self.balls[*i as usize])));
+                start + from..start + list.len() as u32
+            }).collect()
+        };
+        // Things under about half a pixel wide can't be made out.
+        let pixel = (view.fov * 0.5).tan() / self.targets.drawn.1 as f32;
+        let seen = look(&Volume::new(&m.to_cols_array_2d(), view.eye, (0.0, pixel * 0.5)));
+        let texels = self.options.quality.shadow_size();
+        let shadows = self.shadows.iter().map(|s| if s.dirty { look(&s.volume(texels)) } else { vec![] }).collect();
+        self.seen = seen;
+        self.fit_order(self.placed.len() + list.len());
+        self.queue.write_buffer(&self.order, start as u64 * 4, bytemuck::cast_slice(&list));
+        shadows
+    }
+
     pub fn set_lights(&mut self, lights: &[LightItem]) {
-        let lights = &lights[..lights.len().min(MAX_LIGHTS)];
-        if self.lights == lights {
+        if self.all_lights == lights {
             return;
         }
-        self.lights = lights.to_vec();
-        self.place_shadows();
-        self.surround.touch();
+        self.all_lights = lights.to_vec();
+        self.pick_lights(self.last_eye);
+    }
+
+    /// The card gets a limited number of lamps: the ones that matter most from here.
+    fn pick_lights(&mut self, eye: Vec3) {
+        self.lights_from = eye;
+        let mut best: Vec<usize> = (0..self.all_lights.len()).collect();
+        if best.len() > MAX_LIGHTS {
+            let rank = |i: &usize| {
+                let l = &self.all_lights[*i];
+                l.pos.distance(eye) - l.range * 0.5 - if l.shadows { 1e6 } else { 0.0 }
+            };
+            best.sort_by(|a, b| rank(a).total_cmp(&rank(b)));
+            best.truncate(MAX_LIGHTS);
+            best.sort_unstable();
+        }
+        let lights: Vec<LightItem> = best.into_iter().map(|i| self.all_lights[i].clone()).collect();
+        if self.lights != lights {
+            self.lights = lights;
+            self.place_shadows();
+            self.surround.touch();
+        }
     }
 
     /// Share out the shadow maps: the sun first, then the lamps in the order of the scene.
@@ -1672,7 +2000,7 @@ impl Renderer {
         let nothing = Eye { view_proj: Mat4::IDENTITY.to_cols_array_2d(), at: [0.0; 4] };
         if self.sun.is_some() {
             // Placed around the camera when the next frame is drawn.
-            self.shadows.extend((0..SUN_MAPS).map(|_| Shadow { eye: nothing, info: [0.0; 4], dirty: true }));
+            self.shadows.extend((0..SUN_MAPS).map(|_| Shadow { eye: nothing, info: [0.0; 4], dirty: true, stale: false }));
         }
         for (i, l) in self.lights.iter().enumerate() {
             let spot = l.kind == LightKind::Spot;
@@ -1702,10 +2030,15 @@ impl Renderer {
                     eye: Eye { view_proj: m.to_cols_array_2d(), at: l.pos.extend(0.0).to_array() },
                     info: [near, l.range.max(near * 2.0), 2.0 * (angle * 0.5).tan(), 0.0],
                     dirty: true,
+                    stale: false,
                 });
             }
         }
         self.data.misc[1] = self.lights.len() as f32;
+        let (low, size, cells) = lamps_by_place(&self.lights);
+        self.data.near_min = low.extend(0.0).to_array();
+        self.data.near_size = size.extend(0.0).to_array();
+        self.queue.write_buffer(&self.near_lights, 0, bytemuck::cast_slice(&cells));
         self.data.misc[3] = self.options.quality.shadow_size() as f32;
         if self.shadow_layers.len() < self.shadows.len() || self.shadow_layers.is_empty() {
             self.connect(self.shadows.len());
@@ -1722,17 +2055,18 @@ impl Renderer {
         let up = if sun.y.abs() > 0.95 { Vec3::X } else { Vec3::Y };
         let turn = Quat::from_mat4(&glam::camera::rh::view::look_to_mat4(Vec3::ZERO, -sun, up));
         for i in 0..SUN_MAPS {
+            let s = &self.shadows[i];
+            let gone = if s.info[2] == 0.0 { f32::MAX } else { Vec3::from_slice(&s.eye.at).distance(eye) };
             let (center, half) = match SUN_NEAR.get(i) {
-                Some(&near) => {
-                    let s = &self.shadows[i];
-                    if !s.dirty && Vec3::from_slice(&s.eye.at).distance(eye) < near * 0.25 {
-                        continue;
-                    }
-                    (eye, near * 1.25)
-                }
-                None if !self.shadows[i].dirty => continue,
+                Some(&near) if gone < near * 0.25 => continue,
+                Some(&near) => (eye, near * 1.25),
+                None if gone < f32::MAX && (size == high - low || gone < reach * 0.25) => continue,
                 None => (middle, reach),
             };
+            // What only the sharper map knew about has to show in the others when that one goes elsewhere.
+            for other in &mut self.shadows[i + 1..SUN_MAPS] {
+                other.dirty |= other.stale;
+            }
             // Whole steps of a texel, so that edges don't crawl.
             let texel = 2.0 * half / self.options.quality.shadow_size() as f32;
             let seen = turn * center;
@@ -1743,6 +2077,7 @@ impl Renderer {
                 eye: Eye { view_proj: (proj * Mat4::from_quat(turn)).to_cols_array_2d(), at: center.extend(0.0).to_array() },
                 info: [0.0, 0.0, half * 2.0, deep * 2.0],
                 dirty: true,
+                stale: false,
             };
         }
     }
@@ -1786,7 +2121,7 @@ impl Renderer {
         let e = &self.look;
         let d = &mut self.data;
         let sky = |c: Rgb, w: f32| (c.linear() * e.sky_strength).extend(w).to_array();
-        d.ambient = (e.ambient.linear() * e.ambient_strength).extend(0.0).to_array();
+        d.ambient = (e.ambient.linear() * e.ambient_strength).extend(e.pattern).to_array();
         d.mist = e.mist.linear().extend(e.mist_density).to_array();
         d.misc[0] = e.dust;
         let sun = e.sun_strength > 0.0 && e.sun_height > -2.0;
@@ -1802,8 +2137,10 @@ impl Renderer {
         d.effects = [e.occlusion, e.bounce, e.reflections, e.shafts];
         d.weather = [e.wetness, e.rain, e.snow, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
         let closed = self.closed();
+        // Stains and moss cost a few percent, so low quality goes without them.
+        let weathering = if self.options.quality == Quality::Low { 0.0 } else { self.look.weathering };
         let d = &mut self.data;
-        d.room_min = self.room.0.extend(0.0).to_array();
+        d.room_min = self.room.0.extend(weathering).to_array();
         d.room_max = self.room.1.extend(closed as u32 as f32).to_array();
 
         let (e, q) = (&self.look, self.options.quality);
@@ -1820,12 +2157,17 @@ impl Renderer {
             // Several frames together make soft shadows out of a single ray.
             rays: if !trace { 0 } else if upscale != Upscale::Off { 1 } else if q >= Quality::High { 6 } else { 3 },
         };
+        let dlss = self.options.dlss && upscale != Upscale::Off && dlss::possible();
+        if dlss && self.dlss.is_none() && self.dlss_coming.is_none() {
+            self.dlss_coming = Some(dlss::Starting::new(&self.device));
+        }
         let needs = Needs {
             variant,
             pre: variant.occlusion || variant.shafts || variant.mirror > 0 || e.outline > 0.0 || e.blur > 0.0 || upscale != Upscale::Off,
             focus: e.blur > 0.0,
             paint: e.paint > 0.0,
             upscale,
+            dlss: dlss && matches!(self.dlss, Some(Ok(_))),
         };
         if needs != self.needs || self.scenes.is_empty() {
             self.needs = needs;
@@ -1860,11 +2202,13 @@ impl Renderer {
                 w as f32, h as f32, if self.needs.upscale == Upscale::Off { 0.0 } else { 0.08 },
                 (self.needs.pre && self.needs.upscale == Upscale::Off) as u32 as f32,
             ],
+            adapt: [e.adapt, 0.0, 0.0, 0.0],
         }
     }
 
-    /// Finish bounced light before the next frame instead of a little at a time, for pictures.
+    /// Finish bounced light before the next frame instead of a little at a time, and wait for DLSS, for pictures and measurements.
     pub fn hurry(&mut self) {
+        self.complete = true;
         self.surround.at_once = true;
     }
 
@@ -1891,6 +2235,8 @@ impl Renderer {
     /// Draw and show one frame. Returns false if the window can't be drawn to right now.
     pub fn render(&mut self, view: &View, time: f32, exposure: f32) -> Result<bool, String> {
         use wgpu::CurrentSurfaceTexture as C;
+        let wait = std::mem::take(&mut self.complete);
+        self.meet_dlss(wait);
         if let (None, Some(r)) = (&self.offscreen, &self.reflex) {
             r.drawing();
         }
@@ -1928,9 +2274,10 @@ impl Renderer {
         let shift = Vec2::new(jitter.x * 2.0 / width as f32, -jitter.y * 2.0 / height as f32);
         let seen = Mat4::from_translation(shift.extend(0.0)) * steady;
         self.data.shift = [shift.x, shift.y, if on { self.needs.upscale.scale().log2() - 0.5 } else { 0.0 }, if on { (self.frame % 64 + 1) as f32 } else { 0.0 }];
+        let mut fresh = false;
         if on {
             let (w, h) = self.size();
-            let jump = self.last_eye.distance(view.eye) > 4.0;
+            fresh = std::mem::take(&mut self.fresh) || self.last_eye.distance(view.eye) > 4.0;
             let old = Mat4::from_cols_array_2d(&self.data.prev_view_proj);
             self.queue.write_buffer(&self.upscale_buffer, 0, bytemuck::bytes_of(&UpscaleData {
                 reproject: (old * steady.inverse()).to_cols_array_2d(),
@@ -1938,10 +2285,16 @@ impl Renderer {
                 large: [w as f32, h as f32, 1.0 / w as f32, 1.0 / h as f32],
                 jitter: jitter.to_array(),
                 exposure: exposure.max(0.001),
-                fresh: (std::mem::take(&mut self.fresh) || jump) as u32 as f32,
+                fresh: fresh as u32 as f32,
             }));
+            if self.needs.dlss {
+                self.queue.write_texture(self.brightness.as_image_copy(), &exposure.max(0.001).to_le_bytes(), Default::default(), self.brightness.size());
+            }
         }
         self.last_eye = view.eye;
+        if self.all_lights.len() > MAX_LIGHTS && self.lights_from.distance(view.eye) > 2.0 {
+            self.pick_lights(view.eye);
+        }
         let m = seen.to_cols_array_2d();
         let tall = (view.fov * 0.5).tan();
         self.data.inv_view_proj = seen.inverse().to_cols_array_2d();
@@ -1964,7 +2317,8 @@ impl Renderer {
         if let Some(rays) = &mut self.rays {
             rays.build(&mut encoder, &self.shapes, &self.meshes);
         }
-        self.draw_shadows(&mut encoder);
+        let seen = self.look_around(view, &steady);
+        self.draw_shadows(&mut encoder, &seen);
         let mut waiting = VecDeque::new();
         while self.surround.due() {
             self.renew_surround(&mut encoder, time);
@@ -1987,7 +2341,8 @@ impl Renderer {
         }
         self.draw_effects(&mut encoder, timed);
         self.draw_scene(&mut encoder, timed);
-        self.draw_large(&mut encoder);
+        let mut commands = vec![];
+        self.draw_large(&mut encoder, &mut commands, jitter, fresh);
         self.draw_lens(&mut encoder);
         self.draw_bloom(&mut encoder, timed);
         self.draw_final(&mut encoder, &target, true, timed);
@@ -1998,10 +2353,13 @@ impl Renderer {
             encoder.resolve_query_set(&t.queries, 0..count, &t.resolve, 0);
             encoder.copy_buffer_to_buffer(&t.resolve, 0, &t.read, 0, 64);
         }
-        let sent = self.queue.submit([encoder.finish()]);
+        commands.push(encoder.finish());
+        let sent = self.queue.submit(commands);
         if std::mem::take(&mut self.moved) {
-            let now: Vec<_> = self.placed.iter().map(|p| p.gpu).collect();
-            self.queue.write_buffer(&self.old_instances, 0, bytemuck::cast_slice(&now));
+            for i in self.changed.drain(..) {
+                let at = i as u64 * size_of::<GpuInstance>() as u64;
+                self.queue.write_buffer(&self.old_instances, at, bytemuck::bytes_of(&self.placed[i as usize].gpu));
+            }
         }
         if let (true, Some(t)) = (timed, &mut self.timer) {
             let (tx, rx) = mpsc::channel();
@@ -2040,6 +2398,7 @@ impl Renderer {
                     let mix = |old: f32, new: f32| if old == 0.0 { new } else { old * 0.9 + new * 0.1 };
                     let g = &mut self.gpu_times;
                     (g.scene, g.bloom, g.finish) = (mix(g.scene, ms(0)), mix(g.bloom, ms(2)), mix(g.finish, ms(4)));
+                    g.upscale = if self.needs.upscale == Upscale::Off { 0.0 } else { mix(g.upscale, ms(1)) };
                     g.effects = if t.effects { mix(g.effects, ms(6)) } else { 0.0 };
                 }
                 t.read.unmap();
@@ -2059,7 +2418,7 @@ impl Renderer {
     }
 
     fn draws(&self) -> Draws<'_> {
-        Draws { vertices: &self.shapes.corners, indices: &self.shapes.order, skins: &self.skins, no_skin: &self.no_skin, batches: &self.batches, minor: true }
+        Draws { vertices: &self.shapes.corners, indices: &self.shapes.order, skins: &self.skins, no_skin: &self.no_skin, batches: &self.batches, order: &self.order, seen: &self.seen, minor: true }
     }
 
     fn write_frame(&mut self) {
@@ -2067,11 +2426,12 @@ impl Renderer {
         self.queue.write_buffer(&self.frame_buffer, 0, bytemuck::bytes_of(&self.data));
     }
 
-    fn draw_shadows(&mut self, encoder: &mut wgpu::CommandEncoder) {
+    fn draw_shadows(&mut self, encoder: &mut wgpu::CommandEncoder, seen: &[Vec<Range<u32>>]) {
         for i in 0..self.shadows.len() {
             if !std::mem::take(&mut self.shadows[i].dirty) {
                 continue;
             }
+            self.shadows[i].stale = false;
             self.shadow_redraws += 1;
             let offset = (1 + i) as u64 * EYE_STRIDE;
             self.queue.write_buffer(&self.eyes, offset, bytemuck::bytes_of(&self.shadows[i].eye));
@@ -2085,13 +2445,13 @@ impl Renderer {
                 ..Default::default()
             });
             pass.set_bind_group(0, &self.frame_group, &[offset as u32]);
-            self.draws().draw(&mut pass, &self.shadow_pipelines, false);
+            Draws { seen: &seen[i], ..self.draws() }.draw(&mut pass, &self.shadow_pipelines, false);
         }
     }
 
     fn renew_surround(&mut self, encoder: &mut wgpu::CommandEncoder, time: f32) {
-        let draws = Draws { vertices: &self.shapes.corners, indices: &self.shapes.order, skins: &self.skins, no_skin: &self.no_skin, batches: &self.batches, minor: false };
-        let triangles = self.batches.iter().filter(|b| !b.minor).map(|b| b.instances.len() * b.range.len() / 3).sum();
+        let draws = Draws { vertices: &self.shapes.corners, indices: &self.shapes.order, skins: &self.skins, no_skin: &self.no_skin, batches: &self.batches, order: &self.order, seen: &self.groups, minor: false };
+        let triangles = self.batches.iter().filter(|b| !b.minor).map(|b| self.groups[b.group].len() * b.range.len() / 3).sum();
         let (capture, frame, material, blank) = (&self.capture, &self.frame_group, &self.material_group, &self.blank.screen);
         self.surround.step(&self.queue, encoder, &self.eyes, time, triangles, &|pass, eye| {
             pass.set_bind_group(0, frame, &[(eye as u64 * EYE_STRIDE) as u32]);
@@ -2147,11 +2507,13 @@ impl Renderer {
     }
 
     /// Make the large picture out of the small one and the earlier ones.
-    fn draw_large(&self, encoder: &mut wgpu::CommandEncoder) {
+    /// DLSS needs commands of its own, so what came before it goes to `commands` and `encoder` starts anew.
+    fn draw_large(&mut self, encoder: &mut wgpu::CommandEncoder, commands: &mut Vec<wgpu::CommandBuffer>, jitter: Vec2, fresh: bool) {
         let Some(l) = &self.targets.large else { return };
         let lines = (self.look.outline > 0.0).then_some((&self.targets.resolved, wgpu::LoadOp::Load, &self.lines_pipeline, &l.lines));
-        let grow = (&l.view, wgpu::LoadOp::Clear(wgpu::Color::BLACK), &self.upscale_pipeline, &l.group);
-        for (view, load, pipeline, group) in lines.into_iter().chain([grow]) {
+        // With DLSS this is only there so that the picture is never empty.
+        let grow = (!self.needs.dlss || fresh).then_some((&l.view, wgpu::LoadOp::Clear(wgpu::Color::BLACK), &self.upscale_pipeline, &l.group));
+        for (view, load, pipeline, group) in lines.into_iter().chain(grow) {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("upscale"),
                 color_attachments: &[color(view, load)],
@@ -2161,7 +2523,35 @@ impl Renderer {
             pass.set_bind_group(0, group, &[]);
             pass.draw(0..3, 0..1);
         }
-        encoder.copy_texture_to_texture(l.texture.as_image_copy(), l.past.as_image_copy(), l.past.size());
+        if !self.needs.dlss {
+            encoder.copy_texture_to_texture(l.texture.as_image_copy(), l.past.as_image_copy(), l.past.size());
+            return;
+        }
+        let Some(Pre { depth, motion: Some(motion), .. }) = &self.targets.pre else { return };
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("far"),
+                color_attachments: &[color(motion, wgpu::LoadOp::Load)],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: depth, depth_ops: None, stencil_ops: None }),
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.far_pipeline);
+            pass.set_bind_group(0, &self.far_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        let Some(Ok(dlss)) = &mut self.dlss else { return };
+        let exposure = self.brightness.create_view(&Default::default());
+        let frame = dlss::Frame { color: &self.targets.resolved, depth, motion, exposure: &exposure, output: &l.view, jitter: jitter.to_array(), fresh };
+        match dlss.draw(encoder, frame) {
+            Ok(own) => {
+                let next = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("after dlss") });
+                commands.extend([std::mem::replace(encoder, next).finish(), own]);
+            }
+            Err(why) => {
+                self.lose_dlss(why);
+                self.renew_targets();
+            }
+        }
     }
 
     /// What a camera or a brush does to the finished picture.
@@ -2212,6 +2602,10 @@ impl Renderer {
         pass.set_bind_group(0, &self.frame_group, &[0]);
         pass.set_bind_group(1, &self.material_group, &[]);
         pass.set_bind_group(2, &t.screen_group, &[]);
+        // Drawing everything twice only pays off where light costs a lot.
+        if self.lights.len() + self.batches.len() / 8 > 9 {
+            self.draws().draw_depth(&mut pass, &scene.first);
+        }
         self.draws().draw(&mut pass, &scene.solid, true);
         pass.set_pipeline(&scene.sky);
         pass.draw(0..3, 0..1);
@@ -2521,7 +2915,42 @@ fn halve(p: &image::RgbaImage) -> image::RgbaImage {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use wgpu::naga::{front::wgsl, valid};
+
+    /// Whatever has a part in the picture must be drawn.
+    #[test]
+    fn only_what_is_out_of_view_is_skipped() {
+        let view = View { eye: Vec3::new(3.0, 2.0, 5.0), rot: Quat::from_rotation_y(0.7) * Quat::from_rotation_x(-0.2), fov: 1.2 };
+        let m = view.matrix(1.6);
+        let volume = Volume::new(&m.to_cols_array_2d(), view.eye, (0.0, 0.0));
+        let (mut inside, mut skipped) = (0, 0);
+        for i in 0..8000 {
+            let at = Vec3::new((i % 20) as f32, (i / 20 % 20) as f32, (i / 400) as f32) * 4.0 - 38.0;
+            let p = m * at.extend(1.0);
+            let shows = p.w > NEAR && p.x.abs() <= p.w && p.y.abs() <= p.w;
+            assert!(!shows || volume.sees(at.extend(0.01)), "{at} is in the picture");
+            inside += shows as u32;
+            skipped += !volume.sees(at.extend(0.01)) as u32;
+        }
+        assert!(inside > 300 && skipped > 5000, "{inside} {skipped}");
+        // Behind the camera, but large enough to reach into the picture.
+        let behind = view.eye + view.rot * Vec3::Z * 3.0;
+        assert!(!volume.sees(behind.extend(1.0)) && volume.sees(behind.extend(4.0)));
+        // Far away and tiny.
+        let far = (view.eye + view.rot * Vec3::NEG_Z * 500.0).extend(0.1);
+        assert!(volume.sees(far) && !Volume { least: (0.0, 0.001), ..volume }.sees(far));
+    }
+
+    /// Something in the middle of the sharp map of the sun leaves the others alone, near its edge it doesn't.
+    #[test]
+    fn a_sharper_shadow_map_holds_what_is_inside() {
+        let proj = glam::camera::rh::proj::directx::orthographic(-10.0, 10.0, -10.0, 10.0, -50.0, 50.0);
+        let volume = Volume::new(&proj.to_cols_array_2d(), Vec3::ZERO, (0.0, 0.0));
+        assert!(volume.holds(Vec4::new(2.0, 3.0, -40.0, 1.0), 0.8));
+        assert!(!volume.holds(Vec4::new(8.5, 3.0, 0.0, 1.0), 0.8));
+        assert!(volume.sees(Vec4::new(10.5, 3.0, 0.0, 1.0)) && !volume.sees(Vec4::new(12.0, 3.0, 0.0, 1.0)));
+    }
 
     /// Mistakes in shaders otherwise only show when the engine starts.
     #[test]
