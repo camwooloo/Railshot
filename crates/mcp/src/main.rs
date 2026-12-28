@@ -145,9 +145,10 @@ fn tools() -> Vec<Tool> {
             json!({ "settings": flag("Also explain every setting"), "name": text("With settings: those of this style, instead of the open scene") }), &[], true),
         tool("save_graphics_style", "Keep the look of the open scene as a named style in styles/, for other scenes.".into(),
             json!({ "name": text("Letters, digits, _ and -"), "about": text("One sentence on what it looks like and what it is for") }), &["name", "about"], false),
-        tool("set_quality", "How much the graphics card does for the picture: low, medium, high (default) or ultra. Lower is faster. Upscaling draws the scene smaller and builds the full picture from several frames: off (default), native (full size, only smoother), quality, balanced or performance (half the width and height). Neither belongs to the scene.".into(),
+        tool("set_quality", "How much the graphics card does for the picture: low, medium, high (default) or ultra. Lower is faster. Upscaling draws the scene smaller and builds the full picture from several frames: off (default), native (full size, only smoother), quality, balanced or performance (half the width and height). Ray tracing gives exact shadows and reflections on cards that can do it, at a high cost. It looks best together with upscaling. None of these belong to the scene.".into(),
             json!({ "level": { "type": "string", "enum": ["low", "medium", "high", "ultra"] },
-                "upscale": { "type": "string", "enum": ["off", "native", "quality", "balanced", "performance"] } }), &[], false),
+                "upscale": { "type": "string", "enum": ["off", "native", "quality", "balanced", "performance"] },
+                "ray_tracing": { "type": "boolean" } }), &[], false),
         tool("import_style", "Read element colours from the tokens.json of a Design System artifact. Everything that glows changes at once.".into(),
             json!({ "path": text("Full path of tokens.json") }), &["path"], false),
     ]

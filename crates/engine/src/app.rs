@@ -661,6 +661,7 @@ impl Engine {
                 note: self.note.as_ref().map(|n| n.0.as_str()),
                 quality: self.renderer.options.quality,
                 upscale: self.renderer.options.upscale,
+                rays: self.renderer.can_trace().then_some(self.renderer.options.rays),
             };
             let (editor, doc) = (&mut self.editor, &mut self.doc);
             // The closure may run twice, so what it asks for is only kept from the last time.
@@ -679,6 +680,7 @@ impl Engine {
                 }
                 Action::Quality(q) => self.renderer.set_quality(q),
                 Action::Upscale(u) => self.renderer.set_upscale(u),
+                Action::Rays(on) => self.renderer.set_rays(on),
                 Action::Note(n) => self.note = Some((n, now)),
                 Action::Choose { folder } => {
                     let ask = rfd::FileDialog::new().set_parent(&*self.window);
@@ -795,6 +797,7 @@ impl Engine {
             "height": h,
             "quality": self.renderer.options.quality,
             "upscale": self.renderer.options.upscale,
+            "ray_tracing": if !self.renderer.can_trace() { "not possible here" } else if self.renderer.options.rays { "on" } else { "off" },
             "drawn_at": self.renderer.drawn_size(),
             "gpu_ms": { "effects": g.effects, "scene": g.scene, "bloom": g.bloom, "finish": g.finish, "total": g.effects + g.scene + g.bloom + g.finish },
             "draw_calls": self.renderer.draw_calls,
@@ -1081,8 +1084,12 @@ impl Engine {
             }
             "quality" => {
                 let (level, upscale) = (args["level"].as_str(), args["upscale"].as_str());
-                if level.is_none() && upscale.is_none() {
-                    return Err("'level' or 'upscale' is needed".into());
+                let rays = args["ray_tracing"].as_bool();
+                if level.is_none() && upscale.is_none() && rays.is_none() {
+                    return Err("'level', 'upscale' or 'ray_tracing' is needed".into());
+                }
+                if rays == Some(true) && !self.renderer.can_trace() {
+                    return Err("ray tracing needs a graphics card that can do it, and Vulkan".into());
                 }
                 let level = level.map(|l| Quality::parse(l).ok_or("the level must be low, medium, high or ultra")).transpose()?;
                 let upscale = upscale.map(|u| Upscale::parse(u).ok_or("upscale must be off, native, quality, balanced or performance")).transpose()?;
@@ -1092,7 +1099,10 @@ impl Engine {
                 if let Some(u) = upscale {
                     self.renderer.set_upscale(u);
                 }
-                Ok(json!({ "quality": self.renderer.options.quality, "upscale": self.renderer.options.upscale, "drawn_at": self.renderer.drawn_size() }))
+                if let Some(on) = rays {
+                    self.renderer.set_rays(on);
+                }
+                Ok(json!({ "ray_tracing": self.renderer.options.rays, "quality": self.renderer.options.quality, "upscale": self.renderer.options.upscale, "drawn_at": self.renderer.drawn_size() }))
             }
             "models" => {
                 let all: Vec<Value> = self.doc.model_files().iter().map(|m| self.doc.model_info(m, false)).collect();

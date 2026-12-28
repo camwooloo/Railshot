@@ -11,6 +11,7 @@
 
 use crate::assets::{Model, Style};
 use crate::mesh::{DRAWN, Mesh, Vertex};
+use crate::rays::Rays;
 use crate::look::Tone;
 use crate::scene::{Environment, LightKind, Material, Rgb};
 use crate::surface::Surface;
@@ -143,6 +144,8 @@ struct Variant {
     taps: i32,
     soft: bool,
     samples: u32,
+    /// Rays for the shadow of each lamp, 0 without ray tracing.
+    rays: i32,
 }
 
 struct ScenePipelines {
@@ -155,16 +158,31 @@ struct ScenePipelines {
 type Solid = [wgpu::RenderPipeline; 3];
 
 /// A material made from pictures, on the graphics card.
-struct Skin {
+pub struct Skin {
     group: wgpu::BindGroup,
-    cutout: bool,
+    pub cutout: bool,
+    pub tile: f32,
+    color: wgpu::TextureView,
+}
+
+/// Corners and triangles of every shape.
+pub struct Vertices {
+    pub corners: wgpu::Buffer,
+    pub order: wgpu::Buffer,
+}
+
+/// One object as it was last put in its place.
+pub struct Placed {
+    pub gpu: GpuInstance,
+    pub mesh: usize,
+    pub skin: Option<usize>,
 }
 
 /// One stretch of a mesh with one material. No skin means the object decides.
-struct Part {
-    range: Range<u32>,
-    base: i32,
-    skin: Option<usize>,
+pub struct Part {
+    pub range: Range<u32>,
+    pub base: i32,
+    pub skin: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -175,6 +193,8 @@ pub struct Options {
     pub latency: u32,
     pub quality: Quality,
     pub upscale: Upscale,
+    /// Asked for. It only happens on cards that can do it.
+    pub rays: bool,
 }
 
 impl Default for Options {
@@ -186,6 +206,7 @@ impl Default for Options {
             latency: 2,
             quality: Quality::High,
             upscale: Upscale::Off,
+            rays: false,
         }
     }
 }
@@ -277,10 +298,10 @@ struct Shadow {
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
-struct GpuInstance {
-    pos: [f32; 4],
-    rot: [f32; 4],
-    scale_glow: [f32; 4],
+pub struct GpuInstance {
+    pub pos: [f32; 4],
+    pub rot: [f32; 4],
+    pub scale_glow: [f32; 4],
     tag: [u32; 4],
 }
 
@@ -529,8 +550,8 @@ pub struct Renderer {
     pub waited: f32,
     pub options: Options,
 
-    vertices: wgpu::Buffer,
-    indices: wgpu::Buffer,
+    shapes: Vertices,
+    corner_count: u32,
     meshes: Vec<Vec<Part>>,
     skins: Vec<Skin>,
     no_skin: Skin,
@@ -540,8 +561,11 @@ pub struct Renderer {
     instance_capacity: usize,
     /// The same list as the last frame saw it, and what it has to become.
     old_instances: wgpu::Buffer,
-    placed: Vec<GpuInstance>,
+    placed: Vec<Placed>,
     moved: bool,
+    can_trace: bool,
+    rays: Option<Rays>,
+    ray_scene: Option<(wgpu::BindGroupLayout, wgpu::PipelineLayout, wgpu::ShaderModule)>,
     batches: Vec<Batch>,
     frame_buffer: wgpu::Buffer,
     eyes: wgpu::Buffer,
@@ -743,6 +767,8 @@ fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module:
         ("MIRROR_STEPS", variant.mirror as f64),
         ("SHADOW_TAPS", variant.taps as f64),
         ("SOFT_SHADOWS", on(variant.soft)),
+        ("RAYS", on(variant.rays > 0)),
+        ("SHADOW_RAYS", variant.rays.max(1) as f64),
         ("CAPTURE", on(capture)),
     ];
     let target = [Some(wgpu::ColorTargetState::from(if capture { crate::surround::CAPTURE_FORMAT } else { HDR }))];
@@ -768,6 +794,11 @@ fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module:
         }),
     }
 }
+
+const RAY_SCENE: &str = concat!(
+    "enable wgpu_ray_query;\nenable wgpu_binding_array;\n",
+    include_str!("shaders/common.wgsl"), include_str!("shaders/scene.wgsl"), include_str!("shaders/rays.wgsl"),
+);
 
 const VERTICES: wgpu::VertexBufferLayout = wgpu::VertexBufferLayout {
     array_stride: size_of::<Vertex>() as u64,
@@ -840,11 +871,20 @@ impl Renderer {
         let (adapter_name, backend) = (info.name.clone(), info.backend.to_string());
 
         let timing = wgpu::Features::TIMESTAMP_QUERY;
+        let can_trace = info.backend == wgpu::Backend::Vulkan && adapter.features().contains(crate::rays::FEATURES);
+        let mut limits = wgpu::Limits::default().using_resolution(adapter.limits());
+        if can_trace {
+            limits = limits.using_acceleration_structure_values(adapter.limits());
+            limits.max_binding_array_elements_per_shader_stage = crate::rays::PICTURES;
+        }
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("railshot"),
             // The light buffer is half the size of the usual format. Every desktop card can draw to it.
-            required_features: adapter.features() & timing | wgpu::Features::RG11B10UFLOAT_RENDERABLE,
-            required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),
+            required_features: adapter.features() & timing | wgpu::Features::RG11B10UFLOAT_RENDERABLE
+                | if can_trace { crate::rays::FEATURES } else { wgpu::Features::empty() },
+            required_limits: limits,
+            // SAFETY: ray queries are the only experimental part in use, and only while the person turns ray tracing on.
+            experimental_features: if can_trace { unsafe { wgpu::ExperimentalFeatures::enabled() } } else { wgpu::ExperimentalFeatures::disabled() },
             memory_hints: wgpu::MemoryHints::Performance,
             ..Default::default()
         }))
@@ -869,7 +909,7 @@ impl Renderer {
         surface.configure(&device, &config);
 
         // Shapes.
-        let (vertices, indices, meshes) = Self::geometry(&device, &[], 0);
+        let (shapes, corner_count, meshes) = Self::geometry(&device, &[], 0, can_trace);
 
         let uniform = |label, size| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -992,7 +1032,7 @@ impl Renderer {
 
         // Pipelines.
         let common = include_str!("shaders/common.wgsl");
-        let scene_shader = shader(&device, "scene", &[common, include_str!("shaders/scene.wgsl")].concat());
+        let scene_shader = shader(&device, "scene", &[common, include_str!("shaders/scene.wgsl"), include_str!("shaders/no_rays.wgsl")].concat());
         let particle_shader = shader(&device, "particles", &[common, include_str!("shaders/particles.wgsl")].concat());
         let post_shader = shader(&device, "post", include_str!("shaders/post.wgsl"));
         let layout = |groups: &[Option<&wgpu::BindGroupLayout>]| {
@@ -1126,7 +1166,7 @@ impl Renderer {
 
         Ok(Self {
             surface, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options,
-            vertices, indices, meshes, skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
+            shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
             old_instances, placed: vec![], moved: false, move_pipelines, upscale_layout, upscale_buffer, upscale_pipeline, lines_pipeline, fresh: true,
             last_eye: Vec3::ZERO,
             frame_buffer, eyes, frame_layout, frame_group, material_layout, material_views, material_group, surface_sampler, compare, linear,
@@ -1214,7 +1254,7 @@ impl Renderer {
     }
 
     /// `skins` is how many materials come before those of the models.
-    fn geometry(device: &wgpu::Device, models: &[&Mesh], mut skins: usize) -> (wgpu::Buffer, wgpu::Buffer, Vec<Vec<Part>>) {
+    fn geometry(device: &wgpu::Device, models: &[&Mesh], mut skins: usize, trace: bool) -> (Vertices, u32, Vec<Vec<Part>>) {
         let basic = DRAWN.map(Mesh::of);
         let (mut vertices, mut indices, mut meshes) = (Vec::<Vertex>::new(), Vec::<u32>::new(), vec![]);
         for m in basic.iter().chain(models.iter().copied()) {
@@ -1232,18 +1272,19 @@ impl Renderer {
         let init = |label, contents: &[u8], usage| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents, usage })
         };
-        (
-            init("vertices", bytemuck::cast_slice(&vertices), wgpu::BufferUsages::VERTEX),
-            init("indices", bytemuck::cast_slice(&indices), wgpu::BufferUsages::INDEX),
-            meshes,
-        )
+        let more = if trace { wgpu::BufferUsages::BLAS_INPUT | wgpu::BufferUsages::STORAGE } else { wgpu::BufferUsages::empty() };
+        let shapes = Vertices {
+            corners: init("vertices", bytemuck::cast_slice(&vertices), wgpu::BufferUsages::VERTEX | more),
+            order: init("indices", bytemuck::cast_slice(&indices), wgpu::BufferUsages::INDEX | more),
+        };
+        (shapes, vertices.len() as u32, meshes)
     }
 
     /// Load imported models onto the graphics card. They are numbered after the basic shapes.
     /// `surfaces` are the materials that objects can name.
     pub fn set_models(&mut self, models: &[&Model], surfaces: &[&Surface]) {
         let meshes: Vec<_> = models.iter().map(|m| &m.mesh).collect();
-        (self.vertices, self.indices, self.meshes) = Self::geometry(&self.device, &meshes, surfaces.len());
+        (self.shapes, self.corner_count, self.meshes) = Self::geometry(&self.device, &meshes, surfaces.len(), self.can_trace);
         self.skins.clear();
         let all = surfaces.iter().copied().chain(models.iter().flat_map(|m| {
             // As many as the mesh counts, so that the numbers of the next model stay right.
@@ -1253,7 +1294,42 @@ impl Renderer {
         self.skins = all.map(|s| self.painter.skin(&self.device, &self.queue, &self.skin_layout, &self.surface_sampler, s, most)).collect();
         self.pictures_wanted = false;
         self.batches.clear();
+        self.placed.clear();
+        if self.rays.is_some() {
+            self.start_rays();
+            self.renew_targets();
+        }
         self.surround.at_once = true;
+    }
+
+    /// Whether this graphics card can follow rays.
+    pub fn can_trace(&self) -> bool {
+        self.can_trace
+    }
+
+    pub fn set_rays(&mut self, on: bool) {
+        self.options.rays = on;
+        self.settle_look();
+    }
+
+    /// Hand every shape and its place to the graphics card.
+    fn start_rays(&mut self) {
+        let mut rays = Rays::new(&self.device, &self.meshes, &self.skins, self.corner_count);
+        rays.place(&self.device, &self.queue, &self.placed, &self.skins);
+        self.rays = Some(rays);
+        if self.ray_scene.is_none() {
+            let float = wgpu::TextureViewDimension::D2;
+            let mut entries = vec![tex_entry(0, float), tex_entry(1, float), depth_entry(2, float), tex_entry(3, float)];
+            entries.extend(Rays::layout_entries());
+            let screen = self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("screen and rays"), entries: &entries });
+            let layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: None,
+                bind_group_layouts: &[Some(&self.frame_layout), Some(&self.material_layout), Some(&screen), Some(&self.skin_layout)],
+                immediate_size: 0,
+            });
+            let module = shader(&self.device, "scene with rays", RAY_SCENE);
+            self.ray_scene = Some((screen, layout, module));
+        }
     }
 
     pub fn set_style(&mut self, style: &Style) {
@@ -1380,6 +1456,20 @@ impl Renderer {
             &self.device, &self.post_layout, &self.screen_layout, &self.effect_layout, &self.blank, &self.post_buffer, &self.linear, &self.config,
             self.needs, &self.upscale_layout, &self.upscale_buffer,
         );
+        if let (Some(rays), Some((layout, ..))) = (&self.rays, &self.ray_scene) {
+            let mut pictures: Vec<_> = self.skins.iter().map(|s| &s.color).take(crate::rays::PICTURES as usize).collect();
+            pictures.resize(crate::rays::PICTURES as usize, &self.blank.color);
+            let t = &self.targets;
+            let view = wgpu::BindingResource::TextureView;
+            let mut all = vec![
+                view(t.occlusion.as_ref().map_or(&self.blank.color, |o| &o[1].0)),
+                view(t.shafts.as_ref().map_or(&self.blank.color, |s| &s[1].0)),
+                view(t.pre.as_ref().map_or(&self.blank.depth, |p| &p.depth)),
+                view(&self.blank.color),
+            ];
+            all.extend(rays.resources(&self.shapes, &pictures));
+            self.targets.screen_group = bind(&self.device, layout, all);
+        }
         self.fresh = true;
     }
 
@@ -1448,6 +1538,7 @@ impl Renderer {
             area < 16.0 && area < 0.001 * triangles[d.mesh] as f32
         };
         let mut all: Vec<GpuInstance> = Vec::with_capacity(items.len());
+        let mut kinds = Vec::with_capacity(items.len());
         self.batches.clear();
         (self.triangles, self.draw_calls) = (PARTICLES * 2, 2);
         let mut skins: Vec<Option<usize>> = items.iter().map(|d| d.skin).collect();
@@ -1473,6 +1564,7 @@ impl Renderer {
                         ],
                     }));
                     let end = all.len() as u32;
+                    kinds.resize(all.len(), (mesh, *skin));
                     if end > start {
                         for p in &self.meshes[mesh] {
                             self.batches.push(Batch { range: p.range.clone(), base: p.base, skin: p.skin.or(*skin), instances: start..end, minor: is_minor });
@@ -1502,7 +1594,12 @@ impl Renderer {
                 self.moved = true;
             }
         }
-        self.placed = all;
+        self.placed = all.into_iter().zip(kinds).map(|(gpu, (mesh, skin))| Placed { gpu, mesh, skin }).collect();
+        if let Some(rays) = &mut self.rays
+            && rays.place(&self.device, &self.queue, &self.placed, &self.skins)
+        {
+            self.renew_targets();
+        }
         for s in &mut self.shadows {
             s.dirty = true;
         }
@@ -1560,7 +1657,7 @@ impl Renderer {
                 pos_range: l.pos.extend(l.range).to_array(),
                 color_kind: l.color.extend(spot as u32 as f32).to_array(),
                 dir_cos: l.dir.extend(outer).to_array(),
-                extra: [inner, first as f32, 0.0, 0.0],
+                extra: [inner, first as f32, if !l.shadows { 0.0 } else if spot { 0.2 } else { 0.08 }, 0.0],
             };
             if first == 0 {
                 continue;
@@ -1683,15 +1780,18 @@ impl Renderer {
         d.room_max = self.room.1.extend(closed as u32 as f32).to_array();
 
         let (e, q) = (&self.look, self.options.quality);
+        let trace = self.options.rays && self.can_trace;
         // Big pixels are meant to be seen, so there is nothing to smooth.
         let upscale = if e.pixel_size > 1.0 { Upscale::Off } else { self.options.upscale };
         let variant = Variant {
             occlusion: q.occlusion().is_some() && e.occlusion > 0.0,
             shafts: q.shaft_steps() > 0 && e.shafts > 0.0 && e.mist_density > 0.0005,
-            mirror: if e.reflections > 0.0 && e.light_bands < 0.5 { q.mirror_steps() } else { 0 },
+            mirror: if !trace && e.reflections > 0.0 && e.light_bands < 0.5 { q.mirror_steps() } else { 0 },
             taps: q.shadow_taps(),
             soft: q >= Quality::High,
             samples: if upscale == Upscale::Off { self.options.msaa } else { 1 },
+            // Several frames together make soft shadows out of a single ray.
+            rays: if !trace { 0 } else if upscale != Upscale::Off { 1 } else if q >= Quality::High { 6 } else { 3 },
         };
         let needs = Needs {
             variant,
@@ -1702,10 +1802,19 @@ impl Renderer {
         };
         if needs != self.needs || self.scenes.is_empty() {
             self.needs = needs;
+            if !trace {
+                self.rays = None;
+            } else if self.rays.is_none() {
+                self.start_rays();
+            }
             self.renew_targets();
         }
         if !self.scenes.iter().any(|s| s.variant == variant) {
-            self.scenes.push(scene_pipelines(&self.device, &self.scene_layout, &self.scene_shader, variant, false));
+            let (layout, module) = match &self.ray_scene {
+                Some((_, layout, module)) if trace => (layout, module),
+                _ => (&self.scene_layout, &self.scene_shader),
+            };
+            self.scenes.push(scene_pipelines(&self.device, layout, module, variant, false));
         }
     }
 
@@ -1788,7 +1897,7 @@ impl Renderer {
         // Down on the picture is up in clip space.
         let shift = Vec2::new(jitter.x * 2.0 / width as f32, -jitter.y * 2.0 / height as f32);
         let seen = Mat4::from_translation(shift.extend(0.0)) * steady;
-        self.data.shift = [shift.x, shift.y, if on { self.needs.upscale.scale().log2() - 0.5 } else { 0.0 }, 0.0];
+        self.data.shift = [shift.x, shift.y, if on { self.needs.upscale.scale().log2() - 0.5 } else { 0.0 }, if on { (self.frame % 64 + 1) as f32 } else { 0.0 }];
         if on {
             let (w, h) = self.size();
             let jump = self.last_eye.distance(view.eye) > 4.0;
@@ -1822,6 +1931,9 @@ impl Renderer {
         let timed = self.frame % GPU_TIME_EVERY == 0 && self.timer.as_ref().is_some_and(|t| t.waiting.is_none());
         let mut encoder = self.device.create_command_encoder(&Default::default());
         self.write_frame();
+        if let Some(rays) = &mut self.rays {
+            rays.build(&mut encoder, &self.shapes, &self.meshes);
+        }
         self.draw_shadows(&mut encoder);
         let mut waiting = VecDeque::new();
         while self.surround.due() {
@@ -1858,7 +1970,8 @@ impl Renderer {
         }
         let sent = self.queue.submit([encoder.finish()]);
         if std::mem::take(&mut self.moved) {
-            self.queue.write_buffer(&self.old_instances, 0, bytemuck::cast_slice(&self.placed));
+            let now: Vec<_> = self.placed.iter().map(|p| p.gpu).collect();
+            self.queue.write_buffer(&self.old_instances, 0, bytemuck::cast_slice(&now));
         }
         if let (true, Some(t)) = (timed, &mut self.timer) {
             let (tx, rx) = mpsc::channel();
@@ -1908,7 +2021,7 @@ impl Renderer {
     }
 
     fn draws(&self) -> Draws<'_> {
-        Draws { vertices: &self.vertices, indices: &self.indices, skins: &self.skins, no_skin: &self.no_skin, batches: &self.batches, minor: true }
+        Draws { vertices: &self.shapes.corners, indices: &self.shapes.order, skins: &self.skins, no_skin: &self.no_skin, batches: &self.batches, minor: true }
     }
 
     fn write_frame(&mut self) {
@@ -1939,7 +2052,7 @@ impl Renderer {
     }
 
     fn renew_surround(&mut self, encoder: &mut wgpu::CommandEncoder, time: f32) {
-        let draws = Draws { vertices: &self.vertices, indices: &self.indices, skins: &self.skins, no_skin: &self.no_skin, batches: &self.batches, minor: false };
+        let draws = Draws { vertices: &self.shapes.corners, indices: &self.shapes.order, skins: &self.skins, no_skin: &self.no_skin, batches: &self.batches, minor: false };
         let triangles = self.batches.iter().filter(|b| !b.minor).map(|b| b.instances.len() * b.range.len() / 3).sum();
         let (capture, frame, material, blank) = (&self.capture, &self.frame_group, &self.material_group, &self.blank.screen);
         self.surround.step(&self.queue, encoder, &self.eyes, time, triangles, &|pass, eye| {
@@ -2347,7 +2460,7 @@ impl Painter {
         });
         use wgpu::BindingResource::{Sampler, TextureView};
         let group = bind(device, layout, vec![info.as_entire_binding(), TextureView(&color), TextureView(&fine), TextureView(&extra), Sampler(sampler)]);
-        Skin { group, cutout: i.cutout }
+        Skin { group, cutout: i.cutout, tile: i.tile, color }
     }
 }
 
@@ -2377,7 +2490,8 @@ mod tests {
     fn shaders_are_valid() {
         let common = include_str!("shaders/common.wgsl");
         for (name, common, own) in [
-            ("scene", common, include_str!("shaders/scene.wgsl")),
+            ("scene", common, concat!(include_str!("shaders/scene.wgsl"), include_str!("shaders/no_rays.wgsl"))),
+            ("scene with rays", "", super::RAY_SCENE),
             ("particles", common, include_str!("shaders/particles.wgsl")),
             ("effects", common, include_str!("shaders/effects.wgsl")),
             ("post", "", include_str!("shaders/post.wgsl")),

@@ -29,6 +29,9 @@ override SHAFTS: bool = false;
 override MIRROR_STEPS: i32 = 0;
 override SHADOW_TAPS: i32 = 8;
 override SOFT_SHADOWS: bool = false;
+/// Follow rays, and how many for the shadow of each lamp.
+override RAYS: bool = false;
+override SHADOW_RAYS: i32 = 4;
 /// Drawing for a probe: simpler light, and no use of anything that belongs to the screen.
 override CAPTURE: bool = false;
 /// The material comes from pictures, and parts of them may be cut away.
@@ -150,6 +153,11 @@ fn lamp_shadow(l: Light, world: vec3<f32>, n: vec3<f32>, dir: vec3<f32>, pixel: 
         else { layer += select(5u, 4u, d.z > 0.0); }
     }
     return shadow(layer, world, n, dir, 0.09, pixel);
+}
+
+fn lamp_or_sun(sun: bool, l: Light, world: vec3<f32>, n: vec3<f32>, dir: vec3<f32>, pixel: vec2<f32>) -> f32 {
+    if (sun) { return sun_shadow(world, n, pixel); }
+    return lamp_shadow(l, world, n, dir, pixel);
 }
 
 fn sun_shadow(world: vec3<f32>, n: vec3<f32>, pixel: vec2<f32>) -> f32 {
@@ -403,7 +411,15 @@ fn bands(x: f32, blur: f32) -> f32 {
         if (nl <= 0.0 || power <= 0.0) { continue; }
         var lit = nl;
         var shade: f32;
-        if (i == count) { shade = sun_shadow(v.world, ng, pixel); } else { shade = lamp_shadow(l, v.world, ng, dir, pixel); }
+        if (RAYS) {
+            shade = 1.0;
+            // Light too weak to see is not worth a ray, and leaves shade each other well enough without.
+            let strength = nl * power * max(color.r, max(color.g, color.b));
+            if (CUTOUT || strength < 0.004) { shade = lamp_or_sun(i == count, l, v.world, ng, dir, pixel); }
+            else if (i == count) { shade = traced_shadow(v.world, ng, dir, 10000.0, frame.sun_color.w, pixel); }
+            else if (l.extra.z > 0.0) { shade = traced_shadow(v.world, ng, dir, max(distance(l.pos_range.xyz, v.world) - l.extra.z, 0.0), 0.09, pixel); }
+        }
+        else if (i == count) { shade = sun_shadow(v.world, ng, pixel); } else { shade = lamp_shadow(l, v.world, ng, dir, pixel); }
         if (drawn) {
             lit = bands(saturate(nl * smoothstep(0.35, 0.65, shade)), length(dn));
         } else {
@@ -451,7 +467,9 @@ fn bands(x: f32, blur: f32) -> f32 {
         let f = f0 * (-1.04 * x + k.z) + (1.04 * x + k.w);
         // Worth the search only where it would show.
         let clear = 1.0 - smoothstep(0.22, 0.42, rough);
-        if (MIRROR_STEPS > 0 && !drawn && clear * max(f.x, max(f.y, f.z)) > 0.02) {
+        if (RAYS && !drawn) {
+            if (clear * max(f.x, max(f.y, f.z)) > 0.02) { seen = mix(seen, traced_mirror(v.world, ng, r, rough, pixel), clear); }
+        } else if (MIRROR_STEPS > 0 && !drawn && clear * max(f.x, max(f.y, f.z)) > 0.02) {
             let m = mirror(v.world + ng * 0.01, r, pixel_noise(pixel));
             seen = mix(seen, m.rgb, m.w * clear);
         }
@@ -466,18 +484,21 @@ fn bands(x: f32, blur: f32) -> f32 {
     c += shine;
 
     // The element: deep at the edge, mid in the body, hot only in the thinnest line.
-    if (a.w > 0.004 && o.scale_glow.w > 0.0) {
-        let pulse = 0.88 + 0.12 * sin(eye.cam.w * 1.3 + v.world.y * 3.0 + v.world.x * 2.0);
-        let g = a.w * pulse;
-        let deep = frame.elements[o.tag.z * 3u].rgb;
-        let mid = frame.elements[o.tag.z * 3u + 1u].rgb;
-        let hot = frame.elements[o.tag.z * 3u + 2u].rgb;
-        let e = mix(mix(deep * 0.6, mid * 2.4, smoothstep(0.15, 0.70, g)), hot * 5.0, smoothstep(0.86, 1.0, g));
-        c += e * smoothstep(0.0, 0.5, g) * o.scale_glow.w;
-    }
+    c += ember(a.w, o, v.world);
     // Seen from behind, a probe is inside something and must not be used.
     if (CAPTURE) { return vec4(c, select(0.0, 1.0, front || CUTOUT)); }
     return vec4(air(c, v.world, view, dist, pixel), 1.0);
+}
+
+fn ember(strength: f32, o: Instance, world: vec3<f32>) -> vec3<f32> {
+    if (strength <= 0.004 || o.scale_glow.w <= 0.0) { return vec3(0.0); }
+    let pulse = 0.88 + 0.12 * sin(eye.cam.w * 1.3 + world.y * 3.0 + world.x * 2.0);
+    let g = strength * pulse;
+    let deep = frame.elements[o.tag.z * 3u].rgb;
+    let mid = frame.elements[o.tag.z * 3u + 1u].rgb;
+    let hot = frame.elements[o.tag.z * 3u + 2u].rgb;
+    let e = mix(mix(deep * 0.6, mid * 2.4, smoothstep(0.15, 0.70, g)), hot * 5.0, smoothstep(0.86, 1.0, g));
+    return e * smoothstep(0.0, 0.5, g) * o.scale_glow.w;
 }
 
 /// Leave out what is cut away. Smaller copies of a picture blur its holes, so far away a little more is kept.

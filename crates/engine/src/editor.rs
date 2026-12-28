@@ -90,6 +90,7 @@ pub enum Action {
     Note(String),
     Quality(Quality),
     Upscale(Upscale),
+    Rays(bool),
     /// Ask for a model file, or for a folder with a model or pictures.
     Choose { folder: bool },
     /// Files or folders dropped on the window.
@@ -121,6 +122,8 @@ pub struct Facts<'a> {
     pub adapter: &'a str,
     pub quality: Quality,
     pub upscale: Upscale,
+    /// None when the graphics card can't do it.
+    pub rays: Option<bool>,
     pub note: Option<&'a str>,
 }
 
@@ -744,6 +747,11 @@ fn performance(ui: &mut egui::Ui, f: &Facts, actions: &mut Vec<Action>) {
                 actions.push(Action::Upscale(upscale));
             }
         });
+        if let Some(mut on) = f.rays
+            && ui.checkbox(&mut on, "Ray tracing").on_hover_text("Exact shadows and reflections. Needs much more of the graphics card").changed()
+        {
+            actions.push(Action::Rays(on));
+        }
         ui.add_space(12.0);
         ui.vertical(|ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
@@ -1079,6 +1087,7 @@ mod tests {
                 gpu: GpuTimes::default(),
                 quality: Default::default(),
                 upscale: Default::default(),
+                rays: None,
                 triangles: 0,
                 draw_calls: 0,
                 adapter: "",
