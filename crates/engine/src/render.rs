@@ -1684,7 +1684,7 @@ impl Renderer {
                 pos_range: l.pos.extend(l.range).to_array(),
                 color_kind: l.color.extend(spot as u32 as f32).to_array(),
                 dir_cos: l.dir.extend(outer).to_array(),
-                extra: [inner, first as f32, if !l.shadows { 0.0 } else if spot { 0.2 } else { 0.08 }, 0.0],
+                extra: [inner, first as f32, if !l.shadows { 0.0 } else if spot { 0.32 } else { 0.1 }, 0.0],
             };
             if first == 0 {
                 continue;

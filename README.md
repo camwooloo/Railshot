@@ -52,6 +52,9 @@ these pictures.
 
 - **Lifelike light.** Sun and sky, bounced light, soft shadows, reflections, light shafts, fog, rain and snow, and
   materials with real roughness and metal. Or none of that: the drawn styles use the same renderer.
+- **Faster on any graphics card.** Upscaling draws at a smaller size and scales up sharply. NVIDIA Reflex lowers input delay.
+- **Ray tracing as an option**, for exact shadows and reflections on cards that can do it.
+- **Discord.** Show what a player is doing and how big their group is, with invites and join requests, from a few lines of script.
 - **Four quality levels** for slow and fast computers. See [how fast it is](#how-fast-it-is).
 - **Models from almost anywhere.** GLB, glTF, FBX, OBJ and STL, with their pictures and materials, so models from
   [Fab](https://www.fab.com) and similar sites work when they come in one of those formats. Drop a file on the editor, use
@@ -76,6 +79,23 @@ Ryzen 9950X3D. Drawn without a window, best of three runs, because other program
 | Medium | 1,244 (574) | 772 (316) |
 | High, the default | 844 (467) | 555 (262) |
 | Ultra | 589 (342) | 503 (256) |
+
+At high quality, with the options in the editor's Performance panel (average of two runs):
+
+| | First room | Old town |
+| --- | --- | --- |
+| High | 820 | 560 |
+| Upscaling: quality | 1,139 | 793 |
+| Upscaling: balanced | 1,326 | 865 |
+| Upscaling: performance | 1,432 | 981 |
+| Ray tracing | 705 | 400 |
+| Ray tracing, upscaling: quality | 1,069 | 677 |
+
+In the old town with upscaling, the driver measured 1.9 to 2.1 ms from input to finished picture with Reflex, and 3.9 to 4.6 ms without.
+
+| Reflections without ray tracing | With ray tracing |
+| :-: | :-: |
+| <img src="docs/rays-off.jpg" alt="A wet town square at night. Reflected lamps are too bright and in the wrong place"> | <img src="docs/rays-on.jpg" alt="The same square with ray tracing. Lamps are mirrored in the right place"> |
 
 `railshot.exe --fullscreen --bench 8 --quality low` measures your own computer.
 
@@ -110,6 +130,21 @@ AI tools never get in your way: the engine they start has no window and no sound
 tray. Click it to watch or join in. Close the window and the engine goes back to the tray.
 
 The server only talks to the engine on your own computer, with a new secret key each time the engine starts.
+
+## Discord in your game
+
+1. Make an application at [discord.com/developers](https://discord.com/developers/applications) and copy its application id.
+2. Put it in the editor under Discord, or ask your AI tool to do it. Friends now see what you play while the window is open.
+3. For more, say it in a script:
+
+```lua
+discord.show{details = "Level 3", state = "Looking for a way out"}
+discord.party{id = "room-7", size = 2, max = 4, code = "secret"}   -- lets others join
+on("discord_join", function(code) print("bring this player to " .. code) end)
+```
+
+An invite hands your code to the other player's game. Connecting the players is up to the game, because the engine has no
+multiplayer of its own yet.
 
 ## Where things are
 

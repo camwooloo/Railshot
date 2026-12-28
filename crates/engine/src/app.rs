@@ -9,6 +9,7 @@ use crate::perf::{Perf, Stats};
 use crate::play::{Game, Play};
 use crate::player::Input;
 use crate::remote::{Link, Reply, Request};
+use crate::discord::{self, Discord};
 use crate::reflex::Reflex;
 use crate::render::{Quality, Upscale, Renderer, View};
 use crate::scene::PlayerKind;
@@ -169,6 +170,8 @@ struct Engine {
     note: Option<(String, Instant)>,
     bench: Option<Bench>,
     walk: Option<Walk>,
+    /// Only there while a person plays in the window, and the project has an application id.
+    discord: Option<Discord>,
     quit: bool,
 }
 
@@ -219,6 +222,7 @@ impl Engine {
             note: None,
             bench: None,
             walk: None,
+            discord: None,
             quit: false,
         };
         if let Some(seconds) = args.bench {
@@ -268,7 +272,9 @@ impl Engine {
 
     fn start_play(&mut self) {
         self.doc.commit();
-        self.play = Some(Play::new(&self.doc.scene, self.doc.library.clone(), &self.doc.scripts()));
+        // The next scene of a running game goes on with the same group of players.
+        let before = self.play.take().map(|p| std::mem::take(&mut p.game_mut().world.discord)).unwrap_or_default();
+        self.play = Some(Play::after(before, &self.doc.scene, self.doc.library.clone(), &self.doc.scripts()));
         self.seen.1 = 0;
         self.editor.flying = false;
         self.after_switch();
@@ -504,6 +510,7 @@ impl Engine {
             let _ = w.reply.send(Ok(result));
         }
 
+        self.tell_discord();
         self.sync();
         if self.hidden && self.bench.is_none() && !picture {
             return Ok(());
@@ -520,6 +527,29 @@ impl Engine {
         self.perf.add(real, cpu);
         self.bench_frame(real, cpu, drawn);
         Ok(())
+    }
+
+    /// Friends see what a person plays, never what an AI tool tries out without a window.
+    fn tell_discord(&mut self) {
+        let settings = &self.doc.discord;
+        let seen = !self.hidden && self.bench.is_none() && !settings.application_id.is_empty();
+        let (true, Some(p)) = (seen, &self.play) else {
+            if let Some(d) = &mut self.discord {
+                d.rest();
+            }
+            return;
+        };
+        if !self.discord.as_ref().is_some_and(|d| d.is_for(&settings.application_id)) {
+            if settings.start_from_invites
+                && let Err(e) = discord::start_from_invites(&settings.application_id, &self.doc.root)
+            {
+                eprintln!("{e}");
+            }
+            self.discord = Some(Discord::new(&settings.application_id));
+        }
+        if let Some(d) = &mut self.discord {
+            d.update(&mut p.game_mut().world.discord, settings, &self.doc.scene.name);
+        }
     }
 
     /// One frame of the running game.
@@ -1008,7 +1038,7 @@ impl Engine {
                 self.frame(true)?;
                 // Upscaling needs several frames, during which nothing in the game may move.
                 let (view, time) = (self.view(), self.started.elapsed().as_secs_f32());
-                let frames = self.renderer.frames_to_settle();
+                let frames = if args["as_is"] == true { 0 } else { self.renderer.frames_to_settle() };
                 // For checking upscaling: the camera slides to this place at so many metres a second, at 120 frames a second.
                 let slide = args["sliding"].as_f64().unwrap_or(0.0) as f32 / 120.0;
                 for i in (0..frames).rev() {
@@ -1037,6 +1067,22 @@ impl Engine {
                     json!({ "name": name, "runs_for_the_scene": s.scripts.iter().any(|x| x == name), "on_objects": objects })
                 };
                 Ok(json!({ "scripts": self.doc.script_files().iter().map(|n| used(n)).collect::<Vec<_>>() }))
+            }
+            "discord" => {
+                if args.as_object().is_some_and(|a| !a.is_empty()) {
+                    let mut now = serde_json::to_value(&self.doc.discord).map_err(|e| e.to_string())?;
+                    merge(&mut now, args.clone());
+                    let new = serde_json::from_value::<discord::Settings>(now).map_err(|e| e.to_string())?.checked()?;
+                    new.save(&self.doc.root)?;
+                    self.doc.discord = new;
+                }
+                let state = self.discord.as_ref().map(Discord::state).unwrap_or_default();
+                let since = 0;
+                Ok(json!({
+                    "settings": self.doc.discord, "connection": state,
+                    "would_show": self.play.as_ref().map(|p| p.game().world.discord.activity(&self.doc.discord, &self.doc.scene.name, since)),
+                    "note": "Discord is only told while a person plays in the open window",
+                }))
             }
             "script_guide" => Ok(json!({ "guide": script::GUIDE })),
             "read_script" => {

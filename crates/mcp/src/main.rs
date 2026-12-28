@@ -150,6 +150,10 @@ fn tools() -> Vec<Tool> {
                 "upscale": { "type": "string", "enum": ["off", "native", "quality", "balanced", "performance"] },
                 "ray_tracing": { "type": "boolean" },
                 "reflex": { "type": "string", "enum": ["off", "on", "boost"], "description": "Lower input delay on NVIDIA cards. Only matters with an open window" } }), &[], false),
+        tool("set_discord", "Connect the game to Discord: what friends see while someone plays, group size, join requests and invites. The person makes an application at discord.com/developers/applications and gives its application id. Scripts decide what is shown, see DISCORD in script_guide. Without arguments it returns the settings, the connection and what would be shown. Settings are kept in discord.json at once.".into(),
+            json!({ "application_id": text("The long number of the application. Empty turns Discord off"),
+                "image": text("Name of a picture uploaded to the application under Rich Presence, Art Assets"), "image_text": text("Words when pointing at the picture"),
+                "start_from_invites": flag("Let Windows start this game when an invite is clicked. Only turn this on when the person asks for it") }), &[], false),
         tool("import_style", "Read element colours from the tokens.json of a Design System artifact. Everything that glows changes at once.".into(),
             json!({ "path": text("Full path of tokens.json") }), &["path"], false),
     ]
@@ -261,6 +265,7 @@ fn call(name: &str, args: Value) -> Result<Value, String> {
         "list_graphics_styles" => "styles",
         "save_graphics_style" => "save_style",
         "set_quality" => "quality",
+        "set_discord" => "discord",
         other => return Err(format!("unknown tool '{other}'")),
     };
     send(&root, command, &args)

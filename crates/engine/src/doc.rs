@@ -22,6 +22,7 @@ pub struct Doc {
     pub library: Rc<Library>,
     pub style: Style,
     pub selected: Option<u32>,
+    pub discord: crate::discord::Settings,
     /// Goes up with every change, so that others know when to update.
     pub revision: u64,
     /// Goes up when models or style colours change.
@@ -38,7 +39,12 @@ impl Doc {
             Ok(text) => serde_json::from_str(&text).map_err(|e| format!("style.json: {e}"))?,
             Err(_) => Style::default(),
         };
+        let discord = crate::discord::Settings::load(root).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            Default::default()
+        });
         let mut doc = Self {
+            discord,
             root: root.into(),
             file: String::new(),
             scene: Scene::default(),

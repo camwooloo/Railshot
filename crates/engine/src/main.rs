@@ -3,6 +3,7 @@
 mod app;
 mod assets;
 mod audio;
+mod discord;
 mod doc;
 mod editor;
 mod import;

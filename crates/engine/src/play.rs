@@ -1,6 +1,7 @@
 //! Playing: brings the world, the player and the scripts together, one fixed step at a time.
 
 use crate::assets::Library;
+use crate::discord::Presence;
 use crate::player::{Input, Player};
 use crate::render::View;
 use crate::scene::{Material, Object, Rgb, Scene, Shape};
@@ -29,9 +30,16 @@ pub struct Play {
 }
 
 impl Play {
-    /// Scripts are read from `folder`. Problems in them go to the log, and the rest of the game still runs.
+    #[cfg(test)]
     pub fn new(scene: &Scene, library: Rc<Library>, folder: &Path) -> Self {
+        Self::after(Presence::default(), scene, library, folder)
+    }
+
+    /// Scripts are read from `folder`. Problems in them go to the log, and the rest of the game still runs.
+    /// What Discord shows and the group of players go on from the scene before.
+    pub fn after(discord: Presence, scene: &Scene, library: Rc<Library>, folder: &Path) -> Self {
         let mut world = World::new(scene, library);
+        world.discord = discord;
         let player = Player::new(&mut world, scene);
         world.physics.step();
         let game = Rc::new(RefCell::new(Game { world, player, camera: None, log: Log::default() }));
@@ -41,7 +49,8 @@ impl Play {
 
     /// Start again from a changed scene without moving the player.
     pub fn rebuild(&mut self, scene: &Scene, library: Rc<Library>, folder: &Path) {
-        let new = Play::new(scene, library, folder);
+        let discord = self.game.borrow().world.discord.clone();
+        let new = Play::after(discord, scene, library, folder);
         {
             let (old, mut now) = (self.game.borrow(), new.game.borrow_mut());
             now.player.resume(&old.player);

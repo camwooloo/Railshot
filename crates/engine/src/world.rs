@@ -37,6 +37,7 @@ pub struct World {
     pub sounds: Vec<Sound>,
     /// A script asked for another scene.
     pub next_scene: Option<String>,
+    pub discord: crate::discord::Presence,
 }
 
 /// The physical side of an object.
@@ -144,6 +145,7 @@ impl World {
             texts_changed: false,
             sounds: vec![],
             next_scene: None,
+            discord: Default::default(),
         };
         for i in 0..w.scene.objects.len() {
             let thing = w.make(i);

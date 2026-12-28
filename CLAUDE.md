@@ -25,6 +25,8 @@ cargo build --profile fast             # quicker build while working
 | Place | What it does |
 | --- | --- |
 | `crates/engine/src/render.rs`, `shaders/` | Our renderer. Materials are painted once at the start in `bake.wgsl` |
+| `rays.rs`, `reflex.rs` | Ray traced shadows and reflections, and lower input delay. Both need Vulkan |
+| `discord.rs` | Status, group size and invites. Only sent while a person plays in the open window. Test it with a stand-in, never the real Discord |
 | `look.rs` | Every setting of the look with its description, and the built-in graphics styles |
 | `surround.rs` | Bounced light and reflections |
 | `play.rs`, `player.rs`, `world.rs` | Physics at 120 steps a second, the kinds of players, the running game |

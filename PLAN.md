@@ -70,13 +70,15 @@ Done:
    3D Builds import, MCP connection, benchmark.
 2. **Any kind of game, in any style:** players and cameras to choose from, scripts, a renderer for indoors and outdoors,
    graphics styles, quality levels, and import of textured models and materials.
+3. **Graphics card features:** upscaling that works on every card, ray traced shadows and reflections as an option, and lower
+   input delay with Reflex. Ray tracing and Reflex need Vulkan and turn themselves off where a card can't do them.
+4. **Discord:** what a player is doing, party size, join requests and invites, with a few settings or script calls.
 
 Next:
 
-3. **Graphics card features:** drawing at a lower size and scaling up (DLSS, and a way that works on every card), ray
-   tracing as an option, and lower input delay (Reflex). Each one is optional and off where a card can't do it.
-   NVIDIA's own files can't be part of this repository, so those parts are added on your own computer.
-4. **Discord:** what a player is doing, party size, join requests and invites, with a few settings or script calls.
-5. **Big scenes:** skip what can't be seen, simpler models far away, compressed pictures, loading in pieces.
-6. **Living worlds:** character animation, moving parts from 3D Builds joints, simple AI, effects, menus from Design.
-7. **Full examples:** a fast first-person shooter, then a small game of another kind.
+5. **Good from the start:** more detail in every style, satisfying sounds, movement that feels good without tuning, and
+   ready-made building blocks, so that a short request to an AI tool gives a good game quickly.
+6. **DLSS**, as an optional part. NVIDIA's own files can't be in this repository, so it is added on your own computer.
+7. **Big scenes:** skip what can't be seen, simpler models far away, compressed pictures, loading in pieces.
+8. **Living worlds:** character animation, moving parts from 3D Builds joints, simple AI, effects, menus from Design.
+9. **Full examples:** a fast first-person shooter, then a small game of another kind.

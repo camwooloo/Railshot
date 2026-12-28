@@ -1002,8 +1002,41 @@ fn player_settings(ui: &mut egui::Ui, doc: &mut Doc) {
     ui.separator();
 }
 
+fn discord_settings(ui: &mut egui::Ui, doc: &mut Doc) {
+    egui::CollapsingHeader::new("Discord").show(ui, |ui| {
+        let id = egui::Id::unique("discord draft");
+        let mut d = ui.data(|m| m.get_temp(id)).unwrap_or_else(|| doc.discord.clone());
+        let mut done = false;
+        egui::Grid::new("discord").num_columns(2).show(ui, |ui| {
+            let mut text = |ui: &mut egui::Ui, name: &str, about: &str, value: &mut String| {
+                ui.label(name).on_hover_text(about);
+                done |= ui.add(egui::TextEdit::singleline(value).desired_width(150.0)).lost_focus();
+                ui.end_row();
+            };
+            text(ui, "Application id", "The long number of your game's application on discord.com/developers/applications", &mut d.application_id);
+            text(ui, "Picture", "The name of a picture you uploaded there, under Rich Presence, Art Assets", &mut d.image);
+            text(ui, "Picture text", "Shown when pointing at the picture", &mut d.image_text);
+        });
+        done |= ui.checkbox(&mut d.start_from_invites, "Invites can start the game")
+            .on_hover_text("Tells Windows about this game the next time it is played, for your user only").changed();
+        let checked = d.clone().checked();
+        if let Err(e) = &checked {
+            ui.label(RichText::new(e).small());
+        }
+        if done && d != doc.discord
+            && let Ok(new) = checked
+            && new.save(&doc.root).is_ok()
+        {
+            doc.discord = new;
+        }
+        ui.data_mut(|m| if d == doc.discord { m.remove::<crate::discord::Settings>(id); } else { m.insert_temp(id, d); });
+        ui.label(RichText::new("Friends see the game while you play it in this window. Scripts decide what it says.").small());
+    });
+}
+
 fn room_settings(ui: &mut egui::Ui, doc: &mut Doc) {
     player_settings(ui, doc);
+    discord_settings(ui, doc);
     ui.label(RichText::new("Graphics style").heading().color(INK));
     let mut e = doc.scene.environment.clone();
     let styles = doc.graphics_styles();

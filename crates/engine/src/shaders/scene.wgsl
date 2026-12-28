@@ -417,7 +417,7 @@ fn bands(x: f32, blur: f32) -> f32 {
             let strength = nl * power * max(color.r, max(color.g, color.b));
             if (CUTOUT || strength < 0.004) { shade = lamp_or_sun(i == count, l, v.world, ng, dir, pixel); }
             else if (i == count) { shade = traced_shadow(v.world, ng, dir, 10000.0, frame.sun_color.w, pixel); }
-            else if (l.extra.z > 0.0) { shade = traced_shadow(v.world, ng, dir, max(distance(l.pos_range.xyz, v.world) - l.extra.z, 0.0), 0.09, pixel); }
+            else if (l.extra.z > 0.0) { shade = traced_shadow(v.world, ng, dir, max(distance(l.pos_range.xyz, v.world) - l.extra.z / select(0.58, max(dot(-dir, l.dir_cos.xyz), 0.1), l.color_kind.w > 0.5), 0.0), 0.09, pixel); }
         }
         else if (i == count) { shade = sun_shadow(v.world, ng, pixel); } else { shade = lamp_shadow(l, v.world, ng, dir, pixel); }
         if (drawn) {
