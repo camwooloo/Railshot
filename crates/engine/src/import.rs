@@ -442,7 +442,7 @@ fn build(mut pieces: Vec<Piece>, recipes: Vec<Recipe>, scale: f32) -> Result<(Mo
         });
     }
     let recipes = used.iter().map(|u| recipes[*u].clone()).collect();
-    Ok((Model { mesh, size, parts, surfaces: vec![] }, recipes))
+    Ok((Model { mesh, size, parts, surfaces: vec![], centre: Vec3::ZERO, lamps: vec![] }, recipes))
 }
 
 /// Work out normals and the direction of the picture where the file leaves them out.

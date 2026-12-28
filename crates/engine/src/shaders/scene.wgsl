@@ -317,6 +317,7 @@ fn bands(x: f32, blur: f32) -> f32 {
             albedo = unpack(v.color) * mix(1.0, clamp(bright, 0.3, 1.5), 0.45);
         }
     }
+    let leaf = !PICTURES && (v.color >> 28u) == 9u;
     // Nothing outside a workshop is the same all over: broad stains, streaks down walls, dirt near the ground, moss on top.
     let age = frame.room_min.w;
     if (age > 0.0 && mat_id != 11u && mat_id != 9u) {
@@ -333,7 +334,7 @@ fn bands(x: f32, blur: f32) -> f32 {
             let dirt = smoothstep(1.1, 0.0, foot + broad * 0.7 - 0.35) * smoothstep(0.6, 2.0, o.scale_glow.y);
             albedo *= 1.0 - soft_k * (run * 0.28 + dirt * 0.42);
         } else if (ng.y > 0.5 && frame.sky_top.w > 0.5 && mat.y < 0.5 && mat_id != 15u && !PICTURES) {
-            let moss = smoothstep(0.60, 0.78, noise2(w.xz * 0.9 + 40.0) * 0.55 + noise2(w.xz * 4.3) * 0.3 + (1.0 - b.w) * 0.35);
+            let moss = smoothstep(0.62, 0.85, noise2(w.xz * 0.33 + 40.0) * 0.75 + noise2(w.xz * 2.3) * 0.2 + (1.0 - b.w) * 0.22);
             albedo = mix(albedo, vec3(0.055, 0.082, 0.022) * (0.6 + broad), moss * soft_k * 0.55);
         }
     }

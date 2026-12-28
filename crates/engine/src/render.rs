@@ -620,6 +620,9 @@ pub struct Renderer {
     room: (Vec3, Vec3),
     spawn: Vec3,
     lights: Vec<LightItem>,
+    all_lights: Vec<LightItem>,
+    /// Where the camera was when the lamps were picked.
+    lights_from: Vec3,
     shadow_layers: Vec<wgpu::TextureView>,
     shadows: Vec<Shadow>,
     sun: Option<Vec3>,
@@ -1181,7 +1184,7 @@ impl Renderer {
             scene_shader, scene_layout, scenes: vec![], capture, particle_pipelines, shadow_pipelines, pre_pipelines, effects,
             bright_pipeline, down_pipeline, up_pipeline, focus_pipeline, paint_pipeline, final_pipeline,
             look: Environment::default(), needs, bounds: (Vec3::NEG_ONE, Vec3::ONE), room: (Vec3::NEG_ONE, Vec3::ONE), spawn: Vec3::ZERO,
-            lights: vec![], shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
+            lights: vec![], all_lights: vec![], lights_from: Vec3::ZERO, shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
             gpu_times: GpuTimes::default(), frame: 0, ui, triangles: 0, draw_calls: 0, shadow_redraws: 0, pictures_wanted: false,
         })
     }
@@ -1657,13 +1660,32 @@ impl Renderer {
     }
 
     pub fn set_lights(&mut self, lights: &[LightItem]) {
-        let lights = &lights[..lights.len().min(MAX_LIGHTS)];
-        if self.lights == lights {
+        if self.all_lights == lights {
             return;
         }
-        self.lights = lights.to_vec();
-        self.place_shadows();
-        self.surround.touch();
+        self.all_lights = lights.to_vec();
+        self.pick_lights(self.last_eye);
+    }
+
+    /// The card gets a limited number of lamps: the ones that matter most from here.
+    fn pick_lights(&mut self, eye: Vec3) {
+        self.lights_from = eye;
+        let mut best: Vec<usize> = (0..self.all_lights.len()).collect();
+        if best.len() > MAX_LIGHTS {
+            let rank = |i: &usize| {
+                let l = &self.all_lights[*i];
+                l.pos.distance(eye) - l.range * 0.5 - if l.shadows { 1e6 } else { 0.0 }
+            };
+            best.sort_by(|a, b| rank(a).total_cmp(&rank(b)));
+            best.truncate(MAX_LIGHTS);
+            best.sort_unstable();
+        }
+        let lights: Vec<LightItem> = best.into_iter().map(|i| self.all_lights[i].clone()).collect();
+        if self.lights != lights {
+            self.lights = lights;
+            self.place_shadows();
+            self.surround.touch();
+        }
     }
 
     /// Share out the shadow maps: the sun first, then the lamps in the order of the scene.
@@ -1942,6 +1964,9 @@ impl Renderer {
             }));
         }
         self.last_eye = view.eye;
+        if self.all_lights.len() > MAX_LIGHTS && self.lights_from.distance(view.eye) > 2.0 {
+            self.pick_lights(view.eye);
+        }
         let m = seen.to_cols_array_2d();
         let tall = (view.fov * 0.5).tan();
         self.data.inv_view_proj = seen.inverse().to_cols_array_2d();

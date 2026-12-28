@@ -1,0 +1,473 @@
+//! Ready-made building blocks: detailed houses, trees, lamps, machines and pickups, made by the engine itself.
+//! A block is a model named `kit/<name>/<variant>`. The same name always gives the same shape, so scenes only keep names.
+//! The front of a block looks towards +Z, and its origin is on the ground in its middle.
+
+use crate::assets::{Model, PartInfo, Tri, part_code};
+use crate::scene::{Material, Rgb};
+use glam::{Mat4, Quat, Vec2, Vec3, vec2, vec3};
+use std::f32::consts::{PI, TAU};
+
+mod city;
+mod nature;
+mod places;
+mod village;
+
+pub const PREFIX: &str = "kit/";
+/// Variants are numbered from 1. Any number works, but more than this many adds nothing.
+pub const MAX_VARIANT: u32 = 999;
+
+/// A lamp that belongs to a block, measured from its origin.
+#[derive(Clone, Debug)]
+pub struct Lamp {
+    pub at: Vec3,
+    pub color: Rgb,
+    pub intensity: f32,
+    pub range: f32,
+}
+
+pub struct Block {
+    pub name: &'static str,
+    pub theme: &'static str,
+    pub about: &'static str,
+    pub make: fn(&mut Maker),
+}
+
+pub fn all() -> impl Iterator<Item = &'static Block> {
+    [village::BLOCKS, nature::BLOCKS, city::BLOCKS, places::BLOCKS].into_iter().flatten()
+}
+pub fn find(name: &str) -> Option<&'static Block> {
+    all().find(|b| b.name == name)
+}
+pub fn model_name(block: &str, variant: u32) -> String {
+    format!("{PREFIX}{block}/{variant}")
+}
+
+/// Make the block with this full name.
+pub fn make(name: &str) -> Result<Model, String> {
+    let rest = name.strip_prefix(PREFIX).ok_or("not a building block")?;
+    let (block, variant) = rest.split_once('/').unwrap_or((rest, "1"));
+    let variant = variant.parse().ok().filter(|v| (1..=MAX_VARIANT).contains(v)).ok_or_else(|| format!("'{name}': the variant must be a number from 1 to {MAX_VARIANT}"))?;
+    let block = find(block).ok_or_else(|| {
+        let names: Vec<&str> = all().map(|b| b.name).collect();
+        format!("there is no building block called '{block}'. There are: {}", names.join(", "))
+    })?;
+    let seed = block.name.bytes().fold(variant.wrapping_mul(0x9e37_79b9), |h, c| (h ^ c as u32).wrapping_mul(0x0100_0193));
+    let mut m = Maker::new(seed, variant);
+    (block.make)(&mut m);
+    let count = m.tris.len();
+    let info = PartInfo { name: block.name.into(), material: String::new(), surface: Material::Plain, color: None, triangles: count };
+    let mut model = Model::build(m.tris, vec![info])?;
+    model.lamps = m.lamps;
+    Ok(model)
+}
+
+/// Builds up a block from simple solids.
+pub struct Maker {
+    pub(crate) tris: Vec<Tri>,
+    pub lamps: Vec<Lamp>,
+    pub variant: u32,
+    seed: u32,
+    m: Mat4,
+    part: u32,
+    grain: Vec3,
+    base: (Material, Rgb),
+}
+
+impl Maker {
+    fn new(seed: u32, variant: u32) -> Self {
+        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])) }
+    }
+
+    // Chance
+
+    fn next(&mut self) -> f32 {
+        self.seed ^= self.seed << 13;
+        self.seed ^= self.seed >> 17;
+        self.seed ^= self.seed << 5;
+        (self.seed >> 8) as f32 / (1 << 24) as f32
+    }
+    pub fn r(&mut self, from: f32, to: f32) -> f32 {
+        from + (to - from) * self.next()
+    }
+    pub fn chance(&mut self, p: f32) -> bool {
+        self.next() < p
+    }
+    pub fn pick<T: Copy>(&mut self, from: &[T]) -> T {
+        from[((self.next() * from.len() as f32) as usize).min(from.len() - 1)]
+    }
+    /// The first variants go through a list in order, so that they differ for certain.
+    pub fn choose<T: Copy>(&self, from: &[T]) -> T {
+        from[(self.variant as usize - 1) % from.len()]
+    }
+
+    // Colour and place
+
+    pub fn paint(&mut self, material: Material, color: u32) {
+        self.base = (material, Rgb::hex(color));
+        self.part = part_code(material, Some(self.base.1));
+        self.grain = Vec3::ZERO;
+    }
+    /// The same paint, a little lighter or darker by chance.
+    pub fn vary(&mut self, amount: f32) {
+        let k = 1.0 + self.r(-amount, amount);
+        let warm = self.r(-amount, amount) * 0.25;
+        let Rgb([r, g, b]) = self.base.1;
+        let f = |v: u8, k: f32| (v as f32 * k).clamp(0.0, 255.0) as u8;
+        let leaf = self.part & LEAF;
+        self.part = part_code(self.base.0, Some(Rgb([f(r, k + warm), f(g, k), f(b, k - warm)]))) | leaf;
+    }
+    /// Leaves let light through and get no outlines, and nobody bumps into them.
+    pub fn leaf_paint(&mut self, color: u32) {
+        self.paint(Material::Plain, color);
+        self.part |= LEAF;
+    }
+    pub fn grain(&mut self, along: Vec3) {
+        self.grain = along;
+    }
+    pub fn lamp(&mut self, at: Vec3, color: u32, intensity: f32, range: f32) {
+        self.lamps.push(Lamp { at: self.m.transform_point3(at), color: Rgb::hex(color), intensity, range });
+    }
+    /// Build something at another place, turned around the vertical axis by degrees.
+    pub fn at(&mut self, pos: Vec3, yaw: f32, f: impl FnOnce(&mut Self)) {
+        self.turned(pos, Quat::from_rotation_y(yaw.to_radians()), f);
+    }
+    pub fn turned(&mut self, pos: Vec3, rot: Quat, f: impl FnOnce(&mut Self)) {
+        let old = self.m;
+        self.m = old * Mat4::from_rotation_translation(rot, pos);
+        f(self);
+        self.m = old;
+    }
+
+    // Solids
+
+    pub fn tri(&mut self, p: [Vec3; 3], n: [Vec3; 3]) {
+        let m = self.m;
+        self.tris.push(Tri {
+            pos: p.map(|p| m.transform_point3(p)),
+            normal: n.map(|n| m.transform_vector3(n).normalize_or_zero()),
+            part: self.part,
+            grain: m.transform_vector3(self.grain),
+        });
+    }
+    pub fn quad(&mut self, p: [Vec3; 4], n: [Vec3; 4]) {
+        self.tri([p[0], p[1], p[2]], [n[0], n[1], n[2]]);
+        self.tri([p[0], p[2], p[3]], [n[0], n[2], n[3]]);
+    }
+    /// A flat face with corners counter-clockwise as seen from outside.
+    pub fn face(&mut self, p: &[Vec3]) {
+        for i in 1..p.len() - 1 {
+            self.tri([p[0], p[i], p[i + 1]], [Vec3::ZERO; 3]);
+        }
+    }
+    /// A box with softened edges.
+    pub fn cube(&mut self, centre: Vec3, size: Vec3) {
+        self.block(centre, size, (size.min_element() * 0.18).min(0.025));
+    }
+    pub fn block(&mut self, c: Vec3, size: Vec3, bevel: f32) {
+        let h = size * 0.5;
+        let b = bevel.min(h.min_element() * 0.95);
+        let axes = [Vec3::X, Vec3::Y, Vec3::Z];
+        // The corner of a face, drawn back from the edges.
+        let corner = |axis: usize, s: Vec3| c + s * (h - Vec3::splat(b)) + axes[axis] * s[axis] * b;
+        for a in 0..3 {
+            let (u, v) = (axes[(a + 1) % 3], axes[(a + 2) % 3]);
+            for s in [-1.0, 1.0] {
+                let n = axes[a] * s;
+                let k = |x: f32, y: f32| corner(a, n + u * x * s + v * y);
+                self.quad([k(-1.0, -1.0), k(1.0, -1.0), k(1.0, 1.0), k(-1.0, 1.0)], [n; 4]);
+            }
+        }
+        if b < 0.002 {
+            return;
+        }
+        for a in 0..3 {
+            let (u, v) = ((a + 1) % 3, (a + 2) % 3);
+            for (x, y) in [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
+                let e = |along: f32| axes[a] * along + axes[u] * x + axes[v] * y;
+                let (nu, nv) = (axes[u] * x, axes[v] * y);
+                let mut p = [corner(u, e(-1.0)), corner(u, e(1.0)), corner(v, e(1.0)), corner(v, e(-1.0))];
+                let mut n = [nu, nu, nv, nv];
+                if x * y > 0.0 {
+                    p.reverse();
+                    n.reverse();
+                }
+                self.quad(p, n);
+            }
+        }
+        for i in 0..8 {
+            let s = vec3(if i & 1 > 0 { 1.0 } else { -1.0 }, if i & 2 > 0 { 1.0 } else { -1.0 }, if i & 4 > 0 { 1.0 } else { -1.0 });
+            let mut p = [corner(0, s), corner(1, s), corner(2, s)];
+            let mut n = [axes[0] * s.x, axes[1] * s.y, axes[2] * s.z];
+            if s.x * s.y * s.z < 0.0 {
+                p.swap(1, 2);
+                n.swap(1, 2);
+            }
+            self.tri(p, n);
+        }
+    }
+    /// A box from one point to another, with the grain of the wood along it.
+    pub fn beam(&mut self, a: Vec3, b: Vec3, wide: f32, deep: f32) {
+        let d = b - a;
+        let rot = if d.normalize().y.abs() > 0.999 { Quat::from_rotation_arc(Vec3::Y, d.normalize()) } else {
+            let y = d.normalize();
+            let x = y.cross(Vec3::Z).try_normalize().unwrap_or(Vec3::X);
+            Quat::from_mat3(&glam::Mat3::from_cols(x, y, x.cross(y)))
+        };
+        let old = self.grain;
+        self.grain = Vec3::Y;
+        self.turned((a + b) * 0.5, rot, |k| k.cube(Vec3::ZERO, vec3(wide, d.length(), deep)));
+        self.grain = old;
+    }
+    /// A round body: radius and height, from the bottom up. Sharp bends in the outline stay sharp.
+    pub fn lathe(&mut self, outline: &[(f32, f32)], sides: usize) {
+        let normal = |i: usize| {
+            let d = vec2(outline[i + 1].0 - outline[i].0, outline[i + 1].1 - outline[i].1).normalize_or_zero();
+            vec2(d.y, -d.x)
+        };
+        let count = outline.len() - 1;
+        for i in 0..count {
+            let n = normal(i);
+            let soft = |j: usize| {
+                let o = normal(j);
+                if o.dot(n) > 0.75 { (o + n).normalize() } else { n }
+            };
+            let low = if i > 0 { soft(i - 1) } else { n };
+            let high = if i + 1 < count { soft(i + 1) } else { n };
+            for s in 0..sides {
+                let (a, b) = (s as f32 / sides as f32 * TAU, (s + 1) as f32 / sides as f32 * TAU);
+                let p = |k: usize, t: f32| vec3(t.sin() * outline[k].0, outline[k].1, t.cos() * outline[k].0);
+                let q = |n: Vec2, t: f32| vec3(t.sin() * n.x, n.y, t.cos() * n.x);
+                self.quad([p(i, a), p(i, b), p(i + 1, b), p(i + 1, a)], [q(low, a), q(low, b), q(high, b), q(high, a)]);
+            }
+        }
+    }
+    /// A round post standing on `foot`, closed at both ends.
+    pub fn post(&mut self, foot: Vec3, r0: f32, r1: f32, height: f32, sides: usize) {
+        let e = (r1.min(r0) * 0.15).min(0.02);
+        self.at(foot, 0.0, |k| k.lathe(&[(0.0, 0.0), (r0 - e, 0.0), (r0, e), (r1, height - e), (r1 - e, height), (0.0, height)], sides));
+    }
+    /// A round bar between two points.
+    pub fn bar(&mut self, a: Vec3, b: Vec3, r: f32, sides: usize) {
+        let d = b - a;
+        self.turned(a, Quat::from_rotation_arc(Vec3::Y, d.normalize()), |k| k.lathe(&[(0.0, 0.0), (r, 0.0), (r, d.length()), (0.0, d.length())], sides));
+    }
+    /// A pipe or branch through points, each with its radius.
+    pub fn tube(&mut self, path: &[(Vec3, f32)], sides: usize) {
+        let mut side = Vec3::ZERO;
+        let rings: Vec<(Vec3, f32, Vec3, Vec3)> = (0..path.len())
+            .map(|i| {
+                let d = (path[(i + 1).min(path.len() - 1)].0 - path[i.max(1) - 1].0).normalize_or(Vec3::Y);
+                side = (if side == Vec3::ZERO { d.any_orthonormal_vector() } else { side - d * side.dot(d) }).normalize_or(d.any_orthonormal_vector());
+                (path[i].0, path[i].1, side, d.cross(side))
+            })
+            .collect();
+        for w in rings.windows(2) {
+            for s in 0..sides {
+                let dir = |r: &(Vec3, f32, Vec3, Vec3), s: usize| {
+                    let a = s as f32 / sides as f32 * TAU;
+                    r.2 * a.cos() + r.3 * a.sin()
+                };
+                let n = [dir(&w[0], s), dir(&w[0], s + 1), dir(&w[1], s + 1), dir(&w[1], s)];
+                self.quad([w[0].0 + n[0] * w[0].1, w[0].0 + n[1] * w[0].1, w[1].0 + n[2] * w[1].1, w[1].0 + n[3] * w[1].1], n);
+            }
+        }
+    }
+    /// A lump: `rough` pushes the surface in and out. `sharp` gives it flat faces, as on broken stone.
+    pub fn lump(&mut self, centre: Vec3, radius: Vec3, detail: usize, rough: f32, sharp: bool) {
+        let shift = vec3(self.r(0.0, 50.0), self.r(0.0, 50.0), self.r(0.0, 50.0));
+        let point = |d: Vec3| {
+            let n = noise(d * 1.4 + shift) * 0.7 + noise(d * 3.3 + shift) * 0.3;
+            centre + d * radius * (1.0 + (n - 0.5) * 2.0 * rough)
+        };
+        for t in ball(detail) {
+            let p = t.map(point);
+            let n = if sharp {
+                [Vec3::ZERO; 3]
+            } else {
+                t.map(|d| {
+                    let u = d.any_orthonormal_vector();
+                    let v = d.cross(u);
+                    (point((d + u * 0.08).normalize()) - point((d - u * 0.08).normalize())).cross(point((d + v * 0.08).normalize()) - point((d - v * 0.08).normalize()))
+                })
+            };
+            self.tri(p, n);
+        }
+    }
+    /// A crown of leaves around a dark core. `colors` go from the shade to the light.
+    pub fn crown(&mut self, centre: Vec3, radius: Vec3, count: usize, leaf: f32, colors: &[u32]) {
+        self.leaf_paint(colors[0]);
+        self.vary(0.1);
+        self.part |= LEAF;
+        self.lump(centre, radius * 0.86, 1, 0.12, false);
+        for i in 0..count {
+            // Spread evenly over a ball, then shaken.
+            let y = 1.0 - 2.0 * (i as f32 + 0.5) / count as f32;
+            let a = i as f32 * 2.399_963 + self.r(-0.3, 0.3);
+            let r = (1.0 - y * y).sqrt();
+            let d = vec3(a.cos() * r, y, a.sin() * r);
+            if d.y < -0.75 {
+                continue;
+            }
+            let out = self.r(0.84, 1.1);
+            let light = ((d.y * 0.5 + 0.5) * 0.65 + (out - 0.84) * 1.3).clamp(0.0, 0.999);
+            let c = colors[(light * colors.len() as f32) as usize];
+            self.leaf_paint(c);
+            self.vary(0.13);
+            self.part |= LEAF;
+            let tilt = vec3(self.r(-0.7, 0.7), self.r(-0.5, 0.7), self.r(-0.7, 0.7));
+            let along = (d.any_orthonormal_vector() + tilt).normalize();
+            let s = leaf * self.r(0.7, 1.25);
+            self.leaf(centre + d * radius * out, along, (d + tilt * 0.6).normalize(), s, s * 0.55, d);
+        }
+    }
+    /// One leaf, or a tuft of them: a folded blade seen from both sides. `soft` is where its light comes from.
+    pub fn leaf(&mut self, at: Vec3, along: Vec3, up: Vec3, long: f32, wide: f32, soft: Vec3) {
+        let side = along.cross(up).normalize_or(along.any_orthonormal_vector());
+        let up = side.cross(along).normalize_or(Vec3::Y);
+        let (a, b) = (at - along * long * 0.5, at + along * long * 0.5 - up * long * 0.12);
+        let (l, r) = (at + side * wide * 0.5 - up * wide * 0.15, at - side * wide * 0.5 - up * wide * 0.15);
+        let n = (soft * 1.6 + up * 0.5).normalize_or(Vec3::Y);
+        for t in [[a, l, b], [a, b, r]] {
+            self.tri(t, [n; 3]);
+            self.tri([t[0], t[2], t[1]], [n; 3]);
+        }
+    }
+    /// A blade of grass.
+    pub fn blade(&mut self, foot: Vec3, tip: Vec3, wide: f32) {
+        let d = tip - foot;
+        let side = d.cross(vec3(d.z, 0.0, -d.x) + vec3(0.01, 0.0, 0.02)).cross(Vec3::Y).normalize_or(Vec3::X) * wide * 0.5;
+        let mid = foot + d * 0.55 + Vec3::Y * d.y * 0.12;
+        let n = (Vec3::Y * 2.0 + d.normalize()).normalize();
+        for t in [[foot - side, foot + side, mid + side * 0.7], [foot - side, mid + side * 0.7, mid - side * 0.7], [mid - side * 0.7, mid + side * 0.7, tip]] {
+            self.tri(t, [n; 3]);
+            self.tri([t[0], t[2], t[1]], [n; 3]);
+        }
+    }
+    /// A flat outline in X and Y with thickness along Z, given counter-clockwise. It must bulge outwards everywhere.
+    pub fn plate(&mut self, outline: &[Vec2], centre: Vec3, deep: f32) {
+        let p = |i: usize, z: f32| centre + outline[i % outline.len()].extend(z * deep * 0.5);
+        let n = outline.len();
+        let front: Vec<Vec3> = (0..n).map(|i| p(i, 1.0)).collect();
+        let back: Vec<Vec3> = (0..n).rev().map(|i| p(i, -1.0)).collect();
+        self.face(&front);
+        self.face(&back);
+        for i in 0..n {
+            self.face(&[p(i, 1.0), p(i, -1.0), p(i + 1, -1.0), p(i + 1, 1.0)]);
+        }
+    }
+    /// Stones of different sizes in rows, for walls. It fills a box that stands on y, `size` is its full size.
+    pub fn masonry(&mut self, foot: Vec3, size: Vec3, row: f32, colors: &[u32]) {
+        let rows = (size.y / row).round().max(1.0) as usize;
+        let h = size.y / rows as f32;
+        for j in 0..rows {
+            let mut x = -size.x * 0.5;
+            while x < size.x * 0.5 - 0.001 {
+                let mut w = self.r(1.1, 2.3) * h;
+                if size.x * 0.5 - x - w < h * 0.7 {
+                    w = size.x * 0.5 - x;
+                }
+                let c = self.pick(colors);
+                self.paint(Material::Stone, c);
+                self.vary(0.12);
+                let out = self.r(-0.02, 0.025);
+                let gap = 0.014;
+                self.block(foot + vec3(x + w * 0.5, (j as f32 + 0.5) * h, 0.0), vec3(w - gap, h - gap, size.z + out * 2.0), 0.03);
+                x += w;
+            }
+        }
+    }
+}
+
+/// Marks a part as leaves, together with the bit that every part has.
+pub const LEAF: u32 = 1 << 28;
+pub fn is_leaf(part: u32) -> bool {
+    part >> 28 == 9
+}
+
+fn noise(p: Vec3) -> f32 {
+    let (i, f) = (p.floor(), p.fract_gl());
+    let f = f * f * (Vec3::splat(3.0) - 2.0 * f);
+    let h = |x: f32, y: f32, z: f32| {
+        let q = i + vec3(x, y, z);
+        let n = (q.x as i32).wrapping_mul(374_761_393) ^ (q.y as i32).wrapping_mul(668_265_263) ^ (q.z as i32).wrapping_mul(1_274_126_177);
+        let n = (n ^ (n >> 13)).wrapping_mul(1_103_515_245);
+        ((n ^ (n >> 16)) & 0xffff) as f32 / 65535.0
+    };
+    let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    let layer = |z: f32| mix(mix(h(0.0, 0.0, z), h(1.0, 0.0, z), f.x), mix(h(0.0, 1.0, z), h(1.0, 1.0, z), f.x), f.y);
+    mix(layer(0.0), layer(1.0), f.z)
+}
+
+/// Triangles of a ball, from an octahedron cut finer and finer.
+fn ball(detail: usize) -> Vec<[Vec3; 3]> {
+    let mut all = vec![];
+    for i in 0..8 {
+        let s = vec3(if i & 1 > 0 { 1.0 } else { -1.0 }, if i & 2 > 0 { 1.0 } else { -1.0 }, if i & 4 > 0 { 1.0 } else { -1.0 });
+        let (a, b, c) = (Vec3::X * s.x, Vec3::Y * s.y, Vec3::Z * s.z);
+        all.push(if s.x * s.y * s.z > 0.0 { [a, b, c] } else { [a, c, b] });
+    }
+    for _ in 0..=detail {
+        all = all
+            .into_iter()
+            .flat_map(|[a, b, c]| {
+                let (d, e, f) = ((a + b).normalize(), (b + c).normalize(), (c + a).normalize());
+                [[a, d, f], [d, b, e], [f, e, c], [d, e, f]]
+            })
+            .collect();
+    }
+    all
+}
+
+fn ring(n: usize) -> impl Iterator<Item = (usize, f32)> {
+    (0..n).map(move |i| (i, i as f32 / n as f32 * TAU))
+}
+fn polar(r: f32, a: f32) -> Vec3 {
+    vec3(a.sin() * r, 0.0, a.cos() * r)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_block_can_be_made() {
+        for b in all() {
+            assert!(crate::assets::plain_name(b.name).is_ok() && b.about.len() > 10, "{}", b.name);
+            for v in 1..=4 {
+                let m = make(&model_name(b.name, v)).unwrap_or_else(|e| panic!("{} {v}: {e}", b.name));
+                assert!(m.size.max_element() < 80.0, "{} is {}", b.name, m.size);
+                assert!(m.mesh.indices.len() / 3 < 60_000, "{} has {} triangles", b.name, m.mesh.indices.len() / 3);
+                let low = m.centre.y - m.size.y * 0.5;
+                assert!((-3.0..0.3).contains(&low), "{} starts at {low}", b.name);
+            }
+        }
+        assert!(make("kit/nothing/1").is_err() && make("kit/barrel/0").is_err() && make("kit/../x").is_err());
+    }
+
+    #[test]
+    fn the_same_name_gives_the_same_shape() {
+        let (a, b, c) = (make("kit/oak-tree/2").unwrap(), make("kit/oak-tree/2").unwrap(), make("kit/oak-tree/3").unwrap());
+        assert!(a.size == b.size && a.mesh.indices.len() == b.mesh.indices.len() && a.size != c.size);
+    }
+
+    #[test]
+    fn solids_face_outwards() {
+        let mut m = Maker::new(5, 1);
+        m.paint(Material::Plain, 0x808080);
+        m.cube(Vec3::ZERO, Vec3::ONE);
+        m.at(vec3(5.0, 0.0, 0.0), 0.0, |m| m.lathe(&[(0.0, -0.5), (0.5, -0.5), (0.5, 0.5), (0.0, 0.5)], 12));
+        m.lump(vec3(-5.0, 0.0, 0.0), Vec3::ONE, 1, 0.1, false);
+        m.plate(&[vec2(-0.5, -0.5), vec2(0.5, -0.5), vec2(0.0, 0.5)], vec3(0.0, 5.0, 0.0), 0.3);
+        m.tube(&[(vec3(0.0, -6.0, 0.0), 0.3), (vec3(0.0, -4.0, 0.0), 0.3)], 8);
+        for t in &m.tris {
+            let mid = (t.pos[0] + t.pos[1] + t.pos[2]) / 3.0;
+            let body = [Vec3::ZERO, vec3(5.0, 0.0, 0.0), vec3(-5.0, 0.0, 0.0), vec3(0.0, 4.9, 0.0), vec3(0.0, mid.y, 0.0)];
+            let home = if mid.y < -3.0 { body[4] } else { body.into_iter().take(4).min_by(|a, b| a.distance(mid).total_cmp(&b.distance(mid))).unwrap() };
+            let flat = (t.pos[1] - t.pos[0]).cross(t.pos[2] - t.pos[0]);
+            if flat.length() > 1e-6 {
+                assert!(flat.dot(mid - home) > 0.0, "a face at {mid} looks inwards");
+                assert!(t.normal.iter().all(|n| *n == Vec3::ZERO || n.dot(flat) > 0.0), "a normal at {mid} looks inwards");
+            }
+        }
+    }
+}

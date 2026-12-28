@@ -7,6 +7,7 @@ mod discord;
 mod doc;
 mod editor;
 mod import;
+mod kit;
 mod look;
 mod mesh;
 mod perf;

@@ -104,7 +104,11 @@ fn collider(o: &Object, library: &Library) -> Option<ColliderBuilder> {
                 ColliderBuilder::cuboid(h.x, h.y, h.z)
             } else {
                 let points = model.mesh.vertices.iter().map(|v| Vec3::from(v.pos) * s).collect();
-                let triangles = model.mesh.indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
+                let hard = |t: &&[u32]| !crate::kit::is_leaf(model.mesh.vertices[t[0] as usize].part);
+                let triangles: Vec<_> = model.mesh.indices.chunks_exact(3).filter(hard).map(|t| [t[0], t[1], t[2]]).collect();
+                if triangles.is_empty() {
+                    return None;
+                }
                 ColliderBuilder::trimesh(points, triangles).unwrap_or_else(|_| ColliderBuilder::cuboid(h.x, h.y, h.z))
             }
         }

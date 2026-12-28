@@ -953,9 +953,9 @@ impl Engine {
                 let ops = args["ops"].as_array().ok_or("'ops' must be a list")?;
                 let ops = &ops.iter().map(|op| self.doc.resolve(op)).collect::<Result<Vec<_>, _>>()?;
                 // Load models first, so that objects can take their real size.
-                for name in ops.iter().filter_map(|o| o["object"]["model"].as_str()) {
+                for name in ops.iter().flat_map(doc::models_of) {
                     let folder = self.doc.root.join("models");
-                    if std::rc::Rc::make_mut(&mut self.doc.library).need(&folder, name)? {
+                    if std::rc::Rc::make_mut(&mut self.doc.library).need(&folder, &name)? {
                         self.doc.assets_revision += 1;
                     }
                 }

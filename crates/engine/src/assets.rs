@@ -23,6 +23,10 @@ pub struct Model {
     pub parts: Vec<PartInfo>,
     /// The materials that came with it, in the order of the mesh's groups.
     pub surfaces: Vec<Surface>,
+    /// Where the middle of the model was in its own measure, for building blocks.
+    pub centre: Vec3,
+    /// Lamps of a building block, measured from its origin on the ground.
+    pub lamps: Vec<crate::kit::Lamp>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -35,10 +39,12 @@ pub struct PartInfo {
     pub triangles: usize,
 }
 
-struct Tri {
-    pos: [Vec3; 3],
-    normal: [Vec3; 3],
-    part: u32,
+pub(crate) struct Tri {
+    pub pos: [Vec3; 3],
+    pub normal: [Vec3; 3],
+    pub part: u32,
+    /// Which way wood and the like runs. Zero leaves it to the direction of the face.
+    pub grain: Vec3,
 }
 
 #[derive(Deserialize)]
@@ -87,7 +93,7 @@ pub fn surface_for(material: &str) -> Material {
     }
 }
 
-fn part_code(surface: Material, color: Option<Rgb>) -> u32 {
+pub(crate) fn part_code(surface: Material, color: Option<Rgb>) -> u32 {
     let Rgb([r, g, b]) = color.unwrap_or(Rgb([150, 150, 150]));
     1 << 31 | (surface as u32) << 24 | (r as u32) << 16 | (g as u32) << 8 | b as u32
 }
@@ -159,6 +165,7 @@ impl Model {
                     pos: t.map(|i| m.transform_point3(p[i])),
                     normal: t.map(|i| nm.transform_vector3(n[i]).normalize_or_zero()),
                     part,
+                    grain: Vec3::ZERO,
                 }
             }));
             let name = b.id.rsplit('#').next().unwrap_or(&b.id).to_string();
@@ -197,7 +204,7 @@ impl Model {
             .map(|p| {
                 let pos = [0, 1, 2].map(|i| engine.transform_point3(p[i]));
                 let n = (pos[1] - pos[0]).cross(pos[2] - pos[0]).normalize_or_zero();
-                Tri { pos, normal: [n; 3], part }
+                Tri { pos, normal: [n; 3], part, grain: Vec3::ZERO }
             })
             .collect();
         let info = PartInfo {
@@ -210,7 +217,7 @@ impl Model {
         Self::build(tris, vec![info])
     }
 
-    fn build(mut tris: Vec<Tri>, parts: Vec<PartInfo>) -> Result<Self, String> {
+    pub(crate) fn build(mut tris: Vec<Tri>, parts: Vec<PartInfo>) -> Result<Self, String> {
         tris.retain(|t| {
             t.pos.iter().all(|p| p.is_finite()) && (t.pos[1] - t.pos[0]).cross(t.pos[2] - t.pos[0]).length() > 1e-12
         });
@@ -235,7 +242,10 @@ impl Model {
             } else {
                 Vec3::Z * flat.z.signum()
             };
-            let tangent = tangent_for(axis);
+            let mut tangent = tangent_for(axis);
+            if t.grain.dot(axis.cross(tangent)).abs() > t.grain.dot(tangent).abs() {
+                tangent = axis.cross(tangent);
+            }
             let bitangent = axis.cross(tangent);
             for (p, n) in t.pos.iter().zip(t.normal) {
                 let n = if n == Vec3::ZERO { flat } else { n };
@@ -260,7 +270,7 @@ impl Model {
                 mesh.indices.push(index);
             }
         }
-        Ok(Self { mesh, size, parts, surfaces: vec![] })
+        Ok(Self { mesh, size, parts, surfaces: vec![], centre, lamps: vec![] })
     }
 
     /// Write the engine's own copy of a model with pictures: a folder with the shape and its materials.
@@ -314,7 +324,7 @@ impl Model {
             let all: Vec<_> = head.surfaces.iter().map(|n| t.spawn(move || Surface::load(&folder.join(n)))).collect();
             all.into_iter().map(|h| h.join().unwrap_or(Err("a material could not be read".into()))).collect()
         });
-        Ok(Self { mesh, size: head.size.into(), parts: head.parts, surfaces: surfaces.into_iter().collect::<Result<_, _>>()? })
+        Ok(Self { mesh, size: head.size.into(), parts: head.parts, surfaces: surfaces.into_iter().collect::<Result<_, _>>()?, centre: Vec3::ZERO, lamps: vec![] })
     }
 }
 
@@ -370,6 +380,10 @@ impl Library {
     pub fn need(&mut self, folder: &Path, name: &str) -> Result<bool, String> {
         if self.find(name).is_some() {
             return Ok(false);
+        }
+        if name.starts_with(crate::kit::PREFIX) {
+            self.models.push((name.into(), crate::kit::make(name)?));
+            return Ok(true);
         }
         plain_name(name)?;
         if folder.join(name).join(OWN_FILE).is_file() {
