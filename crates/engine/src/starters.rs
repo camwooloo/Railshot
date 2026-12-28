@@ -526,6 +526,14 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_help_names_every_starter() {
+        for s in ALL {
+            assert!(crate::HELP.contains(s.name), "{} is missing in --help", s.name);
+            assert!(crate::look::built_in().iter().any(|l| l.name == s.style), "{}", s.style);
+        }
+    }
+
     fn wait(p: &mut Play, seconds: f32, input: Input) {
         for _ in 0..(seconds * 120.0) as usize {
             p.update(1.0 / 120.0, input);

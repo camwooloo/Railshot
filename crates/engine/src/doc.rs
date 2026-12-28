@@ -1,5 +1,6 @@
 //! The open scene, with undo and everything the editor and AI tools may do to it.
 
+use crate::starters::Starter;
 use crate::assets::{Library, Reading, Style, plain_name};
 use crate::look;
 use crate::mesh::DRAWN;
@@ -87,7 +88,36 @@ impl Doc {
     }
 
     /// Begin a new scene under a name that isn't taken yet. The one that was open stays as it was saved.
-    pub fn begin(&mut self, scene: Scene, name: &str) {
+    /// Load the models that these changes name. Returns with an error if one can't be found.
+    pub fn load_for(&mut self, ops: &[Value]) -> Result<(), String> {
+        let folder = self.root.join("models");
+        for name in ops.iter().flat_map(models_of) {
+            if Rc::make_mut(&mut self.library).need(&folder, &name)? {
+                self.assets_revision += 1;
+            }
+        }
+        Ok(())
+    }
+
+    /// Put a starter game in the place of the open scene. It is not saved yet.
+    pub fn start_game(&mut self, game: &str, style: Option<&str>, title: Option<&str>, file: Option<&str>) -> Result<&'static Starter, String> {
+        let starter = crate::starters::find(game).ok_or_else(|| {
+            let all: Vec<_> = crate::starters::ALL.iter().map(|s| s.name).collect();
+            format!("there is no starter game '{game}'. There are: {}", all.join(", "))
+        })?;
+        let file = file.map_or(Ok(starter.name), crate::assets::plain_name)?;
+        let ops = starter.ops(style);
+        let ops = ops.iter().map(|op| self.resolve(op)).collect::<Result<Vec<_>, _>>()?;
+        self.load_for(&ops)?;
+        let mut scene = starter.scene(&ops, &self.library)?;
+        if let Some(t) = title {
+            scene.name = t.into();
+        }
+        self.begin(scene, file);
+        Ok(starter)
+    }
+
+    fn begin(&mut self, scene: Scene, name: &str) {
         let taken = self.scenes();
         let free = std::iter::once(name.to_string()).chain((2..).map(|i| format!("{name}-{i}"))).find(|n| !taken.contains(n));
         (self.scene, self.saved, self.file) = (scene, Scene::default(), free.unwrap_or_else(|| name.into()));

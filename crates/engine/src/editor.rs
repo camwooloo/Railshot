@@ -88,6 +88,8 @@ struct Drag {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     Play,
+    /// Put this starter game in the place of the open scene.
+    StartGame(&'static str),
     Note(String),
     Quality(Quality),
     Upscale(Upscale),
@@ -283,6 +285,18 @@ impl Editor {
                     self.save_name = Some(format!("{}-2", doc.file));
                     ui.close();
                 }
+                ui.menu_button("New from a starter game", |ui| {
+                    for s in crate::starters::ALL {
+                        if ui.button(s.name).on_hover_text(s.about).clicked() {
+                            actions.push(if doc.unsaved() {
+                                Action::Note("Save this scene or undo its changes before starting another.".into())
+                            } else {
+                                Action::StartGame(s.name)
+                            });
+                            ui.close();
+                        }
+                    }
+                });
                 ui.separator();
                 ui.label("Open");
                 for name in doc.scenes() {

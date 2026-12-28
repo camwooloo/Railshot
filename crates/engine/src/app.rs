@@ -56,7 +56,10 @@ pub enum Wake {
 }
 
 pub fn run(args: Args) -> Result<(), String> {
-    let doc = Doc::open(&args.root, args.scene.as_deref())?;
+    let mut doc = Doc::open(&args.root, args.scene.as_deref())?;
+    if let Some(game) = &args.game {
+        doc.start_game(game, args.style.as_deref(), None, None)?;
+    }
     let events = EventLoop::<Wake>::with_user_event().build().map_err(|e| e.to_string())?;
     let link = match args.bench {
         Some(_) => None,
@@ -294,14 +297,9 @@ impl Engine {
         self.after_switch();
     }
     /// Load the models that changes need first, so that objects can take their real size.
-    fn load_for(&mut self, ops: &[Value]) -> Result<(), String> {
-        let folder = self.doc.root.join("models");
-        for name in ops.iter().flat_map(doc::models_of) {
-            if std::rc::Rc::make_mut(&mut self.doc.library).need(&folder, &name)? {
-                self.doc.assets_revision += 1;
-            }
-        }
-        Ok(())
+    fn look_from(&mut self, starter: &crate::starters::Starter) {
+        self.editor.eye = starter.camera.0.into();
+        self.editor.look_at(starter.camera.1.into());
     }
     /// Load the walking figure where the player can be seen.
     fn need_person(&mut self) {
@@ -773,6 +771,13 @@ impl Engine {
                     self.start_play();
                     self.capture(self.takes_mouse());
                 }
+                Action::StartGame(game) => match self.doc.start_game(game, None, None, None) {
+                    Ok(starter) => {
+                        self.look_from(starter);
+                        self.note = Some((format!("{}. Save it to keep it", starter.about), now));
+                    }
+                    Err(e) => self.note = Some((e, now)),
+                },
                 Action::Quality(q) => self.renderer.set_quality(q),
                 Action::Upscale(u) => self.renderer.set_upscale(u),
                 Action::Reflex(mode) => self.renderer.set_reflex(mode),
@@ -1015,7 +1020,7 @@ impl Engine {
             "apply" => {
                 let ops = args["ops"].as_array().ok_or("'ops' must be a list")?;
                 let ops = &ops.iter().map(|op| self.doc.resolve(op)).collect::<Result<Vec<_>, _>>()?;
-                self.load_for(ops)?;
+                self.doc.load_for(ops)?;
                 let done = self.doc.edit(|scene, library| {
                     ops.iter()
                         .enumerate()
@@ -1153,22 +1158,9 @@ impl Engine {
                 if self.doc.unsaved() && args["discard_changes"] != true {
                     return Err("the open scene has unsaved changes. Save it first, or pass discard_changes: true".into());
                 }
-                let game = text("game")?;
-                let starter = crate::starters::find(game).ok_or_else(|| {
-                    let all: Vec<_> = crate::starters::ALL.iter().map(|s| s.name).collect();
-                    format!("there is no starter game '{game}'. There are: {}", all.join(", "))
-                })?;
-                let ops = starter.ops(args["style"].as_str());
-                let ops = ops.iter().map(|op| self.doc.resolve(op)).collect::<Result<Vec<_>, _>>()?;
-                self.load_for(&ops)?;
-                let mut scene = starter.scene(&ops, &self.doc.library)?;
-                if let Some(t) = args["title"].as_str() {
-                    scene.name = t.into();
-                }
+                let starter = self.doc.start_game(text("game")?, args["style"].as_str(), args["title"].as_str(), args["name"].as_str())?;
                 self.stop_play();
-                self.doc.begin(scene, args["name"].as_str().map_or(Ok(starter.name), |n| crate::assets::plain_name(n).map(|_| n))?);
-                self.editor.eye = starter.camera.0.into();
-                self.editor.look_at(starter.camera.1.into());
+                self.look_from(starter);
                 Ok(json!({ "made": self.doc.scene.name, "scene": self.doc.file, "objects": self.doc.scene.objects.len(), "how_it_plays": starter.about,
                     "next": "Look with take_screenshot, test with play and walk, change it with change_scene, and keep it with save_scene" }))
             }

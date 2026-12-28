@@ -33,6 +33,9 @@ const HELP: &str = "\
 railshot [options]
   --edit              start in the editor (F1 switches at any time)
   --scene NAME        open scenes/NAME.json
+  --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
+                      dungeon-escape, top-down-forest, moon-base or blank
+  --style NAME        the graphics style for --game, such as cartoon
   --size WxH          size of the picture, such as 2560x1440
   --fullscreen        fill the screen (F11 switches at any time)
   --vsync             follow the screen instead of running free
@@ -52,6 +55,8 @@ railshot [options]
 pub struct Args {
     pub root: PathBuf,
     pub scene: Option<String>,
+    pub game: Option<String>,
+    pub style: Option<String>,
     pub edit: bool,
     pub size: (u32, u32),
     pub fullscreen: bool,
@@ -66,6 +71,8 @@ fn args() -> Result<Args, String> {
     let mut a = Args {
         root: PathBuf::new(),
         scene: None,
+        game: None,
+        style: None,
         edit: false,
         size: (1600, 900),
         fullscreen: false,
@@ -83,6 +90,8 @@ fn args() -> Result<Args, String> {
         match arg.as_str() {
             "--edit" => a.edit = true,
             "--scene" => a.scene = Some(value()?),
+            "--game" => a.game = Some(value()?),
+            "--style" => a.style = Some(value()?),
             "--size" => {
                 let v = value()?;
                 let (w, h) = v.split_once('x').ok_or("--size looks like 1920x1080")?;
