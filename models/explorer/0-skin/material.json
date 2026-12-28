@@ -1,0 +1,15 @@
+{
+  "about": "Skin",
+  "source": "",
+  "tile": 2.0,
+  "color": [
+    0.75189507,
+    0.42050794,
+    0.23489526
+  ],
+  "roughness": 0.6,
+  "metal": 0.0,
+  "normal_strength": 1.0,
+  "glow": 0.0,
+  "cutout": false
+}

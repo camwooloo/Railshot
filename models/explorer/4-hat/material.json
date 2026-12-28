@@ -1,0 +1,15 @@
+{
+  "about": "Hat",
+  "source": "",
+  "tile": 2.0,
+  "color": [
+    0.58597296,
+    0.30663475,
+    0.046148844
+  ],
+  "roughness": 0.8,
+  "metal": 0.0,
+  "normal_strength": 1.0,
+  "glow": 0.0,
+  "cutout": false
+}

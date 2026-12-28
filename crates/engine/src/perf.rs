@@ -64,6 +64,17 @@ impl Perf {
             cpu_ms: self.frames.iter().map(|f| f.1).sum::<f32>() / n as f32 * 1000.0,
         }
     }
+    /// The slowest frames as [seconds since the start, milliseconds], to find out what holds things up.
+    pub fn slowest(&self, count: usize) -> Vec<[f32; 2]> {
+        let mut at = 0.0;
+        let mut all: Vec<[f32; 2]> = self.frames.iter().map(|f| {
+            at += f.0;
+            [at, f.0 * 1000.0]
+        }).collect();
+        all.sort_unstable_by(|a, b| b[1].total_cmp(&a[1]));
+        all.truncate(count);
+        all
+    }
     /// The last frame times in milliseconds, for the graph.
     pub fn recent(&self, count: usize) -> impl Iterator<Item = f32> + '_ {
         self.frames.iter().skip(self.frames.len().saturating_sub(count)).map(|f| f.0 * 1000.0)

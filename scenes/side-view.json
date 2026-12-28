@@ -1,0 +1,2757 @@
+{
+  "name": "Grassy steps",
+  "spawn": [
+    -1.0,
+    0.0,
+    0.0
+  ],
+  "spawn_yaw": -90.0,
+  "player": {
+    "kind": "side_view",
+    "walk_speed": 6.0,
+    "run_speed": 9.0,
+    "jump_height": 2.1,
+    "gravity": 24.0,
+    "height": 1.8,
+    "camera_distance": 10.5,
+    "camera_tilt": 60.0,
+    "fov": 72.0,
+    "body": 1
+  },
+  "scripts": [
+    "coins"
+  ],
+  "environment": {
+    "sky_strength": 1.0,
+    "sky_top": "#3d8ee8",
+    "sky_horizon": "#bfe4ff",
+    "sky_ground": "#4b463f",
+    "clouds": 0.35,
+    "stars": 0.0,
+    "sun_strength": 3.2,
+    "sun_color": "#fff1dc",
+    "sun_turn": 155.0,
+    "sun_height": 48.0,
+    "sun_softness": 0.25,
+    "ambient": "#9fb6d8",
+    "ambient_strength": 0.0,
+    "bounce": 1.2,
+    "occlusion": 0.6,
+    "reflections": 0.0,
+    "shafts": 1.0,
+    "mist": "#8fa3b8",
+    "mist_density": 0.002,
+    "haze": 0.8,
+    "dust": 0.0,
+    "wetness": 0.0,
+    "rain": 0.0,
+    "snow": 0.0,
+    "light_bands": 2.0,
+    "texture_detail": 0.55,
+    "facets": false,
+    "rim_light": 0.4,
+    "outline": 2.4,
+    "outline_color": "#0c0a10",
+    "paint": 0.0,
+    "pixel_size": 1.0,
+    "color_levels": 0.0,
+    "exposure": 1.1,
+    "tone": "neutral",
+    "contrast": 1.1,
+    "saturation": 1.25,
+    "warmth": 0.0,
+    "shadow_tint": "#ffffff",
+    "highlight_tint": "#ffffff",
+    "bloom": 0.08,
+    "vignette": 0.0,
+    "blur": 0.0,
+    "focus": 0.0,
+    "grain": 0.0,
+    "lens_fringe": 0.0
+  },
+  "objects": [
+    {
+      "id": 1,
+      "name": "Explorer",
+      "shape": "model",
+      "model": "explorer",
+      "material": "steel",
+      "position": [
+        0.0,
+        0.895,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.78,
+        1.79,
+        0.619
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 2,
+      "name": "Grass",
+      "shape": "box",
+      "material": "grass",
+      "position": [
+        -4.75,
+        -0.15,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        18.66,
+        0.3,
+        2.76
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 3,
+      "name": "Bricks",
+      "shape": "box",
+      "material": "bricks",
+      "tint": "#d79a63",
+      "position": [
+        -4.75,
+        -4.8,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        18.5,
+        9.0,
+        2.6
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 4,
+      "name": "Grass",
+      "shape": "box",
+      "material": "grass",
+      "position": [
+        8.9,
+        0.85,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        4.36,
+        0.3,
+        2.76
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 5,
+      "name": "Bricks",
+      "shape": "box",
+      "material": "bricks",
+      "tint": "#d79a63",
+      "position": [
+        8.9,
+        -4.3,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        4.2,
+        10.0,
+        2.6
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 6,
+      "name": "Grass",
+      "shape": "box",
+      "material": "grass",
+      "position": [
+        15.2,
+        1.95,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.76,
+        0.3,
+        2.76
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 7,
+      "name": "Bricks",
+      "shape": "box",
+      "material": "bricks",
+      "tint": "#d79a63",
+      "position": [
+        15.2,
+        -3.7,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.6,
+        11.0,
+        2.6
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 8,
+      "name": "Lift",
+      "shape": "box",
+      "material": "walnut",
+      "tint": "#b07a45",
+      "position": [
+        19.2,
+        1.96,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        0.28,
+        2.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false,
+      "script": "lift"
+    },
+    {
+      "id": 9,
+      "name": "Grass",
+      "shape": "box",
+      "material": "grass",
+      "position": [
+        24.3,
+        5.05,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.56,
+        0.3,
+        2.76
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 10,
+      "name": "Bricks",
+      "shape": "box",
+      "material": "bricks",
+      "tint": "#d79a63",
+      "position": [
+        24.3,
+        -2.1,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.4,
+        14.0,
+        2.6
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 11,
+      "name": "Plank",
+      "shape": "box",
+      "material": "walnut",
+      "tint": "#b07a45",
+      "position": [
+        29.0,
+        5.96,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.7,
+        0.28,
+        2.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 12,
+      "name": "Plank",
+      "shape": "box",
+      "material": "walnut",
+      "tint": "#b07a45",
+      "position": [
+        31.8,
+        6.86,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.7,
+        0.28,
+        2.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 13,
+      "name": "Grass",
+      "shape": "box",
+      "material": "grass",
+      "position": [
+        39.9,
+        5.45,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        12.36,
+        0.3,
+        2.76
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 14,
+      "name": "Bricks",
+      "shape": "box",
+      "material": "bricks",
+      "tint": "#d79a63",
+      "position": [
+        39.9,
+        -2.2,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        12.2,
+        15.0,
+        2.6
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 15,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        2.6,
+        1.0,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 16,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        3.8,
+        1.0,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 17,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        5.6,
+        2.6,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 18,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        8.0,
+        2.0,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 19,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        9.0,
+        2.0,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 20,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        10.0,
+        2.0,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 21,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        12.2,
+        3.7,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 22,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        14.5,
+        3.1,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 23,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        15.6,
+        3.1,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 24,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        19.2,
+        6.9,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 25,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        23.0,
+        6.2,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 26,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        24.2,
+        6.2,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 27,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        25.4,
+        6.2,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 28,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        29.0,
+        7.2,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 29,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        31.8,
+        8.1,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 30,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        36.0,
+        6.6,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 31,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        37.2,
+        6.6,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 32,
+      "name": "Coin",
+      "shape": "cylinder",
+      "material": "glowing",
+      "tint": "#ffa914",
+      "position": [
+        38.4,
+        6.6,
+        0.0
+      ],
+      "rotation": [
+        90.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.55,
+        0.09,
+        0.55
+      ],
+      "glow": 0.22,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false,
+      "script": "coin"
+    },
+    {
+      "id": 33,
+      "name": "Crate",
+      "shape": "box",
+      "material": "walnut",
+      "position": [
+        -3.3,
+        0.5,
+        -0.1
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": true,
+      "locked": false
+    },
+    {
+      "id": 34,
+      "name": "Crate",
+      "shape": "box",
+      "material": "walnut",
+      "position": [
+        -2.2,
+        0.5,
+        -0.1
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": true,
+      "locked": false
+    },
+    {
+      "id": 35,
+      "name": "Crate",
+      "shape": "box",
+      "material": "walnut",
+      "position": [
+        -2.8,
+        1.45,
+        -0.1
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.9,
+        0.9,
+        0.9
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": true,
+      "locked": false
+    },
+    {
+      "id": 36,
+      "name": "maple",
+      "shape": "model",
+      "model": "maple",
+      "material": "steel",
+      "position": [
+        -6.5,
+        3.405,
+        -2.4
+      ],
+      "rotation": [
+        0.0,
+        40.0,
+        0.0
+      ],
+      "size": [
+        6.022,
+        6.809,
+        5.684
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 37,
+      "name": "linden",
+      "shape": "model",
+      "model": "linden",
+      "material": "steel",
+      "position": [
+        9.3,
+        3.244,
+        -2.6
+      ],
+      "rotation": [
+        0.0,
+        10.0,
+        0.0
+      ],
+      "size": [
+        3.829,
+        4.488,
+        3.122
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 38,
+      "name": "maple",
+      "shape": "model",
+      "model": "maple",
+      "material": "steel",
+      "position": [
+        24.0,
+        7.956,
+        -2.4
+      ],
+      "rotation": [
+        0.0,
+        200.0,
+        0.0
+      ],
+      "size": [
+        4.875,
+        5.512,
+        4.601
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 39,
+      "name": "linden",
+      "shape": "model",
+      "model": "linden",
+      "material": "steel",
+      "position": [
+        43.0,
+        8.685,
+        -2.4
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        5.265,
+        6.171,
+        4.292
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 40,
+      "name": "bush",
+      "shape": "model",
+      "model": "bush",
+      "material": "steel",
+      "position": [
+        1.2,
+        0.518,
+        -0.95
+      ],
+      "rotation": [
+        0.0,
+        20.0,
+        0.0
+      ],
+      "size": [
+        1.223,
+        1.036,
+        1.265
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 41,
+      "name": "bush",
+      "shape": "model",
+      "model": "bush",
+      "material": "steel",
+      "position": [
+        15.2,
+        2.559,
+        -0.95
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        1.084,
+        0.917,
+        1.12
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 42,
+      "name": "bush",
+      "shape": "model",
+      "model": "bush",
+      "material": "steel",
+      "position": [
+        22.4,
+        5.718,
+        -0.9
+      ],
+      "rotation": [
+        0.0,
+        140.0,
+        0.0
+      ],
+      "size": [
+        1.223,
+        1.036,
+        1.265
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 43,
+      "name": "bush",
+      "shape": "model",
+      "model": "bush",
+      "material": "steel",
+      "position": [
+        -9.0,
+        0.592,
+        -0.9
+      ],
+      "rotation": [
+        0.0,
+        140.0,
+        0.0
+      ],
+      "size": [
+        1.398,
+        1.184,
+        1.445
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 44,
+      "name": "Pole",
+      "shape": "cylinder",
+      "material": "walnut",
+      "position": [
+        40.5,
+        7.8,
+        -0.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.12,
+        4.4,
+        0.12
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 45,
+      "name": "Flag",
+      "shape": "box",
+      "material": "plain",
+      "tint": "#d8432f",
+      "position": [
+        41.2,
+        9.4,
+        -0.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.3,
+        0.85,
+        0.05
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 46,
+      "name": "Hill",
+      "shape": "rock",
+      "material": "grass",
+      "tint": "#7db06a",
+      "position": [
+        -25.0,
+        -3.408,
+        -18.399
+      ],
+      "rotation": [
+        0.0,
+        50.808186,
+        0.0
+      ],
+      "size": [
+        14.88,
+        12.59,
+        10.971
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 47,
+      "name": "Hill",
+      "shape": "rock",
+      "material": "grass",
+      "tint": "#8fbf5a",
+      "position": [
+        -17.927,
+        -3.943,
+        -15.176
+      ],
+      "rotation": [
+        0.0,
+        37.33788,
+        0.0
+      ],
+      "size": [
+        13.753,
+        12.349,
+        10.479
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 48,
+      "name": "Hill",
+      "shape": "rock",
+      "material": "grass",
+      "tint": "#7db06a",
+      "position": [
+        -10.679,
+        -3.116,
+        -19.919
+      ],
+      "rotation": [
+        0.0,
+        90.88485,
+        0.0
+      ],
+      "size": [
+        13.115,
+        9.901,
+        9.602
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 49,
+      "name": "Hill",
+      "shape": "rock",
+      "material": "grass",
+      "tint": "#8fbf5a",
+      "position": [
+        -3.879,
+        -2.85,
+        -15.252
+      ],
+      "rotation": [
+        0.0,
+        346.23248,
+        0.0
+      ],
+      "size": [
+        15.693,
+        12.485,
+        9.828
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 50,
+      "name": "Hill",
+      "shape": "rock",
+      "material": "grass",
+      "tint": "#7db06a",
+      "position": [
+        3.496,
+        -3.845,
+        -15.614
+      ],
+      "rotation": [
+        0.0,
+        74.96844,
+        0.0
+      ],
+      "size": [
+        14.433,
+        13.724,
+        9.427
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 51,
+      "name": "Hill",
+      "shape": "rock",
+      "material": "grass",
+      "tint": "#8fbf5a",
+      "position": [
+        11.969,
+        -2.653,
+        -18.385
+      ],
+      "rotation": [
+        0.0,
+        341.1543,
+        0.0
+      ],
+      "size": [
+        17.866,
+        9.576,
+        11.223
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 52,
+      "name": "Hill",
+      "shape": "rock",
+      "material": "grass",
+      "tint": "#7db06a",
+      "position": [
+        17.336,
+        -3.61,
+        -14.273
+      ],
+      "rotation": [
+        0.0,
+        294.52676,
+        0.0
+      ],
+      "size": [
+        14.09,
+        14.369,
+        10.962
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 53,
+      "name": "Hill",
+      "shape": "rock",
+      "material": "grass",
+      "tint": "#8fbf5a",
+      "position": [
+        24.618,
+        -3.551,
+        -17.401
+      ],
+      "rotation": [
+        0.0,
+        179.82777,
+        0.0
+      ],
+      "size": [
+        16.567,
+        13.948,
+        9.233
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 54,
+      "name": "Hill",
+      "shape": "rock",
+      "material": "grass",
+      "tint": "#7db06a",
+      "position": [
+        31.919,
+        -2.961,
+        -15.634
+      ],
+      "rotation": [
+        0.0,
+        197.59532,
+        0.0
+      ],
+      "size": [
+        13.908,
+        13.284,
+        10.541
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 55,
+      "name": "Hill",
+      "shape": "rock",
+      "material": "grass",
+      "tint": "#8fbf5a",
+      "position": [
+        39.914,
+        -2.56,
+        -17.108
+      ],
+      "rotation": [
+        0.0,
+        79.649,
+        0.0
+      ],
+      "size": [
+        16.992,
+        10.633,
+        11.53
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 56,
+      "name": "Hill",
+      "shape": "rock",
+      "material": "grass",
+      "tint": "#7db06a",
+      "position": [
+        46.004,
+        -3.771,
+        -15.013
+      ],
+      "rotation": [
+        0.0,
+        296.25836,
+        0.0
+      ],
+      "size": [
+        16.707,
+        12.535,
+        10.18
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 57,
+      "name": "Hill",
+      "shape": "rock",
+      "material": "grass",
+      "tint": "#8fbf5a",
+      "position": [
+        52.301,
+        -3.573,
+        -18.136
+      ],
+      "rotation": [
+        0.0,
+        23.531725,
+        0.0
+      ],
+      "size": [
+        15.417,
+        11.257,
+        9.143
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 58,
+      "name": "Hill",
+      "shape": "rock",
+      "material": "grass",
+      "tint": "#7db06a",
+      "position": [
+        60.209,
+        -2.667,
+        -18.748
+      ],
+      "rotation": [
+        0.0,
+        251.85046,
+        0.0
+      ],
+      "size": [
+        13.881,
+        14.99,
+        10.997
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 59,
+      "name": "Mountain",
+      "shape": "rock",
+      "material": "stone",
+      "tint": "#a9bdd6",
+      "position": [
+        -30.0,
+        2.0,
+        -46.0
+      ],
+      "rotation": [
+        0.0,
+        194.3356,
+        0.0
+      ],
+      "size": [
+        27.352,
+        24.849,
+        18.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 60,
+      "name": "Mountain",
+      "shape": "rock",
+      "material": "stone",
+      "tint": "#a9bdd6",
+      "position": [
+        -17.0,
+        2.0,
+        -46.0
+      ],
+      "rotation": [
+        0.0,
+        85.04723,
+        0.0
+      ],
+      "size": [
+        26.187,
+        32.607,
+        18.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 61,
+      "name": "Mountain",
+      "shape": "rock",
+      "material": "stone",
+      "tint": "#a9bdd6",
+      "position": [
+        -4.0,
+        2.0,
+        -46.0
+      ],
+      "rotation": [
+        0.0,
+        88.62618,
+        0.0
+      ],
+      "size": [
+        24.196,
+        36.927,
+        18.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 62,
+      "name": "Mountain",
+      "shape": "rock",
+      "material": "stone",
+      "tint": "#a9bdd6",
+      "position": [
+        9.0,
+        2.0,
+        -46.0
+      ],
+      "rotation": [
+        0.0,
+        310.18936,
+        0.0
+      ],
+      "size": [
+        24.895,
+        30.46,
+        18.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 63,
+      "name": "Mountain",
+      "shape": "rock",
+      "material": "stone",
+      "tint": "#a9bdd6",
+      "position": [
+        22.0,
+        2.0,
+        -46.0
+      ],
+      "rotation": [
+        0.0,
+        257.3872,
+        0.0
+      ],
+      "size": [
+        24.28,
+        31.379,
+        18.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 64,
+      "name": "Mountain",
+      "shape": "rock",
+      "material": "stone",
+      "tint": "#a9bdd6",
+      "position": [
+        35.0,
+        2.0,
+        -46.0
+      ],
+      "rotation": [
+        0.0,
+        217.20583,
+        0.0
+      ],
+      "size": [
+        23.258,
+        25.587,
+        18.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 65,
+      "name": "Mountain",
+      "shape": "rock",
+      "material": "stone",
+      "tint": "#a9bdd6",
+      "position": [
+        48.0,
+        2.0,
+        -46.0
+      ],
+      "rotation": [
+        0.0,
+        88.15606,
+        0.0
+      ],
+      "size": [
+        23.964,
+        37.857,
+        18.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 66,
+      "name": "Mountain",
+      "shape": "rock",
+      "material": "stone",
+      "tint": "#a9bdd6",
+      "position": [
+        61.0,
+        2.0,
+        -46.0
+      ],
+      "rotation": [
+        0.0,
+        314.83725,
+        0.0
+      ],
+      "size": [
+        25.31,
+        34.755,
+        18.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 67,
+      "name": "Mountain",
+      "shape": "rock",
+      "material": "stone",
+      "tint": "#a9bdd6",
+      "position": [
+        74.0,
+        2.0,
+        -46.0
+      ],
+      "rotation": [
+        0.0,
+        229.77164,
+        0.0
+      ],
+      "size": [
+        24.209,
+        31.669,
+        18.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 68,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        -19.023,
+        11.261,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.7,
+        1.0,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 69,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        -17.923,
+        11.761,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.4,
+        1.6,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 70,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        -16.823,
+        11.611,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        1.3,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 71,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        -15.723,
+        11.261,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.5,
+        0.9,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 72,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        -9.008,
+        13.207,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.7,
+        1.0,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 73,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        -7.908,
+        13.707,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.4,
+        1.6,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 74,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        -6.808,
+        13.557,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        1.3,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 75,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        -5.708,
+        13.207,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.5,
+        0.9,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 76,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        -0.564,
+        10.593,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.7,
+        1.0,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 77,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        0.536,
+        11.093,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.4,
+        1.6,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 78,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        1.636,
+        10.943,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        1.3,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 79,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        2.736,
+        10.593,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.5,
+        0.9,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 80,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        9.223,
+        10.083,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.7,
+        1.0,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 81,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        10.323,
+        10.583,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.4,
+        1.6,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 82,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        11.423,
+        10.433,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        1.3,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 83,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        12.523,
+        10.083,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.5,
+        0.9,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 84,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        21.655,
+        12.739,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.7,
+        1.0,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 85,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        22.755,
+        13.239,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.4,
+        1.6,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 86,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        23.855,
+        13.089,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        1.3,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 87,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        24.955,
+        12.739,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.5,
+        0.9,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 88,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        30.071,
+        13.787,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.7,
+        1.0,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 89,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        31.171,
+        14.287,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.4,
+        1.6,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 90,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        32.271,
+        14.137,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        1.3,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 91,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        33.371,
+        13.787,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.5,
+        0.9,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 92,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        40.044,
+        13.803,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.7,
+        1.0,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 93,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        41.144,
+        14.303,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.4,
+        1.6,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 94,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        42.244,
+        14.153,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        1.3,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 95,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        43.344,
+        13.803,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.5,
+        0.9,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 96,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        48.704,
+        9.698,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.7,
+        1.0,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 97,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        49.804,
+        10.198,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.4,
+        1.6,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 98,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        50.904,
+        10.048,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        1.3,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 99,
+      "name": "Cloud",
+      "shape": "sphere",
+      "material": "plain",
+      "tint": "#ffffff",
+      "position": [
+        52.004,
+        9.698,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.5,
+        0.9,
+        1.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    }
+  ]
+}

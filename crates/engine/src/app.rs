@@ -731,7 +731,8 @@ impl Engine {
 
     fn bench_frame(&mut self, real: f32, cpu: f32, drawn: bool) {
         let Some(b) = &mut self.bench else { return };
-        b.age += real;
+        // A long frame while things load is not a reason to start counting sooner.
+        b.age += if b.age < WARM_UP { real.min(0.02) } else { real };
         if b.age > WARM_UP && drawn {
             b.perf.add(real, cpu);
         }
@@ -739,7 +740,7 @@ impl Engine {
             return;
         }
         let Some(b) = self.bench.take() else { return };
-        let report = self.report(b.perf.stats());
+        let report = self.report(b.perf.stats(), b.perf.slowest(8));
         match b.reply {
             Some(reply) => {
                 if !b.was_playing {
@@ -757,7 +758,7 @@ impl Engine {
         }
     }
 
-    fn report(&self, stats: Stats) -> Result<Value, String> {
+    fn report(&self, stats: Stats, slowest: Vec<[f32; 2]>) -> Result<Value, String> {
         if stats.frames == 0 {
             return Err("no frames were drawn. The window may be minimised or covered".into());
         }
@@ -770,6 +771,7 @@ impl Engine {
             "msaa": self.renderer.options.msaa,
             "latency": self.renderer.options.latency,
             "results": stats,
+            "slowest_frames_second_and_ms": slowest,
         });
         merge(&mut report, self.picture());
         let folder = self.doc.root.join("reports");

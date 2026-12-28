@@ -1642,6 +1642,7 @@ impl Renderer {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         self.write_frame();
         self.draw_shadows(&mut encoder);
+        let mut waiting = VecDeque::new();
         while self.surround.due() {
             self.renew_surround(&mut encoder, time);
             if !self.surround.at_once {
@@ -1649,10 +1650,18 @@ impl Renderer {
             }
             // Each step uses the same buffers, so it has to be on its way before the next.
             let full = std::mem::replace(&mut encoder, self.device.create_command_encoder(&Default::default()));
-            self.queue.submit([full.finish()]);
+            let sent = self.queue.submit([full.finish()]);
+            // Lists of commands take a lot of memory, which is kept for later. So only a few may wait in line.
+            waiting.push_back(sent);
+            if waiting.len() > 3 {
+                let _ = self.device.poll(wgpu::PollType::Wait { submission_index: waiting.pop_front(), timeout: None });
+            }
             self.write_frame();
         }
-        self.surround.at_once = false;
+        if std::mem::take(&mut self.surround.at_once) {
+            // All of that is still in line, so wait here rather than in the frames that follow.
+            let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        }
         self.draw_effects(&mut encoder, timed);
         self.draw_scene(&mut encoder, timed);
         self.draw_lens(&mut encoder);
