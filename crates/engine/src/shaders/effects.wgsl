@@ -112,7 +112,6 @@ fn lit_at(layer: u32, world: vec3<f32>) -> f32 {
     let dir = ray / long;
     let dist = min(far_at(v.uv) * long, 90.0);
     let strength = frame.effects.w;
-    let count = u32(frame.misc.y);
     var seen = 1.0;
     var sum = vec3(0.0);
     let shift = noise(v.pos.xy);
@@ -136,8 +135,10 @@ fn lit_at(layer: u32, world: vec3<f32>) -> f32 {
             let m = dot(dir, frame.sun_dir.xyz);
             light += frame.sun_color.rgb * open * strength * 0.08 * (0.25 + 0.75 / pow(max(1.36 - 1.2 * m, 0.05), 1.5) * 0.3);
         }
-        for (var j = 0u; j < count; j++) {
-            let l = frame.lights[j];
+        var left = lamps_near(p);
+        while (left != 0u) {
+            let l = frame.lights[firstTrailingBit(left)];
+            left &= left - 1u;
             let d = l.pos_range.xyz - p;
             let d2 = dot(d, d);
             let range2 = l.pos_range.w * l.pos_range.w;

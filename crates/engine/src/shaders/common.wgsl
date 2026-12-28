@@ -27,6 +27,8 @@ struct Frame {
     grid_min: vec4<f32>,     // w: 1 when bounced light is ready
     grid_size: vec4<f32>,    // w: distance between two probes
     cube_at: vec4<f32>,      // where the reflections were captured, w: smallest level of the cube
+    near_min: vec4<f32>,     // lowest corner of the cells that know which lamps reach them
+    near_size: vec4<f32>,    // of one cell
     shadow_proj: array<mat4x4<f32>, 16>,
     shadow_info: array<vec4<f32>, 16>, // x: near, y: far (0 for the sun), z: width in metres at 1 m, or of the whole map, w: unused
     lights: array<Light, 32>,
@@ -46,6 +48,15 @@ struct Eye { view_proj: mat4x4<f32>, cam: vec4<f32> }; // w: time in seconds
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<storage, read> instances: array<Instance>;
 @group(0) @binding(2) var<uniform> eye: Eye;
+@group(0) @binding(4) var<storage, read> near_lights: array<u32>;
+
+/// The lamps that reach a place, one bit for each.
+fn lamps_near(p: vec3<f32>) -> u32 {
+    let c = floor((p - frame.near_min.xyz) / frame.near_size.xyz);
+    if (any(c < vec3(0.0)) || any(c >= vec3(32.0, 8.0, 32.0))) { return 0u; }
+    let u = vec3<u32>(c);
+    return near_lights[u.x + 32u * (u.y + 8u * u.z)];
+}
 
 const PI = 3.14159265;
 

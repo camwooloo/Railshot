@@ -7,6 +7,7 @@ struct Post {
     light_tint: vec4<f32>,
     focus: f32, blur: f32, paint: f32, fringe: f32,
     size: vec4<f32>,                                        // of the picture, z: how much to sharpen, w: 1 when lines are still to be drawn
+    adapt: vec4<f32>,                                       // x: how much bright scenes are turned down
 };
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
@@ -15,10 +16,25 @@ struct Post {
 @group(0) @binding(4) var depth_tex: texture_depth_2d;
 @group(0) @binding(5) var pre_tex: texture_2d<f32>;
 
-struct V { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
-@vertex fn vs(@builtin(vertex_index) i: u32) -> V {
+struct V { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) @interpolate(flat) level: f32 };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> V { return corner(i); }
+fn corner(i: u32) -> V {
     let p = vec2(f32((i << 1u) & 2u), f32(i & 2u));
-    return V(vec4(p * 2.0 - 1.0, 0.0, 1.0), vec2(p.x, 1.0 - p.y));
+    return V(vec4(p * 2.0 - 1.0, 0.0, 1.0), vec2(p.x, 1.0 - p.y), 1.0);
+}
+/// The eye gets used to bright scenes. The glow is a blurred copy of all that is bright, so a few looks at it are enough.
+@vertex fn vs_final(@builtin(vertex_index) i: u32) -> V {
+    var o = corner(i);
+    if (post.adapt.x > 0.0) {
+        var sum = 0.0;
+        for (var y = 0; y < 6; y++) { for (var x = 0; x < 10; x++) {
+            let c = textureSampleLevel(bloom_tex, samp, (vec2(f32(x), f32(y)) + 0.5) / vec2(10.0, 6.0), 0.0).rgb * post.exposure;
+            let l = dot(c, vec3(0.2126, 0.7152, 0.0722)) / 5.0;
+            sum += l / (1.0 + l * 0.25);
+        }}
+        o.level = 1.0 / (1.0 + post.adapt.x * 2.2 * max(sum / 60.0 - 0.08, 0.0));
+    }
+    return o;
 }
 
 fn s(uv: vec2<f32>) -> vec3<f32> { return textureSampleLevel(src, samp, uv, 0.0).rgb; }
@@ -150,6 +166,7 @@ fn edge(at: vec2<i32>, wide: f32) -> f32 {
     let mid = textureLoad(pre_tex, at, 0);
     let z = distance_in(at);
     var e = 0.0;
+    var inner = 0.0;
     for (var i = 0; i < 8; i++) {
         let a = f32(i) * 0.7854;
         let q = clamp(at + vec2<i32>(round(vec2(cos(a), sin(a)) * f32(w))), vec2(0), size);
@@ -162,9 +179,11 @@ fn edge(at: vec2<i32>, wide: f32) -> f32 {
         let step = saturate((abs(oz - z) / z - 0.04) * 12.0);
         let turn = smoothstep(0.35, 0.7, distance(o.xyz * 2.0 - 1.0, mid.xyz * 2.0 - 1.0));
         let other = select(0.0, 1.0, abs(o.a - mid.a) > 0.001 && (oz > z * 1.01 || turn > 0.2));
-        e = max(e, max(max(step, turn * 0.8), other));
+        // Small parts far away would turn into a mess of lines, so there only whole things get one.
+        inner = max(inner, max(step * smoothstep(0.02, 0.10, abs(oz - z) / z), turn * 0.8));
+        e = max(e, max(other, step * smoothstep(0.6, 1.5, abs(oz - z))));
     }
-    return e * smoothstep(140.0, 40.0, z);
+    return max(e * smoothstep(140.0, 40.0, z), inner * smoothstep(24.0, 9.0, z));
 }
 
 fn hash(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
@@ -202,7 +221,7 @@ fn hash(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2(0.067
         c = mix(c, post.outline_color.rgb, edge(vec2<i32>(min(at, post.size.xy - 1.0)), wide) * post.outline_color.a);
     }
     c += textureSampleLevel(bloom_tex, samp, uv, 0.0).rgb * post.bloom;
-    c *= post.exposure;
+    c *= post.exposure * v.level;
     c *= 1.0 - post.vignette * smoothstep(0.12, 0.62, dot(q, q));
     c *= vec3(1.0 + 0.16 * post.warmth, 1.0, 1.0 - 0.16 * post.warmth);
     let grey = dot(c, vec3(0.2126, 0.7152, 0.0722));

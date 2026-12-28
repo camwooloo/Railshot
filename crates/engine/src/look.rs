@@ -188,6 +188,7 @@ settings! {
     }
     "camera and colour" {
         exposure: f32 = 1.0, (0.0, 20.0), "Brightness of the whole picture";
+        adapt: f32 = 0.7, (0.0, 1.0), "Turns the picture down when bright things fill it, as an eye does, so that no scene is washed out. 0 keeps the exposure exactly as set";
         tone: Tone = Tone::Film, ANY, "How bright light turns into colours. film: strong contrast. natural: soft and lifelike, best for realism. neutral: colours stay as chosen, best for drawn styles. none: hard and digital";
         contrast: f32 = 1.0, (0.3, 2.5), "Difference between dark and light";
         saturation: f32 = 1.0, (0.0, 3.0), "Strength of colours. 0 is black and white";
@@ -224,6 +225,9 @@ pub fn built_in() -> Vec<Style> {
         sky_strength: 1.0,
         sky_top: Rgb::hex(0x2258a8),
         sun_strength: 5.0,
+        // Behind the left shoulder of somebody who starts out looking to -Z, so that what they see is lit.
+        sun_turn: 128.0,
+        sun_height: 40.0,
         ambient_strength: 0.0,
         contrast: 1.1,
         saturation: 1.12,
@@ -264,20 +268,20 @@ pub fn built_in() -> Vec<Style> {
         style("dark-hall", "Realistic and moody: a dark indoor place lit by its own lamps, with mist and dust. The engine's start look. For dungeons, bunkers and interiors", Environment::default()),
         style("realistic-day", "Lifelike clear daylight with a blue sky, soft clouds and natural colours. For open worlds, simulations and anything that should look like a photo", day.clone()),
         style("golden-hour", "Lifelike low evening sun: long shadows, orange light, blue shade and shafts of light. For cinematic and romantic scenes", Environment {
-            sun_height: 11.0, sun_strength: 4.5, sun_color: Rgb::hex(0xffa95c), sky_strength: 0.6,
+            sun_turn: 118.0, sun_height: 17.0, sun_strength: 5.5, sun_color: Rgb::hex(0xffa95c), sky_strength: 0.6,
             sky_top: Rgb::hex(0x3f5f98), sky_horizon: Rgb::hex(0xf2b98a), sky_ground: Rgb::hex(0x54433a),
             mist: Rgb::hex(0xb08a70), mist_density: 0.004, haze: 2.0, clouds: 0.5, shafts: 1.6, dust: 0.8,
             shadow_tint: Rgb::hex(0xe4ecff), highlight_tint: Rgb::hex(0xfff3e0), bloom: 0.16, vignette: 0.5, ..day.clone()
         }),
         style("overcast", "Lifelike grey day: soft light without hard shadows, calm colours. For grounded, serious or sad scenes", Environment {
-            sky_strength: 1.1, sun_strength: 0.35, sun_softness: 3.0, clouds: 0.95, sky_top: Rgb::hex(0x8d99a6), sky_horizon: Rgb::hex(0xbfc6cb),
+            sky_strength: 1.1, sun_strength: 0.6, sun_softness: 3.0, clouds: 0.9, weathering: 0.7, sky_top: Rgb::hex(0x8d99a6), sky_horizon: Rgb::hex(0xbfc6cb),
             haze: 2.5, saturation: 0.85, wetness: 0.25, ..day.clone()
         }),
-        style("moonlit-night", "Lifelike clear night: blue moonlight, stars and deep shadows. Lamps and glowing things stand out", Environment { exposure: 1.6, ..night.clone() }),
+        style("moonlit-night", "Lifelike clear night: blue moonlight, stars and deep shadows. Lamps and glowing things stand out", Environment { exposure: 2.0, sun_strength: 0.24, bloom: 0.2, mist: Rgb::hex(0x1c2740), mist_density: 0.008, shafts: 1.6, wetness: 0.2, ..night.clone() }),
         style("rainy-neon", "Wet city night: rain, puddles that mirror every light, glowing colours and haze. For cyberpunk and thrillers. Add coloured lamps and glowing objects", Environment {
             stars: 0.0, clouds: 0.9, sky_top: Rgb::hex(0x2b2850), sky_horizon: Rgb::hex(0x7a4f86), sun_strength: 0.05, wetness: 1.0, rain: 0.8,
             mist: Rgb::hex(0x2a2238), mist_density: 0.03, shafts: 2.0, dust: 0.0, bloom: 0.4, contrast: 1.08, saturation: 1.25,
-            shadow_tint: Rgb::hex(0xd6e4ff), highlight_tint: Rgb::hex(0xfff0fa), vignette: 0.6, lens_fringe: 0.4, exposure: 1.3, tone: Tone::Film, ..night.clone()
+            shadow_tint: Rgb::hex(0xd6e4ff), highlight_tint: Rgb::hex(0xfff0fa), vignette: 0.6, lens_fringe: 0.4, exposure: 1.3, bounce: 1.3, tone: Tone::Film, ..night.clone()
         }),
         style("winter", "Snow that falls and lies on everything, pale sun and cold colours", Environment {
             snow: 0.8, sun_height: 22.0, sun_strength: 2.6, sun_color: Rgb::hex(0xffe6cc), sky_top: Rgb::hex(0x6e8fb5), sky_horizon: Rgb::hex(0xd6e0ea),
@@ -292,8 +296,8 @@ pub fn built_in() -> Vec<Style> {
             bounce: 1.2, clouds: 0.35, haze: 0.8, ..drawn.clone()
         }),
         style("comic-ink", "Black ink on paper: thick lines, hard shadows and few colours. For graphic novels", Environment {
-            outline: 4.0, outline_color: Rgb::hex(0x050406), saturation: 0.55, contrast: 1.45, sun_height: 30.0, sun_strength: 4.0, bounce: 0.7, occlusion: 1.5,
-            sky_top: Rgb::hex(0xc9b48c), sky_horizon: Rgb::hex(0xf2e3c2), clouds: 0.0, color_levels: 0.0, grain: 0.3, warmth: 0.3, ..drawn.clone()
+            outline: 4.0, outline_color: Rgb::hex(0x050406), saturation: 0.55, contrast: 1.3, exposure: 1.15, sun_height: 32.0, sun_strength: 4.6, bounce: 1.1, occlusion: 1.2,
+            sky_top: Rgb::hex(0xc9a66c), sky_horizon: Rgb::hex(0xf6e6c2), clouds: 0.55, color_levels: 0.0, grain: 0.3, warmth: 0.3, ..drawn.clone()
         }),
         style("hand-painted", "Soft brush strokes, warm light and gentle colours, as in a storybook or a painted fantasy game", Environment {
             exposure: 0.72, paint: 0.65, light_bands: 0.0, texture_detail: 0.45, reflections: 0.35, saturation: 1.2, warmth: 0.25, rim_light: 0.5, bounce: 1.4, occlusion: 0.9,
@@ -302,17 +306,17 @@ pub fn built_in() -> Vec<Style> {
         }),
         style("low-poly", "Flat faces in plain colours with soft light and shade. For calm, modern and mobile-like games", Environment {
             facets: true, light_bands: 0.0, reflections: 0.15, saturation: 1.15, sun_strength: 3.4, sun_softness: 1.5, bounce: 1.3, occlusion: 1.2,
-            sky_top: Rgb::hex(0x6fb1e8), sky_horizon: Rgb::hex(0xe4f0f4), clouds: 0.0, haze: 1.5, ..drawn.clone()
+            sky_top: Rgb::hex(0x6fb1e8), sky_horizon: Rgb::hex(0xe4f0f4), clouds: 0.35, haze: 1.5, rim_light: 0.25, pattern: 0.7, ..drawn.clone()
         }),
         style("retro-pixel", "Big pixels and few colours with a dot pattern, like a 16-bit console", Environment {
             pixel_size: 5.0, color_levels: 7.0, light_bands: 0.0, texture_detail: 0.5, saturation: 1.3, contrast: 1.1, reflections: 0.2, clouds: 0.4, ..drawn.clone()
         }),
         style("noir", "Black and white film: strong contrast, mist, grain and hard lamps. For crime and mystery", Environment {
-            exposure: 1.7, saturation: 0.0, contrast: 1.35, grain: 0.8, mist_density: 0.04, mist: Rgb::hex(0x2c2c2c), shafts: 2.2, vignette: 1.0, wetness: 0.35,
-            sky_strength: 0.03, sky_top: Rgb::hex(0x30343c), sky_horizon: Rgb::hex(0x8a8e96), sun_strength: 0.25, sun_height: 28.0, clouds: 0.6, ..Default::default()
+            exposure: 2.0, saturation: 0.0, contrast: 1.3, grain: 0.6, mist_density: 0.03, mist: Rgb::hex(0x2c2c2c), shafts: 2.2, vignette: 1.0, wetness: 0.35,
+            sky_strength: 0.03, sky_top: Rgb::hex(0x30343c), sky_horizon: Rgb::hex(0x8a8e96), sun_strength: 0.45, sun_turn: 110.0, sun_height: 28.0, clouds: 0.6, ..Default::default()
         }),
         style("horror", "Sickly, dark and foggy, with little colour and heavy corners", Environment {
-            exposure: 1.7, mist_density: 0.07, mist: Rgb::hex(0x1d2420), saturation: 0.6, contrast: 1.15, occlusion: 2.0, grain: 0.7, vignette: 1.0, lens_fringe: 0.5,
+            exposure: 2.3, mist_density: 0.05, mist: Rgb::hex(0x26302a), saturation: 0.65, sun_strength: 0.12, sun_turn: 60.0, sun_height: 24.0, sun_color: Rgb::hex(0xc8e8d0), clouds: 0.8, weathering: 1.0, wetness: 0.3, contrast: 1.15, occlusion: 2.0, grain: 0.7, vignette: 1.0, lens_fringe: 0.5,
             shadow_tint: Rgb::hex(0xe0f5e6), highlight_tint: Rgb::hex(0xf4ffe4), dust: 1.6, sky_strength: 0.012, sky_top: Rgb::hex(0x3a4a48), sky_horizon: Rgb::hex(0x5c6c64),
             ..Default::default()
         }),

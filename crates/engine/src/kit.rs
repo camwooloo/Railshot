@@ -298,11 +298,13 @@ impl Maker {
         self.leaf_paint(colors[0]);
         self.vary(0.1);
         self.part |= LEAF;
-        self.lump(centre, radius * 0.86, 1, 0.12, false);
+        self.lump(centre, radius * 0.8, 1, 0.12, false);
+        // More and smaller leaves than asked for, in little sprays of three.
+        let (count, leaf) = (count * 2, leaf * 0.72);
         for i in 0..count {
             // Spread evenly over a ball, then shaken.
             let y = 1.0 - 2.0 * (i as f32 + 0.5) / count as f32;
-            let a = i as f32 * 2.399_963 + self.r(-0.3, 0.3);
+            let (y, a) = ((y + self.r(-0.09, 0.09)).clamp(-1.0, 1.0), i as f32 * 2.399_963 + self.r(-0.9, 0.9));
             let r = (1.0 - y * y).sqrt();
             let d = vec3(a.cos() * r, y, a.sin() * r);
             if d.y < -0.75 {
@@ -315,9 +317,13 @@ impl Maker {
             self.vary(0.13);
             self.part |= LEAF;
             let tilt = vec3(self.r(-0.7, 0.7), self.r(-0.5, 0.7), self.r(-0.7, 0.7));
-            let along = (d.any_orthonormal_vector() + tilt).normalize();
+            // Any way around, so that they don't lie in rows, and hanging a little.
+            let (u, v) = d.any_orthonormal_pair();
+            let turn = self.r(0.0, TAU);
+            let along = (u * turn.cos() + v * turn.sin() + d * 0.35 - Vec3::Y * 0.4 + tilt * 0.5).normalize_or(u);
             let s = leaf * self.r(0.7, 1.25);
-            self.leaf(centre + d * radius * out, along, (d + tilt * 0.6).normalize(), s, s * 0.55, d);
+            let up = (d + tilt * 0.6).normalize();
+            self.leaf(centre + d * radius * out, along, up, s, s * 0.5, d);
         }
     }
     /// One leaf, or a tuft of them: a folded blade seen from both sides. `soft` is where its light comes from.

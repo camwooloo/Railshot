@@ -52,7 +52,7 @@ fn sign(m: &mut Maker, w: f32, h: f32, c: u32) {
 }
 
 fn pane(m: &mut Maker, at: Vec3, w: f32, h: f32, lit: f32) {
-    let c = if m.chance(lit) { Some(m.pick(&[0xa87c48, 0xa89068, 0x6a90a8, 0xa86c38])) } else { None };
+    let c = if m.chance(lit) { Some(m.pick(&[0x866038, 0x867250, 0x547488, 0x86542a])) } else { None };
     m.paint(if c.is_some() { Glowing } else { Ceramic }, c.unwrap_or(0x1c2832));
     if c.is_some() {
         m.vary(0.25);
@@ -76,7 +76,7 @@ fn building(m: &mut Maker) {
     }
     m.cube(vec3(0.0, 0.2, d * 0.5 - 0.35), vec3(w - 1.0, 0.45, 0.35));
     let z = d * 0.5 - 0.42;
-    m.paint(Glowing, 0xb08a5a);
+    m.paint(Glowing, 0x5e4629);
     m.block(vec3(-0.9, 1.7, z), vec3(w - 3.6, 2.5, 0.04), 0.0);
     for i in 0..16 {
         // Shelves with goods, as dark and coloured shapes before the light.
@@ -105,15 +105,15 @@ fn building(m: &mut Maker) {
         m.turned(vec3(x, g - 0.65, d * 0.5 + 0.45), Quat::from_rotation_x(0.5), |m| m.block(Vec3::ZERO, vec3(w / 16.5, 0.04, 1.3), 0.0));
     }
     m.at(vec3(-0.6, g + 0.1, d * 0.5 + 0.12), 0.0, |m| sign(m, 5.4, 1.0, c));
-    m.lamp(vec3(-0.6, g - 0.3, d * 0.5 + 1.4), c, 14.0, 11.0);
-    m.lamp(vec3(0.0, 1.8, d * 0.5 + 0.9), 0xffd8a8, 8.0, 8.0);
+    m.lamp(vec3(-0.6, g - 0.3, d * 0.5 + 1.4), c, 9.0, 10.0);
+    m.lamp(vec3(0.0, 1.8, d * 0.5 + 0.9), 0xffd8a8, 5.0, 7.0);
     let side = if m.variant % 2 == 0 { 1.0 } else { -1.0 };
     let c2 = m.pick(&NEON);
     m.at(vec3(side * (w * 0.5 - 0.4), g + 3.4, d * 0.5 + 0.75), -90.0 * side, |m| {
         sign(m, 1.1, 4.2, c2);
         m.at(Vec3::ZERO, 180.0, |m| sign(m, 1.1, 4.2, c2));
     });
-    m.lamp(vec3(side * (w * 0.5 - 0.4), g + 3.2, d * 0.5 + 1.6), c2, 12.0, 12.0);
+    m.lamp(vec3(side * (w * 0.5 - 0.4), g + 3.2, d * 0.5 + 1.6), c2, 7.0, 11.0);
     // Floors above, on all four sides.
     for yaw in [0.0, 90.0, 180.0, 270.0f32] {
         let (ww, dd) = if yaw % 180.0 == 0.0 { (w, d) } else { (d, w) };
@@ -392,7 +392,7 @@ fn street_light(m: &mut Maker) {
     m.cube(vec3(0.0, 6.0, 1.75), vec3(0.3, 0.1, 0.75));
     m.paint(Glowing, 0xffe2b8);
     m.block(vec3(0.0, 5.94, 1.78), vec3(0.22, 0.03, 0.6), 0.0);
-    m.lamp(vec3(0.0, 5.7, 1.78), 0xffdcae, 42.0, 17.0);
+    m.lamp(vec3(0.0, 5.7, 1.78), 0xffdcae, 26.0, 16.0);
 }
 
 fn traffic_light(m: &mut Maker) {
@@ -436,7 +436,7 @@ fn vending(m: &mut Maker) {
     m.cube(vec3(0.0, 0.95, 0.0), vec3(1.0, 1.85, 0.75));
     m.paint(Polymer, 0x1a1c20);
     m.cube(vec3(0.0, 0.03, 0.0), vec3(0.95, 0.08, 0.7));
-    m.paint(Glowing, 0xe8f4ff);
+    m.paint(Glowing, 0x8090a0);
     m.block(vec3(-0.1, 1.22, 0.37), vec3(0.72, 1.1, 0.03), 0.0);
     for i in 0..4 {
         for j in 0..5 {
@@ -500,7 +500,7 @@ fn bus_stop(m: &mut Maker) {
     m.cube(vec3(1.8, 1.2, 0.0), vec3(0.14, 1.95, 1.15));
     let c = m.choose(&NEON);
     for s in [-1.0, 1.0] {
-        m.paint(Glowing, 0xf4f0e8);
+        m.paint(Glowing, 0x9a968c);
         m.block(vec3(1.8 + s * 0.072, 1.2, 0.0), vec3(0.01, 1.8, 1.0), 0.0);
         m.paint(Glowing, c);
         m.block(vec3(1.8 + s * 0.08, 1.45, 0.0), vec3(0.008, 0.9, 0.8), 0.0);

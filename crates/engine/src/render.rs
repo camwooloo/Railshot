@@ -36,6 +36,8 @@ const SUN_MAPS: usize = 3;
 const SUN_NEAR: [f32; 2] = [9.0, 36.0];
 const BLOOM_LEVELS: usize = 5;
 pub const MAX_LIGHTS: usize = 32;
+/// The space around all lamps is cut into this many cells. Each cell knows which lamps reach it.
+const NEAR_CELLS: glam::UVec3 = glam::UVec3::new(32, 8, 32);
 const MAX_GLOWS: usize = 8;
 pub const MAX_ELEMENTS: usize = 16;
 const PARTICLES: u32 = 1500;
@@ -151,6 +153,8 @@ struct Variant {
 
 struct ScenePipelines {
     variant: Variant,
+    /// Depth only, drawn before, so that the costly light is only worked out for what is in front.
+    first: wgpu::RenderPipeline,
     solid: Solid,
     sky: wgpu::RenderPipeline,
 }
@@ -267,6 +271,16 @@ struct Draws<'a> {
 }
 
 impl Draws<'_> {
+    /// Only how far away things are, without those that have parts cut away.
+    fn draw_depth(&self, pass: &mut wgpu::RenderPass, pipeline: &wgpu::RenderPipeline) {
+        pass.set_vertex_buffer(0, self.vertices.slice(..));
+        pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+        pass.set_bind_group(3, &self.no_skin.group, &[]);
+        pass.set_pipeline(pipeline);
+        for b in self.batches.iter().filter(|b| b.skin.and_then(|i| self.skins.get(i)).is_none_or(|s| !s.cutout)) {
+            pass.draw_indexed(b.range.clone(), b.base, b.instances.clone());
+        }
+    }
     /// Shadows and the first pass need `pictures` only for what is cut away.
     fn draw(&self, pass: &mut wgpu::RenderPass, pipelines: &Solid, pictures: bool) {
         pass.set_vertex_buffer(0, self.vertices.slice(..));
@@ -342,6 +356,8 @@ struct FrameData {
     grid_min: [f32; 4],
     grid_size: [f32; 4],
     cube_at: [f32; 4],
+    near_min: [f32; 4],
+    near_size: [f32; 4],
     shadow_proj: [[[f32; 4]; 4]; MAX_SHADOWS],
     shadow_info: [[f32; 4]; MAX_SHADOWS],
     lights: [GpuLight; MAX_LIGHTS],
@@ -374,6 +390,7 @@ struct PostData {
     paint: f32,
     fringe: f32,
     size: [f32; 4],
+    adapt: [f32; 4],
 }
 
 #[repr(C)]
@@ -576,6 +593,7 @@ pub struct Renderer {
     eyes: wgpu::Buffer,
     frame_layout: wgpu::BindGroupLayout,
     frame_group: wgpu::BindGroup,
+    near_lights: wgpu::Buffer,
     material_layout: wgpu::BindGroupLayout,
     material_views: (wgpu::TextureView, wgpu::TextureView),
     material_group: wgpu::BindGroup,
@@ -791,6 +809,11 @@ fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module:
     let topology = wgpu::PrimitiveTopology::TriangleList;
     ScenePipelines {
         variant,
+        first: pipeline(device, PipelineInfo {
+            label: "scene depth", layout, module, vs: "vs_depth", fs: Some("fs_nothing"), buffers: &[Some(VERTICES)],
+            targets: &[Some(wgpu::ColorTargetState { format: target[0].as_ref().map_or(HDR, |t| t.format), blend: None, write_mask: wgpu::ColorWrites::empty() })],
+            depth: Some(depth(true)), samples, topology, constants: &[], cull: Some(wgpu::Face::Back), front: wgpu::FrontFace::Ccw,
+        }),
         // Cube pictures are mirrored, and probes need to see the backs of things to know that they are inside one.
         solid: solid(&constants, (!capture).then_some(wgpu::Face::Back), |_, constants, cull| pipeline(device, PipelineInfo {
             label: "scene", layout, module, vs: "vs", fs: Some("fs"), buffers: &[Some(VERTICES)], targets: &target, depth: Some(depth(true)),
@@ -859,6 +882,31 @@ pub fn buffer_entry(binding: u32, vis: wgpu::ShaderStages, ty: wgpu::BufferBindi
         ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None },
         count: None,
     }
+}
+
+/// Which lamps reach each cell of the space around them, one bit for each lamp. Returns the lowest corner and the size of a cell too.
+fn lamps_by_place(lights: &[LightItem]) -> (Vec3, Vec3, Vec<u32>) {
+    let n = NEAR_CELLS;
+    let mut cells = vec![0u32; n.element_product() as usize];
+    let low = lights.iter().map(|l| l.pos - l.range).reduce(Vec3::min).unwrap_or(Vec3::ZERO);
+    let high = lights.iter().map(|l| l.pos + l.range).reduce(Vec3::max).unwrap_or(Vec3::ONE);
+    let size = ((high - low) / n.as_vec3()).max(Vec3::splat(0.01));
+    for (i, l) in lights.iter().enumerate() {
+        let cell = |p: Vec3| ((p - low) / size).floor().as_ivec3().clamp(glam::IVec3::ZERO, n.as_ivec3() - 1).as_uvec3();
+        let (a, b) = (cell(l.pos - l.range), cell(l.pos + l.range));
+        for z in a.z..=b.z {
+            for y in a.y..=b.y {
+                for x in a.x..=b.x {
+                    let corner = low + glam::UVec3::new(x, y, z).as_vec3() * size;
+                    let nearest = l.pos.clamp(corner, corner + size);
+                    if nearest.distance_squared(l.pos) <= l.range * l.range {
+                        cells[(x + n.x * (y + n.y * z)) as usize] |= 1 << i;
+                    }
+                }
+            }
+        }
+    }
+    (low, size, cells)
 }
 
 impl Renderer {
@@ -953,9 +1001,16 @@ impl Renderer {
                     count: None,
                 },
                 buffer_entry(3, S::VERTEX, wgpu::BufferBindingType::Storage { read_only: true }),
+                buffer_entry(4, S::FRAGMENT, wgpu::BufferBindingType::Storage { read_only: true }),
             ],
         });
-        let frame_group = Self::frame_group(&device, &frame_layout, &frame_buffer, &instances, &eyes, &old_instances);
+        let near_lights = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("lamps by place"),
+            size: (NEAR_CELLS.element_product() * 4) as u64,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let frame_group = Self::frame_group(&device, &frame_layout, [&frame_buffer, &instances, &eyes, &old_instances, &near_lights]);
 
         let painter = Painter::new(&device);
         let material_views = painter.bake(&device, &queue);
@@ -1027,13 +1082,14 @@ impl Renderer {
             color: blank_color,
             depth: blank_depth,
         };
+        let in_both = |e| wgpu::BindGroupLayoutEntry { visibility: S::VERTEX_FRAGMENT, ..e };
         let post_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("post"),
             entries: &[
                 tex_entry(0, wgpu::TextureViewDimension::D2),
-                sampler_entry(1, wgpu::SamplerBindingType::Filtering),
-                tex_entry(2, wgpu::TextureViewDimension::D2),
-                buffer_entry(3, S::FRAGMENT, wgpu::BufferBindingType::Uniform),
+                in_both(sampler_entry(1, wgpu::SamplerBindingType::Filtering)),
+                in_both(tex_entry(2, wgpu::TextureViewDimension::D2)),
+                buffer_entry(3, S::VERTEX_FRAGMENT, wgpu::BufferBindingType::Uniform),
                 depth_entry(4, wgpu::TextureViewDimension::D2),
                 tex_entry(5, wgpu::TextureViewDimension::D2),
             ],
@@ -1123,7 +1179,7 @@ impl Renderer {
             samples, topology: TriangleStrip, cull: None, front: ccw, constants: &[],
         }));
         let post = |label, fs, targets| pipeline(&device, PipelineInfo {
-            label, layout: &post_only, module: &post_shader, vs: "vs", fs: Some(fs),
+            label, layout: &post_only, module: &post_shader, vs: if label == "final" { "vs_final" } else { "vs" }, fs: Some(fs),
             buffers: &[], targets, depth: None, samples: 1, topology: TriangleList, cull: None, front: ccw, constants: &[],
         });
         let bright_pipeline = post("bright", "fs_bright", &hdr);
@@ -1179,7 +1235,7 @@ impl Renderer {
             shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
             old_instances, placed: vec![], moved: false, move_pipelines, upscale_layout, upscale_buffer, upscale_pipeline, lines_pipeline, fresh: true,
             last_eye: Vec3::ZERO,
-            frame_buffer, eyes, frame_layout, frame_group, material_layout, material_views, material_group, surface_sampler, compare, linear,
+            frame_buffer, eyes, frame_layout, frame_group, near_lights, material_layout, material_views, material_group, surface_sampler, compare, linear,
             screen_layout, effect_layout, blank, post_buffer, post_layout,
             scene_shader, scene_layout, scenes: vec![], capture, particle_pipelines, shadow_pipelines, pre_pipelines, effects,
             bright_pipeline, down_pipeline, up_pipeline, focus_pipeline, paint_pipeline, final_pipeline,
@@ -1379,7 +1435,7 @@ impl Renderer {
         })
     }
 
-    fn frame_group(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, frame: &wgpu::Buffer, instances: &wgpu::Buffer, eyes: &wgpu::Buffer, old: &wgpu::Buffer) -> wgpu::BindGroup {
+    fn frame_group(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, [frame, instances, eyes, old, near]: [&wgpu::Buffer; 5]) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("frame"),
             layout,
@@ -1395,6 +1451,7 @@ impl Renderer {
                     }),
                 },
                 wgpu::BindGroupEntry { binding: 3, resource: old.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 4, resource: near.as_entire_binding() },
             ],
         })
     }
@@ -1612,7 +1669,7 @@ impl Renderer {
             self.instance_capacity = all.len().next_power_of_two();
             self.instances = Self::instance_buffer(&self.device, self.instance_capacity);
             self.old_instances = Self::instance_buffer(&self.device, self.instance_capacity);
-            self.frame_group = Self::frame_group(&self.device, &self.frame_layout, &self.frame_buffer, &self.instances, &self.eyes, &self.old_instances);
+            self.frame_group = Self::frame_group(&self.device, &self.frame_layout, [&self.frame_buffer, &self.instances, &self.eyes, &self.old_instances, &self.near_lights]);
         }
         if !all.is_empty() {
             self.queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&all));
@@ -1728,6 +1785,10 @@ impl Renderer {
             }
         }
         self.data.misc[1] = self.lights.len() as f32;
+        let (low, size, cells) = lamps_by_place(&self.lights);
+        self.data.near_min = low.extend(0.0).to_array();
+        self.data.near_size = size.extend(0.0).to_array();
+        self.queue.write_buffer(&self.near_lights, 0, bytemuck::cast_slice(&cells));
         self.data.misc[3] = self.options.quality.shadow_size() as f32;
         if self.shadow_layers.len() < self.shadows.len() || self.shadow_layers.is_empty() {
             self.connect(self.shadows.len());
@@ -1882,6 +1943,7 @@ impl Renderer {
                 w as f32, h as f32, if self.needs.upscale == Upscale::Off { 0.0 } else { 0.08 },
                 (self.needs.pre && self.needs.upscale == Upscale::Off) as u32 as f32,
             ],
+            adapt: [e.adapt, 0.0, 0.0, 0.0],
         }
     }
 
@@ -2237,6 +2299,10 @@ impl Renderer {
         pass.set_bind_group(0, &self.frame_group, &[0]);
         pass.set_bind_group(1, &self.material_group, &[]);
         pass.set_bind_group(2, &t.screen_group, &[]);
+        // Drawing everything twice only pays off where light costs a lot.
+        if self.lights.len() + self.batches.len() / 8 > 9 {
+            self.draws().draw_depth(&mut pass, &scene.first);
+        }
         self.draws().draw(&mut pass, &scene.solid, true);
         pass.set_pipeline(&scene.sky);
         pass.draw(0..3, 0..1);

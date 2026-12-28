@@ -322,19 +322,21 @@ fn bands(x: f32, blur: f32) -> f32 {
     let age = frame.room_min.w;
     if (age > 0.0 && mat_id != 11u && mat_id != 9u) {
         let w = v.world;
-        let broad = noise2(w.xz * 0.45 + w.y * 0.37) * 0.6 + noise2(w.xz * 1.7 - w.y * 1.3) * 0.4;
+        let small = noise2(w.xz * 1.7 - w.y * 1.3);
+        let wide = noise2(w.xz * 0.45 + w.y * 0.37);
+        let broad = wide * 0.6 + small * 0.4;
         let soft_k = age * (0.35 + 0.65 * detail) * (1.0 - 0.6 * mat.y);
         albedo *= 1.0 + (broad - 0.5) * 0.55 * soft_k;
-        albedo *= mix(vec3(1.0), mix(vec3(0.95, 0.99, 1.06), vec3(1.06, 1.0, 0.92), noise2(w.zx * 0.23 + w.y * 0.2 + 9.0)), soft_k);
+        albedo *= mix(vec3(1.0), mix(vec3(0.95, 0.99, 1.06), vec3(1.06, 1.0, 0.92), smoothstep(0.15, 0.85, 1.0 - wide)), soft_k);
         let up = abs(ng.y);
         if (up < 0.5) {
             let along = dot(w, vec3(ng.z, 0.0, -ng.x));
-            let run = smoothstep(0.55, 0.95, noise2(vec2(along * 5.0, w.y * 0.35)) * 0.7 + noise2(vec2(along * 13.0, w.y * 0.6)) * 0.3 + 0.12);
+            let run = smoothstep(0.55, 0.95, noise2(vec2(along * 6.0, w.y * 0.4)) * 0.75 + small * 0.25 + 0.12);
             let foot = v.local.y + o.scale_glow.y * 0.5;
             let dirt = smoothstep(1.1, 0.0, foot + broad * 0.7 - 0.35) * smoothstep(0.6, 2.0, o.scale_glow.y);
             albedo *= 1.0 - soft_k * (run * 0.28 + dirt * 0.42);
         } else if (ng.y > 0.5 && frame.sky_top.w > 0.5 && mat.y < 0.5 && mat_id != 15u && !PICTURES) {
-            let moss = smoothstep(0.62, 0.85, noise2(w.xz * 0.33 + 40.0) * 0.75 + noise2(w.xz * 2.3) * 0.2 + (1.0 - b.w) * 0.22);
+            let moss = smoothstep(0.62, 0.85, noise2(w.xz * 0.33 + 40.0) * 0.75 + small * 0.2 + (1.0 - b.w) * 0.22);
             albedo = mix(albedo, vec3(0.055, 0.082, 0.022) * (0.6 + broad), moss * soft_k * 0.55);
         }
     }
@@ -420,8 +422,14 @@ fn bands(x: f32, blur: f32) -> f32 {
 
     var c = vec3(0.0);
     let count = u32(frame.misc.y);
-    let sun = select(0u, 1u, frame.sun_dir.w > 0.5);
-    for (var i = 0u; i < count + sun; i++) {
+    var left = lamps_near(v.world);
+    var more = frame.sun_dir.w > 0.5;
+    loop {
+        // The lamps that reach this place, then the sun.
+        var i = count;
+        if (left != 0u) { i = firstTrailingBit(left); left &= left - 1u; }
+        else if (more) { more = false; }
+        else { break; }
         var dir: vec3<f32>; var color: vec3<f32>; var power = 1.0;
         var l: Light;
         if (i == count) {
@@ -440,7 +448,9 @@ fn bands(x: f32, blur: f32) -> f32 {
             power = window * window / (dist2 + 0.05);
             if (l.color_kind.w > 0.5) { power *= smoothstep(l.dir_cos.w, l.extra.x, dot(-dir, l.dir_cos.xyz)); }
         }
-        let nl = dot(n, dir);
+        var nl = dot(n, dir);
+        // Leaves let light through, and glow when the sun is behind them.
+        if (leaf) { nl = max((nl + 0.45) / 1.45, 0.0) * 0.85 + 0.55 * pow(saturate(-dot(view, dir)), 3.0); }
         if (nl <= 0.0 || power <= 0.0) { continue; }
         var lit = nl;
         var shade: f32;
@@ -485,7 +495,8 @@ fn bands(x: f32, blur: f32) -> f32 {
     }
     occl = mix(1.0, occl, min(frame.effects.x, 1.0));
     if (frame.effects.x > 1.0) { occl = pow(occl, frame.effects.x); }
-    let around = bounced(v.world, n, view) * frame.effects.y + frame.ambient.rgb * (0.6 + 0.4 * n.y);
+    // More than is real may be seen, but must not be passed on, or it would grow without end.
+    let around = bounced(v.world, n, view) * select(frame.effects.y, min(frame.effects.y, 1.0) * 0.9, CAPTURE) + frame.ambient.rgb * (0.6 + 0.4 * n.y);
     // Light corners of coloured things pass more light on.
     let open = max(vec3(occl), ((occl * (2.0404 * albedo - 0.3324) - (4.7951 * albedo - 0.6417)) * occl + (2.7552 * albedo + 0.6903)) * occl);
     c += around * albedo * (1.0 - metal) * open;
@@ -519,8 +530,8 @@ fn bands(x: f32, blur: f32) -> f32 {
     // The element: deep at the edge, mid in the body, hot only in the thinnest line.
     c += ember(a.w, o, v.world);
     // Seen from behind, a probe is inside something and must not be used.
-    if (CAPTURE) { return vec4(c, select(0.0, 1.0, front || CUTOUT)); }
-    return vec4(air(c, v.world, view, dist, pixel), 1.0);
+    if (CAPTURE) { return vec4(min(c, vec3(500.0)), select(0.0, 1.0, front || CUTOUT)); }
+    return vec4(min(air(c, v.world, view, dist, pixel), vec3(5000.0)), 1.0);
 }
 
 fn ember(strength: f32, o: Instance, world: vec3<f32>) -> vec3<f32> {
@@ -592,6 +603,8 @@ fn lamp_glow(l: Light, view: vec3<f32>, dist: f32) -> vec3<f32> {
     }
     return l.color_kind.rgb * g;
 }
+
+@fragment fn fs_nothing() {}
 
 // Shadow maps and the first pass: position only.
 @vertex fn vs_depth(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>) -> @invariant @builtin(position) vec4<f32> {
