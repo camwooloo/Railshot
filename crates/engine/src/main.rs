@@ -31,6 +31,7 @@ railshot [options]
   --vsync             follow the screen instead of running free
   --backend NAME      vulkan (default) or dx12
   --quality LEVEL     low, medium, high (default) or ultra
+  --upscale MODE      off (default), native, quality, balanced or performance: draw smaller and scale up
   --msaa N            smoothing of edges: 1 or 4 (default)
   --latency N         frames that may wait in line: 1 to 3, 2 is the default
   --bench SECONDS     fly a fixed route, save a report and close
@@ -90,6 +91,10 @@ fn args() -> Result<Args, String> {
             "--quality" => {
                 let v = value()?;
                 a.render.quality = render::Quality::parse(&v).ok_or(format!("'{v}' is not low, medium, high or ultra"))?;
+            }
+            "--upscale" => {
+                let v = value()?;
+                a.render.upscale = render::Upscale::parse(&v).ok_or(format!("'{v}' is not off, native, quality, balanced or performance"))?;
             }
             "--msaa" => a.render.msaa = if number(value()?)? > 1 { 4 } else { 1 },
             "--latency" => a.render.latency = number(value()?)?.clamp(1, 3),

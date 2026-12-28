@@ -23,6 +23,7 @@ struct Frame {
     effects: vec4<f32>,      // x: occlusion, y: bounced light, z: reflections, w: light shafts
     weather: vec4<f32>,      // x: wetness, y: rain, z: snow, w: haze
     screen: vec4<f32>,       // size in pixels, and one divided by it
+    shift: vec4<f32>,        // xy: how far this frame is shifted, in units of clip space, z: how much sharper pictures on surfaces are
     grid_min: vec4<f32>,     // w: 1 when bounced light is ready
     grid_size: vec4<f32>,    // w: distance between two probes
     cube_at: vec4<f32>,      // where the reflections were captured, w: smallest level of the cube

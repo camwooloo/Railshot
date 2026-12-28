@@ -35,6 +35,9 @@ override CAPTURE: bool = false;
 override PICTURES: bool = false;
 override CUTOUT: bool = false;
 
+/// Where everything was in the frame before.
+@group(0) @binding(3) var<storage, read> before_now: array<Instance>;
+
 struct V {
     @invariant @builtin(position) clip: vec4<f32>,
     @location(0) world: vec3<f32>,
@@ -252,9 +255,9 @@ fn bands(x: f32, blur: f32) -> f32 {
     let detail = frame.shading.y;
     var shine = vec3(0.0);
     if (PICTURES) {
-        a = textureSample(skin_color, skin_samp, v.uv);
-        b = textureSample(skin_fine, skin_samp, v.uv);
-        let extra = textureSample(skin_extra, skin_samp, v.uv);
+        a = textureSampleBias(skin_color, skin_samp, v.uv, frame.shift.z);
+        b = textureSampleBias(skin_fine, skin_samp, v.uv, frame.shift.z);
+        let extra = textureSampleBias(skin_extra, skin_samp, v.uv, frame.shift.z);
         if (CUTOUT) { cut(a.w, v.uv, dpdx(v.uv), dpdy(v.uv)); }
         a.w = 0.0;
         mat = vec4(skin.tile, extra.w, 0.0, skin.normal_strength);
@@ -264,8 +267,8 @@ fn bands(x: f32, blur: f32) -> f32 {
             b = mix(vec4(0.5, 0.5, 0.6, 1.0), b, detail);
         }
     } else {
-        a = textureSample(tex_a, samp, v.uv, mat_id);
-        b = textureSample(tex_b, samp, v.uv, mat_id);
+        a = textureSampleBias(tex_a, samp, v.uv, mat_id, frame.shift.z);
+        b = textureSampleBias(tex_b, samp, v.uv, mat_id, frame.shift.z);
     }
     if (!PICTURES && detail < 0.999) {
         let plain = textureSampleLevel(tex_a, samp, v.uv, mat_id, 12.0);
@@ -544,11 +547,14 @@ fn lamp_glow(l: Light, view: vec3<f32>, dist: f32) -> vec3<f32> {
 
 // First pass for effects that need to know the picture: direction of surfaces, and which object it is.
 struct N { @invariant @builtin(position) clip: vec4<f32>, @location(0) normal: vec3<f32>, @location(1) @interpolate(flat) id: u32 };
-@vertex fn vs_pre(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(4) part: u32) -> N {
+fn plain_vertex(i: u32, pos: vec3<f32>, normal: vec3<f32>, part: u32) -> N {
     let o = instances[i];
     let s = o.scale_glow.xyz;
     let world = o.pos.xyz + rotate(o.rot, pos * s);
     return N(eye.view_proj * vec4(world, 1.0), rotate(o.rot, normalize(normal / s)), (i * 73u + (part & 0xffffffu) % 251u) % 255u + 1u);
+}
+@vertex fn vs_pre(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(4) part: u32) -> N {
+    return plain_vertex(i, pos, normal, part);
 }
 @fragment fn fs_pre(v: N) -> @location(0) vec4<f32> {
     return vec4(normalize(v.normal) * 0.5 + 0.5, f32(v.id) / 255.0);
@@ -573,6 +579,36 @@ fn cut_vertex(i: u32, pos: vec3<f32>, normal: vec3<f32>, tangent: vec3<f32>, uv:
     return vec4(normalize(v.normal) * select(-0.5, 0.5, front) + 0.5, f32(v.id) / 255.0);
 }
 
+// The first pass when earlier pictures are used too: it also tells how far each pixel has moved.
+struct M {
+    @invariant @builtin(position) clip: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) normal: vec3<f32>, @location(2) @interpolate(flat) id: u32,
+    @location(3) old: vec3<f32>,
+};
+struct Moved { @location(0) normal: vec4<f32>, @location(1) by: vec2<f32> };
+fn old_place(i: u32, pos: vec3<f32>) -> vec3<f32> {
+    let o = before_now[i];
+    return (frame.prev_view_proj * vec4(o.pos.xyz + rotate(o.rot, pos * o.scale_glow.xyz), 1.0)).xyw;
+}
+fn moved(v: M, normal: vec3<f32>) -> Moved {
+    let here = v.clip.xy * frame.screen.zw - vec2(frame.shift.x, -frame.shift.y) * 0.5;
+    let old = vec2(v.old.x, -v.old.y) / v.old.z * 0.5 + 0.5;
+    return Moved(vec4(normal * 0.5 + 0.5, f32(v.id) / 255.0), old - here);
+}
+@vertex fn vs_move(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(4) part: u32) -> M {
+    let n = plain_vertex(i, pos, normal, part);
+    return M(n.clip, vec2(0.0), n.normal, n.id, old_place(i, pos));
+}
+@fragment fn fs_move(v: M) -> Moved { return moved(v, normalize(v.normal)); }
+@vertex fn vs_move_cut(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
+    @location(2) tangent: vec3<f32>, @location(3) uv: vec2<f32>, @location(4) part: u32) -> M {
+    let c = cut_vertex(i, pos, normal, tangent, uv, part);
+    return M(c.clip, c.uv, c.normal, c.id, old_place(i, pos));
+}
+@fragment fn fs_move_cut(v: M, @builtin(front_facing) front: bool) -> Moved {
+    cut(textureSampleBias(skin_color, skin_samp, v.uv, frame.shift.z).w, v.uv, dpdx(v.uv), dpdy(v.uv));
+    return moved(v, normalize(v.normal) * select(-1.0, 1.0, front));
+}
+
 // The sky behind everything.
 struct S { @builtin(position) clip: vec4<f32>, @location(0) at: vec2<f32> };
 @vertex fn vs_sky(@builtin(vertex_index) i: u32) -> S {
@@ -581,7 +617,8 @@ struct S { @builtin(position) clip: vec4<f32>, @location(0) at: vec2<f32> };
 }
 @fragment fn fs_sky(s: S) -> @location(0) vec4<f32> {
     let forward = cross(frame.up.xyz, frame.right.xyz);
-    let dir = normalize(forward + frame.right.xyz * s.at.x * frame.right.w + frame.up.xyz * s.at.y * frame.up.w);
+    let at = s.at - frame.shift.xy;
+    let dir = normalize(forward + frame.right.xyz * at.x * frame.right.w + frame.up.xyz * at.y * frame.up.w);
     var c = sky(dir, true);
     if (SHAFTS) {
         let m = textureSampleLevel(shafts_tex, soft, s.clip.xy * frame.screen.zw, 0.0);

@@ -16,7 +16,7 @@ use crate::scene::{Environment, LightKind, Material, Rgb};
 use crate::surface::Surface;
 use crate::surround::Surround;
 use bytemuck::{Pod, Zeroable};
-use glam::{Mat4, Quat, Vec3};
+use glam::{Mat4, Quat, Vec2, Vec3};
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::sync::{Arc, mpsc};
@@ -92,6 +92,48 @@ impl Quality {
     }
 }
 
+/// Draw the scene smaller and make a large picture out of several frames. Works on every graphics card.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Upscale {
+    /// Every pixel is drawn, and edges are smoothed within the frame.
+    #[default]
+    Off,
+    /// Drawn at full size, and smoothed over several frames.
+    Native,
+    Quality,
+    Balanced,
+    Performance,
+}
+
+impl Upscale {
+    pub const ALL: [Upscale; 5] = [Upscale::Off, Upscale::Native, Upscale::Quality, Upscale::Balanced, Upscale::Performance];
+    pub fn label(self) -> &'static str {
+        ["Off", "Native", "Quality", "Balanced", "Performance"][self as usize]
+    }
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|u| u.label().eq_ignore_ascii_case(text))
+    }
+    /// Part of the width and height that is drawn.
+    pub fn scale(self) -> f32 {
+        [1.0, 1.0, 1.0 / 1.5, 0.58, 0.5][self as usize]
+    }
+}
+
+/// Points spread evenly over a pixel (Halton), from -0.5 to 0.5.
+fn spread(i: u32) -> Vec2 {
+    let halton = |base: u32| {
+        let (mut f, mut r, mut n) = (1.0, 0.0, i + 1);
+        while n > 0 {
+            f /= base as f32;
+            r += f * (n % base) as f32;
+            n /= base;
+        }
+        r - 0.5
+    };
+    Vec2::new(halton(2), halton(3))
+}
+
 /// Which parts of the scene shader are switched on.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
 struct Variant {
@@ -100,6 +142,7 @@ struct Variant {
     mirror: i32,
     taps: i32,
     soft: bool,
+    samples: u32,
 }
 
 struct ScenePipelines {
@@ -131,6 +174,7 @@ pub struct Options {
     pub vsync: bool,
     pub latency: u32,
     pub quality: Quality,
+    pub upscale: Upscale,
 }
 
 impl Default for Options {
@@ -141,6 +185,7 @@ impl Default for Options {
             vsync: false,
             latency: 2,
             quality: Quality::High,
+            upscale: Upscale::Off,
         }
     }
 }
@@ -269,6 +314,7 @@ struct FrameData {
     effects: [f32; 4],
     weather: [f32; 4],
     screen: [f32; 4],
+    shift: [f32; 4],
     grid_min: [f32; 4],
     grid_size: [f32; 4],
     cube_at: [f32; 4],
@@ -304,6 +350,17 @@ struct PostData {
     paint: f32,
     fringe: f32,
     size: [f32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct UpscaleData {
+    reproject: [[f32; 4]; 4],
+    small: [f32; 4],
+    large: [f32; 4],
+    jitter: [f32; 2],
+    exposure: f32,
+    fresh: f32,
 }
 
 /// One view of the scene: its matrix and where it is taken from.
@@ -364,11 +421,25 @@ struct Targets {
     history: Option<wgpu::Texture>,
     focus: Option<(wgpu::TextureView, wgpu::BindGroup)>,
     paint: Option<(wgpu::TextureView, wgpu::BindGroup)>,
+    large: Option<Large>,
+    /// Size of the scene as it is drawn, which upscaling makes smaller than the picture.
+    drawn: (u32, u32),
 }
 
 struct Pre {
     depth: wgpu::TextureView,
     normal: wgpu::TextureView,
+    motion: Option<wgpu::TextureView>,
+}
+
+/// The picture that upscaling builds, and the one from the frame before.
+struct Large {
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+    past: wgpu::Texture,
+    group: wgpu::BindGroup,
+    /// For drawing lines on the small picture.
+    lines: wgpu::BindGroup,
 }
 
 /// What has to exist for this style at this quality.
@@ -378,6 +449,7 @@ struct Needs {
     pre: bool,
     focus: bool,
     paint: bool,
+    upscale: Upscale,
 }
 
 /// Average graphics card time in milliseconds for each part of a frame.
@@ -466,6 +538,10 @@ pub struct Renderer {
     painter: Painter,
     instances: wgpu::Buffer,
     instance_capacity: usize,
+    /// The same list as the last frame saw it, and what it has to become.
+    old_instances: wgpu::Buffer,
+    placed: Vec<GpuInstance>,
+    moved: bool,
     batches: Vec<Batch>,
     frame_buffer: wgpu::Buffer,
     eyes: wgpu::Buffer,
@@ -488,9 +564,18 @@ pub struct Renderer {
     scene_layout: wgpu::PipelineLayout,
     scenes: Vec<ScenePipelines>,
     capture: ScenePipelines,
-    particle_pipeline: wgpu::RenderPipeline,
+    /// Smoothed within the frame, and over several.
+    particle_pipelines: [wgpu::RenderPipeline; 2],
     shadow_pipelines: Solid,
     pre_pipelines: Solid,
+    move_pipelines: Solid,
+    upscale_layout: wgpu::BindGroupLayout,
+    upscale_buffer: wgpu::Buffer,
+    upscale_pipeline: wgpu::RenderPipeline,
+    lines_pipeline: wgpu::RenderPipeline,
+    /// There is no earlier picture that fits.
+    fresh: bool,
+    last_eye: Vec3,
     effects: Effects,
     bright_pipeline: wgpu::RenderPipeline,
     down_pipeline: wgpu::RenderPipeline,
@@ -609,6 +694,8 @@ struct Effects {
 const OCCLUSION: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 const SHAFTS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const NORMALS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+const MOTION: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
+const LARGE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 impl Effects {
     fn pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule, quality: Quality) -> [[wgpu::RenderPipeline; 2]; 2] {
@@ -648,7 +735,7 @@ fn solid(constants: &[(&'static str, f64)], cull: Option<wgpu::Face>, make: impl
 }
 
 /// The scene's pipelines are made the first time a style asks for them.
-fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule, variant: Variant, samples: u32, capture: bool) -> ScenePipelines {
+fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule, variant: Variant, capture: bool) -> ScenePipelines {
     let on = |b: bool| b as u32 as f64;
     let constants = [
         ("OCCLUSION", on(variant.occlusion)),
@@ -666,7 +753,7 @@ fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module:
         stencil: Default::default(),
         bias: Default::default(),
     };
-    let samples = if capture { 1 } else { samples };
+    let samples = variant.samples;
     let topology = wgpu::PrimitiveTopology::TriangleList;
     ScenePipelines {
         variant,
@@ -797,6 +884,8 @@ impl Renderer {
         let eyes = uniform("eyes", (FIRST_PROBE_EYE + crate::surround::EYES) as u64 * EYE_STRIDE);
         let instance_capacity = 256;
         let instances = Self::instance_buffer(&device, instance_capacity);
+        let old_instances = Self::instance_buffer(&device, instance_capacity);
+        let upscale_buffer = uniform("upscale", size_of::<UpscaleData>() as u64);
 
         use wgpu::ShaderStages as S;
         let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -814,9 +903,10 @@ impl Renderer {
                     },
                     count: None,
                 },
+                buffer_entry(3, S::VERTEX, wgpu::BufferBindingType::Storage { read_only: true }),
             ],
         });
-        let frame_group = Self::frame_group(&device, &frame_layout, &frame_buffer, &instances, &eyes);
+        let frame_group = Self::frame_group(&device, &frame_layout, &frame_buffer, &instances, &eyes, &old_instances);
 
         let painter = Painter::new(&device);
         let material_views = painter.bake(&device, &queue);
@@ -924,7 +1014,6 @@ impl Renderer {
             stencil: Default::default(),
             bias,
         };
-        let samples = options.msaa;
         let hdr = [Some(wgpu::ColorTargetState::from(HDR))];
         let add = [Some(wgpu::ColorTargetState {
             format: HDR,
@@ -941,7 +1030,7 @@ impl Renderer {
         let out = [Some(wgpu::ColorTargetState::from(format))];
         use wgpu::PrimitiveTopology::{TriangleList, TriangleStrip};
         let ccw = wgpu::FrontFace::Ccw;
-        let capture = scene_pipelines(&device, &scene_layout, &scene_shader, Variant { taps: 4, ..Default::default() }, 1, true);
+        let capture = scene_pipelines(&device, &scene_layout, &scene_shader, Variant { taps: 4, samples: 1, ..Default::default() }, true);
         let effects_shader = shader(&device, "effects", &[common, include_str!("shaders/effects.wgsl")].concat());
         let [occlusion, shafts] = Effects::pipelines(&device, &effects_only, &effects_shader, options.quality);
         let effects = Effects { layout: effects_only, module: effects_shader, occlusion, shafts };
@@ -953,6 +1042,23 @@ impl Renderer {
             depth: Some(depth(true, wgpu::CompareFunction::GreaterEqual, Default::default())),
             samples: 1, topology: TriangleList, cull, front: ccw, constants: &[],
         }));
+        let move_pipelines = solid(&[], back, |kind, _, cull| pipeline(&device, PipelineInfo {
+            label: "first pass with motion", layout: if kind == 2 { &cut_only } else { &frame_only }, module: &scene_shader,
+            vs: if kind == 2 { "vs_move_cut" } else { "vs_move" }, fs: Some(if kind == 2 { "fs_move_cut" } else { "fs_move" }),
+            buffers: &[Some(VERTICES)], targets: &[Some(NORMALS.into()), Some(MOTION.into())],
+            depth: Some(depth(true, wgpu::CompareFunction::GreaterEqual, Default::default())),
+            samples: 1, topology: TriangleList, cull, front: ccw, constants: &[],
+        }));
+        let upscale_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("upscale"),
+            entries: &[tex_entry(0, float), depth_entry(1, float), tex_entry(2, float), tex_entry(3, float),
+                sampler_entry(4, wgpu::SamplerBindingType::Filtering), buffer_entry(5, S::FRAGMENT, wgpu::BufferBindingType::Uniform)],
+        });
+        let upscale_shader = shader(&device, "upscale", include_str!("shaders/upscale.wgsl"));
+        let upscale_pipeline = pipeline(&device, PipelineInfo {
+            label: "upscale", layout: &layout(&[Some(&upscale_layout)]), module: &upscale_shader, vs: "vs", fs: Some("fs"),
+            buffers: &[], targets: &[Some(LARGE.into())], depth: None, samples: 1, topology: TriangleList, cull: None, front: ccw, constants: &[],
+        });
         let shadow_pipelines = solid(&[], back, |kind, _, cull| pipeline(&device, PipelineInfo {
             label: "shadow", layout: if kind == 2 { &cut_only } else { &frame_only }, module: &scene_shader,
             vs: if kind == 2 { "vs_depth_cut" } else { "vs_depth" }, fs: (kind == 2).then_some("fs_depth_cut"),
@@ -961,12 +1067,12 @@ impl Renderer {
                 wgpu::DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.0 })),
             samples: 1, topology: TriangleList, cull, front: ccw, constants: &[],
         }));
-        let particle_pipeline = pipeline(&device, PipelineInfo {
+        let particle_pipelines = [options.msaa, 1].map(|samples| pipeline(&device, PipelineInfo {
             label: "particles", layout: &frame_only, module: &particle_shader, vs: "vs", fs: Some("fs"),
             buffers: &[], targets: &add,
             depth: Some(depth(false, wgpu::CompareFunction::GreaterEqual, Default::default())),
             samples, topology: TriangleStrip, cull: None, front: ccw, constants: &[],
-        });
+        }));
         let post = |label, fs, targets| pipeline(&device, PipelineInfo {
             label, layout: &post_only, module: &post_shader, vs: "vs", fs: Some(fs),
             buffers: &[], targets, depth: None, samples: 1, topology: TriangleList, cull: None, front: ccw, constants: &[],
@@ -977,9 +1083,11 @@ impl Renderer {
         let focus_pipeline = post("focus", "fs_focus", &hdr);
         let paint_pipeline = post("paint", "fs_paint", &hdr);
         let final_pipeline = post("final", "fs_final", &out);
+        let over = [Some(wgpu::ColorTargetState { format: HDR, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::COLOR })];
+        let lines_pipeline = post("lines", "fs_lines", &over);
 
         let needs = Needs::default();
-        let targets = Self::make_targets(&device, &post_layout, &screen_layout, &effect_layout, &blank, &post_buffer, &linear, &config, samples, needs);
+        let targets = Self::make_targets(&device, &post_layout, &screen_layout, &effect_layout, &blank, &post_buffer, &linear, &config, needs, &upscale_layout, &upscale_buffer);
         let timer = device.features().contains(timing).then(|| {
             let bytes = 8 * 8;
             GpuTimer {
@@ -1019,14 +1127,21 @@ impl Renderer {
         Ok(Self {
             surface, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options,
             vertices, indices, meshes, skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
+            old_instances, placed: vec![], moved: false, move_pipelines, upscale_layout, upscale_buffer, upscale_pipeline, lines_pipeline, fresh: true,
+            last_eye: Vec3::ZERO,
             frame_buffer, eyes, frame_layout, frame_group, material_layout, material_views, material_group, surface_sampler, compare, linear,
             screen_layout, effect_layout, blank, post_buffer, post_layout,
-            scene_shader, scene_layout, scenes: vec![], capture, particle_pipeline, shadow_pipelines, pre_pipelines, effects,
+            scene_shader, scene_layout, scenes: vec![], capture, particle_pipelines, shadow_pipelines, pre_pipelines, effects,
             bright_pipeline, down_pipeline, up_pipeline, focus_pipeline, paint_pipeline, final_pipeline,
             look: Environment::default(), needs, bounds: (Vec3::NEG_ONE, Vec3::ONE), room: (Vec3::NEG_ONE, Vec3::ONE), spawn: Vec3::ZERO,
             lights: vec![], shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
             gpu_times: GpuTimes::default(), frame: 0, ui, triangles: 0, draw_calls: 0, shadow_redraws: 0, pictures_wanted: false,
         })
+    }
+
+    pub fn set_upscale(&mut self, upscale: Upscale) {
+        self.options.upscale = upscale;
+        self.settle_look();
     }
 
     /// Change how much the graphics card does. Takes a moment.
@@ -1158,7 +1273,7 @@ impl Renderer {
         })
     }
 
-    fn frame_group(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, frame: &wgpu::Buffer, instances: &wgpu::Buffer, eyes: &wgpu::Buffer) -> wgpu::BindGroup {
+    fn frame_group(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, frame: &wgpu::Buffer, instances: &wgpu::Buffer, eyes: &wgpu::Buffer, old: &wgpu::Buffer) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("frame"),
             layout,
@@ -1173,6 +1288,7 @@ impl Renderer {
                         size: std::num::NonZeroU64::new(size_of::<Eye>() as u64),
                     }),
                 },
+                wgpu::BindGroupEntry { binding: 3, resource: old.as_entire_binding() },
             ],
         })
     }
@@ -1187,22 +1303,27 @@ impl Renderer {
         post: &wgpu::Buffer,
         sampler: &wgpu::Sampler,
         config: &wgpu::SurfaceConfiguration,
-        samples: u32,
         needs: Needs,
+        upscale_layout: &wgpu::BindGroupLayout,
+        upscale_buffer: &wgpu::Buffer,
     ) -> Targets {
         use wgpu::{BindingResource::{Sampler, TextureView}, TextureUsages as U};
-        let size = (config.width, config.height);
+        let samples = needs.variant.samples.max(1);
+        let whole = (config.width, config.height);
+        let smaller = |n: u32| ((n as f32 * needs.upscale.scale()).round() as u32).max(1);
+        let size = (smaller(whole.0), smaller(whole.1));
         let half = (size.0.div_ceil(2), size.1.div_ceil(2));
         let color = (samples > 1).then(|| texture(device, "scene msaa", size, HDR, samples, false));
         let resolved_texture = texture_for(device, "scene", size, HDR, 1, U::RENDER_ATTACHMENT | U::TEXTURE_BINDING | U::COPY_SRC);
         let resolved = resolved_texture.create_view(&Default::default());
         let depth = texture(device, "depth", size, DEPTH, samples, false);
         let bloom: Vec<_> = (0..BLOOM_LEVELS)
-            .map(|i| texture(device, "bloom", (size.0 >> (i + 1), size.1 >> (i + 1)), HDR, 1, true))
+            .map(|i| texture(device, "bloom", ((whole.0 >> (i + 1)).max(1), (whole.1 >> (i + 1)).max(1)), HDR, 1, true))
             .collect();
         let pre = needs.pre.then(|| Pre {
             depth: texture(device, "first depth", size, DEPTH, 1, true),
             normal: texture(device, "normals", size, NORMALS, 1, true),
+            motion: (needs.upscale != Upscale::Off).then(|| texture(device, "motion", size, MOTION, 1, true)),
         });
         let (first_depth, first_normal) = pre.as_ref().map_or((&blank.depth, &blank.color), |p| (&p.depth, &p.normal));
         let two_steps = |on: bool, label, half, format| {
@@ -1229,9 +1350,19 @@ impl Renderer {
                 TextureView(src), Sampler(sampler), TextureView(glow), post.as_entire_binding(), TextureView(first_depth), TextureView(first_normal),
             ])
         };
-        let focus = needs.focus.then(|| (texture(device, "focus", size, HDR, 1, true), group(&resolved, &blank.color)));
-        let sharp = focus.as_ref().map_or(&resolved, |f| &f.0);
-        let paint = needs.paint.then(|| (texture(device, "paint", size, HDR, 1, true), group(sharp, &blank.color)));
+        let large = pre.as_ref().and_then(|p| p.motion.as_ref()).map(|motion| {
+            let texture = texture_for(device, "large", whole, LARGE, 1, U::RENDER_ATTACHMENT | U::TEXTURE_BINDING | U::COPY_SRC);
+            let past = texture_for(device, "large before", whole, LARGE, 1, U::TEXTURE_BINDING | U::COPY_DST);
+            let sources = bind(device, upscale_layout, vec![
+                TextureView(&resolved), TextureView(first_depth), TextureView(motion), TextureView(&past.create_view(&Default::default())),
+                Sampler(sampler), upscale_buffer.as_entire_binding(),
+            ]);
+            Large { view: texture.create_view(&Default::default()), texture, past, group: sources, lines: group(&blank.color, &blank.color) }
+        });
+        let result = large.as_ref().map_or(&resolved, |l| &l.view);
+        let focus = needs.focus.then(|| (texture(device, "focus", whole, HDR, 1, true), group(result, &blank.color)));
+        let sharp = focus.as_ref().map_or(result, |f| &f.0);
+        let paint = needs.paint.then(|| (texture(device, "paint", whole, HDR, 1, true), group(sharp, &blank.color)));
         let done = paint.as_ref().map_or(sharp, |p| &p.0);
         // The second slot is unused on the way down and up, so any texture not being drawn to will do.
         let down_groups = (0..BLOOM_LEVELS)
@@ -1240,19 +1371,32 @@ impl Renderer {
         let up_groups = (1..BLOOM_LEVELS).map(|i| group(&bloom[i], &blank.color)).collect();
         let final_group = group(done, &bloom[0]);
         Targets {
-            color, resolved_texture, depth, bloom, down_groups, up_groups, final_group, screen_group, pre, occlusion, shafts, history, focus, paint, resolved,
+            color, resolved_texture, depth, bloom, down_groups, up_groups, final_group, screen_group, pre, occlusion, shafts, history, focus, paint, large, drawn: size, resolved,
         }
     }
 
     fn renew_targets(&mut self) {
         self.targets = Self::make_targets(
             &self.device, &self.post_layout, &self.screen_layout, &self.effect_layout, &self.blank, &self.post_buffer, &self.linear, &self.config,
-            self.options.msaa, self.needs,
+            self.needs, &self.upscale_layout, &self.upscale_buffer,
         );
+        self.fresh = true;
     }
 
     pub fn size(&self) -> (u32, u32) {
         (self.config.width, self.config.height)
+    }
+    /// Size of the scene as it is drawn, before upscaling.
+    pub fn drawn_size(&self) -> (u32, u32) {
+        self.targets.drawn
+    }
+    /// How many frames it takes until a still picture is as good as it gets.
+    pub fn frames_to_settle(&self) -> u32 {
+        if self.needs.upscale == Upscale::Off { 0 } else { 2 * self.shifts() }
+    }
+    /// How many different points of view upscaling goes through.
+    fn shifts(&self) -> u32 {
+        (8.0 / self.needs.upscale.scale().powi(2)).ceil() as u32
     }
     pub fn aspect(&self) -> f32 {
         self.config.width as f32 / self.config.height as f32
@@ -1345,11 +1489,20 @@ impl Renderer {
         if all.len() > self.instance_capacity {
             self.instance_capacity = all.len().next_power_of_two();
             self.instances = Self::instance_buffer(&self.device, self.instance_capacity);
-            self.frame_group = Self::frame_group(&self.device, &self.frame_layout, &self.frame_buffer, &self.instances, &self.eyes);
+            self.old_instances = Self::instance_buffer(&self.device, self.instance_capacity);
+            self.frame_group = Self::frame_group(&self.device, &self.frame_layout, &self.frame_buffer, &self.instances, &self.eyes, &self.old_instances);
         }
         if !all.is_empty() {
             self.queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&all));
+            if !moved || all.len() != self.placed.len() {
+                // Another list of things, so nothing is known about where they were.
+                self.queue.write_buffer(&self.old_instances, 0, bytemuck::cast_slice(&all));
+                self.moved = false;
+            } else {
+                self.moved = true;
+            }
         }
+        self.placed = all;
         for s in &mut self.shadows {
             s.dirty = true;
         }
@@ -1530,25 +1683,29 @@ impl Renderer {
         d.room_max = self.room.1.extend(closed as u32 as f32).to_array();
 
         let (e, q) = (&self.look, self.options.quality);
+        // Big pixels are meant to be seen, so there is nothing to smooth.
+        let upscale = if e.pixel_size > 1.0 { Upscale::Off } else { self.options.upscale };
         let variant = Variant {
             occlusion: q.occlusion().is_some() && e.occlusion > 0.0,
             shafts: q.shaft_steps() > 0 && e.shafts > 0.0 && e.mist_density > 0.0005,
             mirror: if e.reflections > 0.0 && e.light_bands < 0.5 { q.mirror_steps() } else { 0 },
             taps: q.shadow_taps(),
             soft: q >= Quality::High,
+            samples: if upscale == Upscale::Off { self.options.msaa } else { 1 },
         };
         let needs = Needs {
             variant,
-            pre: variant.occlusion || variant.shafts || variant.mirror > 0 || e.outline > 0.0 || e.blur > 0.0,
+            pre: variant.occlusion || variant.shafts || variant.mirror > 0 || e.outline > 0.0 || e.blur > 0.0 || upscale != Upscale::Off,
             focus: e.blur > 0.0,
             paint: e.paint > 0.0,
+            upscale,
         };
         if needs != self.needs || self.scenes.is_empty() {
             self.needs = needs;
             self.renew_targets();
         }
         if !self.scenes.iter().any(|s| s.variant == variant) {
-            self.scenes.push(scene_pipelines(&self.device, &self.scene_layout, &self.scene_shader, variant, self.options.msaa, false));
+            self.scenes.push(scene_pipelines(&self.device, &self.scene_layout, &self.scene_shader, variant, false));
         }
     }
 
@@ -1563,7 +1720,10 @@ impl Renderer {
             levels: e.color_levels.round(), outline: e.outline,
             outline_color: tint(e.outline_color, 1.0), dark_tint: tint(e.shadow_tint, exposure), light_tint: tint(e.highlight_tint, 1.0),
             focus: e.focus, blur: e.blur, paint: e.paint, fringe: e.lens_fringe,
-            size: [w as f32, h as f32, 0.0, self.needs.pre as u32 as f32],
+            size: [
+                w as f32, h as f32, if self.needs.upscale == Upscale::Off { 0.0 } else { 0.08 },
+                (self.needs.pre && self.needs.upscale == Upscale::Off) as u32 as f32,
+            ],
         }
     }
 
@@ -1621,10 +1781,31 @@ impl Renderer {
             (Some(output), view)
         };
 
-        let (width, height) = self.size();
-        let m = view.matrix(self.aspect()).to_cols_array_2d();
+        let (width, height) = self.targets.drawn;
+        let steady = view.matrix(self.aspect());
+        let on = self.needs.upscale != Upscale::Off;
+        let jitter = if on { spread((self.frame % self.shifts() as u64) as u32) } else { Vec2::ZERO };
+        // Down on the picture is up in clip space.
+        let shift = Vec2::new(jitter.x * 2.0 / width as f32, -jitter.y * 2.0 / height as f32);
+        let seen = Mat4::from_translation(shift.extend(0.0)) * steady;
+        self.data.shift = [shift.x, shift.y, if on { self.needs.upscale.scale().log2() - 0.5 } else { 0.0 }, 0.0];
+        if on {
+            let (w, h) = self.size();
+            let jump = self.last_eye.distance(view.eye) > 4.0;
+            let old = Mat4::from_cols_array_2d(&self.data.prev_view_proj);
+            self.queue.write_buffer(&self.upscale_buffer, 0, bytemuck::bytes_of(&UpscaleData {
+                reproject: (old * steady.inverse()).to_cols_array_2d(),
+                small: [width as f32, height as f32, 1.0 / width as f32, 1.0 / height as f32],
+                large: [w as f32, h as f32, 1.0 / w as f32, 1.0 / h as f32],
+                jitter: jitter.to_array(),
+                exposure: exposure.max(0.001),
+                fresh: (std::mem::take(&mut self.fresh) || jump) as u32 as f32,
+            }));
+        }
+        self.last_eye = view.eye;
+        let m = seen.to_cols_array_2d();
         let tall = (view.fov * 0.5).tan();
-        self.data.inv_view_proj = view.matrix(self.aspect()).inverse().to_cols_array_2d();
+        self.data.inv_view_proj = seen.inverse().to_cols_array_2d();
         self.data.right = (view.rot * Vec3::X).extend(tall * self.aspect()).to_array();
         self.data.up = (view.rot * Vec3::Y).extend(tall).to_array();
         self.data.screen = [width as f32, height as f32, 1.0 / width as f32, 1.0 / height as f32];
@@ -1664,10 +1845,11 @@ impl Renderer {
         }
         self.draw_effects(&mut encoder, timed);
         self.draw_scene(&mut encoder, timed);
+        self.draw_large(&mut encoder);
         self.draw_lens(&mut encoder);
         self.draw_bloom(&mut encoder, timed);
         self.draw_final(&mut encoder, &target, true, timed);
-        self.data.prev_view_proj = m;
+        self.data.prev_view_proj = steady.to_cols_array_2d();
         if let (true, Some(t)) = (timed, &mut self.timer) {
             t.effects = self.targets.pre.is_some();
             let count = if t.effects { 8 } else { 6 };
@@ -1675,6 +1857,9 @@ impl Renderer {
             encoder.copy_buffer_to_buffer(&t.resolve, 0, &t.read, 0, 64);
         }
         let sent = self.queue.submit([encoder.finish()]);
+        if std::mem::take(&mut self.moved) {
+            self.queue.write_buffer(&self.old_instances, 0, bytemuck::cast_slice(&self.placed));
+        }
         if let (true, Some(t)) = (timed, &mut self.timer) {
             let (tx, rx) = mpsc::channel();
             t.read.slice(..).map_async(wgpu::MapMode::Read, move |r| {
@@ -1778,10 +1963,11 @@ impl Renderer {
             }
         }
         let clear = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
+        let attachments = [color(&pre.normal, clear), pre.motion.as_ref().and_then(|m| color(m, clear))];
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("first pass"),
-                color_attachments: &[color(&pre.normal, clear)],
+                color_attachments: &attachments[..1 + pre.motion.is_some() as usize],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &pre.depth,
                     depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }),
@@ -1791,7 +1977,7 @@ impl Renderer {
                 ..Default::default()
             });
             pass.set_bind_group(0, &self.frame_group, &[0]);
-            self.draws().draw(&mut pass, &self.pre_pipelines, false);
+            self.draws().draw(&mut pass, if pre.motion.is_some() { &self.move_pipelines } else { &self.pre_pipelines }, false);
         }
         let last = steps.len().saturating_sub(1);
         for (i, ((view, group), pipeline)) in steps.into_iter().enumerate() {
@@ -1807,6 +1993,24 @@ impl Renderer {
             pass.set_bind_group(2, group, &[]);
             pass.draw(0..3, 0..1);
         }
+    }
+
+    /// Make the large picture out of the small one and the earlier ones.
+    fn draw_large(&self, encoder: &mut wgpu::CommandEncoder) {
+        let Some(l) = &self.targets.large else { return };
+        let lines = (self.look.outline > 0.0).then_some((&self.targets.resolved, wgpu::LoadOp::Load, &self.lines_pipeline, &l.lines));
+        let grow = (&l.view, wgpu::LoadOp::Clear(wgpu::Color::BLACK), &self.upscale_pipeline, &l.group);
+        for (view, load, pipeline, group) in lines.into_iter().chain([grow]) {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("upscale"),
+                color_attachments: &[color(view, load)],
+                ..Default::default()
+            });
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        encoder.copy_texture_to_texture(l.texture.as_image_copy(), l.past.as_image_copy(), l.past.size());
     }
 
     /// What a camera or a brush does to the finished picture.
@@ -1862,7 +2066,7 @@ impl Renderer {
         pass.draw(0..3, 0..1);
         let weather = if self.look.rain + self.look.snow > 0.0 { RAIN } else { 0 };
         if self.look.dust > 0.0 || self.data.misc[2] > 0.0 || weather > 0 {
-            pass.set_pipeline(&self.particle_pipeline);
+            pass.set_pipeline(&self.particle_pipelines[(self.needs.upscale != Upscale::Off) as usize]);
             pass.draw(0..4, 0..PARTICLES + weather);
         }
     }
@@ -2177,6 +2381,7 @@ mod tests {
             ("particles", common, include_str!("shaders/particles.wgsl")),
             ("effects", common, include_str!("shaders/effects.wgsl")),
             ("post", "", include_str!("shaders/post.wgsl")),
+            ("upscale", "", include_str!("shaders/upscale.wgsl")),
             ("bake", "", include_str!("shaders/bake.wgsl")),
             ("probes", "", include_str!("shaders/probes.wgsl")),
             ("prefilter", "", include_str!("shaders/prefilter.wgsl")),

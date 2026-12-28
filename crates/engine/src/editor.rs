@@ -3,7 +3,7 @@
 use crate::doc::Doc;
 use crate::perf::{Perf, Stats};
 use crate::look::{Knob, Tone};
-use crate::render::{Quality, GpuTimes, NEAR, View};
+use crate::render::{Quality, Upscale, GpuTimes, NEAR, View};
 use crate::scene::{Light, LightKind, Material, Object, PlayerKind, Rgb, Shape};
 use egui::{Align, Color32, CornerRadius, FontFamily, FontId, Layout, Margin, Pos2, Rect, RichText, Sense, Stroke, TextStyle, pos2, vec2};
 use glam::{Quat, Vec3, Vec4};
@@ -89,6 +89,7 @@ pub enum Action {
     Play,
     Note(String),
     Quality(Quality),
+    Upscale(Upscale),
     /// Ask for a model file, or for a folder with a model or pictures.
     Choose { folder: bool },
     /// Files or folders dropped on the window.
@@ -119,6 +120,7 @@ pub struct Facts<'a> {
     pub draw_calls: u32,
     pub adapter: &'a str,
     pub quality: Quality,
+    pub upscale: Upscale,
     pub note: Option<&'a str>,
 }
 
@@ -730,6 +732,18 @@ fn performance(ui: &mut egui::Ui, f: &Facts, actions: &mut Vec<Action>) {
                 actions.push(Action::Quality(quality));
             }
         });
+        ui.vertical(|ui| {
+            let mut upscale = f.upscale;
+            egui::ComboBox::from_id_salt("upscale").width(96.0).selected_text(upscale.label()).show_ui(ui, |ui| {
+                for u in Upscale::ALL {
+                    ui.selectable_value(&mut upscale, u, u.label());
+                }
+            });
+            ui.label(RichText::new("Upscaling").small()).on_hover_text("Draw the scene smaller and build the full picture from several frames");
+            if upscale != f.upscale {
+                actions.push(Action::Upscale(upscale));
+            }
+        });
         ui.add_space(12.0);
         ui.vertical(|ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
@@ -1064,6 +1078,7 @@ mod tests {
                 stats: Stats::default(),
                 gpu: GpuTimes::default(),
                 quality: Default::default(),
+                upscale: Default::default(),
                 triangles: 0,
                 draw_calls: 0,
                 adapter: "",

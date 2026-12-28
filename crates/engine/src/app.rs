@@ -9,7 +9,7 @@ use crate::perf::{Perf, Stats};
 use crate::play::{Game, Play};
 use crate::player::Input;
 use crate::remote::{Link, Reply, Request};
-use crate::render::{Quality, Renderer, View};
+use crate::render::{Quality, Upscale, Renderer, View};
 use crate::scene::PlayerKind;
 use crate::script;
 use crate::tray::{self, Tray, TrayEvent};
@@ -660,6 +660,7 @@ impl Engine {
                 adapter: &self.renderer.adapter_name,
                 note: self.note.as_ref().map(|n| n.0.as_str()),
                 quality: self.renderer.options.quality,
+                upscale: self.renderer.options.upscale,
             };
             let (editor, doc) = (&mut self.editor, &mut self.doc);
             // The closure may run twice, so what it asks for is only kept from the last time.
@@ -677,6 +678,7 @@ impl Engine {
                     self.capture(self.takes_mouse());
                 }
                 Action::Quality(q) => self.renderer.set_quality(q),
+                Action::Upscale(u) => self.renderer.set_upscale(u),
                 Action::Note(n) => self.note = Some((n, now)),
                 Action::Choose { folder } => {
                     let ask = rfd::FileDialog::new().set_parent(&*self.window);
@@ -792,6 +794,8 @@ impl Engine {
             "width": w,
             "height": h,
             "quality": self.renderer.options.quality,
+            "upscale": self.renderer.options.upscale,
+            "drawn_at": self.renderer.drawn_size(),
             "gpu_ms": { "effects": g.effects, "scene": g.scene, "bloom": g.bloom, "finish": g.finish, "total": g.effects + g.scene + g.bloom + g.finish },
             "draw_calls": self.renderer.draw_calls,
             "triangles": self.renderer.triangles,
@@ -993,6 +997,15 @@ impl Engine {
                 self.frame(true)?;
                 // Reflections use the picture before, so there has to be one.
                 self.frame(true)?;
+                // Upscaling needs several frames, during which nothing in the game may move.
+                let (view, time) = (self.view(), self.started.elapsed().as_secs_f32());
+                let frames = self.renderer.frames_to_settle();
+                // For checking upscaling: the camera slides to this place at so many metres a second, at 120 frames a second.
+                let slide = args["sliding"].as_f64().unwrap_or(0.0) as f32 / 120.0;
+                for i in (0..frames).rev() {
+                    let view = View { eye: view.eye - view.rot * Vec3::X * slide * i as f32, ..view };
+                    self.renderer.render(&view, time, self.doc.scene.environment.exposure)?;
+                }
                 let ui = args["with_interface"].as_bool().unwrap_or(false);
                 let mut image = self.renderer.screenshot(ui)?;
                 if args["full_size"] != true {
@@ -1067,9 +1080,19 @@ impl Engine {
                 Ok(json!({ "saved_as": format!("styles/{}.json", text("name")?) }))
             }
             "quality" => {
-                let level = text("level")?;
-                self.renderer.set_quality(Quality::parse(level).ok_or("the level must be low, medium, high or ultra")?);
-                Ok(json!({ "quality": self.renderer.options.quality }))
+                let (level, upscale) = (args["level"].as_str(), args["upscale"].as_str());
+                if level.is_none() && upscale.is_none() {
+                    return Err("'level' or 'upscale' is needed".into());
+                }
+                let level = level.map(|l| Quality::parse(l).ok_or("the level must be low, medium, high or ultra")).transpose()?;
+                let upscale = upscale.map(|u| Upscale::parse(u).ok_or("upscale must be off, native, quality, balanced or performance")).transpose()?;
+                if let Some(q) = level {
+                    self.renderer.set_quality(q);
+                }
+                if let Some(u) = upscale {
+                    self.renderer.set_upscale(u);
+                }
+                Ok(json!({ "quality": self.renderer.options.quality, "upscale": self.renderer.options.upscale, "drawn_at": self.renderer.drawn_size() }))
             }
             "models" => {
                 let all: Vec<Value> = self.doc.model_files().iter().map(|m| self.doc.model_info(m, false)).collect();
