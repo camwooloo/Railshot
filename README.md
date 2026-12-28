@@ -36,6 +36,12 @@ them in one step.
 `--game blank` is a meadow and a player for a game of your own. A scene can also have no player at all, when a script does
 everything.
 
+There is also an area to look around in, `--scene landing-bay`. All of its parts were designed by Claude in 3D Builds, imported, and
+put together over MCP: walls, gate, power core, crates and lamps. For the picture, ray tracing and full-size smoothing were on
+(`--quality ultra --upscale native --rays`).
+
+![A sci-fi landing bay at sunset with a glowing power core, wet floor plates and a great broken ring in the sky](docs/landing-bay.jpg)
+
 ## In every graphics style
 
 16 ready-made styles, and any scene can use any of them. Pick one in the editor or ask your AI tool for the look you want

@@ -78,9 +78,11 @@ Done:
    character, building blocks, ready-made scripts and starter games, so that a short request to an AI tool gives a good game quickly.
 6. **DLSS**, as an optional part. NVIDIA's own files can't be in this repository, so it is added on your own computer.
    It stays cleaner in motion than our own upscaling, but costs more time than it saves in scenes as light as these.
+7. **First showcase:** a landing bay whose parts all come from 3D Builds, with glowing parts and worn edges in imported designs.
 
 Next:
 
-7. **Big scenes:** skip what is hidden behind other things, simpler models far away, compressed pictures, loading in pieces.
-8. **Living worlds:** animation of imported characters, moving parts from 3D Builds joints, simple AI, effects, menus from Design.
-9. **Full examples:** a fast first-person shooter, then a small game of another kind.
+8. **Imported characters that move:** play the animations that come with a model.
+9. **Big scenes:** skip what is hidden behind other things, simpler models far away, compressed pictures, loading in pieces.
+10. **Living worlds:** moving parts from 3D Builds joints, simple AI, effects, menus from Design.
+11. **Full examples:** a fast first-person shooter, then a small game of another kind.

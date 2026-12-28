@@ -74,6 +74,8 @@ it from its system tray icon. Never start it from the command line for your own 
 that come with the 3D Builds type: read them with `describe_type`, fetch the project files, then run its
 command-line tool with `--built out.json` alone. Then `import_model` and `change_scene` with
 `{"op": "add", "object": {"model": "name", "stand_on": 0}}`. Real size, colours and materials come along.
+Name a body with the word `glow` in it (`glow_strip`) and it shines in its colour, as strongly as the object's `glow`. Bevels of up to
+32 mm on hard edges get worn paint by themselves. The scene `landing-bay` is made this way.
 An STL from Share > Export also works, without colours. Moving parts are not imported yet.
 3D Builds does not make weapons, props or replicas of them, so don't use it for the game's weapons.
 The engine only shows models. It has no export for making things, and shouldn't get one for weapons.

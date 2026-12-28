@@ -112,11 +112,12 @@ fn basalt(uv: vec2<f32>) -> Surf {
 }
 fn steel(uv: vec2<f32>) -> Surf {
     let brush = fbm(uv, vec2(5, 220), 2, 3);
-    let grime = smoothstep(0.44, 0.66, fbm(uv, vec2(5), 6, 12));
+    // Soft clouds of grime. Hard patches would look like camouflage on large parts.
+    let grime = smoothstep(0.36, 0.80, fbm(uv, vec2(5), 6, 12));
     let scratchy = fbm(uv + vec2(0.0, uv.x), vec2(3, 90), 2, 31);
     let scratch = smoothstep(0.60, 0.68, scratchy) * smoothstep(0.5, 0.7, fbm(uv, vec2(6), 2, 77));
     let c = mix(vec3(0.50, 0.49, 0.47), vec3(0.085, 0.080, 0.078), grime * 0.85) * (0.82 + 0.36 * brush) + scratch * 0.12;
-    return Surf(brush * 0.0009 - scratch * 0.0012 + grime * 0.001, c, 0.0, 0.31 + 0.24 * grime + 0.10 * (brush - 0.4), 1.0 - 0.45 * grime);
+    return Surf(brush * 0.0009 - scratch * 0.0012 + grime * 0.001, c, 0.0, 0.31 + 0.16 * grime + 0.10 * (brush - 0.4), 1.0 - 0.25 * grime);
 }
 fn iron(uv: vec2<f32>) -> Surf {
     let n = fbm(uv, vec2(10), 6, 4);
@@ -159,8 +160,8 @@ fn walnut(uv: vec2<f32>) -> Surf {
 
 fn polymer(uv: vec2<f32>) -> Surf {
     let peel = fbm(uv, vec2(60), 3, 4);
-    let scuff = smoothstep(0.56, 0.72, fbm(uv, vec2(5), 6, 44));
-    return Surf(peel * 0.0012, vec3(0.52 + 0.08 * (peel - 0.45)) * (1.0 - 0.10 * scuff), 0.0, 0.42 + 0.22 * scuff, 1.0 - 0.25 * scuff);
+    let scuff = smoothstep(0.42, 0.86, fbm(uv, vec2(5), 6, 44));
+    return Surf(peel * 0.0012, vec3(0.52 + 0.08 * (peel - 0.45)) * (1.0 - 0.10 * scuff), 0.0, 0.42 + 0.14 * scuff, 1.0 - 0.15 * scuff);
 }
 
 fn plaster(uv: vec2<f32>) -> Surf {

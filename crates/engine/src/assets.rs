@@ -76,7 +76,10 @@ struct BuiltShape {
 pub fn surface_for(material: &str) -> Material {
     let m = material.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| m.contains(w));
-    if has(&["gold", "brass", "bronze", "copper"]) {
+    // A coat of paint hides what is below it. The engine's ceramic has tile joints of its own, which would cross those of a model.
+    if has(&["paint", "enamel", "lacquer", "powder coat", "powder-coat", "glaze"]) {
+        Material::Polymer
+    } else if has(&["gold", "brass", "bronze", "copper"]) {
         Material::Gold
     } else if has(&["cast iron", "wrought iron"]) {
         Material::Iron
@@ -96,6 +99,78 @@ pub fn surface_for(material: &str) -> Material {
 pub(crate) fn part_code(surface: Material, color: Option<Rgb>) -> u32 {
     let Rgb([r, g, b]) = color.unwrap_or(Rgb([150, 150, 150]));
     1 << 31 | (surface as u32) << 24 | (r as u32) << 16 | (g as u32) << 8 | b as u32
+}
+
+/// Marks a triangle on a narrow outer edge. Paint wears off there first.
+const WORN: u32 = 1 << 29;
+/// The widest bevel, in the millimetres of 3D Builds, that still counts as an edge.
+const WIDEST_EDGE: f32 = 32.0;
+
+/// Which triangles lie on narrow bevels, roundings and rims that stick out.
+fn outer_edges(points: &[Vec3], normals: &[Vec3], indices: &[usize]) -> Vec<bool> {
+    let count = indices.len() / 3;
+    let tri = |t: usize| [indices[t * 3], indices[t * 3 + 1], indices[t * 3 + 2]];
+    let place = |i: usize| (points[i] * 100.0).round().to_array().map(|v| v as i64);
+    let flat: Vec<Vec3> = (0..count)
+        .map(|t| {
+            let [a, b, c] = tri(t).map(|i| points[i]);
+            (b - a).cross(c - a)
+        })
+        .collect();
+    let face = |t: usize| flat[t].normalize_or_zero();
+    let curved: Vec<bool> = (0..count).map(|t| tri(t).iter().any(|i| normals[*i].dot(face(t)) < 0.9998)).collect();
+    let mut sides: HashMap<[[i64; 3]; 2], Vec<(usize, usize)>> = HashMap::new();
+    for t in 0..count {
+        for k in 0..3 {
+            let (a, b) = (place(tri(t)[k]), place(tri(t)[(k + 1) % 3]));
+            sides.entry(if a < b { [a, b] } else { [b, a] }).or_default().push((t, k));
+        }
+    }
+    // Join the triangles that make up one flat or one rounded face.
+    let mut group: Vec<usize> = (0..count).collect();
+    fn top(group: &mut [usize], mut t: usize) -> usize {
+        while group[t] != t {
+            group[t] = group[group[t]];
+            t = group[t];
+        }
+        t
+    }
+    for s in sides.values() {
+        let [(a, _), (b, _)] = s[..] else { continue };
+        if curved[a] == curved[b] && face(a).dot(face(b)) > if curved[a] { 0.7 } else { 0.9998 } {
+            let (a, b) = (top(&mut group, a), top(&mut group, b));
+            group[a] = b;
+        }
+    }
+    let group: Vec<usize> = (0..count).map(|t| top(&mut group, t)).collect();
+    // Area, length of the rim, and how much of the rim sticks out.
+    let mut sums = vec![[0.0f32; 3]; count];
+    for t in 0..count {
+        sums[group[t]][0] += flat[t].length() * 0.5;
+    }
+    for s in sides.values() {
+        for &(t, k) in s {
+            let other = s.iter().find(|(o, _)| group[*o] != group[t]);
+            if s.len() > 1 && other.is_none() {
+                continue;
+            }
+            let (a, b) = (points[tri(t)[k]], points[tri(t)[(k + 1) % 3]]);
+            let length = a.distance(b);
+            sums[group[t]][1] += length;
+            if let Some(&(o, j)) = other
+                && face(t).dot(points[tri(o)[(j + 2) % 3]] - a) < -1e-3
+            {
+                sums[group[t]][2] += length;
+            }
+        }
+    }
+    group
+        .iter()
+        .map(|g| {
+            let [area, rim, out] = sums[*g];
+            area * 2.0 < rim * WIDEST_EDGE && out > rim * 0.7
+        })
+        .collect()
 }
 
 fn floats(text: &str) -> Result<Vec<Vec3>, String> {
@@ -144,31 +219,34 @@ impl Model {
             if positions.len() != normals.len() || indices.iter().any(|i| *i >= positions.len()) {
                 return Err("damaged shape data".into());
             }
-            shapes.insert(id.as_str(), (positions, normals, indices));
+            let edges = outer_edges(&positions, &normals, &indices);
+            shapes.insert(id.as_str(), (positions, normals, indices, edges));
         }
         let (mut tris, mut parts) = (vec![], vec![]);
         for b in &built.bodies {
-            let (p, n, idx) = shapes.get(b.shape.as_str()).ok_or("a part has no shape")?;
+            let (p, n, idx, edges) = shapes.get(b.shape.as_str()).ok_or("a part has no shape")?;
             let m = engine * Mat4::from_cols_array(&b.matrix);
             let nm = m.inverse().transpose();
             let material = b.material.clone().unwrap_or_default();
-            let surface = surface_for(&material);
+            let name = b.id.rsplit('#').next().unwrap_or(&b.id).to_string();
+            // A body whose name says so shines, such as `glow_strip`.
+            let shines = name.split('_').any(|w| w.trim_end_matches(|c: char| c.is_ascii_digit() || c == '[' || c == ']').eq_ignore_ascii_case("glow"));
+            let surface = if shines { Material::Glowing } else { surface_for(&material) };
             let color = b.color.as_deref().and_then(Rgb::parse);
             let part = part_code(surface, color);
             let flipped = m.determinant() < 0.0;
             if tris.len() + idx.len() / 3 > MAX_TRIANGLES {
                 return Err("the model has more than 4 million triangles".into());
             }
-            tris.extend(idx.chunks_exact(3).map(|t| {
+            tris.extend(idx.chunks_exact(3).zip(edges).map(|(t, edge)| {
                 let t = if flipped { [t[0], t[2], t[1]] } else { [t[0], t[1], t[2]] };
                 Tri {
                     pos: t.map(|i| m.transform_point3(p[i])),
                     normal: t.map(|i| nm.transform_vector3(n[i]).normalize_or_zero()),
-                    part,
+                    part: if *edge && !shines { part | WORN } else { part },
                     grain: Vec3::ZERO,
                 }
             }));
-            let name = b.id.rsplit('#').next().unwrap_or(&b.id).to_string();
             parts.push(PartInfo { name, material, surface, color, triangles: idx.len() / 3 });
         }
         Self::build(tris, parts)
@@ -610,6 +688,42 @@ mod tests {
         assert_eq!(m.parts[0].name, "lid");
         assert_eq!(m.parts[0].surface, Material::Gold);
         assert_eq!(m.mesh.indices.len(), 12);
+    }
+
+    #[test]
+    fn finds_the_edges_that_wear() {
+        // A strip 10 mm wide along the corner of two large faces, and the same corner folded inwards.
+        let corner = |out: f32| {
+            let quads = [[[0., -500.], [0., 0.]], [[0., 0.], [10., -10. * out]], [[10., -10. * out], [10., -500. * out]]];
+            let (mut p, mut n, mut i) = (vec![], vec![], vec![]);
+            for [[x0, y0], [x1, y1]] in quads {
+                let q = [Vec3::new(x0, y0, 0.), Vec3::new(x1, y1, 0.), Vec3::new(x1, y1, 900.), Vec3::new(x0, y0, 900.)];
+                // Seen from the outside, which is up and to the left.
+                let normal = (q[2] - q[0]).cross(q[1] - q[0]).normalize();
+                let k = p.len();
+                p.extend(q);
+                n.extend([normal; 4]);
+                i.extend([0, 2, 1, 0, 3, 2].map(|v| v + k));
+            }
+            outer_edges(&p, &n, &i)
+        };
+        assert_eq!(corner(1.0), [false, false, true, true, false, false]);
+        assert!(!corner(-1.0)[0] && !corner(-1.0)[4]);
+    }
+
+    #[test]
+    fn paint_hides_the_metal() {
+        assert_eq!(surface_for("Painted aluminum"), Material::Polymer);
+        assert_eq!(surface_for("Aluminum 6061"), Material::Steel);
+        assert_eq!(surface_for("Ceramic"), Material::Ceramic);
+    }
+
+    #[test]
+    fn bodies_named_glow_shine() {
+        let m = Model::from_built(cube_export().replace("#lid", "#glow_strip").as_bytes()).unwrap();
+        assert_eq!(m.parts[0].surface, Material::Glowing);
+        let m = Model::from_built(cube_export().replace("#lid", "#glowworm").as_bytes()).unwrap();
+        assert_eq!(m.parts[0].surface, Material::Gold);
     }
 
     #[test]
