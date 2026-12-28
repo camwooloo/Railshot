@@ -1,0 +1,971 @@
+//! Game rules in Luau, the fast and sandboxed kind of Lua.
+//!
+//! A script is a file in the project's `scripts` folder. It runs for one object or for the whole
+//! scene, 120 times a second, however many frames are drawn. Scenes without scripts pay nothing.
+//! Scripts can't reach files, the network or other programs. `GUIDE` is what AI tools read first.
+
+use crate::assets::plain_name;
+use crate::doc::patched;
+use crate::play::Game;
+use crate::scene::{Object, Rgb};
+use crate::world::{PLAYER, Text, reach};
+use glam::Vec3;
+use mlua::{Error, Function, Lua, LuaSerdeExt, MetaMethod, Table, UserData, UserDataFields, UserDataMethods, Value, Variadic, Vector, VmState};
+use rapier3d::prelude::SharedShape;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::{Duration, Instant, SystemTime};
+
+/// A script that takes longer than this in one go is stopped, so that the engine never hangs.
+const TIME_LIMIT: Duration = Duration::from_millis(500);
+const MEMORY_LIMIT: usize = 512 << 20;
+const LOG_LINES: usize = 500;
+
+pub const GUIDE: &str = r##"Scripts are Luau. Save one with write_script, then attach it with change_scene:
+an object's `script` field runs it for that object, and op "scene" with `scripts: [..]` runs it for the whole scene.
+Every object with a script gets its own copy, with its own variables.
+
+FUNCTIONS THE ENGINE CALLS (all optional)
+  function start()         once, when playing starts
+  function update(dt)      120 times a second, dt is 1/120. Multiply speeds by dt
+  function touched(other)  something begins to touch this object: another object, or `player`
+  function untouched(other)
+  Objects with solid=false still notice touches, so use them for coins and pickups.
+  An object with shape "none" works as an invisible zone of its size.
+
+NUMBERS  Metres and degrees, Y is up. vec(x, y, z) makes a vector. It has .x .y .z, + - * /, and
+  vector.magnitude(v), vector.normalize(v), vector.dot(a, b), vector.cross(a, b). Vectors can't be changed in
+  part: write self.position += vec(0, 1, 0), not self.position.y += 1.
+
+OBJECTS  `self` is the object the script belongs to (nil in a scene script).
+  find("Door") first object with that name, or nil.   find_all("Coin") all whose name starts with it.
+  get(12) by id.   spawn{name="Ball", shape="sphere", position=vec(0,3,0), size=vec(1,1,1), dynamic=true}
+  spawn takes the same fields as change_scene, and returns the new object.
+  Read and set: o.position o.rotation o.size o.visible o.solid o.tint ("#ff8800" or nil) o.glow o.light (its strength)
+                o.velocity (loose objects)
+  Read only:    o.id o.name o.exists
+  o.data        a table to keep anything in. Other scripts can read and change it
+  o:move_to(v)  place it there at once. Setting o.position moves it smoothly, and carries a player who stands on it
+  o:push(v)     a push in kg m/s, for loose objects    o:look_at(v)    o:destroy()
+
+PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
+         player.exists, player.data. Compare with other == player.
+INPUT    input.down("w") held now, input.pressed("space") since the last step, input.pointer() returns two vectors:
+         where the camera is, and the direction through the mouse pointer.
+         Names: a-z 0-9 space shift ctrl alt tab enter escape up down left right mouse1 mouse2 mouse3
+CAMERA   camera.set(eye, target) takes over the view, camera.release() gives it back, camera.fov
+         camera.position and camera.direction tell where it is.
+WORLD    raycast(from, direction, distance) returns nil or {object, position, normal, distance}. object can be player
+         time() seconds since the start.   load_scene("name")
+SCREEN   text("score", "Coins: 3", {x=0.5, y=0.1, size=32, color="#ffffff"}) shows words, x and y go from 0 to 1.
+         text("score") takes them away.
+TIMERS   after(2, function() ... end)   every(0.5, function() ... end)   both return a function that cancels them
+MESSAGES send("door_open", anything)    on("door_open", function(anything) ... end)    between all scripts
+LOG      print(...) goes to the log, which read_log returns. Errors land there too, with file and line, and stop only
+         the script they happened in.
+
+EXAMPLE  scripts/coin.luau, on an object with solid=false:
+  local home = self.position
+  function update(dt)
+      self.rotation += vec(0, 90 * dt, 0)
+      self.position = home + vec(0, math.sin(time() * 2) * 0.1, 0)
+  end
+  function touched(other)
+      if other == player then
+          send("coin", 1)
+          self:destroy()
+      end
+  end
+"##;
+
+#[derive(Default)]
+pub struct Log {
+    pub lines: VecDeque<(f32, String)>,
+    /// How many errors there were since the start.
+    pub errors: u32,
+}
+
+impl Log {
+    pub fn add(&mut self, time: f32, line: String) {
+        if self.lines.len() >= LOG_LINES {
+            self.lines.pop_front();
+        }
+        self.lines.push_back((time, line.chars().take(1000).collect()));
+    }
+}
+
+struct Instance {
+    file: String,
+    /// The object it belongs to.
+    object: Option<u32>,
+    update: Option<Function>,
+    touched: Option<Function>,
+    untouched: Option<Function>,
+    shape: Option<SharedShape>,
+    touching: HashSet<u128>,
+    stopped: bool,
+}
+
+struct Timer {
+    left: f32,
+    every: Option<f32>,
+    call: Function,
+    owner: usize,
+    alive: Rc<Cell<bool>>,
+}
+
+/// What the functions inside Luau need besides the game.
+#[derive(Default)]
+struct Shared {
+    timers: RefCell<Vec<Timer>>,
+    listeners: RefCell<Vec<(String, Function, usize)>>,
+    messages: RefCell<Vec<(String, Value)>>,
+    data: RefCell<HashMap<u128, Table>>,
+    /// Which script is running now.
+    now: Cell<usize>,
+    /// Objects with a script that were made while playing.
+    born: RefCell<Vec<u32>>,
+}
+
+pub struct Scripts {
+    lua: Lua,
+    game: Rc<RefCell<Game>>,
+    shared: Rc<Shared>,
+    folder: PathBuf,
+    instances: Vec<Instance>,
+    files: HashMap<String, Option<SystemTime>>,
+    deadline: Rc<Cell<Option<Instant>>>,
+}
+
+type Shares = Rc<RefCell<Game>>;
+
+fn lua_error(e: impl std::fmt::Display) -> Error {
+    Error::runtime(e.to_string())
+}
+fn to_lua(v: Vec3) -> Vector {
+    Vector::new(v.x, v.y, v.z)
+}
+fn from_lua(v: Vector) -> mlua::Result<Vec3> {
+    let v = Vec3::new(v.x(), v.y(), v.z());
+    if v.is_finite() && v.abs().max_element() < 1.0e5 { Ok(v) } else { Err(lua_error(format!("{v} is not a usable vector"))) }
+}
+fn finite(v: f32) -> mlua::Result<f32> {
+    if v.is_finite() { Ok(v) } else { Err(lua_error("the number must not be infinite or nan")) }
+}
+
+/// The first line of an error, without Luau's internals.
+fn short(e: &Error) -> String {
+    let text = e.to_string();
+    let line = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("unknown error");
+    line.trim_start_matches("runtime error: ").trim_start_matches("syntax error: ").to_string()
+}
+
+/// An object in the running game, as scripts see it.
+#[derive(Clone)]
+struct Handle {
+    id: u32,
+    game: Shares,
+    shared: Rc<Shared>,
+}
+
+impl Handle {
+    fn read<R>(&self, f: impl FnOnce(&Object) -> R) -> mlua::Result<R> {
+        self.game.borrow().world.object(self.id).map(f).ok_or_else(|| self.gone())
+    }
+    fn write(&self, f: impl FnOnce(&mut Object)) -> mlua::Result<()> {
+        let w = &mut self.game.borrow_mut().world;
+        let i = w.at(self.id).ok_or_else(|| self.gone())?;
+        f(&mut w.scene.objects[i]);
+        w.changed = true;
+        Ok(())
+    }
+    fn gone(&self) -> Error {
+        lua_error(format!("the object with the id {} does not exist any more", self.id))
+    }
+    fn pose(&self) -> mlua::Result<(Vec3, glam::Quat)> {
+        let g = self.game.borrow();
+        g.world.at(self.id).map(|i| g.world.things[i].new).ok_or_else(|| self.gone())
+    }
+    fn place(&self, pos: Vec3, rot: glam::Quat, jump: bool) {
+        self.game.borrow_mut().world.set_pose(self.id, pos, rot, jump);
+    }
+    fn body<R>(&self, f: impl FnOnce(&mut rapier3d::prelude::RigidBody) -> R) -> mlua::Result<R> {
+        let w = &mut self.game.borrow_mut().world;
+        let i = w.at(self.id).ok_or_else(|| self.gone())?;
+        let body = w.things[i].body.and_then(|b| w.physics.bodies.get_mut(b));
+        body.map(f).ok_or_else(|| lua_error("only objects with solid=true and dynamic=true can be pushed or have a velocity"))
+    }
+}
+
+fn data(lua: &Lua, shared: &Shared, key: u128) -> mlua::Result<Table> {
+    if let Some(t) = shared.data.borrow().get(&key) {
+        return Ok(t.clone());
+    }
+    let t = lua.create_table()?;
+    shared.data.borrow_mut().insert(key, t.clone());
+    Ok(t)
+}
+
+impl UserData for Handle {
+    fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("id", |_, h| Ok(h.id));
+        f.add_field_method_get("name", |_, h| h.read(|o| o.name.clone()));
+        f.add_field_method_get("exists", |_, h| {
+            let g = h.game.borrow();
+            Ok(g.world.at(h.id).is_some() && !g.world.is_doomed(h.id))
+        });
+        f.add_field_method_get("position", |_, h| Ok(to_lua(h.pose()?.0)));
+        f.add_field_method_set("position", |_, h, v: Vector| {
+            h.place(from_lua(v)?, h.pose()?.1, false);
+            Ok(())
+        });
+        f.add_field_method_get("rotation", |_, h| {
+            let (y, x, z) = h.pose()?.1.to_euler(glam::EulerRot::YXZ);
+            Ok(to_lua(Vec3::new(x, y, z) * (180.0 / std::f32::consts::PI)))
+        });
+        f.add_field_method_set("rotation", |_, h, v: Vector| {
+            let v = from_lua(v)? * (std::f32::consts::PI / 180.0);
+            h.place(h.pose()?.0, glam::Quat::from_euler(glam::EulerRot::YXZ, v.y, v.x, v.z), false);
+            Ok(())
+        });
+        f.add_field_method_get("size", |_, h| Ok(to_lua(h.read(Object::scale)?)));
+        f.add_field_method_set("size", |_, h, v: Vector| {
+            let v = from_lua(v)?.max(Vec3::splat(0.005));
+            h.write(|o| o.size = v.to_array())?;
+            h.game.borrow_mut().world.remake(h.id);
+            Ok(())
+        });
+        f.add_field_method_get("visible", |_, h| h.read(|o| o.visible));
+        f.add_field_method_set("visible", |_, h, v: bool| h.write(|o| o.visible = v));
+        f.add_field_method_get("solid", |_, h| h.read(|o| o.solid));
+        f.add_field_method_set("solid", |_, h, v: bool| {
+            if h.read(|o| o.solid)? != v {
+                h.write(|o| o.solid = v)?;
+                h.game.borrow_mut().world.remake(h.id);
+            }
+            Ok(())
+        });
+        f.add_field_method_get("tint", |_, h| h.read(|o| o.tint.map(|t| t.to_string())));
+        f.add_field_method_set("tint", |_, h, v: Option<String>| {
+            let tint = v.map(|t| colour(&t)).transpose()?;
+            h.write(|o| o.tint = tint)
+        });
+        f.add_field_method_get("glow", |_, h| h.read(|o| o.glow));
+        f.add_field_method_set("glow", |_, h, v: f32| {
+            let v = finite(v)?;
+            h.write(|o| o.glow = v)
+        });
+        f.add_field_method_get("light", |_, h| h.read(|o| o.light.as_ref().map(|l| l.intensity)));
+        f.add_field_method_set("light", |_, h, v: f32| {
+            let v = finite(v)?.max(0.0);
+            h.write(|o| o.light.get_or_insert_default().intensity = v)
+        });
+        f.add_field_method_get("velocity", |_, h| Ok(to_lua(h.body(|b| b.linvel())?)));
+        f.add_field_method_set("velocity", |_, h, v: Vector| {
+            let v = from_lua(v)?;
+            h.body(|b| b.set_linvel(v, true))
+        });
+        f.add_field_method_get("data", |lua, h| data(lua, &h.shared, h.id as u128));
+    }
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_method("move_to", |_, h, v: Vector| {
+            h.place(from_lua(v)?, h.pose()?.1, true);
+            Ok(())
+        });
+        m.add_method("push", |_, h, v: Vector| {
+            let v = from_lua(v)?;
+            h.body(|b| b.apply_impulse(v, true))
+        });
+        m.add_method("look_at", |_, h, v: Vector| {
+            let (pos, _) = h.pose()?;
+            let d = (from_lua(v)? - pos).normalize_or(Vec3::NEG_Z);
+            let yaw = (-d.x).atan2(-d.z);
+            h.place(pos, glam::Quat::from_rotation_y(yaw) * glam::Quat::from_rotation_x(d.y.clamp(-1.0, 1.0).asin()), false);
+            Ok(())
+        });
+        m.add_method("destroy", |_, h, ()| {
+            h.game.borrow_mut().world.destroy(h.id);
+            Ok(())
+        });
+        m.add_meta_method(MetaMethod::Eq, |_, h, other: Value| Ok(other.as_userdata().and_then(|u| u.borrow::<Handle>().ok()).is_some_and(|o| o.id == h.id)));
+        m.add_meta_method(MetaMethod::ToString, |_, h, ()| {
+            Ok(h.read(|o| format!("{} (id {})", o.name, o.id)).unwrap_or_else(|_| format!("gone (id {})", h.id)))
+        });
+    }
+}
+
+struct PlayerHandle(Shares, Rc<Shared>);
+
+impl UserData for PlayerHandle {
+    fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("exists", |_, p| Ok(p.0.borrow().player.exists()));
+        f.add_field_method_get("position", |_, p| Ok(to_lua(p.0.borrow().player.feet())));
+        f.add_field_method_set("position", |_, p, v: Vector| {
+            p.0.borrow_mut().player.place(from_lua(v)?);
+            Ok(())
+        });
+        f.add_field_method_get("velocity", |_, p| Ok(to_lua(p.0.borrow().player.velocity)));
+        f.add_field_method_set("velocity", |_, p, v: Vector| {
+            p.0.borrow_mut().player.launch(from_lua(v)?);
+            Ok(())
+        });
+        f.add_field_method_get("yaw", |_, p| Ok(p.0.borrow().player.yaw.to_degrees()));
+        f.add_field_method_set("yaw", |_, p, v: f32| {
+            let g = &mut p.0.borrow_mut().player;
+            g.turn(finite(v)?.to_radians(), g.pitch);
+            Ok(())
+        });
+        f.add_field_method_get("pitch", |_, p| Ok(p.0.borrow().player.pitch.to_degrees()));
+        f.add_field_method_set("pitch", |_, p, v: f32| {
+            let g = &mut p.0.borrow_mut().player;
+            g.turn(g.yaw, finite(v)?.to_radians());
+            Ok(())
+        });
+        f.add_field_method_get("on_ground", |_, p| Ok(p.0.borrow().player.grounded()));
+        f.add_field_method_get("enabled", |_, p| Ok(p.0.borrow().player.enabled));
+        f.add_field_method_set("enabled", |_, p, v: bool| {
+            p.0.borrow_mut().player.enabled = v;
+            Ok(())
+        });
+        f.add_field_method_get("data", |lua, p| data(lua, &p.1, PLAYER));
+    }
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("player"));
+    }
+}
+
+struct CameraHandle(Shares);
+
+impl UserData for CameraHandle {
+    fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("position", |_, c| Ok(to_lua(eye(&c.0).0)));
+        f.add_field_method_get("direction", |_, c| Ok(to_lua(eye(&c.0).1)));
+        f.add_field_method_get("fov", |_, c| Ok(c.0.borrow().player.settings.fov));
+        f.add_field_method_set("fov", |_, c, v: f32| {
+            c.0.borrow_mut().player.settings.fov = finite(v)?.clamp(10.0, 130.0);
+            Ok(())
+        });
+    }
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_function("set", |lua, (a, b): (Vector, Vector)| {
+            let to = (from_lua(a)?, from_lua(b)?);
+            let game = lua.app_data_ref::<Shares>().ok_or_else(|| lua_error("internal error"))?;
+            let camera = &mut game.borrow_mut().camera;
+            *camera = Some([camera.map_or(to, |c| c[0]), to]);
+            Ok(())
+        });
+        m.add_function("release", |lua, ()| {
+            let game = lua.app_data_ref::<Shares>().ok_or_else(|| lua_error("internal error"))?;
+            game.borrow_mut().camera = None;
+            Ok(())
+        });
+    }
+}
+
+/// Where the camera is, and which way it looks.
+fn eye(game: &Shares) -> (Vec3, Vec3) {
+    let g = game.borrow();
+    if let Some([_, (eye, target)]) = g.camera {
+        return (eye, (target - eye).normalize_or(Vec3::NEG_Z));
+    }
+    let v = g.player.view(&g.world, 1.0);
+    (v.eye, v.rot * Vec3::NEG_Z)
+}
+
+fn colour(text: &str) -> mlua::Result<Rgb> {
+    Rgb::parse(text).ok_or_else(|| lua_error(format!("'{text}' is not a colour like #ff8800")))
+}
+
+pub fn path(folder: &Path, name: &str) -> Result<PathBuf, String> {
+    Ok(folder.join(format!("{}.luau", plain_name(name)?)))
+}
+
+/// Find mistakes in the writing without running anything.
+pub fn check(name: &str, source: &str) -> Result<(), String> {
+    let lua = Lua::new();
+    lua.load(source).set_name(format!("={name}.luau")).into_function().map(drop).map_err(|e| short(&e))
+}
+
+impl Scripts {
+    /// Nothing when the scene has no scripts, so that such scenes cost nothing.
+    pub fn new(game: &Shares, folder: &Path) -> Option<Self> {
+        let (scene, objects): (Vec<String>, Vec<(u32, String)>) = {
+            let s = &game.borrow().world.scene;
+            (s.scripts.clone(), s.objects.iter().filter_map(|o| Some((o.id, o.script.clone()?))).collect())
+        };
+        if scene.is_empty() && objects.is_empty() {
+            return None;
+        }
+        let mut s = Self::empty(game)?;
+        s.folder = folder.into();
+        for name in scene {
+            s.add(&name, None);
+        }
+        for (id, name) in objects {
+            s.add(&name, Some(id));
+        }
+        for i in 0..s.instances.len() {
+            s.start(i);
+        }
+        s.settle();
+        Some(s)
+    }
+
+    /// Ready to run code, without any script yet.
+    pub fn empty(game: &Shares) -> Option<Self> {
+        let deadline: Rc<Cell<Option<Instant>>> = Rc::default();
+        let shared: Rc<Shared> = Rc::default();
+        match prepare(game, &shared, &deadline) {
+            Ok(lua) => {
+                Some(Self { lua, game: game.clone(), shared, folder: PathBuf::new(), instances: vec![], files: HashMap::new(), deadline })
+            }
+            Err(e) => {
+                game.borrow_mut().log.add(0.0, format!("scripts could not start: {}", short(&e)));
+                None
+            }
+        }
+    }
+
+    fn problem(&self, i: Option<usize>, text: String) {
+        let g = &mut *self.game.borrow_mut();
+        let stopped = if i.is_some() { " (this script is stopped)" } else { "" };
+        g.log.errors += 1;
+        g.log.add(g.world.time, format!("error: {}{stopped}", text.trim_end_matches('.')));
+    }
+
+    fn add(&mut self, name: &str, object: Option<u32>) {
+        let file = match path(&self.folder, name) {
+            Ok(f) => f,
+            Err(e) => return self.problem(None, e),
+        };
+        let source = std::fs::read_to_string(&file);
+        self.files.insert(name.into(), std::fs::metadata(&file).and_then(|m| m.modified()).ok());
+        let i = self.instances.len();
+        self.instances.push(Instance {
+            file: name.into(),
+            object,
+            update: None,
+            touched: None,
+            untouched: None,
+            shape: None,
+            touching: HashSet::new(),
+            stopped: source.is_err(),
+        });
+        let Ok(source) = source else {
+            return self.problem(None, format!("there is no script scripts/{name}.luau"));
+        };
+        let env = match self.environment(object) {
+            Ok(e) => e,
+            Err(e) => return self.fail(i, &e),
+        };
+        let chunk = self.lua.load(source).set_name(format!("={name}.luau")).set_environment(env.clone());
+        let ready = self.guard(i, || chunk.exec());
+        if let Err(e) = ready {
+            return self.fail(i, &e);
+        }
+        let get = |k: &str| env.raw_get::<Option<Function>>(k).ok().flatten();
+        let n = &mut self.instances[i];
+        (n.update, n.touched, n.untouched) = (get("update"), get("touched"), get("untouched"));
+        if (n.touched.is_some() || n.untouched.is_some())
+            && let Some(id) = object
+        {
+            n.shape = self.game.borrow().world.object(id).map(reach);
+        }
+        // Kept for `start` below, which runs when all scripts are loaded.
+        let _ = self.lua.set_named_registry_value(&format!("env{i}"), env);
+    }
+
+    /// Every script has its own variables, and sees the shared functions behind them.
+    fn environment(&self, object: Option<u32>) -> mlua::Result<Table> {
+        let env = self.lua.create_table()?;
+        let meta = self.lua.create_table()?;
+        meta.set("__index", self.lua.globals())?;
+        env.set_metatable(Some(meta))?;
+        if let Some(id) = object {
+            env.set("self", Handle { id, game: self.game.clone(), shared: self.shared.clone() })?;
+        }
+        Ok(env)
+    }
+
+    fn start(&mut self, i: usize) {
+        let key = format!("env{i}");
+        let env: Option<Table> = self.lua.named_registry_value(&key).ok();
+        let _ = self.lua.unset_named_registry_value(&key);
+        if let Some(f) = env.and_then(|e| e.raw_get::<Option<Function>>("start").ok().flatten()) {
+            self.call(i, &f, ());
+        }
+    }
+
+    fn guard<R>(&self, i: usize, f: impl FnOnce() -> mlua::Result<R>) -> mlua::Result<R> {
+        self.shared.now.set(i);
+        self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+        let result = f();
+        self.deadline.set(None);
+        result
+    }
+
+    fn call(&mut self, i: usize, f: &Function, args: impl mlua::IntoLuaMulti) {
+        if self.instances.get(i).is_none_or(|n| n.stopped) {
+            return;
+        }
+        if let Err(e) = self.guard(i, || f.call::<()>(args)) {
+            self.fail(i, &e);
+        }
+    }
+
+    fn fail(&mut self, i: usize, e: &Error) {
+        self.instances[i].stopped = true;
+        let mut text = short(e);
+        if !text.contains(".luau:") {
+            text = format!("{}.luau: {text}", self.instances[i].file);
+        }
+        self.problem(Some(i), text);
+    }
+
+    pub fn step(&mut self, dt: f32) {
+        for i in 0..self.instances.len() {
+            if let Some(f) = self.instances[i].update.clone() {
+                self.call(i, &f, dt);
+            }
+        }
+        self.timers(dt);
+        self.touches();
+        self.settle();
+    }
+
+    fn timers(&mut self, dt: f32) {
+        let mut due = vec![];
+        self.shared.timers.borrow_mut().retain_mut(|t| {
+            if !t.alive.get() {
+                return false;
+            }
+            t.left -= dt;
+            if t.left > 0.0 {
+                return true;
+            }
+            due.push((t.owner, t.call.clone(), t.alive.clone()));
+            if let Some(e) = t.every {
+                t.left += e;
+            }
+            t.every.is_some()
+        });
+        for (i, f, alive) in due {
+            if alive.get() {
+                self.call(i, &f, ());
+            }
+        }
+    }
+
+    fn touches(&mut self) {
+        for i in 0..self.instances.len() {
+            let n = &self.instances[i];
+            let (Some(shape), Some(id), false) = (&n.shape, n.object, n.stopped) else { continue };
+            let now: HashSet<u128> = {
+                let g = self.game.borrow();
+                let Some(at) = g.world.at(id) else { continue };
+                if g.world.is_doomed(id) {
+                    continue;
+                }
+                g.world.overlaps(shape, g.world.things[at].new, id).into_iter().collect()
+            };
+            if now == n.touching {
+                continue;
+            }
+            let began: Vec<u128> = now.difference(&n.touching).copied().collect();
+            let ended: Vec<u128> = n.touching.difference(&now).copied().collect();
+            let (touched, untouched) = (n.touched.clone(), n.untouched.clone());
+            self.instances[i].touching = now;
+            for (who, f) in began.iter().map(|w| (w, &touched)).chain(ended.iter().map(|w| (w, &untouched))) {
+                if let Some(f) = f
+                    && let Ok(other) = who_is(&self.lua, &self.game, &self.shared, *who)
+                {
+                    self.call(i, f, other);
+                }
+            }
+        }
+    }
+
+    /// Deliver messages, start the scripts of new objects, and remove what was destroyed.
+    fn settle(&mut self) {
+        // A few rounds, because an answer to a message may be another message.
+        for _ in 0..8 {
+            let messages = std::mem::take(&mut *self.shared.messages.borrow_mut());
+            let born = std::mem::take(&mut *self.shared.born.borrow_mut());
+            if messages.is_empty() && born.is_empty() {
+                break;
+            }
+            for id in born {
+                let script = self.game.borrow().world.object(id).and_then(|o| o.script.clone());
+                if let Some(name) = script {
+                    self.add(&name, Some(id));
+                    self.start(self.instances.len() - 1);
+                }
+            }
+            for (name, value) in messages {
+                let to: Vec<(Function, usize)> =
+                    self.shared.listeners.borrow().iter().filter(|l| l.0 == name).map(|l| (l.1.clone(), l.2)).collect();
+                for (f, i) in to {
+                    self.call(i, &f, value.clone());
+                }
+            }
+        }
+        let gone = self.game.borrow_mut().world.bury();
+        if !gone.is_empty() {
+            for id in &gone {
+                self.shared.data.borrow_mut().remove(&(*id as u128));
+            }
+            for n in self.instances.iter_mut().filter(|n| n.object.is_some_and(|o| gone.contains(&o))) {
+                // Its place in the list stays, because timers refer to it.
+                (n.update, n.touched, n.untouched, n.shape, n.stopped) = (None, None, None, None, true);
+            }
+            let stopped = |i: usize| self.instances[i].stopped;
+            self.shared.listeners.borrow_mut().retain(|l| !stopped(l.2));
+            self.shared.timers.borrow_mut().retain(|t| !stopped(t.owner));
+        }
+    }
+
+    /// Run a piece of code in the running game, for testing.
+    pub fn run(&mut self, code: &str) -> Result<serde_json::Value, String> {
+        let env = self.environment(None).map_err(|e| short(&e))?;
+        let i = self.instances.len();
+        self.instances.push(Instance {
+            file: "run_code".into(),
+            object: None,
+            update: None,
+            touched: None,
+            untouched: None,
+            shape: None,
+            touching: HashSet::new(),
+            stopped: false,
+        });
+        let chunk = self.lua.load(code).set_name("=code").set_environment(env);
+        let value = self.guard(i, || chunk.eval::<Value>()).map_err(|e| short(&e))?;
+        self.settle();
+        match &value {
+            Value::UserData(_) | Value::Function(_) | Value::Thread(_) => Ok(value.to_string().unwrap_or_default().into()),
+            v => self.lua.from_value(v.clone()).or_else(|_| Ok(v.to_string().unwrap_or_default().into())),
+        }
+    }
+
+    /// Whether a file has changed since it was read.
+    pub fn outdated(&self) -> bool {
+        self.files.iter().any(|(name, seen)| {
+            path(&self.folder, name).ok().and_then(|p| std::fs::metadata(p).ok()).and_then(|m| m.modified().ok()) != *seen
+        })
+    }
+}
+
+/// The player or an object, as a value for scripts.
+fn who_is(lua: &Lua, game: &Shares, shared: &Rc<Shared>, who: u128) -> mlua::Result<Value> {
+    match u32::try_from(who) {
+        Ok(id) => Ok(Value::UserData(lua.create_userdata(Handle { id, game: game.clone(), shared: shared.clone() })?)),
+        Err(_) => lua.globals().get("player"),
+    }
+}
+
+fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant>>>) -> mlua::Result<Lua> {
+    let lua = Lua::new();
+    lua.set_memory_limit(MEMORY_LIMIT)?;
+    lua.set_app_data(game.clone());
+    let end = deadline.clone();
+    let count = Cell::new(0u32);
+    let late: Cell<Option<Instant>> = Cell::new(None);
+    lua.set_interrupt(move |lua| {
+        // Asking for the time is slow, so only do it now and then. Once it is too late, every
+        // further step fails, so that a script can't catch the error and carry on.
+        count.set(count.get().wrapping_add(1));
+        let Some(limit) = end.get() else { return Ok(VmState::Continue) };
+        if late.get() == Some(limit) || count.get().is_multiple_of(256) && Instant::now() > limit {
+            late.set(Some(limit));
+            let place = lua.inspect_stack(0, |d| {
+                let file = d.source().short_src.map(|s| s.to_string()).unwrap_or_default();
+                format!("{file}:{}: ", d.current_line().unwrap_or(0))
+            });
+            let ms = TIME_LIMIT.as_millis();
+            return Err(lua_error(format!("{}this took longer than {ms} ms in one go. Is there an endless loop?", place.unwrap_or_default())));
+        }
+        Ok(VmState::Continue)
+    });
+    let g = lua.globals();
+    // These could read files or load other code.
+    for name in ["require", "loadstring", "load", "dofile", "loadfile"] {
+        g.set(name, Value::Nil)?;
+    }
+    let handle = {
+        let (game, shared) = (game.clone(), shared.clone());
+        move |id| Handle { id, game: game.clone(), shared: shared.clone() }
+    };
+
+    g.set("vec", lua.create_function(|_, (x, y, z): (f32, f32, f32)| Ok(Vector::new(x, y, z)))?)?;
+    g.set("player", PlayerHandle(game.clone(), shared.clone()))?;
+    g.set("camera", CameraHandle(game.clone()))?;
+
+    let (gm, h) = (game.clone(), handle.clone());
+    g.set("find", lua.create_function(move |_, name: String| Ok(gm.borrow().world.scene.objects.iter().find(|o| o.name == name).map(|o| h(o.id))))?)?;
+    let (gm, h) = (game.clone(), handle.clone());
+    g.set("find_all", lua.create_function(move |_, name: String| {
+        Ok(gm.borrow().world.scene.objects.iter().filter(|o| o.name.starts_with(&name)).map(|o| h(o.id)).collect::<Vec<_>>())
+    })?)?;
+    let (gm, h) = (game.clone(), handle.clone());
+    g.set("get", lua.create_function(move |_, id: u32| Ok(gm.borrow().world.at(id).map(|_| h(id))))?)?;
+
+    let (gm, h, sh) = (game.clone(), handle.clone(), shared.clone());
+    g.set("spawn", lua.create_function(move |lua, fields: Table| {
+        let fields: serde_json::Value = lua.from_value(Value::Table(fields))?;
+        let w = &mut gm.borrow_mut().world;
+        let o = patched(&Object::default(), &fields, &w.library).map_err(lua_error)?;
+        let scripted = o.script.is_some();
+        let id = w.spawn(o).map_err(lua_error)?;
+        if scripted {
+            sh.born.borrow_mut().push(id);
+        }
+        Ok(h(id))
+    })?)?;
+
+    let (gm, sh) = (game.clone(), shared.clone());
+    g.set("raycast", lua.create_function(move |lua, (from, dir, far): (Vector, Vector, Option<f32>)| {
+        let hit = gm.borrow().world.ray(from_lua(from)?, from_lua(dir)?, far.unwrap_or(1000.0), |_| false);
+        let Some(hit) = hit else { return Ok(None) };
+        let t = lua.create_table()?;
+        t.set("object", who_is(lua, &gm, &sh, hit.object.map_or(PLAYER, u128::from))?)?;
+        t.set("position", to_lua(hit.position))?;
+        t.set("normal", to_lua(hit.normal))?;
+        t.set("distance", hit.distance)?;
+        Ok(Some(t))
+    })?)?;
+    let gm = game.clone();
+    g.set("time", lua.create_function(move |_, ()| Ok(gm.borrow().world.time))?)?;
+    let gm = game.clone();
+    g.set("load_scene", lua.create_function(move |_, name: String| {
+        plain_name(&name).map_err(lua_error)?;
+        gm.borrow_mut().world.next_scene = Some(name);
+        Ok(())
+    })?)?;
+
+    let input = lua.create_table()?;
+    let gm = game.clone();
+    input.set("down", lua.create_function(move |_, key: String| Ok(gm.borrow().world.input.down.contains(&key)))?)?;
+    let gm = game.clone();
+    input.set("pressed", lua.create_function(move |_, key: String| Ok(gm.borrow().world.input.pressed.contains(&key)))?)?;
+    let gm = game.clone();
+    input.set("pointer", lua.create_function(move |_, ()| {
+        let (a, b) = gm.borrow().world.input.pointer;
+        Ok((to_lua(a), to_lua(b)))
+    })?)?;
+    g.set("input", input)?;
+
+    let gm = game.clone();
+    g.set("text", lua.create_function(move |_, (id, words, style): (String, Option<String>, Option<Table>)| {
+        let w = &mut gm.borrow_mut().world;
+        let Some(text) = words else {
+            w.texts_changed |= w.texts.remove(&id).is_some();
+            return Ok(());
+        };
+        let old = w.texts.get(&id);
+        let mut t = old.cloned().unwrap_or(Text { text: String::new(), x: 0.5, y: 0.1, size: 28.0, color: [240, 236, 228] });
+        t.text = text.chars().take(2000).collect();
+        if let Some(s) = style {
+            let get = |k: &str, old: f32| s.get::<Option<f32>>(k).map(|v| v.filter(|v| v.is_finite()).unwrap_or(old));
+            (t.x, t.y, t.size) = (get("x", t.x)?, get("y", t.y)?, get("size", t.size)?.clamp(4.0, 400.0));
+            if let Some(c) = s.get::<Option<String>>("color")? {
+                t.color = colour(&c)?.0;
+            }
+        }
+        if old != Some(&t) {
+            if w.texts.len() >= 500 && old.is_none() {
+                return Err(lua_error("there are already 500 texts on the screen"));
+            }
+            w.texts.insert(id, t);
+            w.texts_changed = true;
+        }
+        Ok(())
+    })?)?;
+
+    let sh = shared.clone();
+    let timer = move |lua: &Lua, seconds: f32, every: Option<f32>, call: Function| {
+        let alive = Rc::new(Cell::new(true));
+        let mut timers = sh.timers.borrow_mut();
+        if timers.len() >= 100_000 {
+            return Err(lua_error("there are too many timers"));
+        }
+        timers.push(Timer { left: finite(seconds)?, every, call, owner: sh.now.get(), alive: alive.clone() });
+        lua.create_function(move |_, ()| {
+            alive.set(false);
+            Ok(())
+        })
+    };
+    let t = timer.clone();
+    g.set("after", lua.create_function(move |lua, (s, f): (f32, Function)| t(lua, s, None, f))?)?;
+    g.set("every", lua.create_function(move |lua, (s, f): (f32, Function)| {
+        let s = finite(s)?.max(crate::world::STEP);
+        timer(lua, s, Some(s), f)
+    })?)?;
+
+    let sh = shared.clone();
+    g.set("send", lua.create_function(move |_, (name, value): (String, Value)| {
+        let mut m = sh.messages.borrow_mut();
+        if m.len() >= 100_000 {
+            return Err(lua_error("too many messages at once"));
+        }
+        m.push((name, value));
+        Ok(())
+    })?)?;
+    let sh = shared.clone();
+    g.set("on", lua.create_function(move |_, (name, f): (String, Function)| {
+        sh.listeners.borrow_mut().push((name, f, sh.now.get()));
+        Ok(())
+    })?)?;
+
+    let gm = game.clone();
+    g.set("print", lua.create_function(move |_, words: Variadic<Value>| {
+        let line = words.iter().map(|w| w.to_string()).collect::<mlua::Result<Vec<_>>>()?.join(" ");
+        let game = &mut *gm.borrow_mut();
+        game.log.add(game.world.time, line);
+        Ok(())
+    })?)?;
+    // From here on nothing shared can be replaced, and each script writes only to its own variables.
+    lua.sandbox(true)?;
+    Ok(lua)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::play::Play;
+    use crate::player::Input;
+    use crate::scene::{Object, Scene, Shape};
+    use crate::world::STEP;
+    use glam::{Vec2, Vec3};
+    use std::path::PathBuf;
+    use std::rc::Rc;
+
+    struct Try {
+        folder: PathBuf,
+        play: Play,
+    }
+    impl Drop for Try {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.folder);
+        }
+    }
+    impl Try {
+        /// A floor, and the given objects and scripts. The script called "rules" runs for the scene.
+        fn new(name: &str, objects: Vec<Object>, scripts: &[(&str, &str)]) -> Self {
+            let folder = std::env::temp_dir().join(format!("railshot-scripts-{}-{name}", std::process::id()));
+            std::fs::create_dir_all(&folder).unwrap();
+            for (n, text) in scripts {
+                std::fs::write(folder.join(format!("{n}.luau")), text).unwrap();
+            }
+            let mut scene = Scene::default();
+            scene.add(Object { name: "Floor".into(), position: [0.0, -0.5, 0.0], size: [40.0, 1.0, 40.0], ..Default::default() });
+            for o in objects {
+                scene.add(o);
+            }
+            if scripts.iter().any(|s| s.0 == "rules") {
+                scene.scripts.push("rules".into());
+            }
+            Self { play: Play::new(&scene, Rc::default(), &folder), folder }
+        }
+        fn run(&mut self, seconds: f32, input: Input) {
+            for _ in 0..(seconds / STEP) as usize {
+                self.play.update(STEP * 1.0001, input);
+            }
+        }
+        fn log(&self) -> String {
+            self.play.game().log.lines.iter().map(|l| l.1.clone()).collect::<Vec<_>>().join("\n")
+        }
+    }
+    fn with(name: &str, script: &str, o: Object) -> Object {
+        Object { name: name.into(), script: Some(script.into()), ..o }
+    }
+
+    #[test]
+    fn a_coin_is_picked_up_and_counted() {
+        let coin = |z: f32| with("Coin", "coin", Object { position: [0.0, 1.0, z], size: [0.4; 3], solid: false, ..Default::default() });
+        let mut t = Try::new("coin", vec![coin(-2.0), coin(-4.0)], &[
+            ("coin", "function update(dt) self.rotation += vec(0, 90 * dt, 0) end\nfunction touched(other) if other == player then send('coin', 1) self:destroy() end end"),
+            ("rules", "local n = 0\non('coin', function(v) n += v text('score', 'Coins: ' .. n) end)"),
+        ]);
+        t.run(1.6, Input { walk: Vec2::Y, ..Default::default() });
+        assert_eq!(t.log(), "");
+        let g = t.play.game();
+        assert_eq!(g.world.texts["score"].text, "Coins: 2");
+        assert!(!g.world.scene.objects.iter().any(|o| o.name == "Coin"));
+    }
+
+    #[test]
+    fn a_lift_carries_the_player_and_a_wall_is_no_longer_there_after_destroy() {
+        let lift = with("Lift", "lift", Object { position: [0.0, 0.05, 0.0], size: [3.0, 0.1, 3.0], ..Default::default() });
+        let wall = Object { name: "Wall".into(), position: [0.0, 1.0, -3.0], size: [6.0, 8.0, 0.2], ..Default::default() };
+        let mut t = Try::new("lift", vec![lift, wall], &[(
+            "lift",
+            "function update(dt)\n if time() < 2 then self.position += vec(1, 1, 0) * dt end\nend\nafter(1, function() find('Wall'):destroy() end)",
+        )]);
+        t.run(2.5, Input::default());
+        assert_eq!(t.log(), "");
+        let feet = t.play.game().player.feet();
+        assert!((feet.y - 2.1).abs() < 0.12 && (feet.x - 2.0).abs() < 0.12, "the lift left the player at {feet}");
+        t.run(1.5, Input { walk: Vec2::Y, ..Default::default() });
+        assert!(t.play.game().player.feet().z < -4.0, "the wall is still in the way");
+    }
+
+    #[test]
+    fn mistakes_are_reported_with_their_line_and_stop_only_that_script() {
+        let mut t = Try::new("errors", vec![
+            with("A", "broken", Object::default()),
+            with("B", "endless", Object::default()),
+            with("C", "wrong", Object::default()),
+            with("D", "missing", Object::default()),
+            with("E", "good", Object::default()),
+            with("F", "catches", Object::default()),
+        ], &[
+            ("broken", "local x = = 1"),
+            ("endless", "function update()\n while true do end\nend"),
+            ("catches", "while true do pcall(function() while true do end end) end"),
+            ("wrong", "function update()\n local a\n a.b = 1\nend"),
+            ("good", "local n = 0\nfunction update() n += 1 if n == 60 then print('still here') end end"),
+        ]);
+        t.run(1.0, Input::default());
+        let log = t.log();
+        for part in ["broken.luau:1:", "endless.luau:2:", "endless loop?", "catches.luau", "wrong.luau:3:", "scripts/missing.luau", "still here"] {
+            assert!(log.contains(part), "'{part}' is not in the log:\n{log}");
+        }
+        assert_eq!(t.play.game().log.errors, 5, "{log}");
+    }
+
+    #[test]
+    fn scripts_have_no_way_out() {
+        let t = Try::new("sandbox", vec![], &[(
+            "rules",
+            "print(io, os and os.execute, require, loadfile, dofile, package, debug and debug.getregistry)\n\
+             print(pcall(function() math.floor = 1 end))\nprint((pcall(function() getmetatable('').__index = nil end)))",
+        )]);
+        let log = t.log();
+        assert!(log.lines().next().unwrap().split(' ').all(|w| w == "nil"), "{log}");
+        assert!(log.lines().nth(1).unwrap().starts_with("false") && log.lines().nth(2) == Some("false"), "{log}");
+    }
+
+    #[test]
+    fn things_can_be_made_pushed_hit_and_controlled() {
+        let mut t = Try::new("make", vec![], &[("rules", "\
+            function start()\n\
+              local b = spawn{name='Ball', shape='sphere', position=vec(5, 0.5, 0), dynamic=true}\n\
+              b:push(vec(0, 0, -400))\n\
+              b.data.points = 7\n\
+              local hit = raycast(vec(0, 5, 3), vec(0, -1, 0))\n\
+              print(hit.object.name, hit.distance)\n\
+              camera.set(vec(0, 9, 9), vec(0, 0, 0))\n\
+            end\n\
+            function update() if input.pressed('e') then print('e', find('Ball').data.points) end end")]);
+        t.run(0.5, Input::default());
+        t.play.game_mut().world.input.pressed.insert("e".into());
+        t.run(0.5, Input::default());
+        assert_eq!(t.log(), "Floor 5\ne 7");
+        let g = t.play.game();
+        let ball = g.world.scene.objects.iter().find(|o| o.name == "Ball").unwrap();
+        assert!(ball.position[2] < -0.5 && ball.shape == Shape::Sphere, "the ball is at {:?}", ball.position);
+        drop(g);
+        assert!(t.play.view().eye.distance(Vec3::new(0.0, 9.0, 9.0)) < 0.01);
+    }
+}

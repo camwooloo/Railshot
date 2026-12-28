@@ -1,5 +1,7 @@
 //! The scene: plain data that the editor, the game and AI tools all work on.
 
+use crate::assets::plain_name;
+pub use crate::look::Environment;
 use glam::{EulerRot, Quat, Vec3};
 use serde::de::Error as _;
 use serde::{Deserialize, Serialize};
@@ -12,6 +14,10 @@ pub struct Rgb(pub [u8; 3]);
 impl Rgb {
     pub const fn hex(v: u32) -> Self {
         Self([(v >> 16) as u8, (v >> 8) as u8, v as u8])
+    }
+    pub fn from_linear(c: Vec3) -> Self {
+        let f = |v: f32| if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+        Self([c.x, c.y, c.z].map(|v| (f(v.max(0.0)).clamp(0.0, 1.0) * 255.0).round() as u8))
     }
     pub fn parse(text: &str) -> Option<Self> {
         let t = text.trim().strip_prefix('#')?;
@@ -87,10 +93,19 @@ pub enum Material {
     Ceramic,
     Walnut,
     Polymer,
+    /// Only a colour.
+    Plain,
+    Plaster,
+    /// Shines in its own colour, for lamps and screens.
+    Glowing,
+    Cobblestone,
+    Bricks,
+    RoofTiles,
+    Grass,
 }
 
 impl Material {
-    pub const ALL: [Material; 9] = [
+    pub const ALL: [Material; 16] = [
         Material::Stone,
         Material::Flagstone,
         Material::EmberBasalt,
@@ -100,6 +115,13 @@ impl Material {
         Material::Ceramic,
         Material::Walnut,
         Material::Polymer,
+        Material::Plain,
+        Material::Plaster,
+        Material::Glowing,
+        Material::Cobblestone,
+        Material::Bricks,
+        Material::RoofTiles,
+        Material::Grass,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -112,6 +134,13 @@ impl Material {
             Material::Ceramic => "Ceramic plate",
             Material::Walnut => "Walnut",
             Material::Polymer => "Polymer",
+            Material::Plain => "Plain",
+            Material::Plaster => "Plaster",
+            Material::Glowing => "Glowing",
+            Material::Cobblestone => "Cobblestone",
+            Material::Bricks => "Bricks",
+            Material::RoofTiles => "Roof tiles",
+            Material::Grass => "Grass",
         }
     }
 }
@@ -165,6 +194,9 @@ pub struct Object {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     pub material: Material,
+    /// A material made from pictures, by its name in the `materials` folder. It takes the place of `material`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub surface: Option<String>,
     /// Recolours the material.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tint: Option<Rgb>,
@@ -174,7 +206,7 @@ pub struct Object {
     pub rotation: [f32; 3],
     /// Full size in metres.
     pub size: [f32; 3],
-    /// Strength of the glow in ember basalt.
+    /// Strength of the glow in ember basalt and glowing.
     pub glow: f32,
     /// Which element of the style guide glows: fire, lightning, void, ice and so on.
     pub element: String,
@@ -184,8 +216,18 @@ pub struct Object {
     pub dynamic: bool,
     /// Can't be picked by clicking in the view.
     pub locked: bool,
+    /// False for things that only do something, such as an invisible wall.
+    #[serde(skip_serializing_if = "is_true")]
+    pub visible: bool,
+    /// Name of a script in the `scripts` folder that runs for this object while playing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub script: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub light: Option<Light>,
+}
+
+fn is_true(v: &bool) -> bool {
+    *v
 }
 
 impl Default for Object {
@@ -196,6 +238,7 @@ impl Default for Object {
             shape: Shape::Box,
             model: None,
             material: Material::Steel,
+            surface: None,
             tint: None,
             position: [0.0; 3],
             rotation: [0.0; 3],
@@ -205,6 +248,8 @@ impl Default for Object {
             solid: true,
             dynamic: false,
             locked: false,
+            visible: true,
+            script: None,
             light: None,
         }
     }
@@ -223,31 +268,81 @@ impl Object {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Environment {
-    /// Cool light from everywhere, so shadows are not pure black.
-    pub ambient: Rgb,
-    pub ambient_strength: f32,
-    /// Colour and thickness of the mist near the floor.
-    pub mist: Rgb,
-    pub mist_density: f32,
-    pub exposure: f32,
-    /// How much drifts in the air, 0 to 1.
-    pub dust: f32,
+/// How the player is seen and moves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayerKind {
+    /// The view is the player's own eyes.
+    FirstPerson,
+    /// The camera follows behind the shoulder, and the mouse turns it.
+    ThirdPerson,
+    /// The camera looks down from above. The player turns to where they walk.
+    TopDown,
+    /// The camera looks from the side. The player moves left, right and up only.
+    SideView,
+    /// No player and a camera that stands still, for puzzle or strategy games made with scripts.
+    None,
 }
 
-impl Default for Environment {
-    fn default() -> Self {
-        Self {
-            ambient: Rgb::hex(0x9fb6d8),
-            ambient_strength: 0.36,
-            mist: Rgb::hex(0x302c2c),
-            mist_density: 0.028,
-            exposure: 1.0,
-            dust: 1.0,
+impl PlayerKind {
+    pub const ALL: [PlayerKind; 5] =
+        [PlayerKind::FirstPerson, PlayerKind::ThirdPerson, PlayerKind::TopDown, PlayerKind::SideView, PlayerKind::None];
+    pub fn label(self) -> &'static str {
+        match self {
+            PlayerKind::FirstPerson => "First person",
+            PlayerKind::ThirdPerson => "Third person",
+            PlayerKind::TopDown => "Top-down",
+            PlayerKind::SideView => "Side view",
+            PlayerKind::None => "No player",
         }
     }
+    /// Whether the mouse turns the view. In the other kinds it stays a pointer.
+    pub fn mouse_look(self) -> bool {
+        matches!(self, PlayerKind::FirstPerson | PlayerKind::ThirdPerson)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct PlayerSettings {
+    pub kind: PlayerKind,
+    /// Metres a second.
+    pub walk_speed: f32,
+    pub run_speed: f32,
+    /// Metres. 0 means no jumping.
+    pub jump_height: f32,
+    pub gravity: f32,
+    pub height: f32,
+    /// How far the camera is from the player. Not used in first person.
+    pub camera_distance: f32,
+    /// Top-down only: 90 looks straight down.
+    pub camera_tilt: f32,
+    /// Vertical field of view in degrees.
+    pub fov: f32,
+    /// The id of the object that shows the player when they can be seen. A plain figure if left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<u32>,
+}
+
+impl Default for PlayerSettings {
+    fn default() -> Self {
+        Self {
+            kind: PlayerKind::FirstPerson,
+            walk_speed: 5.0,
+            run_speed: 7.8,
+            jump_height: 1.1,
+            gravity: 17.0,
+            height: 1.8,
+            camera_distance: 4.5,
+            camera_tilt: 60.0,
+            fov: 72.0,
+            body: None,
+        }
+    }
+}
+
+fn usual<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -257,6 +352,11 @@ pub struct Scene {
     /// Where the player's feet start, and the direction they face in degrees.
     pub spawn: [f32; 3],
     pub spawn_yaw: f32,
+    #[serde(skip_serializing_if = "usual")]
+    pub player: PlayerSettings,
+    /// Scripts that run for the whole scene, not for one object.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub scripts: Vec<String>,
     pub environment: Environment,
     pub objects: Vec<Object>,
 }
@@ -267,6 +367,8 @@ impl Default for Scene {
             name: "Untitled".into(),
             spawn: [0.0, 0.05, 0.0],
             spawn_yaw: 0.0,
+            player: PlayerSettings::default(),
+            scripts: vec![],
             environment: Environment::default(),
             objects: vec![],
         }
@@ -315,11 +417,26 @@ impl Scene {
             }
             check_object(o)?;
         }
-        let e = &self.environment;
-        if !self.spawn.iter().chain(&[self.spawn_yaw, e.ambient_strength, e.mist_density, e.exposure, e.dust])
+        self.environment.check()?;
+        if !self.spawn.iter().chain(&[self.spawn_yaw])
             .all(|v| v.is_finite() && v.abs() <= LIMIT)
         {
-            return Err("the scene settings hold a number that is out of range".into());
+            return Err("the start point holds a number that is out of range".into());
+        }
+        let p = &self.player;
+        let within = |name: &str, v: f32, low: f32, high: f32| {
+            (low..=high).contains(&v).then_some(()).ok_or_else(|| format!("the player's {name} must be from {low} to {high}"))
+        };
+        within("walk_speed", p.walk_speed, 0.0, 200.0)?;
+        within("run_speed", p.run_speed, 0.0, 200.0)?;
+        within("jump_height", p.jump_height, 0.0, 100.0)?;
+        within("gravity", p.gravity, 0.1, 200.0)?;
+        within("height", p.height, 0.2, 20.0)?;
+        within("camera_distance", p.camera_distance, 0.5, 500.0)?;
+        within("camera_tilt", p.camera_tilt, 10.0, 90.0)?;
+        within("fov", p.fov, 10.0, 130.0)?;
+        for s in &self.scripts {
+            plain_name(s)?;
         }
         Ok(())
     }
@@ -332,6 +449,9 @@ pub fn check_object(o: &Object) -> Result<(), String> {
     }
     if !o.size.iter().all(|v| ok(v) && *v >= 0.005) {
         return Err(format!("'{}': every size must be at least 0.005 m", o.name));
+    }
+    for name in [&o.script, &o.surface].into_iter().flatten() {
+        plain_name(name)?;
     }
     if let Some(l) = &o.light {
         if !(0.0..=LIMIT).contains(&l.intensity)

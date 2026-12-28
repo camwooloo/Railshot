@@ -5,13 +5,20 @@ mod assets;
 mod audio;
 mod doc;
 mod editor;
+mod import;
+mod look;
 mod mesh;
 mod perf;
 mod play;
+mod player;
 mod remote;
 mod render;
 mod scene;
+mod script;
+mod surface;
+mod surround;
 mod tray;
+mod world;
 
 use std::path::PathBuf;
 
@@ -23,6 +30,7 @@ railshot [options]
   --fullscreen        fill the screen (F11 switches at any time)
   --vsync             follow the screen instead of running free
   --backend NAME      vulkan (default) or dx12
+  --quality LEVEL     low, medium, high (default) or ultra
   --msaa N            smoothing of edges: 1 or 4 (default)
   --latency N         frames that may wait in line: 1 to 3, 2 is the default
   --bench SECONDS     fly a fixed route, save a report and close
@@ -78,6 +86,10 @@ fn args() -> Result<Args, String> {
                     "dx12" => wgpu::Backends::DX12,
                     other => return Err(format!("unknown backend '{other}'")),
                 }
+            }
+            "--quality" => {
+                let v = value()?;
+                a.render.quality = render::Quality::parse(&v).ok_or(format!("'{v}' is not low, medium, high or ultra"))?;
             }
             "--msaa" => a.render.msaa = if number(value()?)? > 1 { 4 } else { 1 },
             "--latency" => a.render.latency = number(value()?)?.clamp(1, 3),

@@ -1,0 +1,15 @@
+{
+  "about": "Scarf",
+  "source": "",
+  "tile": 2.0,
+  "color": [
+    0.58597296,
+    0.061907474,
+    0.024222942
+  ],
+  "roughness": 0.85,
+  "metal": 0.0,
+  "normal_strength": 1.0,
+  "glow": 0.0,
+  "cutout": false
+}

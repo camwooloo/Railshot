@@ -1,0 +1,326 @@
+//! The running game: its own copy of the scene, and physics for everything solid in it.
+//!
+//! It knows nothing about players or rules. Those are in `player.rs` and in scripts.
+
+use crate::assets::Library;
+use crate::mesh::Mesh;
+use crate::scene::{Object, Scene, Shape};
+use glam::{EulerRot, Quat, Vec3};
+use rapier3d::prelude::{ColliderBuilder, ColliderHandle, PhysicsWorld, Pose, QueryFilter, Ray, RigidBodyBuilder, RigidBodyHandle, SharedShape, Vector};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
+
+/// Physics runs at a fixed rate. Frames in between are blended, so movement stays smooth at any FPS.
+pub const STEP: f32 = 1.0 / 120.0;
+/// Marks the player's collider, where objects have their id.
+pub const PLAYER: u128 = u128::MAX;
+const MAX_OBJECTS: usize = 100_000;
+
+pub struct World {
+    pub physics: PhysicsWorld,
+    /// The game's own copy. The scene in the editor stays as it is.
+    pub scene: Scene,
+    pub library: Rc<Library>,
+    /// In the same order as the objects in the scene.
+    pub things: Vec<Thing>,
+    index: HashMap<u32, usize>,
+    next_id: u32,
+    doomed: Vec<u32>,
+    /// Something looks different from the last picture, apart from things that are moving.
+    pub changed: bool,
+    /// Something has moved in the last step, so the next frames have to follow it.
+    pub moving: bool,
+    pub time: f32,
+    pub input: Buttons,
+    pub texts: BTreeMap<String, Text>,
+    pub texts_changed: bool,
+    pub sounds: Vec<Sound>,
+    /// A script asked for another scene.
+    pub next_scene: Option<String>,
+}
+
+/// The physical side of an object.
+#[derive(Default)]
+pub struct Thing {
+    pub body: Option<RigidBodyHandle>,
+    pub collider: Option<ColliderHandle>,
+    pub old: (Vec3, Quat),
+    pub new: (Vec3, Quat),
+    /// It isn't where the scene file puts it any more.
+    pub away: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Sound {
+    Step(f32),
+    Land(f32),
+}
+
+/// Keys and mouse buttons, by plain names such as "w", "space" and "mouse1".
+#[derive(Clone, Debug, Default)]
+pub struct Buttons {
+    pub down: HashSet<String>,
+    /// Pressed since the last step.
+    pub pressed: HashSet<String>,
+    /// The line from the camera through the mouse pointer.
+    pub pointer: (Vec3, Vec3),
+}
+
+/// Words on the screen. Positions go from 0 to 1.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Text {
+    pub text: String,
+    pub x: f32,
+    pub y: f32,
+    pub size: f32,
+    pub color: [u8; 3],
+}
+
+pub struct Hit {
+    /// Nothing means the player.
+    pub object: Option<u32>,
+    pub position: Vec3,
+    pub normal: Vec3,
+    pub distance: f32,
+}
+
+fn collider(o: &Object, library: &Library) -> Option<ColliderBuilder> {
+    let s = o.scale();
+    let h = s * 0.5;
+    let hull = |shape| {
+        let points: Vec<Vector> = Mesh::of(shape).vertices.iter().map(|v| Vec3::from(v.pos) * s).collect();
+        ColliderBuilder::convex_hull(&points).unwrap_or_else(|| ColliderBuilder::cuboid(h.x, h.y, h.z))
+    };
+    let round = |a: f32, b: f32| (a - b).abs() < 0.02 * a.max(b);
+    Some(match o.shape {
+        Shape::None => return None,
+        Shape::Box => ColliderBuilder::cuboid(h.x, h.y, h.z),
+        Shape::Sphere if round(s.x, s.y) && round(s.y, s.z) => ColliderBuilder::ball(h.x),
+        Shape::Cylinder if round(s.x, s.z) => ColliderBuilder::cylinder(h.y, h.x),
+        Shape::Model => {
+            let model = &library.models[library.find(o.model.as_deref()?)?].1;
+            if o.dynamic {
+                ColliderBuilder::cuboid(h.x, h.y, h.z)
+            } else {
+                let points = model.mesh.vertices.iter().map(|v| Vec3::from(v.pos) * s).collect();
+                let triangles = model.mesh.indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
+                ColliderBuilder::trimesh(points, triangles).unwrap_or_else(|_| ColliderBuilder::cuboid(h.x, h.y, h.z))
+            }
+        }
+        other => hull(other),
+    })
+}
+
+/// The space in which an object notices others: a little more than its own shape.
+/// An object without a shape notices everything in its size, so it works as a zone.
+pub fn reach(o: &Object) -> SharedShape {
+    let h = o.scale() * 0.5 + Vec3::splat(0.05);
+    let round = |a: f32, b: f32| (a - b).abs() < 0.02 * a.max(b);
+    match o.shape {
+        Shape::Sphere if round(h.x, h.y) && round(h.y, h.z) => SharedShape::ball(h.x),
+        Shape::Cylinder if round(h.x, h.z) => SharedShape::cylinder(h.y, h.x),
+        _ => SharedShape::cuboid(h.x, h.y, h.z),
+    }
+}
+
+impl World {
+    pub fn new(scene: &Scene, library: Rc<Library>) -> Self {
+        let mut physics = PhysicsWorld::new();
+        physics.gravity = Vec3::new(0.0, -9.81, 0.0);
+        physics.integration_parameters.dt = STEP;
+        let mut w = Self {
+            physics,
+            next_id: scene.next_id(),
+            scene: scene.clone(),
+            library,
+            things: vec![],
+            index: HashMap::new(),
+            doomed: vec![],
+            changed: true,
+            moving: false,
+            time: 0.0,
+            input: Buttons::default(),
+            texts: BTreeMap::new(),
+            texts_changed: false,
+            sounds: vec![],
+            next_scene: None,
+        };
+        for i in 0..w.scene.objects.len() {
+            let thing = w.make(i);
+            w.things.push(thing);
+            w.index.insert(w.scene.objects[i].id, i);
+        }
+        w
+    }
+
+    fn make(&mut self, i: usize) -> Thing {
+        let o = &self.scene.objects[i];
+        let at = (o.pos(), o.quat());
+        let mut t = Thing { old: at, new: at, ..Default::default() };
+        // The object that shows the player follows them, and must not block them.
+        if !o.solid || self.scene.player.body == Some(o.id) {
+            return t;
+        }
+        let Some(c) = collider(o, &self.library) else { return t };
+        let c = c.user_data(o.id as u128);
+        let pose = Pose::from_parts(at.0, at.1);
+        if o.dynamic {
+            let c = c.density(350.0).friction(0.7).restitution(0.1);
+            let (body, collider) = self.physics.insert(RigidBodyBuilder::dynamic().pose(pose).angular_damping(0.4), c);
+            (t.body, t.collider) = (Some(body), Some(collider));
+        } else {
+            t.collider = Some(self.physics.insert_collider(c.position(pose).friction(0.8), None));
+        }
+        t
+    }
+
+    pub fn at(&self, id: u32) -> Option<usize> {
+        self.index.get(&id).copied()
+    }
+    pub fn object(&self, id: u32) -> Option<&Object> {
+        self.at(id).map(|i| &self.scene.objects[i])
+    }
+
+    /// Put a new object into the running game.
+    pub fn spawn(&mut self, mut o: Object) -> Result<u32, String> {
+        if self.things.len() >= MAX_OBJECTS {
+            return Err(format!("there are already {MAX_OBJECTS} objects"));
+        }
+        crate::scene::check_object(&o)?;
+        o.id = self.next_id;
+        self.next_id += 1;
+        let (id, i) = (o.id, self.things.len());
+        self.scene.objects.push(o);
+        self.index.insert(id, i);
+        let thing = self.make(i);
+        self.things.push(thing);
+        self.changed = true;
+        Ok(id)
+    }
+
+    /// The object stays until the end of the step, so that scripts can finish with it.
+    pub fn destroy(&mut self, id: u32) {
+        if !self.doomed.contains(&id) {
+            self.doomed.push(id);
+        }
+    }
+    pub fn is_doomed(&self, id: u32) -> bool {
+        self.doomed.contains(&id)
+    }
+
+    /// Really remove what was destroyed. Returns the ids.
+    pub fn bury(&mut self) -> Vec<u32> {
+        if self.doomed.is_empty() {
+            return vec![];
+        }
+        let doomed = std::mem::take(&mut self.doomed);
+        for id in &doomed {
+            let Some(i) = self.index.remove(id) else { continue };
+            let t = self.things.swap_remove(i);
+            self.scene.objects.swap_remove(i);
+            if let Some(o) = self.scene.objects.get(i) {
+                self.index.insert(o.id, i);
+            }
+            match (t.body, t.collider) {
+                (Some(b), _) => drop(self.physics.remove_body(b)),
+                (None, Some(c)) => drop(self.physics.remove_collider(c)),
+                _ => {}
+            }
+        }
+        self.changed = true;
+        doomed
+    }
+
+    /// Build the physical side again after a change of size or solidity.
+    pub fn remake(&mut self, id: u32) {
+        let Some(i) = self.at(id) else { return };
+        let old = std::mem::take(&mut self.things[i]);
+        match (old.body, old.collider) {
+            (Some(b), _) => drop(self.physics.remove_body(b)),
+            (None, Some(c)) => drop(self.physics.remove_collider(c)),
+            _ => {}
+        }
+        let mut new = self.make(i);
+        (new.old, new.new, new.away) = (old.old, old.new, old.away);
+        self.things[i] = new;
+        self.set_pose(id, old.new.0, old.new.1, false);
+        self.changed = true;
+    }
+
+    /// Move something. With `jump` it appears there at once, without a blend from the old place.
+    pub fn set_pose(&mut self, id: u32, pos: Vec3, rot: Quat, jump: bool) {
+        let Some(i) = self.at(id) else { return };
+        let t = &mut self.things[i];
+        t.new = (pos, rot);
+        t.away = true;
+        if jump {
+            t.old = t.new;
+            self.changed = true;
+        }
+        self.moving = true;
+        let pose = Pose::from_parts(pos, rot);
+        if let Some(b) = t.body.and_then(|b| self.physics.bodies.get_mut(b)) {
+            b.set_position(pose, true);
+        } else if let Some(c) = t.collider.and_then(|c| self.physics.colliders.get_mut(c)) {
+            c.set_position(pose);
+        }
+        let o = &mut self.scene.objects[i];
+        o.position = pos.to_array();
+        let (y, x, z) = rot.to_euler(EulerRot::YXZ);
+        o.rotation = [x, y, z].map(f32::to_degrees);
+    }
+
+    /// Before anything moves in this step.
+    pub fn begin_step(&mut self) {
+        self.time += STEP;
+        self.moving = false;
+        for t in self.things.iter_mut().filter(|t| t.away) {
+            t.old = t.new;
+        }
+    }
+
+    /// Let physics move everything that is loose.
+    pub fn physics_step(&mut self) {
+        self.physics.step();
+        for (t, o) in self.things.iter_mut().zip(&mut self.scene.objects) {
+            let Some(b) = t.body.and_then(|b| self.physics.bodies.get(b)) else { continue };
+            if b.is_sleeping() {
+                continue;
+            }
+            t.new = (b.translation(), *b.rotation());
+            t.away = true;
+            o.position = t.new.0.to_array();
+            self.moving |= t.new.0.distance_squared(t.old.0) > 1e-10 || t.new.1.dot(t.old.1).abs() < 0.999_999_9;
+        }
+    }
+
+    /// Places of everything that isn't where the scene has it. `t` goes from the last step (0) to this one (1).
+    pub fn poses(&self, t: f32) -> HashMap<u32, (Vec3, Quat)> {
+        self.things
+            .iter()
+            .zip(&self.scene.objects)
+            .filter(|(t, _)| t.away)
+            .map(|(a, o)| (o.id, (a.old.0.lerp(a.new.0, t), a.old.1.slerp(a.new.1, t))))
+            .collect()
+    }
+
+    pub fn ray(&self, from: Vec3, dir: Vec3, far: f32, skip: impl Fn(u128) -> bool) -> Option<Hit> {
+        let dir = dir.normalize_or_zero();
+        if dir == Vec3::ZERO || !from.is_finite() || !far.is_finite() {
+            return None;
+        }
+        let test = |_: ColliderHandle, c: &rapier3d::prelude::Collider| !skip(c.user_data);
+        let filter = QueryFilter::default().predicate(&test);
+        let (c, hit) = self.physics.cast_ray_and_get_normal(&Ray::new(from, dir), far, true, filter)?;
+        let data = self.physics.colliders.get(c)?.user_data;
+        let far = hit.time_of_impact;
+        Some(Hit { object: u32::try_from(data).ok(), position: from + dir * far, normal: hit.normal, distance: far })
+    }
+
+    /// Everything that overlaps a shape: objects by id, and the player.
+    pub fn overlaps(&self, shape: &SharedShape, at: (Vec3, Quat), skip: u32) -> Vec<u128> {
+        let filter = QueryFilter::default();
+        let hits = self.physics.intersect_shape(Pose::from_parts(at.0, at.1), &**shape, filter);
+        hits.map(|(_, c)| c.user_data).filter(|d| *d != skip as u128).collect()
+    }
+}

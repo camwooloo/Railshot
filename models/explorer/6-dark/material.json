@@ -1,0 +1,15 @@
+{
+  "about": "Dark",
+  "source": "",
+  "tile": 2.0,
+  "color": [
+    0.01266372,
+    0.0077510276,
+    0.0065849572
+  ],
+  "roughness": 0.5,
+  "metal": 0.0,
+  "normal_strength": 1.0,
+  "glow": 0.0,
+  "cutout": false
+}

@@ -1,13 +1,17 @@
 //! Ties everything together: the window, input, playing, editing and requests from AI tools.
 
 use crate::Args;
+use crate::assets::Reading;
 use crate::audio::Audio;
 use crate::doc::{self, Doc};
 use crate::editor::{self, Action, Editor, Facts};
 use crate::perf::{Perf, Stats};
-use crate::play::{Input, Play};
+use crate::play::{Game, Play};
+use crate::player::Input;
 use crate::remote::{Link, Reply, Request};
-use crate::render::{Renderer, View};
+use crate::render::{Quality, Renderer, View};
+use crate::scene::PlayerKind;
+use crate::script;
 use crate::tray::{self, Tray, TrayEvent};
 use base64::Engine as _;
 use egui::{Align2, Color32, FontId, pos2};
@@ -32,7 +36,10 @@ const HIDDEN_PLAY_FPS: f32 = 60.0;
 const HIDDEN_EDIT_FPS: f32 = 5.0;
 const HUD_EVERY: Duration = Duration::from_millis(200);
 const LOOK: f32 = 0.0011;
-const PLAY_FOV: f32 = 72.0;
+const BENCH_FOV: f32 = 72.0;
+/// Moving things are drawn in a new place at most this often, which is more than any screen shows.
+const FOLLOW_EVERY: Duration = Duration::from_micros(1500);
+const LOOK_FOR_NEW_SCRIPTS: Duration = Duration::from_millis(500);
 /// Time for the graphics card to reach full speed before a benchmark counts.
 const WARM_UP: f32 = 1.5;
 
@@ -125,6 +132,8 @@ struct Bench {
 struct Walk {
     input: Input,
     left: f32,
+    /// Keys to hold down meanwhile, by the names scripts use.
+    keys: Vec<String>,
     reply: Reply,
 }
 
@@ -145,6 +154,10 @@ struct Engine {
     stats: Stats,
     keys: HashSet<KeyCode>,
     jump: bool,
+    /// Where the mouse pointer is in the window, from 0 to 1.
+    pointer: Vec2,
+    last_follow: Instant,
+    last_script_check: Instant,
     captured: bool,
     focused: bool,
     seen: (u64, u64),
@@ -192,6 +205,9 @@ impl Engine {
             stats: Stats::default(),
             keys: HashSet::new(),
             jump: false,
+            pointer: Vec2::splat(0.5),
+            last_follow: now,
+            last_script_check: now,
             captured: false,
             focused: !args.no_focus && !args.background,
             seen: (0, 0),
@@ -251,7 +267,7 @@ impl Engine {
 
     fn start_play(&mut self) {
         self.doc.commit();
-        self.play = Some(Play::new(&self.doc.scene, &self.doc.library));
+        self.play = Some(Play::new(&self.doc.scene, self.doc.library.clone(), &self.doc.scripts()));
         self.seen.1 = 0;
         self.editor.flying = false;
         self.after_switch();
@@ -289,6 +305,24 @@ impl Engine {
         self.last_hud = None;
     }
 
+    /// Whether playing takes the mouse. Games with a pointer leave it free.
+    fn takes_mouse(&self) -> bool {
+        self.play.as_ref().is_some_and(|p| p.game().player.settings.kind.mouse_look())
+    }
+
+    /// Tell scripts about a key or mouse button.
+    fn tell(&self, name: String, down: bool) {
+        let Some(p) = &self.play else { return };
+        let input = &mut p.game_mut().world.input;
+        if down {
+            if input.down.insert(name.clone()) {
+                input.pressed.insert(name);
+            }
+        } else {
+            input.down.remove(&name);
+        }
+    }
+
     fn mouse(&mut self, x: f32, y: f32) {
         if !self.captured {
             return;
@@ -318,13 +352,28 @@ impl Engine {
                 self.focused = on;
                 if !on {
                     self.keys.clear();
+                    if let Some(p) = &self.play {
+                        p.game_mut().world.input.down.clear();
+                    }
                     self.editor.flying = false;
                     self.capture(false);
                 }
             }
+            WindowEvent::CursorMoved { position, .. } => {
+                let (w, h) = self.renderer.size();
+                self.pointer = Vec2::new(position.x as f32 / w as f32, position.y as f32 / h as f32);
+            }
             WindowEvent::MouseInput { state, button, .. } => {
-                if self.play.is_some() && self.bench.is_none() && state == ElementState::Pressed && !self.captured {
-                    self.capture(true);
+                let number = match button {
+                    MouseButton::Left => 1,
+                    MouseButton::Right => 2,
+                    _ => 3,
+                };
+                let down = state == ElementState::Pressed;
+                if self.takes_mouse() && self.bench.is_none() && down && !self.captured {
+                    self.capture(true); // This click only takes the mouse.
+                } else {
+                    self.tell(format!("mouse{number}"), down);
                 }
                 if self.play.is_none() && button == MouseButton::Right && state == ElementState::Released {
                     self.editor.flying = false;
@@ -332,6 +381,9 @@ impl Engine {
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 let PhysicalKey::Code(key) = event.physical_key else { return };
+                if !event.repeat {
+                    self.tell(key_name(key), event.state == ElementState::Pressed);
+                }
                 if event.state == ElementState::Released {
                     self.keys.remove(&key);
                     return;
@@ -346,7 +398,7 @@ impl Engine {
                             self.stop_play();
                         } else {
                             self.start_play();
-                            self.capture(true);
+                            self.capture(self.takes_mouse());
                         }
                     }
                     KeyCode::F11 => {
@@ -414,16 +466,21 @@ impl Engine {
         };
         if let Some(w) = &mut self.walk {
             input = w.input;
+            if let Some(p) = &self.play
+                && !w.keys.is_empty()
+            {
+                let keys = &mut p.game_mut().world.input;
+                for k in &w.keys {
+                    if keys.down.insert(k.clone()) {
+                        keys.pressed.insert(k.clone());
+                    }
+                }
+            }
             w.input.jump = false;
             w.left -= dt;
         }
-        if let Some(p) = &mut self.play {
-            p.update(dt, if self.bench.is_some() { Input::default() } else { input });
-            for s in p.sounds.drain(..) {
-                if let Some(a) = &mut self.audio {
-                    a.play(s);
-                }
-            }
+        if self.play.is_some() {
+            self.advance(now, dt, if self.bench.is_some() { Input::default() } else { input })?;
         } else {
             self.capture(self.editor.flying);
             if self.editor.flying {
@@ -435,7 +492,14 @@ impl Engine {
         if self.walk.as_ref().is_some_and(|w| w.left <= 0.0)
             && let Some(w) = self.walk.take()
         {
-            let _ = w.reply.send(Ok(self.player()));
+            if let Some(p) = &self.play {
+                for k in &w.keys {
+                    p.game_mut().world.input.down.remove(k);
+                }
+            }
+            let mut result = self.player();
+            merge(&mut result, self.log(20));
+            let _ = w.reply.send(Ok(result));
         }
 
         self.sync();
@@ -456,22 +520,79 @@ impl Engine {
         Ok(())
     }
 
+    /// One frame of the running game.
+    fn advance(&mut self, now: Instant, dt: f32, input: Input) -> Result<(), String> {
+        let Some(p) = &mut self.play else { return Ok(()) };
+        if p.scripts().is_some() {
+            let at = Vec2::new(self.pointer.x * 2.0 - 1.0, 1.0 - self.pointer.y * 2.0);
+            let view = p.view();
+            let tall = (view.fov * 0.5).tan();
+            let dir = view.rot * Vec3::new(at.x * tall * self.renderer.aspect(), at.y * tall, -1.0).normalize();
+            p.game_mut().world.input.pointer = (view.eye, dir);
+        }
+        p.update(dt, input);
+        let (sounds, next, words) = {
+            let w = &mut p.game_mut().world;
+            (std::mem::take(&mut w.sounds), w.next_scene.take(), std::mem::take(&mut w.texts_changed))
+        };
+        for s in sounds {
+            if let Some(a) = &mut self.audio {
+                a.play(s);
+            }
+        }
+        if words {
+            self.last_hud = None;
+        }
+        if let Some(name) = next {
+            let done = if self.doc.unsaved() { Err("the open scene has unsaved changes".into()) } else { self.doc.load(&name).map(drop) };
+            match done {
+                Ok(()) => self.start_play(),
+                Err(e) => {
+                    let g = &mut *p.game_mut();
+                    g.log.errors += 1;
+                    g.log.add(g.world.time, format!("error: load_scene(\"{name}\"): {e}"));
+                }
+            }
+        } else if self.bench.is_none() && now - self.last_script_check > LOOK_FOR_NEW_SCRIPTS {
+            self.last_script_check = now;
+            if p.scripts().is_some_and(script::Scripts::outdated) {
+                p.rebuild(&self.doc.scene, self.doc.library.clone(), &self.doc.scripts());
+                self.last_hud = None;
+            }
+        }
+        Ok(())
+    }
+
+    /// The last lines that scripts have written, while playing.
+    fn log(&self, count: usize) -> Value {
+        let Some(p) = &self.play else { return json!({}) };
+        let g = p.game();
+        if g.log.lines.is_empty() && p.scripts().is_none() {
+            return json!({});
+        }
+        let skip = g.log.lines.len().saturating_sub(count);
+        let lines: Vec<String> = g.log.lines.iter().skip(skip).map(|(t, l)| format!("{t:.2}s {l}")).collect();
+        let texts: serde_json::Map<String, Value> = g.world.texts.iter().map(|(k, t)| (k.clone(), json!(t.text))).collect();
+        json!({ "log": lines, "script_errors": g.log.errors, "texts_on_screen": texts })
+    }
+
     fn view(&self) -> View {
         if let Some(b) = &self.bench {
             return self.route(b.age);
         }
         match &self.play {
-            Some(p) => View { eye: p.eye(), rot: p.rot(), fov: PLAY_FOV.to_radians() },
+            Some(p) => p.view(),
             None => self.editor.view(),
         }
     }
 
     /// Bring the graphics card up to date with the scene.
     fn sync(&mut self) {
-        if self.seen.0 != self.doc.assets_revision {
+        if self.seen.0 != self.doc.assets_revision || self.renderer.pictures_wanted {
             self.seen = (self.doc.assets_revision, 0);
-            let meshes: Vec<_> = self.doc.library.models.iter().map(|m| &m.1.mesh).collect();
-            self.renderer.set_models(&meshes);
+            let models: Vec<_> = self.doc.library.models.iter().map(|m| &m.1).collect();
+            let surfaces: Vec<_> = self.doc.library.surfaces.iter().map(|m| &m.1).collect();
+            self.renderer.set_models(&models, &surfaces);
             self.renderer.set_style(&self.doc.style);
         }
         let changed = self.seen.1 != self.doc.revision;
@@ -479,18 +600,33 @@ impl Engine {
             if self.seen.1 != 0
                 && let Some(p) = &mut self.play
             {
-                p.rebuild(&self.doc.scene, &self.doc.library);
+                p.rebuild(&self.doc.scene, self.doc.library.clone(), &self.doc.scripts());
             }
             self.seen.1 = self.doc.revision;
-            self.renderer.set_environment(&self.doc.scene.environment, self.doc.room());
+            self.renderer.set_environment(&self.doc.scene.environment, self.doc.room(), self.doc.scene.spawn.into());
             let star = if self.doc.unsaved() { "*" } else { "" };
             self.window.set_title(&format!("{}{star}", self.doc.scene.name));
         }
-        let moved = self.play.as_mut().is_some_and(|p| std::mem::take(&mut p.moved));
-        if changed || moved {
-            let poses = self.play.as_ref().map(Play::poses).unwrap_or_default();
-            self.renderer.set_items(&self.doc.items(&poses));
-            self.renderer.set_lights(&self.doc.lights(&poses));
+        match &mut self.play {
+            Some(p) => {
+                let now = Instant::now();
+                if changed || now - self.last_follow >= FOLLOW_EVERY && p.take_moved() {
+                    self.last_follow = now;
+                    let (doc, renderer) = (&self.doc, &mut self.renderer);
+                    p.draw(|scene, poses, figure| {
+                        let mut items = doc.items(&scene.objects, poses);
+                        items.extend(doc.items(figure, &Default::default()));
+                        renderer.set_items(&items, !changed);
+                        renderer.set_lights(&doc.lights(&scene.objects, poses));
+                    });
+                }
+            }
+            None if changed => {
+                let (objects, still) = (&self.doc.scene.objects, Default::default());
+                self.renderer.set_items(&self.doc.items(objects, &still), false);
+                self.renderer.set_lights(&self.doc.lights(objects, &still));
+            }
+            None => {}
         }
     }
 
@@ -509,10 +645,11 @@ impl Engine {
         let raw = self.egui.take_egui_input(&self.window);
         let ctx = self.ctx.clone();
         let mut actions = vec![];
-        let out = if self.play.is_some() {
+        let out = if let Some(p) = &self.play {
+            let game = p.game();
             let hint = !self.captured || self.playing_since.elapsed() < Duration::from_secs(8);
             let (stats, bench, captured) = (self.stats, self.bench.is_some(), self.captured);
-            ctx.run_ui(raw, |ui| hud(ui, &stats, hint && !bench, captured))
+            ctx.run_ui(raw, |ui| hud(ui, &stats, hint && !bench, captured, &game))
         } else {
             let facts = Facts {
                 perf: &self.perf,
@@ -522,6 +659,7 @@ impl Engine {
                 draw_calls: self.renderer.draw_calls,
                 adapter: &self.renderer.adapter_name,
                 note: self.note.as_ref().map(|n| n.0.as_str()),
+                quality: self.renderer.options.quality,
             };
             let (editor, doc) = (&mut self.editor, &mut self.doc);
             // The closure may run twice, so what it asks for is only kept from the last time.
@@ -536,9 +674,25 @@ impl Engine {
             match a {
                 Action::Play => {
                     self.start_play();
-                    self.capture(true);
+                    self.capture(self.takes_mouse());
                 }
+                Action::Quality(q) => self.renderer.set_quality(q),
                 Action::Note(n) => self.note = Some((n, now)),
+                Action::Choose { folder } => {
+                    let ask = rfd::FileDialog::new().set_parent(&*self.window);
+                    let chosen = if folder {
+                        ask.set_title("A folder with a model or with pictures").pick_folder()
+                    } else {
+                        ask.set_title("Import a model").add_filter("Models", &["glb", "gltf", "fbx", "obj", "stl", "json"]).pick_file()
+                    };
+                    if let Some(path) = chosen {
+                        self.note = Some((self.editor.bring_in(&mut self.doc, &path), now));
+                    }
+                }
+                Action::BringIn(paths) => {
+                    let said: Vec<String> = paths.iter().map(|p| self.editor.bring_in(&mut self.doc, p)).collect();
+                    self.note = Some((said.join(". "), now));
+                }
             }
         }
         if self.play.is_none() {
@@ -571,13 +725,14 @@ impl Engine {
         View {
             eye,
             rot: Quat::from_rotation_y(turn + 0.5 * (turn * 3.0).sin()) * Quat::from_rotation_x(0.08 * (turn * 2.0).cos()),
-            fov: PLAY_FOV.to_radians(),
+            fov: BENCH_FOV.to_radians(),
         }
     }
 
     fn bench_frame(&mut self, real: f32, cpu: f32, drawn: bool) {
         let Some(b) = &mut self.bench else { return };
-        b.age += real;
+        // A long frame while things load is not a reason to start counting sooner.
+        b.age += if b.age < WARM_UP { real.min(0.02) } else { real };
         if b.age > WARM_UP && drawn {
             b.perf.add(real, cpu);
         }
@@ -585,7 +740,7 @@ impl Engine {
             return;
         }
         let Some(b) = self.bench.take() else { return };
-        let report = self.report(b.perf.stats());
+        let report = self.report(b.perf.stats(), b.perf.slowest(8));
         match b.reply {
             Some(reply) => {
                 if !b.was_playing {
@@ -603,7 +758,7 @@ impl Engine {
         }
     }
 
-    fn report(&self, stats: Stats) -> Result<Value, String> {
+    fn report(&self, stats: Stats, slowest: Vec<[f32; 2]>) -> Result<Value, String> {
         if stats.frames == 0 {
             return Err("no frames were drawn. The window may be minimised or covered".into());
         }
@@ -616,6 +771,7 @@ impl Engine {
             "msaa": self.renderer.options.msaa,
             "latency": self.renderer.options.latency,
             "results": stats,
+            "slowest_frames_second_and_ms": slowest,
         });
         merge(&mut report, self.picture());
         let folder = self.doc.root.join("reports");
@@ -635,7 +791,8 @@ impl Engine {
             "present_mode": self.renderer.present_mode(),
             "width": w,
             "height": h,
-            "gpu_ms": { "scene": g.scene, "bloom": g.bloom, "finish": g.finish, "total": g.scene + g.bloom + g.finish },
+            "quality": self.renderer.options.quality,
+            "gpu_ms": { "effects": g.effects, "scene": g.scene, "bloom": g.bloom, "finish": g.finish, "total": g.effects + g.scene + g.bloom + g.finish },
             "draw_calls": self.renderer.draw_calls,
             "triangles": self.renderer.triangles,
         })
@@ -645,7 +802,9 @@ impl Engine {
 
     fn player(&self) -> Value {
         self.play.as_ref().map_or(Value::Null, |p| {
+            let p = &p.game().player;
             json!({
+                "kind": p.settings.kind,
                 "feet": round(p.feet()),
                 "yaw": p.yaw.to_degrees().round(),
                 "pitch": p.pitch.to_degrees().round(),
@@ -694,21 +853,18 @@ impl Engine {
                     self.start_play();
                 }
                 let n = |k: &str| r.args[k].as_f64().map(|v| v as f32).filter(|v| v.is_finite());
-                if let Some(p) = &mut self.play {
-                    if let Some(yaw) = n("yaw") {
-                        p.yaw = yaw.to_radians().rem_euclid(std::f32::consts::TAU);
-                    }
-                    if let Some(pitch) = n("pitch") {
-                        p.pitch = pitch.to_radians().clamp(-1.55, 1.55);
-                    }
+                if let Some(p) = &self.play {
+                    let p = &mut p.game_mut().player;
+                    p.turn(n("yaw").map_or(p.yaw, f32::to_radians), n("pitch").map_or(p.pitch, f32::to_radians));
                 }
+                let keys = r.args["keys"].as_array().map(|k| k.iter().filter_map(|k| Some(k.as_str()?.to_lowercase())).collect()).unwrap_or_default();
                 let input = Input {
                     walk: Vec2::new(n("right").unwrap_or(0.0), n("forward").unwrap_or(0.0)).clamp_length_max(1.0),
                     run: r.args["run"] == true,
                     jump: r.args["jump"] == true,
                 };
                 let left = n("seconds").unwrap_or(1.0).clamp(0.0, 30.0);
-                self.walk = Some(Walk { input, left, reply: r.reply });
+                self.walk = Some(Walk { input, left, keys, reply: r.reply });
                 return;
             }
             _ => {}
@@ -743,7 +899,7 @@ impl Engine {
                 Ok(json!({
                     "name": s.name, "file": self.doc.file, "spawn": s.spawn, "spawn_yaw": s.spawn_yaw,
                     "room_inside": { "min": low.to_array(), "max": high.to_array() },
-                    "environment": s.environment, "objects": objects,
+                    "player": s.player, "scripts": s.scripts, "environment": s.environment, "objects": objects,
                 }))
             }
             "object" => {
@@ -752,10 +908,11 @@ impl Engine {
             }
             "apply" => {
                 let ops = args["ops"].as_array().ok_or("'ops' must be a list")?;
+                let ops = &ops.iter().map(|op| self.doc.resolve(op)).collect::<Result<Vec<_>, _>>()?;
                 // Load models first, so that objects can take their real size.
                 for name in ops.iter().filter_map(|o| o["object"]["model"].as_str()) {
                     let folder = self.doc.root.join("models");
-                    if self.doc.library.need(&folder, name)? {
+                    if std::rc::Rc::make_mut(&mut self.doc.library).need(&folder, name)? {
                         self.doc.assets_revision += 1;
                     }
                 }
@@ -814,9 +971,10 @@ impl Engine {
                     let o = self.doc.scene.get(id(&args["object"])?).cloned().ok_or("there is no such object")?;
                     self.editor.focus(&o);
                 }
-                if let Some(p) = &mut self.play {
-                    p.place(self.editor.eye - Vec3::Y * 1.65);
-                    (p.yaw, p.pitch) = (self.editor.yaw, self.editor.pitch);
+                if let Some(p) = &self.play {
+                    let p = &mut p.game_mut().player;
+                    p.place(self.editor.eye - Vec3::Y * p.settings.height * 0.9167);
+                    p.turn(self.editor.yaw, self.editor.pitch);
                 }
                 Ok(json!({ "eye": round(self.view().eye), "looks_towards": round(self.view().rot * Vec3::NEG_Z) }))
             }
@@ -831,6 +989,9 @@ impl Engine {
             }
             "screenshot" => {
                 self.last_hud = None;
+                self.renderer.hurry();
+                self.frame(true)?;
+                // Reflections use the picture before, so there has to be one.
                 self.frame(true)?;
                 let ui = args["with_interface"].as_bool().unwrap_or(false);
                 let mut image = self.renderer.screenshot(ui)?;
@@ -847,11 +1008,81 @@ impl Engine {
                 }
                 Ok(json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(png) }))
             }
+            "scripts" => {
+                let used = |name: &str| {
+                    let s = &self.doc.scene;
+                    let objects: Vec<u32> = s.objects.iter().filter(|o| o.script.as_deref() == Some(name)).map(|o| o.id).collect();
+                    json!({ "name": name, "runs_for_the_scene": s.scripts.iter().any(|x| x == name), "on_objects": objects })
+                };
+                Ok(json!({ "scripts": self.doc.script_files().iter().map(|n| used(n)).collect::<Vec<_>>() }))
+            }
+            "script_guide" => Ok(json!({ "guide": script::GUIDE })),
+            "read_script" => {
+                let file = script::path(&self.doc.scripts(), text("name")?)?;
+                let source = std::fs::read_to_string(&file).map_err(|_| format!("there is no script scripts/{}.luau", args["name"].as_str().unwrap_or("")))?;
+                Ok(json!({ "source": source }))
+            }
+            "write_script" => {
+                let (name, source) = (text("name")?, text("source")?);
+                let file = script::path(&self.doc.scripts(), name)?;
+                script::check(name, source).map_err(|e| format!("{e}. Nothing was saved"))?;
+                std::fs::create_dir_all(self.doc.scripts()).map_err(|e| e.to_string())?;
+                std::fs::write(&file, source).map_err(|e| e.to_string())?;
+                let mut done = json!({ "saved": format!("scripts/{name}.luau") });
+                if let Some(p) = &mut self.play {
+                    p.rebuild(&self.doc.scene, self.doc.library.clone(), &self.doc.scripts());
+                    merge(&mut done, json!({ "scripts_started_again": true }));
+                    merge(&mut done, self.log(20));
+                }
+                Ok(done)
+            }
+            "log" => {
+                if self.play.is_none() {
+                    return Err("nothing is playing. Call play first".into());
+                }
+                Ok(self.log(args["lines"].as_u64().unwrap_or(50).min(500) as usize))
+            }
+            "run_code" => {
+                let Some(p) = &mut self.play else { return Err("nothing is playing. Call play first".into()) };
+                let value = p.run(text("code")?)?;
+                let mut done = json!({ "value": value });
+                merge(&mut done, self.log(10));
+                Ok(done)
+            }
+            "styles" => {
+                let list: Vec<Value> = self.doc.graphics_styles().iter().map(|(n, about)| json!({ "name": n, "looks_like": about })).collect();
+                let mut v = json!({ "styles": list });
+                if args["settings"] == true {
+                    let e = match args["name"].as_str() {
+                        Some(n) => self.doc.graphics_style(n)?,
+                        None => self.doc.scene.environment.clone(),
+                    };
+                    v["settings_of"] = json!(args["name"].as_str().unwrap_or("the open scene"));
+                    v["settings"] = e.explain();
+                }
+                Ok(v)
+            }
+            "save_style" => {
+                self.doc.save_graphics_style(text("name")?, args["about"].as_str().unwrap_or(""))?;
+                Ok(json!({ "saved_as": format!("styles/{}.json", text("name")?) }))
+            }
+            "quality" => {
+                let level = text("level")?;
+                self.renderer.set_quality(Quality::parse(level).ok_or("the level must be low, medium, high or ultra")?);
+                Ok(json!({ "quality": self.renderer.options.quality }))
+            }
             "models" => {
                 let all: Vec<Value> = self.doc.model_files().iter().map(|m| self.doc.model_info(m, false)).collect();
                 Ok(json!(all))
             }
-            "import_model" => self.doc.import_model(text("name")?, Path::new(text("path")?)),
+            "import_model" => {
+                let how = Reading { scale: args["scale"].as_f64().unwrap_or(1.0) as f32, normals_down: args["directx_normals"] == true };
+                self.doc.import_model(text("name")?, Path::new(text("path")?), how)
+            }
+            "import_material" => {
+                self.doc.import_material(text("name")?, Path::new(text("folder")?), &args["settings"], args["directx_normals"] == true)
+            }
+            "materials" => Ok(json!(self.doc.material_files().iter().map(|m| self.doc.material_info(m)).collect::<Vec<_>>())),
             "import_style" => Ok(json!(self.doc.import_style(Path::new(text("path")?))?)),
             "close" => {
                 if self.doc.unsaved() && args["discard_changes"] != true {
@@ -888,7 +1119,20 @@ fn utc_now() -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", s / 3600 % 24, s / 60 % 60, s % 60)
 }
 
-fn hud(ui: &mut egui::Ui, s: &Stats, hint: bool, captured: bool) {
+/// The name of a key in scripts.
+fn key_name(key: KeyCode) -> String {
+    let name = format!("{key:?}").to_lowercase();
+    let short = ["key", "digit", "arrow"].iter().find_map(|p| name.strip_prefix(p)).filter(|n| !n.is_empty()).unwrap_or(&name);
+    match short {
+        "shiftleft" | "shiftright" => "shift",
+        "controlleft" | "controlright" => "ctrl",
+        "altleft" | "altright" => "alt",
+        other => other,
+    }
+    .into()
+}
+
+fn hud(ui: &mut egui::Ui, s: &Stats, hint: bool, captured: bool, game: &Game) {
     let paint = ui.ctx().layer_painter(egui::LayerId::background());
     let screen = ui.ctx().content_rect();
     let shade = Color32::from_black_alpha(170);
@@ -901,11 +1145,21 @@ fn hud(ui: &mut egui::Ui, s: &Stats, hint: bool, captured: bool) {
     text(big.right_bottom() + egui::vec2(6.0, -5.0), Align2::LEFT_BOTTOM, "FPS".into(), 13.0, editor::MUTED);
     let low = format!("1% low {:.0}   ·   {:.2} ms", s.fps_1_percent_low, s.frame_ms_median);
     text(pos2(20.0, big.max.y), Align2::LEFT_TOP, low, 13.0, editor::MUTED);
+    for t in game.world.texts.values() {
+        let at = screen.min + screen.size() * egui::vec2(t.x, t.y);
+        let [r, g, b] = t.color;
+        text(at, Align2::CENTER_CENTER, t.text.clone(), t.size, Color32::from_rgb(r, g, b));
+    }
     let c = screen.center();
-    paint.circle_filled(c, 2.6, shade);
-    paint.circle_filled(c, 1.6, editor::INK);
+    let kind = game.player.settings.kind;
+    if kind.mouse_look() && game.camera.is_none() {
+        paint.circle_filled(c, 2.6, shade);
+        paint.circle_filled(c, 1.6, editor::INK);
+    }
     if hint {
-        let keys = if captured {
+        let keys = if kind == PlayerKind::None {
+            "F1 editor   ·   F11 full screen"
+        } else if captured || !kind.mouse_look() {
             "WASD walk   ·   Shift run   ·   Space jump   ·   F1 editor   ·   Esc free the mouse"
         } else {
             "Click to look around   ·   F1 editor   ·   F11 full screen"

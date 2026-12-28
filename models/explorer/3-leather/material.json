@@ -1,0 +1,15 @@
+{
+  "about": "Leather",
+  "source": "",
+  "tile": 2.0,
+  "color": [
+    0.15415226,
+    0.052841626,
+    0.018912984
+  ],
+  "roughness": 0.6,
+  "metal": 0.0,
+  "normal_strength": 1.0,
+  "glow": 0.0,
+  "cutout": false
+}

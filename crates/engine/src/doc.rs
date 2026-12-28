@@ -1,13 +1,15 @@
 //! The open scene, with undo and everything the editor and AI tools may do to it.
 
-use crate::assets::{Library, Style, plain_name};
+use crate::assets::{Library, Reading, Style, plain_name};
+use crate::look;
 use crate::mesh::DRAWN;
 use crate::render::{DrawItem, LightItem};
-use crate::scene::{Environment, Material, Object, Scene, Shape, check_object, default_room};
+use crate::scene::{Environment, Material, Object, PlayerSettings, Scene, Shape, check_object, default_room};
 use glam::{Quat, Vec3};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 const UNDO_LEVELS: usize = 200;
 pub const START_SCENE: &str = "first-room";
@@ -17,7 +19,7 @@ pub struct Doc {
     /// Name of the scene file, without folder or ending.
     pub file: String,
     pub scene: Scene,
-    pub library: Library,
+    pub library: Rc<Library>,
     pub style: Style,
     pub selected: Option<u32>,
     /// Goes up with every change, so that others know when to update.
@@ -41,7 +43,7 @@ impl Doc {
             file: String::new(),
             scene: Scene::default(),
             saved: Scene::default(),
-            library: Library::default(),
+            library: Rc::default(),
             style,
             selected: None,
             revision: 1,
@@ -96,8 +98,69 @@ impl Doc {
         self.names("scenes", &["json"])
     }
     pub fn model_files(&self) -> Vec<String> {
-        self.names("models", &["json", "stl"])
+        let mut names = self.names("models", &["json", "stl"]);
+        names.extend(self.folders("models", "model.bin"));
+        names.sort();
+        names
     }
+    /// Materials made from pictures.
+    pub fn material_files(&self) -> Vec<String> {
+        self.folders("materials", "material.json")
+    }
+    /// The folder with the project's scripts.
+    pub fn scripts(&self) -> PathBuf {
+        self.root.join("scripts")
+    }
+    pub fn script_files(&self) -> Vec<String> {
+        self.names("scripts", &["luau"])
+    }
+    /// The graphics styles to choose from: the ready-made ones, then the project's own.
+    /// One of the project's own takes the place of a ready-made one with the same name.
+    pub fn graphics_styles(&self) -> Vec<(String, String)> {
+        let own = self.names("styles", &["json"]);
+        let mut all: Vec<_> = look::built_in().into_iter().filter(|s| !own.iter().any(|o| o == s.name)).map(|s| (s.name.into(), s.about.into())).collect();
+        all.extend(own.into_iter().map(|n| {
+            let about = self.style_file(&n).map_or_else(|e| format!("can't be used: {e}"), |s| s.about);
+            (n, about)
+        }));
+        all
+    }
+    fn style_file(&self, name: &str) -> Result<look::Saved, String> {
+        let text = std::fs::read_to_string(self.root.join("styles").join(format!("{}.json", plain_name(name)?))).map_err(|e| e.to_string())?;
+        let saved: look::Saved = serde_json::from_str(&text).map_err(|e| format!("styles/{name}.json: {e}"))?;
+        saved.environment.check()?;
+        Ok(saved)
+    }
+    pub fn graphics_style(&self, name: &str) -> Result<Environment, String> {
+        if self.root.join("styles").join(format!("{}.json", plain_name(name)?)).is_file() {
+            return Ok(self.style_file(name)?.environment);
+        }
+        look::built_in().into_iter().find(|s| s.name == name).map(|s| s.environment).ok_or_else(|| {
+            let names: Vec<String> = self.graphics_styles().into_iter().map(|s| s.0).collect();
+            format!("there is no graphics style called '{name}'. There are: {}", names.join(", "))
+        })
+    }
+    /// Keep the look of the open scene as a style for others.
+    pub fn save_graphics_style(&self, name: &str, about: &str) -> Result<(), String> {
+        let folder = self.root.join("styles");
+        let file = folder.join(format!("{}.json", plain_name(name)?));
+        let saved = look::Saved { about: about.into(), environment: self.scene.environment.clone() };
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        std::fs::write(file, serde_json::to_string_pretty(&saved).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    }
+    /// Write out what a change means here: a style's name becomes its settings.
+    pub fn resolve(&self, op: &Value) -> Result<Value, String> {
+        let mut op = op.clone();
+        if let Some(name) = op["style"].as_str() {
+            let Value::Object(mut all) = json!(self.graphics_style(name)?) else { return Err("internal error".into()) };
+            if let Some(own) = op["environment"].as_object() {
+                merge(&mut all, own);
+            }
+            op["environment"] = Value::Object(all);
+        }
+        Ok(op)
+    }
+
     fn names(&self, folder: &str, endings: &[&str]) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(self.root.join(folder))
             .into_iter()
@@ -111,12 +174,31 @@ impl Doc {
         names
     }
 
+    /// Folders inside `folder` that hold this file.
+    fn folders(&self, folder: &str, file: &str) -> Vec<String> {
+        let all = std::fs::read_dir(self.root.join(folder)).into_iter().flatten().flatten();
+        let mut names: Vec<String> =
+            all.filter(|f| f.path().join(file).is_file()).filter_map(|f| Some(f.file_name().to_str()?.to_string())).filter(|n| plain_name(n).is_ok()).collect();
+        names.sort();
+        names
+    }
+
     fn need_models(&mut self, scene: &Scene) -> Result<(), String> {
         let folder = self.models();
         let mut problem = Ok(());
+        let materials = self.root.join("materials");
+        for name in scene.objects.iter().filter_map(|o| o.surface.as_deref()) {
+            if self.library.find_surface(name).is_some() {
+                continue;
+            }
+            match Rc::make_mut(&mut self.library).need_surface(&materials, name) {
+                Ok(_) => self.assets_revision += 1,
+                Err(e) => problem = Err(e),
+            }
+        }
         for o in scene.objects.iter().filter(|o| o.shape == Shape::Model) {
             let result = match &o.model {
-                Some(name) => self.library.need(&folder, name),
+                Some(name) => Rc::make_mut(&mut self.library).need(&folder, name),
                 None => Err(format!("'{}' has the shape 'model', so it needs a model name", o.name)),
             };
             match result {
@@ -128,11 +210,44 @@ impl Doc {
         problem
     }
 
-    pub fn import_model(&mut self, name: &str, source: &Path) -> Result<Value, String> {
-        self.library.import(&self.models(), name, source)?;
+    pub fn import_model(&mut self, name: &str, source: &Path, how: Reading) -> Result<Value, String> {
+        let folder = self.models();
+        let notes = Rc::make_mut(&mut self.library).import(&folder, name, source, how)?;
         self.assets_revision += 1;
         self.revision += 1;
-        Ok(self.model_info(name, true))
+        let mut about = self.model_info(name, true);
+        if !notes.is_empty() {
+            about["notes"] = json!(notes);
+        }
+        Ok(about)
+    }
+
+    /// Make a material from a folder with pictures. `settings` are fields of its `material.json`.
+    pub fn import_material(&mut self, name: &str, source: &Path, settings: &Value, normals_down: bool) -> Result<Value, String> {
+        let own = settings.as_object().cloned().unwrap_or_default();
+        let mut checked = Ok(());
+        let folder = self.root.join("materials");
+        let mut library = (*self.library).clone();
+        library.import_surface(&folder, name, source, |s| {
+            let Value::Object(mut all) = json!(s.info) else { return };
+            merge(&mut all, &own);
+            match serde_json::from_value(Value::Object(all)) {
+                Ok(info) => s.info = info,
+                Err(e) => checked = Err(format!("material setting: {e}")),
+            }
+        }, normals_down)?;
+        checked?;
+        self.library = Rc::new(library);
+        self.assets_revision += 1;
+        self.revision += 1;
+        Ok(self.material_info(name))
+    }
+
+    pub fn material_info(&self, name: &str) -> Value {
+        let text = std::fs::read_to_string(self.root.join("materials").join(name).join("material.json")).unwrap_or_default();
+        let mut v: Value = serde_json::from_str(&text).unwrap_or_default();
+        v["name"] = json!(name);
+        v
     }
 
     pub fn model_info(&self, name: &str, parts: bool) -> Value {
@@ -212,6 +327,13 @@ impl Doc {
         self.scene.environment = environment;
         self.revision += 1;
     }
+    pub fn edit_rules(&mut self, player: PlayerSettings, scripts: Vec<String>) {
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        (self.scene.player, self.scene.scripts) = (player, scripts);
+        self.revision += 1;
+    }
     pub fn commit(&mut self) {
         if let Some(old) = self.before.take()
             && old != self.scene
@@ -246,12 +368,12 @@ impl Doc {
         !self.redo.is_empty()
     }
 
-    // Drawing
+    // Drawing. While playing, the scene is the game's own copy, which scripts can change.
 
-    pub fn items(&self, poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<DrawItem> {
-        self.scene
-            .objects
+    pub fn items(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<DrawItem> {
+        objects
             .iter()
+            .filter(|o| o.visible)
             .filter_map(|o| {
                 let mesh = match o.shape {
                     Shape::Model => DRAWN.len() + self.library.find(o.model.as_deref()?)?,
@@ -261,10 +383,11 @@ impl Doc {
                 Some(DrawItem {
                     mesh,
                     material: o.material,
+                    skin: if o.shape == Shape::Model { None } else { o.surface.as_deref().and_then(|s| self.library.find_surface(s)) },
                     pos,
                     rot,
                     scale: o.scale(),
-                    glow: if o.material == Material::EmberBasalt { o.glow } else { 0.0 },
+                    glow: if matches!(o.material, Material::EmberBasalt | Material::Glowing) { o.glow } else { 0.0 },
                     element: self.style.element(&o.element).unwrap_or(0),
                     tint: o.tint,
                     seed: o.id,
@@ -273,10 +396,10 @@ impl Doc {
             .collect()
     }
 
-    pub fn lights(&self, poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<LightItem> {
-        self.scene
-            .objects
+    pub fn lights(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<LightItem> {
+        objects
             .iter()
+            .filter(|o| o.visible)
             .filter_map(|o| {
                 let l = o.light.as_ref()?;
                 let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
@@ -330,7 +453,7 @@ fn merge(old: &mut Map<String, Value>, patch: &Map<String, Value>) {
 }
 
 /// Build an object from the fields an AI tool sent. `stand_on` puts the underside at that height.
-fn patched(old: &Object, patch: &Value, library: &Library) -> Result<Object, String> {
+pub fn patched(old: &Object, patch: &Value, library: &Library) -> Result<Object, String> {
     let mut patch = patch.as_object().ok_or("the object must be a set of fields")?.clone();
     let stand = patch.remove("stand_on").map(|v| v.as_f64().ok_or("stand_on must be a number")).transpose()?;
     patch.remove("id");
@@ -389,7 +512,8 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             let Value::Object(mut fields) = json!(scene.environment) else { return Err("internal error".into()) };
             merge(&mut fields, op["environment"].as_object().ok_or("'environment' must be a set of fields")?);
             scene.environment = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("environment field: {e}"))?;
-            Ok(json!({ "environment": scene.environment }))
+            scene.environment.check()?;
+            Ok(json!({ "environment": "changed" }))
         }
         "scene" => {
             if let Some(name) = op["name"].as_str() {
@@ -403,6 +527,16 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             }
             if op["clear"] == true {
                 scene.objects.clear();
+                scene.scripts.clear();
+                scene.player = Default::default();
+            }
+            if !op["player"].is_null() {
+                let Value::Object(mut fields) = json!(scene.player) else { return Err("internal error".into()) };
+                merge(&mut fields, op["player"].as_object().ok_or("'player' must be a set of fields")?);
+                scene.player = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("player field: {e}"))?;
+            }
+            if !op["scripts"].is_null() {
+                scene.scripts = serde_json::from_value(op["scripts"].clone()).map_err(|e| format!("scripts: {e}"))?;
             }
             Ok(json!({ "scene": scene.name }))
         }

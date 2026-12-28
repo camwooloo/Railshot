@@ -1,0 +1,346 @@
+//! Graphics styles: everything that decides how a scene looks, apart from its objects.
+//!
+//! A style is a full set of the settings below. The table is the only list of them: the scene
+//! format, the checks and the descriptions that AI tools read all come from it.
+
+use crate::scene::Rgb;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tone {
+    None,
+    Film,
+    Natural,
+    Neutral,
+}
+
+impl Tone {
+    pub const ALL: [Tone; 4] = [Tone::Film, Tone::Natural, Tone::Neutral, Tone::None];
+    pub fn label(self) -> &'static str {
+        match self {
+            Tone::None => "None",
+            Tone::Film => "Film",
+            Tone::Natural => "Natural",
+            Tone::Neutral => "Neutral",
+        }
+    }
+}
+
+/// A setting that the editor can show and AI tools can read about.
+trait Setting {
+    fn check(&self, name: &str, range: (f32, f32)) -> Result<(), String>;
+    fn describe(range: (f32, f32)) -> String;
+}
+impl Setting for f32 {
+    fn check(&self, name: &str, (low, high): (f32, f32)) -> Result<(), String> {
+        (low..=high).contains(self).then_some(()).ok_or_else(|| format!("{name} must be from {low} to {high}"))
+    }
+    fn describe((low, high): (f32, f32)) -> String {
+        format!("{low} to {high}")
+    }
+}
+impl Setting for Rgb {
+    fn check(&self, _: &str, _: (f32, f32)) -> Result<(), String> {
+        Ok(())
+    }
+    fn describe(_: (f32, f32)) -> String {
+        "#rrggbb".into()
+    }
+}
+impl Setting for bool {
+    fn check(&self, _: &str, _: (f32, f32)) -> Result<(), String> {
+        Ok(())
+    }
+    fn describe(_: (f32, f32)) -> String {
+        "true or false".into()
+    }
+}
+impl Setting for Tone {
+    fn check(&self, _: &str, _: (f32, f32)) -> Result<(), String> {
+        Ok(())
+    }
+    fn describe(_: (f32, f32)) -> String {
+        "film, natural, neutral or none".into()
+    }
+}
+
+/// Where a number setting is, for the editor's sliders.
+pub enum Knob<'a> {
+    Number(&'a mut f32, (f32, f32)),
+    Colour(&'a mut Rgb),
+    Switch(&'a mut bool),
+    Curve(&'a mut Tone),
+}
+trait AsKnob {
+    fn knob(&mut self, range: (f32, f32)) -> Knob<'_>;
+}
+impl AsKnob for f32 {
+    fn knob(&mut self, range: (f32, f32)) -> Knob<'_> {
+        Knob::Number(self, range)
+    }
+}
+impl AsKnob for Rgb {
+    fn knob(&mut self, _: (f32, f32)) -> Knob<'_> {
+        Knob::Colour(self)
+    }
+}
+impl AsKnob for bool {
+    fn knob(&mut self, _: (f32, f32)) -> Knob<'_> {
+        Knob::Switch(self)
+    }
+}
+impl AsKnob for Tone {
+    fn knob(&mut self, _: (f32, f32)) -> Knob<'_> {
+        Knob::Curve(self)
+    }
+}
+
+pub struct Shown<'a> {
+    pub group: &'static str,
+    pub name: &'static str,
+    pub about: &'static str,
+    pub knob: Knob<'a>,
+}
+
+const ANY: (f32, f32) = (0.0, 0.0);
+
+macro_rules! settings {
+    ($($group:literal { $($name:ident: $type:ty = $default:expr, $range:expr, $about:literal;)* })*) => {
+        #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+        #[serde(default, deny_unknown_fields)]
+        pub struct Environment { $($(pub $name: $type,)*)* }
+
+        impl Default for Environment {
+            fn default() -> Self {
+                Self { $($($name: $default,)*)* }
+            }
+        }
+
+        impl Environment {
+            pub fn check(&self) -> Result<(), String> {
+                $($(Setting::check(&self.$name, stringify!($name), $range)?;)*)*
+                Ok(())
+            }
+            pub fn all(&mut self) -> Vec<Shown<'_>> {
+                vec![$($(Shown { group: $group, name: stringify!($name), about: $about, knob: self.$name.knob($range) },)*)*]
+            }
+            /// What every setting does to the picture, with the value it has now.
+            pub fn explain(&self) -> Value {
+                let mut groups = serde_json::Map::new();
+                $({
+                    let mut g = serde_json::Map::new();
+                    $(g.insert(stringify!($name).into(), json!({
+                        "now": self.$name, "values": <$type as Setting>::describe($range), "does": $about,
+                    }));)*
+                    groups.insert($group.into(), Value::Object(g));
+                })*
+                Value::Object(groups)
+            }
+        }
+    };
+}
+
+settings! {
+    "sky and sun" {
+        sky_strength: f32 = 0.0, (0.0, 10.0), "Brightness of the sky, which also lights everything outdoors. 0 means no sky, for closed rooms and black backgrounds. 1 is a normal day, 0.05 a night";
+        sky_top: Rgb = Rgb::hex(0x2f62ad), ANY, "Colour of the sky overhead. It tints all shadows outdoors";
+        sky_horizon: Rgb = Rgb::hex(0xa9c4de), ANY, "Colour of the sky near the horizon, and of far things when there is haze";
+        sky_ground: Rgb = Rgb::hex(0x4b463f), ANY, "Colour below the horizon, which lights undersides";
+        clouds: f32 = 0.0, (0.0, 1.0), "How much of the sky clouds cover";
+        stars: f32 = 0.0, (0.0, 3.0), "Brightness of stars, for night and space";
+        sun_strength: f32 = 0.0, (0.0, 50.0), "Strength of the sun or moon. 0 is none, 4 is bright daylight next to a sky of 1, 0.15 is moonlight";
+        sun_color: Rgb = Rgb::hex(0xfff1dc), ANY, "Nearly white at noon, orange at sunset, pale blue for the moon";
+        sun_turn: f32 = 35.0, (-360.0, 360.0), "Where the sun stands, in degrees like a yaw: 0 is towards -Z, 90 towards -X";
+        sun_height: f32 = 45.0, (-10.0, 90.0), "Height of the sun in degrees. Low gives long shadows, 90 is straight above";
+        sun_softness: f32 = 0.25, (0.0, 5.0), "How quickly shadows blur away from what casts them. 0 is hard as in space, 0.25 is real, 3 is dreamy. Needs quality high or ultra";
+    }
+    "light and shadow" {
+        ambient: Rgb = Rgb::hex(0x9fb6d8), ANY, "Colour of the even light from everywhere";
+        ambient_strength: f32 = 0.02, (0.0, 5.0), "Even light from everywhere, so that nothing is pure black. High values look flat";
+        bounce: f32 = 1.0, (0.0, 4.0), "Light that bounces from surface to surface and carries their colour. 1 is real, more is softer and brighter";
+        occlusion: f32 = 1.0, (0.0, 3.0), "Darkening in corners and where things touch. 1 is real, 2 is gritty, 0 is flat";
+        reflections: f32 = 1.0, (0.0, 2.0), "How much surfaces shine and reflect. 0 makes everything matt, as in a drawing";
+        shafts: f32 = 1.0, (0.0, 5.0), "How strongly lamps and sun light up the mist, with shafts of light. Needs some mist, and quality high or ultra";
+    }
+    "air and weather" {
+        mist: Rgb = Rgb::hex(0x302c2c), ANY, "Colour of the mist where no lamp lights it";
+        mist_density: f32 = 0.028, (0.0, 0.5), "Mist, thicker near the floor. 0.03 is a dusty hall, 0.1 thick fog";
+        haze: f32 = 0.0, (0.0, 5.0), "Far things fade into the horizon's colour. 1 is a clear day, 5 hides what is 200 metres away. Needs a sky";
+        dust: f32 = 1.0, (0.0, 2.0), "Specks that drift through the light";
+        wetness: f32 = 0.0, (0.0, 1.0), "Dark, shiny surfaces with puddles that mirror lights";
+        rain: f32 = 0.0, (0.0, 1.0), "Falling rain, with rings in puddles. Set wetness as well";
+        snow: f32 = 0.0, (0.0, 1.0), "Falling snow that also lies on top of things";
+    }
+    "drawing" {
+        light_bands: f32 = 0.0, (0.0, 8.0), "0 is realistic light. 2 or 3 gives light in clear steps, as in a cartoon";
+        texture_detail: f32 = 1.0, (0.0, 1.0), "How much of the fine pattern of materials shows. 0 gives clean, plain colours, as in cartoons and low-poly games";
+        facets: bool = false, ANY, "Every triangle is one flat face, for a low-poly look. Best on rocks, crystals and models";
+        rim_light: f32 = 0.0, (0.0, 3.0), "A bright edge around things, to lift them from the background";
+        outline: f32 = 0.0, (0.0, 10.0), "Width of the drawn lines around things, in pixels at 1080p. 2 is a comic, 5 is bold";
+        outline_color: Rgb = Rgb::hex(0x0c0a10), ANY, "Colour of the lines. A dark tone of the scene's main colour is softer than black";
+        paint: f32 = 0.0, (0.0, 1.0), "Turns the picture into brush strokes. 0.4 is soft gouache, 1 is broad oil paint";
+        pixel_size: f32 = 1.0, (1.0, 40.0), "Size of the pixels, for a retro look. 1 is off, 4 to 8 is pixel art";
+        color_levels: f32 = 0.0, (0.0, 32.0), "Limits the number of steps for red, green and blue, with a dot pattern between them. 0 is off, 6 is a 16-bit console, 3 a very old one";
+    }
+    "camera and colour" {
+        exposure: f32 = 1.0, (0.0, 20.0), "Brightness of the whole picture";
+        tone: Tone = Tone::Film, ANY, "How bright light turns into colours. film: strong contrast. natural: soft and lifelike, best for realism. neutral: colours stay as chosen, best for drawn styles. none: hard and digital";
+        contrast: f32 = 1.0, (0.3, 2.5), "Difference between dark and light";
+        saturation: f32 = 1.0, (0.0, 3.0), "Strength of colours. 0 is black and white";
+        warmth: f32 = 0.0, (-2.0, 2.0), "Above 0 is warmer and more orange, below 0 cooler and bluer";
+        shadow_tint: Rgb = Rgb::hex(0xffffff), ANY, "Colours the dark parts. White changes nothing, a light blue gives the film look with orange highlights";
+        highlight_tint: Rgb = Rgb::hex(0xffffff), ANY, "Colours the bright parts. White changes nothing";
+        bloom: f32 = 0.16, (0.0, 2.0), "Glow around bright things. 0.05 is clean, 0.5 is neon and dreamy";
+        vignette: f32 = 0.75, (0.0, 1.0), "Darker corners of the picture";
+        blur: f32 = 0.0, (0.0, 3.0), "Blurs what is not in focus, as a camera does. 0.5 is a photo, 2 makes things look like small models";
+        focus: f32 = 0.0, (0.0, 1000.0), "Distance in metres that is sharp. 0 follows whatever is in the middle of the picture";
+        grain: f32 = 0.0, (0.0, 2.0), "Film grain";
+        lens_fringe: f32 = 0.0, (0.0, 3.0), "Coloured edges towards the corners, as from a cheap lens or a broken screen";
+    }
+}
+
+/// A style as it is kept in a file.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Saved {
+    #[serde(default)]
+    pub about: String,
+    pub environment: Environment,
+}
+
+pub struct Style {
+    pub name: &'static str,
+    pub about: &'static str,
+    pub environment: Environment,
+}
+
+/// Styles to start from. Projects add their own in the `styles` folder.
+pub fn built_in() -> Vec<Style> {
+    let day = Environment {
+        sky_strength: 1.0,
+        sky_top: Rgb::hex(0x2258a8),
+        sun_strength: 5.0,
+        ambient_strength: 0.0,
+        contrast: 1.1,
+        saturation: 1.12,
+        mist: Rgb::hex(0x8fa3b8),
+        mist_density: 0.002,
+        haze: 1.0,
+        clouds: 0.45,
+        dust: 0.2,
+        tone: Tone::Natural,
+        vignette: 0.3,
+        bloom: 0.08,
+        ..Default::default()
+    };
+    let drawn = Environment {
+        light_bands: 2.0,
+        texture_detail: 0.0,
+        reflections: 0.0,
+        occlusion: 0.6,
+        dust: 0.0,
+        tone: Tone::Neutral,
+        vignette: 0.0,
+        ..day.clone()
+    };
+    let night = Environment {
+        sky_strength: 0.035,
+        sky_top: Rgb::hex(0x24407a),
+        sky_horizon: Rgb::hex(0x6d7fb0),
+        sky_ground: Rgb::hex(0x20242e),
+        stars: 0.6,
+        clouds: 0.2,
+        sun_strength: 0.16,
+        sun_color: Rgb::hex(0xb9cdff),
+        ..day.clone()
+    };
+    let style = |name, about, environment| Style { name, about, environment };
+    vec![
+        style("dark-hall", "Realistic and moody: a dark indoor place lit by its own lamps, with mist and dust. The engine's start look. For dungeons, bunkers and interiors", Environment::default()),
+        style("realistic-day", "Lifelike clear daylight with a blue sky, soft clouds and natural colours. For open worlds, simulations and anything that should look like a photo", day.clone()),
+        style("golden-hour", "Lifelike low evening sun: long shadows, orange light, blue shade and shafts of light. For cinematic and romantic scenes", Environment {
+            sun_height: 11.0, sun_strength: 4.5, sun_color: Rgb::hex(0xffa95c), sky_strength: 0.6,
+            sky_top: Rgb::hex(0x3f5f98), sky_horizon: Rgb::hex(0xf2b98a), sky_ground: Rgb::hex(0x54433a),
+            mist: Rgb::hex(0xb08a70), mist_density: 0.004, haze: 2.0, clouds: 0.5, shafts: 1.6, dust: 0.8,
+            shadow_tint: Rgb::hex(0xe4ecff), highlight_tint: Rgb::hex(0xfff3e0), bloom: 0.16, vignette: 0.5, ..day.clone()
+        }),
+        style("overcast", "Lifelike grey day: soft light without hard shadows, calm colours. For grounded, serious or sad scenes", Environment {
+            sky_strength: 1.1, sun_strength: 0.35, sun_softness: 3.0, clouds: 0.95, sky_top: Rgb::hex(0x8d99a6), sky_horizon: Rgb::hex(0xbfc6cb),
+            haze: 2.5, saturation: 0.85, wetness: 0.25, ..day.clone()
+        }),
+        style("moonlit-night", "Lifelike clear night: blue moonlight, stars and deep shadows. Lamps and glowing things stand out", Environment { exposure: 1.6, ..night.clone() }),
+        style("rainy-neon", "Wet city night: rain, puddles that mirror every light, glowing colours and haze. For cyberpunk and thrillers. Add coloured lamps and glowing objects", Environment {
+            stars: 0.0, clouds: 0.9, sky_top: Rgb::hex(0x2b2850), sky_horizon: Rgb::hex(0x7a4f86), sun_strength: 0.05, wetness: 1.0, rain: 0.8,
+            mist: Rgb::hex(0x2a2238), mist_density: 0.03, shafts: 2.0, dust: 0.0, bloom: 0.4, contrast: 1.08, saturation: 1.25,
+            shadow_tint: Rgb::hex(0xd6e4ff), highlight_tint: Rgb::hex(0xfff0fa), vignette: 0.6, lens_fringe: 0.4, exposure: 1.3, tone: Tone::Film, ..night.clone()
+        }),
+        style("winter", "Snow that falls and lies on everything, pale sun and cold colours", Environment {
+            snow: 0.8, sun_height: 22.0, sun_strength: 2.6, sun_color: Rgb::hex(0xffe6cc), sky_top: Rgb::hex(0x6e8fb5), sky_horizon: Rgb::hex(0xd6e0ea),
+            sky_ground: Rgb::hex(0x9aa6b4), haze: 2.5, mist: Rgb::hex(0xc4d0dc), mist_density: 0.006, warmth: -0.25, saturation: 0.9, dust: 0.0, ..day.clone()
+        }),
+        style("space", "Hard white sun, black sky full of stars, no air. For planets, stations and ships", Environment {
+            sky_strength: 0.004, sky_top: Rgb::hex(0x10131c), sky_horizon: Rgb::hex(0x10131c), sky_ground: Rgb::hex(0x10131c), stars: 1.6, clouds: 0.0,
+            sun_strength: 6.0, sun_color: Rgb::hex(0xffffff), sun_softness: 0.02, mist_density: 0.0, haze: 0.0, dust: 0.0, ambient_strength: 0.004, contrast: 1.05, ..day.clone()
+        }),
+        style("cartoon", "Bright cartoon: clean colours, two steps of light and dark outlines. For family games, comics and anime", Environment {
+            outline: 2.4, saturation: 1.25, sky_top: Rgb::hex(0x3d8ee8), sky_horizon: Rgb::hex(0xbfe4ff), sun_strength: 3.2, rim_light: 0.4,
+            bounce: 1.2, clouds: 0.35, haze: 0.8, ..drawn.clone()
+        }),
+        style("comic-ink", "Black ink on paper: thick lines, hard shadows and few colours. For graphic novels", Environment {
+            outline: 4.0, outline_color: Rgb::hex(0x050406), saturation: 0.55, contrast: 1.45, sun_height: 30.0, sun_strength: 4.0, bounce: 0.7, occlusion: 1.5,
+            sky_top: Rgb::hex(0xc9b48c), sky_horizon: Rgb::hex(0xf2e3c2), clouds: 0.0, color_levels: 0.0, grain: 0.3, warmth: 0.3, ..drawn.clone()
+        }),
+        style("hand-painted", "Soft brush strokes, warm light and gentle colours, as in a storybook or a painted fantasy game", Environment {
+            exposure: 0.72, paint: 0.65, light_bands: 0.0, texture_detail: 0.45, reflections: 0.35, saturation: 1.2, warmth: 0.25, rim_light: 0.5, bounce: 1.4, occlusion: 0.9,
+            sun_color: Rgb::hex(0xffe3b0), sun_height: 32.0, sky_top: Rgb::hex(0x4f86c4), sky_horizon: Rgb::hex(0xf0dcc0), shadow_tint: Rgb::hex(0xe6e2ff),
+            bloom: 0.2, haze: 1.8, clouds: 0.6, ..drawn.clone()
+        }),
+        style("low-poly", "Flat faces in plain colours with soft light and shade. For calm, modern and mobile-like games", Environment {
+            facets: true, light_bands: 0.0, reflections: 0.15, saturation: 1.15, sun_strength: 3.4, sun_softness: 1.5, bounce: 1.3, occlusion: 1.2,
+            sky_top: Rgb::hex(0x6fb1e8), sky_horizon: Rgb::hex(0xe4f0f4), clouds: 0.0, haze: 1.5, ..drawn.clone()
+        }),
+        style("retro-pixel", "Big pixels and few colours with a dot pattern, like a 16-bit console", Environment {
+            pixel_size: 5.0, color_levels: 7.0, light_bands: 0.0, texture_detail: 0.5, saturation: 1.3, contrast: 1.1, reflections: 0.2, clouds: 0.4, ..drawn.clone()
+        }),
+        style("noir", "Black and white film: strong contrast, mist, grain and hard lamps. For crime and mystery", Environment {
+            exposure: 1.7, saturation: 0.0, contrast: 1.35, grain: 0.8, mist_density: 0.04, mist: Rgb::hex(0x2c2c2c), shafts: 2.2, vignette: 1.0, wetness: 0.35,
+            sky_strength: 0.03, sky_top: Rgb::hex(0x30343c), sky_horizon: Rgb::hex(0x8a8e96), sun_strength: 0.25, sun_height: 28.0, clouds: 0.6, ..Default::default()
+        }),
+        style("horror", "Sickly, dark and foggy, with little colour and heavy corners", Environment {
+            exposure: 1.7, mist_density: 0.07, mist: Rgb::hex(0x1d2420), saturation: 0.6, contrast: 1.15, occlusion: 2.0, grain: 0.7, vignette: 1.0, lens_fringe: 0.5,
+            shadow_tint: Rgb::hex(0xe0f5e6), highlight_tint: Rgb::hex(0xf4ffe4), dust: 1.6, sky_strength: 0.012, sky_top: Rgb::hex(0x3a4a48), sky_horizon: Rgb::hex(0x5c6c64),
+            ..Default::default()
+        }),
+        style("dreamy-pastel", "Pale, glowing and soft, with blurred distance. For cosy, magical and wellness games", Environment {
+            exposure: 0.72, light_bands: 0.0, texture_detail: 0.35, reflections: 0.4, sun_softness: 3.0, sun_strength: 2.6, sun_color: Rgb::hex(0xffe0d8), sky_top: Rgb::hex(0xa9b8ee),
+            sky_horizon: Rgb::hex(0xffdfe6), sky_strength: 1.3, saturation: 0.95, contrast: 0.85, bloom: 0.6, blur: 0.45, haze: 2.5, bounce: 1.5, occlusion: 0.7,
+            warmth: 0.2, rim_light: 0.3, clouds: 0.5, ..drawn
+        }),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn built_in_styles_are_valid_and_all_different() {
+        let all = built_in();
+        for (i, s) in all.iter().enumerate() {
+            s.environment.check().unwrap_or_else(|e| panic!("{}: {e}", s.name));
+            assert!(crate::assets::plain_name(s.name).is_ok());
+            assert!(!all[..i].iter().any(|o| o.name == s.name || o.environment == s.environment), "{}", s.name);
+        }
+    }
+
+    #[test]
+    fn every_setting_is_explained() {
+        let mut e = Environment::default();
+        let count = e.all().len();
+        let fields = json!(e).as_object().unwrap().len();
+        assert_eq!(count, fields);
+        assert!(e.all().iter().all(|s| s.about.len() > 9), "a description is missing");
+    }
+}

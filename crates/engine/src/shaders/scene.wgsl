@@ -1,10 +1,39 @@
 @group(1) @binding(0) var tex_a: texture_2d_array<f32>;
 @group(1) @binding(1) var tex_b: texture_2d_array<f32>;
 @group(1) @binding(2) var samp: sampler;
-@group(1) @binding(3) var shadow_map: texture_depth_2d;
+@group(1) @binding(3) var shadow_map: texture_depth_2d_array;
 @group(1) @binding(4) var shadow_samp: sampler_comparison;
+@group(1) @binding(5) var soft: sampler;
+@group(1) @binding(6) var bounce_r: texture_3d<f32>;
+@group(1) @binding(7) var bounce_g: texture_3d<f32>;
+@group(1) @binding(8) var bounce_b: texture_3d<f32>;
+@group(1) @binding(9) var bounce_ok: texture_3d<f32>;
+@group(1) @binding(10) var cube: texture_cube<f32>;
 
-const PI = 3.14159265;
+@group(2) @binding(0) var occlusion_tex: texture_2d<f32>;
+@group(2) @binding(1) var shafts_tex: texture_2d<f32>;
+@group(2) @binding(2) var pre_depth: texture_depth_2d;
+@group(2) @binding(3) var before: texture_2d<f32>;
+
+/// A material made from pictures.
+struct Skin { tile: f32, normal_strength: f32, glow: f32, pad: f32 };
+@group(3) @binding(0) var<uniform> skin: Skin;
+@group(3) @binding(1) var skin_color: texture_2d<f32>;  // w: below one half is cut away
+@group(3) @binding(2) var skin_fine: texture_2d<f32>;   // direction x and y, roughness, shade in gaps
+@group(3) @binding(3) var skin_extra: texture_2d<f32>;  // own light, w: metal
+@group(3) @binding(4) var skin_samp: sampler;
+
+// What this version of the shader does. Everything else costs nothing.
+override OCCLUSION: bool = false;
+override SHAFTS: bool = false;
+override MIRROR_STEPS: i32 = 0;
+override SHADOW_TAPS: i32 = 8;
+override SOFT_SHADOWS: bool = false;
+/// Drawing for a probe: simpler light, and no use of anything that belongs to the screen.
+override CAPTURE: bool = false;
+/// The material comes from pictures, and parts of them may be cut away.
+override PICTURES: bool = false;
+override CUTOUT: bool = false;
 
 struct V {
     @invariant @builtin(position) clip: vec4<f32>,
@@ -18,6 +47,14 @@ struct V {
     @location(7) @interpolate(flat) color: u32,
 };
 
+/// Whether a vertex of an imported model knows its place on the picture.
+fn own_picture(part: u32) -> bool { return (part >> 30u) == 3u && (part & (1u << 28u)) == 0u; }
+fn picture_at(uv: vec2<f32>, part: u32, size: vec2<f32>) -> vec2<f32> {
+    // On basic shapes it repeats every so many metres, the right way up.
+    if (own_picture(part)) { return uv; }
+    return uv * size / skin.tile * vec2(1.0, -1.0);
+}
+
 @vertex fn vs(
     @builtin(instance_index) i: u32,
     @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
@@ -28,75 +65,244 @@ struct V {
     let bitangent = cross(normal, tangent);
     var v: V;
     v.world = o.pos.xyz + rotate(o.rot, pos * s);
-    v.clip = frame.view_proj * vec4(v.world, 1.0);
+    v.clip = eye.view_proj * vec4(v.world, 1.0);
     v.normal = rotate(o.rot, normalize(normal / s));
     v.tangent = rotate(o.rot, normalize(tangent * s));
     // Parts of an imported model bring their own material and colour.
     v.mat = select(o.tag.x, (part >> 24u) & 15u, part != 0u);
     v.color = select(part, o.tag.w, part == 0u || o.tag.w != 0u);
-    let tile = frame.materials[v.mat].x;
-    v.uv = uv * vec2(length(tangent * s), length(bitangent * s)) / tile + o.pos.w * vec2(0.37, 0.71);
+    if (PICTURES) {
+        // 1: the picture is mirrored here.
+        v.mat = select(0u, 1u, own_picture(part) && (part & (1u << 29u)) != 0u);
+        v.color = o.tag.w;
+        v.uv = picture_at(uv, part, vec2(length(tangent * s), length(bitangent * s)));
+    } else {
+        let tile = frame.materials[v.mat].x;
+        v.uv = uv * vec2(length(tangent * s), length(bitangent * s)) / tile + o.pos.w * vec2(0.37, 0.71);
+    }
     v.local = pos * s;
     v.inst = i;
     return v;
 }
 
-fn shadow(world: vec3<f32>, n: vec3<f32>, l: vec3<f32>) -> f32 {
+fn spiral(i: i32, n: i32, turn: f32) -> vec2<f32> {
+    let r = sqrt((f32(i) + 0.5) / f32(n));
+    let a = f32(i) * 2.39996 + turn;
+    return vec2(cos(a), sin(a)) * r;
+}
+fn pixel_noise(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+
+/// How much light of one shadow layer arrives. `size` is the radius of the lamp in metres, or the
+/// tangent of the sun's radius.
+fn shadow(layer: u32, world: vec3<f32>, n: vec3<f32>, l: vec3<f32>, size: f32, pixel: vec2<f32>) -> f32 {
+    let info = frame.shadow_info[layer];
     let slope = 1.0 - saturate(dot(n, l));
-    let p = frame.shadow_proj * vec4(world + n * (0.012 + 0.03 * slope), 1.0);
-    if (p.w <= 0.0) { return 0.0; }
+    let flat_light = info.y == 0.0;
+    var texel = info.z / frame.misc.w;
+    let m = frame.shadow_proj[layer];
+    if (!flat_light) { texel *= (m * vec4(world, 1.0)).w; }
+    let p = m * vec4(world + n * texel * (0.9 + 2.2 * slope), 1.0);
+    if (p.w <= 0.0) { return 1.0; }
     let c = p.xyz / p.w;
     let uv = c.xy * vec2(0.5, -0.5) + 0.5;
-    if (any(uv < vec2(0.0)) || any(uv > vec2(1.0))) { return 0.0; }
-    let t = frame.misc.w * 1.25;
-    let z = c.z - 0.00006;
-    var sum = textureSampleCompareLevel(shadow_map, shadow_samp, uv, z) * 2.0;
-    sum += textureSampleCompareLevel(shadow_map, shadow_samp, uv + vec2(t, 0.4 * t), z);
-    sum += textureSampleCompareLevel(shadow_map, shadow_samp, uv + vec2(-t, -0.4 * t), z);
-    sum += textureSampleCompareLevel(shadow_map, shadow_samp, uv + vec2(-0.4 * t, t), z);
-    sum += textureSampleCompareLevel(shadow_map, shadow_samp, uv + vec2(0.4 * t, -t), z);
-    return sum / 6.0;
-}
-
-// What metal reflects: a dark room with one soft lamp, a cool side and the glow.
-fn surroundings(world: vec3<f32>, r: vec3<f32>, rough: f32) -> vec3<f32> {
-    var c = frame.ambient.rgb * (0.55 + 0.45 * r.y) * 1.6;
-    let count = u32(frame.misc.y);
-    let sharp = mix(26.0, 2.0, sqrt(rough));
-    for (var i = 0u; i < count; i++) {
-        let l = frame.lights[i];
-        let d = l.pos_range.xyz - world;
-        let dist2 = dot(d, d);
-        let k = exp2(sharp * (dot(r, d * inverseSqrt(dist2)) - 1.0));
-        c += l.color_kind.rgb * k * 0.035 / (1.0 + 0.25 * dist2);
+    if (any(uv < vec2(0.0)) || any(uv > vec2(1.0)) || c.z > 1.0) { return 1.0; }
+    let texel_uv = 1.0 / frame.misc.w;
+    var radius = 1.6 * texel_uv;
+    let turn = select(0.0, pixel_noise(pixel) * 6.2832, SOFT_SHADOWS);
+    if (SOFT_SHADOWS) {
+        // How far away is what blocks the light? The further, the softer the edge.
+        var search = size * 0.9 / info.z;
+        if (flat_light) { search = min(size * 6.0 / info.z, 0.02); } else { search = min(search / p.w * 2.0, 0.05); }
+        var sum = 0.0; var found = 0.0;
+        for (var i = 0; i < 12; i++) {
+            let at = vec2<i32>((uv + spiral(i, 12, turn) * max(search, texel_uv * 2.0)) * frame.misc.w);
+            let z = textureLoad(shadow_map, at, layer, 0);
+            if (z < c.z) { sum += z; found += 1.0; }
+        }
+        if (found == 0.0) { return 1.0; }
+        let z = sum / found;
+        if (flat_light) {
+            radius = max(radius, min((c.z - z) * frame.shadow_info[layer].w * size / info.z, 0.02));
+        } else {
+            let blocker = info.x * info.y / (info.y - z * (info.y - info.x));
+            radius = max(radius, min((p.w - blocker) / blocker * size / (info.z * p.w), 0.06));
+        }
     }
-    return c;
+    var sum = 0.0;
+    for (var i = 0; i < SHADOW_TAPS; i++) {
+        sum += textureSampleCompareLevel(shadow_map, shadow_samp, uv + spiral(i, SHADOW_TAPS, turn) * radius, layer, c.z);
+    }
+    return sum / f32(SHADOW_TAPS);
 }
 
-@fragment fn fs(v: V) -> @location(0) vec4<f32> {
+fn lamp_shadow(l: Light, world: vec3<f32>, n: vec3<f32>, dir: vec3<f32>, pixel: vec2<f32>) -> f32 {
+    var layer = u32(l.extra.y);
+    if (layer == 0u) { return 1.0; }
+    layer -= 1u;
+    if (l.color_kind.w < 0.5) {
+        // A lamp that shines all around has six maps, one for each side.
+        let d = -dir; let a = abs(d);
+        if (a.x >= a.y && a.x >= a.z) { layer += select(1u, 0u, d.x > 0.0); }
+        else if (a.y >= a.z) { layer += select(3u, 2u, d.y > 0.0); }
+        else { layer += select(5u, 4u, d.z > 0.0); }
+    }
+    return shadow(layer, world, n, dir, 0.09, pixel);
+}
+
+fn sun_shadow(world: vec3<f32>, n: vec3<f32>, pixel: vec2<f32>) -> f32 {
+    // The sharpest map that covers this place.
+    for (var i = 0u; i < 3u; i++) {
+        let c = (frame.shadow_proj[i] * vec4(world, 1.0)).xyz;
+        if (all(abs(c.xy) < vec2(0.96)) && c.z > 0.0 && c.z < 1.0) {
+            return shadow(i, world, n, frame.sun_dir.xyz, frame.sun_color.w, pixel);
+        }
+    }
+    return 1.0;
+}
+
+/// Light that has bounced off everything around, for a surface that faces `n`.
+fn bounced(world: vec3<f32>, n: vec3<f32>, toward: vec3<f32>) -> vec3<f32> {
+    if (frame.grid_min.w < 0.5) { return vec3(0.0); }
+    let p = world + (n * 0.55 + toward * 0.15) * frame.grid_size.w;
+    let cells = vec3<f32>(textureDimensions(bounce_r));
+    let uvw = (saturate((p - frame.grid_min.xyz) / frame.grid_size.xyz) * (cells - 1.0) + 0.5) / cells;
+    let ok = textureSampleLevel(bounce_ok, soft, uvw, 0.0).x;
+    if (ok < 0.01) { return vec3(0.0); }
+    let basis = vec4(1.0, n);
+    let r = dot(textureSampleLevel(bounce_r, soft, uvw, 0.0), basis);
+    let g = dot(textureSampleLevel(bounce_g, soft, uvw, 0.0), basis);
+    let b = dot(textureSampleLevel(bounce_b, soft, uvw, 0.0), basis);
+    return max(vec3(r, g, b), vec3(0.0)) / ok;
+}
+
+/// What a surface reflects of the room or the sky.
+fn reflected(world: vec3<f32>, n: vec3<f32>, r: vec3<f32>, rough: f32, view: vec3<f32>) -> vec3<f32> {
+    if (frame.cube_at.w <= 0.0) { return sky(r, false); }
+    var dir = r;
+    if (frame.room_max.w > 0.5) {
+        // The picture was taken in one place. Bend the direction so that walls appear where they are.
+        let a = (frame.room_max.xyz - world) / r;
+        let b = (frame.room_min.xyz - world) / r;
+        let far = max(a, b);
+        let t = max(min(min(far.x, far.y), far.z), 0.0);
+        dir = world + r * t - frame.cube_at.xyz;
+    }
+    let c = textureSampleLevel(cube, soft, dir, rough * frame.cube_at.w).rgb;
+    if (frame.grid_min.w < 0.5) { return c; }
+    // Darker or brighter where the light around differs from where the picture was taken.
+    let grey = vec3(0.2126, 0.7152, 0.0722);
+    let here = dot(bounced(world, r, view), grey);
+    let there = dot(bounced(frame.cube_at.xyz, r, vec3(0.0)), grey);
+    return c * clamp((here + 0.004) / (there + 0.004), 0.1, 2.5);
+}
+
+/// Look for the reflection in the last picture. Returns how sure it is in w.
+fn mirror(world: vec3<f32>, r: vec3<f32>, noise: f32) -> vec4<f32> {
+    let reach = 14.0;
+    var last = 0.0;
+    var step = 0.05;
+    var t = step * (0.4 + noise);
+    let grow = pow(reach / step, 1.0 / f32(max(MIRROR_STEPS, 1)));
+    // Steps along a line stay on a line on the screen, so one sum per step is enough.
+    let start = eye.view_proj * vec4(world, 1.0);
+    let along = eye.view_proj * vec4(r, 0.0);
+    for (var i = 0; i < MIRROR_STEPS; i++) {
+        var p = start + along * t;
+        if (p.w < 0.05) { break; }
+        var uv = p.xy / p.w * vec2(0.5, -0.5) + 0.5;
+        if (any(uv < vec2(0.0)) || any(uv > vec2(1.0))) { break; }
+        var z = 0.05 / max(textureLoad(pre_depth, vec2<i32>(uv * frame.screen.xy), 0), 1e-7);
+        if (p.w > z + 0.01 * z * 0.2) {
+            // Behind something: narrow it down.
+            var a = last; var b = t;
+            for (var k = 0; k < 5; k++) {
+                let m = (a + b) * 0.5;
+                p = start + along * m;
+                uv = p.xy / p.w * vec2(0.5, -0.5) + 0.5;
+                z = 0.05 / max(textureLoad(pre_depth, vec2<i32>(uv * frame.screen.xy), 0), 1e-7);
+                if (p.w > z) { b = m; } else { a = m; }
+            }
+            if (abs(p.w - z) > 0.04 + 0.06 * (b - a) + 0.02 * z) { last = t; t = t * grow + 0.02; continue; }
+            let old = frame.prev_view_proj * vec4(world + r * b, 1.0);
+            let ouv = old.xy / old.w * vec2(0.5, -0.5) + 0.5;
+            let edge = min(min(ouv.x, 1.0 - ouv.x), min(ouv.y, 1.0 - ouv.y));
+            let sure = smoothstep(0.0, 0.08, edge) * (1.0 - smoothstep(reach * 0.6, reach, t));
+            return vec4(min(textureSampleLevel(before, soft, ouv, 0.0).rgb, vec3(12.0)), sure);
+        }
+        last = t;
+        t = t * grow + 0.02;
+    }
+    return vec4(0.0);
+}
+
+/// Steps of light instead of a smooth change, for drawn styles.
+fn bands(x: f32, blur: f32) -> f32 {
+    let n = frame.shading.x;
+    let k = x * n;
+    let w = blur * n + 0.03;
+    let f = fract(k);
+    return (floor(k) + smoothstep(1.0 - min(w, 0.5), 1.0, f)) / n;
+}
+
+@fragment fn fs(v: V, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let o = instances[v.inst];
     let mat_id = v.mat;
-    let mat = frame.materials[mat_id];
-    let a = textureSample(tex_a, samp, v.uv, mat_id);
-    let b = textureSample(tex_b, samp, v.uv, mat_id);
+    var mat = frame.materials[mat_id];
+    var a: vec4<f32>; var b: vec4<f32>;
+    let detail = frame.shading.y;
+    var shine = vec3(0.0);
+    if (PICTURES) {
+        a = textureSample(skin_color, skin_samp, v.uv);
+        b = textureSample(skin_fine, skin_samp, v.uv);
+        let extra = textureSample(skin_extra, skin_samp, v.uv);
+        if (CUTOUT) { cut(a.w, v.uv, dpdx(v.uv), dpdy(v.uv)); }
+        a.w = 0.0;
+        mat = vec4(skin.tile, extra.w, 0.0, skin.normal_strength);
+        shine = extra.rgb * skin.glow;
+        if (detail < 0.999) {
+            a = vec4(mix(textureSampleLevel(skin_color, skin_samp, v.uv, 5.0).rgb, a.rgb, detail), 0.0);
+            b = mix(vec4(0.5, 0.5, 0.6, 1.0), b, detail);
+        }
+    } else {
+        a = textureSample(tex_a, samp, v.uv, mat_id);
+        b = textureSample(tex_b, samp, v.uv, mat_id);
+    }
+    if (!PICTURES && detail < 0.999) {
+        let plain = textureSampleLevel(tex_a, samp, v.uv, mat_id, 12.0);
+        a = vec4(mix(plain.rgb, a.rgb, detail), a.w);
+        b = mix(vec4(0.5, 0.5, 0.6, 1.0), b, detail);
+    }
 
     var ng = normalize(v.normal);
+    if (CUTOUT && !front) { ng = -ng; }
+    if (frame.shading.z > 0.5 && !CAPTURE) {
+        let facet = normalize(cross(dpdy(v.world), dpdx(v.world)));
+        ng = select(-facet, facet, dot(facet, ng) > 0.0);
+    }
     let t = normalize(v.tangent - ng * dot(ng, v.tangent));
-    let nt = (b.xy * 2.0 - 1.0) * mat.w;
+    var nt = (b.xy * 2.0 - 1.0) * mat.w;
+    if (PICTURES && mat_id == 1u) { nt.y = -nt.y; }
     var n = normalize(ng + t * nt.x + cross(ng, t) * nt.y);
 
     var albedo = a.rgb;
     if (v.color != 0u) {
-        let bright = dot(a.rgb, vec3(0.2126, 0.7152, 0.0722)) * frame.detail[mat_id].x;
-        albedo = unpack(v.color) * clamp(bright, 0.3, 1.5);
+        if (PICTURES) {
+            albedo *= unpack(v.color);
+        } else {
+            // Painted things show less of the pattern below than bare ones.
+            let bright = dot(a.rgb, vec3(0.2126, 0.7152, 0.0722)) * frame.detail[mat_id].x;
+            albedo = unpack(v.color) * mix(1.0, clamp(bright, 0.3, 1.5), 0.45);
+        }
     }
+    // A lamp: material 11 shines in its own colour.
+    if (!PICTURES && mat_id == 11u) { shine = albedo * o.scale_glow.w * 6.0; }
     var rough = b.z;
     var cavity = b.w;
     var metal = mat.y;
 
     // Raised edges are worn bright and catch the light, as on real things.
     let half = o.scale_glow.xyz * 0.5;
-    if (o.tag.y != 0u) {
+    if (o.tag.y != 0u && !CAPTURE) {
         var e: f32;
         var toward: vec3<f32>;
         if (o.tag.y == 1u) {
@@ -119,46 +325,92 @@ fn surroundings(world: vec3<f32>, r: vec3<f32>, rough: f32) -> vec3<f32> {
         let pixel = fwidth(e);
         let round_off = (1.0 - smoothstep(0.0, bevel + pixel, e)) * bevel / (bevel + pixel);
         n = normalize(n + rotate(o.rot, toward) * round_off * 0.9);
-        let wear = (1.0 - smoothstep(bevel * 0.2, bevel * (0.7 + 1.6 * cavity), e + (a.g - 0.1) * bevel)) * mat.z * bevel / (bevel + pixel * 0.5);
+        let wear = (1.0 - smoothstep(bevel * 0.2, bevel * (0.7 + 1.6 * cavity), e + (a.g - 0.1) * bevel)) * mat.z * detail * bevel / (bevel + pixel * 0.5);
         albedo = mix(albedo, max(albedo * 2.6, vec3(0.30, 0.285, 0.265) * mix(0.55, 1.6, metal)), wear * 0.75);
         rough = mix(rough, max(rough * 0.8, 0.27), wear);
         cavity = mix(cavity, 1.0, wear);
     }
 
+    // Water darkens what it soaks into, and stands in puddles on level ground.
+    let wet = frame.weather.x;
+    if (wet > 0.0) {
+        let level = smoothstep(0.75, 0.98, ng.y);
+        let pool = smoothstep(0.62 - 0.35 * wet, 0.72 - 0.35 * wet, cloud_noise(v.world.xz * 0.55)) * level;
+        albedo *= mix(1.0, 0.55, wet * (1.0 - metal));
+        rough = mix(rough, min(rough, 0.24), wet * (0.55 + 0.45 * level));
+        rough = mix(rough, 0.05, pool * wet);
+        n = normalize(mix(n, ng, pool * wet * 0.96));
+        cavity = mix(cavity, 1.0, pool);
+        if (pool > 0.0 && frame.weather.y > 0.0 && !CAPTURE) {
+            // Rings from raindrops.
+            let cell = v.world.xz * 5.0;
+            let id = floor(cell);
+            let when = fract(eye.cam.w * 1.4 + hash2(id));
+            let d = fract(cell) - 0.5 - (vec2(hash2(id + 31.0), hash2(id + 77.0)) - 0.5) * 0.4;
+            let ring = sin((length(d) - when * 0.45) * 60.0) * smoothstep(0.08, 0.0, abs(length(d) - when * 0.45)) * (1.0 - when);
+            n = normalize(n + vec3(d.x, 0.0, d.y) * ring * 0.7 * frame.weather.y);
+        }
+    }
+    if (frame.weather.z > 0.0) {
+        let lies = smoothstep(0.55, 0.8, n.y + (cavity - 0.5) * 0.2 + cloud_noise(v.world.xz * 2.0) * 0.3 - 0.15) * min(frame.weather.z * 1.5, 1.0);
+        albedo = mix(albedo, vec3(0.82, 0.86, 0.92), lies);
+        rough = mix(rough, 0.75, lies);
+        metal *= 1.0 - lies;
+        n = normalize(mix(n, ng, lies * 0.7));
+    }
+
     // Keep tiny highlights from sparkling far away.
     let dn = fwidth(n);
-    rough = clamp(sqrt(rough * rough + min(dot(dn, dn) * 0.35, 0.18)), 0.14, 0.9);
+    rough = clamp(sqrt(rough * rough + min(dot(dn, dn) * 0.35, 0.18)), 0.05, 0.95);
 
-    let to_cam = frame.cam.xyz - v.world;
+    let to_cam = eye.cam.xyz - v.world;
     let dist = length(to_cam);
     let view = to_cam / dist;
     let nv = max(abs(dot(n, view)), 0.02);
     let f0 = mix(vec3(0.04), albedo, metal);
     let diffuse = albedo * (1.0 - metal) / PI;
-    let alpha = rough * rough;
+    let alpha = max(rough * rough, 0.012);
     let a2 = alpha * alpha;
+    let drawn = frame.shading.x > 0.5 && !CAPTURE;
+    let pixel = v.clip.xy;
 
     var c = vec3(0.0);
     let count = u32(frame.misc.y);
-    for (var i = 0u; i < count; i++) {
-        let l = frame.lights[i];
-        let d = l.pos_range.xyz - v.world;
-        let dist2 = dot(d, d);
-        let range2 = l.pos_range.w * l.pos_range.w;
-        if (dist2 > range2) { continue; }
-        let dir = d * inverseSqrt(dist2);
-        let nl = dot(n, dir);
-        if (nl <= 0.0) { continue; }
-        let q = dist2 / range2;
-        let window = saturate(1.0 - q * q);
-        var power = window * window / (dist2 + 0.05);
-        if (l.color_kind.w > 0.5) {
-            let cone = smoothstep(l.dir_cos.w, l.extra.x, dot(-dir, l.dir_cos.xyz));
-            if (cone <= 0.0) { continue; }
-            power *= cone;
+    let sun = select(0u, 1u, frame.sun_dir.w > 0.5);
+    for (var i = 0u; i < count + sun; i++) {
+        var dir: vec3<f32>; var color: vec3<f32>; var power = 1.0;
+        var l: Light;
+        if (i == count) {
+            dir = frame.sun_dir.xyz;
+            color = frame.sun_color.rgb;
+        } else {
+            l = frame.lights[i];
+            let d = l.pos_range.xyz - v.world;
+            let dist2 = dot(d, d);
+            let range2 = l.pos_range.w * l.pos_range.w;
+            if (dist2 > range2) { continue; }
+            dir = d * inverseSqrt(dist2);
+            color = l.color_kind.rgb;
+            let q = dist2 / range2;
+            let window = saturate(1.0 - q * q);
+            power = window * window / (dist2 + 0.05);
+            if (l.color_kind.w > 0.5) { power *= smoothstep(l.dir_cos.w, l.extra.x, dot(-dir, l.dir_cos.xyz)); }
         }
-        if (l.extra.y > 0.5) { power *= shadow(v.world, ng, dir); }
-        if (power <= 0.0) { continue; }
+        let nl = dot(n, dir);
+        if (nl <= 0.0 || power <= 0.0) { continue; }
+        var lit = nl;
+        var shade: f32;
+        if (i == count) { shade = sun_shadow(v.world, ng, pixel); } else { shade = lamp_shadow(l, v.world, ng, dir, pixel); }
+        if (drawn) {
+            lit = bands(saturate(nl * smoothstep(0.35, 0.65, shade)), length(dn));
+        } else {
+            lit *= shade;
+        }
+        if (lit <= 0.0) { continue; }
+        if (CAPTURE) {
+            c += albedo * (1.0 - metal * 0.4) / PI * color * power * lit;
+            continue;
+        }
         let h = normalize(dir + view);
         let nh = saturate(dot(n, h));
         let vh = saturate(dot(view, h));
@@ -166,24 +418,53 @@ fn surroundings(world: vec3<f32>, r: vec3<f32>, rough: f32) -> vec3<f32> {
         let ndf = a2 / (PI * den * den);
         let vis = 0.5 / mix(2.0 * nl * nv, nl + nv, alpha);
         let fres = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
-        c += (diffuse * (1.0 - fres) + fres * min(ndf * vis, 24.0)) * l.color_kind.rgb * power * nl;
+        var spark = min(ndf * vis, 40.0);
+        if (drawn) { spark = smoothstep(0.45, 0.55, pow(nh, 2.0 / a2 * 0.25 + 2.0)) * (1.0 - rough) * 1.2; }
+        c += (diffuse * (1.0 - fres) + fres * spark * frame.effects.z) * color * power * lit;
     }
 
-    // Corners of the room gather shadow.
-    let to_wall = min(v.world - frame.room_min.xyz, frame.room_max.xyz - v.world) + abs(ng) * 2.0;
-    let corner = saturate(0.42 + 0.58 * smoothstep(0.0, 1.1, min(min(to_wall.x, to_wall.y), to_wall.z)));
-    let occl = mix(0.35, 1.0, cavity) * corner;
-    c *= mix(1.0, occl, 0.45);
+    // Light from all around.
+    var occl = mix(0.35, 1.0, cavity);
+    if (OCCLUSION && !CAPTURE) {
+        occl *= near_occlusion(pixel, dist);
+    } else if (frame.room_max.w > 0.5) {
+        let to_wall = min(v.world - frame.room_min.xyz, frame.room_max.xyz - v.world) + abs(ng) * 2.0;
+        occl *= saturate(0.42 + 0.58 * smoothstep(0.0, 1.1, min(min(to_wall.x, to_wall.y), to_wall.z)));
+    }
+    occl = mix(1.0, occl, min(frame.effects.x, 1.0));
+    if (frame.effects.x > 1.0) { occl = pow(occl, frame.effects.x); }
+    let around = bounced(v.world, n, view) * frame.effects.y + frame.ambient.rgb * (0.6 + 0.4 * n.y);
+    // Light corners of coloured things pass more light on.
+    let open = max(vec3(occl), ((occl * (2.0404 * albedo - 0.3324) - (4.7951 * albedo - 0.6417)) * occl + (2.7552 * albedo + 0.6903)) * occl);
+    c += around * albedo * (1.0 - metal) * open;
+    if (CAPTURE) {
+        c += around * albedo * metal * 0.6;
+    } else if (frame.effects.z > 0.0) {
+        let r = reflect(-view, n);
+        var seen = reflected(v.world, n, r, rough, view);
+        // Karis' fit of how much is reflected at each angle.
+        let k = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+        let x = min(k.x * k.x, exp2(-9.28 * nv)) * k.x + k.y;
+        let f = f0 * (-1.04 * x + k.z) + (1.04 * x + k.w);
+        // Worth the search only where it would show.
+        let clear = 1.0 - smoothstep(0.22, 0.42, rough);
+        if (MIRROR_STEPS > 0 && !drawn && clear * max(f.x, max(f.y, f.z)) > 0.02) {
+            let m = mirror(v.world + ng * 0.01, r, pixel_noise(pixel));
+            seen = mix(seen, m.rgb, m.w * clear);
+        }
+        let hidden = saturate(pow(nv + occl, exp2(-16.0 * rough - 1.0)) - 1.0 + occl);
+        c += seen * f * hidden * frame.effects.z;
+    }
+    if (frame.shading.w > 0.0 && !CAPTURE) {
+        let rim = smoothstep(0.55, 0.75, 1.0 - nv) * saturate(n.y * 0.5 + 0.6);
+        c += (around + 0.08) * albedo * rim * frame.shading.w * 2.5;
+    }
 
-    let sky = 0.6 + 0.4 * n.y;
-    c += frame.ambient.rgb * sky * occl * albedo * (1.0 - metal * 0.7);
-    let refl = reflect(-view, n);
-    let ab = pow(1.0 - nv, 5.0) * (1.0 - rough * 0.8);
-    c += surroundings(v.world, refl, rough) * (f0 * (1.0 - 0.35 * rough) + ab * 0.25) * occl;
+    c += shine;
 
     // The element: deep at the edge, mid in the body, hot only in the thinnest line.
     if (a.w > 0.004 && o.scale_glow.w > 0.0) {
-        let pulse = 0.88 + 0.12 * sin(frame.cam.w * 1.3 + v.world.y * 3.0 + v.world.x * 2.0);
+        let pulse = 0.88 + 0.12 * sin(eye.cam.w * 1.3 + v.world.y * 3.0 + v.world.x * 2.0);
         let g = a.w * pulse;
         let deep = frame.elements[o.tag.z * 3u].rgb;
         let mid = frame.elements[o.tag.z * 3u + 1u].rgb;
@@ -191,36 +472,128 @@ fn surroundings(world: vec3<f32>, r: vec3<f32>, rough: f32) -> vec3<f32> {
         let e = mix(mix(deep * 0.6, mid * 2.4, smoothstep(0.15, 0.70, g)), hot * 5.0, smoothstep(0.86, 1.0, g));
         c += e * smoothstep(0.0, 0.5, g) * o.scale_glow.w;
     }
-    return vec4(air(c, v.world, view, dist), 1.0);
+    // Seen from behind, a probe is inside something and must not be used.
+    if (CAPTURE) { return vec4(c, select(0.0, 1.0, front || CUTOUT)); }
+    return vec4(air(c, v.world, view, dist, pixel), 1.0);
+}
+
+/// Leave out what is cut away. Smaller copies of a picture blur its holes, so far away a little more is kept.
+fn cut(alpha: f32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) {
+    let size = vec2<f32>(textureDimensions(skin_color));
+    let level = max(0.5 * log2(max(dot(dx * size, dx * size), dot(dy * size, dy * size))), 0.0);
+    if (alpha * (1.0 + level * 0.22) < 0.5) { discard; }
+}
+
+/// Half the size of the picture, so take only the samples that belong to this surface.
+fn near_occlusion(pixel: vec2<f32>, dist: f32) -> f32 {
+    let size = vec2<i32>(textureDimensions(occlusion_tex));
+    let at = pixel * frame.screen.zw * vec2<f32>(size) - 0.5;
+    let base = vec2<i32>(floor(at));
+    let f = at - floor(at);
+    var sum = 0.0; var weights = 0.0001;
+    for (var i = 0; i < 4; i++) {
+        let o = vec2(i & 1, i >> 1u);
+        let s = textureLoad(occlusion_tex, clamp(base + o, vec2(0), size - 1), 0);
+        let w = mix(1.0 - f.x, f.x, f32(o.x)) * mix(1.0 - f.y, f.y, f32(o.y)) * (0.0005 + exp(-abs(s.y - dist) / (0.02 * dist + 0.01)));
+        sum += s.x * w; weights += w;
+    }
+    return sum / weights;
 }
 
 // Mist that is thicker near the floor, lit by the lamps it hangs around.
-fn air(color: vec3<f32>, world: vec3<f32>, view: vec3<f32>, dist: f32) -> vec3<f32> {
-    let low = exp(-max(min(world.y, frame.cam.y), 0.0) * 0.8);
+fn air(color: vec3<f32>, world: vec3<f32>, view: vec3<f32>, dist: f32, pixel: vec2<f32>) -> vec3<f32> {
+    var out = color;
+    if (frame.weather.w > 0.0) {
+        // Far things fade into the sky.
+        let far = 1.0 - exp(-pow(dist * frame.weather.w * 0.0016, 1.3));
+        out = mix(out, clear_sky(normalize(vec3(-view.x, max(-view.y, 0.02), -view.z))), far);
+    }
+    if (SHAFTS) {
+        let s = textureSampleLevel(shafts_tex, soft, pixel * frame.screen.zw, 0.0);
+        return out * s.w + s.rgb;
+    }
+    let low = exp(-max(min(world.y, eye.cam.y), 0.0) * 0.8);
     let k = frame.mist.w * (0.35 + low);
     let seen = exp(-k * dist);
     var lit = frame.mist.rgb * (1.0 - seen);
     let count = u32(frame.misc.y);
-    for (var i = 0u; i < count; i++) {
-        let l = frame.lights[i];
-        // Exact sum of a point light's glow along the line of sight.
-        let q = frame.cam.xyz - l.pos_range.xyz;
-        let bq = dot(-view, q);
-        let s = 1.0 / sqrt(max(dot(q, q) - bq * bq, 0.0) + 0.09);
-        var g = s * (atan((dist + bq) * s) - atan(bq * s));
-        if (l.color_kind.w > 0.5) {
-            let near = frame.cam.xyz - view * clamp(-bq, 0.0, dist);
-            let to = normalize(near - l.pos_range.xyz + vec3(0.0, -0.001, 0.0));
-            g *= 0.12 + 0.88 * smoothstep(l.dir_cos.w - 0.12, l.extra.x, dot(to, l.dir_cos.xyz));
-            g *= 0.22;
-        }
-        lit += l.color_kind.rgb * g * k * 0.035;
-    }
-    return color * seen + lit;
+    for (var i = 0u; i < count; i++) { lit += lamp_glow(frame.lights[i], view, dist) * k * 0.035; }
+    return out * seen + lit;
 }
 
-// Shadow map pass: position only.
-@vertex fn vs_shadow(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>) -> @builtin(position) vec4<f32> {
+/// Exact sum of a lamp's glow along the line of sight.
+fn lamp_glow(l: Light, view: vec3<f32>, dist: f32) -> vec3<f32> {
+    let q = eye.cam.xyz - l.pos_range.xyz;
+    let bq = dot(-view, q);
+    let s = 1.0 / sqrt(max(dot(q, q) - bq * bq, 0.0) + 0.09);
+    var g = s * (atan((dist + bq) * s) - atan(bq * s));
+    if (l.color_kind.w > 0.5) {
+        let near = eye.cam.xyz - view * clamp(-bq, 0.0, dist);
+        let to = normalize(near - l.pos_range.xyz + vec3(0.0, -0.001, 0.0));
+        g *= 0.12 + 0.88 * smoothstep(l.dir_cos.w - 0.12, l.extra.x, dot(to, l.dir_cos.xyz));
+        g *= 0.22;
+    }
+    return l.color_kind.rgb * g;
+}
+
+// Shadow maps and the first pass: position only.
+@vertex fn vs_depth(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>) -> @invariant @builtin(position) vec4<f32> {
     let o = instances[i];
-    return frame.shadow_proj * vec4(o.pos.xyz + rotate(o.rot, pos * o.scale_glow.xyz), 1.0);
+    return eye.view_proj * vec4(o.pos.xyz + rotate(o.rot, pos * o.scale_glow.xyz), 1.0);
+}
+
+// First pass for effects that need to know the picture: direction of surfaces, and which object it is.
+struct N { @invariant @builtin(position) clip: vec4<f32>, @location(0) normal: vec3<f32>, @location(1) @interpolate(flat) id: u32 };
+@vertex fn vs_pre(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(4) part: u32) -> N {
+    let o = instances[i];
+    let s = o.scale_glow.xyz;
+    let world = o.pos.xyz + rotate(o.rot, pos * s);
+    return N(eye.view_proj * vec4(world, 1.0), rotate(o.rot, normalize(normal / s)), (i * 73u + (part & 0xffffffu) % 251u) % 255u + 1u);
+}
+@fragment fn fs_pre(v: N) -> @location(0) vec4<f32> {
+    return vec4(normalize(v.normal) * 0.5 + 0.5, f32(v.id) / 255.0);
+}
+
+// The same two for things with parts cut away.
+struct C { @invariant @builtin(position) clip: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) normal: vec3<f32>, @location(2) @interpolate(flat) id: u32 };
+fn cut_vertex(i: u32, pos: vec3<f32>, normal: vec3<f32>, tangent: vec3<f32>, uv: vec2<f32>, part: u32) -> C {
+    let o = instances[i];
+    let s = o.scale_glow.xyz;
+    let at = picture_at(uv, part, vec2(length(tangent * s), length(cross(normal, tangent) * s)));
+    let clip = eye.view_proj * vec4(o.pos.xyz + rotate(o.rot, pos * s), 1.0);
+    return C(clip, at, rotate(o.rot, normalize(normal / s)), (i * 73u + (part & 0xffffffu) % 251u) % 255u + 1u);
+}
+@vertex fn vs_depth_cut(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
+    @location(2) tangent: vec3<f32>, @location(3) uv: vec2<f32>, @location(4) part: u32) -> C { return cut_vertex(i, pos, normal, tangent, uv, part); }
+@fragment fn fs_depth_cut(v: C) { cut(textureSample(skin_color, skin_samp, v.uv).w, v.uv, dpdx(v.uv), dpdy(v.uv)); }
+@vertex fn vs_pre_cut(@builtin(instance_index) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
+    @location(2) tangent: vec3<f32>, @location(3) uv: vec2<f32>, @location(4) part: u32) -> C { return cut_vertex(i, pos, normal, tangent, uv, part); }
+@fragment fn fs_pre_cut(v: C, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    cut(textureSample(skin_color, skin_samp, v.uv).w, v.uv, dpdx(v.uv), dpdy(v.uv));
+    return vec4(normalize(v.normal) * select(-0.5, 0.5, front) + 0.5, f32(v.id) / 255.0);
+}
+
+// The sky behind everything.
+struct S { @builtin(position) clip: vec4<f32>, @location(0) at: vec2<f32> };
+@vertex fn vs_sky(@builtin(vertex_index) i: u32) -> S {
+    let p = vec2(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0;
+    return S(vec4(p, 0.0, 1.0), p);
+}
+@fragment fn fs_sky(s: S) -> @location(0) vec4<f32> {
+    let forward = cross(frame.up.xyz, frame.right.xyz);
+    let dir = normalize(forward + frame.right.xyz * s.at.x * frame.right.w + frame.up.xyz * s.at.y * frame.up.w);
+    var c = sky(dir, true);
+    if (SHAFTS) {
+        let m = textureSampleLevel(shafts_tex, soft, s.clip.xy * frame.screen.zw, 0.0);
+        c = c * m.w + m.rgb;
+    }
+    return vec4(c, 1.0);
+}
+// The sky around a probe. Its picture is square, and the matrix tells where it looks.
+@fragment fn fs_sky_probe(s: S) -> @location(0) vec4<f32> {
+    let m = eye.view_proj;
+    let right = vec3(m[0].x, m[1].x, m[2].x);
+    let up = vec3(m[0].y, m[1].y, m[2].y);
+    let forward = vec3(m[0].w, m[1].w, m[2].w);
+    return vec4(sky(normalize(forward + right * s.at.x + up * s.at.y), false), 1.0);
 }

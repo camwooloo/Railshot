@@ -8,10 +8,10 @@ or the feature gets a cheaper form.
 ## For every kind of game
 
 - The core (renderer, physics, scenes, sound, editor, MCP) knows nothing about any one kind of game.
-- What belongs to a kind of game, such as a first-person player, is a part that a project can swap or leave out.
-  Today the first-person player is still built in. Step 3 moves it out.
-- The first-person room is the first example. A fast shooter is the first real test, because it asks the most of
-  frame rate and input. Later examples cover other kinds.
+- What belongs to a kind of game, such as a player and its camera, is a part that a scene chooses or leaves out:
+  first person, third person, top-down, side view or none. Game rules are scripts.
+- There is an example scene for each. A fast shooter is the first big test, because it asks the most of
+  frame rate and input.
 
 ## Choices
 
@@ -21,6 +21,8 @@ or the feature gets a cheaper form.
 | Window and input | `winit` | Standard, raw mouse input |
 | Physics | `rapier3d` | Fast, has a character controller |
 | Sound | `kira` | Made for games |
+| Scripts | Luau through `mlua` | Small, fast, easy for people and AI tools, and closed off from files and the network |
+| Model files | `gltf` and `ufbx` | GLB, glTF, FBX and OBJ, the formats that model sites offer |
 | Editor widgets | `egui` | Buttons and text only. Selection, gizmo, undo and scene tools are ours. |
 | AI access | `rmcp`, the official Rust MCP library | Runs in a separate small program, so it costs the game nothing |
 
@@ -35,8 +37,12 @@ or the feature gets a cheaper form.
 
 ## The look
 
-Real materials in a dark stone room, a nearly white main lamp,
-one element that owns the glow, things drifting in the air, no perfect mirrors.
+The engine has no look of its own. One table of settings in `look.rs` describes the light, sky, weather, shading and
+picture, each with a plain description that people and AI tools can read. A graphics style is a saved set of them.
+Sixteen are built in, and a project can save its own.
+
+Bounced light comes from a grid of probes, renewed a few at a time after something changes. Costly effects belong to
+the higher quality levels, and an effect that a scene doesn't use costs nothing.
 
 ## Working with Claude
 
@@ -58,12 +64,19 @@ AI tools use the engine without a window or sound. Only a person can open it, fr
 
 ## Steps
 
+Done:
+
 1. **First version:** one lit room to walk in, FPS counter, editor with select and move,
    3D Builds import, MCP connection, benchmark.
-2. **Richer content:** glTF import with textures, moving parts from 3D Builds joints such as doors,
-   more lights, baked light for soft bounce.
-3. **Any kind of game:** game logic apart from the engine, with scripting, and cameras and players to choose from:
-   first person, third person, top-down and side view. Menus from Design.
-4. **Living worlds:** character animation, simple AI, effects.
-5. **First full example:** a fast first-person shooter, then a small game of another kind.
-6. **Big levels:** loading in pieces, hiding what can't be seen, upscaling (DLSS).
+2. **Any kind of game, in any style:** players and cameras to choose from, scripts, a renderer for indoors and outdoors,
+   graphics styles, quality levels, and import of textured models and materials.
+
+Next:
+
+3. **Graphics card features:** drawing at a lower size and scaling up (DLSS, and a way that works on every card), ray
+   tracing as an option, and lower input delay (Reflex). Each one is optional and off where a card can't do it.
+   NVIDIA's own files can't be part of this repository, so those parts are added on your own computer.
+4. **Discord:** what a player is doing, party size, join requests and invites, with a few settings or script calls.
+5. **Big scenes:** skip what can't be seen, simpler models far away, compressed pictures, loading in pieces.
+6. **Living worlds:** character animation, moving parts from 3D Builds joints, simple AI, effects, menus from Design.
+7. **Full examples:** a fast first-person shooter, then a small game of another kind.
