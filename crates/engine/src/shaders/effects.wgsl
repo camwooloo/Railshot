@@ -161,12 +161,16 @@ fn lit_at(layer: u32, world: vec3<f32>) -> f32 {
     let at = vec2<i32>(v.pos.xy);
     let size = vec2<i32>(textureDimensions(src));
     let mid = far_at(v.uv);
+    var edge = false;
     var sum = vec4(0.0); var weights = 0.0;
     for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
         let q = clamp(at + vec2(x, y), vec2(0), size - 1);
         let z = far_at((vec2<f32>(q) + 0.5) / vec2<f32>(size));
         let w = exp(-abs(z - mid) / (0.08 * mid + 0.02)) + 1e-4;
         sum += textureLoad(src, q, 0) * w; weights += w;
+        edge = edge || (max(abs(x), abs(y)) < 2 && abs(min(z, 90.0) - min(mid, 90.0)) > 0.05 * min(mid, 90.0) + 0.05);
     }}
-    return sum / weights;
+    let c = sum / weights;
+    // Below zero tells that something near ends here, so that only such places need care when this is put on the picture.
+    return vec4(c.rgb, select(c.w, -max(c.w, 1e-4), edge));
 }
