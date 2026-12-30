@@ -335,6 +335,28 @@ fn creases(p: vec2<f32>) -> vec2<f32> {
     return vec2(h - hx, (h - hy) * 0.4) / e;
 }
 
+/// Faces are lit as an artist would: always a little from the side, so that one large shade lies along the temple and the jaw.
+fn side_light(inst: u32, l: vec3<f32>) -> vec3<f32> {
+    let rot = instances[inst].rot;
+    let own = rotate(vec4(-rot.xyz, rot.w), l);
+    let a = atan2(own.x, own.z);
+    // Away from the front, to the side the light is on already. Light from behind stays as it is.
+    let b = a + 0.36 * saturate(cos(a)) * a / sqrt(a * a + 0.015);
+    return rotate(rot, normalize(vec3(sin(b), own.y * 0.45, cos(b))));
+}
+/// The form of a face for its shade: broad sides and a front without small bumps.
+fn face_form(inst: u32, n: vec3<f32>) -> vec3<f32> {
+    let rot = instances[inst].rot;
+    let own = rotate(vec4(-rot.xyz, rot.w), n);
+    return rotate(rot, normalize(vec3(own.x * 1.35, own.y * 0.55, own.z)));
+}
+/// Bright light on figures ends softly below white, so that pale things keep their drawing in strong sun.
+fn gentle(c: vec3<f32>) -> vec3<f32> {
+    let g = max(c.r, max(c.g, c.b));
+    if (g < 0.72) { return c; }
+    return c * (0.72 + 0.30 * (1.0 - exp((0.72 - g) / 0.30))) / g;
+}
+
 /// Shading of figures as in a good anime game: two clean tones with a coloured, deepening shade, a warm edge on skin,
 /// soft light in hair, cloth with threads and folds, metal with a clear horizon, and light from behind on every outline.
 fn drawn_light(v: V, front: bool) -> vec4<f32> {
@@ -384,6 +406,8 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
             weave = w.w;
         }
     }
+    // Black cloth is never quite black, or no fold would show.
+    if (cloth) { albedo += 0.014 * saturate(1.0 - grey_of(albedo) * 12.0); }
     // The large form makes the two tones, the fine one only the highlights: threads must not fray the edge of the shade.
     let form = normalize(ng + across * big.x + along * big.y);
     let n = normalize(form + across * bump.x + along * bump.y);
@@ -421,13 +445,12 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     let sun = frame.sun_dir.w > 0.5;
     if (sun) {
         var l = frame.sun_dir.xyz;
-        // On faces the light comes more from the side, which keeps the shade in one clean shape.
-        if (kind == 2u) { l = normalize(vec3(l.x, l.y * 0.3, l.z)); }
+        if (kind == 2u) { l = side_light(v.inst, l); }
         lead = l;
         // Small things of the figure itself give no spots of shadow, but trees and houses do.
         let off = select(select(0.08, 0.26, kind != 0u && kind != 4u), 0.7, leaf);
         let clear = smoothstep(0.25, 0.75, sun_shadow(v.world + frame.sun_dir.xyz * off, frame.sun_dir.xyz, pixel));
-        let x = dot(shaped, l) + painted;
+        let x = dot(select(shaped, face_form(v.inst, form), kind == 2u), l) + painted;
         var own = smoothstep(edge - blur, edge + blur, x);
         let light = frame.sun_color.rgb / PI;
         if (leaf) {
@@ -546,8 +569,10 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         let streak = smoothstep(0.24 + crisp, 0.24, abs(h - 0.42)) * smoothstep(1.0, 0.3, rough);
         let ground = smoothstep(-0.15, -0.85, h);
         let mirror = reflected(v.world, n, r, rough, view);
+        // Even black metal shows the place around it.
+        let plate = max(albedo, vec3(0.055)) + 0.35 * pow(1.0 - nv, 4.0);
         let drawn = total * (0.20 + 0.60 * sky_side + 0.55 * streak * mix(0.5, 1.0, tone) + 0.22 * ground);
-        c = albedo * mix(drawn, drawn * 0.55 + mirror * 1.1, real) * mix(0.62, 1.0, max(tone, sky_side * 0.5));
+        c = plate * mix(drawn, drawn * 0.55 + mirror * 1.1, real) * mix(0.62, 1.0, max(tone, sky_side * 0.5));
         var spark = vec3(0.0);
         if (sun) { spark = true_shine(n, view, frame.sun_dir.xyz, clamp(rough, 0.12, 0.9), mix(albedo, vec3(1.0), 0.10)) * frame.sun_color.rgb * glint; }
         c += min(spark, vec3(0.9)) * (0.25 + 0.7 * skin.shine.x);
@@ -573,7 +598,7 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         if (cloth) {
             // A broad, soft light over every fold, so that dark cloth has a shape too.
             let up = normalize(lead + view * 0.6 + vec3(0.0, 0.3, 0.0));
-            c += total * (albedo * 0.7 + 0.034) * pow(saturate(dot(shaped, up)), 4.0) * mix(0.35, 1.0, tone);
+            c += total * (albedo * 0.7 + 0.052) * pow(saturate(dot(shaped, up)), 3.0) * mix(0.30, 1.0, tone);
             // The fine fuzz of cloth catches light at its edges, and threads shine along their length.
             let fuzz = pow(1.0 - nv, 3.0);
             c += total * (albedo * 0.9 + 0.012) * fuzz * 0.55;
@@ -583,12 +608,13 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         }
     }
 
+    if (!leaf && kind != 4u && frame.figures.x > 0.0) { c = gentle(c); }
     if (skin.shine.w > 0.0) {
         // The outline takes the light that comes from behind the figure. It binds it to the place it stands in.
         let rim = smoothstep(0.52, 0.80, 1.0 - saturate(dot(shaped, view))) * skin.shine.w * select(1.0, 0.5, soft_skin);
         let toward = saturate(dot(shaped, frame.sun_dir.xyz) * 0.6 + 0.55) * f32(sun);
         let behind = from_way(air_light, normalize(-view + shaped * 0.6));
-        c += rim * (albedo * 0.75 + 0.06) * (frame.sun_color.rgb / PI * toward * glint * 0.8 + behind * 1.3) * occl;
+        c += rim * (albedo * 0.75 + select(0.06, 0.20, kind == 4u)) * (frame.sun_color.rgb / PI * toward * glint * 0.8 + behind * 1.3) * occl;
     }
     c += extra.rgb * skin.glow;
     return vec4(min(air(c, v.world, view, dist, pixel), vec3(5000.0)), 1.0);
