@@ -1,0 +1,15 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A drinks machine that shines",
+ "height": 1.86,
+ "top": -186,
+ "feet": [0, 0],
+ "sharpness": 3,
+ "parts": [
+  {
+   "picture": "machine",
+   "glow": 0.1
+  }
+ ],
+ "art": "art.svg"
+}

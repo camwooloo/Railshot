@@ -1,0 +1,18 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A tree with golden leaves, 7 m high",
+ "height": 7,
+ "top": 0,
+ "feet": [500, 1083.5],
+ "parts": [
+  {
+   "picture": "gold2.png",
+   "at": [0, 0],
+   "sway": {
+    "from": 900,
+    "to": 100,
+    "much": 3
+   }
+  }
+ ]
+}

@@ -1,0 +1,19 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "shadow": false,
+ "about": "A row of houses by the sea, middle, 160 m wide",
+ "height": 24.533333333333335,
+ "top": 170,
+ "feet": [750, 400],
+ "sharpness": 1.3,
+ "parts": [
+  {
+   "picture": "houses"
+  },
+  {
+   "picture": "windows",
+   "glow": 0.25
+  }
+ ],
+ "art": "art.svg"
+}

@@ -116,7 +116,8 @@ impl Play {
         g.world.input.pressed.clear();
         g.player.step(&mut g.world, input);
         g.world.physics_step();
-        g.world.animate((g.player.velocity, g.player.grounded()));
+        let stand = stand(g, 1.0);
+        g.world.animate((g.player.velocity, g.player.grounded()), stand);
     }
 
     /// True when the picture of the objects has to be brought up to date.
@@ -144,7 +145,7 @@ impl Play {
     }
 
     /// Everything to draw: the game's own objects, where they are right now, and the player's figure.
-    pub fn draw<R>(&self, draw: impl FnOnce(&Scene, &HashMap<u32, (Vec3, Quat)>, &HashMap<u32, Figure>, &[Object]) -> R) -> R {
+    pub fn draw<R>(&self, draw: impl FnOnce(&Scene, &HashMap<u32, (Vec3, Quat)>, &HashMap<u32, (Figure, u8)>, &[Object]) -> R) -> R {
         let (g, t) = (&mut *self.game.borrow_mut(), self.blend());
         let mut poses = g.world.poses(t);
         let seen = g.player.seen() || g.camera.is_some() && g.player.exists();
@@ -152,13 +153,8 @@ impl Play {
         let mut parts = vec![];
         if let Some(b) = g.world.scene.player.body.and_then(|id| g.world.scene.get_mut(id)) {
             b.visible = seen;
-            let (mut at, mut rot) = (at, rot);
-            if g.world.library.rig(b).is_some() {
-                // Characters look towards +Z in their files, and players walk towards -Z. Their feet are on the ground.
-                rot *= Quat::from_rotation_y(std::f32::consts::PI);
-                at.y += (b.size[1] - g.player.settings.height) * 0.5;
-            }
-            poses.insert(b.id, (at, rot));
+            let id = b.id;
+            poses.insert(id, stand(g, t));
         } else if seen {
             let s = &g.player.settings;
             parts = person(at, rot, s.height, s.outfit, g.player.pose(t), &g.world.library).unwrap_or_else(|| figure(at, rot, s.height, g.player.radius()));
@@ -177,6 +173,19 @@ impl Play {
         }));
         draw(&g.world.scene, &poses, &g.world.figures(t), &parts)
     }
+}
+
+/// Where the object is that shows the player.
+fn stand(g: &Game, t: f32) -> (Vec3, Quat) {
+    let (mut at, mut rot) = g.player.body(t);
+    if let Some(b) = g.world.scene.player.body.and_then(|id| g.world.scene.get(id))
+        && g.world.library.rig(b).is_some()
+    {
+        // Characters look towards +Z in their files, and players walk towards -Z. Their feet are on the ground.
+        rot *= Quat::from_rotation_y(std::f32::consts::PI);
+        at.y += (b.size[1] - g.player.settings.height) * 0.5;
+    }
+    (at, rot)
 }
 
 /// The names of the models that the walking player is made of.

@@ -1,0 +1,15 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A star to collect",
+ "height": 0.6,
+ "top": -60,
+ "feet": [0, 0],
+ "sharpness": 4,
+ "parts": [
+  {
+   "picture": "star",
+   "glow": 0.35
+  }
+ ],
+ "art": "art.svg"
+}

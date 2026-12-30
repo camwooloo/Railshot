@@ -1,5 +1,32 @@
 // Embers and dust. Their paths are worked out from the time alone, so nothing is stored or updated.
-struct P { @builtin(position) clip: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) color: vec3<f32> };
+struct P { @builtin(position) clip: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) color: vec3<f32>,
+    /// 0 for what shines, more for petals.
+    @location(2) petal: f32 };
+
+/// Petals tumble down in long curves, in a box that goes along with the camera.
+fn petal(corner: vec2<f32>, i: u32) -> P {
+    let r = rnd(i * 2u);
+    let r2 = rnd(i * 2u + 1u);
+    let time = eye.cam.w;
+    let span = vec3(18.0, 9.0, 18.0);
+    let sway = vec3(sin(time * (0.7 + r2.x) + r.w * 6.3), 0.35 * sin(time * (1.3 + r2.z) + r.x * 6.3), cos(time * (0.6 + r2.y) + r.w * 6.3)) * 0.022;
+    let at = r.xyz + vec3(0.045, -0.055 - 0.035 * r.w, 0.018) * time + sway;
+    let pos = eye.cam.xyz + (fract(at - eye.cam.xyz / span) - 0.5) * span;
+    let turn = time * (1.2 + 2.0 * r2.y) + r.z * 6.283;
+    let lean = time * (0.8 + 1.4 * r2.x) + r.x * 6.283;
+    let a = vec3(cos(turn), 0.25 * sin(lean), sin(turn));
+    let b = normalize(vec3(-sin(turn) * cos(lean), sin(lean), cos(turn) * cos(lean)));
+    let n = normalize(cross(a, b));
+    let dist = max(distance(pos, eye.cam.xyz), 0.01);
+    let size = mix(0.010, 0.017, r2.z);
+    let shown = max(size, dist * 0.0008);
+    // Thin: light from behind shines through.
+    let sun = frame.sun_color.rgb * frame.sun_dir.w / 3.14159 * mix(0.55, 1.0, abs(dot(n, frame.sun_dir.xyz)));
+    let light = sun * 0.8 + frame.sky_horizon.rgb * 0.45 + frame.ambient.rgb;
+    let color = mix(vec3(0.96, 0.52, 0.64), vec3(1.0, 0.86, 0.90), r.y) * light;
+    let there = step(r2.w, -frame.weather.z * 0.14) * smoothstep(0.35, 1.0, dist) * (size * size) / (shown * shown);
+    return P(eye.view_proj * vec4(pos + (a * corner.x * 0.72 + b * corner.y) * shown * step(0.001, there), 1.0), corner, color, there);
+}
 
 fn rnd(n: u32) -> vec4<f32> {
     var v = vec4(n, n ^ 0x9e3779b9u, n * 31u + 7u, n * 131u + 77u) * 1664525u + 1013904223u;
@@ -11,12 +38,23 @@ fn rnd(n: u32) -> vec4<f32> {
 
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) i: u32) -> P {
     let corner = vec2(f32(vi & 1u), f32(vi >> 1u)) * 2.0 - 1.0;
+    if (i >= 1500u && frame.weather.z < 0.0 && frame.weather.z > -5.0) { return petal(corner, i); }
     let r = rnd(i * 2u);
     let r2 = rnd(i * 2u + 1u);
     let time = eye.cam.w;
     var pos: vec3<f32>; var size: f32; var color: vec3<f32>; var stretch = vec2(1.0);
     let sources = u32(frame.misc.z);
-    if (i >= 1500u) {
+    if (i >= 1500u && frame.weather.z < -5.0) {
+        // Sparks and flakes of ash that the warm air carries.
+        let span = vec3(20.0, 9.0, 20.0);
+        let sway = vec3(sin(time * (0.5 + r2.x) + r.w * 6.3), 0.5 * sin(time * (0.9 + r2.z) + r.x * 6.3), cos(time * (0.4 + r2.y) + r.w * 6.3)) * 0.035;
+        let at = r.xyz + vec3(0.035, 0.018 + 0.03 * r.w, 0.012) * time + sway;
+        pos = eye.cam.xyz + (fract(at - eye.cam.xyz / span) - 0.5) * span;
+        size = mix(0.0035, 0.0110, r2.z * r2.z);
+        let flicker = 0.65 + 0.35 * sin(time * (5.0 + 9.0 * r.w) + r.y * 40.0);
+        color = mix(vec3(5.0, 1.0, 0.16), vec3(9.0, 3.6, 0.9), r.y) * flicker * step(r2.w, (-frame.weather.z - 10.0) * 0.10);
+        stretch = vec2(1.0, 1.0 + 1.2 * r.w);
+    } else if (i >= 1500u) {
         // Rain or snow, in a box that goes along with the camera.
         let snow = frame.weather.z > frame.weather.y;
         let amount = max(frame.weather.y, frame.weather.z);
@@ -78,10 +116,17 @@ fn rnd(n: u32) -> vec4<f32> {
     var upward = frame.up.xyz;
     if (i >= 1500u && stretch.y > 2.0) { upward = vec3(-0.05, 1.0, -0.03); }
     let off = frame.right.xyz * corner.x * stretch.x * shown + upward * corner.y * stretch.y * select(shown, size, stretch.y > 2.0);
-    return P(eye.view_proj * vec4(pos + off, 1.0), corner, color);
+    return P(eye.view_proj * vec4(pos + off, 1.0), corner, color, 0.0);
 }
 
 @fragment fn fs(p: P) -> @location(0) vec4<f32> {
+    if (p.petal > 0.0) {
+        // Round, narrow at the foot and with a notch in the tip.
+        let wide = 0.95 * sqrt(max(1.0 - p.uv.y * p.uv.y, 0.0)) * (0.72 + 0.28 * p.uv.y);
+        let tip = 1.0 - 0.55 * saturate(1.0 - abs(p.uv.x) * 2.6);
+        let a = smoothstep(0.0, 0.18, wide - abs(p.uv.x)) * smoothstep(0.0, 0.14, tip - p.uv.y) * p.petal;
+        return vec4(p.color * mix(0.78, 1.05, p.uv.y * 0.5 + 0.5) * a, a);
+    }
     let d = saturate(1.0 - dot(p.uv, p.uv));
     return vec4(p.color * d * d, 0.0);
 }

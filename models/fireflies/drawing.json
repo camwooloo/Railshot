@@ -1,0 +1,22 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "Fireflies in a room of 24 by 2.4 m",
+ "shadow": false,
+ "height": 2.4,
+ "top": -240,
+ "feet": [0, 0],
+ "sharpness": 6,
+ "parts": [
+  {
+   "picture": "spark",
+   "light": 1,
+   "flicker": 0.7,
+   "fly": {
+    "count": 60,
+    "speed": [7, 3],
+    "room": [2400, 240]
+   }
+  }
+ ],
+ "art": "art.svg"
+}

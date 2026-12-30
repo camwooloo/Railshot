@@ -97,12 +97,20 @@ impl Doc {
     /// Load the models that these changes name. Returns with an error if one can't be found.
     pub fn load_for(&mut self, ops: &[Value]) -> Result<(), String> {
         let folder = self.root.join("models");
-        for name in ops.iter().flat_map(models_of) {
+        let names: Vec<String> = ops.iter().flat_map(models_of).collect();
+        self.make_blocks(names.iter().map(|n| n.as_str()));
+        for name in names {
             if Rc::make_mut(&mut self.library).need(&folder, &name)? {
                 self.assets_revision += 1;
             }
         }
         Ok(())
+    }
+
+    fn make_blocks<'a>(&mut self, names: impl Iterator<Item = &'a str> + Clone) {
+        if names.clone().any(|n| n.starts_with(crate::kit::PREFIX) && self.library.find(n).is_none()) {
+            self.assets_revision += Rc::make_mut(&mut self.library).make_blocks(names) as u64;
+        }
     }
 
     /// Put a starter game in the place of the open scene. It is not saved yet.
@@ -159,6 +167,8 @@ impl Doc {
     pub fn model_files(&self) -> Vec<String> {
         let mut names = self.names("models", &["json", "stl"]);
         names.extend(self.folders("models", "model.bin"));
+        names.extend(self.folders("models", crate::drawing::FILE));
+        names.extend(self.names("characters", &["json"]).iter().map(|n| format!("{}{n}", crate::character::PREFIX)));
         names.sort();
         names
     }
@@ -263,6 +273,7 @@ impl Doc {
                 Err(e) => problem = Err(e),
             }
         }
+        self.make_blocks(scene.objects.iter().filter(|o| o.shape == Shape::Model).filter_map(|o| o.model.as_deref()));
         for o in scene.objects.iter().filter(|o| o.shape == Shape::Model) {
             let result = match &o.model {
                 Some(name) => Rc::make_mut(&mut self.library).need(&folder, name),
@@ -326,6 +337,66 @@ impl Doc {
         Ok(about)
     }
 
+    /// The settings of a character, as its file has them.
+    pub fn character(&self, full: &str) -> Result<crate::character::Character, String> {
+        let path = crate::character::file(&self.models(), full)?;
+        crate::character::Character::read(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)
+    }
+
+    /// Give a character exactly these settings.
+    pub fn set_character(&mut self, full: &str, c: &crate::character::Character) -> Result<(), String> {
+        let mut all = json!(c);
+        // What isn't chosen has to go from the file as well.
+        for (group, name) in [("hair", "tips"), ("hair", "lines"), ("outfit", "lining"), ("armour", "accent")] {
+            if all[group].get(name).is_none() {
+                all[group][name] = Value::Null;
+            }
+        }
+        self.make_character(full.strip_prefix(crate::character::PREFIX).unwrap_or(full), &all, None).map(|_| ())
+    }
+
+    /// Make a character, or change the settings given and keep the others. A setting of null goes back to its default.
+    /// `start_from` is another character to begin with.
+    pub fn make_character(&mut self, name: &str, settings: &Value, start_from: Option<&str>) -> Result<Value, String> {
+        use crate::character::{Character, PREFIX, file};
+        let full = |name: &str| format!("{PREFIX}{}", name.strip_prefix(PREFIX).unwrap_or(name));
+        let (from, full) = (full(start_from.unwrap_or(name)), full(name));
+        let path = file(&self.models(), &full)?;
+        let mut all = match std::fs::read_to_string(file(&self.models(), &from)?) {
+            Ok(text) => serde_json::from_str::<Map<String, Value>>(&text).map_err(|e| format!("{}: {e}", path.display()))?,
+            Err(_) if start_from.is_some() => return Err(format!("there is no character {from} to start from")),
+            Err(_) => Map::new(),
+        };
+        match settings {
+            Value::Object(s) => merge(&mut all, s),
+            Value::Null => {}
+            _ => return Err("the settings must be a set of fields".into()),
+        }
+        let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
+        let character = Character::read(&text)?;
+        let model = character.make()?;
+        std::fs::create_dir_all(path.parent().unwrap_or(&path)).and_then(|_| std::fs::write(&path, text)).map_err(|e| format!("the character could not be saved: {e}"))?;
+        let library = Rc::make_mut(&mut self.library);
+        let new = model.size;
+        match library.find(&full) {
+            Some(i) => {
+                let old = std::mem::replace(&mut library.models[i].1, model).size;
+                // Those that stand in the scene grow with it, from their feet.
+                for o in self.scene.objects.iter_mut().filter(|o| o.model.as_deref() == Some(&full)) {
+                    let size = Vec3::from(o.size) / old * new;
+                    o.position[1] += (size.y - o.size[1]) * 0.5;
+                    o.size = size.to_array();
+                }
+            }
+            None => library.models.push((full.clone(), model)),
+        }
+        self.assets_revision += 1;
+        self.revision += 1;
+        let mut about = self.model_info(&full, false);
+        about["settings"] = json!(character);
+        Ok(about)
+    }
+
     fn library_has(&mut self, model: &str) -> Result<(), String> {
         let folder = self.models();
         if Rc::make_mut(&mut self.library).need(&folder, model)? {
@@ -373,6 +444,10 @@ impl Doc {
             "triangles": m.mesh.indices.len() / 3,
             "part_count": m.parts.len(),
         });
+        if let Some(d) = &m.drawing {
+            v["drawing"] = json!(if d.about.is_empty() { "flat pictures in layers" } else { &d.about });
+            v["triangles"] = json!(d.indices.len() / 3);
+        }
         if let Some(r) = &m.rig {
             v["bones"] = json!(r.bones.len());
             v["animations"] = json!(r.clips.iter().map(|c| {
@@ -489,8 +564,8 @@ impl Doc {
 
     // Drawing. While playing, the scene is the game's own copy, which scripts can change.
 
-    /// `figures` are the poses of what is moving. Everything else with bones stands still. All of them are added to `shown`.
-    pub fn items(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>, figures: &HashMap<u32, Figure>, shown: &mut Vec<Figure>) -> Vec<DrawItem> {
+    /// `figures` are the poses and faces of what is moving. Everything else with bones stands still. All of them are added to `shown`.
+    pub fn items(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>, figures: &HashMap<u32, (Figure, u8)>, shown: &mut Vec<Figure>) -> Vec<DrawItem> {
         // Looked up for every object many times a second, so not by going through the list each time.
         let models: HashMap<&str, usize> = self.library.models.iter().enumerate().map(|(i, m)| (m.0.as_str(), i)).collect();
         objects
@@ -503,8 +578,10 @@ impl Doc {
                 };
                 let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
                 let rig = mesh.checked_sub(DRAWN.len()).and_then(|m| self.library.models[m].1.rig.as_ref()).filter(|r| !r.clips.is_empty());
+                // Drawn figures are not made of a surface, so they have a brightness and no face number.
+                let faced = rig.is_some() && mesh.checked_sub(DRAWN.len()).is_some_and(|m| self.library.models[m].1.drawing.is_none());
                 let pose = rig.map(|r| {
-                    shown.push(figures.get(&o.id).cloned().unwrap_or_else(|| r.still(o.animation.as_deref())));
+                    shown.push(figures.get(&o.id).map(|f| f.0.clone()).unwrap_or_else(|| r.still(o.animation.as_deref())));
                     shown.len() - 1
                 });
                 Some(DrawItem {
@@ -515,7 +592,8 @@ impl Doc {
                     pos,
                     rot,
                     scale: o.scale(),
-                    glow: if o.shape == Shape::Model || matches!(o.material, Material::EmberBasalt | Material::Glowing) { o.glow } else { 0.0 },
+                    // Solid figures don't glow. They have a face instead.
+                    glow: if faced { figures.get(&o.id).map_or(0.0, |f| f.1 as f32) } else if o.shape == Shape::Model || matches!(o.material, Material::EmberBasalt | Material::Glowing) { o.glow } else { 0.0 },
                     element: self.style.element(&o.element).unwrap_or(0),
                     tint: o.tint,
                     seed: o.id,
@@ -670,7 +748,9 @@ fn placed(op: &Value, at: &Value, yaw: f32, scale: f32, library: &Library) -> Re
     }
     let name = full_name(block, op["variant"].as_u64().unwrap_or(1));
     let model = &library.models[library.find(&name).ok_or_else(|| format!("there is no building block or model called '{block}'"))?].1;
-    let foot = if name.starts_with(crate::kit::PREFIX) { model.centre } else { Vec3::Y * model.size.y * 0.5 };
+    let foot = if model.drawing.is_some() {
+        Vec3::Y * model.size.y * 0.5
+    } else if name.starts_with(crate::kit::PREFIX) || name.starts_with(crate::character::PREFIX) { model.centre } else { Vec3::Y * model.size.y * 0.5 };
     let turn = Quat::from_rotation_y(yaw.to_radians());
     let base = Object {
         name: op["name"].as_str().unwrap_or(block).into(),
@@ -848,6 +928,19 @@ mod tests {
         let root = std::env::temp_dir().join(format!("railshot-test-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         Doc::open(&root, None).unwrap()
+    }
+
+    #[test]
+    fn drawn_characters_keep_their_brightness() {
+        let mut d = doc("bright");
+        d.make_character("flat", &json!({ "look": "2d" }), None).unwrap();
+        let op = json!({"op": "place", "block": "character/flat", "at": [0, 0, 0], "object": {"glow": 1.35}});
+        d.edit(|s, l| apply(s, &op, l)).unwrap();
+        let o = d.scene.objects.last().unwrap().clone();
+        assert!((o.position[1] - o.size[1] * 0.5).abs() < 0.001, "it stands on the ground");
+        let items = d.items(&[o], &Default::default(), &Default::default(), &mut vec![]);
+        assert_eq!(items[0].glow, 1.35);
+        let _ = std::fs::remove_dir_all(&d.root);
     }
 
     #[test]

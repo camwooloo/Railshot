@@ -85,7 +85,7 @@ impl Figures {
     pub fn new(device: &wgpu::Device, models: &[&Model], bases: &[u32], first: usize, still: u32) -> Option<Self> {
         let (mut kinds, mut shares) = (vec![], vec![]);
         for (i, m) in models.iter().enumerate() {
-            let Some(r) = &m.rig else { continue };
+            let Some(r) = m.rig.as_ref().filter(|_| m.drawing.is_none()) else { continue };
             kinds.push(Kind {
                 mesh: first + i, rest: bases[i], count: m.mesh.vertices.len() as u32, shares: shares.len() as u32, size: m.size,
                 joints: r.joint_count(), reach: r.reach,
@@ -324,7 +324,7 @@ mod tests {
         }
         let rig = Rig::new(pole(), Mat4::from_translation(-Vec3::Y), shares);
         let bent = rig.clips[0].places[rig.clips[0].places.len() - 2..].to_vec();
-        let model = Model { mesh, size, parts: vec![], surfaces: vec![], centre: Vec3::ZERO, lamps: vec![], rig: Some(Arc::new(rig)) };
+        let model = Model { mesh, size, parts: vec![], surfaces: vec![], centre: Vec3::ZERO, lamps: vec![], rig: Some(Arc::new(rig)), drawing: None };
         let rig = model.rig.as_ref().unwrap();
 
         // One corner of something else comes first.

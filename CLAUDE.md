@@ -44,6 +44,8 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
 | `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
 | `figures.rs`, `shaders/pose.wgsl` | Bends characters on the graphics card, only when their pose changes and only when they are seen |
+| `character.rs`, `character/` | Draws characters from the settings in `characters/`: face, eyes and hair in code, clothes and armour from the wardrobe |
+| `drawing.rs`, `drawn.rs`, `shaders/drawn.wgsl` | Drawn models: flat pictures in layers with bones, strands of hair, wind and light |
 | `levels.rs` | Simpler versions of detailed shapes for when they are far away, and very large shapes cut into pieces |
 | `hidden.rs`, `solid.rs` | Skip what stands completely behind walls, and find where shapes are solid |
 | `app.rs` | Window, input, benchmark, answers to AI tools |
@@ -72,10 +74,51 @@ Without a window the graphics card is only started for pictures: use `let_card_g
 
 ## Characters
 
+`make_character` makes an anime character from a few settings, kept in `characters/<name>.json`, and `character/<name>` is its model.
+Every setting has a good default. The code is in `character.rs` (settings, shared by every way of drawing) and `kit/anime.rs` (shape, pictures, bones, animations).
+All characters of one height have the same box, so changing hair or clothes never stretches those already placed.
+
 `import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the
 same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, jump and fall play by themselves.
 Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.
 Characters look towards +Z in their files. Changing faces (morph targets) are not supported yet.
+
+## The 2D look of a character
+
+`make_character` with `"look": "2d"` gives a drawn figure for 2D games, with the same settings as the 3D look. Prefer it to drawing a figure by hand.
+Examples: `warden`, `night-rider`, `sky-mage`, `forest-scout`. The model is called `character/NAME`.
+The face and hair are in `character/flat.rs`. Clothes and armour come from `character/wardrobe.svgz` beside it, which `tools/drawn-art/wardrobe.mjs`
+makes: never edit that file by hand. A new piece of clothing goes into the script, and gets a line in `Character::drawn`.
+
+## Drawn models, for 2D games
+
+A drawn model is a folder in `models` with a `drawing.json` and its art: an `art.svg` whose groups are the parts, or PNG, WebP and
+JPEG pictures. It is used like any other model: placed, moved, animated, scripted, or worn by the player as `body`.
+`summer-road` is a whole level made of them, `models/traveller` a figure. Start from those files.
+`fallen-keep` and `fallen-keep-red` are a dark fantasy level by day and under a red sky, with the character `warden`.
+
+- Units are those of the art, with Y down. `height` is the metres from `top` down to `feet`, the point that stands on the ground.
+- `parts` go from the back to the front. Each has a `picture` (a group's id or a file) or `hair`, and hangs on a `bone`.
+  `next` and `soft` bend it into a second bone, `sway` lets cloth and leaves move, `lid` marks eyes that blink, `depth` turns the head a little.
+- `hair` is a list of locks: a few `points` from root to tip, a `width`, how many `fine` strands it splits into, and `wedge` 1 for broad, pointed anime locks. The engine makes and
+  shades every strand. Six `colors`: dark, middle, light, tip, lines, shine. Grass blades and scarf ends are made the same way.
+- `glow` shines, `light` is added to what is behind it (beams, sparkles), `flicker` and `ripple` are for water, and `fly` fills a room with petals.
+- `animations` give turns in degrees for each bone over the time from 0 to 1. Above 0 swings a limb ahead. Draw figures looking to the right.
+- With bones it is a figure that faces the camera and looks left or right as it walks. Without, it is a flat picture in the world.
+- For a background, put pictures at different depths: the camera's movement does the rest. Start with the graphics style `anime-2d`.
+- The sun, shadows and lamps shape drawings when the look has `drawing_light` above 0. `drawing_tint` is the daylight on them: white by day,
+  dark blue at night, when lamps and parts that `glow` stand out. Paint soft light from the upper right, and let the engine do the rest.
+  The engine works out the roundness of each part from its picture. `relief` on a part makes that stronger or 0 for flat.
+  `shadow: false` on a drawing is for skies, water and low grass. `summer-road-dusk` shows evening light and lanterns.
+
+## Anime characters and places
+
+The style `anime` sets the light and sky. How a surface is drawn belongs to its material: `toon` in `surface.rs` holds the shade,
+ink line, shine on hair, `real` (how much of the true material shows) and `threads` (weave or single hairs, only seen from nearby).
+`kit/anime.rs` makes the block `anime-heroine` with skeleton, faces, hair and clothes. Scripts set a face with `object.face`.
+`kit/plants.rs` and `kit/shrine.rs` make the plants and buildings around it, with pictures painted in `kit/brush.rs`.
+Hair, scarves and coats swing by the `springs` in `rig.rs`. Paint a picture that several blocks use inside `once`, or starting gets slow.
+All characters and art here are original. Never copy those of existing games or series.
 
 ## Rules for speed
 

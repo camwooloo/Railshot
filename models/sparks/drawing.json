@@ -1,0 +1,22 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "Sparks that drift through a room of 24 by 5 m",
+ "shadow": false,
+ "height": 5,
+ "top": -500,
+ "feet": [0, 0],
+ "sharpness": 6,
+ "parts": [
+  {
+   "picture": "spark",
+   "light": 1.3,
+   "flicker": 0.7,
+   "fly": {
+    "count": 110,
+    "speed": [26, -22],
+    "room": [2400, 500]
+   }
+  }
+ ],
+ "art": "art.svg"
+}

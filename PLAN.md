@@ -40,7 +40,7 @@ or the feature gets a cheaper form.
 
 The engine has no look of its own. One table of settings in `look.rs` describes the light, sky, weather, shading and
 picture, each with a plain description that people and AI tools can read. A graphics style is a saved set of them.
-Sixteen are built in, and a project can save its own.
+Seventeen are built in, and a project can save its own.
 
 Bounced light comes from a grid of probes, renewed a few at a time after something changes. Costly effects belong to
 the higher quality levels, and an effect that a scene doesn't use costs nothing.
@@ -85,10 +85,24 @@ Done:
 7. **First showcase:** a landing bay whose parts all come from 3D Builds, with glowing parts and worn edges in imported designs.
 8. **Imported characters that move:** skeletons and animations from GLB and FBX files, bent on the graphics card, that fit
    themselves to how a character is moved.
+9. **Detailed anime:** characters with drawn faces and hair but real cloth, leather and metal, hair and clothes that swing,
+   painted trees, grass and ferns, and the starter game `shrine-hill`.
+   For dark fantasy there are the style `dark-anime`, the blocks of the theme `ruins` and the starter game `ember-ruins`.
+   Characters are made from settings, in 3D and in 2D from the same file.
+
+   Still to do for the look, a dark fantasy anime with the detail of a painting:
+   - **Faces:** more variety in shape, eyes and age, finer shading around the eyes, nose and mouth, and faces that move while talking.
+   - **Costumes:** more pieces with bold shapes, such as masks, crowns, collars, layered skirts and gauntlets, and more than one cut of coat.
+   - **Cloth:** painted folds on coats and skirts as on the cape, long rags that stream in the wind, holes with light behind them.
+   - **Hair:** more styles, loose strands that catch the light, and less of a helmet shape on top.
+   - **Hands and poses:** relaxed fingers, more poses, and movements for fights and spells.
+   - **Light and air:** a soft glow over the whole picture, coloured mist, and particles with shapes such as butterflies and petals.
+   - **Scenery:** more kinds of ruins, statues, stairs and halls, and plants at the foot of walls.
+   - **Speed:** measure `ember-ruins` at high on a computer that does nothing else. A figure has up to 150,000 triangles and needs simpler versions for far away.
 
 Next:
 
-9. **Big scenes:** skipping what is hidden behind other things, simpler models far away and cutting up large models are done.
-   Compressed pictures and loading in pieces come next.
-10. **Living worlds:** moving parts from 3D Builds joints, simple AI, effects, menus from Design.
-11. **Full examples:** a fast first-person shooter, then a small game of another kind.
+10. **Big scenes:** skipping what is hidden behind other things, simpler models far away and cutting up large models are done.
+    Compressed pictures and loading in pieces come next.
+11. **Living worlds:** moving parts from 3D Builds joints, simple AI, effects, menus from Design.
+12. **Full examples:** a fast first-person shooter, then a small game of another kind.

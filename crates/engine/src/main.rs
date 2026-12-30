@@ -3,9 +3,12 @@
 mod app;
 mod assets;
 mod audio;
+mod character;
 mod discord;
 mod dlss;
 mod doc;
+mod drawing;
+mod drawn;
 mod editor;
 mod figures;
 mod hidden;
@@ -42,7 +45,8 @@ railshot [options]
   --edit              start in the editor (F1 switches at any time)
   --scene NAME        open scenes/NAME.json
   --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
-                      dungeon-escape, top-down-forest, moon-base or blank
+                      dungeon-escape, top-down-forest, moon-base,
+                      shrine-hill, ember-ruins or blank
   --style NAME        the graphics style for --game, such as cartoon
   --size WxH          size of the picture, such as 2560x1440
   --fullscreen        fill the screen (F11 switches at any time)

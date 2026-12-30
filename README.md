@@ -39,9 +39,9 @@ them in one step.
 | **Top-down** | **Third person, climbing** | **First person, underground** |
 | <img src="docs/games/top-down-forest.jpg" alt="A forest clearing with a campfire, seen from above"> | <img src="docs/games/sky-islands.jpg" alt="Islands floating above the clouds"> | <img src="docs/games/dungeon-escape.jpg" alt="A torchlit hall with columns and a gate"> |
 | `--game top-down-forest` | `--game sky-islands` | `--game dungeon-escape` |
-| **Low gravity** | | |
-| <img src="docs/games/moon-base.jpg" alt="Domes and a glowing reactor on a moon"> | | |
-| `--game moon-base` | | |
+| **Low gravity** | **Third person, anime** | |
+| <img src="docs/games/moon-base.jpg" alt="Domes and a glowing reactor on a moon"> | <img src="docs/games/shrine-hill.jpg" alt="An anime heroine below a red gate and cherry trees"> | <img src="docs/games/ember-ruins.jpg" alt="An armoured anime wanderer in front of a ruined castle"> |
+| `--game moon-base` | `--game shrine-hill` | `--game ember-ruins` |
 
 `--game blank` is a meadow and a player for a game of your own. A scene can also have no player at all, when a script does
 everything.
@@ -52,9 +52,35 @@ put together over MCP: walls, gate, power core, crates and lamps. For the pictur
 
 ![A sci-fi landing bay at sunset with a glowing power core, wet floor plates and a great broken ring in the sky](docs/landing-bay.jpg)
 
+## Drawn anime, in 2D
+
+Games can also be made of drawings: painted layers at different depths, and characters in flat parts that bend, blink and run.
+Hair is grown strand by strand from a few guide lines, shaded on the graphics card, and swings with every step. Grass, petals and cloth move in the wind.
+The sun, soft shadows and lamps fall on the drawings too, so they look round, get bright edges and change with the time of day.
+Try it with `--scene summer-road` and `--scene summer-road-dusk`. All of its art was painted by code, in `tools/drawn-art`, so it is free to use like the rest.
+
+![A girl with long blue hair runs along a stone road above a seaside town, between cherry trees](docs/anime/summer-road.jpg)
+
+![The same road at dusk, lit by paper lanterns](docs/anime/summer-road-dusk.jpg)
+
+**Make your own characters from a few settings.** Choose the face, eyes, hair, clothes and armour in the editor (Add, New character), or let an AI tool do it.
+The engine draws the character by itself, with bones and animations, and shows every change at once. No art, models or downloads are needed.
+
+![Four characters side by side: a pale warden, a knight in dark armour, a mage in blue and a scout in green](docs/anime/characters.jpg)
+
+![The editor with the settings of a character beside it](docs/anime/character-editor.jpg)
+
+The levels `fallen-keep` and `fallen-keep-red` show a dark fantasy world made the same way: ruins, dry grass, mist and a citadel on the horizon.
+
+![A warden with long pale hair runs past ruins and golden trees, with a dark citadel behind them](docs/anime/fallen-keep.jpg)
+
+![The same place under a red sky with a black sun](docs/anime/fallen-keep-red.jpg)
+
+![The traveller from close up, with fine strands of shining hair](docs/anime/traveller.jpg)
+
 ## In every graphics style
 
-16 ready-made styles, and any scene can use any of them. Pick one in the editor or ask your AI tool for the look you want
+17 ready-made styles, and any scene can use any of them. Pick one in the editor or ask your AI tool for the look you want
 in your own words, then change any of its settings and save it as your own. These are the starter games, each in a few of them.
 
 | `realistic-day` | `golden-hour` | `overcast` | `moonlit-night` |
@@ -70,6 +96,9 @@ in your own words, then change any of its settings and save it as your own. Thes
 | **`retro-pixel`** | **`noir`** | **`horror`** | **`dreamy-pastel`** |
 | <img src="docs/styles/retro-pixel.jpg" alt="The platformer in the retro-pixel style"> | <img src="docs/styles/noir.jpg" alt="The city street in the noir style"> | <img src="docs/styles/horror.jpg" alt="The dungeon in the horror style"> | <img src="docs/styles/dreamy-pastel.jpg" alt="The sky islands in the dreamy-pastel style"> |
 | Big pixels and few colours | Black and white film | Sickly, dark and foggy | Pale, glowing and soft |
+| **`anime`** | **`dark-anime`** | | |
+| <img src="docs/styles/anime.jpg" alt="An anime heroine with silver hair, a red scarf and an embroidered coat"> | <img src="docs/styles/dark-anime.jpg" alt="An anime wanderer with ash white hair, a torn red cape and plate armour among ruins"> | | |
+| Drawn faces and hair among real cloth, bark and grass | Inked figures among cold ruins, coloured haze and drifting embers | | |
 
 ## What it does
 

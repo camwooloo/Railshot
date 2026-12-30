@@ -76,6 +76,22 @@ pub const ALL: &[Starter] = &[
         build: moon,
     },
     Starter {
+        name: "shrine-hill",
+        about: "Third person with anime characters. A shrine among cherry trees in blossom: play as a detailed anime heroine, talk to two others, find 8 lost charms and bring them to the hall",
+        style: "anime",
+        camera: ([0.95, 1.45, 8.7], [-0.45, 1.75, 0.0]),
+        floats: false,
+        build: shrine,
+    },
+    Starter {
+        name: "ember-ruins",
+        about: "Third person in dark fantasy with an anime look. A fallen castle in dry grass below great rocks: play as an armoured wanderer, find 8 embers among the ruins and wake the last fire",
+        style: "dark-anime",
+        camera: ([1.1, 1.55, 12.4], [-0.5, 1.75, 0.0]),
+        floats: false,
+        build: ruins,
+    },
+    Starter {
         name: "blank",
         about: "Only a meadow, a sky and a player, for a game of your own",
         style: "realistic-day",
@@ -94,8 +110,11 @@ impl Starter {
     pub fn ops(&self, style: Option<&str>) -> Vec<Value> {
         let mut b = Build { ops: vec![] };
         (self.build)(&mut b);
-        b.op(json!({ "op": "environment", "style": style.unwrap_or(self.style), "environment": {} }));
-        b.ops
+        // The game's own light goes on top of the style.
+        let (own, mut ops): (Vec<_>, Vec<_>) = b.ops.into_iter().partition(|o| o["op"] == "environment");
+        ops.push(json!({ "op": "environment", "style": style.unwrap_or(self.style), "environment": {} }));
+        ops.extend(own);
+        ops
     }
 
     /// The whole scene, when the models are loaded.
@@ -479,6 +498,155 @@ fn moon(b: &mut Build) {
         let (a, r) = (i as f32 / 18.0 * 6.283, 105.0 + (i * 37 % 40) as f32);
         b.op(json!({ "op": "place", "block": "mountain", "variant": 1 + i % 5, "at": [a.sin() * r, -4.0, a.cos() * r], "yaw": i as f32 * 71.0, "scale": 0.7 + (i % 3) as f32 * 0.2, "object": grey }));
     }
+}
+
+fn shrine(b: &mut Build) {
+    b.scene("Shrine hill", [0.0, 0.1, 11.0], 0.0, json!({ "kind": "third_person", "height": 1.7, "walk_speed": 2.6, "run_speed": 5.6, "camera_distance": 3.4 }));
+    b.op(json!({ "op": "environment", "environment": { "sun_turn": 152.0, "sun_height": 41.0 } }));
+    // The player looks like this one.
+    b.op(json!({ "op": "place", "block": "anime-heroine", "variant": 1, "at": [0.0, 0.0, 6.4], "yaw": 14.0, "object": { "name": "Heroine", "solid": false } }));
+    b.op(json!({ "op": "scene", "player": { "body": 1 } }));
+    b.slab("Meadow", "grass", [320.0, 1.0, 320.0], [0.0, -0.53, 0.0]);
+    b.slab("Terrace", "grass", [44.0, 2.5, 32.0], [0.0, 0.73, -23.6]);
+    for i in 0..7 {
+        b.put("stepping-stones", 1 + i % 4, [0.0, 0.0, 22.0 - i as f32 * 4.0], if i % 2 == 0 { 0.0 } else { 180.0 });
+    }
+    b.put("stone-stairs", 1, [0.0, 0.0, -6.0], 0.0);
+    for i in 0..3 {
+        b.put("stepping-stones", 1 + i % 4, [0.0, 2.0, -10.4 - i as f32 * 4.0], if i % 2 == 0 { 180.0 } else { 0.0 });
+    }
+    for i in 0..5 {
+        let x = 4.1 + i as f32 * 4.0;
+        b.put("terrace-wall", 1 + i % 4, [x, 0.0, -7.7], 0.0);
+        b.put("terrace-wall", 1 + (i + 2) % 4, [-x, 0.0, -7.7], 0.0);
+    }
+    for i in 0..8 {
+        b.put("terrace-wall", 1 + i % 4, [22.0, 0.0, -9.9 - i as f32 * 4.0], 90.0);
+        b.put("terrace-wall", 1 + (i + 1) % 4, [-22.0, 0.0, -9.9 - i as f32 * 4.0], -90.0);
+    }
+    b.put("torii", 1, [0.0, 0.0, 0.6], 0.0);
+    b.put("torii", 1, [0.0, 2.0, -10.6], 0.0);
+    b.put("shrine-hall", 1, [0.0, 2.0, -28.0], 0.0);
+    for (i, (x, y, z)) in [(-2.1, 0.0, 13.0), (2.1, 0.0, 13.0), (-2.3, 0.0, 3.4), (2.3, 0.0, 3.4), (-2.6, 0.0, -2.9), (2.6, 0.0, -2.9), (-2.3, 2.0, -14.0), (2.3, 2.0, -14.0), (-3.2, 2.0, -20.6), (3.2, 2.0, -20.6)].into_iter().enumerate() {
+        b.put("stone-lantern", 1 + i as u32 % 3, [x, y, z], i as f32 * 60.0);
+    }
+    for (i, (x, y, z, s)) in [
+        (-5.6, 0.0, 4.6, 1.0), (5.9, 0.0, 1.6, 1.08), (-6.4, 0.0, -2.6, 0.95), (6.6, 0.0, 9.6, 1.0), (-6.8, 0.0, 12.4, 1.1), (6.4, 0.0, 17.2, 0.95), (-6.0, 0.0, 20.4, 1.0),
+        (-7.2, 2.0, -12.6, 1.05), (7.6, 2.0, -13.2, 1.0), (-10.4, 2.0, -21.0, 1.15), (10.8, 2.0, -20.0, 1.1), (-9.6, 2.0, -32.0, 1.2), (10.0, 2.0, -33.0, 1.2), (-13.6, 0.0, 0.4, 1.1), (13.8, 0.0, 4.4, 1.15), (15.0, 0.0, -4.0, 1.0),
+    ].into_iter().enumerate() {
+        b.sized("cherry-tree", 1 + i as u32 % 4, [x, y, z], i as f32 * 73.0, s);
+    }
+    b.put("lantern-string", 1, [-5.0, 2.0, -17.2], 40.0);
+    b.put("lantern-string", 2, [5.0, 2.0, -17.2], -40.0);
+    for s in [-1.0, 1.0] {
+        for i in 0..8 {
+            b.put("wooden-railing", 1, [s * (3.4 + i as f32 * 2.0), 2.0, -8.3], 0.0);
+        }
+    }
+    b.put("bench", 1, [-3.2, 0.0, 6.6], 90.0);
+    let clear = json!([{ "from": [-1.15, -60], "to": [1.15, 60] }, { "from": [-22.3, -40], "to": [22.3, -7.2] }]);
+    let up = json!([{ "from": [-1.3, -60], "to": [1.3, 60] }, { "from": [-6.4, -34], "to": [6.4, -21.6] }]);
+    b.op(json!({ "op": "scatter", "blocks": ["soft-grass", "soft-grass", "soft-grass", "soft-grass", "soft-grass", "soft-fern"], "from": [-24, 0, -7], "to": [24, 0, 34], "count": 1100, "apart": 0.75, "clear": clear, "variants": 4, "seed": 5, "object": { "solid": false } }));
+    b.op(json!({ "op": "scatter", "blocks": ["soft-grass"], "from": [-21, 1.97, -38], "to": [21, 1.97, -9], "count": 620, "apart": 0.8, "clear": up, "variants": 4, "seed": 8, "object": { "solid": false } }));
+    b.op(json!({ "op": "scatter", "blocks": ["cherry-tree", "pine-tree", "leafy-tree", "leafy-tree"], "from": [-72, -0.05, -72], "to": [72, -0.05, 72], "count": 90, "apart": 7, "clear": [{ "from": [-25, -42], "to": [25, 26] }], "variants": 3, "seed": 12 }));
+    b.op(json!({ "op": "scatter", "blocks": ["rock", "leafy-bush", "leafy-bush"], "from": [-22, 0, -6], "to": [22, 0, 30], "count": 26, "apart": 4, "clear": [{ "from": [-5, -60], "to": [5, 60] }], "variants": 4, "seed": 6 }));
+    for i in 0..14 {
+        let (a, r) = (i as f32 / 14.0 * 6.283 + 0.2, 98.0 + (i * 37 % 23) as f32);
+        b.sized("soft-hill", 1 + i % 4, [a.sin() * r, -1.2, a.cos() * r], i as f32 * 50.0, 1.6 + (i % 3) as f32 * 0.25);
+    }
+    for i in 0..9 {
+        let (a, r) = (i as f32 / 9.0 * 6.283 + 0.12, 245.0 + (i * 31 % 40) as f32);
+        b.sized("far-peak", 1 + i % 4, [a.sin() * r, -4.0, a.cos() * r], i as f32 * 77.0, 2.1 + (i % 3) as f32 * 0.4);
+    }
+    for (variant, at, yaw, who, lines) in [
+        (3, [-2.5, 0.0, 7.7], 100.0, "Akari", &["You came! The wind has carried off our charms.", "There are eight of them. Some lie behind the trees, some up by the hall."][..]),
+        (2, [1.5, 2.0, -19.4], -15.0, "Kaede", &["Good day, traveller. The blossoms are at their best today.", "Once you have every charm, take the star on the steps of the hall."][..]),
+    ] {
+        b.live("anime-heroine", variant, at, yaw, false, "talk", json!({ "who": who, "lines": lines }));
+    }
+    for (i, at) in [[-4.2, 0.6, 1.8], [4.4, 0.6, 5.4], [-8.4, 0.6, 9.0], [8.8, 0.6, -3.2], [-5.0, 2.6, -14.8], [5.4, 2.6, -11.2], [-8.6, 2.6, -26.0], [8.4, 2.6, -28.0]].into_iter().enumerate() {
+        b.live("gem", 1 + i as u32 % 4, at, i as f32 * 40.0, false, "coin", json!({}));
+    }
+    b.live("star", 1, [0.0, 2.9, -21.4], 0.0, false, "goal", json!({ "needs_all": true, "words": "The shrine is whole again. Thank you!" }));
+}
+
+fn ruins(b: &mut Build) {
+    b.scene("Ember ruins", [0.0, 0.1, 14.0], 0.0, json!({ "kind": "third_person", "height": 1.78, "walk_speed": 2.7, "run_speed": 6.2, "camera_distance": 3.8 }));
+    b.op(json!({ "op": "environment", "environment": { "sun_turn": 128.0, "sun_height": 27.0 } }));
+    b.op(json!({ "op": "place", "block": "anime-heroine", "variant": 1, "at": [0.0, 0.0, 9.6], "yaw": 14.0, "object": { "name": "Wanderer", "solid": false } }));
+    b.op(json!({ "op": "scene", "player": { "body": 1 } }));
+    b.op(json!({ "op": "add", "object": { "name": "Earth", "shape": "box", "material": "stone", "tint": "#c09c80", "size": [620, 1, 620], "position": [0, -0.56, 0], "locked": true } }));
+    // The old road and the court behind the gate.
+    for i in 0..6 {
+        b.put("worn-slabs", 1 + i % 4, [if i % 2 == 0 { 0.2 } else { -0.3 }, -0.02, 18.0 - i as f32 * 4.0], (i % 4) as f32 * 90.0);
+    }
+    for (i, (x, z)) in [(-2.0, -10.0), (2.0, -10.0), (-6.0, -14.0), (-2.0, -14.0), (2.0, -14.0), (6.0, -14.0), (-6.0, -18.0), (-2.0, -18.0), (2.0, -18.0), (6.0, -18.0), (-2.0, -22.0), (2.0, -22.0), (6.0, -22.0), (-2.0, -26.0), (2.0, -26.0)].into_iter().enumerate() {
+        b.put("worn-slabs", 1 + i as u32 * 3 % 4, [x, 0.0, z], (i * 3 % 4) as f32 * 90.0);
+    }
+    b.put("ruin-arch", 1, [0.0, 0.0, -6.0], 0.0);
+    for (v, x, z, yaw) in [
+        (4, 6.4, -6.2, 180.0), (1, 12.4, -6.8, -6.0), (3, 18.6, -8.0, -14.0), (4, -6.4, -6.0, 0.0), (2, -12.4, -6.6, 6.0), (1, -18.3, -8.4, 18.0),
+        (2, 13.6, -12.6, 84.0), (1, 13.2, -19.0, 92.0), (4, 12.4, -25.2, 98.0), (1, -13.4, -13.0, 96.0), (3, -13.8, -19.4, 88.0), (2, -12.8, -25.8, 80.0),
+        (1, -8.6, -31.0, 8.0), (2, 8.2, -31.4, -5.0), (4, -2.4, -33.0, 2.0),
+        (3, -7.8, 6.4, 62.0), (1, 8.8, 4.2, -72.0), (3, 9.4, 14.6, -40.0), (4, -10.4, 14.0, 74.0), (3, 19.0, 6.0, 30.0), (1, -20.5, 4.0, -28.0),
+    ] {
+        b.put("ruin-wall", v, [x, 0.0, z], yaw);
+    }
+    b.put("ruin-tower", 1, [-20.0, 0.0, -15.0], 70.0);
+    b.put("ruin-tower", 2, [18.4, 0.0, -29.0], 200.0);
+    b.put("ruin-tower", 3, [-15.0, 0.0, -38.0], 120.0);
+    for (i, (x, z)) in [(-4.4, -11.6), (4.4, -11.6), (-4.4, -16.4), (4.4, -16.4), (-4.4, -21.2), (4.4, -21.2), (-3.6, 3.0), (7.6, 13.0)].into_iter().enumerate() {
+        b.put("ruin-column", [2, 1, 3, 2, 1, 3, 1, 4][i], [x, 0.0, z], i as f32 * 63.0);
+    }
+    for (v, x, z, yaw) in [(1, -3.9, -4.4, 12.0), (1, 3.9, -4.6, -10.0), (4, -7.4, 1.6, 40.0), (2, 9.6, -15.0, -80.0), (1, -4.6, 11.8, 30.0)] {
+        b.op(json!({ "op": "place", "block": "torn-banner", "variant": v, "at": [x, 0.0, z], "yaw": yaw }));
+    }
+    for (x, z) in [(-3.0, -8.4), (3.0, -8.4), (-3.4, -27.0), (3.4, -27.0), (5.0, 1.0)] {
+        b.op(json!({ "op": "place", "block": "brazier", "variant": 1, "at": [x, 0.0, z], "yaw": 20.0, "object": { "glow": 0.25 } }));
+    }
+    for (block, v, x, z, yaw) in [("cart", 1, -5.4, 4.0, 118.0), ("crate", 1, 6.0, 1.6, 20.0), ("crate", 2, 6.9, 2.3, 48.0), ("barrel", 1, 5.6, 2.8, 0.0), ("statue", 1, -9.0, -22.0, 60.0), ("statue", 1, 9.4, -22.0, -60.0)] {
+        b.put(block, v, [x, 0.0, z], yaw);
+    }
+    for (i, (x, z)) in [(-6.8, -8.6), (7.6, -9.4), (10.8, -23.0), (-10.6, -28.4), (5.6, 6.6), (-11.0, 9.0), (3.8, -30.4)].into_iter().enumerate() {
+        b.put("ruin-rubble", 1 + i as u32 % 4, [x, 0.0, z], i as f32 * 50.0);
+    }
+    for (i, (x, z, s, v)) in [
+        (-9.6, -0.6, 1.05, 1), (11.0, 0.4, 1.1, 1), (-10.0, -17.0, 0.9, 2), (9.6, -27.6, 1.0, 1), (-16.0, 9.6, 1.15, 1), (15.6, 11.4, 1.1, 2), (-22.0, -4.0, 1.2, 1), (24.0, -14.0, 1.25, 1),
+        (-7.0, 20.0, 1.0, 3), (7.8, 21.0, 1.1, 1), (26.0, 2.0, 1.1, 3), (-27.0, 12.0, 1.2, 1), (1.6, -39.0, 1.3, 1), (-24.0, -27.0, 1.2, 2), (13.0, -40.0, 1.2, 1),
+    ].into_iter().enumerate() {
+        b.sized("gold-tree", v, [x, 0.0, z], i as f32 * 73.0, s);
+    }
+    let clear = json!([{ "from": [-1.7, -8], "to": [1.7, 20] }, { "from": [-7.6, -28], "to": [7.6, -8.4] }]);
+    b.op(json!({ "op": "scatter", "blocks": ["dry-grass"], "from": [-30, 0, -42], "to": [30, 0, 30], "count": 1300, "apart": 1.0, "clear": clear, "variants": 4, "seed": 5, "object": { "solid": false } }));
+    b.op(json!({ "op": "scatter", "blocks": ["dry-grass", "dry-grass", "rock"], "from": [-70, 0, -80], "to": [70, 0, 60], "count": 700, "apart": 2.4, "clear": [{ "from": [-29, -41], "to": [29, 29] }], "variants": 4, "seed": 9, "object": { "solid": false } }));
+    b.op(json!({ "op": "scatter", "blocks": ["gold-tree"], "from": [-88, 0, -88], "to": [88, 0, 88], "count": 44, "apart": 11, "clear": [{ "from": [-30, -44], "to": [30, 30] }], "variants": 4, "seed": 12 }));
+    for (v, x, z, s) in [(1, -46.0, -52.0, 1.25), (2, 40.0, -62.0, 1.4), (3, 58.0, -20.0, 1.1), (1, -58.0, 18.0, 1.0)] {
+        b.sized("ruin-tower", v, [x, -0.5, z], x * 7.0, s);
+    }
+    b.sized("far-castle", 1, [-14.0, -1.0, -128.0], 12.0, 1.62);
+    b.sized("rock-mesa", 2, [-14.0, -17.0, -130.0], 20.0, 1.45);
+    b.op(json!({ "op": "scatter", "blocks": ["loose-slab", "loose-slab", "ruin-rubble"], "from": [-24, 0, -34], "to": [24, 0, 24], "count": 46, "apart": 4.0, "clear": [{ "from": [-2.4, -30], "to": [2.4, 22] }], "variants": 4, "seed": 21 }));
+    for i in 0..11 {
+        let (a, r) = (i as f32 / 11.0 * 6.283 + 0.25, 128.0 + (i * 37 % 29) as f32);
+        // The castle stands free in front of the sky.
+        if a.cos() < -0.86 { continue; }
+        b.sized("rock-mesa", 1 + i % 4, [a.sin() * r, -3.0, a.cos() * r], i as f32 * 50.0, 1.25 + (i % 3) as f32 * 0.35);
+    }
+    for i in 0..10 {
+        let (a, r) = (i as f32 / 10.0 * 6.283, 265.0 + (i * 31 % 40) as f32);
+        if a.cos() < -0.95 { continue; }
+        b.sized("rock-mesa", 1 + (i + 2) % 4, [a.sin() * r, -6.0, a.cos() * r], i as f32 * 77.0, 3.2 + (i % 3) as f32 * 0.7);
+    }
+    for (variant, at, yaw, who, lines) in [
+        (3, [-2.7, 0.0, 6.2], 70.0, "Brann", &["You are awake. Good. The last fire is nearly out.", "Eight embers lie among the ruins. Bring them to the court behind the gate."][..]),
+        (2, [3.0, 0.0, -12.6], -30.0, "Isolde", &["This hall once held a thousand lights.", "When you carry all the embers, step up to the fire."][..]),
+    ] {
+        b.live("anime-heroine", variant, at, yaw, false, "talk", json!({ "who": who, "lines": lines }));
+    }
+    for (i, at) in [[-5.0, 0.6, 8.6], [6.6, 0.6, 7.4], [-7.6, 0.6, -2.6], [8.0, 0.6, -3.0], [-9.4, 0.6, -12.0], [9.8, 0.6, -18.4], [-8.4, 0.6, -25.4], [6.4, 0.6, -26.2]].into_iter().enumerate() {
+        b.op(json!({ "op": "place", "block": "ember", "at": at, "yaw": i as f32 * 40.0, "object": { "solid": false, "script": "coin", "glow": 0.30 } }));
+    }
+    b.op(json!({ "op": "place", "block": "campfire", "at": [0.0, 0.05, -24.0], "object": { "solid": false, "glow": 0.25, "script": "goal", "data": { "needs_all": true, "words": "The last fire burns again." } } }));
 }
 
 fn blank(b: &mut Build) {

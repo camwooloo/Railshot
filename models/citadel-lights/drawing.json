@@ -1,0 +1,16 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "The red lights of the dark citadel. Put it in front of it with the same size",
+ "height": 170,
+ "top": 0,
+ "feet": [650, 1500],
+ "shadow": false,
+ "parts": [
+  {
+   "picture": "citadel-lights.png",
+   "at": [0, 0],
+   "light": 0.9,
+   "flicker": 0.15
+  }
+ ]
+}

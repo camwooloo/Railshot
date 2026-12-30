@@ -1,0 +1,14 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A round tower without its roof, 11 m high",
+ "height": 11,
+ "top": 0,
+ "feet": [450, 1700],
+ "parts": [
+  {
+   "picture": "ruin3.png",
+   "at": [0, 0],
+   "relief": 0.35
+  }
+ ]
+}

@@ -11,6 +11,7 @@
 
 use crate::assets::{Model, Style};
 use crate::mesh::{DRAWN, Mesh, Vertex};
+use crate::drawn::Drawn;
 use crate::figures::Figures;
 use crate::hidden::Hidden;
 use crate::levels::{self, LEVELS, Levels};
@@ -32,8 +33,8 @@ use std::time::{Duration, Instant};
 use wgpu::util::DeviceExt;
 use winit::window::Window;
 
-const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rg11b10Ufloat;
-const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+pub const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rg11b10Ufloat;
+pub const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const TEXTURE_SIZE: u32 = 1024;
 /// Shadow maps: three for the sun, one for a spot, six for a lamp that shines all around.
 const MAX_SHADOWS: usize = 16;
@@ -173,18 +174,33 @@ struct ScenePipelines {
     /// Depth only, drawn before, so that the costly light is only worked out for what is in front.
     first: wgpu::RenderPipeline,
     solid: Solid,
+    /// Ink lines around things drawn as in an anime, whole ones and those with parts cut away.
+    lines: Option<[wgpu::RenderPipeline; 2]>,
     sky: wgpu::RenderPipeline,
 }
 
-/// Pipelines for the three kinds of surfaces: painted at the start, with pictures, and with parts cut away.
-type Solid = [wgpu::RenderPipeline; 3];
+/// Pipelines for the kinds of surfaces: painted at the start, with pictures, with parts cut away, and the last two drawn as in an anime.
+type Solid = [wgpu::RenderPipeline; 5];
+/// Whether parts of this kind are cut away.
+fn is_cut(kind: usize) -> bool {
+    kind == 2 || kind == 4
+}
 
 /// A material made from pictures, on the graphics card.
 pub struct Skin {
     group: wgpu::BindGroup,
     pub cutout: bool,
     pub tile: f32,
+    toon: bool,
+    /// Has an ink line around it.
+    line: bool,
     color: wgpu::TextureView,
+}
+
+impl Skin {
+    fn kind(&self) -> usize {
+        1 + self.cutout as usize + 2 * self.toon as usize
+    }
 }
 
 /// Corners and triangles of every shape.
@@ -343,15 +359,28 @@ impl Draws<'_> {
                 moving = Some(b.figure);
             }
             let skin = b.skin.and_then(|i| Some((i, self.skins.get(i)?)));
-            let kind = skin.map_or(0, |(_, s)| 1 + s.cutout as usize);
+            let kind = skin.map_or(0, |(_, s)| s.kind());
             if set.0 != kind {
                 pass.set_pipeline(&pipelines[kind]);
                 set = (kind, usize::MAX);
             }
-            if let Some((i, s)) = skin.filter(|s| (pictures || kind == 2) && s.0 != set.1) {
+            if let Some((i, s)) = skin.filter(|s| (pictures || is_cut(kind)) && s.0 != set.1) {
                 pass.set_bind_group(3, &s.group, &[]);
                 set.1 = i;
             }
+            self.draw_batch(pass, b);
+        }
+    }
+    /// The backs of slightly larger copies, which show as a line around everything drawn as in an anime.
+    fn draw_lines(&self, pass: &mut wgpu::RenderPass, pipelines: &[wgpu::RenderPipeline; 2]) {
+        let mut set = None;
+        for b in self.batches.iter().filter(|b| self.any(b)) {
+            let Some(s) = b.skin.and_then(|i| self.skins.get(i)).filter(|s| s.line) else { continue };
+            if set != Some(s.cutout) {
+                pass.set_pipeline(&pipelines[s.cutout as usize]);
+                set = Some(s.cutout);
+            }
+            pass.set_bind_group(3, &s.group, &[]);
             self.draw_batch(pass, b);
         }
     }
@@ -461,6 +490,7 @@ struct FrameData {
     cube_at: [f32; 4],
     near_min: [f32; 4],
     near_size: [f32; 4],
+    drawn: [f32; 4],
     shadow_proj: [[[f32; 4]; 4]; MAX_SHADOWS],
     shadow_info: [[f32; 4]; MAX_SHADOWS],
     lights: [GpuLight; MAX_LIGHTS],
@@ -694,6 +724,9 @@ pub struct Renderer {
     corner_count: u32,
     /// Models that can move, and the shapes of those that are in use.
     figures: Option<Figures>,
+    /// Models that are drawings, and where they are now.
+    drawn: Option<Drawn>,
+    drawn_shader: wgpu::ShaderModule,
     /// How many of `meshes` belong to no figure.
     still_meshes: usize,
     meshes: Vec<Vec<Part>>,
@@ -799,6 +832,8 @@ pub struct Renderer {
     room: (Vec3, Vec3),
     spawn: Vec3,
     lights: Vec<LightItem>,
+    /// The lamps as they were when the bounced light was last worked out.
+    bounced_from: Vec<LightItem>,
     all_lights: Vec<LightItem>,
     /// Where the camera was when the lamps were picked.
     lights_from: Vec3,
@@ -937,11 +972,11 @@ fn bind(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, resources: Vec<wg
 
 /// One set of pipelines for each kind of surface. `make` gets the kind, and what to switch on for it.
 fn solid(constants: &[(&'static str, f64)], cull: Option<wgpu::Face>, make: impl Fn(usize, &[(&'static str, f64)], Option<wgpu::Face>) -> wgpu::RenderPipeline) -> Solid {
-    [0, 1, 2].map(|kind| {
+    [0, 1, 2, 3, 4].map(|kind| {
         let mut all = constants.to_vec();
-        all.extend([("PICTURES", (kind > 0) as u32 as f64), ("CUTOUT", (kind == 2) as u32 as f64)]);
+        all.extend([("PICTURES", (kind > 0) as u32 as f64), ("CUTOUT", is_cut(kind) as u32 as f64)]);
         // Leaves and fences are seen from both sides.
-        make(kind, &all, cull.filter(|_| kind < 2))
+        make(kind, &all, cull.filter(|_| !is_cut(kind)))
     })
 }
 
@@ -976,9 +1011,17 @@ fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module:
             depth: Some(depth(true)), samples, topology, constants: &[], cull: Some(wgpu::Face::Back), front: wgpu::FrontFace::Ccw,
         }),
         // Cube pictures are mirrored, and probes need to see the backs of things to know that they are inside one.
-        solid: solid(&constants, (!capture).then_some(wgpu::Face::Back), |_, constants, cull| pipeline(device, PipelineInfo {
+        solid: solid(&constants, (!capture).then_some(wgpu::Face::Back), |kind, constants, cull| pipeline(device, PipelineInfo {
+            constants: &[constants, &[("TOON", on(kind > 2 && !capture))]].concat(),
             label: "scene", layout, module, vs: "vs", fs: Some("fs"), buffers: &[Some(VERTICES), Some(ORDER)], targets: &target, depth: Some(depth(true)),
-            samples, topology, constants, cull, front: if capture { wgpu::FrontFace::Cw } else { wgpu::FrontFace::Ccw },
+            samples, topology, cull, front: if capture { wgpu::FrontFace::Cw } else { wgpu::FrontFace::Ccw },
+        })),
+        lines: (!capture).then(|| [0.0, 1.0].map(|cut| {
+            let constants: Vec<_> = constants.into_iter().chain([("PICTURES", 1.0), ("CUTOUT", cut)]).collect();
+            pipeline(device, PipelineInfo {
+                label: "ink", layout, module, vs: "vs_ink", fs: Some("fs_ink"), buffers: &[Some(VERTICES), Some(ORDER)], targets: &target, depth: Some(depth(true)),
+                samples, topology, constants: &constants, cull: Some(wgpu::Face::Front), front: wgpu::FrontFace::Ccw,
+            })
         })),
         sky: pipeline(device, PipelineInfo {
             label: "sky", layout, module, vs: "vs_sky", fs: Some(if capture { "fs_sky_probe" } else { "fs_sky" }), buffers: &[], targets: &target,
@@ -1057,6 +1100,25 @@ pub fn buffer_entry(binding: u32, vis: wgpu::ShaderStages, ty: wgpu::BufferBindi
         ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None },
         count: None,
     }
+}
+
+/// Has nothing changed about the lamps that cast shadows?
+fn only_plain_lamps_changed(old: &[LightItem], new: &[LightItem]) -> bool {
+    old.len() == new.len() && old.iter().zip(new).all(|(a, b)| a == b || !a.shadows && !b.shadows)
+}
+
+/// Is the light of the lamps so different that it's worth working out how it bounces again?
+/// Lamps that only bob or flicker a little are not.
+fn lit_differently(old: &[LightItem], new: &[LightItem]) -> bool {
+    old.len() != new.len()
+        || old.iter().zip(new).any(|(a, b)| {
+            a.kind != b.kind
+                || a.pos.distance(b.pos) > 0.4
+                || a.dir.dot(b.dir) < 0.97
+                || (a.angle - b.angle).abs() > 5.0
+                || (a.range - b.range).abs() > a.range * 0.2
+                || (a.color - b.color).abs().max_element() > a.color.max_element() * 0.25
+        })
 }
 
 /// Which lamps reach each cell of the space around them, one bit for each lamp. Returns the lowest corner and the size of a cell too.
@@ -1279,6 +1341,7 @@ impl Renderer {
         let common = include_str!("shaders/common.wgsl");
         let scene_shader = shader(&device, "scene", &[common, include_str!("shaders/scene.wgsl"), include_str!("shaders/no_rays.wgsl")].concat());
         let particle_shader = shader(&device, "particles", &[common, include_str!("shaders/particles.wgsl")].concat());
+        let drawn_shader = shader(&device, "drawn", &[common, include_str!("shaders/drawn.wgsl")].concat());
         let post_shader = shader(&device, "post", include_str!("shaders/post.wgsl"));
         let layout = |groups: &[Option<&wgpu::BindGroupLayout>]| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -1305,7 +1368,8 @@ impl Renderer {
             blend: Some(wgpu::BlendState {
                 color: wgpu::BlendComponent {
                     src_factor: wgpu::BlendFactor::One,
-                    dst_factor: wgpu::BlendFactor::One,
+                    // Only petals cover what is behind them. Everything else shines and has an alpha of 0.
+                    dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
                     operation: wgpu::BlendOperation::Add,
                 },
                 alpha: wgpu::BlendComponent::REPLACE,
@@ -1321,15 +1385,15 @@ impl Renderer {
         let effects = Effects { layout: effects_only, module: effects_shader, occlusion, shafts };
         let back = Some(wgpu::Face::Back);
         let pre_pipelines = solid(&[], back, |kind, _, cull| pipeline(&device, PipelineInfo {
-            label: "first pass", layout: if kind == 2 { &cut_only } else { &frame_only }, module: &scene_shader,
-            vs: if kind == 2 { "vs_pre_cut" } else { "vs_pre" }, fs: Some(if kind == 2 { "fs_pre_cut" } else { "fs_pre" }),
+            label: "first pass", layout: if is_cut(kind) { &cut_only } else { &frame_only }, module: &scene_shader,
+            vs: if is_cut(kind) { "vs_pre_cut" } else { "vs_pre" }, fs: Some(if is_cut(kind) { "fs_pre_cut" } else { "fs_pre" }),
             buffers: &[Some(VERTICES), Some(ORDER)], targets: &[Some(NORMALS.into())],
             depth: Some(depth(true, wgpu::CompareFunction::GreaterEqual, Default::default())),
             samples: 1, topology: TriangleList, cull, front: ccw, constants: &[],
         }));
         let move_pipelines = solid(&[], back, |kind, _, cull| pipeline(&device, PipelineInfo {
-            label: "first pass with motion", layout: if kind == 2 { &cut_only } else { &frame_only }, module: &scene_shader,
-            vs: if kind == 2 { "vs_move_cut" } else { "vs_move" }, fs: Some(if kind == 2 { "fs_move_cut" } else { "fs_move" }),
+            label: "first pass with motion", layout: if is_cut(kind) { &cut_only } else { &frame_only }, module: &scene_shader,
+            vs: if is_cut(kind) { "vs_move_cut" } else { "vs_move" }, fs: Some(if is_cut(kind) { "fs_move_cut" } else { "fs_move" }),
             buffers: &[Some(VERTICES), Some(ORDER), Some(BEFORE)], targets: &[Some(NORMALS.into()), Some(MOTION.into())],
             depth: Some(depth(true, wgpu::CompareFunction::GreaterEqual, Default::default())),
             samples: 1, topology: TriangleList, cull, front: ccw, constants: &[],
@@ -1358,8 +1422,8 @@ impl Renderer {
         });
         let brightness = texture_for(&device, "brightness", (1, 1), wgpu::TextureFormat::R32Float, 1, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST);
         let shadow_pipelines = solid(&[], back, |kind, _, cull| pipeline(&device, PipelineInfo {
-            label: "shadow", layout: if kind == 2 { &cut_only } else { &frame_only }, module: &scene_shader,
-            vs: if kind == 2 { "vs_depth_cut" } else { "vs_depth" }, fs: (kind == 2).then_some("fs_depth_cut"),
+            label: "shadow", layout: if is_cut(kind) { &cut_only } else { &frame_only }, module: &scene_shader,
+            vs: if is_cut(kind) { "vs_depth_cut" } else { "vs_depth" }, fs: is_cut(kind).then_some("fs_depth_cut"),
             buffers: &[Some(VERTICES), Some(ORDER)], targets: &[],
             depth: Some(depth(true, wgpu::CompareFunction::LessEqual,
                 wgpu::DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.0 })),
@@ -1432,10 +1496,11 @@ impl Renderer {
             last_eye: Vec3::ZERO,
             frame_buffer, eyes, frame_layout, frame_group, near_lights, material_layout, material_views, material_group, surface_sampler, compare, linear,
             screen_layout, effect_layout, blank, post_buffer, post_layout,
+            drawn: None, drawn_shader,
             scene_shader, scene_layout, scenes: vec![], capture, particle_pipelines, shadow_pipelines, pre_pipelines, effects,
             bright_pipeline, down_pipeline, up_pipeline, focus_pipeline, paint_pipeline, final_pipeline,
             look: Environment::default(), needs, bounds: (Vec3::NEG_ONE, Vec3::ONE), room: (Vec3::NEG_ONE, Vec3::ONE), spawn: Vec3::ZERO,
-            lights: vec![], all_lights: vec![], lights_from: Vec3::ZERO, shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
+            lights: vec![], bounced_from: vec![], all_lights: vec![], lights_from: Vec3::ZERO, shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
             gpu_times: GpuTimes::default(), frame: 0, ui, triangles: 0, draw_calls: 0, shadow_redraws: 0, pictures_wanted: false,
         })
     }
@@ -1560,7 +1625,10 @@ impl Renderer {
             meshes.push(if m.groups.is_empty() {
                 vec![Part { range: start..start + m.indices.len() as u32, base, skin: None }]
             } else {
-                m.groups.iter().map(|(r, s)| Part { range: start + r.start..start + r.end, base, skin: Some(skins + s) }).collect()
+                // What comes before the first picture is painted, such as the trunk of a tree.
+                let bare = m.groups[0].0.start;
+                let solid = (bare > 0).then(|| Part { range: start..start + bare, base, skin: None });
+                solid.into_iter().chain(m.groups.iter().map(|(r, s)| Part { range: start + r.start..start + r.end, base, skin: Some(skins + s) })).collect()
             });
             skins += m.groups.iter().map(|g| g.1 + 1).max().unwrap_or(0);
             vertices.extend(&m.vertices);
@@ -1594,6 +1662,8 @@ impl Renderer {
         let first = DRAWN.len();
         let bases: Vec<u32> = self.meshes[first..].iter().map(|m| m.first().map_or(0, |p| p.base as u32)).collect();
         self.figures = Figures::new(&self.device, models, &bases, first, self.corner_count);
+        let (device, queue, painter) = (&self.device, &self.queue, &self.painter);
+        self.drawn = Drawn::new(device, [&self.frame_layout, &self.material_layout], &self.drawn_shader, self.options.msaa, models, first, &mut |p, kind| painter.sheet(device, queue, p, kind));
         self.skins.clear();
         let all = surfaces.iter().copied().chain(models.iter().flat_map(|m| {
             // As many as the mesh counts, so that the numbers of the next model stay right.
@@ -1921,6 +1991,13 @@ impl Renderer {
     /// When things only `moved`, bounced light stays as it is.
     /// `poses` are those that the items ask for.
     pub fn set_items(&mut self, items: &[DrawItem], poses: &[Figure], mut moved: bool) {
+        let mut rest = vec![];
+        let items = if let Some(drawn) = &mut self.drawn {
+            let (flat, solid): (Vec<DrawItem>, Vec<DrawItem>) = items.iter().partition(|d| drawn.is_one(d.mesh));
+            drawn.set(flat.into_iter().map(|d| (d, d.pose.and_then(|p| poses.get(p).cloned()))).collect());
+            rest = solid;
+            &rest[..]
+        } else { items };
         let mut own = vec![];
         let mut bent: Vec<bool> = vec![];
         let items = if poses.is_empty() || self.figures.is_none() { items } else {
@@ -1968,7 +2045,7 @@ impl Renderer {
                 }
             }
             // Changing the kind of surface costs time. Things that are cut away go last.
-            let cut = |b: &Batch| b.skin.and_then(|i| self.skins.get(i)).map_or(0, |s| 1 + s.cutout as usize);
+            let cut = |b: &Batch| b.skin.and_then(|i| self.skins.get(i)).map_or(0, |s| [0, 1, 3, 2, 4][s.kind()]);
             self.batches.sort_by_key(cut);
             self.keys = keys;
         }
@@ -2202,11 +2279,38 @@ impl Renderer {
             best.sort_unstable();
         }
         let lights: Vec<LightItem> = best.into_iter().map(|i| self.all_lights[i].clone()).collect();
-        if self.lights != lights {
-            self.lights = lights;
+        if self.lights == lights {
+            return;
+        }
+        let shadows_stay = only_plain_lamps_changed(&self.lights, &lights);
+        self.lights = lights;
+        if shadows_stay {
+            self.place_lamps();
+        } else {
             self.place_shadows();
+        }
+        if !shadows_stay || lit_differently(&self.bounced_from, &self.lights) {
+            self.bounced_from = self.lights.clone();
             self.surround.touch();
         }
+    }
+
+    /// Lamps without shadows have moved or changed. All shadow maps can stay as they are.
+    fn place_lamps(&mut self) {
+        for (i, l) in self.lights.iter().enumerate().filter(|(_, l)| !l.shadows) {
+            self.data.lights[i].pos_range = l.pos.extend(l.range).to_array();
+            self.data.lights[i].color_kind = l.color.extend((l.kind == LightKind::Spot) as u32 as f32).to_array();
+            self.data.lights[i].dir_cos = l.dir.extend((l.angle.to_radians() * 0.5).cos()).to_array();
+            self.data.lights[i].extra[0] = (l.angle.to_radians() * 0.5 * 0.55).cos();
+        }
+        self.sort_lamps();
+    }
+
+    fn sort_lamps(&mut self) {
+        let (low, size, cells) = lamps_by_place(&self.lights);
+        self.data.near_min = low.extend(0.0).to_array();
+        self.data.near_size = size.extend(0.0).to_array();
+        self.queue.write_buffer(&self.near_lights, 0, bytemuck::cast_slice(&cells));
     }
 
     /// Share out the shadow maps: the sun first, then the lamps in the order of the scene.
@@ -2250,10 +2354,7 @@ impl Renderer {
             }
         }
         self.data.misc[1] = self.lights.len() as f32;
-        let (low, size, cells) = lamps_by_place(&self.lights);
-        self.data.near_min = low.extend(0.0).to_array();
-        self.data.near_size = size.extend(0.0).to_array();
-        self.queue.write_buffer(&self.near_lights, 0, bytemuck::cast_slice(&cells));
+        self.sort_lamps();
         self.data.misc[3] = self.options.quality.shadow_size() as f32;
         if self.shadow_layers.len() < self.shadows.len() || self.shadow_layers.is_empty() {
             self.connect(self.shadows.len());
@@ -2286,7 +2387,8 @@ impl Renderer {
             let texel = 2.0 * half / self.options.quality.shadow_size() as f32;
             let seen = turn * center;
             let seen = Vec3::new((seen.x / texel).round() * texel, (seen.y / texel).round() * texel, seen.z);
-            let deep = reach * 2.0 + center.distance(middle);
+            // Drawings are not among the solid things that the reach is measured from.
+            let deep = (reach * 2.0 + center.distance(middle)).max(if self.drawn.is_some() { 60.0 } else { 0.0 });
             let proj = glam::camera::rh::proj::directx::orthographic(seen.x - half, seen.x + half, seen.y - half, seen.y + half, -seen.z - deep, -seen.z + deep);
             self.shadows[i] = Shadow {
                 eye: Eye { view_proj: (proj * Mat4::from_quat(turn)).to_cols_array_2d(), at: center.extend(0.0).to_array() },
@@ -2345,12 +2447,13 @@ impl Renderer {
         self.sun = sun.then_some(towards);
         d.sun_dir = towards.extend(sun as u32 as f32).to_array();
         d.sun_color = (e.sun_color.linear() * e.sun_strength).extend(e.sun_softness.to_radians().tan()).to_array();
-        d.sky_top = sky(e.sky_top, (e.sky_strength > 0.0) as u32 as f32);
+        d.sky_top = sky(e.sky_top, if e.sky_strength > 0.0 { 1.0 + e.cloud_towers } else { 0.0 });
         d.sky_horizon = sky(e.sky_horizon, e.clouds);
         d.sky_ground = sky(e.sky_ground, e.stars);
         d.shading = [e.light_bands.round(), e.texture_detail, e.facets as u32 as f32, e.rim_light];
         d.effects = [e.occlusion, e.bounce, e.reflections, e.shafts];
-        d.weather = [e.wetness, e.rain, e.snow, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
+        d.drawn = e.drawing_tint.linear().extend(e.drawing_light).to_array();
+        d.weather = [e.wetness, e.rain, if e.snow > 0.0 { e.snow } else if e.petals > 0.0 { -e.petals } else if e.embers > 0.0 { -10.0 - e.embers } else { 0.0 }, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
         let closed = self.closed();
         // Stains and moss cost a few percent, so low quality goes without them.
         let weathering = if self.options.quality == Quality::Low { 0.0 } else { self.look.weathering };
@@ -2539,11 +2642,29 @@ impl Renderer {
         self.write_frame();
         let close = timed && self.device.features().contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS);
         self.mark(&mut encoder, close, 8);
+        let suns = self.sun.is_some();
+        let texels = self.options.quality.shadow_size();
+        // The last of the sun's maps is too coarse for drawings.
+        let coarse = if self.sun.is_some() { SUN_MAPS - 1 } else { usize::MAX };
+        let lit = self.look.drawing_light > 0.0;
+        if let Some(d) = self.drawn.as_mut().filter(|_| lit) && d.moves(time) {
+            for (i, s) in self.shadows.iter_mut().enumerate().filter(|(i, s)| *i != coarse && !s.dirty) {
+                let volume = s.volume(texels);
+                let stirs = d.stirs(|ball| volume.sees(ball));
+                // The wider map of the sun is renewed less often.
+                if suns && i > 0 && i < SUN_MAPS { s.later |= stirs } else { s.dirty = stirs }
+            }
+        }
         let seen = self.look_around(view, &steady);
         let motion = self.targets.pre.as_ref().is_some_and(|p| p.motion.is_some());
         let bent: Vec<usize> = self.figures.as_mut().map_or(vec![], |f| f.draw(&self.queue, &mut encoder, motion, |i| self.rays.is_some() || self.figures_seen[i])).iter().map(|i| self.still_meshes + i).collect();
         if let Some(rays) = &mut self.rays {
             rays.build(&mut encoder, &self.shapes, &self.meshes, &bent);
+        }
+        if let Some(d) = &mut self.drawn {
+            let maps: Vec<(usize, Volume)> = self.shadows.iter().enumerate().filter(|(i, s)| lit && *i != coarse && s.dirty).map(|(i, s)| (i, s.volume(texels))).collect();
+            let volume = Volume::new(&steady.to_cols_array_2d(), view.eye, (0.0, 0.0), (0.0, 0.0));
+            d.prepare(&self.device, &self.queue, view.eye, view.rot, time, |ball| volume.sees(ball), &maps.iter().map(|(i, v)| (*i, move |ball| v.sees(ball))).collect::<Vec<_>>());
         }
         self.mark(&mut encoder, close, 9);
         self.draw_shadows(&mut encoder, &seen);
@@ -2695,6 +2816,9 @@ impl Renderer {
             });
             pass.set_bind_group(0, &self.frame_group, &[offset as u32]);
             Draws { seen: &seen[i], ..self.draws() }.draw(&mut pass, &self.shadow_pipelines, false);
+            if let Some(d) = &self.drawn {
+                d.draw_shadow(&mut pass, i);
+            }
         }
     }
 
@@ -2878,9 +3002,16 @@ impl Renderer {
             self.draws().draw_depth(&mut pass, &scene.first);
         }
         self.draws().draw(&mut pass, &scene.solid, true);
+        // A style with lines of its own draws them around these too.
+        if let Some(lines) = scene.lines.as_ref().filter(|_| self.look.outline == 0.0) {
+            self.draws().draw_lines(&mut pass, lines);
+        }
         pass.set_pipeline(&scene.sky);
         pass.draw(0..3, 0..1);
-        let weather = if self.look.rain + self.look.snow > 0.0 { RAIN } else { 0 };
+        if let Some(d) = &self.drawn {
+            d.draw(&mut pass, &self.material_group, self.needs.upscale != Upscale::Off);
+        }
+        let weather = if self.look.rain + self.look.snow + self.look.petals + self.look.embers > 0.0 { RAIN } else { 0 };
         if self.look.dust > 0.0 || self.data.misc[2] > 0.0 || weather > 0 {
             pass.set_pipeline(&self.particle_pipelines[(self.needs.upscale != Upscale::Off) as usize]);
             pass.draw(0..4, 0..PARTICLES + weather);
@@ -2999,7 +3130,15 @@ struct SkinData {
     tile: f32,
     normal_strength: f32,
     glow: f32,
-    pad: f32,
+    kind: f32,
+    /// w: where the shade begins.
+    shade: [f32; 4],
+    /// w: width in metres.
+    line: [f32; 4],
+    /// Strength and place of the shine, softness of the shade, rim of light.
+    shine: [f32; 4],
+    /// How many faces the picture holds, how real it looks, threads across it.
+    faces: [f32; 4],
 }
 
 impl Painter {
@@ -3121,6 +3260,32 @@ impl Painter {
     }
 
     /// Put a material made from pictures on the graphics card, no wider than `most` pixels.
+    /// The pictures of a drawing, with smaller ones for when it is far away.
+    fn sheet(&self, device: &wgpu::Device, queue: &wgpu::Queue, p: &image::RgbaImage, kind: usize) -> wgpu::TextureView {
+        let most = device.limits().max_texture_dimension_2d;
+        let mut p = std::borrow::Cow::Borrowed(p);
+        while p.width().max(p.height()) > most {
+            p = std::borrow::Cow::Owned(image::imageops::resize(&*p, p.width() / 2, p.height() / 2, image::imageops::FilterType::Triangle));
+        }
+        let size = wgpu::Extent3d { width: p.width(), height: p.height(), depth_or_array_layers: 1 };
+        let t = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("sheet"),
+            size,
+            // Pictures lie 32 dots apart, so smaller ones than this would run into each other.
+            mip_level_count: 5.min(p.width().min(p.height()).ilog2() + 1),
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: PICTURES[kind],
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        queue.write_texture(t.as_image_copy(), p.as_raw(), wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(p.width() * 4), rows_per_image: None }, size);
+        let mut encoder = device.create_command_encoder(&Default::default());
+        self.shrink(device, &mut encoder, &t, 0, kind);
+        queue.submit([encoder.finish()]);
+        t.create_view(&Default::default())
+    }
+
     fn skin(&self, device: &wgpu::Device, queue: &wgpu::Queue, layout: &wgpu::BindGroupLayout, sampler: &wgpu::Sampler, s: &Surface, most: u32) -> Skin {
         let i = &s.info;
         let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
@@ -3155,7 +3320,18 @@ impl Painter {
         let fine = put(&s.fine, [128, 128, byte(i.roughness), 255], 1);
         let extra = put(&s.extra, [shine[0], shine[1], shine[2], byte(i.metal)], 0);
         queue.submit([encoder.finish()]);
-        let data = SkinData { tile: i.tile, normal_strength: i.normal_strength, glow: i.glow, pad: 0.0 };
+        let t = i.toon.clone().unwrap_or_default();
+        let ([sr, sg, sb], [lr, lg, lb]) = (t.shade, t.line);
+        let data = SkinData {
+            tile: i.tile,
+            normal_strength: i.normal_strength,
+            glow: i.glow,
+            kind: t.kind as u32 as f32,
+            shade: [sr, sg, sb, t.edge],
+            line: [lr, lg, lb, t.line_width.max(0.0) * 0.001],
+            shine: [t.shine, t.shine_place, t.soft.max(0.002), t.rim],
+            faces: [t.faces.len() as f32, t.real.clamp(0.0, 1.0), t.threads.max(0.0), 0.0],
+        };
         let info = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("material"),
             contents: bytemuck::bytes_of(&data),
@@ -3163,16 +3339,16 @@ impl Painter {
         });
         use wgpu::BindingResource::{Sampler, TextureView};
         let group = bind(device, layout, vec![info.as_entire_binding(), TextureView(&color), TextureView(&fine), TextureView(&extra), Sampler(sampler)]);
-        Skin { group, cutout: i.cutout, tile: i.tile, color }
+        Skin { group, cutout: i.cutout, tile: i.tile, toon: i.toon.is_some(), line: i.toon.as_ref().is_some_and(|t| t.line_width > 0.0), color }
     }
 }
 
 /// Half as wide and high. Each pixel is the average of four.
-fn halve(p: &image::RgbaImage) -> image::RgbaImage {
+pub fn halve(p: &image::RgbaImage) -> image::RgbaImage {
     let (w, raw) = (p.width() as usize, p.as_raw());
-    let half = w / 2;
-    let mut out = Vec::with_capacity(half * half * 4);
-    for y in 0..half {
+    let (half, rows) = (w / 2, p.height() as usize / 2);
+    let mut out = Vec::with_capacity(half * rows * 4);
+    for y in 0..rows {
         for x in 0..half {
             let at = (y * 2 * w + x * 2) * 4;
             for c in 0..4 {
@@ -3181,7 +3357,7 @@ fn halve(p: &image::RgbaImage) -> image::RgbaImage {
             }
         }
     }
-    image::RgbaImage::from_raw(half as u32, half as u32, out).unwrap_or_default()
+    image::RgbaImage::from_raw(half as u32, rows as u32, out).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -3215,6 +3391,19 @@ mod tests {
 
     /// Something in the middle of the sharp map of the sun leaves the others alone, near its edge it doesn't.
     #[test]
+    fn a_bobbing_lamp_leaves_the_shadows_and_the_bounced_light_alone() {
+        let lamp = LightItem { kind: LightKind::Point, pos: Vec3::Y, dir: Vec3::NEG_Y, color: Vec3::ONE, range: 5.0, angle: 60.0, shadows: false };
+        let fire = LightItem { shadows: true, ..lamp.clone() };
+        let up = |l: &LightItem, by: f32| LightItem { pos: l.pos + Vec3::Y * by, ..l.clone() };
+        let old = [fire.clone(), lamp.clone()];
+        let bobbed = [fire.clone(), up(&lamp, 0.1)];
+        assert!(only_plain_lamps_changed(&old, &bobbed) && !lit_differently(&old, &bobbed));
+        assert!(lit_differently(&old, &[fire.clone(), up(&lamp, 1.0)]));
+        assert!(!only_plain_lamps_changed(&old, &[up(&fire, 0.1), lamp.clone()]));
+        assert!(!only_plain_lamps_changed(&old, &old[..1]) && lit_differently(&old, &old[..1]));
+    }
+
+    #[test]
     fn a_sharper_shadow_map_holds_what_is_inside() {
         let proj = glam::camera::rh::proj::directx::orthographic(-10.0, 10.0, -10.0, 10.0, -50.0, 50.0);
         let volume = Volume::new(&proj.to_cols_array_2d(), Vec3::ZERO, (0.0, 0.0), (0.0, 0.0));
@@ -3231,6 +3420,7 @@ mod tests {
             ("scene", common, concat!(include_str!("shaders/scene.wgsl"), include_str!("shaders/no_rays.wgsl"))),
             ("scene with rays", "", super::RAY_SCENE),
             ("particles", common, include_str!("shaders/particles.wgsl")),
+            ("drawn", common, include_str!("shaders/drawn.wgsl")),
             ("effects", common, include_str!("shaders/effects.wgsl")),
             ("post", "", include_str!("shaders/post.wgsl")),
             ("upscale", "", include_str!("shaders/upscale.wgsl")),

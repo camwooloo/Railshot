@@ -1,0 +1,15 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "Cliffs far away with a keep on one of them, 240 m wide",
+ "shadow": false,
+ "height": 90,
+ "top": 0,
+ "feet": [1200, 900],
+ "parts": [
+  {
+   "picture": "cliffs.png",
+   "at": [0, 0],
+   "relief": 0
+  }
+ ]
+}

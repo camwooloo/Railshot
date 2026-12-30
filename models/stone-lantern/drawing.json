@@ -1,0 +1,18 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A stone lantern with moss",
+ "height": 1.72,
+ "top": -172,
+ "feet": [0, 0],
+ "sharpness": 2.5,
+ "parts": [
+  {
+   "picture": "lantern"
+  },
+  {
+   "picture": "flame",
+   "glow": 0.4
+  }
+ ],
+ "art": "art.svg"
+}

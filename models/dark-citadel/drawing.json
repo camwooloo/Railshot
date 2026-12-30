@@ -1,0 +1,15 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A huge dark citadel with many spires on a rock, for the horizon. 170 m high",
+ "shadow": false,
+ "height": 170,
+ "top": 0,
+ "feet": [650, 1500],
+ "parts": [
+  {
+   "picture": "citadel.png",
+   "at": [0, 0],
+   "relief": 0
+  }
+ ]
+}

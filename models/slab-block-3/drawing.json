@@ -1,0 +1,14 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "Blocks of old stone to stand on, 3 m long and 1.5 m high",
+ "height": 1.59,
+ "top": 0,
+ "feet": [248, 254],
+ "parts": [
+  {
+   "picture": "slab-block3.png",
+   "at": [0, 0],
+   "relief": 0.4
+  }
+ ]
+}

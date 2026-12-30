@@ -67,6 +67,10 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
                         o:animate("Death", {hold=true}) stays in the last pose, {speed=1.5} plays it faster
   o.animation = "Sit"   plays one again and again until it is nil again. "none" keeps still
   o:rest()              ends what o:animate has started.   o.playing is the name of what plays now, o.animations a list
+  o.face = "smile"      shows a face of characters that have several (o.faces lists them), until it is nil again.
+                        Built-in characters have smile, happy, angry, sad, surprised and shout,
+                        and besides Wave the poses Ready, Glance, Crossed and Kneel for o.animation
+                        Without that they blink by themselves
   To show the player as such a character, give the player's `body` setting the id of the object.
 
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
@@ -232,6 +236,13 @@ impl Handle {
         let i = w.at(self.id).ok_or_else(|| self.gone())?;
         w.things[i].mover.as_deref_mut().map(f).ok_or_else(|| lua_error("this object has no animations. Only imported models with a skeleton have some"))
     }
+    /// Names of the faces that its model can show.
+    fn faces(&self) -> mlua::Result<Vec<String>> {
+        let model = self.read(|o| o.model.clone())?;
+        let g = self.game.borrow();
+        let model = model.and_then(|m| g.world.library.find(&m)).map(|i| &g.world.library.models[i].1);
+        Ok(model.into_iter().flat_map(|m| &m.surfaces).find_map(|s| s.info.toon.as_ref().filter(|t| !t.faces.is_empty())).map_or(vec![], |t| t.faces.clone()))
+    }
     fn body<R>(&self, f: impl FnOnce(&mut rapier3d::prelude::RigidBody) -> R) -> mlua::Result<R> {
         let w = &mut self.game.borrow_mut().world;
         let i = w.at(self.id).ok_or_else(|| self.gone())?;
@@ -294,6 +305,21 @@ impl UserData for Handle {
         });
         f.add_field_method_get("animations", |_, h| Ok(h.mover(|m| m.rig.clips.iter().map(|c| c.name.clone()).collect::<Vec<_>>()).unwrap_or_default()));
         f.add_field_method_get("playing", |_, h| h.mover(|m| m.motion.playing(&m.rig).map(str::to_string)));
+        f.add_field_method_get("faces", |_, h| h.faces());
+        f.add_field_method_get("face", |_, h| {
+            let names = h.faces()?;
+            h.mover(|m| m.motion.face.and_then(|f| names.get(f as usize).cloned()))
+        });
+        f.add_field_method_set("face", |_, h, v: Option<String>| {
+            let names = h.faces()?;
+            let face = v.map(|v| {
+                names.iter().position(|n| n.eq_ignore_ascii_case(&v)).ok_or_else(|| {
+                    lua_error(if names.is_empty() { format!("there is no face '{v}', because this model has only one") } else { format!("there is no face '{v}'. This model has: {}", names.join(", ")) })
+                })
+            });
+            let face = face.transpose()?.map(|f| f as u8);
+            h.mover(|m| m.motion.face = face)
+        });
         f.add_field_method_get("visible", |_, h| h.read(|o| o.visible));
         f.add_field_method_set("visible", |_, h, v: bool| h.write(|o| o.visible = v));
         f.add_field_method_get("solid", |_, h| h.read(|o| o.solid));
@@ -1075,7 +1101,7 @@ mod tests {
         let hero_plays = playing(&mut play, "Hero");
         assert!(hero_plays.contains("Walk") || hero_plays.contains("Run"), "{hero_plays}");
         assert!(playing(&mut play, "Guard").contains("Idle"));
-        play.draw(|_, _, figures, _| assert!(figures.len() == 2 && figures.values().all(|f| f.len() == 2)));
+        play.draw(|_, _, figures, _| assert!(figures.len() == 2 && figures.values().all(|f| f.0.len() == 2)));
 
         play.run("every(1/120, function() local g = find('Guard') g.position += vec(0, 0, 2/120) end)").unwrap();
         go(&mut play, 1.0, Input::default());
