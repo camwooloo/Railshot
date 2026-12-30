@@ -1851,7 +1851,7 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
         *o = [0.5 + slope.clamp(-0.4, 0.4), 0.5, (0.45 * around(p.x, 26, 7) + 0.55 * strands(p.x, p.y)).clamp(0.0, 1.0), 1.0 - 0.05 * smooth(0.36, 0.2, strands(p.x, p.y)) - 0.10 * smooth(0.12, 0.0, p.y)];
     });
     let dark = root * root * vec3(0.20, 0.16, 0.24);
-    all.push(paint("Hair", &c, &f, 0.05, Toon { kind: ToonKind::Hair, shade: if root.element_sum() > 1.4 { [0.74, 0.70, 0.80] } else { [0.62, 0.56, 0.68] }, edge: 0.16, soft: 0.16, line: look.lines.map_or(if root.element_sum() > 1.4 { root * vec3(0.42, 0.34, 0.40) } else { (dark * 0.30).min(Vec3::splat(0.05)) }, |l| hex(l) * 0.5).to_array(), line_width: 0.55, shine: 0.45, shine_place: -0.10, rim: 0.6, real: 0.12, threads: 700.0, folds: 0.0, faces: vec![] }));
+    all.push(paint("Hair", &c, &f, 0.05, Toon { kind: ToonKind::Hair, shade: if root.element_sum() > 1.4 { [0.80, 0.77, 0.84] } else { [0.62, 0.56, 0.68] }, edge: 0.16, soft: 0.16, line: look.lines.map_or(if root.element_sum() > 1.4 { root * vec3(0.42, 0.34, 0.40) } else { (dark * 0.30).min(Vec3::splat(0.05)) }, |l| hex(l) * 0.5).to_array(), line_width: 0.55, shine: 0.45, shine_place: -0.10, rim: 0.6, real: 0.12, threads: 700.0, folds: 0.0, faces: vec![] }));
 
     all.push(paint_coat(look, cloth([0.56, 0.52, 0.74])));
 
