@@ -75,7 +75,7 @@ const GOLD: &[u32] = &[0x6a4a1c, 0xa07424, 0xcc9a30, 0xe8bc4c, 0xf8de8c];
 const ORANGE: &[u32] = &[0x643a18, 0xa0601e, 0xd08a2c, 0xe8a844, 0xf6cc80];
 const RED: &[u32] = &[0x40101a, 0x741c22, 0xa8302c, 0xcf5240, 0xe88a68];
 /// Ivy that has begun to turn.
-const IVY: &[u32] = &[0x26301a, 0x4a5a26, 0x7c8436, 0xaaa444, 0xd8cc6c];
+pub const IVY: &[u32] = &[0x26301a, 0x4a5a26, 0x7c8436, 0xaaa444, 0xd8cc6c];
 const DRY: &[u32] = &[0x4a3a22, 0x7a5c2c, 0xa8823c, 0xc8a558, 0xe4cc8c];
 
 /// Twigs with single small leaves, one spray in each quarter. They grow from the middle of the lower edge.
@@ -151,7 +151,7 @@ pub fn spray(m: &mut Maker, sheet: usize, at: Vec3, way: Vec3, heart: Vec3, coun
 }
 
 /// Ivy that has turned golden and hangs down from `at`.
-fn ivy(m: &mut Maker, sheet: usize, at: Vec3, out: Vec3, long: f32) {
+pub fn ivy(m: &mut Maker, sheet: usize, at: Vec3, out: Vec3, long: f32) {
     let side = out.cross(Vec3::Y);
     let count = (long * 9.0) as usize + 3;
     for i in 0..count {

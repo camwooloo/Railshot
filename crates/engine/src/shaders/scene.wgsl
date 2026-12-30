@@ -615,7 +615,8 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         }
     }
 
-    if (!leaf && kind != 4u && frame.figures.x > 0.0) { c = gentle(c); }
+    // Polished metal may shine more than cloth, but a plate must not turn white as a whole either.
+    if (!leaf && frame.figures.x > 0.0) { c = select(gentle(c), gentle(c * 0.72) / 0.72, kind == 4u); }
     if (skin.shine.w > 0.0) {
         // The outline takes the light that comes from behind the figure. It binds it to the place it stands in.
         let rim = smoothstep(0.52, 0.80, 1.0 - saturate(dot(shaped, view))) * skin.shine.w * select(1.0, 0.5, soft_skin);
