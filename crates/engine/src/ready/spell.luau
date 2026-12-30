@@ -26,10 +26,10 @@ end
 
 function start()
     tall = self.size.y
-    ball = spawn{name="Spell", shape="sphere", position=HIDDEN, size=vec(0.1, 0.1, 0.1), tint=color, glow=4, solid=false, visible=false}
+    ball = spawn{name="Spell", shape="sphere", material="glowing", position=HIDDEN, size=vec(0.1, 0.1, 0.1), tint=color, glow=2.5, solid=false, visible=false}
     lamp = spawn{name="Spell light", shape="none", position=HIDDEN, solid=false, light={color=color, intensity=0, range=7}}
     for i = 1, SHARDS do
-        shards[i] = spawn{name="Spell shard", shape="crystal", position=HIDDEN, size=vec(0.05, 0.22, 0.05), tint=color, glow=3, solid=false, visible=false}
+        shards[i] = spawn{name="Spell shard", shape="crystal", material="glowing", position=HIDDEN, size=vec(0.05, 0.22, 0.05), tint=color, glow=1.6, solid=false, visible=false}
     end
 end
 
@@ -102,9 +102,9 @@ function update(dt)
     ball.position, ball.size = from, vec(size, size, size * 1.5)
     ball.rotation = vec(0, math.deg(math.atan2(way.x, way.z)), 0)
     lamp.position, lamp.light = from, 14
-    if trail > 0.035 then
+    if trail > 0.025 then
         trail = 0
-        burst(from - way * 0.12, { count = 2, speed = 0.7, size = 0.06, color = color })
+        burst(from - way * 0.12, { count = 4, speed = 0.9, size = 0.07, color = color })
     end
     if flown > range then finish(from, nil) end
 end

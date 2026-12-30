@@ -2151,7 +2151,7 @@ fn animations(d: &Doll, stance: u8) -> Vec<Clip> {
         p.turn("RightUpperLeg", Quat::from_rotation_x(-0.24) * Quat::from_rotation_z(-0.185) * Quat::from_rotation_y(-0.35));
         p.stand(0.0);
         // The plated hand rests on her hip.
-        p.put_hand(-1.0, vec3(-0.150, 1.020, 0.020), vec3(-1.0, 0.1, -0.75), vec3(0.42, -0.50, 0.75));
+        p.put_hand(-1.0, vec3(-0.172, 1.030, 0.040), vec3(-1.0, 0.1, -0.75), vec3(0.36, -0.42, 0.83));
     };
     // The other ways to stand. All breathe, and shift a little so that nobody looks frozen.
     let own = move |p: &mut Pose, t: f32| {
