@@ -164,18 +164,33 @@ struct ScenePipelines {
     /// Depth only, drawn before, so that the costly light is only worked out for what is in front.
     first: wgpu::RenderPipeline,
     solid: Solid,
+    /// Ink lines around things drawn as in an anime, whole ones and those with parts cut away.
+    lines: Option<[wgpu::RenderPipeline; 2]>,
     sky: wgpu::RenderPipeline,
 }
 
-/// Pipelines for the three kinds of surfaces: painted at the start, with pictures, and with parts cut away.
-type Solid = [wgpu::RenderPipeline; 3];
+/// Pipelines for the kinds of surfaces: painted at the start, with pictures, with parts cut away, and the last two drawn as in an anime.
+type Solid = [wgpu::RenderPipeline; 5];
+/// Whether parts of this kind are cut away.
+fn is_cut(kind: usize) -> bool {
+    kind == 2 || kind == 4
+}
 
 /// A material made from pictures, on the graphics card.
 pub struct Skin {
     group: wgpu::BindGroup,
     pub cutout: bool,
     pub tile: f32,
+    toon: bool,
+    /// Has an ink line around it.
+    line: bool,
     color: wgpu::TextureView,
+}
+
+impl Skin {
+    fn kind(&self) -> usize {
+        1 + self.cutout as usize + 2 * self.toon as usize
+    }
 }
 
 /// Corners and triangles of every shape.
@@ -319,15 +334,28 @@ impl Draws<'_> {
                 moving = Some(b.figure);
             }
             let skin = b.skin.and_then(|i| Some((i, self.skins.get(i)?)));
-            let kind = skin.map_or(0, |(_, s)| 1 + s.cutout as usize);
+            let kind = skin.map_or(0, |(_, s)| s.kind());
             if set.0 != kind {
                 pass.set_pipeline(&pipelines[kind]);
                 set = (kind, usize::MAX);
             }
-            if let Some((i, s)) = skin.filter(|s| (pictures || kind == 2) && s.0 != set.1) {
+            if let Some((i, s)) = skin.filter(|s| (pictures || is_cut(kind)) && s.0 != set.1) {
                 pass.set_bind_group(3, &s.group, &[]);
                 set.1 = i;
             }
+            pass.draw_indexed(b.range.clone(), b.base, self.seen[b.group].clone());
+        }
+    }
+    /// The backs of slightly larger copies, which show as a line around everything drawn as in an anime.
+    fn draw_lines(&self, pass: &mut wgpu::RenderPass, pipelines: &[wgpu::RenderPipeline; 2]) {
+        let mut set = None;
+        for b in self.batches.iter().filter(|b| !self.seen[b.group].is_empty()) {
+            let Some(s) = b.skin.and_then(|i| self.skins.get(i)).filter(|s| s.line) else { continue };
+            if set != Some(s.cutout) {
+                pass.set_pipeline(&pipelines[s.cutout as usize]);
+                set = Some(s.cutout);
+            }
+            pass.set_bind_group(3, &s.group, &[]);
             pass.draw_indexed(b.range.clone(), b.base, self.seen[b.group].clone());
         }
     }
@@ -881,11 +909,11 @@ fn bind(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, resources: Vec<wg
 
 /// One set of pipelines for each kind of surface. `make` gets the kind, and what to switch on for it.
 fn solid(constants: &[(&'static str, f64)], cull: Option<wgpu::Face>, make: impl Fn(usize, &[(&'static str, f64)], Option<wgpu::Face>) -> wgpu::RenderPipeline) -> Solid {
-    [0, 1, 2].map(|kind| {
+    [0, 1, 2, 3, 4].map(|kind| {
         let mut all = constants.to_vec();
-        all.extend([("PICTURES", (kind > 0) as u32 as f64), ("CUTOUT", (kind == 2) as u32 as f64)]);
+        all.extend([("PICTURES", (kind > 0) as u32 as f64), ("CUTOUT", is_cut(kind) as u32 as f64)]);
         // Leaves and fences are seen from both sides.
-        make(kind, &all, cull.filter(|_| kind < 2))
+        make(kind, &all, cull.filter(|_| !is_cut(kind)))
     })
 }
 
@@ -920,9 +948,17 @@ fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module:
             depth: Some(depth(true)), samples, topology, constants: &[], cull: Some(wgpu::Face::Back), front: wgpu::FrontFace::Ccw,
         }),
         // Cube pictures are mirrored, and probes need to see the backs of things to know that they are inside one.
-        solid: solid(&constants, (!capture).then_some(wgpu::Face::Back), |_, constants, cull| pipeline(device, PipelineInfo {
+        solid: solid(&constants, (!capture).then_some(wgpu::Face::Back), |kind, constants, cull| pipeline(device, PipelineInfo {
+            constants: &[constants, &[("TOON", on(kind > 2 && !capture))]].concat(),
             label: "scene", layout, module, vs: "vs", fs: Some("fs"), buffers: &[Some(VERTICES), Some(ORDER)], targets: &target, depth: Some(depth(true)),
-            samples, topology, constants, cull, front: if capture { wgpu::FrontFace::Cw } else { wgpu::FrontFace::Ccw },
+            samples, topology, cull, front: if capture { wgpu::FrontFace::Cw } else { wgpu::FrontFace::Ccw },
+        })),
+        lines: (!capture).then(|| [0.0, 1.0].map(|cut| {
+            let constants: Vec<_> = constants.into_iter().chain([("PICTURES", 1.0), ("CUTOUT", cut)]).collect();
+            pipeline(device, PipelineInfo {
+                label: "ink", layout, module, vs: "vs_ink", fs: Some("fs_ink"), buffers: &[Some(VERTICES), Some(ORDER)], targets: &target, depth: Some(depth(true)),
+                samples, topology, constants: &constants, cull: Some(wgpu::Face::Front), front: wgpu::FrontFace::Ccw,
+            })
         })),
         sky: pipeline(device, PipelineInfo {
             label: "sky", layout, module, vs: "vs_sky", fs: Some(if capture { "fs_sky_probe" } else { "fs_sky" }), buffers: &[], targets: &target,
@@ -1261,15 +1297,15 @@ impl Renderer {
         let effects = Effects { layout: effects_only, module: effects_shader, occlusion, shafts };
         let back = Some(wgpu::Face::Back);
         let pre_pipelines = solid(&[], back, |kind, _, cull| pipeline(&device, PipelineInfo {
-            label: "first pass", layout: if kind == 2 { &cut_only } else { &frame_only }, module: &scene_shader,
-            vs: if kind == 2 { "vs_pre_cut" } else { "vs_pre" }, fs: Some(if kind == 2 { "fs_pre_cut" } else { "fs_pre" }),
+            label: "first pass", layout: if is_cut(kind) { &cut_only } else { &frame_only }, module: &scene_shader,
+            vs: if is_cut(kind) { "vs_pre_cut" } else { "vs_pre" }, fs: Some(if is_cut(kind) { "fs_pre_cut" } else { "fs_pre" }),
             buffers: &[Some(VERTICES), Some(ORDER)], targets: &[Some(NORMALS.into())],
             depth: Some(depth(true, wgpu::CompareFunction::GreaterEqual, Default::default())),
             samples: 1, topology: TriangleList, cull, front: ccw, constants: &[],
         }));
         let move_pipelines = solid(&[], back, |kind, _, cull| pipeline(&device, PipelineInfo {
-            label: "first pass with motion", layout: if kind == 2 { &cut_only } else { &frame_only }, module: &scene_shader,
-            vs: if kind == 2 { "vs_move_cut" } else { "vs_move" }, fs: Some(if kind == 2 { "fs_move_cut" } else { "fs_move" }),
+            label: "first pass with motion", layout: if is_cut(kind) { &cut_only } else { &frame_only }, module: &scene_shader,
+            vs: if is_cut(kind) { "vs_move_cut" } else { "vs_move" }, fs: Some(if is_cut(kind) { "fs_move_cut" } else { "fs_move" }),
             buffers: &[Some(VERTICES), Some(ORDER), Some(BEFORE)], targets: &[Some(NORMALS.into()), Some(MOTION.into())],
             depth: Some(depth(true, wgpu::CompareFunction::GreaterEqual, Default::default())),
             samples: 1, topology: TriangleList, cull, front: ccw, constants: &[],
@@ -1298,8 +1334,8 @@ impl Renderer {
         });
         let brightness = texture_for(&device, "brightness", (1, 1), wgpu::TextureFormat::R32Float, 1, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST);
         let shadow_pipelines = solid(&[], back, |kind, _, cull| pipeline(&device, PipelineInfo {
-            label: "shadow", layout: if kind == 2 { &cut_only } else { &frame_only }, module: &scene_shader,
-            vs: if kind == 2 { "vs_depth_cut" } else { "vs_depth" }, fs: (kind == 2).then_some("fs_depth_cut"),
+            label: "shadow", layout: if is_cut(kind) { &cut_only } else { &frame_only }, module: &scene_shader,
+            vs: if is_cut(kind) { "vs_depth_cut" } else { "vs_depth" }, fs: is_cut(kind).then_some("fs_depth_cut"),
             buffers: &[Some(VERTICES), Some(ORDER)], targets: &[],
             depth: Some(depth(true, wgpu::CompareFunction::LessEqual,
                 wgpu::DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.0 })),
@@ -1894,7 +1930,7 @@ impl Renderer {
                 self.groups.push(start..start + count);
             }
             // Changing the kind of surface costs time. Things that are cut away go last.
-            let cut = |b: &Batch| b.skin.and_then(|i| self.skins.get(i)).map_or(0, |s| 1 + s.cutout as usize);
+            let cut = |b: &Batch| b.skin.and_then(|i| self.skins.get(i)).map_or(0, |s| [0, 1, 3, 2, 4][s.kind()]);
             self.batches.sort_by_key(cut);
             self.keys = keys;
         }
@@ -2680,6 +2716,10 @@ impl Renderer {
             self.draws().draw_depth(&mut pass, &scene.first);
         }
         self.draws().draw(&mut pass, &scene.solid, true);
+        // A style with lines of its own draws them around these too.
+        if let Some(lines) = scene.lines.as_ref().filter(|_| self.look.outline == 0.0) {
+            self.draws().draw_lines(&mut pass, lines);
+        }
         pass.set_pipeline(&scene.sky);
         pass.draw(0..3, 0..1);
         let weather = if self.look.rain + self.look.snow > 0.0 { RAIN } else { 0 };
@@ -2801,7 +2841,15 @@ struct SkinData {
     tile: f32,
     normal_strength: f32,
     glow: f32,
-    pad: f32,
+    kind: f32,
+    /// w: where the shade begins.
+    shade: [f32; 4],
+    /// w: width in metres.
+    line: [f32; 4],
+    /// Strength and place of the shine, softness of the shade, rim of light.
+    shine: [f32; 4],
+    /// x: how many faces the picture holds.
+    faces: [f32; 4],
 }
 
 impl Painter {
@@ -2957,7 +3005,18 @@ impl Painter {
         let fine = put(&s.fine, [128, 128, byte(i.roughness), 255], 1);
         let extra = put(&s.extra, [shine[0], shine[1], shine[2], byte(i.metal)], 0);
         queue.submit([encoder.finish()]);
-        let data = SkinData { tile: i.tile, normal_strength: i.normal_strength, glow: i.glow, pad: 0.0 };
+        let t = i.toon.clone().unwrap_or_default();
+        let ([sr, sg, sb], [lr, lg, lb]) = (t.shade, t.line);
+        let data = SkinData {
+            tile: i.tile,
+            normal_strength: i.normal_strength,
+            glow: i.glow,
+            kind: t.kind as u32 as f32,
+            shade: [sr, sg, sb, t.edge],
+            line: [lr, lg, lb, t.line_width.max(0.0) * 0.001],
+            shine: [t.shine, t.shine_place, t.soft.max(0.002), t.rim],
+            faces: [t.faces.len() as f32, 0.0, 0.0, 0.0],
+        };
         let info = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("material"),
             contents: bytemuck::bytes_of(&data),
@@ -2965,7 +3024,7 @@ impl Painter {
         });
         use wgpu::BindingResource::{Sampler, TextureView};
         let group = bind(device, layout, vec![info.as_entire_binding(), TextureView(&color), TextureView(&fine), TextureView(&extra), Sampler(sampler)]);
-        Skin { group, cutout: i.cutout, tile: i.tile, color }
+        Skin { group, cutout: i.cutout, tile: i.tile, toon: i.toon.is_some(), line: i.toon.as_ref().is_some_and(|t| t.line_width > 0.0), color }
     }
 }
 

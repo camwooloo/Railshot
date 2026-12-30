@@ -7,6 +7,8 @@ use crate::scene::{Material, Rgb};
 use glam::{Mat4, Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};
 
+mod anime;
+mod brush;
 mod city;
 mod nature;
 pub mod people;
@@ -34,7 +36,7 @@ pub struct Block {
 }
 
 pub fn all() -> impl Iterator<Item = &'static Block> {
-    [village::BLOCKS, nature::BLOCKS, city::BLOCKS, people::BLOCKS, places::BLOCKS].into_iter().flatten()
+    [village::BLOCKS, nature::BLOCKS, city::BLOCKS, people::BLOCKS, places::BLOCKS, anime::BLOCKS].into_iter().flatten()
 }
 pub fn find(name: &str) -> Option<&'static Block> {
     all().find(|b| b.name == name)
@@ -55,6 +57,9 @@ pub fn make(name: &str) -> Result<Model, String> {
     let seed = block.name.bytes().fold(variant.wrapping_mul(0x9e37_79b9), |h, c| (h ^ c as u32).wrapping_mul(0x0100_0193));
     let mut m = Maker::new(seed, variant);
     (block.make)(&mut m);
+    if let Some(model) = m.whole {
+        return Ok(model);
+    }
     let count = m.tris.len();
     let info = PartInfo { name: block.name.into(), material: String::new(), surface: Material::Plain, color: None, triangles: count };
     let mut model = Model::build(m.tris, vec![info])?;
@@ -72,11 +77,13 @@ pub struct Maker {
     part: u32,
     grain: Vec3,
     base: (Material, Rgb),
+    /// For blocks that are made in another way than from solids.
+    whole: Option<Model>,
 }
 
 impl Maker {
     fn new(seed: u32, variant: u32) -> Self {
-        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])) }
+        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])), whole: None }
     }
 
     // Chance

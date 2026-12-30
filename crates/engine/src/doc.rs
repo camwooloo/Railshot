@@ -476,8 +476,8 @@ impl Doc {
 
     // Drawing. While playing, the scene is the game's own copy, which scripts can change.
 
-    /// `figures` are the poses of what is moving. Everything else with bones stands still. All of them are added to `shown`.
-    pub fn items(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>, figures: &HashMap<u32, Figure>, shown: &mut Vec<Figure>) -> Vec<DrawItem> {
+    /// `figures` are the poses and faces of what is moving. Everything else with bones stands still. All of them are added to `shown`.
+    pub fn items(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>, figures: &HashMap<u32, (Figure, u8)>, shown: &mut Vec<Figure>) -> Vec<DrawItem> {
         // Looked up for every object many times a second, so not by going through the list each time.
         let models: HashMap<&str, usize> = self.library.models.iter().enumerate().map(|(i, m)| (m.0.as_str(), i)).collect();
         objects
@@ -491,7 +491,7 @@ impl Doc {
                 let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
                 let rig = mesh.checked_sub(DRAWN.len()).and_then(|m| self.library.models[m].1.rig.as_ref()).filter(|r| !r.clips.is_empty());
                 let pose = rig.map(|r| {
-                    shown.push(figures.get(&o.id).cloned().unwrap_or_else(|| r.still(o.animation.as_deref())));
+                    shown.push(figures.get(&o.id).map(|f| f.0.clone()).unwrap_or_else(|| r.still(o.animation.as_deref())));
                     shown.len() - 1
                 });
                 Some(DrawItem {
@@ -502,7 +502,8 @@ impl Doc {
                     pos,
                     rot,
                     scale: o.scale(),
-                    glow: if o.shape == Shape::Model || matches!(o.material, Material::EmberBasalt | Material::Glowing) { o.glow } else { 0.0 },
+                    // Figures don't glow. They have a face instead.
+                    glow: if rig.is_some() { figures.get(&o.id).map_or(0.0, |f| f.1 as f32) } else if o.shape == Shape::Model || matches!(o.material, Material::EmberBasalt | Material::Glowing) { o.glow } else { 0.0 },
                     element: self.style.element(&o.element).unwrap_or(0),
                     tint: o.tint,
                     seed: o.id,

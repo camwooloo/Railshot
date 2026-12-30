@@ -442,7 +442,8 @@ impl World {
     }
 
     /// Let everything with bones go on. `player` is how fast the player goes, and whether they stand on something.
-    pub fn animate(&mut self, player: (Vec3, bool)) {
+    /// `stand` is where the figure of the player is.
+    pub fn animate(&mut self, player: (Vec3, bool), stand: (Vec3, Quat)) {
         let body = self.scene.player.body;
         for (t, o) in self.things.iter_mut().zip(&self.scene.objects) {
             let Some(m) = t.mover.as_deref_mut().filter(|_| o.visible) else { continue };
@@ -450,15 +451,16 @@ impl World {
             let speed = Vec3::new(by.x, 0.0, by.z).length();
             m.pace += (speed - m.pace) * 0.12;
             let air = (body == Some(o.id) && !player.1).then_some(by.y);
-            let going = Going { speed: m.pace, air, scale: o.scale().y / m.rig.height.max(0.01) };
+            let going = Going { speed: m.pace, air, scale: o.scale().y / m.rig.height.max(0.01), at: t.new.0, turn: t.new.1, seed: o.id };
+            let going = if body == Some(o.id) { Going { at: stand.0, turn: stand.1, ..going } } else { going };
             self.moving |= m.motion.step(&m.rig, o.animation.as_deref(), going);
         }
     }
 
     /// Where the bones of everything visible are. `t` goes from the last step (0) to this one (1).
-    pub fn figures(&self, t: f32) -> HashMap<u32, Figure> {
+    pub fn figures(&self, t: f32) -> HashMap<u32, (Figure, u8)> {
         let all = self.things.iter().zip(&self.scene.objects).filter(|(_, o)| o.visible);
-        all.filter_map(|(a, o)| Some((o.id, a.mover.as_ref()?))).map(|(id, m)| (id, m.rig.figure(&m.motion.pose(&m.rig, t)))).collect()
+        all.filter_map(|(a, o)| Some((o.id, a.mover.as_ref()?))).map(|(id, m)| (id, (m.rig.figure(&m.motion.pose(&m.rig, t)), m.motion.shown_face()))).collect()
     }
 
     pub fn play(&mut self, sound: Sound) {

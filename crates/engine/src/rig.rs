@@ -59,6 +59,30 @@ pub struct Bone {
     pub parent: Option<u16>,
 }
 
+/// Bones in a row that swing by themselves, such as a lock of hair or the end of a scarf.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Spring {
+    pub bones: Vec<u16>,
+    /// Where the last bone ends, seen from its start.
+    pub tip: [f32; 3],
+    /// How strongly it is pulled back to where the animation has it, and how quickly it comes to rest.
+    pub stiff: f32,
+    pub drag: f32,
+    /// Metres a second, each second.
+    pub gravity: f32,
+    pub wind: f32,
+    /// How thick it is, to stay outside of the body.
+    pub radius: f32,
+}
+
+/// A part of the body that swinging things don't go through.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Ball {
+    pub bone: u16,
+    pub at: [f32; 3],
+    pub radius: f32,
+}
+
 /// How four joints share a corner of the mesh.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
@@ -105,6 +129,8 @@ pub struct Raw {
     pub clips: Vec<Clip>,
     /// Its shape hangs on bones, so animations from other files can move it too.
     pub skin: bool,
+    pub springs: Vec<Spring>,
+    pub balls: Vec<Ball>,
 }
 
 impl Raw {
@@ -155,6 +181,8 @@ pub struct Rig {
     pub reach: Vec3,
     /// Metres from its lowest to its highest point at rest.
     pub height: f32,
+    springs: Vec<Spring>,
+    balls: Vec<Ball>,
 }
 
 /// Where each joint has moved the shape, as the rows of a matrix. For the graphics card.
@@ -169,6 +197,10 @@ pub struct Head {
     reach: [f32; 3],
     height: f32,
     shares: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    springs: Vec<Spring>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    balls: Vec<Ball>,
 }
 
 impl Rig {
@@ -176,7 +208,7 @@ impl Rig {
     pub fn new(raw: Raw, base: Mat4, shares: Vec<Share>) -> Self {
         let back = base.inverse();
         let joints = raw.joints.iter().map(|(b, m)| (*b, *m * back)).collect();
-        let mut rig = Self { bones: raw.bones, rest: raw.rest, joints, base, shares, clips: vec![], reach: Vec3::splat(0.5), height: 1.0 };
+        let mut rig = Self { bones: raw.bones, rest: raw.rest, joints, base, shares, clips: vec![], reach: Vec3::splat(0.5), height: 1.0, springs: raw.springs, balls: raw.balls };
         for c in raw.clips {
             rig.add(c);
         }
@@ -269,6 +301,10 @@ impl Rig {
                 look(self.frame(c, f));
             }
         }
+        // What swings can point anywhere.
+        let k = self.base.to_scale_rotation_translation().0.x.abs();
+        let long = |s: &Spring| (Vec3::from(s.tip).length() + s.bones[1..].iter().map(|b| self.rest[*b as usize].at.length()).sum::<f32>()) * k;
+        reach += Vec3::splat(self.springs.iter().map(long).fold(0.0, f32::max) * 0.7) / size;
         // A little more, for what lies between the corners and the moments that were looked at.
         self.reach = if reach.is_finite() { reach * 1.05 } else { Vec3::ONE };
     }
@@ -368,6 +404,8 @@ impl Rig {
             reach: self.reach.to_array(),
             height: self.height,
             shares: self.shares.len(),
+            springs: self.springs.clone(),
+            balls: self.balls.clone(),
         }
     }
     pub fn bytes(&self) -> Vec<u8> {
@@ -385,7 +423,9 @@ impl Rig {
             && h.shares == corners
             && h.bones.iter().enumerate().all(|(i, b)| b.parent.is_none_or(|p| (p as usize) < i))
             && h.joints.iter().all(|j| (j.0 as usize) < n)
-            && h.clips.iter().all(|c| c.1 > 0.0 && c.3 >= n && c.3 % n == 0);
+            && h.clips.iter().all(|c| c.1 > 0.0 && c.3 >= n && c.3 % n == 0)
+            && h.springs.iter().all(|s| !s.bones.is_empty() && s.bones.iter().all(|b| (*b as usize) < n))
+            && h.balls.iter().all(|b| (b.bone as usize) < n);
         if !sound {
             return None;
         }
@@ -403,7 +443,7 @@ impl Rig {
         }
         let joints: Vec<_> = h.joints.iter().map(|(b, m)| (*b, Mat4::from_cols_array(m))).collect();
         let fits = rest.is_empty() && shares.iter().all(|s| s.joints.iter().all(|j| (*j as usize) < joints.len()));
-        fits.then_some(Self { bones: h.bones, rest: places, joints, base: Mat4::from_cols_array(&h.base), shares, clips, reach: h.reach.into(), height: h.height })
+        fits.then_some(Self { bones: h.bones, rest: places, joints, base: Mat4::from_cols_array(&h.base), shares, clips, reach: h.reach.into(), height: h.height, springs: h.springs, balls: h.balls })
     }
 }
 
@@ -422,6 +462,88 @@ pub struct Going {
     pub air: Option<f32>,
     /// How large it is, compared with the model.
     pub scale: f32,
+    /// Where its middle is and how it is turned.
+    pub at: Vec3,
+    pub turn: Quat,
+    /// Tells figures apart, so that they don't all blink at once.
+    pub seed: u32,
+}
+
+/// Everything about a figure that swings by itself, in the world.
+#[derive(Clone, Debug, Default)]
+struct Swing {
+    /// For each swinging bone: where it ends now, and a step ago.
+    ends: Vec<(Vec3, Vec3)>,
+    /// The turns of those bones, a step ago and now.
+    turns: Vec<(Quat, Quat)>,
+    last: (Vec3, Quat),
+    time: f32,
+}
+
+impl Swing {
+    fn step(&mut self, rig: &Rig, pose: &[Place], g: &Going) {
+        let to_world = Mat4::from_scale_rotation_translation(Vec3::splat(g.scale), g.turn, g.at);
+        let mut all: Vec<Mat4> = rig.globals(pose).into_iter().map(|m| to_world * m).collect();
+        let first = self.ends.is_empty();
+        self.time += STEP;
+        // After a jump to another place, everything comes along at once.
+        let gone = g.at.distance(self.last.0) > 1.5;
+        let (old_at, old_turn) = if first { (g.at, g.turn) } else { self.last };
+        let round = g.turn * old_turn.inverse();
+        self.last = (g.at, g.turn);
+        let balls: Vec<(Vec3, f32)> = rig.balls.iter().map(|b| {
+            let m = all[b.bone as usize];
+            (m.transform_point3(b.at.into()), b.radius * m.x_axis.truncate().length())
+        }).collect();
+        // A breeze from the side that comes and goes.
+        let t = self.time + g.seed as f32 * 3.1;
+        let breeze = Vec3::new(0.8, 0.12, -0.35) * (0.45 + 0.35 * (t * 0.9).sin() + 0.25 * (t * 2.3 + 1.0).sin());
+        let mut i = 0;
+        for s in &rig.springs {
+            for (k, bone) in s.bones.iter().enumerate() {
+                let (bone, local) = (*bone as usize, &pose[*bone as usize]);
+                let above = rig.bones[bone].parent.map_or(to_world, |p| all[p as usize]);
+                let own = above * local.matrix();
+                let next: Vec3 = s.bones.get(k + 1).map_or(s.tip.into(), |b| pose[*b as usize].at);
+                let head = own.w_axis.truncate();
+                let aim = own.transform_point3(next);
+                let long = aim.distance(head).max(1e-5);
+                if first {
+                    self.ends.push((aim, aim));
+                    self.turns.push((local.turned(), local.turned()));
+                }
+                let (now, before) = &mut self.ends[i];
+                if gone {
+                    for p in [&mut *now, &mut *before] {
+                        *p = g.at + round * (*p - old_at);
+                    }
+                }
+                // Most of the air goes along with the body, or hair would stand straight back while running.
+                let along = (g.at + round * (*now - old_at) - *now) * if gone { 0.0 } else { 0.7 };
+                let gust = breeze * s.wind * (1.0 + 0.6 * (t * 3.1 + i as f32 * 0.7).sin());
+                let pull = (aim - *now) * s.stiff - Vec3::Y * s.gravity + gust;
+                let mut p = *now + along + (*now - *before - along) * (1.0 - s.drag * STEP) + pull * STEP * STEP;
+                p = head + (p - head).normalize_or(aim - head) * long;
+                for (at, r) in &balls {
+                    let r = r + s.radius * g.scale;
+                    // What lies inside at rest has to be allowed to stay there.
+                    let r = r.min(aim.distance(*at));
+                    let d = p - *at;
+                    if d.length_squared() < r * r {
+                        p = *at + d.normalize_or(Vec3::Y) * r;
+                        p = head + (p - head).normalize_or(aim - head) * long;
+                    }
+                }
+                (*before, *now) = (*now, p);
+                let turn = Quat::from_rotation_arc((aim - head) / long, (p - head) / long);
+                let own_turn = own.to_scale_rotation_translation().1;
+                let local_turn = (above.to_scale_rotation_translation().1.inverse() * turn * own_turn).normalize();
+                self.turns[i] = (self.turns[i].1, local_turn);
+                all[bone] = above * Place { turn: local_turn.to_array(), ..*local }.matrix();
+                i += 1;
+            }
+        }
+    }
 }
 
 /// What one figure is playing.
@@ -439,12 +561,34 @@ pub struct Motion {
     from: Option<Vec<Place>>,
     fade: f32,
     started: bool,
+    swing: Swing,
+    /// Which of the faces in its picture a script wants.
+    pub face: Option<u8>,
+    seed: u32,
+    /// Seconds since it was made.
+    age: f32,
 }
 
 impl Motion {
+    /// Which face to show: the one that a script wants, or an open one that blinks now and then.
+    pub fn shown_face(&self) -> u8 {
+        self.face.unwrap_or_else(|| {
+            let t = self.age + (self.seed % 97) as f32 * 0.71;
+            let (turn, t) = ((t / 3.4) as u32, t % 3.4);
+            // Sometimes twice in a row.
+            let t = if turn % 4 == 1 && t > 0.26 { t - 0.26 } else { t };
+            match t {
+                t if t < 0.035 => 1,
+                t if t < 0.115 => 2,
+                t if t < 0.165 => 1,
+                _ => 0,
+            }
+        })
+    }
+
     fn start(&mut self, rig: &Rig, clip: Option<usize>) {
         if self.started {
-            self.from = Some(self.pose(rig, 1.0));
+            self.from = Some(self.plain(rig, 1.0));
             self.fade = 0.0;
         }
         (self.clip, self.time, self.rate, self.loops) = (clip, 0.0, 1.0, true);
@@ -468,6 +612,17 @@ impl Motion {
 
     /// One step of the game. Returns whether anything moves.
     pub fn step(&mut self, rig: &Rig, wanted: Option<&str>, going: Going) -> bool {
+        self.seed = going.seed;
+        self.age += STEP;
+        let moves = self.go_on(rig, wanted, going);
+        if rig.springs.is_empty() {
+            return moves;
+        }
+        let pose = self.plain(rig, 1.0);
+        self.swing.step(rig, &pose, &going);
+        true
+    }
+    fn go_on(&mut self, rig: &Rig, wanted: Option<&str>, going: Going) -> bool {
         let over = self.clip.is_none_or(|c| self.time >= rig.clips[c].seconds);
         if !self.once || over && !self.stay {
             let (clip, rate) = match wanted {
@@ -527,6 +682,14 @@ impl Motion {
 
     /// Where the bones are. `t` goes from the last step (0) to this one (1).
     pub fn pose(&self, rig: &Rig, t: f32) -> Vec<Place> {
+        let mut pose = self.plain(rig, t);
+        for (bone, (a, b)) in rig.springs.iter().flat_map(|s| &s.bones).zip(&self.swing.turns) {
+            pose[*bone as usize].turn = a.lerp(*b, t).to_array();
+        }
+        pose
+    }
+    /// The same without anything that swings by itself.
+    fn plain(&self, rig: &Rig, t: f32) -> Vec<Place> {
         let late = (1.0 - t) * STEP;
         let now = self.clip.map_or_else(|| rig.rest.clone(), |c| {
             let seconds = rig.clips[c].seconds;
@@ -565,7 +728,7 @@ pub mod tests {
             clip("Rig|Run", 1.0, &|t| [Place::new(Vec3::Z * 6.0 * t, Quat::IDENTITY, Vec3::ONE), up(1.0)]),
             clip("Rig|Attack", 0.5, &|t| [up(t), up(1.0)]),
         ];
-        let mut raw = Raw { bones, rest, joints: vec![], clips, skin: true };
+        let mut raw = Raw { bones, rest, joints: vec![], clips, skin: true, ..Default::default() };
         raw.joints = raw.globals().iter().enumerate().map(|(i, m)| (i as u16, m.inverse())).collect();
         raw.tidy("pole");
         raw
@@ -617,7 +780,7 @@ pub mod tests {
     fn movement_decides_what_plays() {
         let r = rig();
         let mut m = Motion::default();
-        let go = |speed| Going { speed, air: None, scale: 1.0 };
+        let go = |speed| Going { speed, scale: 1.0, ..Default::default() };
         for (speed, name) in [(0.0, "Idle"), (2.0, "Walk"), (6.0, "Run"), (0.0, "Idle")] {
             for _ in 0..60 {
                 assert!(m.step(&r, None, go(speed)));
@@ -641,10 +804,44 @@ pub mod tests {
     }
 
     #[test]
+    fn hair_swings_and_comes_to_rest() {
+        let mut raw = pole();
+        raw.clips.truncate(1);
+        raw.springs = vec![Spring { bones: vec![1], tip: [0.0, 0.0, 0.5], stiff: 60.0, drag: 6.0, gravity: 0.0, wind: 0.0, radius: 0.0 }];
+        let r = Rig::new(raw, Mat4::IDENTITY, vec![]);
+        let mut m = Motion::default();
+        let tip = |m: &Motion, at: Vec3| at + globals(&r.bones, &m.pose(&r, 1.0))[1].transform_point3(Vec3::Z * 0.5);
+        let mut at = Vec3::ZERO;
+        let mut go = |m: &mut Motion, by: f32| {
+            at.x += by * STEP;
+            m.step(&r, Some("none"), Going { scale: 1.0, at, ..Default::default() });
+            at
+        };
+        for _ in 0..240 {
+            let at = go(&mut m, 0.0);
+            assert!(tip(&m, at).distance(at + Vec3::new(0.0, 1.0, 0.5)) < 1e-3);
+        }
+        // It stays behind when the body starts, keeps its length, and is back soon after a stop.
+        let mut at = Vec3::ZERO;
+        for _ in 0..30 {
+            at = go(&mut m, 3.0);
+        }
+        let p = tip(&m, at);
+        assert!(p.x < at.x - 0.05 && (p.distance(at + Vec3::Y) - 0.5).abs() < 1e-3, "{p}");
+        for _ in 0..360 {
+            at = go(&mut m, 0.0);
+        }
+        assert!(tip(&m, at).distance(at + Vec3::new(0.0, 1.0, 0.5)) < 0.01);
+        // Set down far away, it does not fly there.
+        at = go(&mut m, 5000.0);
+        assert!(tip(&m, at).distance(at + Vec3::new(0.0, 1.0, 0.5)) < 0.05);
+    }
+
+    #[test]
     fn changes_are_smooth() {
         let r = rig();
         let mut m = Motion::default();
-        let go = |speed| Going { speed, air: None, scale: 1.0 };
+        let go = |speed| Going { speed, scale: 1.0, ..Default::default() };
         let tip = |m: &Motion, t: f32| r.moved(&r.figure(&m.pose(&r, t)), 1, Vec3::new(0.0, 2.0, 0.0));
         let mut last = None;
         for i in 0..400 {
