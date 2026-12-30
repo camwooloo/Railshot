@@ -317,9 +317,9 @@ pub fn built_in() -> Vec<Style> {
             shadow_tint: Rgb::hex(0xe4e6fa), highlight_tint: Rgb::hex(0xfffaf4), vignette: 0.25, ..drawn.clone()
         }),
         style("crimson-hall", "Dark fantasy by candlelight, drawn by anime artists: a great dark hall in red mist, pale figures that stand out, a soft glow and drifting sparks. For bosses and rituals, with the blocks of the theme dark-hall", Environment {
-            texture_detail: 0.55, pattern: 0.0, weathering: 0.22, wetness: 0.10, light_bands: 0.0, reflections: 0.7, occlusion: 1.4, bounce: 1.3, rim_light: 0.35,
+            texture_detail: 0.30, pattern: 0.0, weathering: 0.12, wetness: 0.10, light_bands: 0.0, reflections: 0.7, occlusion: 1.4, bounce: 1.3, rim_light: 0.35,
             sky_strength: 0.36, sky_top: Rgb::hex(0x57464c), sky_horizon: Rgb::hex(0x8a4a50), sky_ground: Rgb::hex(0x54484c), sun_strength: 3.2, sun_color: Rgb::hex(0xffece4), sun_height: 48.0, sun_softness: 1.2,
-            clouds: 0.5, haze: 3.5, mist: Rgb::hex(0x6e2c34), mist_density: 0.009, shafts: 0.5, saturation: 1.0, contrast: 1.16, exposure: 1.02, bloom: 0.36, embers: 0.35,
+            clouds: 0.5, haze: 3.5, mist: Rgb::hex(0x6e2c34), mist_density: 0.009, shafts: 0.5, saturation: 1.0, contrast: 1.16, exposure: 1.0, bloom: 0.46, embers: 0.35,
             shadow_tint: Rgb::hex(0xfaf0f6), highlight_tint: Rgb::hex(0xfff8f6), vignette: 0.45, ..drawn.clone()
         }),
         style("comic-ink", "Black ink on paper: thick lines, hard shadows and few colours. For graphic novels", Environment {

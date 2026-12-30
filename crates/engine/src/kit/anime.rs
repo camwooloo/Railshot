@@ -660,7 +660,7 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
                 let thin = layer == 3;
                 let k = if short { 0.35 } else { 1.0 };
                 let end = low + k * if thin { 0.05 + 0.40 * luck(s + 31) } else { 0.16 * luck(s + 31) + layer as f32 * 0.20 };
-                let sway = (luck(s + 5) - 0.5) * 0.06 * k;
+                let sway = (luck(s + 5) - 0.5) * 0.13 * k;
                 let path = fall(turn, end, 0.004 + layer as f32 * 0.010, sway, k * if thin { 0.14 * luck(s + 6) } else { 0.05 * luck(s + 6) } + if short { 0.03 } else { 0.0 });
                 hung(d, [if thin { 1.0 } else { 0.13 }, [1.0, 0.80, 0.62, 0.95][layer]], format!("HairBack{layer}{i}_"), path, 4, loose, [wide * (0.85 + 0.30 * luck(s + 7)), if thin { 0.008 } else { 0.022 }, 0.34, 0.0], s);
             }
@@ -694,7 +694,7 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
     // Over the ears, and long ones beside the face.
     let side_low = if short { 1.40 } else { 1.13 - (look.length - 0.5) * 0.30 };
     for s in [-1.0, 1.0f32] {
-        for (k, turn, end, wide, flick) in [(0, 100.0, 1.33, 0.080, 0.045), (1, 77.0, side_low - 0.03 * s, 0.066, 0.030), (2, 68.0, side_low + 0.12, 0.020, 0.050), (3, 62.0, 1.392, 0.020, 0.012)] {
+        for (k, turn, end, wide, flick) in [(0, 100.0, 1.33, 0.080, 0.045), (1, 77.0, side_low - 0.03 * s, 0.084, 0.030), (2, 68.0, side_low + 0.12, 0.032, 0.050), (3, 62.0, 1.392, 0.020, 0.012)] {
             if tail && k == 0 { continue; }
             let seed = next();
             let p = scalp(s * turn, -4.0, 0.013);
@@ -707,7 +707,8 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
                 // Long ones fall over the collar and lie on the chest, not in the shoulder.
                 let over = if k == 1 || k == 2 { smooth(1.45, 1.35, y) } else { 0.0 };
                 let free = vec3(p.x + s * out, y, p.z + 0.024 * (t * PI * 1.3).sin() + 0.012 * t);
-                path.push(free.lerp(vec3(s * (0.098 + 0.010 * (t * 5.0).sin()), y, 0.122 - 0.10 * (1.33 - y).max(0.0) + 0.10 * (1.20 - y).max(0.0)), over));
+                let curl = 0.020 * (t * PI * 2.1 + if s < 0.0 { 0.5 } else { 0.0 }).sin() * t;
+                path.push(free.lerp(vec3(s * (0.098 + 0.010 * (t * 5.0).sin()) + curl, y, 0.122 - 0.10 * (1.33 - y).max(0.0) + 0.10 * (1.20 - y).max(0.0)), over));
             }
             hung(d, if k < 2 { [0.10, 0.62 + 0.26 * k as f32] } else { [1.0, 0.6] }, format!("HairSide{}{k}_", if s < 0.0 { 'R' } else { 'L' }), path, 3, [40.0, 4.5, 0.8, 0.7, 0.012], [wide, 0.013, 0.28, 0.0], seed);
         }
@@ -1038,9 +1039,12 @@ fn crown(d: &mut Doll, look: &Look, head: u16) {
     let on = |turn: f32, up: f32, more: f32| scalp(turn, up, 0.007 + 0.028 * smooth(24.0, 78.0, turn.abs()) + 0.013 * smooth(4.0, 28.0, up) + more);
     let tooth = |x: f32| 1.0 - (x.rem_euclid(1.0) * 2.0 - 1.0).abs();
     let over_eye = |t: f32| if mask { smooth(3.0, 12.0, t) * smooth(66.0, 46.0, t) } else { 0.0 };
-    let low = |t: f32| 5.0 - 13.0 * (1.0 - t.abs() / 9.0).max(0.0) - 5.0 * smooth(40.0, 95.0, t.abs()) - over_eye(t) * (30.0 + 15.0 * tooth(t / 15.0 + 0.2).powi(2));
-    let high = |t: f32| 21.0 + 13.0 * (1.0 - t.abs() / 11.0).max(0.0) + 9.0 * tooth(t / 17.0 + 0.5).powi(3) + 5.0 * smooth(30.0, 80.0, t.abs());
+    // The mask is one large shape: it frames her right eye from above, and reaches down between the eyes.
+    let frame = |t: f32| if mask { 11.0 * smooth(70.0, 20.0, t.abs()) + 17.0 * (1.0 - (t - 1.0).abs() / 13.0).max(0.0) } else { 0.0 };
+    let low = |t: f32| 5.0 - frame(t) - 13.0 * (1.0 - t.abs() / 9.0).max(0.0) - 5.0 * smooth(40.0, 95.0, t.abs()) - over_eye(t) * (30.0 + 15.0 * tooth(t / 15.0 + 0.2).powi(2));
+    let high = |t: f32| if mask { 17.0 * smooth(75.0, 10.0, t.abs()) } else { 0.0 } + 21.0 + 13.0 * (1.0 - t.abs() / 11.0).max(0.0) + 9.0 * tooth(t / 17.0 + 0.5).powi(3) + 5.0 * smooth(30.0, 80.0, t.abs());
     const WIDE: f32 = 104.0;
+    let from = d.pieces[STEEL].uv.len();
     for back in [false, true] {
         d.net(STEEL, 120, 10, false, |i, j| {
             let u = i as f32 / 120.0;
@@ -1054,7 +1058,10 @@ fn crown(d: &mut Doll, look: &Look, head: u16) {
             Knot { at: on(t, up, if back { -0.0025 } else { ridge }), uv: vec2(u * 2.0, v * 0.5), who: whole.to_vec() }
         }, |n, _| n);
     }
-    for edge in [&low as &dyn Fn(f32) -> f32, &high] {
+    if mask {
+        d.move_picture(STEEL, from, plain);
+    }
+    for edge in [&low as &dyn Fn(f32) -> f32, &high].into_iter().take(if mask { 0 } else { 2 }) {
         let line: Vec<Vec3> = (0..=90).map(|i| { let t = (i as f32 / 45.0 - 1.0) * WIDE * 0.80; on(t, edge(t), 0.0) }).collect();
         d.cord(GOLD, &line, 0.0010, move |_| whole.to_vec());
     }
@@ -1064,6 +1071,8 @@ fn crown(d: &mut Doll, look: &Look, head: u16) {
             (62.0, 22.0, 0.250, vec3(0.56, 0.86, -0.10), vec3(-0.050, 0.030, -0.020), 0.0165), (78.0, 16.0, 0.170, vec3(0.84, 0.52, -0.22), vec3(0.010, 0.055, -0.020), 0.0125),
             (44.0, 27.0, 0.120, vec3(0.30, 0.95, 0.04), vec3(-0.016, 0.0, -0.012), 0.0100), (90.0, 6.0, 0.095, vec3(0.94, 0.02, -0.36), vec3(0.0, 0.026, -0.016), 0.0085),
         ] {
+            // Those of the mask are broad blades that grow out of it.
+            let wide = if mask { wide * 1.6 } else { wide };
             let mirror = vec3(s, 1.0, 1.0);
             let (way, bend) = (way.normalize() * mirror, bend * mirror);
             let foot = on(s * turn, up, -0.002) - way * 0.012;
@@ -1769,7 +1778,7 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
         *o = [0.5 + slope.clamp(-0.4, 0.4), 0.5, (0.45 * around(p.x, 26, 7) + 0.55 * strands(p.x, p.y)).clamp(0.0, 1.0), 1.0 - 0.05 * smooth(0.36, 0.2, strands(p.x, p.y)) - 0.10 * smooth(0.12, 0.0, p.y)];
     });
     let dark = root * root * vec3(0.20, 0.16, 0.24);
-    all.push(paint("Hair", &c, &f, 0.05, Toon { kind: ToonKind::Hair, shade: [0.66, 0.58, 0.74], edge: 0.06, soft: 0.03, line: look.lines.map_or(if root.element_sum() > 1.4 { root * vec3(0.20, 0.15, 0.19) } else { (dark * 0.30).min(Vec3::splat(0.05)) }, |l| hex(l) * 0.5).to_array(), line_width: 0.55, shine: 0.30, shine_place: -0.10, rim: 0.12, real: 0.12, threads: 0.0, faces: vec![] }));
+    all.push(paint("Hair", &c, &f, 0.05, Toon { kind: ToonKind::Hair, shade: [0.66, 0.60, 0.70], edge: 0.24, soft: 0.07, line: look.lines.map_or(if root.element_sum() > 1.4 { root * vec3(0.20, 0.15, 0.19) } else { (dark * 0.30).min(Vec3::splat(0.05)) }, |l| hex(l) * 0.5).to_array(), line_width: 0.55, shine: 0.30, shine_place: -0.10, rim: 0.12, real: 0.12, threads: 0.0, faces: vec![] }));
 
     all.push(paint_coat(look, cloth([0.56, 0.52, 0.74])));
 
@@ -1918,7 +1927,7 @@ fn paint_coat(look: &Look, toon: Toon) -> Surface {
             // Woven scrolls that are only a little lighter than the cloth.
             let row = t * 6.0;
             let near = scroll(vec2(p.x * 13.0 + (row.floor() as i32 & 1) as f32 * 0.5, row.fract()));
-            c = mix(c, base * 1.75 + 0.006, smooth(0.045, 0.020, near) * 0.5 * smooth(0.10, 0.2, t));
+            c = mix(c, base * 1.35, smooth(0.045, 0.020, near) * 0.25 * smooth(0.10, 0.2, t));
             // Creases that a pen would draw, towards the arms and the waist.
             for k in 0..18 {
                 let r = |n: i32| luck(k * 83 + n * 331);
@@ -1928,16 +1937,16 @@ fn paint_coat(look: &Look, toon: Toon) -> Surface {
             }
             c = mix(c, trim, line(front, 0.112, 0.0022) * smooth(0.10, 0.14, t));
             c = mix(c, base * 0.60, line(front, 0.0, 0.0009));
-            // Thorny gold lines that sweep from the stone up to the shoulders and down to the waist.
-            for (at, way, reach) in [(0.46, -1.0, 0.105), (0.50, 1.0, 0.085), (0.42, -1.6, 0.075)] {
+            // One thorny gold line that sweeps from the stone up to the shoulders.
+            for (at, way, reach) in [(0.50, -1.5, 0.108)] {
                 let far = front / reach;
                 let y = at + way * 0.16 * far.powf(1.6) + 0.012 * (far * 9.0).sin();
-                let thorn = 0.0018 * (1.0 - (far * 5.0).fract()) + 0.0006;
+                let thorn = 0.0040 * (1.0 - (far * 3.0).fract()) + 0.0010;
                 c = mix(c, trim, smooth(thorn + 0.001, thorn, (t - y).abs() * 0.25) * smooth(1.0, 0.96, far) * 0.95);
             }
             // Fine quilting between the gold lines, and stitches beside the seams.
             let g = vec2((front * 62.0 + t * 26.0).fract() - 0.5, (front * 62.0 - t * 26.0).fract() - 0.5).abs();
-            c = mix(c, base * 0.62, smooth(0.055, 0.025, g.x.min(g.y)) * smooth(0.120, 0.124, front) * smooth(0.52, 0.56, t) * 0.7);
+            c = mix(c, base * 0.62, smooth(0.055, 0.025, g.x.min(g.y)) * smooth(0.120, 0.124, front) * smooth(0.52, 0.56, t) * 0.25);
             c = mix(c, trim * 0.8, line(front, 0.106, 0.0007) * smooth(0.45, 0.50, ((t * 46.0).fract() - 0.5).abs() + 0.25) * smooth(0.10, 0.14, t));
             c = mix(c, base * 0.70, (line(x, 0.25, 0.0007) + line(x, 0.0, 0.0007) + line(x, 0.12, 0.0007) * smooth(0.3, 0.4, t)).min(1.0) * 0.8);
             // The yoke over the shoulders, with a stitched edge.

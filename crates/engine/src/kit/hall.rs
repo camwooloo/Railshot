@@ -69,7 +69,7 @@ fn floor(m: &mut Maker) {
     m.paint(Stone, 0x2c2830);
     m.lathe_at(Vec3::Y * -0.25, &[(0.0, 0.0), (12.0, 0.0), (12.0, 0.215), (0.0, 0.215)], 72);
     // Rings of stones, with bands between them.
-    for (k, (r0, r1, count)) in [(1.30, 2.55, 9), (3.05, 4.55, 14), (4.57, 6.05, 18), (6.60, 8.10, 22), (8.12, 9.60, 26), (10.10, 11.55, 30)].into_iter().enumerate() {
+    for (k, (r0, r1, count)) in [(1.30, 1.92, 12), (1.93, 2.55, 16), (3.05, 3.80, 22), (3.81, 4.55, 26), (4.57, 5.30, 32), (5.31, 6.05, 36), (6.60, 7.35, 44), (7.36, 8.10, 48), (8.12, 8.86, 54), (8.87, 9.60, 60), (10.10, 10.82, 66), (10.83, 11.55, 72)].into_iter().enumerate() {
         let shift = k as f32 * 0.37;
         for i in 0..count {
             pale(m);
@@ -84,14 +84,14 @@ fn floor(m: &mut Maker) {
         arc(m, [r0, r1], [0.0, TAU], y, 0.02);
     };
     for r in [1.08, 2.60, 6.10, 9.65, 11.60] {
-        band(m, r, r + if r > 11.0 { 0.40 } else { 0.18 }, 0.024, 0x4f4650);
+        band(m, r, r + if r > 11.0 { 0.40 } else { 0.12 }, 0.024, 0x4f4650);
         if r < 11.0 && r > 2.0 { band(m, r + 0.24, r + 0.42, 0.016, 0x3e3741); }
     }
     // Six bands that cross each other like petals, and a star in the middle.
     for i in 0..6 {
         let a = i as f32 / 6.0 * TAU;
         m.at(polar(4.85, a), 0.0, |m| {
-            band(m, 4.40, 4.56, 0.018 + i as f32 * 0.0012, 0x4f4650);
+            band(m, 4.44, 4.52, 0.018 + i as f32 * 0.0012, 0x4f4650);
             band(m, 4.66, 4.71, 0.015 + i as f32 * 0.0012, 0x3e3741);
         });
         m.at(polar(10.82, a), a.to_degrees(), |m| {
