@@ -244,32 +244,41 @@ fn mountain(m: &mut Maker) {
     });
 }
 
-/// Broken rock: flat faces that lean every way and meet in sharp edges.
-fn broken(p: Vec2, seed: i32) -> f32 {
+/// Broken rock: flat faces that lean every way and meet in sharp edges. The second number is how near a joint between two of them is.
+fn broken(p: Vec2, seed: i32) -> (f32, f32) {
     let home = p.floor();
-    let mut best = f32::MIN;
+    let (mut best, mut next) = (f32::MIN, f32::MIN);
     for y in -1..=1 {
         for x in -1..=1 {
             let c = home + vec2(x as f32, y as f32);
             let r = |k: i32| luck((c.x as i32).wrapping_mul(7919) ^ (c.y as i32).wrapping_mul(104_729) ^ (seed + k * 1013));
-            let d = p - c - vec2(0.15 + 0.7 * r(1), 0.15 + 0.7 * r(2));
-            let lean = vec2(r(3) - 0.5, r(4) - 0.65) * 1.1;
-            best = best.max(0.25 + 0.55 * r(5) + d.dot(lean) - d.length_squared() * 0.55);
+            let d = p - c - vec2(0.12 + 0.76 * r(1), 0.12 + 0.76 * r(2));
+            // Most faces lean back a little, as rock does where it has broken away.
+            let lean = vec2(r(3) - 0.5, r(4) - 0.70) * 0.95;
+            let far = (d.x.abs() + d.y.abs() * 0.8).max(d.length());
+            let own = 0.30 + 0.60 * r(5) + d.dot(lean) - far * far * 0.42;
+            if own > best { (next, best) = (best, own) } else { next = next.max(own) }
         }
     }
-    best
+    (best, smooth(0.075, 0.0, best - next))
 }
 
-/// How far a rock face stands out, from 0 to 1. `p.y` runs down.
-fn face(p: Vec2, seed: i32) -> f32 {
-    let bent = p + vec2(cloud(p * 4.0, seed), cloud(p * 4.0 + 40.0, seed + 1)) * 0.05;
-    let large = broken(bent * vec2(3.4, 2.9), seed + 2);
-    let middle = broken(bent * vec2(8.0, 9.5) + 7.0, seed + 3);
-    let small = broken(bent * vec2(21.0, 27.0) + 13.0, seed + 4);
+/// How far a rock face stands out, from 0 to 1, and how deep the joints are. `p.y` runs down.
+fn face(p: Vec2, seed: i32) -> (f32, f32) {
+    let bent = p + vec2(cloud(p * 7.0, seed), cloud(p * 7.0 + 40.0, seed + 1)) * 0.016;
+    let (large, a) = broken(bent * vec2(3.2, 2.3), seed + 2);
+    let (middle, b) = broken(bent * vec2(7.0, 8.0) + 7.0, seed + 3);
+    let (small, c) = broken(bent * vec2(17.0, 23.0) + 13.0, seed + 4);
+    // Where the rock is sound there are only large faces, elsewhere it is shattered.
+    let loose = smooth(0.35, 0.65, cloud(p * 3.1, seed + 8));
     // Thin layers that stick out by chance and end somewhere.
-    let y = bent.y * 13.0 + 1.2 * cloud(bent * vec2(2.0, 1.0), seed + 5);
-    let layer = luck(y.floor() as i32 * 37 + seed) * smooth(0.45, 0.70, cloud(vec2(bent.x * 4.0, y.floor() * 7.7), seed + 6)) * smooth(0.0, 0.10, y.fract()) * smooth(1.0, 0.90, y.fract());
-    (0.02 + 0.52 * large + 0.24 * middle + 0.075 * small + 0.10 * layer + 0.16 * cloud(p * 2.2, seed + 7)).clamp(0.0, 1.2)
+    let y = bent.y * 11.0 + 0.9 * cloud(bent * vec2(1.6, 1.0), seed + 5);
+    let layer = luck(y.floor() as i32 * 37 + seed) * smooth(0.45, 0.60, cloud(vec2(bent.x * 4.0, y.floor() * 7.7), seed + 6)) * smooth(0.0, 0.06, y.fract()) * smooth(1.0, 0.94, y.fract());
+    // Joints open up here and close there.
+    let open = 0.25 + 0.75 * smooth(0.35, 0.70, cloud(p * vec2(6.0, 5.0), seed + 9));
+    let joint = (a * 0.85 * open).max(b * (0.12 + 0.50 * loose) * open).max(c * 0.30 * loose);
+    let high = 0.03 + 0.56 * large + middle * (0.10 + 0.14 * loose) + small * 0.055 * loose + 0.085 * layer + 0.10 * cloud(p * 1.9, seed + 7) - joint * 0.060;
+    (high.clamp(0.0, 1.2), joint)
 }
 
 fn cliff(m: &mut Maker) {
@@ -278,7 +287,7 @@ fn cliff(m: &mut Maker) {
     let key = format!("cliff {kind}");
     let k = &ROCKS[[0, 1, 2, 3][(kind + 3) % 4]];
     let mossy = kind % 4 == 0;
-    let made = field(key.clone(), || Field::new(if cfg!(test) { 48 } else { 1024 }, |p| face(p, seed)));
+    let made = field(key.clone(), || Field::new(if cfg!(test) { 48 } else { 1024 }, |p| face(p, seed).0));
     let size = if cfg!(test) { 32 } else { 2048 };
     let mean = |p: Vec2, w: f32| (made.at(p + Vec2::X * w) + made.at(p - Vec2::X * w) + made.at(p + Vec2::Y * w) + made.at(p - Vec2::Y * w)) * 0.25;
     let picture = once(key, || {
@@ -287,21 +296,22 @@ fn cliff(m: &mut Maker) {
             let crest = ((made.at(p) - mean(p, 0.012)) * 14.0).clamp(-1.0, 1.0);
             let small = cloud(p * 230.0, seed + 31) * 0.6 + cloud(p * 90.0, seed + 32) * 0.4;
             let layer = cloud(vec2(p.x * 1.5, p.y * 22.0 + 1.6 * cloud(p * 5.0, seed + 33)), seed + 34);
-            let mut o = mix(hex(k.dark), hex(k.light), smooth(0.15, 0.90, layer * 0.45 + small * 0.40 + 0.12 + crest * 0.34));
+            let joint = face(p, seed).1;
+            let mut o = mix(hex(k.dark), hex(k.light), smooth(0.10, 0.90, layer * 0.42 + small * 0.26 + 0.24 + crest * 0.42));
             // Water has left dark streaks below every ledge.
             let streak = smooth(0.52, 0.80, cloud(vec2(p.x * 46.0, p.y * 3.0), seed + 35)) * smooth(0.30, 0.70, cloud(p * 4.0, seed + 36));
             o = mix(o, hex(k.stain) * 0.8, streak * 0.55);
-            o *= 1.0 - 0.52 * smooth(0.0, -0.9, crest);
+            o *= (1.0 - 0.45 * smooth(0.0, -0.9, crest)) * (1.0 - 0.48 * joint);
             // What faces up is overgrown.
             let up = smooth(0.006, 0.040, made.at(p + Vec2::Y * 0.010) - made.at(p - Vec2::Y * 0.010));
             let moss = up * smooth(0.30, 0.60, cloud(p * 17.0, seed + 37) + if mossy { 0.35 } else { 0.0 }) + if mossy { smooth(0.58, 0.78, cloud(p * 8.0, seed + 38) * 0.7 + small * 0.3) } else { 0.0 };
             (mix(o, hex(k.foot) * (0.55 + 0.75 * small), moss.min(1.0) * 0.85), 1.0)
         });
-        let f = relief(size, 1.0, 0.90, |p| (made.at(p) - mean(p, 0.012)) * 0.24 + 0.0030 * cloud(p * 120.0, seed + 41) + 0.0018 * cloud(p * 330.0, seed + 42) + 0.0007 * cloud(p * 800.0, seed + 43),
+        let f = relief(size, 1.0, 0.90, |p| (made.at(p) - mean(p, 0.012)) * 0.26 + 0.0009 * cloud(p * 120.0, seed + 41) + 0.0007 * cloud(p * 330.0, seed + 42) + 0.0004 * cloud(p * 800.0, seed + 43),
             |p| 1.0 - 0.75 * smooth(0.0, 0.07, mean(p, 0.016) - made.at(p)));
         finish("Cliff", c, f)
     });
-    let (across, down) = if cfg!(test) { (12, 10) } else { (110, 84) };
+    let (across, down) = if cfg!(test) { (12, 10) } else { (150, 114) };
     // It leans back, and its sides and its top run into the ground behind it.
     sheet(m, picture, across, down, |p| {
         let q = p.x * 2.0 - 1.0;
