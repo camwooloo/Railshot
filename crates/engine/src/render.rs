@@ -42,6 +42,8 @@ const SUN_MAPS: usize = 3;
 const SUN_EVERY: [f32; SUN_MAPS] = [0.0, 1.0 / 60.0, 1.0 / 30.0];
 /// Half the width in metres of the two sharper maps around the camera.
 const SUN_NEAR: [f32; 2] = [9.0, 36.0];
+/// Looking at one thing for a probe takes about as long as drawing this many triangles.
+const PROBE_LOOK: usize = 50;
 const BLOOM_LEVELS: usize = 5;
 pub const MAX_LIGHTS: usize = 32;
 /// The space around all lamps is cut into this many cells. Each cell knows which lamps reach it.
@@ -711,6 +713,8 @@ pub struct Renderer {
     /// Numbers of things: first all of them, then what each view of this frame can see.
     order: wgpu::Buffer,
     order_capacity: usize,
+    /// What the probes see.
+    probe_order: wgpu::Buffer,
     /// Things that are drawn together, as places in `placed`.
     groups: Vec<Range<u32>>,
     /// For each group, where its piece of the shape is, and how far the simpler versions of it are off.
@@ -1152,6 +1156,7 @@ impl Renderer {
         let post_buffer = uniform("post", size_of::<PostData>() as u64);
         let eyes = uniform("eyes", (FIRST_PROBE_EYE + crate::surround::EYES) as u64 * EYE_STRIDE);
         let order = Self::order_buffer(&device, 1024);
+        let probe_order = Self::order_buffer(&device, 1024);
         let instance_capacity = 256;
         let instances = Self::instance_buffer(&device, instance_capacity);
         let old_instances = Self::instance_buffer(&device, instance_capacity);
@@ -1420,7 +1425,7 @@ impl Renderer {
             surface, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options,
             still_meshes: meshes.len(), figures: None, shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, levels, solid: blocks, hidden: Hidden::default(), loose: vec![], figures_seen: vec![], pieces: vec![], skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
             old_instances, placed: vec![], moved: false,
-            order, order_capacity: 1024, groups: vec![], seen: vec![], balls: vec![],
+            order, order_capacity: 1024, probe_order, groups: vec![], seen: vec![], balls: vec![],
             reach, keys: vec![], sorted: vec![], changed: vec![], move_pipelines, upscale_layout, upscale_buffer, upscale_pipeline, lines_pipeline, far_pipeline, far_group, dlss: None, dlss_coming: None, complete: false, brightness, fresh: true,
             last_eye: Vec3::ZERO,
             frame_buffer, eyes, frame_layout, frame_group, near_lights, material_layout, material_views, material_group, surface_sampler, compare, linear,
@@ -2098,51 +2103,59 @@ impl Renderer {
         }
     }
 
+    /// A few simple things are drawn faster than looked at.
+    fn busy(&self) -> bool {
+        self.triangles > 100_000 || self.placed.len() > 300
+    }
+
+    /// Add what can be seen to `list`, which has its place in the buffer at `start`. Every level of each group comes back.
+    fn look(&self, v: &Volume, hidden: Option<&Hidden>, start: u32, list: &mut Vec<u32>) -> Vec<Range<u32>> {
+        let mut simpler: [Vec<u32>; LEVELS - 1] = Default::default();
+        let mut out = Vec::with_capacity(self.groups.len() * LEVELS);
+        for (g, (place, off)) in self.groups.iter().zip(&self.pieces) {
+            let mut from = list.len() as u32;
+            for i in g.clone().filter(|i| v.sees(self.balls[*i as usize])) {
+                let p = &self.placed[i as usize];
+                let scale = Vec3::from_slice(&p.gpu.scale_glow);
+                let mut ball = self.balls[i as usize];
+                if let Some((middle, half)) = place {
+                    let middle = Vec3::from_slice(&p.gpu.pos) + Quat::from_array(p.gpu.rot) * (*middle * scale);
+                    ball = middle.extend((*half * scale).length() * 1.01 + 0.01);
+                    if !v.sees(ball) {
+                        continue;
+                    }
+                }
+                if hidden.is_some_and(|h| h.hides(&p.gpu, place.unwrap_or((Vec3::ZERO, self.reach[p.mesh])))) {
+                    continue;
+                }
+                let level = if off[0] == f32::INFINITY { 0 } else { levels::pick(off, v.allowed(ball) / scale.abs().max_element().max(1e-6)) };
+                if level == 0 { list.push(i) } else { simpler[level - 1].push(i) }
+            }
+            out.push(start + from..start + list.len() as u32);
+            for s in &mut simpler {
+                from = list.len() as u32;
+                list.append(s);
+                out.push(start + from..start + list.len() as u32);
+            }
+        }
+        out
+    }
+
     /// Write down what the camera and every shadow map to draw can see. The lists of the shadow maps come back.
     fn look_around(&mut self, view: &View, m: &Mat4) -> Vec<Vec<Range<u32>>> {
         let start = self.placed.len() as u32;
         let mut list = Vec::with_capacity(self.placed.len() * 2);
-        let mut simpler: [Vec<u32>; LEVELS - 1] = Default::default();
-        // A few simple things are drawn faster than looked at.
-        let busy = self.triangles > 100_000 || self.placed.len() > 300;
+        let busy = self.busy();
         if busy {
             self.hidden.look(m, view.eye);
         }
-        let mut look = |v: &Volume, hidden: Option<&Hidden>| -> Vec<Range<u32>> {
-            let mut out = Vec::with_capacity(self.groups.len() * LEVELS);
-            for (g, (place, off)) in self.groups.iter().zip(&self.pieces) {
-                let mut from = list.len() as u32;
-                for i in g.clone().filter(|i| v.sees(self.balls[*i as usize])) {
-                    let p = &self.placed[i as usize];
-                    let scale = Vec3::from_slice(&p.gpu.scale_glow);
-                    let mut ball = self.balls[i as usize];
-                    if let Some((middle, half)) = place {
-                        let middle = Vec3::from_slice(&p.gpu.pos) + Quat::from_array(p.gpu.rot) * (*middle * scale);
-                        ball = middle.extend((*half * scale).length() * 1.01 + 0.01);
-                        if !v.sees(ball) { continue; }
-                    }
-                    if hidden.is_some_and(|h| h.hides(&p.gpu, place.unwrap_or((Vec3::ZERO, self.reach[p.mesh])))) {
-                        continue;
-                    }
-                    let level = if off[0] == f32::INFINITY { 0 } else { levels::pick(off, v.allowed(ball) / scale.abs().max_element().max(1e-6)) };
-                    if level == 0 { list.push(i) } else { simpler[level - 1].push(i) }
-                }
-                out.push(start + from..start + list.len() as u32);
-                for s in &mut simpler {
-                    from = list.len() as u32;
-                    list.append(s);
-                    out.push(start + from..start + list.len() as u32);
-                }
-            }
-            out
-        };
         // Things under about half a pixel wide can't be made out.
         let pixel = (view.fov * 0.5).tan() / self.targets.drawn.1 as f32;
         // `pixel` is half of one. More than one is hard to see on small things, and the lowest quality takes a little more.
         let off = pixel * if self.options.quality == Quality::Low { 3.0 } else { 1.5 };
-        let seen = look(&Volume::new(&m.to_cols_array_2d(), view.eye, (0.0, pixel * 0.5), (0.0, off)), busy.then_some(&self.hidden));
+        let seen = self.look(&Volume::new(&m.to_cols_array_2d(), view.eye, (0.0, pixel * 0.5), (0.0, off)), busy.then_some(&self.hidden), start, &mut list);
         let texels = self.options.quality.shadow_size();
-        let shadows = self.shadows.iter().map(|s| if s.dirty { look(&s.volume(texels), None) } else { vec![] }).collect();
+        let shadows = self.shadows.iter().map(|s| if s.dirty { self.look(&s.volume(texels), None, start, &mut list) } else { vec![] }).collect();
         self.seen = seen;
         self.figures_seen.clear();
         self.figures_seen.resize(self.meshes.len() - self.still_meshes, false);
@@ -2673,14 +2686,35 @@ impl Renderer {
     }
 
     fn renew_surround(&mut self, encoder: &mut wgpu::CommandEncoder, time: f32) {
-        let draws = Draws { vertices: &self.shapes.corners, indices: &self.shapes.order, skins: &self.skins, no_skin: &self.no_skin, batches: &self.batches, order: &self.order, seen: &self.groups, leveled: false, minor: false, before: None };
-        let triangles = self.batches.iter().filter(|b| !b.minor).map(|b| self.groups[b.group].len() * b.range.len() / 3).sum();
+        let busy = self.busy();
+        let all: usize = self.batches.iter().filter(|b| !b.minor).map(|b| self.groups[b.group].len() * b.range.len() / 3).sum();
+        let (mut list, mut seen) = (vec![], vec![]);
+        let eyes = self.surround.plan(time, |eyes, pixels| {
+            if !busy {
+                return all * 6;
+            }
+            // Many small things together matter for light, so only the very smallest are left out.
+            let pixel = 1.0 / pixels as f32;
+            let mut work = self.placed.len() * PROBE_LOOK;
+            for e in eyes {
+                let v = Volume::new(&e.view_proj, Vec3::from_slice(&e.at), (0.0, (pixel * 0.5).min(0.01)), (0.0, pixel.min(0.06)));
+                let ranges = self.look(&v, None, 0, &mut list);
+                work += self.batches.iter().filter(|b| !b.minor).flat_map(|b| b.levels.iter().zip(&ranges[b.group * LEVELS..])).map(|(l, r)| l.len() / 3 * r.len()).sum::<usize>();
+                seen.push(ranges);
+            }
+            work
+        });
+        if list.len() * 4 > self.probe_order.size() as usize {
+            self.probe_order = Self::order_buffer(&self.device, list.len().next_power_of_two());
+        }
+        self.queue.write_buffer(&self.probe_order, 0, bytemuck::cast_slice(&list));
+        let draws = Draws { vertices: &self.shapes.corners, indices: &self.shapes.order, skins: &self.skins, no_skin: &self.no_skin, batches: &self.batches, order: if busy { &self.probe_order } else { &self.order }, seen: &self.groups, leveled: busy, minor: false, before: None };
         let (capture, frame, material, blank) = (&self.capture, &self.frame_group, &self.material_group, &self.blank.screen);
-        self.surround.step(&self.queue, encoder, &self.eyes, time, triangles, &|pass, eye| {
+        self.surround.step(&self.queue, encoder, &self.eyes, &eyes, &|pass, i, eye| {
             pass.set_bind_group(0, frame, &[(eye as u64 * EYE_STRIDE) as u32]);
             pass.set_bind_group(1, material, &[]);
             pass.set_bind_group(2, blank, &[]);
-            draws.draw(pass, &capture.solid, true);
+            Draws { seen: seen.get(i).map_or(draws.seen, |s| s), ..draws }.draw(pass, &capture.solid, true);
             pass.set_pipeline(&capture.sky);
             pass.draw(0..3, 0..1);
         });
