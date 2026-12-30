@@ -392,7 +392,9 @@ fn skeleton(d: &mut Doll) {
         let mut last = d.bone(&format!("{side}UpperArm"), Some(shoulder), arm(s, 0.0));
         last = d.bone(&format!("{side}LowerArm"), Some(last), arm(s, 0.25));
         last = d.bone(&format!("{side}Hand"), Some(last), arm(s, 0.475));
-        d.bone(&format!("{side}Fingers"), Some(last), arm(s, 0.555));
+        last = d.bone(&format!("{side}Fingers"), Some(last), arm(s, 0.548));
+        // The outer half of the fingers, so that a hand can close.
+        d.bone(&format!("{side}Grip"), Some(last), arm(s, 0.584));
         let leg = d.bone(&format!("{side}UpperLeg"), Some(hips), vec3(s * 0.076, 0.90, 0.0));
         let shin = d.bone(&format!("{side}LowerLeg"), Some(leg), vec3(s * 0.082, 0.485, 0.004));
         let foot = d.bone(&format!("{side}Foot"), Some(shin), vec3(s * 0.085, 0.085, -0.014));
@@ -1051,7 +1053,7 @@ fn clothes(d: &mut Doll, look: &Look) {
 
     for (s, side) in [(1.0, "Left"), (-1.0, "Right")] {
         let f = |n: &str| d.find(&format!("{side}{n}"));
-        let (shoulder, upper, lower, hand, fingers) = (f("Shoulder"), f("UpperArm"), f("LowerArm"), f("Hand"), f("Fingers"));
+        let (shoulder, upper, lower, hand, fingers, grip) = (f("Shoulder"), f("UpperArm"), f("LowerArm"), f("Hand"), f("Fingers"), f("Grip"));
         let (thigh, shin, foot, toes) = (f("UpperLeg"), f("LowerLeg"), f("Foot"), f("Toes"));
         let a = |far: f32| arm(s, far);
         let w = |far: f32, x: f32, z: f32, w: &[(u16, f32)]| ring_at(a(far), x, z, w);
@@ -1081,7 +1083,7 @@ fn clothes(d: &mut Doll, look: &Look) {
             d.cord(GOLD, &ring, 0.0019, move |_| vec![(lower, 1.0)]);
         }
         }
-        make_hand(d, s, [lower, hand, fingers], look.armour > 0);
+        make_hand(d, s, [lower, hand, fingers, grip], look.armour > 0);
 
         // Legs and boots.
         let v = |y: f32, z: f32, dx: f32, x: f32, dz: f32, w: &[(u16, f32)]| ring_at(vec3(s * (0.077 + dx), y, z), x, dz, w);
@@ -1538,7 +1540,7 @@ fn skirt_fold(u: f32, t: f32) -> f32 {
     (v - 0.35 * v * v + 0.10) * (0.75 + 0.25 * (u * 40.0).sin()) + 0.22 * (x * TAU * 3.0).sin() * smooth(0.45, 0.05, t)
 }
 
-fn make_hand(d: &mut Doll, s: f32, [lower, hand, fingers]: [u16; 3], glove: bool) {
+fn make_hand(d: &mut Doll, s: f32, [lower, hand, fingers, grip]: [u16; 4], glove: bool) {
     // Down the arm, towards the back of the hand, and towards the thumb.
     let down = vec3(s * ARM.x, ARM.y, 0.0);
     let back = vec3(s * -ARM.y, ARM.x, 0.0);
@@ -1562,16 +1564,20 @@ fn make_hand(d: &mut Doll, s: f32, [lower, hand, fingers]: [u16; 3], glove: bool
         for (i, (part, r)) in [(0.24, 0.0076), (0.20, 0.0068), (0.10, 0.0074), (0.20, 0.0061), (0.14, 0.0057), (0.08, 0.0040), (0.035, 0.0010)].into_iter().enumerate() {
             a += curl * [0.6, 0.3, 0.9, 0.2, 0.7, 0.1, 0.1][i];
             at += (down * a.cos() - back * a.sin() + thumb * apart * a.cos()) * long * part * 1.0;
-            let near = [(hand, 0.5), (fingers, 0.5)];
-            rings.push(ring(at, r, r * 0.96, if i == 0 { &near } else { &near[1..] }));
+            let who: &[(u16, f32)] = match i {
+                0 => &[(hand, 0.5), (fingers, 0.5)],
+                1 => &[(fingers, 1.0)],
+                2 => &[(fingers, 0.5), (grip, 0.5)],
+                _ => &[(grip, 1.0)],
+            };
+            rings.push(ring(at, r, r * 0.96, who));
         }
-        let rings: Vec<Ring> = rings.into_iter().map(|mut r| { for w in &mut r.who { if w.0 == u16::MAX { w.0 = fingers; } } r }).collect();
         d.limb(SKIN, &rings, 10, back, |_, _| 0.0);
         // A nail on the back of the last joint.
         let way = (down * a.cos() - back * a.sin()).normalize();
         let up = (back * a.cos() + down * a.sin()).normalize();
         let turn = Quat::from_mat3(&Mat3::from_cols(way.cross(up).normalize(), way, up));
-        d.bead(SKIN, at - way * long * 0.105 + up * 0.0047, vec3(0.0036, 0.0056, 0.0012), turn, fingers);
+        d.bead(SKIN, at - way * long * 0.105 + up * 0.0047, vec3(0.0036, 0.0056, 0.0012), turn, grip);
     }
     if glove {
         // Fingerless, of leather, with a rolled edge at the knuckles and a strap at the wrist.
@@ -2013,7 +2019,7 @@ fn stretch(d: &mut Doll, look: &Look) {
         let k = k * (1.0 + body * 0.22);
         vec3(p.x * across, if p.y > 1.40 { 1.40 + (p.y - 1.40) * head_size } else { p.y } - drop * if hair { smooth(1.00, 1.50, p.y) } else { smooth(1.36, 1.44, p.y) }, -0.01 + (p.z + 0.01) * k)
     };
-    let is_arm: Vec<bool> = d.bones.iter().map(|b| ["UpperArm", "LowerArm", "Hand", "Fingers"].iter().any(|n| b.0.ends_with(n))).collect();
+    let is_arm: Vec<bool> = d.bones.iter().map(|b| ["UpperArm", "LowerArm", "Hand", "Fingers", "Grip"].iter().any(|n| b.0.ends_with(n))).collect();
     let new = |p: Vec3, arm: f32, hair: bool| { let q = small(p, hair); vec3(q.x * (1.0 - arm) + (p.x + p.x.signum() * 0.16 * 0.34 * build) * arm, tall(q.y) * (1.0 - arm) + (q.y + grown) * arm, q.z) };
     for (i, piece) in d.pieces.iter_mut().enumerate() {
         for (p, s) in piece.pos.iter_mut().zip(&piece.shares) {
@@ -2048,8 +2054,13 @@ impl Pose<'_> {
         self.turn(&format!("{side}LowerArm"), Quat::from_rotation_x(-elbow) * Quat::from_rotation_y(-s * 0.15));
         // The wrist hangs a little inwards and back.
         self.turn(&format!("{side}Hand"), Quat::from_rotation_z(s * -0.16) * Quat::from_rotation_x(0.14));
-        // Fingers are never straight at rest.
-        self.turn(&format!("{side}Fingers"), Quat::from_rotation_z(s * -0.32));
+        self.close(s, 0.0);
+    }
+    /// Close a hand: 0 hangs loosely, 1 is a fist, and below 0 it is spread flat.
+    fn close(&mut self, s: f32, k: f32) {
+        let side = if s > 0.0 { "Left" } else { "Right" };
+        self.turn(&format!("{side}Fingers"), Quat::from_rotation_z(s * -(0.26 + 1.20 * k)));
+        self.turn(&format!("{side}Grip"), Quat::from_rotation_z(s * -(0.22 + 1.45 * k)));
     }
     /// `thigh` forward, `knee` bent, `toes` up.
     fn leg(&mut self, s: f32, thigh: f32, knee: f32, toes: f32, out: f32) {
@@ -2093,6 +2104,7 @@ impl Pose<'_> {
         self.places[upper].turn = (above.inverse() * one).normalize().to_array();
         self.places[lower].turn = (one.inverse() * two).normalize().to_array();
         self.places[hand].turn = (two.inverse() * three).normalize().to_array();
+        self.close(s, 0.0);
     }
     /// Move the whole figure so that the lowest foot is this far above the ground.
     fn stand(&mut self, lift: f32) {
@@ -2286,6 +2298,7 @@ fn animations(d: &Doll, stance: u8) -> Vec<Clip> {
             p.stand(0.0);
             p.put_hand(1.0, vec3(0.10, 1.27, 0.36), vec3(0.9, -0.8, 0.0), vec3(-0.3, 0.5, 0.8));
             p.put_hand(-1.0, vec3(-0.30, 1.22, -0.20), vec3(-0.6, 0.2, -1.0), vec3(0.2, 0.35, 0.9));
+            for s in [1.0, -1.0] { p.close(s, 1.0); }
         }),
         (0.40, 1, &|p| {
             trunk(p, 0.85, 0.30, 0.08);
@@ -2295,6 +2308,7 @@ fn animations(d: &Doll, stance: u8) -> Vec<Clip> {
             p.stand(0.0);
             p.put_hand(1.0, vec3(0.26, 1.08, -0.10), vec3(0.7, 0.0, -1.0), vec3(0.0, -0.3, 0.9));
             p.put_hand(-1.0, vec3(-0.02, 1.30, 0.56), vec3(-1.0, 0.1, 0.0), vec3(0.25, 0.10, 1.0));
+            for s in [1.0, -1.0] { p.close(s, 1.0); }
         }),
         (0.58, 2, &|p| {
             trunk(p, 1.15, 0.36, 0.12);
@@ -2304,6 +2318,7 @@ fn animations(d: &Doll, stance: u8) -> Vec<Clip> {
             p.stand(0.0);
             p.put_hand(1.0, vec3(0.28, 1.05, -0.12), vec3(0.7, 0.0, -1.0), vec3(0.0, -0.5, 0.8));
             p.put_hand(-1.0, vec3(0.26, 1.10, 0.42), vec3(-0.8, 0.4, 0.4), vec3(0.8, -0.35, 0.4));
+            for s in [1.0, -1.0] { p.close(s, 1.0); }
         }),
         (1.0, 0, &rest),
     ]);
@@ -2317,6 +2332,7 @@ fn animations(d: &Doll, stance: u8) -> Vec<Clip> {
             p.stand(0.0);
             p.put_hand(1.0, vec3(0.06, 1.74, -0.06 - 0.05 * more), vec3(1.0, 0.2, 0.6), vec3(-0.2, 0.7, -0.7));
             p.put_hand(-1.0, vec3(-0.06, 1.76, -0.08 - 0.05 * more), vec3(-1.0, 0.2, 0.6), vec3(0.2, 0.7, -0.7));
+            for s in [1.0, -1.0] { p.close(s, 0.9); }
         };
         let down = |p: &mut Pose, more: f32| {
             trunk(p, 0.20, 1.35 + 0.12 * more, 0.0);
@@ -2327,6 +2343,7 @@ fn animations(d: &Doll, stance: u8) -> Vec<Clip> {
             p.stand(0.0);
             p.put_hand(1.0, vec3(0.07, 0.98, 0.60), vec3(1.0, 0.3, 0.0), vec3(-0.1, -0.5, 0.85));
             p.put_hand(-1.0, vec3(-0.05, 0.96, 0.60), vec3(-1.0, 0.3, 0.0), vec3(0.1, -0.5, 0.85));
+            for s in [1.0, -1.0] { p.close(s, 0.9); }
         };
         keys(p, t, &[(0.0, 0, &rest), (0.30, 2, &|p| high(p, 0.0)), (0.42, 0, &|p| high(p, 1.0)), (0.53, 1, &|p| down(p, 0.0)), (0.72, 2, &|p| down(p, 1.0)), (1.0, 0, &rest)]);
     };
@@ -2442,6 +2459,7 @@ fn animations(d: &Doll, stance: u8) -> Vec<Clip> {
             p.stand(0.0);
             p.put_hand(1.0, vec3(0.10, 1.29, 0.56), vec3(1.0, -0.4, 0.0), vec3(-0.15, 0.85, 0.45));
             p.put_hand(-1.0, vec3(-0.10, 1.29, 0.56), vec3(-1.0, -0.4, 0.0), vec3(0.15, 0.85, 0.45));
+            for s in [1.0, -1.0] { p.close(s, -0.20); }
         };
         keys(p, t, &[
             (0.0, 0, &rest),
@@ -2460,6 +2478,7 @@ fn animations(d: &Doll, stance: u8) -> Vec<Clip> {
                 p.stand(0.03);
                 p.put_hand(1.0, vec3(0.34, 1.62, 0.06), vec3(1.0, -0.2, -0.3), vec3(0.35, 0.9, 0.1));
                 p.put_hand(-1.0, vec3(-0.34, 1.62, 0.06), vec3(-1.0, -0.2, -0.3), vec3(-0.35, 0.9, 0.1));
+                for s in [1.0, -1.0] { p.close(s, -0.25); }
             }),
             (0.60, 1, &|p| send(p, 0.0)), (0.80, 2, &|p| send(p, 1.0)), (1.0, 0, &rest),
         ]);
@@ -2510,6 +2529,8 @@ fn animations(d: &Doll, stance: u8) -> Vec<Clip> {
             p.stand(0.0);
             p.put_hand(1.0, vec3(0.16, 1.26 + 0.006 * b, 0.42), vec3(0.7, -0.8, 0.0), vec3(-0.25, 0.75, 0.6));
             p.put_hand(-1.0, vec3(-0.20, 1.12 + 0.006 * b, 0.02), vec3(-0.6, 0.0, -1.0), vec3(0.35, 0.10, 0.9));
+            p.close(1.0, 0.25);
+            p.close(-1.0, 0.85);
         }),
         clip("Glance", 5.0, &|p, t| {
             let (b, slow) = ((t * TAU * 2.0).sin(), (t * TAU).sin());
