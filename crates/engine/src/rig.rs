@@ -73,6 +73,12 @@ pub struct Spring {
     pub wind: f32,
     /// How thick it is, to stay outside of the body.
     pub radius: f32,
+    /// How far each bone may bend away from where the animation has it, in radians, so that hair never ends up in front of the face.
+    #[serde(default = "any_way")]
+    pub reach: f32,
+}
+fn any_way() -> f32 {
+    std::f32::consts::PI
 }
 
 /// A part of the body that swinging things don't go through.
@@ -536,8 +542,16 @@ impl Swing {
                         p = head + (p - head).normalize_or(aim - head) * long;
                     }
                 }
+                let (rest, mut way) = ((aim - head) / long, (p - head) / long);
+                let (angle, side) = (rest.angle_between(way), rest.cross(way));
+                if angle > s.reach {
+                    way = Quat::from_axis_angle(side.normalize_or(rest.any_orthonormal_vector()), s.reach) * rest;
+                    p = head + way * long;
+                    // Come to a stop there instead of pushing on against the limit.
+                    *now = p - along - (p - *now - along) * 0.5;
+                }
                 (*before, *now) = (*now, p);
-                let turn = Quat::from_rotation_arc((aim - head) / long, (p - head) / long);
+                let turn = Quat::from_rotation_arc(rest, way);
                 let own_turn = plain[bone].to_scale_rotation_translation().1;
                 let local_turn = (above.to_scale_rotation_translation().1.inverse() * turn * own_turn).normalize();
                 self.turns[i] = (self.turns[i].1, local_turn);
@@ -809,7 +823,7 @@ pub mod tests {
     fn hair_swings_and_comes_to_rest() {
         let mut raw = pole();
         raw.clips.truncate(1);
-        raw.springs = vec![Spring { bones: vec![1], tip: [0.0, 0.0, 0.5], stiff: 60.0, drag: 6.0, gravity: 0.0, wind: 0.0, radius: 0.0 }];
+        raw.springs = vec![Spring { bones: vec![1], tip: [0.0, 0.0, 0.5], stiff: 60.0, drag: 6.0, gravity: 0.0, wind: 0.0, radius: 0.0, reach: 0.6 }];
         let r = Rig::new(raw, Mat4::IDENTITY, vec![]);
         let mut m = Motion::default();
         let tip = |m: &Motion, at: Vec3| at + globals(&r.bones, &m.pose(&r, 1.0))[1].transform_point3(Vec3::Z * 0.5);
@@ -834,6 +848,15 @@ pub mod tests {
             at = go(&mut m, 0.0);
         }
         assert!(tip(&m, at).distance(at + Vec3::new(0.0, 1.0, 0.5)) < 0.01);
+        // Shaken wildly, it never bends further than it may.
+        for i in 0..400 {
+            at = go(&mut m, if i % 23 < 11 { 30.0 } else { -30.0 });
+            let way = tip(&m, at) - at - Vec3::Y;
+            assert!(way.angle_between(Vec3::Z) < 0.61, "{way}");
+        }
+        for _ in 0..360 {
+            at = go(&mut m, 0.0);
+        }
         // Set down far away, it does not fly there.
         at = go(&mut m, 5000.0);
         assert!(tip(&m, at).distance(at + Vec3::new(0.0, 1.0, 0.5)) < 0.05);

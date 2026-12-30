@@ -79,7 +79,7 @@ pub const ALL: &[Starter] = &[
         name: "shrine-hill",
         about: "Third person with anime characters. A shrine among cherry trees in blossom: play as a detailed anime heroine, talk to two others, find 8 lost charms and bring them to the hall",
         style: "anime",
-        camera: ([1.55, 1.5, 9.3], [-0.55, 1.95, 0.0]),
+        camera: ([0.95, 1.45, 8.7], [-0.45, 1.75, 0.0]),
         floats: false,
         build: shrine,
     },
@@ -102,8 +102,11 @@ impl Starter {
     pub fn ops(&self, style: Option<&str>) -> Vec<Value> {
         let mut b = Build { ops: vec![] };
         (self.build)(&mut b);
-        b.op(json!({ "op": "environment", "style": style.unwrap_or(self.style), "environment": {} }));
-        b.ops
+        // The game's own light goes on top of the style.
+        let (own, mut ops): (Vec<_>, Vec<_>) = b.ops.into_iter().partition(|o| o["op"] == "environment");
+        ops.push(json!({ "op": "environment", "style": style.unwrap_or(self.style), "environment": {} }));
+        ops.extend(own);
+        ops
     }
 
     /// The whole scene, when the models are loaded.
@@ -491,6 +494,7 @@ fn moon(b: &mut Build) {
 
 fn shrine(b: &mut Build) {
     b.scene("Shrine hill", [0.0, 0.1, 11.0], 0.0, json!({ "kind": "third_person", "height": 1.7, "walk_speed": 2.6, "run_speed": 5.6, "camera_distance": 3.4 }));
+    b.op(json!({ "op": "environment", "environment": { "sun_turn": 152.0, "sun_height": 41.0 } }));
     // The player looks like this one.
     b.op(json!({ "op": "place", "block": "anime-heroine", "variant": 1, "at": [0.0, 0.0, 6.4], "yaw": 14.0, "object": { "name": "Heroine", "solid": false } }));
     b.op(json!({ "op": "scene", "player": { "body": 1 } }));
@@ -534,7 +538,7 @@ fn shrine(b: &mut Build) {
     b.put("bench", 1, [-3.2, 0.0, 6.6], 90.0);
     let clear = json!([{ "from": [-1.15, -60], "to": [1.15, 60] }, { "from": [-22.3, -40], "to": [22.3, -7.2] }]);
     let up = json!([{ "from": [-1.3, -60], "to": [1.3, 60] }, { "from": [-6.4, -34], "to": [6.4, -21.6] }]);
-    b.op(json!({ "op": "scatter", "blocks": ["soft-grass", "soft-grass", "soft-grass", "soft-grass", "fern"], "from": [-24, 0, -7], "to": [24, 0, 34], "count": 1100, "apart": 0.75, "clear": clear, "variants": 4, "seed": 5, "object": { "solid": false } }));
+    b.op(json!({ "op": "scatter", "blocks": ["soft-grass", "soft-grass", "soft-grass", "soft-grass", "soft-grass", "soft-fern"], "from": [-24, 0, -7], "to": [24, 0, 34], "count": 1100, "apart": 0.75, "clear": clear, "variants": 4, "seed": 5, "object": { "solid": false } }));
     b.op(json!({ "op": "scatter", "blocks": ["soft-grass"], "from": [-21, 1.97, -38], "to": [21, 1.97, -9], "count": 620, "apart": 0.8, "clear": up, "variants": 4, "seed": 8, "object": { "solid": false } }));
     b.op(json!({ "op": "scatter", "blocks": ["cherry-tree", "pine-tree", "leafy-tree", "leafy-tree"], "from": [-72, -0.05, -72], "to": [72, -0.05, 72], "count": 90, "apart": 7, "clear": [{ "from": [-25, -42], "to": [25, 26] }], "variants": 3, "seed": 12 }));
     b.op(json!({ "op": "scatter", "blocks": ["rock", "leafy-bush", "leafy-bush"], "from": [-22, 0, -6], "to": [22, 0, 30], "count": 26, "apart": 4, "clear": [{ "from": [-5, -60], "to": [5, 60] }], "variants": 4, "seed": 6 }));
@@ -548,7 +552,7 @@ fn shrine(b: &mut Build) {
     }
     for (variant, at, yaw, who, lines) in [
         (3, [-2.5, 0.0, 7.7], 100.0, "Akari", &["You came! The wind has carried off our charms.", "There are eight of them. Some lie behind the trees, some up by the hall."][..]),
-        (2, [2.9, 2.0, -22.2], -20.0, "Kaede", &["Good day, traveller. The blossoms are at their best today.", "Once you have every charm, take the star on the steps of the hall."][..]),
+        (2, [2.3, 2.0, -19.0], -25.0, "Kaede", &["Good day, traveller. The blossoms are at their best today.", "Once you have every charm, take the star on the steps of the hall."][..]),
     ] {
         b.live("anime-heroine", variant, at, yaw, false, "talk", json!({ "who": who, "lines": lines }));
     }

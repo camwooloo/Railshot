@@ -94,7 +94,7 @@ impl Sheet {
                     normal: (*n * model.size).normalize_or(Vec3::Y).to_array(),
                     tangent: along.to_array(),
                     uv: uv.to_array(),
-                    part: PART_SURFACE | CARD | number as u32,
+                    part: PART_SURFACE | if self.surface.info.cutout { CARD } else { 0 } | number as u32,
                 });
             }
         }
@@ -138,6 +138,48 @@ impl Maker {
         let m = self.m;
         for i in 0..4 {
             self.sheets[sheet].corners.push((m.transform_point3(p[i]), m.transform_vector3(n[i]).normalize_or(Vec3::Y), uv[i]));
+        }
+    }
+
+    /// A bough or trunk with a sheet of bark around it, along a smooth line through these points. It is never quite round.
+    pub fn bough(&mut self, sheet: usize, path: &[(Vec3, f32)], sides: usize) {
+        let at = |i: isize| path[i.clamp(0, path.len() as isize - 1) as usize];
+        let steps = 4;
+        let count = (path.len() - 1) * steps + 1;
+        let line: Vec<(Vec3, f32)> = (0..count).map(|k| {
+            let (i, t) = ((k / steps) as isize, (k % steps) as f32 / steps as f32);
+            let (a, b, c, d) = (at(i - 1), at(i), at(i + 1), at(i + 2));
+            let p = (b.0 * 2.0 + (c.0 - a.0) * t + (a.0 * 2.0 - b.0 * 5.0 + c.0 * 4.0 - d.0) * t * t + (b.0 * 3.0 - a.0 - c.0 * 3.0 + d.0) * t * t * t) * 0.5;
+            (p, b.1 + (c.1 - b.1) * t * t * (3.0 - 2.0 * t))
+        }).collect();
+        let repeat = (line.iter().map(|l| l.1).fold(0.0, f32::max) * TAU / 0.95).round().max(1.0);
+        let seed = self.r(0.0, 50.0);
+        let mut side = Vec3::ZERO;
+        let mut far = self.r(0.0, 1.0);
+        let mut rings: Vec<Vec<(Vec3, Vec3, Vec2)>> = vec![];
+        for (k, &(p, r)) in line.iter().enumerate() {
+            let d = (line[(k + 1).min(count - 1)].0 - line[k.max(1) - 1].0).normalize_or(Vec3::Y);
+            side = (if side == Vec3::ZERO { d.any_orthonormal_vector() } else { side - d * side.dot(d) }).normalize_or(d.any_orthonormal_vector());
+            let other = d.cross(side);
+            if k > 0 {
+                far += p.distance(line[k - 1].0) / 0.95;
+            }
+            let swell = |a: f32| 1.0 + 0.075 * (a * 3.0 + seed + p.y * 0.8).sin() + 0.05 * (a * 5.0 - seed * 2.0 + p.y * 1.7).sin();
+            rings.push((0..=sides).map(|s| {
+                let a = s as f32 / sides as f32 * TAU;
+                let out = side * a.cos() + other * a.sin();
+                let round = other * a.cos() - side * a.sin();
+                let slope = (swell(a + 0.05) - swell(a - 0.05)) / 0.1;
+                (p + out * r * swell(a), (out - round * slope).normalize(), vec2(s as f32 / sides as f32 * repeat, far))
+            }).collect());
+        }
+        let m = self.m;
+        for w in rings.windows(2) {
+            for s in 0..sides {
+                for (p, n, uv) in [w[0][s], w[0][s + 1], w[1][s + 1], w[1][s]] {
+                    self.sheets[sheet].corners.push((m.transform_point3(p), m.transform_vector3(n).normalize_or(Vec3::Y), uv));
+                }
+            }
         }
     }
 

@@ -2883,7 +2883,7 @@ struct SkinData {
     line: [f32; 4],
     /// Strength and place of the shine, softness of the shade, rim of light.
     shine: [f32; 4],
-    /// x: how many faces the picture holds.
+    /// How many faces the picture holds, how real it looks, threads across it.
     faces: [f32; 4],
 }
 
@@ -3050,7 +3050,7 @@ impl Painter {
             shade: [sr, sg, sb, t.edge],
             line: [lr, lg, lb, t.line_width.max(0.0) * 0.001],
             shine: [t.shine, t.shine_place, t.soft.max(0.002), t.rim],
-            faces: [t.faces.len() as f32, 0.0, 0.0, 0.0],
+            faces: [t.faces.len() as f32, t.real.clamp(0.0, 1.0), t.threads.max(0.0), 0.0],
         };
         let info = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("material"),

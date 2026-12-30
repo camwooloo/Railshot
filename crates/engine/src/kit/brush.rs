@@ -74,6 +74,12 @@ impl Canvas {
         let size = if cfg!(test) { size.min(64) } else { size };
         Self { size, pixels: vec![[c.x, c.y, c.z, 1.0]; size * size] }
     }
+    pub fn size(&self) -> usize {
+        self.size
+    }
+    pub fn at(&self, x: usize, y: usize) -> [f32; 4] {
+        self.pixels[y * self.size + x]
+    }
     /// Paint over a part of the canvas. `f` gives the colour and how much it covers.
     pub fn layer(&mut self, low: Vec2, high: Vec2, f: impl Fn(Vec2) -> (Vec3, f32) + Sync) {
         self.change(low, high, |p, old| {
@@ -98,7 +104,7 @@ impl Canvas {
             return;
         }
         let rows = &mut self.pixels[y0 * n..y1 * n];
-        let threads = if rows.len() > 60_000 { std::thread::available_parallelism().map_or(4, |c| c.get().min(12)) } else { 1 };
+        let threads = if (x1 - x0) * (y1 - y0) > 60_000 { std::thread::available_parallelism().map_or(4, |c| c.get().min(12)) } else { 1 };
         let each = (y1 - y0).div_ceil(threads);
         std::thread::scope(|s| {
             for (k, part) in rows.chunks_mut(each * n).enumerate() {

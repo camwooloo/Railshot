@@ -151,7 +151,9 @@ fn cloud_towers(dir: vec3<f32>, much: f32) -> vec4<f32> {
         let lit = dot(n, l) + 0.18 * (low / tall - 0.5);
         let tone = 0.55 * smoothstep(0.12, 0.26, lit) + 0.45 * smoothstep(0.52, 0.72, lit);
         let shade = mix(frame.sky_horizon.rgb, frame.sky_top.rgb, 0.34) * 0.98;
-        let light = frame.sun_color.rgb * frame.sun_dir.w * 0.27 + frame.sky_horizon.rgb * 0.30;
+        // Whiter than the sunlight, because the eye takes clouds for white.
+        let white = mix(vec3(dot(frame.sun_color.rgb, vec3(0.3, 0.5, 0.2))), frame.sun_color.rgb, 0.35);
+        let light = white * frame.sun_dir.w * 0.27 + frame.sky_horizon.rgb * 0.30;
         var o = mix(shade, light, tone);
         // The feet of the clouds sink into the haze.
         o = mix(clear_sky(dir), o, smoothstep(-0.01, 0.13 + 0.05 * (1.0 - near), height) * mix(0.72, 0.96, near));

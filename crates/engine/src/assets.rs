@@ -488,6 +488,34 @@ impl Library {
     pub fn find(&self, name: &str) -> Option<usize> {
         self.models.iter().position(|(n, _)| n == name)
     }
+    /// Make the building blocks among these that aren't there yet, several at once. What can't be made is left to `need`, which says why.
+    /// Returns how many were added.
+    pub fn make_blocks<'a>(&mut self, names: impl Iterator<Item = &'a str>) -> usize {
+        let mut wanted: Vec<&str> = vec![];
+        for n in names {
+            if n.starts_with(crate::kit::PREFIX) && self.find(n).is_none() && !wanted.contains(&n) {
+                wanted.push(n);
+            }
+        }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        // Half of the cores, so that the rest of the computer stays quick.
+        let workers = std::thread::available_parallelism().map_or(4, |c| c.get() / 2).clamp(1, 8).min(wanted.len());
+        let mut made: Vec<(usize, Model)> = std::thread::scope(|s| {
+            let all: Vec<_> = (0..workers).map(|_| s.spawn(|| {
+                let mut own = vec![];
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(name) = wanted.get(i) else { return own };
+                    own.extend(crate::kit::make(name).ok().map(|m| (i, m)));
+                }
+            })).collect();
+            all.into_iter().flat_map(|t| t.join().unwrap_or_default()).collect()
+        });
+        made.sort_by_key(|(i, _)| *i);
+        let count = made.len();
+        self.models.extend(made.into_iter().map(|(i, m)| (wanted[i].to_string(), m)));
+        count
+    }
     /// Load a model if it isn't loaded yet. Returns true if the list has changed.
     pub fn need(&mut self, folder: &Path, name: &str) -> Result<bool, String> {
         if self.find(name).is_some() {

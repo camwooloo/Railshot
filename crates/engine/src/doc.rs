@@ -92,12 +92,20 @@ impl Doc {
     /// Load the models that these changes name. Returns with an error if one can't be found.
     pub fn load_for(&mut self, ops: &[Value]) -> Result<(), String> {
         let folder = self.root.join("models");
-        for name in ops.iter().flat_map(models_of) {
+        let names: Vec<String> = ops.iter().flat_map(models_of).collect();
+        self.make_blocks(names.iter().map(|n| n.as_str()));
+        for name in names {
             if Rc::make_mut(&mut self.library).need(&folder, &name)? {
                 self.assets_revision += 1;
             }
         }
         Ok(())
+    }
+
+    fn make_blocks<'a>(&mut self, names: impl Iterator<Item = &'a str> + Clone) {
+        if names.clone().any(|n| n.starts_with(crate::kit::PREFIX) && self.library.find(n).is_none()) {
+            self.assets_revision += Rc::make_mut(&mut self.library).make_blocks(names) as u64;
+        }
     }
 
     /// Put a starter game in the place of the open scene. It is not saved yet.
@@ -250,6 +258,7 @@ impl Doc {
                 Err(e) => problem = Err(e),
             }
         }
+        self.make_blocks(scene.objects.iter().filter(|o| o.shape == Shape::Model).filter_map(|o| o.model.as_deref()));
         for o in scene.objects.iter().filter(|o| o.shape == Shape::Model) {
             let result = match &o.model {
                 Some(name) => Rc::make_mut(&mut self.library).need(&folder, name),

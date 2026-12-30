@@ -71,6 +71,10 @@ pub struct Toon {
     pub shine_place: f32,
     /// Bright edge on the side of the light.
     pub rim: f32,
+    /// How much of the real material shows below the drawing: true highlights and reflections, soft light and dark corners. 0 is a flat drawing, 1 is close to real.
+    pub real: f32,
+    /// Threads of cloth, or single hairs, across the width of the picture. They show from nearby. 0 is none.
+    pub threads: f32,
     /// Names of the four faces in the picture. The second and third are used for blinking.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub faces: Vec<String>,
@@ -80,7 +84,7 @@ impl Default for Toon {
     fn default() -> Self {
         Self {
             kind: ToonKind::Cloth, shade: [0.55, 0.5, 0.68], edge: 0.05, soft: 0.03, line: [0.03, 0.02, 0.035], line_width: 1.1,
-            shine: 0.5, shine_place: 0.0, rim: 0.5, faces: vec![],
+            shine: 0.5, shine_place: 0.0, rim: 0.5, real: 0.0, threads: 0.0, faces: vec![],
         }
     }
 }
@@ -120,7 +124,7 @@ impl Surface {
             return Err(show("a number is out of range".into()));
         }
         if let Some(t) = &info.toon {
-            let numbers = [t.edge, t.soft, t.line_width, t.shine, t.shine_place, t.rim];
+            let numbers = [t.edge, t.soft, t.line_width, t.shine, t.shine_place, t.rim, t.real, t.threads];
             if numbers.iter().chain(&t.shade).chain(&t.line).any(|v| !v.is_finite() || v.abs() > 100.0) {
                 return Err(show("a number for toon is out of range".into()));
             }

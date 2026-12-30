@@ -1,6 +1,6 @@
 //! A shrine in the hills: gate, lanterns, hall, steps and cherry trees in blossom.
 
-use super::plants::{Spray, cloud, sprays};
+use super::plants::{Spray, bark, cloud, sprays};
 use super::*;
 use Material::*;
 
@@ -18,9 +18,9 @@ pub const BLOCKS: &[Block] = &[
 
 const MOSS: [u32; 3] = [0x5c7a3a, 0x6f8f45, 0x4b6832];
 const PINKS: [&[u32]; 4] = [
-    &[0xb86a8c, 0xdd8fae, 0xf3b3c8, 0xfbd0dc, 0xffeaf0],
-    &[0xc088a0, 0xe4b0c2, 0xf6d0da, 0xfde6ec, 0xffffff],
-    &[0x9c3e68, 0xc75a86, 0xe47fa4, 0xf3a3bf, 0xfcc8d8],
+    &[0xbd7d94, 0xdd9db3, 0xf1bccb, 0xfad6df, 0xffeef2],
+    &[0xc496a6, 0xe4bbc8, 0xf5d7de, 0xfceaee, 0xffffff],
+    &[0xa85d78, 0xcb7a95, 0xe29ab0, 0xf1b8c8, 0xfbd8e1],
     &[0xb0708a, 0xd798ae, 0xefbccb, 0xfad8e0, 0xfff2f4],
 ];
 
@@ -182,12 +182,12 @@ fn cherry(m: &mut Maker) {
     let lean = m.r(0.0, TAU);
     let dir = |a: f32| vec3(a.sin(), 0.0, a.cos());
     let fork = dir(lean) * 0.45 + Vec3::Y * m.r(1.7, 2.1);
-    m.paint(Walnut, 0x8e7268);
-    m.tube(&[(vec3(0.0, -0.25, 0.0), 0.62), (vec3(0.0, 0.10, 0.0), 0.46), (dir(lean) * 0.10 + Vec3::Y * 0.6, 0.35), (dir(lean) * 0.32 + Vec3::Y * 1.3, 0.31), (fork, 0.33)], 14);
+    let trunk = m.sheet(bark(0xb59a8c, 0.5));
+    m.bough(trunk, &[(vec3(0.0, -0.25, 0.0), 0.62), (vec3(0.0, 0.10, 0.0), 0.46), (dir(lean) * 0.10 + Vec3::Y * 0.6, 0.35), (dir(lean) * 0.32 + Vec3::Y * 1.3, 0.31), (fork, 0.33), (fork + Vec3::Y * 0.22, 0.16)], 26);
     for i in 0..7 {
         let a = i as f32 / 7.0 * TAU + m.r(-0.3, 0.3);
         let reach = m.r(0.95, 1.35);
-        m.tube(&[(vec3(0.0, 0.42, 0.0), 0.22), (dir(a) * 0.55 + Vec3::Y * 0.12, 0.15), (dir(a) * reach - Vec3::Y * 0.12, 0.04)], 7);
+        m.bough(trunk, &[(vec3(0.0, 0.62, 0.0) + dir(a) * 0.12, 0.17), (dir(a) * 0.42 + Vec3::Y * 0.20, 0.17), (dir(a) * 0.75 + Vec3::Y * 0.04, 0.11), (dir(a + 0.2) * reach - Vec3::Y * 0.12, 0.05)], 10);
     }
     let mut ends = vec![];
     for i in 0..5 {
@@ -195,14 +195,13 @@ fn cherry(m: &mut Maker) {
         let reach = m.r(1.9, 2.7);
         let up = m.r(1.5, 2.6) + if i == 0 { 0.8 } else { 0.0 };
         let mid = fork + dir(a) * reach * 0.45 + Vec3::Y * up * 0.62;
-        m.paint(Walnut, 0x8e7268);
         let end = fork + dir(a + m.r(-0.3, 0.3)) * reach + Vec3::Y * up;
-        m.tube(&[(fork - Vec3::Y * 0.12, 0.24), (fork.lerp(mid, 0.5) + Vec3::Y * 0.08, 0.18), (mid, 0.135), (end, 0.065)], 9);
+        m.bough(trunk, &[(fork - Vec3::Y * 0.22, 0.20), (fork + dir(a) * 0.16 + Vec3::Y * 0.08, 0.21), (fork.lerp(mid, 0.5) + Vec3::Y * 0.08, 0.18), (mid, 0.135), (end, 0.065)], 14);
         ends.push((end, 1.0));
         for _ in 0..3 {
             let from = mid.lerp(end, m.r(0.0, 0.7));
             let tip = from + dir(a + m.r(-1.3, 1.3)) * m.r(0.9, 1.6) + Vec3::Y * m.r(-0.15, 0.9);
-            m.tube(&[(from, 0.075), (from.lerp(tip, 0.5) + Vec3::Y * 0.10, 0.05), (tip, 0.018)], 6);
+            m.bough(trunk, &[(from, 0.075), (from.lerp(tip, 0.5) + Vec3::Y * 0.10, 0.05), (tip, 0.018)], 6);
             ends.push((tip, 0.72));
         }
     }
@@ -238,10 +237,8 @@ fn roof(m: &mut Maker, long: f32, deep: f32, foot: f32, high: f32, lift: f32) {
                 m.paint(Ceramic, 0x3c4654);
                 m.vary(0.10);
                 m.face(&[at(x0, u1, side, 0.0), at(x1, u1, side, 0.0), at(x1, u0, side, 0.0), at(x0, u0, side, 0.0)]);
-                if j >= 3 {
-                    m.paint(Walnut, 0x7a4a34);
-                    m.face(&[at(x0, u0, side, -0.15), at(x1, u0, side, -0.15), at(x1, u1, side, -0.15), at(x0, u1, side, -0.15)]);
-                }
+                m.paint(Walnut, 0x7a4a34);
+                m.face(&[at(x0, u0, side, -0.15), at(x1, u0, side, -0.15), at(x1, u1, side, -0.15), at(x0, u1, side, -0.15)]);
             }
             // The edge along the eaves, and rafters below it.
             m.paint(Plaster, 0xe9e2d4);

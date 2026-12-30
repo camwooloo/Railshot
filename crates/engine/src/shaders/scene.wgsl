@@ -22,7 +22,7 @@ struct Skin {
     shade: vec4<f32>,  // colour of the shade, w: where it begins
     line: vec4<f32>,   // colour of the ink line, w: width in metres
     shine: vec4<f32>,  // strength and place of the shine, softness of the shade, rim of light
-    faces: vec4<f32>,  // x: how many faces the picture holds
+    faces: vec4<f32>,  // how many faces the picture holds, how real it looks, threads across it
 };
 @group(3) @binding(0) var<uniform> skin: Skin;
 @group(3) @binding(1) var skin_color: texture_2d<f32>;  // w: below one half is cut away
@@ -265,6 +265,23 @@ fn bands(x: f32, blur: f32) -> f32 {
 }
 
 /// Light on one part of a drawn thing: in the light, or in the shade.
+/// The highlight of a real surface.
+fn true_shine(n: vec3<f32>, view: vec3<f32>, l: vec3<f32>, rough: f32, f0: vec3<f32>) -> vec3<f32> {
+    let nl = saturate(dot(n, l));
+    let nv = max(abs(dot(n, view)), 0.05);
+    let h = normalize(l + view);
+    let nh = saturate(dot(n, h));
+    let alpha = max(rough * rough, 0.02);
+    let a2 = alpha * alpha;
+    let den = nh * nh * (a2 - 1.0) + 1.0;
+    let vis = 0.5 / mix(2.0 * nl * nv + 0.001, nl + nv, alpha);
+    let f = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(view, h)), 5.0);
+    return f * min(a2 / (PI * den * den) * vis, 30.0) * nl;
+}
+fn chance1(x: f32) -> f32 {
+    let i = floor(x); let f = x - i;
+    return mix(fract(sin(i * 12.9898) * 43758.5453), fract(sin((i + 1.0) * 12.9898) * 43758.5453), f * f * (3.0 - 2.0 * f));
+}
 fn two_tones(x: f32) -> f32 { return smoothstep(skin.shade.w - skin.shine.z, skin.shade.w + skin.shine.z, x); }
 
 /// Shading as in a good anime: two clean tones with a coloured shade, a ring of light on hair and a rim towards the sun.
@@ -287,6 +304,32 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     let along = cross(ng, across);
     var bump = (b.xy * 2.0 - 1.0) * skin.normal_strength;
     if (v.mat == 1u) { bump.y = -bump.y; }
+    let real = skin.faces.y;
+    // Threads and single hairs are finer than any picture. They fade out before they would flicker.
+    let q = uv * skin.faces.z;
+    let wide_q = fwidth(q);
+    if (skin.faces.z > 0.0) {
+        if (kind == 3u) {
+            let near = saturate(1.3 - wide_q.x * 1.6);
+            if (near > 0.0) {
+                let x = q.x + 1.5 * sin(uv.y * 9.0 + q.x * 0.05);
+                let hair = chance1(x);
+                bump.x += (chance1(x + 0.4) - chance1(x - 0.4)) * 0.55 * near;
+                albedo *= 1.0 + (hair - 0.5) * 0.42 * near;
+            }
+        } else if (kind == 0u) {
+            let near = saturate(1.3 - max(wide_q.x, wide_q.y) * 1.8);
+            if (near > 0.0) {
+                let cell = floor(q);
+                let f = q - cell - 0.5;
+                // One thread over, one thread under.
+                let over = fract((cell.x + cell.y) * 0.5) < 0.25;
+                let side = select(vec2(f.x * 0.35, f.y), vec2(f.x, f.y * 0.35), over);
+                bump += side * 0.75 * near;
+                albedo *= 1.0 + (0.10 - 0.62 * dot(side, side) + 0.10 * (hash2(cell) - 0.5)) * near;
+            }
+        }
+    }
     let n = normalize(ng + across * bump.x + along * bump.y);
 
     let to_cam = eye.cam.xyz - v.world;
@@ -297,8 +340,11 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     let soft_skin = kind == 1u || kind == 2u;
 
     // Even light, the same on all sides but for a hint of up and down, so that no dirt shows between the two tones.
-    let calm = normalize(n * 0.45 + vec3(0.0, 0.55, 0.0) + view * 0.35);
-    let around = bounced(v.world, calm, view) * frame.effects.y + frame.ambient.rgb;
+    let calm = normalize(mix(n * 0.45 + vec3(0.0, 0.55, 0.0) + view * 0.35, n, real * select(0.8, 0.3, kind == 2u)));
+    var occl = 1.0;
+    if (OCCLUSION && kind != 2u && kind != 5u) { occl = mix(1.0, near_occlusion(pixel, dist), real * min(frame.effects.x, 1.0)); }
+    let around = (bounced(v.world, calm, view) * frame.effects.y + frame.ambient.rgb) * occl;
+    let shade_color = mix(skin.shade.rgb, vec3(dot(skin.shade.rgb, vec3(0.3, 0.5, 0.2))) * vec3(1.06, 1.0, 0.98), real * select(0.6, 0.15, soft_skin));
     // Shade that belongs to the drawing, such as that of hair on a forehead.
     let painted = (b.w - 1.0) * 1.6;
 
@@ -314,7 +360,10 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         // Small things of the figure itself give no spots of shadow, but trees and houses do.
         let off = select(select(0.08, 0.26, kind != 0u && kind != 4u), 0.7, kind == 5u);
         let clear = smoothstep(0.25, 0.75, sun_shadow(v.world + frame.sun_dir.xyz * off, frame.sun_dir.xyz, pixel));
-        let own = two_tones(dot(n, l) + painted);
+        var own = two_tones(dot(n, l) + painted);
+        // Real things get darker little by little. A part of that under the drawn edge gives them body.
+        let slow = saturate((dot(n, l) + painted + 0.25) / 1.25);
+        own = mix(own, smoothstep(skin.shade.w - 0.30, skin.shade.w + 0.36, dot(n, l) + painted) * (0.45 + 0.55 * slow), real * select(0.85, 0.25, kind == 2u));
         tone = own * clear;
         let light = frame.sun_color.rgb / PI;
         direct = light * mix(0.10, 1.0, tone);
@@ -324,6 +373,11 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
             band = light * vec3(0.55, 0.10, 0.05) * exp(-x * x * 0.7) * clear;
         }
         glint = clear;
+        // Leaves and petals glow when the sun is behind them.
+        if (kind == 5u) {
+            let through = saturate(0.35 - dot(ng, l)) * 0.35 + pow(saturate(-dot(view, l)), 3.0) * 0.8;
+            direct += light * through * mix(0.35, 1.0, clear) * real;
+        }
     }
     var left = lamps_near(v.world);
     while (left != 0u) {
@@ -348,7 +402,25 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     }
 
     let total = around + direct;
-    var c = albedo * (total * mix(skin.shade.rgb, vec3(1.0), tone) + band);
+    var c = albedo * (total * mix(shade_color, vec3(1.0), tone) + band);
+    if (kind == 4u) { c *= 1.0 - real; }
+    if (real > 0.0 && kind != 3u && kind != 5u) {
+        let dn = fwidth(n);
+        var rough = clamp(select(b.z, 0.44, soft_skin), 0.08, 0.95);
+        rough = sqrt(rough * rough + min(dot(dn, dn) * 0.35, 0.15));
+        let f0 = select(vec3(select(0.04, 0.028, soft_skin)), albedo, kind == 4u);
+        var shine = vec3(0.0);
+        if (sun) { shine = true_shine(n, view, frame.sun_dir.xyz, rough, f0) * frame.sun_color.rgb * glint; }
+        if (kind == 4u || rough < 0.8) {
+            let r = reflect(-view, n);
+            let k = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+            let x = min(k.x * k.x, exp2(-9.28 * nv)) * k.x + k.y;
+            shine += reflected(v.world, n, r, rough, view) * (f0 * (-1.04 * x + k.z) + (1.04 * x + k.w)) * occl * b.w;
+        }
+        // The fine fuzz of cloth catches light at its edges.
+        if (kind == 0u) { shine += total * albedo * pow(1.0 - nv, 3.0) * 0.55 * b.z; }
+        c += shine * real * select(1.0, 0.6, kind == 2u);
+    }
 
     if (kind == 3u && skin.shine.x > 0.0) {
         // The ring lies where strands lean towards a light above, and is broken up by them.
@@ -363,13 +435,25 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         let wide = smoothstep(0.35, 0.75, pow(s2, 42.0) * (0.6 + 0.8 * b.z));
         let facing = smoothstep(0.05, 0.45, nv);
         let bright = mix(albedo, vec3(1.0), 0.55);
-        c += total * facing * skin.shine.x * mix(0.35, 1.0, tone) * (bright * ring * 0.62 + (albedo * 1.3 + 0.03) * wide * 0.55);
+        // Below the drawn ring, the soft gleam and the light through the ends that real hair has.
+        if (real > 0.0) {
+            let l = normalize(select(above, frame.sun_dir.xyz, sun));
+            let hh = normalize(l + view);
+            let u1 = dot(normalize(along + n * (skin.shine.y * 0.6 + jitter * 0.22)), hh);
+            let u2 = dot(normalize(along - n * (0.10 + jitter * 0.30)), hh);
+            let g1 = pow(max(1.0 - u1 * u1, 0.0), 90.0);
+            let g2 = pow(max(1.0 - u2 * u2, 0.0), 14.0) * (0.5 + b.z);
+            let lit = mix(around * 0.5, direct, 0.8);
+            c += real * lit * facing * (vec3(0.30) * g1 + albedo * 0.42 * g2);
+            c += real * albedo * frame.sun_color.rgb / PI * f32(sun) * glint * pow(saturate(-dot(view, l)), 4.0) * (1.0 - nv) * 1.4;
+        }
+        c += total * facing * skin.shine.x * (1.0 - 0.35 * real) * mix(0.35, 1.0, tone) * (bright * ring * 0.62 + (albedo * 1.3 + 0.03) * wide * 0.55);
     } else if (kind == 4u) {
         let r = reflect(-view, n);
         let sky_side = smoothstep(-0.05, 0.05, r.y + 0.25 * sin(r.x * 5.0));
         let spark = smoothstep(0.86, 0.90, dot(normalize(frame.sun_dir.xyz + view + vec3(0.0, 0.3, 0.0)), n));
-        c = albedo * total * (mix(0.38, 1.05, sky_side) + skin.shine.x * 2.4 * spark);
-    } else if (kind == 0u && skin.shine.x > 0.0) {
+        c += (1.0 - 0.75 * real) * albedo * total * (mix(0.38, 1.05, sky_side) + skin.shine.x * 2.4 * spark);
+    } else if (kind == 0u && skin.shine.x > 0.0 && real < 0.5) {
         // Leather and silk catch a soft light. b.z tells how matt it is.
         let h = normalize(select(vec3(0.3, 0.9, 0.3), frame.sun_dir.xyz, sun) + view);
         let s = pow(saturate(dot(n, h)), mix(90.0, 12.0, b.z));
