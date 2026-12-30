@@ -11,7 +11,7 @@ A game engine in Rust for all kinds of games, with its own renderer and visual e
 ![A village square with a fountain, market stalls and a tower, in third person](docs/games/village-quest.jpg)
 
 > **Where it is today:** an early version. You can start from a ready-made game, build scenes, choose a look and a kind of
-> player, import models, and script small games. Imported character animation, bigger worlds, multiplayer and much more are
+> player, import models, and script small games. Bigger worlds, multiplayer and much more are
 > still to come. The goal is a full engine that can stand next to the big ones, and [the plan](PLAN.md) shows the way there.
 
 Every picture on this page is a real capture from the engine.
@@ -35,6 +35,12 @@ them in one step.
 
 `--game blank` is a meadow and a player for a game of your own. A scene can also have no player at all, when a script does
 everything.
+
+There is also an area to look around in, `--scene landing-bay`. All of its parts were designed by Claude in 3D Builds, imported, and
+put together over MCP: walls, gate, power core, crates and lamps. For the picture, ray tracing and full-size smoothing were on
+(`--quality ultra --upscale native --rays`).
+
+![A sci-fi landing bay at sunset with a glowing power core, wet floor plates and a great broken ring in the sky](docs/landing-bay.jpg)
 
 ## In every graphics style
 
@@ -74,7 +80,9 @@ in your own words, then change any of its settings and save it as your own. Thes
 - **Four quality levels** for slow and fast computers. See [how fast it is](#how-fast-it-is).
 - **Models from almost anywhere.** GLB, glTF, FBX, OBJ and STL, with their pictures and materials, so models from
   [Fab](https://www.fab.com) and similar sites work when they come in one of those formats. Drop a file on the editor, use
-  Add > Import a model, or ask your AI tool. Material picture sets work too. Animations are not imported yet.
+  Add > Import a model, or ask your AI tool. Material picture sets work too.
+  Characters keep their skeleton and animations: they stand, walk, run and jump by themselves as they are moved, and scripts
+  play the rest. More animations for the same skeleton, such as those from Mixamo, can be added from separate files.
 - **Game scripts** in [Luau](https://luau.org), a small and fast language. They reload while you play.
 - **Editor in the same program.** Press F1 while playing. Select, move, turn, duplicate, undo and save.
 - **Physics** at a fixed 120 steps a second, with mouse input read every frame.

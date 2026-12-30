@@ -377,6 +377,16 @@ fn bands(x: f32, blur: f32) -> f32 {
         cavity = mix(cavity, 1.0, wear);
     }
 
+    // Models know which of their triangles are narrow outer edges.
+    if (!PICTURES && !CAPTURE && (v.color >> 29u) == 5u && mat_id != 11u) {
+        let w = v.world * 9.0;
+        let chips = noise2(w.xz + w.y * 0.7) * 0.6 + noise2(w.xy * 3.1 + w.z * 2.3) * 0.4;
+        let wear = smoothstep(0.30, 0.55, chips) * max(mat.z, 0.75) * detail;
+        albedo = mix(albedo, max(albedo * 1.7, vec3(0.30, 0.285, 0.265) * mix(0.8, 1.5, metal)), wear * 0.7);
+        rough = mix(rough, 0.32, wear * 0.8);
+        cavity = mix(cavity, 1.0, wear);
+    }
+
     // Water darkens what it soaks into, and stands in puddles on level ground.
     let wet = frame.weather.x;
     if (wet > 0.0) {
@@ -571,6 +581,28 @@ fn near_occlusion(pixel: vec2<f32>, dist: f32) -> f32 {
     return sum / weights;
 }
 
+/// The light shafts are a quarter of the size, so take only the samples that end at the same distance.
+/// Otherwise edges in front of bright mist look like stairs.
+fn shafts_at(pixel: vec2<f32>, z: f32) -> vec4<f32> {
+    let uv = pixel * frame.screen.zw;
+    // Nearly everywhere nothing ends nearby, and the card can mix them by itself.
+    if (all(textureGather(3, shafts_tex, soft, uv) >= vec4(0.0))) { return textureSampleLevel(shafts_tex, soft, uv, 0.0); }
+    let size = vec2<f32>(textureDimensions(shafts_tex));
+    let at = uv * size - 0.5;
+    let base = floor(at);
+    let f = at - base;
+    var sum = vec4(0.0); var weights = 0.0;
+    for (var i = 0; i < 4; i++) {
+        let o = vec2(f32(i & 1), f32(i >> 1u));
+        let q = clamp(base + o, vec2(0.0), size - 1.0);
+        let there = 0.05 / max(textureLoad(pre_depth, vec2<i32>((q + 0.5) / size * frame.screen.xy), 0), 1e-6);
+        let w = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y) * (0.0005 + exp(-abs(min(there, 90.0) - min(z, 90.0)) / (0.05 * min(z, 90.0) + 0.05)));
+        let s = textureLoad(shafts_tex, vec2<i32>(q), 0);
+        sum += vec4(s.rgb, abs(s.w)) * w; weights += w;
+    }
+    return sum / max(weights, 1e-6);
+}
+
 // Mist that is thicker near the floor, lit by the lamps it hangs around.
 fn air(color: vec3<f32>, world: vec3<f32>, view: vec3<f32>, dist: f32, pixel: vec2<f32>) -> vec3<f32> {
     var out = color;
@@ -580,7 +612,7 @@ fn air(color: vec3<f32>, world: vec3<f32>, view: vec3<f32>, dist: f32, pixel: ve
         out = mix(out, clear_sky(normalize(vec3(-view.x, max(-view.y, 0.02), -view.z))), far);
     }
     if (SHAFTS) {
-        let s = textureSampleLevel(shafts_tex, soft, pixel * frame.screen.zw, 0.0);
+        let s = shafts_at(pixel, dot(-view * dist, cross(frame.up.xyz, frame.right.xyz)));
         return out * s.w + s.rgb;
     }
     let low = exp(-max(min(world.y, eye.cam.y), 0.0) * 0.8);
@@ -657,6 +689,7 @@ struct M {
     @location(3) old: vec3<f32>,
 };
 struct Moved { @location(0) normal: vec4<f32>, @location(1) by: vec2<f32> };
+// `pos` is where the corner was, because figures also move by themselves.
 fn old_place(i: u32, pos: vec3<f32>) -> vec3<f32> {
     let o = before_now[i];
     return (frame.prev_view_proj * vec4(o.pos.xyz + rotate(o.rot, pos * o.scale_glow.xyz), 1.0)).xyw;
@@ -666,15 +699,15 @@ fn moved(v: M, normal: vec3<f32>) -> Moved {
     let old = vec2(v.old.x, -v.old.y) / v.old.z * 0.5 + 0.5;
     return Moved(vec4(normal * 0.5 + 0.5, f32(v.id) / 255.0), old - here);
 }
-@vertex fn vs_move(@location(5) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(4) part: u32) -> M {
+@vertex fn vs_move(@location(5) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @location(4) part: u32, @location(6) old: vec3<f32>) -> M {
     let n = plain_vertex(i, pos, normal, part);
-    return M(n.clip, vec2(0.0), n.normal, n.id, old_place(i, pos));
+    return M(n.clip, vec2(0.0), n.normal, n.id, old_place(i, old));
 }
 @fragment fn fs_move(v: M) -> Moved { return moved(v, normalize(v.normal)); }
 @vertex fn vs_move_cut(@location(5) i: u32, @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
-    @location(2) tangent: vec3<f32>, @location(3) uv: vec2<f32>, @location(4) part: u32) -> M {
+    @location(2) tangent: vec3<f32>, @location(3) uv: vec2<f32>, @location(4) part: u32, @location(6) old: vec3<f32>) -> M {
     let c = cut_vertex(i, pos, normal, tangent, uv, part);
-    return M(c.clip, c.uv, c.normal, c.id, old_place(i, pos));
+    return M(c.clip, c.uv, c.normal, c.id, old_place(i, old));
 }
 @fragment fn fs_move_cut(v: M, @builtin(front_facing) front: bool) -> Moved {
     cut(textureSampleBias(skin_color, skin_samp, v.uv, frame.shift.z).w, v.uv, dpdx(v.uv), dpdy(v.uv));
@@ -693,7 +726,7 @@ struct S { @builtin(position) clip: vec4<f32>, @location(0) at: vec2<f32> };
     let dir = normalize(forward + frame.right.xyz * at.x * frame.right.w + frame.up.xyz * at.y * frame.up.w);
     var c = sky(dir, true);
     if (SHAFTS) {
-        let m = textureSampleLevel(shafts_tex, soft, s.clip.xy * frame.screen.zw, 0.0);
+        let m = shafts_at(s.clip.xy, 1000.0);
         c = c * m.w + m.rgb;
     }
     return vec4(c, 1.0);

@@ -36,6 +36,7 @@ A person may be using the engine at the same time, so keep to what was asked, an
 const OBJECT: &str = "\
 Fields of an object, all optional: name; shape: none, box, sphere, cylinder, crystal, rock or model; \
 model: the name of an imported model (sets the shape, and the model's real size unless size is given); \
+animation: for a model with animations, the one to play; leave it out, and characters stand, walk, run and jump by themselves; none keeps it still; \
 material: stone, flagstone, ember_basalt, steel, iron, gold, ceramic, walnut, polymer, plaster, cobblestone, bricks, roof_tiles, grass, plain (only a colour) or glowing (shines in its tint, for lamps and screens); \
 surface: the name of a material made from pictures, from list_materials, which replaces material on basic shapes, or null; \
 tint: '#rrggbb' to recolour it, or null; position: [x,y,z]; rotation: [x,y,z] in degrees; size: [x,y,z]; \
@@ -159,11 +160,14 @@ fn tools() -> Vec<Tool> {
         tool("get_performance", "Live numbers: FPS, 1% low, frame times, processor and graphics card time, draw calls. Without a window almost nothing is drawn, so use run_benchmark to measure speed.".into(), json!({}), &[], true),
         tool("run_benchmark", "Fly a fixed route at full speed, and save a report in reports/. Works without a window; frames are then drawn but not shown, so compare those reports only with each other. Also compare only the same size, build and settings.".into(),
             json!({ "seconds": number("1 to 60, 8 if left out") }), &[], false),
-        tool("list_models", "Imported models with their real size and triangle count.".into(), json!({}), &[], true),
-        tool("import_model", "Bring a model from this computer into the project, with its materials and pictures: .glb, .gltf, .fbx or .obj (from Fab, Sketchfab, Poly Haven, Blender and so on), a 3D Builds export in the 'built 1' JSON format, or .stl. Give the file, or the folder of an unpacked download. The answer has its size in metres and notes on what could not be read. An older model with the same name is replaced. Then place it with change_scene. Files from Fab and most sites may be used in a game but not passed on by themselves, so keep them out of public repositories.".into(),
+        tool("list_models", "Imported models with their real size, triangle count and animations.".into(), json!({}), &[], true),
+        tool("import_model", "Bring a model from this computer into the project, with its materials and pictures: .glb, .gltf, .fbx or .obj (from Fab, Sketchfab, Poly Haven, Blender and so on; characters keep their skeleton and animations), a 3D Builds export in the 'built 1' JSON format (bodies with the word glow in their name shine), or .stl. Give the file, or the folder of an unpacked download. The answer has its size in metres and notes on what could not be read. An older model with the same name is replaced. Then place it with change_scene. Files from Fab and most sites may be used in a game but not passed on by themselves, so keep them out of public repositories.".into(),
             json!({ "path": text("Full path of the file or folder"), "name": text("A short name: letters, digits, _ and -"),
                 "scale": number("Make it larger or smaller, for files with the wrong unit: 0.01 if a chair comes out 90 m high"),
                 "directx_normals": flag("Set it for models made for Unreal, if bumps look pushed in") }), &["path", "name"], false),
+        tool("import_animations", "Give an imported character more animations from other files (.fbx, .glb, .gltf), such as those from Mixamo. The bones need the same names. Name them so that the engine finds them by itself: idle, walk, run, jump, fall. Anything else is played by scripts, see ANIMATION in script_guide. Characters from GLB and FBX files bring their own animations with import_model already.".into(),
+            json!({ "model": text("The imported model"), "path": text("Full path of the file, or of a folder with one file for each animation"),
+                "name": text("What to call it, such as walk. The name in the file is used if left out") }), &["model", "path"], false),
         tool("list_materials", "Materials made from pictures, such as scanned rock or bricks, with their settings. Use one on a basic shape with its surface field.".into(), json!({}), &[], true),
         tool("import_material", "Make a material from a folder with pictures of one surface (colour, normal, roughness and so on, as Poly Haven, ambientCG or Fab offer them), found by their usual names. It repeats over basic shapes.".into(),
             json!({ "folder": text("Full path of the folder"), "name": text("A short name: letters, digits, _ and -"),
@@ -282,7 +286,7 @@ fn call(name: &str, args: Value) -> Result<Value, String> {
         "undo" => "undo",
         "save_scene" => "save",
         "open_scene" => "open",
-        "play" | "stop" | "walk" | "import_model" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
+        "play" | "stop" | "walk" | "import_model" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
         "list_scripts" => "scripts",
         "list_starter_games" => "starters",
         "start_game" => "start_game",

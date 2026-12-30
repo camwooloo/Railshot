@@ -42,6 +42,8 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
+| `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
+| `figures.rs`, `shaders/pose.wgsl` | Bends characters on the graphics card, only when their pose changes |
 | `app.rs` | Window, input, benchmark, answers to AI tools |
 | `tray.rs` | The system tray icon, for when AI tools use the engine without a window |
 | `remote.rs` | The local control link that the MCP server uses |
@@ -60,6 +62,13 @@ For game rules, read `script_guide` first.
 The engine then runs without a window or sound, so it never interrupts the person at the computer. They can open
 it from its system tray icon. Never start it from the command line for your own checks without `--background`.
 
+## Characters
+
+`import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the
+same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, jump and fall play by themselves.
+Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.
+Characters look towards +Z in their files. Changing faces (morph targets) are not supported yet.
+
 ## Rules for speed
 
 - Compare speed with `run_benchmark` before and after every change to the renderer, in the release build,
@@ -74,6 +83,8 @@ it from its system tray icon. Never start it from the command line for your own 
 that come with the 3D Builds type: read them with `describe_type`, fetch the project files, then run its
 command-line tool with `--built out.json` alone. Then `import_model` and `change_scene` with
 `{"op": "add", "object": {"model": "name", "stand_on": 0}}`. Real size, colours and materials come along.
+Name a body with the word `glow` in it (`glow_strip`) and it shines in its colour, as strongly as the object's `glow`. Bevels of up to
+32 mm on hard edges get worn paint by themselves. The scene `landing-bay` is made this way.
 An STL from Share > Export also works, without colours. Moving parts are not imported yet.
 3D Builds does not make weapons, props or replicas of them, so don't use it for the game's weapons.
 The engine only shows models. It has no export for making things, and shouldn't get one for weapons.

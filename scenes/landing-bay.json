@@ -1,0 +1,10061 @@
+{
+  "name": "Landing bay",
+  "spawn": [
+    2.2,
+    0.05,
+    12.0
+  ],
+  "spawn_yaw": 6.0,
+  "environment": {
+    "sky_strength": 0.6,
+    "sky_top": "#1b5f80",
+    "sky_horizon": "#b9907c",
+    "sky_ground": "#2f3436",
+    "clouds": 0.4,
+    "stars": 0.0,
+    "sun_strength": 7.0,
+    "sun_color": "#ffcf9e",
+    "sun_turn": -24.0,
+    "sun_height": 21.0,
+    "sun_softness": 0.3,
+    "ambient": "#9fb6d8",
+    "ambient_strength": 0.0,
+    "bounce": 1.4,
+    "occlusion": 1.4,
+    "reflections": 1.0,
+    "shafts": 1.1,
+    "mist": "#557f92",
+    "mist_density": 0.009,
+    "haze": 1.4,
+    "dust": 0.8,
+    "wetness": 0.5,
+    "rain": 0.0,
+    "snow": 0.0,
+    "light_bands": 0.0,
+    "texture_detail": 1.0,
+    "pattern": 0.0,
+    "weathering": 0.75,
+    "facets": false,
+    "rim_light": 0.0,
+    "outline": 0.0,
+    "outline_color": "#0c0a10",
+    "paint": 0.0,
+    "pixel_size": 1.0,
+    "color_levels": 0.0,
+    "exposure": 1.0,
+    "adapt": 0.5,
+    "tone": "film",
+    "contrast": 1.12,
+    "saturation": 1.08,
+    "warmth": -0.35,
+    "shadow_tint": "#bfe0ff",
+    "highlight_tint": "#fff0dc",
+    "bloom": 0.2,
+    "vignette": 0.45,
+    "blur": 0.0,
+    "focus": 0.0,
+    "grain": 0.0,
+    "lens_fringe": 0.0
+  },
+  "objects": [
+    {
+      "id": 1,
+      "name": "Ground below",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        0.0,
+        -0.9,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        22.0,
+        0.4,
+        34.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 2,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -9.0,
+        -0.2092,
+        -15.0
+      ],
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 3,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -6.0,
+        -0.2092,
+        -15.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 4,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -1.5,
+        -0.2092,
+        -15.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 5,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        1.5,
+        -0.2092,
+        -15.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 6,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        6.0,
+        -0.2092,
+        -15.0
+      ],
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 7,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        9.0,
+        -0.2092,
+        -15.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 8,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -9.0,
+        -0.2092,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 9,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -6.0,
+        -0.2092,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 10,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -1.5,
+        -0.2092,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 11,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        1.5,
+        -0.2092,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 12,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        6.0,
+        -0.2092,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 13,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        9.0,
+        -0.2092,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 14,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -9.0,
+        -0.2092,
+        -9.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 15,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -6.0,
+        -0.2092,
+        -9.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 16,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -1.5,
+        -0.2092,
+        -9.0
+      ],
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 17,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        1.5,
+        -0.2092,
+        -9.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 18,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        6.0,
+        -0.2092,
+        -9.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 19,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        9.0,
+        -0.2092,
+        -9.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 20,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -9.0,
+        -0.2092,
+        -6.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 21,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -6.0,
+        -0.2092,
+        -6.0
+      ],
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 22,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -1.5,
+        -0.2092,
+        -6.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 23,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        1.5,
+        -0.2092,
+        -6.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 24,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        6.0,
+        -0.2092,
+        -6.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 25,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        9.0,
+        -0.2092,
+        -6.0
+      ],
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 26,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -9.0,
+        -0.2092,
+        -3.0
+      ],
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 27,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -6.0,
+        -0.2092,
+        -3.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 28,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -1.5,
+        -0.2092,
+        -3.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 29,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        1.5,
+        -0.2092,
+        -3.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 30,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        6.0,
+        -0.2092,
+        -3.0
+      ],
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 31,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        9.0,
+        -0.2092,
+        -3.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 32,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -9.0,
+        -0.2092,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 33,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -6.0,
+        -0.2092,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 34,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -1.5,
+        -0.2092,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 35,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        1.5,
+        -0.2092,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 36,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        6.0,
+        -0.2092,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 37,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        9.0,
+        -0.2092,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 38,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -9.0,
+        -0.2092,
+        3.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 39,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -6.0,
+        -0.2092,
+        3.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 40,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -1.5,
+        -0.2092,
+        3.0
+      ],
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 41,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        1.5,
+        -0.2092,
+        3.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 42,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        6.0,
+        -0.2092,
+        3.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 43,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        9.0,
+        -0.2092,
+        3.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 44,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -9.0,
+        -0.2092,
+        6.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 45,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -6.0,
+        -0.2092,
+        6.0
+      ],
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 46,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -1.5,
+        -0.2092,
+        6.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 47,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        1.5,
+        -0.2092,
+        6.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 48,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        6.0,
+        -0.2092,
+        6.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 49,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        9.0,
+        -0.2092,
+        6.0
+      ],
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 50,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -9.0,
+        -0.2092,
+        9.0
+      ],
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 51,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -6.0,
+        -0.2092,
+        9.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 52,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -1.5,
+        -0.2092,
+        9.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 53,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        1.5,
+        -0.2092,
+        9.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 54,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        6.0,
+        -0.2092,
+        9.0
+      ],
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 55,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        9.0,
+        -0.2092,
+        9.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 56,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -9.0,
+        -0.2092,
+        12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 57,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -6.0,
+        -0.2092,
+        12.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 58,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -1.5,
+        -0.2092,
+        12.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 59,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        1.5,
+        -0.2092,
+        12.0
+      ],
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 60,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        6.0,
+        -0.2092,
+        12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 61,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        9.0,
+        -0.2092,
+        12.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 62,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -9.0,
+        -0.2092,
+        15.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 63,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -6.0,
+        -0.2092,
+        15.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 64,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        -1.5,
+        -0.2092,
+        15.0
+      ],
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 65,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        1.5,
+        -0.2092,
+        15.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 66,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        6.0,
+        -0.2092,
+        15.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 67,
+      "name": "floor panel",
+      "shape": "model",
+      "model": "floor_panel",
+      "material": "steel",
+      "position": [
+        9.0,
+        -0.2092,
+        15.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        0.42150003,
+        3.0000002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 68,
+      "name": "landing strip",
+      "shape": "model",
+      "model": "landing_strip",
+      "material": "steel",
+      "position": [
+        -3.75,
+        -0.1492,
+        -13.5
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        6.0000005,
+        0.30150005,
+        1.5000001
+      ],
+      "glow": 0.09,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 69,
+      "name": "landing strip",
+      "shape": "model",
+      "model": "landing_strip",
+      "material": "steel",
+      "position": [
+        3.75,
+        -0.1492,
+        -13.5
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        6.0000005,
+        0.30150005,
+        1.5000001
+      ],
+      "glow": 0.09,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 70,
+      "name": "landing strip",
+      "shape": "model",
+      "model": "landing_strip",
+      "material": "steel",
+      "position": [
+        -3.75,
+        -0.1492,
+        -7.5
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        6.0000005,
+        0.30150005,
+        1.5000001
+      ],
+      "glow": 0.09,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 71,
+      "name": "landing strip",
+      "shape": "model",
+      "model": "landing_strip",
+      "material": "steel",
+      "position": [
+        3.75,
+        -0.1492,
+        -7.5
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        6.0000005,
+        0.30150005,
+        1.5000001
+      ],
+      "glow": 0.09,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 72,
+      "name": "landing strip",
+      "shape": "model",
+      "model": "landing_strip",
+      "material": "steel",
+      "position": [
+        -3.75,
+        -0.1492,
+        -1.5
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        6.0000005,
+        0.30150005,
+        1.5000001
+      ],
+      "glow": 0.09,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 73,
+      "name": "landing strip",
+      "shape": "model",
+      "model": "landing_strip",
+      "material": "steel",
+      "position": [
+        3.75,
+        -0.1492,
+        -1.5
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        6.0000005,
+        0.30150005,
+        1.5000001
+      ],
+      "glow": 0.09,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 74,
+      "name": "landing strip",
+      "shape": "model",
+      "model": "landing_strip",
+      "material": "steel",
+      "position": [
+        -3.75,
+        -0.1492,
+        4.5
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        6.0000005,
+        0.30150005,
+        1.5000001
+      ],
+      "glow": 0.09,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 75,
+      "name": "landing strip",
+      "shape": "model",
+      "model": "landing_strip",
+      "material": "steel",
+      "position": [
+        3.75,
+        -0.1492,
+        4.5
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        6.0000005,
+        0.30150005,
+        1.5000001
+      ],
+      "glow": 0.09,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 76,
+      "name": "landing strip",
+      "shape": "model",
+      "model": "landing_strip",
+      "material": "steel",
+      "position": [
+        -3.75,
+        -0.1492,
+        10.5
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        6.0000005,
+        0.30150005,
+        1.5000001
+      ],
+      "glow": 0.09,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 77,
+      "name": "landing strip",
+      "shape": "model",
+      "model": "landing_strip",
+      "material": "steel",
+      "position": [
+        3.75,
+        -0.1492,
+        10.5
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        6.0000005,
+        0.30150005,
+        1.5000001
+      ],
+      "glow": 0.09,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 78,
+      "name": "Outside",
+      "shape": "box",
+      "material": "stone",
+      "tint": "#8a7c6c",
+      "position": [
+        0.0,
+        -0.6,
+        -70.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        400.0,
+        1.0,
+        108.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 79,
+      "name": "bay wall",
+      "shape": "model",
+      "model": "bay_wall",
+      "material": "steel",
+      "position": [
+        -9.6,
+        3.5,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        5.9800005,
+        7.0000005,
+        1.2000003
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 80,
+      "name": "bay wall",
+      "shape": "model",
+      "model": "bay_wall",
+      "material": "steel",
+      "position": [
+        9.6,
+        3.5,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        5.9800005,
+        7.0000005,
+        1.2000003
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 81,
+      "name": "bay wall",
+      "shape": "model",
+      "model": "bay_wall",
+      "material": "steel",
+      "position": [
+        -9.6,
+        3.5,
+        -6.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        5.9800005,
+        7.0000005,
+        1.2000003
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 82,
+      "name": "bay wall",
+      "shape": "model",
+      "model": "bay_wall",
+      "material": "steel",
+      "position": [
+        9.6,
+        3.5,
+        -6.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        5.9800005,
+        7.0000005,
+        1.2000003
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 83,
+      "name": "bay wall",
+      "shape": "model",
+      "model": "bay_wall",
+      "material": "steel",
+      "position": [
+        -9.6,
+        3.5,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        5.9800005,
+        7.0000005,
+        1.2000003
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 84,
+      "name": "bay wall",
+      "shape": "model",
+      "model": "bay_wall",
+      "material": "steel",
+      "position": [
+        9.6,
+        3.5,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        5.9800005,
+        7.0000005,
+        1.2000003
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 85,
+      "name": "bay wall",
+      "shape": "model",
+      "model": "bay_wall",
+      "material": "steel",
+      "position": [
+        -9.6,
+        3.5,
+        6.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        5.9800005,
+        7.0000005,
+        1.2000003
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 86,
+      "name": "bay wall",
+      "shape": "model",
+      "model": "bay_wall",
+      "material": "steel",
+      "position": [
+        9.6,
+        3.5,
+        6.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        5.9800005,
+        7.0000005,
+        1.2000003
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 87,
+      "name": "bay wall",
+      "shape": "model",
+      "model": "bay_wall",
+      "material": "steel",
+      "position": [
+        -9.6,
+        3.5,
+        12.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        5.9800005,
+        7.0000005,
+        1.2000003
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 88,
+      "name": "bay wall",
+      "shape": "model",
+      "model": "bay_wall",
+      "material": "steel",
+      "position": [
+        9.6,
+        3.5,
+        12.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        5.9800005,
+        7.0000005,
+        1.2000003
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 89,
+      "name": "bay column",
+      "shape": "model",
+      "model": "bay_column",
+      "material": "steel",
+      "position": [
+        -9.325,
+        3.5,
+        -15.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        1.12,
+        7.0000005,
+        2.0500002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 90,
+      "name": "bay column",
+      "shape": "model",
+      "model": "bay_column",
+      "material": "steel",
+      "position": [
+        9.325,
+        3.5,
+        -15.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        1.12,
+        7.0000005,
+        2.0500002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 91,
+      "name": "bay column",
+      "shape": "model",
+      "model": "bay_column",
+      "material": "steel",
+      "position": [
+        -9.325,
+        3.5,
+        -9.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        1.12,
+        7.0000005,
+        2.0500002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 92,
+      "name": "bay column",
+      "shape": "model",
+      "model": "bay_column",
+      "material": "steel",
+      "position": [
+        9.325,
+        3.5,
+        -9.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        1.12,
+        7.0000005,
+        2.0500002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 93,
+      "name": "bay column",
+      "shape": "model",
+      "model": "bay_column",
+      "material": "steel",
+      "position": [
+        -9.325,
+        3.5,
+        -3.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        1.12,
+        7.0000005,
+        2.0500002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 94,
+      "name": "bay column",
+      "shape": "model",
+      "model": "bay_column",
+      "material": "steel",
+      "position": [
+        9.325,
+        3.5,
+        -3.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        1.12,
+        7.0000005,
+        2.0500002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 95,
+      "name": "bay column",
+      "shape": "model",
+      "model": "bay_column",
+      "material": "steel",
+      "position": [
+        -9.325,
+        3.5,
+        3.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        1.12,
+        7.0000005,
+        2.0500002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 96,
+      "name": "bay column",
+      "shape": "model",
+      "model": "bay_column",
+      "material": "steel",
+      "position": [
+        9.325,
+        3.5,
+        3.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        1.12,
+        7.0000005,
+        2.0500002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 97,
+      "name": "bay column",
+      "shape": "model",
+      "model": "bay_column",
+      "material": "steel",
+      "position": [
+        -9.325,
+        3.5,
+        9.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        1.12,
+        7.0000005,
+        2.0500002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 98,
+      "name": "bay column",
+      "shape": "model",
+      "model": "bay_column",
+      "material": "steel",
+      "position": [
+        9.325,
+        3.5,
+        9.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        1.12,
+        7.0000005,
+        2.0500002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 99,
+      "name": "bay column",
+      "shape": "model",
+      "model": "bay_column",
+      "material": "steel",
+      "position": [
+        -9.325,
+        3.5,
+        15.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        1.12,
+        7.0000005,
+        2.0500002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 100,
+      "name": "bay column",
+      "shape": "model",
+      "model": "bay_column",
+      "material": "steel",
+      "position": [
+        9.325,
+        3.5,
+        15.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        1.12,
+        7.0000005,
+        2.0500002
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 101,
+      "name": "roof truss",
+      "shape": "model",
+      "model": "roof_truss",
+      "material": "steel",
+      "position": [
+        0.0,
+        9.2519,
+        -12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        18.0,
+        4.5038767,
+        6.000001
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 102,
+      "name": "roof truss",
+      "shape": "model",
+      "model": "roof_truss",
+      "material": "steel",
+      "position": [
+        0.0,
+        9.2519,
+        -6.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        18.0,
+        4.5038767,
+        6.000001
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 103,
+      "name": "roof truss",
+      "shape": "model",
+      "model": "roof_truss",
+      "material": "steel",
+      "position": [
+        0.0,
+        9.2519,
+        6.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        18.0,
+        4.5038767,
+        6.000001
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 104,
+      "name": "roof truss",
+      "shape": "model",
+      "model": "roof_truss",
+      "material": "steel",
+      "position": [
+        0.0,
+        9.2519,
+        12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        18.0,
+        4.5038767,
+        6.000001
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 105,
+      "name": "gate",
+      "shape": "model",
+      "model": "gate",
+      "material": "steel",
+      "position": [
+        0.0,
+        4.0225,
+        -15.485
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        10.3,
+        8.045,
+        1.6300001
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 106,
+      "name": "bay wall",
+      "shape": "model",
+      "model": "bay_wall",
+      "material": "steel",
+      "position": [
+        7.95,
+        3.5,
+        -15.9
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.9800005,
+        7.0000005,
+        1.2000003
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 107,
+      "name": "bay wall",
+      "shape": "model",
+      "model": "bay_wall",
+      "material": "steel",
+      "position": [
+        -7.95,
+        3.5,
+        -15.9
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.9800005,
+        7.0000005,
+        1.2000003
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 108,
+      "name": "end gable",
+      "shape": "model",
+      "model": "end_gable",
+      "material": "steel",
+      "position": [
+        0.0,
+        10.6,
+        -15.565
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        20.0,
+        5.200001,
+        1.0700003
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 109,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        -33.394474,
+        7.2002506,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        16.0,
+        14.400501,
+        12.8
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 110,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -33.394474,
+        14.400501,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        17.92,
+        0.96,
+        14.72
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 111,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -37.714474,
+        7.2002506,
+        -143.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.56,
+        6.0093327,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 112,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -33.394474,
+        7.2002506,
+        -143.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.56,
+        4.866194,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 113,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -33.333897,
+        24.137985,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        12.268019,
+        19.47497,
+        9.814415
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 114,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -33.333897,
+        33.87547,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        13.740181,
+        0.96,
+        11.286577
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 115,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -36.646263,
+        24.137985,
+        -145.09279
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.42938066,
+        10.493752,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 116,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        -34.553932,
+        45.225876,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        9.063708,
+        22.700813,
+        7.2509665
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 117,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -34.553932,
+        56.576283,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        10.151353,
+        0.96,
+        8.338612
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 118,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -34.553932,
+        45.225876,
+        -146.37451
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.31722978,
+        9.84499,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 119,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -33.41562,
+        68.28814,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        7.0284524,
+        23.423717,
+        5.6227617
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 120,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -33.41562,
+        80.0,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        7.8718667,
+        0.96,
+        6.466176
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 121,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -33.41562,
+        68.28814,
+        -147.18861
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.24599583,
+        11.335434,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 122,
+      "name": "Far mast",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -34.0,
+        86.4,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.64,
+        16.0,
+        0.64
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 123,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        -13.863765,
+        15.657148,
+        -190.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        11.0,
+        31.314297,
+        8.8
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 124,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -13.863765,
+        31.314297,
+        -190.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        12.32,
+        1.44,
+        10.12
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 125,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -16.833765,
+        15.657148,
+        -185.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.385,
+        13.305633,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 126,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -10.893765,
+        15.657148,
+        -185.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.385,
+        17.425419,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 127,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -12.798306,
+        49.622,
+        -190.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        7.8749266,
+        36.615406,
+        6.2999415
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 128,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -12.798306,
+        67.9297,
+        -190.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        8.819918,
+        1.44,
+        7.2449327
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 129,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -14.924537,
+        49.622,
+        -186.85004
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.27562243,
+        14.429317,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 130,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -12.798306,
+        49.622,
+        -186.85004
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.27562243,
+        19.967142,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 131,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -10.672076,
+        49.622,
+        -186.85004
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.27562243,
+        14.757369,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 132,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        -14.201866,
+        80.24817,
+        -190.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.984586,
+        24.636932,
+        4.7876687
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 133,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -14.201866,
+        92.566635,
+        -190.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        6.702736,
+        1.44,
+        5.505819
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 134,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -15.817704,
+        80.24817,
+        -187.60617
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.2094605,
+        9.18521,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 135,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -14.201866,
+        80.24817,
+        -187.60617
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.2094605,
+        11.221225,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 136,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -13.122105,
+        106.28332,
+        -190.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        4.5626335,
+        27.433363,
+        3.6501067
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 137,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -13.122105,
+        120.0,
+        -190.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.1101494,
+        1.44,
+        4.197623
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 138,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -14.354016,
+        106.28332,
+        -188.17494
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.15969217,
+        13.58809,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 139,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -13.122105,
+        106.28332,
+        -188.17494
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.15969217,
+        11.552976,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 140,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -11.890194,
+        106.28332,
+        -188.17494
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.15969217,
+        13.964838,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 141,
+      "name": "Far mast",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -14.0,
+        129.6,
+        -190.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.44,
+        24.0,
+        0.44
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 142,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        32.07941,
+        8.532017,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        20.0,
+        17.064034,
+        16.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 143,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        32.07941,
+        17.064034,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        22.4,
+        0.744,
+        18.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 144,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        26.67941,
+        8.532017,
+        -162.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.7,
+        7.3765945,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 145,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        32.07941,
+        8.532017,
+        -162.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.7,
+        10.162119,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 146,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        37.479412,
+        8.532017,
+        -162.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.7,
+        8.556149,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 147,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        30.33162,
+        24.555662,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        17.651127,
+        14.983257,
+        14.120902
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 148,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        30.33162,
+        32.04729,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        19.769262,
+        0.744,
+        16.239037
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 149,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        25.565815,
+        24.555662,
+        -162.93954
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.61778945,
+        6.4261937,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 150,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        30.33162,
+        24.555662,
+        -162.93954
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.61778945,
+        5.9958196,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 151,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        35.097424,
+        24.555662,
+        -162.93954
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.61778945,
+        9.595414,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 152,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        27.980825,
+        40.73635,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        12.542874,
+        17.378122,
+        10.034299
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 153,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        27.980825,
+        49.425415,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        14.048018,
+        0.744,
+        11.539444
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 154,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        24.59425,
+        40.73635,
+        -164.98285
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.43900058,
+        7.5854506,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 155,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        31.367401,
+        40.73635,
+        -164.98285
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.43900058,
+        9.572287,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 156,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        28.396677,
+        55.712708,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        11.281107,
+        12.574586,
+        9.024885
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 157,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        28.396677,
+        62.0,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        12.63484,
+        0.744,
+        10.378618
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 158,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        25.350779,
+        55.712708,
+        -165.48756
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.39483875,
+        7.5702844,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 159,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        28.396677,
+        55.712708,
+        -165.48756
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.39483875,
+        8.578724,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 160,
+      "name": "Far mast",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        30.0,
+        66.96,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.8,
+        12.4,
+        0.8
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 161,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        57.52135,
+        10.127404,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        13.0,
+        20.254808,
+        10.4
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 162,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        57.52135,
+        20.254808,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        14.56,
+        1.14,
+        11.96
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 163,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        57.52135,
+        10.127404,
+        -144.8
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.455,
+        8.827749,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 164,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        61.03135,
+        10.127404,
+        -144.8
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.455,
+        13.300429,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 165,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        56.477528,
+        35.32769,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        11.038196,
+        30.145765,
+        8.830557
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 166,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        56.477528,
+        50.400574,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        12.36278,
+        1.14,
+        10.15514
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 167,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        56.477528,
+        35.32769,
+        -145.58472
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.38633686,
+        14.981247,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 168,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        59.457844,
+        35.32769,
+        -145.58472
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.38633686,
+        17.98452,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 169,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        56.82765,
+        62.398598,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        9.382933,
+        23.996048,
+        7.506346
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 170,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        56.82765,
+        74.39662,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        10.508884,
+        1.14,
+        8.6322975
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 171,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        56.82765,
+        62.398598,
+        -146.24683
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.32840264,
+        7.8107867,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 172,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        59.361042,
+        62.398598,
+        -146.24683
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.32840264,
+        13.458292,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 173,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        56.486794,
+        84.69831,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        7.3195257,
+        20.603376,
+        5.855621
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 174,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        56.486794,
+        95.0,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        8.197869,
+        1.14,
+        6.733964
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 175,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        58.463066,
+        84.69831,
+        -147.07219
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.25618342,
+        11.863314,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 176,
+      "name": "Far mast",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        58.0,
+        102.6,
+        -150.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.52,
+        19.0,
+        0.52
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 177,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        -74.53696,
+        8.92971,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        22.0,
+        17.85942,
+        17.6
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 178,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -74.53696,
+        17.85942,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        24.64,
+        0.66,
+        20.24
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 179,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -80.47696,
+        8.92971,
+        -161.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.77,
+        7.217302,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 180,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -74.53696,
+        8.92971,
+        -161.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.77,
+        8.263418,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 181,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -68.596954,
+        8.92971,
+        -161.2
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.77,
+        12.063157,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 182,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -72.69827,
+        26.055145,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        17.373734,
+        16.391453,
+        13.898987
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 183,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -72.69827,
+        34.250874,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        19.45858,
+        0.66,
+        15.983834
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 184,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -72.69827,
+        26.055145,
+        -163.0505
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.6080806,
+        10.012188,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 185,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -68.00736,
+        26.055145,
+        -163.0505
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.6080806,
+        9.774274,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 186,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        -73.89596,
+        39.393738,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        15.317302,
+        10.285734,
+        12.253841
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 187,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -73.89596,
+        44.536606,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        17.155378,
+        0.66,
+        14.091917
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 188,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -78.03163,
+        39.393738,
+        -163.87308
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.5361056,
+        4.158037,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 189,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -73.89596,
+        39.393738,
+        -163.87308
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.5361056,
+        4.4029226,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 190,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -69.760284,
+        39.393738,
+        -163.87308
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.5361056,
+        5.678359,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 191,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -76.867294,
+        49.768303,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        13.781481,
+        10.463393,
+        11.025185
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 192,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -76.867294,
+        55.0,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        15.435258,
+        0.66,
+        12.678962
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 193,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -80.588295,
+        49.768303,
+        -164.48741
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.4823518,
+        4.211594,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 194,
+      "name": "Far mast",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -75.0,
+        59.4,
+        -170.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.88,
+        11.0,
+        0.88
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 195,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        -50.392345,
+        12.057272,
+        -215.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        15.0,
+        24.114544,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 196,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -50.392345,
+        24.114544,
+        -215.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        16.8,
+        1.2,
+        13.8
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 197,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -46.342346,
+        12.057272,
+        -209.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.525,
+        8.512309,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 198,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -53.614365,
+        39.014015,
+        -215.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        12.543347,
+        29.798943,
+        10.0346775
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 199,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -53.614365,
+        53.913486,
+        -215.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        14.048549,
+        1.2,
+        11.539879
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 200,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -57.00107,
+        39.014015,
+        -209.98267
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.43901715,
+        14.044145,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 201,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -53.614365,
+        39.014015,
+        -209.98267
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.43901715,
+        18.606373,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 202,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -50.22766,
+        39.014015,
+        -209.98267
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.43901715,
+        18.79354,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 203,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        -50.503242,
+        68.31786,
+        -215.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        9.261544,
+        28.80875,
+        7.4092355
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 204,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -50.503242,
+        82.72224,
+        -215.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        10.37293,
+        1.2,
+        8.520621
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 205,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -50.503242,
+        68.31786,
+        -211.29538
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.32415405,
+        11.65603,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 206,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -53.525528,
+        91.361115,
+        -215.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        7.6393094,
+        17.277763,
+        6.111448
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 207,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -53.525528,
+        100.0,
+        -215.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        8.556026,
+        1.2,
+        7.028165
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 208,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        -55.588142,
+        91.361115,
+        -211.94427
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.26737583,
+        8.947183,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 209,
+      "name": "Far mast",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        -52.0,
+        108.0,
+        -215.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.6,
+        20.0,
+        0.6
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 210,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        81.13134,
+        9.266765,
+        -200.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        24.0,
+        18.53353,
+        19.2
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 211,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        81.13134,
+        18.53353,
+        -200.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        26.88,
+        0.84,
+        22.08
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 212,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        81.13134,
+        9.266765,
+        -190.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.84,
+        7.867297,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 213,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        87.61134,
+        9.266765,
+        -190.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.84,
+        6.773586,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 214,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        83.68265,
+        25.525055,
+        -200.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        17.35832,
+        13.983053,
+        13.886657
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 215,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        83.68265,
+        32.516582,
+        -200.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        19.441319,
+        0.84,
+        15.969655
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 216,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        78.9959,
+        25.525055,
+        -193.05667
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.6075412,
+        9.428647,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 217,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        83.68265,
+        25.525055,
+        -193.05667
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.6075412,
+        5.6287293,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 218,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        88.3694,
+        25.525055,
+        -193.05667
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.6075412,
+        8.038179,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 219,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        81.52402,
+        41.712734,
+        -200.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        13.988691,
+        18.3923,
+        11.190952
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 220,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        81.52402,
+        50.908882,
+        -200.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        15.667334,
+        0.84,
+        12.869596
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 221,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        77.74707,
+        41.712734,
+        -194.40453
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.48960418,
+        8.334129,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 222,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        85.300964,
+        41.712734,
+        -194.40453
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.48960418,
+        8.065529,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 223,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        84.188225,
+        57.229053,
+        -200.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        11.291763,
+        12.640338,
+        9.03341
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 224,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        84.188225,
+        63.54922,
+        -200.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        12.646774,
+        0.84,
+        10.388422
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 225,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        81.13944,
+        57.229053,
+        -195.48329
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.3952117,
+        4.2747703,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 226,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        84.188225,
+        57.229053,
+        -195.48329
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.3952117,
+        6.9518676,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 227,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        83.681564,
+        66.77461,
+        -200.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        8.488168,
+        6.450779,
+        6.7905345
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 228,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        83.681564,
+        70.0,
+        -200.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        9.506748,
+        0.84,
+        7.8091145
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 229,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        83.681564,
+        66.77461,
+        -196.60474
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.29708588,
+        4.509801,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 230,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        85.973366,
+        66.77461,
+        -196.60474
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.29708588,
+        2.7852228,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 231,
+      "name": "Far mast",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        84.0,
+        75.6,
+        -200.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.96,
+        14.0,
+        0.96
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 232,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        9.923306,
+        5.017697,
+        -120.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        9.0,
+        10.035394,
+        7.2
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 233,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        9.923306,
+        10.035394,
+        -120.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        10.08,
+        0.408,
+        8.28
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 234,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        9.923306,
+        5.017697,
+        -116.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.315,
+        3.3223574,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 235,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        9.300244,
+        14.654762,
+        -120.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        7.265751,
+        9.238737,
+        5.8126006
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 236,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        9.300244,
+        19.274132,
+        -120.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        8.137641,
+        0.408,
+        6.6844907
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 237,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#b9b1a2",
+      "position": [
+        10.57046,
+        22.49079,
+        -120.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        6.260708,
+        6.4333158,
+        5.008566
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 238,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        10.57046,
+        25.707447,
+        -120.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        7.0119925,
+        0.408,
+        5.759851
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 239,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        8.880069,
+        22.49079,
+        -117.49572
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.21912476,
+        2.322276,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 240,
+      "name": "Far tower",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        9.7952175,
+        29.853724,
+        -120.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        4.2633348,
+        8.292553,
+        3.4106677
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 241,
+      "name": "Far ledge",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        9.7952175,
+        34.0,
+        -120.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        4.774935,
+        0.408,
+        3.922268
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 242,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        8.644117,
+        29.853724,
+        -118.29466
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.14921671,
+        2.7817156,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 243,
+      "name": "Far lights",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#ffdca8",
+      "position": [
+        9.7952175,
+        29.853724,
+        -118.29466
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.14921671,
+        3.823895,
+        0.2
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 244,
+      "name": "Far mast",
+      "shape": "box",
+      "material": "iron",
+      "position": [
+        9.5,
+        36.72,
+        -120.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.36,
+        6.8,
+        0.36
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 245,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        43.64296,
+        35.725765,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -34.37747
+      ],
+      "size": [
+        12.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 246,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        50.76342,
+        47.43259,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -28.241104
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 247,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        46.006214,
+        49.987778,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -28.241104
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 248,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        56.59168,
+        59.83348,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -22.10474
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 249,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        61.06095,
+        72.78633,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -15.968377
+      ],
+      "size": [
+        12.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 250,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        55.869316,
+        74.27191,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -15.968377
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 251,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        64.12002,
+        86.142715,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -9.832013
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 252,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        65.733826,
+        99.749565,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -3.6956496
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 253,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        60.345055,
+        100.097626,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        -3.6956496
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 254,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        65.88388,
+        113.45096,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        2.4407141
+      ],
+      "size": [
+        12.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 255,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        64.56847,
+        127.08989,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        8.577078
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 256,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        59.22886,
+        126.28454,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        8.577078
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 257,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        61.80265,
+        140.51006,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        14.713442
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 258,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        57.61813,
+        153.5577,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        20.849806
+      ],
+      "size": [
+        12.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 259,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        52.57174,
+        151.63573,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        20.849806
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 260,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        52.06286,
+        166.08325,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        26.986168
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 261,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        45.200497,
+        177.9432,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        33.12253
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 262,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        40.67798,
+        174.99248,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        33.12253
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 263,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        37.109684,
+        189.00168,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        39.258896
+      ],
+      "size": [
+        12.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 264,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        27.883131,
+        199.1319,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        45.39526
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 265,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        24.091187,
+        195.28728,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        45.39526
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 266,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        17.626572,
+        208.2178,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        51.531624
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 267,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        6.4575415,
+        216.15529,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        57.667988
+      ],
+      "size": [
+        12.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 268,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        3.569489,
+        211.59248,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        57.667988
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 269,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -5.4959717,
+        222.85336,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        63.80435
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 270,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        -18.096987,
+        228.23529,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        69.94071
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 271,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        -19.949144,
+        223.16287,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        69.94071
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 272,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -31.201103,
+        232.2394,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        76.07708
+      ],
+      "size": [
+        12.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 273,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        -44.658157,
+        234.8198,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        82.21344
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 274,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        -45.389767,
+        229.46959,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        82.21344
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 275,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -58.31394,
+        235.94691,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        88.34981
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 276,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        -72.01196,
+        235.60783,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        94.48617
+      ],
+      "size": [
+        12.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 277,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        -71.58958,
+        230.22438,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        94.48617
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 278,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -85.59525,
+        233.80646,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        100.622536
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 279,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        -98.90815,
+        230.5634,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        106.758896
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 280,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        -97.35109,
+        225.39276,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        106.758896
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 281,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -111.79811,
+        225.91585,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        112.895256
+      ],
+      "size": [
+        12.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 282,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        -124.11741,
+        219.91705,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        119.031624
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 283,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        -121.49683,
+        215.19556,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        119.031624
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 284,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -135.72488,
+        212.63576,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        125.167984
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 285,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        -146.48752,
+        204.1554,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        131.30435
+      ],
+      "size": [
+        12.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 286,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        -142.9232,
+        200.09883,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        131.30435
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 287,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        -178.79694,
+        160.36864,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        155.84981
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 288,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        -173.86957,
+        158.15933,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        155.84981
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 289,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -183.72568,
+        147.58356,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        161.98618
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 290,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        -187.25952,
+        134.34488,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        168.12253
+      ],
+      "size": [
+        12.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 291,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        -181.97513,
+        133.23346,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        168.12253
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 292,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -189.35796,
+        120.8043,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        174.2589
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 293,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        -189.99695,
+        107.11699,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        180.39526
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 294,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        -184.59708,
+        107.15424,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        180.39526
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 295,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -189.16917,
+        93.4398,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        186.53162
+      ],
+      "size": [
+        12.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 296,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        -186.88412,
+        79.92946,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        192.66798
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 297,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        -181.61557,
+        81.113686,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        192.66798
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 298,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -183.16797,
+        66.74079,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        198.80435
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 299,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        -178.06331,
+        54.02493,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        204.94072
+      ],
+      "size": [
+        12.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 300,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        -173.16689,
+        56.302002,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        204.94072
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 301,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -171.62863,
+        41.92759,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        211.07707
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 302,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        -163.93767,
+        30.587397,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        217.21344
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 303,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        -159.63718,
+        33.85324,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        217.21344
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 304,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#8d9196",
+      "position": [
+        -155.07857,
+        20.134308,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        223.34981
+      ],
+      "size": [
+        12.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 305,
+      "name": "Great ring",
+      "shape": "box",
+      "material": "polymer",
+      "tint": "#a59d90",
+      "position": [
+        -145.15285,
+        10.688107,
+        -330.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        229.48618
+      ],
+      "size": [
+        9.0,
+        16.6,
+        12.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 306,
+      "name": "Great ring light",
+      "shape": "box",
+      "material": "glowing",
+      "tint": "#bfefff",
+      "position": [
+        -141.64484,
+        14.793452,
+        -324.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        229.48618
+      ],
+      "size": [
+        0.8,
+        11.0,
+        1.0
+      ],
+      "glow": 0.6,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 307,
+      "name": "power core",
+      "shape": "model",
+      "model": "power_core",
+      "material": "steel",
+      "position": [
+        0.0013,
+        2.495,
+        -5.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        4.4973726,
+        4.9900002,
+        4.4986863
+      ],
+      "glow": 0.3,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 308,
+      "name": "Ledge",
+      "shape": "box",
+      "material": "steel",
+      "tint": "#7d8288",
+      "position": [
+        -7.6,
+        7.55,
+        -15.9
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        1.2,
+        1.1
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 309,
+      "name": "Ledge",
+      "shape": "box",
+      "material": "steel",
+      "tint": "#7d8288",
+      "position": [
+        7.6,
+        7.55,
+        -15.9
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        5.0,
+        1.2,
+        1.1
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 310,
+      "name": "crate large",
+      "shape": "model",
+      "model": "crate_large",
+      "material": "steel",
+      "position": [
+        6.4,
+        0.6,
+        6.6
+      ],
+      "rotation": [
+        0.0,
+        8.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        1.2,
+        1.22
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 311,
+      "name": "crate large",
+      "shape": "model",
+      "model": "crate_large",
+      "material": "steel",
+      "position": [
+        6.7,
+        0.6,
+        8.1
+      ],
+      "rotation": [
+        0.0,
+        -4.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        1.2,
+        1.22
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 312,
+      "name": "crate large",
+      "shape": "model",
+      "model": "crate_large",
+      "material": "steel",
+      "position": [
+        6.5,
+        1.8,
+        7.2
+      ],
+      "rotation": [
+        0.0,
+        14.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        1.2,
+        1.22
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 313,
+      "name": "crate small",
+      "shape": "model",
+      "model": "crate_small",
+      "material": "steel",
+      "position": [
+        4.9,
+        0.385,
+        6.0
+      ],
+      "rotation": [
+        0.0,
+        30.0,
+        0.0
+      ],
+      "size": [
+        0.9336727,
+        0.77000004,
+        0.832
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 314,
+      "name": "crate small",
+      "shape": "model",
+      "model": "crate_small",
+      "material": "steel",
+      "position": [
+        5.1,
+        0.385,
+        8.6
+      ],
+      "rotation": [
+        0.0,
+        -20.0,
+        0.0
+      ],
+      "size": [
+        0.9336727,
+        0.77000004,
+        0.832
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 315,
+      "name": "crate small",
+      "shape": "model",
+      "model": "crate_small",
+      "material": "steel",
+      "position": [
+        6.2,
+        0.385,
+        4.9
+      ],
+      "rotation": [
+        0.0,
+        65.0,
+        0.0
+      ],
+      "size": [
+        0.9336727,
+        0.77000004,
+        0.832
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 316,
+      "name": "crate large",
+      "shape": "model",
+      "model": "crate_large",
+      "material": "steel",
+      "position": [
+        -6.2,
+        0.6,
+        -9.5
+      ],
+      "rotation": [
+        0.0,
+        70.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        1.2,
+        1.22
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 317,
+      "name": "crate small",
+      "shape": "model",
+      "model": "crate_small",
+      "material": "steel",
+      "position": [
+        -5.2,
+        0.385,
+        -8.0
+      ],
+      "rotation": [
+        0.0,
+        15.0,
+        0.0
+      ],
+      "size": [
+        0.9336727,
+        0.77000004,
+        0.832
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 318,
+      "name": "crate small",
+      "shape": "model",
+      "model": "crate_small",
+      "material": "steel",
+      "position": [
+        -6.6,
+        0.385,
+        -7.9
+      ],
+      "rotation": [
+        0.0,
+        40.0,
+        0.0
+      ],
+      "size": [
+        0.9336727,
+        0.77000004,
+        0.832
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 319,
+      "name": "crate small",
+      "shape": "model",
+      "model": "crate_small",
+      "material": "steel",
+      "position": [
+        -5.9,
+        1.585,
+        -9.4
+      ],
+      "rotation": [
+        0.0,
+        24.0,
+        0.0
+      ],
+      "size": [
+        0.9336727,
+        0.77000004,
+        0.832
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 320,
+      "name": "crate large",
+      "shape": "model",
+      "model": "crate_large",
+      "material": "steel",
+      "position": [
+        6.6,
+        0.6,
+        -11.3
+      ],
+      "rotation": [
+        0.0,
+        95.0,
+        0.0
+      ],
+      "size": [
+        2.0,
+        1.2,
+        1.22
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 321,
+      "name": "crate small",
+      "shape": "model",
+      "model": "crate_small",
+      "material": "steel",
+      "position": [
+        6.2,
+        0.385,
+        -9.6
+      ],
+      "rotation": [
+        0.0,
+        -12.0,
+        0.0
+      ],
+      "size": [
+        0.9336727,
+        0.77000004,
+        0.832
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 322,
+      "name": "console",
+      "shape": "model",
+      "model": "console",
+      "material": "steel",
+      "position": [
+        2.5943,
+        0.6,
+        -1.6122
+      ],
+      "rotation": [
+        0.0,
+        205.0,
+        0.0
+      ],
+      "size": [
+        1.5600001,
+        1.2,
+        0.88699996
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 323,
+      "name": "console",
+      "shape": "model",
+      "model": "console",
+      "material": "steel",
+      "position": [
+        -2.5943,
+        0.6,
+        -1.6122
+      ],
+      "rotation": [
+        0.0,
+        155.0,
+        0.0
+      ],
+      "size": [
+        1.5600001,
+        1.2,
+        0.88699996
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 324,
+      "name": "console",
+      "shape": "model",
+      "model": "console",
+      "material": "steel",
+      "position": [
+        -5.3883,
+        0.6,
+        2.5933
+      ],
+      "rotation": [
+        0.0,
+        120.0,
+        0.0
+      ],
+      "size": [
+        1.5600001,
+        1.2,
+        0.88699996
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 325,
+      "name": "rail walkway",
+      "shape": "model",
+      "model": "rail_walkway",
+      "material": "steel",
+      "position": [
+        -7.2,
+        0.74,
+        4.5
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        1.48,
+        1.6040001
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 326,
+      "name": "rail walkway",
+      "shape": "model",
+      "model": "rail_walkway",
+      "material": "steel",
+      "position": [
+        -7.2,
+        0.74,
+        7.5
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        1.48,
+        1.6040001
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 327,
+      "name": "rail walkway",
+      "shape": "model",
+      "model": "rail_walkway",
+      "material": "steel",
+      "position": [
+        -7.2,
+        0.74,
+        10.5
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        3.0000002,
+        1.48,
+        1.6040001
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 328,
+      "name": "pipe run",
+      "shape": "model",
+      "model": "pipe_run",
+      "material": "steel",
+      "position": [
+        7.7,
+        0.3225,
+        -3.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        6.0000005,
+        0.64500004,
+        0.54
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 329,
+      "name": "pipe run",
+      "shape": "model",
+      "model": "pipe_run",
+      "material": "steel",
+      "position": [
+        7.7,
+        0.3225,
+        3.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        6.0000005,
+        0.64500004,
+        0.54
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 330,
+      "name": "pipe run",
+      "shape": "model",
+      "model": "pipe_run",
+      "material": "steel",
+      "position": [
+        -7.7,
+        0.3225,
+        -3.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        6.0000005,
+        0.64500004,
+        0.54
+      ],
+      "glow": 0.35,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 331,
+      "name": "floor light",
+      "shape": "model",
+      "model": "floor_light",
+      "material": "steel",
+      "position": [
+        -4.75,
+        0.35,
+        -13.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.36,
+        0.70000005,
+        0.36
+      ],
+      "glow": 0.45,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 332,
+      "name": "floor light",
+      "shape": "model",
+      "model": "floor_light",
+      "material": "steel",
+      "position": [
+        4.75,
+        0.35,
+        -13.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.36,
+        0.70000005,
+        0.36
+      ],
+      "glow": 0.45,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 333,
+      "name": "floor light",
+      "shape": "model",
+      "model": "floor_light",
+      "material": "steel",
+      "position": [
+        -4.75,
+        0.35,
+        -7.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.36,
+        0.70000005,
+        0.36
+      ],
+      "glow": 0.45,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 334,
+      "name": "floor light",
+      "shape": "model",
+      "model": "floor_light",
+      "material": "steel",
+      "position": [
+        4.75,
+        0.35,
+        -7.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.36,
+        0.70000005,
+        0.36
+      ],
+      "glow": 0.45,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 335,
+      "name": "floor light",
+      "shape": "model",
+      "model": "floor_light",
+      "material": "steel",
+      "position": [
+        -4.75,
+        0.35,
+        -1.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.36,
+        0.70000005,
+        0.36
+      ],
+      "glow": 0.45,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 336,
+      "name": "floor light",
+      "shape": "model",
+      "model": "floor_light",
+      "material": "steel",
+      "position": [
+        4.75,
+        0.35,
+        -1.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.36,
+        0.70000005,
+        0.36
+      ],
+      "glow": 0.45,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 337,
+      "name": "floor light",
+      "shape": "model",
+      "model": "floor_light",
+      "material": "steel",
+      "position": [
+        -4.75,
+        0.35,
+        5.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.36,
+        0.70000005,
+        0.36
+      ],
+      "glow": 0.45,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 338,
+      "name": "floor light",
+      "shape": "model",
+      "model": "floor_light",
+      "material": "steel",
+      "position": [
+        4.75,
+        0.35,
+        5.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.36,
+        0.70000005,
+        0.36
+      ],
+      "glow": 0.45,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 339,
+      "name": "floor light",
+      "shape": "model",
+      "model": "floor_light",
+      "material": "steel",
+      "position": [
+        -4.75,
+        0.35,
+        11.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.36,
+        0.70000005,
+        0.36
+      ],
+      "glow": 0.45,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 340,
+      "name": "floor light",
+      "shape": "model",
+      "model": "floor_light",
+      "material": "steel",
+      "position": [
+        4.75,
+        0.35,
+        11.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        0.36,
+        0.70000005,
+        0.36
+      ],
+      "glow": 0.45,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 341,
+      "name": "wall lamp",
+      "shape": "model",
+      "model": "wall_lamp",
+      "material": "steel",
+      "position": [
+        -8.181,
+        2.8,
+        -9.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        0.26000002,
+        0.90000004,
+        0.21800004
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 342,
+      "name": "wall lamp",
+      "shape": "model",
+      "model": "wall_lamp",
+      "material": "steel",
+      "position": [
+        8.181,
+        2.8,
+        -9.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        0.26000002,
+        0.90000004,
+        0.21800004
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 343,
+      "name": "wall lamp",
+      "shape": "model",
+      "model": "wall_lamp",
+      "material": "steel",
+      "position": [
+        -8.181,
+        2.8,
+        -3.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        0.26000002,
+        0.90000004,
+        0.21800004
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 344,
+      "name": "wall lamp",
+      "shape": "model",
+      "model": "wall_lamp",
+      "material": "steel",
+      "position": [
+        8.181,
+        2.8,
+        -3.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        0.26000002,
+        0.90000004,
+        0.21800004
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 345,
+      "name": "wall lamp",
+      "shape": "model",
+      "model": "wall_lamp",
+      "material": "steel",
+      "position": [
+        -8.181,
+        2.8,
+        3.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        0.26000002,
+        0.90000004,
+        0.21800004
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 346,
+      "name": "wall lamp",
+      "shape": "model",
+      "model": "wall_lamp",
+      "material": "steel",
+      "position": [
+        8.181,
+        2.8,
+        3.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        0.26000002,
+        0.90000004,
+        0.21800004
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 347,
+      "name": "wall lamp",
+      "shape": "model",
+      "model": "wall_lamp",
+      "material": "steel",
+      "position": [
+        -8.181,
+        2.8,
+        9.0
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        0.26000002,
+        0.90000004,
+        0.21800004
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 348,
+      "name": "wall lamp",
+      "shape": "model",
+      "model": "wall_lamp",
+      "material": "steel",
+      "position": [
+        8.181,
+        2.8,
+        9.0
+      ],
+      "rotation": [
+        0.0,
+        -90.0,
+        0.0
+      ],
+      "size": [
+        0.26000002,
+        0.90000004,
+        0.21800004
+      ],
+      "glow": 0.5,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 349,
+      "name": "Bush",
+      "shape": "model",
+      "model": "bush",
+      "material": "steel",
+      "position": [
+        -7.6,
+        0.5,
+        -13.4
+      ],
+      "rotation": [
+        0.0,
+        -532.0,
+        0.0
+      ],
+      "size": [
+        1.3,
+        1.1,
+        1.3
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 350,
+      "name": "Bush",
+      "shape": "model",
+      "model": "bush",
+      "material": "steel",
+      "position": [
+        -6.6,
+        0.33499998,
+        -14.1
+      ],
+      "rotation": [
+        0.0,
+        -462.0,
+        0.0
+      ],
+      "size": [
+        0.91,
+        0.77,
+        0.91
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 351,
+      "name": "Bush",
+      "shape": "model",
+      "model": "bush",
+      "material": "steel",
+      "position": [
+        7.7,
+        0.445,
+        -13.6
+      ],
+      "rotation": [
+        0.0,
+        539.0,
+        0.0
+      ],
+      "size": [
+        1.17,
+        0.99,
+        1.17
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 352,
+      "name": "Bush",
+      "shape": "model",
+      "model": "bush",
+      "material": "steel",
+      "position": [
+        7.4,
+        0.39,
+        12.8
+      ],
+      "rotation": [
+        0.0,
+        518.0,
+        0.0
+      ],
+      "size": [
+        1.04,
+        0.88,
+        1.04
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 353,
+      "name": "Bush",
+      "shape": "model",
+      "model": "bush",
+      "material": "steel",
+      "position": [
+        2.9,
+        0.28,
+        -14.6
+      ],
+      "rotation": [
+        0.0,
+        203.0,
+        0.0
+      ],
+      "size": [
+        0.78,
+        0.66,
+        0.78
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 354,
+      "name": "Core light",
+      "shape": "none",
+      "material": "steel",
+      "position": [
+        0.0,
+        2.6,
+        -5.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "point",
+        "color": "#4fd0ff",
+        "intensity": 40.0,
+        "range": 13.0,
+        "angle": 80.0,
+        "shadows": true
+      }
+    },
+    {
+      "id": 355,
+      "name": "Core glow low",
+      "shape": "none",
+      "material": "steel",
+      "position": [
+        0.0,
+        0.5,
+        -2.4
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "point",
+        "color": "#5fd8ff",
+        "intensity": 3.0,
+        "range": 6.0,
+        "angle": 80.0,
+        "shadows": false
+      }
+    },
+    {
+      "id": 356,
+      "name": "Roof lamp",
+      "shape": "none",
+      "material": "steel",
+      "position": [
+        -4.0,
+        10.4,
+        12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "spot",
+        "color": "#ffe2b0",
+        "intensity": 60.0,
+        "range": 16.0,
+        "angle": 26.0,
+        "shadows": true
+      }
+    },
+    {
+      "id": 357,
+      "name": "Roof lamp",
+      "shape": "none",
+      "material": "steel",
+      "position": [
+        4.0,
+        10.4,
+        12.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "spot",
+        "color": "#ffe2b0",
+        "intensity": 60.0,
+        "range": 16.0,
+        "angle": 26.0,
+        "shadows": true
+      }
+    },
+    {
+      "id": 358,
+      "name": "Roof lamp",
+      "shape": "none",
+      "material": "steel",
+      "position": [
+        -4.0,
+        10.4,
+        -6.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "spot",
+        "color": "#ffe2b0",
+        "intensity": 45.0,
+        "range": 16.0,
+        "angle": 26.0,
+        "shadows": true
+      }
+    },
+    {
+      "id": 359,
+      "name": "Roof lamp",
+      "shape": "none",
+      "material": "steel",
+      "position": [
+        4.0,
+        10.4,
+        -6.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "spot",
+        "color": "#ffe2b0",
+        "intensity": 45.0,
+        "range": 16.0,
+        "angle": 26.0,
+        "shadows": true
+      }
+    },
+    {
+      "id": 360,
+      "name": "Wall light",
+      "shape": "none",
+      "material": "steel",
+      "position": [
+        -7.8,
+        2.9,
+        -9.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "point",
+        "color": "#ffe6c4",
+        "intensity": 2.6,
+        "range": 6.0,
+        "angle": 80.0,
+        "shadows": false
+      }
+    },
+    {
+      "id": 361,
+      "name": "Wall light",
+      "shape": "none",
+      "material": "steel",
+      "position": [
+        7.8,
+        2.9,
+        -9.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "point",
+        "color": "#ffe6c4",
+        "intensity": 2.6,
+        "range": 6.0,
+        "angle": 80.0,
+        "shadows": false
+      }
+    },
+    {
+      "id": 362,
+      "name": "Wall light",
+      "shape": "none",
+      "material": "steel",
+      "position": [
+        -7.8,
+        2.9,
+        -3.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "point",
+        "color": "#ffe6c4",
+        "intensity": 2.6,
+        "range": 6.0,
+        "angle": 80.0,
+        "shadows": false
+      }
+    },
+    {
+      "id": 363,
+      "name": "Wall light",
+      "shape": "none",
+      "material": "steel",
+      "position": [
+        7.8,
+        2.9,
+        -3.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "point",
+        "color": "#ffe6c4",
+        "intensity": 2.6,
+        "range": 6.0,
+        "angle": 80.0,
+        "shadows": false
+      }
+    },
+    {
+      "id": 364,
+      "name": "Wall light",
+      "shape": "none",
+      "material": "steel",
+      "position": [
+        -7.8,
+        2.9,
+        3.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "point",
+        "color": "#ffe6c4",
+        "intensity": 2.6,
+        "range": 6.0,
+        "angle": 80.0,
+        "shadows": false
+      }
+    },
+    {
+      "id": 365,
+      "name": "Wall light",
+      "shape": "none",
+      "material": "steel",
+      "position": [
+        7.8,
+        2.9,
+        3.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "point",
+        "color": "#ffe6c4",
+        "intensity": 2.6,
+        "range": 6.0,
+        "angle": 80.0,
+        "shadows": false
+      }
+    },
+    {
+      "id": 366,
+      "name": "Wall light",
+      "shape": "none",
+      "material": "steel",
+      "position": [
+        -7.8,
+        2.9,
+        9.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "point",
+        "color": "#ffe6c4",
+        "intensity": 2.6,
+        "range": 6.0,
+        "angle": 80.0,
+        "shadows": false
+      }
+    },
+    {
+      "id": 367,
+      "name": "Wall light",
+      "shape": "none",
+      "material": "steel",
+      "position": [
+        7.8,
+        2.9,
+        9.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "point",
+        "color": "#ffe6c4",
+        "intensity": 2.6,
+        "range": 6.0,
+        "angle": 80.0,
+        "shadows": false
+      }
+    },
+    {
+      "id": 368,
+      "name": "Gate light",
+      "shape": "none",
+      "material": "steel",
+      "position": [
+        0.0,
+        6.6,
+        -13.6
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false,
+      "light": {
+        "kind": "point",
+        "color": "#ffd9a0",
+        "intensity": 8.0,
+        "range": 8.0,
+        "angle": 80.0,
+        "shadows": false
+      }
+    }
+  ]
+}

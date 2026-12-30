@@ -2,6 +2,7 @@
 
 use crate::import;
 use crate::mesh::{Mesh, Vertex, tangent_for};
+use crate::rig::Rig;
 use crate::scene::{Material, Rgb};
 use crate::surface::{Surface, files_in, picture_sets, tidy_name};
 use base64::Engine as _;
@@ -9,6 +10,7 @@ use glam::{Mat4, Vec3};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// More than this is refused, so that one wrong file can't stall the engine.
 pub const MAX_TRIANGLES: usize = 4_000_000;
@@ -27,6 +29,8 @@ pub struct Model {
     pub centre: Vec3,
     /// Lamps of a building block, measured from its origin on the ground.
     pub lamps: Vec<crate::kit::Lamp>,
+    /// Its bones and animations, if it can move.
+    pub rig: Option<Arc<Rig>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -76,7 +80,10 @@ struct BuiltShape {
 pub fn surface_for(material: &str) -> Material {
     let m = material.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| m.contains(w));
-    if has(&["gold", "brass", "bronze", "copper"]) {
+    // A coat of paint hides what is below it. The engine's ceramic has tile joints of its own, which would cross those of a model.
+    if has(&["paint", "enamel", "lacquer", "powder coat", "powder-coat", "glaze"]) {
+        Material::Polymer
+    } else if has(&["gold", "brass", "bronze", "copper"]) {
         Material::Gold
     } else if has(&["cast iron", "wrought iron"]) {
         Material::Iron
@@ -96,6 +103,78 @@ pub fn surface_for(material: &str) -> Material {
 pub(crate) fn part_code(surface: Material, color: Option<Rgb>) -> u32 {
     let Rgb([r, g, b]) = color.unwrap_or(Rgb([150, 150, 150]));
     1 << 31 | (surface as u32) << 24 | (r as u32) << 16 | (g as u32) << 8 | b as u32
+}
+
+/// Marks a triangle on a narrow outer edge. Paint wears off there first.
+const WORN: u32 = 1 << 29;
+/// The widest bevel, in the millimetres of 3D Builds, that still counts as an edge.
+const WIDEST_EDGE: f32 = 32.0;
+
+/// Which triangles lie on narrow bevels, roundings and rims that stick out.
+fn outer_edges(points: &[Vec3], normals: &[Vec3], indices: &[usize]) -> Vec<bool> {
+    let count = indices.len() / 3;
+    let tri = |t: usize| [indices[t * 3], indices[t * 3 + 1], indices[t * 3 + 2]];
+    let place = |i: usize| (points[i] * 100.0).round().to_array().map(|v| v as i64);
+    let flat: Vec<Vec3> = (0..count)
+        .map(|t| {
+            let [a, b, c] = tri(t).map(|i| points[i]);
+            (b - a).cross(c - a)
+        })
+        .collect();
+    let face = |t: usize| flat[t].normalize_or_zero();
+    let curved: Vec<bool> = (0..count).map(|t| tri(t).iter().any(|i| normals[*i].dot(face(t)) < 0.9998)).collect();
+    let mut sides: HashMap<[[i64; 3]; 2], Vec<(usize, usize)>> = HashMap::new();
+    for t in 0..count {
+        for k in 0..3 {
+            let (a, b) = (place(tri(t)[k]), place(tri(t)[(k + 1) % 3]));
+            sides.entry(if a < b { [a, b] } else { [b, a] }).or_default().push((t, k));
+        }
+    }
+    // Join the triangles that make up one flat or one rounded face.
+    let mut group: Vec<usize> = (0..count).collect();
+    fn top(group: &mut [usize], mut t: usize) -> usize {
+        while group[t] != t {
+            group[t] = group[group[t]];
+            t = group[t];
+        }
+        t
+    }
+    for s in sides.values() {
+        let [(a, _), (b, _)] = s[..] else { continue };
+        if curved[a] == curved[b] && face(a).dot(face(b)) > if curved[a] { 0.7 } else { 0.9998 } {
+            let (a, b) = (top(&mut group, a), top(&mut group, b));
+            group[a] = b;
+        }
+    }
+    let group: Vec<usize> = (0..count).map(|t| top(&mut group, t)).collect();
+    // Area, length of the rim, and how much of the rim sticks out.
+    let mut sums = vec![[0.0f32; 3]; count];
+    for t in 0..count {
+        sums[group[t]][0] += flat[t].length() * 0.5;
+    }
+    for s in sides.values() {
+        for &(t, k) in s {
+            let other = s.iter().find(|(o, _)| group[*o] != group[t]);
+            if s.len() > 1 && other.is_none() {
+                continue;
+            }
+            let (a, b) = (points[tri(t)[k]], points[tri(t)[(k + 1) % 3]]);
+            let length = a.distance(b);
+            sums[group[t]][1] += length;
+            if let Some(&(o, j)) = other
+                && face(t).dot(points[tri(o)[(j + 2) % 3]] - a) < -1e-3
+            {
+                sums[group[t]][2] += length;
+            }
+        }
+    }
+    group
+        .iter()
+        .map(|g| {
+            let [area, rim, out] = sums[*g];
+            area * 2.0 < rim * WIDEST_EDGE && out > rim * 0.7
+        })
+        .collect()
 }
 
 fn floats(text: &str) -> Result<Vec<Vec3>, String> {
@@ -144,31 +223,34 @@ impl Model {
             if positions.len() != normals.len() || indices.iter().any(|i| *i >= positions.len()) {
                 return Err("damaged shape data".into());
             }
-            shapes.insert(id.as_str(), (positions, normals, indices));
+            let edges = outer_edges(&positions, &normals, &indices);
+            shapes.insert(id.as_str(), (positions, normals, indices, edges));
         }
         let (mut tris, mut parts) = (vec![], vec![]);
         for b in &built.bodies {
-            let (p, n, idx) = shapes.get(b.shape.as_str()).ok_or("a part has no shape")?;
+            let (p, n, idx, edges) = shapes.get(b.shape.as_str()).ok_or("a part has no shape")?;
             let m = engine * Mat4::from_cols_array(&b.matrix);
             let nm = m.inverse().transpose();
             let material = b.material.clone().unwrap_or_default();
-            let surface = surface_for(&material);
+            let name = b.id.rsplit('#').next().unwrap_or(&b.id).to_string();
+            // A body whose name says so shines, such as `glow_strip`.
+            let shines = name.split('_').any(|w| w.trim_end_matches(|c: char| c.is_ascii_digit() || c == '[' || c == ']').eq_ignore_ascii_case("glow"));
+            let surface = if shines { Material::Glowing } else { surface_for(&material) };
             let color = b.color.as_deref().and_then(Rgb::parse);
             let part = part_code(surface, color);
             let flipped = m.determinant() < 0.0;
             if tris.len() + idx.len() / 3 > MAX_TRIANGLES {
                 return Err("the model has more than 4 million triangles".into());
             }
-            tris.extend(idx.chunks_exact(3).map(|t| {
+            tris.extend(idx.chunks_exact(3).zip(edges).map(|(t, edge)| {
                 let t = if flipped { [t[0], t[2], t[1]] } else { [t[0], t[1], t[2]] };
                 Tri {
                     pos: t.map(|i| m.transform_point3(p[i])),
                     normal: t.map(|i| nm.transform_vector3(n[i]).normalize_or_zero()),
-                    part,
+                    part: if *edge && !shines { part | WORN } else { part },
                     grain: Vec3::ZERO,
                 }
             }));
-            let name = b.id.rsplit('#').next().unwrap_or(&b.id).to_string();
             parts.push(PartInfo { name, material, surface, color, triangles: idx.len() / 3 });
         }
         Self::build(tris, parts)
@@ -270,26 +352,31 @@ impl Model {
                 mesh.indices.push(index);
             }
         }
-        Ok(Self { mesh, size, parts, surfaces: vec![], centre, lamps: vec![] })
+        Ok(Self { mesh, size, parts, surfaces: vec![], centre, lamps: vec![], rig: None })
     }
 
     /// Write the engine's own copy of a model with pictures: a folder with the shape and its materials.
     fn save(&self, folder: &Path) -> Result<(), String> {
         let show = |e: std::io::Error| format!("the model could not be saved: {e}");
         std::fs::create_dir_all(folder).map_err(show)?;
-        let names: Vec<String> = self.surfaces.iter().enumerate().map(|(i, s)| format!("{i}-{}", tidy_name(&s.info.about))).collect();
+        let names = self.surface_folders();
         let result: Vec<Result<(), String>> = std::thread::scope(|t| {
             let all: Vec<_> = self.surfaces.iter().zip(&names).map(|(s, n)| t.spawn(move || s.save(&folder.join(n)))).collect();
             all.into_iter().map(|h| h.join().unwrap_or(Err("the model could not be saved".into()))).collect()
         });
         result.into_iter().collect::<Result<(), _>>()?;
+        self.save_shape(&folder.join(OWN_FILE))
+    }
+
+    fn save_shape(&self, file: &Path) -> Result<(), String> {
         let head = Head {
             size: self.size.to_array(),
             parts: self.parts.clone(),
             groups: self.mesh.groups.clone(),
-            surfaces: names,
+            surfaces: self.surface_folders(),
             vertices: self.mesh.vertices.len(),
             indices: self.mesh.indices.len(),
+            rig: self.rig.as_ref().map(|r| r.head()),
         };
         let head = serde_json::to_vec(&head).map_err(|e| e.to_string())?;
         let mut out = MAGIC.to_vec();
@@ -297,7 +384,14 @@ impl Model {
         out.extend(head);
         out.extend_from_slice(bytemuck::cast_slice(&self.mesh.vertices));
         out.extend_from_slice(bytemuck::cast_slice(&self.mesh.indices));
-        std::fs::write(folder.join(OWN_FILE), out).map_err(show)
+        if let Some(r) = &self.rig {
+            out.extend(r.bytes());
+        }
+        std::fs::write(file, out).map_err(|e| format!("the model could not be saved: {e}"))
+    }
+
+    fn surface_folders(&self) -> Vec<String> {
+        self.surfaces.iter().enumerate().map(|(i, s)| format!("{i}-{}", tidy_name(&s.info.about))).collect()
     }
 
     fn open(folder: &Path) -> Result<Self, String> {
@@ -306,12 +400,17 @@ impl Model {
         let rest = bytes.strip_prefix(MAGIC).ok_or_else(damaged)?;
         let (length, rest) = rest.split_first_chunk::<4>().ok_or_else(damaged)?;
         let (head, rest) = rest.split_at_checked(u32::from_le_bytes(*length) as usize).ok_or_else(damaged)?;
-        let head: Head = serde_json::from_slice(head).map_err(|_| damaged())?;
+        let mut head: Head = serde_json::from_slice(head).map_err(|_| damaged())?;
         let vertices = head.vertices.checked_mul(size_of::<Vertex>()).ok_or_else(damaged)?;
-        let (vertices, indices) = rest.split_at_checked(vertices).ok_or_else(damaged)?;
-        if Some(indices.len()) != head.indices.checked_mul(4) || head.indices > MAX_TRIANGLES * 3 {
+        let (vertices, rest) = rest.split_at_checked(vertices).ok_or_else(damaged)?;
+        let (indices, rest) = rest.split_at_checked(head.indices.checked_mul(4).ok_or_else(damaged)?).ok_or_else(damaged)?;
+        if head.indices > MAX_TRIANGLES * 3 || head.rig.is_none() && !rest.is_empty() {
             return Err(damaged());
         }
+        let rig = match head.rig.take() {
+            Some(h) => Some(Arc::new(Rig::read(h, rest, head.vertices).ok_or_else(damaged)?)),
+            None => None,
+        };
         let mesh = Mesh { vertices: bytemuck::pod_collect_to_vec(vertices), indices: bytemuck::pod_collect_to_vec(indices), groups: head.groups };
         let groups_fit = mesh.groups.iter().all(|(r, s)| r.start <= r.end && r.end as usize <= mesh.indices.len() && *s < head.surfaces.len());
         if !groups_fit || mesh.indices.iter().any(|i| *i as usize >= mesh.vertices.len()) {
@@ -324,7 +423,7 @@ impl Model {
             let all: Vec<_> = head.surfaces.iter().map(|n| t.spawn(move || Surface::load(&folder.join(n)))).collect();
             all.into_iter().map(|h| h.join().unwrap_or(Err("a material could not be read".into()))).collect()
         });
-        Ok(Self { mesh, size: head.size.into(), parts: head.parts, surfaces: surfaces.into_iter().collect::<Result<_, _>>()?, centre: Vec3::ZERO, lamps: vec![] })
+        Ok(Self { mesh, size: head.size.into(), parts: head.parts, surfaces: surfaces.into_iter().collect::<Result<_, _>>()?, centre: Vec3::ZERO, lamps: vec![], rig })
     }
 }
 
@@ -339,6 +438,8 @@ struct Head {
     surfaces: Vec<String>,
     vertices: usize,
     indices: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rig: Option<crate::rig::Head>,
 }
 
 /// How to read a file from another program.
@@ -373,6 +474,13 @@ pub fn plain_name(name: &str) -> Result<&str, String> {
 }
 
 impl Library {
+    /// The bones of the model that an object shows.
+    pub fn rig(&self, o: &crate::scene::Object) -> Option<&Arc<Rig>> {
+        if o.shape != crate::scene::Shape::Model {
+            return None;
+        }
+        self.models[self.find(o.model.as_deref()?)?].1.rig.as_ref()
+    }
     pub fn find(&self, name: &str) -> Option<usize> {
         self.models.iter().position(|(n, _)| n == name)
     }
@@ -447,6 +555,39 @@ impl Library {
             None => self.models.push((name.into(), model)),
         }
         Ok(notes)
+    }
+
+    /// Give an imported model the animations of another file whose bones have the same names.
+    pub fn import_motion(&mut self, folder: &Path, name: &str, source: &Path, call: Option<&str>) -> Result<Vec<String>, String> {
+        let model = self.find(name).map(|i| &mut self.models[i].1).ok_or_else(|| format!("there is no model called '{name}'"))?;
+        let old = model.rig.clone().ok_or_else(|| format!("'{name}' has no skeleton, so it can't take over animations"))?;
+        if std::fs::metadata(source).map_err(|e| format!("{}: {e}", source.display()))?.len() > MAX_FILE {
+            return Err("the file is larger than 600 MB".into());
+        }
+        let raw = import::read_motion(source)?;
+        let mut rig = (*old).clone();
+        let mut added = vec![];
+        for (i, c) in raw.clips.iter().enumerate() {
+            let (mut c, fit) = rig.adopt(&raw.bones, &raw.rest, c);
+            if fit < 3 && fit < old.bones.len() {
+                return Err(format!("only {fit} bones of this file have the same names as those of '{name}', so its animations don't fit"));
+            }
+            if let Some(call) = call.map(str::trim).filter(|c| !c.is_empty()) {
+                c.name = if i == 0 { call.into() } else { format!("{call} {}", i + 1) };
+            }
+            added.push(c.name.clone());
+            rig.add(c);
+        }
+        rig.measure(&import::corners(&model.mesh), model.size);
+        let before = model.rig.replace(Arc::new(rig));
+        let own = folder.join(plain_name(name)?);
+        let fresh = own.join("model.new");
+        let saved = model.save_shape(&fresh).and_then(|_| std::fs::rename(&fresh, own.join(OWN_FILE)).map_err(|e| format!("the model could not be saved: {e}")));
+        if let Err(e) = saved {
+            model.rig = before;
+            return Err(e);
+        }
+        Ok(added)
     }
 
     pub fn find_surface(&self, name: &str) -> Option<usize> {
@@ -610,6 +751,42 @@ mod tests {
         assert_eq!(m.parts[0].name, "lid");
         assert_eq!(m.parts[0].surface, Material::Gold);
         assert_eq!(m.mesh.indices.len(), 12);
+    }
+
+    #[test]
+    fn finds_the_edges_that_wear() {
+        // A strip 10 mm wide along the corner of two large faces, and the same corner folded inwards.
+        let corner = |out: f32| {
+            let quads = [[[0., -500.], [0., 0.]], [[0., 0.], [10., -10. * out]], [[10., -10. * out], [10., -500. * out]]];
+            let (mut p, mut n, mut i) = (vec![], vec![], vec![]);
+            for [[x0, y0], [x1, y1]] in quads {
+                let q = [Vec3::new(x0, y0, 0.), Vec3::new(x1, y1, 0.), Vec3::new(x1, y1, 900.), Vec3::new(x0, y0, 900.)];
+                // Seen from the outside, which is up and to the left.
+                let normal = (q[2] - q[0]).cross(q[1] - q[0]).normalize();
+                let k = p.len();
+                p.extend(q);
+                n.extend([normal; 4]);
+                i.extend([0, 2, 1, 0, 3, 2].map(|v| v + k));
+            }
+            outer_edges(&p, &n, &i)
+        };
+        assert_eq!(corner(1.0), [false, false, true, true, false, false]);
+        assert!(!corner(-1.0)[0] && !corner(-1.0)[4]);
+    }
+
+    #[test]
+    fn paint_hides_the_metal() {
+        assert_eq!(surface_for("Painted aluminum"), Material::Polymer);
+        assert_eq!(surface_for("Aluminum 6061"), Material::Steel);
+        assert_eq!(surface_for("Ceramic"), Material::Ceramic);
+    }
+
+    #[test]
+    fn bodies_named_glow_shine() {
+        let m = Model::from_built(cube_export().replace("#lid", "#glow_strip").as_bytes()).unwrap();
+        assert_eq!(m.parts[0].surface, Material::Glowing);
+        let m = Model::from_built(cube_export().replace("#lid", "#glowworm").as_bytes()).unwrap();
+        assert_eq!(m.parts[0].surface, Material::Gold);
     }
 
     #[test]

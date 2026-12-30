@@ -5,6 +5,7 @@ use crate::assets::{Library, Reading, Style, plain_name};
 use crate::look;
 use crate::mesh::DRAWN;
 use crate::render::{DrawItem, LightItem};
+use crate::rig::Figure;
 use crate::scene::{Environment, LightKind, Material, Object, PlayerSettings, Scene, Shape, check_object, default_room};
 use glam::{Quat, Vec3};
 use serde_json::{Map, Value, json};
@@ -259,6 +260,11 @@ impl Doc {
                 Ok(false) => {}
                 Err(e) => problem = Err(e),
             }
+            if let (Some(name), Some(r)) = (o.animation.as_deref().filter(|a| *a != "none"), self.library.rig(o))
+                && r.find(name).is_none()
+            {
+                problem = Err(crate::rig::no_such(r, name));
+            }
         }
         problem
     }
@@ -273,6 +279,46 @@ impl Doc {
             about["notes"] = json!(notes);
         }
         Ok(about)
+    }
+
+    /// Give a model the animations of other files. A folder stands for all files in it.
+    pub fn import_animations(&mut self, model: &str, source: &Path, call: Option<&str>) -> Result<Value, String> {
+        self.library_has(model)?;
+        let mut files = vec![source.to_path_buf()];
+        if source.is_dir() {
+            let ending = |f: &PathBuf| f.extension().and_then(|e| e.to_str()).is_some_and(|e| ["fbx", "glb", "gltf"].contains(&e.to_lowercase().as_str()));
+            files = std::fs::read_dir(source).map_err(|e| e.to_string())?.flatten().map(|f| f.path()).filter(ending).collect();
+            files.sort();
+            if files.is_empty() {
+                return Err("there is no FBX or GLB file in this folder".into());
+            }
+        }
+        let folder = self.models();
+        let (mut added, mut problems) = (vec![], vec![]);
+        let call = call.filter(|_| files.len() == 1);
+        for f in &files {
+            match Rc::make_mut(&mut self.library).import_motion(&folder, model, f, call) {
+                Ok(names) => added.extend(names),
+                Err(e) if files.len() == 1 => return Err(e),
+                Err(e) => problems.push(format!("{}: {e}", f.file_name().unwrap_or_default().to_string_lossy())),
+            }
+        }
+        self.assets_revision += 1;
+        self.revision += 1;
+        let mut about = self.model_info(model, false);
+        about["added"] = json!(added);
+        if !problems.is_empty() {
+            about["notes"] = json!(problems);
+        }
+        Ok(about)
+    }
+
+    fn library_has(&mut self, model: &str) -> Result<(), String> {
+        let folder = self.models();
+        if Rc::make_mut(&mut self.library).need(&folder, model)? {
+            self.assets_revision += 1;
+        }
+        Ok(())
     }
 
     /// Make a material from a folder with pictures. `settings` are fields of its `material.json`.
@@ -314,6 +360,13 @@ impl Doc {
             "triangles": m.mesh.indices.len() / 3,
             "part_count": m.parts.len(),
         });
+        if let Some(r) = &m.rig {
+            v["bones"] = json!(r.bones.len());
+            v["animations"] = json!(r.clips.iter().map(|c| {
+                let round = |v: f32| (v * 100.0).round() / 100.0;
+                if c.speed > 0.0 { json!({ "name": c.name, "seconds": round(c.seconds), "walks_m_per_s": round(c.speed) }) } else { json!({ "name": c.name, "seconds": round(c.seconds) }) }
+            }).collect::<Vec<_>>());
+        }
         if parts {
             v["parts"] = json!(m.parts.iter().take(100).collect::<Vec<_>>());
         }
@@ -423,7 +476,8 @@ impl Doc {
 
     // Drawing. While playing, the scene is the game's own copy, which scripts can change.
 
-    pub fn items(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<DrawItem> {
+    /// `figures` are the poses of what is moving. Everything else with bones stands still. All of them are added to `shown`.
+    pub fn items(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>, figures: &HashMap<u32, Figure>, shown: &mut Vec<Figure>) -> Vec<DrawItem> {
         // Looked up for every object many times a second, so not by going through the list each time.
         let models: HashMap<&str, usize> = self.library.models.iter().enumerate().map(|(i, m)| (m.0.as_str(), i)).collect();
         objects
@@ -435,7 +489,13 @@ impl Doc {
                     s => DRAWN.iter().position(|d| *d == s)?,
                 };
                 let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
+                let rig = mesh.checked_sub(DRAWN.len()).and_then(|m| self.library.models[m].1.rig.as_ref()).filter(|r| !r.clips.is_empty());
+                let pose = rig.map(|r| {
+                    shown.push(figures.get(&o.id).cloned().unwrap_or_else(|| r.still(o.animation.as_deref())));
+                    shown.len() - 1
+                });
                 Some(DrawItem {
+                    pose,
                     mesh,
                     material: o.material,
                     skin: if o.shape == Shape::Model { None } else { o.surface.as_deref().and_then(|s| self.library.find_surface(s)) },
