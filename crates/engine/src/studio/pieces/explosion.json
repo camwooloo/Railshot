@@ -1,0 +1,107 @@
+{
+  "about": "A large explosion: a crack, a pressure wave, a long rolling rumble and falling debris",
+  "tempo": 60,
+  "loudness": -14,
+  "versions": 2,
+  "vary": 0.25,
+  "room": {"size": 0.95, "seconds": 3.6, "bright": 0.35, "before": 0.02},
+  "tracks": [
+    {
+      "name": "Crack",
+      "instrument": "electronic-kit",
+      "patterns": {
+        "a": {
+          "beats": 0.256,
+          "notes": [[0, "snare", 0.2, 1], [0.006, "clap", 0.2, 1]]
+        }
+      },
+      "volume": -14,
+      "room": 0.3,
+      "effects": [{"kind": "drive", "amount": 18, "tone": 9000}]
+    },
+    {
+      "name": "Wave",
+      "instrument": {"preset": "boom", "decay": 0.55, "bend": 28, "bend_time": 0.16, "drive": 0.8},
+      "patterns": {
+        "a": {
+          "beats": 0.65,
+          "notes": [[0, "C1", 0.6, 1]]
+        }
+      },
+      "volume": -4
+    },
+    {
+      "name": "Blast",
+      "instrument": {
+        "preset": "air",
+        "filter": "low",
+        "cutoff": 260,
+        "resonance": 0.1,
+        "filter_env": 4.6,
+        "filter_attack": 0.002,
+        "filter_decay": 0.7,
+        "attack": 0.002,
+        "decay": 1.6,
+        "sustain": 0,
+        "follow": 0,
+        "drive": 0.7
+      },
+      "patterns": {
+        "a": {
+          "beats": 1.6500000000000001,
+          "notes": [[0, "C4", 1.6, 1]]
+        }
+      },
+      "volume": 4,
+      "room": 0.35
+    },
+    {
+      "name": "Rumble",
+      "instrument": {
+        "preset": "air",
+        "filter": "low",
+        "cutoff": 120,
+        "resonance": 0.25,
+        "attack": 0.08,
+        "decay": 2.8,
+        "sustain": 0,
+        "follow": 0,
+        "tremble": 0.55,
+        "tremble_rate": 9,
+        "drive": 0.6
+      },
+      "patterns": {
+        "a": {
+          "beats": 2.8799999999999994,
+          "notes": [[0.03, "C4", 2.8, 1]]
+        }
+      },
+      "volume": 14
+    },
+    {
+      "name": "Debris",
+      "instrument": {"preset": "rubble", "density": 48, "grain": 30, "decay": 2.2},
+      "patterns": {
+        "a": {
+          "beats": 2.5999999999999996,
+          "notes": [[0.25, "A4", 2.3, 1]]
+        }
+      },
+      "volume": 1,
+      "room": 0.35
+    },
+    {
+      "name": "Dust",
+      "instrument": {"preset": "crackle", "density": 90, "decay": 1.6, "sustain": 0},
+      "patterns": {
+        "a": {
+          "beats": 1.7700000000000002,
+          "notes": [[0.12, "C7", 1.6, 1]]
+        }
+      },
+      "volume": -1,
+      "room": 0.3
+    }
+  ],
+  "master": [{"kind": "compressor", "threshold": -20, "ratio": 3.5, "attack": 0.006, "release": 0.25, "gain": 4}]
+}

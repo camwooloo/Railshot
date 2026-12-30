@@ -1,0 +1,59 @@
+{
+  "about": "Something small and good is collected. Raise its pitch with each one in a row",
+  "tempo": 60,
+  "loudness": -17,
+  "versions": 3,
+  "vary": 0.05,
+  "room": {"size": 0.25, "seconds": 1.4, "bright": 0.6, "before": 0.004},
+  "echo": {"beats": 0.11, "again": 0.3, "bright": 0.6},
+  "tracks": [
+    {
+      "name": "Bells",
+      "instrument": "music-box",
+      "patterns": {
+        "a": {
+          "beats": 0.40499999999999997,
+          "notes": [[0, "B4", 0.1, 0.7], [0.055, "E5", 0.3, 0.9]]
+        }
+      },
+      "volume": -4,
+      "room": 0.25,
+      "echo": 0.12
+    },
+    {
+      "name": "Shine",
+      "instrument": {"preset": "glass-pluck", "fm": 1.2, "decay": 0.35},
+      "patterns": {
+        "a": {
+          "beats": 0.305,
+          "notes": [[0.055, "E6", 0.2, 0.7]]
+        }
+      },
+      "volume": -5,
+      "room": 0.3
+    },
+    {
+      "name": "Glitter",
+      "instrument": {"preset": "sparks", "density": 70, "grain": 45, "scatter": 0.8, "decay": 0.4},
+      "patterns": {
+        "a": {
+          "beats": 0.39999999999999997,
+          "notes": [[0.05, "E7", 0.3, 0.7]]
+        }
+      },
+      "volume": 4,
+      "room": 0.4
+    },
+    {
+      "name": "Pop",
+      "instrument": {"preset": "boom", "bend": 14, "bend_time": 0.05, "decay": 0.08, "drive": 0.1},
+      "patterns": {
+        "a": {
+          "beats": 0.11,
+          "notes": [[0, "E3", 0.06, 0.6]]
+        }
+      },
+      "volume": -3
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "about": "Two rising notes that say yes",
+  "tempo": 60,
+  "loudness": -19,
+  "room": {"size": 0.25, "seconds": 1.1, "bright": 0.6, "before": 0.004},
+  "tracks": [
+    {
+      "name": "Glass",
+      "instrument": {"preset": "glass-pluck", "fm": 1.6, "decay": 0.5},
+      "patterns": {
+        "a": {
+          "beats": 0.435,
+          "notes": [[0, "E5", 0.1, 0.7], [0.085, "B5", 0.3, 0.85]]
+        }
+      },
+      "volume": -6,
+      "room": 0.25,
+      "echo": 0.1
+    },
+    {
+      "name": "Bell",
+      "instrument": "celesta",
+      "patterns": {
+        "a": {
+          "beats": 0.435,
+          "notes": [[0.085, "E6", 0.3, 0.5]]
+        }
+      },
+      "volume": -3,
+      "room": 0.35
+    },
+    {
+      "name": "Click",
+      "instrument": "tick",
+      "patterns": {
+        "a": {
+          "beats": 0.08,
+          "notes": [[0, "E5", 0.03, 0.6]]
+        }
+      },
+      "volume": 6
+    }
+  ],
+  "echo": {"beats": 0.13, "again": 0.25, "bright": 0.5}
+}

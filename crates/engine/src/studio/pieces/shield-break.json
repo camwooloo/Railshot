@@ -1,0 +1,81 @@
+{
+  "about": "A magic shield or a large window shatters",
+  "tempo": 60,
+  "loudness": -13,
+  "versions": 3,
+  "vary": 0.25,
+  "room": {"size": 0.75, "seconds": 1.8, "bright": 0.5, "before": 0.015},
+  "tracks": [
+    {
+      "name": "Hit",
+      "instrument": "electronic-kit",
+      "patterns": {
+        "a": {
+          "beats": 0.15000000000000002,
+          "notes": [[0, "clap", 0.1, 0.8]]
+        }
+      },
+      "volume": -8,
+      "effects": [{"kind": "eq", "cut_low": 700}]
+    },
+    {
+      "name": "Pieces",
+      "instrument": {"preset": "glass", "ring": 0.55, "hard": 0.95, "bright": 0.8},
+      "patterns": {
+        "a": {
+          "beats": 1.051,
+          "notes": [
+            [0, "E6", 0.3, 1],
+            [0.045, "A#5", 0.3, 0.93],
+            [0.107, "D6", 0.3, 0.86],
+            [0.178, "G#6", 0.3, 0.79],
+            [0.255, "C7", 0.3, 0.72],
+            [0.336, "F6", 0.3, 0.65],
+            [0.423, "B6", 0.3, 0.58],
+            [0.512, "D#7", 0.3, 0.51],
+            [0.605, "A6", 0.3, 0.44],
+            [0.701, "C#7", 0.3, 0.37]
+          ]
+        }
+      },
+      "volume": -6,
+      "room": 0.35,
+      "human": 0.6
+    },
+    {
+      "name": "Shards",
+      "instrument": {"preset": "sparks", "density": 150, "grain": 40, "scatter": 0.9, "decay": 0.8, "attack": 0.002},
+      "patterns": {
+        "a": {
+          "beats": 0.9500000000000001,
+          "notes": [[0, "D7", 0.9, 1]]
+        }
+      },
+      "volume": 0,
+      "room": 0.4
+    },
+    {
+      "name": "Grit",
+      "instrument": {"preset": "rubble", "density": 140, "grain": 7, "scatter": 0.7, "decay": 0.6},
+      "patterns": {
+        "a": {
+          "beats": 0.75,
+          "notes": [[0, "C8", 0.7, 1]]
+        }
+      },
+      "volume": 2,
+      "room": 0.25
+    },
+    {
+      "name": "Drop",
+      "instrument": {"preset": "boom", "decay": 0.4, "bend": 12, "bend_time": 0.2, "drive": 0.3},
+      "patterns": {
+        "a": {
+          "beats": 0.35,
+          "notes": [[0, "A1", 0.3, 0.8]]
+        }
+      },
+      "volume": -6
+    }
+  ]
+}
