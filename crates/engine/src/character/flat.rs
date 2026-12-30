@@ -1,7 +1,7 @@
 //! The 2D look of a character: a drawn figure in layers, without any art files.
 //!
 //! The face and the hair are drawn here. Clothes and armour come from the wardrobe beside this file, which
-//! `tools/drawn-art/wardrobe.mjs` makes. Its colours are written as a role and a tone, and get the chosen colours here.
+//! `tools/drawn-art/costume.mjs` makes. Its colours are written as a role and a tone, and get the chosen colours here.
 
 use crate::assets::Model;
 use crate::drawing::Chance;
@@ -81,7 +81,7 @@ fn oval(x: f32, y: f32, rx: f32, ry: f32, fill: impl std::fmt::Display, more: &s
 
 const LINE: &str = "#5a343c";
 /// The head is drawn large, and made smaller around this point.
-const SMALL: f32 = 0.67;
+const SMALL: f32 = 0.76;
 fn hx(x: f32) -> f32 { 604.0 + (x - 604.0) * SMALL }
 fn hy(y: f32) -> f32 { 426.0 + (y - 420.0) * SMALL }
 
@@ -123,14 +123,14 @@ fn head(f: &Face, k: &Skin) -> String {
 /// `out` is 1 for the near eye, whose outer corner lies left, and -1 for the far one.
 fn eye(e: &Eyes, k: &Skin, id: char, cx: f32, cy: f32, w: f32, out: f32) -> String {
     let near = out > 0.0;
-    let h = w * if near { 1.0 } else { 1.5 } * mix(0.3, 0.62, e.open) * 0.5;
+    let h = w * if near { 1.0 } else { 1.5 } * mix(0.32, 0.74, e.open) * 0.5;
     let tilt = 0.12 + (e.tilt - 0.5) * 0.7;
     let x = |u: f32| cx + u * w / 2.0 * out;
     let y = |v: f32, u: f32| cy + v * h + u * tilt * h * 1.6;
     let m = |u: f32, v: f32| format!("{:.1} {:.1}", x(u), y(v, u));
     let lash = "#24121c";
     let white = format!("M{}C{} {} {}C{} {} {}C{} {} {}C{} {} {}Z", m(1.0, 0.42), m(0.82, -0.4), m(0.45, -1.0), m(-0.02, -1.0), m(-0.5, -1.0), m(-0.86, -0.72), m(-1.0, -0.12), m(-0.88, 0.52), m(-0.5, 0.96), m(0.02, 0.96), m(0.5, 0.96), m(0.82, 0.78), m(1.0, 0.42));
-    let (ix, rx) = if near { (cx + w * 0.06, w * 0.275) } else { (cx + w * 0.02, w * 0.36) };
+    let (ix, rx) = if near { (cx + w * 0.05, w * 0.31) } else { (cx + w * 0.02, w * 0.4) };
     let (ry, iy) = (h.max(w * 0.2) * 1.22, cy - h * 0.16);
     let iris = [0.2, 0.46, 0.7, 0.92].map(|t| tone(e.color, t, false));
     let mut s = format!("<defs><clipPath id=\"ce{id}\"><path d=\"{white}\"/></clipPath><linearGradient id=\"ci{id}\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"{:.1}\" x2=\"0\" y2=\"{:.1}\"><stop offset=\"0\" stop-color=\"{}\"/><stop offset=\".34\" stop-color=\"{}\"/><stop offset=\".62\" stop-color=\"{}\"/><stop offset=\"1\" stop-color=\"{}\"/></linearGradient></defs>", iy - ry, iy + ry, iris[0], iris[1], iris[2], iris[3]);
@@ -152,7 +152,7 @@ fn eye(e: &Eyes, k: &Skin, id: char, cx: f32, cy: f32, w: f32, out: f32) -> Stri
     s += "</g>";
     // The upper lid is one strong, tapering stroke that ends in a wing of lashes.
     let l = mix(0.55, 1.45, e.lashes);
-    s += &brush(&[[x(1.04), y(0.5, 1.0), 0.0], [x(0.84), y(-0.28, 0.84), w * 0.035], [x(0.42), y(-0.9, 0.42), w * 0.06], [x(-0.05), y(-1.06, -0.05), w * 0.078], [x(-0.55), y(-0.95, -0.55), w * 0.09], [x(-0.92), y(-0.5, -0.92), w * 0.085], [x(-1.0 - 0.26 * l), y(-0.32, -1.2), 0.0]], lash, "");
+    s += &brush(&[[x(1.04), y(0.5, 1.0), 0.0], [x(0.84), y(-0.28, 0.84), w * 0.045], [x(0.42), y(-0.9, 0.42), w * 0.08], [x(-0.05), y(-1.06, -0.05), w * 0.1], [x(-0.55), y(-0.95, -0.55), w * 0.115], [x(-0.92), y(-0.5, -0.92), w * 0.105], [x(-1.0 - 0.26 * l), y(-0.32, -1.2), 0.0]], lash, "");
     for [u, v, p, q, b] in [[-0.98, -0.3, -1.34, 0.12, 0.05], [-0.88, -0.6, -1.36, -0.86, 0.055], [-0.66, -0.9, -1.02, -1.42, 0.045], [-0.36, -1.04, -0.54, -1.52, 0.034]] {
         let (p, q) = (u + (p - u) * l, v + (q - v) * l);
         s += &brush(&[[x(u), y(v, u), w * b], [x((u + p) / 2.0 - 0.03), y((v + q) / 2.0 + 0.08, u), w * b * 0.6], [x(p), y(q, u), 0.0]], lash, "");
@@ -182,8 +182,8 @@ fn features(f: &Face, k: &Skin, brow: Rgb) -> String {
     for [x, y] in [[586.0, 340.0], [593.0, 342.0], [600.0, 343.0], [607.0, 342.0], [688.0, 342.0], [694.0, 341.0], [700.0, 339.0]] {
         t += &brush(&[[x + 2.0, y - 4.0, 0.0], [x, y, 1.0], [x - 2.0, y + 4.0, 0.0]], k.blush, "opacity=\".6\"");
     }
-    t += &brush(&[[562.0, 278.0, 0.6], [588.0, 267.0, 4.0], [618.0, 270.0, 4.4], [643.0, 283.0, 0.5]], brow, "");
-    t + &brush(&[[674.0, 283.0, 0.6], [692.0, 272.0, 4.2], [713.0, 272.0, 0.4]], brow, "")
+    t += &brush(&[[556.0, 279.0, 0.6], [584.0, 264.0, 5.6], [618.0, 266.0, 6.6], [646.0, 279.0, 0.8]], brow, "");
+    t + &brush(&[[670.0, 279.0, 0.8], [690.0, 267.0, 6.0], [713.0, 268.0, 0.6]], brow, "")
 }
 
 fn neck(k: &Skin) -> String {
@@ -209,27 +209,27 @@ impl Locks {
 fn tails(h: &Hair, far: bool) -> Option<Locks> {
     let mut l = Locks::new(if far { 41 } else { 43 });
     let long = mix(0.35, 1.65, h.length);
-    let dim = if far { 0.72 } else { 1.0 };
-    let locks = [[-26.0, 92.0, 0.5, 0.0, 1.1], [44.0, 84.0, 0.56, -90.0, 0.8], [14.0, 96.0, 0.92, 40.0, 1.0], [-52.0, 64.0, 1.04, -40.0, 1.18], [62.0, 60.0, 0.98, -170.0, 0.72]];
+    let dim = if far { 0.86 } else { 1.0 };
+    let locks = [[-34.0, 104.0, 0.8, 0.0, 1.1], [48.0, 96.0, 0.84, -80.0, 0.8], [10.0, 128.0, 1.0, 30.0, 1.0], [-58.0, 70.0, 1.02, -60.0, 1.2], [66.0, 62.0, 1.0, -190.0, 0.7]];
     match h.style {
         HairStyle::Short => return None,
         HairStyle::Ponytail if far => return None,
         HairStyle::Long => {
-            let (x, y) = if far { (566.0, 436.0) } else { (516.0, 446.0) };
-            let way = |dx: f32, l: f32, b: f32| [[x + dx * 0.1, y], [x - 52.0 + dx * 0.5, y + 70.0 * long], [x - 96.0 + dx * 1.1, y + 230.0 * long], [x - 104.0 + dx * 1.3, y + 420.0 * long], [x - 190.0 * b + dx, y + (640.0 + l * 0.6) * long], [x - 330.0 * b + dx * 0.6, y + (830.0 + l) * long], [x - 470.0 * b + dx * 0.4, y + (880.0 + l * 1.3) * long]];
+            // Gathered low behind the neck, then two heavy tails that swing out, in again, and end in points.
+            let (x, y, out) = if far { (652.0, 430.0, -0.82) } else { (524.0, 440.0, 1.0) };
+            let way = |dx: f32, l: f32, b: f32| [[x + dx * 0.12, y], [x - (58.0 * b - dx * 0.45) * out, y + 70.0], [x - (120.0 * b - dx * 0.95) * out, y + 70.0 + 140.0 * long], [x - (138.0 * b - dx * 1.1) * out, y + 70.0 + 320.0 * long], [x - (112.0 * b - dx) * out, y + 70.0 + (480.0 + l * 0.4) * long], [x - (132.0 * b - dx * 0.8) * out, y + 70.0 + (620.0 + l * 0.8) * long], [x - (230.0 * b - dx * 0.5) * out, y + 70.0 + (740.0 + l) * long]];
             for [dx, w, t, d, b] in locks {
-                l.put(&way(dx, d, b), w, t * dim, 0.28, 1.9, (if t > 0.9 { 2 } else { 0 }, 3.0, 0.35));
+                l.put(&way(dx, d, b), w, t * dim, 0.26, 1.9, (0, 0.0, 0.3));
             }
             for _ in 0..5 {
-                let (dx, d, b, w) = (l.luck.next(-70.0, 70.0), l.luck.next(-150.0, 60.0), l.luck.next(0.75, 1.22), l.luck.next(14.0, 34.0));
-                let (t, wave) = (l.luck.next(0.72, 1.1), l.luck.next(3.0, 9.0));
-                l.put(&way(dx, d, b), w, t * dim, 0.22, 2.1, (1, wave, 0.35));
+                let (dx, d, b, w) = (l.luck.next(-80.0, 80.0), l.luck.next(-260.0, 40.0), l.luck.next(0.7, 1.35), l.luck.next(9.0, 26.0));
+                l.put(&way(dx, d, b), w, dim, 0.22, 2.2, (0, 4.0, 0.3));
             }
         }
         HairStyle::Ponytail => {
             let way = |dx: f32, l: f32, b: f32| [[512.0 + dx * 0.12, 150.0 + dx * 0.1], [440.0 + dx * 0.3, 118.0 + dx * 0.5], [372.0 * b.sqrt() + dx * 0.4, 190.0 + dx * 0.4], [346.0 + dx * 0.8, 180.0 + 250.0 * long], [330.0 + dx * 1.1, 180.0 + (460.0 + l * 0.5) * long], [270.0 * b.recip() + dx * 0.6, 180.0 + (650.0 + l) * long], [190.0 * b.recip() + dx * 0.4, 180.0 + (730.0 + l) * long]];
             for [dx, w, t, d, b] in locks {
-                l.put(&way(dx, d, b), w, t, 0.28, 1.8, (if t > 0.9 { 2 } else { 0 }, 3.0, 0.3));
+                l.put(&way(dx, d, b), w, t, 0.28, 1.8, (0, 0.0, 0.3));
             }
             for _ in 0..5 {
                 let (dx, d, w, t) = (l.luck.next(-60.0, 70.0), l.luck.next(-120.0, 60.0), l.luck.next(14.0, 30.0), l.luck.next(0.75, 1.1));
@@ -245,47 +245,45 @@ fn on_head(h: &Hair) -> [Locks; 5] {
     let mut all = [51, 52, 53, 54, 55].map(Locks::new);
     let [back, side, cap, under, front] = &mut all;
     let plain = (0, 0.0, 0.5);
-    for i in 0..7 {
-        let u = i as f32 / 6.0;
-        back.put(&[[600.0 + u * 50.0, 100.0], [512.0 + u * 210.0, 190.0], [492.0 + u * 240.0, 320.0], [508.0 + u * 206.0, 410.0], [498.0 + u * 226.0, 478.0 + (i % 2) as f32 * 26.0]], 78.0, 0.4 + 0.08 * (i % 3) as f32, 0.2, 0.35, plain);
+    for i in 0..6 {
+        let u = i as f32 / 5.0;
+        back.put(&[[600.0 + u * 50.0, 110.0], [512.0 + u * 210.0, 190.0], [496.0 + u * 232.0, 310.0], [506.0 + u * 210.0, 390.0], [484.0 + u * 250.0, 446.0 + (i % 2) as f32 * 34.0]], 88.0, 0.62 + 0.06 * (i % 3) as f32, 0.2, 0.35, plain);
     }
-    cap.put(&[[528.0, 150.0], [566.0, 98.0], [632.0, 80.0], [694.0, 94.0], [732.0, 146.0]], 56.0, 0.8, 0.3, 0.35, plain);
-    for [bx, ex, ey, w, t] in [[474.0, 428.0, 452.0, 74.0, 0.62], [486.0, 470.0, 492.0, 70.0, 0.7], [504.0, 520.0, 500.0, 66.0, 0.66], [468.0, 436.0, 404.0, 70.0, 0.98], [482.0, 452.0, 470.0, 76.0, 1.02], [504.0, 500.0, 478.0, 70.0, 0.94], [528.0, 540.0, 462.0, 58.0, 1.03]] {
-        cap.put(&[[628.0, 86.0], [(628.0 + bx) / 2.0 - 14.0, 96.0], [bx + 18.0, 158.0], [bx, 250.0], [bx + 10.0, 340.0], [bx + 22.0 + (ex - bx) * 0.2, 404.0], [ex, ey]], w, t, 0.36, 0.35, plain);
+    // The crown and the near side: a few heavy locks that lie over each other and flick out at the ends.
+    cap.put(&[[536.0, 150.0], [572.0, 102.0], [632.0, 86.0], [690.0, 98.0], [728.0, 146.0]], 60.0, 0.94, 0.3, 0.35, plain);
+    for [bx, ex, ey, w, t] in [[500.0, 486.0, 476.0, 84.0, 0.8], [480.0, 396.0, 418.0, 82.0, 0.9], [506.0, 452.0, 478.0, 80.0, 0.94], [474.0, 420.0, 352.0, 78.0, 1.0], [492.0, 424.0, 448.0, 92.0, 1.0], [520.0, 500.0, 452.0, 84.0, 1.0]] {
+        cap.put(&[[630.0, 88.0], [(630.0 + bx) / 2.0 - 16.0, 98.0], [bx + 16.0, 158.0], [bx, 240.0], [bx + 8.0, 240.0 + (ey - 240.0) * 0.42], [bx + 6.0 + (ex - bx) * 0.3, 240.0 + (ey - 240.0) * 0.78], [ex, ey]], w, t, 0.36, 0.35, plain);
     }
-    for i in 0..4 {
-        let u = (i as f32 + 0.5) / 4.0;
-        let (a, b, c, w, t) = (cap.luck.next(-8.0, 8.0), cap.luck.next(-18.0, 18.0), cap.luck.next(430.0, 520.0), cap.luck.next(10.0, 22.0), cap.luck.next(0.7, 1.1));
-        cap.put(&[[628.0, 86.0], [(1102.0 + u * 50.0) / 2.0 - 14.0, 96.0], [492.0 + u * 52.0, 158.0], [474.0 + u * 54.0, 250.0], [484.0 + u * 52.0, 340.0], [496.0 + u * 46.0 + a, 410.0], [430.0 + u * 110.0 + b, c]], w, t, 0.36, 0.35, plain);
+    for [bx, ex, ey, w] in [[466.0, 392.0, 300.0, 20.0], [478.0, 380.0, 372.0, 16.0], [500.0, 420.0, 494.0, 18.0]] {
+        cap.put(&[[628.0, 88.0], [(628.0 + bx) / 2.0 - 18.0, 96.0], [bx + 14.0, 160.0], [bx, 230.0], [bx - 4.0, (230.0 + ey) / 2.0 + 14.0], [ex, ey]], w, 1.0, 0.36, 0.5, plain);
     }
-    for [bx, ex, ey, w, t] in [[742.0, 756.0, 470.0, 56.0, 0.6], [752.0, 790.0, 438.0, 54.0, 0.98], [738.0, 752.0, 404.0, 46.0, 1.03], [742.0, 772.0, 452.0, 14.0, 0.85]] {
-        side.put(&[[640.0, 86.0], [706.0, 98.0], [bx - 4.0, 164.0], [bx + 4.0, 256.0], [bx - 6.0, 338.0], [bx - 8.0, 392.0], [ex, ey]], w, t, 0.36, 0.35, plain);
+    for [bx, ex, ey, w, t] in [[738.0, 772.0, 452.0, 62.0, 0.84], [748.0, 810.0, 396.0, 56.0, 0.98], [734.0, 748.0, 424.0, 44.0, 1.0], [752.0, 822.0, 340.0, 15.0, 0.95]] {
+        side.put(&[[640.0, 88.0], [704.0, 100.0], [bx - 4.0, 164.0], [bx + 4.0, 246.0], [bx - 4.0, 246.0 + (ey - 246.0) * 0.5], [bx + (ex - bx) * 0.3, 246.0 + (ey - 246.0) * 0.8], [ex, ey]], w, t, 0.36, 0.35, plain);
     }
     // The fringe never reaches so low that it hides both eyes.
-    let low = |y: f32| 86.0 + (y - 86.0) * mix(0.72, 1.28, h.fringe).min(1.14);
-    for [x, y] in [[540.0, 330.0], [566.0, 296.0], [600.0, 276.0], [640.0, 288.0], [674.0, 276.0], [706.0, 300.0]] {
-        under.put(&[[634.0, 86.0], [(634.0 + x) / 2.0, 108.0], [x + (x - 634.0) * 0.12, low(176.0)], [x, low(y)]], 60.0, 0.46, 0.4, 0.14, plain);
+    let low = |y: f32| 86.0 + (y - 86.0) * mix(0.76, 1.24, h.fringe).min(1.14);
+    for [x, y] in [[552.0, 292.0], [592.0, 262.0], [636.0, 268.0], [676.0, 258.0], [708.0, 276.0]] {
+        under.put(&[[634.0, 88.0], [(634.0 + x) / 2.0, 108.0], [x + (x - 634.0) * 0.12, low(170.0)], [x, low(y)]], 68.0, 0.7, 0.4, 0.14, plain);
     }
     type Lock<'a> = (&'a [[f32; 2]], f32, f32);
-    let fringe: [Lock; 8] = [
-        (&[[634.0, 86.0], [590.0, 92.0], [546.0, 140.0], [524.0, 214.0], [520.0, 290.0], [500.0, 366.0]], 72.0, 0.96),
-        (&[[634.0, 86.0], [604.0, 100.0], [572.0, 154.0], [560.0, 220.0], [572.0, 282.0], [566.0, 330.0]], 64.0, 1.05),
-        (&[[636.0, 86.0], [626.0, 112.0], [612.0, 166.0], [618.0, 226.0], [640.0, 282.0], [662.0, 326.0]], 70.0, 1.04),
-        (&[[636.0, 86.0], [618.0, 108.0], [594.0, 160.0], [588.0, 220.0], [596.0, 270.0]], 34.0, 0.86),
-        (&[[638.0, 86.0], [662.0, 102.0], [684.0, 152.0], [694.0, 210.0], [690.0, 262.0]], 46.0, 0.94),
-        (&[[638.0, 86.0], [686.0, 94.0], [718.0, 146.0], [730.0, 214.0], [724.0, 284.0], [738.0, 340.0]], 58.0, 1.03),
-        (&[[636.0, 86.0], [644.0, 112.0], [656.0, 164.0], [668.0, 216.0], [684.0, 256.0]], 20.0, 1.06),
-        (&[[634.0, 86.0], [584.0, 106.0], [552.0, 168.0], [546.0, 236.0], [552.0, 290.0]], 16.0, 1.06),
+    let fringe: [Lock; 7] = [
+        (&[[634.0, 88.0], [588.0, 96.0], [544.0, 142.0], [524.0, 214.0], [520.0, 290.0], [492.0, 356.0]], 82.0, 1.0),
+        (&[[634.0, 88.0], [600.0, 102.0], [566.0, 154.0], [552.0, 218.0], [558.0, 270.0], [540.0, 318.0]], 76.0, 1.0),
+        (&[[638.0, 88.0], [664.0, 104.0], [682.0, 152.0], [688.0, 206.0], [676.0, 256.0]], 62.0, 0.96),
+        (&[[638.0, 88.0], [686.0, 98.0], [718.0, 146.0], [730.0, 210.0], [726.0, 270.0], [748.0, 326.0]], 66.0, 1.0),
+        (&[[636.0, 88.0], [622.0, 112.0], [600.0, 160.0], [596.0, 214.0], [622.0, 268.0], [652.0, 318.0]], 84.0, 1.02),
+        (&[[636.0, 88.0], [644.0, 114.0], [650.0, 164.0], [664.0, 212.0], [690.0, 262.0]], 18.0, 1.0),
+        (&[[634.0, 88.0], [584.0, 108.0], [556.0, 168.0], [560.0, 230.0], [582.0, 276.0]], 17.0, 1.0),
     ];
     for (q, w, t) in fringe {
         let q: Vec<_> = q.iter().map(|p| [p[0], low(p[1])]).collect();
         front.put(&q, w, t, 0.5, 0.14, plain);
     }
     // In front of the ear, and the hairs that stand up.
-    front.put(&[[616.0, 90.0], [556.0, 108.0], [518.0, 186.0], [512.0, 290.0], [526.0, 372.0], [548.0, 430.0], [540.0, 484.0]], 46.0, 0.8, 0.4, 0.14, plain);
-    front.put(&[[612.0, 90.0], [546.0, 112.0], [508.0, 190.0], [502.0, 290.0], [514.0, 378.0], [528.0, 424.0], [510.0, 470.0]], 40.0, 1.03, 0.4, 0.14, plain);
-    front.put(&[[626.0, 90.0], [602.0, 58.0], [618.0, 24.0], [668.0, 18.0], [704.0, 44.0]], 15.0, 1.0, 0.3, 0.14, plain);
-    front.put(&[[620.0, 90.0], [598.0, 66.0], [566.0, 58.0], [534.0, 80.0]], 10.0, 1.0, 0.3, 0.14, plain);
+    front.put(&[[612.0, 92.0], [550.0, 112.0], [514.0, 190.0], [508.0, 290.0], [524.0, 372.0], [546.0, 436.0], [532.0, 506.0]], 52.0, 1.0, 0.4, 0.14, plain);
+    front.put(&[[612.0, 92.0], [546.0, 114.0], [510.0, 190.0], [506.0, 280.0], [534.0, 350.0], [566.0, 404.0], [572.0, 452.0]], 17.0, 1.0, 0.4, 0.2, plain);
+    front.put(&[[626.0, 92.0], [604.0, 64.0], [614.0, 34.0], [656.0, 24.0], [694.0, 44.0]], 17.0, 1.0, 0.3, 0.14, plain);
+    front.put(&[[616.0, 92.0], [588.0, 74.0], [548.0, 70.0], [512.0, 96.0]], 13.0, 1.0, 0.3, 0.14, plain);
     all
 }
 
@@ -322,6 +320,7 @@ impl Character {
                     b't' => self.trims(),
                     b'e' => self.armour.metal,
                     b'k' => self.skin,
+                    b'p' => self.scarf().unwrap_or(self.lining()),
                     _ => self.scarf().unwrap_or(super::SCARF),
                 };
                 let _ = write!(out, "{}", tone(c, t, role == b'k'));
@@ -375,7 +374,7 @@ impl Character {
             parts.push(json!({ "picture": "tasset", "bone": "hips", "next": "near thigh", "soft": 260, "follow": 0.45 }));
         }
         parts.extend([on("belt", "hips"), on("collar", "neck"), on("head", "head")]);
-        let lid = hy(318.0).round();
+        let lid = hy(324.0).round();
         parts.extend([json!({ "picture": "eye near", "bone": "head", "depth": 6, "lid": lid }), json!({ "picture": "eye far", "bone": "head", "depth": 6, "lid": lid }), json!({ "picture": "features", "bone": "head", "depth": 7 })]);
         parts.extend([side.part("head", 3.0)]);
         // A high tail starts behind the locks that lie over the head, a low one lies on the back.
@@ -403,8 +402,8 @@ impl Character {
         let size = mix(0.78, 1.22, self.eyes.size);
         let _ = writeln!(art, "<g id=\"neck\">{}</g>", neck(&k));
         art += &small("head", head(&self.face, &k));
-        art += &small("eye near", eye(&self.eyes, &k, 'n', 603.0, 310.0, 72.0 * size, 1.0));
-        art += &small("eye far", eye(&self.eyes, &k, 'f', 691.0, 309.0, 45.0 * size, -1.0));
+        art += &small("eye near", eye(&self.eyes, &k, 'n', 602.0, 312.0, 80.0 * size, 1.0));
+        art += &small("eye far", eye(&self.eyes, &k, 'f', 688.0, 311.0, 50.0 * size, -1.0));
         let h = self.hair.color;
         art += &small("features", features(&self.face, &k, tone(h, 0.44, false)));
         art += "</svg>";
@@ -413,7 +412,7 @@ impl Character {
         let mut file: Value = serde_json::from_str(FIGURE).map_err(|e| e.to_string())?;
         file["about"] = json!(if self.about.is_empty() { "a character made from settings" } else { &self.about });
         file["height"] = json!(self.height);
-        file["top"] = json!(190);
+        file["top"] = json!(168);
         file["feet"] = json!([600, 1788]);
         file["sharpness"] = json!(1.7);
         file["art"] = json!("made.svg");

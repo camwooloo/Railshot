@@ -74,7 +74,7 @@ struct D {
 /// Mixing is done with colours as they are drawn, not as amounts of light.
 fn drawn(c: vec4<f32>) -> vec3<f32> { return sqrt(c.rgb); }
 
-fn hair(d: D, step: f32) -> vec4<f32> {
+fn hair(d: D, step: f32, along: f32) -> vec4<f32> {
     let at = d.kind.y + (d.kind.x - 2u) / 2u * 6u;
     let fine = (d.kind.x & 1u) == 1u;
     let dark = drawn(colors[at]); let mid = drawn(colors[at + 1u]); let light = drawn(colors[at + 2u]);
@@ -88,63 +88,61 @@ fn hair(d: D, step: f32) -> vec4<f32> {
     let cover = saturate((wide - abs(v)) / step + 0.5);
     let u = clamp(v / max(wide, 0.05), -1.0, 1.0);
 
-    // From the root to the tip.
-    var c = mix(dark, mid, 0.35);
-    c = mix(c, mix(dark, mid, 0.85), smoothstep(0.0, max(h - 0.18, 0.03), t));
-    c = mix(c, mix(mid, light, 0.35), smoothstep(h - 0.2, h, t));
-    c = mix(c, mid, smoothstep(h, min(h + 0.16, 0.75), t));
-    c = mix(c, mix(dark, mid, 0.72), smoothstep(min(h + 0.16, 0.75), 0.82, t));
-    c = mix(c, mix(tip, mid, 0.25), smoothstep(0.72, 1.0, t));
-    // One side of each lock lies in the shade.
-    c = mix(c, dark, smoothstep(0.4, 0.48, u) * select(0.55, 0.25, fine));
-    if (half_width > 4.0) {
-        // Each lock has a slightly different colour. The shade gets a cool light back near its edge, and a softer second ring lies lower down.
-        c = mix(c, mix(tip, light, seed), 0.14 * (1.0 - t * 0.5));
-        c += vec3(0.05, 0.07, 0.13) * smoothstep(0.62, 0.86, u) * (0.35 + 0.65 * tone);
-        let low = (t - h - 0.3 - 0.05 * sin(seed * 40.0)) * 11.0;
-        c = mix(c, light, 0.42 * exp(-low * low) * (1.0 - smoothstep(0.0, 0.45, abs(u + 0.15))));
-    }
-
-    if (half_width > 7.0) {
-        // Broad locks are made of smaller ones, each with a side in the shade, a bright back and a thin line between them.
-        let parts = clamp(half_width * 0.09, 1.3, 3.0);
-        let x = u * parts + seed * 7.0 + 0.35 * sin(t * 5.0 + seed * 40.0);
+    let broad = half_width > 7.0 && !fine;
+    // From the root to the tip: one colour, a little darker where it grows, and the colour of the ends.
+    let soft = step / max(wide, 0.05);
+    let root = 1.0 - smoothstep(0.0, max(h * 0.8, 0.04), t);
+    var c = mix(mid, mix(mid, light, 0.5), smoothstep(0.55, -0.6, u) * (1.0 - t * 0.6));
+    c = mix(c, tip, smoothstep(0.45, 1.0, t) * 0.75);
+    c = mix(c, mix(dark, mid, 0.5), root * 0.6);
+    let shade = mix(dark, tip, 0.12) + vec3(0.0, 0.0, 0.03);
+    // One side lies in the shade, with a hard edge that wanders along the lock.
+    let side = 0.34 + 0.2 * sin(t * 6.0 + seed * 40.0) - 0.22 * t;
+    var dim = smoothstep(side - soft, side + soft, u) * select(0.8, 0.4, fine);
+    if (broad) {
+        // Broad locks are made of smaller ones, which part towards the tip. Each throws a shade on the next one.
+        let parts = clamp(half_width * 0.055, 1.0, 3.0);
+        let x = u * parts + seed * 7.0 + 0.3 * sin(t * 4.0 + seed * 40.0);
         let r = hash2(vec2(floor(x), floor(seed * 613.0)));
         let e = fract(x);
-        let blur = clamp(step / max(wide, 0.05) * parts, 0.001, 0.5);
-        let here = smoothstep(0.02 + r * 0.2, 0.2 + r * 0.25, t) * (1.0 - smoothstep(blur, blur + 0.3, 0.45));
-        c = mix(c, dark, smoothstep(0.5 + r * 0.2, 0.62 + r * 0.2, e) * (0.3 + 0.35 * r) * here);
-        c = mix(c, light, (1.0 - smoothstep(0.2, 0.26, abs(e - 0.3))) * 0.4 * here);
-        let gap = 0.05 + 0.05 * sin(t * 9.0 + r * 30.0);
-        c = mix(c, mix(dark, ink, 0.55), saturate((gap - min(e, 1.0 - e)) / blur + 0.5) * 0.7 * here * min(1.0, gap * 1.6 / blur));
+        let blur = clamp(soft * parts, 0.001, 0.5);
+        let begin = 0.1 + r * 0.4;
+        let grow = saturate((t - begin) / 0.5);
+        let near = 1.0 - smoothstep(0.2, 0.5, blur);
+        let thrown = 0.34 * sqrt(grow);
+        dim = max(dim, (1.0 - smoothstep(thrown - blur, thrown + blur, e)) * step_up(grow) * 0.68 * near);
+        c = mix(c, shade, dim);
+        let gap = 0.045 * sin(min(grow, 1.0) * 2.6) + 0.012 * grow;
+        c = mix(c, mix(ink, dark, 0.25), saturate((gap - min(e, 1.0 - e)) / blur + 0.5) * step_up(gap) * 0.85 * near * min(1.0, gap * 2.0 / blur));
+    } else {
+        c = mix(c, shade, dim);
     }
-    if (half_width > 2.0) {
-        // Single hairs, each with a beginning and an end.
-        let count = clamp(half_width * 0.5, 2.0, 20.0);
+    if (half_width > 2.0 && !fine) {
+        // Single hairs, each with a beginning and an end. From further away only the calm shapes are left.
+        let count = clamp(half_width * 0.45, 2.0, 18.0);
         let x = u * count;
         let id = vec2(floor(x), floor(seed * 977.0));
         let r = hash2(id); let r2 = hash2(id + 61.0); let r3 = hash2(id + 131.0);
         let across = abs(fract(x) - 0.5);
-        let blur = max(step / max(wide, 0.05) * count, 0.001);
-        let far = smoothstep(0.5, 1.4, blur);
-        let begin = r * 0.6; let long = 0.22 + 0.3 * r2;
-        let k = saturate((t - begin) / long);
-        let line = (0.08 + 0.12 * r3) * 4.0 * k * (1.0 - k);
-        let hairline = mix(saturate((line - across) / blur + 0.5) * step_up(line), line * 2.0, far);
-        c = mix(c, select(dark, light, r3 > 0.68), hairline * (0.12 + 0.3 * r2) * select(1.0, smoothstep(0.1, 0.6, u) + 0.35, half_width > 7.0));
-        // The ring of light, broken up hair by hair.
-        let place = h + (r2 - 0.5) * 0.055 + abs(u) * 0.03;
-        let reach = 0.025 + 0.055 * r3;
-        let near = saturate(1.0 - abs(t - place) / reach);
-        let gleam = 0.42 * sqrt(near);
-        let ring = mix(saturate((gleam - across) / blur + 0.5) * step_up(gleam), gleam * 2.0, far);
-        c = mix(c, shine, ring * (0.6 + 0.35 * r));
-        let glow = (t - h) * 9.0;
-        c = mix(c, light, 0.28 * exp(-glow * glow));
+        let blur = max(soft * count, 0.001);
+        let near = 1.0 - smoothstep(0.35, 0.9, blur);
+        let k = saturate((t - r * 0.7) / (0.18 + 0.3 * r2));
+        let line = (0.1 + 0.12 * r3) * 4.0 * k * (1.0 - k);
+        c = mix(c, select(shade, light, r3 > 0.6), saturate((line - across) / blur + 0.5) * step_up(line) * (0.15 + 0.35 * r2) * near);
+        // The ring of light: teeth of uneven length with a hard edge.
+        let teeth = clamp(half_width * 0.16, 1.0, 7.0);
+        let q = u * teeth + seed * 5.0;
+        let m = hash2(vec2(floor(q), floor(seed * 331.0)));
+        let saw = 1.0 - abs(fract(q) * 2.0 - 1.0);
+        let place = h + abs(u) * abs(u) * 0.05 + (seed - 0.5) * 0.05;
+        let up = 0.012 + 0.035 * saw * (0.4 + m);
+        let down = 0.014 + 0.06 * saw * (0.3 + m);
+        let ring = saturate((t - place + up) / along + 0.5) * saturate((place + down - t) / along + 0.5) * (1.0 - smoothstep(0.55, 0.62, u)) * smoothstep(-0.93, -0.86, u);
+        c = mix(c, mix(light, shine, 0.75), ring * 0.85);
     }
     c = mix(mix(dark, ink, 0.45), c, tone);
     // The drawn line around it.
-    let line = select(min(1.15, 0.35 + wide * 0.16), 0.5, fine);
+    let line = select(min(1.5, 0.35 + wide * 0.16), 0.5, fine);
     // A line thinner than a pixel only counts for the part of it that it covers.
     let edge = saturate((abs(v) - (wide - line)) / step + 0.5) * min(1.0, 1.6 * line / step);
     c = mix(c, select(ink, mix(ink, mid, 0.35), fine), edge * select(1.0, 0.75, fine));
@@ -255,6 +253,7 @@ fn step_up(v: f32) -> f32 { return step(0.004, v); }
 
 @fragment fn fs(d: D) -> @location(0) vec4<f32> {
     let across = max(fwidth(d.uv.y), 1e-4);
+    let lengthwise = max(fwidth(d.uv.x), 0.0005);
     let wx = dpdx(d.world); let wy = dpdy(d.world);
     let ux = dpdx(d.uv); let uy = dpdy(d.uv);
     let lean = textureSample(relief, sheet_sampler, d.uv);
@@ -267,7 +266,7 @@ fn step_up(v: f32) -> f32 { return step(0.004, v); }
     }
     let picture = textureSample(sheet, sheet_sampler, at);
     var c = picture;
-    if (d.kind.x >= 2u) { c = hair(d, across); }
+    if (d.kind.x >= 2u) { c = hair(d, across, lengthwise); }
     else if (d.kind.x == 0u) { c = vec4(c.rgb * (1.0 + d.more.x), c.a); }
     if (c.a < 0.002) { discard; }
     c = vec4(c.rgb * d.tint.rgb * d.tint.w, c.a);
