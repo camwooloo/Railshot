@@ -87,7 +87,7 @@ Characters look towards +Z in their files. Changing faces (morph targets) are no
 ## The 2D look of a character
 
 `make_character` with `"look": "2d"` gives a drawn figure for 2D games, with the same settings as the 3D look. Prefer it to drawing a figure by hand.
-Examples: `warden`, `night-rider`, `sky-mage`, `forest-scout`. The model is called `character/NAME`.
+Examples: `warden`, `night-rider`, `sky-mage`, `forest-scout`, `thorn-queen-2d`. The model is called `character/NAME`.
 The face and hair are in `character/flat.rs`. Clothes and armour come from `character/wardrobe.svgz` beside it, which `tools/drawn-art/costume.mjs`
 makes: never edit that file by hand. A new piece of clothing goes into the script, and gets a line in `Character::drawn`.
 The faces (smile, happy, angry, sad, surprised, shout, closed, half) are in `FACES` there, with the same names as those of the 3D look.

@@ -6,7 +6,7 @@
 use crate::assets::Model;
 use crate::drawing::Chance;
 use crate::scene::Rgb;
-use super::{Amount, Character, Eyes, Face, Hair, HairStyle};
+use super::{Crown, Amount, Character, Eyes, Face, Hair, HairStyle};
 use serde_json::{Value, json};
 use std::fmt::Write;
 use std::io::Read;
@@ -462,7 +462,12 @@ impl Character {
         let (high, low) = if self.hair.style == HairStyle::Ponytail { (tail, None) } else { (None, tail) };
         parts.extend(high);
         parts.extend([cap.part("head", 2.0), under.part("head", 9.0), front.part("head", 10.0)]);
-        if self.hair.pin {
+        if self.outfit.crown == Crown::Mask {
+            parts.extend([json!({ "picture": "mask", "bone": "head", "depth": 11 }), json!({ "picture": "mask light", "bone": "head", "depth": 11, "glow": 0.9 })]);
+        }
+        if self.outfit.crown != Crown::None {
+            parts.push(json!({ "picture": "crown", "bone": "head", "depth": 11 }));
+        } else if self.hair.pin {
             parts.push(json!({ "picture": "pin", "bone": "head", "depth": 12 }));
         }
         if self.scarf().is_some() {
@@ -515,7 +520,7 @@ mod tests {
     #[test]
     fn every_kind_of_character_can_be_drawn() {
         let kinds = [json!({ "look": "2d" }), json!({ "look": "2d", "hair": { "style": "ponytail" }, "armour": { "amount": "full" }, "face": { "chin": 0, "width": 1 }, "eyes": { "open": 1, "size": 1, "tilt": 0 } }),
-            json!({ "look": "2d", "hair": { "style": "short", "fringe": 1, "pin": false }, "armour": { "amount": "none" }, "outfit": { "torn": 0, "cape": false, "scarf": "#2050a0" }, "eyes": { "open": 0, "size": 0, "tilt": 1 } })];
+            json!({ "look": "2d", "hair": { "style": "short", "fringe": 1, "pin": false }, "armour": { "amount": "none" }, "outfit": { "torn": 0, "cape": false, "scarf": "#2050a0", "crown": "mask" }, "eyes": { "open": 0, "size": 0, "tilt": 1 } })];
         std::thread::scope(|t| {
             for k in kinds {
                 t.spawn(move || {

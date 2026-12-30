@@ -129,6 +129,26 @@ parts.scarf=cel('M548 470C536 500 540 536 566 552C606 572 652 566 684 536C696 51
 const pin=[[-66,60],[-42,80],[-16,70],[10,50]].map(([a,l])=>`<g transform="translate(536 196) rotate(${a-52})">${cel(`M-7 0C-10 ${-l*.4} -4 ${-l*.75} 3 ${-l}C5 ${-l*.6} 9 ${-l*.3} 7 0Z`,'@e380',{w:2.2,sh:[`M0 0L3 ${-l}L12 0Z`],shade:'@e240',in:B([[-2,-4,0],[-3,-l*.5,1.6],[2,-l*.9,0]],'@t700')})}</g>`).join('')+gem(536,196,15,22);
 export const SMALL=.76;const DROP=6;
 parts.pin=`<g transform="translate(${f(604*(1-SMALL))} ${f(420*(1-SMALL)+DROP)}) scale(${SMALL})">${pin}</g>`;
+// The crown: a band of dark metal around the brow, with a low point in front and long, uneven thorns. In the units of the large head, as the pin.
+const onHead=x=>`<g transform="translate(${f(604*(1-SMALL))} ${f(420*(1-SMALL)+DROP)}) scale(${SMALL})">${x}</g>`;
+const thorn=(x,y,w,tx,ty,b=0)=>{const mx=(x+tx)/2+b,my=(y+ty)/2,q=(u,v)=>`Q${f(mx+u)} ${f(my)} ${f(tx)} ${f(ty)}`;
+ return P(`M${f(x-w)} ${f(y)}${q(-w*.4)}Q${f(mx+w*.4)} ${f(my)} ${f(x+w)} ${f(y)}Z`,'@e330',`stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"`)
+ +P(`M${f(x-w*.75)} ${f(y)}${q(-w*.28)}Q${f(mx)} ${f(my)} ${f(x-w*.05)} ${f(y)}Z`,'@e720')+P(`M${f(x-w*.75)} ${f(y)}${q(-w*.28)}Q${f(mx-w*.12)} ${f(my)} ${f(x-w*.48)} ${f(y)}Z`,'@e930')};
+const brow=[[470,196],[500,220],[546,236],[600,240],[656,232],[704,216],[742,192]];
+const over=u=>{const c=curve(brow,60);return c[Math.round(u*60)]};
+const band=()=>{const c=curve(brow,40),h=u=>11+15*Math.exp(-(((u-.66)/.09)**2)),up=c.map(([x,y],i)=>[x,y-9]),lo=c.map(([x,y],i)=>[x,y+h(i/40)]).reverse();
+ return cel(poly([...up,...lo]),'@e400',{sh:[poly([...c.map(([x,y])=>[x,y+3]),...lo])],hi:[poly([...c.map(([x,y])=>[x,y-7]),...c.map(([x,y])=>[x,y-3]).reverse()])],shade:'@e230',light:'@e880'})
+ +trim(c.filter((_,i)=>i%4==0).map(([x,y])=>[x,y-8]),2.6)+[.12,.26,.4,.52,.8,.92].map(u=>{const[x,y]=over(u);return rivet(x,y+2,2.6)}).join('')+gem(...over(.66).map((v,i)=>v+(i?6:0)),8,14)};
+const thorns=[[.04,7,-58,-34,-6],[.12,9,-66,-92,-10],[.2,7,-34,-58,-4],[.29,10,-46,-140,-10],[.38,7,-16,-74,-3],[.47,10,-14,-172,-6],[.56,7,2,-84,0],[.66,12,10,-206,4],[.75,7,16,-80,4],[.83,10,34,-146,8],[.91,7,32,-62,5],[.97,8,58,-88,9]];
+const crown=thorns.map(([u,w,dx,dy,b])=>{const[x,y]=over(u);return thorn(x,y,w,x+dx,y+dy,b)}).join('')+band();
+parts.crown=onHead(crown);
+// As a mask, shards also hang over the near eye, with light in the gaps between them.
+const shard=(p,hi)=>P(poly(p),'@e330',`stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"`)+P(poly(hi),'@e760');
+parts.mask=onHead(shard([[528,236],[562,244],[566,318],[548,372],[534,300]],[[533,242],[545,245],[550,310],[547,352],[539,298]])
+ +shard([[570,246],[600,250],[606,330],[592,398],[574,324]],[[575,252],[586,253],[590,326],[591,374],[580,320]])
+ +shard([[608,250],[636,246],[640,300],[626,352],[612,306]],[[613,255],[622,254],[626,300],[625,330],[617,302]])
+ +trim([[541,250],[553,300],[548,350]],1.6));
+parts['mask light']=onHead([[[566,256],[571,300],[574,356],[568,304]],[[603,258],[609,302],[609,352],[604,306]],[[588,288],[592,306],[588,338],[583,306]]].map(p=>P(poly(p),'@a760')+P(poly(p.map(([x,y])=>[(x+p[0][0]*0+(p[1][0]+p[3][0])/2)/2,(y+306)/2])),'@a940')).join('')+[[556,384,5],[600,410,6],[634,364,5],[528,330,4],[650,322,3.6]].map(([x,y,w])=>P(`M${x} ${y-w*2}L${x+w} ${y}L${x} ${y+w*2}L${x-w} ${y}Z`,'@a740')).join(''));
 
 // ---- how it stands and runs
 const of=n=>animations.find(a=>a.name==n);
