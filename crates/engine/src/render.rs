@@ -12,6 +12,7 @@
 use crate::assets::{Model, Style};
 use crate::mesh::{DRAWN, Mesh, Vertex};
 use crate::figures::Figures;
+use crate::hidden::Hidden;
 use crate::levels::{self, LEVELS, Levels};
 use crate::rays::Rays;
 use crate::rig::Figure;
@@ -19,6 +20,7 @@ use crate::dlss::{self, Dlss};
 use crate::reflex::{Reflex, Timing};
 use crate::look::Tone;
 use crate::scene::{Environment, LightKind, Material, Rgb};
+use crate::solid::Block;
 use crate::surface::Surface;
 use crate::surround::Surround;
 use bytemuck::{Pod, Zeroable};
@@ -411,7 +413,7 @@ pub struct GpuInstance {
     pub pos: [f32; 4],
     pub rot: [f32; 4],
     pub scale_glow: [f32; 4],
-    tag: [u32; 4],
+    pub tag: [u32; 4],
 }
 
 #[repr(C)]
@@ -688,6 +690,11 @@ pub struct Renderer {
     meshes: Vec<Vec<Part>>,
     /// The simpler versions of each of those.
     levels: Vec<Levels>,
+    /// Where each of the still ones is solid.
+    solid: Vec<Vec<Block>>,
+    hidden: Hidden,
+    /// Things that have moved since the list was made. They hide nothing.
+    loose: Vec<bool>,
     skins: Vec<Skin>,
     no_skin: Skin,
     skin_layout: wgpu::BindGroupLayout,
@@ -1124,7 +1131,7 @@ impl Renderer {
         surface.configure(&device, &config);
 
         // Shapes.
-        let (shapes, corner_count, meshes, levels, reach) = Self::geometry(&device, &[], 0, can_trace, false);
+        let (shapes, corner_count, meshes, levels, blocks, reach) = Self::geometry(&device, &[], 0, can_trace, false);
 
         let uniform = |label, size| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -1404,7 +1411,7 @@ impl Renderer {
         Ok(Self {
             reflex: Timing::new(&device, options.reflex),
             surface, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options,
-            still_meshes: meshes.len(), figures: None, shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, levels, off: vec![], skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
+            still_meshes: meshes.len(), figures: None, shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, levels, solid: blocks, hidden: Hidden::default(), loose: vec![], off: vec![], skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
             old_instances, placed: vec![], moved: false,
             order, order_capacity: 1024, groups: vec![], seen: vec![], balls: vec![],
             reach, keys: vec![], sorted: vec![], changed: vec![], move_pipelines, upscale_layout, upscale_buffer, upscale_pipeline, lines_pipeline, far_pipeline, far_group, dlss: None, dlss_coming: None, complete: false, brightness, fresh: true,
@@ -1529,7 +1536,7 @@ impl Renderer {
     }
 
     /// `skins` is how many materials come before those of the models.
-    fn geometry(device: &wgpu::Device, models: &[&Mesh], mut skins: usize, trace: bool, figures: bool) -> (Vertices, u32, Vec<Vec<Part>>, Vec<Levels>, Vec<Vec3>) {
+    fn geometry(device: &wgpu::Device, models: &[&Mesh], mut skins: usize, trace: bool, figures: bool) -> (Vertices, u32, Vec<Vec<Part>>, Vec<Levels>, Vec<Vec<Block>>, Vec<Vec3>) {
         let basic = DRAWN.map(Mesh::of);
         let (mut vertices, mut indices, mut meshes) = (Vec::<Vertex>::new(), Vec::<u32>::new(), vec![]);
         let reach = basic.iter().chain(models.iter().copied()).map(|m| m.vertices.iter().fold(Vec3::ZERO, |a, v| a.max(Vec3::from(v.pos).abs()))).collect();
@@ -1550,6 +1557,7 @@ impl Renderer {
         let starts: Vec<u32> = every.iter().scan(0, |at, m| { let start = *at; *at += m.indices.len() as u32; Some(start) }).collect();
         levels::prepare(&(0..every.len()).map(|i| (every[i], ranges[i].iter().map(|r| r.start - starts[i]..r.end - starts[i]).collect())).collect::<Vec<_>>());
         let levels = (0..every.len()).map(|i| Levels::new(every[i], starts[i], &ranges[i], &mut indices)).collect();
+        let solid = every.iter().map(|m| m.solid.get().cloned().unwrap_or_default()).collect();
         let init = |label, contents: &[u8], usage| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents, usage })
         };
@@ -1559,14 +1567,14 @@ impl Renderer {
             corners: init("vertices", bytemuck::cast_slice(&vertices), wgpu::BufferUsages::VERTEX | more | bend),
             order: init("indices", bytemuck::cast_slice(&indices), wgpu::BufferUsages::INDEX | more),
         };
-        (shapes, vertices.len() as u32, meshes, levels, reach)
+        (shapes, vertices.len() as u32, meshes, levels, solid, reach)
     }
 
     /// Load imported models onto the graphics card. They are numbered after the basic shapes.
     /// `surfaces` are the materials that objects can name.
     pub fn set_models(&mut self, models: &[&Model], surfaces: &[&Surface]) {
         let meshes: Vec<_> = models.iter().map(|m| &m.mesh).collect();
-        (self.shapes, self.corner_count, self.meshes, self.levels, self.reach) = Self::geometry(&self.device, &meshes, surfaces.len(), self.can_trace, models.iter().any(|m| m.rig.is_some()));
+        (self.shapes, self.corner_count, self.meshes, self.levels, self.solid, self.reach) = Self::geometry(&self.device, &meshes, surfaces.len(), self.can_trace, models.iter().any(|m| m.rig.is_some()));
         self.still_meshes = self.meshes.len();
         let first = DRAWN.len();
         let bases: Vec<u32> = self.meshes[first..].iter().map(|m| m.first().map_or(0, |p| p.base as u32)).collect();
@@ -1584,6 +1592,7 @@ impl Renderer {
         self.seen.clear();
         self.balls.clear();
         self.keys.clear();
+        self.hidden.clear();
         self.placed.clear();
         if self.rays.is_some() {
             self.start_rays();
@@ -1979,6 +1988,7 @@ impl Renderer {
             self.old_instances = Self::instance_buffer(&self.device, self.instance_capacity);
             self.frame_group = Self::frame_group(&self.device, &self.frame_layout, [&self.frame_buffer, &self.instances, &self.eyes, &self.old_instances, &self.near_lights]);
         }
+        let mut walls_moved = !same;
         if same {
             // Usually only a few things have moved.
             let texels = self.options.quality.shadow_size();
@@ -1991,6 +2001,9 @@ impl Renderer {
                 }
                 let balls = [self.balls[i], ball(now)];
                 self.balls[i] = balls[1];
+                if !std::mem::replace(&mut self.loose[i], true) && self.solid.get(now.mesh).is_some_and(|s| !s.is_empty()) {
+                    walls_moved = true;
+                }
                 self.changed.push(i as u32);
                 self.queue.write_buffer(&self.instances, (i * size_of::<GpuInstance>()) as u64, bytemuck::bytes_of(&now.gpu));
                 for (n, v) in volumes.iter().enumerate() {
@@ -2008,6 +2021,7 @@ impl Renderer {
             self.moved |= !self.changed.is_empty();
         } else {
             self.balls = placed.iter().map(ball).collect();
+            self.loose = vec![false; placed.len()];
             let all: Vec<GpuInstance> = placed.iter().map(|p| p.gpu).collect();
             // Another list of things, so nothing is known about where they were.
             self.queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&all));
@@ -2022,6 +2036,12 @@ impl Renderer {
             }
         }
         self.placed = placed;
+        if walls_moved {
+            let cut = |s: Option<usize>| s.and_then(|s| self.skins.get(s)).is_some_and(|s| s.cutout);
+            let own = |m: usize| self.meshes[m].iter().any(|p| cut(p.skin));
+            let still = self.placed.iter().zip(&self.loose).filter(|(p, loose)| !**loose && !cut(p.skin) && self.solid.get(p.mesh).is_some_and(|s| !s.is_empty()) && !own(p.mesh));
+            self.hidden.set(still.map(|(p, _)| (&p.gpu, &self.solid[p.mesh][..], self.reach[p.mesh])));
+        }
         if let Some(rays) = &mut self.rays
             && rays.place(&self.device, &self.queue, &self.placed, &self.skins)
         {
@@ -2067,11 +2087,20 @@ impl Renderer {
         let start = self.placed.len() as u32;
         let mut list = Vec::with_capacity(self.placed.len() * 2);
         let mut simpler: [Vec<u32>; LEVELS - 1] = Default::default();
-        let mut look = |v: &Volume| -> Vec<Range<u32>> {
+        // A few simple things are drawn faster than looked at.
+        let busy = self.triangles > 100_000 || self.placed.len() > 300;
+        if busy {
+            self.hidden.look(m, view.eye);
+        }
+        let mut look = |v: &Volume, hidden: Option<&Hidden>| -> Vec<Range<u32>> {
             let mut out = Vec::with_capacity(self.groups.len() * LEVELS);
             for (g, off) in self.groups.iter().zip(&self.off) {
                 let mut from = list.len() as u32;
                 for i in g.clone().filter(|i| v.sees(self.balls[*i as usize])) {
+                    let p = &self.placed[i as usize];
+                    if hidden.is_some_and(|h| h.hides(&p.gpu, self.reach[p.mesh])) {
+                        continue;
+                    }
                     let level = if off[0] == f32::INFINITY { 0 } else {
                         let [x, y, z, _] = self.placed[i as usize].gpu.scale_glow;
                         levels::pick(off, v.allowed(self.balls[i as usize]) / x.abs().max(y.abs()).max(z.abs()).max(1e-6))
@@ -2091,9 +2120,9 @@ impl Renderer {
         let pixel = (view.fov * 0.5).tan() / self.targets.drawn.1 as f32;
         // `pixel` is half of one. More than one is hard to see on small things, and the lowest quality takes a little more.
         let off = pixel * if self.options.quality == Quality::Low { 3.0 } else { 1.5 };
-        let seen = look(&Volume::new(&m.to_cols_array_2d(), view.eye, (0.0, pixel * 0.5), (0.0, off)));
+        let seen = look(&Volume::new(&m.to_cols_array_2d(), view.eye, (0.0, pixel * 0.5), (0.0, off)), busy.then_some(&self.hidden));
         let texels = self.options.quality.shadow_size();
-        let shadows = self.shadows.iter().map(|s| if s.dirty { look(&s.volume(texels)) } else { vec![] }).collect();
+        let shadows = self.shadows.iter().map(|s| if s.dirty { look(&s.volume(texels), None) } else { vec![] }).collect();
         self.seen = seen;
         self.fit_order(self.placed.len() + list.len());
         self.queue.write_buffer(&self.order, start as u64 * 4, bytemuck::cast_slice(&list));

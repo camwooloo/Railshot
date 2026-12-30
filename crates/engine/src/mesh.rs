@@ -23,6 +23,8 @@ pub struct Mesh {
     pub groups: Vec<(std::ops::Range<u32>, usize)>,
     /// Versions for when it is far away, worked out when first needed.
     pub simpler: std::sync::OnceLock<crate::levels::Simpler>,
+    /// Where it is solid, for finding what it hides.
+    pub solid: std::sync::OnceLock<Vec<crate::solid::Block>>,
 }
 
 /// Draw order of the shapes in the shared buffers.

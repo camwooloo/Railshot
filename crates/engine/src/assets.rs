@@ -106,7 +106,7 @@ pub(crate) fn part_code(surface: Material, color: Option<Rgb>) -> u32 {
 }
 
 /// Marks a triangle on a narrow outer edge. Paint wears off there first.
-const WORN: u32 = 1 << 29;
+pub(crate) const WORN: u32 = 1 << 29;
 /// The widest bevel, in the millimetres of 3D Builds, that still counts as an edge.
 const WIDEST_EDGE: f32 = 32.0;
 

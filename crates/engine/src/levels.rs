@@ -1,6 +1,7 @@
 //! Simpler versions of detailed shapes, for when they are far away.
 //! They only leave corners out, so they need no more than another list of triangles, and figures can use them in any pose.
 
+use crate::assets::WORN;
 use crate::mesh::Mesh;
 use meshopt::{SimplifyOptions, SimplifyVertex, VertexDataAdapter};
 use std::collections::HashMap;
@@ -8,10 +9,18 @@ use std::ops::Range;
 
 /// The full shape and the simpler ones.
 pub const LEVELS: usize = 4;
-/// How much is left of the triangles, at most.
-const LEFT: [f32; LEVELS - 1] = [0.35, 0.1, 0.03];
+/// How far each version may be off, as a part of the size.
+const OFF: [f32; LEVELS - 1] = [0.002, 0.008, 0.035];
 /// Shapes with fewer triangles than this are quick to draw as they are.
 const WORTH: usize = 200;
+
+/// Whether paint wears off here. Parts with pictures use the same bit for something else.
+fn worn(part: u32) -> bool {
+    part >> 30 == 2 && part & WORN != 0
+}
+fn color(part: u32) -> u32 {
+    if worn(part) { part & !WORN } else { part }
+}
 
 /// The simpler versions of one mesh.
 #[derive(Clone, Default)]
@@ -62,7 +71,7 @@ pub fn pick(off: &[f32; LEVELS - 1], allowed: f32) -> usize {
     off.iter().take_while(|o| **o <= allowed).count()
 }
 
-/// Work out the simpler versions of many meshes at once.
+/// Work out the simpler versions and the solid places of many meshes at once.
 pub fn prepare(meshes: &[(&Mesh, Vec<Range<u32>>)]) {
     let next = std::sync::atomic::AtomicUsize::new(0);
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get() / 2).clamp(1, meshes.len().max(1));
@@ -70,6 +79,7 @@ pub fn prepare(meshes: &[(&Mesh, Vec<Range<u32>>)]) {
         for _ in 0..threads {
             s.spawn(|| while let Some((mesh, parts)) = meshes.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
                 mesh.simpler.get_or_init(|| Simpler::of(mesh, parts));
+                mesh.solid.get_or_init(|| crate::solid::blocks(mesh));
             });
         }
     });
@@ -87,26 +97,31 @@ impl Simpler {
         for (i, v) in mesh.vertices.iter().enumerate() {
             let j = *first.entry(v.pos.map(|p| (p + 0.0).to_bits())).or_insert(i);
             let w = &mesh.vertices[j];
-            if v.part != w.part || !mesh.groups.is_empty() && v.uv != w.uv {
+            if color(v.part) != color(w.part) || !mesh.groups.is_empty() && v.uv != w.uv {
                 keep[i] = SimplifyVertex::Protect;
                 keep[j] = SimplifyVertex::Protect;
             }
         }
         let normals: Vec<f32> = mesh.vertices.iter().flat_map(|v| v.normal).collect();
         let size = mesh.vertices.iter().fold(0.0f32, |a, v| v.pos.iter().fold(a, |a, p| a.max(p.abs())));
-        // Losing the way a surface faces counts as this much of the size, at most.
-        let weight = [0.1; 3];
+        // How much the way a surface faces counts.
+        let weight = [0.02; 3];
         let options = SimplifyOptions::Sparse | SimplifyOptions::ErrorAbsolute | SimplifyOptions::Permissive | SimplifyOptions::Prune;
         let mut before = count;
-        for left in LEFT {
+        for limit in OFF {
             let mut off = out.off.last().copied().unwrap_or(0.0);
             let lists: Vec<Vec<u32>> = parts.iter().map(|p| {
                 let whole = &mesh.indices[p.start as usize..p.end as usize];
-                let goal = ((whole.len() / 3) as f32 * left) as usize * 3;
                 let mut error = 0.0;
-                let list = meshopt::simplify_with_attributes_and_locks(whole, &points, &normals, &weight, 12, &keep, goal, size * 0.3, options, Some(&mut error));
+                let list = meshopt::simplify_with_attributes_and_locks(whole, &points, &normals, &weight, 12, &keep, 0, size * limit, options, Some(&mut error));
                 off = off.max(error);
-                meshopt::optimize_vertex_cache(&list, mesh.vertices.len())
+                let mut list = meshopt::optimize_vertex_cache(&list, mesh.vertices.len());
+                // The first corner decides whether paint is worn off, and that has to stay on the edges.
+                for t in list.chunks_exact_mut(3) {
+                    let turn = t.iter().position(|i| !worn(mesh.vertices[*i as usize].part)).unwrap_or(0);
+                    t.rotate_left(turn);
+                }
+                list
             }).collect();
             let now = lists.iter().map(|l| l.len() / 3).sum();
             // Not worth another list.
