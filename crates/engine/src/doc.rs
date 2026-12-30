@@ -146,6 +146,7 @@ impl Doc {
     pub fn model_files(&self) -> Vec<String> {
         let mut names = self.names("models", &["json", "stl"]);
         names.extend(self.folders("models", "model.bin"));
+        names.extend(self.folders("models", crate::drawing::FILE));
         names.sort();
         names
     }
@@ -360,6 +361,10 @@ impl Doc {
             "triangles": m.mesh.indices.len() / 3,
             "part_count": m.parts.len(),
         });
+        if let Some(d) = &m.drawing {
+            v["drawing"] = json!(if d.about.is_empty() { "flat pictures in layers" } else { &d.about });
+            v["triangles"] = json!(d.indices.len() / 3);
+        }
         if let Some(r) = &m.rig {
             v["bones"] = json!(r.bones.len());
             v["animations"] = json!(r.clips.iter().map(|c| {

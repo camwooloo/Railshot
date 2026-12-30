@@ -581,7 +581,7 @@ pub mod tests {
         let mut rig = Rig::new(pole(), Mat4::from_translation(-Vec3::Y), shares);
         let size = Vec3::new(0.5, 2.0, 0.5);
         rig.measure(&crate::import::corners(&mesh), size);
-        crate::assets::Model { mesh, size, parts: vec![], surfaces: vec![], centre: Vec3::ZERO, lamps: vec![], rig: Some(std::sync::Arc::new(rig)) }
+        crate::assets::Model { mesh, size, parts: vec![], surfaces: vec![], centre: Vec3::ZERO, lamps: vec![], rig: Some(std::sync::Arc::new(rig)), drawing: None }
     }
 
     fn rig() -> Rig {

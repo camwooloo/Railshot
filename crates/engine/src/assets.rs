@@ -31,6 +31,8 @@ pub struct Model {
     pub lamps: Vec<crate::kit::Lamp>,
     /// Its bones and animations, if it can move.
     pub rig: Option<Arc<Rig>>,
+    /// Set when it is a drawing: flat pictures in layers. `mesh` is then only a stand-in.
+    pub drawing: Option<Arc<crate::drawing::Drawing>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -352,7 +354,7 @@ impl Model {
                 mesh.indices.push(index);
             }
         }
-        Ok(Self { mesh, size, parts, surfaces: vec![], centre, lamps: vec![], rig: None })
+        Ok(Self { mesh, size, parts, surfaces: vec![], centre, lamps: vec![], rig: None, drawing: None })
     }
 
     /// Write the engine's own copy of a model with pictures: a folder with the shape and its materials.
@@ -423,7 +425,7 @@ impl Model {
             let all: Vec<_> = head.surfaces.iter().map(|n| t.spawn(move || Surface::load(&folder.join(n)))).collect();
             all.into_iter().map(|h| h.join().unwrap_or(Err("a material could not be read".into()))).collect()
         });
-        Ok(Self { mesh, size: head.size.into(), parts: head.parts, surfaces: surfaces.into_iter().collect::<Result<_, _>>()?, centre: Vec3::ZERO, lamps: vec![], rig })
+        Ok(Self { mesh, size: head.size.into(), parts: head.parts, surfaces: surfaces.into_iter().collect::<Result<_, _>>()?, centre: Vec3::ZERO, lamps: vec![], rig, drawing: None })
     }
 }
 
@@ -496,6 +498,10 @@ impl Library {
         plain_name(name)?;
         if folder.join(name).join(OWN_FILE).is_file() {
             self.models.push((name.into(), Model::open(&folder.join(name))?));
+            return Ok(true);
+        }
+        if folder.join(name).join(crate::drawing::FILE).is_file() {
+            self.models.push((name.into(), crate::drawing::open(&folder.join(name))?));
             return Ok(true);
         }
         let path = ["json", "stl"]
