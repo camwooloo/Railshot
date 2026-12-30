@@ -1172,6 +1172,13 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
             }
         });
         ui.end_row();
+        ui.label("Style");
+        ui.horizontal(|ui| {
+            for s in [character::Style::Thorn, character::Style::Knight, character::Style::Ranger] {
+                ui.selectable_value(&mut c.armour.style, s, format!("{s:?}"));
+            }
+        });
+        ui.end_row();
         color(ui, "Metal", &mut c.armour.metal);
         maybe(ui, "Inlay", &mut c.armour.accent, c.outfit.accent);
     });

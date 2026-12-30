@@ -17,7 +17,7 @@ pub const PREFIX: &str = "character/";
 /// Told to AI tools.
 pub const GUIDE: &str = "look: 3d, or 2d for drawn games. about: a note. skin: colour. height: metres, 0.3 to 10. build: 0 slim, 1 broad. head: 0 small as on a tall adult, 1 large as in drawn comedies. stance: how it stands and carries itself: relaxed, proud, wary, weary, graceful or bold. face: width, chin (0 round, 1 pointed), nose, mouth. \
 eyes: color, size, tilt, open, lashes. hair: style (long, ponytail or short), color, tips (colour of the ends), length, fringe, lines (colour of the drawn lines), pin (true or false, a feathered pin). \
-outfit: top (jacket, open over a shirt, wrap with crossed panels and a wide sash, breastplate of the armour's metal, or shirt with a corset and harness), cut (skirts, coat for a long one that is open in front, or robe, closed to the ground), main, second, accent, lining (colours), scarf (a colour, or false for a high collar with a stone), cape (true or false), crown (none, crown for a band of dark metal with long thorns, mask, which also covers one eye with glowing shards, royal for a high crown of braided thorns with arches and hanging lights, or raven for a feathered mask around both eyes), torn. armour: amount (none, light or full), metal, accent (colours). \
+outfit: top (jacket, open over a shirt, wrap with crossed panels and a wide sash, breastplate of the armour's metal, or shirt with a corset and harness), cut (skirts, coat for a long one that is open in front, or robe, closed to the ground), main, second, accent, lining (colours), scarf (a colour, or false for a high collar with a stone), cape (true or false), crown (none, crown for a band of dark metal with long thorns, mask, which also covers one eye with glowing shards, royal for a high crown of braided thorns with arches and hanging lights, or raven for a feathered mask around both eyes), torn. armour: amount (none, light or full), style (thorn, knight for broad, plain plates, or ranger, mostly of leather), metal, accent (colours). \
 Colours are written #rrggbb. All other settings are numbers from 0 to 1, where 0.5 is the usual look. Anything left out gets a good default.";
 
 /// How a character is drawn.
@@ -171,10 +171,21 @@ pub enum Amount {
     Light,
     Full,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Style {
+    /// Layered, with spikes.
+    Thorn,
+    /// Broad and plain, with rolled edges.
+    Knight,
+    /// Light, mostly of leather.
+    Ranger,
+}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Armour {
     pub amount: Amount,
+    pub style: Style,
     pub metal: Rgb,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accent: Option<Rgb>,
@@ -209,7 +220,7 @@ impl Default for Outfit {
 }
 impl Default for Armour {
     fn default() -> Self {
-        Self { amount: Amount::Light, metal: Rgb::hex(0x686672), accent: None }
+        Self { amount: Amount::Light, style: Style::Thorn, metal: Rgb::hex(0x686672), accent: None }
     }
 }
 
@@ -287,10 +298,10 @@ mod tests {
         assert!(file(Path::new("x/models"), "character/../y").is_err());
         // A file with every setting there is.
         let all = r##"{"look":"3d","about":"A scout","skin":"#f9dccd","height":1.72,"build":0.5,"head":0.5,"stance":"proud","face":{"width":0.5,"chin":0.5,"nose":0.5,"mouth":0.5},"eyes":{"color":"#e59a34","size":0.5,"tilt":0.5,"open":0.5,"lashes":0.5},
-            "hair":{"style":"ponytail","color":"#ead9ca","tips":null,"lines":"#705040","length":0.5,"fringe":0.5,"pin":false},"outfit":{"top":"shirt","cut":"coat","main":"#ecdfd6","second":"#4a414c","accent":"#ee8a3a","lining":"#81303a","scarf":false,"cape":true,"crown":"mask","torn":1.0},"armour":{"amount":"light","metal":"#8d8c98","accent":"#d99a3c"}}"##;
+            "hair":{"style":"ponytail","color":"#ead9ca","tips":null,"lines":"#705040","length":0.5,"fringe":0.5,"pin":false},"outfit":{"top":"shirt","cut":"coat","main":"#ecdfd6","second":"#4a414c","accent":"#ee8a3a","lining":"#81303a","scarf":false,"cape":true,"crown":"mask","torn":1.0},"armour":{"amount":"light","style":"thorn","metal":"#8d8c98","accent":"#d99a3c"}}"##;
         assert_eq!(Character::read(all).unwrap().scarf(), None);
         let texts = [
-            r##"{"height":1.6,"build":0,"stance":"weary","outfit":{"top":"wrap","cut":"robe","scarf":false,"cape":false,"crown":"mask","torn":0},"armour":{"amount":"full"},"hair":{"length":1,"fringe":1}}"##,
+            r##"{"height":1.6,"build":0,"stance":"weary","outfit":{"top":"wrap","cut":"robe","scarf":false,"cape":false,"crown":"mask","torn":0},"armour":{"amount":"full","style":"knight"},"hair":{"length":1,"fringe":1}}"##,
             r##"{"height":1.9,"build":1,"head":1,"face":{"width":0,"chin":1,"nose":1,"mouth":0},"eyes":{"size":1,"tilt":1,"open":1,"lashes":1},"armour":{"amount":"none"},"outfit":{"top":"breastplate","cut":"coat","torn":1},"hair":{"style":"short","length":0,"fringe":0}}"##,
         ];
         let made: Vec<Model> = std::thread::scope(|s| texts.map(|t| s.spawn(move || Character::read(t).unwrap().make().unwrap())).into_iter().map(|t| t.join().unwrap()).collect());

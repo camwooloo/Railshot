@@ -8,10 +8,30 @@ use glam::*;
 
 pub const THORNED_CROWN: &[u8] = include_bytes!("parts/thorned-crown.glb");
 pub const RAVEN_MASK: &[u8] = include_bytes!("parts/raven-mask.glb");
-/// For the left shoulder.
-pub const SHOULDER_PLATE: &[u8] = include_bytes!("parts/shoulder-plate.glb");
 pub const BROOCH: &[u8] = include_bytes!("parts/thorn-star-brooch.glb");
 pub const BUCKLE: &[u8] = include_bytes!("parts/gothic-buckle.glb");
+
+/// Armour that belongs together, all for the left side.
+pub struct Set {
+    pub shoulder: &'static [u8],
+    /// Made for an arm that hangs straight down, from the elbow.
+    pub forearm: &'static [u8],
+    /// From the knee down.
+    pub shin: &'static [u8],
+    pub pouch: &'static [u8],
+}
+macro_rules! set {
+    ($name:literal) => {
+        Set {
+            shoulder: include_bytes!(concat!("parts/", $name, "-shoulder.glb")),
+            forearm: include_bytes!(concat!("parts/", $name, "-forearm.glb")),
+            shin: include_bytes!(concat!("parts/", $name, "-shin.glb")),
+            pouch: include_bytes!(concat!("parts/", $name, "-pouch.glb")),
+        }
+    };
+}
+/// In the order of `character::Style`.
+pub const SETS: [Set; 3] = [set!("thorn"), set!("knight"), set!("ranger")];
 
 /// The corners, directions and triangles of everything that is made of one material.
 pub struct Body {
@@ -47,7 +67,11 @@ mod tests {
 
     #[test]
     fn parts_keep_to_their_limits() {
-        for (file, most, size) in [(THORNED_CROWN, 4_000, 0.4), (RAVEN_MASK, 4_000, 0.4), (SHOULDER_PLATE, 2_500, 0.3), (BROOCH, 600, 0.1), (BUCKLE, 600, 0.1)] {
+        let mut list = vec![(THORNED_CROWN, 4_000, 0.4), (RAVEN_MASK, 4_000, 0.4), (BROOCH, 600, 0.1), (BUCKLE, 600, 0.1)];
+        for s in &SETS {
+            list.extend([(s.shoulder, 2_500, 0.3), (s.forearm, 1_500, 0.3), (s.shin, 2_000, 0.4), (s.pouch, 600, 0.1)]);
+        }
+        for (file, most, size) in list {
             let all = read(file).unwrap();
             assert!(all.iter().map(|b| b.indices.len() / 3).sum::<usize>() <= most);
             for b in &all {
