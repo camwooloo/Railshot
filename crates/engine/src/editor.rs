@@ -772,7 +772,7 @@ fn performance(ui: &mut egui::Ui, f: &Facts, actions: &mut Vec<Action>) {
         let s = &f.stats;
         number(ui, format!("{:.0}", s.fps_average), "FPS (capped here)");
         number(ui, format!("{:.2} ms", s.cpu_ms), "Processor");
-        number(ui, format!("{:.2} ms", f.gpu.effects + f.gpu.scene + f.gpu.upscale + f.gpu.bloom + f.gpu.finish), "Graphics card");
+        number(ui, format!("{:.2} ms", f.gpu.total()), "Graphics card");
         number(ui, format!("{}", f.draw_calls), "Draw calls");
         number(ui, format!("{:.1}k", f.triangles as f32 / 1000.0), "Triangles");
         ui.vertical(|ui| {

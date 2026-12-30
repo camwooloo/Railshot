@@ -576,6 +576,15 @@ pub struct GpuTimes {
     pub upscale: f32,
     pub bloom: f32,
     pub finish: f32,
+    /// Bending characters into their poses. Only on cards that can time it, as with the shadows.
+    pub figures: f32,
+    pub shadows: f32,
+}
+
+impl GpuTimes {
+    pub fn total(&self) -> f32 {
+        self.effects + self.scene + self.upscale + self.bloom + self.finish + self.figures + self.shadows
+    }
 }
 
 struct GpuTimer {
@@ -1059,7 +1068,7 @@ impl Renderer {
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("railshot"),
             // The light buffer is half the size of the usual format. Every desktop card can draw to it.
-            required_features: adapter.features() & timing | wgpu::Features::RG11B10UFLOAT_RENDERABLE
+            required_features: adapter.features() & (timing | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS) | wgpu::Features::RG11B10UFLOAT_RENDERABLE
                 | if can_trace { crate::rays::FEATURES } else { wgpu::Features::empty() },
             required_limits: limits,
             // SAFETY: ray queries are the only experimental part in use, and only while the person turns ray tracing on.
@@ -1330,12 +1339,12 @@ impl Renderer {
         let needs = Needs::default();
         let targets = Self::make_targets(&device, &post_layout, &screen_layout, &effect_layout, &blank, &post_buffer, &linear, &config, needs, &upscale_layout, &upscale_buffer);
         let timer = device.features().contains(timing).then(|| {
-            let bytes = 8 * 8;
+            let bytes = 11 * 8;
             GpuTimer {
                 queries: device.create_query_set(&wgpu::QuerySetDescriptor {
                     label: Some("timer"),
                     ty: wgpu::QueryType::Timestamp,
-                    count: 8,
+                    count: 11,
                 }),
                 resolve: device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("timer"),
@@ -2388,12 +2397,17 @@ impl Renderer {
         let timed = self.frame % GPU_TIME_EVERY == 0 && self.timer.as_ref().is_some_and(|t| t.waiting.is_none());
         let mut encoder = self.device.create_command_encoder(&Default::default());
         self.write_frame();
-        let bent: Vec<usize> = self.figures.as_mut().map_or(vec![], |f| f.draw(&self.queue, &mut encoder)).iter().map(|i| self.still_meshes + i).collect();
+        let close = timed && self.device.features().contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS);
+        self.mark(&mut encoder, close, 8);
+        let motion = self.targets.pre.as_ref().is_some_and(|p| p.motion.is_some());
+        let bent: Vec<usize> = self.figures.as_mut().map_or(vec![], |f| f.draw(&self.queue, &mut encoder, motion)).iter().map(|i| self.still_meshes + i).collect();
         if let Some(rays) = &mut self.rays {
             rays.build(&mut encoder, &self.shapes, &self.meshes, &bent);
         }
         let seen = self.look_around(view, &steady);
+        self.mark(&mut encoder, close, 9);
         self.draw_shadows(&mut encoder, &seen);
+        self.mark(&mut encoder, close, 10);
         let mut waiting = VecDeque::new();
         while self.surround.due() {
             self.renew_surround(&mut encoder, time);
@@ -2422,11 +2436,15 @@ impl Renderer {
         self.draw_bloom(&mut encoder, timed);
         self.draw_final(&mut encoder, &target, true, timed);
         self.data.prev_view_proj = steady.to_cols_array_2d();
+        let effects = self.targets.pre.is_some();
+        // All have to be written before they can be read.
+        self.mark(&mut encoder, close && !effects, 6);
+        self.mark(&mut encoder, close && !effects, 7);
         if let (true, Some(t)) = (timed, &mut self.timer) {
-            t.effects = self.targets.pre.is_some();
-            let count = if t.effects { 8 } else { 6 };
+            t.effects = effects;
+            let count = if close { 11 } else if t.effects { 8 } else { 6 };
             encoder.resolve_query_set(&t.queries, 0..count, &t.resolve, 0);
-            encoder.copy_buffer_to_buffer(&t.resolve, 0, &t.read, 0, 64);
+            encoder.copy_buffer_to_buffer(&t.resolve, 0, &t.read, 0, 11 * 8);
         }
         commands.push(encoder.finish());
         let sent = self.queue.submit(commands);
@@ -2475,12 +2493,22 @@ impl Renderer {
                     (g.scene, g.bloom, g.finish) = (mix(g.scene, ms(0)), mix(g.bloom, ms(2)), mix(g.finish, ms(4)));
                     g.upscale = if self.needs.upscale == Upscale::Off { 0.0 } else { mix(g.upscale, ms(1)) };
                     g.effects = if t.effects { mix(g.effects, ms(6)) } else { 0.0 };
+                    if self.device.features().contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS) {
+                        (g.figures, g.shadows) = (mix(g.figures, ms(8)), mix(g.shadows, ms(9)));
+                    }
                 }
                 t.read.unmap();
                 t.waiting = None;
             }
             Ok(false) | Err(mpsc::TryRecvError::Disconnected) => t.waiting = None,
             Err(mpsc::TryRecvError::Empty) => {}
+        }
+    }
+
+    /// Note the time between two passes.
+    fn mark(&self, encoder: &mut wgpu::CommandEncoder, on: bool, index: u32) {
+        if let Some(t) = self.timer.as_ref().filter(|_| on) {
+            encoder.write_timestamp(&t.queries, index);
         }
     }
 

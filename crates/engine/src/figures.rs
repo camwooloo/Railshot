@@ -17,12 +17,11 @@ const STRIDE: u64 = 256;
 struct Data {
     rest: u32,
     now: u32,
-    before: u32,
     count: u32,
     shares: u32,
     joints: u32,
-    fresh: u32,
-    spare: u32,
+    /// So that the size starts where the card expects it.
+    spare: [u32; 3],
     size: Vec4,
 }
 
@@ -53,6 +52,8 @@ struct Slot {
     now: u32,
     joints: u32,
     pose: Figure,
+    /// What it was in the last picture.
+    drawn: Figure,
     state: State,
 }
 
@@ -64,6 +65,8 @@ pub struct Figures {
     shares: wgpu::Buffer,
     joints: wgpu::Buffer,
     data: wgpu::Buffer,
+    /// Where the list of each kind starts.
+    firsts: wgpu::Buffer,
     group: Option<wgpu::BindGroup>,
     /// Corners of everything that stands still. The figures come after them.
     still: u32,
@@ -71,6 +74,8 @@ pub struct Figures {
     room: u32,
     /// How many corners fit into one buffer on this card.
     most: u64,
+    /// Whether the shapes of the last picture are kept too.
+    keep: bool,
 }
 
 impl Figures {
@@ -95,7 +100,7 @@ impl Figures {
         let list = |read_only| wgpu::BufferBindingType::Storage { read_only };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("figures"),
-            entries: &[entry(0, wgpu::BufferBindingType::Uniform, true), entry(1, list(false), false), entry(2, list(true), false), entry(3, list(true), false)],
+            entries: &[entry(0, wgpu::BufferBindingType::Uniform, true), entry(1, list(false), false), entry(2, list(true), false), entry(3, list(true), false), entry(4, list(true), false)],
         });
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("pose"), source: wgpu::ShaderSource::Wgsl(include_str!("shaders/pose.wgsl").into()) });
         let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
@@ -109,7 +114,7 @@ impl Figures {
         let empty = Self::buffer(device, 16, wgpu::BufferUsages::STORAGE);
         let l = device.limits();
         let most = l.max_buffer_size.min(l.max_storage_buffer_binding_size as u64).min(u32::MAX as u64) / EACH;
-        Some(Self { most, kinds, slots: vec![], pipeline, layout, shares, data: empty.clone(), joints: empty, group: None, still, room: 0 })
+        Some(Self { most, keep: false, kinds, slots: vec![], pipeline, layout, shares, data: empty.clone(), firsts: empty.clone(), joints: empty, group: None, still, room: 0 })
     }
 
     fn buffer(device: &wgpu::Device, size: u64, usage: wgpu::BufferUsages) -> wgpu::Buffer {
@@ -140,7 +145,7 @@ impl Figures {
                     break;
                 }
                 self.room += self.kinds[k].count;
-                self.slots.push(Slot { kind: k, now: 0, joints: 0, pose: vec![], state: State::Still });
+                self.slots.push(Slot { kind: k, now: 0, joints: 0, pose: vec![], drawn: vec![], state: State::Still });
                 grown = true;
             }
         }
@@ -149,9 +154,10 @@ impl Figures {
             for s in &mut self.slots {
                 let k = &self.kinds[s.kind];
                 (s.now, s.joints) = (self.still + corner, joint);
-                (s.pose, s.state) = (vec![], State::Still);
+                (s.pose, s.drawn, s.state) = (vec![], vec![], State::Still);
                 corner += k.count;
-                joint += k.joints as u32;
+                // The pose, and the one before.
+                joint += k.joints as u32 * 2;
             }
         }
         let mut free: Vec<Vec<usize>> = vec![vec![]; self.kinds.len()];
@@ -179,19 +185,21 @@ impl Figures {
         queue.submit([encoder.finish()]);
         *corners = bigger;
         let joints: usize = self.slots.iter().map(|s| self.kinds[s.kind].joints).sum();
-        self.joints = Self::buffer(device, joints.max(1) as u64 * 48, wgpu::BufferUsages::STORAGE);
-        self.data = Self::buffer(device, self.slots.len() as u64 * STRIDE, wgpu::BufferUsages::UNIFORM);
+        self.joints = Self::buffer(device, joints.max(1) as u64 * 2 * 48, wgpu::BufferUsages::STORAGE);
+        self.data = Self::buffer(device, (self.slots.len() * 2 * size_of::<Data>()) as u64, wgpu::BufferUsages::STORAGE);
+        self.firsts = Self::buffer(device, self.kinds.len() as u64 * STRIDE, wgpu::BufferUsages::UNIFORM);
         self.group = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("figures"),
             layout: &self.layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &self.data, offset: 0, size: wgpu::BufferSize::new(size_of::<Data>() as u64) }),
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &self.firsts, offset: 0, size: wgpu::BufferSize::new(16) }),
                 },
                 wgpu::BindGroupEntry { binding: 1, resource: corners.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 2, resource: self.shares.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 3, resource: self.joints.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 4, resource: self.data.as_entire_binding() },
             ],
         }));
     }
@@ -216,26 +224,55 @@ impl Figures {
     }
 
     /// Work out the shapes that have changed. Returns which these are.
-    pub fn draw(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder) -> Vec<usize> {
+    /// `keep` asks for the shapes of the last picture too, which moving things are drawn with.
+    pub fn draw(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, keep: bool) -> Vec<usize> {
+        if keep && !self.keep {
+            for s in self.slots.iter_mut().filter(|s| !s.pose.is_empty()) {
+                s.state = State::Fresh;
+            }
+        }
+        self.keep = keep;
         let Some(group) = self.group.as_ref().filter(|_| self.slots.iter().any(|s| s.state != State::Still)) else { return vec![] };
         let mut changed = vec![];
+        // One step for each kind. The card finishes one step before it starts the next, so a step for each figure would be slow.
+        let mut lists: Vec<Vec<Data>> = vec![vec![]; self.kinds.len()];
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("figures"), timestamp_writes: None });
         pass.set_pipeline(&self.pipeline);
         for (i, s) in self.slots.iter_mut().enumerate().filter(|(_, s)| s.state != State::Still) {
             let k = &self.kinds[s.kind];
             if s.state != State::Settle {
-                queue.write_buffer(&self.joints, s.joints as u64 * 48, bytemuck::cast_slice(&s.pose));
                 changed.push(i);
+            } else if !keep {
+                s.state = State::Still;
+                continue;
             }
+            if s.state != State::Moved {
+                s.drawn.clone_from(&s.pose);
+            }
+            queue.write_buffer(&self.joints, s.joints as u64 * 48, bytemuck::cast_slice(&s.pose));
+            if keep {
+                queue.write_buffer(&self.joints, (s.joints as usize + k.joints) as u64 * 48, bytemuck::cast_slice(&s.drawn));
+            }
+            s.drawn.clone_from(&s.pose);
             let data = Data {
-                rest: k.rest, now: s.now, before: self.room, count: k.count, shares: k.shares, joints: s.joints,
-                fresh: (s.state == State::Fresh) as u32, spare: 0, size: k.size.extend(0.0),
+                rest: k.rest, now: s.now, count: k.count, shares: k.shares, joints: s.joints,
+                spare: [0; 3], size: k.size.extend(0.0),
             };
-            let at = i as u64 * STRIDE;
-            queue.write_buffer(&self.data, at, bytemuck::bytes_of(&data));
-            pass.set_bind_group(0, group, &[at as u32]);
-            pass.dispatch_workgroups(k.count.div_ceil(64), 1, 1);
+            lists[s.kind].push(data);
+            if keep {
+                // Where it was is worked out like another figure. Copying it from there takes several times as long.
+                lists[s.kind].push(Data { now: s.now + self.room, joints: s.joints + k.joints as u32, ..data });
+            }
             s.state = if s.state == State::Settle || s.state == State::Fresh { State::Still } else { State::Settle };
+        }
+        let mut first = 0;
+        for (i, list) in lists.iter().enumerate().filter(|l| !l.1.is_empty()) {
+            let at = i as u64 * STRIDE;
+            queue.write_buffer(&self.firsts, at, bytemuck::cast_slice(&[first as u32, 0, 0, 0]));
+            queue.write_buffer(&self.data, (first * size_of::<Data>()) as u64, bytemuck::cast_slice(list));
+            pass.set_bind_group(0, group, &[at as u32]);
+            pass.dispatch_workgroups(self.kinds[i].count.div_ceil(64), list.len() as u32, 1);
+            first += list.len();
         }
         changed
     }
@@ -297,7 +334,7 @@ mod tests {
         f.most = most;
         let draw = |f: &mut Figures| {
             let mut e = device.create_command_encoder(&Default::default());
-            let changed = f.draw(&queue, &mut e);
+            let changed = f.draw(&queue, &mut e, true);
             queue.submit([e.finish()]);
             (changed, read(&device, &queue, &corners))
         };
