@@ -77,6 +77,7 @@ Without a window the graphics card is only started for pictures: use `let_card_g
 
 `make_character` makes an anime character from a few settings, kept in `characters/<name>.json`, and `character/<name>` is its model.
 Every setting has a good default. The code is in `character.rs` (settings, shared by every way of drawing) and `kit/anime.rs` (shape, pictures, bones, animations).
+`outfit.crown` gives a crown or a mask of thorns, `scarf: false` a high collar, and `torn` streaming rags. `thorn-queen` in the scene `crimson-hall` shows them.
 All characters of one height have the same box, so changing hair or clothes never stretches those already placed.
 
 `import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the
