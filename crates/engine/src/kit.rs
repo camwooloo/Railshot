@@ -3,14 +3,22 @@
 //! The front of a block looks towards +Z, and its origin is on the ground in its middle.
 
 use crate::assets::{Model, PartInfo, Tri, part_code};
+use crate::import::PART_SURFACE;
+use crate::mesh::Vertex;
 use crate::scene::{Material, Rgb};
+use crate::surface::Surface;
 use glam::{Mat4, Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};
 
+pub mod anime;
+mod brush;
 mod city;
 mod nature;
 pub mod people;
 mod places;
+mod plants;
+mod ruins;
+mod shrine;
 mod village;
 
 pub const PREFIX: &str = "kit/";
@@ -34,7 +42,7 @@ pub struct Block {
 }
 
 pub fn all() -> impl Iterator<Item = &'static Block> {
-    [village::BLOCKS, nature::BLOCKS, city::BLOCKS, people::BLOCKS, places::BLOCKS].into_iter().flatten()
+    [village::BLOCKS, nature::BLOCKS, city::BLOCKS, people::BLOCKS, places::BLOCKS, shrine::BLOCKS, plants::BLOCKS, ruins::BLOCKS, anime::BLOCKS].into_iter().flatten()
 }
 pub fn find(name: &str) -> Option<&'static Block> {
     all().find(|b| b.name == name)
@@ -55,11 +63,48 @@ pub fn make(name: &str) -> Result<Model, String> {
     let seed = block.name.bytes().fold(variant.wrapping_mul(0x9e37_79b9), |h, c| (h ^ c as u32).wrapping_mul(0x0100_0193));
     let mut m = Maker::new(seed, variant);
     (block.make)(&mut m);
+    if let Some(model) = m.whole {
+        return Ok(model);
+    }
     let count = m.tris.len();
     let info = PartInfo { name: block.name.into(), material: String::new(), surface: Material::Plain, color: None, triangles: count };
-    let mut model = Model::build(m.tris, vec![info])?;
+    let corners: Vec<Vec3> = m.sheets.iter().flat_map(|s| s.corners.iter().map(|c| c.0)).collect();
+    let mut model = Model::build_with(m.tris, vec![info], &corners)?;
+    for s in m.sheets {
+        s.join(&mut model);
+    }
     model.lamps = m.lamps;
     Ok(model)
+}
+
+/// A picture with holes, and the flat cards that show pieces of it: leaves, blossom and grass.
+pub struct Sheet {
+    surface: Surface,
+    /// Place, normal and place on the picture, four for each card.
+    corners: Vec<(Vec3, Vec3, Vec2)>,
+}
+
+impl Sheet {
+    fn join(self, model: &mut Model) {
+        let (start, from, number) = (model.mesh.vertices.len() as u32, model.mesh.indices.len() as u32, model.surfaces.len());
+        for card in self.corners.chunks_exact(4) {
+            let along = ((card[1].0 - card[0].0) / model.size).normalize_or(Vec3::X);
+            for (p, n, uv) in card {
+                model.mesh.vertices.push(Vertex {
+                    pos: ((*p - model.centre) / model.size).to_array(),
+                    normal: (*n * model.size).normalize_or(Vec3::Y).to_array(),
+                    tangent: along.to_array(),
+                    uv: uv.to_array(),
+                    part: PART_SURFACE | if self.surface.info.cutout { CARD } else { 0 } | number as u32,
+                });
+            }
+        }
+        let cards = self.corners.len() as u32 / 4;
+        model.mesh.indices.extend((0..cards).flat_map(|c| [0, 1, 2, 0, 2, 3].map(|k| start + c * 4 + k)));
+        model.mesh.groups.push((from..from + cards * 6, number));
+        model.parts.push(PartInfo { name: self.surface.info.about.clone(), material: self.surface.info.about.clone(), surface: Material::Plain, color: None, triangles: cards as usize * 2 });
+        model.surfaces.push(self.surface);
+    }
 }
 
 /// Builds up a block from simple solids.
@@ -72,11 +117,71 @@ pub struct Maker {
     part: u32,
     grain: Vec3,
     base: (Material, Rgb),
+    /// For blocks that are made in another way than from solids.
+    whole: Option<Model>,
+    pub sheets: Vec<Sheet>,
 }
 
 impl Maker {
     fn new(seed: u32, variant: u32) -> Self {
-        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])) }
+        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])), whole: None, sheets: vec![] }
+    }
+
+    // Pictures
+
+    pub fn sheet(&mut self, surface: Surface) -> usize {
+        self.sheets.push(Sheet { surface, corners: vec![] });
+        self.sheets.len() - 1
+    }
+    /// A flat card with a piece of a sheet on it. The corners start at the lower left and go around counter-clockwise.
+    pub fn card(&mut self, sheet: usize, p: [Vec3; 4], n: [Vec3; 4], low: Vec2, high: Vec2) {
+        let uv = [vec2(low.x, high.y), high, vec2(high.x, low.y), low];
+        let m = self.m;
+        for i in 0..4 {
+            self.sheets[sheet].corners.push((m.transform_point3(p[i]), m.transform_vector3(n[i]).normalize_or(Vec3::Y), uv[i]));
+        }
+    }
+
+    /// A bough or trunk with a sheet of bark around it, along a smooth line through these points. It is never quite round.
+    pub fn bough(&mut self, sheet: usize, path: &[(Vec3, f32)], sides: usize) {
+        let at = |i: isize| path[i.clamp(0, path.len() as isize - 1) as usize];
+        let steps = 4;
+        let count = (path.len() - 1) * steps + 1;
+        let line: Vec<(Vec3, f32)> = (0..count).map(|k| {
+            let (i, t) = ((k / steps) as isize, (k % steps) as f32 / steps as f32);
+            let (a, b, c, d) = (at(i - 1), at(i), at(i + 1), at(i + 2));
+            let p = (b.0 * 2.0 + (c.0 - a.0) * t + (a.0 * 2.0 - b.0 * 5.0 + c.0 * 4.0 - d.0) * t * t + (b.0 * 3.0 - a.0 - c.0 * 3.0 + d.0) * t * t * t) * 0.5;
+            (p, b.1 + (c.1 - b.1) * t * t * (3.0 - 2.0 * t))
+        }).collect();
+        let repeat = (line.iter().map(|l| l.1).fold(0.0, f32::max) * TAU / 0.95).round().max(1.0);
+        let seed = self.r(0.0, 50.0);
+        let mut side = Vec3::ZERO;
+        let mut far = self.r(0.0, 1.0);
+        let mut rings: Vec<Vec<(Vec3, Vec3, Vec2)>> = vec![];
+        for (k, &(p, r)) in line.iter().enumerate() {
+            let d = (line[(k + 1).min(count - 1)].0 - line[k.max(1) - 1].0).normalize_or(Vec3::Y);
+            side = (if side == Vec3::ZERO { d.any_orthonormal_vector() } else { side - d * side.dot(d) }).normalize_or(d.any_orthonormal_vector());
+            let other = d.cross(side);
+            if k > 0 {
+                far += p.distance(line[k - 1].0) / 0.95;
+            }
+            let swell = |a: f32| 1.0 + 0.075 * (a * 3.0 + seed + p.y * 0.8).sin() + 0.05 * (a * 5.0 - seed * 2.0 + p.y * 1.7).sin();
+            rings.push((0..=sides).map(|s| {
+                let a = s as f32 / sides as f32 * TAU;
+                let out = side * a.cos() + other * a.sin();
+                let round = other * a.cos() - side * a.sin();
+                let slope = (swell(a + 0.05) - swell(a - 0.05)) / 0.1;
+                (p + out * r * swell(a), (out - round * slope).normalize(), vec2(s as f32 / sides as f32 * repeat, far))
+            }).collect());
+        }
+        let m = self.m;
+        for w in rings.windows(2) {
+            for s in 0..sides {
+                for (p, n, uv) in [w[0][s], w[0][s + 1], w[1][s + 1], w[1][s]] {
+                    self.sheets[sheet].corners.push((m.transform_point3(p), m.transform_vector3(n).normalize_or(Vec3::Y), uv));
+                }
+            }
+        }
     }
 
     // Chance
@@ -252,6 +357,9 @@ impl Maker {
             }
         }
     }
+    pub fn lathe_at(&mut self, foot: Vec3, outline: &[(f32, f32)], sides: usize) {
+        self.at(foot, 0.0, |k| k.lathe(outline, sides));
+    }
     /// A round post standing on `foot`, closed at both ends.
     pub fn post(&mut self, foot: Vec3, r0: f32, r1: f32, height: f32, sides: usize) {
         let e = (r1.min(r0) * 0.15).min(0.02);
@@ -397,8 +505,10 @@ impl Maker {
 
 /// Marks a part as leaves, together with the bit that every part has.
 pub const LEAF: u32 = 1 << 28;
+/// Marks the corners of cards, which nobody bumps into either.
+const CARD: u32 = 1 << 27;
 pub fn is_leaf(part: u32) -> bool {
-    part >> 28 == 9
+    part >> 28 == 9 || part & (PART_SURFACE | CARD) == PART_SURFACE | CARD
 }
 
 fn noise(p: Vec3) -> f32 {
@@ -453,7 +563,7 @@ mod tests {
             for v in 1..=4 {
                 let m = make(&model_name(b.name, v)).unwrap_or_else(|e| panic!("{} {v}: {e}", b.name));
                 assert!(m.size.max_element() < 80.0, "{} is {}", b.name, m.size);
-                assert!(m.mesh.indices.len() / 3 < 60_000, "{} has {} triangles", b.name, m.mesh.indices.len() / 3);
+                assert!(m.mesh.indices.len() / 3 < if m.rig.is_some() { 150_000 } else { 60_000 }, "{} has {} triangles", b.name, m.mesh.indices.len() / 3);
                 let low = m.centre.y - m.size.y * 0.5;
                 assert!(b.theme.is_empty() || (-3.0..0.3).contains(&low), "{} starts at {low}", b.name);
             }

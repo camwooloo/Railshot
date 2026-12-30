@@ -12483,7 +12483,7 @@
       "id": 452,
       "name": "Warden",
       "shape": "model",
-      "model": "warden",
+      "model": "character/warden",
       "material": "steel",
       "position": [
         0.0,

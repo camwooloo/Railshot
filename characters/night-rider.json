@@ -1,5 +1,36 @@
-{ "about": "A knight with a black ponytail and full dark armour",
-  "skin": "#e8bfa6", "face": { "chin": 0.8, "width": 0.4 }, "eyes": { "color": "#c8323c", "tilt": 0.8, "open": 0.35, "size": 0.4 },
-  "hair": { "style": "ponytail", "color": "#3a3344", "tips": "#7a2a3a", "length": 0.6, "pin": false },
-  "outfit": { "main": "#3b3644", "second": "#2a2026", "accent": "#b3202c", "lining": "#6a1420", "torn": 1 },
-  "armour": { "amount": "full", "metal": "#4a4a58", "accent": "#a8a4b4" } }
+{
+  "look": "2d",
+  "about": "A knight with a black ponytail and full dark armour",
+  "skin": "#e8bfa6",
+  "face": {
+    "chin": 0.8,
+    "width": 0.4
+  },
+  "eyes": {
+    "color": "#c8323c",
+    "tilt": 0.8,
+    "open": 0.35,
+    "size": 0.4
+  },
+  "hair": {
+    "style": "ponytail",
+    "color": "#3a3344",
+    "tips": "#7a2a3a",
+    "length": 0.6,
+    "pin": false
+  },
+  "outfit": {
+    "main": "#3b3644",
+    "second": "#2a2026",
+    "accent": "#b3202c",
+    "lining": "#6a1420",
+    "torn": 1,
+    "scarf": false
+  },
+  "armour": {
+    "amount": "full",
+    "metal": "#4a4a58",
+    "accent": "#a8a4b4"
+  },
+  "height": 1.72
+}

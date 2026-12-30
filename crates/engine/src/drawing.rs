@@ -196,8 +196,6 @@ pub struct Drawing {
     /// Has bones, so it is a figure that always faces the camera.
     pub figure: bool,
     pub about: String,
-    /// The settings it was made from, if it is one of the engine's own characters.
-    pub character: Option<Box<crate::character::Character>>,
 }
 
 /// The same numbers every time, so that hair looks the same whenever it is made.
@@ -727,7 +725,7 @@ fn build(folder: &Path, file: File, art: Option<&[u8]>) -> Result<Model, String>
     };
     let colors = file.colors.values().map(|c| c.map(|c| c.linear().extend(1.0))).collect();
     let about = if file.source.is_empty() { file.about.clone() } else { format!("{} ({})", file.about, file.source) };
-    let drawing = Drawing { corners: m.corners, indices: m.indices, relief: crate::render::halve(&leans.image), shadow: file.shadow, sheet: sheet.image, colors, figure, about, character: None };
+    let drawing = Drawing { corners: m.corners, indices: m.indices, relief: crate::render::halve(&leans.image), shadow: file.shadow, sheet: sheet.image, colors, figure, about };
     Ok(Model { mesh, size, parts: vec![], surfaces: vec![], centre: Vec3::ZERO, lamps: vec![], rig, drawing: Some(Arc::new(drawing)) })
 }
 

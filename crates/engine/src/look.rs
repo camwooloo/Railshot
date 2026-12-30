@@ -149,6 +149,7 @@ settings! {
         sky_horizon: Rgb = Rgb::hex(0xa9c4de), ANY, "Colour of the sky near the horizon, and of far things when there is haze";
         sky_ground: Rgb = Rgb::hex(0x4b463f), ANY, "Colour below the horizon, which lights undersides";
         clouds: f32 = 0.0, (0.0, 1.0), "How much of the sky clouds cover";
+        cloud_towers: f32 = 0.0, (0.0, 1.0), "Tall heaped clouds that stand above the horizon, painted as in a summer anime film. More makes them higher and closer together";
         stars: f32 = 0.0, (0.0, 3.0), "Brightness of stars, for night and space";
         sun_strength: f32 = 0.0, (0.0, 50.0), "Strength of the sun or moon. 0 is none, 4 is bright daylight next to a sky of 1, 0.15 is moonlight";
         sun_color: Rgb = Rgb::hex(0xfff1dc), ANY, "Nearly white at noon, orange at sunset, pale blue for the moon";
@@ -172,6 +173,8 @@ settings! {
         wetness: f32 = 0.0, (0.0, 1.0), "Dark, shiny surfaces with puddles that mirror lights";
         rain: f32 = 0.0, (0.0, 1.0), "Falling rain, with rings in puddles. Set wetness as well";
         snow: f32 = 0.0, (0.0, 1.0), "Falling snow that also lies on top of things";
+        petals: f32 = 0.0, (0.0, 1.0), "Cherry blossom petals that tumble through the air. Not together with rain or snow";
+        embers: f32 = 0.0, (0.0, 1.0), "Glowing sparks and ash that drift through the air, as near a burning battlefield. Not together with rain, snow or petals";
     }
     "drawing" {
         light_bands: f32 = 0.0, (0.0, 8.0), "0 is realistic light. 2 or 3 gives light in clear steps, as in a cartoon";
@@ -300,6 +303,18 @@ pub fn built_in() -> Vec<Style> {
         style("anime-2d", "Drawn anime with real light: painted colours, shaped by the sun, soft shadows and lamps, a clear summer sky and a soft glow. For drawn models (flat pictures in layers), with painted clouds and backgrounds", Environment {
             tone: Tone::None, adapt: 0.0, contrast: 1.0, saturation: 1.05, sky_top: Rgb::hex(0x2a78d2), sky_horizon: Rgb::hex(0xc4e6f6), sky_ground: Rgb::hex(0x8fc0de), clouds: 0.0,
             outline: 0.0, sun_strength: 2.6, sun_turn: -60.0, sun_height: 38.0, bloom: 0.12, drawing_light: 1.0, vignette: 0.25, haze: 0.0, mist_density: 0.0, dust: 0.0, grain: 0.0, ..drawn.clone()
+        }),
+        style("anime", "Like a film from a great animation studio: rich painted colours, tall white clouds, soft warm light and drifting petals. Made for anime characters, which bring their own shading and ink lines", Environment {
+            texture_detail: 0.45, pattern: 0.8, weathering: 0.35, light_bands: 0.0, reflections: 0.35, occlusion: 0.8, bounce: 1.5, rim_light: 0.35,
+            sky_top: Rgb::hex(0x2a74d8), sky_horizon: Rgb::hex(0xbfe2f6), sun_strength: 4.4, sun_color: Rgb::hex(0xffeccb), sun_height: 38.0, sun_softness: 0.6,
+            clouds: 0.22, cloud_towers: 0.8, haze: 1.6, saturation: 1.08, contrast: 1.06, exposure: 0.85, bloom: 0.10, petals: 0.5,
+            shadow_tint: Rgb::hex(0xe4e6ff), highlight_tint: Rgb::hex(0xfff8ee), vignette: 0.12, ..drawn.clone()
+        }),
+        style("dark-anime", "Dark fantasy drawn by anime artists: ruins and rock with real detail and weight, low warm sun against cold violet shade, hazy distance and drifting embers. For figures with ink lines, such as anime-heroine", Environment {
+            texture_detail: 0.55, pattern: 0.0, weathering: 0.35, wetness: 0.30, light_bands: 0.0, reflections: 0.8, occlusion: 1.3, bounce: 1.1, rim_light: 0.15,
+            sky_strength: 0.75, sky_top: Rgb::hex(0x2a52a2), sky_horizon: Rgb::hex(0xb8b0d6), sky_ground: Rgb::hex(0x5a4a50), sun_strength: 4.6, sun_color: Rgb::hex(0xffeed8), sun_height: 27.0, sun_softness: 0.5,
+            clouds: 0.38, haze: 3.0, saturation: 0.95, contrast: 1.12, exposure: 0.95, bloom: 0.12, embers: 0.7,
+            shadow_tint: Rgb::hex(0xe4e6fa), highlight_tint: Rgb::hex(0xfffaf4), vignette: 0.25, ..drawn.clone()
         }),
         style("comic-ink", "Black ink on paper: thick lines, hard shadows and few colours. For graphic novels", Environment {
             outline: 4.0, outline_color: Rgb::hex(0x050406), saturation: 0.55, contrast: 1.3, exposure: 1.15, sun_height: 32.0, sun_strength: 4.6, bounce: 1.1, occlusion: 1.2,

@@ -31,6 +31,62 @@ pub struct Info {
     pub glow: f32,
     /// Parts of it are cut away, as with leaves and fences. It is then seen from both sides.
     pub cutout: bool,
+    /// Drawn as in an anime, in every graphics style.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub toon: Option<Toon>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToonKind {
+    #[default]
+    Cloth,
+    Skin,
+    /// Skin that hardly shades itself. Its picture can hold several faces: up to four are two by two, up to nine three by three, up to sixteen four by four.
+    Face,
+    /// Gets a ring of light. The picture's height has to run along the strands.
+    Hair,
+    Metal,
+    /// Flat pictures of leaves, blossom or grass. Both sides look alike, and light falls on the whole crown as on one mass.
+    Leaf,
+}
+
+/// How a surface is shaded and outlined when it is drawn as in an anime.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Toon {
+    pub kind: ToonKind,
+    /// What the colour is multiplied with in the shade.
+    pub shade: [f32; 3],
+    /// Where the shade begins: 0 is where the light just passes by, above 0 there is more shade.
+    pub edge: f32,
+    /// How soft that edge is. 0.02 is a clean line.
+    pub soft: f32,
+    /// Colour and width in millimetres of the ink line around it. 0 is none.
+    pub line: [f32; 3],
+    pub line_width: f32,
+    /// Strength of the ring of light on hair, or of the light on metal.
+    pub shine: f32,
+    /// Moves the ring of light along the hair.
+    pub shine_place: f32,
+    /// Bright edge on the side of the light.
+    pub rim: f32,
+    /// How much of the real material shows below the drawing: true highlights and reflections, soft light and dark corners. 0 is a flat drawing, 1 is close to real.
+    pub real: f32,
+    /// Threads of cloth, or single hairs, across the width of the picture. They show from nearby. 0 is none.
+    pub threads: f32,
+    /// Names of the faces in the picture, row by row, at most 16. The first is the usual one. The second and third are used for blinking.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub faces: Vec<String>,
+}
+
+impl Default for Toon {
+    fn default() -> Self {
+        Self {
+            kind: ToonKind::Cloth, shade: [0.55, 0.5, 0.68], edge: 0.05, soft: 0.03, line: [0.03, 0.02, 0.035], line_width: 1.1,
+            shine: 0.5, shine_place: 0.0, rim: 0.5, real: 0.0, threads: 0.0, faces: vec![],
+        }
+    }
 }
 
 impl Default for Info {
@@ -45,6 +101,7 @@ impl Default for Info {
             normal_strength: 1.0,
             glow: 0.0,
             cutout: false,
+            toon: None,
         }
     }
 }
@@ -65,6 +122,12 @@ impl Surface {
         let numbers = [info.tile, info.roughness, info.metal, info.normal_strength, info.glow];
         if numbers.iter().chain(&info.color).any(|v| !v.is_finite() || *v < 0.0 || *v > 1000.0) || info.tile < 0.001 {
             return Err(show("a number is out of range".into()));
+        }
+        if let Some(t) = &info.toon {
+            let numbers = [t.edge, t.soft, t.line_width, t.shine, t.shine_place, t.rim, t.real, t.threads];
+            if numbers.iter().chain(&t.shade).chain(&t.line).any(|v| !v.is_finite() || v.abs() > 100.0) {
+                return Err(show("a number for toon is out of range".into()));
+            }
         }
         let picture = |name: &str| -> Result<Option<Arc<RgbaImage>>, String> {
             let file = folder.join(name);

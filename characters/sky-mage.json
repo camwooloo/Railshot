@@ -1,41 +1,42 @@
 {
   "about": "A young traveller with short blue hair and a neat blue and white robe",
-  "skin": "#fbe3d6",
-  "face": {
-    "width": 0.6,
-    "chin": 0.2,
-    "nose": 0.5,
-    "mouth": 0.5
+  "armour": {
+    "accent": "#d8b050",
+    "amount": "none",
+    "metal": "#9aa4b8"
   },
   "eyes": {
     "color": "#3a8ad8",
-    "size": 0.75,
-    "tilt": 0.45,
+    "lashes": 0.5,
     "open": 0.7,
-    "lashes": 0.5
+    "size": 0.75,
+    "tilt": 0.45
+  },
+  "face": {
+    "chin": 0.2,
+    "mouth": 0.5,
+    "nose": 0.5,
+    "width": 0.6
   },
   "hair": {
-    "style": "short",
     "color": "#7fa8d8",
-    "tips": null,
-    "lines": null,
-    "length": 0.5,
     "fringe": 0.6,
-    "pin": true
+    "length": 0.5,
+    "lines": null,
+    "pin": true,
+    "style": "short",
+    "tips": null
   },
+  "height": 1.6,
+  "look": "2d",
   "outfit": {
-    "main": "#f2f0f4",
-    "second": "#3a5488",
     "accent": "#4ab0c8",
-    "lining": "#28508c",
-    "scarf": "#2c62b0",
     "cape": false,
-    "torn": 0.0
+    "lining": "#28508c",
+    "main": "#f2f0f4",
+    "scarf": "#2c62b0",
+    "second": "#3a5488",
+    "torn": 0
   },
-  "armour": {
-    "amount": "none",
-    "metal": "#9aa4b8",
-    "accent": "#d8b050"
-  },
-  "height": 1.6
+  "skin": "#fbe3d6"
 }

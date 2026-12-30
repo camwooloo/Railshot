@@ -66,18 +66,21 @@ it from its system tray icon. Never start it from the command line for your own 
 
 ## Characters
 
+`make_character` makes an anime character from a few settings, kept in `characters/<name>.json`, and `character/<name>` is its model.
+Every setting has a good default. The code is in `character.rs` (settings, shared by every way of drawing) and `kit/anime.rs` (shape, pictures, bones, animations).
+All characters of one height have the same box, so changing hair or clothes never stretches those already placed.
+
 `import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the
 same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, jump and fall play by themselves.
 Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.
 Characters look towards +Z in their files. Changing faces (morph targets) are not supported yet.
 
-## Drawn characters from settings
+## The 2D look of a character
 
-`make_character` makes an anime character from a few settings for face, eyes, hair, outfit and armour, without any art files. The engine draws it
-with bones and animations. It is one small file in `characters`, and is used like any model by its name. In the editor: Add, New character,
-then change it in the panel on the right. Prefer this to drawing a figure by hand. Examples: `warden`, `night-rider`, `sky-mage`, `forest-scout`.
-The code is `character.rs`. Clothes and armour come from `crates/engine/src/character/wardrobe.svgz`, which `tools/drawn-art/wardrobe.mjs` makes:
-never edit that file by hand. A new piece of clothing goes into the script, and gets a line in `Character::model`.
+`make_character` with `"look": "2d"` gives a drawn figure for 2D games, with the same settings as the 3D look. Prefer it to drawing a figure by hand.
+Examples: `warden`, `night-rider`, `sky-mage`, `forest-scout`. The model is called `character/NAME`.
+The face and hair are in `character/flat.rs`. Clothes and armour come from `character/wardrobe.svgz` beside it, which `tools/drawn-art/wardrobe.mjs`
+makes: never edit that file by hand. A new piece of clothing goes into the script, and gets a line in `Character::drawn`.
 
 ## Drawn models, for 2D games
 
@@ -99,6 +102,15 @@ JPEG pictures. It is used like any other model: placed, moved, animated, scripte
   dark blue at night, when lamps and parts that `glow` stand out. Paint soft light from the upper right, and let the engine do the rest.
   The engine works out the roundness of each part from its picture. `relief` on a part makes that stronger or 0 for flat.
   `shadow: false` on a drawing is for skies, water and low grass. `summer-road-dusk` shows evening light and lanterns.
+
+## Anime characters and places
+
+The style `anime` sets the light and sky. How a surface is drawn belongs to its material: `toon` in `surface.rs` holds the shade,
+ink line, shine on hair, `real` (how much of the true material shows) and `threads` (weave or single hairs, only seen from nearby).
+`kit/anime.rs` makes the block `anime-heroine` with skeleton, faces, hair and clothes. Scripts set a face with `object.face`.
+`kit/plants.rs` and `kit/shrine.rs` make the plants and buildings around it, with pictures painted in `kit/brush.rs`.
+Hair, scarves and coats swing by the `springs` in `rig.rs`. Paint a picture that several blocks use inside `once`, or starting gets slow.
+All characters and art here are original. Never copy those of existing games or series.
 
 ## Rules for speed
 

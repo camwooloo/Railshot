@@ -21,17 +21,17 @@ pub const PART_MIRRORED: u32 = 1 << 29;
 pub const PART_NO_UV: u32 = 1 << 28;
 
 #[derive(Default)]
-struct Piece {
-    name: String,
-    material: usize,
-    pos: Vec<Vec3>,
-    normal: Vec<Vec3>,
-    uv: Vec<Vec2>,
+pub struct Piece {
+    pub name: String,
+    pub material: usize,
+    pub pos: Vec<Vec3>,
+    pub normal: Vec<Vec3>,
+    pub uv: Vec<Vec2>,
     /// Direction of the picture's right side, and whether it is mirrored.
-    tangent: Vec<(Vec3, bool)>,
-    indices: Vec<u32>,
+    pub tangent: Vec<(Vec3, bool)>,
+    pub indices: Vec<u32>,
     /// Which joints move each corner, in files with a skeleton or animations.
-    shares: Vec<Share>,
+    pub shares: Vec<Share>,
 }
 
 impl Piece {
@@ -619,7 +619,7 @@ fn read_fbx(path: &Path, normals_down: bool, notes: &mut Vec<String>) -> Result<
 }
 
 /// Put all pieces into one mesh that fits a cube of one metre, like the basic shapes.
-fn build(mut pieces: Vec<Piece>, recipes: Vec<Recipe>, raw: Raw, scale: f32) -> Result<(Model, Vec<Recipe>), String> {
+pub fn build(mut pieces: Vec<Piece>, recipes: Vec<Recipe>, raw: Raw, scale: f32) -> Result<(Model, Vec<Recipe>), String> {
     pieces.retain(|p| p.indices.len() > 2);
     if pieces.iter().map(|p| p.indices.len() / 3).sum::<usize>() > MAX_TRIANGLES {
         return Err("the model has more than 4 million triangles".into());
