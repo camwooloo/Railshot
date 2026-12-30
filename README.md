@@ -10,13 +10,19 @@ A game engine in Rust for all kinds of games, with its own renderer and visual e
 
 ## Everything built in
 
-- 🎭 **A character creator** _(in progress)_. Pick the face, eyes, hair and outfit, or describe them to your AI tool, and Railshot makes
-  a detailed anime character itself, in 3D or drawn in 2D. No models from anywhere else needed.
+- 🎭 **A character creator**. Pick the face, eyes, hair and outfit, or describe them to your AI tool, and Railshot makes
+  a detailed anime character itself, in 3D or drawn in 2D, with bones, animations, and hair and cloth that move. No models from anywhere else needed.
 - 🎹 **A music and sound studio**. Instruments, a pattern editor and a mixer for soundtracks and sound effects, right inside
   the engine. You can play it yourself, and so can your AI tool.
 - 🧪 **Many AI tests at once, out of your way**. AI tools try out several things at the same time in the background, while you
   keep using your PC. All you see is one tray icon, and a click on it shows what is happening, live.
   [How it works](#many-tests-at-once).
+
+| Characters in 3D | The same maker in 2D |
+| :-: | :-: |
+| <img src="docs/anime/heroine.jpg" alt="An anime wanderer with white hair, thorned shoulder armour and a red cape in front of a ruined castle"> | <img src="docs/anime/characters.jpg" alt="Four drawn characters side by side: a knight in dark armour, a pale warden, a scout in green and a mage in blue"> |
+| **Music and sound studio** | **Many AI tests at once** |
+| <img src="docs/studio.jpg" alt="The studio with fifteen instruments, their clips, the notes of a piano and the settings of its sound"> | <img src="docs/tests.jpg" alt="A window with live pictures of five running tests"> |
 
 ![A village square with a fountain, market stalls and a tower, in third person](docs/games/village-quest.jpg)
 
@@ -28,7 +34,7 @@ Every picture on this page is a real capture from the engine.
 
 ## Start from a game that already plays
 
-Seven small games come with the engine, each with its own goal, creatures, sounds and people to talk to. Start one, change
+Nine small games come with the engine, each with its own goal, creatures, sounds and people to talk to. Start one, change
 whatever you like, and it is yours. In the editor they are under Scene > New from a starter game, and AI tools can start
 them in one step.
 
@@ -40,7 +46,7 @@ them in one step.
 | <img src="docs/games/top-down-forest.jpg" alt="A forest clearing with a campfire, seen from above"> | <img src="docs/games/sky-islands.jpg" alt="Islands floating above the clouds"> | <img src="docs/games/dungeon-escape.jpg" alt="A torchlit hall with columns and a gate"> |
 | `--game top-down-forest` | `--game sky-islands` | `--game dungeon-escape` |
 | **Low gravity** | **Third person, anime** | |
-| <img src="docs/games/moon-base.jpg" alt="Domes and a glowing reactor on a moon"> | <img src="docs/games/shrine-hill.jpg" alt="An anime heroine below a red gate and cherry trees"> | <img src="docs/games/ember-ruins.jpg" alt="An armoured anime wanderer in front of a ruined castle"> |
+| <img src="docs/games/moon-base.jpg" alt="Domes and a glowing reactor on a moon"> | <img src="docs/games/shrine-hill.jpg" alt="An anime heroine below a red gate and cherry trees"> | <img src="docs/games/ember-ruins.jpg" alt="An anime wanderer in a red cape on the road to a ruined castle"> |
 | `--game moon-base` | `--game shrine-hill` | `--game ember-ruins` |
 
 `--game blank` is a meadow and a player for a game of your own. A scene can also have no player at all, when a script does
@@ -80,7 +86,7 @@ The levels `fallen-keep` and `fallen-keep-red` show a dark fantasy world made th
 
 ## In every graphics style
 
-17 ready-made styles, and any scene can use any of them. Pick one in the editor or ask your AI tool for the look you want
+19 ready-made styles, and any scene can use any of them. Pick one in the editor or ask your AI tool for the look you want
 in your own words, then change any of its settings and save it as your own. These are the starter games, each in a few of them.
 
 | `realistic-day` | `golden-hour` | `overcast` | `moonlit-night` |
@@ -96,9 +102,9 @@ in your own words, then change any of its settings and save it as your own. Thes
 | **`retro-pixel`** | **`noir`** | **`horror`** | **`dreamy-pastel`** |
 | <img src="docs/styles/retro-pixel.jpg" alt="The platformer in the retro-pixel style"> | <img src="docs/styles/noir.jpg" alt="The city street in the noir style"> | <img src="docs/styles/horror.jpg" alt="The dungeon in the horror style"> | <img src="docs/styles/dreamy-pastel.jpg" alt="The sky islands in the dreamy-pastel style"> |
 | Big pixels and few colours | Black and white film | Sickly, dark and foggy | Pale, glowing and soft |
-| **`anime`** | **`dark-anime`** | | |
-| <img src="docs/styles/anime.jpg" alt="An anime heroine with silver hair, a red scarf and an embroidered coat"> | <img src="docs/styles/dark-anime.jpg" alt="An anime wanderer with ash white hair, a torn red cape and plate armour among ruins"> | | |
-| Drawn faces and hair among real cloth, bark and grass | Inked figures among cold ruins, coloured haze and drifting embers | | |
+| **`anime`** | **`dark-anime`** | **`anime-2d`** | |
+| <img src="docs/styles/anime.jpg" alt="An anime heroine with white hair and shoulder armour below a red gate and cherry trees"> | <img src="docs/styles/dark-anime.jpg" alt="An anime wanderer with white hair, a red cape and shoulder armour among ruins"> | <img src="docs/anime/summer-road.jpg" alt="A drawn seaside road in the anime-2d style"> | |
+| Drawn faces and hair among real cloth, bark and grass | Inked figures among cold ruins, coloured haze and drifting embers | Drawings in layers with real light, for 2D games | |
 
 ## What it does
 
