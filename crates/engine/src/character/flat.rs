@@ -279,8 +279,8 @@ fn tails(h: &Hair, far: bool) -> Option<Locks> {
     let long = mix(0.35, 1.65, h.length);
     let dim = if far { 0.86 } else { 1.0 };
     let locks = [[-34.0, 104.0, 0.8, 0.0, 1.1], [48.0, 96.0, 0.84, -80.0, 0.8], [10.0, 128.0, 1.0, 30.0, 1.0], [-58.0, 70.0, 1.02, -60.0, 1.2], [66.0, 62.0, 1.0, -190.0, 0.7]];
-    match h.style {
-        HairStyle::Short => return None,
+    match h.style.drawn() {
+        HairStyle::Short | HairStyle::Bob | HairStyle::Bun | HairStyle::Braid | HairStyle::Twin => return None,
         HairStyle::Ponytail if far => return None,
         HairStyle::Long => {
             // Gathered low behind the neck, then two heavy tails that swing out, in again, and end in points.
@@ -461,8 +461,8 @@ impl Character {
         parts.extend(FACES.map(|f| json!({ "picture": format!("mood {}", f.0), "bone": "head", "depth": 7, "faces": [f.0] })));
         parts.extend([side.part("head", 3.0)]);
         // A high tail starts behind the locks that lie over the head, a low one lies on the back.
-        let tail = tails(&self.hair, false).map(|l| l.part(if self.hair.style == HairStyle::Ponytail { "head" } else { "neck" }, 0.0));
-        let (high, low) = if self.hair.style == HairStyle::Ponytail { (tail, None) } else { (None, tail) };
+        let tail = tails(&self.hair, false).map(|l| l.part(if self.hair.style.drawn() == HairStyle::Ponytail { "head" } else { "neck" }, 0.0));
+        let (high, low) = if self.hair.style.drawn() == HairStyle::Ponytail { (tail, None) } else { (None, tail) };
         parts.extend(high);
         parts.extend([cap.part("head", 2.0), under.part("head", 9.0), front.part("head", 10.0)]);
         if self.outfit.crown == Crown::Mask {
