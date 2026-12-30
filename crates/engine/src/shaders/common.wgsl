@@ -129,7 +129,10 @@ fn cloud_towers(dir: vec3<f32>, much: f32) -> vec4<f32> {
             // Not everywhere, so that the sky shows between them.
             if (hash2(seed + vec2(0.0, 5.0)) > 0.45 + 0.5 * much) { continue; }
             let top = (0.10 + 0.34 * r * r + 0.06 * near) * (0.55 + 0.45 * much);
+            // Most of the sky is above this cloud, so look no further there.
+            if (p.y > top + 0.19) { continue; }
             let middle = (cell + 0.3 + 0.4 * hash2(seed + vec2(0.0, 9.0))) * wide;
+            if (abs(p.x - middle) > wide * 0.62 + 0.19) { continue; }
             for (var i = 0; i < 13; i++) {
                 let t = f32(i) / 12.0;
                 let h = hash2(seed + vec2(f32(i) * 7.0 + 60.0, 3.0)) * 2.0 - 1.0;
