@@ -299,6 +299,10 @@ impl UserData for Handle {
         f.add_field_method_get("size", |_, h| Ok(to_lua(h.read(Object::scale)?)));
         f.add_field_method_set("size", |_, h, v: Vector| {
             let v = from_lua(v)?.max(Vec3::splat(0.005));
+            // Its physical side is made again, which is not worth it for nothing.
+            if h.read(|o| o.size)? == v.to_array() {
+                return Ok(());
+            }
             h.write(|o| o.size = v.to_array())?;
             h.game.borrow_mut().world.remake(h.id);
             Ok(())
