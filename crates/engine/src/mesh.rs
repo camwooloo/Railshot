@@ -25,6 +25,8 @@ pub struct Mesh {
     pub simpler: std::sync::OnceLock<crate::levels::Simpler>,
     /// Where it is solid, for finding what it hides.
     pub solid: std::sync::OnceLock<Vec<crate::solid::Block>>,
+    /// What things bump into, without leaves. None if nothing is left.
+    pub bumps: std::sync::OnceLock<Option<rapier3d::prelude::SharedShape>>,
 }
 
 /// Draw order of the shapes in the shared buffers.
