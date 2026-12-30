@@ -80,7 +80,7 @@ JPEG pictures. It is used like any other model: placed, moved, animated, scripte
 - Units are those of the art, with Y down. `height` is the metres from `top` down to `feet`, the point that stands on the ground.
 - `parts` go from the back to the front. Each has a `picture` (a group's id or a file) or `hair`, and hangs on a `bone`.
   `next` and `soft` bend it into a second bone, `sway` lets cloth and leaves move, `lid` marks eyes that blink, `depth` turns the head a little.
-- `hair` is a list of locks: a few `points` from root to tip, a `width`, and how many `fine` strands it splits into. The engine makes and
+- `hair` is a list of locks: a few `points` from root to tip, a `width`, how many `fine` strands it splits into, and `wedge` 1 for broad, pointed anime locks. The engine makes and
   shades every strand. Six `colors`: dark, middle, light, tip, lines, shine. Grass blades and scarf ends are made the same way.
 - `glow` shines, `light` is added to what is behind it (beams, sparkles), `flicker` and `ripple` are for water, and `fly` fills a room with petals.
 - `animations` give turns in degrees for each bone over the time from 0 to 1. Above 0 swings a limb ahead. Draw figures looking to the right.

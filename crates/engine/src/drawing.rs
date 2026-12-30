@@ -148,11 +148,13 @@ struct Lock {
     root: f32,
     /// How easily it moves.
     sway: f32,
+    /// 0 keeps its width until near the tip, 1 is a broad wedge with a long point.
+    wedge: f32,
 }
 
 impl Default for Lock {
     fn default() -> Self {
-        Self { points: vec![], width: 30.0, fine: 4, loose: 1, wave: 0.0, tone: 1.0, shine: 0.35, root: 0.35, sway: 1.0 }
+        Self { points: vec![], width: 30.0, fine: 4, loose: 1, wave: 0.0, tone: 1.0, shine: 0.35, root: 0.35, sway: 1.0, wedge: 0.0 }
     }
 }
 
@@ -228,6 +230,7 @@ struct Strand {
     shine: f32,
     fine: bool,
     sway: f32,
+    wedge: f32,
 }
 
 impl Lock {
@@ -244,19 +247,19 @@ impl Lock {
             }).collect()
         };
         let tone = self.tone + luck.next(-0.09, 0.07);
-        let one = Strand { points: line(0.0, 1.0, 0.0), width: w, root: self.root, tone, shine: self.shine, fine: false, sway: self.sway };
+        let one = Strand { points: line(0.0, 1.0, 0.0), width: w, root: self.root, tone, shine: self.shine, fine: false, sway: self.sway, wedge: self.wedge };
         let mut all = vec![one];
         for i in 0..self.fine {
             let u = if self.fine > 1 { i as f32 / (self.fine - 1) as f32 * 2.0 - 1.0 } else { 0.0 } * 0.8 + luck.next(-0.12, 0.12);
             all.push(Strand {
                 points: line(u, luck.next(0.78, 1.0), luck.next(0.5, 1.7)), width: w * luck.next(0.2, 0.42), root: self.root,
-                tone: tone + luck.next(-0.1, 0.1), shine: self.shine + luck.next(-0.02, 0.02), fine: true, sway: self.sway * luck.next(0.9, 1.15),
+                tone: tone + luck.next(-0.1, 0.1), shine: self.shine + luck.next(-0.02, 0.02), fine: true, sway: self.sway * luck.next(0.9, 1.15), wedge: self.wedge,
             });
         }
         for _ in 0..self.loose {
             all.push(Strand {
                 points: line(luck.next(-1.2, 1.2), luck.next(0.8, 1.0), luck.next(0.8, 2.2)), width: luck.next(1.4, 3.0), root: self.root,
-                tone: tone + 0.05, shine: self.shine, fine: true, sway: self.sway * luck.next(1.1, 1.5),
+                tone: tone + 0.05, shine: self.shine, fine: true, sway: self.sway * luck.next(1.1, 1.5), wedge: 0.0,
             });
         }
         all
@@ -478,7 +481,11 @@ impl Making<'_> {
                 for i in 0..=pieces {
                     let t = i as f32 / pieces as f32;
                     let (p, side) = (along(&s.points, t), aside(&s.points, t));
-                    let wide = s.width * 0.5 * (s.root + (1.0 - s.root) * (t * 3.2).min(1.0)) * (1.0 - t.powf(2.6)).max(0.0).powf(0.85);
+                    let even = (s.root + (1.0 - s.root) * (t * 3.2).min(1.0)) * (1.0 - t.powf(2.6)).max(0.0).powf(0.85);
+                    let grow = (t / 0.42).min(1.0);
+                    let point = ((t - 0.42) / 0.58).max(0.0);
+                    let wedge = (s.root + (1.0 - s.root) * grow * (2.0 - grow)) * (1.0 - point.powf(1.35)).max(0.0);
+                    let wide = s.width * 0.5 * (even + (wedge - even) * s.wedge.clamp(0.0, 1.0));
                     // A little room beside it for a smooth edge.
                     let room = wide + 1.5;
                     for v in [-1.0, 1.0] {

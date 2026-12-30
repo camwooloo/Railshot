@@ -13,7 +13,7 @@
     "jump_height": 1.7,
     "gravity": 20.0,
     "height": 1.8,
-    "camera_distance": 5.3,
+    "camera_distance": 4.3,
     "camera_tilt": 60.0,
     "fov": 46.0,
     "jumps": 1,
@@ -12487,7 +12487,7 @@
       "material": "steel",
       "position": [
         0.0,
-        0.87,
+        0.86,
         0.0
       ],
       "rotation": [
@@ -12496,11 +12496,11 @@
         0.0
       ],
       "size": [
-        0.87,
-        1.74,
-        0.435
+        0.86,
+        1.72,
+        0.43
       ],
-      "glow": 1.0,
+      "glow": 1.35,
       "element": "fire",
       "solid": false,
       "dynamic": false,

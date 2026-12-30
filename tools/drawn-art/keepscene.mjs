@@ -1,6 +1,6 @@
 // The level: node keepscene.mjs [red] writes keep.json or keep-red.json, for change_scene
 import fs from 'fs';import {luck} from './paint.mjs';const RED=process.argv[2]=='red',r=luck(64),ops=[];
-ops.push({op:'scene',clear:true,name:RED?'Fallen keep under a red sky':'Fallen keep',spawn:[0,.1,0],spawn_yaw:-90,scripts:['rules'],player:{kind:'side_view',walk_speed:3.2,run_speed:5.8,jump_height:1.7,gravity:20,camera_distance:5.3,air_control:.6,fov:46}});
+ops.push({op:'scene',clear:true,name:RED?'Fallen keep under a red sky':'Fallen keep',spawn:[0,.1,0],spawn_yaw:-90,scripts:['rules'],player:{kind:'side_view',walk_speed:3.2,run_speed:5.8,jump_height:1.7,gravity:20,camera_distance:4.3,air_control:.6,fov:46}});
 ops.push({op:'environment',style:'anime-2d',environment:RED?{sky_top:'#2a0a16',sky_horizon:'#c84a4c',sky_ground:'#5a1822',sun_color:'#ff9276',sun_strength:2.4,sun_height:20,sun_turn:-64,drawing_tint:'#b0747a',bloom:.34,vignette:.6,shafts:.5}:{sky_top:'#33457f',sky_horizon:'#a59dc4',sky_ground:'#7a7694',sun_color:'#ffe4cc',sun_strength:3,sun_height:36,sun_turn:-52,drawing_tint:'#ded6e2',bloom:.16,vignette:.35,shafts:.7}});
 const one=(...a)=>a[r(0,a.length)|0],flip=()=>r()<.5?[0,180,0]:[0,0,0];
 const m=(model,x,y,z,o={})=>ops.push({op:'add',object:{name:o.name??model,model,position:[x,0,z],stand_on:y,solid:false,locked:true,...o}});
@@ -29,4 +29,4 @@ for(let x=-10;x<112;x+=20)m('golden-leaves',x,-1,r(.4,1.2),{name:'Leaves'});if(R
 for(let x=-14;x<112;x+=21)m('mist-bank',x+r(-4,4),-.9,-2.95,{name:'Ground mist',tint:RED?'#6a1c28':'#a8b0c8',size:[15,2.3,.02]});
 for(const[x,y]of[[5,.5],[8,.5],[16,.6],[21,1.1],[24,1.6],[27,2.1],[30.5,2.4],[34,1.6],[41,.6],[47,1.6],[55,.6],[63,1.6],[66,2.1],[72,2.0],[80,.6]])m('wisp',x,y,0,{name:'Wisp',script:'coin',data:{kind:'light',still:true,color:'#ff9a4a'},locked:false,size:[.7,.7,.02]});
 ops.push({op:'add',object:{name:'Goal',shape:'none',solid:false,position:[96,1.5,0],size:[1,4,2],script:'goal',data:{words:'You reached the last gate'}}});
-ops.push({op:'add',object:{name:'Warden',model:'warden',position:[0,.87,0],solid:false}});const id=ops.filter(o=>o.op=='add').length;ops.push({op:'scene',player:{body:id}});fs.writeFileSync(RED?'keep-red.json':'keep.json',JSON.stringify({ops}));console.log(ops.length);
+ops.push({op:'add',object:{name:'Warden',model:'warden',position:[0,.86,0],solid:false,glow:RED?1.9:1.35}});const id=ops.filter(o=>o.op=='add').length;ops.push({op:'scene',player:{body:id}});fs.writeFileSync(RED?'keep-red.json':'keep.json',JSON.stringify({ops}));console.log(ops.length);
