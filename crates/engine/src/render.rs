@@ -713,8 +713,8 @@ pub struct Renderer {
     order_capacity: usize,
     /// Things that are drawn together, as places in `placed`.
     groups: Vec<Range<u32>>,
-    /// How far the simpler versions of each group are off.
-    off: Vec<[f32; LEVELS - 1]>,
+    /// For each group, where its piece of the shape is, and how far the simpler versions of it are off.
+    pieces: Vec<(Option<(Vec3, Vec3)>, [f32; LEVELS - 1])>,
     /// What the camera sees of each group, each level apart.
     seen: Vec<Range<u32>>,
     /// The middle and radius of everything in `placed`.
@@ -1138,7 +1138,7 @@ impl Renderer {
         surface.configure(&device, &config);
 
         // Shapes.
-        let (shapes, corner_count, meshes, levels, blocks, reach) = Self::geometry(&device, &[], 0, can_trace, false);
+        let (shapes, corner_count, meshes, levels, blocks, reach) = Self::geometry(&device, &[], 0, can_trace, &[]);
 
         let uniform = |label, size| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -1418,7 +1418,7 @@ impl Renderer {
         Ok(Self {
             reflex: Timing::new(&device, options.reflex),
             surface, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options,
-            still_meshes: meshes.len(), figures: None, shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, levels, solid: blocks, hidden: Hidden::default(), loose: vec![], figures_seen: vec![], off: vec![], skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
+            still_meshes: meshes.len(), figures: None, shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, levels, solid: blocks, hidden: Hidden::default(), loose: vec![], figures_seen: vec![], pieces: vec![], skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
             old_instances, placed: vec![], moved: false,
             order, order_capacity: 1024, groups: vec![], seen: vec![], balls: vec![],
             reach, keys: vec![], sorted: vec![], changed: vec![], move_pipelines, upscale_layout, upscale_buffer, upscale_pipeline, lines_pipeline, far_pipeline, far_group, dlss: None, dlss_coming: None, complete: false, brightness, fresh: true,
@@ -1543,7 +1543,7 @@ impl Renderer {
     }
 
     /// `skins` is how many materials come before those of the models.
-    fn geometry(device: &wgpu::Device, models: &[&Mesh], mut skins: usize, trace: bool, figures: bool) -> (Vertices, u32, Vec<Vec<Part>>, Vec<Levels>, Vec<Vec<Block>>, Vec<Vec3>) {
+    fn geometry(device: &wgpu::Device, models: &[&Mesh], mut skins: usize, trace: bool, figures: &[bool]) -> (Vertices, u32, Vec<Vec<Part>>, Vec<Levels>, Vec<Vec<Block>>, Vec<Vec3>) {
         let basic = DRAWN.map(Mesh::of);
         let (mut vertices, mut indices, mut meshes) = (Vec::<Vertex>::new(), Vec::<u32>::new(), vec![]);
         let reach = basic.iter().chain(models.iter().copied()).map(|m| m.vertices.iter().fold(Vec3::ZERO, |a, v| a.max(Vec3::from(v.pos).abs()))).collect();
@@ -1562,14 +1562,15 @@ impl Renderer {
         let ranges: Vec<Vec<Range<u32>>> = meshes.iter().map(|m: &Vec<Part>| m.iter().map(|p| p.range.clone()).collect()).collect();
         let every: Vec<&Mesh> = basic.iter().chain(models.iter().copied()).collect();
         let starts: Vec<u32> = every.iter().scan(0, |at, m| { let start = *at; *at += m.indices.len() as u32; Some(start) }).collect();
-        levels::prepare(&(0..every.len()).map(|i| (every[i], ranges[i].iter().map(|r| r.start - starts[i]..r.end - starts[i]).collect())).collect::<Vec<_>>());
-        let levels = (0..every.len()).map(|i| Levels::new(every[i], starts[i], &ranges[i], &mut indices)).collect();
+        let whole = |i: usize| i.checked_sub(DRAWN.len()).is_some_and(|i| figures[i]);
+        levels::prepare(&(0..every.len()).map(|i| (every[i], ranges[i].iter().map(|r| r.start - starts[i]..r.end - starts[i]).collect(), whole(i))).collect::<Vec<_>>());
+        let levels = (0..every.len()).map(|i| Levels::new(every[i], starts[i], &ranges[i], whole(i), &mut indices)).collect();
         let solid = every.iter().map(|m| m.solid.get().cloned().unwrap_or_default()).collect();
         let init = |label, contents: &[u8], usage| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents, usage })
         };
         let more = if trace { wgpu::BufferUsages::BLAS_INPUT | wgpu::BufferUsages::STORAGE } else { wgpu::BufferUsages::empty() };
-        let bend = if figures { wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST } else { wgpu::BufferUsages::empty() };
+        let bend = if figures.contains(&true) { wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST } else { wgpu::BufferUsages::empty() };
         let shapes = Vertices {
             corners: init("vertices", bytemuck::cast_slice(&vertices), wgpu::BufferUsages::VERTEX | more | bend),
             order: init("indices", bytemuck::cast_slice(&indices), wgpu::BufferUsages::INDEX | more),
@@ -1581,7 +1582,7 @@ impl Renderer {
     /// `surfaces` are the materials that objects can name.
     pub fn set_models(&mut self, models: &[&Model], surfaces: &[&Surface]) {
         let meshes: Vec<_> = models.iter().map(|m| &m.mesh).collect();
-        (self.shapes, self.corner_count, self.meshes, self.levels, self.solid, self.reach) = Self::geometry(&self.device, &meshes, surfaces.len(), self.can_trace, models.iter().any(|m| m.rig.is_some()));
+        (self.shapes, self.corner_count, self.meshes, self.levels, self.solid, self.reach) = Self::geometry(&self.device, &meshes, surfaces.len(), self.can_trace, &models.iter().map(|m| m.rig.is_some()).collect::<Vec<_>>());
         self.still_meshes = self.meshes.len();
         let first = DRAWN.len();
         let bases: Vec<u32> = self.meshes[first..].iter().map(|m| m.first().map_or(0, |p| p.base as u32)).collect();
@@ -1942,20 +1943,22 @@ impl Renderer {
             self.sorted.sort_by_key(|i| keys[*i as usize]);
             self.batches.clear();
             self.groups.clear();
-            self.off.clear();
+            self.pieces.clear();
             (self.triangles, self.draw_calls) = (PARTICLES * 2, 2);
             for group in self.sorted.chunk_by(|a, b| keys[*a as usize] == keys[*b as usize]) {
                 let d = &items[group[0] as usize];
                 let start = self.groups.last().map_or(0, |g| g.end);
                 let count = group.len() as u32;
-                for (i, p) in self.meshes[d.mesh].iter().enumerate() {
-                    let figure = d.mesh >= self.still_meshes;
-                    self.batches.push(Batch { range: p.range.clone(), levels: std::array::from_fn(|l| self.levels[d.mesh].part(i, l)), base: p.base, skin: p.skin.or(d.skin), group: self.groups.len(), figure, minor: minor(d) });
-                    self.triangles += count * p.range.len() as u32 / 3;
-                    self.draw_calls += 1;
+                let figure = d.mesh >= self.still_meshes;
+                for piece in &self.levels[d.mesh].0 {
+                    for (p, levels) in self.meshes[d.mesh].iter().zip(&piece.parts).filter(|(_, l)| !l[0].is_empty()) {
+                        self.batches.push(Batch { range: levels[0].clone(), levels: levels.clone(), base: p.base, skin: p.skin.or(d.skin), group: self.groups.len(), figure, minor: minor(d) });
+                        self.triangles += count * levels[0].len() as u32 / 3;
+                        self.draw_calls += 1;
+                    }
+                    self.groups.push(start..start + count);
+                    self.pieces.push((piece.place, piece.off));
                 }
-                self.groups.push(start..start + count);
-                self.off.push(self.levels[d.mesh].off());
             }
             // Changing the kind of surface costs time. Things that are cut away go last.
             let cut = |b: &Batch| b.skin.and_then(|i| self.skins.get(i)).map_or(0, |s| 1 + s.cutout as usize);
@@ -2107,17 +2110,21 @@ impl Renderer {
         }
         let mut look = |v: &Volume, hidden: Option<&Hidden>| -> Vec<Range<u32>> {
             let mut out = Vec::with_capacity(self.groups.len() * LEVELS);
-            for (g, off) in self.groups.iter().zip(&self.off) {
+            for (g, (place, off)) in self.groups.iter().zip(&self.pieces) {
                 let mut from = list.len() as u32;
                 for i in g.clone().filter(|i| v.sees(self.balls[*i as usize])) {
                     let p = &self.placed[i as usize];
-                    if hidden.is_some_and(|h| h.hides(&p.gpu, self.reach[p.mesh])) {
+                    let scale = Vec3::from_slice(&p.gpu.scale_glow);
+                    let mut ball = self.balls[i as usize];
+                    if let Some((middle, half)) = place {
+                        let middle = Vec3::from_slice(&p.gpu.pos) + Quat::from_array(p.gpu.rot) * (*middle * scale);
+                        ball = middle.extend((*half * scale).length() * 1.01 + 0.01);
+                        if !v.sees(ball) { continue; }
+                    }
+                    if hidden.is_some_and(|h| h.hides(&p.gpu, place.unwrap_or((Vec3::ZERO, self.reach[p.mesh])))) {
                         continue;
                     }
-                    let level = if off[0] == f32::INFINITY { 0 } else {
-                        let [x, y, z, _] = self.placed[i as usize].gpu.scale_glow;
-                        levels::pick(off, v.allowed(self.balls[i as usize]) / x.abs().max(y.abs()).max(z.abs()).max(1e-6))
-                    };
+                    let level = if off[0] == f32::INFINITY { 0 } else { levels::pick(off, v.allowed(ball) / scale.abs().max_element().max(1e-6)) };
                     if level == 0 { list.push(i) } else { simpler[level - 1].push(i) }
                 }
                 out.push(start + from..start + list.len() as u32);

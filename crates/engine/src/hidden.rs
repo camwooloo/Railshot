@@ -173,11 +173,11 @@ impl Hidden {
     }
 
     /// Whether something is completely behind what is painted.
-    pub fn hides(&self, i: &GpuInstance, reach: Vec3) -> bool {
+    pub fn hides(&self, i: &GpuInstance, (middle, half): (Vec3, Vec3)) -> bool {
         if !self.on {
             return false;
         }
-        let w = wall((-reach, reach), i);
+        let w = wall((middle - half, middle + half), i);
         let middle = self.see(w.middle.extend(1.0));
         let half = [0, 1, 2].map(|a| self.see(w.half.col(a).extend(0.0)));
         let nearest = middle.z - half[0].z.abs() - half[1].z.abs() - half[2].z.abs();
@@ -296,14 +296,14 @@ mod tests {
     fn walls_hide_what_is_behind_them() {
         let wall = thing(Vec3::new(0.0, 0.0, -5.0), Quat::IDENTITY, Vec3::new(6.0, 4.0, 0.3));
         let h = looking(Vec3::ZERO, Quat::IDENTITY, &[wall]);
-        let at = |x: f32, z: f32| h.hides(&thing(Vec3::new(x, 0.0, z), Quat::IDENTITY, Vec3::ONE), HALF);
+        let at = |x: f32, z: f32| h.hides(&thing(Vec3::new(x, 0.0, z), Quat::IDENTITY, Vec3::ONE), (Vec3::ZERO, HALF));
         assert!(at(0.0, -8.0) && at(2.0, -8.0));
         assert!(!at(0.0, -3.0), "in front");
         assert!(!at(5.0, -8.0), "sticks out");
         assert!(!at(0.0, -5.0), "goes through it");
-        assert!(!h.hides(&wall, HALF), "itself");
+        assert!(!h.hides(&wall, (Vec3::ZERO, HALF)), "itself");
         let picture = thing(Vec3::new(0.0, 0.0, -4.84), Quat::IDENTITY, Vec3::new(1.0, 1.0, 0.02));
-        assert!(!h.hides(&picture, HALF), "hangs on it");
+        assert!(!h.hides(&picture, (Vec3::ZERO, HALF)), "hangs on it");
     }
 
     #[test]
@@ -311,8 +311,8 @@ mod tests {
         let part = |x: f32| thing(Vec3::new(x, 0.0, -5.0), Quat::IDENTITY, Vec3::new(2.0, 4.0, 0.3));
         // Seen right through where the two on the right meet.
         let behind = thing(Vec3::new(1.8, 0.0, -9.0), Quat::IDENTITY, Vec3::ONE);
-        assert!(looking(Vec3::ZERO, Quat::IDENTITY, &[part(-2.0), part(0.0), part(2.0)]).hides(&behind, HALF));
-        assert!(!looking(Vec3::ZERO, Quat::IDENTITY, &[part(-2.0), part(0.0), part(2.02)]).hides(&behind, HALF));
+        assert!(looking(Vec3::ZERO, Quat::IDENTITY, &[part(-2.0), part(0.0), part(2.0)]).hides(&behind, (Vec3::ZERO, HALF)));
+        assert!(!looking(Vec3::ZERO, Quat::IDENTITY, &[part(-2.0), part(0.0), part(2.02)]).hides(&behind, (Vec3::ZERO, HALF)));
     }
 
     /// Lines from the camera to a thing that is called hidden must all meet a wall.
@@ -332,7 +332,7 @@ mod tests {
             let m = View { eye, rot, fov: 1.2 }.matrix(1.6);
             for _ in 0..60 {
                 let t = thing(Vec3::new(r(-12.0, 12.0), r(-3.0, 3.0), r(-12.0, 12.0)), Quat::from_rotation_y(r(-3.0, 3.0)), Vec3::new(r(0.1, 2.0), r(0.1, 2.0), r(0.1, 2.0)));
-                if !h.hides(&t, HALF) { continue; }
+                if !h.hides(&t, (Vec3::ZERO, HALF)) { continue; }
                 hidden += 1;
                 for _ in 0..60 {
                     let w = wall(CUBE[0], &t);

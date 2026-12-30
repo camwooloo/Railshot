@@ -1,9 +1,11 @@
 //! Simpler versions of detailed shapes, for when they are far away.
 //! They only leave corners out, so they need no more than another list of triangles, and figures can use them in any pose.
+//! Very detailed shapes are cut into pieces first, so that only what is in view has to be drawn, each piece as simple as it can be.
 
 use crate::assets::WORN;
 use crate::mesh::Mesh;
 use meshopt::{SimplifyOptions, SimplifyVertex, VertexDataAdapter};
+use glam::Vec3;
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -13,6 +15,10 @@ pub const LEVELS: usize = 4;
 const OFF: [f32; LEVELS - 1] = [0.002, 0.008, 0.035];
 /// Shapes with fewer triangles than this are quick to draw as they are.
 const WORTH: usize = 200;
+/// Shapes with more triangles than this are cut into pieces. For smaller ones it isn't worth it: seams can't be simplified.
+const LARGE: usize = 60_000;
+/// No piece has more triangles than this.
+const PIECE: usize = 12_000;
 
 /// Whether paint wears off here. Parts with pictures use the same bit for something else.
 fn worn(part: u32) -> bool {
@@ -22,9 +28,16 @@ fn color(part: u32) -> u32 {
     if worn(part) { part & !WORN } else { part }
 }
 
-/// The simpler versions of one mesh.
+/// The pieces of one mesh. Usually there is only one.
 #[derive(Clone, Default)]
-pub struct Simpler {
+pub struct Simpler(Vec<Cut>);
+
+#[derive(Clone, Default)]
+struct Cut {
+    /// Middle, and how far it reaches from there. None for all of a mesh.
+    place: Option<(Vec3, Vec3)>,
+    /// The full triangles of a piece, for every stretch of the mesh.
+    whole: Vec<Vec<u32>>,
     /// How far each may be off, in the measure of the mesh. It never gets smaller.
     off: Vec<f32>,
     /// The triangles of each, for every stretch of the mesh.
@@ -33,36 +46,41 @@ pub struct Simpler {
 
 /// Where to find the versions of one mesh.
 #[derive(Clone)]
-pub struct Levels {
-    off: [f32; LEVELS - 1],
+pub struct Levels(pub Vec<Piece>);
+
+#[derive(Clone)]
+pub struct Piece {
+    pub place: Option<(Vec3, Vec3)>,
+    pub off: [f32; LEVELS - 1],
     /// Triangles of every version, for every stretch of the mesh.
-    parts: Vec<[Range<u32>; LEVELS]>,
+    pub parts: Vec<[Range<u32>; LEVELS]>,
 }
 
 impl Levels {
-    /// Add the simpler versions of `mesh` to the list of all triangles. `parts` are its stretches in that list, and it starts at `start`.
-    pub fn new(mesh: &Mesh, start: u32, parts: &[Range<u32>], all: &mut Vec<u32>) -> Self {
-        let simpler = mesh.simpler.get_or_init(|| Simpler::of(mesh, &parts.iter().map(|p| p.start - start..p.end - start).collect::<Vec<_>>()));
-        let mut off = [f32::INFINITY; LEVELS - 1];
-        let mut out: Vec<[Range<u32>; LEVELS]> = parts.iter().map(|p| std::array::from_fn(|_| p.clone())).collect();
-        for (n, (lists, error)) in simpler.lists.iter().zip(&simpler.off).enumerate() {
-            if lists.len() != parts.len() {
-                break;
+    /// Add the simpler versions of `mesh` to the list of all triangles, and sort its own by piece.
+    /// `parts` are its stretches in that list, and it starts at `start`. Figures stay `whole`, because their pieces move.
+    pub fn new(mesh: &Mesh, start: u32, parts: &[Range<u32>], whole: bool, all: &mut Vec<u32>) -> Self {
+        let simpler = mesh.simpler.get_or_init(|| Simpler::of(mesh, &parts.iter().map(|p| p.start - start..p.end - start).collect::<Vec<_>>(), whole));
+        let mut next: Vec<u32> = parts.iter().map(|p| p.start).collect();
+        Self(simpler.0.iter().map(|cut| {
+            let mut out: Vec<[Range<u32>; LEVELS]> = parts.iter().map(|p| std::array::from_fn(|_| p.clone())).collect();
+            for ((part, list), next) in out.iter_mut().zip(&cut.whole).zip(&mut next) {
+                let to = *next + list.len() as u32;
+                all[*next as usize..to as usize].copy_from_slice(list);
+                part.fill(*next..to);
+                *next = to;
             }
-            off[n] = *error;
-            for (part, list) in out.iter_mut().zip(lists) {
-                let from = all.len() as u32;
-                all.extend(list);
-                part[n + 1] = from..all.len() as u32;
+            let mut off = [f32::INFINITY; LEVELS - 1];
+            for (n, (lists, error)) in cut.lists.iter().zip(&cut.off).enumerate() {
+                off[n] = *error;
+                for (part, list) in out.iter_mut().zip(lists) {
+                    let from = all.len() as u32;
+                    all.extend(list);
+                    part[n + 1] = from..all.len() as u32;
+                }
             }
-        }
-        Self { off, parts: out }
-    }
-    pub fn part(&self, part: usize, level: usize) -> Range<u32> {
-        self.parts[part][level].clone()
-    }
-    pub fn off(&self) -> [f32; LEVELS - 1] {
-        self.off
+            Piece { place: cut.place, off, parts: out }
+        }).collect())
     }
 }
 
@@ -72,13 +90,13 @@ pub fn pick(off: &[f32; LEVELS - 1], allowed: f32) -> usize {
 }
 
 /// Work out the simpler versions and the solid places of many meshes at once.
-pub fn prepare(meshes: &[(&Mesh, Vec<Range<u32>>)]) {
+pub fn prepare(meshes: &[(&Mesh, Vec<Range<u32>>, bool)]) {
     let next = std::sync::atomic::AtomicUsize::new(0);
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get() / 2).clamp(1, meshes.len().max(1));
     std::thread::scope(|s| {
         for _ in 0..threads {
-            s.spawn(|| while let Some((mesh, parts)) = meshes.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
-                mesh.simpler.get_or_init(|| Simpler::of(mesh, parts));
+            s.spawn(|| while let Some((mesh, parts, whole)) = meshes.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                mesh.simpler.get_or_init(|| Simpler::of(mesh, parts, *whole));
                 mesh.solid.get_or_init(|| crate::solid::blocks(mesh));
             });
         }
@@ -86,11 +104,10 @@ pub fn prepare(meshes: &[(&Mesh, Vec<Range<u32>>)]) {
 }
 
 impl Simpler {
-    fn of(mesh: &Mesh, parts: &[Range<u32>]) -> Self {
-        let mut out = Self::default();
+    fn of(mesh: &Mesh, parts: &[Range<u32>], whole: bool) -> Self {
         let count: usize = parts.iter().map(|p| p.len() / 3).sum();
         let bytes: &[u8] = bytemuck::cast_slice(&mesh.vertices);
-        let Some(points) = VertexDataAdapter::new(bytes, size_of::<crate::mesh::Vertex>(), 0).ok().filter(|_| count >= WORTH) else { return out };
+        let Some(points) = VertexDataAdapter::new(bytes, size_of::<crate::mesh::Vertex>(), 0).ok().filter(|_| count >= WORTH) else { return Self(vec![Cut::default()]) };
         // Corners in one place that differ in colour, or in where they are on a picture, have to stay apart.
         let mut first: HashMap<[u32; 3], usize> = HashMap::with_capacity(mesh.vertices.len());
         let mut keep = vec![SimplifyVertex::None; mesh.vertices.len()];
@@ -107,33 +124,73 @@ impl Simpler {
         // How much the way a surface faces counts.
         let weight = [0.02; 3];
         let options = SimplifyOptions::Sparse | SimplifyOptions::ErrorAbsolute | SimplifyOptions::Permissive | SimplifyOptions::Prune;
-        let mut before = count;
-        for limit in OFF {
-            let mut off = out.off.last().copied().unwrap_or(0.0);
-            let lists: Vec<Vec<u32>> = parts.iter().map(|p| {
-                let whole = &mesh.indices[p.start as usize..p.end as usize];
-                let mut error = 0.0;
-                let list = meshopt::simplify_with_attributes_and_locks(whole, &points, &normals, &weight, 12, &keep, 0, size * limit, options, Some(&mut error));
-                off = off.max(error);
-                let mut list = meshopt::optimize_vertex_cache(&list, mesh.vertices.len());
-                // The first corner decides whether paint is worn off, and that has to stay on the edges.
-                for t in list.chunks_exact_mut(3) {
-                    let turn = t.iter().position(|i| !worn(mesh.vertices[*i as usize].part)).unwrap_or(0);
-                    t.rotate_left(turn);
+        let simplify = |full: Vec<&[u32]>, size: f32, options: SimplifyOptions| {
+            let mut out = Cut::default();
+            let mut before = full.iter().map(|l| l.len() / 3).sum::<usize>();
+            for limit in OFF {
+                let mut off = out.off.last().copied().unwrap_or(0.0);
+                let lists: Vec<Vec<u32>> = full.iter().map(|full| {
+                    let mut error = 0.0;
+                    let list = meshopt::simplify_with_attributes_and_locks(full, &points, &normals, &weight, 12, &keep, 0, size * limit, options, Some(&mut error));
+                    off = off.max(error);
+                    let mut list = meshopt::optimize_vertex_cache(&list, mesh.vertices.len());
+                    // The first corner decides whether paint is worn off, and that has to stay on the edges.
+                    for t in list.chunks_exact_mut(3) {
+                        let turn = t.iter().position(|i| !worn(mesh.vertices[*i as usize].part)).unwrap_or(0);
+                        t.rotate_left(turn);
+                    }
+                    list
+                }).collect();
+                let now = lists.iter().map(|l| l.len() / 3).sum();
+                // Not worth another list.
+                if now * 4 > before * 3 {
+                    continue;
                 }
-                list
-            }).collect();
-            let now = lists.iter().map(|l| l.len() / 3).sum();
-            // Not worth another list.
-            if now * 4 > before * 3 {
-                continue;
+                before = now;
+                out.off.push(off);
+                out.lists.push(lists);
             }
-            before = now;
-            out.off.push(off);
-            out.lists.push(lists);
+            out
+        };
+        if whole || count <= LARGE {
+            return Self(vec![simplify(parts.iter().map(|p| &mesh.indices[p.start as usize..p.end as usize]).collect(), size, options)]);
         }
-        out
+        // Every triangle, with the stretch it belongs to and its middle.
+        let at = |i: u32| Vec3::from(mesh.vertices[i as usize].pos);
+        let mut all: Vec<(usize, [u32; 3], Vec3)> = parts.iter().enumerate().flat_map(|(n, p)| {
+            mesh.indices[p.start as usize..p.end as usize].chunks_exact(3).map(move |t| (n, [t[0], t[1], t[2]], (at(t[0]) + at(t[1]) + at(t[2])) / 3.0))
+        }).collect();
+        let mut cuts = vec![];
+        divide(&mut all, &mut |piece| {
+            let (mut low, mut high) = (Vec3::MAX, Vec3::MIN);
+            let mut full = vec![vec![]; parts.len()];
+            for (n, t, _) in piece {
+                full[*n].extend(t);
+                for i in t {
+                    (low, high) = (low.min(at(*i)), high.max(at(*i)));
+                }
+            }
+            // The rims stay as they are, so that neighbours fit together however simple they are.
+            let mut cut = simplify(full.iter().map(|f| &f[..]).collect(), (high - low).max_element(), options | SimplifyOptions::LockBorder);
+            (cut.place, cut.whole) = (Some(((low + high) * 0.5, (high - low) * 0.5)), full);
+            cuts.push(cut);
+        });
+        Self(cuts)
     }
+}
+
+/// Halve a list of triangles across its longest side until the pieces are small enough.
+fn divide(all: &mut [(usize, [u32; 3], Vec3)], done: &mut impl FnMut(&[(usize, [u32; 3], Vec3)])) {
+    if all.len() <= PIECE {
+        return done(all);
+    }
+    let (low, high) = all.iter().fold((Vec3::MAX, Vec3::MIN), |(l, h), t| (l.min(t.2), h.max(t.2)));
+    let axis = (high - low).max_position();
+    let half = all.len() / 2;
+    all.select_nth_unstable_by(half, |a, b| a.2[axis].total_cmp(&b.2[axis]));
+    let (a, b) = all.split_at_mut(half);
+    divide(a, done);
+    divide(b, done);
 }
 
 #[cfg(test)]
@@ -149,12 +206,12 @@ mod tests {
         let mut all = vec![7; 10];
         all.extend(&ball.indices);
         let parts = [10..10 + whole.end];
-        let levels = Levels::new(&ball, 10, &parts, &mut all);
-        assert_eq!(levels.part(0, 0), parts[0]);
+        let levels = Levels::new(&ball, 10, &parts, false, &mut all).0.remove(0);
+        assert_eq!(levels.parts[0][0], parts[0]);
         let mut last = whole.len();
         let mut steps = 0;
-        for (n, off) in levels.off().into_iter().enumerate().filter(|(_, o)| o.is_finite()) {
-            let list = &all[levels.part(0, n + 1).start as usize..levels.part(0, n + 1).end as usize];
+        for (n, off) in levels.off.into_iter().enumerate().filter(|(_, o)| o.is_finite()) {
+            let list = &all[levels.parts[0][n + 1].start as usize..levels.parts[0][n + 1].end as usize];
             assert!(list.len() < last && list.len() % 3 == 0 && !list.is_empty());
             last = list.len();
             steps += 1;
@@ -164,9 +221,9 @@ mod tests {
                 assert!((middle.length() - 0.5).abs() < off * 2.5 + 0.002, "{} {off}", middle.length());
             }
         }
-        assert!(steps >= 2, "{:?}", levels.off());
-        assert_eq!(pick(&levels.off(), 0.0), 0);
-        assert_eq!(pick(&levels.off(), 1e9), steps);
+        assert!(steps >= 2, "{:?}", levels.off);
+        assert_eq!(pick(&levels.off, 0.0), 0);
+        assert_eq!(pick(&levels.off, 1e9), steps);
     }
 
     #[test]
@@ -184,14 +241,53 @@ mod tests {
             m.indices.extend([at(x, y), at(x, y + 1), at(x + 1, y), at(x + 1, y), at(x, y + 1), at(x + 1, y + 1)]);
         }}
         let mut all = m.indices.clone();
-        let levels = Levels::new(&m, 0, std::slice::from_ref(&(0..all.len() as u32)), &mut all);
-        assert!(levels.off()[0].is_finite());
+        let levels = Levels::new(&m, 0, std::slice::from_ref(&(0..all.len() as u32)), false, &mut all).0.remove(0);
+        assert!(levels.off[0].is_finite());
         for n in 1..LEVELS {
-            for t in all[levels.part(0, n).start as usize..levels.part(0, n).end as usize].chunks(3) {
+            for t in all[levels.parts[0][n].start as usize..levels.parts[0][n].end as usize].chunks(3) {
                 let v = t.iter().map(|i| &m.vertices[*i as usize]).collect::<Vec<_>>();
                 let right = v[0].part == 2;
                 assert!(v.iter().all(|v| (v.part == 2) == right && if right { v.pos[0] >= 0.5 } else { v.pos[0] <= 0.5 }));
             }
         }
+    }
+
+    #[test]
+    fn large_shapes_are_cut_without_losing_anything() {
+        // Hills of two colours, one stretch each.
+        let mut m = Mesh::default();
+        let n = 180u32;
+        for y in 0..=n { for x in 0..=n {
+            let (x, y) = (x as f32 / n as f32 - 0.5, y as f32 / n as f32 - 0.5);
+            m.vertices.push(crate::mesh::Vertex { pos: [x, (x * 9.0).sin() * (y * 7.0).cos() * 0.1, y], normal: [0.0, 1.0, 0.0], tangent: [1.0, 0.0, 0.0], uv: [x, y], part: 0 });
+        }}
+        for y in 0..n { for x in 0..n {
+            let a = y * (n + 1) + x;
+            m.indices.extend([a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2]);
+        }}
+        let middle = m.indices.len() as u32 / 2;
+        let parts = [0..middle, middle..m.indices.len() as u32];
+        let mut all = m.indices.clone();
+        let levels = Levels::new(&m, 0, &parts, false, &mut all);
+        assert!(levels.0.len() >= 3);
+        let sorted = |list: &[u32]| { let mut t: Vec<[u32; 3]> = list.chunks(3).map(|t| [t[0], t[1], t[2]]).collect(); t.sort(); t };
+        for p in &parts {
+            assert_eq!(sorted(&all[p.start as usize..p.end as usize]), sorted(&m.indices[p.start as usize..p.end as usize]));
+        }
+        let mut edge = 0;
+        for piece in &levels.0 {
+            let (at, half) = piece.place.unwrap();
+            for r in piece.parts.iter().flatten() {
+                for i in &all[r.start as usize..r.end as usize] {
+                    assert!((Vec3::from(m.vertices[*i as usize].pos) - at).abs().cmple(half + 1e-5).all());
+                }
+            }
+            edge += piece.off.iter().filter(|o| o.is_finite()).count();
+        }
+        assert!(edge > 0);
+        assert_eq!(levels.0.iter().map(|p| p.parts.iter().map(|r| r[0].len()).sum::<usize>()).sum::<usize>(), m.indices.len());
+        // Figures stay in one piece.
+        m.simpler = Default::default();
+        assert_eq!(Levels::new(&m, 0, &parts, true, &mut m.indices.clone()).0.len(), 1);
     }
 }
