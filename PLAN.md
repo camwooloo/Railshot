@@ -40,7 +40,7 @@ or the feature gets a cheaper form.
 
 The engine has no look of its own. One table of settings in `look.rs` describes the light, sky, weather, shading and
 picture, each with a plain description that people and AI tools can read. A graphics style is a saved set of them.
-Sixteen are built in, and a project can save its own.
+Seventeen are built in, and a project can save its own.
 
 Bounced light comes from a grid of probes, renewed a few at a time after something changes. Costly effects belong to
 the higher quality levels, and an effect that a scene doesn't use costs nothing.
@@ -81,9 +81,11 @@ Done:
 7. **First showcase:** a landing bay whose parts all come from 3D Builds, with glowing parts and worn edges in imported designs.
 8. **Imported characters that move:** skeletons and animations from GLB and FBX files, bent on the graphics card, that fit
    themselves to how a character is moved.
+9. **Detailed anime:** characters with drawn faces and hair but real cloth, leather and metal, hair and clothes that swing,
+   painted trees, grass and ferns, and the starter game `shrine-hill`.
 
 Next:
 
-9. **Big scenes:** skip what is hidden behind other things, simpler models far away, compressed pictures, loading in pieces.
-10. **Living worlds:** moving parts from 3D Builds joints, simple AI, effects, menus from Design.
-11. **Full examples:** a fast first-person shooter, then a small game of another kind.
+10. **Big scenes:** skip what is hidden behind other things, simpler models far away, compressed pictures, loading in pieces.
+11. **Living worlds:** moving parts from 3D Builds joints, simple AI, effects, menus from Design.
+12. **Full examples:** a fast first-person shooter, then a small game of another kind.

@@ -855,7 +855,7 @@ pub mod tests {
             assert!(way.angle_between(Vec3::Z) < 0.61, "{way}");
         }
         for _ in 0..360 {
-            at = go(&mut m, 0.0);
+            go(&mut m, 0.0);
         }
         // Set down far away, it does not fly there.
         at = go(&mut m, 5000.0);

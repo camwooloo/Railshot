@@ -29,9 +29,9 @@ them in one step.
 | **Top-down** | **Third person, climbing** | **First person, underground** |
 | <img src="docs/games/top-down-forest.jpg" alt="A forest clearing with a campfire, seen from above"> | <img src="docs/games/sky-islands.jpg" alt="Islands floating above the clouds"> | <img src="docs/games/dungeon-escape.jpg" alt="A torchlit hall with columns and a gate"> |
 | `--game top-down-forest` | `--game sky-islands` | `--game dungeon-escape` |
-| **Low gravity** | | |
-| <img src="docs/games/moon-base.jpg" alt="Domes and a glowing reactor on a moon"> | | |
-| `--game moon-base` | | |
+| **Low gravity** | **Third person, anime** | |
+| <img src="docs/games/moon-base.jpg" alt="Domes and a glowing reactor on a moon"> | <img src="docs/games/shrine-hill.jpg" alt="An anime heroine below a red gate and cherry trees"> | |
+| `--game moon-base` | `--game shrine-hill` | |
 
 `--game blank` is a meadow and a player for a game of your own. A scene can also have no player at all, when a script does
 everything.
@@ -44,7 +44,7 @@ put together over MCP: walls, gate, power core, crates and lamps. For the pictur
 
 ## In every graphics style
 
-16 ready-made styles, and any scene can use any of them. Pick one in the editor or ask your AI tool for the look you want
+17 ready-made styles, and any scene can use any of them. Pick one in the editor or ask your AI tool for the look you want
 in your own words, then change any of its settings and save it as your own. These are the starter games, each in a few of them.
 
 | `realistic-day` | `golden-hour` | `overcast` | `moonlit-night` |
@@ -60,6 +60,9 @@ in your own words, then change any of its settings and save it as your own. Thes
 | **`retro-pixel`** | **`noir`** | **`horror`** | **`dreamy-pastel`** |
 | <img src="docs/styles/retro-pixel.jpg" alt="The platformer in the retro-pixel style"> | <img src="docs/styles/noir.jpg" alt="The city street in the noir style"> | <img src="docs/styles/horror.jpg" alt="The dungeon in the horror style"> | <img src="docs/styles/dreamy-pastel.jpg" alt="The sky islands in the dreamy-pastel style"> |
 | Big pixels and few colours | Black and white film | Sickly, dark and foggy | Pale, glowing and soft |
+| **`anime`** | | | |
+| <img src="docs/styles/anime.jpg" alt="An anime heroine with silver hair, a red scarf and an embroidered coat"> | | | |
+| Drawn faces and hair among real cloth, bark and grass | | | |
 
 ## What it does
 

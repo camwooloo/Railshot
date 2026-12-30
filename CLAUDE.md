@@ -69,6 +69,15 @@ same bone names, one file or a whole folder. Animations whose names contain idle
 Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.
 Characters look towards +Z in their files. Changing faces (morph targets) are not supported yet.
 
+## Anime characters and places
+
+The style `anime` sets the light and sky. How a surface is drawn belongs to its material: `toon` in `surface.rs` holds the shade,
+ink line, shine on hair, `real` (how much of the true material shows) and `threads` (weave or single hairs, only seen from nearby).
+`kit/anime.rs` makes the block `anime-heroine` with skeleton, faces, hair and clothes. Scripts set a face with `object.face`.
+`kit/plants.rs` and `kit/shrine.rs` make the plants and buildings around it, with pictures painted in `kit/brush.rs`.
+Hair, scarves and coats swing by the `springs` in `rig.rs`. Paint a picture that several blocks use inside `once`, or starting gets slow.
+All characters and art here are original. Never copy those of existing games or series.
+
 ## Rules for speed
 
 - Compare speed with `run_benchmark` before and after every change to the renderer, in the release build,

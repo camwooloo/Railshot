@@ -552,7 +552,7 @@ fn shrine(b: &mut Build) {
     }
     for (variant, at, yaw, who, lines) in [
         (3, [-2.5, 0.0, 7.7], 100.0, "Akari", &["You came! The wind has carried off our charms.", "There are eight of them. Some lie behind the trees, some up by the hall."][..]),
-        (2, [2.3, 2.0, -19.0], -25.0, "Kaede", &["Good day, traveller. The blossoms are at their best today.", "Once you have every charm, take the star on the steps of the hall."][..]),
+        (2, [1.5, 2.0, -19.4], -15.0, "Kaede", &["Good day, traveller. The blossoms are at their best today.", "Once you have every charm, take the star on the steps of the hall."][..]),
     ] {
         b.live("anime-heroine", variant, at, yaw, false, "talk", json!({ "who": who, "lines": lines }));
     }
