@@ -43,6 +43,8 @@ override SHADOW_RAYS: i32 = 4;
 override CAPTURE: bool = false;
 /// The material comes from pictures, and parts of them may be cut away.
 override PICTURES: bool = false;
+/// Grass grows in this scene. Only then the ground needs to know about it.
+override GRASS_GROWS: bool = false;
 override CUTOUT: bool = false;
 
 /// Where everything was in the frame before.
@@ -725,7 +727,7 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
         }
     }
     // Where single blades of grass can't be made out any more, the ground takes on their colour.
-    if (!PICTURES && mat_id == 15u && frame.figures.y >= 0.0) {
+    if (GRASS_GROWS && !PICTURES && mat_id == 15u) {
         albedo = mix(albedo, frame.figures.yzw * (0.55 + 0.45 * b.w), 0.45 * smoothstep(8.0, 46.0, distance(eye.cam.xyz, v.world)));
     }
     let leaf = !PICTURES && (v.color >> 28u) == 9u;
@@ -800,7 +802,7 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
 
     // Water darkens what it soaks into, and stands in puddles on level ground.
     // Below growing grass the ground is out of sight and doesn't glare.
-    let wet = select(frame.weather.x, 0.0, !PICTURES && mat_id == 15u && frame.figures.y >= 0.0);
+    let wet = select(frame.weather.x, 0.0, GRASS_GROWS && !PICTURES && mat_id == 15u);
     if (wet > 0.0) {
         let level = smoothstep(0.75, 0.98, ng.y);
         let deep = cloud_noise(v.world.xz * 0.55);
@@ -814,9 +816,11 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
         n = normalize(mix(n, mix(ng, vec3(0.0, 1.0, 0.0), dry * 0.8), pool * max(wet, dry * 0.9) * 0.96));
         cavity = mix(cavity, 1.0, pool);
         // In a drawn world puddles mirror the sky more clearly than real ones, as a painter would show them.
-        let clear = pool * dry * f32(frame.figures.y >= 0.0) * 0.55;
-        albedo = mix(albedo, vec3(0.62), clear);
-        metal = max(metal, clear);
+        if (GRASS_GROWS) {
+            let clear = pool * dry * 0.55;
+            albedo = mix(albedo, vec3(0.62), clear);
+            metal = max(metal, clear);
+        }
         if (pool > 0.0 && frame.weather.y > 0.0 && !CAPTURE) {
             // Rings from raindrops.
             let cell = v.world.xz * 5.0;
