@@ -1884,7 +1884,7 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
             let wide = (0.018 + 0.022 * r(5)) * (t.powf(0.6) * PI).sin();
             let shade = smooth(-0.0012, 0.0012, d) * smooth(wide, wide * 0.35, d);
             let light = smooth(-wide * 0.6 - 0.001, -0.001, d) * smooth(0.0012, -0.0012, d) * smooth(0.0, 0.004, wide);
-            c = mix(mix(c, base * vec3(0.46, 0.34, 0.50), shade * 0.78), base * 1.22 + 0.012, light * 0.45);
+            c = mix(mix(c, base * vec3(0.62, 0.50, 0.62), shade * 0.55), base * 1.15 + 0.008, light * 0.35);
         }
         // Lines along the folds as a pen would draw them, thick in the middle and gone at both ends.
         for k in 0..26 {
@@ -1893,7 +1893,7 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
             let t = (p.y - from) / long;
             if !(0.0..1.0).contains(&t) { continue; }
             let d = ((p.x - at - 0.012 * (p.y * 14.0 + r(4) * 6.0).sin() + 0.5).rem_euclid(1.0) - 0.5).abs();
-            c = mix(c, base * vec3(0.40, 0.30, 0.42), smooth(1.0, 0.5, d / (0.0030 * (t * PI).sin()).max(0.0001)) * 0.8);
+            c = mix(c, base * vec3(0.52, 0.42, 0.52), smooth(1.0, 0.5, d / (0.0018 * (t * PI).sin()).max(0.0001)) * 0.45);
         }
         c = mix(c, hex(look.trim), border(vec2(p.x * 11.0, p.y), (p.y - 0.455) / 0.075, 41) * 0.85);
         // Dust and soot gather towards the torn edge.
