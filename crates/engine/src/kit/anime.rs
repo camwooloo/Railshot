@@ -41,7 +41,7 @@ pub struct Look {
     pub cowl: bool,
     /// Half a cape in the colour of the scarf.
     pub cape: bool,
-    /// 0 none, 1 a crown of thorns, 2 one that is also a mask over her left eye.
+    /// 0 none, 1 a crown of thorns, 2 one that is also a mask over her left eye, 3 a high crown of braided thorns, 4 a feathered mask around both eyes.
     pub crown: u8,
     /// In the order of `Top`.
     pub top: u8,
@@ -684,6 +684,8 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
     let whole = move |_: Vec3| vec![(bone, 1.0)];
     let short = look.style == 2;
     let tail = look.style == 1;
+    // The band of these reaches down to the brow.
+    let combed = matches!(look.crown, 1 | 2);
 
     // What lies below everything, so that no skin shows between the locks.
     d.net(HAIR, 36, 15, true, |i, j| {
@@ -731,7 +733,7 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
                 let edge = |i: usize| 104.0 + 152.0 * (i as f32 + if i == 0 || i == count { 0.0 } else { (luck(i as i32 * 57 + layer * 311) - 0.5) * 0.5 }) / count as f32;
                 let long = if short { 0.30 + 0.05 * r(1) - 0.05 * layer as f32 } else { (1.52 - low) + 0.18 - 0.16 * r(1) - 0.24 * layer as f32 };
                 let split = if short { 0.17 } else { (0.24 + 0.16 * r(2)).min(long * 0.6) };
-                let l = Strand { a0: edge(i), a1: edge(i + 1), long, split, lift: layer as f32 * 0.010, curl: (r(3) - 0.5) * 16.0, flick: if short { 0.030 } else { 0.025 * r(4) }, rows: if short { 22 } else { 36 }, seed: s };
+                let l = Strand { a0: edge(i), a1: edge(i + 1), long, split, lift: layer as f32 * 0.010, curl: (r(3) - 0.5) * 16.0, flick: if short { 0.030 } else { 0.025 * r(4) }, rows: if short { 20 } else { 30 }, seed: s };
                 let from = 0.20f32;
                 let steps = (((long - from) / 0.115).ceil() as usize).max(2);
                 let joints: Vec<Vec3> = (0..=steps).map(|k| l.at(0.0, (from + (long - from) * k as f32 / steps as f32) / long, true)).collect();
@@ -803,14 +805,31 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
         let s = next();
         let lift = if i < 4 { -0.007 } else if i < 15 { 0.0 } else { 0.0105 };
         let middle = (a0 + a1) * 0.5;
-        if look.crown > 0 && i >= 15 && middle.abs() < 45.0 { continue; }
-        // Below a crown the hair of the brow is combed back.
-        let long = if look.crown > 0 && middle.abs() < 52.0 { 0.128 } else { long + (look.fringe - 0.5) * 0.07 };
+        // Below a crown the hair of the brow is swept back instead, see below.
+        if combed && middle.abs() < 52.0 { continue; }
+        let long = long + (look.fringe - 0.5) * 0.07;
         let l = Strand { a0, a1, long, split: long * (0.60 + 0.10 * luck(s)), lift, curl, flick, rows: if i < 15 { 22 } else { 16 }, seed: s };
         let own = d.chain(&format!("HairFront{s}_"), bone, &[l.at(0.0, 0.62, true), l.at(0.0, 1.0, true)], [170.0, 9.0, 0.6, 0.7, 0.008])[0];
         strand(d, &l, 0.55, &|t, _| { let w = smooth(0.55, 1.0, t) * 0.8; vec![(own, w), (bone, 1.0 - w)] });
     }
     let to = d.pieces[HAIR].indices.len();
+    if combed {
+        // From behind the band up and over the head, in high, full waves.
+        for (i, t) in [-62.0f32, -47.0, -33.0, -18.0, -5.0, 9.0, 21.0, 35.0, 49.0, 62.0].into_iter().enumerate() {
+            let s = next();
+            let high = if i % 2 == 0 { 0.010 } else { 0.0 } + 0.006 * luck(s);
+            let path = [scalp(t, 22.0, 0.006), scalp(t * 0.97, 36.0, 0.030 + high), scalp(t * 0.85, 58.0, 0.044 + high), scalp(t * 0.6, 82.0, 0.044 + high), scalp(180.0 - t * 0.6, 66.0, 0.036), scalp(180.0 - t * 0.7, 40.0, 0.022), scalp(180.0 - t * 0.7, 14.0, 0.026)];
+            lock(d, &Lock { path: &path, wide: 0.036, thick: 0.021, root: 0.16, twist: 0.0, bend: 1.0, tint: 0.55, seed: s + i as i32, rows: 26, sides: 12 }, &whole);
+        }
+        // A knot of three loops behind.
+        for k in [-1.0f32, 0.15, 1.0] {
+            let s = next();
+            let top = CROWN + vec3(k * 0.034, 0.104 - 0.026 * k.abs(), -0.030);
+            let path = [scalp(180.0 - k * 16.0, 62.0, 0.026), top + vec3(-k * 0.020, -0.012, -0.018), top, top + vec3(k * 0.034, -0.016, 0.006), scalp(180.0 - k * 52.0, 58.0, 0.030), scalp(180.0 - k * 56.0, 34.0, 0.024)];
+            lock(d, &Lock { path: &path, wide: 0.024, thick: 0.011, root: 0.10, twist: 0.0, bend: 1.0, tint: 0.7, seed: s, rows: 26, sides: 8 }, &whole);
+        }
+        return from..d.pieces[HAIR].indices.len();
+    }
     // One that stands up.
     let c = CROWN + vec3(0.0, 0.004, 0.012);
     let path = [c, c + vec3(-0.006, 0.032, 0.004), c + vec3(0.012, 0.056, 0.012), c + vec3(0.046, 0.050, 0.020), c + vec3(0.064, 0.030, 0.024)];
@@ -842,8 +861,9 @@ fn clothes(d: &mut Doll, look: &Look) {
     // Belt with a buckle.
     d.limb(BOOTS, &[r(1.066, 0.0, 0.106, 0.083, &[(spine, 0.6), (hips, 0.4)]), r(1.064, 0.0, 0.1145, 0.0915, &[(spine, 0.6), (hips, 0.4)]), r(1.046, 0.0, 0.1155, 0.0925, &[(hips, 0.7), (spine, 0.3)]), r(1.028, 0.0, 0.1155, 0.0925, &[(hips, 1.0)]), r(1.026, 0.0, 0.108, 0.084, &[(hips, 1.0)])], 40, Vec3::X, |_, _| 0.0);
     let square = |c: Vec3, x: f32, y: f32| [vec3(-x, y, 0.0), vec3(0.0, y * 1.06, 0.001), vec3(x, y, 0.0), vec3(x * 1.05, 0.0, 0.0), vec3(x, -y, 0.0), vec3(0.0, -y * 1.06, 0.001), vec3(-x, -y, 0.0), vec3(-x * 1.05, 0.0, 0.0), vec3(-x, y, 0.0)].map(|p| p + c);
-    d.cord(GOLD, &square(vec3(0.0, 1.046, 0.0965), 0.024, 0.020), 0.0036, move |_| vec![(hips, 1.0)]);
-    d.cord(GOLD, &[vec3(-0.002, 1.046, 0.098), vec3(0.012, 1.046, 0.100), vec3(0.025, 1.046, 0.097)], 0.0024, move |_| vec![(hips, 1.0)]);
+    if look.top != 1 {
+        part(d, parts::BUCKLE, vec3(0.0, 1.046, 0.0935), Quat::IDENTITY, false, &[(hips, 1.0)]);
+    }
     // A pouch on her right side.
     let at = vec3(-0.100, 0.978, -0.066);
     let out = Quat::from_rotation_y(-2.2);
@@ -949,6 +969,42 @@ fn clothes(d: &mut Doll, look: &Look) {
             let y = if j >= 3 { y + heel } else { y + 0.002 };
             Knot { at: vec3(s * (0.087 + 0.02 * z.max(0.0)) + c.0 * wide * k, y, 0.050 + c.1 * 0.122 * k), uv: vec2(0.5, 0.98), who: if z > 0.07 { vec![(toes, 1.0)] } else { vec![(foot, 1.0)] } }
         }, |n, _| n);
+        // A cuff that is folded over at the top, lower at the sides, with a trimmed edge.
+        let cuff = |a: f32, t: f32, more: f32| {
+            let y = 0.424 - (0.052 + 0.020 * a.cos().max(0.0).powi(4) + 0.012 * (-a.cos()).max(0.0)) * t;
+            let r = 0.0600 + 0.0125 * (t * 2.6).min(1.0) + 0.0040 * t + more;
+            vec3(s * 0.083 + a.sin() * r, y, -0.0045 + a.cos() * (r + 0.0050))
+        };
+        for inside in [false, true] {
+            d.net(BOOTS, 36, 5, true, |i, j| {
+                let u = i as f32 / 36.0;
+                let a = PI + if inside { 1.0 - u } else { u } * TAU;
+                Knot { at: cuff(a, j as f32 / 5.0, if inside { -0.0040 } else { 0.0 }), uv: vec2(u, 0.02 + 0.10 * j as f32 / 5.0), who: vec![(shin, 1.0)] }
+            }, |n, _| n);
+        }
+        let rim: Vec<Vec3> = (0..=36).map(|i| cuff(i as f32 / 36.0 * TAU, 1.0, -0.001)).collect();
+        d.cord(GOLD, &rim, 0.0018, move |_| vec![(shin, 1.0)]);
+        // A cap of metal over the toes, and a seam down the outside of the leg.
+        let from = d.pieces[STEEL].uv.len();
+        if look.armour > 0 {
+        d.limb(STEEL, &[
+            q(0.098, 0.040, 0.0415, 0.0240, &[(toes, 1.0)]), q(0.100, 0.040, 0.0440, 0.0265, &[(toes, 1.0)]), q(0.125, 0.0375, 0.0410, 0.0240, &[(toes, 1.0)]), q(0.146, 0.034, 0.0335, 0.0195, &[(toes, 1.0)]), q(0.164, 0.030, 0.0190, 0.0125, &[(toes, 1.0)]), q(0.171, 0.028, 0.0040, 0.0040, &[(toes, 1.0)]),
+        ], 24, Vec3::X, |_, _| 0.0);
+        }
+        d.move_picture(STEEL, from, plain);
+        let seam: Vec<Vec3> = (0..=12).map(|i| { let y = 0.88 - 0.42 * i as f32 / 12.0; vec3(s * (0.077 + curve(&[(0.46, 0.0525), (0.60, 0.0570), (0.72, 0.0625), (0.83, 0.0665), (0.90, 0.0570)], y)), y, 0.004) }).collect();
+        d.cord(LEGS, &seam, 0.0022, move |p| { let k = smooth(0.53, 0.46, p.y); let h = smooth(0.83, 0.92, p.y) * 0.5; vec![(thigh, (1.0 - k) * (1.0 - h)), (shin, k), (hips, h)] });
+        // Without plates the boots are laced in front.
+        if look.armour == 0 {
+            for i in 0..6 {
+                let y = 0.335 - 0.028 * i as f32;
+                let front = |y: f32| -0.0085 + curve(&[(0.13, 0.045), (0.20, 0.050), (0.28, 0.0590), (0.36, 0.0620)], y);
+                for k in [1.0f32, -1.0] {
+                    d.cord(LINING, &[vec3(s * 0.084 - k * 0.014, y, front(y) - 0.0010), vec3(s * 0.084, y - 0.012, front(y - 0.012) + 0.0022), vec3(s * 0.084 + k * 0.014, y - 0.024, front(y - 0.024) - 0.0010)], 0.0016, move |_| vec![(shin, 1.0)]);
+                    d.bead(GOLD, vec3(s * 0.084 + k * 0.0150, y, front(y) - 0.0012), vec3(0.0030, 0.0030, 0.0018), Quat::IDENTITY, shin);
+                }
+            }
+        }
         // Straps with buckles.
         for (y, z, x, dz) in [(0.335, -0.0065, 0.0535, 0.0595), (0.165, -0.0115, 0.0405, 0.0455)] {
             let x0 = 0.084;
@@ -957,7 +1013,11 @@ fn clothes(d: &mut Doll, look: &Look) {
         }
     }
     scarf(d, look, [chest, neck, head]);
-    if look.crown > 0 {
+    if look.crown == 3 {
+        part(d, parts::THORNED_CROWN, SKULL + vec3(0.0, 0.020, 0.0), Quat::IDENTITY, false, &[(head, 1.0)]);
+    } else if look.crown == 4 {
+        part(d, parts::RAVEN_MASK, SKULL, Quat::IDENTITY, false, &[(head, 1.0)]);
+    } else if look.crown > 0 {
         crown(d, look, head);
     } else if look.pin {
         pin(d, head);
@@ -1293,7 +1353,7 @@ fn skirt(d: &mut Doll, hips: u16, look: &Look) {
         }
         w
     };
-    let (nu, nv) = (144, 16);
+    let (nu, nv) = (128, 15);
     // Two layers: a pale one over a longer dark one.
     for (surface, inside, seed, long, from) in [(COAT, 0.0, 3, 1.0, 0.0), (SCARF, 0.007, 8, if long_one { 1.0 } else { 1.10 }, 0.0)] {
         for back in [false, true] {
@@ -1554,15 +1614,7 @@ fn scarf(d: &mut Doll, look: &Look, [chest, neck, head]: [u16; 3]) {
     // The clasp that holds it.
     let at = vec3(0.078, 1.312, 0.092);
     let turn = Quat::from_rotation_y(0.5);
-    d.bead(STEEL, at, vec3(0.0155, 0.0185, 0.008), turn, chest);
-    d.bead(GEM, at + turn * vec3(0.0, 0.0, 0.006), vec3(0.0085, 0.0115, 0.006), turn, chest);
-    // Thorns around it, long and short in turn.
-    for i in 0..10 {
-        let a = i as f32 / 10.0 * TAU;
-        let long = if i % 2 == 0 { 0.0125 } else { 0.0075 };
-        let out = vec3(a.sin() * (0.0145 + long * 0.6), a.cos() * (0.0175 + long * 0.6), 0.001);
-        d.bead(GOLD, at + turn * out, vec3(0.0024, long, 0.0022), turn * Quat::from_rotation_z(-a), chest);
-    }
+    part(d, parts::BROOCH, at, turn, false, &[(chest, 1.0)]);
 }
 
 /// From the front of her left shoulder around to the middle of her back.
@@ -1632,7 +1684,7 @@ fn cape(d: &mut Doll, look: &Look, chest: u16) {
         w.push((chest, 1.0 - own));
         w
     };
-    let (nu, nv) = (100, 22);
+    let (nu, nv) = (100, 20);
     for back in [false, true] {
         let place = |i: usize, j: usize| {
             let u = i as f32 / nu as f32;
@@ -1651,6 +1703,32 @@ fn cape(d: &mut Doll, look: &Look, chest: u16) {
 
 /// Added to the height in the picture of stones: this one is a leaf of light with a dark rim.
 const LEAF: f32 = 10.0;
+
+/// Hang a part from `parts.rs` on the figure, in its own colours.
+/// `mirror` makes a right one from a left one.
+fn part(d: &mut Doll, file: &[u8], at: Vec3, turn: Quat, mirror: bool, who: &[(u16, f32)]) {
+    let side = vec3(if mirror { -1.0 } else { 1.0 }, 1.0, 1.0);
+    let bodies = parts::read(file).unwrap_or_else(|e| unreachable!("{e}"));
+    for b in bodies {
+        let (surface, uv) = match b.material.as_str() {
+            "trim" => (GOLD, vec2(0.5, 0.5)),
+            "gem" => (GEM, vec2(0.5, 0.6)),
+            "glow" => (GEM, vec2(0.5, LEAF + 0.5)),
+            "cloth" => (SCARF, vec2(0.15, 0.2)),
+            _ => (STEEL, plain(vec2(0.5, 0.5))),
+        };
+        let p = &mut d.pieces[surface];
+        let first = p.pos.len() as u32;
+        for (q, n) in b.pos.iter().zip(&b.normal) {
+            p.pos.push(at + turn * (*q * side));
+            p.normal.push(turn * (*n * side));
+            // A little of the picture, so that metal isn't quite even.
+            p.uv.push(uv + vec2(q.x, q.y) * if surface == STEEL { 0.25 } else { 0.0 });
+            p.shares.push(Share::new(who.to_vec()));
+        }
+        p.indices.extend(b.indices.chunks_exact(3).flat_map(|t| if mirror { [t[0], t[2], t[1]] } else { [t[0], t[1], t[2]] }).map(|i| first + i));
+    }
+}
 
 /// The part of the picture of steel that has no ornaments.
 fn plain(uv: Vec2) -> Vec2 {
@@ -1685,36 +1763,9 @@ fn armour(d: &mut Doll, look: &Look) {
     let f = |n: &str| d.find(&format!("{side}{n}"));
     let (shoulder, upper, lower, hand) = (f("Shoulder"), f("UpperArm"), f("LowerArm"), f("Hand"));
     let along = vec3(s * ARM.x, ARM.y, 0.0);
-    let out = vec3(s * -ARM.y, ARM.x, 0.0);
-    // Three plates that overlap over the shoulder, each with a rolled edge and a point.
     let mirrored = s > 0.0;
-    for (k, far, wide, long) in [(2, 0.070, 0.066, 0.066), (1, 0.030, 0.074, 0.070), (0, -0.018, 0.084, 0.074)].into_iter().filter(|_| plates) {
-        let c = arm(s, far) - out * 0.006;
-        let who: Weights = if k == 0 { vec![(shoulder, 0.6), (upper, 0.4)] } else { vec![(upper, 0.85), (shoulder, 0.15)] };
-        let shell = |u: f32, t: f32, more: f32| {
-            let a = (u - 0.5) * 3.5;
-            let point = 0.024 * (1.0 - (a / 0.55).abs()).max(0.0);
-            let dome = if k == 0 { (0.25 + t * 1.32).sin() } else { 0.90 + 0.14 * t };
-            let ridge = 0.007 * (-(a / 0.10).powi(2)).exp();
-            c + (out * a.cos() + Vec3::Z * a.sin() * 1.02) * ((wide + ridge) * dome + more) + along * (long * (t - 0.35) + point * t * t)
-        };
-        for back in [false, true] {
-            d.net(STEEL, 36, 10, false, |i, j| {
-                let u = i as f32 / 36.0;
-                Knot { at: shell(if back != mirrored { 1.0 - u } else { u }, j as f32 / 10.0, if back { -0.004 } else { 0.0 }), uv: vec2(u, j as f32 / 10.0 * 0.5), who: who.clone() }
-            }, |n, _| n);
-        }
-        let edge: Vec<Vec3> = (0..=24).map(|i| shell(i as f32 / 24.0, 1.0, 0.0005)).collect();
-        let who2 = who.clone();
-        d.cord(GOLD, &edge, 0.0026, move |_| who2.clone());
-        for u in [0.16, 0.84] {
-            d.bead(GOLD, shell(u, 0.55, 0.001), Vec3::splat(0.0052), Quat::IDENTITY, if k == 0 { shoulder } else { upper });
-        }
-    }
     if plates {
-        // Thorns of steel that sweep up and back from the shoulder, around a stone.
-        let at = arm(s, -0.010) + out * 0.074;
-        spray(d, at, s, &[(shoulder, 0.6), (upper, 0.4)]);
+        part(d, parts::SHOULDER_PLATE, arm(s, 0.0), Quat::IDENTITY, s < 0.0, &[(shoulder, 0.55), (upper, 0.45)]);
     }
     // Vambrace: rings that flare over each other, an elbow plate and a guard over the back of the hand.
     let w = |far: f32, x: f32, who: &[(u16, f32)]| ring_at(arm(s, far), x, x + 0.002, who);
@@ -1862,7 +1913,8 @@ impl Pose<'_> {
         let side = if s > 0.0 { "Left" } else { "Right" };
         self.turn(&format!("{side}UpperArm"), Quat::from_rotation_x(-swing) * Quat::from_rotation_z(s * (out - 0.61)));
         self.turn(&format!("{side}LowerArm"), Quat::from_rotation_x(-elbow) * Quat::from_rotation_y(-s * 0.15));
-        self.turn(&format!("{side}Hand"), Quat::from_rotation_z(s * -0.08));
+        // The wrist hangs a little inwards and back.
+        self.turn(&format!("{side}Hand"), Quat::from_rotation_z(s * -0.16) * Quat::from_rotation_x(0.14));
         // Fingers are never straight at rest.
         self.turn(&format!("{side}Fingers"), Quat::from_rotation_z(s * -0.32));
     }
@@ -1945,7 +1997,7 @@ fn animations(d: &Doll, stance: u8) -> Vec<Clip> {
         for s in [1.0, -1.0] {
             let name = if s > 0.0 { "LeftShoulder" } else { "RightShoulder" };
             p.tilt(name, 0.0, 0.0, s * (0.012 * b - 0.02));
-            p.arm(s, 0.03 + 0.012 * b, 0.27, if s > 0.0 { 0.26 } else { 0.34 });
+            p.arm(s, -0.04 + 0.012 * b, 0.21, if s > 0.0 { 0.44 } else { 0.34 });
         }
         p.leg(1.0, -0.03, 0.02, 0.0, -0.115);
         p.leg(-1.0, 0.24, 0.30, 0.03, 0.185);
@@ -2225,7 +2277,7 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
         let deep = mix(base, base * vec3(0.72, 0.68, 0.80), smooth(0.26, 0.0, p.y));
         // Every lock has one of eight columns, and gets darker where it meets the next.
         let edge = ((p.x * 8.0).fract() - 0.5).abs() * 2.0;
-        let deep = mix(deep, base * vec3(0.66, 0.58, 0.68), smooth(0.62, 1.0, edge) * 0.55 * smooth(0.05, 0.3, p.y));
+        let deep = mix(deep, base * vec3(0.66, 0.58, 0.68), smooth(0.62, 1.0, edge) * 0.60 * smooth(0.0, 0.12, p.y));
         // Broad areas of shade with a clean edge, as a painter lays them in. Light hair needs them most.
         let pale = smooth(0.25, 0.75, base.dot(vec3(0.3, 0.6, 0.1)));
         let mass = 0.70 * around(q, 5, 21) + 0.30 * around(q + 0.4, 11, 22) + 0.08 * (p.y * 6.0 + 9.0 * around(q, 5, 23)).sin();

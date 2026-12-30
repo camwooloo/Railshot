@@ -14,6 +14,7 @@ pub mod anime;
 mod brush;
 mod city;
 mod nature;
+mod parts;
 pub mod people;
 mod places;
 mod plants;

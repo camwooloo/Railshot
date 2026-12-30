@@ -1157,7 +1157,7 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
         ui.end_row();
         ui.label("Crown");
         ui.horizontal(|ui| {
-            for (s, name) in [(character::Crown::None, "None"), (character::Crown::Crown, "Crown"), (character::Crown::Mask, "Mask")] {
+            for (s, name) in [(character::Crown::None, "None"), (character::Crown::Crown, "Crown"), (character::Crown::Mask, "Mask"), (character::Crown::Royal, "Royal"), (character::Crown::Raven, "Raven")] {
                 ui.selectable_value(&mut c.outfit.crown, s, name);
             }
         });

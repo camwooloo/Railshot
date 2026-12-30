@@ -17,7 +17,7 @@ pub const PREFIX: &str = "character/";
 /// Told to AI tools.
 pub const GUIDE: &str = "look: 3d, or 2d for drawn games. about: a note. skin: colour. height: metres, 0.3 to 10. build: 0 slim, 1 broad. head: 0 small as on a tall adult, 1 large as in drawn comedies. stance: how it stands and carries itself: relaxed, proud, wary, weary, graceful or bold. face: width, chin (0 round, 1 pointed), nose, mouth. \
 eyes: color, size, tilt, open, lashes. hair: style (long, ponytail or short), color, tips (colour of the ends), length, fringe, lines (colour of the drawn lines), pin (true or false, a feathered pin). \
-outfit: top (jacket, open over a shirt, wrap with crossed panels and a wide sash, breastplate of the armour's metal, or shirt with a corset and harness), cut (skirts, coat for a long one that is open in front, or robe, closed to the ground), main, second, accent, lining (colours), scarf (a colour, or false for a high collar with a stone), cape (true or false), crown (none, crown for a band of dark metal with long thorns, or mask, which also covers one eye with glowing shards), torn. armour: amount (none, light or full), metal, accent (colours). \
+outfit: top (jacket, open over a shirt, wrap with crossed panels and a wide sash, breastplate of the armour's metal, or shirt with a corset and harness), cut (skirts, coat for a long one that is open in front, or robe, closed to the ground), main, second, accent, lining (colours), scarf (a colour, or false for a high collar with a stone), cape (true or false), crown (none, crown for a band of dark metal with long thorns, mask, which also covers one eye with glowing shards, royal for a high crown of braided thorns with arches and hanging lights, or raven for a feathered mask around both eyes), torn. armour: amount (none, light or full), metal, accent (colours). \
 Colours are written #rrggbb. All other settings are numbers from 0 to 1, where 0.5 is the usual look. Anything left out gets a good default.";
 
 /// How a character is drawn.
@@ -142,6 +142,10 @@ pub enum Crown {
     None,
     Crown,
     Mask,
+    /// High, of braided thorns, with arches and hanging lights. A part from 3D Builds.
+    Royal,
+    /// A mask of black feathers around both eyes. A part from 3D Builds.
+    Raven,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
