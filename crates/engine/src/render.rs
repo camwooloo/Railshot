@@ -15,6 +15,7 @@ use crate::drawn::Drawn;
 use crate::figures::Figures;
 use crate::hidden::Hidden;
 use crate::levels::{self, LEVELS, Levels};
+use crate::meadow::{self, Meadow};
 use crate::rays::Rays;
 use crate::rig::Figure;
 use crate::dlss::{self, Dlss};
@@ -60,6 +61,8 @@ const GPU_TIME_EVERY: u64 = 32;
 pub const NEAR: f32 = 0.05;
 /// Views that a frame may need besides the player's: shadow maps, then probes.
 const EYE_STRIDE: u64 = 256;
+/// The view from above that shows where grass grows.
+const GROUND_EYE: usize = FIRST_PROBE_EYE + crate::surround::EYES;
 pub const FIRST_PROBE_EYE: usize = 1 + MAX_SHADOWS;
 
 /// How much the graphics card may do for the picture. A setting of the computer, not of the scene.
@@ -83,6 +86,10 @@ impl Quality {
     }
     fn shadow_size(self) -> u32 {
         [1024, 2048, 2048, 3072][self as usize]
+    }
+    /// Blades of grass in a patch at the camera, at most.
+    fn grass(self) -> u32 {
+        [1600, 3200, 5200, 8000][self as usize]
     }
     fn shadow_taps(self) -> i32 {
         [5, 8, 16, 28][self as usize]
@@ -344,6 +351,18 @@ impl Draws<'_> {
         }
     }
     /// Shadows and the first pass need `pictures` only for what is cut away.
+    /// Seen from above for the grass: what may be grass itself, or what may lie on it.
+    fn draw_ground(&self, pass: &mut wgpu::RenderPass, cover: bool) {
+        pass.set_vertex_buffer(0, self.vertices.slice(..));
+        pass.set_vertex_buffer(1, self.order.slice(..));
+        pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+        for b in self.batches.iter().filter(|b| self.any(b) && !b.figure && !b.minor) {
+            let skin = b.skin.and_then(|i| self.skins.get(i));
+            if if cover { skin.is_none_or(|s| !s.cutout) } else { skin.is_none() } {
+                self.draw_batch(pass, b);
+            }
+        }
+    }
     fn draw(&self, pass: &mut wgpu::RenderPass, pipelines: &Solid, pictures: bool) {
         pass.set_vertex_buffer(0, self.vertices.slice(..));
         pass.set_vertex_buffer(1, self.order.slice(..));
@@ -729,6 +748,8 @@ pub struct Renderer {
     figures: Option<Figures>,
     /// Models that are drawings, and where they are now.
     drawn: Option<Drawn>,
+    /// Grass, once a look has asked for it.
+    meadow: Option<Meadow>,
     drawn_shader: wgpu::ShaderModule,
     /// How many of `meshes` belong to no figure.
     still_meshes: usize,
@@ -1034,12 +1055,13 @@ fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module:
     }
 }
 
+const MEADOW: &str = concat!(include_str!("shaders/common.wgsl"), include_str!("shaders/scene.wgsl"), include_str!("shaders/no_rays.wgsl"), include_str!("shaders/meadow.wgsl"));
 const RAY_SCENE: &str = concat!(
     "enable wgpu_ray_query;\nenable wgpu_binding_array;\n",
     include_str!("shaders/common.wgsl"), include_str!("shaders/scene.wgsl"), include_str!("shaders/rays.wgsl"),
 );
 
-const VERTICES: wgpu::VertexBufferLayout = wgpu::VertexBufferLayout {
+pub const VERTICES: wgpu::VertexBufferLayout = wgpu::VertexBufferLayout {
     array_stride: size_of::<Vertex>() as u64,
     step_mode: wgpu::VertexStepMode::Vertex,
     attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32x2, 4 => Uint32],
@@ -1053,7 +1075,7 @@ const BEFORE: wgpu::VertexBufferLayout = wgpu::VertexBufferLayout {
 };
 
 /// The number of the thing to draw. A list of them says what can be seen from somewhere.
-const ORDER: wgpu::VertexBufferLayout = wgpu::VertexBufferLayout {
+pub const ORDER: wgpu::VertexBufferLayout = wgpu::VertexBufferLayout {
     array_stride: 4,
     step_mode: wgpu::VertexStepMode::Instance,
     attributes: &wgpu::vertex_attr_array![5 => Uint32],
@@ -1222,7 +1244,7 @@ impl Renderer {
         };
         let frame_buffer = uniform("frame", size_of::<FrameData>() as u64);
         let post_buffer = uniform("post", size_of::<PostData>() as u64);
-        let eyes = uniform("eyes", (FIRST_PROBE_EYE + crate::surround::EYES) as u64 * EYE_STRIDE);
+        let eyes = uniform("eyes", (GROUND_EYE + 1) as u64 * EYE_STRIDE);
         let order = Self::order_buffer(&device, 1024);
         let probe_order = Self::order_buffer(&device, 1024);
         let instance_capacity = 256;
@@ -1247,7 +1269,7 @@ impl Renderer {
                     count: None,
                 },
                 buffer_entry(3, S::VERTEX, wgpu::BufferBindingType::Storage { read_only: true }),
-                buffer_entry(4, S::FRAGMENT, wgpu::BufferBindingType::Storage { read_only: true }),
+                buffer_entry(4, S::VERTEX_FRAGMENT, wgpu::BufferBindingType::Storage { read_only: true }),
             ],
         });
         let near_lights = device.create_buffer(&wgpu::BufferDescriptor {
@@ -1284,7 +1306,8 @@ impl Renderer {
                 tex_entry(8, wgpu::TextureViewDimension::D3),
                 tex_entry(9, wgpu::TextureViewDimension::D3),
                 tex_entry(10, wgpu::TextureViewDimension::Cube),
-            ],
+                // Grass is lit by its corners.
+            ].map(|e| wgpu::BindGroupLayoutEntry { visibility: S::VERTEX_FRAGMENT, ..e }),
         });
         let surface_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             address_mode_u: wgpu::AddressMode::Repeat,
@@ -1500,7 +1523,7 @@ impl Renderer {
             last_eye: Vec3::ZERO,
             frame_buffer, eyes, frame_layout, frame_group, near_lights, material_layout, material_views, material_group, surface_sampler, compare, linear,
             screen_layout, effect_layout, blank, post_buffer, post_layout,
-            drawn: None, drawn_shader,
+            drawn: None, meadow: None, drawn_shader,
             scene_shader, scene_layout, scenes: vec![], capture, particle_pipelines, shadow_pipelines, pre_pipelines, effects,
             bright_pipeline, down_pipeline, up_pipeline, focus_pipeline, paint_pipeline, final_pipeline,
             look: Environment::default(), needs, bounds: (Vec3::NEG_ONE, Vec3::ONE), room: (Vec3::NEG_ONE, Vec3::ONE), spawn: Vec3::ZERO,
@@ -2162,6 +2185,9 @@ impl Renderer {
             self.bounds = if items.is_empty() { (Vec3::NEG_ONE, Vec3::ONE) } else { (low, high) };
             self.place_shadows();
             self.cover();
+            if let Some(m) = &mut self.meadow {
+                m.touch();
+            }
             self.surround.touch();
         }
 
@@ -2225,7 +2251,37 @@ impl Renderer {
     }
 
     /// Write down what the camera and every shadow map to draw can see. The lists of the shadow maps come back.
-    fn look_around(&mut self, view: &View, m: &Mat4) -> Vec<Vec<Range<u32>>> {
+    /// Get the grass ready. Returns what the view from above has to show when its map is drawn again.
+    fn plan_meadow(&mut self, view: &View, m: &Mat4) -> Option<Volume> {
+        if self.look.grass <= 0.0 {
+            self.meadow = None;
+            return None;
+        }
+        let meadow = self.meadow.get_or_insert_with(|| {
+            let module = shader(&self.device, "meadow", MEADOW);
+            Meadow::new(&self.device, [&self.frame_layout, &self.material_layout, &self.screen_layout], module)
+        });
+        let v = self.needs.variant;
+        meadow.ready(&self.device, v.samples.max(1), v.shafts);
+        let above = meadow.due(view.eye).map(|(m, high)| {
+            let eye = Eye { view_proj: m.to_cols_array_2d(), at: view.eye.extend(high).to_array() };
+            self.queue.write_buffer(&self.eyes, GROUND_EYE as u64 * EYE_STRIDE, bytemuck::bytes_of(&eye));
+            Volume::new(&eye.view_proj, view.eye, (0.0, 0.0), (0.0, 0.0))
+        });
+        // Figures near the camera bend the grass at their feet.
+        let mut pushers: Vec<Vec4> = self.placed.iter().filter(|p| p.mesh >= self.still_meshes).map(|p| {
+            let (at, size) = (Vec3::from_slice(&p.gpu.pos), Vec3::from_slice(&p.gpu.scale_glow).abs());
+            (at - Vec3::Y * size.y * 0.5).extend((size.x.min(size.z) * 0.75).clamp(0.3, 1.6))
+        }).collect();
+        pushers.sort_by(|a, b| a.truncate().distance_squared(view.eye).total_cmp(&b.truncate().distance_squared(view.eye)));
+        pushers.truncate(meadow::PUSHERS);
+        let volume = Volume::new(&m.to_cols_array_2d(), view.eye, (0.0, 0.0), (0.0, 0.0));
+        let pixel = (view.fov * 0.5).tan() * 2.0 / self.targets.drawn.1 as f32;
+        meadow.prepare(&self.queue, &self.look, self.options.quality.grass(), view.eye, pixel, &pushers, |ball| volume.sees(ball));
+        above
+    }
+
+    fn look_around(&mut self, view: &View, m: &Mat4, ground: Option<&Volume>) -> (Vec<Vec<Range<u32>>>, Option<Vec<Range<u32>>>) {
         let start = self.placed.len() as u32;
         let mut list = Vec::with_capacity(self.placed.len() * 2);
         let busy = self.busy();
@@ -2239,6 +2295,7 @@ impl Renderer {
         let seen = self.look(&Volume::new(&m.to_cols_array_2d(), view.eye, (0.0, pixel * 0.5), (0.0, off)), busy.then_some(&self.hidden), start, &mut list);
         let texels = self.options.quality.shadow_size();
         let shadows = self.shadows.iter().map(|s| if s.dirty { self.look(&s.volume(texels), None, start, &mut list) } else { vec![] }).collect();
+        let below = ground.map(|v| self.look(v, None, start, &mut list));
         self.seen = seen;
         self.figures_seen.clear();
         self.figures_seen.resize(self.meshes.len() - self.still_meshes, false);
@@ -2251,14 +2308,14 @@ impl Renderer {
         }
         self.fit_order(self.placed.len() + list.len());
         self.queue.write_buffer(&self.order, start as u64 * 4, bytemuck::cast_slice(&list));
-        shadows
+        (shadows, below)
     }
 
     /// How many triangles the camera looked at in the last picture, and with how many calls.
     pub fn drawn(&self) -> (u32, u32) {
         let all = self.batches.iter().filter(|b| self.seen.len() >= (b.group + 1) * LEVELS);
         all.flat_map(|b| b.levels.iter().zip(&self.seen[b.group * LEVELS..])).filter(|(r, s)| !r.is_empty() && !s.is_empty())
-            .fold((0, 0), |(t, c), (r, s)| (t + (r.len() / 3 * s.len()) as u32, c + 1))
+            .fold(self.meadow.as_ref().map_or((0, 0), Meadow::drawn), |(t, c), (r, s)| (t + (r.len() / 3 * s.len()) as u32, c + 1))
     }
 
     pub fn set_lights(&mut self, lights: &[LightItem]) {
@@ -2661,7 +2718,8 @@ impl Renderer {
                 if suns && i > 0 && i < SUN_MAPS { s.later |= stirs } else { s.dirty = stirs }
             }
         }
-        let seen = self.look_around(view, &steady);
+        let ground = self.plan_meadow(view, &steady);
+        let (seen, below) = self.look_around(view, &steady, ground.as_ref());
         let motion = self.targets.pre.as_ref().is_some_and(|p| p.motion.is_some());
         let bent: Vec<usize> = self.figures.as_mut().map_or(vec![], |f| f.draw(&self.queue, &mut encoder, motion, |i| self.rays.is_some() || self.figures_seen[i])).iter().map(|i| self.still_meshes + i).collect();
         if let Some(rays) = &mut self.rays {
@@ -2671,6 +2729,9 @@ impl Renderer {
             let maps: Vec<(usize, Volume)> = self.shadows.iter().enumerate().filter(|(i, s)| lit && *i != coarse && s.dirty).map(|(i, s)| (i, s.volume(texels))).collect();
             let volume = Volume::new(&steady.to_cols_array_2d(), view.eye, (0.0, 0.0), (0.0, 0.0));
             d.prepare(&self.device, &self.queue, view.eye, view.rot, time, |ball| volume.sees(ball), &maps.iter().map(|(i, v)| (*i, move |ball| v.sees(ball))).collect::<Vec<_>>());
+        }
+        if let (Some(m), Some(seen)) = (&self.meadow, &below) {
+            m.draw_map(&mut encoder, &self.frame_group, (GROUND_EYE as u64 * EYE_STRIDE) as u32, |pass, cover| Draws { seen, ..self.draws() }.draw_ground(pass, cover));
         }
         self.mark(&mut encoder, close, 9);
         self.draw_shadows(&mut encoder, &seen);
@@ -3011,6 +3072,10 @@ impl Renderer {
         // A style with lines of its own draws them around these too.
         if let Some(lines) = scene.lines.as_ref().filter(|_| self.look.outline == 0.0) {
             self.draws().draw_lines(&mut pass, lines);
+        }
+        if let Some(m) = &self.meadow {
+            m.draw(&mut pass, self.needs.variant.samples.max(1), self.needs.variant.shafts);
+            pass.set_bind_group(3, &self.no_skin.group, &[]);
         }
         pass.set_pipeline(&scene.sky);
         pass.draw(0..3, 0..1);
@@ -3427,6 +3492,7 @@ mod tests {
             ("scene with rays", "", super::RAY_SCENE),
             ("particles", common, include_str!("shaders/particles.wgsl")),
             ("drawn", common, include_str!("shaders/drawn.wgsl")),
+            ("meadow", "", super::MEADOW),
             ("effects", common, include_str!("shaders/effects.wgsl")),
             ("post", "", include_str!("shaders/post.wgsl")),
             ("upscale", "", include_str!("shaders/upscale.wgsl")),

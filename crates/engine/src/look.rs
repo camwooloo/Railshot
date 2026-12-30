@@ -171,6 +171,10 @@ settings! {
         haze: f32 = 0.0, (0.0, 5.0), "Far things fade into the horizon's colour. 1 is a clear day, 5 hides what is 200 metres away. Needs a sky";
         dust: f32 = 1.0, (0.0, 2.0), "Specks that drift through the light";
         wetness: f32 = 0.0, (0.0, 1.0), "Dark, shiny surfaces with puddles that mirror lights";
+        grass: f32 = 0.0, (0.0, 1.0), "Real blades of grass on everything made of the material grass, with wind, and bent by whoever walks through. 0 is none, 0.6 a meadow, 1 very thick. Paths and floors that lie on the ground stay free";
+        grass_height: f32 = 0.4, (0.05, 2.0), "Height of that grass in metres. 0.1 is a lawn, 0.4 a meadow, 0.9 tall wild grass";
+        grass_tip: Rgb = Rgb::hex(0xa9b84a), ANY, "Colour of the tips of the grass. The rest takes the colour of the ground. Gold gives dry, late summer grass";
+        flowers: f32 = 0.0, (0.0, 1.0), "Wild flowers in that grass";
         rain: f32 = 0.0, (0.0, 1.0), "Falling rain, with rings in puddles. Set wetness as well";
         snow: f32 = 0.0, (0.0, 1.0), "Falling snow that also lies on top of things";
         petals: f32 = 0.0, (0.0, 1.0), "Cherry blossom petals that tumble through the air. Not together with rain or snow";
