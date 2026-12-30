@@ -44,8 +44,6 @@ override CAPTURE: bool = false;
 /// The material comes from pictures, and parts of them may be cut away.
 override PICTURES: bool = false;
 override CUTOUT: bool = false;
-/// Drawn as in an anime, whatever the style.
-override TOON: bool = false;
 
 /// Where everything was in the frame before.
 @group(0) @binding(3) var<storage, read> before_now: array<Instance>;
@@ -502,8 +500,10 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
     return vec4(air(skin.line.rgb * light, k.world, view, dist, k.clip.xy), 1.0);
 }
 
+/// Drawn as in an anime, whatever the style. An entry of its own, because this much code slows down `fs` even when it is skipped.
+@fragment fn fs_toon(v: V, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> { return drawn_light(v, front); }
+
 @fragment fn fs(v: V, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    if (TOON) { return drawn_light(v, front); }
     let o = instances[v.inst];
     let mat_id = v.mat;
     var mat = frame.materials[mat_id];
