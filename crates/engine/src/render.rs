@@ -28,7 +28,7 @@ use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::sync::{Arc, mpsc};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use wgpu::util::DeviceExt;
 use winit::window::Window;
 
@@ -42,6 +42,8 @@ const SUN_MAPS: usize = 3;
 const SUN_EVERY: [f32; SUN_MAPS] = [0.0, 1.0 / 60.0, 1.0 / 30.0];
 /// Half the width in metres of the two sharper maps around the camera.
 const SUN_NEAR: [f32; 2] = [9.0, 36.0];
+/// How long the first picture of a scene may wait for bounced light.
+const LIGHT_WAIT: Duration = Duration::from_secs(1);
 /// Looking at one thing for a probe takes about as long as drawing this many triangles.
 const PROBE_LOOK: usize = 50;
 const BLOOM_LEVELS: usize = 5;
@@ -2542,9 +2544,15 @@ impl Renderer {
         self.draw_shadows(&mut encoder, &seen);
         self.mark(&mut encoder, close, 10);
         let mut waiting = VecDeque::new();
+        let begun = Instant::now();
         while self.surround.due() {
             self.renew_surround(&mut encoder, time);
             if !self.surround.at_once {
+                break;
+            }
+            // In a very large scene the rest comes while the game already runs, unless somebody needs a finished picture.
+            if !wait && begun.elapsed() > LIGHT_WAIT {
+                self.surround.at_once = false;
                 break;
             }
             // Each step uses the same buffers, so it has to be on its way before the next.
