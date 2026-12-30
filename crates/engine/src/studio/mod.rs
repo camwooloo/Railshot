@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn pieces_are_kept_in_files() {
-        let folder = std::env::temp_dir().join(format!("railshot-pieces-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("railshot-piece-files-{}", std::process::id()));
         let p = small(true);
         save(&folder, "tune", &p).unwrap();
         assert_eq!((own(&folder), load(&folder, "tune").unwrap()), (vec!["tune".to_string()], p));

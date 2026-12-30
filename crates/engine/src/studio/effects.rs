@@ -466,7 +466,7 @@ impl Reverb {
     }
     #[inline]
     pub fn next(&mut self, x: Pair) -> Pair {
-        if self.count % BLOCK == 0 {
+        if self.count.is_multiple_of(BLOCK) {
             // The walls move a tiny bit, which hides the ringing of a room made of numbers.
             self.turn = (self.turn + BLOCK as f32 / RATE * 0.43).fract();
             for (i, s) in self.sway.iter_mut().enumerate() {

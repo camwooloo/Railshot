@@ -38,6 +38,7 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
 | `kit.rs`, `kit/` | Building blocks and the walking figure, made in code. Never add weapons to them |
 | `starters.rs` | The starter games. A test plays each of them to the end |
 | `sound.rs`, `audio.rs` | How the built-in sounds are made, and playing them |
+| `studio/` | Music and sound effects: `piece.rs` the format, `voice.rs` and `drums.rs` instruments, `effects.rs`, `mix.rs`, `measure.rs`, `presets.rs`, `maker.rs` for games, `live.rs` for listening, `panel.rs` and `board.rs` the editor, `guide.rs` and `tools.rs` for AI tools |
 | `editor.rs` | The editor |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
@@ -68,6 +69,14 @@ it from its system tray icon. Never start it from the command line for your own 
 same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, jump and fall play by themselves.
 Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.
 Characters look towards +Z in their files. Changing faces (morph targets) are not supported yet.
+
+## Music and sound effects
+
+Read `sound_guide`, then use `write_sound`, `change_sound` and `check_sound`. A piece is `sounds/NAME.json`, and ready ones are in
+`crates/engine/src/studio/pieces/`. Scripts play them with `sound("NAME")` and `music("NAME")`, and a scene has a `music` setting.
+You can't hear the result: go by the measurements, and let the person listen (`export_sound` writes a wav file).
+Never play sound out loud while working. Pieces are worked out once, before or while a game runs, on other threads: never per frame.
+Only sounds that the engine makes itself belong in this repository, no recordings with an unclear licence.
 
 ## Rules for speed
 
