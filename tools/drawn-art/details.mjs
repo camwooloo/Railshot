@@ -9,19 +9,19 @@ const prof=s=>{for(let i=1;i<fold.length;i++)if(s<=fold[i][0]){const[a,p]=fold[i
 const line=(p,t)=>{const k=clamp(t)*(p.length-1),i=Math.min(Math.floor(k),p.length-2),u=k-i;return[mix(p[i][0],p[i+1][0],u),mix(p[i][1],p[i+1][1],u)]};
 // Cloth between two sides. It hangs in folds that overlap, each painted in several tones, with a torn hem that follows them
 export function drape({L,R,folds=9,colors,sag=30,wave=18,tears=6,deep=90,seed=3,N=110,ink='#2a1c2a',width=2,border,shadow=.35,fray=70}){
- const r=luck(seed),id='dr'+n++,b=[0];for(let i=0;i<folds;i++)b.push(b.at(-1)+r(.55,1.5));const all=b.at(-1);
- const B=b.map((x,i)=>({at:x/all,go:i&&i<folds?r(-.35,.35)/folds:0,gain:r(.78,1.08),bow:r(-1,1)*.12/folds,amp:r(.5,1.3)}));
+ const r=luck(seed),id='dr'+n++,b=[0];for(let i=0;i<folds;i++)b.push(b.at(-1)+!tears?r(.8,1.3):r()<.35?r(.25,.5):r(.8,2.3));const all=b.at(-1);
+ const B=b.map((x,i)=>({at:x/all,go:i&&i<folds?r(-.35,.35)/folds:0,gain:r(.7,1.1),from:!tears||r()<.5?0:r(.1,.5),bow:r(-1,1)*.12/folds,amp:r(.5,1.3)}));
  const edge=(k,v)=>B[k].at+B[k].go*v+B[k].bow*Math.sin(v*3.1);
  const where=(u,v)=>{let k=0;while(k<folds-1&&u>=edge(k+1,v))k++;return[k,clamp((u-edge(k,v))/(edge(k+1,v)-edge(k,v)))]};
  const low=u=>{const[k,s]=where(u,1);return sag*Math.sin(u*Math.PI)+wave*B[k].amp*(Math.sin((s-.12)*6.283)*.6+s*.5)};
  const at=(u,v,more=0)=>{const a=line(L,v),c=line(R,v);return[mix(a[0],c[0],u),mix(a[1],c[1],u)+low(u)*v**2.5+more]};
- const rips=[...Array(tears)].map(()=>({u:r(.04,.96),w:r(.007,.022),d:deep*r(.25,1),lean:r(-.5,.5)}));
+ const rips=[...Array(tears)].map(()=>({u:r(.1,.9),w:r(.007,.022),d:deep*r(.25,1),lean:r(-.5,.5)}));
  const torn=u=>{if(!tears)return(noise(u*20,1,seed)-.5)*3;let d=(noise(u*90,1,seed)-.5)*7+(noise(u*26,4,seed)-.5)*16;for(const t of rips){const q=1-Math.abs(u-t.u)/t.w;if(q>0)d-=t.d*q**.75}return d};
  const hem=[];for(let i=0;i<=420;i++)hem.push(at(i/420,1,torn(i/420)));
  const side=p=>[...Array(17)].map((_,i)=>p(i/16)),out='M'+[...side(v=>at(0,v)).slice(0,-1),...hem,...side(v=>at(1,1-v)).slice(1)].map(p=>f(p[0])+' '+f(p[1])).join('L')+'Z';
  let defs='',s='';
  for(let i=0;i<N;i++){const u=(i+.5)/N,y0=at(u,0)[1],y1=at(u,1)[1]+12;let stops='';
-  for(let j=0;j<=11;j++){const v=j/11,[k,q]=where(u,v);let t=mix(.6,prof(q)*B[k].gain,.92)+(noise(u*75,v*3,seed+3)-.5)*.2+(noise(u*22,v*1.6,seed+9)-.5)*.24-(1-ss(0,.2,v))*shadow;
+  for(let j=0;j<=11;j++){const v=j/11,[k,q]=where(u,v);let t=mix(.74,prof(q)*B[k].gain,.92*ss(B[k].from-.1,B[k].from+.25,v))+(noise(u*75,v*3,seed+3)-.5)*.2+(noise(u*22,v*1.6,seed+9)-.5)*.24-(1-ss(0,.2,v))*shadow;
    const z=clamp(t,0,.999)*4,g=Math.floor(z);t=mix((g+ss(.28,.72,z-g))/4,t,.3);stops+=`<stop offset="${f(v)}" stop-color="${css(ramp(colors,t))}"/>`}
   defs+=`<linearGradient id="${id}g${i}" gradientUnits="userSpaceOnUse" x1="0" y1="${f(y0)}" x2="0" y2="${f(y1)}">${stops}</linearGradient>`;
   const pts=[];for(let j=0;j<=10;j++)pts.push(at(i/N-.0006,j/10,j==10?14:0));for(let j=10;j>=0;j--)pts.push(at((i+1)/N+.0016,j/10,j==10?14:0));
@@ -34,7 +34,7 @@ export function drape({L,R,folds=9,colors,sag=30,wave=18,tears=6,deep=90,seed=3,
   if(border){const a=[],c=[];for(let j=0;j<=8;j++){const v=.55+j*.056;a.push(at(edge(k,v),v,2));c.unshift(at(mix(edge(k,v),edge(k+1,v),.2),v,2))}s+=P('M'+[...a,...c].map(p=>p.map(f).join(' ')).join('L')+'Z',css(ramp(colors,.02)),'opacity=".5"')}
   for(let i=0;i<3;i++){const a=r(0,.5);s+=run(mid(r(.22,.95)),a,a+r(.2,.5),r(.6,1.3),css(ramp(colors,r()<.6?.12:1)),`opacity="${f(r(.35,.75))}"`)}
   s+=run(mid(.68),r(.05,.3),r(.7,1),2.2,css(ramp(colors,1)),'opacity=".7"');
-  if(k)s+=run(v=>edge(k,v),r(.0,.16),r()<.75?1.03:r(.6,.85),width*1.25,ink)}
+  if(k)s+=run(v=>edge(k,v),Math.max(B[k].from,r(.0,.16)),r()<.75?1.03:r(.6,.85),width*1.25,ink)}
  let loose='';for(let i=0;i<fray;i++){const u=r(.01,.99),p=at(u,1,torn(u)-2),l=r(4,20),x=r(-6,6);loose+=`<path d="M${f(p[0])} ${f(p[1])}q${f(x)} ${f(l*.5)} ${f(x*.4)} ${f(l)}" stroke="${css(ramp(colors,r(.15,.8)))}" stroke-width="${f(r(.7,1.5))}" fill="none"/>`}
  return`<defs>${defs}<clipPath id="${id}"><path d="${out}"/></clipPath></defs>${loose}<g clip-path="url(#${id})">${s}</g><path d="${out}" fill="none" stroke="${ink}" stroke-width="${width}" stroke-linejoin="round"/>`}
 // Embroidery: lines, scrolls in pairs and small stones, all following the cloth

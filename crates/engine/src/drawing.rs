@@ -477,7 +477,8 @@ impl Making<'_> {
             for s in lock.strands(luck) {
                 let (base, seed) = (self.corners.len() as u32, luck.next(0.0, 1.0));
                 let long: f32 = s.points.windows(2).map(|p| p[0].distance(p[1])).sum();
-                let pieces = ((long / 11.0) as usize).clamp(6, PIECES);
+                // Broad locks need smooth curves. Grass and thin strands come in thousands and stay simple.
+                let pieces = if s.wedge > 0.0 { ((long / 11.0) as usize).clamp(14, PIECES) } else { ((long / 14.0) as usize).clamp(6, 24) };
                 for i in 0..=pieces {
                     let t = i as f32 / pieces as f32;
                     let (p, side) = (along(&s.points, t), aside(&s.points, t));

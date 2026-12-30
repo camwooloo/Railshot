@@ -27,6 +27,7 @@ node tree.mjs 12 1100 1200 pics/gold1.png tree gold && node tree.mjs 19 1000 110
 node ruins.mjs                                       # walls, gate, tower, column, floor, steps and cliffs
 node keep.mjs ../../models                           # puts them into models, with the citadel, clouds, straw, fire and banner
 FACE=calm node warden.mjs ../../models/warden        # the warden
+                                                        # visage.mjs draws her face from a few settings, details.mjs her folds, borders, chains and hands
 node keepscene.mjs && node keepscene.mjs red         # keep.json and keep-red.json, for change_scene
 ```
 
