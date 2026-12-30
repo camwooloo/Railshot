@@ -14,9 +14,9 @@ A game engine in Rust for all kinds of games, with its own renderer and visual e
   a detailed anime character itself, in 3D or drawn in 2D. No models from anywhere else needed.
 - 🎹 **A music and sound studio** _(in progress)_. Instruments, a pattern editor and a mixer for soundtracks and sound effects, right inside
   the engine. You can play it yourself, and so can your AI tool.
-- 🧪 **Many AI tests at once, out of your way** _(in progress)_. AI tools try out several things at the same time in the background, while you
-  keep using your PC. All you see is one tray icon, and a click on it shows what is happening. Working in the background
-  with a tray icon is already there. Several tests at once are on the way.
+- 🧪 **Many AI tests at once, out of your way**. AI tools try out several things at the same time in the background, while you
+  keep using your PC. All you see is one tray icon, and a click on it shows what is happening, live.
+  [How it works](#many-tests-at-once).
 
 ![A village square with a fountain, market stalls and a tower, in third person](docs/games/village-quest.jpg)
 
