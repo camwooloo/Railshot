@@ -915,7 +915,7 @@ impl Engine {
             "input_delay": self.renderer.delay(),
             "ray_tracing": if !self.renderer.can_trace() { "not possible here" } else if self.renderer.options.rays { "on" } else { "off" },
             "drawn_at": self.renderer.drawn_size(),
-            "gpu_ms": { "effects": g.effects, "scene": g.scene, "upscale": g.upscale, "bloom": g.bloom, "finish": g.finish, "total": g.effects + g.scene + g.upscale + g.bloom + g.finish },
+            "gpu_ms": { "effects": g.effects, "scene": g.scene, "upscale": g.upscale, "bloom": g.bloom, "finish": g.finish, "figures": g.figures, "shadows": g.shadows, "total": g.total() },
             "draw_calls": self.renderer.draw_calls,
             "triangles": self.renderer.triangles,
         })
