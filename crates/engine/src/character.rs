@@ -216,6 +216,12 @@ fn head(f: &Face, k: &Skin) -> String {
     o += &shape("M500 90H740V286L728 308L716 268L706 256L692 282L684 266L668 258L660 296L646 264L628 250L612 280L604 258L584 262L570 312L556 292L552 340C560 366 580 388 604 408L560 430L490 400Z", shade, "opacity=\".72\"");
     o += &shape("M500 90H740V262L716 250L690 246L664 244L630 238L600 246L574 262L556 300L548 330L500 330Z", deep, "opacity=\".32\"");
     o += &shape(format!("M560 366C586 394 612 412 636 {}L620 {}L540 390Z", chin - 3.0, chin + 8.0), shade, "opacity=\".55\" filter=\"url(#cb3)\"");
+    // Where the light ends skin glows warm, and some light comes back from below into the shade.
+    o += &brush(&[[553.0, 338.0, 0.0], [562.0, 364.0, 3.2], [590.0, 392.0, 3.8], [634.0, chin - 4.0, 0.0]], blush, "opacity=\".42\" filter=\"url(#cb3)\"");
+    o += &brush(&[[584.0, 262.0, 0.0], [606.0, 258.0, 2.4], [630.0, 251.0, 2.8], [650.0, 264.0, 2.4], [672.0, 259.0, 2.4], [706.0, 257.0, 0.0]], blush, "opacity=\".5\"");
+    o += &brush(&[[572.0, 382.0, 0.0], [598.0, 405.0, 3.4], [626.0, chin - 2.0, 0.0]], "#c8b4e0", "opacity=\".5\"");
+    o += &oval(612.0, 334.0, 17.0, 5.0, "#fffaf2", "opacity=\".5\" filter=\"url(#cb3)\"");
+    o += &shape("M662 292C668 308 674 326 680 340L672 344C664 330 656 312 652 296Z", shade, "opacity=\".32\" filter=\"url(#cb3)\"");
     o += &shape(format!("M664 {}C684 396 700 372 710 340L724 350L690 {chin}Z", chin - 10.0), lit, "opacity=\".6\"");
     o += "</g>";
     o + &brush(&[[719.0, 222.0, 0.8], [713.0, 264.0, 1.8], [715.0, 306.0, 2.0], [707.0 + jaw, 350.0, 2.0], [690.0 + jaw, 382.0, 2.0], [658.0 + broad * 0.5, chin - 4.0, 2.6], [645.0, chin, 2.6], [633.0 - broad * 0.5, chin - 5.0, 2.4], [602.0 - broad * 0.3, 404.0, 2.0], [568.0 - jaw, 370.0, 1.8], [550.0, 336.0, 0.6]], LINE, "")
@@ -277,6 +283,9 @@ fn features(f: &Face, k: &Skin, brow: Rgb) -> String {
     t += &brush(&[mouth(643.0, 384.0, 0.0), mouth(650.0, 385.2, 1.9), mouth(658.0, 384.2, 1.4), mouth(666.0, 385.0, 1.8), mouth(672.0, 383.4, 0.0)], LINE, "");
     t += &brush(&[mouth(651.0, 394.0, 0.0), mouth(658.0, 395.4, 2.0), mouth(664.0, 394.0, 0.0)], k.shade, "");
     t += &brush(&[mouth(653.0, 389.6, 0.0), mouth(658.0, 390.4, 1.8), mouth(663.0, 389.4, 0.0)], k.blush, "opacity=\".6\"");
+    t += &shape(format!("M{} 385.4C{} 383 {} 386 {} 384.4L{} 391C{} 393.4 {} 393 {} 390.4Z", mouth(647.0, 0.0, 0.0)[0], mouth(652.0, 0.0, 0.0)[0], mouth(662.0, 0.0, 0.0)[0], mouth(669.0, 0.0, 0.0)[0], mouth(664.0, 0.0, 0.0)[0], mouth(660.0, 0.0, 0.0)[0], mouth(655.0, 0.0, 0.0)[0], mouth(651.0, 0.0, 0.0)[0]), k.blush, "opacity=\".34\"");
+    t += &brush(&[mouth(656.0, 388.6, 0.0), mouth(659.0, 389.0, 1.3), mouth(662.0, 388.4, 0.0)], "#fff6f0", "opacity=\".85\"");
+    t += &oval(nose(681.0, 345.0, 0.0)[0], nose(681.0, 345.0, 0.0)[1], 1.5, 1.9, "#fffaf4", "opacity=\".9\"");
     for [x, y] in [[586.0, 340.0], [593.0, 342.0], [600.0, 343.0], [607.0, 342.0], [688.0, 342.0], [694.0, 341.0], [700.0, 339.0]] {
         t += &brush(&[[x + 2.0, y - 4.0, 0.0], [x, y, 1.0], [x - 2.0, y + 4.0, 0.0]], k.blush, "opacity=\".6\"");
     }
@@ -457,7 +466,7 @@ impl Character {
         parts.push(back.part("head", -12.0));
         parts.extend(tails(&self.hair, true).map(|l| l.part("neck", 0.0)));
         if full {
-            parts.extend([on("far vambrace", "far forearm"), limb("far pauldron", "far arm", "far forearm")]);
+            parts.extend([on("far vambrace", "far forearm"), limb("far great pauldron", "far arm", "far forearm")]);
         } else {
             parts.extend([on("far forearm", "far forearm"), limb("far arm", "far arm", "far forearm")]);
         }
@@ -475,7 +484,12 @@ impl Character {
         parts.push(hung("skirt far", "hips", "far thigh", 420.0, 0.55, [760.0, 1080.0, 0.7]));
         parts.extend([on("neck", "neck"), json!({ "picture": "torso", "bone": "chest", "next": "hips", "soft": 90 })]);
         parts.push(hung("skirt near", "hips", "near thigh", 420.0, 0.55, [760.0, 1160.0, 0.8]));
-        if light {
+        if full {
+            for (name, thigh) in [("far faulds", "far thigh"), ("near faulds", "near thigh")] {
+                parts.push(json!({ "picture": name, "bone": "hips", "next": thigh, "soft": 300, "follow": 0.5 }));
+            }
+            parts.push(json!({ "picture": "breastplate", "bone": "chest", "next": "hips", "soft": 90 }));
+        } else if light {
             parts.push(json!({ "picture": "tasset", "bone": "hips", "next": "near thigh", "soft": 260, "follow": 0.45 }));
         }
         parts.extend([on("belt", "hips"), on("collar", "neck"), on("head", "head")]);
@@ -495,7 +509,7 @@ impl Character {
         }
         parts.extend(low);
         if light {
-            parts.extend([on("near vambrace", "near forearm"), limb("near pauldron", "near arm", "near forearm")]);
+            parts.extend([on("near vambrace", "near forearm"), limb(if full { "near great pauldron" } else { "near pauldron" }, "near arm", "near forearm")]);
         } else {
             parts.extend([on("near forearm", "near forearm"), limb("near arm", "near arm", "near forearm")]);
         }

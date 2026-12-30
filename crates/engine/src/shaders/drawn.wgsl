@@ -97,6 +97,13 @@ fn hair(d: D, step: f32) -> vec4<f32> {
     c = mix(c, mix(tip, mid, 0.25), smoothstep(0.72, 1.0, t));
     // One side of each lock lies in the shade.
     c = mix(c, dark, smoothstep(0.4, 0.48, u) * select(0.55, 0.25, fine));
+    if (half_width > 4.0) {
+        // Each lock has a slightly different colour. The shade gets a cool light back near its edge, and a softer second ring lies lower down.
+        c = mix(c, mix(tip, light, seed), 0.14 * (1.0 - t * 0.5));
+        c += vec3(0.05, 0.07, 0.13) * smoothstep(0.62, 0.86, u) * (0.35 + 0.65 * tone);
+        let low = (t - h - 0.3 - 0.05 * sin(seed * 40.0)) * 11.0;
+        c = mix(c, light, 0.42 * exp(-low * low) * (1.0 - smoothstep(0.0, 0.45, abs(u + 0.15))));
+    }
 
     if (half_width > 7.0) {
         // Broad locks are made of smaller ones, each with a side in the shade, a bright back and a thin line between them.
