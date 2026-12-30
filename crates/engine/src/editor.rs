@@ -1091,6 +1091,7 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
         share(ui, "Pointed chin", &mut c.face.chin);
         share(ui, "Nose", &mut c.face.nose);
         share(ui, "Mouth", &mut c.face.mouth);
+        share(ui, "Build", &mut c.build);
         ui.label("Height");
         ui.add(egui::DragValue::new(&mut c.height).speed(0.01).range(0.3..=10.0).max_decimals(2).suffix(" m"));
         ui.end_row();
@@ -1120,6 +1121,13 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
         ui.end_row();
     });
     group(ui, "Clothes", true, &mut |ui| {
+        ui.label("Cut");
+        ui.horizontal(|ui| {
+            for (s, name) in [(character::Cut::Skirts, "Skirts"), (character::Cut::Coat, "Long coat"), (character::Cut::Robe, "Robe")] {
+                ui.selectable_value(&mut c.outfit.cut, s, name);
+            }
+        });
+        ui.end_row();
         color(ui, "Coat", &mut c.outfit.main);
         color(ui, "Skirt", &mut c.outfit.second);
         color(ui, "Ornament", &mut c.outfit.accent);

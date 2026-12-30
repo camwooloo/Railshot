@@ -43,6 +43,10 @@ pub struct Look {
     pub cape: bool,
     /// 0 none, 1 a crown of thorns, 2 one that is also a mask over her left eye.
     pub crown: u8,
+    /// 0 torn skirts, 1 a long coat that is open in front, 2 a closed robe.
+    pub cut: u8,
+    /// 0 slim, 1 broad.
+    pub build: f32,
     /// Three feathers and a stone in her hair.
     pub pin: bool,
     pub torn: f32,
@@ -55,7 +59,7 @@ pub struct Look {
 
 pub const PLAIN: Look = Look {
     hair: 0xc4c2d0, tips: 0xe0703c, style: 0, skin: 0xfbe2d4, eyes: [0x6e2408, 0xe07a1e, 0xffd27a], lash: 0x2a1c22, coat: 0x34323e, hem: 0xded5c8, trim: 0xb98d50, lining: 0x4a1a22, scarf: 0xa3262c, legs: 0x2c2a34, boots: 0x3a2c2a,
-    lines: None, length: 0.5, fringe: 0.5, face: [0.5; 4], eye: [0.5; 4], cowl: true, cape: true, crown: 0, pin: false, torn: 0.5, armour: 1, metal: 0x686672, inlay: 0xb98d50, height: 1.75,
+    lines: None, length: 0.5, fringe: 0.5, face: [0.5; 4], eye: [0.5; 4], cowl: true, cape: true, crown: 0, cut: 0, build: 0.5, pin: false, torn: 0.5, armour: 1, metal: 0x686672, inlay: 0xb98d50, height: 1.75,
 };
 const LOOKS: [Look; 4] = [
     Look { hair: 0xc4c2d0, tips: 0xe0703c, style: 0, skin: 0xfbe2d4, eyes: [0x6e2408, 0xe07a1e, 0xffd27a], lash: 0x2a1c22, coat: 0x34323e, hem: 0xded5c8, trim: 0xb98d50, inlay: 0xb98d50, lining: 0x4a1a22, scarf: 0xa3262c, legs: 0x2c2a34, boots: 0x3a2c2a, ..PLAIN },
@@ -281,6 +285,8 @@ pub fn character(c: &Character) -> Result<Model, String> {
         cowl: c.scarf().is_some(),
         cape: c.outfit.cape,
         crown: c.outfit.crown as u8,
+        cut: c.outfit.cut as u8,
+        build: c.build,
         torn: c.outfit.torn,
         legs: number(towards(main, [0.0; 3], 0.16)),
         armour: c.armour.amount as u8,
@@ -323,7 +329,7 @@ pub fn make(look: &Look) -> Result<Model, String> {
     let recipes = surfaces.iter().map(|s| Recipe { name: s.info.about.clone(), ..Default::default() }).collect();
     // Objects keep the size of the model they show. So it follows the height alone, never the hair or the clothes:
     // a strip without any area reaches from corner to corner of a box that holds every character.
-    let (low, high) = (vec3(-0.49, 0.0, -0.44), vec3(0.49, 1.965, 0.29));
+    let (low, high) = (vec3(-0.54, 0.0, -0.52), vec3(0.54, 1.965, 0.30));
     debug_assert!(d.pieces.iter().flat_map(|p| &p.pos).all(|p| p.cmpge(low - 0.001).all() && p.cmple(high + 0.001).all()), "a character is larger than its box");
     let hips = d.find("Hips");
     d.net(SKIN, 1, 1, false, |i, _| Knot { at: if i == 0 { low } else { high }, uv: Vec2::splat(0.5), who: vec![(hips, 1.0)] }, |_, _| Vec3::Y);
@@ -893,20 +899,29 @@ fn hole(u: f32, t: f32, seed: i32) -> bool {
     })
 }
 
-/// The torn overskirt: short in front on her left, long on her right and behind.
+/// What hangs from the belt: the torn overskirt, short in front on her left and long on her right and behind, a long coat, or a robe.
 fn skirt(d: &mut Doll, hips: u16, look: &Look) {
-    const OPEN: f32 = 0.24;
+    // How far it is open in front. A robe laps over there.
+    let open = [0.24, 0.30, -0.10][look.cut as usize];
     let chains = 9;
-    let size = |t: f32| vec2(0.110 + 0.165 * t.powf(0.85), 0.088 + 0.170 * t.powf(0.85));
-    let low = |a: f32| 0.56 - 0.13 * (0.5 - 0.5 * a.cos()) + 0.09 * a.sin();
+    let wide = [vec2(1.0, 1.0), vec2(1.12, 1.08), vec2(1.42, 1.12)][look.cut as usize];
+    // A robe widens early, so that the knees have room in it.
+    let early = if look.cut == 2 { 0.50 } else { 0.85 };
+    let size = |t: f32| vec2(0.110 + 0.165 * wide.x * t.powf(early), 0.088 + 0.170 * wide.y * t.powf(0.85));
+    let low = |a: f32| match look.cut {
+        0 => 0.56 - 0.13 * (0.5 - 0.5 * a.cos()) + 0.09 * a.sin(),
+        1 => 0.30 - 0.07 * (0.5 - 0.5 * a.cos()),
+        _ => 0.115 - 0.015 * (0.5 - 0.5 * a.cos()),
+    };
+    let long_one = look.cut > 0;
     let line = |a: f32, t: f32| {
         let s = size(t);
         vec3(a.sin() * s.x, 1.050 + (low(a) - 1.050) * t, a.cos() * s.y - 0.02 * t)
     };
-    let turn = |k: usize| OPEN + 0.12 + (TAU - 2.0 * OPEN - 0.24) * k as f32 / (chains - 1) as f32;
+    let turn = |k: usize| open + 0.12 + (TAU - 2.0 * open - 0.24) * k as f32 / (chains - 1) as f32;
     let all: Vec<Vec<u16>> = (0..chains).map(|k| {
         let points: Vec<Vec3> = [0.10, 0.40, 0.70, 1.0].map(|t| line(turn(k), t)).to_vec();
-        d.chain(&format!("Coat{k}_"), hips, &points, [50.0, 5.0, 1.5, 1.2, 0.018])
+        d.chain(&format!("Coat{k}_"), hips, &points, if look.cut == 2 { [20.0, 5.0, 1.2, 1.0, 0.050] } else { [50.0, 5.0, 1.5, 1.2, 0.018] })
     }).collect();
     let who = |a: f32, t: f32| -> Weights {
         let k = ((a - turn(0)) / (turn(1) - turn(0))).clamp(0.0, chains as f32 - 1.001);
@@ -929,12 +944,12 @@ fn skirt(d: &mut Doll, hips: u16, look: &Look) {
     };
     let (nu, nv) = (168, 16);
     // Two layers: a pale one over a longer dark one.
-    for (surface, inside, seed, long, from) in [(COAT, 0.0, 3, 1.0, 0.0), (SCARF, 0.007, 8, 1.10, 0.0)] {
+    for (surface, inside, seed, long, from) in [(COAT, 0.0, 3, 1.0, 0.0), (SCARF, 0.007, 8, if long_one { 1.0 } else { 1.10 }, 0.0)] {
         for back in [false, true] {
             let place = |i: usize, j: usize| {
                 let u = i as f32 / nu as f32;
                 let u = if back { 1.0 - u } else { u };
-                let reach = long * (1.0 - 0.60 * look.torn * (1.0 - torn(u * 21.0, seed)));
+                let reach = long * (1.0 - if long_one { 0.34 } else { 0.60 } * look.torn * (1.0 - torn(u * 21.0, seed)));
                 (u, from + (reach - from) * j as f32 / nv as f32)
             };
             let which = |i: usize, j: usize| {
@@ -943,9 +958,12 @@ fn skirt(d: &mut Doll, hips: u16, look: &Look) {
             };
             d.net_of(which, nu, nv, false, |i, j| {
                 let (u, t) = place(i, j);
-                let a = OPEN * (1.0 - 0.35 * (1.0 - t)) + (TAU - 2.0 * OPEN * (1.0 - 0.35 * (1.0 - t))) * u;
+                let gap = open * (1.0 - 0.35 * (1.0 - t));
+                let a = gap + (TAU - 2.0 * gap) * u;
+                // The side that lies on top where a robe laps over.
+                let lap = if look.cut == 2 { 0.008 * smooth(0.06, 0.0, u) } else { 0.0 };
                 let fold = skirt_fold(u, t.min(1.0)) * 0.032 * smooth(0.0, 0.7, t);
-                let at = line(a, t) + vec3(a.sin(), 0.12, a.cos()) * (fold - inside - if back { 0.0030 } else { 0.0 });
+                let at = line(a, t) + vec3(a.sin(), 0.12, a.cos()) * (fold + lap - inside - if back { 0.0030 } else { 0.0 });
                 Knot { at, uv: if surface == COAT && !back { vec2(u, 0.501 + 0.498 * t.min(1.0)) } else { vec2(u * 3.0, t * 0.7) }, who: who(a, t.min(1.0)) }
             }, |n, _| n);
         }
@@ -1204,7 +1222,7 @@ fn cape(d: &mut Doll, look: &Look, chest: u16) {
         let top = vec3(a.sin() * 0.150, 1.338 - 0.030 * (a.sin()).max(0.0), a.cos() * 0.088 - 0.010);
         let over = smooth(0.0, 0.16, t);
         let long = 0.44 + 0.62 * smooth(0.0, 0.75, u);
-        let spread = vec3(a.sin() * (0.055 * over + 0.070 * t + 0.115 * t * t), -long * t, a.cos() * (0.040 * over + 0.05 * t) - 0.235 * t * t * smooth(0.1, 0.8, u));
+        let spread = vec3(a.sin() * (0.055 * over + 0.070 * t + 0.115 * t * t), -long * t, a.cos() * (0.040 * over + 0.05 * t) - (0.235 * t * t + 0.045 * smooth(0.25, 0.6, t)) * smooth(0.1, 0.8, u));
         // It lies over the round of the shoulder before it falls.
         let round = (-((t - 0.09) / 0.09).powi(2)).exp() * a.sin().max(0.0).powi(2);
         top + spread + Vec3::X * 0.030 * over * (1.0 - u) + vec3(0.034, 0.056, 0.0) * round
@@ -1405,6 +1423,7 @@ fn stretch(d: &mut Doll, look: &Look) {
         }
     }
     const LEGS: f32 = 1.135;
+    let build = look.build - 0.5;
     let grown = (0.93 - 0.10) * (LEGS - 1.0);
     let tall = |y: f32| if y < 0.10 { y } else if y < 0.93 { 0.10 + (y - 0.10) * LEGS } else { y + grown };
     let small = |mut p: Vec3| {
@@ -1413,10 +1432,14 @@ fn stretch(d: &mut Doll, look: &Look) {
         if p.y > BROW { p.y = BROW + (p.y - BROW) * 0.80; }
         let k = 1.0 - 0.09 * smooth(1.30, 1.41, p.y);
         let across = k * (1.0 + wide * 0.17 * smooth(1.39, 1.45, p.y));
+        // Broad shoulders and a strong chest, or slim ones.
+        let body = smooth(1.42, 1.33, p.y) * build;
+        let across = across * (1.0 + body * (0.10 + 0.24 * smooth(0.98, 1.26, p.y)));
+        let k = k * (1.0 + body * 0.22);
         vec3(p.x * across, if p.y > 1.40 { 1.40 + (p.y - 1.40) * 0.91 } else { p.y }, -0.01 + (p.z + 0.01) * k)
     };
     let is_arm: Vec<bool> = d.bones.iter().map(|b| ["UpperArm", "LowerArm", "Hand", "Fingers"].iter().any(|n| b.0.ends_with(n))).collect();
-    let new = |p: Vec3, arm: f32| { let q = small(p); vec3(q.x, tall(q.y) * (1.0 - arm) + (q.y + grown) * arm, q.z) };
+    let new = |p: Vec3, arm: f32| { let q = small(p); vec3(q.x * (1.0 - arm) + (p.x + p.x.signum() * 0.16 * 0.34 * build) * arm, tall(q.y) * (1.0 - arm) + (q.y + grown) * arm, q.z) };
     for piece in &mut d.pieces {
         for (p, s) in piece.pos.iter_mut().zip(&piece.shares) {
             let arm: f32 = s.joints.iter().zip(&s.parts).filter(|(b, _)| is_arm[**b as usize]).map(|(_, w)| *w as f32 / 255.0).sum();
