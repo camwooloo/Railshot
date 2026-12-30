@@ -156,7 +156,7 @@ fn eye(e: &Eyes, k: &Skin, look: &str, far: bool, cx: f32, cy: f32, w: f32) -> S
 /// `out` is 1 for the near eye, whose outer corner lies left, and -1 for the far one. Long and narrow, under one heavy, dark lid.
 fn open_eye(e: &Eyes, id: &str, cx: f32, cy: f32, w: f32, out: f32) -> String {
     let near = out > 0.0;
-    let h = w * if near { 1.0 } else { 1.5 } * mix(0.24, 0.56, e.open) * 0.5;
+    let h = w * if near { 1.0 } else { 1.5 } * mix(0.22, 0.52, e.open) * 0.5;
     let tilt = 0.24 + (e.tilt - 0.5) * 0.7;
     let x = |u: f32| cx + u * w / 2.0 * out;
     let y = |v: f32, u: f32| cy + v * h + u * tilt * h * 1.6;
@@ -182,12 +182,12 @@ fn open_eye(e: &Eyes, id: &str, cx: f32, cy: f32, w: f32, out: f32) -> String {
     s += "</g>";
     // The upper lid is one heavy stroke, thin at the nose, that runs out into a long point.
     let l = mix(0.5, 1.5, e.lashes);
-    s += &brush(&[[x(1.05), y(0.6, 1.0), 0.0], [x(0.94), y(0.02, 0.96), w * 0.03], [x(0.6), y(-0.82, 0.6), w * 0.052], [x(0.1), y(-1.08, 0.1), w * 0.076], [x(-0.42), y(-1.0, -0.42), w * 0.098], [x(-0.84), y(-0.54, -0.84), w * 0.125], [x(-1.12), y(-0.24, -1.0), w * 0.09], [x(-1.24 - 0.26 * l), y(-0.36, -1.2), 0.0]], lash, "");
+    s += &brush(&[[x(1.05), y(0.6, 1.0), 0.0], [x(0.94), y(0.02, 0.96), w * 0.03], [x(0.6), y(-0.82, 0.6), w * 0.052], [x(0.1), y(-1.08, 0.1), w * 0.076], [x(-0.42), y(-1.0, -0.42), w * 0.104], [x(-0.84), y(-0.5, -0.84), w * 0.15], [x(-1.1), y(-0.12, -1.0), w * 0.125], [x(-1.26 - 0.26 * l), y(-0.34, -1.2), 0.0]], lash, "");
     for [u, v, p, q, b] in [[-0.9, -0.42, -1.2, -0.86, 0.05], [-0.62, -0.82, -0.84, -1.34, 0.04]] {
         let (p, q) = (u + (p - u) * l, v + (q - v) * l);
         s += &brush(&[[x(u), y(v, u), w * b], [x((u + p) / 2.0), y((v + q) / 2.0 + 0.06, u), w * b * 0.6], [x(p), y(q, u), 0.0]], lash, "");
     }
-    s += &brush(&[[x(-1.06), y(-0.02, -1.0), w * 0.02], [x(-0.92), y(0.38, -0.92), w * 0.03], [x(-0.7), y(0.8, -0.7), 0.0]], lash, "");
+    s += &brush(&[[x(-1.06), y(-0.02, -1.0), w * 0.05], [x(-0.92), y(0.42, -0.92), w * 0.05], [x(-0.62), y(0.88, -0.62), 0.0]], lash, "");
     s += &brush(&[[x(-0.3), y(0.98, -0.3), 0.0], [x(0.1), y(1.02, 0.1), 0.9], [x(0.5), y(0.98, 0.5), 0.0]], LINE, "opacity=\".5\"");
     s + &brush(&[[x(-1.0), y(-1.0, -1.0), 0.0], [x(-0.45), y(-1.62, -0.45), 1.3], [x(0.1), y(-1.74, 0.1), 1.3], [x(0.7), y(-1.36, 0.7), 0.0]], LINE, "opacity=\".8\"")
 }

@@ -96,11 +96,14 @@ fn hair(d: D, step: f32, along: f32) -> vec4<f32> {
     let root = 1.0 - smoothstep(0.0, max(h * 0.8, 0.04), t);
     var c = mix(mid, mix(mid, light, 0.5), smoothstep(0.55, -0.6, u) * (1.0 - t * 0.6));
     c = mix(c, tip, smoothstep(0.45, 1.0, t) * 0.75);
-    c = mix(c, mix(dark, mid, 0.5), root * 0.6);
+    c = mix(c, mix(dark, mid, 0.5), root * select(0.6, 0.12, broad));
     let shade = mix(mix(dark, tip, 0.2), mid, 0.42);
     // One side lies in the shade, with a hard edge that wanders along the lock.
     let side = 0.52 + 0.2 * sin(t * 6.0 + seed * 40.0) - 0.22 * t;
     var dim = smoothstep(side - soft, side + soft, u) * select(0.8, 0.4, fine);
+    // Broad locks grow out of one calm mass: shade and lines only begin further down.
+    let parted = select(1.0, smoothstep(0.08, 0.5, t), broad);
+    dim *= parted;
     if (broad) {
         // Broad locks are made of smaller ones, which part towards the tip. Each throws a shade on the next one.
         let parts = clamp(half_width * 0.055, 1.0, 3.0);
@@ -112,7 +115,7 @@ fn hair(d: D, step: f32, along: f32) -> vec4<f32> {
         let grow = saturate((t - begin) / 0.5);
         let near = 1.0 - smoothstep(0.2, 0.5, blur);
         let thrown = 0.34 * sqrt(grow);
-        dim = max(dim, (1.0 - smoothstep(thrown - blur, thrown + blur, e)) * step_up(grow) * 0.42 * near);
+        dim = max(dim, (1.0 - smoothstep(thrown - blur, thrown + blur, e)) * step_up(grow) * 0.42 * near * parted);
         c = mix(c, shade, dim);
         let gap = 0.02 * sin(min(grow, 1.0) * 2.6) + 0.006 * grow;
         c = mix(c, mix(ink, dark, 0.45), saturate((gap - min(e, 1.0 - e)) / blur + 0.5) * step_up(gap) * 0.85 * near * min(1.0, gap * 2.0 / blur));
@@ -139,7 +142,7 @@ fn hair(d: D, step: f32, along: f32) -> vec4<f32> {
     let line = select(min(1.0, 0.3 + wide * 0.12), 0.5, fine);
     // A line thinner than a pixel only counts for the part of it that it covers.
     let edge = saturate((abs(v) - (wide - line)) / step + 0.5) * min(1.0, 1.6 * line / step);
-    c = mix(c, select(ink, mix(ink, mid, 0.35), fine), edge * select(1.0, 0.75, fine));
+    c = mix(c, select(ink, mix(ink, mid, 0.35), fine), edge * select(mix(0.3, 1.0, parted), 0.75, fine) * select(1.0, 0.6, !broad && !fine));
     return vec4(c * c * cover, cover);
 }
 /// How much light arrives through one shadow map. Soft by a few reads around it.

@@ -6,13 +6,13 @@
 import fs from 'fs';import zlib from 'zlib';import path from 'path';
 import {brush} from './face.mjs';import {luck} from './paint.mjs';import {bones,animations} from './moves.mjs';
 const r=luck(29),f=n=>(+n).toFixed(1);let ids=0,defs='';
-const INK='#1d141f',P=(d,c,x='')=>`<path d="${d}" fill="${c}" ${x}/>`,B=(p,c=INK,x='')=>brush(p,c,x);
+const INK='#2b1e28',P=(d,c,x='')=>`<path d="${d}" fill="${c}" ${x}/>`,B=(p,c=INK,x='')=>brush(p,c,x);
 const lin=(x1,y1,x2,y2,...s)=>{const id='w'+ids++;defs+=`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${s.map(([o,c,a=1])=>`<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</linearGradient>`;return`url(#${id})`};
 const curve=(p,n=12)=>{const o=[];for(let i=0;i<=n;i++){const u=i/n*(p.length-1),k=Math.min(Math.floor(u),p.length-2),v=u-k,g=j=>p[Math.max(0,Math.min(p.length-1,j))];o.push([0,1].map(j=>{const[a,b,c,d]=[g(k-1)[j],g(k)[j],g(k+1)[j],g(k+2)[j]];return .5*(2*b+(c-a)*v+(2*a-5*b+4*c-d)*v*v+(3*b-a-3*c+d)*v*v*v)}))}return o};
 const poly=q=>'M'+q.map(p=>f(p[0])+' '+f(p[1])).join('L')+'Z';
 // one inked shape: flat colour, shade with hard edges, light, details, and the line around it
 const cel=(d,base,o={})=>{const id='c'+ids++;defs+=`<clipPath id="${id}"><path d="${d}"/></clipPath>`;
- return P(d,base)+`<g clip-path="url(#${id})">${(o.sh??[]).map(q=>P(q,o.shade)).join('')}${(o.dp??[]).map(q=>P(q,o.deep)).join('')}${(o.hi??[]).map(q=>P(q,o.light)).join('')}${o.in??''}</g><path d="${d}" fill="none" stroke="${o.ink??INK}" stroke-width="${o.w??2.6}" stroke-linejoin="round"/>${o.on??''}`};
+ return P(d,base)+`<g clip-path="url(#${id})">${(o.sh??[]).map(q=>P(q,o.shade)).join('')}${(o.dp??[]).map(q=>P(q,o.deep)).join('')}${(o.hi??[]).map(q=>P(q,o.light)).join('')}${o.in??''}</g><path d="${d}" fill="none" stroke="${o.ink??INK}" stroke-width="${o.w??1.9}" stroke-linejoin="round"/>${o.on??''}`};
 const tones=(k,b=700)=>({shade:`@${k}${b-190}`,deep:`@${k}${b-330}`,light:`@${k}${Math.min(b+140,960)}`});
 const move=(dx,s)=>`<g transform="translate(${dx} 0)">${s}</g>`,slim=(x,k,s)=>`<g transform="translate(${f(x*(1-k))} 0) scale(${k} 1)">${s}</g>`;
 const dim=s=>`<g filter="url(#dim)">${s}</g>`;
@@ -30,7 +30,7 @@ const plate=(d,x0,x1,y0,y1,o={})=>{const X=u=>x0+(x1-x0)*u,j=()=>r(-.018,.018);
  for(let i=0;i<9;i++){const x=r(x0,x1),y=r(y0,y1),w=r(5,16),h=r(4,12);s+=P(poly([...Array(7)].map((_,k)=>{const a=k/7*6.28,q=r(.55,1.1);return[x+Math.cos(a)*w*q,y+Math.sin(a)*h*q]})),r()<.5?'@e420':'@e780','opacity=".22"')}
  s+=P(`M${x0-20} ${y0-20}H${x1+20}V${y0+(y1-y0)*(o.top??.1)}Q${X(.5)} ${y0+(y1-y0)*((o.top??.1)+.14)} ${x0-20} ${y0+(y1-y0)*(o.top??.1)}Z`,'@e250',o.under?'opacity=".75"':'opacity="0"');
  for(let i=0;i<(o.worn??15);i++){const x=r(x0,x1),y=r(y0,y1),l=r(4,13);s+=B([[x,y,0],[x+l/2,y+r(-2,2),r(.6,1.3)],[x+l,y+r(-4,4),0]],r()<.6?'@e950':'@e150','opacity=".8"')}
- return cel(d,'@e640',{w:2.8,in:s+(o.in??''),on:(o.edge?trim(o.edge,o.edgew??4.4):'')+(o.on??'')})};
+ return cel(d,'@e640',{w:2.1,in:s+(o.in??''),on:(o.edge?trim(o.edge,o.edgew??4.4):'')+(o.on??'')})};
 // cut into the metal: two curls and a leaf, dark with a bright lower edge
 const engrave=(x,y,k=1,a=0)=>{const one=(c,w,d)=>`<g transform="translate(${x+d} ${y+d}) rotate(${a}) scale(${k})" fill="none" stroke="${c}" stroke-width="${w/k}" stroke-linecap="round">${[1,-1].map(m=>`<path transform="scale(${m} 1)" d="M0 16C10 14 20 6 19 -4C18 -12 8 -13 6 -6C5 -1 10 2 13 -1M4 14C14 20 26 18 32 8C34 2 28 -2 25 3M0 -8C6 -16 5 -24 0 -30"/>`).join('')}</g>`;return one('@e950',1.5,1.3)+one('@e200',1.9,0)};
 const ridge=p=>B(p.map(([x,y,w=2.4])=>[x,y,w]),'@e150')+B(p.map(([x,y])=>[x+2.6,y+1.4,1.3]),'@e950');
