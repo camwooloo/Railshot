@@ -584,8 +584,11 @@ fn near_occlusion(pixel: vec2<f32>, dist: f32) -> f32 {
 /// The light shafts are a quarter of the size, so take only the samples that end at the same distance.
 /// Otherwise edges in front of bright mist look like stairs.
 fn shafts_at(pixel: vec2<f32>, z: f32) -> vec4<f32> {
+    let uv = pixel * frame.screen.zw;
+    // Nearly everywhere nothing ends nearby, and the card can mix them by itself.
+    if (all(textureGather(3, shafts_tex, soft, uv) >= vec4(0.0))) { return textureSampleLevel(shafts_tex, soft, uv, 0.0); }
     let size = vec2<f32>(textureDimensions(shafts_tex));
-    let at = pixel * frame.screen.zw * size - 0.5;
+    let at = uv * size - 0.5;
     let base = floor(at);
     let f = at - base;
     var sum = vec4(0.0); var weights = 0.0;
@@ -594,7 +597,8 @@ fn shafts_at(pixel: vec2<f32>, z: f32) -> vec4<f32> {
         let q = clamp(base + o, vec2(0.0), size - 1.0);
         let there = 0.05 / max(textureLoad(pre_depth, vec2<i32>((q + 0.5) / size * frame.screen.xy), 0), 1e-6);
         let w = mix(1.0 - f.x, f.x, o.x) * mix(1.0 - f.y, f.y, o.y) * (0.0005 + exp(-abs(min(there, 90.0) - min(z, 90.0)) / (0.05 * min(z, 90.0) + 0.05)));
-        sum += textureLoad(shafts_tex, vec2<i32>(q), 0) * w; weights += w;
+        let s = textureLoad(shafts_tex, vec2<i32>(q), 0);
+        sum += vec4(s.rgb, abs(s.w)) * w; weights += w;
     }
     return sum / max(weights, 1e-6);
 }
