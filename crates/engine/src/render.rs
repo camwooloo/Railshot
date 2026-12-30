@@ -495,6 +495,7 @@ struct FrameData {
     near_min: [f32; 4],
     near_size: [f32; 4],
     drawn: [f32; 4],
+    figures: [f32; 4],
     shadow_proj: [[[f32; 4]; 4]; MAX_SHADOWS],
     shadow_info: [[f32; 4]; MAX_SHADOWS],
     lights: [GpuLight; MAX_LIGHTS],
@@ -2458,6 +2459,7 @@ impl Renderer {
         d.shading = [e.light_bands.round(), e.texture_detail, e.facets as u32 as f32, e.rim_light];
         d.effects = [e.occlusion, e.bounce, e.reflections, e.shafts];
         d.drawn = e.drawing_tint.linear().extend(e.drawing_light).to_array();
+        d.figures = [e.figure_light, 0.0, 0.0, 0.0];
         d.weather = [e.wetness, e.rain, if e.snow > 0.0 { e.snow } else if e.petals > 0.0 { -e.petals } else if e.embers > 0.0 { -10.0 - e.embers } else { 0.0 }, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
         let closed = self.closed();
         // Stains and moss cost a few percent, so low quality goes without them.
@@ -2523,10 +2525,10 @@ impl Renderer {
             outline_color: tint(e.outline_color, 1.0), dark_tint: tint(e.shadow_tint, exposure), light_tint: tint(e.highlight_tint, 1.0),
             focus: e.focus, blur: e.blur, paint: e.paint, fringe: e.lens_fringe,
             size: [
-                w as f32, h as f32, if self.needs.upscale == Upscale::Off { 0.0 } else { 0.08 },
+                w as f32, h as f32, e.sharpness * 0.25 + if self.needs.upscale == Upscale::Off { 0.0 } else { 0.08 },
                 (self.needs.pre && self.needs.upscale == Upscale::Off) as u32 as f32,
             ],
-            adapt: [e.adapt, 0.0, 0.0, 0.0],
+            adapt: [e.adapt, e.halo, 0.0, 0.0],
         }
     }
 
@@ -3336,7 +3338,7 @@ impl Painter {
             shade: [sr, sg, sb, t.edge],
             line: [lr, lg, lb, t.line_width.max(0.0) * 0.001],
             shine: [t.shine, t.shine_place, t.soft.max(0.002), t.rim],
-            faces: [t.faces.len() as f32, t.real.clamp(0.0, 1.0), t.threads.max(0.0), 0.0],
+            faces: [t.faces.len() as f32, t.real.clamp(0.0, 1.0), t.threads.max(0.0), t.folds.max(0.0)],
         };
         let info = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("material"),
