@@ -14,11 +14,11 @@ use crate::surface::tidy_name;
 // Colours from the weapon style guide.
 pub const INK: Color32 = Color32::from_rgb(0xf3, 0xf1, 0xec);
 pub const MUTED: Color32 = Color32::from_rgb(0xb3, 0xb2, 0xb0);
-const GROUND: Color32 = Color32::from_rgb(0x0a, 0x0a, 0x0c);
-const PANEL: Color32 = Color32::from_rgb(0x15, 0x15, 0x1a);
-const LINE: Color32 = Color32::from_rgb(0x34, 0x34, 0x3d);
-const ACCENT: Color32 = Color32::from_rgb(0xff, 0x5a, 0x10);
-const HOT: Color32 = Color32::from_rgb(0xff, 0xd4, 0x8a);
+pub const GROUND: Color32 = Color32::from_rgb(0x0a, 0x0a, 0x0c);
+pub const PANEL: Color32 = Color32::from_rgb(0x15, 0x15, 0x1a);
+pub const LINE: Color32 = Color32::from_rgb(0x34, 0x34, 0x3d);
+pub const ACCENT: Color32 = Color32::from_rgb(0xff, 0x5a, 0x10);
+pub const HOT: Color32 = Color32::from_rgb(0xff, 0xd4, 0x8a);
 const AXES: [Color32; 3] =
     [Color32::from_rgb(0xff, 0x4d, 0x4d), Color32::from_rgb(0x6f, 0xe0, 0x5a), Color32::from_rgb(0x4d, 0xa3, 0xff)];
 

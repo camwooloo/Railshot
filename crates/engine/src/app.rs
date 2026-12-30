@@ -6,28 +6,30 @@ use crate::audio::Audio;
 use crate::world::{How, PLAYER, Sound};
 use crate::doc::{self, Doc};
 use crate::editor::{self, Action, Editor, Facts};
+use crate::pc::{self, Load, Pace};
 use crate::perf::{Perf, Stats};
 use crate::play::{Game, Play};
 use crate::player::Input;
-use crate::remote::{Link, Reply, Request};
+use crate::remote::{self, Link, Reply, Request};
 use crate::discord::{self, Discord};
 use crate::reflex::Reflex;
-use crate::render::{Quality, Upscale, Renderer, View};
+use crate::render::{self, Quality, Upscale, Renderer, View};
+use crate::runs::{self, Measuring, Run, Turn};
 use crate::scene::PlayerKind;
 use crate::script;
-use crate::tray::{self, Tray, TrayEvent};
+use crate::tray;
 use base64::Engine as _;
 use egui::{Align2, Color32, FontId, pos2};
 use glam::{Quat, Vec2, Vec3};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
@@ -47,15 +49,43 @@ const LOOK_FOR_NEW_SCRIPTS: Duration = Duration::from_millis(500);
 const LISTEN_AROUND: Duration = Duration::from_millis(400);
 /// Time for the graphics card to reach full speed before a benchmark counts.
 const WARM_UP: f32 = 1.5;
+/// Without a window, the graphics card is given back when no picture was wanted for this long. It is ready again in a second.
+const KEEP_CARD: Duration = Duration::from_secs(60);
+const KEEP_CARD_IN_USE: Duration = Duration::from_secs(10);
+/// An AI tool that has not asked for anything for this long has forgotten its engine.
+const FORGOTTEN: Duration = Duration::from_secs(30 * 60);
+/// How long an AI tool waits for a measurement to begin, and the command line.
+const LONGEST_QUEUE: Duration = Duration::from_secs(180);
+const LONGEST_QUEUE_ALONE: Duration = Duration::from_secs(900);
+/// How long a picture may have to wait for a measurement of another test.
+const LONGEST_PICTURE: Duration = Duration::from_secs(150);
+/// The live view of the tray window.
+const GLANCE_WIDTH: u32 = 480;
 
 /// What can wake the engine besides the window itself.
 #[derive(Debug)]
 pub enum Wake {
     Request(Request),
-    Tray(TrayEvent),
 }
 
-pub fn run(args: Args) -> Result<(), String> {
+pub fn run(mut args: Args) -> Result<(), String> {
+    let (name, _claim) = match args.bench {
+        Some(_) => ("benchmark".into(), None),
+        None => remote::claim(&args.root, args.test.as_deref()).map(|(n, l)| (n, Some(l)))?,
+    };
+    let about = runs::Entry {
+        name: name.clone(), about: std::mem::take(&mut args.about), by: std::mem::take(&mut args.by), root: args.root.clone(),
+        background: args.background, open: !args.background, measures: args.bench.is_some(), ..Default::default()
+    };
+    // Without the list the engine still works, only not together with others.
+    let mut run = Run::join(about).map_err(|e| eprintln!("this engine is not in the list of all: {e}")).ok();
+    if args.background {
+        pc::set_pace(Pace::Behind);
+        tray::call();
+        if let (Some(r), None) = (&mut run, args.bench) {
+            r.wait_for_room()?;
+        }
+    }
     let mut doc = Doc::open(&args.root, args.scene.as_deref())?;
     if let Some(game) = &args.game {
         doc.start_game(game, args.style.as_deref(), None, None)?;
@@ -63,16 +93,19 @@ pub fn run(args: Args) -> Result<(), String> {
     let events = EventLoop::<Wake>::with_user_event().build().map_err(|e| e.to_string())?;
     let link = match args.bench {
         Some(_) => None,
-        None => Some(crate::remote::listen(&args.root, events.create_proxy())?),
+        None => Some(remote::listen(&args.root, &name, args.owner.as_deref(), events.create_proxy())?),
     };
-    let proxy = events.create_proxy();
-    let mut app = App { proxy, args, doc: Some(doc), link, engine: None, error: None };
+    if let (Some(r), Some(l)) = (&mut run, &link) {
+        r.change(|e| (e.port, e.token) = (Some(l.port), l.token.clone()));
+    }
+    let mut app = App { name, run, args, doc: Some(doc), link, engine: None, error: None };
     events.run_app(&mut app).map_err(|e| e.to_string())?;
     app.error.map_or(Ok(()), Err)
 }
 
 struct App {
-    proxy: EventLoopProxy<Wake>,
+    name: String,
+    run: Option<Run>,
     args: Args,
     doc: Option<Doc>,
     #[expect(dead_code, reason = "removes its file when the engine closes")]
@@ -84,7 +117,7 @@ struct App {
 impl ApplicationHandler<Wake> for App {
     fn resumed(&mut self, el: &ActiveEventLoop) {
         let Some(doc) = self.doc.take() else { return };
-        match Engine::new(el, &self.args, doc, &self.proxy) {
+        match Engine::new(el, &self.args, doc, std::mem::take(&mut self.name), self.run.take()) {
             Ok(e) => self.engine = Some(e),
             Err(e) => {
                 self.error = Some(e);
@@ -106,8 +139,6 @@ impl ApplicationHandler<Wake> for App {
         match (&mut self.engine, wake) {
             (Some(e), Wake::Request(r)) => e.request(el, r),
             (None, Wake::Request(r)) => drop(r.reply.send(Err("the engine is still starting".into()))),
-            (Some(e), Wake::Tray(t)) => e.tray_event(el, t),
-            (None, Wake::Tray(_)) => {}
         }
     }
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
@@ -134,6 +165,16 @@ struct Bench {
     was_playing: bool,
     /// The way back to an AI tool, or nothing when started from the command line.
     reply: Option<Reply>,
+    #[expect(dead_code, reason = "all other engines rest until this is dropped")]
+    alone: Measuring,
+}
+
+/// A benchmark that waits until nothing else would spoil it.
+struct Queue {
+    seconds: f32,
+    since: Instant,
+    line: Measuring,
+    reply: Option<Reply>,
 }
 
 /// A walk that an AI tool has asked for.
@@ -146,12 +187,30 @@ struct Walk {
 }
 
 struct Engine {
-    /// Only there when started in the background. Closing the window then goes back to the tray.
-    tray: Option<Tray>,
+    /// The name of this test.
+    name: String,
+    run: Option<Run>,
+    /// Started in the background. Closing the window then only hides it.
+    background: bool,
+    /// The person needs the PC for something else.
+    in_use: bool,
+    /// Another test measures speed, so this one stands still.
+    paused: bool,
+    last_look: Instant,
+    last_call: Instant,
+    last_asked: Instant,
+    last_drawn: Instant,
+    /// What AI tools have asked for, for the person to read.
+    recent: VecDeque<(Instant, String)>,
+    /// The turn of the last picture. It is kept for a while when the person needs the PC, to leave gaps.
+    rest: Option<(Turn, Instant)>,
+    queue: Option<Queue>,
     hidden: bool,
     mute: bool,
     window: Arc<Window>,
-    renderer: Renderer,
+    /// Without a window it is only there while pictures are wanted, because it needs a lot of graphics memory.
+    renderer: Option<Renderer>,
+    options: render::Options,
     ctx: egui::Context,
     egui: egui_winit::State,
     doc: Doc,
@@ -170,6 +229,8 @@ struct Engine {
     captured: bool,
     focused: bool,
     seen: (u64, u64),
+    /// The revision of the scene that bounced light was worked out for. It is slow, and stays the same when playing starts.
+    lit: u64,
     started: Instant,
     last_frame: Instant,
     last_hud: Option<Instant>,
@@ -183,7 +244,7 @@ struct Engine {
 }
 
 impl Engine {
-    fn new(el: &ActiveEventLoop, args: &Args, doc: Doc, proxy: &EventLoopProxy<Wake>) -> Result<Self, String> {
+    fn new(el: &ActiveEventLoop, args: &Args, doc: Doc, name: String, run: Option<Run>) -> Result<Self, String> {
         let attributes = Window::default_attributes()
             .with_title("Railshot")
             .with_inner_size(PhysicalSize::new(args.size.0, args.size.1))
@@ -192,20 +253,26 @@ impl Engine {
             .with_fullscreen((args.fullscreen && !args.background).then_some(Fullscreen::Borderless(None)));
         let window = Arc::new(el.create_window(attributes).map_err(|e| e.to_string())?);
         tray::dress(&window);
-        let mut renderer = Renderer::new(window.clone(), args.render)?;
-        renderer.set_offscreen(args.background);
-        // Without the icon the engine still works, and AI tools can still close it.
-        let tray = args.background.then(|| Tray::new(proxy.clone(), window.scale_factor())).and_then(|t| t.map_err(|e| eprintln!("no tray icon: {e}")).ok());
-        let ctx = egui::Context::default();
-        editor::dress(&ctx);
-        let egui = egui_winit::State::new(ctx.clone(), ctx.viewport_id(), &window, None, None, Some(8192));
+        let (ctx, egui) = interface_for(&window);
         let now = Instant::now();
         let mut engine = Self {
-            tray,
+            name,
+            run,
+            background: args.background,
+            in_use: false,
+            paused: false,
+            last_look: now,
+            last_call: now,
+            last_asked: now,
+            last_drawn: now,
+            recent: VecDeque::new(),
+            rest: None,
+            queue: None,
             hidden: args.background,
             mute: args.mute,
             window,
-            renderer,
+            renderer: None,
+            options: args.render,
             ctx,
             egui,
             doc,
@@ -223,6 +290,7 @@ impl Engine {
             captured: false,
             focused: !args.no_focus && !args.background,
             seen: (0, 0),
+            lit: 0,
             started: now,
             last_frame: now,
             last_hud: None,
@@ -233,34 +301,110 @@ impl Engine {
             discord: None,
             quit: false,
         };
+        if !args.background {
+            engine.need_card()?;
+        }
         if let Some(seconds) = args.bench {
-            engine.start_bench(seconds, None);
+            engine.queue = Some(Queue { seconds, since: now, line: Measuring::default(), reply: None });
         } else if !args.edit {
             engine.start_play();
         }
         Ok(engine)
     }
 
-    fn tray_event(&mut self, el: &ActiveEventLoop, event: TrayEvent) {
-        match event {
-            TrayEvent::Open => self.set_hidden(false),
-            TrayEvent::Hide => self.set_hidden(true),
-            TrayEvent::Quit => {
-                self.keep_unsaved();
-                el.exit();
-            }
+    /// Get the graphics card ready to draw, if it isn't.
+    fn need_card(&mut self) -> Result<(), String> {
+        self.last_drawn = Instant::now();
+        if self.renderer.is_some() {
+            return Ok(());
+        }
+        let mut r = Renderer::new(self.window.clone(), self.options)?;
+        r.set_offscreen(self.hidden);
+        self.renderer = Some(r);
+        // The interface has to send its letters again, and the scene everything.
+        (self.ctx, self.egui) = interface_for(&self.window);
+        (self.seen, self.lit) = ((0, 0), 0);
+        self.last_hud = None;
+        Ok(())
+    }
+
+    /// Give the memory of the graphics card back to the PC.
+    fn let_card_go(&mut self) {
+        if let Some(r) = self.renderer.take() {
+            self.options = r.options;
         }
     }
 
+    /// Wait until this engine may draw. A person who looks at the window never waits.
+    fn need_turn(&mut self) -> Result<Option<Turn>, String> {
+        if !self.hidden {
+            return Ok(None);
+        }
+        self.rest = None;
+        runs::wait_to_draw(self.in_use, LONGEST_PICTURE).map(Some)
+    }
+    /// Done with drawing. While the person needs the PC, the others have to leave a gap.
+    fn end_turn(&mut self, turn: Option<Turn>, began: Instant) {
+        if let (Some(t), true) = (turn, self.in_use) {
+            self.rest = Some((t, Instant::now() + (began.elapsed() * 3).min(Duration::from_secs(2))));
+        }
+    }
+
+    /// Once a second: what the person does, whether they want this to stop, and whether anybody still needs it.
+    fn look_around(&mut self, now: Instant) {
+        if self.rest.as_ref().is_some_and(|r| now >= r.1) {
+            self.rest = None;
+        }
+        if now - self.last_look < Duration::from_secs(1) {
+            return;
+        }
+        self.last_look = now;
+        let (open, playing) = (!self.hidden, self.play.is_some() && self.bench.is_none());
+        if let Some(r) = &mut self.run {
+            r.change(|e| (e.open, e.playing) = (open, playing));
+        }
+        if !self.background {
+            return;
+        }
+        if now - self.last_call > Duration::from_secs(10) {
+            // Should the icon have crashed or been closed, another one comes.
+            self.last_call = now;
+            tray::call();
+        }
+        let in_use = self.hidden && Load::now().is_some_and(|l| l.in_use);
+        if in_use != self.in_use {
+            self.in_use = in_use;
+            self.set_pace();
+        }
+        let idle = self.hidden && self.bench.is_none() && self.queue.is_none() && self.walk.is_none();
+        if idle && now - self.last_drawn > if in_use { KEEP_CARD_IN_USE } else { KEEP_CARD } {
+            self.let_card_go();
+        }
+        if idle && now - self.last_asked > FORGOTTEN || self.run.as_ref().is_some_and(Run::told_to_stop) {
+            self.keep_unsaved();
+            self.quit = true;
+        }
+    }
+
+    fn set_pace(&self) {
+        pc::set_pace(match (self.hidden && self.bench.is_none(), self.in_use) {
+            (false, _) => Pace::Full,
+            (true, false) => Pace::Behind,
+            (true, true) => Pace::Least,
+        });
+    }
+
     /// Only a person opens or hides the window. AI tools have no command for it.
-    fn set_hidden(&mut self, hidden: bool) {
+    fn set_hidden(&mut self, hidden: bool) -> Result<(), String> {
         if !hidden {
+            self.need_card()?;
+            self.paused = false;
             self.window.set_minimized(false);
             self.window.set_visible(true);
             self.window.focus_window();
         }
         if hidden == self.hidden || self.bench.is_some() && hidden {
-            return;
+            return Ok(());
         }
         self.hidden = hidden;
         if hidden {
@@ -278,8 +422,13 @@ impl Engine {
             }
             self.start_ambience();
         }
-        self.renderer.set_offscreen(hidden);
+        if let Some(r) = &mut self.renderer {
+            r.set_offscreen(hidden);
+        }
+        self.last_asked = Instant::now();
+        self.set_pace();
         self.after_switch();
+        Ok(())
     }
 
     fn start_play(&mut self) {
@@ -390,13 +539,15 @@ impl Engine {
             let _ = self.egui.on_window_event(&self.window, &event);
         }
         match event {
-            WindowEvent::CloseRequested if self.tray.is_some() => self.set_hidden(true),
+            WindowEvent::CloseRequested if self.background => drop(self.set_hidden(true)),
             WindowEvent::CloseRequested => {
                 self.keep_unsaved();
                 el.exit();
             }
             WindowEvent::Resized(s) => {
-                self.renderer.resize(s.width, s.height);
+                if let Some(r) = &mut self.renderer {
+                    r.resize(s.width, s.height);
+                }
                 self.last_hud = None;
             }
             WindowEvent::Focused(on) => {
@@ -411,8 +562,8 @@ impl Engine {
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
-                let (w, h) = self.renderer.size();
-                self.pointer = Vec2::new(position.x as f32 / w as f32, position.y as f32 / h as f32);
+                let PhysicalSize { width: w, height: h } = self.window.inner_size();
+                self.pointer = Vec2::new(position.x as f32 / w.max(1) as f32, position.y as f32 / h.max(1) as f32);
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 let number = match button {
@@ -469,7 +620,9 @@ impl Engine {
     fn keep_unsaved(&mut self) {
         self.doc.commit();
         if self.doc.unsaved() {
-            let name: String = format!("{}-unsaved", self.doc.file).chars().rev().take(64).collect::<Vec<_>>().into_iter().rev().collect();
+            // Two tests may have changed the same scene in different ways.
+            let test = if self.name == remote::MAIN { String::new() } else { format!("-{}", self.name) };
+            let name: String = format!("{}{test}-unsaved", self.doc.file).chars().rev().take(64).collect::<Vec<_>>().into_iter().rev().collect();
             match self.doc.save(Some(&name)) {
                 Ok(f) => println!("Your unsaved changes are in {f}"),
                 Err(e) => eprintln!("{e}"),
@@ -479,6 +632,9 @@ impl Engine {
 
     /// The limit on frames right now, if there is one.
     fn cap(&self) -> Option<f32> {
+        if self.queue.is_some() {
+            return Some(10.0);
+        }
         if self.hidden && self.bench.is_none() {
             return Some(if self.play.is_some() { HIDDEN_PLAY_FPS } else { HIDDEN_EDIT_FPS });
         }
@@ -502,8 +658,19 @@ impl Engine {
 
     /// `picture` asks for a drawn frame even when there is no window.
     fn frame(&mut self, picture: bool) -> Result<(), String> {
-        self.renderer.input_read();
+        if let Some(r) = &self.renderer {
+            r.input_read();
+        }
         let now = Instant::now();
+        self.look_around(now);
+        self.move_up(now);
+        if self.hidden && self.bench.is_none() && !picture {
+            self.paused = self.play.is_some() && runs::measuring();
+            if self.paused {
+                self.last_frame = now;
+                return Ok(());
+            }
+        }
         let real = (now - self.last_frame).as_secs_f32();
         self.last_frame = now;
         let dt = real.min(0.1);
@@ -563,12 +730,15 @@ impl Engine {
         self.interface(now);
         let view = self.view();
         let exposure = self.doc.scene.environment.exposure;
-        let drawn = self.renderer.render(&view, (now - self.started).as_secs_f32(), exposure)?;
+        let Some(renderer) = &mut self.renderer else { return Ok(()) };
+        let drawn = renderer.render(&view, (now - self.started).as_secs_f32(), exposure)?;
+        let waited = renderer.waited;
+        self.last_drawn = now;
         if !drawn {
             // Minimised or covered. Don't spin.
             std::thread::sleep(Duration::from_millis(5));
         }
-        let cpu = (now.elapsed().as_secs_f32() - self.renderer.waited).max(0.0);
+        let cpu = (now.elapsed().as_secs_f32() - waited).max(0.0);
         self.perf.add(real, cpu);
         self.bench_frame(real, cpu, drawn);
         Ok(())
@@ -604,7 +774,9 @@ impl Engine {
             let at = Vec2::new(self.pointer.x * 2.0 - 1.0, 1.0 - self.pointer.y * 2.0);
             let view = p.view();
             let tall = (view.fov * 0.5).tan();
-            let dir = view.rot * Vec3::new(at.x * tall * self.renderer.aspect(), at.y * tall, -1.0).normalize();
+            let size = self.window.inner_size();
+            let aspect = size.width.max(1) as f32 / size.height.max(1) as f32;
+            let dir = view.rot * Vec3::new(at.x * tall * aspect, at.y * tall, -1.0).normalize();
             p.game_mut().world.input.pointer = (view.eye, dir);
         }
         p.update(dt, input);
@@ -680,12 +852,19 @@ impl Engine {
         if self.play.is_some() && self.seen.1 != self.doc.revision {
             self.need_person();
         }
-        if self.seen.0 != self.doc.assets_revision || self.renderer.pictures_wanted {
+        let renderer = &mut self.renderer;
+        if let Some(renderer) = renderer
+            && (self.seen.0 != self.doc.assets_revision || renderer.pictures_wanted)
+        {
             self.seen = (self.doc.assets_revision, 0);
+            // The walking figure is loaded when playing starts, and changes no light. Other models come with a change of the scene.
+            if renderer.pictures_wanted {
+                self.lit = 0;
+            }
             let models: Vec<_> = self.doc.library.models.iter().map(|m| &m.1).collect();
             let surfaces: Vec<_> = self.doc.library.surfaces.iter().map(|m| &m.1).collect();
-            self.renderer.set_models(&models, &surfaces);
-            self.renderer.set_style(&self.doc.style);
+            renderer.set_models(&models, &surfaces);
+            renderer.set_style(&self.doc.style);
         }
         let changed = self.seen.1 != self.doc.revision;
         if changed {
@@ -695,21 +874,26 @@ impl Engine {
                 p.rebuild(&self.doc.scene, self.doc.library.clone(), &self.doc.scripts());
             }
             self.seen.1 = self.doc.revision;
-            self.renderer.set_environment(&self.doc.scene.environment, self.doc.room(), self.doc.scene.spawn.into());
+            if let Some(renderer) = renderer {
+                renderer.set_environment(&self.doc.scene.environment, self.doc.room(), self.doc.scene.spawn.into());
+            }
             let star = if self.doc.unsaved() { "*" } else { "" };
             self.window.set_title(&format!("{}{star}", self.doc.scene.name));
         }
+        let Some(renderer) = renderer else { return };
+        let same_light = !changed || self.lit == self.doc.revision;
+        self.lit = self.doc.revision;
         match &mut self.play {
             Some(p) => {
                 let now = Instant::now();
                 if changed || now - self.last_follow >= FOLLOW_EVERY && p.take_moved() {
                     self.last_follow = now;
-                    let (doc, renderer) = (&self.doc, &mut self.renderer);
+                    let doc = &self.doc;
                     p.draw(|scene, poses, figures, more| {
                         let mut shown = vec![];
                         let mut items = doc.items(&scene.objects, poses, figures, &mut shown);
                         items.extend(doc.items(more, &Default::default(), figures, &mut shown));
-                        renderer.set_items(&items, &shown, !changed);
+                        renderer.set_items(&items, &shown, same_light);
                         renderer.set_lights(&doc.lights(&scene.objects, poses));
                     });
                 }
@@ -718,8 +902,8 @@ impl Engine {
                 let (objects, still) = (&self.doc.scene.objects, Default::default());
                 let mut shown = vec![];
                 let items = self.doc.items(objects, &still, &Default::default(), &mut shown);
-                self.renderer.set_items(&items, &shown, false);
-                self.renderer.set_lights(&self.doc.lights(objects, &still));
+                renderer.set_items(&items, &shown, same_light);
+                renderer.set_lights(&self.doc.lights(objects, &still));
             }
             None => {}
         }
@@ -737,6 +921,7 @@ impl Engine {
         if self.note.as_ref().is_some_and(|n| now - n.1 > Duration::from_secs(5)) {
             self.note = None;
         }
+        let Some(renderer) = &mut self.renderer else { return };
         let raw = self.egui.take_egui_input(&self.window);
         let ctx = self.ctx.clone();
         let mut actions = vec![];
@@ -749,16 +934,16 @@ impl Engine {
             let facts = Facts {
                 perf: &self.perf,
                 stats: self.stats,
-                gpu: self.renderer.gpu_times,
-                triangles: self.renderer.triangles,
-                draw_calls: self.renderer.draw_calls,
-                adapter: &self.renderer.adapter_name,
+                gpu: renderer.gpu_times,
+                triangles: renderer.triangles,
+                draw_calls: renderer.draw_calls,
+                adapter: &renderer.adapter_name,
                 note: self.note.as_ref().map(|n| n.0.as_str()),
-                quality: self.renderer.options.quality,
-                upscale: self.renderer.options.upscale,
-                dlss: self.renderer.dlss(),
-                reflex: self.renderer.reflex(),
-                rays: self.renderer.can_trace().then_some(self.renderer.options.rays),
+                quality: renderer.options.quality,
+                upscale: renderer.options.upscale,
+                dlss: renderer.dlss(),
+                reflex: renderer.reflex(),
+                rays: renderer.can_trace().then_some(renderer.options.rays),
             };
             let (editor, doc) = (&mut self.editor, &mut self.doc);
             // The closure may run twice, so what it asks for is only kept from the last time.
@@ -768,8 +953,9 @@ impl Engine {
             self.egui.handle_platform_output(&self.window, out.platform_output);
         }
         let jobs = ctx.tessellate(out.shapes, out.pixels_per_point);
-        self.renderer.set_ui(out.textures_delta, jobs, out.pixels_per_point);
+        renderer.set_ui(out.textures_delta, jobs, out.pixels_per_point);
         for a in actions {
+            let Some(renderer) = &mut self.renderer else { return };
             match a {
                 Action::Play => {
                     self.start_play();
@@ -782,11 +968,11 @@ impl Engine {
                     }
                     Err(e) => self.note = Some((e, now)),
                 },
-                Action::Quality(q) => self.renderer.set_quality(q),
-                Action::Upscale(u) => self.renderer.set_upscale(u),
-                Action::Dlss(on) => self.renderer.set_dlss(on),
-                Action::Reflex(mode) => self.renderer.set_reflex(mode),
-                Action::Rays(on) => self.renderer.set_rays(on),
+                Action::Quality(q) => renderer.set_quality(q),
+                Action::Upscale(u) => renderer.set_upscale(u),
+                Action::Dlss(on) => renderer.set_dlss(on),
+                Action::Reflex(mode) => renderer.set_reflex(mode),
+                Action::Rays(on) => renderer.set_rays(on),
                 Action::Note(n) => self.note = Some((n, now)),
                 Action::Choose { folder } => {
                     let ask = rfd::FileDialog::new().set_parent(&*self.window);
@@ -812,12 +998,50 @@ impl Engine {
 
     // Benchmark
 
-    fn start_bench(&mut self, seconds: f32, reply: Option<Reply>) {
-        self.renderer.hurry();
+    /// Start the benchmark in the queue once nothing else would spoil it.
+    fn move_up(&mut self, now: Instant) {
+        let Some(q) = &mut self.queue else { return };
+        let waited = now - q.since;
+        let patience = if q.reply.is_some() { LONGEST_QUEUE } else { LONGEST_QUEUE_ALONE };
+        // Whoever looks at the window has chosen this moment. The numbers of the PC take a moment to come in.
+        let quiet = !self.hidden || Load::now().map_or(waited > Duration::from_secs(6), |l| l.quiet());
+        if quiet || waited > patience && q.reply.is_none() {
+            if q.line.ready() {
+                let Some(q) = self.queue.take() else { return };
+                return self.start_bench(q);
+            }
+        } else {
+            // Nobody else has to wait for a measurement that can't begin.
+            q.line = Measuring::default();
+        }
+        if waited > patience
+            && let Some(Queue { reply: Some(reply), .. }) = self.queue.take_if(|q| q.reply.is_some())
+        {
+            let why = if quiet { "other tests were being measured" } else { "other programs on this PC are using the graphics card, which would spoil the numbers" };
+            let _ = reply.send(Err(format!("no measurement was made: {why} for {} s. Go on with something else and try again later", waited.as_secs())));
+        }
+    }
+
+    fn start_bench(&mut self, q: Queue) {
+        let Queue { seconds, reply, line: alone, .. } = q;
+        if let Err(e) = self.need_card() {
+            match reply {
+                Some(r) => drop(r.send(Err(e))),
+                None => {
+                    eprintln!("{e}");
+                    self.quit = true;
+                }
+            }
+            return;
+        }
+        if let Some(r) = &mut self.renderer {
+            r.hurry();
+        }
         let was_playing = self.play.is_some();
         self.start_play();
         self.capture(false);
-        self.bench = Some(Bench { seconds, age: 0.0, perf: Perf::new(1000.0), was_playing, reply });
+        self.bench = Some(Bench { seconds, age: 0.0, perf: Perf::new(1000.0), was_playing, reply, alone });
+        self.set_pace();
     }
 
     /// The same trip through the room every time, so that runs can be compared.
@@ -852,6 +1076,7 @@ impl Engine {
         }
         let Some(b) = self.bench.take() else { return };
         let report = self.report(b.perf.stats(), b.perf.slowest(8));
+        self.set_pace();
         match b.reply {
             Some(reply) => {
                 if !b.was_playing {
@@ -879,8 +1104,9 @@ impl Engine {
             "build": if cfg!(debug_assertions) { "debug" } else { "release" },
             "window": self.window_state(),
             "fullscreen": self.window.fullscreen().is_some(),
-            "msaa": self.renderer.options.msaa,
-            "latency": self.renderer.options.latency,
+            "msaa": self.renderer.as_ref().map(|r| r.options.msaa),
+            "latency": self.renderer.as_ref().map(|r| r.options.latency),
+            "other_programs": Load::now().map(|l| json!({ "graphics_card_percent": l.others_percent.round(), "processor_with_this_percent": l.processor_percent.round() })),
             "results": stats,
             "slowest_frames_second_and_ms": slowest,
         });
@@ -894,30 +1120,31 @@ impl Engine {
     }
 
     fn picture(&self) -> Value {
-        let g = self.renderer.gpu_times;
-        let (w, h) = self.renderer.size();
+        let Some(r) = &self.renderer else { return json!({}) };
+        let g = r.gpu_times;
+        let (w, h) = r.size();
         json!({
-            "graphics_card": self.renderer.adapter_name,
-            "backend": self.renderer.backend,
-            "present_mode": self.renderer.present_mode(),
+            "graphics_card": r.adapter_name,
+            "backend": r.backend,
+            "present_mode": r.present_mode(),
             "width": w,
             "height": h,
-            "quality": self.renderer.options.quality,
-            "upscale": self.renderer.options.upscale,
-            "dlss": match self.renderer.dlss() {
-                None => self.renderer.dlss_problem(),
-                Some(true) if self.renderer.dlss_starting() => "starting",
-                Some(true) if self.renderer.options.upscale != Upscale::Off => "on",
+            "quality": r.options.quality,
+            "upscale": r.options.upscale,
+            "dlss": match r.dlss() {
+                None => r.dlss_problem(),
+                Some(true) if r.dlss_starting() => "starting",
+                Some(true) if r.options.upscale != Upscale::Off => "on",
                 Some(true) => "on, once upscaling is on",
                 Some(false) => "off",
             },
-            "reflex": self.renderer.reflex().map_or(json!("not possible here"), |r| json!(r)),
-            "input_delay": self.renderer.delay(),
-            "ray_tracing": if !self.renderer.can_trace() { "not possible here" } else if self.renderer.options.rays { "on" } else { "off" },
-            "drawn_at": self.renderer.drawn_size(),
+            "reflex": r.reflex().map_or(json!("not possible here"), |m| json!(m)),
+            "input_delay": r.delay(),
+            "ray_tracing": if !r.can_trace() { "not possible here" } else if r.options.rays { "on" } else { "off" },
+            "drawn_at": r.drawn_size(),
             "gpu_ms": { "effects": g.effects, "scene": g.scene, "upscale": g.upscale, "bloom": g.bloom, "finish": g.finish, "figures": g.figures, "shadows": g.shadows, "total": g.total() },
-            "draw_calls": self.renderer.draw_calls,
-            "triangles": self.renderer.triangles,
+            "draw_calls": r.draw_calls,
+            "triangles": r.triangles,
         })
     }
 
@@ -943,6 +1170,9 @@ impl Engine {
 
     fn status(&self) -> Value {
         json!({
+            "test": self.name,
+            "about": self.run.as_ref().map(|r| r.entry.about.as_str()),
+            "doing": self.doing(),
             "window": self.window_state(),
             "mode": if self.play.is_some() { "play" } else { "edit" },
             "scene": self.doc.scene.name,
@@ -959,14 +1189,22 @@ impl Engine {
     }
 
     fn request(&mut self, el: &ActiveEventLoop, r: Request) {
+        if !matches!(r.command.as_str(), "glance" | "show" | "hide" | "quit") {
+            self.last_asked = Instant::now();
+            if let Some(words) = in_words(&r.command, &r.args) {
+                self.recent.truncate(5);
+                self.recent.push_front((self.last_asked, words));
+            }
+        }
         // These two answer later.
         match r.command.as_str() {
             "benchmark" => {
-                if self.bench.is_some() {
+                if self.bench.is_some() || self.queue.is_some() {
                     return drop(r.reply.send(Err("a benchmark is already running".into())));
                 }
                 let seconds = r.args["seconds"].as_f64().unwrap_or(8.0).clamp(1.0, 60.0) as f32;
-                return self.start_bench(seconds, Some(r.reply));
+                self.queue = Some(Queue { seconds, since: Instant::now(), line: Measuring::default(), reply: Some(r.reply) });
+                return;
             }
             "walk" => {
                 if self.walk.is_some() || self.bench.is_some() {
@@ -1097,6 +1335,9 @@ impl Engine {
                 Ok(json!({ "eye": round(self.view().eye), "looks_towards": round(self.view().rot * Vec3::NEG_Z) }))
             }
             "performance" => {
+                let turn = self.need_turn()?;
+                self.need_card()?;
+                drop(turn);
                 let mut v = if self.hidden {
                     json!({ "window": "hidden", "note": "nothing is drawn without a window, so there are no live numbers. Use run_benchmark" })
                 } else {
@@ -1106,22 +1347,29 @@ impl Engine {
                 Ok(v)
             }
             "screenshot" => {
+                let turn = self.need_turn()?;
+                let began = Instant::now();
+                self.need_card()?;
                 self.last_hud = None;
-                self.renderer.hurry();
+                if let Some(r) = &mut self.renderer {
+                    r.hurry();
+                }
                 self.frame(true)?;
                 // Reflections use the picture before, so there has to be one.
                 self.frame(true)?;
                 // Upscaling needs several frames, during which nothing in the game may move.
                 let (view, time) = (self.view(), self.started.elapsed().as_secs_f32());
-                let frames = if args["as_is"] == true { 0 } else { self.renderer.frames_to_settle() };
+                let renderer = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
+                let frames = if args["as_is"] == true { 0 } else { renderer.frames_to_settle() };
                 // For checking upscaling: the camera slides to this place at so many metres a second, at 120 frames a second.
                 let slide = args["sliding"].as_f64().unwrap_or(0.0) as f32 / 120.0;
                 for i in (0..frames).rev() {
                     let view = View { eye: view.eye - view.rot * Vec3::X * slide * i as f32, ..view };
-                    self.renderer.render(&view, time, self.doc.scene.environment.exposure)?;
+                    renderer.render(&view, time, self.doc.scene.environment.exposure)?;
                 }
                 let ui = args["with_interface"].as_bool().unwrap_or(false);
-                let mut image = self.renderer.screenshot(ui)?;
+                let mut image = renderer.screenshot(ui)?;
+                self.end_turn(turn, began);
                 if args["full_size"] != true {
                     while image.width > 1600 {
                         image = image.half();
@@ -1227,39 +1475,43 @@ impl Engine {
                 Ok(json!({ "saved_as": format!("styles/{}.json", text("name")?) }))
             }
             "quality" => {
+                let turn = self.need_turn()?;
+                self.need_card()?;
+                drop(turn);
+                let renderer = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
                 let (level, upscale) = (args["level"].as_str(), args["upscale"].as_str());
                 let (rays, dlss) = (args["ray_tracing"].as_bool(), args["dlss"].as_bool());
                 let reflex = args["reflex"].as_str().map(Reflex::parse).transpose()?;
                 if level.is_none() && upscale.is_none() && rays.is_none() && reflex.is_none() && dlss.is_none() {
                     return Err("'level', 'upscale', 'dlss', 'ray_tracing' or 'reflex' is needed".into());
                 }
-                if dlss == Some(true) && self.renderer.dlss().is_none() {
-                    return Err(self.renderer.dlss_problem().into());
+                if dlss == Some(true) && renderer.dlss().is_none() {
+                    return Err(renderer.dlss_problem().into());
                 }
-                if reflex.is_some_and(|r| r != Reflex::Off) && self.renderer.reflex().is_none() {
+                if reflex.is_some_and(|r| r != Reflex::Off) && renderer.reflex().is_none() {
                     return Err("Reflex needs an NVIDIA graphics card, and Vulkan".into());
                 }
-                if rays == Some(true) && !self.renderer.can_trace() {
+                if rays == Some(true) && !renderer.can_trace() {
                     return Err("ray tracing needs a graphics card that can do it, and Vulkan".into());
                 }
                 let level = level.map(|l| Quality::parse(l).ok_or("the level must be low, medium, high or ultra")).transpose()?;
                 let upscale = upscale.map(|u| Upscale::parse(u).ok_or("upscale must be off, native, quality, balanced or performance")).transpose()?;
                 if let Some(q) = level {
-                    self.renderer.set_quality(q);
+                    renderer.set_quality(q);
                 }
                 if let Some(on) = dlss {
-                    self.renderer.set_dlss(on);
+                    renderer.set_dlss(on);
                 }
                 if let Some(u) = upscale {
-                    self.renderer.set_upscale(u);
+                    renderer.set_upscale(u);
                 }
                 if let Some(mode) = reflex {
-                    self.renderer.set_reflex(mode);
+                    renderer.set_reflex(mode);
                 }
                 if let Some(on) = rays {
-                    self.renderer.set_rays(on);
+                    renderer.set_rays(on);
                 }
-                Ok(json!({ "reflex": self.renderer.reflex(), "ray_tracing": self.renderer.options.rays, "quality": self.renderer.options.quality, "upscale": self.renderer.options.upscale, "dlss": self.renderer.dlss() == Some(true), "drawn_at": self.renderer.drawn_size() }))
+                Ok(json!({ "reflex": renderer.reflex(), "ray_tracing": renderer.options.rays, "quality": renderer.options.quality, "upscale": renderer.options.upscale, "dlss": renderer.dlss() == Some(true), "drawn_at": renderer.drawn_size() }))
             }
             "models" => {
                 let all: Vec<Value> = self.doc.model_files().iter().map(|m| self.doc.model_info(m, false)).collect();
@@ -1282,9 +1534,98 @@ impl Engine {
                 el.exit();
                 Ok(json!({ "closing": true }))
             }
+            // The next four are for the window of the tray icon, so for a person. AI tools are not told about them.
+            "glance" => self.glance(),
+            "show" => self.set_hidden(false).map(|()| Value::Null),
+            "hide" if self.background => self.set_hidden(true).map(|()| Value::Null),
+            "quit" => {
+                self.keep_unsaved();
+                el.exit();
+                Ok(Value::Null)
+            }
             other => Err(format!("unknown command '{other}'")),
         }
     }
+
+    fn doing(&self) -> String {
+        if let Some(b) = &self.bench {
+            return format!("Measuring speed, {:.0} s left", (WARM_UP + b.seconds - b.age).max(0.0));
+        }
+        if self.queue.is_some() {
+            return "Waiting for a quiet moment to measure speed".into();
+        }
+        if self.paused {
+            return "Resting while another test measures speed".into();
+        }
+        match (&self.walk, &self.play) {
+            (Some(w), _) => format!("Walking, {:.0} s left", w.left.max(0.0)),
+            (_, Some(_)) => "Playing".into(),
+            _ => "Building".into(),
+        }
+    }
+
+    /// What this test is doing, with a small picture when that disturbs nobody.
+    fn glance(&mut self) -> Result<Value, String> {
+        let mut png = None;
+        if self.bench.is_none() && self.queue.is_none() {
+            // Not worth waking the graphics card for while the person needs it.
+            let turn = if self.hidden && (!self.in_use || self.renderer.is_some()) { runs::try_to_draw(self.in_use) } else { None };
+            if turn.is_some() || !self.hidden {
+                self.need_card()?;
+                if self.hidden {
+                    self.frame(true)?;
+                }
+                if let Some(r) = &mut self.renderer {
+                    let mut image = r.screenshot(false)?;
+                    while image.width > GLANCE_WIDTH {
+                        image = image.half();
+                    }
+                    png = Some(base64::prelude::BASE64_STANDARD.encode(image.png()?));
+                }
+            }
+        }
+        let recent: Vec<Value> = self.recent.iter().map(|(t, w)| json!([t.elapsed().as_secs(), w])).collect();
+        Ok(json!({
+            "doing": self.doing(), "scene": self.doc.scene.name, "unsaved": self.doc.unsaved(), "recent": recent,
+            "errors": self.play.as_ref().map_or(0, |p| p.game().log.errors), "png": png,
+        }))
+    }
+}
+
+/// The interface for a window, with nothing of it on the graphics card yet.
+fn interface_for(window: &Arc<Window>) -> (egui::Context, egui_winit::State) {
+    let ctx = egui::Context::default();
+    editor::dress(&ctx);
+    let state = egui_winit::State::new(ctx.clone(), ctx.viewport_id(), window, None, None, Some(8192));
+    (ctx, state)
+}
+
+/// What an AI tool asks for, in words for the person. Nothing for questions that change nothing.
+fn in_words(command: &str, args: &Value) -> Option<String> {
+    let of = |k: &str| args[k].as_str().unwrap_or("").to_string();
+    Some(match command {
+        "apply" => match args["ops"].as_array().map_or(0, Vec::len) {
+            1 => "Changed the scene".into(),
+            n => format!("Made {n} changes to the scene"),
+        },
+        "walk" => format!("Walked for {} s", args["seconds"].as_f64().unwrap_or(1.0)),
+        "screenshot" => "Took a picture".into(),
+        "benchmark" => "Measured speed".into(),
+        "play" => "Started playing".into(),
+        "stop" => "Stopped playing".into(),
+        "save" => "Saved the scene".into(),
+        "open" => format!("Opened {}", of("name")),
+        "undo" => "Took back a change".into(),
+        "redo" => "Brought back a change".into(),
+        "start_game" => format!("Started from the game {}", of("game")),
+        "write_script" => format!("Wrote the script {}", of("name")),
+        "run_code" => "Ran a line of code".into(),
+        "camera" => "Moved the view".into(),
+        "quality" => "Changed the quality".into(),
+        "import_model" | "import_material" => format!("Imported {}", of("name")),
+        "import_animations" => format!("Imported animations for {}", of("model")),
+        _ => return None,
+    })
 }
 
 fn round(v: Vec3) -> [f32; 3] {

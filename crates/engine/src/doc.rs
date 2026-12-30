@@ -30,6 +30,8 @@ pub struct Doc {
     /// Goes up when models or style colours change.
     pub assets_revision: u64,
     saved: Scene,
+    /// What the file of the open scene held when it was last read or written here. None for a scene that has no file yet.
+    on_disk: Option<Vec<u8>>,
     undo: Vec<Scene>,
     redo: Vec<Scene>,
     before: Option<Scene>,
@@ -51,6 +53,7 @@ impl Doc {
             file: String::new(),
             scene: Scene::default(),
             saved: Scene::default(),
+            on_disk: None,
             library: Rc::default(),
             style,
             selected: None,
@@ -80,7 +83,9 @@ impl Doc {
     }
 
     pub fn load(&mut self, name: &str) -> Result<Vec<String>, String> {
-        let scene = Scene::load(&self.scene_path(name)?)?;
+        let path = self.scene_path(name)?;
+        let scene = Scene::load(&path)?;
+        self.on_disk = std::fs::read(&path).ok();
         let warnings = self.need_models(&scene).err().into_iter().collect();
         (self.saved, self.scene, self.file) = (scene.clone(), scene, name.into());
         (self.undo, self.redo, self.before, self.selected) = (vec![], vec![], None, None);
@@ -123,6 +128,7 @@ impl Doc {
         let free = std::iter::once(name.to_string()).chain((2..).map(|i| format!("{name}-{i}"))).find(|n| !taken.contains(n));
         (self.scene, self.saved, self.file) = (scene, Scene::default(), free.unwrap_or_else(|| name.into()));
         (self.undo, self.redo, self.before, self.selected) = (vec![], vec![], None, None);
+        self.on_disk = None;
         self.revision += 1;
     }
 
@@ -130,7 +136,14 @@ impl Doc {
         let name = name.unwrap_or(&self.file).to_string();
         let path = self.scene_path(&name)?;
         std::fs::create_dir_all(self.root.join("scenes")).map_err(|e| e.to_string())?;
+        // Another test, or a person, may have the same scene open.
+        let now = std::fs::read(&path).ok();
+        if name == self.file && now.is_some() && now != self.on_disk {
+            self.on_disk = now;
+            return Err(format!("somebody else has changed scenes/{name}.json since it was opened here. Save under another name to keep both, or save again to replace it"));
+        }
         self.scene.save(&path)?;
+        self.on_disk = std::fs::read(&path).ok();
         self.saved = self.scene.clone();
         self.file = name;
         Ok(format!("scenes/{}.json", self.file))
@@ -863,6 +876,14 @@ mod tests {
         assert!(d.save(Some("../out")).is_err());
         d.save(Some("copy")).unwrap();
         assert_eq!(d.scenes(), ["copy", START_SCENE]);
+        // Two tests with the same scene open.
+        let mut other = Doc::open(&d.root, Some("copy")).unwrap();
+        other.scene.name = "Other".into();
+        other.save(None).unwrap();
+        other.save(None).unwrap();
+        d.scene.name = "Mine".into();
+        assert!(d.save(None).is_err() && d.unsaved(), "the work of the other test must not vanish");
+        d.save(None).unwrap();
         let _ = std::fs::remove_dir_all(&d.root);
     }
 
