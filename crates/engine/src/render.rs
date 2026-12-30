@@ -1049,6 +1049,9 @@ impl Renderer {
         let timing = wgpu::Features::TIMESTAMP_QUERY;
         let can_trace = info.backend == wgpu::Backend::Vulkan && adapter.features().contains(crate::rays::FEATURES);
         let mut limits = wgpu::Limits::default().using_resolution(adapter.limits());
+        // All corners are in one buffer. The usual limit is too small for many detailed characters.
+        limits.max_buffer_size = adapter.limits().max_buffer_size;
+        limits.max_storage_buffer_binding_size = adapter.limits().max_storage_buffer_binding_size;
         if can_trace {
             limits = limits.using_acceleration_structure_values(adapter.limits());
             limits.max_binding_array_elements_per_shader_stage = crate::rays::PICTURES;

@@ -69,6 +69,8 @@ pub struct Figures {
     still: u32,
     /// Corners of all figures together. As many again hold where they were.
     room: u32,
+    /// How many corners fit into one buffer on this card.
+    most: u64,
 }
 
 impl Figures {
@@ -105,7 +107,9 @@ impl Figures {
             label: Some("shares"), contents: bytemuck::cast_slice(&shares), usage: wgpu::BufferUsages::STORAGE,
         });
         let empty = Self::buffer(device, 16, wgpu::BufferUsages::STORAGE);
-        Some(Self { kinds, slots: vec![], pipeline, layout, shares, data: empty.clone(), joints: empty, group: None, still, room: 0 })
+        let l = device.limits();
+        let most = l.max_buffer_size.min(l.max_storage_buffer_binding_size as u64).min(u32::MAX as u64) / EACH;
+        Some(Self { most, kinds, slots: vec![], pipeline, layout, shares, data: empty.clone(), joints: empty, group: None, still, room: 0 })
     }
 
     fn buffer(device: &wgpu::Device, size: u64, usage: wgpu::BufferUsages) -> wgpu::Buffer {
@@ -122,19 +126,22 @@ impl Figures {
     }
 
     /// Find a place for each of these. The figures of one model always get the same places, in the same order.
-    /// The second value tells that there were too few, so everything has moved.
+    /// Those that don't fit on the card get none. The second value tells that there were too few, so everything has moved.
     pub fn assign(&mut self, wanted: &[usize]) -> (Vec<Option<usize>>, bool) {
         let kinds: Vec<Option<usize>> = wanted.iter().map(|m| self.kinds.iter().position(|k| k.mesh == *m)).collect();
         let mut grown = false;
         for k in 0..self.kinds.len() {
             let need = kinds.iter().filter(|w| **w == Some(k)).count();
             let have = self.slots.iter().filter(|s| s.kind == k).count();
-            if need > have {
-                grown = true;
-                // Twice as many, so that a growing crowd doesn't do this each time.
-                for _ in have..need.next_power_of_two() {
-                    self.slots.push(Slot { kind: k, now: 0, joints: 0, pose: vec![], state: State::Still });
+            // A few more than needed, so that a growing crowd doesn't do this each time.
+            let goal = if need > have { need + need / 4 } else { have };
+            for _ in have..goal {
+                if self.still as u64 + (self.room + self.kinds[k].count) as u64 * 2 > self.most {
+                    break;
                 }
+                self.room += self.kinds[k].count;
+                self.slots.push(Slot { kind: k, now: 0, joints: 0, pose: vec![], state: State::Still });
+                grown = true;
             }
         }
         if grown {
@@ -146,7 +153,6 @@ impl Figures {
                 corner += k.count;
                 joint += k.joints as u32;
             }
-            self.room = corner;
         }
         let mut free: Vec<Vec<usize>> = vec![vec![]; self.kinds.len()];
         for (i, s) in self.slots.iter().enumerate().rev() {
@@ -285,6 +291,10 @@ mod tests {
         assert_eq!(f.assign(&[5, 5, 2]), (vec![Some(0), Some(1), None], true));
         f.grow(&device, &queue, &mut corners);
         assert_eq!(f.assign(&[5, 5]), (vec![Some(0), Some(1)], false));
+        // A full card shows the others at rest, and doesn't try again each time.
+        let most = std::mem::replace(&mut f.most, 4 + 2 * 3 * 2);
+        assert_eq!(f.assign(&[5, 5, 5]), (vec![Some(0), Some(1), None], false));
+        f.most = most;
         let draw = |f: &mut Figures| {
             let mut e = device.create_command_encoder(&Default::default());
             let changed = f.draw(&queue, &mut e);
