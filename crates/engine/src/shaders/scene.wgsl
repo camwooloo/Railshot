@@ -43,6 +43,8 @@ override SHADOW_RAYS: i32 = 4;
 override CAPTURE: bool = false;
 /// The material comes from pictures, and parts of them may be cut away.
 override PICTURES: bool = false;
+/// Grass grows in this scene. Only then the ground needs to know about it.
+override GRASS_GROWS: bool = false;
 override CUTOUT: bool = false;
 
 /// Where everything was in the frame before.
@@ -615,7 +617,8 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         }
     }
 
-    if (!leaf && kind != 4u && frame.figures.x > 0.0) { c = gentle(c); }
+    // Polished metal may shine more than cloth, but a plate must not turn white as a whole either.
+    if (!leaf && frame.figures.x > 0.0) { c = select(gentle(c), gentle(c * 0.72) / 0.72, kind == 4u); }
     if (skin.shine.w > 0.0) {
         // The outline takes the light that comes from behind the figure. It binds it to the place it stands in.
         let rim = smoothstep(0.52, 0.80, 1.0 - saturate(dot(shaped, view))) * skin.shine.w * select(1.0, 0.5, soft_skin);
@@ -724,7 +727,7 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
         }
     }
     // Where single blades of grass can't be made out any more, the ground takes on their colour.
-    if (!PICTURES && mat_id == 15u && frame.figures.y >= 0.0) {
+    if (GRASS_GROWS && !PICTURES && mat_id == 15u) {
         albedo = mix(albedo, frame.figures.yzw * (0.55 + 0.45 * b.w), 0.45 * smoothstep(8.0, 46.0, distance(eye.cam.xyz, v.world)));
     }
     let leaf = !PICTURES && (v.color >> 28u) == 9u;
@@ -799,15 +802,25 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
 
     // Water darkens what it soaks into, and stands in puddles on level ground.
     // Below growing grass the ground is out of sight and doesn't glare.
-    let wet = select(frame.weather.x, 0.0, !PICTURES && mat_id == 15u && frame.figures.y >= 0.0);
+    let wet = select(frame.weather.x, 0.0, GRASS_GROWS && !PICTURES && mat_id == 15u);
     if (wet > 0.0) {
         let level = smoothstep(0.75, 0.98, ng.y);
-        let pool = smoothstep(0.62 - 0.35 * wet, 0.72 - 0.35 * wet, cloud_noise(v.world.xz * 0.55)) * level;
-        albedo *= mix(1.0, 0.55, wet * (1.0 - metal));
-        rough = mix(rough, min(rough, 0.24), wet * (0.55 + 0.45 * level));
-        rough = mix(rough, 0.05, pool * wet);
-        n = normalize(mix(n, ng, pool * wet * 0.96));
+        let deep = cloud_noise(v.world.xz * 0.55);
+        let pool = smoothstep(0.62 - 0.35 * wet, 0.72 - 0.35 * wet, deep) * level;
+        // When the sun is out and it isn't raining, only the surroundings of a puddle are still damp.
+        let dry = saturate(frame.sun_dir.w - frame.weather.y * 20.0);
+        let damp = wet * mix(1.0, 0.12 + 0.88 * smoothstep(0.50 - 0.35 * wet, 0.64 - 0.35 * wet, deep) * level, dry);
+        albedo *= mix(1.0, 0.55, damp * (1.0 - metal));
+        rough = mix(rough, min(rough, 0.24), damp * (0.55 + 0.45 * level));
+        rough = mix(rough, 0.05, pool * max(wet, dry * 0.9));
+        n = normalize(mix(n, mix(ng, vec3(0.0, 1.0, 0.0), dry * 0.8), pool * max(wet, dry * 0.9) * 0.96));
         cavity = mix(cavity, 1.0, pool);
+        // In a drawn world puddles mirror the sky more clearly than real ones, as a painter would show them.
+        if (GRASS_GROWS) {
+            let clear = pool * dry * 0.55;
+            albedo = mix(albedo, vec3(0.62), clear);
+            metal = max(metal, clear);
+        }
         if (pool > 0.0 && frame.weather.y > 0.0 && !CAPTURE) {
             // Rings from raindrops.
             let cell = v.world.xz * 5.0;

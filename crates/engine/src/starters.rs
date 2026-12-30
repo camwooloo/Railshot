@@ -572,7 +572,7 @@ fn shrine(b: &mut Build) {
 
 fn ruins(b: &mut Build) {
     b.scene("Ember ruins", [0.0, 0.1, 14.0], 0.0, json!({ "kind": "third_person", "height": 1.78, "walk_speed": 2.7, "run_speed": 6.2, "camera_distance": 3.8 }));
-    b.op(json!({ "op": "environment", "environment": { "sun_turn": 128.0, "sun_height": 27.0, "grass": 0.8, "grass_height": 0.46, "grass_tip": "#f0cfa4" } }));
+    b.op(json!({ "op": "environment", "environment": { "sun_turn": 128.0, "sun_height": 27.0, "grass": 0.8, "grass_height": 0.46, "grass_tip": "#f0cfa4", "wetness": 0.46 } }));
     b.op(json!({ "op": "place", "block": "anime-heroine", "variant": 1, "at": [0.0, 0.0, 9.6], "yaw": 14.0, "object": { "name": "Wanderer", "solid": false } }));
     b.op(json!({ "op": "scene", "player": { "body": 1 } }));
     b.op(json!({ "op": "add", "object": { "name": "Earth", "shape": "box", "material": "grass", "tint": "#b98d5c", "size": [620, 1, 620], "position": [0, -0.56, 0], "locked": true } }));
@@ -584,6 +584,8 @@ fn ruins(b: &mut Build) {
         b.put("worn-slabs", 1 + i as u32 * 3 % 4, [x, 0.0, z], (i * 3 % 4) as f32 * 90.0);
     }
     b.put("ruin-arch", 1, [0.0, 0.0, -6.0], 0.0);
+    b.put("gothic-arch", 3, [0.0, -0.02, -28.8], 0.0);
+    b.put("gothic-arch", 1, [0.0, -0.03, 21.6], 0.0);
     for (v, x, z, yaw) in [
         (4, 6.4, -6.2, 180.0), (1, 12.4, -6.8, -6.0), (3, 18.6, -8.0, -14.0), (4, -6.4, -6.0, 0.0), (2, -12.4, -6.6, 6.0), (1, -18.3, -8.4, 18.0),
         (2, 13.6, -12.6, 84.0), (1, 13.2, -19.0, 92.0), (4, 12.4, -25.2, 98.0), (1, -13.4, -13.0, 96.0), (3, -13.8, -19.4, 88.0), (2, -12.8, -25.8, 80.0),

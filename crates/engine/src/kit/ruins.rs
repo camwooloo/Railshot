@@ -22,7 +22,7 @@ pub const BLOCKS: &[Block] = &[
     Block { name: "torn-banner", theme: "ruins", about: "Tall pole with a torn war banner, 4.6 m. Variants are crimson, bone white, blue and black", make: banner },
 ];
 
-const STONES: [u32; 5] = [0x8d898c, 0x7f7c82, 0x99948f, 0x74727a, 0x88827e];
+const STONES: [u32; 5] = [0xa09a92, 0x8f8a86, 0xaca496, 0x827f82, 0x9a9184];
 
 /// A stone cut by hand: flat in the middle of its faces, with worn, chipped edges.
 fn hewn(m: &mut Maker, c: Vec3, size: Vec3, chip: f32, cells: usize) {
@@ -74,6 +74,8 @@ fn fallen_stone(m: &mut Maker, at: Vec3, size: f32) {
 const GOLD: &[u32] = &[0x6a4a1c, 0xa07424, 0xcc9a30, 0xe8bc4c, 0xf8de8c];
 const ORANGE: &[u32] = &[0x643a18, 0xa0601e, 0xd08a2c, 0xe8a844, 0xf6cc80];
 const RED: &[u32] = &[0x40101a, 0x741c22, 0xa8302c, 0xcf5240, 0xe88a68];
+/// Ivy that has begun to turn.
+pub const IVY: &[u32] = &[0x26301a, 0x4a5a26, 0x7c8436, 0xaaa444, 0xd8cc6c];
 const DRY: &[u32] = &[0x4a3a22, 0x7a5c2c, 0xa8823c, 0xc8a558, 0xe4cc8c];
 
 /// Twigs with single small leaves, one spray in each quarter. They grow from the middle of the lower edge.
@@ -149,7 +151,7 @@ pub fn spray(m: &mut Maker, sheet: usize, at: Vec3, way: Vec3, heart: Vec3, coun
 }
 
 /// Ivy that has turned golden and hangs down from `at`.
-fn ivy(m: &mut Maker, sheet: usize, at: Vec3, out: Vec3, long: f32) {
+pub fn ivy(m: &mut Maker, sheet: usize, at: Vec3, out: Vec3, long: f32) {
     let side = out.cross(Vec3::Y);
     let count = (long * 9.0) as usize + 3;
     for i in 0..count {
@@ -218,11 +220,12 @@ fn wall(m: &mut Maker) {
         let (x, size) = (m.r(-2.8, 2.8), m.r(0.14, 0.46));
         fallen_stone(m, vec3(x, 0.0, z), size);
     }
-    let sheet = m.sheet(twigs(if m.variant % 2 == 0 { ORANGE } else { DRY }));
-    for i in 0..5 {
+    let sheets = [m.sheet(twigs(IVY)), m.sheet(twigs(if m.variant % 2 == 0 { ORANGE } else { DRY }))];
+    for i in 0..9 {
+        let sheet = sheets[(i % 3 == 2) as usize];
         let x = m.r(-2.7, 2.7);
         let z = if i % 2 == 0 { 1.0 } else { -1.0 };
-        let long = m.r(0.7, 2.1).min(top(x) * 0.8);
+        let long = m.r(0.8, 3.0).min(top(x) * 0.9);
         if !hole(x, 2.0) {
             ivy(m, sheet, vec3(x, top(x) - 0.05, z * 0.50), Vec3::Z * z, long);
         }
@@ -422,7 +425,7 @@ fn slabs(m: &mut Maker) {
     m.cube(vec3(0.0, -0.16, 0.0), vec3(4.0, 0.16, 4.0));
     for (a, b) in done {
         let (mid, d) = ((a + b) * 0.5, b - a);
-        let c = m.pick(&[0x928f94, 0x86848a, 0x9a969a, 0x8b888e]);
+        let c = m.pick(&[0xa8a29c, 0x9a9590, 0xb2aba2, 0xa09a92]);
         m.paint(Stone, c);
         m.vary(0.07);
         let tilt = if m.chance(0.22) { 0.045 } else { 0.012 };

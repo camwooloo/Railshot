@@ -278,8 +278,8 @@ fn cliff(m: &mut Maker) {
     let key = format!("cliff {kind}");
     let k = &ROCKS[[0, 1, 2, 3][(kind + 3) % 4]];
     let mossy = kind % 4 == 0;
-    let made = field(key.clone(), || Field::new(if cfg!(test) { 48 } else { 512 }, |p| face(p, seed)));
-    let size = if cfg!(test) { 32 } else { 1024 };
+    let made = field(key.clone(), || Field::new(if cfg!(test) { 48 } else { 1024 }, |p| face(p, seed)));
+    let size = if cfg!(test) { 32 } else { 2048 };
     let mean = |p: Vec2, w: f32| (made.at(p + Vec2::X * w) + made.at(p - Vec2::X * w) + made.at(p + Vec2::Y * w) + made.at(p - Vec2::Y * w)) * 0.25;
     let picture = once(key, || {
         let mut c = Canvas::new(size, hex(k.dark));
@@ -297,7 +297,7 @@ fn cliff(m: &mut Maker) {
             let moss = up * smooth(0.30, 0.60, cloud(p * 17.0, seed + 37) + if mossy { 0.35 } else { 0.0 }) + if mossy { smooth(0.58, 0.78, cloud(p * 8.0, seed + 38) * 0.7 + small * 0.3) } else { 0.0 };
             (mix(o, hex(k.foot) * (0.55 + 0.75 * small), moss.min(1.0) * 0.85), 1.0)
         });
-        let f = relief(size, 1.0, 0.90, |p| (made.at(p) - mean(p, 0.012)) * 0.16 + 0.0022 * cloud(p * 150.0, seed + 41) + 0.0012 * cloud(p * 380.0, seed + 42),
+        let f = relief(size, 1.0, 0.90, |p| (made.at(p) - mean(p, 0.012)) * 0.24 + 0.0030 * cloud(p * 120.0, seed + 41) + 0.0018 * cloud(p * 330.0, seed + 42) + 0.0007 * cloud(p * 800.0, seed + 43),
             |p| 1.0 - 0.75 * smooth(0.0, 0.07, mean(p, 0.016) - made.at(p)));
         finish("Cliff", c, f)
     });
