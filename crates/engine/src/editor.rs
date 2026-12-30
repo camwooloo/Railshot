@@ -1118,7 +1118,7 @@ fn discord_settings(ui: &mut egui::Ui, doc: &mut Doc) {
 }
 
 fn sound_settings(ui: &mut egui::Ui, doc: &mut Doc) {
-    egui::CollapsingHeader::new(RichText::new("Sound").heading().color(INK)).id_salt("sound").show(ui, |ui| {
+    egui::CollapsingHeader::new("Sound").show(ui, |ui| {
         let mut s = doc.scene.sound.clone();
         egui::Grid::new("sound").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
             ui.label("Volume").on_hover_text("Of everything together");

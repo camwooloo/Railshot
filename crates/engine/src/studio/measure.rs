@@ -56,11 +56,15 @@ impl Weight {
         if long == 0.0 {
             return Some(most);
         }
+        Some(most + (self.average()? - most) * long)
+    }
+    /// The average, without silence, as the standard for music and television measures it.
+    fn average(&self) -> Option<f32> {
+        let lufs = |p: f32| 10.0 * p.max(1e-12).log10() - 0.691;
         let mean = |v: &[f32]| (!v.is_empty()).then(|| v.iter().sum::<f32>() / v.len() as f32);
-        let heard: Vec<f32> = all.into_iter().filter(|p| lufs(*p) > -70.0).collect();
+        let heard: Vec<f32> = self.windows().into_iter().filter(|p| lufs(*p) > -70.0).collect();
         let first = lufs(mean(&heard)?);
-        let average = lufs(mean(&heard.into_iter().filter(|p| lufs(*p) > first - 10.0).collect::<Vec<_>>())?);
-        Some(most + (average - most) * long)
+        Some(lufs(mean(&heard.into_iter().filter(|p| lufs(*p) > first - 10.0).collect::<Vec<_>>())?))
     }
 }
 
@@ -155,7 +159,12 @@ pub fn report(piece: &Piece, done: &Done) -> Value {
     // How the loudness goes along, in at most 24 parts.
     let parts = ((seconds / 2.0).ceil() as usize).clamp(1, 24);
     let long = data.len().div_ceil(parts).max(1);
-    let course: Vec<f64> = data.chunks(long).map(|c| r1(loudness(c).max(-70.0))).collect();
+    let part = |c: &[Pair]| {
+        let mut w = Weight::new();
+        c.iter().for_each(|d| w.add(*d));
+        w.average().unwrap_or(-70.0)
+    };
+    let course: Vec<f64> = data.chunks(long).map(|c| r1(part(c).max(-70.0))).collect();
     let tracks: serde_json::Map<String, Value> =
         piece.tracks.iter().zip(&done.tracks).map(|(t, l)| (t.name.clone(), l.map_or(json!("silent"), |l| json!(r1(l))))).collect();
     let mut v = json!({

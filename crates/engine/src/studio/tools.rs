@@ -134,6 +134,9 @@ fn answer(doc: &mut Doc, studio: &mut Studio, command: &str, args: &Value) -> Re
                 }
                 doc.desk.open(&name)?;
             }
+            let track = args["track"].as_str().map(|t| doc.desk.piece.tracks.iter().position(|x| x.name == t).ok_or(format!("there is no track '{t}'"))).transpose()?;
+            studio.follow(doc);
+            studio.point(&doc.desk.piece, track, args["show"].as_str());
             studio.open = args["close"] != true;
             if !studio.open {
                 studio.leave();

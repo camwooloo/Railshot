@@ -121,9 +121,31 @@ impl Studio {
         self.levels.clear();
         self.level = 0.0;
     }
+    /// Show this track and this side, when an AI tool points at something.
+    pub fn point(&mut self, piece: &super::piece::Piece, track: Option<usize>, side: Option<&str>) {
+        if let Some(t) = track {
+            self.board.choose(piece, t);
+        }
+        self.side = match side {
+            Some("instrument") => Side::Instrument,
+            Some("effects") => Side::Effects,
+            Some("mixer") => Side::Track,
+            Some("piece") => Side::Whole,
+            _ => self.side,
+        };
+    }
     pub fn leave(&mut self) {
         self.open = false;
         self.silence();
+    }
+
+    /// Start afresh when another piece was opened, here or by an AI tool.
+    pub fn follow(&mut self, doc: &Doc) {
+        if self.name != doc.desk.name {
+            self.name = doc.desk.name.clone();
+            self.board = Board::new();
+            self.silence();
+        }
     }
 
     fn playing(&self) -> bool {
@@ -155,14 +177,7 @@ impl Studio {
 
     pub fn show(&mut self, ui: &mut Ui, doc: &mut Doc, note: Option<&str>) -> Vec<Action> {
         let mut actions = vec![];
-        if self.name != doc.desk.name {
-            // Another piece was opened, here or by an AI tool.
-            self.name = doc.desk.name.clone();
-            let side = self.side;
-            self.board = Board::new();
-            self.side = side;
-            self.silence();
-        }
+        self.follow(doc);
         self.board.keep(&doc.desk.piece);
         doc.desk.listen();
         if let Some(said) = self.writing.as_ref().and_then(|w| w.try_recv().ok()) {
@@ -474,9 +489,10 @@ impl Studio {
     }
 
     fn side(&mut self, ui: &mut Ui, desk: &mut Desk) {
-        ui.horizontal(|ui| {
-            for (s, name) in [(Side::Instrument, "Instrument"), (Side::Effects, "Effects"), (Side::Track, "Mixer"), (Side::Whole, "Whole piece")] {
-                ui.selectable_value(&mut self.side, s, name);
+        ui.columns(4, |cols| {
+            for (ui, (s, name)) in cols.iter_mut().zip([(Side::Instrument, "Instrument"), (Side::Effects, "Effects"), (Side::Track, "Mixer"), (Side::Whole, "Piece")]) {
+                ui.spacing_mut().button_padding.x = 2.0;
+                ui.vertical_centered_justified(|ui| ui.selectable_value(&mut self.side, s, name));
             }
         });
         ui.separator();

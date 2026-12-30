@@ -36,7 +36,7 @@ macro_rules! ready {
 }
 
 /// Pieces that come with the engine. One of the project's own with the same name takes the place of one.
-pub const READY: &[Ready] = ready!("dash", "ember-ruins", "explosion", "fire-burst", "heavy-impact", "level-up", "magic-blast", "magic-charge", "pickup", "portal", "shield-break", "thunder", "ui-back", "ui-confirm", "ui-tap");
+pub const READY: &[Ready] = ready!("dash", "ember-ruins", "explosion", "fire-burst", "heavy-impact", "level-up", "magic-blast", "magic-charge", "pickup", "portal", "quiet-village", "shield-break", "thunder", "ui-back", "ui-confirm", "ui-tap");
 
 impl Ready {
 

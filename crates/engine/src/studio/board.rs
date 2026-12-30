@@ -372,9 +372,9 @@ impl Board {
             let b = Rect::from_center_size(pos2(x + 9.0, r.center().y), vec2(18.0, 18.0));
             let text = egui::RichText::new(letter).size(11.0).color(if state { GROUND } else { MUTED });
             let button = egui::Button::new(text).fill(if state { tint } else { PANEL }).min_size(b.size());
-            let button = ui.scope_builder(egui::UiBuilder::new().max_rect(b), |ui| {
+            let button = ui.scope(|ui| {
                 ui.spacing_mut().button_padding = vec2(0.0, 0.0);
-                ui.add(button).on_hover_text(about)
+                ui.put(b, button).on_hover_text(about)
             });
             if button.inner.clicked() {
                 desk.edit(|p| if letter == "M" { p.tracks[i].mute = !state } else { p.tracks[i].solo = !state });

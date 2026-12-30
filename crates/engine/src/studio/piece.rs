@@ -276,8 +276,13 @@ fn letter(text: &str) -> Option<(i32, &str)> {
 /// "C4", "F#2", "Bb3", the name of a drum such as "kick", or a number.
 pub fn read_pitch(text: &str) -> Result<u8, String> {
     let text = text.trim();
-    let wrong = || format!("'{text}' is not a note. Use names such as C4, F#2 or Bb3, or for drums kick, snare, hat");
-    if let Some(d) = super::drums::DRUMS.iter().find(|d| d.name == text) {
+    let wrong = || {
+        let drums: Vec<_> = super::drums::DRUMS.iter().map(|d| d.name).collect();
+        format!("'{text}' is not a note. Use names such as C4, F#2 or Bb3, or for drums {}", drums.join(", "))
+    };
+    // "tom low" and "tom-low" are fine too.
+    let same = |d: &&super::drums::Drum| d.name.len() == text.len() && d.name.bytes().zip(text.bytes()).all(|(a, b)| a == b || (a == b'_' && matches!(b, b' ' | b'-')));
+    if let Some(d) = super::drums::DRUMS.iter().find(same) {
         return Ok(d.pitch);
     }
     let n = match text.parse::<i32>() {
