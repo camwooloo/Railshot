@@ -802,12 +802,20 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
     let wet = select(frame.weather.x, 0.0, !PICTURES && mat_id == 15u && frame.figures.y >= 0.0);
     if (wet > 0.0) {
         let level = smoothstep(0.75, 0.98, ng.y);
-        let pool = smoothstep(0.62 - 0.35 * wet, 0.72 - 0.35 * wet, cloud_noise(v.world.xz * 0.55)) * level;
-        albedo *= mix(1.0, 0.55, wet * (1.0 - metal));
-        rough = mix(rough, min(rough, 0.24), wet * (0.55 + 0.45 * level));
-        rough = mix(rough, 0.05, pool * wet);
-        n = normalize(mix(n, ng, pool * wet * 0.96));
+        let deep = cloud_noise(v.world.xz * 0.55);
+        let pool = smoothstep(0.62 - 0.35 * wet, 0.72 - 0.35 * wet, deep) * level;
+        // When the sun is out and it isn't raining, only the surroundings of a puddle are still damp.
+        let dry = saturate(frame.sun_dir.w - frame.weather.y * 20.0);
+        let damp = wet * mix(1.0, 0.12 + 0.88 * smoothstep(0.50 - 0.35 * wet, 0.64 - 0.35 * wet, deep) * level, dry);
+        albedo *= mix(1.0, 0.55, damp * (1.0 - metal));
+        rough = mix(rough, min(rough, 0.24), damp * (0.55 + 0.45 * level));
+        rough = mix(rough, 0.05, pool * max(wet, dry * 0.9));
+        n = normalize(mix(n, mix(ng, vec3(0.0, 1.0, 0.0), dry * 0.8), pool * max(wet, dry * 0.9) * 0.96));
         cavity = mix(cavity, 1.0, pool);
+        // In a drawn world puddles mirror the sky more clearly than real ones, as a painter would show them.
+        let clear = pool * dry * f32(frame.figures.y >= 0.0) * 0.55;
+        albedo = mix(albedo, vec3(0.62), clear);
+        metal = max(metal, clear);
         if (pool > 0.0 && frame.weather.y > 0.0 && !CAPTURE) {
             // Rings from raindrops.
             let cell = v.world.xz * 5.0;
