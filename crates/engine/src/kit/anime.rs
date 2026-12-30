@@ -329,7 +329,7 @@ pub fn make(look: &Look) -> Result<Model, String> {
     let recipes = surfaces.iter().map(|s| Recipe { name: s.info.about.clone(), ..Default::default() }).collect();
     // Objects keep the size of the model they show. So it follows the height alone, never the hair or the clothes:
     // a strip without any area reaches from corner to corner of a box that holds every character.
-    let (low, high) = (vec3(-0.54, 0.0, -0.52), vec3(0.54, 1.965, 0.30));
+    let (low, high) = (vec3(-0.54, 0.0, -0.52), vec3(0.54, 2.07, 0.32));
     debug_assert!(d.pieces.iter().flat_map(|p| &p.pos).all(|p| p.cmpge(low - 0.001).all() && p.cmple(high + 0.001).all()), "a character is larger than its box");
     let hips = d.find("Hips");
     d.net(SKIN, 1, 1, false, |i, _| Knot { at: if i == 0 { low } else { high }, uv: Vec2::splat(0.5), who: vec![(hips, 1.0)] }, |_, _| Vec3::Y);
@@ -640,7 +640,7 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
             let t = i as f32 / steps as f32;
             let wave = (t * PI * 1.25).sin() * sway;
             // It bows out below the shoulders and comes back in towards the ends.
-            let bow = 0.075 * if short { 0.3 } else { 1.0 };
+            let bow = 0.040 * if short { 0.3 } else { 1.0 };
             let away = bow * (t * PI * 0.92).sin() * (0.6 + 0.6 * d.x.abs()) + flick * t.powi(3);
             let y = edge.y + (end - edge.y) * t + flick * 0.45 * smooth(0.75, 1.0, t);
             p.push(vec3(edge.x, y, edge.z) + d * away + side * wave);
@@ -1423,31 +1423,34 @@ fn stretch(d: &mut Doll, look: &Look) {
         }
     }
     const LEGS: f32 = 1.135;
-    let build = look.build - 0.5;
+    // Drawn figures are slim beside their heads.
+    let build = look.build - 0.5 - 0.40;
+    const HEAD_SIZE: f32 = 1.13;
     let grown = (0.93 - 0.10) * (LEGS - 1.0);
     let tall = |y: f32| if y < 0.10 { y } else if y < 0.93 { 0.10 + (y - 0.10) * LEGS } else { y + grown };
-    let small = |mut p: Vec3| {
+    // Hair goes from the size of the head to that of the body along its whole length. Any quicker and every lock gets a kink.
+    let small = |mut p: Vec3, hair: bool| {
         // The eyes sit low in the head, near its middle.
         const BROW: f32 = CHIN + 0.118;
-        if p.y > BROW { p.y = BROW + (p.y - BROW) * 0.80; }
-        let k = 1.0 - 0.09 * smooth(1.30, 1.41, p.y);
+        if p.y > BROW { p.y = BROW + (p.y - BROW) * 0.93; }
+        let k = 1.0 + (HEAD_SIZE - 1.0) * if hair { smooth(1.00, 1.50, p.y) } else { smooth(1.36, 1.42, p.y) };
         let across = k * (1.0 + wide * 0.17 * smooth(1.39, 1.45, p.y));
         // Broad shoulders and a strong chest, or slim ones.
-        let body = smooth(1.42, 1.33, p.y) * build;
+        let body = if hair { smooth(1.50, 1.00, p.y) * 0.5 } else { smooth(1.42, 1.33, p.y) } * build;
         let across = across * (1.0 + body * (0.10 + 0.24 * smooth(0.98, 1.26, p.y)));
         let k = k * (1.0 + body * 0.22);
-        vec3(p.x * across, if p.y > 1.40 { 1.40 + (p.y - 1.40) * 0.91 } else { p.y }, -0.01 + (p.z + 0.01) * k)
+        vec3(p.x * across, if p.y > 1.40 { 1.40 + (p.y - 1.40) * HEAD_SIZE } else { p.y }, -0.01 + (p.z + 0.01) * k)
     };
     let is_arm: Vec<bool> = d.bones.iter().map(|b| ["UpperArm", "LowerArm", "Hand", "Fingers"].iter().any(|n| b.0.ends_with(n))).collect();
-    let new = |p: Vec3, arm: f32| { let q = small(p); vec3(q.x * (1.0 - arm) + (p.x + p.x.signum() * 0.16 * 0.34 * build) * arm, tall(q.y) * (1.0 - arm) + (q.y + grown) * arm, q.z) };
-    for piece in &mut d.pieces {
+    let new = |p: Vec3, arm: f32, hair: bool| { let q = small(p, hair); vec3(q.x * (1.0 - arm) + (p.x + p.x.signum() * 0.16 * 0.34 * build) * arm, tall(q.y) * (1.0 - arm) + (q.y + grown) * arm, q.z) };
+    for (i, piece) in d.pieces.iter_mut().enumerate() {
         for (p, s) in piece.pos.iter_mut().zip(&piece.shares) {
             let arm: f32 = s.joints.iter().zip(&s.parts).filter(|(b, _)| is_arm[**b as usize]).map(|(_, w)| *w as f32 / 255.0).sum();
-            *p = new(*p, arm.min(1.0));
+            *p = new(*p, arm.min(1.0), i == HAIR);
         }
     }
     for (b, arm) in d.bones.iter_mut().zip(&is_arm) {
-        b.2 = new(b.2, *arm as u8 as f32);
+        b.2 = new(b.2, *arm as u8 as f32, b.0.starts_with("Hair"));
     }
 }
 
@@ -1756,7 +1759,7 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
         // Broad areas of shade with a clean edge, as a painter lays them in. Light hair needs them most.
         let pale = smooth(0.25, 0.75, base.dot(vec3(0.3, 0.6, 0.1)));
         let mass = 0.60 * around(q, 13, 21) + 0.40 * around(q + 0.4, 31, 22) + 0.10 * (p.y * 8.0 + 9.0 * around(q, 13, 23)).sin();
-        let deep = mix(deep, base * mix(vec3(0.70, 0.60, 0.72), vec3(0.52, 0.47, 0.60), pale), smooth(0.545, 0.575, mass) * (0.30 + 0.60 * pale));
+        let deep = mix(deep, base * mix(vec3(0.70, 0.60, 0.72), vec3(0.52, 0.47, 0.60), pale), smooth(0.50, 0.66, mass) * (0.30 + 0.50 * pale));
         (mix(mix(deep * light, base * vec3(0.56, 0.42, 0.50), fine), look.lines.map_or(base * vec3(0.50, 0.40, 0.50), hex), pen(p.x, p.y) * 0.65), 1.0)
     });
     let mut f = even(1024);
@@ -1766,7 +1769,7 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
         *o = [0.5 + slope.clamp(-0.4, 0.4), 0.5, (0.45 * around(p.x, 26, 7) + 0.55 * strands(p.x, p.y)).clamp(0.0, 1.0), 1.0 - 0.05 * smooth(0.36, 0.2, strands(p.x, p.y)) - 0.10 * smooth(0.12, 0.0, p.y)];
     });
     let dark = root * root * vec3(0.20, 0.16, 0.24);
-    all.push(paint("Hair", &c, &f, 0.05, Toon { kind: ToonKind::Hair, shade: [0.66, 0.58, 0.74], edge: 0.06, soft: 0.03, line: look.lines.map_or((dark * 0.30).min(Vec3::splat(0.05)), |l| hex(l) * 0.5).to_array(), line_width: 0.55, shine: 0.30, shine_place: -0.10, rim: 0.12, real: 0.12, threads: 0.0, faces: vec![] }));
+    all.push(paint("Hair", &c, &f, 0.05, Toon { kind: ToonKind::Hair, shade: [0.66, 0.58, 0.74], edge: 0.06, soft: 0.03, line: look.lines.map_or(if root.element_sum() > 1.4 { root * vec3(0.20, 0.15, 0.19) } else { (dark * 0.30).min(Vec3::splat(0.05)) }, |l| hex(l) * 0.5).to_array(), line_width: 0.55, shine: 0.30, shine_place: -0.10, rim: 0.12, real: 0.12, threads: 0.0, faces: vec![] }));
 
     all.push(paint_coat(look, cloth([0.56, 0.52, 0.74])));
 

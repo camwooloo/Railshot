@@ -14,7 +14,7 @@ pub const BLOCKS: &[Block] = &[
 ];
 
 const DARK: [u32; 4] = [0x4c4652, 0x443f4a, 0x57505a, 0x3d3843];
-const PALE: [u32; 4] = [0x716770, 0x665d67, 0x7b7078, 0x6b626b];
+const PALE: [u32; 4] = [0x484345, 0x403b3e, 0x4f4a4b, 0x444042];
 
 fn dark(m: &mut Maker) {
     let c = m.pick(&DARK);
@@ -51,17 +51,17 @@ fn floor(m: &mut Maker) {
     if m.variant % 2 == 0 {
         m.paint(Stone, 0x2c2830);
         m.cube(vec3(0.0, -0.17, 0.0), vec3(8.0, 0.24, 8.0));
-        for row in 0..5 {
-            let z = -4.0 + 1.6 * (row as f32 + 0.5);
-            let mut x = -4.0 - m.r(0.0, 1.4);
+        for row in 0..10 {
+            let z = -4.0 + 0.8 * (row as f32 + 0.5);
+            let mut x = -4.0 - m.r(0.0, 0.7);
             while x < 4.0 {
-                let w = m.r(1.7, 2.7);
+                let w = m.r(0.75, 1.15);
                 let (a, b) = (x.max(-4.0), (x + w).min(4.0));
                 x += w;
                 if b - a < 0.25 { continue; }
                 pale(m);
                 let y = m.r(-0.012, 0.004);
-                m.block(vec3((a + b) * 0.5, y - 0.06, z), vec3(b - a - 0.022, 0.12, 1.578), 0.014);
+                m.block(vec3((a + b) * 0.5, y - 0.06, z), vec3(b - a - 0.016, 0.12, 0.784), 0.014);
             }
         }
         return;
@@ -97,11 +97,11 @@ fn floor(m: &mut Maker) {
         m.at(polar(10.82, a), a.to_degrees(), |m| {
             m.paint(Stone, 0x5e555e);
             m.turned(Vec3::Y * 0.004, Quat::from_rotation_x(-PI / 2.0), |m| m.plate(&[vec2(-0.95, 0.0), vec2(0.0, -0.60), vec2(0.95, 0.0), vec2(0.0, 0.60)], Vec3::ZERO, 0.05));
-            m.paint(Stone, 0x6b626b);
+            m.paint(Stone, 0x4a4547);
             m.turned(Vec3::Y * 0.020, Quat::from_rotation_x(-PI / 2.0), |m| m.plate(&[vec2(-0.55, 0.0), vec2(0.0, -0.34), vec2(0.55, 0.0), vec2(0.0, 0.34)], Vec3::ZERO, 0.05));
         });
     }
-    m.paint(Stone, 0x6b626b);
+    m.paint(Stone, 0x4a4547);
     arc(m, [0.0, 1.06], [0.0, TAU], 0.0, 0.0);
     for i in 0..12 {
         let long = if i % 2 == 0 { 0.98 } else { 0.62 };
