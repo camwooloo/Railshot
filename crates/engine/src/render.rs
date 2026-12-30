@@ -176,6 +176,8 @@ struct Variant {
     rays: i32,
     /// Tall painted clouds.
     towers: bool,
+    /// Grass that grows by itself.
+    grass: bool,
 }
 
 struct ScenePipelines {
@@ -1019,6 +1021,7 @@ fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module:
         ("SHADOW_RAYS", variant.rays.max(1) as f64),
         ("CAPTURE", on(capture)),
         ("TOWERS", on(variant.towers)),
+        ("GRASS_GROWS", on(variant.grass)),
     ];
     let target = [Some(wgpu::ColorTargetState::from(if capture { crate::surround::CAPTURE_FORMAT } else { HDR }))];
     let depth = |write| wgpu::DepthStencilState {
@@ -2532,6 +2535,7 @@ impl Renderer {
         let upscale = if e.pixel_size > 1.0 { Upscale::Off } else { self.options.upscale };
         let variant = Variant {
             towers: e.sky_strength > 0.0 && e.cloud_towers > 0.0,
+            grass: e.grass > 0.0,
             occlusion: q.occlusion().is_some() && e.occlusion > 0.0,
             shafts: q.shaft_steps() > 0 && e.shafts > 0.0 && e.mist_density > 0.0005,
             mirror: if !trace && e.reflections > 0.0 && e.light_bands < 0.5 { q.mirror_steps() } else { 0 },
