@@ -1316,7 +1316,7 @@ fn crown(d: &mut Doll, look: &Look, head: u16) {
                 for back in [false, true] {
                     d.net(STEEL, 6, 14, false, |i, j| {
                         let (u, t) = (i as f32 / 3.0 - 1.0, j as f32 / 14.0);
-                        let u = if back { -u } else { u };
+                        let u = if back { u } else { -u };
                         let along = (line(t + 0.02) - line(t - 0.02)).normalize();
                         let across = along.cross(out).normalize();
                         let face = across.cross(along).normalize();

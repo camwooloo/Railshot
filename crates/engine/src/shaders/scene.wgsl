@@ -576,6 +576,13 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         var spark = vec3(0.0);
         if (sun) { spark = true_shine(n, view, frame.sun_dir.xyz, clamp(rough, 0.12, 0.9), mix(albedo, vec3(1.0), 0.10)) * frame.sun_color.rgb * glint; }
         c += min(spark, vec3(0.9)) * (0.25 + 0.7 * skin.shine.x);
+        // Nothing is so polished that it shows only its surroundings: each plate has a tone of its own, by the way it faces.
+        let faced = saturate(dot(shaped, normalize(lead + view * 0.5)) * 0.6 + 0.4);
+        c += (albedo * 0.5 + 0.060) * total * faced * faced;
+        // Worn edges catch the light, so that dark plates and thorns stand apart from each other.
+        let turn = length(fwidth(ng)) / max(length(fwidth(v.world)), 1e-5);
+        let worn = smoothstep(18.0, 90.0, turn) * 0.5 + smoothstep(0.45, 0.85, 1.0 - nv);
+        c += (albedo + 0.10) * total * worn * 0.42;
     } else if (!leaf) {
         let dn = fwidth(n);
         var rough = clamp(select(b.z, 0.46, soft_skin), 0.08, 0.95);

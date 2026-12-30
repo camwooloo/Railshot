@@ -319,9 +319,9 @@ pub fn built_in() -> Vec<Style> {
         }),
         style("dark-anime", "Dark fantasy drawn by anime artists: ruins and rock with real detail and weight, low warm sun against cold violet shade, hazy distance and drifting embers. For figures with ink lines, such as anime-heroine", Environment {
             texture_detail: 0.55, pattern: 0.0, weathering: 0.35, wetness: 0.30, light_bands: 0.0, reflections: 0.8, occlusion: 1.3, bounce: 1.1, rim_light: 0.15,
-            sky_strength: 0.75, sky_top: Rgb::hex(0x2a52a2), sky_horizon: Rgb::hex(0xb8b0d6), sky_ground: Rgb::hex(0x5a4a50), sun_strength: 4.6, sun_color: Rgb::hex(0xffeed8), sun_height: 27.0, sun_softness: 0.5,
-            clouds: 0.38, haze: 3.0, saturation: 0.95, contrast: 1.16, exposure: 0.95, bloom: 0.20, halo: 0.18, sharpness: 0.4, embers: 0.7,
-            shadow_tint: Rgb::hex(0xe4e6fa), highlight_tint: Rgb::hex(0xfffaf4), vignette: 0.25, ..drawn.clone()
+            sky_strength: 0.85, sky_top: Rgb::hex(0x1e5abc), sky_horizon: Rgb::hex(0xb4bcdc), sky_ground: Rgb::hex(0x64524e), sun_strength: 5.4, sun_color: Rgb::hex(0xffe6c4), sun_height: 27.0, sun_softness: 0.5,
+            clouds: 0.34, haze: 2.1, saturation: 1.04, contrast: 1.16, exposure: 1.04, bloom: 0.20, halo: 0.18, sharpness: 0.4, embers: 0.7,
+            shadow_tint: Rgb::hex(0xe8ecfa), highlight_tint: Rgb::hex(0xfffaf4), vignette: 0.20, ..drawn.clone()
         }),
         style("crimson-hall", "Dark fantasy by candlelight, drawn by anime artists: a great dark hall in red mist, pale figures that stand out, a soft glow and drifting sparks. For bosses and rituals, with the blocks of the theme dark-hall", Environment {
             texture_detail: 0.30, pattern: 0.0, weathering: 0.12, wetness: 0.10, light_bands: 0.0, reflections: 0.7, occlusion: 1.4, bounce: 1.3, rim_light: 0.35,
