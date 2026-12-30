@@ -46,6 +46,8 @@ override PICTURES: bool = false;
 /// Grass grows in this scene. Only then the ground needs to know about it.
 override GRASS_GROWS: bool = false;
 override CUTOUT: bool = false;
+/// Leaves and blossom, which fill the picture and need none of what makes skin, hair, cloth and metal.
+override LEAF: bool = false;
 
 /// Where everything was in the frame before.
 @group(0) @binding(3) var<storage, read> before_now: array<Instance>;
@@ -362,7 +364,9 @@ fn gentle(c: vec3<f32>) -> vec3<f32> {
 /// Shading of figures as in a good anime game: two clean tones with a coloured, deepening shade, a warm edge on skin,
 /// soft light in hair, cloth with threads and folds, metal with a clear horizon, and light from behind on every outline.
 fn drawn_light(v: V, front: bool) -> vec4<f32> {
-    let kind = u32(skin.kind);
+    // Known when the shader is made, so that everything else drops out of the one for leaves.
+    var kind = 5u;
+    if (!LEAF) { kind = u32(skin.kind); }
     var uv = v.uv;
     if (skin.faces.x > 0.5) {
         let face = u32(instances[v.inst].scale_glow.w) & 15u;
@@ -379,7 +383,7 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     if (!front && kind != 5u) { ng = -ng; }
     let across = normalize(v.tangent - ng * dot(ng, v.tangent) + vec3(1e-6, 0.0, 0.0));
     let along = cross(ng, across);
-    let leaf = kind == 5u;
+    let leaf = LEAF || kind == 5u;
     let soft_skin = kind == 1u || kind == 2u;
     let leather = kind == 0u && skin.shine.x > 0.0;
     let cloth = kind == 0u && !leather;
@@ -515,9 +519,11 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         let all = grey_of(from_way(air_light, vec3(0.0))) + grey_of(frame.sun_color.rgb) * frame.sun_dir.w / PI * 0.7 * glint;
         let lift = pow(clamp(1.35 / (all + 0.05), 0.4, 8.0), frame.figures.x);
         // Coloured light tints them only in part, so that skin stays skin and white hair stays white.
-        let pure = min(frame.figures.x * 1.4, 0.7) * select(0.75, 1.0, soft_skin || kind == 3u);
+        // People choose the colour of skin and hair, so those keep nearly all of it.
+        let chosen = soft_skin || kind == 3u;
+        let pure = select(min(frame.figures.x * 1.4, 0.6), min(frame.figures.x * 2.8, 0.86), chosen);
         around = mix(around, vec3(grey_of(around)), pure) * lift;
-        direct = mix(direct, vec3(grey_of(direct)), pure * 0.7) * lift;
+        direct = mix(direct, vec3(grey_of(direct)), pure * select(0.7, 0.95, chosen)) * lift;
     }
 
     let shade_color = mix(skin.shade.rgb, vec3(grey_of(skin.shade.rgb)) * vec3(1.06, 1.0, 0.98), real * select(select(0.25, 0.6, leaf), 0.10, soft_skin));
@@ -525,7 +531,8 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     var c = albedo * total * mix(shade_color * (1.0 - 0.30 * deep * select(1.0, 0.25, soft_skin || kind == 3u)), vec3(1.0), tone);
     if (!leaf) {
         // Shade is richer in colour than light, never grey.
-        c = max(mix(vec3(grey_of(c)), c, 1.0 + select(0.22, 0.05, soft_skin) * (1.0 - tone)), vec3(0.0));
+        // The contrast of the picture makes colours stronger later on, which skin and hair have to give back beforehand.
+        c = max(mix(vec3(grey_of(c)), c, select(1.0 + 0.22 * (1.0 - tone), 0.86, soft_skin || kind == 3u)), vec3(0.0));
     }
     if (soft_skin) {
         // Light that has gone through skin is warm where it ends.
