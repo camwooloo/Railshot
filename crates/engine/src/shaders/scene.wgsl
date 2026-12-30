@@ -326,11 +326,13 @@ fn woven(q: vec2<f32>, wide: f32) -> vec4<f32> {
 /// Small folds of cloth, as a slope. They give the edge between light and shade its drawn shape.
 fn creases(p: vec2<f32>) -> vec2<f32> {
     let e = 0.07;
-    let bent = p + 1.4 * vec2(noise2(p * 0.7 + 13.0), noise2(p * 0.7 + 47.0));
-    let h = 1.0 - abs(noise2(bent) * 2.0 - 1.0);
-    let hx = 1.0 - abs(noise2(bent + vec2(e, 0.0)) * 2.0 - 1.0);
-    let hy = 1.0 - abs(noise2(bent + vec2(0.0, e)) * 2.0 - 1.0);
-    return vec2(h - hx, h - hy) / e;
+    let bent = p + 0.8 * vec2(noise2(p * 0.7 + 13.0), noise2(p * 0.7 + 47.0));
+    // Longer than wide, because cloth hangs.
+    let q = bent * vec2(1.5, 0.45);
+    let h = noise2(q) + 0.45 * noise2(q * 2.3 + 9.0);
+    let hx = noise2(q + vec2(e, 0.0)) + 0.45 * noise2((q + vec2(e, 0.0)) * 2.3 + 9.0);
+    let hy = noise2(q + vec2(0.0, e)) + 0.45 * noise2((q + vec2(0.0, e)) * 2.3 + 9.0);
+    return vec2(h - hx, (h - hy) * 0.4) / e;
 }
 
 /// Shading of figures as in a good anime game: two clean tones with a coloured, deepening shade, a warm edge on skin,
@@ -366,7 +368,7 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     let q = uv * skin.faces.z;
     let wide_q = fwidth(q);
     var big = vec2(0.0);
-    if (skin.faces.w > 0.0) { big = creases(uv * skin.faces.w) * 0.15; }
+    if (skin.faces.w > 0.0) { big = creases(uv * skin.faces.w) * 0.20; }
     if (skin.faces.z > 0.0) {
         if (kind == 3u) {
             let near = saturate(1.3 - wide_q.x * 1.2);
@@ -382,6 +384,8 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
             weave = w.w;
         }
     }
+    // Black cloth is never quite black, or no fold would show.
+    if (cloth) { albedo += 0.014 * saturate(1.0 - grey_of(albedo) * 12.0); }
     // The large form makes the two tones, the fine one only the highlights: threads must not fray the edge of the shade.
     let form = normalize(ng + across * big.x + along * big.y);
     let n = normalize(form + across * bump.x + along * bump.y);
@@ -439,7 +443,9 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
             band = exp(-y * y * 0.7) * clear;
         }
         tone = own * clear;
-        direct = light * mix(0.10, 1.0, tone);
+        // How dark the shade gets is up to its colour. On skin and hair it stays light, as in a drawing.
+        let least = select(select(select(0.28, 0.60, kind == 3u), 0.66, soft_skin), 0.10, leaf || kind == 4u);
+        direct = light * mix(least, 1.0, tone);
         glint = clear;
         // Leaves and petals glow when the sun is behind them.
         if (leaf) {
@@ -569,7 +575,7 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         if (cloth) {
             // A broad, soft light over every fold, so that dark cloth has a shape too.
             let up = normalize(lead + view * 0.6 + vec3(0.0, 0.3, 0.0));
-            c += total * (albedo * 0.7 + 0.034) * pow(saturate(dot(shaped, up)), 4.0) * mix(0.35, 1.0, tone);
+            c += total * (albedo * 0.7 + 0.052) * pow(saturate(dot(shaped, up)), 3.0) * mix(0.30, 1.0, tone);
             // The fine fuzz of cloth catches light at its edges, and threads shine along their length.
             let fuzz = pow(1.0 - nv, 3.0);
             c += total * (albedo * 0.9 + 0.012) * fuzz * 0.55;
