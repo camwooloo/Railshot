@@ -30,7 +30,7 @@ struct Look {
 }
 
 const LOOKS: [Look; 4] = [
-    Look { hair: 0xb9b6df, tips: 0xe3a9cf, style: 0, skin: 0xfde3d3, eyes: [0x1b3f8f, 0x2f9be0, 0x9ff2ff], lash: 0x3a2a4a, coat: 0xf4f1f6, hem: 0xbfcbee, trim: 0xe2b04a, lining: 0x3a4a8c, scarf: 0xc8354c, legs: 0x343a5c, boots: 0x5b3a33 },
+    Look { hair: 0xb9b6df, tips: 0xe3a9cf, style: 0, skin: 0xfde3d3, eyes: [0x1b3f8f, 0x2f9be0, 0x9ff2ff], lash: 0x3a2a4a, coat: 0xd6d2e2, hem: 0x8fa4dc, trim: 0xe2b04a, lining: 0x3a4a8c, scarf: 0xc8354c, legs: 0x343a5c, boots: 0x5b3a33 },
     Look { hair: 0x3f5fa8, tips: 0x58b8d8, style: 1, skin: 0xfbdcc8, eyes: [0x7a2f10, 0xe88a26, 0xffe28a], lash: 0x1c2440, coat: 0x2c3558, hem: 0x46558f, trim: 0xd9b25c, lining: 0xb23a48, scarf: 0xf0e6d6, legs: 0xe6e2ea, boots: 0x33302f },
     Look { hair: 0xd9713c, tips: 0xf2a65a, style: 2, skin: 0xffe0cb, eyes: [0x155a3c, 0x33b56e, 0xc6ffb0], lash: 0x4a2018, coat: 0x4c7a5e, hem: 0x2f5a4c, trim: 0xf0d48a, lining: 0xefe2c4, scarf: 0xf2c14e, legs: 0x4a3a34, boots: 0x7a4a2c },
     Look { hair: 0x3a3646, tips: 0x7a3a5c, style: 0, skin: 0xf2cfb8, eyes: [0x5a1030, 0xd83a62, 0xffb0c0], lash: 0x17131c, coat: 0x8a2438, hem: 0x5c1830, trim: 0xe8c070, lining: 0x241c2c, scarf: 0x2f2a3a, legs: 0x26222e, boots: 0x1f1c22 },
@@ -161,7 +161,7 @@ impl Doll {
             let (at, size) = (through(&mids, t), through(&sizes, t).max(Vec2::splat(1e-4)));
             let way = (through(&mids, (t + 0.01).min(1.0)) - through(&mids, (t - 0.01).max(0.0))).normalize_or(Vec3::NEG_Y);
             let x = (side - way * side.dot(way)).normalize();
-            let z = x.cross(way);
+            let z = way.cross(x);
             let u = i as f32 / sides as f32;
             let a = u * TAU;
             let k = 1.0 + folds(u, t);
@@ -303,7 +303,7 @@ fn balls(d: &Doll) -> Vec<Ball> {
 /// Shape of the head, by height from the chin: half width, front, back, and how square it is.
 fn head_ring(h: f32) -> [f32; 4] {
     [
-        curve(&[(0.0, 0.0), (0.012, 0.013), (0.04, 0.0245), (0.10, 0.0395), (0.18, 0.0555), (0.28, 0.0690), (0.40, 0.0775), (0.55, 0.0825), (0.70, 0.0825), (0.82, 0.073), (0.92, 0.050), (0.975, 0.027), (1.0, 0.0)], h),
+        curve(&[(0.0, 0.0), (0.012, 0.0105), (0.04, 0.0212), (0.10, 0.0362), (0.18, 0.0540), (0.28, 0.0700), (0.40, 0.0785), (0.55, 0.0825), (0.70, 0.0825), (0.82, 0.073), (0.92, 0.050), (0.975, 0.027), (1.0, 0.0)], h),
         curve(&[(0.0, 0.058), (0.012, 0.0665), (0.05, 0.0715), (0.10, 0.0705), (0.145, 0.0700), (0.175, 0.0735), (0.21, 0.0745), (0.27, 0.0785), (0.34, 0.0785), (0.41, 0.0770), (0.50, 0.0815), (0.60, 0.0860), (0.70, 0.0855), (0.80, 0.0765), (0.90, 0.0550), (0.97, 0.026), (1.0, -0.012)], h),
         curve(&[(0.0, 0.050), (0.012, 0.030), (0.05, 0.006), (0.12, -0.026), (0.20, -0.056), (0.30, -0.085), (0.45, -0.108), (0.60, -0.113), (0.75, -0.104), (0.88, -0.076), (0.97, -0.040), (1.0, -0.012)], h),
         curve(&[(0.0, 2.0), (0.10, 1.85), (0.30, 2.05), (0.5, 2.2), (1.0, 2.0)], h),
@@ -360,7 +360,7 @@ fn head(d: &mut Doll) {
         // Ears: a rim around a hollow.
         d.net(SKIN, 16, 10, true, |i, j| {
             let (a, t) = (i as f32 / 16.0 * TAU, j as f32 / 10.0);
-            let r = (t * PI).sin().powf(0.7);
+            let r = (t * PI).sin().max(0.0).powf(0.7);
             let hollow = 0.6 * smooth(0.45, 0.0, t);
             let y = a.sin() * r * 0.029 * if a.sin() > 0.0 { 1.0 } else { 0.92 };
             let z = a.cos() * r * 0.0165 * (1.0 + 0.25 * a.sin());
@@ -476,7 +476,7 @@ fn lock(d: &mut Doll, l: &Lock, who: &dyn Fn(Vec3) -> Weights) {
         Knot { at: p - side * s * w + up * high * h, uv: vec2(u0 + u * du * 2.0, j as f32 / n as f32), who: who(p) }
     }, |n, p| {
         // Half the shape of the whole head, so that light falls on it as on one mass and not on noodles.
-        n.lerp(out(p), 0.52)
+        n.lerp(out(p), 0.66)
     });
 }
 
@@ -490,10 +490,18 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
     // What lies below everything, so that no skin shows between the locks.
     d.net(HAIR, 48, 22, true, |i, j| {
         let turn = 180.0 + i as f32 / 48.0 * 360.0;
-        let front = smooth(-0.2, 0.75, turn.to_radians().cos());
+        let front = smooth(0.35, 0.92, turn.to_radians().cos());
         let low = -48.0 + 86.0 * front;
         let up = 90.0 - (90.0 - low) * (j as f32 / 22.0);
         Knot { at: scalp(turn, up, 0.003 - 0.006 * (j as f32 / 22.0).powi(4)), uv: vec2(i as f32 / 48.0 * 3.0, j as f32 / 22.0 * 0.55), who: vec![(bone, 1.0)] }
+    }, |n, _| n);
+
+    // Its inside, which shows beside the neck.
+    d.net(HAIR, 32, 12, true, |i, j| {
+        let turn = 180.0 - i as f32 / 32.0 * 360.0;
+        let front = smooth(0.35, 0.92, turn.to_radians().cos());
+        let up = 90.0 - (138.0 - 86.0 * front) * (j as f32 / 12.0);
+        Knot { at: scalp(turn, up, -0.004 * (j as f32 / 12.0)), uv: vec2(i as f32 / 32.0 * 2.0, 0.05), who: vec![(bone, 1.0)] }
     }, |n, _| n);
 
     // Bones for what hangs down.
@@ -733,7 +741,7 @@ fn clothes(d: &mut Doll) {
     d.bead(GOLD, at + out * vec3(0.0, -0.004, 0.019), vec3(0.006, 0.006, 0.004), out, hips);
     // Two rows of buttons with cords between them.
     for (i, y) in [1.225, 1.175, 1.125, 1.080].into_iter().enumerate() {
-        let zs = [0.0985, 0.1085, 0.0935, 0.0835][i];
+        let zs = [0.1065, 0.1125, 0.0965, 0.0855][i];
         let x = [0.040, 0.037, 0.031, 0.027][i];
         for s in [-1.0, 1.0] {
             d.bead(GOLD, vec3(s * x, y, zs), vec3(0.0070, 0.0070, 0.0040), Quat::IDENTITY, if i < 3 { chest } else { spine });
@@ -952,7 +960,7 @@ fn scarf(d: &mut Doll, [chest, neck, head]: [u16; 3]) {
             let way = (through(&path, (t + 0.02).min(1.0)) - through(&path, (t - 0.02).max(0.0))).normalize();
             let side = (Vec3::X - way * way.x).normalize();
             let up = side.cross(way);
-            let at = p + side * (0.5 - u) * 2.0 * half + up * (ripple - face * 0.0022);
+            let at = p + side * (0.5 - u) * 2.0 * half + up * (ripple + face * 0.0022);
             let (_, mut who) = tress.at(p);
             let sum: f32 = who.iter().map(|w| w.1).sum();
             who.push((chest, (1.0 - sum).max(0.0)));
@@ -1153,7 +1161,7 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
     let mut c = Canvas::new(1024, root);
     c.all(|p| {
         let s = strands(p.x, p.y);
-        let base = mix(root, tip, smooth(0.45, 1.05, p.y + 0.22 * (around(p.x, 60, 5) - 0.5)));
+        let base = mix(root, tip, smooth(0.62, 1.12, p.y + 0.22 * (around(p.x, 60, 5) - 0.5)));
         let line = smooth(0.34, 0.18, s);
         let light = 0.90 + 0.24 * (s - 0.5) + 0.07 * smooth(0.0, 0.5, p.y);
         (mix(base * light, base * vec3(0.62, 0.56, 0.72), line * 0.62), 1.0)
@@ -1165,7 +1173,7 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
         *o = [0.5 + slope.clamp(-0.4, 0.4), 0.5, (0.45 * around(p.x, 26, 7) + 0.55 * strands(p.x, p.y)).clamp(0.0, 1.0), 1.0 - 0.22 * smooth(0.36, 0.2, strands(p.x, p.y)) - 0.10 * smooth(0.12, 0.0, p.y)];
     });
     let dark = root * root * vec3(0.20, 0.16, 0.24);
-    all.push(paint("Hair", &c, &f, 0.55, Toon { kind: ToonKind::Hair, shade: [0.56, 0.47, 0.70], edge: 0.02, soft: 0.05, line: dark.to_array(), line_width: 0.95, shine: 0.85, shine_place: -0.10, rim: 0.7, faces: vec![] }));
+    all.push(paint("Hair", &c, &f, 0.16, Toon { kind: ToonKind::Hair, shade: [0.56, 0.47, 0.70], edge: 0.02, soft: 0.05, line: dark.to_array(), line_width: 0.95, shine: 0.85, shine_place: -0.10, rim: 0.7, faces: vec![] }));
 
     all.push(paint_coat(look, cloth([0.56, 0.52, 0.74])));
 
@@ -1352,10 +1360,10 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
         }
     }
 
-    const EYE: Vec2 = vec2(0.0345, 0.0985);
-    const HALF: f32 = 0.0168;
-    let upper = |u: f32| curve(&[(-1.0, -0.0020), (-0.82, 0.0045), (-0.45, 0.0103), (0.0, 0.0126), (0.45, 0.0117), (0.82, 0.0070), (1.0, 0.0022)], u);
-    let lower = |u: f32| curve(&[(-1.0, -0.0040), (-0.7, -0.0084), (-0.2, -0.0112), (0.3, -0.0112), (0.75, -0.0066), (1.0, 0.0008)], u);
+    const EYE: Vec2 = vec2(0.0345, 0.0975);
+    const HALF: f32 = 0.0186;
+    let upper = |u: f32| curve(&[(-1.0, -0.0020), (-0.82, 0.0045), (-0.45, 0.0103), (0.0, 0.0126), (0.45, 0.0117), (0.82, 0.0070), (1.0, 0.0022)], u) * 1.18;
+    let lower = |u: f32| curve(&[(-1.0, -0.0040), (-0.7, -0.0084), (-0.2, -0.0112), (0.3, -0.0112), (0.75, -0.0066), (1.0, 0.0008)], u) * 1.14;
     let lid = move |u: f32| if smile { -0.0035 + 0.0095 * (1.0 - u * u) } else { lower(u) * (1.0 - open) + upper(u) * open + (1.0 - open) * 0.0012 };
     for s in [-1.0, 1.0f32] {
         let e = move |u: f32, y: f32| at(s * (EYE.x + u * HALF), EYE.y + y);
@@ -1369,7 +1377,7 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
         });
         if open > 0.0 {
             let iris = vec2(s * (EYE.x - 0.0012), EYE.y + 0.0004);
-            let size = vec2(0.0101, 0.0122);
+            let size = vec2(0.0118, 0.0142);
             let [dark, mid, bright] = look.eyes.map(hex);
             let edge = 0.6 / (c.size as f32 * unit);
             c.layer(l, h, |p| {
@@ -1411,7 +1419,7 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
         let end = if smile { -0.0010 } else { 0.0034 * (0.35 + 0.65 * open) - 0.0022 * (1.0 - open) };
         let mut line: Vec<(Vec2, f32)> = (0..=36).map(|i| {
             let u = -1.0 + i as f32 / 18.0;
-            (e(u, lid(u) + 0.0003), curve(&[(-1.0, 0.00025), (-0.6, 0.00072), (0.0, 0.00105), (0.6, 0.00135), (1.0, 0.00140)], u) * unit)
+            (e(u, lid(u) + 0.0003), curve(&[(-1.0, 0.00030), (-0.6, 0.00090), (0.0, 0.00135), (0.6, 0.00175), (1.0, 0.00170)], u) * unit)
         }).collect();
         line.push((e(1.13, lid(1.0) + end * 0.55), 0.00085 * unit));
         line.push((e(1.27, lid(1.0) + end), 0.00008 * unit));
@@ -1435,9 +1443,9 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
         }
         // The brow.
         let up = if smile { 0.0025 } else { 0.0 };
-        let brow = [(0.0165, 0.1205), (0.028, 0.1245), (0.041, 0.1262), (0.0545, 0.1205)].map(|(x, y)| at(s * x, y + up));
+        let brow = [(0.0165, 0.1235), (0.028, 0.1275), (0.041, 0.1290), (0.0545, 0.1230)].map(|(x, y)| at(s * x, y + up));
         let color = mix(hex(look.hair) * 0.55, lash, 0.35);
-        c.sweep(&brow, |t| (0.00105 * smooth(-0.12, 0.25, t) * (1.0 - 0.85 * t.powf(1.8)) + 0.00008) * unit, color, 0.95);
+        c.sweep(&brow, |t| (0.00135 * smooth(-0.12, 0.25, t) * (1.0 - 0.85 * t.powf(1.8)) + 0.00008) * unit, color, 0.95);
     }
 
     // The nose: a small shade under its tip, a light on it.
@@ -1450,7 +1458,7 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
     // The mouth.
     let lip = vec3(0.90, 0.50, 0.49);
     let ink = vec3(0.50, 0.17, 0.17);
-    let y = 0.0425;
+    let y = 0.0405;
     let (l, h) = window(vec2(-0.013, y - 0.012), vec2(0.013, y + 0.008));
     c.layer(l, h, |p| { let q = (back(p) - vec2(0.0, y - 0.0028)) / vec2(0.0068, 0.0026); (lip, (-q.length_squared().powi(2)).exp() * 0.42) });
     if smile {

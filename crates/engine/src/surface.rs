@@ -47,6 +47,8 @@ pub enum ToonKind {
     /// Gets a ring of light. The picture's height has to run along the strands.
     Hair,
     Metal,
+    /// Flat pictures of leaves, blossom or grass. Both sides look alike, and light falls on the whole crown as on one mass.
+    Leaf,
 }
 
 /// How a surface is shaded and outlined when it is drawn as in an anime.

@@ -282,7 +282,7 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     var albedo = a.rgb;
     if (v.color != 0u && kind == 0u) { albedo *= unpack(v.color); }
     var ng = normalize(v.normal);
-    if (!front) { ng = -ng; }
+    if (!front && kind != 5u) { ng = -ng; }
     let across = normalize(v.tangent - ng * dot(ng, v.tangent) + vec3(1e-6, 0.0, 0.0));
     let along = cross(ng, across);
     var bump = (b.xy * 2.0 - 1.0) * skin.normal_strength;
@@ -312,7 +312,7 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         // On faces the light comes more from the side, which keeps the shade in one clean shape.
         if (kind == 2u) { l = normalize(vec3(l.x, l.y * 0.3, l.z)); }
         // Small things of the figure itself give no spots of shadow, but trees and houses do.
-        let off = select(0.05, 0.26, kind != 0u && kind != 4u);
+        let off = select(select(0.08, 0.26, kind != 0u && kind != 4u), 0.7, kind == 5u);
         let clear = smoothstep(0.25, 0.75, sun_shadow(v.world + frame.sun_dir.xyz * off, frame.sun_dir.xyz, pixel));
         let own = two_tones(dot(n, l) + painted);
         tone = own * clear;

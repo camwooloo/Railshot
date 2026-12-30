@@ -16,12 +16,12 @@ struct Frame {
     room_max: vec4<f32>,     // w: 1 when it is a closed room
     sun_dir: vec4<f32>,      // towards the sun, w: 1 when there is one
     sun_color: vec4<f32>,    // w: tangent of its radius, for soft shadows
-    sky_top: vec4<f32>,      // w: 1 when there is a sky
+    sky_top: vec4<f32>,      // w: 1 when there is a sky, and up to 1 more for tall clouds
     sky_horizon: vec4<f32>,  // w: clouds
     sky_ground: vec4<f32>,   // w: stars
     shading: vec4<f32>,      // x: bands of light (0 is realistic), y: texture detail, z: facets, w: light on the rims
     effects: vec4<f32>,      // x: occlusion, y: bounced light, z: reflections, w: light shafts
-    weather: vec4<f32>,      // x: wetness, y: rain, z: snow, w: haze
+    weather: vec4<f32>,      // x: wetness, y: rain, z: snow, or petals below 0, w: haze
     screen: vec4<f32>,       // size in pixels, and one divided by it
     shift: vec4<f32>,        // xy: how far this frame is shifted, in units of clip space, z: how much sharper pictures on surfaces are, w: changes with every frame while several make up one picture
     grid_min: vec4<f32>,     // w: 1 when bounced light is ready
@@ -104,6 +104,63 @@ fn clear_sky(dir: vec3<f32>) -> vec3<f32> {
     return c + warm * smoothstep(-0.1, 0.05, up);
 }
 
+/// Tall heaps of cloud above the horizon, built from round puffs. Returns their colour and how much they cover.
+fn cloud_towers(dir: vec3<f32>, much: f32) -> vec4<f32> {
+    let height = atan2(dir.y, length(dir.xz));
+    if (height < -0.02 || height > 0.75) { return vec4(0.0); }
+    let turn = atan2(dir.x, dir.z) + eye.cam.w * 0.0004;
+    // Small billows come from bending the picture before the puffs are drawn.
+    let fine = vec2(turn * 9.0, height * 10.0);
+    let bend = vec2(cloud_noise(fine * 1.7), cloud_noise(fine * 1.7 + 31.0)) - 0.48;
+    let sun_turn = atan2(frame.sun_dir.x, frame.sun_dir.z);
+    var c = vec4(0.0);
+    for (var layer = 0; layer < 2; layer++) {
+        let near = f32(layer);
+        // Whole numbers around, so that the ring closes.
+        let around = select(11.0, 7.0, layer == 1);
+        let wide = 2.0 * PI / around;
+        let p = vec2(turn, height) + bend * (0.085 + 0.03 * near);
+        let home = floor(p.x / wide);
+        var best = -1.0; var normal = vec3(0.0); var low = 0.0; var tall = 1.0;
+        for (var k = -1; k <= 1; k++) {
+            let cell = home + f32(k);
+            let seed = vec2(cell - around * floor(cell / around), 40.0 + near * 17.0);
+            let r = hash2(seed);
+            // Not everywhere, so that the sky shows between them.
+            if (hash2(seed + vec2(0.0, 5.0)) > 0.45 + 0.5 * much) { continue; }
+            let top = (0.10 + 0.34 * r * r + 0.06 * near) * (0.55 + 0.45 * much);
+            let middle = (cell + 0.3 + 0.4 * hash2(seed + vec2(0.0, 9.0))) * wide;
+            for (var i = 0; i < 13; i++) {
+                let t = f32(i) / 12.0;
+                let h = hash2(seed + vec2(f32(i) * 7.0 + 60.0, 3.0)) * 2.0 - 1.0;
+                let puff = vec2(middle + h * wide * 0.62 * pow(1.0 - t, 0.8), top * t * (1.0 - 0.25 * abs(h)));
+                let size = mix(0.105, 0.060, t) * (0.75 + 0.5 * hash2(seed + vec2(f32(i) * 5.0 + 90.0, 8.0))) * (0.75 + 0.5 * top / 0.4);
+                let d = p - puff;
+                let z2 = size * size - dot(d, d);
+                if (z2 <= 0.0) { continue; }
+                let z = sqrt(z2) + size * 0.4 * h;
+                if (z > best) { best = z; normal = vec3(d, sqrt(z2)) / size; low = p.y; tall = top + 0.05; }
+            }
+        }
+        if (best <= -1.0) { continue; }
+        // Light as on the parts of a painted cloud: white where the sun is, blue below.
+        var side = turn - sun_turn;
+        side = -sin(side);
+        let l = normalize(vec3(side * 0.75, 0.62 + frame.sun_dir.y * 0.4, 0.42));
+        let n = normalize(normal + vec3(bend * 1.7, 0.0));
+        let lit = dot(n, l) + 0.18 * (low / tall - 0.5);
+        let tone = 0.55 * smoothstep(0.12, 0.26, lit) + 0.45 * smoothstep(0.52, 0.72, lit);
+        let shade = mix(frame.sky_horizon.rgb, frame.sky_top.rgb, 0.34) * 0.98;
+        let light = frame.sun_color.rgb * frame.sun_dir.w * 0.27 + frame.sky_horizon.rgb * 0.30;
+        var o = mix(shade, light, tone);
+        // The feet of the clouds sink into the haze.
+        o = mix(clear_sky(dir), o, smoothstep(-0.01, 0.13 + 0.05 * (1.0 - near), height) * mix(0.72, 0.96, near));
+        let edge = smoothstep(0.0, 0.05, normal.z);
+        c = vec4(mix(c.rgb, o, edge), max(c.a, edge));
+    }
+    return c;
+}
+
 /// The colour of the sky. The sun's disc is left out of captures, because the sun is a light there already.
 fn sky(dir: vec3<f32>, disc: bool) -> vec3<f32> {
     if (frame.sky_top.w < 0.5) { return frame.mist.rgb * min(frame.mist.w * 30.0, 1.0); }
@@ -141,6 +198,11 @@ fn sky(dir: vec3<f32>, disc: bool) -> vec3<f32> {
             // Far clouds fade into the horizon.
             c = mix(c, mix(frame.sky_horizon.rgb, shade + light, smoothstep(0.0, 0.30, up)), cover * 0.96);
         }
+    }
+    if (frame.sky_top.w > 1.0) {
+        let tower = cloud_towers(dir, frame.sky_top.w - 1.0);
+        c = mix(c, tower.rgb, tower.a);
+        cover = max(cover, tower.a);
     }
     if (disc && frame.sun_dir.w > 0.5) {
         let size = 0.99996 - frame.sun_color.w * frame.sun_color.w * 0.5;

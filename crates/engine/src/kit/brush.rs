@@ -23,13 +23,6 @@ pub fn luck(n: i32) -> f32 {
     let n = (n ^ (n >> 15)).wrapping_mul(0x85eb_ca6b);
     ((n ^ (n >> 13)) & 0xffffff) as f32 / 16_777_215.0
 }
-/// Soft chance along a line.
-pub fn wave(x: f32, seed: i32) -> f32 {
-    let (i, f) = (x.floor(), x - x.floor());
-    let f = f * f * (3.0 - 2.0 * f);
-    let at = |k: i32| luck(k.wrapping_mul(7919).wrapping_add(seed.wrapping_mul(104_729)));
-    at(i as i32) * (1.0 - f) + at(i as i32 + 1) * f
-}
 pub fn cloud(p: Vec2, seed: i32) -> f32 {
     let (i, f) = (p.floor(), p - p.floor());
     let f = f * f * (Vec2::splat(3.0) - 2.0 * f);
@@ -122,9 +115,16 @@ impl Canvas {
             }
         });
     }
-    /// How much of a pixel something covers whose edge is this far away.
-    pub fn cover(&self, distance: f32) -> f32 {
-        (0.5 - distance * self.size as f32).clamp(0.0, 1.0)
+    /// As `layer`, for pictures with holes: what is painted is also there.
+    pub fn stamp(&mut self, low: Vec2, high: Vec2, f: impl Fn(Vec2) -> (Vec3, f32) + Sync) {
+        self.change(low, high, |p, old| {
+            let (c, a) = f(p);
+            let a = a.clamp(0.0, 1.0);
+            for k in 0..3 {
+                old[k] += (c[k] - old[k]) * a;
+            }
+            old[3] = old[3].max(a);
+        });
     }
     /// A line through points, each with half its width there.
     pub fn stroke(&mut self, points: &[(Vec2, f32)], c: Vec3, strength: f32) {

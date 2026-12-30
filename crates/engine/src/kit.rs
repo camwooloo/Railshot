@@ -3,7 +3,10 @@
 //! The front of a block looks towards +Z, and its origin is on the ground in its middle.
 
 use crate::assets::{Model, PartInfo, Tri, part_code};
+use crate::import::PART_SURFACE;
+use crate::mesh::Vertex;
 use crate::scene::{Material, Rgb};
+use crate::surface::Surface;
 use glam::{Mat4, Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};
 
@@ -13,6 +16,8 @@ mod city;
 mod nature;
 pub mod people;
 mod places;
+mod plants;
+mod shrine;
 mod village;
 
 pub const PREFIX: &str = "kit/";
@@ -36,7 +41,7 @@ pub struct Block {
 }
 
 pub fn all() -> impl Iterator<Item = &'static Block> {
-    [village::BLOCKS, nature::BLOCKS, city::BLOCKS, people::BLOCKS, places::BLOCKS, anime::BLOCKS].into_iter().flatten()
+    [village::BLOCKS, nature::BLOCKS, city::BLOCKS, people::BLOCKS, places::BLOCKS, shrine::BLOCKS, plants::BLOCKS, anime::BLOCKS].into_iter().flatten()
 }
 pub fn find(name: &str) -> Option<&'static Block> {
     all().find(|b| b.name == name)
@@ -62,9 +67,43 @@ pub fn make(name: &str) -> Result<Model, String> {
     }
     let count = m.tris.len();
     let info = PartInfo { name: block.name.into(), material: String::new(), surface: Material::Plain, color: None, triangles: count };
-    let mut model = Model::build(m.tris, vec![info])?;
+    let corners: Vec<Vec3> = m.sheets.iter().flat_map(|s| s.corners.iter().map(|c| c.0)).collect();
+    let mut model = Model::build_with(m.tris, vec![info], &corners)?;
+    for s in m.sheets {
+        s.join(&mut model);
+    }
     model.lamps = m.lamps;
     Ok(model)
+}
+
+/// A picture with holes, and the flat cards that show pieces of it: leaves, blossom and grass.
+pub struct Sheet {
+    surface: Surface,
+    /// Place, normal and place on the picture, four for each card.
+    corners: Vec<(Vec3, Vec3, Vec2)>,
+}
+
+impl Sheet {
+    fn join(self, model: &mut Model) {
+        let (start, from, number) = (model.mesh.vertices.len() as u32, model.mesh.indices.len() as u32, model.surfaces.len());
+        for card in self.corners.chunks_exact(4) {
+            let along = ((card[1].0 - card[0].0) / model.size).normalize_or(Vec3::X);
+            for (p, n, uv) in card {
+                model.mesh.vertices.push(Vertex {
+                    pos: ((*p - model.centre) / model.size).to_array(),
+                    normal: (*n * model.size).normalize_or(Vec3::Y).to_array(),
+                    tangent: along.to_array(),
+                    uv: uv.to_array(),
+                    part: PART_SURFACE | CARD | number as u32,
+                });
+            }
+        }
+        let cards = self.corners.len() as u32 / 4;
+        model.mesh.indices.extend((0..cards).flat_map(|c| [0, 1, 2, 0, 2, 3].map(|k| start + c * 4 + k)));
+        model.mesh.groups.push((from..from + cards * 6, number));
+        model.parts.push(PartInfo { name: self.surface.info.about.clone(), material: self.surface.info.about.clone(), surface: Material::Plain, color: None, triangles: cards as usize * 2 });
+        model.surfaces.push(self.surface);
+    }
 }
 
 /// Builds up a block from simple solids.
@@ -79,11 +118,27 @@ pub struct Maker {
     base: (Material, Rgb),
     /// For blocks that are made in another way than from solids.
     whole: Option<Model>,
+    pub sheets: Vec<Sheet>,
 }
 
 impl Maker {
     fn new(seed: u32, variant: u32) -> Self {
-        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])), whole: None }
+        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])), whole: None, sheets: vec![] }
+    }
+
+    // Pictures
+
+    pub fn sheet(&mut self, surface: Surface) -> usize {
+        self.sheets.push(Sheet { surface, corners: vec![] });
+        self.sheets.len() - 1
+    }
+    /// A flat card with a piece of a sheet on it. The corners start at the lower left and go around counter-clockwise.
+    pub fn card(&mut self, sheet: usize, p: [Vec3; 4], n: [Vec3; 4], low: Vec2, high: Vec2) {
+        let uv = [vec2(low.x, high.y), high, vec2(high.x, low.y), low];
+        let m = self.m;
+        for i in 0..4 {
+            self.sheets[sheet].corners.push((m.transform_point3(p[i]), m.transform_vector3(n[i]).normalize_or(Vec3::Y), uv[i]));
+        }
     }
 
     // Chance
@@ -259,6 +314,9 @@ impl Maker {
             }
         }
     }
+    pub fn lathe_at(&mut self, foot: Vec3, outline: &[(f32, f32)], sides: usize) {
+        self.at(foot, 0.0, |k| k.lathe(outline, sides));
+    }
     /// A round post standing on `foot`, closed at both ends.
     pub fn post(&mut self, foot: Vec3, r0: f32, r1: f32, height: f32, sides: usize) {
         let e = (r1.min(r0) * 0.15).min(0.02);
@@ -404,8 +462,10 @@ impl Maker {
 
 /// Marks a part as leaves, together with the bit that every part has.
 pub const LEAF: u32 = 1 << 28;
+/// Marks the corners of cards, which nobody bumps into either.
+const CARD: u32 = 1 << 27;
 pub fn is_leaf(part: u32) -> bool {
-    part >> 28 == 9
+    part >> 28 == 9 || part & (PART_SURFACE | CARD) == PART_SURFACE | CARD
 }
 
 fn noise(p: Vec3) -> f32 {
@@ -460,7 +520,7 @@ mod tests {
             for v in 1..=4 {
                 let m = make(&model_name(b.name, v)).unwrap_or_else(|e| panic!("{} {v}: {e}", b.name));
                 assert!(m.size.max_element() < 80.0, "{} is {}", b.name, m.size);
-                assert!(m.mesh.indices.len() / 3 < 60_000, "{} has {} triangles", b.name, m.mesh.indices.len() / 3);
+                assert!(m.mesh.indices.len() / 3 < if m.rig.is_some() { 150_000 } else { 60_000 }, "{} has {} triangles", b.name, m.mesh.indices.len() / 3);
                 let low = m.centre.y - m.size.y * 0.5;
                 assert!(b.theme.is_empty() || (-3.0..0.3).contains(&low), "{} starts at {low}", b.name);
             }

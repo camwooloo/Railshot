@@ -1293,7 +1293,8 @@ impl Renderer {
             blend: Some(wgpu::BlendState {
                 color: wgpu::BlendComponent {
                     src_factor: wgpu::BlendFactor::One,
-                    dst_factor: wgpu::BlendFactor::One,
+                    // Only petals cover what is behind them. Everything else shines and has an alpha of 0.
+                    dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
                     operation: wgpu::BlendOperation::Add,
                 },
                 alpha: wgpu::BlendComponent::REPLACE,
@@ -1548,7 +1549,10 @@ impl Renderer {
             meshes.push(if m.groups.is_empty() {
                 vec![Part { range: start..start + m.indices.len() as u32, base, skin: None }]
             } else {
-                m.groups.iter().map(|(r, s)| Part { range: start + r.start..start + r.end, base, skin: Some(skins + s) }).collect()
+                // What comes before the first picture is painted, such as the trunk of a tree.
+                let bare = m.groups[0].0.start;
+                let solid = (bare > 0).then(|| Part { range: start..start + bare, base, skin: None });
+                solid.into_iter().chain(m.groups.iter().map(|(r, s)| Part { range: start + r.start..start + r.end, base, skin: Some(skins + s) })).collect()
             });
             skins += m.groups.iter().map(|g| g.1 + 1).max().unwrap_or(0);
             vertices.extend(&m.vertices);
@@ -2249,12 +2253,12 @@ impl Renderer {
         self.sun = sun.then_some(towards);
         d.sun_dir = towards.extend(sun as u32 as f32).to_array();
         d.sun_color = (e.sun_color.linear() * e.sun_strength).extend(e.sun_softness.to_radians().tan()).to_array();
-        d.sky_top = sky(e.sky_top, (e.sky_strength > 0.0) as u32 as f32);
+        d.sky_top = sky(e.sky_top, if e.sky_strength > 0.0 { 1.0 + e.cloud_towers } else { 0.0 });
         d.sky_horizon = sky(e.sky_horizon, e.clouds);
         d.sky_ground = sky(e.sky_ground, e.stars);
         d.shading = [e.light_bands.round(), e.texture_detail, e.facets as u32 as f32, e.rim_light];
         d.effects = [e.occlusion, e.bounce, e.reflections, e.shafts];
-        d.weather = [e.wetness, e.rain, e.snow, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
+        d.weather = [e.wetness, e.rain, if e.snow > 0.0 { e.snow } else { -e.petals }, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
         let closed = self.closed();
         // Stains and moss cost a few percent, so low quality goes without them.
         let weathering = if self.options.quality == Quality::Low { 0.0 } else { self.look.weathering };
@@ -2753,7 +2757,7 @@ impl Renderer {
         }
         pass.set_pipeline(&scene.sky);
         pass.draw(0..3, 0..1);
-        let weather = if self.look.rain + self.look.snow > 0.0 { RAIN } else { 0 };
+        let weather = if self.look.rain + self.look.snow + self.look.petals > 0.0 { RAIN } else { 0 };
         if self.look.dust > 0.0 || self.data.misc[2] > 0.0 || weather > 0 {
             pass.set_pipeline(&self.particle_pipelines[(self.needs.upscale != Upscale::Off) as usize]);
             pass.draw(0..4, 0..PARTICLES + weather);

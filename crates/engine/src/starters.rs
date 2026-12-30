@@ -76,6 +76,14 @@ pub const ALL: &[Starter] = &[
         build: moon,
     },
     Starter {
+        name: "shrine-hill",
+        about: "Third person with anime characters. A shrine among cherry trees in blossom: play as a detailed anime heroine, talk to two others, find 8 lost charms and bring them to the hall",
+        style: "anime",
+        camera: ([1.55, 1.5, 9.3], [-0.55, 1.95, 0.0]),
+        floats: false,
+        build: shrine,
+    },
+    Starter {
         name: "blank",
         about: "Only a meadow, a sky and a player, for a game of your own",
         style: "realistic-day",
@@ -479,6 +487,75 @@ fn moon(b: &mut Build) {
         let (a, r) = (i as f32 / 18.0 * 6.283, 105.0 + (i * 37 % 40) as f32);
         b.op(json!({ "op": "place", "block": "mountain", "variant": 1 + i % 5, "at": [a.sin() * r, -4.0, a.cos() * r], "yaw": i as f32 * 71.0, "scale": 0.7 + (i % 3) as f32 * 0.2, "object": grey }));
     }
+}
+
+fn shrine(b: &mut Build) {
+    b.scene("Shrine hill", [0.0, 0.1, 11.0], 0.0, json!({ "kind": "third_person", "height": 1.7, "walk_speed": 2.6, "run_speed": 5.6, "camera_distance": 3.4 }));
+    // The player looks like this one.
+    b.op(json!({ "op": "place", "block": "anime-heroine", "variant": 1, "at": [0.0, 0.0, 6.4], "yaw": 14.0, "object": { "name": "Heroine", "solid": false } }));
+    b.op(json!({ "op": "scene", "player": { "body": 1 } }));
+    b.slab("Meadow", "grass", [320.0, 1.0, 320.0], [0.0, -0.53, 0.0]);
+    b.slab("Terrace", "grass", [44.0, 2.5, 32.0], [0.0, 0.73, -23.6]);
+    for i in 0..7 {
+        b.put("stepping-stones", 1 + i % 4, [0.0, 0.0, 22.0 - i as f32 * 4.0], if i % 2 == 0 { 0.0 } else { 180.0 });
+    }
+    b.put("stone-stairs", 1, [0.0, 0.0, -6.0], 0.0);
+    for i in 0..3 {
+        b.put("stepping-stones", 1 + i % 4, [0.0, 2.0, -10.4 - i as f32 * 4.0], if i % 2 == 0 { 180.0 } else { 0.0 });
+    }
+    for i in 0..5 {
+        let x = 4.1 + i as f32 * 4.0;
+        b.put("terrace-wall", 1 + i % 4, [x, 0.0, -7.7], 0.0);
+        b.put("terrace-wall", 1 + (i + 2) % 4, [-x, 0.0, -7.7], 0.0);
+    }
+    for i in 0..8 {
+        b.put("terrace-wall", 1 + i % 4, [22.0, 0.0, -9.9 - i as f32 * 4.0], 90.0);
+        b.put("terrace-wall", 1 + (i + 1) % 4, [-22.0, 0.0, -9.9 - i as f32 * 4.0], -90.0);
+    }
+    b.put("torii", 1, [0.0, 0.0, 0.6], 0.0);
+    b.put("torii", 1, [0.0, 2.0, -10.6], 0.0);
+    b.put("shrine-hall", 1, [0.0, 2.0, -28.0], 0.0);
+    for (i, (x, y, z)) in [(-2.1, 0.0, 13.0), (2.1, 0.0, 13.0), (-2.3, 0.0, 3.4), (2.3, 0.0, 3.4), (-2.6, 0.0, -2.9), (2.6, 0.0, -2.9), (-2.3, 2.0, -14.0), (2.3, 2.0, -14.0), (-3.2, 2.0, -20.6), (3.2, 2.0, -20.6)].into_iter().enumerate() {
+        b.put("stone-lantern", 1 + i as u32 % 3, [x, y, z], i as f32 * 60.0);
+    }
+    for (i, (x, y, z, s)) in [
+        (-5.6, 0.0, 4.6, 1.0), (5.9, 0.0, 1.6, 1.08), (-6.4, 0.0, -2.6, 0.95), (6.6, 0.0, 9.6, 1.0), (-6.8, 0.0, 12.4, 1.1), (6.4, 0.0, 17.2, 0.95), (-6.0, 0.0, 20.4, 1.0),
+        (-7.2, 2.0, -12.6, 1.05), (7.6, 2.0, -13.2, 1.0), (-10.4, 2.0, -21.0, 1.15), (10.8, 2.0, -20.0, 1.1), (-9.6, 2.0, -32.0, 1.2), (10.0, 2.0, -33.0, 1.2), (-13.6, 0.0, 0.4, 1.1), (13.8, 0.0, 4.4, 1.15), (15.0, 0.0, -4.0, 1.0),
+    ].into_iter().enumerate() {
+        b.sized("cherry-tree", 1 + i as u32 % 4, [x, y, z], i as f32 * 73.0, s);
+    }
+    b.put("lantern-string", 1, [-5.0, 2.0, -17.2], 40.0);
+    b.put("lantern-string", 2, [5.0, 2.0, -17.2], -40.0);
+    for s in [-1.0, 1.0] {
+        for i in 0..8 {
+            b.put("wooden-railing", 1, [s * (3.4 + i as f32 * 2.0), 2.0, -8.3], 0.0);
+        }
+    }
+    b.put("bench", 1, [-3.2, 0.0, 6.6], 90.0);
+    let clear = json!([{ "from": [-1.15, -60], "to": [1.15, 60] }, { "from": [-22.3, -40], "to": [22.3, -7.2] }]);
+    let up = json!([{ "from": [-1.3, -60], "to": [1.3, 60] }, { "from": [-6.4, -34], "to": [6.4, -21.6] }]);
+    b.op(json!({ "op": "scatter", "blocks": ["soft-grass", "soft-grass", "soft-grass", "soft-grass", "fern"], "from": [-24, 0, -7], "to": [24, 0, 34], "count": 1100, "apart": 0.75, "clear": clear, "variants": 4, "seed": 5, "object": { "solid": false } }));
+    b.op(json!({ "op": "scatter", "blocks": ["soft-grass"], "from": [-21, 1.97, -38], "to": [21, 1.97, -9], "count": 620, "apart": 0.8, "clear": up, "variants": 4, "seed": 8, "object": { "solid": false } }));
+    b.op(json!({ "op": "scatter", "blocks": ["cherry-tree", "pine-tree", "leafy-tree", "leafy-tree"], "from": [-72, -0.05, -72], "to": [72, -0.05, 72], "count": 90, "apart": 7, "clear": [{ "from": [-25, -42], "to": [25, 26] }], "variants": 3, "seed": 12 }));
+    b.op(json!({ "op": "scatter", "blocks": ["rock", "leafy-bush", "leafy-bush"], "from": [-22, 0, -6], "to": [22, 0, 30], "count": 26, "apart": 4, "clear": [{ "from": [-5, -60], "to": [5, 60] }], "variants": 4, "seed": 6 }));
+    for i in 0..14 {
+        let (a, r) = (i as f32 / 14.0 * 6.283 + 0.2, 98.0 + (i * 37 % 23) as f32);
+        b.sized("soft-hill", 1 + i % 4, [a.sin() * r, -1.2, a.cos() * r], i as f32 * 50.0, 1.6 + (i % 3) as f32 * 0.25);
+    }
+    for i in 0..9 {
+        let (a, r) = (i as f32 / 9.0 * 6.283 + 0.12, 245.0 + (i * 31 % 40) as f32);
+        b.sized("far-peak", 1 + i % 4, [a.sin() * r, -4.0, a.cos() * r], i as f32 * 77.0, 2.1 + (i % 3) as f32 * 0.4);
+    }
+    for (variant, at, yaw, who, lines) in [
+        (3, [-2.5, 0.0, 7.7], 100.0, "Akari", &["You came! The wind has carried off our charms.", "There are eight of them. Some lie behind the trees, some up by the hall."][..]),
+        (2, [2.9, 2.0, -22.2], -20.0, "Kaede", &["Good day, traveller. The blossoms are at their best today.", "Once you have every charm, take the star on the steps of the hall."][..]),
+    ] {
+        b.live("anime-heroine", variant, at, yaw, false, "talk", json!({ "who": who, "lines": lines }));
+    }
+    for (i, at) in [[-4.2, 0.6, 1.8], [4.4, 0.6, 5.4], [-8.4, 0.6, 9.0], [8.8, 0.6, -3.2], [-5.0, 2.6, -14.8], [5.4, 2.6, -11.2], [-8.6, 2.6, -26.0], [8.4, 2.6, -28.0]].into_iter().enumerate() {
+        b.live("gem", 1 + i as u32 % 4, at, i as f32 * 40.0, false, "coin", json!({}));
+    }
+    b.live("star", 1, [0.0, 2.9, -21.4], 0.0, false, "goal", json!({ "needs_all": true, "words": "The shrine is whole again. Thank you!" }));
 }
 
 fn blank(b: &mut Build) {

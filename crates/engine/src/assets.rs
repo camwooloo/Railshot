@@ -299,14 +299,18 @@ impl Model {
         Self::build(tris, vec![info])
     }
 
-    pub(crate) fn build(mut tris: Vec<Tri>, parts: Vec<PartInfo>) -> Result<Self, String> {
+    pub(crate) fn build(tris: Vec<Tri>, parts: Vec<PartInfo>) -> Result<Self, String> {
+        Self::build_with(tris, parts, &[])
+    }
+    /// `more` are places of other things that belong to the model, so that its size includes them.
+    pub(crate) fn build_with(mut tris: Vec<Tri>, parts: Vec<PartInfo>, more: &[Vec3]) -> Result<Self, String> {
         tris.retain(|t| {
             t.pos.iter().all(|p| p.is_finite()) && (t.pos[1] - t.pos[0]).cross(t.pos[2] - t.pos[0]).length() > 1e-12
         });
         if tris.is_empty() {
             return Err("the model has no surfaces".into());
         }
-        let points = || tris.iter().flat_map(|t| t.pos);
+        let points = || tris.iter().flat_map(|t| t.pos).chain(more.iter().copied());
         let low = points().fold(Vec3::INFINITY, Vec3::min);
         let high = points().fold(Vec3::NEG_INFINITY, Vec3::max);
         let size = (high - low).max(Vec3::splat(0.005));

@@ -498,6 +498,7 @@ impl Swing {
         // A breeze from the side that comes and goes.
         let t = self.time + g.seed as f32 * 3.1;
         let breeze = Vec3::new(0.8, 0.12, -0.35) * (0.45 + 0.35 * (t * 0.9).sin() + 0.25 * (t * 2.3 + 1.0).sin());
+        let plain = all.clone();
         let mut i = 0;
         for s in &rig.springs {
             for (k, bone) in s.bones.iter().enumerate() {
@@ -506,7 +507,8 @@ impl Swing {
                 let own = above * local.matrix();
                 let next: Vec3 = s.bones.get(k + 1).map_or(s.tip.into(), |b| pose[*b as usize].at);
                 let head = own.w_axis.truncate();
-                let aim = own.transform_point3(next);
+                // Pulled towards where the animation has it, not further round with the bone before, or long hair would curl up.
+                let aim = head + plain[bone].transform_vector3(next);
                 let long = aim.distance(head).max(1e-5);
                 if first {
                     self.ends.push((aim, aim));
@@ -519,7 +521,7 @@ impl Swing {
                     }
                 }
                 // Most of the air goes along with the body, or hair would stand straight back while running.
-                let along = (g.at + round * (*now - old_at) - *now) * if gone { 0.0 } else { 0.7 };
+                let along = (g.at + round * (*now - old_at) - *now) * if gone { 0.0 } else { 0.86 };
                 let gust = breeze * s.wind * (1.0 + 0.6 * (t * 3.1 + i as f32 * 0.7).sin());
                 let pull = (aim - *now) * s.stiff - Vec3::Y * s.gravity + gust;
                 let mut p = *now + along + (*now - *before - along) * (1.0 - s.drag * STEP) + pull * STEP * STEP;
@@ -536,7 +538,7 @@ impl Swing {
                 }
                 (*before, *now) = (*now, p);
                 let turn = Quat::from_rotation_arc((aim - head) / long, (p - head) / long);
-                let own_turn = own.to_scale_rotation_translation().1;
+                let own_turn = plain[bone].to_scale_rotation_translation().1;
                 let local_turn = (above.to_scale_rotation_translation().1.inverse() * turn * own_turn).normalize();
                 self.turns[i] = (self.turns[i].1, local_turn);
                 all[bone] = above * Place { turn: local_turn.to_array(), ..*local }.matrix();
@@ -827,7 +829,7 @@ pub mod tests {
             at = go(&mut m, 3.0);
         }
         let p = tip(&m, at);
-        assert!(p.x < at.x - 0.05 && (p.distance(at + Vec3::Y) - 0.5).abs() < 1e-3, "{p}");
+        assert!(p.x < at.x - 0.02 && (p.distance(at + Vec3::Y) - 0.5).abs() < 1e-3, "{p}");
         for _ in 0..360 {
             at = go(&mut m, 0.0);
         }

@@ -149,6 +149,7 @@ settings! {
         sky_horizon: Rgb = Rgb::hex(0xa9c4de), ANY, "Colour of the sky near the horizon, and of far things when there is haze";
         sky_ground: Rgb = Rgb::hex(0x4b463f), ANY, "Colour below the horizon, which lights undersides";
         clouds: f32 = 0.0, (0.0, 1.0), "How much of the sky clouds cover";
+        cloud_towers: f32 = 0.0, (0.0, 1.0), "Tall heaped clouds that stand above the horizon, painted as in a summer anime film. More makes them higher and closer together";
         stars: f32 = 0.0, (0.0, 3.0), "Brightness of stars, for night and space";
         sun_strength: f32 = 0.0, (0.0, 50.0), "Strength of the sun or moon. 0 is none, 4 is bright daylight next to a sky of 1, 0.15 is moonlight";
         sun_color: Rgb = Rgb::hex(0xfff1dc), ANY, "Nearly white at noon, orange at sunset, pale blue for the moon";
@@ -172,6 +173,7 @@ settings! {
         wetness: f32 = 0.0, (0.0, 1.0), "Dark, shiny surfaces with puddles that mirror lights";
         rain: f32 = 0.0, (0.0, 1.0), "Falling rain, with rings in puddles. Set wetness as well";
         snow: f32 = 0.0, (0.0, 1.0), "Falling snow that also lies on top of things";
+        petals: f32 = 0.0, (0.0, 1.0), "Cherry blossom petals that tumble through the air. Not together with rain or snow";
     }
     "drawing" {
         light_bands: f32 = 0.0, (0.0, 8.0), "0 is realistic light. 2 or 3 gives light in clear steps, as in a cartoon";
@@ -294,6 +296,12 @@ pub fn built_in() -> Vec<Style> {
         style("cartoon", "Bright cartoon: clean colours, two steps of light and dark outlines. For family games, comics and anime", Environment {
             outline: 2.4, saturation: 1.25, sky_top: Rgb::hex(0x3d8ee8), sky_horizon: Rgb::hex(0xbfe4ff), sun_strength: 3.2, rim_light: 0.4,
             bounce: 1.2, clouds: 0.35, haze: 0.8, ..drawn.clone()
+        }),
+        style("anime", "Like a film from a great animation studio: rich painted colours, tall white clouds, soft warm light and drifting petals. Made for anime characters, which bring their own shading and ink lines", Environment {
+            texture_detail: 0.45, pattern: 0.8, weathering: 0.35, light_bands: 0.0, reflections: 0.35, occlusion: 0.8, bounce: 1.5, rim_light: 0.35,
+            sky_top: Rgb::hex(0x2a74d8), sky_horizon: Rgb::hex(0xbfe2f6), sun_strength: 4.4, sun_color: Rgb::hex(0xffeccb), sun_height: 38.0, sun_softness: 0.6,
+            clouds: 0.22, cloud_towers: 0.8, haze: 1.6, saturation: 1.08, contrast: 1.06, exposure: 0.85, bloom: 0.10, petals: 0.5,
+            shadow_tint: Rgb::hex(0xe4e6ff), highlight_tint: Rgb::hex(0xfff8ee), vignette: 0.12, ..drawn.clone()
         }),
         style("comic-ink", "Black ink on paper: thick lines, hard shadows and few colours. For graphic novels", Environment {
             outline: 4.0, outline_color: Rgb::hex(0x050406), saturation: 0.55, contrast: 1.3, exposure: 1.15, sun_height: 32.0, sun_strength: 4.6, bounce: 1.1, occlusion: 1.2,
