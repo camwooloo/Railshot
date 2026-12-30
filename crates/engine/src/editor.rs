@@ -1130,6 +1130,14 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
         ui.end_row();
     });
     group(ui, "Clothes", true, &mut |ui| {
+        ui.label("Top");
+        ui.horizontal_wrapped(|ui| {
+            use character::Top::*;
+            for s in [Jacket, Wrap, Breastplate, Shirt] {
+                ui.selectable_value(&mut c.outfit.top, s, format!("{s:?}"));
+            }
+        });
+        ui.end_row();
         ui.label("Cut");
         ui.horizontal(|ui| {
             for (s, name) in [(character::Cut::Skirts, "Skirts"), (character::Cut::Coat, "Long coat"), (character::Cut::Robe, "Robe")] {
