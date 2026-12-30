@@ -709,7 +709,7 @@ pub fn build(mut pieces: Vec<Piece>, recipes: Vec<Recipe>, raw: Raw, scale: f32)
         rig.measure(&corners(&mesh), size);
         Arc::new(rig)
     });
-    Ok((Model { mesh, size, parts, surfaces: vec![], centre: Vec3::ZERO, lamps: vec![], rig }, recipes))
+    Ok((Model { mesh, size, parts, surfaces: vec![], centre: Vec3::ZERO, lamps: vec![], rig, drawing: None }, recipes))
 }
 
 pub fn corners(mesh: &Mesh) -> Vec<Vec3> {

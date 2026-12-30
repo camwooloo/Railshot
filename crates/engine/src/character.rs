@@ -9,11 +9,13 @@ use crate::scene::Rgb;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+mod flat;
+
 /// Models with names that begin like this are made from a character's settings.
 pub const PREFIX: &str = "character/";
 
 /// Told to AI tools.
-pub const GUIDE: &str = "look: 3d. about: a note. skin: colour. height: metres, 0.3 to 10. face: width, chin (0 round, 1 pointed), nose, mouth. \
+pub const GUIDE: &str = "look: 3d, or 2d for drawn games. about: a note. skin: colour. height: metres, 0.3 to 10. face: width, chin (0 round, 1 pointed), nose, mouth. \
 eyes: color, size, tilt, open, lashes. hair: style (long, ponytail or short), color, tips (colour of the ends), length, fringe, lines (colour of the drawn lines), pin (true or false, a feathered pin). \
 outfit: main, second, accent, lining (colours), scarf (a colour, or false for none), cape (true or false), torn. armour: amount (none, light or full), metal, accent (colours). \
 Colours are written #rrggbb. All other settings are numbers from 0 to 1, where 0.5 is the usual look. Anything left out gets a good default.";
@@ -23,9 +25,11 @@ Colours are written #rrggbb. All other settings are numbers from 0 to 1, where 0
 pub enum Kind {
     #[serde(rename = "3d")]
     Solid,
+    #[serde(rename = "2d")]
+    Flat,
 }
 /// The ones to choose from, as people see them.
-pub const KINDS: &[(Kind, &str)] = &[(Kind::Solid, "3D")];
+pub const KINDS: &[(Kind, &str)] = &[(Kind::Solid, "3D"), (Kind::Flat, "2D")];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -177,6 +181,7 @@ impl Character {
         self.check()?;
         match self.look {
             Kind::Solid => crate::kit::anime::character(self),
+            Kind::Flat => flat::character(self),
         }
     }
 

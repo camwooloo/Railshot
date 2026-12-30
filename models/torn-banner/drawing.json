@@ -1,0 +1,22 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A torn banner on a pole, 4.4 m high",
+ "height": 4.4,
+ "top": -440,
+ "feet": [0, 0],
+ "sharpness": 2.6,
+ "parts": [
+  {
+   "picture": "pole"
+  },
+  {
+   "picture": "cloth",
+   "sway": {
+    "from": -398,
+    "to": -110,
+    "much": 2.6
+   }
+  }
+ ],
+ "art": "art.svg"
+}

@@ -1,0 +1,42 @@
+{
+  "about": "A young traveller with short blue hair and a neat blue and white robe",
+  "armour": {
+    "accent": "#d8b050",
+    "amount": "none",
+    "metal": "#9aa4b8"
+  },
+  "eyes": {
+    "color": "#3a8ad8",
+    "lashes": 0.5,
+    "open": 0.7,
+    "size": 0.75,
+    "tilt": 0.45
+  },
+  "face": {
+    "chin": 0.2,
+    "mouth": 0.5,
+    "nose": 0.5,
+    "width": 0.6
+  },
+  "hair": {
+    "color": "#7fa8d8",
+    "fringe": 0.6,
+    "length": 0.5,
+    "lines": null,
+    "pin": true,
+    "style": "short",
+    "tips": null
+  },
+  "height": 1.6,
+  "look": "2d",
+  "outfit": {
+    "accent": "#4ab0c8",
+    "cape": false,
+    "lining": "#28508c",
+    "main": "#f2f0f4",
+    "scarf": "#2c62b0",
+    "second": "#3a5488",
+    "torn": 0
+  },
+  "skin": "#fbe3d6"
+}

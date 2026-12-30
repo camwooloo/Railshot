@@ -11,6 +11,7 @@
 
 use crate::assets::{Model, Style};
 use crate::mesh::{DRAWN, Mesh, Vertex};
+use crate::drawn::Drawn;
 use crate::figures::Figures;
 use crate::rays::Rays;
 use crate::rig::Figure;
@@ -29,8 +30,8 @@ use std::time::Instant;
 use wgpu::util::DeviceExt;
 use winit::window::Window;
 
-const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rg11b10Ufloat;
-const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+pub const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rg11b10Ufloat;
+pub const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const TEXTURE_SIZE: u32 = 1024;
 /// Shadow maps: three for the sun, one for a spot, six for a lamp that shines all around.
 const MAX_SHADOWS: usize = 16;
@@ -456,6 +457,7 @@ struct FrameData {
     cube_at: [f32; 4],
     near_min: [f32; 4],
     near_size: [f32; 4],
+    drawn: [f32; 4],
     shadow_proj: [[[f32; 4]; 4]; MAX_SHADOWS],
     shadow_info: [[f32; 4]; MAX_SHADOWS],
     lights: [GpuLight; MAX_LIGHTS],
@@ -688,6 +690,9 @@ pub struct Renderer {
     corner_count: u32,
     /// Models that can move, and the shapes of those that are in use.
     figures: Option<Figures>,
+    /// Models that are drawings, and where they are now.
+    drawn: Option<Drawn>,
+    drawn_shader: wgpu::ShaderModule,
     /// How many of `meshes` belong to no figure.
     still_meshes: usize,
     meshes: Vec<Vec<Part>>,
@@ -1288,6 +1293,7 @@ impl Renderer {
         let common = include_str!("shaders/common.wgsl");
         let scene_shader = shader(&device, "scene", &[common, include_str!("shaders/scene.wgsl"), include_str!("shaders/no_rays.wgsl")].concat());
         let particle_shader = shader(&device, "particles", &[common, include_str!("shaders/particles.wgsl")].concat());
+        let drawn_shader = shader(&device, "drawn", &[common, include_str!("shaders/drawn.wgsl")].concat());
         let post_shader = shader(&device, "post", include_str!("shaders/post.wgsl"));
         let layout = |groups: &[Option<&wgpu::BindGroupLayout>]| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -1442,6 +1448,7 @@ impl Renderer {
             last_eye: Vec3::ZERO,
             frame_buffer, eyes, frame_layout, frame_group, near_lights, material_layout, material_views, material_group, surface_sampler, compare, linear,
             screen_layout, effect_layout, blank, post_buffer, post_layout,
+            drawn: None, drawn_shader,
             scene_shader, scene_layout, scenes: vec![], capture, particle_pipelines, shadow_pipelines, pre_pipelines, effects,
             bright_pipeline, down_pipeline, up_pipeline, focus_pipeline, paint_pipeline, final_pipeline,
             look: Environment::default(), needs, bounds: (Vec3::NEG_ONE, Vec3::ONE), room: (Vec3::NEG_ONE, Vec3::ONE), spawn: Vec3::ZERO,
@@ -1600,6 +1607,8 @@ impl Renderer {
         let first = DRAWN.len();
         let bases: Vec<u32> = self.meshes[first..].iter().map(|m| m.first().map_or(0, |p| p.base as u32)).collect();
         self.figures = Figures::new(&self.device, models, &bases, first, self.corner_count);
+        let (device, queue, painter) = (&self.device, &self.queue, &self.painter);
+        self.drawn = Drawn::new(device, [&self.frame_layout, &self.material_layout], &self.drawn_shader, self.options.msaa, models, first, &mut |p, kind| painter.sheet(device, queue, p, kind));
         self.skins.clear();
         let all = surfaces.iter().copied().chain(models.iter().flat_map(|m| {
             // As many as the mesh counts, so that the numbers of the next model stay right.
@@ -1924,6 +1933,13 @@ impl Renderer {
     /// When things only `moved`, bounced light stays as it is.
     /// `poses` are those that the items ask for.
     pub fn set_items(&mut self, items: &[DrawItem], poses: &[Figure], mut moved: bool) {
+        let mut rest = vec![];
+        let items = if let Some(drawn) = &mut self.drawn {
+            let (flat, solid): (Vec<DrawItem>, Vec<DrawItem>) = items.iter().partition(|d| drawn.is_one(d.mesh));
+            drawn.set(flat.into_iter().map(|d| (d, d.pose.and_then(|p| poses.get(p).cloned()))).collect());
+            rest = solid;
+            &rest[..]
+        } else { items };
         let mut own = vec![];
         let mut bent: Vec<bool> = vec![];
         let items = if poses.is_empty() || self.figures.is_none() { items } else {
@@ -2239,7 +2255,8 @@ impl Renderer {
             let texel = 2.0 * half / self.options.quality.shadow_size() as f32;
             let seen = turn * center;
             let seen = Vec3::new((seen.x / texel).round() * texel, (seen.y / texel).round() * texel, seen.z);
-            let deep = reach * 2.0 + center.distance(middle);
+            // Drawings are not among the solid things that the reach is measured from.
+            let deep = (reach * 2.0 + center.distance(middle)).max(if self.drawn.is_some() { 60.0 } else { 0.0 });
             let proj = glam::camera::rh::proj::directx::orthographic(seen.x - half, seen.x + half, seen.y - half, seen.y + half, -seen.z - deep, -seen.z + deep);
             self.shadows[i] = Shadow {
                 eye: Eye { view_proj: (proj * Mat4::from_quat(turn)).to_cols_array_2d(), at: center.extend(0.0).to_array() },
@@ -2303,6 +2320,7 @@ impl Renderer {
         d.sky_ground = sky(e.sky_ground, e.stars);
         d.shading = [e.light_bands.round(), e.texture_detail, e.facets as u32 as f32, e.rim_light];
         d.effects = [e.occlusion, e.bounce, e.reflections, e.shafts];
+        d.drawn = e.drawing_tint.linear().extend(e.drawing_light).to_array();
         d.weather = [e.wetness, e.rain, if e.snow > 0.0 { e.snow } else if e.petals > 0.0 { -e.petals } else if e.embers > 0.0 { -10.0 - e.embers } else { 0.0 }, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
         let closed = self.closed();
         // Stains and moss cost a few percent, so low quality goes without them.
@@ -2489,7 +2507,22 @@ impl Renderer {
         if let Some(rays) = &mut self.rays {
             rays.build(&mut encoder, &self.shapes, &self.meshes, &bent);
         }
+        let texels = self.options.quality.shadow_size();
+        // The last of the sun's maps is too coarse for drawings.
+        let coarse = if self.sun.is_some() { SUN_MAPS - 1 } else { usize::MAX };
+        let lit = self.look.drawing_light > 0.0;
+        if let Some(d) = self.drawn.as_mut().filter(|_| lit) && d.moves(time) {
+            for (_, s) in self.shadows.iter_mut().enumerate().filter(|(i, s)| *i != coarse && !s.dirty) {
+                let volume = s.volume(texels);
+                s.dirty = d.stirs(|ball| volume.sees(ball));
+            }
+        }
         let seen = self.look_around(view, &steady);
+        if let Some(d) = &mut self.drawn {
+            let maps: Vec<(usize, Volume)> = self.shadows.iter().enumerate().filter(|(i, s)| lit && *i != coarse && s.dirty).map(|(i, s)| (i, s.volume(texels))).collect();
+            let volume = Volume::new(&steady.to_cols_array_2d(), view.eye, (0.0, 0.0));
+            d.prepare(&self.device, &self.queue, view.eye, view.rot, time, |ball| volume.sees(ball), &maps.iter().map(|(i, v)| (*i, move |ball| v.sees(ball))).collect::<Vec<_>>());
+        }
         self.mark(&mut encoder, close, 9);
         self.draw_shadows(&mut encoder, &seen);
         self.mark(&mut encoder, close, 10);
@@ -2634,6 +2667,9 @@ impl Renderer {
             });
             pass.set_bind_group(0, &self.frame_group, &[offset as u32]);
             Draws { seen: &seen[i], ..self.draws() }.draw(&mut pass, &self.shadow_pipelines, false);
+            if let Some(d) = &self.drawn {
+                d.draw_shadow(&mut pass, i);
+            }
         }
     }
 
@@ -2802,6 +2838,9 @@ impl Renderer {
         }
         pass.set_pipeline(&scene.sky);
         pass.draw(0..3, 0..1);
+        if let Some(d) = &self.drawn {
+            d.draw(&mut pass, &self.material_group, self.needs.upscale != Upscale::Off);
+        }
         let weather = if self.look.rain + self.look.snow + self.look.petals + self.look.embers > 0.0 { RAIN } else { 0 };
         if self.look.dust > 0.0 || self.data.misc[2] > 0.0 || weather > 0 {
             pass.set_pipeline(&self.particle_pipelines[(self.needs.upscale != Upscale::Off) as usize]);
@@ -3051,6 +3090,32 @@ impl Painter {
     }
 
     /// Put a material made from pictures on the graphics card, no wider than `most` pixels.
+    /// The pictures of a drawing, with smaller ones for when it is far away.
+    fn sheet(&self, device: &wgpu::Device, queue: &wgpu::Queue, p: &image::RgbaImage, kind: usize) -> wgpu::TextureView {
+        let most = device.limits().max_texture_dimension_2d;
+        let mut p = std::borrow::Cow::Borrowed(p);
+        while p.width().max(p.height()) > most {
+            p = std::borrow::Cow::Owned(image::imageops::resize(&*p, p.width() / 2, p.height() / 2, image::imageops::FilterType::Triangle));
+        }
+        let size = wgpu::Extent3d { width: p.width(), height: p.height(), depth_or_array_layers: 1 };
+        let t = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("sheet"),
+            size,
+            // Pictures lie 32 dots apart, so smaller ones than this would run into each other.
+            mip_level_count: 5.min(p.width().min(p.height()).ilog2() + 1),
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: PICTURES[kind],
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        queue.write_texture(t.as_image_copy(), p.as_raw(), wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(p.width() * 4), rows_per_image: None }, size);
+        let mut encoder = device.create_command_encoder(&Default::default());
+        self.shrink(device, &mut encoder, &t, 0, kind);
+        queue.submit([encoder.finish()]);
+        t.create_view(&Default::default())
+    }
+
     fn skin(&self, device: &wgpu::Device, queue: &wgpu::Queue, layout: &wgpu::BindGroupLayout, sampler: &wgpu::Sampler, s: &Surface, most: u32) -> Skin {
         let i = &s.info;
         let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
@@ -3109,11 +3174,11 @@ impl Painter {
 }
 
 /// Half as wide and high. Each pixel is the average of four.
-fn halve(p: &image::RgbaImage) -> image::RgbaImage {
+pub fn halve(p: &image::RgbaImage) -> image::RgbaImage {
     let (w, raw) = (p.width() as usize, p.as_raw());
-    let half = w / 2;
-    let mut out = Vec::with_capacity(half * half * 4);
-    for y in 0..half {
+    let (half, rows) = (w / 2, p.height() as usize / 2);
+    let mut out = Vec::with_capacity(half * rows * 4);
+    for y in 0..rows {
         for x in 0..half {
             let at = (y * 2 * w + x * 2) * 4;
             for c in 0..4 {
@@ -3122,7 +3187,7 @@ fn halve(p: &image::RgbaImage) -> image::RgbaImage {
             }
         }
     }
-    image::RgbaImage::from_raw(half as u32, half as u32, out).unwrap_or_default()
+    image::RgbaImage::from_raw(half as u32, rows as u32, out).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -3185,6 +3250,7 @@ mod tests {
             ("scene", common, concat!(include_str!("shaders/scene.wgsl"), include_str!("shaders/no_rays.wgsl"))),
             ("scene with rays", "", super::RAY_SCENE),
             ("particles", common, include_str!("shaders/particles.wgsl")),
+            ("drawn", common, include_str!("shaders/drawn.wgsl")),
             ("effects", common, include_str!("shaders/effects.wgsl")),
             ("post", "", include_str!("shaders/post.wgsl")),
             ("upscale", "", include_str!("shaders/upscale.wgsl")),

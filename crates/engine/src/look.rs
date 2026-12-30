@@ -183,6 +183,8 @@ settings! {
         weathering: f32 = 0.5, (0.0, 1.0), "Broad stains, streaks down walls, dirt near the ground and moss on top, so that large surfaces never look empty. 0 is brand new, 1 is old and worn";
         facets: bool = false, ANY, "Every triangle is one flat face, for a low-poly look. Best on rocks, crystals and models";
         rim_light: f32 = 0.0, (0.0, 3.0), "A bright edge around things, to lift them from the background";
+        drawing_light: f32 = 0.0, (0.0, 2.0), "For drawn models: how much sunlight, shadows and lamps shape them. 0 shows them exactly as painted, 1 mixes the drawing with real light";
+        drawing_tint: Rgb = Rgb::hex(0xffffff), ANY, "For drawn models: the daylight that falls on them. White is as painted, orange is evening, dark blue is night. Lamps and what glows stand out against it";
         outline: f32 = 0.0, (0.0, 10.0), "Width of the drawn lines around things, in pixels at 1080p. 2 is a comic, 5 is bold";
         outline_color: Rgb = Rgb::hex(0x0c0a10), ANY, "Colour of the lines. A dark tone of the scene's main colour is softer than black";
         paint: f32 = 0.0, (0.0, 1.0), "Turns the picture into brush strokes. 0.4 is soft gouache, 1 is broad oil paint";
@@ -297,6 +299,10 @@ pub fn built_in() -> Vec<Style> {
         style("cartoon", "Bright cartoon: clean colours, two steps of light and dark outlines. For family games, comics and anime", Environment {
             outline: 2.4, saturation: 1.25, sky_top: Rgb::hex(0x3d8ee8), sky_horizon: Rgb::hex(0xbfe4ff), sun_strength: 3.2, rim_light: 0.4,
             bounce: 1.2, clouds: 0.35, haze: 0.8, ..drawn.clone()
+        }),
+        style("anime-2d", "Drawn anime with real light: painted colours, shaped by the sun, soft shadows and lamps, a clear summer sky and a soft glow. For drawn models (flat pictures in layers), with painted clouds and backgrounds", Environment {
+            tone: Tone::None, adapt: 0.0, contrast: 1.0, saturation: 1.05, sky_top: Rgb::hex(0x2a78d2), sky_horizon: Rgb::hex(0xc4e6f6), sky_ground: Rgb::hex(0x8fc0de), clouds: 0.0,
+            outline: 0.0, sun_strength: 2.6, sun_turn: -60.0, sun_height: 38.0, bloom: 0.12, drawing_light: 1.0, vignette: 0.25, haze: 0.0, mist_density: 0.0, dust: 0.0, grain: 0.0, ..drawn.clone()
         }),
         style("anime", "Like a film from a great animation studio: rich painted colours, tall white clouds, soft warm light and drifting petals. Made for anime characters, which bring their own shading and ink lines", Environment {
             texture_detail: 0.45, pattern: 0.8, weathering: 0.35, light_bands: 0.0, reflections: 0.35, occlusion: 0.8, bounce: 1.5, rim_light: 0.35,

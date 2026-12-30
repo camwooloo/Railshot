@@ -29,6 +29,7 @@ struct Frame {
     cube_at: vec4<f32>,      // where the reflections were captured, w: smallest level of the cube
     near_min: vec4<f32>,     // lowest corner of the cells that know which lamps reach them
     near_size: vec4<f32>,    // of one cell
+    drawn: vec4<f32>,        // rgb: daylight on drawn models, w: how much the sun, shadows and lamps shape them
     shadow_proj: array<mat4x4<f32>, 16>,
     shadow_info: array<vec4<f32>, 16>, // x: near, y: far (0 for the sun), z: width in metres at 1 m, or of the whole map, w: unused
     lights: array<Light, 32>,

@@ -7,6 +7,8 @@ mod character;
 mod discord;
 mod dlss;
 mod doc;
+mod drawing;
+mod drawn;
 mod editor;
 mod figures;
 mod import;

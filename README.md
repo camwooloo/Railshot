@@ -42,6 +42,32 @@ put together over MCP: walls, gate, power core, crates and lamps. For the pictur
 
 ![A sci-fi landing bay at sunset with a glowing power core, wet floor plates and a great broken ring in the sky](docs/landing-bay.jpg)
 
+## Drawn anime, in 2D
+
+Games can also be made of drawings: painted layers at different depths, and characters in flat parts that bend, blink and run.
+Hair is grown strand by strand from a few guide lines, shaded on the graphics card, and swings with every step. Grass, petals and cloth move in the wind.
+The sun, soft shadows and lamps fall on the drawings too, so they look round, get bright edges and change with the time of day.
+Try it with `--scene summer-road` and `--scene summer-road-dusk`. All of its art was painted by code, in `tools/drawn-art`, so it is free to use like the rest.
+
+![A girl with long blue hair runs along a stone road above a seaside town, between cherry trees](docs/anime/summer-road.jpg)
+
+![The same road at dusk, lit by paper lanterns](docs/anime/summer-road-dusk.jpg)
+
+**Make your own characters from a few settings.** Choose the face, eyes, hair, clothes and armour in the editor (Add, New character), or let an AI tool do it.
+The engine draws the character by itself, with bones and animations, and shows every change at once. No art, models or downloads are needed.
+
+![Four characters side by side: a pale warden, a knight in dark armour, a mage in blue and a scout in green](docs/anime/characters.jpg)
+
+![The editor with the settings of a character beside it](docs/anime/character-editor.jpg)
+
+The levels `fallen-keep` and `fallen-keep-red` show a dark fantasy world made the same way: ruins, dry grass, mist and a citadel on the horizon.
+
+![A warden with long pale hair runs past ruins and golden trees, with a dark citadel behind them](docs/anime/fallen-keep.jpg)
+
+![The same place under a red sky with a black sun](docs/anime/fallen-keep-red.jpg)
+
+![The traveller from close up, with fine strands of shining hair](docs/anime/traveller.jpg)
+
 ## In every graphics style
 
 17 ready-made styles, and any scene can use any of them. Pick one in the editor or ask your AI tool for the look you want

@@ -1,0 +1,15 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "Heavy clouds with bright rims, 300 m wide",
+ "shadow": false,
+ "height": 117,
+ "top": 0,
+ "feet": [900, 700],
+ "parts": [
+  {
+   "picture": "heavy.png",
+   "at": [0, 0],
+   "relief": 0
+  }
+ ]
+}

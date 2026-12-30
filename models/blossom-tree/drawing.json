@@ -1,0 +1,18 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A cherry tree in blossom, 6 m high",
+ "height": 6,
+ "top": 0,
+ "feet": [500, 1034.25],
+ "parts": [
+  {
+   "picture": "cherry.png",
+   "at": [0, 0],
+   "sway": {
+    "from": 800,
+    "to": 90,
+    "much": 3
+   }
+  }
+ ]
+}

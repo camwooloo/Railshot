@@ -1,0 +1,18 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A green tree, 6.5 m high",
+ "height": 6.5,
+ "top": 0,
+ "feet": [500, 1083.5],
+ "parts": [
+  {
+   "picture": "tree2.png",
+   "at": [0, 0],
+   "sway": {
+    "from": 830,
+    "to": 90,
+    "much": 3
+   }
+  }
+ ]
+}

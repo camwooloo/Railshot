@@ -1,0 +1,34 @@
+{
+  "look": "2d",
+  "about": "A scout with long copper hair, brown skin and green cloth",
+  "skin": "#b87850",
+  "face": {
+    "chin": 0.45,
+    "mouth": 0.65,
+    "nose": 0.6
+  },
+  "eyes": {
+    "color": "#4aa860",
+    "size": 0.55
+  },
+  "hair": {
+    "style": "long",
+    "color": "#a8482a",
+    "length": 0.25,
+    "fringe": 0.3
+  },
+  "outfit": {
+    "main": "#6f8a58",
+    "second": "#4a3828",
+    "accent": "#d8a040",
+    "lining": "#3c4a2c",
+    "torn": 0.6,
+    "scarf": false
+  },
+  "armour": {
+    "amount": "light",
+    "metal": "#8a7458",
+    "accent": "#c8a050"
+  },
+  "height": 1.72
+}

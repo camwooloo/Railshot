@@ -1,0 +1,28 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "Golden leaves that fly through a room of 26 by 9 m",
+ "shadow": false,
+ "height": 9,
+ "top": -900,
+ "feet": [0, 0],
+ "sharpness": 5,
+ "parts": [
+  {
+   "picture": "a",
+   "fly": {
+    "count": 70,
+    "speed": [130, 34],
+    "room": [2600, 900]
+   }
+  },
+  {
+   "picture": "b",
+   "fly": {
+    "count": 50,
+    "speed": [100, 34],
+    "room": [2600, 900]
+   }
+  }
+ ],
+ "art": "art.svg"
+}

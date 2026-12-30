@@ -1,0 +1,15 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "Thin high clouds, 260 m wide",
+ "shadow": false,
+ "height": 81,
+ "top": 0,
+ "feet": [800, 500],
+ "parts": [
+  {
+   "picture": "wisps.png",
+   "at": [0, 0],
+   "relief": 0
+  }
+ ]
+}

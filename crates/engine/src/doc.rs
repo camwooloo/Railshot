@@ -154,6 +154,7 @@ impl Doc {
     pub fn model_files(&self) -> Vec<String> {
         let mut names = self.names("models", &["json", "stl"]);
         names.extend(self.folders("models", "model.bin"));
+        names.extend(self.folders("models", crate::drawing::FILE));
         names.extend(self.names("characters", &["json"]).iter().map(|n| format!("{}{n}", crate::character::PREFIX)));
         names.sort();
         names
@@ -430,6 +431,10 @@ impl Doc {
             "triangles": m.mesh.indices.len() / 3,
             "part_count": m.parts.len(),
         });
+        if let Some(d) = &m.drawing {
+            v["drawing"] = json!(if d.about.is_empty() { "flat pictures in layers" } else { &d.about });
+            v["triangles"] = json!(d.indices.len() / 3);
+        }
         if let Some(r) = &m.rig {
             v["bones"] = json!(r.bones.len());
             v["animations"] = json!(r.clips.iter().map(|c| {
@@ -560,6 +565,8 @@ impl Doc {
                 };
                 let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
                 let rig = mesh.checked_sub(DRAWN.len()).and_then(|m| self.library.models[m].1.rig.as_ref()).filter(|r| !r.clips.is_empty());
+                // Drawn figures are not made of a surface, so they have a brightness and no face number.
+                let faced = rig.is_some() && mesh.checked_sub(DRAWN.len()).is_some_and(|m| self.library.models[m].1.drawing.is_none());
                 let pose = rig.map(|r| {
                     shown.push(figures.get(&o.id).map(|f| f.0.clone()).unwrap_or_else(|| r.still(o.animation.as_deref())));
                     shown.len() - 1
@@ -572,8 +579,8 @@ impl Doc {
                     pos,
                     rot,
                     scale: o.scale(),
-                    // Figures don't glow. They have a face instead.
-                    glow: if rig.is_some() { figures.get(&o.id).map_or(0.0, |f| f.1 as f32) } else if o.shape == Shape::Model || matches!(o.material, Material::EmberBasalt | Material::Glowing) { o.glow } else { 0.0 },
+                    // Solid figures don't glow. They have a face instead.
+                    glow: if faced { figures.get(&o.id).map_or(0.0, |f| f.1 as f32) } else if o.shape == Shape::Model || matches!(o.material, Material::EmberBasalt | Material::Glowing) { o.glow } else { 0.0 },
                     element: self.style.element(&o.element).unwrap_or(0),
                     tint: o.tint,
                     seed: o.id,
@@ -728,7 +735,9 @@ fn placed(op: &Value, at: &Value, yaw: f32, scale: f32, library: &Library) -> Re
     }
     let name = full_name(block, op["variant"].as_u64().unwrap_or(1));
     let model = &library.models[library.find(&name).ok_or_else(|| format!("there is no building block or model called '{block}'"))?].1;
-    let foot = if name.starts_with(crate::kit::PREFIX) || name.starts_with(crate::character::PREFIX) { model.centre } else { Vec3::Y * model.size.y * 0.5 };
+    let foot = if model.drawing.is_some() {
+        Vec3::Y * model.size.y * 0.5
+    } else if name.starts_with(crate::kit::PREFIX) || name.starts_with(crate::character::PREFIX) { model.centre } else { Vec3::Y * model.size.y * 0.5 };
     let turn = Quat::from_rotation_y(yaw.to_radians());
     let base = Object {
         name: op["name"].as_str().unwrap_or(block).into(),
@@ -906,6 +915,19 @@ mod tests {
         let root = std::env::temp_dir().join(format!("railshot-test-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         Doc::open(&root, None).unwrap()
+    }
+
+    #[test]
+    fn drawn_characters_keep_their_brightness() {
+        let mut d = doc("bright");
+        d.make_character("flat", &json!({ "look": "2d" }), None).unwrap();
+        let op = json!({"op": "place", "block": "character/flat", "at": [0, 0, 0], "object": {"glow": 1.35}});
+        d.edit(|s, l| apply(s, &op, l)).unwrap();
+        let o = d.scene.objects.last().unwrap().clone();
+        assert!((o.position[1] - o.size[1] * 0.5).abs() < 0.001, "it stands on the ground");
+        let items = d.items(&[o], &Default::default(), &Default::default(), &mut vec![]);
+        assert_eq!(items[0].glow, 1.35);
+        let _ = std::fs::remove_dir_all(&d.root);
     }
 
     #[test]

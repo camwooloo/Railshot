@@ -1,0 +1,14 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A bench",
+ "height": 0.92,
+ "top": -92,
+ "feet": [0, 0],
+ "sharpness": 2.5,
+ "parts": [
+  {
+   "picture": "bench"
+  }
+ ],
+ "art": "art.svg"
+}

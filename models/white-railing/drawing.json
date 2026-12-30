@@ -1,0 +1,14 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A white railing, 4 m long",
+ "height": 0.92,
+ "top": -92,
+ "feet": [0, 0],
+ "sharpness": 2,
+ "parts": [
+  {
+   "picture": "rail"
+  }
+ ],
+ "art": "art.svg"
+}

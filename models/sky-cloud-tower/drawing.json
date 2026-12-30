@@ -1,0 +1,14 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "shadow": false,
+ "about": "A huge summer cloud, 150 m wide",
+ "height": 86,
+ "top": 0,
+ "feet": [750, 900],
+ "parts": [
+  {
+   "picture": "cloud1.png",
+   "at": [0, 0]
+  }
+ ]
+}

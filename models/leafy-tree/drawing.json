@@ -1,0 +1,18 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A broad green tree, 7 m high. Its leaves move in the wind",
+ "height": 7,
+ "top": 0,
+ "feet": [550, 1182],
+ "parts": [
+  {
+   "picture": "tree1.png",
+   "at": [0, 0],
+   "sway": {
+    "from": 900,
+    "to": 100,
+    "much": 3
+   }
+  }
+ ]
+}

@@ -1,0 +1,21 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A small golden light to gather",
+ "height": 0.7,
+ "top": -35,
+ "feet": [0, 35],
+ "shadow": false,
+ "sharpness": 5,
+ "parts": [
+  {
+   "picture": "halo",
+   "light": 0.5,
+   "flicker": 0.35
+  },
+  {
+   "picture": "heart",
+   "glow": 0.7
+  }
+ ],
+ "art": "art.svg"
+}
