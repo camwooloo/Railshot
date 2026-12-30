@@ -70,7 +70,7 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
   o.face = "smile"      shows a face of characters that have several (o.faces lists them), until it is nil again.
                         Built-in characters have smile, happy, angry, sad, surprised and shout,
                         and besides Wave the poses Ready, Glance, Crossed and Kneel for o.animation
-                        Without that they blink by themselves
+                        Without that they blink by themselves, and built-in characters change their mood for a moment now and then
   To show the player as such a character, give the player's `body` setting the id of the object.
 
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled

@@ -1146,6 +1146,9 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
         maybe(ui, "Lines", &mut c.hair.lines, c.hair.color);
         share(ui, "Length", &mut c.hair.length);
         share(ui, "Fringe", &mut c.hair.fringe);
+        ui.label("Curl on top");
+        ui.checkbox(&mut c.hair.curl, "");
+        ui.end_row();
         ui.label("Pin");
         ui.checkbox(&mut c.hair.pin, "");
         ui.end_row();

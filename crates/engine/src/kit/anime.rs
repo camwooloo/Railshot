@@ -33,6 +33,8 @@ pub struct Look {
     pub lines: Option<u32>,
     pub length: f32,
     pub fringe: f32,
+    /// One that stands up on top.
+    pub curl: bool,
     /// Width, chin, nose and mouth. From here on 0.5 is the usual.
     pub face: [f32; 4],
     /// Length, jaw, brows, and how stern they are.
@@ -78,7 +80,7 @@ pub struct Look {
 
 pub const PLAIN: Look = Look {
     hair: 0xc4c2d0, tips: 0xe0703c, style: 0, skin: 0xfbe2d4, eyes: [0x6e2408, 0xe07a1e, 0xffd27a], lash: 0x2a1c22, coat: 0x34323e, hem: 0xded5c8, trim: 0xb98d50, lining: 0x4a1a22, scarf: 0xa3262c, legs: 0x2c2a34, boots: 0x3a2c2a,
-    lines: None, length: 0.5, fringe: 0.5, face: [0.5; 4], features: [0.5; 4], age: 0.0, mark: 0, eye_shape: 0, eye: [0.5; 4], cowl: true, cape: true, crown: 0, top: 0, reach: 0.4, waist: 0, cut: 0, build: 0.5, head: 0.5, stance: 0, pin: false, torn: 0.5, armour: 1, plates: 0, metal: 0x686672, inlay: 0xb98d50, height: 1.75,
+    lines: None, length: 0.5, fringe: 0.5, curl: true, face: [0.5; 4], features: [0.5; 4], age: 0.0, mark: 0, eye_shape: 0, eye: [0.5; 4], cowl: true, cape: true, crown: 0, top: 0, reach: 0.4, waist: 0, cut: 0, build: 0.5, head: 0.5, stance: 0, pin: false, torn: 0.5, armour: 1, plates: 0, metal: 0x686672, inlay: 0xb98d50, height: 1.75,
 };
 const LOOKS: [Look; 4] = [
     Look { hair: 0xc4c2d0, tips: 0xe0703c, style: 0, skin: 0xfbe2d4, eyes: [0x6e2408, 0xe07a1e, 0xffd27a], lash: 0x2a1c22, coat: 0x34323e, hem: 0xded5c8, trim: 0xb98d50, inlay: 0xb98d50, lining: 0x4a1a22, scarf: 0xa3262c, legs: 0x2c2a34, boots: 0x3a2c2a, ..PLAIN },
@@ -290,6 +292,7 @@ pub fn character(c: &Character) -> Result<Model, String> {
         style: c.hair.style as u8,
         length: c.hair.length,
         fringe: c.hair.fringe,
+        curl: c.hair.curl,
         pin: c.hair.pin,
         skin: number(c.skin),
         eyes: [number(towards(eye, [20.0, 0.0, 10.0], 0.62)), number(eye), number(towards(eye, [255.0, 250.0, 215.0], 0.55))],
@@ -369,6 +372,10 @@ pub fn make(look: &Look) -> Result<Model, String> {
     let (mut model, _) = build(d.pieces, recipes, raw, scale)?;
     model.centre = centre * scale;
     model.surfaces = surfaces;
+    // Short looks that suit the way somebody stands: lowered lids for all, and one or two of their own.
+    if let Some(rig) = model.rig.as_mut().and_then(std::sync::Arc::get_mut) {
+        rig.moods = [&[1, 1, 3][..], &[1], &[5, 7], &[1, 6], &[1, 3], &[1, 5, 4]][look.stance as usize % 6].to_vec();
+    }
     Ok(model)
 }
 
@@ -951,6 +958,9 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
             lock(d, &Lock { path: &path, wide: 0.024, thick: 0.011, root: 0.10, twist: 0.0, bend: 1.0, tint: 0.7, seed: s, rows: 26, sides: 8 }, &whole);
         }
         return from..d.pieces[HAIR].indices.len();
+    }
+    if !look.curl {
+        return from..to;
     }
     // One that stands up.
     let c = CROWN + vec3(0.0, 0.004, 0.012);
@@ -2115,8 +2125,10 @@ fn animations(d: &Doll, stance: u8) -> Vec<Clip> {
         p.tilt("Hips", -0.03, -0.10, 0.085);
         p.tilt("Spine", 0.03, 0.04, -0.075);
         p.tilt("Chest", -0.045 - 0.014 * b, 0.07, -0.075);
-        p.tilt("Neck", 0.04, 0.04 + 0.02 * slow, 0.035);
-        p.tilt("Head", 0.015 + 0.012 * b, 0.05 * slow, 0.060 + 0.012 * slow);
+        // A glance to one side and back, once in a while.
+        let look = bump(t * TAU, 1.7, 0.7) - 0.7 * bump(t * TAU, 4.5, 0.55);
+        p.tilt("Neck", 0.04, 0.04 + 0.12 * look, 0.035);
+        p.tilt("Head", 0.015 + 0.012 * b, 0.16 * look, 0.060 + 0.012 * slow);
         for s in [1.0, -1.0] {
             let name = if s > 0.0 { "LeftShoulder" } else { "RightShoulder" };
             p.tilt(name, 0.0, 0.0, s * (0.012 * b - 0.02));
