@@ -1521,18 +1521,21 @@ fn make_hand(d: &mut Doll, s: f32, [lower, hand, fingers]: [u16; 3], glove: bool
     let p = |along: f32, out: f32, front: f32| wrist + down * along + back * out + thumb * front;
     let ring = |c: Vec3, thick: f32, wide: f32, w: &[(u16, f32)]| Ring { at: c, size: vec2(thick, wide), who: w.to_vec() };
     d.limb(SKIN, &[
-        ring(p(-0.03, 0.0, 0.0), 0.018, 0.022, &[(lower, 1.0)]), ring(p(0.005, 0.0, 0.0), 0.0165, 0.0215, &[(lower, 0.4), (hand, 0.6)]), ring(p(0.030, 0.001, 0.001), 0.0165, 0.029, &[(hand, 1.0)]),
-        ring(p(0.060, 0.001, 0.002), 0.0145, 0.0345, &[(hand, 1.0)]), ring(p(0.085, 0.0, 0.002), 0.0115, 0.0345, &[(hand, 1.0)]), ring(p(0.096, -0.002, 0.002), 0.006, 0.028, &[(hand, 1.0)]), ring(p(0.099, -0.002, 0.002), 0.001, 0.010, &[(hand, 1.0)]),
+        ring(p(-0.03, 0.0, 0.0), 0.018, 0.022, &[(lower, 1.0)]), ring(p(0.005, 0.0, 0.0), 0.0165, 0.0215, &[(lower, 0.4), (hand, 0.6)]), ring(p(0.030, 0.001, 0.001), 0.0150, 0.0265, &[(hand, 1.0)]),
+        ring(p(0.058, 0.001, 0.001), 0.0130, 0.0310, &[(hand, 1.0)]), ring(p(0.078, 0.0, 0.0), 0.0108, 0.0318, &[(hand, 1.0)]), ring(p(0.088, -0.001, 0.0), 0.0070, 0.0285, &[(hand, 1.0)]), ring(p(0.092, -0.002, 0.0), 0.001, 0.012, &[(hand, 1.0)]),
     ], 20, back, |_, _| 0.0);
-    for (k, long) in [0.066, 0.073, 0.068, 0.053].into_iter().enumerate() {
-        let z = 0.027 - k as f32 * 0.0168;
-        let curl = 0.30 + k as f32 * 0.09;
+    for (k, long) in [0.071, 0.079, 0.074, 0.058].into_iter().enumerate() {
+        let z = 0.0245 - k as f32 * 0.0163;
+        // The little finger curls most, the pointing finger hardly at all, and they stand a little apart.
+        let curl = 0.14 + k as f32 * 0.15;
+        let apart = [0.17, 0.03, -0.09, -0.22][k];
         let mut at = p(0.080 - (k as f32 - 1.0).abs() * 0.004, 0.0, z);
         let mut a = 0.10f32;
-        let mut rings = vec![ring(at, 0.0088, 0.0088, &[(hand, 1.0)])];
-        for (i, (part, r)) in [(0.24, 0.0084), (0.20, 0.0076), (0.10, 0.0081), (0.20, 0.0068), (0.14, 0.0063), (0.08, 0.0043), (0.035, 0.0010)].into_iter().enumerate() {
+        let mut rings = vec![ring(at, 0.0082, 0.0080, &[(hand, 1.0)])];
+        d.bead(SKIN, at + down * 0.006 + back * 0.0048, vec3(0.0066, 0.0085, 0.0050), Quat::from_rotation_z(s * 0.61), hand);
+        for (i, (part, r)) in [(0.24, 0.0076), (0.20, 0.0068), (0.10, 0.0074), (0.20, 0.0061), (0.14, 0.0057), (0.08, 0.0040), (0.035, 0.0010)].into_iter().enumerate() {
             a += curl * [0.6, 0.3, 0.9, 0.2, 0.7, 0.1, 0.1][i];
-            at += (down * a.cos() - back * a.sin() + thumb * -0.02 * k as f32) * long * part * 1.0;
+            at += (down * a.cos() - back * a.sin() + thumb * apart * a.cos()) * long * part * 1.0;
             let near = [(hand, 0.5), (fingers, 0.5)];
             rings.push(ring(at, r, r * 0.96, if i == 0 { &near } else { &near[1..] }));
         }
@@ -1542,24 +1545,24 @@ fn make_hand(d: &mut Doll, s: f32, [lower, hand, fingers]: [u16; 3], glove: bool
         let way = (down * a.cos() - back * a.sin()).normalize();
         let up = (back * a.cos() + down * a.sin()).normalize();
         let turn = Quat::from_mat3(&Mat3::from_cols(way.cross(up).normalize(), way, up));
-        d.bead(SKIN, at - way * long * 0.105 + up * 0.0052, vec3(0.0042, 0.0058, 0.0014), turn, fingers);
+        d.bead(SKIN, at - way * long * 0.105 + up * 0.0047, vec3(0.0036, 0.0056, 0.0012), turn, fingers);
     }
     if glove {
         // Fingerless, of leather, with a rolled edge at the knuckles and a strap at the wrist.
         d.limb(BOOTS, &[
-            ring(p(-0.012, 0.0, 0.0), 0.0190, 0.0240, &[(lower, 0.6), (hand, 0.4)]), ring(p(0.006, 0.0, 0.0), 0.0188, 0.0238, &[(lower, 0.4), (hand, 0.6)]), ring(p(0.030, 0.001, 0.001), 0.0188, 0.0312, &[(hand, 1.0)]),
-            ring(p(0.060, 0.001, 0.002), 0.0168, 0.0368, &[(hand, 1.0)]), ring(p(0.080, 0.0, 0.002), 0.0146, 0.0370, &[(hand, 1.0)]), ring(p(0.083, 0.0, 0.002), 0.0150, 0.0374, &[(hand, 1.0)]), ring(p(0.085, 0.0, 0.002), 0.0110, 0.0340, &[(hand, 1.0)]),
+            ring(p(-0.012, 0.0, 0.0), 0.0190, 0.0240, &[(lower, 0.6), (hand, 0.4)]), ring(p(0.006, 0.0, 0.0), 0.0188, 0.0238, &[(lower, 0.4), (hand, 0.6)]), ring(p(0.030, 0.001, 0.001), 0.0176, 0.0290, &[(hand, 1.0)]),
+            ring(p(0.058, 0.001, 0.001), 0.0156, 0.0334, &[(hand, 1.0)]), ring(p(0.074, 0.0, 0.0), 0.0138, 0.0344, &[(hand, 1.0)]), ring(p(0.077, 0.0, 0.0), 0.0142, 0.0348, &[(hand, 1.0)]), ring(p(0.079, 0.0, 0.0), 0.0104, 0.0316, &[(hand, 1.0)]),
         ], 24, back, |u, t| 0.03 * ((u * TAU * 4.0).cos() * smooth(0.5, 0.95, t)));
         let around = |along: f32, thick: f32, wide: f32| -> Vec<Vec3> { (0..=20).map(|i| { let (a, b) = (i as f32 / 20.0 * TAU).sin_cos(); p(along, a * thick, b * wide) }).collect() };
-        d.cord(LINING, &around(0.081, 0.0158, 0.0382), 0.0016, move |_| vec![(hand, 1.0)]);
+        d.cord(LINING, &around(0.075, 0.0150, 0.0356), 0.0016, move |_| vec![(hand, 1.0)]);
         d.cord(LINING, &around(0.010, 0.0196, 0.0250), 0.0026, move |_| vec![(lower, 0.3), (hand, 0.7)]);
         for z in [0.018, 0.002, -0.014] {
-            d.bead(GOLD, p(0.070, 0.0162, z), Vec3::splat(0.0027), Quat::IDENTITY, hand);
+            d.bead(GOLD, p(0.064, 0.0156, z), Vec3::splat(0.0027), Quat::IDENTITY, hand);
         }
     }
     let mut at = p(0.018, -0.004, 0.018);
-    let mut rings = vec![ring(at, 0.010, 0.012, &[(hand, 1.0)])];
-    for (step, r) in [(vec3(0.022, -0.006, 0.013), 0.0125), (vec3(0.022, -0.004, 0.009), 0.0098), (vec3(0.018, -0.003, 0.003), 0.0092), (vec3(0.013, -0.003, -0.001), 0.0078), (vec3(0.006, -0.002, -0.001), 0.0045), (vec3(0.0025, 0.0, 0.0), 0.0008)] {
+    let mut rings = vec![ring(at, 0.0095, 0.0110, &[(hand, 1.0)])];
+    for (step, r) in [(vec3(0.019, -0.007, 0.014), 0.0112), (vec3(0.018, -0.005, 0.012), 0.0084), (vec3(0.016, -0.003, 0.006), 0.0082), (vec3(0.013, -0.002, 0.001), 0.0068), (vec3(0.006, -0.001, 0.0), 0.0042), (vec3(0.0025, 0.0, 0.0), 0.0008)] {
         at += down * step.x + back * step.y + thumb * step.z;
         rings.push(ring(at, r, r, &[(hand, 1.0)]));
     }
