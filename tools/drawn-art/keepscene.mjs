@@ -1,6 +1,6 @@
 // The level: node keepscene.mjs [red] writes keep.json or keep-red.json, for change_scene
 import fs from 'fs';import {luck} from './paint.mjs';const RED=process.argv[2]=='red',r=luck(64),ops=[];
-ops.push({op:'scene',clear:true,name:RED?'Fallen keep under a red sky':'Fallen keep',spawn:[0,.1,0],spawn_yaw:-90,scripts:['rules'],player:{kind:'side_view',walk_speed:3.2,run_speed:5.8,jump_height:1.7,gravity:20,camera_distance:4.3,air_control:.6,fov:46}});
+ops.push({op:'scene',clear:true,name:RED?'Fallen keep under a red sky':'Fallen keep',spawn:[0,.1,0],spawn_yaw:-90,scripts:['rules'],player:{kind:'side_view',walk_speed:3.2,run_speed:5.8,jump_height:1.7,gravity:20,camera_distance:3.9,air_control:.6,fov:46}});
 ops.push({op:'environment',style:'anime-2d',environment:RED?{sky_top:'#2a0a16',sky_horizon:'#c84a4c',sky_ground:'#5a1822',sun_color:'#ff9276',sun_strength:2.4,sun_height:20,sun_turn:-64,drawing_tint:'#b0747a',bloom:.34,vignette:.6,shafts:.5}:{sky_top:'#33457f',sky_horizon:'#a59dc4',sky_ground:'#7a7694',sun_color:'#ffe4cc',sun_strength:3,sun_height:36,sun_turn:-52,drawing_tint:'#ded6e2',bloom:.16,vignette:.35,shafts:.7}});
 const one=(...a)=>a[r(0,a.length)|0],flip=()=>r()<.5?[0,180,0]:[0,0,0];
 const m=(model,x,y,z,o={})=>ops.push({op:'add',object:{name:o.name??model,model,position:[x,0,z],stand_on:y,solid:false,locked:true,...o}});

@@ -98,6 +98,19 @@ fn hair(d: D, step: f32) -> vec4<f32> {
     // One side of each lock lies in the shade.
     c = mix(c, dark, smoothstep(0.42, 0.62, u) * select(0.42, 0.25, fine));
 
+    if (half_width > 7.0) {
+        // Broad locks are made of smaller ones, each with a side in the shade, a bright back and a thin line between them.
+        let parts = clamp(half_width * 0.16, 1.5, 5.0);
+        let x = u * parts + seed * 7.0 + 0.35 * sin(t * 5.0 + seed * 40.0);
+        let r = hash2(vec2(floor(x), floor(seed * 613.0)));
+        let e = fract(x);
+        let blur = clamp(step / max(wide, 0.05) * parts, 0.001, 0.5);
+        let here = smoothstep(0.02 + r * 0.2, 0.2 + r * 0.25, t) * (1.0 - smoothstep(blur, blur + 0.3, 0.45));
+        c = mix(c, dark, smoothstep(0.5 + r * 0.2, 0.62 + r * 0.2, e) * (0.2 + 0.25 * r) * here);
+        c = mix(c, light, (1.0 - smoothstep(0.08, 0.3, abs(e - 0.3))) * 0.5 * here);
+        let gap = 0.05 + 0.05 * sin(t * 9.0 + r * 30.0);
+        c = mix(c, mix(dark, ink, 0.55), saturate((gap - min(e, 1.0 - e)) / blur + 0.5) * 0.7 * here * min(1.0, gap * 1.6 / blur));
+    }
     if (half_width > 2.0) {
         // Single hairs, each with a beginning and an end.
         let count = clamp(half_width * 0.8, 2.0, 30.0);
@@ -125,7 +138,8 @@ fn hair(d: D, step: f32) -> vec4<f32> {
     c = mix(mix(dark, ink, 0.45), c, tone);
     // The drawn line around it.
     let line = select(min(1.5, 0.4 + wide * 0.2), 0.55, fine);
-    let edge = saturate((abs(v) - (wide - line)) / step + 0.5);
+    // A line thinner than a pixel only counts for the part of it that it covers.
+    let edge = saturate((abs(v) - (wide - line)) / step + 0.5) * min(1.0, 1.6 * line / step);
     c = mix(c, select(ink, mix(ink, mid, 0.35), fine), edge * select(1.0, 0.75, fine));
     return vec4(c * c * cover, cover);
 }

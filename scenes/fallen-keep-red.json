@@ -13,7 +13,7 @@
     "jump_height": 1.7,
     "gravity": 20.0,
     "height": 1.8,
-    "camera_distance": 4.3,
+    "camera_distance": 3.9,
     "camera_tilt": 60.0,
     "fov": 46.0,
     "jumps": 1,
