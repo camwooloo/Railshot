@@ -185,6 +185,7 @@ settings! {
         rim_light: f32 = 0.0, (0.0, 3.0), "A bright edge around things, to lift them from the background";
         drawing_light: f32 = 0.0, (0.0, 2.0), "For drawn models: how much sunlight, shadows and lamps shape them. 0 shows them exactly as painted, 1 mixes the drawing with real light";
         drawing_tint: Rgb = Rgb::hex(0xffffff), ANY, "For drawn models: the daylight that falls on them. White is as painted, orange is evening, dark blue is night. Lamps and what glows stand out against it";
+        figure_light: f32 = 0.30, (0.0, 1.0), "For anime characters: how much they keep the same brightness in dark and bright places, so that faces stay clear. 0 leaves them to the light of the scene";
         outline: f32 = 0.0, (0.0, 10.0), "Width of the drawn lines around things, in pixels at 1080p. 2 is a comic, 5 is bold";
         outline_color: Rgb = Rgb::hex(0x0c0a10), ANY, "Colour of the lines. A dark tone of the scene's main colour is softer than black";
         paint: f32 = 0.0, (0.0, 1.0), "Turns the picture into brush strokes. 0.4 is soft gouache, 1 is broad oil paint";
@@ -201,6 +202,8 @@ settings! {
         shadow_tint: Rgb = Rgb::hex(0xffffff), ANY, "Colours the dark parts. White changes nothing, a light blue gives the film look with orange highlights";
         highlight_tint: Rgb = Rgb::hex(0xffffff), ANY, "Colours the bright parts. White changes nothing";
         bloom: f32 = 0.16, (0.0, 2.0), "Glow around bright things. 0.05 is clean, 0.5 is neon and dreamy";
+        halo: f32 = 0.0, (0.0, 2.0), "A soft veil of light that pale things spread over what is darker around them, as in anime films. 0.4 is gentle, 1 is a dream. Bloom is only for what shines";
+        sharpness: f32 = 0.0, (0.0, 1.0), "Makes fine detail crisper. 0.4 suits drawn styles, 1 is hard";
         vignette: f32 = 0.75, (0.0, 1.0), "Darker corners of the picture";
         blur: f32 = 0.0, (0.0, 3.0), "Blurs what is not in focus, as a camera does. 0.5 is a photo, 2 makes things look like small models";
         focus: f32 = 0.0, (0.0, 1000.0), "Distance in metres that is sharp. 0 follows whatever is in the middle of the picture";
@@ -307,19 +310,19 @@ pub fn built_in() -> Vec<Style> {
         style("anime", "Like a film from a great animation studio: rich painted colours, tall white clouds, soft warm light and drifting petals. Made for anime characters, which bring their own shading and ink lines", Environment {
             texture_detail: 0.45, pattern: 0.8, weathering: 0.35, light_bands: 0.0, reflections: 0.35, occlusion: 0.8, bounce: 1.5, rim_light: 0.35,
             sky_top: Rgb::hex(0x2a74d8), sky_horizon: Rgb::hex(0xbfe2f6), sun_strength: 4.4, sun_color: Rgb::hex(0xffeccb), sun_height: 38.0, sun_softness: 0.6,
-            clouds: 0.22, cloud_towers: 0.8, haze: 1.6, saturation: 1.08, contrast: 1.06, exposure: 0.85, bloom: 0.10, petals: 0.5,
+            clouds: 0.22, cloud_towers: 0.8, haze: 1.6, saturation: 1.08, contrast: 1.06, exposure: 0.85, halo: 0.15, sharpness: 0.35, bloom: 0.10, petals: 0.5,
             shadow_tint: Rgb::hex(0xe4e6ff), highlight_tint: Rgb::hex(0xfff8ee), vignette: 0.12, ..drawn.clone()
         }),
         style("dark-anime", "Dark fantasy drawn by anime artists: ruins and rock with real detail and weight, low warm sun against cold violet shade, hazy distance and drifting embers. For figures with ink lines, such as anime-heroine", Environment {
             texture_detail: 0.55, pattern: 0.0, weathering: 0.35, wetness: 0.30, light_bands: 0.0, reflections: 0.8, occlusion: 1.3, bounce: 1.1, rim_light: 0.15,
             sky_strength: 0.75, sky_top: Rgb::hex(0x2a52a2), sky_horizon: Rgb::hex(0xb8b0d6), sky_ground: Rgb::hex(0x5a4a50), sun_strength: 4.6, sun_color: Rgb::hex(0xffeed8), sun_height: 27.0, sun_softness: 0.5,
-            clouds: 0.38, haze: 3.0, saturation: 0.95, contrast: 1.12, exposure: 0.95, bloom: 0.20, embers: 0.7,
+            clouds: 0.38, haze: 3.0, saturation: 0.95, contrast: 1.16, exposure: 0.95, bloom: 0.20, halo: 0.30, sharpness: 0.4, embers: 0.7,
             shadow_tint: Rgb::hex(0xe4e6fa), highlight_tint: Rgb::hex(0xfffaf4), vignette: 0.25, ..drawn.clone()
         }),
         style("crimson-hall", "Dark fantasy by candlelight, drawn by anime artists: a great dark hall in red mist, pale figures that stand out, a soft glow and drifting sparks. For bosses and rituals, with the blocks of the theme dark-hall", Environment {
             texture_detail: 0.30, pattern: 0.0, weathering: 0.12, wetness: 0.10, light_bands: 0.0, reflections: 0.7, occlusion: 1.4, bounce: 1.3, rim_light: 0.35,
-            sky_strength: 0.36, sky_top: Rgb::hex(0x57464c), sky_horizon: Rgb::hex(0x8a4a50), sky_ground: Rgb::hex(0x54484c), sun_strength: 3.2, sun_color: Rgb::hex(0xffece4), sun_height: 48.0, sun_softness: 1.2,
-            clouds: 0.5, haze: 3.5, mist: Rgb::hex(0x6e2c34), mist_density: 0.009, shafts: 0.5, saturation: 1.0, contrast: 1.16, exposure: 1.0, bloom: 0.46, embers: 0.35,
+            sky_strength: 0.20, sky_top: Rgb::hex(0x4c4450), sky_horizon: Rgb::hex(0x7c3e48), sky_ground: Rgb::hex(0x3c3438), sun_strength: 2.2, sun_color: Rgb::hex(0xffece4), sun_height: 48.0, sun_softness: 1.2,
+            clouds: 0.15, haze: 3.5, mist: Rgb::hex(0x6e2c34), mist_density: 0.009, shafts: 0.5, saturation: 1.0, contrast: 1.20, exposure: 1.0, bloom: 0.30, halo: 0.55, sharpness: 0.4, figure_light: 0.45, embers: 0.35,
             shadow_tint: Rgb::hex(0xfaf0f6), highlight_tint: Rgb::hex(0xfff8f6), vignette: 0.45, ..drawn.clone()
         }),
         style("comic-ink", "Black ink on paper: thick lines, hard shadows and few colours. For graphic novels", Environment {
