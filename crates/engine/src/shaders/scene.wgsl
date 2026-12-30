@@ -535,11 +535,11 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         let streak = smoothstep(0.24 + crisp, 0.24, abs(h - 0.42)) * smoothstep(1.0, 0.3, rough);
         let ground = smoothstep(-0.15, -0.85, h);
         let mirror = reflected(v.world, n, r, rough, view);
-        let drawn = total * (0.16 + 0.62 * sky_side + 0.75 * streak * mix(0.5, 1.0, tone) + 0.22 * ground);
+        let drawn = total * (0.20 + 0.60 * sky_side + 0.55 * streak * mix(0.5, 1.0, tone) + 0.22 * ground);
         c = albedo * mix(drawn, drawn * 0.55 + mirror * 1.1, real) * mix(0.62, 1.0, max(tone, sky_side * 0.5));
         var spark = vec3(0.0);
-        if (sun) { spark = true_shine(n, view, frame.sun_dir.xyz, clamp(rough, 0.12, 0.9), mix(albedo, vec3(1.0), 0.25)) * frame.sun_color.rgb * glint; }
-        c += min(spark, vec3(3.0)) * (0.35 + skin.shine.x);
+        if (sun) { spark = true_shine(n, view, frame.sun_dir.xyz, clamp(rough, 0.12, 0.9), mix(albedo, vec3(1.0), 0.10)) * frame.sun_color.rgb * glint; }
+        c += min(spark, vec3(0.9)) * (0.25 + 0.7 * skin.shine.x);
     } else if (!leaf) {
         let dn = fwidth(n);
         var rough = clamp(select(b.z, 0.46, soft_skin), 0.08, 0.95);
@@ -560,6 +560,9 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
             c += total * mix(albedo, vec3(0.55), 0.30) * (pow(s, 7.0) * 0.32 + pow(s, mix(110.0, 26.0, b.z)) * 0.55) * skin.shine.x * mix(0.30, 1.0, tone);
         }
         if (cloth) {
+            // A broad, soft light over every fold, so that dark cloth has a shape too.
+            let up = normalize(lead + view * 0.6 + vec3(0.0, 0.3, 0.0));
+            c += total * (albedo * 0.5 + 0.022) * pow(saturate(dot(shaped, up)), 5.0) * mix(0.35, 1.0, tone) * 0.9;
             // The fine fuzz of cloth catches light at its edges, and threads shine along their length.
             let fuzz = pow(1.0 - nv, 3.0);
             c += total * (albedo * 0.9 + 0.012) * fuzz * 0.55;
