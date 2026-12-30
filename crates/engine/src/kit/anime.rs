@@ -396,7 +396,7 @@ fn balls(d: &Doll, look: &Look) -> Vec<Ball> {
 /// Shape of the head, by height from the chin: half width, front, back, and how square it is.
 fn head_ring(h: f32) -> [f32; 4] {
     [
-        curve(&[(0.0, 0.0), (0.012, 0.0095), (0.04, 0.0205), (0.10, 0.0350), (0.18, 0.0498), (0.28, 0.0630), (0.40, 0.0718), (0.55, 0.0785), (0.70, 0.0825), (0.82, 0.073), (0.92, 0.050), (0.975, 0.027), (1.0, 0.0)], h),
+        curve(&[(0.0, 0.0), (0.012, 0.0140), (0.04, 0.0285), (0.10, 0.0435), (0.18, 0.0565), (0.28, 0.0668), (0.40, 0.0735), (0.55, 0.0785), (0.70, 0.0825), (0.82, 0.073), (0.92, 0.050), (0.975, 0.027), (1.0, 0.0)], h),
         curve(&[(0.0, 0.058), (0.012, 0.0665), (0.05, 0.0715), (0.10, 0.0705), (0.145, 0.0700), (0.175, 0.0735), (0.21, 0.0745), (0.27, 0.0785), (0.34, 0.0785), (0.41, 0.0770), (0.50, 0.0815), (0.60, 0.0860), (0.70, 0.0855), (0.80, 0.0765), (0.90, 0.0550), (0.97, 0.026), (1.0, -0.012)], h),
         curve(&[(0.0, 0.050), (0.012, 0.030), (0.05, 0.006), (0.12, -0.026), (0.20, -0.056), (0.30, -0.085), (0.45, -0.108), (0.60, -0.113), (0.75, -0.104), (0.88, -0.076), (0.97, -0.040), (1.0, -0.012)], h),
         curve(&[(0.0, 2.0), (0.10, 1.85), (0.30, 2.05), (0.5, 2.2), (1.0, 2.0)], h),
@@ -406,7 +406,7 @@ fn head_ring(h: f32) -> [f32; 4] {
 /// A point of the head: `a` goes around it from the front, `h` up from the chin.
 /// The lower face is shorter than on a real person: heights above the chin as drawn, turned into those on the head, and back.
 const EYES_AT: f32 = 0.1008;
-const SHORT: f32 = 0.93;
+const SHORT: f32 = 0.85;
 fn shorter(y: f32) -> f32 {
     if y < EYES_AT { EYES_AT - (EYES_AT - y) * SHORT } else { y }
 }
@@ -641,7 +641,7 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
             let wave = (t * PI * 1.25).sin() * sway;
             // It bows out below the shoulders and comes back in towards the ends.
             let bow = 0.040 * if short { 0.3 } else { 1.0 };
-            let away = bow * (t * PI * 0.92).sin() * (0.6 + 0.6 * d.x.abs()) + flick * t.powi(3);
+            let away = bow * (t * PI * 0.92).sin() * (0.6 + 0.1 * d.x.abs()) + flick * t.powi(3);
             let y = edge.y + (end - edge.y) * t + flick * 0.45 * smooth(0.75, 1.0, t);
             p.push(vec3(edge.x, y, edge.z) + d * away + side * wave);
         }
@@ -694,7 +694,7 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
     // Over the ears, and long ones beside the face.
     let side_low = if short { 1.40 } else { 1.13 - (look.length - 0.5) * 0.30 };
     for s in [-1.0, 1.0f32] {
-        for (k, turn, end, wide, flick) in [(0, 100.0, 1.33, 0.080, 0.045), (1, 77.0, side_low - 0.03 * s, 0.084, 0.030), (2, 68.0, side_low + 0.12, 0.032, 0.050), (3, 62.0, 1.392, 0.020, 0.012)] {
+        for (k, turn, end, wide, flick) in [(0, 100.0, 1.33, 0.056, 0.012), (1, 77.0, side_low - 0.03 * s, 0.084, 0.030), (2, 68.0, side_low + 0.12, 0.032, 0.050), (3, 62.0, 1.392, 0.020, 0.012)] {
             if tail && k == 0 { continue; }
             let seed = next();
             let p = scalp(s * turn, -4.0, 0.013);
@@ -715,14 +715,16 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
     }
     // The fringe: a few large blades, parted to her right, that sweep over the brow.
     let from = d.pieces[HAIR].indices.len();
-    let locks: [(f32, f32, f32, f32, f32, f32); 17] = [
+    let locks: [(f32, f32, f32, f32, f32, f32); 16] = [
         // From where, to where (degrees), down to (degrees), width, how high above the others, and how far the tip curls back (degrees).
-        (-36.0, -66.0, -46.0, 0.050, 0.0, 9.0), (-27.0, -54.0, -28.0, 0.046, 0.002, 8.0), (-19.0, -40.0, -9.0, 0.042, 0.004, 7.0), (-12.0, -25.0, 3.0, 0.036, 0.006, 6.0),
-        (-7.0, -13.0, -4.0, 0.022, 0.008, 5.0), (-4.0, -2.0, -7.0, 0.016, 0.010, 5.0), (-1.0, 6.0, 0.0, 0.024, 0.008, -5.0),
-        (4.0, 17.0, 6.0, 0.036, 0.006, -6.0), (10.0, 30.0, -3.0, 0.042, 0.004, -7.0), (18.0, 45.0, -20.0, 0.046, 0.002, -8.0), (28.0, 62.0, -42.0, 0.050, 0.0, -9.0),
+        (-34.0, -64.0, -50.0, 0.070, 0.0, 10.0), (-22.0, -44.0, -16.0, 0.074, 0.003, 9.0), (-10.0, -21.0, 0.0, 0.066, 0.006, 8.0),
+        (-2.0, 4.0, -13.0, 0.052, 0.009, 9.0),
+        (7.0, 24.0, 2.0, 0.062, 0.006, -7.0), (19.0, 45.0, -18.0, 0.072, 0.003, -9.0), (31.0, 64.0, -48.0, 0.070, 0.0, -10.0),
+        // A closed layer below, so that hardly any of the brow shows between them.
+        (-28.0, -52.0, -20.0, 0.080, -0.006, 6.0), (-15.0, -29.0, -3.0, 0.084, -0.005, 5.0), (-3.0, -7.0, -1.0, 0.084, -0.004, 4.0), (9.0, 14.0, -1.0, 0.084, -0.005, -4.0), (24.0, 37.0, -8.0, 0.084, -0.006, -6.0),
         // Single strands that cross the others.
-        (-22.0, -47.0, -24.0, 0.011, 0.010, 10.0), (-9.0, -19.0, -11.0, 0.009, 0.012, 7.0), (7.0, 24.0, -14.0, 0.010, 0.012, -9.0), (14.0, 38.0, -26.0, 0.010, 0.010, -10.0),
-        (25.0, 56.0, -52.0, 0.012, 0.007, -12.0), (-31.0, -60.0, -54.0, 0.012, 0.007, 12.0),
+        (-9.0, -19.0, -11.0, 0.012, 0.012, 9.0), (14.0, 38.0, -26.0, 0.012, 0.010, -12.0),
+        (25.0, 56.0, -52.0, 0.014, 0.007, -14.0), (-31.0, -60.0, -54.0, 0.014, 0.007, 14.0),
     ];
     for (a, b, low, wide, high, curl) in locks {
         // Below a crown the hair of the brow is combed back.
@@ -733,7 +735,7 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
         let bend = scalp(b, low.max(-10.0) * 0.5 + 14.0, 0.02);
         let tip = scalp(b, low - 7.0, 0.015);
         let own = d.chain(&format!("HairFront{s}_"), bone, &[bend, tip], [170.0, 9.0, 0.6, 0.7, 0.008])[0];
-        lock(d, &Lock { path: &path, wide, thick: if wide < 0.02 { 0.005 } else { 0.0115 }, root: 0.30, twist: 0.0, bend: 0.10, tint: 0.55, seed: s, rows: 26, sides: if wide < 0.02 { 6 } else { 12 } }, &move |p| { let w = smooth(bend.y + 0.02, tip.y, p.y) * 0.8; vec![(own, w), (bone, 1.0 - w)] });
+        lock(d, &Lock { path: &path, wide, thick: if wide < 0.02 { 0.005 } else { 0.0115 }, root: 0.52, twist: 0.0, bend: 0.10, tint: 0.55, seed: s, rows: 26, sides: if wide < 0.02 { 6 } else { 12 } }, &move |p| { let w = smooth(bend.y + 0.02, tip.y, p.y) * 0.8; vec![(own, w), (bone, 1.0 - w)] });
     }
     let to = d.pieces[HAIR].indices.len();
     // Tufts that break the outline, and one that stands up.
@@ -1435,6 +1437,8 @@ fn stretch(d: &mut Doll, look: &Look) {
     // Drawn figures are slim beside their heads.
     let build = look.build - 0.5 - 0.40;
     const HEAD_SIZE: f32 = 1.13;
+    // The chin sits close above the collar.
+    const DROP: f32 = 0.026;
     let grown = (0.93 - 0.10) * (LEGS - 1.0);
     let tall = |y: f32| if y < 0.10 { y } else if y < 0.93 { 0.10 + (y - 0.10) * LEGS } else { y + grown };
     // Hair goes from the size of the head to that of the body along its whole length. Any quicker and every lock gets a kink.
@@ -1448,7 +1452,7 @@ fn stretch(d: &mut Doll, look: &Look) {
         let body = if hair { smooth(1.50, 1.00, p.y) * 0.5 } else { smooth(1.42, 1.33, p.y) } * build;
         let across = across * (1.0 + body * (0.10 + 0.24 * smooth(0.98, 1.26, p.y)));
         let k = k * (1.0 + body * 0.22);
-        vec3(p.x * across, if p.y > 1.40 { 1.40 + (p.y - 1.40) * HEAD_SIZE } else { p.y }, -0.01 + (p.z + 0.01) * k)
+        vec3(p.x * across, if p.y > 1.40 { 1.40 + (p.y - 1.40) * HEAD_SIZE } else { p.y } - DROP * if hair { smooth(1.00, 1.50, p.y) } else { smooth(1.36, 1.44, p.y) }, -0.01 + (p.z + 0.01) * k)
     };
     let is_arm: Vec<bool> = d.bones.iter().map(|b| ["UpperArm", "LowerArm", "Hand", "Fingers"].iter().any(|n| b.0.ends_with(n))).collect();
     let new = |p: Vec3, arm: f32, hair: bool| { let q = small(p, hair); vec3(q.x * (1.0 - arm) + (p.x + p.x.signum() * 0.16 * 0.34 * build) * arm, tall(q.y) * (1.0 - arm) + (q.y + grown) * arm, q.z) };
@@ -1725,7 +1729,7 @@ fn mix(a: Vec3, b: Vec3, t: f32) -> Vec3 {
 
 fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surface> {
     let skin = hex(look.skin);
-    let skin_toon = Toon { kind: ToonKind::Skin, shade: [0.90, 0.66, 0.63], edge: 0.04, soft: 0.10, line: [0.055, 0.016, 0.016], line_width: 1.0, rim: 0.25, real: 0.25, ..Default::default() };
+    let skin_toon = Toon { kind: ToonKind::Skin, shade: [0.95, 0.76, 0.68], edge: 0.10, soft: 0.05, line: [0.055, 0.016, 0.016], line_width: 1.0, rim: 0.25, real: 0.25, ..Default::default() };
     let cloth = |shade: [f32; 3]| Toon { shade, soft: 0.02, shine: 0.0, line: [0.012, 0.008, 0.012], line_width: 1.15, rim: 0.35, real: 0.45, threads: 900.0, ..Default::default() };
     let names = FACES.map(String::from).to_vec();
     let (face, face_fine) = paint_face(look, d, fringe);
@@ -1746,9 +1750,9 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
     // A few long lines that a pen would draw, each only part of the way.
     let pen = |x: f32, y: f32| {
         let q = x + 0.010 * (y * 5.0).sin();
-        (0..12).map(|k| {
+        (0..6).map(|k| {
             let r = |n: i32| luck(k * 41 + n * 613);
-            let (at, from, long) = ((k as f32 + 0.8 * r(1)) / 12.0, r(2) * 0.55, 0.25 + 0.5 * r(3));
+            let (at, from, long) = ((k as f32 + 0.8 * r(1)) / 6.0, r(2) * 0.55, 0.25 + 0.5 * r(3));
             let t = (y - from) / long;
             let d = ((q - at + 0.5).rem_euclid(1.0) - 0.5).abs();
             if (0.0..1.0).contains(&t) { smooth(0.0052, 0.0022, d / (4.0 * t * (1.0 - t)).max(0.02).sqrt()) } else { 0.0 }
@@ -1762,14 +1766,14 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
         // Bundles of very fine lines between them.
         let q = p.x + 0.010 * (p.y * 5.0).sin();
         let bunch = smooth(0.50, 0.75, around(q, 22, 11)) * smooth(0.35, 0.65, around(q * 1.0 + 0.3, 9, 12) + 0.3 * (p.y * 7.0 + q * 40.0).sin());
-        let fine = smooth(0.62, 0.80, around(q, 190, 13)) * bunch * 0.34;
+        let fine = smooth(0.62, 0.80, around(q, 190, 13)) * bunch * 0.14;
         // Deeper towards the parting.
         let deep = mix(base, base * vec3(0.72, 0.68, 0.80), smooth(0.26, 0.0, p.y));
         // Broad areas of shade with a clean edge, as a painter lays them in. Light hair needs them most.
         let pale = smooth(0.25, 0.75, base.dot(vec3(0.3, 0.6, 0.1)));
-        let mass = 0.60 * around(q, 13, 21) + 0.40 * around(q + 0.4, 31, 22) + 0.10 * (p.y * 8.0 + 9.0 * around(q, 13, 23)).sin();
-        let deep = mix(deep, base * mix(vec3(0.70, 0.60, 0.72), vec3(0.52, 0.47, 0.60), pale), smooth(0.50, 0.66, mass) * (0.30 + 0.50 * pale));
-        (mix(mix(deep * light, base * vec3(0.56, 0.42, 0.50), fine), look.lines.map_or(base * vec3(0.50, 0.40, 0.50), hex), pen(p.x, p.y) * 0.65), 1.0)
+        let mass = 0.70 * around(q, 5, 21) + 0.30 * around(q + 0.4, 11, 22) + 0.08 * (p.y * 6.0 + 9.0 * around(q, 5, 23)).sin();
+        let deep = mix(deep, base * mix(vec3(0.70, 0.60, 0.72), vec3(0.52, 0.47, 0.60), pale), smooth(0.44, 0.78, mass) * (0.30 + 0.25 * pale));
+        (mix(mix(deep * light, base * vec3(0.56, 0.42, 0.50), fine), look.lines.map_or(base * vec3(0.50, 0.40, 0.50), hex), pen(p.x, p.y) * 0.40), 1.0)
     });
     let mut f = even(1024);
     f.change(Vec2::ZERO, Vec2::ONE, |p, o| {
@@ -1935,7 +1939,7 @@ fn paint_coat(look: &Look, toon: Toon) -> Surface {
             for (at, way, reach) in [(0.50, -1.5, 0.108)] {
                 let far = front / reach;
                 let y = at + way * 0.16 * far.powf(1.6) + 0.012 * (far * 9.0).sin();
-                let thorn = 0.0040 * (1.0 - (far * 3.0).fract()) + 0.0010;
+                let thorn = 0.0011 * (1.0 - (far * 3.0).fract()) + 0.0008;
                 c = mix(c, trim, smooth(thorn + 0.001, thorn, (t - y).abs() * 0.25) * smooth(1.0, 0.96, far) * 0.95);
             }
             // Fine quilting between the gold lines, and stitches beside the seams.
@@ -2013,7 +2017,7 @@ fn paint_face(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> (Canvas,
     let mut fine = even(1024);
     fine.change(Vec2::ZERO, Vec2::ONE, |p, o| {
         let q = (p * SIDE as f32).fract() * n as f32;
-        o[3] = 0.25 + 0.75 * shade[(q.y as usize).min(n - 1) * n + (q.x as usize).min(n - 1)];
+        o[3] = 0.62 + 0.38 * shade[(q.y as usize).min(n - 1) * n + (q.x as usize).min(n - 1)];
     });
     (c, fine)
 }
@@ -2035,20 +2039,20 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
     let brows = [[0.0; 2], [0.0; 2], [0.0; 2], [0.0025; 2], [0.0022, 0.0018], [-0.0052, 0.0016], [0.0046, -0.0036], [0.0058, 0.0052], [-0.0046, 0.0026]][frame];
 
     // Cheeks, and warmth on the nose and the chin.
-    for (x, y, wide, high, k) in [(0.047, 0.071, 0.019, 0.0105, 0.13), (-0.047, 0.071, 0.019, 0.0105, 0.13), (0.0, 0.066, 0.008, 0.006, 0.10), (0.0, 0.010, 0.018, 0.010, 0.05)] {
+    for (x, y, wide, high, k) in [(0.047, 0.071, 0.019, 0.0105, 0.05), (-0.047, 0.071, 0.019, 0.0105, 0.05), (0.0, 0.066, 0.008, 0.006, 0.05), (0.0, 0.010, 0.018, 0.010, 0.05)] {
         let (l, h) = window(vec2(x - wide * 2.0, y - high * 2.0), vec2(x + wide * 2.0, y + high * 2.0));
         c.layer(l, h, |p| { let q = (back(p) - vec2(x, y)) / vec2(wide, high); (warm, (-q.length_squared() * 1.3).exp() * k * if smile { 1.4 } else { 1.0 }) });
     }
 
-    const EYE: Vec2 = vec2(0.0338, 0.0962);
+    const EYE: Vec2 = vec2(0.0360, 0.0962);
     let [size, tilt, wide_open, lashes] = look.eye.map(|v| v - 0.5);
     let big = 1.0 + size * 0.36;
-    let half = 0.0215 * big;
+    let half = 0.0255 * big;
     let slant = move |u: f32| u * tilt * 0.0130;
     let thick = 1.0 + lashes * 0.9;
-    // Almond shaped, with the outer corner higher than the inner one.
-    let upper = |u: f32| curve(&[(-1.0, -0.0066), (-0.86, 0.0004), (-0.50, 0.0082), (-0.08, 0.0116), (0.40, 0.0122), (0.80, 0.0098), (1.0, 0.0062)], u) * big * (1.0 + wide_open * 1.05) + slant(u);
-    let lower = |u: f32| curve(&[(-1.0, -0.0072), (-0.78, -0.0092), (-0.25, -0.0108), (0.25, -0.0098), (0.70, -0.0050), (1.0, 0.0050)], u) * big * (1.0 + wide_open * 0.45) + slant(u);
+    // A heavy, nearly straight upper lid that cuts off the top of the iris and comes down to a sharp outer corner.
+    let upper = |u: f32| curve(&[(-1.0, -0.0012), (-0.86, 0.0046), (-0.50, 0.0080), (-0.05, 0.0092), (0.40, 0.0084), (0.75, 0.0060), (1.0, 0.0030)], u) * big * (1.0 + wide_open * 1.05) + slant(u);
+    let lower = |u: f32| curve(&[(-1.0, -0.0040), (-0.78, -0.0082), (-0.25, -0.0104), (0.25, -0.0100), (0.70, -0.0062), (1.0, 0.0020)], u) * big * (1.0 + wide_open * 0.45) + slant(u);
     let lid = move |u: f32| if smile { -0.0035 + 0.0095 * (1.0 - u * u) + slant(u) } else { lower(u) * (1.0 - open) + upper(u) * open + (1.0 - open) * 0.0012 };
     for s in [-1.0, 1.0f32] {
         let e = move |u: f32, y: f32| at(s * (EYE.x + u * half), EYE.y + y);
@@ -2062,7 +2066,7 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
         });
         if open > 0.0 {
             let iris = vec2(s * (EYE.x - 0.0006), EYE.y + 0.0014);
-            let size = vec2(0.0117, 0.0142) * big * if frame == 7 { 0.84 } else { 1.0 };
+            let size = vec2(0.0122, 0.0140) * big * if frame == 7 { 0.84 } else { 1.0 };
             let [dark, mid, bright] = look.eyes.map(hex);
             let edge = 0.6 / (c.size as f32 * unit);
             c.layer(l, h, |p| {
@@ -2075,7 +2079,7 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
                 let (top, low) = (lid(u), lower(u));
                 let inside = smooth(-edge, edge, (top - q.y).min(q.y - low));
                 let below = top - q.y;
-                let mut col = mix(vec3(0.93, 0.90, 0.93), vec3(0.84, 0.66, 0.70), smooth(0.55, 1.0, u.abs()) * 0.8);
+                let mut col = mix(vec3(0.93, 0.90, 0.93), vec3(0.88, 0.76, 0.77), smooth(0.70, 1.0, u.abs()) * 0.6);
                 let r = (w - iris) / size;
                 let far = r.length();
                 if far < 1.06 {
@@ -2101,15 +2105,15 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
             });
         }
         // Lashes: a thick line with a wing and a few points.
-        let end = if smile { -0.0010 } else { 0.0034 * (0.35 + 0.65 * open) - 0.0022 * (1.0 - open) };
+        let end = if smile { -0.0010 } else { 0.0016 * (0.35 + 0.65 * open) - 0.0022 * (1.0 - open) };
         let mut line: Vec<(Vec2, f32)> = (0..=36).map(|i| {
             let u = -1.0 + i as f32 / 18.0;
-            (e(u, lid(u) + 0.0003), curve(&[(-1.0, 0.00045), (-0.6, 0.00125), (0.0, 0.00190), (0.6, 0.00265), (1.0, 0.00270)], u) * unit * thick)
+            (e(u, lid(u) + 0.0003), curve(&[(-1.0, 0.00015), (-0.6, 0.00080), (0.0, 0.00150), (0.6, 0.00240), (1.0, 0.00300)], u) * unit * thick)
         }).collect();
-        line.push((e(1.13, lid(1.0) + end * 0.55), 0.00085 * unit));
+        line.push((e(1.13, lid(1.0) + end * 0.55), 0.00150 * unit));
         line.push((e(1.27, lid(1.0) + end), 0.00008 * unit));
         c.stroke(&line, lash, 1.0);
-        for (u, x, y, w) in [(0.50, 0.17, 0.0036, 0.00062), (0.70, 0.22, 0.0036, 0.00070), (0.88, 0.25, 0.0030, 0.00066), (-0.62, -0.10, 0.0021, 0.00036)] {
+        for (u, x, y, w) in [(0.90, 0.26, 0.0034, 0.00070)] {
             let y = if smile { y * 0.5 } else { y * (2.0 * open - 1.0).clamp(-0.7, 1.0) };
             c.sweep(&[e(u, lid(u)), e(u + x * 0.45, lid(u) + y * 0.42), e(u + x, lid(u.min(1.0)) + y)], |t| w * (1.0 - t) * unit * thick, lash, 1.0);
         }
@@ -2118,18 +2122,18 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
         c.stroke(&glow, vec3(0.72, 0.26, 0.24), 0.35);
         if open > 0.0 {
             // The crease above, and the lower lid.
-            let crease: Vec<(Vec2, f32)> = (0..=20).map(|i| { let t = i as f32 / 20.0; let u = -0.72 + 1.62 * t; (e(u, lid(u) + 0.0036 + 0.0004 * t), 0.00034 * (t * PI).sin().max(0.05) * unit) }).collect();
+            let crease: Vec<(Vec2, f32)> = (0..=20).map(|i| { let t = i as f32 / 20.0; let u = -0.72 + 1.62 * t; (e(u, lid(u) + 0.0054 + 0.0004 * t), 0.00026 * (t * PI).sin().max(0.05) * unit) }).collect();
             c.stroke(&crease, vec3(0.58, 0.27, 0.25), 0.85);
-            let low: Vec<(Vec2, f32)> = (0..=20).map(|i| { let t = i as f32 / 20.0; let u = -0.45 + 1.45 * t; (e(u, lower(u) - 0.0002), (0.00016 + 0.00036 * t) * unit) }).collect();
+            let low: Vec<(Vec2, f32)> = (0..=20).map(|i| { let t = i as f32 / 20.0; let u = 0.30 + 0.70 * t; (e(u, lower(u) - 0.0002), (0.00006 + 0.00060 * t) * unit) }).collect();
             c.stroke(&low, mix(lash, vec3(0.62, 0.24, 0.24), 0.45), 0.85);
-            for u in [0.55, 0.74] {
+            for u in [0.78] {
                 c.sweep(&[e(u, lower(u)), e(u + 0.05, lower(u) - 0.0008), e(u + 0.12, lower(u) - 0.0014)], |t| 0.00030 * (1.0 - t) * unit, lash, 0.8);
             }
         }
         // The brow.
-        let brow = [(0.0125, 0.1128), (0.026, 0.1172), (0.041, 0.1216), (0.0575, 0.1184)].map(|(x, y)| at(s * x, y + brows[0] + (brows[1] - brows[0]) * (x - 0.0125) / 0.045));
+        let brow = [(0.0135, 0.1100), (0.027, 0.1148), (0.042, 0.1182), (0.0600, 0.1170)].map(|(x, y)| at(s * x, y + brows[0] + (brows[1] - brows[0]) * (x - 0.0125) / 0.045));
         let color = mix(hex(look.hair) * 0.55, lash, 0.65);
-        c.sweep(&brow, |t| (0.00235 * smooth(-0.12, 0.25, t) * (1.0 - 0.85 * t.powf(1.8)) + 0.00008) * unit, color, 0.95);
+        c.sweep(&brow, |t| (0.00145 * smooth(-0.12, 0.25, t) * (1.0 - 0.85 * t.powf(1.8)) + 0.00008) * unit, color, 0.95);
     }
 
     // Warm, soft shade that shows the form: beside the bridge of the nose, below its tip, in the corners of the eyes, below the lip and along the jaw.
@@ -2138,7 +2142,7 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
         for s in if x > 0.0 { &[-1.0, 1.0f32][..] } else { &[1.0][..] } {
             let o = vec2(s * x, y);
             let (l, h) = window(o - vec2(wide, high) * 2.2, o + vec2(wide, high) * 2.2);
-            c.layer(l, h, |p| (under, (-((back(p) - o) / vec2(wide, high)).length_squared() * 1.2).exp() * k));
+            c.layer(l, h, |p| (under, (-((back(p) - o) / vec2(wide, high)).length_squared() * 1.2).exp() * k * 0.40));
         }
     }
     // The nose: a small shade under its tip, a light on it.
@@ -2155,7 +2159,7 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
     let ink = vec3(0.50, 0.17, 0.17);
     let y = 0.0405;
     let (l, h) = window(vec2(-0.013 * m, y - 0.012), vec2(0.013 * m, y + 0.008));
-    c.layer(l, h, |p| { let q = (back(p) - vec2(0.0, y - 0.0028)) / vec2(0.0068, 0.0026); (lip, (-q.length_squared().powi(2)).exp() * 0.42) });
+    c.layer(l, h, |p| { let q = (back(p) - vec2(0.0, y - 0.0028)) / vec2(0.0068, 0.0026); (lip, (-q.length_squared().powi(2)).exp() * 0.20) });
     // Open mouths of a frightened or shouting face: half width, and how far up and down.
     let gape = match frame { 7 => Some((0.0046, 0.0022, -0.0082)), 8 => Some((0.0104, 0.0040, -0.0128)), _ => None };
     if let Some((wide, up, down)) = gape {
@@ -2193,8 +2197,8 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
         c.sweep(&[at(-0.0112, y + 0.0021), at(-0.006, y + 0.0006), at(0.0, y + 0.0004), at(0.006, y + 0.0006), at(0.0112, y + 0.0021)], |t| (0.00022 + 0.00020 * (t * PI).sin()) * unit, ink, 1.0);
         c.sweep(&[at(-0.0100, y + 0.0012), at(-0.0062, y - 0.0046), at(0.0, y - 0.0069), at(0.0062, y - 0.0046), at(0.0100, y + 0.0012)], |_| 0.00020 * unit, ink, 0.8);
     } else {
-        c.sweep(&[at(-0.0086, y - 0.0001), at(-0.0052, y), at(-0.0014, y + 0.0004), at(0.0, y - 0.0001), at(0.0014, y + 0.0004), at(0.0052, y), at(0.0086, y - 0.0001)],
-            |t| (0.00028 + 0.00036 * ((t * TAU * 1.5).cos().abs() * 0.4 + 0.6) * (t * PI).sin()) * unit, ink, 0.95);
+        c.sweep(&[at(-0.0066, y - 0.0002), at(-0.0036, y), at(0.0, y + 0.0002), at(0.0036, y), at(0.0066, y - 0.0002)],
+            |t| (0.00012 + 0.00030 * (t * PI).sin()) * unit, ink, 0.80);
     }
     c.sweep(&[at(-0.0032, y - 0.0079), at(0.0, y - 0.0086), at(0.0032, y - 0.0079)], |t| 0.00034 * (t * PI).sin() * unit, mix(skin, under, 0.8), 0.8);
 }
