@@ -695,7 +695,8 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
     let side_low = if short { 1.40 } else { 1.13 - (look.length - 0.5) * 0.30 };
     for s in [-1.0, 1.0f32] {
         for (k, turn, end, wide, flick) in [(0, 100.0, 1.33, 0.056, 0.012), (1, 77.0, side_low - 0.03 * s, 0.084, 0.030), (2, 68.0, side_low + 0.12, 0.032, 0.050), (3, 62.0, 1.392, 0.020, 0.012)] {
-            if tail && k == 0 { continue; }
+            // On short hair the third would have no length at all, and look like a knot.
+            if tail && k == 0 || short && k == 2 { continue; }
             let seed = next();
             let p = scalp(s * turn, -4.0, 0.013);
             let top = CROWN + vec3(s * 0.012, 0.0, 0.034);
@@ -791,7 +792,9 @@ fn clothes(d: &mut Doll, look: &Look) {
     d.bead(STEEL, vec3(0.0, 1.196, 0.1055), vec3(0.015, 0.024, 0.008), Quat::IDENTITY, chest);
     d.bead(GEM, vec3(0.0, 1.196, 0.1115), vec3(0.008, 0.015, 0.006), Quat::IDENTITY, chest);
 
-    // A fine chain from the clasp to her other shoulder, one that hangs across the hips, and earrings.
+    jacket(d, chest, spine);
+
+    // A fine chain that hangs across the hips, and earrings.
     let links = |d: &mut Doll, points: &[Vec3], count: usize, bone: u16| {
         d.cord(GOLD, points, 0.0011, move |_| vec![(bone, 1.0)]);
         for i in 1..count {
@@ -800,7 +803,6 @@ fn clothes(d: &mut Doll, look: &Look) {
             d.bead(if big { GEM } else { GOLD }, p, if big { vec3(0.0044, 0.0068, 0.0036) } else { Vec3::splat(0.0027) }, Quat::IDENTITY, bone);
         }
     };
-    links(d, &[vec3(0.070, 1.300, 0.100), vec3(0.036, 1.262, 0.110), vec3(-0.010, 1.246, 0.113), vec3(-0.062, 1.262, 0.104), vec3(-0.112, 1.296, 0.066)], 20, chest);
     links(d, &[vec3(-0.128, 1.028, 0.022), vec3(-0.096, 0.990, 0.088), vec3(-0.030, 0.966, 0.128), vec3(0.030, 0.966, 0.128), vec3(0.096, 0.990, 0.088), vec3(0.128, 1.028, 0.022)], 28, hips);
     for s in [-1.0, 1.0] {
         let at = vec3(s * 0.0835, 1.468, -0.010);
@@ -884,6 +886,66 @@ fn clothes(d: &mut Doll, look: &Look) {
     }
 }
 
+/// A short jacket that is open in front, over the shirt: cloth with two sides, a piped edge, folded lapels and buttons below it.
+fn jacket(d: &mut Doll, chest: u16, spine: u16) {
+    // Around the body: half width, half depth and middle by height, a little further out than the shirt.
+    let body = |y: f32| [
+        curve(&[(1.080, 0.108), (1.130, 0.121), (1.185, 0.138), (1.235, 0.149), (1.278, 0.152), (1.313, 0.122), (1.335, 0.078), (1.352, 0.050)], y),
+        curve(&[(1.080, 0.084), (1.130, 0.094), (1.185, 0.107), (1.235, 0.099), (1.278, 0.083), (1.313, 0.068), (1.335, 0.056), (1.352, 0.047)], y),
+        curve(&[(1.130, 0.001), (1.185, 0.004), (1.235, 0.0), (1.278, -0.008), (1.313, -0.013), (1.352, -0.014)], y),
+    ];
+    let at = |a: f32, y: f32, out: f32| { let [x, z, m] = body(y); vec3(a.sin() * (x + out), y, m + a.cos() * (z + out)) };
+    // The front edges run apart downwards, and the hem is higher in front.
+    let gap = |t: f32| 0.34 + 0.16 * t + 0.30 * smooth(0.65, 1.0, t);
+    let hem = |a: f32| 1.128 + 0.022 * a.cos();
+    let place = |u: f32, t: f32| { let a = gap(t) + (TAU - 2.0 * gap(t)) * u; (a, 1.342 + (hem(a) - 1.342) * t) };
+    let fold = |u: f32, t: f32| {
+        let pulls = (u * 34.0 + 2.2 * (t * 3.0 + u * 11.0).sin()).sin();
+        0.0050 * pulls * smooth(0.25, 0.95, t) + 0.0030 * (u * 71.0 + t * 6.0).sin() * smooth(0.5, 1.0, t) + 0.007 * smooth(0.55, 1.0, t)
+    };
+    let who = move |y: f32| -> Weights { let k = smooth(1.20, 1.10, y) * 0.5; vec![(chest, 1.0 - k), (spine, k)] };
+    for back in [false, true] {
+        d.net(if back { LINING } else { COAT }, 72, 12, false, |i, j| {
+            let (u, t) = (i as f32 / 72.0, j as f32 / 12.0);
+            let u = if back { 1.0 - u } else { u };
+            let (a, y) = place(u, t);
+            Knot { at: at(a, y, 0.0125 + fold(u, t) - if back { 0.0045 } else { 0.0 }), uv: if back { vec2(u * 3.0, t * 0.6) } else { vec2(u * 2.0, 0.474 + 0.020 * t) }, who: who(y) }
+        }, |n, _| n);
+    }
+    // One piped edge: down the front, around the hem and up again.
+    let mut edge: Vec<Vec3> = vec![];
+    let mut add = |u: f32, t: f32| { let (a, y) = place(u, t); edge.push(at(a, y, 0.0105 + fold(u, t))); };
+    for i in 0..14 { add(0.0, i as f32 / 14.0); }
+    for i in 0..=72 { add(i as f32 / 72.0, 1.0); }
+    for i in (0..14).rev() { add(1.0, i as f32 / 14.0); }
+    d.cord(GOLD, &edge, 0.0021, move |p| who(p.y));
+    // Lapels: folded back from the edge, wide at the chest and pointed below, with a thickness of their own.
+    for s in [1.0f32, -1.0] {
+        let flap = |v: f32, t: f32, lift: f32| {
+            let t0 = 0.05 + 0.62 * t;
+            let wide = 0.34 * smooth(0.0, 0.42, t) * smooth(1.0, 0.50, t) + 0.05 * (1.0 - t);
+            let a = gap(t0) - 0.02 + wide * v;
+            let y = 1.342 + (hem(a) - 1.342) * t0 + 0.020 * v * smooth(0.25, 0.5, t);
+            at(s * a, y, 0.0175 + 0.0060 * (v * PI).sin() + lift)
+        };
+        for back in [false, true] {
+            d.net(if back { COAT } else { SCARF }, 8, 14, false, |i, j| {
+                let (v, t) = (i as f32 / 8.0, j as f32 / 14.0);
+                let v = if back != (s < 0.0) { 1.0 - v } else { v };
+                let p = flap(v, t, if back { -0.0030 } else { 0.0 });
+                Knot { at: p, uv: if back { vec2(v, 0.48) } else { vec2(0.10 + v * 0.10, 0.10 + t * 0.25) }, who: who(p.y) }
+            }, |n, _| n);
+        }
+        let rim: Vec<Vec3> = (0..=20).map(|i| flap(1.0, i as f32 / 20.0, -0.0010)).collect();
+        d.cord(GOLD, &rim, 0.0013, move |p| who(p.y));
+    }
+    // Buttons of the shirt.
+    for y in [1.262, 1.232, 1.158, 1.128] {
+        let [_, z, m] = body(y);
+        d.bead(GOLD, vec3(0.0, y, m + z + 0.0015), vec3(0.0042, 0.0042, 0.0022), Quat::IDENTITY, chest);
+    }
+}
+
 /// How far a torn edge reaches, from 0 at its deepest tear to 1 at the ends of its longest rags. `x` counts rags.
 fn torn(x: f32, seed: i32) -> f32 {
     let (i, f) = (x.floor() as i32, x.fract());
@@ -917,6 +979,7 @@ fn skirt(d: &mut Doll, hips: u16, look: &Look) {
         _ => 0.115 - 0.015 * (0.5 - 0.5 * a.cos()),
     };
     let long_one = look.cut > 0;
+    let thighs = [d.find("LeftUpperLeg"), d.find("RightUpperLeg")];
     let line = |a: f32, t: f32| {
         let s = size(t);
         vec3(a.sin() * s.x, 1.050 + (low(a) - 1.050) * t, a.cos() * s.y - 0.02 * t)
@@ -943,9 +1006,15 @@ fn skirt(d: &mut Doll, hips: u16, look: &Look) {
         }
         let sum: f32 = w.iter().map(|w| w.1).sum();
         w.push((hips, (1.0 - sum).max(0.0)));
+        if look.cut == 2 {
+            // A closed robe goes along with the thighs at its sides, so that no knee comes through.
+            let k = 0.75 * a.sin().abs().sqrt() * smooth(0.08, 0.30, t) * (1.0 - 0.45 * smooth(0.55, 1.0, t));
+            w.iter_mut().for_each(|w| w.1 *= 1.0 - k);
+            w.push((thighs[(a.sin() < 0.0) as usize], k));
+        }
         w
     };
-    let (nu, nv) = (168, 16);
+    let (nu, nv) = (144, 16);
     // Two layers: a pale one over a longer dark one.
     for (surface, inside, seed, long, from) in [(COAT, 0.0, 3, 1.0, 0.0), (SCARF, 0.007, 8, if long_one { 1.0 } else { 1.10 }, 0.0)] {
         for back in [false, true] {
@@ -1258,7 +1327,7 @@ fn cape(d: &mut Doll, look: &Look, chest: u16) {
         w.push((chest, 1.0 - own));
         w
     };
-    let (nu, nv) = (120, 22);
+    let (nu, nv) = (100, 22);
     for back in [false, true] {
         let place = |i: usize, j: usize| {
             let u = i as f32 / nu as f32;
@@ -1921,7 +1990,16 @@ fn paint_coat(look: &Look, toon: Toon) -> Surface {
             let (x, t) = ((p.x - 0.5).abs(), p.y * 4.0);
             let front = 0.5 - x;
             let mut c = base * weave;
-            c = mix(c, base * 0.72, smooth(0.112, 0.110, front) * smooth(0.10, 0.2, t));
+            // The shirt that shows in front, with soft folds that run from the stone and the buttons to the sides.
+            let shirt = smooth(0.150, 0.146, front) * smooth(0.10, 0.16, t);
+            let pull = [1.0f32, -1.0].iter().map(|s| {
+                // Fine creases that run down and up from the middle, each only for a part of the way.
+                let q = t * 9.0 + s * front * 21.0 + 0.4 * (front * 40.0).sin();
+                let own = luck(q.floor() as i32 * 29 + if (p.x > 0.5) == (*s > 0.0) { 7 } else { 13 });
+                let far = front / 0.145;
+                smooth(0.10, 0.015, (q.fract() - 0.5).abs()) * smooth(0.45, 0.60, own) * smooth(0.10, 0.25, far) * smooth(0.45 + 0.6 * own, 0.25 + 0.5 * own, far)
+            }).fold(0.0, f32::max);
+            let linen = hem * weave * (1.0 - 0.30 * pull) * (1.0 - 0.12 * smooth(0.095, 0.145, front));
             // Woven scrolls that are only a little lighter than the cloth.
             let row = t * 6.0;
             let near = scroll(vec2(p.x * 13.0 + (row.floor() as i32 & 1) as f32 * 0.5, row.fract()));
@@ -1933,19 +2011,19 @@ fn paint_coat(look: &Look, toon: Toon) -> Surface {
                 let q = (x - (0.5 - at)) / long;
                 if q.abs() < 1.0 { c = mix(c, base * 0.35, smooth(1.0, 0.5, (t - y - 0.10 * q * (r(4) - 0.3) - 0.03 * q * q).abs() / (0.0085 * (1.0 - q * q)).max(0.0002)) * 0.85); }
             }
-            c = mix(c, trim, line(front, 0.112, 0.0022) * smooth(0.10, 0.14, t));
-            c = mix(c, base * 0.60, line(front, 0.0, 0.0009));
+            c = mix(c, linen, shirt);
+            c = mix(c, hem * vec3(0.50, 0.42, 0.44), (line(front, 0.011, 0.0008) + line(front, 0.0, 0.0006)).min(1.0) * 0.8 * shirt);
             // One thorny gold line that sweeps from the stone up to the shoulders.
             for (at, way, reach) in [(0.50, -1.5, 0.108)] {
                 let far = front / reach;
                 let y = at + way * 0.16 * far.powf(1.6) + 0.012 * (far * 9.0).sin();
                 let thorn = 0.0011 * (1.0 - (far * 3.0).fract()) + 0.0008;
-                c = mix(c, trim, smooth(thorn + 0.001, thorn, (t - y).abs() * 0.25) * smooth(1.0, 0.96, far) * 0.95);
+                c = mix(c, trim, smooth(thorn + 0.001, thorn, (t - y).abs() * 0.25) * smooth(1.0, 0.96, far) * 0.95 * (1.0 - shirt));
             }
             // Fine quilting between the gold lines, and stitches beside the seams.
             let g = vec2((front * 62.0 + t * 26.0).fract() - 0.5, (front * 62.0 - t * 26.0).fract() - 0.5).abs();
             c = mix(c, base * 0.62, smooth(0.055, 0.025, g.x.min(g.y)) * smooth(0.120, 0.124, front) * smooth(0.52, 0.56, t) * 0.25);
-            c = mix(c, trim * 0.8, line(front, 0.106, 0.0007) * smooth(0.45, 0.50, ((t * 46.0).fract() - 0.5).abs() + 0.25) * smooth(0.10, 0.14, t));
+            c = mix(c, trim * 0.8, 0.0 * line(front, 0.106, 0.0007) * smooth(0.45, 0.50, ((t * 46.0).fract() - 0.5).abs() + 0.25) * smooth(0.10, 0.14, t));
             c = mix(c, base * 0.70, (line(x, 0.25, 0.0007) + line(x, 0.0, 0.0007) + line(x, 0.12, 0.0007) * smooth(0.3, 0.4, t)).min(1.0) * 0.8);
             // The yoke over the shoulders, with a stitched edge.
             let yoke = t - 0.42 - 0.05 * (x * 30.0).cos();
@@ -2092,7 +2170,11 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
                     // Light that gathers at the bottom.
                     let glow = (-((r - vec2(0.0, -0.58)) / vec2(0.52, 0.24)).length_squared()).exp();
                     i = mix(i, mix(bright, Vec3::ONE, 0.45), glow * 0.75);
-                    i = mix(i, dark * 0.45, smooth(0.41, 0.37, (r / vec2(0.80, 1.18)).length()));
+                    // A narrow pupil in a ring of light, and short rays around it.
+                    let slim = (r / vec2(0.52, 1.25)).length();
+                    i = mix(i, mix(mid, bright, 0.7), smooth(0.66, 0.46, slim) * 0.55);
+                    i = mix(i, dark * 0.7, smooth(0.62, 0.40, fibre) * smooth(0.34, 0.42, slim) * smooth(0.80, 0.50, slim) * 0.55);
+                    i = mix(i, dark * 0.35, smooth(0.41, 0.36, slim));
                     i = mix(i, dark * 0.55, smooth(0.84, 0.94, far));
                     col = mix(col, i, smooth(1.0 + 0.03, 1.0 - 0.03, far));
                 }
