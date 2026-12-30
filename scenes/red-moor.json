@@ -1,0 +1,7596 @@
+{
+  "name": "red-moor",
+  "spawn": [
+    0.0,
+    0.1,
+    14.0
+  ],
+  "spawn_yaw": 0.0,
+  "player": {
+    "kind": "third_person",
+    "walk_speed": 2.7,
+    "run_speed": 6.2,
+    "jump_height": 1.1,
+    "gravity": 17.0,
+    "height": 1.78,
+    "camera_distance": 3.8,
+    "camera_tilt": 60.0,
+    "fov": 72.0,
+    "jumps": 1,
+    "air_control": 0.35,
+    "camera_motion": 1.0,
+    "outfit": 1,
+    "body": 1
+  },
+  "environment": {
+    "sky_strength": 0.58,
+    "sky_top": "#3a4040",
+    "sky_horizon": "#74786a",
+    "sky_ground": "#3c2426",
+    "clouds": 0.75,
+    "cloud_towers": 0.0,
+    "stars": 0.0,
+    "sun_strength": 2.9,
+    "sun_color": "#ffeee0",
+    "sun_turn": 128.0,
+    "sun_height": 34.0,
+    "sun_softness": 1.0,
+    "ambient": "#9fb6d8",
+    "ambient_strength": 0.0,
+    "bounce": 1.2,
+    "occlusion": 1.3,
+    "reflections": 0.6,
+    "shafts": 0.4,
+    "mist": "#4c4a42",
+    "mist_density": 0.01,
+    "haze": 5.0,
+    "dust": 0.0,
+    "wetness": 0.0,
+    "grass": 0.85,
+    "grass_height": 0.42,
+    "grass_tip": "#b8606a",
+    "flowers": 0.0,
+    "rain": 0.0,
+    "snow": 0.0,
+    "petals": 0.0,
+    "embers": 0.55,
+    "light_bands": 0.0,
+    "texture_detail": 0.45,
+    "pattern": 0.0,
+    "weathering": 0.3,
+    "facets": false,
+    "rim_light": 0.3,
+    "drawing_light": 0.0,
+    "drawing_tint": "#ffffff",
+    "figure_light": 0.42,
+    "outline": 0.0,
+    "outline_color": "#0c0a10",
+    "paint": 0.0,
+    "pixel_size": 1.0,
+    "color_levels": 0.0,
+    "exposure": 1.1,
+    "adapt": 0.7,
+    "tone": "neutral",
+    "contrast": 1.12,
+    "saturation": 0.92,
+    "warmth": 0.0,
+    "shadow_tint": "#f2f4f2",
+    "highlight_tint": "#fff8f6",
+    "bloom": 0.26,
+    "halo": 0.34,
+    "sharpness": 0.4,
+    "vignette": 0.42,
+    "blur": 0.0,
+    "focus": 0.0,
+    "grain": 0.0,
+    "lens_fringe": 0.0
+  },
+  "objects": [
+    {
+      "id": 1,
+      "name": "Wanderer",
+      "shape": "model",
+      "model": "kit/anime-heroine/1",
+      "material": "steel",
+      "position": [
+        -0.021772968,
+        1.0599998,
+        9.512673
+      ],
+      "rotation": [
+        0.0,
+        14.0,
+        0.0
+      ],
+      "size": [
+        1.08,
+        2.12,
+        0.86
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 2,
+      "name": "Moor",
+      "shape": "box",
+      "material": "grass",
+      "tint": "#5c2a30",
+      "position": [
+        0.0,
+        -0.5,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        600.0,
+        1.0,
+        600.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 3,
+      "name": "thorn-spire",
+      "shape": "model",
+      "model": "kit/thorn-spire/1",
+      "material": "steel",
+      "position": [
+        -12.740898,
+        9.782467,
+        -51.994137
+      ],
+      "rotation": [
+        0.0,
+        20.0,
+        0.0
+      ],
+      "size": [
+        32.360054,
+        22.204933,
+        36.816513
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 4,
+      "name": "thorn-spire",
+      "shape": "model",
+      "model": "kit/thorn-spire/2",
+      "material": "steel",
+      "position": [
+        12.829191,
+        14.343277,
+        -60.754005
+      ],
+      "rotation": [
+        0.0,
+        140.0,
+        0.0
+      ],
+      "size": [
+        43.781536,
+        31.646551,
+        40.65771
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 5,
+      "name": "thorn-spire",
+      "shape": "model",
+      "model": "kit/thorn-spire/3",
+      "material": "steel",
+      "position": [
+        46.492764,
+        17.232498,
+        -86.39535
+      ],
+      "rotation": [
+        0.0,
+        260.0,
+        0.0
+      ],
+      "size": [
+        56.177322,
+        38.304993,
+        56.934254
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 6,
+      "name": "thorn-spire",
+      "shape": "model",
+      "model": "kit/thorn-spire/1",
+      "material": "steel",
+      "position": [
+        -57.754154,
+        18.19407,
+        -92.404396
+      ],
+      "rotation": [
+        0.0,
+        80.0,
+        0.0
+      ],
+      "size": [
+        59.092274,
+        40.548138,
+        67.23015
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 7,
+      "name": "thorn-spire",
+      "shape": "model",
+      "model": "kit/thorn-spire/2",
+      "material": "steel",
+      "position": [
+        -89.46773,
+        17.073513,
+        -29.2451
+      ],
+      "rotation": [
+        0.0,
+        200.0,
+        0.0
+      ],
+      "size": [
+        51.88923,
+        37.507023,
+        48.186916
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 8,
+      "name": "thorn-spire",
+      "shape": "model",
+      "model": "kit/thorn-spire/3",
+      "material": "steel",
+      "position": [
+        92.11037,
+        15.376447,
+        -34.554375
+      ],
+      "rotation": [
+        0.0,
+        300.0,
+        0.0
+      ],
+      "size": [
+        50.263924,
+        34.27289,
+        50.941177
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 9,
+      "name": "thorn-spire",
+      "shape": "model",
+      "model": "kit/thorn-spire/1",
+      "material": "steel",
+      "position": [
+        70.3536,
+        13.7669115,
+        48.070633
+      ],
+      "rotation": [
+        0.0,
+        10.0,
+        0.0
+      ],
+      "size": [
+        45.022686,
+        30.89382,
+        51.222973
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 10,
+      "name": "thorn-spire",
+      "shape": "model",
+      "model": "kit/thorn-spire/2",
+      "material": "steel",
+      "position": [
+        -65.050514,
+        18.165606,
+        58.525646
+      ],
+      "rotation": [
+        0.0,
+        50.0,
+        0.0
+      ],
+      "size": [
+        55.132305,
+        39.85121,
+        51.198597
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 11,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/2",
+      "material": "steel",
+      "position": [
+        -7.5536633,
+        1.1747458,
+        -5.922182
+      ],
+      "rotation": [
+        0.0,
+        30.0,
+        0.0
+      ],
+      "size": [
+        3.0524719,
+        3.1235852,
+        2.7572856
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 12,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/1",
+      "material": "steel",
+      "position": [
+        8.903202,
+        0.90838796,
+        -9.718731
+      ],
+      "rotation": [
+        0.0,
+        200.0,
+        0.0
+      ],
+      "size": [
+        2.5323493,
+        2.5626223,
+        2.4555244
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 13,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/3",
+      "material": "steel",
+      "position": [
+        -14.775727,
+        1.3491547,
+        -18.768843
+      ],
+      "rotation": [
+        0.0,
+        90.0,
+        0.0
+      ],
+      "size": [
+        2.8535635,
+        3.4633079,
+        2.3212197
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 14,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/2",
+      "material": "steel",
+      "position": [
+        18.422958,
+        1.1747459,
+        -21.945229
+      ],
+      "rotation": [
+        0.0,
+        10.0,
+        0.0
+      ],
+      "size": [
+        3.0524719,
+        3.1235852,
+        2.7572856
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 15,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/4",
+      "material": "steel",
+      "position": [
+        6.1535563,
+        1.5610325,
+        -23.88111
+      ],
+      "rotation": [
+        0.0,
+        300.0,
+        0.0
+      ],
+      "size": [
+        2.7960835,
+        3.918566,
+        2.4911103
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 16,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/1",
+      "material": "steel",
+      "position": [
+        -23.858973,
+        0.908388,
+        -4.1931944
+      ],
+      "rotation": [
+        0.0,
+        140.0,
+        0.0
+      ],
+      "size": [
+        2.5323493,
+        2.5626223,
+        2.4555244
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 17,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/3",
+      "material": "steel",
+      "position": [
+        25.131687,
+        1.3491547,
+        3.2939227
+      ],
+      "rotation": [
+        0.0,
+        70.0,
+        0.0
+      ],
+      "size": [
+        2.8535635,
+        3.4633079,
+        2.3212197
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 18,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/2",
+      "material": "steel",
+      "position": [
+        -10.460665,
+        1.1747459,
+        14.914046
+      ],
+      "rotation": [
+        0.0,
+        220.0,
+        0.0
+      ],
+      "size": [
+        3.0524719,
+        3.1235852,
+        2.7572856
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 19,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        -4.8803806,
+        0.7866613,
+        2.4101965
+      ],
+      "rotation": [
+        0.0,
+        20.0,
+        0.0
+      ],
+      "size": [
+        2.6953263,
+        2.7228665,
+        2.430213
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 20,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        5.6255255,
+        1.0724349,
+        0.63928825
+      ],
+      "rotation": [
+        0.0,
+        150.0,
+        0.0
+      ],
+      "size": [
+        2.8606148,
+        3.2508314,
+        3.026154
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 21,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/3",
+      "material": "steel",
+      "position": [
+        -11.348494,
+        0.8275697,
+        -11.165503
+      ],
+      "rotation": [
+        0.0,
+        250.0,
+        0.0
+      ],
+      "size": [
+        3.472094,
+        2.7686696,
+        2.8899605
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 22,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        12.597539,
+        1.0724349,
+        -3.4467876
+      ],
+      "rotation": [
+        0.0,
+        300.0,
+        0.0
+      ],
+      "size": [
+        2.8606148,
+        3.2508314,
+        3.026154
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 23,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        2.3686402,
+        0.7866614,
+        -14.42529
+      ],
+      "rotation": [
+        0.0,
+        80.0,
+        0.0
+      ],
+      "size": [
+        2.6953263,
+        2.7228665,
+        2.430213
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 24,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/3",
+      "material": "steel",
+      "position": [
+        -18.78607,
+        0.8275698,
+        7.7015433
+      ],
+      "rotation": [
+        0.0,
+        10.0,
+        0.0
+      ],
+      "size": [
+        3.472094,
+        2.7686696,
+        2.8899605
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 25,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        15.546504,
+        1.0724348,
+        9.4057
+      ],
+      "rotation": [
+        0.0,
+        200.0,
+        0.0
+      ],
+      "size": [
+        2.8606148,
+        3.2508314,
+        3.026154
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 26,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        -3.2685404,
+        0.7866614,
+        -29.956789
+      ],
+      "rotation": [
+        0.0,
+        45.0,
+        0.0
+      ],
+      "size": [
+        2.6953263,
+        2.7228665,
+        2.430213
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 27,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -3.5890114,
+        0.38435343,
+        -8.516975
+      ],
+      "rotation": [
+        0.0,
+        -118.30861,
+        0.0
+      ],
+      "size": [
+        1.4971036,
+        0.85715556,
+        1.6635656
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 28,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -27.064104,
+        0.39024055,
+        2.6988251
+      ],
+      "rotation": [
+        0.0,
+        108.3313,
+        0.0
+      ],
+      "size": [
+        1.5200348,
+        0.8702846,
+        1.6890464
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 29,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        11.99116,
+        0.45407254,
+        -13.839141
+      ],
+      "rotation": [
+        0.0,
+        -61.111534,
+        0.0
+      ],
+      "size": [
+        1.768668,
+        1.0126377,
+        1.9653252
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 30,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -14.41307,
+        0.37812582,
+        -37.698387
+      ],
+      "rotation": [
+        0.0,
+        -158.94244,
+        0.0
+      ],
+      "size": [
+        1.4728464,
+        0.84326726,
+        1.6366112
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 31,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -10.546155,
+        0.4044052,
+        -42.138485
+      ],
+      "rotation": [
+        0.0,
+        -162.62946,
+        0.0
+      ],
+      "size": [
+        1.5752077,
+        0.9018735,
+        1.7503542
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 32,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -15.733556,
+        0.51322234,
+        -35.185986
+      ],
+      "rotation": [
+        0.0,
+        61.475327,
+        0.0
+      ],
+      "size": [
+        1.9990637,
+        1.1445491,
+        2.2213383
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 33,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -0.60603356,
+        0.45690006,
+        -25.836609
+      ],
+      "rotation": [
+        0.0,
+        151.24902,
+        0.0
+      ],
+      "size": [
+        1.7796818,
+        1.0189435,
+        1.9775635
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 34,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        6.805603,
+        0.5044278,
+        15.274211
+      ],
+      "rotation": [
+        0.0,
+        -76.751045,
+        0.0
+      ],
+      "size": [
+        1.964808,
+        1.1249362,
+        2.1832738
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 35,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        0.7956193,
+        0.46412238,
+        -7.0425825
+      ],
+      "rotation": [
+        0.0,
+        151.47266,
+        0.0
+      ],
+      "size": [
+        1.8078135,
+        1.0350502,
+        2.0088232
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 36,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -29.298445,
+        0.5151416,
+        -6.8006706
+      ],
+      "rotation": [
+        0.0,
+        -68.46514,
+        0.0
+      ],
+      "size": [
+        2.0065396,
+        1.1488293,
+        2.2296455
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 37,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        9.652486,
+        0.4072476,
+        -37.261517
+      ],
+      "rotation": [
+        0.0,
+        -36.35013,
+        0.0
+      ],
+      "size": [
+        1.5862794,
+        0.9082125,
+        1.7626568
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 38,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        28.544765,
+        0.45721212,
+        -20.752571
+      ],
+      "rotation": [
+        0.0,
+        -82.38502,
+        0.0
+      ],
+      "size": [
+        1.7808971,
+        1.0196394,
+        1.9789139
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 39,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -19.667757,
+        0.5215014,
+        -10.110678
+      ],
+      "rotation": [
+        0.0,
+        71.58725,
+        0.0
+      ],
+      "size": [
+        2.0313118,
+        1.1630125,
+        2.257172
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 40,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        27.512611,
+        0.5194451,
+        24.898592
+      ],
+      "rotation": [
+        0.0,
+        -90.17293,
+        0.0
+      ],
+      "size": [
+        2.0233026,
+        1.1584269,
+        2.2482724
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 41,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -26.07691,
+        0.37495077,
+        -42.945812
+      ],
+      "rotation": [
+        0.0,
+        -28.043716,
+        0.0
+      ],
+      "size": [
+        1.4604793,
+        0.8361866,
+        1.622869
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 42,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -4.021137,
+        0.51894975,
+        23.850695
+      ],
+      "rotation": [
+        0.0,
+        -114.103294,
+        0.0
+      ],
+      "size": [
+        2.0213728,
+        1.157322,
+        2.246128
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 43,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -4.7029357,
+        0.40431705,
+        -23.401297
+      ],
+      "rotation": [
+        0.0,
+        96.65878,
+        0.0
+      ],
+      "size": [
+        1.5748645,
+        0.901677,
+        1.7499727
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 44,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -19.170788,
+        0.50802284,
+        -8.21001
+      ],
+      "rotation": [
+        0.0,
+        179.38007,
+        0.0
+      ],
+      "size": [
+        1.9788113,
+        1.1329538,
+        2.1988342
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 45,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        3.7815795,
+        0.44985116,
+        -28.385908
+      ],
+      "rotation": [
+        0.0,
+        131.07578,
+        0.0
+      ],
+      "size": [
+        1.7522255,
+        1.0032237,
+        1.9470543
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 46,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -19.149487,
+        0.50160813,
+        22.805134
+      ],
+      "rotation": [
+        0.0,
+        126.16229,
+        0.0
+      ],
+      "size": [
+        1.9538252,
+        1.118648,
+        2.1710699
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 47,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        1.2818978,
+        0.45344985,
+        -17.271969
+      ],
+      "rotation": [
+        0.0,
+        128.44232,
+        0.0
+      ],
+      "size": [
+        1.7662429,
+        1.0112493,
+        1.9626303
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 48,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -11.893514,
+        0.48147798,
+        20.013226
+      ],
+      "rotation": [
+        0.0,
+        42.704636,
+        0.0
+      ],
+      "size": [
+        1.8754154,
+        1.0737553,
+        2.0839417
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 49,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -5.067408,
+        0.4225821,
+        10.293358
+      ],
+      "rotation": [
+        0.0,
+        83.18631,
+        0.0
+      ],
+      "size": [
+        1.646009,
+        0.94241023,
+        1.8290278
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 50,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -17.748259,
+        0.4841119,
+        -14.150127
+      ],
+      "rotation": [
+        0.0,
+        -73.52064,
+        0.0
+      ],
+      "size": [
+        1.8856751,
+        1.0796292,
+        2.0953422
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 51,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -2.2260387,
+        0.4977502,
+        -44.7168
+      ],
+      "rotation": [
+        0.0,
+        132.90729,
+        0.0
+      ],
+      "size": [
+        1.9387978,
+        1.1100442,
+        2.1543715
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 52,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        14.341269,
+        0.49979702,
+        8.59079
+      ],
+      "rotation": [
+        0.0,
+        -150.27676,
+        0.0
+      ],
+      "size": [
+        1.9467707,
+        1.1146091,
+        2.163231
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 53,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -2.1828492,
+        0.49266872,
+        -36.350487
+      ],
+      "rotation": [
+        0.0,
+        37.691772,
+        0.0
+      ],
+      "size": [
+        1.919005,
+        1.0987121,
+        2.1323779
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 54,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -15.038116,
+        0.42503542,
+        6.34085
+      ],
+      "rotation": [
+        0.0,
+        -166.95018,
+        0.0
+      ],
+      "size": [
+        1.655565,
+        0.94788146,
+        1.8396462
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 55,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -18.300714,
+        0.41954103,
+        -5.549915
+      ],
+      "rotation": [
+        0.0,
+        71.256256,
+        0.0
+      ],
+      "size": [
+        1.6341635,
+        0.9356282,
+        1.815865
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 56,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        29.97665,
+        0.46728978,
+        16.47711
+      ],
+      "rotation": [
+        0.0,
+        -87.98429,
+        0.0
+      ],
+      "size": [
+        1.8201509,
+        1.0421138,
+        2.0225322
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 57,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -31.769758,
+        0.5103291,
+        -28.17444
+      ],
+      "rotation": [
+        0.0,
+        -11.445099,
+        0.0
+      ],
+      "size": [
+        1.9877944,
+        1.1380969,
+        2.208816
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 58,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -15.997136,
+        0.4317775,
+        2.9142218
+      ],
+      "rotation": [
+        0.0,
+        160.46252,
+        0.0
+      ],
+      "size": [
+        1.6818264,
+        0.96291715,
+        1.8688275
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 59,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -26.472034,
+        0.4225697,
+        -24.491531
+      ],
+      "rotation": [
+        0.0,
+        112.09793,
+        0.0
+      ],
+      "size": [
+        1.6459607,
+        0.9423826,
+        1.828974
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 60,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -31.37967,
+        0.44373572,
+        -38.69388
+      ],
+      "rotation": [
+        0.0,
+        -44.860382,
+        0.0
+      ],
+      "size": [
+        1.7284049,
+        0.98958534,
+        1.920585
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 61,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        2.8469222,
+        0.5080413,
+        -39.123928
+      ],
+      "rotation": [
+        0.0,
+        -73.44081,
+        0.0
+      ],
+      "size": [
+        1.9788833,
+        1.1329949,
+        2.198914
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 62,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        11.221862,
+        0.41061485,
+        13.649759
+      ],
+      "rotation": [
+        0.0,
+        154.68942,
+        0.0
+      ],
+      "size": [
+        1.5993949,
+        0.91572165,
+        1.7772306
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 63,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        29.182196,
+        0.4474612,
+        -12.205477
+      ],
+      "rotation": [
+        0.0,
+        -94.086464,
+        0.0
+      ],
+      "size": [
+        1.742916,
+        0.99789363,
+        1.9367098
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 64,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -24.900114,
+        0.42177007,
+        24.200628
+      ],
+      "rotation": [
+        0.0,
+        12.894623,
+        0.0
+      ],
+      "size": [
+        1.6428461,
+        0.9405993,
+        1.8255131
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 65,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -23.895912,
+        0.51337653,
+        -41.236645
+      ],
+      "rotation": [
+        0.0,
+        69.26509,
+        0.0
+      ],
+      "size": [
+        1.9996645,
+        1.144893,
+        2.222006
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 66,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -0.7500322,
+        0.5121853,
+        -13.606814
+      ],
+      "rotation": [
+        0.0,
+        -16.59993,
+        0.0
+      ],
+      "size": [
+        1.9950247,
+        1.1422365,
+        2.21685
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 67,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        15.419766,
+        0.40523043,
+        -8.118591
+      ],
+      "rotation": [
+        0.0,
+        108.62918,
+        0.0
+      ],
+      "size": [
+        1.5784222,
+        0.90371394,
+        1.753926
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 68,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        30.862558,
+        0.4092008,
+        -31.11348
+      ],
+      "rotation": [
+        0.0,
+        -168.47148,
+        0.0
+      ],
+      "size": [
+        1.5938869,
+        0.9125681,
+        1.7711102
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 69,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -29.05678,
+        0.49894908,
+        -1.4878919
+      ],
+      "rotation": [
+        0.0,
+        -61.455223,
+        0.0
+      ],
+      "size": [
+        1.9434677,
+        1.112718,
+        2.1595607
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 70,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -19.978077,
+        0.37410694,
+        -27.630472
+      ],
+      "rotation": [
+        0.0,
+        31.3199,
+        0.0
+      ],
+      "size": [
+        1.4571923,
+        0.83430463,
+        1.6192166
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 71,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        33.79778,
+        0.51708984,
+        -19.695805
+      ],
+      "rotation": [
+        0.0,
+        -40.007828,
+        0.0
+      ],
+      "size": [
+        2.0141282,
+        1.1531742,
+        2.2380779
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 72,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        12.766745,
+        0.5013118,
+        -26.211643
+      ],
+      "rotation": [
+        0.0,
+        158.20105,
+        0.0
+      ],
+      "size": [
+        1.9526707,
+        1.1179872,
+        2.169787
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 73,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        32.178776,
+        0.4206894,
+        8.963164
+      ],
+      "rotation": [
+        0.0,
+        121.940094,
+        0.0
+      ],
+      "size": [
+        1.6386366,
+        0.9381892,
+        1.8208355
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 74,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -30.322731,
+        0.44361836,
+        -10.617489
+      ],
+      "rotation": [
+        0.0,
+        80.850464,
+        0.0
+      ],
+      "size": [
+        1.7279477,
+        0.9893236,
+        1.9200771
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 75,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -31.78251,
+        0.47486567,
+        -24.522253
+      ],
+      "rotation": [
+        0.0,
+        -159.01949,
+        0.0
+      ],
+      "size": [
+        1.8496599,
+        1.0590091,
+        2.0553224
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 76,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -32.02713,
+        0.41696864,
+        -34.578243
+      ],
+      "rotation": [
+        0.0,
+        -43.637466,
+        0.0
+      ],
+      "size": [
+        1.624144,
+        0.9298916,
+        1.8047315
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 77,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        1.7021127,
+        0.43335876,
+        -14.063888
+      ],
+      "rotation": [
+        0.0,
+        35.627914,
+        0.0
+      ],
+      "size": [
+        1.6879853,
+        0.9664434,
+        1.8756713
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 78,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -13.795857,
+        0.4491707,
+        11.307311
+      ],
+      "rotation": [
+        0.0,
+        62.149445,
+        0.0
+      ],
+      "size": [
+        1.7495749,
+        1.0017061,
+        1.944109
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 79,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -34.141277,
+        0.50199765,
+        -12.68971
+      ],
+      "rotation": [
+        0.0,
+        -21.313309,
+        0.0
+      ],
+      "size": [
+        1.9553419,
+        1.1195165,
+        2.1727552
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 80,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        21.136072,
+        0.41687083,
+        25.592896
+      ],
+      "rotation": [
+        0.0,
+        -24.359634,
+        0.0
+      ],
+      "size": [
+        1.623763,
+        0.92967343,
+        1.804308
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 81,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -15.723803,
+        0.3974283,
+        -29.905134
+      ],
+      "rotation": [
+        0.0,
+        34.585648,
+        0.0
+      ],
+      "size": [
+        1.5480319,
+        0.8863142,
+        1.7201567
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 82,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -19.748093,
+        0.4657982,
+        -18.389935
+      ],
+      "rotation": [
+        0.0,
+        118.7374,
+        0.0
+      ],
+      "size": [
+        1.8143411,
+        1.0387875,
+        2.0160766
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 83,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        17.117748,
+        0.39839447,
+        -15.20502
+      ],
+      "rotation": [
+        0.0,
+        -177.4024,
+        0.0
+      ],
+      "size": [
+        1.551795,
+        0.8884687,
+        1.724338
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 84,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -9.029184,
+        0.4919815,
+        -28.127748
+      ],
+      "rotation": [
+        0.0,
+        154.75238,
+        0.0
+      ],
+      "size": [
+        1.9163282,
+        1.0971795,
+        2.1294036
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 85,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -5.3886476,
+        0.46825385,
+        -0.307878
+      ],
+      "rotation": [
+        0.0,
+        86.131195,
+        0.0
+      ],
+      "size": [
+        1.8239062,
+        1.044264,
+        2.0267053
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 86,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -12.192817,
+        0.4239763,
+        -27.80722
+      ],
+      "rotation": [
+        0.0,
+        -173.15836,
+        0.0
+      ],
+      "size": [
+        1.6514397,
+        0.9455195,
+        1.8350621
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 87,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -7.649339,
+        0.385449,
+        -35.647343
+      ],
+      "rotation": [
+        0.0,
+        4.9574127,
+        0.0
+      ],
+      "size": [
+        1.5013709,
+        0.85959876,
+        1.6683073
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 88,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -12.791995,
+        0.52515066,
+        -4.0068936
+      ],
+      "rotation": [
+        0.0,
+        120.57962,
+        0.0
+      ],
+      "size": [
+        2.0455263,
+        1.1711508,
+        2.2729669
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 89,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        15.541732,
+        0.38086808,
+        -39.625374
+      ],
+      "rotation": [
+        0.0,
+        -139.81003,
+        0.0
+      ],
+      "size": [
+        1.4835278,
+        0.8493828,
+        1.6484803
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 90,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        8.382715,
+        0.48895362,
+        11.376926
+      ],
+      "rotation": [
+        0.0,
+        -67.97014,
+        0.0
+      ],
+      "size": [
+        1.9045341,
+        1.0904268,
+        2.116298
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 91,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -32.88984,
+        0.5259938,
+        21.838009
+      ],
+      "rotation": [
+        0.0,
+        -149.16963,
+        0.0
+      ],
+      "size": [
+        2.0488102,
+        1.1730311,
+        2.2766163
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 92,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        13.012956,
+        0.51311225,
+        -22.535208
+      ],
+      "rotation": [
+        0.0,
+        112.88431,
+        0.0
+      ],
+      "size": [
+        1.9986349,
+        1.1443036,
+        2.220862
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 93,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        25.045155,
+        0.40470603,
+        -4.3910594
+      ],
+      "rotation": [
+        0.0,
+        -9.993164,
+        0.0
+      ],
+      "size": [
+        1.5763794,
+        0.9025443,
+        1.751656
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 94,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        12.792444,
+        0.4777578,
+        -27.958954
+      ],
+      "rotation": [
+        0.0,
+        48.457626,
+        0.0
+      ],
+      "size": [
+        1.8609252,
+        1.0654589,
+        2.0678403
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 95,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        1.1567029,
+        0.40485272,
+        -45.814888
+      ],
+      "rotation": [
+        0.0,
+        156.67377,
+        0.0
+      ],
+      "size": [
+        1.5769509,
+        0.90287155,
+        1.7522911
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 96,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        26.40217,
+        0.41077408,
+        -32.99347
+      ],
+      "rotation": [
+        0.0,
+        -80.13228,
+        0.0
+      ],
+      "size": [
+        1.6000154,
+        0.9160769,
+        1.77792
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 97,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -15.56667,
+        0.43101084,
+        -27.09636
+      ],
+      "rotation": [
+        0.0,
+        -36.54738,
+        0.0
+      ],
+      "size": [
+        1.6788399,
+        0.96120733,
+        1.865509
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 98,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        24.459091,
+        0.38911393,
+        -26.278433
+      ],
+      "rotation": [
+        0.0,
+        81.6821,
+        0.0
+      ],
+      "size": [
+        1.5156463,
+        0.86777204,
+        1.68417
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 99,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        5.211551,
+        0.44132873,
+        -35.54416
+      ],
+      "rotation": [
+        0.0,
+        -21.873291,
+        0.0
+      ],
+      "size": [
+        1.7190295,
+        0.98421764,
+        1.9101675
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 100,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        13.374808,
+        0.47085726,
+        -41.986458
+      ],
+      "rotation": [
+        0.0,
+        73.44302,
+        0.0
+      ],
+      "size": [
+        1.8340466,
+        1.0500698,
+        2.0379732
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 101,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        25.978144,
+        0.37575722,
+        10.593893
+      ],
+      "rotation": [
+        0.0,
+        -116.18325,
+        0.0
+      ],
+      "size": [
+        1.4636202,
+        0.83798486,
+        1.6263592
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 102,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        5.578156,
+        0.52635646,
+        -15.420516
+      ],
+      "rotation": [
+        0.0,
+        -4.2528076,
+        0.0
+      ],
+      "size": [
+        2.050223,
+        1.17384,
+        2.278186
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 103,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        21.395592,
+        0.40446478,
+        19.542484
+      ],
+      "rotation": [
+        0.0,
+        -124.293846,
+        0.0
+      ],
+      "size": [
+        1.5754397,
+        0.9020063,
+        1.7506119
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 104,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -4.5138083,
+        0.5234494,
+        -11.531756
+      ],
+      "rotation": [
+        0.0,
+        166.35727,
+        0.0
+      ],
+      "size": [
+        2.038899,
+        1.1673565,
+        2.2656028
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 105,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -31.080381,
+        0.43254718,
+        23.596325
+      ],
+      "rotation": [
+        0.0,
+        98.830475,
+        0.0
+      ],
+      "size": [
+        1.6848241,
+        0.9646335,
+        1.8721586
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 106,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -23.705132,
+        0.48399115,
+        -1.1243665
+      ],
+      "rotation": [
+        0.0,
+        -61.830925,
+        0.0
+      ],
+      "size": [
+        1.8852048,
+        1.07936,
+        2.0948195
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 107,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        28.25476,
+        0.45202342,
+        22.748539
+      ],
+      "rotation": [
+        0.0,
+        27.978424,
+        0.0
+      ],
+      "size": [
+        1.7606864,
+        1.008068,
+        1.9564561
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 108,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        15.683715,
+        0.5031434,
+        -33.49281
+      ],
+      "rotation": [
+        0.0,
+        -16.158096,
+        0.0
+      ],
+      "size": [
+        1.9598054,
+        1.122072,
+        2.1777148
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 109,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -30.404686,
+        0.4571184,
+        -3.6549084
+      ],
+      "rotation": [
+        0.0,
+        -71.90488,
+        0.0
+      ],
+      "size": [
+        1.7805321,
+        1.0194304,
+        1.9785084
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 110,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -19.221094,
+        0.41459584,
+        -40.117695
+      ],
+      "rotation": [
+        0.0,
+        151.19736,
+        0.0
+      ],
+      "size": [
+        1.6149015,
+        0.9245999,
+        1.7944614
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 111,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        9.589039,
+        0.48471177,
+        -15.794375
+      ],
+      "rotation": [
+        0.0,
+        -142.53964,
+        0.0
+      ],
+      "size": [
+        1.8880118,
+        1.0809671,
+        2.0979385
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 112,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        13.852567,
+        0.40354514,
+        -17.198446
+      ],
+      "rotation": [
+        0.0,
+        -103.12145,
+        0.0
+      ],
+      "size": [
+        1.5718577,
+        0.89995545,
+        1.7466316
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 113,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -11.664721,
+        0.5109646,
+        -17.705976
+      ],
+      "rotation": [
+        0.0,
+        -68.87649,
+        0.0
+      ],
+      "size": [
+        1.9902694,
+        1.139514,
+        2.2115662
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 114,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -13.727063,
+        0.45286852,
+        -12.49544
+      ],
+      "rotation": [
+        0.0,
+        -93.37248,
+        0.0
+      ],
+      "size": [
+        1.7639784,
+        1.0099527,
+        1.960114
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 115,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -10.376171,
+        0.4294057,
+        -8.35634
+      ],
+      "rotation": [
+        0.0,
+        -14.012375,
+        0.0
+      ],
+      "size": [
+        1.6725879,
+        0.9576278,
+        1.8585619
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 116,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        2.798704,
+        0.41436133,
+        24.080956
+      ],
+      "rotation": [
+        0.0,
+        -158.59181,
+        0.0
+      ],
+      "size": [
+        1.6139882,
+        0.9240769,
+        1.7934464
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 117,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -11.118116,
+        0.48598856,
+        -2.5169086
+      ],
+      "rotation": [
+        0.0,
+        163.70688,
+        0.0
+      ],
+      "size": [
+        1.892985,
+        1.0838145,
+        2.1034648
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 118,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -29.266756,
+        0.5031759,
+        21.84923
+      ],
+      "rotation": [
+        0.0,
+        -43.49077,
+        0.0
+      ],
+      "size": [
+        1.9599319,
+        1.1221445,
+        2.1778555
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 119,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        32.375156,
+        0.42903107,
+        -0.7099931
+      ],
+      "rotation": [
+        0.0,
+        -97.89565,
+        0.0
+      ],
+      "size": [
+        1.6711285,
+        0.95679224,
+        1.8569402
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 120,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        25.08893,
+        0.40223864,
+        -40.30756
+      ],
+      "rotation": [
+        0.0,
+        171.10434,
+        0.0
+      ],
+      "size": [
+        1.5667686,
+        0.89704174,
+        1.7409766
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 121,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -7.5535603,
+        0.5050056,
+        -25.156742
+      ],
+      "rotation": [
+        0.0,
+        -165.76743,
+        0.0
+      ],
+      "size": [
+        1.9670584,
+        1.1262248,
+        2.1857743
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 122,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -12.962078,
+        0.5143478,
+        -9.243783
+      ],
+      "rotation": [
+        0.0,
+        -23.22287,
+        0.0
+      ],
+      "size": [
+        2.0034478,
+        1.1470591,
+        2.2262099
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 123,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        28.603659,
+        0.5262007,
+        -9.939752
+      ],
+      "rotation": [
+        0.0,
+        116.21045,
+        0.0
+      ],
+      "size": [
+        2.049616,
+        1.1734926,
+        2.2775116
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 124,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -16.372656,
+        0.46531802,
+        -40.79649
+      ],
+      "rotation": [
+        0.0,
+        23.350815,
+        0.0
+      ],
+      "size": [
+        1.8124708,
+        1.0377166,
+        2.0139983
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 125,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -21.079325,
+        0.48180318,
+        19.631767
+      ],
+      "rotation": [
+        0.0,
+        -99.12953,
+        0.0
+      ],
+      "size": [
+        1.8766824,
+        1.0744805,
+        2.0853496
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 126,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        4.835398,
+        0.47297114,
+        23.810104
+      ],
+      "rotation": [
+        0.0,
+        -147.84854,
+        0.0
+      ],
+      "size": [
+        1.8422807,
+        1.0547842,
+        2.0471227
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 127,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        3.7209544,
+        0.5189565,
+        10.682235
+      ],
+      "rotation": [
+        0.0,
+        175.93768,
+        0.0
+      ],
+      "size": [
+        2.0213988,
+        1.1573368,
+        2.246157
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 128,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        1.6709996,
+        0.3933433,
+        -32.95205
+      ],
+      "rotation": [
+        0.0,
+        -131.39268,
+        0.0
+      ],
+      "size": [
+        1.5321203,
+        0.8772041,
+        1.7024759
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 129,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        5.378837,
+        0.37851587,
+        -45.86133
+      ],
+      "rotation": [
+        0.0,
+        -105.953026,
+        0.0
+      ],
+      "size": [
+        1.4743656,
+        0.8441371,
+        1.6382993
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 130,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        21.991001,
+        0.43860006,
+        -12.577712
+      ],
+      "rotation": [
+        0.0,
+        98.09683,
+        0.0
+      ],
+      "size": [
+        1.7084007,
+        0.9781322,
+        1.8983568
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 131,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -7.438356,
+        0.3853673,
+        -38.476086
+      ],
+      "rotation": [
+        0.0,
+        129.03925,
+        0.0
+      ],
+      "size": [
+        1.5010527,
+        0.8594166,
+        1.6679538
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 132,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -8.990793,
+        0.44171757,
+        -44.38088
+      ],
+      "rotation": [
+        0.0,
+        -105.49008,
+        0.0
+      ],
+      "size": [
+        1.720544,
+        0.98508465,
+        1.9118501
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 133,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -1.2268511,
+        0.5008966,
+        23.599669
+      ],
+      "rotation": [
+        0.0,
+        -42.29875,
+        0.0
+      ],
+      "size": [
+        1.9510534,
+        1.1170611,
+        2.1679897
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 134,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        29.35398,
+        0.5278316,
+        -40.020344
+      ],
+      "rotation": [
+        0.0,
+        89.25513,
+        0.0
+      ],
+      "size": [
+        2.0559688,
+        1.1771296,
+        2.2845707
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 135,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        4.5440474,
+        0.41337153,
+        -0.00071260333
+      ],
+      "rotation": [
+        0.0,
+        97.748535,
+        0.0
+      ],
+      "size": [
+        1.6101328,
+        0.9218696,
+        1.7891624
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 136,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        11.905752,
+        0.47468904,
+        11.344894
+      ],
+      "rotation": [
+        0.0,
+        -23.72644,
+        0.0
+      ],
+      "size": [
+        1.8489718,
+        1.0586151,
+        2.0545578
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 137,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        11.586735,
+        0.4376408,
+        -35.91256
+      ],
+      "rotation": [
+        0.0,
+        -161.82704,
+        0.0
+      ],
+      "size": [
+        1.7046646,
+        0.97599304,
+        1.8942051
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 138,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        25.005203,
+        0.38688424,
+        17.630245
+      ],
+      "rotation": [
+        0.0,
+        -168.74135,
+        0.0
+      ],
+      "size": [
+        1.5069612,
+        0.86279947,
+        1.6745193
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 139,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -0.34091702,
+        0.4643697,
+        10.038101
+      ],
+      "rotation": [
+        0.0,
+        -70.1158,
+        0.0
+      ],
+      "size": [
+        1.8087769,
+        1.0356017,
+        2.0098937
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 140,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        9.069382,
+        0.47347122,
+        -25.982937
+      ],
+      "rotation": [
+        0.0,
+        88.65927,
+        0.0
+      ],
+      "size": [
+        1.8442283,
+        1.0558993,
+        2.0492868
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 141,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        15.290428,
+        0.51365227,
+        -22.421198
+      ],
+      "rotation": [
+        0.0,
+        -171.3768,
+        0.0
+      ],
+      "size": [
+        2.0007386,
+        1.145508,
+        2.2231996
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 142,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        10.08319,
+        0.3947082,
+        -41.829533
+      ],
+      "rotation": [
+        0.0,
+        7.1987457,
+        0.0
+      ],
+      "size": [
+        1.5374366,
+        0.88024795,
+        1.7083832
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 143,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -17.88522,
+        0.47433364,
+        -36.70258
+      ],
+      "rotation": [
+        0.0,
+        -13.548828,
+        0.0
+      ],
+      "size": [
+        1.8475877,
+        1.0578226,
+        2.0530198
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 144,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        14.358176,
+        0.46074462,
+        -1.5868416
+      ],
+      "rotation": [
+        0.0,
+        -102.28321,
+        0.0
+      ],
+      "size": [
+        1.7946566,
+        1.0275173,
+        1.9942033
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 145,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -1.6368908,
+        0.5219099,
+        16.846127
+      ],
+      "rotation": [
+        0.0,
+        -141.37914,
+        0.0
+      ],
+      "size": [
+        2.032903,
+        1.1639235,
+        2.2589402
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 146,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        29.08452,
+        0.37738848,
+        20.738966
+      ],
+      "rotation": [
+        0.0,
+        -92.71957,
+        0.0
+      ],
+      "size": [
+        1.4699743,
+        0.8416229,
+        1.6334199
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 147,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        7.633807,
+        0.44094577,
+        -29.070982
+      ],
+      "rotation": [
+        0.0,
+        -168.217,
+        0.0
+      ],
+      "size": [
+        1.7175378,
+        0.98336345,
+        1.9085096
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 148,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        33.120167,
+        0.5156868,
+        23.123348
+      ],
+      "rotation": [
+        0.0,
+        106.43405,
+        0.0
+      ],
+      "size": [
+        2.0086632,
+        1.1500452,
+        2.2320051
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 149,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -8.848696,
+        0.49153003,
+        21.658789
+      ],
+      "rotation": [
+        0.0,
+        -133.93243,
+        0.0
+      ],
+      "size": [
+        1.9145696,
+        1.0961727,
+        2.1274495
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 150,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -31.685955,
+        0.5162355,
+        -44.25946
+      ],
+      "rotation": [
+        0.0,
+        -63.007233,
+        0.0
+      ],
+      "size": [
+        2.0108004,
+        1.1512688,
+        2.23438
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 151,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -5.0651584,
+        0.5195551,
+        -14.821231
+      ],
+      "rotation": [
+        0.0,
+        43.61418,
+        0.0
+      ],
+      "size": [
+        2.0237305,
+        1.158672,
+        2.2487478
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 152,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        29.525475,
+        0.46885574,
+        -23.5946
+      ],
+      "rotation": [
+        0.0,
+        -65.386314,
+        0.0
+      ],
+      "size": [
+        1.8262506,
+        1.0456061,
+        2.0293102
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 153,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        31.423,
+        0.4680511,
+        19.495419
+      ],
+      "rotation": [
+        0.0,
+        -75.746056,
+        0.0
+      ],
+      "size": [
+        1.8231163,
+        1.0438117,
+        2.0258274
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 154,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -2.0331657,
+        0.40492794,
+        -21.632416
+      ],
+      "rotation": [
+        0.0,
+        48.92076,
+        0.0
+      ],
+      "size": [
+        1.5772439,
+        0.90303934,
+        1.7526168
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 155,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        5.994832,
+        0.48333013,
+        8.359533
+      ],
+      "rotation": [
+        0.0,
+        96.689545,
+        0.0
+      ],
+      "size": [
+        1.8826302,
+        1.077886,
+        2.0919588
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 156,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -6.9573574,
+        0.37667656,
+        -27.77584
+      ],
+      "rotation": [
+        0.0,
+        93.5054,
+        0.0
+      ],
+      "size": [
+        1.4672012,
+        0.84003514,
+        1.6303383
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 157,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -2.0571477,
+        0.52201176,
+        11.350088
+      ],
+      "rotation": [
+        0.0,
+        41.78952,
+        0.0
+      ],
+      "size": [
+        2.0332997,
+        1.1641506,
+        2.2593808
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 158,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -30.928576,
+        0.42349517,
+        -7.6719174
+      ],
+      "rotation": [
+        0.0,
+        -107.26553,
+        0.0
+      ],
+      "size": [
+        1.6495656,
+        0.9444465,
+        1.8329798
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 159,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -30.136642,
+        0.3869307,
+        -18.580803
+      ],
+      "rotation": [
+        0.0,
+        -110.108284,
+        0.0
+      ],
+      "size": [
+        1.5071423,
+        0.8629032,
+        1.6747205
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 160,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        5.0920424,
+        0.38545516,
+        -26.691055
+      ],
+      "rotation": [
+        0.0,
+        -56.146378,
+        0.0
+      ],
+      "size": [
+        1.5013952,
+        0.85961264,
+        1.6683344
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 161,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -5.340746,
+        0.39705783,
+        -31.421234
+      ],
+      "rotation": [
+        0.0,
+        -94.22169,
+        0.0
+      ],
+      "size": [
+        1.5465889,
+        0.885488,
+        1.7185531
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 162,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        7.9973598,
+        0.44175962,
+        -40.68724
+      ],
+      "rotation": [
+        0.0,
+        165.03757,
+        0.0
+      ],
+      "size": [
+        1.720708,
+        0.9851786,
+        1.9120325
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 163,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        6.453458,
+        0.52299666,
+        -22.363745
+      ],
+      "rotation": [
+        0.0,
+        173.17615,
+        0.0
+      ],
+      "size": [
+        2.0371358,
+        1.1663469,
+        2.2636435
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 164,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -27.807219,
+        0.50309616,
+        18.463137
+      ],
+      "rotation": [
+        0.0,
+        -171.03293,
+        0.0
+      ],
+      "size": [
+        1.9596206,
+        1.1219662,
+        2.1775095
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 165,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -17.424706,
+        0.47782898,
+        17.539307
+      ],
+      "rotation": [
+        0.0,
+        -58.393967,
+        0.0
+      ],
+      "size": [
+        1.8612025,
+        1.0656177,
+        2.0681484
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 166,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -2.6402774,
+        0.48758107,
+        -18.066263
+      ],
+      "rotation": [
+        0.0,
+        90.131714,
+        0.0
+      ],
+      "size": [
+        1.899188,
+        1.087366,
+        2.1103575
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 167,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        32.696064,
+        0.41317263,
+        -7.392176
+      ],
+      "rotation": [
+        0.0,
+        12.268677,
+        0.0
+      ],
+      "size": [
+        1.609358,
+        0.92142594,
+        1.7883015
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 168,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        14.963902,
+        0.42112288,
+        15.775041
+      ],
+      "rotation": [
+        0.0,
+        21.43898,
+        0.0
+      ],
+      "size": [
+        1.6403251,
+        0.9391559,
+        1.8227117
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 169,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -26.05335,
+        0.46446744,
+        -33.80067
+      ],
+      "rotation": [
+        0.0,
+        -10.060898,
+        0.0
+      ],
+      "size": [
+        1.8091576,
+        1.0358198,
+        2.0103166
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 170,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -5.0676975,
+        0.49829042,
+        -42.271023
+      ],
+      "rotation": [
+        0.0,
+        6.060425,
+        0.0
+      ],
+      "size": [
+        1.9409021,
+        1.1112491,
+        2.15671
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 171,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -7.31335,
+        0.51567066,
+        -13.156077
+      ],
+      "rotation": [
+        0.0,
+        -104.17863,
+        0.0
+      ],
+      "size": [
+        2.0086002,
+        1.1500092,
+        2.2319353
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 172,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -12.888605,
+        0.39902514,
+        -21.416243
+      ],
+      "rotation": [
+        0.0,
+        -23.501068,
+        0.0
+      ],
+      "size": [
+        1.5542518,
+        0.8898753,
+        1.727068
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 173,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        5.5304914,
+        0.4038382,
+        -39.713886
+      ],
+      "rotation": [
+        0.0,
+        13.472397,
+        0.0
+      ],
+      "size": [
+        1.5729989,
+        0.90060884,
+        1.7478997
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 174,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -10.063103,
+        0.43341327,
+        -36.73368
+      ],
+      "rotation": [
+        0.0,
+        95.723114,
+        0.0
+      ],
+      "size": [
+        1.6881977,
+        0.9665651,
+        1.8759073
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 175,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        -26.846172,
+        0.5149605,
+        -19.119541
+      ],
+      "rotation": [
+        0.0,
+        42.86458,
+        0.0
+      ],
+      "size": [
+        2.0058346,
+        1.1484257,
+        2.228862
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 176,
+      "name": "ember-stalks",
+      "shape": "model",
+      "model": "kit/ember-stalks/1",
+      "material": "steel",
+      "position": [
+        13.672443,
+        0.44048232,
+        0.53979456
+      ],
+      "rotation": [
+        0.0,
+        130.74661,
+        0.0
+      ],
+      "size": [
+        1.7157328,
+        0.98233,
+        1.906504
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 177,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        -53.43167,
+        0.90003425,
+        -90.58859
+      ],
+      "rotation": [
+        0.0,
+        -76.68146,
+        0.0
+      ],
+      "size": [
+        3.0837739,
+        3.115283,
+        2.7804525
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 178,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "position": [
+        28.14812,
+        0.41399297,
+        -41.502007
+      ],
+      "rotation": [
+        0.0,
+        -75.665825,
+        0.0
+      ],
+      "size": [
+        2.0190806,
+        1.6430186,
+        2.243714
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 179,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/2",
+      "material": "steel",
+      "position": [
+        80.15657,
+        1.1284164,
+        31.357594
+      ],
+      "rotation": [
+        0.0,
+        -152.91338,
+        0.0
+      ],
+      "size": [
+        2.932089,
+        3.0003977,
+        2.6485443
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 180,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        83.082695,
+        0.9934094,
+        45.011776
+      ],
+      "rotation": [
+        0.0,
+        -81.64245,
+        0.0
+      ],
+      "size": [
+        2.6498222,
+        3.0112846,
+        2.8031633
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 181,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        37.269825,
+        0.74661064,
+        59.89604
+      ],
+      "rotation": [
+        0.0,
+        -109.58794,
+        0.0
+      ],
+      "size": [
+        2.558101,
+        2.584239,
+        2.3064852
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 182,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        37.476948,
+        0.93043834,
+        28.355963
+      ],
+      "rotation": [
+        0.0,
+        34.70941,
+        0.0
+      ],
+      "size": [
+        2.4818532,
+        2.8204029,
+        2.6254742
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 183,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        -91.03269,
+        1.0852079,
+        54.605106
+      ],
+      "rotation": [
+        0.0,
+        -35.900406,
+        0.0
+      ],
+      "size": [
+        2.894686,
+        3.2895503,
+        3.062197
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 184,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        61.132744,
+        0.7565686,
+        62.294872
+      ],
+      "rotation": [
+        0.0,
+        -145.57677,
+        0.0
+      ],
+      "size": [
+        2.5922198,
+        2.6187067,
+        2.337248
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 185,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/1",
+      "material": "steel",
+      "position": [
+        88.3561,
+        0.3787997,
+        75.03651
+      ],
+      "rotation": [
+        0.0,
+        -147.26898,
+        0.0
+      ],
+      "size": [
+        2.3241954,
+        1.5727172,
+        2.0716794
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 186,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "position": [
+        72.805984,
+        0.3659315,
+        -27.193907
+      ],
+      "rotation": [
+        0.0,
+        -59.217552,
+        0.0
+      ],
+      "size": [
+        1.7846805,
+        1.4522765,
+        1.9832357
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 187,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/1",
+      "material": "steel",
+      "position": [
+        86.32865,
+        0.43356684,
+        57.763958
+      ],
+      "rotation": [
+        0.0,
+        -34.20636,
+        0.0
+      ],
+      "size": [
+        2.6602297,
+        1.8001022,
+        2.3712049
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 188,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "position": [
+        -88.612564,
+        0.5111489,
+        -36.028687
+      ],
+      "rotation": [
+        0.0,
+        68.573746,
+        0.0
+      ],
+      "size": [
+        2.4929187,
+        2.0286024,
+        2.7702692
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 189,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "position": [
+        -9.576509,
+        0.46635336,
+        -68.93033
+      ],
+      "rotation": [
+        0.0,
+        -81.33767,
+        0.0
+      ],
+      "size": [
+        2.5132048,
+        1.4901197,
+        2.9181492
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 190,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/3",
+      "material": "steel",
+      "position": [
+        -57.247086,
+        1.5173857,
+        40.160378
+      ],
+      "rotation": [
+        0.0,
+        -37.181946,
+        0.0
+      ],
+      "size": [
+        3.2093847,
+        3.8951602,
+        2.610661
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 191,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "position": [
+        31.445528,
+        0.46107104,
+        35.599407
+      ],
+      "rotation": [
+        0.0,
+        172.33057,
+        0.0
+      ],
+      "size": [
+        2.2486846,
+        1.8298578,
+        2.4988625
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 192,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/1",
+      "material": "steel",
+      "position": [
+        79.33675,
+        0.37777045,
+        -14.2999
+      ],
+      "rotation": [
+        0.0,
+        47.42,
+        0.0
+      ],
+      "size": [
+        2.3178804,
+        1.5684441,
+        2.0660505
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 193,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "position": [
+        -43.683254,
+        0.36923987,
+        -91.40651
+      ],
+      "rotation": [
+        0.0,
+        146.70135,
+        0.0
+      ],
+      "size": [
+        1.9898545,
+        1.1798168,
+        2.3104732
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 194,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "position": [
+        48.310406,
+        0.5097642,
+        -19.76373
+      ],
+      "rotation": [
+        0.0,
+        -20.889603,
+        0.0
+      ],
+      "size": [
+        2.4861653,
+        2.0231068,
+        2.7627642
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 195,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/2",
+      "material": "steel",
+      "position": [
+        -74.16376,
+        1.3666916,
+        -92.404526
+      ],
+      "rotation": [
+        0.0,
+        -48.312332,
+        0.0
+      ],
+      "size": [
+        3.5512264,
+        3.633959,
+        3.2078085
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 196,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/2",
+      "material": "steel",
+      "position": [
+        -45.518513,
+        1.082131,
+        -47.77941
+      ],
+      "rotation": [
+        0.0,
+        -134.12878,
+        0.0
+      ],
+      "size": [
+        2.8118205,
+        2.8773274,
+        2.5399063
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 197,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/1",
+      "material": "steel",
+      "position": [
+        -90.96865,
+        0.38153347,
+        77.887764
+      ],
+      "rotation": [
+        0.0,
+        -87.2222,
+        0.0
+      ],
+      "size": [
+        2.340969,
+        1.5840677,
+        2.0866308
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 198,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "position": [
+        66.738686,
+        0.46195674,
+        -9.311008
+      ],
+      "rotation": [
+        0.0,
+        -71.90288,
+        0.0
+      ],
+      "size": [
+        2.253004,
+        1.8333728,
+        2.5036628
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 199,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        -7.9420605,
+        0.9973726,
+        30.463352
+      ],
+      "rotation": [
+        0.0,
+        83.361115,
+        0.0
+      ],
+      "size": [
+        2.6603935,
+        3.023298,
+        2.8143463
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 200,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        -54.55872,
+        1.0235598,
+        26.326649
+      ],
+      "rotation": [
+        0.0,
+        -137.40738,
+        0.0
+      ],
+      "size": [
+        2.7302456,
+        3.1026785,
+        2.8882406
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 201,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "position": [
+        49.66275,
+        0.4199483,
+        -49.75397
+      ],
+      "rotation": [
+        0.0,
+        109.55704,
+        0.0
+      ],
+      "size": [
+        2.2631254,
+        1.3418437,
+        2.6277754
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 202,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "position": [
+        16.52993,
+        0.37029353,
+        -85.31671
+      ],
+      "rotation": [
+        0.0,
+        65.017,
+        0.0
+      ],
+      "size": [
+        1.9955329,
+        1.1831837,
+        2.3170664
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 203,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/3",
+      "material": "steel",
+      "position": [
+        -66.8619,
+        1.3365407,
+        37.86031
+      ],
+      "rotation": [
+        0.0,
+        -128.11252,
+        0.0
+      ],
+      "size": [
+        2.826884,
+        3.4309273,
+        2.2995172
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 204,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        80.2865,
+        0.84432566,
+        -93.431786
+      ],
+      "rotation": [
+        0.0,
+        10.522751,
+        0.0
+      ],
+      "size": [
+        2.8929005,
+        2.9224594,
+        2.6083536
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 205,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "position": [
+        -49.440098,
+        0.460749,
+        -17.69509
+      ],
+      "rotation": [
+        0.0,
+        -92.10393,
+        0.0
+      ],
+      "size": [
+        2.247114,
+        1.8285798,
+        2.4971173
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 206,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        28.50071,
+        1.2004869,
+        5.827579
+      ],
+      "rotation": [
+        0.0,
+        4.209244,
+        0.0
+      ],
+      "size": [
+        3.202181,
+        3.6389909,
+        3.3874862
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 207,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        -75.69316,
+        0.7229353,
+        -50.9716
+      ],
+      "rotation": [
+        0.0,
+        65.4935,
+        0.0
+      ],
+      "size": [
+        2.4769826,
+        2.502292,
+        2.2333457
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 208,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/1",
+      "material": "steel",
+      "position": [
+        -52.716396,
+        0.44004256,
+        -4.159369
+      ],
+      "rotation": [
+        0.0,
+        -152.91078,
+        0.0
+      ],
+      "size": [
+        2.6999624,
+        1.8269881,
+        2.4066205
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 209,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "position": [
+        -26.302273,
+        0.4358488,
+        76.74488
+      ],
+      "rotation": [
+        0.0,
+        -119.81074,
+        0.0
+      ],
+      "size": [
+        2.3488138,
+        1.3926497,
+        2.7272704
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 210,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/3",
+      "material": "steel",
+      "position": [
+        29.141417,
+        1.5664746,
+        -20.254112
+      ],
+      "rotation": [
+        0.0,
+        7.487335,
+        0.0
+      ],
+      "size": [
+        3.3132114,
+        4.0211725,
+        2.6951184
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 211,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/1",
+      "material": "steel",
+      "position": [
+        35.587685,
+        0.4657238,
+        -68.98192
+      ],
+      "rotation": [
+        0.0,
+        -41.164383,
+        0.0
+      ],
+      "size": [
+        2.8575346,
+        1.933613,
+        2.5470731
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 212,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/3",
+      "material": "steel",
+      "position": [
+        -3.0453854,
+        0.8239816,
+        -84.41042
+      ],
+      "rotation": [
+        0.0,
+        -24.459152,
+        0.0
+      ],
+      "size": [
+        3.4570398,
+        2.7566652,
+        2.8774304
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 213,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        49.413517,
+        1.2577922,
+        16.20599
+      ],
+      "rotation": [
+        0.0,
+        -68.04977,
+        0.0
+      ],
+      "size": [
+        3.3550377,
+        3.8126984,
+        3.5491884
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 214,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/2",
+      "material": "steel",
+      "position": [
+        60.843163,
+        1.3691927,
+        14.227081
+      ],
+      "rotation": [
+        0.0,
+        -102.66698,
+        0.0
+      ],
+      "size": [
+        3.5577252,
+        3.6406095,
+        3.2136788
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 215,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "position": [
+        -27.585655,
+        0.43496928,
+        27.130943
+      ],
+      "rotation": [
+        0.0,
+        -141.69589,
+        0.0
+      ],
+      "size": [
+        2.1213837,
+        1.7262673,
+        2.357399
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 216,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        -41.219955,
+        1.2408051,
+        -56.947376
+      ],
+      "rotation": [
+        0.0,
+        -46.367813,
+        0.0
+      ],
+      "size": [
+        3.3097265,
+        3.7612064,
+        3.501255
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 217,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "position": [
+        -78.048676,
+        0.33871025,
+        44.36357
+      ],
+      "rotation": [
+        0.0,
+        137.53864,
+        0.0
+      ],
+      "size": [
+        1.8253285,
+        1.0822668,
+        2.1194377
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 218,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        -84.77077,
+        0.7050308,
+        -24.778921
+      ],
+      "rotation": [
+        0.0,
+        160.07642,
+        0.0
+      ],
+      "size": [
+        2.4156365,
+        2.440319,
+        2.1780336
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 219,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        65.80622,
+        1.1967117,
+        -57.94771
+      ],
+      "rotation": [
+        0.0,
+        69.36034,
+        0.0
+      ],
+      "size": [
+        3.192111,
+        3.627547,
+        3.3768334
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 220,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/3",
+      "material": "steel",
+      "position": [
+        91.25013,
+        1.4699103,
+        -40.845276
+      ],
+      "rotation": [
+        0.0,
+        91.8237,
+        0.0
+      ],
+      "size": [
+        3.1089706,
+        3.77329,
+        2.5289795
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 221,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        -64.97521,
+        0.92363423,
+        -33.794067
+      ],
+      "rotation": [
+        0.0,
+        -142.43353,
+        0.0
+      ],
+      "size": [
+        3.1646345,
+        3.19697,
+        2.8533597
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 222,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "position": [
+        7.8799863,
+        0.45274737,
+        40.075092
+      ],
+      "rotation": [
+        0.0,
+        70.33072,
+        0.0
+      ],
+      "size": [
+        2.2080894,
+        1.7968236,
+        2.4537508
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 223,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        61.037636,
+        1.1874357,
+        38.65181
+      ],
+      "rotation": [
+        0.0,
+        145.5144,
+        0.0
+      ],
+      "size": [
+        3.167369,
+        3.5994298,
+        3.3506596
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 224,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        84.059875,
+        1.0382344,
+        68.12021
+      ],
+      "rotation": [
+        0.0,
+        -155.7351,
+        0.0
+      ],
+      "size": [
+        2.769389,
+        3.1471612,
+        2.9296489
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 225,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        -27.70358,
+        0.83282936,
+        59.772236
+      ],
+      "rotation": [
+        0.0,
+        -3.7199707,
+        0.0
+      ],
+      "size": [
+        2.8535106,
+        2.8826673,
+        2.5728383
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 226,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        42.68779,
+        1.0993632,
+        -8.248483
+      ],
+      "rotation": [
+        0.0,
+        -83.23472,
+        0.0
+      ],
+      "size": [
+        2.9324439,
+        3.3324585,
+        3.1021397
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 227,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "position": [
+        70.10263,
+        0.45774388,
+        22.013712
+      ],
+      "rotation": [
+        0.0,
+        -27.418823,
+        0.0
+      ],
+      "size": [
+        2.4668074,
+        1.46261,
+        2.864276
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 228,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        -63.012856,
+        0.9125596,
+        -1.80281
+      ],
+      "rotation": [
+        0.0,
+        -127.59917,
+        0.0
+      ],
+      "size": [
+        3.1266897,
+        3.1586373,
+        2.819147
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 229,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        -69.24088,
+        1.2277625,
+        24.093601
+      ],
+      "rotation": [
+        0.0,
+        -154.27853,
+        0.0
+      ],
+      "size": [
+        3.2749364,
+        3.7216706,
+        3.4644518
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 230,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "position": [
+        -19.458326,
+        0.421096,
+        -51.954235
+      ],
+      "rotation": [
+        0.0,
+        -149.22635,
+        0.0
+      ],
+      "size": [
+        2.26931,
+        1.3455106,
+        2.6349566
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 231,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/1",
+      "material": "steel",
+      "position": [
+        -43.49196,
+        0.9567038,
+        60.8654
+      ],
+      "rotation": [
+        0.0,
+        -39.940063,
+        0.0
+      ],
+      "size": [
+        2.667041,
+        2.6989243,
+        2.58613
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 232,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/1",
+      "material": "steel",
+      "position": [
+        83.85693,
+        0.9747709,
+        11.24459
+      ],
+      "rotation": [
+        0.0,
+        6.2980347,
+        0.0
+      ],
+      "size": [
+        2.7174075,
+        2.7498927,
+        2.6349685
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 233,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        27.374847,
+        0.9532751,
+        -83.96473
+      ],
+      "rotation": [
+        0.0,
+        118.30118,
+        0.0
+      ],
+      "size": [
+        2.5427678,
+        2.889627,
+        2.6899137
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 234,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "position": [
+        -24.141302,
+        0.51066405,
+        -44.532936
+      ],
+      "rotation": [
+        0.0,
+        -171.51474,
+        0.0
+      ],
+      "size": [
+        2.4905536,
+        2.0266778,
+        2.7676408
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 235,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        57.092453,
+        0.83686614,
+        -42.497
+      ],
+      "rotation": [
+        0.0,
+        -103.15917,
+        0.0
+      ],
+      "size": [
+        2.867342,
+        2.8966398,
+        2.5853093
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 236,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/2",
+      "material": "steel",
+      "position": [
+        -74.93826,
+        1.218149,
+        30.62607
+      ],
+      "rotation": [
+        0.0,
+        174.08566,
+        0.0
+      ],
+      "size": [
+        3.1652508,
+        3.2389917,
+        2.8591585
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 237,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        -33.918934,
+        0.8360912,
+        9.042104
+      ],
+      "rotation": [
+        0.0,
+        -116.05603,
+        0.0
+      ],
+      "size": [
+        2.8646872,
+        2.8939579,
+        2.5829153
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 238,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "position": [
+        -10.445587,
+        0.37492058,
+        69.664795
+      ],
+      "rotation": [
+        0.0,
+        -131.20982,
+        0.0
+      ],
+      "size": [
+        1.8285208,
+        1.4879513,
+        2.0319533
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 239,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/3",
+      "material": "steel",
+      "position": [
+        3.1053889,
+        0.7957747,
+        26.987549
+      ],
+      "rotation": [
+        0.0,
+        41.009125,
+        0.0
+      ],
+      "size": [
+        3.3386972,
+        2.6622982,
+        2.778929
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 240,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/3",
+      "material": "steel",
+      "position": [
+        33.42175,
+        0.9027277,
+        -2.3103056
+      ],
+      "rotation": [
+        0.0,
+        9.729858,
+        0.0
+      ],
+      "size": [
+        3.787422,
+        3.0201142,
+        3.1524205
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 241,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/1",
+      "material": "steel",
+      "position": [
+        0.3872886,
+        0.45792735,
+        43.880077
+      ],
+      "rotation": [
+        0.0,
+        -121.57222,
+        0.0
+      ],
+      "size": [
+        2.809698,
+        1.9012433,
+        2.5044339
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 242,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/3",
+      "material": "steel",
+      "position": [
+        -92.23132,
+        0.9614789,
+        43.313087
+      ],
+      "rotation": [
+        0.0,
+        -103.09225,
+        0.0
+      ],
+      "size": [
+        4.0339136,
+        3.2166681,
+        3.3575852
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 243,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/1",
+      "material": "steel",
+      "position": [
+        56.47403,
+        0.40909535,
+        -71.87159
+      ],
+      "rotation": [
+        0.0,
+        110.86264,
+        0.0
+      ],
+      "size": [
+        2.5100806,
+        1.6985005,
+        2.2373688
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 244,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        -10.9853945,
+        1.1793659,
+        -37.18719
+      ],
+      "rotation": [
+        0.0,
+        -76.20585,
+        0.0
+      ],
+      "size": [
+        3.1458428,
+        3.5749674,
+        3.3278878
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 245,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/1",
+      "material": "steel",
+      "position": [
+        4.813366,
+        0.47295114,
+        -79.24851
+      ],
+      "rotation": [
+        0.0,
+        57.804398,
+        0.0
+      ],
+      "size": [
+        2.9018795,
+        1.9636198,
+        2.5866
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 246,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/1",
+      "material": "steel",
+      "position": [
+        -61.837708,
+        0.35793158,
+        69.321945
+      ],
+      "rotation": [
+        0.0,
+        102.43997,
+        0.0
+      ],
+      "size": [
+        2.1961555,
+        1.4860764,
+        1.9575506
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 247,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/3",
+      "material": "steel",
+      "position": [
+        15.183599,
+        0.9042944,
+        -44.050507
+      ],
+      "rotation": [
+        0.0,
+        -74.15158,
+        0.0
+      ],
+      "size": [
+        3.7939944,
+        3.025355,
+        3.1578908
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 248,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/3",
+      "material": "steel",
+      "position": [
+        -84.90734,
+        1.2414224,
+        69.39293
+      ],
+      "rotation": [
+        0.0,
+        170.90839,
+        0.0
+      ],
+      "size": [
+        2.625702,
+        3.186757,
+        2.1358664
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 249,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/3",
+      "material": "steel",
+      "position": [
+        17.597296,
+        1.2882838,
+        -52.03547
+      ],
+      "rotation": [
+        0.0,
+        -48.7397,
+        0.0
+      ],
+      "size": [
+        2.7248173,
+        3.3070514,
+        2.2164917
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 250,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/3",
+      "material": "steel",
+      "position": [
+        -44.53995,
+        1.2286611,
+        -77.00198
+      ],
+      "rotation": [
+        0.0,
+        -61.327118,
+        0.0
+      ],
+      "size": [
+        2.5987105,
+        3.1539984,
+        2.1139107
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 251,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/3",
+      "material": "steel",
+      "position": [
+        64.19272,
+        1.5767702,
+        52.44455
+      ],
+      "rotation": [
+        0.0,
+        -124.743515,
+        0.0
+      ],
+      "size": [
+        3.3349876,
+        4.0476017,
+        2.712832
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 252,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/2",
+      "material": "steel",
+      "position": [
+        -31.555279,
+        1.1299624,
+        70.77428
+      ],
+      "rotation": [
+        0.0,
+        23.76326,
+        0.0
+      ],
+      "size": [
+        2.9361067,
+        3.004509,
+        2.6521733
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 253,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "position": [
+        -43.156776,
+        0.48324743,
+        29.36871
+      ],
+      "rotation": [
+        0.0,
+        104.69751,
+        0.0
+      ],
+      "size": [
+        2.3568404,
+        1.9178692,
+        2.6190515
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 254,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/1",
+      "material": "steel",
+      "position": [
+        -62.487545,
+        0.92087585,
+        31.603315
+      ],
+      "rotation": [
+        0.0,
+        -41.341293,
+        0.0
+      ],
+      "size": [
+        2.567162,
+        2.5978513,
+        2.4892812
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 255,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/1",
+      "material": "steel",
+      "position": [
+        30.985685,
+        0.98839635,
+        -61.121483
+      ],
+      "rotation": [
+        0.0,
+        -162.30504,
+        0.0
+      ],
+      "size": [
+        2.7553918,
+        2.7883313,
+        2.6718004
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 256,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/3",
+      "material": "steel",
+      "position": [
+        93.82205,
+        0.89330316,
+        -81.60378
+      ],
+      "rotation": [
+        0.0,
+        14.8927,
+        0.0
+      ],
+      "size": [
+        3.7478807,
+        2.9885836,
+        3.1195087
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 257,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        3.4249861,
+        1.0765104,
+        -51.27737
+      ],
+      "rotation": [
+        0.0,
+        141.41104,
+        0.0
+      ],
+      "size": [
+        2.8714862,
+        3.2631857,
+        3.0376546
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 258,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        -72.96723,
+        0.9135291,
+        51.265663
+      ],
+      "rotation": [
+        0.0,
+        16.607056,
+        0.0
+      ],
+      "size": [
+        3.1300113,
+        3.161993,
+        2.8221421
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 259,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/3",
+      "material": "steel",
+      "position": [
+        -79.31307,
+        1.2457867,
+        -77.71978
+      ],
+      "rotation": [
+        0.0,
+        105.61392,
+        0.0
+      ],
+      "size": [
+        2.6349328,
+        3.1979604,
+        2.1433754
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 260,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "position": [
+        10.748535,
+        1.1950713,
+        -57.990677
+      ],
+      "rotation": [
+        0.0,
+        -70.24883,
+        0.0
+      ],
+      "size": [
+        3.1877358,
+        3.622575,
+        3.372205
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 261,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        -61.979942,
+        0.88808113,
+        -70.64363
+      ],
+      "rotation": [
+        0.0,
+        -109.40196,
+        0.0
+      ],
+      "size": [
+        3.042819,
+        3.0739098,
+        2.743526
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 262,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        -44.094456,
+        0.81483155,
+        -4.126082
+      ],
+      "rotation": [
+        0.0,
+        2.1319885,
+        0.0
+      ],
+      "size": [
+        2.7918453,
+        2.8203716,
+        2.5172384
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 263,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "position": [
+        -93.33057,
+        0.41206154,
+        3.6121693
+      ],
+      "rotation": [
+        0.0,
+        -124.27797,
+        0.0
+      ],
+      "size": [
+        2.220623,
+        1.3166432,
+        2.5784247
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 264,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/1",
+      "material": "steel",
+      "position": [
+        27.2829,
+        0.8445258,
+        73.56054
+      ],
+      "rotation": [
+        0.0,
+        -70.272156,
+        0.0
+      ],
+      "size": [
+        2.3543184,
+        2.3824632,
+        2.2828946
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 265,
+      "name": "stone-thorns",
+      "shape": "model",
+      "model": "kit/stone-thorns/1",
+      "material": "steel",
+      "position": [
+        -17.24759,
+        0.99759185,
+        -64.71087
+      ],
+      "rotation": [
+        0.0,
+        -156.19716,
+        0.0
+      ],
+      "size": [
+        2.7810266,
+        2.8142724,
+        2.6966574
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 266,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "position": [
+        21.841915,
+        0.81568056,
+        -68.66125
+      ],
+      "rotation": [
+        0.0,
+        -75.51463,
+        0.0
+      ],
+      "size": [
+        2.7947545,
+        2.8233106,
+        2.5198612
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 267,
+      "name": "rock-mesa",
+      "shape": "model",
+      "model": "kit/rock-mesa/1",
+      "material": "steel",
+      "position": [
+        30.971758,
+        18.843973,
+        163.10515
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        88.17273,
+        50.18795,
+        80.458824
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 268,
+      "name": "rock-mesa",
+      "shape": "model",
+      "model": "kit/rock-mesa/2",
+      "material": "steel",
+      "position": [
+        136.49937,
+        29.639782,
+        154.29625
+      ],
+      "rotation": [
+        0.0,
+        57.0,
+        0.0
+      ],
+      "size": [
+        104.97356,
+        72.97955,
+        110.6642
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 269,
+      "name": "rock-mesa",
+      "shape": "model",
+      "model": "kit/rock-mesa/3",
+      "material": "steel",
+      "position": [
+        191.65674,
+        33.411,
+        63.48719
+      ],
+      "rotation": [
+        0.0,
+        114.0,
+        0.0
+      ],
+      "size": [
+        137.44872,
+        81.72199,
+        146.55421
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 270,
+      "name": "rock-mesa",
+      "shape": "model",
+      "model": "kit/rock-mesa/4",
+      "material": "steel",
+      "position": [
+        197.64702,
+        18.308119,
+        -44.00243
+      ],
+      "rotation": [
+        0.0,
+        171.0,
+        0.0
+      ],
+      "size": [
+        101.22679,
+        49.116245,
+        90.11478
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 271,
+      "name": "rock-mesa",
+      "shape": "model",
+      "model": "kit/rock-mesa/1",
+      "material": "steel",
+      "position": [
+        154.07013,
+        24.935701,
+        -130.74976
+      ],
+      "rotation": [
+        0.0,
+        228.0,
+        0.0
+      ],
+      "size": [
+        111.68546,
+        63.571404,
+        101.91451
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 272,
+      "name": "rock-mesa",
+      "shape": "model",
+      "model": "kit/rock-mesa/2",
+      "material": "steel",
+      "position": [
+        63.219364,
+        36.721832,
+        -184.69067
+      ],
+      "rotation": [
+        0.0,
+        285.0,
+        0.0
+      ],
+      "size": [
+        127.07325,
+        88.34367,
+        133.96193
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 273,
+      "name": "rock-mesa",
+      "shape": "model",
+      "model": "kit/rock-mesa/3",
+      "material": "steel",
+      "position": [
+        -36.689903,
+        20.39848,
+        -188.42078
+      ],
+      "rotation": [
+        0.0,
+        342.0,
+        0.0
+      ],
+      "size": [
+        89.64047,
+        53.296955,
+        95.57884
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 274,
+      "name": "rock-mesa",
+      "shape": "model",
+      "model": "kit/rock-mesa/4",
+      "material": "steel",
+      "position": [
+        -121.8317,
+        24.256954,
+        -137.58463
+      ],
+      "rotation": [
+        0.0,
+        399.0,
+        0.0
+      ],
+      "size": [
+        128.2206,
+        62.21391,
+        114.14538
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 275,
+      "name": "rock-mesa",
+      "shape": "model",
+      "model": "kit/rock-mesa/1",
+      "material": "steel",
+      "position": [
+        -181.23634,
+        31.027428,
+        -54.331314
+      ],
+      "rotation": [
+        0.0,
+        456.0,
+        0.0
+      ],
+      "size": [
+        135.19818,
+        76.95486,
+        123.3702
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 276,
+      "name": "rock-mesa",
+      "shape": "model",
+      "model": "kit/rock-mesa/2",
+      "material": "steel",
+      "position": [
+        -179.96936,
+        22.55772,
+        36.832527
+      ],
+      "rotation": [
+        0.0,
+        513.0,
+        0.0
+      ],
+      "size": [
+        82.87386,
+        57.61544,
+        87.36647
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 277,
+      "name": "rock-mesa",
+      "shape": "model",
+      "model": "kit/rock-mesa/3",
+      "material": "steel",
+      "position": [
+        -135.9034,
+        26.904737,
+        120.71467
+      ],
+      "rotation": [
+        0.0,
+        570.0,
+        0.0
+      ],
+      "size": [
+        113.54459,
+        67.509476,
+        121.06653
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 278,
+      "name": "rock-mesa",
+      "shape": "model",
+      "model": "kit/rock-mesa/4",
+      "material": "steel",
+      "position": [
+        -62.63577,
+        30.205784,
+        167.46352
+      ],
+      "rotation": [
+        0.0,
+        627.0,
+        0.0
+      ],
+      "size": [
+        155.21442,
+        75.31158,
+        138.17598
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    }
+  ]
+}

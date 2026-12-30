@@ -341,8 +341,25 @@ fn tower(m: &mut Maker) {
         let (a, r, size) = (breach + m.r(-1.2, 1.2), m.r(3.6, 5.2), m.r(0.3, 0.9));
         fallen_stone(m, polar(r, if i % 3 == 0 { a + 3.0 } else { a }), size);
     }
-    let sheet = m.sheet(twigs(DRY));
-    for _ in 0..9 {
+    // Ivy climbs from the ground on the side away from the breach, and hangs from the crown and the slits elsewhere.
+    let sheets = [m.sheet(twigs(IVY)), m.sheet(twigs(DRY))];
+    for i in 0..15 {
+        let a = breach + PI + m.r(-1.1, 1.1);
+        let out = polar(1.0, a);
+        let up = m.r(1.6, 6.5) * (1.0 - 0.45 * (a - breach - PI).abs());
+        ivy(m, sheets[(i % 5 == 4) as usize], out * (3.42 - 0.20 * smooth(0.0, 3.0, up)) + Vec3::Y * up, out, up.min(3.2));
+    }
+    // Moss on the ledges that stand out, as flat cushions.
+    for _ in 0..46 {
+        let a = breach + PI + m.r(-1.9, 1.9);
+        let y = m.r(0.4, high * 0.7);
+        let c = m.pick(&[0x4c5a26, 0x5e6c2e, 0x3e4a22]);
+        m.leaf_paint(c);
+        let size = m.r(0.10, 0.30);
+        m.lump(polar(3.30 - 0.22 * smooth(0.0, 3.0, y), a) + Vec3::Y * y, vec3(size, size * 0.35, size), 1, 0.35, false);
+    }
+    for i in 0..14 {
+        let sheet = sheets[(i % 3 == 0) as usize];
         let a = m.r(0.0, TAU);
         let out = polar(1.0, a);
         let (y, long) = (m.r(4.0, high - 1.0), m.r(1.5, 3.4));

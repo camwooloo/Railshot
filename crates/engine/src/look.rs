@@ -323,6 +323,12 @@ pub fn built_in() -> Vec<Style> {
             clouds: 0.34, haze: 2.1, saturation: 1.04, contrast: 1.16, exposure: 1.04, bloom: 0.13, halo: 0.08, sharpness: 0.4, embers: 0.7,
             shadow_tint: Rgb::hex(0xe8ecfa), highlight_tint: Rgb::hex(0xfffaf4), vignette: 0.20, ..drawn.clone()
         }),
+        style("red-moor", "Dark fantasy under a dead sky, drawn by anime artists: a wide field of blood red grass, black thorns, and great shapes that fade into murky haze. For battlefields and bosses outdoors, with the blocks of the theme red-moor", Environment {
+            texture_detail: 0.45, pattern: 0.0, weathering: 0.30, light_bands: 0.0, reflections: 0.6, occlusion: 1.3, bounce: 1.2, rim_light: 0.30,
+            sky_strength: 0.58, sky_top: Rgb::hex(0x3a4040), sky_horizon: Rgb::hex(0x74786a), sky_ground: Rgb::hex(0x3c2426), sun_strength: 2.9, sun_color: Rgb::hex(0xffeee0), sun_height: 34.0, sun_softness: 1.0,
+            clouds: 0.75, haze: 5.0, mist: Rgb::hex(0x4c4a42), mist_density: 0.010, shafts: 0.4, saturation: 0.92, contrast: 1.12, exposure: 1.10, bloom: 0.26, halo: 0.34, sharpness: 0.4, figure_light: 0.42, embers: 0.55,
+            grass: 0.85, grass_height: 0.42, grass_tip: Rgb::hex(0xb8606a), shadow_tint: Rgb::hex(0xf2f4f2), highlight_tint: Rgb::hex(0xfff8f6), vignette: 0.42, ..drawn.clone()
+        }),
         style("crimson-hall", "Dark fantasy by candlelight, drawn by anime artists: a great dark hall in red mist, pale figures that stand out, a soft glow and drifting sparks. For bosses and rituals, with the blocks of the theme dark-hall", Environment {
             texture_detail: 0.30, pattern: 0.0, weathering: 0.12, wetness: 0.10, light_bands: 0.0, reflections: 0.7, occlusion: 1.4, bounce: 1.3, rim_light: 0.35,
             sky_strength: 0.50, sky_top: Rgb::hex(0x595658), sky_horizon: Rgb::hex(0x5c5052), sky_ground: Rgb::hex(0x504c4c), sun_strength: 2.2, sun_color: Rgb::hex(0xffece4), sun_height: 48.0, sun_softness: 1.2,
