@@ -136,7 +136,7 @@ impl Run {
                     self.change(|e| e.waiting = None);
                     return Ok(());
                 }
-                self.change(|e| e.waiting = Some(format!("{most} tests are running, which is the most at once right now")));
+                self.change(|e| e.waiting = Some(if most == 1 { "Waits until the other test has finished".into() } else { format!("Waits until one of {most} tests has finished") }));
             }
             if self.told_to_stop() {
                 return Err("stopped by the person at the computer".into());

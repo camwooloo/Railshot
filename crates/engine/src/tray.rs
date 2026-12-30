@@ -412,7 +412,7 @@ mod hub {
         fn new(el: &ActiveEventLoop) -> Result<Self, String> {
             let attributes = Window::default_attributes()
                 .with_title("Railshot")
-                .with_inner_size(LogicalSize::new(3.0 * CARD + 4.0 * GAP + 16.0, 640.0))
+                .with_inner_size(LogicalSize::new(3.0 * CARD + 4.0 * GAP + 16.0, 780.0))
                 .with_min_inner_size(LogicalSize::new(CARD + 2.0 * GAP + 16.0, 320.0));
             let window = Arc::new(el.create_window(attributes).map_err(|e| e.to_string())?);
             dress(&window);

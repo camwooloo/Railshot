@@ -1558,7 +1558,8 @@ impl Engine {
             return "Resting while another test measures speed".into();
         }
         match (&self.walk, &self.play) {
-            (Some(w), _) => format!("Walking, {:.0} s left", w.left.max(0.0)),
+            (Some(w), _) if w.left >= 1.0 => format!("Walking, {:.0} s left", w.left),
+            (Some(_), _) => "Walking".into(),
             (_, Some(_)) => "Playing".into(),
             _ => "Building".into(),
         }
@@ -1573,6 +1574,10 @@ impl Engine {
             if turn.is_some() || !self.hidden {
                 self.need_card()?;
                 if self.hidden {
+                    self.sync();
+                    if let Some(r) = &mut self.renderer {
+                        r.no_hurry();
+                    }
                     self.frame(true)?;
                 }
                 if let Some(r) = &mut self.renderer {

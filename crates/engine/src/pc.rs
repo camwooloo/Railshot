@@ -94,9 +94,10 @@ mod windows {
         fn GetCurrentProcess() -> Handle;
         fn SetPriorityClass(process: Handle, class: u32) -> i32;
         fn SetProcessInformation(process: Handle, class: i32, info: *const c_void, size: u32) -> i32;
-        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
+        fn CreateToolhelp32Snapshot(what: u32, pid: u32) -> Handle;
+        fn Process32FirstW(list: Handle, entry: *mut Program) -> i32;
+        fn Process32NextW(list: Handle, entry: *mut Program) -> i32;
         fn CloseHandle(handle: Handle) -> i32;
-        fn QueryFullProcessImageNameW(process: Handle, flags: u32, name: *mut u16, size: *mut u32) -> i32;
         fn GetSystemTimes(idle: *mut u64, kernel: *mut u64, user: *mut u64) -> i32;
         fn GetStdHandle(which: u32) -> Handle;
         fn SetHandleInformation(handle: Handle, mask: u32, flags: u32) -> i32;
@@ -130,6 +131,20 @@ mod windows {
         total: u64,
         rest: [u64; 6],
     }
+    /// PROCESSENTRY32W
+    #[repr(C)]
+    struct Program {
+        size: u32,
+        usage: u32,
+        pid: u32,
+        heap: usize,
+        module: u32,
+        threads: u32,
+        parent: u32,
+        priority: i32,
+        flags: u32,
+        name: [u16; 260],
+    }
     #[repr(C)]
     #[derive(Clone, Copy)]
     struct Item {
@@ -151,7 +166,7 @@ mod windows {
         let (class, card) = match pace {
             Pace::Full => (0x20, 2),
             Pace::Behind => (0x4000, 1),
-            Pace::Least => (0x40, 0),
+            Pace::Least => (0x40, 1),
         };
         // Version, what is controlled, state: run on the thrifty side of the processor.
         let thrift = [1u32, 1, (pace == Pace::Least) as u32];
@@ -184,21 +199,26 @@ mod windows {
         unsafe { SHQueryUserNotificationState(&mut state) == 0 && (state == 2 || state == 3) }
     }
 
-    fn program(pid: u32) -> Option<String> {
-        let mut name = [0u16; 1024];
-        let mut size = name.len() as u32;
-        // SAFETY: the handle is closed again, and the size of the buffer is given.
-        let ok = unsafe {
-            let p = OpenProcess(0x1000, 0, pid);
-            if p.is_null() {
-                return None;
+    /// The names of all programs. Asking each one for its name fails for those of Windows itself.
+    pub fn programs() -> HashMap<u32, String> {
+        let mut all = HashMap::new();
+        // SAFETY: a struct of numbers may start as zeros. Its size is in it, as Windows asks, and the list is closed again.
+        unsafe {
+            let list = CreateToolhelp32Snapshot(2, 0);
+            if list as isize == -1 {
+                return all;
             }
-            let ok = QueryFullProcessImageNameW(p, 0, name.as_mut_ptr(), &mut size);
-            CloseHandle(p);
-            ok
-        };
-        let path = String::from_utf16_lossy(&name[..size as usize]);
-        (ok != 0).then(|| path.rsplit('\\').next().unwrap_or("").to_string())
+            let mut p: Program = std::mem::zeroed();
+            p.size = size_of::<Program>() as u32;
+            let mut more = Process32FirstW(list, &mut p);
+            while more != 0 {
+                let length = p.name.iter().position(|c| *c == 0).unwrap_or(p.name.len());
+                all.insert(p.pid, String::from_utf16_lossy(&p.name[..length]));
+                more = Process32NextW(list, &mut p);
+            }
+            CloseHandle(list);
+        }
+        all
     }
 
     /// Looks at the same numbers as the Task Manager.
@@ -270,10 +290,13 @@ mod windows {
             by_pid.retain(|_, percent| *percent >= 1.0);
             // A number can be given to another program later.
             self.names.retain(|pid, _| by_pid.contains_key(pid));
+            if by_pid.keys().any(|pid| !self.names.contains_key(pid)) {
+                self.names = programs();
+            }
             let mut by_name: HashMap<String, f32> = HashMap::new();
             for (pid, percent) in by_pid {
-                let name = self.names.entry(pid).or_insert_with(|| program(pid).unwrap_or_else(|| "another program".into()));
-                *by_name.entry(name.clone()).or_default() += percent;
+                let name = self.names.get(&pid).map_or("Another program", String::as_str);
+                *by_name.entry(name.into()).or_default() += percent;
             }
             by_name.into_iter().collect()
         }
@@ -328,5 +351,6 @@ mod tests {
         std::thread::sleep(Duration::from_millis(300));
         assert!((0.0..=100.0).contains(&m.processor()) && memory() > 1);
         assert!(m.graphics().iter().all(|p| p.1.is_finite() && !p.0.is_empty()));
+        assert!(programs().contains_key(&std::process::id()));
     }
 }
