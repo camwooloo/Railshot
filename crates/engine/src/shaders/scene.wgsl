@@ -486,7 +486,7 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
     let unit = frame.screen.y / 1080.0;
     let near = max(clip.w, 0.05);
     // As wide as it is on the thing, but never so thin that it breaks, nor thick in a close look.
-    var wide = clamp(skin.line.w * frame.screen.y / (2.0 * frame.up.w * near), 0.5 * unit * saturate(14.0 / near), 2.1 * unit);
+    var wide = clamp(skin.line.w * frame.screen.y / (2.0 * frame.up.w * near), 0.5 * unit * saturate(14.0 / near), 2.6 * unit);
     if (skin.kind == 3.0) { wide *= 1.0 - 0.75 * smoothstep(0.55, 1.0, k.uv.y); }
     clip = vec4(clip.xy + way * wide * 2.0 * frame.screen.zw * clip.w, clip.z * select(0.9993, 0.997, skin.kind == 2.0), clip.w);
     k.clip = clip;

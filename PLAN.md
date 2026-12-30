@@ -83,6 +83,7 @@ Done:
    themselves to how a character is moved.
 9. **Detailed anime:** characters with drawn faces and hair but real cloth, leather and metal, hair and clothes that swing,
    painted trees, grass and ferns, and the starter game `shrine-hill`.
+   For dark fantasy there are the style `dark-anime`, the blocks of the theme `ruins` and the starter game `ember-ruins`.
 
 Next:
 

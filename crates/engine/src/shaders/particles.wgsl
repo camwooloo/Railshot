@@ -38,13 +38,23 @@ fn rnd(n: u32) -> vec4<f32> {
 
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) i: u32) -> P {
     let corner = vec2(f32(vi & 1u), f32(vi >> 1u)) * 2.0 - 1.0;
-    if (i >= 1500u && frame.weather.z < 0.0) { return petal(corner, i); }
+    if (i >= 1500u && frame.weather.z < 0.0 && frame.weather.z > -5.0) { return petal(corner, i); }
     let r = rnd(i * 2u);
     let r2 = rnd(i * 2u + 1u);
     let time = eye.cam.w;
     var pos: vec3<f32>; var size: f32; var color: vec3<f32>; var stretch = vec2(1.0);
     let sources = u32(frame.misc.z);
-    if (i >= 1500u) {
+    if (i >= 1500u && frame.weather.z < -5.0) {
+        // Sparks and flakes of ash that the warm air carries.
+        let span = vec3(20.0, 9.0, 20.0);
+        let sway = vec3(sin(time * (0.5 + r2.x) + r.w * 6.3), 0.5 * sin(time * (0.9 + r2.z) + r.x * 6.3), cos(time * (0.4 + r2.y) + r.w * 6.3)) * 0.035;
+        let at = r.xyz + vec3(0.035, 0.018 + 0.03 * r.w, 0.012) * time + sway;
+        pos = eye.cam.xyz + (fract(at - eye.cam.xyz / span) - 0.5) * span;
+        size = mix(0.0035, 0.0110, r2.z * r2.z);
+        let flicker = 0.65 + 0.35 * sin(time * (5.0 + 9.0 * r.w) + r.y * 40.0);
+        color = mix(vec3(5.0, 1.0, 0.16), vec3(9.0, 3.6, 0.9), r.y) * flicker * step(r2.w, (-frame.weather.z - 10.0) * 0.10);
+        stretch = vec2(1.0, 1.0 + 1.2 * r.w);
+    } else if (i >= 1500u) {
         // Rain or snow, in a box that goes along with the camera.
         let snow = frame.weather.z > frame.weather.y;
         let amount = max(frame.weather.y, frame.weather.z);

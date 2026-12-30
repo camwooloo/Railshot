@@ -1,0 +1,764 @@
+//! Old battlefields for dark fantasy: broken walls, towers and gates of single stones, worn slabs, dry grass, autumn trees and layered cliffs.
+
+use super::brush::{Canvas, cloud, hex, luck, smooth};
+use super::plants::{bark, leaf_surface, mix, once};
+use super::*;
+use crate::surface::{Info, Toon};
+use Material::*;
+
+pub const BLOCKS: &[Block] = &[
+    Block { name: "ruin-wall", theme: "ruins", about: "Broken castle wall of single hewn stones with a jagged top, fallen stones and golden ivy, 6 m long, 1 m thick and up to 5 m high. Variant 2 has a window, 3 is only a low rest, 4 is tall at one end", make: wall },
+    Block { name: "ruin-arch", theme: "ruins", about: "Broken gate with a pointed arch, carved ribs and columns, 6.4 m wide and 7 m high. One can walk through", make: arch },
+    Block { name: "ruin-tower", theme: "ruins", about: "Round castle tower with a broken crown and a breach, 7.5 m wide and 15 to 20 m high", make: tower },
+    Block { name: "ruin-column", theme: "ruins", about: "Fluted stone column on a carved foot. Variants 1 and 3 are broken off, 2 is whole with its capital, 4 lies on the ground in pieces", make: column },
+    Block { name: "worn-slabs", theme: "ruins", about: "Floor of large, cracked and sunken slabs with straw in the joints, 4 by 4 m. Put them side by side", make: slabs },
+    Block { name: "ruin-rubble", theme: "ruins", about: "Heap of fallen hewn stones and broken beams, 3 m wide", make: heap },
+    Block { name: "dry-grass", theme: "ruins", about: "Patch of tall dry grass with seed heads that leans in the wind, 1.8 m wide and 0.8 m high. Variants are straw, pale, rust red and mixed. Scatter many", make: grass },
+    Block { name: "gold-tree", theme: "ruins", about: "Old tree with many thin boughs and single small leaves, 8 m. Variants are gold, orange, deep red and nearly bare", make: tree },
+    Block { name: "rock-mesa", theme: "ruins", about: "Huge weathered rock with layers, ledges and gullies, 60 m wide and 30 m high, for the background. Make it larger with scale", make: mesa },
+    Block { name: "loose-slab", theme: "ruins", about: "One broken floor slab that lies tilted among straw and splinters, 1.5 m", make: loose_slab },
+    Block { name: "far-castle", theme: "ruins", about: "Great ruined castle of tall towers with pointed roofs, 60 m wide and 62 m high, for the background. Make it larger with scale", make: castle },
+    Block { name: "ember", theme: "pickups", about: "Splinter of glowing amber with small ones that float around it. Use the script coin", make: ember },
+    Block { name: "torn-banner", theme: "ruins", about: "Tall pole with a torn war banner, 4.6 m. Variants are crimson, bone white, blue and black", make: banner },
+];
+
+const STONES: [u32; 5] = [0x8d898c, 0x7f7c82, 0x99948f, 0x74727a, 0x88827e];
+
+/// A stone cut by hand: flat in the middle of its faces, with worn, chipped edges.
+fn hewn(m: &mut Maker, c: Vec3, size: Vec3, chip: f32, cells: usize) {
+    let shift = vec3(m.r(0.0, 90.0), m.r(0.0, 90.0), m.r(0.0, 90.0));
+    let h = size * 0.5;
+    let point = |d: Vec3| {
+        // How near this place is to an edge: the second largest of the three.
+        let a = d.abs();
+        let edge = a.x.max(a.y).max(a.z) + a.x.min(a.y).min(a.z);
+        let second = a.x + a.y + a.z - edge;
+        let p = d * h;
+        let n = noise(p * 5.5 + shift);
+        let worn = smooth(0.70, 1.0, second) * (0.30 + 1.4 * n * n) + smooth(0.1, 0.9, noise(p * 2.3 + shift)) * 0.16;
+        let middle = d * (h - Vec3::splat(chip * 2.0)).max(h * 0.3);
+        c + p - (p - middle).normalize_or(d) * worn * chip
+    };
+    let step = |i: usize| {
+        // Points gather at the edges, where the shape is.
+        let t = i as f32 / cells as f32 * 2.0 - 1.0;
+        t.signum() * t.abs().powf(0.55)
+    };
+    let axes = [Vec3::X, Vec3::Y, Vec3::Z];
+    for a in 0..3 {
+        let (u, v) = (axes[(a + 1) % 3], axes[(a + 2) % 3]);
+        for s in [-1.0, 1.0f32] {
+            for i in 0..cells {
+                for j in 0..cells {
+                    let k = |x: usize, y: usize| point(axes[a] * s + u * step(x) * s + v * step(y));
+                    let q = [k(i, j), k(i + 1, j), k(i + 1, j + 1), k(i, j + 1)];
+                    m.tri([q[0], q[1], q[2]], [Vec3::ZERO; 3]);
+                    m.tri([q[0], q[2], q[3]], [Vec3::ZERO; 3]);
+                }
+            }
+        }
+    }
+}
+fn stone_paint(m: &mut Maker) {
+    let c = m.pick(&STONES);
+    m.paint(Stone, c);
+    m.vary(0.13);
+}
+fn fallen_stone(m: &mut Maker, at: Vec3, size: f32) {
+    stone_paint(m);
+    let q = Quat::from_euler(glam::EulerRot::YXZ, m.r(0.0, TAU), m.r(-0.35, 0.35), m.r(-0.35, 0.35));
+    let s = vec3(m.r(0.7, 1.3), m.r(0.5, 0.8), m.r(0.6, 1.0)) * size;
+    m.turned(at + Vec3::Y * s.y * 0.35, q, |m| hewn(m, Vec3::ZERO, s, 0.05, 3));
+}
+
+const GOLD: &[u32] = &[0x6a4a1c, 0xa07424, 0xcc9a30, 0xe8bc4c, 0xf8de8c];
+const ORANGE: &[u32] = &[0x643a18, 0xa0601e, 0xd08a2c, 0xe8a844, 0xf6cc80];
+const RED: &[u32] = &[0x40101a, 0x741c22, 0xa8302c, 0xcf5240, 0xe88a68];
+const DRY: &[u32] = &[0x4a3a22, 0x7a5c2c, 0xa8823c, 0xc8a558, 0xe4cc8c];
+
+/// Twigs with single small leaves, one spray in each quarter. They grow from the middle of the lower edge.
+fn twigs(c: &'static [u32]) -> Surface {
+    once(format!("twigs {c:?}"), || {
+        let c: Vec<Vec3> = c.iter().map(|c| hex(*c)).collect();
+        let at = |t: f32| { let x = (t * 4.0).clamp(0.0, 3.999); c[x as usize].lerp(c[x as usize + 1], x.fract()) };
+        let mut a = Canvas::new(1024, c[1]);
+        a.change(Vec2::ZERO, Vec2::ONE, |_, p| p[3] = 0.0);
+        for q in 0..4 {
+            let low = vec2((q % 2) as f32, (q / 2) as f32) * 0.5;
+            let foot = low + vec2(0.25, 0.485);
+            for t in 0..11 {
+                let r = |k: i32| luck(t * 71 + k * 509 + q * 3301);
+                let turn = (t as f32 / 10.0 - 0.5) * 2.1 + (r(1) - 0.5) * 0.3;
+                let long = (0.27 + 0.16 * r(2)) * (1.0 - 0.28 * turn.abs());
+                let way = vec2(turn.sin(), -turn.cos());
+                let bow = (r(3) - 0.5) * 0.12;
+                let on = |s: f32| foot + way * long * s + way.perp() * bow * s * s;
+                let wood = hex(0x4a3226);
+                for k in 0..24 {
+                    let p0 = on(k as f32 / 24.0);
+                    let w = 0.0030 * (1.0 - k as f32 / 30.0);
+                    a.stamp(p0 - 0.012, p0 + 0.012, |p| (wood, smooth(w, w - 0.0012, (p - p0).dot(way.perp()).abs()) * smooth(0.012, 0.010, (p - p0).dot(way).abs())));
+                }
+                for k in 0..30 {
+                    let r = |n: i32| luck(k * 37 + t * 1009 + n * 211 + q * 7919);
+                    let s = 0.22 + 0.78 * (k as f32 + r(1)) / 30.0;
+                    let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+                    let out = (way * 0.5 + way.perp() * side * (0.5 + 0.6 * r(2)) + vec2(0.0, 0.35 * r(3))).normalize();
+                    let (l, w) = (0.013 + 0.010 * r(4), 0.0050 + 0.0036 * r(5));
+                    let place = on(s) + out * (l + 0.018 * r(8));
+                    if place.x < low.x + 0.03 || place.x > low.x + 0.47 || place.y < low.y + 0.03 || place.y > low.y + 0.47 { continue; }
+                    let light = 0.22 + 0.45 * r(6) + 0.40 * (1.0 - (place.y - low.y) * 2.0);
+                    let (color, deep, high) = (at(light), at(light * 0.45), at(light + 0.28));
+                    a.stamp(place - l, place + l, |p| {
+                        let d = p - place;
+                        let (u, v) = (d.dot(out) / l, d.dot(out.perp()));
+                        let edge = w * (1.0 - u * u).max(0.0).powf(0.8) * (1.0 - 0.35 * u);
+                        let mut o = mix(color, deep, 0.62 * smooth(-0.0004, 0.0012, v));
+                        o = mix(o, high, 0.75 * smooth(0.0011, 0.0003, v.abs()));
+                        o = mix(o, deep * 0.6, 0.55 * smooth(0.0016, 0.0003, edge - v.abs()));
+                        (o, smooth(0.0, 0.0011, edge - v.abs()))
+                    });
+                }
+            }
+        }
+        leaf_surface("Autumn leaves", a, [0.46, 0.36, 0.50], 0.06)
+    })
+}
+fn quarter(m: &mut Maker) -> Vec2 {
+    let q = m.r(0.0, 4.0) as u32 % 4;
+    vec2((q % 2) as f32, (q / 2) as f32) * 0.5
+}
+/// A few sprays that spread from the end of a bough.
+fn spray(m: &mut Maker, sheet: usize, at: Vec3, way: Vec3, heart: Vec3, count: usize, size: f32) {
+    for _ in 0..count {
+        let d = (way + vec3(m.r(-1.0, 1.0), m.r(-0.7, 0.9), m.r(-1.0, 1.0)) * 1.5).normalize_or(Vec3::Y);
+        let s = size * m.r(0.75, 1.2);
+        let side = d.cross(vec3(m.r(-1.0, 1.0), m.r(-1.0, 1.0), m.r(-1.0, 1.0))).normalize_or(d.any_orthonormal_vector()) * s * 0.5;
+        let foot = at - d * s * m.r(0.05, 0.35);
+        let low = quarter(m);
+        let p = [foot - side, foot + side, foot + side + d * s, foot - side + d * s];
+        let n = p.map(|p| ((p - heart) * vec3(1.0, 1.3, 1.0)).normalize_or(Vec3::Y).lerp(d, 0.25).normalize_or(Vec3::Y));
+        m.card(sheet, p, n, low, low + 0.5);
+    }
+}
+
+/// Ivy that has turned golden and hangs down from `at`.
+fn ivy(m: &mut Maker, sheet: usize, at: Vec3, out: Vec3, long: f32) {
+    let side = out.cross(Vec3::Y);
+    let count = (long * 9.0) as usize + 3;
+    for i in 0..count {
+        let t = i as f32 / count as f32;
+        let p = at - Vec3::Y * long * t + side * m.r(-0.32, 0.32) * (1.1 - 0.6 * t) + out * m.r(0.03, 0.13);
+        let d = (Vec3::NEG_Y + side * m.r(-0.8, 0.8) + out * m.r(0.1, 0.7)).normalize();
+        let s = m.r(0.40, 0.66);
+        let w = side * s * 0.5;
+        let low = quarter(m);
+        let n = (out + Vec3::Y * 0.7 + side * m.r(-0.4, 0.4)).normalize();
+        m.card(sheet, [p + w, p - w, p - w + d * s, p + w + d * s], [n; 4], low, low + 0.5);
+    }
+}
+
+fn wall(m: &mut Maker) {
+    let kind = (m.variant - 1) % 4;
+    let s = m.r(0.0, 60.0);
+    let top = move |x: f32| {
+        let n = noise(vec3(x * 0.55, s, 0.0)) * 2.2 + noise(vec3(x * 1.7, s, 4.0)) * 1.1;
+        match kind { 2 => 0.35 + n * 0.55, 3 => 1.0 + n * 0.6 + smooth(-1.0, 2.6, x) * 3.0, _ => 2.3 + n * 0.9 }
+    };
+    let hole = |x: f32, y: f32| kind == 1 && x.abs() < 0.62 && y > 1.15 && y < 2.55;
+    m.paint(Stone, 0x4c484e);
+    // Its core, seen through the joints.
+    for i in 0..12 {
+        let x = -2.75 + i as f32 * 0.5;
+        let h = (top(x).min(top(x - 0.25)).min(top(x + 0.25)) - 0.45).max(0.1);
+        if hole(x, 1.8) || hole(x - 0.25, 1.8) || hole(x + 0.25, 1.8) {
+            m.cube(vec3(x, 0.45, 0.0), vec3(0.5, 1.3, 0.66));
+        } else {
+            m.cube(vec3(x, h * 0.5 - 0.1, 0.0), vec3(0.5, h + 0.2, 0.66));
+        }
+    }
+    let mut y = -0.12;
+    let mut row = 0;
+    while y < 5.2 {
+        let h = m.r(0.19, 0.29);
+        let mut x = -3.0 + if row % 2 == 0 { 0.0 } else { -0.22 };
+        while x < 2.95 {
+            let w = m.r(0.28, 0.66).min(3.05 - x);
+            let mid = vec2(x + w * 0.5, y + h * 0.5);
+            let own = top(mid.x) - mid.y;
+            if own > 0.0 && !hole(mid.x, mid.y) {
+                // Two leaves of stone with the core between them; near the top single stones are missing.
+                for z in [-1.0, 1.0f32] {
+                    if own < 0.5 && m.chance(0.38) { continue; }
+                    stone_paint(m);
+                    let out = m.r(-0.035, 0.05);
+                    let turn = if own < 0.6 { m.r(-9.0, 9.0) } else { m.r(-1.2, 1.2) };
+                    m.at(vec3(mid.x, mid.y, z * (0.27 + out)), turn, |m| hewn(m, Vec3::ZERO, vec3(w - 0.018, h - 0.016, 0.50), 0.045, 3));
+                }
+            }
+            x += w;
+        }
+        y += h;
+        row += 1;
+    }
+    if kind == 1 {
+        for (y, w, h) in [(1.10, 1.7, 0.22), (2.66, 1.8, 0.30)] {
+            stone_paint(m);
+            hewn(m, vec3(0.0, y, 0.0), vec3(w, h, 1.12), 0.04, 4);
+        }
+    }
+    for i in 0..13 {
+        let z = if i % 2 == 0 { 1.0 } else { -1.0 } * m.r(0.65, 1.7);
+        let (x, size) = (m.r(-2.8, 2.8), m.r(0.14, 0.46));
+        fallen_stone(m, vec3(x, 0.0, z), size);
+    }
+    let sheet = m.sheet(twigs(if m.variant % 2 == 0 { ORANGE } else { DRY }));
+    for i in 0..5 {
+        let x = m.r(-2.7, 2.7);
+        let z = if i % 2 == 0 { 1.0 } else { -1.0 };
+        let long = m.r(0.7, 2.1).min(top(x) * 0.8);
+        if !hole(x, 2.0) {
+            ivy(m, sheet, vec3(x, top(x) - 0.05, z * 0.50), Vec3::Z * z, long);
+        }
+    }
+}
+
+fn arch(m: &mut Maker) {
+    let (half, spring) = (1.75, 3.0);
+    for s in [-1.0, 1.0f32] {
+        // Piers.
+        let mut y = -0.1;
+        while y < spring {
+            let h = m.r(0.30, 0.44).min(spring - y + 0.02);
+            for (x, w) in [(half + 0.30, 0.62), (half + 0.95, 0.70)] {
+                stone_paint(m);
+                let deep = 1.15 + m.r(-0.04, 0.05);
+                hewn(m, vec3(s * x, y + h * 0.5, 0.0), vec3(w - 0.015, h - 0.015, deep), 0.045, 3);
+            }
+            y += h;
+        }
+        // Slim columns with rings in front of them.
+        for z in [-1.0, 1.0] {
+            for x in [half + 0.10, half + 0.42] {
+                m.paint(Stone, 0x9a9290);
+                m.vary(0.06);
+                m.lathe_at(vec3(s * x, -0.05, z * 0.66), &[(0.0, 0.0), (0.21, 0.0), (0.21, 0.16), (0.15, 0.20), (0.17, 0.27), (0.115, 0.34), (0.105, 1.45), (0.135, 1.48), (0.135, 1.56), (0.105, 1.59), (0.10, 2.62), (0.13, 2.67), (0.12, 2.73), (0.21, 2.98), (0.21, 3.09), (0.0, 3.09)], 14);
+            }
+        }
+        stone_paint(m);
+        hewn(m, vec3(s * (half + 0.62), spring + 0.12, 0.0), vec3(1.42, 0.24, 1.55), 0.035, 4);
+        // Two arcs that meet in a point. In every other gate one has lost its top.
+        let r = 2.0 * half + 0.2;
+        let end = ((r - half) / r).acos();
+        let count = 13;
+        for i in 0..count {
+            if m.variant % 2 == 0 && s < 0.0 && i > 8 { continue; }
+            let a = (i as f32 + 0.5) / count as f32 * end;
+            for (ring, deep, wide) in [(0.0, 1.02, 0.36), (0.36, 1.26, 0.30)] {
+                // Each arc has its middle on the other side.
+                let far = r + ring + wide * 0.5;
+                let q = vec3(s * (far * a.cos() - (r - half)), spring + 0.24 + far * a.sin(), 0.0);
+                stone_paint(m);
+                let long = (r + ring + wide) * end / count as f32;
+                m.turned(q, Quat::from_rotation_z(s * a), |m| hewn(m, Vec3::ZERO, vec3(wide - 0.012, long - 0.012, deep), 0.035, 3));
+            }
+        }
+        // What is left of the wall above.
+        let mut y = spring + 0.26;
+        while y < 7.2 {
+            let h = m.r(0.30, 0.42);
+            let mut x = 0.05;
+            while x < half + 1.3 {
+                let w = m.r(0.40, 0.75).min(half + 1.32 - x);
+                let mid = vec2(x + w * 0.5, y + h * 0.5);
+                let inside = vec2(mid.x + (r - half), mid.y - spring - 0.24).length() < r + 0.86;
+                let limit = 5.2 + 2.1 * noise(vec3(s * mid.x * 0.9, m.variant as f32 * 7.0, 2.0)) - 0.35 * mid.x;
+                if !inside && mid.y < limit && w > 0.15 {
+                    stone_paint(m);
+                    let deep = 1.0 + m.r(-0.05, 0.06);
+                    hewn(m, vec3(s * mid.x, mid.y, 0.0), vec3(w - 0.014, h - 0.014, deep), 0.045, 3);
+                }
+                x += w;
+            }
+            y += h;
+        }
+    }
+    for i in 0..12 {
+        let (x, z, size) = (if i % 2 == 0 { 1.0 } else { -1.0 } * m.r(1.7, 3.4), m.r(-1.9, 1.9), m.r(0.18, 0.5));
+        fallen_stone(m, vec3(x, 0.0, z), size);
+    }
+    let sheet = m.sheet(twigs(GOLD));
+    for (x, y) in [(-2.5, 5.3), (2.3, 5.6), (2.8, 3.1), (-1.2, 6.0)] {
+        for z in [-1.0, 1.0] {
+            let long = m.r(0.9, 2.2);
+            ivy(m, sheet, vec3(x, y, z * 0.58), Vec3::Z * z, long);
+        }
+    }
+}
+
+fn tower(m: &mut Maker) {
+    let high = m.r(13.0, 17.0);
+    let s = m.r(0.0, 60.0);
+    let breach = m.r(0.0, TAU);
+    let top = move |a: f32| high + noise(vec3(a.cos() * 1.4, s, a.sin() * 1.4)) * 4.0 - 3.4 * (0.5 + 0.5 * (a - breach).cos()).powi(3);
+    m.paint(Stone, 0x47434a);
+    m.lathe(&[(0.0, -0.4), (3.05, -0.4), (2.85, high - 3.2), (0.0, high - 3.4)], 20);
+    let mut y = -0.3;
+    let mut row = 0;
+    while y < high + 4.0 {
+        let h = m.r(0.36, 0.50);
+        let r = 3.35 - 0.30 * smooth(0.0, 3.0, y) + 0.32 * smooth(high - 1.9, high - 1.4, y);
+        let count = 26;
+        for i in 0..count {
+            let a = (i as f32 + if row % 2 == 0 { 0.0 } else { 0.5 }) / count as f32 * TAU;
+            let own = top(a) - y;
+            if own < 0.0 || (own < 0.9 && m.chance(0.4)) { continue; }
+            // Arrow slits.
+            if row % 7 == 4 && i % 5 == 0 { continue; }
+            stone_paint(m);
+            let out = m.r(-0.03, 0.06);
+            let w = r * TAU / count as f32;
+            m.at(vec3(a.sin() * (r + out), y + h * 0.5, a.cos() * (r + out)), a.to_degrees(), |m| hewn(m, Vec3::ZERO, vec3(w + 0.02, h - 0.02, 0.55), 0.05, 2));
+        }
+        y += h;
+        row += 1;
+    }
+    // Stones that carry the crown.
+    for (_, a) in ring(20) {
+        stone_paint(m);
+        m.at(vec3(a.sin() * 3.25, high - 2.1, a.cos() * 3.25), a.to_degrees(), |m| m.block(Vec3::ZERO, vec3(0.34, 0.55, 0.5), 0.05));
+    }
+    for i in 0..18 {
+        let (a, r, size) = (breach + m.r(-1.2, 1.2), m.r(3.6, 5.2), m.r(0.3, 0.9));
+        fallen_stone(m, polar(r, if i % 3 == 0 { a + 3.0 } else { a }), size);
+    }
+    let sheet = m.sheet(twigs(DRY));
+    for _ in 0..9 {
+        let a = m.r(0.0, TAU);
+        let out = polar(1.0, a);
+        let (y, long) = (m.r(4.0, high - 1.0), m.r(1.5, 3.4));
+        ivy(m, sheet, out * 3.38 + Vec3::Y * y, out, long);
+    }
+}
+
+fn column(m: &mut Maker) {
+    let kind = (m.variant - 1) % 4;
+    // Drums on top of each other, a little out of line, with a jagged end where it broke.
+    let shaft = |m: &mut Maker, high: f32, broken: bool| {
+        let count = (high / 0.62).round().max(1.0) as usize;
+        let h = high / count as f32;
+        for i in 0..count {
+            let r = 0.41 - 0.05 * i as f32 * h / 5.0;
+            m.paint(Stone, 0x949094);
+            m.vary(0.10);
+            let (x, z) = (m.r(-0.012, 0.012), m.r(-0.012, 0.012));
+            let turn = m.r(0.0, 90.0);
+            m.at(vec3(x, i as f32 * h, z), turn, |m| m.lathe(&[(0.0, 0.0), (r - 0.022, 0.0), (r, 0.022), (r, h * 0.5), (r, h - 0.026), (r - 0.022, h - 0.006), (0.0, h - 0.006)], 22));
+        }
+        if broken {
+            for (_, a) in ring(6) {
+                stone_paint(m);
+                let (k, tall) = (m.r(0.12, 0.22), m.r(0.08, 0.42));
+                m.at(polar(k, a) + Vec3::Y * (high + tall * 0.42), a.to_degrees(), |m| hewn(m, Vec3::ZERO, vec3(0.24, tall, 0.22), 0.05, 3));
+            }
+        }
+    };
+    let foot = |m: &mut Maker| {
+        stone_paint(m);
+        hewn(m, vec3(0.0, 0.10, 0.0), vec3(1.25, 0.36, 1.25), 0.05, 4);
+        m.paint(Stone, 0x9a9290);
+        m.lathe_at(Vec3::Y * 0.27, &[(0.0, 0.0), (0.56, 0.0), (0.58, 0.07), (0.54, 0.14), (0.45, 0.18), (0.48, 0.24), (0.46, 0.30), (0.40, 0.33), (0.0, 0.33)], 24);
+    };
+    match kind {
+        3 => {
+            for i in 0..3 {
+                let (x, z, turn) = ((i as f32 - 1.0) * 1.9, m.r(-0.35, 0.35), m.r(-0.2, 0.2));
+                m.turned(vec3(x - 0.85, 0.34, z), Quat::from_rotation_y(turn) * Quat::from_rotation_z(-PI / 2.0), |m| shaft(m, 1.6, true));
+            }
+        }
+        _ => {
+            foot(m);
+            let high = [2.4, 4.6, 3.5][kind as usize];
+            m.at(Vec3::Y * 0.58, 0.0, |m| shaft(m, high, kind != 1));
+            if kind == 1 {
+                m.paint(Stone, 0x9a9290);
+                m.lathe_at(Vec3::Y * 5.12, &[(0.0, 0.0), (0.36, 0.0), (0.42, 0.05), (0.36, 0.10), (0.40, 0.30), (0.62, 0.52), (0.0, 0.52)], 20);
+                hewn(m, vec3(0.0, 5.75, 0.0), vec3(1.25, 0.24, 1.25), 0.04, 4);
+            }
+        }
+    }
+    for i in 0..5 {
+        let (r, size) = (m.r(0.8, 1.5), m.r(0.12, 0.34));
+        fallen_stone(m, polar(r, i as f32 * 1.9), size);
+    }
+}
+
+fn slabs(m: &mut Maker) {
+    // Cut the square into pieces again and again, never quite in the middle.
+    let mut todo = vec![(vec2(-2.0, -2.0), vec2(2.0, 2.0))];
+    let mut done = vec![];
+    while let Some((a, b)) = todo.pop() {
+        let d = b - a;
+        if d.max_element() < 1.15 || (d.max_element() < 1.9 && m.chance(0.42)) {
+            done.push((a, b));
+            continue;
+        }
+        let k = m.r(0.36, 0.64);
+        if d.x > d.y {
+            let x = a.x + d.x * k;
+            todo.extend([(a, vec2(x, b.y)), (vec2(x, a.y), b)]);
+        } else {
+            let y = a.y + d.y * k;
+            todo.extend([(a, vec2(b.x, y)), (vec2(a.x, y), b)]);
+        }
+    }
+    m.paint(Stone, 0x55493f);
+    m.cube(vec3(0.0, -0.16, 0.0), vec3(4.0, 0.16, 4.0));
+    for (a, b) in done {
+        let (mid, d) = ((a + b) * 0.5, b - a);
+        let c = m.pick(&[0x928f94, 0x86848a, 0x9a969a, 0x8b888e]);
+        m.paint(Stone, c);
+        m.vary(0.07);
+        let tilt = if m.chance(0.22) { 0.045 } else { 0.012 };
+        let q = Quat::from_euler(glam::EulerRot::YXZ, m.r(-0.012, 0.012), m.r(-tilt, tilt), m.r(-tilt, tilt));
+        let y = m.r(-0.030, 0.012);
+        if d.min_element() > 0.9 && m.chance(0.45) {
+            // Broken in two along a slanting line.
+            let k = m.r(0.35, 0.65);
+            let slant = m.r(-0.25, 0.25);
+            let h = d * 0.5 - 0.012;
+            let (l, r) = (-h.x + 2.0 * h.x * (k - slant), -h.x + 2.0 * h.x * (k + slant));
+            for (side, sink) in [(0, 0.0), (1, m.r(0.008, 0.045))] {
+                let o = if side == 0 { [vec2(-h.x, -h.y), vec2(l - 0.010, -h.y), vec2(r - 0.010, h.y), vec2(-h.x, h.y)] } else { [vec2(l + 0.010, -h.y), vec2(h.x, -h.y), vec2(h.x, h.y), vec2(r + 0.010, h.y)] };
+                m.vary(0.05);
+                m.turned(vec3(mid.x, y - 0.06 - sink, mid.y), q * Quat::from_rotation_x(-PI / 2.0), |m| m.plate(&o.map(|p| vec2(p.x, p.y)), Vec3::ZERO, 0.16));
+            }
+        } else {
+            m.turned(vec3(mid.x, y - 0.06, mid.y), q, |m| hewn(m, Vec3::ZERO, vec3(d.x - 0.028, 0.17, d.y - 0.028), 0.014, 6));
+        }
+    }
+    let sheet = m.sheet(straw(0));
+    for _ in 0..16 {
+        let p = vec3(m.r(-1.95, 1.95), -0.02, m.r(-1.95, 1.95));
+        tuft(m, sheet, p, 0.20, 0.26);
+    }
+    for _ in 0..9 {
+        let (x, z, size) = (m.r(-1.9, 1.9), m.r(-1.9, 1.9), m.r(0.035, 0.10));
+        fallen_stone(m, vec3(x, 0.015, z), size);
+    }
+}
+
+fn loose_slab(m: &mut Maker) {
+    for i in 0..1 + m.variant % 2 {
+        let c = m.pick(&[0x928f94, 0x86848a, 0x9a969a]);
+        m.paint(Stone, c);
+        m.vary(0.08);
+        let (w, d) = (m.r(0.8, 1.5), m.r(0.6, 1.1));
+        let q = Quat::from_euler(glam::EulerRot::YXZ, m.r(0.0, TAU), m.r(0.03, 0.22), m.r(-0.12, 0.12));
+        let p = vec3(i as f32 * 0.7, 0.07 + i as f32 * 0.09, i as f32 * 0.4);
+        m.turned(p, q, |m| hewn(m, Vec3::ZERO, vec3(w, 0.13, d), 0.018, 5));
+    }
+    for _ in 0..7 {
+        let (p, size) = (polar(m.r(0.5, 1.2), m.r(0.0, TAU)), m.r(0.05, 0.20));
+        fallen_stone(m, p, size);
+    }
+    let sheet = m.sheet(straw(0));
+    for _ in 0..9 {
+        let p = polar(m.r(0.6, 1.1), m.r(0.0, TAU));
+        tuft(m, sheet, p, 0.26, 0.40);
+    }
+}
+
+/// Towers that carry smaller towers, with buttresses, windows and pointed roofs, some of them broken.
+fn castle(m: &mut Maker) {
+    let stone = |m: &mut Maker, k: f32| {
+        let c = mix(hex(0x46424e), hex(0x6c6470), k) * 255.0;
+        m.paint(Stone, (c.x as u32) << 16 | (c.y as u32) << 8 | c.z as u32);
+        m.vary(0.06);
+    };
+    for i in 0..26 {
+        let far = (i as f32 / 26.0).sqrt();
+        let a = i as f32 * 2.4;
+        let (x, z) = (a.sin() * far * 25.0, a.cos() * far * 14.0);
+        let high = (50.0 * (1.0 - far * 0.75) * m.r(0.65, 1.1)).max(9.0);
+        let r = m.r(1.9, 3.6) * (1.25 - far * 0.4);
+        let sides = if m.chance(0.5) { 8 } else { 6 };
+        let light = m.r(0.2, 0.9);
+        stone(m, light);
+        let up = high * 0.70;
+        m.lathe_at(vec3(x, -1.0, z), &[(0.0, 0.0), (r * 1.25, 0.0), (r * 1.05, high * 0.10), (r, high * 0.12), (r * 0.96, up * 0.62), (r * 1.10, up * 0.65), (r * 1.10, up * 0.69), (r * 0.90, up * 0.71), (r * 0.86, up), (r * 1.12, up * 1.04), (r * 1.12, up * 1.09), (0.0, up * 1.09)], sides);
+        for (_, a) in ring(sides) {
+            stone(m, light * 0.8);
+            let p = vec3(x, 0.0, z) + polar(r * 1.06, a);
+            m.cube(p + Vec3::Y * up * 0.32, vec3(0.55, up * 0.66, 0.55));
+            m.cube(p + Vec3::Y * (up * 1.09 - 0.7), vec3(0.7, 1.4, 0.7));
+            // Tall windows without light.
+            m.paint(Stone, 0x241f2c);
+            for y in [0.45, 0.82] {
+                let q = vec3(x, up * y, z) + polar(r * 0.93, a + PI / sides as f32);
+                m.at(q, (a + PI / sides as f32).to_degrees(), |m| m.cube(Vec3::ZERO, vec3(0.45, up * 0.11, 0.5)));
+            }
+        }
+        if m.chance(0.7) {
+            stone(m, 0.05);
+            let roof = high * m.r(0.26, 0.40);
+            m.lathe_at(vec3(x, up * 1.09 - 1.0, z), &[(r * 1.02, 0.0), (r * 0.52, roof * 0.40), (r * 0.12, roof * 0.86), (0.0, roof)], sides);
+        } else {
+            for (_, a) in ring(7) {
+                stone(m, light);
+                let h = m.r(0.5, 5.0);
+                m.cube(vec3(x, up * 1.09 - 1.0 + h * 0.5, z) + polar(r * 0.8, a), vec3(1.1, h, 0.8));
+            }
+        }
+    }
+    // Walls between them.
+    for i in 0..16 {
+        let a = i as f32 / 16.0 * TAU;
+        let h = m.r(5.0, 10.0);
+        stone(m, 0.5);
+        m.at(vec3(a.sin() * 27.0, h * 0.5 - 1.0, a.cos() * 16.0), a.to_degrees(), |m| {
+            m.cube(Vec3::ZERO, vec3(9.5, h, 2.0));
+            for k in 0..6 { m.cube(vec3(k as f32 * 1.6 - 4.0, h * 0.5 + 0.4, 0.6), vec3(0.9, 0.9, 0.8)); }
+        });
+    }
+}
+
+fn heap(m: &mut Maker) {
+    for i in 0..30 {
+        let r = (i as f32 / 30.0).sqrt() * 1.5;
+        let (y, size) = (0.62 * (1.0 - r / 1.5).powf(0.8), m.r(0.22, 0.62) * (1.15 - r * 0.35));
+        let a = i as f32 * 2.4 + m.r(-0.3, 0.3);
+        fallen_stone(m, polar(r, a) + Vec3::Y * y, size);
+    }
+    for _ in 0..4 {
+        m.paint(Walnut, 0x5c4638);
+        m.vary(0.15);
+        let (a, k, up) = (m.r(0.0, TAU), m.r(1.0, 1.7), m.r(0.7, 1.3));
+        m.beam(polar(k, a) + Vec3::Y * 0.05, polar(-0.4, a) + Vec3::Y * up, 0.15, 0.12);
+    }
+    let sheet = m.sheet(straw(0));
+    for _ in 0..14 {
+        let p = polar(m.r(0.9, 1.7), m.r(0.0, TAU));
+        tuft(m, sheet, p, 0.34, 0.55);
+    }
+}
+
+/// Tall dry grass, a tuft in each quarter. 0 straw, 1 pale, 2 rust red, 3 mixed.
+fn straw(kind: u32) -> Surface {
+    once(format!("straw {kind}"), || {
+        let ramps: &[[u32; 4]] = &[[0x7a5c48, 0xa8866a, 0xc9a98a, 0xe6ceb0], [0x84695a, 0xb49a86, 0xd4bea8, 0xf0e2d2], [0x7a5044, 0xa67460, 0xc89880, 0xe6c4ae]];
+        let mut a = Canvas::new(1024, hex(0x8e6a4a));
+        a.change(Vec2::ZERO, Vec2::ONE, |_, p| p[3] = 0.0);
+        for q in 0..4 {
+            let low = vec2((q % 2) as f32, (q / 2) as f32) * 0.5;
+            for i in 0..150 {
+                let r = |k: i32| luck(i * 37 + k * 811 + q * 4001 + kind as i32 * 77_003);
+                let ramp = ramps[if kind < 3 { kind as usize } else { (r(12) * 3.0) as usize % 3 }].map(hex);
+                let back = i as f32 / 150.0;
+                let foot = low + vec2(0.12 + 0.26 * r(1), 0.499);
+                let side = (foot.x - low.x - 0.25) / 0.14;
+                let high = 0.47 * (0.35 + 0.63 * r(2)) * (1.05 - 0.3 * back) * (1.0 - 0.28 * side * side);
+                let lean = (r(3) - 0.42) * 0.17 + side * 0.045;
+                let wide = 0.0012 + 0.0014 * r(4);
+                let own = 0.82 + 0.36 * r(6);
+                let (dark, light) = (mix(ramp[0], ramp[1], back) * own, mix(ramp[2], ramp[3], back * 0.6 + 0.4 * r(5)) * own);
+                let head = r(7) > 0.62;
+                let reach = lean.abs() + 0.014;
+                let (from, to) = (vec2((foot.x - reach).max(low.x + 0.003), foot.y - high), vec2((foot.x + reach).min(low.x + 0.497), foot.y));
+                a.stamp(from, to, |p| {
+                    let t = (foot.y - p.y) / high;
+                    let d = p.x - foot.x - lean * t * t;
+                    let mut half = wide * (1.0 - t).max(0.0).powf(0.45) * (0.7 + 0.5 * t);
+                    // An ear at the end, with little teeth.
+                    if head && t > 0.80 { half = 0.0046 * (1.0 - ((t - 0.90) / 0.10).powi(2)).max(0.0).sqrt() * (0.65 + 0.35 * ((t * 260.0 + if d > 0.0 { 1.5 } else { 0.0 }).sin())); }
+                    let o = mix(dark, light, smooth(0.0, 0.85, t));
+                    (mix(o, dark, 0.55 * smooth(0.0, half.max(0.0004), d)), smooth(0.0, 0.0010, half - d.abs()))
+                });
+            }
+        }
+        leaf_surface("Dry grass", a, [0.50, 0.42, 0.56], 0.10)
+    })
+}
+fn tuft(m: &mut Maker, sheet: usize, p: Vec3, w: f32, h: f32) {
+    let turn = m.r(0.0, TAU);
+    let (w, h) = (w * m.r(0.85, 1.2), h * m.r(0.75, 1.2));
+    let side = vec3(turn.cos(), 0.0, turn.sin()) * w;
+    // All of it leans a little to the same side, as in a steady wind.
+    let up = vec3(-turn.sin(), 0.0, turn.cos()) * h * m.r(-0.35, 0.35) + vec3(0.16, 1.0, 0.05) * h;
+    let low = quarter(m);
+    m.card(sheet, [p - side, p + side, p + side + up, p - side + up], [vec3(0.12, 1.0, 0.0).normalize(); 4], low, low + 0.5);
+}
+fn grass(m: &mut Maker) {
+    let kind = (m.variant - 1) % 4;
+    let sheet = m.sheet(straw(kind));
+    for i in 0..22 {
+        let p = polar(0.86 * ((i as f32 + 0.5) / 22.0).sqrt(), i as f32 * 2.4 + m.r(-0.3, 0.3)) - Vec3::Y * 0.02;
+        let k = m.r(0.55, 1.0);
+        tuft(m, sheet, p, 0.40 * k.max(0.7), 0.82 * k);
+    }
+    for _ in 0..4 {
+        m.leaf_paint(0x8e6a4a);
+        let foot = polar(m.r(0.0, 0.5), m.r(0.0, TAU));
+        let tip = foot + vec3(m.r(0.02, 0.10), m.r(0.2, 0.4), m.r(-0.05, 0.05));
+        m.blade(foot, tip, 0.008);
+    }
+}
+
+fn tree(m: &mut Maker) {
+    let kind = (m.variant - 1) % 4;
+    let sheet = m.sheet(twigs([GOLD, ORANGE, RED, DRY][kind as usize]));
+    let trunk = m.sheet(bark(0x8a7468, 0.15));
+    let high = m.r(2.0, 2.7);
+    let lean = vec3(m.r(-0.4, 0.4), 0.0, m.r(-0.4, 0.4));
+    let fork = lean + Vec3::Y * high;
+    m.bough(trunk, &[(vec3(0.0, -0.3, 0.0), 0.52), (vec3(0.0, 0.2, 0.0), 0.33), (lean * 0.3 + Vec3::Y * high * 0.55, 0.25), (fork, 0.23)], 11);
+    for (_, a) in ring(6) {
+        let (a, far) = (a + m.r(-0.3, 0.3), m.r(0.7, 1.2));
+        m.bough(trunk, &[(vec3(0.0, 0.45, 0.0), 0.17), (polar(0.45, a) + Vec3::Y * 0.10, 0.11), (polar(far, a) - Vec3::Y * 0.12, 0.03)], 6);
+    }
+    let heart = fork + Vec3::Y * 2.0;
+    let leaves = if kind == 3 { 2 } else { 6 };
+    for (i, a) in ring(9) {
+        let a = a + m.r(-0.35, 0.35);
+        let up = if i % 2 == 0 { m.r(1.1, 1.7) } else { m.r(2.2, 3.4) };
+        let end = fork + polar(if i % 2 == 0 { m.r(2.0, 2.8) } else { m.r(0.7, 1.6) }, a) + Vec3::Y * up;
+        let bend = fork.lerp(end, 0.5) + vec3(m.r(-0.3, 0.3), m.r(0.0, 0.4), m.r(-0.3, 0.3));
+        m.bough(trunk, &[(fork - Vec3::Y * 0.12, 0.15), (bend, 0.095), (end, 0.045)], 7);
+        for k in 0..6 {
+            let from = bend.lerp(end, k as f32 / 5.0);
+            let way = ((from - heart) * 0.5 + vec3(m.r(-1.0, 1.0), m.r(-0.15, 0.9), m.r(-1.0, 1.0))).normalize_or(Vec3::Y);
+            let far = from + way * m.r(0.8, 1.7) + Vec3::Y * 0.1;
+            let sag = Vec3::Y * m.r(-0.06, 0.12);
+            m.bough(trunk, &[(from, 0.040), (from.lerp(far, 0.55) + sag, 0.024), (far, 0.010)], 4);
+            for t in [0.45, 0.75, 1.0] {
+                spray(m, sheet, from.lerp(far, t), way, heart, leaves, 0.86);
+            }
+        }
+    }
+    // Something solid for the shadow from afar, and leaves on the ground.
+    for _ in 0..if kind == 3 { 30 } else { 90 } {
+        let c = m.pick(&[GOLD, ORANGE, RED, DRY][kind as usize][2..]);
+        m.leaf_paint(c);
+        let p = polar(m.r(0.4, 3.2), m.r(0.0, TAU)) + Vec3::Y * 0.02;
+        let (turn, s) = (m.r(0.0, TAU), m.r(0.03, 0.055));
+        let (u, v) = (vec3(turn.cos(), 0.1, turn.sin()) * s, vec3(-turn.sin(), 0.15, turn.cos()) * s * 0.6);
+        m.quad([p - u, p + v, p + u, p - v], [Vec3::Y; 4]);
+    }
+}
+
+fn mesa(m: &mut Maker) {
+    let s = vec3(m.r(0.0, 90.0), m.r(0.0, 90.0), m.r(0.0, 90.0));
+    let high = m.r(22.0, 30.0);
+    let (nu, nv) = (200, 62);
+    // Hard layers stand out as ledges, soft ones are washed out.
+    let layer = |y: f32| noise(vec3(0.0, y * 0.38, 0.0) + s) * 0.72 + noise(vec3(7.0, y * 1.3, 0.0) + s) * 0.28;
+    let point = |i: usize, j: usize| {
+        let a = (i % nu) as f32 / nu as f32 * TAU;
+        let d = polar(1.0, a);
+        let t = j as f32 / nv as f32;
+        let own = high * (0.72 + 0.42 * noise(d * 1.6 + s) + 0.16 * noise(d * 6.0 + s));
+        let y = (t * 1.12).min(1.0) * own;
+        let gully = 1.0 - (noise(d * 7.0 + s + Vec3::Y * y * 0.02) * 2.0 - 1.0).abs();
+        let fine = noise(d * 19.0 + s + Vec3::Y * y * 0.10);
+        let bend = y + 2.0 * noise(d * 2.0 + s);
+        let slope = 1.0 - 0.36 * (y / high).powf(0.8);
+        let mut r = 24.0 * (0.74 + 0.5 * noise(d * 1.3 + s * 2.0)) * slope;
+        r += (layer(bend) - 0.5) * 5.4 - gully.powi(5) * 3.4 + (fine - 0.5) * 1.1;
+        // The scree at its foot, and the way over the top.
+        r += 6.0 * smooth(0.22, 0.0, t);
+        let over = smooth(0.893, 1.0, t);
+        d * r * (1.0 - over) + Vec3::Y * (y - 1.5 + over * 1.2 + if over > 0.0 { noise(d * 4.0 + s) } else { 0.0 })
+    };
+    for j in 0..nv {
+        for i in 0..nu {
+            let q = [point(i, j), point(i + 1, j), point(i + 1, j + 1), point(i, j + 1)];
+            for t in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
+                let n = (t[1] - t[0]).cross(t[2] - t[0]).normalize_or(Vec3::Y);
+                let mid = (t[0] + t[1] + t[2]) / 3.0;
+                let l = layer(mid.y);
+                let k = noise(mid * 0.4 + s) * 0.5 + l * 0.6;
+                let rock = mix(mix(hex(0x625a64), hex(0x8a7470), smooth(0.35, 0.62, k)), hex(0xa4928c), smooth(0.62, 0.85, k));
+                let c = mix(rock, hex(0xb0987c), smooth(0.66, 0.84, n.y + 0.2 * (noise(mid * 0.8 + s) - 0.5)));
+                let c = c * 255.0;
+                m.paint(Stone, (c.x as u32) << 16 | (c.y as u32) << 8 | c.z as u32);
+                m.tri(t, [Vec3::ZERO; 3]);
+            }
+        }
+    }
+}
+
+fn ember(m: &mut Maker) {
+    let splinter = |m: &mut Maker, at: Vec3, long: f32, turn: Quat| {
+        let n = 5;
+        let c = m.pick(&[0xff7a1c, 0xff9a30, 0xffb850]);
+        m.paint(Glowing, c);
+        let p = |i: usize, y: f32, r: f32| at + turn * (polar(r * long, i as f32 / n as f32 * TAU) + Vec3::Y * y * long);
+        for i in 0..n {
+            m.face(&[p(i, 0.12, 0.17), p(i + 1, 0.12, 0.17), p(0, 1.0, 0.0)]);
+            m.face(&[p(i + 1, 0.12, 0.17), p(i, 0.12, 0.17), p(0, -0.55, 0.0)]);
+        }
+    };
+    splinter(m, Vec3::ZERO, 0.19, Quat::from_rotation_z(0.12));
+    for (i, a) in ring(6) {
+        let (y, r, long) = (m.r(-0.10, 0.16), m.r(0.12, 0.19), m.r(0.03, 0.06));
+        let turn = Quat::from_euler(glam::EulerRot::YXZ, a, m.r(-0.6, 0.6), i as f32);
+        splinter(m, polar(r, a) + Vec3::Y * y, long, turn);
+    }
+    m.lamp(Vec3::ZERO, 0xff8a30, 3.0, 3.0);
+}
+
+fn cloth(kind: u32) -> Surface {
+    once(format!("banner {kind}"), || {
+        let (base, sign) = [(0x7c1c22, 0xd8a850), (0xc9bba4, 0x7c1c22), (0x2c3c60, 0xc8ccd8), (0x24202a, 0xb0463a)][kind as usize % 4];
+        let (base, sign) = (hex(base), hex(sign));
+        let mut a = Canvas::new(1024, base);
+        a.change(Vec2::ZERO, Vec2::ONE, |p, o| {
+            let x = (p.x - 0.5).abs();
+            // Torn at the end and at the sides, with holes.
+            let rag = 0.70 + 0.26 * cloud(vec2(p.x * 7.0, 3.0), 5) + 0.05 * cloud(vec2(p.x * 34.0, 1.0), 6) - 0.22 * smooth(0.55, 0.9, cloud(vec2(p.x * 3.0, 9.0), 7));
+            let side = 0.47 - 0.05 * cloud(vec2(p.y * 14.0, 2.0), 8) * smooth(0.2, 0.9, p.y);
+            let hole = cloud(p * vec2(6.0, 8.0), 11) * 0.7 + cloud(p * vec2(24.0, 30.0), 12) * 0.3;
+            let there = smooth(0.0, 0.004, rag - p.y).min(smooth(0.0, 0.004, side - x)).min(smooth(0.0, 0.02, 0.80 - hole * smooth(0.25, 0.6, p.y)));
+            let near = (rag - p.y).min(side - x).min((0.80 - hole * smooth(0.25, 0.6, p.y)) * 0.25);
+            let d = vec2(x * 1.0, (p.y - 0.34) * 1.75).length();
+            let rays = (((p.y - 0.34) * 1.75).atan2(p.x - 0.5) * 6.0).cos();
+            let mark = smooth(0.004, 0.0, (d - 0.20).abs() - 0.012).max(smooth(0.004, 0.0, d - 0.075)).max(smooth(0.004, 0.0, (d - 0.235 - 0.07 * rays.max(0.0).powi(6)).max(0.232 - d)));
+            let edge = smooth(0.004, 0.0, (x - 0.415).abs() - 0.006);
+            let mut c = base * (0.80 + 0.35 * cloud(p * vec2(5.0, 9.0), 1)) * (0.94 + 0.12 * cloud(p * 260.0, 2));
+            c = mix(c, sign * (0.75 + 0.3 * cloud(p * 40.0, 4)), mark.max(edge) * smooth(0.15, 0.4, cloud(p * vec2(20.0, 30.0), 3)));
+            c = mix(c, c * 0.35, smooth(0.030, 0.004, near));
+            *o = [c.x, c.y, c.z, there];
+        });
+        let toon = Toon { shade: [0.46, 0.38, 0.52], edge: 0.02, soft: 0.06, line: [0.02, 0.012, 0.014], line_width: 0.0, rim: 0.2, shine: 0.0, real: 0.7, threads: 700.0, ..Default::default() };
+        let mut fine = Canvas::new(8, vec3(0.5, 0.5, 0.95));
+        fine.change(Vec2::ZERO, Vec2::ONE, |_, p| p[3] = 1.0);
+        Surface { info: Info { about: "Banner".into(), tile: 1.0, normal_strength: 0.0, cutout: true, toon: Some(toon), ..Default::default() }, color: Some(a.picture()), fine: Some(fine.picture()), extra: None }
+    })
+}
+fn banner(m: &mut Maker) {
+    m.paint(Walnut, 0x54403a);
+    m.tube(&[(vec3(0.0, -0.3, 0.0), 0.055), (vec3(0.02, 2.2, 0.03), 0.048), (vec3(0.07, 4.4, 0.05), 0.040)], 9);
+    m.paint(Iron, 0x3c3a40);
+    m.lathe_at(vec3(0.07, 4.38, 0.05), &[(0.0, 0.0), (0.06, 0.0), (0.07, 0.06), (0.035, 0.12), (0.055, 0.20), (0.012, 0.44), (0.0, 0.46)], 10);
+    m.bar(vec3(-0.68, 4.12, 0.10), vec3(0.80, 4.16, 0.10), 0.026, 8);
+    let sheet = m.sheet(cloth((m.variant - 1) % 4));
+    let s = m.r(0.0, 9.0);
+    let (nu, nv) = (12, 22);
+    let p = |i: usize, j: usize| {
+        let (u, t) = (i as f32 / nu as f32, j as f32 / nv as f32);
+        let wave = (u * 8.0 + t * 5.0 + s).sin() * 0.09 * t + (u * 5.0 - t * 7.0 + s).sin() * 0.06 * t + (u * 19.0 + s).sin() * 0.018;
+        vec3(-0.62 + 1.36 * u + 0.05 * t, 4.12 - 2.9 * t + 0.05 * t * t, 0.12 + wave + 0.42 * t * t)
+    };
+    let n = |i: usize, j: usize| (p((i + 1).min(nu), j) - p(i.max(1) - 1, j)).cross(p(i, j.max(1) - 1) - p(i, (j + 1).min(nv))).normalize_or(Vec3::Z);
+    for j in 0..nv {
+        for i in 0..nu {
+            let k = [(i, j + 1), (i + 1, j + 1), (i + 1, j), (i, j)];
+            let uv = |i: usize, j: usize| vec2(i as f32 / nu as f32, j as f32 / nv as f32);
+            m.card(sheet, k.map(|(i, j)| p(i, j)), k.map(|(i, j)| n(i, j)), uv(i, j), uv(i + 1, j + 1));
+        }
+    }
+    for i in 0..5 {
+        let (r, size) = (m.r(0.15, 0.4), m.r(0.14, 0.30));
+        fallen_stone(m, polar(r, i as f32 * 1.4), size);
+    }
+}

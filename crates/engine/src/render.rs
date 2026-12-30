@@ -2258,7 +2258,7 @@ impl Renderer {
         d.sky_ground = sky(e.sky_ground, e.stars);
         d.shading = [e.light_bands.round(), e.texture_detail, e.facets as u32 as f32, e.rim_light];
         d.effects = [e.occlusion, e.bounce, e.reflections, e.shafts];
-        d.weather = [e.wetness, e.rain, if e.snow > 0.0 { e.snow } else { -e.petals }, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
+        d.weather = [e.wetness, e.rain, if e.snow > 0.0 { e.snow } else if e.petals > 0.0 { -e.petals } else if e.embers > 0.0 { -10.0 - e.embers } else { 0.0 }, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
         let closed = self.closed();
         // Stains and moss cost a few percent, so low quality goes without them.
         let weathering = if self.options.quality == Quality::Low { 0.0 } else { self.look.weathering };
@@ -2757,7 +2757,7 @@ impl Renderer {
         }
         pass.set_pipeline(&scene.sky);
         pass.draw(0..3, 0..1);
-        let weather = if self.look.rain + self.look.snow + self.look.petals > 0.0 { RAIN } else { 0 };
+        let weather = if self.look.rain + self.look.snow + self.look.petals + self.look.embers > 0.0 { RAIN } else { 0 };
         if self.look.dust > 0.0 || self.data.misc[2] > 0.0 || weather > 0 {
             pass.set_pipeline(&self.particle_pipelines[(self.needs.upscale != Upscale::Off) as usize]);
             pass.draw(0..4, 0..PARTICLES + weather);

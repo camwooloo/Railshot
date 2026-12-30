@@ -9,7 +9,7 @@ use crate::rig::{Ball, Bone, Clip, Place, RATE, Raw, Share, Spring};
 use crate::surface::{Info, Recipe, Surface, Toon, ToonKind};
 
 pub const BLOCKS: &[Block] = &[
-    Block { name: "anime-heroine", theme: "anime", about: "Detailed anime character, 1.65 m, with hair and clothes that sway, a face that blinks, and animations for standing, walking, running, jumping and waving. Variant 1 has long silver hair, 2 dark blue hair in a ponytail, 3 short copper hair, 4 long black hair. Use as the player's body, or as a person", make: heroine },
+    Block { name: "anime-heroine", theme: "anime", about: "Detailed anime wanderer for dark fantasy, 1.75 m, in ink lines and hard shade: big locks of hair, torn half cape and skirts that sway, plate armour on one arm and the shins, a face that blinks, and animations for standing, walking, running, jumping and waving. Variant 1 has long ash white hair with ember tips, 2 dark blue hair in a ponytail, 3 short copper hair, 4 long black hair. Use as the player's body, or as a person", make: heroine },
 ];
 
 struct Look {
@@ -30,10 +30,10 @@ struct Look {
 }
 
 const LOOKS: [Look; 4] = [
-    Look { hair: 0xb9b6df, tips: 0xe3a9cf, style: 0, skin: 0xfde3d3, eyes: [0x1b3f8f, 0x2f9be0, 0x9ff2ff], lash: 0x3a2a4a, coat: 0xd6d2e2, hem: 0x8fa4dc, trim: 0xe2b04a, lining: 0x3a4a8c, scarf: 0xc8354c, legs: 0x343a5c, boots: 0x5b3a33 },
-    Look { hair: 0x3f5fa8, tips: 0x58b8d8, style: 1, skin: 0xfbdcc8, eyes: [0x7a2f10, 0xe88a26, 0xffe28a], lash: 0x1c2440, coat: 0x2c3558, hem: 0x46558f, trim: 0xd9b25c, lining: 0xb23a48, scarf: 0xf0e6d6, legs: 0xe6e2ea, boots: 0x33302f },
-    Look { hair: 0xd9713c, tips: 0xf2a65a, style: 2, skin: 0xffe0cb, eyes: [0x155a3c, 0x33b56e, 0xc6ffb0], lash: 0x4a2018, coat: 0x4c7a5e, hem: 0x2f5a4c, trim: 0xf0d48a, lining: 0xefe2c4, scarf: 0xf2c14e, legs: 0x4a3a34, boots: 0x7a4a2c },
-    Look { hair: 0x3a3646, tips: 0x7a3a5c, style: 0, skin: 0xf2cfb8, eyes: [0x5a1030, 0xd83a62, 0xffb0c0], lash: 0x17131c, coat: 0x8a2438, hem: 0x5c1830, trim: 0xe8c070, lining: 0x241c2c, scarf: 0x2f2a3a, legs: 0x26222e, boots: 0x1f1c22 },
+    Look { hair: 0xd6cbc4, tips: 0xe0703c, style: 0, skin: 0xfbe2d4, eyes: [0x6e2408, 0xe07a1e, 0xffd27a], lash: 0x2a1c22, coat: 0x34323e, hem: 0xded5c8, trim: 0xb98d50, lining: 0x4a1a22, scarf: 0xa3262c, legs: 0x2c2a34, boots: 0x3a2c2a },
+    Look { hair: 0x34497e, tips: 0x5e9cc4, style: 1, skin: 0xf8dccb, eyes: [0x1b3f6f, 0x3f9bd0, 0xb0efff], lash: 0x141a2e, coat: 0x2c3448, hem: 0x8d9ab8, trim: 0xa8a6b0, lining: 0x1e2438, scarf: 0x2f4a86, legs: 0x262a36, boots: 0x2e2a30 },
+    Look { hair: 0xb4532e, tips: 0xe09a56, style: 2, skin: 0xfbdcc8, eyes: [0x1c4a34, 0x4a9a66, 0xc6f0b0], lash: 0x35160f, coat: 0x40352e, hem: 0xb8a582, trim: 0xb98d50, lining: 0x2e2620, scarf: 0x3f5a44, legs: 0x342c2a, boots: 0x4a3324 },
+    Look { hair: 0x2c2833, tips: 0x6a2a48, style: 0, skin: 0xf2d3c2, eyes: [0x4a0f2a, 0xc23a5c, 0xffb0c0], lash: 0x120e16, coat: 0x26222c, hem: 0x7a2030, trim: 0xb8b0b8, lining: 0x18141c, scarf: 0x3a3244, legs: 0x201c26, boots: 0x1f1c22 },
 ];
 
 // Surfaces, in the order in which they are drawn.
@@ -47,8 +47,9 @@ const SCARF: usize = 6;
 const LEGS: usize = 7;
 const BOOTS: usize = 8;
 const GOLD: usize = 9;
-const PETAL: usize = 10;
-const COUNT: usize = 11;
+const STEEL: usize = 10;
+const GEM: usize = 11;
+const COUNT: usize = 12;
 
 const CHIN: f32 = 1.40;
 const HEAD: f32 = 0.24;
@@ -74,7 +75,7 @@ struct Doll {
 
 impl Doll {
     fn new() -> Self {
-        let names = ["Face", "Skin", "Neck", "Hair", "Coat", "Lining", "Scarf", "Trousers", "Boots", "Gold", "Petals"];
+        let names = ["Face", "Skin", "Neck", "Hair", "Coat", "Lining", "Scarf", "Trousers", "Boots", "Gold", "Steel", "Gem"];
         let pieces = (0..COUNT).map(|i| Piece { name: names[i].into(), material: i, ..Default::default() }).collect();
         Self { pieces, bones: vec![], springs: vec![] }
     }
@@ -199,7 +200,7 @@ impl Doll {
     }
     /// A round cord through points.
     fn cord(&mut self, surface: usize, points: &[Vec3], radius: f32, who: impl Fn(Vec3) -> Weights) {
-        let steps = points.len() * 5;
+        let steps = points.len() * if points.len() > 12 { 1 } else { 4 };
         let mut side = Vec3::ZERO;
         let frames: Vec<(Vec3, Vec3, Vec3)> = (0..=steps).map(|j| {
             let t = j as f32 / steps as f32;
@@ -231,7 +232,9 @@ fn heroine(m: &mut Maker) {
     head(&mut d);
     let fringe = hair(&mut d, look);
     clothes(&mut d);
+    armour(&mut d);
     let surfaces = paint_all(look, &d, fringe);
+    stretch(&mut d);
     let raw = Raw {
         rest: d.bones.iter().map(|(_, parent, at)| Place::new(*at - parent.map_or(Vec3::ZERO, |p| d.place(p)), Quat::IDENTITY, Vec3::ONE)).collect(),
         joints: d.bones.iter().enumerate().map(|(i, b)| (i as u16, Mat4::from_translation(-b.2))).collect(),
@@ -284,7 +287,7 @@ fn arm(s: f32, far: f32) -> Vec3 {
 fn balls(d: &Doll) -> Vec<Ball> {
     let b = |name: &str, at: Vec3, radius: f32| Ball { bone: d.find(name), at: at.to_array(), radius };
     let mut all = vec![
-        b("Head", SKULL - d.place(d.find("Head")), 0.098),
+        b("Head", vec3(0.0, 0.112, -0.006), 0.092),
         b("Chest", vec3(0.0, 0.10, 0.0), 0.105), b("Chest", vec3(0.075, 0.12, -0.005), 0.085), b("Chest", vec3(-0.075, 0.12, -0.005), 0.085),
         b("Chest", vec3(0.0, 0.0, 0.0), 0.10), b("Spine", vec3(0.0, 0.0, 0.0), 0.10), b("Hips", vec3(0.0, 0.0, -0.01), 0.125),
     ];
@@ -305,7 +308,7 @@ fn balls(d: &Doll) -> Vec<Ball> {
 /// Shape of the head, by height from the chin: half width, front, back, and how square it is.
 fn head_ring(h: f32) -> [f32; 4] {
     [
-        curve(&[(0.0, 0.0), (0.012, 0.0105), (0.04, 0.0212), (0.10, 0.0362), (0.18, 0.0540), (0.28, 0.0700), (0.40, 0.0785), (0.55, 0.0825), (0.70, 0.0825), (0.82, 0.073), (0.92, 0.050), (0.975, 0.027), (1.0, 0.0)], h),
+        curve(&[(0.0, 0.0), (0.012, 0.0085), (0.04, 0.0180), (0.10, 0.0325), (0.18, 0.0490), (0.28, 0.0655), (0.40, 0.0765), (0.55, 0.0825), (0.70, 0.0825), (0.82, 0.073), (0.92, 0.050), (0.975, 0.027), (1.0, 0.0)], h),
         curve(&[(0.0, 0.058), (0.012, 0.0665), (0.05, 0.0715), (0.10, 0.0705), (0.145, 0.0700), (0.175, 0.0735), (0.21, 0.0745), (0.27, 0.0785), (0.34, 0.0785), (0.41, 0.0770), (0.50, 0.0815), (0.60, 0.0860), (0.70, 0.0855), (0.80, 0.0765), (0.90, 0.0550), (0.97, 0.026), (1.0, -0.012)], h),
         curve(&[(0.0, 0.050), (0.012, 0.030), (0.05, 0.006), (0.12, -0.026), (0.20, -0.056), (0.30, -0.085), (0.45, -0.108), (0.60, -0.113), (0.75, -0.104), (0.88, -0.076), (0.97, -0.040), (1.0, -0.012)], h),
         curve(&[(0.0, 2.0), (0.10, 1.85), (0.30, 2.05), (0.5, 2.2), (1.0, 2.0)], h),
@@ -315,7 +318,7 @@ fn head_ring(h: f32) -> [f32; 4] {
 /// A point of the head: `a` goes around it from the front, `h` up from the chin.
 /// The lower face is shorter than on a real person: heights above the chin as drawn, turned into those on the head, and back.
 const EYES_AT: f32 = 0.1008;
-const SHORT: f32 = 0.83;
+const SHORT: f32 = 0.93;
 fn shorter(y: f32) -> f32 {
     if y < EYES_AT { EYES_AT - (EYES_AT - y) * SHORT } else { y }
 }
@@ -347,7 +350,7 @@ const FACE_WIDE: f32 = 0.17;
 const FACE_LOW: f32 = CHIN - 0.008;
 
 fn head(d: &mut Doll) {
-    let (nu, nv) = (96, 76);
+    let (nu, nv) = (88, 66);
     let bone = d.find("Head");
     // More points at the front, where the nose is.
     let angle = |i: usize| { let u = i as f32 / nu as f32 * TAU; PI + u + 0.5 * u.sin() };
@@ -474,7 +477,8 @@ fn lock(d: &mut Doll, l: &Lock, who: &dyn Fn(Vec3) -> Weights) {
         let side = way.cross(o).normalize_or(Vec3::X);
         p += side * (t * 7.0 + l.seed as f32).sin() * l.twist * t * t;
         let up = side.cross(way);
-        let w = smooth(-0.12, l.root, t) * (1.0 - smooth(0.45, 1.25, t)).max(0.0) * if t > 0.72 { ((1.0 - t) / 0.28).powf(0.75) } else { 1.0 };
+        // A long blade: widest before its middle, then ever narrower to a sharp tip.
+        let w = smooth(-0.12, l.root, t) * (1.0 - t.powf(2.1)).max(0.0).powf(0.85) * (1.0 + 0.10 * (t * 9.0 + l.seed as f32).sin());
         (p, side, up, l.wide * 0.5 * w, l.thick * w.sqrt().min(1.0) * if t > 0.9 { (1.0 - t) / 0.1 } else { 1.0 })
     }).collect();
     let sides = l.sides;
@@ -483,11 +487,11 @@ fn lock(d: &mut Doll, l: &Lock, who: &dyn Fn(Vec3) -> Weights) {
         let u = i as f32 / sides as f32;
         let (s, c) = (u * TAU).sin_cos();
         // Rounded above with a hint of a ridge, flatter below.
-        let high = if c > 0.0 { c * (0.75 + 0.25 * c) } else { c * 0.45 };
+        let high = if c > 0.0 { c * (0.62 + 0.38 * c * c) } else { c * 0.35 };
         Knot { at: p - side * s * w + up * high * h, uv: vec2(u0 + u * du * 2.0, j as f32 / n as f32), who: who(p) }
     }, |n, p| {
         // Half the shape of the whole head, so that light falls on it as on one mass and not on noodles.
-        n.lerp(out(p), 0.66)
+        n.lerp(out(p), 0.28)
     });
 }
 
@@ -506,7 +510,6 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
         let up = 90.0 - (90.0 - low) * (j as f32 / 22.0);
         Knot { at: scalp(turn, up, 0.003 - 0.006 * (j as f32 / 22.0).powi(4)), uv: vec2(i as f32 / 48.0 * 3.0, j as f32 / 22.0 * 0.55), who: vec![(bone, 1.0)] }
     }, |n, _| n);
-
     // Its inside, which shows beside the neck.
     d.net(HAIR, 32, 12, true, |i, j| {
         let turn = 180.0 - i as f32 / 32.0 * 360.0;
@@ -515,202 +518,125 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
         Knot { at: scalp(turn, up, -0.004 * (j as f32 / 12.0)), uv: vec2(i as f32 / 32.0 * 2.0, 0.05), who: vec![(bone, 1.0)] }
     }, |n, _| n);
 
-    // Bones for what hangs down.
-    let mut tresses: Vec<Tress> = vec![];
-    let add = |tresses: &mut Vec<Tress>, d: &mut Doll, name: &str, points: Vec<Vec3>, how: [f32; 5]| {
-        let bones = d.chain(name, bone, &points, how);
-        tresses.push(Tress { bones, points });
+    // Every large lock that hangs down has bones of its own, so it swings as one shape.
+    let hung = |d: &mut Doll, name: String, path: Vec<Vec3>, from: usize, how: [f32; 5], l: [f32; 4], seed: i32| {
+        let joints: Vec<Vec3> = path[from..].iter().step_by(2).copied().chain((path.len() - from).is_multiple_of(2).then(|| path[path.len() - 1])).collect();
+        let bones = d.chain(&name, bone, &joints, how);
+        let tress = Tress { bones, points: joints };
+        let who = move |p: Vec3| -> Weights {
+            let (_, mut w) = tress.at(p);
+            let sum: f32 = w.iter().map(|w| w.1).sum();
+            w.push((bone, (1.0 - sum).max(0.0)));
+            w
+        };
+        let [wide, thick, root, twist] = l;
+        lock(d, &Lock { path: &path, wide, thick, root, twist, seed, rows: 28, sides: 10 }, &who);
     };
-    let hang = |turn: f32, end: f32, count: usize, flare: f32| -> Vec<Vec3> {
-        let top = scalp(turn, -8.0, 0.012);
-        (0..=count).map(|i| {
-            let t = i as f32 / count as f32;
-            let y = top.y + (end - top.y) * t;
-            let spread = 1.0 + flare * t;
-            vec3(top.x * spread, y, top.z * spread - 0.035 * (t * PI).sin() * 0.4)
-        }).collect()
-    };
-    let length = if short { 1.36 } else { 0.98 };
-    if !tail {
-        for turn in [-172.0, -144.0, -114.0, 114.0, 144.0, 172.0f32] {
-            add(&mut tresses, d, &format!("HairBack{}_", if turn < 0.0 { 'R' } else { 'L' }.to_string() + &(turn.abs() as i32).to_string()),
-                hang(turn, length + 0.04 * luck(turn as i32), if short { 2 } else { 5 }, 0.25), [70.0, 5.0, 1.2, 1.1, 0.02]);
-        }
-    }
-    let knot = vec3(0.0, 1.605, -0.135);
-    let tail_path = [knot, knot + vec3(0.0, 0.028, -0.055), knot + vec3(0.0, -0.03, -0.125), knot + vec3(0.0, -0.15, -0.155), knot + vec3(0.0, -0.29, -0.150), knot + vec3(0.0, -0.43, -0.125), knot + vec3(0.0, -0.56, -0.115)];
-    if tail {
-        add(&mut tresses, d, "HairTail", tail_path[1..].to_vec(), [55.0, 4.5, 1.5, 1.2, 0.03]);
-    }
-    let side_low = if short { 1.42 } else { 1.22 };
-    for s in [-1.0, 1.0f32] {
-        let p = scalp(s * 66.0, 4.0, 0.010);
-        let points: Vec<Vec3> = (0..=3).map(|i| { let t = i as f32 / 3.0; vec3(p.x + s * 0.012 * (t * 3.0).sin(), p.y + (side_low - p.y) * t, p.z + 0.018 * t) }).collect();
-        add(&mut tresses, d, if s < 0.0 { "HairSideR" } else { "HairSideL" }, points, [80.0, 5.0, 1.2, 0.9, 0.012]);
-    }
-    let fringe_bones = tresses.len();
-    for (name, turn) in [("HairFrontR", -34.0), ("HairFront", 0.0), ("HairFrontL", 34.0)] {
-        add(&mut tresses, d, name, vec![scalp(turn, 40.0, 0.012), scalp(turn, 16.0, 0.018), scalp(turn, -2.0, 0.020)], [170.0, 9.0, 0.6, 0.7, 0.008]);
-    }
-    let (hanging, front) = tresses.split_at(fringe_bones);
-    let carried = |set: &'static str| {
-        let all: Vec<&Tress> = if set == "front" { front.iter().collect() } else { hanging.iter().collect() };
-        move |p: Vec3| -> Weights {
-            let mut near: Vec<(f32, Weights)> = all.iter().map(|t| t.at(p)).collect();
-            near.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let [a, b] = [&near[0], &near[1.min(near.len() - 1)]];
-            let k = b.0 / (a.0 + b.0 + 1e-5);
-            let mut all: Weights = vec![];
-            for (share, set) in [(k, &a.1), (1.0 - k, &b.1)] {
-                for (bone, w) in set {
-                    all.push((*bone, w * share));
-                }
-            }
-            let sum: f32 = all.iter().map(|w| w.1).sum();
-            all.push((bone, (1.0 - sum).max(0.0)));
-            // The smallest share is dropped, so the head comes first where it matters.
-            all
-        }
-    };
-
-    let fall = |turn: f32, end: f32, out: f32, lean: f32, seed: i32| -> Vec<Vec3> {
-        // From the crown over the head, then straight down with a slow wave.
+    let loose = [38.0, 3.4, 1.2, 2.2, 0.022];
+    // From the crown over the head, then down in a long S that ends in a flick.
+    let fall = |turn: f32, end: f32, out: f32, sway: f32, flick: f32| -> Vec<Vec3> {
         let start = CROWN + vec3(turn.to_radians().sin() * 0.02, 0.0, turn.to_radians().cos() * 0.02);
-        let mut p = vec![start, scalp(turn, 62.0, out), scalp(turn, 34.0, out + 0.002), scalp(turn, 6.0, out + 0.003)];
-        let edge = scalp(turn + lean * 0.2, -14.0, out + 0.003);
-        p.push(edge);
-        let steps = ((edge.y - end) / 0.075).ceil().max(1.0) as i32;
+        let edge = scalp(turn, -16.0, out);
+        let mut p = vec![start, scalp(turn, 60.0, out + 0.004), scalp(turn, 28.0, out + 0.004), scalp(turn, 4.0, out + 0.002), edge];
+        let steps = (((edge.y - end) / 0.085).ceil() as usize).max(2);
+        let d = vec3(turn.to_radians().sin(), 0.0, turn.to_radians().cos());
+        let side = vec3(d.z, 0.0, -d.x);
         for i in 1..=steps {
             let t = i as f32 / steps as f32;
-            let y = edge.y + (end - edge.y) * t;
-            let neck = (-((y - 1.37) / 0.06).powi(2)).exp() * 0.012;
-            let r = 1.0 + 0.30 * t + 0.10 * (t * 5.0 + luck(seed) * 6.0).sin() * t;
-            let a = (turn + lean * t).to_radians();
-            let flat = vec2(edge.x, edge.z).length();
-            // It lies on the back, which is flatter than the head.
-            p.push(vec3(a.sin() * flat * r * (1.0 + 0.15 * t), y, a.cos() * (flat * r - neck) * (1.0 + 0.02 * t) - 0.008 * t));
+            let wave = (t * PI * 1.7).sin() * sway;
+            let away = 0.030 * (t * PI * 0.9).sin() + flick * t.powi(3) + 0.045 * t;
+            let y = edge.y + (end - edge.y) * t + flick * 0.45 * smooth(0.75, 1.0, t);
+            p.push(vec3(edge.x, y, edge.z) + d * away + side * wave);
         }
         p
     };
-    let mut seed = 10;
-    let mut next = || { seed += 1; seed };
 
-    // The long mass at the back, in layers.
+    let mut seed = 40;
+    let mut next = || { seed += 1; seed };
     if !tail {
-        for (layer, count) in [(0, 17), (1, 19), (2, 15)] {
+        // The mane: a layer of long locks below, a shorter one above it.
+        let low = if short { 1.33 } else { 0.86 };
+        for (layer, count, wide) in [(0, 9, 0.088), (1, 8, 0.080), (2, 7, 0.070)] {
             for i in 0..count {
                 let s = next();
-                let turn = 84.0 + (i as f32 + 0.5 + (luck(s) - 0.5) * 0.7) / count as f32 * 192.0;
-                let end = length + 0.02 + 0.11 * luck(s + 900) + layer as f32 * if short { 0.02 } else { 0.10 };
-                let path = fall(turn, end, 0.004 + layer as f32 * 0.006, (luck(s + 50) - 0.5) * 16.0, s);
-                lock(d, &Lock { path: &path, wide: 0.046 + 0.018 * luck(s + 7), thick: 0.0095, root: 0.16, twist: 0.018, seed: s, rows: if short { 16 } else { 26 }, sides: 8 }, &carried("hanging"));
+                let turn = 88.0 + (i as f32 + 0.5 + (luck(s) - 0.5) * 0.5) / count as f32 * 184.0;
+                let k = if short { 0.35 } else { 1.0 };
+                let end = low + k * (0.24 * luck(s + 31) + layer as f32 * 0.17);
+                let sway = (luck(s + 5) - 0.5) * 0.11 * k + if turn < 180.0 { 0.015 } else { -0.015 };
+                let path = fall(turn, end, 0.004 + layer as f32 * 0.011, sway, k * (0.03 + 0.09 * luck(s + 6)) + if short { 0.03 } else { 0.0 });
+                hung(d, format!("HairBack{layer}{i}_"), path, 4, loose, [wide * (0.85 + 0.35 * luck(s + 7)), 0.020, 0.30, 0.0], s);
             }
         }
     } else {
-        // Combed back to the knot.
-        for i in 0..30 {
+        let knot = vec3(0.0, 1.605, -0.135);
+        for i in 0..22 {
             let s = next();
-            let turn = 62.0 + (i as f32 + 0.5) / 30.0 * 236.0;
+            let turn = 62.0 + (i as f32 + 0.5) / 22.0 * 236.0;
             let side = turn.to_radians().sin();
             let low = if turn.to_radians().cos() < -0.2 { -40.0 } else { -12.0 + 10.0 * luck(s) };
-            let path = [scalp(turn, low, 0.001), scalp(turn + side * 14.0, low * 0.4 + 12.0, 0.006), scalp(180.0 - side * 32.0, 34.0, 0.008), knot + vec3(side * 0.014, 0.0, 0.012)];
-            lock(d, &Lock { path: &path, wide: 0.040, thick: 0.007, root: 0.1, twist: 0.0, seed: s, rows: 14, sides: 8 }, &whole);
+            let path = [scalp(turn, low, 0.001), scalp(turn + side * 14.0, low * 0.4 + 12.0, 0.008), scalp(180.0 - side * 32.0, 34.0, 0.010), knot + vec3(side * 0.014, 0.0, 0.012)];
+            lock(d, &Lock { path: &path, wide: 0.054, thick: 0.010, root: 0.1, twist: 0.0, seed: s, rows: 14, sides: 10 }, &whole);
         }
-        for i in 0..34 {
+        for i in 0..11 {
             let s = next();
             let a = i as f32 * 2.4;
-            let r = 0.030 * ((i as f32 + 0.5) / 34.0).sqrt();
-            let end = 0.72 + 0.28 * luck(s + 4);
-            let path: Vec<Vec3> = (0..=9).map(|k| {
-                let t = k as f32 / 9.0;
-                let swell = (t * PI * 0.9).sin() * 1.5 + 0.25;
-                through(&tail_path, t * end) + vec3(a.sin() * r * swell, a.cos() * r * 0.4, a.cos() * r * swell)
+            let r = 0.055 * ((i as f32 + 0.5) / 11.0).sqrt();
+            let end = 0.66 + 0.34 * luck(s + 4);
+            let path: Vec<Vec3> = (0..=8).map(|k| {
+                let t = k as f32 / 8.0;
+                let c = through(&[knot, knot + vec3(0.0, 0.036, -0.060), knot + vec3(0.0, -0.02, -0.150), knot + vec3(0.0, -0.17, -0.190), knot + vec3(0.0, -0.36, -0.160), knot + vec3(0.0, -0.55, -0.150), knot + vec3(0.0, -0.78, -0.220)], t * end);
+                let swell = 0.15 + 1.25 * (t * PI * 0.62).sin();
+                c + vec3(a.sin() * r * swell * 1.35 + 0.05 * (t * 4.5 + a).sin() * t, 0.0, a.cos() * r * swell)
             }).collect();
-            lock(d, &Lock { path: &path, wide: 0.036, thick: 0.009, root: 0.12, twist: 0.022, seed: s, rows: 24, sides: 8 }, &carried("hanging"));
+            hung(d, format!("HairTail{i}_"), path, 2, loose, [0.066 + 0.020 * luck(s), 0.020, 0.25, 0.0], s);
         }
-        for k in 0..2 {
-            let y = k as f32 * 0.011;
-            let ring: Vec<Vec3> = (0..=10).map(|i| { let a = i as f32 / 10.0 * TAU; knot + vec3(a.sin() * 0.023, a.cos() * 0.020 + y, -0.006 - y * 0.8) }).collect();
-            d.cord(SCARF, &ring, 0.0065, whole);
-        }
+        let ring: Vec<Vec3> = (0..=10).map(|i| { let a = i as f32 / 10.0 * TAU; knot + vec3(a.sin() * 0.026, a.cos() * 0.023, -0.006) }).collect();
+        d.cord(GOLD, &ring, 0.0065, whole);
     }
-    // Over the top and down to the ears.
-    if !tail {
-        for i in 0..20 {
-            let s = next();
-            let turn = 58.0 + (i as f32 + 0.5 + (luck(s) - 0.5) * 0.6) / 20.0 * 244.0;
-            let end = 1.46 - 0.10 * luck(s + 3);
-            lock(d, &Lock { path: &fall(turn, end, 0.021, (luck(s + 9) - 0.5) * 14.0, s), wide: 0.050, thick: 0.009, root: 0.2, twist: 0.012, seed: s, rows: 18, sides: 8 }, &carried("hanging"));
-        }
-    }
-    // Beside the face, in front of the ears.
+    // Over the ears, and long ones beside the face.
+    let side_low = if short { 1.40 } else { 1.13 };
     for s in [-1.0, 1.0f32] {
-        for (k, turn, end, wide) in [(0, 50.0, side_low + 0.02, 0.024), (1, 60.0, side_low - 0.03, 0.032), (2, 71.0, side_low + 0.05, 0.034), (3, 82.0, side_low + 0.09, 0.036), (4, 55.0, side_low + 0.13, 0.017)] {
+        for (k, turn, end, wide, flick) in [(0, 97.0, 1.36, 0.066, 0.055), (1, 78.0, side_low + 0.05, 0.052, 0.045), (2, 68.0, side_low - 0.02 * s, 0.036, 0.045), (3, 60.0, 1.375, 0.022, 0.020)] {
+            if tail && k == 0 { continue; }
             let seed = next();
-            let p = scalp(s * turn, -6.0, 0.010);
-            let start = CROWN + vec3(s * 0.012, 0.0, 0.034);
-            let mut path = vec![start, scalp(s * (turn - 12.0), 58.0, 0.016), scalp(s * (turn - 2.0), 28.0, 0.017), p];
-            for i in 1..=4 {
-                let t = i as f32 / 4.0;
-                path.push(vec3(p.x * (1.0 - 0.10 * t) + s * 0.010 * (t * 4.0 + k as f32).sin(), p.y + (end - p.y) * t, p.z + 0.020 * t - 0.010 * (t * PI).sin()));
+            let p = scalp(s * turn, -4.0, 0.013);
+            let top = CROWN + vec3(s * 0.012, 0.0, 0.034);
+            let mut path = vec![top, scalp(s * (turn - 10.0), 58.0, 0.020), scalp(s * (turn - 2.0), 26.0, 0.022), p];
+            for i in 1..=5 {
+                let t = i as f32 / 5.0;
+                let out = 0.022 * (t * PI * 1.6).sin() + flick * t.powi(3) + 0.012 * t;
+                path.push(vec3(p.x + s * out, p.y + (end - p.y) * t, p.z + 0.024 * (t * PI * 1.3).sin() + 0.012 * t));
             }
-            lock(d, &Lock { path: &path, wide, thick: 0.008, root: 0.2, twist: 0.010, seed, rows: 24, sides: 8 }, &carried("hanging"));
+            hung(d, format!("HairSide{}{k}_", if s < 0.0 { 'R' } else { 'L' }), path, 3, [70.0, 5.0, 1.2, 1.0, 0.012], [wide, 0.013, 0.28, 0.0], seed);
         }
     }
-    // The fringe, parted a little to her right.
+    // The fringe: a few large blades, parted to her right, that sweep over the brow.
     let from = d.pieces[HAIR].indices.len();
-    let locks: [(f32, f32, f32, f32); 15] = [
-        // From where, to where (degrees), down to (degrees), width.
-        (-46.0, -58.0, -16.0, 0.026), (-38.0, -47.0, -9.0, 0.030), (-30.0, -37.0, 0.0, 0.030), (-22.0, -27.0, 4.0, 0.030), (-15.0, -16.0, 1.0, 0.026),
-        (-9.0, -5.0, 6.0, 0.024), (-6.0, 5.0, -1.0, 0.026), (-3.0, 14.0, 5.0, 0.030), (4.0, 23.0, 1.0, 0.030), (12.0, 32.0, 4.0, 0.030), (22.0, 41.0, -3.0, 0.030),
-        (32.0, 50.0, -10.0, 0.028), (42.0, 59.0, -18.0, 0.024), (-26.0, -21.0, 9.0, 0.022), (16.0, 28.0, 10.0, 0.022),
+    let locks: [(f32, f32, f32, f32, f32); 11] = [
+        // From where, to where (degrees), down to (degrees), width, how high above the others.
+        (-40.0, -57.0, -20.0, 0.040, 0.0), (-27.0, -41.0, -5.0, 0.046, 0.003), (-15.0, -25.0, 3.0, 0.042, 0.0), (-9.0, -9.0, -2.0, 0.036, 0.004), (-4.0, 8.0, 5.0, 0.040, 0.0),
+        (3.0, 24.0, -1.0, 0.048, 0.004), (14.0, 39.0, 2.0, 0.046, 0.0), (27.0, 53.0, -14.0, 0.046, 0.003), (-20.0, -33.0, -12.0, 0.017, 0.008), (0.0, 1.0, -9.0, 0.013, 0.008), (9.0, 32.0, -11.0, 0.016, 0.009),
     ];
-    for (i, (a, b, low, wide)) in locks.into_iter().enumerate() {
+    for (a, b, low, wide, high) in locks {
         let s = next();
-        let high = if i >= 13 { 0.006 } else { 0.0 };
         let start = CROWN + vec3(a * 0.0006 - 0.01, 0.0, 0.03);
-        let path = [start, scalp(a * 0.8, 64.0, 0.017 + high), scalp(a, 44.0, 0.022 + high), scalp(a + (b - a) * 0.5, 24.0, 0.024 + high), scalp(b, low + 4.0, 0.018 + high), scalp(b + (b - a) * 0.25, low - 7.0, 0.012 + high)];
-        lock(d, &Lock { path: &path, wide: wide * 1.12, thick: 0.0075, root: 0.25, twist: 0.004, seed: s, rows: 20, sides: 8 }, &carried("front"));
+        let path = [start, scalp(a * 0.8, 64.0, 0.021 + high), scalp(a, 44.0, 0.029 + high), scalp(a + (b - a) * 0.5, 23.0, 0.030 + high), scalp(b, low + 5.0, 0.021 + high), scalp(b + (b - a) * 0.35, low - 7.0, 0.015 + high)];
+        let bend = scalp(b, 18.0, 0.02);
+        let tip = scalp(b, low - 7.0, 0.015);
+        let own = d.chain(&format!("HairFront{s}_"), bone, &[bend, tip], [170.0, 9.0, 0.6, 0.7, 0.008])[0];
+        lock(d, &Lock { path: &path, wide, thick: 0.0125, root: 0.32, twist: 0.0, seed: s, rows: 22, sides: 12 }, &move |p| { let w = smooth(bend.y + 0.02, tip.y, p.y) * 0.8; vec![(own, w), (bone, 1.0 - w)] });
     }
     let to = d.pieces[HAIR].indices.len();
-    // Single strands that have come loose.
-    for i in 0..58 {
+    // Tufts that break the outline, and one that stands up.
+    for (turn, up, long, wide) in [(-120.0, 40.0, 0.075, 0.026), (128.0, 34.0, 0.085, 0.028), (-150.0, 12.0, 0.080, 0.028), (160.0, 18.0, 0.085, 0.030), (100.0, 4.0, 0.070, 0.024), (-98.0, 8.0, 0.070, 0.024)] {
         let s = next();
-        let turn = i as f32 / 58.0 * 360.0 + 9.0 * luck(s);
-        let ahead = turn.to_radians().cos();
-        if ahead > 0.55 {
-            let b = if turn > 180.0 { turn - 360.0 } else { turn };
-            let low = 8.0 - 22.0 * luck(s + 2);
-            let path = [scalp(b * 0.5, 66.0, 0.020), scalp(b * 0.8, 40.0, 0.028), scalp(b, 18.0, 0.030), scalp(b * 1.15 + 6.0 * (luck(s + 5) - 0.5), low, 0.021)];
-            lock(d, &Lock { path: &path, wide: 0.0032, thick: 0.0012, root: 0.2, twist: 0.006, seed: s, rows: 14, sides: 4 }, &carried("front"));
-        } else if !tail {
-            let end = if short { 1.40 } else { 1.05 } + 0.3 * luck(s + 1) * if short { 0.2 } else { 1.0 };
-            lock(d, &Lock { path: &fall(turn, end, 0.027, 20.0 * (luck(s + 3) - 0.5), s), wide: 0.0042, thick: 0.0016, root: 0.2, twist: 0.03, seed: s, rows: 20, sides: 4 }, &carried("hanging"));
-        }
+        let out = (scalp(turn, up, 0.0) - SKULL).normalize();
+        let path = [scalp(turn * 0.95, up + 30.0, 0.018), scalp(turn, up + 12.0, 0.026), scalp(turn, up - 8.0, 0.030) + out * long * 0.25, scalp(turn, up - 22.0, 0.030) + out * long * 0.7 - Vec3::Y * 0.005];
+        lock(d, &Lock { path: &path, wide, thick: 0.010, root: 0.3, twist: 0.0, seed: s, rows: 14, sides: 8 }, &whole);
     }
-    // Two that stand up.
-    for (seed, reach) in [(5, 1.0), (6, 0.66)] {
-        let c = CROWN + vec3(0.0, 0.004, 0.012);
-        let path = [c, c + vec3(0.006, 0.030, 0.006) * reach, c + vec3(0.030, 0.046, 0.018) * reach, c + vec3(0.062, 0.030, 0.026) * reach, c + vec3(0.075, 0.010, 0.030) * reach];
-        lock(d, &Lock { path: &path, wide: 0.011 * reach, thick: 0.004, root: 0.3, twist: 0.0, seed, rows: 14, sides: 6 }, &whole);
-    }
-    // A flower with a ribbon above her left ear.
-    let at = scalp(62.0, 22.0, 0.037);
-    let look_out = Quat::from_rotation_arc(Vec3::Y, (at - SKULL).normalize());
-    for ring in 0..2 {
-        for i in 0..5 {
-            let a = (i as f32 + ring as f32 * 0.5) / 5.0 * TAU;
-            let (reach, lift) = if ring == 0 { (0.021, 0.0) } else { (0.013, 0.004) };
-            d.net(PETAL, 8, 6, true, |i, j| {
-                let (b, h) = (i as f32 / 8.0 * TAU, j as f32 / 6.0 * PI);
-                let p = vec3(b.sin() * h.sin() * 0.55, h.cos() * 0.13, b.cos() * h.sin() * 0.62 + 0.55);
-                let cup = p.z * p.z * 0.30;
-                let p = Quat::from_rotation_y(a) * (vec3(p.x, p.y + cup, p.z) * reach);
-                Knot { at: at + look_out * (p + Vec3::Y * lift), uv: vec2(0.5, (p.length() / 0.026).min(1.0)), who: vec![(bone, 1.0)] }
-            }, |n, _| n);
-        }
-    }
-    d.bead(GOLD, at + look_out * vec3(0.0, 0.007, 0.0), Vec3::splat(0.0052), Quat::IDENTITY, bone);
+    let c = CROWN + vec3(0.0, 0.004, 0.012);
+    let path = [c, c + vec3(-0.006, 0.032, 0.004), c + vec3(0.012, 0.056, 0.012), c + vec3(0.046, 0.050, 0.020), c + vec3(0.064, 0.030, 0.024)];
+    lock(d, &Lock { path: &path, wide: 0.014, thick: 0.005, root: 0.3, twist: 0.0, seed: 5, rows: 14, sides: 6 }, &whole);
     from..to
 }
 
@@ -778,12 +704,14 @@ fn clothes(d: &mut Doll) {
             0.055 * elbow * ((t * 78.0) + (u * TAU + 1.0).sin() * 2.2).sin() + 0.022 * smooth(0.15, 0.3, t) * (u * TAU * 5.0 + t * 7.0).sin()
         });
         d.move_picture(COAT, from, |uv| vec2(uv.x, 0.25 + uv.y * 0.249));
-        // Turned-back cuff with a gold edge.
+        // Turned-back cuff with a gold edge. The other arm wears plates.
+        if s > 0.0 {
         d.limb(LINING, &[w(0.458, 0.030, 0.032, &[(lower, 1.0)]), w(0.460, 0.049, 0.051, &[(lower, 1.0)]), w(0.440, 0.050, 0.052, &[(lower, 1.0)]), w(0.405, 0.049, 0.051, &[(lower, 1.0)]), w(0.388, 0.052, 0.054, &[(lower, 1.0)]), w(0.386, 0.040, 0.042, &[(lower, 1.0)])], 28, Vec3::X, |_, _| 0.0);
         for (far, x) in [(0.390, 0.0530), (0.456, 0.0505)] {
             let x_way = (Vec3::X - ARM * vec3(s, 1.0, 1.0) * s * ARM.x).normalize();
             let ring: Vec<Vec3> = (0..=16).map(|i| { let q = i as f32 / 16.0 * TAU; a(far) + x_way * q.sin() * x + Vec3::Z * q.cos() * (x + 0.002) }).collect();
             d.cord(GOLD, &ring, 0.0019, move |_| vec![(lower, 1.0)]);
+        }
         }
         make_hand(d, s, [lower, hand, fingers]);
 
@@ -825,19 +753,38 @@ fn clothes(d: &mut Doll) {
     }
 }
 
+/// How far a torn edge reaches, from 0 at its deepest tear to 1 at the ends of its longest rags. `x` counts rags.
+fn torn(x: f32, seed: i32) -> f32 {
+    let (i, f) = (x.floor() as i32, x.fract());
+    let r = |k: i32| luck(i * 53 + k * 1009 + seed * 7001);
+    let top = 0.25 + 0.5 * r(1);
+    let rag = if f < top { f / top } else { (1.0 - f) / (1.0 - top) };
+    let small = ((x * 6.3 + seed as f32).sin() * 0.5 + (x * 17.0).sin() * 0.3) * 0.07;
+    (rag.powf(0.8) * (0.45 + 0.55 * r(2)) + small).clamp(0.0, 1.0)
+}
+/// Holes and slits in old cloth.
+fn hole(u: f32, t: f32, seed: i32) -> bool {
+    (0..9).any(|k| {
+        let r = |n: i32| luck(k * 31 + n * 977 + seed * 4409);
+        let d = vec2(u - r(1), t - (0.50 + 0.38 * r(2))) / vec2(0.004 + 0.008 * r(3), 0.03 + 0.06 * r(4));
+        d.length_squared() + 0.35 * (u * 900.0).sin() * (t * 90.0).cos() < 1.0
+    })
+}
+
+/// The torn overskirt: short in front on her left, long on her right and behind.
 fn skirt(d: &mut Doll, hips: u16) {
-    const OPEN: f32 = 0.30;
+    const OPEN: f32 = 0.24;
     let chains = 9;
-    let size = |t: f32| vec2(0.110 + 0.150 * t.powf(0.85), 0.088 + 0.150 * t.powf(0.85));
-    let low = |a: f32| 0.50 - 0.05 * (0.5 - 0.5 * a.cos());
+    let size = |t: f32| vec2(0.110 + 0.165 * t.powf(0.85), 0.088 + 0.170 * t.powf(0.85));
+    let low = |a: f32| 0.56 - 0.13 * (0.5 - 0.5 * a.cos()) + 0.09 * a.sin();
     let line = |a: f32, t: f32| {
         let s = size(t);
-        vec3(a.sin() * s.x, 1.050 + (low(a) - 1.050) * t, a.cos() * s.y - 0.01 * t)
+        vec3(a.sin() * s.x, 1.050 + (low(a) - 1.050) * t, a.cos() * s.y - 0.02 * t)
     };
     let turn = |k: usize| OPEN + 0.12 + (TAU - 2.0 * OPEN - 0.24) * k as f32 / (chains - 1) as f32;
     let all: Vec<Vec<u16>> = (0..chains).map(|k| {
         let points: Vec<Vec3> = [0.10, 0.40, 0.70, 1.0].map(|t| line(turn(k), t)).to_vec();
-        d.chain(&format!("Coat{k}_"), hips, &points, [60.0, 6.0, 1.5, 0.8, 0.018])
+        d.chain(&format!("Coat{k}_"), hips, &points, [50.0, 5.0, 1.5, 1.2, 0.018])
     }).collect();
     let who = |a: f32, t: f32| -> Weights {
         let k = ((a - turn(0)) / (turn(1) - turn(0))).clamp(0.0, chains as f32 - 1.001);
@@ -858,40 +805,29 @@ fn skirt(d: &mut Doll, hips: u16) {
         w.push((hips, (1.0 - sum).max(0.0)));
         w
     };
-    let point = |u: f32, t: f32, inside: f32| {
-        let a = OPEN * (1.0 - 0.35 * (1.0 - t)) + (TAU - 2.0 * OPEN * (1.0 - 0.35 * (1.0 - t))) * u;
-        let p = line(a, t);
-        let fold = skirt_fold(u, t) * 0.026 * smooth(0.0, 0.7, t);
-        let out = vec3(a.sin(), 0.12, a.cos());
-        (a, p + out * (fold - inside))
-    };
-    let (nu, nv) = (132, 26);
-    d.net(COAT, nu, nv, false, |i, j| {
-        let (u, t) = (i as f32 / nu as f32, j as f32 / nv as f32);
-        let (a, at) = point(u, t, 0.0);
-        Knot { at, uv: vec2(u, 0.501 + 0.498 * t), who: who(a, t) }
-    }, |n, _| n);
-    // The inside, seen where it opens.
-    d.net(LINING, nu, nv, false, |i, j| {
-        let (u, t) = (1.0 - i as f32 / nu as f32, j as f32 / nv as f32);
-        let (a, at) = point(u, t, 0.0045);
-        Knot { at, uv: vec2(u, t), who: who(a, t) }
-    }, |n, _| n);
-    // Gold along the hem and both front edges.
-    let mut edge: Vec<(f32, f32)> = (0..=8).map(|j| (0.0, 0.08 + 0.92 * j as f32 / 8.0)).collect();
-    edge.extend((1..44).map(|i| (i as f32 / 44.0, 1.0)));
-    edge.extend((0..=8).rev().map(|j| (1.0, 0.08 + 0.92 * j as f32 / 8.0)));
-    let steps = edge.len() * 4;
-    let along = |j: usize| { let e: Vec<Vec2> = edge.iter().map(|e| vec2(e.0, e.1)).collect(); through(&e, j as f32 / steps as f32) };
-    let spine: Vec<(Vec3, Weights)> = (0..=steps).map(|j| { let e = along(j); let (a, p) = point(e.x.clamp(0.0, 1.0), e.y.min(1.0), 0.002); (p, who(a, e.y.min(1.0))) }).collect();
-    d.net(GOLD, 6, steps, true, |i, j| {
-        let (p, w) = &spine[j];
-        let way = (spine[(j + 1).min(steps)].0 - spine[j.max(1) - 1].0).normalize_or(Vec3::X);
-        let x = way.any_orthonormal_vector();
-        let x = (vec3(p.x, 0.0, p.z).normalize_or(x) - way * way.dot(vec3(p.x, 0.0, p.z).normalize_or(x))).normalize_or(x);
-        let a = i as f32 / 6.0 * TAU;
-        Knot { at: *p + (x * a.sin() + x.cross(way) * a.cos()) * 0.0030, uv: vec2(0.5, 0.5), who: w.clone() }
-    }, |n, _| n);
+    let (nu, nv) = (200, 16);
+    // Two layers: a pale one over a longer dark one.
+    for (surface, inside, seed, long, from) in [(COAT, 0.0, 3, 1.0, 0.0), (SCARF, 0.007, 8, 1.10, 0.0)] {
+        for back in [false, true] {
+            let place = |i: usize, j: usize| {
+                let u = i as f32 / nu as f32;
+                let u = if back { 1.0 - u } else { u };
+                let reach = long * (0.70 + 0.30 * torn(u * 21.0, seed));
+                (u, from + (reach - from) * j as f32 / nv as f32)
+            };
+            let which = |i: usize, j: usize| {
+                let (u, t) = place(i, j);
+                (!hole(u, t, seed)).then_some(if back { LINING } else { surface })
+            };
+            d.net_of(which, nu, nv, false, |i, j| {
+                let (u, t) = place(i, j);
+                let a = OPEN * (1.0 - 0.35 * (1.0 - t)) + (TAU - 2.0 * OPEN * (1.0 - 0.35 * (1.0 - t))) * u;
+                let fold = skirt_fold(u, t.min(1.0)) * 0.026 * smooth(0.0, 0.7, t);
+                let at = line(a, t) + vec3(a.sin(), 0.12, a.cos()) * (fold - inside - if back { 0.0030 } else { 0.0 });
+                Knot { at, uv: if surface == COAT && !back { vec2(u, 0.501 + 0.498 * t.min(1.0)) } else { vec2(u * 3.0, t * 0.7) }, who: who(a, t.min(1.0)) }
+            }, |n, _| n);
+        }
+    }
 }
 
 /// Folds of the skirt, from -1 to 1. The paint follows them too.
@@ -937,56 +873,193 @@ fn make_hand(d: &mut Doll, s: f32, [lower, hand, fingers]: [u16; 3]) {
     d.limb(SKIN, &rings, 10, back, |_, _| 0.0);
 }
 
+/// A cowl around the neck and a torn half cape that hangs from her left shoulder.
 fn scarf(d: &mut Doll, [chest, neck, head]: [u16; 3]) {
-    // Two loose loops around the neck.
-    for (k, y, wide, deep, fat, high) in [(0, 1.352, 0.098, 0.090, 0.030, 0.026), (1, 1.388, 0.080, 0.076, 0.026, 0.022)] {
+    for (k, y, wide, deep, fat, high) in [(0, 1.338, 0.100, 0.090, 0.024, 0.024), (1, 1.366, 0.079, 0.074, 0.020, 0.020)] {
         let n = 64;
         d.net(SCARF, 16, n, true, |i, j| {
             let (a, q) = (i as f32 / 16.0 * TAU, j as f32 / n as f32 * TAU);
             let q2 = q + k as f32 * 2.0;
-            let lump = 1.0 + 0.10 * (q2 * 5.0).sin() + 0.06 * (q2 * 11.0 + a * 2.0).sin() + 0.10 * (a * 3.0 + q2 * 4.0).sin();
-            let c = vec3(q.sin() * wide, y - 0.020 * q.cos() + 0.005 * (q2 * 3.0).sin(), q.cos() * deep - 0.006);
+            let lump = 1.0 + 0.12 * (q2 * 5.0).sin() + 0.08 * (q2 * 11.0 + a * 2.0).sin() + 0.12 * (a * 3.0 + q2 * 4.0).sin();
+            let c = vec3(q.sin() * wide, y - 0.022 * q.cos() + 0.006 * (q2 * 3.0).sin(), q.cos() * deep - 0.006);
             let out = vec3(q.sin(), 0.0, q.cos());
             let at = c - out * a.sin() * fat * lump + Vec3::Y * a.cos() * high * lump;
-            Knot { at, uv: vec2(i as f32 / 16.0, j as f32 / n as f32 * 0.76), who: if k == 0 { vec![(chest, 0.75), (neck, 0.25)] } else { vec![(chest, 0.35), (neck, 0.5), (head, 0.15)] } }
+            Knot { at, uv: vec2(i as f32 / 16.0, j as f32 / n as f32 * 0.76), who: if k == 0 { vec![(chest, 0.8), (neck, 0.2)] } else { vec![(chest, 0.45), (neck, 0.45), (head, 0.10)] } }
         }, |n, _| n);
     }
-    // Two long ends that fly behind her.
-    for (k, x, long) in [(0, 0.055, 0.86), (1, -0.040, 0.70)] {
-        let path: Vec<Vec3> = (0..=6).map(|i| {
-            let t = i as f32 / 6.0;
-            vec3(x + (x * 1.7 + 0.02) * t, 1.352 - long * t * (0.72 + 0.14 * t), -0.098 - 0.20 * t.powf(0.8) - 0.03 * (t * PI).sin())
-        }).collect();
-        let bones = d.chain(if k == 0 { "ScarfL" } else { "ScarfR" }, chest, &path, [16.0, 3.0, 2.0, 3.0, 0.02]);
-        let tress = Tress { bones, points: path.clone() };
-        let (nu, nv) = (10, 40);
-        d.net(SCARF, nu * 2, nv, true, |i, j| {
-            let t = j as f32 / nv as f32;
-            let p = through(&path, t);
-            // Around both sides of a thin cloth.
-            let u = if i <= nu { i as f32 / nu as f32 } else { 2.0 - i as f32 / nu as f32 };
-            let face = if i == 0 || i == nu || i == nu * 2 { 0.0 } else if i < nu { 1.0 } else { -1.0 };
-            let half = 0.030 + 0.034 * smooth(0.0, 0.35, t);
-            let ripple = ((u * 9.0 + t * 5.0).sin() * 0.010 + (u * 5.0 - t * 8.0).sin() * 0.007) * smooth(0.0, 0.3, t) + (1.0 - smooth(0.0, 0.25, t)) * (u * PI).sin() * -0.012;
-            let way = (through(&path, (t + 0.02).min(1.0)) - through(&path, (t - 0.02).max(0.0))).normalize();
-            let side = (Vec3::X - way * way.x).normalize();
-            let up = side.cross(way);
-            let at = p + side * (0.5 - u) * 2.0 * half + up * (ripple + face * 0.0022);
-            let (_, mut who) = tress.at(p);
-            let sum: f32 = who.iter().map(|w| w.1).sum();
-            who.push((chest, (1.0 - sum).max(0.0)));
-            Knot { at, uv: vec2(u, t), who }
-        }, |n, _| n);
-        // Tassels.
-        for i in 0..11 {
-            let u = (i as f32 + 0.5) / 11.0;
-            let way = (path[6] - path[5]).normalize();
-            let side = (Vec3::X - way * way.x).normalize();
-            let half = 0.064;
-            let from = path[6] + side * (0.5 - u) * 2.0 * half + side.cross(way) * (((u * 9.0 + 5.0).sin() * 0.010) + (u * 5.0 - 8.0).sin() * 0.007);
-            let last = tress.bones[tress.bones.len() - 1];
-            d.cord(SCARF, &[from - way * 0.004, from + way * 0.018, from + way * 0.036 + side * 0.004 * (i as f32).sin()], 0.0032, move |_| vec![(last, 1.0)]);
+    // The cape: from the front of her left shoulder around to the middle of her back.
+    let columns = 5;
+    let line = |u: f32, t: f32| {
+        // Around the shoulders at the top, wider and further behind her below.
+        let a = 0.62 + 2.95 * u;
+        let top = vec3(a.sin() * 0.150, 1.338 - 0.030 * (a.sin()).max(0.0), a.cos() * 0.088 - 0.010);
+        let over = smooth(0.0, 0.16, t);
+        let long = 0.36 + 0.60 * smooth(0.0, 0.75, u);
+        let spread = vec3(a.sin() * (0.055 * over + 0.075 * t), -long * t, a.cos() * (0.040 * over + 0.05 * t) - 0.20 * t * t * smooth(0.1, 0.8, u));
+        top + spread + Vec3::X * 0.030 * over * (1.0 - u)
+    };
+    let all: Vec<Vec<u16>> = (0..columns).map(|k| {
+        let u = 0.08 + 0.84 * k as f32 / (columns - 1) as f32;
+        let points: Vec<Vec3> = [0.22, 0.42, 0.62, 0.82, 1.0].map(|t| line(u, t)).to_vec();
+        d.chain(&format!("Cape{k}_"), chest, &points, [22.0, 3.4, 1.8, 2.4, 0.022])
+    }).collect();
+    let who = |u: f32, t: f32| -> Weights {
+        let k = ((u - 0.08) / 0.84 * (columns - 1) as f32).clamp(0.0, columns as f32 - 1.001);
+        let (i, f) = (k as usize, k.fract());
+        let x = ((t - 0.22) / 0.20 - 0.5).max(-0.5);
+        let own = smooth(-0.5, 0.0, x);
+        let j = (x.max(0.0) as usize).min(3);
+        let g = smooth(0.0, 1.0, x.max(0.0) - j as f32);
+        let mut w: Weights = vec![];
+        for (chain, share) in [(&all[i], 1.0 - f), (&all[i + 1], f)] {
+            w.push((chain[j], share * own * (1.0 - g)));
+            w.push((chain[(j + 1).min(3)], share * own * g));
         }
+        w.push((chest, 1.0 - own));
+        w
+    };
+    let (nu, nv) = (120, 26);
+    for back in [false, true] {
+        let place = |i: usize, j: usize| {
+            let u = i as f32 / nu as f32;
+            let u = if back { 1.0 - u } else { u };
+            (u, (0.72 + 0.28 * torn(u * 9.0 + 0.4, 21)) * j as f32 / nv as f32)
+        };
+        d.net_of(|i, j| { let (u, t) = place(i, j); (!hole(u, t * 0.95, 17)).then_some(if back { LINING } else { SCARF }) }, nu, nv, false, |i, j| {
+            let (u, t) = place(i, j);
+            let fold = ((u * 27.0 + 0.6 * (t * 5.0).sin()).sin() * 0.016 + (u * 61.0 + 1.0).sin() * 0.005) * smooth(0.04, 0.45, t);
+            let a = 0.62 + 2.95 * u;
+            let out = vec3(a.sin(), 0.1, a.cos());
+            Knot { at: line(u, t) + out * (fold + 0.008 - if back { 0.0035 } else { 0.0 }), uv: vec2(u * 2.0, t * 0.75), who: who(u, t) }
+        }, |n, _| n);
+    }
+    // The clasp that holds it.
+    let at = vec3(0.078, 1.312, 0.092);
+    d.bead(STEEL, at, vec3(0.024, 0.024, 0.010), Quat::from_rotation_y(0.5), chest);
+    d.bead(GEM, at + vec3(0.005, 0.0, 0.008), vec3(0.011, 0.014, 0.007), Quat::from_rotation_y(0.5), chest);
+}
+
+/// Dark plates over her right arm, and on both shins.
+fn armour(d: &mut Doll) {
+    let s = -1.0;
+    let f = |n: &str| d.find(&format!("Right{n}"));
+    let (shoulder, upper, lower, hand) = (f("Shoulder"), f("UpperArm"), f("LowerArm"), f("Hand"));
+    let along = vec3(s * ARM.x, ARM.y, 0.0);
+    let out = vec3(s * -ARM.y, ARM.x, 0.0);
+    // Three plates that overlap over the shoulder, each with a rolled edge and a point.
+    for (k, far, wide, long) in [(2, 0.070, 0.066, 0.066), (1, 0.030, 0.074, 0.070), (0, -0.018, 0.084, 0.074)] {
+        let c = arm(s, far) - out * 0.006;
+        let who: Weights = if k == 0 { vec![(shoulder, 0.6), (upper, 0.4)] } else { vec![(upper, 0.85), (shoulder, 0.15)] };
+        let shell = |u: f32, t: f32, more: f32| {
+            let a = (u - 0.5) * 3.5;
+            let point = 0.024 * (1.0 - (a / 0.55).abs()).max(0.0);
+            let dome = if k == 0 { (0.25 + t * 1.32).sin() } else { 0.90 + 0.14 * t };
+            let ridge = 0.007 * (-(a / 0.10).powi(2)).exp();
+            c + (out * a.cos() + Vec3::Z * a.sin() * 1.02) * ((wide + ridge) * dome + more) + along * (long * (t - 0.35) + point * t * t)
+        };
+        for back in [false, true] {
+            d.net(STEEL, 36, 10, false, |i, j| {
+                let u = i as f32 / 36.0;
+                Knot { at: shell(if back { u } else { 1.0 - u }, j as f32 / 10.0, if back { -0.004 } else { 0.0 }), uv: vec2(u, j as f32 / 10.0 * 0.5), who: who.clone() }
+            }, |n, _| n);
+        }
+        let edge: Vec<Vec3> = (0..=24).map(|i| shell(i as f32 / 24.0, 1.0, 0.0005)).collect();
+        let who2 = who.clone();
+        d.cord(GOLD, &edge, 0.0026, move |_| who2.clone());
+        for u in [0.16, 0.84] {
+            d.bead(GOLD, shell(u, 0.55, 0.001), Vec3::splat(0.0052), Quat::IDENTITY, if k == 0 { shoulder } else { upper });
+        }
+    }
+    // Vambrace: rings that flare over each other, an elbow plate and a guard over the back of the hand.
+    let w = |far: f32, x: f32, who: &[(u16, f32)]| ring_at(arm(s, far), x, x + 0.002, who);
+    let l = [(lower, 1.0)];
+    d.limb(STEEL, &[w(0.300, 0.036, &l), w(0.297, 0.052, &l), w(0.305, 0.053, &l), w(0.350, 0.046, &l), w(0.400, 0.039, &l), w(0.440, 0.036, &l), w(0.462, 0.042, &l), w(0.463, 0.030, &l)], 28, Vec3::X, |u, _| 0.06 * (-((u - 0.25) / 0.05).powi(2)).exp());
+    for (far, x) in [(0.300, 0.0535), (0.355, 0.0465), (0.408, 0.0395), (0.461, 0.0425)] {
+        let across = (Vec3::X - along * along.x).normalize();
+        let ring: Vec<Vec3> = (0..=16).map(|i| { let q = i as f32 / 16.0 * TAU; arm(s, far) + across * q.sin() * x + Vec3::Z * q.cos() * (x + 0.002) }).collect();
+        d.cord(GOLD, &ring, 0.0022, move |_| vec![(lower, 1.0)]);
+    }
+    let elbow = arm(s, 0.262) - Vec3::Z * 0.020;
+    d.bead(STEEL, elbow, vec3(0.043, 0.050, 0.040), Quat::from_rotation_z(-0.6), lower);
+    d.bead(STEEL, elbow - Vec3::Z * 0.030, vec3(0.014, 0.024, 0.030), Quat::from_rotation_z(-0.6), lower);
+    let wrist = arm(s, 0.462);
+    let back = vec3(s * -ARM.y, ARM.x, 0.0);
+    for (k, from) in [0.0, 0.028, 0.054].into_iter().enumerate() {
+        d.net(STEEL, 14, 5, false, |i, j| {
+            let (u, t) = (1.0 - i as f32 / 14.0, j as f32 / 5.0);
+            let a = (u - 0.5) * 2.4;
+            let wide = 0.030 + 0.006 * smooth(0.0, 0.05, from) - k as f32 * 0.001;
+            Knot { at: wrist + along * (from + 0.036 * t) + back * (0.019 * a.cos() + 0.004 - 0.002 * t) + Vec3::Z * a.sin() * wide, uv: vec2(u, t * 0.4), who: vec![(hand, 1.0)] }
+        }, |n, _| n);
+    }
+    d.bead(GEM, arm(s, 0.375) + (back * 0.9 + Vec3::Z * 0.35).normalize() * 0.044, vec3(0.008, 0.016, 0.008), Quat::from_rotation_z(-0.6), lower);
+    // Shins and knees.
+    for (s, side) in [(1.0, "Left"), (-1.0, "Right")] {
+        let (thigh, shin) = (d.find(&format!("{side}UpperLeg")), d.find(&format!("{side}LowerLeg")));
+        let x0 = s * 0.084;
+        let plate = |u: f32, t: f32, more: f32| {
+            let a = (u - 0.5) * 2.5;
+            let y = 0.150 + 0.315 * t + 0.040 * (1.0 - (a / 0.7).abs()).max(0.0) * t.powi(3);
+            let r = curve(&[(0.13, 0.045), (0.20, 0.050), (0.30, 0.063), (0.40, 0.069), (0.50, 0.066)], y);
+            let ridge = 0.008 * (-(a / 0.12).powi(2)).exp();
+            vec3(x0 + a.sin() * (r + more), y, -0.008 + a.cos() * (r + ridge + more))
+        };
+        for back in [false, true] {
+            d.net(STEEL, 28, 20, false, |i, j| {
+                let u = i as f32 / 28.0;
+                Knot { at: plate(if back { 1.0 - u } else { u }, 1.0 - j as f32 / 20.0, if back { -0.004 } else { 0.0 }), uv: vec2(u, 0.5 + 0.5 * j as f32 / 20.0), who: vec![(shin, 1.0)] }
+            }, |n, _| n);
+        }
+        let mut edge: Vec<Vec3> = (0..=12).map(|i| plate(i as f32 / 12.0, 1.0, 0.0005)).collect();
+        edge.extend((0..10).rev().map(|i| plate(1.0, i as f32 / 10.0, 0.0005)));
+        edge.extend((0..12).rev().map(|i| plate(i as f32 / 12.0, 0.0, 0.0005)));
+        edge.extend((1..=10).map(|i| plate(0.0, i as f32 / 10.0, 0.0005)));
+        d.cord(GOLD, &edge, 0.0022, move |_| vec![(shin, 1.0)]);
+        d.bead(STEEL, vec3(x0, 0.500, 0.034), vec3(0.040, 0.046, 0.034), Quat::IDENTITY, shin);
+        d.bead(STEEL, vec3(x0, 0.505, 0.062), vec3(0.010, 0.036, 0.014), Quat::IDENTITY, shin);
+        // Bands around the thigh.
+        for y in [0.70, 0.66] {
+            d.limb(BOOTS, &[(0.008, 0.96), (0.0078, 1.05), (-0.0078, 1.05), (-0.008, 0.96)].map(|(dy, k)| ring_at(vec3(s * 0.078, y + dy, 0.003), (0.0600 - (0.72 - y) * 0.08) * k, (0.0690 - (0.72 - y) * 0.1) * k, &[(thigh, 1.0)])), 28, Vec3::X, |_, _| 0.0);
+        }
+    }
+    // A corset with laces, and a strap across the chest.
+    let (chest, spine, hips) = (d.find("Chest"), d.find("Spine"), d.find("Hips"));
+    let r = |y: f32, z: f32, x: f32, dz: f32, w: &[(u16, f32)]| ring_at(vec3(0.0, y, z), x, dz, w);
+    d.limb(BOOTS, &[
+        r(1.146, 0.001, 0.118, 0.092, &[(chest, 0.7), (spine, 0.3)]), r(1.144, 0.001, 0.129, 0.1015, &[(chest, 0.7), (spine, 0.3)]), r(1.115, 0.001, 0.1225, 0.0965, &[(chest, 0.4), (spine, 0.6)]),
+        r(1.080, 0.0, 0.1130, 0.0890, &[(spine, 1.0)]), r(1.050, 0.0, 0.1130, 0.0895, &[(spine, 0.6), (hips, 0.4)]), r(1.045, 0.0, 0.100, 0.080, &[(spine, 0.5), (hips, 0.5)]),
+    ], 48, Vec3::X, |_, _| 0.0);
+    for i in 0..4 {
+        let y = 1.132 - i as f32 * 0.018;
+        let z = 0.1015 - i as f32 * 0.0034;
+        for (a, b) in [(-1.0, 1.0), (1.0, -1.0f32)] {
+            d.cord(GOLD, &[vec3(a * 0.013, y, z), vec3(0.0, y - 0.008, z + 0.002), vec3(b * 0.013, y - 0.016, z - 0.002)], 0.0013, move |_| vec![(spine, 0.6), (chest, 0.4)]);
+        }
+        for a in [-1.0, 1.0] {
+            d.bead(GOLD, vec3(a * 0.0145, y, z), vec3(0.0032, 0.0032, 0.002), Quat::IDENTITY, spine);
+        }
+    }
+}
+
+/// Longer legs and a smaller head than she was drawn with: closer to the proportions of a heroic figure.
+fn stretch(d: &mut Doll) {
+    const LEGS: f32 = 1.135;
+    let grown = (0.93 - 0.10) * (LEGS - 1.0);
+    let tall = |y: f32| if y < 0.10 { y } else if y < 0.93 { 0.10 + (y - 0.10) * LEGS } else { y + grown };
+    let small = |p: Vec3| {
+        let k = 1.0 - 0.09 * smooth(1.30, 1.41, p.y);
+        vec3(p.x * k, if p.y > 1.40 { 1.40 + (p.y - 1.40) * 0.91 } else { p.y }, -0.01 + (p.z + 0.01) * k)
+    };
+    let is_arm: Vec<bool> = d.bones.iter().map(|b| ["UpperArm", "LowerArm", "Hand", "Fingers"].iter().any(|n| b.0.ends_with(n))).collect();
+    let new = |p: Vec3, arm: f32| { let q = small(p); vec3(q.x, tall(q.y) * (1.0 - arm) + (q.y + grown) * arm, q.z) };
+    for piece in &mut d.pieces {
+        for (p, s) in piece.pos.iter_mut().zip(&piece.shares) {
+            let arm: f32 = s.joints.iter().zip(&s.parts).filter(|(b, _)| is_arm[**b as usize]).map(|(_, w)| *w as f32 / 255.0).sum();
+            *p = new(*p, arm.min(1.0));
+        }
+    }
+    for (b, arm) in d.bones.iter_mut().zip(&is_arm) {
+        b.2 = new(b.2, *arm as u8 as f32);
     }
 }
 
@@ -1071,11 +1144,11 @@ fn animations(d: &Doll) -> Vec<Clip> {
         let k = if run { 1.0 } else { 0.0 };
         let mix = |walk: f32, fast: f32| walk + (fast - walk) * k;
         p.places[0].at.x += mix(0.012, 0.006) * a.sin();
-        p.tilt("Hips", mix(0.02, 0.14), mix(-0.10, -0.16) * a.cos(), mix(0.035, 0.03) * a.sin());
+        p.tilt("Hips", mix(0.03, 0.24), mix(-0.10, -0.16) * a.cos(), mix(0.035, 0.03) * a.sin());
         p.tilt("Spine", mix(0.02, 0.06), mix(0.07, 0.14) * a.cos(), mix(-0.02, -0.02) * a.sin());
         p.tilt("Chest", mix(0.01, 0.05), mix(0.11, 0.20) * a.cos(), mix(-0.015, -0.01) * a.sin());
-        p.tilt("Neck", mix(-0.02, -0.12), mix(-0.04, -0.09) * a.cos(), 0.0);
-        p.tilt("Head", mix(-0.02, -0.10) + 0.012 * (2.0 * a).cos(), mix(-0.04, -0.09) * a.cos(), 0.0);
+        p.tilt("Neck", mix(-0.02, -0.16), mix(-0.04, -0.09) * a.cos(), 0.0);
+        p.tilt("Head", mix(-0.02, -0.16) + 0.012 * (2.0 * a).cos(), mix(-0.04, -0.09) * a.cos(), 0.0);
         for (s, a) in [(1.0, a), (-1.0, a + PI)] {
             let thigh = mix(0.06 + 0.42 * a.cos(), 0.30 + 0.72 * a.cos());
             let knee = mix(0.06 + 0.95 * bump(a, 1.36 * PI, 0.9) + 0.16 * bump(a, 0.22 * PI, 0.6), 0.22 + 1.65 * bump(a, 1.42 * PI, 1.05) + 0.25 * bump(a, 0.3 * PI, 0.6));
@@ -1100,7 +1173,7 @@ fn animations(d: &Doll) -> Vec<Clip> {
     vec![
         clip("Idle", 6.0, &ease),
         clip("Walk", 1.06, &|p, t| step(p, t, false)),
-        clip("Run", 0.66, &|p, t| step(p, t, true)),
+        clip("Run", 0.58, &|p, t| step(p, t, true)),
         clip("Jump", 0.6, &rise),
         clip("Fall", 1.2, &|p, t| {
             let w = (t * TAU).sin();
@@ -1151,8 +1224,8 @@ fn mix(a: Vec3, b: Vec3, t: f32) -> Vec3 {
 
 fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surface> {
     let skin = hex(look.skin);
-    let skin_toon = Toon { kind: ToonKind::Skin, shade: [0.80, 0.52, 0.50], edge: 0.08, soft: 0.05, line: [0.16, 0.045, 0.035], line_width: 0.6, rim: 0.3, real: 0.6, ..Default::default() };
-    let cloth = |shade: [f32; 3]| Toon { shade, shine: 0.0, line_width: 0.7, rim: 0.35, real: 0.85, threads: 900.0, ..Default::default() };
+    let skin_toon = Toon { kind: ToonKind::Skin, shade: [0.80, 0.56, 0.52], edge: 0.08, soft: 0.018, line: [0.055, 0.016, 0.016], line_width: 1.0, rim: 0.25, real: 0.25, ..Default::default() };
+    let cloth = |shade: [f32; 3]| Toon { shade, soft: 0.02, shine: 0.0, line: [0.012, 0.008, 0.012], line_width: 1.15, rim: 0.35, real: 0.45, threads: 900.0, ..Default::default() };
     let names = ["open", "half", "closed", "smile"].map(String::from).to_vec();
     let (face, face_fine) = paint_face(look, d, fringe);
     let mut all = vec![paint("Face", &face, &face_fine, 0.0, Toon { kind: ToonKind::Face, line_width: 0.0, faces: names, ..skin_toon.clone() })];
@@ -1166,16 +1239,26 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
     // Hair: strands of many widths along the picture's height.
     let (root, tip) = (hex(look.hair), hex(look.tips));
     let strands = |x: f32, y: f32| {
-        let bend = 0.004 * (y * 7.0).sin();
-        0.40 * around(x + bend, 34, 1) + 0.33 * around(x + bend * 0.6, 113, 2) + 0.27 * around(x, 320, 3)
+        let bend = 0.010 * (y * 5.0).sin();
+        0.62 * around(x + bend, 26, 1) + 0.26 * around(x + bend * 0.6, 90, 2) + 0.12 * around(x, 320, 3)
+    };
+    // A few long lines that a pen would draw, each only part of the way.
+    let pen = |x: f32, y: f32| {
+        let q = x + 0.010 * (y * 5.0).sin();
+        (0..22).map(|k| {
+            let r = |n: i32| luck(k * 41 + n * 613);
+            let (at, from, long) = ((k as f32 + 0.8 * r(1)) / 22.0, r(2) * 0.55, 0.25 + 0.5 * r(3));
+            let t = (y - from) / long;
+            let d = ((q - at + 0.5).rem_euclid(1.0) - 0.5).abs();
+            if (0.0..1.0).contains(&t) { smooth(0.0052, 0.0022, d / (4.0 * t * (1.0 - t)).max(0.02).sqrt()) } else { 0.0 }
+        }).fold(0.0, f32::max)
     };
     let mut c = Canvas::new(1024, root);
     c.all(|p| {
         let s = strands(p.x, p.y);
-        let base = mix(root, tip, smooth(0.62, 1.12, p.y + 0.22 * (around(p.x, 60, 5) - 0.5)));
-        let line = smooth(0.34, 0.18, s);
-        let light = 0.90 + 0.24 * (s - 0.5) + 0.07 * smooth(0.0, 0.5, p.y);
-        (mix(base * light, base * vec3(0.62, 0.56, 0.72), line * 0.62), 1.0)
+        let base = mix(root, tip, smooth(0.66, 1.05, p.y + 0.22 * (around(p.x, 60, 5) - 0.5)));
+        let light = 0.95 + 0.12 * (s - 0.5) + 0.04 * smooth(0.0, 0.5, p.y);
+        (mix(base * light, base * vec3(0.42, 0.33, 0.40), pen(p.x, p.y) * 0.85), 1.0)
     });
     let mut f = even(1024);
     f.change(Vec2::ZERO, Vec2::ONE, |p, o| {
@@ -1184,7 +1267,7 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
         *o = [0.5 + slope.clamp(-0.4, 0.4), 0.5, (0.45 * around(p.x, 26, 7) + 0.55 * strands(p.x, p.y)).clamp(0.0, 1.0), 1.0 - 0.22 * smooth(0.36, 0.2, strands(p.x, p.y)) - 0.10 * smooth(0.12, 0.0, p.y)];
     });
     let dark = root * root * vec3(0.20, 0.16, 0.24);
-    all.push(paint("Hair", &c, &f, 0.16, Toon { kind: ToonKind::Hair, shade: [0.56, 0.47, 0.70], edge: 0.02, soft: 0.05, line: mix(dark, root * root * 0.5, 0.55).to_array(), line_width: 0.55, shine: 0.75, shine_place: -0.10, rim: 0.5, real: 0.8, threads: 1500.0, faces: vec![] }));
+    all.push(paint("Hair", &c, &f, 0.16, Toon { kind: ToonKind::Hair, shade: [0.60, 0.47, 0.55], edge: 0.10, soft: 0.02, line: (dark * 0.30).min(Vec3::splat(0.05)).to_array(), line_width: 1.25, shine: 0.35, shine_place: -0.10, rim: 0.4, real: 0.30, threads: 0.0, faces: vec![] }));
 
     all.push(paint_coat(look, cloth([0.56, 0.52, 0.74])));
 
@@ -1206,10 +1289,10 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
     let mut f = even(1024);
     c.all(|p| {
         let knit = ((p.x * 150.0 + (p.y * 420.0).sin() * 0.5) * PI).sin() * 0.5 + 0.5;
-        let stripe = [0.80, 0.84, 0.92].iter().map(|y| smooth(0.010, 0.007, (p.y - y).abs())).fold(0.0, f32::max);
-        let zig = (p.y - 0.88 + 0.012 * ((p.x * 14.0).fract() * 2.0 - 1.0).abs() - 0.006).abs();
-        let c = base * (0.91 + 0.12 * knit + 0.08 * (cloud(vec2(p.x * 9.0, p.y * 14.0), 8) - 0.5));
-        (mix(c, mix(hex(look.trim), Vec3::ONE, 0.35), stripe.max(smooth(0.005, 0.003, zig)) * 0.9), 1.0)
+        let old = smooth(0.35, 0.8, cloud(p * vec2(5.0, 6.0), 8)) * 0.30;
+        let c = base * (0.95 + 0.06 * knit - old);
+        // Dust and soot gather towards the torn edge.
+        (mix(c, base * vec3(0.34, 0.26, 0.30), smooth(0.42, 0.78, p.y + 0.16 * (cloud(p * vec2(12.0, 5.0), 9) - 0.5)) * 0.75), 1.0)
     });
     f.change(Vec2::ZERO, Vec2::ONE, |p, o| {
         o[0] = 0.5 + 0.20 * ((p.x * 150.0 + (p.y * 420.0).sin() * 0.5) * PI).cos();
@@ -1252,11 +1335,28 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
     c.all(|p| (base * (0.93 + 0.12 * cloud(p * 40.0, 2)), 1.0));
     let mut f = even(256);
     f.change(Vec2::ZERO, Vec2::ONE, |p, o| o[2] = 0.20 + 0.22 * cloud(p * 30.0, 5));
-    all.push(paint("Gold", &c, &f, 0.0, Toon { kind: ToonKind::Metal, shade: [0.62, 0.42, 0.40], shine: 0.9, line_width: 0.5, line: [0.10, 0.035, 0.02], rim: 0.2, real: 0.9, ..Default::default() }));
+    all.push(paint("Gold", &c, &f, 0.0, Toon { kind: ToonKind::Metal, shade: [0.55, 0.40, 0.40], shine: 0.6, line_width: 0.8, line: [0.03, 0.012, 0.01], rim: 0.2, real: 0.5, ..Default::default() }));
 
-    let mut c = Canvas::new(256, Vec3::ONE);
-    c.all(|p| (mix(hex(0xe0507a), hex(0xfff2f6), smooth(0.05, 0.75, p.y)), 1.0));
-    all.push(paint("Petals", &c, &even(64), 0.0, cloth([0.86, 0.60, 0.72])));
+    // Dark plates with scratches, worn edges and an engraved line.
+    let base = hex(0x4a4a56);
+    let mut c = Canvas::new(1024, base);
+    c.all(|p| {
+        let worn = smooth(0.55, 0.85, cloud(p * vec2(9.0, 7.0), 31)) * 0.5;
+        let scratch = smooth(0.70, 0.78, cloud(vec2(p.x * 9.0 + p.y * 60.0, p.x * 40.0 - p.y * 8.0), 33)) * 0.35;
+        let own = base * (0.78 + 0.40 * cloud(p * 30.0, 32));
+        let v = (p.y * 2.0).fract();
+        let x = (p.x - 0.5).abs();
+        let cut = smooth(0.006, 0.003, (x - 0.30 + 0.10 * (v * PI).sin()).abs()).max(smooth(0.012, 0.007, (v - 0.80).abs()) * smooth(0.40, 0.38, x));
+        (mix(mix(own, hex(0xa8a4a8), (worn + scratch).min(0.7)), base * 0.30, cut * 0.9), 1.0)
+    });
+    let mut f = even(1024);
+    f.change(Vec2::ZERO, Vec2::ONE, |p, o| o[2] = 0.28 + 0.35 * cloud(p * 26.0, 34));
+    all.push(paint("Steel", &c, &f, 0.0, Toon { kind: ToonKind::Metal, shade: [0.40, 0.36, 0.50], shine: 0.55, line_width: 1.2, line: [0.008, 0.007, 0.012], rim: 0.4, real: 0.55, ..Default::default() }));
+    let mut c = Canvas::new(64, Vec3::ONE);
+    c.all(|p| (mix(hex(look.eyes[1]), hex(look.eyes[2]), smooth(0.1, 0.9, p.y)) * 1.0, 1.0));
+    let mut gem = paint("Gem", &c, &even(64), 0.0, Toon { kind: ToonKind::Metal, shade: [0.9, 0.7, 0.6], shine: 1.0, line_width: 0.8, line: [0.05, 0.01, 0.01], real: 0.0, ..Default::default() });
+    gem.info.glow = 1.0;
+    all.push(gem);
     all
 }
 
@@ -1272,7 +1372,7 @@ fn paint_coat(look: &Look, toon: Toon) -> Surface {
             let (x, t) = ((p.x - 0.5).abs(), p.y * 4.0);
             let front = 0.5 - x;
             let mut c = base * weave;
-            c = mix(c, hem, smooth(0.112, 0.110, front) * 0.55 * smooth(0.10, 0.2, t));
+            c = mix(c, base * 0.72, smooth(0.112, 0.110, front) * smooth(0.10, 0.2, t));
             c = mix(c, trim, line(front, 0.112, 0.0022) * smooth(0.10, 0.14, t));
             c = mix(c, base * 0.60, line(front, 0.0, 0.0009));
             c = mix(c, base * 0.70, (line(x, 0.25, 0.0007) + line(x, 0.0, 0.0007) + line(x, 0.12, 0.0007) * smooth(0.3, 0.4, t)).min(1.0) * 0.8);
@@ -1293,28 +1393,14 @@ fn paint_coat(look: &Look, toon: Toon) -> Surface {
             (c, 1.0)
         } else {
             let (u, t) = (p.x, (p.y - 0.5) * 2.0);
-            let mut c = mix(base, hem, smooth(0.30, 1.0, t + 0.10 * (cloud(vec2(u * 30.0, t * 3.0), 3) - 0.5))) * weave;
-            // Embroidery above the hem: two lines, a row of diamonds, and stems with leaves that climb up.
-            c = mix(c, trim, line(t * 0.5, 0.475, 0.0022).max(line(t * 0.5, 0.418, 0.0013)));
-            let q = vec2((u * 40.0).fract() - 0.5, (t - 0.893) * 17.0);
-            let diamond = q.x.abs() + q.y.abs();
-            c = mix(c, trim, smooth(0.42, 0.39, diamond) * (1.0 - smooth(0.27, 0.24, diamond)) + smooth(0.13, 0.10, diamond));
-            let k = u * 13.0;
-            let x = (k.fract() - 0.5) / 13.0;
-            let y = 0.83 - t;
-            if y > 0.0 && y < 0.36 {
-                let stem = 0.007 * (y * 26.0).sin();
-                let mut gold = smooth(0.0016, 0.0008, (x - stem).abs()) * smooth(0.36, 0.30, y);
-                for i in 1..6 {
-                    let at = i as f32 * 0.055;
-                    let side = if i % 2 == 0 { 1.0 } else { -1.0 };
-                    let size = 1.0 - at * 1.6;
-                    let v = vec2((x - 0.007 * (at * 26.0f32).sin()) * side - 0.0075 * size, (y - at - 0.012) * 0.55);
-                    let v = Vec2::from_angle(-0.9).rotate(v);
-                    gold = gold.max(smooth(1.0, 0.85, (v / (vec2(0.0075, 0.0030) * size)).length()));
-                }
-                c = mix(c, trim, gold * 0.85);
-            }
+            let mut c = hem * weave * (1.0 - 0.10 * cloud(vec2(u * 24.0, t * 4.0), 3));
+            // Pen lines along the folds, and dirt that climbs up from the torn edge.
+            let k = u * 26.0 + 0.25 * (t * 5.0).sin();
+            let own = luck(k.floor() as i32 * 17 + 5);
+            let d = (k.fract() - 0.5).abs() / 26.0;
+            let long = smooth(0.02, 0.10, t) * smooth(0.45 + 0.5 * own, 0.25 + 0.5 * own, t);
+            c = mix(c, hem * vec3(0.40, 0.34, 0.38), smooth(0.0011, 0.0004, d) * long * 0.8);
+            c = mix(c, hem * vec3(0.46, 0.38, 0.36), smooth(0.45, 1.05, t + 0.35 * (cloud(vec2(u * 40.0, t * 5.0), 6) - 0.5)) * 0.8);
             (c, 1.0)
         }
     });
@@ -1363,27 +1449,21 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
     let unit = 0.5 / FACE_WIDE;
     let skin = hex(look.skin);
     let lash = hex(look.lash);
-    let warm = vec3(0.93, 0.42, 0.40);
+    let warm = vec3(0.90, 0.50, 0.44);
     let window = |low: Vec2, high: Vec2| (at(low.x, high.y), at(high.x, low.y));
     let open = [1.0, 0.42, 0.0, 0.0][frame];
     let smile = frame == 3;
 
     // Cheeks, and warmth on the nose and the chin.
-    for (x, y, wide, high, k) in [(0.047, 0.071, 0.019, 0.0105, 0.34), (-0.047, 0.071, 0.019, 0.0105, 0.34), (0.0, 0.066, 0.008, 0.006, 0.16), (0.0, 0.010, 0.018, 0.010, 0.10)] {
+    for (x, y, wide, high, k) in [(0.047, 0.071, 0.019, 0.0105, 0.13), (-0.047, 0.071, 0.019, 0.0105, 0.13), (0.0, 0.066, 0.008, 0.006, 0.10), (0.0, 0.010, 0.018, 0.010, 0.05)] {
         let (l, h) = window(vec2(x - wide * 2.0, y - high * 2.0), vec2(x + wide * 2.0, y + high * 2.0));
         c.layer(l, h, |p| { let q = (back(p) - vec2(x, y)) / vec2(wide, high); (warm, (-q.length_squared() * 1.3).exp() * k * if smile { 1.4 } else { 1.0 }) });
-    }
-    for s in [-1.0, 1.0f32] {
-        for i in 0..3 {
-            let x = s * 0.044 + (i as f32 - 1.0) * 0.0042;
-            c.stroke(&[(at(x + 0.0011, 0.0745), 0.00016 * unit), (at(x - 0.0011, 0.0700), 0.00030 * unit)], vec3(0.86, 0.34, 0.34), 0.42);
-        }
     }
 
     const EYE: Vec2 = vec2(0.0352, 0.0962);
     const HALF: f32 = 0.0208;
-    let upper = |u: f32| curve(&[(-1.0, -0.0020), (-0.82, 0.0045), (-0.45, 0.0103), (0.0, 0.0126), (0.45, 0.0117), (0.82, 0.0070), (1.0, 0.0022)], u) * 1.46;
-    let lower = |u: f32| curve(&[(-1.0, -0.0040), (-0.7, -0.0084), (-0.2, -0.0112), (0.3, -0.0112), (0.75, -0.0066), (1.0, 0.0008)], u) * 1.44;
+    let upper = |u: f32| curve(&[(-1.0, -0.0052), (-0.82, 0.0020), (-0.45, 0.0088), (0.0, 0.0118), (0.45, 0.0119), (0.82, 0.0086), (1.0, 0.0046)], u) * 1.10;
+    let lower = |u: f32| curve(&[(-1.0, -0.0058), (-0.7, -0.0086), (-0.2, -0.0104), (0.3, -0.0098), (0.75, -0.0050), (1.0, 0.0034)], u) * 1.10;
     let lid = move |u: f32| if smile { -0.0035 + 0.0095 * (1.0 - u * u) } else { lower(u) * (1.0 - open) + upper(u) * open + (1.0 - open) * 0.0012 };
     for s in [-1.0, 1.0f32] {
         let e = move |u: f32, y: f32| at(s * (EYE.x + u * HALF), EYE.y + y);
@@ -1397,7 +1477,7 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
         });
         if open > 0.0 {
             let iris = vec2(s * (EYE.x - 0.0012), EYE.y + 0.0004);
-            let size = vec2(0.0136, 0.0178);
+            let size = vec2(0.0118, 0.0142);
             let [dark, mid, bright] = look.eyes.map(hex);
             let edge = 0.6 / (c.size as f32 * unit);
             c.layer(l, h, |p| {
@@ -1439,7 +1519,7 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
         let end = if smile { -0.0010 } else { 0.0034 * (0.35 + 0.65 * open) - 0.0022 * (1.0 - open) };
         let mut line: Vec<(Vec2, f32)> = (0..=36).map(|i| {
             let u = -1.0 + i as f32 / 18.0;
-            (e(u, lid(u) + 0.0003), curve(&[(-1.0, 0.00030), (-0.6, 0.00090), (0.0, 0.00135), (0.6, 0.00175), (1.0, 0.00170)], u) * unit)
+            (e(u, lid(u) + 0.0003), curve(&[(-1.0, 0.00035), (-0.6, 0.00095), (0.0, 0.00140), (0.6, 0.00195), (1.0, 0.00205)], u) * unit)
         }).collect();
         line.push((e(1.13, lid(1.0) + end * 0.55), 0.00085 * unit));
         line.push((e(1.27, lid(1.0) + end), 0.00008 * unit));
@@ -1463,9 +1543,9 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
         }
         // The brow.
         let up = if smile { 0.0025 } else { 0.0 };
-        let brow = [(0.0165, 0.1262), (0.028, 0.1305), (0.041, 0.1318), (0.0555, 0.1255)].map(|(x, y)| at(s * x, y + up));
+        let brow = [(0.0150, 0.1172), (0.027, 0.1212), (0.041, 0.1248), (0.0560, 0.1225)].map(|(x, y)| at(s * x, y + up));
         let color = mix(hex(look.hair) * 0.55, lash, 0.35);
-        c.sweep(&brow, |t| (0.00135 * smooth(-0.12, 0.25, t) * (1.0 - 0.85 * t.powf(1.8)) + 0.00008) * unit, color, 0.95);
+        c.sweep(&brow, |t| (0.00120 * smooth(-0.12, 0.25, t) * (1.0 - 0.85 * t.powf(1.8)) + 0.00008) * unit, color, 0.95);
     }
 
     // The nose: a small shade under its tip, a light on it.

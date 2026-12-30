@@ -21,7 +21,7 @@ pub enum Spray {
     Leaves,
 }
 
-fn mix(a: Vec3, b: Vec3, t: f32) -> Vec3 {
+pub fn mix(a: Vec3, b: Vec3, t: f32) -> Vec3 {
     a.lerp(b, t.clamp(0.0, 1.0))
 }
 
@@ -34,7 +34,7 @@ fn tiled(p: Vec2, nx: i32, ny: i32, seed: i32) -> f32 {
     (at(0, 0) * (1.0 - f.x) + at(1, 0) * f.x) * (1.0 - f.y) + (at(0, 1) * (1.0 - f.x) + at(1, 1) * f.x) * f.y
 }
 /// Paint a sheet once, however many blocks want it, also when several are being made at the same time.
-fn once(key: String, paint: impl FnOnce() -> Surface) -> Surface {
+pub fn once(key: String, paint: impl FnOnce() -> Surface) -> Surface {
     use std::sync::{Arc, Mutex, OnceLock};
     type Shared = Arc<OnceLock<Surface>>;
     static ALL: Mutex<std::collections::BTreeMap<String, Shared>> = Mutex::new(std::collections::BTreeMap::new());
@@ -86,7 +86,7 @@ fn paint_bark(color: u32, moss: f32) -> Surface {
     let info = Info { about: "Bark".into(), tile: 1.0, normal_strength: 1.0, ..Default::default() };
     Surface { info, color: Some(c.picture()), fine: Some(f.picture()), extra: None }
 }
-fn leaf_surface(name: &str, color: Canvas, shade: [f32; 3], soft: f32) -> Surface {
+pub fn leaf_surface(name: &str, color: Canvas, shade: [f32; 3], soft: f32) -> Surface {
     let toon = Toon { kind: ToonKind::Leaf, shade, edge: 0.04, soft, line_width: 0.0, rim: 0.0, shine: 0.0, real: 0.75, ..Default::default() };
     let info = Info { about: name.into(), tile: 1.0, normal_strength: 0.0, cutout: true, toon: Some(toon), ..Default::default() };
     let mut fine = Canvas::new(8, vec3(0.5, 0.5, 1.0));
