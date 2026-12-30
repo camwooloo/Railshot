@@ -84,6 +84,7 @@ Done:
 
 Next:
 
-9. **Big scenes:** skip what is hidden behind other things, simpler models far away, compressed pictures, loading in pieces.
+9. **Big scenes:** skipping what is hidden behind other things, simpler models far away and cutting up large models are done.
+   Compressed pictures and loading in pieces come next.
 10. **Living worlds:** moving parts from 3D Builds joints, simple AI, effects, menus from Design.
 11. **Full examples:** a fast first-person shooter, then a small game of another kind.

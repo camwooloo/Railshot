@@ -43,7 +43,9 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
 | `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
-| `figures.rs`, `shaders/pose.wgsl` | Bends characters on the graphics card, only when their pose changes |
+| `figures.rs`, `shaders/pose.wgsl` | Bends characters on the graphics card, only when their pose changes and only when they are seen |
+| `levels.rs` | Simpler versions of detailed shapes for when they are far away, and very large shapes cut into pieces |
+| `hidden.rs`, `solid.rs` | Skip what stands completely behind walls, and find where shapes are solid |
 | `app.rs` | Window, input, benchmark, answers to AI tools |
 | `tray.rs` | The system tray icon, for when AI tools use the engine without a window |
 | `remote.rs` | The local control link that the MCP server uses |
@@ -74,6 +76,8 @@ Characters look towards +Z in their files. Changing faces (morph targets) are no
 - Compare speed with `run_benchmark` before and after every change to the renderer, in the release build,
   with the same size and settings. Repeat it: other programs on this PC also use the graphics card.
 - The first room at low quality and the old town at high are the two to compare.
+- Large scenes have rules of their own: `get_performance` tells how many triangles are in view. Anything new that draws the whole
+  scene should go through `look` in `render.rs`, which leaves out what isn't seen and picks simpler versions.
 - No work per frame for things that haven't changed. Shadows, object lists and the FPS counter are cached.
 - One draw call for each kind of shape, however many copies there are, and only for copies that can be seen.
 
