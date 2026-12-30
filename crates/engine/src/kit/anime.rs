@@ -949,7 +949,7 @@ fn clothes(d: &mut Doll, look: &Look) {
             d.cord(GOLD, &ring, 0.0019, move |_| vec![(lower, 1.0)]);
         }
         }
-        make_hand(d, s, [lower, hand, fingers]);
+        make_hand(d, s, [lower, hand, fingers], look.armour > 0);
 
         // Legs and boots.
         let v = |y: f32, z: f32, dx: f32, x: f32, dz: f32, w: &[(u16, f32)]| ring_at(vec3(s * (0.077 + dx), y, z), x, dz, w);
@@ -1130,7 +1130,7 @@ fn ribbon(d: &mut Doll, name: &str, parent: u16, line: &dyn Fn(f32) -> Vec3, wid
             let u = if behind { -u } else { u };
             let way = (line((t + 0.02).min(1.0)) - line((t - 0.02).max(0.0))).normalize();
             let side = way.cross(-face).normalize();
-            let out = side.cross(way);
+            let out = way.cross(side);
             // The end comes to a point, or is cut straight.
             let t2 = t * (1.0 - pointed * 0.16 * u.abs());
             let fold = 0.006 * (u * 5.0 + t * 2.0).sin() * smooth(0.05, 0.6, t);
@@ -1399,7 +1399,7 @@ fn skirt_fold(u: f32, t: f32) -> f32 {
     v * (1.0 - 0.25 * v) * (0.7 + 0.3 * (u * 40.0).sin())
 }
 
-fn make_hand(d: &mut Doll, s: f32, [lower, hand, fingers]: [u16; 3]) {
+fn make_hand(d: &mut Doll, s: f32, [lower, hand, fingers]: [u16; 3], glove: bool) {
     // Down the arm, towards the back of the hand, and towards the thumb.
     let down = vec3(s * ARM.x, ARM.y, 0.0);
     let back = vec3(s * -ARM.y, ARM.x, 0.0);
@@ -1417,7 +1417,7 @@ fn make_hand(d: &mut Doll, s: f32, [lower, hand, fingers]: [u16; 3]) {
         let mut at = p(0.080 - (k as f32 - 1.0).abs() * 0.004, 0.0, z);
         let mut a = 0.10f32;
         let mut rings = vec![ring(at, 0.0088, 0.0088, &[(hand, 1.0)])];
-        for (i, (part, r)) in [(0.24, 0.0088), (0.20, 0.0083), (0.10, 0.0087), (0.20, 0.0077), (0.14, 0.0074), (0.08, 0.0050), (0.035, 0.0010)].into_iter().enumerate() {
+        for (i, (part, r)) in [(0.24, 0.0084), (0.20, 0.0076), (0.10, 0.0081), (0.20, 0.0068), (0.14, 0.0063), (0.08, 0.0043), (0.035, 0.0010)].into_iter().enumerate() {
             a += curl * [0.6, 0.3, 0.9, 0.2, 0.7, 0.1, 0.1][i];
             at += (down * a.cos() - back * a.sin() + thumb * -0.02 * k as f32) * long * part * 1.0;
             let near = [(hand, 0.5), (fingers, 0.5)];
@@ -1425,6 +1425,24 @@ fn make_hand(d: &mut Doll, s: f32, [lower, hand, fingers]: [u16; 3]) {
         }
         let rings: Vec<Ring> = rings.into_iter().map(|mut r| { for w in &mut r.who { if w.0 == u16::MAX { w.0 = fingers; } } r }).collect();
         d.limb(SKIN, &rings, 10, back, |_, _| 0.0);
+        // A nail on the back of the last joint.
+        let way = (down * a.cos() - back * a.sin()).normalize();
+        let up = (back * a.cos() + down * a.sin()).normalize();
+        let turn = Quat::from_mat3(&Mat3::from_cols(way.cross(up).normalize(), way, up));
+        d.bead(SKIN, at - way * long * 0.105 + up * 0.0052, vec3(0.0042, 0.0058, 0.0014), turn, fingers);
+    }
+    if glove {
+        // Fingerless, of leather, with a rolled edge at the knuckles and a strap at the wrist.
+        d.limb(BOOTS, &[
+            ring(p(-0.012, 0.0, 0.0), 0.0190, 0.0240, &[(lower, 0.6), (hand, 0.4)]), ring(p(0.006, 0.0, 0.0), 0.0188, 0.0238, &[(lower, 0.4), (hand, 0.6)]), ring(p(0.030, 0.001, 0.001), 0.0188, 0.0312, &[(hand, 1.0)]),
+            ring(p(0.060, 0.001, 0.002), 0.0168, 0.0368, &[(hand, 1.0)]), ring(p(0.080, 0.0, 0.002), 0.0146, 0.0370, &[(hand, 1.0)]), ring(p(0.083, 0.0, 0.002), 0.0150, 0.0374, &[(hand, 1.0)]), ring(p(0.085, 0.0, 0.002), 0.0110, 0.0340, &[(hand, 1.0)]),
+        ], 24, back, |u, t| 0.03 * ((u * TAU * 4.0).cos() * smooth(0.5, 0.95, t)));
+        let around = |along: f32, thick: f32, wide: f32| -> Vec<Vec3> { (0..=20).map(|i| { let (a, b) = (i as f32 / 20.0 * TAU).sin_cos(); p(along, a * thick, b * wide) }).collect() };
+        d.cord(LINING, &around(0.081, 0.0158, 0.0382), 0.0016, move |_| vec![(hand, 1.0)]);
+        d.cord(LINING, &around(0.010, 0.0196, 0.0250), 0.0026, move |_| vec![(lower, 0.3), (hand, 0.7)]);
+        for z in [0.018, 0.002, -0.014] {
+            d.bead(GOLD, p(0.070, 0.0162, z), Vec3::splat(0.0027), Quat::IDENTITY, hand);
+        }
     }
     let mut at = p(0.018, -0.004, 0.018);
     let mut rings = vec![ring(at, 0.010, 0.012, &[(hand, 1.0)])];
