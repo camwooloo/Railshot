@@ -356,7 +356,7 @@ impl Draws<'_> {
         pass.set_vertex_buffer(0, self.vertices.slice(..));
         pass.set_vertex_buffer(1, self.order.slice(..));
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
-        for b in self.batches.iter().filter(|b| self.any(b) && !b.figure && !b.minor) {
+        for b in self.batches.iter().filter(|b| self.any(b) && !b.figure && (cover || !b.minor)) {
             let skin = b.skin.and_then(|i| self.skins.get(i));
             if if cover { skin.is_none_or(|s| !s.cutout) } else { skin.is_none() } {
                 self.draw_batch(pass, b);
@@ -2514,7 +2514,8 @@ impl Renderer {
         d.shading = [e.light_bands.round(), e.texture_detail, e.facets as u32 as f32, e.rim_light];
         d.effects = [e.occlusion, e.bounce, e.reflections, e.shafts];
         d.drawn = e.drawing_tint.linear().extend(e.drawing_light).to_array();
-        d.figures = [e.figure_light, 0.0, 0.0, 0.0];
+        let tip = if e.grass > 0.0 { e.grass_tip.linear() } else { Vec3::NEG_ONE };
+        d.figures = [e.figure_light, tip.x, tip.y, tip.z];
         d.weather = [e.wetness, e.rain, if e.snow > 0.0 { e.snow } else if e.petals > 0.0 { -e.petals } else if e.embers > 0.0 { -10.0 - e.embers } else { 0.0 }, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
         let closed = self.closed();
         // Stains and moss cost a few percent, so low quality goes without them.

@@ -117,7 +117,9 @@ fn nowhere() -> B { return B(vec4(2.0, 2.0, 2.0, 1.0), vec3(0.0), vec3(0.0)); }
 
     let flower = r.w * 7.0 % 1.0 < meadow.more.y * 0.10 * smoothstep(0.45, 0.7, field) && dist < far * 0.6;
     let step = corner >> 1u;
-    let along = f32(step) / 3.0;
+    var along = f32(step) / 3.0;
+    // A flower is a thin stem with a small head at its end.
+    if (flower) { along = array<f32, 4>(0.0, 0.88, 0.95, 1.0)[step]; high *= 1.12; }
     let side = select(-1.0, 1.0, (corner & 1u) == 1u) * select(1.0, 0.0, corner == 6u);
     // A bow: the root stands upright, the tip gives way.
     let drop = min(dot(bend, bend) * 0.30, 0.45);
@@ -126,7 +128,7 @@ fn nowhere() -> B { return B(vec4(2.0, 2.0, 2.0, 1.0), vec3(0.0), vec3(0.0)); }
     let across_flat = normalize(vec2(-lean.y, lean.x) * 0.6 + normalize(vec2(toward.z, -toward.x) + 1e-5) * select(-0.8, 0.8, dot(vec2(-lean.y, lean.x), vec2(toward.z, -toward.x)) > 0.0));
     var wide = (0.0055 + 0.0060 * r.z) * (0.7 + 0.6 * tuft) * min(pow(keep, -0.62), 7.0);
     wide = max(wide, dist * meadow.tip.w * 0.55) * (1.0 - pow(along, 1.6) * 0.85);
-    if (flower && step == 2u) { wide = 0.016 + dist * 0.0006; }
+    if (flower) { wide = select(max(0.0022, dist * meadow.tip.w * 0.4), 0.017 + dist * 0.0005, step == 2u); }
     let world = root + spine + vec3(across_flat.x, 0.0, across_flat.y) * side * wide;
 
     // Colour: dark at the root, lighter and drier to the tip, with broad patches of different growth.
@@ -143,7 +145,7 @@ fn nowhere() -> B { return B(vec4(2.0, 2.0, 2.0, 1.0), vec3(0.0), vec3(0.0)); }
     if (frame.sun_dir.w > 0.5) {
         let l = frame.sun_dir.xyz;
         let clear = sun_shadow(root + up * (0.10 + high * along * 0.8), up, vec2(0.5));
-        let through = pow(saturate(-dot(toward, l)), 3.0) * along * 1.1;
+        let through = pow(saturate(-dot(toward, l)), 4.0) * along * 0.45;
         light += frame.sun_color.rgb / PI * clear * (saturate(dot(round, l) * 0.85 + 0.15) + through) * (0.85 + 0.55 * gust * along);
     }
     var left = lamps_near(root);

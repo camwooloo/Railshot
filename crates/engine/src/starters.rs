@@ -572,10 +572,10 @@ fn shrine(b: &mut Build) {
 
 fn ruins(b: &mut Build) {
     b.scene("Ember ruins", [0.0, 0.1, 14.0], 0.0, json!({ "kind": "third_person", "height": 1.78, "walk_speed": 2.7, "run_speed": 6.2, "camera_distance": 3.8 }));
-    b.op(json!({ "op": "environment", "environment": { "sun_turn": 128.0, "sun_height": 27.0 } }));
+    b.op(json!({ "op": "environment", "environment": { "sun_turn": 128.0, "sun_height": 27.0, "grass": 0.8, "grass_height": 0.46, "grass_tip": "#f0cfa4" } }));
     b.op(json!({ "op": "place", "block": "anime-heroine", "variant": 1, "at": [0.0, 0.0, 9.6], "yaw": 14.0, "object": { "name": "Wanderer", "solid": false } }));
     b.op(json!({ "op": "scene", "player": { "body": 1 } }));
-    b.op(json!({ "op": "add", "object": { "name": "Earth", "shape": "box", "material": "stone", "tint": "#c09c80", "size": [620, 1, 620], "position": [0, -0.56, 0], "locked": true } }));
+    b.op(json!({ "op": "add", "object": { "name": "Earth", "shape": "box", "material": "grass", "tint": "#b98d5c", "size": [620, 1, 620], "position": [0, -0.56, 0], "locked": true } }));
     // The old road and the court behind the gate.
     for i in 0..6 {
         b.put("worn-slabs", 1 + i % 4, [if i % 2 == 0 { 0.2 } else { -0.3 }, -0.02, 18.0 - i as f32 * 4.0], (i % 4) as f32 * 90.0);
@@ -617,8 +617,8 @@ fn ruins(b: &mut Build) {
         b.sized("gold-tree", v, [x, 0.0, z], i as f32 * 73.0, s);
     }
     let clear = json!([{ "from": [-1.7, -8], "to": [1.7, 20] }, { "from": [-7.6, -28], "to": [7.6, -8.4] }]);
-    b.op(json!({ "op": "scatter", "blocks": ["dry-grass"], "from": [-30, 0, -42], "to": [30, 0, 30], "count": 1300, "apart": 1.0, "clear": clear, "variants": 4, "seed": 5, "object": { "solid": false } }));
-    b.op(json!({ "op": "scatter", "blocks": ["dry-grass", "dry-grass", "rock"], "from": [-70, 0, -80], "to": [70, 0, 60], "count": 700, "apart": 2.4, "clear": [{ "from": [-29, -41], "to": [29, 29] }], "variants": 4, "seed": 9, "object": { "solid": false } }));
+    b.op(json!({ "op": "scatter", "blocks": ["dry-grass"], "from": [-30, 0, -42], "to": [30, 0, 30], "count": 130, "apart": 3.0, "clear": clear, "variants": 4, "seed": 5, "object": { "solid": false } }));
+    b.op(json!({ "op": "scatter", "blocks": ["dry-grass", "rock", "rock"], "from": [-70, 0, -80], "to": [70, 0, 60], "count": 160, "apart": 5.0, "clear": [{ "from": [-29, -41], "to": [29, 29] }], "variants": 4, "seed": 9, "object": { "solid": false } }));
     b.op(json!({ "op": "scatter", "blocks": ["gold-tree"], "from": [-88, 0, -88], "to": [88, 0, 88], "count": 44, "apart": 11, "clear": [{ "from": [-30, -44], "to": [30, 30] }], "variants": 4, "seed": 12 }));
     for (v, x, z, s) in [(1, -46.0, -52.0, 1.25), (2, 40.0, -62.0, 1.4), (3, 58.0, -20.0, 1.1), (1, -58.0, 18.0, 1.0)] {
         b.sized("ruin-tower", v, [x, -0.5, z], x * 7.0, s);

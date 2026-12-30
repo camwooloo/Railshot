@@ -716,6 +716,10 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
             albedo = unpack(v.color) * mix(1.0, clamp(bright, 0.3, 1.5), 0.45);
         }
     }
+    // Where single blades of grass can't be made out any more, the ground takes on their colour.
+    if (!PICTURES && mat_id == 15u && frame.figures.y >= 0.0) {
+        albedo = mix(albedo, frame.figures.yzw * (0.55 + 0.45 * b.w), 0.45 * smoothstep(8.0, 46.0, distance(eye.cam.xyz, v.world)));
+    }
     let leaf = !PICTURES && (v.color >> 28u) == 9u;
     // Nothing outside a workshop is the same all over: broad stains, streaks down walls, dirt near the ground, moss on top.
     let age = frame.room_min.w;
@@ -787,7 +791,8 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
     }
 
     // Water darkens what it soaks into, and stands in puddles on level ground.
-    let wet = frame.weather.x;
+    // Below growing grass the ground is out of sight and doesn't glare.
+    let wet = select(frame.weather.x, 0.0, !PICTURES && mat_id == 15u && frame.figures.y >= 0.0);
     if (wet > 0.0) {
         let level = smoothstep(0.75, 0.98, ng.y);
         let pool = smoothstep(0.62 - 0.35 * wet, 0.72 - 0.35 * wet, cloud_noise(v.world.xz * 0.55)) * level;
