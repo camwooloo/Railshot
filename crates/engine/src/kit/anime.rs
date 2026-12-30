@@ -1004,7 +1004,7 @@ fn pin(d: &mut Doll, head: u16) {
 /// A cowl around the neck, and a torn half cape that hangs from her left shoulder.
 fn scarf(d: &mut Doll, look: &Look, [chest, neck, head]: [u16; 3]) {
     for (k, y, wide, deep, fat, high) in [(0, 1.338, 0.100, 0.090, 0.024, 0.024), (1, 1.366, 0.079, 0.074, 0.020, 0.020)].into_iter().filter(|_| look.cowl) {
-        let n = 64;
+        let n = 56;
         d.net(SCARF, 16, n, true, |i, j| {
             let (a, q) = (i as f32 / 16.0 * TAU, j as f32 / n as f32 * TAU);
             let q2 = q + k as f32 * 2.0;
@@ -1043,7 +1043,7 @@ fn cape(d: &mut Doll, look: &Look, chest: u16) {
         let a = 0.62 + 2.95 * u;
         let top = vec3(a.sin() * 0.150, 1.338 - 0.030 * (a.sin()).max(0.0), a.cos() * 0.088 - 0.010);
         let over = smooth(0.0, 0.16, t);
-        let long = 0.36 + 0.60 * smooth(0.0, 0.75, u);
+        let long = 0.44 + 0.62 * smooth(0.0, 0.75, u);
         let spread = vec3(a.sin() * (0.055 * over + 0.075 * t), -long * t, a.cos() * (0.040 * over + 0.05 * t) - 0.20 * t * t * smooth(0.1, 0.8, u));
         // It lies over the round of the shoulder before it falls.
         let round = (-((t - 0.09) / 0.09).powi(2)).exp() * a.sin().max(0.0).powi(2);
@@ -1074,16 +1074,35 @@ fn cape(d: &mut Doll, look: &Look, chest: u16) {
         let place = |i: usize, j: usize| {
             let u = i as f32 / nu as f32;
             let u = if back { 1.0 - u } else { u };
-            (u, (1.0 - 0.56 * look.torn * (1.0 - torn(u * 9.0 + 0.4, 21))) * j as f32 / nv as f32)
+            (u, (1.0 - 0.84 * look.torn * (1.0 - torn(u * 7.0 + 0.4, 21))) * j as f32 / nv as f32)
         };
         d.net_of(|i, j| { let (u, t) = place(i, j); (look.torn < 0.2 || !hole(u, t * 0.95, 17)).then_some(if back { LINING } else { SCARF }) }, nu, nv, false, |i, j| {
             let (u, t) = place(i, j);
-            let fold = ((u * 27.0 + 0.6 * (t * 5.0).sin()).sin() * 0.016 + (u * 61.0 + 1.0).sin() * 0.005) * smooth(0.04, 0.45, t);
+            let fold = ((u * 27.0 + 0.6 * (t * 5.0).sin()).sin() * 0.024 + (u * 61.0 + 1.0).sin() * 0.006) * smooth(0.04, 0.45, t);
             let a = 0.62 + 2.95 * u;
             let out = vec3(a.sin(), 0.1, a.cos());
             Knot { at: line(u, t) + out * (fold + 0.008 - if back { 0.0035 } else { 0.0 }), uv: vec2(u * 2.0, t * 0.75), who: who(u, t) }
         }, |n, _| n);
     }
+}
+
+/// A stone in a steel setting, with three long thorns that sweep out, up and back from it.
+fn spray(d: &mut Doll, at: Vec3, s: f32, who: &[(u16, f32)]) {
+    let out = vec3(s * 0.72, 0.62, 0.10).normalize();
+    for (k, long, way) in [(0, 0.205, vec3(s * 0.86, 0.36, -0.36)), (1, 0.135, vec3(s * 0.60, 0.74, -0.30)), (2, 0.105, vec3(s * 0.92, 0.02, -0.38))] {
+        let way = way.normalize();
+        let bend = Vec3::Y * if k == 2 { -0.020 } else { 0.030 };
+        let rings: Vec<Ring> = [(0.0, 0.0150), (0.18, 0.0135), (0.42, 0.0092), (0.70, 0.0052), (1.0, 0.0006)].map(|(t, r): (f32, f32)| {
+            let r = r * if k == 0 { 1.0 } else { 0.78 };
+            ring_at(at + way * long * t + bend * t * t, r, r * 0.72, who)
+        }).into();
+        d.limb(STEEL, &rings, 6, Vec3::Z, |_, _| 0.0);
+    }
+    let turn = Quat::from_rotation_arc(Vec3::Z, out);
+    let bone = who[0].0;
+    d.bead(STEEL, at, vec3(0.030, 0.034, 0.016), turn, bone);
+    d.bead(GOLD, at + out * 0.006, vec3(0.0175, 0.0225, 0.012), turn, bone);
+    d.bead(GEM, at + out * 0.010, vec3(0.0120, 0.0170, 0.012), turn, bone);
 }
 
 /// Dark plates over her right arm, and on both shins.
@@ -1119,6 +1138,11 @@ fn armour(d: &mut Doll, look: &Look) {
             d.bead(GOLD, shell(u, 0.55, 0.001), Vec3::splat(0.0052), Quat::IDENTITY, if k == 0 { shoulder } else { upper });
         }
     }
+    if plates {
+        // Thorns of steel that sweep up and back from the shoulder, around a stone.
+        let at = arm(s, -0.010) + out * 0.074;
+        spray(d, at, s, &[(shoulder, 0.6), (upper, 0.4)]);
+    }
     // Vambrace: rings that flare over each other, an elbow plate and a guard over the back of the hand.
     let w = |far: f32, x: f32, who: &[(u16, f32)]| ring_at(arm(s, far), x, x + 0.002, who);
     let l = [(lower, 1.0)];
@@ -1143,6 +1167,12 @@ fn armour(d: &mut Doll, look: &Look) {
         }, |n, _| n);
     }
     d.bead(GEM, arm(s, 0.375) + (back * 0.9 + Vec3::Z * 0.35).normalize() * 0.044, vec3(0.008, 0.016, 0.008), Quat::from_rotation_z(s * 0.6), lower);
+    }
+    // Over the cape as well.
+    if look.armour > 0 && look.cape {
+        let shoulder = d.find("LeftShoulder");
+        let chest = d.find("Chest");
+        spray(d, vec3(0.186, 1.352, -0.010), 1.0, &[(chest, 0.7), (shoulder, 0.3)]);
     }
     // Shins and knees.
     for (s, side) in [(1.0, "Left"), (-1.0, "Right")].into_iter().filter(|_| look.armour > 0) {
@@ -1562,6 +1592,18 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
     c.all(|p| {
         let old = smooth(0.35, 0.8, cloud(p * vec2(5.0, 6.0), 8)) * 0.22;
         let mut c = base * (0.97 + 0.05 * (cloud(p * 500.0, 7) - 0.5) - old);
+        // Broad folds that hang from the shoulder: a crisp edge towards the light, and shade that runs out on the other side.
+        for k in 0..13 {
+            let r = |n: i32| luck(k * 97 + n * 613);
+            let (at, from, long) = ((k as f32 + 0.8 * r(1)) / 13.0, 0.02 + 0.16 * r(2), 0.40 + 0.34 * r(3));
+            let t = (p.y - from) / long;
+            if !(0.0..1.0).contains(&t) { continue; }
+            let d = (p.x - at - (r(4) - 0.5) * 0.09 * t * t - 0.006 * (t * 7.0 + k as f32).sin() + 0.5).rem_euclid(1.0) - 0.5;
+            let wide = (0.018 + 0.022 * r(5)) * (t.powf(0.6) * PI).sin();
+            let shade = smooth(-0.0012, 0.0012, d) * smooth(wide, wide * 0.35, d);
+            let light = smooth(-wide * 0.6 - 0.001, -0.001, d) * smooth(0.0012, -0.0012, d) * smooth(0.0, 0.004, wide);
+            c = mix(mix(c, base * vec3(0.46, 0.34, 0.50), shade * 0.78), base * 1.22 + 0.012, light * 0.45);
+        }
         // Lines along the folds as a pen would draw them, thick in the middle and gone at both ends.
         for k in 0..26 {
             let r = |n: i32| luck(k * 53 + n * 389);
@@ -1639,9 +1681,15 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
     f.change(Vec2::ZERO, Vec2::ONE, |p, o| o[2] = 0.28 + 0.35 * cloud(p * 26.0, 34));
     all.push(paint("Steel", &c, &f, 0.0, Toon { kind: ToonKind::Metal, shade: [0.62, 0.56, 0.72], shine: 0.55, line_width: 1.2, line: [0.008, 0.007, 0.012], rim: 0.4, real: 0.55, ..Default::default() }));
     let mut c = Canvas::new(64, Vec3::ONE);
-    c.all(|p| (mix(hex(look.eyes[1]), hex(look.eyes[2]), smooth(0.1, 0.9, p.y)) * 1.0, 1.0));
+    c.all(|p| (mix(hex(look.eyes[0]), hex(look.eyes[1]), smooth(0.1, 0.8, p.y)), 1.0));
     let mut gem = paint("Gem", &c, &even(64), 0.0, Toon { kind: ToonKind::Metal, shade: [0.9, 0.7, 0.6], shine: 1.0, line_width: 0.8, line: [0.05, 0.01, 0.01], real: 0.0, ..Default::default() });
-    gem.info.glow = 1.0;
+    // It shines in its own colour.
+    let own = hex(look.eyes[1]);
+    let own = own * own / own.max_element().max(0.01);
+    let mut light = Canvas::new(8, own);
+    light.all(|_| (own, 0.0));
+    gem.extra = Some(light.picture());
+    gem.info.glow = 1.5;
     all.push(gem);
     all
 }
