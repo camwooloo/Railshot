@@ -55,6 +55,8 @@ struct Slot {
     /// What it was in the last picture.
     drawn: Figure,
     state: State,
+    /// It has moved since it was last bent, because nobody saw it.
+    late: bool,
 }
 
 pub struct Figures {
@@ -145,7 +147,7 @@ impl Figures {
                     break;
                 }
                 self.room += self.kinds[k].count;
-                self.slots.push(Slot { kind: k, now: 0, joints: 0, pose: vec![], drawn: vec![], state: State::Still });
+                self.slots.push(Slot { kind: k, now: 0, joints: 0, pose: vec![], drawn: vec![], state: State::Still, late: false });
                 grown = true;
             }
         }
@@ -224,21 +226,30 @@ impl Figures {
     }
 
     /// Work out the shapes that have changed. Returns which these are.
+    /// Only those that are `seen` are bent. The others wait until they are.
     /// `keep` asks for the shapes of the last picture too, which moving things are drawn with.
-    pub fn draw(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, keep: bool) -> Vec<usize> {
+    pub fn draw(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, keep: bool, seen: impl Fn(usize) -> bool) -> Vec<usize> {
         if keep && !self.keep {
             for s in self.slots.iter_mut().filter(|s| !s.pose.is_empty()) {
                 s.state = State::Fresh;
             }
         }
         self.keep = keep;
-        let Some(group) = self.group.as_ref().filter(|_| self.slots.iter().any(|s| s.state != State::Still)) else { return vec![] };
+        for (i, s) in self.slots.iter_mut().enumerate().filter(|(_, s)| s.state != State::Still) {
+            let seen = seen(i);
+            if seen && s.late {
+                // Where it was in the last picture is not where it was last bent.
+                s.state = State::Fresh;
+            }
+            s.late = !seen;
+        }
+        let Some(group) = self.group.as_ref().filter(|_| self.slots.iter().any(|s| s.state != State::Still && !s.late)) else { return vec![] };
         let mut changed = vec![];
         // One step for each kind. The card finishes one step before it starts the next, so a step for each figure would be slow.
         let mut lists: Vec<Vec<Data>> = vec![vec![]; self.kinds.len()];
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("figures"), timestamp_writes: None });
         pass.set_pipeline(&self.pipeline);
-        for (i, s) in self.slots.iter_mut().enumerate().filter(|(_, s)| s.state != State::Still) {
+        for (i, s) in self.slots.iter_mut().enumerate().filter(|(_, s)| s.state != State::Still && !s.late) {
             let k = &self.kinds[s.kind];
             if s.state != State::Settle {
                 changed.push(i);
@@ -334,7 +345,7 @@ mod tests {
         f.most = most;
         let draw = |f: &mut Figures| {
             let mut e = device.create_command_encoder(&Default::default());
-            let changed = f.draw(&queue, &mut e, true);
+            let changed = f.draw(&queue, &mut e, true, |_| true);
             queue.submit([e.finish()]);
             (changed, read(&device, &queue, &corners))
         };

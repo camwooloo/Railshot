@@ -21,6 +21,12 @@ pub struct Mesh {
     pub indices: Vec<u32>,
     /// For models with pictures: which stretch of the indices has which of the model's materials.
     pub groups: Vec<(std::ops::Range<u32>, usize)>,
+    /// Versions for when it is far away, worked out when first needed.
+    pub simpler: std::sync::OnceLock<crate::levels::Simpler>,
+    /// Where it is solid, for finding what it hides.
+    pub solid: std::sync::OnceLock<Vec<crate::solid::Block>>,
+    /// What things bump into, without leaves. None if nothing is left.
+    pub bumps: std::sync::OnceLock<Option<rapier3d::prelude::SharedShape>>,
 }
 
 /// Draw order of the shapes in the shared buffers.

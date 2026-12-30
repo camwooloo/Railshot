@@ -347,22 +347,42 @@ impl Surround {
         self.busy() && (self.at_once || self.last.elapsed() >= PAUSE)
     }
 
-    /// Renew the next few probes, or the reflections once all probes are done.
-    /// `draw` draws the whole scene as seen by one of the eyes.
-    pub fn step(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, eyes: &wgpu::Buffer, time: f32, triangles: usize, draw: &dyn Fn(&mut wgpu::RenderPass, usize)) {
+    /// The eyes of the next few probes, or of the reflections once all probes are done.
+    /// `look` finds what six eyes with this many pixels to a side see, and tells how many triangles that is.
+    pub fn plan(&self, time: f32, mut look: impl FnMut(&[Eye], u32) -> usize) -> Vec<Eye> {
+        let six = |at: Vec3| (0..6).map(|s| eye(at, s, time)).collect::<Vec<_>>();
+        if self.left == 0 {
+            let list = if self.cube_due { six(self.cube_at) } else { vec![] };
+            if !list.is_empty() {
+                look(&list, self.raw_size);
+            }
+            return list;
+        }
+        let (mut list, mut work) = (vec![], 0);
+        for i in self.next..self.grid.count().min(self.next + BATCH) {
+            let eyes = six(self.grid.at(i));
+            let more = look(&eyes, TILE);
+            list.extend(eyes);
+            work += more;
+            // The next one is likely to be as much work.
+            if work + more > TRIANGLES {
+                break;
+            }
+        }
+        list
+    }
+
+    /// Draw what was planned. `draw` draws the scene for the eye with this number, whose place in the buffer comes second.
+    pub fn step(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, eyes: &wgpu::Buffer, list: &[Eye], draw: &dyn Fn(&mut wgpu::RenderPass, usize, usize)) {
         self.last = Instant::now();
         self.updates += 1;
-        let write = |list: &[Eye]| {
-            for (i, e) in list.iter().enumerate() {
-                queue.write_buffer(eyes, ((FIRST_PROBE_EYE + i) * 256) as u64, bytemuck::bytes_of(e));
-            }
-        };
+        for (i, e) in list.iter().enumerate() {
+            queue.write_buffer(eyes, ((FIRST_PROBE_EYE + i) * 256) as u64, bytemuck::bytes_of(e));
+        }
         let clear = wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store };
         if self.left > 0 {
             let total = self.grid.count();
-            let count = ((TRIANGLES / (triangles * 6).max(1)) as u32).clamp(1, BATCH).min(total - self.next);
-            let list: Vec<Eye> = (0..count).flat_map(|i| (0..6).map(move |s| (i, s))).map(|(i, s)| eye(self.grid.at(self.next + i), s, time)).collect();
-            write(&list);
+            let count = list.len() as u32 / 6;
             queue.write_buffer(&self.gather_job, 0, bytemuck::bytes_of(&GatherJob {
                 first: self.next, count, tile: TILE, pad: 0,
                 cells: [self.grid.cells[0], self.grid.cells[1], self.grid.cells[2], 0],
@@ -378,7 +398,7 @@ impl Surround {
                     let (x, y) = (i as u32 % 6 * TILE, i as u32 / 6 * TILE);
                     pass.set_viewport(x as f32, y as f32, TILE as f32, TILE as f32, 0.0, 1.0);
                     pass.set_scissor_rect(x, y, TILE, TILE);
-                    draw(&mut pass, FIRST_PROBE_EYE + i);
+                    draw(&mut pass, i, FIRST_PROBE_EYE + i);
                 }
             }
             let mut pass = encoder.begin_compute_pass(&Default::default());
@@ -395,7 +415,6 @@ impl Surround {
             return;
         }
         if std::mem::take(&mut self.cube_due) {
-            write(&(0..6).map(|s| eye(self.cube_at, s, time)).collect::<Vec<_>>());
             for (i, view) in self.raw_sides.iter().enumerate() {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("reflections"),
@@ -404,7 +423,7 @@ impl Surround {
                     ..Default::default()
                 });
                 pass.set_viewport(0.0, 0.0, self.raw_size as f32, self.raw_size as f32, 0.0, 1.0);
-                draw(&mut pass, FIRST_PROBE_EYE + i);
+                draw(&mut pass, i, FIRST_PROBE_EYE + i);
             }
             for p in &self.cube_passes {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

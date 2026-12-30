@@ -106,7 +106,7 @@ pub(crate) fn part_code(surface: Material, color: Option<Rgb>) -> u32 {
 }
 
 /// Marks a triangle on a narrow outer edge. Paint wears off there first.
-const WORN: u32 = 1 << 29;
+pub(crate) const WORN: u32 = 1 << 29;
 /// The widest bevel, in the millimetres of 3D Builds, that still counts as an edge.
 const WIDEST_EDGE: f32 = 32.0;
 
@@ -411,7 +411,7 @@ impl Model {
             Some(h) => Some(Arc::new(Rig::read(h, rest, head.vertices).ok_or_else(damaged)?)),
             None => None,
         };
-        let mesh = Mesh { vertices: bytemuck::pod_collect_to_vec(vertices), indices: bytemuck::pod_collect_to_vec(indices), groups: head.groups };
+        let mesh = Mesh { vertices: bytemuck::pod_collect_to_vec(vertices), indices: bytemuck::pod_collect_to_vec(indices), groups: head.groups, ..Default::default() };
         let groups_fit = mesh.groups.iter().all(|(r, s)| r.start <= r.end && r.end as usize <= mesh.indices.len() && *s < head.surfaces.len());
         if !groups_fit || mesh.indices.iter().any(|i| *i as usize >= mesh.vertices.len()) {
             return Err(damaged());

@@ -26,6 +26,7 @@ pub struct World {
     /// In the same order as the objects in the scene.
     pub things: Vec<Thing>,
     index: HashMap<u32, usize>,
+    bumps: Bumps,
     next_id: u32,
     doomed: Vec<u32>,
     /// Something looks different from the last picture, apart from things that are moving.
@@ -163,7 +164,10 @@ pub fn ambience(s: &Scene) -> Option<(String, f32)> {
     }
 }
 
-fn collider(o: &Object, library: &Library) -> Option<ColliderBuilder> {
+/// The triangles of models in every size they are used in, so that copies share them.
+type Bumps = HashMap<(usize, [u32; 3]), SharedShape>;
+
+fn collider(o: &Object, library: &Library, bumps: &mut Bumps) -> Option<ColliderBuilder> {
     let s = o.scale();
     let h = s * 0.5;
     let hull = |shape| {
@@ -177,7 +181,8 @@ fn collider(o: &Object, library: &Library) -> Option<ColliderBuilder> {
         Shape::Sphere if round(s.x, s.y) && round(s.y, s.z) => ColliderBuilder::ball(h.x),
         Shape::Cylinder if round(s.x, s.z) => ColliderBuilder::cylinder(h.y, h.x),
         Shape::Model => {
-            let model = &library.models[library.find(o.model.as_deref()?)?].1;
+            let number = library.find(o.model.as_deref()?)?;
+            let model = &library.models[number].1;
             if model.rig.as_ref().is_some_and(|r| r.has_skin()) {
                 // Files show characters with their arms spread out, which nobody should bump into.
                 let r = h.x.min(h.z).max(h.y * 0.25).min(h.y);
@@ -185,13 +190,19 @@ fn collider(o: &Object, library: &Library) -> Option<ColliderBuilder> {
             } else if o.dynamic {
                 ColliderBuilder::cuboid(h.x, h.y, h.z)
             } else {
-                let points = model.mesh.vertices.iter().map(|v| Vec3::from(v.pos) * s).collect();
-                let hard = |t: &&[u32]| !crate::kit::is_leaf(model.mesh.vertices[t[0] as usize].part);
-                let triangles: Vec<_> = model.mesh.indices.chunks_exact(3).filter(hard).map(|t| [t[0], t[1], t[2]]).collect();
-                if triangles.is_empty() {
-                    return None;
-                }
-                ColliderBuilder::trimesh(points, triangles).unwrap_or_else(|_| ColliderBuilder::cuboid(h.x, h.y, h.z))
+                // Sorting the triangles takes long, so it is done once for each model.
+                let plain = model.mesh.bumps.get_or_init(|| {
+                    let points = model.mesh.vertices.iter().map(|v| Vec3::from(v.pos)).collect();
+                    let hard = |t: &&[u32]| !crate::kit::is_leaf(model.mesh.vertices[t[0] as usize].part);
+                    let triangles: Vec<_> = model.mesh.indices.chunks_exact(3).filter(hard).map(|t| [t[0], t[1], t[2]]).collect();
+                    if triangles.is_empty() {
+                        return None;
+                    }
+                    Some(SharedShape::trimesh(points, triangles).unwrap_or_else(|_| SharedShape::cuboid(0.5, 0.5, 0.5)))
+                }).as_ref()?;
+                ColliderBuilder::new(bumps.entry((number, s.to_array().map(f32::to_bits))).or_insert_with(|| {
+                    plain.as_trimesh().map_or_else(|| SharedShape::cuboid(h.x, h.y, h.z), |t| SharedShape::new(t.clone().scaled(s)))
+                }).clone())
             }
         }
         other => hull(other),
@@ -222,6 +233,7 @@ impl World {
             library,
             things: vec![],
             index: HashMap::new(),
+            bumps: HashMap::new(),
             doomed: vec![],
             changed: true,
             moving: false,
@@ -254,7 +266,11 @@ impl World {
         if !o.solid || self.scene.player.body == Some(o.id) {
             return t;
         }
-        let Some(c) = collider(o, &self.library) else { return t };
+        // A game that keeps making things of new sizes shouldn't keep them all.
+        if self.bumps.len() > 5000 {
+            self.bumps.clear();
+        }
+        let Some(c) = collider(o, &self.library, &mut self.bumps) else { return t };
         let c = c.user_data(o.id as u128);
         let pose = Pose::from_parts(at.0, at.1);
         if o.dynamic {
@@ -533,5 +549,29 @@ impl World {
         let filter = QueryFilter::default();
         let hits = self.physics.intersect_shape(Pose::from_parts(at.0, at.1), &**shape, filter);
         hits.map(|(_, c)| c.user_data).filter(|d| *d != skip as u128).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::Model;
+    use crate::mesh::Mesh;
+
+    #[test]
+    fn copies_share_their_shape_and_sizes_stay_right() {
+        let mut library = Library::default();
+        library.models.push(("block".into(), Model { mesh: Mesh::of(Shape::Box), size: Vec3::ONE, parts: vec![], surfaces: vec![], centre: Vec3::ZERO, lamps: vec![], rig: None }));
+        let block = |id, x: f32, size: [f32; 3]| Object { id, shape: Shape::Model, model: Some("block".into()), position: [x, 0.0, 0.0], size, ..Default::default() };
+        let objects = vec![block(1, 0.0, [1.0, 2.0, 1.0]), block(2, 10.0, [1.0, 2.0, 1.0]), block(3, 20.0, [1.0, 6.0, 1.0])];
+        let mut w = World::new(&Scene { objects, ..Default::default() }, Rc::new(library));
+        // Rays find things after the first step.
+        w.physics.step();
+        assert_eq!(w.bumps.len(), 2);
+        for (x, top) in [(0.0, 1.0), (10.0, 1.0), (20.0, 3.0)] {
+            let hit = w.physics.cast_ray_and_get_normal(&Ray::new(Vec3::new(x + 0.2, 50.0, 0.1), Vec3::NEG_Y), 100.0, true, QueryFilter::default());
+            let far = hit.unwrap().1.time_of_impact;
+            assert!((50.0 - far - top).abs() < 1e-3, "{x}: {far}");
+        }
     }
 }

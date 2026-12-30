@@ -918,6 +918,8 @@ impl Engine {
             "gpu_ms": { "effects": g.effects, "scene": g.scene, "upscale": g.upscale, "bloom": g.bloom, "finish": g.finish, "figures": g.figures, "shadows": g.shadows, "total": g.total() },
             "draw_calls": self.renderer.draw_calls,
             "triangles": self.renderer.triangles,
+            "triangles_in_view": self.renderer.drawn().0,
+            "draw_calls_in_view": self.renderer.drawn().1,
         })
     }
 

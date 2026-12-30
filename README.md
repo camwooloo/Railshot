@@ -85,6 +85,8 @@ in your own words, then change any of its settings and save it as your own. Thes
   materials with real roughness and metal. Or none of that: the drawn styles use the same renderer.
 - **Faster on any graphics card.** Upscaling draws at a smaller size and scales up sharply. NVIDIA Reflex lowers input delay.
   [NVIDIA DLSS](#dlss) can be added.
+- **Large scenes.** Models get simpler far away, by themselves and without a visible change. What stands behind walls is
+  skipped, and very large models are cut into pieces so that only the part in view is drawn.
 - **Ray tracing as an option**, for exact shadows and reflections on cards that can do it.
 - **Discord.** Show what a player is doing and how big their group is, with invites and join requests, from a few lines of script.
 - **Four quality levels** for slow and fast computers. See [how fast it is](#how-fast-it-is).
@@ -125,7 +127,8 @@ At high quality, with the options in the editor's Performance panel:
 | Ray tracing | 667 | 302 | 313 |
 | Ray tracing, upscaling: quality | 973 | 458 | 527 |
 
-Only what can be seen is drawn, and a shadow is only drawn again when something moves in it.
+Only what can be seen is drawn, and a shadow is only drawn again when something moves in it. Shadows far away are renewed
+30 to 60 times a second.
 
 In the old town with upscaling, the driver measured 1.9 to 2.1 ms from input to finished picture with Reflex, and 3.9 to 4.6 ms without.
 
