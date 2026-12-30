@@ -1088,9 +1088,22 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
     group(ui, "Face", true, &mut |ui| {
         color(ui, "Skin", &mut c.skin);
         share(ui, "Width", &mut c.face.width);
+        share(ui, "Length", &mut c.face.length);
+        share(ui, "Jaw", &mut c.face.jaw);
         share(ui, "Pointed chin", &mut c.face.chin);
         share(ui, "Nose", &mut c.face.nose);
         share(ui, "Mouth", &mut c.face.mouth);
+        share(ui, "Brows", &mut c.face.brows);
+        share(ui, "Stern", &mut c.face.mood);
+        share(ui, "Age", &mut c.face.age);
+        ui.label("Mark");
+        ui.horizontal_wrapped(|ui| {
+            use character::Mark::*;
+            for s in [None, Scar, Freckles, Paint, Mole] {
+                ui.selectable_value(&mut c.face.mark, s, format!("{s:?}"));
+            }
+        });
+        ui.end_row();
         share(ui, "Build", &mut c.build);
         share(ui, "Head", &mut c.head);
         ui.label("Stance");
@@ -1107,6 +1120,14 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
     });
     group(ui, "Eyes", true, &mut |ui| {
         color(ui, "Colour", &mut c.eyes.color);
+        ui.label("Shape");
+        ui.horizontal_wrapped(|ui| {
+            use character::EyeShape::*;
+            for s in [Almond, Round, Sharp, Soft] {
+                ui.selectable_value(&mut c.eyes.shape, s, format!("{s:?}"));
+            }
+        });
+        ui.end_row();
         share(ui, "Size", &mut c.eyes.size);
         share(ui, "Tilt", &mut c.eyes.tilt);
         share(ui, "Open", &mut c.eyes.open);
@@ -1114,8 +1135,8 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
     });
     group(ui, "Hair", true, &mut |ui| {
         ui.label("Style");
-        ui.horizontal(|ui| {
-            for (s, name) in [(HairStyle::Long, "Long"), (HairStyle::Ponytail, "Ponytail"), (HairStyle::Short, "Short")] {
+        ui.horizontal_wrapped(|ui| {
+            for (s, name) in [(HairStyle::Long, "Long"), (HairStyle::Ponytail, "Ponytail"), (HairStyle::Short, "Short"), (HairStyle::Bob, "Bob"), (HairStyle::Bun, "Bun"), (HairStyle::Braid, "Braid"), (HairStyle::Twin, "Twin tails")] {
                 ui.selectable_value(&mut c.hair.style, s, name);
             }
         });
@@ -1169,6 +1190,13 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
         ui.horizontal(|ui| {
             for (a, name) in [(Amount::None, "None"), (Amount::Light, "Light"), (Amount::Full, "Full")] {
                 ui.selectable_value(&mut c.armour.amount, a, name);
+            }
+        });
+        ui.end_row();
+        ui.label("Style");
+        ui.horizontal(|ui| {
+            for s in [character::Style::Thorn, character::Style::Knight, character::Style::Ranger] {
+                ui.selectable_value(&mut c.armour.style, s, format!("{s:?}"));
             }
         });
         ui.end_row();
