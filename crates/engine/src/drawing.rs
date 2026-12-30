@@ -24,7 +24,7 @@ const SHEET: u32 = 8192;
 const GAP: u32 = 16;
 /// Pictures are cut into squares of about this many units, so that they can bend.
 const CELL: f32 = 26.0;
-const PIECES: usize = 48;
+const PIECES: usize = 72;
 const MAX_CORNERS: usize = 2_000_000;
 /// Colours for one kind of hair: dark, middle, light, tip, lines, shine.
 pub const COLORS: usize = 6;
@@ -43,6 +43,8 @@ struct File {
     feet: [f32; 2],
     /// Dots for each unit of an SVG drawing.
     sharpness: f32,
+    /// How strongly the parts of a figure darken what lies behind them, from 0 to 1. It is worked out once, from how the drawing stands.
+    depth_shade: f32,
     /// Whether it casts a shadow. Off for skies, water, light and low grass.
     shadow: bool,
     /// The SVG file whose groups are the parts.
@@ -53,13 +55,15 @@ struct File {
     /// By name: dark, middle, light, tip, lines and shine.
     colors: BTreeMap<String, [Rgb; COLORS]>,
     animations: Vec<FileClip>,
+    /// Names of the faces that a script can choose between, at most 16. The first is the usual one.
+    faces: Vec<String>,
 }
 
 impl Default for File {
     fn default() -> Self {
         Self {
-            about: String::new(), source: String::new(), height: 1.7, top: 0.0, feet: [0.0; 2], sharpness: 1.5, shadow: true, art: None,
-            bones: vec![], parts: vec![], colors: BTreeMap::new(), animations: vec![],
+            about: String::new(), source: String::new(), height: 1.7, top: 0.0, feet: [0.0; 2], sharpness: 1.5, depth_shade: 0.0, shadow: true, art: None,
+            bones: vec![], parts: vec![], colors: BTreeMap::new(), animations: vec![], faces: vec![],
         }
     }
 }
@@ -96,10 +100,16 @@ struct Part {
     depth: f32,
     /// Height of the lower lid, for parts that belong to an eye. They close when it blinks.
     lid: Option<f32>,
+    /// How much of the drawing's `depth_shade` falls on this part. 1 without it.
+    shade: Option<f32>,
+    /// Only seen with these of the drawing's `faces`. Without it, with all of them.
+    faces: Vec<String>,
     /// Shines by itself this much more than drawn.
     glow: f32,
     /// Is light: it is added to what lies behind it, as sunbeams, lamps and sparkles are. Its strength.
     light: f32,
+    /// Polished metal: how clearly the sun and the sky show in it, from 0 to 1.
+    metal: f32,
     /// How much the light trembles, from 0 to 1.
     flicker: f32,
     /// How round and rough it looks when light falls on it from the side. 1 without it, 0 is flat as paper.
@@ -181,7 +191,10 @@ pub struct Corner {
     pub info: [f32; 4],
     /// Hair: a number of its own, tone, place of the shine, half its width in units. Eyes: height of the lid. Pictures: glow.
     pub more: [f32; 4],
+    /// The upper half of the first says with which faces it is seen, one bit for each. 0 is always.
     pub bones: [u32; 2],
+    /// Hair: the way across the lock, to the right and up, so that light runs over it without corners.
+    pub side: [f32; 2],
 }
 
 pub struct Drawing {
@@ -195,6 +208,8 @@ pub struct Drawing {
     pub colors: Vec<[Vec4; COLORS]>,
     /// Has bones, so it is a figure that always faces the camera.
     pub figure: bool,
+    /// Names of the faces that it can show.
+    pub faces: Vec<String>,
     pub about: String,
 }
 
@@ -348,6 +363,74 @@ fn spread(from: &[f32], w: usize, r: usize) -> Vec<f32> {
     to
 }
 
+/// Layers of paper become layers of cloth: each part gets the soft shadow of all that lies in front of it, thrown down and to the left.
+fn deepen(file: &File, drawn: &mut [Option<(RgbaImage, Vec2, Vec2, RgbaImage)>]) {
+    // Dots of the cover for each unit of the drawing.
+    const FINE: f32 = 0.5;
+    let all = drawn.iter().flatten().fold((Vec2::MAX, Vec2::MIN), |b, d| (b.0.min(d.1), b.1.max(d.1 + d.2)));
+    if all.0.x > all.1.x {
+        return;
+    }
+    let (from, size) = (all.0 - 40.0, ((all.1 - all.0 + 80.0) * FINE).ceil());
+    let (w, h) = (size.x as usize, size.y as usize);
+    let mut cover = vec![0.0f32; w * h];
+    let throw = Vec2::new(7.0, -11.0);
+    for (part, own) in file.parts.iter().zip(drawn.iter_mut()).rev() {
+        if let Some((image, at, size, _)) = own.as_mut().filter(|_| part.light <= 0.0 && part.faces.is_empty() && part.fly.is_none()) {
+            let much = file.depth_shade.clamp(0.0, 1.0) * part.shade.unwrap_or(1.0).clamp(0.0, 1.0);
+            let first = ((*at - from) * FINE).floor().max(Vec2::ZERO);
+            let (x0, y0) = ((first.x as usize).saturating_sub(24), (first.y as usize).saturating_sub(24));
+            let last = (*at + *size - from) * FINE + 26.0;
+            let (x1, y1) = ((last.x as usize).min(w), (last.y as usize).min(h));
+            let wide = x1 - x0;
+            let cut: Vec<f32> = (y0..y1).flat_map(|y| cover[y * w + x0..y * w + x1].iter().copied()).collect();
+            let tall = y1 - y0;
+            let both = |v: &[f32], r: usize| spread(&spread(v, wide, r), tall, r);
+            let (tight, loose) = (both(&both(&cut, 2), 2), both(&both(&cut, 9), 8));
+            let step = *size / Vec2::new(image.width() as f32, image.height() as f32);
+            let read = |v: &[f32], p: Vec2| {
+                let q = ((p - from) * FINE - Vec2::new(x0 as f32, y0 as f32) - 0.5).clamp(Vec2::ZERO, Vec2::new(wide as f32 - 1.01, tall as f32 - 1.01));
+                let (i, f) = (q.floor(), q.fract());
+                let k = i.y as usize * wide + i.x as usize;
+                (v[k] * (1.0 - f.x) + v[k + 1] * f.x) * (1.0 - f.y) + (v[k + wide] * (1.0 - f.x) + v[k + wide + 1] * f.x) * f.y
+            };
+            let smooth = |a: f32, b: f32, v: f32| { let t = ((v - a) / (b - a)).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) };
+            for (x, y, c) in image.enumerate_pixels_mut().filter(|c| c.2.0[3] > 0) {
+                let p = *at + Vec2::new(x as f32 + 0.5, y as f32 + 0.5) * step;
+                let dark = (smooth(0.35, 0.62, read(&tight, p + throw)) * 0.72 + smooth(0.1, 0.8, read(&loose, p + throw * 0.5)) * 0.4).min(1.0) * much;
+                for (v, k) in c.0.iter_mut().zip([0.44, 0.48, 0.36]) {
+                    *v = (*v as f32 * (1.0 - k * dark)) as u8;
+                }
+            }
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let q = ((Vec2::new(x as f32 + 0.5, y as f32 + 0.5) / FINE + from - *at) / step).floor();
+                    if q.x >= 0.0 && q.y >= 0.0 && q.x < image.width() as f32 && q.y < image.height() as f32 {
+                        let a = image.get_pixel(q.x as u32, q.y as u32).0[3] as f32 / 255.0;
+                        cover[y * w + x] = cover[y * w + x].max(a);
+                    }
+                }
+            }
+        }
+        for lock in part.hair.iter().filter(|l| l.points.len() > 1 && l.width > 24.0) {
+            let line: Vec<Vec2> = lock.points.iter().map(|p| Vec2::from(*p)).collect();
+            for i in 0..=60 {
+                let t = i as f32 / 60.0;
+                let r = lock.width * 0.5 * FINE * ((t / 0.42).min(1.0).max(lock.root) * (1.0 - ((t - 0.42) / 0.58).max(0.0).powf(1.35))).max(0.0);
+                let c = (along(&line, t) - from) * FINE;
+                let (a, b) = ((c - r).max(Vec2::ZERO), (c + r).max(Vec2::ZERO));
+                for y in a.y as usize..(b.y as usize + 1).min(h) {
+                    for x in a.x as usize..(b.x as usize + 1).min(w) {
+                        if Vec2::new(x as f32 + 0.5, y as f32 + 0.5).distance(c) < r {
+                            cover[y * w + x] = 1.0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Gives a flat picture a body: thick in the middle, round at its edges, and raised where it was painted light.
 fn relief(p: &RgbaImage, much: f32) -> RgbaImage {
     let (w, h) = (p.width() as usize, p.height() as usize);
@@ -388,6 +471,13 @@ impl Making<'_> {
         let Some(n) = name else { return Ok(0) };
         self.names.get(n.as_str()).copied().ok_or_else(|| format!("there is no bone called '{n}'"))
     }
+    /// The faces with which a part is seen, as bits.
+    fn seen(&self, part: &Part) -> Result<u32, String> {
+        part.faces.iter().try_fold(0, |all, n| {
+            let i = self.file.faces.iter().position(|f| f == n).ok_or_else(|| format!("there is no face called '{n}' in the drawing's 'faces'"))?;
+            Ok(all | 1 << i)
+        })
+    }
     /// The two bones of a part, and how much a point follows the second one.
     fn hold(&self, part: &Part) -> Result<([u32; 2], impl Fn(Vec2) -> f32 + use<>), String> {
         let first = self.bone(&part.bone)?;
@@ -396,7 +486,7 @@ impl Making<'_> {
         let (a, b) = (spot(first), spot(second));
         let (way, soft, follow) = ((b - a).normalize_or(Vec2::Y), part.soft.unwrap_or(40.0).max(0.1), part.follow.unwrap_or(1.0).clamp(0.0, 1.0));
         let two = part.next.is_some();
-        Ok(([first, second], move |p: Vec2| {
+        Ok(([first | self.seen(part)? << 16, second], move |p: Vec2| {
             if !two { return 0.0 }
             let t = ((p - b).dot(way) / soft * 0.5 + 0.5).clamp(0.0, 1.0);
             t * t * (3.0 - 2.0 * t) * follow
@@ -421,8 +511,9 @@ impl Making<'_> {
                     pos: self.place(p).to_array(),
                     uv: [uv.0 as f32 + f.x * w as f32, uv.1 as f32 + f.y * h as f32],
                     info: [pull(p), sway, part.depth * self.unit, part.lid.is_some() as u32 as f32],
-                    more: [part.lid.map_or(part.glow, |l| self.place(Vec2::new(0.0, l)).y), part.light, part.flicker, part.ripple * w as f32 / size.x],
+                    more: [part.lid.map_or(part.glow, |l| self.place(Vec2::new(0.0, l)).y), part.light, if part.light > 0.0 { part.flicker } else { part.metal.clamp(0.0, 1.0) }, part.ripple * w as f32 / size.x],
                     bones,
+                    ..Default::default()
                 });
             }
         }
@@ -457,6 +548,7 @@ impl Making<'_> {
                     more: [at.x, at.y, seed, 0.0],
                     // Not bones, but the size of the room in centimetres.
                     bones: [(room.x * 100.0) as u32 + 1, (room.y * 100.0) as u32 + 1],
+                    ..Default::default()
                 });
             }
             self.indices.extend([base, base + 2, base + 1, base + 1, base + 2, base + 3]);
@@ -478,7 +570,7 @@ impl Making<'_> {
                 let (base, seed) = (self.corners.len() as u32, luck.next(0.0, 1.0));
                 let long: f32 = s.points.windows(2).map(|p| p[0].distance(p[1])).sum();
                 // Broad locks need smooth curves. Grass and thin strands come in thousands and stay simple.
-                let pieces = if s.wedge > 0.0 { ((long / 11.0) as usize).clamp(14, PIECES) } else { ((long / 14.0) as usize).clamp(6, 24) };
+                let pieces = if s.wedge > 0.0 { ((long / 6.0) as usize).clamp(14, PIECES) } else { ((long / 14.0) as usize).clamp(6, 24) };
                 for i in 0..=pieces {
                     let t = i as f32 / pieces as f32;
                     let (p, side) = (along(&s.points, t), aside(&s.points, t));
@@ -497,6 +589,7 @@ impl Making<'_> {
                             info: [pull(p), s.sway * t * t, part.depth * self.unit, (2 + color * 2) as f32 + s.fine as u32 as f32],
                             more: [(s.width * 0.5).floor() + seed.min(0.999), s.tone, s.shine, wide],
                             bones,
+                            side: [side.x, -side.y],
                         });
                     }
                     if i > 0 {
@@ -631,10 +724,13 @@ fn build(folder: &Path, file: File, art: Option<&[u8]>) -> Result<Model, String>
     if names.len() < file.bones.len() || file.bones.len() > 250 {
         return Err("two bones have the same name, or there are more than 250".into());
     }
+    if file.faces.len() > 16 {
+        return Err("it has more than 16 faces".into());
+    }
     let read = |a| usvg::Tree::from_data_nested(a, &usvg::Options::default(), &usvg::Resolvers::default());
     let tree = art.map(read).transpose().map_err(|e| format!("{}: {e}", file.art.as_deref().unwrap_or("its art")))?;
     // Drawing the parts takes the longest, so they are all drawn at once.
-    let drawn: Vec<Option<(RgbaImage, Vec2, Vec2, RgbaImage)>> = std::thread::scope(|t| {
+    let mut drawn: Vec<Option<(RgbaImage, Vec2, Vec2, RgbaImage)>> = std::thread::scope(|t| {
         let all: Vec<_> = file.parts.iter().map(|part| {
             let (tree, file) = (&tree, &file);
             t.spawn(move || -> Result<_, String> {
@@ -673,6 +769,9 @@ fn build(folder: &Path, file: File, art: Option<&[u8]>) -> Result<Model, String>
         }).collect();
         all.into_iter().map(|h| h.join().unwrap_or(Err("a part could not be drawn".into()))).collect::<Result<_, _>>()
     })?;
+    if file.depth_shade > 0.0 {
+        deepen(&file, &mut drawn);
+    }
     let widest = drawn.iter().flatten().map(|d| d.0.width() + GAP * 2).max().unwrap_or(1);
     let dots: f32 = drawn.iter().flatten().map(|d| (d.0.width() + GAP * 2) as f32 * (d.0.height() + GAP * 2) as f32).sum();
     let wide = widest.max((dots * 1.3).sqrt() as u32).next_multiple_of(256).min(SHEET);
@@ -725,7 +824,7 @@ fn build(folder: &Path, file: File, art: Option<&[u8]>) -> Result<Model, String>
     };
     let colors = file.colors.values().map(|c| c.map(|c| c.linear().extend(1.0))).collect();
     let about = if file.source.is_empty() { file.about.clone() } else { format!("{} ({})", file.about, file.source) };
-    let drawing = Drawing { corners: m.corners, indices: m.indices, relief: crate::render::halve(&leans.image), shadow: file.shadow, sheet: sheet.image, colors, figure, about };
+    let drawing = Drawing { corners: m.corners, indices: m.indices, relief: crate::render::halve(&leans.image), shadow: file.shadow, sheet: sheet.image, colors, figure, faces: file.faces.clone(), about };
     Ok(Model { mesh, size, parts: vec![], surfaces: vec![], centre: Vec3::ZERO, lamps: vec![], rig, drawing: Some(Arc::new(drawing)) })
 }
 

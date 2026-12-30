@@ -92,9 +92,10 @@ Characters look towards +Z in their files. Changing faces (morph targets) are no
 ## The 2D look of a character
 
 `make_character` with `"look": "2d"` gives a drawn figure for 2D games, with the same settings as the 3D look. Prefer it to drawing a figure by hand.
-Examples: `warden`, `night-rider`, `sky-mage`, `forest-scout`. The model is called `character/NAME`.
-The face and hair are in `character/flat.rs`. Clothes and armour come from `character/wardrobe.svgz` beside it, which `tools/drawn-art/wardrobe.mjs`
+Examples: `warden`, `night-rider`, `sky-mage`, `forest-scout`, `thorn-queen-2d`. The model is called `character/NAME`.
+The face and hair are in `character/flat.rs`. Clothes and armour come from `character/wardrobe.svgz` beside it, which `tools/drawn-art/costume.mjs`
 makes: never edit that file by hand. A new piece of clothing goes into the script, and gets a line in `Character::drawn`.
+The faces (smile, happy, angry, sad, surprised, shout, closed, half) are in `FACES` there, with the same names as those of the 3D look.
 
 ## Drawn models, for 2D games
 
@@ -108,6 +109,9 @@ JPEG pictures. It is used like any other model: placed, moved, animated, scripte
   `next` and `soft` bend it into a second bone, `sway` lets cloth and leaves move, `lid` marks eyes that blink, `depth` turns the head a little.
 - `hair` is a list of locks: a few `points` from root to tip, a `width`, how many `fine` strands it splits into, and `wedge` 1 for broad, pointed anime locks. The engine makes and
   shades every strand. Six `colors`: dark, middle, light, tip, lines, shine. Grass blades and scarf ends are made the same way.
+- `faces` names up to 16 faces, the first being the usual one. A part with `faces` is only seen with those, and scripts choose one with `object.face`.
+- `depth_shade` from 0 to 1 lets every part of a figure darken what lies behind it, worked out once at the start. `shade` on a part takes some of that away.
+- `metal` from 0 to 1 on a part lets the sun and the sky show in it, as on armour.
 - `glow` shines, `light` is added to what is behind it (beams, sparkles), `flicker` and `ripple` are for water, and `fly` fills a room with petals.
 - `animations` give turns in degrees for each bone over the time from 0 to 1. Above 0 swings a limb ahead. Draw figures looking to the right.
 - With bones it is a figure that faces the camera and looks left or right as it walks. Without, it is a flat picture in the world.

@@ -585,6 +585,13 @@ pub struct Motion {
     age: f32,
 }
 
+/// The face that a figure shows, and the one that a script has asked for. Drawn figures blink by themselves and only need the second.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Face {
+    pub shown: u8,
+    pub wanted: Option<u8>,
+}
+
 impl Motion {
     /// Which face to show: the one that a script wants, or an open one that blinks now and then.
     pub fn shown_face(&self) -> u8 {

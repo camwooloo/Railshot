@@ -167,7 +167,7 @@ settings! {
     }
     "air and weather" {
         mist: Rgb = Rgb::hex(0x302c2c), ANY, "Colour of the mist where no lamp lights it";
-        mist_density: f32 = 0.028, (0.0, 0.5), "Mist, thicker near the floor. 0.03 is a dusty hall, 0.1 thick fog";
+        mist_density: f32 = 0.028, (0.0, 0.5), "Mist, thicker near the floor. 0.03 is a dusty hall, 0.1 thick fog. Drawn models fade into it from 5 metres on";
         haze: f32 = 0.0, (0.0, 5.0), "Far things fade into the horizon's colour. 1 is a clear day, 5 hides what is 200 metres away. Needs a sky";
         dust: f32 = 1.0, (0.0, 2.0), "Specks that drift through the light";
         wetness: f32 = 0.0, (0.0, 1.0), "Dark, shiny surfaces with puddles that mirror lights";
