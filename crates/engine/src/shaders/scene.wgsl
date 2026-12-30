@@ -366,7 +366,7 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     let q = uv * skin.faces.z;
     let wide_q = fwidth(q);
     var big = vec2(0.0);
-    if (skin.faces.w > 0.0) { big = creases(uv * skin.faces.w) * 0.085; }
+    if (skin.faces.w > 0.0) { big = creases(uv * skin.faces.w) * 0.15; }
     if (skin.faces.z > 0.0) {
         if (kind == 3u) {
             let near = saturate(1.3 - wide_q.x * 1.2);
@@ -385,7 +385,13 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     // The large form makes the two tones, the fine one only the highlights: threads must not fray the edge of the shade.
     let form = normalize(ng + across * big.x + along * big.y);
     let n = normalize(form + across * bump.x + along * bump.y);
-    let shaped = normalize(form + (across * bump.x + along * bump.y) * select(0.35, 1.0, leaf || kind == 3u));
+    var shaped = normalize(form + (across * bump.x + along * bump.y) * select(0.35, 1.0, leaf || kind == 3u));
+    if (kind == 3u) {
+        // Light falls on the whole head of hair as on one mass. Lit lock by lock it would look like metal.
+        let o = instances[v.inst];
+        let head = o.pos.xyz + rotate(o.rot, vec3(0.0, 0.25 * o.scale_glow.y, 0.0));
+        shaped = normalize(mix(shaped, normalize(v.world - head), 0.62));
+    }
 
     let to_cam = eye.cam.xyz - v.world;
     let dist = length(to_cam);
@@ -478,22 +484,23 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     // Figures stay readable in dark places and calm in bright ones, as if somebody lit them for the scene.
     if (!leaf && frame.figures.x > 0.0) {
         let all = grey_of(from_way(air_light, vec3(0.0))) + grey_of(frame.sun_color.rgb) * frame.sun_dir.w / PI * 0.7 * glint;
-        let lift = pow(clamp(1.0 / (all + 0.05), 0.4, 6.0), frame.figures.x);
-        around *= lift;
-        direct *= lift;
+        let lift = pow(clamp(1.35 / (all + 0.05), 0.4, 8.0), frame.figures.x);
+        // Coloured light tints them only in part, so that skin stays skin and white hair stays white.
+        let pure = min(frame.figures.x * 1.4, 0.7) * select(0.75, 1.0, soft_skin || kind == 3u);
+        around = mix(around, vec3(grey_of(around)), pure) * lift;
+        direct = mix(direct, vec3(grey_of(direct)), pure * 0.7) * lift;
     }
 
     let shade_color = mix(skin.shade.rgb, vec3(grey_of(skin.shade.rgb)) * vec3(1.06, 1.0, 0.98), real * select(select(0.25, 0.6, leaf), 0.10, soft_skin));
     let total = around + direct;
-    var c = albedo * total * mix(shade_color * (1.0 - 0.30 * deep * select(1.0, 0.25, soft_skin)), vec3(1.0), tone);
+    var c = albedo * total * mix(shade_color * (1.0 - 0.30 * deep * select(1.0, 0.25, soft_skin || kind == 3u)), vec3(1.0), tone);
     if (!leaf) {
         // Shade is richer in colour than light, never grey.
-        c = max(mix(vec3(grey_of(c)), c, 1.0 + 0.22 * (1.0 - tone)), vec3(0.0));
+        c = max(mix(vec3(grey_of(c)), c, 1.0 + select(0.22, 0.05, soft_skin) * (1.0 - tone)), vec3(0.0));
     }
     if (soft_skin) {
         // Light that has gone through skin is warm where it ends.
-        c *= mix(vec3(1.0), vec3(1.04, 0.74, 0.62), band * 0.55);
-        c += albedo * total * vec3(0.10, 0.02, 0.0) * band;
+        c *= mix(vec3(1.0), vec3(1.05, 0.80, 0.72), band * 0.60);
     }
 
     if (kind == 2u) {
@@ -509,7 +516,7 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     } else if (kind == 3u) {
         // Hair is a mass that light sinks into: darker below and inside, and lit through where it ends.
         let under = smoothstep(0.35, -0.75, shaped.y);
-        c *= 1.0 - 0.20 * under;
+        c *= 1.0 - 0.10 * under;
         let above = normalize(vec3(0.0, 0.9, 0.0) + lead * 0.45 + view * 0.35);
         let h = normalize(above + view);
         let jitter = b.z - 0.5;
@@ -517,7 +524,7 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         let t2 = normalize(along + n * (skin.shine.y + 0.14 + jitter * 0.45));
         let s1 = sqrt(max(1.0 - dot(t1, h) * dot(t1, h), 0.0));
         let s2 = sqrt(max(1.0 - dot(t2, h) * dot(t2, h), 0.0));
-        let ring = smoothstep(0.38, 0.80, pow(s1, 130.0) * (0.55 + 0.9 * b.z));
+        let ring = smoothstep(0.20, 0.95, pow(s1, 90.0) * (0.60 + 0.8 * b.z));
         let wide = pow(s2, 26.0) * (0.5 + b.z);
         let facing = smoothstep(0.05, 0.55, nv);
         c += total * facing * skin.shine.x * mix(0.30, 1.0, tone) * (mix(albedo, vec3(1.0), 0.6) * ring * 0.60 + albedo * wide * 0.42);
@@ -562,7 +569,7 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         if (cloth) {
             // A broad, soft light over every fold, so that dark cloth has a shape too.
             let up = normalize(lead + view * 0.6 + vec3(0.0, 0.3, 0.0));
-            c += total * (albedo * 0.5 + 0.022) * pow(saturate(dot(shaped, up)), 5.0) * mix(0.35, 1.0, tone) * 0.9;
+            c += total * (albedo * 0.7 + 0.034) * pow(saturate(dot(shaped, up)), 4.0) * mix(0.35, 1.0, tone);
             // The fine fuzz of cloth catches light at its edges, and threads shine along their length.
             let fuzz = pow(1.0 - nv, 3.0);
             c += total * (albedo * 0.9 + 0.012) * fuzz * 0.55;

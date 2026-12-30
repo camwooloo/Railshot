@@ -27,7 +27,7 @@
     "sky_top": "#4c4450",
     "sky_horizon": "#7c3e48",
     "sky_ground": "#3c3438",
-    "clouds": 0.5,
+    "clouds": 0.15,
     "cloud_towers": 0.0,
     "stars": 0.0,
     "sun_strength": 2.2,
