@@ -9,6 +9,7 @@ pub const BLOCKS: &[Block] = &[
     Block { name: "thorn-spire", theme: "red-moor", about: "Great mound of black stone that ends in long curved thorns, with glowing cracks, 22 m wide and up to 26 m high. For the haze in the background. Variants differ in shape. Make it larger with scale", make: spire },
     Block { name: "black-shards", theme: "red-moor", about: "Sharp slabs of black stone that lean out of the ground, 3 m wide and up to 3 m high", make: shards },
     Block { name: "ember-stalks", theme: "red-moor", about: "Thin dry stalks with small flat heads that glow like embers, 2 m wide and 0.9 m high. Variants are red, orange and pale. They stand well in tall grass", make: stalks },
+    Block { name: "ember-vent", theme: "red-moor", about: "Low heap of cracked black rock with heat in its joints and a red light, 1.6 m wide", make: vent },
 ];
 
 fn spire(m: &mut Maker) {
@@ -87,6 +88,29 @@ fn shards(m: &mut Maker) {
         let (r, size) = (m.r(0.8, 1.5), m.r(0.06, 0.22));
         m.lump(polar(r, i as f32 * 1.7) + Vec3::Y * size * 0.3, Vec3::splat(size), 1, 0.35, true);
     }
+}
+
+fn vent(m: &mut Maker) {
+    // Heat that shows between the stones, below them.
+    m.paint(Glowing, 0x7c1006);
+    m.lump(Vec3::Y * 0.02, vec3(0.52, 0.16, 0.52), 2, 0.25, false);
+    for i in 0..15 {
+        black(m);
+        let ring = i / 6;
+        let a = i as f32 * 2.4 + m.r(-0.25, 0.25);
+        let r = [0.20, 0.46, 0.76][ring.min(2)] * m.r(0.9, 1.1);
+        let size = m.r(0.13, 0.24) * if ring == 2 { 0.75 } else { 1.0 };
+        let y = [0.17, 0.12, 0.03][ring.min(2)];
+        let turn = Quat::from_euler(glam::EulerRot::YXZ, a, m.r(-0.5, 0.5), m.r(-0.4, 0.4));
+        m.turned(polar(r, a) + Vec3::Y * y, turn, |m| m.lump(Vec3::ZERO, vec3(size, size * 0.72, size * 0.9), 1, 0.30, true));
+    }
+    for i in 0..3 {
+        black(m);
+        let out = polar(1.0, i as f32 * 2.1 + m.r(-0.4, 0.4));
+        let long = m.r(0.5, 1.0);
+        thorn(m, out * 0.35, Vec3::Y * long + out * long * 0.5, -out * long * 0.12, long * 0.10);
+    }
+    m.lamp(Vec3::Y * 0.5, 0xff3c18, 6.0, 5.5);
 }
 
 fn stalks(m: &mut Maker) {

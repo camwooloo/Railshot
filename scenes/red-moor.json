@@ -29,6 +29,8 @@
     "sky_ground": "#3c2426",
     "clouds": 0.75,
     "cloud_towers": 0.0,
+    "fire": 1.0,
+    "fire_turn": -4.0,
     "stars": 0.0,
     "sun_strength": 2.9,
     "sun_color": "#ffeee0",
@@ -53,7 +55,7 @@
     "rain": 0.0,
     "snow": 0.0,
     "petals": 0.0,
-    "embers": 0.55,
+    "embers": 0.75,
     "light_bands": 0.0,
     "texture_detail": 0.45,
     "pattern": 0.0,
@@ -4844,6 +4846,7 @@
       "shape": "model",
       "model": "kit/black-shards/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -53.43167,
         0.90003425,
@@ -4871,6 +4874,7 @@
       "shape": "model",
       "model": "kit/rock/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         28.14812,
         0.41399297,
@@ -4898,6 +4902,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         80.15657,
         1.1284164,
@@ -4925,6 +4930,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         83.082695,
         0.9934094,
@@ -4952,6 +4958,7 @@
       "shape": "model",
       "model": "kit/black-shards/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         37.269825,
         0.74661064,
@@ -4979,6 +4986,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         37.476948,
         0.93043834,
@@ -5006,6 +5014,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -91.03269,
         1.0852079,
@@ -5033,6 +5042,7 @@
       "shape": "model",
       "model": "kit/black-shards/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         61.132744,
         0.7565686,
@@ -5060,6 +5070,7 @@
       "shape": "model",
       "model": "kit/rock/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         88.3561,
         0.3787997,
@@ -5087,6 +5098,7 @@
       "shape": "model",
       "model": "kit/rock/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         72.805984,
         0.3659315,
@@ -5114,6 +5126,7 @@
       "shape": "model",
       "model": "kit/rock/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         86.32865,
         0.43356684,
@@ -5141,6 +5154,7 @@
       "shape": "model",
       "model": "kit/rock/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -88.612564,
         0.5111489,
@@ -5168,6 +5182,7 @@
       "shape": "model",
       "model": "kit/rock/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -9.576509,
         0.46635336,
@@ -5195,6 +5210,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -57.247086,
         1.5173857,
@@ -5222,6 +5238,7 @@
       "shape": "model",
       "model": "kit/rock/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         31.445528,
         0.46107104,
@@ -5249,6 +5266,7 @@
       "shape": "model",
       "model": "kit/rock/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         79.33675,
         0.37777045,
@@ -5276,6 +5294,7 @@
       "shape": "model",
       "model": "kit/rock/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -43.683254,
         0.36923987,
@@ -5303,6 +5322,7 @@
       "shape": "model",
       "model": "kit/rock/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         48.310406,
         0.5097642,
@@ -5330,6 +5350,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -74.16376,
         1.3666916,
@@ -5357,6 +5378,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -45.518513,
         1.082131,
@@ -5384,6 +5406,7 @@
       "shape": "model",
       "model": "kit/rock/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -90.96865,
         0.38153347,
@@ -5411,6 +5434,7 @@
       "shape": "model",
       "model": "kit/rock/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         66.738686,
         0.46195674,
@@ -5438,6 +5462,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -7.9420605,
         0.9973726,
@@ -5465,6 +5490,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -54.55872,
         1.0235598,
@@ -5492,6 +5518,7 @@
       "shape": "model",
       "model": "kit/rock/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         49.66275,
         0.4199483,
@@ -5519,6 +5546,7 @@
       "shape": "model",
       "model": "kit/rock/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         16.52993,
         0.37029353,
@@ -5546,6 +5574,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -66.8619,
         1.3365407,
@@ -5573,6 +5602,7 @@
       "shape": "model",
       "model": "kit/black-shards/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         80.2865,
         0.84432566,
@@ -5600,6 +5630,7 @@
       "shape": "model",
       "model": "kit/rock/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -49.440098,
         0.460749,
@@ -5627,6 +5658,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         28.50071,
         1.2004869,
@@ -5654,6 +5686,7 @@
       "shape": "model",
       "model": "kit/black-shards/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -75.69316,
         0.7229353,
@@ -5681,6 +5714,7 @@
       "shape": "model",
       "model": "kit/rock/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -52.716396,
         0.44004256,
@@ -5708,6 +5742,7 @@
       "shape": "model",
       "model": "kit/rock/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -26.302273,
         0.4358488,
@@ -5735,6 +5770,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         29.141417,
         1.5664746,
@@ -5762,6 +5798,7 @@
       "shape": "model",
       "model": "kit/rock/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         35.587685,
         0.4657238,
@@ -5789,6 +5826,7 @@
       "shape": "model",
       "model": "kit/black-shards/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -3.0453854,
         0.8239816,
@@ -5816,6 +5854,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         49.413517,
         1.2577922,
@@ -5843,6 +5882,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         60.843163,
         1.3691927,
@@ -5870,6 +5910,7 @@
       "shape": "model",
       "model": "kit/rock/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -27.585655,
         0.43496928,
@@ -5897,6 +5938,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -41.219955,
         1.2408051,
@@ -5924,6 +5966,7 @@
       "shape": "model",
       "model": "kit/rock/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -78.048676,
         0.33871025,
@@ -5951,6 +5994,7 @@
       "shape": "model",
       "model": "kit/black-shards/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -84.77077,
         0.7050308,
@@ -5978,6 +6022,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         65.80622,
         1.1967117,
@@ -6005,6 +6050,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         91.25013,
         1.4699103,
@@ -6032,6 +6078,7 @@
       "shape": "model",
       "model": "kit/black-shards/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -64.97521,
         0.92363423,
@@ -6059,6 +6106,7 @@
       "shape": "model",
       "model": "kit/rock/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         7.8799863,
         0.45274737,
@@ -6086,6 +6134,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         61.037636,
         1.1874357,
@@ -6113,6 +6162,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         84.059875,
         1.0382344,
@@ -6140,6 +6190,7 @@
       "shape": "model",
       "model": "kit/black-shards/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -27.70358,
         0.83282936,
@@ -6167,6 +6218,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         42.68779,
         1.0993632,
@@ -6194,6 +6246,7 @@
       "shape": "model",
       "model": "kit/rock/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         70.10263,
         0.45774388,
@@ -6221,6 +6274,7 @@
       "shape": "model",
       "model": "kit/black-shards/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -63.012856,
         0.9125596,
@@ -6248,6 +6302,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -69.24088,
         1.2277625,
@@ -6275,6 +6330,7 @@
       "shape": "model",
       "model": "kit/rock/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -19.458326,
         0.421096,
@@ -6302,6 +6358,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -43.49196,
         0.9567038,
@@ -6329,6 +6386,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         83.85693,
         0.9747709,
@@ -6356,6 +6414,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         27.374847,
         0.9532751,
@@ -6383,6 +6442,7 @@
       "shape": "model",
       "model": "kit/rock/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -24.141302,
         0.51066405,
@@ -6410,6 +6470,7 @@
       "shape": "model",
       "model": "kit/black-shards/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         57.092453,
         0.83686614,
@@ -6437,6 +6498,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -74.93826,
         1.218149,
@@ -6464,6 +6526,7 @@
       "shape": "model",
       "model": "kit/black-shards/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -33.918934,
         0.8360912,
@@ -6491,6 +6554,7 @@
       "shape": "model",
       "model": "kit/rock/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -10.445587,
         0.37492058,
@@ -6518,6 +6582,7 @@
       "shape": "model",
       "model": "kit/black-shards/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         3.1053889,
         0.7957747,
@@ -6545,6 +6610,7 @@
       "shape": "model",
       "model": "kit/black-shards/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         33.42175,
         0.9027277,
@@ -6572,6 +6638,7 @@
       "shape": "model",
       "model": "kit/rock/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         0.3872886,
         0.45792735,
@@ -6599,6 +6666,7 @@
       "shape": "model",
       "model": "kit/black-shards/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -92.23132,
         0.9614789,
@@ -6626,6 +6694,7 @@
       "shape": "model",
       "model": "kit/rock/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         56.47403,
         0.40909535,
@@ -6653,6 +6722,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -10.9853945,
         1.1793659,
@@ -6680,6 +6750,7 @@
       "shape": "model",
       "model": "kit/rock/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         4.813366,
         0.47295114,
@@ -6707,6 +6778,7 @@
       "shape": "model",
       "model": "kit/rock/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -61.837708,
         0.35793158,
@@ -6734,6 +6806,7 @@
       "shape": "model",
       "model": "kit/black-shards/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         15.183599,
         0.9042944,
@@ -6761,6 +6834,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -84.90734,
         1.2414224,
@@ -6788,6 +6862,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         17.597296,
         1.2882838,
@@ -6815,6 +6890,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -44.53995,
         1.2286611,
@@ -6842,6 +6918,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         64.19272,
         1.5767702,
@@ -6869,6 +6946,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -31.555279,
         1.1299624,
@@ -6896,6 +6974,7 @@
       "shape": "model",
       "model": "kit/rock/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -43.156776,
         0.48324743,
@@ -6923,6 +7002,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -62.487545,
         0.92087585,
@@ -6950,6 +7030,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         30.985685,
         0.98839635,
@@ -6977,6 +7058,7 @@
       "shape": "model",
       "model": "kit/black-shards/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         93.82205,
         0.89330316,
@@ -7004,6 +7086,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         3.4249861,
         1.0765104,
@@ -7031,6 +7114,7 @@
       "shape": "model",
       "model": "kit/black-shards/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -72.96723,
         0.9135291,
@@ -7058,6 +7142,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/3",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -79.31307,
         1.2457867,
@@ -7085,6 +7170,7 @@
       "shape": "model",
       "model": "kit/black-shards/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         10.748535,
         1.1950713,
@@ -7112,6 +7198,7 @@
       "shape": "model",
       "model": "kit/black-shards/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -61.979942,
         0.88808113,
@@ -7139,6 +7226,7 @@
       "shape": "model",
       "model": "kit/black-shards/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -44.094456,
         0.81483155,
@@ -7166,6 +7254,7 @@
       "shape": "model",
       "model": "kit/rock/2",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -93.33057,
         0.41206154,
@@ -7193,6 +7282,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         27.2829,
         0.8445258,
@@ -7220,6 +7310,7 @@
       "shape": "model",
       "model": "kit/stone-thorns/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         -17.24759,
         0.99759185,
@@ -7247,6 +7338,7 @@
       "shape": "model",
       "model": "kit/black-shards/1",
       "material": "steel",
+      "tint": "#362f34",
       "position": [
         21.841915,
         0.81568056,
@@ -7270,6 +7362,1120 @@
     },
     {
       "id": 267,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        -6.805063,
+        0.43034333,
+        -16.81775
+      ],
+      "rotation": [
+        0.0,
+        178.76242,
+        0.0
+      ],
+      "size": [
+        2.0988226,
+        1.7079083,
+        2.3323278
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 268,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/1",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        12.188354,
+        0.3797889,
+        -25.774391
+      ],
+      "rotation": [
+        0.0,
+        -132.70746,
+        0.0
+      ],
+      "size": [
+        2.330265,
+        1.5768245,
+        2.0770895
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 269,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        9.851811,
+        0.42162374,
+        -2.1065617
+      ],
+      "rotation": [
+        0.0,
+        91.82056,
+        0.0
+      ],
+      "size": [
+        2.272154,
+        1.3471969,
+        2.638259
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 270,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        23.031593,
+        0.34870875,
+        16.127895
+      ],
+      "rotation": [
+        0.0,
+        120.06241,
+        0.0
+      ],
+      "size": [
+        1.8792111,
+        1.1142147,
+        2.182002
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 271,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        15.571299,
+        0.48597112,
+        -14.900005
+      ],
+      "rotation": [
+        0.0,
+        1.7480011,
+        0.0
+      ],
+      "size": [
+        2.3701246,
+        1.9286791,
+        2.6338134
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 272,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        8.933369,
+        0.45488024,
+        -10.400578
+      ],
+      "rotation": [
+        0.0,
+        -28.216522,
+        0.0
+      ],
+      "size": [
+        2.4513755,
+        1.4534601,
+        2.8463576
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 273,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/3",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        -12.473407,
+        0.73476756,
+        -12.750445
+      ],
+      "rotation": [
+        0.0,
+        -168.59842,
+        0.0
+      ],
+      "size": [
+        3.0827396,
+        2.458196,
+        2.5658855
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 274,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        12.888468,
+        0.50521994,
+        4.927755
+      ],
+      "rotation": [
+        0.0,
+        -157.26753,
+        0.0
+      ],
+      "size": [
+        2.4640021,
+        2.0050716,
+        2.7381353
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 275,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/1",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        -9.916014,
+        0.41226885,
+        -26.341038
+      ],
+      "rotation": [
+        0.0,
+        -155.94893,
+        0.0
+      ],
+      "size": [
+        2.5295517,
+        1.7116761,
+        2.2547245
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 276,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        17.579382,
+        0.35221446,
+        -28.272326
+      ],
+      "rotation": [
+        0.0,
+        -44.36998,
+        0.0
+      ],
+      "size": [
+        1.8981037,
+        1.1254164,
+        2.203939
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 277,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        12.2503,
+        0.40673426,
+        16.099026
+      ],
+      "rotation": [
+        0.0,
+        -148.69347,
+        0.0
+      ],
+      "size": [
+        1.9836792,
+        1.6142107,
+        2.2043738
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 278,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        17.551542,
+        0.40316918,
+        0.036233477
+      ],
+      "rotation": [
+        0.0,
+        -163.68456,
+        0.0
+      ],
+      "size": [
+        2.1727016,
+        1.2882298,
+        2.5227818
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 279,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/1",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        -18.692656,
+        0.37660939,
+        -14.314813
+      ],
+      "rotation": [
+        0.0,
+        -166.12201,
+        0.0
+      ],
+      "size": [
+        2.3107567,
+        1.5636237,
+        2.0597007
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 280,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/3",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        -18.490229,
+        0.91448396,
+        -24.685717
+      ],
+      "rotation": [
+        0.0,
+        -9.320679,
+        0.0
+      ],
+      "size": [
+        3.8367455,
+        3.059445,
+        3.1934743
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 281,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/3",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        -17.090282,
+        0.8588029,
+        -3.421864
+      ],
+      "rotation": [
+        0.0,
+        -59.273857,
+        0.0
+      ],
+      "size": [
+        3.6031342,
+        2.8731618,
+        2.9990304
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 282,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        -2.879888,
+        0.34044093,
+        -16.875517
+      ],
+      "rotation": [
+        0.0,
+        88.543396,
+        0.0
+      ],
+      "size": [
+        1.8346553,
+        1.0877968,
+        2.1302671
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 283,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        -4.2639,
+        0.3884999,
+        10.311008
+      ],
+      "rotation": [
+        0.0,
+        -147.16846,
+        0.0
+      ],
+      "size": [
+        2.093648,
+        1.2413578,
+        2.4309907
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 284,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/1",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        -16.881008,
+        0.4675832,
+        -33.680588
+      ],
+      "rotation": [
+        0.0,
+        -137.91501,
+        0.0
+      ],
+      "size": [
+        2.8689432,
+        1.9413328,
+        2.5572424
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 285,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        -20.540386,
+        1.0938967,
+        9.426717
+      ],
+      "rotation": [
+        0.0,
+        6.344116,
+        0.0
+      ],
+      "size": [
+        2.9178624,
+        3.3158882,
+        3.0867145
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 286,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/1",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        -12.607698,
+        0.4141044,
+        17.832619
+      ],
+      "rotation": [
+        0.0,
+        -74.25711,
+        0.0
+      ],
+      "size": [
+        2.5408142,
+        1.7192972,
+        2.2647634
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 287,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        11.353468,
+        0.5024556,
+        -16.085876
+      ],
+      "rotation": [
+        0.0,
+        172.24503,
+        0.0
+      ],
+      "size": [
+        2.45052,
+        1.9941006,
+        2.7231534
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 288,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        -10.827744,
+        0.8178937,
+        21.114378
+      ],
+      "rotation": [
+        0.0,
+        68.6423,
+        0.0
+      ],
+      "size": [
+        2.8023374,
+        2.830971,
+        2.5266984
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 289,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/3",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        -21.013449,
+        0.85697246,
+        -18.171316
+      ],
+      "rotation": [
+        0.0,
+        -90.41495,
+        0.0
+      ],
+      "size": [
+        3.5954542,
+        2.8670378,
+        2.9926379
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 290,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        21.23831,
+        0.4462996,
+        1.8203907
+      ],
+      "rotation": [
+        0.0,
+        -163.77249,
+        0.0
+      ],
+      "size": [
+        2.176643,
+        1.7712342,
+        2.4188058
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 291,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        5.200827,
+        1.0760512,
+        -21.530521
+      ],
+      "rotation": [
+        0.0,
+        -43.912476,
+        0.0
+      ],
+      "size": [
+        2.8702614,
+        3.2617939,
+        3.0363588
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 292,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        23.633419,
+        0.34170714,
+        -32.00173
+      ],
+      "rotation": [
+        0.0,
+        -64.030426,
+        0.0
+      ],
+      "size": [
+        1.8414791,
+        1.0918428,
+        2.1381905
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 293,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/3",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        5.6549716,
+        0.952883,
+        19.671354
+      ],
+      "rotation": [
+        0.0,
+        -3.278946,
+        0.0
+      ],
+      "size": [
+        3.9978497,
+        3.1879106,
+        3.3275676
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 294,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/2",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        8.424719,
+        0.35675862,
+        4.5008993
+      ],
+      "rotation": [
+        0.0,
+        -88.63059,
+        0.0
+      ],
+      "size": [
+        1.9225925,
+        1.1399362,
+        2.2323735
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 295,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        13.934203,
+        0.4069075,
+        -1.2014714
+      ],
+      "rotation": [
+        0.0,
+        -107.749725,
+        0.0
+      ],
+      "size": [
+        1.984524,
+        1.6148983,
+        2.2053127
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 296,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/1",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        -16.444572,
+        0.41428712,
+        -10.800431
+      ],
+      "rotation": [
+        0.0,
+        -101.74578,
+        0.0
+      ],
+      "size": [
+        2.5419354,
+        1.7200558,
+        2.2657626
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 297,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/2",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        5.270638,
+        1.172823,
+        -31.809128
+      ],
+      "rotation": [
+        0.0,
+        -2.5805664,
+        0.0
+      ],
+      "size": [
+        3.1283903,
+        3.555134,
+        3.3094254
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 298,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/3",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        -6.816793,
+        0.80777264,
+        -2.1211588
+      ],
+      "rotation": [
+        0.0,
+        13.748169,
+        0.0
+      ],
+      "size": [
+        3.3890347,
+        2.7024376,
+        2.820827
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 299,
+      "name": "black-shards",
+      "shape": "model",
+      "model": "kit/black-shards/1",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        7.290778,
+        0.8899088,
+        -24.681759
+      ],
+      "rotation": [
+        0.0,
+        174.8009,
+        0.0
+      ],
+      "size": [
+        3.0490813,
+        3.080236,
+        2.7491724
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 300,
+      "name": "rock",
+      "shape": "model",
+      "model": "kit/rock/3",
+      "material": "steel",
+      "tint": "#3a3236",
+      "position": [
+        -5.500531,
+        0.38969573,
+        3.1555357
+      ],
+      "rotation": [
+        0.0,
+        10.950104,
+        0.0
+      ],
+      "size": [
+        1.9005806,
+        1.5465897,
+        2.1120303
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": true,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 301,
+      "name": "ember-vent",
+      "shape": "model",
+      "model": "kit/ember-vent/1",
+      "material": "steel",
+      "position": [
+        -6.397131,
+        0.32249224,
+        5.16642
+      ],
+      "rotation": [
+        0.0,
+        -192.0,
+        0.0
+      ],
+      "size": [
+        1.3490821,
+        0.9366429,
+        1.5608065
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 302,
+      "name": "ember-vent",
+      "shape": "model",
+      "model": "kit/ember-vent/2",
+      "material": "steel",
+      "position": [
+        7.106522,
+        0.41328636,
+        -4.389031
+      ],
+      "rotation": [
+        0.0,
+        216.0,
+        0.0
+      ],
+      "size": [
+        1.3806105,
+        1.1336254,
+        1.6677628
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 303,
+      "name": "ember-vent",
+      "shape": "model",
+      "model": "kit/ember-vent/2",
+      "material": "steel",
+      "position": [
+        -9.724531,
+        0.4132864,
+        -15.556238
+      ],
+      "rotation": [
+        0.0,
+        -294.0,
+        0.0
+      ],
+      "size": [
+        1.3806105,
+        1.1336254,
+        1.6677628
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 304,
+      "name": "ember-vent",
+      "shape": "model",
+      "model": "kit/ember-vent/2",
+      "material": "steel",
+      "position": [
+        4.37932,
+        0.4132864,
+        -19.09182
+      ],
+      "rotation": [
+        0.0,
+        132.0,
+        0.0
+      ],
+      "size": [
+        1.3806105,
+        1.1336254,
+        1.6677628
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 305,
+      "name": "ember-vent",
+      "shape": "model",
+      "model": "kit/ember-vent/2",
+      "material": "steel",
+      "position": [
+        -3.6691775,
+        0.41328645,
+        -8.136181
+      ],
+      "rotation": [
+        0.0,
+        -108.0,
+        0.0
+      ],
+      "size": [
+        1.3806105,
+        1.1336254,
+        1.6677628
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 306,
+      "name": "ember-vent",
+      "shape": "model",
+      "model": "kit/ember-vent/1",
+      "material": "steel",
+      "position": [
+        11.495378,
+        0.32249224,
+        4.8333836
+      ],
+      "rotation": [
+        0.0,
+        345.0,
+        0.0
+      ],
+      "size": [
+        1.3490821,
+        0.9366429,
+        1.5608065
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
+      "locked": false
+    },
+    {
+      "id": 307,
       "name": "rock-mesa",
       "shape": "model",
       "model": "kit/rock-mesa/1",
@@ -7296,7 +8502,7 @@
       "locked": false
     },
     {
-      "id": 268,
+      "id": 308,
       "name": "rock-mesa",
       "shape": "model",
       "model": "kit/rock-mesa/2",
@@ -7323,7 +8529,7 @@
       "locked": false
     },
     {
-      "id": 269,
+      "id": 309,
       "name": "rock-mesa",
       "shape": "model",
       "model": "kit/rock-mesa/3",
@@ -7350,7 +8556,7 @@
       "locked": false
     },
     {
-      "id": 270,
+      "id": 310,
       "name": "rock-mesa",
       "shape": "model",
       "model": "kit/rock-mesa/4",
@@ -7377,7 +8583,7 @@
       "locked": false
     },
     {
-      "id": 271,
+      "id": 311,
       "name": "rock-mesa",
       "shape": "model",
       "model": "kit/rock-mesa/1",
@@ -7404,7 +8610,7 @@
       "locked": false
     },
     {
-      "id": 272,
+      "id": 312,
       "name": "rock-mesa",
       "shape": "model",
       "model": "kit/rock-mesa/2",
@@ -7431,7 +8637,7 @@
       "locked": false
     },
     {
-      "id": 273,
+      "id": 313,
       "name": "rock-mesa",
       "shape": "model",
       "model": "kit/rock-mesa/3",
@@ -7458,7 +8664,7 @@
       "locked": false
     },
     {
-      "id": 274,
+      "id": 314,
       "name": "rock-mesa",
       "shape": "model",
       "model": "kit/rock-mesa/4",
@@ -7485,7 +8691,7 @@
       "locked": false
     },
     {
-      "id": 275,
+      "id": 315,
       "name": "rock-mesa",
       "shape": "model",
       "model": "kit/rock-mesa/1",
@@ -7512,7 +8718,7 @@
       "locked": false
     },
     {
-      "id": 276,
+      "id": 316,
       "name": "rock-mesa",
       "shape": "model",
       "model": "kit/rock-mesa/2",
@@ -7539,7 +8745,7 @@
       "locked": false
     },
     {
-      "id": 277,
+      "id": 317,
       "name": "rock-mesa",
       "shape": "model",
       "model": "kit/rock-mesa/3",
@@ -7566,7 +8772,7 @@
       "locked": false
     },
     {
-      "id": 278,
+      "id": 318,
       "name": "rock-mesa",
       "shape": "model",
       "model": "kit/rock-mesa/4",
