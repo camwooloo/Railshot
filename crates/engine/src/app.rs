@@ -1269,6 +1269,7 @@ impl Engine {
                 let how = Reading { scale: args["scale"].as_f64().unwrap_or(1.0) as f32, normals_down: args["directx_normals"] == true };
                 self.doc.import_model(text("name")?, Path::new(text("path")?), how)
             }
+            "make_character" => self.doc.make_character(text("name")?, &args["settings"]),
             "import_animations" => self.doc.import_animations(text("model")?, Path::new(text("path")?), args["name"].as_str()),
             "import_material" => {
                 self.doc.import_material(text("name")?, Path::new(text("folder")?), &args["settings"], args["directx_normals"] == true)

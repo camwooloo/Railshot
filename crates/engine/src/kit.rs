@@ -12,6 +12,7 @@ use std::f32::consts::{PI, TAU};
 
 mod anime;
 mod brush;
+pub mod character;
 mod city;
 mod nature;
 pub mod people;

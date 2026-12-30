@@ -525,6 +525,10 @@ impl Library {
             self.models.push((name.into(), crate::kit::make(name)?));
             return Ok(true);
         }
+        if name.starts_with(crate::kit::character::PREFIX) {
+            self.models.push((name.into(), crate::kit::character::load(folder, name)?));
+            return Ok(true);
+        }
         plain_name(name)?;
         if folder.join(name).join(OWN_FILE).is_file() {
             self.models.push((name.into(), Model::open(&folder.join(name))?));

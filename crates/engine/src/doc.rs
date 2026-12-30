@@ -154,6 +154,7 @@ impl Doc {
     pub fn model_files(&self) -> Vec<String> {
         let mut names = self.names("models", &["json", "stl"]);
         names.extend(self.folders("models", "model.bin"));
+        names.extend(self.names("characters", &["json"]).iter().map(|n| format!("{}{n}", crate::kit::character::PREFIX)));
         names.sort();
         names
     }
@@ -319,6 +320,63 @@ impl Doc {
         if !problems.is_empty() {
             about["notes"] = json!(problems);
         }
+        Ok(about)
+    }
+
+    /// The settings of a character, as its file has them.
+    pub fn character(&self, full: &str) -> Result<crate::kit::character::Character, String> {
+        let path = crate::kit::character::file(&self.models(), full)?;
+        crate::kit::character::Character::read(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)
+    }
+
+    /// Give a character exactly these settings.
+    pub fn set_character(&mut self, full: &str, c: &crate::kit::character::Character) -> Result<(), String> {
+        let mut all = json!(c);
+        // What isn't chosen has to go from the file as well.
+        for (group, name) in [("hair", "tips"), ("hair", "lines"), ("outfit", "lining"), ("armour", "accent")] {
+            if all[group].get(name).is_none() {
+                all[group][name] = Value::Null;
+            }
+        }
+        self.make_character(full.strip_prefix(crate::kit::character::PREFIX).unwrap_or(full), &all).map(|_| ())
+    }
+
+    /// Make a character, or change the settings given and keep the others. A setting of null goes back to its default.
+    pub fn make_character(&mut self, name: &str, settings: &Value) -> Result<Value, String> {
+        use crate::kit::character::{Character, PREFIX, file};
+        let full = format!("{PREFIX}{name}");
+        let path = file(&self.models(), &full)?;
+        let mut all = match std::fs::read_to_string(&path) {
+            Ok(text) => serde_json::from_str::<Map<String, Value>>(&text).map_err(|e| format!("{}: {e}", path.display()))?,
+            Err(_) => Map::new(),
+        };
+        match settings {
+            Value::Object(s) => merge(&mut all, s),
+            Value::Null => {}
+            _ => return Err("the settings must be a set of fields".into()),
+        }
+        let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
+        let character = Character::read(&text)?;
+        let model = character.make()?;
+        std::fs::create_dir_all(path.parent().unwrap_or(&path)).and_then(|_| std::fs::write(&path, text)).map_err(|e| format!("the character could not be saved: {e}"))?;
+        let library = Rc::make_mut(&mut self.library);
+        let new = model.size;
+        match library.find(&full) {
+            Some(i) => {
+                let old = std::mem::replace(&mut library.models[i].1, model).size;
+                // Those that stand in the scene grow with it, from their feet.
+                for o in self.scene.objects.iter_mut().filter(|o| o.model.as_deref() == Some(&full)) {
+                    let size = Vec3::from(o.size) / old * new;
+                    o.position[1] += (size.y - o.size[1]) * 0.5;
+                    o.size = size.to_array();
+                }
+            }
+            None => library.models.push((full.clone(), model)),
+        }
+        self.assets_revision += 1;
+        self.revision += 1;
+        let mut about = self.model_info(&full, false);
+        about["settings"] = json!(character);
         Ok(about)
     }
 
@@ -667,7 +725,7 @@ fn placed(op: &Value, at: &Value, yaw: f32, scale: f32, library: &Library) -> Re
     }
     let name = full_name(block, op["variant"].as_u64().unwrap_or(1));
     let model = &library.models[library.find(&name).ok_or_else(|| format!("there is no building block or model called '{block}'"))?].1;
-    let foot = if name.starts_with(crate::kit::PREFIX) { model.centre } else { Vec3::Y * model.size.y * 0.5 };
+    let foot = if name.starts_with(crate::kit::PREFIX) || name.starts_with(crate::kit::character::PREFIX) { model.centre } else { Vec3::Y * model.size.y * 0.5 };
     let turn = Quat::from_rotation_y(yaw.to_radians());
     let base = Object {
         name: op["name"].as_str().unwrap_or(block).into(),
