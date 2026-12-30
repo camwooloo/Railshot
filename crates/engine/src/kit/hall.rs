@@ -130,14 +130,14 @@ fn ribs(m: &mut Maker, half: f32, spring: f32, at: Vec3, list: &[(f32, f32, f32)
 }
 
 /// One curved thorn: from its foot towards `way`, bending to `bend` at its tip.
-fn thorn(m: &mut Maker, foot: Vec3, way: Vec3, bend: Vec3, thick: f32) {
+pub fn thorn(m: &mut Maker, foot: Vec3, way: Vec3, bend: Vec3, thick: f32) {
     let line: Vec<(Vec3, f32)> = (0..=9).map(|i| {
         let t = i as f32 / 9.0;
         (foot + way * t + bend * t * t, thick * (1.0 - t).powf(0.85) * (1.0 + 0.10 * (t * 17.0).sin()) + 0.004)
     }).collect();
     m.tube(&line, 7);
 }
-fn black(m: &mut Maker) {
+pub fn black(m: &mut Maker) {
     let c = m.pick(&[0x2a252e, 0x342d37, 0x231f28]);
     m.paint(Stone, c);
     m.vary(0.08);

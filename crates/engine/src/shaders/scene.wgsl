@@ -388,6 +388,9 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     let leather = kind == 0u && skin.shine.x > 0.0;
     let cloth = kind == 0u && !leather;
     let real = skin.faces.y;
+    // People choose the colour of skin and hair. The sun gives them its light, but hardly its colour.
+    let chosen = soft_skin || kind == 3u;
+    let sunlight = select(frame.sun_color.rgb, mix(frame.sun_color.rgb, vec3(grey_of(frame.sun_color.rgb)), 0.85), chosen);
 
     var bump = (b.xy * 2.0 - 1.0) * skin.normal_strength;
     if (v.mat == 1u) { bump.y = -bump.y; }
@@ -519,8 +522,6 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         let all = grey_of(from_way(air_light, vec3(0.0))) + grey_of(frame.sun_color.rgb) * frame.sun_dir.w / PI * 0.7 * glint;
         let lift = pow(clamp(1.35 / (all + 0.05), 0.4, 8.0), frame.figures.x);
         // Coloured light tints them only in part, so that skin stays skin and white hair stays white.
-        // People choose the colour of skin and hair, so those keep nearly all of it.
-        let chosen = soft_skin || kind == 3u;
         let pure = select(min(frame.figures.x * 1.4, 0.6), min(frame.figures.x * 2.8, 0.86), chosen);
         around = mix(around, vec3(grey_of(around)), pure) * lift;
         direct = mix(direct, vec3(grey_of(direct)), pure * select(0.7, 0.95, chosen)) * lift;
@@ -532,7 +533,7 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     if (!leaf) {
         // Shade is richer in colour than light, never grey.
         // The contrast of the picture makes colours stronger later on, which skin and hair have to give back beforehand.
-        c = max(mix(vec3(grey_of(c)), c, select(1.0 + 0.22 * (1.0 - tone), 0.86, soft_skin || kind == 3u)), vec3(0.0));
+        c = max(mix(vec3(grey_of(c)), c, select(1.0 + 0.22 * (1.0 - tone), 0.80, chosen)), vec3(0.0));
     }
     if (soft_skin) {
         // Light that has gone through skin is warm where it ends.
@@ -566,7 +567,7 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         c += total * facing * skin.shine.x * mix(0.30, 1.0, tone) * (mix(albedo, vec3(1.0), 0.6) * ring * 0.60 + albedo * wide * 0.42);
         if (sun) {
             let through = pow(saturate(-dot(view, frame.sun_dir.xyz)), 3.0) * (1.0 - nv) * glint;
-            c += albedo * frame.sun_color.rgb / PI * through * 0.8;
+            c += albedo * sunlight / PI * through * 0.8;
         }
     } else if (kind == 4u) {
         // Metal as a painter sees it: a dark heart, a bright sky with a sharp horizon, and one streak of light.
@@ -599,7 +600,7 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         let f0 = vec3(select(0.04, 0.028, soft_skin));
         if (leather || soft_skin) {
             var shine = vec3(0.0);
-            if (sun) { shine = true_shine(n, view, frame.sun_dir.xyz, rough, f0) * frame.sun_color.rgb * glint; }
+            if (sun) { shine = true_shine(n, view, frame.sun_dir.xyz, rough, f0) * sunlight * glint; }
             let r = reflect(-view, n);
             let k = pow(1.0 - nv, 4.0) * (1.0 - rough) + f0.x;
             shine += from_way(air_light, r) * k * occl;
@@ -631,7 +632,7 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         let rim = smoothstep(0.52, 0.80, 1.0 - saturate(dot(shaped, view))) * skin.shine.w * select(1.0, 0.5, soft_skin);
         let toward = saturate(dot(shaped, frame.sun_dir.xyz) * 0.6 + 0.55) * f32(sun);
         let behind = from_way(air_light, normalize(-view + shaped * 0.6));
-        c += rim * (albedo * 0.75 + select(0.06, 0.20, kind == 4u)) * (frame.sun_color.rgb / PI * toward * glint * 0.8 + behind * 1.3) * occl;
+        c += rim * (albedo * 0.75 + select(0.06, 0.20, kind == 4u)) * (sunlight / PI * toward * glint * 0.8 + select(behind, vec3(grey_of(behind)), chosen) * 1.3) * occl;
     }
     c += extra.rgb * skin.glow;
     return vec4(min(air(c, v.world, view, dist, pixel), vec3(5000.0)), 1.0);

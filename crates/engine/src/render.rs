@@ -178,6 +178,8 @@ struct Variant {
     towers: bool,
     /// Grass that grows by itself.
     grass: bool,
+    /// A fire behind the horizon.
+    fire: bool,
 }
 
 struct ScenePipelines {
@@ -518,6 +520,7 @@ struct FrameData {
     near_size: [f32; 4],
     drawn: [f32; 4],
     figures: [f32; 4],
+    fire: [f32; 4],
     shadow_proj: [[[f32; 4]; 4]; MAX_SHADOWS],
     shadow_info: [[f32; 4]; MAX_SHADOWS],
     lights: [GpuLight; MAX_LIGHTS],
@@ -1023,6 +1026,7 @@ fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module:
         ("CAPTURE", on(capture)),
         ("TOWERS", on(variant.towers)),
         ("GRASS_GROWS", on(variant.grass)),
+        ("FIRE_SKY", on(variant.fire || capture)),
     ];
     let target = [Some(wgpu::ColorTargetState::from(if capture { crate::surround::CAPTURE_FORMAT } else { HDR }))];
     let depth = |write| wgpu::DepthStencilState {
@@ -2522,6 +2526,8 @@ impl Renderer {
         d.drawn = e.drawing_tint.linear().extend(e.drawing_light).to_array();
         let tip = if e.grass > 0.0 { e.grass_tip.linear() } else { Vec3::NEG_ONE };
         d.figures = [e.figure_light, tip.x, tip.y, tip.z];
+        let turn = e.fire_turn.to_radians();
+        d.fire = [-turn.sin(), -turn.cos(), e.fire, 0.0];
         d.weather = [e.wetness, e.rain, if e.snow > 0.0 { e.snow } else if e.petals > 0.0 { -e.petals } else if e.embers > 0.0 { -10.0 - e.embers } else { 0.0 }, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
         let closed = self.closed();
         // Stains and moss cost a few percent, so low quality goes without them.
@@ -2537,6 +2543,7 @@ impl Renderer {
         let variant = Variant {
             towers: e.sky_strength > 0.0 && e.cloud_towers > 0.0,
             grass: e.grass > 0.0,
+            fire: e.sky_strength > 0.0 && e.fire > 0.0,
             occlusion: q.occlusion().is_some() && e.occlusion > 0.0,
             shafts: q.shaft_steps() > 0 && e.shafts > 0.0 && e.mist_density > 0.0005,
             mirror: if !trace && e.reflections > 0.0 && e.light_bands < 0.5 { q.mirror_steps() } else { 0 },

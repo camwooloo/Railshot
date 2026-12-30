@@ -130,6 +130,7 @@ ink line, shine on hair, `real` (how much of the true material shows) and `threa
 Hair, scarves and coats swing by the `springs` in `rig.rs`. Paint a picture that several blocks use inside `once`, or starting gets slow.
 Grass comes from the look: `grass` (how thick), `grass_height`, `grass_tip` and `flowers`. It grows on everything of the material `grass`, in the colour of that
 ground, and paths and floors that lie on it stay free. Don't scatter thousands of grass blocks for a field.
+`fire` lets a great fire glow behind the horizon, at `fire_turn`. The scene `red-moor` shows it, with the blocks of the theme `red-moor`.
 `halo` spreads soft light from pale things, `sharpness` makes detail crisper, and `figure_light` keeps figures readable in dark and bright places.
 Shading for figures belongs in `fs_toon` in `scene.wgsl`. Code in `fs` costs every scene speed, even when it is skipped.
 All characters and art here are original. Never copy those of existing games or series.

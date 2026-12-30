@@ -31,6 +31,7 @@ struct Frame {
     near_size: vec4<f32>,    // of one cell
     drawn: vec4<f32>,        // rgb: daylight on drawn models, w: how much the sun, shadows and lamps shape them
     figures: vec4<f32>,      // x: how evenly figures are lit, whatever the place, yzw: colour of the tips of the grass, or below 0 where none grows
+    fire: vec4<f32>,         // xy: where a fire glows behind the horizon, z: how strongly
     shadow_proj: array<mat4x4<f32>, 16>,
     shadow_info: array<vec4<f32>, 16>, // x: near, y: far (0 for the sun), z: width in metres at 1 m, or of the whole map, w: unused
     lights: array<Light, 32>,
@@ -108,6 +109,28 @@ fn clear_sky(dir: vec3<f32>) -> vec3<f32> {
 
 /// Whether the sky has tall clouds. They are a lot of code, so shaders for other skies leave them out.
 override TOWERS: bool = true;
+
+/// Whether a great fire glows behind the horizon. Only shaders for such skies have the code for it.
+override FIRE_SKY: bool = false;
+
+/// Smoke that a great fire lights from below, in torn tongues that rise and drift. Returns its light, and in w how much it hides.
+fn fire_glow(dir: vec3<f32>) -> vec4<f32> {
+    let flat_dir = normalize(dir.xz + vec2(1e-5, 0.0));
+    let ahead = dot(flat_dir, frame.fire.xy);
+    if (ahead < 0.45 || dir.y < -0.03) { return vec4(0.0); }
+    let side = frame.fire.x * flat_dir.y - frame.fire.y * flat_dir.x;
+    let time = eye.cam.w;
+    var p = vec2(side * 3.4, dir.y * 3.0 - time * 0.012);
+    p += vec2(cloud_noise(p * 1.3 + 7.0), cloud_noise(p * 1.3 + 31.0)) * 0.9 - 0.45;
+    let smoke = cloud_noise(p * 1.9);
+    let torn = 1.0 - abs(cloud_noise(p * 3.1 + 19.0) * 2.0 - 1.0);
+    // Broad at its foot, narrower further up, and never with an even edge.
+    let wide = 0.74 - 0.50 * dir.y;
+    let near = saturate(1.0 - abs(side) / max(wide, 0.05)) * smoothstep(0.62, 0.02, dir.y + (smoke - 0.5) * 0.35);
+    let heat = near * smoothstep(0.22, 0.85, smoke * 0.65 + torn * 0.35 + near * 0.30);
+    let color = mix(vec3(0.34, 0.012, 0.008), vec3(1.25, 0.095, 0.020), smoothstep(0.25, 0.90, heat)) + vec3(1.1, 0.50, 0.14) * pow(heat, 9.0);
+    return vec4(color * heat * frame.fire.z, near * 0.45);
+}
 
 /// Tall heaps of cloud above the horizon, built from round puffs. Returns their colour and how much they cover.
 fn cloud_towers(dir: vec3<f32>, much: f32) -> vec4<f32> {
@@ -213,6 +236,10 @@ fn sky(dir: vec3<f32>, disc: bool) -> vec3<f32> {
         let tower = cloud_towers(dir, frame.sky_top.w - 1.0);
         c = mix(c, tower.rgb, tower.a);
         cover = max(cover, tower.a);
+    }
+    if (FIRE_SKY) {
+        let f = fire_glow(dir);
+        c = c * (1.0 - f.w) + f.rgb;
     }
     if (disc && frame.sun_dir.w > 0.5) {
         let size = 0.99996 - frame.sun_color.w * frame.sun_color.w * 0.5;
