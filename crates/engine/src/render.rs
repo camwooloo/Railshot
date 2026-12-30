@@ -38,6 +38,8 @@ const TEXTURE_SIZE: u32 = 1024;
 /// Shadow maps: three for the sun, one for a spot, six for a lamp that shines all around.
 const MAX_SHADOWS: usize = 16;
 const SUN_MAPS: usize = 3;
+/// Seconds between pictures of what moves in each of them. Nobody sees that shadows far away are this much behind.
+const SUN_EVERY: [f32; SUN_MAPS] = [0.0, 1.0 / 60.0, 1.0 / 30.0];
 /// Half the width in metres of the two sharper maps around the camera.
 const SUN_NEAR: [f32; 2] = [9.0, 36.0];
 const BLOOM_LEVELS: usize = 5;
@@ -358,6 +360,9 @@ struct Shadow {
     dirty: bool,
     /// Something moved in it that only shows in a sharper map for now.
     stale: bool,
+    /// Something moved far away. It is drawn again soon, but not for every picture.
+    later: bool,
+    drawn: Option<Instant>,
 }
 
 /// What can be seen from somewhere: six planes, and the size below which nothing shows.
@@ -695,6 +700,8 @@ pub struct Renderer {
     hidden: Hidden,
     /// Things that have moved since the list was made. They hide nothing.
     loose: Vec<bool>,
+    /// Which figures the camera or a shadow map to draw can see.
+    figures_seen: Vec<bool>,
     skins: Vec<Skin>,
     no_skin: Skin,
     skin_layout: wgpu::BindGroupLayout,
@@ -1411,7 +1418,7 @@ impl Renderer {
         Ok(Self {
             reflex: Timing::new(&device, options.reflex),
             surface, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options,
-            still_meshes: meshes.len(), figures: None, shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, levels, solid: blocks, hidden: Hidden::default(), loose: vec![], off: vec![], skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
+            still_meshes: meshes.len(), figures: None, shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, levels, solid: blocks, hidden: Hidden::default(), loose: vec![], figures_seen: vec![], off: vec![], skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
             old_instances, placed: vec![], moved: false,
             order, order_capacity: 1024, groups: vec![], seen: vec![], balls: vec![],
             reach, keys: vec![], sorted: vec![], changed: vec![], move_pipelines, upscale_layout, upscale_buffer, upscale_pipeline, lines_pipeline, far_pipeline, far_group, dlss: None, dlss_coming: None, complete: false, brightness, fresh: true,
@@ -2015,7 +2022,13 @@ impl Renderer {
                         let edge = self.shadows[n - 1].info[2] * 0.04;
                         balls.iter().all(|b| volumes[n - 1].holds(*b, edge))
                     };
-                    if sharper { self.shadows[n].stale = true } else { self.shadows[n].dirty = true }
+                    if sharper {
+                        self.shadows[n].stale = true
+                    } else if (1..suns).contains(&n) {
+                        self.shadows[n].later = true
+                    } else {
+                        self.shadows[n].dirty = true
+                    }
                 }
             }
             self.moved |= !self.changed.is_empty();
@@ -2124,6 +2137,15 @@ impl Renderer {
         let texels = self.options.quality.shadow_size();
         let shadows = self.shadows.iter().map(|s| if s.dirty { look(&s.volume(texels), None) } else { vec![] }).collect();
         self.seen = seen;
+        self.figures_seen.clear();
+        self.figures_seen.resize(self.meshes.len() - self.still_meshes, false);
+        if !self.figures_seen.is_empty() {
+            for i in &list {
+                if let Some(f) = self.placed[*i as usize].mesh.checked_sub(self.still_meshes) {
+                    self.figures_seen[f] = true;
+                }
+            }
+        }
         self.fit_order(self.placed.len() + list.len());
         self.queue.write_buffer(&self.order, start as u64 * 4, bytemuck::cast_slice(&list));
         shadows
@@ -2171,7 +2193,7 @@ impl Renderer {
         let nothing = Eye { view_proj: Mat4::IDENTITY.to_cols_array_2d(), at: [0.0; 4] };
         if self.sun.is_some() {
             // Placed around the camera when the next frame is drawn.
-            self.shadows.extend((0..SUN_MAPS).map(|_| Shadow { eye: nothing, info: [0.0; 4], dirty: true, stale: false }));
+            self.shadows.extend((0..SUN_MAPS).map(|_| Shadow { eye: nothing, info: [0.0; 4], dirty: true, stale: false, later: false, drawn: None }));
         }
         for (i, l) in self.lights.iter().enumerate() {
             let spot = l.kind == LightKind::Spot;
@@ -2201,7 +2223,7 @@ impl Renderer {
                     eye: Eye { view_proj: m.to_cols_array_2d(), at: l.pos.extend(0.0).to_array() },
                     info: [near, l.range.max(near * 2.0), 2.0 * (angle * 0.5).tan(), 0.0],
                     dirty: true,
-                    stale: false,
+                    stale: false, later: false, drawn: None,
                 });
             }
         }
@@ -2248,7 +2270,7 @@ impl Renderer {
                 eye: Eye { view_proj: (proj * Mat4::from_quat(turn)).to_cols_array_2d(), at: center.extend(0.0).to_array() },
                 info: [0.0, 0.0, half * 2.0, deep * 2.0],
                 dirty: true,
-                stale: false,
+                stale: false, later: false, drawn: None,
             };
         }
     }
@@ -2473,6 +2495,9 @@ impl Renderer {
         self.data.up = (view.rot * Vec3::Y).extend(tall).to_array();
         self.data.screen = [width as f32, height as f32, 1.0 / width as f32, 1.0 / height as f32];
         self.follow_sun(view.eye);
+        for (i, s) in self.shadows.iter_mut().enumerate().filter(|(_, s)| s.later) {
+            s.dirty |= wait || s.drawn.is_none_or(|t| t.elapsed().as_secs_f32() >= SUN_EVERY.get(i).copied().unwrap_or(0.0));
+        }
         for (i, s) in self.shadows.iter().enumerate() {
             self.data.shadow_proj[i] = s.eye.view_proj;
             self.data.shadow_info[i] = s.info;
@@ -2487,12 +2512,12 @@ impl Renderer {
         self.write_frame();
         let close = timed && self.device.features().contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS);
         self.mark(&mut encoder, close, 8);
+        let seen = self.look_around(view, &steady);
         let motion = self.targets.pre.as_ref().is_some_and(|p| p.motion.is_some());
-        let bent: Vec<usize> = self.figures.as_mut().map_or(vec![], |f| f.draw(&self.queue, &mut encoder, motion)).iter().map(|i| self.still_meshes + i).collect();
+        let bent: Vec<usize> = self.figures.as_mut().map_or(vec![], |f| f.draw(&self.queue, &mut encoder, motion, |i| self.rays.is_some() || self.figures_seen[i])).iter().map(|i| self.still_meshes + i).collect();
         if let Some(rays) = &mut self.rays {
             rays.build(&mut encoder, &self.shapes, &self.meshes, &bent);
         }
-        let seen = self.look_around(view, &steady);
         self.mark(&mut encoder, close, 9);
         self.draw_shadows(&mut encoder, &seen);
         self.mark(&mut encoder, close, 10);
@@ -2622,7 +2647,7 @@ impl Renderer {
             if !std::mem::take(&mut self.shadows[i].dirty) {
                 continue;
             }
-            self.shadows[i].stale = false;
+            (self.shadows[i].stale, self.shadows[i].later, self.shadows[i].drawn) = (false, false, Some(Instant::now()));
             self.shadow_redraws += 1;
             let offset = (1 + i) as u64 * EYE_STRIDE;
             self.queue.write_buffer(&self.eyes, offset, bytemuck::bytes_of(&self.shadows[i].eye));
