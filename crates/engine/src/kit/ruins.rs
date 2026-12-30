@@ -86,10 +86,12 @@ fn twigs(c: &'static [u32]) -> Surface {
         for q in 0..4 {
             let low = vec2((q % 2) as f32, (q / 2) as f32) * 0.5;
             let foot = low + vec2(0.25, 0.485);
-            for t in 0..11 {
+            // The first two are in the light, the others deeper in colour for the underside and the inside.
+            let tone = [0.10, 0.0, -0.16, -0.30][q as usize];
+            for t in 0..9 {
                 let r = |k: i32| luck(t * 71 + k * 509 + q * 3301);
-                let turn = (t as f32 / 10.0 - 0.5) * 2.1 + (r(1) - 0.5) * 0.3;
-                let long = (0.27 + 0.16 * r(2)) * (1.0 - 0.28 * turn.abs());
+                let turn = (t as f32 / 8.0 - 0.5) * 2.1 + (r(1) - 0.5) * 0.3;
+                let long = (0.21 + 0.24 * r(2)) * (1.0 - 0.28 * turn.abs());
                 let way = vec2(turn.sin(), -turn.cos());
                 let bow = (r(3) - 0.5) * 0.12;
                 let on = |s: f32| foot + way * long * s + way.perp() * bow * s * s;
@@ -107,7 +109,7 @@ fn twigs(c: &'static [u32]) -> Surface {
                     let (l, w) = (0.013 + 0.010 * r(4), 0.0050 + 0.0036 * r(5));
                     let place = on(s) + out * (l + 0.018 * r(8));
                     if place.x < low.x + 0.03 || place.x > low.x + 0.47 || place.y < low.y + 0.03 || place.y > low.y + 0.47 { continue; }
-                    let light = 0.22 + 0.45 * r(6) + 0.40 * (1.0 - (place.y - low.y) * 2.0);
+                    let light = tone + 0.22 + 0.45 * r(6) + 0.40 * (1.0 - (place.y - low.y) * 2.0);
                     let (color, deep, high) = (at(light), at(light * 0.45), at(light + 0.28));
                     a.stamp(place - l, place + l, |p| {
                         let d = p - place;
@@ -135,9 +137,12 @@ fn spray(m: &mut Maker, sheet: usize, at: Vec3, way: Vec3, heart: Vec3, count: u
         let s = size * m.r(0.75, 1.2);
         let side = d.cross(vec3(m.r(-1.0, 1.0), m.r(-1.0, 1.0), m.r(-1.0, 1.0))).normalize_or(d.any_orthonormal_vector()) * s * 0.5;
         let foot = at - d * s * m.r(0.05, 0.35);
-        let low = quarter(m);
+        // Every bunch has a light upper side and a deep underside of its own.
+        let height = (foot + d * s * 0.5 - at).y / size + 0.30 * ((at - heart).y / 1.6).clamp(-1.0, 1.0) + m.r(-0.15, 0.15);
+        let q = if height > 0.12 { m.chance(0.5) as u32 } else if height > -0.18 { 2 } else { 3 };
+        let low = vec2((q % 2) as f32, (q / 2) as f32) * 0.5;
         let p = [foot - side, foot + side, foot + side + d * s, foot - side + d * s];
-        let n = p.map(|p| ((p - heart) * vec3(1.0, 1.3, 1.0)).normalize_or(Vec3::Y).lerp(d, 0.25).normalize_or(Vec3::Y));
+        let n = p.map(|p| ((p - heart) * vec3(1.0, 1.3, 1.0)).normalize_or(Vec3::Y).lerp((p - at + Vec3::Y * size * 0.25).normalize_or(d), 0.55).normalize_or(Vec3::Y));
         m.card(sheet, p, n, low, low + 0.5);
     }
 }
@@ -543,6 +548,31 @@ fn heap(m: &mut Maker) {
     }
 }
 
+/// Fallen straw and thin stems seen from above, ever sparser towards the edge, so that grass melts into the ground.
+fn litter(kind: u32) -> Surface {
+    once(format!("litter {kind}"), || {
+        let ramp = [[0x8a6a52, 0xb09074, 0xd2b496], [0x927664, 0xb8a08c, 0xdac6b0], [0x865c4c, 0xac7c66, 0xcca088], [0x8a6a52, 0xb09074, 0xd2b496]][kind as usize].map(hex);
+        let mut a = Canvas::new(1024, ramp[1]);
+        a.change(Vec2::ZERO, Vec2::ONE, |_, p| p[3] = 0.0);
+        for i in 0..1500 {
+            let r = |k: i32| luck(i * 43 + k * 907 + kind as i32 * 50_021);
+            let (turn, far) = (r(1) * TAU, 0.46 * r(2).powf(0.72) * (0.80 + 0.20 * (r(1) * TAU * 3.0).sin()));
+            let place = Vec2::splat(0.5) + vec2(turn.cos(), turn.sin()) * far;
+            let spin = r(3) * TAU;
+            let (way, long) = (vec2(spin.cos(), spin.sin()), 0.012 + 0.034 * r(4));
+            let (bow, wide) = ((r(5) - 0.5) * 0.5, 0.0009 + 0.0010 * r(6));
+            let c = mix(mix(ramp[0], ramp[1], r(7) * 1.6), ramp[2], (r(8) * 1.5 - 0.7).max(0.0));
+            a.stamp(place - long, place + long, |p| {
+                let d = p - place;
+                let u = d.dot(way) / long;
+                let v = d.dot(way.perp()) - bow * long * u * u;
+                (c * (1.0 - 0.25 * smooth(0.0, wide, v)), smooth(0.0, 0.0009, wide * (1.0 - u * u).max(0.0).sqrt() - v.abs()))
+            });
+        }
+        leaf_surface("Fallen straw", a, [0.52, 0.44, 0.58], 0.10)
+    })
+}
+
 /// Tall dry grass, a tuft in each quarter. 0 straw, 1 pale, 2 rust red, 3 mixed.
 fn straw(kind: u32) -> Surface {
     once(format!("straw {kind}"), || {
@@ -551,18 +581,20 @@ fn straw(kind: u32) -> Surface {
         a.change(Vec2::ZERO, Vec2::ONE, |_, p| p[3] = 0.0);
         for q in 0..4 {
             let low = vec2((q % 2) as f32, (q / 2) as f32) * 0.5;
-            for i in 0..150 {
+            for i in 0..104 {
                 let r = |k: i32| luck(i * 37 + k * 811 + q * 4001 + kind as i32 * 77_003);
                 let ramp = ramps[if kind < 3 { kind as usize } else { (r(12) * 3.0) as usize % 3 }].map(hex);
-                let back = i as f32 / 150.0;
-                let foot = low + vec2(0.12 + 0.26 * r(1), 0.499);
-                let side = (foot.x - low.x - 0.25) / 0.14;
-                let high = 0.47 * (0.35 + 0.63 * r(2)) * (1.05 - 0.3 * back) * (1.0 - 0.28 * side * side);
-                let lean = (r(3) - 0.42) * 0.17 + side * 0.045;
-                let wide = 0.0012 + 0.0014 * r(4);
+                let back = i as f32 / 104.0;
+                // Densest in the middle, and the feet stand on a bow, so that a tuft never ends in a straight edge.
+                let side = (r(1) + r(13) - 1.0) * 1.25;
+                let foot = low + vec2(0.25 + 0.15 * side, 0.499 - 0.030 * side * side - 0.022 * r(14));
+                // Most blades are short, a few stand far above them.
+                let high = 0.46 * (0.16 + 0.84 * r(2).powf(1.7)) * (1.0 - 0.30 * side.abs());
+                let lean = (r(3) - 0.42) * 0.20 + side * 0.07;
+                let wide = 0.0011 + 0.0012 * r(4);
                 let own = 0.82 + 0.36 * r(6);
                 let (dark, light) = (mix(ramp[0], ramp[1], back) * own, mix(ramp[2], ramp[3], back * 0.6 + 0.4 * r(5)) * own);
-                let head = r(7) > 0.62;
+                let head = r(2) > 0.55 && r(7) > 0.35;
                 let reach = lean.abs() + 0.014;
                 let (from, to) = (vec2((foot.x - reach).max(low.x + 0.003), foot.y - high), vec2((foot.x + reach).min(low.x + 0.497), foot.y));
                 a.stamp(from, to, |p| {
@@ -591,10 +623,19 @@ fn tuft(m: &mut Maker, sheet: usize, p: Vec3, w: f32, h: f32) {
 fn grass(m: &mut Maker) {
     let kind = (m.variant - 1) % 4;
     let sheet = m.sheet(straw(kind));
-    for i in 0..22 {
-        let p = polar(0.86 * ((i as f32 + 0.5) / 22.0).sqrt(), i as f32 * 2.4 + m.r(-0.3, 0.3)) - Vec3::Y * 0.02;
-        let k = m.r(0.55, 1.0);
-        tuft(m, sheet, p, 0.40 * k.max(0.7), 0.82 * k);
+    let floor = m.sheet(litter(kind));
+    for i in 0..2 {
+        let p = polar(0.30, i as f32 * 2.6 + m.r(-0.3, 0.3)) + Vec3::Y * (0.016 + i as f32 * 0.010);
+        let (a, s) = (m.r(0.0, TAU), m.r(1.05, 1.35));
+        let (u, v) = (vec3(a.cos(), 0.0, a.sin()) * s, vec3(a.sin(), 0.0, -a.cos()) * s);
+        m.card(floor, [p - u - v, p + u - v, p + u + v, p - u + v], [Vec3::Y; 4], Vec2::ZERO, Vec2::ONE);
+    }
+    // High in the middle, low and thin at the edge, so that patches run into each other.
+    for i in 0..30 {
+        let far = ((i as f32 + 0.5) / 30.0).sqrt();
+        let p = polar(1.05 * far, i as f32 * 2.4 + m.r(-0.4, 0.4)) - Vec3::Y * 0.02;
+        let k = m.r(0.42, 1.0) * (1.05 - 0.45 * far * far);
+        tuft(m, sheet, p, 0.22 + 0.16 * k, 0.86 * k);
     }
     for _ in 0..4 {
         m.leaf_paint(0x8e6a4a);
@@ -617,7 +658,7 @@ fn tree(m: &mut Maker) {
         m.bough(trunk, &[(vec3(0.0, 0.45, 0.0), 0.17), (polar(0.45, a) + Vec3::Y * 0.10, 0.11), (polar(far, a) - Vec3::Y * 0.12, 0.03)], 6);
     }
     let heart = fork + Vec3::Y * 2.0;
-    let leaves = if kind == 3 { 2 } else { 6 };
+    let leaves = if kind == 3 { 2 } else { 7 };
     for (i, a) in ring(9) {
         let a = a + m.r(-0.35, 0.35);
         let up = if i % 2 == 0 { m.r(1.1, 1.7) } else { m.r(2.2, 3.4) };
@@ -627,11 +668,11 @@ fn tree(m: &mut Maker) {
         for k in 0..6 {
             let from = bend.lerp(end, k as f32 / 5.0);
             let way = ((from - heart) * 0.5 + vec3(m.r(-1.0, 1.0), m.r(-0.15, 0.9), m.r(-1.0, 1.0))).normalize_or(Vec3::Y);
-            let far = from + way * m.r(0.8, 1.7) + Vec3::Y * 0.1;
+            let far = from + way * m.r(0.7, 2.1) + Vec3::Y * 0.1;
             let sag = Vec3::Y * m.r(-0.06, 0.12);
             m.bough(trunk, &[(from, 0.040), (from.lerp(far, 0.55) + sag, 0.024), (far, 0.010)], 4);
-            for t in [0.45, 0.75, 1.0] {
-                spray(m, sheet, from.lerp(far, t), way, heart, leaves, 0.86);
+            for (t, size) in [(0.42, 0.74), (0.74, 0.70), (1.0, 0.62)] {
+                spray(m, sheet, from.lerp(far, t), way, heart, leaves, size);
             }
         }
     }

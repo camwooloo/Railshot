@@ -575,7 +575,7 @@ fn ruins(b: &mut Build) {
     b.op(json!({ "op": "environment", "environment": { "sun_turn": 128.0, "sun_height": 27.0 } }));
     b.op(json!({ "op": "place", "block": "anime-heroine", "variant": 1, "at": [0.0, 0.0, 9.6], "yaw": 14.0, "object": { "name": "Wanderer", "solid": false } }));
     b.op(json!({ "op": "scene", "player": { "body": 1 } }));
-    b.op(json!({ "op": "add", "object": { "name": "Earth", "shape": "box", "material": "stone", "tint": "#a88468", "size": [620, 1, 620], "position": [0, -0.56, 0], "locked": true } }));
+    b.op(json!({ "op": "add", "object": { "name": "Earth", "shape": "box", "material": "stone", "tint": "#c09c80", "size": [620, 1, 620], "position": [0, -0.56, 0], "locked": true } }));
     // The old road and the court behind the gate.
     for i in 0..6 {
         b.put("worn-slabs", 1 + i % 4, [if i % 2 == 0 { 0.2 } else { -0.3 }, -0.02, 18.0 - i as f32 * 4.0], (i % 4) as f32 * 90.0);
