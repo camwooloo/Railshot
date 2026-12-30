@@ -901,8 +901,8 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
     let side_low = if short { 1.40 } else if bob { 1.395 } else if look.style == 4 { 1.36 } else if look.style == 5 { 1.30 } else if twin { 1.24 } else { 1.13 - (look.length - 0.5) * 0.30 };
     for s in [-1.0, 1.0f32] {
         for (k, turn, end, wide, flick) in [(1, 77.0, side_low - 0.03 * s, 0.084, 0.030), (2, 68.0, side_low + 0.12, 0.032, 0.050)] {
-            // On short hair the third would have no length at all, and look like a knot.
-            if (short || bob || look.style == 4) && k == 2 { continue; }
+            // Short hair is complete without them.
+            if short || bob || look.style == 4 && k == 2 { continue; }
             let seed = next();
             let p = scalp(s * turn, -4.0, 0.013);
             let top = CROWN + vec3(s * 0.012, 0.0, 0.034);
@@ -925,10 +925,10 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
     let locks: [(f32, f32, f32, f32, f32); 20] = [
         // From and to (degrees), how long, how far its tip turns aside (degrees) and lifts. First those below, which close the gaps.
         (-40.0, -22.0, 0.196, 4.0, -0.004), (-22.0, -5.0, 0.182, 3.0, -0.004), (-5.0, 12.0, 0.184, -3.0, -0.004), (10.0, 30.0, 0.186, -4.0, -0.004),
-        (-112.0, -88.0, 0.310, 6.0, 0.016), (-88.0, -65.0, 0.288, 10.0, 0.012), (-65.0, -45.0, 0.250, 9.0, 0.010), (-45.0, -28.0, 0.206, 7.0, 0.008), (-28.0, -14.0, 0.184, 8.0, 0.008),
-        (-14.0, 4.0, 0.205, 9.0, 0.010), (4.0, 19.0, 0.180, -4.0, 0.008), (19.0, 40.0, 0.198, -9.0, 0.008), (40.0, 63.0, 0.246, -10.0, 0.010), (63.0, 88.0, 0.292, -10.0, 0.012), (88.0, 112.0, 0.310, -6.0, 0.016),
+        (-112.0, -88.0, 0.310, 6.0, 0.016), (-88.0, -65.0, 0.288, 10.0, 0.012), (-65.0, -45.0, 0.250, 9.0, 0.010), (-45.0, -28.0, 0.200, 3.0, 0.008), (-28.0, -14.0, 0.184, 8.0, 0.008),
+        (-14.0, 4.0, 0.188, 8.0, 0.010), (4.0, 19.0, 0.180, -4.0, 0.008), (19.0, 40.0, 0.190, -4.0, 0.008), (40.0, 63.0, 0.246, -10.0, 0.010), (63.0, 88.0, 0.292, -10.0, 0.012), (88.0, 112.0, 0.310, -6.0, 0.016),
         // Fine strands that lie over them and cross their edges.
-        (-34.0, -30.0, 0.232, 12.0, 0.012), (-17.0, -13.5, 0.216, 14.0, 0.012), (1.0, 4.0, 0.222, 11.0, 0.012), (17.0, 21.0, 0.214, -13.0, 0.012), (50.0, 55.0, 0.275, -14.0, 0.014),
+        (-34.0, -30.0, 0.206, 5.0, 0.012), (-17.0, -13.5, 0.190, 12.0, 0.012), (1.0, 4.0, 0.196, 8.0, 0.012), (17.0, 21.0, 0.190, -11.0, 0.012), (50.0, 55.0, 0.275, -14.0, 0.014),
     ];
     for (i, (a0, a1, long, curl, flick)) in locks.into_iter().enumerate() {
         let s = next();
@@ -2249,7 +2249,228 @@ fn animations(d: &Doll, stance: u8) -> Vec<Clip> {
         p.leg(1.0, 0.95 * up, 1.35 * up + 0.1, -0.35 * up, 0.05);
         p.leg(-1.0, 0.05, 0.45 * up + 0.1, -0.5 * up, 0.05);
     };
+    // Movements for games: a few strong poses, and how to get from one to the next. They begin and end standing.
+    // How: 0 evenly, 1 ever faster into the pose, 2 fast at first and then slowing down.
+    type Key<'a> = (f32, u8, &'a dyn Fn(&mut Pose));
+    let keys = |p: &mut Pose, t: f32, list: &[Key]| {
+        let i = list.iter().rposition(|k| k.0 <= t).unwrap_or(0).min(list.len() - 2);
+        let (from, to) = (&list[i], &list[i + 1]);
+        let x = ((t - from.0) / (to.0 - from.0)).clamp(0.0, 1.0);
+        let x = match to.1 { 1 => x * x * x, 2 => 1.0 - (1.0 - x).powi(3), _ => x * x * (3.0 - 2.0 * x) };
+        let mut a = Pose { doll: d, places: p.places.clone() };
+        let mut b = Pose { doll: d, places: p.places.clone() };
+        (from.2)(&mut a);
+        (to.2)(&mut b);
+        for (o, (a, b)) in p.places.iter_mut().zip(a.places.iter().zip(&b.places)) {
+            o.at = a.at.lerp(b.at, x);
+            o.turn = Quat::from_array(a.turn).slerp(Quat::from_array(b.turn), x).normalize().to_array();
+        }
+    };
+    let rest = |p: &mut Pose| own(p, 0.0);
+    // Turned by `yaw`, bent forward by `bend`, with the head kept towards the front.
+    let trunk = |p: &mut Pose, yaw: f32, bend: f32, side: f32| {
+        p.tilt("Hips", bend * 0.35, yaw * 0.50, side * 0.4);
+        p.tilt("Spine", bend * 0.35, yaw * 0.30, side * 0.3);
+        p.tilt("Chest", bend * 0.30, yaw * 0.45, side * 0.3);
+        p.tilt("Neck", -bend * 0.30, -yaw * 0.45, -side * 0.3);
+        p.tilt("Head", -bend * 0.35, -yaw * 0.60, -side * 0.4);
+    };
+    // A quick blow with the right arm, out of the hip.
+    let strike = |p: &mut Pose, t: f32| keys(p, t, &[
+        (0.0, 0, &rest),
+        (0.24, 2, &|p| {
+            trunk(p, -0.95, 0.10, -0.06);
+            p.places[0].at.z -= 0.07;
+            p.leg(1.0, 0.42, 0.40, 0.0, 0.06);
+            p.leg(-1.0, 0.02, 0.62, 0.35, 0.16);
+            p.stand(0.0);
+            p.put_hand(1.0, vec3(0.10, 1.27, 0.36), vec3(0.9, -0.8, 0.0), vec3(-0.3, 0.5, 0.8));
+            p.put_hand(-1.0, vec3(-0.30, 1.22, -0.20), vec3(-0.6, 0.2, -1.0), vec3(0.2, 0.35, 0.9));
+        }),
+        (0.40, 1, &|p| {
+            trunk(p, 0.85, 0.30, 0.08);
+            p.places[0].at.z += 0.16;
+            p.leg(1.0, 0.86, 0.80, 0.0, 0.05);
+            p.leg(-1.0, -0.52, 0.16, -0.38, 0.10);
+            p.stand(0.0);
+            p.put_hand(1.0, vec3(0.26, 1.08, -0.10), vec3(0.7, 0.0, -1.0), vec3(0.0, -0.3, 0.9));
+            p.put_hand(-1.0, vec3(-0.02, 1.30, 0.56), vec3(-1.0, 0.1, 0.0), vec3(0.25, 0.10, 1.0));
+        }),
+        (0.58, 2, &|p| {
+            trunk(p, 1.15, 0.36, 0.12);
+            p.places[0].at.z += 0.17;
+            p.leg(1.0, 0.92, 0.88, 0.0, 0.05);
+            p.leg(-1.0, -0.50, 0.24, -0.42, 0.10);
+            p.stand(0.0);
+            p.put_hand(1.0, vec3(0.28, 1.05, -0.12), vec3(0.7, 0.0, -1.0), vec3(0.0, -0.5, 0.8));
+            p.put_hand(-1.0, vec3(0.26, 1.10, 0.42), vec3(-0.8, 0.4, 0.4), vec3(0.8, -0.35, 0.4));
+        }),
+        (1.0, 0, &rest),
+    ]);
+    // Both hands high over the head, a moment of stillness, and then down with the whole weight.
+    let smash = |p: &mut Pose, t: f32| {
+        let high = |p: &mut Pose, more: f32| {
+            trunk(p, -0.35, -0.48 - 0.10 * more, 0.0);
+            p.places[0].at.z -= 0.05 + 0.02 * more;
+            p.leg(1.0, 0.75 + 0.12 * more, 0.95, 0.15, 0.06);
+            p.leg(-1.0, -0.10, 0.30, 0.22, 0.12);
+            p.stand(0.0);
+            p.put_hand(1.0, vec3(0.06, 1.74, -0.06 - 0.05 * more), vec3(1.0, 0.2, 0.6), vec3(-0.2, 0.7, -0.7));
+            p.put_hand(-1.0, vec3(-0.06, 1.76, -0.08 - 0.05 * more), vec3(-1.0, 0.2, 0.6), vec3(0.2, 0.7, -0.7));
+        };
+        let down = |p: &mut Pose, more: f32| {
+            trunk(p, 0.20, 1.35 + 0.12 * more, 0.0);
+            p.places[0].at.z += 0.20;
+            // The hips are bent forward too, so both legs reach that much further ahead.
+            p.leg(1.0, 1.52 + 0.05 * more, 1.36 + 0.08 * more, 0.20, 0.12);
+            p.leg(-1.0, 0.02, 0.62 + 0.06 * more, -0.10, 0.16);
+            p.stand(0.0);
+            p.put_hand(1.0, vec3(0.07, 0.98, 0.60), vec3(1.0, 0.3, 0.0), vec3(-0.1, -0.5, 0.85));
+            p.put_hand(-1.0, vec3(-0.05, 0.96, 0.60), vec3(-1.0, 0.3, 0.0), vec3(0.1, -0.5, 0.85));
+        };
+        keys(p, t, &[(0.0, 0, &rest), (0.30, 2, &|p| high(p, 0.0)), (0.42, 0, &|p| high(p, 1.0)), (0.53, 1, &|p| down(p, 0.0)), (0.72, 2, &|p| down(p, 1.0)), (1.0, 0, &rest)]);
+    };
+    // A leap back that lands low, with one hand by the ground.
+    let dodge = |p: &mut Pose, t: f32| keys(p, t, &[
+        (0.0, 0, &rest),
+        (0.14, 2, &|p| {
+            trunk(p, 0.0, 0.55, 0.0);
+            p.leg(1.0, 0.95, 1.35, 0.35, 0.08);
+            p.leg(-1.0, 0.85, 1.30, 0.35, 0.10);
+            p.stand(0.0);
+            p.arm(1.0, -0.6, 0.45, 0.5);
+            p.arm(-1.0, -0.6, 0.45, 0.5);
+        }),
+        (0.40, 2, &|p| {
+            trunk(p, 0.25, 0.10, 0.0);
+            p.places[0].at.z -= 0.16;
+            p.leg(1.0, 0.95, 0.60, -0.35, 0.10);
+            p.leg(-1.0, 0.45, 0.95, -0.45, 0.14);
+            p.stand(0.24);
+            p.arm(1.0, 0.95, 1.00, 0.5);
+            p.arm(-1.0, 0.30, 1.25, 0.6);
+        }),
+        (0.62, 1, &|p| {
+            trunk(p, 0.45, 0.85, -0.10);
+            p.places[0].at.z -= 0.14;
+            p.leg(1.0, 1.55, 1.75, 0.10, 0.26);
+            p.leg(-1.0, 0.05, 1.05, -0.35, 0.42);
+            p.stand(0.0);
+            p.put_hand(1.0, vec3(0.30, 0.80, 0.34), vec3(1.0, 0.2, -0.3), vec3(0.0, -0.9, 0.3));
+            p.put_hand(-1.0, vec3(-0.46, 1.16, -0.16), vec3(-0.5, 0.4, -1.0), vec3(-0.7, 0.1, -0.5));
+        }),
+        (0.74, 2, &|p| {
+            trunk(p, 0.45, 0.92, -0.10);
+            p.places[0].at.z -= 0.14;
+            p.leg(1.0, 1.60, 1.84, 0.10, 0.26);
+            p.leg(-1.0, 0.05, 1.12, -0.35, 0.42);
+            p.stand(0.0);
+            p.put_hand(1.0, vec3(0.30, 0.78, 0.34), vec3(1.0, 0.2, -0.3), vec3(0.0, -0.9, 0.3));
+            p.put_hand(-1.0, vec3(-0.46, 1.14, -0.18), vec3(-0.5, 0.4, -1.0), vec3(-0.7, 0.1, -0.5));
+        }),
+        (1.0, 0, &rest),
+    ]);
+    // Struck in the chest: thrown back at once, and slowly up again.
+    let reel = |p: &mut Pose, more: f32| {
+        trunk(p, 0.55, -0.62 * more, 0.14);
+        p.tilt("Head", -0.34 * more, 0.30, -0.16);
+        p.places[0].at.z -= 0.12 * more;
+        p.leg(1.0, 0.55 * more, 0.42, -0.10, 0.08);
+        p.leg(-1.0, -0.42 * more, 0.50, 0.30, 0.16);
+        p.stand(0.0);
+        p.arm(1.0, 0.75 * more, 0.75, 0.65);
+        p.arm(-1.0, 0.55 * more, 0.95, 0.75);
+    };
+    let hurt = |p: &mut Pose, t: f32| keys(p, t, &[
+        (0.0, 0, &rest),
+        (0.16, 2, &|p| reel(p, 1.0)),
+        (0.48, 0, &|p| {
+            trunk(p, 0.20, 0.62, 0.05);
+            p.leg(1.0, 0.45, 0.62, 0.05, 0.08);
+            p.leg(-1.0, -0.15, 0.50, 0.15, 0.14);
+            p.stand(0.0);
+            p.put_hand(1.0, vec3(0.02, 1.16, 0.18), vec3(1.0, -0.5, 0.2), vec3(-0.9, 0.2, -0.1));
+            p.arm(-1.0, 0.25, 0.35, 0.45);
+        }),
+        (1.0, 0, &rest),
+    ]);
+    // Thrown back, onto the knees, and down on the front. A script holds the last pose.
+    let defeat = |p: &mut Pose, t: f32| {
+        let lie = |p: &mut Pose, up: f32| {
+            p.tilt("Hips", 1.50, 0.16, 0.05);
+            p.tilt("Spine", 0.02 - 0.25 * up, 0.03, 0.0);
+            p.tilt("Chest", 0.0 - 0.20 * up, 0.0, 0.05);
+            p.tilt("Neck", -0.10, 0.30, 0.0);
+            p.tilt("Head", -0.12, 0.75, 0.0);
+            p.leg(1.0, 0.02, 0.14 + 0.5 * up, -0.95, 0.10);
+            p.leg(-1.0, 0.24, 0.46 + 0.5 * up, -0.95, 0.20);
+            p.arm(1.0, 2.35, 0.75, 0.75);
+            p.arm(-1.0, 0.30, 0.55, 0.20);
+            p.places[0].at.y = 0.150 + 0.10 * up;
+            p.places[0].at.z += 0.42;
+        };
+        keys(p, t, &[
+            (0.0, 0, &rest), (0.13, 2, &|p| reel(p, 0.9)),
+            (0.42, 1, &|p| {
+                trunk(p, 0.12, 0.50, 0.06);
+                p.tilt("Head", 0.35, 0.05, 0.05);
+                p.leg(1.0, 0.10, 1.62, -0.75, 0.10);
+                p.leg(-1.0, 0.02, 1.56, -0.75, 0.14);
+                p.stand(0.0);
+                p.arm(1.0, 0.10, 0.22, 0.15);
+                p.arm(-1.0, 0.12, 0.24, 0.18);
+            }),
+            (0.56, 0, &|p| {
+                trunk(p, 0.14, 0.75, 0.08);
+                p.tilt("Head", 0.45, 0.05, 0.08);
+                p.leg(1.0, 0.16, 1.66, -0.75, 0.10);
+                p.leg(-1.0, 0.08, 1.60, -0.75, 0.14);
+                p.stand(0.0);
+                p.arm(1.0, 0.22, 0.24, 0.20);
+                p.arm(-1.0, 0.20, 0.24, 0.20);
+            }),
+            (0.80, 1, &|p| lie(p, 0.0)), (0.86, 2, &|p| lie(p, 0.22)), (0.93, 1, &|p| lie(p, 0.0)), (1.0, 0, &|p| lie(p, 0.0)),
+        ]);
+    };
+    // Something is gathered by the hip, lifted high, and sent forward with both hands.
+    let cast = |p: &mut Pose, t: f32| {
+        let send = |p: &mut Pose, more: f32| {
+            trunk(p, 0.10, 0.34 + 0.05 * more, 0.0);
+            p.places[0].at.z += 0.13;
+            p.leg(1.0, 0.82 + 0.04 * more, 0.78 + 0.05 * more, 0.0, 0.06);
+            p.leg(-1.0, -0.46, 0.16, -0.30, 0.12);
+            p.stand(0.0);
+            p.put_hand(1.0, vec3(0.10, 1.29, 0.56), vec3(1.0, -0.4, 0.0), vec3(-0.15, 0.85, 0.45));
+            p.put_hand(-1.0, vec3(-0.10, 1.29, 0.56), vec3(-1.0, -0.4, 0.0), vec3(0.15, 0.85, 0.45));
+        };
+        keys(p, t, &[
+            (0.0, 0, &rest),
+            (0.26, 2, &|p| {
+                trunk(p, -0.70, 0.42, -0.06);
+                p.leg(1.0, 0.62, 0.80, 0.0, 0.08);
+                p.leg(-1.0, 0.20, 0.85, 0.30, 0.20);
+                p.stand(0.0);
+                p.put_hand(1.0, vec3(-0.06, 1.16, 0.26), vec3(0.8, -0.5, 0.3), vec3(-0.9, -0.1, 0.2));
+                p.put_hand(-1.0, vec3(-0.16, 0.98, 0.22), vec3(-0.9, 0.2, -0.6), vec3(0.8, 0.1, 0.5));
+            }),
+            (0.48, 0, &|p| {
+                trunk(p, 0.0, -0.42, 0.0);
+                p.leg(1.0, 0.06, 0.04, -0.35, 0.05);
+                p.leg(-1.0, -0.06, 0.06, -0.35, 0.07);
+                p.stand(0.03);
+                p.put_hand(1.0, vec3(0.34, 1.62, 0.06), vec3(1.0, -0.2, -0.3), vec3(0.35, 0.9, 0.1));
+                p.put_hand(-1.0, vec3(-0.34, 1.62, 0.06), vec3(-1.0, -0.2, -0.3), vec3(-0.35, 0.9, 0.1));
+            }),
+            (0.60, 1, &|p| send(p, 0.0)), (0.80, 2, &|p| send(p, 1.0)), (1.0, 0, &rest),
+        ]);
+    };
     vec![
+        clip("Strike", 0.72, &strike),
+        clip("Smash", 1.35, &smash),
+        clip("Dodge", 0.80, &dodge),
+        clip("Hurt", 0.75, &hurt),
+        clip("Defeat", 1.70, &defeat),
+        clip("Cast", 1.40, &cast),
         clip("Idle", if stance == 0 { 6.0 } else { 8.0 }, &own),
         clip("Walk", 1.06, &|p, t| step(p, t, false)),
         clip("Run", 0.58, &|p, t| step(p, t, true)),
