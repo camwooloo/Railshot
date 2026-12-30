@@ -1159,6 +1159,15 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
             }
         });
         ui.end_row();
+        share(ui, "Jacket length", &mut c.outfit.length);
+        ui.label("Waist");
+        ui.horizontal(|ui| {
+            use character::Waist::*;
+            for s in [Corset, Belt, Sash] {
+                ui.selectable_value(&mut c.outfit.waist, s, format!("{s:?}"));
+            }
+        });
+        ui.end_row();
         ui.label("Cut");
         ui.horizontal(|ui| {
             for (s, name) in [(character::Cut::Skirts, "Skirts"), (character::Cut::Coat, "Long coat"), (character::Cut::Robe, "Robe")] {

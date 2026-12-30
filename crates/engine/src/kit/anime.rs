@@ -52,6 +52,10 @@ pub struct Look {
     pub crown: u8,
     /// In the order of `Top`.
     pub top: u8,
+    /// Of the jacket, from above the waist to over the hips.
+    pub reach: f32,
+    /// In the order of `Waist`.
+    pub waist: u8,
     /// 0 torn skirts, 1 a long coat that is open in front, 2 a closed robe.
     pub cut: u8,
     /// 0 slim, 1 broad.
@@ -74,7 +78,7 @@ pub struct Look {
 
 pub const PLAIN: Look = Look {
     hair: 0xc4c2d0, tips: 0xe0703c, style: 0, skin: 0xfbe2d4, eyes: [0x6e2408, 0xe07a1e, 0xffd27a], lash: 0x2a1c22, coat: 0x34323e, hem: 0xded5c8, trim: 0xb98d50, lining: 0x4a1a22, scarf: 0xa3262c, legs: 0x2c2a34, boots: 0x3a2c2a,
-    lines: None, length: 0.5, fringe: 0.5, face: [0.5; 4], features: [0.5; 4], age: 0.0, mark: 0, eye_shape: 0, eye: [0.5; 4], cowl: true, cape: true, crown: 0, top: 0, cut: 0, build: 0.5, head: 0.5, stance: 0, pin: false, torn: 0.5, armour: 1, plates: 0, metal: 0x686672, inlay: 0xb98d50, height: 1.75,
+    lines: None, length: 0.5, fringe: 0.5, face: [0.5; 4], features: [0.5; 4], age: 0.0, mark: 0, eye_shape: 0, eye: [0.5; 4], cowl: true, cape: true, crown: 0, top: 0, reach: 0.4, waist: 0, cut: 0, build: 0.5, head: 0.5, stance: 0, pin: false, torn: 0.5, armour: 1, plates: 0, metal: 0x686672, inlay: 0xb98d50, height: 1.75,
 };
 const LOOKS: [Look; 4] = [
     Look { hair: 0xc4c2d0, tips: 0xe0703c, style: 0, skin: 0xfbe2d4, eyes: [0x6e2408, 0xe07a1e, 0xffd27a], lash: 0x2a1c22, coat: 0x34323e, hem: 0xded5c8, trim: 0xb98d50, inlay: 0xb98d50, lining: 0x4a1a22, scarf: 0xa3262c, legs: 0x2c2a34, boots: 0x3a2c2a, ..PLAIN },
@@ -305,6 +309,8 @@ pub fn character(c: &Character) -> Result<Model, String> {
         cape: c.outfit.cape,
         crown: c.outfit.crown as u8,
         top: c.outfit.top as u8,
+        reach: c.outfit.length,
+        waist: c.outfit.waist as u8,
         cut: c.outfit.cut as u8,
         build: c.build,
         head: c.head,
@@ -977,7 +983,7 @@ fn clothes(d: &mut Doll, look: &Look) {
     // Belt with a buckle.
     d.limb(BOOTS, &[r(1.066, 0.0, 0.106, 0.083, &[(spine, 0.6), (hips, 0.4)]), r(1.064, 0.0, 0.1145, 0.0915, &[(spine, 0.6), (hips, 0.4)]), r(1.046, 0.0, 0.1155, 0.0925, &[(hips, 0.7), (spine, 0.3)]), r(1.028, 0.0, 0.1155, 0.0925, &[(hips, 1.0)]), r(1.026, 0.0, 0.108, 0.084, &[(hips, 1.0)])], 40, Vec3::X, |_, _| 0.0);
     let square = |c: Vec3, x: f32, y: f32| [vec3(-x, y, 0.0), vec3(0.0, y * 1.06, 0.001), vec3(x, y, 0.0), vec3(x * 1.05, 0.0, 0.0), vec3(x, -y, 0.0), vec3(0.0, -y * 1.06, 0.001), vec3(-x, -y, 0.0), vec3(-x * 1.05, 0.0, 0.0), vec3(-x, y, 0.0)].map(|p| p + c);
-    if look.top != 1 {
+    if look.top == 2 || look.top != 1 && look.waist != 2 {
         part(d, parts::BUCKLE, vec3(0.0, 1.046, 0.0935), Quat::IDENTITY, false, &[(hips, 1.0)]);
     }
     // A pouch on her right side.
@@ -1000,10 +1006,13 @@ fn clothes(d: &mut Doll, look: &Look) {
         d.bead(GEM, vec3(0.0, 1.196, 0.1115), vec3(0.008, 0.015, 0.006), Quat::IDENTITY, chest);
     }
     match look.top {
-        0 => jacket(d, chest, spine),
-        1 => wrap(d, look, [chest, spine, hips]),
+        0 => jacket(d, look, [chest, spine, hips]),
+        1 => wrap(d, [chest, spine]),
         2 => breastplate(d, [chest, spine]),
         _ => {}
+    }
+    if look.top == 1 || look.top != 2 && look.waist == 2 {
+        sash(d, [spine, hips]);
     }
     fittings(d, look, [chest, spine, neck]);
     if look.cut == 2 {
@@ -1157,8 +1166,8 @@ fn clothes(d: &mut Doll, look: &Look) {
 /// The shape of the chest and waist by height: half width, half depth and middle.
 fn torso(y: f32) -> [f32; 3] {
     [
-        curve(&[(1.080, 0.108), (1.130, 0.121), (1.185, 0.138), (1.235, 0.149), (1.278, 0.152), (1.313, 0.122), (1.335, 0.078), (1.352, 0.050)], y),
-        curve(&[(1.080, 0.084), (1.130, 0.094), (1.185, 0.107), (1.235, 0.099), (1.278, 0.083), (1.313, 0.068), (1.335, 0.056), (1.352, 0.047)], y),
+        curve(&[(0.930, 0.140), (0.980, 0.128), (1.030, 0.110), (1.080, 0.108), (1.130, 0.121), (1.185, 0.138), (1.235, 0.149), (1.278, 0.152), (1.313, 0.122), (1.335, 0.078), (1.352, 0.050)], y),
+        curve(&[(0.930, 0.118), (0.980, 0.106), (1.030, 0.088), (1.080, 0.084), (1.130, 0.094), (1.185, 0.107), (1.235, 0.099), (1.278, 0.083), (1.313, 0.068), (1.335, 0.056), (1.352, 0.047)], y),
         curve(&[(1.130, 0.001), (1.185, 0.004), (1.235, 0.0), (1.278, -0.008), (1.313, -0.013), (1.352, -0.014)], y),
     ]
 }
@@ -1206,7 +1215,7 @@ fn fittings(d: &mut Doll, look: &Look, [chest, spine, neck]: [u16; 3]) {
         }
     }
     // The corset has a rolled edge above and below.
-    for (y, r) in [(1.128, 0.0034), (1.070, 0.0030)].into_iter().filter(|_| harness) {
+    for (y, r) in [(1.128, 0.0034), (1.070, 0.0030)].into_iter().filter(|_| harness && look.waist == 0) {
         let ring: Vec<Vec3> = (0..=48).map(|i| on_torso(i as f32 / 48.0 * TAU, y + 0.004 * (i as f32 / 48.0 * TAU).cos(), 0.0075)).collect();
         d.cord(BOOTS, &ring, r, move |p| who(p.y));
     }
@@ -1256,8 +1265,8 @@ fn ribbon(d: &mut Doll, name: &str, parent: u16, line: &dyn Fn(f32) -> Vec3, wid
     }
 }
 
-/// Two panels that cross in front, each with a broad band along its edge, and a wide sash with a knot and two ends.
-fn wrap(d: &mut Doll, look: &Look, [chest, spine, hips]: [u16; 3]) {
+/// Two panels that cross in front, each with a broad band along its edge.
+fn wrap(d: &mut Doll, [chest, spine]: [u16; 2]) {
     let who = move |y: f32| -> Weights { let k = smooth(1.22, 1.10, y) * 0.7; vec![(chest, 1.0 - k), (spine, k)] };
     let y = |t: f32| 1.345 - 0.250 * t;
     // Where a panel begins in front: beside the neck above, on the other side below.
@@ -1284,7 +1293,10 @@ fn wrap(d: &mut Doll, look: &Look, [chest, spine, hips]: [u16; 3]) {
             d.cord(GOLD, &line, 0.0016, move |p| who(p.y));
         }
     }
-    // The sash, in folds that run around the waist.
+}
+
+/// A wide sash in folds that run around the waist, with a knot and two ends.
+fn sash(d: &mut Doll, [spine, hips]: [u16; 2]) {
     d.net(SCARF, 56, 12, true, |i, j| {
         let (a, t) = (PI + i as f32 / 56.0 * TAU, j as f32 / 12.0);
         let y = 1.152 - 0.122 * t + 0.006 * (a * 1.0 + 0.6).sin();
@@ -1302,7 +1314,6 @@ fn wrap(d: &mut Doll, look: &Look, [chest, spine, hips]: [u16; 3]) {
         let line = move |t: f32| knot + vec3(x + x * 1.6 * t, -long * t, 0.006 + 0.075 * t.powf(0.7));
         ribbon(d, &format!("Sash{k}"), hips, &line, &|t| 0.013 + 0.016 * smooth(0.0, 0.5, t), [SCARF, LINING], vec3(0.38, 0.0, 0.92), 1.0);
     }
-    let _ = look;
 }
 
 /// A breastplate with a ridge, cut out at the neck and arms, and two plates that slide over each other below it.
@@ -1354,30 +1365,33 @@ fn breastplate(d: &mut Doll, [chest, spine]: [u16; 2]) {
 }
 
 /// A short jacket that is open in front, over the shirt: cloth with two sides, a piped edge, folded lapels and buttons below it.
-fn jacket(d: &mut Doll, chest: u16, spine: u16) {
+fn jacket(d: &mut Doll, look: &Look, [chest, spine, hips]: [u16; 3]) {
     // Around the body: half width, half depth and middle by height, a little further out than the shirt.
     let body = torso;
     let at = |a: f32, y: f32, out: f32| on_torso(a, y, out);
     // The front edges run apart downwards, and the hem is higher in front.
     let gap = |t: f32| 0.34 + 0.16 * t + 0.30 * smooth(0.65, 1.0, t);
-    let hem = |a: f32| 1.128 + 0.022 * a.cos();
+    let low = curve(&[(0.0, 1.170), (0.4, 1.128), (1.0, 0.955)], look.reach);
+    let hem = |a: f32| low + 0.022 * a.cos();
+    // A long one goes over the belt and widens over the hips.
+    let over = |y: f32| 0.0125 + 0.012 * smooth(1.12, 1.07, y) + 0.016 * smooth(1.06, 0.95, y);
     let place = |u: f32, t: f32| { let a = gap(t) + (TAU - 2.0 * gap(t)) * u; (a, 1.342 + (hem(a) - 1.342) * t) };
     let fold = |u: f32, t: f32| {
         let pulls = (u * 34.0 + 2.2 * (t * 3.0 + u * 11.0).sin()).sin();
         0.0050 * pulls * smooth(0.25, 0.95, t) + 0.0030 * (u * 71.0 + t * 6.0).sin() * smooth(0.5, 1.0, t) + 0.007 * smooth(0.55, 1.0, t)
     };
-    let who = move |y: f32| -> Weights { let k = smooth(1.20, 1.10, y) * 0.5; vec![(chest, 1.0 - k), (spine, k)] };
+    let who = move |y: f32| -> Weights { let k = smooth(1.20, 1.10, y) * 0.5; let h = smooth(1.09, 1.00, y); vec![(chest, (1.0 - k) * (1.0 - h)), (spine, k * (1.0 - h)), (hips, h)] };
     for back in [false, true] {
         d.net(if back { LINING } else { COAT }, 72, 12, false, |i, j| {
             let (u, t) = (i as f32 / 72.0, j as f32 / 12.0);
             let u = if back { 1.0 - u } else { u };
             let (a, y) = place(u, t);
-            Knot { at: at(a, y, 0.0125 + fold(u, t) - if back { 0.0065 } else { 0.0 }), uv: if back { vec2(u * 3.0, t * 0.6) } else { vec2(u * 2.0, 0.474 + 0.020 * t) }, who: who(y) }
+            Knot { at: at(a, y, over(y) + fold(u, t) - if back { 0.0065 } else { 0.0 }), uv: if back { vec2(u * 3.0, t * 0.6) } else { vec2(u * 2.0, 0.474 + 0.020 * t) }, who: who(y) }
         }, |n, _| n);
     }
     // One piped edge: down the front, around the hem and up again.
     let mut edge: Vec<Vec3> = vec![];
-    let mut add = |u: f32, t: f32| { let (a, y) = place(u, t); edge.push(at(a, y, 0.0105 + fold(u, t))); };
+    let mut add = |u: f32, t: f32| { let (a, y) = place(u, t); edge.push(at(a, y, over(y) - 0.0020 + fold(u, t))); };
     for i in 0..14 { add(0.0, i as f32 / 14.0); }
     for i in 0..=72 { add(i as f32 / 72.0, 1.0); }
     for i in (0..14).rev() { add(1.0, i as f32 / 14.0); }
@@ -1497,7 +1511,7 @@ fn skirt(d: &mut Doll, hips: u16, look: &Look) {
                 let a = gap + (TAU - 2.0 * gap) * u;
                 // The side that lies on top where a robe laps over.
                 let lap = if look.cut == 2 { 0.008 * smooth(0.06, 0.0, u) } else { 0.0 };
-                let fold = skirt_fold(u, t.min(1.0)) * if look.cut == 2 { 0.042 } else { 0.032 } * smooth(0.0, 0.7, t);
+                let fold = skirt_fold(u, t.min(1.0)) * if look.cut == 2 { 0.046 } else { 0.036 } * smooth(-0.12, 0.75, t);
                 let at = line(a, t) + vec3(a.sin(), 0.12, a.cos()) * (fold + lap - inside - if back { 0.0030 } else { 0.0 });
                 Knot { at, uv: if surface == COAT && !back { vec2(u, 0.501 + 0.498 * t.min(1.0)) } else { vec2(u * 3.0, t * 0.7) }, who: who(a, t.min(1.0)) }
             }, |n, _| n);
@@ -1507,9 +1521,11 @@ fn skirt(d: &mut Doll, hips: u16, look: &Look) {
 
 /// Folds of the skirt, from -1 to 1. The paint follows them too.
 fn skirt_fold(u: f32, t: f32) -> f32 {
-    let x = u * 8.0 + 0.55 * (u * 19.0).sin() + 0.16 * (t * 4.0 + u * 9.0).sin();
+    // Uneven widths, but never back again, or a fold would turn into a loop.
+    let x = u * 11.0 + 0.36 * (u * 19.0).sin() + 0.14 * (t * 3.0 + u * 9.0).sin();
     let v = (x * TAU).sin();
-    v * (1.0 - 0.25 * v) * (0.7 + 0.3 * (u * 40.0).sin())
+    // Round ridges and narrow, deep valleys, and small gathers right below the belt.
+    (v - 0.35 * v * v + 0.10) * (0.75 + 0.25 * (u * 40.0).sin()) + 0.22 * (x * TAU * 3.0).sin() * smooth(0.45, 0.05, t)
 }
 
 fn make_hand(d: &mut Doll, s: f32, [lower, hand, fingers]: [u16; 3], glove: bool) {
@@ -1929,7 +1945,7 @@ fn armour(d: &mut Doll, look: &Look) {
             d.limb(BOOTS, &[(0.008, 0.96), (0.0078, 1.05), (-0.0078, 1.05), (-0.008, 0.96)].map(|(dy, k)| ring_at(vec3(s * 0.078, y + dy, 0.003), (0.0600 - (0.72 - y) * 0.08) * k, (0.0690 - (0.72 - y) * 0.1) * k, &[(thigh, 1.0)])), 28, Vec3::X, |_, _| 0.0);
         }
     }
-    if look.top == 1 || look.top == 2 { return; }
+    if look.top == 1 || look.top == 2 || look.waist != 0 { return; }
     // A corset with laces.
     let (chest, spine, hips) = (d.find("Chest"), d.find("Spine"), d.find("Hips"));
     let r = |y: f32, z: f32, x: f32, dz: f32, w: &[(u16, f32)]| ring_at(vec3(0.0, y, z), x, dz, w);
@@ -2597,13 +2613,18 @@ fn paint_coat(look: &Look, toon: Toon) -> Surface {
             let (u, t) = (p.x, (p.y - 0.5) * 2.0);
             let mut c = hem * weave * (1.0 - 0.10 * cloud(vec2(u * 24.0, t * 4.0), 3));
             // Pen lines along the folds, and dirt that climbs up from the torn edge.
-            let k = u * 15.0 + 0.6 * (u * 31.0).sin() + 0.25 * (t * 5.0 + u * 7.0).sin();
+            let k = u * 15.0 + 0.30 * (u * 31.0).sin() + 0.25 * (t * 5.0 + u * 7.0).sin();
             let own = luck(k.floor() as i32 * 17 + 5);
             let d = (k.fract() - 0.5).abs() / 15.0;
             c = mix(c, trim * 0.9, border(vec2(u * 26.0, t), (t - 0.15) / 0.10, 47) * 0.9);
             let long = smooth(0.02, 0.10, t) * smooth(0.45 + 0.5 * own, 0.25 + 0.5 * own, t);
             c = mix(c, hem * vec3(0.40, 0.34, 0.38), smooth(0.0011, 0.0004, d) * long * 0.8);
-            c = mix(c, hem * vec3(0.46, 0.38, 0.36), smooth(0.45, 1.05, t + 0.35 * (cloud(vec2(u * 40.0, t * 5.0), 6) - 0.5)) * 0.8);
+            // Clothes in good order have a broad band along the hem.
+            if look.torn < 0.35 {
+                c = mix(c, lining, smooth(0.845, 0.850, t) * smooth(0.965, 0.960, t) * 0.92);
+                c = mix(c, trim, border(vec2(u * 34.0, t), (t - 0.85) / 0.11, 49));
+            }
+            c = mix(c, hem * vec3(0.46, 0.38, 0.36), (0.25 + look.torn).min(1.0) * smooth(0.45, 1.05, t + 0.35 * (cloud(vec2(u * 40.0, t * 5.0), 6) - 0.5)) * 0.8);
             (c, 1.0)
         }
     });
@@ -2611,7 +2632,7 @@ fn paint_coat(look: &Look, toon: Toon) -> Surface {
         o[3] = if p.y < 0.5 { 1.0 } else {
             // The valleys between folds are always in the shade.
             let t = (p.y - 0.5) * 2.0;
-            1.0 - 0.42 * smooth(-0.35, -0.85, skirt_fold(p.x, t)) * smooth(0.05, 0.35, t)
+            1.0 - 0.52 * smooth(-0.05, -0.95, skirt_fold(p.x, t)) * smooth(0.02, 0.25, t)
         };
     });
     paint("Coat", &c, &f, 0.0, toon)

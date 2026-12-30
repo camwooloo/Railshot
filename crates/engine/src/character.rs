@@ -17,7 +17,7 @@ pub const PREFIX: &str = "character/";
 /// Told to AI tools.
 pub const GUIDE: &str = "look: 3d, or 2d for drawn games. about: a note. skin: colour. height: metres, 0.3 to 10. build: 0 slim, 1 broad. head: 0 small as on a tall adult, 1 large as in drawn comedies. stance: how it stands and carries itself: relaxed, proud, wary, weary, graceful or bold. face: width, length, jaw (0 slim, 1 strong), chin (0 round, 1 pointed), nose, mouth, brows (0 thin, 1 thick), mood (0 gentle, 1 stern), age (0 a young adult and the default, 1 old), mark (none, scar, freckles, paint or mole). \
 eyes: color, shape (almond, round, sharp or soft), size, tilt, open, lashes. hair: style (long, ponytail, short, bob, bun, braid or twin for two tails), color, tips (colour of the ends), length, fringe, lines (colour of the drawn lines), pin (true or false, a feathered pin). \
-outfit: top (jacket, open over a shirt, wrap with crossed panels and a wide sash, breastplate of the armour's metal, or shirt with a corset and harness), cut (skirts, coat for a long one that is open in front, or robe, closed to the ground), main, second, accent, lining (colours), scarf (a colour, or false for a high collar with a stone), cape (true or false), crown (none, crown for a band of dark metal with long thorns, mask, which also covers one eye with glowing shards, royal for a high crown of braided thorns with arches and hanging lights, or raven for a feathered mask around both eyes), torn. armour: amount (none, light or full), style (thorn, knight for broad, plain plates, or ranger, mostly of leather), metal, accent (colours). \
+outfit: top (jacket, open over a shirt, wrap with crossed panels and a wide sash, breastplate of the armour's metal, or shirt with a harness), length (of the jacket, 0 above the waist, 1 over the hips), waist (corset, belt, or sash with hanging ends), cut (skirts, coat for a long one that is open in front, or robe, closed to the ground), main, second, accent, lining (colours), scarf (a colour, or false for a high collar with a stone), cape (true or false), crown (none, crown for a band of dark metal with long thorns, mask, which also covers one eye with glowing shards, royal for a high crown of braided thorns with arches and hanging lights, or raven for a feathered mask around both eyes), torn. armour: amount (none, light or full), style (thorn, knight for broad, plain plates, or ranger, mostly of leather), metal, accent (colours). \
 Colours are written #rrggbb. All other settings are numbers from 0 to 1, where 0.5 is the usual look. Anything left out gets a good default.";
 
 /// How a character is drawn.
@@ -167,6 +167,14 @@ pub enum Top {
     /// A shirt with a harness and a corset.
     Shirt,
 }
+/// What is worn around the waist. A wrap always has a sash, and a breastplate none of these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Waist {
+    Corset,
+    Belt,
+    Sash,
+}
 /// What hangs from the belt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -200,6 +208,9 @@ pub enum Crown {
 #[serde(default, deny_unknown_fields)]
 pub struct Outfit {
     pub top: Top,
+    /// How long the jacket is.
+    pub length: f32,
+    pub waist: Waist,
     pub cut: Cut,
     pub main: Rgb,
     pub second: Rgb,
@@ -264,7 +275,7 @@ impl Default for Hair {
 }
 impl Default for Outfit {
     fn default() -> Self {
-        Self { top: Top::Jacket, cut: Cut::Skirts, main: Rgb::hex(0x34323e), second: Rgb::hex(0xded5c8), accent: Rgb::hex(0xb98d50), lining: None, scarf: Maybe::Color(SCARF), cape: true, crown: Crown::None, torn: 0.5 }
+        Self { top: Top::Jacket, length: 0.4, waist: Waist::Corset, cut: Cut::Skirts, main: Rgb::hex(0x34323e), second: Rgb::hex(0xded5c8), accent: Rgb::hex(0xb98d50), lining: None, scarf: Maybe::Color(SCARF), cape: true, crown: Crown::None, torn: 0.5 }
     }
 }
 impl Default for Armour {
@@ -291,7 +302,7 @@ impl Character {
             ("face.length", self.face.length), ("face.jaw", self.face.jaw), ("face.brows", self.face.brows), ("face.mood", self.face.mood), ("face.age", self.face.age),
             ("face.width", self.face.width), ("face.chin", self.face.chin), ("face.nose", self.face.nose), ("face.mouth", self.face.mouth),
             ("eyes.size", self.eyes.size), ("eyes.tilt", self.eyes.tilt), ("eyes.open", self.eyes.open), ("eyes.lashes", self.eyes.lashes),
-            ("hair.length", self.hair.length), ("hair.fringe", self.hair.fringe), ("outfit.torn", self.outfit.torn),
+            ("hair.length", self.hair.length), ("hair.fringe", self.hair.fringe), ("outfit.torn", self.outfit.torn), ("outfit.length", self.outfit.length),
         ];
         if let Some((name, v)) = all.iter().find(|(_, v)| !(0.0..=1.0).contains(v)) {
             return Err(format!("{name} is {v}, but it must be from 0 to 1"));
@@ -348,11 +359,11 @@ mod tests {
         assert!(file(Path::new("x/models"), "character/../y").is_err());
         // A file with every setting there is.
         let all = r##"{"look":"3d","about":"A scout","skin":"#f9dccd","height":1.72,"build":0.5,"head":0.5,"stance":"proud","face":{"width":0.5,"length":0.5,"jaw":0.5,"brows":0.5,"mood":0.5,"age":0.2,"mark":"scar","chin":0.5,"nose":0.5,"mouth":0.5},"eyes":{"color":"#e59a34","shape":"sharp","size":0.5,"tilt":0.5,"open":0.5,"lashes":0.5},
-            "hair":{"style":"ponytail","color":"#ead9ca","tips":null,"lines":"#705040","length":0.5,"fringe":0.5,"pin":false},"outfit":{"top":"shirt","cut":"coat","main":"#ecdfd6","second":"#4a414c","accent":"#ee8a3a","lining":"#81303a","scarf":false,"cape":true,"crown":"mask","torn":1.0},"armour":{"amount":"light","style":"thorn","metal":"#8d8c98","accent":"#d99a3c"}}"##;
+            "hair":{"style":"ponytail","color":"#ead9ca","tips":null,"lines":"#705040","length":0.5,"fringe":0.5,"pin":false},"outfit":{"top":"shirt","length":0.4,"waist":"belt","cut":"coat","main":"#ecdfd6","second":"#4a414c","accent":"#ee8a3a","lining":"#81303a","scarf":false,"cape":true,"crown":"mask","torn":1.0},"armour":{"amount":"light","style":"thorn","metal":"#8d8c98","accent":"#d99a3c"}}"##;
         assert_eq!(Character::read(all).unwrap().scarf(), None);
         let texts = [
             r##"{"height":1.6,"build":0,"stance":"weary","outfit":{"top":"wrap","cut":"robe","scarf":false,"cape":false,"crown":"mask","torn":0},"armour":{"amount":"full","style":"knight"},"face":{"length":1,"jaw":1,"age":1,"mark":"paint"},"hair":{"style":"braid","length":1,"fringe":1}}"##,
-            r##"{"height":1.9,"build":1,"head":1,"face":{"width":0,"chin":1,"nose":1,"mouth":0},"eyes":{"size":1,"tilt":1,"open":1,"lashes":1},"armour":{"amount":"none"},"outfit":{"top":"breastplate","cut":"coat","torn":1},"hair":{"style":"short","length":0,"fringe":0}}"##,
+            r##"{"height":1.9,"build":1,"head":1,"face":{"width":0,"chin":1,"nose":1,"mouth":0},"eyes":{"size":1,"tilt":1,"open":1,"lashes":1},"armour":{"amount":"none"},"outfit":{"top":"jacket","length":1,"waist":"sash","cut":"coat","torn":1},"hair":{"style":"short","length":0,"fringe":0}}"##,
         ];
         let made: Vec<Model> = std::thread::scope(|s| texts.map(|t| s.spawn(move || Character::read(t).unwrap().make().unwrap())).into_iter().map(|t| t.join().unwrap()).collect());
         for m in &made {
