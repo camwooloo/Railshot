@@ -20,7 +20,7 @@
     "air_control": 0.6,
     "camera_motion": 1.0,
     "outfit": 1,
-    "body": 563
+    "body": 564
   },
   "scripts": [
     "rules"
@@ -15309,6 +15309,32 @@
       "element": "fire",
       "solid": false,
       "dynamic": false,
+      "locked": true
+    },
+    {
+      "id": 562,
+      "name": "Goal",
+      "shape": "none",
+      "material": "steel",
+      "position": [
+        96.0,
+        1.5,
+        0.0
+      ],
+      "rotation": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "size": [
+        1.0,
+        4.0,
+        2.0
+      ],
+      "glow": 1.0,
+      "element": "fire",
+      "solid": false,
+      "dynamic": false,
       "locked": false,
       "script": "goal",
       "data": {
@@ -15316,7 +15342,7 @@
       }
     },
     {
-      "id": 562,
+      "id": 563,
       "name": "blossom-tree",
       "shape": "model",
       "model": "blossom-tree",
@@ -15343,7 +15369,7 @@
       "locked": true
     },
     {
-      "id": 563,
+      "id": 564,
       "name": "Traveller",
       "shape": "model",
       "model": "traveller",

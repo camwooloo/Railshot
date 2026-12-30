@@ -34,6 +34,6 @@ for(let x=-10;x<104;x+=20)m('blossom-petals',x,-1,r(.4,1.2),{name:'Petals'});
 for(const x of[4,36,76])m('sun-beams',x,-.6,-3.6,{name:'Sunbeams'});
 // stars and the gate
 for(const[x,y]of[[5,.5],[8,.5],[16,.6],[21,1.1],[24,1.6],[27,2.1],[30.5,2.4],[34,1.6],[41,.6],[47,1.6],[55,.6],[63,1.6],[66,2.1],[72,2.0],[80,.6]])m('gold-star',x,y,.0,{name:'Star',script:'coin',data:{kind:'star'},locked:false,size:[.5,.5,.02]});
-m('shrine-gate',96,0,-.9,{name:'Gate',script:'goal',locked:false,data:{words:'You found the old gate!'}});m('blossom-tree',101,-.2,-2.2);
+m('shrine-gate',96,0,-.9,{name:'Gate'});ops.push({op:'add',object:{name:'Goal',shape:'none',solid:false,position:[96,1.5,0],size:[1,4,2],script:'goal',data:{words:'You found the old gate!'}}});m('blossom-tree',101,-.2,-2.2);
 ops.push({op:'add',object:{name:'Traveller',model:'traveller',position:[0,.84,0],solid:false}});
 const id=ops.filter(o=>o.op=='add').length;ops.push({op:'scene',player:{body:id}});fs.writeFileSync('scene.json',JSON.stringify({ops}));console.log(ops.length);
