@@ -47,6 +47,8 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
 | `figures.rs`, `shaders/pose.wgsl` | Bends characters on the graphics card, only when their pose changes and only when they are seen |
 | `character.rs`, `character/` | Draws characters from the settings in `characters/`: face, eyes and hair in code, clothes and armour from the wardrobe |
 | `drawing.rs`, `drawn.rs`, `shaders/drawn.wgsl` | Drawn models: flat pictures in layers with bones, strands of hair, wind and light |
+| `meadow.rs`, `shaders/meadow.wgsl` | Grass that grows by itself on ground of the material grass, made on the graphics card around the camera |
+| `kit/land.rs` | Mountains, cliffs and boulders, worn by simulated rain and painted from their own shape |
 | `levels.rs` | Simpler versions of detailed shapes for when they are far away, and very large shapes cut into pieces |
 | `hidden.rs`, `solid.rs` | Skip what stands completely behind walls, and find where shapes are solid |
 | `app.rs` | Window, input, benchmark, answers to AI tools |
@@ -77,7 +79,9 @@ Without a window the graphics card is only started for pictures: use `let_card_g
 
 `make_character` makes an anime character from a few settings, kept in `characters/<name>.json`, and `character/<name>` is its model.
 Every setting has a good default. The code is in `character.rs` (settings, shared by every way of drawing) and `kit/anime.rs` (shape, pictures, bones, animations).
-`outfit.crown` gives a crown or a mask of thorns, `scarf: false` a high collar, and `torn` streaming rags. `thorn-queen` in the scene `crimson-hall` shows them.
+`stance` sets how someone stands and walks, `build` and `head` the proportions, `outfit.top` a jacket, wrap, breastplate or shirt, `outfit.cut` skirts, a long coat or a robe.
+Hard parts made with 3D Builds are in `kit/parts/`, read by `kit/parts.rs`, and take the colours of whoever wears them.
+`outfit.crown` gives a crown or a mask, `scarf: false` a high collar, and `torn` streaming rags. `thorn-queen` in the scene `crimson-hall` shows them.
 All characters of one height have the same box, so changing hair or clothes never stretches those already placed.
 
 `import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the
@@ -124,6 +128,10 @@ ink line, shine on hair, `real` (how much of the true material shows) and `threa
 `kit/anime.rs` makes the block `anime-heroine` with skeleton, faces, hair and clothes. Scripts set a face with `object.face`.
 `kit/plants.rs` and `kit/shrine.rs` make the plants and buildings around it, with pictures painted in `kit/brush.rs`.
 Hair, scarves and coats swing by the `springs` in `rig.rs`. Paint a picture that several blocks use inside `once`, or starting gets slow.
+Grass comes from the look: `grass` (how thick), `grass_height`, `grass_tip` and `flowers`. It grows on everything of the material `grass`, in the colour of that
+ground, and paths and floors that lie on it stay free. Don't scatter thousands of grass blocks for a field.
+`halo` spreads soft light from pale things, `sharpness` makes detail crisper, and `figure_light` keeps figures readable in dark and bright places.
+Shading for figures belongs in `fs_toon` in `scene.wgsl`. Code in `fs` costs every scene speed, even when it is skipped.
 All characters and art here are original. Never copy those of existing games or series.
 
 ## Music and sound effects

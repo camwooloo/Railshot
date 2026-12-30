@@ -171,6 +171,10 @@ settings! {
         haze: f32 = 0.0, (0.0, 5.0), "Far things fade into the horizon's colour. 1 is a clear day, 5 hides what is 200 metres away. Needs a sky";
         dust: f32 = 1.0, (0.0, 2.0), "Specks that drift through the light";
         wetness: f32 = 0.0, (0.0, 1.0), "Dark, shiny surfaces with puddles that mirror lights";
+        grass: f32 = 0.0, (0.0, 1.0), "Real blades of grass on everything made of the material grass, with wind, and bent by whoever walks through. 0 is none, 0.6 a meadow, 1 very thick. Paths and floors that lie on the ground stay free";
+        grass_height: f32 = 0.4, (0.05, 2.0), "Height of that grass in metres. 0.1 is a lawn, 0.4 a meadow, 0.9 tall wild grass";
+        grass_tip: Rgb = Rgb::hex(0xa9b84a), ANY, "Colour of the tips of the grass. The rest takes the colour of the ground. Gold gives dry, late summer grass";
+        flowers: f32 = 0.0, (0.0, 1.0), "Wild flowers in that grass";
         rain: f32 = 0.0, (0.0, 1.0), "Falling rain, with rings in puddles. Set wetness as well";
         snow: f32 = 0.0, (0.0, 1.0), "Falling snow that also lies on top of things";
         petals: f32 = 0.0, (0.0, 1.0), "Cherry blossom petals that tumble through the air. Not together with rain or snow";
@@ -315,15 +319,15 @@ pub fn built_in() -> Vec<Style> {
         }),
         style("dark-anime", "Dark fantasy drawn by anime artists: ruins and rock with real detail and weight, low warm sun against cold violet shade, hazy distance and drifting embers. For figures with ink lines, such as anime-heroine", Environment {
             texture_detail: 0.55, pattern: 0.0, weathering: 0.35, wetness: 0.30, light_bands: 0.0, reflections: 0.8, occlusion: 1.3, bounce: 1.1, rim_light: 0.15,
-            sky_strength: 0.75, sky_top: Rgb::hex(0x2a52a2), sky_horizon: Rgb::hex(0xb8b0d6), sky_ground: Rgb::hex(0x5a4a50), sun_strength: 4.6, sun_color: Rgb::hex(0xffeed8), sun_height: 27.0, sun_softness: 0.5,
-            clouds: 0.38, haze: 3.0, saturation: 0.95, contrast: 1.16, exposure: 0.95, bloom: 0.20, halo: 0.30, sharpness: 0.4, embers: 0.7,
-            shadow_tint: Rgb::hex(0xe4e6fa), highlight_tint: Rgb::hex(0xfffaf4), vignette: 0.25, ..drawn.clone()
+            sky_strength: 0.85, sky_top: Rgb::hex(0x1e5abc), sky_horizon: Rgb::hex(0xb4bcdc), sky_ground: Rgb::hex(0x64524e), sun_strength: 5.4, sun_color: Rgb::hex(0xffe6c4), sun_height: 27.0, sun_softness: 0.5,
+            clouds: 0.34, haze: 2.1, saturation: 1.04, contrast: 1.16, exposure: 1.04, bloom: 0.13, halo: 0.08, sharpness: 0.4, embers: 0.7,
+            shadow_tint: Rgb::hex(0xe8ecfa), highlight_tint: Rgb::hex(0xfffaf4), vignette: 0.20, ..drawn.clone()
         }),
         style("crimson-hall", "Dark fantasy by candlelight, drawn by anime artists: a great dark hall in red mist, pale figures that stand out, a soft glow and drifting sparks. For bosses and rituals, with the blocks of the theme dark-hall", Environment {
             texture_detail: 0.30, pattern: 0.0, weathering: 0.12, wetness: 0.10, light_bands: 0.0, reflections: 0.7, occlusion: 1.4, bounce: 1.3, rim_light: 0.35,
-            sky_strength: 0.20, sky_top: Rgb::hex(0x4c4450), sky_horizon: Rgb::hex(0x5c4248), sky_ground: Rgb::hex(0x3a3437), sun_strength: 2.2, sun_color: Rgb::hex(0xffece4), sun_height: 48.0, sun_softness: 1.2,
-            clouds: 0.15, haze: 3.5, mist: Rgb::hex(0x4e3238), mist_density: 0.009, shafts: 0.5, saturation: 1.0, contrast: 1.20, exposure: 1.0, bloom: 0.30, halo: 0.48, sharpness: 0.4, figure_light: 0.45, embers: 0.35,
-            shadow_tint: Rgb::hex(0xfaf0f6), highlight_tint: Rgb::hex(0xfff8f6), vignette: 0.45, ..drawn.clone()
+            sky_strength: 0.50, sky_top: Rgb::hex(0x595658), sky_horizon: Rgb::hex(0x5c5052), sky_ground: Rgb::hex(0x504c4c), sun_strength: 2.2, sun_color: Rgb::hex(0xffece4), sun_height: 48.0, sun_softness: 1.2,
+            clouds: 0.15, haze: 3.5, mist: Rgb::hex(0x4c3e40), mist_density: 0.009, shafts: 0.5, saturation: 1.0, contrast: 1.20, exposure: 1.0, bloom: 0.30, halo: 0.48, sharpness: 0.4, figure_light: 0.45, embers: 0.35,
+            shadow_tint: Rgb::hex(0xfdf6f4), highlight_tint: Rgb::hex(0xfff8f6), vignette: 0.40, ..drawn.clone()
         }),
         style("comic-ink", "Black ink on paper: thick lines, hard shadows and few colours. For graphic novels", Environment {
             outline: 4.0, outline_color: Rgb::hex(0x050406), saturation: 0.55, contrast: 1.3, exposure: 1.15, sun_height: 32.0, sun_strength: 4.6, bounce: 1.1, occlusion: 1.2,

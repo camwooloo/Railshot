@@ -16,6 +16,7 @@ mod import;
 mod kit;
 mod levels;
 mod look;
+mod meadow;
 mod mesh;
 mod pc;
 mod perf;

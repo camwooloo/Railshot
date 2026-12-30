@@ -1092,6 +1092,15 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
         share(ui, "Nose", &mut c.face.nose);
         share(ui, "Mouth", &mut c.face.mouth);
         share(ui, "Build", &mut c.build);
+        share(ui, "Head", &mut c.head);
+        ui.label("Stance");
+        egui::ComboBox::from_id_salt("stance").selected_text(format!("{:?}", c.stance)).show_ui(ui, |ui| {
+            use character::Stance::*;
+            for s in [Relaxed, Proud, Wary, Weary, Graceful, Bold] {
+                ui.selectable_value(&mut c.stance, s, format!("{s:?}"));
+            }
+        });
+        ui.end_row();
         ui.label("Height");
         ui.add(egui::DragValue::new(&mut c.height).speed(0.01).range(0.3..=10.0).max_decimals(2).suffix(" m"));
         ui.end_row();
@@ -1121,6 +1130,14 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
         ui.end_row();
     });
     group(ui, "Clothes", true, &mut |ui| {
+        ui.label("Top");
+        ui.horizontal_wrapped(|ui| {
+            use character::Top::*;
+            for s in [Jacket, Wrap, Breastplate, Shirt] {
+                ui.selectable_value(&mut c.outfit.top, s, format!("{s:?}"));
+            }
+        });
+        ui.end_row();
         ui.label("Cut");
         ui.horizontal(|ui| {
             for (s, name) in [(character::Cut::Skirts, "Skirts"), (character::Cut::Coat, "Long coat"), (character::Cut::Robe, "Robe")] {
@@ -1140,7 +1157,7 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
         ui.end_row();
         ui.label("Crown");
         ui.horizontal(|ui| {
-            for (s, name) in [(character::Crown::None, "None"), (character::Crown::Crown, "Crown"), (character::Crown::Mask, "Mask")] {
+            for (s, name) in [(character::Crown::None, "None"), (character::Crown::Crown, "Crown"), (character::Crown::Mask, "Mask"), (character::Crown::Royal, "Royal"), (character::Crown::Raven, "Raven")] {
                 ui.selectable_value(&mut c.outfit.crown, s, name);
             }
         });

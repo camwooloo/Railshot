@@ -12,12 +12,15 @@ use std::f32::consts::{PI, TAU};
 
 pub mod anime;
 mod brush;
+mod carved;
 mod city;
 mod nature;
+mod parts;
 pub mod people;
 mod places;
 mod plants;
 mod hall;
+mod land;
 mod ruins;
 mod shrine;
 mod village;
@@ -43,7 +46,7 @@ pub struct Block {
 }
 
 pub fn all() -> impl Iterator<Item = &'static Block> {
-    [village::BLOCKS, nature::BLOCKS, city::BLOCKS, people::BLOCKS, places::BLOCKS, shrine::BLOCKS, plants::BLOCKS, ruins::BLOCKS, hall::BLOCKS, anime::BLOCKS].into_iter().flatten()
+    [village::BLOCKS, nature::BLOCKS, land::BLOCKS, carved::BLOCKS, city::BLOCKS, people::BLOCKS, places::BLOCKS, shrine::BLOCKS, plants::BLOCKS, ruins::BLOCKS, hall::BLOCKS, anime::BLOCKS].into_iter().flatten()
 }
 pub fn find(name: &str) -> Option<&'static Block> {
     all().find(|b| b.name == name)

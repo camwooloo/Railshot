@@ -309,7 +309,7 @@ impl Model {
         tris.retain(|t| {
             t.pos.iter().all(|p| p.is_finite()) && (t.pos[1] - t.pos[0]).cross(t.pos[2] - t.pos[0]).length() > 1e-12
         });
-        if tris.is_empty() {
+        if tris.is_empty() && more.is_empty() {
             return Err("the model has no surfaces".into());
         }
         let points = || tris.iter().flat_map(|t| t.pos).chain(more.iter().copied());

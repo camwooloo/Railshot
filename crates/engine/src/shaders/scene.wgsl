@@ -335,6 +335,28 @@ fn creases(p: vec2<f32>) -> vec2<f32> {
     return vec2(h - hx, (h - hy) * 0.4) / e;
 }
 
+/// Faces are lit as an artist would: always a little from the side, so that one large shade lies along the temple and the jaw.
+fn side_light(inst: u32, l: vec3<f32>) -> vec3<f32> {
+    let rot = instances[inst].rot;
+    let own = rotate(vec4(-rot.xyz, rot.w), l);
+    let a = atan2(own.x, own.z);
+    // Away from the front, to the side the light is on already. Light from behind stays as it is.
+    let b = a + 0.36 * saturate(cos(a)) * a / sqrt(a * a + 0.015);
+    return rotate(rot, normalize(vec3(sin(b), own.y * 0.45, cos(b))));
+}
+/// The form of a face for its shade: broad sides and a front without small bumps.
+fn face_form(inst: u32, n: vec3<f32>) -> vec3<f32> {
+    let rot = instances[inst].rot;
+    let own = rotate(vec4(-rot.xyz, rot.w), n);
+    return rotate(rot, normalize(vec3(own.x * 1.35, own.y * 0.55, own.z)));
+}
+/// Bright light on figures ends softly below white, so that pale things keep their drawing in strong sun.
+fn gentle(c: vec3<f32>) -> vec3<f32> {
+    let g = max(c.r, max(c.g, c.b));
+    if (g < 0.60) { return c; }
+    return c * (0.60 + 0.34 * (1.0 - exp((0.60 - g) / 0.55))) / g;
+}
+
 /// Shading of figures as in a good anime game: two clean tones with a coloured, deepening shade, a warm edge on skin,
 /// soft light in hair, cloth with threads and folds, metal with a clear horizon, and light from behind on every outline.
 fn drawn_light(v: V, front: bool) -> vec4<f32> {
@@ -423,13 +445,12 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     let sun = frame.sun_dir.w > 0.5;
     if (sun) {
         var l = frame.sun_dir.xyz;
-        // On faces the light comes more from the side, which keeps the shade in one clean shape.
-        if (kind == 2u) { l = normalize(vec3(l.x, l.y * 0.3, l.z)); }
+        if (kind == 2u) { l = side_light(v.inst, l); }
         lead = l;
         // Small things of the figure itself give no spots of shadow, but trees and houses do.
         let off = select(select(0.08, 0.26, kind != 0u && kind != 4u), 0.7, leaf);
         let clear = smoothstep(0.25, 0.75, sun_shadow(v.world + frame.sun_dir.xyz * off, frame.sun_dir.xyz, pixel));
-        let x = dot(shaped, l) + painted;
+        let x = dot(select(shaped, face_form(v.inst, form), kind == 2u), l) + painted;
         var own = smoothstep(edge - blur, edge + blur, x);
         let light = frame.sun_color.rgb / PI;
         if (leaf) {
@@ -548,11 +569,20 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         let streak = smoothstep(0.24 + crisp, 0.24, abs(h - 0.42)) * smoothstep(1.0, 0.3, rough);
         let ground = smoothstep(-0.15, -0.85, h);
         let mirror = reflected(v.world, n, r, rough, view);
+        // Even black metal shows the place around it.
+        let plate = max(albedo, vec3(0.055)) + 0.35 * pow(1.0 - nv, 4.0);
         let drawn = total * (0.20 + 0.60 * sky_side + 0.55 * streak * mix(0.5, 1.0, tone) + 0.22 * ground);
-        c = albedo * mix(drawn, drawn * 0.55 + mirror * 1.1, real) * mix(0.62, 1.0, max(tone, sky_side * 0.5));
+        c = plate * mix(drawn, drawn * 0.55 + mirror * 1.1, real) * mix(0.62, 1.0, max(tone, sky_side * 0.5));
         var spark = vec3(0.0);
         if (sun) { spark = true_shine(n, view, frame.sun_dir.xyz, clamp(rough, 0.12, 0.9), mix(albedo, vec3(1.0), 0.10)) * frame.sun_color.rgb * glint; }
         c += min(spark, vec3(0.9)) * (0.25 + 0.7 * skin.shine.x);
+        // Nothing is so polished that it shows only its surroundings: each plate has a tone of its own, by the way it faces.
+        let faced = saturate(dot(shaped, normalize(lead + view * 0.5)) * 0.6 + 0.4);
+        c += (albedo * 0.5 + 0.060) * total * faced * faced;
+        // Worn edges catch the light, so that dark plates and thorns stand apart from each other.
+        let turn = length(fwidth(ng)) / max(length(fwidth(v.world)), 1e-5);
+        let worn = smoothstep(18.0, 90.0, turn) * 0.5 + smoothstep(0.45, 0.85, 1.0 - nv);
+        c += (albedo + 0.10) * total * worn * 0.42;
     } else if (!leaf) {
         let dn = fwidth(n);
         var rough = clamp(select(b.z, 0.46, soft_skin), 0.08, 0.95);
@@ -585,12 +615,14 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         }
     }
 
+    // Polished metal may shine more than cloth, but a plate must not turn white as a whole either.
+    if (!leaf && frame.figures.x > 0.0) { c = select(gentle(c), gentle(c * 0.72) / 0.72, kind == 4u); }
     if (skin.shine.w > 0.0) {
         // The outline takes the light that comes from behind the figure. It binds it to the place it stands in.
         let rim = smoothstep(0.52, 0.80, 1.0 - saturate(dot(shaped, view))) * skin.shine.w * select(1.0, 0.5, soft_skin);
         let toward = saturate(dot(shaped, frame.sun_dir.xyz) * 0.6 + 0.55) * f32(sun);
         let behind = from_way(air_light, normalize(-view + shaped * 0.6));
-        c += rim * (albedo * 0.75 + 0.06) * (frame.sun_color.rgb / PI * toward * glint * 0.8 + behind * 1.3) * occl;
+        c += rim * (albedo * 0.75 + select(0.06, 0.20, kind == 4u)) * (frame.sun_color.rgb / PI * toward * glint * 0.8 + behind * 1.3) * occl;
     }
     c += extra.rgb * skin.glow;
     return vec4(min(air(c, v.world, view, dist, pixel), vec3(5000.0)), 1.0);
@@ -692,6 +724,10 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
             albedo = unpack(v.color) * mix(1.0, clamp(bright, 0.3, 1.5), 0.45);
         }
     }
+    // Where single blades of grass can't be made out any more, the ground takes on their colour.
+    if (!PICTURES && mat_id == 15u && frame.figures.y >= 0.0) {
+        albedo = mix(albedo, frame.figures.yzw * (0.55 + 0.45 * b.w), 0.45 * smoothstep(8.0, 46.0, distance(eye.cam.xyz, v.world)));
+    }
     let leaf = !PICTURES && (v.color >> 28u) == 9u;
     // Nothing outside a workshop is the same all over: broad stains, streaks down walls, dirt near the ground, moss on top.
     let age = frame.room_min.w;
@@ -763,15 +799,24 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
     }
 
     // Water darkens what it soaks into, and stands in puddles on level ground.
-    let wet = frame.weather.x;
+    // Below growing grass the ground is out of sight and doesn't glare.
+    let wet = select(frame.weather.x, 0.0, !PICTURES && mat_id == 15u && frame.figures.y >= 0.0);
     if (wet > 0.0) {
         let level = smoothstep(0.75, 0.98, ng.y);
-        let pool = smoothstep(0.62 - 0.35 * wet, 0.72 - 0.35 * wet, cloud_noise(v.world.xz * 0.55)) * level;
-        albedo *= mix(1.0, 0.55, wet * (1.0 - metal));
-        rough = mix(rough, min(rough, 0.24), wet * (0.55 + 0.45 * level));
-        rough = mix(rough, 0.05, pool * wet);
-        n = normalize(mix(n, ng, pool * wet * 0.96));
+        let deep = cloud_noise(v.world.xz * 0.55);
+        let pool = smoothstep(0.62 - 0.35 * wet, 0.72 - 0.35 * wet, deep) * level;
+        // When the sun is out and it isn't raining, only the surroundings of a puddle are still damp.
+        let dry = saturate(frame.sun_dir.w - frame.weather.y * 20.0);
+        let damp = wet * mix(1.0, 0.12 + 0.88 * smoothstep(0.50 - 0.35 * wet, 0.64 - 0.35 * wet, deep) * level, dry);
+        albedo *= mix(1.0, 0.55, damp * (1.0 - metal));
+        rough = mix(rough, min(rough, 0.24), damp * (0.55 + 0.45 * level));
+        rough = mix(rough, 0.05, pool * max(wet, dry * 0.9));
+        n = normalize(mix(n, mix(ng, vec3(0.0, 1.0, 0.0), dry * 0.8), pool * max(wet, dry * 0.9) * 0.96));
         cavity = mix(cavity, 1.0, pool);
+        // In a drawn world puddles mirror the sky more clearly than real ones, as a painter would show them.
+        let clear = pool * dry * f32(frame.figures.y >= 0.0) * 0.55;
+        albedo = mix(albedo, vec3(0.62), clear);
+        metal = max(metal, clear);
         if (pool > 0.0 && frame.weather.y > 0.0 && !CAPTURE) {
             // Rings from raindrops.
             let cell = v.world.xz * 5.0;

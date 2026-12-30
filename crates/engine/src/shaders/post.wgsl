@@ -222,8 +222,9 @@ fn hash(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2(0.067
         c = mix(c, post.outline_color.rgb, edge(vec2<i32>(min(at, post.size.xy - 1.0)), wide) * post.outline_color.a);
     }
     let around = textureSampleLevel(bloom_tex, samp, uv, 0.0).rgb;
-    // The halo falls on what is darker, as through a soft lens, and leaves pale things clear.
-    c += around * (post.bloom + post.adapt.y / (1.0 + 4.0 * dot(c, vec3(0.3, 0.6, 0.1)) * post.exposure));
+    // The halo falls on what is darker, as through a soft lens, and leaves pale things clear. With one, the glow does so too.
+    let own = dot(c, vec3(0.3, 0.6, 0.1)) * post.exposure;
+    c += around * (post.bloom / (1.0 + min(post.adapt.y * 4.0, 1.0) * 4.0 * own) + post.adapt.y / (1.0 + 6.0 * own));
     c *= post.exposure * v.level;
     c *= 1.0 - post.vignette * smoothstep(0.12, 0.62, dot(q, q));
     c *= vec3(1.0 + 0.16 * post.warmth, 1.0, 1.0 - 0.16 * post.warmth);
