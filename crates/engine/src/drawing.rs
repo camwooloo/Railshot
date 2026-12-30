@@ -24,7 +24,7 @@ const SHEET: u32 = 8192;
 const GAP: u32 = 16;
 /// Pictures are cut into squares of about this many units, so that they can bend.
 const CELL: f32 = 26.0;
-const PIECES: usize = 48;
+const PIECES: usize = 72;
 const MAX_CORNERS: usize = 2_000_000;
 /// Colours for one kind of hair: dark, middle, light, tip, lines, shine.
 pub const COLORS: usize = 6;
@@ -492,7 +492,7 @@ impl Making<'_> {
                 let (base, seed) = (self.corners.len() as u32, luck.next(0.0, 1.0));
                 let long: f32 = s.points.windows(2).map(|p| p[0].distance(p[1])).sum();
                 // Broad locks need smooth curves. Grass and thin strands come in thousands and stay simple.
-                let pieces = if s.wedge > 0.0 { ((long / 11.0) as usize).clamp(14, PIECES) } else { ((long / 14.0) as usize).clamp(6, 24) };
+                let pieces = if s.wedge > 0.0 { ((long / 6.0) as usize).clamp(14, PIECES) } else { ((long / 14.0) as usize).clamp(6, 24) };
                 for i in 0..=pieces {
                     let t = i as f32 / pieces as f32;
                     let (p, side) = (along(&s.points, t), aside(&s.points, t));

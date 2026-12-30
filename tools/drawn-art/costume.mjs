@@ -18,17 +18,18 @@ const move=(dx,s)=>`<g transform="translate(${dx} 0)">${s}</g>`,slim=(x,k,s)=>`<
 const dim=s=>`<g filter="url(#dim)">${s}</g>`;
 defs+='<filter id="dim" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".74 0 0 0 .015 0 .72 0 0 .015 0 0 .82 0 .035 0 0 0 1 0"/></filter>';
 const stitch=(p,c)=>{const q=curve(p,40);let s='';for(let i=0;i<40;i+=2)s+=B([[...q[i],1.1],[...q[i+1],1.1]],c);return s};
-const trim=(p,w=5)=>B(p.map(([x,y])=>[x,y,w+2.6]))+B(p.map(([x,y])=>[x,y,w]),'@t600')+B(p.map(([x,y])=>[x,y-w*.22,w*.3]),'@t900');
+const trim=(p,w=5)=>B(p.map(([x,y])=>[x,y,w*.8+2.2]))+B(p.map(([x,y])=>[x,y,w*.8]),'@t500')+B(p.map(([x,y])=>[x,y-w*.2,w*.22]),'@t800');
 const gem=(x,y,w,h)=>P(`M${x} ${y-h}L${x+w} ${y}L${x} ${y+h}L${x-w} ${y}Z`,'@a560',`stroke="${INK}" stroke-width="2.2"`)+P(`M${x} ${y-h+2}L${x+w*.5} ${y-h*.1}L${x} ${y+h*.2}L${x-w+2} ${y}Z`,'@a820')+P(`M${x-w*.2} ${y-h*.6}L${x+w*.1} ${y-h*.3}L${x-w*.4} ${y}Z`,'#fffaf0');
 const rivet=(x,y,s=3)=>`<circle cx="${f(x)}" cy="${f(y)}" r="${s}" fill="@t640" stroke="${INK}" stroke-width="1.4"/><circle cx="${f(x-.8)}" cy="${f(y-1)}" r="${s*.35}" fill="@t950"/>`;
 const buckle=(x,y,w,h,a=0)=>`<g transform="rotate(${a} ${x} ${y})"><rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="2.5" fill="none" stroke="${INK}" stroke-width="6.4"/><rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="2.5" fill="none" stroke="@t640" stroke-width="3.6"/><path d="M${x-w/2} ${y-h/2}H${x+w/2}" stroke="@t920" stroke-width="1.3"/><path d="M${x-w/2} ${y}H${x+w*.4}" stroke="@t700" stroke-width="2.8"/></g>`;
 const strap=(a,b,h,c='s')=>{const m=[(a[0]+b[0])/2,(a[1]+b[1])/2+h*.35];return cel(`M${a}Q${m} ${b}L${b[0]} ${b[1]+h}Q${m[0]} ${m[1]+h} ${a[0]} ${a[1]+h}Z`,`@${c}520`,{w:2,hi:[`M${a}Q${m} ${b}L${b[0]} ${b[1]+h*.24}Q${m[0]} ${m[1]+h*.24} ${a[0]} ${a[1]+h*.24}Z`],light:`@${c}720`})};
-// metal in clear bands: a crisp light, the dark beside it, and light that comes back from the far side
+// old, matt metal: a soft light on its curve, one shade with a hard edge, and many small scratches and dents
 const plate=(d,x0,x1,y0,y1,o={})=>{const X=u=>x0+(x1-x0)*u,j=()=>r(-.018,.018);
  const band=(u,v)=>{const n=5,a=[],b=[];for(let i=0;i<=n;i++){const y=y0+(y1-y0)*i/n,s=Math.sin(i/n*3.14)*(o.bend??.05);a.push([X(u+s+j()),y]);b.unshift([X(v+s+j()),y])}return poly(a.concat(b))};
- let s=P(band(.56,1.2),'@e480')+P(band(.66,.86),'@e300')+P(band(.94,1.2),'@e620')+P(band(.17,.3),'@e960')+P(band(.34,.37),'@e880');
+ const big=`M${x0-40} ${y0-40}H${x1+40}V${y1+40}H${x0-40}Z`;let s=P(big,lin(x0,0,x1,0,[0,'@e560'],[.24,'@e780'],[.46,'@e640'],[.8,'@e520'],[1,'@e600']))+P(band(.6,1.2),'@e330','opacity=".72"')+P(big,lin(0,y0,0,y1,[0,'@e900',.28],[.4,'@e900',0],[.7,'@e200',0],[1,'@e200',.4]));
+ for(let i=0;i<9;i++){const x=r(x0,x1),y=r(y0,y1),w=r(5,16),h=r(4,12);s+=P(poly([...Array(7)].map((_,k)=>{const a=k/7*6.28,q=r(.55,1.1);return[x+Math.cos(a)*w*q,y+Math.sin(a)*h*q]})),r()<.5?'@e420':'@e780','opacity=".22"')}
  s+=P(`M${x0-20} ${y0-20}H${x1+20}V${y0+(y1-y0)*(o.top??.1)}Q${X(.5)} ${y0+(y1-y0)*((o.top??.1)+.14)} ${x0-20} ${y0+(y1-y0)*(o.top??.1)}Z`,'@e250',o.under?'opacity=".75"':'opacity="0"');
- for(let i=0;i<(o.worn??7);i++){const x=r(x0,x1),y=r(y0,y1),l=r(5,16);s+=B([[x,y,0],[x+l/2,y+r(-2,2),r(.8,1.7)],[x+l,y+r(-4,4),0]],r()<.6?'@e950':'@e150','opacity=".8"')}
+ for(let i=0;i<(o.worn??15);i++){const x=r(x0,x1),y=r(y0,y1),l=r(4,13);s+=B([[x,y,0],[x+l/2,y+r(-2,2),r(.6,1.3)],[x+l,y+r(-4,4),0]],r()<.6?'@e950':'@e150','opacity=".8"')}
  return cel(d,'@e640',{w:2.8,in:s+(o.in??''),on:(o.edge?trim(o.edge,o.edgew??4.4):'')+(o.on??'')})};
 // cut into the metal: two curls and a leaf, dark with a bright lower edge
 const engrave=(x,y,k=1,a=0)=>{const one=(c,w,d)=>`<g transform="translate(${x+d} ${y+d}) rotate(${a}) scale(${k})" fill="none" stroke="${c}" stroke-width="${w/k}" stroke-linecap="round">${[1,-1].map(m=>`<path transform="scale(${m} 1)" d="M0 16C10 14 20 6 19 -4C18 -12 8 -13 6 -6C5 -1 10 2 13 -1M4 14C14 20 26 18 32 8C34 2 28 -2 25 3M0 -8C6 -16 5 -24 0 -30"/>`).join('')}</g>`;return one('@e950',1.5,1.3)+one('@e200',1.9,0)};

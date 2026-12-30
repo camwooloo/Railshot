@@ -79,45 +79,44 @@ fn oval(x: f32, y: f32, rx: f32, ry: f32, fill: impl std::fmt::Display, more: &s
     format!("<ellipse cx=\"{x:.1}\" cy=\"{y:.1}\" rx=\"{rx:.1}\" ry=\"{ry:.1}\" fill=\"{fill}\" {more}/>")
 }
 
-const LINE: &str = "#5a343c";
+const LINE: &str = "#7c4a42";
 /// The head is drawn large, and made smaller around this point.
 const SMALL: f32 = 0.76;
 fn hx(x: f32) -> f32 { 604.0 + (x - 604.0) * SMALL }
 fn hy(y: f32) -> f32 { 426.0 + (y - 420.0) * SMALL }
 
-struct Skin { lit: Rgb, base: Rgb, shade: Rgb, deep: Rgb, blush: Rgb }
+/// Skin in the shade, in amounts of light: it keeps its red and loses blue.
+fn warm(c: Rgb, by: [f32; 3]) -> Rgb {
+    let mut i = 0;
+    Rgb(c.0.map(|v| {
+        i += 1;
+        ((v as f32 / 255.0).powf(2.2) * by[i - 1]).powf(1.0 / 2.2).mul_add(255.0, 0.5) as u8
+    }))
+}
 
-/// The face, seen from a little to the side and looking right.
+struct Skin { lit: Rgb, base: Rgb, shade: Rgb, deep: Rgb }
+
+/// The face, seen from a little to the side and looking right: broad across the eyes, full cheeks, and a short, small chin.
+/// Skin is nearly one colour, with a single warm shade that has a hard edge.
 fn head(f: &Face, k: &Skin) -> String {
-    let Skin { lit, base, shade, deep, blush } = k;
-    let jaw = (0.5 - f.chin) * 13.0;
-    let chin = 428.0 + (f.chin - 0.5) * 12.0;
-    let broad = (0.5 - f.chin) * 15.0;
-    let d = format!("M524 220C522 150 566 112 624 112C686 112 720 156 720 218C720 240 716 254 713 266C711 280 715 294 714 312C713 332 {} 352 {} 370C{} 390 {} 412 {} {}C650 {} 641 {} {} {}C612 412 584 392 {} 368C546 338 527 268 524 220Z",
-        707.0 + jaw, 697.0 + jaw, 686.0 + jaw, 670.0 + broad, 658.0 + broad * 0.5, chin - 4.0, chin + 2.0, chin + 1.0, 633.0 - broad * 0.5, chin - 5.0, 566.0 - jaw);
-    let mut o = String::from("<defs><filter id=\"cb3\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\"3\"/></filter><filter id=\"cb5\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\"5\"/></filter><filter id=\"cb10\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\"10\"/></filter>");
-    let _ = write!(o, "<clipPath id=\"cf\"><path d=\"{d}\"/></clipPath></defs>");
-    o += &shape("M541 276C530 260 511 260 512 282C514 306 528 330 547 334Z", base, &format!("stroke=\"{LINE}\" stroke-width=\"2\""));
-    o += &shape("M537 286C528 274 519 276 521 288C524 304 533 318 543 322Z", shade, "");
-    o += &brush(&[[534.0, 282.0, 0.0], [525.0, 281.0, 1.5], [527.0, 297.0, 1.5], [536.0, 308.0, 0.0]], deep, "");
+    let Skin { lit, base, shade, deep } = k;
+    let slim = (f.chin - 0.5) * 12.0;
+    let chin = 425.0 + (f.chin - 0.5) * 12.0;
+    let d = format!("M518 220C516 150 560 112 624 112C686 112 722 156 722 218C722 250 719 280 718 306C717 326 {} 350 {} 370C{} 388 {} 404 {} {}C{} {} {} {chin} 645 {chin}C634 {chin} 622 {} {} {}C{} 402 {} 382 {} 356C528 330 520 268 518 220Z",
+        713.0 - slim * 0.4, 705.0 - slim, 698.0 - slim, 684.0 - slim, 670.0 - slim * 0.6, chin - 9.0, 663.0 - slim * 0.4, chin - 3.0, 654.0, chin - 3.0, 610.0 + slim * 0.6, chin - 9.0, 584.0 + slim, 558.0 + slim, 540.0 + slim * 0.6);
+    let mut o = format!("<defs><clipPath id=\"cf\"><path d=\"{d}\"/></clipPath></defs>");
+    o += &shape("M536 286C526 268 506 268 507 290C509 314 523 338 542 342Z", base, &format!("stroke=\"{LINE}\" stroke-width=\"1.6\""));
+    o += &shape("M533 294C524 282 515 284 517 296C520 312 529 326 539 330Z", shade, "");
     o += &shape(&d, base, "");
     o += "<g clip-path=\"url(#cf)\">";
-    o += &shape("M590 250L712 250L716 330C704 366 680 400 654 420C628 406 602 384 588 350Z", lit, "opacity=\".8\" filter=\"url(#cb10)\"");
-    o += &oval(596.0, 342.0, 26.0, 10.0, blush, "opacity=\".3\" filter=\"url(#cb5)\"");
-    o += &oval(694.0, 341.0, 15.0, 9.0, blush, "opacity=\".3\" filter=\"url(#cb5)\"");
-    // The shade of the hair, with a crisp edge, and of the side of the head.
-    o += &shape("M500 90H740V286L728 308L716 268L706 256L692 282L684 266L668 258L660 296L646 264L628 250L612 280L604 258L584 262L570 312L556 292L552 340C560 366 580 388 604 408L560 430L490 400Z", shade, "opacity=\".72\"");
-    o += &shape("M500 90H740V262L716 250L690 246L664 244L630 238L600 246L574 262L556 300L548 330L500 330Z", deep, "opacity=\".32\"");
-    o += &shape(format!("M560 366C586 394 612 412 636 {}L620 {}L540 390Z", chin - 3.0, chin + 8.0), shade, "opacity=\".55\" filter=\"url(#cb3)\"");
-    // Where the light ends skin glows warm, and some light comes back from below into the shade.
-    o += &brush(&[[553.0, 338.0, 0.0], [562.0, 364.0, 3.2], [590.0, 392.0, 3.8], [634.0, chin - 4.0, 0.0]], blush, "opacity=\".42\" filter=\"url(#cb3)\"");
-    o += &brush(&[[584.0, 262.0, 0.0], [606.0, 258.0, 2.4], [630.0, 251.0, 2.8], [650.0, 264.0, 2.4], [672.0, 259.0, 2.4], [706.0, 257.0, 0.0]], blush, "opacity=\".14\"");
-    o += &brush(&[[572.0, 382.0, 0.0], [598.0, 405.0, 3.4], [626.0, chin - 2.0, 0.0]], "#c8b4e0", "opacity=\".5\"");
-    o += &oval(612.0, 334.0, 17.0, 5.0, "#fffaf2", "opacity=\".5\" filter=\"url(#cb3)\"");
-    o += &shape("M662 292C668 308 674 326 680 340L672 344C664 330 656 312 652 296Z", shade, "opacity=\".32\" filter=\"url(#cb3)\"");
-    o += &shape(format!("M664 {}C684 396 700 372 710 340L724 350L690 {chin}Z", chin - 10.0), lit, "opacity=\".6\"");
+    o += &shape(format!("M640 290L724 290L720 360L660 {}L632 {}Z", chin, chin - 30.0), lit, "opacity=\".35\"");
+    // Down the side of the head and along the jaw.
+    o += &shape(format!("M500 200L566 246C556 282 552 312 562 340C574 366 598 386 622 402C634 410 642 {} 648 {}L560 {}L500 380Z", chin - 6.0, chin + 4.0, chin + 20.0), shade, "");
+    // What the hair throws on the brow follows its locks.
+    o += &shape("M500 90H740V276L726 292L716 262L704 250L696 268L684 306L664 268L640 246L616 252L602 272L590 250L572 262L560 296L540 300L500 300Z", shade, "opacity=\".85\"");
+    o += &shape(format!("M536 366C566 398 600 416 640 {}L640 {}L530 410Z", chin - 1.5, chin + 8.0), deep, "opacity=\".3\"");
     o += "</g>";
-    o + &brush(&[[719.0, 222.0, 0.8], [713.0, 264.0, 1.8], [715.0, 306.0, 2.0], [707.0 + jaw, 350.0, 2.0], [690.0 + jaw, 382.0, 2.0], [658.0 + broad * 0.5, chin - 4.0, 2.6], [645.0, chin, 2.6], [633.0 - broad * 0.5, chin - 5.0, 2.4], [602.0 - broad * 0.3, 404.0, 2.0], [568.0 - jaw, 370.0, 1.8], [550.0, 336.0, 0.6]], LINE, "")
+    o + &brush(&[[721.0, 232.0, 0.6], [718.0, 306.0, 1.7], [705.0 - slim, 370.0, 1.7], [688.0 - slim * 0.9, 398.0, 1.9], [670.0 - slim * 0.6, chin - 9.0, 2.0], [656.0, chin - 1.5, 2.2], [645.0, chin, 2.2], [628.0, chin - 2.5, 2.0], [610.0 + slim * 0.6, chin - 9.0, 1.8], [574.0 + slim, 394.0, 1.6], [540.0, 356.0, 0.5]], LINE, "")
 }
 
 /// The faces that scripts can choose, with the same names as those of solid characters: how the eyes and brows are, and the mouth.
@@ -137,7 +136,7 @@ fn eye(e: &Eyes, k: &Skin, look: &str, far: bool, cx: f32, cy: f32, w: f32) -> S
     let id = format!("{}{look}", if far { "f" } else { "n" });
     let out = if far { -1.0 } else { 1.0 };
     let (open, tilt) = match look { "half" => (-0.55, -0.1), "angry" => (-0.12, 0.42), "sad" => (-0.18, -0.42), "wide" => (0.35, 0.0), _ => (0.0, 0.0) };
-    let bow = match look { "shut" => 0.5, "joy" => -1.0, _ => return open_eye(&Eyes { open: e.open + open, tilt: e.tilt + tilt, ..e.clone() }, k, &id, cx, cy, w, out) };
+    let bow = match look { "shut" => 0.5, "joy" => -1.0, _ => return open_eye(&Eyes { open: e.open + open, tilt: e.tilt + tilt, ..e.clone() }, &id, cx, cy, w, out) };
     // Closed: one curved stroke, thicker outside, with the lashes at its end.
     let h = w * if far { 1.5 } else { 1.0 } * 0.26;
     let x = |u: f32| cx + u * w / 2.0 * out;
@@ -154,62 +153,50 @@ fn eye(e: &Eyes, k: &Skin, look: &str, far: bool, cx: f32, cy: f32, w: f32) -> S
     s
 }
 
-/// `out` is 1 for the near eye, whose outer corner lies left, and -1 for the far one.
-fn open_eye(e: &Eyes, k: &Skin, id: &str, cx: f32, cy: f32, w: f32, out: f32) -> String {
+/// `out` is 1 for the near eye, whose outer corner lies left, and -1 for the far one. Long and narrow, under one heavy, dark lid.
+fn open_eye(e: &Eyes, id: &str, cx: f32, cy: f32, w: f32, out: f32) -> String {
     let near = out > 0.0;
-    let h = w * if near { 1.0 } else { 1.5 } * mix(0.32, 0.74, e.open) * 0.5;
-    let tilt = 0.12 + (e.tilt - 0.5) * 0.7;
+    let h = w * if near { 1.0 } else { 1.5 } * mix(0.24, 0.56, e.open) * 0.5;
+    let tilt = 0.24 + (e.tilt - 0.5) * 0.7;
     let x = |u: f32| cx + u * w / 2.0 * out;
     let y = |v: f32, u: f32| cy + v * h + u * tilt * h * 1.6;
     let m = |u: f32, v: f32| format!("{:.1} {:.1}", x(u), y(v, u));
-    let lash = "#24121c";
-    let white = format!("M{}C{} {} {}C{} {} {}C{} {} {}C{} {} {}Z", m(1.0, 0.42), m(0.82, -0.4), m(0.45, -1.0), m(-0.02, -1.0), m(-0.5, -1.0), m(-0.86, -0.72), m(-1.0, -0.12), m(-0.88, 0.52), m(-0.5, 0.96), m(0.02, 0.96), m(0.5, 0.96), m(0.82, 0.78), m(1.0, 0.42));
-    let (ix, rx) = if near { (cx + w * 0.05, w * 0.31) } else { (cx + w * 0.02, w * 0.4) };
-    let (ry, iy) = (h.max(w * 0.2) * 1.22, cy - h * 0.16);
-    let iris = [0.2, 0.46, 0.7, 0.92].map(|t| tone(e.color, t, false));
-    let mut s = format!("<defs><clipPath id=\"ce{id}\"><path d=\"{white}\"/></clipPath><linearGradient id=\"ci{id}\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"{:.1}\" x2=\"0\" y2=\"{:.1}\"><stop offset=\"0\" stop-color=\"{}\"/><stop offset=\".34\" stop-color=\"{}\"/><stop offset=\".62\" stop-color=\"{}\"/><stop offset=\"1\" stop-color=\"{}\"/></linearGradient></defs>", iy - ry, iy + ry, iris[0], iris[1], iris[2], iris[3]);
-    s += &shape(&white, "#fffaf6", "");
+    let lash = "#2a1a1e";
+    let white = format!("M{}C{} {} {}C{} {} {}C{} {} {}C{} {} {}Z", m(1.0, 0.5), m(0.86, -0.34), m(0.56, -0.92), m(0.1, -1.0), m(-0.36, -1.02), m(-0.78, -0.66), m(-1.0, 0.0), m(-0.84, 0.56), m(-0.5, 0.9), m(0.0, 0.94), m(0.46, 0.96), m(0.8, 0.86), m(1.0, 0.5));
+    let (ix, rx) = if near { (cx + w * 0.06, w * 0.225) } else { (cx + w * 0.04, w * 0.3) };
+    let (ry, iy) = (h.max(w * 0.18) * 1.5, cy + h * 0.02);
+    let iris = [0.2, 0.42, 0.76, 0.96].map(|t| tone(e.color, t, false));
+    let mut s = format!("<defs><clipPath id=\"ce{id}\"><path d=\"{white}\"/></clipPath><linearGradient id=\"ci{id}\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"{:.1}\" x2=\"0\" y2=\"{:.1}\"><stop offset=\".06\" stop-color=\"{}\"/><stop offset=\".36\" stop-color=\"{}\"/><stop offset=\".62\" stop-color=\"{}\"/><stop offset=\".92\" stop-color=\"{}\"/></linearGradient></defs>", iy - ry, iy + ry, iris[0], iris[1], iris[2], iris[3]);
+    s += &shape(&white, "#f6ece8", "");
     let _ = write!(s, "<g clip-path=\"url(#ce{id})\">");
-    s += &oval(ix, iy, rx, ry, format!("url(#ci{id})"), &format!("stroke=\"{}\" stroke-width=\"1.7\"", iris[0]));
-    for i in 0..26 {
-        let (sin, cos) = (i as f32 / 26.0 * std::f32::consts::TAU).sin_cos();
-        let q = 0.5 + 0.12 * (i % 3) as f32;
+    s += &oval(ix, iy, rx, ry, format!("url(#ci{id})"), &format!("stroke=\"{}\" stroke-width=\"1.3\"", iris[0]));
+    for i in 0..18 {
+        let (sin, cos) = (i as f32 / 18.0 * std::f32::consts::TAU).sin_cos();
         let at = |r: f32, w: f32| [ix + cos * rx * r, iy + sin * ry * r, w];
-        s += &brush(&[at(q, 0.0), at(0.8, 0.8), at(0.95, 0.0)], if sin <= 0.0 { iris[0] } else if i % 2 == 1 { iris[3] } else { iris[1] }, "opacity=\".6\"");
+        s += &brush(&[at(0.42, 0.0), at(0.66, 0.9), at(0.9 - 0.14 * (i % 2) as f32, 0.0)], if sin <= 0.0 { iris[0] } else { iris[1] }, "opacity=\".4\"");
     }
-    s += &oval(ix, iy, rx * 0.36, ry * 0.42, tone(e.color, 0.08, false), "");
-    s += &oval(ix, iy + ry * 0.62, rx * 0.52, ry * 0.16, tone(e.color, 0.97, false), "opacity=\".8\"");
+    s += &oval(ix, iy - ry * 0.04, rx * 0.24, ry * 0.36, tone(e.color, 0.12, false), "");
     // The lid throws a shade over white and iris.
-    s += &shape(format!("M{}L{}L{}C{} {} {}C{} {} {}Z", m(-1.2, -1.4), m(1.2, -1.4), m(1.1, 0.1), m(0.7, -0.5), m(0.3, -0.66), m(-0.05, -0.64), m(-0.5, -0.62), m(-0.8, -0.3), m(-1.1, 0.1)), "#5a3458", "opacity=\".5\"");
-    s += &oval(ix - rx * 0.42, iy - ry * 0.3, rx * 0.24, ry * 0.17, "#fff", "");
-    s += &oval(ix + rx * 0.42, iy + ry * 0.36, rx * 0.1, rx * 0.1, "#fff", "");
+    s += &shape(format!("M{}L{}L{}C{} {} {}C{} {} {}Z", m(-1.2, -1.4), m(1.2, -1.4), m(1.1, 0.2), m(0.7, -0.4), m(0.3, -0.52), m(-0.05, -0.5), m(-0.5, -0.46), m(-0.8, -0.2), m(-1.1, 0.2)), "#6a4048", "opacity=\".42\"");
+    s += &oval(ix - rx * 0.4, iy - ry * 0.36, rx * 0.2, ry * 0.12, "#fff", "opacity=\".95\"");
     s += "</g>";
-    // The upper lid is one strong, tapering stroke that ends in a wing of lashes.
-    let l = mix(0.55, 1.45, e.lashes);
-    s += &brush(&[[x(1.04), y(0.5, 1.0), 0.0], [x(0.84), y(-0.28, 0.84), w * 0.045], [x(0.42), y(-0.9, 0.42), w * 0.08], [x(-0.05), y(-1.06, -0.05), w * 0.1], [x(-0.55), y(-0.95, -0.55), w * 0.115], [x(-0.92), y(-0.5, -0.92), w * 0.105], [x(-1.0 - 0.26 * l), y(-0.32, -1.2), 0.0]], lash, "");
-    for [u, v, p, q, b] in [[-0.98, -0.3, -1.34, 0.12, 0.05], [-0.88, -0.6, -1.36, -0.86, 0.055], [-0.66, -0.9, -1.02, -1.42, 0.045], [-0.36, -1.04, -0.54, -1.52, 0.034]] {
+    // The upper lid is one heavy stroke, thin at the nose, that runs out into a long point.
+    let l = mix(0.5, 1.5, e.lashes);
+    s += &brush(&[[x(1.05), y(0.6, 1.0), 0.0], [x(0.94), y(0.02, 0.96), w * 0.03], [x(0.6), y(-0.82, 0.6), w * 0.052], [x(0.1), y(-1.08, 0.1), w * 0.076], [x(-0.42), y(-1.0, -0.42), w * 0.098], [x(-0.84), y(-0.54, -0.84), w * 0.125], [x(-1.12), y(-0.24, -1.0), w * 0.09], [x(-1.24 - 0.26 * l), y(-0.36, -1.2), 0.0]], lash, "");
+    for [u, v, p, q, b] in [[-0.9, -0.42, -1.2, -0.86, 0.05], [-0.62, -0.82, -0.84, -1.34, 0.04]] {
         let (p, q) = (u + (p - u) * l, v + (q - v) * l);
-        s += &brush(&[[x(u), y(v, u), w * b], [x((u + p) / 2.0 - 0.03), y((v + q) / 2.0 + 0.08, u), w * b * 0.6], [x(p), y(q, u), 0.0]], lash, "");
+        s += &brush(&[[x(u), y(v, u), w * b], [x((u + p) / 2.0), y((v + q) / 2.0 + 0.06, u), w * b * 0.6], [x(p), y(q, u), 0.0]], lash, "");
     }
-    s += &brush(&[[x(-1.0), y(-0.05, -1.0), 0.0], [x(-0.8), y(0.56, -0.8), 1.7], [x(-0.36), y(0.98, -0.36), 1.3], [x(0.12), y(1.02, 0.12), 0.0]], LINE, "");
-    s += &brush(&[[x(-0.74), y(0.7, -0.74), 1.4], [x(-0.88), y(1.08, -0.8), 0.0]], LINE, "");
-    // The crease of the lid, and a touch of red at the corner.
-    s += &brush(&[[x(-1.02), y(-1.02, -1.0), 0.0], [x(-0.5), y(-1.5, -0.5), 1.5], [x(0.1), y(-1.56, 0.1), 1.5], [x(0.74), y(-1.06, 0.74), 0.0]], k.deep, "");
-    s + &brush(&[[x(-1.2), y(0.02, -1.0), 0.0], [x(-1.0), y(0.3, -1.0), 2.4], [x(-0.7), y(0.95, -0.7), 0.0]], k.blush, "opacity=\".5\"")
+    s += &brush(&[[x(-1.06), y(-0.02, -1.0), w * 0.02], [x(-0.92), y(0.38, -0.92), w * 0.03], [x(-0.7), y(0.8, -0.7), 0.0]], lash, "");
+    s += &brush(&[[x(-0.3), y(0.98, -0.3), 0.0], [x(0.1), y(1.02, 0.1), 0.9], [x(0.5), y(0.98, 0.5), 0.0]], LINE, "opacity=\".5\"");
+    s + &brush(&[[x(-1.0), y(-1.0, -1.0), 0.0], [x(-0.45), y(-1.62, -0.45), 1.3], [x(0.1), y(-1.74, 0.1), 1.3], [x(0.7), y(-1.36, 0.7), 0.0]], LINE, "opacity=\".8\"")
 }
 
 fn nose(f: &Face, k: &Skin) -> String {
-    let n = mix(0.5, 1.5, f.nose);
-    let nose = |x: f32, y: f32, w: f32| [679.0 + (x - 679.0) * n, 350.0 + (y - 350.0) * n, w];
-    let [a, b, c] = [nose(671.0, 348.0, 0.0), nose(684.0, 350.0, 0.0), nose(675.0, 358.0, 0.0)];
-    let mut t = shape(format!("M{} {}L{} {}L{} {}Z", a[0], a[1], b[0], b[1], c[0], c[1]), k.shade, "");
-    t += &brush(&[nose(681.0, 342.0, 0.0), nose(685.0, 350.0, 1.6), nose(679.0, 355.0, 0.0)], k.deep, "");
-    t += &brush(&[[676.0, 316.0, 0.0], [679.0, 332.0, 1.5], [681.0, 342.0, 0.0]], k.lit, "");
-    t += &oval(nose(681.0, 345.0, 0.0)[0], nose(681.0, 345.0, 0.0)[1], 1.5, 1.9, "#fffaf4", "opacity=\".9\"");
-    for [x, y] in [[586.0, 340.0], [593.0, 342.0], [600.0, 343.0], [607.0, 342.0], [688.0, 342.0], [694.0, 341.0], [700.0, 339.0]] {
-        t += &brush(&[[x + 2.0, y - 4.0, 0.0], [x, y, 1.0], [x - 2.0, y + 4.0, 0.0]], k.blush, "opacity=\".6\"");
-    }
-    t
+    let n = mix(0.6, 1.4, f.nose);
+    let at = |x: f32, y: f32| format!("{:.1} {:.1}", 664.0 + (x - 664.0) * n, 338.0 + (y - 338.0) * n);
+    // Only the side of its tip, and one short touch of line.
+    shape(format!("M{}L{}L{}Z", at(657.0, 330.0), at(665.0, 332.0), at(660.0, 345.0)), k.shade, "") + &brush(&[[664.0, 338.0 - 5.0 * n, 0.0], [665.0, 338.0, 1.3], [662.5, 338.0 + 5.0 * n, 0.0]], LINE, "opacity=\".8\"")
 }
 
 /// The mouth and the brows of one face.
@@ -222,11 +209,8 @@ fn mood(f: &Face, k: &Skin, brow: Rgb, [inner, outer]: [f32; 2], kind: Mouth) ->
     let inside = |d: String, id: &str, more: String| format!("<clipPath id=\"{id}\"><path d=\"{d}\"/></clipPath>{}<g clip-path=\"url(#{id})\">{more}</g>{}", shape(&d, dark, ""), shape(&d, "none", &format!("stroke=\"{LINE}\" stroke-width=\"2.2\" stroke-linejoin=\"round\"")));
     match kind {
         Mouth::Calm => {
-            t += &brush(&[mouth(643.0, 384.0, 0.0), mouth(650.0, 385.2, 1.9), mouth(658.0, 384.2, 1.4), mouth(666.0, 385.0, 1.8), mouth(672.0, 383.4, 0.0)], LINE, "");
-            t += &brush(&[mouth(651.0, 394.0, 0.0), mouth(658.0, 395.4, 2.0), mouth(664.0, 394.0, 0.0)], k.shade, "");
-            t += &brush(&[mouth(653.0, 389.6, 0.0), mouth(658.0, 390.4, 1.8), mouth(663.0, 389.4, 0.0)], k.blush, "opacity=\".6\"");
-            t += &shape(format!("M{} 385.4C{} 383 {} 386 {} 384.4L{} 391C{} 393.4 {} 393 {} 390.4Z", mouth(647.0, 0.0, 0.0)[0], mouth(652.0, 0.0, 0.0)[0], mouth(662.0, 0.0, 0.0)[0], mouth(669.0, 0.0, 0.0)[0], mouth(664.0, 0.0, 0.0)[0], mouth(660.0, 0.0, 0.0)[0], mouth(655.0, 0.0, 0.0)[0], mouth(651.0, 0.0, 0.0)[0]), k.blush, "opacity=\".34\"");
-            t += &brush(&[mouth(656.0, 388.6, 0.0), mouth(659.0, 389.0, 1.3), mouth(662.0, 388.4, 0.0)], "#fff6f0", "opacity=\".85\"");
+            t += &brush(&[mouth(646.0, 385.0, 0.0), mouth(652.0, 386.0, 1.2), mouth(659.0, 385.4, 1.0), mouth(668.0, 384.4, 0.0)], LINE, "opacity=\".85\"");
+            t += &brush(&[mouth(653.0, 393.0, 0.0), mouth(658.0, 394.0, 1.4), mouth(663.0, 393.0, 0.0)], k.shade, "");
         }
         Mouth::Smile => {
             t += &brush(&[mouth(639.0, 380.4, 0.0), mouth(644.0, 384.4, 1.8), mouth(657.0, 388.4, 2.0), mouth(668.0, 384.6, 1.8), mouth(674.0, 379.4, 0.0)], LINE, "");
@@ -250,9 +234,9 @@ fn mood(f: &Face, k: &Skin, brow: Rgb, [inner, outer]: [f32; 2], kind: Mouth) ->
         }
     }
     // Brows hang on both ends, so that one drawing gives every mood.
-    let way = |near: bool, x: f32, y: f32, w: f32| { let i = if near { (x - 556.0) / 90.0 } else { 1.0 - (x - 670.0) / 43.0 }; [x, y + outer + (inner - outer) * i, w] };
-    t += &brush(&[way(true, 556.0, 279.0, 0.6), way(true, 584.0, 265.0, 5.4), way(true, 618.0, 265.0, 6.4), way(true, 646.0, 274.0, 1.0)], brow, "");
-    t + &brush(&[way(false, 670.0, 274.0, 1.0), way(false, 690.0, 265.0, 5.8), way(false, 713.0, 268.0, 0.6)], brow, "")
+    let way = |near: bool, x: f32, y: f32, w: f32| { let i = if near { (x - 546.0) / 82.0 } else { 1.0 - (x - 678.0) / 38.0 }; [x, y + outer + (inner - outer) * i, w] };
+    t += &brush(&[way(true, 546.0, 274.0, 0.0), way(true, 572.0, 268.0, 3.2), way(true, 602.0, 273.0, 4.6), way(true, 628.0, 283.0, 1.0)], brow, "");
+    t + &brush(&[way(false, 678.0, 283.0, 1.0), way(false, 694.0, 273.0, 4.4), way(false, 716.0, 271.0, 0.0)], brow, "")
 }
 
 fn neck(k: &Skin) -> String {
@@ -314,45 +298,49 @@ fn on_head(h: &Hair) -> [Locks; 5] {
     let mut all = [51, 52, 53, 54, 55].map(Locks::new);
     let [back, side, cap, under, front] = &mut all;
     let plain = (0, 0.0, 0.5);
+    let top = [642.0, 106.0];
     for i in 0..6 {
         let u = i as f32 / 5.0;
-        back.put(&[[600.0 + u * 50.0, 110.0], [512.0 + u * 210.0, 190.0], [496.0 + u * 232.0, 310.0], [506.0 + u * 210.0, 390.0], [484.0 + u * 250.0, 446.0 + (i % 2) as f32 * 34.0]], 88.0, 0.62 + 0.06 * (i % 3) as f32, 0.2, 0.35, plain);
+        back.put(&[[610.0 + u * 40.0, 124.0], [510.0 + u * 212.0, 200.0], [490.0 + u * 240.0, 310.0], [498.0 + u * 226.0, 390.0], [478.0 + u * 262.0, 436.0 + (i % 2) as f32 * 30.0]], 88.0, 0.66 + 0.05 * (i % 3) as f32, 0.2, 0.35, plain);
     }
-    // The crown and the near side: a few heavy locks that lie over each other and flick out at the ends.
-    cap.put(&[[536.0, 150.0], [572.0, 102.0], [632.0, 86.0], [690.0, 98.0], [728.0, 146.0]], 60.0, 0.94, 0.3, 0.35, plain);
-    for [bx, ex, ey, w, t] in [[500.0, 486.0, 476.0, 84.0, 0.8], [480.0, 396.0, 418.0, 82.0, 0.9], [506.0, 452.0, 478.0, 80.0, 0.94], [474.0, 420.0, 352.0, 78.0, 1.0], [492.0, 424.0, 448.0, 92.0, 1.0], [520.0, 500.0, 452.0, 84.0, 1.0]] {
-        cap.put(&[[630.0, 88.0], [(630.0 + bx) / 2.0 - 16.0, 98.0], [bx + 16.0, 158.0], [bx, 240.0], [bx + 8.0, 240.0 + (ey - 240.0) * 0.42], [bx + 6.0 + (ex - bx) * 0.3, 240.0 + (ey - 240.0) * 0.78], [ex, ey]], w, t, 0.36, 0.35, plain);
+    // The near side: broad, calm locks close to the head. Only their ends flick away.
+    cap.put(&[[520.0, 180.0], [556.0, 126.0], [618.0, 102.0], [684.0, 108.0], [736.0, 164.0]], 62.0, 0.97, 0.3, 0.35, plain);
+    for [bx, ex, ey, w, t] in [[494.0, 470.0, 470.0, 88.0, 0.84], [478.0, 388.0, 436.0, 74.0, 0.93], [500.0, 430.0, 474.0, 84.0, 0.95], [476.0, 404.0, 398.0, 80.0, 1.0], [506.0, 520.0, 452.0, 88.0, 1.0]] {
+        cap.put(&[top, [(top[0] + bx) / 2.0 - 14.0, 116.0], [bx + 20.0, 170.0], [bx, 250.0], [bx + 4.0, 250.0 + (ey - 250.0) * 0.45], [bx + 4.0 + (ex - bx) * 0.3, 250.0 + (ey - 250.0) * 0.82], [ex, ey]], w, t, 0.36, 0.35, plain);
     }
-    for [bx, ex, ey, w] in [[466.0, 392.0, 300.0, 20.0], [478.0, 380.0, 372.0, 16.0], [500.0, 420.0, 494.0, 18.0]] {
-        cap.put(&[[628.0, 88.0], [(628.0 + bx) / 2.0 - 18.0, 96.0], [bx + 14.0, 160.0], [bx, 230.0], [bx - 4.0, (230.0 + ey) / 2.0 + 14.0], [ex, ey]], w, 1.0, 0.36, 0.5, plain);
+    for [bx, ex, ey, w] in [[466.0, 380.0, 350.0, 15.0], [488.0, 412.0, 490.0, 15.0]] {
+        cap.put(&[top, [(top[0] + bx) / 2.0 - 16.0, 114.0], [bx + 16.0, 172.0], [bx, 240.0], [bx - 2.0, (240.0 + ey) / 2.0 + 14.0], [ex, ey]], w, 1.0, 0.36, 0.5, plain);
     }
-    for [bx, ex, ey, w, t] in [[738.0, 772.0, 452.0, 62.0, 0.84], [748.0, 810.0, 396.0, 56.0, 0.98], [734.0, 748.0, 424.0, 44.0, 1.0], [752.0, 822.0, 340.0, 15.0, 0.95]] {
-        side.put(&[[640.0, 88.0], [704.0, 100.0], [bx - 4.0, 164.0], [bx + 4.0, 246.0], [bx - 4.0, 246.0 + (ey - 246.0) * 0.5], [bx + (ex - bx) * 0.3, 246.0 + (ey - 246.0) * 0.8], [ex, ey]], w, t, 0.36, 0.35, plain);
+    // Beside the far cheek, close to it.
+    for [bx, ex, ey, w, t] in [[748.0, 756.0, 446.0, 48.0, 0.86], [752.0, 744.0, 408.0, 44.0, 1.0], [762.0, 806.0, 372.0, 26.0, 0.95]] {
+        side.put(&[top, [708.0, 114.0], [bx - 8.0, 176.0], [bx + 4.0, 250.0], [bx + 4.0, 250.0 + (ey - 250.0) * 0.5], [bx + (ex - bx) * 0.4, 250.0 + (ey - 250.0) * 0.8], [ex, ey]], w, t, 0.36, 0.35, plain);
     }
     // The fringe never reaches so low that it hides both eyes.
-    let low = |y: f32| 86.0 + (y - 86.0) * mix(0.76, 1.24, h.fringe).min(1.14);
-    for [x, y] in [[552.0, 292.0], [592.0, 262.0], [636.0, 268.0], [676.0, 258.0], [708.0, 276.0]] {
-        under.put(&[[634.0, 88.0], [(634.0 + x) / 2.0, 108.0], [x + (x - 634.0) * 0.12, low(170.0)], [x, low(y)]], 68.0, 0.7, 0.4, 0.14, plain);
+    let low = |y: f32| 104.0 + (y - 104.0) * mix(0.76, 1.24, h.fringe).min(1.1);
+    for [x, y] in [[540.0, 270.0], [582.0, 236.0], [630.0, 246.0], [680.0, 250.0], [716.0, 262.0]] {
+        under.put(&[top, [(top[0] + x) / 2.0, 122.0], [x + (x - top[0]) * 0.1, low(176.0)], [x, low(y)]], 66.0, 0.78, 0.4, 0.14, plain);
     }
+    // One great lock falls between the eyes. Beside it the brow shows, and a curtain hangs on both sides.
     type Lock<'a> = (&'a [[f32; 2]], f32, f32);
-    let fringe: [Lock; 7] = [
-        (&[[634.0, 88.0], [588.0, 96.0], [544.0, 142.0], [524.0, 214.0], [520.0, 290.0], [492.0, 356.0]], 82.0, 1.0),
-        (&[[634.0, 88.0], [600.0, 102.0], [566.0, 154.0], [552.0, 218.0], [558.0, 270.0], [540.0, 318.0]], 76.0, 1.0),
-        (&[[638.0, 88.0], [664.0, 104.0], [682.0, 152.0], [688.0, 206.0], [676.0, 256.0]], 62.0, 0.96),
-        (&[[638.0, 88.0], [686.0, 98.0], [718.0, 146.0], [730.0, 210.0], [726.0, 270.0], [748.0, 326.0]], 66.0, 1.0),
-        (&[[636.0, 88.0], [622.0, 112.0], [600.0, 160.0], [596.0, 214.0], [622.0, 268.0], [652.0, 318.0]], 84.0, 1.02),
-        (&[[636.0, 88.0], [644.0, 114.0], [650.0, 164.0], [664.0, 212.0], [690.0, 262.0]], 18.0, 1.0),
-        (&[[634.0, 88.0], [584.0, 108.0], [556.0, 168.0], [560.0, 230.0], [582.0, 276.0]], 17.0, 1.0),
+    let fringe: [Lock; 9] = [
+        (&[[642.0, 106.0], [574.0, 118.0], [526.0, 172.0], [512.0, 240.0], [514.0, 296.0], [496.0, 350.0]], 66.0, 0.97),
+        (&[[642.0, 106.0], [692.0, 116.0], [722.0, 170.0], [728.0, 226.0], [716.0, 288.0]], 52.0, 0.97),
+        (&[[642.0, 106.0], [586.0, 118.0], [548.0, 168.0], [540.0, 222.0], [548.0, 264.0], [560.0, 288.0]], 64.0, 0.98),
+        (&[[642.0, 106.0], [672.0, 120.0], [698.0, 168.0], [702.0, 224.0], [690.0, 280.0]], 62.0, 0.98),
+        (&[[642.0, 106.0], [606.0, 118.0], [576.0, 164.0], [572.0, 214.0], [588.0, 256.0], [612.0, 288.0]], 76.0, 1.0),
+        (&[[642.0, 106.0], [704.0, 114.0], [742.0, 170.0], [750.0, 236.0], [744.0, 300.0], [752.0, 356.0]], 42.0, 1.0),
+        (&[[642.0, 106.0], [640.0, 124.0], [636.0, 166.0], [636.0, 214.0], [650.0, 262.0], [680.0, 316.0]], 126.0, 1.0),
+        (&[[642.0, 106.0], [622.0, 122.0], [600.0, 172.0], [604.0, 228.0], [626.0, 284.0]], 16.0, 1.0),
+        (&[[642.0, 106.0], [664.0, 124.0], [686.0, 172.0], [690.0, 226.0], [668.0, 292.0]], 15.0, 1.0),
     ];
     for (q, w, t) in fringe {
         let q: Vec<_> = q.iter().map(|p| [p[0], low(p[1])]).collect();
         front.put(&q, w, t, 0.5, 0.14, plain);
     }
-    // In front of the ear, and the hairs that stand up.
-    front.put(&[[612.0, 92.0], [550.0, 112.0], [514.0, 190.0], [508.0, 290.0], [524.0, 372.0], [546.0, 436.0], [532.0, 506.0]], 52.0, 1.0, 0.4, 0.14, plain);
-    front.put(&[[612.0, 92.0], [546.0, 114.0], [510.0, 190.0], [506.0, 280.0], [534.0, 350.0], [566.0, 404.0], [572.0, 452.0]], 17.0, 1.0, 0.4, 0.2, plain);
-    front.put(&[[626.0, 92.0], [604.0, 64.0], [614.0, 34.0], [656.0, 24.0], [694.0, 44.0]], 17.0, 1.0, 0.3, 0.14, plain);
-    front.put(&[[616.0, 92.0], [588.0, 74.0], [548.0, 70.0], [512.0, 96.0]], 13.0, 1.0, 0.3, 0.14, plain);
+    // The near curtain lies on the cheek and bends in towards the chin. One hair stands up from the parting.
+    front.put(&[[630.0, 108.0], [548.0, 128.0], [506.0, 200.0], [498.0, 290.0], [508.0, 360.0], [534.0, 406.0], [582.0, 434.0]], 62.0, 1.0, 0.4, 0.14, plain);
+    front.put(&[[630.0, 108.0], [544.0, 130.0], [500.0, 206.0], [490.0, 300.0], [500.0, 388.0], [528.0, 462.0]], 34.0, 1.0, 0.4, 0.2, plain);
+    front.put(&[[636.0, 112.0], [664.0, 92.0], [686.0, 62.0], [676.0, 36.0], [646.0, 34.0]], 15.0, 1.0, 0.3, 0.14, plain);
     all
 }
 
@@ -402,7 +390,7 @@ impl Character {
     }
 
     fn drawn(&self) -> Result<Model, String> {
-        let k = Skin { lit: tone(self.skin, 0.84, true), base: self.skin, shade: tone(self.skin, 0.57, true), deep: tone(self.skin, 0.42, true), blush: Rgb::hex(0xe8706c) };
+        let k = Skin { lit: tone(self.skin, 0.84, true), base: self.skin, shade: warm(self.skin, [0.96, 0.78, 0.65]), deep: warm(self.skin, [0.78, 0.5, 0.42]) };
         let cloth = |name: &str| if self.outfit.torn >= 0.5 { name.to_string() } else { format!("{name} whole") };
         let (light, full) = (self.armour.amount != Amount::None, self.armour.amount == Amount::Full);
         let limb = |part: &str, a: &str, b: &str| json!({ "picture": part, "bone": a, "next": b, "soft": if a.ends_with("shin") { 30 } else { 26 } });
@@ -443,7 +431,7 @@ impl Character {
             parts.push(json!({ "picture": "tasset", "bone": "hips", "next": "near thigh", "soft": 260, "follow": 0.45 }));
         }
         parts.extend([on("belt", "hips"), on("collar", "neck"), on("head", "head")]);
-        let lid = hy(324.0).round();
+        let lid = hy(325.0).round();
         for (look, blinks) in LOOKS {
             let faces: Vec<_> = FACES.iter().filter(|f| f.1 == look).map(|f| f.0).collect();
             for side in ["near", "far"] {
@@ -488,17 +476,17 @@ impl Character {
         let _ = writeln!(art, "<g id=\"neck\">{}</g>", neck(&k));
         art += &small("head", head(&self.face, &k));
         for (look, _) in LOOKS {
-            art += &small(&format!("eye near {look}"), eye(&self.eyes, &k, look, false, 602.0, 312.0, 80.0 * size));
-            art += &small(&format!("eye far {look}"), eye(&self.eyes, &k, look, true, 688.0, 311.0, 50.0 * size));
+            art += &small(&format!("eye near {look}"), eye(&self.eyes, &k, look, false, 587.0, 314.0, 76.0 * size));
+            art += &small(&format!("eye far {look}"), eye(&self.eyes, &k, look, true, 693.0, 313.0, 45.0 * size));
         }
         let h = self.hair.color;
         art += &small("nose", nose(&self.face, &k));
         for (name, _, brows, mouth) in FACES {
-            art += &small(&format!("mood {name}"), mood(&self.face, &k, tone(h, 0.44, false), brows, mouth));
+            art += &small(&format!("mood {name}"), mood(&self.face, &k, tone(h, 0.36, false), brows, mouth));
         }
         art += "</svg>";
 
-        let hair = [tone(h, 0.5, false), h, tone(h, 0.9, false), self.hair.tips.unwrap_or(tone(h, 0.64, true)), self.hair.lines.unwrap_or(tone(h, 0.3, false)), tone(h, 0.985, false)];
+        let hair = [tone(h, 0.5, false), h, tone(h, 0.9, false), self.hair.tips.unwrap_or(tone(h, 0.64, true)), self.hair.lines.unwrap_or(tone(h, 0.36, false)), tone(h, 0.985, false)];
         let mut file: Value = serde_json::from_str(FIGURE).map_err(|e| e.to_string())?;
         file["about"] = json!(if self.about.is_empty() { "a character made from settings" } else { &self.about });
         file["height"] = json!(self.height);
