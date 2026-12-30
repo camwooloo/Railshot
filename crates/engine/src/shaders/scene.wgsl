@@ -353,8 +353,8 @@ fn face_form(inst: u32, n: vec3<f32>) -> vec3<f32> {
 /// Bright light on figures ends softly below white, so that pale things keep their drawing in strong sun.
 fn gentle(c: vec3<f32>) -> vec3<f32> {
     let g = max(c.r, max(c.g, c.b));
-    if (g < 0.72) { return c; }
-    return c * (0.72 + 0.30 * (1.0 - exp((0.72 - g) / 0.30))) / g;
+    if (g < 0.60) { return c; }
+    return c * (0.60 + 0.34 * (1.0 - exp((0.60 - g) / 0.55))) / g;
 }
 
 /// Shading of figures as in a good anime game: two clean tones with a coloured, deepening shade, a warm edge on skin,
