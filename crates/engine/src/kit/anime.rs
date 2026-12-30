@@ -11,7 +11,7 @@ use crate::rig::{Ball, Bone, Clip, Place, RATE, Raw, Share, Spring};
 use crate::surface::{Info, Recipe, Surface, Toon, ToonKind};
 
 pub const BLOCKS: &[Block] = &[
-    Block { name: "anime-heroine", theme: "anime", about: "Detailed anime wanderer for dark fantasy, 1.75 m, in ink lines and hard shade: big locks of hair, torn half cape and skirts that sway, plate armour on one arm and the shins, a face that blinks, and animations for standing, walking, running, jumping and waving. Variant 1 has long ash white hair with ember tips, 2 dark blue hair in a ponytail, 3 short copper hair, 4 long black hair. Use as the player's body, or as a person", make: heroine },
+    Block { name: "anime-heroine", theme: "anime", about: "Detailed anime wanderer for dark fantasy, 1.75 m, in ink lines and hard shade: big locks of hair, torn half cape and skirts that sway, plate armour on one arm and the shins, a face that blinks, and animations for standing, walking, running, jumping and waving, and the poses Ready, Glance, Crossed and Kneel. Variant 1 has long ash white hair with ember tips, 2 dark blue hair in a ponytail, 3 short copper hair, 4 long black hair. Use as the player's body, or as a person", make: heroine },
 ];
 
 pub struct Look {
@@ -1389,6 +1389,54 @@ fn animations(d: &Doll) -> Vec<Clip> {
             p.turn("RightHand", Quat::from_rotation_z(0.08 - 0.25 * wag));
             p.turn("RightFingers", Quat::from_rotation_z(-0.35 * up));
             p.tilt("Head", 0.0, -0.06 * up, 0.10 * up);
+        }),
+        // Poses for scenes and scripts. They breathe, and go on for as long as they are wanted.
+        clip("Ready", 3.0, &|p, t| {
+            let b = (t * TAU).sin();
+            // Low and side on, one foot far ahead, the open hand in front.
+            p.tilt("Hips", 0.16, -0.62, 0.0);
+            p.tilt("Spine", 0.10, 0.14, 0.0);
+            p.tilt("Chest", 0.10 + 0.012 * b, 0.20, 0.03);
+            p.tilt("Neck", -0.12, 0.16, 0.0);
+            p.tilt("Head", -0.16, 0.14, -0.04);
+            p.leg(1.0, 1.11 + 0.015 * b, 1.20 + 0.02 * b, 0.25, 0.10);
+            p.leg(-1.0, -0.29 + 0.01 * b, 0.27 + 0.01 * b, 0.33, 0.16);
+            p.places[0].at.z -= 0.06;
+            p.stand(0.0);
+            p.put_hand(1.0, vec3(0.16, 1.26 + 0.006 * b, 0.42), vec3(0.7, -0.8, 0.0), vec3(-0.25, 0.75, 0.6));
+            p.put_hand(-1.0, vec3(-0.20, 1.12 + 0.006 * b, 0.02), vec3(-0.6, 0.0, -1.0), vec3(0.35, 0.10, 0.9));
+        }),
+        clip("Glance", 5.0, &|p, t| {
+            let (b, slow) = ((t * TAU * 2.0).sin(), (t * TAU).sin());
+            // Half turned away, with a look back over her left shoulder.
+            p.places[0].at.x -= 0.030;
+            p.tilt("Hips", -0.02, -1.55, -0.080);
+            p.tilt("Spine", 0.02, 0.10, 0.06);
+            p.tilt("Chest", -0.03 - 0.012 * b, 0.26, 0.07);
+            p.tilt("Neck", 0.02, 0.40, -0.02);
+            p.tilt("Head", 0.05 + 0.010 * b, 0.46 + 0.02 * slow, -0.07);
+            p.arm(1.0, -0.10 + 0.01 * b, 0.24, 0.30);
+            p.arm(-1.0, 0.06 + 0.01 * b, 0.24, 0.36);
+            p.leg(-1.0, -0.02, 0.02, 0.0, 0.10);
+            p.leg(1.0, 0.20, 0.28, 0.04, -0.02);
+            p.stand(0.0);
+        }),
+        clip("Crossed", 5.0, &|p, t| {
+            ease(p, t);
+            let b = (t * TAU * 2.0).sin() * 0.003;
+            p.put_hand(1.0, vec3(-0.115, 1.235 + b, 0.150), vec3(1.0, -0.6, 0.35), vec3(-1.0, 0.25, -0.25));
+            p.put_hand(-1.0, vec3(0.105, 1.195 + b, 0.185), vec3(-1.0, -0.6, 0.35), vec3(1.0, 0.10, -0.35));
+        }),
+        clip("Kneel", 5.0, &|p, t| {
+            let b = (t * TAU * 2.0).sin();
+            p.tilt("Hips", 0.06, 0.0, 0.0);
+            p.tilt("Chest", 0.10 - 0.012 * b, 0.0, 0.0);
+            p.tilt("Head", 0.20 + 0.008 * b, 0.0, 0.0);
+            p.leg(1.0, 1.50, 1.56, 0.0, 0.10);
+            p.leg(-1.0, 0.10, 1.66, -0.55, 0.06);
+            p.stand(0.0);
+            p.put_hand(1.0, vec3(0.12, 1.07, 0.34), vec3(0.9, -0.2, -0.3), vec3(-0.35, -0.25, 1.0));
+            p.arm(-1.0, 0.10, 0.30, 0.25);
         }),
     ]
 }

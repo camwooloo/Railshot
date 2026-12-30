@@ -68,7 +68,8 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
   o.animation = "Sit"   plays one again and again until it is nil again. "none" keeps still
   o:rest()              ends what o:animate has started.   o.playing is the name of what plays now, o.animations a list
   o.face = "smile"      shows a face of characters that have several (o.faces lists them), until it is nil again.
-                        Built-in characters have smile, happy, angry, sad, surprised and shout
+                        Built-in characters have smile, happy, angry, sad, surprised and shout,
+                        and besides Wave the poses Ready, Glance, Crossed and Kneel for o.animation
                         Without that they blink by themselves
   To show the player as such a character, give the player's `body` setting the id of the object.
 
