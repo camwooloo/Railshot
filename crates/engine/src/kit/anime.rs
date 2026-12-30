@@ -1725,8 +1725,8 @@ fn mix(a: Vec3, b: Vec3, t: f32) -> Vec3 {
 
 fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surface> {
     let skin = hex(look.skin);
-    let skin_toon = Toon { kind: ToonKind::Skin, shade: [0.90, 0.66, 0.63], edge: 0.04, soft: 0.10, line: [0.055, 0.016, 0.016], line_width: 1.0, rim: 0.25, real: 0.25, ..Default::default() };
-    let cloth = |shade: [f32; 3]| Toon { shade, soft: 0.02, shine: 0.0, line: [0.012, 0.008, 0.012], line_width: 1.15, rim: 0.35, real: 0.45, threads: 900.0, ..Default::default() };
+    let skin_toon = Toon { kind: ToonKind::Skin, shade: [0.95, 0.76, 0.68], edge: 0.10, soft: 0.05, line: [0.10, 0.030, 0.026], line_width: 0.8, rim: 0.45, real: 0.25, ..Default::default() };
+    let cloth = |shade: [f32; 3]| Toon { shade, soft: 0.045, shine: 0.0, line: [0.012, 0.008, 0.012], line_width: 0.95, rim: 0.55, real: 0.45, threads: 900.0, folds: 14.0, ..Default::default() };
     let names = FACES.map(String::from).to_vec();
     let (face, face_fine) = paint_face(look, d, fringe);
     let mut all = vec![paint("Face", &face, &face_fine, 0.0, Toon { kind: ToonKind::Face, line_width: 0.0, faces: names, ..skin_toon.clone() })];
@@ -1778,7 +1778,7 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
         *o = [0.5 + slope.clamp(-0.4, 0.4), 0.5, (0.45 * around(p.x, 26, 7) + 0.55 * strands(p.x, p.y)).clamp(0.0, 1.0), 1.0 - 0.05 * smooth(0.36, 0.2, strands(p.x, p.y)) - 0.10 * smooth(0.12, 0.0, p.y)];
     });
     let dark = root * root * vec3(0.20, 0.16, 0.24);
-    all.push(paint("Hair", &c, &f, 0.05, Toon { kind: ToonKind::Hair, shade: [0.66, 0.60, 0.70], edge: 0.24, soft: 0.07, line: look.lines.map_or(if root.element_sum() > 1.4 { root * vec3(0.20, 0.15, 0.19) } else { (dark * 0.30).min(Vec3::splat(0.05)) }, |l| hex(l) * 0.5).to_array(), line_width: 0.55, shine: 0.30, shine_place: -0.10, rim: 0.12, real: 0.12, threads: 0.0, faces: vec![] }));
+    all.push(paint("Hair", &c, &f, 0.05, Toon { kind: ToonKind::Hair, shade: [0.66, 0.60, 0.70], edge: 0.16, soft: 0.16, line: look.lines.map_or(if root.element_sum() > 1.4 { root * vec3(0.42, 0.34, 0.40) } else { (dark * 0.30).min(Vec3::splat(0.05)) }, |l| hex(l) * 0.5).to_array(), line_width: 0.55, shine: 0.45, shine_place: -0.10, rim: 0.6, real: 0.12, threads: 700.0, folds: 0.0, faces: vec![] }));
 
     all.push(paint_coat(look, cloth([0.56, 0.52, 0.74])));
 
@@ -1859,7 +1859,7 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
         o[1] = (0.5 + (h(p - vec2(0.0, e)) - h(p + vec2(0.0, e))) * 0.9).clamp(0.0, 1.0);
         o[2] = 0.32 + 0.35 * cloud(p * 60.0, 6);
     });
-    all.push(paint("Boots", &c, &f, 0.6, Toon { shine: 0.55, threads: 0.0, ..cloth([0.50, 0.40, 0.56]) }));
+    all.push(paint("Boots", &c, &f, 0.6, Toon { shine: 0.55, threads: 0.0, folds: 7.0, ..cloth([0.50, 0.40, 0.56]) }));
 
     let base = hex(look.trim);
     let mut c = Canvas::new(256, base);
@@ -2014,8 +2014,29 @@ fn paint_face(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> (Canvas,
     fine.change(Vec2::ZERO, Vec2::ONE, |p, o| {
         let q = (p * SIDE as f32).fract() * n as f32;
         o[3] = 0.25 + 0.75 * shade[(q.y as usize).min(n - 1) * n + (q.x as usize).min(n - 1)];
+        // Where the irises are, and how high up in them, for light of their own.
+        let cell = (p * SIDE as f32).floor().min(Vec2::splat(SIDE as f32 - 1.0));
+        let frame = cell.y as usize * SIDE + cell.x as usize;
+        let (middle, size, lid) = iris(look, frame);
+        if lid > 0.0 {
+            let q = p * SIDE as f32 - cell;
+            let at = vec2(((q.x - 0.5) * FACE_WIDE).abs() - middle.x, longer((1.0 - q.y) * FACE_WIDE + FACE_LOW - CHIN) - middle.y) / size;
+            let inside = smooth(1.05, 0.90, at.length()) * smooth(lid + 0.05, lid - 0.12, at.y);
+            o[0] = 0.5 + 0.5 * inside;
+            o[1] = (0.5 + 0.5 * at.y).clamp(0.0, 1.0);
+        }
     });
     (c, fine)
+}
+
+/// The middle and the half size of the irises in one of `FACES`, and how far up in them the lid is, from -1 to 1. 0 or less is a closed eye.
+fn iris(look: &Look, frame: usize) -> (Vec2, Vec2, f32) {
+    let open = [1.0, 0.42, 0.0, 0.0, 0.94, 0.84, 0.74, 1.12, 0.96][frame];
+    let big = 1.0 + (look.eye[0] - 0.5) * 0.36;
+    let wide_open = 1.0 + (look.eye[2] - 0.5) * 1.05;
+    let size = vec2(0.0117, 0.0142) * big * if frame == 7 { 0.84 } else { 1.0 };
+    let lid = (0.0120 * wide_open * open - 0.0104 * (1.0 - open)) * big - 0.0014;
+    (vec2(0.0332, 0.0976), size, if open < 0.6 { 0.0 } else { (lid / size.y).clamp(0.05, 1.2) })
 }
 
 /// One of `FACES`. Places are in metres: to her left, and up from the chin.

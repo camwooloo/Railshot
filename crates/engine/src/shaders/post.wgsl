@@ -7,7 +7,7 @@ struct Post {
     light_tint: vec4<f32>,
     focus: f32, blur: f32, paint: f32, fringe: f32,
     size: vec4<f32>,                                        // of the picture, z: how much to sharpen, w: 1 when lines are still to be drawn
-    adapt: vec4<f32>,                                       // x: how much bright scenes are turned down
+    adapt: vec4<f32>,                                       // x: how much bright scenes are turned down, y: halo around pale things
 };
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
@@ -50,7 +50,8 @@ fn weigh(c: vec3<f32>) -> vec4<f32> {
         + weigh(s(v.uv + t * vec2(-1.0, 1.0))) + weigh(s(v.uv + t * vec2(1.0, 1.0)));
     let c = sum.rgb / sum.w;
     let l = max(c.r, max(c.g, c.b));
-    return vec4(c * smoothstep(0.35, 1.6, l * post.dark_tint.w), 1.0);
+    // A halo comes from everything pale, not only from what shines.
+    return vec4(c * mix(smoothstep(0.35, 1.6, l * post.dark_tint.w), smoothstep(0.18, 0.95, l * post.dark_tint.w), min(post.adapt.y, 1.0)), 1.0);
 }
 @fragment fn fs_down(v: V) -> @location(0) vec4<f32> {
     let t = 1.0 / vec2<f32>(textureDimensions(src));
@@ -220,7 +221,9 @@ fn hash(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2(0.067
         let wide = max(post.outline * post.size.y / 1080.0, post.pixel);
         c = mix(c, post.outline_color.rgb, edge(vec2<i32>(min(at, post.size.xy - 1.0)), wide) * post.outline_color.a);
     }
-    c += textureSampleLevel(bloom_tex, samp, uv, 0.0).rgb * post.bloom;
+    let around = textureSampleLevel(bloom_tex, samp, uv, 0.0).rgb;
+    // The halo falls on what is darker, as through a soft lens, and leaves pale things clear.
+    c += around * (post.bloom + post.adapt.y / (1.0 + 4.0 * dot(c, vec3(0.3, 0.6, 0.1)) * post.exposure));
     c *= post.exposure * v.level;
     c *= 1.0 - post.vignette * smoothstep(0.12, 0.62, dot(q, q));
     c *= vec3(1.0 + 0.16 * post.warmth, 1.0, 1.0 - 0.16 * post.warmth);
