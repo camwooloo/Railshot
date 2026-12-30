@@ -41,6 +41,8 @@ pub struct Look {
     pub cowl: bool,
     /// Half a cape in the colour of the scarf.
     pub cape: bool,
+    /// 0 none, 1 a crown of thorns, 2 one that is also a mask over her left eye.
+    pub crown: u8,
     /// Three feathers and a stone in her hair.
     pub pin: bool,
     pub torn: f32,
@@ -53,7 +55,7 @@ pub struct Look {
 
 pub const PLAIN: Look = Look {
     hair: 0xc4c2d0, tips: 0xe0703c, style: 0, skin: 0xfbe2d4, eyes: [0x6e2408, 0xe07a1e, 0xffd27a], lash: 0x2a1c22, coat: 0x34323e, hem: 0xded5c8, trim: 0xb98d50, lining: 0x4a1a22, scarf: 0xa3262c, legs: 0x2c2a34, boots: 0x3a2c2a,
-    lines: None, length: 0.5, fringe: 0.5, face: [0.5; 4], eye: [0.5; 4], cowl: true, cape: true, pin: false, torn: 0.5, armour: 1, metal: 0x686672, inlay: 0xb98d50, height: 1.75,
+    lines: None, length: 0.5, fringe: 0.5, face: [0.5; 4], eye: [0.5; 4], cowl: true, cape: true, crown: 0, pin: false, torn: 0.5, armour: 1, metal: 0x686672, inlay: 0xb98d50, height: 1.75,
 };
 const LOOKS: [Look; 4] = [
     Look { hair: 0xc4c2d0, tips: 0xe0703c, style: 0, skin: 0xfbe2d4, eyes: [0x6e2408, 0xe07a1e, 0xffd27a], lash: 0x2a1c22, coat: 0x34323e, hem: 0xded5c8, trim: 0xb98d50, inlay: 0xb98d50, lining: 0x4a1a22, scarf: 0xa3262c, legs: 0x2c2a34, boots: 0x3a2c2a, ..PLAIN },
@@ -278,6 +280,7 @@ pub fn character(c: &Character) -> Result<Model, String> {
         scarf: number(c.scarf().unwrap_or(c.lining())),
         cowl: c.scarf().is_some(),
         cape: c.outfit.cape,
+        crown: c.outfit.crown as u8,
         torn: c.outfit.torn,
         legs: number(towards(main, [0.0; 3], 0.16)),
         armour: c.armour.amount as u8,
@@ -318,7 +321,7 @@ pub fn make(look: &Look) -> Result<Model, String> {
     let recipes = surfaces.iter().map(|s| Recipe { name: s.info.about.clone(), ..Default::default() }).collect();
     // Objects keep the size of the model they show. So it follows the height alone, never the hair or the clothes:
     // a strip without any area reaches from corner to corner of a box that holds every character.
-    let (low, high) = (vec3(-0.49, 0.0, -0.44), vec3(0.49, 1.765, 0.29));
+    let (low, high) = (vec3(-0.49, 0.0, -0.44), vec3(0.49, 1.965, 0.29));
     debug_assert!(d.pieces.iter().flat_map(|p| &p.pos).all(|p| p.cmpge(low - 0.001).all() && p.cmple(high + 0.001).all()), "a character is larger than its box");
     let hips = d.find("Hips");
     d.net(SKIN, 1, 1, false, |i, _| Knot { at: if i == 0 { low } else { high }, uv: Vec2::splat(0.5), who: vec![(hips, 1.0)] }, |_, _| Vec3::Y);
@@ -385,7 +388,7 @@ fn balls(d: &Doll, look: &Look) -> Vec<Ball> {
 /// Shape of the head, by height from the chin: half width, front, back, and how square it is.
 fn head_ring(h: f32) -> [f32; 4] {
     [
-        curve(&[(0.0, 0.0), (0.012, 0.0095), (0.04, 0.0205), (0.10, 0.0375), (0.18, 0.0540), (0.28, 0.0670), (0.40, 0.0740), (0.55, 0.0790), (0.70, 0.0825), (0.82, 0.073), (0.92, 0.050), (0.975, 0.027), (1.0, 0.0)], h),
+        curve(&[(0.0, 0.0), (0.012, 0.0095), (0.04, 0.0205), (0.10, 0.0350), (0.18, 0.0498), (0.28, 0.0630), (0.40, 0.0718), (0.55, 0.0785), (0.70, 0.0825), (0.82, 0.073), (0.92, 0.050), (0.975, 0.027), (1.0, 0.0)], h),
         curve(&[(0.0, 0.058), (0.012, 0.0665), (0.05, 0.0715), (0.10, 0.0705), (0.145, 0.0700), (0.175, 0.0735), (0.21, 0.0745), (0.27, 0.0785), (0.34, 0.0785), (0.41, 0.0770), (0.50, 0.0815), (0.60, 0.0860), (0.70, 0.0855), (0.80, 0.0765), (0.90, 0.0550), (0.97, 0.026), (1.0, -0.012)], h),
         curve(&[(0.0, 0.050), (0.012, 0.030), (0.05, 0.006), (0.12, -0.026), (0.20, -0.056), (0.30, -0.085), (0.45, -0.108), (0.60, -0.113), (0.75, -0.104), (0.88, -0.076), (0.97, -0.040), (1.0, -0.012)], h),
         curve(&[(0.0, 2.0), (0.10, 1.85), (0.30, 2.05), (0.5, 2.2), (1.0, 2.0)], h),
@@ -713,7 +716,8 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
         (25.0, 56.0, -52.0, 0.012, 0.007, -12.0), (-31.0, -60.0, -54.0, 0.012, 0.007, 12.0),
     ];
     for (a, b, low, wide, high, curl) in locks {
-        let low = low - (look.fringe - 0.5) * 30.0;
+        // Below a crown the hair of the brow is combed back.
+        let low = if look.crown > 0 && b.abs() < 50.0 { low.max(20.0) } else { low - (look.fringe - 0.5) * 30.0 };
         let s = next();
         let start = CROWN + vec3(a * 0.0006 - 0.01, 0.0, 0.03);
         let path = [start, scalp(a * 0.8, 64.0, 0.012 + high), scalp(a, 44.0, 0.017 + high), scalp(a + (b - a) * 0.52, 26.0, 0.018 + high), scalp(b, low + (26.0 - low) * 0.48, 0.016 + high), scalp(b + (b - a) * 0.06 + curl * 0.25, low + 5.0, 0.013 + high), scalp(b + curl, low - 7.0, 0.013 + high)];
@@ -856,8 +860,13 @@ fn clothes(d: &mut Doll, look: &Look) {
         }
     }
     scarf(d, look, [chest, neck, head]);
-    if look.pin {
+    if look.crown > 0 {
+        crown(d, look, head);
+    } else if look.pin {
         pin(d, head);
+    }
+    if !look.cowl {
+        collar(d, [chest, neck]);
     }
     for s in [SKIN, LEGS, LINING] {
         mend(&mut d.pieces[s]);
@@ -1001,6 +1010,121 @@ fn pin(d: &mut Doll, head: u16) {
     d.bead(GEM, at + out * 0.004, vec3(0.0075, 0.0075, 0.005), turn, head);
 }
 
+/// A band of dark metal around the brow with points and long, uneven thorns. As a mask it also covers her left eye with shards of light.
+fn crown(d: &mut Doll, look: &Look, head: u16) {
+    let mask = look.crown == 2;
+    let whole = [(head, 1.0)];
+    // Close to the skin in front, and over the hair at the sides.
+    let on = |turn: f32, up: f32, more: f32| scalp(turn, up, 0.007 + 0.028 * smooth(24.0, 78.0, turn.abs()) + 0.013 * smooth(4.0, 28.0, up) + more);
+    let tooth = |x: f32| 1.0 - (x.rem_euclid(1.0) * 2.0 - 1.0).abs();
+    let over_eye = |t: f32| if mask { smooth(3.0, 12.0, t) * smooth(66.0, 46.0, t) } else { 0.0 };
+    let low = |t: f32| 5.0 - 13.0 * (1.0 - t.abs() / 9.0).max(0.0) - 5.0 * smooth(40.0, 95.0, t.abs()) - over_eye(t) * (30.0 + 15.0 * tooth(t / 15.0 + 0.2).powi(2));
+    let high = |t: f32| 21.0 + 13.0 * (1.0 - t.abs() / 11.0).max(0.0) + 9.0 * tooth(t / 17.0 + 0.5).powi(3) + 5.0 * smooth(30.0, 80.0, t.abs());
+    const WIDE: f32 = 104.0;
+    for back in [false, true] {
+        d.net(STEEL, 120, 10, false, |i, j| {
+            let u = i as f32 / 120.0;
+            let t = (if back { 1.0 - u } else { u } * 2.0 - 1.0) * WIDE;
+            let v = j as f32 / 10.0;
+            // Narrow at both ends.
+            let thin = smooth(1.0, 0.75, (t / WIDE).abs()).max(0.12);
+            let (top, bottom) = (high(t), low(t));
+            let up = (top + bottom) * 0.5 + (0.5 - v) * (top - bottom) * thin;
+            let ridge = 0.0030 * (-((v - 0.42) / 0.10).powi(2)).exp();
+            Knot { at: on(t, up, if back { -0.0025 } else { ridge }), uv: vec2(u * 2.0, v * 0.5), who: whole.to_vec() }
+        }, |n, _| n);
+    }
+    for edge in [&low as &dyn Fn(f32) -> f32, &high] {
+        let line: Vec<Vec3> = (0..=90).map(|i| { let t = (i as f32 / 45.0 - 1.0) * WIDE * 0.80; on(t, edge(t), 0.0) }).collect();
+        d.cord(GOLD, &line, 0.0010, move |_| whole.to_vec());
+    }
+    // The thorns: long ones that rise from the temples and lean back, with small ones along them.
+    for (s, k) in [(1.0f32, 1.0), (-1.0, 0.82)] {
+        for (turn, up, long, way, bend, wide) in [
+            (62.0, 22.0, 0.250, vec3(0.56, 0.86, -0.10), vec3(-0.050, 0.030, -0.020), 0.0165), (78.0, 16.0, 0.170, vec3(0.84, 0.52, -0.22), vec3(0.010, 0.055, -0.020), 0.0125),
+            (44.0, 27.0, 0.120, vec3(0.30, 0.95, 0.04), vec3(-0.016, 0.0, -0.012), 0.0100), (90.0, 6.0, 0.095, vec3(0.94, 0.02, -0.36), vec3(0.0, 0.026, -0.016), 0.0085),
+        ] {
+            let mirror = vec3(s, 1.0, 1.0);
+            let (way, bend) = (way.normalize() * mirror, bend * mirror);
+            let foot = on(s * turn, up, -0.002) - way * 0.012;
+            let at = |t: f32| foot + (way * long * t + bend * t * t) * k;
+            let rings: Vec<Ring> = [(0.0, 0.8), (0.12, 1.0), (0.35, 0.66), (0.65, 0.34), (0.88, 0.13), (1.0, 0.02)].map(|(t, w): (f32, f32)| ring_at(at(t), wide * w, wide * w * 0.34 + 0.0003, &whole)).into();
+            let from = d.pieces[STEEL].uv.len();
+            d.limb(STEEL, &rings, 8, Vec3::X, |_, _| 0.0);
+            for (t, size, side) in [(0.26, 0.036, 1.0f32), (0.46, 0.028, -1.0), (0.62, 0.020, 1.0)] {
+                if long < 0.15 { continue; }
+                let across = way.cross(Vec3::Z).normalize() * side;
+                let way = (way * 0.75 + across * 0.66).normalize();
+                let rings: Vec<Ring> = [(-0.15, 1.0), (0.4, 0.55), (1.0, 0.03)].map(|(t2, w): (f32, f32)| ring_at(at(t) + way * size * k * t2, 0.0052 * w, 0.0024 * w, &whole)).into();
+                d.limb(STEEL, &rings, 6, Vec3::Z.cross(way), |_, _| 0.0);
+            }
+            d.move_picture(STEEL, from, plain);
+        }
+    }
+    // Shards of light, set like the feathers of a wing.
+    let shard = |d: &mut Doll, a: Vec3, b: Vec3, wide: f32| {
+        let (middle, way) = ((a + b) * 0.5, b - a);
+        let out = (middle - SKULL).normalize();
+        let y = way.normalize();
+        let x = y.cross(out).normalize();
+        // Pointed at both ends, widest above the middle.
+        d.net(GEM, 4, 9, false, |i, j| {
+            let (u, t) = (i as f32 / 2.0 - 1.0, j as f32 / 9.0);
+            let w = wide * (t.powf(0.62) * PI).sin().max(0.0).powf(1.15);
+            Knot { at: b - way * t + x * u * w + out * 0.0016 * (1.0 - u * u) * (t * PI).sin(), uv: vec2(0.5, 1.0 - t), who: whole.to_vec() }
+        }, |n, _| n);
+    };
+    if mask {
+        let place = |angle: f32, far: f32| { let a = angle.to_radians(); on(16.0 + a.sin() * far * 1.15, -27.0 + a.cos() * far, 0.0035) };
+        for (count, from, to, near, far, wide) in [(4, 4.0, 74.0, 6.0, 22.0, 0.0062), (6, -8.0, 72.0, 18.0, 41.0, 0.0078), (6, 0.0, 60.0, 36.0, 60.0, 0.0092)] {
+            for i in 0..count {
+                let angle = from + (to - from) * i as f32 / (count - 1) as f32;
+                // The upper row reaches onto the band at the temple.
+                let far = far - 5.0 * ((i as f32 / (count - 1) as f32 - 0.55) * 2.0).powi(2);
+                shard(d, place(angle, near), place(angle, far), wide);
+            }
+        }
+    } else {
+        for (turn, low, top, wide) in [(0.0, 3.0, 22.0, 0.0050), (9.0, 8.0, 20.0, 0.0030), (-9.0, 8.0, 20.0, 0.0030), (17.0, 9.0, 18.0, 0.0024), (-17.0, 9.0, 18.0, 0.0024)] {
+            shard(d, on(turn, low, 0.0035), on(turn * 1.25, top, 0.0035), wide);
+        }
+    }
+}
+
+/// A high collar with points, and a stone at the throat from which thorns spread.
+fn collar(d: &mut Doll, [chest, neck]: [u16; 2]) {
+    let shape = |a: f32, t: f32, more: f32| {
+        let front = a.cos().max(0.0);
+        let point = 0.013 * (1.0 - ((a / TAU * 14.0).rem_euclid(1.0) * 2.0 - 1.0).abs()).powi(2);
+        let y = 1.336 + (1.386 + point - 0.010 * front.powi(3) - 1.336) * t;
+        let r = curve(&[(0.0, 0.0600), (0.25, 0.0490), (0.60, 0.0455), (1.0, 0.0530)], t) + more;
+        vec3(a.sin() * r, y, -0.0145 + a.cos() * (r + 0.001))
+    };
+    let from = d.pieces[COAT].uv.len();
+    for back in [false, true] {
+        d.net(COAT, 84, 8, true, |i, j| {
+            let u = i as f32 / 84.0;
+            let t = j as f32 / 8.0;
+            let a = PI + if back { 1.0 - u } else { u } * TAU;
+            Knot { at: shape(a, 1.0 - t, if back { -0.0022 } else { 0.0 }), uv: vec2(u, 0.02 + 0.12 * t), who: vec![(neck, 1.0 - 0.6 * t), (chest, 0.6 * t)] }
+        }, |n, _| n);
+    }
+    d.move_picture(COAT, from, |uv| vec2(uv.x, uv.y * 0.25));
+    let who = move |_: Vec3| vec![(neck, 0.7), (chest, 0.3)];
+    let edge: Vec<Vec3> = (0..=84).map(|i| shape(i as f32 / 84.0 * TAU, 1.0, 0.0)).collect();
+    d.cord(GOLD, &edge, 0.0011, who);
+    for (a, t) in [(0.62, 0.95), (0.80, 0.55), (0.70, 0.14)] {
+        for s in [-1.0, 1.0f32] {
+            let line: Vec<Vec3> = (0..=8).map(|i| { let k = i as f32 / 8.0; shape(s * a * (0.12 + 0.88 * k), 0.5 + (t - 0.5) * k, 0.0008) }).collect();
+            d.cord(GOLD, &line, 0.0012, who);
+        }
+    }
+    let at = shape(0.0, 0.48, 0.0);
+    d.bead(STEEL, at, vec3(0.0135, 0.0205, 0.0060), Quat::IDENTITY, neck);
+    d.bead(GOLD, at + Vec3::Z * 0.0020, vec3(0.0108, 0.0172, 0.0055), Quat::IDENTITY, neck);
+    d.bead(GEM, at + Vec3::Z * 0.0040, vec3(0.0080, 0.0138, 0.0055), Quat::IDENTITY, neck);
+}
+
 /// A cowl around the neck, and a torn half cape that hangs from her left shoulder.
 fn scarf(d: &mut Doll, look: &Look, [chest, neck, head]: [u16; 3]) {
     for (k, y, wide, deep, fat, high) in [(0, 1.338, 0.100, 0.090, 0.024, 0.024), (1, 1.366, 0.079, 0.074, 0.020, 0.020)].into_iter().filter(|_| look.cowl) {
@@ -1086,6 +1210,11 @@ fn cape(d: &mut Doll, look: &Look, chest: u16) {
     }
 }
 
+/// The part of the picture of steel that has no ornaments.
+fn plain(uv: Vec2) -> Vec2 {
+    vec2(uv.x * 0.18 + 0.02, 0.035 + uv.y * 0.10)
+}
+
 /// A stone in a steel setting, with three long thorns that sweep out, up and back from it.
 fn spray(d: &mut Doll, at: Vec3, s: f32, who: &[(u16, f32)]) {
     let out = vec3(s * 0.72, 0.62, 0.10).normalize();
@@ -1096,7 +1225,9 @@ fn spray(d: &mut Doll, at: Vec3, s: f32, who: &[(u16, f32)]) {
             let r = r * if k == 0 { 1.0 } else { 0.78 };
             ring_at(at + way * long * t + bend * t * t, r, r * 0.72, who)
         }).into();
+        let from = d.pieces[STEEL].uv.len();
         d.limb(STEEL, &rings, 6, Vec3::Z, |_, _| 0.0);
+        d.move_picture(STEEL, from, plain);
     }
     let turn = Quat::from_rotation_arc(Vec3::Z, out);
     let bone = who[0].0;
@@ -1681,15 +1812,15 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
     f.change(Vec2::ZERO, Vec2::ONE, |p, o| o[2] = 0.28 + 0.35 * cloud(p * 26.0, 34));
     all.push(paint("Steel", &c, &f, 0.0, Toon { kind: ToonKind::Metal, shade: [0.62, 0.56, 0.72], shine: 0.55, line_width: 1.2, line: [0.008, 0.007, 0.012], rim: 0.4, real: 0.55, ..Default::default() }));
     let mut c = Canvas::new(64, Vec3::ONE);
-    c.all(|p| (mix(hex(look.eyes[0]), hex(look.eyes[1]), smooth(0.1, 0.8, p.y)), 1.0));
+    c.all(|p| (mix(hex(look.eyes[0]) * 0.5, hex(look.eyes[1]) * 0.7, smooth(0.1, 0.9, p.y)), 1.0));
     let mut gem = paint("Gem", &c, &even(64), 0.0, Toon { kind: ToonKind::Metal, shade: [0.9, 0.7, 0.6], shine: 1.0, line_width: 0.8, line: [0.05, 0.01, 0.01], real: 0.0, ..Default::default() });
     // It shines in its own colour.
     let own = hex(look.eyes[1]);
-    let own = own * own / own.max_element().max(0.01);
+    let own = own.powf(2.4) / own.max_element().max(0.01).powf(1.4);
     let mut light = Canvas::new(8, own);
     light.all(|_| (own, 0.0));
     gem.extra = Some(light.picture());
-    gem.info.glow = 1.5;
+    gem.info.glow = 1.3;
     all.push(gem);
     all
 }

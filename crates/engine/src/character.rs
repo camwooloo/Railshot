@@ -17,7 +17,7 @@ pub const PREFIX: &str = "character/";
 /// Told to AI tools.
 pub const GUIDE: &str = "look: 3d, or 2d for drawn games. about: a note. skin: colour. height: metres, 0.3 to 10. face: width, chin (0 round, 1 pointed), nose, mouth. \
 eyes: color, size, tilt, open, lashes. hair: style (long, ponytail or short), color, tips (colour of the ends), length, fringe, lines (colour of the drawn lines), pin (true or false, a feathered pin). \
-outfit: main, second, accent, lining (colours), scarf (a colour, or false for none), cape (true or false), torn. armour: amount (none, light or full), metal, accent (colours). \
+outfit: main, second, accent, lining (colours), scarf (a colour, or false for a high collar with a stone), cape (true or false), crown (none, crown for a band of dark metal with long thorns, or mask, which also covers one eye with glowing shards), torn. armour: amount (none, light or full), metal, accent (colours). \
 Colours are written #rrggbb. All other settings are numbers from 0 to 1, where 0.5 is the usual look. Anything left out gets a good default.";
 
 /// How a character is drawn.
@@ -90,6 +90,13 @@ pub enum Maybe {
     Color(Rgb),
     On(bool),
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Crown {
+    None,
+    Crown,
+    Mask,
+}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Outfit {
@@ -101,6 +108,8 @@ pub struct Outfit {
     pub scarf: Maybe,
     /// In the colour of the scarf, or of the lining without one.
     pub cape: bool,
+    /// In the metal of the armour. Its shards shine in the colour of the eyes.
+    pub crown: Crown,
     pub torn: f32,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,7 +152,7 @@ impl Default for Hair {
 }
 impl Default for Outfit {
     fn default() -> Self {
-        Self { main: Rgb::hex(0x34323e), second: Rgb::hex(0xded5c8), accent: Rgb::hex(0xb98d50), lining: None, scarf: Maybe::Color(SCARF), cape: true, torn: 0.5 }
+        Self { main: Rgb::hex(0x34323e), second: Rgb::hex(0xded5c8), accent: Rgb::hex(0xb98d50), lining: None, scarf: Maybe::Color(SCARF), cape: true, crown: Crown::None, torn: 0.5 }
     }
 }
 impl Default for Armour {
@@ -224,10 +233,10 @@ mod tests {
         assert!(file(Path::new("x/models"), "character/../y").is_err());
         // A file with every setting there is.
         let all = r##"{"look":"3d","about":"A scout","skin":"#f9dccd","height":1.72,"face":{"width":0.5,"chin":0.5,"nose":0.5,"mouth":0.5},"eyes":{"color":"#e59a34","size":0.5,"tilt":0.5,"open":0.5,"lashes":0.5},
-            "hair":{"style":"ponytail","color":"#ead9ca","tips":null,"lines":"#705040","length":0.5,"fringe":0.5,"pin":false},"outfit":{"main":"#ecdfd6","second":"#4a414c","accent":"#ee8a3a","lining":"#81303a","scarf":false,"cape":true,"torn":1.0},"armour":{"amount":"light","metal":"#8d8c98","accent":"#d99a3c"}}"##;
+            "hair":{"style":"ponytail","color":"#ead9ca","tips":null,"lines":"#705040","length":0.5,"fringe":0.5,"pin":false},"outfit":{"main":"#ecdfd6","second":"#4a414c","accent":"#ee8a3a","lining":"#81303a","scarf":false,"cape":true,"crown":"mask","torn":1.0},"armour":{"amount":"light","metal":"#8d8c98","accent":"#d99a3c"}}"##;
         assert_eq!(Character::read(all).unwrap().scarf(), None);
         let texts = [
-            r##"{"height":1.6,"outfit":{"scarf":false,"cape":false,"torn":0},"armour":{"amount":"full"},"hair":{"length":1,"fringe":1}}"##,
+            r##"{"height":1.6,"outfit":{"scarf":false,"cape":false,"crown":"mask","torn":0},"armour":{"amount":"full"},"hair":{"length":1,"fringe":1}}"##,
             r##"{"height":1.9,"face":{"width":0,"chin":1,"nose":1,"mouth":0},"eyes":{"size":1,"tilt":1,"open":1,"lashes":1},"armour":{"amount":"none"},"outfit":{"torn":1},"hair":{"style":"short","length":0,"fringe":0}}"##,
         ];
         let made: Vec<Model> = std::thread::scope(|s| texts.map(|t| s.spawn(move || Character::read(t).unwrap().make().unwrap())).into_iter().map(|t| t.join().unwrap()).collect());
