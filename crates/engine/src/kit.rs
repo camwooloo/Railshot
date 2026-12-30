@@ -15,6 +15,7 @@ mod brush;
 mod carved;
 mod city;
 mod nature;
+mod parts;
 pub mod people;
 mod places;
 mod plants;
