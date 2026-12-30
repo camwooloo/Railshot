@@ -1,6 +1,6 @@
 // Weathered ruins: heights first, then light falls on them, so every stone casts its own shadow.
 import {Canvas,luck,hex,mix3,mix,ss,clamp,fbm,noise,ramp} from './paint.mjs';
-const STONE=['#7d7a7c','#8d8885','#6a6b76','#83797a','#99938f','#727480'].map(hex),DARK=hex('#191a2c'),SHADE=hex('#3a3c58'),SUN=hex('#f3dfd0');
+const STONE=['#7d7a7c','#8d8885','#6a6b76','#83797a','#99938f','#727480'].map(hex),DARK=hex('#37333f'),SHADE=hex('#4a4658'),SUN=hex('#f3dfd0');
 export class Relief{
  constructor(w,h){this.w=w;this.h=h;this.z=new Float32Array(w*h).fill(-60);this.k=new Float32Array(w*h*3);this.a=new Float32Array(w*h);this.m=new Float32Array(w*h)}
  put(x,y,z,k,a=1){if(x<0||y<0||x>=this.w||y>=this.h)return;const i=y*this.w+x;if(a<=0||z<this.z[i]&&this.a[i]>.5)return;this.z[i]=z;this.k.set(k,i*3);this.a[i]=Math.max(this.a[i],a)}

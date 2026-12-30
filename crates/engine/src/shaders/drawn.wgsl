@@ -5,7 +5,7 @@ struct Copy {
     size: vec4<f32>,         // x is below 0 when it looks to the left, w: how far the eyes are open
     tint: vec4<f32>,
     sway: vec4<f32>,         // xy: how far loose things lag behind, in metres, z: seed, w: look aside
-    first: vec4<u32>,        // x: first joint, y: joints, z: first colour
+    first: vec4<u32>,        // x: first joint, y: joints, z: first colour, w: which face it shows
 };
 @group(1) @binding(0) var<storage, read> copies: array<Copy>;
 @group(1) @binding(1) var<storage, read> joints: array<mat3x4<f32>>;
@@ -23,12 +23,14 @@ struct D {
     @location(2) more: vec4<f32>,
     @location(3) world: vec3<f32>,
     @location(4) @interpolate(flat) tint: vec4<f32>,
+    @location(5) side: vec3<f32>,
 };
 
 @vertex fn vs(@location(0) pos: vec2<f32>, @location(1) uv: vec2<f32>, @location(2) info: vec4<f32>, @location(3) more: vec4<f32>,
-              @location(4) bones: vec2<u32>, @builtin(instance_index) i: u32) -> D {
+              @location(4) bones: vec2<u32>, @location(5) side: vec2<f32>, @builtin(instance_index) i: u32) -> D {
     let c = copies[i];
     var p = pos;
+    var across = side;
     if (info.w < 0.0) {
         // Petals and leaves: they fly through their room, turn over and come in again on the other side.
         let room = vec2<f32>(bones) * 0.01;
@@ -47,9 +49,11 @@ struct D {
     p.x += info.z * c.sway.w;
     if (c.first.y > 0u) {
         let q = vec4(p, 0.0, 1.0);
-        let a = (q * joints[c.first.x + bones.x]).xy;
+        let a = (q * joints[c.first.x + (bones.x & 0xffffu)]).xy;
         let b = (q * joints[c.first.x + bones.y]).xy;
         p = mix(a, b, info.x);
+        let v = vec4(side, 0.0, 0.0);
+        across = mix((v * joints[c.first.x + (bones.x & 0xffffu)]).xy, (v * joints[c.first.x + bones.y]).xy, info.x);
     }
     if (info.y != 0.0 && info.w >= 0.0) {
         // Everything moves a little by itself, each lock in its own time.
@@ -60,6 +64,8 @@ struct D {
         let gust = vec2(sin(c.pos.x * 0.35 + pos.x * 0.35 - time * 1.5) * (0.6 + 0.4 * sin(time * 0.37 + c.pos.x * 0.11)), 0.0) * 0.016;
         p += (lag + wind + gust) * info.y;
     }
+    // Parts of another face shrink to nothing.
+    if (info.w >= 0.0 && (bones.x >> 16u) != 0u && ((bones.x >> (16u + c.first.w)) & 1u) == 0u) { p = vec2(0.0); }
     let world = c.pos.xyz + rotate(c.rot, vec3(p * c.size.xy, 0.0));
     var out: D;
     out.clip = eye.view_proj * vec4(world, 1.0);
@@ -67,6 +73,7 @@ struct D {
     out.kind = vec4(u32(max(info.w, 0.0)), c.first.z, 0u, 0u);
     out.more = select(more, vec4(0.0), info.w < 0.0);
     out.world = world;
+    out.side = rotate(c.rot, vec3(across * sign(c.size.xy), 0.0));
     out.tint = vec4(c.tint.rgb, c.pos.w);
     return out;
 }
@@ -74,7 +81,7 @@ struct D {
 /// Mixing is done with colours as they are drawn, not as amounts of light.
 fn drawn(c: vec4<f32>) -> vec3<f32> { return sqrt(c.rgb); }
 
-fn hair(d: D, step: f32) -> vec4<f32> {
+fn hair(d: D, step: f32, along: f32) -> vec4<f32> {
     let at = d.kind.y + (d.kind.x - 2u) / 2u * 6u;
     let fine = (d.kind.x & 1u) == 1u;
     let dark = drawn(colors[at]); let mid = drawn(colors[at + 1u]); let light = drawn(colors[at + 2u]);
@@ -88,66 +95,65 @@ fn hair(d: D, step: f32) -> vec4<f32> {
     let cover = saturate((wide - abs(v)) / step + 0.5);
     let u = clamp(v / max(wide, 0.05), -1.0, 1.0);
 
-    // From the root to the tip.
-    var c = mix(dark, mid, 0.35);
-    c = mix(c, mix(dark, mid, 0.85), smoothstep(0.0, max(h - 0.18, 0.03), t));
-    c = mix(c, mix(mid, light, 0.35), smoothstep(h - 0.2, h, t));
-    c = mix(c, mid, smoothstep(h, min(h + 0.16, 0.75), t));
-    c = mix(c, mix(dark, mid, 0.72), smoothstep(min(h + 0.16, 0.75), 0.82, t));
-    c = mix(c, mix(tip, mid, 0.25), smoothstep(0.72, 1.0, t));
-    // One side of each lock lies in the shade.
-    c = mix(c, dark, smoothstep(0.4, 0.48, u) * select(0.55, 0.25, fine));
-    if (half_width > 4.0) {
-        // Each lock has a slightly different colour. The shade gets a cool light back near its edge, and a softer second ring lies lower down.
-        c = mix(c, mix(tip, light, seed), 0.14 * (1.0 - t * 0.5));
-        c += vec3(0.05, 0.07, 0.13) * smoothstep(0.62, 0.86, u) * (0.35 + 0.65 * tone);
-        let low = (t - h - 0.3 - 0.05 * sin(seed * 40.0)) * 11.0;
-        c = mix(c, light, 0.42 * exp(-low * low) * (1.0 - smoothstep(0.0, 0.45, abs(u + 0.15))));
-    }
-
-    if (half_width > 7.0) {
-        // Broad locks are made of smaller ones, each with a side in the shade, a bright back and a thin line between them.
-        let parts = clamp(half_width * 0.09, 1.3, 3.0);
-        let x = u * parts + seed * 7.0 + 0.35 * sin(t * 5.0 + seed * 40.0);
+    let broad = half_width > 7.0 && !fine;
+    // From the root to the tip: one colour, a little darker where it grows, and the colour of the ends.
+    let soft = step / max(wide, 0.05);
+    let root = 1.0 - smoothstep(0.0, max(h * 0.8, 0.04), t);
+    var c = mix(mid, mix(mid, light, 0.5), smoothstep(0.55, -0.6, u) * (1.0 - t * 0.6));
+    c = mix(c, tip, smoothstep(0.45, 1.0, t) * 0.75);
+    c = mix(c, mix(dark, mid, 0.5), root * select(0.6, 0.12, broad));
+    let shade = mix(mix(dark, tip, 0.2), mid, 0.22);
+    // One side lies in the shade, with a hard edge that wanders along the lock.
+    let side = 0.52 + 0.2 * sin(t * 6.0 + seed * 40.0) - 0.22 * t;
+    // The edge of the shade is crisp near the tip and melts away towards the root.
+    let melt = soft + select(0.0, 0.3 * (1.0 - t), broad);
+    var dim = smoothstep(side - melt, side + melt, u) * select(0.8, 0.4, fine);
+    // Broad locks grow out of one calm mass: shade and lines only begin further down.
+    let parted = select(1.0, smoothstep(0.08, 0.5, t), broad);
+    dim *= parted;
+    if (broad) {
+        // Broad locks are made of smaller ones, which part towards the tip. Each throws a shade on the next one.
+        let parts = clamp(half_width * 0.055, 1.0, 3.0);
+        let x = u * parts + seed * 7.0 + 0.3 * sin(t * 4.0 + seed * 40.0);
         let r = hash2(vec2(floor(x), floor(seed * 613.0)));
         let e = fract(x);
-        let blur = clamp(step / max(wide, 0.05) * parts, 0.001, 0.5);
-        let here = smoothstep(0.02 + r * 0.2, 0.2 + r * 0.25, t) * (1.0 - smoothstep(blur, blur + 0.3, 0.45));
-        c = mix(c, dark, smoothstep(0.5 + r * 0.2, 0.62 + r * 0.2, e) * (0.3 + 0.35 * r) * here);
-        c = mix(c, light, (1.0 - smoothstep(0.2, 0.26, abs(e - 0.3))) * 0.4 * here);
-        let gap = 0.05 + 0.05 * sin(t * 9.0 + r * 30.0);
-        c = mix(c, mix(dark, ink, 0.55), saturate((gap - min(e, 1.0 - e)) / blur + 0.5) * 0.7 * here * min(1.0, gap * 1.6 / blur));
+        let blur = clamp(soft * parts, 0.001, 0.5);
+        let begin = 0.1 + r * 0.4;
+        let grow = saturate((t - begin) / 0.5);
+        let near = 1.0 - smoothstep(0.2, 0.5, blur);
+        let thrown = 0.34 * sqrt(grow);
+        dim = max(dim, (1.0 - smoothstep(thrown - blur, thrown + blur, e)) * step_up(grow) * 0.42 * near * parted);
+        c = mix(c, shade, dim);
+        let gap = 0.02 * sin(min(grow, 1.0) * 2.6) + 0.006 * grow;
+        c = mix(c, mix(ink, dark, 0.45), saturate((gap - min(e, 1.0 - e)) / blur + 0.5) * step_up(gap) * 0.45 * near * min(1.0, gap * 2.0 / blur));
+    } else {
+        c = mix(c, shade, dim);
     }
-    if (half_width > 2.0) {
-        // Single hairs, each with a beginning and an end.
-        let count = clamp(half_width * 0.5, 2.0, 20.0);
+    if (half_width > 2.0 && !fine) {
+        // Single hairs, each with a beginning and an end. From further away only the calm shapes are left.
+        let count = clamp(half_width * 0.1, 1.5, 4.5);
         let x = u * count;
         let id = vec2(floor(x), floor(seed * 977.0));
         let r = hash2(id); let r2 = hash2(id + 61.0); let r3 = hash2(id + 131.0);
         let across = abs(fract(x) - 0.5);
-        let blur = max(step / max(wide, 0.05) * count, 0.001);
-        let far = smoothstep(0.5, 1.4, blur);
-        let begin = r * 0.6; let long = 0.22 + 0.3 * r2;
-        let k = saturate((t - begin) / long);
-        let line = (0.08 + 0.12 * r3) * 4.0 * k * (1.0 - k);
-        let hairline = mix(saturate((line - across) / blur + 0.5) * step_up(line), line * 2.0, far);
-        c = mix(c, select(dark, light, r3 > 0.68), hairline * (0.12 + 0.3 * r2) * select(1.0, smoothstep(0.1, 0.6, u) + 0.35, half_width > 7.0));
-        // The ring of light, broken up hair by hair.
-        let place = h + (r2 - 0.5) * 0.055 + abs(u) * 0.03;
-        let reach = 0.025 + 0.055 * r3;
-        let near = saturate(1.0 - abs(t - place) / reach);
-        let gleam = 0.42 * sqrt(near);
-        let ring = mix(saturate((gleam - across) / blur + 0.5) * step_up(gleam), gleam * 2.0, far);
-        c = mix(c, shine, ring * (0.6 + 0.35 * r));
-        let glow = (t - h) * 9.0;
-        c = mix(c, light, 0.28 * exp(-glow * glow));
+        let blur = max(soft * count, 0.001);
+        let near = 1.0 - smoothstep(0.35, 0.9, blur);
+        let k = saturate((t - r * 0.45) / (0.35 + 0.35 * r2));
+        let line = (0.022 + 0.03 * r3) * 4.0 * k * (1.0 - k);
+        c = mix(c, mix(shade, ink, 0.55), saturate((line - across) / blur + 0.5) * step_up(line) * (0.2 + 0.35 * r2) * near * min(1.0, line * 2.0 / blur));
+        // Where the head turns towards the light, a broad band is a little brighter. Hair is matt, so it stays soft.
+        c = mix(c, mix(light, shine, 0.6), smoothstep(0.2, 0.0, abs(t - h + 0.1)) * (1.0 - dim) * 0.4);
+    }
+    if (broad) {
+        // Round, not flat: both sides turn away from the light, and more so near the tip.
+        c = mix(c, shade, smoothstep(0.25, 1.0, abs(u + 0.15)) * (0.22 + 0.3 * t) * (1.0 - dim));
     }
     c = mix(mix(dark, ink, 0.45), c, tone);
     // The drawn line around it.
-    let line = select(min(1.15, 0.35 + wide * 0.16), 0.5, fine);
+    let line = select(min(1.0, 0.3 + wide * 0.12), 0.5, fine);
     // A line thinner than a pixel only counts for the part of it that it covers.
     let edge = saturate((abs(v) - (wide - line)) / step + 0.5) * min(1.0, 1.6 * line / step);
-    c = mix(c, select(ink, mix(ink, mid, 0.35), fine), edge * select(1.0, 0.75, fine));
+    c = mix(c, select(ink, mix(ink, mid, 0.35), fine), edge * select(mix(0.1, 0.46, parted), 0.75, fine) * select(1.0, 0.6, !broad && !fine));
     return vec4(c * c * cover, cover);
 }
 /// How much light arrives through one shadow map. Soft by a few reads around it.
@@ -197,6 +203,14 @@ fn shine_on(c: vec4<f32>, d: D, n: vec3<f32>, face: vec3<f32>, along: vec3<f32>,
         let behind = saturate(0.25 - dot(face, l));
         let rim = pow(edge, 1.3) * saturate(turned * 1.6);
         more += frame.sun_color.rgb * lit * (paint * 0.9 + 0.05 * c.a) * rim * (0.35 + 1.3 * behind);
+        let metal = select(0.0, d.more.z, d.kind.x == 0u && d.more.y <= 0.0);
+        if (metal > 0.0) {
+            // Metal shows the sun as a spot with a hard edge, and the sky along its rounded sides.
+            let bent = normalize(n + (n - face) * 1.6);
+            let s = dot(bent, normalize(l + to_cam));
+            let spot = smoothstep(0.90, 0.925, s) * 0.55 + smoothstep(0.965, 0.98, s) * 0.8;
+            more += metal * (frame.sun_color.rgb * lit * spot * (paint * 1.1 + 0.02 * c.a) + frame.sky_horizon.rgb * (paint * 1.3 + 0.015 * c.a) * smoothstep(0.35, 0.8, edge) * 0.5);
+        }
         if (hairy) {
             let s = dot(along, normalize(l + to_cam));
             more += frame.sun_color.rgb * lit * c.a * (0.03 + paint * 0.35) * pow(sqrt(max(1.0 - s * s, 0.0)), 90.0) * saturate(0.4 + turned);
@@ -255,6 +269,7 @@ fn step_up(v: f32) -> f32 { return step(0.004, v); }
 
 @fragment fn fs(d: D) -> @location(0) vec4<f32> {
     let across = max(fwidth(d.uv.y), 1e-4);
+    let lengthwise = max(fwidth(d.uv.x), 0.0005);
     let wx = dpdx(d.world); let wy = dpdy(d.world);
     let ux = dpdx(d.uv); let uy = dpdy(d.uv);
     let lean = textureSample(relief, sheet_sampler, d.uv);
@@ -267,7 +282,7 @@ fn step_up(v: f32) -> f32 { return step(0.004, v); }
     }
     let picture = textureSample(sheet, sheet_sampler, at);
     var c = picture;
-    if (d.kind.x >= 2u) { c = hair(d, across); }
+    if (d.kind.x >= 2u) { c = hair(d, across, lengthwise); }
     else if (d.kind.x == 0u) { c = vec4(c.rgb * (1.0 + d.more.x), c.a); }
     if (c.a < 0.002) { discard; }
     c = vec4(c.rgb * d.tint.rgb * d.tint.w, c.a);
@@ -286,8 +301,9 @@ fn step_up(v: f32) -> f32 { return step(0.004, v); }
         var n = face; var along = down_way;
         if (d.kind.x >= 2u) {
             let u = clamp(d.uv.y / max(d.more.w, 0.05), -1.0, 1.0) * 0.75;
-            n = normalize(down_way * u + face * sqrt(1.0 - u * u));
-            along = normalize(cross(face, down_way));
+            let way = normalize(d.side + vec3(1e-9, 0.0, 0.0));
+            n = normalize(way * u + face * sqrt(1.0 - u * u));
+            along = normalize(cross(face, way));
         } else {
             let xy = (lean.xy - 0.50196 * lean.a) / max(lean.a, 0.01) * 2.0;
             n = normalize(across_way * xy.x + down_way * xy.y + face * sqrt(max(1.0 - dot(xy, xy), 0.02)));
@@ -300,6 +316,12 @@ fn step_up(v: f32) -> f32 { return step(0.004, v); }
         let own = eye.cam.w * 2.1 + floor(d.world.x * 1.3) * 1.7;
         let now = 1.0 - d.more.z * (0.5 + 0.5 * sin(own) * sin(own * 1.7 + 1.0));
         return vec4(c.rgb * d.more.y * now, 0.0);
+    }
+    if (frame.mist.w > 0.0) {
+        // Dusty air lies near the ground, behind the place where the figures are. The tops of far things always stay in sight.
+        let thick = frame.mist.w * (0.35 + exp(-max(d.world.y, 0.0) * 0.45));
+        let air = min(1.0 - exp(-thick * max(distance(d.world, eye.cam.xyz) - 5.0, 0.0)), 0.7) * (1.0 - own);
+        c = vec4(mix(c.rgb, frame.mist.rgb * c.a, air), c.a);
     }
     if (frame.weather.w > 0.0) {
         // Far things fade into the sky.

@@ -119,7 +119,7 @@ impl Drawn {
         let vertices = wgpu::VertexBufferLayout {
             array_stride: size_of::<Corner>() as u64,
             step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32x4, 4 => Uint32x2],
+            attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32x4, 4 => Uint32x2, 5 => Float32x2],
         };
         let pipelines = [samples, 1].map(|samples| pipeline(device, PipelineInfo {
             label: "drawn", layout: &own, module, vs: "vs", fs: Some("fs"), buffers: &[Some(vertices.clone())],
@@ -262,7 +262,7 @@ impl Drawn {
             let n = copies.len() as u32;
             copies.push(Copy_ {
                 pos: d.pos.extend(d.glow.max(0.0)).to_array(), rot: rot.to_array(), size: size.extend(blink).to_array(), tint: tint.extend(1.0).to_array(),
-                sway: [lag.x, lag.y, seed * 60.0, if k.figure { look } else { 0.0 }], first: [first, count, k.first_color, 0],
+                sway: [lag.x, lag.y, seed * 60.0, if k.figure { look } else { 0.0 }], first: [first, count, k.first_color, d.face as u32],
             });
             let draws = if list == 0 { &mut self.draws } else {
                 let map = maps[list - 1].0;
