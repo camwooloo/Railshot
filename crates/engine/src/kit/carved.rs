@@ -33,7 +33,7 @@ fn design(m: &mut Maker, file: &[u8], stone: u32, worn: f32, glow: u32) -> Optio
                     // It shines several times as bright as its paint, which has to be deep or it would turn white.
                     (_, true) => {
                         let Rgb([r, g, b]) = Rgb::hex(glow);
-                        let deep = |v: u8, k: f32| ((v as f32 / 255.0).powf(k) * 178.0) as u32;
+                        let deep = |v: u8, k: f32| ((v as f32 / 255.0).powf(k) * 104.0) as u32;
                         m.paint(Glowing, deep(r, 1.0) << 16 | deep(g, 1.7) << 8 | deep(b, 2.2))
                     }
                     _ => m.paint(Iron, 0x2c2a30),
