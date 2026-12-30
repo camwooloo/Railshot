@@ -2427,6 +2427,11 @@ impl Renderer {
         self.surround.at_once = true;
     }
 
+    /// Let bounced light come in little by little, also after a change, for a look in passing that must not hold anything up.
+    pub fn no_hurry(&mut self) {
+        self.surround.at_once = false;
+    }
+
     /// Swap in a new interface picture.
     pub fn set_ui(&mut self, mut textures: egui::TexturesDelta, jobs: Vec<egui::ClippedPrimitive>, pixels_per_point: f32) {
         for (id, deltas) in std::mem::take(&mut textures.set) {

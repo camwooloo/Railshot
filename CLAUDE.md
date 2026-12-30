@@ -47,7 +47,8 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
 | `levels.rs` | Simpler versions of detailed shapes for when they are far away, and very large shapes cut into pieces |
 | `hidden.rs`, `solid.rs` | Skip what stands completely behind walls, and find where shapes are solid |
 | `app.rs` | Window, input, benchmark, answers to AI tools |
-| `tray.rs` | The system tray icon, for when AI tools use the engine without a window |
+| `tray.rs` | The one system tray icon for all engines without a window, and its window. A small program of its own, started by the first engine |
+| `runs.rs`, `pc.rs` | How several engines share the PC: the list of all, turns to draw and to measure, and giving way when the person needs it |
 | `remote.rs` | The local control link that the MCP server uses |
 | `crates/mcp` | The MCP server |
 | `scenes/`, `scripts/`, `models/`, `materials/`, `sounds/`, `reports/` | Levels, game scripts, imported models, materials and sounds, benchmark reports |
@@ -62,7 +63,12 @@ For places, use `list_building_blocks` and the `place`, `row` and `scatter` chan
 For a look, read `list_graphics_styles`, start from the closest style and change its settings to fit the person's words.
 For game rules, read `script_guide` first.
 The engine then runs without a window or sound, so it never interrupts the person at the computer. They can open
-it from its system tray icon. Never start it from the command line for your own checks without `--background`.
+it from the system tray icon, one for all engines. Never start it from the command line for your own checks without `--background`.
+
+`run_tests` tries several things at the same time, each in an engine of its own. To keep several open, give each a name with
+`test` in `start_engine` and use it in the other tools. From the command line it is `--test NAME`, and `--about` tells the person what it is for.
+Speed is measured by one engine at a time on the whole PC, also with `--background --bench`, so it may wait for its turn.
+Without a window the graphics card is only started for pictures: use `let_card_go` and `need_card`, and never expect `renderer` to be there.
 
 ## Characters
 

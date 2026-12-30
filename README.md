@@ -203,8 +203,22 @@ The project has an `.mcp.json`, so [Claude Code](https://claude.com/claude-code)
 open this folder. Approve the `railshot` server, then ask for something like "make a small platformer in a snowy village,
 and show me", or "make this look like a cosy autumn evening". For other MCP programs, use `target\release\railshot-mcp.exe` as a stdio server.
 
-AI tools never get in your way: the engine they start has no window and no sound, only an icon in the system
-tray. Click it to watch or join in. Close the window and the engine goes back to the tray.
+AI tools never get in your way: the engines they start have no window and no sound. All you see is one icon in the system tray.
+
+### Many tests at once
+
+An AI tool can try several things at the same time, such as "check that all five levels can be finished". Each test has an engine of
+its own, and several AI tools can work side by side.
+
+![A window with live pictures of five running tests, what each one is doing, and buttons to open or stop it](docs/tests.jpg)
+
+- **Click the tray icon** to see all of them live. Click a picture to look inside or join in. Close that window and the test goes on.
+- **Light on your PC:** a test only uses the graphics card while it needs pictures, and gives its memory back afterwards.
+  Everything else on your PC goes first.
+- **When you play a game**, tests hold back: fewer start, and they draw one at a time with gaps in between.
+- **Speed is measured one test at a time**, while the others rest and nothing else keeps the graphics card busy, so numbers stay fair.
+- You choose how many may run at once in the same window. Tests that an AI tool forgot close after half an hour, and
+  unsaved changes are kept in a file of their own.
 
 The server only talks to the engine on your own computer, with a new secret key each time the engine starts.
 

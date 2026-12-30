@@ -14,6 +14,7 @@ mod kit;
 mod levels;
 mod look;
 mod mesh;
+mod pc;
 mod perf;
 mod play;
 mod player;
@@ -23,6 +24,7 @@ mod reflex;
 mod remote;
 mod render;
 mod rig;
+mod runs;
 mod scene;
 mod script;
 mod solid;
@@ -55,9 +57,12 @@ railshot [options]
   --latency N         frames that may wait in line: 1 to 3, 2 is the default
   --bench SECONDS     fly a fixed route, save a report and close
   --mute              no sound
-  --background        no window and no sound, only an icon in the system tray to open it
+  --background        no window and no sound, only one icon in the system tray for all engines
+  --test NAME         a name of its own, so that several can run in one project at the same time
+  --about TEXT        what this test tries out, for the person who clicks the icon
   --no-focus          don't take the keyboard from the program in front
-  --root FOLDER       the project folder, when started from somewhere else";
+  --root FOLDER       the project folder, when started from somewhere else
+  --tray              only the icon and its window, for engines that run already. They start it themselves";
 
 pub struct Args {
     pub root: PathBuf,
@@ -70,6 +75,11 @@ pub struct Args {
     pub mute: bool,
     pub no_focus: bool,
     pub background: bool,
+    pub test: Option<String>,
+    pub about: String,
+    /// The AI tool that started it, and a mark that tells one of its sessions from another.
+    pub by: String,
+    pub owner: Option<String>,
     pub bench: Option<f32>,
     pub render: render::Options,
 }
@@ -86,6 +96,10 @@ fn args() -> Result<Args, String> {
         mute: false,
         no_focus: false,
         background: false,
+        test: None,
+        about: String::new(),
+        by: String::new(),
+        owner: None,
         bench: None,
         render: render::Options::default(),
     };
@@ -136,6 +150,10 @@ fn args() -> Result<Args, String> {
             "--bench" => a.bench = Some(value()?.parse::<f32>().map_err(|e| e.to_string())?.clamp(1.0, 120.0)),
             "--mute" => a.mute = true,
             "--background" => a.background = true,
+            "--test" => a.test = Some(value()?),
+            "--about" => a.about = value()?.chars().take(200).collect(),
+            "--by" => a.by = value()?.chars().take(60).collect(),
+            "--owner" => a.owner = Some(value()?),
             "--no-focus" => a.no_focus = true,
             "--root" => root = Some(PathBuf::from(value()?)),
             "--help" | "-h" => {
@@ -156,6 +174,9 @@ fn find_root() -> Option<PathBuf> {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--tray") {
+        return tray::run();
+    }
     if let Err(e) = args().and_then(app::run) {
         eprintln!("{e}");
         std::process::exit(1);

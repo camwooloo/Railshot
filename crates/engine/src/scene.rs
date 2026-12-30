@@ -447,7 +447,7 @@ impl Scene {
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
         // Write beside the file first, so a crash never leaves half a scene.
-        let temp = path.with_extension("json.tmp");
+        let temp = path.with_extension(format!("json.{}.tmp", std::process::id()));
         std::fs::write(&temp, text)
             .and_then(|_| std::fs::rename(&temp, path))
             .map_err(|e| format!("{}: {e}", path.display()))

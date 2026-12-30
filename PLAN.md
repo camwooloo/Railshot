@@ -63,6 +63,10 @@ need their own path: built in the engine, or imported from other modelling tools
 
 AI tools use the engine without a window or sound. Only a person can open it, from the system tray.
 
+Several tests run at once, each in a program of its own, so that a crash or a slow script stops only one. They share the PC through
+small files in `.railshot` in the person's own folder: a list of all engines, and locks for drawing, for measuring speed and for free places.
+One more small program shows the tray icon and its window for all of them.
+
 ## Steps
 
 Done:

@@ -14,12 +14,15 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const GUIDE: &str = "\
 Controls Railshot, a game engine that runs on this computer: inspect and change scenes, play, and measure speed.
 Call start_engine first, unless get_status already answers.
+To try several things, use run_tests: it runs them all at the same time, each in an engine of its own, and brings back every result and picture in one answer.
+Or keep several engines open: give each a name with start_engine's test, then say which one you mean with test in every other tool. Agents that work at the same time each need a name of their own.
+Tests of one project share its files, so scenes stay apart until save_scene, but scripts and models do not: give a script another name to try another version of it.
 The quickest way to a good game: start_game with the starter that is closest to the person's idea and a graphics style, then change it.
 Build places from list_building_blocks with the ops place, row and scatter, not from plain boxes: they are detailed and stand on the ground by themselves.
 Sound, movement and an animated player work without doing anything. Ready-made scripts (coins, keys, doors, springs, creatures, goals) are in script_guide.
@@ -29,7 +32,8 @@ Make related changes in one change_scene call: it is one undo step, and nothing 
 What a game does is written in scripts: read script_guide before writing one, then play, walk and read_log to test it.
 How a scene looks is a graphics style: turn the person's words into one with list_graphics_styles.
 Look at the result with take_screenshot. Changes stay in memory until save_scene.
-The engine runs without a window. To look for themselves, the person clicks its icon in the system tray.
+Engines run without a window and stay out of the person's way. One icon in the system tray shows them what all of them are doing.
+While the person needs the PC, tests go slower and fewer start. That is meant to be so.
 Call close_engine when the work is done, unless the person has the window open.
 A person may be using the engine at the same time, so keep to what was asked, and undo rather than clear.";
 
@@ -49,6 +53,10 @@ intensity (10 is a small lamp, 100 a strong spot), range, angle, shadows (one sp
 
 fn tools() -> Vec<Tool> {
     let tool = |name: &'static str, about: String, fields: Value, needed: &[&str], reads: bool| {
+        let mut fields = fields;
+        if name != "run_tests" && name != "list_tests" && fields["test"].is_null() {
+            fields["test"] = json!({ "type": "string", "description": "Which engine, by its name. The one you started if left out" });
+        }
         let schema = json!({ "type": "object", "properties": fields, "required": needed, "additionalProperties": false });
         let Value::Object(schema) = schema else { unreachable!() };
         Tool::new(name, about, Arc::new(schema)).with_annotations(ToolAnnotations::new().read_only(reads).open_world(false))
@@ -61,8 +69,10 @@ fn tools() -> Vec<Tool> {
     vec![
         tool(
             "start_engine",
-            "Start the engine in the background: no window and no sound, so it never interrupts the person. Every tool works without a window. A person who wants to look clicks the Railshot icon in the system tray; you can't open the window for them. Does nothing if the engine is already running.".into(),
+            "Start the engine in the background: no window and no sound, so it never interrupts the person. Every tool works without a window. A person who wants to look clicks the Railshot icon in the system tray; you can't open the window for them. Does nothing if that engine is already running. Several can run at once, each with its own scene: give each a name with test. The answer has the name.".into(),
             json!({
+                "test": text("A name for this engine: letters, digits, _ and -. Needed for a second one"),
+                "about": text("What you want to find out with it, in a few words that the person sees, such as: Can the third island be reached?"),
                 "mode": { "type": "string", "enum": ["edit", "play"], "description": "edit (default) or play" },
                 "scene": text("A scene to open, by name. The first room if left out"),
                 "width": { "type": "integer", "description": "Of the picture, 1600 if left out" }, "height": { "type": "integer", "description": "900 if left out" },
@@ -70,6 +80,31 @@ fn tools() -> Vec<Tool> {
             &[],
             false,
         ),
+        tool("run_tests", "Try several things at the same time, each in a new engine in the background, and get all results in one answer. Each test opens a scene, a starter game or the open scene's file, goes through its steps in order, stops at the first one that fails, and closes. What it changes is thrown away unless a step saves it. Much faster than one after the other. More tests than fit on the PC wait for a place by themselves.".into(),
+            json!({ "tests": {
+                "type": "array", "minItems": 1, "maxItems": 16,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "test": text("A short name: letters, digits, _ and -"),
+                        "about": text("What it finds out, in a few words that the person sees"),
+                        "scene": text("A saved scene to open. The first room if left out"),
+                        "game": text("Or a starter game to start from, by name"),
+                        "style": text("With game: a graphics style"),
+                        "steps": { "type": "array", "minItems": 1, "maxItems": 60, "description": "Calls of the other tools, in order", "items": {
+                            "type": "object",
+                            "properties": {
+                                "tool": text("Its name, such as change_scene, play, walk, run_code, read_log, take_screenshot or run_benchmark"),
+                                "arguments": { "type": "object", "description": "What that tool needs" },
+                            },
+                            "required": ["tool"], "additionalProperties": false,
+                        } },
+                        "keep_open": flag("Leave this engine running, to go on with it by its name"),
+                    },
+                    "required": ["test", "steps"], "additionalProperties": false,
+                },
+            } }), &["tests"], false),
+        tool("list_tests", "The engines that run in this project now, with what each is for and doing.".into(), json!({}), &[], true),
         tool("close_engine", "Close the engine. Refused while there are unsaved changes.".into(),
             json!({ "discard_changes": flag("Close even so. Only when the person agrees") }), &[], false),
         tool("get_status", "What the engine is doing: mode, open scene, unsaved changes, player, camera, models and elements.".into(), json!({}), &[], true),
@@ -158,7 +193,7 @@ fn tools() -> Vec<Tool> {
             json!({ "with_interface": flag("With the editor's panels or the FPS counter"), "full_size": flag("Not reduced to 1600 pixels wide"),
                 "save_as": text("Also save it as reports/NAME.png") }), &[], true),
         tool("get_performance", "Live numbers: FPS, 1% low, frame times, processor and graphics card time, draw calls. Without a window almost nothing is drawn, so use run_benchmark to measure speed.".into(), json!({}), &[], true),
-        tool("run_benchmark", "Fly a fixed route at full speed, and save a report in reports/. Works without a window; frames are then drawn but not shown, so compare those reports only with each other. Also compare only the same size, build and settings.".into(),
+        tool("run_benchmark", "Fly a fixed route at full speed, and save a report in reports/. Works without a window; frames are then drawn but not shown, so compare those reports only with each other. Also compare only the same size, build and settings. Only one engine on this PC measures at a time, while all others rest, and only when the person isn't using the graphics card, so this may take a few minutes.".into(),
             json!({ "seconds": number("1 to 60, 8 if left out") }), &[], false),
         tool("list_models", "Imported models with their real size, triangle count and animations.".into(), json!({}), &[], true),
         tool("import_model", "Bring a model from this computer into the project, with its materials and pictures: .glb, .gltf, .fbx or .obj (from Fab, Sketchfab, Poly Haven, Blender and so on; characters keep their skeleton and animations), a 3D Builds export in the 'built 1' JSON format (bodies with the word glow in their name shine), or .stl. Give the file, or the folder of an unpacked download. The answer has its size in metres and notes on what could not be read. An older model with the same name is replaced. Then place it with change_scene. Files from Fab and most sites may be used in a game but not passed on by themselves, so keep them out of public repositories.".into(),
@@ -198,15 +233,59 @@ fn find_root() -> Option<PathBuf> {
     start.into_iter().flatten().find_map(|p| p.ancestors().find(|a| a.join("scenes").is_dir()).map(Into::into))
 }
 
-/// Send one command to the running engine.
-fn send(root: &Path, command: &str, args: &Value) -> Result<Value, String> {
-    let closed = "the engine isn't running. Call start_engine first";
-    let about = std::fs::read_to_string(root.join(".railshot/control.json")).map_err(|_| closed)?;
-    let about: Value = serde_json::from_str(&about).map_err(|_| closed)?;
+/// The engine that is meant when no name is given, unless this program has started one.
+const MAIN: &str = "main";
+
+/// The engine that this program started last without being told a name for it, or with one.
+static OWN: Mutex<Option<String>> = Mutex::new(None);
+
+fn own() -> Option<String> {
+    OWN.lock().ok()?.clone()
+}
+
+/// Tells the engines of this session from those of others.
+fn owner() -> String {
+    std::process::id().to_string()
+}
+
+/// Where an engine says how to reach it.
+fn control(root: &Path, test: &str) -> Option<Value> {
+    let file = if test == MAIN { "control.json".into() } else { format!("control-{test}.json") };
+    serde_json::from_str(&std::fs::read_to_string(root.join(".railshot").join(file)).ok()?).ok()
+}
+
+fn good_name(name: &str) -> Result<&str, String> {
+    let ok = !name.is_empty() && name.len() <= 40 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    ok.then_some(name).ok_or(format!("'{name}' can't be the name of a test. Use up to 40 letters, digits, _ and -"))
+}
+
+/// Which engine a call is for.
+fn which(root: &Path, args: &Value) -> Result<String, String> {
+    if let Some(name) = args["test"].as_str() {
+        return good_name(name).map(Into::into);
+    }
+    if let Some(name) = own() {
+        return Ok(name);
+    }
+    // One that another AI session works in is not for us, unless it is asked for by name.
+    let other = control(root, MAIN).and_then(|c| c["owner"].as_str().map(|o| o != owner())).unwrap_or(false);
+    if other && send(root, MAIN, "status", &json!({})).is_ok() {
+        return Err("the engine that runs here belongs to another AI session. Call start_engine for one of your own, or pass test: 'main' if you mean that one".into());
+    }
+    Ok(MAIN.into())
+}
+
+/// Send one command to a running engine.
+fn send(root: &Path, test: &str, command: &str, args: &Value) -> Result<Value, String> {
+    let closed = if test == MAIN { "the engine isn't running. Call start_engine first".to_string() } else { format!("there is no engine called '{test}' running. Call start_engine first, or list_tests to see which there are") };
+    let closed = closed.as_str();
+    let about = control(root, test).ok_or(closed)?;
     let port = about["port"].as_u64().and_then(|p| u16::try_from(p).ok()).ok_or(closed)?;
     let mut stream = TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), Duration::from_secs(2)).map_err(|_| closed)?;
     let lost = |e: std::io::Error| format!("the connection to the engine was lost: {e}");
-    stream.set_read_timeout(Some(Duration::from_secs(190))).map_err(lost)?;
+    // A benchmark may have to wait for its turn.
+    let longest = if command == "benchmark" { 410 } else { 190 };
+    stream.set_read_timeout(Some(Duration::from_secs(longest))).map_err(lost)?;
     writeln!(stream, "{}", json!({ "token": about["token"], "command": command, "args": args })).map_err(lost)?;
     let mut line = String::new();
     BufReader::new(stream).read_line(&mut line).map_err(lost)?;
@@ -218,10 +297,54 @@ fn send(root: &Path, command: &str, args: &Value) -> Result<Value, String> {
     }
 }
 
-fn start(root: &Path, args: &Value) -> Result<Value, String> {
-    if let Ok(status) = send(root, "status", &json!({})) {
-        return Ok(json!({ "already_running": true, "status": status }));
+/// The engines of this project that answer.
+fn list(root: &Path) -> Value {
+    let files = std::fs::read_dir(root.join(".railshot")).into_iter().flatten().flatten();
+    let mut names: Vec<String> = files
+        .filter_map(|f| {
+            let f = f.file_name().into_string().ok()?;
+            let name = f.strip_prefix("control")?.strip_suffix(".json")?;
+            Some(name.strip_prefix('-').unwrap_or(MAIN).to_string())
+        })
+        .collect();
+    names.sort();
+    let tests: Vec<Value> = names
+        .iter()
+        .filter_map(|n| {
+            let s = send(root, n, "status", &json!({})).ok()?;
+            let yours = control(root, n)?["owner"] == json!(owner());
+            Some(json!({ "test": n, "about": s["about"], "doing": s["doing"], "scene": s["scene"], "window": s["window"], "unsaved_changes": s["unsaved_changes"], "started_by_you": yours }))
+        })
+        .collect();
+    json!({ "tests": tests })
+}
+
+/// Start an engine, or find the one that runs already.
+fn start(root: &Path, args: &Value, by: &str) -> Result<Value, String> {
+    let named = args["test"].as_str().map(good_name).transpose()?;
+    let mut test = named.map(Into::into).or_else(own).unwrap_or(MAIN.to_string());
+    if let Ok(status) = send(root, &test, "status", &json!({})) {
+        // Without a name it could be the engine of another AI session. Theirs stays theirs.
+        let theirs = control(root, &test).and_then(|c| c["owner"].as_str().map(|o| o != owner())).unwrap_or(false);
+        if named.is_some() || !theirs {
+            own_is(&test);
+            return Ok(json!({ "already_running": true, "test": test, "status": status }));
+        }
+        test = (2..).map(|i| format!("{MAIN}-{i}")).find(|n| send(root, n, "status", &json!({})).is_err()).unwrap_or(test);
     }
+    let status = launch(root, &test, args, by, Duration::from_secs(120))?;
+    own_is(&test);
+    Ok(json!({ "started": true, "test": test, "status": status }))
+}
+
+fn own_is(test: &str) {
+    if let Ok(mut o) = OWN.lock() {
+        *o = Some(test.into());
+    }
+}
+
+/// Start an engine and wait until it answers. It may have to wait for a free place first.
+fn launch(root: &Path, test: &str, args: &Value, by: &str, longest: Duration) -> Result<Value, String> {
     // The engine that was built together with this program comes first.
     let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.to_path_buf()));
     let program = beside
@@ -232,11 +355,18 @@ fn start(root: &Path, args: &Value) -> Result<Value, String> {
         .ok_or("the engine isn't built yet. Run: cargo build --release")?;
     let mut c = Command::new(&program);
     c.arg("--root").arg(root).current_dir(root);
+    c.args(["--test", test, "--by", by, "--owner", &owner(), "--about", args["about"].as_str().unwrap_or("")]);
     if args["mode"] != "play" {
         c.arg("--edit");
     }
     if let Some(s) = args["scene"].as_str() {
         c.args(["--scene", s]);
+    }
+    if let Some(g) = args["game"].as_str() {
+        c.args(["--game", g]);
+    }
+    if let Some(s) = args["style"].as_str() {
+        c.args(["--style", s]);
     }
     if let (Some(w), Some(h)) = (args["width"].as_u64(), args["height"].as_u64()) {
         c.args(["--size", &format!("{w}x{h}")]);
@@ -252,7 +382,7 @@ fn start(root: &Path, args: &Value) -> Result<Value, String> {
     }
     let mut child = c.spawn().map_err(|e| format!("the engine did not start: {e}"))?;
     let began = Instant::now();
-    while began.elapsed() < Duration::from_secs(30) {
+    while began.elapsed() < longest {
         if let Ok(Some(_)) = child.try_wait() {
             let mut why = String::new();
             if let Some(mut e) = child.stderr.take() {
@@ -260,22 +390,105 @@ fn start(root: &Path, args: &Value) -> Result<Value, String> {
             }
             return Err(format!("the engine closed again: {}", why.trim()));
         }
-        if let Ok(status) = send(root, "status", &json!({})) {
+        if let Ok(status) = send(root, test, "status", &json!({})) {
             // Keep reading, so that the engine never waits on a full pipe.
             if let Some(e) = child.stderr.take() {
                 std::thread::spawn(move || std::io::copy(&mut BufReader::new(e), &mut std::io::sink()));
             }
-            return Ok(json!({ "started": true, "status": status }));
+            return Ok(status);
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err("the engine did not answer within 30 seconds".into())
+    // Nobody waits for it any more. It is our own, and has nothing to lose yet.
+    let _ = child.kill();
+    Err(format!("the engine was not ready within {} seconds. Other tests may be taking all places on this PC: list_tests shows those of this project. Close what you no longer need", longest.as_secs()))
 }
 
-fn call(name: &str, args: Value) -> Result<Value, String> {
+/// Run several tests at the same time.
+fn run_tests(root: &Path, args: &Value, by: &str) -> Result<Value, String> {
+    let tests = args["tests"].as_array().ok_or("'tests' must be a list")?;
+    let mut names = std::collections::HashSet::new();
+    for t in tests {
+        let name = good_name(t["test"].as_str().ok_or("every test needs a name in 'test'")?)?;
+        if !names.insert(name) {
+            return Err(format!("two tests are called '{name}'"));
+        }
+        for s in t["steps"].as_array().ok_or(format!("'{name}' has no steps"))? {
+            let tool = s["tool"].as_str().unwrap_or("");
+            if matches!(tool, "start_engine" | "close_engine") || command(tool, &s["arguments"]).is_none() {
+                return Err(format!("'{name}': '{tool}' can't be a step. Nothing was started"));
+            }
+        }
+    }
+    let began = Instant::now();
+    let results: Vec<Value> = std::thread::scope(|s| {
+        let all: Vec<_> = tests.iter().map(|t| s.spawn(move || run_test(root, t, by))).collect();
+        all.into_iter().map(|t| t.join().unwrap_or_else(|_| json!({ "error": "the test could not be run" }))).collect()
+    });
+    Ok(json!({ "seconds": began.elapsed().as_secs(), "tests": results }))
+}
+
+fn run_test(root: &Path, t: &Value, by: &str) -> Value {
+    let name = t["test"].as_str().unwrap_or("");
+    let failed = |why: String| json!({ "test": name, "ok": false, "error": why });
+    if send(root, name, "status", &json!({})).is_ok() {
+        return failed("an engine with this name is already running".into());
+    }
+    // All of them are started at once, so the last ones may wait for the first ones to finish.
+    if let Err(e) = launch(root, name, t, by, Duration::from_secs(900)) {
+        return failed(e);
+    }
+    let began = Instant::now();
+    let (mut steps, mut ok) = (vec![], true);
+    for s in t["steps"].as_array().into_iter().flatten() {
+        let tool = s["tool"].as_str().unwrap_or("");
+        let none = json!({});
+        let args = if s["arguments"].is_object() { &s["arguments"] } else { &none };
+        let Some(command) = command(tool, args) else { continue };
+        match send(root, name, command, args) {
+            Ok(v) => steps.push(json!({ "tool": tool, "result": v })),
+            Err(e) => {
+                steps.push(json!({ "tool": tool, "error": e }));
+                ok = false;
+                break;
+            }
+        }
+    }
+    let mut result = json!({ "test": name, "ok": ok, "seconds": began.elapsed().as_secs(), "steps": steps });
+    if t["keep_open"] == true {
+        result["still_open"] = json!(true);
+    } else if let Err(e) = send(root, name, "close", &json!({ "discard_changes": true })) {
+        result["not_closed"] = json!(e);
+    }
+    result
+}
+
+fn call(name: &str, mut args: Value, by: &str) -> Result<Value, String> {
     let root = find_root().ok_or("the project folder was not found. Set RAILSHOT_ROOT to it")?;
-    let command = match name {
-        "start_engine" => return start(&root, &args),
+    match name {
+        "start_engine" => return start(&root, &args, by),
+        "run_tests" => return run_tests(&root, &args, by),
+        "list_tests" => return Ok(list(&root)),
+        _ => {}
+    }
+    let command = command(name, &args).ok_or(format!("unknown tool '{name}'"))?;
+    let test = which(&root, &args)?;
+    if let Some(a) = args.as_object_mut() {
+        a.remove("test");
+    }
+    let result = send(&root, &test, command, &args)?;
+    if command == "close"
+        && let Ok(mut o) = OWN.lock()
+        && o.as_ref() == Some(&test)
+    {
+        *o = None;
+    }
+    Ok(result)
+}
+
+/// What a tool is called in the engine.
+fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
+    Some(match name {
         "close_engine" => "close",
         "get_status" => "status",
         "get_scene" => "scene",
@@ -302,9 +515,23 @@ fn call(name: &str, args: Value) -> Result<Value, String> {
         "save_graphics_style" => "save_style",
         "set_quality" => "quality",
         "set_discord" => "discord",
-        other => return Err(format!("unknown tool '{other}'")),
-    };
-    send(&root, command, &args)
+        _ => return None,
+    })
+}
+
+/// Take the pictures out of an answer, so that they can be sent as pictures. Each leaves its number behind.
+fn pictures(v: &mut Value, found: &mut Vec<String>) {
+    match v {
+        Value::Object(o) => {
+            if let Some(Value::String(png)) = o.remove("png") {
+                found.push(png);
+                o.insert("picture".into(), json!(found.len()));
+            }
+            o.values_mut().for_each(|v| pictures(v, found));
+        }
+        Value::Array(a) => a.iter_mut().for_each(|v| pictures(v, found)),
+        _ => {}
+    }
 }
 
 struct Server;
@@ -320,19 +547,18 @@ impl ServerHandler for Server {
         Ok(ListToolsResult::with_all_items(tools()))
     }
 
-    async fn call_tool(&self, r: CallToolRequestParams, _: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
+    async fn call_tool(&self, r: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
         let args = Value::Object(r.arguments.unwrap_or_else(JsonObject::new));
         let name = r.name.to_string();
-        let result = tokio::task::spawn_blocking(move || call(&name, args)).await;
+        let by = context.peer.peer_info().map(|i| i.client_info.name.clone()).unwrap_or_default();
+        let result = tokio::task::spawn_blocking(move || call(&name, args, &by)).await;
         let answer = match result.unwrap_or_else(|e| Err(e.to_string())) {
             Ok(mut v) => {
-                let image = v.get_mut("png").map(Value::take);
-                if let (Some(Value::String(png)), Some(o)) = (image, v.as_object_mut()) {
-                    o.remove("png");
-                    CallToolResult::success(vec![ContentBlock::image(png, "image/png"), ContentBlock::text(v.to_string())])
-                } else {
-                    CallToolResult::success(vec![ContentBlock::text(v.to_string())])
-                }
+                let mut found = vec![];
+                pictures(&mut v, &mut found);
+                let mut all: Vec<_> = found.into_iter().map(|p| ContentBlock::image(p, "image/png")).collect();
+                all.push(ContentBlock::text(v.to_string()));
+                CallToolResult::success(all)
             }
             Err(e) => CallToolResult::error(vec![ContentBlock::text(e)]),
         };
@@ -356,10 +582,21 @@ mod tests {
         names.dedup();
         assert_eq!(names.len(), tools.len());
         for t in &tools {
+            let special = ["start_engine", "run_tests", "list_tests"].contains(&&*t.name);
+            assert!(special || super::command(&t.name, &serde_json::json!({})).is_some(), "{} leads nowhere", t.name);
             let known = t.input_schema["properties"].as_object().unwrap();
             for r in t.input_schema["required"].as_array().unwrap() {
                 assert!(known.contains_key(r.as_str().unwrap()), "{}", t.name);
             }
         }
+    }
+
+    #[test]
+    fn pictures_leave_their_number_behind() {
+        let mut v = serde_json::json!({ "tests": [{ "steps": [{ "result": { "png": "a", "width": 1 } }] }, { "steps": [{ "result": { "png": "b" } }] }] });
+        let mut found = vec![];
+        super::pictures(&mut v, &mut found);
+        assert_eq!((found.len(), &v["tests"][1]["steps"][0]["result"]["picture"]), (2, &serde_json::json!(2)));
+        assert!(!v.to_string().contains("png"));
     }
 }
