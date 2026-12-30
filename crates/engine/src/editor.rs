@@ -376,6 +376,15 @@ impl Editor {
                     actions.push(Action::Choose { folder: true });
                     ui.close();
                 }
+                if ui.button("New character").on_hover_text("Drawn by the engine from settings for face, hair, clothes and armour. Select it to change them").clicked() {
+                    let taken = doc.model_files();
+                    let name = (1..).map(|n| format!("character-{n}")).find(|n| !taken.contains(n)).unwrap_or_default();
+                    match doc.make_character(&name, &serde_json::Value::Null, None) {
+                        Ok(_) => self.add_model(doc, name, actions),
+                        Err(e) => actions.push(Action::Note(e)),
+                    }
+                    ui.close();
+                }
                 let models = doc.model_files();
                 if !models.is_empty() {
                     ui.separator();
@@ -1000,8 +1009,115 @@ fn inspector(ui: &mut egui::Ui, doc: &mut Doc) {
             }
         });
     }
+    if let Some(name) = &old.model {
+        character_settings(ui, doc, name);
+    }
     if o != old {
         doc.edit_live(o);
+    }
+}
+
+/// The settings of a character that the engine draws. It is drawn anew when the mouse button is let go.
+fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, name: &str) {
+    use crate::character::{Amount, Character, HairStyle, Scarf};
+    let Some(kept) = doc.library.find(name).and_then(|i| doc.library.models[i].1.drawing.as_ref()?.character.as_deref().cloned()) else { return };
+    let id = egui::Id::unique(("character", name));
+    let mut c: Character = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| kept.clone());
+    let color = |ui: &mut egui::Ui, label: &str, v: &mut Rgb| {
+        ui.label(label);
+        ui.color_edit_button_srgb(&mut v.0);
+        ui.end_row();
+    };
+    let number = |ui: &mut egui::Ui, label: &str, v: &mut f32| {
+        ui.label(label);
+        ui.add(egui::Slider::new(v, 0.0..=1.0).show_value(false));
+        ui.end_row();
+    };
+    let grid = |ui: &mut egui::Ui, title: &str, inside: &mut dyn FnMut(&mut egui::Ui)| {
+        egui::CollapsingHeader::new(title).default_open(title == "Face").show(ui, |ui| {
+            egui::Grid::new(title).num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| inside(ui));
+        });
+    };
+    ui.separator();
+    ui.label(format!("Character: {name}")).on_hover_text("These settings are kept in the characters folder at once, for every scene with this character");
+    grid(ui, "Face", &mut |ui| {
+        color(ui, "Skin", &mut c.skin);
+        number(ui, "Width", &mut c.face.width);
+        number(ui, "Chin", &mut c.face.chin);
+        number(ui, "Nose", &mut c.face.nose);
+        number(ui, "Mouth", &mut c.face.mouth);
+        ui.label("Height");
+        ui.add(egui::DragValue::new(&mut c.height).speed(0.01).range(0.3..=10.0).suffix(" m"));
+        ui.end_row();
+    });
+    grid(ui, "Eyes", &mut |ui| {
+        color(ui, "Colour", &mut c.eyes.color);
+        number(ui, "Size", &mut c.eyes.size);
+        number(ui, "Tilt", &mut c.eyes.tilt);
+        number(ui, "Open", &mut c.eyes.open);
+        number(ui, "Lashes", &mut c.eyes.lashes);
+    });
+    grid(ui, "Hair", &mut |ui| {
+        ui.label("Style");
+        ui.horizontal(|ui| {
+            for (style, label) in [(HairStyle::Long, "Long"), (HairStyle::Ponytail, "Ponytail"), (HairStyle::Short, "Short")] {
+                ui.selectable_value(&mut c.hair.style, style, label);
+            }
+        });
+        ui.end_row();
+        color(ui, "Colour", &mut c.hair.color);
+        number(ui, "Length", &mut c.hair.length);
+        number(ui, "Fringe", &mut c.hair.fringe);
+        ui.label("Pin");
+        ui.checkbox(&mut c.hair.pin, "");
+        ui.end_row();
+    });
+    grid(ui, "Clothes", &mut |ui| {
+        color(ui, "Dress", &mut c.outfit.main);
+        color(ui, "Leather, cape", &mut c.outfit.second);
+        color(ui, "Sash, stones", &mut c.outfit.accent);
+        color(ui, "Lining", &mut c.outfit.lining);
+        ui.label("Scarf");
+        ui.horizontal(|ui| {
+            let mut on = c.outfit.scarf != Scarf::On(false);
+            ui.checkbox(&mut on, "");
+            let mut v = if let Scarf::Color(v) = c.outfit.scarf { v } else { Rgb::hex(0xe0433f) };
+            if on {
+                ui.color_edit_button_srgb(&mut v.0);
+            }
+            c.outfit.scarf = if on { Scarf::Color(v) } else { Scarf::On(false) };
+        });
+        ui.end_row();
+        ui.label("Cape");
+        ui.checkbox(&mut c.outfit.cape, "");
+        ui.end_row();
+        ui.label("Torn");
+        let mut torn = c.outfit.torn >= 0.5;
+        if ui.checkbox(&mut torn, "").changed() {
+            c.outfit.torn = torn as u8 as f32;
+        }
+        ui.end_row();
+    });
+    grid(ui, "Armour", &mut |ui| {
+        ui.label("Amount");
+        ui.horizontal(|ui| {
+            for (amount, label) in [(Amount::None, "None"), (Amount::Light, "Light"), (Amount::Full, "Full")] {
+                ui.selectable_value(&mut c.armour.amount, amount, label);
+            }
+        });
+        ui.end_row();
+        color(ui, "Metal", &mut c.armour.metal);
+        color(ui, "Trims", &mut c.armour.accent);
+    });
+    if c == kept {
+        ui.data_mut(|d| d.remove::<Character>(id));
+    } else if ui.input(|i| i.pointer.any_down()) {
+        ui.data_mut(|d| d.insert_temp(id, c));
+    } else {
+        ui.data_mut(|d| d.remove::<Character>(id));
+        if let Err(e) = serde_json::to_value(&c).map_err(|e| e.to_string()).and_then(|v| doc.make_character(name, &v, None)) {
+            eprintln!("{e}");
+        }
     }
 }
 
@@ -1315,6 +1431,32 @@ mod tests {
         let far = (l.view.eye - o.pos()).length();
         assert!(t < far && t > far - 1.0);
         assert!(hit_box(&o, &l.ray(pos2(100.0, 100.0))).is_none());
+    }
+
+    #[test]
+    fn characters_are_changed_in_the_inspector() {
+        let mut d = Desk::new("character");
+        d.doc.make_character("hero", &serde_json::json!({ "hair": { "style": "short" } }), None).unwrap();
+        d.editor.add_model(&mut d.doc, "hero".into(), &mut vec![]);
+        let file = d.doc.root.join("characters/hero.json");
+        let before = std::fs::read_to_string(&file).unwrap();
+        d.frame(vec![]);
+        d.frame(vec![]);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), before, "looking at it changes nothing");
+        // As a slider leaves it when the mouse button is let go.
+        let mut c = crate::character::read(&file).unwrap();
+        c.face.chin = 0.9;
+        d.ctx.data_mut(|m| m.insert_temp(egui::Id::unique(("character", "hero")), c.clone()));
+        d.frame(vec![]);
+        assert_eq!(crate::character::read(&file).unwrap(), c);
+        // Settings that are not given stay, and other models are never replaced.
+        d.doc.make_character("hero", &serde_json::json!({ "height": 1.5 }), None).unwrap();
+        assert_eq!(crate::character::read(&file).unwrap(), crate::character::Character { height: 1.5, ..c });
+        d.doc.make_character("twin", &serde_json::Value::Null, Some("hero")).unwrap();
+        assert_eq!(d.doc.character_files(), ["hero", "twin"]);
+        std::fs::create_dir_all(d.doc.root.join("models")).unwrap();
+        std::fs::write(d.doc.root.join("models/crate.json"), "{}").unwrap();
+        assert!(d.doc.make_character("crate", &serde_json::Value::Null, None).is_err());
     }
 
     #[test]

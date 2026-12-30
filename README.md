@@ -53,6 +53,13 @@ Try it with `--scene summer-road` and `--scene summer-road-dusk`. All of its art
 
 ![The same road at dusk, lit by paper lanterns](docs/anime/summer-road-dusk.jpg)
 
+**Make your own characters from a few settings.** Choose the face, eyes, hair, clothes and armour in the editor (Add, New character), or let an AI tool do it.
+The engine draws the character by itself, with bones and animations, and shows every change at once. No art, models or downloads are needed.
+
+![Four characters side by side: a pale warden, a knight in dark armour, a mage in blue and a scout in green](docs/anime/characters.jpg)
+
+![The editor with the settings of a character beside it](docs/anime/character-editor.jpg)
+
 The levels `fallen-keep` and `fallen-keep-red` show a dark fantasy world made the same way: ruins, dry grass, mist and a citadel on the horizon.
 
 ![A warden with long pale hair runs past ruins and golden trees, with a dark citadel behind them](docs/anime/fallen-keep.jpg)

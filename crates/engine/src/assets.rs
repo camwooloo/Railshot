@@ -504,6 +504,12 @@ impl Library {
             self.models.push((name.into(), crate::drawing::open(&folder.join(name))?));
             return Ok(true);
         }
+        let person = folder.with_file_name("characters").join(format!("{name}.json"));
+        if person.is_file() {
+            let model = crate::character::read(&person)?.model()?;
+            self.models.push((name.into(), model));
+            return Ok(true);
+        }
         let path = ["json", "stl"]
             .map(|e| folder.join(format!("{name}.{e}")))
             .into_iter()

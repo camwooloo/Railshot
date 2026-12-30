@@ -196,12 +196,14 @@ pub struct Drawing {
     /// Has bones, so it is a figure that always faces the camera.
     pub figure: bool,
     pub about: String,
+    /// The settings it was made from, if it is one of the engine's own characters.
+    pub character: Option<Box<crate::character::Character>>,
 }
 
 /// The same numbers every time, so that hair looks the same whenever it is made.
-struct Chance(u32);
+pub(crate) struct Chance(pub u32);
 impl Chance {
-    fn next(&mut self, low: f32, high: f32) -> f32 {
+    pub fn next(&mut self, low: f32, high: f32) -> f32 {
         self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         low + (high - low) * ((self.0 >> 8) as f32 / (1u32 << 24) as f32)
     }
@@ -600,6 +602,23 @@ pub fn open(folder: &Path) -> Result<Model, String> {
 fn read(folder: &Path) -> Result<Model, String> {
     let text = std::fs::read_to_string(folder.join(FILE)).map_err(|e| e.to_string())?;
     let file: File = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let art = file.art.as_ref().map(|f| std::fs::read(inside(folder, f)?).map_err(|e| format!("{f}: {e}"))).transpose()?;
+    build(folder, file, art.as_deref())
+}
+
+/// A drawing made by the engine itself, with its SVG art.
+pub fn made(file: serde_json::Value, art: &[u8]) -> Result<Model, String> {
+    build(Path::new(""), serde_json::from_value(file).map_err(|e| e.to_string())?, Some(art))
+}
+
+fn inside(folder: &Path, f: &str) -> Result<std::path::PathBuf, String> {
+    let (stem, end) = f.rsplit_once('.').ok_or_else(|| format!("'{f}' is not the name of a file"))?;
+    plain_name(stem)?;
+    plain_name(end)?;
+    Ok(folder.join(f))
+}
+
+fn build(folder: &Path, file: File, art: Option<&[u8]>) -> Result<Model, String> {
     let numbers = [file.height, file.top, file.feet[0], file.feet[1], file.sharpness];
     let tall = file.feet[1] - file.top;
     if numbers.iter().any(|v| !v.is_finite()) || !(0.01..=5000.0).contains(&file.height) || tall < 1.0 || !(0.01..=20.0).contains(&file.sharpness) {
@@ -614,28 +633,17 @@ fn read(folder: &Path) -> Result<Model, String> {
     if names.len() < file.bones.len() || file.bones.len() > 250 {
         return Err("two bones have the same name, or there are more than 250".into());
     }
-    let inside = |f: &str| -> Result<std::path::PathBuf, String> {
-        let (stem, end) = f.rsplit_once('.').ok_or_else(|| format!("'{f}' is not the name of a file"))?;
-        plain_name(stem)?;
-        plain_name(end)?;
-        Ok(folder.join(f))
-    };
-    let tree = match &file.art {
-        Some(f) => {
-            let bytes = std::fs::read(inside(f)?).map_err(|e| format!("{f}: {e}"))?;
-            Some(usvg::Tree::from_data_nested(&bytes, &usvg::Options::default(), &usvg::Resolvers::default()).map_err(|e| format!("{f}: {e}"))?)
-        }
-        None => None,
-    };
+    let read = |a| usvg::Tree::from_data_nested(a, &usvg::Options::default(), &usvg::Resolvers::default());
+    let tree = art.map(read).transpose().map_err(|e| format!("{}: {e}", file.art.as_deref().unwrap_or("its art")))?;
     // Drawing the parts takes the longest, so they are all drawn at once.
     let drawn: Vec<Option<(RgbaImage, Vec2, Vec2, RgbaImage)>> = std::thread::scope(|t| {
         let all: Vec<_> = file.parts.iter().map(|part| {
-            let (tree, file, inside) = (&tree, &file, &inside);
+            let (tree, file) = (&tree, &file);
             t.spawn(move || -> Result<_, String> {
                 let much = part.relief.unwrap_or(if part.light > 0.0 || part.lid.is_some() { 0.0 } else { 1.0 }).clamp(0.0, 4.0);
                 let Some(p) = &part.picture else { return Ok(None) };
                 if [".png", ".webp", ".jpg", ".jpeg"].iter().any(|e| p.to_lowercase().ends_with(e)) {
-                    let mut image = crate::surface::open_picture(&inside(p)?)?;
+                    let mut image = crate::surface::open_picture(&inside(folder, p)?)?;
                     covered(&mut image, false);
                     let size = Vec2::new(image.width() as f32, image.height() as f32) * part.scale.unwrap_or(1.0);
                     let lean = relief(&image, much);
@@ -719,7 +727,7 @@ fn read(folder: &Path) -> Result<Model, String> {
     };
     let colors = file.colors.values().map(|c| c.map(|c| c.linear().extend(1.0))).collect();
     let about = if file.source.is_empty() { file.about.clone() } else { format!("{} ({})", file.about, file.source) };
-    let drawing = Drawing { corners: m.corners, indices: m.indices, relief: crate::render::halve(&leans.image), shadow: file.shadow, sheet: sheet.image, colors, figure, about };
+    let drawing = Drawing { corners: m.corners, indices: m.indices, relief: crate::render::halve(&leans.image), shadow: file.shadow, sheet: sheet.image, colors, figure, about, character: None };
     Ok(Model { mesh, size, parts: vec![], surfaces: vec![], centre: Vec3::ZERO, lamps: vec![], rig, drawing: Some(Arc::new(drawing)) })
 }
 

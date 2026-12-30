@@ -26,8 +26,8 @@ The dark fantasy level, `scenes/fallen-keep.json`, comes from these:
 node tree.mjs 12 1100 1200 pics/gold1.png tree gold && node tree.mjs 19 1000 1100 pics/gold2.png tree gold
 node ruins.mjs                                       # walls, gate, tower, column, floor, steps and cliffs
 node keep.mjs ../../models                           # puts them into models, with the citadel, clouds, straw, fire and banner
-FACE=calm node warden.mjs ../../models/warden        # the warden
-                                                        # visage.mjs draws her face from a few settings, details.mjs her folds, borders, chains and hands
+FACE=calm node wardrobe.mjs ../../crates/engine/src/character   # clothes, armour and bones of the built-in characters
+                                                        # their faces and hair are drawn by the engine (character.rs). details.mjs has folds, borders, chains and hands
 node keepscene.mjs && node keepscene.mjs red         # keep.json and keep-red.json, for change_scene
 ```
 

@@ -43,6 +43,7 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
 | `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
+| `character.rs`, `character/` | Draws characters from the settings in `characters/`: face, eyes and hair in code, clothes and armour from the wardrobe |
 | `drawing.rs`, `drawn.rs`, `shaders/drawn.wgsl` | Drawn models: flat pictures in layers with bones, strands of hair, wind and light |
 | `figures.rs`, `shaders/pose.wgsl` | Bends characters on the graphics card, only when their pose changes |
 | `app.rs` | Window, input, benchmark, answers to AI tools |
@@ -70,12 +71,20 @@ same bone names, one file or a whole folder. Animations whose names contain idle
 Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.
 Characters look towards +Z in their files. Changing faces (morph targets) are not supported yet.
 
+## Drawn characters from settings
+
+`make_character` makes an anime character from a few settings for face, eyes, hair, outfit and armour, without any art files. The engine draws it
+with bones and animations. It is one small file in `characters`, and is used like any model by its name. In the editor: Add, New character,
+then change it in the panel on the right. Prefer this to drawing a figure by hand. Examples: `warden`, `night-rider`, `sky-mage`, `forest-scout`.
+The code is `character.rs`. Clothes and armour come from `crates/engine/src/character/wardrobe.svgz`, which `tools/drawn-art/wardrobe.mjs` makes:
+never edit that file by hand. A new piece of clothing goes into the script, and gets a line in `Character::model`.
+
 ## Drawn models, for 2D games
 
 A drawn model is a folder in `models` with a `drawing.json` and its art: an `art.svg` whose groups are the parts, or PNG, WebP and
 JPEG pictures. It is used like any other model: placed, moved, animated, scripted, or worn by the player as `body`.
 `summer-road` is a whole level made of them, `models/traveller` a figure. Start from those files.
-`fallen-keep` and `fallen-keep-red` are a dark fantasy level by day and under a red sky, with the figure `models/warden`.
+`fallen-keep` and `fallen-keep-red` are a dark fantasy level by day and under a red sky, with the character `warden`.
 
 - Units are those of the art, with Y down. `height` is the metres from `top` down to `feet`, the point that stands on the ground.
 - `parts` go from the back to the front. Each has a `picture` (a group's id or a file) or `hair`, and hangs on a `bone`.

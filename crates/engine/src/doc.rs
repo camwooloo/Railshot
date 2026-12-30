@@ -147,8 +147,13 @@ impl Doc {
         let mut names = self.names("models", &["json", "stl"]);
         names.extend(self.folders("models", "model.bin"));
         names.extend(self.folders("models", crate::drawing::FILE));
+        names.extend(self.character_files());
         names.sort();
         names
+    }
+    /// Characters that the engine draws from settings.
+    pub fn character_files(&self) -> Vec<String> {
+        self.names("characters", &["json"])
     }
     /// Materials made from pictures.
     pub fn material_files(&self) -> Vec<String> {
@@ -282,6 +287,35 @@ impl Doc {
         Ok(about)
     }
 
+    /// Make a character, or change some settings of one. Scenes with it show the change at once.
+    pub fn make_character(&mut self, name: &str, settings: &Value, start_from: Option<&str>) -> Result<Value, String> {
+        plain_name(name)?;
+        let folder = self.root.join("characters");
+        let file = |n: &str| folder.join(format!("{n}.json"));
+        let old = file(name).is_file();
+        if !old && self.model_files().iter().any(|m| m == name) {
+            return Err(format!("there is a model called '{name}' already. Choose another name"));
+        }
+        let from = match start_from {
+            Some(other) => crate::character::read(&folder.join(format!("{}.json", plain_name(other)?)))?,
+            None if old => crate::character::read(&file(name))?,
+            None => Default::default(),
+        };
+        let made = crate::character::change(&from, settings)?;
+        let model = made.model()?;
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let text = serde_json::to_string_pretty(&made).map_err(|e| e.to_string())? + "\n";
+        std::fs::write(file(name), text).map_err(|e| format!("the character could not be saved: {e}"))?;
+        let library = Rc::make_mut(&mut self.library);
+        match library.find(name) {
+            Some(i) => library.models[i].1 = model,
+            None => library.models.push((name.into(), model)),
+        }
+        self.assets_revision += 1;
+        self.revision += 1;
+        Ok(self.model_info(name, false))
+    }
+
     /// Give a model the animations of other files. A folder stands for all files in it.
     pub fn import_animations(&mut self, model: &str, source: &Path, call: Option<&str>) -> Result<Value, String> {
         self.library_has(model)?;
@@ -364,6 +398,9 @@ impl Doc {
         if let Some(d) = &m.drawing {
             v["drawing"] = json!(if d.about.is_empty() { "flat pictures in layers" } else { &d.about });
             v["triangles"] = json!(d.indices.len() / 3);
+            if let Some(c) = &d.character {
+                v["character"] = json!(c);
+            }
         }
         if let Some(r) = &m.rig {
             v["bones"] = json!(r.bones.len());

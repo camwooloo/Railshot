@@ -1,9 +1,14 @@
 // Fine work for figures: cloth that falls in folds, embroidered borders, hands, chains and engraving.
 import {H,brush} from './face.mjs';import {luck,noise,ramp,hex,mix,ss,clamp} from './paint.mjs';
 const {P,f}=H;let n=0;
-const css=c=>'#'+c.map(v=>Math.round(clamp(v)*255).toString(16).padStart(2,'0')).join('');
+const lum=c=>.3*c[0]+.59*c[1]+.11*c[2];
+const css=c=>c.role?'@'+c.role+String(Math.min(999,Math.round(1000*(lum(c)<=c.base?lum(c)/c.base*.7:.7+.3*(lum(c)-c.base)/(1-c.base))))).padStart(3,'0'):'#'+c.map(v=>Math.round(clamp(v)*255).toString(16).padStart(2,'0')).join('');
 export const tones=list=>list.map((c,i)=>[i/(list.length-1),hex(c)]);
-export const WHITE=tones(['#43344f','#80698a','#bca6ae','#ecdfd6','#fffaf2']),RED=tones(['#160a18','#361222','#5c1e2c','#81303a','#b0605a']),NIGHT=tones(['#0c0815','#1f172e','#38294c','#58456e','#9480aa']),FLAME=tones(['#42121e','#84291b','#c25420','#ee9440','#ffd690']);
+
+// colours that belong to a role of the wardrobe, led by the tone that is the chosen colour itself
+const given=(role,at,list)=>Object.assign(tones(list),{role,base:lum(hex(list[at]))});
+export const WHITE=given('m',3,['#43344f','#80698a','#bca6ae','#ecdfd6','#fffaf2']),RED=given('l',3,['#160a18','#361222','#5c1e2c','#81303a','#b0605a']),NIGHT=given('s',3,['#0c0815','#1f172e','#38294c','#58456e','#9480aa']),FLAME=given('a',3,['#42121e','#84291b','#c25420','#ee9440','#ffd690']);
+const of=(colors,t)=>Object.assign(ramp(colors,t),{role:colors.role,base:colors.base});
 const fold=[[0,.0],[.07,.05],[.17,.3],[.34,.56],[.52,.86],[.7,1],[.83,.74],[.93,.5],[1,.4]];
 const prof=s=>{for(let i=1;i<fold.length;i++)if(s<=fold[i][0]){const[a,p]=fold[i-1],[b,q]=fold[i];return mix(p,q,(s-a)/(b-a))}return .4};
 const line=(p,t)=>{const k=clamp(t)*(p.length-1),i=Math.min(Math.floor(k),p.length-2),u=k-i;return[mix(p[i][0],p[i+1][0],u),mix(p[i][1],p[i+1][1],u)]};
@@ -22,7 +27,7 @@ export function drape({L,R,folds=9,colors,sag=30,wave=18,tears=6,deep=90,seed=3,
  let defs='',s='';
  for(let i=0;i<N;i++){const u=(i+.5)/N,y0=at(u,0)[1],y1=at(u,1)[1]+12;let stops='';
   for(let j=0;j<=11;j++){const v=j/11,[k,q]=where(u,v);let t=mix(.74,prof(q)*B[k].gain,.92*ss(B[k].from-.1,B[k].from+.25,v))+(noise(u*75,v*3,seed+3)-.5)*.2+(noise(u*22,v*1.6,seed+9)-.5)*.24-(1-ss(0,.2,v))*shadow;
-   const z=clamp(t,0,.999)*4,g=Math.floor(z);t=mix((g+ss(.28,.72,z-g))/4,t,.3);stops+=`<stop offset="${f(v)}" stop-color="${css(ramp(colors,t))}"/>`}
+   const z=clamp(t,0,.999)*4,g=Math.floor(z);t=mix((g+ss(.28,.72,z-g))/4,t,.3);stops+=`<stop offset="${f(v)}" stop-color="${css(of(colors,t))}"/>`}
   defs+=`<linearGradient id="${id}g${i}" gradientUnits="userSpaceOnUse" x1="0" y1="${f(y0)}" x2="0" y2="${f(y1)}">${stops}</linearGradient>`;
   const pts=[];for(let j=0;j<=10;j++)pts.push(at(i/N-.0006,j/10,j==10?14:0));for(let j=10;j>=0;j--)pts.push(at((i+1)/N+.0016,j/10,j==10?14:0));
   s+=`<path d="M${pts.map(p=>f(p[0])+' '+f(p[1])).join('L')}Z" fill="url(#${id}g${i})"/>`}
@@ -31,11 +36,11 @@ export function drape({L,R,folds=9,colors,sag=30,wave=18,tears=6,deep=90,seed=3,
  const near=(u,up)=>{const p=at(u,1),q=at(u,.86),l=Math.hypot(q[0]-p[0],q[1]-p[1]);return[p[0]+(q[0]-p[0])/l*up,p[1]+(q[1]-p[1])/l*up]};
  if(border)s+=border(near,r);
  for(let k=0;k<folds;k++){const mid=q=>v=>mix(edge(k,v),edge(k+1,v),q);
-  if(border){const a=[],c=[];for(let j=0;j<=8;j++){const v=.55+j*.056;a.push(at(edge(k,v),v,2));c.unshift(at(mix(edge(k,v),edge(k+1,v),.2),v,2))}s+=P('M'+[...a,...c].map(p=>p.map(f).join(' ')).join('L')+'Z',css(ramp(colors,.02)),'opacity=".5"')}
-  for(let i=0;i<3;i++){const a=r(0,.5);s+=run(mid(r(.22,.95)),a,a+r(.2,.5),r(.6,1.3),css(ramp(colors,r()<.6?.12:1)),`opacity="${f(r(.35,.75))}"`)}
-  s+=run(mid(.68),r(.05,.3),r(.7,1),2.2,css(ramp(colors,1)),'opacity=".7"');
+  if(border){const a=[],c=[];for(let j=0;j<=8;j++){const v=.55+j*.056;a.push(at(edge(k,v),v,2));c.unshift(at(mix(edge(k,v),edge(k+1,v),.2),v,2))}s+=P('M'+[...a,...c].map(p=>p.map(f).join(' ')).join('L')+'Z',css(of(colors,.02)),'opacity=".5"')}
+  for(let i=0;i<3;i++){const a=r(0,.5);s+=run(mid(r(.22,.95)),a,a+r(.2,.5),r(.6,1.3),css(of(colors,r()<.6?.12:1)),`opacity="${f(r(.35,.75))}"`)}
+  s+=run(mid(.68),r(.05,.3),r(.7,1),2.2,css(of(colors,1)),'opacity=".7"');
   if(k)s+=run(v=>edge(k,v),Math.max(B[k].from,r(.0,.16)),r()<.75?1.03:r(.6,.85),width*1.25,ink)}
- let loose='';for(let i=0;i<fray;i++){const u=r(.01,.99),p=at(u,1,torn(u)-2),l=r(4,20),x=r(-6,6);loose+=`<path d="M${f(p[0])} ${f(p[1])}q${f(x)} ${f(l*.5)} ${f(x*.4)} ${f(l)}" stroke="${css(ramp(colors,r(.15,.8)))}" stroke-width="${f(r(.7,1.5))}" fill="none"/>`}
+ let loose='';for(let i=0;i<fray;i++){const u=r(.01,.99),p=at(u,1,torn(u)-2),l=r(4,20),x=r(-6,6);loose+=`<path d="M${f(p[0])} ${f(p[1])}q${f(x)} ${f(l*.5)} ${f(x*.4)} ${f(l)}" stroke="${css(of(colors,r(.15,.8)))}" stroke-width="${f(r(.7,1.5))}" fill="none"/>`}
  return`<defs>${defs}<clipPath id="${id}"><path d="${out}"/></clipPath></defs>${loose}<g clip-path="url(#${id})">${s}</g><path d="${out}" fill="none" stroke="${ink}" stroke-width="${width}" stroke-linejoin="round"/>`}
 // Embroidery: lines, scrolls in pairs and small stones, all following the cloth
 export const scrolls=({count=8,high=52,from=14,c='#c8923f',hi='#ffe0a0',lo='#5a3024'}={})=>at=>{let s='';const thread=(q,w)=>brush(q.map(([u,h],i)=>[...at(u,h-1.4),w*1.5*(i&&i<q.length-1?1:.3)]),lo,'opacity=".8"')+brush(q.map(([u,h],i)=>[...at(u,h),w*(i&&i<q.length-1?1:.3)]),c)+brush(q.map(([u,h],i)=>[...at(u,h+w*.25),w*.3*(i&&i<q.length-1?1:0)]),hi);

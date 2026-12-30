@@ -3,6 +3,7 @@
 mod app;
 mod assets;
 mod audio;
+mod character;
 mod discord;
 mod dlss;
 mod doc;
