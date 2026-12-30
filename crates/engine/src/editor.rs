@@ -1130,6 +1130,13 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
         ui.label("Cape");
         ui.checkbox(&mut c.outfit.cape, "");
         ui.end_row();
+        ui.label("Crown");
+        ui.horizontal(|ui| {
+            for (s, name) in [(character::Crown::None, "None"), (character::Crown::Crown, "Crown"), (character::Crown::Mask, "Mask")] {
+                ui.selectable_value(&mut c.outfit.crown, s, name);
+            }
+        });
+        ui.end_row();
         share(ui, "Torn", &mut c.outfit.torn);
     });
     group(ui, "Armour", true, &mut |ui| {

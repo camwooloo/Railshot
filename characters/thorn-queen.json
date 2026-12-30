@@ -1,0 +1,32 @@
+{
+  "about": "Ruler of the crimson hall, with a mask of thorns and shards of light",
+  "armour": {
+    "accent": "#a07c5a",
+    "metal": "#2e2834"
+  },
+  "eyes": {
+    "color": "#e0304a",
+    "lashes": 0.8,
+    "open": 0.35,
+    "tilt": 0.7
+  },
+  "face": {
+    "chin": 0.85,
+    "width": 0.35
+  },
+  "hair": {
+    "color": "#dcd6e2",
+    "length": 0.8,
+    "tips": "#e8b8c8"
+  },
+  "height": 1.74,
+  "outfit": {
+    "accent": "#a07c5a",
+    "crown": "mask",
+    "lining": "#8a1c3a",
+    "main": "#241e2a",
+    "scarf": false,
+    "second": "#4a3a52",
+    "torn": 0.9
+  }
+}
