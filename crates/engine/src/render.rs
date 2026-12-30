@@ -780,6 +780,8 @@ pub struct Renderer {
     room: (Vec3, Vec3),
     spawn: Vec3,
     lights: Vec<LightItem>,
+    /// The lamps as they were when the bounced light was last worked out.
+    bounced_from: Vec<LightItem>,
     all_lights: Vec<LightItem>,
     /// Where the camera was when the lamps were picked.
     lights_from: Vec3,
@@ -1046,6 +1048,25 @@ pub fn buffer_entry(binding: u32, vis: wgpu::ShaderStages, ty: wgpu::BufferBindi
         ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset: false, min_binding_size: None },
         count: None,
     }
+}
+
+/// Has nothing changed about the lamps that cast shadows?
+fn only_plain_lamps_changed(old: &[LightItem], new: &[LightItem]) -> bool {
+    old.len() == new.len() && old.iter().zip(new).all(|(a, b)| a == b || !a.shadows && !b.shadows)
+}
+
+/// Is the light of the lamps so different that it's worth working out how it bounces again?
+/// Lamps that only bob or flicker a little are not.
+fn lit_differently(old: &[LightItem], new: &[LightItem]) -> bool {
+    old.len() != new.len()
+        || old.iter().zip(new).any(|(a, b)| {
+            a.kind != b.kind
+                || a.pos.distance(b.pos) > 0.4
+                || a.dir.dot(b.dir) < 0.97
+                || (a.angle - b.angle).abs() > 5.0
+                || (a.range - b.range).abs() > a.range * 0.2
+                || (a.color - b.color).abs().max_element() > a.color.max_element() * 0.25
+        })
 }
 
 /// Which lamps reach each cell of the space around them, one bit for each lamp. Returns the lowest corner and the size of a cell too.
@@ -1424,7 +1445,7 @@ impl Renderer {
             scene_shader, scene_layout, scenes: vec![], capture, particle_pipelines, shadow_pipelines, pre_pipelines, effects,
             bright_pipeline, down_pipeline, up_pipeline, focus_pipeline, paint_pipeline, final_pipeline,
             look: Environment::default(), needs, bounds: (Vec3::NEG_ONE, Vec3::ONE), room: (Vec3::NEG_ONE, Vec3::ONE), spawn: Vec3::ZERO,
-            lights: vec![], all_lights: vec![], lights_from: Vec3::ZERO, shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
+            lights: vec![], bounced_from: vec![], all_lights: vec![], lights_from: Vec3::ZERO, shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
             gpu_times: GpuTimes::default(), frame: 0, ui, triangles: 0, draw_calls: 0, shadow_redraws: 0, pictures_wanted: false,
         })
     }
@@ -2110,11 +2131,38 @@ impl Renderer {
             best.sort_unstable();
         }
         let lights: Vec<LightItem> = best.into_iter().map(|i| self.all_lights[i].clone()).collect();
-        if self.lights != lights {
-            self.lights = lights;
+        if self.lights == lights {
+            return;
+        }
+        let shadows_stay = only_plain_lamps_changed(&self.lights, &lights);
+        self.lights = lights;
+        if shadows_stay {
+            self.place_lamps();
+        } else {
             self.place_shadows();
+        }
+        if !shadows_stay || lit_differently(&self.bounced_from, &self.lights) {
+            self.bounced_from = self.lights.clone();
             self.surround.touch();
         }
+    }
+
+    /// Lamps without shadows have moved or changed. All shadow maps can stay as they are.
+    fn place_lamps(&mut self) {
+        for (i, l) in self.lights.iter().enumerate().filter(|(_, l)| !l.shadows) {
+            self.data.lights[i].pos_range = l.pos.extend(l.range).to_array();
+            self.data.lights[i].color_kind = l.color.extend((l.kind == LightKind::Spot) as u32 as f32).to_array();
+            self.data.lights[i].dir_cos = l.dir.extend((l.angle.to_radians() * 0.5).cos()).to_array();
+            self.data.lights[i].extra[0] = (l.angle.to_radians() * 0.5 * 0.55).cos();
+        }
+        self.sort_lamps();
+    }
+
+    fn sort_lamps(&mut self) {
+        let (low, size, cells) = lamps_by_place(&self.lights);
+        self.data.near_min = low.extend(0.0).to_array();
+        self.data.near_size = size.extend(0.0).to_array();
+        self.queue.write_buffer(&self.near_lights, 0, bytemuck::cast_slice(&cells));
     }
 
     /// Share out the shadow maps: the sun first, then the lamps in the order of the scene.
@@ -2158,10 +2206,7 @@ impl Renderer {
             }
         }
         self.data.misc[1] = self.lights.len() as f32;
-        let (low, size, cells) = lamps_by_place(&self.lights);
-        self.data.near_min = low.extend(0.0).to_array();
-        self.data.near_size = size.extend(0.0).to_array();
-        self.queue.write_buffer(&self.near_lights, 0, bytemuck::cast_slice(&cells));
+        self.sort_lamps();
         self.data.misc[3] = self.options.quality.shadow_size() as f32;
         if self.shadow_layers.len() < self.shadows.len() || self.shadow_layers.is_empty() {
             self.connect(self.shadows.len());
@@ -3110,6 +3155,19 @@ mod tests {
     }
 
     /// Something in the middle of the sharp map of the sun leaves the others alone, near its edge it doesn't.
+    #[test]
+    fn a_bobbing_lamp_leaves_the_shadows_and_the_bounced_light_alone() {
+        let lamp = LightItem { kind: LightKind::Point, pos: Vec3::Y, dir: Vec3::NEG_Y, color: Vec3::ONE, range: 5.0, angle: 60.0, shadows: false };
+        let fire = LightItem { shadows: true, ..lamp.clone() };
+        let up = |l: &LightItem, by: f32| LightItem { pos: l.pos + Vec3::Y * by, ..l.clone() };
+        let old = [fire.clone(), lamp.clone()];
+        let bobbed = [fire.clone(), up(&lamp, 0.1)];
+        assert!(only_plain_lamps_changed(&old, &bobbed) && !lit_differently(&old, &bobbed));
+        assert!(lit_differently(&old, &[fire.clone(), up(&lamp, 1.0)]));
+        assert!(!only_plain_lamps_changed(&old, &[up(&fire, 0.1), lamp.clone()]));
+        assert!(!only_plain_lamps_changed(&old, &old[..1]) && lit_differently(&old, &old[..1]));
+    }
+
     #[test]
     fn a_sharper_shadow_map_holds_what_is_inside() {
         let proj = glam::camera::rh::proj::directx::orthographic(-10.0, 10.0, -10.0, 10.0, -50.0, 50.0);
