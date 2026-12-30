@@ -3,7 +3,9 @@
 
 use super::brush::{Canvas, cloud, curve, hex, luck, smooth, through};
 use super::*;
+use glam::Mat3;
 use std::collections::HashMap;
+use crate::character::{Character, towards};
 use crate::import::{Piece, build};
 use crate::rig::{Ball, Bone, Clip, Place, RATE, Raw, Share, Spring};
 use crate::surface::{Info, Recipe, Surface, Toon, ToonKind};
@@ -35,8 +37,12 @@ pub struct Look {
     pub face: [f32; 4],
     /// Size, tilt, how open, and lashes.
     pub eye: [f32; 4],
-    /// A cowl and half cape in the colour of the scarf.
+    /// Wound around the neck.
+    pub cowl: bool,
+    /// Half a cape in the colour of the scarf.
     pub cape: bool,
+    /// Three feathers and a stone in her hair.
+    pub pin: bool,
     pub torn: f32,
     /// 0 none, 1 one arm and the shins, 2 both arms.
     pub armour: u8,
@@ -47,7 +53,7 @@ pub struct Look {
 
 pub const PLAIN: Look = Look {
     hair: 0xc4c2d0, tips: 0xe0703c, style: 0, skin: 0xfbe2d4, eyes: [0x6e2408, 0xe07a1e, 0xffd27a], lash: 0x2a1c22, coat: 0x34323e, hem: 0xded5c8, trim: 0xb98d50, lining: 0x4a1a22, scarf: 0xa3262c, legs: 0x2c2a34, boots: 0x3a2c2a,
-    lines: None, length: 0.5, fringe: 0.5, face: [0.5; 4], eye: [0.5; 4], cape: true, torn: 0.5, armour: 1, metal: 0x686672, inlay: 0xb98d50, height: 1.75,
+    lines: None, length: 0.5, fringe: 0.5, face: [0.5; 4], eye: [0.5; 4], cowl: true, cape: true, pin: false, torn: 0.5, armour: 1, metal: 0x686672, inlay: 0xb98d50, height: 1.75,
 };
 const LOOKS: [Look; 4] = [
     Look { hair: 0xc4c2d0, tips: 0xe0703c, style: 0, skin: 0xfbe2d4, eyes: [0x6e2408, 0xe07a1e, 0xffd27a], lash: 0x2a1c22, coat: 0x34323e, hem: 0xded5c8, trim: 0xb98d50, inlay: 0xb98d50, lining: 0x4a1a22, scarf: 0xa3262c, legs: 0x2c2a34, boots: 0x3a2c2a, ..PLAIN },
@@ -246,6 +252,40 @@ struct Ring {
 }
 fn ring_at(at: Vec3, x: f32, z: f32, who: &[(u16, f32)]) -> Ring {
     Ring { at, size: vec2(x, z), who: who.to_vec() }
+}
+
+/// A character from the settings that people and AI tools choose.
+pub fn character(c: &Character) -> Result<Model, String> {
+    let number = |c: Rgb| u32::from_be_bytes([0, c.0[0], c.0[1], c.0[2]]);
+    let (eye, main) = (c.eyes.color, c.outfit.main);
+    make(&Look {
+        hair: number(c.hair.color),
+        tips: number(c.hair.tips.unwrap_or(towards(c.hair.color, [255.0; 3], 0.12))),
+        lines: c.hair.lines.map(number),
+        style: c.hair.style as u8,
+        length: c.hair.length,
+        fringe: c.hair.fringe,
+        pin: c.hair.pin,
+        skin: number(c.skin),
+        eyes: [number(towards(eye, [20.0, 0.0, 10.0], 0.62)), number(eye), number(towards(eye, [255.0, 250.0, 215.0], 0.55))],
+        face: [c.face.width, c.face.chin, c.face.nose, c.face.mouth],
+        eye: [c.eyes.size, c.eyes.tilt, c.eyes.open, c.eyes.lashes],
+        coat: number(main),
+        hem: number(c.outfit.second),
+        trim: number(c.outfit.accent),
+        lining: number(c.lining()),
+        // Without a scarf, this colour is still that of the cape and the lower skirt.
+        scarf: number(c.scarf().unwrap_or(c.lining())),
+        cowl: c.scarf().is_some(),
+        cape: c.outfit.cape,
+        torn: c.outfit.torn,
+        legs: number(towards(main, [0.0; 3], 0.16)),
+        armour: c.armour.amount as u8,
+        metal: number(c.armour.metal),
+        inlay: number(c.trims()),
+        height: c.height,
+        ..PLAIN
+    })
 }
 
 fn heroine(m: &mut Maker) {
@@ -813,8 +853,9 @@ fn clothes(d: &mut Doll, look: &Look) {
             d.cord(GOLD, &square(vec3(s * (x0 + 0.012), y, z + dz * 1.05 + 0.0005), 0.0085, 0.0095), 0.0016, move |_| vec![(shin, 1.0)]);
         }
     }
-    if look.cape {
-        scarf(d, look, [chest, neck, head]);
+    scarf(d, look, [chest, neck, head]);
+    if look.pin {
+        pin(d, head);
     }
     for s in [SKIN, LEGS, LINING] {
         mend(&mut d.pieces[s]);
@@ -941,9 +982,26 @@ fn make_hand(d: &mut Doll, s: f32, [lower, hand, fingers]: [u16; 3]) {
     d.limb(SKIN, &rings, 10, back, |_, _| 0.0);
 }
 
-/// A cowl around the neck and a torn half cape that hangs from her left shoulder.
+/// Three feathers of gold that lie back over the hair from a stone above her left ear.
+fn pin(d: &mut Doll, head: u16) {
+    let at = scalp(66.0, 24.0, 0.022);
+    let out = (at - SKULL).normalize();
+    let back = (vec3(-0.25, 0.30, -1.0) - out * out.dot(vec3(-0.25, 0.30, -1.0))).normalize();
+    for (k, long) in [(-1.0f32, 0.030), (0.0, 0.040), (1.0, 0.032)] {
+        let way = Quat::from_axis_angle(out, k * 0.42) * back;
+        let turn = Quat::from_mat3(&Mat3::from_cols(way.cross(out).normalize(), way, out));
+        let middle = at + way * long + out * (0.002 - k.abs() * 0.0015);
+        d.bead(GOLD, middle, vec3(0.0072, long, 0.0016), turn, head);
+        d.cord(STEEL, &[at + out * 0.003, middle + out * 0.0022, middle + way * long * 0.9 + out * 0.0008], 0.0008, move |_| vec![(head, 1.0)]);
+    }
+    let turn = Quat::from_rotation_arc(Vec3::Z, out);
+    d.bead(STEEL, at, vec3(0.0115, 0.0115, 0.005), turn, head);
+    d.bead(GEM, at + out * 0.004, vec3(0.0075, 0.0075, 0.005), turn, head);
+}
+
+/// A cowl around the neck, and a torn half cape that hangs from her left shoulder.
 fn scarf(d: &mut Doll, look: &Look, [chest, neck, head]: [u16; 3]) {
-    for (k, y, wide, deep, fat, high) in [(0, 1.338, 0.100, 0.090, 0.024, 0.024), (1, 1.366, 0.079, 0.074, 0.020, 0.020)] {
+    for (k, y, wide, deep, fat, high) in [(0, 1.338, 0.100, 0.090, 0.024, 0.024), (1, 1.366, 0.079, 0.074, 0.020, 0.020)].into_iter().filter(|_| look.cowl) {
         let n = 64;
         d.net(SCARF, 16, n, true, |i, j| {
             let (a, q) = (i as f32 / 16.0 * TAU, j as f32 / n as f32 * TAU);
@@ -955,7 +1013,28 @@ fn scarf(d: &mut Doll, look: &Look, [chest, neck, head]: [u16; 3]) {
             Knot { at, uv: vec2(i as f32 / 16.0, j as f32 / n as f32 * 0.76), who: if k == 0 { vec![(chest, 0.8), (neck, 0.2)] } else { vec![(chest, 0.45), (neck, 0.45), (head, 0.10)] } }
         }, |n, _| n);
     }
-    // The cape: from the front of her left shoulder around to the middle of her back.
+    if look.cape {
+        cape(d, look, chest);
+    }
+    if !look.cowl && !look.cape {
+        return;
+    }
+    // The clasp that holds it.
+    let at = vec3(0.078, 1.312, 0.092);
+    let turn = Quat::from_rotation_y(0.5);
+    d.bead(STEEL, at, vec3(0.0155, 0.0185, 0.008), turn, chest);
+    d.bead(GEM, at + turn * vec3(0.0, 0.0, 0.006), vec3(0.0085, 0.0115, 0.006), turn, chest);
+    // Thorns around it, long and short in turn.
+    for i in 0..10 {
+        let a = i as f32 / 10.0 * TAU;
+        let long = if i % 2 == 0 { 0.0125 } else { 0.0075 };
+        let out = vec3(a.sin() * (0.0145 + long * 0.6), a.cos() * (0.0175 + long * 0.6), 0.001);
+        d.bead(GOLD, at + turn * out, vec3(0.0024, long, 0.0022), turn * Quat::from_rotation_z(-a), chest);
+    }
+}
+
+/// From the front of her left shoulder around to the middle of her back.
+fn cape(d: &mut Doll, look: &Look, chest: u16) {
     let columns = 5;
     let line = |u: f32, t: f32| {
         // Around the shoulders at the top, wider and further behind her below.
@@ -1000,18 +1079,6 @@ fn scarf(d: &mut Doll, look: &Look, [chest, neck, head]: [u16; 3]) {
             let out = vec3(a.sin(), 0.1, a.cos());
             Knot { at: line(u, t) + out * (fold + 0.008 - if back { 0.0035 } else { 0.0 }), uv: vec2(u * 2.0, t * 0.75), who: who(u, t) }
         }, |n, _| n);
-    }
-    // The clasp that holds it.
-    let at = vec3(0.078, 1.312, 0.092);
-    let turn = Quat::from_rotation_y(0.5);
-    d.bead(STEEL, at, vec3(0.0155, 0.0185, 0.008), turn, chest);
-    d.bead(GEM, at + turn * vec3(0.0, 0.0, 0.006), vec3(0.0085, 0.0115, 0.006), turn, chest);
-    // Thorns around it, long and short in turn.
-    for i in 0..10 {
-        let a = i as f32 / 10.0 * TAU;
-        let long = if i % 2 == 0 { 0.0125 } else { 0.0075 };
-        let out = vec3(a.sin() * (0.0145 + long * 0.6), a.cos() * (0.0175 + long * 0.6), 0.001);
-        d.bead(GOLD, at + turn * out, vec3(0.0024, long, 0.0022), turn * Quat::from_rotation_z(-a), chest);
     }
 }
 

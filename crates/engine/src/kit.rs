@@ -10,9 +10,8 @@ use crate::surface::Surface;
 use glam::{Mat4, Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};
 
-mod anime;
+pub mod anime;
 mod brush;
-pub mod character;
 mod city;
 mod nature;
 pub mod people;

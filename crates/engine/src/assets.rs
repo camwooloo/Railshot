@@ -525,8 +525,8 @@ impl Library {
             self.models.push((name.into(), crate::kit::make(name)?));
             return Ok(true);
         }
-        if name.starts_with(crate::kit::character::PREFIX) {
-            self.models.push((name.into(), crate::kit::character::load(folder, name)?));
+        if name.starts_with(crate::character::PREFIX) {
+            self.models.push((name.into(), crate::character::load(folder, name)?));
             return Ok(true);
         }
         plain_name(name)?;

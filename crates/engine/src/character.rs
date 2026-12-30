@@ -1,7 +1,9 @@
 //! Characters that anyone can make: a few simple settings in `characters/<name>.json`, turned into a model with face, hair,
 //! clothes, skeleton and animations. Every setting may be left out, and numbers go from 0 to 1 with 0.5 as the usual look.
+//!
+//! The file, the panel in the editor and the command for AI tools are the same for every way of drawing a character.
+//! To add one: a `Kind`, its name in `KINDS`, and its function in `Character::make`.
 
-use super::anime::{Look, PLAIN};
 use crate::assets::{Model, plain_name};
 use crate::scene::Rgb;
 use serde::{Deserialize, Serialize};
@@ -11,14 +13,27 @@ use std::path::{Path, PathBuf};
 pub const PREFIX: &str = "character/";
 
 /// Told to AI tools.
-pub const GUIDE: &str = "skin: colour. height: metres, 1.2 to 2.2. face: width, chin (0 round, 1 pointed), nose, mouth. \
-eyes: color, size, tilt, open, lashes. hair: style (long, ponytail or short), color, tips (colour of the ends), length, fringe, lines (colour of the drawn lines). \
-outfit: main, second, accent, lining (colours), scarf (a colour, or false for none), torn. armour: amount (none, light or full), metal, accent (colours). \
+pub const GUIDE: &str = "look: 3d. about: a note. skin: colour. height: metres, 0.3 to 10. face: width, chin (0 round, 1 pointed), nose, mouth. \
+eyes: color, size, tilt, open, lashes. hair: style (long, ponytail or short), color, tips (colour of the ends), length, fringe, lines (colour of the drawn lines), pin (true or false, a feathered pin). \
+outfit: main, second, accent, lining (colours), scarf (a colour, or false for none), cape (true or false), torn. armour: amount (none, light or full), metal, accent (colours). \
 Colours are written #rrggbb. All other settings are numbers from 0 to 1, where 0.5 is the usual look. Anything left out gets a good default.";
+
+/// How a character is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Kind {
+    #[serde(rename = "3d")]
+    Solid,
+}
+/// The ones to choose from, as people see them.
+pub const KINDS: &[(Kind, &str)] = &[(Kind::Solid, "3D")];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Character {
+    pub look: Kind,
+    /// A note for whoever reads the file.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub about: String,
     pub skin: Rgb,
     pub height: f32,
     pub face: Face,
@@ -62,6 +77,7 @@ pub struct Hair {
     pub fringe: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lines: Option<Rgb>,
+    pub pin: bool,
 }
 /// A colour, or `false` to leave the thing out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +95,8 @@ pub struct Outfit {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lining: Option<Rgb>,
     pub scarf: Maybe,
+    /// In the colour of the scarf, or of the lining without one.
+    pub cape: bool,
     pub torn: f32,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,7 +119,7 @@ pub const SCARF: Rgb = Rgb::hex(0xa3262c);
 
 impl Default for Character {
     fn default() -> Self {
-        Self { skin: Rgb::hex(PLAIN.skin), height: 1.75, face: Face::default(), eyes: Eyes::default(), hair: Hair::default(), outfit: Outfit::default(), armour: Armour::default() }
+        Self { look: Kind::Solid, about: String::new(), skin: Rgb::hex(0xfbe2d4), height: 1.75, face: Face::default(), eyes: Eyes::default(), hair: Hair::default(), outfit: Outfit::default(), armour: Armour::default() }
     }
 }
 impl Default for Face {
@@ -116,25 +134,22 @@ impl Default for Eyes {
 }
 impl Default for Hair {
     fn default() -> Self {
-        Self { style: HairStyle::Long, color: Rgb::hex(PLAIN.hair), tips: None, length: 0.5, fringe: 0.5, lines: None }
+        Self { style: HairStyle::Long, color: Rgb::hex(0xc4c2d0), tips: None, length: 0.5, fringe: 0.5, lines: None, pin: true }
     }
 }
 impl Default for Outfit {
     fn default() -> Self {
-        Self { main: Rgb::hex(PLAIN.coat), second: Rgb::hex(PLAIN.hem), accent: Rgb::hex(PLAIN.trim), lining: None, scarf: Maybe::Color(SCARF), torn: 0.5 }
+        Self { main: Rgb::hex(0x34323e), second: Rgb::hex(0xded5c8), accent: Rgb::hex(0xb98d50), lining: None, scarf: Maybe::Color(SCARF), cape: true, torn: 0.5 }
     }
 }
 impl Default for Armour {
     fn default() -> Self {
-        Self { amount: Amount::Light, metal: Rgb::hex(PLAIN.metal), accent: None }
+        Self { amount: Amount::Light, metal: Rgb::hex(0x686672), accent: None }
     }
 }
 
-fn number(c: Rgb) -> u32 {
-    u32::from_be_bytes([0, c.0[0], c.0[1], c.0[2]])
-}
 /// Darker or lighter, a little of `to` at a time.
-fn towards(c: Rgb, to: [f32; 3], k: f32) -> Rgb {
+pub fn towards(c: Rgb, to: [f32; 3], k: f32) -> Rgb {
     Rgb(std::array::from_fn(|i| (c.0[i] as f32 * (1.0 - k) + to[i] * k).round().clamp(0.0, 255.0) as u8))
 }
 
@@ -153,48 +168,29 @@ impl Character {
         if let Some((name, v)) = all.iter().find(|(_, v)| !(0.0..=1.0).contains(v)) {
             return Err(format!("{name} is {v}, but it must be from 0 to 1"));
         }
-        if !(1.2..=2.2).contains(&self.height) {
-            return Err(format!("height is {}, but it must be from 1.2 to 2.2 metres", self.height));
+        if !(0.3..=10.0).contains(&self.height) {
+            return Err(format!("height is {}, but it must be from 0.3 to 10 metres", self.height));
         }
         Ok(())
     }
     pub fn make(&self) -> Result<Model, String> {
         self.check()?;
-        super::anime::make(&self.look())
+        match self.look {
+            Kind::Solid => crate::kit::anime::character(self),
+        }
     }
-    fn look(&self) -> Look {
-        let (eye, main) = (self.eyes.color, self.outfit.main);
-        let lining = self.outfit.lining.unwrap_or(towards(main, [40.0, 8.0, 16.0], 0.6));
-        let scarf = match self.outfit.scarf {
+
+    /// Colours that follow others until they are chosen.
+    pub fn lining(&self) -> Rgb {
+        self.outfit.lining.unwrap_or(towards(self.outfit.main, [40.0, 8.0, 16.0], 0.6))
+    }
+    pub fn trims(&self) -> Rgb {
+        self.armour.accent.unwrap_or(self.outfit.accent)
+    }
+    pub fn scarf(&self) -> Option<Rgb> {
+        match self.outfit.scarf {
             Maybe::Color(c) => Some(c),
-            Maybe::On(true) => Some(SCARF),
-            Maybe::On(false) => None,
-        };
-        Look {
-            hair: number(self.hair.color),
-            tips: number(self.hair.tips.unwrap_or(towards(self.hair.color, [255.0; 3], 0.12))),
-            lines: self.hair.lines.map(number),
-            style: self.hair.style as u8,
-            length: self.hair.length,
-            fringe: self.hair.fringe,
-            skin: number(self.skin),
-            eyes: [number(towards(eye, [20.0, 0.0, 10.0], 0.62)), number(eye), number(towards(eye, [255.0, 250.0, 215.0], 0.55))],
-            face: [self.face.width, self.face.chin, self.face.nose, self.face.mouth],
-            eye: [self.eyes.size, self.eyes.tilt, self.eyes.open, self.eyes.lashes],
-            coat: number(main),
-            hem: number(self.outfit.second),
-            trim: number(self.outfit.accent),
-            lining: number(lining),
-            // Without a scarf, this colour is still that of the lower skirt.
-            scarf: number(scarf.unwrap_or(lining)),
-            cape: scarf.is_some(),
-            torn: self.outfit.torn,
-            legs: number(towards(main, [0.0; 3], 0.16)),
-            armour: self.armour.amount as u8,
-            metal: number(self.armour.metal),
-            inlay: number(self.armour.accent.unwrap_or(self.outfit.accent)),
-            height: self.height,
-            ..PLAIN
+            Maybe::On(on) => on.then_some(SCARF),
         }
     }
 }
@@ -217,12 +213,16 @@ mod tests {
     #[test]
     fn characters_follow_their_settings() {
         assert_eq!(Character::read("{}").unwrap(), Character::default());
-        for wrong in [r#"{"eyes":{"size":2}}"#, r#"{"height":9}"#, r#"{"hair":{"style":"mohawk"}}"#, r#"{"wings":1}"#, r##"{"skin":"#12"}"##] {
+        for wrong in [r#"{"eyes":{"size":2}}"#, r#"{"height":19}"#, r#"{"hair":{"style":"mohawk"}}"#, r#"{"wings":1}"#, r##"{"skin":"#12"}"##] {
             assert!(Character::read(wrong).is_err(), "{wrong}");
         }
         assert!(file(Path::new("x/models"), "character/../y").is_err());
+        // A file with every setting there is.
+        let all = r##"{"look":"3d","about":"A scout","skin":"#f9dccd","height":1.72,"face":{"width":0.5,"chin":0.5,"nose":0.5,"mouth":0.5},"eyes":{"color":"#e59a34","size":0.5,"tilt":0.5,"open":0.5,"lashes":0.5},
+            "hair":{"style":"ponytail","color":"#ead9ca","tips":null,"lines":"#705040","length":0.5,"fringe":0.5,"pin":false},"outfit":{"main":"#ecdfd6","second":"#4a414c","accent":"#ee8a3a","lining":"#81303a","scarf":false,"cape":true,"torn":1.0},"armour":{"amount":"light","metal":"#8d8c98","accent":"#d99a3c"}}"##;
+        assert_eq!(Character::read(all).unwrap().scarf(), None);
         let texts = [
-            r##"{"height":1.6,"outfit":{"scarf":false,"torn":0},"armour":{"amount":"full"},"hair":{"length":1,"fringe":1}}"##,
+            r##"{"height":1.6,"outfit":{"scarf":false,"cape":false,"torn":0},"armour":{"amount":"full"},"hair":{"length":1,"fringe":1}}"##,
             r##"{"height":1.9,"face":{"width":0,"chin":1,"nose":1,"mouth":0},"eyes":{"size":1,"tilt":1,"open":1,"lashes":1},"armour":{"amount":"none"},"outfit":{"torn":1},"hair":{"style":"short","length":0,"fringe":0}}"##,
         ];
         let made: Vec<Model> = std::thread::scope(|s| texts.map(|t| s.spawn(move || Character::read(t).unwrap().make().unwrap())).into_iter().map(|t| t.join().unwrap()).collect());

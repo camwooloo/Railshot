@@ -154,7 +154,7 @@ impl Doc {
     pub fn model_files(&self) -> Vec<String> {
         let mut names = self.names("models", &["json", "stl"]);
         names.extend(self.folders("models", "model.bin"));
-        names.extend(self.names("characters", &["json"]).iter().map(|n| format!("{}{n}", crate::kit::character::PREFIX)));
+        names.extend(self.names("characters", &["json"]).iter().map(|n| format!("{}{n}", crate::character::PREFIX)));
         names.sort();
         names
     }
@@ -324,13 +324,13 @@ impl Doc {
     }
 
     /// The settings of a character, as its file has them.
-    pub fn character(&self, full: &str) -> Result<crate::kit::character::Character, String> {
-        let path = crate::kit::character::file(&self.models(), full)?;
-        crate::kit::character::Character::read(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)
+    pub fn character(&self, full: &str) -> Result<crate::character::Character, String> {
+        let path = crate::character::file(&self.models(), full)?;
+        crate::character::Character::read(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)
     }
 
     /// Give a character exactly these settings.
-    pub fn set_character(&mut self, full: &str, c: &crate::kit::character::Character) -> Result<(), String> {
+    pub fn set_character(&mut self, full: &str, c: &crate::character::Character) -> Result<(), String> {
         let mut all = json!(c);
         // What isn't chosen has to go from the file as well.
         for (group, name) in [("hair", "tips"), ("hair", "lines"), ("outfit", "lining"), ("armour", "accent")] {
@@ -338,16 +338,19 @@ impl Doc {
                 all[group][name] = Value::Null;
             }
         }
-        self.make_character(full.strip_prefix(crate::kit::character::PREFIX).unwrap_or(full), &all).map(|_| ())
+        self.make_character(full.strip_prefix(crate::character::PREFIX).unwrap_or(full), &all, None).map(|_| ())
     }
 
     /// Make a character, or change the settings given and keep the others. A setting of null goes back to its default.
-    pub fn make_character(&mut self, name: &str, settings: &Value) -> Result<Value, String> {
-        use crate::kit::character::{Character, PREFIX, file};
-        let full = format!("{PREFIX}{name}");
+    /// `start_from` is another character to begin with.
+    pub fn make_character(&mut self, name: &str, settings: &Value, start_from: Option<&str>) -> Result<Value, String> {
+        use crate::character::{Character, PREFIX, file};
+        let full = |name: &str| format!("{PREFIX}{}", name.strip_prefix(PREFIX).unwrap_or(name));
+        let (from, full) = (full(start_from.unwrap_or(name)), full(name));
         let path = file(&self.models(), &full)?;
-        let mut all = match std::fs::read_to_string(&path) {
+        let mut all = match std::fs::read_to_string(file(&self.models(), &from)?) {
             Ok(text) => serde_json::from_str::<Map<String, Value>>(&text).map_err(|e| format!("{}: {e}", path.display()))?,
+            Err(_) if start_from.is_some() => return Err(format!("there is no character {from} to start from")),
             Err(_) => Map::new(),
         };
         match settings {
@@ -725,7 +728,7 @@ fn placed(op: &Value, at: &Value, yaw: f32, scale: f32, library: &Library) -> Re
     }
     let name = full_name(block, op["variant"].as_u64().unwrap_or(1));
     let model = &library.models[library.find(&name).ok_or_else(|| format!("there is no building block or model called '{block}'"))?].1;
-    let foot = if name.starts_with(crate::kit::PREFIX) || name.starts_with(crate::kit::character::PREFIX) { model.centre } else { Vec3::Y * model.size.y * 0.5 };
+    let foot = if name.starts_with(crate::kit::PREFIX) || name.starts_with(crate::character::PREFIX) { model.centre } else { Vec3::Y * model.size.y * 0.5 };
     let turn = Quat::from_rotation_y(yaw.to_radians());
     let base = Object {
         name: op["name"].as_str().unwrap_or(block).into(),

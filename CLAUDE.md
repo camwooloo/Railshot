@@ -65,7 +65,7 @@ it from its system tray icon. Never start it from the command line for your own 
 ## Characters
 
 `make_character` makes an anime character from a few settings, kept in `characters/<name>.json`, and `character/<name>` is its model.
-Every setting has a good default. The code is in `kit/character.rs` (settings) and `kit/anime.rs` (shape, pictures, bones, animations).
+Every setting has a good default. The code is in `character.rs` (settings, shared by every way of drawing) and `kit/anime.rs` (shape, pictures, bones, animations).
 All characters of one height have the same box, so changing hair or clothes never stretches those already placed.
 
 `import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the

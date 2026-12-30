@@ -5,7 +5,7 @@ use crate::perf::{Perf, Stats};
 use crate::look::{Knob, Tone};
 use crate::reflex::Reflex;
 use crate::render::{Quality, Upscale, GpuTimes, NEAR, View};
-use crate::kit::character::{self, Amount, Character, HairStyle, Maybe};
+use crate::character::{self, Amount, Character, HairStyle, Maybe};
 use crate::scene::{Light, LightKind, Material, Object, PlayerKind, Rgb, Shape};
 use egui::{Align, Color32, CornerRadius, FontFamily, FontId, Layout, Margin, Pos2, Rect, RichText, Sense, Stroke, TextStyle, pos2, vec2};
 use glam::{Quat, Vec3, Vec4};
@@ -380,7 +380,7 @@ impl Editor {
                 if ui.button("New character").on_hover_text("An anime character made by the engine. Change its face, hair and clothes in the panel on the right").clicked() {
                     let taken = doc.model_files();
                     let name = (1..).map(|n| format!("character-{n}")).find(|n| !taken.contains(&format!("{}{n}", character::PREFIX))).unwrap_or_default();
-                    match doc.make_character(&name, &serde_json::Value::Null) {
+                    match doc.make_character(&name, &serde_json::Value::Null, None) {
                         Ok(_) => self.add_model(doc, format!("{}{name}", character::PREFIX), actions),
                         Err(e) => actions.push(Action::Note(e)),
                     }
@@ -1064,6 +1064,14 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
             egui::Grid::new(("character grid", name)).num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| add(ui));
         });
     };
+    if character::KINDS.len() > 1 {
+        ui.horizontal(|ui| {
+            ui.label("Look");
+            for (kind, name) in character::KINDS {
+                ui.selectable_value(&mut c.look, *kind, *name);
+            }
+        });
+    }
     group(ui, "Face", true, &mut |ui| {
         color(ui, "Skin", &mut c.skin);
         share(ui, "Width", &mut c.face.width);
@@ -1071,7 +1079,7 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
         share(ui, "Nose", &mut c.face.nose);
         share(ui, "Mouth", &mut c.face.mouth);
         ui.label("Height");
-        ui.add(egui::Slider::new(&mut c.height, 1.2..=2.2).max_decimals(2).suffix(" m"));
+        ui.add(egui::DragValue::new(&mut c.height).speed(0.01).range(0.3..=10.0).max_decimals(2).suffix(" m"));
         ui.end_row();
     });
     group(ui, "Eyes", true, &mut |ui| {
@@ -1094,15 +1102,21 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
         maybe(ui, "Lines", &mut c.hair.lines, c.hair.color);
         share(ui, "Length", &mut c.hair.length);
         share(ui, "Fringe", &mut c.hair.fringe);
+        ui.label("Pin");
+        ui.checkbox(&mut c.hair.pin, "");
+        ui.end_row();
     });
     group(ui, "Clothes", true, &mut |ui| {
         color(ui, "Coat", &mut c.outfit.main);
         color(ui, "Skirt", &mut c.outfit.second);
         color(ui, "Ornament", &mut c.outfit.accent);
         maybe(ui, "Lining", &mut c.outfit.lining, c.outfit.main);
-        let mut scarf = match c.outfit.scarf { Maybe::Color(v) => Some(v), Maybe::On(on) => on.then_some(character::SCARF) };
-        maybe(ui, "Scarf and cape", &mut scarf, character::SCARF);
+        let mut scarf = c.scarf();
+        maybe(ui, "Scarf", &mut scarf, character::SCARF);
         c.outfit.scarf = scarf.map_or(Maybe::On(false), Maybe::Color);
+        ui.label("Cape");
+        ui.checkbox(&mut c.outfit.cape, "");
+        ui.end_row();
         share(ui, "Torn", &mut c.outfit.torn);
     });
     group(ui, "Armour", true, &mut |ui| {
@@ -1444,7 +1458,7 @@ mod tests {
     #[test]
     fn characters_change_in_the_panel() {
         let mut d = Desk::new("character");
-        d.doc.make_character("rin", &serde_json::json!({ "hair": { "color": "#d8c8a0" } })).unwrap();
+        d.doc.make_character("rin", &serde_json::json!({ "hair": { "color": "#d8c8a0" } }), None).unwrap();
         d.editor.add_model(&mut d.doc, "character/rin".into(), &mut vec![]);
         d.doc.commit();
         let id = d.doc.selected.unwrap();
@@ -1465,6 +1479,10 @@ mod tests {
         // A colour that isn't chosen any more follows its usual one again.
         d.doc.set_character("character/rin", &old).unwrap();
         assert_eq!(d.doc.character("character/rin").unwrap(), old);
+        // Another one that begins as a copy.
+        d.doc.make_character("twin", &serde_json::json!({ "height": 1.5 }), Some("rin")).unwrap();
+        assert_eq!(d.doc.character("character/twin").unwrap(), Character { height: 1.5, ..old });
+        assert!(d.doc.make_character("third", &serde_json::Value::Null, Some("nobody")).is_err());
     }
 
     #[test]
