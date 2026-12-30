@@ -758,6 +758,21 @@ pub fn broadleaf(m: &mut Maker, c: &'static [u32], bark: Surface, high: f32, bro
             }
         }
     }
+    // The crown closes into round masses: more leaves over its outside, thickest at the top.
+    if leaves > 3 {
+        for (i, a) in ring(7) {
+            let up = if i % 3 == 0 { 3.1 } else { m.r(1.5, 2.5) };
+            let middle = fork + polar(broad * if i % 3 == 0 { 0.5 } else { m.r(1.5, 2.1) }, a + m.r(-0.3, 0.3)) + Vec3::Y * up;
+            let r = broad.max(0.7) * m.r(0.95, 1.25);
+            for k in 0..26 {
+                let y = 1.0 - 1.45 * (k as f32 + 0.5) / 26.0;
+                let (b, s) = (k as f32 * 2.4 + m.r(-0.3, 0.3), (1.0 - y * y).max(0.0).sqrt());
+                let d = vec3(b.cos() * s, y * 0.8, b.sin() * s);
+                let far = r * m.r(0.72, 1.0);
+                spray(m, sheet, middle + d * far, d, heart, 2, 0.66);
+            }
+        }
+    }
     // Something solid for the shadow from afar, and leaves on the ground.
     for _ in 0..leaves * 13 {
         let c = m.pick(&c[2..]);
