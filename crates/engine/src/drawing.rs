@@ -43,6 +43,8 @@ struct File {
     feet: [f32; 2],
     /// Dots for each unit of an SVG drawing.
     sharpness: f32,
+    /// Whether it casts a shadow. Off for skies, water, light and low grass.
+    shadow: bool,
     /// The SVG file whose groups are the parts.
     art: Option<String>,
     bones: Vec<FileBone>,
@@ -56,7 +58,7 @@ struct File {
 impl Default for File {
     fn default() -> Self {
         Self {
-            about: String::new(), source: String::new(), height: 1.7, top: 0.0, feet: [0.0; 2], sharpness: 1.5, art: None,
+            about: String::new(), source: String::new(), height: 1.7, top: 0.0, feet: [0.0; 2], sharpness: 1.5, shadow: true, art: None,
             bones: vec![], parts: vec![], colors: BTreeMap::new(), animations: vec![],
         }
     }
@@ -100,6 +102,8 @@ struct Part {
     light: f32,
     /// How much the light trembles, from 0 to 1.
     flicker: f32,
+    /// How round and rough it looks when light falls on it from the side. 1 without it, 0 is flat as paper.
+    relief: Option<f32>,
     /// Water: units by which the picture is pushed to and fro.
     ripple: f32,
     /// Many small copies that fly through the whole height and width of `room`, such as petals, leaves and snow.
@@ -183,6 +187,9 @@ pub struct Drawing {
     pub indices: Vec<u32>,
     /// Colours are multiplied by how much they cover, in amounts of light.
     pub sheet: RgbaImage,
+    /// Which way each spot of the sheet leans, to the right and down, and how deep inside its part it is. Half as wide and high.
+    pub relief: RgbaImage,
+    pub shadow: bool,
     pub colors: Vec<[Vec4; COLORS]>,
     /// Has bones, so it is a figure that always faces the camera.
     pub figure: bool,
@@ -307,6 +314,44 @@ fn covered(p: &mut RgbaImage, multiplied: bool) {
             });
         }
     });
+}
+
+/// Mean of what lies within `r` dots, along each row. The result lies on its side, so that doing it twice covers both ways.
+fn spread(from: &[f32], w: usize, r: usize) -> Vec<f32> {
+    let h = from.len() / w;
+    let mut to = vec![0.0; from.len()];
+    for y in 0..h {
+        let row = &from[y * w..][..w];
+        let mut sum: f32 = row[..r.min(w)].iter().sum();
+        for x in 0..w {
+            sum += if x + r < w { row[x + r] } else { 0.0 } - if x > r { row[x - r - 1] } else { 0.0 };
+            to[x * h + y] = sum / (r * 2 + 1) as f32;
+        }
+    }
+    to
+}
+
+/// Gives a flat picture a body: thick in the middle, round at its edges, and raised where it was painted light.
+fn relief(p: &RgbaImage, much: f32) -> RgbaImage {
+    let (w, h) = (p.width() as usize, p.height() as usize);
+    let both = |v: &[f32], r: usize| spread(&spread(v, w, r), h, r);
+    let cover: Vec<f32> = p.pixels().map(|c| c.0[3] as f32 / 255.0).collect();
+    let paint: Vec<f32> = p.pixels().map(|c| c.0[0] as f32 * 0.0011 + c.0[1] as f32 * 0.0022 + c.0[2] as f32 * 0.0006).collect();
+    let r = (w.min(h) as f32 * 0.11).clamp(2.0, 40.0);
+    let near = both(&both(&cover, (r * 0.5) as usize + 1), (r * 0.5) as usize + 1);
+    let fine = both(&paint, 1);
+    let body: Vec<f32> = near.iter().zip(&fine).map(|(n, f)| {
+        let inside = (n * 2.0 - 1.0).clamp(0.0, 1.0);
+        r * 0.9 * (1.0 - (1.0 - inside) * (1.0 - inside)).sqrt() + f * 3.2
+    }).collect();
+    let at = |x: usize, y: usize| body[y.min(h - 1) * w + x.min(w - 1)];
+    RgbaImage::from_fn(w as u32, h as u32, |x, y| {
+        let (x, y) = (x as usize, y as usize);
+        let lean = -Vec2::new(at(x + 1, y) - at(x.saturating_sub(1), y), at(x, y + 1) - at(x, y.saturating_sub(1))) * 0.5 * much;
+        let n = lean.extend(1.0).normalize();
+        let byte = |v: f32| (v * 127.0 + 128.0) as u8;
+        image::Rgba([byte(n.x), byte(n.y), (near[y * w + x] * 255.0) as u8, 255])
+    })
 }
 
 struct Making<'a> {
@@ -561,16 +606,18 @@ fn read(folder: &Path) -> Result<Model, String> {
         None => None,
     };
     // Drawing the parts takes the longest, so they are all drawn at once.
-    let drawn: Vec<Option<(RgbaImage, Vec2, Vec2)>> = std::thread::scope(|t| {
+    let drawn: Vec<Option<(RgbaImage, Vec2, Vec2, RgbaImage)>> = std::thread::scope(|t| {
         let all: Vec<_> = file.parts.iter().map(|part| {
             let (tree, file, inside) = (&tree, &file, &inside);
             t.spawn(move || -> Result<_, String> {
+                let much = part.relief.unwrap_or(if part.light > 0.0 || part.lid.is_some() { 0.0 } else { 1.0 }).clamp(0.0, 4.0);
                 let Some(p) = &part.picture else { return Ok(None) };
                 if [".png", ".webp", ".jpg", ".jpeg"].iter().any(|e| p.to_lowercase().ends_with(e)) {
                     let mut image = crate::surface::open_picture(&inside(p)?)?;
                     covered(&mut image, false);
                     let size = Vec2::new(image.width() as f32, image.height() as f32) * part.scale.unwrap_or(1.0);
-                    return Ok(Some((image, Vec2::from(part.at), size)));
+                    let lean = relief(&image, much);
+                    return Ok(Some((image, Vec2::from(part.at), size, lean)));
                 }
                 let node = tree.as_ref().and_then(|t| t.node_by_id(p)).ok_or_else(|| format!("there is no group with the id '{p}' in its SVG file"))?;
                 let empty = || format!("the group '{p}' is empty");
@@ -589,7 +636,8 @@ fn read(folder: &Path) -> Result<Model, String> {
                 resvg::render_node(node, tiny_skia::Transform::from_scale(k, k).post_translate(1.0, 1.0).pre_translate(seen.x() - b.x(), seen.y() - b.y()), &mut map.as_mut());
                 let mut image = RgbaImage::from_raw(w as u32, h as u32, map.take()).ok_or_else(too_large)?;
                 covered(&mut image, true);
-                Ok(Some((image, Vec2::new(b.x(), b.y()) - 1.0 / k, Vec2::new(w, h) / k)))
+                let lean = relief(&image, much);
+                Ok(Some((image, Vec2::new(b.x(), b.y()) - 1.0 / k, Vec2::new(w, h) / k, lean)))
             })
         }).collect();
         all.into_iter().map(|h| h.join().unwrap_or(Err("a part could not be drawn".into()))).collect::<Result<_, _>>()
@@ -598,17 +646,18 @@ fn read(folder: &Path) -> Result<Model, String> {
     let dots: f32 = drawn.iter().flatten().map(|d| (d.0.width() + GAP * 2) as f32 * (d.0.height() + GAP * 2) as f32).sum();
     let wide = widest.max((dots * 1.3).sqrt() as u32).next_multiple_of(256).min(SHEET);
     let mut sheet = Sheet { image: RgbaImage::new(wide, 1), at: (0, 0), row: 0 };
+    let mut leans = Sheet { image: RgbaImage::new(wide, 1), at: (0, 0), row: 0 };
     let mut places = vec![None; drawn.len()];
     // The highest first, which leaves the least room between them.
     let mut order: Vec<usize> = (0..drawn.len()).filter(|i| drawn[*i].is_some()).collect();
     order.sort_by_key(|i| std::cmp::Reverse(drawn[*i].as_ref().map_or(0, |d| d.0.height())));
     for i in order {
-        places[i] = drawn[i].as_ref().map(|d| sheet.put(&d.0)).transpose()?;
+        places[i] = drawn[i].as_ref().map(|d| leans.put(&d.3).and(sheet.put(&d.0))).transpose()?;
     }
     let mut m = Making { file: &file, unit, middle, names, corners: vec![], indices: vec![] };
     let mut luck = Chance(7);
     for (i, part) in file.parts.iter().enumerate() {
-        if let (Some((image, at, size)), Some(uv)) = (&drawn[i], places[i]) {
+        if let (Some((image, at, size, _)), Some(uv)) = (&drawn[i], places[i]) {
             match part.fly {
                 Some(_) if !file.bones.is_empty() => return Err("figures with bones can't have parts that fly".into()),
                 Some(f) => m.flying(f, image, *size, uv, &mut luck),
@@ -645,7 +694,7 @@ fn read(folder: &Path) -> Result<Model, String> {
     };
     let colors = file.colors.values().map(|c| c.map(|c| c.linear().extend(1.0))).collect();
     let about = if file.source.is_empty() { file.about.clone() } else { format!("{} ({})", file.about, file.source) };
-    let drawing = Drawing { corners: m.corners, indices: m.indices, sheet: sheet.image, colors, figure, about };
+    let drawing = Drawing { corners: m.corners, indices: m.indices, relief: crate::render::halve(&leans.image), shadow: file.shadow, sheet: sheet.image, colors, figure, about };
     Ok(Model { mesh, size, parts: vec![], surfaces: vec![], centre: Vec3::ZERO, lamps: vec![], rig, drawing: Some(Arc::new(drawing)) })
 }
 

@@ -12,6 +12,9 @@ struct Copy {
 @group(1) @binding(2) var<storage, read> colors: array<vec4<f32>>;
 @group(1) @binding(3) var sheet: texture_2d<f32>;
 @group(1) @binding(4) var sheet_sampler: sampler;
+@group(1) @binding(5) var relief: texture_2d<f32>;      // leans to the right and down, how deep inside, w: whether there is something
+@group(2) @binding(3) var shadow_map: texture_depth_2d_array;
+@group(2) @binding(4) var shadow_samp: sampler_comparison;
 
 struct D {
     @builtin(position) clip: vec4<f32>,
@@ -126,10 +129,110 @@ fn hair(d: D, step: f32) -> vec4<f32> {
     c = mix(c, select(ink, mix(ink, mid, 0.35), fine), edge * select(1.0, 0.75, fine));
     return vec4(c * c * cover, cover);
 }
+/// How much light arrives through one shadow map. Soft by a few reads around it.
+fn arrives(layer: u32, world: vec3<f32>, wide: f32, turn: f32) -> f32 {
+    let q = frame.shadow_proj[layer] * vec4(world, 1.0);
+    if (q.w <= 0.0) { return 1.0; }
+    let at = q.xyz / q.w;
+    if (any(abs(at.xy) > vec2(0.98)) || at.z <= 0.0 || at.z >= 1.0) { return 1.0; }
+    let uv = at.xy * vec2(0.5, -0.5) + 0.5;
+    let r = max(wide / (frame.shadow_info[layer].z * q.w), 1.2 / frame.misc.w);
+    var sum = 0.0;
+    for (var i = 0; i < 6; i++) {
+        let a = f32(i) * 2.39996 + turn;
+        sum += textureSampleCompareLevel(shadow_map, shadow_samp, uv + vec2(cos(a), sin(a)) * r * sqrt((f32(i) + 0.5) / 6.0), layer, at.z - 0.0002);
+    }
+    return sum / 6.0;
+}
+fn sun_arrives(world: vec3<f32>, turn: f32) -> f32 {
+    for (var i = 0u; i < 2u; i++) {
+        let at = (frame.shadow_proj[i] * vec4(world, 1.0)).xy;
+        let edge = max(abs(at.x), abs(at.y));
+        if (edge < 0.95) { return mix(arrives(i, world, 0.07, turn), 1.0, select(0.0, smoothstep(0.75, 0.95, edge), i == 1u)); }
+    }
+    return 1.0;
+}
+
+/// Real light on a painted surface. The paint stays what it is where the sun falls on it squarely.
+fn shine_on(c: vec4<f32>, d: D, n: vec3<f32>, face: vec3<f32>, along: vec3<f32>, much: f32) -> vec3<f32> {
+    let to_cam = normalize(eye.cam.xyz - d.world);
+    let turn = fract(52.9829189 * fract(dot(d.clip.xy, vec2(0.06711056, 0.00583715)))) * 6.2832;
+    let hairy = d.kind.x >= 2u;
+    let paint = c.rgb;
+    let edge = 1.0 - saturate(dot(n, face));
+    var day = vec3(1.0);
+    var more = vec3(0.0);
+    if (frame.sun_dir.w > 0.5) {
+        let l = frame.sun_dir.xyz;
+        // Lying flat it catches the shadows at its feet, standing it must not lie in its own.
+        let lit = sun_arrives(d.world + l * mix(0.3, 0.03, smoothstep(0.6, 0.9, abs(face.y))), turn);
+        let hue = frame.sun_color.rgb / max(max(frame.sun_color.r, frame.sun_color.g), max(frame.sun_color.b, 0.001));
+        let turned = dot(n, l) - dot(face, l);
+        let cool = mix(vec3(0.42, 0.47, 0.66), frame.sky_top.rgb / max(max(frame.sky_top.r, frame.sky_top.g), max(frame.sky_top.b, 0.001)), 0.12);
+        day = mix(cool, mix(vec3(1.0), hue, 0.6), lit) * max(1.0 + turned * mix(0.16, 0.5, lit), 0.25);
+        // The sun behind it draws a bright line around it, and comes through what is thin.
+        let behind = saturate(0.25 - dot(face, l));
+        let rim = pow(edge, 1.3) * saturate(turned * 1.6);
+        more += frame.sun_color.rgb * lit * (paint * 0.9 + 0.05 * c.a) * rim * (0.35 + 1.3 * behind);
+        if (hairy) {
+            let s = dot(along, normalize(l + to_cam));
+            more += frame.sun_color.rgb * lit * c.a * (0.03 + paint * 0.35) * pow(sqrt(max(1.0 - s * s, 0.0)), 90.0) * saturate(0.4 + turned);
+        }
+    } else {
+        day = vec3(max(1.0 + 0.4 * (dot(n, vec3(0.25, 0.85, 0.46)) - dot(face, vec3(0.25, 0.85, 0.46))), 0.3));
+    }
+    var left = lamps_near(d.world);
+    var lamps = vec3(0.0);
+    loop {
+        if (left == 0u) { break; }
+        let i = firstTrailingBit(left); left &= left - 1u;
+        let l = frame.lights[i];
+        let way = l.pos_range.xyz - d.world;
+        let dist2 = dot(way, way);
+        let range2 = l.pos_range.w * l.pos_range.w;
+        if (dist2 > range2) { continue; }
+        let dir = way * inverseSqrt(dist2);
+        let q = dist2 / range2;
+        let window = saturate(1.0 - q * q);
+        var power = window * window / (dist2 + 0.12);
+        if (l.color_kind.w > 0.5) { power *= smoothstep(l.dir_cos.w, l.extra.x, dot(-dir, l.dir_cos.xyz)); }
+        if (power < 0.0005) { continue; }
+        var layer = u32(l.extra.y);
+        if (layer > 0u) {
+            layer -= 1u;
+            if (l.color_kind.w < 0.5) {
+                let a = abs(dir);
+                if (a.x >= a.y && a.x >= a.z) { layer += select(1u, 0u, dir.x < 0.0); }
+                else if (a.y >= a.z) { layer += select(3u, 2u, dir.y < 0.0); }
+                else { layer += select(5u, 4u, dir.z < 0.0); }
+            }
+            power *= arrives(layer, d.world + dir * min(0.25, sqrt(dist2) * 0.4), 0.05, turn);
+        }
+        // Light wraps around soft shapes, and catches the edge of what stands before it.
+        let nl = saturate((dot(n, dir) + 0.45) / 1.45);
+        let rim = pow(edge, 1.3) * saturate(dot(n, dir) * 1.4) * 1.6;
+        lamps += l.color_kind.rgb * power * (paint * (nl + rim) / PI + c.a * 0.012 * rim);
+        if (hairy) {
+            let s = dot(along, normalize(dir + to_cam));
+            lamps += l.color_kind.rgb * power * c.a * (0.012 + paint * 0.12) * pow(sqrt(max(1.0 - s * s, 0.0)), 90.0) * nl;
+        }
+    }
+    return paint * mix(vec3(1.0), day, much) * frame.drawn.rgb + more * much * frame.drawn.rgb + lamps * much;
+}
+
+@fragment fn fs_shadow(d: D) {
+    let a = textureSample(sheet, sheet_sampler, d.uv).a;
+    if (d.kind.x >= 2u) { if (abs(d.uv.y) > d.more.w) { discard; } }
+    else if (a < 0.5 || d.more.y > 0.0) { discard; }
+}
+
 fn step_up(v: f32) -> f32 { return step(0.004, v); }
 
 @fragment fn fs(d: D) -> @location(0) vec4<f32> {
     let across = max(fwidth(d.uv.y), 1e-4);
+    let wx = dpdx(d.world); let wy = dpdy(d.world);
+    let ux = dpdx(d.uv); let uy = dpdy(d.uv);
+    let lean = textureSample(relief, sheet_sampler, d.uv);
     var at = d.uv;
     if (d.kind.x == 0u && d.more.w != 0.0) {
         // Water: small waves run through the picture.
@@ -143,6 +246,30 @@ fn step_up(v: f32) -> f32 { return step(0.004, v); }
     else if (d.kind.x == 0u) { c = vec4(c.rgb * (1.0 + d.more.x), c.a); }
     if (c.a < 0.002) { discard; }
     c = vec4(c.rgb * d.tint.rgb * d.tint.w, c.a);
+    let flat_light = d.kind.x == 0u && d.more.y > 0.0;
+    let near = 1.0 - smoothstep(35.0, 80.0, distance(d.world, eye.cam.xyz));
+    let much = min(frame.drawn.w, 2.0) * near;
+    let own = select(0.0, saturate(d.more.x * 3.0), d.kind.x == 0u);
+    if (flat_light || much <= 0.0) { c = vec4(c.rgb * mix(frame.drawn.rgb, vec3(1.0), own), c.a); }
+    else {
+        var face = normalize(cross(wx, wy));
+        if (dot(face, eye.cam.xyz - d.world) < 0.0) { face = -face; }
+        // Which way the picture's own right and down point in the world, however it is turned, bent or mirrored.
+        let across_way = normalize(wx * ux.x + wy * uy.x + vec3(1e-9, 0.0, 0.0));
+        let down_way = normalize(wx * ux.y + wy * uy.y + vec3(0.0, -1e-9, 0.0));
+        var n = face; var along = down_way;
+        if (d.kind.x >= 2u) {
+            let u = clamp(d.uv.y / max(d.more.w, 0.05), -1.0, 1.0) * 0.75;
+            n = normalize(down_way * u + face * sqrt(1.0 - u * u));
+            along = normalize(cross(face, down_way));
+        } else {
+            let xy = (lean.xy - 0.50196 * lean.a) / max(lean.a, 0.01) * 2.0;
+            n = normalize(across_way * xy.x + down_way * xy.y + face * sqrt(max(1.0 - dot(xy, xy), 0.02)));
+        }
+        c = vec4(mix(shine_on(c, d, n, face, along, much), c.rgb, own), c.a);
+    }
+    // What shines by itself stands out more, the darker it is around it.
+    c = vec4(c.rgb * (1.0 + own * 2.2 * (1.0 - max(frame.drawn.r, max(frame.drawn.g, frame.drawn.b)))), c.a);
     if (d.kind.x == 0u && d.more.y > 0.0) {
         let own = eye.cam.w * 2.1 + floor(d.world.x * 1.3) * 1.7;
         let now = 1.0 - d.more.z * (0.5 + 0.5 * sin(own) * sin(own * 1.7 + 1.0));

@@ -1,5 +1,6 @@
 {
  "source": "Made for Railshot in code, under the licence of the engine",
+ "shadow": false,
  "about": "Petals that fly through a room of 26 by 9 m",
  "height": 9,
  "top": -900,

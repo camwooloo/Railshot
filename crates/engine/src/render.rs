@@ -429,6 +429,7 @@ struct FrameData {
     cube_at: [f32; 4],
     near_min: [f32; 4],
     near_size: [f32; 4],
+    drawn: [f32; 4],
     shadow_proj: [[[f32; 4]; 4]; MAX_SHADOWS],
     shadow_info: [[f32; 4]; MAX_SHADOWS],
     lights: [GpuLight; MAX_LIGHTS],
@@ -1534,7 +1535,7 @@ impl Renderer {
         let bases: Vec<u32> = self.meshes[first..].iter().map(|m| m.first().map_or(0, |p| p.base as u32)).collect();
         self.figures = Figures::new(&self.device, models, &bases, first, self.corner_count);
         let (device, queue, painter) = (&self.device, &self.queue, &self.painter);
-        self.drawn = Drawn::new(device, &self.frame_layout, &self.drawn_shader, self.options.msaa, models, first, &mut |p| painter.sheet(device, queue, p));
+        self.drawn = Drawn::new(device, [&self.frame_layout, &self.material_layout], &self.drawn_shader, self.options.msaa, models, first, &mut |p, kind| painter.sheet(device, queue, p, kind));
         self.skins.clear();
         let all = surfaces.iter().copied().chain(models.iter().flat_map(|m| {
             // As many as the mesh counts, so that the numbers of the next model stay right.
@@ -2157,7 +2158,8 @@ impl Renderer {
             let texel = 2.0 * half / self.options.quality.shadow_size() as f32;
             let seen = turn * center;
             let seen = Vec3::new((seen.x / texel).round() * texel, (seen.y / texel).round() * texel, seen.z);
-            let deep = reach * 2.0 + center.distance(middle);
+            // Drawings are not among the solid things that the reach is measured from.
+            let deep = (reach * 2.0 + center.distance(middle)).max(if self.drawn.is_some() { 60.0 } else { 0.0 });
             let proj = glam::camera::rh::proj::directx::orthographic(seen.x - half, seen.x + half, seen.y - half, seen.y + half, -seen.z - deep, -seen.z + deep);
             self.shadows[i] = Shadow {
                 eye: Eye { view_proj: (proj * Mat4::from_quat(turn)).to_cols_array_2d(), at: center.extend(0.0).to_array() },
@@ -2221,6 +2223,7 @@ impl Renderer {
         d.sky_ground = sky(e.sky_ground, e.stars);
         d.shading = [e.light_bands.round(), e.texture_detail, e.facets as u32 as f32, e.rim_light];
         d.effects = [e.occlusion, e.bounce, e.reflections, e.shafts];
+        d.drawn = e.drawing_tint.linear().extend(e.drawing_light).to_array();
         d.weather = [e.wetness, e.rain, e.snow, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
         let closed = self.closed();
         // Stains and moss cost a few percent, so low quality goes without them.
@@ -2404,10 +2407,21 @@ impl Renderer {
         if let Some(rays) = &mut self.rays {
             rays.build(&mut encoder, &self.shapes, &self.meshes, &bent);
         }
+        let texels = self.options.quality.shadow_size();
+        // The last of the sun's maps is too coarse for drawings.
+        let coarse = if self.sun.is_some() { SUN_MAPS - 1 } else { usize::MAX };
+        let lit = self.look.drawing_light > 0.0;
+        if let Some(d) = self.drawn.as_mut().filter(|_| lit) && d.moves(time) {
+            for (_, s) in self.shadows.iter_mut().enumerate().filter(|(i, s)| *i != coarse && !s.dirty) {
+                let volume = s.volume(texels);
+                s.dirty = d.stirs(|ball| volume.sees(ball));
+            }
+        }
         let seen = self.look_around(view, &steady);
         if let Some(d) = &mut self.drawn {
+            let maps: Vec<(usize, Volume)> = self.shadows.iter().enumerate().filter(|(i, s)| lit && *i != coarse && s.dirty).map(|(i, s)| (i, s.volume(texels))).collect();
             let volume = Volume::new(&steady.to_cols_array_2d(), view.eye, (0.0, 0.0));
-            d.prepare(&self.device, &self.queue, view.eye, view.rot, time, |ball| volume.sees(ball));
+            d.prepare(&self.device, &self.queue, view.eye, view.rot, time, |ball| volume.sees(ball), &maps.iter().map(|(i, v)| (*i, move |ball| v.sees(ball))).collect::<Vec<_>>());
         }
         self.draw_shadows(&mut encoder, &seen);
         let mut waiting = VecDeque::new();
@@ -2537,6 +2551,9 @@ impl Renderer {
             });
             pass.set_bind_group(0, &self.frame_group, &[offset as u32]);
             Draws { seen: &seen[i], ..self.draws() }.draw(&mut pass, &self.shadow_pipelines, false);
+            if let Some(d) = &self.drawn {
+                d.draw_shadow(&mut pass, i);
+            }
         }
     }
 
@@ -2702,7 +2719,7 @@ impl Renderer {
         pass.set_pipeline(&scene.sky);
         pass.draw(0..3, 0..1);
         if let Some(d) = &self.drawn {
-            d.draw(&mut pass, self.needs.upscale != Upscale::Off);
+            d.draw(&mut pass, &self.material_group, self.needs.upscale != Upscale::Off);
         }
         let weather = if self.look.rain + self.look.snow > 0.0 { RAIN } else { 0 };
         if self.look.dust > 0.0 || self.data.misc[2] > 0.0 || weather > 0 {
@@ -2946,7 +2963,7 @@ impl Painter {
 
     /// Put a material made from pictures on the graphics card, no wider than `most` pixels.
     /// The pictures of a drawing, with smaller ones for when it is far away.
-    fn sheet(&self, device: &wgpu::Device, queue: &wgpu::Queue, p: &image::RgbaImage) -> wgpu::TextureView {
+    fn sheet(&self, device: &wgpu::Device, queue: &wgpu::Queue, p: &image::RgbaImage, kind: usize) -> wgpu::TextureView {
         let most = device.limits().max_texture_dimension_2d;
         let mut p = std::borrow::Cow::Borrowed(p);
         while p.width().max(p.height()) > most {
@@ -2960,13 +2977,13 @@ impl Painter {
             mip_level_count: 5.min(p.width().min(p.height()).ilog2() + 1),
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: PICTURES[0],
+            format: PICTURES[kind],
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
         queue.write_texture(t.as_image_copy(), p.as_raw(), wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(p.width() * 4), rows_per_image: None }, size);
         let mut encoder = device.create_command_encoder(&Default::default());
-        self.shrink(device, &mut encoder, &t, 0, 0);
+        self.shrink(device, &mut encoder, &t, 0, kind);
         queue.submit([encoder.finish()]);
         t.create_view(&Default::default())
     }
@@ -3018,11 +3035,11 @@ impl Painter {
 }
 
 /// Half as wide and high. Each pixel is the average of four.
-fn halve(p: &image::RgbaImage) -> image::RgbaImage {
+pub fn halve(p: &image::RgbaImage) -> image::RgbaImage {
     let (w, raw) = (p.width() as usize, p.as_raw());
-    let half = w / 2;
-    let mut out = Vec::with_capacity(half * half * 4);
-    for y in 0..half {
+    let (half, rows) = (w / 2, p.height() as usize / 2);
+    let mut out = Vec::with_capacity(half * rows * 4);
+    for y in 0..rows {
         for x in 0..half {
             let at = (y * 2 * w + x * 2) * 4;
             for c in 0..4 {
@@ -3031,7 +3048,7 @@ fn halve(p: &image::RgbaImage) -> image::RgbaImage {
             }
         }
     }
-    image::RgbaImage::from_raw(half as u32, half as u32, out).unwrap_or_default()
+    image::RgbaImage::from_raw(half as u32, rows as u32, out).unwrap_or_default()
 }
 
 #[cfg(test)]
