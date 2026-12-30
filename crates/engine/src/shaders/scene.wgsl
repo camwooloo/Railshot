@@ -576,6 +576,13 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         var spark = vec3(0.0);
         if (sun) { spark = true_shine(n, view, frame.sun_dir.xyz, clamp(rough, 0.12, 0.9), mix(albedo, vec3(1.0), 0.10)) * frame.sun_color.rgb * glint; }
         c += min(spark, vec3(0.9)) * (0.25 + 0.7 * skin.shine.x);
+        // Nothing is so polished that it shows only its surroundings: each plate has a tone of its own, by the way it faces.
+        let faced = saturate(dot(shaped, normalize(lead + view * 0.5)) * 0.6 + 0.4);
+        c += (albedo * 0.5 + 0.060) * total * faced * faced;
+        // Worn edges catch the light, so that dark plates and thorns stand apart from each other.
+        let turn = length(fwidth(ng)) / max(length(fwidth(v.world)), 1e-5);
+        let worn = smoothstep(18.0, 90.0, turn) * 0.5 + smoothstep(0.45, 0.85, 1.0 - nv);
+        c += (albedo + 0.10) * total * worn * 0.42;
     } else if (!leaf) {
         let dn = fwidth(n);
         var rough = clamp(select(b.z, 0.46, soft_skin), 0.08, 0.95);
@@ -716,6 +723,10 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
             albedo = unpack(v.color) * mix(1.0, clamp(bright, 0.3, 1.5), 0.45);
         }
     }
+    // Where single blades of grass can't be made out any more, the ground takes on their colour.
+    if (!PICTURES && mat_id == 15u && frame.figures.y >= 0.0) {
+        albedo = mix(albedo, frame.figures.yzw * (0.55 + 0.45 * b.w), 0.45 * smoothstep(8.0, 46.0, distance(eye.cam.xyz, v.world)));
+    }
     let leaf = !PICTURES && (v.color >> 28u) == 9u;
     // Nothing outside a workshop is the same all over: broad stains, streaks down walls, dirt near the ground, moss on top.
     let age = frame.room_min.w;
@@ -787,7 +798,8 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
     }
 
     // Water darkens what it soaks into, and stands in puddles on level ground.
-    let wet = frame.weather.x;
+    // Below growing grass the ground is out of sight and doesn't glare.
+    let wet = select(frame.weather.x, 0.0, !PICTURES && mat_id == 15u && frame.figures.y >= 0.0);
     if (wet > 0.0) {
         let level = smoothstep(0.75, 0.98, ng.y);
         let pool = smoothstep(0.62 - 0.35 * wet, 0.72 - 0.35 * wet, cloud_noise(v.world.xz * 0.55)) * level;

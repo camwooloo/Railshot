@@ -30,7 +30,7 @@ struct Frame {
     near_min: vec4<f32>,     // lowest corner of the cells that know which lamps reach them
     near_size: vec4<f32>,    // of one cell
     drawn: vec4<f32>,        // rgb: daylight on drawn models, w: how much the sun, shadows and lamps shape them
-    figures: vec4<f32>,      // x: how evenly figures are lit, whatever the place
+    figures: vec4<f32>,      // x: how evenly figures are lit, whatever the place, yzw: colour of the tips of the grass, or below 0 where none grows
     shadow_proj: array<mat4x4<f32>, 16>,
     shadow_info: array<vec4<f32>, 16>, // x: near, y: far (0 for the sun), z: width in metres at 1 m, or of the whole map, w: unused
     lights: array<Light, 32>,

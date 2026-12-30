@@ -77,7 +77,7 @@ const RED: &[u32] = &[0x40101a, 0x741c22, 0xa8302c, 0xcf5240, 0xe88a68];
 const DRY: &[u32] = &[0x4a3a22, 0x7a5c2c, 0xa8823c, 0xc8a558, 0xe4cc8c];
 
 /// Twigs with single small leaves, one spray in each quarter. They grow from the middle of the lower edge.
-fn twigs(c: &'static [u32]) -> Surface {
+pub fn twigs(c: &'static [u32]) -> Surface {
     once(format!("twigs {c:?}"), || {
         let c: Vec<Vec3> = c.iter().map(|c| hex(*c)).collect();
         let at = |t: f32| { let x = (t * 4.0).clamp(0.0, 3.999); c[x as usize].lerp(c[x as usize + 1], x.fract()) };
@@ -123,7 +123,8 @@ fn twigs(c: &'static [u32]) -> Surface {
                 }
             }
         }
-        leaf_surface("Autumn leaves", a, [0.46, 0.36, 0.50], 0.06)
+        // Green leaves turn blue in the shade, dry ones violet.
+        leaf_surface("Leaves on twigs", a, if c[2].y > c[2].x { [0.38, 0.52, 0.56] } else { [0.46, 0.36, 0.50] }, 0.06)
     })
 }
 fn quarter(m: &mut Maker) -> Vec2 {
@@ -131,7 +132,7 @@ fn quarter(m: &mut Maker) -> Vec2 {
     vec2((q % 2) as f32, (q / 2) as f32) * 0.5
 }
 /// A few sprays that spread from the end of a bough.
-fn spray(m: &mut Maker, sheet: usize, at: Vec3, way: Vec3, heart: Vec3, count: usize, size: f32) {
+pub fn spray(m: &mut Maker, sheet: usize, at: Vec3, way: Vec3, heart: Vec3, count: usize, size: f32) {
     for _ in 0..count {
         let d = (way + vec3(m.r(-1.0, 1.0), m.r(-0.7, 0.9), m.r(-1.0, 1.0)) * 1.5).normalize_or(Vec3::Y);
         let s = size * m.r(0.75, 1.2);
@@ -647,22 +648,27 @@ fn grass(m: &mut Maker) {
 
 fn tree(m: &mut Maker) {
     let kind = (m.variant - 1) % 4;
-    let sheet = m.sheet(twigs([GOLD, ORANGE, RED, DRY][kind as usize]));
-    let trunk = m.sheet(bark(0x8a7468, 0.15));
     let high = m.r(2.0, 2.7);
+    broadleaf(m, [GOLD, ORANGE, RED, DRY][kind as usize], bark(0x8a7468, 0.15), high, 1.0, if kind == 3 { 2 } else { 7 });
+}
+
+/// A tree of many thin boughs with single leaves. `c` are the colours of the leaves from the shade to the light, `high` is where it forks,
+/// `broad` how far it reaches to the sides, and `leaves` how many sprays each twig has.
+pub fn broadleaf(m: &mut Maker, c: &'static [u32], bark: Surface, high: f32, broad: f32, leaves: usize) {
+    let sheet = m.sheet(twigs(c));
+    let trunk = m.sheet(bark);
     let lean = vec3(m.r(-0.4, 0.4), 0.0, m.r(-0.4, 0.4));
     let fork = lean + Vec3::Y * high;
-    m.bough(trunk, &[(vec3(0.0, -0.3, 0.0), 0.52), (vec3(0.0, 0.2, 0.0), 0.33), (lean * 0.3 + Vec3::Y * high * 0.55, 0.25), (fork, 0.23)], 11);
+    m.bough(trunk, &[(vec3(0.0, -0.3, 0.0), 0.52 * broad), (vec3(0.0, 0.2, 0.0), 0.33 * broad), (lean * 0.3 + Vec3::Y * high * 0.55, 0.25 * broad), (fork, 0.23 * broad)], 11);
     for (_, a) in ring(6) {
         let (a, far) = (a + m.r(-0.3, 0.3), m.r(0.7, 1.2));
         m.bough(trunk, &[(vec3(0.0, 0.45, 0.0), 0.17), (polar(0.45, a) + Vec3::Y * 0.10, 0.11), (polar(far, a) - Vec3::Y * 0.12, 0.03)], 6);
     }
     let heart = fork + Vec3::Y * 2.0;
-    let leaves = if kind == 3 { 2 } else { 7 };
     for (i, a) in ring(9) {
         let a = a + m.r(-0.35, 0.35);
         let up = if i % 2 == 0 { m.r(1.1, 1.7) } else { m.r(2.2, 3.4) };
-        let end = fork + polar(if i % 2 == 0 { m.r(2.0, 2.8) } else { m.r(0.7, 1.6) }, a) + Vec3::Y * up;
+        let end = fork + polar(broad * if i % 2 == 0 { m.r(2.0, 2.8) } else { m.r(0.7, 1.6) }, a) + Vec3::Y * up;
         let bend = fork.lerp(end, 0.5) + vec3(m.r(-0.3, 0.3), m.r(0.0, 0.4), m.r(-0.3, 0.3));
         m.bough(trunk, &[(fork - Vec3::Y * 0.12, 0.15), (bend, 0.095), (end, 0.045)], 7);
         for k in 0..6 {
@@ -677,10 +683,10 @@ fn tree(m: &mut Maker) {
         }
     }
     // Something solid for the shadow from afar, and leaves on the ground.
-    for _ in 0..if kind == 3 { 30 } else { 90 } {
-        let c = m.pick(&[GOLD, ORANGE, RED, DRY][kind as usize][2..]);
+    for _ in 0..leaves * 13 {
+        let c = m.pick(&c[2..]);
         m.leaf_paint(c);
-        let p = polar(m.r(0.4, 3.2), m.r(0.0, TAU)) + Vec3::Y * 0.02;
+        let p = polar(broad * m.r(0.4, 3.2), m.r(0.0, TAU)) + Vec3::Y * 0.02;
         let (turn, s) = (m.r(0.0, TAU), m.r(0.03, 0.055));
         let (u, v) = (vec3(turn.cos(), 0.1, turn.sin()) * s, vec3(-turn.sin(), 0.15, turn.cos()) * s * 0.6);
         m.quad([p - u, p + v, p + u, p - v], [Vec3::Y; 4]);

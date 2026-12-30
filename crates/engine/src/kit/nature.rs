@@ -1,24 +1,24 @@
 //! Trees, plants, rocks and hills.
 
+use super::plants::bark;
 use super::*;
 use Material::*;
 
 pub const BLOCKS: &[Block] = &[
-    Block { name: "oak-tree", theme: "nature", about: "Broad leafy tree, 6 to 8 m. Variants 1 to 5 are green, autumn gold, light green, autumn red and blossom", make: oak },
-    Block { name: "pine-tree", theme: "nature", about: "Tall pine, 7 to 11 m", make: pine },
-    Block { name: "birch-tree", theme: "nature", about: "Slim white birch, 7 m", make: birch },
+    Block { name: "oak-tree", theme: "nature", about: "Broad leafy tree with single leaves on many boughs, 7 to 8 m. Variants 1 to 5 are green, autumn gold, light green, autumn red and blossom", make: broad_oak },
+    Block { name: "simple-tree", theme: "nature", about: "Round, simple tree for low-poly and cartoon games, 6 to 8 m. Variants 1 to 5 are green, gold, light green, red and blossom", make: oak },
+    Block { name: "simple-mountain", theme: "nature", about: "Far mountain of plain faces for low-poly games, 70 m wide", make: mountain },
+    Block { name: "pine-tree", theme: "nature", about: "Tall pine with hanging boughs of needles, 8 to 12 m. Variants are deep green, blue green and with snow", make: pine },
+    Block { name: "birch-tree", theme: "nature", about: "Slim white birch with small leaves, 8 m. Variants are light green, golden and deep green", make: slim_birch },
     Block { name: "palm-tree", theme: "nature", about: "Bent palm with coconuts, 6 m", make: palm },
     Block { name: "dead-tree", theme: "nature", about: "Bare twisted tree, for swamps, horror and winter", make: dead_tree },
-    Block { name: "bush", theme: "nature", about: "Round bush, 1 m, some with flowers or berries", make: bush },
+    Block { name: "bush", theme: "nature", about: "Leafy bush with single leaves on thin twigs, 1.4 m. Variants are green, golden, light green, autumn red and blossom", make: bush },
     Block { name: "hedge", theme: "nature", about: "Trimmed hedge, 3 m long. Put them end to end", make: hedge },
     Block { name: "grass", theme: "nature", about: "Patch of tall grass, 1.6 m wide. Scatter many", make: grass },
     Block { name: "flowers", theme: "nature", about: "Patch of wild flowers and grass", make: flowers },
     Block { name: "reeds", theme: "nature", about: "Reeds for the edge of water", make: reeds },
     Block { name: "fern", theme: "nature", about: "Fern for the floor of a forest", make: fern },
     Block { name: "mushrooms", theme: "nature", about: "Group of mushrooms. Even variants glow", make: mushrooms },
-    Block { name: "rock", theme: "nature", about: "Mossy boulder with small stones, about 1.5 m", make: rock },
-    Block { name: "cliff", theme: "nature", about: "Rock face in layers, 8 m wide and 6 m high", make: cliff },
-    Block { name: "mountain", theme: "nature", about: "Far mountain with a snowy top, 70 m wide. Make it larger with scale", make: mountain },
     Block { name: "hill", theme: "nature", about: "Rounded grassy hill, 40 m wide, for the background", make: hill },
     Block { name: "log", theme: "nature", about: "Fallen mossy trunk", make: log },
     Block { name: "stump", theme: "nature", about: "Tree stump with rings and roots", make: stump },
@@ -57,6 +57,147 @@ fn trunk(m: &mut Maker, height: f32, radius: f32, arms: usize, spread: f32) -> V
     tips
 }
 
+const LEAVES: [&[u32]; 5] = [
+    &[0x24401c, 0x3a6426, 0x5a8c34, 0x86b248, 0xb8d470],
+    &[0x6a4a1c, 0xa07424, 0xcc9a30, 0xe8bc4c, 0xf8de8c],
+    &[0x3c5c20, 0x5c8a30, 0x86b440, 0xaed25c, 0xd6ec90],
+    &[0x48141a, 0x7c2420, 0xb03c2c, 0xd86a3c, 0xf0a060],
+    &[0x9a5a78, 0xc8809c, 0xe6a6be, 0xf6c8d8, 0xffe6ee],
+];
+
+fn broad_oak(m: &mut Maker) {
+    let leaves = m.choose(&LEAVES);
+    let high = m.r(2.0, 2.7);
+    ruins::broadleaf(m, leaves, bark(0x84705e, 0.35), high, 1.0, 11);
+}
+
+fn slim_birch(m: &mut Maker) {
+    let leaves = m.choose(&[LEAVES[2], LEAVES[1], LEAVES[0]]);
+    let high = m.r(3.6, 4.3);
+    ruins::broadleaf(m, leaves, white_bark(), high, 0.62, 7);
+}
+
+fn bush(m: &mut Maker) {
+    let sheet = m.sheet(ruins::twigs(m.choose(&LEAVES)));
+    let trunk = m.sheet(bark(0x6e5c4c, 0.2));
+    let heart = Vec3::Y * 0.35;
+    for (i, a) in ring(11) {
+        let far = if i % 2 == 0 { m.r(0.50, 0.68) } else { m.r(0.15, 0.40) };
+        let end = polar(far, a + m.r(-0.3, 0.3)) + Vec3::Y * if i % 2 == 0 { m.r(0.30, 0.60) } else { m.r(0.65, 0.95) };
+        m.bough(trunk, &[(polar(0.05, a), 0.022), (end * 0.55 + Vec3::Y * 0.06, 0.014), (end, 0.006)], 4);
+        for t in [0.45, 0.75, 1.0] {
+            ruins::spray(m, sheet, end * t, (end - heart).normalize_or(Vec3::Y), heart, 6, 0.40);
+        }
+    }
+}
+
+/// Four boughs of a pine as seen from above, the last two for the shade.
+fn needles(kind: usize) -> crate::surface::Surface {
+    use super::brush::{Canvas, hex, luck, smooth};
+    let c: [Vec3; 3] = [[0x16301f, 0x2c5a34, 0x6c9a4e], [0x18343a, 0x2e5c58, 0x7aa690], [0x16301f, 0x2c5a34, 0x6c9a4e]][kind].map(hex);
+    super::plants::once(format!("needles {kind}"), || {
+        let mut a = Canvas::new(1024, c[0]);
+        a.change(Vec2::ZERO, Vec2::ONE, |_, p| p[3] = 0.0);
+        for q in 0..4 {
+            let low = vec2((q % 2) as f32, (q / 2) as f32) * 0.5;
+            let tone = [1.0, 0.88, 0.60, 0.40][q as usize];
+            let foot = low + vec2(0.25, 0.490);
+            // The bough itself, and side twigs that get shorter towards its end.
+            let mut twigs = vec![(foot, vec2(0.0, -1.0), 0.46)];
+            for t in 0..13 {
+                let r = |k: i32| luck(t * 67 + k * 419 + q * 2609);
+                let s = 0.10 + 0.80 * t as f32 / 13.0;
+                let side = if t % 2 == 0 { 1.0 } else { -1.0 };
+                let way = vec2(side * (0.80 + 0.2 * r(1)), -0.62 - 0.25 * r(2)).normalize();
+                twigs.push((foot + vec2(0.0, -0.46 * s), way, 0.23 * (1.08 - s) * (0.8 + 0.4 * r(3)) + 0.02));
+            }
+            for (t, (from, way, long)) in twigs.into_iter().enumerate() {
+                let count = (long * 520.0) as i32;
+                for k in 0..count {
+                    let r = |n: i32| luck(k * 29 + t as i32 * 1013 + n * 337 + q * 6007);
+                    let s = (k as f32 + r(1)) / count as f32;
+                    let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+                    let out = (way + way.perp() * side * (0.55 + 0.45 * r(2)) + vec2(0.0, 0.16)).normalize();
+                    let place = from + way * long * s;
+                    let l = 0.030 * (1.0 - 0.45 * s) * (0.7 + 0.5 * r(3));
+                    let end = place + out * l;
+                    if end.x < low.x + 0.015 || end.x > low.x + 0.485 || end.y < low.y + 0.012 { continue; }
+                    let light = tone * (0.35 + 0.65 * r(4));
+                    let mut color = if light < 0.5 { c[0].lerp(c[1], light * 2.0) } else { c[1].lerp(c[2], light * 2.0 - 1.0) };
+                    if kind == 2 && r(5) < 0.62 * tone { color = vec3(0.90, 0.93, 0.98) * (0.75 + 0.25 * r(6)); }
+                    a.stamp(place.min(end) - 0.003, place.max(end) + 0.003, |p| {
+                        let u = ((p - place).dot(out) / l).clamp(0.0, 1.0);
+                        let d = (p - place - out * l * u).length();
+                        (color, smooth(0.0024 * (1.0 - 0.6 * u), 0.0010 * (1.0 - 0.6 * u), d))
+                    });
+                }
+                a.stamp((from).min(from + way * long) - 0.004, from.max(from + way * long) + 0.004, |p| {
+                    let u = ((p - from).dot(way) / long).clamp(0.0, 1.0);
+                    (hex(0x4a3828), smooth(0.0030 * (1.0 - 0.7 * u), 0.0014 * (1.0 - 0.7 * u), (p - from - way * long * u).length()) * 0.9)
+                });
+            }
+        }
+        super::plants::leaf_surface("Needles", a, [0.40, 0.50, 0.58], 0.10)
+    })
+}
+
+fn pine(m: &mut Maker) {
+    let h = m.r(8.0, 12.0);
+    let kind = m.choose(&[0, 1, 2]);
+    let sheet = m.sheet(needles(kind));
+    let trunk = m.sheet(bark(0x6e5644, 0.25));
+    let lean = vec3(m.r(-0.2, 0.2), 0.0, m.r(-0.2, 0.2));
+    m.bough(trunk, &[(vec3(0.0, -0.3, 0.0), 0.36), (vec3(0.0, 0.4, 0.0), 0.24), (lean + Vec3::Y * h * 0.6, 0.13), (lean * 1.4 + Vec3::Y * h, 0.02)], 9);
+    let rows = (h * 2.3) as usize;
+    for j in 0..rows {
+        let t = j as f32 / rows as f32;
+        let y = h * 0.13 + t * h * 0.87;
+        // Not an even cone: some rows reach further than others.
+        let reach = ((1.0 - t).powf(0.80) * h * 0.25 + 0.25) * m.r(0.78, 1.12);
+        let n = (reach * 3.2) as usize + 4;
+        for (_, a) in ring(n) {
+            let a = a + m.r(-0.35, 0.35) + j as f32 * 1.1;
+            let (d, r) = (polar(1.0, a), reach * m.r(0.75, 1.12));
+            let foot = lean * t + Vec3::Y * (y + m.r(-0.12, 0.12)) + d * 0.05;
+            // It rises at first and then hangs under its own weight.
+            let tip = foot + d * r + Vec3::Y * r * (m.r(-0.50, -0.22) + 0.35 * t);
+            let along = tip - foot;
+            let side = along.cross(Vec3::Y).normalize_or(Vec3::X) * r * m.r(0.42, 0.55);
+            let roll = Vec3::Y * r * m.r(-0.10, 0.10);
+            let under = m.r(0.0, 1.0) > 0.45 + 0.4 * t;
+            let q = if under { 2 + m.chance(0.4) as u32 } else { m.chance(0.5) as u32 };
+            let low = vec2((q % 2) as f32, (q / 2) as f32) * 0.5;
+            let p = [foot - side - roll, foot + side + roll, tip + side + roll, tip - side - roll];
+            let n = p.map(|p| ((p - lean * t - Vec3::Y * (y - reach * 0.6)).normalize_or(Vec3::Y) + Vec3::Y * 0.35).normalize());
+            m.card(sheet, p, n, low, low + 0.5);
+        }
+    }
+}
+
+/// Smooth pale bark with short dark lines across it.
+fn white_bark() -> crate::surface::Surface {
+    use super::brush::{Canvas, cloud, luck, smooth};
+    super::plants::once("birch bark".into(), || {
+        let mut c = Canvas::new(1024, vec3(0.86, 0.84, 0.80));
+        c.all(|p| {
+            let base = vec3(0.88, 0.86, 0.82) * (0.86 + 0.16 * cloud(p * vec2(6.0, 40.0), 3));
+            let mut dark = 0.0f32;
+            for k in 0..46 {
+                let r = |n: i32| luck(k * 71 + n * 389);
+                let q = vec2((p.x - r(1) + 0.5).rem_euclid(1.0) - 0.5, (p.y - r(2) + 0.5).rem_euclid(1.0) - 0.5);
+                let (long, thin) = (0.03 + 0.12 * r(3) * r(3), 0.0035 + 0.007 * r(4));
+                dark = dark.max(smooth(1.0, 0.55, (q / vec2(long, thin)).length()));
+            }
+            let knot = smooth(0.80, 0.88, cloud(p * vec2(5.0, 7.0), 9));
+            (base.lerp(vec3(0.10, 0.09, 0.09), (dark.max(knot) * 0.9).min(1.0)), 1.0)
+        });
+        let mut f = Canvas::new(64, vec3(0.5, 0.5, 0.78));
+        f.change(Vec2::ZERO, Vec2::ONE, |_, o| o[3] = 1.0);
+        let info = crate::surface::Info { about: "Birch bark".into(), tile: 1.0, normal_strength: 0.0, ..Default::default() };
+        crate::surface::Surface { info, color: Some(c.picture()), fine: Some(f.picture()), extra: None }
+    })
+}
+
 fn oak(m: &mut Maker) {
     let colors = m.choose(&GREENS);
     let height = m.r(2.3, 3.1);
@@ -65,50 +206,6 @@ fn oak(m: &mut Maker) {
     for (i, p) in tips.into_iter().enumerate() {
         let r = if i == 0 { m.r(1.5, 1.75) } else { m.r(1.05, 1.4) };
         m.crown(p, vec3(r, r * 0.8, r), if i == 0 { 480 } else { 330 }, 0.42, colors);
-    }
-}
-
-fn pine(m: &mut Maker) {
-    let h = m.r(7.0, 11.0);
-    m.paint(Stone, 0x5e4632);
-    m.tube(&[(vec3(0.0, -0.2, 0.0), 0.32), (vec3(0.0, 0.5, 0.0), 0.22), (vec3(0.0, h, 0.0), 0.03)], 9);
-    let colors: &[u32] = m.choose::<&[u32]>(&[&[0x16301f, 0x1f4429, 0x2c5a34, 0x3e7242], &[0x1a3834, 0x285048, 0x386a5e, 0x4c8272]]);
-    let rows = (h * 2.1) as usize;
-    for j in 0..rows {
-        let t = j as f32 / rows as f32;
-        let y = 1.2 + t * (h - 1.35);
-        let r = (1.0 - t).powf(0.85) * h * 0.235 + 0.12;
-        let n = (r * 11.0) as usize + 6;
-        for (_, a) in ring(n) {
-            let a = a + m.r(-0.2, 0.2) + j as f32 * 0.7;
-            let reach = r * m.r(0.8, 1.08);
-            let c = colors[((m.r(0.0, 0.7) + t * 0.45) * colors.len() as f32) as usize % colors.len()];
-            m.leaf_paint(c);
-            m.vary(0.12);
-            // A drooping bough of three folded needles.
-            let d = polar(1.0, a);
-            for (from, len, wide) in [(0.0, 0.62, 0.30), (0.42, 0.58, 0.34)] {
-                let mid = d * reach * (from + len * 0.5) + Vec3::Y * (y - reach * (from + len * 0.5) * 0.42);
-                m.leaf(mid, (d - Vec3::Y * 0.42).normalize(), Vec3::Y, reach * len, reach * wide + 0.1, (d + Vec3::Y * 0.7).normalize());
-            }
-        }
-    }
-}
-
-fn birch(m: &mut Maker) {
-    let h = m.r(3.8, 4.6);
-    m.paint(Plaster, 0xe6e2d8);
-    let tips = trunk(m, h, 0.12, 5, 1.05);
-    m.paint(Plain, 0x2b2824);
-    for i in 0..22 {
-        let y = 0.3 + i as f32 / 22.0 * (h - 0.5);
-        let a = m.r(0.0, TAU);
-        m.turned(polar(0.125 - y / h * 0.04, a) + Vec3::Y * y, Quat::from_rotation_y(a), |m| m.block(Vec3::ZERO, vec3(0.1, 0.022, 0.025), 0.0));
-    }
-    let colors = m.choose(&[GREENS[2], GREENS[1], GREENS[0]]);
-    for p in tips {
-        let r = m.r(0.75, 0.98);
-        m.crown(p, vec3(r, r * 1.15, r), 240, 0.27, colors);
     }
 }
 
@@ -170,23 +267,6 @@ fn dead_tree(m: &mut Maker) {
     m.tube(&[(vec3(0.0, -0.1, 0.0), 0.36), (vec3(0.0, 0.5, 0.0), 0.25)], 9);
     let lean = vec3(m.r(-0.25, 0.25), 1.0, m.r(-0.25, 0.25)).normalize();
     grow(m, vec3(0.0, 0.45, 0.0), lean, 2.4, 0.25, 4);
-}
-
-fn bush(m: &mut Maker) {
-    let colors = m.choose(&[GREENS[0], GREENS[2], GREENS[0], GREENS[0]]);
-    for i in 0..5 {
-        let p = if i == 0 { vec3(0.0, 0.5, 0.0) } else { polar(m.r(0.3, 0.45), i as f32 * 1.6) + Vec3::Y * m.r(0.28, 0.4) };
-        let r = if i == 0 { 0.5 } else { m.r(0.3, 0.4) };
-        m.crown(p, Vec3::splat(r), if i == 0 { 200 } else { 110 }, 0.19, colors);
-    }
-    if m.variant % 2 == 0 {
-        let c = m.choose(&[0xffffff, 0xf07aa8, 0xffffff, 0xd8322c]);
-        for _ in 0..46 {
-            let d = vec3(m.r(-1.0, 1.0), m.r(0.0, 1.0), m.r(-1.0, 1.0)).normalize();
-            m.leaf_paint(c);
-            m.lump(vec3(0.0, 0.42, 0.0) + d * vec3(0.72, 0.6, 0.72), Vec3::splat(0.035), 0, 0.0, false);
-        }
-    }
 }
 
 fn hedge(m: &mut Maker) {
@@ -301,43 +381,6 @@ fn mushrooms(m: &mut Maker) {
     }
 }
 
-fn rock(m: &mut Maker) {
-    let c = m.choose(&[0x7e7a72, 0x8a7c6a, 0x6a6e72, 0xa08a6c]);
-    for i in 0..6 {
-        let big = i == 0;
-        let r = if big { m.r(0.65, 0.85) } else { m.r(0.12, 0.34) };
-        let p = if big { Vec3::Y * r * 0.45 } else { polar(m.r(0.7, 1.05), i as f32 * 1.35) + Vec3::Y * r * 0.4 };
-        m.paint(Stone, c);
-        m.vary(0.08);
-        let size = vec3(m.r(0.95, 1.35), m.r(0.75, 1.0), m.r(0.85, 1.15)) * r;
-        m.lump(p, size, if big { 2 } else { 1 }, 0.3, true);
-    }
-}
-
-fn cliff(m: &mut Maker) {
-    let c = m.choose(&[0x857c70, 0x9a7450, 0x6e7276]);
-    for j in 0..7 {
-        for i in 0..6 {
-            let y = j as f32 * 0.9 + 0.3;
-            let x = (i as f32 - 2.5) * 1.5 + m.r(-0.35, 0.35);
-            let z = -(j as f32) * 0.28 + m.r(-0.35, 0.35) - (x / 4.0).powi(2) * 0.6;
-            m.paint(Stone, c);
-            m.vary(0.13);
-            let q = Quat::from_euler(glam::EulerRot::YXZ, m.r(-0.3, 0.3), m.r(-0.08, 0.08), m.r(-0.06, 0.06));
-            m.turned(vec3(x, y, z), q, |m| {
-                let s = vec3(m.r(1.0, 1.35), m.r(0.6, 0.75), m.r(1.0, 1.4));
-                m.lump(Vec3::ZERO, s, 1, 0.24, true);
-            });
-        }
-    }
-    m.at(vec3(0.0, 6.3, -2.4), 0.0, |m| {
-        for i in 0..7 {
-            let p = vec3((i as f32 - 3.0) * 1.1, m.r(-0.1, 0.1), m.r(-0.3, 0.3));
-            m.at(p, 0.0, |m| blades(m, 60, 0.7, (0.15, 0.35), 0.04, &[0x47702a, 0x5a8632, 0x71a03e]));
-        }
-    });
-}
-
 /// Ground pushed up from below, as a grid of triangles. `height` gives metres for a place from -1 to 1.
 fn ground(m: &mut Maker, half: f32, cells: usize, height: impl Fn(Vec2) -> f32, color: impl Fn(&mut Maker, f32, f32)) {
     let at = |i: usize, j: usize| {
@@ -391,15 +434,18 @@ fn hill(m: &mut Maker) {
         d * d * top * (0.7 + 0.6 * noise(vec3(p.x, 0.0, p.y) * 2.5 + s)) - if d <= 0.0 { 1.0 } else { 0.0 }
     }, |m, _, _| {
         m.paint(Grass, 0x5c8038);
-        m.vary(0.06);
     });
-    for i in 0..9 {
-        let p = polar(m.r(3.0, 11.0), i as f32 * 2.4);
+    let leaves = m.sheet(ruins::twigs(LEAVES[0]));
+    for i in 0..14 {
+        let p = polar(m.r(3.0, 12.0), i as f32 * 2.4);
         let d = 1.0 - (p / 20.0).length_squared();
         let y = d * d * top * 0.95;
-        let c = m.pick(&[GREENS[0], GREENS[2]]);
         let r = m.r(0.9, 1.6);
-        m.crown(p + Vec3::Y * (y + r * 0.5), vec3(r, r * 1.1, r), 70, 0.8, c);
+        let heart = p + Vec3::Y * (y + r * 0.4);
+        for _ in 0..12 {
+            let d = vec3(m.r(-1.0, 1.0), m.r(0.0, 1.2), m.r(-1.0, 1.0)).normalize_or(Vec3::Y);
+            ruins::spray(m, leaves, heart + d * r * 0.6, d, heart, 3, r * 0.9);
+        }
     }
 }
 
