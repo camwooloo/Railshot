@@ -14,11 +14,11 @@ use crate::surface::tidy_name;
 // Colours from the weapon style guide.
 pub const INK: Color32 = Color32::from_rgb(0xf3, 0xf1, 0xec);
 pub const MUTED: Color32 = Color32::from_rgb(0xb3, 0xb2, 0xb0);
-const GROUND: Color32 = Color32::from_rgb(0x0a, 0x0a, 0x0c);
-const PANEL: Color32 = Color32::from_rgb(0x15, 0x15, 0x1a);
-const LINE: Color32 = Color32::from_rgb(0x34, 0x34, 0x3d);
-const ACCENT: Color32 = Color32::from_rgb(0xff, 0x5a, 0x10);
-const HOT: Color32 = Color32::from_rgb(0xff, 0xd4, 0x8a);
+pub const GROUND: Color32 = Color32::from_rgb(0x0a, 0x0a, 0x0c);
+pub const PANEL: Color32 = Color32::from_rgb(0x15, 0x15, 0x1a);
+pub const LINE: Color32 = Color32::from_rgb(0x34, 0x34, 0x3d);
+pub const ACCENT: Color32 = Color32::from_rgb(0xff, 0x5a, 0x10);
+pub const HOT: Color32 = Color32::from_rgb(0xff, 0xd4, 0x8a);
 const AXES: [Color32; 3] =
     [Color32::from_rgb(0xff, 0x4d, 0x4d), Color32::from_rgb(0x6f, 0xe0, 0x5a), Color32::from_rgb(0x4d, 0xa3, 0xff)];
 
@@ -114,6 +114,8 @@ pub struct Editor {
     snap: bool,
     /// The right mouse button is held over the room: look around and fly.
     pub flying: bool,
+    /// Where music and sound effects are made. While it is open, it takes the place of everything else.
+    pub studio: crate::studio::panel::Studio,
     /// Where the room shows between the panels, in points.
     pub viewport: Rect,
 }
@@ -148,6 +150,7 @@ impl Editor {
             save_name: None,
             snap: false,
             flying: false,
+            studio: crate::studio::panel::Studio::new(),
             viewport: Rect::ZERO,
         }
     }
@@ -175,6 +178,13 @@ impl Editor {
     }
 
     pub fn show(&mut self, ui: &mut egui::Ui, doc: &mut Doc, facts: &Facts) -> Vec<Action> {
+        if ui.ctx().input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F2)) {
+            if self.studio.open { self.studio.leave() } else { self.studio.open = true }
+        }
+        if self.studio.open {
+            self.flying = false;
+            return self.studio.show(ui, doc, facts.note);
+        }
         let mut actions = vec![];
         self.keys(ui, doc, &mut actions);
         let dropped: Vec<PathBuf> = ui.ctx().input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
@@ -286,6 +296,9 @@ impl Editor {
             let play = egui::Button::new(RichText::new("Play").color(GROUND).strong()).fill(HOT);
             if ui.add(play).on_hover_text("Walk around the room (F1)").clicked() {
                 actions.push(Action::Play);
+            }
+            if ui.button("Studio").on_hover_text("Make music and sound effects (F2)").clicked() {
+                self.studio.open = true;
             }
             ui.separator();
             ui.menu_button("Scene", |ui| {
@@ -1104,8 +1117,49 @@ fn discord_settings(ui: &mut egui::Ui, doc: &mut Doc) {
     });
 }
 
+fn sound_settings(ui: &mut egui::Ui, doc: &mut Doc) {
+    egui::CollapsingHeader::new(RichText::new("Sound").heading().color(INK)).id_salt("sound").show(ui, |ui| {
+        let mut s = doc.scene.sound.clone();
+        egui::Grid::new("sound").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+            ui.label("Volume").on_hover_text("Of everything together");
+            ui.add(egui::Slider::new(&mut s.volume, 0.0..=2.0));
+            ui.end_row();
+            ui.label("Music").on_hover_text("A piece from the studio, or a sound file of the project");
+            egui::ComboBox::from_id_salt("music").width(150.0).selected_text(&s.music).show_ui(ui, |ui| {
+                let folder = doc.sounds();
+                let files = crate::audio::files(&folder).into_iter().map(|f| f.0);
+                for name in std::iter::once("none".to_string()).chain(crate::studio::names(&folder)).chain(files) {
+                    ui.selectable_value(&mut s.music, name.clone(), name);
+                }
+            });
+            ui.end_row();
+            ui.label("Music volume");
+            ui.add(egui::Slider::new(&mut s.music_volume, 0.0..=2.0));
+            ui.end_row();
+            ui.label("Around").on_hover_text("What can always be heard. Auto fits the weather");
+            egui::ComboBox::from_id_salt("ambience").width(150.0).selected_text(&s.ambience).show_ui(ui, |ui| {
+                let endless = crate::sound::SOUNDS.iter().filter(|x| x.endless).map(|x| x.name);
+                for name in ["auto", "none"].into_iter().chain(endless) {
+                    ui.selectable_value(&mut s.ambience, name.to_string(), name);
+                }
+            });
+            ui.end_row();
+            ui.label("Steps and jumps");
+            ui.checkbox(&mut s.movement, "");
+            ui.end_row();
+            ui.label("Falling objects");
+            ui.checkbox(&mut s.impacts, "");
+            ui.end_row();
+        });
+        if s != doc.scene.sound {
+            doc.edit_sound(s);
+        }
+    });
+}
+
 fn room_settings(ui: &mut egui::Ui, doc: &mut Doc) {
     player_settings(ui, doc);
+    sound_settings(ui, doc);
     discord_settings(ui, doc);
     ui.label(RichText::new("Graphics style").heading().color(INK));
     let mut e = doc.scene.environment.clone();

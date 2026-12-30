@@ -374,11 +374,23 @@ pub struct SoundSettings {
     pub impacts: bool,
     /// What can always be heard: the name of an endless sound, "auto" for one that fits the weather, or "none".
     pub ambience: String,
+    /// The name of a piece from the studio, or of a sound file. "none" for no music.
+    #[serde(skip_serializing_if = "no_music")]
+    pub music: String,
+    #[serde(skip_serializing_if = "whole")]
+    pub music_volume: f32,
+}
+
+fn no_music(name: &str) -> bool {
+    name.is_empty() || name == "none"
+}
+fn whole(v: &f32) -> bool {
+    *v == 1.0
 }
 
 impl Default for SoundSettings {
     fn default() -> Self {
-        Self { volume: 1.0, movement: true, impacts: true, ambience: "auto".into() }
+        Self { volume: 1.0, movement: true, impacts: true, ambience: "auto".into(), music: "none".into(), music_volume: 1.0 }
     }
 }
 

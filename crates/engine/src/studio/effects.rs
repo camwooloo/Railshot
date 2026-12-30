@@ -137,18 +137,6 @@ pub fn check(e: &Effect) -> Result<(), String> {
     Ok(())
 }
 
-pub fn explain() -> serde_json::Value {
-    let one = |k: &Kind| {
-        let mut m = serde_json::Map::new();
-        m.insert("does".into(), k.about.into());
-        for s in k.settings {
-            m.insert(s.name.into(), format!("{} to {}, usually {}: {}", s.low, s.high, s.usual, s.about).into());
-        }
-        (k.name.to_string(), serde_json::Value::Object(m))
-    };
-    serde_json::Value::Object(KINDS.iter().map(one).collect())
-}
-
 /// The value of a setting, or its usual one.
 pub fn value(e: &Effect, name: &str) -> f32 {
     e.values.get(name).copied().unwrap_or_else(|| kind(&e.kind).and_then(|k| k.settings.iter().find(|s| s.name == name)).map_or(0.0, |s| s.usual))

@@ -1,6 +1,7 @@
-//! Plays sounds: the built-in ones, and files from the project's `sounds` folder.
+//! Plays sounds: the built-in ones, pieces made in the studio, and files from the project's `sounds` folder.
 
-use crate::sound::{RATE, SOUNDS, info, make};
+use crate::sound::{RATE, SOUNDS, make};
+use crate::studio::maker::Maker;
 use crate::world::{How, Sound};
 use glam::Vec3;
 use kira::effect::reverb::{ReverbBuilder, ReverbHandle};
@@ -33,6 +34,12 @@ struct Loop {
     outside: bool,
 }
 
+struct Music {
+    name: String,
+    handle: StaticSoundHandle,
+    volume: f32,
+}
+
 pub struct Audio {
     manager: AudioManager<Speakers>,
     /// Sounds that happen in the world, with the echo of the place around the player.
@@ -40,6 +47,8 @@ pub struct Audio {
     reverb: ReverbHandle,
     built_in: Shelf,
     files: Shelf,
+    maker: Maker,
+    music: Option<Music>,
     seen: HashMap<PathBuf, Option<SystemTime>>,
     loops: HashMap<String, Loop>,
     /// Loops that were asked for before their sound was ready.
@@ -94,6 +103,8 @@ impl Audio {
         Some(Self {
             manager, place, reverb, built_in,
             files: Shelf::default(),
+            maker: Maker::new(),
+            music: None,
             seen: HashMap::new(),
             loops: HashMap::new(),
             waiting: vec![],
@@ -106,9 +117,11 @@ impl Audio {
         })
     }
 
-    /// A game begins: read new files in the project's folder, and start in silence.
-    pub fn begin(&mut self, folder: &Path) {
-        self.stop_all();
+    /// A game begins: read new files in the project's folder, and start in silence. Only music goes on, until the game
+    /// says what comes next. `first` are the names of sounds that it is sure to need soon.
+    pub fn begin(&mut self, folder: &Path, first: &[String]) {
+        self.stop_loops();
+        self.maker.begin(folder, first);
         let mut fresh = vec![];
         for (name, path) in files(folder) {
             let at = std::fs::metadata(&path).ok().filter(|m| m.len() <= LARGEST).and_then(|m| m.modified().ok());
@@ -132,11 +145,54 @@ impl Audio {
         });
     }
 
-    pub fn stop_all(&mut self) {
+    fn stop_loops(&mut self) {
         self.waiting.clear();
         for (_, mut l) in self.loops.drain() {
             l.handle.stop(slowly(0.25));
         }
+    }
+    pub fn stop_all(&mut self) {
+        self.stop_loops();
+        if let Some(mut m) = self.music.take() {
+            m.handle.stop(slowly(0.25));
+        }
+    }
+    /// For the studio, which plays what is being worked on.
+    pub fn play_live(&mut self, out: crate::studio::live::Out) {
+        let _ = self.manager.play(out);
+    }
+
+    /// Any of the sounds with this name: a file, a piece, or one that is built in. Also how many versions it has.
+    fn find(&self, name: &str, pick: usize) -> Option<(StaticSoundData, usize)> {
+        let from = |shelf: &Shelf| shelf.lock().ok().and_then(|m| m.get(name).filter(|v| !v.is_empty()).map(|v| (v[pick % v.len()].clone(), v.len())));
+        from(&self.files).or_else(|| if self.maker.has(name) { self.maker.get(name, pick) } else { from(&self.built_in) })
+    }
+
+    /// The music changes over to another piece, or ends when there is no name. There is only ever one.
+    fn change_music(&mut self, s: Sound, seconds: f32) {
+        self.waiting.retain(|w| !matches!(w.how, How::Music(_)));
+        let loud = decibels(s.volume * self.volume);
+        if let Some(m) = self.music.as_mut().filter(|m| m.name == s.name) {
+            m.volume = s.volume;
+            return m.handle.set_volume(loud, slowly(seconds));
+        }
+        // What plays now goes on until the next one is ready.
+        let next = if s.name.is_empty() { None } else { self.find(&s.name, 0) };
+        if next.is_none() && !s.name.is_empty() {
+            return self.waiting.push(s);
+        }
+        if let Some(mut m) = self.music.take() {
+            m.handle.stop(slowly(seconds));
+        }
+        if let Some((data, _)) = next {
+            let data = data.volume(loud).playback_rate(s.pitch as f64).loop_region(0.0..).fade_in_tween(slowly(seconds));
+            self.music = self.manager.play(data).ok().map(|handle| Music { name: s.name, handle, volume: s.volume });
+        }
+    }
+    /// What plays as music now.
+    #[cfg(test)]
+    pub fn music(&self) -> Option<&str> {
+        self.music.as_ref().map(|m| &*m.name)
     }
 
     /// Where the listener is, and what lies around: whether there is a roof, and how far the walls are.
@@ -160,6 +216,9 @@ impl Audio {
     }
 
     pub fn play(&mut self, s: Sound) {
+        if let How::Music(seconds) = s.how {
+            return self.change_music(s, seconds.clamp(0.02, 30.0));
+        }
         if s.how == How::Stop {
             if let Some(mut l) = self.loops.remove(&s.name) {
                 l.handle.stop(slowly(0.6));
@@ -183,15 +242,14 @@ impl Audio {
         }
         self.count = self.count.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         let pick = (self.count >> 16) as usize;
-        let from = |shelf: &Shelf| shelf.lock().ok().and_then(|m| m.get(&s.name).filter(|v| !v.is_empty()).map(|v| v[pick % v.len()].clone()));
-        let Some(data) = from(&self.files).or_else(|| from(&self.built_in)) else {
+        let Some((data, versions)) = self.find(&s.name, pick) else {
             if on && self.waiting.len() < 32 {
                 self.waiting.push(s);
             }
             return;
         };
         // Sounds with several versions happen again and again, so no two of them are quite alike.
-        let vary = if info(&s.name).is_some_and(|i| i.versions > 1) { 1.0 + ((pick % 97) as f32 / 48.0 - 1.0) * 0.05 } else { 1.0 };
+        let vary = if versions > 1 { 1.0 + ((pick % 97) as f32 / 48.0 - 1.0) * 0.05 } else { 1.0 };
         let outside = on && s.at.is_none() && matches!(&*s.name, "rain" | "wind" | "air" | "birds" | "night" | "city");
         let hidden = if outside && self.roof { 0.3 } else { 1.0 };
         let data = data.volume(decibels(loud * hidden)).playback_rate((s.pitch * vary) as f64).panning(pan);
@@ -261,6 +319,38 @@ mod tests {
     }
 
     #[test]
+    fn pieces_play_by_name_and_music_changes_over() {
+        let folder = std::env::temp_dir().join(format!("railshot-pieces-{}", std::process::id()));
+        for (name, pitch) in [("calm", "C4"), ("fight", "C3")] {
+            let v = serde_json::json!({ "tempo": 240, "endless": true, "tracks": [
+                { "name": "a", "instrument": "marimba", "patterns": { "a": { "notes": [[0, pitch, 1, 0.8]] } } }] });
+            crate::studio::save(&folder, name, &crate::studio::piece::read(&v).unwrap()).unwrap();
+        }
+        let mut a = Audio::new().unwrap();
+        a.begin(&folder, &["calm".into()]);
+        let until = |a: &mut Audio, name: &str| {
+            for _ in 0..600 {
+                a.listen(Vec3::ZERO, Vec3::X);
+                if a.music() == Some(name) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            panic!("{name} never came");
+        };
+        a.play(sound("calm", How::Music(0.1)));
+        until(&mut a, "calm");
+        a.play(sound("fight", How::Music(0.1)));
+        // The old music goes on until the new one is ready.
+        assert!(a.music().is_some());
+        until(&mut a, "fight");
+        assert!(a.maker.has("ui-tap") && !a.maker.has("coin"));
+        a.play(sound("", How::Music(0.1)));
+        assert!(a.music().is_none() && a.waiting.is_empty());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
     fn a_projects_own_files_are_found() {
         let folder = std::env::temp_dir().join(format!("railshot-sounds-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
@@ -271,7 +361,7 @@ mod tests {
         std::fs::write(folder.join("notes.txt"), "no sound").unwrap();
         assert_eq!(files(&folder).len(), 1);
         let mut a = Audio::new().unwrap();
-        a.begin(&folder);
+        a.begin(&folder, &[]);
         for _ in 0..100 {
             if !a.files.lock().unwrap().is_empty() {
                 break;

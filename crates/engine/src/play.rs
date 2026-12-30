@@ -43,7 +43,8 @@ impl Play {
         let mut world = World::new(scene, library);
         world.discord = discord;
         // The sounds folder is next to the scripts.
-        world.own_sounds = crate::audio::files(&folder.with_file_name("sounds")).into_iter().map(|f| f.0).collect();
+        let sounds = folder.with_file_name("sounds");
+        world.own_sounds = crate::audio::files(&sounds).into_iter().map(|f| f.0).chain(crate::studio::names(&sounds)).collect();
         let player = Player::new(&mut world, scene);
         world.physics.step();
         let game = Rc::new(RefCell::new(Game { world, player, camera: None, log: Log::default() }));

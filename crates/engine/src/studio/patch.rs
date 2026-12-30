@@ -2,7 +2,7 @@
 //! the editor and the guide for AI tools all come from it.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+
 
 macro_rules! choices {
     ($(#[$doc:meta])* $name:ident { $($item:ident = $text:literal: $about:literal,)* }) => {
@@ -268,29 +268,4 @@ impl Patch {
         }
         Ok(())
     }
-}
-
-/// Everything an instrument can be set to, for AI tools.
-pub fn explain() -> Value {
-    fn list<T: Copy>(all: &[T], name: fn(T) -> &'static str, about: fn(T) -> &'static str) -> Value {
-        Value::Object(all.iter().map(|v| (name(*v).to_string(), json!(about(*v)))).collect())
-    }
-    let mut knobs = serde_json::Map::new();
-    for k in KNOBS {
-        let kinds = if k.kinds.len() == Kind::ALL.len() {
-            String::new()
-        } else {
-            format!(" [{}]", k.kinds.iter().map(|k| k.name()).collect::<Vec<_>>().join(", "))
-        };
-        knobs.insert(k.name.into(), json!(format!("{} to {}, usually {}: {}{kinds}", k.low, k.high, k.usual, k.about)));
-    }
-    json!({
-        "kind": list(Kind::ALL, Kind::name, Kind::about),
-        "wave and second_wave": list(Wave::ALL, Wave::name, Wave::about),
-        "filter": list(Filter::ALL, Filter::name, Filter::about),
-        "material (struck)": list(Material::ALL, Material::name, Material::about),
-        "kit (drums)": list(Kit::ALL, Kit::name, Kit::about),
-        "mono": "true plays one note at a time, for leads and basses that slide",
-        "numbers": knobs,
-    })
 }

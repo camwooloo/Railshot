@@ -25,6 +25,8 @@ pub struct Doc {
     pub style: Style,
     pub selected: Option<u32>,
     pub discord: crate::discord::Settings,
+    /// The piece of music or the sound effect that is open in the studio.
+    pub desk: crate::studio::desk::Desk,
     /// Goes up with every change, so that others know when to update.
     pub revision: u64,
     /// Goes up when models or style colours change.
@@ -47,6 +49,7 @@ impl Doc {
         });
         let mut doc = Self {
             discord,
+            desk: crate::studio::desk::Desk::new(root.join("sounds")),
             root: root.into(),
             file: String::new(),
             scene: Scene::default(),
@@ -431,6 +434,13 @@ impl Doc {
             self.before = Some(self.scene.clone());
         }
         self.scene.environment = environment;
+        self.revision += 1;
+    }
+    pub fn edit_sound(&mut self, sound: crate::scene::SoundSettings) {
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        self.scene.sound = sound;
         self.revision += 1;
     }
     pub fn edit_rules(&mut self, player: PlayerSettings, scripts: Vec<String>) {

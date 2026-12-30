@@ -334,13 +334,6 @@ impl Bank {
             (*c, *s) = (keep * a.cos(), keep * a.sin());
         }
     }
-    pub fn dampen(&mut self, seconds: f32) {
-        let k = (-6.91 / (seconds.max(0.001) * RATE)).exp();
-        for (c, s) in self.cos.iter_mut().zip(&mut self.sin) {
-            *c *= k;
-            *s *= k;
-        }
-    }
 }
 
 /// Remembers the last moments of a sound.

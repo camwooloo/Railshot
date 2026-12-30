@@ -89,6 +89,16 @@ impl Desk {
         Ok(format!("sounds/{}.json", self.name))
     }
 
+    pub fn save_as(&mut self, name: &str) -> Result<String, String> {
+        let name = crate::assets::plain_name(name)?;
+        super::save(&self.folder, name, &self.piece)?;
+        self.name = name.into();
+        self.save()
+    }
+    pub fn close(&mut self) {
+        *self = Self { revision: self.revision + 1, ..Self::new(std::mem::take(&mut self.folder)) };
+    }
+
     /// A change that belongs to one undo step together with the next ones, until `commit`.
     /// What isn't allowed is left out.
     pub fn edit(&mut self, f: impl FnOnce(&mut Piece)) {

@@ -4,21 +4,24 @@
 //! A piece in the project's `sounds` folder (`sounds/NAME.json`) plays by its name like any other sound. It is turned
 //! into finished sound once, before it is needed, so playing it costs a game no more than a sound file does.
 
+mod board;
 pub mod desk;
 pub mod drums;
 mod dsp;
 pub mod effects;
 pub mod guide;
 pub mod live;
+pub mod maker;
 pub mod measure;
 pub mod mix;
 pub mod panel;
 pub mod patch;
 pub mod piece;
 pub mod presets;
+pub mod tools;
 mod voice;
 
-pub use dsp::{RATE, from_db, to_db};
+pub use dsp::{RATE, to_db};
 use piece::Piece;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -36,6 +39,7 @@ macro_rules! ready {
 pub const READY: &[Ready] = ready!("dash", "ember-ruins", "explosion", "fire-burst", "heavy-impact", "level-up", "magic-blast", "magic-charge", "pickup", "portal", "shield-break", "thunder", "ui-back", "ui-confirm", "ui-tap");
 
 impl Ready {
+
     pub fn piece(&self) -> Result<Piece, String> {
         piece::read(&serde_json::from_str(self.source).map_err(|e| format!("{}: {e}", self.name))?)
     }
@@ -51,6 +55,30 @@ pub fn own(folder: &Path) -> Vec<String> {
     let mut all: Vec<String> =
         files.filter(|p| p.extension().is_some_and(|e| e == "json")).filter_map(|p| Some(p.file_stem()?.to_str()?.to_string())).collect();
     all.sort();
+    all
+}
+
+/// Every piece that a game in this project can play.
+pub fn names(folder: &Path) -> Vec<String> {
+    let mut all = own(folder);
+    all.extend(READY.iter().map(|r| r.name.to_string()));
+    all.sort();
+    all.dedup();
+    all
+}
+
+/// The names among `known` that a scene is sure to use, or that one of its scripts mentions. Music comes first.
+pub fn needed(scene: &crate::scene::Scene, scripts: &Path, known: &std::collections::HashSet<String>) -> Vec<String> {
+    let mut all = vec![scene.sound.music.clone(), scene.sound.ambience.clone()];
+    let mut used: Vec<&String> = scene.scripts.iter().chain(scene.objects.iter().filter_map(|o| o.script.as_ref())).collect();
+    used.sort();
+    used.dedup();
+    for source in used.into_iter().filter_map(|s| crate::script::source(scripts, s).ok()) {
+        // Every second part between quotation marks is a text. Names in other places do no harm.
+        all.extend(source.split(['"', '\'']).filter(|t| known.contains(*t)).map(String::from));
+    }
+    let mut once = std::collections::HashSet::new();
+    all.retain(|n| known.contains(n) && once.insert(n.clone()));
     all
 }
 
