@@ -53,7 +53,13 @@ Try it with `--scene summer-road` and `--scene summer-road-dusk`. All of its art
 
 ![The same road at dusk, lit by paper lanterns](docs/anime/summer-road-dusk.jpg)
 
-![The same girl from close up, with fine strands of shining hair](docs/anime/traveller.jpg)
+The levels `fallen-keep` and `fallen-keep-red` show a dark fantasy world made the same way: ruins, dry grass, mist and a citadel on the horizon.
+
+![A warden with long pale hair runs past ruins and golden trees, with a dark citadel behind them](docs/anime/fallen-keep.jpg)
+
+![The same place under a red sky with a black sun](docs/anime/fallen-keep-red.jpg)
+
+![The traveller from close up, with fine strands of shining hair](docs/anime/traveller.jpg)
 
 ## In every graphics style
 

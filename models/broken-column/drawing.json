@@ -1,0 +1,14 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A broken column and its rubble, 5 m high",
+ "height": 5,
+ "top": 0,
+ "feet": [280, 900],
+ "parts": [
+  {
+   "picture": "column.png",
+   "at": [0, 0],
+   "relief": 0.5
+  }
+ ]
+}

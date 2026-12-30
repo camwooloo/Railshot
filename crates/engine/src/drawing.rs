@@ -662,8 +662,8 @@ fn read(folder: &Path) -> Result<Model, String> {
     let widest = drawn.iter().flatten().map(|d| d.0.width() + GAP * 2).max().unwrap_or(1);
     let dots: f32 = drawn.iter().flatten().map(|d| (d.0.width() + GAP * 2) as f32 * (d.0.height() + GAP * 2) as f32).sum();
     let wide = widest.max((dots * 1.3).sqrt() as u32).next_multiple_of(256).min(SHEET);
-    let mut sheet = Sheet { image: RgbaImage::new(wide, 1), at: (0, 0), row: 0 };
-    let mut leans = Sheet { image: RgbaImage::new(wide, 1), at: (0, 0), row: 0 };
+    let mut sheet = Sheet { image: RgbaImage::new(wide, 2), at: (0, 0), row: 0 };
+    let mut leans = Sheet { image: RgbaImage::new(wide, 2), at: (0, 0), row: 0 };
     let mut places = vec![None; drawn.len()];
     // The highest first, which leaves the least room between them.
     let mut order: Vec<usize> = (0..drawn.len()).filter(|i| drawn[*i].is_some()).collect();
@@ -768,6 +768,14 @@ pub mod tests {
         assert!(full.pixels().all(|p| (p.0[0] as i32 - 128).abs() < 2 && (p.0[1] as i32 - 128).abs() < 2));
         assert_eq!(seen_part(&p), Some((5, 5, 51, 51)));
         assert_eq!(seen_part(&RgbaImage::new(4, 4)), None);
+    }
+
+    #[test]
+    fn grass_needs_no_pictures() {
+        let text = r##"{ "height": 1, "top": -100, "feet": [0, 0], "colors": { "g": ["#111111", "#222222", "#333333", "#444444", "#555555", "#666666"] },
+            "parts": [{ "hair": [{ "points": [[0, 0], [2, -50], [5, -100]], "width": 4, "fine": 0 }], "color": "g" }] }"##;
+        let d = made("grass", text).unwrap().drawing.unwrap();
+        assert!(d.sheet.height() > 0 && d.relief.width() > 0 && d.relief.height() > 0, "the graphics card can't hold a picture without a size");
     }
 
     #[test]

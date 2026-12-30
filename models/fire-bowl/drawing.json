@@ -1,0 +1,29 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "An iron bowl on three legs with a fire in it, 1.5 m high",
+ "height": 1.5,
+ "top": -150,
+ "feet": [0, 0],
+ "sharpness": 3.5,
+ "parts": [
+  {
+   "picture": "halo",
+   "light": 0.55,
+   "flicker": 0.5
+  },
+  {
+   "picture": "bowl"
+  },
+  {
+   "picture": "fire",
+   "glow": 0.7,
+   "sway": {
+    "from": -100,
+    "to": -200,
+    "much": 2.4
+   },
+   "flicker": 0.5
+  }
+ ],
+ "art": "art.svg"
+}

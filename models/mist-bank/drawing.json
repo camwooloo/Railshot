@@ -1,0 +1,16 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A bank of mist, 24 m wide. Its tint is its colour",
+ "shadow": false,
+ "height": 7.7,
+ "top": 0,
+ "feet": [500, 320],
+ "parts": [
+  {
+   "picture": "mist.png",
+   "at": [0, 0],
+   "relief": 0,
+   "glow": 0.33
+  }
+ ]
+}

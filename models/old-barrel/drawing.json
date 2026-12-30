@@ -1,0 +1,15 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "An old barrel with iron bands, 1.2 m high",
+ "height": 1.2,
+ "top": -120,
+ "feet": [0, 0],
+ "sharpness": 3.5,
+ "parts": [
+  {
+   "picture": "barrel",
+   "relief": 0.5
+  }
+ ],
+ "art": "art.svg"
+}

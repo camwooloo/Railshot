@@ -1,0 +1,14 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A broken wall with a window, columns and ivy, 9 m wide",
+ "height": 6,
+ "top": 0,
+ "feet": [750, 1000],
+ "parts": [
+  {
+   "picture": "ruin1.png",
+   "at": [0, 0],
+   "relief": 0.35
+  }
+ ]
+}

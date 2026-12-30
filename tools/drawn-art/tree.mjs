@@ -1,6 +1,6 @@
 import {Canvas,balls,luck,hex,mix,mix3,ss,clamp,fbm,norm,ramp} from './paint.mjs';
 const [,,seed='1',W='1100',H='1200',out='pics/tree1.png',kind='tree',hue='green']=process.argv;const w=+W,h=+H,r=luck(+seed*104729),c=new Canvas(w,h),clumps=[];
-const P={green:['#12323f','#1c5148','#2f7a4a','#63a845','#b4d65a','#f4f0a0'],far:['#3d6a8c','#4a7f93','#5e9a95','#86b792','#bcd79a','#f3ecc0'],cherry:['#5d3a6e','#99528a','#d57aa8','#f3a6c4','#ffd0dc','#fff3ea']}[hue].map(hex);
+const P={gold:['#4a2a22','#7f4a1c','#c07a1e','#eaa72c','#ffd45e','#fff2b4'],green:['#12323f','#1c5148','#2f7a4a','#63a845','#b4d65a','#f4f0a0'],far:['#3d6a8c','#4a7f93','#5e9a95','#86b792','#bcd79a','#f3ecc0'],cherry:['#5d3a6e','#99528a','#d57aa8','#f3a6c4','#ffd0dc','#fff3ea']}[hue].map(hex);
 const pal=t=>ramp(P.map((k,i)=>[i/(P.length-1),k]),t);
 const bark=[hex('#241a33'),hex('#5b4048'),hex('#c99a72')];
 const branch=(x,y,a,len,wd,deep)=>{const pts=[[x,y]];let A=a;for(let i=0;i<7;i++){A+=r(-.16,.16);x+=Math.cos(A)*len/7;y+=Math.sin(A)*len/7;pts.push([x,y])}

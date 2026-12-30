@@ -13,7 +13,9 @@ export function brush(pts,fill,x=''){const n=pts.length;const L=[],Q=[];
  const S=[];for(let i=0;i<n-1;i++){const p=[pts[Math.max(i-1,0)],pts[i],pts[i+1],pts[Math.min(i+2,n-1)]];for(let k=0;k<8;k++){const t=k/8;S.push([0,1,2].map(j=>{const[a,b,c,d]=p.map(q=>q[j]);return .5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t*t*t)}))}}S.push(pts[n-1]);
  S.forEach((p,i)=>{const a=S[Math.max(i-1,0)],b=S[Math.min(i+1,S.length-1)];let dx=b[0]-a[0],dy=b[1]-a[1];const l=Math.hypot(dx,dy)||1;dx/=l;dy/=l;const w=Math.max(p[2],0)/2;L.push([p[0]-dy*w,p[1]+dx*w]);Q.push([p[0]+dy*w,p[1]-dx*w])});
  return P('M'+L.concat(Q.reverse()).map(p=>f(p[0])+' '+f(p[1])).join('L')+'Z',fill,x)}
-const ink='#4a2436', skin='#ffe9dc', sh='#f3b9ab', sh2='#d98d8b';
+// A second face for the same head: calm, with narrower amber eyes and a closed mouth.
+const calm=process.env.FACE=='calm';
+const ink=calm?'#3a2430':'#4a2436', skin=calm?'#fdeadf':'#ffe9dc', sh=calm?'#e9b7ae':'#f3b9ab', sh2='#d98d8b';
 let o='';
 const faceD='M520 225 C518 160 560 118 620 116 C684 116 722 160 721 222 C721 240 716 252 714 264 C712 277 717 290 718 304 C718 322 710 342 696 361 C682 379 664 396 652 402 C644 406 636 404 626 398 C600 384 570 362 552 336 C534 306 522 262 520 225Z';
 // neck
@@ -24,12 +26,12 @@ o+=P(faceD,lin('sk',540,180,716,380,[[0,'#ffeee3'],[.6,skin],[1,'#ffdfd0']]));
 const fc=clip('fc',faceD); const b8=blur('b8',9), b3=blur('b3',2.2), b16=blur('b16',16);
 o+=`<g ${fc}>`+P('M500 100 L740 100 L735 235 C700 250 690 226 668 240 C640 256 620 222 596 246 C574 262 566 300 560 350 L500 360Z',sh,`opacity=".85" ${b3}`)
  +P('M515 300 C545 345 585 382 632 408 L560 420 L500 350Z',sh,`opacity=".8" ${b3}`)
- +`<ellipse cx="596" cy="338" rx="30" ry="13" fill="#ff8f8f" opacity=".42" ${b8}/><ellipse cx="697" cy="336" rx="18" ry="12" fill="#ff8f8f" opacity=".42" ${b8}/>`
+ +`<ellipse cx="596" cy="338" rx="30" ry="13" fill="#ff8f8f" opacity="${calm?.16:.42}" ${b8}/><ellipse cx="697" cy="336" rx="18" ry="12" fill="#ff8f8f" opacity=".42" ${b8}/>`
  +`<ellipse cx="668" cy="318" rx="9" ry="5" fill="#fff" opacity=".7" ${b3}/>`+`</g>`;
 // softer skin: the bridge of the nose, cheeks, brow and chin catch the light
 o+=`<g ${fc}>`+brush([[676,246,3],[679,282,7],[680,316,8]],'#fff6ef',`opacity=".75" ${b3}`)+brush([[662,262,0],[668,292,8],[671,320,5]],'#eaa498',`opacity=".5" ${blur('b5',4)}`)+`<ellipse cx="600" cy="316" rx="24" ry="9" fill="#fff8f2" opacity=".55" ${b3}/><ellipse cx="656" cy="392" rx="12" ry="5" fill="#fff4ec" opacity=".8" ${b3}/>`+P('M552 330 C566 362 604 388 640 402 L640 416 L540 400Z','#d98d8b',`opacity=".38" ${blur('b7',7)}`)+`</g>`;
-for(const x of [582,590,598,606])o+=brush([[x+3,331,0],[x,337,1.5],[x-3,343,0]],'#e06a72','opacity=".55"');
-for(const x of [692,699,706])o+=brush([[x+3,331,0],[x,336,1.4],[x-2,342,0]],'#e06a72','opacity=".55"');
+for(const x of calm?[]:[582,590,598,606])o+=brush([[x+3,331,0],[x,337,1.5],[x-3,343,0]],'#e06a72','opacity=".55"');
+for(const x of calm?[]:[692,699,706])o+=brush([[x+3,331,0],[x,336,1.4],[x-2,342,0]],'#e06a72','opacity=".55"');
 // contour ink
 o+=brush([[721,222,1],[715,262,2.4],[718,304,2.8],[709,342,2.6],[684,376,2.6],[652,402,3.8],[636,403,3.4],[600,383,2.6],[566,352,2.6],[548,326,1]],ink);
 // ear
@@ -37,15 +39,16 @@ o+=P('M541 270 C528 252 506 252 508 278 C510 304 526 330 546 330Z',skin,`stroke=
 cut("head");
 // nose, mouth
 o+=brush([[676,322,0],[683,331,2.6],[675,335,0]],'#a4505a')+P('M668 336 L681 334 L672 341Z',sh2,'opacity=".7"');
-o+=P('M642 361 C652 366 664 365 674 359 C671 374 662 379 654 377 C647 375 643 369 642 361Z','#8f2f44')+P('M648 372 C654 367 664 368 668 370 C664 378 655 379 648 372Z','#f27f86')+P('M646 362.5 C654 366.5 664 366 671 361 L670 364.5 C662 369 654 369 648 366Z','#fff')
+if(calm)o+=brush([[641,366,0],[650,367.5,2.6],[659,366,2],[670,366.5,0]],ink)+brush([[648,376,0],[657,378,2.6],[666,375.5,0]],'#d98d8b','opacity=".8"')+brush([[652,372,0],[658,372.6,2.4],[664,371.6,0]],'#f2a49c','opacity=".6"');
+else o+=P('M642 361 C652 366 664 365 674 359 C671 374 662 379 654 377 C647 375 643 369 642 361Z','#8f2f44')+P('M648 372 C654 367 664 368 668 370 C664 378 655 379 648 372Z','#f27f86')+P('M646 362.5 C654 366.5 664 366 671 361 L670 364.5 C662 369 654 369 648 366Z','#fff')
  +brush([[636,358,0],[643,361.5,2.6],[657,365.5,2.2],[672,360.5,2.6],[678,357,0]],ink)+brush([[650,384,0],[658,386,1.8],[666,383,0]],sh2)+brush([[650,377,0],[657,380.5,3.4],[666,376.5,0]],'#f08a8c','opacity=".7"')+brush([[653,378,0],[658,379.4,1.5],[662,378,0]],'#fff','opacity=".85"');
 // eyes
 function eye(id,cx,cy,w,h,far){let s='';const X=u=>cx+u*w/2,Y=v=>cy+v*h/2;const m=(u,v)=>f(X(u))+' '+f(Y(v));
  const white=`M${m(-1,.05)} C${m(-.8,-.75)} ${m(-.2,-1.05)} ${m(.25,-.98)} C${m(.7,-.9)} ${m(.95,-.4)} ${m(.98,.1)} C${m(.92,.6)} ${m(.6,.98)} ${m(.1,1)} C${m(-.45,1)} ${m(-.85,.55)} ${m(-1,.05)}Z`;
  const c=clip('e'+id,white);const ix=X(far?.12:.1),iy=Y(.03),rx=w*(far?.36:.335),ry=h*.53;
  s+=P(white,lin('w'+id,0,Y(-1),0,Y(1),[[0,'#b9b4d2'],[.38,'#e9e6f3'],[.6,'#fffdfd'],[1,'#fff']]));
- s+=`<g ${c}><ellipse cx="${f(ix)}" cy="${f(iy)}" rx="${f(rx)}" ry="${f(ry)}" fill="${lin('i'+id,0,iy-ry,0,iy+ry,[[0,'#101a4c'],[.35,'#1c4596'],[.65,'#2f8fd6'],[.88,'#77e2f0'],[1,'#c4fff2']])}"/>`;
- for(let k=0;k<90;k++){const a=k/90*6.283+R(-.03,.03),r1=R(.42,.6),r2=R(.72,.98);const low=Math.sin(a);s+=brush([[ix+Math.cos(a)*rx*r1,iy+Math.sin(a)*ry*r1,.2],[ix+Math.cos(a)*rx*(r1+r2)/2,iy+Math.sin(a)*ry*(r1+r2)/2,R(.5,1.3)],[ix+Math.cos(a)*rx*r2,iy+Math.sin(a)*ry*r2,.1]],low>.1?(k%3?'#b8fbff':'#1f6fc0'):(k%2?'#0b1238':'#3e6fd0'),`opacity="${f(R(.35,.8))}"`)}
+ s+=`<g ${c}><ellipse cx="${f(ix)}" cy="${f(iy)}" rx="${f(rx)}" ry="${f(ry)}" fill="${lin('i'+id,0,iy-ry,0,iy+ry,calm?[[0,'#3a1820'],[.35,'#8a4020'],[.65,'#d98a2c'],[.88,'#ffd070'],[1,'#fff0b8']]:[[0,'#101a4c'],[.35,'#1c4596'],[.65,'#2f8fd6'],[.88,'#77e2f0'],[1,'#c4fff2']])}"/>`;
+ for(let k=0;k<90;k++){const a=k/90*6.283+R(-.03,.03),r1=R(.42,.6),r2=R(.72,.98);const low=Math.sin(a);s+=brush([[ix+Math.cos(a)*rx*r1,iy+Math.sin(a)*ry*r1,.2],[ix+Math.cos(a)*rx*(r1+r2)/2,iy+Math.sin(a)*ry*(r1+r2)/2,R(.5,1.3)],[ix+Math.cos(a)*rx*r2,iy+Math.sin(a)*ry*r2,.1]],low>.1?(k%3?(calm?'#ffe9a0':'#b8fbff'):calm?'#a8541c':'#1f6fc0'):(k%2?(calm?'#2c0f18':'#0b1238'):calm?'#b0602c':'#3e6fd0'),`opacity="${f(R(.35,.8))}"`)}
  s+=`<ellipse cx="${f(ix)}" cy="${f(iy)}" rx="${f(rx*.97)}" ry="${f(ry*.97)}" fill="none" stroke="#0d1440" stroke-width="${f(w*.035)}"/>`;
  s+=`<ellipse cx="${f(ix)}" cy="${f(iy-ry*.04)}" rx="${f(rx*.4)}" ry="${f(ry*.42)}" fill="${rad('p'+id,ix,iy,ry*.45,[[0,'#060922'],[.75,'#0a1033'],[1,'#14306e']])}"/>`;
  s+=`<path d="M${f(ix-rx*.75)} ${f(iy+ry*.45)} Q${f(ix)} ${f(iy+ry*1.15)} ${f(ix+rx*.75)} ${f(iy+ry*.45)} Q${f(ix)} ${f(iy+ry*.8)} ${f(ix-rx*.75)} ${f(iy+ry*.45)}Z" fill="#dcfffb" opacity=".75" ${b3}/>`;
@@ -60,8 +63,8 @@ function eye(id,cx,cy,w,h,far){let s='';const X=u=>cx+u*w/2,Y=v=>cy+v*h/2;const 
  for(const q of far?[.35,.6,.8]:[-.75,-.55,-.35])s+=brush([[X(q),Y(1.02-Math.abs(q)*.32),1.6],[X(q+(far?.05:-.05)),Y(1.2-Math.abs(q)*.3),0]],'#7a3040');
  s+=brush([[X(-.95),Y(-.85),0],[X(-.45),Y(-1.34),2.2],[X(.3),Y(-1.4),2.4],[X(.9),Y(-1.02),0]],'#c56f72');
  return s}
-cut("head2");o+=eye("n",604,290,77,57,false);cut("eye near");o+=eye("f",692,288,46,55,true);cut("eye far");
-o+=brush([[560,232,1],[585,217,5],[620,214,5.5],[645,221,0]],'#5b6a93')+brush([[680,219,1],[698,212,5],[714,218,0]],'#5b6a93');
+cut("head2");o+=eye("n",604,calm?293:290,calm?74:77,calm?44:57,false);cut("eye near");o+=eye("f",692,calm?291:288,calm?44:46,calm?42:55,true);cut("eye far");
+o+=brush(calm?[[562,246,1],[585,240,4],[620,243,4.6],[648,254,0]]:[[560,232,1],[585,217,5],[620,214,5.5],[645,221,0]],calm?'#a08a80':'#5b6a93')+brush(calm?[[678,253,1],[698,243,4.4],[716,240,0]]:[[680,219,1],[698,212,5],[714,218,0]],calm?'#a08a80':'#5b6a93');
 
 
 cut("brows");

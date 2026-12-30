@@ -75,6 +75,7 @@ Characters look towards +Z in their files. Changing faces (morph targets) are no
 A drawn model is a folder in `models` with a `drawing.json` and its art: an `art.svg` whose groups are the parts, or PNG, WebP and
 JPEG pictures. It is used like any other model: placed, moved, animated, scripted, or worn by the player as `body`.
 `summer-road` is a whole level made of them, `models/traveller` a figure. Start from those files.
+`fallen-keep` and `fallen-keep-red` are a dark fantasy level by day and under a red sky, with the figure `models/warden`.
 
 - Units are those of the art, with Y down. `height` is the metres from `top` down to `feet`, the point that stands on the ground.
 - `parts` go from the back to the front. Each has a `picture` (a group's id or a file) or `hair`, and hangs on a `bone`.

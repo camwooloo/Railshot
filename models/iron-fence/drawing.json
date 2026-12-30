@@ -1,0 +1,14 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "An old iron fence with points, 2.2 m wide and 2 m high",
+ "height": 2.07,
+ "top": -207,
+ "feet": [0, 0],
+ "sharpness": 3,
+ "parts": [
+  {
+   "picture": "fence"
+  }
+ ],
+ "art": "art.svg"
+}

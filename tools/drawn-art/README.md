@@ -20,4 +20,14 @@ node scene.mjs                                       # scene.json: the changes t
 node scene.mjs dusk                                  # dusk.json: the same road at dusk, with lamps and lanterns
 ```
 
+The dark fantasy level, `scenes/fallen-keep.json`, comes from these:
+
+```
+node tree.mjs 12 1100 1200 pics/gold1.png tree gold && node tree.mjs 19 1000 1100 pics/gold2.png tree gold
+node ruins.mjs                                       # walls, gate, tower, column, floor, steps and cliffs
+node keep.mjs ../../models                           # puts them into models, with the citadel, clouds, straw, fire and banner
+FACE=calm node warden.mjs ../../models/warden        # the warden
+node keepscene.mjs && node keepscene.mjs red         # keep.json and keep-red.json, for change_scene
+```
+
 Other seeds give other clouds and trees. `paint.mjs` is the small painter that all of them use.

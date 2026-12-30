@@ -1,0 +1,15 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "Broken beams that lean on each other, 3 m high",
+ "height": 3,
+ "top": -300,
+ "feet": [0, 0],
+ "sharpness": 2.4,
+ "parts": [
+  {
+   "picture": "beams",
+   "relief": 0.6
+  }
+ ],
+ "art": "art.svg"
+}
