@@ -15,7 +15,7 @@ mod flat;
 pub const PREFIX: &str = "character/";
 
 /// Told to AI tools.
-pub const GUIDE: &str = "look: 3d, or 2d for drawn games. about: a note. skin: colour. height: metres, 0.3 to 10. build: 0 slim, 1 broad. face: width, chin (0 round, 1 pointed), nose, mouth. \
+pub const GUIDE: &str = "look: 3d, or 2d for drawn games. about: a note. skin: colour. height: metres, 0.3 to 10. build: 0 slim, 1 broad. head: 0 small as on a tall adult, 1 large as in drawn comedies. stance: how it stands and carries itself: relaxed, proud, wary, weary, graceful or bold. face: width, chin (0 round, 1 pointed), nose, mouth. \
 eyes: color, size, tilt, open, lashes. hair: style (long, ponytail or short), color, tips (colour of the ends), length, fringe, lines (colour of the drawn lines), pin (true or false, a feathered pin). \
 outfit: cut (skirts, coat for a long one that is open in front, or robe, closed to the ground), main, second, accent, lining (colours), scarf (a colour, or false for a high collar with a stone), cape (true or false), crown (none, crown for a band of dark metal with long thorns, or mask, which also covers one eye with glowing shards), torn. armour: amount (none, light or full), metal, accent (colours). \
 Colours are written #rrggbb. All other settings are numbers from 0 to 1, where 0.5 is the usual look. Anything left out gets a good default.";
@@ -42,6 +42,9 @@ pub struct Character {
     pub height: f32,
     /// From slim to broad shoulders and a strong body.
     pub build: f32,
+    /// How large the head is for the body.
+    pub head: f32,
+    pub stance: Stance,
     pub face: Face,
     pub eyes: Eyes,
     pub hair: Hair,
@@ -84,6 +87,23 @@ pub struct Hair {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lines: Option<Rgb>,
     pub pin: bool,
+}
+/// How a character stands and carries itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stance {
+    /// The weight on one leg, a hand on the hip.
+    Relaxed,
+    /// Upright, with the hands behind the back.
+    Proud,
+    /// Side on and low, looking around, with the hands ready.
+    Wary,
+    /// Bent, with the head low and a hand on the other arm.
+    Weary,
+    /// Slender and still, with the hands folded in front.
+    Graceful,
+    /// Feet wide apart, both hands at the belt.
+    Bold,
 }
 /// What hangs from the belt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,7 +166,7 @@ pub const SCARF: Rgb = Rgb::hex(0xa3262c);
 
 impl Default for Character {
     fn default() -> Self {
-        Self { look: Kind::Solid, about: String::new(), skin: Rgb::hex(0xfbe2d4), height: 1.75, build: 0.5, face: Face::default(), eyes: Eyes::default(), hair: Hair::default(), outfit: Outfit::default(), armour: Armour::default() }
+        Self { look: Kind::Solid, about: String::new(), skin: Rgb::hex(0xfbe2d4), height: 1.75, build: 0.5, head: 0.5, stance: Stance::Relaxed, face: Face::default(), eyes: Eyes::default(), hair: Hair::default(), outfit: Outfit::default(), armour: Armour::default() }
     }
 }
 impl Default for Face {
@@ -189,6 +209,7 @@ impl Character {
     pub fn check(&self) -> Result<(), String> {
         let all = [
             ("build", self.build),
+            ("head", self.head),
             ("face.width", self.face.width), ("face.chin", self.face.chin), ("face.nose", self.face.nose), ("face.mouth", self.face.mouth),
             ("eyes.size", self.eyes.size), ("eyes.tilt", self.eyes.tilt), ("eyes.open", self.eyes.open), ("eyes.lashes", self.eyes.lashes),
             ("hair.length", self.hair.length), ("hair.fringe", self.hair.fringe), ("outfit.torn", self.outfit.torn),
@@ -247,12 +268,12 @@ mod tests {
         }
         assert!(file(Path::new("x/models"), "character/../y").is_err());
         // A file with every setting there is.
-        let all = r##"{"look":"3d","about":"A scout","skin":"#f9dccd","height":1.72,"build":0.5,"face":{"width":0.5,"chin":0.5,"nose":0.5,"mouth":0.5},"eyes":{"color":"#e59a34","size":0.5,"tilt":0.5,"open":0.5,"lashes":0.5},
+        let all = r##"{"look":"3d","about":"A scout","skin":"#f9dccd","height":1.72,"build":0.5,"head":0.5,"stance":"proud","face":{"width":0.5,"chin":0.5,"nose":0.5,"mouth":0.5},"eyes":{"color":"#e59a34","size":0.5,"tilt":0.5,"open":0.5,"lashes":0.5},
             "hair":{"style":"ponytail","color":"#ead9ca","tips":null,"lines":"#705040","length":0.5,"fringe":0.5,"pin":false},"outfit":{"cut":"coat","main":"#ecdfd6","second":"#4a414c","accent":"#ee8a3a","lining":"#81303a","scarf":false,"cape":true,"crown":"mask","torn":1.0},"armour":{"amount":"light","metal":"#8d8c98","accent":"#d99a3c"}}"##;
         assert_eq!(Character::read(all).unwrap().scarf(), None);
         let texts = [
-            r##"{"height":1.6,"build":0,"outfit":{"cut":"robe","scarf":false,"cape":false,"crown":"mask","torn":0},"armour":{"amount":"full"},"hair":{"length":1,"fringe":1}}"##,
-            r##"{"height":1.9,"build":1,"face":{"width":0,"chin":1,"nose":1,"mouth":0},"eyes":{"size":1,"tilt":1,"open":1,"lashes":1},"armour":{"amount":"none"},"outfit":{"cut":"coat","torn":1},"hair":{"style":"short","length":0,"fringe":0}}"##,
+            r##"{"height":1.6,"build":0,"stance":"weary","outfit":{"cut":"robe","scarf":false,"cape":false,"crown":"mask","torn":0},"armour":{"amount":"full"},"hair":{"length":1,"fringe":1}}"##,
+            r##"{"height":1.9,"build":1,"head":1,"face":{"width":0,"chin":1,"nose":1,"mouth":0},"eyes":{"size":1,"tilt":1,"open":1,"lashes":1},"armour":{"amount":"none"},"outfit":{"cut":"coat","torn":1},"hair":{"style":"short","length":0,"fringe":0}}"##,
         ];
         let made: Vec<Model> = std::thread::scope(|s| texts.map(|t| s.spawn(move || Character::read(t).unwrap().make().unwrap())).into_iter().map(|t| t.join().unwrap()).collect());
         for m in &made {

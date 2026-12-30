@@ -1092,6 +1092,15 @@ fn character_settings(ui: &mut egui::Ui, doc: &mut Doc, full: &str) {
         share(ui, "Nose", &mut c.face.nose);
         share(ui, "Mouth", &mut c.face.mouth);
         share(ui, "Build", &mut c.build);
+        share(ui, "Head", &mut c.head);
+        ui.label("Stance");
+        egui::ComboBox::from_id_salt("stance").selected_text(format!("{:?}", c.stance)).show_ui(ui, |ui| {
+            use character::Stance::*;
+            for s in [Relaxed, Proud, Wary, Weary, Graceful, Bold] {
+                ui.selectable_value(&mut c.stance, s, format!("{s:?}"));
+            }
+        });
+        ui.end_row();
         ui.label("Height");
         ui.add(egui::DragValue::new(&mut c.height).speed(0.01).range(0.3..=10.0).max_decimals(2).suffix(" m"));
         ui.end_row();
