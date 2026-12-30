@@ -586,7 +586,7 @@ fn lock(d: &mut Doll, l: &Lock, who: &dyn Fn(Vec3) -> Weights) {
         Knot { at: p - side * s * w + up * (high * h - round), uv: vec2(u0 + u * du * 2.0, j as f32 / n as f32 * l.tint), who: who(p) }
     }, |n, p| {
         // Half the shape of the whole head, so that light falls on it as on one mass and not on noodles.
-        n.lerp(out(p), 0.60)
+        n.lerp(out(p), 0.38)
     });
 }
 
@@ -662,7 +662,7 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
                 let end = low + k * if thin { 0.05 + 0.40 * luck(s + 31) } else { 0.16 * luck(s + 31) + layer as f32 * 0.20 };
                 let sway = (luck(s + 5) - 0.5) * 0.13 * k;
                 let path = fall(turn, end, 0.004 + layer as f32 * 0.010, sway, k * if thin { 0.14 * luck(s + 6) } else { 0.05 * luck(s + 6) } + if short { 0.03 } else { 0.0 });
-                hung(d, [if thin { 1.0 } else { 0.13 }, [1.0, 0.80, 0.62, 0.95][layer]], format!("HairBack{layer}{i}_"), path, 4, loose, [wide * (0.85 + 0.30 * luck(s + 7)), if thin { 0.008 } else { 0.022 }, 0.34, 0.0], s);
+                hung(d, [if thin { 1.0 } else { 0.13 }, [1.0, 0.80, 0.62, 0.95][layer]], format!("HairBack{layer}{i}_"), path, 4, loose, [wide * (0.85 + 0.30 * luck(s + 7)), if thin { 0.008 } else { 0.030 }, 0.34, 0.0], s);
             }
         }
     } else {
@@ -710,7 +710,7 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
                 let curl = 0.020 * (t * PI * 2.1 + if s < 0.0 { 0.5 } else { 0.0 }).sin() * t;
                 path.push(free.lerp(vec3(s * (0.098 + 0.010 * (t * 5.0).sin()) + curl, y, 0.122 - 0.10 * (1.33 - y).max(0.0) + 0.10 * (1.20 - y).max(0.0)), over));
             }
-            hung(d, if k < 2 { [0.10, 0.62 + 0.26 * k as f32] } else { [1.0, 0.6] }, format!("HairSide{}{k}_", if s < 0.0 { 'R' } else { 'L' }), path, 3, [40.0, 4.5, 0.8, 0.7, 0.012], [wide, 0.013, 0.28, 0.0], seed);
+            hung(d, if k < 2 { [0.10, 0.62 + 0.26 * k as f32] } else { [1.0, 0.6] }, format!("HairSide{}{k}_", if s < 0.0 { 'R' } else { 'L' }), path, 3, [40.0, 4.5, 0.8, 0.7, 0.012], [wide, 0.021, 0.28, 0.0], seed);
         }
     }
     // The fringe: a few large blades, parted to her right, that sweep over the brow.
@@ -1344,7 +1344,7 @@ fn armour(d: &mut Doll, look: &Look) {
     let w = |far: f32, x: f32, who: &[(u16, f32)]| ring_at(arm(s, far), x, x + 0.002, who);
     let l = [(lower, 1.0)];
     d.limb(STEEL, &[w(0.300, 0.036, &l), w(0.297, 0.052, &l), w(0.305, 0.053, &l), w(0.350, 0.046, &l), w(0.400, 0.039, &l), w(0.440, 0.036, &l), w(0.462, 0.042, &l), w(0.463, 0.030, &l)], 28, Vec3::X, |u, _| 0.06 * (-((u - 0.25) / 0.05).powi(2)).exp());
-    for (far, x) in [(0.300, 0.0535), (0.355, 0.0465), (0.408, 0.0395), (0.461, 0.0425)] {
+    for (far, x) in [(0.300, 0.0535), (0.461, 0.0425)] {
         let across = (Vec3::X - along * along.x).normalize();
         let ring: Vec<Vec3> = (0..=16).map(|i| { let q = i as f32 / 16.0 * TAU; arm(s, far) + across * q.sin() * x + Vec3::Z * q.cos() * (x + 0.002) }).collect();
         d.cord(GOLD, &ring, 0.0022, move |_| vec![(lower, 1.0)]);
@@ -1725,7 +1725,7 @@ fn mix(a: Vec3, b: Vec3, t: f32) -> Vec3 {
 
 fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surface> {
     let skin = hex(look.skin);
-    let skin_toon = Toon { kind: ToonKind::Skin, shade: [0.88, 0.68, 0.66], edge: 0.0, soft: 0.045, line: [0.055, 0.016, 0.016], line_width: 1.0, rim: 0.25, real: 0.25, ..Default::default() };
+    let skin_toon = Toon { kind: ToonKind::Skin, shade: [0.90, 0.66, 0.63], edge: 0.04, soft: 0.10, line: [0.055, 0.016, 0.016], line_width: 1.0, rim: 0.25, real: 0.25, ..Default::default() };
     let cloth = |shade: [f32; 3]| Toon { shade, soft: 0.02, shine: 0.0, line: [0.012, 0.008, 0.012], line_width: 1.15, rim: 0.35, real: 0.45, threads: 900.0, ..Default::default() };
     let names = FACES.map(String::from).to_vec();
     let (face, face_fine) = paint_face(look, d, fringe);
@@ -1868,26 +1868,20 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
     f.change(Vec2::ZERO, Vec2::ONE, |p, o| o[2] = 0.20 + 0.22 * cloud(p * 30.0, 5));
     all.push(paint("Gold", &c, &f, 0.0, Toon { kind: ToonKind::Metal, shade: [0.55, 0.40, 0.40], shine: 0.6, line_width: 0.8, line: [0.03, 0.012, 0.01], rim: 0.2, real: 0.5, ..Default::default() }));
 
-    // Dark plates with scratches, worn edges and an engraved line.
+    // Calm dark plates: one slow change from light to dark, a worn rim, and a single inlaid line that follows it.
     let base = hex(look.metal);
     let mut c = Canvas::new(1024, base);
     c.all(|p| {
-        let worn = smooth(0.55, 0.85, cloud(p * vec2(9.0, 7.0), 31)) * 0.5;
-        let scratch = smooth(0.70, 0.78, cloud(vec2(p.x * 9.0 + p.y * 60.0, p.x * 40.0 - p.y * 8.0), 33)) * 0.35;
-        // Brushed along the plate, darker where the next one covers it.
-        let own = base * (0.90 + 0.14 * cloud(p * vec2(260.0, 9.0), 32) - 0.30 * smooth(0.25, 0.0, (p.y * 2.0).fract()));
         let v = (p.y * 2.0).fract();
         let x = (p.x - 0.5).abs();
-        let cut = smooth(0.006, 0.003, (x - 0.30 + 0.10 * (v * PI).sin()).abs()).max(smooth(0.012, 0.007, (v - 0.80).abs()) * smooth(0.40, 0.38, x));
-        let steel = mix(mix(own, hex(0xa8a4a8), (worn * 0.4 + scratch).min(0.6)), base * 0.30, cut * 0.9);
-        // Inlaid scrolls, with a dark cut around them.
-        let q = vec2(p.x * if p.y > 0.5 { 4.0 } else { 7.0 }, p.y);
-        let y = (v - 0.36) / 0.34;
-        let near = if (0.0..1.0).contains(&y) { scroll(vec2(q.x, y)) } else { 1.0 };
-        (mix(mix(steel, base * 0.28, smooth(0.085, 0.055, near) * 0.8), hex(look.inlay) * 1.1, smooth(0.040, 0.022, near)), 1.0)
+        let own = base * (0.96 + 0.05 * cloud(p * vec2(160.0, 7.0), 32)) * (1.12 - 0.42 * smooth(0.30, 0.0, v) - 0.22 * smooth(0.10, 0.45, x));
+        let rim = smooth(0.90, 0.97, v + 0.03 * cloud(p * vec2(30.0, 9.0), 31));
+        let y = v - 0.78 + 0.16 * (x * PI).sin();
+        let steel = mix(own, base * 1.5 + 0.05, rim * 0.55);
+        (mix(mix(steel, base * 0.30, smooth(0.030, 0.024, y.abs())), hex(look.inlay), smooth(0.015, 0.010, y.abs())), 1.0)
     });
     let mut f = even(1024);
-    f.change(Vec2::ZERO, Vec2::ONE, |p, o| o[2] = 0.28 + 0.35 * cloud(p * 26.0, 34));
+    f.change(Vec2::ZERO, Vec2::ONE, |p, o| o[2] = 0.36 + 0.14 * cloud(p * 26.0, 34));
     all.push(paint("Steel", &c, &f, 0.0, Toon { kind: ToonKind::Metal, shade: [0.62, 0.56, 0.72], shine: 0.55, line_width: 1.2, line: [0.008, 0.007, 0.012], rim: 0.4, real: 0.55, ..Default::default() }));
     // How far a place on a leaf is from its rim.
     let leaf = |p: Vec2| (1.0 - (p.x * 2.0 - 1.0).abs()) * smooth(0.0, 0.16, p.y - 0.5) * smooth(1.0, 0.86, p.y);
