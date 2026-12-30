@@ -295,6 +295,10 @@ pub fn built_in() -> Vec<Style> {
             outline: 2.4, saturation: 1.25, sky_top: Rgb::hex(0x3d8ee8), sky_horizon: Rgb::hex(0xbfe4ff), sun_strength: 3.2, rim_light: 0.4,
             bounce: 1.2, clouds: 0.35, haze: 0.8, ..drawn.clone()
         }),
+        style("anime-2d", "Drawn anime: colours exactly as they are painted, a clear summer sky and a soft glow. For drawn models (flat pictures in layers), with painted clouds and backgrounds", Environment {
+            tone: Tone::None, adapt: 0.0, contrast: 1.0, saturation: 1.05, sky_top: Rgb::hex(0x2a78d2), sky_horizon: Rgb::hex(0xc4e6f6), sky_ground: Rgb::hex(0x8fc0de), clouds: 0.0,
+            outline: 0.0, sun_strength: 2.6, sun_turn: -60.0, sun_height: 38.0, bloom: 0.2, vignette: 0.25, haze: 0.0, mist_density: 0.0, dust: 0.0, grain: 0.0, ..drawn.clone()
+        }),
         style("comic-ink", "Black ink on paper: thick lines, hard shadows and few colours. For graphic novels", Environment {
             outline: 4.0, outline_color: Rgb::hex(0x050406), saturation: 0.55, contrast: 1.3, exposure: 1.15, sun_height: 32.0, sun_strength: 4.6, bounce: 1.1, occlusion: 1.2,
             sky_top: Rgb::hex(0xc9a66c), sky_horizon: Rgb::hex(0xf6e6c2), clouds: 0.55, color_levels: 0.0, grain: 0.3, warmth: 0.3, ..drawn.clone()

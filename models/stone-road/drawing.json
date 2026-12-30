@@ -1,0 +1,12 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A paved road between grass, seen from above. Lay it flat with a pitch of -90. 8 m long, both ends fit together",
+ "height": 2.81,
+ "top": 0,
+ "feet": [740, 520],
+ "parts": [
+  {
+   "picture": "road.png"
+  }
+ ]
+}

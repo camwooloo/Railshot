@@ -161,7 +161,7 @@ impl Drawn {
             let k = &self.kinds[&d.mesh];
             let seed = (d.seed.wrapping_mul(2_654_435_761) >> 8) as f32 / (1u32 << 24) as f32;
             let l = self.loose.entry(d.seed).or_insert(Loose { at: d.pos, lag: Vec2::ZERO, speed: Vec2::ZERO, left: false, seen: 0 });
-            if l.seen + 1 < self.frame || l.at.distance(d.pos) > 3.0 {
+            if l.seen + 1 < self.frame || l.at.distance(d.pos) > 0.3 + 45.0 * step {
                 (l.at, l.lag, l.speed) = (d.pos, Vec2::ZERO, Vec2::ZERO);
             }
             l.seen = self.frame;

@@ -1,0 +1,13 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A long low bank of clouds",
+ "height": 42,
+ "top": 0,
+ "feet": [650, 420],
+ "parts": [
+  {
+   "picture": "cloud2.png",
+   "at": [0, 0]
+  }
+ ]
+}

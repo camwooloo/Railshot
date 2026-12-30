@@ -1,0 +1,36 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "Mountains, the sea and the sparkling path of the sun, 1000 m wide. The horizon is at its middle",
+ "height": 150,
+ "top": 0,
+ "feet": [1000, 300],
+ "parts": [
+  {
+   "picture": "mountains.png",
+   "at": [0, -154],
+   "scale": 0.45
+  },
+  {
+   "picture": "mountains.png",
+   "at": [896, -154],
+   "scale": 0.45
+  },
+  {
+   "picture": "mountains.png",
+   "at": [1792, -154],
+   "scale": 0.45
+  },
+  {
+   "picture": "sea.png",
+   "at": [0, 0],
+   "ripple": 3
+  },
+  {
+   "picture": "glitter.png",
+   "at": [0, 0],
+   "light": 1.6,
+   "flicker": 0.9,
+   "ripple": 4
+  }
+ ]
+}

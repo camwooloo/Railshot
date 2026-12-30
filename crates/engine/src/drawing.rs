@@ -96,6 +96,24 @@ struct Part {
     lid: Option<f32>,
     /// Shines by itself this much more than drawn.
     glow: f32,
+    /// Is light: it is added to what lies behind it, as sunbeams, lamps and sparkles are. Its strength.
+    light: f32,
+    /// How much the light trembles, from 0 to 1.
+    flicker: f32,
+    /// Water: units by which the picture is pushed to and fro.
+    ripple: f32,
+    /// Many small copies that fly through the whole height and width of `room`, such as petals, leaves and snow.
+    fly: Option<Fly>,
+}
+
+/// How many copies fly, how many units a second they go to the right and down, and the size of the room they fly through, in units.
+/// The room has the middle of the drawing in its middle.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Fly {
+    count: u32,
+    speed: [f32; 2],
+    room: [f32; 2],
 }
 
 /// Cloth, leaves and grass: from still at one height to moving fully at another.
@@ -341,7 +359,7 @@ impl Making<'_> {
                     pos: self.place(p).to_array(),
                     uv: [uv.0 as f32 + f.x * w as f32, uv.1 as f32 + f.y * h as f32],
                     info: [pull(p), sway, part.depth * self.unit, part.lid.is_some() as u32 as f32],
-                    more: [part.lid.map_or(part.glow, |l| self.place(Vec2::new(0.0, l)).y), 0.0, 0.0, 0.0],
+                    more: [part.lid.map_or(part.glow, |l| self.place(Vec2::new(0.0, l)).y), part.light, part.flicker, part.ripple * w as f32 / size.x],
                     bones,
                 });
             }
@@ -361,7 +379,32 @@ impl Making<'_> {
         Ok(())
     }
 
+    fn flying(&mut self, f: Fly, image: &RgbaImage, size: Vec2, uv: (u32, u32), luck: &mut Chance) {
+        let room = Vec2::from(f.room).abs() * self.unit;
+        let (w, h) = image.dimensions();
+        for _ in 0..f.count.min(5000) {
+            let at = Vec2::new(luck.next(-0.5, 0.5), luck.next(-0.5, 0.5)) * room;
+            let (seed, grown) = (luck.next(0.0, 1.0), luck.next(0.6, 1.25));
+            let base = self.corners.len() as u32;
+            for [x, y] in [[0.0f32, 0.0f32], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]] {
+                let p = Vec2::new(x - 0.5, 0.5 - y) * size * self.unit * grown;
+                self.corners.push(Corner {
+                    pos: (at + p).to_array(),
+                    uv: [uv.0 as f32 + x * w as f32, uv.1 as f32 + y * h as f32],
+                    info: [f.speed[0] * self.unit, -f.speed[1] * self.unit, 0.0, -1.0],
+                    more: [at.x, at.y, seed, 0.0],
+                    // Not bones, but the size of the room in centimetres.
+                    bones: [(room.x * 100.0) as u32 + 1, (room.y * 100.0) as u32 + 1],
+                });
+            }
+            self.indices.extend([base, base + 2, base + 1, base + 1, base + 2, base + 3]);
+        }
+    }
+
     fn hair(&mut self, part: &Part, luck: &mut Chance) -> Result<(), String> {
+        if part.hair.is_empty() {
+            return Ok(());
+        }
         let color = if part.color.is_empty() { Some(0) } else { self.file.colors.keys().position(|c| *c == part.color) };
         let color = color.filter(|c| *c < self.file.colors.len()).ok_or_else(|| format!("hair needs a 'color' from the drawing's 'colors', and there is no '{}'", part.color))?;
         let (bones, pull) = self.hold(part)?;
@@ -371,8 +414,10 @@ impl Making<'_> {
             }
             for s in lock.strands(luck) {
                 let (base, seed) = (self.corners.len() as u32, luck.next(0.0, 1.0));
-                for i in 0..=PIECES {
-                    let t = i as f32 / PIECES as f32;
+                let long: f32 = s.points.windows(2).map(|p| p[0].distance(p[1])).sum();
+                let pieces = ((long / 14.0) as usize).clamp(6, PIECES);
+                for i in 0..=pieces {
+                    let t = i as f32 / pieces as f32;
                     let (p, side) = (along(&s.points, t), aside(&s.points, t));
                     let wide = s.width * 0.5 * (s.root + (1.0 - s.root) * (t * 3.2).min(1.0)) * (1.0 - t.powf(2.6)).max(0.0).powf(0.85);
                     // A little room beside it for a smooth edge.
@@ -528,7 +573,12 @@ fn read(folder: &Path) -> Result<Model, String> {
                     return Ok(Some((image, Vec2::from(part.at), size)));
                 }
                 let node = tree.as_ref().and_then(|t| t.node_by_id(p)).ok_or_else(|| format!("there is no group with the id '{p}' in its SVG file"))?;
-                let b = node.abs_layer_bounding_box().ok_or_else(|| format!("the group '{p}' is empty"))?;
+                let empty = || format!("the group '{p}' is empty");
+                let seen = node.abs_layer_bounding_box().ok_or_else(empty)?;
+                // In the units in which the group is written, whatever the view box of the file is.
+                let own = if let usvg::Node::Group(g) = node { g.transform() } else { Default::default() };
+                let around = own.invert().and_then(|o| node.abs_transform().pre_concat(o).invert()).ok_or_else(empty)?;
+                let b = seen.transform(around).ok_or_else(empty)?;
                 let k = file.sharpness;
                 let (w, h) = ((b.width() * k).ceil() + 2.0, (b.height() * k).ceil() + 2.0);
                 let too_large = || format!("the group '{p}' is too large. Lower 'sharpness'");
@@ -536,7 +586,7 @@ fn read(folder: &Path) -> Result<Model, String> {
                     return Err(too_large());
                 }
                 let mut map = tiny_skia::Pixmap::new(w as u32, h as u32).ok_or_else(too_large)?;
-                resvg::render_node(node, tiny_skia::Transform::from_scale(k, k).post_translate(1.0, 1.0), &mut map.as_mut());
+                resvg::render_node(node, tiny_skia::Transform::from_scale(k, k).post_translate(1.0, 1.0).pre_translate(seen.x() - b.x(), seen.y() - b.y()), &mut map.as_mut());
                 let mut image = RgbaImage::from_raw(w as u32, h as u32, map.take()).ok_or_else(too_large)?;
                 covered(&mut image, true);
                 Ok(Some((image, Vec2::new(b.x(), b.y()) - 1.0 / k, Vec2::new(w, h) / k)))
@@ -559,9 +609,13 @@ fn read(folder: &Path) -> Result<Model, String> {
     let mut luck = Chance(7);
     for (i, part) in file.parts.iter().enumerate() {
         if let (Some((image, at, size)), Some(uv)) = (&drawn[i], places[i]) {
-            m.picture(part, image, *at, *size, uv)?;
+            match part.fly {
+                Some(_) if !file.bones.is_empty() => return Err("figures with bones can't have parts that fly".into()),
+                Some(f) => m.flying(f, image, *size, uv, &mut luck),
+                None => m.picture(part, image, *at, *size, uv)?,
+            }
         }
-        m.hair(part, &mut luck).map_err(|e| format!("part {}: {e}", i + 1)).or_else(|e| if part.hair.is_empty() { Ok(()) } else { Err(e) })?;
+        m.hair(part, &mut luck).map_err(|e| format!("part {}: {e}", i + 1))?;
         if m.corners.len() > MAX_CORNERS {
             return Err("it has too much hair".into());
         }
@@ -599,7 +653,7 @@ fn read(folder: &Path) -> Result<Model, String> {
 pub mod tests {
     use super::*;
 
-    const ART: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 200"><g id="body"><rect x="40" y="60" width="20" height="100" fill="#ff0000" fill-opacity="0.5"/></g></svg>"##;
+    const ART: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -5 120 210"><g id="body"><rect x="40" y="60" width="20" height="100" fill="#ff0000" fill-opacity="0.5"/></g></svg>"##;
     const DRAWN: &str = r##"{
         "height": 2.0, "top": 0, "feet": [50, 200], "sharpness": 1, "art": "art.svg",
         "bones": [{ "name": "hips", "at": [50, 100] }, { "name": "leg", "parent": "hips", "at": [50, 120] }],

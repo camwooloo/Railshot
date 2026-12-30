@@ -43,6 +43,7 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
 | `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
+| `drawing.rs`, `drawn.rs`, `shaders/drawn.wgsl` | Drawn models: flat pictures in layers with bones, strands of hair, wind and light |
 | `figures.rs`, `shaders/pose.wgsl` | Bends characters on the graphics card, only when their pose changes |
 | `app.rs` | Window, input, benchmark, answers to AI tools |
 | `tray.rs` | The system tray icon, for when AI tools use the engine without a window |
@@ -68,6 +69,23 @@ it from its system tray icon. Never start it from the command line for your own 
 same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, jump and fall play by themselves.
 Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.
 Characters look towards +Z in their files. Changing faces (morph targets) are not supported yet.
+
+## Drawn models, for 2D games
+
+A drawn model is a folder in `models` with a `drawing.json` and its art: an `art.svg` whose groups are the parts, or PNG, WebP and
+JPEG pictures. It is used like any other model: placed, moved, animated, scripted, or worn by the player as `body`.
+`summer-road` is a whole level made of them, `models/traveller` a figure. Start from those files.
+
+- Units are those of the art, with Y down. `height` is the metres from `top` down to `feet`, the point that stands on the ground.
+- `parts` go from the back to the front. Each has a `picture` (a group's id or a file) or `hair`, and hangs on a `bone`.
+  `next` and `soft` bend it into a second bone, `sway` lets cloth and leaves move, `lid` marks eyes that blink, `depth` turns the head a little.
+- `hair` is a list of locks: a few `points` from root to tip, a `width`, and how many `fine` strands it splits into. The engine makes and
+  shades every strand. Six `colors`: dark, middle, light, tip, lines, shine. Grass blades and scarf ends are made the same way.
+- `glow` shines, `light` is added to what is behind it (beams, sparkles), `flicker` and `ripple` are for water, and `fly` fills a room with petals.
+- `animations` give turns in degrees for each bone over the time from 0 to 1. Above 0 swings a limb ahead. Draw figures looking to the right.
+- With bones it is a figure that faces the camera and looks left or right as it walks. Without, it is a flat picture in the world.
+- For a background, put pictures at different depths: the camera's movement does the rest. Start with the graphics style `anime-2d`.
+- Drawings are not lit by lamps and cast no shadow yet. Paint the light into them.
 
 ## Rules for speed
 

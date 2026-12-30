@@ -1,0 +1,14 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A red gate of a shrine with a rope",
+ "height": 5.56,
+ "top": -556,
+ "feet": [0, 0],
+ "sharpness": 1.6,
+ "parts": [
+  {
+   "picture": "gate"
+  }
+ ],
+ "art": "art.svg"
+}

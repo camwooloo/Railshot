@@ -1,0 +1,14 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "Slanting beams of light, 9 m high",
+ "height": 9,
+ "top": 0,
+ "feet": [450, 900],
+ "parts": [
+  {
+   "picture": "beams.png",
+   "light": 0.26,
+   "flicker": 0.35
+  }
+ ]
+}

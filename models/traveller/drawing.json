@@ -95,6 +95,14 @@
    "#6fc7e8",
    "#2b2f66",
    "#ffffff"
+  ],
+  "scarf": [
+   "#7a1734",
+   "#d63a40",
+   "#ff8a74",
+   "#ef5a4e",
+   "#4a0a2c",
+   "#ffd9c4"
   ]
  },
  "parts": [
@@ -475,14 +483,54 @@
    "depth": -14
   },
   {
-   "picture": "far arm",
-   "bone": "far arm",
-   "next": "far forearm",
-   "soft": 26
+   "hair": [
+    {
+     "points": [
+      [590, 505],
+      [520, 560],
+      [470, 660],
+      [430, 770],
+      [372, 860]
+     ],
+     "width": 46,
+     "fine": 3,
+     "loose": 0,
+     "wave": 7,
+     "tone": 1,
+     "shine": 0.3,
+     "root": 0.7,
+     "sway": 1.5
+    },
+    {
+     "points": [
+      [596, 512],
+      [540, 600],
+      [508, 720],
+      [486, 830],
+      [440, 930]
+     ],
+     "width": 52,
+     "fine": 3,
+     "loose": 0,
+     "wave": 7,
+     "tone": 1,
+     "shine": 0.3,
+     "root": 0.7,
+     "sway": 1.5
+    }
+   ],
+   "color": "scarf",
+   "bone": "neck"
   },
   {
    "picture": "far forearm",
    "bone": "far forearm"
+  },
+  {
+   "picture": "far arm",
+   "bone": "far arm",
+   "next": "far forearm",
+   "soft": 26
   },
   {
    "picture": "coat back",
@@ -1108,14 +1156,14 @@
    "depth": 12
   },
   {
+   "picture": "near forearm",
+   "bone": "near forearm"
+  },
+  {
    "picture": "near arm",
    "bone": "near arm",
    "next": "near forearm",
    "soft": 26
-  },
-  {
-   "picture": "near forearm",
-   "bone": "near forearm"
   }
  ],
  "animations": [

@@ -1,0 +1,13 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A mossy wall with grass on top, 8 m long. Both ends fit together",
+ "height": 2.27,
+ "top": 0,
+ "feet": [740, 420],
+ "parts": [
+  {
+   "picture": "wall.png",
+   "at": [0, 0]
+  }
+ ]
+}

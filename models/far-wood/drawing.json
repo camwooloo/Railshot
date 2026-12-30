@@ -1,0 +1,13 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A wooded hill seen from far away",
+ "height": 26,
+ "top": 0,
+ "feet": [800, 520],
+ "parts": [
+  {
+   "picture": "wood.png",
+   "at": [0, 0]
+  }
+ ]
+}
