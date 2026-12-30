@@ -46,9 +46,12 @@ put together over MCP: walls, gate, power core, crates and lamps. For the pictur
 
 Games can also be made of drawings: painted layers at different depths, and characters in flat parts that bend, blink and run.
 Hair is grown strand by strand from a few guide lines, shaded on the graphics card, and swings with every step. Grass, petals and cloth move in the wind.
-Try it with `--scene summer-road`. All of its art was painted by code, in `tools/drawn-art`, so it is free to use like the rest.
+The sun, soft shadows and lamps fall on the drawings too, so they look round, get bright edges and change with the time of day.
+Try it with `--scene summer-road` and `--scene summer-road-dusk`. All of its art was painted by code, in `tools/drawn-art`, so it is free to use like the rest.
 
 ![A girl with long blue hair runs along a stone road above a seaside town, between cherry trees](docs/anime/summer-road.jpg)
+
+![The same road at dusk, lit by paper lanterns](docs/anime/summer-road-dusk.jpg)
 
 ![The same girl from close up, with fine strands of shining hair](docs/anime/traveller.jpg)
 

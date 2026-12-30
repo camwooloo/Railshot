@@ -1,12 +1,12 @@
-import fs from 'fs';import {luck} from './paint.mjs';const r=luck(31),ops=[];
-ops.push({op:'scene',clear:true,name:'Summer road',spawn:[0,.1,0],spawn_yaw:-90,scripts:['rules'],player:{kind:'side_view',walk_speed:3.2,run_speed:5.6,jump_height:1.7,gravity:20,camera_distance:6.6,air_control:.6,fov:46}});
-ops.push({op:'environment',style:'anime-2d',environment:{}});
+import fs from 'fs';import {luck} from './paint.mjs';const r=luck(31),ops=[],EVE=process.argv[2]=='dusk';
+ops.push({op:'scene',clear:true,name:EVE?'Summer road at dusk':'Summer road',spawn:[0,.1,0],spawn_yaw:-90,scripts:['rules'],player:{kind:'side_view',walk_speed:3.2,run_speed:5.6,jump_height:1.7,gravity:20,camera_distance:6.6,air_control:.6,fov:46}});
+ops.push({op:'environment',style:'anime-2d',environment:EVE?{sky_top:'#262d74',sky_horizon:'#ff9c86',sky_strength:1.25,sky_ground:'#7a5a86',stars:.5,sun_color:'#ff9a5c',sun_strength:3.2,sun_height:14,sun_turn:-62,drawing_tint:'#8d80bd',bloom:.3,vignette:.4,shafts:.6}:{}});
 const low=()=>one('summer-grass','summer-grass-2','summer-grass-2'),high=()=>one('tall-grass','tall-grass-2','tall-grass-2');
 const flip=()=>r()<.5?[0,180,0]:[0,0,0],one=(...a)=>a[r(0,a.length)|0];
 const m=(model,x,y,z,o={})=>ops.push({op:'add',object:{name:o.name??model,model,position:[x,0,z],stand_on:y,solid:false,locked:true,...o}});
 const box=(x0,x1,top,d=3.2)=>ops.push({op:'add',object:{name:'Ground',shape:'box',material:'stone',visible:false,size:[x1-x0,1,d],position:[(x0+x1)/2,top-.55,-.4],solid:true,locked:true}});
 // far away
-m('sun-glow',150,46,-560,{size:[120,120,.02],name:'Sun glow',tint:'#c8a8a0'});
+if(EVE)m('sun-glow',150,-40,-440,{size:[150,150,.02],name:'Sun glow',tint:'#ffd0a0'});else m('sun-glow',150,46,-560,{size:[120,120,.02],name:'Sun glow',tint:'#c8a8a0'});
 m('sky-cloud-tower',-20,4,-520,{name:'Cloud',size:[330,198,.02]});m('sky-cloud-tower',300,-4,-540,{name:'Cloud',size:[300,180,.02]});m('sky-cloud-bank',150,14,-500,{name:'Cloud',size:[210,68,.02]});m('sky-cloud-bank',-190,20,-490,{name:'Cloud',size:[190,61,.02]});m('sky-cloud-small',80,120,-480,{name:'Cloud',size:[90,33,.02]});m('sky-cloud-small',-95,150,-480,{name:'Cloud',size:[70,26,.02]});m('sky-cloud-small',230,130,-480,{name:'Cloud',size:[110,41,.02]});
 m('sea-view',60,-147,-430,{name:'Sea'});
 m('far-wood',-70,-24,-190,{size:[110,36,.02]});m('far-wood',190,-26,-200,{size:[120,39,.02]});
@@ -32,8 +32,14 @@ for(let x=-26;x<106;x+=2.5){const j=()=>x+r(-.6,.6);m(high(),j(),-.75,-5.4+r(-.3
 for(let x=-20;x<104;x+=r(3,7))m(one('tall-grass','tall-grass-2'),x,-1.35,2.9+r(0,.3),{name:'Front grass',rotation:flip(),size:[3.4,r(.9,1.4),.02],tint:'#7f98b8'});
 for(let x=-10;x<104;x+=20)m('blossom-petals',x,-1,r(.4,1.2),{name:'Petals'});
 for(const x of[4,36,76])m('sun-beams',x,-.6,-3.6,{name:'Sunbeams'});
+// lamps
+if(EVE){const lamp=(x,y,z,color,intensity,range,o={})=>ops.push({op:'add',object:{name:'Lamp light',shape:'none',solid:false,locked:true,position:[x,y,z],light:{kind:'point',color,intensity,range,shadows:false,...o.light},...o.object}});
+ for(let x=-14;x<100;x+=12)lamp(x+.78,4.6,-1.6,'#ffc27a',34,9.5,{light:{kind:'spot',angle:130,shadows:x>-10&&x<96},object:{rotation:[-90,0,0]}});
+ for(const x of[60.5,69.5,86,92]){lamp(x,1.5,.35,'#ff9a48',7,5)}lamp(11.8,1.3,1.5,'#bfe0ff',8,5);
+ for(let x=-14;x<100;x+=6)if(x<18||x>34&&x<64||x>76)m('paper-lanterns',x,0,-1.25,{name:'Paper lanterns'});for(let x=-11;x<100;x+=6)if(x<18||x>34&&x<64||x>76)lamp(x,2.5,.3,'#ffa45c',9,6.5);
+ for(let x=-10;x<104;x+=22)m('fireflies',x,.1,-.9,{name:'Fireflies'});lamp(95,3.2,-.2,'#ff8a5a',10,7)}
 // stars and the gate
 for(const[x,y]of[[5,.5],[8,.5],[16,.6],[21,1.1],[24,1.6],[27,2.1],[30.5,2.4],[34,1.6],[41,.6],[47,1.6],[55,.6],[63,1.6],[66,2.1],[72,2.0],[80,.6]])m('gold-star',x,y,.0,{name:'Star',script:'coin',data:{kind:'star'},locked:false,size:[.5,.5,.02]});
 m('shrine-gate',96,0,-.9,{name:'Gate'});ops.push({op:'add',object:{name:'Goal',shape:'none',solid:false,position:[96,1.5,0],size:[1,4,2],script:'goal',data:{words:'You found the old gate!'}}});m('blossom-tree',101,-.2,-2.2);
 ops.push({op:'add',object:{name:'Traveller',model:'traveller',position:[0,.84,0],solid:false}});
-const id=ops.filter(o=>o.op=='add').length;ops.push({op:'scene',player:{body:id}});fs.writeFileSync('scene.json',JSON.stringify({ops}));console.log(ops.length);
+const id=ops.filter(o=>o.op=='add').length;ops.push({op:'scene',player:{body:id}});fs.writeFileSync(EVE?'dusk.json':'scene.json',JSON.stringify({ops}));console.log(ops.length);

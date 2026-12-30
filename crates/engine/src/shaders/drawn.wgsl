@@ -168,7 +168,9 @@ fn shine_on(c: vec4<f32>, d: D, n: vec3<f32>, face: vec3<f32>, along: vec3<f32>,
         let lit = sun_arrives(d.world + l * mix(0.3, 0.03, smoothstep(0.6, 0.9, abs(face.y))), turn);
         let hue = frame.sun_color.rgb / max(max(frame.sun_color.r, frame.sun_color.g), max(frame.sun_color.b, 0.001));
         let turned = dot(n, l) - dot(face, l);
-        let cool = mix(vec3(0.42, 0.47, 0.66), frame.sky_top.rgb / max(max(frame.sky_top.r, frame.sky_top.g), max(frame.sky_top.b, 0.001)), 0.12);
+        // Shade is cool, but skin and other warm colours stay warm in it, as light wanders inside them.
+        let warm = saturate((paint.r - paint.b) / max(paint.r, 0.02));
+        let cool = mix(mix(vec3(0.44, 0.49, 0.68), vec3(0.68, 0.54, 0.56), warm), frame.sky_top.rgb / max(max(frame.sky_top.r, frame.sky_top.g), max(frame.sky_top.b, 0.001)), 0.12);
         day = mix(cool, mix(vec3(1.0), hue, 0.6), lit) * max(1.0 + turned * mix(0.16, 0.5, lit), 0.25);
         // The sun behind it draws a bright line around it, and comes through what is thin.
         let behind = saturate(0.25 - dot(face, l));
@@ -194,7 +196,7 @@ fn shine_on(c: vec4<f32>, d: D, n: vec3<f32>, face: vec3<f32>, along: vec3<f32>,
         let dir = way * inverseSqrt(dist2);
         let q = dist2 / range2;
         let window = saturate(1.0 - q * q);
-        var power = window * window / (dist2 + 0.12);
+        var power = window * window / (dist2 + 0.9);
         if (l.color_kind.w > 0.5) { power *= smoothstep(l.dir_cos.w, l.extra.x, dot(-dir, l.dir_cos.xyz)); }
         if (power < 0.0005) { continue; }
         var layer = u32(l.extra.y);
@@ -217,6 +219,8 @@ fn shine_on(c: vec4<f32>, d: D, n: vec3<f32>, face: vec3<f32>, along: vec3<f32>,
             lamps += l.color_kind.rgb * power * c.a * (0.012 + paint * 0.12) * pow(sqrt(max(1.0 - s * s, 0.0)), 90.0) * nl;
         }
     }
+    // Never burnt out, however close a lamp is.
+    lamps /= 1.0 + 0.9 * max(lamps.r, max(lamps.g, lamps.b));
     return paint * mix(vec3(1.0), day, much) * frame.drawn.rgb + more * much * frame.drawn.rgb + lamps * much;
 }
 
@@ -250,7 +254,8 @@ fn step_up(v: f32) -> f32 { return step(0.004, v); }
     let near = 1.0 - smoothstep(35.0, 80.0, distance(d.world, eye.cam.xyz));
     let much = min(frame.drawn.w, 2.0) * near;
     let own = select(0.0, saturate(d.more.x * 3.0), d.kind.x == 0u);
-    if (flat_light || much <= 0.0) { c = vec4(c.rgb * mix(frame.drawn.rgb, vec3(1.0), own), c.a); }
+    if (c.a < 0.004) { c = vec4(0.0); }
+    else if (flat_light || much <= 0.0) { c = vec4(c.rgb * mix(frame.drawn.rgb, vec3(1.0), own), c.a); }
     else {
         var face = normalize(cross(wx, wy));
         if (dot(face, eye.cam.xyz - d.world) < 0.0) { face = -face; }
@@ -269,7 +274,7 @@ fn step_up(v: f32) -> f32 { return step(0.004, v); }
         c = vec4(mix(shine_on(c, d, n, face, along, much), c.rgb, own), c.a);
     }
     // What shines by itself stands out more, the darker it is around it.
-    c = vec4(c.rgb * (1.0 + own * 2.2 * (1.0 - max(frame.drawn.r, max(frame.drawn.g, frame.drawn.b)))), c.a);
+    c = vec4(c.rgb * (1.0 + own * 1.1 * (1.0 - max(frame.drawn.r, max(frame.drawn.g, frame.drawn.b)))), c.a);
     if (d.kind.x == 0u && d.more.y > 0.0) {
         let own = eye.cam.w * 2.1 + floor(d.world.x * 1.3) * 1.7;
         let now = 1.0 - d.more.z * (0.5 + 0.5 * sin(own) * sin(own * 1.7 + 1.0));

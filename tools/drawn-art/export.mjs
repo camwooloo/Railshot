@@ -4,7 +4,7 @@ import {parts,extraDefs} from './body.mjs';import {pieces,getDefs} from './face.
 const out=process.argv[2];fs.mkdirSync(out,{recursive:true});
 const all={...parts,...pieces()};
 fs.writeFileSync(path.join(out,'art.svg'),`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1850" width="1200" height="1850"><defs>${getDefs()}${extraDefs}</defs>\n${Object.entries(all).map(([k,v])=>`<g id="${k}">${v}</g>`).join('\n')}\n</svg>\n`);
-const hair=(layer,x)=>({hair:clumps.filter(c=>c.layer==layer).map(({layer,...c})=>({...c,...(layer=='back'?{}:{sway:layer=='side'?.6:.35}),points:c.points.map(p=>p.map(v=>Math.round(v)))})),color:'hair',bone:'head',...x});
+const hair=(layer,x)=>({hair:clumps.filter(c=>c.layer==layer).map(({layer,...c})=>({...c,fine:c.fine?Math.round(c.fine*1.7):0,loose:c.loose?c.loose+2:0,...(layer=='back'?{}:{sway:layer=='side'?.6:.35}),points:c.points.map(p=>p.map(v=>Math.round(v)))})),color:'hair',bone:'head',...x});
 const pic=(picture,bone,x={})=>({picture,bone,...x});
 const limb=(a,b,x={})=>pic(a,a,{next:b,soft:26,...x});
 const bones=[['hips',null,600,900],['chest','hips',600,740],['neck','chest',604,480],['head','neck',606,400],
@@ -40,6 +40,6 @@ const animations=[
  anim('Fall',.5,{hips:k([-6,0,0],[-2,0,0],[-2,0,0]),chest:k(-4,2,2),head:k(6,-3,-3),'near thigh':k(46,34,32),'near shin':k(-74,-46,-42),'near foot':k(-14,4,4),'far thigh':k(-8,6,6),'far shin':k(-38,-30,-28),'far foot':k(-24,-4,-4),'near arm':k(-40,-58,-62),'near forearm':k(44,30,28),'far arm':k(88,112,116),'far forearm':k(34,24,24)},{once:true}),
  anim('Wave',2.0,{chest:k(0,1,1,1,0),head:k(0,3,2,3,0),'near arm':k(-3,-3,-3,-3,-3),'near forearm':k(6,8,8,8,6),'far arm':k(3,128,132,128,3),'far forearm':k([5],[22],[52],[14],[52],[18],[5])}),
 ];
-fs.writeFileSync(path.join(out,'drawing.json'),JSON.stringify({about:'A young traveller with very long hair, a blue coat and a red scarf. Looks to the right in the drawing',source:'Made for Railshot in code, under the licence of the engine',height:1.68,top:70,feet:[600,1788],sharpness:1.6,art:'art.svg',bones,
+fs.writeFileSync(path.join(out,'drawing.json'),JSON.stringify({about:'A young traveller with very long hair, a blue coat and a red scarf. Looks to the right in the drawing',source:'Made for Railshot in code, under the licence of the engine',height:1.68,top:70,feet:[600,1788],sharpness:2,art:'art.svg',bones,
  colors:{hair:['#4a5596','#a3b7ea','#eef4ff','#6fc7e8','#2b2f66','#ffffff'],scarf:['#7a1734','#d63a40','#ff8a74','#ef5a4e','#4a0a2c','#ffd9c4']},parts:list,animations},null,1).replace(/\[\s+(-?[\d.]+(?:,\s+-?[\d.]+)*)\s+\]/g,(_,a)=>'['+a.replace(/\s+/g,' ')+']'));
 console.log(fs.statSync(path.join(out,'drawing.json')).size,fs.statSync(path.join(out,'art.svg')).size);

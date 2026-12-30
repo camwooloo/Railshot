@@ -17,6 +17,7 @@ node tree.mjs 5 700 330 pics/bush.png bush
 node sea.mjs                                         # sea, mountains, light, road, wall and blocks
 node build.mjs ../../models                          # puts everything into models, with the houses, props and grass
 node scene.mjs                                       # scene.json: the changes that build the level, for change_scene
+node scene.mjs dusk                                  # dusk.json: the same road at dusk, with lamps and lanterns
 ```
 
 Other seeds give other clouds and trees. `paint.mjs` is the small painter that all of them use.

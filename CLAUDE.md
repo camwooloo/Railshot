@@ -85,7 +85,10 @@ JPEG pictures. It is used like any other model: placed, moved, animated, scripte
 - `animations` give turns in degrees for each bone over the time from 0 to 1. Above 0 swings a limb ahead. Draw figures looking to the right.
 - With bones it is a figure that faces the camera and looks left or right as it walks. Without, it is a flat picture in the world.
 - For a background, put pictures at different depths: the camera's movement does the rest. Start with the graphics style `anime-2d`.
-- Drawings are not lit by lamps and cast no shadow yet. Paint the light into them.
+- The sun, shadows and lamps shape drawings when the look has `drawing_light` above 0. `drawing_tint` is the daylight on them: white by day,
+  dark blue at night, when lamps and parts that `glow` stand out. Paint soft light from the upper right, and let the engine do the rest.
+  The engine works out the roundness of each part from its picture. `relief` on a part makes that stronger or 0 for flat.
+  `shadow: false` on a drawing is for skies, water and low grass. `summer-road-dusk` shows evening light and lanterns.
 
 ## Rules for speed
 

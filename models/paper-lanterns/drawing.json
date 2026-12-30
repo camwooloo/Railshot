@@ -1,0 +1,21 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "Five paper lanterns on a string, 6 m long and 3 m above the ground. They shine in the dark",
+ "height": 3.1,
+ "top": -310,
+ "feet": [0, 0],
+ "sharpness": 3,
+ "parts": [
+  {
+   "picture": "string"
+  },
+  {
+   "picture": "paper",
+   "glow": 0.3
+  },
+  {
+   "picture": "caps"
+  }
+ ],
+ "art": "art.svg"
+}

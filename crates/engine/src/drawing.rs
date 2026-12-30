@@ -316,6 +316,19 @@ fn covered(p: &mut RgbaImage, multiplied: bool) {
     });
 }
 
+/// Left, top, width and height of what isn't clear, with one clear dot around it.
+fn seen_part(p: &RgbaImage) -> Option<(u32, u32, u32, u32)> {
+    let mut b = (u32::MAX, u32::MAX, 0, 0);
+    for (x, y, _) in p.enumerate_pixels().filter(|p| p.2.0[3] > 0) {
+        b = (b.0.min(x), b.1.min(y), b.2.max(x), b.3.max(y));
+    }
+    if b.0 == u32::MAX {
+        return None;
+    }
+    let (x, y) = (b.0.saturating_sub(1), b.1.saturating_sub(1));
+    Some((x, y, (b.2 + 2).min(p.width()) - x, (b.3 + 2).min(p.height()) - y))
+}
+
 /// Mean of what lies within `r` dots, along each row. The result lies on its side, so that doing it twice covers both ways.
 fn spread(from: &[f32], w: usize, r: usize) -> Vec<f32> {
     let h = from.len() / w;
@@ -325,7 +338,8 @@ fn spread(from: &[f32], w: usize, r: usize) -> Vec<f32> {
         let mut sum: f32 = row[..r.min(w)].iter().sum();
         for x in 0..w {
             sum += if x + r < w { row[x + r] } else { 0.0 } - if x > r { row[x - r - 1] } else { 0.0 };
-            to[x * h + y] = sum / (r * 2 + 1) as f32;
+            // Only what is inside the picture counts, so pictures that fit together stay flat where they meet.
+            to[x * h + y] = sum / ((x + r).min(w - 1) + 1 - x.saturating_sub(r)) as f32;
         }
     }
     to
@@ -636,8 +650,11 @@ fn read(folder: &Path) -> Result<Model, String> {
                 resvg::render_node(node, tiny_skia::Transform::from_scale(k, k).post_translate(1.0, 1.0).pre_translate(seen.x() - b.x(), seen.y() - b.y()), &mut map.as_mut());
                 let mut image = RgbaImage::from_raw(w as u32, h as u32, map.take()).ok_or_else(too_large)?;
                 covered(&mut image, true);
+                // What is cut away by a clip path still counts in the bounds above, so go by what can be seen.
+                let (x, y, w, h) = seen_part(&image).ok_or_else(empty)?;
+                let image = image::imageops::crop_imm(&image, x, y, w, h).to_image();
                 let lean = relief(&image, much);
-                Ok(Some((image, Vec2::new(b.x(), b.y()) - 1.0 / k, Vec2::new(w, h) / k, lean)))
+                Ok(Some((image, Vec2::new(b.x(), b.y()) + (Vec2::new(x as f32, y as f32) - 1.0) / k, Vec2::new(w as f32, h as f32) / k, lean)))
             })
         }).collect();
         all.into_iter().map(|h| h.join().unwrap_or(Err("a part could not be drawn".into()))).collect::<Result<_, _>>()
@@ -737,6 +754,20 @@ pub mod tests {
         assert!(d.corners.iter().filter(|c| c.info[3] >= 2.0).count() > 60, "there are fine strands of hair");
         let half = d.sheet.pixels().find(|p| p.0[3] > 100).unwrap().0;
         assert!((half[0] as i32 - 188).abs() < 3 && half[3] == 128, "half of full red light is 188: {half:?}");
+    }
+
+    #[test]
+    fn round_parts_lean_outwards_and_clipped_ones_stay_small() {
+        let p = RgbaImage::from_fn(60, 60, |x, y| image::Rgba([128, 128, 128, if (x as i32 - 30).pow(2) + (y as i32 - 30).pow(2) < 600 { 255 } else { 0 }]));
+        let r = relief(&p, 1.0);
+        let (left, right, top) = (r[(7, 30)].0[0], r[(53, 30)].0[0], r[(30, 7)].0[1]);
+        assert!(left < 100 && right > 156 && top < 100, "its edges lean away from the middle: {left} {right} {top}");
+        assert!((r[(30, 30)].0[0] as i32 - 128).abs() < 6 && r[(30, 30)].0[2] > 240);
+        // Tiles that fit together have no edge where they meet.
+        let full = relief(&RgbaImage::from_pixel(40, 40, image::Rgba([90, 90, 90, 255])), 1.0);
+        assert!(full.pixels().all(|p| (p.0[0] as i32 - 128).abs() < 2 && (p.0[1] as i32 - 128).abs() < 2));
+        assert_eq!(seen_part(&p), Some((5, 5, 51, 51)));
+        assert_eq!(seen_part(&RgbaImage::new(4, 4)), None);
     }
 
     #[test]

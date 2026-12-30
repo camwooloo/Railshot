@@ -8,6 +8,10 @@
  "parts": [
   {
    "picture": "lantern"
+  },
+  {
+   "picture": "flame",
+   "glow": 0.4
   }
  ],
  "art": "art.svg"
