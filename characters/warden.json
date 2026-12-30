@@ -2,15 +2,15 @@
   "look": "2d",
   "about": "A calm warden with long pale hair and a torn dress",
   "hair": {
-    "color": "#e9e2d6",
-    "tips": "#cdb39a",
-    "lines": "#85705f"
+    "color": "#e8eaee",
+    "tips": "#c3c1d0",
+    "lines": "#8583a0"
   },
   "skin": "#f5e2d8",
   "height": 1.72,
   "eyes": {
     "color": "#e59a34",
-    "open": 0.36
+    "open": 0.42
   },
   "outfit": {
     "main": "#ecdfd6",

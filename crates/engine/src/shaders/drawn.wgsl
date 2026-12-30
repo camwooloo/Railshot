@@ -97,7 +97,7 @@ fn hair(d: D, step: f32, along: f32) -> vec4<f32> {
     var c = mix(mid, mix(mid, light, 0.5), smoothstep(0.55, -0.6, u) * (1.0 - t * 0.6));
     c = mix(c, tip, smoothstep(0.45, 1.0, t) * 0.75);
     c = mix(c, mix(dark, mid, 0.5), root * select(0.6, 0.12, broad));
-    let shade = mix(mix(dark, tip, 0.2), mid, 0.42);
+    let shade = mix(mix(dark, tip, 0.2), mid, 0.22);
     // One side lies in the shade, with a hard edge that wanders along the lock.
     let side = 0.52 + 0.2 * sin(t * 6.0 + seed * 40.0) - 0.22 * t;
     var dim = smoothstep(side - soft, side + soft, u) * select(0.8, 0.4, fine);
@@ -124,25 +124,29 @@ fn hair(d: D, step: f32, along: f32) -> vec4<f32> {
     }
     if (half_width > 2.0 && !fine) {
         // Single hairs, each with a beginning and an end. From further away only the calm shapes are left.
-        let count = clamp(half_width * 0.22, 2.0, 9.0);
+        let count = clamp(half_width * 0.1, 1.5, 4.5);
         let x = u * count;
         let id = vec2(floor(x), floor(seed * 977.0));
         let r = hash2(id); let r2 = hash2(id + 61.0); let r3 = hash2(id + 131.0);
         let across = abs(fract(x) - 0.5);
         let blur = max(soft * count, 0.001);
         let near = 1.0 - smoothstep(0.35, 0.9, blur);
-        let k = saturate((t - r * 0.7) / (0.18 + 0.3 * r2));
-        let line = (0.1 + 0.12 * r3) * 4.0 * k * (1.0 - k);
-        c = mix(c, select(shade, light, r3 > 0.6), saturate((line - across) / blur + 0.5) * step_up(line) * (0.1 + 0.22 * r2) * near);
+        let k = saturate((t - r * 0.45) / (0.35 + 0.35 * r2));
+        let line = (0.022 + 0.03 * r3) * 4.0 * k * (1.0 - k);
+        c = mix(c, mix(shade, ink, 0.55), saturate((line - across) / blur + 0.5) * step_up(line) * (0.35 + 0.45 * r2) * near * min(1.0, line * 2.0 / blur));
         // Where the head turns towards the light, a broad band is a little brighter. Hair is matt, so it stays soft.
         c = mix(c, mix(light, shine, 0.6), smoothstep(0.2, 0.0, abs(t - h + 0.1)) * (1.0 - dim) * 0.4);
+    }
+    if (broad) {
+        // Round, not flat: both sides turn away from the light, and more so near the tip.
+        c = mix(c, shade, smoothstep(0.25, 1.0, abs(u + 0.15)) * (0.22 + 0.3 * t) * (1.0 - dim));
     }
     c = mix(mix(dark, ink, 0.45), c, tone);
     // The drawn line around it.
     let line = select(min(1.0, 0.3 + wide * 0.12), 0.5, fine);
     // A line thinner than a pixel only counts for the part of it that it covers.
     let edge = saturate((abs(v) - (wide - line)) / step + 0.5) * min(1.0, 1.6 * line / step);
-    c = mix(c, select(ink, mix(ink, mid, 0.35), fine), edge * select(mix(0.3, 1.0, parted), 0.75, fine) * select(1.0, 0.6, !broad && !fine));
+    c = mix(c, select(ink, mix(ink, mid, 0.35), fine), edge * select(mix(0.16, 0.62, parted), 0.75, fine) * select(1.0, 0.6, !broad && !fine));
     return vec4(c * c * cover, cover);
 }
 /// How much light arrives through one shadow map. Soft by a few reads around it.

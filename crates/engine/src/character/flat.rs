@@ -83,7 +83,7 @@ const LINE: &str = "#7c4a42";
 /// The head is drawn large, and made smaller around this point.
 const SMALL: f32 = 0.76;
 fn hx(x: f32) -> f32 { 604.0 + (x - 604.0) * SMALL }
-fn hy(y: f32) -> f32 { 426.0 + (y - 420.0) * SMALL }
+fn hy(y: f32) -> f32 { 446.0 + (y - 420.0) * SMALL }
 
 /// Skin in the shade, in amounts of light: it keeps its red and loses blue.
 fn warm(c: Rgb, by: [f32; 3]) -> Rgb {
@@ -103,7 +103,7 @@ fn head(f: &Face, k: &Skin) -> String {
     let slim = (f.chin - 0.5) * 12.0;
     let chin = 425.0 + (f.chin - 0.5) * 12.0;
     let d = format!("M518 220C516 150 560 112 624 112C686 112 722 156 722 218C722 250 719 280 718 306C717 326 {} 350 {} 370C{} 388 {} 404 {} {}C{} {} {} {chin} 645 {chin}C634 {chin} 622 {} {} {}C{} 402 {} 382 {} 356C528 330 520 268 518 220Z",
-        713.0 - slim * 0.4, 705.0 - slim, 698.0 - slim, 684.0 - slim, 670.0 - slim * 0.6, chin - 9.0, 663.0 - slim * 0.4, chin - 3.0, 654.0, chin - 3.0, 610.0 + slim * 0.6, chin - 9.0, 584.0 + slim, 558.0 + slim, 540.0 + slim * 0.6);
+        713.0 - slim * 0.4, 705.0 - slim, 698.0 - slim, 680.0 - slim, 664.0 - slim * 0.6, chin - 8.0, 659.0 - slim * 0.4, chin - 3.0, 652.0, chin - 3.0, 610.0 + slim * 0.6, chin - 9.0, 584.0 + slim, 558.0 + slim, 540.0 + slim * 0.6);
     let mut o = format!("<defs><clipPath id=\"cf\"><path d=\"{d}\"/></clipPath></defs>");
     o += &shape("M536 286C526 268 506 268 507 290C509 314 523 338 542 342Z", base, &format!("stroke=\"{LINE}\" stroke-width=\"1.6\""));
     o += &shape("M533 294C524 282 515 284 517 296C520 312 529 326 539 330Z", shade, "");
@@ -111,12 +111,12 @@ fn head(f: &Face, k: &Skin) -> String {
     o += "<g clip-path=\"url(#cf)\">";
     o += &shape(format!("M640 290L724 290L720 360L660 {}L632 {}Z", chin, chin - 30.0), lit, "opacity=\".35\"");
     // Down the side of the head and along the jaw.
-    o += &shape(format!("M500 200L566 246C556 282 552 312 562 340C574 366 598 386 622 402C634 410 642 {} 648 {}L560 {}L500 380Z", chin - 6.0, chin + 4.0, chin + 20.0), shade, "");
+    o += &shape(format!("M500 200L556 240L552 318L572 346L598 384L628 408L648 {}L648 {}L560 {}L500 380Z", chin - 6.0, chin + 4.0, chin + 20.0), shade, "");
     // What the hair throws on the brow follows its locks.
     o += &shape("M500 90H740V276L726 292L716 262L704 250L696 268L684 306L664 268L640 246L616 252L602 272L590 250L572 262L560 296L540 300L500 300Z", shade, "opacity=\".85\"");
     o += &shape(format!("M536 366C566 398 600 416 640 {}L640 {}L530 410Z", chin - 1.5, chin + 8.0), deep, "opacity=\".3\"");
     o += "</g>";
-    o + &brush(&[[721.0, 232.0, 0.6], [718.0, 306.0, 1.7], [705.0 - slim, 370.0, 1.7], [688.0 - slim * 0.9, 398.0, 1.9], [670.0 - slim * 0.6, chin - 9.0, 2.0], [656.0, chin - 1.5, 2.2], [645.0, chin, 2.2], [628.0, chin - 2.5, 2.0], [610.0 + slim * 0.6, chin - 9.0, 1.8], [574.0 + slim, 394.0, 1.6], [540.0, 356.0, 0.5]], LINE, "")
+    o + &brush(&[[721.0, 232.0, 0.6], [718.0, 306.0, 1.7], [705.0 - slim, 370.0, 1.7], [686.0 - slim * 0.9, 397.0, 1.8], [664.0 - slim * 0.6, chin - 8.0, 1.9], [654.0, chin - 1.8, 2.0], [645.0, chin, 2.2], [628.0, chin - 2.5, 2.0], [610.0 + slim * 0.6, chin - 9.0, 1.8], [574.0 + slim, 394.0, 1.6], [540.0, 356.0, 0.5]], LINE, "")
 }
 
 /// The faces that scripts can choose, with the same names as those of solid characters: how the eyes and brows are, and the mouth.
@@ -135,8 +135,8 @@ const LOOKS: [(&str, bool); 7] = [("calm", true), ("half", true), ("shut", false
 fn eye(e: &Eyes, k: &Skin, look: &str, far: bool, cx: f32, cy: f32, w: f32) -> String {
     let id = format!("{}{look}", if far { "f" } else { "n" });
     let out = if far { -1.0 } else { 1.0 };
-    let (open, tilt) = match look { "half" => (-0.55, -0.1), "angry" => (-0.12, 0.42), "sad" => (-0.18, -0.42), "wide" => (0.35, 0.0), _ => (0.0, 0.0) };
-    let bow = match look { "shut" => 0.5, "joy" => -1.0, _ => return open_eye(&Eyes { open: e.open + open, tilt: e.tilt + tilt, ..e.clone() }, &id, cx, cy, w, out) };
+    let (open, tilt) = match look { "calm" => (-0.06, 0.14), "half" => (-0.55, 0.0), "angry" => (-0.16, 0.42), "sad" => (-0.18, -0.42), "wide" => (0.35, 0.0), _ => (0.0, 0.0) };
+    let bow = match look { "shut" => 0.5, "joy" => -1.0, _ => return open_eye(&Eyes { open: e.open + open, tilt: e.tilt + tilt, ..e.clone() }, k, &id, cx, cy, w, out) };
     // Closed: one curved stroke, thicker outside, with the lashes at its end.
     let h = w * if far { 1.5 } else { 1.0 } * 0.26;
     let x = |u: f32| cx + u * w / 2.0 * out;
@@ -154,7 +154,7 @@ fn eye(e: &Eyes, k: &Skin, look: &str, far: bool, cx: f32, cy: f32, w: f32) -> S
 }
 
 /// `out` is 1 for the near eye, whose outer corner lies left, and -1 for the far one. Long and narrow, under one heavy, dark lid.
-fn open_eye(e: &Eyes, id: &str, cx: f32, cy: f32, w: f32, out: f32) -> String {
+fn open_eye(e: &Eyes, k: &Skin, id: &str, cx: f32, cy: f32, w: f32, out: f32) -> String {
     let near = out > 0.0;
     let h = w * if near { 1.0 } else { 1.5 } * mix(0.22, 0.52, e.open) * 0.5;
     let tilt = 0.24 + (e.tilt - 0.5) * 0.7;
@@ -163,23 +163,38 @@ fn open_eye(e: &Eyes, id: &str, cx: f32, cy: f32, w: f32, out: f32) -> String {
     let m = |u: f32, v: f32| format!("{:.1} {:.1}", x(u), y(v, u));
     let lash = "#2a1a1e";
     let white = format!("M{}C{} {} {}C{} {} {}C{} {} {}C{} {} {}Z", m(1.0, 0.5), m(0.86, -0.34), m(0.56, -0.92), m(0.1, -1.0), m(-0.36, -1.02), m(-0.78, -0.66), m(-1.0, 0.0), m(-0.84, 0.56), m(-0.5, 0.9), m(0.0, 0.94), m(0.46, 0.96), m(0.8, 0.86), m(1.0, 0.5));
-    let (ix, rx) = if near { (cx + w * 0.06, w * 0.225) } else { (cx + w * 0.04, w * 0.3) };
+    let (ix, rx) = if near { (cx + w * 0.04, w * 0.235) } else { (cx + w * 0.04, w * 0.3) };
     let (ry, iy) = (h.max(w * 0.18) * 1.5, cy + h * 0.02);
     let iris = [0.2, 0.42, 0.76, 0.96].map(|t| tone(e.color, t, false));
     let mut s = format!("<defs><clipPath id=\"ce{id}\"><path d=\"{white}\"/></clipPath><linearGradient id=\"ci{id}\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"{:.1}\" x2=\"0\" y2=\"{:.1}\"><stop offset=\".06\" stop-color=\"{}\"/><stop offset=\".36\" stop-color=\"{}\"/><stop offset=\".62\" stop-color=\"{}\"/><stop offset=\".92\" stop-color=\"{}\"/></linearGradient></defs>", iy - ry, iy + ry, iris[0], iris[1], iris[2], iris[3]);
     s += &shape(&white, "#f6ece8", "");
     let _ = write!(s, "<g clip-path=\"url(#ce{id})\">");
     s += &oval(ix, iy, rx, ry, format!("url(#ci{id})"), &format!("stroke=\"{}\" stroke-width=\"1.3\"", iris[0]));
-    for i in 0..18 {
-        let (sin, cos) = (i as f32 / 18.0 * std::f32::consts::TAU).sin_cos();
+    // Deep colour under the lid with a ragged lower edge, and light that gathers below.
+    s += &shape(format!("M{:.1} {:.1}H{:.1}L{:.1} {:.1}L{:.1} {:.1}L{:.1} {:.1}L{:.1} {:.1}L{:.1} {:.1}Z", ix - rx, iy - ry, ix + rx, ix + rx, iy, ix + rx * 0.5, iy - ry * 0.12, ix + rx * 0.2, iy + ry * 0.14, ix - rx * 0.3, iy - ry * 0.1, ix - rx, iy + ry * 0.06), iris[0], "opacity=\".5\"");
+    // A bright crescent, fibres that run in from the edge, and the dark ring around it all.
+    for i in 0..22 {
+        let (sin, cos) = (0.15 + i as f32 / 21.0 * 2.84).sin_cos();
         let at = |r: f32, w: f32| [ix + cos * rx * r, iy + sin * ry * r, w];
-        s += &brush(&[at(0.42, 0.0), at(0.66, 0.9), at(0.9 - 0.14 * (i % 2) as f32, 0.0)], if sin <= 0.0 { iris[0] } else { iris[1] }, "opacity=\".4\"");
+        s += &brush(&[at(0.4, 0.0), at(0.62 + 0.08 * (i % 3) as f32, 0.8), at(0.94, 0.3)], if i % 2 == 0 { iris[3] } else { iris[1] }, "opacity=\".55\"");
     }
-    s += &oval(ix, iy - ry * 0.04, rx * 0.24, ry * 0.36, tone(e.color, 0.12, false), "");
+    s += &shape(format!("M{:.1} {:.1}C{:.1} {:.1} {:.1} {:.1} {:.1} {:.1}C{:.1} {:.1} {:.1} {:.1} {:.1} {:.1}Z", ix - rx * 0.78, iy + ry * 0.34, ix - rx * 0.5, iy + ry * 0.98, ix + rx * 0.5, iy + ry * 0.98, ix + rx * 0.78, iy + ry * 0.34, ix + rx * 0.4, iy + ry * 0.7, ix - rx * 0.4, iy + ry * 0.7, ix - rx * 0.78, iy + ry * 0.34), tone(e.color, 0.985, true), "opacity=\".85\"");
+    s += &oval(ix, iy, rx * 0.97, ry * 0.98, "none", &format!("stroke=\"{}\" stroke-width=\"{:.1}\"", tone(e.color, 0.14, false), w * 0.022));
+    s += &oval(ix, iy, rx * 0.36, ry * 0.42, iris[0], "opacity=\".8\"");
+    s += &oval(ix, iy - ry * 0.02, rx * 0.22, ry * 0.32, "#1a0e14", "");
+    s += &oval(ix + rx * 0.44, iy + ry * 0.3, rx * 0.11, ry * 0.07, "#fff", "opacity=\".85\"");
+    s += &oval(ix + rx * 0.24, iy + ry * 0.48, rx * 0.06, ry * 0.04, "#fff", "opacity=\".8\"");
     // The lid throws a shade over white and iris.
     s += &shape(format!("M{}L{}L{}C{} {} {}C{} {} {}Z", m(-1.2, -1.4), m(1.2, -1.4), m(1.1, 0.2), m(0.7, -0.4), m(0.3, -0.52), m(-0.05, -0.5), m(-0.5, -0.46), m(-0.8, -0.2), m(-1.1, 0.2)), "#6a4048", "opacity=\".42\"");
     s += &oval(ix - rx * 0.4, iy - ry * 0.36, rx * 0.2, ry * 0.12, "#fff", "opacity=\".95\"");
     s += "</g>";
+    // The fold above the eye and the skin below its corner lie in a soft shade, with a little red where the lids meet.
+    let s = {
+        let fold = shape(format!("M{}C{} {} {}L{}C{} {} {}Z", m(-1.1, -0.2), m(-0.7, -1.6), m(-0.1, -1.85), m(0.74, -1.3), m(0.9, -0.3), m(0.4, -1.1), m(-0.4, -1.1), m(-1.1, -0.2)), k.shade, "opacity=\".55\"");
+        let under = brush(&[[x(-1.02), y(0.4, -1.0), 0.0], [x(-0.5), y(1.2, -0.5), 2.2], [x(0.3), y(1.26, 0.3), 1.6], [x(0.8), y(1.0, 0.8), 0.0]], k.shade, "opacity=\".7\"");
+        fold + &under + &s
+    };
+    let mut s = s + &shape(format!("M{}L{}L{}Z", m(1.06, 0.66), m(0.86, 0.28), m(0.84, 0.8)), "#d98a80", "opacity=\".8\"");
     // The upper lid is one heavy stroke, thin at the nose, that runs out into a long point.
     let l = mix(0.5, 1.5, e.lashes);
     s += &brush(&[[x(1.05), y(0.6, 1.0), 0.0], [x(0.94), y(0.02, 0.96), w * 0.03], [x(0.6), y(-0.82, 0.6), w * 0.052], [x(0.1), y(-1.08, 0.1), w * 0.076], [x(-0.42), y(-1.0, -0.42), w * 0.104], [x(-0.84), y(-0.5, -0.84), w * 0.15], [x(-1.1), y(-0.12, -1.0), w * 0.125], [x(-1.26 - 0.26 * l), y(-0.34, -1.2), 0.0]], lash, "");
@@ -235,8 +250,8 @@ fn mood(f: &Face, k: &Skin, brow: Rgb, [inner, outer]: [f32; 2], kind: Mouth) ->
     }
     // Brows hang on both ends, so that one drawing gives every mood.
     let way = |near: bool, x: f32, y: f32, w: f32| { let i = if near { (x - 546.0) / 82.0 } else { 1.0 - (x - 678.0) / 38.0 }; [x, y + outer + (inner - outer) * i, w] };
-    t += &brush(&[way(true, 546.0, 274.0, 0.0), way(true, 572.0, 268.0, 3.2), way(true, 602.0, 273.0, 4.6), way(true, 628.0, 283.0, 1.0)], brow, "");
-    t + &brush(&[way(false, 678.0, 283.0, 1.0), way(false, 694.0, 273.0, 4.4), way(false, 716.0, 271.0, 0.0)], brow, "")
+    t += &brush(&[way(true, 540.0, 277.0, 0.0), way(true, 568.0, 273.0, 3.4), way(true, 602.0, 281.0, 5.2), way(true, 634.0, 294.0, 1.4)], brow, "");
+    t + &brush(&[way(false, 674.0, 294.0, 1.4), way(false, 693.0, 281.0, 5.0), way(false, 718.0, 274.0, 0.0)], brow, "")
 }
 
 fn neck(k: &Skin) -> String {
@@ -430,7 +445,7 @@ impl Character {
         } else if light {
             parts.push(json!({ "picture": "tasset", "bone": "hips", "next": "near thigh", "soft": 260, "follow": 0.45 }));
         }
-        parts.extend([on("belt", "hips"), on("collar", "neck"), on("head", "head")]);
+        parts.extend([on("belt", "hips"), on("collar", "neck"), json!({ "picture": "head", "bone": "head", "shade": 0.5 })]);
         let lid = hy(325.0).round();
         for (look, blinks) in LOOKS {
             let faces: Vec<_> = FACES.iter().filter(|f| f.1 == look).map(|f| f.0).collect();
@@ -482,7 +497,7 @@ impl Character {
         let h = self.hair.color;
         art += &small("nose", nose(&self.face, &k));
         for (name, _, brows, mouth) in FACES {
-            art += &small(&format!("mood {name}"), mood(&self.face, &k, tone(h, 0.36, false), brows, mouth));
+            art += &small(&format!("mood {name}"), mood(&self.face, &k, warm(tone(h, 0.4, false), [0.7, 0.5, 0.45]), brows, mouth));
         }
         art += "</svg>";
 
@@ -490,9 +505,10 @@ impl Character {
         let mut file: Value = serde_json::from_str(FIGURE).map_err(|e| e.to_string())?;
         file["about"] = json!(if self.about.is_empty() { "a character made from settings" } else { &self.about });
         file["height"] = json!(self.height);
-        file["top"] = json!(168);
+        file["top"] = json!(186);
         file["feet"] = json!([600, 1788]);
-        file["sharpness"] = json!(1.7);
+        file["sharpness"] = json!(2.4);
+        file["depth_shade"] = json!(1);
         file["art"] = json!("made.svg");
         file["colors"] = json!({ "hair": hair });
         file["faces"] = json!(FACES.map(|f| f.0));
