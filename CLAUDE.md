@@ -107,6 +107,7 @@ JPEG pictures. It is used like any other model: placed, moved, animated, scripte
   shades every strand. Six `colors`: dark, middle, light, tip, lines, shine. Grass blades and scarf ends are made the same way.
 - `faces` names up to 16 faces, the first being the usual one. A part with `faces` is only seen with those, and scripts choose one with `object.face`.
 - `depth_shade` from 0 to 1 lets every part of a figure darken what lies behind it, worked out once at the start. `shade` on a part takes some of that away.
+- `metal` from 0 to 1 on a part lets the sun and the sky show in it, as on armour.
 - `glow` shines, `light` is added to what is behind it (beams, sparkles), `flicker` and `ripple` are for water, and `fly` fills a room with petals.
 - `animations` give turns in degrees for each bone over the time from 0 to 1. Above 0 swings a limb ahead. Draw figures looking to the right.
 - With bones it is a figure that faces the camera and looks left or right as it walks. Without, it is a flat picture in the world.

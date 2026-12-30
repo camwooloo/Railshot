@@ -23,12 +23,14 @@ struct D {
     @location(2) more: vec4<f32>,
     @location(3) world: vec3<f32>,
     @location(4) @interpolate(flat) tint: vec4<f32>,
+    @location(5) side: vec3<f32>,
 };
 
 @vertex fn vs(@location(0) pos: vec2<f32>, @location(1) uv: vec2<f32>, @location(2) info: vec4<f32>, @location(3) more: vec4<f32>,
-              @location(4) bones: vec2<u32>, @builtin(instance_index) i: u32) -> D {
+              @location(4) bones: vec2<u32>, @location(5) side: vec2<f32>, @builtin(instance_index) i: u32) -> D {
     let c = copies[i];
     var p = pos;
+    var across = side;
     if (info.w < 0.0) {
         // Petals and leaves: they fly through their room, turn over and come in again on the other side.
         let room = vec2<f32>(bones) * 0.01;
@@ -50,6 +52,8 @@ struct D {
         let a = (q * joints[c.first.x + (bones.x & 0xffffu)]).xy;
         let b = (q * joints[c.first.x + bones.y]).xy;
         p = mix(a, b, info.x);
+        let v = vec4(side, 0.0, 0.0);
+        across = mix((v * joints[c.first.x + (bones.x & 0xffffu)]).xy, (v * joints[c.first.x + bones.y]).xy, info.x);
     }
     if (info.y != 0.0 && info.w >= 0.0) {
         // Everything moves a little by itself, each lock in its own time.
@@ -69,6 +73,7 @@ struct D {
     out.kind = vec4(u32(max(info.w, 0.0)), c.first.z, 0u, 0u);
     out.more = select(more, vec4(0.0), info.w < 0.0);
     out.world = world;
+    out.side = rotate(c.rot, vec3(across * sign(c.size.xy), 0.0));
     out.tint = vec4(c.tint.rgb, c.pos.w);
     return out;
 }
@@ -196,6 +201,14 @@ fn shine_on(c: vec4<f32>, d: D, n: vec3<f32>, face: vec3<f32>, along: vec3<f32>,
         let behind = saturate(0.25 - dot(face, l));
         let rim = pow(edge, 1.3) * saturate(turned * 1.6);
         more += frame.sun_color.rgb * lit * (paint * 0.9 + 0.05 * c.a) * rim * (0.35 + 1.3 * behind);
+        let metal = select(0.0, d.more.z, d.kind.x == 0u && d.more.y <= 0.0);
+        if (metal > 0.0) {
+            // Metal shows the sun as a spot with a hard edge, and the sky along its rounded sides.
+            let bent = normalize(n + (n - face) * 1.6);
+            let s = dot(bent, normalize(l + to_cam));
+            let spot = smoothstep(0.90, 0.925, s) * 0.55 + smoothstep(0.965, 0.98, s) * 0.8;
+            more += metal * (frame.sun_color.rgb * lit * spot * (paint * 1.1 + 0.02 * c.a) + frame.sky_horizon.rgb * (paint * 1.3 + 0.015 * c.a) * smoothstep(0.35, 0.8, edge) * 0.5);
+        }
         if (hairy) {
             let s = dot(along, normalize(l + to_cam));
             more += frame.sun_color.rgb * lit * c.a * (0.03 + paint * 0.35) * pow(sqrt(max(1.0 - s * s, 0.0)), 90.0) * saturate(0.4 + turned);
@@ -286,8 +299,9 @@ fn step_up(v: f32) -> f32 { return step(0.004, v); }
         var n = face; var along = down_way;
         if (d.kind.x >= 2u) {
             let u = clamp(d.uv.y / max(d.more.w, 0.05), -1.0, 1.0) * 0.75;
-            n = normalize(down_way * u + face * sqrt(1.0 - u * u));
-            along = normalize(cross(face, down_way));
+            let way = normalize(d.side + vec3(1e-9, 0.0, 0.0));
+            n = normalize(way * u + face * sqrt(1.0 - u * u));
+            along = normalize(cross(face, way));
         } else {
             let xy = (lean.xy - 0.50196 * lean.a) / max(lean.a, 0.01) * 2.0;
             n = normalize(across_way * xy.x + down_way * xy.y + face * sqrt(max(1.0 - dot(xy, xy), 0.02)));

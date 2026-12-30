@@ -119,7 +119,7 @@ impl Drawn {
         let vertices = wgpu::VertexBufferLayout {
             array_stride: size_of::<Corner>() as u64,
             step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32x4, 4 => Uint32x2],
+            attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32x4, 4 => Uint32x2, 5 => Float32x2],
         };
         let pipelines = [samples, 1].map(|samples| pipeline(device, PipelineInfo {
             label: "drawn", layout: &own, module, vs: "vs", fs: Some("fs"), buffers: &[Some(vertices.clone())],

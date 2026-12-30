@@ -108,6 +108,8 @@ struct Part {
     glow: f32,
     /// Is light: it is added to what lies behind it, as sunbeams, lamps and sparkles are. Its strength.
     light: f32,
+    /// Polished metal: how clearly the sun and the sky show in it, from 0 to 1.
+    metal: f32,
     /// How much the light trembles, from 0 to 1.
     flicker: f32,
     /// How round and rough it looks when light falls on it from the side. 1 without it, 0 is flat as paper.
@@ -191,6 +193,8 @@ pub struct Corner {
     pub more: [f32; 4],
     /// The upper half of the first says with which faces it is seen, one bit for each. 0 is always.
     pub bones: [u32; 2],
+    /// Hair: the way across the lock, to the right and up, so that light runs over it without corners.
+    pub side: [f32; 2],
 }
 
 pub struct Drawing {
@@ -507,8 +511,9 @@ impl Making<'_> {
                     pos: self.place(p).to_array(),
                     uv: [uv.0 as f32 + f.x * w as f32, uv.1 as f32 + f.y * h as f32],
                     info: [pull(p), sway, part.depth * self.unit, part.lid.is_some() as u32 as f32],
-                    more: [part.lid.map_or(part.glow, |l| self.place(Vec2::new(0.0, l)).y), part.light, part.flicker, part.ripple * w as f32 / size.x],
+                    more: [part.lid.map_or(part.glow, |l| self.place(Vec2::new(0.0, l)).y), part.light, if part.light > 0.0 { part.flicker } else { part.metal.clamp(0.0, 1.0) }, part.ripple * w as f32 / size.x],
                     bones,
+                    ..Default::default()
                 });
             }
         }
@@ -543,6 +548,7 @@ impl Making<'_> {
                     more: [at.x, at.y, seed, 0.0],
                     // Not bones, but the size of the room in centimetres.
                     bones: [(room.x * 100.0) as u32 + 1, (room.y * 100.0) as u32 + 1],
+                    ..Default::default()
                 });
             }
             self.indices.extend([base, base + 2, base + 1, base + 1, base + 2, base + 3]);
@@ -583,6 +589,7 @@ impl Making<'_> {
                             info: [pull(p), s.sway * t * t, part.depth * self.unit, (2 + color * 2) as f32 + s.fine as u32 as f32],
                             more: [(s.width * 0.5).floor() + seed.min(0.999), s.tone, s.shine, wide],
                             bones,
+                            side: [side.x, -side.y],
                         });
                     }
                     if i > 0 {

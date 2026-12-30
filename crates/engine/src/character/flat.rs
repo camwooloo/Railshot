@@ -483,6 +483,14 @@ impl Character {
             parts.extend([on("near forearm", "near forearm"), limb("near arm", "near arm", "near forearm")]);
         }
 
+        for p in &mut parts {
+            let name = p["picture"].as_str().unwrap_or("");
+            if ["pauldron", "vambrace", "greave", "faulds", "breastplate", "tasset"].iter().any(|n| name.ends_with(n)) {
+                p["metal"] = json!(1);
+            } else if ["collar", "belt", "crown", "mask"].contains(&name) {
+                p["metal"] = json!(0.5);
+            }
+        }
         let worn: Vec<String> = parts.iter().filter_map(|p| p["picture"].as_str().map(String::from)).collect();
         let mut art = self.clothes(&worn)?;
         let wide = mix(0.9, 1.1, self.face.width);
