@@ -312,7 +312,7 @@ pub fn make(look: &Look) -> Result<Model, String> {
         bones: d.bones.iter().map(|b| Bone { name: b.0.clone(), parent: b.1 }).collect(),
         clips: animations(&d),
         skin: true,
-        balls: balls(&d),
+        balls: balls(&d, look),
         springs: std::mem::take(&mut d.springs),
     };
     let recipes = surfaces.iter().map(|s| Recipe { name: s.info.about.clone(), ..Default::default() }).collect();
@@ -359,7 +359,7 @@ fn arm(s: f32, far: f32) -> Vec3 {
     vec3(s * (0.142 + ARM.x * far), 1.292 + ARM.y * far, -0.012)
 }
 
-fn balls(d: &Doll) -> Vec<Ball> {
+fn balls(d: &Doll, look: &Look) -> Vec<Ball> {
     let b = |name: &str, at: Vec3, radius: f32| Ball { bone: d.find(name), at: at.to_array(), radius };
     let mut all = vec![
         b("Head", vec3(0.0, 0.112, -0.006), 0.092),
@@ -373,7 +373,9 @@ fn balls(d: &Doll) -> Vec<Ball> {
         for k in [0.05, 0.16] {
             all.push(b(&format!("{side}LowerLeg"), Vec3::NEG_Y * k, 0.07));
         }
-        all.push(b(&format!("{side}UpperArm"), Vec3::ZERO, 0.062));
+        // With the cape that lies on it.
+        let thick = if side == "Left" && look.cape { 0.084 } else { 0.066 };
+        all.push(b(&format!("{side}UpperArm"), Vec3::ZERO, thick));
     }
     all
 }
@@ -1043,7 +1045,9 @@ fn cape(d: &mut Doll, look: &Look, chest: u16) {
         let over = smooth(0.0, 0.16, t);
         let long = 0.36 + 0.60 * smooth(0.0, 0.75, u);
         let spread = vec3(a.sin() * (0.055 * over + 0.075 * t), -long * t, a.cos() * (0.040 * over + 0.05 * t) - 0.20 * t * t * smooth(0.1, 0.8, u));
-        top + spread + Vec3::X * 0.030 * over * (1.0 - u)
+        // It lies over the round of the shoulder before it falls.
+        let round = (-((t - 0.09) / 0.09).powi(2)).exp() * a.sin().max(0.0).powi(2);
+        top + spread + Vec3::X * 0.030 * over * (1.0 - u) + vec3(0.034, 0.056, 0.0) * round
     };
     let all: Vec<Vec<u16>> = (0..columns).map(|k| {
         let u = 0.08 + 0.84 * k as f32 / (columns - 1) as f32;
