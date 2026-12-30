@@ -46,6 +46,8 @@ override PICTURES: bool = false;
 /// Grass grows in this scene. Only then the ground needs to know about it.
 override GRASS_GROWS: bool = false;
 override CUTOUT: bool = false;
+/// Leaves and blossom, which fill the picture and need none of what makes skin, hair, cloth and metal.
+override LEAF: bool = false;
 
 /// Where everything was in the frame before.
 @group(0) @binding(3) var<storage, read> before_now: array<Instance>;
@@ -362,7 +364,9 @@ fn gentle(c: vec3<f32>) -> vec3<f32> {
 /// Shading of figures as in a good anime game: two clean tones with a coloured, deepening shade, a warm edge on skin,
 /// soft light in hair, cloth with threads and folds, metal with a clear horizon, and light from behind on every outline.
 fn drawn_light(v: V, front: bool) -> vec4<f32> {
-    let kind = u32(skin.kind);
+    // Known when the shader is made, so that everything else drops out of the one for leaves.
+    var kind = 5u;
+    if (!LEAF) { kind = u32(skin.kind); }
     var uv = v.uv;
     if (skin.faces.x > 0.5) {
         let face = u32(instances[v.inst].scale_glow.w) & 15u;
@@ -379,7 +383,7 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     if (!front && kind != 5u) { ng = -ng; }
     let across = normalize(v.tangent - ng * dot(ng, v.tangent) + vec3(1e-6, 0.0, 0.0));
     let along = cross(ng, across);
-    let leaf = kind == 5u;
+    let leaf = LEAF || kind == 5u;
     let soft_skin = kind == 1u || kind == 2u;
     let leather = kind == 0u && skin.shine.x > 0.0;
     let cloth = kind == 0u && !leather;

@@ -23,7 +23,7 @@ use crate::reflex::{Reflex, Timing};
 use crate::look::Tone;
 use crate::scene::{Environment, LightKind, Material, Rgb};
 use crate::solid::Block;
-use crate::surface::Surface;
+use crate::surface::{Surface, ToonKind};
 use crate::surround::Surround;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
@@ -190,11 +190,11 @@ struct ScenePipelines {
     sky: wgpu::RenderPipeline,
 }
 
-/// Pipelines for the kinds of surfaces: painted at the start, with pictures, with parts cut away, and the last two drawn as in an anime.
-type Solid = [wgpu::RenderPipeline; 5];
+/// Pipelines for the kinds of surfaces: painted at the start, with pictures, with parts cut away, and the last three drawn as in an anime: whole, cut away, and leaves.
+type Solid = [wgpu::RenderPipeline; 6];
 /// Whether parts of this kind are cut away.
 fn is_cut(kind: usize) -> bool {
-    kind == 2 || kind == 4
+    kind == 2 || kind >= 4
 }
 
 /// A material made from pictures, on the graphics card.
@@ -203,6 +203,7 @@ pub struct Skin {
     pub cutout: bool,
     pub tile: f32,
     toon: bool,
+    leaf: bool,
     /// Has an ink line around it.
     line: bool,
     color: wgpu::TextureView,
@@ -210,7 +211,7 @@ pub struct Skin {
 
 impl Skin {
     fn kind(&self) -> usize {
-        1 + self.cutout as usize + 2 * self.toon as usize
+        if self.leaf { 5 } else { 1 + self.cutout as usize + 2 * self.toon as usize }
     }
 }
 
@@ -998,9 +999,9 @@ fn bind(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, resources: Vec<wg
 
 /// One set of pipelines for each kind of surface. `make` gets the kind, and what to switch on for it.
 fn solid(constants: &[(&'static str, f64)], cull: Option<wgpu::Face>, make: impl Fn(usize, &[(&'static str, f64)], Option<wgpu::Face>) -> wgpu::RenderPipeline) -> Solid {
-    [0, 1, 2, 3, 4].map(|kind| {
+    [0, 1, 2, 3, 4, 5].map(|kind| {
         let mut all = constants.to_vec();
-        all.extend([("PICTURES", (kind > 0) as u32 as f64), ("CUTOUT", is_cut(kind) as u32 as f64)]);
+        all.extend([("PICTURES", (kind > 0) as u32 as f64), ("CUTOUT", is_cut(kind) as u32 as f64), ("LEAF", (kind == 5) as u32 as f64)]);
         // Leaves and fences are seen from both sides.
         make(kind, &all, cull.filter(|_| !is_cut(kind)))
     })
@@ -2075,7 +2076,7 @@ impl Renderer {
                 }
             }
             // Changing the kind of surface costs time. Things that are cut away go last.
-            let cut = |b: &Batch| b.skin.and_then(|i| self.skins.get(i)).map_or(0, |s| [0, 1, 3, 2, 4][s.kind()]);
+            let cut = |b: &Batch| b.skin.and_then(|i| self.skins.get(i)).map_or(0, |s| [0, 1, 3, 2, 4, 5][s.kind()]);
             self.batches.sort_by_key(cut);
             self.keys = keys;
         }
@@ -3415,7 +3416,7 @@ impl Painter {
         });
         use wgpu::BindingResource::{Sampler, TextureView};
         let group = bind(device, layout, vec![info.as_entire_binding(), TextureView(&color), TextureView(&fine), TextureView(&extra), Sampler(sampler)]);
-        Skin { group, cutout: i.cutout, tile: i.tile, toon: i.toon.is_some(), line: i.toon.as_ref().is_some_and(|t| t.line_width > 0.0), color }
+        Skin { group, cutout: i.cutout, tile: i.tile, toon: i.toon.is_some(), leaf: i.cutout && i.toon.as_ref().is_some_and(|t| t.kind == ToonKind::Leaf), line: i.toon.as_ref().is_some_and(|t| t.line_width > 0.0), color }
     }
 }
 
