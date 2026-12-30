@@ -26,6 +26,8 @@
     "rules"
   ],
   "environment": {
+    "sharpness": 0.35,
+    "halo": 0.24,
     "sky_strength": 1.0,
     "sky_top": "#2a0a16",
     "sky_horizon": "#c84a4c",

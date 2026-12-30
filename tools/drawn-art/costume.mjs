@@ -54,12 +54,19 @@ const hang=({L,R,hem,folds,role,base=700,lines=[],ink=INK,back,border,whole})=>{
  const way=(u,t0,t1,n=8)=>[...Array(n+1)].map((_,i)=>{const t=t0+(t1-t0)*i/n;return at(u(i/n),t)});
  const wedge=([u,t0,w,k])=>{const bow=.012*Math.sin(u*40),a=way(v=>u+bow*Math.sin(v*3.1),t0,1.7),b=way(v=>u+w*Math.pow(v,.75)+bow*Math.sin(v*3.1)+.008*Math.sin(v*9+u*20),t0,1.7);return P(poly(a.concat(b.reverse())),`@${role}${base+k}`)};
  const line=([u,t0,t1,w])=>{const q=way(v=>u+.012*Math.sin(u*40)*Math.sin(v*3.1),t0,t1,6);return B(q.map((p,i)=>[p[0],p[1],w*[0,.7,1,1,.8,.5,0][i]]),ink)};
- let s=folds.map(wedge).join('');
+ // Pleats: each one is lit along its ridge and falls into shade towards the crease, in narrow steps that read as soft.
+ let s=folds.filter(q=>q[3]<0).map(q=>wedge([q[0],q[1]+.1,q[2]*.55,q[3]*.6])).join('');
+ {const n=Math.max(3,Math.round(Math.hypot(R[24][0]-L[24][0],R[24][1]-L[24][1])/46)),cuts=[...Array(n+1)].map((_,i)=>i%n?(i+r(-.26,.26))/n:i/n),ph=cuts.map(()=>r(0,6)),from=cuts.map(()=>r(0,.16));
+  const edge=(i,t)=>cuts[i]+(i%n?.02*Math.sin(t*4.4+ph[i])*Math.min(t*1.6,1):0),tones=[-.4,-.2,-.04,.1,.2,.24,.16,.05,-.05,-.13,-.22,-.32,-.42];
+  for(let i=0;i<n;i++)tones.forEach((a,j)=>{const k=tones.length,one=v=>[...Array(11)].map((_,m)=>{const t0=(from[i]+from[i+1])/2,t=t0+(1.75-t0)*m/10,e=Math.pow(m/10,.7),A=edge(i,t),B=edge(i+1,t),mid=(A+B)/2;return at(mid+((A+(B-A)*v)-mid)*(.25+.75*e),t)});
+   s+=P(poly(one(j/k).concat(one((j+1.15)/k).reverse())),a<0?'#170f24':'#fff6ec',`opacity="${Math.abs(a*(a<0?.95:role=='m'?.95:.5)).toFixed(2)}"`)});
+  // small folds that die out half way
+  for(let i=0;i<n;i++){const u=(cuts[i]+cuts[i+1])/2+r(-.03,.03),t=r(.0,.12),q=way(v=>u+.012*Math.sin(v*5+i),t,t+r(.3,.6),7);s+=B(q.map((p,m)=>[p[0],p[1],7*Math.sin(m/7*3.14)]),'#170f24','opacity=".2"')+B(q.map((p,m)=>[p[0]-5,p[1],5*Math.sin(m/7*3.14)]),'#fff6ec','opacity=".2"')}}
  // dust and wear near the hem, and a shadow of what lies over the top
  s+=P(poly(way(v=>v,.0,.0).map((p,i,a)=>p).concat(way(v=>1-v,.16,.13).map((p,i)=>[p[0],p[1]+(i%2?7:0)]))),`@${role}${base-330}`,'opacity=".7"');
  const low=[...Array(13)].map((_,i)=>at(i/12,.86+(i%2?.07:0)+r(-.03,.03)));s+=P(poly(low.concat([at(1.2,2),at(-.2,2)])),`@${role}${base-260}`,'opacity=".28"');
  for(let i=0;i<16;i++){const u=r(.03,.97),t=r(.35,1.1),p=at(u,t),q=at(u+r(-.01,.01),t+r(.03,.09));s+=B([[...p,0],[(p[0]+q[0])/2,(p[1]+q[1])/2,r(.8,1.6)],[...q,0]],i%3?`@${role}${base-300}`:`@${role}${Math.min(base+200,980)}`,'opacity=".7"')}
- s+=folds.filter(q=>q[3]<0&&q[2]>.05).map(q=>line([q[0],q[1],q[1]+(1.12-q[1])*r(.7,1),2.6])).join('')+lines.map(line).join('');
+ s+=folds.filter(q=>q[3]<0&&q[2]>.05).map(q=>line([q[0],q[1],q[1]+(1.12-q[1])*r(.55,.9),1.7])).join('')+lines.map(line).join('');
  if(border){const row=(t,w,c)=>B([...Array(17)].map((_,i)=>[...at(i/16,t),w]),c);for(const t of border)s+=row(t,5.6,INK)+row(t,3.2,'@t600')+row(t-.004,1,'@t900');
   const[t0,t1]=[border[0],border.at(-1)],n=border.n??13;if(t1>t0)for(let i=0;i<n;i++){const u=(i+.5)/n,m=at(u,(t0+t1)/2),a=at(u,t0+.012),b=at(u,t1-.012),l=at(u-.3/n,(t0+t1)/2),q=at(u+.3/n,(t0+t1)/2);s+=P(poly([a,q,b,l]),'@t600',`stroke="${INK}" stroke-width="1.3"`)+B([[...l,0],[...m,1.6],[...q,0]],'@t930')}}
  const threads=whole?'':h.filter((_,i)=>i%2==0).map(p=>B([[p[0],p[1]-3,1.5],[p[0]+r(-7,3),p[1]+r(8,16),1.1],[p[0]+r(-12,6),p[1]+r(20,34),0]],`@${role}${base-190}`)).join('');
