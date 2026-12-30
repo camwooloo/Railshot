@@ -645,7 +645,8 @@
      "wave": 5,
      "tone": 0.8,
      "shine": 0.27,
-     "root": 0.35
+     "root": 0.35,
+     "sway": 0.6
     },
     {
      "points": [
@@ -663,7 +664,8 @@
      "wave": 5,
      "tone": 0.84,
      "shine": 0.27,
-     "root": 0.35
+     "root": 0.35,
+     "sway": 0.6
     },
     {
      "points": [
@@ -681,7 +683,8 @@
      "wave": 5,
      "tone": 0.88,
      "shine": 0.27,
-     "root": 0.35
+     "root": 0.35,
+     "sway": 0.6
     },
     {
      "points": [
@@ -699,7 +702,8 @@
      "wave": 5,
      "tone": 0.92,
      "shine": 0.27,
-     "root": 0.35
+     "root": 0.35,
+     "sway": 0.6
     }
    ],
    "color": "hair",
@@ -724,7 +728,8 @@
      "wave": 3,
      "tone": 0.84,
      "shine": 0.38,
-     "root": 0.6
+     "root": 0.6,
+     "sway": 0.35
     },
     {
      "points": [
@@ -742,7 +747,8 @@
      "wave": 3,
      "tone": 0.85,
      "shine": 0.38,
-     "root": 0.6
+     "root": 0.6,
+     "sway": 0.35
     },
     {
      "points": [
@@ -760,7 +766,8 @@
      "wave": 3,
      "tone": 0.86,
      "shine": 0.38,
-     "root": 0.6
+     "root": 0.6,
+     "sway": 0.35
     },
     {
      "points": [
@@ -778,7 +785,8 @@
      "wave": 3,
      "tone": 0.88,
      "shine": 0.38,
-     "root": 0.6
+     "root": 0.6,
+     "sway": 0.35
     },
     {
      "points": [
@@ -796,7 +804,8 @@
      "wave": 3,
      "tone": 0.89,
      "shine": 0.38,
-     "root": 0.6
+     "root": 0.6,
+     "sway": 0.35
     },
     {
      "points": [
@@ -814,7 +823,8 @@
      "wave": 3,
      "tone": 0.9,
      "shine": 0.38,
-     "root": 0.6
+     "root": 0.6,
+     "sway": 0.35
     },
     {
      "points": [
@@ -832,7 +842,8 @@
      "wave": 3,
      "tone": 0.91,
      "shine": 0.38,
-     "root": 0.6
+     "root": 0.6,
+     "sway": 0.35
     },
     {
      "points": [
@@ -850,7 +861,8 @@
      "wave": 3,
      "tone": 0.92,
      "shine": 0.38,
-     "root": 0.6
+     "root": 0.6,
+     "sway": 0.35
     },
     {
      "points": [
@@ -868,7 +880,8 @@
      "wave": 3,
      "tone": 0.94,
      "shine": 0.38,
-     "root": 0.6
+     "root": 0.6,
+     "sway": 0.35
     },
     {
      "points": [
@@ -886,7 +899,8 @@
      "wave": 3,
      "tone": 0.95,
      "shine": 0.38,
-     "root": 0.6
+     "root": 0.6,
+     "sway": 0.35
     },
     {
      "points": [
@@ -904,7 +918,8 @@
      "wave": 3,
      "tone": 0.96,
      "shine": 0.38,
-     "root": 0.6
+     "root": 0.6,
+     "sway": 0.35
     }
    ],
    "color": "hair",
@@ -929,7 +944,8 @@
      "wave": 6,
      "tone": 0.95,
      "shine": 0.27,
-     "root": 0.35
+     "root": 0.35,
+     "sway": 0.35
     },
     {
      "points": [
@@ -947,7 +963,8 @@
      "wave": 6,
      "tone": 0.95,
      "shine": 0.27,
-     "root": 0.35
+     "root": 0.35,
+     "sway": 0.35
     },
     {
      "points": [
@@ -965,7 +982,8 @@
      "wave": 6,
      "tone": 0.95,
      "shine": 0.27,
-     "root": 0.35
+     "root": 0.35,
+     "sway": 0.35
     },
     {
      "points": [
@@ -982,7 +1000,8 @@
      "wave": 0,
      "tone": 1,
      "shine": 0.52,
-     "root": 0.62
+     "root": 0.62,
+     "sway": 0.35
     },
     {
      "points": [
@@ -999,7 +1018,8 @@
      "wave": 0,
      "tone": 1,
      "shine": 0.52,
-     "root": 0.62
+     "root": 0.62,
+     "sway": 0.35
     },
     {
      "points": [
@@ -1016,7 +1036,8 @@
      "wave": 0,
      "tone": 1,
      "shine": 0.52,
-     "root": 0.62
+     "root": 0.62,
+     "sway": 0.35
     },
     {
      "points": [
@@ -1033,7 +1054,8 @@
      "wave": 0,
      "tone": 1,
      "shine": 0.52,
-     "root": 0.62
+     "root": 0.62,
+     "sway": 0.35
     },
     {
      "points": [
@@ -1050,7 +1072,8 @@
      "wave": 0,
      "tone": 1,
      "shine": 0.52,
-     "root": 0.62
+     "root": 0.62,
+     "sway": 0.35
     },
     {
      "points": [
@@ -1067,7 +1090,8 @@
      "wave": 0,
      "tone": 1,
      "shine": 0.52,
-     "root": 0.62
+     "root": 0.62,
+     "sway": 0.35
     },
     {
      "points": [
@@ -1084,7 +1108,8 @@
      "wave": 0,
      "tone": 1,
      "shine": 0.52,
-     "root": 0.62
+     "root": 0.62,
+     "sway": 0.35
     },
     {
      "points": [
@@ -1101,7 +1126,8 @@
      "wave": 0,
      "tone": 1,
      "shine": 0.52,
-     "root": 0.62
+     "root": 0.62,
+     "sway": 0.35
     },
     {
      "points": [
@@ -1118,7 +1144,8 @@
      "wave": 0,
      "tone": 1,
      "shine": 0.52,
-     "root": 0.62
+     "root": 0.62,
+     "sway": 0.35
     },
     {
      "points": [
@@ -1133,7 +1160,8 @@
      "wave": 0,
      "tone": 1,
      "shine": 0.5,
-     "root": 0.35
+     "root": 0.35,
+     "sway": 0.35
     },
     {
      "points": [
@@ -1148,7 +1176,8 @@
      "wave": 0,
      "tone": 1,
      "shine": 0.5,
-     "root": 0.35
+     "root": 0.35,
+     "sway": 0.35
     }
    ],
    "color": "hair",

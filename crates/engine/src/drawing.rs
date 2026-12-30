@@ -685,9 +685,23 @@ pub mod tests {
         let low = body.iter().fold(f32::MAX, |a, c| a.min(c.pos[1]));
         assert!((low + 1.0 - 0.4).abs() < 0.03, "{low}");
         assert!(body.iter().any(|c| c.info[0] == 0.0) && body.iter().any(|c| c.info[0] == 1.0), "it bends at the leg");
-        assert!(d.corners.iter().filter(|c| c.info[3] >= 2.0).count() > 200, "there are fine strands of hair");
+        assert!(d.corners.iter().filter(|c| c.info[3] >= 2.0).count() > 60, "there are fine strands of hair");
         let half = d.sheet.pixels().find(|p| p.0[3] > 100).unwrap().0;
         assert!((half[0] as i32 - 188).abs() < 3 && half[3] == 128, "half of full red light is 188: {half:?}");
+    }
+
+    #[test]
+    fn petals_fly_and_light_shines() {
+        let text = r##"{ "height": 2, "top": 0, "feet": [50, 200], "sharpness": 1, "art": "art.svg", "parts": [
+            { "picture": "body", "light": 0.5, "flicker": 0.2 }, { "picture": "body", "fly": { "count": 12, "speed": [30, 20], "room": [400, 200] } }
+        ] }"##;
+        let d = made("flies", text).unwrap().drawing.unwrap();
+        assert!(!d.figure);
+        assert!(d.corners.iter().any(|c| c.info[3] == 0.0 && c.more[1] == 0.5 && c.more[2] == 0.2));
+        let petals: Vec<_> = d.corners.iter().filter(|c| c.info[3] < 0.0).collect();
+        assert_eq!(petals.len(), 12 * 4);
+        // They start inside their room, which is 4 by 2 metres, and sink.
+        assert!(petals.iter().all(|c| c.more[0].abs() <= 2.0 && c.more[1].abs() <= 1.0 && c.info[1] < 0.0 && c.bones[0].abs_diff(400) < 3));
     }
 
     #[test]

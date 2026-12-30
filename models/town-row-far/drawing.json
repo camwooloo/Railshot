@@ -11,7 +11,7 @@
   },
   {
    "picture": "windows",
-   "glow": 0.8
+   "glow": 0.25
   }
  ],
  "art": "art.svg"

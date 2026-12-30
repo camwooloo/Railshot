@@ -42,9 +42,19 @@ put together over MCP: walls, gate, power core, crates and lamps. For the pictur
 
 ![A sci-fi landing bay at sunset with a glowing power core, wet floor plates and a great broken ring in the sky](docs/landing-bay.jpg)
 
+## Drawn anime, in 2D
+
+Games can also be made of drawings: painted layers at different depths, and characters in flat parts that bend, blink and run.
+Hair is grown strand by strand from a few guide lines, shaded on the graphics card, and swings with every step. Grass, petals and cloth move in the wind.
+Try it with `--scene summer-road`. All of its art was painted by code, in `tools/drawn-art`, so it is free to use like the rest.
+
+![A girl with long blue hair runs along a stone road above a seaside town, between cherry trees](docs/anime/summer-road.jpg)
+
+![The same girl from close up, with fine strands of shining hair](docs/anime/traveller.jpg)
+
 ## In every graphics style
 
-16 ready-made styles, and any scene can use any of them. Pick one in the editor or ask your AI tool for the look you want
+17 ready-made styles, and any scene can use any of them. Pick one in the editor or ask your AI tool for the look you want
 in your own words, then change any of its settings and save it as your own. These are the starter games, each in a few of them.
 
 | `realistic-day` | `golden-hour` | `overcast` | `moonlit-night` |

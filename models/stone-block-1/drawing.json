@@ -1,0 +1,13 @@
+{
+ "source": "Made for Railshot in code, under the licence of the engine",
+ "about": "A block of mossy stones to stand on, 3 m long and 0.5 m high",
+ "height": 0.56,
+ "top": 0,
+ "feet": [277.5, 105],
+ "parts": [
+  {
+   "picture": "block1.png",
+   "at": [0, 0]
+  }
+ ]
+}
