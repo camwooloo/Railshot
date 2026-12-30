@@ -42,7 +42,7 @@ pub enum ToonKind {
     #[default]
     Cloth,
     Skin,
-    /// Skin that hardly shades itself. Its picture can hold four faces, two by two.
+    /// Skin that hardly shades itself. Its picture can hold several faces: up to four are two by two, up to nine three by three, up to sixteen four by four.
     Face,
     /// Gets a ring of light. The picture's height has to run along the strands.
     Hair,
@@ -75,7 +75,7 @@ pub struct Toon {
     pub real: f32,
     /// Threads of cloth, or single hairs, across the width of the picture. They show from nearby. 0 is none.
     pub threads: f32,
-    /// Names of the four faces in the picture. The second and third are used for blinking.
+    /// Names of the faces in the picture, row by row, at most 16. The first is the usual one. The second and third are used for blinking.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub faces: Vec<String>,
 }

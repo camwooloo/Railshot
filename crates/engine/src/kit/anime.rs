@@ -1373,7 +1373,7 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Vec<Surfa
     let skin = hex(look.skin);
     let skin_toon = Toon { kind: ToonKind::Skin, shade: [0.88, 0.68, 0.66], edge: 0.0, soft: 0.045, line: [0.055, 0.016, 0.016], line_width: 1.0, rim: 0.25, real: 0.25, ..Default::default() };
     let cloth = |shade: [f32; 3]| Toon { shade, soft: 0.02, shine: 0.0, line: [0.012, 0.008, 0.012], line_width: 1.15, rim: 0.35, real: 0.45, threads: 900.0, ..Default::default() };
-    let names = ["open", "half", "closed", "smile"].map(String::from).to_vec();
+    let names = FACES.map(String::from).to_vec();
     let (face, face_fine) = paint_face(look, d, fringe);
     let mut all = vec![paint("Face", &face, &face_fine, 0.0, Toon { kind: ToonKind::Face, line_width: 0.0, faces: names, ..skin_toon.clone() })];
 
@@ -1609,10 +1609,14 @@ fn paint_coat(look: &Look, toon: Toon) -> Surface {
     paint("Coat", &c, &f, 0.0, toon)
 }
 
+/// Faces in the picture of the face, three by three.
+const FACES: [&str; 9] = ["open", "half", "closed", "smile", "happy", "angry", "sad", "surprised", "shout"];
+const SIDE: usize = 3;
+
 fn paint_face(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> (Canvas, Canvas) {
     let skin = hex(look.skin);
-    let mut c = Canvas::new(2048, skin);
-    for frame in 0..4usize {
+    let mut c = Canvas::new(1024 * SIDE, skin);
+    for frame in 0..FACES.len() {
         paint_expression(&mut c, look, frame);
     }
 
@@ -1630,24 +1634,27 @@ fn paint_face(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> (Canvas,
     let n = one.size;
     let mut fine = even(1024);
     fine.change(Vec2::ZERO, Vec2::ONE, |p, o| {
-        let q = (p * 2.0).fract() * n as f32;
+        let q = (p * SIDE as f32).fract() * n as f32;
         o[3] = 0.25 + 0.75 * shade[(q.y as usize).min(n - 1) * n + (q.x as usize).min(n - 1)];
     });
     (c, fine)
 }
 
-/// 0 open, 1 half closed, 2 closed, 3 a smile with closed eyes. Places are in metres: to her left, and up from the chin.
+/// One of `FACES`. Places are in metres: to her left, and up from the chin.
 fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
-    let corner = vec2((frame & 1) as f32, (frame >> 1) as f32) * 0.5;
-    let at = move |x: f32, y: f32| corner + vec2(x / FACE_WIDE + 0.5, 1.0 - (shorter(y) + CHIN - FACE_LOW) / FACE_WIDE) * 0.5;
-    let back = move |p: Vec2| { let q = (p - corner) * 2.0; vec2((q.x - 0.5) * FACE_WIDE, longer((1.0 - q.y) * FACE_WIDE + FACE_LOW - CHIN)) };
-    let unit = 0.5 / FACE_WIDE;
+    let part = 1.0 / SIDE as f32;
+    let corner = vec2((frame % SIDE) as f32, (frame / SIDE) as f32) * part;
+    let at = move |x: f32, y: f32| corner + vec2(x / FACE_WIDE + 0.5, 1.0 - (shorter(y) + CHIN - FACE_LOW) / FACE_WIDE) * part;
+    let back = move |p: Vec2| { let q = (p - corner) * SIDE as f32; vec2((q.x - 0.5) * FACE_WIDE, longer((1.0 - q.y) * FACE_WIDE + FACE_LOW - CHIN)) };
+    let unit = part / FACE_WIDE;
     let skin = hex(look.skin);
     let lash = hex(look.lash);
     let warm = vec3(0.90, 0.50, 0.44);
     let window = |low: Vec2, high: Vec2| (at(low.x, high.y), at(high.x, low.y));
-    let open = [1.0, 0.42, 0.0, 0.0][frame];
+    let open = [1.0, 0.42, 0.0, 0.0, 0.94, 0.84, 0.74, 1.12, 0.96][frame];
     let smile = frame == 3;
+    // How far the inner and the outer end of the brows move up.
+    let brows = [[0.0; 2], [0.0; 2], [0.0; 2], [0.0025; 2], [0.0022, 0.0018], [-0.0052, 0.0016], [0.0046, -0.0036], [0.0058, 0.0052], [-0.0046, 0.0026]][frame];
 
     // Cheeks, and warmth on the nose and the chin.
     for (x, y, wide, high, k) in [(0.047, 0.071, 0.019, 0.0105, 0.13), (-0.047, 0.071, 0.019, 0.0105, 0.13), (0.0, 0.066, 0.008, 0.006, 0.10), (0.0, 0.010, 0.018, 0.010, 0.05)] {
@@ -1677,7 +1684,7 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
         });
         if open > 0.0 {
             let iris = vec2(s * (EYE.x - 0.0006), EYE.y + 0.0014);
-            let size = vec2(0.0117, 0.0142) * big;
+            let size = vec2(0.0117, 0.0142) * big * if frame == 7 { 0.84 } else { 1.0 };
             let [dark, mid, bright] = look.eyes.map(hex);
             let edge = 0.6 / (c.size as f32 * unit);
             c.layer(l, h, |p| {
@@ -1742,8 +1749,7 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
             }
         }
         // The brow.
-        let up = if smile { 0.0025 } else { 0.0 };
-        let brow = [(0.0125, 0.1128), (0.026, 0.1172), (0.041, 0.1216), (0.0575, 0.1184)].map(|(x, y)| at(s * x, y + up));
+        let brow = [(0.0125, 0.1128), (0.026, 0.1172), (0.041, 0.1216), (0.0575, 0.1184)].map(|(x, y)| at(s * x, y + brows[0] + (brows[1] - brows[0]) * (x - 0.0125) / 0.045));
         let color = mix(hex(look.hair) * 0.55, lash, 0.65);
         c.sweep(&brow, |t| (0.00235 * smooth(-0.12, 0.25, t) * (1.0 - 0.85 * t.powf(1.8)) + 0.00008) * unit, color, 0.95);
     }
@@ -1772,7 +1778,30 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
     let y = 0.0405;
     let (l, h) = window(vec2(-0.013 * m, y - 0.012), vec2(0.013 * m, y + 0.008));
     c.layer(l, h, |p| { let q = (back(p) - vec2(0.0, y - 0.0028)) / vec2(0.0068, 0.0026); (lip, (-q.length_squared().powi(2)).exp() * 0.42) });
-    if smile {
+    // Open mouths of a frightened or shouting face: half width, and how far up and down.
+    let gape = match frame { 7 => Some((0.0046, 0.0022, -0.0082)), 8 => Some((0.0104, 0.0040, -0.0128)), _ => None };
+    if let Some((wide, up, down)) = gape {
+        let (l, h) = window(vec2(-0.016 * m, y - 0.017), vec2(0.016 * m, y + 0.008));
+        let edge = |u: f32, k: f32| k * (1.0 - u.abs().powf(2.4)).max(0.0).sqrt();
+        c.layer(l, h, |p| {
+            let q = back(p) - vec2(0.0, y);
+            let u = q.x / wide;
+            let (top, low) = (edge(u, up), edge(u, down));
+            let inside = if u.abs() < 1.0 { smooth(-0.00012, 0.00012, (top - q.y).min(q.y - low)) } else { 0.0 };
+            let tongue = smooth(1.05, 0.95, ((q - vec2(0.0, down * 0.98)) / vec2(wide * 0.66, down.abs() * 0.42)).length());
+            let teeth = if frame == 8 { smooth(-0.0021, -0.0017, q.y - top) } else { 0.0 };
+            (mix(mix(vec3(0.42, 0.09, 0.12), vec3(0.88, 0.42, 0.42), tongue), Vec3::ONE * 0.96, teeth), inside)
+        });
+        for k in [up, down] {
+            let line: Vec<(Vec2, f32)> = (0..=24).map(|i| { let u = -1.0 + i as f32 / 12.0; (at(u * wide, y + edge(u, k)), (0.00018 + 0.00020 * (1.0 - u * u)) * unit) }).collect();
+            c.stroke(&line, ink, 0.95);
+        }
+    } else if frame == 5 || frame == 6 {
+        // Corners that point down.
+        let k = if frame == 5 { 0.0022 } else { 0.0016 };
+        let wide = if frame == 5 { 0.0092 } else { 0.0072 };
+        c.sweep(&[at(-wide, y - k), at(-wide * 0.5, y + 0.0002), at(0.0, y + 0.0007), at(wide * 0.5, y + 0.0002), at(wide, y - k)], |t| (0.00028 + 0.00034 * (t * PI).sin()) * unit, ink, 0.95);
+    } else if smile || frame == 4 {
         c.layer(l, h, |p| {
             let q = back(p) - vec2(0.0, y);
             let u = q.x / 0.0100;

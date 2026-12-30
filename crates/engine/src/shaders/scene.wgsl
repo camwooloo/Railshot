@@ -289,8 +289,9 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
     let kind = u32(skin.kind);
     var uv = v.uv;
     if (skin.faces.x > 0.5) {
-        let face = u32(instances[v.inst].scale_glow.w) & 3u;
-        uv = (saturate(uv) + vec2(f32(face & 1u), f32(face >> 1u))) * 0.5;
+        let face = u32(instances[v.inst].scale_glow.w) & 15u;
+        let side = max(u32(ceil(sqrt(skin.faces.x) - 0.001)), 2u);
+        uv = (saturate(uv) + vec2(f32(face % side), f32(face / side))) / f32(side);
     }
     let a = textureSampleBias(skin_color, skin_samp, uv, frame.shift.z - 0.4);
     let b = textureSampleBias(skin_fine, skin_samp, uv, frame.shift.z - 0.4);
