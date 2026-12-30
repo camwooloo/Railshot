@@ -105,6 +105,9 @@ fn clear_sky(dir: vec3<f32>) -> vec3<f32> {
     return c + warm * smoothstep(-0.1, 0.05, up);
 }
 
+/// Whether the sky has tall clouds. They are a lot of code, so shaders for other skies leave them out.
+override TOWERS: bool = true;
+
 /// Tall heaps of cloud above the horizon, built from round puffs. Returns their colour and how much they cover.
 fn cloud_towers(dir: vec3<f32>, much: f32) -> vec4<f32> {
     let height = atan2(dir.y, length(dir.xz));
@@ -205,7 +208,7 @@ fn sky(dir: vec3<f32>, disc: bool) -> vec3<f32> {
             c = mix(c, mix(frame.sky_horizon.rgb, shade + light, smoothstep(0.0, 0.30, up)), cover * 0.96);
         }
     }
-    if (frame.sky_top.w > 1.0) {
+    if (TOWERS && frame.sky_top.w > 1.0) {
         let tower = cloud_towers(dir, frame.sky_top.w - 1.0);
         c = mix(c, tower.rgb, tower.a);
         cover = max(cover, tower.a);

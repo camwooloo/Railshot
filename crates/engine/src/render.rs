@@ -167,6 +167,8 @@ struct Variant {
     samples: u32,
     /// Rays for the shadow of each lamp, 0 without ray tracing.
     rays: i32,
+    /// Tall painted clouds.
+    towers: bool,
 }
 
 struct ScenePipelines {
@@ -992,6 +994,7 @@ fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module:
         ("RAYS", on(variant.rays > 0)),
         ("SHADOW_RAYS", variant.rays.max(1) as f64),
         ("CAPTURE", on(capture)),
+        ("TOWERS", on(variant.towers)),
     ];
     let target = [Some(wgpu::ColorTargetState::from(if capture { crate::surround::CAPTURE_FORMAT } else { HDR }))];
     let depth = |write| wgpu::DepthStencilState {
@@ -1012,8 +1015,8 @@ fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module:
         }),
         // Cube pictures are mirrored, and probes need to see the backs of things to know that they are inside one.
         solid: solid(&constants, (!capture).then_some(wgpu::Face::Back), |kind, constants, cull| pipeline(device, PipelineInfo {
-            constants: &[constants, &[("TOON", on(kind > 2 && !capture))]].concat(),
-            label: "scene", layout, module, vs: "vs", fs: Some("fs"), buffers: &[Some(VERTICES), Some(ORDER)], targets: &target, depth: Some(depth(true)),
+            constants,
+            label: "scene", layout, module, vs: "vs", fs: Some(if kind > 2 && !capture { "fs_toon" } else { "fs" }), buffers: &[Some(VERTICES), Some(ORDER)], targets: &target, depth: Some(depth(true)),
             samples, topology, cull, front: if capture { wgpu::FrontFace::Cw } else { wgpu::FrontFace::Ccw },
         })),
         lines: (!capture).then(|| [0.0, 1.0].map(|cut| {
@@ -1379,7 +1382,7 @@ impl Renderer {
         let out = [Some(wgpu::ColorTargetState::from(format))];
         use wgpu::PrimitiveTopology::{TriangleList, TriangleStrip};
         let ccw = wgpu::FrontFace::Ccw;
-        let capture = scene_pipelines(&device, &scene_layout, &scene_shader, Variant { taps: 4, samples: 1, ..Default::default() }, true);
+        let capture = scene_pipelines(&device, &scene_layout, &scene_shader, Variant { taps: 4, samples: 1, towers: true, ..Default::default() }, true);
         let effects_shader = shader(&device, "effects", &[common, include_str!("shaders/effects.wgsl")].concat());
         let [occlusion, shafts] = Effects::pipelines(&device, &effects_only, &effects_shader, options.quality);
         let effects = Effects { layout: effects_only, module: effects_shader, occlusion, shafts };
@@ -2466,6 +2469,7 @@ impl Renderer {
         // Big pixels are meant to be seen, so there is nothing to smooth.
         let upscale = if e.pixel_size > 1.0 { Upscale::Off } else { self.options.upscale };
         let variant = Variant {
+            towers: e.sky_strength > 0.0 && e.cloud_towers > 0.0,
             occlusion: q.occlusion().is_some() && e.occlusion > 0.0,
             shafts: q.shaft_steps() > 0 && e.shafts > 0.0 && e.mist_density > 0.0005,
             mirror: if !trace && e.reflections > 0.0 && e.light_bands < 0.5 { q.mirror_steps() } else { 0 },
