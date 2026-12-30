@@ -411,7 +411,7 @@ impl Model {
             Some(h) => Some(Arc::new(Rig::read(h, rest, head.vertices).ok_or_else(damaged)?)),
             None => None,
         };
-        let mesh = Mesh { vertices: bytemuck::pod_collect_to_vec(vertices), indices: bytemuck::pod_collect_to_vec(indices), groups: head.groups };
+        let mesh = Mesh { vertices: bytemuck::pod_collect_to_vec(vertices), indices: bytemuck::pod_collect_to_vec(indices), groups: head.groups, ..Default::default() };
         let groups_fit = mesh.groups.iter().all(|(r, s)| r.start <= r.end && r.end as usize <= mesh.indices.len() && *s < head.surfaces.len());
         if !groups_fit || mesh.indices.iter().any(|i| *i as usize >= mesh.vertices.len()) {
             return Err(damaged());

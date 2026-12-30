@@ -25,6 +25,7 @@ mlua = { version = "0.12.3", features = ["luau", "vendored", "serde"] }
 glam = { version = "0.33.12", features = ["bytemuck"] }
 bytemuck = { version = "1.25", features = ["derive"] }
 pollster = "1"
+meshopt = "0.7"
 png = "0.18"
 gltf = { version = "1.4.1", features = ["KHR_materials_emissive_strength", "KHR_materials_pbrSpecularGlossiness", "KHR_texture_transform", "KHR_materials_unlit", "allow_empty_texture", "guess_mime_type"] }
 ufbx = "0.11.8"

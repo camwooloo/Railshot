@@ -10,6 +10,7 @@ mod editor;
 mod figures;
 mod import;
 mod kit;
+mod levels;
 mod look;
 mod mesh;
 mod perf;
