@@ -53,13 +53,15 @@ struct File {
     /// By name: dark, middle, light, tip, lines and shine.
     colors: BTreeMap<String, [Rgb; COLORS]>,
     animations: Vec<FileClip>,
+    /// Names of the faces that a script can choose between, at most 16. The first is the usual one.
+    faces: Vec<String>,
 }
 
 impl Default for File {
     fn default() -> Self {
         Self {
             about: String::new(), source: String::new(), height: 1.7, top: 0.0, feet: [0.0; 2], sharpness: 1.5, shadow: true, art: None,
-            bones: vec![], parts: vec![], colors: BTreeMap::new(), animations: vec![],
+            bones: vec![], parts: vec![], colors: BTreeMap::new(), animations: vec![], faces: vec![],
         }
     }
 }
@@ -96,6 +98,8 @@ struct Part {
     depth: f32,
     /// Height of the lower lid, for parts that belong to an eye. They close when it blinks.
     lid: Option<f32>,
+    /// Only seen with these of the drawing's `faces`. Without it, with all of them.
+    faces: Vec<String>,
     /// Shines by itself this much more than drawn.
     glow: f32,
     /// Is light: it is added to what lies behind it, as sunbeams, lamps and sparkles are. Its strength.
@@ -181,6 +185,7 @@ pub struct Corner {
     pub info: [f32; 4],
     /// Hair: a number of its own, tone, place of the shine, half its width in units. Eyes: height of the lid. Pictures: glow.
     pub more: [f32; 4],
+    /// The upper half of the first says with which faces it is seen, one bit for each. 0 is always.
     pub bones: [u32; 2],
 }
 
@@ -195,6 +200,8 @@ pub struct Drawing {
     pub colors: Vec<[Vec4; COLORS]>,
     /// Has bones, so it is a figure that always faces the camera.
     pub figure: bool,
+    /// Names of the faces that it can show.
+    pub faces: Vec<String>,
     pub about: String,
 }
 
@@ -388,6 +395,13 @@ impl Making<'_> {
         let Some(n) = name else { return Ok(0) };
         self.names.get(n.as_str()).copied().ok_or_else(|| format!("there is no bone called '{n}'"))
     }
+    /// The faces with which a part is seen, as bits.
+    fn seen(&self, part: &Part) -> Result<u32, String> {
+        part.faces.iter().try_fold(0, |all, n| {
+            let i = self.file.faces.iter().position(|f| f == n).ok_or_else(|| format!("there is no face called '{n}' in the drawing's 'faces'"))?;
+            Ok(all | 1 << i)
+        })
+    }
     /// The two bones of a part, and how much a point follows the second one.
     fn hold(&self, part: &Part) -> Result<([u32; 2], impl Fn(Vec2) -> f32 + use<>), String> {
         let first = self.bone(&part.bone)?;
@@ -396,7 +410,7 @@ impl Making<'_> {
         let (a, b) = (spot(first), spot(second));
         let (way, soft, follow) = ((b - a).normalize_or(Vec2::Y), part.soft.unwrap_or(40.0).max(0.1), part.follow.unwrap_or(1.0).clamp(0.0, 1.0));
         let two = part.next.is_some();
-        Ok(([first, second], move |p: Vec2| {
+        Ok(([first | self.seen(part)? << 16, second], move |p: Vec2| {
             if !two { return 0.0 }
             let t = ((p - b).dot(way) / soft * 0.5 + 0.5).clamp(0.0, 1.0);
             t * t * (3.0 - 2.0 * t) * follow
@@ -631,6 +645,9 @@ fn build(folder: &Path, file: File, art: Option<&[u8]>) -> Result<Model, String>
     if names.len() < file.bones.len() || file.bones.len() > 250 {
         return Err("two bones have the same name, or there are more than 250".into());
     }
+    if file.faces.len() > 16 {
+        return Err("it has more than 16 faces".into());
+    }
     let read = |a| usvg::Tree::from_data_nested(a, &usvg::Options::default(), &usvg::Resolvers::default());
     let tree = art.map(read).transpose().map_err(|e| format!("{}: {e}", file.art.as_deref().unwrap_or("its art")))?;
     // Drawing the parts takes the longest, so they are all drawn at once.
@@ -725,7 +742,7 @@ fn build(folder: &Path, file: File, art: Option<&[u8]>) -> Result<Model, String>
     };
     let colors = file.colors.values().map(|c| c.map(|c| c.linear().extend(1.0))).collect();
     let about = if file.source.is_empty() { file.about.clone() } else { format!("{} ({})", file.about, file.source) };
-    let drawing = Drawing { corners: m.corners, indices: m.indices, relief: crate::render::halve(&leans.image), shadow: file.shadow, sheet: sheet.image, colors, figure, about };
+    let drawing = Drawing { corners: m.corners, indices: m.indices, relief: crate::render::halve(&leans.image), shadow: file.shadow, sheet: sheet.image, colors, figure, faces: file.faces.clone(), about };
     Ok(Model { mesh, size, parts: vec![], surfaces: vec![], centre: Vec3::ZERO, lamps: vec![], rig, drawing: Some(Arc::new(drawing)) })
 }
 

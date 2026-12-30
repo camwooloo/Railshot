@@ -5,7 +5,7 @@ struct Copy {
     size: vec4<f32>,         // x is below 0 when it looks to the left, w: how far the eyes are open
     tint: vec4<f32>,
     sway: vec4<f32>,         // xy: how far loose things lag behind, in metres, z: seed, w: look aside
-    first: vec4<u32>,        // x: first joint, y: joints, z: first colour
+    first: vec4<u32>,        // x: first joint, y: joints, z: first colour, w: which face it shows
 };
 @group(1) @binding(0) var<storage, read> copies: array<Copy>;
 @group(1) @binding(1) var<storage, read> joints: array<mat3x4<f32>>;
@@ -47,7 +47,7 @@ struct D {
     p.x += info.z * c.sway.w;
     if (c.first.y > 0u) {
         let q = vec4(p, 0.0, 1.0);
-        let a = (q * joints[c.first.x + bones.x]).xy;
+        let a = (q * joints[c.first.x + (bones.x & 0xffffu)]).xy;
         let b = (q * joints[c.first.x + bones.y]).xy;
         p = mix(a, b, info.x);
     }
@@ -60,6 +60,8 @@ struct D {
         let gust = vec2(sin(c.pos.x * 0.35 + pos.x * 0.35 - time * 1.5) * (0.6 + 0.4 * sin(time * 0.37 + c.pos.x * 0.11)), 0.0) * 0.016;
         p += (lag + wind + gust) * info.y;
     }
+    // Parts of another face shrink to nothing.
+    if (info.w >= 0.0 && (bones.x >> 16u) != 0u && ((bones.x >> (16u + c.first.w)) & 1u) == 0u) { p = vec2(0.0); }
     let world = c.pos.xyz + rotate(c.rot, vec3(p * c.size.xy, 0.0));
     var out: D;
     out.clip = eye.view_proj * vec4(world, 1.0);

@@ -5,7 +5,7 @@ use crate::assets::{Library, Reading, Style, plain_name};
 use crate::look;
 use crate::mesh::DRAWN;
 use crate::render::{DrawItem, LightItem};
-use crate::rig::Figure;
+use crate::rig::{Face, Figure};
 use crate::scene::{Environment, LightKind, Material, Object, PlayerSettings, Scene, Shape, check_object, default_room};
 use glam::{Quat, Vec3};
 use serde_json::{Map, Value, json};
@@ -575,7 +575,7 @@ impl Doc {
     // Drawing. While playing, the scene is the game's own copy, which scripts can change.
 
     /// `figures` are the poses and faces of what is moving. Everything else with bones stands still. All of them are added to `shown`.
-    pub fn items(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>, figures: &HashMap<u32, (Figure, u8)>, shown: &mut Vec<Figure>) -> Vec<DrawItem> {
+    pub fn items(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>, figures: &HashMap<u32, (Figure, Face)>, shown: &mut Vec<Figure>) -> Vec<DrawItem> {
         // Looked up for every object many times a second, so not by going through the list each time.
         let models: HashMap<&str, usize> = self.library.models.iter().enumerate().map(|(i, m)| (m.0.as_str(), i)).collect();
         objects
@@ -603,10 +603,11 @@ impl Doc {
                     rot,
                     scale: o.scale(),
                     // Solid figures don't glow. They have a face instead.
-                    glow: if faced { figures.get(&o.id).map_or(0.0, |f| f.1 as f32) } else if o.shape == Shape::Model || matches!(o.material, Material::EmberBasalt | Material::Glowing) { o.glow } else { 0.0 },
+                    glow: if faced { figures.get(&o.id).map_or(0.0, |f| f.1.shown as f32) } else if o.shape == Shape::Model || matches!(o.material, Material::EmberBasalt | Material::Glowing) { o.glow } else { 0.0 },
                     element: self.style.element(&o.element).unwrap_or(0),
                     tint: o.tint,
                     seed: o.id,
+                    face: figures.get(&o.id).and_then(|f| f.1.wanted).unwrap_or(0),
                 })
             })
             .collect()

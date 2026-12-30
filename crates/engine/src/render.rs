@@ -269,6 +269,8 @@ pub struct DrawItem {
     pub element: usize,
     pub tint: Option<Rgb>,
     pub seed: u32,
+    /// Which of its faces a drawn figure shows.
+    pub face: u8,
     /// Its place in the list of poses, for models that move.
     pub pose: Option<usize>,
 }

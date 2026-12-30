@@ -111,7 +111,7 @@ fn head(f: &Face, k: &Skin) -> String {
     o += &shape(format!("M560 366C586 394 612 412 636 {}L620 {}L540 390Z", chin - 3.0, chin + 8.0), shade, "opacity=\".55\" filter=\"url(#cb3)\"");
     // Where the light ends skin glows warm, and some light comes back from below into the shade.
     o += &brush(&[[553.0, 338.0, 0.0], [562.0, 364.0, 3.2], [590.0, 392.0, 3.8], [634.0, chin - 4.0, 0.0]], blush, "opacity=\".42\" filter=\"url(#cb3)\"");
-    o += &brush(&[[584.0, 262.0, 0.0], [606.0, 258.0, 2.4], [630.0, 251.0, 2.8], [650.0, 264.0, 2.4], [672.0, 259.0, 2.4], [706.0, 257.0, 0.0]], blush, "opacity=\".5\"");
+    o += &brush(&[[584.0, 262.0, 0.0], [606.0, 258.0, 2.4], [630.0, 251.0, 2.8], [650.0, 264.0, 2.4], [672.0, 259.0, 2.4], [706.0, 257.0, 0.0]], blush, "opacity=\".14\"");
     o += &brush(&[[572.0, 382.0, 0.0], [598.0, 405.0, 3.4], [626.0, chin - 2.0, 0.0]], "#c8b4e0", "opacity=\".5\"");
     o += &oval(612.0, 334.0, 17.0, 5.0, "#fffaf2", "opacity=\".5\" filter=\"url(#cb3)\"");
     o += &shape("M662 292C668 308 674 326 680 340L672 344C664 330 656 312 652 296Z", shade, "opacity=\".32\" filter=\"url(#cb3)\"");
@@ -120,8 +120,42 @@ fn head(f: &Face, k: &Skin) -> String {
     o + &brush(&[[719.0, 222.0, 0.8], [713.0, 264.0, 1.8], [715.0, 306.0, 2.0], [707.0 + jaw, 350.0, 2.0], [690.0 + jaw, 382.0, 2.0], [658.0 + broad * 0.5, chin - 4.0, 2.6], [645.0, chin, 2.6], [633.0 - broad * 0.5, chin - 5.0, 2.4], [602.0 - broad * 0.3, 404.0, 2.0], [568.0 - jaw, 370.0, 1.8], [550.0, 336.0, 0.6]], LINE, "")
 }
 
+/// The faces that scripts can choose, with the same names as those of solid characters: how the eyes and brows are, and the mouth.
+/// Brows: how much lower the inner and the outer end are.
+const FACES: [(&str, &str, [f32; 2], Mouth); 9] = [
+    ("open", "calm", [0.0, 0.0], Mouth::Calm), ("half", "half", [0.0, 0.0], Mouth::Calm), ("closed", "shut", [1.0, 0.0], Mouth::Calm),
+    ("smile", "calm", [-5.0, -3.0], Mouth::Smile), ("happy", "joy", [-9.0, -6.0], Mouth::Laugh), ("angry", "angry", [11.0, -7.0], Mouth::Frown),
+    ("sad", "sad", [-13.0, 7.0], Mouth::Frown), ("surprised", "wide", [-13.0, -12.0], Mouth::Round), ("shout", "angry", [13.0, -7.0], Mouth::Shout),
+];
+#[derive(Clone, Copy, PartialEq)]
+enum Mouth { Calm, Smile, Laugh, Frown, Round, Shout }
+
+/// The kinds of eyes in FACES. True if they can still blink.
+const LOOKS: [(&str, bool); 7] = [("calm", true), ("half", true), ("shut", false), ("joy", false), ("angry", true), ("sad", true), ("wide", true)];
+
+fn eye(e: &Eyes, k: &Skin, look: &str, far: bool, cx: f32, cy: f32, w: f32) -> String {
+    let id = format!("{}{look}", if far { "f" } else { "n" });
+    let out = if far { -1.0 } else { 1.0 };
+    let (open, tilt) = match look { "half" => (-0.55, -0.1), "angry" => (-0.12, 0.42), "sad" => (-0.18, -0.42), "wide" => (0.35, 0.0), _ => (0.0, 0.0) };
+    let bow = match look { "shut" => 0.5, "joy" => -1.0, _ => return open_eye(&Eyes { open: e.open + open, tilt: e.tilt + tilt, ..e.clone() }, k, &id, cx, cy, w, out) };
+    // Closed: one curved stroke, thicker outside, with the lashes at its end.
+    let h = w * if far { 1.5 } else { 1.0 } * 0.26;
+    let x = |u: f32| cx + u * w / 2.0 * out;
+    let y = |u: f32| cy + h * (0.45 + bow * (1.0 - u * u)) - if bow > 0.0 { 0.0 } else { -h * 0.3 };
+    let lash = "#24121c";
+    let mut s = brush(&[[x(1.0), y(1.0), 0.0], [x(0.6), y(0.6), w * 0.05], [x(0.1), y(0.1), w * 0.075], [x(-0.5), y(-0.5), w * 0.09], [x(-0.95), y(-0.95), w * 0.07], [x(-1.2), y(-1.0) - h * 0.1 * bow.signum(), 0.0]], lash, "");
+    let l = mix(0.55, 1.45, e.lashes);
+    for (u, far_out) in [(-0.92, 0.3), (-0.68, 0.2)] {
+        s += &brush(&[[x(u), y(u), w * 0.045], [x(u - far_out * l), y(u) + h * 0.32 * bow.signum().max(0.2), 0.0]], lash, "");
+    }
+    if bow > 0.0 {
+        s += &brush(&[[x(-0.95), y(-1.0) - h * 1.0, 0.0], [x(-0.4), y(-1.0) - h * 1.3, 1.5], [x(0.6), y(-1.0) - h * 1.05, 0.0]], k.deep, "");
+    }
+    s
+}
+
 /// `out` is 1 for the near eye, whose outer corner lies left, and -1 for the far one.
-fn eye(e: &Eyes, k: &Skin, id: char, cx: f32, cy: f32, w: f32, out: f32) -> String {
+fn open_eye(e: &Eyes, k: &Skin, id: &str, cx: f32, cy: f32, w: f32, out: f32) -> String {
     let near = out > 0.0;
     let h = w * if near { 1.0 } else { 1.5 } * mix(0.32, 0.74, e.open) * 0.5;
     let tilt = 0.12 + (e.tilt - 0.5) * 0.7;
@@ -164,26 +198,61 @@ fn eye(e: &Eyes, k: &Skin, id: char, cx: f32, cy: f32, w: f32, out: f32) -> Stri
     s + &brush(&[[x(-1.2), y(0.02, -1.0), 0.0], [x(-1.0), y(0.3, -1.0), 2.4], [x(-0.7), y(0.95, -0.7), 0.0]], k.blush, "opacity=\".5\"")
 }
 
-fn features(f: &Face, k: &Skin, brow: Rgb) -> String {
+fn nose(f: &Face, k: &Skin) -> String {
     let n = mix(0.5, 1.5, f.nose);
     let nose = |x: f32, y: f32, w: f32| [679.0 + (x - 679.0) * n, 350.0 + (y - 350.0) * n, w];
     let [a, b, c] = [nose(671.0, 348.0, 0.0), nose(684.0, 350.0, 0.0), nose(675.0, 358.0, 0.0)];
     let mut t = shape(format!("M{} {}L{} {}L{} {}Z", a[0], a[1], b[0], b[1], c[0], c[1]), k.shade, "");
     t += &brush(&[nose(681.0, 342.0, 0.0), nose(685.0, 350.0, 1.6), nose(679.0, 355.0, 0.0)], k.deep, "");
     t += &brush(&[[676.0, 316.0, 0.0], [679.0, 332.0, 1.5], [681.0, 342.0, 0.0]], k.lit, "");
-    let wide = mix(0.65, 1.35, f.mouth);
-    let mouth = |x: f32, y: f32, w: f32| [658.0 + (x - 658.0) * wide, y, w];
-    t += &brush(&[mouth(643.0, 384.0, 0.0), mouth(650.0, 385.2, 1.9), mouth(658.0, 384.2, 1.4), mouth(666.0, 385.0, 1.8), mouth(672.0, 383.4, 0.0)], LINE, "");
-    t += &brush(&[mouth(651.0, 394.0, 0.0), mouth(658.0, 395.4, 2.0), mouth(664.0, 394.0, 0.0)], k.shade, "");
-    t += &brush(&[mouth(653.0, 389.6, 0.0), mouth(658.0, 390.4, 1.8), mouth(663.0, 389.4, 0.0)], k.blush, "opacity=\".6\"");
-    t += &shape(format!("M{} 385.4C{} 383 {} 386 {} 384.4L{} 391C{} 393.4 {} 393 {} 390.4Z", mouth(647.0, 0.0, 0.0)[0], mouth(652.0, 0.0, 0.0)[0], mouth(662.0, 0.0, 0.0)[0], mouth(669.0, 0.0, 0.0)[0], mouth(664.0, 0.0, 0.0)[0], mouth(660.0, 0.0, 0.0)[0], mouth(655.0, 0.0, 0.0)[0], mouth(651.0, 0.0, 0.0)[0]), k.blush, "opacity=\".34\"");
-    t += &brush(&[mouth(656.0, 388.6, 0.0), mouth(659.0, 389.0, 1.3), mouth(662.0, 388.4, 0.0)], "#fff6f0", "opacity=\".85\"");
     t += &oval(nose(681.0, 345.0, 0.0)[0], nose(681.0, 345.0, 0.0)[1], 1.5, 1.9, "#fffaf4", "opacity=\".9\"");
     for [x, y] in [[586.0, 340.0], [593.0, 342.0], [600.0, 343.0], [607.0, 342.0], [688.0, 342.0], [694.0, 341.0], [700.0, 339.0]] {
         t += &brush(&[[x + 2.0, y - 4.0, 0.0], [x, y, 1.0], [x - 2.0, y + 4.0, 0.0]], k.blush, "opacity=\".6\"");
     }
-    t += &brush(&[[556.0, 279.0, 0.6], [584.0, 264.0, 5.6], [618.0, 266.0, 6.6], [646.0, 279.0, 0.8]], brow, "");
-    t + &brush(&[[670.0, 279.0, 0.8], [690.0, 267.0, 6.0], [713.0, 268.0, 0.6]], brow, "")
+    t
+}
+
+/// The mouth and the brows of one face.
+fn mood(f: &Face, k: &Skin, brow: Rgb, [inner, outer]: [f32; 2], kind: Mouth) -> String {
+    let mut t = String::new();
+    let wide = mix(0.65, 1.35, f.mouth);
+    let mouth = |x: f32, y: f32, w: f32| [658.0 + (x - 658.0) * wide, y, w];
+    let (dark, tooth, tongue) = ("#6d2130", "#fffaf6", "#df837f");
+    let at = |x: f32| mouth(x, 0.0, 0.0)[0];
+    let inside = |d: String, id: &str, more: String| format!("<clipPath id=\"{id}\"><path d=\"{d}\"/></clipPath>{}<g clip-path=\"url(#{id})\">{more}</g>{}", shape(&d, dark, ""), shape(&d, "none", &format!("stroke=\"{LINE}\" stroke-width=\"2.2\" stroke-linejoin=\"round\"")));
+    match kind {
+        Mouth::Calm => {
+            t += &brush(&[mouth(643.0, 384.0, 0.0), mouth(650.0, 385.2, 1.9), mouth(658.0, 384.2, 1.4), mouth(666.0, 385.0, 1.8), mouth(672.0, 383.4, 0.0)], LINE, "");
+            t += &brush(&[mouth(651.0, 394.0, 0.0), mouth(658.0, 395.4, 2.0), mouth(664.0, 394.0, 0.0)], k.shade, "");
+            t += &brush(&[mouth(653.0, 389.6, 0.0), mouth(658.0, 390.4, 1.8), mouth(663.0, 389.4, 0.0)], k.blush, "opacity=\".6\"");
+            t += &shape(format!("M{} 385.4C{} 383 {} 386 {} 384.4L{} 391C{} 393.4 {} 393 {} 390.4Z", mouth(647.0, 0.0, 0.0)[0], mouth(652.0, 0.0, 0.0)[0], mouth(662.0, 0.0, 0.0)[0], mouth(669.0, 0.0, 0.0)[0], mouth(664.0, 0.0, 0.0)[0], mouth(660.0, 0.0, 0.0)[0], mouth(655.0, 0.0, 0.0)[0], mouth(651.0, 0.0, 0.0)[0]), k.blush, "opacity=\".34\"");
+            t += &brush(&[mouth(656.0, 388.6, 0.0), mouth(659.0, 389.0, 1.3), mouth(662.0, 388.4, 0.0)], "#fff6f0", "opacity=\".85\"");
+        }
+        Mouth::Smile => {
+            t += &brush(&[mouth(639.0, 380.4, 0.0), mouth(644.0, 384.4, 1.8), mouth(657.0, 388.4, 2.0), mouth(668.0, 384.6, 1.8), mouth(674.0, 379.4, 0.0)], LINE, "");
+            t += &brush(&[mouth(651.0, 395.0, 0.0), mouth(658.0, 396.6, 2.2), mouth(664.0, 395.0, 0.0)], k.shade, "");
+        }
+        Mouth::Laugh => {
+            let d = format!("M{} 379C{} 385 {} 385 {} 378C{} 395 {} 407 {} 407C{} 406 {} 395 {} 379Z", at(639.0), at(650.0), at(665.0), at(675.0), at(674.0), at(667.0), at(658.0), at(648.0), at(641.0), at(639.0));
+            t += &inside(d, "cm1", oval(at(658.0), 380.0, 20.0 * wide, 7.4, tooth, "") + &oval(at(658.0), 406.0, 10.0 * wide, 7.0, tongue, ""));
+        }
+        Mouth::Frown => {
+            t += &brush(&[mouth(644.0, 391.0, 0.0), mouth(649.0, 386.6, 2.0), mouth(658.0, 384.6, 2.0), mouth(666.0, 386.4, 1.9), mouth(671.0, 390.4, 0.0)], LINE, "");
+            t += &brush(&[mouth(652.0, 395.0, 0.0), mouth(658.0, 393.8, 2.2), mouth(664.0, 395.0, 0.0)], k.shade, "");
+        }
+        Mouth::Round => {
+            let d = format!("M{} 382C{} 382 {} 387 {} 393C{} 400 {} 403 {} 403C{} 403 {} 399 {} 392C{} 386 {} 382 {} 382Z", at(658.0), at(663.0), at(666.0), at(666.0), at(666.0), at(662.0), at(658.0), at(653.0), at(650.0), at(650.0), at(650.0), at(653.0), at(658.0));
+            t += &inside(d, "cm2", oval(at(658.0), 402.0, 6.0 * wide, 5.0, tongue, ""));
+        }
+        Mouth::Shout => {
+            let d = format!("M{} 382C{} 376 {} 376 {} 380C{} 394 {} 412 {} 413C{} 412 {} 400 {} 382Z", at(641.0), at(650.0), at(666.0), at(675.0), at(677.0), at(668.0), at(659.0), at(647.0), at(639.0), at(641.0));
+            t += &inside(d, "cm3", oval(at(658.0), 378.0, 19.0 * wide, 7.6, tooth, "") + &oval(at(658.0), 411.0, 11.0 * wide, 9.0, tongue, ""));
+        }
+    }
+    // Brows hang on both ends, so that one drawing gives every mood.
+    let way = |near: bool, x: f32, y: f32, w: f32| { let i = if near { (x - 556.0) / 90.0 } else { 1.0 - (x - 670.0) / 43.0 }; [x, y + outer + (inner - outer) * i, w] };
+    t += &brush(&[way(true, 556.0, 279.0, 0.6), way(true, 584.0, 265.0, 5.4), way(true, 618.0, 265.0, 6.4), way(true, 646.0, 274.0, 1.0)], brow, "");
+    t + &brush(&[way(false, 670.0, 274.0, 1.0), way(false, 690.0, 265.0, 5.8), way(false, 713.0, 268.0, 0.6)], brow, "")
 }
 
 fn neck(k: &Skin) -> String {
@@ -375,7 +444,18 @@ impl Character {
         }
         parts.extend([on("belt", "hips"), on("collar", "neck"), on("head", "head")]);
         let lid = hy(324.0).round();
-        parts.extend([json!({ "picture": "eye near", "bone": "head", "depth": 6, "lid": lid }), json!({ "picture": "eye far", "bone": "head", "depth": 6, "lid": lid }), json!({ "picture": "features", "bone": "head", "depth": 7 })]);
+        for (look, blinks) in LOOKS {
+            let faces: Vec<_> = FACES.iter().filter(|f| f.1 == look).map(|f| f.0).collect();
+            for side in ["near", "far"] {
+                let mut eye = json!({ "picture": format!("eye {side} {look}"), "bone": "head", "depth": 6, "faces": faces, "relief": 0 });
+                if blinks {
+                    eye["lid"] = json!(lid);
+                }
+                parts.push(eye);
+            }
+        }
+        parts.push(json!({ "picture": "nose", "bone": "head", "depth": 7 }));
+        parts.extend(FACES.map(|f| json!({ "picture": format!("mood {}", f.0), "bone": "head", "depth": 7, "faces": [f.0] })));
         parts.extend([side.part("head", 3.0)]);
         // A high tail starts behind the locks that lie over the head, a low one lies on the back.
         let tail = tails(&self.hair, false).map(|l| l.part(if self.hair.style == HairStyle::Ponytail { "head" } else { "neck" }, 0.0));
@@ -402,10 +482,15 @@ impl Character {
         let size = mix(0.78, 1.22, self.eyes.size);
         let _ = writeln!(art, "<g id=\"neck\">{}</g>", neck(&k));
         art += &small("head", head(&self.face, &k));
-        art += &small("eye near", eye(&self.eyes, &k, 'n', 602.0, 312.0, 80.0 * size, 1.0));
-        art += &small("eye far", eye(&self.eyes, &k, 'f', 688.0, 311.0, 50.0 * size, -1.0));
+        for (look, _) in LOOKS {
+            art += &small(&format!("eye near {look}"), eye(&self.eyes, &k, look, false, 602.0, 312.0, 80.0 * size));
+            art += &small(&format!("eye far {look}"), eye(&self.eyes, &k, look, true, 688.0, 311.0, 50.0 * size));
+        }
         let h = self.hair.color;
-        art += &small("features", features(&self.face, &k, tone(h, 0.44, false)));
+        art += &small("nose", nose(&self.face, &k));
+        for (name, _, brows, mouth) in FACES {
+            art += &small(&format!("mood {name}"), mood(&self.face, &k, tone(h, 0.44, false), brows, mouth));
+        }
         art += "</svg>";
 
         let hair = [tone(h, 0.5, false), h, tone(h, 0.9, false), self.hair.tips.unwrap_or(tone(h, 0.64, true)), self.hair.lines.unwrap_or(tone(h, 0.3, false)), tone(h, 0.985, false)];
@@ -417,6 +502,7 @@ impl Character {
         file["sharpness"] = json!(1.7);
         file["art"] = json!("made.svg");
         file["colors"] = json!({ "hair": hair });
+        file["faces"] = json!(FACES.map(|f| f.0));
         file["parts"] = json!(parts);
         crate::drawing::made(file, art.as_bytes())
     }
@@ -435,7 +521,14 @@ mod tests {
                 t.spawn(move || {
                     let m = Character::read(&k.to_string()).unwrap().make().unwrap();
                     assert!(m.rig.is_some_and(|r| r.clips.iter().any(|c| c.name == "Run")));
-                    assert!(m.drawing.is_some_and(|d| d.figure && d.indices.len() > 1000));
+                    let d = m.drawing.unwrap();
+                    assert!(d.figure && d.indices.len() > 1000);
+                    // Each face has parts of its own, and most of the figure is seen with all of them.
+                    assert_eq!(d.faces, FACES.map(|f| f.0));
+                    for i in 0..FACES.len() {
+                        assert!(d.corners.iter().any(|c| c.bones[0] >> 16 == 1 << i), "{}", FACES[i].0);
+                    }
+                    assert!(d.corners.iter().filter(|c| c.bones[0] >> 16 == 0).count() * 2 > d.corners.len());
                 });
             }
         });

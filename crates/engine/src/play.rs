@@ -146,7 +146,7 @@ impl Play {
     }
 
     /// Everything to draw: the game's own objects, where they are right now, and the player's figure.
-    pub fn draw<R>(&self, draw: impl FnOnce(&Scene, &HashMap<u32, (Vec3, Quat)>, &HashMap<u32, (Figure, u8)>, &[Object]) -> R) -> R {
+    pub fn draw<R>(&self, draw: impl FnOnce(&Scene, &HashMap<u32, (Vec3, Quat)>, &HashMap<u32, (Figure, crate::rig::Face)>, &[Object]) -> R) -> R {
         let (g, t) = (&mut *self.game.borrow_mut(), self.blend());
         let mut poses = g.world.poses(t);
         let seen = g.player.seen() || g.camera.is_some() && g.player.exists();
