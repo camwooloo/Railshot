@@ -384,6 +384,8 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
             weave = w.w;
         }
     }
+    // Black cloth is never quite black, or no fold would show.
+    if (cloth) { albedo += 0.014 * saturate(1.0 - grey_of(albedo) * 12.0); }
     // The large form makes the two tones, the fine one only the highlights: threads must not fray the edge of the shade.
     let form = normalize(ng + across * big.x + along * big.y);
     let n = normalize(form + across * bump.x + along * bump.y);
@@ -573,7 +575,7 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
         if (cloth) {
             // A broad, soft light over every fold, so that dark cloth has a shape too.
             let up = normalize(lead + view * 0.6 + vec3(0.0, 0.3, 0.0));
-            c += total * (albedo * 0.7 + 0.034) * pow(saturate(dot(shaped, up)), 4.0) * mix(0.35, 1.0, tone);
+            c += total * (albedo * 0.7 + 0.052) * pow(saturate(dot(shaped, up)), 3.0) * mix(0.30, 1.0, tone);
             // The fine fuzz of cloth catches light at its edges, and threads shine along their length.
             let fuzz = pow(1.0 - nv, 3.0);
             c += total * (albedo * 0.9 + 0.012) * fuzz * 0.55;
