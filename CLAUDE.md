@@ -64,6 +64,10 @@ it from its system tray icon. Never start it from the command line for your own 
 
 ## Characters
 
+`make_character` makes an anime character from a few settings, kept in `characters/<name>.json`, and `character/<name>` is its model.
+Every setting has a good default. The code is in `kit/character.rs` (settings) and `kit/anime.rs` (shape, pictures, bones, animations).
+All characters of one height have the same box, so changing hair or clothes never stretches those already placed.
+
 `import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the
 same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, jump and fall play by themselves.
 Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.

@@ -519,7 +519,7 @@ fn lock(d: &mut Doll, l: &Lock, who: &dyn Fn(Vec3) -> Weights) {
         p += side * (t * 7.0 + l.seed as f32).sin() * l.twist * t * t;
         let up = side.cross(way);
         // A long blade: widest before its middle, then ever narrower to a sharp tip.
-        let w = smooth(-0.12, l.root, t) * (1.0 - t.powf(2.1)).max(0.0).powf(0.85) * (1.0 + 0.10 * (t * 9.0 + l.seed as f32).sin());
+        let w = smooth(-0.12, l.root, t) * (1.0 - t.powf(1.6)).max(0.0).powf(0.95) * (1.0 + 0.10 * (t * 9.0 + l.seed as f32).sin());
         (p, side, up, l.wide * 0.5 * w, l.thick * w.sqrt().min(1.0) * if t > 0.9 { (1.0 - t) / 0.1 } else { 1.0 })
     }).collect();
     let sides = l.sides;
@@ -545,12 +545,12 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
     let tail = look.style == 1;
 
     // What lies below everything, so that no skin shows between the locks.
-    d.net(HAIR, 48, 22, true, |i, j| {
-        let turn = 180.0 + i as f32 / 48.0 * 360.0;
+    d.net(HAIR, 36, 15, true, |i, j| {
+        let turn = 180.0 + i as f32 / 36.0 * 360.0;
         let front = smooth(0.35, 0.92, turn.to_radians().cos());
         let low = -48.0 + 86.0 * front;
-        let up = 90.0 - (90.0 - low) * (j as f32 / 22.0);
-        Knot { at: scalp(turn, up, 0.003 - 0.006 * (j as f32 / 22.0).powi(4)), uv: vec2(i as f32 / 48.0 * 3.0, j as f32 / 22.0 * 0.55), who: vec![(bone, 1.0)] }
+        let up = 90.0 - (90.0 - low) * (j as f32 / 15.0);
+        Knot { at: scalp(turn, up, 0.003 - 0.006 * (j as f32 / 15.0).powi(4)), uv: vec2(i as f32 / 36.0 * 3.0, j as f32 / 15.0 * 0.55), who: vec![(bone, 1.0)] }
     }, |n, _| n);
     // Its inside, which shows beside the neck.
     d.net(HAIR, 32, 6, true, |i, j| {
@@ -600,7 +600,7 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
     if !tail {
         // The mane: a layer of long locks below, a shorter one above it.
         let low = if short { 1.33 - (look.length - 0.5) * 0.12 } else { 0.86 - (look.length - 0.5) * 0.56 };
-        for (layer, count, wide) in [(0, 6, 0.150), (1, 4, 0.150), (2, 3, 0.115), (3, 6, 0.020)] {
+        for (layer, count, wide) in [(0, 6, 0.150), (1, 4, 0.150), (2, 3, 0.115), (3, 8, 0.020)] {
             for i in 0..count {
                 let s = next();
                 let turn = 88.0 + (i as f32 + 0.5 + (luck(s) - 0.5) * 0.4) / count as f32 * 184.0;
@@ -650,7 +650,11 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
             for i in 1..=5 {
                 let t = i as f32 / 5.0;
                 let out = 0.026 * (t * PI * 0.95).sin() + flick * t.powi(3);
-                path.push(vec3(p.x + s * out, p.y + (end - p.y) * t, p.z + 0.024 * (t * PI * 1.3).sin() + 0.012 * t));
+                let y = p.y + (end - p.y) * t;
+                // Long ones fall over the collar and lie on the chest, not in the shoulder.
+                let over = if k == 1 || k == 2 { smooth(1.45, 1.35, y) } else { 0.0 };
+                let free = vec3(p.x + s * out, y, p.z + 0.024 * (t * PI * 1.3).sin() + 0.012 * t);
+                path.push(free.lerp(vec3(s * (0.098 + 0.010 * (t * 5.0).sin()), y, 0.122 - 0.10 * (1.33 - y).max(0.0) + 0.10 * (1.20 - y).max(0.0)), over));
             }
             hung(d, if k < 2 { [0.10, 0.62 + 0.26 * k as f32] } else { [1.0, 0.6] }, format!("HairSide{}{k}_", if s < 0.0 { 'R' } else { 'L' }), path, 3, [40.0, 4.5, 0.8, 0.7, 0.012], [wide, 0.013, 0.28, 0.0], seed);
         }
@@ -999,8 +1003,16 @@ fn scarf(d: &mut Doll, look: &Look, [chest, neck, head]: [u16; 3]) {
     }
     // The clasp that holds it.
     let at = vec3(0.078, 1.312, 0.092);
-    d.bead(STEEL, at, vec3(0.024, 0.024, 0.010), Quat::from_rotation_y(0.5), chest);
-    d.bead(GEM, at + vec3(0.005, 0.0, 0.008), vec3(0.011, 0.014, 0.007), Quat::from_rotation_y(0.5), chest);
+    let turn = Quat::from_rotation_y(0.5);
+    d.bead(STEEL, at, vec3(0.0155, 0.0185, 0.008), turn, chest);
+    d.bead(GEM, at + turn * vec3(0.0, 0.0, 0.006), vec3(0.0085, 0.0115, 0.006), turn, chest);
+    // Thorns around it, long and short in turn.
+    for i in 0..10 {
+        let a = i as f32 / 10.0 * TAU;
+        let long = if i % 2 == 0 { 0.0125 } else { 0.0075 };
+        let out = vec3(a.sin() * (0.0145 + long * 0.6), a.cos() * (0.0175 + long * 0.6), 0.001);
+        d.bead(GOLD, at + turn * out, vec3(0.0024, long, 0.0022), turn * Quat::from_rotation_z(-a), chest);
+    }
 }
 
 /// Dark plates over her right arm, and on both shins.
@@ -1528,6 +1540,17 @@ fn paint_coat(look: &Look, toon: Toon) -> Surface {
             let front = 0.5 - x;
             let mut c = base * weave;
             c = mix(c, base * 0.72, smooth(0.112, 0.110, front) * smooth(0.10, 0.2, t));
+            // Woven scrolls that are only a little lighter than the cloth.
+            let row = t * 6.0;
+            let near = scroll(vec2(p.x * 13.0 + (row.floor() as i32 & 1) as f32 * 0.5, row.fract()));
+            c = mix(c, base * 1.75 + 0.006, smooth(0.045, 0.020, near) * 0.5 * smooth(0.10, 0.2, t));
+            // Creases that a pen would draw, towards the arms and the waist.
+            for k in 0..18 {
+                let r = |n: i32| luck(k * 83 + n * 331);
+                let (at, y, long) = (0.13 + 0.16 * r(1), 0.40 + 0.55 * r(2), 0.03 + 0.05 * r(3));
+                let q = (x - (0.5 - at)) / long;
+                if q.abs() < 1.0 { c = mix(c, base * 0.35, smooth(1.0, 0.5, (t - y - 0.10 * q * (r(4) - 0.3) - 0.03 * q * q).abs() / (0.0085 * (1.0 - q * q)).max(0.0002)) * 0.85); }
+            }
             c = mix(c, trim, line(front, 0.112, 0.0022) * smooth(0.10, 0.14, t));
             c = mix(c, base * 0.60, line(front, 0.0, 0.0009));
             // Thorny gold lines that sweep from the stone up to the shoulders and down to the waist.
