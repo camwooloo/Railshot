@@ -1,0 +1,71 @@
+{
+  "about": "Something very heavy lands: a blow in the chest, metal, and stones that settle",
+  "tempo": 60,
+  "loudness": -14,
+  "versions": 3,
+  "vary": 0.2,
+  "room": {"size": 0.6, "seconds": 1.5, "bright": 0.4, "before": 0.008},
+  "tracks": [
+    {
+      "name": "Drum",
+      "instrument": "giant-drums",
+      "patterns": {
+        "a": {
+          "beats": 0.55,
+          "notes": [[0, "kick", 0.5, 1]]
+        }
+      },
+      "volume": -8,
+      "room": 0.18
+    },
+    {
+      "name": "Boom",
+      "instrument": {"preset": "boom", "decay": 0.55, "bend": 22, "bend_time": 0.09, "drive": 0.65},
+      "patterns": {
+        "a": {
+          "beats": 0.45,
+          "notes": [[0, "D#1", 0.4, 1]]
+        }
+      },
+      "volume": 8
+    },
+    {
+      "name": "Crack",
+      "instrument": {"preset": "stone-hit", "ring": 0.14},
+      "patterns": {
+        "a": {
+          "beats": 0.162,
+          "notes": [[0, "C4", 0.1, 1], [0.012, "F4", 0.1, 0.8]]
+        }
+      },
+      "volume": 13,
+      "room": 0.2,
+      "effects": [{"kind": "drive", "amount": 16, "tone": 12000}]
+    },
+    {
+      "name": "Metal",
+      "instrument": {"preset": "clang", "ring": 0.7, "bright": 0.35},
+      "patterns": {
+        "a": {
+          "beats": 0.352,
+          "notes": [[0.002, "C3", 0.3, 0.9]]
+        }
+      },
+      "volume": 6,
+      "room": 0.3
+    },
+    {
+      "name": "Stones",
+      "instrument": {"preset": "rubble", "density": 55, "decay": 0.8},
+      "patterns": {
+        "a": {
+          "beats": 1,
+          "notes": [[0.05, "E5", 0.9, 0.9]]
+        }
+      },
+      "volume": 24,
+      "room": 0.25
+    }
+  ],
+  "master": [{"kind": "eq", "high": 4, "high_at": 3000}]
+}

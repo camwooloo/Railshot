@@ -104,6 +104,8 @@ pub enum How {
     Once,
     Loop,
     Stop,
+    /// In place of the music before it, over so many seconds. Without a name, the music ends.
+    Music(f32),
 }
 
 impl Sound {
@@ -162,6 +164,13 @@ pub fn ambience(s: &Scene) -> Option<(String, f32)> {
         "auto" => Some(("air".into(), 0.6)),
         name => Some((name.into(), 1.0)),
     }
+}
+
+/// The music of a scene, which goes on in the next one if that has the same.
+pub fn music(s: &Scene) -> Sound {
+    let name = s.sound.music.trim();
+    let name = if name == "none" { "" } else { name };
+    Sound { name: name.into(), volume: s.sound.music_volume, pitch: 1.0, at: None, how: How::Music(1.5) }
 }
 
 /// The triangles of models in every size they are used in, so that copies share them.
@@ -484,7 +493,7 @@ impl World {
             if self.heard.len() >= 24 {
                 self.heard.pop_front();
             }
-            if sound.how != How::Stop {
+            if sound.how != How::Stop && !sound.name.is_empty() {
                 self.heard.push_back((self.time, sound.name.clone()));
             }
             self.sounds.push(sound);

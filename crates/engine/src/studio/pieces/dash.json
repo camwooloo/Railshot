@@ -1,0 +1,65 @@
+{
+  "about": "A quick rush of air for a dash or a dodge",
+  "tempo": 60,
+  "loudness": -17,
+  "versions": 4,
+  "vary": 0.3,
+  "room": {"size": 0.25, "seconds": 0.5, "bright": 0.6, "before": 0.004},
+  "tracks": [
+    {
+      "name": "Air",
+      "instrument": {
+        "preset": "whoosh",
+        "attack": 0.05,
+        "filter_attack": 0.07,
+        "filter_decay": 0.16,
+        "decay": 0.2,
+        "cutoff": 380,
+        "filter_env": 2.3,
+        "resonance": 0.35
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.25,
+          "notes": [[0, "C4", 0.2, 0.9]]
+        }
+      },
+      "volume": -2,
+      "room": 0.15,
+      "moves": {
+        "pan": [[0, -0.5], [0.3, 0.5]]
+      }
+    },
+    {
+      "name": "Low",
+      "instrument": {
+        "preset": "whoosh",
+        "attack": 0.03,
+        "filter_attack": 0.05,
+        "filter_decay": 0.12,
+        "decay": 0.16,
+        "cutoff": 160,
+        "filter_env": 1.5,
+        "resonance": 0.3
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.2,
+          "notes": [[0, "C4", 0.15, 0.9]]
+        }
+      },
+      "volume": 6
+    },
+    {
+      "name": "Snap",
+      "instrument": {"preset": "tick", "ring": 0.03},
+      "patterns": {
+        "a": {
+          "beats": 0.07,
+          "notes": [[0, "C5", 0.02, 0.5]]
+        }
+      },
+      "volume": 0
+    }
+  ]
+}

@@ -30,6 +30,7 @@ Units are metres and degrees. Y is up. A yaw of 0 looks towards -Z, and 90 looks
 A position is the centre of an object. Use stand_on to put its underside at a height instead.
 Make related changes in one change_scene call: it is one undo step, and nothing changes if any part fails.
 What a game does is written in scripts: read script_guide before writing one, then play, walk and read_log to test it.
+Music and sound effects are made with the engine's own studio: read sound_guide, then write_sound. Every game needs them, and list_sounds has some that are ready.
 How a scene looks is a graphics style: turn the person's words into one with list_graphics_styles.
 Look at the result with take_screenshot. Changes stay in memory until save_scene.
 Engines run without a window and stay out of the person's way. One icon in the system tray shows them what all of them are doing.
@@ -143,7 +144,7 @@ fn tools() -> Vec<Tool> {
                         "spawn": point("For scene: where the player starts, at the feet"),
                         "spawn_yaw": { "type": "number", "description": "For scene" },
                         "player": { "type": "object", "description": "For scene: kind first_person, third_person, top_down, side_view (moves along X only) or none (a still camera at the start point, for games made with scripts), walk_speed, run_speed, jump_height, gravity, height, camera_distance, camera_tilt (top_down, 90 is straight down), fov, jumps (2 allows one more in the air), air_control (0 to 1), camera_motion (0 to 2, how much the view moves with steps and landings), outfit (1 to 8, clothes of the walking figure), body (id of an object that shows the player instead of the walking figure)" },
-                        "sound": { "type": "object", "description": "For scene: volume (0 to 2), movement (steps and jumps, true or false), impacts (true or false), ambience (auto, none, or an endless sound such as rain, birds, city, cave)" },
+                        "sound": { "type": "object", "description": "For scene: volume (0 to 2), movement (steps and jumps, true or false), impacts (true or false), music (the name of a piece, or none), music_volume, ambience (auto, none, or an endless sound such as rain, birds, city, cave)" },
                         "scripts": { "type": "array", "items": { "type": "string" }, "description": "For scene: names of the scripts that run for the whole scene. rules is ready-made: it counts finds, keeps hearts and checkpoints, and ends the game at a goal" },
                         "clear": { "type": "boolean", "description": "For scene: remove all objects. To start a new level, save the old one first, then clear, build and save under a new name" },
                     },
@@ -187,6 +188,21 @@ fn tools() -> Vec<Tool> {
             json!({ "lines": { "type": "integer", "description": "50 if left out" } }), &[], true),
         tool("run_code", "Run a line or more of script code in the game that is playing, and get back what it returns. For testing: return player.position, or find('Door').data.open. Only changes the running game, never the scene.".into(),
             json!({ "code": text("Luau code. Use return for the answer") }), &["code"], false),
+        tool("sound_guide", "How to make music and sound effects with the engine's own studio: how to write a piece, all instruments and effects, and what makes music and effects good. Read it before the first piece.".into(), json!({}), &[], true),
+        tool("list_sounds", "All music and sounds that a game can play: the project's own pieces and files, pieces that are ready to use, and simple built-in sounds.".into(), json!({}), &[], true),
+        tool("read_sound", "A piece of music or a sound effect as it is written: tempo, tracks, instruments, notes and effects. Good examples are ember-ruins and magic-blast.".into(),
+            json!({ "name": text("Its name"), "track": text("Only this track, with all its notes. Large pieces show their notes only this way") }), &["name"], true),
+        tool("write_sound", "Make music or a sound effect and save it as sounds/NAME.json, in place of an older one with that name. Answers with measurements, warnings and a picture of the sound. Games play it by name, with sound() or music() in scripts, or as the scene's music.".into(),
+            json!({ "name": text("Letters, digits, _ and -"), "piece": { "type": "object", "description": "As in sound_guide" }, "check": flag("false saves without working out the sound, for a quicker answer") }), &["name", "piece"], false),
+        tool("change_sound", "Change parts of a piece, save it, and measure it again. Also makes a changed copy of a ready one in the project, under the same name.".into(),
+            json!({ "name": text("Its name"), "changes": { "type": "object", "description": "Only what is different, as in sound_guide. Tracks are found by their names" }, "undo": flag("Take the last change of this piece back instead"), "check": flag("false saves without working out the sound") }), &["name"], false),
+        tool("check_sound", "Measure a finished piece and see its picture: loudness, balance from low to high, the loudness of each track, and what sounds wrong.".into(),
+            json!({ "name": text("Its name"), "only_tracks": { "type": "array", "items": { "type": "string" }, "description": "Only these tracks together, to find where a problem comes from" } }), &["name"], true),
+        tool("export_sound", "Write a piece as a wav file in reports/, for the person to listen to or for other programs. Games don't need it.".into(),
+            json!({ "name": text("Its name") }), &["name"], false),
+        tool("open_studio", "Open the studio in the editor with a piece, for the person who looks at the window next. They can play and change it there.".into(),
+            json!({ "name": text("The piece. The one that is open if left out"), "track": text("Choose this track"),
+                "show": { "type": "string", "enum": ["instrument", "effects", "mixer", "piece"] }, "close": flag("Close the studio instead") }), &[], false),
         tool("set_camera", "Place the view. In play mode it places the player.".into(),
             json!({ "eye": point("Where to look from"), "target": point("What to look at"), "object": { "type": "integer", "description": "Or: the id of an object to show" } }), &[], false),
         tool("take_screenshot", "A picture of what the engine shows now.".into(),
@@ -502,7 +518,7 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "undo" => "undo",
         "save_scene" => "save",
         "open_scene" => "open",
-        "play" | "stop" | "walk" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
+        "play" | "stop" | "walk" | "sound_guide" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
         "list_scripts" => "scripts",
         "list_starter_games" => "starters",
         "start_game" => "start_game",

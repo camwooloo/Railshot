@@ -1,0 +1,77 @@
+{
+  "about": "A gate to somewhere else hums and breathes for as long as it is open",
+  "tempo": 60,
+  "loudness": -20,
+  "endless": true,
+  "length": 12,
+  "room": {"size": 0.95, "seconds": 3.6, "bright": 0.35, "before": 0.02},
+  "tracks": [
+    {
+      "name": "Drone",
+      "instrument": {"preset": "dark-drone", "attack": 2, "release": 2, "cutoff": 300},
+      "patterns": {
+        "a": {
+          "beats": 12.05,
+          "notes": [[0, "A1", 12, 0.8]]
+        }
+      },
+      "volume": -8,
+      "room": 0.2
+    },
+    {
+      "name": "Glow",
+      "instrument": {"preset": "frozen-pad", "attack": 1.8, "release": 2},
+      "patterns": {
+        "a": {
+          "beats": 12.05,
+          "notes": [[0, "A3", 6, 0.6], [0, "E4", 6, 0.6], [6, "G3", 6, 0.6], [6, "D4", 6, 0.6]]
+        }
+      },
+      "volume": -9,
+      "room": 0.4,
+      "effects": [{"kind": "phaser", "rate": 0.17, "mix": 0.6}]
+    },
+    {
+      "name": "Swirl",
+      "instrument": {
+        "preset": "air",
+        "attack": 2,
+        "release": 2,
+        "cutoff": 700,
+        "resonance": 0.6,
+        "follow": 0,
+        "wobble": 1.2,
+        "wobble_rate": 0.25
+      },
+      "patterns": {
+        "a": {
+          "beats": 12.05,
+          "notes": [[0, "C4", 12, 0.7]]
+        }
+      },
+      "volume": 14,
+      "room": 0.3,
+      "effects": [{"kind": "tremble", "rate": 0.33, "depth": 0.7, "sides": 1}]
+    },
+    {
+      "name": "Motes",
+      "instrument": {
+        "preset": "sparks",
+        "density": 7,
+        "grain": 260,
+        "sustain": 1,
+        "attack": 1,
+        "release": 1,
+        "scatter": 1
+      },
+      "patterns": {
+        "a": {
+          "beats": 12.05,
+          "notes": [[0, "A5", 12, 0.8]]
+        }
+      },
+      "volume": -2,
+      "room": 0.6
+    }
+  ]
+}

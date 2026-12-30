@@ -33,6 +33,7 @@ mod script;
 mod solid;
 mod sound;
 mod starters;
+mod studio;
 mod surface;
 mod surround;
 mod tray;
@@ -61,6 +62,7 @@ railshot [options]
   --latency N         frames that may wait in line: 1 to 3, 2 is the default
   --bench SECONDS     fly a fixed route, save a report and close
   --mute              no sound
+  --export-sound NAME write a piece from the studio to reports/NAME.wav, with a picture and measurements, and close
   --background        no window and no sound, only one icon in the system tray for all engines
   --test NAME         a name of its own, so that several can run in one project at the same time
   --about TEXT        what this test tries out, for the person who clicks the icon
@@ -84,6 +86,7 @@ pub struct Args {
     /// The AI tool that started it, and a mark that tells one of its sessions from another.
     pub by: String,
     pub owner: Option<String>,
+    pub export_sound: Option<String>,
     pub bench: Option<f32>,
     pub render: render::Options,
 }
@@ -104,6 +107,7 @@ fn args() -> Result<Args, String> {
         about: String::new(),
         by: String::new(),
         owner: None,
+        export_sound: None,
         bench: None,
         render: render::Options::default(),
     };
@@ -153,6 +157,7 @@ fn args() -> Result<Args, String> {
             "--latency" => a.render.latency = number(value()?)?.clamp(1, 3),
             "--bench" => a.bench = Some(value()?.parse::<f32>().map_err(|e| e.to_string())?.clamp(1.0, 120.0)),
             "--mute" => a.mute = true,
+            "--export-sound" => a.export_sound = Some(value()?),
             "--background" => a.background = true,
             "--test" => a.test = Some(value()?),
             "--about" => a.about = value()?.chars().take(200).collect(),
@@ -181,7 +186,11 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--tray") {
         return tray::run();
     }
-    if let Err(e) = args().and_then(app::run) {
+    let run = |a: Args| match &a.export_sound {
+        Some(name) => studio::export(&a.root, name).map(|r| println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default())),
+        None => app::run(a),
+    };
+    if let Err(e) = args().and_then(run) {
         eprintln!("{e}");
         std::process::exit(1);
     }

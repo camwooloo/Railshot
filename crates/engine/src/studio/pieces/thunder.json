@@ -1,0 +1,93 @@
+{
+  "about": "Lightning strikes nearby, and the thunder rolls away",
+  "tempo": 60,
+  "loudness": -16,
+  "versions": 2,
+  "vary": 0.3,
+  "room": {"size": 1, "seconds": 5, "bright": 0.25, "before": 0.05},
+  "tracks": [
+    {
+      "name": "Strike",
+      "instrument": {
+        "preset": "crackle",
+        "density": 500,
+        "grain": 5,
+        "attack": 0.001,
+        "decay": 0.35,
+        "sustain": 0,
+        "scatter": 1.8
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.56,
+          "notes": [[0, "C6", 0.3, 1], [0.09, "G5", 0.3, 0.8], [0.21, "C6", 0.3, 0.6]]
+        }
+      },
+      "volume": -2,
+      "room": 0.4,
+      "effects": [{"kind": "drive", "amount": 14}]
+    },
+    {
+      "name": "Tear",
+      "instrument": {
+        "preset": "air",
+        "filter": "low",
+        "cutoff": 700,
+        "filter_env": 3.6,
+        "filter_attack": 0.002,
+        "filter_decay": 0.5,
+        "attack": 0.002,
+        "decay": 0.8,
+        "sustain": 0,
+        "follow": 0,
+        "drive": 0.6
+      },
+      "patterns": {
+        "a": {
+          "beats": 1.05,
+          "notes": [[0, "C4", 0.8, 1], [0.2, "C4", 0.8, 0.6]]
+        }
+      },
+      "volume": -3,
+      "room": 0.4
+    },
+    {
+      "name": "Roll",
+      "instrument": {
+        "preset": "air",
+        "filter": "low",
+        "cutoff": 110,
+        "resonance": 0.3,
+        "attack": 0.12,
+        "decay": 3.8,
+        "sustain": 0,
+        "release": 1,
+        "follow": 0,
+        "tremble": 0.75,
+        "tremble_rate": 3.1,
+        "wobble": 0.9,
+        "wobble_rate": 1.3,
+        "drive": 0.5
+      },
+      "patterns": {
+        "a": {
+          "beats": 3.9499999999999997,
+          "notes": [[0.1, "C4", 3.6, 1], [0.9, "C4", 3, 0.8]]
+        }
+      },
+      "volume": 15,
+      "room": 0.5
+    },
+    {
+      "name": "Deep",
+      "instrument": {"preset": "boom", "decay": 1.8, "bend": 9, "bend_time": 0.5, "drive": 0.4},
+      "patterns": {
+        "a": {
+          "beats": 1.27,
+          "notes": [[0.02, "B0", 1.2, 0.9]]
+        }
+      },
+      "volume": -14
+    }
+  ]
+}

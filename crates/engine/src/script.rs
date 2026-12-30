@@ -81,8 +81,11 @@ INPUT    input.down("w") held now, input.pressed("space") since the last step, i
 SOUND    sound("coin") plays a built-in sound, or a wav, ogg, mp3 or flac file from the project's sounds folder by its name.
          sound("hit/metal", {at=self.position, volume=0.8, pitch=1.2}) comes from a place, and gets quieter with distance.
          sound("music", {loop=true, volume=0.4}) goes on until stop_sound("music").
+         music("ember-ruins", {volume=0.8, fade=2}) changes the music over to a piece, music() ends it. Only one plays at a time.
+         Pieces made in the studio play by their names, both as sounds and as music. sound_guide tells how to make them.
          Steps, jumps, landings, falling objects and the weather are heard without any script. The scene's `sound` settings
-         are volume, movement, impacts and ambience ("auto", "none", or an endless sound such as "city").
+         are volume, movement, impacts, ambience ("auto", "none", or an endless sound such as "city"), music (the name of
+         a piece, which plays from the start) and music_volume.
          For a satisfying game, give every action of the player a sound, and small things a pitch that rises with each one.
 CAMERA   camera.shake(0.5) shakes the view for a moment, from 0.1 for a bump to 1 for an explosion.
          camera.set(eye, target) takes over the view, camera.release() gives it back, camera.fov
@@ -902,6 +905,19 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
     let gm = game.clone();
     g.set("stop_sound", lua.create_function(move |_, name: String| {
         gm.borrow_mut().world.play(Sound { name, volume: 0.0, pitch: 1.0, at: None, how: How::Stop });
+        Ok(())
+    })?)?;
+
+    let gm = game.clone();
+    g.set("music", lua.create_function(move |_, (name, o): (Option<String>, Option<Table>)| {
+        let w = &mut gm.borrow_mut().world;
+        let name = name.filter(|n| n != "none").unwrap_or_default();
+        if !name.is_empty() && crate::sound::info(&name).is_none() && !w.own_sounds.contains(&name) {
+            return Err(lua_error(format!("there is no music '{name}'. Pieces from the studio and files in the sounds folder can be used")));
+        }
+        let get = |k: &str, usual: f32| o.as_ref().map_or(Ok(usual), |o| finite(o.get::<Option<f32>>(k)?.unwrap_or(usual)));
+        let (volume, pitch, fade) = (get("volume", 1.0)?.clamp(0.0, 4.0), get("pitch", 1.0)?.clamp(0.1, 8.0), get("fade", 1.5)?.clamp(0.0, 30.0));
+        w.play(Sound { name, volume, pitch, at: None, how: How::Music(fade) });
         Ok(())
     })?)?;
 

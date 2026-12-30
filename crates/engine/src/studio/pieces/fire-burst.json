@@ -1,0 +1,81 @@
+{
+  "about": "A burst of flame that roars up and crackles away",
+  "tempo": 60,
+  "loudness": -14,
+  "versions": 3,
+  "vary": 0.3,
+  "room": {"size": 0.5, "seconds": 1.1, "bright": 0.35, "before": 0.01},
+  "tracks": [
+    {
+      "name": "Roar",
+      "instrument": {
+        "preset": "air",
+        "filter": "low",
+        "cutoff": 520,
+        "resonance": 0.15,
+        "filter_env": 3.2,
+        "filter_attack": 0.05,
+        "filter_decay": 0.5,
+        "attack": 0.03,
+        "decay": 0.9,
+        "sustain": 0,
+        "follow": 0,
+        "drive": 0.3
+      },
+      "patterns": {
+        "a": {
+          "beats": 1.05,
+          "notes": [[0, "C4", 1, 1]]
+        }
+      },
+      "volume": 2,
+      "room": 0.2
+    },
+    {
+      "name": "Low",
+      "instrument": {
+        "preset": "air",
+        "filter": "low",
+        "cutoff": 170,
+        "resonance": 0.2,
+        "attack": 0.05,
+        "decay": 1.1,
+        "sustain": 0,
+        "follow": 0,
+        "tremble": 0.5,
+        "tremble_rate": 19,
+        "drive": 0.45
+      },
+      "patterns": {
+        "a": {
+          "beats": 1.1500000000000001,
+          "notes": [[0, "C4", 1.1, 1]]
+        }
+      },
+      "volume": 12
+    },
+    {
+      "name": "Thump",
+      "instrument": {"preset": "boom", "bend": 16, "bend_time": 0.09, "decay": 0.35, "drive": 0.3},
+      "patterns": {
+        "a": {
+          "beats": 0.35,
+          "notes": [[0, "G1", 0.3, 0.9]]
+        }
+      },
+      "volume": -10
+    },
+    {
+      "name": "Embers",
+      "instrument": {"preset": "crackle", "density": 60, "grain": 4, "decay": 1.4, "sustain": 0, "release": 0.4},
+      "patterns": {
+        "a": {
+          "beats": 1.53,
+          "notes": [[0.08, "C7", 1.4, 1]]
+        }
+      },
+      "volume": 8,
+      "room": 0.2
+    }
+  ]
+}

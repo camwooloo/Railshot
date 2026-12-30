@@ -104,6 +104,10 @@ in your own words, then change any of its settings and save it as your own. Thes
 
 - **Building blocks.** About 90 detailed pieces, from timber houses, trees and mountains to shop fronts, cars, dungeon walls and
   space domes, in several variants. They fit every style. Place one, a row, or a thousand scattered ones in a single step.
+- **A studio for music and sound effects.** Press F2 in the editor. Arrange clips, write notes with the mouse or the computer
+  keyboard, choose from over 50 instruments, and mix with room, echo and effects. Everything is worked out by the engine, so there
+  are no recordings and no licences to mind. Two tracks and 14 effects are ready to use and to change. Games play them by name, and
+  music changes over smoothly. AI tools can write, measure and change every note too.
 - **Sound without any work.** 55 built-in sounds, made by the engine itself: steps that suit the ground, landings, impacts, doors, coins,
   rain, wind and echo indoors. Your own WAV, OGG, MP3 and FLAC files go in a `sounds` folder.
 - **Movement that feels good from the start.** Forgiving jumps, quick starts and stops, soft cameras, and a walking, running and
@@ -220,6 +224,7 @@ cargo build --release
 | Click, Esc | Catch and free the mouse |
 | WASD, Shift, Space | Walk, run, jump |
 | F1 | Switch between playing and the editor |
+| F2 | In the editor: the studio for music and sound effects |
 | F11 | Full screen |
 | Ctrl+S | Save the scene in the editor |
 

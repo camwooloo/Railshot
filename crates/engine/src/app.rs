@@ -407,6 +407,7 @@ impl Engine {
             return Ok(());
         }
         self.hidden = hidden;
+        self.editor.studio.silence();
         if hidden {
             self.capture(false);
             self.keys.clear();
@@ -417,10 +418,9 @@ impl Engine {
             self.audio = None;
         } else if !self.mute {
             self.audio = Audio::new();
-            if let (Some(a), Some(_)) = (&mut self.audio, &self.play) {
-                a.begin(&self.doc.sounds());
+            if self.play.is_some() {
+                self.start_sound();
             }
-            self.start_ambience();
         }
         if let Some(r) = &mut self.renderer {
             r.set_offscreen(hidden);
@@ -433,14 +433,12 @@ impl Engine {
 
     fn start_play(&mut self) {
         self.doc.commit();
+        self.editor.studio.silence();
         self.need_person();
         // The next scene of a running game goes on with the same group of players.
         let before = self.play.take().map(|p| std::mem::take(&mut p.game_mut().world.discord)).unwrap_or_default();
         self.play = Some(Play::after(before, &self.doc.scene, self.doc.library.clone(), &self.doc.scripts()));
-        if let Some(a) = &mut self.audio {
-            a.begin(&self.doc.sounds());
-        }
-        self.start_ambience();
+        self.start_sound();
         self.seen.1 = 0;
         self.editor.flying = false;
         self.after_switch();
@@ -462,9 +460,14 @@ impl Engine {
             }
         }
     }
-    fn start_ambience(&mut self) {
-        let (Some(_), Some(p)) = (&self.audio, &self.play) else { return };
+    /// Get the sounds ready that the game needs, and start what can be heard from the beginning.
+    fn start_sound(&mut self) {
+        let (Some(a), Some(p)) = (&mut self.audio, &self.play) else { return };
         let w = &mut p.game_mut().world;
+        a.begin(&self.doc.sounds(), &crate::studio::needed(&w.scene, &self.doc.scripts(), &w.own_sounds));
+        let music = crate::world::music(&w.scene);
+        // What a script has already chosen as it started comes after this.
+        w.sounds.insert(0, music);
         if let Some((name, volume)) = crate::world::ambience(&w.scene) {
             w.sounds.push(Sound { name, volume, pitch: 1.0, at: None, how: How::Loop });
         }
@@ -949,6 +952,15 @@ impl Engine {
             // The closure may run twice, so what it asks for is only kept from the last time.
             ctx.run_ui(raw, |ui| actions = editor.show(ui, doc, &facts))
         };
+        if let Some(out) = self.editor.studio.out.take() {
+            match &mut self.audio {
+                Some(a) => a.play_live(out),
+                None => {
+                    self.editor.studio.silence();
+                    self.note = Some(("There is no sound output".into(), now));
+                }
+            }
+        }
         if !self.captured && !self.hidden {
             self.egui.handle_platform_output(&self.window, out.platform_output);
         }
@@ -1198,6 +1210,9 @@ impl Engine {
                 self.recent.push_front((self.last_asked, words));
             }
         }
+        if crate::studio::tools::knows(&r.command) {
+            return crate::studio::tools::request(&mut self.doc, &mut self.editor.studio, r);
+        }
         // These two answer later.
         match r.command.as_str() {
             "benchmark" => {
@@ -1263,7 +1278,7 @@ impl Engine {
                 Ok(json!({
                     "name": s.name, "file": self.doc.file, "spawn": s.spawn, "spawn_yaw": s.spawn_yaw,
                     "room_inside": { "min": low.to_array(), "max": high.to_array() },
-                    "player": s.player, "scripts": s.scripts, "environment": s.environment, "objects": objects,
+                    "player": s.player, "sound": s.sound, "scripts": s.scripts, "environment": s.environment, "objects": objects,
                 }))
             }
             "object" => {
@@ -1628,6 +1643,8 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "start_game" => format!("Started from the game {}", of("game")),
         "write_script" => format!("Wrote the script {}", of("name")),
         "run_code" => "Ran a line of code".into(),
+        "write_sound" | "change_sound" => format!("Worked on the sound {}", of("name")),
+        "make_character" => format!("Made the character {}", of("name")),
         "camera" => "Moved the view".into(),
         "quality" => "Changed the quality".into(),
         "import_model" | "import_material" => format!("Imported {}", of("name")),
