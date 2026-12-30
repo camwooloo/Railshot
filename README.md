@@ -8,10 +8,14 @@
 A game engine in Rust for all kinds of games, with its own renderer and visual editor. It runs on Windows.
 **Very high frame rates come first.** AI tools can work in the editor too, over [MCP](https://modelcontextprotocol.io).
 
+![An anime wanderer with silver hair, a red scarf and thorned armour in a field of red grass, below dark cliffs and glowing vents](docs/anime/red-moor.jpg)
+
 ## Everything built in
 
 - 🎭 **A character creator**. Pick the face, eyes, hair and outfit, or describe them to your AI tool, and Railshot makes
   a detailed anime character itself, in 3D or drawn in 2D, with bones, animations, and hair and cloth that move. No models from anywhere else needed.
+- ⚔️ **Characters ready to fight**. They strike, smash, dodge, get hurt and fall, and cast spells with light, sparks and sound.
+  Give a character the ready-made script and it works. [See them move](#characters-that-move-fight-and-cast-spells).
 - 🎹 **A music and sound studio**. Instruments, a pattern editor and a mixer for soundtracks and sound effects, right inside
   the engine. You can play it yourself, and so can your AI tool.
 - 🧪 **Many AI tests at once, out of your way**. AI tools try out several things at the same time in the background, while you
@@ -24,13 +28,30 @@ A game engine in Rust for all kinds of games, with its own renderer and visual e
 | **Music and sound studio** | **Many AI tests at once** |
 | <img src="docs/studio.jpg" alt="The studio with fifteen instruments, their clips, the notes of a piano and the settings of its sound"> | <img src="docs/tests.jpg" alt="A window with live pictures of five running tests"> |
 
-![A village square with a fountain, market stalls and a tower, in third person](docs/games/village-quest.jpg)
-
 > **Where it is today:** an early version. You can start from a ready-made game, build scenes, choose a look and a kind of
 > player, import models, and script small games. Bigger worlds, multiplayer and much more are
 > still to come. The goal is a full engine that can stand next to the big ones, and [the plan](PLAN.md) shows the way there.
 
 Every picture on this page is a real capture from the engine.
+
+## Characters that move, fight and cast spells
+
+Every 3D character that Railshot makes comes with these movements. Hair, scarves, capes and torn cloth
+swing along by themselves.
+
+<!-- GIFS -->
+
+For the spell, give a character the ready-made script `spell`. The key Q casts it, and colour, speed and range are settings.
+The other movements are one line in a script:
+
+```lua
+self:animate("Strike")               -- or Smash, Dodge, Hurt, Cast, Wave
+self:animate("Defeat", {hold = true})   -- stays down
+self.face = "angry"
+```
+
+Walk around in the picture at the top with `--scene red-moor`. Its grass grows by itself on the ground, made on the graphics card,
+and its cliffs are worn by simulated rain.
 
 ## Start from a game that already plays
 
@@ -86,7 +107,7 @@ The levels `fallen-keep` and `fallen-keep-red` show a dark fantasy world made th
 
 ## In every graphics style
 
-19 ready-made styles, and any scene can use any of them. Pick one in the editor or ask your AI tool for the look you want
+21 ready-made styles, and any scene can use any of them. Pick one in the editor or ask your AI tool for the look you want
 in your own words, then change any of its settings and save it as your own. These are the starter games, each in a few of them.
 
 | `realistic-day` | `golden-hour` | `overcast` | `moonlit-night` |
@@ -102,9 +123,12 @@ in your own words, then change any of its settings and save it as your own. Thes
 | **`retro-pixel`** | **`noir`** | **`horror`** | **`dreamy-pastel`** |
 | <img src="docs/styles/retro-pixel.jpg" alt="The platformer in the retro-pixel style"> | <img src="docs/styles/noir.jpg" alt="The city street in the noir style"> | <img src="docs/styles/horror.jpg" alt="The dungeon in the horror style"> | <img src="docs/styles/dreamy-pastel.jpg" alt="The sky islands in the dreamy-pastel style"> |
 | Big pixels and few colours | Black and white film | Sickly, dark and foggy | Pale, glowing and soft |
-| **`anime`** | **`dark-anime`** | **`anime-2d`** | |
-| <img src="docs/styles/anime.jpg" alt="An anime heroine with white hair and shoulder armour below a red gate and cherry trees"> | <img src="docs/styles/dark-anime.jpg" alt="An anime wanderer with white hair, a red cape and shoulder armour among ruins"> | <img src="docs/anime/summer-road.jpg" alt="A drawn seaside road in the anime-2d style"> | |
-| Drawn faces and hair among real cloth, bark and grass | Inked figures among cold ruins, coloured haze and drifting embers | Drawings in layers with real light, for 2D games | |
+| **`anime`** | **`dark-anime`** | **`anime-2d`** | **`red-moor`** |
+| <img src="docs/styles/anime.jpg" alt="An anime heroine with white hair and shoulder armour below a red gate and cherry trees"> | <img src="docs/styles/dark-anime.jpg" alt="An anime wanderer with white hair, a red cape and shoulder armour among ruins"> | <img src="docs/anime/summer-road.jpg" alt="A drawn seaside road in the anime-2d style"> | <img src="docs/anime/red-moor.jpg" alt="A wanderer in red grass in the red-moor style"> |
+| Drawn faces and hair among real cloth, bark and grass | Inked figures among cold ruins, coloured haze and drifting embers | Drawings in layers with real light, for 2D games | Red grass, black rock and a fire behind the horizon |
+| **`crimson-hall`** | | | |
+| <img src="docs/styles/crimson-hall.jpg" alt="A pale queen with a high crown of thorns in a dark hall full of red mist"> | | | |
+| Candlelight and red mist in a great dark hall | | | |
 
 ## What it does
 
