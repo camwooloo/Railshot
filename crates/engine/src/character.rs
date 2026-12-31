@@ -145,7 +145,7 @@ pub struct Hair {
 pub enum Stance {
     /// The weight on one leg, a hand on the hip.
     Relaxed,
-    /// Upright, with the hands behind the back.
+    /// Upright, with the hands behind the back, or one on the buckle if a cape or long hair hangs there.
     Proud,
     /// Side on and low, looking around, with the hands ready.
     Wary,

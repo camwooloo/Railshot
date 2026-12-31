@@ -353,7 +353,7 @@ pub fn make(look: &Look) -> Result<Model, String> {
         rest: d.bones.iter().map(|(_, parent, at)| Place::new(*at - parent.map_or(Vec3::ZERO, |p| d.place(p)), Quat::IDENTITY, Vec3::ONE)).collect(),
         joints: d.bones.iter().enumerate().map(|(i, b)| (i as u16, Mat4::from_translation(-b.2))).collect(),
         bones: d.bones.iter().map(|b| Bone { name: b.0.clone(), parent: b.1 }).collect(),
-        clips: animations(&d, look.stance),
+        clips: animations(&d, look),
         skin: true,
         balls: balls(&d, look),
         springs: std::mem::take(&mut d.springs),
@@ -2166,7 +2166,10 @@ impl Pose<'_> {
     }
 }
 
-fn animations(d: &Doll, stance: u8) -> Vec<Clip> {
+fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
+    let stance = look.stance;
+    // Hands behind the back would come through whatever hangs there.
+    let covered = look.cape || look.style == 0 && look.length > 0.25 || look.style == 5;
     let clip = |name: &str, seconds: f32, f: &dyn Fn(&mut Pose, f32)| {
         let frames = (seconds * RATE).round() as usize;
         let places = (0..=frames).flat_map(|i| {
@@ -2218,8 +2221,15 @@ fn animations(d: &Doll, stance: u8) -> Vec<Clip> {
                 p.leg(1.0, 0.03, 0.02, 0.0, 0.06);
                 p.leg(-1.0, 0.10, 0.05, 0.0, 0.10);
                 p.stand(0.0);
-                p.put_hand(1.0, vec3(0.020, 1.000, -0.165), vec3(1.0, 0.0, -0.9), vec3(-0.85, -0.45, -0.1));
-                p.put_hand(-1.0, vec3(-0.030, 0.985, -0.180), vec3(-1.0, 0.0, -0.9), vec3(0.85, -0.45, -0.1));
+                if covered {
+                    // One hand on the buckle, the other arm at rest.
+                    p.arm(1.0, 0.02 + 0.010 * b, 0.24, 0.30);
+                    p.put_hand(-1.0, vec3(-0.035, 1.075 + 0.003 * b, 0.150), vec3(-1.0, -0.1, -0.25), vec3(0.95, 0.05, 0.10));
+                    p.close(-1.0, 0.25);
+                } else {
+                    p.put_hand(1.0, vec3(0.020, 1.000, -0.165), vec3(1.0, 0.0, -0.9), vec3(-0.85, -0.45, -0.1));
+                    p.put_hand(-1.0, vec3(-0.030, 0.985, -0.180), vec3(-1.0, 0.0, -0.9), vec3(0.85, -0.45, -0.1));
+                }
             }
             2 => {
                 p.tilt("Hips", 0.10, -0.55, 0.0);
