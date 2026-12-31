@@ -1216,7 +1216,17 @@ fn lamps_by_place(lights: &[LightItem]) -> (Vec3, Vec3, Vec<u32>) {
 }
 
 impl Renderer {
+    /// Without a usable Vulkan driver, as on some laptops, DirectX 12 does it.
     pub fn new(window: Arc<Window>, options: Options) -> Result<Self, String> {
+        match Self::with(window.clone(), options) {
+            Err(e) if options.backend == wgpu::Backends::VULKAN => {
+                Self::with(window, Options { backend: wgpu::Backends::DX12, ..options }).map_err(|other| if other == e { e } else { format!("{e}. With DirectX 12: {other}") })
+            }
+            r => r,
+        }
+    }
+
+    fn with(window: Arc<Window>, options: Options) -> Result<Self, String> {
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
         desc.backends = options.backend;
         desc.flags = if cfg!(debug_assertions) { wgpu::InstanceFlags::debugging() } else { wgpu::InstanceFlags::empty() };

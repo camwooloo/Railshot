@@ -81,9 +81,10 @@ impl Host {
     fn open(&mut self, el: &ActiveEventLoop) {
         match Screen::new(el, &self.shape, self.proxy.clone()) {
             Ok(s) => {
-                s.window.request_redraw();
                 self.screen = Some(s);
                 self.hidden = false;
+                // Windows never asks a window that can't be seen yet to paint itself.
+                self.draw(el);
             }
             Err(e) => {
                 self.error = Some(e);
@@ -264,10 +265,14 @@ impl Screen {
             C::Success(t) | C::Suboptimal(t) => t,
             C::Lost | C::Outdated => {
                 self.surface.configure(&self.paint.device, &self.config);
+                self.show();
                 self.window.request_redraw();
                 return Ok(());
             }
-            _ => return Ok(()),
+            _ => {
+                self.show();
+                return Ok(());
+            }
         };
         let native = self.window.scale_factor() as f32;
         self.ctx.set_zoom_factor(zoom(shape, egui::vec2(self.config.width as f32, self.config.height as f32) / native));
@@ -282,13 +287,18 @@ impl Screen {
         self.egui.handle_platform_output(&self.window, std::mem::take(&mut out.platform_output));
         self.paint.draw(&output.texture, &self.ctx, out);
         self.paint.queue.present(output);
+        self.show();
+        Ok(())
+    }
+
+    /// Only after the first picture, so that nobody sees an empty window.
+    fn show(&mut self) {
         if !self.shown {
-            // Only now, so that nobody sees an empty window.
             self.shown = true;
             self.window.set_visible(true);
             self.window.focus_window();
+            self.window.request_redraw();
         }
-        Ok(())
     }
 }
 
@@ -325,13 +335,17 @@ impl Paint {
         Ok(Self { device, queue, renderer })
     }
 
-    fn draw(&mut self, target: &wgpu::Texture, ctx: &egui::Context, out: egui::FullOutput) {
-        let mut textures = out.textures_delta;
-        for (id, deltas) in std::mem::take(&mut textures.set) {
+    fn textures(&mut self, new: &mut egui::TexturesDelta) {
+        for (id, deltas) in std::mem::take(&mut new.set) {
             for delta in deltas {
                 self.renderer.update_texture(&self.device, &self.queue, id, &delta);
             }
         }
+    }
+
+    fn draw(&mut self, target: &wgpu::Texture, ctx: &egui::Context, out: egui::FullOutput) {
+        let mut textures = out.textures_delta;
+        self.textures(&mut textures);
         let screen = egui_wgpu::ScreenDescriptor { size_in_pixels: [target.width(), target.height()], pixels_per_point: out.pixels_per_point };
         let jobs = ctx.tessellate(out.shapes, out.pixels_per_point);
         let mut encoder = self.device.create_command_encoder(&Default::default());
@@ -374,7 +388,8 @@ fn dress(window: &Window) {
 fn dress(_: &Window) {}
 
 /// Paint the content into a PNG file, without any window. `mouse` presses there first, and `seconds` is how long it has been open.
-pub fn photograph(shape: &Shape, view: &mut dyn View, scale: f32, seconds: f64, mouse: &[[f32; 2]], file: &std::path::Path) -> Result<(), String> {
+/// `live` really waits that long, for content that comes from other programs.
+pub fn photograph(shape: &Shape, view: &mut dyn View, scale: f32, seconds: f64, live: bool, mouse: &[[f32; 2]], file: &std::path::Path) -> Result<(), String> {
     let instance = card();
     let adapter = adapter(&instance, None)?;
     let format = wgpu::TextureFormat::Rgba8Unorm;
@@ -393,26 +408,34 @@ pub fn photograph(shape: &Shape, view: &mut dyn View, scale: f32, seconds: f64, 
     let ctx = egui::Context::default();
     look::dress(&ctx);
     let mut time = 0.0;
-    let mut frame = |events: Vec<egui::Event>, dt: f64| {
+    let mut frame = |events: Vec<egui::Event>, dt: f64, seen: bool| {
         time += dt;
         let mut raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(pos2(0.0, 0.0), shape.size)), time: Some(time), events, focused: true, ..Default::default() };
         raw.viewports.entry(raw.viewport_id).or_default().native_pixels_per_point = Some(scale);
-        let out = ctx.run_ui(raw, |ui| view.ui(ui, &mut Asks::default()));
-        paint.draw(&target, &ctx, out);
+        let mut out = ctx.run_ui(raw, |ui| view.ui(ui, &mut Asks::default()));
+        if seen {
+            paint.draw(&target, &ctx, out);
+        } else {
+            paint.textures(&mut out.textures_delta);
+        }
     };
-    frame(vec![], 0.0);
-    frame(vec![], 0.05);
+    frame(vec![], 0.0, false);
+    frame(vec![], 0.05, false);
     for m in mouse {
         let at = pos2(m[0], m[1]);
         let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
-        frame(vec![egui::Event::PointerMoved(at)], 0.05);
-        frame(vec![press(true)], 0.05);
-        frame(vec![press(false)], 0.05);
-        frame(vec![egui::Event::PointerGone], 0.05);
+        frame(vec![egui::Event::PointerMoved(at)], 0.05, false);
+        frame(vec![press(true)], 0.05, false);
+        frame(vec![press(false)], 0.05, false);
+        frame(vec![egui::Event::PointerGone], 0.05, false);
     }
     let steps = (seconds * 30.0).ceil().max(4.0) as usize;
-    for _ in 0..steps {
-        frame(vec![], seconds.max(0.1) / steps as f64);
+    for i in 1..=steps {
+        let dt = seconds.max(0.1) / steps as f64;
+        if live {
+            std::thread::sleep(Duration::from_secs_f64(dt));
+        }
+        frame(vec![], dt, i == steps);
     }
     let row = (width * 4).next_multiple_of(256);
     let buffer = paint.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (row * height) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });

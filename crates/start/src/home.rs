@@ -559,9 +559,9 @@ impl Home {
             x = below.left() - 12.0;
         }
         if let Newer::Ready(v) = &self.newer {
-            let words = if self.claude.on() { format!("Update to {v}") } else { "Update".into() };
             let float = Palette { fill: c.panel, ..c };
-            let (a, _) = look::pill(ui, &float, pos2(x, y - 21.0), true, 42.0, if self.claude.on() { Kind::Hot } else { Kind::Plain }, Some(icon::DOWNLOAD), &words);
+            let (a, _) = look::pill(ui, &float, pos2(x, y - 21.0), true, 42.0, if self.claude.on() { Kind::Hot } else { Kind::Plain }, Some(icon::DOWNLOAD), "Update");
+            let a = a.on_hover_text(format!("Railshot {v} is ready"));
             if a.clicked() && !self.demo {
                 match update::open_screen() {
                     Ok(()) => asks.close = true,
@@ -1302,7 +1302,7 @@ impl Home {
         if let Some(i) = &t.picture {
             look::picture(&p, (i.id(), i.resolution_vec2()), q, 38.0, Color32::WHITE);
         } else {
-            let words = t.entry.waiting.clone().unwrap_or_else(|| "Waiting for the first picture...".into());
+            let words = t.entry.waiting.clone().or(t.trouble.clone()).unwrap_or_else(|| "Waiting for the first picture...".into());
             look::text(&p, q.center(), Align2::CENTER_CENTER, &words, 18.0, 400.0, Color32::from_gray(0xb8));
         }
 

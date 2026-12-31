@@ -90,7 +90,7 @@ fn picture(what: &str, out: &str, args: &[String]) -> Result<(), String> {
     if kind == "home" {
         let mut view = home::Home::demo(scene, dark, value("--root").unwrap_or_else(|| ".".into()).into());
         let size = value("--size").and_then(|s| s.split_once('x').and_then(|(w, h)| Some(egui::vec2(w.parse().ok()?, h.parse().ok()?)))).unwrap_or(home::SIZE);
-        return window::photograph(&Shape { size, ..HOME }, &mut view, scale, seconds, &presses, out.as_ref());
+        return window::photograph(&Shape { size, ..HOME }, &mut view, scale, seconds, scene.contains("watch"), &presses, out.as_ref());
     }
     let mut cfg = setup::Config::update(None);
     cfg.mode = match kind {
@@ -103,7 +103,7 @@ fn picture(what: &str, out: &str, args: &[String]) -> Result<(), String> {
         cfg.version = pc::VERSION.into();
     }
     (cfg.demo, cfg.installed) = (Some(scene.into()), value("--installed").unwrap_or_default());
-    window::photograph(&SETUP, &mut setup::Setup::new(cfg, dark), scale, seconds, &presses, out.as_ref())
+    window::photograph(&SETUP, &mut setup::Setup::new(cfg, dark), scale, seconds, false, &presses, out.as_ref())
 }
 
 fn main() {

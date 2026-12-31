@@ -32,6 +32,9 @@ pub struct Test {
     pub recent: Vec<(u64, String)>,
     pub errors: u64,
     pub picture: Option<egui::TextureHandle>,
+    /// Why there is no answer.
+    pub trouble: Option<String>,
+    asked: bool,
 }
 
 pub struct Watcher {
@@ -70,40 +73,55 @@ impl Watcher {
     }
 }
 
-fn look(tests: &Mutex<Vec<Test>>, closely: bool, ctx: &egui::Context) {
-    let old = tests.lock().map(|t| t.clone()).unwrap_or_default();
-    let new: Vec<Test> = pc::engines()
-        .into_iter()
-        .filter(|e| e.background)
-        .map(|entry| {
-            let mut t = old.iter().find(|t| t.entry.pid == entry.pid).cloned().unwrap_or_default();
-            if let (true, Some(port), None) = (closely, entry.port, &entry.waiting)
-                && let Ok(v) = pc::ask(port, &entry.token, "glance", Duration::from_secs(8))
-            {
-                let text = |k: &str| v[k].as_str().unwrap_or("").to_string();
-                (t.doing, t.scene, t.errors) = (text("doing"), text("scene"), v["errors"].as_u64().unwrap_or(0));
-                t.recent = v["recent"].as_array().into_iter().flatten().filter_map(|r| Some((r[0].as_u64()?, r[1].as_str()?.to_string()))).collect();
-                t.recent.sort_by_key(|r| r.0);
-                let png = v["png"].as_str().and_then(|p| base64::prelude::BASE64_STANDARD.decode(p).ok());
-                if let Some(i) = png.and_then(|p| image::load_from_memory(&p).ok()) {
-                    let i = i.to_rgba8();
-                    let i = egui::ColorImage::from_rgba_unmultiplied([i.width() as usize, i.height() as usize], &i);
-                    match &mut t.picture {
-                        Some(p) => p.set(i, egui::TextureOptions::LINEAR),
-                        None => t.picture = Some(ctx.load_texture(format!("test {}", entry.pid), i, egui::TextureOptions::LINEAR)),
-                    }
+fn look(tests: &Arc<Mutex<Vec<Test>>>, closely: bool, ctx: &egui::Context) {
+    let engines: Vec<Entry> = pc::engines().into_iter().filter(|e| e.background).collect();
+    let Ok(mut now) = tests.lock() else { return };
+    let before = now.len();
+    now.retain(|t| engines.iter().any(|e| e.pid == t.entry.pid));
+    for e in engines {
+        match now.iter_mut().find(|t| t.entry.pid == e.pid) {
+            Some(t) => t.entry = e,
+            None => now.push(Test { entry: e, ..Default::default() }),
+        }
+    }
+    if closely || before != now.len() {
+        ctx.request_repaint();
+    }
+    // Each one by itself: the first picture of an engine takes a while, and that must not hold up the others.
+    for t in now.iter_mut().filter(|t| closely && !t.asked && t.entry.waiting.is_none()) {
+        let Some(port) = t.entry.port else { continue };
+        t.asked = true;
+        let (pid, token, tests, ctx) = (t.entry.pid, t.entry.token.clone(), Arc::downgrade(tests), ctx.clone());
+        std::thread::spawn(move || {
+            let answer = pc::ask(port, &token, "glance", Duration::from_secs(200));
+            let Some(tests) = tests.upgrade() else { return };
+            let Ok(mut tests) = tests.lock() else { return };
+            if let Some(t) = tests.iter_mut().find(|t| t.entry.pid == pid) {
+                t.asked = false;
+                t.trouble = answer.as_ref().err().cloned();
+                if let Ok(v) = answer {
+                    t.fill(&v, &ctx);
                 }
             }
-            t.entry = entry;
-            t
-        })
-        .collect();
-    let changed = closely || old.len() != new.len();
-    if let Ok(mut t) = tests.lock() {
-        *t = new;
+            ctx.request_repaint();
+        });
     }
-    if changed {
-        ctx.request_repaint();
+}
+
+impl Test {
+    fn fill(&mut self, v: &serde_json::Value, ctx: &egui::Context) {
+        let text = |k: &str| v[k].as_str().unwrap_or("").to_string();
+        (self.doing, self.scene, self.errors) = (text("doing"), text("scene"), v["errors"].as_u64().unwrap_or(0));
+        self.recent = v["recent"].as_array().into_iter().flatten().filter_map(|r| Some((r[0].as_u64()?, r[1].as_str()?.to_string()))).collect();
+        self.recent.sort_by_key(|r| r.0);
+        let png = v["png"].as_str().and_then(|p| base64::prelude::BASE64_STANDARD.decode(p).ok());
+        let Some(i) = png.and_then(|p| image::load_from_memory(&p).ok()) else { return };
+        let i = i.to_rgba8();
+        let i = egui::ColorImage::from_rgba_unmultiplied([i.width() as usize, i.height() as usize], &i);
+        match &mut self.picture {
+            Some(p) => p.set(i, egui::TextureOptions::LINEAR),
+            None => self.picture = Some(ctx.load_texture(format!("test {}", self.entry.pid), i, egui::TextureOptions::LINEAR)),
+        }
     }
 }
 

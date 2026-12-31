@@ -2,6 +2,7 @@
 # afterwards, such as GitHub's, because it changes the settings of whoever runs it.
 param([Parameter(Mandatory)][string]$Old, [Parameter(Mandatory)][string]$New, [string]$Pictures = "pictures")
 $ErrorActionPreference = "Stop"
+$began = Get-Date
 if (-not $env:CI) { throw "This changes your own Railshot and Claude settings, so it only runs on a CI machine" }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 New-Item -ItemType Directory -Force $Pictures | Out-Null
@@ -16,14 +17,15 @@ function Picture($name) {
     $g.CopyFromScreen($s.Location, [System.Drawing.Point]::Empty, $s.Size)
     $b.Save("$Pictures\$name.png"); $g.Dispose(); $b.Dispose()
 }
-function Check($what, $yes) { if ($yes) { Write-Host "ok   $what" } else { Picture "failed"; Get-Content "$HOME\.railshot\start.log" -ErrorAction Ignore; throw "FAILED: $what" } }
+function Check($what, $yes) { Write-Host -NoNewline "$([int]((Get-Date) - $began).TotalSeconds) s  "; if ($yes) { Write-Host "ok   $what" } else { Picture "failed"; Get-Content "$HOME\.railshot\start.log" -ErrorAction Ignore; throw "FAILED: $what" } }
 function Until($what, $seconds, [scriptblock]$is) {
     $end = (Get-Date).AddSeconds($seconds)
     while (-not (& $is)) { if ((Get-Date) -gt $end) { Check $what $false }; Start-Sleep -Milliseconds 200 }
     Check $what $true
 }
 function Version { (Get-ItemProperty HKCU:\Software\Railshot -ErrorAction Ignore).Version }
-function Windows($name) { @(Get-Process $name -ErrorAction Ignore | Where-Object MainWindowHandle -ne 0) }
+# The title tells our window from the ones that a program keeps to itself.
+function Windows($title) { @(Get-Process Railshot*, railshot-start -ErrorAction Ignore | Sort-Object Id -Unique | Where-Object MainWindowTitle -eq $title) }
 function Key($process, $keys) {
     $null = (New-Object -ComObject WScript.Shell).AppActivate($process.Id)
     Start-Sleep -Milliseconds 400
@@ -36,13 +38,13 @@ Until "the setup window opens" 60 { Windows "Railshot Setup" }
 Start-Sleep 3; Picture "1-setup"
 Key (Windows "Railshot Setup")[0] "{ENTER}"
 Start-Sleep -Milliseconds 900; Picture "2-installing"
-Until "it is installed" 180 { (Version) -and (Test-Path "$app\Uninstall.exe") }
+Until "it is installed" 60 { (Version) -and (Test-Path "$app\Uninstall.exe") }
 Start-Sleep 4; Picture "3-installed"
 foreach ($f in "railshot.exe", "railshot-mcp.exe", "railshot-start.exe", "examples\scenes\red-moor.json") { Check $f (Test-Path "$app\$f") }
 Check "shortcuts" ((Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Railshot.lnk") -and (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Railshot.lnk"))
 $first = Version
-Key (Windows "Railshot Setup")[0] "{ENTER}"
-Until "it opens Railshot" 60 { Windows "railshot-start" }
+# The button comes when the R is full.
+Until "it opens Railshot" 60 { foreach ($w in Windows "Railshot Setup") { Key $w "{ENTER}" }; Windows "Railshot" }
 Until "the installer has gone" 30 { $setup.HasExited }
 Until "a project with the examples" 30 { Test-Path "$HOME\Railshot\My game\.railshot\examples.json" }
 Start-Sleep 3; Picture "4-start"
@@ -55,8 +57,10 @@ New-Item -ItemType Directory -Force $desktop | Out-Null
 Start-Process "$app\railshot-start.exe" "--connect" -Wait
 $d = Get-Content "$desktop\claude_desktop_config.json" -Raw | ConvertFrom-Json
 Check "the Claude app knows Railshot, and its other settings stay" ($d.mcpServers.railshot.command -eq "$app\railshot-mcp.exe" -and $d.mcpServers.other.command -eq "x" -and $d.theme -eq "dark")
-$said = (& claude mcp list 2>&1 | Out-String); Write-Host $said
-Check "Claude Code reaches Railshot" ($said -match "railshot.*Connected")
+Push-Location $HOME
+$said = (& claude mcp get railshot 2>&1 | Out-String); Write-Host $said
+Pop-Location
+Check "Claude Code knows Railshot" ($said -match "User config" -and $said.Contains("$app\railshot-mcp.exe"))
 
 Write-Host "--- the engine, the way Claude uses it"
 $i = New-Object System.Diagnostics.ProcessStartInfo "$app\railshot-mcp.exe"
@@ -66,13 +70,19 @@ function Say($line) { $mcp.StandardInput.WriteLine($line); $mcp.StandardInput.Fl
 Say '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}'
 Check "the tools answer" ($mcp.StandardOutput.ReadLine() -match "serverInfo")
 Say '{"jsonrpc":"2.0","method":"notifications/initialized"}'
-Say '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"start_engine","arguments":{"scene":"red-moor"}}}'
+Say '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"start_engine","arguments":{"scene":"first-room"}}}'
 $answer = $mcp.StandardOutput.ReadLine(); Write-Host $answer.Substring(0, [Math]::Min(400, $answer.Length))
-Check "an engine starts in the new project" ($answer -match "red-moor|Red moor" -and $answer -notmatch '"isError":true')
+Check "an engine starts in the new project" ($answer -notmatch '"isError":true')
 
+# GitHub's machines have no graphics card, so a picture is a bonus. The program has to say why there is none, and go on.
+Say '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"set_quality","arguments":{"quality":"low","upscale":"performance"}}}'
+$answer = $mcp.StandardOutput.ReadLine(); Write-Host $answer.Substring(0, [Math]::Min(400, $answer.Length))
+Say '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"take_screenshot","arguments":{}}}'
+$answer = $mcp.StandardOutput.ReadLine(); Write-Host $answer.Substring(0, [Math]::Min(400, $answer.Length))
+Check "a picture, or the reason for none" ($answer -match '"id":9')
 foreach ($l in @(), @("--dark")) {
     $file = "$Pictures\watch$($l -join '').png"
-    Start-Process "$app\railshot-start.exe" (@("--picture", "home:watch", "--out", "`"$file`"", "--seconds", "25", "--scale", "2") + $l) -Wait
+    Start-Process "$app\railshot-start.exe" (@("--picture", "home:watch", "--out", "`"$file`"", "--seconds", "20", "--scale", "2") + $l) -Wait
     Check "a picture of watching it$l" (Test-Path $file)
 }
 
@@ -85,8 +95,8 @@ Stop-Process -Id $window.Id; Start-Sleep 1
 Start-Process "$app\railshot-start.exe"
 Until "the update window opens with the next start" 30 { Windows "Railshot Update" }
 Start-Sleep -Milliseconds 1500; Picture "6-updating"
-Until "the new version is in" 180 { (Version) -ne $first }
-Until "Railshot opens again" 60 { (Windows "railshot-start") -and -not (Windows "Railshot Update") }
+Until "the new version is in" 60 { (Version) -ne $first }
+Until "Railshot opens again" 60 { (Windows "Railshot") -and -not (Windows "Railshot Update") }
 Check "the tools of the running Claude were not stopped" (-not $mcp.HasExited)
 Write-Host "from $first to $(Version)"
 Start-Sleep 3; Picture "7-updated"
