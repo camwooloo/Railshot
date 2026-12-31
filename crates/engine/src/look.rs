@@ -149,6 +149,7 @@ settings! {
         sky_horizon: Rgb = Rgb::hex(0xa9c4de), ANY, "Colour of the sky near the horizon, and of far things when there is haze";
         sky_ground: Rgb = Rgb::hex(0x4b463f), ANY, "Colour below the horizon, which lights undersides";
         clouds: f32 = 0.0, (0.0, 1.0), "How much of the sky clouds cover";
+        cloud_strokes: f32 = 0.0, (0.0, 1.0), "Draws the clouds out into soft, thin strokes, as with a wide brush. 0 keeps round heaps";
         cloud_towers: f32 = 0.0, (0.0, 1.0), "Tall heaped clouds that stand above the horizon, painted as in a summer anime film. More makes them higher and closer together";
         fire: f32 = 0.0, (0.0, 3.0), "A great fire that glows behind the horizon and lights the smoke above it red. 1 is a burning city, 2 the end of the world";
         fire_turn: f32 = 0.0, (-360.0, 360.0), "Where that fire is, in degrees like a yaw: 0 is towards -Z, 90 towards -X";
@@ -323,7 +324,7 @@ pub fn built_in() -> Vec<Style> {
         style("dark-anime", "Dark fantasy drawn by anime artists: ruins and rock with real detail and weight, low warm sun against cold violet shade, hazy distance and drifting embers. For figures with ink lines, such as anime-heroine", Environment {
             texture_detail: 0.85, pattern: 0.0, weathering: 0.35, wetness: 0.30, light_bands: 0.0, reflections: 0.8, occlusion: 1.3, bounce: 1.1, rim_light: 0.15,
             sky_strength: 0.85, sky_top: Rgb::hex(0x0f46b2), sky_horizon: Rgb::hex(0x9cbce4), sky_ground: Rgb::hex(0x6a5a54), sun_strength: 5.4, sun_color: Rgb::hex(0xffe7d0), sun_height: 27.0, sun_softness: 0.5,
-            clouds: 0.34, haze: 1.4, saturation: 1.04, contrast: 1.12, exposure: 1.16, bloom: 0.13, halo: 0.08, sharpness: 0.4, embers: 0.7,
+            clouds: 0.46, cloud_strokes: 0.85, haze: 1.4, saturation: 1.04, contrast: 1.12, exposure: 1.16, bloom: 0.13, halo: 0.08, sharpness: 0.4, embers: 0.7,
             shadow_tint: Rgb::hex(0xfaf2e6), highlight_tint: Rgb::hex(0xfffaf4), vignette: 0.20, ..drawn.clone()
         }),
         style("red-moor", "Dark fantasy under a dead sky, drawn by anime artists: a wide field of blood red grass, black thorns, and great shapes that fade into murky haze. For battlefields and bosses outdoors, with the blocks of the theme red-moor", Environment {

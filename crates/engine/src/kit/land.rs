@@ -322,6 +322,97 @@ fn cliff(m: &mut Maker) {
     });
 }
 
+/// Large rock in layers, each broken into rounded blocks that stand out by chance, with ledges between them. It narrows step by step.
+pub fn mesa(m: &mut Maker) {
+    let kind = m.variant as i32;
+    let seed = kind * 911 + 5;
+    let s = vec3(luck(seed), luck(seed + 1), luck(seed + 2)) * 90.0;
+    let high = 22.0 + 8.0 * luck(seed + 3);
+    let round = |u: f32| vec3((u * TAU).cos(), 0.0, (u * TAU).sin());
+    // How high the rock is above a place on its rim.
+    let own = |d: Vec3| high * (0.68 + 0.46 * noise(d * 1.6 + s) + 0.18 * noise(d * 6.0 + s));
+    // How far blocks of one size stand out of their layer, in metres.
+    let blocks = |u: f32, y: f32, thick: f32, wide: f32, depth: f32, soft: f32, k: i32| {
+        let q = y / thick;
+        let (i, f) = (q.floor() as i32, q - q.floor());
+        let n = (150.0 / wide * (0.75 + 0.5 * luck(i * 31 + seed + k))).round().max(3.0);
+        let a = u * n + luck(i * 47 + seed + k) * 9.0;
+        let (c, g) = ((a.floor() as i32).rem_euclid(n as i32), a - a.floor());
+        let edge = |far: f32, over: f32| (1.0 - far / over).max(0.0).powi(2);
+        // Some joints have opened wide, others are hardly there.
+        let joint = |c: i32, far: f32| edge(far * 150.0 / n, soft * 1.1) * smooth(0.30, 0.75, luck(i * 613 + c.rem_euclid(n as i32) * 379 + seed + k));
+        luck(i * 7919 + c * 131 + seed + k) * depth - soft * (joint(c, g) + joint(c + 1, 1.0 - g) + edge((1.0 - f) * thick, soft * 1.2) + 0.8 * edge(f * thick, soft * 0.6)).min(1.5)
+    };
+    let thick = 4.4;
+    // Layers dip and swell, and some are twice as thick as others.
+    let layers = |d: Vec3, y: f32| y + 3.2 * noise(d * 1.4 + s) + 0.7 * noise(d * 7.0 + s) + 4.6 * noise(vec3(0.0, y * 0.21, 0.0) + d * 0.7 + s * 2.0);
+    let shape = move |p: Vec2| {
+        let d = round(p.x);
+        let y = (1.0 - p.y) * own(d);
+        let u = p.x + (noise(d * 2.3 + s) - 0.5) * 0.10 + (noise(d * 9.0 + Vec3::Y * y * 0.15 + s) - 0.5) * 0.012;
+        let bent = layers(d, y);
+        // Every layer lies further back than the one below, so its top is a ledge.
+        let steps = ((bent / thick).floor() * thick / high).clamp(0.0, 1.2);
+        let sound = smooth(0.35, 0.65, noise(d * 5.0 + Vec3::Y * y * 0.12 + s));
+        let gully = 1.0 - (noise(d * 4.2 + s + Vec3::Y * y * 0.015) * 2.0 - 1.0).abs();
+        24.0 * (0.74 + 0.5 * noise(d * 1.3 + s * 2.0)) * (1.0 - 0.40 * steps.powf(0.85))
+            + blocks(u, bent, thick, 13.0, 3.0, 0.85, 100) + blocks(u, bent, 1.83, 5.6, 1.1, 0.40, 300) * (1.2 - 0.7 * sound) + blocks(u, bent, 0.71, 2.3, 0.42, 0.20, 500) * (1.0 - sound)
+            - gully.powi(6) * 3.0 + 0.5 * noise(d * 30.0 + Vec3::Y * y * 0.9 + s) + 6.0 * smooth(0.20, 0.0, 1.0 - p.y)
+    };
+    let key = format!("mesa {kind}");
+    let made = field(key.clone(), || Field::new(if cfg!(test) { 48 } else { 1024 }, shape));
+    let at = |p: Vec2| made.at(vec2(p.x - p.x.floor(), p.y));
+    let size = if cfg!(test) { 32 } else { 2048 };
+    // Widths of the picture in metres, for places that lie as far apart to the side as up and down.
+    let (across, up) = (Vec2::X / 150.0, Vec2::Y / high);
+    let mean = |p: Vec2, w: f32| (at(p + across * w) + at(p - across * w) + at(p + up * w) + at(p - up * w)) * 0.25;
+    let picture = once(key, || {
+        let mut c = Canvas::new(size, hex(0x74686a));
+        c.all(|p| {
+            let d = round(p.x);
+            let y = (1.0 - p.y) * own(d);
+            let over = smooth(0.09, 0.0, p.y);
+            let on = d * at(p) * (1.0 - over) + Vec3::Y * y;
+            let crest = ((at(p) - mean(p, 0.7)) * 1.8).clamp(-1.0, 1.0) * (1.0 - over);
+            let layer = noise(vec3(0.0, layers(d, y) * 0.55, 0.0) + d * 0.8 + s);
+            let brush = noise(on * vec3(0.5, 1.7, 0.5) + s) * 0.45 + noise(on * vec3(1.7, 4.0, 1.7) + s) * 0.30 + noise(on * vec3(4.4, 8.0, 4.4) + s) * 0.25;
+            let mut o = mix(hex(0x564b52), hex(0x9c8c8a), smooth(0.15, 0.90, layer * 0.40 + brush * 0.42 + 0.12 + crest * 0.42));
+            o = mix(o, hex(0x84605a), smooth(0.50, 0.75, layer * 0.5 + 0.5 * noise(on * 0.16 + s * 3.0)) * 0.55);
+            // Red dust lies on whatever faces the sky.
+            let ledge = smooth(0.5, 1.6, at(p + up * 0.35) - at(p - up * 0.35)).max(over);
+            o = mix(o, hex(0xa47a6e) * (0.80 + 0.4 * brush), ledge * (0.55 + 0.45 * smooth(0.3, 0.6, noise(on * 0.35 + s))));
+            (o * (1.0 - 0.52 * smooth(-0.10, -1.0, crest)), 1.0)
+        });
+        let mut f = Canvas::new(size, vec3(0.5, 0.5, 0.92));
+        f.change(Vec2::ZERO, Vec2::ONE, |p, o| {
+            let fine = |p: Vec2| { let on = round(p.x) * at(p) + Vec3::Y * (1.0 - p.y) * high; (at(p) - mean(p, 0.9)) * smooth(0.0, 0.10, p.y) + 0.10 * noise(on * vec3(2.0, 4.0, 2.0) + s) };
+            let e = 0.12;
+            let slope = vec2(fine(p - across * e) - fine(p + across * e), fine(p - up * e) - fine(p + up * e)) / (2.0 * e);
+            let n = vec3(slope.x, -slope.y, 1.0).normalize();
+            *o = [0.5 + 0.5 * n.x, 0.5 + 0.5 * n.y, 0.92, 1.0 - 0.7 * smooth(0.0, 1.0, mean(p, 1.1) - at(p))];
+        });
+        finish("Layered rock", c, f)
+    });
+    let sheet = m.sheet(picture);
+    let (nu, nv) = if cfg!(test) { (24, 10) } else { (220, 84) };
+    // The picture ends where the rock turns over to its flat top.
+    let point = |i: i32, j: i32| {
+        let p = vec2(i as f32 / nu as f32, (j as f32 / nv as f32).clamp(0.0, 1.0));
+        let d = round(p.x);
+        let over = smooth(0.09, 0.0, p.y);
+        d * at(p) * (1.0 - over) + Vec3::Y * ((1.0 - p.y) * own(d) * (1.0 - over * over) + high * 0.90 * over * over - 1.5)
+    };
+    let normal = |i: i32, j: i32| (point(i, j - 1) - point(i, j + 1)).cross(point(i + 1, j) - point(i - 1, j)).normalize_or(Vec3::Y);
+    for j in 0..nv {
+        for i in 0..nu {
+            let c = [(i + 1, j + 1), (i, j + 1), (i, j), (i + 1, j)];
+            let k = |x: i32, y: i32| vec2(x as f32 / nu as f32, y as f32 / nv as f32);
+            // Seen from outside, the way around runs to the left.
+            m.card(sheet, c.map(|(x, y)| point(x, y)), c.map(|(x, y)| normal(x, y)), vec2(k(i + 1, j).x, k(i, j).y), vec2(k(i, j).x, k(i, j + 1).y));
+        }
+    }
+}
+
 /// A stone broken along flat faces, whose edges have worn round.
 fn boulder(m: &mut Maker, c: Vec3, r: Vec3, detail: usize) {
     let planes: Vec<(Vec3, f32)> = (0..15).map(|i| {
