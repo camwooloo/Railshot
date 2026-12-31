@@ -1,9 +1,10 @@
-# Builds the installer and tries it out on a fresh Windows. A tag such as v0.2.0 also publishes it as a release,
-# which is where installed copies of Railshot look for updates.
+# When a new version number in Cargo.toml reaches main, this builds the installer, tries it out on a fresh Windows, and
+# publishes it as a release, which is where installed copies of Railshot look for updates.
+# For pull requests that touch the installer, and by hand on other branches, it does everything but publish.
 name: Release
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
   pull_request:
     paths: ["installer/**", "crates/start/**", ".github/workflows/release.yml"]
   workflow_dispatch:
@@ -11,33 +12,48 @@ permissions:
   contents: read
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.look.outputs.version }}
+      publish: ${{ steps.look.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: look
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          publish=false
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            released=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+            echo "$released" | grep -qxF "v$v" || publish=true
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "Version $v, publish: $publish"
+
   build:
+    needs: version
+    if: needs.version.outputs.publish == 'true' || github.ref != 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 90
     # The full build takes long, so only releases get it. They are tried out too before they are published.
     env:
-      PROFILE: ${{ startsWith(github.ref, 'refs/tags/') && 'release' || 'fast' }}
+      PROFILE: ${{ needs.version.outputs.publish == 'true' && 'release' || 'fast' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { key: "${{ env.PROFILE }}" }
-      - name: The tag has to be the version in Cargo.toml
-        id: version
-        shell: pwsh
-        run: |
-          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
-          if ($env:GITHUB_REF -like "refs/tags/*" -and $env:GITHUB_REF_NAME -ne "v$v") { throw "The tag is $env:GITHUB_REF_NAME, but Cargo.toml says $v" }
-          "version=$v" >> $env:GITHUB_OUTPUT
       # People's PCs may not have Microsoft's C++ library, so it goes into the programs.
       - run: cargo build --profile ${{ env.PROFILE }} --locked
         env: { RUSTFLAGS: "-C target-feature=+crt-static" }
       - run: choco install nsis -y --no-progress
       - shell: pwsh
         run: |
-          installer\build.ps1 -Version ${{ steps.version.outputs.version }} -Built target\$env:PROFILE -Out dist
+          installer\build.ps1 -Version ${{ needs.version.outputs.version }} -Built target\$env:PROFILE -Out dist
           # The same programs once more with a higher number, to try updating.
           installer\build.ps1 -Version 99.0.0 -Built target\$env:PROFILE -Out next
           Remove-Item dist\stage, next\stage -Recurse
@@ -47,6 +63,8 @@ jobs:
         with: { name: next, path: next, compression-level: 0, retention-days: 1 }
 
   test:
+    needs: version
+    if: needs.version.outputs.publish == 'true' || github.ref != 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -73,8 +91,8 @@ jobs:
         with: { name: pictures, path: pictures }
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, test, try]
+    needs: [version, build, test, try]
+    if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -83,8 +101,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: installer, path: dist }
       - name: Publish
-        env: { GH_TOKEN: "${{ github.token }}" }
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.version.outputs.version }}
         run: |
-          notes="installer/notes/$GITHUB_REF_NAME.md"
+          notes="installer/notes/$TAG.md"
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
-          gh release create "$GITHUB_REF_NAME" dist/*.exe dist/update.json --verify-tag --title "Railshot ${GITHUB_REF_NAME#v}" "$@"
+          gh release create "$TAG" dist/*.exe dist/update.json --target "$GITHUB_SHA" --title "Railshot ${TAG#v}" "$@"
