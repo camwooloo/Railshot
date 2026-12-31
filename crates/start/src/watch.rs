@@ -48,7 +48,14 @@ impl Watcher {
             while let Some(tests) = tests.upgrade() {
                 look(&tests, looking.load(Relaxed), &ctx);
                 drop(tests);
-                std::thread::sleep(Duration::from_millis(if looking.load(Relaxed) { 700 } else { 2000 }));
+                // Someone who opens the page gets a picture at once.
+                let was = looking.load(Relaxed);
+                for _ in 0..if was { 7 } else { 20 } {
+                    std::thread::sleep(Duration::from_millis(100));
+                    if looking.load(Relaxed) != was {
+                        break;
+                    }
+                }
             }
         });
         own

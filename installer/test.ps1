@@ -70,6 +70,12 @@ Say '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"start_engin
 $answer = $mcp.StandardOutput.ReadLine(); Write-Host $answer.Substring(0, [Math]::Min(400, $answer.Length))
 Check "an engine starts in the new project" ($answer -match "red-moor|Red moor" -and $answer -notmatch '"isError":true')
 
+foreach ($l in @(), @("--dark")) {
+    $file = "$Pictures\watch$($l -join '').png"
+    Start-Process "$app\railshot-start.exe" (@("--picture", "home:watch", "--out", "`"$file`"", "--seconds", "25", "--scale", "2") + $l) -Wait
+    Check "a picture of watching it$l" (Test-Path $file)
+}
+
 Write-Host "--- an update, while Claude still uses the old one"
 $env:RAILSHOT_UPDATE_FOLDER = (Resolve-Path $New).Path
 $window = Start-Process "$app\railshot-start.exe" -PassThru

@@ -8,6 +8,8 @@
 A game engine in Rust for all kinds of games, with its own renderer and visual editor. It runs on Windows.
 **Very high frame rates come first.** AI tools can work in the editor too, over [MCP](https://modelcontextprotocol.io).
 
+**[Download Railshot for Windows](https://github.com/camwooloo/Railshot/releases/latest)**
+
 ![An anime wanderer with silver hair, a red scarf and thorned armour in a field of red grass, below dark cliffs and glowing vents](docs/anime/red-moor.jpg)
 
 ## Everything built in
@@ -244,7 +246,25 @@ see section 9.5 of the DLSS Programming Guide in the SDK.
 
 ## Get started
 
-You need Windows 10 or 11, a graphics card with Vulkan or DirectX 12, and [Rust](https://rustup.rs).
+You need Windows 10 or 11 and a graphics card with Vulkan or DirectX 12.
+
+1. Download `Railshot-Setup` from the [latest release](https://github.com/camwooloo/Railshot/releases/latest) and open it. It installs for
+   you alone, so Windows doesn't ask for an administrator. The installer isn't signed yet, so Windows may warn about an unknown
+   publisher: choose More info, then Run anyway.
+2. Press **Connect to Claude** at the top right. This adds Railshot to Claude Code and to the Claude app, whichever you have.
+3. Pick a kind of game, a theme and a feeling, and copy the sentence for Claude. Or start one of the ready-made games.
+
+![The start window of Railshot, with a sentence to ask Claude for and pictures of games to begin with](docs/start/start-light.jpg)
+
+<img src="docs/start/start-dark.jpg" width="100%" alt="The start window in its dark theme">
+
+Your games are in `Railshot\My game` in your user folder, with all examples. Updates and uninstalling never touch them.
+Railshot looks for new versions here on GitHub, downloads them in the background, and puts them in the next time you open it.
+You can turn that off in the settings.
+
+### Or build it yourself
+
+You need [Rust](https://rustup.rs) as well.
 
 ```powershell
 git clone https://github.com/camwooloo/Railshot
@@ -267,7 +287,7 @@ cargo build --release
 
 ## Use it with an AI tool
 
-The project has an `.mcp.json`, so [Claude Code](https://claude.com/claude-code) finds the server when you
+With the installed program, press **Connect to Claude** and start a new chat. If you built Railshot yourself, the project has an `.mcp.json`, so [Claude Code](https://claude.com/claude-code) finds the server when you
 open this folder. Approve the `railshot` server, then ask for something like "make a small platformer in a snowy village,
 and show me", or "make this look like a cosy autumn evening". For other MCP programs, use `target\release\railshot-mcp.exe` as a stdio server.
 
@@ -307,7 +327,7 @@ multiplayer of its own yet.
 
 ## Where things are
 
-`crates/engine` is the engine and editor, and `crates/mcp` is the MCP server. `scenes`, `scripts`, `models`, `materials` and
+`crates/engine` is the engine and editor, `crates/mcp` is the MCP server, and `crates/start` is the start window. `installer` makes the setup program. `scenes`, `scripts`, `models`, `materials` and
 `sounds` hold the examples, and your own.
 [PLAN.md](PLAN.md) has the design choices and what comes next.
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to help.

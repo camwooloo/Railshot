@@ -22,6 +22,13 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
 - If `cargo` is missing or a build can't find a library file, a CI runner on the same computer may have cleared
   the shared `~/.cargo` folder with `rust-cache`. Give the runner a `CARGO_HOME` of its own.
 
+## Releases
+
+Raise `version` in `Cargo.toml`, write `installer/notes/vX.Y.Z.md`, merge, and push the tag `vX.Y.Z`. `.github/workflows/release.yml` builds the
+installer, tries installing, connecting, updating and removing it, and only then publishes it. Installed copies read `update.json` of the
+latest release, so never publish a release by hand without that file. The first program an update runs is the old one: keep the names in `update.json` as they are.
+To see the start window without opening it: `railshot-start --picture home:start --out a.png [--dark]`, also `home:watch`, `setup:install` and others in `main.rs`.
+
 ## Where things are
 
 | Place | What it does |
@@ -56,6 +63,8 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
 | `runs.rs`, `pc.rs` | How several engines share the PC: the list of all, turns to draw and to measure, and giving way when the person needs it |
 | `remote.rs` | The local control link that the MCP server uses |
 | `crates/mcp` | The MCP server |
+| `crates/start` | What people open: the start window (`home.rs`), connecting Claude (`claude.rs`), watching AI tools (`watch.rs`), updates (`update.rs`), and the window of the installer (`setup.rs`). It also builds on Linux |
+| `installer/` | The NSIS script behind that window, `build.ps1`, and `test.ps1`, which tries it all on GitHub's Windows |
 | `scenes/`, `scripts/`, `models/`, `materials/`, `sounds/`, `reports/` | Levels, game scripts, imported models, materials and sounds, benchmark reports |
 
 ## Working in the engine over MCP
