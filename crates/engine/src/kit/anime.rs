@@ -462,9 +462,9 @@ fn head_at(a: f32, h: f32) -> Vec3 {
         let (x, y) = (p.x.abs(), h * HEAD);
         let hill = |at: Vec2, wide: f32, high: f32| (-((x - at.x) / wide).powi(2) - ((y - at.y) / high).powi(2)).exp();
         // The nose: a slim bridge, a small tip that points up a little, and its wings.
-        let long = curve(&[(0.0560, 0.0), (0.0600, 0.38), (0.0650, 1.0), (0.0690, 0.94), (0.0780, 0.66), (0.0880, 0.40), (0.0980, 0.22), (0.1100, 0.10), (0.1250, 0.0)], y);
+        let long = curve(&[(0.0530, 0.0), (0.0590, 0.42), (0.0650, 0.88), (0.0700, 0.96), (0.0790, 0.72), (0.0880, 0.40), (0.0980, 0.22), (0.1100, 0.10), (0.1250, 0.0)], y);
         let wide = curve(&[(0.060, 0.0066), (0.068, 0.0060), (0.080, 0.0048), (0.100, 0.0062), (0.120, 0.010)], y);
-        p.z += 0.0165 * long * (-(x / wide).powi(2)).exp() + 0.0026 * hill(vec2(0.0072, 0.0615), 0.0036, 0.0036);
+        p.z += 0.0112 * long * (-(x / wide).powi(2)).exp() + 0.0026 * hill(vec2(0.0072, 0.0615), 0.0036, 0.0036);
         // Eyes lie in hollows below the brow, above full cheeks.
         p.z += 0.0024 * hill(vec2(0.028, 0.1200), 0.026, 0.0080) - 0.0052 * hill(vec2(0.034, 0.0985), 0.021, 0.0135) + 0.0026 * hill(vec2(0.043, 0.0740), 0.020, 0.0150);
         // Lips with a line between them, and the dip above the chin.
