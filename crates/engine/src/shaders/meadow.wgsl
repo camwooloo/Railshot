@@ -70,6 +70,12 @@ fn nowhere() -> B { return B(vec4(2.0, 2.0, 2.0, 1.0), vec3(0.0), vec3(0.0)); }
     if (any(t < vec2(1)) || any(t >= vec2<i32>(wide_map) - 2)) { return nowhere(); }
     let ground = textureLoad(ground_color, t, 0);
     if (ground.w < 0.5) { return nowhere(); }
+    // Where earth shows only single, low blades are left.
+    var thick = 1.0;
+    if (frame.fire.w > 0.0) {
+        thick = grass_cover(xz);
+        if (r.z * 0.96 + 0.02 > thick) { return nowhere(); }
+    }
     // The height between the dots of the map, so that slopes have no steps.
     let here = ground_at(t);
     let h1 = ground_at(t + vec2(1, 0)); let h2 = ground_at(t + vec2(0, 1));
@@ -91,7 +97,7 @@ fn nowhere() -> B { return B(vec4(2.0, 2.0, 2.0, 1.0), vec3(0.0), vec3(0.0)); }
     // Blades stand in tufts that share a height and a way to lean.
     let tuft = noise2(xz * 1.9 + 40.0);
     let field = noise2(xz * 0.13) * 0.6 + noise2(xz * 0.41 + 17.0) * 0.4;
-    var high = meadow.look.x * (0.45 + 0.55 * r.z) * (0.55 + 0.9 * tuft) * (0.70 + 0.6 * field) * grown;
+    var high = meadow.look.x * (0.45 + 0.55 * r.z) * (0.55 + 0.9 * tuft) * (0.70 + 0.6 * field) * grown * (0.70 + 0.30 * thick);
     let a = 6.2832 * (noise2(xz * 1.1 + 90.0) * 1.7 + r.w * 0.45);
     let lean = vec2(cos(a), sin(a));
     var bend = lean * (0.30 + 0.45 * r.w);

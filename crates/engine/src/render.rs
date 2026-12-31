@@ -2565,7 +2565,7 @@ impl Renderer {
         let tip = if e.grass > 0.0 { e.grass_tip.linear() } else { Vec3::NEG_ONE };
         d.figures = [e.figure_light, tip.x, tip.y, tip.z];
         let turn = e.fire_turn.to_radians();
-        d.fire = [-turn.sin(), -turn.cos(), e.fire, 0.0];
+        d.fire = [-turn.sin(), -turn.cos(), e.fire, e.grass_patches];
         d.weather = [e.wetness, e.rain, if e.snow > 0.0 { e.snow } else if e.petals > 0.0 { -e.petals } else if e.embers > 0.0 { -10.0 - e.embers } else { 0.0 }, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
         let closed = self.closed();
         // Stains and moss cost a few percent, so low quality goes without them.

@@ -16,6 +16,7 @@ pub const BLOCKS: &[Block] = &[
     Block { name: "dry-grass", theme: "ruins", about: "Patch of tall dry grass with seed heads that leans in the wind, 1.8 m wide and 0.8 m high. Variants are straw, pale, rust red and mixed. Scatter many", make: grass },
     Block { name: "gold-tree", theme: "ruins", about: "Old tree with many thin boughs and single small leaves, 8 m. Variants are gold, orange, deep red and nearly bare", make: tree },
     Block { name: "rock-mesa", theme: "ruins", about: "Huge weathered rock with layers, ledges and gullies, 60 m wide and 30 m high, for the background. Make it larger with scale", make: mesa },
+    Block { name: "old-wreckage", theme: "ruins", about: "What people left behind along a wall, 2.4 m wide. Variant 1 is a broken cart with torn cloth over it, 2 leaning planks with a split barrel and a crate, 3 clay pots, some in pieces, with sacks", make: wreckage },
     Block { name: "loose-slab", theme: "ruins", about: "One broken floor slab that lies tilted among straw and splinters, 1.5 m", make: loose_slab },
     Block { name: "far-castle", theme: "ruins", about: "Great ruined castle of tall towers with pointed roofs, 60 m wide and 62 m high, for the background. Make it larger with scale", make: castle },
     Block { name: "ember", theme: "pickups", about: "Splinter of glowing amber with small ones that float around it. Use the script coin", make: ember },
@@ -604,6 +605,128 @@ fn castle(m: &mut Maker) {
     }
 }
 
+/// A wheel in the plane of x and y, with some spokes gone.
+fn wheel(m: &mut Maker, r: f32, lost: usize) {
+    m.paint(Walnut, 0x5c4636);
+    let round: Vec<(Vec3, f32)> = (0..=22).map(|i| { let a = i as f32 / 22.0 * TAU; (vec3(a.cos() * r, a.sin() * r, 0.0), 0.040) }).collect();
+    m.tube(&round, 6);
+    m.turned(Vec3::NEG_Z * 0.08, Quat::from_rotation_x(PI / 2.0), |m| m.lathe(&[(0.0, 0.0), (0.075, 0.0), (0.085, 0.08), (0.075, 0.16), (0.0, 0.16)], 10));
+    for (i, a) in ring(9) {
+        if i < lost { continue; }
+        m.vary(0.10);
+        m.bar(Vec3::ZERO, vec3(a.cos() * r, a.sin() * r, 0.0), 0.017, 5);
+    }
+}
+/// An old board from one point to another, greyed and split at its ends.
+fn board(m: &mut Maker, a: Vec3, b: Vec3, wide: f32) {
+    let c = m.pick(&[0x6a5644, 0x584839, 0x7a6754, 0x4e4136]);
+    m.paint(Walnut, c);
+    m.vary(0.12);
+    m.beam(a, b, wide, 0.030);
+    if m.chance(0.5) {
+        let way = (b - a).normalize_or(Vec3::Y);
+        let far = m.r(0.08, 0.22);
+        m.beam(b - way * 0.02, b + way * far, wide * 0.35, 0.022);
+    }
+}
+fn wreckage(m: &mut Maker) {
+    match (m.variant - 1) % 3 {
+        0 => {
+            m.turned(vec3(-0.72, 0.36, 0.42), Quat::from_rotation_y(0.25) * Quat::from_rotation_x(-0.22), |m| wheel(m, 0.46, 2));
+            m.turned(vec3(0.95, 0.09, 0.72), Quat::from_rotation_y(0.7) * Quat::from_rotation_x(-1.40), |m| wheel(m, 0.46, 4));
+            // The bed has broken down on one side.
+            m.turned(vec3(0.0, 0.42, -0.05), Quat::from_rotation_z(-0.24) * Quat::from_rotation_y(0.10), |m| {
+                for i in 0..6 {
+                    let z = i as f32 * 0.17 - 0.42;
+                    let (from, to) = (m.r(-0.98, -0.86), m.r(0.70, 1.02));
+                    board(m, vec3(from, 0.0, z), vec3(to, 0.0, z), 0.155);
+                }
+                for z in [-0.52, 0.52] {
+                    board(m, vec3(-0.95, 0.20, z), vec3(0.72, 0.18, z), 0.20);
+                    for x in [-0.8, 0.0, 0.6] { board(m, vec3(x, -0.06, z), vec3(x, 0.34, z), 0.06); }
+                }
+            });
+            let shaft = vec3(-1.45, 0.12, 0.30);
+            board(m, vec3(-0.6, 0.42, 0.25), shaft, 0.08);
+            // Cloth that has sunk over it.
+            let sheet = m.sheet(cloth(4));
+            let s = m.r(0.0, 9.0);
+            let (nu, nv) = (20, 22);
+            let p = |i: usize, j: usize| {
+                let (u, t) = (i as f32 / nu as f32, j as f32 / nv as f32);
+                let fold = (u * 17.0 + t * 3.0 + s).sin() * 0.040 + (u * 6.0 + t * 7.0 + s).sin() * 0.050;
+                // Over the edge it hangs straight down.
+                let over = smooth(0.42, 0.62, t);
+                // Between the side boards it sags down to the bed.
+                let flat = (t / 0.5).min(1.0);
+                let sag = (flat * PI).sin().max(0.0) * 0.26 * (0.7 + 0.3 * (u * 7.0 + s).sin());
+                vec3(-0.60 + 1.05 * u + fold * 0.5 + 0.10 * t, 0.86 - 0.26 * u - sag + fold * 0.7 * (1.0 - over) - over * 1.05 * (t - 0.42), -0.60 + 1.20 * flat + fold * over + 0.07 * over)
+            };
+            let n = |i: usize, j: usize| (p((i + 1).min(nu), j) - p(i.max(1) - 1, j)).cross(p(i, j.max(1) - 1) - p(i, (j + 1).min(nv))).normalize_or(Vec3::Y);
+            for j in 0..nv {
+                for i in 0..nu {
+                    let k = [(i, j + 1), (i + 1, j + 1), (i + 1, j), (i, j)];
+                    let uv = |i: usize, j: usize| vec2(0.05 + 0.24 * i as f32 / nu as f32, 0.12 + 0.86 * j as f32 / nv as f32);
+                    m.card(sheet, k.map(|(i, j)| p(i, j)), k.map(|(i, j)| n(i, j)), uv(i, j), uv(i + 1, j + 1));
+                }
+            }
+        }
+        1 => {
+            for i in 0..7 {
+                let x = i as f32 * 0.21 - 0.95 + m.r(-0.06, 0.06);
+                let (high, out) = (m.r(1.1, 2.1), m.r(0.45, 0.85));
+                let side = m.r(-0.35, 0.35);
+                let wide = m.r(0.11, 0.17);
+                board(m, vec3(x, -0.05, out), vec3(x + side, high, -0.10), wide);
+            }
+            for _ in 0..5 {
+                let (a, r) = (m.r(-0.7, 0.7), m.r(0.5, 1.0));
+                let at = vec3(m.r(-1.0, 1.0), 0.03, 0.9);
+                board(m, at, at + vec3(a.cos() * r, 0.03, a.sin() * r * 0.5), 0.13);
+            }
+            // A barrel that has fallen apart: staves still in their hoop, others beside it.
+            m.turned(vec3(0.95, 0.02, 0.55), Quat::from_rotation_z(0.10), |m| {
+                for (i, a) in ring(12) {
+                    if i % 5 == 3 { continue; }
+                    let (out, high) = (polar(1.0, a), m.r(0.52, 0.86));
+                    m.paint(Walnut, 0x5e4a38);
+                    m.vary(0.12);
+                    m.tube(&[(out * 0.26, 0.050), (out * 0.31 + Vec3::Y * high * 0.5, 0.058), (out * 0.28 + Vec3::Y * high, 0.048)], 5);
+                }
+                m.paint(Iron, 0x4a3c34);
+                for y in [0.12, 0.50] {
+                    let hoop: Vec<(Vec3, f32)> = (0..=16).map(|i| (polar(0.345, i as f32 / 16.0 * TAU) + Vec3::Y * y, 0.014)).collect();
+                    m.tube(&hoop, 5);
+                }
+            });
+        }
+        _ => {
+            for (i, (x, z, k, whole)) in [(-0.75f32, 0.05f32, 1.0f32, true), (-0.25, 0.30, 0.72, true), (0.28, -0.02, 1.15, false), (0.72, 0.36, 0.60, true), (0.05, 0.78, 0.50, false)].into_iter().enumerate() {
+                let c = m.pick(&[0x9a5c40, 0x84503a, 0xa8765a, 0x7a6250]);
+                m.paint(Plaster, c);
+                let turn = if whole { Quat::from_rotation_z(m.r(-0.07, 0.07)) } else { Quat::from_rotation_y(i as f32) * Quat::from_rotation_z(1.25) };
+                let y = if whole { 0.0 } else { 0.20 * k };
+                m.turned(vec3(x, y, z), turn, |m| m.lathe(&[(0.0, 0.0), (0.13 * k, 0.0), (0.24 * k, 0.16 * k), (0.27 * k, 0.32 * k), (0.21 * k, 0.48 * k), (0.11 * k, 0.56 * k), (0.10 * k, 0.62 * k), (0.15 * k, 0.67 * k), (0.12 * k, 0.67 * k), (0.07 * k, 0.60 * k), (0.0, 0.52 * k)], 18));
+            }
+            for i in 0..16 {
+                // Shards.
+                m.paint(Plaster, 0x8e553c);
+                m.vary(0.12);
+                let at = vec3(m.r(-0.3, 0.9), 0.012, m.r(0.5, 1.15));
+                let (a, r) = (i as f32 * 2.1, m.r(0.04, 0.10));
+                let p = |k: f32, s: f32| at + vec3((a + k).cos() * r * s, 0.012 * s, (a + k).sin() * r * s);
+                m.face(&[p(0.0, 1.0), p(4.3, 0.8), p(2.1, 1.1)]);
+            }
+            for (x, z, s) in [(1.05, 0.0, 0.34), (-1.12, 0.35, 0.30), (-1.02, -0.12, 0.26)] {
+                m.paint(Plaster, 0x8a7658);
+                m.vary(0.08);
+                m.lump(vec3(x, s * 0.62, z), vec3(s, s * 0.78, s * 0.8), 2, 0.16, false);
+                m.lump(vec3(x + 0.02, s * 1.42, z), vec3(s * 0.22, s * 0.24, s * 0.22), 1, 0.2, false);
+            }
+        }
+    }
+}
+
 fn heap(m: &mut Maker) {
     m.stone_like(Some(weathered()));
     for i in 0..30 {
@@ -847,7 +970,7 @@ fn ember(m: &mut Maker) {
 
 fn cloth(kind: u32) -> Surface {
     once(format!("banner {kind}"), || {
-        let (base, sign) = [(0x7c1c22, 0xd8a850), (0xc9bba4, 0x7c1c22), (0x2c3c60, 0xc8ccd8), (0x24202a, 0xb0463a)][kind as usize % 4];
+        let (base, sign) = [(0x7c1c22, 0xd8a850), (0xc9bba4, 0x7c1c22), (0x2c3c60, 0xc8ccd8), (0x24202a, 0xb0463a), (0x4e2220, 0x4a2422)][kind as usize % 5];
         let (base, sign) = (hex(base), hex(sign));
         let mut a = Canvas::new(1024, base);
         a.change(Vec2::ZERO, Vec2::ONE, |p, o| {

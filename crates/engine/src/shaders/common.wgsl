@@ -31,7 +31,7 @@ struct Frame {
     near_size: vec4<f32>,    // of one cell
     drawn: vec4<f32>,        // rgb: daylight on drawn models, w: how much the sun, shadows and lamps shape them
     figures: vec4<f32>,      // x: how evenly figures are lit, whatever the place, yzw: colour of the tips of the grass, or below 0 where none grows
-    fire: vec4<f32>,         // xy: where a fire glows behind the horizon, z: how strongly
+    fire: vec4<f32>,         // xy: where a fire glows behind the horizon, z: how strongly, w: how much bare earth shows between the grass
     shadow_proj: array<mat4x4<f32>, 16>,
     shadow_info: array<vec4<f32>, 16>, // x: near, y: far (0 for the sun), z: width in metres at 1 m, or of the whole map, w: unused
     lights: array<Light, 32>,
@@ -80,6 +80,12 @@ fn noise2(p: vec2<f32>) -> f32 {
     let f = fract(p);
     let u = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash2(p), hash2(p + vec2(1.0, 0.0)), u.x), mix(hash2(p + vec2(0.0, 1.0)), hash2(p + vec2(1.0, 1.0)), u.x), u.y);
+}
+/// How thick the grass stands at a place, from 0 for bare earth to 1.
+fn grass_cover(at: vec2<f32>) -> f32 {
+    let n = noise2(at * 0.21 + 60.0) * 0.52 + noise2(at * 0.63 + 11.0) * 0.32 + noise2(at * 2.1 + 5.0) * 0.16;
+    let bare = frame.fire.w * 0.72 + 0.10;
+    return smoothstep(bare - 0.10, bare + 0.12, n);
 }
 fn cloud_noise(p0: vec2<f32>) -> f32 {
     var p = p0; var sum = 0.0; var amp = 0.5;

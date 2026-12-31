@@ -736,6 +736,13 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
     }
     // Where single blades of grass can't be made out any more, the ground takes on their colour.
     if (GRASS_GROWS && !PICTURES && mat_id == 15u) {
+        if (frame.fire.w > 0.0) {
+            // Trodden earth: paler, redder and with small stones in it.
+            let bare = 1.0 - grass_cover(v.world.xz);
+            let grit = noise2(v.world.xz * 23.0) * 0.6 + noise2(v.world.xz * 61.0) * 0.4;
+            let grey = dot(albedo, vec3(0.3, 0.6, 0.1));
+            albedo = mix(albedo, mix(vec3(grey), albedo, 0.52) * vec3(1.08, 0.92, 0.88) * (0.72 + 0.55 * grit), bare * 0.9);
+        }
         albedo = mix(albedo, frame.figures.yzw * (0.55 + 0.45 * b.w), 0.45 * smoothstep(8.0, 46.0, distance(eye.cam.xyz, v.world)));
     }
     let leaf = !PICTURES && (v.color >> 28u) == 9u;
