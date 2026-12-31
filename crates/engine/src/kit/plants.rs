@@ -26,7 +26,7 @@ pub fn mix(a: Vec3, b: Vec3, t: f32) -> Vec3 {
 }
 
 /// Chance on a grid of `nx` by `ny` that closes at the edges of the picture.
-fn tiled(p: Vec2, nx: i32, ny: i32, seed: i32) -> f32 {
+pub fn tiled(p: Vec2, nx: i32, ny: i32, seed: i32) -> f32 {
     let q = p * vec2(nx as f32, ny as f32);
     let (i, f) = (q.floor(), q - q.floor());
     let f = f * f * (Vec2::splat(3.0) - f * 2.0);

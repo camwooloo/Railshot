@@ -572,7 +572,7 @@ fn shrine(b: &mut Build) {
 
 fn ruins(b: &mut Build) {
     b.scene("Ember ruins", [0.0, 0.1, 14.0], 0.0, json!({ "kind": "third_person", "height": 1.78, "walk_speed": 2.7, "run_speed": 6.2, "camera_distance": 3.8 }));
-    b.op(json!({ "op": "environment", "environment": { "sun_turn": 128.0, "sun_height": 27.0, "grass": 0.8, "grass_height": 0.46, "grass_tip": "#f0cfa4", "wetness": 0.46 } }));
+    b.op(json!({ "op": "environment", "environment": { "sun_turn": 128.0, "sun_height": 27.0, "grass": 0.8, "grass_height": 0.46, "grass_tip": "#f0cfa4", "wetness": 0.33 } }));
     b.op(json!({ "op": "place", "block": "anime-heroine", "variant": 1, "at": [0.0, 0.0, 9.6], "yaw": 14.0, "object": { "name": "Wanderer", "solid": false } }));
     b.op(json!({ "op": "scene", "player": { "body": 1 } }));
     b.op(json!({ "op": "add", "object": { "name": "Earth", "shape": "box", "material": "grass", "tint": "#b98d5c", "size": [620, 1, 620], "position": [0, -0.56, 0], "locked": true } }));

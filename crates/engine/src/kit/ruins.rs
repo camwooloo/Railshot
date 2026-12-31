@@ -1,7 +1,7 @@
 //! Old battlefields for dark fantasy: broken walls, towers and gates of single stones, worn slabs, dry grass, autumn trees and layered cliffs.
 
 use super::brush::{Canvas, cloud, hex, luck, smooth};
-use super::plants::{bark, leaf_surface, mix, once};
+use super::plants::{bark, leaf_surface, mix, once, tiled};
 use super::*;
 use crate::surface::{Info, Toon};
 use Material::*;
@@ -52,12 +52,61 @@ fn hewn(m: &mut Maker, c: Vec3, size: Vec3, chip: f32, cells: usize) {
                 for j in 0..cells {
                     let k = |x: usize, y: usize| point(axes[a] * s + u * step(x) * s + v * step(y));
                     let q = [k(i, j), k(i + 1, j), k(i + 1, j + 1), k(i, j + 1)];
-                    m.tri([q[0], q[1], q[2]], [Vec3::ZERO; 3]);
-                    m.tri([q[0], q[2], q[3]], [Vec3::ZERO; 3]);
+                    m.quad(q, [Vec3::ZERO; 4]);
                 }
             }
         }
     }
+}
+
+/// Hewn stone that has stood in the weather for ages: broad changes of tone, marks of the chisel, pits, cracks, lichen and dark runs of water.
+pub fn hewn_stone(name: &str, dark: u32, light: u32, warm: u32) -> Surface {
+    once(format!("masonry {name}"), || {
+        let (dark, light, warm) = (hex(dark), hex(light), hex(warm));
+        let ridge = |p: Vec2, nx, ny, s| 1.0 - (tiled(p, nx, ny, s) * 2.0 - 1.0).abs();
+        let bent = |p: Vec2| p + vec2(tiled(p, 6, 6, 51) - 0.5, tiled(p, 6, 6, 52) - 0.5) * 0.09;
+        let crack = |p: Vec2| { let q = bent(p); smooth(0.975, 0.998, ridge(q, 7, 6, 53)) * smooth(0.45, 0.60, tiled(p, 5, 5, 54)) + 0.6 * smooth(0.965, 0.995, ridge(q, 19, 17, 55)) * smooth(0.55, 0.68, tiled(p, 9, 9, 56)) };
+        let pit = |p: Vec2| smooth(0.70, 0.86, tiled(p, 150, 150, 57) * 0.7 + tiled(p, 44, 44, 58) * 0.3) + 0.35 * smooth(0.80, 0.92, tiled(p, 64, 59, 59));
+        let chisel = |p: Vec2| tiled(vec2(p.x + p.y, p.y - p.x), 34, 150, 60);
+        let high = |p: Vec2| 0.42 * tiled(p, 17, 15, 61) + 0.26 * tiled(p, 41, 44, 62) + 0.12 * tiled(p, 120, 118, 63) + 0.10 * chisel(p) + 0.05 * tiled(p, 420, 420, 64) - 0.26 * pit(p) - 0.50 * crack(p);
+        let size = 2048;
+        let mut heights = Canvas::new(size, Vec3::ZERO);
+        heights.change(Vec2::ZERO, Vec2::ONE, |p, o| o[0] = high(p));
+        let n = heights.size() as i32;
+        let at = |x: i32, y: i32| heights.at(x.rem_euclid(n) as usize, y.rem_euclid(n) as usize)[0];
+        let dot = |p: Vec2| ((p.x * n as f32) as i32, (p.y * n as f32) as i32);
+        let mut c = Canvas::new(size, light);
+        c.all(|p| {
+            let (x, y) = dot(p);
+            let h = at(x, y);
+            // How much higher than its surroundings: edges of chips are pale, hollows hold dirt.
+            let around = (at(x + 9, y) + at(x - 9, y) + at(x, y + 9) + at(x, y - 9)) * 0.25;
+            let raised = ((h - around) * 7.0).clamp(-1.0, 1.0);
+            let tone = tiled(p, 4, 4, 65) * 0.62 + tiled(p, 11, 10, 66) * 0.38;
+            let mut o = mix(dark, light, smooth(0.16, 0.86, tone * 0.72 + h * 0.42 + raised * 0.26));
+            o = mix(o, warm * (0.7 + 0.5 * tone), smooth(0.50, 0.78, tiled(p, 5, 6, 67)) * 0.26);
+            o *= 0.93 + 0.14 * tiled(p, 500, 500, 68);
+            let run = smooth(0.58, 0.82, tiled(p, 27, 3, 69) * 0.75 + tiled(p, 70, 8, 70) * 0.25);
+            o *= 1.0 - 0.24 * run;
+            let grown = tiled(p, 10, 11, 71) * 0.55 + tiled(p, 60, 60, 72) * 0.45;
+            o = mix(o, vec3(0.62, 0.62, 0.50) * (0.8 + 0.35 * tiled(p, 210, 210, 73)), smooth(0.66, 0.74, grown) * 0.45);
+            let moss = tiled(p, 8, 9, 74) * 0.6 + tiled(p, 75, 75, 75) * 0.4;
+            o = mix(o, vec3(0.30, 0.31, 0.14) * (0.7 + 0.6 * tiled(p, 300, 300, 76)), smooth(0.70, 0.79, moss) * 0.55);
+            o *= 1.0 - 0.20 * pit(p).min(1.0);
+            (o * (1.0 - 0.72 * crack(p).min(1.0)), 1.0)
+        });
+        let mut f = Canvas::new(size, vec3(0.5, 0.5, 0.9));
+        f.change(Vec2::ZERO, Vec2::ONE, |p, o| {
+            let (x, y) = dot(p);
+            let slope = vec2(at(x - 1, y) - at(x + 1, y), at(x, y - 1) - at(x, y + 1)) * 5.5 + vec2(at(x - 5, y) - at(x + 5, y), at(x, y - 5) - at(x, y + 5)) * 0.9;
+            let n = vec3(slope.x, -slope.y, 1.0).normalize();
+            *o = [0.5 + 0.5 * n.x, 0.5 + 0.5 * n.y, 0.92 - 0.10 * smooth(0.45, 0.8, at(x, y)), 1.0 - 0.55 * (crack(p) + 0.7 * pit(p)).min(1.0)];
+        });
+        Surface { info: Info { about: "Hewn stone".into(), tile: 1.0, normal_strength: 1.0, ..Default::default() }, color: Some(c.picture()), fine: Some(f.picture()), extra: None }
+    })
+}
+fn weathered() -> Surface {
+    hewn_stone("weathered", 0x68645f, 0xb6b0a6, 0xa89072)
 }
 fn stone_paint(m: &mut Maker) {
     let c = m.pick(&STONES);
@@ -185,6 +234,7 @@ fn wall(m: &mut Maker) {
             m.cube(vec3(x, h * 0.5 - 0.1, 0.0), vec3(0.5, h + 0.2, 0.66));
         }
     }
+    m.stone_like(Some(weathered()));
     let mut y = -0.12;
     let mut row = 0;
     while y < 5.2 {
@@ -233,6 +283,7 @@ fn wall(m: &mut Maker) {
 }
 
 fn arch(m: &mut Maker) {
+    m.stone_like(Some(weathered()));
     let (half, spring) = (1.75, 3.0);
     for s in [-1.0, 1.0f32] {
         // Piers.
@@ -312,6 +363,7 @@ fn tower(m: &mut Maker) {
     let top = move |a: f32| high + noise(vec3(a.cos() * 1.4, s, a.sin() * 1.4)) * 4.0 - 3.4 * (0.5 + 0.5 * (a - breach).cos()).powi(3);
     m.paint(Stone, 0x47434a);
     m.lathe(&[(0.0, -0.4), (3.05, -0.4), (2.85, high - 3.2), (0.0, high - 3.4)], 20);
+    m.stone_like(Some(weathered()));
     let mut y = -0.3;
     let mut row = 0;
     while y < high + 4.0 {
@@ -368,6 +420,7 @@ fn tower(m: &mut Maker) {
 }
 
 fn column(m: &mut Maker) {
+    m.stone_like(Some(weathered()));
     let kind = (m.variant - 1) % 4;
     // Drums on top of each other, a little out of line, with a jagged end where it broke.
     let shaft = |m: &mut Maker, high: f32, broken: bool| {
@@ -440,6 +493,7 @@ fn slabs(m: &mut Maker) {
     }
     m.paint(Stone, 0x55493f);
     m.cube(vec3(0.0, -0.16, 0.0), vec3(4.0, 0.16, 4.0));
+    m.stone_like(Some(weathered()));
     for (a, b) in done {
         let (mid, d) = ((a + b) * 0.5, b - a);
         let c = m.pick(&[0xa8a29c, 0x9a9590, 0xb2aba2, 0xa09a92]);
@@ -475,6 +529,7 @@ fn slabs(m: &mut Maker) {
 }
 
 fn loose_slab(m: &mut Maker) {
+    m.stone_like(Some(weathered()));
     for i in 0..1 + m.variant % 2 {
         let c = m.pick(&[0x928f94, 0x86848a, 0x9a969a]);
         m.paint(Stone, c);
@@ -550,6 +605,7 @@ fn castle(m: &mut Maker) {
 }
 
 fn heap(m: &mut Maker) {
+    m.stone_like(Some(weathered()));
     for i in 0..30 {
         let r = (i as f32 / 30.0).sqrt() * 1.5;
         let (y, size) = (0.62 * (1.0 - r / 1.5).powf(0.8), m.r(0.22, 0.62) * (1.15 - r * 0.35));
@@ -702,6 +758,21 @@ pub fn broadleaf(m: &mut Maker, c: &'static [u32], bark: Surface, high: f32, bro
             }
         }
     }
+    // The crown closes into round masses: more leaves over its outside, thickest at the top.
+    if leaves > 3 {
+        for (i, a) in ring(7) {
+            let up = if i % 3 == 0 { 3.1 } else { m.r(1.5, 2.5) };
+            let middle = fork + polar(broad * if i % 3 == 0 { 0.5 } else { m.r(1.5, 2.1) }, a + m.r(-0.3, 0.3)) + Vec3::Y * up;
+            let r = broad.max(0.7) * m.r(0.95, 1.25);
+            for k in 0..26 {
+                let y = 1.0 - 1.45 * (k as f32 + 0.5) / 26.0;
+                let (b, s) = (k as f32 * 2.4 + m.r(-0.3, 0.3), (1.0 - y * y).max(0.0).sqrt());
+                let d = vec3(b.cos() * s, y * 0.8, b.sin() * s);
+                let far = r * m.r(0.72, 1.0);
+                spray(m, sheet, middle + d * far, d, heart, 2, 0.66);
+            }
+        }
+    }
     // Something solid for the shadow from afar, and leaves on the ground.
     for _ in 0..leaves * 13 {
         let c = m.pick(&c[2..]);
@@ -744,8 +815,8 @@ fn mesa(m: &mut Maker) {
                 let mid = (t[0] + t[1] + t[2]) / 3.0;
                 let l = layer(mid.y);
                 let k = noise(mid * 0.4 + s) * 0.5 + l * 0.6;
-                let rock = mix(mix(hex(0x625a64), hex(0x8a7470), smooth(0.35, 0.62, k)), hex(0xa4928c), smooth(0.62, 0.85, k));
-                let c = mix(rock, hex(0xb0987c), smooth(0.66, 0.84, n.y + 0.2 * (noise(mid * 0.8 + s) - 0.5)));
+                let rock = mix(mix(hex(0x4c4a50), hex(0x74686a), smooth(0.35, 0.62, k)), hex(0x9a7468), smooth(0.62, 0.85, k));
+                let c = mix(rock, hex(0x86504a), smooth(0.66, 0.84, n.y + 0.2 * (noise(mid * 0.8 + s) - 0.5)) * smooth(0.25, 0.60, mid.y / high));
                 let c = c * 255.0;
                 m.paint(Stone, (c.x as u32) << 16 | (c.y as u32) << 8 | c.z as u32);
                 m.tri(t, [Vec3::ZERO; 3]);

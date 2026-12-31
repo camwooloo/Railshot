@@ -27,6 +27,8 @@ mod shrine;
 mod village;
 
 pub const PREFIX: &str = "kit/";
+/// Metres that one picture of masonry covers.
+const MASONRY: f32 = 2.2;
 /// Variants are numbered from 1. Any number works, but more than this many adds nothing.
 pub const MAX_VARIANT: u32 = 999;
 
@@ -93,7 +95,12 @@ impl Sheet {
     fn join(self, model: &mut Model) {
         let (start, from, number) = (model.mesh.vertices.len() as u32, model.mesh.indices.len() as u32, model.surfaces.len());
         for card in self.corners.chunks_exact(4) {
-            let along = ((card[1].0 - card[0].0) / model.size).normalize_or(Vec3::X);
+            // The direction in which the picture runs to the right, whichever way the card lies on it.
+            let (a, b) = (card[1].0 - card[0].0, card[2].0 - card[0].0);
+            let (p, q) = (card[1].2 - card[0].2, card[2].2 - card[0].2);
+            let turn = p.x * q.y - q.x * p.y;
+            let along = if turn.abs() > 1e-9 { (a * q.y - b * p.y) / turn } else { a };
+            let along = (along / model.size).normalize_or(Vec3::X);
             for (p, n, uv) in card {
                 model.mesh.vertices.push(Vertex {
                     pos: ((*p - model.centre) / model.size).to_array(),
@@ -125,11 +132,13 @@ pub struct Maker {
     /// For blocks that are made in another way than from solids.
     whole: Option<Model>,
     pub sheets: Vec<Sheet>,
+    /// The sheet that all stone gets instead of the plain material, how many stones there are so far, and where on it the last one lies.
+    masonry: Option<(usize, i32, Vec2)>,
 }
 
 impl Maker {
     fn new(seed: u32, variant: u32) -> Self {
-        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])), whole: None, sheets: vec![] }
+        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])), whole: None, sheets: vec![], masonry: None }
     }
 
     // Pictures
@@ -213,7 +222,32 @@ impl Maker {
 
     // Colour and place
 
+    /// From now on, whatever is painted as stone shows this surface. Every piece gets another part of it. `None` ends it.
+    pub fn stone_like(&mut self, surface: Option<Surface>) {
+        self.masonry = surface.map(|s| (self.sheet(s), 0, Vec2::ZERO));
+    }
+    /// Put a face onto the sheet of the masonry, laid on from the side it looks to. False when it is no such face.
+    fn laid(&mut self, p: [Vec3; 4], n: [Vec3; 4]) -> bool {
+        let Some((sheet, _, from)) = self.masonry.filter(|_| self.base.0 == Material::Stone && self.part & LEAF == 0) else { return false };
+        let flat = (p[1] - p[0]).cross(p[2] - p[0]).normalize_or((p[2] - p[0]).cross(p[3] - p[0]).normalize_or(Vec3::Y));
+        let a = flat.abs();
+        let (axis, right) = if a.y > a.x && a.y > a.z { (Vec3::Y * flat.y.signum(), Vec3::X) } else if a.x > a.z { (Vec3::X * flat.x.signum(), Vec3::NEG_Z * flat.x.signum()) } else { (Vec3::Z * flat.z.signum(), Vec3::X * flat.z.signum()) };
+        let down = -axis.cross(right);
+        let m = self.m;
+        let turn = glam::Mat3::from_mat4(m).inverse().transpose();
+        for i in 0..4 {
+            let normal = if n[i] == Vec3::ZERO { flat } else { n[i] };
+            let uv = vec2(p[i].dot(right), p[i].dot(down)) / MASONRY + from;
+            self.sheets[sheet].corners.push((m.transform_point3(p[i]), (turn * normal).normalize_or(Vec3::Y), uv));
+        }
+        true
+    }
+
     pub fn paint(&mut self, material: Material, color: u32) {
+        if let Some((_, count, from)) = &mut self.masonry {
+            *count += 1;
+            *from = vec2(brush::luck(*count * 2 + 91), brush::luck(*count * 2 + 4092));
+        }
         self.base = (material, Rgb::hex(color));
         self.part = part_code(material, Some(self.base.1));
         self.grain = Vec3::ZERO;
@@ -260,6 +294,9 @@ impl Maker {
     // Solids
 
     pub fn tri(&mut self, p: [Vec3; 3], n: [Vec3; 3]) {
+        if self.laid([p[0], p[1], p[2], p[2]], [n[0], n[1], n[2], n[2]]) {
+            return;
+        }
         let m = self.m;
         // Normals of flattened things turn the other way.
         let turn = glam::Mat3::from_mat4(m).inverse().transpose();
@@ -271,6 +308,9 @@ impl Maker {
         });
     }
     pub fn quad(&mut self, p: [Vec3; 4], n: [Vec3; 4]) {
+        if self.laid(p, n) {
+            return;
+        }
         self.tri([p[0], p[1], p[2]], [n[0], n[1], n[2]]);
         self.tri([p[0], p[2], p[3]], [n[0], n[2], n[3]]);
     }

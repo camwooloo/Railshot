@@ -320,10 +320,10 @@ pub fn built_in() -> Vec<Style> {
             shadow_tint: Rgb::hex(0xe4e6ff), highlight_tint: Rgb::hex(0xfff8ee), vignette: 0.12, ..drawn.clone()
         }),
         style("dark-anime", "Dark fantasy drawn by anime artists: ruins and rock with real detail and weight, low warm sun against cold violet shade, hazy distance and drifting embers. For figures with ink lines, such as anime-heroine", Environment {
-            texture_detail: 0.55, pattern: 0.0, weathering: 0.35, wetness: 0.30, light_bands: 0.0, reflections: 0.8, occlusion: 1.3, bounce: 1.1, rim_light: 0.15,
-            sky_strength: 0.85, sky_top: Rgb::hex(0x1e5abc), sky_horizon: Rgb::hex(0xb4bcdc), sky_ground: Rgb::hex(0x64524e), sun_strength: 5.4, sun_color: Rgb::hex(0xffe6c4), sun_height: 27.0, sun_softness: 0.5,
-            clouds: 0.34, haze: 2.1, saturation: 1.04, contrast: 1.16, exposure: 1.04, bloom: 0.13, halo: 0.08, sharpness: 0.4, embers: 0.7,
-            shadow_tint: Rgb::hex(0xe8ecfa), highlight_tint: Rgb::hex(0xfffaf4), vignette: 0.20, ..drawn.clone()
+            texture_detail: 0.85, pattern: 0.0, weathering: 0.35, wetness: 0.30, light_bands: 0.0, reflections: 0.8, occlusion: 1.3, bounce: 1.1, rim_light: 0.15,
+            sky_strength: 0.85, sky_top: Rgb::hex(0x0f46b2), sky_horizon: Rgb::hex(0x9cbce4), sky_ground: Rgb::hex(0x6a5a4c), sun_strength: 5.4, sun_color: Rgb::hex(0xffe6c4), sun_height: 27.0, sun_softness: 0.5,
+            clouds: 0.34, haze: 1.4, saturation: 1.04, contrast: 1.16, exposure: 1.04, bloom: 0.13, halo: 0.08, sharpness: 0.4, embers: 0.7,
+            shadow_tint: Rgb::hex(0xfaf2e6), highlight_tint: Rgb::hex(0xfffaf4), vignette: 0.20, ..drawn.clone()
         }),
         style("red-moor", "Dark fantasy under a dead sky, drawn by anime artists: a wide field of blood red grass, black thorns, and great shapes that fade into murky haze. For battlefields and bosses outdoors, with the blocks of the theme red-moor", Environment {
             texture_detail: 0.45, pattern: 0.0, weathering: 0.30, light_bands: 0.0, reflections: 0.6, occlusion: 1.3, bounce: 1.2, rim_light: 0.30,
