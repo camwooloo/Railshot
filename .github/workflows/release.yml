@@ -4,7 +4,6 @@ name: Release
 on:
   push:
     tags: ["v*"]
-    branches: [claude/start-window]
   pull_request:
     paths: ["installer/**", "crates/start/**", ".github/workflows/release.yml"]
   workflow_dispatch:
