@@ -824,7 +824,8 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
     // What lies below everything, so that no skin shows between the locks.
     d.net(HAIR, 36, 15, true, |i, j| {
         let turn = 180.0 + i as f32 / 36.0 * 360.0;
-        let front = smooth(0.35, 0.92, turn.to_radians().cos());
+        // It slopes up in front of the ears, so that it never ends in an edge on the cheek.
+        let front = smooth(-0.15, 0.85, turn.to_radians().cos());
         let low = -48.0 + 86.0 * front;
         let up = 90.0 - (90.0 - low) * (j as f32 / 15.0);
         Knot { at: scalp(turn, up, 0.003 - 0.006 * (j as f32 / 15.0).powi(4)), uv: vec2(i as f32 / 36.0 * 3.0, j as f32 / 15.0 * 0.55), who: vec![(bone, 1.0)] }
@@ -832,7 +833,7 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
     // Its inside, which shows beside the neck.
     d.net(HAIR, 32, 6, true, |i, j| {
         let turn = 180.0 - i as f32 / 32.0 * 360.0;
-        let front = smooth(0.35, 0.92, turn.to_radians().cos());
+        let front = smooth(-0.15, 0.85, turn.to_radians().cos());
         let up = 90.0 - (138.0 - 86.0 * front) * (j as f32 / 6.0);
         Knot { at: scalp(turn, up, -0.004 * (j as f32 / 6.0)), uv: vec2(i as f32 / 32.0 * 2.0, 0.05), who: vec![(bone, 1.0)] }
     }, |n, _| n);
@@ -2040,7 +2041,7 @@ fn stretch(d: &mut Doll, look: &Look) {
         for p in d.pieces[i].pos.iter_mut().filter(|p| p.y > CHIN - 0.004) {
             let up = p.y - CHIN;
             // A strong jaw is broad below the ears and square towards the chin. Cheeks sink a little with age.
-            p.x *= 1.0 + jaw * 0.17 * smooth(0.002, 0.030, up) * smooth(0.066, 0.034, up) - 0.05 * look.age * (-((up - 0.052) / 0.020).powi(2)).exp();
+            p.x *= 1.0 + jaw * 0.11 * smooth(0.008, 0.040, up) * smooth(0.066, 0.034, up) - 0.05 * look.age * (-((up - 0.052) / 0.020).powi(2)).exp();
             // Drawn faces are short below the eyes, with a small nose and mouth that sit high. The cheeks beside them stay full.
             if up < EYES_AT {
                 let q = ((EYES_AT - up) / EYES_AT).min(1.0);
