@@ -377,8 +377,6 @@ fn doorway(m: &mut Maker) {
     }
     if kind == 3 {
         for (y, a) in [(0.75, 0.10), (1.35, -0.16), (2.0, 0.05f32)] {
-            m.paint(Wood, 0x5c4630);
-            m.vary(0.12);
             board(m, vec3(-1.05, y - a, 0.34), vec3(1.05, y + a, 0.36), 0.19);
         }
     }
