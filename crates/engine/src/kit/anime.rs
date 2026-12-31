@@ -943,11 +943,13 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
     }
     // The fringe: a few large blades, parted to her right, that sweep over the brow.
     let from = d.pieces[HAIR].indices.len();
+    // How many degrees the lock beside each cheek sweeps in towards the chin.
+    const CHEEK: f32 = 46.0;
     let locks: [(f32, f32, f32, f32, f32); 20] = [
         // From and to (degrees), how long, how far its tip turns aside (degrees) and lifts. First those below, which close the gaps.
         (-40.0, -22.0, 0.196, 4.0, -0.004), (-22.0, -5.0, 0.182, 3.0, -0.004), (-5.0, 12.0, 0.184, -3.0, -0.004), (10.0, 30.0, 0.186, -4.0, -0.004),
-        (-112.0, -88.0, 0.310, 6.0, 0.016), (-88.0, -65.0, 0.288, 10.0, 0.012), (-65.0, -45.0, 0.250, 9.0, 0.010), (-45.0, -28.0, 0.200, 3.0, 0.008), (-28.0, -14.0, 0.184, 8.0, 0.008),
-        (-14.0, 4.0, 0.188, 8.0, 0.010), (4.0, 19.0, 0.180, -4.0, 0.008), (19.0, 40.0, 0.190, -4.0, 0.008), (40.0, 63.0, 0.246, -10.0, 0.010), (63.0, 88.0, 0.292, -10.0, 0.012), (88.0, 112.0, 0.310, -6.0, 0.016),
+        (-112.0, -88.0, 0.310, 6.0, 0.016), (-92.0, -65.0, 0.248, CHEEK, -0.008), (-65.0, -45.0, 0.250, 9.0, 0.010), (-45.0, -28.0, 0.200, 3.0, 0.008), (-28.0, -14.0, 0.184, 8.0, 0.008),
+        (-14.0, 4.0, 0.188, 8.0, 0.010), (4.0, 19.0, 0.180, -4.0, 0.008), (19.0, 40.0, 0.190, -4.0, 0.008), (40.0, 63.0, 0.246, -10.0, 0.010), (63.0, 92.0, 0.252, -CHEEK, -0.008), (88.0, 112.0, 0.310, -6.0, 0.016),
         // Fine strands that lie over them and cross their edges.
         (-34.0, -30.0, 0.206, 5.0, 0.012), (-17.0, -13.5, 0.190, 12.0, 0.012), (1.0, 4.0, 0.196, 8.0, 0.012), (17.0, 21.0, 0.190, -11.0, 0.012), (50.0, 55.0, 0.275, -14.0, 0.014),
     ];
@@ -958,7 +960,7 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
         // Below a crown the hair of the brow is swept back instead, see below.
         if combed && middle.abs() < 52.0 { continue; }
         let long = long + (look.fringe - 0.5) * 0.07;
-        let l = Strand { a0, a1, long, split: long * (0.60 + 0.10 * luck(s)), lift, curl, flick, rows: if i < 15 { 22 } else { 16 }, seed: s };
+        let l = Strand { a0, a1, long, split: long * if curl.abs() == CHEEK { 0.36 } else { 0.60 + 0.10 * luck(s) }, lift: if curl.abs() == CHEEK { 0.006 } else { lift }, curl, flick, rows: if i < 15 { 22 } else { 16 }, seed: s };
         let own = d.chain(&format!("HairFront{s}_"), bone, &[l.at(0.0, 0.62, true), l.at(0.0, 1.0, true)], [170.0, 9.0, 0.6, 0.7, 0.008])[0];
         strand(d, &l, 0.55, &|t, _| { let w = smooth(0.55, 1.0, t) * 0.8; vec![(own, w), (bone, 1.0 - w)] });
     }
