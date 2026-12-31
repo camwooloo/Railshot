@@ -9,6 +9,7 @@ use Material::*;
 pub const BLOCKS: &[Block] = &[
     Block { name: "ruin-wall", theme: "ruins", about: "Broken castle wall of single hewn stones with a jagged top, fallen stones and golden ivy, 6 m long, 1 m thick and up to 5 m high. Variant 2 has a window, 3 is only a low rest, 4 is tall at one end", make: wall },
     Block { name: "ruin-arch", theme: "ruins", about: "Broken gate with a pointed arch, carved ribs and columns, 6.4 m wide and 7 m high. One can walk through", make: arch },
+    Block { name: "ruin-doorway", theme: "ruins", about: "Piece of a broken wall with a doorway between carved pillars, 4.6 m wide and 4 to 5 m high. One can walk through. Variant 2 has a fallen lintel and a broken pillar, 3 a round arch, 4 old boards nailed across it", make: doorway },
     Block { name: "ruin-tower", theme: "ruins", about: "Round castle tower with a broken crown and a breach, 7.5 m wide and 15 to 20 m high", make: tower },
     Block { name: "ruin-column", theme: "ruins", about: "Fluted stone column on a carved foot. Variants 1 and 3 are broken off, 2 is whole with its capital, 4 lies on the ground in pieces", make: column },
     Block { name: "worn-slabs", theme: "ruins", about: "Floor of large, cracked and sunken slabs with straw in the joints, 4 by 4 m. Put them side by side", make: slabs },
@@ -265,6 +266,137 @@ pub fn ivy(m: &mut Maker, sheet: usize, at: Vec3, out: Vec3, long: f32) {
     }
 }
 
+/// Rows of hewn stones in two leaves, as wide as twice `half`. `top` says where the wall ends above each place, and `hole` where it is open.
+fn courses(m: &mut Maker, half: f32, top: &dyn Fn(f32) -> f32, hole: &dyn Fn(f32, f32) -> bool) {
+    let mut y = -0.12;
+    let mut row = 0;
+    while y < 5.2 {
+        let h = m.r(0.19, 0.29);
+        let mut x = -half + if row % 2 == 0 { 0.0 } else { -0.22 };
+        while x < half - 0.05 {
+            let w = m.r(0.28, 0.66).min(half + 0.05 - x);
+            let mid = vec2(x + w * 0.5, y + h * 0.5);
+            let own = top(mid.x) - mid.y;
+            if own > 0.0 && !hole(mid.x, mid.y) {
+                // Two leaves of stone with the core between them; near the top single stones are missing.
+                for z in [-1.0, 1.0f32] {
+                    if own < 0.5 && m.chance(0.38) { continue; }
+                    stone_paint(m);
+                    let out = m.r(-0.035, 0.05);
+                    let turn = if own < 0.6 { m.r(-9.0, 9.0) } else { m.r(-1.2, 1.2) };
+                    m.at(vec3(mid.x, mid.y, z * (0.27 + out)), turn, |m| hewn(m, Vec3::ZERO, vec3(w - 0.018, h - 0.016, 0.50), 0.045, 3));
+                }
+            }
+            x += w;
+        }
+        y += h;
+        row += 1;
+    }
+}
+
+/// A doorway between two pillars in what is left of a wall.
+fn doorway(m: &mut Maker) {
+    let kind = (m.variant - 1) % 4;
+    let s = m.r(0.0, 60.0);
+    const DOOR: f32 = 0.78;
+    const HIGH: f32 = 2.62;
+    // One shoulder of the wall has come down.
+    let top = move |x: f32| {
+        let n = noise(vec3(x * 0.8, s, 0.0)) * 1.1 + noise(vec3(x * 2.1, s, 4.0)) * 0.6;
+        let lost = if kind == 1 { smooth(0.5, 2.2, x) * 2.3 } else { smooth(1.3, 2.4, if kind % 2 == 0 { -x } else { x }) * 1.5 };
+        3.55 + n * 0.8 - lost
+    };
+    let hole = move |x: f32, y: f32| x.abs() < DOOR + 0.12 && if kind == 2 { y < 1.95 + (0.95f32 * 0.95 - x * x).max(0.0).sqrt() } else { y < HIGH + 0.05 };
+    m.paint(Stone, 0x4c484e);
+    for i in 0..12 {
+        let x = -2.09 + i as f32 * 0.38;
+        let end = top(x).min(top(x - 0.2)).min(top(x + 0.2)) - 0.45;
+        let from = if x.abs() < DOOR + 0.33 { HIGH + 0.45 } else { -0.2 };
+        if end > from + 0.05 {
+            m.cube(vec3(x, (from + end) * 0.5, 0.0), vec3(0.38, end - from, 0.66));
+        }
+    }
+    m.stone_like(Some(weathered()));
+    courses(m, 2.3, &top, &hole);
+    stone_paint(m);
+    hewn(m, vec3(0.0, -0.02, 0.0), vec3(1.75, 0.16, 1.40), 0.03, 5);
+    match kind {
+        2 => {
+            for i in 0..9 {
+                let a = (i as f32 + 0.5) / 9.0 * PI;
+                stone_paint(m);
+                let out = m.r(0.0, 0.05);
+                m.turned(vec3(a.cos() * (DOOR + 0.17), 1.95 + a.sin() * (DOOR + 0.17), 0.0), Quat::from_rotation_z(a), |m| hewn(m, Vec3::ZERO, vec3(0.36, 0.31, 1.14 + out), 0.03, 4));
+            }
+        }
+        1 => {
+            // Half of the lintel still lies in its place, the other half leans where it fell.
+            stone_paint(m);
+            hewn(m, vec3(-0.88, HIGH + 0.18, 0.0), vec3(0.85, 0.38, 1.16), 0.05, 5);
+            stone_paint(m);
+            m.turned(vec3(1.15, 0.36, 1.05), Quat::from_euler(glam::EulerRot::YXZ, 0.5, 0.16, 0.42), |m| hewn(m, Vec3::ZERO, vec3(1.35, 0.38, 0.60), 0.05, 5));
+        }
+        _ => {
+            stone_paint(m);
+            hewn(m, vec3(0.0, HIGH + 0.18, 0.0), vec3(2.55, 0.38, 1.16), 0.04, 6);
+        }
+    }
+    for (i, (x, z)) in [(-1.22, 0.62), (1.22, 0.62), (-1.22, -0.62), (1.22, -0.62f32)].into_iter().enumerate() {
+        let short = kind == 1 && i % 2 == 1;
+        stone_paint(m);
+        hewn(m, vec3(x, 0.14, z), vec3(0.66, 0.40, 0.52), 0.035, 4);
+        stone_paint(m);
+        hewn(m, vec3(x, 0.40, z), vec3(0.56, 0.14, 0.44), 0.030, 4);
+        for k in 0..if short { 2 } else { 4 } {
+            let y = 0.47 + k as f32 * 0.50;
+            stone_paint(m);
+            let turn = m.r(-1.5, 1.5);
+            m.at(vec3(x, y + 0.25, z), turn, |m| {
+                hewn(m, Vec3::ZERO, vec3(0.42, 0.49, 0.34), 0.020, 4);
+                // Ribs along the face of the pillar.
+                for r in [-0.13, 0.0, 0.13] {
+                    m.block(vec3(r, 0.0, z.signum() * 0.175), vec3(0.07, 0.47, 0.05), 0.018);
+                }
+            });
+        }
+        if !short {
+            for (y, w, h) in [(2.53, 0.50, 0.12), (2.66, 0.60, 0.14), (2.80, 0.72, 0.14)] {
+                stone_paint(m);
+                hewn(m, vec3(x, y, z), vec3(w, h, w * 0.78), 0.025, 4);
+            }
+        }
+    }
+    // What is left of the moulding above it.
+    for z in [-0.60, 0.60f32] {
+        for i in 0..7 {
+            let x = -1.56 + i as f32 * 0.52;
+            if top(x) < 3.35 || m.chance(0.22) { continue; }
+            stone_paint(m);
+            hewn(m, vec3(x, 3.10, z), vec3(0.51, 0.20, 0.34), 0.030, 4);
+        }
+    }
+    if kind == 3 {
+        for (y, a) in [(0.75, 0.10), (1.35, -0.16), (2.0, 0.05f32)] {
+            m.paint(Wood, 0x5c4630);
+            m.vary(0.12);
+            board(m, vec3(-1.05, y - a, 0.34), vec3(1.05, y + a, 0.36), 0.19);
+        }
+    }
+    for i in 0..11 {
+        let z = if i % 2 == 0 { 1.0 } else { -1.0 } * m.r(0.9, 1.8);
+        let x = m.r(1.0, 2.4) * if m.chance(0.5) { 1.0 } else { -1.0 };
+        let size = m.r(0.12, 0.40);
+        fallen_stone(m, vec3(x, 0.0, z), size);
+    }
+    let sheets = [m.sheet(twigs(IVY)), m.sheet(twigs(DRY))];
+    for i in 0..6 {
+        let x = m.r(1.5, 2.2) * if i % 2 == 0 { 1.0 } else { -1.0 };
+        let z = if i % 3 == 0 { -1.0 } else { 1.0 };
+        let long = m.r(0.9, 2.6).min(top(x) * 0.9);
+        ivy(m, sheets[(i % 3 == 2) as usize], vec3(x, top(x) - 0.05, z * 0.50), Vec3::Z * z, long);
+    }
+}
+
 fn wall(m: &mut Maker) {
     let kind = (m.variant - 1) % 4;
     let s = m.r(0.0, 60.0);
@@ -285,30 +417,7 @@ fn wall(m: &mut Maker) {
         }
     }
     m.stone_like(Some(weathered()));
-    let mut y = -0.12;
-    let mut row = 0;
-    while y < 5.2 {
-        let h = m.r(0.19, 0.29);
-        let mut x = -3.0 + if row % 2 == 0 { 0.0 } else { -0.22 };
-        while x < 2.95 {
-            let w = m.r(0.28, 0.66).min(3.05 - x);
-            let mid = vec2(x + w * 0.5, y + h * 0.5);
-            let own = top(mid.x) - mid.y;
-            if own > 0.0 && !hole(mid.x, mid.y) {
-                // Two leaves of stone with the core between them; near the top single stones are missing.
-                for z in [-1.0, 1.0f32] {
-                    if own < 0.5 && m.chance(0.38) { continue; }
-                    stone_paint(m);
-                    let out = m.r(-0.035, 0.05);
-                    let turn = if own < 0.6 { m.r(-9.0, 9.0) } else { m.r(-1.2, 1.2) };
-                    m.at(vec3(mid.x, mid.y, z * (0.27 + out)), turn, |m| hewn(m, Vec3::ZERO, vec3(w - 0.018, h - 0.016, 0.50), 0.045, 3));
-                }
-            }
-            x += w;
-        }
-        y += h;
-        row += 1;
-    }
+    courses(m, 3.0, &top, &hole);
     if kind == 1 {
         for (y, w, h) in [(1.10, 1.7, 0.22), (2.66, 1.8, 0.30)] {
             stone_paint(m);
