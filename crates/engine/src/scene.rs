@@ -169,6 +169,9 @@ pub struct Light {
     pub angle: f32,
     /// Only the first spot light with shadows casts them in this version.
     pub shadows: bool,
+    /// Its light bounces from walls and floors. Off suits short flashes and lamps that fly around: working out bounced light takes a while.
+    #[serde(skip_serializing_if = "is_true")]
+    pub bounce: bool,
 }
 
 impl Default for Light {
@@ -181,6 +184,7 @@ impl Default for Light {
             range: 8.0,
             angle: 80.0,
             shadows: false,
+            bounce: true,
         }
     }
 }
@@ -630,6 +634,7 @@ pub fn default_room() -> Scene {
         range: 18.0,
         angle: 116.0,
         shadows: true,
+        bounce: true,
     });
     s.add(lamp);
     let mut fill = obj("Cool fill", Shape::None, Stone, [-3.4, 3.7, 4.8], [0.3; 3]);

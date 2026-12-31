@@ -627,6 +627,7 @@ impl Doc {
                     range: l.range,
                     angle: l.angle,
                     shadows: l.shadows,
+                    bounce: l.bounce,
                 })
             });
         // Building blocks bring their own lamps. The glow of the object is their strength.
@@ -644,6 +645,7 @@ impl Doc {
                     range: l.range * size.max(0.3),
                     angle: 80.0,
                     shadows: false,
+                    bounce: true,
                 })
             })
         });

@@ -1033,6 +1033,9 @@ fn inspector(ui: &mut egui::Ui, doc: &mut Doc) {
                 ui.checkbox(&mut l.shadows, "").on_hover_text("One lamp in the scene can cast shadows");
                 ui.end_row();
             }
+            ui.label("Bounces");
+            ui.checkbox(&mut l.bounce, "").on_hover_text("Off for short flashes and lamps that fly around, which makes them cheaper");
+            ui.end_row();
         });
     }
     if o != old {

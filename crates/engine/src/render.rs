@@ -298,6 +298,8 @@ pub struct LightItem {
     pub range: f32,
     pub angle: f32,
     pub shadows: bool,
+    /// Counts for bounced light.
+    pub bounce: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -866,6 +868,8 @@ pub struct Renderer {
     lights: Vec<LightItem>,
     /// The lamps as they were when the bounced light was last worked out.
     bounced_from: Vec<LightItem>,
+    /// Bounced light was worked out while a lamp was lit that shouldn't count for it.
+    stray_light: bool,
     all_lights: Vec<LightItem>,
     /// Where the camera was when the lamps were picked.
     lights_from: Vec3,
@@ -1143,6 +1147,11 @@ fn only_plain_lamps_changed(old: &[LightItem], new: &[LightItem]) -> bool {
     old.len() == new.len() && old.iter().zip(new).all(|(a, b)| a == b || !a.shadows && !b.shadows)
 }
 
+/// Is a lamp lit whose light shouldn't bounce?
+fn stray(lights: &[LightItem]) -> bool {
+    lights.iter().any(|l| !l.bounce && l.color.max_element() > 0.0)
+}
+
 /// Things that have changed, given in rising order, as few pieces to send: neighbours go together, and so do those with a small gap between them.
 fn runs(changed: &[u32]) -> Vec<Range<usize>> {
     // What lies in a gap is sent once more as it is, which is cheaper than another call.
@@ -1169,8 +1178,9 @@ fn write_runs(queue: &wgpu::Queue, buffer: &wgpu::Buffer, placed: &[Placed], cha
 /// Is the light of the lamps so different that it's worth working out how it bounces again?
 /// Lamps that only bob or flicker a little are not.
 fn lit_differently(old: &[LightItem], new: &[LightItem]) -> bool {
-    old.len() != new.len()
-        || old.iter().zip(new).any(|(a, b)| {
+    let bounce = |l: &&LightItem| l.bounce;
+    old.iter().filter(bounce).count() != new.iter().filter(bounce).count()
+        || old.iter().filter(bounce).zip(new.iter().filter(bounce)).any(|(a, b)| {
             a.kind != b.kind
                 || a.pos.distance(b.pos) > 0.4
                 || a.dir.dot(b.dir) < 0.97
@@ -1560,7 +1570,7 @@ impl Renderer {
             scene_shader, scene_layout, scenes: vec![], capture, particle_pipelines, shadow_pipelines, pre_pipelines, effects,
             bright_pipeline, down_pipeline, up_pipeline, focus_pipeline, paint_pipeline, final_pipeline,
             look: Environment::default(), needs, bounds: (Vec3::NEG_ONE, Vec3::ONE), room: (Vec3::NEG_ONE, Vec3::ONE), spawn: Vec3::ZERO,
-            lights: vec![], bounced_from: vec![], all_lights: vec![], lights_from: Vec3::ZERO, shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
+            lights: vec![], bounced_from: vec![], stray_light: false, all_lights: vec![], lights_from: Vec3::ZERO, shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
             gpu_times: GpuTimes::default(), frame: 0, ui, triangles: 0, draw_calls: 0, shadow_redraws: 0, pictures_wanted: false,
         })
     }
@@ -2388,6 +2398,10 @@ impl Renderer {
             self.bounced_from = self.lights.clone();
             self.surround.touch();
         }
+        if self.stray_light && !stray(&self.lights) {
+            self.stray_light = false;
+            self.surround.touch();
+        }
     }
 
     /// Lamps without shadows have moved or changed. All shadow maps can stay as they are.
@@ -2930,6 +2944,7 @@ impl Renderer {
     }
 
     fn renew_surround(&mut self, encoder: &mut wgpu::CommandEncoder, time: f32) {
+        self.stray_light |= stray(&self.lights);
         let busy = self.busy();
         let all: usize = self.batches.iter().filter(|b| !b.minor).map(|b| self.groups[b.group].len() * b.range.len() / 3).sum();
         let (mut list, mut seen) = (vec![], vec![]);
@@ -3515,7 +3530,7 @@ mod tests {
     /// Something in the middle of the sharp map of the sun leaves the others alone, near its edge it doesn't.
     #[test]
     fn a_bobbing_lamp_leaves_the_shadows_and_the_bounced_light_alone() {
-        let lamp = LightItem { kind: LightKind::Point, pos: Vec3::Y, dir: Vec3::NEG_Y, color: Vec3::ONE, range: 5.0, angle: 60.0, shadows: false };
+        let lamp = LightItem { kind: LightKind::Point, pos: Vec3::Y, dir: Vec3::NEG_Y, color: Vec3::ONE, range: 5.0, angle: 60.0, shadows: false, bounce: true };
         let fire = LightItem { shadows: true, ..lamp.clone() };
         let up = |l: &LightItem, by: f32| LightItem { pos: l.pos + Vec3::Y * by, ..l.clone() };
         let old = [fire.clone(), lamp.clone()];
@@ -3524,6 +3539,12 @@ mod tests {
         assert!(lit_differently(&old, &[fire.clone(), up(&lamp, 1.0)]));
         assert!(!only_plain_lamps_changed(&old, &[up(&fire, 0.1), lamp.clone()]));
         assert!(!only_plain_lamps_changed(&old, &old[..1]) && lit_differently(&old, &old[..1]));
+        // One that doesn't count may fly around and go out.
+        let flash = LightItem { bounce: false, ..lamp.clone() };
+        let dark = LightItem { color: Vec3::ZERO, ..flash.clone() };
+        assert!(!lit_differently(&[lamp.clone(), flash.clone()], &[lamp.clone(), up(&dark, 9.0)]));
+        assert!(!lit_differently(&old, &[fire.clone(), flash.clone(), lamp.clone()]));
+        assert!(super::stray(&[lamp.clone(), flash]) && !super::stray(&[lamp, dark]));
     }
 
     #[test]

@@ -50,7 +50,7 @@ element: which style guide element glows, such as fire, lightning, void or ice; 
 solid: blocks the player; dynamic: loose, can be pushed and falls; locked: can't be picked by clicking (for walls); \
 visible: false hides it, for invisible walls and zones; script: name of a script that runs for this object, or null, own or ready-made; data: settings for the script, such as {\"key\": \"gate\"}; \
 light: null or {kind: point or spot (shines along the object's own -Y), color, element (replaces color), \
-intensity (10 is a small lamp, 100 a strong spot), range, angle, shadows (one spot per scene)}.";
+intensity (10 is a small lamp, 100 a strong spot), range, angle, shadows (one spot per scene), bounce (false for short flashes and lamps that fly around: cheaper)}.";
 
 fn tools() -> Vec<Tool> {
     let tool = |name: &'static str, about: String, fields: Value, needed: &[&str], reads: bool| {

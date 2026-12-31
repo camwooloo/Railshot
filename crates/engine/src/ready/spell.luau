@@ -38,7 +38,7 @@ end
 function start()
     tall = self.size.y
     ball = spawn{name="Spell", shape="sphere", material="glowing", position=self.position, size=vec(0.1, 0.1, 0.1), tint=color, glow=2.5, solid=false, visible=false}
-    lamp = spawn{name="Spell light", shape="none", position=self.position, solid=false, light={color=color, intensity=0, range=7}}
+    lamp = spawn{name="Spell light", shape="none", position=self.position, solid=false, light={color=color, intensity=0, range=7, bounce=false}}
     for i = 1, SHARDS do
         shards[i] = spawn{name="Spell shard", shape="crystal", material="glowing", position=self.position, size=vec(0.05, 0.22, 0.05), tint=color, glow=1.6, solid=false, visible=false}
     end
