@@ -15,7 +15,7 @@ A game engine in Rust for all kinds of games, with its own renderer and visual e
 - 🎭 **A character creator**. Pick the face, eyes, hair and outfit, or describe them to your AI tool, and Railshot makes
   a detailed anime character itself, in 3D or drawn in 2D, with bones, animations, and hair and cloth that move. No models from anywhere else needed.
 - ⚔️ **Characters ready to fight**. They strike, smash, dodge, get hurt and fall, and cast spells with light, sparks and sound.
-  Give a character the ready-made script and it works. [See them move](#characters-that-move-fight-and-cast-spells).
+  For spells, one ready-made script is all it takes. [See them move](#characters-that-move-fight-and-cast-spells).
 - 🎹 **A music and sound studio**. Instruments, a pattern editor and a mixer for soundtracks and sound effects, right inside
   the engine. You can play it yourself, and so can your AI tool.
 - 🧪 **Many AI tests at once, out of your way**. AI tools try out several things at the same time in the background, while you
@@ -39,13 +39,17 @@ Every picture on this page is a real capture from the engine.
 Every 3D character that Railshot makes comes with these movements. Hair, scarves, capes and torn cloth
 swing along by themselves.
 
-<!-- GIFS -->
+<img src="docs/moves/spell.gif" width="100%" alt="A wanderer gathers light in both hands while shards of light circle on the ground, and sends a glowing ball into a black rock, where it bursts">
 
-For the spell, give a character the ready-made script `spell`. The key Q casts it, and colour, speed and range are settings.
+| Strike, smash and dodge | Running |
+| :-: | :-: |
+| <img src="docs/moves/fight.gif" alt="The wanderer strikes, brings both fists down and leaps back"> | <img src="docs/moves/run.gif" alt="The wanderer runs through red grass, with hair and cape flying behind"> |
+
+For the spell, give a character the ready-made script `spell`. The key Q casts it when you play as that character, and colour, speed and range are settings.
 The other movements are one line in a script:
 
 ```lua
-self:animate("Strike")               -- or Smash, Dodge, Hurt, Cast, Wave
+self:animate("Strike")                  -- or Smash, Dodge, Hurt, Cast, Wave
 self:animate("Defeat", {hold = true})   -- stays down
 self.face = "angry"
 ```
@@ -127,8 +131,8 @@ in your own words, then change any of its settings and save it as your own. Thes
 | <img src="docs/styles/anime.jpg" alt="An anime heroine with white hair and shoulder armour below a red gate and cherry trees"> | <img src="docs/styles/dark-anime.jpg" alt="An anime wanderer with white hair, a red cape and shoulder armour among ruins"> | <img src="docs/anime/summer-road.jpg" alt="A drawn seaside road in the anime-2d style"> | <img src="docs/anime/red-moor.jpg" alt="A wanderer in red grass in the red-moor style"> |
 | Drawn faces and hair among real cloth, bark and grass | Inked figures among cold ruins, coloured haze and drifting embers | Drawings in layers with real light, for 2D games | Red grass, black rock and a fire behind the horizon |
 | **`crimson-hall`** | | | |
-| <img src="docs/styles/crimson-hall.jpg" alt="A pale queen with a high crown of thorns in a dark hall full of red mist"> | | | |
-| Candlelight and red mist in a great dark hall | | | |
+| <img src="docs/styles/crimson-hall.jpg" alt="A pale queen with a dark crown and a mask of red shards in a candlelit stone hall, in front of a glowing red eye"> | | | |
+| Candlelight in a great dark hall | | | |
 
 ## What it does
 
