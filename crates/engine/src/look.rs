@@ -321,9 +321,9 @@ pub fn built_in() -> Vec<Style> {
             clouds: 0.22, cloud_towers: 0.8, haze: 1.6, saturation: 1.08, contrast: 1.06, exposure: 0.85, halo: 0.15, sharpness: 0.35, bloom: 0.10, petals: 0.5,
             shadow_tint: Rgb::hex(0xe4e6ff), highlight_tint: Rgb::hex(0xfff8ee), vignette: 0.12, ..drawn.clone()
         }),
-        style("dark-anime", "Dark fantasy drawn by anime artists: ruins and rock with real detail and weight, low warm sun against cold violet shade, hazy distance and drifting embers. For figures with ink lines, such as anime-heroine", Environment {
+        style("dark-anime", "Dark fantasy drawn by anime artists: ruins and rock with real detail and weight, low warm sun, bright warm shade, hazy distance and drifting embers. For figures with ink lines, such as anime-heroine", Environment {
             texture_detail: 0.85, pattern: 0.0, weathering: 0.35, wetness: 0.30, light_bands: 0.0, reflections: 0.8, occlusion: 1.3, bounce: 1.1, rim_light: 0.15,
-            sky_strength: 0.85, sky_top: Rgb::hex(0x0f46b2), sky_horizon: Rgb::hex(0x9cbce4), sky_ground: Rgb::hex(0x6a5a54), sun_strength: 5.4, sun_color: Rgb::hex(0xffe7d0), sun_height: 27.0, sun_softness: 0.5,
+            sky_strength: 0.85, sky_top: Rgb::hex(0x0f46b2), sky_horizon: Rgb::hex(0x9cbce4), sky_ground: Rgb::hex(0x6a5a54), ambient: Rgb::hex(0xdcc8ac), ambient_strength: 0.55, sun_strength: 5.0, sun_color: Rgb::hex(0xffe7d0), sun_height: 27.0, sun_softness: 0.5,
             clouds: 0.46, cloud_strokes: 0.85, haze: 1.4, saturation: 1.04, contrast: 1.12, exposure: 1.16, bloom: 0.13, halo: 0.08, sharpness: 0.4, embers: 0.7,
             shadow_tint: Rgb::hex(0xfaf2e6), highlight_tint: Rgb::hex(0xfffaf4), vignette: 0.20, ..drawn.clone()
         }),
