@@ -61,7 +61,7 @@ fn hewn(m: &mut Maker, c: Vec3, size: Vec3, chip: f32, cells: usize) {
 }
 
 /// Hewn stone that has stood in the weather for ages: broad changes of tone, marks of the chisel, pits, cracks, lichen and dark runs of water.
-pub fn hewn_stone(name: &str, dark: u32, light: u32, warm: u32) -> Surface {
+pub fn hewn_stone(name: &str, dark: u32, light: u32, warm: u32, overgrown: f32) -> Surface {
     once(format!("masonry {name}"), || {
         let (dark, light, warm) = (hex(dark), hex(light), hex(warm));
         let ridge = |p: Vec2, nx, ny, s| 1.0 - (tiled(p, nx, ny, s) * 2.0 - 1.0).abs();
@@ -90,9 +90,9 @@ pub fn hewn_stone(name: &str, dark: u32, light: u32, warm: u32) -> Surface {
             let run = smooth(0.58, 0.82, tiled(p, 27, 3, 69) * 0.75 + tiled(p, 70, 8, 70) * 0.25);
             o *= 1.0 - 0.24 * run;
             let grown = tiled(p, 10, 11, 71) * 0.55 + tiled(p, 60, 60, 72) * 0.45;
-            o = mix(o, vec3(0.62, 0.62, 0.50) * (0.8 + 0.35 * tiled(p, 210, 210, 73)), smooth(0.66, 0.74, grown) * 0.45);
+            o = mix(o, vec3(0.62, 0.62, 0.50) * (0.8 + 0.35 * tiled(p, 210, 210, 73)), smooth(0.66, 0.74, grown) * 0.45 * overgrown);
             let moss = tiled(p, 8, 9, 74) * 0.6 + tiled(p, 75, 75, 75) * 0.4;
-            o = mix(o, vec3(0.30, 0.31, 0.14) * (0.7 + 0.6 * tiled(p, 300, 300, 76)), smooth(0.70, 0.79, moss) * 0.55);
+            o = mix(o, vec3(0.30, 0.31, 0.14) * (0.7 + 0.6 * tiled(p, 300, 300, 76)), smooth(0.70, 0.79, moss) * 0.55 * overgrown);
             o *= 1.0 - 0.20 * pit(p).min(1.0);
             (o * (1.0 - 0.72 * crack(p).min(1.0)), 1.0)
         });
@@ -107,7 +107,7 @@ pub fn hewn_stone(name: &str, dark: u32, light: u32, warm: u32) -> Surface {
     })
 }
 fn weathered() -> Surface {
-    hewn_stone("weathered", 0x68645f, 0xb6b0a6, 0xa89072)
+    hewn_stone("weathered", 0x68645f, 0xb6b0a6, 0xa89072, 1.0)
 }
 fn stone_paint(m: &mut Maker) {
     let c = m.pick(&STONES);

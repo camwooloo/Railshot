@@ -134,11 +134,13 @@ pub struct Maker {
     pub sheets: Vec<Sheet>,
     /// The sheet that all stone gets instead of the plain material, how many stones there are so far, and where on it the last one lies.
     masonry: Option<(usize, i32, Vec2)>,
+    /// Stone keeps its painted colour for now, although the block has masonry.
+    pub plain: bool,
 }
 
 impl Maker {
     fn new(seed: u32, variant: u32) -> Self {
-        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])), whole: None, sheets: vec![], masonry: None }
+        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])), whole: None, sheets: vec![], masonry: None, plain: false }
     }
 
     // Pictures
@@ -228,7 +230,7 @@ impl Maker {
     }
     /// Put a face onto the sheet of the masonry, laid on from the side it looks to. False when it is no such face.
     fn laid(&mut self, p: [Vec3; 4], n: [Vec3; 4]) -> bool {
-        let Some((sheet, _, from)) = self.masonry.filter(|_| self.base.0 == Material::Stone && self.part & LEAF == 0) else { return false };
+        let Some((sheet, _, from)) = self.masonry.filter(|_| !self.plain && self.base.0 == Material::Stone && self.part & LEAF == 0) else { return false };
         let flat = (p[1] - p[0]).cross(p[2] - p[0]).normalize_or((p[2] - p[0]).cross(p[3] - p[0]).normalize_or(Vec3::Y));
         let a = flat.abs();
         let (axis, right) = if a.y > a.x && a.y > a.z { (Vec3::Y * flat.y.signum(), Vec3::X) } else if a.x > a.z { (Vec3::X * flat.x.signum(), Vec3::NEG_Z * flat.x.signum()) } else { (Vec3::Z * flat.z.signum(), Vec3::X * flat.z.signum()) };

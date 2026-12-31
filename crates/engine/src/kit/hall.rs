@@ -16,12 +16,18 @@ pub const BLOCKS: &[Block] = &[
 const DARK: [u32; 4] = [0x4c4652, 0x443f4a, 0x57505a, 0x3d3843];
 const PALE: [u32; 4] = [0x484345, 0x403b3e, 0x4f4a4b, 0x444042];
 
+/// The old stone of the hall's walls, without anything growing on it.
+fn hall_stone(m: &mut Maker) {
+    m.stone_like(Some(ruins::hewn_stone("hall", 0x5a5462, 0x8e8794, 0x7c7076, 0.0)));
+}
 fn dark(m: &mut Maker) {
+    m.plain = false;
     let c = m.pick(&DARK);
     m.paint(Stone, c);
     m.vary(0.08);
 }
 fn pale(m: &mut Maker) {
+    m.plain = false;
     let c = m.pick(&PALE);
     m.paint(Stone, c);
     m.vary(0.06);
@@ -138,6 +144,7 @@ pub fn thorn(m: &mut Maker, foot: Vec3, way: Vec3, bend: Vec3, thick: f32) {
     m.tube(&line, 7);
 }
 pub fn black(m: &mut Maker) {
+    m.plain = true;
     let c = m.pick(&[0x2a252e, 0x342d37, 0x231f28]);
     m.paint(Stone, c);
     m.vary(0.08);
@@ -166,6 +173,7 @@ fn thorns(m: &mut Maker) {
 }
 
 fn pillar(m: &mut Maker) {
+    hall_stone(m);
     let mut y = 0.0;
 
     while y < 6.4 {
@@ -259,6 +267,7 @@ fn candles(m: &mut Maker) {
 }
 
 fn wall(m: &mut Maker) {
+    hall_stone(m);
     let high = if m.variant % 2 == 0 { 9.0 } else { 15.0 };
     m.masonry(vec3(0.0, 0.0, -0.45), vec3(8.0, high, 0.9), 0.95, &DARK);
     if high < 10.0 {
@@ -295,7 +304,9 @@ fn wall(m: &mut Maker) {
 }
 
 fn gate(m: &mut Maker) {
+    hall_stone(m);
     for s in [-1.0, 1.0f32] {
+        m.plain = false;
         // Buttresses that get narrower in steps.
         for (w, d, y0, y1, z) in [(5.2, 4.2, 0.0, 6.0, 0.6), (4.4, 3.5, 6.0, 11.5, 0.3), (3.6, 2.9, 11.5, 16.0, 0.0)] {
             m.masonry(vec3(s * (7.4 + (5.2 - w) * 0.1), y0, z), vec3(w, y1 - y0, d), 1.0, &DARK);
@@ -313,7 +324,9 @@ fn gate(m: &mut Maker) {
         }
     }
     // The wall above the arch, and the leaves of the gate.
+    m.plain = false;
     m.masonry(vec3(0.0, 0.0, -0.9), vec3(10.4, 16.0, 0.8), 1.0, &DARK);
+    m.plain = true;
     m.paint(Stone, 0x332d38);
     m.block(vec3(0.0, 5.6, -0.42), vec3(8.4, 11.2, 0.25), 0.05);
     dark(m);
@@ -347,6 +360,7 @@ fn gate(m: &mut Maker) {
         }).collect();
         m.tube(&lid, 7);
     }
+    m.plain = true;
     m.paint(Stone, 0x1c181f);
     m.lump(eye - Vec3::Z * 0.06, vec3(1.35, 0.60, 0.18), 3, 0.0, false);
     m.paint(Glowing, 0xa00c10);
