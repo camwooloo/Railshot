@@ -107,7 +107,7 @@ pub fn hewn_stone(name: &str, dark: u32, light: u32, warm: u32, overgrown: f32) 
     })
 }
 fn weathered() -> Surface {
-    hewn_stone("weathered", 0x68645f, 0xb6b0a6, 0xa89072, 1.0)
+    hewn_stone("weathered", 0x6c6562, 0xbab0ab, 0xaa9488, 0.55)
 }
 fn stone_paint(m: &mut Maker) {
     let c = m.pick(&STONES);

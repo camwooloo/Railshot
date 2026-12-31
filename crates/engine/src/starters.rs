@@ -572,10 +572,10 @@ fn shrine(b: &mut Build) {
 
 fn ruins(b: &mut Build) {
     b.scene("Ember ruins", [0.0, 0.1, 14.0], 0.0, json!({ "kind": "third_person", "height": 1.78, "walk_speed": 2.7, "run_speed": 6.2, "camera_distance": 3.8 }));
-    b.op(json!({ "op": "environment", "environment": { "sun_turn": 128.0, "sun_height": 27.0, "grass": 0.9, "grass_height": 0.34, "grass_patches": 0.60, "grass_tip": "#f2cda8", "wetness": 0.33 } }));
+    b.op(json!({ "op": "environment", "environment": { "sun_turn": 128.0, "sun_height": 27.0, "grass": 0.9, "grass_height": 0.34, "grass_patches": 0.60, "grass_tip": "#fad8bc", "wetness": 0.33 } }));
     b.op(json!({ "op": "place", "block": "anime-heroine", "variant": 1, "at": [0.0, 0.0, 9.6], "yaw": 14.0, "object": { "name": "Wanderer", "solid": false } }));
     b.op(json!({ "op": "scene", "player": { "body": 1 } }));
-    b.op(json!({ "op": "add", "object": { "name": "Earth", "shape": "box", "material": "grass", "tint": "#b98d5c", "size": [620, 1, 620], "position": [0, -0.56, 0], "locked": true } }));
+    b.op(json!({ "op": "add", "object": { "name": "Earth", "shape": "box", "material": "grass", "tint": "#cc9c78", "size": [620, 1, 620], "position": [0, -0.56, 0], "locked": true } }));
     // The old road and the court behind the gate.
     for i in 0..6 {
         b.put("worn-slabs", 1 + i % 4, [if i % 2 == 0 { 0.2 } else { -0.3 }, -0.02, 18.0 - i as f32 * 4.0], (i % 4) as f32 * 90.0);
