@@ -719,7 +719,10 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
         let facet = normalize(cross(dpdy(v.world), dpdx(v.world)));
         ng = select(-facet, facet, dot(facet, ng) > 0.0);
     }
-    let t = normalize(v.tangent - ng * dot(ng, v.tangent));
+    var t = v.tangent - ng * dot(ng, v.tangent);
+    // On round things the picture can run straight out of the surface. Any direction along it will do then.
+    if (dot(t, t) < 1e-6) { t = cross(ng, select(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), abs(ng.x) > 0.7)); }
+    t = normalize(t);
     var nt = (b.xy * 2.0 - 1.0) * mat.w;
     if (PICTURES && mat_id == 1u) { nt.y = -nt.y; }
     var n = normalize(ng + t * nt.x + cross(ng, t) * nt.y);
@@ -982,7 +985,8 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
     // The element: deep at the edge, mid in the body, hot only in the thinnest line.
     c += ember(a.w, o, v.world);
     // Seen from behind, a probe is inside something and must not be used.
-    if (CAPTURE) { return vec4(min(c, vec3(500.0)), select(0.0, 1.0, front || CUTOUT)); }
+    // A number that is none would count as the brightest light there is, and shine on everything around.
+    if (CAPTURE) { return vec4(select(vec3(0.0), min(c, vec3(500.0)), c >= vec3(0.0)), select(0.0, 1.0, front || CUTOUT)); }
     return vec4(min(air(c, v.world, view, dist, pixel), vec3(5000.0)), 1.0);
 }
 
