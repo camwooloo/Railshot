@@ -69,8 +69,9 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
   o:rest()              ends what o:animate has started.   o.playing is the name of what plays now, o.animations a list
   o.face = "smile"      shows a face of characters that have several (o.faces lists them), until it is nil again.
                         Built-in characters have smile, happy, angry, sad, surprised and shout,
-                        and besides Wave the poses Ready, Glance, Crossed and Kneel for o.animation
-                        Without that they blink by themselves
+                        for o:animate the movements Wave, Strike, Smash, Dodge, Hurt, Cast and Defeat (with {hold=true}),
+                        and the poses Ready, Glance, Crossed and Kneel for o.animation
+                        Without that they blink by themselves, and built-in characters change their mood for a moment now and then
   To show the player as such a character, give the player's `body` setting the id of the object.
 
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
@@ -298,6 +299,10 @@ impl UserData for Handle {
         f.add_field_method_get("size", |_, h| Ok(to_lua(h.read(Object::scale)?)));
         f.add_field_method_set("size", |_, h, v: Vector| {
             let v = from_lua(v)?.max(Vec3::splat(0.005));
+            // Its physical side is made again, which is not worth it for nothing.
+            if h.read(|o| o.size)? == v.to_array() {
+                return Ok(());
+            }
             h.write(|o| o.size = v.to_array())?;
             h.game.borrow_mut().world.remake(h.id);
             Ok(())

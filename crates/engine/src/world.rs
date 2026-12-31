@@ -485,7 +485,7 @@ impl World {
     /// Where the bones of everything visible are. `t` goes from the last step (0) to this one (1).
     pub fn figures(&self, t: f32) -> HashMap<u32, (Figure, Face)> {
         let all = self.things.iter().zip(&self.scene.objects).filter(|(_, o)| o.visible);
-        all.filter_map(|(a, o)| Some((o.id, a.mover.as_ref()?))).map(|(id, m)| (id, (m.rig.figure(&m.motion.pose(&m.rig, t)), Face { shown: m.motion.shown_face(), wanted: m.motion.face }))).collect()
+        all.filter_map(|(a, o)| Some((o.id, a.mover.as_ref()?))).map(|(id, m)| (id, (m.rig.figure(&m.motion.pose(&m.rig, t)), Face { shown: m.motion.shown_face(&m.rig.moods), wanted: m.motion.face }))).collect()
     }
 
     pub fn play(&mut self, sound: Sound) {

@@ -189,6 +189,8 @@ pub struct Rig {
     pub height: f32,
     springs: Vec<Spring>,
     balls: Vec<Ball>,
+    /// Faces that it makes by itself for a moment now and then. None: it only blinks.
+    pub moods: Vec<u8>,
 }
 
 /// Where each joint has moved the shape, as the rows of a matrix. For the graphics card.
@@ -214,7 +216,7 @@ impl Rig {
     pub fn new(raw: Raw, base: Mat4, shares: Vec<Share>) -> Self {
         let back = base.inverse();
         let joints = raw.joints.iter().map(|(b, m)| (*b, *m * back)).collect();
-        let mut rig = Self { bones: raw.bones, rest: raw.rest, joints, base, shares, clips: vec![], reach: Vec3::splat(0.5), height: 1.0, springs: raw.springs, balls: raw.balls };
+        let mut rig = Self { moods: vec![], bones: raw.bones, rest: raw.rest, joints, base, shares, clips: vec![], reach: Vec3::splat(0.5), height: 1.0, springs: raw.springs, balls: raw.balls };
         for c in raw.clips {
             rig.add(c);
         }
@@ -449,7 +451,7 @@ impl Rig {
         }
         let joints: Vec<_> = h.joints.iter().map(|(b, m)| (*b, Mat4::from_cols_array(m))).collect();
         let fits = rest.is_empty() && shares.iter().all(|s| s.joints.iter().all(|j| (*j as usize) < joints.len()));
-        fits.then_some(Self { bones: h.bones, rest: places, joints, base: Mat4::from_cols_array(&h.base), shares, clips, reach: h.reach.into(), height: h.height, springs: h.springs, balls: h.balls })
+        fits.then_some(Self { moods: vec![], bones: h.bones, rest: places, joints, base: Mat4::from_cols_array(&h.base), shares, clips, reach: h.reach.into(), height: h.height, springs: h.springs, balls: h.balls })
     }
 }
 
@@ -594,17 +596,24 @@ pub struct Face {
 
 impl Motion {
     /// Which face to show: the one that a script wants, or an open one that blinks now and then.
-    pub fn shown_face(&self) -> u8 {
+    /// Between two blinks it sometimes makes one of its `moods`, so that the change hides behind closed eyes.
+    pub fn shown_face(&self, moods: &[u8]) -> u8 {
         self.face.unwrap_or_else(|| {
             let t = self.age + (self.seed % 97) as f32 * 0.71;
-            let (turn, t) = ((t / 3.4) as u32, t % 3.4);
+            // From one count, so that both always belong to the same blink.
+            let turn = (t / 3.4) as u32;
+            let t = (t - turn as f32 * 3.4).max(0.0);
             // Sometimes twice in a row.
             let t = if turn % 4 == 1 && t > 0.26 { t - 0.26 } else { t };
             match t {
                 t if t < 0.035 => 1,
                 t if t < 0.115 => 2,
                 t if t < 0.165 => 1,
-                _ => 0,
+                _ => {
+                    // One of five times between blinks, and then not always.
+                    let chance = (turn / 5).wrapping_mul(0x9e37_79b1).wrapping_add(self.seed.wrapping_mul(0x85eb_ca6b)) >> 8;
+                    if turn % 5 == 3 && chance % 4 != 0 && !moods.is_empty() { moods[(chance / 4) as usize % moods.len()] } else { 0 }
+                }
             }
         })
     }
@@ -773,6 +782,23 @@ pub mod tests {
     fn rig() -> Rig {
         let shares = vec![Share::new(vec![(0, 1.0)]), Share::new(vec![(1, 1.0)]), Share::new(vec![(0, 0.5), (1, 0.5)])];
         Rig::new(pole(), Mat4::IDENTITY, shares)
+    }
+
+    #[test]
+    fn moods_come_between_two_blinks_and_scripts_go_first() {
+        let mut m = Motion { seed: 5, ..Default::default() };
+        let (mut last, mut seen) = (0, 0);
+        for i in 0..24_000 {
+            m.age = i as f32 / 120.0;
+            let face = m.shown_face(&[6]);
+            assert!(m.shown_face(&[]) < 3);
+            // Never straight from one to the other.
+            assert!(!(last == 0 && face == 6 || last == 6 && face == 0), "at {} seconds", m.age);
+            (seen, last) = (seen + (face == 6) as u32, face);
+        }
+        assert!((1_000..8_000).contains(&seen), "{seen}");
+        m.face = Some(4);
+        assert_eq!(m.shown_face(&[6]), 4);
     }
 
     #[test]
