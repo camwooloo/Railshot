@@ -662,7 +662,8 @@ fn mantle(a: f32, s: f32, out: f32) -> Vec3 {
     if a.abs() > 90.0 {
         // Behind the shoulders and down the back.
         let k = smooth(1.46, 1.34, p.y);
-        p.z += ((-0.112 - out - 0.03 * (1.0 - d.x.abs())).min(p.z) - p.z) * k;
+        // Fullest in the middle, and close to the body at the sides: a rounded mass and not a sheet.
+        p.z += ((-0.100 - out - 0.085 * (1.0 - d.x * d.x).max(0.0).sqrt()).min(p.z) - p.z) * k;
     }
     p
 }
@@ -681,7 +682,9 @@ impl Strand {
         let a = (self.a0 + self.a1) * 0.5 + u * (self.a1 - self.a0) * 0.5 * w * 1.03 + self.curl * x * x + wave;
         // And they spread to both sides.
         let a = if self.long > 0.45 && a.abs() > 90.0 { let b = a.rem_euclid(360.0) - 180.0; 180.0 + b * (1.0 + 0.45 * x) } else { a };
-        let deep = 0.0115 * smooth(0.03, 0.17, s) * (0.35 + 0.65 * w);
+        // Long locks get thicker on their way down, so that light and shade fall between them.
+        let full = if self.long > 0.45 { 0.0115 + 0.0130 * smooth(0.18, 0.42, s) } else { 0.0115 };
+        let deep = full * smooth(0.03, 0.17, s) * (0.35 + 0.65 * w);
         let round = (1.0 - u * u).max(0.0).powf(0.55);
         // Every layer begins in the same place at the crown.
         let lift = if self.lift > 0.0 { self.lift * smooth(0.05, 0.16, s) - 0.004 * smooth(0.10, 0.03, s) } else { self.lift };
@@ -706,7 +709,8 @@ fn strand(d: &mut Doll, l: &Strand, tint: f32, who: &dyn Fn(f32, Vec3) -> Weight
             Knot { at: p, uv: vec2((column + 0.5 + 0.47 * u) / 8.0, t * tint), who: who(t, p) }
         }, |n, p| {
             let c = if p.y > SKULL.y { SKULL } else { vec3(0.0, p.y, -0.02) };
-            n.lerp((p - c).normalize_or(Vec3::Z), 0.30)
+            // Light falls on the head as on one mass, and lower down more on every lock by itself.
+            n.lerp((p - c).normalize_or(Vec3::Z), 0.12 + 0.18 * smooth(1.30, 1.50, p.y))
         });
     }
 }
@@ -857,21 +861,29 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
     } else if !tail {
         // The mane: a layer of long locks below, a shorter one above it.
         let low = if short { 1.33 - (look.length - 0.5) * 0.12 } else { 0.86 - (look.length - 0.5) * 0.56 };
-        for (layer, count) in [(0, 7), (1, 5)] {
+        let open = !short && !bob;
+        for (layer, count) in [(0, 7), (1, 5), (2, if open { 6 } else { 0 })] {
             for i in 0..count {
                 let s = next();
                 let r = |n: i32| luck(s * 17 + n * 401);
                 // Uneven widths that still meet.
                 let edge = |i: usize| 104.0 + 152.0 * (i as f32 + if i == 0 || i == count { 0.0 } else { (luck(i as i32 * 57 + layer * 311) - 0.5) * 0.5 }) / count as f32;
-                let long = if bob { 0.325 + 0.012 * r(1) - 0.030 * layer as f32 + (look.length - 0.5) * 0.10 } else if short { 0.30 + 0.05 * r(1) - 0.05 * layer as f32 } else { (1.52 - low) + 0.18 - 0.16 * r(1) - 0.24 * layer as f32 };
+                let long = if bob { 0.325 + 0.012 * r(1) - 0.030 * layer as f32 + (look.length - 0.5) * 0.10 } else if short { 0.30 + 0.05 * r(1) - 0.05 * layer as f32 } else { (1.52 - low) + 0.18 - 0.16 * r(1) - 0.21 * layer as f32 + if layer == 2 { 0.16 * r(9) } else { 0.0 } };
                 let split = if bob { long * 0.86 } else if short { 0.17 } else { (0.24 + 0.16 * r(2)).min(long * 0.6) };
-                let l = Strand { a0: edge(i), a1: edge(i + 1), long, split, lift: layer as f32 * 0.010, curl: (r(3) - 0.5) * if short || bob { 16.0 } else { 38.0 }, flick: if bob { -0.016 } else if short { 0.030 } else { 0.045 + 0.055 * r(4) }, rows: if short || bob { 20 } else { 30 }, seed: s };
+                let l = Strand { a0: edge(i), a1: edge(i + 1), long, split, lift: layer as f32 * if open { 0.017 } else { 0.010 }, curl: (r(3) - 0.5) * if short || bob { 16.0 } else { 38.0 }, flick: if bob { -0.016 } else if short { 0.030 } else { 0.045 + 0.055 * r(4) }, rows: if short || bob { 20 } else { 30 }, seed: s };
                 let from = 0.20f32;
                 let steps = (((long - from) / 0.115).ceil() as usize).max(2);
                 let joints: Vec<Vec3> = (0..=steps).map(|k| l.at(0.0, (from + (long - from) * k as f32 / steps as f32) / long, true)).collect();
                 let bones = d.chain(&format!("HairBack{layer}{i}_"), bone, &joints, loose);
                 let tress = Tress { bones, points: joints };
-                strand(d, &l, 1.0, &|_, p| { let (_, mut w) = tress.at(p); let sum: f32 = w.iter().map(|w| w.1).sum(); w.push((bone, (1.0 - sum).max(0.0))); w });
+                let who = |_: f32, p: Vec3| { let (_, mut w) = tress.at(p); let sum: f32 = w.iter().map(|w| w.1).sum(); w.push((bone, (1.0 - sum).max(0.0))); w };
+                strand(d, &l, 1.0, &who);
+                // A thin one that leaves the lock below it, and swings along with it.
+                if open && layer > 0 && i % 2 == 0 {
+                    let at = l.a0 + (l.a1 - l.a0) * (0.25 + 0.5 * r(6));
+                    let thin = Strand { a0: at, a1: at + 5.5, long: long * (0.90 + 0.16 * r(7)), split: long * 0.45, lift: l.lift + 0.021, curl: l.curl + 24.0 * (r(8) - 0.5), flick: l.flick + 0.030, rows: 20, seed: s + 500 };
+                    strand(d, &thin, 1.0, &who);
+                }
             }
         }
     } else {
