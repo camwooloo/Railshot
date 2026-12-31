@@ -160,7 +160,6 @@ impl Play {
             let s = &g.player.settings;
             parts = person(at, rot, s.height, s.outfit, g.player.pose(t), &g.world.library).unwrap_or_else(|| figure(at, rot, s.height, g.player.radius()));
         }
-        let first = parts.len();
         parts.extend(g.world.sparks.iter().map(|s| Object {
             id: u32::MAX,
             shape: Shape::Crystal,
@@ -173,12 +172,6 @@ impl Play {
             solid: false,
             ..Default::default()
         }));
-        // The renderer sorts everything and draws all shadows again when the number of things changes, and sparks come and go
-        // all the time. So their number goes in steps: the rest hides inside the first one, too small to see.
-        if let Some(spark) = parts.get(first).cloned() {
-            let count = (parts.len() - first).next_multiple_of(64);
-            parts.resize(first + count, Object { size: [0.0005; 3], ..spark });
-        }
         draw(&g.world.scene, &poses, &g.world.figures(t), &parts)
     }
 }

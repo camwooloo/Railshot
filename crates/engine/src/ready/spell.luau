@@ -10,7 +10,7 @@ local ball, lamp, shards = nil, nil, {}
 -- Seconds since the spell began, or nil. Then where the ball flies.
 local since, ready_at, from, way, flown = nil, 0, nil, nil, 0
 local trail, middle, tall, grown = 0, nil, 1.75, 0
--- A new size or a new number of things to draw is dear, a new place is cheap. So shards keep their size, and the ball grows in steps.
+-- A new size makes the physical side of an object again. So shards keep their size, and the ball grows in steps.
 local function grow(size)
     if size ~= grown then
         grown = size
