@@ -1,19 +1,9 @@
-//! The start window of Railshot, and the window of its installer and its updates.
-//!
-//! It is a small program of its own, so it opens at once and the engine never waits for it. It starts the engine
-//! (`railshot`) for playing and editing, and tells AI tools where the MCP server (`railshot-mcp`) is.
+//! What a person opens: it puts in a waiting update and starts the program (`railshot --program`), which is the engine
+//! with its home page and editors in one window. It is also the window of the installer and of updates, so that these
+//! never have to replace the program they are running in.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-mod claude;
-mod home;
-mod look;
-mod pc;
-mod setup;
-mod themes;
-mod update;
-mod watch;
-mod window;
-
+use railshot_front::{claude, home, pc, setup, update, window};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering::Relaxed;
 use window::Shape;
@@ -61,22 +51,31 @@ fn start(args: &[String]) -> Result<(), String> {
     if let Some(what) = value("--picture") {
         return picture(&what, &value("--out").ok_or("--out is missing")?, args);
     }
-    let _only = match pc::only_one() {
-        Some(l) => l,
-        None if flag("--no-update") => {
-            // Right after an update the old one may still be closing.
+    if pc::only_one().is_none() {
+        // Right after an update the old one may still be closing.
+        if flag("--no-update") {
             std::thread::sleep(std::time::Duration::from_millis(1500));
-            pc::only_one().ok_or("Railshot is open already")?
         }
-        None => {
+        if pc::only_one().is_none() {
             window::to_front(HOME.title);
             return Ok(());
         }
-    };
+    }
     if !flag("--no-update") && pc::Settings::load().updates && pc::examples().is_some() && update::ready().is_some() && update::tries(false) < 3 {
         return update::open_screen();
     }
-    window::run(HOME, Box::new(home::Home::new()?))
+    let project = pc::project(&mut pc::Settings::load())?;
+    let mut program = pc::start_engine(&project)?;
+    // Only until it is open for sure. If it can't, somebody has to say why.
+    for _ in 0..40 {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        match program.try_wait() {
+            Ok(Some(end)) if !end.success() => return Err(format!("Railshot stopped: {}", pc::why_it_stopped())),
+            Ok(Some(_)) => break,
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// Pictures of these windows for the README and for checking them: `home:theme=3`, `setup:working`, `update:done` or `uninstall:welcome`.

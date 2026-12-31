@@ -169,21 +169,36 @@ pub fn quiet(c: &mut Command) -> &mut Command {
     c
 }
 
-/// Start the engine with its window.
-pub fn start_engine(project: &Path, args: &[String]) -> Result<Child, String> {
-    let engine = program("railshot").ok_or("railshot.exe is missing. Install Railshot again to repair it.")?;
-    let mut c = Command::new(engine);
-    c.arg("--root").arg(project).args(args).current_dir(project).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
-    quiet(&mut c).spawn().map_err(|e| format!("The engine could not be started: {e}"))
+fn said() -> PathBuf {
+    home().join("program.log")
 }
 
-/// What the engine said when it stopped by itself.
+/// Start the program itself. What it says goes into a file, because it lives on when this one has ended.
+pub fn start_engine(project: &Path) -> Result<Child, String> {
+    let engine = program("railshot").ok_or("railshot.exe is missing. Install Railshot again to repair it.")?;
+    let _ = std::fs::create_dir_all(home());
+    let errors = std::fs::File::create(said()).map_or_else(|_| Stdio::null(), Stdio::from);
+    let mut c = Command::new(engine);
+    c.arg("--root").arg(project).arg("--program").current_dir(project).stdin(Stdio::null()).stdout(Stdio::null()).stderr(errors);
+    quiet(&mut c).spawn().map_err(|e| format!("Railshot could not be started: {e}"))
+}
+
+fn last_line(said: &str) -> String {
+    said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("it gave no reason").trim().into()
+}
+
+/// What the program said when it stopped by itself.
+pub fn why_it_stopped() -> String {
+    last_line(&std::fs::read_to_string(said()).unwrap_or_default())
+}
+
+/// What a tool said when it stopped.
 pub fn last_words(child: &mut Child) -> String {
     let mut said = String::new();
     if let Some(e) = &mut child.stderr {
         let _ = e.take(100_000).read_to_string(&mut said);
     }
-    said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("it gave no reason").trim().into()
+    last_line(&said)
 }
 
 /// Every engine that runs now, the newest first.

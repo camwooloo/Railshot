@@ -2597,6 +2597,7 @@ dependencies = [
  "mlua",
  "png",
  "pollster",
+ "railshot-front",
  "rapier3d",
  "resvg",
  "rfd",
@@ -2610,16 +2611,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "railshot-mcp"
-version = "0.1.0"
-dependencies = [
- "rmcp",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "railshot-start"
+name = "railshot-front"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
@@ -2635,6 +2627,23 @@ dependencies = [
  "sha2",
  "wgpu",
  "winit",
+]
+
+[[package]]
+name = "railshot-mcp"
+version = "0.1.0"
+dependencies = [
+ "rmcp",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "railshot-start"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "railshot-front",
  "winresource",
 ]
 

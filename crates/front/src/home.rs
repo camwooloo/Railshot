@@ -1,4 +1,5 @@
-//! The start window: three dials that make a sentence for an AI tool, and one press to everything the engine can do.
+//! The frame of the program: the rail at the left, the top, and the home page with its three dials.
+//! The engine puts its editors into the frame, so everything stays in one window.
 
 use crate::look::{self, HOT, Kind, ORANGE, Palette, icon};
 use crate::pc::{self, Light, Settings};
@@ -8,7 +9,6 @@ use crate::window::{Asks, View};
 use crate::{claude, update};
 use egui::{Align2, Color32, Id, Key, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use std::path::PathBuf;
-use std::process::Child;
 use std::sync::atomic::AtomicU64;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
@@ -20,11 +20,37 @@ const RAIL: f32 = 136.0;
 enum Page {
     /// What to ask an AI tool for.
     Ask,
-    /// One of the tools at the left.
-    Tool(usize),
     Games,
     Scenes,
     Settings,
+}
+
+/// The editors, in the order of the rail.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Desk {
+    Scene,
+    Characters,
+    Looks,
+    Blocks,
+    Music,
+}
+
+impl Desk {
+    pub const ALL: [Self; 5] = [Self::Scene, Self::Characters, Self::Looks, Self::Blocks, Self::Music];
+    fn tool(self) -> &'static themes::Tool {
+        &TOOLS[self as usize]
+    }
+}
+
+/// What the engine has to do.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Want {
+    Scene { name: String, play: bool },
+    Game { id: &'static str, play: bool },
+    NewCharacter,
+    Import(PathBuf),
+    /// Another project folder. Everything starts anew with it.
+    Project(PathBuf),
 }
 
 /// Everything that can be pressed and does more than change this window.
@@ -32,8 +58,8 @@ enum Page {
 enum Do {
     Go(Page),
     Watch,
-    /// Start the engine with these options.
-    Start(Vec<String>),
+    Desk(Desk),
+    Want(Want),
     Import,
     Sentence(String),
     Look(&'static str, &'static str),
@@ -98,7 +124,11 @@ pub struct Home {
     watcher: Option<Watcher>,
     watching: bool,
     watched: Option<u32>,
-    engine: Option<(Child, Instant)>,
+    /// The editor that is open.
+    pub desk: Option<Desk>,
+    /// For the engine to do.
+    pub wants: Vec<Want>,
+    asking: bool,
     note: Option<Note>,
     send: Sender<News>,
     news: Receiver<News>,
@@ -142,7 +172,9 @@ impl Home {
             watcher: None,
             watching: false,
             watched: None,
-            engine: None,
+            desk: None,
+            wants: vec![],
+            asking: false,
             note: None,
             send,
             news,
@@ -164,7 +196,8 @@ impl Home {
                 "job" => h.dials[0] = n % JOBS.len(),
                 "theme" => h.dials[1] = n % THEMES.len(),
                 "feeling" => h.dials[2] = n % FEELINGS.len(),
-                "tool" => h.page = Page::Tool(n % TOOLS.len()),
+                "desk" => h.desk = Some(Desk::ALL[n % 5]),
+                "asking" => h.asking = true,
                 "games" => h.page = Page::Games,
                 "scenes" => h.page = Page::Scenes,
                 "settings" => h.page = Page::Settings,
@@ -232,7 +265,7 @@ impl Home {
         });
     }
 
-    fn hear(&mut self, ctx: &egui::Context, time: f64) {
+    fn hear(&mut self, time: f64) {
         while let Ok(n) = self.news.try_recv() {
             match n {
                 News::Claude(state, result) => {
@@ -259,15 +292,15 @@ impl Home {
                         Ok(None) => Newer::No,
                     };
                 }
-                News::Chosen(Some(f)) => self.start(vec!["--edit".into(), "--import".into(), f.display().to_string()], time),
+                News::Chosen(Some(f)) => {
+                    self.wants.push(Want::Import(f));
+                    self.open(Some(Desk::Scene));
+                }
                 News::Folder(Some(f)) => {
                     let ready = std::fs::create_dir_all(f.join("scenes")).map_err(|e| e.to_string());
                     self.settings.project = Some(f.clone());
                     match ready.and_then(|_| self.settings.save()) {
-                        Ok(()) => {
-                            self.project = f;
-                            self.look_around(ctx);
-                        }
+                        Ok(()) => self.wants.push(Want::Project(f)),
                         Err(e) => self.say(&format!("That folder can't be used: {e}"), true, time),
                     }
                 }
@@ -276,41 +309,24 @@ impl Home {
         }
     }
 
-    fn say(&mut self, words: &str, bad: bool, time: f64) {
+    pub fn say(&mut self, words: &str, bad: bool, time: f64) {
         self.note = Some(Note { words: words.into(), bad, until: time + if bad { 9.0 } else { 5.0 } });
     }
 
-    fn start(&mut self, args: Vec<String>, time: f64) {
-        if self.engine.is_some() || self.demo {
-            return;
-        }
-        match pc::start_engine(&self.project, &args) {
-            Ok(c) => {
-                self.engine = Some((c, Instant::now()));
-                self.say("Starting Railshot...", false, time);
-                if let Some(n) = &mut self.note {
-                    n.until = f64::INFINITY;
-                }
-            }
-            Err(e) => self.say(&e, true, time),
-        }
+    /// Show an editor, or the home page.
+    pub fn open(&mut self, desk: Option<Desk>) {
+        (self.desk, self.watching, self.asking) = (desk, false, false);
+        self.find.clear();
     }
 
-    /// The engine has its own window now, or it stopped before that.
-    fn engine_starts(&mut self, ctx: &egui::Context, asks: &mut Asks, time: f64) {
-        let Some((child, since)) = &mut self.engine else { return };
-        if let Ok(Some(_)) = child.try_wait() {
-            let why = pc::last_words(child);
-            self.engine = None;
-            return self.say(&format!("Railshot stopped: {why}"), true, time);
-        }
-        let pid = child.id();
-        let there = pc::engines().iter().any(|e| e.pid == pid);
-        if (there && since.elapsed() > Duration::from_millis(2500)) || since.elapsed() > Duration::from_secs(20) {
-            self.note = None;
-            asks.hide = true;
-        }
-        ctx.request_repaint_after(Duration::from_millis(200));
+    /// The colours that are chosen, or those of Windows.
+    pub fn colours(&self) -> Palette {
+        self.colours
+    }
+
+    /// Nothing moves here by itself, so the window only has to be painted when something happens.
+    pub fn calm(&self) -> bool {
+        self.desk.is_none()
     }
 
     fn sentence(&self) -> String {
@@ -322,7 +338,7 @@ impl Home {
         let ctx = ui.ctx().clone();
         match what {
             Do::Go(p) => {
-                self.watching = false;
+                (self.watching, self.desk, self.asking) = (false, None, false);
                 self.find.clear();
                 self.menu = true;
                 if self.page != p {
@@ -331,14 +347,21 @@ impl Home {
                 self.look_around(&ctx);
             }
             Do::Watch => {
-                self.watching = true;
+                (self.watching, self.desk, self.asking) = (true, None, false);
                 self.look_around(&ctx);
             }
-            Do::Start(args) => self.start(args, time),
+            Do::Desk(d) => self.open(Some(d)),
+            Do::Want(w) => {
+                self.open(match w {
+                    Want::NewCharacter => Some(Desk::Characters),
+                    _ => Some(Desk::Scene),
+                });
+                self.wants.push(w);
+            }
             Do::Import => self.in_background(&ctx, || News::Chosen(pc::choose_model())),
             Do::Folder => self.in_background(&ctx, || News::Folder(pc::choose_folder())),
             Do::Sentence(s) => {
-                (self.own, self.watching) = (Some(s), false);
+                (self.own, self.watching, self.desk) = (Some(s), false, None);
                 self.find.clear();
             }
             Do::Look(id, name) => {
@@ -366,44 +389,40 @@ impl Home {
                 });
             }
             Do::Search => {
-                self.menu = true;
+                (self.menu, self.watching, self.desk) = (true, false, None);
                 ctx.memory_mut(|m| m.request_focus(Id::unique("find")));
             }
         }
     }
 }
 
-fn go(s: &[&str]) -> Do {
-    Do::Start(s.iter().map(|s| s.to_string()).collect())
+fn scene(name: &str, play: bool) -> Do {
+    Do::Want(Want::Scene { name: name.into(), play })
+}
+fn game(id: &str, play: bool) -> Do {
+    let id = GAMES.iter().map(|g| g.id).chain(["blank"]).find(|g| *g == id).unwrap_or("blank");
+    Do::Want(Want::Game { id, play })
 }
 
 impl View for Home {
-    fn wake(&mut self) -> bool {
-        // The engine is closed again, so this window comes back.
-        let over = self.engine.as_mut().is_none_or(|(c, _)| !matches!(c.try_wait(), Ok(None)));
-        if over {
-            self.engine = None;
-            self.begun = false;
-            self.watcher = None;
-        }
-        over
-    }
-
     fn ui(&mut self, ui: &mut Ui, asks: &mut Asks) {
+        self.show(ui, asks, &mut |_, _, _, _| {});
+    }
+}
+
+impl Home {
+    /// Paint the whole window. `editor` gets the place for the open editor, and beside our name for its own buttons.
+    pub fn show(&mut self, ui: &mut Ui, asks: &mut Asks, editor: &mut dyn FnMut(&mut Ui, Desk, Rect, Rect)) {
         let time = ui.input(|i| i.time);
         let ctx = ui.ctx().clone();
         if !self.begun {
             self.begun = true;
-            // A new window starts its clock again.
-            (self.page_since, self.copied, self.note) = (-10.0, -10.0, None);
-            self.pictures = self.pictures.map(|p| (p.0, -10.0));
             self.begin(&ctx);
         }
         if self.looked.is_some_and(|l| l.elapsed() > update::EVERY) {
             self.look_for_update(&ctx, false);
         }
-        self.hear(&ctx, time);
-        self.engine_starts(&ctx, asks, time);
+        self.hear(time);
         let dark = match self.settings.light {
             Light::Auto => ctx.system_theme() == Some(egui::Theme::Dark),
             l => l == Light::Dark,
@@ -426,6 +445,19 @@ impl View for Home {
         ui.input(|i| i.modifiers.command && i.key_pressed(Key::K)).then(|| self.act(ui, Do::Search));
 
         let mut wish = None;
+        if let Some(d) = self.desk {
+            let right = Rect::from_min_max(pos2(all.left() + RAIL + 20.0, all.top()), pos2(all.right() - 20.0, all.bottom()));
+            let end = self.top(ui, right, asks, &mut wish);
+            let head = Rect::from_min_max(pos2(right.left(), right.top() + 18.0), pos2(end, right.top() + 66.0));
+            let body = Rect::from_min_max(pos2(right.left(), head.bottom() + 14.0), pos2(right.right(), all.bottom() - 20.0));
+            ui.push_id(d as usize, |ui| editor(ui, d, body, head));
+            self.rail(ui, Rect::from_min_size(all.min, vec2(RAIL, all.height())), &mut wish);
+            self.note(ui, pos2(body.center().x, body.bottom() - 104.0), time);
+            if let Some(w) = wish {
+                self.act(ui, w);
+            }
+            return;
+        }
         let open = ctx.animate_bool_with_time_and_easing(ui.scope_id().with("menu"), self.menu && !self.watching, 0.28, egui::emath::easing::cubic_in_out);
         if open > 0.01 {
             let r = Rect::from_min_size(pos2(all.left() + RAIL + 20.0 - (1.0 - open) * 560.0, all.top() + 34.0), vec2(520.0, all.height() - 68.0));
@@ -456,6 +488,42 @@ impl View for Home {
             }
         }
     }
+
+    /// What to ask an AI tool for in the open editor.
+    fn ask_card(&mut self, ui: &mut Ui, d: Desk, at: Pos2) {
+        let c = self.colours;
+        let t = d.tool();
+        let width = 430.0;
+        let layer = egui::LayerId::new(egui::Order::Foreground, ui.scope_id().with("asking"));
+        ui.scope_builder(egui::UiBuilder::new().layer_id(layer).max_rect(ui.max_rect()), |ui| {
+            let p = ui.painter().clone();
+            let all: Vec<_> = t.asks.iter().map(|a| look::galley(&p, a, 16.0, 450.0, c.ink, width - 118.0)).collect();
+            let height = 92.0 + all.iter().map(|g| g.size().y + 36.0).sum::<f32>() + 14.0;
+            let r = Rect::from_min_size(pos2(at.x - width, at.y), vec2(width, height));
+            ui.interact(r, ui.scope_id().with("ask card"), Sense::click());
+            look::shadow(&p, &c, r, 32.0, 24, 80, 0.2);
+            p.rect_filled(r, look::round(32.0), c.panel);
+            look::text(&p, r.min + vec2(26.0, 22.0), Align2::LEFT_TOP, "Or let your AI do it", 20.0, 600.0, c.ink);
+            look::text(&p, r.min + vec2(26.0, 52.0), Align2::LEFT_TOP, "Press a sentence to copy it, then paste it to Claude.", 15.0, 400.0, c.muted);
+            let mut y = r.top() + 88.0;
+            for (a, g) in t.asks.iter().zip(all) {
+                let q = Rect::from_min_size(pos2(r.left() + 16.0, y), vec2(width - 32.0, g.size().y + 28.0));
+                let hit = look::tap(ui, a, q);
+                p.rect_filled(q, look::round(18.0), look::hover(&c, c.fill, look::lit(ui, &hit)));
+                p.galley(q.min + vec2(18.0, 14.0), g, c.ink);
+                look::icon(&p, icon::COPY, pos2(q.right() - 28.0, q.center().y), 18.0, 1.8, c.muted);
+                look::focus(&p, &hit, q, 18.0);
+                if hit.clicked() {
+                    ui.ctx().copy_text(a.to_string());
+                    self.asking = false;
+                    self.say("Copied. Paste it to your AI, and watch it work under Tests.", false, ui.input(|i| i.time));
+                }
+                y = q.bottom() + 8.0;
+            }
+            let away = ui.input(|i| i.key_pressed(Key::Escape) || i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|m| !r.contains(m) && m.y > at.y));
+            self.asking &= !away;
+        });
+    }
 }
 
 impl Home {
@@ -468,8 +536,9 @@ impl Home {
         look::glow(&p.with_clip_rect(r), at, 78.0, ORANGE, if c.dark { 0.5 } else { 0.42 });
         p.circle_filled(at, 45.0, c.panel);
         look::dashed_ring(&p, at, 45.0, Stroke::new(1.5, Color32::from_rgb(0x77, 0x77, 0x7c)));
-        let open = self.menu && !self.watching;
-        let a = look::tap(ui, if open { "Close the menu" } else { "Open the menu" }, Rect::from_center_size(at, Vec2::splat(76.0)));
+        let home = !self.watching && self.desk.is_none();
+        let open = self.menu && home;
+        let a = look::tap(ui, if !home { "Home" } else if open { "Close the menu" } else { "Open the menu" }, Rect::from_center_size(at, Vec2::splat(76.0)));
         p.circle_filled(at, 38.0, look::mix(c.tile, Color32::from_gray(0x44), look::lit(ui, &a) * 0.5));
         // The plus turns into an X.
         let t = ui.ctx().animate_bool_with_time(ui.scope_id().with("cross"), open, 0.2) * std::f32::consts::FRAC_PI_4;
@@ -479,15 +548,16 @@ impl Home {
         }
         look::focus(&p, &a, Rect::from_center_size(at, Vec2::splat(76.0)), 38.0);
         if a.clicked() {
-            if self.watching {
-                (self.watching, self.menu) = (false, true);
+            if !home {
+                *wish = Some(Do::Go(Page::Ask));
             } else {
                 self.menu = !self.menu;
             }
         }
         for (i, t) in TOOLS.iter().enumerate() {
             let q = Rect::from_center_size(pos2(x, r.top() + 236.0 + i as f32 * 76.0), vec2(108.0, 68.0));
-            let on = if i == 5 { self.watching || self.page == Page::Tool(i) } else { self.page == Page::Tool(i) && !self.watching && self.menu };
+            let desk = Desk::ALL.get(i).copied();
+            let on = if desk.is_none() { self.watching } else { self.desk == desk };
             let a = look::tap(ui, t.name, q);
             let lit = look::lit(ui, &a);
             p.rect_filled(q, look::round(18.0), if on { c.fill } else { c.fill.gamma_multiply(lit) });
@@ -495,7 +565,7 @@ impl Home {
             look::text(&p, pos2(x, q.bottom() - 18.0), Align2::CENTER_CENTER, t.name, 14.0, 400.0, c.ink);
             look::focus(&p, &a, q, 18.0);
             if a.clicked() {
-                *wish = Some(Do::Go(Page::Tool(i)));
+                *wish = Some(desk.map_or(Do::Watch, Do::Desk));
             }
         }
         let y = r.bottom() - 42.0;
@@ -504,7 +574,7 @@ impl Home {
             self.settings.light = if c.dark { Light::Light } else { Light::Dark };
             self.keep();
         }
-        let on = self.page == Page::Settings && self.menu;
+        let on = self.page == Page::Settings && open;
         if look::round_button(ui, &c, "Settings", pos2(x + 26.0, y), 42.0, icon::GEAR, on.then_some(c.fill)).on_hover_text("Settings").clicked() {
             *wish = Some(Do::Go(Page::Settings));
         }
@@ -518,10 +588,14 @@ impl Home {
         }
     }
 
-    fn top(&mut self, ui: &mut Ui, r: Rect, asks: &mut Asks, wish: &mut Option<Do>) {
+    /// Gives back where the things at the right begin.
+    fn top(&mut self, ui: &mut Ui, r: Rect, asks: &mut Asks, wish: &mut Option<Do>) -> f32 {
         let (p, c) = (ui.painter().clone(), self.colours);
-        let y = r.top() + 56.0;
-        look::logo(&p, pos2(r.left(), y), 26.0, c.dark);
+        // Editors need the room, so there it is a little higher and without our name.
+        let y = r.top() + if self.desk.is_some() { 42.0 } else { 56.0 };
+        if self.desk.is_none() {
+            look::logo(&p, pos2(r.left(), y), 26.0, c.dark);
+        }
         let mut x = r.right() - 14.0;
         for (name, path) in [("Close", icon::CLOSE), ("Larger or smaller", icon::MAXIMISE), ("Minimise", icon::MINIMISE)] {
             if look::round_button(ui, &c, name, pos2(x, y), 34.0, path, None).clicked() {
@@ -537,7 +611,8 @@ impl Home {
         let mut below = Rect::NOTHING;
         if self.claude_known {
             if self.claude.on() {
-                let g = look::galley(&p, self.claude.words(), 15.0, 400.0, c.muted, f32::INFINITY);
+                let words = if self.desk.is_some() { "Claude" } else { self.claude.words() };
+                let g = look::galley(&p, words, 15.0, 400.0, c.muted, f32::INFINITY);
                 let q = Rect::from_min_max(pos2(x - g.size().x - 46.0, y - 20.0), pos2(x, y + 20.0));
                 let a = look::tap(ui, "Claude", q);
                 p.rect_filled(q, look::round(20.0), c.ink.gamma_multiply(0.06 * look::lit(ui, &a)));
@@ -560,7 +635,7 @@ impl Home {
         }
         if let Newer::Ready(v) = &self.newer {
             let float = Palette { fill: c.panel, ..c };
-            let (a, _) = look::pill(ui, &float, pos2(x, y - 21.0), true, 42.0, if self.claude.on() { Kind::Hot } else { Kind::Plain }, Some(icon::DOWNLOAD), "Update");
+            let (a, q) = look::pill(ui, &float, pos2(x, y - 21.0), true, 42.0, if self.claude.on() { Kind::Hot } else { Kind::Plain }, Some(icon::DOWNLOAD), "Update");
             let a = a.on_hover_text(format!("Railshot {v} is ready"));
             if a.clicked() && !self.demo {
                 match update::open_screen() {
@@ -568,10 +643,23 @@ impl Home {
                     Err(e) => self.say(&e, true, ui.input(|i| i.time)),
                 }
             }
+            x = q.left() - 12.0;
+        }
+        if let Some(d) = self.desk {
+            let float = Palette { fill: c.panel, ..c };
+            let (a, q) = look::pill(ui, &float, pos2(x, y - 21.0), true, 42.0, Kind::Plain, Some(icon::SPARK), "Ask AI");
+            if a.on_hover_text("Sentences for your AI tool").clicked() {
+                self.asking = !self.asking;
+            }
+            x = q.left() - 12.0;
+            if self.asking {
+                self.ask_card(ui, d, pos2(q.right().max(r.left() + 440.0), q.bottom() + 12.0));
+            }
         }
         if self.claude_card && self.claude_known {
             self.claude_details(ui, pos2(r.right(), below.bottom() + 12.0), wish);
         }
+        x
     }
 
     /// What of Claude's is here, and what is connected.
@@ -707,7 +795,6 @@ impl Home {
             ui.set_opacity(come);
             match self.page {
                 Page::Ask => self.ask_page(ui, inside, wish),
-                Page::Tool(i) => self.tool_page(ui, inside, i, wish),
                 Page::Games => self.games_page(ui, inside, wish),
                 Page::Scenes => self.scenes_page(ui, inside, wish),
                 Page::Settings => self.settings_page(ui, inside, wish),
@@ -774,7 +861,7 @@ impl Home {
         }
         look::dashes(&p, pos2(r.left() + 12.0, bottom + 13.0), pos2(r.right() - 12.0, bottom + 13.0), Stroke::new(2.0, c.dots));
         let tiles = [
-            ("Empty scene", icon::PLUS, go(&["--game", "blank", "--edit"])),
+            ("Empty scene", icon::PLUS, game("blank", false)),
             ("Starter games", icon::GAMES, Do::Go(Page::Games)),
             ("Import a model", icon::IMPORT, Do::Import),
             ("Open a scene", icon::FOLDER, Do::Go(Page::Scenes)),
@@ -814,66 +901,6 @@ impl Home {
 
     fn small_head(&self, ui: &Ui, r: Rect, y: f32, words: &str) -> f32 {
         look::text(ui.painter(), pos2(r.left() + 12.0, y), Align2::LEFT_TOP, words, 15.0, 400.0, self.colours.muted).bottom() + 8.0
-    }
-
-    /// Sentences to choose from.
-    fn sentences(&mut self, ui: &Ui, r: Rect, mut y: f32, all: &[&str], wish: &mut Option<Do>) -> f32 {
-        let (p, c) = (ui.painter(), self.colours);
-        for s in all {
-            let on = self.own.as_deref() == Some(*s);
-            let g = look::galley(p, s, 16.0, 450.0, c.ink, r.width() - 82.0);
-            let q = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), g.size().y + 28.0));
-            let a = look::tap(ui, s, q);
-            p.rect_filled(q, look::round(18.0), look::hover(&c, c.fill, look::lit(ui, &a)));
-            if on {
-                p.rect_stroke(q, look::round(18.0), Stroke::new(2.0, ORANGE), egui::StrokeKind::Inside);
-            }
-            p.galley(pos2(q.left() + 18.0, q.top() + 14.0), g, c.ink);
-            look::icon(p, if on { icon::CHECK } else { icon::RIGHT }, pos2(q.right() - 28.0, q.center().y), 18.0, 2.0, if on { ORANGE } else { c.muted });
-            look::focus(p, &a, q, 18.0);
-            if a.clicked() {
-                *wish = Some(Do::Sentence(s.to_string()));
-            }
-            y = q.bottom() + 8.0;
-        }
-        y
-    }
-
-    fn tool_page(&mut self, ui: &mut Ui, r: Rect, i: usize, wish: &mut Option<Do>) {
-        let t = &TOOLS[i];
-        let mut y = self.head(ui, r, t.title, t.about, wish);
-        let rows: Vec<(&str, &str, &str, Do)> = match i {
-            0 => vec![
-                (icon::FOLDER, "Open a scene", "Yours, and the ones that come with Railshot", Do::Go(Page::Scenes)),
-                (icon::PLUS, "Start with an empty meadow", "A player and open ground", go(&["--game", "blank", "--edit"])),
-                (icon::GAMES, "Start from a small game", "Nine that already play", Do::Go(Page::Games)),
-                (icon::IMPORT, "Bring in a model", "GLB, FBX, OBJ, STL or a 3D Builds export", Do::Import),
-            ],
-            1 => vec![
-                (icon::PLUS, "Make a new character", "Choose the face, hair and clothes yourself", go(&["--edit", "--open", "character"])),
-                (icon::PLAY, "Walk around as one", "In the field of red grass", go(&["--scene", "red-moor"])),
-            ],
-            2 => vec![(icon::LOOK, "Change it yourself", "Light, sky, fog, colours and more, in the editor", go(&["--edit"]))],
-            3 => vec![
-                (icon::BLOCKS, "Build with blocks", "They are in the editor under Add", go(&["--edit"])),
-                (icon::PLUS, "Build on an empty meadow", "The same blocks, and lots of room", go(&["--game", "blank", "--edit"])),
-            ],
-            4 => vec![(icon::MUSIC, "Open the studio", "Write a tune or a sound effect yourself", go(&["--edit", "--open", "studio"]))],
-            _ => vec![(icon::EYE, "Watch AI work", "Live pictures of everything it tries", Do::Watch)],
-        };
-        for (path, name, about, what) in rows {
-            if self.row(ui, Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), 70.0)), path, name, about, false) {
-                *wish = Some(what);
-            }
-            y += 74.0;
-        }
-        y = self.small_head(ui, r, y + 12.0, "Or ask your AI");
-        y = self.sentences(ui, r, y, &t.asks, wish);
-        if i == 2 {
-            y = self.small_head(ui, r, y + 8.0, "Or show it a look you like");
-            let looks: Vec<(&str, &str)> = LOOKS.to_vec();
-            self.cards(ui, Rect::from_min_max(pos2(r.left(), y), r.max), &looks, 3, |id, name| Do::Look(id, name), None, wish);
-        }
     }
 
     /// Pictures with names, in columns. With `edit`, each has a second button for that.
@@ -932,7 +959,7 @@ impl Home {
     fn games_page(&mut self, ui: &mut Ui, r: Rect, wish: &mut Option<Do>) {
         let y = self.head(ui, r, "Starter games", "Small games that already play. Press a picture to play it, or change it and make it yours.", wish);
         let all: Vec<(&str, &str)> = GAMES.iter().map(|g| (g.id, g.name)).collect();
-        self.cards(ui, Rect::from_min_max(pos2(r.left(), y), r.max), &all, 2, |id, _| go(&["--game", id]), Some(|id| go(&["--game", id, "--edit"])), wish);
+        self.cards(ui, Rect::from_min_max(pos2(r.left(), y), r.max), &all, 2, |id, _| game(id, true), Some(|id| game(id, false)), wish);
     }
 
     fn scenes_page(&mut self, ui: &mut Ui, r: Rect, wish: &mut Option<Do>) {
@@ -965,9 +992,9 @@ impl Home {
                     look::focus(p, &a, q, 18.0);
                     let play = look::round_button(ui, &c, &format!("Play {name}"), pos2(q.right() - 34.0, q.center().y), 42.0, icon::PLAY, Some(c.panel));
                     if play.clicked() {
-                        *wish = Some(go(&["--scene", name]));
+                        *wish = Some(scene(name, true));
                     } else if a.clicked() {
-                        *wish = Some(go(&["--scene", name, "--edit"]));
+                        *wish = Some(scene(name, false));
                     }
                 }
                 ui.allocate_space(vec2(1.0, range.len() as f32 * 66.0));
@@ -1050,15 +1077,15 @@ impl Home {
         let mut all: Vec<(&'static str, String, String, Do)> = vec![];
         let mut add = |path: &'static str, name: &str, about: &str, what: Do| all.push((path, name.into(), about.into(), what));
         for (i, t) in TOOLS.iter().enumerate() {
-            add(t.icon, t.title, t.about, Do::Go(Page::Tool(i)));
+            add(t.icon, t.title, t.about, Desk::ALL.get(i).map_or(Do::Watch, |d| Do::Desk(*d)));
         }
-        add(icon::PLUS, "Empty scene", "A player and an open meadow", go(&["--game", "blank", "--edit"]));
+        add(icon::PLUS, "Empty scene", "A player and an open meadow", game("blank", false));
         add(icon::GAMES, "Starter games", "Nine small games that already play", Do::Go(Page::Games));
         add(icon::FOLDER, "Open a scene", "Yours, and the ones that come with Railshot", Do::Go(Page::Scenes));
         add(icon::IMPORT, "Import a model", "GLB, FBX, OBJ, STL or a 3D Builds export", Do::Import);
-        add(icon::PEOPLE, "New character", "Choose the face, hair and clothes yourself", go(&["--edit", "--open", "character"]));
-        add(icon::MUSIC, "Music and sound studio", "Instruments, notes and a mixer", go(&["--edit", "--open", "studio"]));
-        add(icon::SCENE, "Editor", "Build and change scenes by hand", go(&["--edit"]));
+        add(icon::PEOPLE, "New character", "Choose the face, hair and clothes yourself", Do::Want(Want::NewCharacter));
+        add(icon::MUSIC, "Music and sound studio", "Instruments, notes and a mixer", Do::Desk(Desk::Music));
+        add(icon::SCENE, "Editor", "Build and change scenes by hand", Do::Desk(Desk::Scene));
         add(icon::EYE, "Watch AI work", "Live pictures of everything it tries", Do::Watch);
         add(icon::PLUG, "Connect to Claude", "So that it can build in Railshot", Do::Connect);
         add(icon::GEAR, "Settings", "Dark and light colours, project folder and updates", Do::Go(Page::Settings));
@@ -1066,10 +1093,10 @@ impl Home {
             add(j.icon, j.name, &format!("Ask your AI. {}", j.about), Do::Job(i));
         }
         for g in &GAMES {
-            add(icon::GAMES, g.name, &format!("Play this starter game. {}", g.about), go(&["--game", g.id]));
+            add(icon::GAMES, g.name, &format!("Play this starter game. {}", g.about), game(g.id, true));
         }
         for s in &self.scenes {
-            add(icon::SCENE, &pc::title(s), "Open this scene", go(&["--scene", s, "--edit"]));
+            add(icon::SCENE, &pc::title(s), "Open this scene", scene(s, false));
         }
         for (i, t) in THEMES.iter().enumerate() {
             add(icon::SPARK, t.name, "What to ask for with this theme", Do::Theme(i));

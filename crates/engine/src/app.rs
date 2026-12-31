@@ -103,6 +103,21 @@ pub fn run(mut args: Args) -> Result<(), String> {
     app.error.map_or(Ok(()), Err)
 }
 
+/// Ask the person for a model, or for a folder with one.
+#[cfg(windows)]
+fn choose(window: &Window, folder: bool) -> Option<std::path::PathBuf> {
+    let ask = rfd::FileDialog::new().set_parent(window);
+    if folder {
+        ask.set_title("A folder with a model or with pictures").pick_folder()
+    } else {
+        ask.set_title("Import a model").add_filter("Models", &["glb", "gltf", "fbx", "obj", "stl", "json"]).pick_file()
+    }
+}
+#[cfg(not(windows))]
+fn choose(_: &Window, _: bool) -> Option<std::path::PathBuf> {
+    None
+}
+
 struct App {
     name: String,
     run: Option<Run>,
@@ -996,13 +1011,7 @@ impl Engine {
                 Action::Rays(on) => renderer.set_rays(on),
                 Action::Note(n) => self.note = Some((n, now)),
                 Action::Choose { folder } => {
-                    let ask = rfd::FileDialog::new().set_parent(&*self.window);
-                    let chosen = if folder {
-                        ask.set_title("A folder with a model or with pictures").pick_folder()
-                    } else {
-                        ask.set_title("Import a model").add_filter("Models", &["glb", "gltf", "fbx", "obj", "stl", "json"]).pick_file()
-                    };
-                    if let Some(path) = chosen {
+                    if let Some(path) = choose(&self.window, folder) {
                         self.note = Some((self.editor.bring_in(&mut self.doc, &path), now));
                     }
                 }

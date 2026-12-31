@@ -176,9 +176,9 @@ pub fn tidy() {
     }
 }
 
-/// Hand over to the update screen, a copy of this program that is not in the way of the new one. The caller then ends.
+/// Hand over to the update screen, a copy of the start program that is not in the way of the new one. The caller then ends.
 pub fn open_screen() -> Result<(), String> {
-    let own = std::env::current_exe().map_err(|e| e.to_string())?;
+    let own = pc::program("railshot-start").ok_or("railshot-start.exe is missing. Install Railshot again to repair it.")?;
     std::fs::create_dir_all(folder()).map_err(|e| e.to_string())?;
     let copy = folder().join(format!("Railshot Update{}", std::env::consts::EXE_SUFFIX));
     std::fs::copy(&own, &copy).map_err(|e| format!("{}: {e}", copy.display()))?;

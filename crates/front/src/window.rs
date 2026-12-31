@@ -18,18 +18,12 @@ pub struct Asks {
     pub minimise: bool,
     pub maximise: bool,
     pub drag: bool,
-    /// Close the window, but keep the program until `View::wake` wants it back.
-    pub hide: bool,
 }
 
 pub trait View {
     fn ui(&mut self, ui: &mut egui::Ui, asks: &mut Asks);
     /// The window's own X or Alt F4.
     fn may_close(&mut self) -> bool {
-        true
-    }
-    /// Asked about four times a second while there is no window. True opens it again.
-    fn wake(&mut self) -> bool {
         true
     }
 }
@@ -51,7 +45,6 @@ struct Host {
     proxy: EventLoopProxy<Wake>,
     next: Option<Instant>,
     error: Option<String>,
-    hidden: bool,
 }
 
 struct Screen {
@@ -72,7 +65,7 @@ struct Paint {
 
 pub fn run(shape: Shape, view: Box<dyn View>) -> Result<(), String> {
     let events = EventLoop::<Wake>::with_user_event().build().map_err(|e| e.to_string())?;
-    let mut host = Host { shape, view, screen: None, proxy: events.create_proxy(), next: None, error: None, hidden: false };
+    let mut host = Host { shape, view, screen: None, proxy: events.create_proxy(), next: None, error: None };
     events.run_app(&mut host).map_err(|e| e.to_string())?;
     host.error.map_or(Ok(()), Err)
 }
@@ -82,7 +75,6 @@ impl Host {
         match Screen::new(el, &self.shape, self.proxy.clone()) {
             Ok(s) => {
                 self.screen = Some(s);
-                self.hidden = false;
                 // Windows never asks a window that can't be seen yet to paint itself.
                 self.draw(el);
             }
@@ -91,12 +83,6 @@ impl Host {
                 el.exit();
             }
         }
-    }
-
-    fn close(&mut self) {
-        look::forget();
-        self.screen = None;
-        self.next = None;
     }
 
     fn draw(&mut self, el: &ActiveEventLoop) {
@@ -115,11 +101,6 @@ impl Host {
         if asks.maximise && self.shape.flexible {
             s.window.set_maximized(!s.window.is_maximized());
         }
-        if asks.hide {
-            self.hidden = true;
-            self.close();
-            self.next = Some(Instant::now() + Duration::from_millis(250));
-        }
         if asks.close {
             el.exit();
         }
@@ -128,7 +109,7 @@ impl Host {
 
 impl ApplicationHandler<Wake> for Host {
     fn resumed(&mut self, el: &ActiveEventLoop) {
-        if self.screen.is_none() && !self.hidden {
+        if self.screen.is_none() {
             self.open(el);
         }
     }
@@ -143,12 +124,6 @@ impl ApplicationHandler<Wake> for Host {
             self.next = None;
             if let Some(s) = &self.screen {
                 s.window.request_redraw();
-            } else if self.hidden {
-                if self.view.wake() {
-                    self.open(el);
-                } else {
-                    self.next = Some(Instant::now() + Duration::from_millis(250));
-                }
             }
         }
         el.set_control_flow(self.next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));

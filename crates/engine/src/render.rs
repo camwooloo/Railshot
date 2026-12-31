@@ -740,7 +740,8 @@ struct Offscreen {
 pub struct Renderer {
     /// Only there on graphics cards with Reflex.
     reflex: Option<Timing>,
-    surface: wgpu::Surface<'static>,
+    surface: Option<wgpu::Surface<'static>>,
+    pane: Option<Pane>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
@@ -882,7 +883,7 @@ pub struct Renderer {
     timer: Option<GpuTimer>,
     pub gpu_times: GpuTimes,
     frame: u64,
-    pub ui: Ui,
+    ui: Option<Ui>,
     pub triangles: u32,
     pub draw_calls: u32,
     pub shadow_redraws: u64,
@@ -1215,7 +1216,26 @@ fn lamps_by_place(lights: &[LightItem]) -> (Vec3, Vec3, Vec<u32>) {
     (low, size, cells)
 }
 
-impl Renderer {
+/// The graphics card and the window, which are ready at once. It can show an interface while the rest of the renderer is made.
+pub struct Card {
+    surface: wgpu::Surface<'static>,
+    pub base: Base,
+    ui: Ui,
+}
+
+/// What everything else is made with. Another thread can have a copy.
+#[derive(Clone)]
+pub struct Base {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    config: wgpu::SurfaceConfiguration,
+    adapter_name: String,
+    backend: String,
+    can_trace: bool,
+    options: Options,
+}
+
+impl Card {
     /// Without a usable Vulkan driver, as on some laptops, DirectX 12 does it.
     pub fn new(window: Arc<Window>, options: Options) -> Result<Self, String> {
         match Self::with(window.clone(), options) {
@@ -1284,6 +1304,100 @@ impl Renderer {
         config.usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
         surface.configure(&device, &config);
 
+        let ui = Ui {
+            renderer: egui_wgpu::Renderer::new(&device, format, Default::default()),
+            jobs: vec![],
+            screen: egui_wgpu::ScreenDescriptor { size_in_pixels: [config.width, config.height], pixels_per_point: 1.0 },
+        };
+        Ok(Self { surface, base: Base { device, queue, config, adapter_name, backend, can_trace, options }, ui })
+    }
+
+    pub fn resize(&mut self, width: u32, height: u32) {
+        let c = &mut self.base.config;
+        if width > 0 && height > 0 && (width, height) != (c.width, c.height) {
+            (c.width, c.height) = (width, height);
+            self.surface.configure(&self.base.device, c);
+        }
+    }
+    pub fn set_ui(&mut self, textures: egui::TexturesDelta, jobs: Vec<egui::ClippedPrimitive>, pixels_per_point: f32) {
+        let b = &self.base;
+        self.ui.set(&b.device, &b.queue, (b.config.width, b.config.height), textures, jobs, pixels_per_point);
+    }
+    /// Show only the interface. Returns false if the window can't be drawn to right now.
+    pub fn show(&mut self) -> Result<bool, String> {
+        let b = &self.base;
+        only_ui(&self.surface, &b.device, &b.queue, &b.config, &self.ui)
+    }
+}
+
+fn only_ui(surface: &wgpu::Surface, device: &wgpu::Device, queue: &wgpu::Queue, config: &wgpu::SurfaceConfiguration, ui: &Ui) -> Result<bool, String> {
+    use wgpu::CurrentSurfaceTexture as C;
+    let output = match surface.get_current_texture() {
+        C::Success(t) | C::Suboptimal(t) => t,
+        C::Outdated | C::Lost => {
+            surface.configure(device, config);
+            return Ok(false);
+        }
+        C::Timeout | C::Occluded => return Ok(false),
+        C::Validation => return Err("the graphics card refused the frame".into()),
+    };
+    let mut encoder = device.create_command_encoder(&Default::default());
+    ui.draw(&mut encoder, &output.texture.create_view(&Default::default()));
+    queue.submit([encoder.finish()]);
+    queue.present(output);
+    Ok(true)
+}
+
+impl Ui {
+    fn set(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, size: (u32, u32), mut textures: egui::TexturesDelta, jobs: Vec<egui::ClippedPrimitive>, pixels_per_point: f32) {
+        for (id, deltas) in std::mem::take(&mut textures.set) {
+            for delta in deltas {
+                self.renderer.update_texture(device, queue, id, &delta);
+            }
+        }
+        for id in std::mem::take(&mut textures.free) {
+            self.renderer.free_texture(&id);
+        }
+        self.screen = egui_wgpu::ScreenDescriptor { size_in_pixels: [size.0, size.1], pixels_per_point };
+        let mut encoder = device.create_command_encoder(&Default::default());
+        let extra = self.renderer.update_buffers(device, queue, &mut encoder, &jobs, &self.screen);
+        queue.submit(extra.into_iter().chain([encoder.finish()]));
+        self.jobs = jobs;
+    }
+    /// Nothing but the interface, in a picture as large as the window.
+    fn draw(&self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView) {
+        let mut pass = encoder
+            .begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("interface"), color_attachments: &[color(target, wgpu::LoadOp::Clear(wgpu::Color::BLACK))], ..Default::default() })
+            .forget_lifetime();
+        if !self.jobs.is_empty() {
+            self.renderer.render(&mut pass, &self.jobs, &self.screen);
+        }
+    }
+}
+
+/// A place in the interface that shows the scene. The scene is drawn into a picture of this size.
+struct Pane {
+    size: (u32, u32),
+    view: wgpu::TextureView,
+    id: egui::TextureId,
+}
+
+const _: fn() = || {
+    fn other_thread<T: Send>() {}
+    other_thread::<Renderer>();
+};
+
+impl Renderer {
+    pub fn new(window: Arc<Window>, options: Options) -> Result<Self, String> {
+        let card = Card::new(window, options)?;
+        Ok(Self::make(card.base.clone()).join(card))
+    }
+
+    /// The slow part: everything that needs no window. Runs on any thread.
+    pub fn make(base: Base) -> Self {
+        let Base { device, queue, config, adapter_name, backend, can_trace, options } = base;
+        let format = config.format;
+        let timing = wgpu::Features::TIMESTAMP_QUERY;
         // Shapes.
         let (shapes, corner_count, meshes, levels, blocks, reach) = Self::geometry(&device, &[], 0, can_trace, &[]);
 
@@ -1529,7 +1643,7 @@ impl Renderer {
         let lines_pipeline = post("lines", "fs_lines", &over);
 
         let needs = Needs::default();
-        let targets = Self::make_targets(&device, &post_layout, &screen_layout, &effect_layout, &blank, &post_buffer, &linear, &config, needs, &upscale_layout, &upscale_buffer);
+        let targets = Self::make_targets(&device, &post_layout, &screen_layout, &effect_layout, &blank, &post_buffer, &linear, (config.width, config.height), needs, &upscale_layout, &upscale_buffer);
         let timer = device.features().contains(timing).then(|| {
             let bytes = 11 * 8;
             GpuTimer {
@@ -1555,20 +1669,15 @@ impl Renderer {
                 effects: false,
             }
         });
-        let ui = Ui {
-            renderer: egui_wgpu::Renderer::new(&device, format, Default::default()),
-            jobs: vec![],
-            screen: egui_wgpu::ScreenDescriptor { size_in_pixels: [config.width, config.height], pixels_per_point: 1.0 },
-        };
         let mut data = FrameData::zeroed();
         data.materials[..MATERIALS.len()].copy_from_slice(&MATERIALS);
         for (d, b) in data.detail.iter_mut().zip(BRIGHTNESS) {
             d[0] = 1.0 / b;
         }
 
-        Ok(Self {
+        Self {
             reflex: Timing::new(&device, options.reflex),
-            surface, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options,
+            surface: None, pane: None, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options,
             still_meshes: meshes.len(), figures: None, shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, levels, solid: blocks, hidden: Hidden::default(), loose: vec![], figures_seen: vec![], pieces: vec![], skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
             old_instances, placed: vec![], moved: false,
             order, order_capacity: 1024, probe_order, groups: vec![], seen: vec![], balls: vec![],
@@ -1581,8 +1690,63 @@ impl Renderer {
             bright_pipeline, down_pipeline, up_pipeline, focus_pipeline, paint_pipeline, final_pipeline,
             look: Environment::default(), needs, bounds: (Vec3::NEG_ONE, Vec3::ONE), room: (Vec3::NEG_ONE, Vec3::ONE), spawn: Vec3::ZERO,
             lights: vec![], bounced_from: vec![], stray_light: false, all_lights: vec![], lights_from: Vec3::ZERO, shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
-            gpu_times: GpuTimes::default(), frame: 0, ui, triangles: 0, draw_calls: 0, shadow_redraws: 0, pictures_wanted: false,
-        })
+            gpu_times: GpuTimes::default(), frame: 0, ui: None, triangles: 0, draw_calls: 0, shadow_redraws: 0, pictures_wanted: false,
+        }
+    }
+
+    /// Put it together with the window. The window may have another size by now.
+    pub fn join(mut self, card: Card) -> Self {
+        let Card { surface, base, ui } = card;
+        (self.surface, self.ui) = (Some(surface), Some(ui));
+        let size = (base.config.width, base.config.height);
+        if size != (self.config.width, self.config.height) {
+            self.config = base.config;
+            self.renew_targets();
+        }
+        self
+    }
+
+    /// Draw the scene into a picture of this size, for the interface to show, instead of filling the window with it.
+    pub fn set_pane(&mut self, size: Option<(u32, u32)>) -> Option<egui::TextureId> {
+        let size = size.map(|s| (s.0.clamp(16, 8192), s.1.clamp(16, 8192)));
+        if self.pane.as_ref().map(|p| p.size) != size {
+            let before = self.size();
+            let (old, ui) = (self.pane.take(), self.ui.as_mut()?);
+            if let Some(size) = size {
+                let texture = texture_for(&self.device, "pane", size, self.config.format, 1, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING);
+                let view = texture.create_view(&Default::default());
+                let id = match &old {
+                    // The interface that is on its way already knows it by this name.
+                    Some(o) => {
+                        ui.renderer.update_egui_texture_from_wgpu_texture(&self.device, &view, wgpu::FilterMode::Linear, o.id);
+                        o.id
+                    }
+                    None => ui.renderer.register_native_texture(&self.device, &view, wgpu::FilterMode::Linear),
+                };
+                self.pane = Some(Pane { size, view, id });
+            } else if let Some(o) = old {
+                ui.renderer.free_texture(&o.id);
+            }
+            if self.size() != before {
+                self.renew_targets();
+            }
+        }
+        self.pane.as_ref().map(|p| p.id)
+    }
+    fn window_size(&self) -> (u32, u32) {
+        (self.config.width, self.config.height)
+    }
+
+    /// Show only the interface, without drawing the scene.
+    pub fn render_interface(&mut self) -> Result<bool, String> {
+        let before = Instant::now();
+        let (Some(surface), Some(ui)) = (&self.surface, &self.ui) else { return Ok(false) };
+        if self.offscreen.is_some() {
+            return Ok(true);
+        }
+        let shown = only_ui(surface, &self.device, &self.queue, &self.config, ui);
+        self.waited = before.elapsed().as_secs_f32();
+        shown
     }
 
     pub fn set_upscale(&mut self, upscale: Upscale) {
@@ -1907,14 +2071,13 @@ impl Renderer {
         blank: &Blank,
         post: &wgpu::Buffer,
         sampler: &wgpu::Sampler,
-        config: &wgpu::SurfaceConfiguration,
+        whole: (u32, u32),
         needs: Needs,
         upscale_layout: &wgpu::BindGroupLayout,
         upscale_buffer: &wgpu::Buffer,
     ) -> Targets {
         use wgpu::{BindingResource::{Sampler, TextureView}, TextureUsages as U};
         let samples = needs.variant.samples.max(1);
-        let whole = (config.width, config.height);
         let size = needs.upscale.drawn(whole);
         let half = (size.0.div_ceil(2), size.1.div_ceil(2));
         let color = (samples > 1).then(|| texture(device, "scene msaa", size, HDR, samples, false));
@@ -1989,7 +2152,7 @@ impl Renderer {
             }
         }
         self.targets = Self::make_targets(
-            &self.device, &self.post_layout, &self.screen_layout, &self.effect_layout, &self.blank, &self.post_buffer, &self.linear, &self.config,
+            &self.device, &self.post_layout, &self.screen_layout, &self.effect_layout, &self.blank, &self.post_buffer, &self.linear, whole,
             self.needs, &self.upscale_layout, &self.upscale_buffer,
         );
         if let (Some(rays), Some((layout, ..))) = (&self.rays, &self.ray_scene) {
@@ -2016,8 +2179,9 @@ impl Renderer {
         self.needs.dlss = false;
     }
 
+    /// Size of the picture of the scene.
     pub fn size(&self) -> (u32, u32) {
-        (self.config.width, self.config.height)
+        self.pane.as_ref().map_or(self.window_size(), |p| p.size)
     }
     /// Size of the scene as it is drawn, before upscaling.
     pub fn drawn_size(&self) -> (u32, u32) {
@@ -2032,7 +2196,8 @@ impl Renderer {
         (8.0 / self.needs.upscale.scale().powi(2)).ceil() as u32
     }
     pub fn aspect(&self) -> f32 {
-        self.config.width as f32 / self.config.height as f32
+        let (w, h) = self.size();
+        w as f32 / h as f32
     }
     pub fn present_mode(&self) -> String {
         if self.offscreen.is_some() { "Offscreen".into() } else { format!("{:?}", self.config.present_mode) }
@@ -2056,12 +2221,16 @@ impl Renderer {
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
-        if width == 0 || height == 0 || (width, height) == self.size() {
+        if width == 0 || height == 0 || (width, height) == self.window_size() {
             return;
         }
         (self.config.width, self.config.height) = (width, height);
-        self.surface.configure(&self.device, &self.config);
-        self.renew_targets();
+        if let Some(s) = &self.surface {
+            s.configure(&self.device, &self.config);
+        }
+        if self.pane.is_none() {
+            self.renew_targets();
+        }
         if self.offscreen.is_some() {
             self.set_offscreen(true);
         }
@@ -2662,23 +2831,11 @@ impl Renderer {
     }
 
     /// Swap in a new interface picture.
-    pub fn set_ui(&mut self, mut textures: egui::TexturesDelta, jobs: Vec<egui::ClippedPrimitive>, pixels_per_point: f32) {
-        for (id, deltas) in std::mem::take(&mut textures.set) {
-            for delta in deltas {
-                self.ui.renderer.update_texture(&self.device, &self.queue, id, &delta);
-            }
+    pub fn set_ui(&mut self, textures: egui::TexturesDelta, jobs: Vec<egui::ClippedPrimitive>, pixels_per_point: f32) {
+        let size = self.window_size();
+        if let Some(ui) = &mut self.ui {
+            ui.set(&self.device, &self.queue, size, textures, jobs, pixels_per_point);
         }
-        for id in std::mem::take(&mut textures.free) {
-            self.ui.renderer.free_texture(&id);
-        }
-        self.ui.screen = egui_wgpu::ScreenDescriptor {
-            size_in_pixels: [self.config.width, self.config.height],
-            pixels_per_point,
-        };
-        let mut encoder = self.device.create_command_encoder(&Default::default());
-        let extra = self.ui.renderer.update_buffers(&self.device, &self.queue, &mut encoder, &jobs, &self.ui.screen);
-        self.queue.submit(extra.into_iter().chain([encoder.finish()]));
-        self.ui.jobs = jobs;
     }
 
     /// Draw and show one frame. Returns false if the window can't be drawn to right now.
@@ -2699,13 +2856,14 @@ impl Renderer {
             self.waited = before.elapsed().as_secs_f32();
             (None, o.target.clone())
         } else {
-            let next = self.surface.get_current_texture();
+            let Some(surface) = &self.surface else { return Ok(false) };
+            let next = surface.get_current_texture();
             self.waited = before.elapsed().as_secs_f32();
             let output = match next {
                 // When suboptimal, the resize event that follows sets the right size.
                 C::Success(t) | C::Suboptimal(t) => t,
                 C::Outdated | C::Lost => {
-                    self.surface.configure(&self.device, &self.config);
+                    surface.configure(&self.device, &self.config);
                     return Ok(false);
                 }
                 C::Timeout | C::Occluded => return Ok(false),
@@ -2831,7 +2989,7 @@ impl Renderer {
         self.draw_large(&mut encoder, &mut commands, jitter, fresh);
         self.draw_lens(&mut encoder);
         self.draw_bloom(&mut encoder, timed);
-        self.draw_final(&mut encoder, &target, true, timed);
+        self.draw_window(&mut encoder, &target, true, timed);
         self.data.prev_view_proj = steady.to_cols_array_2d();
         let effects = self.targets.pre.is_some();
         // All have to be written before they can be read.
@@ -3181,6 +3339,17 @@ impl Renderer {
         }
     }
 
+    /// The scene and the interface: one over the other, or the scene as a part of the interface.
+    fn draw_window(&self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, ui: bool, timed: bool) {
+        match (&self.pane, &self.ui) {
+            (Some(p), Some(all)) if ui => {
+                self.draw_final(encoder, &p.view, false, timed);
+                all.draw(encoder, target);
+            }
+            _ => self.draw_final(encoder, target, ui, timed),
+        }
+    }
+
     fn draw_final(&self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, ui: bool, timed: bool) {
         let mut pass = encoder
             .begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -3193,14 +3362,14 @@ impl Renderer {
         pass.set_pipeline(&self.final_pipeline);
         pass.set_bind_group(0, &self.targets.final_group, &[]);
         pass.draw(0..3, 0..1);
-        if ui && !self.ui.jobs.is_empty() {
-            self.ui.renderer.render(&mut pass, &self.ui.jobs, &self.ui.screen);
+        if let Some(ui) = self.ui.as_ref().filter(|u| ui && !u.jobs.is_empty()) {
+            ui.renderer.render(&mut pass, &ui.jobs, &ui.screen);
         }
     }
 
     /// Read back the last frame that was drawn.
     pub fn screenshot(&mut self, with_ui: bool) -> Result<Image, String> {
-        let (width, height) = self.size();
+        let (width, height) = if with_ui { self.window_size() } else { self.size() };
         let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
         let tex = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("screenshot"),
@@ -3220,7 +3389,7 @@ impl Renderer {
             mapped_at_creation: false,
         });
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.draw_final(&mut encoder, &tex.create_view(&Default::default()), with_ui, false);
+        self.draw_window(&mut encoder, &tex.create_view(&Default::default()), with_ui, false);
         encoder.copy_texture_to_buffer(
             tex.as_image_copy(),
             wgpu::TexelCopyBufferInfo {
