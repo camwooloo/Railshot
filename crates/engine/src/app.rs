@@ -1,6 +1,6 @@
 //! Ties everything together: the window, input, playing, editing and requests from AI tools.
 
-use crate::Args;
+use crate::{Args, Open};
 use crate::assets::Reading;
 use crate::audio::Audio;
 use crate::world::{How, PLAYER, Sound};
@@ -309,6 +309,15 @@ impl Engine {
         } else if !args.edit {
             engine.start_play();
         }
+        let done = match args.open {
+            Some(Open::Studio) => {
+                engine.editor.studio.open = true;
+                None
+            }
+            Some(Open::Character) => engine.editor.new_character(&mut engine.doc).err(),
+            None => args.import.as_deref().map(|f| engine.editor.bring_in(&mut engine.doc, f)),
+        };
+        engine.note = done.map(|n| (n, now));
         Ok(engine)
     }
 

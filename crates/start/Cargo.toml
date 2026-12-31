@@ -1,0 +1,32 @@
+[package]
+name = "railshot-start"
+description = "The start window, setup and updates of Railshot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+wgpu = { version = "30.0.2", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "dx12"] }
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
+egui = { version = "0.38.1", default-features = false, features = ["bytemuck"] }
+egui-winit = { version = "0.38.1", default-features = false, features = ["clipboard"] }
+egui-wgpu = { version = "0.38.1", default-features = false }
+pollster = "1"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+resvg = { version = "0.51", default-features = false }
+sha2 = "0.10"
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "0.18.0", default-features = false }
+
+# Only to look at the windows while working on them. Railshot itself runs on Windows.
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11"] }
+
+[build-dependencies]
+winresource = "0.1"

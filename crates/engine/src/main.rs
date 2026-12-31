@@ -45,6 +45,8 @@ use std::path::PathBuf;
 const HELP: &str = "\
 railshot [options]
   --edit              start in the editor (F1 switches at any time)
+  --open PART         with --edit: start in the music studio or with a new character: studio or character
+  --import FILE       with --edit: bring in a model and put it in the scene
   --scene NAME        open scenes/NAME.json
   --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
                       dungeon-escape, top-down-forest, moon-base,
@@ -71,12 +73,21 @@ railshot [options]
   --root FOLDER       the project folder, when started from somewhere else
   --tray              only the icon and its window, for engines that run already. They start it themselves";
 
+/// A part of the editor to start in.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Open {
+    Studio,
+    Character,
+}
+
 pub struct Args {
     pub root: PathBuf,
     pub scene: Option<String>,
     pub game: Option<String>,
     pub style: Option<String>,
     pub edit: bool,
+    pub open: Option<Open>,
+    pub import: Option<PathBuf>,
     pub size: (u32, u32),
     pub fullscreen: bool,
     pub mute: bool,
@@ -99,6 +110,8 @@ fn args() -> Result<Args, String> {
         game: None,
         style: None,
         edit: false,
+        open: None,
+        import: None,
         size: (1600, 900),
         fullscreen: false,
         mute: false,
@@ -119,6 +132,14 @@ fn args() -> Result<Args, String> {
         let number = |v: String| v.parse::<u32>().map_err(|_| format!("'{v}' is not a number"));
         match arg.as_str() {
             "--edit" => a.edit = true,
+            "--open" => {
+                a.open = Some(match value()?.as_str() {
+                    "studio" => Open::Studio,
+                    "character" => Open::Character,
+                    other => return Err(format!("'{other}' is not studio or character")),
+                })
+            }
+            "--import" => a.import = Some(PathBuf::from(value()?)),
             "--scene" => a.scene = Some(value()?),
             "--game" => a.game = Some(value()?),
             "--style" => a.style = Some(value()?),
@@ -178,9 +199,16 @@ fn args() -> Result<Args, String> {
 }
 
 /// The project is the nearest folder that has a `scenes` folder, from here or from the program upwards.
+/// For an installed engine it is the one that the start window keeps.
 fn find_root() -> Option<PathBuf> {
     let start = [std::env::current_dir().ok(), std::env::current_exe().ok()];
-    start.into_iter().flatten().find_map(|p| p.ancestors().find(|a| a.join("scenes").is_dir()).map(Into::into))
+    start.into_iter().flatten().find_map(|p| p.ancestors().find(|a| a.join("scenes").is_dir()).map(Into::into)).or_else(chosen_project)
+}
+
+fn chosen_project() -> Option<PathBuf> {
+    let text = std::fs::read_to_string(runs::home()?.join("start.json")).ok()?;
+    let start: serde_json::Value = serde_json::from_str(&text).ok()?;
+    Some(PathBuf::from(start["project"].as_str()?)).filter(|p| p.is_dir())
 }
 
 fn main() {

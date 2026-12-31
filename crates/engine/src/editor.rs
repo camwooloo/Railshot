@@ -245,6 +245,16 @@ impl Editor {
         self.add(doc, Object { name: name.clone(), shape: Shape::Model, model: Some(name), size, ..Default::default() }, actions);
     }
 
+    /// Make an anime character and put it in the scene, selected, so that its settings are open.
+    pub fn new_character(&mut self, doc: &mut Doc) -> Result<(), String> {
+        let taken = doc.model_files();
+        let name = (1..).map(|n| format!("character-{n}")).find(|n| !taken.contains(&format!("{}{n}", character::PREFIX))).unwrap_or_default();
+        doc.make_character(&name, &serde_json::Value::Null, None)?;
+        let mut problems = vec![];
+        self.add_model(doc, format!("{}{name}", character::PREFIX), &mut problems);
+        problems.into_iter().find_map(|p| if let Action::Note(n) = p { Some(Err(n)) } else { None }).unwrap_or(Ok(()))
+    }
+
     /// Import a model and put it in the scene, or import a material and put it on the selected object.
     /// Returns what to tell the person.
     pub fn bring_in(&mut self, doc: &mut Doc, source: &Path) -> String {
@@ -391,11 +401,8 @@ impl Editor {
                     ui.close();
                 }
                 if ui.button("New character").on_hover_text("An anime character made by the engine. Change its face, hair and clothes in the panel on the right").clicked() {
-                    let taken = doc.model_files();
-                    let name = (1..).map(|n| format!("character-{n}")).find(|n| !taken.contains(&format!("{}{n}", character::PREFIX))).unwrap_or_default();
-                    match doc.make_character(&name, &serde_json::Value::Null, None) {
-                        Ok(_) => self.add_model(doc, format!("{}{name}", character::PREFIX), actions),
-                        Err(e) => actions.push(Action::Note(e)),
+                    if let Err(e) = self.new_character(doc) {
+                        actions.push(Action::Note(e));
                     }
                     ui.close();
                 }

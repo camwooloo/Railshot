@@ -1,0 +1,76 @@
+# Builds the installer and tries it out on a fresh Windows. A tag such as v0.2.0 also publishes it as a release,
+# which is where installed copies of Railshot look for updates.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+    branches: [claude/start-window]
+  pull_request:
+    paths: ["installer/**", "crates/start/**", ".github/workflows/release.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { key: release }
+      - name: The tag has to be the version in Cargo.toml
+        id: version
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF -like "refs/tags/*" -and $env:GITHUB_REF_NAME -ne "v$v") { throw "The tag is $env:GITHUB_REF_NAME, but Cargo.toml says $v" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+      # People's PCs may not have Microsoft's C++ library, so it goes into the programs.
+      - run: cargo build --release --locked
+        env: { RUSTFLAGS: "-C target-feature=+crt-static" }
+      - run: choco install nsis -y --no-progress
+      - shell: pwsh
+        run: |
+          installer\build.ps1 -Version ${{ steps.version.outputs.version }} -Out dist
+          # The same programs once more with a higher number, to try updating.
+          installer\build.ps1 -Version 99.0.0 -Out next
+          Remove-Item dist\stage, next\stage -Recurse
+      - uses: actions/upload-artifact@v4
+        with: { name: installer, path: dist, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: next, path: next, compression-level: 0, retention-days: 1 }
+
+  try:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: now }
+      - uses: actions/download-artifact@v4
+        with: { name: next, path: next }
+      - run: npm install -g @anthropic-ai/claude-code
+      - shell: pwsh
+        run: installer\test.ps1 -Old now -New next
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures, path: pictures }
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, try]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: dist }
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          notes="installer/notes/$GITHUB_REF_NAME.md"
+          if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
+          gh release create "$GITHUB_REF_NAME" dist/*.exe dist/update.json --verify-tag --title "Railshot ${GITHUB_REF_NAME#v}" "$@"

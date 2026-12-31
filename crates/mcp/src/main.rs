@@ -246,10 +246,16 @@ fn tools() -> Vec<Tool> {
     ]
 }
 
-/// The project folder: the nearest one with a `scenes` folder.
+/// The project folder: the nearest one with a `scenes` folder, or the one that the start window of an installed engine keeps.
 fn find_root() -> Option<PathBuf> {
     let start = [std::env::var_os("RAILSHOT_ROOT").map(PathBuf::from), std::env::current_exe().ok(), std::env::current_dir().ok()];
-    start.into_iter().flatten().find_map(|p| p.ancestors().find(|a| a.join("scenes").is_dir()).map(Into::into))
+    start.into_iter().flatten().find_map(|p| p.ancestors().find(|a| a.join("scenes").is_dir()).map(Into::into)).or_else(chosen_project)
+}
+
+fn chosen_project() -> Option<PathBuf> {
+    let home = std::env::var_os("RAILSHOT_HOME").map(PathBuf::from).or_else(|| Some(std::env::home_dir()?.join(".railshot")))?;
+    let start: Value = serde_json::from_str(&std::fs::read_to_string(home.join("start.json")).ok()?).ok()?;
+    Some(PathBuf::from(start["project"].as_str()?)).filter(|p| p.is_dir())
 }
 
 /// The engine that is meant when no name is given, unless this program has started one.
