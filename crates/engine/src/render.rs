@@ -1143,6 +1143,29 @@ fn only_plain_lamps_changed(old: &[LightItem], new: &[LightItem]) -> bool {
     old.len() == new.len() && old.iter().zip(new).all(|(a, b)| a == b || !a.shadows && !b.shadows)
 }
 
+/// Things that have changed, given in rising order, as few pieces to send: neighbours go together, and so do those with a small gap between them.
+fn runs(changed: &[u32]) -> Vec<Range<usize>> {
+    // What lies in a gap is sent once more as it is, which is cheaper than another call.
+    const GAP: usize = 8;
+    let mut all: Vec<Range<usize>> = vec![];
+    for i in changed.iter().map(|i| *i as usize) {
+        match all.last_mut() {
+            Some(r) if i <= r.end + GAP => r.end = r.end.max(i + 1),
+            _ => all.push(i..i + 1),
+        }
+    }
+    all
+}
+
+fn write_runs(queue: &wgpu::Queue, buffer: &wgpu::Buffer, placed: &[Placed], changed: &[u32]) {
+    let mut list: Vec<GpuInstance> = vec![];
+    for r in runs(changed) {
+        list.clear();
+        list.extend(placed[r.clone()].iter().map(|p| p.gpu));
+        queue.write_buffer(buffer, (r.start * size_of::<GpuInstance>()) as u64, bytemuck::cast_slice(&list));
+    }
+}
+
 /// Is the light of the lamps so different that it's worth working out how it bounces again?
 /// Lamps that only bob or flicker a little are not.
 fn lit_differently(old: &[LightItem], new: &[LightItem]) -> bool {
@@ -2125,6 +2148,7 @@ impl Renderer {
             let texels = self.options.quality.shadow_size();
             let volumes: Vec<Volume> = self.shadows.iter().map(|s| s.volume(texels)).collect();
             let suns = if self.sun.is_some() { SUN_MAPS } else { 0 };
+            let before = self.changed.len();
             for i in 0..placed.len() {
                 let now = &placed[i];
                 if bytemuck::bytes_of(&now.gpu) == bytemuck::bytes_of(&self.placed[i].gpu) && !bent.get(now.mesh).is_some_and(|b| *b) {
@@ -2136,7 +2160,6 @@ impl Renderer {
                     walls_moved = true;
                 }
                 self.changed.push(i as u32);
-                self.queue.write_buffer(&self.instances, (i * size_of::<GpuInstance>()) as u64, bytemuck::bytes_of(&now.gpu));
                 for (n, v) in volumes.iter().enumerate() {
                     if self.shadows[n].dirty || !balls.iter().any(|b| v.sees(*b)) {
                         continue;
@@ -2155,6 +2178,7 @@ impl Renderer {
                     }
                 }
             }
+            write_runs(&self.queue, &self.instances, &placed, &self.changed[before..]);
             self.moved |= !self.changed.is_empty();
         } else {
             self.balls = placed.iter().map(ball).collect();
@@ -2798,10 +2822,11 @@ impl Renderer {
         commands.push(encoder.finish());
         let sent = self.queue.submit(commands);
         if std::mem::take(&mut self.moved) {
-            for i in self.changed.drain(..) {
-                let at = i as u64 * size_of::<GpuInstance>() as u64;
-                self.queue.write_buffer(&self.old_instances, at, bytemuck::bytes_of(&self.placed[i as usize].gpu));
-            }
+            // The same thing can have moved more than once since the last frame.
+            self.changed.sort_unstable();
+            self.changed.dedup();
+            write_runs(&self.queue, &self.old_instances, &self.placed, &self.changed);
+            self.changed.clear();
         }
         if let (true, Some(t)) = (timed, &mut self.timer) {
             let (tx, rx) = mpsc::channel();
@@ -3452,6 +3477,18 @@ mod tests {
     use wgpu::naga::{front::wgsl, valid};
 
     /// Whatever has a part in the picture must be drawn.
+    #[test]
+    fn neighbours_that_changed_are_sent_together() {
+        assert!(super::runs(&[]).is_empty());
+        assert_eq!(super::runs(&[3, 4, 5]), [3..6]);
+        assert_eq!(super::runs(&[0, 9, 100]), [0..10, 100..101]);
+        assert_eq!(super::runs(&[0, 10]), [0..1, 10..11]);
+        let many: Vec<u32> = (0..500).filter(|i| i % 7 != 3 && !(200..240).contains(i)).collect();
+        let runs = super::runs(&many);
+        assert_eq!(runs.len(), 2);
+        assert!(many.iter().all(|i| runs.iter().any(|r| r.contains(&(*i as usize)))));
+    }
+
     #[test]
     fn only_what_is_out_of_view_is_skipped() {
         let view = View { eye: Vec3::new(3.0, 2.0, 5.0), rot: Quat::from_rotation_y(0.7) * Quat::from_rotation_x(-0.2), fov: 1.2 };
