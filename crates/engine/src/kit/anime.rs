@@ -353,7 +353,7 @@ pub fn make(look: &Look) -> Result<Model, String> {
         rest: d.bones.iter().map(|(_, parent, at)| Place::new(*at - parent.map_or(Vec3::ZERO, |p| d.place(p)), Quat::IDENTITY, Vec3::ONE)).collect(),
         joints: d.bones.iter().enumerate().map(|(i, b)| (i as u16, Mat4::from_translation(-b.2))).collect(),
         bones: d.bones.iter().map(|b| Bone { name: b.0.clone(), parent: b.1 }).collect(),
-        clips: animations(&d, look.stance),
+        clips: animations(&d, look),
         skin: true,
         balls: balls(&d, look),
         springs: std::mem::take(&mut d.springs),
@@ -662,7 +662,8 @@ fn mantle(a: f32, s: f32, out: f32) -> Vec3 {
     if a.abs() > 90.0 {
         // Behind the shoulders and down the back.
         let k = smooth(1.46, 1.34, p.y);
-        p.z += ((-0.112 - out - 0.03 * (1.0 - d.x.abs())).min(p.z) - p.z) * k;
+        // Fullest in the middle, and close to the body at the sides: a rounded mass and not a sheet.
+        p.z += ((-0.100 - out - 0.085 * (1.0 - d.x * d.x).max(0.0).sqrt()).min(p.z) - p.z) * k;
     }
     p
 }
@@ -676,8 +677,14 @@ impl Strand {
         let x = ((s - self.split) / (self.long - self.split)).clamp(0.0, 1.0);
         // From full width to a sharp tip in one even curve.
         let w = (1.0 - x.powf(1.7)).max(0.0);
-        let a = (self.a0 + self.a1) * 0.5 + u * (self.a1 - self.a0) * 0.5 * w * 1.03 + self.curl * x * x;
-        let deep = 0.0115 * smooth(0.03, 0.17, s) * (0.35 + 0.65 * w);
+        // Long ones swing in an S on their way down.
+        let wave = if self.long > 0.45 { 13.0 * (x * 5.0 + self.seed as f32 * 1.7).sin() * x } else { 0.0 };
+        let a = (self.a0 + self.a1) * 0.5 + u * (self.a1 - self.a0) * 0.5 * w * 1.03 + self.curl * x * x + wave;
+        // And they spread to both sides.
+        let a = if self.long > 0.45 && a.abs() > 90.0 { let b = a.rem_euclid(360.0) - 180.0; 180.0 + b * (1.0 + 0.45 * x) } else { a };
+        // Long locks get thicker on their way down, so that light and shade fall between them.
+        let full = if self.long > 0.45 { 0.0115 + 0.0130 * smooth(0.18, 0.42, s) } else { 0.0115 };
+        let deep = full * smooth(0.03, 0.17, s) * (0.35 + 0.65 * w);
         let round = (1.0 - u * u).max(0.0).powf(0.55);
         // Every layer begins in the same place at the crown.
         let lift = if self.lift > 0.0 { self.lift * smooth(0.05, 0.16, s) - 0.004 * smooth(0.10, 0.03, s) } else { self.lift };
@@ -702,7 +709,8 @@ fn strand(d: &mut Doll, l: &Strand, tint: f32, who: &dyn Fn(f32, Vec3) -> Weight
             Knot { at: p, uv: vec2((column + 0.5 + 0.47 * u) / 8.0, t * tint), who: who(t, p) }
         }, |n, p| {
             let c = if p.y > SKULL.y { SKULL } else { vec3(0.0, p.y, -0.02) };
-            n.lerp((p - c).normalize_or(Vec3::Z), 0.30)
+            // Light falls on the head as on one mass, and lower down more on every lock by itself.
+            n.lerp((p - c).normalize_or(Vec3::Z), 0.12 + 0.18 * smooth(1.30, 1.50, p.y))
         });
     }
 }
@@ -780,10 +788,12 @@ fn two_tails(d: &mut Doll, look: &Look, hung: &Hung, next: &mut dyn FnMut() -> i
         for i in 0..4 {
             let seed = next();
             let a = i as f32 * 1.6;
-            let end = 0.44 + 0.42 * look.length + 0.10 * luck(seed);
+            let end = 0.40 + 0.42 * look.length + 0.20 * luck(seed);
+            // Every lock curls up in its own way at the end.
+            let tip = 0.02 + 0.13 * luck(seed + 9);
             let path: Vec<Vec3> = (0..=8).map(|k| {
                 let t = k as f32 / 8.0;
-                let c = through(&[knot, knot + vec3(s * 0.050, 0.030, -0.014), knot + vec3(s * 0.098, -0.030, -0.030), knot + vec3(s * 0.112, -end * 0.45, -0.050), knot + vec3(s * 0.086, -end * 0.78, -0.040), knot + vec3(s * 0.120, -end, -0.030)], t);
+                let c = through(&[knot, knot + vec3(s * 0.050, 0.030, -0.014), knot + vec3(s * 0.115, -0.030, -0.030), knot + vec3(s * 0.165, -end * 0.26, -0.070), knot + vec3(s * 0.100, -end * 0.52, -0.085), knot + vec3(s * 0.065, -end * 0.74, -0.050), knot + vec3(s * (0.130 + tip * 0.3), -end * 0.94, -0.060), knot + vec3(s * (0.170 + tip), -end * (0.98 - tip * 0.3), -0.080), knot + vec3(s * (0.160 + tip * 1.4), -end * (0.90 - tip), -0.070)], t);
                 let swell = 0.15 + 0.95 * (t * PI * 0.66).sin();
                 c + vec3(a.sin(), 0.0, a.cos()) * 0.026 * swell
             }).collect();
@@ -851,21 +861,29 @@ fn hair(d: &mut Doll, look: &Look) -> std::ops::Range<usize> {
     } else if !tail {
         // The mane: a layer of long locks below, a shorter one above it.
         let low = if short { 1.33 - (look.length - 0.5) * 0.12 } else { 0.86 - (look.length - 0.5) * 0.56 };
-        for (layer, count) in [(0, 7), (1, 5)] {
+        let open = !short && !bob;
+        for (layer, count) in [(0, 7), (1, 5), (2, if open { 6 } else { 0 })] {
             for i in 0..count {
                 let s = next();
                 let r = |n: i32| luck(s * 17 + n * 401);
                 // Uneven widths that still meet.
                 let edge = |i: usize| 104.0 + 152.0 * (i as f32 + if i == 0 || i == count { 0.0 } else { (luck(i as i32 * 57 + layer * 311) - 0.5) * 0.5 }) / count as f32;
-                let long = if bob { 0.325 + 0.012 * r(1) - 0.030 * layer as f32 + (look.length - 0.5) * 0.10 } else if short { 0.30 + 0.05 * r(1) - 0.05 * layer as f32 } else { (1.52 - low) + 0.18 - 0.16 * r(1) - 0.24 * layer as f32 };
+                let long = if bob { 0.325 + 0.012 * r(1) - 0.030 * layer as f32 + (look.length - 0.5) * 0.10 } else if short { 0.30 + 0.05 * r(1) - 0.05 * layer as f32 } else { (1.52 - low) + 0.18 - 0.16 * r(1) - 0.21 * layer as f32 + if layer == 2 { 0.16 * r(9) } else { 0.0 } };
                 let split = if bob { long * 0.86 } else if short { 0.17 } else { (0.24 + 0.16 * r(2)).min(long * 0.6) };
-                let l = Strand { a0: edge(i), a1: edge(i + 1), long, split, lift: layer as f32 * 0.010, curl: (r(3) - 0.5) * 16.0, flick: if bob { -0.016 } else if short { 0.030 } else { 0.025 * r(4) }, rows: if short || bob { 20 } else { 30 }, seed: s };
+                let l = Strand { a0: edge(i), a1: edge(i + 1), long, split, lift: layer as f32 * if open { 0.017 } else { 0.010 }, curl: (r(3) - 0.5) * if short || bob { 16.0 } else { 38.0 }, flick: if bob { -0.016 } else if short { 0.030 } else { 0.045 + 0.055 * r(4) }, rows: if short || bob { 20 } else { 30 }, seed: s };
                 let from = 0.20f32;
                 let steps = (((long - from) / 0.115).ceil() as usize).max(2);
                 let joints: Vec<Vec3> = (0..=steps).map(|k| l.at(0.0, (from + (long - from) * k as f32 / steps as f32) / long, true)).collect();
                 let bones = d.chain(&format!("HairBack{layer}{i}_"), bone, &joints, loose);
                 let tress = Tress { bones, points: joints };
-                strand(d, &l, 1.0, &|_, p| { let (_, mut w) = tress.at(p); let sum: f32 = w.iter().map(|w| w.1).sum(); w.push((bone, (1.0 - sum).max(0.0))); w });
+                let who = |_: f32, p: Vec3| { let (_, mut w) = tress.at(p); let sum: f32 = w.iter().map(|w| w.1).sum(); w.push((bone, (1.0 - sum).max(0.0))); w };
+                strand(d, &l, 1.0, &who);
+                // A thin one that leaves the lock below it, and swings along with it.
+                if open && layer > 0 && i % 2 == 0 {
+                    let at = l.a0 + (l.a1 - l.a0) * (0.25 + 0.5 * r(6));
+                    let thin = Strand { a0: at, a1: at + 5.5, long: long * (0.90 + 0.16 * r(7)), split: long * 0.45, lift: l.lift + 0.021, curl: l.curl + 24.0 * (r(8) - 0.5), flick: l.flick + 0.030, rows: 20, seed: s + 500 };
+                    strand(d, &thin, 1.0, &who);
+                }
             }
         }
     } else {
@@ -1444,13 +1462,39 @@ fn torn(x: f32, seed: i32) -> f32 {
     let small = ((x * 6.3 + seed as f32).sin() * 0.5 + (x * 17.0).sin() * 0.3) * 0.07;
     (rag.powf(0.8) * (0.45 + 0.55 * r(2)) + small).clamp(0.0, 1.0)
 }
-/// Holes and slits in old cloth.
-fn hole(u: f32, t: f32, seed: i32) -> bool {
-    (0..9).any(|k| {
-        let r = |n: i32| luck(k * 31 + n * 977 + seed * 4409);
-        let d = vec2(u - r(1), t - (0.50 + 0.38 * r(2))) / vec2(0.004 + 0.008 * r(3), 0.03 + 0.06 * r(4));
-        d.length_squared() + 0.35 * (u * 900.0).sin() * (t * 90.0).cos() < 1.0
-    })
+/// Tears in old cloth that is made of `nu` by `nv` cells: long, pointed openings between two columns.
+struct Tears {
+    nu: usize,
+    /// The column of cells that opens, its first and last row, and half its width across the cloth.
+    all: Vec<(usize, usize, usize, f32)>,
+}
+impl Tears {
+    fn new(nu: usize, nv: usize, count: usize, seed: i32) -> Self {
+        let all = (0..count).map(|k| {
+            let r = |n: i32| luck(k as i32 * 31 + n * 977 + seed * 4409);
+            let from = (nv as f32 * (0.36 + 0.30 * r(2))) as usize;
+            let rows = 3 + (nv as f32 * 0.22 * r(3)) as usize;
+            // Spread over the cloth, so that no two of them meet.
+            (((k as f32 + 0.25 + 0.5 * r(1)) / count as f32 * nu as f32) as usize, from, (from + rows).min(nv - 1), 0.008 + 0.012 * r(4))
+        }).collect();
+        Self { nu, all }
+    }
+    /// Is this cell gone?
+    fn open(&self, i: usize, j: usize) -> bool {
+        self.all.iter().any(|(c, a, b, _)| i == *c && (*a..*b).contains(&j))
+    }
+    /// Where a corner lies across the cloth, from 0 to 1. Those beside a tear give way to both sides.
+    fn across(&self, i: usize, j: usize) -> f32 {
+        let step = 1.0 / self.nu as f32;
+        let mut u = i as f32 * step;
+        for (c, a, b, wide) in &self.all {
+            if !(*a..=*b).contains(&j) { continue; }
+            let half = wide * ((j - a) as f32 / (b - a) as f32 * PI).sin();
+            let (side, far) = if i <= *c { (-1.0, c - i) } else { (1.0, i - c - 1) };
+            if far < 8 { u += side * (half - step * 0.5) * 0.62f32.powi(far as i32); }
+        }
+        u.clamp(0.0, 1.0)
+    }
 }
 
 /// What hangs from the belt: the torn overskirt, short in front on her left and long on her right and behind, a long coat, or a robe.
@@ -1506,16 +1550,15 @@ fn skirt(d: &mut Doll, hips: u16, look: &Look) {
     let (nu, nv) = (128, 15);
     // Two layers: a pale one over a longer dark one.
     for (surface, inside, seed, long, from) in [(COAT, 0.0, 3, 1.0, 0.0), (SCARF, 0.007, 8, if long_one { 1.0 } else { 1.10 }, 0.0)] {
+        let tears = Tears::new(nu, nv, if look.torn < 0.45 { 0 } else { (look.torn * 7.0) as usize }, seed);
         for back in [false, true] {
             let place = |i: usize, j: usize| {
-                let u = i as f32 / nu as f32;
-                let u = if back { 1.0 - u } else { u };
+                let u = tears.across(if back { nu - i } else { i }, j);
                 let reach = long * (1.0 - if long_one { 0.34 } else { 0.60 } * look.torn * (1.0 - torn(u * 21.0, seed)));
                 (u, from + (reach - from) * j as f32 / nv as f32)
             };
             let which = |i: usize, j: usize| {
-                let (u, t) = place(i, j);
-                (look.torn < 0.45 || !hole(u, t, seed)).then_some(if back { LINING } else { surface })
+                (!tears.open(if back { nu - 1 - i } else { i }, j)).then_some(if back { LINING } else { surface })
             };
             d.net_of(which, nu, nv, false, |i, j| {
                 let (u, t) = place(i, j);
@@ -1810,7 +1853,8 @@ fn streamers(d: &mut Doll, look: &Look, chest: u16) {
             let (nu, nv) = (4, 28);
             d.net(if behind { LINING } else { SCARF }, nu, nv, false, |i, j| {
                 let (u, t) = (i as f32 / nu as f32 * 2.0 - 1.0, j as f32 / nv as f32);
-                let u = if behind { -u } else { u };
+                // The outside looks back, away from her.
+                let u = if behind { u } else { -u };
                 let way = (line(t + 0.01) - line(t - 0.01)).normalize();
                 let twist = 0.5 * (t * 5.0 + k).sin() + 0.25 * k;
                 // Seen from behind u goes to her left.
@@ -1839,7 +1883,10 @@ fn cape(d: &mut Doll, look: &Look, chest: u16) {
         let spread = vec3(a.sin() * (0.055 * over + 0.070 * t + 0.115 * t * t), -long * t, a.cos() * (0.040 * over + 0.05 * t) - (0.235 * t * t + 0.045 * smooth(0.25, 0.6, t)) * smooth(0.1, 0.8, u));
         // It lies over the round of the shoulder before it falls.
         let round = (-((t - 0.09) / 0.09).powi(2)).exp() * a.sin().max(0.0).powi(2);
-        top + spread + Vec3::X * 0.030 * over * (1.0 - u) + vec3(0.034, 0.056, 0.0) * round
+        // The lower part is caught by the wind: it swings to one side, and the ends curl up.
+        let wind = smooth(0.42, 1.0, t);
+        let curl = vec3(0.075 * (u * 8.0 + t * 3.0).sin() + 0.030, 0.17 * wind * (0.6 + 0.4 * (u * 13.0).sin()), -0.050) * wind * smooth(0.05, 0.35, u);
+        top + spread + curl + Vec3::X * 0.030 * over * (1.0 - u) + vec3(0.034, 0.056, 0.0) * round
     };
     let all: Vec<Vec<u16>> = (0..columns).map(|k| {
         let u = 0.08 + 0.84 * k as f32 / (columns - 1) as f32;
@@ -1862,15 +1909,17 @@ fn cape(d: &mut Doll, look: &Look, chest: u16) {
         w
     };
     let (nu, nv) = (100, 20);
+    let tears = Tears::new(nu, nv, (look.torn * 9.0) as usize, 17);
     for back in [false, true] {
         let place = |i: usize, j: usize| {
-            let u = i as f32 / nu as f32;
-            let u = if back { 1.0 - u } else { u };
-            (u, (1.0 - 0.84 * look.torn * (1.0 - torn(u * 7.0 + 0.4, 21))) * j as f32 / nv as f32)
+            let u = tears.across(if back { nu - i } else { i }, j);
+            // A few large rags, not many small ones.
+            (u, (1.0 - 0.80 * look.torn * (1.0 - torn(u * 4.7 + 0.4, 21))) * j as f32 / nv as f32)
         };
-        d.net_of(|i, j| { let (u, t) = place(i, j); (look.torn < 0.2 || !hole(u, t * 0.95, 17)).then_some(if back { LINING } else { SCARF }) }, nu, nv, false, |i, j| {
+        d.net_of(|i, j| (!tears.open(if back { nu - 1 - i } else { i }, j)).then_some(if back { LINING } else { SCARF }), nu, nv, false, |i, j| {
             let (u, t) = place(i, j);
-            let fold = ((u * 27.0 + 0.6 * (t * 5.0).sin()).sin() * (0.022 + 0.020 * t) + (u * 61.0 + 1.0).sin() * 0.006) * smooth(0.04, 0.45, t);
+            // Broad, deep folds that wander a little, with finer ones between them.
+            let fold = ((u * 20.0 + 1.1 * (t * 4.0 + u * 3.0).sin()).sin() * (0.020 + 0.034 * t) + (u * 47.0 + 1.0).sin() * 0.005) * smooth(0.04, 0.45, t);
             let a = 0.62 + 2.95 * u;
             let out = vec3(a.sin(), 0.1, a.cos());
             Knot { at: line(u, t) + out * (fold + 0.008 - if back { 0.0035 } else { 0.0 }), uv: vec2(u * 2.0, t * 0.75), who: who(u, t) }
@@ -2117,7 +2166,10 @@ impl Pose<'_> {
     }
 }
 
-fn animations(d: &Doll, stance: u8) -> Vec<Clip> {
+fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
+    let stance = look.stance;
+    // Hands behind the back would come through whatever hangs there.
+    let covered = look.cape || look.style == 0 && look.length > 0.25 || look.style == 5;
     let clip = |name: &str, seconds: f32, f: &dyn Fn(&mut Pose, f32)| {
         let frames = (seconds * RATE).round() as usize;
         let places = (0..=frames).flat_map(|i| {
@@ -2169,8 +2221,15 @@ fn animations(d: &Doll, stance: u8) -> Vec<Clip> {
                 p.leg(1.0, 0.03, 0.02, 0.0, 0.06);
                 p.leg(-1.0, 0.10, 0.05, 0.0, 0.10);
                 p.stand(0.0);
-                p.put_hand(1.0, vec3(0.020, 1.000, -0.165), vec3(1.0, 0.0, -0.9), vec3(-0.85, -0.45, -0.1));
-                p.put_hand(-1.0, vec3(-0.030, 0.985, -0.180), vec3(-1.0, 0.0, -0.9), vec3(0.85, -0.45, -0.1));
+                if covered {
+                    // One hand on the buckle, the other arm at rest.
+                    p.arm(1.0, 0.02 + 0.010 * b, 0.24, 0.30);
+                    p.put_hand(-1.0, vec3(-0.035, 1.075 + 0.003 * b, 0.150), vec3(-1.0, -0.1, -0.25), vec3(0.95, 0.05, 0.10));
+                    p.close(-1.0, 0.25);
+                } else {
+                    p.put_hand(1.0, vec3(0.020, 1.000, -0.165), vec3(1.0, 0.0, -0.9), vec3(-0.85, -0.45, -0.1));
+                    p.put_hand(-1.0, vec3(-0.030, 0.985, -0.180), vec3(-1.0, 0.0, -0.9), vec3(0.85, -0.45, -0.1));
+                }
             }
             2 => {
                 p.tilt("Hips", 0.10, -0.55, 0.0);
