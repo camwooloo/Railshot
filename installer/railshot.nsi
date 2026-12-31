@@ -194,7 +194,13 @@ Section "Uninstall"
   !insertmacro Away "railshot.exe"
   !insertmacro Away "railshot-mcp.exe"
   !insertmacro Away "railshot-start.exe"
-  Delete "$INSTDIR\*.old"
+  ; Older ones that were running during an update.
+  FindFirst $R6 $R7 "$INSTDIR\*.old"
+  ${While} $R7 != ""
+    !insertmacro Away "$R7"
+    FindNext $R6 $R7
+  ${EndWhile}
+  FindClose $R6
   Delete "$INSTDIR\LICENSE-MIT.txt"
   Delete "$INSTDIR\LICENSE-APACHE.txt"
   Delete "$INSTDIR\Onest-OFL.txt"

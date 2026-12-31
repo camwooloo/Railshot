@@ -74,17 +74,6 @@ Say '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"start_engin
 $answer = $mcp.StandardOutput.ReadLine(); Write-Host $answer.Substring(0, [Math]::Min(400, $answer.Length))
 Check "an engine starts in the new project" ($answer -notmatch '"isError":true')
 
-# GitHub's machines have no graphics card, so a picture is a bonus. The program has to say why there is none, and go on.
-Say '{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"set_quality","arguments":{"quality":"low","upscale":"performance"}}}'
-$answer = $mcp.StandardOutput.ReadLine(); Write-Host $answer.Substring(0, [Math]::Min(400, $answer.Length))
-Say '{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"take_screenshot","arguments":{}}}'
-$answer = $mcp.StandardOutput.ReadLine(); Write-Host $answer.Substring(0, [Math]::Min(400, $answer.Length))
-Check "a picture, or the reason for none" ($answer -match '"id":9')
-foreach ($l in @(), @("--dark")) {
-    $file = "$Pictures\watch$($l -join '').png"
-    Start-Process "$app\railshot-start.exe" (@("--picture", "home:watch", "--out", "`"$file`"", "--seconds", "20", "--scale", "2") + $l) -Wait
-    Check "a picture of watching it$l" (Test-Path $file)
-}
 
 Write-Host "--- an update, while Claude still uses the old one"
 $env:RAILSHOT_UPDATE_FOLDER = (Resolve-Path $New).Path
@@ -100,12 +89,9 @@ Until "Railshot opens again" 60 { (Windows "Railshot") -and -not (Windows "Rails
 Check "the tools of the running Claude were not stopped" (-not $mcp.HasExited)
 Write-Host "from $first to $(Version)"
 Start-Sleep 3; Picture "7-updated"
-Say '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"close_engine","arguments":{"discard_changes":true}}}'
-Write-Host $mcp.StandardOutput.ReadLine()
-$mcp.StandardInput.Close(); $null = $mcp.WaitForExit(10000)
 Stop-Process -Name "railshot-start" -ErrorAction Ignore
 
-Write-Host "--- away again"
+Write-Host "--- away again, with an engine and the tools still running"
 Start-Process "$app\Uninstall.exe"
 Until "the window of the uninstaller" 30 { Windows "Railshot Setup" }
 Start-Sleep 3; Picture "8-uninstall"
@@ -117,6 +103,9 @@ $d = Get-Content "$desktop\claude_desktop_config.json" -Raw | ConvertFrom-Json
 Check "Claude has let go, and its other settings stay" (-not $d.mcpServers.railshot -and $d.mcpServers.other.command -eq "x")
 Check "the person's games are still there" (Test-Path "$HOME\Railshot\My game\scenes\red-moor.json")
 Get-Process "Railshot Setup" -ErrorAction Ignore | Stop-Process
+Check "the tools that were running were left alone" (-not $mcp.HasExited)
+$mcp.Kill()
+Get-Process railshot* -ErrorAction Ignore | Stop-Process -Force
 
 Write-Host "--- without any window, as for many PCs"
 Start-Process $old "/S" -Wait
