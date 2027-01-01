@@ -480,7 +480,7 @@ impl Editor {
         let q = Rect::from_min_max(r.min, pos2(r.right(), r.bottom() - 24.0));
         let corner = (q.height() * 0.18).clamp(10.0, 18.0);
         let p = ui.painter().with_clip_rect(q.intersect(ui.clip_rect()));
-        p.rect_filled(q, round(corner), Color32::from_rgb(0x17, 0x17, 0x1c));
+        p.rect_filled(q, round(corner), if self.colours.dark { Color32::from_rgb(0x0d, 0x0d, 0x10) } else { Color32::from_rgb(0x17, 0x17, 0x1c) });
         if let Some(sheet) = &self.effects.sheet {
             p.add(Form::mesh(mini::draw(e, mini::age(e, time), frame, q, sheet)));
             // Once more as the corners, which the picture would fill.
@@ -712,7 +712,10 @@ impl Editor {
         p.rect_filled(whole, round(8.0), tone.gamma_multiply(0.26 * fade));
         p.rect_filled(full, round(if full.width() > 16.0 { 8.0 } else { 3.0 }), tone.gamma_multiply(0.85 * fade));
         if full.width() > 24.0 {
-            ribbon(&p.with_clip_rect(full.shrink2(vec2(8.0, 0.0)).intersect(p.clip_rect())), full, &l.colors, None);
+            let end = |t: f32| w::paint(crate::scene::Rgb::from_linear(l.colors.at(t))).gamma_multiply(fade);
+            p.rect_filled(full, round(8.0), end(0.0));
+            p.rect_filled(Rect::from_min_max(pos2(full.center().x, full.top()), full.max), round(8.0), end(1.0));
+            ribbon(p, full.shrink2(vec2(8.0, 0.0)), &l.colors, None);
             if !l.on {
                 p.rect_filled(full, round(8.0), c.panel.gamma_multiply(0.6));
             }
@@ -777,7 +780,7 @@ impl Editor {
                 Some((*name, one, frame))
             }).collect();
         }
-        let chosen = w::menu(&c, a, 372.0, |ui| {
+        let chosen = w::menu(&c, a, 500.0, |ui| {
             w::title(ui, &c, "Add a layer");
             let mut chosen = None;
             let (r, n, side) = cells(ui, 0, 84.0);
@@ -840,14 +843,14 @@ fn one_of(ui: &mut Ui, c: &Palette, name: &str, hint: &str, v: &mut dyn Chosen) 
 fn picture(ui: &mut Ui, c: &Palette, name: &str, v: &mut dyn Chosen, sheet: Option<&TextureHandle>) {
     w::label(ui, c, name);
     let all = v.all();
-    let (r, n, side) = cells(ui, all.len(), 48.0);
+    let (r, n, side) = cells(ui, all.len(), 33.0);
     for (i, (word, about)) in all.iter().enumerate() {
         let q = Rect::from_min_size(r.min + vec2((i % n) as f32, (i / n) as f32) * (side + 6.0), Vec2::splat(side));
         let (a, on) = (look::tap(ui, &format!("Picture {word}"), q), v.now() == i);
         let p = ui.painter();
         p.rect_filled(q, round(12.0), look::mix(Color32::from_rgb(0x1c, 0x1c, 0x22), Color32::from_rgb(0x3a, 0x3a, 0x42), look::lit(ui, &a)));
         if let Some(s) = sheet {
-            p.image(s.id(), q.shrink(5.0), mini::place(pictures::place(crate::vfx::Picture::ALL[i]).0), Color32::from_rgb(0xff, 0xdc, 0xb4));
+            p.image(s.id(), q.shrink(3.0), mini::place(pictures::place(crate::vfx::Picture::ALL[i]).0), Color32::from_rgb(0xff, 0xdc, 0xb4));
         }
         if on {
             p.rect_stroke(q, round(12.0), Stroke::new(2.5, ORANGE), StrokeKind::Inside);

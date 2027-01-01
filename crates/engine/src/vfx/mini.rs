@@ -43,7 +43,7 @@ pub fn place(n: usize) -> Rect {
 pub fn draw(e: &Effect, age: f32, frame: (f32, f32), r: Rect, sheet: &TextureHandle) -> Mesh {
     let mut m = Mesh::with_texture(sheet.id());
     let (middle, radius) = frame;
-    let scale = r.height().min(r.width()) * 0.46 / radius;
+    let scale = r.height().min(r.width()) * 0.42 / radius;
     let (sin, cos) = 0.28f32.sin_cos();
     let see = |p: Vec3| flat(p.x, -((p.y + e.height - middle) * cos - p.z * sin)) * scale + flat(r.center().x, r.center().y);
     let turn = e.turned();
@@ -58,15 +58,17 @@ pub fn draw(e: &Effect, age: f32, frame: (f32, f32), r: Rect, sheet: &TextureHan
                 match l.form {
                     Form::Pictures => {
                         let half = p.size * 0.5 * scale;
-                        if half < 0.2 {
+                        if half < 0.03 {
                             continue;
                         }
+                        // Sparks and snow are still seen in a small picture.
+                        let (half, big) = (half.max(1.5), (1.5 / half).max(1.0));
                         let at = see(p.at);
                         let (mut across, mut up) = (flat(half, 0.0), flat(0.0, -half * l.long));
                         match l.facing {
                             Facing::Flat => {
                                 let (s, c) = p.turn.sin_cos();
-                                let lay = |v: Vec3| see(p.at + turn * v * p.size * 0.5) - at;
+                                let lay = |v: Vec3| see(p.at + turn * v * p.size * 0.5 * big) - at;
                                 (across, up) = (lay(Vec3::new(c, 0.0, s)), lay(Vec3::new(s, 0.0, -c) * l.long));
                             }
                             Facing::Flight => {
@@ -115,7 +117,7 @@ pub fn draw(e: &Effect, age: f32, frame: (f32, f32), r: Rect, sheet: &TextureHan
 
 /// Bright light becomes paler, as in the picture of the scene.
 fn paint(l: &Layer, p: &Particle, more: f32) -> Color32 {
-    let a = (p.strength * more.sqrt()).clamp(0.0, 1.0);
+    let a = (p.strength * more.powf(0.3)).clamp(0.0, 1.0);
     let light = p.color * if l.lit > 0.5 { 0.8 } else { 1.0 };
     let over = (light.max_element() - 1.0).max(0.0) * 0.06;
     let c = (light + Vec3::splat(over)).map(|v| (1.0 - (-v * 1.1).exp()).powf(1.0 / 2.2)) * a;
@@ -153,7 +155,7 @@ pub fn age(e: &Effect, time: f64) -> f32 {
         // As if it had been there for a while.
         return e.longest() + e.seconds + (time % 600.0) as f32;
     }
-    let round = e.whole().min(4.0) as f64 + 0.7;
+    let round = e.whole().min(4.0) as f64 + 0.25;
     (time % round) as f32
 }
 

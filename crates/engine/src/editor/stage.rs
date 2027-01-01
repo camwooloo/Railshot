@@ -72,7 +72,9 @@ struct Camera {
 impl Camera {
     fn view(&self, beside: f32, above: f32) -> View {
         let rot = Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch);
-        let eye = self.at + rot * vec3(beside * -2.0 * (FOV.to_radians() * 0.5).tan(), above * -2.0 * (FOV.to_radians() * 0.5).tan(), 1.0) * self.far;
+        let eye = self.at + rot * vec3(beside * -2.0 * (FOV.to_radians() * 0.5).tan(), 0.0, 1.0) * self.far;
+        // Looking a little lower leaves what stands there higher in the picture.
+        let rot = rot * Quat::from_rotation_x(-(above * 2.0 * (FOV.to_radians() * 0.5).tan()).atan());
         View { eye: eye.with_y(eye.y.max(0.03)), rot, fov: FOV.to_radians() }
     }
 }
@@ -189,7 +191,8 @@ impl Stage {
         if flying {
             radius = (radius + crate::vfx::tools::ROUND) * 0.8;
         }
-        let key = format!("effect {} {flying}", back as u8);
+        // A taller list of layers leaves less room.
+        let key = format!("effect {} {flying} {:.0}", back as u8, self.above * 40.0);
         let near = |a: f32, b: f32| (a - b).abs() < 0.3 * b.abs().max(0.05);
         // Small changes don't move the camera.
         if self.model == key && near(self.framed.1, radius) && (self.framed.0 - high).abs() < radius * 0.3 {
@@ -207,18 +210,18 @@ impl Stage {
             name: "Floor".into(),
             shape: Shape::Cylinder,
             material: if back == Back::Studio { Material::Plaster } else { Material::Flagstone },
-            tint: Some(Rgb::hex(if back == Back::Studio { 0x6a686b } else { 0x75726b })),
+            tint: Some(Rgb::hex(if back == Back::Studio { 0x4c4b4f } else { 0x75726b })),
             size: [wide.min(300.0), 0.1, wide.min(300.0)],
             position: [0.0, -0.05, 0.0],
             ..Default::default()
         };
         self.scene.objects = vec![floor];
-        let dark = Rgb::hex(0x3d3c40);
-        let usual = Environment { haze: 0.0, mist_density: 0.0, dust: 0.0, adapt: 0.0, weathering: 0.0, bloom: 0.22, tone: Tone::Neutral, ..Default::default() };
+        let dark = Rgb::hex(0x2b2a2e);
+        let usual = Environment { haze: 0.0, mist_density: 0.0, dust: 0.0, adapt: 0.0, weathering: 0.0, bloom: 0.18, tone: Tone::Film, ..Default::default() };
         self.scene.environment = match back {
             Back::Studio => Environment {
                 sky_strength: 0.8, sky_top: dark, sky_horizon: dark, sky_ground: dark,
-                sun_strength: 2.2, sun_color: Rgb::hex(0xfff3e6), sun_turn: 220.0, sun_height: 50.0, sun_softness: 2.0, ambient_strength: 0.35, vignette: 0.25, ..usual
+                sun_strength: 1.8, sun_color: Rgb::hex(0xfff3e6), sun_turn: 220.0, sun_height: 50.0, sun_softness: 2.0, ambient_strength: 0.35, vignette: 0.25, ..usual
             },
             Back::Night => Environment {
                 sky_strength: 0.35, sky_top: Rgb::hex(0x0a1024), sky_horizon: Rgb::hex(0x1b2440), sky_ground: Rgb::hex(0x0b0e18), stars: 0.7,
@@ -232,7 +235,7 @@ impl Stage {
         self.revision += 1;
         (self.goal.yaw, self.goal.pitch) = (0.35, if flying { -0.3 } else { -0.16 });
         self.goal.at = Vec3::Y * high;
-        self.goal.far = radius * 1.08 / (1.0 - self.above * 2.0).max(0.4) / (FOV.to_radians() * 0.5).tan();
+        self.goal.far = radius * 1.2 / (1.0 - self.above * 2.0).max(0.4) / (FOV.to_radians() * 0.5).tan();
     }
 
     // The camera
