@@ -610,6 +610,18 @@ impl Doc {
         self.scene.land.as_mut().map(change);
         self.revision += 1;
     }
+    /// Change anything while a mouse button is still down. Nothing changes if it fails.
+    pub fn edit_all_live<R>(&mut self, change: impl FnOnce(&mut Scene, &Library) -> Result<R, String>) -> Result<R, String> {
+        let old = self.scene.clone();
+        let done = change(&mut self.scene, &self.library).and_then(|r| self.scene.check().map(|()| r));
+        if done.is_err() {
+            self.scene = old;
+        } else {
+            self.before.get_or_insert(old);
+            self.revision += 1;
+        }
+        done
+    }
     /// The brush was lifted: what stands on the land goes along, and all of it is one undo step.
     pub fn land_done(&mut self) {
         if let Some(old) = self.before.as_ref().and_then(|b| b.land.clone()) {
@@ -969,7 +981,8 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             Ok(json!({ "updated": id }))
         }
         "place" => {
-            let o = placed(op, &json!(spot_of(&op["at"], "at", scene)?.to_array()), op["yaw"].as_f64().unwrap_or(0.0) as f32, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
+            let at = spot_of(&op["at"], "at", scene)? + Vec3::Y * op["above"].as_f64().unwrap_or(0.0) as f32;
+            let o = placed(op, &json!(at.to_array()), op["yaw"].as_f64().unwrap_or(0.0) as f32, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
             Ok(json!({ "added": scene.add(o) }))
         }
         "row" => {

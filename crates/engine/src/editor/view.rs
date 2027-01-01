@@ -100,11 +100,13 @@ pub fn pick(doc: &Doc, ray: &Ray) -> Option<u32> {
 pub fn ground(doc: &Doc, ray: &Ray) -> Vec3 {
     let thing = doc.scene.objects.iter().filter(|o| o.shape != Shape::None && o.visible).filter_map(|o| hit_box(o, ray)).min_by(f32::total_cmp);
     let floor = (ray.dir.y < -0.01).then(|| -ray.from.y / ray.dir.y).filter(|t| *t > 0.0);
-    let t = match (thing, floor) {
+    let land = doc.scene.land.as_ref().and_then(|l| l.ray(ray.from, ray.dir, 3000.0));
+    // Below the edge of the land there is nothing to stand on.
+    let t = match (thing, land.or(floor.filter(|_| doc.scene.land.is_none()))) {
         (Some(a), Some(b)) => a.min(b),
         (a, b) => a.or(b).unwrap_or(6.0),
     };
-    ray.from + ray.dir * t.min(60.0)
+    ray.from + ray.dir * t.min(if land.is_some() { 3000.0 } else { 60.0 })
 }
 
 /// What the handles turn with: the world, or the object.

@@ -130,6 +130,7 @@ fn tools() -> Vec<Tool> {
                         "variant": { "type": "integer", "minimum": 1, "maximum": 999, "description": "Every number gives a different build or colour of the block. Row and scatter mix them if left out" },
                         "variants": { "type": "integer", "description": "For row and scatter: how many different ones to mix, 1 to 12" },
                         "at": { "type": "array", "items": { "type": "number" }, "description": "For place: [x, y, z] of its foot, y is the ground. [x, z] stands on the land. For land: where the brush goes, [x, z]" },
+                        "above": { "type": "number", "description": "For place with [x, z]: metres over the land, such as 0.6 for a coin" },
                         "yaw": { "type": "number", "description": "For place and row: turned by this. At 0 the front looks towards +Z" },
                         "scale": { "description": "For place and row a number, for scatter also [smallest, largest]" },
                         "from": { "type": "array", "items": { "type": "number" }, "description": "For row and scatter: one end or corner, [x, y, z], or [x, z] on the land. For land grid: a corner, [x, z]" },
@@ -178,7 +179,7 @@ fn tools() -> Vec<Tool> {
         tool("list_starter_games", "Small complete games to start from, each with a detailed place, a player, sounds, rules and a goal.".into(), json!({}), &[], true),
         tool("start_game", "Make a new scene from a starter game in one step, in any graphics style. It is not saved until save_scene, and the scene that was open stays as it was saved. Refused while there are unsaved changes.".into(),
             json!({
-                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "blank"] },
+                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "shrine-hill", "ember-ruins", "wild-valley", "blank"] },
                 "style": text("A name from list_graphics_styles. The starter's own if left out"),
                 "name": text("Name of the scene file: letters, digits, _ and -"), "title": text("Title of the game"),
                 "discard_changes": flag("Go on even so. Only when the person agrees"),

@@ -14,7 +14,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 mod shapes;
-pub use shapes::{Plan, SHAPES};
+pub use shapes::{Plan, SHAPES, make};
 
 /// Squares along one side of a tile.
 pub const TILE: usize = 64;
