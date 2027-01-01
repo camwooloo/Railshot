@@ -4127,6 +4127,7 @@ dependencies = [
  "bytemuck",
  "rayon",
  "serde_json",
+ "skrifa",
  "wgpu",
 ]
 
