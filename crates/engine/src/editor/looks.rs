@@ -71,7 +71,7 @@ impl Editor {
         if e != old && self.looks.held.is_none() {
             doc.edit_environment(e);
         }
-        history(ui, &c, pos2(head.right(), head.center().y), doc, actions);
+        self.head(ui, head, doc, actions);
     }
 
     /// Hold to see the look from before.

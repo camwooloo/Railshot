@@ -549,7 +549,7 @@ impl Home {
                 if hit.clicked() {
                     ui.ctx().copy_text(a.to_string());
                     self.asking = false;
-                    self.say("Copied. Paste it to your AI, and watch it work under Tests.", false, ui.input(|i| i.time));
+                    self.say("Copied. Paste it to your AI, and watch it work under AI tests.", false, ui.input(|i| i.time));
                 }
                 y = q.bottom() + 8.0;
             }
@@ -695,7 +695,7 @@ impl Home {
             if a.on_hover_text("Make a program of your game, for friends or for Steam").clicked() {
                 *wish = Some(Do::Want(Want::Export));
             }
-            let (a, q) = look::pill(ui, &c, pos2(q.left() - 8.0, y - 21.0), true, 42.0, if self.desk.is_some() { Kind::Hot } else { Kind::Main }, Some(icon::PLAY), "Play");
+            let (a, q) = look::pill(ui, &c, pos2(q.left() - 8.0, y - 21.0), true, 42.0, Kind::Main, Some(icon::PLAY), "Play");
             if a.on_hover_text(format!("Play {g} (F1)")).clicked() {
                 *wish = Some(Do::Want(Want::Play));
             }

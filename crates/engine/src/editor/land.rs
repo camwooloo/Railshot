@@ -239,7 +239,7 @@ impl Editor {
             };
             say(ui, pos2(centre, low - 20.0), words, false);
         }
-        history(ui, &c, pos2(head.right(), head.center().y), doc, actions);
+        self.head(ui, head, doc, actions);
     }
 
     /// The view itself: the brush on the ground, and flying around.
@@ -461,7 +461,8 @@ impl Editor {
                 doc.edit_land(|l| (l.layers, l.steep) = (new.layers, new.steep));
             }
         }
-        w::section(ui, &c, "The whole shape", icon::LAND, doc.scene.land.is_none(), |ui| {
+        let none = doc.scene.land.is_none();
+        w::section(ui, &c, "The whole shape", icon::LAND, none, |ui| {
             let l = &mut self.land;
             w::about(ui, &c, SHAPES.iter().find(|s| s.0 == l.plan.shape).map_or("", |s| s.1));
             w::choice(ui, &c, "Size of the world", &mut l.size, &[(256.0, "256 m"), (512.0, "512 m"), (1024.0, "1 km"), (2048.0, "2 km"), (4096.0, "4 km"), (8192.0, "8 km")]);
@@ -473,10 +474,10 @@ impl Editor {
             }
             ui.add_space(4.0);
             let busy = l.making.is_some();
-            if w::wide(ui, &c, if busy { "Making it" } else { "Make it again like this" }, Some(icon::AGAIN), Kind::Main) && !busy {
+            if w::wide(ui, &c, if busy { "Making it" } else if none { "Make this land" } else { "Make it again like this" }, Some(if none { icon::LAND } else { icon::AGAIN }), Kind::Main) && !busy {
                 self.make(doc);
             }
-            if w::wide(ui, &c, "Another one", Some(icon::DICE), Kind::Plain) && self.land.making.is_none() {
+            if !none && w::wide(ui, &c, "Another one", Some(icon::DICE), Kind::Plain) && self.land.making.is_none() {
                 self.land.plan.seed = self.land.plan.seed.wrapping_mul(69_069).wrapping_add(1) % 100_000;
                 self.make(doc);
             }

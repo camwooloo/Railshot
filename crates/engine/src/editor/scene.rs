@@ -194,8 +194,8 @@ impl Editor {
         }
     }
 
-    /// The scene's menu, undo and save, and the button to play.
-    fn head(&mut self, ui: &mut Ui, r: Rect, doc: &mut Doc, actions: &mut Vec<Action>) {
+    /// The scene's menu, undo and save. Every page that changes the open scene has it.
+    pub(super) fn head(&mut self, ui: &mut Ui, r: Rect, doc: &mut Doc, actions: &mut Vec<Action>) {
         let c = self.colours;
         let float = Palette { fill: c.panel, ..c };
         let y = r.center().y;

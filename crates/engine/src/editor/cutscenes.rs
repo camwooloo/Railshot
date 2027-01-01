@@ -271,7 +271,7 @@ impl Editor {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn cutscenes_page(&mut self, ui: &mut Ui, body: Rect, head: Rect, doc: &mut Doc, _facts: &Facts, actions: &mut Vec<Action>) {
         let c = self.colours;
-        history(ui, &c, pos2(head.right(), head.center().y), doc, actions);
+        self.head(ui, head, doc, actions);
         if self.cutscenes.zoom < 1.0 {
             self.cutscenes.zoom = 1.0;
         }
@@ -317,7 +317,7 @@ impl Editor {
     /// What is there before the first one.
     fn first_cutscene(&mut self, ui: &mut Ui, body: Rect, doc: &mut Doc, actions: &mut Vec<Action>) {
         let c = self.colours;
-        let r = Rect::from_center_size(body.center(), vec2(470.0, 236.0));
+        let r = Rect::from_center_size(body.center(), vec2(470.0, 252.0));
         let p = w::float(ui, &c, r, 32.0);
         look::tile(&p, &c, Rect::from_min_size(r.min + vec2(26.0, 24.0), Vec2::splat(46.0)), icon::FILM, look::HOT);
         look::text(&p, r.min + vec2(88.0, 47.0), Align2::LEFT_CENTER, "No cutscene in this scene yet", 21.0, 600.0, c.ink);
