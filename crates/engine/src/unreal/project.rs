@@ -13,6 +13,7 @@ use railshot_unreal::material::{Channel, Look, Material, look};
 use railshot_unreal::project::Place;
 use serde::Deserialize;
 
+use super::code;
 use super::make::{Painted, Solid, Source, called, make};
 use super::{Made, Order, Progress, STOPPED};
 
@@ -364,6 +365,7 @@ fn run_editor(order: &Order, folder: &Path, progress: &Progress) -> Result<(), S
     };
     let script = folder.join("export.py");
     std::fs::write(&script, SCRIPT).map_err(|e| format!("the script for Unreal could not be written: {e}"))?;
+    progress.step("Your Unreal Editor writes everything out");
     progress.say("Starting your Unreal Editor in the background. The first time can take minutes", 0.01)?;
     let mut c = Command::new(&program);
     // The plugin for scripts is only turned on for this run, and nothing in the project is changed.
@@ -452,6 +454,7 @@ fn read(order: &Order, folder: &Path, progress: &Progress) -> Result<Made, Strin
     }
     let mut made = make(&mut g, levels, spare, made, order, &progress.part(0.7, 0.95))?;
 
+    progress.step("Movements");
     // Movements go to every model that was made of the same character.
     let models = order.root.join("models");
     let count = g.all.movements.len().max(1);
@@ -467,6 +470,7 @@ fn read(order: &Order, folder: &Path, progress: &Progress) -> Result<Made, Strin
             }
         }
     }
+    progress.step("Sounds and Blueprints");
     let mut names = super::Names::default();
     for (path, file) in &g.all.sounds {
         let to = order.root.join("sounds").join(format!("{}.wav", names.of(&game, &called(path), path)));
@@ -475,19 +479,18 @@ fn read(order: &Order, folder: &Path, progress: &Progress) -> Result<Made, Strin
             Err(e) => made.notes.push(format!("The sound {}: {e}", called(path))),
         }
     }
-    // Blueprints are for reading, so that their rules can be written again.
-    let texts = PathBuf::from("unreal").join(super::file_name(&game, "blueprints"));
+    // What the game does is for reading, so that its rules can be written again.
+    let mut code = code::write(&order.root, &game, &order.source, &[], None, &mut made.notes, &progress.part(0.99, 1.0))?;
     let mut names = super::Names::default();
     for (path, file) in &g.all.blueprints {
-        if keep_file(folder, file, &order.root.join(&texts).join(format!("{}.t3d", names.of(&game, &called(path), path)))).is_ok() {
+        if keep_file(folder, file, &order.root.join(&code.folder).join("blueprints").join(format!("{}.t3d", names.of("", &called(path), path)))).is_ok() {
             made.blueprints += 1;
         }
     }
-    if made.blueprints > 0 {
-        made.notes.push(format!("{} Blueprints are in the folder {} as text. Ask your AI to read them and write the same rules for Railshot", made.blueprints, texts.display().to_string().replace('\\', "/")));
-    }
-    if order.source.parent().is_some_and(|p| p.join("Source").is_dir()) {
-        made.notes.push("The project has C++ in its folder Source. It stays there, and your AI can read it to write the same rules for Railshot".into());
+    code.blueprints = made.blueprints;
+    if code.blueprints > 0 || code.source.is_some() {
+        code::about(&order.root, &code)?;
+        made.code = Some(code);
     }
     progress.say("Done", 1.0)?;
     Ok(made)

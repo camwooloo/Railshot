@@ -68,6 +68,7 @@ railshot [options]
   --unreal-editor FILE  with --from-unreal and a .uproject: its UnrealEditor-Cmd.exe, if it isn't found
   --unreal-key KEY    with --from-unreal: the key you gave your project, if you encrypted it
   --unreal-version V  with --from-unreal: such as 5.4, if it can't be told from the game
+  --unreal-code FILE  write out what your own game does, for AI tools to convert, and close
   --make-usmap FILE   write the .usmap of your own game beside its .exe, and close
   --scene NAME        open scenes/NAME.json
   --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
@@ -114,6 +115,7 @@ pub struct Args {
     pub unreal_key: Option<String>,
     pub unreal_version: Option<(u32, u32)>,
     pub usmap: Option<PathBuf>,
+    pub unreal_code: Option<PathBuf>,
     pub size: (u32, u32),
     pub fullscreen: bool,
     pub mute: bool,
@@ -153,6 +155,7 @@ impl Args {
             unreal_key: None,
             unreal_version: None,
             usmap: None,
+            unreal_code: None,
             size: (1600, 900),
             fullscreen: false,
             mute: false,
@@ -194,6 +197,7 @@ fn args() -> Result<Args, String> {
             "--unreal-editor" => a.unreal_editor = Some(PathBuf::from(value()?)),
             "--unreal-key" => a.unreal_key = Some(value()?),
             "--unreal-version" => a.unreal_version = Some(unreal::version(&value()?)?),
+            "--unreal-code" => a.unreal_code = Some(PathBuf::from(value()?)),
             "--make-usmap" => a.usmap = Some(PathBuf::from(value()?)),
             "--scene" => a.scene = Some(value()?),
             "--game" => a.game = Some(value()?),
@@ -331,6 +335,10 @@ fn main() {
             studio::export(&a.root, name).map(|r| tell(serde_json::to_string_pretty(&r)))
         } else if let Some(from) = &a.usmap {
             unreal::packed::usmap(from, None, &Default::default()).map(|m| tell(serde_json::to_string_pretty(&m)))
+        } else if let Some(from) = &a.unreal_code {
+            let mut order = unreal::Order::new(from.clone(), a.root.clone());
+            (order.key, order.version) = (a.unreal_key.clone(), a.unreal_version);
+            unreal::only_code(&order, &Default::default()).map(|(c, notes)| tell(serde_json::to_string_pretty(&serde_json::json!({ "code": c, "notes": notes }))))
         } else if let Some(from) = &a.unreal {
             let mut order = unreal::Order::new(from.clone(), a.root.clone());
             (order.key, order.version, order.editor) = (a.unreal_key.clone(), a.unreal_version, a.unreal_editor.clone());

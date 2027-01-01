@@ -165,7 +165,7 @@ pub const TOOLS: [Tool; 13] = [
         title: "Move from Unreal",
         about: "Bring your own Unreal Engine game here, with its levels, models, materials and lights.",
         icon: icon::IMPORT,
-        asks: ["Bring my Unreal game into this project and show me its first level.", "Write the rules of my old Unreal game again for Railshot.", "Make the light of this level look as it did in Unreal."],
+        asks: ["Bring my Unreal game into this project and show me its first level.", "Read the code of my Unreal game and write its rules for Railshot.", "Make the light of this level look as it did in Unreal."],
     },
     Tool {
         name: "AI tests",

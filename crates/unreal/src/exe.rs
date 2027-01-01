@@ -176,19 +176,27 @@ impl Exe {
         }
         out
     }
-    /// Which functions take the address of these things. Goes through the whole program once.
-    pub fn takers<T: Copy>(&self, of: &HashMap<u32, T>) -> Vec<(u32, T)> {
-        let mut out = vec![];
+    /// Which functions take the address of these things. Goes through the whole program once, and tells how far it is.
+    pub fn takers<T: Copy>(&self, of: &HashMap<u32, T>, told: &mut dyn FnMut(f32) -> Result<(), String>) -> Result<Vec<(u32, T)>, String> {
+        const STEP: usize = 16 << 20;
+        let all: usize = self.sections.iter().filter(|s| s.code).map(|s| s.len as usize).sum();
+        let (mut out, mut done) = (vec![], 0);
         for s in self.sections.iter().filter(|s| s.code) {
-            self.taken_in(s.at, &self.data[s.file as usize..][..s.len as usize], |at, _, to| {
-                if let Some(t) = of.get(&to)
-                    && let Some(f) = self.function(at)
-                {
-                    out.push((f, *t));
-                }
-            });
+            let code = &self.data[s.file as usize..][..s.len as usize];
+            for start in (0..code.len()).step_by(STEP) {
+                // Each step sees the six bytes behind it, so that nothing between two of them is missed.
+                self.taken_in(s.at + start as u32, &code[start..code.len().min(start + STEP + 6)], |at, _, to| {
+                    if let Some(t) = of.get(&to)
+                        && let Some(f) = self.function(at)
+                    {
+                        out.push((f, *t));
+                    }
+                });
+                done += STEP.min(code.len() - start);
+                told(done as f32 / all.max(1) as f32)?;
+            }
         }
-        out
+        Ok(out)
     }
     /// The version of the engine, such as 5.5, if the program says it.
     pub fn engine_version(&self) -> Option<(u32, u32)> {

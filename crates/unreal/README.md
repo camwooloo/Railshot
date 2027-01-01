@@ -1,7 +1,7 @@
 # railshot-unreal
 
 Reads games that were packaged with Unreal Engine 4 and 5, for bringing your own games into Railshot: the list of types (`.usmap`)
-from the program itself, `.pak` and `.utoc` archives, packages, models, pictures, materials and levels.
+from the program itself, `.pak` and `.utoc` archives, packages, models, pictures, materials and levels. It also writes Blueprints as readable text, and the outline of a game's own C++.
 
 Only for games that you made or have the rights to. Encrypted archives need the key that you gave your project. Nothing here looks for keys.
 

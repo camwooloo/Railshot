@@ -4,6 +4,7 @@
 //! own Unreal Editor, which writes everything out (`unreal/export.py`), and `project.rs` brings that in.
 //! Either way the work is done on a thread of its own, and what comes out are ordinary files of a Railshot project.
 
+pub mod code;
 pub mod make;
 pub mod packed;
 pub mod project;
@@ -12,6 +13,7 @@ pub mod tools;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use glam::{EulerRot, Quat, Vec3};
 use serde::Serialize;
@@ -38,13 +40,15 @@ pub struct Order {
     /// Nothing but the usmap, written here or beside the program.
     pub only_usmap: bool,
     pub to: Option<PathBuf>,
+    /// Nothing but what the game does, written out for AI tools.
+    pub only_code: bool,
     /// Pictures aren't larger than this.
     pub picture: u32,
 }
 
 impl Order {
     pub fn new(source: PathBuf, root: PathBuf) -> Self {
-        Self { source, root, usmap: None, version: None, editor: None, key: None, levels: vec![], only_usmap: false, to: None, picture: 2048 }
+        Self { source, root, usmap: None, version: None, editor: None, key: None, levels: vec![], only_usmap: false, to: None, only_code: false, picture: 2048 }
     }
 }
 
@@ -60,6 +64,8 @@ pub struct Made {
     pub movements: usize,
     pub sounds: usize,
     pub blueprints: usize,
+    /// What was written out for AI tools.
+    pub code: Option<code::Code>,
     /// The models that were made of each of Unreal's.
     #[serde(skip)]
     pub names: BTreeMap<String, Vec<String>>,
@@ -71,38 +77,69 @@ pub const STOPPED: &str = "stopped";
 /// How far the work is. The page shows it, and can ask it to stop.
 #[derive(Clone, Default)]
 pub struct Progress {
-    now: Arc<Mutex<(String, f32, bool)>>,
+    now: Arc<Mutex<Now>>,
     /// Which part of the whole work this is about, when it isn't all of it.
     of: Option<(f32, f32)>,
 }
 
+#[derive(Default)]
+struct Now {
+    words: String,
+    part: f32,
+    stop: bool,
+    /// What was begun so far, and when. The last one is going on.
+    steps: Vec<(&'static str, Instant)>,
+}
+
+/// What the page shows of work that is going on.
+#[derive(Clone, Debug, Default)]
+pub struct Shown {
+    pub words: String,
+    pub part: f32,
+    /// Each step with the seconds that it took, or has taken until now.
+    pub steps: Vec<(&'static str, f32)>,
+}
+
 impl Progress {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Now> {
+        self.now.lock().unwrap_or_else(|e| e.into_inner())
+    }
     /// The same for one part of the work, which counts from 0 to 1 for itself.
     pub fn part(&self, from: f32, to: f32) -> Self {
-        Self { now: self.now.clone(), of: Some((from, to)) }
+        let (low, high) = self.of.unwrap_or((0.0, 1.0));
+        Self { now: self.now.clone(), of: Some((low + (high - low) * from, low + (high - low) * to)) }
+    }
+    /// Begins the next step of the work.
+    pub fn step(&self, name: &'static str) {
+        let mut p = self.lock();
+        if p.steps.last().is_none_or(|s| s.0 != name) {
+            p.steps.push((name, Instant::now()));
+        }
     }
     /// Says what is being done. An error means that the person wants it to stop.
     pub fn say(&self, text: impl Into<String>, part: f32) -> Result<(), String> {
-        let mut p = self.now.lock().unwrap_or_else(|e| e.into_inner());
-        if p.2 {
+        let mut p = self.lock();
+        if p.stop {
             return Err(STOPPED.into());
         }
         let (from, to) = self.of.unwrap_or((0.0, 1.0));
-        (p.0, p.1) = (text.into(), from + (to - from) * part.clamp(0.0, 1.0));
+        (p.words, p.part) = (text.into(), from + (to - from) * part.clamp(0.0, 1.0));
         Ok(())
     }
-    pub fn now(&self) -> (String, f32) {
-        let p = self.now.lock().unwrap_or_else(|e| e.into_inner());
-        (p.0.clone(), p.1)
+    pub fn now(&self) -> Shown {
+        let p = self.lock();
+        let end = |i: usize| p.steps.get(i + 1).map_or_else(Instant::now, |s| s.1);
+        Shown { words: p.words.clone(), part: p.part, steps: p.steps.iter().enumerate().map(|(i, s)| (s.0, end(i).duration_since(s.1).as_secs_f32())).collect() }
     }
     pub fn stop(&self) {
-        self.now.lock().unwrap_or_else(|e| e.into_inner()).2 = true;
+        self.lock().stop = true;
     }
 }
 
 pub enum Outcome {
     Game(Made),
     Usmap(packed::Written),
+    Code(code::Code, Vec<String>),
 }
 
 /// Work that goes on in the background.
@@ -120,9 +157,12 @@ impl Job {
         let own = progress.clone();
         std::thread::spawn(move || {
             // A damaged file must never take the whole program down.
-            let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match order.only_usmap {
-                true => packed::usmap(&order.source, order.to.as_deref(), &own).map(Outcome::Usmap),
-                false => run(&order, &own).map(Outcome::Game),
+            let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| if order.only_usmap {
+                packed::usmap(&order.source, order.to.as_deref(), &own).map(Outcome::Usmap)
+            } else if order.only_code {
+                only_code(&order, &own).map(|(c, notes)| Outcome::Code(c, notes))
+            } else {
+                run(&order, &own).map(Outcome::Game)
             }));
             let _ = send.send(done.unwrap_or_else(|_| Err("something in these files is damaged in a way that Railshot doesn't expect".into())));
         });
@@ -141,13 +181,34 @@ impl Job {
     pub fn pretend(words: &str, part: f32) -> Self {
         let (send, answer) = std::sync::mpsc::channel();
         let progress = Progress::default();
+        for s in ["Reading the game's program", "Finding its types", "Levels", "Blueprints and tables", "Models", "Materials"] {
+            progress.step(s);
+        }
         let _ = progress.say(words, part);
         Self { progress, answer, _kept: Some(send) }
     }
 }
 
+fn is_project(order: &Order) -> bool {
+    order.source.extension().is_some_and(|e| e.eq_ignore_ascii_case("uproject"))
+}
+
+/// What the game does, without its levels and models. A project needs no Unreal Editor for this, but then only its C++ is there.
+pub fn only_code(order: &Order, progress: &Progress) -> Result<(code::Code, Vec<String>), String> {
+    if !is_project(order) {
+        return packed::only_code(order, progress);
+    }
+    let game = make::called(&order.source.display().to_string().replace('\\', "/"));
+    let mut notes = vec!["The Blueprints of a project come along when the whole project is brought in, because only Unreal can open them".into()];
+    let code = code::write(&order.root, &game, &order.source, &[], None, &mut notes, progress)?;
+    if code.source.is_none() {
+        return Err("this project has no C++. Bring in the whole project, and its Blueprints come along as text".into());
+    }
+    Ok((code, notes))
+}
+
 pub fn run(order: &Order, progress: &Progress) -> Result<Made, String> {
-    if order.source.extension().is_some_and(|e| e.eq_ignore_ascii_case("uproject")) {
+    if is_project(order) {
         return project::bring(order, progress);
     }
     packed::bring(order, progress)

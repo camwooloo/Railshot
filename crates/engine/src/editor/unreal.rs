@@ -4,7 +4,8 @@ use super::roblox::{button, note, secret};
 use super::widgets::{self as w, BLUE, Kind, LEAF, LINE, ORANGE, Palette, RED, icon, look, round, tap};
 use super::{Action as Do, Editor, Next};
 use crate::doc::Doc;
-use crate::unreal::{Job, Made, Order, Outcome, version};
+use crate::unreal::code::{self, Code};
+use crate::unreal::{Job, Made, Order, Outcome, Shown, version};
 use egui::{Align2, Rect, Sense, Ui, pos2, vec2};
 use railshot_front::home::Want;
 use std::path::{Path, PathBuf};
@@ -13,10 +14,21 @@ use std::time::Duration;
 /// What the window has to do for this page.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
-    /// A game or a project, chosen by the person. Only its usmap when that is all they want.
-    Choose { usmap: bool },
-    /// The folder with the usmap.
+    /// A game or a project, chosen by the person.
+    Choose(What),
+    /// The same game once more.
+    Again(PathBuf, What),
+    /// The folder that a file is in.
     Show(PathBuf),
+}
+
+/// How much of a game the person wants.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum What {
+    All,
+    /// What it does, written out for AI tools.
+    Code,
+    Usmap,
 }
 
 #[derive(Default)]
@@ -29,11 +41,13 @@ pub struct Page {
     pub source: Option<PathBuf>,
     pub made: Option<Made>,
     usmap: Option<PathBuf>,
+    pub code: Option<Code>,
+    copied: bool,
     pub said: Option<Result<String, String>>,
 }
 
 impl Page {
-    pub fn busy(&self) -> Option<(String, f32)> {
+    pub fn busy(&self) -> Option<Shown> {
         self.job.as_ref().map(|j| j.progress.now())
     }
     pub fn usmap(&self) -> Option<&PathBuf> {
@@ -46,9 +60,9 @@ impl Page {
     }
 
     /// Begin with what the person has chosen and written on this page.
-    pub fn choose(&mut self, source: &Path, root: &Path, usmap: bool) -> Result<(), String> {
+    pub fn choose(&mut self, source: &Path, root: &Path, what: What) -> Result<(), String> {
         let mut order = Order::new(source.into(), root.into());
-        order.only_usmap = usmap;
+        (order.only_usmap, order.only_code) = (what == What::Usmap, what == What::Code);
         if !self.version.trim().is_empty() {
             order.version = Some(version(&self.version)?);
         }
@@ -59,7 +73,7 @@ impl Page {
         if self.job.is_some() {
             return Err("something from Unreal is being brought in already. Wait for it, or stop it".into());
         }
-        (self.made, self.usmap, self.said, self.source) = (None, None, None, Some(order.source.clone()));
+        (self.made, self.usmap, self.code, self.copied, self.said, self.source) = (None, None, None, false, None, Some(order.source.clone()));
         self.job = Some(Job::start(order));
         Ok(())
     }
@@ -74,12 +88,19 @@ impl Page {
                 self.usmap = Some(u.file);
                 Ok(words)
             }
+            Ok(Outcome::Code(c, notes)) => {
+                let words = written(&c);
+                self.code = Some(c);
+                self.made = Some(Made { notes, ..Default::default() }).filter(|m| !m.notes.is_empty());
+                Ok(words)
+            }
             Ok(Outcome::Game(m)) => {
                 doc.renew(&m.models);
                 let mut words = format!("{} is here, with {} models, {} materials and {} lights", m.game, m.models.len(), m.materials, m.lights);
                 if m.movements + m.sounds > 0 {
                     words += &format!(", {} movements and {} sounds", m.movements, m.sounds);
                 }
+                self.code = m.code.clone();
                 self.made = Some(m);
                 Ok(words)
             }
@@ -90,11 +111,15 @@ impl Page {
     #[cfg(test)]
     pub fn show(&mut self, state: usize) {
         *self = Self::default();
-        match state % 4 {
+        match state % 5 {
             1 => self.job = Some(Job::pretend("Material 48 of 120: M_Wall_Brick", 0.57)),
             2 => {
                 self.made = Some(Made { game: "My Game".into(), scenes: vec!["my-game-harbour".into(), "my-game-main-menu".into()], models: vec![String::new(); 214], materials: 120, objects: 1480, lights: 36, notes: vec!["harbour: these parts of the level don't come across: 3 × BP_Door_C, Landscape".into()], ..Default::default() });
                 self.said = Some(Ok("My Game is here, with 214 models, 120 materials and 36 lights".into()));
+            }
+            4 => {
+                let code = Code { game: "My Game".into(), folder: "unreal/my-game".into(), types: 84, blueprints: 126, functions: 903, data: 31, source: None };
+                (self.said, self.code) = (Some(Ok(written(&code))), Some(code));
             }
             3 => (self.more, self.said) = (true, Some(Err("this game's files are encrypted. Put in the key that you gave your project".into()))),
             _ => {}
@@ -107,23 +132,37 @@ impl Page {
         ui.painter().galley(q.min, g, c.ink);
         w::about(ui, c, "Choose your project, the .uproject, or a packaged game, its .exe. The levels, models, materials and lights become a part of this project, and every level a scene that you can open.");
         ui.add_space(4.0);
-        if let Some((words, part)) = self.busy() {
-            w::label(ui, c, &words);
-            let (q, _) = ui.allocate_exact_size(vec2(ui.available_width(), 12.0), Sense::hover());
-            ui.painter().rect_filled(q, round(6.0), c.fill);
-            ui.painter().rect_filled(Rect::from_min_size(q.min, vec2((q.width() * part).max(12.0), 12.0)), round(6.0), ORANGE);
+        if let Some(now) = self.busy() {
+            let (q, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
+            look::text(ui.painter(), q.left_bottom() + vec2(2.0, 0.0), Align2::LEFT_BOTTOM, &format!("{:.0}%", now.part * 100.0), 34.0, 650.0, c.ink);
+            let took: f32 = now.steps.iter().map(|s| s.1).sum();
+            look::text(ui.painter(), q.right_bottom() - vec2(2.0, 5.0), Align2::RIGHT_BOTTOM, &time(took), 14.0, 450.0, c.muted);
+            let (q, _) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), Sense::hover());
+            ui.painter().rect_filled(q, round(7.0), c.fill);
+            let full = Rect::from_min_size(q.min, vec2((q.width() * now.part).max(14.0), 14.0));
+            ui.painter().rect_filled(full, round(7.0), ORANGE);
+            // A light that runs along tells that it is still at work, also while one step takes long.
+            let x = q.left() + (ui.input(|i| i.time) as f32 * 0.5).fract() * (q.width() + 60.0) - 60.0;
+            let shine = Rect::from_min_size(pos2(x, q.top()), vec2(60.0, 14.0)).intersect(q);
+            if shine.width() > 14.0 {
+                ui.painter().rect_filled(shine, round(7.0), if c.dark { egui::Color32::from_white_alpha(46) } else { egui::Color32::from_white_alpha(120) });
+            }
+            w::about(ui, c, &now.words);
             w::about(ui, c, "You can go on working on other pages meanwhile.");
             if w::wide(ui, c, "Stop", Some(icon::STOP), Kind::Plain) {
                 self.stop();
             }
-            ui.ctx().request_repaint_after(Duration::from_millis(200));
+            ui.ctx().request_repaint_after(Duration::from_millis(33));
         } else {
             w::about(ui, c, "The project is the better choice, if you have it: your own Unreal Editor writes everything out at full quality, in the background. A packaged game needs no Unreal at all.");
-            if w::wide(ui, c, "Choose your game or project", Some(icon::IMPORT), Kind::Hot) {
-                actions.push(Do::Unreal(Ask::Choose { usmap: false }));
-            }
-            if w::wide(ui, c, "Only make the usmap of a game", Some(icon::SCRIPT), Kind::Plain) {
-                actions.push(Do::Unreal(Ask::Choose { usmap: true }));
+            for (name, path, kind, what) in [
+                ("Choose your game or project", icon::IMPORT, Kind::Hot, What::All),
+                ("Only its code, for your AI to convert", icon::SPARK, Kind::Plain, What::Code),
+                ("Only make the usmap of a game", icon::SCRIPT, Kind::Plain, What::Usmap),
+            ] {
+                if w::wide(ui, c, name, Some(path), kind) {
+                    actions.push(Do::Unreal(Ask::Choose(what)));
+                }
             }
             w::switch(ui, c, "More settings", "For games whose version can't be told, or that you have encrypted", &mut self.more);
             if self.more {
@@ -138,7 +177,51 @@ impl Page {
         note(ui, c, ORANGE, icon::LOCK, "Only for games and projects that you made, or have the rights to. Railshot doesn't look for keys and doesn't get around any protection.");
     }
 
-    fn result(&self, ui: &mut Ui, c: &Palette, actions: &mut Vec<Do>) {
+    /// Every step of the work, with what is done and what is going on.
+    fn steps(ui: &mut Ui, c: &Palette, now: &Shown) {
+        w::title(ui, c, "What is happening");
+        for (i, (name, seconds)) in now.steps.iter().enumerate() {
+            let last = i + 1 == now.steps.len();
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
+            let (p, at) = (ui.painter(), pos2(r.left() + 15.0, r.center().y));
+            if last {
+                p.circle_stroke(at, 11.0, egui::Stroke::new(2.5, c.fill));
+                let turn = ui.input(|i| i.time) as f32 * 4.0;
+                let arc = (0..=12).map(|k| at + 11.0 * egui::Vec2::angled(turn + k as f32 * 0.13)).collect();
+                p.add(egui::Shape::line(arc, egui::Stroke::new(2.5, ORANGE)));
+            } else {
+                p.circle_filled(at, 13.0, LEAF.gamma_multiply(0.22));
+                look::icon(p, icon::CHECK, at, 14.0, 2.0, c.ink);
+            }
+            look::text(p, pos2(r.left() + 40.0, r.center().y), Align2::LEFT_CENTER, name, 14.5, if last { 600.0 } else { 430.0 }, c.ink);
+            look::text(p, pos2(r.right(), r.center().y), Align2::RIGHT_CENTER, &time(*seconds), 13.0, 430.0, c.muted);
+        }
+    }
+
+    /// What the person can do with a game's code: hand it to their AI.
+    fn for_ai(&mut self, ui: &mut Ui, c: &Palette, actions: &mut Vec<Do>, root: &Path) {
+        let Some(code) = &self.code else { return };
+        w::title(ui, c, "Have your AI convert it");
+        let folder = &code.folder;
+        w::about(ui, c, &format!("What the game does is written out in the folder {folder}. Copy the sentence and paste it to Claude, or another AI that is connected."));
+        if code.source.is_some() {
+            note(ui, c, LEAF, icon::CHECK, "Your original C++ was found in the project's Source folder, and your AI can read all of it.");
+        } else if code.types > 0 {
+            note(ui, c, ORANGE, icon::STAR, "A packaged game only has the names, variables and functions of its C++, not what is inside the functions. If you have the project, choose its .uproject, and your AI gets the real C++.");
+        }
+        if w::wide(ui, c, if self.copied { "Copied. Paste it to your AI" } else { "Copy what to say to your AI" }, Some(if self.copied { icon::CHECK } else { icon::COPY }), Kind::Main) {
+            ui.ctx().copy_text(code::wish(root, code));
+            self.copied = true;
+        }
+        if w::wide(ui, c, "Show its folder", Some(icon::FOLDER), Kind::Plain) {
+            actions.push(Do::Unreal(Ask::Show(root.join(folder).join("README.md"))));
+        }
+    }
+
+    fn result(&mut self, ui: &mut Ui, c: &Palette, actions: &mut Vec<Do>, root: &Path) {
+        if let Some(now) = self.busy() {
+            return Self::steps(ui, c, &now);
+        }
         match &self.said {
             Some(Ok(s)) => note(ui, c, LEAF, icon::CHECK, s),
             Some(Err(e)) => note(ui, c, RED, icon::CLOSE, e),
@@ -149,19 +232,32 @@ impl Page {
             if w::wide(ui, c, "Show its folder", Some(icon::FOLDER), Kind::Plain) {
                 actions.push(Do::Unreal(Ask::Show(f.clone())));
             }
+            w::title(ui, c, "What you can do with it");
+            w::about(ui, c, "The usmap is a list of names and settings. What the game does is in its Blueprints and its C++, and Railshot can write that out for your AI to convert.");
+            if let Some(from) = &self.source
+                && w::wide(ui, c, "Write out its code for your AI", Some(icon::SPARK), Kind::Main)
+            {
+                actions.push(Do::Unreal(Ask::Again(from.clone(), What::Code)));
+            }
+            return;
         }
+        self.for_ai(ui, c, actions, root);
         let Some(m) = &self.made else {
+            if self.code.is_some() {
+                return;
+            }
             w::title(ui, c, "What comes across");
             for (path, words) in [
                 (icon::SCENE, "Levels, with everything where it stood, the sun, the lamps and where the player starts."),
                 (icon::CUBE, "Models with their real size, also characters with their bones. Nanite models come in the simpler shape that Unreal keeps of them."),
+                (icon::SPARK, "What the game does, as text that your AI can read and convert: its Blueprints, its tables, and its C++."),
                 (icon::LOOK, "Materials with their colours, bumps, shine and glow, as close as Railshot can draw them."),
             ] {
                 note(ui, c, LEAF, path, words);
             }
             w::title(ui, c, "What doesn't, yet");
             for (path, words) in [
-                (icon::SCRIPT, "Blueprints and C++ don't run here. From a project your AI gets them as text, and writes the same rules for Railshot."),
+                (icon::SCRIPT, "Blueprints and C++ don't run here by themselves. Your AI writes the same rules for Railshot. From a packaged game it only sees the outline of the C++, and from a project all of it."),
                 (icon::LAND, "Landscapes, effects and menus. Animations and sounds only come from a project, not from a packaged game."),
             ] {
                 note(ui, c, BLUE, path, words);
@@ -169,7 +265,9 @@ impl Page {
             w::about(ui, c, "A usmap is the list of everything that a game's files can hold. Railshot makes it from the .exe by itself, and other tools can use it too.");
             return;
         };
-        w::title(ui, c, if m.scenes.len() == 1 { "Your level" } else { "Your levels" });
+        if !m.scenes.is_empty() {
+            w::title(ui, c, if m.scenes.len() == 1 { "Your level" } else { "Your levels" });
+        }
         for s in &m.scenes {
             let (q, _) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::hover());
             let a = tap(ui, &format!("open {s}"), q);
@@ -187,10 +285,26 @@ impl Page {
     }
 }
 
+fn written(c: &Code) -> String {
+    let mut all = vec![];
+    for (n, one, many) in [(c.types, "C++ type", "C++ types"), (c.blueprints, "Blueprint", "Blueprints"), (c.data, "file with its numbers", "files with its numbers")] {
+        if n > 0 {
+            all.push(format!("{n} {}", if n == 1 { one } else { many }));
+        }
+    }
+    if all.is_empty() { format!("The C++ of {} is ready for your AI", c.game) } else { format!("The code of {} is ready for your AI: {}", c.game, all.join(", ")) }
+}
+/// How long something took, for people.
+fn time(seconds: f32) -> String {
+    let s = seconds as u32;
+    if s < 60 { format!("{s} s") } else { format!("{}:{:02} min", s / 60, s % 60) }
+}
+
 impl Editor {
     pub(super) fn unreal_page(&mut self, ui: &mut Ui, body: Rect, head: Rect, doc: &mut Doc, actions: &mut Vec<Do>) {
         let c = self.colours;
         super::history(ui, &c, head.right_center(), doc, actions);
+        let root = doc.root.clone();
         let page = &mut self.unreal;
         page.look(doc);
         let wide = (body.width() * 0.42).clamp(340.0, 520.0);
@@ -208,7 +322,7 @@ impl Editor {
                 let (q, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
                 look::text(ui.painter(), q.left_center(), Align2::LEFT_CENTER, &s.to_string_lossy(), 20.0, 650.0, c.ink);
             }
-            page.result(ui, &c, actions);
+            page.result(ui, &c, actions, &root);
         });
     }
 }

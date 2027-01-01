@@ -63,7 +63,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `menu/` | Menus and displays: `mod.rs` the format, `theme.rs`, `layout.rs`, `paint.rs`, `run.rs` in a running game, `photo.rs` pictures without a graphics card, `desk.rs` the open one, `guide.rs` and `tools.rs` for AI tools, `ready/` the ready-made ones. `app/menus.rs` joins them with keys, gamepad and settings |
 | `roblox.rs`, `roblox/` | Games for Roblox: `write.rs` the place file, `read.rs` bringing one in, `run.rs` and `world/` Roblox's own objects for trying a game out, `screen.rs` its screens, `ready/` ready-made scripts, `publish.rs` sending it, `guide.rs` and `tools.rs` for AI tools |
 | `unreal.rs`, `unreal/` | Games from Unreal Engine: `packed.rs` a packaged game, `project.rs` and `export.py` a project through the person's own Unreal Editor, `make.rs` turning either into models, materials and scenes, `tools.rs` for AI tools. The page is `editor/unreal.rs` |
-| `crates/unreal` | Reads packaged Unreal games: the usmap from the program, archives, packages, models, pictures, materials and levels. Knows nothing of Railshot |
+| `crates/unreal` | Reads packaged Unreal games: the usmap from the program, archives, packages, models, pictures, materials, levels and Blueprints. Knows nothing of Railshot |
 | `starters.rs` | The starter games. A test plays each of them to the end |
 | `sound.rs`, `audio.rs` | How the built-in sounds are made, and playing them |
 | `studio/` | Music and sound effects: `piece.rs` the format, `voice.rs` and `drums.rs` instruments, `effects.rs`, `mix.rs`, `measure.rs`, `presets.rs`, `maker.rs` for games, `live.rs` for listening, `panel.rs` and `board.rs` the editor, `guide.rs` and `tools.rs` for AI tools |
@@ -252,14 +252,17 @@ Read `roblox_guide`, then `start_roblox_game`, `write_roblox_script`, `play`, `p
 
 ## Games from Unreal Engine
 
-Read `unreal_guide`, then `import_unreal`, and ask `get_unreal_import` until it is done. From the command line it is `--from-unreal FILE`, and `--make-usmap FILE` for the usmap alone.
+Read `unreal_guide`, then `import_unreal`, and ask `get_unreal_import` until it is done. From the command line it is `--from-unreal FILE`, `--make-usmap FILE` for the usmap alone, and `--unreal-code FILE` for what the game does.
+- What a game does is written out into `unreal/GAME/` of the project for AI tools (`unreal/code.rs`): C++ types from the program (`outline.rs`), Blueprints as text (`script.rs`), tables, and the way to the original C++. `export_unreal_code` and `read_unreal_code` are for that. C++ that was turned into machine code stays unread.
+  `modules.txt` in `crates/unreal` names the modules that come with Unreal, so that only the game's own are written out. Add to it when one of Unreal's shows up as a game's own.
+- Every long part of an import calls `progress.say` often and `progress.step` at its start, or people think that it hangs.
 - Only for games and projects that the person made or has the rights to, and the page says so. Nothing here finds keys or gets around protection: a key comes from the person.
 - None of Unreal's code or Epic's content goes into this repository, and no files of anybody's game. Formats are written from scratch. What was looked up is named in `crates/unreal/README.md`.
 - Most packaged games are packed with Oodle. Reading that needs the feature `oodle`, whose library is a port of GPL code, so it stays off as long as Railshot isn't under the GPL. Projects don't need it.
 - Unreal counts in centimetres with X ahead, Y right and Z up. `place`, `turn` and `sizes` in `unreal.rs` are the only way from there to our measures.
 - Materials in `materials/` that several models share stand in a model as `@NAME`. They are on the graphics card once.
 - `export.py` has to run in every Unreal from 4.26 on, so ask for anything that may be missing with `quiet`. `tests/unreal_stand_in.py` plays the editor in a test. The real one has to be tried by hand.
-- Examples to look into a game: `cargo run -p railshot-unreal --features oodle --example files -- GAME`, also `objects`, `models`, `pictures`, `levels`.
+- Examples to look into a game: `cargo run -p railshot-unreal --features oodle --example files -- GAME`, also `objects`, `models`, `pictures`, `levels`, `blueprints`, `outline`.
 
 ## Music and sound effects
 

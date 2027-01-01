@@ -1,5 +1,7 @@
 //! Brings in a game that Unreal has packaged: an `.exe` with its archives beside it.
 
+use std::io::Read;
+use std::path::Path;
 use std::sync::{Arc, RwLock};
 
 use glam::{Mat4, Vec2, Vec3};
@@ -10,11 +12,12 @@ use railshot_unreal::level::Level;
 use railshot_unreal::mesh::Mesh;
 use railshot_unreal::package::Version;
 use railshot_unreal::project::{Place, Project};
-use railshot_unreal::types;
+use railshot_unreal::types::{self, Declared};
 use railshot_unreal::usmap::Mappings;
 
 use super::make::{Painted, Solid, Source, called, make};
-use super::{Made, Order, Progress, place, sizes, turn};
+use super::code::{self, Code};
+use super::{Made, Order, Progress, STOPPED as GIVEN_UP, place, sizes, turn};
 use crate::import::Piece;
 use crate::rig::{Bone, Place as BonePlace, Raw, Share};
 
@@ -22,16 +25,27 @@ use crate::rig::{Bone, Place as BonePlace, Raw, Share};
 pub struct Known {
     pub maps: Mappings,
     pub version: Option<(u32, u32)>,
+    /// The game's C++ as far as its program tells.
+    pub declared: Vec<Declared>,
 }
 
 /// Makes the list of types that a `.usmap` file holds, from the game's program alone. The program isn't started.
-pub fn learn(source: &std::path::Path, progress: &Progress) -> Result<Known, String> {
-    progress.say("Looking for the game's types in its program", 0.02)?;
+pub fn learn(source: &Path, progress: &Progress) -> Result<Known, String> {
+    progress.step("Reading the game's program");
+    progress.say("Opening it", 0.0)?;
     let program = program_of(source)?;
-    let data = std::fs::read(&program).map_err(|e| format!("{} can't be read: {e}", program.display()))?;
+    let wrong = |e: std::io::Error| format!("{} can't be read: {e}", program.display());
+    let mut file = std::fs::File::open(&program).map_err(wrong)?;
+    let size = file.metadata().map_err(wrong)?.len();
+    // Large programs on slow disks take a while, so it goes piece by piece.
+    let mut data = Vec::with_capacity(size as usize);
+    while file.by_ref().take(8 << 20).read_to_end(&mut data).map_err(wrong)? > 0 {
+        progress.say(format!("{} of {} MB", data.len() >> 20, size >> 20), 0.4 * data.len() as f32 / size.max(1) as f32)?;
+    }
     let exe = Exe::new(data)?;
-    let found = types::find(&exe, &mut |_| ())?;
-    Ok(Known { maps: found.mappings, version: found.engine })
+    progress.step("Finding its types");
+    let found = types::find(&exe, &mut |p| progress.say(format!("{:.0}% of the program", p * 100.0), 0.45 + 0.55 * p))?;
+    Ok(Known { maps: found.mappings, version: found.engine, declared: found.declared })
 }
 
 #[derive(serde::Serialize)]
@@ -43,10 +57,11 @@ pub struct Written {
 }
 
 /// Writes the `.usmap` of a game, for other tools that ask for one. Beside the program if nothing else is said.
-pub fn usmap(source: &std::path::Path, to: Option<&std::path::Path>, progress: &Progress) -> Result<Written, String> {
+pub fn usmap(source: &Path, to: Option<&Path>, progress: &Progress) -> Result<Written, String> {
     let program = program_of(source)?;
-    let known = learn(source, progress)?;
+    let known = learn(source, &progress.part(0.0, 0.95))?;
     let file = to.map_or_else(|| program.with_extension("usmap"), Into::into);
+    progress.step("Saving the usmap");
     progress.say("Saving the usmap", 0.95)?;
     std::fs::write(&file, known.maps.write()).map_err(|e| format!("{} could not be written: {e}", file.display()))?;
     progress.say("Done", 1.0)?;
@@ -62,23 +77,54 @@ struct Packed {
     last: Option<(Place, Arc<Mesh>)>,
 }
 
-pub fn bring(order: &Order, progress: &Progress) -> Result<Made, String> {
-    let known = match &order.usmap {
-        Some(f) => {
-            let data = std::fs::read(f).map_err(|e| format!("{} can't be read: {e}", f.display()))?;
-            let version = match order.version {
-                Some(v) => Some(v),
-                None => learn(&order.source, progress).ok().and_then(|k| k.version),
-            };
-            Known { maps: Mappings::read(&data)?, version }
+/// What the program tells, with the usmap that the person has, if they have one.
+fn known(order: &Order, progress: &Progress) -> Result<Known, String> {
+    let Some(f) = &order.usmap else { return learn(&order.source, progress) };
+    let data = std::fs::read(f).map_err(|e| format!("{} can't be read: {e}", f.display()))?;
+    let maps = Mappings::read(&data)?;
+    match learn(&order.source, progress) {
+        Ok(k) => Ok(Known { maps, ..k }),
+        Err(e) if e == GIVEN_UP => Err(e),
+        // A program that can't be read is what people have a usmap for.
+        Err(_) => Ok(Known { maps, version: None, declared: vec![] }),
+    }
+}
+
+fn open(order: &Order, maps: Mappings, version: Option<(u32, u32)>, progress: &Progress) -> Result<Project, String> {
+    let (major, minor) = order.version.or(version).ok_or("the version of Unreal can't be told from this game. Say which one it was made with, such as 5.4")?;
+    progress.step("Opening the game's files");
+    progress.say("Reading what is in them", 0.0)?;
+    Project::open(&order.source, order.key.as_deref(), maps, Version(major, minor))
+}
+
+/// What the game does, for AI tools, without bringing in its levels and models.
+pub fn only_code(order: &Order, progress: &Progress) -> Result<(Code, Vec<String>), String> {
+    let Known { maps, version, declared } = known(order, &progress.part(0.0, 0.3))?;
+    let mut notes = vec![];
+    let mut g = match open(order, maps, version, &progress.part(0.3, 0.35)) {
+        Ok(g) => Some(g),
+        Err(e) if e == GIVEN_UP => return Err(e),
+        Err(e) => {
+            notes.push(format!("Only the C++ types are there, without Blueprints and tables: {e}"));
+            None
         }
-        None => learn(&order.source, progress)?,
     };
-    let (major, minor) = order.version.or(known.version).ok_or("the version of Unreal can't be told from this game. Say which one it was made with, such as 5.4")?;
-    progress.say("Opening the game's files", 0.08)?;
-    let mut g = Project::open(&order.source, order.key.as_deref(), known.maps, Version(major, minor))?;
+    let game = g.as_ref().map(|g| g.game.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| order.source.file_stem().map(|s| s.to_string_lossy().into()).unwrap_or_default());
+    progress.step("Blueprints and tables");
+    let code = code::write(&order.root, &game, &order.source, &declared, g.as_mut(), &mut notes, &progress.part(0.35, 1.0))?;
+    if code.types + code.blueprints + code.data == 0 && code.source.is_none() {
+        return Err(notes.pop().unwrap_or_else(|| "this game has no Blueprints, no tables and no C++ of its own".into()));
+    }
+    progress.say("Done", 1.0)?;
+    Ok((code, notes))
+}
+
+pub fn bring(order: &Order, progress: &Progress) -> Result<Made, String> {
+    let Known { maps, version, declared } = known(order, &progress.part(0.0, 0.08))?;
+    let mut g = open(order, maps, version, &progress.part(0.08, 0.1))?;
     let mut made = Made { game: g.game.name.clone(), notes: g.game.troubles.clone(), ..Default::default() };
-    
+
+    progress.step("Levels");
     let all = g.levels();
     let mut levels: Vec<String> = all.iter().filter(|l| order.levels.is_empty() || order.levels.iter().any(|n| called(l).eq_ignore_ascii_case(n) || l.eq_ignore_ascii_case(n))).cloned().collect();
     if levels.is_empty() {
@@ -88,15 +134,22 @@ pub fn bring(order: &Order, progress: &Progress) -> Result<Made, String> {
     levels.sort();
     let mut read: Vec<(String, Level)> = vec![];
     for (i, path) in levels.iter().enumerate() {
-        progress.say(format!("Reading the level {}", called(path)), 0.1 + 0.1 * i as f32 / levels.len() as f32)?;
+        progress.say(format!("Reading the level {}", called(path)), 0.1 + 0.08 * i as f32 / levels.len() as f32)?;
         match g.level(path) {
             Ok(l) => read.push((path.clone(), l)),
             Err(e) => made.notes.push(e),
         }
     }
 
+    progress.step("Characters");
     let spare = if order.levels.is_empty() { characters(&mut g, &mut made, progress)? } else { vec![] };
-    make(&mut Packed { project: RwLock::new(g), last: None }, read, spare, made, order, progress)
+    progress.step("Blueprints and tables");
+    match code::write(&order.root, &made.game, &order.source, &declared, Some(&mut g), &mut made.notes, &progress.part(0.25, 0.35)) {
+        Ok(c) => made.code = Some(c),
+        Err(e) if e == GIVEN_UP => return Err(e),
+        Err(e) => made.notes.push(format!("The game's code wasn't written out: {e}")),
+    }
+    make(&mut Packed { project: RwLock::new(g), last: None }, read, spare, made, order, &progress.part(0.35, 1.0))
 }
 
 /// Every model with bones that is the game's own, since characters often only appear when a level is played.
@@ -109,7 +162,7 @@ fn characters(g: &mut Project, made: &mut Made, progress: &Progress) -> Result<V
     let mut out = vec![];
     for (i, path) in own.iter().enumerate() {
         if i % 200 == 0 {
-            progress.say("Looking for characters", 0.2)?;
+            progress.say(format!("File {} of {}", i + 1, own.len()), 0.18 + 0.07 * i as f32 / own.len() as f32)?;
         }
         let Ok(p) = g.package(path) else { continue };
         out.extend(p.exports.iter().position(|e| p.class(e) == "SkeletalMesh").map(|at| (Place { path: path.clone(), at }, true)));

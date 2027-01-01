@@ -84,9 +84,10 @@ pub fn make(g: &mut dyn Source, mut read: Vec<(String, Level)>, spare: Vec<(Plac
     let mut ready: HashMap<Wanted, Ready> = HashMap::new();
     let mut missing: BTreeMap<String, usize> = BTreeMap::new();
     let count = wanted.len().max(1);
+    progress.step("Models");
     for (i, (w, times)) in wanted.into_iter().enumerate() {
         let name = called(&w.mesh.path).trim_end_matches(".uasset").to_string();
-        progress.say(format!("Model {} of {count}: {name}", i + 1), 0.2 + 0.25 * i as f32 / count as f32)?;
+        progress.say(format!("Model {} of {count}: {name}", i + 1), 0.3 * i as f32 / count as f32)?;
         let shape = match g.shape(&w.mesh, w.bones) {
             Ok(s) => s,
             Err(e) => {
@@ -101,13 +102,15 @@ pub fn make(g: &mut dyn Source, mut read: Vec<(String, Level)>, spare: Vec<(Plac
     }
 
     made.materials = painter.looks.len();
+    progress.step("Materials");
     painter.paint(&*g, progress, &mut made.notes)?;
 
     // Every model gets its file. Its materials are those of the project, so that many models can share one.
     let folder = order.root.join("models");
     let total = shapes.len().max(1);
+    progress.step("Saving the models");
     for (i, (w, name, pieces, materials, raw)) in shapes.into_iter().enumerate() {
-        progress.say(format!("Saving the model {name}"), 0.85 + 0.13 * i as f32 / total as f32)?;
+        progress.say(format!("Saving the model {name}"), 0.8 + 0.17 * i as f32 / total as f32)?;
         let low = pieces.iter().flat_map(|p| p.indices.iter().map(|i| p.pos[*i as usize])).fold(Vec3::INFINITY, Vec3::min);
         let high = pieces.iter().flat_map(|p| p.indices.iter().map(|i| p.pos[*i as usize])).fold(Vec3::NEG_INFINITY, Vec3::max);
         let recipes = materials.iter().map(|m| Recipe { name: m.clone(), ..Default::default() }).collect();
@@ -133,6 +136,7 @@ pub fn make(g: &mut dyn Source, mut read: Vec<(String, Level)>, spare: Vec<(Plac
         }
     }
 
+    progress.step("Putting the levels together");
     for (path, l) in read {
         progress.say(format!("Putting the level {} together", called(&path)), 0.99)?;
         let mut scene = Scene { name: called(&path), ..Default::default() };
@@ -277,7 +281,7 @@ impl Painter<'_> {
             loop {
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 let Some((name, called, look, both)) = self.looks.get(i) else { return Ok(troubles) };
-                progress.say(format!("Material {} of {}: {called}", i + 1, self.looks.len()), 0.45 + 0.4 * i as f32 / self.looks.len() as f32)?;
+                progress.say(format!("Material {} of {}: {called}", i + 1, self.looks.len()), 0.3 + 0.5 * i as f32 / self.looks.len() as f32)?;
                 let mut s = recipe(g, called, look, *both, self.order.picture, &mut troubles).cook();
                 s.info.about = called.clone();
                 s.save(&folder.join(name))?;

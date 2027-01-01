@@ -40,6 +40,10 @@ impl Project {
         Ok(Self { game, version, scripts, maps, open: HashMap::new(), size: 0, learned: HashSet::new() })
     }
 
+    pub(crate) fn maps(&self) -> &Mappings {
+        &self.maps
+    }
+
     /// Every package of the game, as paths of their files.
     pub fn packages(&self) -> Vec<String> {
         self.game.files().filter(|f| f.ends_with(".uasset") || f.ends_with(".umap")).map(String::from).collect()
@@ -96,7 +100,7 @@ impl Project {
     }
 
     /// The name under which a type is known here. Types of the game itself are learned on the way.
-    fn kind(&mut self, p: &Arc<Package>, index: i32) -> Result<String, String> {
+    pub(crate) fn kind(&mut self, p: &Arc<Package>, index: i32) -> Result<String, String> {
         if index == 0 {
             return Ok("Class".into());
         }
@@ -117,23 +121,32 @@ impl Project {
         let mut o = Objects::new(p, &self.maps, e)?;
         o.object(&class, e)?;
         let mut r = Reader { data: &p.data[..e.at + e.size], at: o.r.at };
-        let parent = r.i32()?;
-        let n = r.count(4)?;
-        r.skip(n * 4)?;
+        let (parent, fields) = self.fields(p, &mut r)?;
         let mut properties = vec![];
         let mut places = 0u16;
-        for _ in 0..r.count(20)? {
-            let kind = crate::package::name(&p.names, &mut r)?;
-            let Some((name, count, kind)) = self.field(p, &mut r, &kind, 0)? else { continue };
-            properties.push(Property { name, index: places, count, kind });
-            places += count.max(1) as u16;
+        for f in fields {
+            properties.push(Property { name: f.name, index: places, count: f.count, kind: f.kind });
+            places += f.count.max(1) as u16;
         }
         let parent = if parent == 0 { None } else { Some(self.kind(p, parent)?) };
         self.maps.add(Struct { name: key.into(), parent, places, properties });
         Ok(())
     }
 
-    fn field(&mut self, p: &Arc<Package>, r: &mut Reader, kind: &str, deep: usize) -> Result<Option<(String, u8, Kind)>, String> {
+    /// What a type or a function is built on, and the settings that it declares.
+    pub(crate) fn fields(&mut self, p: &Arc<Package>, r: &mut Reader) -> Result<(i32, Vec<Field>), String> {
+        let parent = r.i32()?;
+        let n = r.count(4)?;
+        r.skip(n * 4)?;
+        let mut out = vec![];
+        for _ in 0..r.count(20)? {
+            let kind = crate::package::name(&p.names, r)?;
+            out.extend(self.field(p, r, &kind, 0)?);
+        }
+        Ok((parent, out))
+    }
+
+    fn field(&mut self, p: &Arc<Package>, r: &mut Reader, kind: &str, deep: usize) -> Result<Option<Field>, String> {
         if kind == "None" {
             return Ok(None);
         }
@@ -145,54 +158,68 @@ impl Project {
             r.skip(4)?;
         }
         let count = r.i32()?;
-        r.skip(4 + 8 + 2 + 8 + 1)?;
-        let inner = |s: &mut Self, r: &mut Reader| -> Result<Box<Kind>, String> {
+        r.skip(4)?;
+        let flags = r.u64()?;
+        r.skip(2)?;
+        let notify = crate::package::name(&p.names, r)?;
+        r.skip(1)?;
+        let inner = |s: &mut Self, r: &mut Reader| -> Result<(Box<Kind>, String), String> {
             let kind = crate::package::name(&p.names, r)?;
-            Ok(Box::new(s.field(p, r, &kind, deep + 1)?.map_or(Kind::Unknown, |f| f.2)))
+            Ok(s.field(p, r, &kind, deep + 1)?.map_or((Box::new(Kind::Unknown), "?".into()), |f| (Box::new(f.kind), f.words)))
         };
-        let kind = match kind {
-            "ArrayProperty" => Kind::Array(inner(self, r)?),
-            "SetProperty" => Kind::Set(inner(self, r)?),
-            "OptionalProperty" => Kind::Optional(inner(self, r)?),
+        let (kind, words) = match kind {
+            "ArrayProperty" => {
+                let (k, w) = inner(self, r)?;
+                (Kind::Array(k), format!("array of {w}"))
+            }
+            "SetProperty" => {
+                let (k, w) = inner(self, r)?;
+                (Kind::Set(k), format!("set of {w}"))
+            }
+            "OptionalProperty" => {
+                let (k, w) = inner(self, r)?;
+                (Kind::Optional(k), format!("optional {w}"))
+            }
             "MapProperty" => {
-                let key = inner(self, r)?;
-                Kind::Map(key, inner(self, r)?)
+                let (key, a) = inner(self, r)?;
+                let (k, b) = inner(self, r)?;
+                (Kind::Map(key, k), format!("map from {a} to {b}"))
             }
             "BoolProperty" => {
                 r.skip(6)?;
-                Kind::Bool
+                (Kind::Bool, "bool".into())
             }
             "ByteProperty" => match r.i32()? {
-                0 => Kind::Byte,
-                i => Kind::Enum(Box::new(Kind::Byte), p.name(i).into()),
+                0 => (Kind::Byte, "byte".into()),
+                i => (Kind::Enum(Box::new(Kind::Byte), p.name(i).into()), p.name(i).into()),
             },
             "EnumProperty" => {
                 let of = p.name(r.i32()?).to_string();
-                Kind::Enum(inner(self, r)?, of)
+                (Kind::Enum(inner(self, r)?.0, of.clone()), of)
             }
             "StructProperty" => {
                 let of = r.i32()?;
-                Kind::Struct(self.kind(p, of)?)
+                (Kind::Struct(self.kind(p, of)?), p.name(of).to_string())
             }
             "ClassProperty" | "SoftClassProperty" => {
-                r.skip(8)?;
-                crate::value::simple(kind)
-            }
-            "ObjectProperty" | "ObjectPtrProperty" | "SoftObjectProperty" | "WeakObjectProperty" | "LazyObjectProperty" | "InterfaceProperty"
-            | "DelegateProperty" | "MulticastDelegateProperty" | "MulticastInlineDelegateProperty" | "MulticastSparseDelegateProperty" => {
                 r.skip(4)?;
-                crate::value::simple(kind)
+                (crate::value::simple(kind), format!("class of {}", p.name(r.i32()?)))
+            }
+            "ObjectProperty" | "ObjectPtrProperty" | "SoftObjectProperty" | "WeakObjectProperty" | "LazyObjectProperty" | "InterfaceProperty" => (crate::value::simple(kind), p.name(r.i32()?).to_string()),
+            "DelegateProperty" | "MulticastDelegateProperty" | "MulticastInlineDelegateProperty" | "MulticastSparseDelegateProperty" => {
+                let of = p.name(r.i32()?);
+                (crate::value::simple(kind), format!("event {}", of.trim_end_matches("__DelegateSignature")))
             }
             "FieldPathProperty" => {
                 r.skip(8)?;
-                Kind::FieldPath
+                (Kind::FieldPath, "setting".into())
             }
             other => match crate::value::simple(other) {
                 Kind::Unknown => return Err(format!("settings of the kind {other} aren't known")),
-                kind => kind,
+                kind => (kind, other.trim_end_matches("Property").to_lowercase()),
             },
         };
-        Ok(Some((name, count.clamp(1, 255) as u8, kind)))
+        Ok(Some(Field { name, count: count.clamp(1, 255) as u8, kind, flags, words, notify: Some(notify).filter(|n| n != "None") }))
     }
 
     /// The settings of an object that differ from its template, and where the rest of its data starts.
@@ -301,6 +328,19 @@ impl Project {
     pub fn bulk(&self, p: &Package, r: &mut Reader) -> Result<Vec<u8>, String> {
         self.load(p, &Self::large(p, r)?)
     }
+}
+
+/// A setting that a type or a function of the game's own declares.
+#[derive(Clone, Debug)]
+pub struct Field {
+    pub name: String,
+    pub count: u8,
+    pub kind: Kind,
+    /// Unreal's own marks, the same as in [`crate::types::Setting`].
+    pub flags: u64,
+    /// The kind in words.
+    pub words: String,
+    pub notify: Option<String>,
 }
 
 /// Where large data is: in the package itself, or in a file beside it with this ending.

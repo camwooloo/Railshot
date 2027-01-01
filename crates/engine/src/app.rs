@@ -1637,7 +1637,7 @@ impl Engine {
             }
             Action::BringIn(paths) if paths.iter().any(|p| is_unreal(p)) => {
                 self.editor.go_to(Desk::Unreal);
-                paths.iter().find(|p| is_unreal(p)).and_then(|p| self.bring_unreal(p, false))
+                paths.iter().find(|p| is_unreal(p)).and_then(|p| self.bring_unreal(p, crate::editor::unreal::What::All))
             }
             Action::BringIn(paths) => Some(paths.iter().map(|p| self.editor.bring_in(&mut self.doc, p)).collect::<Vec<String>>().join(". ")),
             Action::Portrait(name) => {
@@ -1651,7 +1651,8 @@ impl Engine {
             }
             Action::Ship(s) => self.ship(s).unwrap_or_else(|e| Some(format!("It could not be done: {e}"))),
             Action::Roblox(a) => self.roblox(a),
-            Action::Unreal(crate::editor::unreal::Ask::Choose { usmap }) => choose_unreal(&self.window).and_then(|f| self.bring_unreal(&f, usmap)),
+            Action::Unreal(crate::editor::unreal::Ask::Choose(what)) => choose_unreal(&self.window).and_then(|f| self.bring_unreal(&f, what)),
+            Action::Unreal(crate::editor::unreal::Ask::Again(f, what)) => self.bring_unreal(&f, what),
             Action::Unreal(crate::editor::unreal::Ask::Show(f)) => {
                 if let Some(f) = f.parent() {
                     railshot_front::pc::show(&f.display().to_string());
@@ -1722,9 +1723,9 @@ impl Engine {
     }
 
     /// A game or a project of Unreal begins to come in. The page shows how far it is.
-    fn bring_unreal(&mut self, f: &Path, usmap: bool) -> Option<String> {
+    fn bring_unreal(&mut self, f: &Path, what: crate::editor::unreal::What) -> Option<String> {
         self.paint_at = Instant::now();
-        self.editor.unreal.choose(f, &self.doc.root, usmap).err().map(|e| format!("It didn't work: {e}"))
+        self.editor.unreal.choose(f, &self.doc.root, what).err().map(|e| format!("It didn't work: {e}"))
     }
 
     /// What the page Roblox asks for.
