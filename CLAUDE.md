@@ -8,7 +8,7 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 
 ```powershell
 .\target\release\railshot.exe          # play (F1 editor, F11 full screen, Esc frees the mouse)
-.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, characters, looks, blocks or music starts there
+.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, characters, looks, blocks, music or controls starts there
 .\target\release\railshot.exe --edit   # start in the editor
 .\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
@@ -41,13 +41,15 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `look.rs` | Every setting of the look with its description, and the built-in graphics styles |
 | `surround.rs` | Bounced light and reflections |
 | `play.rs`, `player.rs`, `world.rs` | Physics at 120 steps a second, the kinds of players, the running game |
-| `script.rs` | Luau scripts. `GUIDE` in it is what AI tools read |
+| `script.rs` | Luau scripts. `GUIDE` in it is what AI tools read. `script/keep.rs` is what they save |
+| `controls.rs`, `pad.rs` | Actions by name with their keys and gamepad buttons, and reading gamepads on a thread of its own (Windows only, other systems get a stand-in) |
+| `save.rs` | Saved games, a player's settings and own buttons, and the folder they are in |
 | `ready.rs`, `ready/` | Ready-made scripts. A project script of the same name replaces one |
 | `kit.rs`, `kit/` | Building blocks and the walking figure, made in code. Never add weapons to them |
 | `starters.rs` | The starter games. A test plays each of them to the end |
 | `sound.rs`, `audio.rs` | How the built-in sounds are made, and playing them |
 | `studio/` | Music and sound effects: `piece.rs` the format, `voice.rs` and `drums.rs` instruments, `effects.rs`, `mix.rs`, `measure.rs`, `presets.rs`, `maker.rs` for games, `live.rs` for listening, `panel.rs` and `board.rs` the editor, `guide.rs` and `tools.rs` for AI tools |
-| `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, each around one picture of the renderer. `widgets.rs` is every control, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
+| `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, each around one picture of the renderer, and `controls.rs` for buttons and saved games. `widgets.rs` is every control, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
@@ -92,6 +94,16 @@ it from the system tray icon, one for all engines. Never start it from the comma
 `test` in `start_engine` and use it in the other tools. From the command line it is `--test NAME`, and `--about` tells the person what it is for.
 Speed is measured by one engine at a time on the whole PC, also with `--background --bench`, so it may wait for its turn.
 Without a window the graphics card is only started for pictures: use `let_card_go` and `need_card`, and never expect `renderer` to be there.
+
+## Saved games, keys and gamepads
+
+- Ask for actions, never for keys: `input.pressed("use")`, and `input.label("use")` for what to press. The game's list is `controls.json` in the
+  project, made on the Controls page or with `set_controls`. Without the file the usual ones in `USUAL` count.
+- What a player changes goes into `settings.json` in their own folder and never into the project. `save::Place` is the only way to find that folder:
+  `.railshot/player` while trying a game out, `.railshot/players/NAME` for engines without a window, `%APPDATA%` for a game of its own.
+- A saved game holds what differs from the scene file, `o.data`, `player.data`, `save.data`, and what a script's `saving()` gives back.
+  A new kind of state in the running game has to be added to `Snapshot` in `save.rs`, and to `snapshot` and `restore` in `play.rs`.
+- Nothing is looked up per frame while no button changes, and games are written on another thread. Keep both that way.
 
 ## Characters
 

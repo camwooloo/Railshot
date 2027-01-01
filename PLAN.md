@@ -106,4 +106,5 @@ Next:
 10. **Big scenes:** skipping what is hidden behind other things, simpler models far away and cutting up large models are done.
     Compressed pictures and loading in pieces come next.
 11. **Living worlds:** moving parts from 3D Builds joints, simple AI, effects, menus from Design.
-12. **Full examples:** a fast first-person shooter, then a small game of another kind.
+12. **Saved games, changeable keys and gamepads** are done, also for AI tools.
+13. **Full examples:** a fast first-person shooter, then a small game of another kind.
