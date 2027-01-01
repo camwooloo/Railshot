@@ -136,9 +136,18 @@ impl Editor {
         }
         self.keep_up(ui, doc, actions);
         let open = self.characters.open.clone();
+        // A block may have stood here in the meantime.
+        let back = !self.stage.model().starts_with(PREFIX);
         if let Err(e) = self.stage.show(doc, &open, c.dark) {
             actions.push(Action::Note(e));
         }
+        if back {
+            self.aim();
+            self.stage.face_front();
+            self.stage.jump();
+        }
+        // The middle of what the two panels leave free.
+        self.stage.beside = (226.0 - 344.0) * 0.5 / body.height();
 
         let left = Rect::from_min_max(body.min + Vec2::splat(14.0), pos2(body.left() + 226.0, body.bottom() - 14.0));
         let right = Rect::from_min_max(pos2(body.right() - 344.0, body.top() + 14.0), body.max - Vec2::splat(14.0));

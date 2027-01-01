@@ -6,7 +6,7 @@ use crate::render::View;
 use crate::rig::{Face, Figure, Going, Motion};
 use crate::scene::{Light, Material, Object, Rgb, Scene, Shape};
 use crate::world::STEP;
-use glam::{Quat, Vec3};
+use glam::{Quat, Vec3, vec3};
 use std::collections::HashMap;
 
 /// Revisions of the stage are never those of a scene.
@@ -38,6 +38,8 @@ pub struct Stage {
     /// Turn slowly by itself, until somebody takes hold of it.
     pub turning: bool,
     size: Vec3,
+    /// How far to the right of the middle the model is seen, as a part of the height of the picture.
+    pub beside: f32,
     now: Camera,
     goal: Camera,
 }
@@ -51,9 +53,9 @@ struct Camera {
 }
 
 impl Camera {
-    fn view(&self) -> View {
+    fn view(&self, beside: f32) -> View {
         let rot = Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch);
-        let eye = self.at + rot * Vec3::Z * self.far;
+        let eye = self.at + rot * vec3(beside * -2.0 * (FOV.to_radians() * 0.5).tan(), 0.0, 1.0) * self.far;
         View { eye: eye.with_y(eye.y.max(0.03)), rot, fov: FOV.to_radians() }
     }
 }
@@ -74,6 +76,7 @@ impl Default for Stage {
             sun: 40.0,
             turning: false,
             size: Vec3::ONE,
+            beside: 0.0,
             now: camera,
             goal: camera,
         }
@@ -107,29 +110,29 @@ impl Stage {
         let size = self.size;
         let wide = size.x.max(size.z).max(size.y * 0.5);
         let back = Rgb::hex(if self.dark { 0x24221f } else { 0xcfccc8 });
-        let round = |id, name: &str, across: f32, high: f32, top: f32, tint: u32| Object {
-            id,
-            name: name.into(),
-            shape: Shape::Cylinder,
-            material: Material::Plain,
-            tint: Some(Rgb::hex(tint)),
-            size: [across, high, across],
-            position: [0.0, top - high * 0.5, 0.0],
-            ..Default::default()
-        };
         let model = Object { id: 1, name: "Model".into(), shape: Shape::Model, model: Some(self.model.clone()), size: size.to_array(), position: [0.0, size.y * 0.5, 0.0], ..Default::default() };
         let step = (wide * 0.03).clamp(0.02, 0.3);
-        let (disc, floor) = if self.dark { (0x3a3733, 0x2a2825) } else { (0xf4f2ef, 0xd6d3cf) };
+        // Around the disc there is only the backdrop, without a horizon.
+        let disc = Object {
+            id: 2,
+            name: "Disc".into(),
+            shape: Shape::Cylinder,
+            material: Material::Plain,
+            tint: Some(Rgb::hex(if self.dark { 0x3a3733 } else { 0xf4f2ef })),
+            size: [wide * 1.45, step, wide * 1.45],
+            position: [0.0, step * -0.5, 0.0],
+            ..Default::default()
+        };
         // A warm light from behind, as in the pictures of the program.
         let rim = Object {
             id: 4,
             name: "Rim".into(),
             shape: Shape::None,
             position: (Quat::from_rotation_y((self.sun + 180.0).to_radians()) * Vec3::new(0.0, size.y * 1.1, wide * 1.6 + 0.6)).to_array(),
-            light: Some(Light { color: Rgb::hex(0xffb27a), intensity: 7.0 * wide.max(0.5).powi(2), range: wide * 6.0 + 3.0, bounce: false, ..Default::default() }),
+            light: Some(Light { color: Rgb::hex(0xffb27a), intensity: 0.9 * wide.max(0.5).powi(2), range: wide * 6.0 + 3.0, bounce: false, ..Default::default() }),
             ..Default::default()
         };
-        self.scene.objects = vec![model, round(2, "Disc", wide * 1.9, step, 0.0, disc), round(3, "Floor", wide * 60.0, step, -step, floor), rim];
+        self.scene.objects = vec![model, disc, rim];
         self.scene.environment = Environment {
             sky_strength: if self.dark { 0.55 } else { 0.95 },
             sky_top: back,
@@ -186,11 +189,11 @@ impl Stage {
         self.goal.at.y = (self.goal.at.y + up * self.goal.far).clamp(0.0, self.size.y);
     }
     pub fn view(&self) -> View {
-        self.now.view()
+        self.now.view(self.beside)
     }
     /// From the front, without moving the camera of the person.
     pub fn still(&self, s: Shot) -> View {
-        Camera { yaw: 0.3, pitch: -0.05, ..self.place(s) }.view()
+        Camera { yaw: 0.3, pitch: -0.05, ..self.place(s) }.view(0.0)
     }
     /// The camera has arrived.
     pub fn rests(&self) -> bool {

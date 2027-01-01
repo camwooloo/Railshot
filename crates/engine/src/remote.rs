@@ -96,18 +96,6 @@ pub fn listen(root: &Path, name: &str, owner: Option<&str>, proxy: EventLoopProx
     Ok(link)
 }
 
-/// Ask another engine for something.
-pub fn ask(port: u16, token: &str, command: &str, longest: Duration) -> Result<Value, String> {
-    let lost = |e: std::io::Error| e.to_string();
-    let mut stream = TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), Duration::from_secs(1)).map_err(lost)?;
-    stream.set_read_timeout(Some(longest)).map_err(lost)?;
-    writeln!(stream, "{}", json!({ "token": token, "command": command, "args": {} })).map_err(lost)?;
-    let mut line = String::new();
-    BufReader::new(stream.take(LONGEST_LINE)).read_line(&mut line).map_err(lost)?;
-    let mut answer: Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
-    if answer["ok"] == true { Ok(answer["result"].take()) } else { Err(answer["error"].as_str().unwrap_or("unknown problem").into()) }
-}
-
 fn serve(stream: TcpStream, token: &str, proxy: &EventLoopProxy<Wake>) -> std::io::Result<()> {
     stream.set_nodelay(true)?;
     let mut out = stream.try_clone()?;

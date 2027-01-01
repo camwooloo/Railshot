@@ -18,8 +18,13 @@ pub struct Entry {
     pub port: Option<u16>,
     pub token: String,
     pub started: u64,
+    pub root: std::path::PathBuf,
     pub background: bool,
     pub open: bool,
+    /// The person plays in it.
+    pub playing: bool,
+    /// Only here to measure speed, so it has no pictures.
+    pub measures: bool,
     pub waiting: Option<String>,
 }
 
@@ -34,7 +39,7 @@ pub struct Test {
     pub picture: Option<egui::TextureHandle>,
     /// Why there is no answer.
     pub trouble: Option<String>,
-    asked: bool,
+    pub(crate) asked: bool,
 }
 
 pub struct Watcher {

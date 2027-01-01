@@ -47,9 +47,10 @@ struct Host {
     error: Option<String>,
 }
 
-struct Screen {
-    window: Arc<Window>,
-    ctx: egui::Context,
+/// One window and what paints it.
+pub struct Screen {
+    pub window: Arc<Window>,
+    pub ctx: egui::Context,
     egui: egui_winit::State,
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
@@ -72,7 +73,8 @@ pub fn run(shape: Shape, view: Box<dyn View>) -> Result<(), String> {
 
 impl Host {
     fn open(&mut self, el: &ActiveEventLoop) {
-        match Screen::new(el, &self.shape, self.proxy.clone()) {
+        let proxy = self.proxy.clone();
+        match Screen::new(el, attributes(el, &self.shape), move |d| drop(proxy.send_event(Wake(d)))) {
             Ok(s) => {
                 self.screen = Some(s);
                 // Windows never asks a window that can't be seen yet to paint itself.
@@ -127,12 +129,9 @@ impl ApplicationHandler<Wake> for Host {
         if self.shape.flexible && pulled(&s.window, &s.ctx, &event) {
             return;
         }
-        if s.egui.on_window_event(&s.window, &event).repaint {
-            s.window.request_redraw();
-        }
+        s.hear(&event);
         match event {
             WindowEvent::CloseRequested if self.view.may_close() => el.exit(),
-            WindowEvent::Resized(size) => s.resize(size.width, size.height),
             WindowEvent::RedrawRequested => self.draw(el),
             _ => {}
         }
@@ -174,8 +173,9 @@ pub fn attributes(el: &ActiveEventLoop, shape: &Shape) -> winit::window::WindowA
 }
 
 impl Screen {
-    fn new(el: &ActiveEventLoop, shape: &Shape, proxy: EventLoopProxy<Wake>) -> Result<Self, String> {
-        let window = Arc::new(el.create_window(attributes(el, shape)).map_err(|e| e.to_string())?);
+    /// `wake` is called with how long the content can wait until it is painted again.
+    pub fn new(el: &ActiveEventLoop, attributes: winit::window::WindowAttributes, wake: impl Fn(Duration) + Send + Sync + 'static) -> Result<Self, String> {
+        let window = Arc::new(el.create_window(attributes).map_err(|e| e.to_string())?);
         dress(&window);
         let instance = card();
         let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
@@ -191,10 +191,20 @@ impl Screen {
         let ctx = egui::Context::default();
         look::dress(&ctx);
         ctx.set_request_repaint_callback(move |r| {
-            let _ = proxy.send_event(Wake(r.delay.min(Duration::from_secs(3600))));
+            wake(r.delay.min(Duration::from_secs(3600)));
         });
         let egui = egui_winit::State::new(ctx.clone(), ctx.viewport_id(), &window, None, None, Some(8192));
         Ok(Self { window, ctx, egui, surface, config, paint, shown: false })
+    }
+
+    /// Pass on what happens to the window.
+    pub fn hear(&mut self, event: &WindowEvent) {
+        if self.egui.on_window_event(&self.window, event).repaint {
+            self.window.request_redraw();
+        }
+        if let WindowEvent::Resized(size) = event {
+            self.resize(size.width, size.height);
+        }
     }
 
     fn resize(&mut self, width: u32, height: u32) {
@@ -205,7 +215,7 @@ impl Screen {
         }
     }
 
-    fn draw(&mut self, view: &mut dyn View, shape: &Shape, asks: &mut Asks) -> Result<(), String> {
+    pub fn draw(&mut self, view: &mut dyn View, shape: &Shape, asks: &mut Asks) -> Result<(), String> {
         use wgpu::CurrentSurfaceTexture as C;
         let output = match self.surface.get_current_texture() {
             C::Success(t) | C::Suboptimal(t) => t,

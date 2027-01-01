@@ -256,6 +256,9 @@ pub fn round(corner: f32) -> CornerRadius {
 
 /// One of the pictures inside this program, by the name of its theme or game.
 pub fn theme_picture(ctx: &egui::Context, name: &'static str) -> Option<(egui::TextureId, Vec2)> {
+    theme_texture(ctx, name).map(|t| (t.id(), t.resolution_vec2()))
+}
+pub fn theme_texture(ctx: &egui::Context, name: &'static str) -> Option<egui::TextureHandle> {
     let jpg = crate::themes::jpg(name)?;
     PICTURES.with_borrow_mut(|all| {
         if !all.contains_key(name) {
@@ -264,8 +267,7 @@ pub fn theme_picture(ctx: &egui::Context, name: &'static str) -> Option<(egui::T
             let options = egui::TextureOptions { mipmap_mode: None, ..egui::TextureOptions::LINEAR };
             all.insert(name, ctx.load_texture(name, i, options));
         }
-        let t = &all[name];
-        Some((t.id(), t.resolution_vec2()))
+        all.get(name).cloned()
     })
 }
 

@@ -377,6 +377,9 @@ impl Engine {
         }
         let home = if args.program { Home::new()? } else { Home::guest(engine.doc.root.clone()) };
         engine.editor.move_in(home, args.open.or((!args.program).then_some(Desk::Scene)));
+        if args.block_pictures {
+            engine.editor.take_block_pictures();
+        }
         let done = args.import.as_deref().map(|f| engine.editor.bring_in(&mut engine.doc, f));
         engine.note = done.map(|n| (n, now));
         Ok(engine)

@@ -3,7 +3,7 @@
 //! never have to replace the program they are running in.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-use railshot_front::{claude, home, pc, setup, update, window};
+use railshot_front::{claude, home, pc, setup, tray, update, window};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering::Relaxed;
 use window::Shape;
@@ -78,7 +78,7 @@ fn start(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// Pictures of these windows for the README and for checking them: `home:theme=3`, `setup:working`, `update:done` or `uninstall:welcome`.
+/// Pictures of these windows for the README and for checking them: `home:theme=3`, `setup:working`, `update:done`, `tray:tests=3` or `uninstall:welcome`.
 fn picture(what: &str, out: &str, args: &[String]) -> Result<(), String> {
     let value = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
     let (kind, scene) = what.split_once(':').unwrap_or((what, ""));
@@ -90,6 +90,10 @@ fn picture(what: &str, out: &str, args: &[String]) -> Result<(), String> {
         let mut view = home::Home::demo(scene, dark, value("--root").unwrap_or_else(|| ".".into()).into());
         let size = value("--size").and_then(|s| s.split_once('x').and_then(|(w, h)| Some(egui::vec2(w.parse().ok()?, h.parse().ok()?)))).unwrap_or(home::SIZE);
         return window::photograph(&Shape { size, ..HOME }, &mut view, scale, seconds, scene.contains("watch"), &presses, out.as_ref());
+    }
+    if kind == "tray" {
+        let shape = Shape { title: "", size: tray::SIZE, flexible: false };
+        return window::photograph(&shape, &mut tray::Flyout::demo(scene, dark), scale, seconds, false, &presses, out.as_ref());
     }
     let mut cfg = setup::Config::update(None);
     cfg.mode = match kind {

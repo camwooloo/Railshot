@@ -94,6 +94,8 @@ pub struct Args {
     pub by: String,
     pub owner: Option<String>,
     pub export_sound: Option<String>,
+    /// Take the pictures of all building blocks for the editor, for those who add blocks.
+    pub block_pictures: bool,
     pub bench: Option<f32>,
     pub render: render::Options,
 }
@@ -118,6 +120,7 @@ fn args() -> Result<Args, String> {
         by: String::new(),
         owner: None,
         export_sound: None,
+        block_pictures: false,
         bench: None,
         render: render::Options::default(),
     };
@@ -175,6 +178,7 @@ fn args() -> Result<Args, String> {
             "--bench" => a.bench = Some(value()?.parse::<f32>().map_err(|e| e.to_string())?.clamp(1.0, 120.0)),
             "--mute" => a.mute = true,
             "--export-sound" => a.export_sound = Some(value()?),
+            "--block-pictures" => (a.block_pictures, a.edit, a.open) = (true, true, Some(railshot_front::home::Desk::Blocks)),
             "--background" => a.background = true,
             "--test" => a.test = Some(value()?),
             "--about" => a.about = value()?.chars().take(200).collect(),

@@ -1471,13 +1471,13 @@ impl Home {
     }
 }
 
-fn upper(s: &str) -> String {
+pub(crate) fn upper(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
 /// A fitting icon for what the engine says that an AI tool has done.
-fn for_words(words: &str) -> &'static str {
+pub(crate) fn for_words(words: &str) -> &'static str {
     let w = words.to_lowercase();
     let any = |all: &[&str]| all.iter().any(|a| w.contains(a));
     if any(&["picture"]) {

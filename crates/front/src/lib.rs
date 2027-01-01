@@ -10,6 +10,7 @@ pub mod look;
 pub mod pc;
 pub mod setup;
 pub mod themes;
+pub mod tray;
 pub mod update;
 pub mod watch;
 pub mod window;

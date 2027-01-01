@@ -18,11 +18,13 @@ pub struct Page {
     variant: u32,
     /// The model that has to be photographed, and since when it stands there.
     photo: Option<(String, f64)>,
+    /// While the pictures of all blocks are taken: how far that is, in two steps for each.
+    taking: Option<usize>,
 }
 
 impl Default for Page {
     fn default() -> Self {
-        Self { theme: None, yours: false, find: String::new(), chosen: kit::model_name("well", 1), variant: 1, photo: None }
+        Self { theme: None, yours: false, find: String::new(), chosen: kit::model_name("well", 1), variant: 1, photo: None, taking: None }
     }
 }
 
@@ -38,14 +40,55 @@ pub fn themes() -> Vec<&'static str> {
 }
 
 impl Editor {
+    /// Take the pictures of all blocks that come with the engine.
+    pub fn take_block_pictures(&mut self) {
+        self.blocks.taking = Some(0);
+    }
+    /// One step of that. They are always taken in the light theme.
+    fn take(&mut self, step: usize, doc: &mut Doc, actions: &mut Vec<Action>) -> Result<(), String> {
+        let all: Vec<&str> = kit::all().filter(|b| !b.theme.is_empty()).map(|b| b.name).collect();
+        let Some(name) = all.get(step / 2).map(|n| kit::model_name(n, 1)) else {
+            self.blocks.taking = None;
+            self.pictures.write_blocks(&all)?;
+            actions.push(Action::Do(super::Next::Close));
+            return Ok(());
+        };
+        self.stage.show(doc, &name, false)?;
+        self.stage.aim(stage::WHOLE);
+        self.stage.jump();
+        // It has to be on the graphics card before it can be seen.
+        if step % 2 == 1 {
+            actions.push(Action::Portrait(name));
+        }
+        self.blocks.taking = Some(step + 1);
+        Ok(())
+    }
+
     pub(super) fn blocks_page(&mut self, ui: &mut Ui, body: Rect, head: Rect, doc: &mut Doc, _: &Facts, actions: &mut Vec<Action>) {
         let c = self.colours;
+        if let Some(step) = self.blocks.taking {
+            if let Err(e) = self.take(step, doc, actions) {
+                eprintln!("{e}");
+                self.blocks.taking = None;
+            }
+            ui.ctx().request_repaint();
+            return;
+        }
+        let before = self.stage.model().to_string();
         if let Err(e) = self.stage.show(doc, &self.blocks.chosen.clone(), c.dark) {
             actions.push(Action::Note(e));
             self.blocks.chosen = kit::model_name("well", 1);
         }
         let wide = (body.width() * 0.46).clamp(330.0, 620.0);
         let left = Rect::from_min_max(body.min + Vec2::splat(14.0), pos2(body.left() + wide, body.bottom() - 14.0));
+        if before != self.stage.model() {
+            self.stage.aim(stage::WHOLE);
+            if base(&before) != base(self.stage.model()) {
+                self.stage.face_front();
+                self.stage.jump();
+            }
+        }
+        self.stage.beside = (left.right() - body.left()) * 0.5 / body.height();
         self.turntable(ui, body);
         self.gallery(ui, left, doc, actions);
 
@@ -193,10 +236,6 @@ impl Editor {
                     if w::card(ui, &c, q, name, picture, icon::CUBE, base(model) == now, Sense::click()).clicked() {
                         (self.blocks.chosen, self.blocks.variant) = (model.clone(), 1);
                         self.blocks.photo = (none && self.blocks.yours).then(|| (model.clone(), self.time));
-                        if self.stage.show(doc, model, c.dark).is_ok() {
-                            self.stage.aim(stage::WHOLE);
-                            self.stage.jump();
-                        }
                     }
                 }
                 if all.is_empty() && more == 0 {

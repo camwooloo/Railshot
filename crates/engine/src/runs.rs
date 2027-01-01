@@ -184,13 +184,6 @@ pub fn running() -> Vec<Entry> {
     all
 }
 
-/// Ask an engine without a control link to end.
-pub fn ask_to_stop(e: &Entry) {
-    if let Some(h) = home() {
-        let _ = std::fs::write(h.join("running").join(format!("{}.stop", e.pid)), "");
-    }
-}
-
 #[derive(Clone, Copy, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
