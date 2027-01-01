@@ -752,6 +752,8 @@ pub struct Renderer {
     /// Seconds the last frame spent waiting for the graphics card and the screen.
     pub waited: f32,
     pub options: Options,
+    /// Everything in full detail, for looking at one model alone.
+    pub fine: bool,
 
     shapes: Vertices,
     corner_count: u32,
@@ -1677,7 +1679,7 @@ impl Renderer {
 
         Self {
             reflex: Timing::new(&device, options.reflex),
-            surface: None, pane: None, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options,
+            surface: None, pane: None, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options, fine: false,
             still_meshes: meshes.len(), figures: None, shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, levels, solid: blocks, hidden: Hidden::default(), loose: vec![], figures_seen: vec![], pieces: vec![], skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
             old_instances, placed: vec![], moved: false,
             order, order_capacity: 1024, probe_order, groups: vec![], seen: vec![], balls: vec![],
@@ -2463,7 +2465,7 @@ impl Renderer {
                 if hidden.is_some_and(|h| h.hides(&p.gpu, place.unwrap_or((Vec3::ZERO, self.reach[p.mesh])))) {
                     continue;
                 }
-                let level = if off[0] == f32::INFINITY { 0 } else { levels::pick(off, v.allowed(ball) / scale.abs().max_element().max(1e-6)) };
+                let level = if self.fine || off[0] == f32::INFINITY { 0 } else { levels::pick(off, v.allowed(ball) / scale.abs().max_element().max(1e-6)) };
                 if level == 0 { list.push(i) } else { simpler[level - 1].push(i) }
             }
             out.push(start + from..start + list.len() as u32);

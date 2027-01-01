@@ -278,6 +278,8 @@ pub fn dress(ctx: &egui::Context) {
         fonts.families.insert(family, vec!["onest".into()]);
     }
     ctx.set_fonts(fonts);
+    // A press is still a press on a PC that is busy or slow.
+    ctx.options_mut(|o| o.input_options.max_click_duration = 1.6);
 }
 
 /// The parts of the interface that egui draws by itself: the text cursor, marked text and scroll bars.

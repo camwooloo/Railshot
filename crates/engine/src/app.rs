@@ -1049,6 +1049,7 @@ impl Engine {
         let Some(renderer) = renderer else { return };
         let same_light = !changed || self.lit == revision;
         self.lit = revision;
+        renderer.fine = stage.is_some();
         match (&mut self.play, stage) {
             (Some(p), _) => {
                 let now = Instant::now();

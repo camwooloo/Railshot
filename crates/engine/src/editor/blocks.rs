@@ -82,7 +82,7 @@ impl Editor {
         let wide = (body.width() * 0.46).clamp(330.0, 620.0);
         let left = Rect::from_min_max(body.min + Vec2::splat(14.0), pos2(body.left() + wide, body.bottom() - 14.0));
         if before != self.stage.model() {
-            self.stage.aim(stage::WHOLE);
+            self.stage.aim(stage::OPEN);
             if base(&before) != base(self.stage.model()) {
                 self.stage.face_front();
                 self.stage.jump();
@@ -172,7 +172,7 @@ impl Editor {
             ui.ctx().set_cursor_icon(if r.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
         }
         if r.double_clicked() {
-            self.stage.aim(stage::WHOLE);
+            self.stage.aim(stage::OPEN);
             self.stage.face_front();
         }
     }

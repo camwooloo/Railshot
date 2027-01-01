@@ -20,6 +20,8 @@ pub struct Shot {
     pub tall: f32,
 }
 pub const WHOLE: Shot = Shot { at: 0.49, tall: 1.34 };
+/// The same with room for the buttons below it.
+pub const OPEN: Shot = Shot { at: 0.42, tall: 1.56 };
 
 pub struct Stage {
     pub scene: Scene,
@@ -143,7 +145,7 @@ impl Stage {
             sun_turn: self.sun + 180.0,
             sun_height: 42.0,
             sun_softness: 2.0,
-            haze: 5.0,
+            haze: 0.0,
             mist_density: 0.0,
             dust: 0.0,
             adapt: 0.0,
@@ -161,15 +163,15 @@ impl Stage {
     // The camera
 
     fn place(&self, s: Shot) -> Camera {
-        let tall = self.size.y.max(self.size.x.max(self.size.z) * if s == WHOLE { 0.8 } else { 0.0 });
-        let far = tall * s.tall * 0.5 / (FOV.to_radians() * 0.5).tan() + if s == WHOLE { self.size.x.max(self.size.z) * 0.35 } else { 0.0 };
+        let tall = self.size.y.max(self.size.x.max(self.size.z) * if s == OPEN { 1.1 } else if s == WHOLE { 0.88 } else { 0.0 });
+        let far = tall * s.tall * 0.5 / (FOV.to_radians() * 0.5).tan() + if s.tall > 1.3 { self.size.x.max(self.size.z) * 0.35 } else { 0.0 };
         Camera { at: Vec3::Y * self.size.y * s.at, far, ..self.goal }
     }
     pub fn aim(&mut self, s: Shot) {
         self.goal = self.place(s);
     }
     pub fn face_front(&mut self) {
-        (self.goal.yaw, self.goal.pitch) = (0.35, -0.06);
+        (self.goal.yaw, self.goal.pitch) = (0.35, self.down() - 0.01);
         // The short way round.
         self.now.yaw = self.goal.yaw + (self.now.yaw - self.goal.yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
     }
@@ -191,9 +193,14 @@ impl Stage {
     pub fn view(&self) -> View {
         self.now.view(self.beside)
     }
+    /// Flat things are seen from above, tall ones from the front.
+    fn down(&self) -> f32 {
+        let flat = 1.0 - (self.size.y / self.size.x.max(self.size.z) / 0.6).min(1.0);
+        -0.05 - 0.55 * flat
+    }
     /// From the front, without moving the camera of the person.
     pub fn still(&self, s: Shot) -> View {
-        Camera { yaw: 0.3, pitch: -0.05, ..self.place(s) }.view(0.0)
+        Camera { yaw: 0.3, pitch: self.down(), ..self.place(s) }.view(0.0)
     }
     /// The camera has arrived.
     pub fn rests(&self) -> bool {

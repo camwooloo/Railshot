@@ -1,6 +1,6 @@
 //! The page for characters: one of them on a stage, and everything about their body, face, hair and clothes.
 
-use super::stage::{Shot, WHOLE};
+use super::stage::{OPEN, Shot, WHOLE};
 use super::widgets::{self as w, Kind, Palette, icon, look, spoken};
 use super::{Action, Editor, Facts};
 use crate::assets::Model;
@@ -22,7 +22,7 @@ enum Tab {
     Armour,
 }
 const TABS: [(Tab, &str, &str, Shot); 6] = [
-    (Tab::Body, "Body", icon::BODY, WHOLE),
+    (Tab::Body, "Body", icon::BODY, OPEN),
     (Tab::Face, "Face", icon::SMILE, Shot { at: 0.885, tall: 0.34 }),
     (Tab::Eyes, "Eyes", icon::EYE, Shot { at: 0.895, tall: 0.2 }),
     (Tab::Hair, "Hair", icon::HAIR, Shot { at: 0.85, tall: 0.5 }),
@@ -168,15 +168,19 @@ impl Editor {
     }
 
     fn aim(&mut self) {
-        let shot = TABS.iter().find(|t| t.0 == self.characters.tab).map_or(WHOLE, |t| t.3);
-        // The head of somebody small is large, and sits lower.
-        let low = (self.characters.now.head - 0.5) * 0.05;
-        self.stage.aim(if shot == WHOLE { shot } else { Shot { at: shot.at - low, ..shot } });
+        let shot = TABS.iter().find(|t| t.0 == self.characters.tab).map_or(OPEN, |t| t.3);
+        self.stage.aim(if shot == OPEN { shot } else { self.lower(shot) });
+    }
+    fn lower(&self, shot: Shot) -> Shot {
+        let c = &self.characters.now;
+        // The head of somebody small is large, and sits lower. Above those in 3D there is room for crowns and horns.
+        let low = (c.head - 0.5) * 0.05 + if c.look == character::Kind::Solid { shot.at * 0.1 } else { 0.0 };
+        Shot { at: shot.at - low, ..shot }
     }
 
     /// The camera for the portrait, whatever the person is looking at.
     pub fn portrait_view(&self) -> crate::render::View {
-        self.stage.still(if self.desk() == Some(Desk::Characters) { PORTRAIT } else { WHOLE })
+        self.stage.still(if self.desk() == Some(Desk::Characters) { self.lower(PORTRAIT) } else { WHOLE })
     }
 
     /// Make the model anew on another thread while settings change, and write the file when the person lets go.
