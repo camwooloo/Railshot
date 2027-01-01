@@ -60,3 +60,8 @@ function update(dt)
     end
     self.position = place + vec(0, jump * 0.28, 0)
 end
+
+function saving() return { place = place, goal = goal, awake = awake } end
+function loaded(s)
+    if s then place, goal, awake = s.place, s.goal, s.awake end
+end

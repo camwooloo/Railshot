@@ -677,6 +677,22 @@ impl Run {
         }
     }
 
+    /// As if it had never begun.
+    pub fn forget(mut self, world: &mut World) {
+        for m in &mut self.cast {
+            if !m.times.is_empty() {
+                world.set_pose(m.id, m.first.0, m.first.1, true);
+            }
+            m.rest(world);
+            if m.only_here
+                && let Some(o) = world.scene.get_mut(m.id)
+            {
+                o.visible = false;
+                world.changed = true;
+            }
+        }
+    }
+
     /// Go on from another time, without telling anybody what was before.
     pub fn jump(&mut self, world: &mut World, to: f32) {
         let quiet = std::mem::replace(&mut self.quiet, true);

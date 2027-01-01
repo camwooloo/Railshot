@@ -7,6 +7,7 @@ use crate::kit;
 use crate::player::{Input, Player, Pose};
 use crate::render::View;
 use crate::rig::Figure;
+use crate::save::{PlayerState, Saved, Session, Snapshot, Store, ThingState, Way};
 use crate::scene::{Material, Object, Rgb, Scene, Shape};
 use crate::script::{Log, Scripts};
 use crate::world::{STEP, World};
@@ -36,17 +37,26 @@ pub struct Play {
     was_moving: bool,
 }
 
+/// What goes on from the scene before.
+#[derive(Default)]
+pub struct Before {
+    /// What Discord shows, and the group of players.
+    pub discord: Presence,
+    pub store: Rc<Store>,
+    pub session: Session,
+}
+
 impl Play {
     #[cfg(test)]
     pub fn new(scene: &Scene, library: Rc<Library>, folder: &Path) -> Self {
-        Self::after(Presence::default(), scene, library, folder)
+        Self::after(Before::default(), scene, library, folder)
     }
 
     /// Scripts are read from `folder`. Problems in them go to the log, and the rest of the game still runs.
-    /// What Discord shows and the group of players go on from the scene before.
-    pub fn after(discord: Presence, scene: &Scene, library: Rc<Library>, folder: &Path) -> Self {
+    pub fn after(before: Before, scene: &Scene, library: Rc<Library>, folder: &Path) -> Self {
         let mut world = World::new(scene, library);
-        world.discord = discord;
+        world.input = crate::controls::Buttons::new(before.store.clone());
+        (world.discord, world.store, world.session) = (before.discord, before.store, before.session);
         // The sounds folder is next to the scripts.
         let sounds = folder.with_file_name("sounds");
         world.own_sounds = crate::audio::files(&sounds).into_iter().map(|f| f.0).chain(crate::studio::names(&sounds)).collect();
@@ -62,8 +72,8 @@ impl Play {
 
     /// Start again from a changed scene without moving the player.
     pub fn rebuild(&mut self, scene: &Scene, library: Rc<Library>, folder: &Path) {
-        let discord = self.game.borrow().world.discord.clone();
-        let new = Play::after(discord, scene, library, folder);
+        let before = self.before();
+        let new = Play::after(before, scene, library, folder);
         {
             let (old, mut now) = (self.game.borrow(), new.game.borrow_mut());
             now.player.resume(&old.player);
@@ -78,6 +88,191 @@ impl Play {
             }
         }
         *self = new;
+    }
+
+    /// What the next scene of the same game goes on with.
+    pub fn before(&self) -> Before {
+        self.keep_data();
+        let w = &self.game.borrow().world;
+        Before { discord: w.discord.clone(), store: w.store.clone(), session: w.session.clone() }
+    }
+    /// Bring `save.data` of the scripts into the session.
+    fn keep_data(&self) {
+        if let Some(data) = self.scripts.as_ref().and_then(Scripts::kept_data) {
+            self.game.borrow_mut().world.session.data = data;
+        }
+    }
+
+    /// Everything that is different from `origin`, the scene that this game was started from.
+    pub fn snapshot(&mut self, origin: &Scene) -> Snapshot {
+        let mut out = Snapshot { scripts: self.scripts.as_mut().map(Scripts::states).unwrap_or_default(), ..Default::default() };
+        let g = &*self.game.borrow();
+        let (w, p) = (&g.world, &g.player);
+        let data = |who: u128| self.scripts.as_ref().and_then(|s| s.data_of(who)).unwrap_or_default();
+        let was: HashMap<u32, &Object> = origin.objects.iter().map(|o| (o.id, o)).collect();
+        out.time = w.time;
+        out.cutscene = g.cutscene.as_ref().map(|c| (c.cut.name.clone(), c.time));
+        out.player = PlayerState { feet: p.feet().to_array(), look: [p.yaw, p.pitch], velocity: p.velocity.to_array(), enabled: p.enabled, data: data(crate::world::PLAYER) };
+        out.gone = origin.objects.iter().map(|o| o.id).filter(|id| w.at(*id).is_none()).collect();
+        for (o, t) in w.scene.objects.iter().zip(&w.things).filter(|(o, _)| !w.is_doomed(o.id)) {
+            let old = was.get(&o.id);
+            let body = t.body.and_then(|b| w.physics.bodies.get(b));
+            let state = ThingState {
+                id: o.id,
+                made: old.is_none().then(|| Box::new(o.clone())),
+                fields: old.filter(|old| **old != o).map(|old| crate::save::difference(old, o)).unwrap_or_default(),
+                pose: (t.away || old.is_none()).then(|| (t.new.0.to_array(), t.new.1.to_array())),
+                speed: body.filter(|b| !b.is_sleeping()).map(|b| (b.linvel().to_array(), b.angvel().to_array())),
+                face: t.mover.as_ref().and_then(|m| m.motion.face),
+                fallen: w.has_fallen(o.id),
+                data: data(o.id as u128),
+            };
+            if state != (ThingState { id: o.id, ..Default::default() }) {
+                out.things.push(state);
+            }
+        }
+        out
+    }
+
+    /// Put a game that has just been started back to where it was. Scripts have begun as always by now, so what they
+    /// have worked out from the scene file is right.
+    pub fn restore(&mut self, s: &Snapshot, origin: &Scene, way: Option<&Way>) {
+        // Scripts may have made objects as they began. Those that were saved too are changed back, and the others go.
+        let own: std::collections::HashSet<u32> = origin.objects.iter().map(|o| o.id).collect();
+        let saved: HashMap<u32, &ThingState> = s.things.iter().map(|t| (t.id, t)).collect();
+        // Since then the scene file may have got new objects with the numbers of those that scripts had made.
+        let mut ids: HashMap<u32, u32> = HashMap::new();
+        {
+            let w = &mut self.game.borrow_mut().world;
+            for t in s.things.iter().filter(|t| t.made.is_some() && own.contains(&t.id)) {
+                ids.insert(t.id, w.free_id());
+            }
+            let old: Vec<u32> = w.scene.objects.iter().filter(|o| {
+                if own.contains(&o.id) {
+                    return s.gone.contains(&o.id);
+                }
+                let same = |m: &Object| m.name == o.name && m.script == o.script && m.model == o.model;
+                !saved.get(&o.id).and_then(|t| t.made.as_deref()).is_some_and(same)
+            }).map(|o| o.id).collect();
+            old.into_iter().for_each(|id| w.destroy(id));
+        }
+        self.settle();
+        let mut born = vec![];
+        {
+            let g = &mut *self.game.borrow_mut();
+            let w = &mut g.world;
+            w.set_time(s.time);
+            for t in &s.things {
+                let id = ids.get(&t.id).copied().unwrap_or(t.id);
+                let new = match (&t.made, w.object(id)) {
+                    (Some(m), None) => {
+                        let o = Object { id, ..(**m).clone() };
+                        let scripted = o.script.is_some();
+                        if let Err(e) = crate::scene::check_object(&o).and_then(|()| w.put(o)) {
+                            g.log.add(s.time, format!("an object of the saved game was left out: {e}"));
+                            continue;
+                        }
+                        if scripted {
+                            born.push(id);
+                        }
+                        None
+                    }
+                    (Some(m), Some(_)) => Some(Ok(Object { id, ..(**m).clone() })),
+                    (None, Some(o)) if !t.fields.is_empty() => Some(crate::save::with_fields(o, &t.fields)),
+                    (None, Some(_)) => None,
+                    // The file doesn't have it any more.
+                    (None, None) => continue,
+                };
+                match new {
+                    Some(Ok(new)) => w.replace(id, new),
+                    Some(Err(e)) => g.log.add(s.time, format!("object {id} is not as it was saved: {e}")),
+                    None => {}
+                }
+            }
+        }
+        if let Some(sc) = &mut self.scripts {
+            sc.begin(born);
+        }
+        // After the scripts have started, so that they can't move things again.
+        {
+            let g = &mut *self.game.borrow_mut();
+            // The one at the start of the scene was seen before the game was saved.
+            if let Some(run) = g.cutscene.take() {
+                run.forget(&mut g.world);
+            }
+            for t in &s.things {
+                let id = ids.get(&t.id).copied().unwrap_or(t.id);
+                g.world.put_back(id, t);
+            }
+            if let Some((name, time)) = &s.cutscene
+                && let Some(c) = g.world.scene.cutscenes.iter().find(|c| c.name == *name).cloned()
+            {
+                let mut run = Run::new(&mut g.world, &c, false);
+                run.jump(&mut g.world, *time);
+                g.cutscene = Some(run);
+            }
+            let p = &mut g.player;
+            let at = way.map_or(Some(Vec3::from(s.player.feet)), |_| None);
+            if let Some(at) = at.filter(|a| a.is_finite()) {
+                p.turn(s.player.look[0], s.player.look[1]);
+                p.go_on(at, s.player.velocity.into());
+                p.enabled = s.player.enabled;
+            }
+        }
+        if let Some(way) = way {
+            self.arrive(way);
+        }
+        if let Some(sc) = &mut self.scripts {
+            sc.bring_back(s, &ids);
+        }
+        self.settle();
+        self.game.borrow_mut().world.changed = true;
+    }
+
+    /// The place at which `load_scene` wants the player.
+    pub fn arrive(&mut self, way: &Way) {
+        let p = &mut self.game.borrow_mut().player;
+        if let Some(yaw) = way.yaw {
+            p.turn(yaw.to_radians(), 0.0);
+        }
+        if let Some(at) = way.at {
+            p.place(at.into());
+        }
+    }
+
+    fn settle(&mut self) {
+        match &mut self.scripts {
+            Some(s) => s.settle(),
+            None => drop(self.game.borrow_mut().world.bury()),
+        }
+    }
+
+    /// Save the whole game. `file` is the name of the scene that is played.
+    pub fn save(&mut self, slot: &str, label: &str, file: &str, origin: &Scene) -> Result<(), String> {
+        self.keep_data();
+        let state = self.snapshot(origin);
+        let (session, store) = {
+            let w = &self.game.borrow().world;
+            (w.session.clone(), w.store.clone())
+        };
+        let label = if label.is_empty() { origin.name.clone() } else { label.chars().take(200).collect() };
+        store.write(slot, &Saved::new(file, label, session, state))
+    }
+    /// The scene is left. What it is like now is kept if that is wanted.
+    pub fn leave(&mut self, way: &Way, file: &str, origin: &Scene) -> Before {
+        if way.keep {
+            let state = self.snapshot(origin);
+            self.game.borrow_mut().world.session.kept.insert(file.into(), state);
+        } else {
+            self.game.borrow_mut().world.session.kept.remove(file);
+        }
+        self.before()
+    }
+    /// Tell the scripts something, as `send` does.
+    pub fn send(&mut self, name: &str, value: &str) {
+        if let Some(s) = &mut self.scripts {
+            s.send(name, value);
+        }
     }
 
     pub fn game(&self) -> Ref<'_, Game> {
@@ -135,7 +330,8 @@ impl Play {
         }
         let g = &mut *self.game.borrow_mut();
         let input = if direct(g) { Input::default() } else { input };
-        g.world.input.pressed.clear();
+        g.world.input.end_step();
+        g.world.session.played += STEP as f64;
         let fallen = g.world.scene.player.body.filter(|id| g.world.has_fallen(*id) || g.world.acting).and_then(|id| g.world.object(id));
         match fallen.map(|o| o.pos()) {
             Some(at) => {
@@ -232,7 +428,7 @@ fn direct(g: &mut Game) -> bool {
     }
     g.black = (g.black - STEP * 1.6).max(0.0);
     let Some(run) = &mut g.cutscene else { return false };
-    let skip = run.cut.skip && run.time > 0.3 && ["space", "enter"].iter().any(|k| g.world.input.pressed.contains(*k));
+    let skip = run.cut.skip && run.time > 0.3 && ["space", "enter", "pad_a"].iter().any(|k| g.world.input.was_pressed(k));
     g.world.acting = g.world.scene.player.body.is_some_and(|b| run.moves(b));
     if !run.step(&mut g.world) || skip {
         end_cutscene(g);
