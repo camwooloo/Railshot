@@ -5,6 +5,7 @@
 pub mod acl;
 pub mod anim;
 pub mod archive;
+pub mod bink;
 pub mod bytes;
 pub mod exe;
 pub mod level;
@@ -15,6 +16,7 @@ pub mod package;
 pub mod packed;
 pub mod project;
 pub mod script;
+pub mod sound;
 pub mod texture;
 pub mod types;
 pub mod usmap;
