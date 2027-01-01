@@ -430,6 +430,8 @@ pub struct Kit {
     modules: Mutex<HashMap<String, ShaderModule>>,
     layouts: Mutex<HashMap<String, BindGroupLayout>>,
     looks: Mutex<HashMap<(String, Key), RenderPipeline>>,
+    /// Weapons are held in the left hand, mirrored: what is read from now on is made ready for that too.
+    pub mirrored: AtomicBool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -547,6 +549,7 @@ impl Kit {
             modules: Mutex::default(),
             layouts: Mutex::default(),
             looks: Mutex::default(),
+            mirrored: AtomicBool::new(false),
         })
     }
 
@@ -629,7 +632,8 @@ pub struct Paint {
     /// Numbers of the material and then of its four global blocks.
     pub normal: [Vec<f32>; 5],
     /// Which of them are not the normal ones now.
-    changed: [AtomicBool; 5],
+    /// What was written over the normal numbers of each block; empty: nothing.
+    changed: [Mutex<Vec<f32>>; 5],
     at: [u64; 5],
     numbers: Buffer,
     /// Its textures, and how many places each of its two programs has for them.
@@ -931,15 +935,15 @@ impl Paint {
             },
             looks: Default::default(),
         };
-        // the one it needs for sure; the others when something asks for them
-        paint.look(
-            kit,
-            if paint.two_sided || corners.strip() {
-                1
-            } else {
-                0
-            },
-        );
+        // what it needs for sure, so that nothing waits for it in the middle of a fight
+        if paint.two_sided || corners.strip() {
+            paint.look(kit, 1);
+        } else {
+            paint.look(kit, 0);
+            if kit.mirrored.load(Relaxed) {
+                paint.look(kit, 2);
+            }
+        }
         Ok(paint)
     }
 
@@ -1033,12 +1037,23 @@ impl Paint {
     /// last before the frame ends counts for the whole frame.
     pub fn change(&self, kit: &Kit, which: usize, numbers: Option<&[f32]>) {
         let normal = &self.normal[which];
+        let mut said = self.changed[which].lock().unwrap();
         let n = match numbers {
-            Some(n) => &n[..n.len().min(normal.len())],
-            None if self.changed[which].load(Relaxed) => normal,
-            None => return,
+            Some(n) => {
+                let n = &n[..n.len().min(normal.len())];
+                if *said == n {
+                    return;
+                }
+                said.clear();
+                said.extend(n);
+                n
+            }
+            None if said.is_empty() => return,
+            None => {
+                said.clear();
+                normal
+            }
         };
-        self.changed[which].store(numbers.is_some(), Relaxed);
         kit.queue
             .write_buffer(&self.numbers, self.at[which], bytemuck::cast_slice(n));
     }

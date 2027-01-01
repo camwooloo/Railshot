@@ -19,6 +19,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use wgpu::TextureView;
@@ -802,6 +803,9 @@ impl Weapon {
             return;
         };
         self.keep_forms();
+        if self.left_handed {
+            self.painting.kit.mirrored.store(true, Relaxed);
+        }
         let same = self.stored.iter().rfind(|g| *g.name == asked.name);
         let equal = self
             .stored
