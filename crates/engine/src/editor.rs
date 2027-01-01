@@ -289,6 +289,9 @@ impl Editor {
         let feet = Vec3::from(s.spawn);
         let (low, high) = doc.room();
         self.eye = (feet + Vec3::Y * 2.4 + turn * Vec3::Z * 3.0).clamp(low + 0.3, (high - 0.3).max(low + 0.3));
+        if let Some(l) = &s.land {
+            self.eye.y = self.eye.y.max(l.height(glam::Vec2::new(self.eye.x, self.eye.z)) + 1.5);
+        }
         self.look_at(feet + Vec3::Y * 1.2 + turn * Vec3::NEG_Z * 4.0);
         self.scene = Default::default();
     }

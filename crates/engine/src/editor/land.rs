@@ -93,6 +93,8 @@ pub struct Page {
     /// Another number for every stroke, so that no two are the same.
     count: u32,
     bare: bool,
+    /// The scene whose land was seen from above once.
+    seen: Option<String>,
 }
 
 impl Default for Page {
@@ -115,6 +117,7 @@ impl Default for Page {
             size: 1024.0,
             making: None,
             pictures: HashMap::new(),
+            seen: None,
             count: 0,
             bare: false,
         }
@@ -194,6 +197,13 @@ impl Editor {
         let end = right.left().min(body.right()) - 14.0;
         let strip = Rect::from_min_max(pos2(body.left() + 14.0, body.bottom() - 154.0 + away), pos2(end, body.bottom() - 14.0 + away));
 
+        // Whoever still stands where the player starts sees all of it first.
+        if doc.scene.land.is_some() && self.land.seen.as_ref() != Some(&doc.file) {
+            self.land.seen = Some(doc.file.clone());
+            if self.eye.distance(doc.scene.spawn.into()) < 12.0 {
+                self.overlook(doc);
+            }
+        }
         self.field(ui, body, doc);
         super::scene::speed(ui, &c, body.min + Vec2::splat(14.0), facts, actions);
         if doc.scene.land.is_some() {
