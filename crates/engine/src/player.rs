@@ -203,6 +203,11 @@ impl Player {
         self.pitch = pitch.clamp(-1.55, 1.55);
     }
 
+    /// Turn the body, the short way round.
+    pub fn face(&mut self, yaw: f32) {
+        self.facing += short_way(self.facing, yaw);
+    }
+
     pub fn place(&mut self, feet: Vec3) {
         self.pos = feet + Vec3::Y * (self.settings.height * 0.5 + 0.02);
         self.old_pos = self.pos;
@@ -506,7 +511,8 @@ impl Player {
     fn free(&self, world: &World, from: Vec3) -> f32 {
         let far = self.settings.camera_distance;
         let back = Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch) * Vec3::Z;
-        let skip = |d| d == PLAYER || u32::try_from(d).ok().and_then(|id| world.object(id)).is_some_and(|o| o.dynamic);
+        // Neither loose things nor people who walk by push the camera.
+        let skip = |d| d == PLAYER || u32::try_from(d).is_ok_and(|id| world.walks(id) || world.object(id).is_some_and(|o| o.dynamic));
         world.ray(from, back, far + 0.3, skip).map_or(far, |h| (h.distance - 0.3).max(0.2))
     }
 

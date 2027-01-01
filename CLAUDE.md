@@ -51,6 +51,8 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `look.rs` | Every setting of the look with its description, and the built-in graphics styles |
 | `surround.rs` | Bounced light and reflections |
 | `play.rs`, `player.rs`, `world.rs` | Physics at 120 steps a second, the kinds of players, the running game |
+| `nav.rs` | Finding a way around walls, walking, sight and cover, for scripts. Costs nothing in scenes where nobody uses it |
+| `foes.rs`, `ready/enemy.luau`, `ready/hero.luau` | Enemies: the change `enemy`, the look of each kind, what they do in the game, and how the player fights back |
 | `ship.rs`, `ship/` | Games as their own programs: `game.json`, which files go along, the icon and name in the exe (`program.rs`), and what players see around the game (`face.rs`). The window for it is `editor/export.rs` |
 | `script.rs` | Luau scripts. `GUIDE` in it is what AI tools read. `script/keep.rs` is what they save |
 | `controls.rs`, `pad.rs` | Actions by name with their keys and gamepad buttons, and reading gamepads on a thread of its own (Windows only, other systems get a stand-in) |
@@ -114,12 +116,21 @@ Without a window the graphics card is only started for pictures: use `let_card_g
 ## Open worlds
 
 - `change_scene` with the op `land` makes and changes the land: `do` is `make` (with a `shape`), a brush, `road`, `grid`, `settings` or `remove`. The Land page does the same by hand.
-- On land, leave out the height: places as `[x, z]` stand on it in `place`, `row`, `scatter`, and the spawn. `scatter` takes `on` and `steepest` too. `get_scene` shows its heights.
+- On land, leave out the height: places as `[x, z]` stand on it in `place`, `row`, `scatter`, `enemy` with its `patrol`, and the spawn. `scatter` takes `on` and `steepest` too. `get_scene` shows its heights.
 - The starter game `wild-valley` shows all of it, made with the same ops. Level the places for buildings first, then roads, then buildings, then woods.
 - `load_distance` of a scene lets everything further away sleep: not drawn, not solid, its script waits. Use it for every world with more than a few hundred objects.
   Models and pictures are still loaded at the start, and ray tracing doesn't know the land yet.
 - Scenes without land run the same shaders as before. Keep it that way: nothing for the land belongs in `fs` of `scene.wgsl`.
 - On computers without a graphics card, take screenshots with `"quick": true` over the control link, or bounced light takes minutes.
+
+## Enemies
+
+The op `enemy` in `change_scene` puts somebody who fights on a spot, or makes a character one (`id`). It also adds the scripts `rules` and `hero`.
+Kinds: fighter, brute, scout, caster. Settings such as `skill`, `patrol`, `roams`, `sees` and `team` are explained at the top of `ready/enemy.luau`.
+Check a level with `find_way`, play, and ask `list_enemies` what they do. The starter game `raider-keep` shows all of it.
+In the editor they are on the shelf under Enemies, and every character has a part Fights in its settings. Their looks are in `foes/*.json`.
+Places to walk are looked at only where somebody walks, and a search goes on over several steps, so never ask for ways in a loop: `walk_to` does it.
+To see what a crowd costs: `cargo test --release -p railshot crowd -- --ignored --nocapture`.
 
 ## Saved games, keys and gamepads
 

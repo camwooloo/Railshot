@@ -370,8 +370,7 @@ impl Doc {
 
     /// The settings of a character, as its file has them.
     pub fn character(&self, full: &str) -> Result<crate::character::Character, String> {
-        let path = crate::character::file(&self.models(), full)?;
-        crate::character::Character::read(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)
+        crate::character::Character::read(&crate::character::text(&self.models(), full)?)
     }
 
     /// Write down exactly these settings for a character. Its model is made and shown by itself.
@@ -429,11 +428,11 @@ impl Doc {
     /// Make a character, or change the settings given and keep the others. A setting of null goes back to its default.
     /// `start_from` is another character to begin with.
     pub fn make_character(&mut self, name: &str, settings: &Value, start_from: Option<&str>) -> Result<Value, String> {
-        use crate::character::{Character, PREFIX, file};
+        use crate::character::{Character, PREFIX, file, text};
         let full = |name: &str| format!("{PREFIX}{}", name.strip_prefix(PREFIX).unwrap_or(name));
         let (from, full) = (full(start_from.unwrap_or(name)), full(name));
         let path = file(&self.models(), &full)?;
-        let mut all = match std::fs::read_to_string(file(&self.models(), &from)?) {
+        let mut all = match text(&self.models(), &from) {
             Ok(text) => serde_json::from_str::<Map<String, Value>>(&text).map_err(|e| format!("{}: {e}", path.display()))?,
             Err(_) if start_from.is_some() => return Err(format!("there is no character {from} to start from")),
             Err(_) => Map::new(),
@@ -777,7 +776,7 @@ impl Doc {
 }
 
 /// Lay the fields of `patch` over `old`. A null clears a field. Lights are merged field by field.
-fn merge(old: &mut Map<String, Value>, patch: &Map<String, Value>) {
+pub fn merge(old: &mut Map<String, Value>, patch: &Map<String, Value>) {
     for (k, v) in patch {
         match (old.get_mut(k), v) {
             (_, Value::Null) => {
@@ -849,6 +848,9 @@ pub fn models_of(op: &Value) -> Vec<String> {
     if let Some(m) = op["object"]["model"].as_str() {
         return vec![m.into()];
     }
+    if op["op"] == "enemy" && op["id"].is_null() {
+        return vec![full_name(&crate::foes::block(op), op["variant"].as_u64().unwrap_or(1))];
+    }
     if !matches!(op["op"].as_str(), Some("place" | "row" | "scatter")) {
         return vec![];
     }
@@ -868,7 +870,7 @@ fn full_name(block: &str, variant: u64) -> String {
 }
 
 /// A place to put something: on the land when no height is given.
-fn spot_of(v: &Value, what: &str, scene: &Scene) -> Result<Vec3, String> {
+pub fn spot_of(v: &Value, what: &str, scene: &Scene) -> Result<Vec3, String> {
     let mut at = place_of(v, what)?;
     if let (Some(l), Some(2)) = (&scene.land, v.as_array().map(Vec::len)) {
         at.y = l.height(Vec2::new(at.x, at.z));
@@ -876,7 +878,7 @@ fn spot_of(v: &Value, what: &str, scene: &Scene) -> Result<Vec3, String> {
     Ok(at)
 }
 
-fn place_of(v: &Value, what: &str) -> Result<Vec3, String> {
+pub fn place_of(v: &Value, what: &str) -> Result<Vec3, String> {
     let n: Vec<f32> = v.as_array().into_iter().flatten().filter_map(|x| x.as_f64()).map(|x| x as f32).collect();
     match n[..] {
         [x, y, z] => Ok(Vec3::new(x, y, z)),
@@ -1096,6 +1098,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
         }
         "scatter" => scatter(scene, op, library),
         "land" => crate::land::apply(scene, op),
+        "enemy" => crate::foes::change(scene, op, library),
         "delete" => {
             let id = id(op)?;
             let n = scene.objects.len();
@@ -1157,7 +1160,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             Ok(json!({ "scene": scene.name }))
         }
         "cutscene" => cutscene(scene, op, library),
-        other => Err(format!("unknown op '{other}'. Use add, place, row, scatter, land, update, delete, environment, scene or cutscene")),
+        other => Err(format!("unknown op '{other}'. Use add, place, row, scatter, land, enemy, update, delete, environment, scene or cutscene")),
     }
 }
 

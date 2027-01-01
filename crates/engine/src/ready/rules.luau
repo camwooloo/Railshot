@@ -1,9 +1,10 @@
 -- The usual rules of a game, for a whole scene: counts what is found, keeps hearts and checkpoints,
 -- brings the player back after a fall, and ends the game at a goal. Works together with the scripts
--- coin, key, goal, checkpoint, hazard, foe and talk. Set player.data.max_hearts to change the hearts.
+-- coin, key, goal, checkpoint, hazard, foe, enemy and talk. Set player.data.max_hearts to change the hearts.
 local found, total, streak, last = {}, {}, 0, -10
 local safe, facing = player.position, player.yaw
 local hearts, careful, over = nil, 0, false
+local enemies, most = 0, 0
 local names = { coin = "Coins", gem = "Gems", star = "Stars", heart = "Hearts", mushroom = "Mushrooms" }
 
 local function counters()
@@ -12,6 +13,9 @@ local function counters()
         local name = names[kind] or (string.upper(string.sub(kind, 1, 1)) .. string.sub(kind, 2))
         text("count " .. kind, `{name}  {found[kind] or 0} / {all}`, { x = 0.5, y = 0.06 + line * 0.05, size = 30, color = "#fff3c4" })
         line += 1
+    end
+    if most > 0 then
+        text("count enemies", `Enemies  {most - enemies} / {most}`, { x = 0.5, y = 0.06 + line * 0.05, size = 30, color = "#ffb59a" })
     end
     if hearts then
         text("hearts", `Hearts  {hearts}`, { x = 0.09, y = 0.06, size = 30, color = "#ff8f9c" })
@@ -95,6 +99,16 @@ on("say", function(what)
     say(what.words, what.seconds or 2)
 end)
 
+on("enemies_left", function(n)
+    local fewer = n < enemies
+    enemies, most = n, math.max(most, n)
+    counters()
+    if fewer and n == 0 and not over then
+        after(0.6, function() sound("power_up") end)
+        say("All of them are beaten!", 2.5, "#ffe27a")
+    end
+end)
+
 on("goal", function(what)
     if over then return end
     if what.needs then
@@ -103,6 +117,10 @@ on("goal", function(what)
         if left > 0 then
             sound("cancel", { volume = 0.6 })
             say(`{left} still to find`, 1.8)
+            return
+        elseif enemies > 0 then
+            sound("cancel", { volume = 0.6 })
+            say(if enemies == 1 then "One enemy is left" else `{enemies} enemies are left`, 1.8)
             return
         end
     end
@@ -119,11 +137,12 @@ function update()
 end
 
 function saving()
-    return { found = found, safe = safe, facing = facing, hearts = hearts, over = over }
+    return { enemies = enemies, most = most, found = found, safe = safe, facing = facing, hearts = hearts, over = over }
 end
 
 function loaded(s)
     if s then
+        enemies, most = s.enemies or 0, s.most or 0
         found, safe, facing, hearts, over = s.found, s.safe, s.facing, s.hearts, s.over
     end
     streak, last, careful = 0, -10, 0
