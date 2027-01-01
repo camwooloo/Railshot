@@ -1146,7 +1146,8 @@ impl Engine {
         };
         let drawn = if scene { renderer.render(&view, (now - self.started).as_secs_f32(), exposure)? } else { renderer.render_interface()? };
         let waited = renderer.waited;
-        self.last_drawn = now;
+        // Without a graphics card one picture can take longer than it is kept, so this counts from its end.
+        self.last_drawn = Instant::now();
         self.show_window();
         if !drawn {
             // Minimised or covered. Don't spin.
@@ -2418,6 +2419,7 @@ impl Engine {
                 }
                 Ok(json!(themes))
             }
+            "weapons" => Ok(crate::arms::list()),
             "starters" => Ok(json!(crate::starters::ALL.iter().map(|s| json!({ "game": s.name, "about": s.about, "style": s.style })).collect::<Vec<_>>())),
             "start_game" => {
                 if self.doc.unsaved() && args["discard_changes"] != true {

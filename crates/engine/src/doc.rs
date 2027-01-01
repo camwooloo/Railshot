@@ -891,6 +891,9 @@ pub fn models_of(op: &Value) -> Vec<String> {
     if let Some(m) = op["object"]["model"].as_str() {
         return vec![m.into()];
     }
+    if op["op"] == "weapons" {
+        return crate::arms::models_of(op);
+    }
     if op["op"] == "enemy" && op["id"].is_null() {
         return vec![full_name(&crate::foes::block(op), op["variant"].as_u64().unwrap_or(1))];
     }
@@ -1142,6 +1145,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
         "scatter" => scatter(scene, op, library),
         "land" => crate::land::apply(scene, op),
         "enemy" => crate::foes::change(scene, op, library),
+        "weapons" => crate::arms::change(scene, op, library),
         "delete" => {
             let id = id(op)?;
             let n = scene.objects.len();

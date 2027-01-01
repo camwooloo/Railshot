@@ -54,6 +54,8 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `play.rs`, `player.rs`, `world.rs` | Physics at 120 steps a second, the kinds of players, the running game |
 | `nav.rs` | Finding a way around walls, walking, sight and cover, for scripts. Costs nothing in scenes where nobody uses it |
 | `foes.rs`, `ready/enemy.luau`, `ready/hero.luau` | Enemies: the change `enemy`, the look of each kind, what they do in the game, and how the player fights back |
+| `arms.rs`, `arms/`, `ready/gun.luau` | Weapons for shooters, apart from the kit: the shapes, `points.json` with every grip, muzzle and sight, the change `weapons`, and how they are held and fired |
+| `kit/tactical.rs` | Map pieces for shooters, without weapons |
 | `ship.rs`, `ship/` | Games as their own programs: `game.json`, which files go along, the icon and name in the exe (`program.rs`), and what players see around the game (`face.rs`). The window for it is `editor/export.rs` |
 | `script.rs` | Luau scripts. `GUIDE` in it is what AI tools read. `script/keep.rs` is what they save |
 | `controls.rs`, `pad.rs` | Actions by name with their keys and gamepad buttons, and reading gamepads on a thread of its own (Windows only, other systems get a stand-in) |
@@ -135,6 +137,17 @@ Check a level with `find_way`, play, and ask `list_enemies` what they do. The st
 In the editor they are on the shelf under Enemies, and every character has a part Fights in its settings. Their looks are in `foes/*.json`.
 Places to walk are looked at only where somebody walks, and a search goes on over several steps, so never ask for ways in a loop: `walk_to` does it.
 To see what a crowd costs: `cargo test --release -p railshot crowd -- --ignored --nocapture`.
+
+## Weapons and maps for shooters
+
+The op `weapons` in `change_scene` gives the player weapons to hold and fire in first person: `{"op": "weapons", "list": ["rifle", "knife"]}`. `list_weapons` names all
+with their points and finishes. What each does stands at the top of `ready/gun.luau`, and an entry in the list can change any of it. Things to shoot at are enemies, or
+the block `tac-target` with the script `target`. The starter game `target-town` shows all of it, made from the blocks of the theme `tactical`.
+- Weapons are models `arms/NAME/FINISH`, in parts: `arms/NAME-body`, `-magazine`, `-action` and `-hands`. They stay out of `kit`, out of menu icons and out of anything for making real objects.
+- After a change to a shape run `WRITE_POINTS=1 cargo test -p railshot the_table_of_points`, and keep every model under 60,000 triangles:
+  `cargo test -p railshot triangles_of_shooters -- --ignored --nocapture`.
+- `o:hold(place, turn, point)` in scripts keeps any object in the player's view. It follows the camera of the same frame, so it never lags behind.
+- All are original. Never copy those of existing games, or real ones.
 
 ## Saved games, keys and gamepads
 

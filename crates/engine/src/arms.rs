@@ -13,8 +13,8 @@ mod things;
 use crate::assets::Model;
 use crate::kit::slab::{band, rounded};
 use crate::kit::{Maker, finish};
-use crate::scene::Material;
-use glam::{Quat, Vec2, Vec3, vec2, vec3};
+use crate::scene::{Material, Object, Scene, Shape};
+use glam::{Quat, Vec2, Vec3, vec3};
 use serde_json::{Value, json};
 use std::f32::consts::FRAC_PI_2;
 
@@ -31,6 +31,21 @@ pub struct Arm {
 
 const fn arm(name: &'static str, group: &'static str, about: &'static str, make: fn(&mut Bench)) -> Arm {
     Arm { name, group, about, make }
+}
+
+impl PartialEq for Arm {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+    }
+}
+impl Arm {
+    pub fn model(&self) -> String {
+        format!("{PREFIX}{}/1", self.name)
+    }
+    /// Gadgets lie in the world instead.
+    pub fn can_be_held(&self) -> bool {
+        self.group != "gadget"
+    }
 }
 
 pub const ALL: &[Arm] = &[
@@ -99,10 +114,12 @@ fn build(arm: &Arm, part: Option<Part>, number: u32) -> Bench {
 }
 
 /// Where things are on every weapon, as `arms/points.json` has it.
+#[cfg(test)]
 pub fn table() -> Value {
     let all = ALL.iter().map(|a| {
         let b = build(a, None, 1);
-        let mut one = json!({ "group": a.group, "about": a.about });
+        let parts: Vec<&str> = PARTS.iter().filter(|(_, p)| !build(a, Some(*p), 1).m.tris.is_empty()).map(|(n, _)| &n[1..]).collect();
+        let mut one = json!({ "group": a.group, "about": a.about, "parts": parts });
         for (name, v) in b.points {
             one[name] = v;
         }
@@ -114,12 +131,127 @@ pub fn table() -> Value {
 /// Every weapon and its points, for AI tools and scripts.
 pub fn list() -> Value {
     json!({
-        "weapons": serde_json::from_str::<Value>(POINTS).unwrap_or_default(),
+        "weapons": points(),
+        "what": ALL.iter().map(|a| json!(format!("{}: {}", a.name, a.about))).collect::<Vec<_>>(),
         "finishes": FINISHES,
         "how": "Place one with {\"op\": \"place\", \"block\": \"arms/rifle\", \"variant\": 2, \"at\": [0, 1, 0]}, or give an object the model arms/rifle/2. \
             The variant is the finish. arms/rifle-body, -magazine, -action and -hands are its parts alone. Points are metres from the origin, with the muzzle towards +Z. \
-            The ready-made script gun lets the player hold and fire one in first person",
+            To let the player hold and fire them in first person: {\"op\": \"weapons\", \"list\": [\"rifle\", \"pistol\", \"knife\"], \"finish\": 1}. An entry may also be \
+            {\"name\": \"rifle\", \"finish\": 3, \"damage\": 40} with the settings of the ready-made script gun. An empty list takes them away again. \
+            For something to shoot at, give the block tac-target or tac-target-round the script target, or add enemies",
     })
+}
+
+/// The script that lets the player hold them.
+pub const SCRIPT: &str = "gun";
+
+fn points() -> &'static Value {
+    static ALL: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| serde_json::from_str(POINTS).unwrap_or_default());
+    &ALL
+}
+
+/// What the change `weapons` asks for: each name with its finish and settings.
+fn wanted(op: &Value) -> Result<Vec<(&'static Arm, u64, Value)>, String> {
+    let list = op["list"].as_array().ok_or("'list' must be a list of weapons, such as [\"rifle\", \"pistol\"]")?;
+    if list.len() > 9 {
+        return Err("the player can carry 9 weapons at most".into());
+    }
+    list.iter().map(|w| {
+        let name = w.as_str().or(w["name"].as_str()).ok_or("every weapon in 'list' needs a name")?;
+        let name = name.strip_prefix(PREFIX).unwrap_or(name);
+        let arm = ALL.iter().find(|a| a.name == name && a.group != "gadget").ok_or_else(|| {
+            format!("there is no weapon called '{name}' to hold. There are: {}", ALL.iter().filter(|a| a.group != "gadget").map(|a| a.name).collect::<Vec<_>>().join(", "))
+        })?;
+        Ok((arm, w["finish"].as_u64().or(op["finish"].as_u64()).unwrap_or(1).clamp(1, 999), if w.is_object() { w.clone() } else { json!({}) }))
+    }).collect()
+}
+
+fn parts_of(arm: &Arm) -> impl Iterator<Item = &'static str> {
+    points()[arm.name]["parts"].as_array().into_iter().flatten().filter_map(Value::as_str)
+}
+
+/// The models that the change `weapons` needs.
+pub fn models_of(op: &Value) -> Vec<String> {
+    wanted(op).unwrap_or_default().iter().flat_map(|(a, f, _)| parts_of(a).map(move |p| format!("{PREFIX}{}-{p}/{f}", a.name))).collect()
+}
+
+fn carried(scene: &Scene) -> impl Iterator<Item = &Value> {
+    scene.objects.iter().filter(|o| o.script.as_deref() == Some(SCRIPT)).filter_map(|o| o.data.get("weapons")?.as_array()).flatten()
+}
+
+/// The names of what the player carries in this scene.
+pub fn held(scene: &Scene) -> Vec<String> {
+    carried(scene).filter_map(|w| Some(w["name"].as_str()?.to_string())).collect()
+}
+
+/// The change `weapons` for what the player carries now with one more, or without one. All keep their settings.
+pub fn with(scene: &Scene, arm: &Arm, on: bool) -> Value {
+    let mut list: Vec<Value> = carried(scene).filter(|w| w["name"] != arm.name).cloned().collect();
+    for w in &mut list {
+        for made in ["parts", "points"] {
+            w.as_object_mut().unwrap().remove(made);
+        }
+    }
+    if on {
+        list.push(json!({ "name": arm.name }));
+    }
+    let mut op = json!({ "op": "weapons", "list": list });
+    for o in scene.objects.iter().filter(|o| o.script.as_deref() == Some(SCRIPT)) {
+        for (k, v) in o.data.iter().filter(|(k, _)| *k != "weapons") {
+            op[k] = v.clone();
+        }
+    }
+    op
+}
+
+/// The change `weapons`: what the player holds. It takes the place of what was there before.
+pub fn change(scene: &mut Scene, op: &Value, library: &crate::assets::Library) -> Result<Value, String> {
+    let wanted = wanted(op)?;
+    let old: Vec<u32> = scene.objects.iter().filter(|o| o.script.as_deref() == Some(SCRIPT)).flat_map(|o| {
+        let parts = o.data.get("weapons").and_then(Value::as_array).into_iter().flatten().filter_map(|w| w["parts"].as_object()).flat_map(|p| p.values());
+        parts.filter_map(|p| p["id"].as_u64()).map(|i| i as u32).chain([o.id]).collect::<Vec<_>>()
+    }).collect();
+    scene.objects.retain(|o| !old.contains(&o.id));
+    if wanted.is_empty() {
+        return Ok(json!({ "weapons": [] }));
+    }
+    // They wait unseen where the player starts.
+    let at = Vec3::from(scene.spawn) + Vec3::Y;
+    let mut all = vec![];
+    for (arm, finish, settings) in &wanted {
+        let mut parts = serde_json::Map::new();
+        for p in parts_of(arm) {
+            let model = format!("{PREFIX}{}-{p}/{finish}", arm.name);
+            let m = &library.models[library.find(&model).ok_or_else(|| format!("'{model}' could not be made"))?].1;
+            let id = scene.add(Object { name: format!("{} {p}", arm.name), shape: Shape::Model, model: Some(model), size: m.size.to_array(), position: at.to_array(), solid: false, visible: false, locked: true, ..Default::default() });
+            parts.insert(p.into(), json!({ "id": id, "centre": m.centre.to_array().map(neat) }));
+        }
+        let mut one = settings.clone();
+        one["name"] = json!(arm.name);
+        one["finish"] = json!(finish);
+        one["parts"] = json!(parts);
+        let places: serde_json::Map<String, Value> = points()[arm.name].as_object().into_iter().flatten().filter(|(_, v)| v.as_array().is_some_and(|l| l.len() == 3 && l[0].is_number())).map(|(k, v)| (k.clone(), v.clone())).collect();
+        one["points"] = json!(places);
+        all.push(one);
+    }
+    let mut data: std::collections::BTreeMap<String, Value> = [("weapons".to_string(), json!(all))].into();
+    for k in ["endless", "spare", "reload_key", "next_key"] {
+        if !op[k].is_null() {
+            data.insert(k.into(), op[k].clone());
+        }
+    }
+    let id = scene.add(Object { name: "Weapons".into(), shape: Shape::None, position: at.to_array(), size: [0.2; 3], solid: false, script: Some(SCRIPT.into()), data, ..Default::default() });
+    // Both would answer to the same button.
+    let hero = scene.scripts.iter().any(|s| s == "hero");
+    scene.scripts.retain(|s| s != "hero");
+    let mut out = json!({ "weapons": wanted.iter().map(|w| w.0.name).collect::<Vec<_>>(), "id": id });
+    if hero {
+        out["removed"] = json!("the script hero, because both use the main action");
+    }
+    if scene.player.kind != crate::scene::PlayerKind::FirstPerson {
+        out["note"] = json!("they are held in front of the camera, so set the player's kind to first_person");
+    }
+    Ok(out)
 }
 
 /// The colours of a weapon.
@@ -388,6 +520,117 @@ mod tests {
             let at = |name: &str| { let v = &now[a.name][name]; v[2].as_f64().unwrap_or_else(|| panic!("{} has no {name}", a.name)) };
             assert!(at("muzzle") > at("trigger") && at("eye") < at("sight") && at("grip") == 0.0, "{}", a.name);
             assert!(now[a.name]["action_way"].is_array() && now[a.name]["magazine_way"].is_array() && now[a.name]["eject"].is_array(), "{}", a.name);
+        }
+    }
+
+    use crate::{assets::Library, player::Input, scene::Scene};
+
+    /// A flat place with the player in the middle looking towards -Z, these weapons and targets.
+    fn range(list: Value, targets: &[([f32; 3], Value)]) -> crate::play::Play {
+        let (mut scene, mut library) = (Scene::default(), Library::default());
+        let mut ops = vec![
+            json!({ "op": "scene", "clear": true, "name": "range", "spawn": [0.0, 0.1, 0.0], "spawn_yaw": 0.0, "player": { "kind": "first_person" }, "scripts": ["rules", "hero"] }),
+            json!({ "op": "add", "object": { "name": "Floor", "shape": "box", "size": [60, 1, 120], "position": [0, -0.5, 0] } }),
+            json!({ "op": "weapons", "list": ["pistol"] }),
+            json!({ "op": "weapons", "list": list }),
+        ];
+        ops.extend(targets.iter().map(|(at, data)| json!({ "op": "place", "block": "tac-target", "at": at, "object": { "name": "Target", "script": "target", "data": data } })));
+        for op in ops {
+            for m in crate::doc::models_of(&op) {
+                library.need(std::path::Path::new("none"), &m).unwrap();
+            }
+            crate::doc::apply(&mut scene, &op, &library).unwrap();
+        }
+        assert!(!scene.scripts.iter().any(|s| s == "hero"), "the hero's own way to fight would answer the same button");
+        assert_eq!(scene.objects.iter().filter(|o| o.script.as_deref() == Some(SCRIPT)).count(), 1, "the ones before are replaced");
+        let p = crate::play::Play::new(&scene, std::rc::Rc::new(library), std::path::Path::new("no-scripts"));
+        for o in &scene.objects {
+            o.script.as_deref().inspect(|s| assert!(crate::ready::find(s).is_some(), "{s}"));
+        }
+        p
+    }
+    fn wait(p: &mut crate::play::Play, seconds: f32) {
+        for _ in 0..(seconds * 120.0) as usize {
+            p.update(1.0 / 120.0, Input::default());
+        }
+        assert_eq!(p.game().log.errors, 0, "{:?}", p.game().log.lines);
+    }
+    fn press(p: &mut crate::play::Play, name: &str, seconds: f32) {
+        p.game_mut().world.input.press(name, true);
+        wait(p, seconds);
+        p.game_mut().world.input.press(name, false);
+        wait(p, 0.02);
+    }
+    fn shown(p: &crate::play::Play, name: &str) -> Value {
+        p.game().world.menus.get(name).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_weapon_is_held_fired_and_loaded() {
+        let mut p = range(json!(["rifle", { "name": "marksman-rifle", "finish": 2 }, "knife"]), &[([0.0, 0.0, -9.0], json!({ "health": 60 })), ([6.0, 0.0, -9.0], json!({}))]);
+        wait(&mut p, 1.0);
+        assert_eq!(shown(&p, "rounds"), json!(30));
+        assert!(p.game().world.held.len() >= 3, "its parts are in the view");
+        press(&mut p, "mouse1", 0.5);
+        let left = shown(&p, "rounds").as_f64().unwrap();
+        assert!((24.0..28.0).contains(&left), "{left} left after half a second");
+        assert!(p.run("local n = 0 for _, o in find_all('Target') do if o.rotation.x ~= 0 then n += 1 end end return n").unwrap() == json!(1), "only the one in front falls");
+        press(&mut p, "r", 2.6);
+        assert_eq!(shown(&p, "rounds"), json!(30), "loaded again");
+        // Aiming looks closer, and the scope hides the weapon.
+        press(&mut p, "2", 0.6);
+        assert_eq!(shown(&p, "rounds"), json!(12));
+        p.game_mut().world.input.press("mouse2", true);
+        wait(&mut p, 0.5);
+        assert_eq!(shown(&p, "scope"), json!(true));
+        let near = p.run("return camera.fov").unwrap().as_f64().unwrap();
+        p.game_mut().world.input.press("mouse2", false);
+        wait(&mut p, 0.5);
+        assert!(p.run("return camera.fov").unwrap().as_f64().unwrap() > near * 2.0);
+        press(&mut p, "3", 0.6);
+        assert_eq!(shown(&p, "rounds"), json!(-1), "a knife needs none");
+        press(&mut p, "mouse1", 0.3);
+    }
+
+    #[test]
+    fn every_weapon_fires() {
+        for a in ALL.iter().filter(|a| a.group != "gadget") {
+            let mut p = range(json!([a.name]), &[([0.0, 0.0, -1.6], json!({ "health": 5 }))]);
+            wait(&mut p, 0.8);
+            press(&mut p, "mouse1", 0.6);
+            assert!(p.run("return find('Target').rotation.x").unwrap() != json!(0.0), "{} hits nothing", a.name);
+        }
+    }
+
+    #[test]
+    fn one_can_be_given_and_taken_away() {
+        let (mut scene, mut library) = (Scene::default(), Library::default());
+        let find = |n: &str| ALL.iter().find(|a| a.name == n).unwrap();
+        let mut turn = |scene: &mut Scene, op: Value| {
+            for m in models_of(&op) {
+                library.need(std::path::Path::new("none"), &m).unwrap();
+            }
+            change(scene, &op, &library).unwrap();
+        };
+        turn(&mut scene, json!({ "op": "weapons", "list": [{ "name": "rifle", "finish": 3, "damage": 50 }], "endless": true }));
+        let op = with(&scene, find("knife"), true);
+        turn(&mut scene, op);
+        assert_eq!(held(&scene), ["rifle", "knife"]);
+        let rifle = carried(&scene).next().unwrap();
+        assert!(rifle["damage"] == 50 && rifle["finish"] == 3, "{rifle}");
+        assert!(scene.objects.iter().any(|o| o.data.get("endless") == Some(&json!(true))));
+        for n in ["rifle", "knife"] {
+            let op = with(&scene, find(n), false);
+            turn(&mut scene, op);
+        }
+        assert!(scene.objects.is_empty(), "nothing stays behind");
+    }
+
+    #[test]
+    fn wrong_weapons_are_explained() {
+        let (mut scene, library) = (Scene::default(), Library::default());
+        for list in [json!(["banana"]), json!("rifle"), json!(vec!["rifle"; 10])] {
+            assert!(crate::doc::apply(&mut scene, &json!({ "op": "weapons", "list": list }), &library).is_err());
         }
     }
 }

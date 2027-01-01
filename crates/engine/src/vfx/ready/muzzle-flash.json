@@ -1,0 +1,12 @@
+{
+  "about": "The short fire at the end of a barrel: a hot tongue ahead, a star around it, and a wisp of smoke.",
+  "height": 0,
+  "seconds": 0.25,
+  "light": {"color": "#ffbf70", "strength": 14, "range": 6, "height": 0.1},
+  "layers": [
+    {"name": "Star", "look": "flare", "burst": 1, "rate": 0, "life": 0.05, "life_mix": 0, "size": 0.34, "size_mix": 0.2, "speed": 0, "colors": [{"at": 0, "color": "#ffdf9c"}], "fade": [[0, 1], [1, 0]], "glow": 7, "soft": 0},
+    {"name": "Tongue", "look": "flame", "facing": "flight", "burst": 3, "rate": 0, "life": 0.05, "life_mix": 0.3, "size": 0.14, "size_mix": 0.4, "speed": 3.2, "spread": 9, "stretch": 0.05, "colors": [{"at": 0, "color": "#fff0c4"}, {"at": 1, "color": "#ff9a3c"}], "fade": [[0, 1], [1, 0]], "glow": 6, "soft": 0},
+    {"name": "Sparks", "look": "spark", "facing": "flight", "burst": 7, "rate": 0, "life": 0.12, "life_mix": 0.6, "size": 0.014, "speed": 9, "speed_mix": 0.6, "spread": 24, "drag": 4, "stretch": 0.03, "turned": false, "colors": [{"at": 0, "color": "#fff2c8"}, {"at": 1, "color": "#ff8a30"}], "fade": [[0, 1], [1, 0]], "glow": 12, "soft": 0},
+    {"name": "Smoke", "look": "smoke", "burst": 2, "rate": 0, "start": 0.02, "life": 0.4, "size": 0.26, "speed": 0.9, "spread": 20, "drag": 4, "weight": -0.03, "grow": [[0, 0.3], [1, 1]], "spin": 50, "colors": [{"at": 0, "color": "#b9b4ae"}], "fade": [[0, 0], [0.2, 0.16], [1, 0]], "shine": 0, "lit": 1}
+  ]
+}
