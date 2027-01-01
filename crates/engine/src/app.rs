@@ -18,6 +18,7 @@ use railshot_front::home::{Desk, Home, Want};
 use railshot_front::{look as front, window as frame};
 use crate::runs::{self, Measuring, Run, Turn};
 use crate::scene::PlayerKind;
+use crate::ship::face::{Face, Press};
 use crate::script;
 use crate::tray;
 use base64::Engine as _;
@@ -76,6 +77,14 @@ pub enum Wake {
 }
 
 pub fn run(mut args: Args) -> Result<(), String> {
+    if args.player.is_some() {
+        // A game for players tells no one about itself, and nothing can steer it from outside.
+        let doc = Doc::open(&args.root, args.scene.as_deref())?;
+        let events = EventLoop::<Wake>::with_user_event().build().map_err(|e| e.to_string())?;
+        let mut app = App { proxy: events.create_proxy(), name: "game".into(), run: None, args, doc: Some(doc), link: None, engine: None, error: None };
+        events.run_app(&mut app).map_err(|e| e.to_string())?;
+        return app.error.map_or(Ok(()), Err);
+    }
     let _only = if args.program {
         // The one before may still be closing.
         let lock = (0..30).find_map(|_| railshot_front::pc::only_one().or_else(|| {
@@ -259,6 +268,8 @@ struct Engine {
     /// Pages without a scene are only painted when something on them changes, at this time.
     paint_at: Instant,
     proxy: EventLoopProxy<Wake>,
+    /// For players: there is only the game, and no way to the editor.
+    face: Option<Face>,
     /// The program with its home page, and not an engine for one project.
     program: bool,
     /// The window stays unseen until there is something in it.
@@ -302,7 +313,13 @@ impl Engine {
     fn new(el: &ActiveEventLoop, args: &Args, doc: Doc, name: String, run: Option<Run>, proxy: EventLoopProxy<Wake>) -> Result<Self, String> {
         let shape = frame::Shape { title: "Railshot", size: railshot_front::home::SIZE, flexible: true };
         let mut attributes = frame::attributes(el, &shape);
-        if !args.program {
+        let face = args.player.clone().map(Face::new).transpose()?;
+        if let Some(f) = &face {
+            attributes = attributes
+                .with_title(f.game.project.name.clone())
+                .with_decorations(true)
+                .with_fullscreen(args.fullscreen.then_some(Fullscreen::Borderless(None)));
+        } else if !args.program {
             attributes = attributes
                 .with_inner_size(PhysicalSize::new(args.size.0, args.size.1))
                 .with_visible(!args.background)
@@ -310,7 +327,10 @@ impl Engine {
                 .with_fullscreen((args.fullscreen && !args.background).then_some(Fullscreen::Borderless(None)));
         }
         let window = Arc::new(el.create_window(attributes).map_err(|e| e.to_string())?);
-        frame::dress(&window);
+        match &face {
+            Some(f) => f.dress(&window),
+            None => frame::dress(&window),
+        }
         let (ctx, egui) = interface_for(&window, &proxy);
         let now = Instant::now();
         let mut engine = Self {
@@ -336,7 +356,8 @@ impl Engine {
             paint_at: now,
             proxy,
             program: args.program,
-            shown: !args.program,
+            shown: !args.program && face.is_none(),
+            face,
             with_editor: false,
             options: args.render,
             ctx,
@@ -368,10 +389,13 @@ impl Engine {
             quit: false,
         };
         if !args.background {
-            if args.edit && args.bench.is_none() { engine.begin_card()? } else { engine.need_card()? }
+            if args.edit && args.bench.is_none() || args.player.is_some() { engine.begin_card()? } else { engine.need_card()? }
         }
         if let Some(seconds) = args.bench {
             engine.queue = Some(Queue { seconds, since: now, line: Measuring::default(), reply: None });
+        } else if args.player.is_some() {
+            engine.play_soon = true;
+            return Ok(engine);
         } else if !args.edit {
             engine.start_play();
         }
@@ -614,7 +638,7 @@ impl Engine {
     fn tell(&self, name: String, down: bool) {
         let Some(p) = &self.play else { return };
         let input = &mut p.game_mut().world.input;
-        if down {
+        if down && !self.face.as_ref().is_some_and(|f| f.menu) {
             if input.down.insert(name.clone()) {
                 input.pressed.insert(name);
             }
@@ -635,6 +659,9 @@ impl Engine {
 
     /// Whether the mouse is on the buttons that `bar` shows over a running game.
     fn over_bar(&self) -> bool {
+        if let Some(f) = &self.face {
+            return f.menu;
+        }
         let (size, scale) = (self.window.inner_size(), self.window.scale_factor() as f32);
         let (x, y) = ((self.pointer.x - 0.5) * size.width as f32 / scale, self.pointer.y * size.height as f32 / scale);
         self.play.is_some() && self.bench.is_none() && !self.captured && !self.hidden && x.abs() < 226.0 && (12.0..68.0).contains(&y)
@@ -669,6 +696,10 @@ impl Engine {
                     }
                     self.editor.flying = false;
                     self.capture(false);
+                    // Whoever goes to another window wants the game to wait.
+                    if self.face.is_some() && self.play.is_some() {
+                        self.player_menu(true);
+                    }
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
@@ -707,6 +738,8 @@ impl Engine {
                     return;
                 }
                 match key {
+                    KeyCode::Escape if self.face.is_some() && self.play.is_some() => self.player_menu(!self.face.as_ref().is_some_and(|f| f.menu)),
+                    KeyCode::F1 | KeyCode::F2 if self.face.is_some() => {}
                     KeyCode::F1 if self.bench.is_none() => {
                         if self.play.is_some() {
                             self.stop_play();
@@ -732,10 +765,27 @@ impl Engine {
         }
     }
 
+    /// Open or close the small menu that players have in an exported game.
+    fn player_menu(&mut self, open: bool) {
+        let Some(f) = &mut self.face else { return };
+        f.menu = open;
+        if open {
+            self.keys.clear();
+            if let Some(p) = &self.play {
+                p.game_mut().world.input.down.clear();
+            }
+        }
+        self.capture(!open && self.takes_mouse());
+        self.last_hud = None;
+    }
+
     /// A person closes the window. Changes that aren't saved are asked about first.
     fn close(&mut self, el: &ActiveEventLoop) {
         if self.background {
             return drop(self.set_hidden(true));
+        }
+        if self.face.is_some() {
+            return el.exit();
         }
         if self.play.is_none() && self.bench.is_none() && self.editor.ask_first(&mut self.doc, Next::Close) {
             self.paint_at = Instant::now();
@@ -778,7 +828,7 @@ impl Engine {
     }
     /// Nothing moves by itself, so the window is only painted when something happens.
     fn calm(&self) -> bool {
-        !self.hidden && self.play.is_none() && self.bench.is_none() && self.queue.is_none() && self.making.is_none() && self.editor.calm()
+        !self.hidden && self.play.is_none() && self.bench.is_none() && self.queue.is_none() && self.making.is_none() && self.face.is_none() && self.editor.calm()
     }
     fn wait_until(&self) -> Option<Instant> {
         if self.calm() {
@@ -851,7 +901,9 @@ impl Engine {
             w.input.jump = false;
             w.left -= dt;
         }
-        if self.play.is_some() {
+        if self.face.as_ref().is_some_and(|f| f.menu) {
+            // The game waits for its player.
+        } else if self.play.is_some() {
             self.advance(now, dt, if self.bench.is_some() { Input::default() } else { input })?;
         } else {
             self.capture(self.editor.flying);
@@ -1055,7 +1107,7 @@ impl Engine {
                 let scene = stage.map_or(&self.doc.scene, |s| &s.scene);
                 renderer.set_environment(&scene.environment, doc::room(scene), scene.spawn.into());
             }
-            if !self.program {
+            if !self.program && self.face.is_none() {
                 let star = if self.doc.unsaved() { "*" } else { "" };
                 self.window.set_title(&format!("{}{star}", self.doc.scene.name));
             }
@@ -1102,7 +1154,8 @@ impl Engine {
         let playing = self.play.is_some() || self.bench.is_some();
         // While playing, the counter is redrawn a few times a second. The picture of it is kept in between.
         // With the mouse free there are buttons at the top, which have to follow it.
-        let every = if playing && !self.captured && self.pointer.y < 0.12 { Duration::from_millis(16) } else { HUD_EVERY };
+        let menu = self.face.as_ref().is_some_and(|f| f.menu);
+        let every = if menu || playing && self.face.is_none() && !self.captured && self.pointer.y < 0.12 { Duration::from_millis(16) } else { HUD_EVERY };
         if playing && self.last_hud.is_some_and(|t| now - t < every) {
             return Ok(());
         }
@@ -1125,17 +1178,24 @@ impl Engine {
         let size = self.window.inner_size();
         let points = egui::vec2(size.width as f32, size.height as f32) / native;
         ctx.set_zoom_factor(if playing { 1.0 } else { railshot_front::home::zoom(points) });
+        let mut pressed = None;
         let out = if let Some(p) = &self.play {
             let game = p.game();
             let hint = !self.captured || self.playing_since.elapsed() < Duration::from_secs(8);
+            let mut face = self.face.as_mut();
+            let counter = face.as_ref().is_none_or(|f| f.game.project.show_fps);
             let (stats, bench, captured, near) = (self.stats, self.bench.is_some(), self.captured, self.pointer.y < 0.12);
             ctx.run_ui(raw, |ui| {
                 asks = frame::Asks::default();
-                hud(ui, &stats, hint && !bench, captured, &game);
-                if !captured && !bench && near {
+                hud(ui, counter.then_some(&stats), hint && !bench && face.is_none(), captured, &game);
+                if let Some(f) = &mut face {
+                    pressed = if f.menu { f.show(ui) } else { None };
+                } else if !captured && !bench && near {
                     actions = bar(ui, &mut asks);
                 }
             })
+        } else if let Some(f) = &mut self.face {
+            ctx.run_ui(raw, |ui| f.starting(ui))
         } else {
             let r = self.renderer.as_ref();
             let facts = Facts {
@@ -1190,6 +1250,23 @@ impl Engine {
             if asks.close {
                 self.close(el);
             }
+        }
+        match pressed {
+            Some(Press::Resume) => self.player_menu(false),
+            Some(Press::Restart) => {
+                // From the very beginning, whichever scene the player has reached.
+                if let Some(f) = &self.face {
+                    self.doc.load(&f.game.project.start.clone())?;
+                }
+                self.start_play();
+                self.player_menu(false);
+            }
+            Some(Press::Full) => {
+                let full = self.window.fullscreen().is_none().then_some(Fullscreen::Borderless(None));
+                self.window.set_fullscreen(full);
+            }
+            Some(Press::Quit) => el.exit(),
+            None => {}
         }
         for a in actions {
             self.act(a, now, el)?;
@@ -2038,7 +2115,7 @@ fn bar(ui: &mut egui::Ui, asks: &mut frame::Asks) -> Vec<Action> {
     actions
 }
 
-fn hud(ui: &mut egui::Ui, s: &Stats, hint: bool, captured: bool, game: &Game) {
+fn hud(ui: &mut egui::Ui, s: Option<&Stats>, hint: bool, captured: bool, game: &Game) {
     let paint = ui.ctx().layer_painter(egui::LayerId::background());
     let screen = ui.ctx().content_rect();
     let shade = Color32::from_black_alpha(170);
@@ -2047,10 +2124,12 @@ fn hud(ui: &mut egui::Ui, s: &Stats, hint: bool, captured: bool, game: &Game) {
         paint.text(at + egui::vec2(1.0, 1.0), align, &text, font.clone(), shade);
         paint.text(at, align, text, font, color)
     };
-    let big = text(pos2(20.0, 14.0), Align2::LEFT_TOP, format!("{:.0}", s.fps_average), 30.0, front::DARK.ink);
-    text(big.right_bottom() + egui::vec2(6.0, -5.0), Align2::LEFT_BOTTOM, "FPS".into(), 13.0, front::DARK.muted);
-    let low = format!("1% low {:.0}   ·   {:.2} ms", s.fps_1_percent_low, s.frame_ms_median);
-    text(pos2(20.0, big.max.y), Align2::LEFT_TOP, low, 13.0, front::DARK.muted);
+    if let Some(s) = s {
+        let big = text(pos2(20.0, 14.0), Align2::LEFT_TOP, format!("{:.0}", s.fps_average), 30.0, front::DARK.ink);
+        text(big.right_bottom() + egui::vec2(6.0, -5.0), Align2::LEFT_BOTTOM, "FPS".into(), 13.0, front::DARK.muted);
+        let low = format!("1% low {:.0}   ·   {:.2} ms", s.fps_1_percent_low, s.frame_ms_median);
+        text(pos2(20.0, big.max.y), Align2::LEFT_TOP, low, 13.0, front::DARK.muted);
+    }
     for t in game.world.texts.values() {
         let at = screen.min + screen.size() * egui::vec2(t.x, t.y);
         let [r, g, b] = t.color;
