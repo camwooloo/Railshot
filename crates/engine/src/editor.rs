@@ -2,6 +2,7 @@
 
 mod blocks;
 mod characters;
+mod fight;
 mod looks;
 mod pictures;
 mod scene;
@@ -693,6 +694,40 @@ mod tests {
     }
 
     #[test]
+    fn an_enemy_gets_its_way_to_walk_with_the_mouse() {
+        let mut d = Bench::new("enemy");
+        d.editor.eye = Vec3::new(0.0, 6.0, 7.0);
+        d.editor.look_at(Vec3::ZERO);
+        d.doc.edit(|s, _| {
+            s.objects.clear();
+            s.scripts.clear();
+            Ok(s.add(Object { name: "Ground".into(), position: [0.0, -0.5, 0.0], size: [40.0, 1.0, 40.0], locked: true, ..Default::default() }))
+        })
+        .unwrap();
+        d.editor.add_enemy(&mut d.doc, &crate::foes::KINDS[1], Some(Vec3::ZERO)).unwrap();
+        d.doc.commit();
+        let id = d.doc.selected.unwrap();
+        let stops = |d: &Bench| crate::foes::patrol(d.doc.scene.get(id).unwrap());
+        assert_eq!((d.doc.scene.scripts.len(), d.doc.scene.get(id).unwrap().script.as_deref()), (2, Some("enemy")));
+        d.frame(vec![]);
+        d.editor.scene.route = Some(id);
+        let goals = [Vec3::new(-2.0, 0.0, 1.5), Vec3::new(2.0, 0.0, 1.5)];
+        for g in goals {
+            let at = d.lens().point(g).unwrap();
+            d.mouse(at, at);
+        }
+        assert!(stops(&d).len() == 2 && stops(&d).iter().zip(goals).all(|(a, b)| a.distance(b) < 0.05), "{:?}", stops(&d));
+        // Another place for the second one, then no more of them.
+        let (from, to) = (d.lens().point(goals[1]).unwrap(), d.lens().point(Vec3::new(3.0, 0.0, 0.5)).unwrap());
+        d.mouse(from, to);
+        assert!(stops(&d)[1].distance(Vec3::new(3.0, 0.0, 0.5)) < 0.15, "{:?}", stops(&d));
+        d.key(egui::Key::Escape, egui::Modifiers::NONE);
+        assert_eq!((d.editor.scene.route, d.doc.selected), (None, Some(id)));
+        d.key(egui::Key::Z, egui::Modifiers::COMMAND);
+        assert!(stops(&d)[1].distance(goals[1]) < 0.05, "one undo takes back one pull");
+    }
+
+    #[test]
     fn screen_and_room_agree() {
         let l = lens();
         let centre = l.point(Vec3::new(0.0, 1.0, 0.0)).unwrap();
@@ -793,6 +828,7 @@ mod tests {
         for height in [900.0, 2600.0] {
             let mut d = Bench::new(&format!("buttons-{height}"));
             d.size.y = height;
+            d.editor.add_enemy(&mut d.doc, &crate::foes::KINDS[0], Some(Vec3::new(1.5, 0.0, 0.0))).unwrap();
             for (desk, pull) in Desk::ALL.into_iter().flat_map(|d| [(d, 0.0), (d, 24.0)]) {
                 let mut pressed = std::collections::HashSet::new();
                 for round in 0..600 {

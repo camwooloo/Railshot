@@ -149,7 +149,7 @@ mod tests {
     fn crowd() {
         let walls: Vec<_> = (0..20).map(|i| ([(i % 5) as f32 * 12.0 - 24.0, 1.5, (i / 5) as f32 * 12.0 - 30.0], [7.0, 3.0, 0.4])).collect();
         for n in [0, 10, 50, 100] {
-            let people: Vec<_> = (0..n).map(|i| ([(i % 10) as f32 * 3.0 - 14.0, 0.0, -(i / 10) as f32 * 3.0 - 6.0], 0.0, json!({"kind": ["fighter", "caster", "scout", "brute"][i % 4]}))).collect();
+            let people: Vec<_> = (0..n).map(|i| ([(i % 10) as f32 * 3.0 - 14.0, 0.0, -(i / 10) as f32 * 3.0 - 6.0], 0.0, { let kind = ["fighter", "caster", "scout", "brute"][i as usize % 4]; json!({ "kind": kind }) })).collect();
             let mut p = field(&walls, &people, true);
             p.run("player.data.safe_until = 999").unwrap();
             go(&mut p, 3.0, Input::default());

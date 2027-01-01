@@ -342,10 +342,15 @@ pub fn file(models: &Path, full: &str) -> Result<PathBuf, String> {
     let name = plain_name(full.strip_prefix(PREFIX).ok_or("not a character")?)?;
     Ok(models.parent().unwrap_or(models).join("characters").join(format!("{name}.json")))
 }
-pub fn load(models: &Path, full: &str) -> Result<Model, String> {
+/// The settings of a character as they are written down: in the project, or in the engine for the enemies that come with it.
+pub fn text(models: &Path, full: &str) -> Result<String, String> {
     let path = file(models, full)?;
-    let text = std::fs::read_to_string(&path).map_err(|_| format!("there is no {} in the project. Make it with make_character", path.file_name().unwrap_or_default().display()))?;
-    Character::read(&text)?.make()
+    std::fs::read_to_string(&path)
+        .or_else(|_| crate::foes::look(full).map(String::from).ok_or(()))
+        .map_err(|_| format!("there is no {} in the project. Make it with make_character", path.file_name().unwrap_or_default().display()))
+}
+pub fn load(models: &Path, full: &str) -> Result<Model, String> {
+    Character::read(&text(models, full)?)?.make()
 }
 
 #[cfg(test)]

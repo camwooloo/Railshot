@@ -11,6 +11,7 @@ mod drawing;
 mod drawn;
 mod editor;
 mod figures;
+mod foes;
 mod hidden;
 mod import;
 mod kit;
