@@ -415,6 +415,13 @@ impl Buttons {
         (self.sticks, self.triggers, self.runs_on, self.jump) = (Default::default(), Default::default(), false, false);
         self.moves.set(None);
     }
+    /// Everything that is held, and what was pressed since the last step, by the names of keys and buttons.
+    pub fn held(&self) -> impl Iterator<Item = &String> {
+        self.down.iter()
+    }
+    pub fn fresh(&self) -> impl Iterator<Item = &String> {
+        self.pressed.iter()
+    }
     pub fn end_step(&mut self) {
         self.pressed.clear();
     }

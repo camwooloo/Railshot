@@ -265,6 +265,10 @@ pub struct Scripts {
     instances: Vec<Instance>,
     files: HashMap<String, Option<SystemTime>>,
     deadline: Rc<Cell<Option<Instant>>>,
+    /// Set for a game for Roblox. Then nothing else here runs.
+    roblox: Option<crate::roblox::run::Hooks>,
+    /// The files of its scripts.
+    watched: Vec<(PathBuf, Option<SystemTime>)>,
 }
 
 type Shares = Rc<RefCell<Game>>;
@@ -819,13 +823,44 @@ impl Scripts {
         let shared: Rc<Shared> = Rc::default();
         match prepare(game, &shared, &deadline) {
             Ok(lua) => {
-                Some(Self { lua, game: game.clone(), shared, folder: PathBuf::new(), instances: vec![], files: HashMap::new(), deadline })
+                Some(Self { lua, game: game.clone(), shared, folder: PathBuf::new(), instances: vec![], files: HashMap::new(), deadline, roblox: None, watched: vec![] })
             }
             Err(e) => {
                 game.borrow_mut().log.add(0.0, format!("scripts could not start: {}", short(&e)));
                 None
             }
         }
+    }
+
+    /// The stand-in for Roblox with a place in it.
+    pub fn roblox(game: &Shares, folder: &Path, stage: crate::roblox::run::Stage) -> Option<Self> {
+        let mut s = Self::empty(game)?;
+        let root = folder.parent().unwrap_or(folder);
+        s.folder = folder.into();
+        let when = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+        s.watched = stage.report.scripts.iter().filter_map(|n| crate::roblox::file(root, n).ok()).map(|p| { let t = when(&p); (p, t) }).collect();
+        let started = s.guard(0, || crate::roblox::run::begin(&s.lua, game, &s.deadline, stage.dom));
+        match started {
+            Ok(h) => s.roblox = Some(h),
+            Err(e) => s.problem(None, short(&e)),
+        }
+        Some(s)
+    }
+    pub fn finish(&mut self) {
+        if let Some(h) = &self.roblox
+            && let Err(e) = self.guard(0, || h.finish())
+        {
+            self.problem(None, short(&e));
+        }
+    }
+    /// What can be pressed in a game for Roblox, or pressing one of them.
+    pub fn press_roblox(&mut self, name: Option<&str>) -> Result<serde_json::Value, String> {
+        let h = self.roblox.as_ref().ok_or("this is not a game for Roblox")?;
+        let out = match name {
+            Some(n) => self.guard(0, || h.press(n)).map(Into::into),
+            None => self.guard(0, || h.pressable(&self.lua)),
+        };
+        out.map_err(|e| short(&e))
     }
 
     fn problem(&self, i: Option<usize>, text: String) {
@@ -976,6 +1011,13 @@ impl Scripts {
     }
 
     pub fn step(&mut self, dt: f32) {
+        if let Some(h) = &self.roblox {
+            if let Err(e) = self.guard(0, || h.step(&self.game, dt)) {
+                self.problem(None, short(&e));
+            }
+            self.game.borrow_mut().world.bury();
+            return;
+        }
         self.menus();
         if !self.game.borrow().world.discord.news.is_empty() {
             self.discord();
@@ -1100,6 +1142,9 @@ impl Scripts {
 
     /// Run a piece of code in the running game, for testing.
     pub fn run(&mut self, code: &str) -> Result<serde_json::Value, String> {
+        if let Some(h) = &self.roblox {
+            return self.guard(0, || h.run(&self.lua, code)).map_err(|e| short(&e));
+        }
         let env = self.environment(None).map_err(|e| short(&e))?;
         let i = self.instances.len();
         self.instances.push(Instance {
@@ -1125,6 +1170,9 @@ impl Scripts {
 
     /// Whether a file has changed since it was read.
     pub fn outdated(&self) -> bool {
+        if self.watched.iter().any(|(p, t)| std::fs::metadata(p).and_then(|m| m.modified()).ok() != *t) {
+            return true;
+        }
         self.files.iter().any(|(name, seen)| {
             path(&self.folder, name).ok().and_then(|p| std::fs::metadata(p).ok()).and_then(|m| m.modified().ok()) != *seen
         })

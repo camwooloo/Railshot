@@ -55,6 +55,10 @@ impl Play {
 
     /// Scripts are read from `folder`. Problems in them go to the log, and the rest of the game still runs.
     pub fn after(before: Before, scene: &Scene, library: Rc<Library>, folder: &Path) -> Self {
+        // A Roblox game becomes the place that it would be there, and a stand-in for Roblox runs that.
+        let stage = scene.roblox.is_some().then(|| crate::roblox::run::stage(scene, &library, folder.parent().unwrap_or(folder)));
+        let bare = stage.as_ref().and_then(|s| s.as_ref().ok()).map(|s| s.scene.clone());
+        let scene = bare.as_ref().unwrap_or(scene);
         let mut world = World::new(scene, library);
         world.input = crate::controls::Buttons::new(before.store.clone());
         (world.discord, world.store, world.session) = (before.discord, before.store, before.session);
@@ -83,7 +87,16 @@ impl Play {
             log.add(0.0, format!("error: {w}"));
         }
         let game = Rc::new(RefCell::new(Game { world, player, camera: None, cutscene, black: 0.0, log }));
-        let scripts = Scripts::new(&game, folder);
+        let scripts = match stage {
+            Some(Ok(stage)) => Scripts::roblox(&game, folder, stage),
+            Some(Err(e)) => {
+                let log = &mut game.borrow_mut().log;
+                log.errors += 1;
+                log.add(0.0, format!("error: {e}"));
+                None
+            }
+            None => Scripts::new(&game, folder),
+        };
         Self { game, scripts, spare: 0.0, was_moving: false }
     }
 
@@ -319,6 +332,16 @@ impl Play {
         self.scripts.as_mut().ok_or("scripts could not start")?.run(code)
     }
 
+    /// The game is over. Only games for Roblox want to know.
+    pub fn finish(&mut self) {
+        if let Some(s) = &mut self.scripts {
+            s.finish();
+        }
+    }
+    pub fn scripts_mut(&mut self) -> Option<&mut Scripts> {
+        self.scripts.as_mut()
+    }
+
     pub fn look(&mut self, right: f32, down: f32) {
         let g = &mut *self.game.borrow_mut();
         if !g.cutscene.as_ref().is_some_and(|c| c.cut.films()) {
@@ -352,7 +375,11 @@ impl Play {
         }
     }
 
-    fn step(&mut self, input: Input) {
+    fn step(&mut self, mut input: Input) {
+        if self.game.borrow().world.roblox.is_some() {
+            // Jumps of Roblox are always whole ones.
+            input.let_go = false;
+        }
         {
             let g = &mut *self.game.borrow_mut();
             if g.world.moving {
@@ -471,7 +498,7 @@ impl Play {
             }
         } else if seen {
             let s = &g.player.settings;
-            parts = person(at, rot, s.height, s.outfit, g.player.pose(t), &g.world.library).unwrap_or_else(|| figure(at, rot, s.height, g.player.radius()));
+            parts = if g.world.roblox.is_some() { Some(blocky(at, rot, s.height, g.player.pose(t))) } else { person(at, rot, s.height, s.outfit, g.player.pose(t), &g.world.library) }.unwrap_or_else(|| figure(at, rot, s.height, g.player.radius()));
         }
         parts.extend(g.world.sparks.iter().map(|s| Object {
             id: u32::MAX,
@@ -617,6 +644,43 @@ fn person(middle: Vec3, rot: Quat, height: f32, outfit: u32, p: Pose, library: &
         put(3, shoulder + upper * Vec3::NEG_Y * UPPER_ARM, upper * turn(-elbow))?;
     }
     Some(all)
+}
+
+/// Who tries a Roblox game out: a simple figure of blocks. On Roblox everybody has an avatar of their own.
+fn blocky(middle: Vec3, rot: Quat, height: f32, p: Pose) -> Vec<Object> {
+    // In studs above the feet, for a body that is five studs high.
+    let k = height / 5.0;
+    let foot = middle - Vec3::Y * (height * 0.5);
+    let go = p.swing.min(1.0) * (1.0 - p.air);
+    let swing = go * 0.8 * p.cycle.sin();
+    let mut all = Vec::with_capacity(8);
+    let mut put = |shape, joint: Vec3, turned: Quat, from_joint: Vec3, size: [f32; 3], tint: u32| {
+        let r = rot * turned;
+        let (y, x, z) = r.to_euler(glam::EulerRot::YXZ);
+        all.push(Object {
+            id: u32::MAX,
+            shape,
+            material: Material::Polymer,
+            tint: Some(Rgb::hex(tint)),
+            position: (foot + rot * (joint * k) + r * (from_joint * k)).to_array(),
+            rotation: [x, y, z].map(f32::to_degrees),
+            size: size.map(|s| s * k),
+            ..Default::default()
+        });
+    };
+    let turn = Quat::from_rotation_x;
+    let (skin, shirt, trousers, ink) = (0xe5a06c, 0xff6a2b, 0x2f3b52, 0x20242c);
+    let head = Quat::from_rotation_y(p.head);
+    let neck = Vec3::Y * 4.0;
+    put(Shape::Box, Vec3::Y * 3.0, Quat::IDENTITY, Vec3::ZERO, [1.96, 2.0, 0.98], shirt);
+    put(Shape::Cylinder, neck, head, Vec3::Y * 0.56, [1.2, 1.1, 1.2], skin);
+    for side in [-1.0f32, 1.0] {
+        put(Shape::Box, neck, head, Vec3::new(side * 0.22, 0.66, -0.57), [0.13, 0.22, 0.08], ink);
+        // Arms swing against the legs, and go up in the air.
+        put(Shape::Box, Vec3::new(side * 1.5, 3.9, 0.0), turn(-side * swing + p.air * 2.6), Vec3::Y * -0.95, [0.98, 1.96, 0.98], skin);
+        put(Shape::Box, Vec3::new(side * 0.5, 2.0, 0.0), turn(side * swing), Vec3::Y * -1.0, [0.96, 1.98, 0.96], trousers);
+    }
+    all
 }
 
 /// A plain figure for players without a model: a rounded body with something that shows the front.

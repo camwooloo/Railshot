@@ -127,7 +127,7 @@ pub fn hewn_stone(name: &str, dark: u32, light: u32, warm: u32, overgrown: f32) 
     })
 }
 fn weathered() -> Surface {
-    hewn_stone("weathered", 0x6c6562, 0xbab0ab, 0xaa9488, 0.55)
+    hewn_stone("weathered", 0x625e60, 0xaca6a6, 0x9a8a82, 0.45)
 }
 /// Smooth paving, worn by feet: broad soft changes of tone, a few long hairline cracks, pale scuffs and small chips.
 fn paving() -> Surface {

@@ -535,6 +535,9 @@ pub struct Scene {
     pub objects: Vec<Object>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cutscenes: Vec<crate::cutscene::Cutscene>,
+    /// Set when the scene is a Roblox game: its Roblox scripts and the settings that only count there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub roblox: Option<Box<crate::roblox::Place>>,
 }
 
 impl Default for Scene {
@@ -553,6 +556,7 @@ impl Default for Scene {
             load_distance: 0.0,
             objects: vec![],
             cutscenes: vec![],
+            roblox: None,
         }
     }
 }
@@ -619,6 +623,9 @@ impl Scene {
             return Err("the load distance must be 0 for everything at once, or from 40 to 10000 m".into());
         }
         self.menus.check()?;
+        if let Some(r) = &self.roblox {
+            r.check()?;
+        }
         if !self.spawn.iter().chain(&[self.spawn_yaw])
             .all(|v| v.is_finite() && v.abs() <= LIMIT)
         {
@@ -657,6 +664,9 @@ impl Scene {
 }
 
 pub fn check_object(o: &Object) -> Result<(), String> {
+    if o.data.contains_key("roblox") {
+        crate::roblox::write::check_data(o)?;
+    }
     let ok = |v: &f32| v.is_finite() && v.abs() <= LIMIT;
     if !o.position.iter().chain(&o.rotation).chain(&[o.glow]).all(ok) {
         return Err(format!("'{}' has a number that is out of range", o.name));

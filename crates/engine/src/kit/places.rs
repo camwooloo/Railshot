@@ -766,10 +766,19 @@ fn dome(m: &mut Maker) {
 fn five_star(r: f32, inner: f32, z: f32, m: &mut Maker) {
     // Two raised faces that meet at the edge.
     let p = |i: usize| { let a = i as f32 / 10.0 * TAU; let k = if i % 2 == 0 { r } else { inner }; vec3(a.sin() * k, a.cos() * k, 0.0) };
-    for i in 0..10 {
-        m.face(&[p(i + 1), p(i), vec3(0.0, 0.0, z)]);
-        m.face(&[p(i), p(i + 1), vec3(0.0, 0.0, -z)]);
+    // As solids it is a disc with five points, and only the disc where it is small.
+    let small = r < 0.2;
+    let wide = if small { r * 1.2 } else { inner * 1.9 };
+    m.note(super::solids::Form::Cylinder, Vec3::ZERO, Quat::from_rotation_x(PI * 0.5), vec3(wide, z * 1.7, wide));
+    for i in (0..10).step_by(2).filter(|_| !small) {
+        m.note_flat(&[p(i + 9), p(i), p(i + 1)], z * 1.2, 0.5);
     }
+    m.one(|m| {
+        for i in 0..10 {
+            m.face(&[p(i + 1), p(i), vec3(0.0, 0.0, z)]);
+            m.face(&[p(i), p(i + 1), vec3(0.0, 0.0, -z)]);
+        }
+    });
 }
 
 fn coin(m: &mut Maker) {
@@ -783,6 +792,14 @@ fn coin(m: &mut Maker) {
 
 fn gem(m: &mut Maker) {
     let c = m.choose(&[0x2ad8ff, 0xff3a6a, 0x4aff7a, 0xffc02a, 0xb45cff]);
+    m.paint(Glowing, c);
+    let tip = Quat::from_rotation_arc(Vec3::ONE.normalize(), Vec3::Y);
+    for turn in [0.0, PI / 3.0] {
+        m.note(super::solids::Form::Box, Vec3::Y * 0.25, Quat::from_rotation_y(turn) * tip, Vec3::splat(0.29));
+    }
+    m.one(|m| gem_faces(m, c));
+}
+fn gem_faces(m: &mut Maker, c: u32) {
     let k = |r: f32, a: f32, y: f32| polar(r, a) + Vec3::Y * y;
     let half = TAU / 16.0;
     for (_, a) in ring(8) {
@@ -800,6 +817,13 @@ fn gem(m: &mut Maker) {
 
 fn heart(m: &mut Maker) {
     m.paint(Ceramic, 0xf02a4a);
+    for x in [-0.115, 0.115] {
+        m.note(super::solids::Form::Ball, vec3(x, 0.365, 0.0), Quat::IDENTITY, vec3(0.27, 0.27, 0.22));
+    }
+    m.note(super::solids::Form::Box, vec3(0.0, 0.27, 0.0), Quat::from_rotation_z(PI * 0.25), vec3(0.3, 0.3, 0.19));
+    m.one(heart_faces);
+}
+fn heart_faces(m: &mut Maker) {
     // Rows of rings around a heart outline.
     let (n, rows) = (28, 7);
     let p = |i: usize, j: usize| {

@@ -45,6 +45,7 @@ How a scene looks is a graphics style: turn the person's words into one with lis
 Every graphics option that high-end games have (PBR materials, SSAO, SSGI, motion blur, lens flares, shadow quality and so on) is in list_graphics_options, and set_graphics_options changes them or applies a preset. Each costs nothing while it is off, so only turn on what shows.
 Realistic materials (PBR) are on by default. When the person wants none, pass realistic_materials: false to start_game, or set real_materials to false.
 To turn the project into a program of its own, set its name and icon with game_settings, then use export_game. When the person wants to play or see a game themselves, use open_game.
+For a game on Roblox, begin with roblox_guide and start_roblox_game: the map is built here like any other, the scripts are Roblox's own, play tries it out, and export_roblox makes the place. publish_roblox only when the person asks for it.
 Look at the result with take_screenshot. Changes stay in memory until save_scene.
 Engines run without a window and stay out of the person's way. One icon in the system tray shows them what all of them are doing.
 While the person needs the PC, tests go slower and fewer start. That is meant to be so.
@@ -174,6 +175,7 @@ fn tools() -> Vec<Tool> {
                         "layers": { "type": "array", "items": { "type": "object" }, "description": "For land settings: up to five, each {name, material, tint}. The third shows by itself on steep ground" },
                         "steep": { "type": "number", "description": "For land settings: from how many degrees bare rock shows. 90 for never" },
                         "heights": { "type": "array", "items": { "type": "array", "items": { "type": "number" } }, "description": "For land grid: rows of metres, from -Z to +Z, each from -X to +X. Smoothed in between" },
+                        "roblox": { "description": "For scene: true makes it a game for Roblox, null ends that, and a set of fields changes its settings: scripts, walk_speed, jump_height, gravity, health, respawn, camera_far, lowest. See roblox_guide" },
                         "load_distance": { "type": "number", "description": "For scene: things further away than this many metres sleep until the player comes near: not drawn, not solid, no scripts. For open worlds, 200 to 500. 0 keeps everything awake" },
                         "id": { "type": "integer", "description": "For update and delete, and for enemy to make one of somebody who is there" },
                         "object": { "type": "object", "description": "For add and update: the fields to set. For place, row, scatter and enemy: fields on top, such as script, data or solid" },
@@ -309,6 +311,28 @@ fn tools() -> Vec<Tool> {
         tool("open_studio", "Open the studio in the editor with a piece, for the person who looks at the window next. They can play and change it there.".into(),
             json!({ "name": text("The piece. The one that is open if left out"), "track": text("Choose this track"),
                 "show": { "type": "string", "enum": ["instrument", "effects", "mixer", "piece"] }, "close": flag("Close the studio instead") }), &[], false),
+        tool("roblox_guide", "How to make a game for Roblox with this engine: measures in studs, tags and attributes, which script runs where, what the try-out can't do, and all ready-made scripts. Read it before anything else for Roblox.".into(), json!({}), &[], true),
+        tool("start_roblox_game", "Make a new scene for Roblox from a starter game that already plays. It is not saved until save_scene. Refused while there are unsaved changes.".into(),
+            json!({
+                "game": { "type": "string", "enum": ["roblox-obby", "roblox-falling-tiles", "roblox-tycoon", "roblox-coin-park", "roblox-blank"], "description": "An obstacle course, rounds on falling tiles, a tycoon with plots, a park with coins and a key, or only a baseplate" },
+                "style": text("A name from list_graphics_styles, which becomes Roblox's light and sky. The starter's own if left out"),
+                "name": text("Name of the scene file: letters, digits, _ and -"), "title": text("Title of the game"),
+                "discard_changes": flag("Go on even so. Only when the person agrees"),
+            }), &["game"], false),
+        tool("get_roblox_game", "The open scene as a game for Roblox: its settings, its scripts, those that could be added, and whether the person has put in what publishing needs.".into(), json!({}), &[], true),
+        tool("write_roblox_script", "Save a Roblox script in the folder roblox and take it into the open game. It is checked first: nothing is saved if its grammar is wrong, and the answer names classes that Roblox doesn't have and what can't work on that side. A game that is playing starts its scripts again.".into(),
+            json!({ "name": text("With its side: NAME.server, NAME.client or NAME.module"), "source": text("The whole script, in Roblox's Luau"), "use": flag("false only saves it") }), &["name", "source"], false),
+        tool("read_roblox_script", "Read a Roblox script, one of the project's or a ready-made one.".into(), json!({ "name": text("Such as coins.server") }), &["name"], true),
+        tool("use_roblox_scripts", "Take scripts into the open Roblox game, or out of it. Their files stay.".into(),
+            json!({ "add": { "type": "array", "items": { "type": "string" }, "description": "Names of ready-made ones or the project's own" }, "remove": { "type": "array", "items": { "type": "string" } } }), &[], false),
+        tool("press_roblox", "Press something in the Roblox game that is playing, as the player does: a button on the screen, a ProximityPrompt, a ClickDetector or a tool. Without what it lists everything that can be pressed now.".into(),
+            json!({ "what": text("Its words or its name") }), &[], false),
+        tool("export_roblox", "Write the open game as a Roblox place, exports/NAME.rbxl, which Roblox Studio opens. The answer tells what could not come along.".into(),
+            json!({ "name": text("Of the file. The scene's if left out"), "as_text": flag("true makes an .rbxlx that can be read and compared") }), &[], false),
+        tool("import_roblox", "Bring a Roblox place or model (.rbxl, .rbxlx, .rbxm, .rbxmx) into a new scene with its parts, tags, settings and scripts.".into(),
+            json!({ "path": text("The whole path of the file"), "name": text("Name of the new scene"), "discard_changes": flag("Go on even so. Only when the person agrees") }), &["path"], false),
+        tool("publish_roblox", "Send the open game to Roblox. Only when the person has asked for it in their own words. It needs a key and the number of the place, which only the person can put in, on the page Roblox of the program.".into(),
+            json!({ "for_players": flag("true puts it in front of players at once. Otherwise it is only saved as a new version, which the person publishes themselves") }), &[], false),
         tool("menu_guide", "How to make menus and on-screen displays: title screens, pause and settings menus, health bars, inventories, shops and dialogues, with nine themes that fit the graphics styles. Read it before the first one.".into(), json!({}), &[], true),
         tool("list_menus", "All menus and displays that the game can show: the project's own and the ready-made ones, with the themes, pictures and fonts, and what the open scene shows.".into(), json!({}), &[], true),
         tool("read_menu", "A menu or display as it is written. The ready-made ones are good examples: title, pause, hud-adventure, hud-action, inventory, shop, dialogue.".into(), json!({ "name": text("Its name") }), &["name"], true),
@@ -657,6 +681,8 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "play" | "stop" | "walk" | "find_way" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "menu_guide" | "list_menus" | "read_menu" | "write_menu" | "change_menu" | "picture_of_menu" | "press_menu" | "open_menu_designer" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
         "list_enemies" => "enemies",
         "game_settings" | "export_game" | "open_game" => name,
+        "roblox_guide" | "get_roblox_game" | "write_roblox_script" | "read_roblox_script" | "use_roblox_scripts" | "press_roblox" | "export_roblox" | "import_roblox" | "publish_roblox" => name,
+        "start_roblox_game" => "start_game",
         "list_scripts" => "scripts",
         "list_starter_games" => "starters",
         "start_game" => "start_game",

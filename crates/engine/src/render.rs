@@ -3073,7 +3073,7 @@ impl Renderer {
         d.figures = [e.figure_light, tip.x, tip.y, tip.z];
         let turn = e.fire_turn.to_radians();
         d.fire = [-turn.sin(), -turn.cos(), e.fire, e.grass_patches];
-        d.air = [e.cloud_strokes, 0.0, 0.0, 0.0];
+        d.air = [e.cloud_strokes, e.grass_fine, 0.0, 0.0];
         d.weather = [e.wetness, e.rain, if e.snow > 0.0 { e.snow } else if e.petals > 0.0 { -e.petals } else if e.embers > 0.0 { -10.0 - e.embers } else { 0.0 }, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
         d.finer = [e.contact_shadows, e.relief, e.micro_detail, e.near_bounce];
         d.finest = [e.cloud_shadows, e.micro_shadows, e.mist_patches, 0.0];

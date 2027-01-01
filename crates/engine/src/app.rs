@@ -40,7 +40,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
-use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent};
+use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
@@ -164,6 +164,18 @@ fn choose_picture(_: &Window) -> Option<std::path::PathBuf> {
 #[cfg(not(windows))]
 fn choose(_: &Window, _: bool) -> Option<std::path::PathBuf> {
     None
+}
+
+#[cfg(windows)]
+fn choose_place(window: &Window) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_parent(window).set_title("A place or model from Roblox").add_filter("Roblox files", &["rbxl", "rbxlx", "rbxm", "rbxmx"]).pick_file()
+}
+#[cfg(not(windows))]
+fn choose_place(_: &Window) -> Option<std::path::PathBuf> {
+    None
+}
+fn is_place(p: &Path) -> bool {
+    p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["rbxl", "rbxlx", "rbxm", "rbxmx"].iter().any(|r| e.eq_ignore_ascii_case(r)))
 }
 
 struct App {
@@ -628,6 +640,7 @@ impl Engine {
         self.editor.studio.silence();
         self.need_person();
         let loaded = state.is_some();
+        crate::roblox::tools::ready(&mut self.doc);
         let mut p = Play::after(before, &self.doc.scene, self.doc.library.clone(), &self.doc.scripts());
         match state {
             Some((s, way)) => p.restore(&s, &self.doc.scene, way.as_ref()),
@@ -715,6 +728,9 @@ impl Engine {
         g.log.add(g.world.time, format!("error: {e}"));
     }
     fn save_game(&mut self, slot: &str, label: &str) -> Result<(), String> {
+        if self.is_roblox() {
+            return Err("games for Roblox save with a DataStore in their own scripts, such as saving.server".into());
+        }
         let p = self.play.as_mut().ok_or("nothing is playing")?;
         p.save(slot, label, &self.doc.file, &self.doc.scene).map_err(|e| format!("the game could not be saved: {e}"))
     }
@@ -737,6 +753,13 @@ impl Engine {
     }
 
     fn stop_play(&mut self) {
+        if let Some(p) = &mut self.play {
+            p.finish();
+            let g = p.game();
+            if g.world.roblox.is_some() {
+                self.editor.roblox.keep_log(&g.log.lines.iter().map(|l| l.1.clone()).collect::<Vec<_>>());
+            }
+        }
         self.play = None;
         self.store.flush();
         if let Some(a) = &mut self.audio {
@@ -775,7 +798,15 @@ impl Engine {
 
     /// Whether playing takes the mouse. Games with a pointer leave it free.
     fn takes_mouse(&self) -> bool {
-        self.play.as_ref().is_some_and(|p| p.game().player.settings.kind.mouse_look())
+        self.play.as_ref().is_some_and(|p| {
+            let g = p.game();
+            let kind = g.player.settings.kind;
+            // On Roblox the mouse is free for buttons, and the right button turns the view.
+            kind.mouse_look() && g.world.roblox.as_ref().is_none_or(|r| r.holds_mouse || kind == PlayerKind::FirstPerson)
+        })
+    }
+    fn is_roblox(&self) -> bool {
+        self.play.as_ref().is_some_and(|p| p.game().world.roblox.is_some())
     }
 
     /// Tell scripts about a key or mouse button.
@@ -868,10 +899,24 @@ impl Engine {
                 } else if self.takes_mouse() && self.bench.is_none() && down && !self.captured {
                     self.capture(true); // This click only takes the mouse.
                 } else {
+                    if number == 2 && self.is_roblox() && !self.takes_mouse() && self.bench.is_none() {
+                        self.capture(down);
+                    }
                     self.tell(format!("mouse{number}"), down);
                 }
                 if self.play.is_none() && button == MouseButton::Right && state == ElementState::Released {
                     self.editor.flying = false;
+                }
+            }
+            WindowEvent::MouseWheel { delta, .. } if self.is_roblox() => {
+                let lines = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y,
+                    MouseScrollDelta::PixelDelta(at) => at.y as f32 / 40.0,
+                };
+                let far = self.doc.scene.roblox.as_ref().map_or(40.0, |r| r.camera_far / crate::roblox::STUDS);
+                if let Some(p) = &self.play {
+                    let s = &mut p.game_mut().player.settings;
+                    s.camera_distance = (s.camera_distance * 0.88f32.powf(lines)).clamp(1.2f32.min(far), far.min(60.0));
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
@@ -1176,6 +1221,11 @@ impl Engine {
             }
             let dir = view.rot * Vec3::new(at.x * tall * aspect, at.y * tall, -1.0).normalize();
             p.game_mut().world.input.pointer = (view.eye, dir);
+        }
+        if let Some(r) = &mut p.game_mut().world.roblox {
+            let (size, scale) = (self.window.inner_size(), self.window.scale_factor() as f32);
+            r.size = [size.width as f32 / scale, size.height as f32 / scale];
+            r.mouse = [self.pointer.x * r.size[0], self.pointer.y * r.size[1]];
         }
         p.update(dt, input);
         self.mind_menus(el);
@@ -1580,6 +1630,12 @@ impl Engine {
                 None
             }
             Action::Choose { folder } => choose(&self.window, folder).map(|path| self.editor.bring_in(&mut self.doc, &path)),
+            Action::BringIn(paths) if paths.iter().any(|p| is_place(p)) => {
+                let said = paths.iter().find(|p| is_place(p)).map_or(Err("there is no place".into()), |p| self.bring_place(p));
+                self.editor.go_to(Desk::Roblox);
+                self.editor.roblox.said = Some(said.clone());
+                Some(said.unwrap_or_else(|e| format!("It didn't work: {e}")))
+            }
             Action::BringIn(paths) => Some(paths.iter().map(|p| self.editor.bring_in(&mut self.doc, p)).collect::<Vec<String>>().join(". ")),
             Action::Portrait(name) => {
                 // The person is looking at it right now, so a picture costs one more copy.
@@ -1591,6 +1647,7 @@ impl Engine {
                 None
             }
             Action::Ship(s) => self.ship(s).unwrap_or_else(|e| Some(format!("It could not be done: {e}"))),
+            Action::Roblox(a) => self.roblox(a),
             Action::Do(n) => self.go(n, el)?,
             Action::AskFirst(n) => {
                 if self.editor.ask_first(&mut self.doc, n.clone()) { None } else { self.go(n, el)? }
@@ -1652,6 +1709,53 @@ impl Engine {
             Ship::Run(program) => export::start(&mut std::process::Command::new(program))?,
         }
         Ok(None)
+    }
+
+    /// What the page Roblox asks for.
+    fn roblox(&mut self, a: crate::editor::roblox::Ask) -> Option<String> {
+        use crate::editor::roblox::Ask;
+        use crate::roblox::{publish, tools};
+        self.paint_at = Instant::now();
+        let said = match a {
+            Ask::Choose => match choose_place(&self.window) {
+                Some(f) => self.bring_place(&f),
+                None => return None,
+            },
+            Ask::Export => tools::export(&mut self.doc, false, None).map(|(f, r)| {
+                let words = format!("{} is ready, with {} parts and {} scripts", f.file_name().unwrap_or_default().to_string_lossy(), r.parts, r.scripts.len());
+                self.editor.roblox.made = Some((f, r.notes));
+                words
+            }),
+            Ask::Show => return self.editor.roblox.made.as_ref().and_then(|(f, _)| f.parent().map(|f| railshot_front::pc::show(&f.display().to_string()))).and(None),
+            Ask::Studio => return self.editor.roblox.made.as_ref().map(|(f, _)| railshot_front::pc::show(&f.display().to_string())).and(None),
+            Ask::Web(address) => {
+                railshot_front::pc::show(address);
+                return None;
+            }
+            Ask::Send { live } => match tools::to_send(&mut self.doc) {
+                Ok((file, to, r)) => {
+                    self.editor.roblox.made = Some((file.clone(), r.notes));
+                    let (tell, hear) = std::sync::mpsc::channel();
+                    self.editor.roblox.sending = Some(hear);
+                    std::thread::spawn(move || tell.send(publish::send(&file, &to, live)));
+                    return None;
+                }
+                Err(e) => Err(e),
+            },
+        };
+        self.editor.roblox.said = Some(said.clone());
+        Some(said.unwrap_or_else(|e| format!("It didn't work: {e}")))
+    }
+    /// A place from Roblox in the place of the open scene, unless there is something to lose.
+    fn bring_place(&mut self, f: &Path) -> Result<String, String> {
+        if self.doc.unsaved() {
+            return Err("save the open scene first, or take its changes back".into());
+        }
+        let v = crate::roblox::tools::import(&mut self.doc, f, None)?;
+        self.editor.arrive(&self.doc);
+        let notes: Vec<String> = ["scripts_with_mistakes", "notes"].iter().flat_map(|k| v[*k].as_array().into_iter().flatten()).filter_map(|n| n.as_str().map(String::from)).collect();
+        self.editor.roblox.brought = notes;
+        Ok(format!("{} came along with {} objects and {} scripts. Save it to keep it", v["made"].as_str().unwrap_or("It"), v["objects"], v["scripts"].as_array().map_or(0, Vec::len)))
     }
 
     /// The settings of the game, for AI tools. What they give is changed first.
@@ -2004,6 +2108,29 @@ impl Engine {
                 v
             });
             return drop(r.reply.send(done));
+        }
+        if crate::roblox::tools::knows(&r.command) {
+            let before = self.doc.file.clone();
+            let done = crate::roblox::tools::answer(&mut self.doc, self.play.as_mut(), &r.command, &r.args).map(|mut v| {
+                if r.command == "import_roblox" {
+                    self.stop_play();
+                    self.editor.arrive(&self.doc);
+                } else if let (Some(p), true) = (&mut self.play, matches!(r.command.as_str(), "write_roblox_script" | "use_roblox_scripts") && before == self.doc.file && self.doc.scene.roblox.is_some()) {
+                    p.rebuild(&self.doc.scene, self.doc.library.clone(), &self.doc.scripts());
+                    merge(&mut v, json!({ "scripts_started_again": true }));
+                }
+                v
+            });
+            (self.last_hud, self.paint_at) = (None, Instant::now());
+            return drop(r.reply.send(done));
+        }
+        if r.command == "publish_roblox" {
+            let live = r.args["for_players"] == true;
+            match crate::roblox::tools::to_send(&mut self.doc) {
+                Ok((file, to, _)) => drop(std::thread::spawn(move || r.reply.send(crate::roblox::publish::send(&file, &to, live)))),
+                Err(e) => drop(r.reply.send(Err(e))),
+            }
+            return;
         }
         if r.command == "export_game" {
             // Nobody has to wait for it but who asked.
@@ -2604,6 +2731,12 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "undo" => "Took back a change".into(),
         "redo" => "Brought back a change".into(),
         "start_game" => format!("Started from the game {}", of("game")),
+        "write_roblox_script" => format!("Wrote the Roblox script {}", of("name")),
+        "use_roblox_scripts" => "Chose the scripts of the Roblox game".into(),
+        "press_roblox" if args["what"].is_string() => format!("Pressed {}", of("what")),
+        "export_roblox" => "Made a Roblox place".into(),
+        "import_roblox" => "Brought in a Roblox place".into(),
+        "publish_roblox" => "Sent the game to Roblox".into(),
         "write_script" => format!("Wrote the script {}", of("name")),
         "run_code" => "Ran a line of code".into(),
         "enemies" => "Looked at the enemies".into(),
@@ -2735,13 +2868,19 @@ fn hud(ui: &mut egui::Ui, s: Option<&Stats>, hint: bool, captured: bool, game: &
     }
     let c = screen.center();
     let kind = game.player.settings.kind;
-    if kind.mouse_look() && game.camera.is_none() && game.cutscene.is_none() {
+    if let Some(r) = &game.world.roblox {
+        crate::roblox::screen::paint(&paint, screen, &r.paint);
+    }
+    let roblox = game.world.roblox.as_ref().is_some_and(|r| !r.holds_mouse && kind != PlayerKind::FirstPerson);
+    if kind.mouse_look() && !roblox && game.camera.is_none() && game.cutscene.is_none() {
         paint.circle_filled(c, 2.6, shade);
         paint.circle_filled(c, 1.6, front::DARK.ink);
     }
     if hint {
         let keys = if kind == PlayerKind::None {
             "F1 editor   ·   F11 full screen"
+        } else if roblox {
+            "WASD walk   ·   Space jump   ·   Right mouse button turns the view   ·   Wheel zooms   ·   F1 editor"
         } else if captured || !kind.mouse_look() {
             "WASD walk   ·   Shift run   ·   Space jump   ·   F1 editor   ·   Esc menu"
         } else {

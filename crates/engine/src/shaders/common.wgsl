@@ -32,7 +32,7 @@ struct Frame {
     drawn: vec4<f32>,        // rgb: daylight on drawn models, w: how much the sun, shadows and lamps shape them
     figures: vec4<f32>,      // x: how evenly figures are lit, whatever the place, yzw: colour of the tips of the grass, or below 0 where none grows
     fire: vec4<f32>,         // xy: where a fire glows behind the horizon, z: how strongly, w: how much bare earth shows between the grass
-    air: vec4<f32>,          // x: how far clouds are drawn out into strokes
+    air: vec4<f32>,          // x: how far clouds are drawn out into strokes, y: how fine the grass is
     shadow_proj: array<mat4x4<f32>, 16>,
     shadow_info: array<vec4<f32>, 16>, // x: near, y: far (0 for the sun), z: width in metres at 1 m, or of the whole map, w: unused
     lights: array<Light, 32>,
