@@ -196,6 +196,7 @@ impl Settings {
         let text = home().and_then(|h| std::fs::read_to_string(h.join("settings.json")).ok());
         text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
     }
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn save(&self) -> Result<(), String> {
         write(&home().ok_or("this PC has no folder for its user")?.join("settings.json"), self)
     }

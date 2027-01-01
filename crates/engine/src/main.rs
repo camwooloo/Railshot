@@ -46,7 +46,7 @@ const HELP: &str = "\
 railshot [options]
   --program           the program as people see it: its home page first, with everything else in the same window
   --edit              start in the editor (F1 switches at any time)
-  --open PART         with --edit: start in scene, characters, looks, blocks or music
+  --open PART         with --program or --edit: start in scene, characters, looks, blocks or music
   --import FILE       with --edit: bring in a model and put it in the scene
   --scene NAME        open scenes/NAME.json
   --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
@@ -70,6 +70,7 @@ railshot [options]
   --background        no window and no sound, only one icon in the system tray for all engines
   --test NAME         a name of its own, so that several can run in one project at the same time
   --about TEXT        what this test tries out, for the person who clicks the icon
+  --block-pictures    make the pictures of all building blocks for the editor, with --size 640x640, and close
   --no-focus          don't take the keyboard from the program in front
   --root FOLDER       the project folder, when started from somewhere else
   --tray              only the icon and its window, for engines that run already. They start it themselves";

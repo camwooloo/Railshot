@@ -87,7 +87,7 @@ pub fn pick(doc: &Doc, ray: &Ray) -> Option<u32> {
         doc.scene
             .objects
             .iter()
-            .filter(|o| o.shape != Shape::None && o.locked == locked)
+            .filter(|o| o.shape != Shape::None && o.visible && o.locked == locked)
             .filter_map(|o| Some((hit_box(o, ray)?, o.id)))
             .min_by(|a, b| a.0.total_cmp(&b.0))
     };

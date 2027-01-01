@@ -26,6 +26,7 @@ function Until($what, $seconds, [scriptblock]$is) {
 function Version { (Get-ItemProperty HKCU:\Software\Railshot -ErrorAction Ignore).Version }
 # The title tells our window from the ones that a program keeps to itself.
 function Windows($title) { @(Get-Process Railshot*, railshot-start -ErrorAction Ignore | Sort-Object Id -Unique | Where-Object MainWindowTitle -eq $title) }
+function Leave { Windows "Railshot" | Stop-Process; Start-Sleep 1 }
 function Key($process, $keys) {
     $null = (New-Object -ComObject WScript.Shell).AppActivate($process.Id)
     Start-Sleep -Milliseconds 400
@@ -48,7 +49,17 @@ Until "it opens Railshot" 60 { foreach ($w in Windows "Railshot Setup") { Key $w
 Until "the installer has gone" 30 { $setup.HasExited }
 Until "a project with the examples" 30 { Test-Path "$HOME\Railshot\My game\.railshot\examples.json" }
 Start-Sleep 3; Picture "4-start"
-Stop-Process -Name "railshot-start"
+Leave
+
+Write-Host "--- every page, in one window"
+foreach ($page in "scene", "characters", "looks", "blocks", "music") {
+    Start-Process "$app\railshot.exe" "--program --mute --quality low --root `"$HOME\Railshot\My game`" --open $page"
+    Until "the page $page opens" 90 { Windows "Railshot" }
+    Start-Sleep 20; Picture "page-$page"
+    $open = Windows "Railshot"
+    Check "one window, and it answers" ($open.Count -eq 1 -and $open[0].Responding)
+    Leave
+}
 
 Write-Host "--- Claude"
 $desktop = "$env:APPDATA\Claude"
@@ -74,13 +85,20 @@ Say '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"start_engin
 $answer = $mcp.StandardOutput.ReadLine(); Write-Host $answer.Substring(0, [Math]::Min(400, $answer.Length))
 Check "an engine starts in the new project" ($answer -notmatch '"isError":true')
 
+Write-Host "--- the icon in the tray, and what it opens"
+Until "the icon is there" 60 { Test-Path "$HOME\.railshot\Railshot.exe" }
+Start-Sleep 5
+Get-Process Railshot -ErrorAction Ignore | Where-Object Path -eq "$HOME\.railshot\Railshot.exe" | Stop-Process
+Start-Process "$HOME\.railshot\Railshot.exe" "--tray --of `"$app\railshot.exe`" --show"
+Until "its window opens" 30 { Windows "What AI is doing" }
+Start-Sleep 6; Picture "tray"
 
 Write-Host "--- an update, while Claude still uses the old one"
 $env:RAILSHOT_UPDATE_FOLDER = (Resolve-Path $New).Path
-$window = Start-Process "$app\railshot-start.exe" -PassThru
+Start-Process "$app\railshot-start.exe"
 Until "it finds and downloads the new version by itself" 60 { Test-Path "$HOME\.railshot\update\ready.json" }
 Start-Sleep 3; Picture "5-update-ready"
-Stop-Process -Id $window.Id; Start-Sleep 1
+Leave
 Start-Process "$app\railshot-start.exe"
 Until "the update window opens with the next start" 30 { Windows "Railshot Update" }
 Start-Sleep -Milliseconds 1500; Picture "6-updating"
@@ -89,7 +107,7 @@ Until "Railshot opens again" 60 { (Windows "Railshot") -and -not (Windows "Rails
 Check "the tools of the running Claude were not stopped" (-not $mcp.HasExited)
 Write-Host "from $first to $(Version)"
 Start-Sleep 3; Picture "7-updated"
-Stop-Process -Name "railshot-start" -ErrorAction Ignore
+Leave
 
 Write-Host "--- away again, with an engine and the tools still running"
 Start-Process "$app\Uninstall.exe"

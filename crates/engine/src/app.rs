@@ -714,6 +714,11 @@ impl Engine {
                             (self.play_soon, self.paint_at) = (true, Instant::now());
                         }
                     }
+                    KeyCode::F2 if self.play.is_none() && self.bench.is_none() => {
+                        let to = if self.editor.desk() == Some(Desk::Music) { Desk::Scene } else { Desk::Music };
+                        self.editor.go_to(to);
+                        self.paint_at = Instant::now();
+                    }
                     KeyCode::F11 => {
                         let full = self.window.fullscreen().is_none().then_some(Fullscreen::Borderless(None));
                         self.window.set_fullscreen(full);

@@ -96,12 +96,12 @@ Try it with `--scene summer-road` and `--scene summer-road-dusk`. All of its art
 
 ![The same road at dusk, lit by paper lanterns](docs/anime/summer-road-dusk.jpg)
 
-**Make your own characters from a few settings.** Choose the face, eyes, hair, clothes and armour in the editor (Add, New character), or let an AI tool do it.
+**Make your own characters from a few settings.** Choose the face, eyes, hair, clothes and armour on the Characters page, or let an AI tool do it.
 The engine draws the character by itself, with bones and animations, and shows every change at once. No art, models or downloads are needed.
 
 ![Four characters side by side: a pale warden, a knight in dark armour, a mage in blue and a scout in green](docs/anime/characters.jpg)
 
-![The editor with the settings of a character beside it](docs/anime/character-editor.jpg)
+![The Characters page: a character on a turntable, with its settings beside it](docs/anime/character-editor.jpg)
 
 The levels `fallen-keep` and `fallen-keep-red` show a dark fantasy world made the same way: ruins, dry grass, mist and a citadel on the horizon.
 
@@ -113,7 +113,7 @@ The levels `fallen-keep` and `fallen-keep-red` show a dark fantasy world made th
 
 ## In every graphics style
 
-21 ready-made styles, and any scene can use any of them. Pick one in the editor or ask your AI tool for the look you want
+21 ready-made styles, and any scene can use any of them. Pick one on the Looks page or ask your AI tool for the look you want
 in your own words, then change any of its settings and save it as your own. These are the starter games, each in a few of them.
 
 | `realistic-day` | `golden-hour` | `overcast` | `moonlit-night` |
@@ -140,7 +140,7 @@ in your own words, then change any of its settings and save it as your own. Thes
 
 - **Building blocks.** About 90 detailed pieces, from timber houses, trees and mountains to shop fronts, cars, dungeon walls and
   space domes, in several variants. They fit every style. Place one, a row, or a thousand scattered ones in a single step.
-- **A studio for music and sound effects.** Press F2 in the editor. Arrange clips, write notes with the mouse or the computer
+- **A studio for music and sound effects.** Open the Music page, or press F2. Arrange clips, write notes with the mouse or the computer
   keyboard, choose from over 50 instruments, and mix with room, echo and effects. Everything is worked out by the engine, so there
   are no recordings and no licences to mind. Two tracks and 14 effects are ready to use and to change. Games play them by name, and
   music changes over smoothly. AI tools can write, measure and change every note too.
@@ -160,18 +160,23 @@ in your own words, then change any of its settings and save it as your own. Thes
 - **Discord.** Show what a player is doing and how big their group is, with invites and join requests, from a few lines of script.
 - **Four quality levels** for slow and fast computers. See [how fast it is](#how-fast-it-is).
 - **Models from almost anywhere.** GLB, glTF, FBX, OBJ and STL, with their pictures and materials, so models from
-  [Fab](https://www.fab.com) and similar sites work when they come in one of those formats. Drop a file on the editor, use
-  Add > Import a model, or ask your AI tool. Material picture sets work too.
+  [Fab](https://www.fab.com) and similar sites work when they come in one of those formats. Drop a file on the window, use
+  Import a model in the scene's menu, or ask your AI tool. Material picture sets work too.
   Characters keep their skeleton and animations: they stand, walk, run and jump by themselves as they are moved, and scripts
   play the rest. More animations for the same skeleton, such as those from Mixamo, can be added from separate files.
 - **Game scripts** in [Luau](https://luau.org), a small and fast language. They reload while you play.
-- **Editor in the same program.** Press F1 while playing. Select, move, turn, duplicate, undo and save.
+- **Everything in one window.** Scene, characters, looks, blocks, music and live AI tests are pages of one program, light or dark.
+  Drag blocks into the scene, move, turn and size them, and press Play or F1 to walk through it at once.
 - **Physics** at a fixed 120 steps a second, with mouse input read every frame.
 - **Works with AI tools.** They can start a game from a starter, build scenes, choose styles, write and test scripts, play,
   take screenshots and measure speed over MCP.
 - **Models from Claude.** [3D Builds](https://claude.ai) exports come in with their parts, colours and real sizes.
 
-![The editor](docs/editor.jpg)
+![The Scene page, with a list of all objects, a shelf of building blocks and the settings of the one that is selected](docs/editor.jpg)
+
+![The Looks page in the dark theme, with pictures of the graphics styles and a dial for the sun](docs/looks.jpg)
+
+![The Blocks page, with pictures of the building blocks and a turntable](docs/blocks.jpg)
 
 ## How fast it is
 
@@ -278,7 +283,7 @@ cargo build --release
 | Click, Esc | Catch and free the mouse |
 | WASD, Shift, Space | Walk, run, jump |
 | F1 | Switch between playing and the editor |
-| F2 | In the editor: the studio for music and sound effects |
+| F2 | In the editor: music and sound effects, and back to the scene |
 | F11 | Full screen |
 | Ctrl+S | Save the scene in the editor |
 
@@ -298,7 +303,7 @@ AI tools never get in your way: the engines they start have no window and no sou
 An AI tool can try several things at the same time, such as "check that all five levels can be finished". Each test has an engine of
 its own, and several AI tools can work side by side.
 
-![A window with live pictures of five running tests, what each one is doing, and buttons to open or stop it](docs/tests.jpg)
+![The small window above the tray icon, light, dark and with nothing running: a live picture of each running test, what it is doing, and buttons to open or stop it](docs/tests.jpg)
 
 - **Click the tray icon** to see all of them live. Click a picture to look inside or join in. Close that window and the test goes on.
 - **Light on your PC:** a test only uses the graphics card while it needs pictures, and gives its memory back afterwards.
@@ -313,7 +318,7 @@ The server only talks to the engine on your own computer, with a new secret key 
 ## Discord in your game
 
 1. Make an application at [discord.com/developers](https://discord.com/developers/applications) and copy its application id.
-2. Put it in the editor under Discord, or ask your AI tool to do it. Friends now see what you play while the window is open.
+2. Put it on the Scene page under Discord, with nothing selected, or ask your AI tool to do it. Friends now see what you play while the window is open.
 3. For more, say it in a script:
 
 ```lua
@@ -327,7 +332,8 @@ multiplayer of its own yet.
 
 ## Where things are
 
-`crates/engine` is the engine and editor, `crates/mcp` is the MCP server, and `crates/start` is the start window. `installer` makes the setup program. `scenes`, `scripts`, `models`, `materials` and
+`crates/engine` is the engine and editor, `crates/mcp` is the MCP server, `crates/front` is the home page and the style
+of the program, and `crates/start` installs, updates and opens it. `installer` makes the setup program. `scenes`, `scripts`, `models`, `materials` and
 `sounds` hold the examples, and your own.
 [PLAN.md](PLAN.md) has the design choices and what comes next.
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to help.

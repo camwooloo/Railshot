@@ -8,6 +8,7 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 
 ```powershell
 .\target\release\railshot.exe          # play (F1 editor, F11 full screen, Esc frees the mouse)
+.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, characters, looks, blocks or music starts there
 .\target\release\railshot.exe --edit   # start in the editor
 .\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
@@ -27,7 +28,7 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
 Raise `version` in `Cargo.toml` (and in `Cargo.lock`, by building), write `installer/notes/vX.Y.Z.md`, and merge to `main`. When a version there has no
 release yet, `.github/workflows/release.yml` builds the installer, tries installing, connecting, updating and removing it, and only then publishes it. Installed copies read `update.json` of the
 latest release, so never publish a release by hand without that file. The first program an update runs is the old one: keep the names in `update.json` as they are.
-To see the start window without opening it: `railshot-start --picture home:start --out a.png [--dark]`, also `home:watch`, `setup:install` and others in `main.rs`.
+To see the home page without opening it: `railshot-start --picture home:start --out a.png [--dark]`, also `home:watch`, `setup:install`, `tray:tests=3` and others in `main.rs`.
 
 ## Where things are
 
@@ -46,7 +47,7 @@ To see the start window without opening it: `railshot-start --picture home:start
 | `starters.rs` | The starter games. A test plays each of them to the end |
 | `sound.rs`, `audio.rs` | How the built-in sounds are made, and playing them |
 | `studio/` | Music and sound effects: `piece.rs` the format, `voice.rs` and `drums.rs` instruments, `effects.rs`, `mix.rs`, `measure.rs`, `presets.rs`, `maker.rs` for games, `live.rs` for listening, `panel.rs` and `board.rs` the editor, `guide.rs` and `tools.rs` for AI tools |
-| `editor.rs` | The editor |
+| `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, each around one picture of the renderer. `widgets.rs` is every control, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
@@ -59,13 +60,21 @@ To see the start window without opening it: `railshot-start --picture home:start
 | `levels.rs` | Simpler versions of detailed shapes for when they are far away, and very large shapes cut into pieces |
 | `hidden.rs`, `solid.rs` | Skip what stands completely behind walls, and find where shapes are solid |
 | `app.rs` | Window, input, benchmark, answers to AI tools |
-| `tray.rs` | The one system tray icon for all engines without a window, and its window. A small program of its own, started by the first engine |
+| `tray.rs` | The one system tray icon for all engines without a window. A small program of its own, started by the first engine. Its window is drawn by `crates/front/src/tray.rs` |
 | `runs.rs`, `pc.rs` | How several engines share the PC: the list of all, turns to draw and to measure, and giving way when the person needs it |
 | `remote.rs` | The local control link that the MCP server uses |
 | `crates/mcp` | The MCP server |
-| `crates/start` | What people open: the start window (`home.rs`), connecting Claude (`claude.rs`), watching AI tools (`watch.rs`), updates (`update.rs`), and the window of the installer (`setup.rs`). It also builds on Linux |
+| `crates/front` | The program's own style (`look.rs`: colours, type, icons, buttons), its home page (`home.rs`), connecting Claude (`claude.rs`), watching AI tools (`watch.rs`), updates (`update.rs`), the tray's window (`tray.rs`) and the installer's (`setup.rs`). It also builds on Linux |
+| `crates/start` | What the shortcuts open: puts in a waiting update, then starts `railshot.exe --program`. Also the window of the installer |
 | `installer/` | The NSIS script behind that window, `build.ps1`, and `test.ps1`, which tries it all on GitHub's Windows |
 | `scenes/`, `scripts/`, `models/`, `materials/`, `sounds/`, `reports/` | Levels, game scripts, imported models, materials and sounds, benchmark reports |
+
+## The program's pages
+
+- There is one window. A new tool becomes part of a page, drawn with `widgets.rs` and the colours of `look.rs`, light and dark. Never open a second window for it.
+- egui locks its data while a closure of `ui.input`, `ui.data` or `ui.data_mut` runs. Asking `ui` or a response anything inside one stops the whole program, so ask before.
+  The test `every_button_can_be_pressed_and_pulled` finds this. Run it after every change to a page.
+- After a new building block, run `railshot --block-pictures --size 640x640` and commit `crates/engine/art/blocks.*`. A test says when a picture is missing.
 
 ## Working in the engine over MCP
 

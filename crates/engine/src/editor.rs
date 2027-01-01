@@ -141,6 +141,11 @@ impl Editor {
         home.open(desk);
         self.home = Some(home);
     }
+    pub fn go_to(&mut self, desk: Desk) {
+        if let Some(h) = &mut self.home {
+            h.open(Some(desk));
+        }
+    }
     pub fn desk(&self) -> Option<Desk> {
         self.home.as_ref().and_then(|h| h.desk)
     }

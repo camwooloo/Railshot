@@ -183,6 +183,9 @@ Section "Uninstall"
   !insertmacro Step 4 "Closing Railshot"
   nsExec::Exec 'taskkill.exe /IM railshot-start.exe'
   Pop $0
+  ; Asks the program to close, which asks the person about unsaved changes first. Engines of AI tools have no window to ask.
+  nsExec::Exec 'taskkill.exe /IM railshot.exe'
+  Pop $0
   Sleep 400
   !insertmacro Step 4 "Letting go of Claude"
   nsExec::Exec '"$INSTDIR\railshot-start.exe" --disconnect'

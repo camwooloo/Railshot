@@ -111,7 +111,7 @@ impl Stage {
     pub fn build(&mut self) {
         let size = self.size;
         let wide = size.x.max(size.z).max(size.y * 0.5);
-        let back = Rgb::hex(if self.dark { 0x24221f } else { 0xcfccc8 });
+        let back = Rgb::hex(if self.dark { 0x403f40 } else { 0xcfccc8 });
         let model = Object { id: 1, name: "Model".into(), shape: Shape::Model, model: Some(self.model.clone()), size: size.to_array(), position: [0.0, size.y * 0.5, 0.0], ..Default::default() };
         let step = (wide * 0.03).clamp(0.02, 0.3);
         // Around the disc there is only the backdrop, without a horizon.
@@ -120,7 +120,7 @@ impl Stage {
             name: "Disc".into(),
             shape: Shape::Cylinder,
             material: Material::Plain,
-            tint: Some(Rgb::hex(if self.dark { 0x3a3733 } else { 0xf4f2ef })),
+            tint: Some(Rgb::hex(if self.dark { 0x565456 } else { 0xf4f2ef })),
             size: [wide * 1.45, step, wide * 1.45],
             position: [0.0, step * -0.5, 0.0],
             ..Default::default()
@@ -136,11 +136,11 @@ impl Stage {
         };
         self.scene.objects = vec![model, disc, rim];
         self.scene.environment = Environment {
-            sky_strength: if self.dark { 0.55 } else { 0.95 },
+            sky_strength: if self.dark { 0.9 } else { 0.95 },
             sky_top: back,
             sky_horizon: back,
             sky_ground: back,
-            sun_strength: if self.dark { 2.6 } else { 2.8 },
+            sun_strength: if self.dark { 3.2 } else { 2.8 },
             sun_color: Rgb::hex(0xfff3e6),
             sun_turn: self.sun + 180.0,
             sun_height: 42.0,
@@ -151,7 +151,7 @@ impl Stage {
             adapt: 0.0,
             weathering: 0.0,
             ambient_strength: 0.0,
-            figure_light: 0.4,
+            figure_light: if self.dark { 0.6 } else { 0.4 },
             tone: Tone::Neutral,
             vignette: if self.dark { 0.35 } else { 0.1 },
             bloom: 0.12,

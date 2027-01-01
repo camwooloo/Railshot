@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths: ["installer/**", "crates/start/**", ".github/workflows/release.yml"]
+    paths: ["installer/**", "crates/start/**", "crates/front/**", ".github/workflows/release.yml"]
   workflow_dispatch:
 permissions:
   contents: read
