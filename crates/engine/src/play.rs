@@ -115,10 +115,18 @@ impl Play {
         }
         let g = &mut *self.game.borrow_mut();
         g.world.input.pressed.clear();
-        g.player.step(&mut g.world, input);
+        let fallen = g.world.scene.player.body.filter(|id| g.world.has_fallen(*id)).and_then(|id| g.world.object(id));
+        match fallen.map(|o| o.pos()) {
+            Some(at) => {
+                let up = g.player.settings.height * 0.35;
+                g.player.carry(&g.world, at + Vec3::Y * up);
+            }
+            None => g.player.step(&mut g.world, input),
+        }
         g.world.physics_step();
         let stand = stand(g, 1.0);
-        g.world.animate((g.player.velocity, g.player.grounded()), stand);
+        let eye = g.camera.map_or(g.player.feet(), |c| c[1].0);
+        g.world.animate((g.player.velocity, g.player.grounded()), stand, eye);
     }
 
     /// True when the picture of the objects has to be brought up to date.
@@ -155,7 +163,9 @@ impl Play {
         if let Some(b) = g.world.scene.player.body.and_then(|id| g.world.scene.get_mut(id)) {
             b.visible = seen;
             let id = b.id;
-            poses.insert(id, stand(g, t));
+            if !g.world.has_fallen(id) {
+                poses.insert(id, stand(g, t));
+            }
         } else if seen {
             let s = &g.player.settings;
             parts = person(at, rot, s.height, s.outfit, g.player.pose(t), &g.world.library).unwrap_or_else(|| figure(at, rot, s.height, g.player.radius()));

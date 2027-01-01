@@ -313,6 +313,7 @@ impl UserData for Handle {
         });
         f.add_field_method_get("animations", |_, h| Ok(h.mover(|m| m.rig.clips.iter().map(|c| c.name.clone()).collect::<Vec<_>>()).unwrap_or_default()));
         f.add_field_method_get("playing", |_, h| h.mover(|m| m.motion.playing(&m.rig).map(str::to_string)));
+        f.add_field_method_get("fallen", |_, h| Ok(h.game.borrow().world.has_fallen(h.id)));
         f.add_field_method_get("faces", |_, h| h.faces());
         f.add_field_method_get("face", |_, h| {
             let names = h.faces()?;
@@ -388,6 +389,20 @@ impl UserData for Handle {
             h.mover(|m| m.motion.play(&m.rig, &name, speed, hold))?.map_err(lua_error)
         });
         m.add_method("rest", |_, h, ()| h.mover(|m| m.motion.stop()));
+        m.add_method("fall", |_, h, push: Option<Vector>| {
+            let push = push.map_or(Ok(Vec3::ZERO), from_lua)?.clamp_length_max(60.0);
+            h.game.borrow_mut().world.fall(h.id, push).map_err(lua_error)
+        });
+        m.add_method("get_up", |_, h, ()| {
+            let g = &mut *h.game.borrow_mut();
+            let takes = g.world.get_up(h.id);
+            if takes.is_some() && g.world.scene.player.body == Some(h.id) {
+                let (o, tall) = (g.world.object(h.id).map(|o| o.pos()).unwrap_or_default(), g.world.object(h.id).map_or(0.0, |o| o.size[1]));
+                let facing = g.world.at(h.id).map_or(Vec3::NEG_Z, |i| g.world.things[i].new.1 * Vec3::Z);
+                g.player.get_up(o - Vec3::Y * tall * 0.5, facing);
+            }
+            Ok(takes.unwrap_or(0.0))
+        });
         m.add_method("destroy", |_, h, ()| {
             h.game.borrow_mut().world.destroy(h.id);
             Ok(())
