@@ -18,7 +18,7 @@ pub struct News {
     pub part: usize,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PartState {
     /// 0 closed, 1 open.
     pub open: f32,

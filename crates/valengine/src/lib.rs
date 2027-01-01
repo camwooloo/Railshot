@@ -4,6 +4,7 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod abilities;
+pub mod app;
 pub mod assets;
 pub mod audio;
 pub mod bots;

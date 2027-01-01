@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
 
-const VERSION: &[u8; 4] = b"TVO3";
+pub const VERSION: &[u8; 4] = b"TVO3";
 pub const ANNOUNCER: &str = "Announcer";
 const ENEMY: &str = ".enemy";
 

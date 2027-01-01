@@ -155,12 +155,14 @@ impl Weapon {
             b.path = events.crosses(world, b.from, b.dir, range);
         }
         events.shoot(bs, d, fresh);
+        let skin = self.skin().cloned();
+        let worn = skin.as_ref().map(|s| s.fx());
         for b in &*bs {
             for t in &b.path.touches {
                 if b.hit.is_some_and(|at| t.dist >= at) {
                     break;
                 }
-                if events.impact(b, t) {
+                if events.impact(b, t, worn.as_deref()) {
                     continue;
                 }
                 let m = (b.from + b.dir * t.dist, t.n);

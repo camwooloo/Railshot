@@ -370,12 +370,16 @@ impl Level {
         }
     }
 
+    pub fn world_mut(&mut self) -> &mut World {
+        match &mut self.map {
+            Some(m) if !self.is_backdrop => &mut m.collision,
+            _ => &mut self.blocks_world,
+        }
+    }
+
     /// The smokes in it.
     pub fn veils(&mut self) -> &mut Vec<Veil> {
-        match &mut self.map {
-            Some(m) if !self.is_backdrop => &mut m.collision.veils,
-            _ => &mut self.blocks_world.veils,
-        }
+        &mut self.world_mut().veils
     }
 }
 

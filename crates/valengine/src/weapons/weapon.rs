@@ -9,6 +9,7 @@ use crate::render::model::{Model, Painter, Painting};
 use crate::skeleton::{Bone, IDENTITY, Matrix, Quat};
 use crate::weapons::clip_pose::LookSpring;
 use crate::weapons::effects::FxPoint;
+use crate::weapons::glows::WeaponEffects;
 use crate::weapons::hands::{Hands, HandsPose};
 use crate::weapons::load::{Anim, Line, Package, Piece};
 use crate::weapons::particles::Particles;
@@ -89,8 +90,9 @@ pub trait WeaponEvents {
     /// Called on every shot with all its bullets, to mark those that hit someone. `fresh` false: fragments of the same shot.
     fn shoot(&mut self, _bullets: &mut [Bullet], _damage: &Damage, _fresh: bool) {}
 
-    /// The faces each bullet crossed before stopping or hitting someone. False: the simple mark is used.
-    fn impact(&mut self, _bullet: &Bullet, _touch: &Touch) -> bool {
+    /// The faces each bullet crossed before stopping or hitting someone. `worn`: the effects of the skin in hand. False: the simple mark
+    /// is used.
+    fn impact(&mut self, _bullet: &Bullet, _touch: &Touch, _worn: Option<&WeaponEffects>) -> bool {
         false
     }
 
