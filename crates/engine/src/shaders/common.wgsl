@@ -32,6 +32,7 @@ struct Frame {
     drawn: vec4<f32>,        // rgb: daylight on drawn models, w: how much the sun, shadows and lamps shape them
     figures: vec4<f32>,      // x: how evenly figures are lit, whatever the place, yzw: colour of the tips of the grass, or below 0 where none grows
     fire: vec4<f32>,         // xy: where a fire glows behind the horizon, z: how strongly, w: how much bare earth shows between the grass
+    air: vec4<f32>,          // x: how far clouds are drawn out into strokes
     shadow_proj: array<mat4x4<f32>, 16>,
     shadow_info: array<vec4<f32>, 16>, // x: near, y: far (0 for the sun), z: width in metres at 1 m, or of the whole map, w: unused
     lights: array<Light, 32>,
@@ -221,12 +222,16 @@ fn sky(dir: vec3<f32>, disc: bool) -> vec3<f32> {
     }
     var cover = 0.0;
     if (up > 0.01 && frame.sky_horizon.w > 0.0) {
-        let at = dir.xz / (up + 0.16) * 1.25 + eye.cam.w * vec2(0.004, 0.002);
+        let strokes = frame.air.x;
+        var at = dir.xz / (up + 0.16) * 1.25 + eye.cam.w * vec2(0.004, 0.002);
+        // Strokes run slantwise across the sky, a little bent, and are much longer than wide.
+        let along = vec2(at.x * 0.86 + at.y * 0.51, at.y * 0.86 - at.x * 0.51);
+        at = mix(at, vec2(along.x * 0.34, along.y * 1.15 + 0.35 * sin(along.x * 0.9 + 1.0)), strokes);
         // Heaps of cloud: large groups, each with a billowing edge.
         let n = cloud_heap(at);
         let low = 0.70 - 0.50 * frame.sky_horizon.w;
-        let edge = select(0.16, 0.035, frame.shading.x > 0.5);
-        cover = smoothstep(low, low + edge, n) * smoothstep(0.01, 0.14, up);
+        let edge = mix(select(0.16, 0.035, frame.shading.x > 0.5), 0.36, strokes);
+        cover = smoothstep(low, low + edge, n) * smoothstep(0.01, 0.14, up) * (1.0 - 0.36 * strokes);
         if (cover > 0.0) {
             // Light that gets through from the side of the sun: bright rims, and grey where the cloud is thick.
             let toward = normalize(frame.sun_dir.xz + vec2(0.001, 0.0)) * (0.10 + 0.12 * (1.0 - frame.sun_dir.y));
@@ -234,7 +239,7 @@ fn sky(dir: vec3<f32>, disc: bool) -> vec3<f32> {
             var lit = exp(-ahead * 5.5);
             let thick = saturate((n - low) * 2.6);
             if (frame.shading.x > 0.5) { lit = mix(0.35, 1.0, smoothstep(0.42, 0.50, lit)); }
-            let light = frame.sun_color.rgb * frame.sun_dir.w * (0.05 + 0.24 * lit + (0.35 * pow(s, 6.0) + 1.2 * pow(s, 40.0)) * (1.0 - thick));
+            let light = frame.sun_color.rgb * frame.sun_dir.w * (0.05 + 0.24 * lit + (0.35 * pow(s, 6.0) + 1.2 * pow(s, 40.0)) * (1.0 - thick)) * (1.0 - 0.45 * strokes);
             let shade = mix(frame.sky_horizon.rgb, frame.sky_top.rgb, 0.45) * mix(0.95, 0.62, thick);
             // Far clouds fade into the horizon.
             c = mix(c, mix(frame.sky_horizon.rgb, shade + light, smoothstep(0.0, 0.30, up)), cover * 0.96);
