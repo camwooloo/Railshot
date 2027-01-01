@@ -59,6 +59,10 @@ pub enum Want {
     Import(PathBuf),
     /// Another project folder. Everything starts anew with it.
     Project(PathBuf),
+    /// Try the open scene right away.
+    Play,
+    /// Make a program of the project.
+    Export,
 }
 
 /// Everything that can be pressed and does more than change this window.
@@ -136,6 +140,8 @@ pub struct Home {
     pub desk: Option<Desk>,
     /// For the engine to do.
     pub wants: Vec<Want>,
+    /// The scene that is open, if there is an engine that can play it.
+    pub game: Option<String>,
     asking: bool,
     note: Option<Note>,
     send: Sender<News>,
@@ -188,6 +194,7 @@ impl Home {
             watched: None,
             desk: None,
             wants: vec![],
+            game: None,
             asking: false,
             note: None,
             send,
@@ -610,9 +617,6 @@ impl Home {
         let (p, c) = (ui.painter().clone(), self.colours);
         // Editors need the room, so there it is a little higher and without our name.
         let y = r.top() + if self.desk.is_some() { 42.0 } else { 56.0 };
-        if self.desk.is_none() {
-            look::logo(&p, pos2(r.left(), y), 26.0, c.dark);
-        }
         let mut x = r.right() - 14.0;
         for (name, path) in [("Close", icon::CLOSE), ("Larger or smaller", icon::MAXIMISE), ("Minimise", icon::MINIMISE)] {
             if look::round_button(ui, &c, name, pos2(x, y), 34.0, path, None).clicked() {
@@ -672,6 +676,22 @@ impl Home {
             if self.asking {
                 self.ask_card(ui, d, pos2(q.right().max(r.left() + 440.0), q.bottom() + 12.0));
             }
+        }
+        if let Some(g) = &self.game {
+            let float = Palette { fill: c.panel, ..c };
+            let (a, q) = look::pill(ui, &float, pos2(x, y - 21.0), true, 42.0, Kind::Plain, Some(icon::DOWNLOAD), "Export");
+            if a.on_hover_text("Make a program of your game, for friends or for Steam").clicked() {
+                *wish = Some(Do::Want(Want::Export));
+            }
+            let (a, q) = look::pill(ui, &c, pos2(q.left() - 8.0, y - 21.0), true, 42.0, if self.desk.is_some() { Kind::Hot } else { Kind::Main }, Some(icon::PLAY), "Play");
+            if a.on_hover_text(format!("Play {g} (F1)")).clicked() {
+                *wish = Some(Do::Want(Want::Play));
+            }
+            x = q.left() - 12.0;
+        }
+        // Our name gives way to buttons. The R stands at the left anyway.
+        if self.desk.is_none() && x - r.left() > 170.0 {
+            look::logo(&p, pos2(r.left(), y), 26.0, c.dark);
         }
         if self.claude_card && self.claude_known {
             self.claude_details(ui, pos2(r.right(), below.bottom() + 12.0), wish);
@@ -1099,6 +1119,8 @@ impl Home {
         add(icon::PLUS, "Empty scene", "A player and an open meadow", game("blank", false));
         add(icon::GAMES, "Starter games", "Nine small games that already play", Do::Go(Page::Games));
         add(icon::FOLDER, "Open a scene", "Yours, and the ones that come with Railshot", Do::Go(Page::Scenes));
+        add(icon::PLAY, "Play", "Try the open scene", Do::Want(Want::Play));
+        add(icon::DOWNLOAD, "Export your game", "A program with your name and icon, for friends or for Steam", Do::Want(Want::Export));
         add(icon::IMPORT, "Import a model", "GLB, FBX, OBJ, STL or a 3D Builds export", Do::Import);
         add(icon::PEOPLE, "New character", "Choose the face, hair and clothes yourself", Do::Want(Want::NewCharacter));
         add(icon::MUSIC, "Music and sound studio", "Instruments, notes and a mixer", Do::Desk(Desk::Music));

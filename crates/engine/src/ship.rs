@@ -123,7 +123,12 @@ impl Project {
     pub fn of(root: &Path, title: &str, scene: &str) -> Result<Self, String> {
         let mut p = Self::load(root)?.unwrap_or_default();
         if p.name.trim().is_empty() {
-            p.name = if title.trim().is_empty() { "My game".into() } else { title.trim().into() };
+            // A scene that nobody gave a title is called like its file.
+            p.name = match title.trim() {
+                "" => "My game".into(),
+                t if t == scene => railshot_front::pc::title(t),
+                t => t.into(),
+            };
         }
         if p.program.is_empty() {
             p.program = file_name(&p.name);
@@ -237,6 +242,18 @@ pub fn keep_icon(root: &Path, picture: image::RgbaImage) -> Result<(), String> {
         image::imageops::crop_imm(&picture, (w - side) / 2, (h - side) / 2, side, side).to_image()
     };
     image::imageops::resize(&square, 256, 256, image::imageops::FilterType::Lanczos3).save(root.join(ICON)).map_err(|e| format!("the icon could not be saved: {e}"))
+}
+
+/// A view of the game as its icon, with the round corners that icons have.
+pub fn keep_view(root: &Path, view: image::RgbaImage) -> Result<(), String> {
+    let side = view.width().min(view.height());
+    let (x, y) = ((view.width() - side) / 2, (view.height() - side) / 2);
+    let mut i = image::imageops::resize(&*image::imageops::crop_imm(&view, x, y, side, side), 256, 256, image::imageops::FilterType::Lanczos3);
+    for (x, y, p) in i.enumerate_pixels_mut() {
+        let out = |v: u32| ((v as f32 + 0.5 - 128.0).abs() - 72.0).max(0.0);
+        p[3] = ((56.5 - out(x).hypot(out(y))).clamp(0.0, 1.0) * 255.0) as u8;
+    }
+    keep_icon(root, i)
 }
 
 pub fn keep_icon_file(root: &Path, file: &Path) -> Result<(), String> {
@@ -495,10 +512,15 @@ pub struct Made {
     pub program: PathBuf,
     pub folder: PathBuf,
     pub zip: Option<PathBuf>,
-    pub megabytes: f32,
+    pub megabytes: f64,
     pub files: usize,
     pub scenes: Vec<String>,
     pub notes: Vec<String>,
+}
+
+/// Where the last export of this project is, if there was one.
+pub fn made(root: &Path, p: &Project) -> Option<PathBuf> {
+    Some(root.join(OUT).join(&p.program).join(format!("{}.exe", p.program))).filter(|f| f.is_file())
 }
 
 /// Make the game. `from` is this program, and `done` goes from 0 to 1000.
@@ -583,7 +605,7 @@ pub fn export(root: &Path, p: &Project, from: &Path, done: &AtomicU32) -> Result
         program: exe,
         folder,
         zip: p.zip.then_some(zip),
-        megabytes: (size as f32 / 100_000.0).round() / 10.0,
+        megabytes: (size as f64 / 100_000.0).round() / 10.0,
         files: parts.files.len(),
         scenes: parts.scenes,
         notes: parts.notes,

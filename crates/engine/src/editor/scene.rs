@@ -225,11 +225,7 @@ impl Editor {
         look::focus(p, &a, q, 23.0);
         w::menu(&c, &a, 290.0, |ui| self.scene_menu(ui, doc, actions));
 
-        let (a, play) = look::pill(ui, &c, pos2(r.right(), y - 23.0), true, 46.0, Kind::Hot, Some(icon::PLAY), "Play");
-        if a.on_hover_text("F1").clicked() {
-            actions.push(Action::Play);
-        }
-        history(ui, &c, pos2(play.left() - 8.0, y), doc, actions);
+        history(ui, &c, pos2(r.right(), y), doc, actions);
     }
 
     fn scene_menu(&mut self, ui: &mut Ui, doc: &mut Doc, actions: &mut Vec<Action>) {

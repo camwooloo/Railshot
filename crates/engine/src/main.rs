@@ -273,6 +273,12 @@ fn main() {
     }
     if let Some(game) = ship::find() {
         let name = game.as_ref().map_or("This game", |g| g.project.name.as_str()).to_string();
+        // Players have no window with the words of a program in it.
+        let (usual, called) = (std::panic::take_hook(), name.clone());
+        std::panic::set_hook(Box::new(move |p| {
+            usual(p);
+            ship::complain(&called, &format!("The game had to stop: {p}"));
+        }));
         if let Err(e) = game.map(Args::exported).and_then(app::run) {
             ship::complain(&name, &e);
             std::process::exit(1);

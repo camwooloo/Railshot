@@ -32,6 +32,7 @@ Make related changes in one change_scene call: it is one undo step, and nothing 
 What a game does is written in scripts: read script_guide before writing one, then play, walk and read_log to test it.
 Music and sound effects are made with the engine's own studio: read sound_guide, then write_sound. Every game needs them, and list_sounds has some that are ready.
 How a scene looks is a graphics style: turn the person's words into one with list_graphics_styles.
+To turn the project into a program of its own, set its name and icon with game_settings, then use export_game. When the person wants to play or see a game themselves, use open_game.
 Look at the result with take_screenshot. Changes stay in memory until save_scene.
 Engines run without a window and stay out of the person's way. One icon in the system tray shows them what all of them are doing.
 While the person needs the PC, tests go slower and fewer start. That is meant to be so.
@@ -169,6 +170,27 @@ fn tools() -> Vec<Tool> {
         tool("save_scene", "Save the open scene.".into(), json!({ "name": text("Save under this name: letters, digits, _ and -. The open file if left out") }), &[], false),
         tool("open_scene", "Open a saved scene. Refused while there are unsaved changes.".into(),
             json!({ "name": text("The name of the scene"), "discard_changes": flag("Open even so. Only when the person agrees") }), &["name"], false),
+        tool("game_settings", "Read or change how this project becomes a game of its own: its name, the name of the program, its icon and how it opens. Without anything to change it only reads. The answer shows the icon, which files go along and what is missing.".into(),
+            json!({
+                "name": text("The name that players read"), "program": text("The name of the program, without .exe. The name if left out"),
+                "maker": text("Who made it"), "version": text("Such as 1.0 or 1.2.3"),
+                "start": text("The scene that the game begins with"),
+                "icon": text("A picture file, by its whole path or from the project folder; or view: what take_screenshot shows right now, so set_camera on something striking first; or symbol: a simple icon from symbol and color"),
+                "symbol": { "type": "string", "enum": ["game", "spark", "star", "gem", "shield", "cube", "moon", "sun", "globe", "rock", "smile", "play"] },
+                "color": text("'#rrggbb', behind the symbol and around the icon while the game starts"),
+                "opens": { "type": "string", "enum": ["full_screen", "window"] },
+                "quality": { "type": "string", "enum": ["low", "medium", "high", "ultra"] },
+                "vsync": flag("Follow the screen instead of running free"), "show_fps": flag("The FPS counter in the corner"),
+                "form": { "type": "string", "enum": ["one_file", "folder"], "description": "one_file: a single program. folder: a program with its files beside it, best for Steam" },
+                "zip": flag("Also make a zip file, for sending it to friends"),
+                "everything": flag("Take every scene and file along, not only what the start scene leads to. For scripts that put names together by themselves"),
+            }), &[], false),
+        tool("export_game", "Make a program of the project that runs without Railshot, in the folder exports, as game_settings says. Save the scene first. Play through the game before with play, walk and read_log. The answer has the path of the program.".into(), json!({}), &[], false),
+        tool("open_game", "Put the game on the person's screen, so that they can play or edit it. Only when they ask for it: everything else works without showing anything.".into(),
+            json!({
+                "as": { "type": "string", "enum": ["game", "editor", "exported"], "description": "game (default): play it as its players will. editor: the scene in Railshot's editor. exported: start the program that export_game has made" },
+                "scene": text("Load this scene first, and begin with it. The start of the game if left out"),
+            }), &[], false),
         tool("play", "Start playing from the scene's start point.".into(), json!({}), &[], false),
         tool("stop", "Stop playing and go back to the editor. Loose objects return to their places.".into(), json!({}), &[], false),
         tool("walk", "Walk the player for some seconds, then report where they are. Starts playing if needed. Good for testing whether a level can be walked through.".into(),
@@ -525,6 +547,7 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "save_scene" => "save",
         "open_scene" => "open",
         "play" | "stop" | "walk" | "sound_guide" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
+        "game_settings" | "export_game" | "open_game" => name,
         "list_scripts" => "scripts",
         "list_starter_games" => "starters",
         "start_game" => "start_game",

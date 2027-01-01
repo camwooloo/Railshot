@@ -2,6 +2,7 @@
 
 mod blocks;
 mod characters;
+pub mod export;
 mod looks;
 mod pictures;
 mod scene;
@@ -43,6 +44,8 @@ pub enum Action {
     BringIn(Vec<PathBuf>),
     /// Keep the picture on the stage for the card of this character.
     Portrait(String),
+    /// Something for the window that exports a game.
+    Ship(export::Ship),
     Do(Next),
 }
 
@@ -101,6 +104,7 @@ pub struct Editor {
     blocks: blocks::Page,
     stage: stage::Stage,
     pictures: pictures::Pictures,
+    export: Option<export::Card>,
 }
 
 struct Glide {
@@ -133,6 +137,7 @@ impl Editor {
             blocks: Default::default(),
             stage: Default::default(),
             pictures: Default::default(),
+            export: None,
         }
     }
 
@@ -153,6 +158,7 @@ impl Editor {
     pub fn forget_pictures(&mut self, doc: &Doc) {
         let desk = self.desk();
         (self.picture, self.pictures) = (None, Default::default());
+        self.new_icon();
         self.move_in(Home::guest(doc.root.clone()), desk);
     }
     pub fn say(&mut self, ctx: &egui::Context, words: &str) {
@@ -268,7 +274,7 @@ impl Editor {
         }
         (self.colours, self.view) = (home.colours(), Rect::NOTHING);
         let mut actions = vec![];
-        if self.waiting.is_none() {
+        if self.waiting.is_none() && self.export.is_none() {
             self.keys(ui, doc, home.desk, &mut actions);
         }
         let dropped: Vec<PathBuf> = ui.ctx().input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
@@ -277,6 +283,7 @@ impl Editor {
             actions.push(Action::BringIn(dropped));
         }
         let before = home.desk;
+        home.game = Some(widgets::spoken(&doc.file));
         home.show(ui, asks, &mut |ui, desk, body, head| {
             self.colours = self.home_colours(ui);
             self.page(ui, desk, body, head, doc, facts, &mut actions);
@@ -288,6 +295,19 @@ impl Editor {
             self.left(before, doc);
         }
         for w in std::mem::take(&mut home.wants) {
+            match w {
+                Want::Play => {
+                    actions.push(Action::Play);
+                    continue;
+                }
+                Want::Export => {
+                    if let Err(e) = self.open_export(doc) {
+                        actions.push(Action::Note(format!("The game can't be exported: {e}")));
+                    }
+                    continue;
+                }
+                _ => {}
+            }
             let same = matches!(&w, Want::Scene { name, .. } if *name == doc.file);
             let replaces = matches!(w, Want::Scene { .. } | Want::Game { .. } | Want::Project(_)) && !same;
             if !replaces || !self.ask_first(doc, Next::Want(w.clone())) {
@@ -295,6 +315,7 @@ impl Editor {
             }
         }
         self.home = Some(home);
+        self.export_card(ui, doc, &mut actions);
         self.question(ui, doc, &mut actions);
         // Letting go of the mouse or a text field ends one undo step.
         if !ui.ctx().input(|i| i.pointer.any_down()) && !ui.ctx().egui_wants_keyboard_input() {
@@ -825,6 +846,50 @@ mod tests {
                 d.key(egui::Key::Escape, egui::Modifiers::NONE);
             }
         }
+    }
+
+    /// The window for exporting has everything in reach, and does nothing beyond the project by itself.
+    #[test]
+    fn a_game_gets_its_settings_in_the_export_window() {
+        let mut d = Bench::new("export");
+        d.size.y = 1400.0;
+        d.doc.save(None).unwrap();
+        let mut asked = std::collections::HashSet::new();
+        for pull in [0.0, 24.0] {
+            let mut pressed = std::collections::HashSet::new();
+            for round in 0..300 {
+                if d.editor.export.is_none() {
+                    d.editor.open_export(&d.doc).unwrap();
+                    d.frame(vec![]);
+                }
+                d.frame(vec![]);
+                let key = |at: &Pos2| (at.x as i32 / 6, at.y as i32 / 6);
+                let mut all: Vec<Pos2> = buttons(&d).into_iter().filter(|(l, _)| l.order != egui::Order::Background).map(|b| b.1).collect();
+                all.retain(|at| !pressed.contains(&key(at)));
+                let Some(&at) = all.get(round * 7919 % all.len().max(1)) else { break };
+                pressed.insert(key(&at));
+                let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+                let to = at + vec2(pull, 0.0);
+                for e in [egui::Event::PointerMoved(at), button(at, true), egui::Event::PointerMoved(to), button(to, false)] {
+                    for a in d.frame(vec![e]) {
+                        if let Action::Ship(s) = a {
+                            asked.insert(format!("{s:?}"));
+                        }
+                    }
+                }
+            }
+            assert!(pressed.len() > 30, "only {} buttons", pressed.len());
+        }
+        for what in ["Export", "Try", "ChooseIcon", "TakeIcon"] {
+            assert!(asked.contains(what), "{what} can't be reached: {asked:?}");
+        }
+        assert!(!d.doc.root.join("exports").exists());
+        // What was changed is kept in the project.
+        let kept = crate::ship::Project::load(&d.doc.root).unwrap().unwrap();
+        assert!(kept.check().is_ok());
+        d.editor.export = None;
+        d.editor.open_export(&d.doc).unwrap();
+        assert_eq!(d.editor.before_export(&mut d.doc).unwrap(), kept);
     }
 
     #[test]

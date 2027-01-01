@@ -18,7 +18,9 @@ use railshot_front::home::{Desk, Home, Want};
 use railshot_front::{look as front, window as frame};
 use crate::runs::{self, Measuring, Run, Turn};
 use crate::scene::PlayerKind;
+use crate::editor::export::{self, Ship};
 use crate::ship::face::{Face, Press};
+use crate::ship::{self, Project};
 use crate::script;
 use crate::tray;
 use base64::Engine as _;
@@ -144,6 +146,14 @@ fn choose(window: &Window, folder: bool) -> Option<std::path::PathBuf> {
     } else {
         ask.set_title("Import a model").add_filter("Models", &["glb", "gltf", "fbx", "obj", "stl", "json"]).pick_file()
     }
+}
+#[cfg(windows)]
+fn choose_picture(window: &Window) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_parent(window).set_title("The icon of your game").add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "ico", "bmp"]).pick_file()
+}
+#[cfg(not(windows))]
+fn choose_picture(_: &Window) -> Option<std::path::PathBuf> {
+    None
 }
 #[cfg(not(windows))]
 fn choose(_: &Window, _: bool) -> Option<std::path::PathBuf> {
@@ -740,7 +750,7 @@ impl Engine {
                 match key {
                     KeyCode::Escape if self.face.is_some() && self.play.is_some() => self.player_menu(!self.face.as_ref().is_some_and(|f| f.menu)),
                     KeyCode::F1 | KeyCode::F2 if self.face.is_some() => {}
-                    KeyCode::F1 if self.bench.is_none() => {
+                    KeyCode::F1 | KeyCode::F5 if self.bench.is_none() => {
                         if self.play.is_some() {
                             self.stop_play();
                         } else {
@@ -1321,26 +1331,14 @@ impl Engine {
             Action::BringIn(paths) => Some(paths.iter().map(|p| self.editor.bring_in(&mut self.doc, p)).collect::<Vec<String>>().join(". ")),
             Action::Portrait(name) => {
                 // The person is looking at it right now, so a picture costs one more copy.
-                if let Some(r) = &mut self.renderer {
-                    // From the front, in frames that nobody sees.
-                    let (view, time) = (self.editor.portrait_view(), (now - self.started).as_secs_f32());
-                    let exposure = self.editor.stage().map_or(1.0, |s| s.scene.environment.exposure);
-                    let window = !r.offscreen();
-                    if window {
-                        r.set_offscreen(true);
-                    }
-                    for _ in 0..r.frames_to_settle().clamp(3, 12) {
-                        r.render(&view, time, exposure)?;
-                    }
-                    if window {
-                        r.set_offscreen(false);
-                    }
-                    let i = r.screenshot(false)?;
+                let exposure = self.editor.stage().map_or(1.0, |s| s.scene.environment.exposure);
+                if let Some(i) = self.still(self.editor.portrait_view(), exposure)? {
                     self.editor.keep_portrait(&self.ctx, &self.doc, &name, i);
                     self.paint_at = now;
                 }
                 None
             }
+            Action::Ship(s) => self.ship(s).unwrap_or_else(|e| Some(format!("It could not be done: {e}"))),
             Action::Do(n) => self.go(n, el)?,
         };
         if let Some(n) = note {
@@ -1348,6 +1346,129 @@ impl Engine {
             self.paint_at = now;
         }
         Ok(())
+    }
+
+    /// A picture from here, in frames that nobody sees.
+    fn still(&mut self, view: View, exposure: f32) -> Result<Option<crate::render::Image>, String> {
+        let time = self.started.elapsed().as_secs_f32();
+        let Some(r) = &mut self.renderer else { return Ok(None) };
+        let window = !r.offscreen();
+        if window {
+            r.set_offscreen(true);
+        }
+        for _ in 0..r.frames_to_settle().clamp(3, 12) {
+            r.render(&view, time, exposure)?;
+        }
+        if window {
+            r.set_offscreen(false);
+        }
+        r.screenshot(false).map(Some)
+    }
+
+    /// The icon of the game is what the editor shows.
+    fn take_icon(&mut self) -> Result<(), String> {
+        let i = self.still(self.view(), self.exposure())?.ok_or("the graphics card is not ready")?;
+        ship::keep_view(&self.doc.root, image::RgbaImage::from_raw(i.width, i.height, i.rgba).ok_or("there is no picture")?)
+    }
+
+    /// What the window for exporting asks for.
+    fn ship(&mut self, s: Ship) -> Result<Option<String>, String> {
+        self.paint_at = Instant::now();
+        match s {
+            Ship::Export => {
+                let project = self.editor.before_export(&mut self.doc)?;
+                self.editor.exporting(export::begin(&self.doc.root, &project)?);
+            }
+            Ship::Try => {
+                self.editor.before_export(&mut self.doc)?;
+                export::try_out(&self.doc.root, None)?;
+            }
+            Ship::ChooseIcon => {
+                if let Some(f) = choose_picture(&self.window) {
+                    ship::keep_icon_file(&self.doc.root, &f)?;
+                    self.editor.new_icon();
+                }
+            }
+            Ship::TakeIcon => {
+                self.take_icon()?;
+                self.editor.new_icon();
+            }
+            Ship::Show(folder) => railshot_front::pc::show(&folder.display().to_string()),
+            Ship::Run(program) => export::start(&mut std::process::Command::new(program))?,
+        }
+        Ok(None)
+    }
+
+    /// The settings of the game, for AI tools. What they give is changed first.
+    fn game_settings(&mut self, el: &ActiveEventLoop, args: &Value) -> Result<Value, String> {
+        let root = self.doc.root.clone();
+        let mut v = json!(Project::of(&root, &self.doc.scene.name, &self.doc.file)?);
+        let mut given = args.as_object().cloned().unwrap_or_default();
+        let icon = given.remove("icon");
+        let change = !given.is_empty();
+        // A new name is also the name of the program, unless that was chosen.
+        let follows = v["program"].as_str() == Some(&ship::file_name(v["name"].as_str().unwrap_or("")));
+        if let (true, None, Some(n)) = (follows, given.get("program"), given.get("name").and_then(Value::as_str)) {
+            given.insert("program".into(), json!(ship::file_name(n)));
+        }
+        merge(&mut v, Value::Object(given));
+        let mut p: Project = serde_json::from_value(v).map_err(|e| e.to_string())?;
+        if change {
+            p.save(&root)?;
+        }
+        match icon.as_ref().and_then(Value::as_str) {
+            None => {}
+            Some("symbol") => ship::drop_icon(&root)?,
+            Some("view") => {
+                let turn = self.need_turn()?;
+                self.need_card()?;
+                // The scene as it is now has to be on the card first.
+                self.frame(true, el)?;
+                self.take_icon()?;
+                drop(turn);
+            }
+            Some(file) => ship::keep_icon_file(&root, &root.join(file))?,
+        }
+        if change || icon.is_some() {
+            self.editor.new_icon();
+        }
+        let mut png = std::io::Cursor::new(vec![]);
+        ship::icon(&root, &p)?.write_to(&mut png, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+        let goes = match ship::parts(&root, &p) {
+            Ok(a) => json!({ "scenes": a.scenes, "files": a.files.len(), "megabytes": (a.bytes as f64 / 1e5).round() / 10.0, "notes": a.notes }),
+            Err(e) => json!({ "problem": e }),
+        };
+        Ok(json!({ "settings": p, "icon": if ship::own_icon(&root).is_some() { "own picture" } else { "symbol" }, "goes_along": goes, "png": base64::prelude::BASE64_STANDARD.encode(png.into_inner()) }))
+    }
+
+    /// Put the game in front of the person, because they asked for it.
+    fn open_game(&mut self, args: &Value) -> Result<Value, String> {
+        if let Some(scene) = args["scene"].as_str().filter(|s| *s != self.doc.file) {
+            self.answer_open(&json!({ "name": scene }))?;
+        }
+        match args["as"].as_str().unwrap_or("game") {
+            "editor" => {
+                self.stop_play();
+                self.set_hidden(false)?;
+                self.editor.go_to(Desk::Scene);
+                Ok(json!({ "opened": "editor", "scene": self.doc.file }))
+            }
+            "game" => {
+                if self.doc.unsaved() {
+                    return Err("the open scene has unsaved changes. Use save_scene first".into());
+                }
+                let scene = args["scene"].as_str();
+                export::try_out(&self.doc.root, scene)?;
+                Ok(json!({ "opened": "game", "note": "It runs in a window of its own on the person's screen. Escape opens its menu with Quit" }))
+            }
+            "exported" => {
+                let p = Project::of(&self.doc.root, &self.doc.scene.name, &self.doc.file)?;
+                let f = ship::made(&self.doc.root, &p).ok_or("the game hasn't been exported yet. Use export_game first")?;
+                export::start(&mut std::process::Command::new(&f))?;
+                Ok(json!({ "opened": f }))
+            }
+            o => Err(format!("'{o}' is not game, editor or exported")),
+        }
     }
 
     /// What had to wait until the person decided about their changes.
@@ -1380,6 +1501,8 @@ impl Engine {
                 }
                 Err(e) => note = Some(e),
             },
+            // The editor has done these already.
+            Next::Want(Want::Play | Want::Export) => {}
             Next::Want(Want::NewCharacter) => note = self.editor.new_character(&mut self.doc).err(),
             Next::Want(Want::Import(path)) => note = Some(self.editor.bring_in(&mut self.doc, &path)),
             Next::Want(Want::Project(folder)) => {
@@ -1601,6 +1724,22 @@ impl Engine {
         if crate::studio::tools::knows(&r.command) {
             return crate::studio::tools::request(&mut self.doc, &mut self.editor.studio, r);
         }
+        if r.command == "export_game" {
+            // Nobody has to wait for it but who asked.
+            let begun = if self.doc.unsaved() {
+                Err("the open scene has unsaved changes. Use save_scene first".into())
+            } else {
+                Project::of(&self.doc.root, &self.doc.scene.name, &self.doc.file).and_then(|mut p| p.save(&self.doc.root).map(|()| p)).and_then(|p| export::begin(&self.doc.root, &p))
+            };
+            match begun {
+                Ok((_, get)) => drop(std::thread::spawn(move || {
+                    let made = get.recv().unwrap_or(Err("something went wrong while the game was made".into()));
+                    let _ = r.reply.send(made.map(|m| json!(m)));
+                })),
+                Err(e) => drop(r.reply.send(Err(e))),
+            }
+            return;
+        }
         // These two answer later.
         match r.command.as_str() {
             "benchmark" => {
@@ -1638,6 +1777,17 @@ impl Engine {
         }
         let result = self.answer(el, &r.command, &r.args);
         let _ = r.reply.send(result);
+    }
+
+    fn answer_open(&mut self, args: &Value) -> Result<Value, String> {
+        if self.doc.unsaved() && args["discard_changes"] != true {
+            return Err("the open scene has unsaved changes. Save it first, or pass discard_changes: true".into());
+        }
+        let warnings = self.doc.load(args["name"].as_str().ok_or("'name' is needed")?)?;
+        if self.play.is_some() {
+            self.start_play();
+        }
+        Ok(json!({ "opened": self.doc.file, "objects": self.doc.scene.objects.len(), "warnings": warnings }))
     }
 
     fn answer(&mut self, el: &ActiveEventLoop, command: &str, args: &Value) -> Result<Value, String> {
@@ -1693,16 +1843,9 @@ impl Engine {
                 Ok(json!({ "selected": self.doc.selected }))
             }
             "save" => Ok(json!({ "saved": self.doc.save(args["name"].as_str())? })),
-            "open" => {
-                if self.doc.unsaved() && args["discard_changes"] != true {
-                    return Err("the open scene has unsaved changes. Save it first, or pass discard_changes: true".into());
-                }
-                let warnings = self.doc.load(text("name")?)?;
-                if self.play.is_some() {
-                    self.start_play();
-                }
-                Ok(json!({ "opened": self.doc.file, "objects": self.doc.scene.objects.len(), "warnings": warnings }))
-            }
+            "open" => self.answer_open(args),
+            "game_settings" => self.game_settings(el, args),
+            "open_game" => self.open_game(args),
             "undo" => Ok(json!({ "undone": self.doc.undo() })),
             "redo" => Ok(json!({ "redone": self.doc.redo() })),
             "play" => {
@@ -2039,6 +2182,9 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "make_character" => format!("Made the character {}", of("name")),
         "camera" => "Moved the view".into(),
         "quality" => "Changed the quality".into(),
+        "game_settings" if args.as_object().is_some_and(|a| !a.is_empty()) => "Changed the settings of the game".into(),
+        "export_game" => "Exported the game".into(),
+        "open_game" => "Opened the game for you".into(),
         "import_model" | "import_material" => format!("Imported {}", of("name")),
         "import_animations" => format!("Imported animations for {}", of("model")),
         _ => return None,
