@@ -85,7 +85,7 @@ impl Default for Land {
             step: 1.0,
             layers: vec![
                 Layer { name: "grass".into(), material: Material::Grass, tint: None },
-                layer("earth", Material::Plaster, 0x6b5138),
+                layer("earth", Material::Plaster, 0x544a3e),
                 layer("rock", Material::Stone, 0x77736d),
                 layer("sand", Material::Plaster, 0xcdb284),
                 layer("snow", Material::Plaster, 0xeef3f8),
@@ -499,6 +499,8 @@ impl Land {
         let (heights, paint) = shapes::make(self.cells as usize, self.step, plan)?;
         let n = self.cells as usize;
         self.edit(Area { x: [0, n], z: [0, n] }, |_, [x, z], h, p| (*h, *p) = (heights[z * n + x], paint[z * n + x]));
+        // Dunes are steep without being rock.
+        self.steep = if plan.shape == "dunes" { 90.0 } else if self.steep >= 90.0 { 38.0 } else { self.steep };
         Ok(())
     }
 
@@ -723,7 +725,9 @@ impl Land {
     /// What AI tools are told about it.
     pub fn describe(&self) -> Value {
         let [low, high] = self.bounds();
-        json!({ "size": self.size(), "step": self.step, "from": (self.corner()).to_array(), "to": (-self.corner()).to_array(),
+        // A rough map, so that they know where the hills are.
+        let rows: Vec<Vec<f32>> = (0..9).map(|z| (0..9).map(|x| self.height((Vec2::new(x as f32, z as f32) / 8.0 - 0.5) * self.size()).round()).collect()).collect();
+        json!({ "heights": { "about": "9 rows from -Z to +Z, each with 9 heights from -X to +X, evenly over the whole land", "rows": rows }, "size": self.size(), "step": self.step, "from": (self.corner()).to_array(), "to": (-self.corner()).to_array(),
             "lowest": low, "highest": high, "steep": self.steep, "layers": self.layers })
     }
 }
@@ -760,8 +764,8 @@ pub fn change(scene: &mut Scene, op: &Value) -> Result<Value, String> {
                 l
             }
         };
-        l.settings(op)?;
         l.shape(&Plan::read(op)?)?;
+        l.settings(op)?;
         scene.land = Some(l);
         return Ok(json!({ "land": scene.land.as_ref().map(Land::describe) }));
     }

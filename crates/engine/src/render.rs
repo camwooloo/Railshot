@@ -13,7 +13,9 @@ use crate::assets::{Model, Style};
 use crate::mesh::{DRAWN, Mesh, Vertex};
 use crate::drawn::Drawn;
 use crate::figures::Figures;
+use crate::ground::Ground;
 use crate::hidden::Hidden;
+use crate::land::Land;
 use crate::levels::{self, LEVELS, Levels};
 use crate::meadow::{self, Meadow};
 use crate::rays::Rays;
@@ -180,6 +182,34 @@ struct Variant {
     grass: bool,
     /// A fire behind the horizon.
     fire: bool,
+}
+
+impl Variant {
+    /// The same for the shaders.
+    fn constants(self, capture: bool) -> [(&'static str, f64); 11] {
+        let on = |b: bool| b as u32 as f64;
+        [
+            ("OCCLUSION", on(self.occlusion)),
+            ("SHAFTS", on(self.shafts)),
+            ("MIRROR_STEPS", self.mirror as f64),
+            ("SHADOW_TAPS", self.taps as f64),
+            ("SOFT_SHADOWS", on(self.soft)),
+            ("RAYS", on(self.rays > 0)),
+            ("SHADOW_RAYS", self.rays.max(1) as f64),
+            ("CAPTURE", on(capture)),
+            ("TOWERS", on(self.towers)),
+            ("GRASS_GROWS", on(self.grass)),
+            ("FIRE_SKY", on(self.fire || capture)),
+        ]
+    }
+    /// Land is never drawn with rays, because they don't know it.
+    fn without_rays(self) -> (u64, Self) {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let plain = Self { rays: 0, mirror: if self.rays > 0 { 0 } else { self.mirror }, ..self };
+        let mut h = DefaultHasher::new();
+        plain.hash(&mut h);
+        (h.finish(), plain)
+    }
 }
 
 struct ScenePipelines {
@@ -429,7 +459,8 @@ struct Shadow {
 }
 
 /// What can be seen from somewhere: six planes, and the size below which nothing shows.
-struct Volume {
+#[derive(Clone, Copy)]
+pub struct Volume {
     planes: [Vec4; 6],
     from: Vec3,
     /// The smallest radius that shows, in metres, and how much larger it gets with each metre of distance.
@@ -458,6 +489,17 @@ impl Volume {
     /// How far the shape of something may be off without showing.
     fn allowed(&self, ball: Vec4) -> f32 {
         self.allowed.0 + self.allowed.1 * (ball.truncate().distance(self.from) - ball.w).max(0.0)
+    }
+    /// The same for a box that lies along the axes, which fits wide flat things better than a ball.
+    pub fn sees_box(&self, middle: Vec3, half: Vec3) -> bool {
+        self.planes.iter().all(|p| p.dot(middle.extend(1.0)) >= -p.truncate().abs().dot(half))
+    }
+    /// How near the closest point of a box is.
+    pub fn near(&self, middle: Vec3, half: Vec3) -> f32 {
+        ((self.from - middle).abs() - half).max(Vec3::ZERO).length()
+    }
+    pub fn allowed_box(&self, middle: Vec3, half: Vec3) -> f32 {
+        self.allowed.0 + self.allowed.1 * self.near(middle, half)
     }
     /// Whether something is well within the four sides, whatever its height.
     fn holds(&self, ball: Vec4, edge: f32) -> bool {
@@ -623,6 +665,8 @@ struct Targets {
     final_group: wgpu::BindGroup,
     /// What the scene shader reads of this picture.
     screen_group: wgpu::BindGroup,
+    /// The one without rays, while `screen_group` is the one with them.
+    plain_group: Option<wgpu::BindGroup>,
     /// Everything below is only there when the style and the quality need it.
     pre: Option<Pre>,
     occlusion: Option<[(wgpu::TextureView, wgpu::BindGroup); 2]>,
@@ -754,6 +798,8 @@ pub struct Renderer {
     pub options: Options,
     /// Everything in full detail, for looking at one model alone.
     pub fine: bool,
+    /// Never wait for bounced light to be finished.
+    pub in_passing: bool,
 
     shapes: Vertices,
     corner_count: u32,
@@ -764,6 +810,12 @@ pub struct Renderer {
     /// Grass, once a look has asked for it.
     meadow: Option<Meadow>,
     drawn_shader: wgpu::ShaderModule,
+    /// Land, where a scene has some.
+    ground: Option<Ground>,
+    /// The squares of it that the camera sees, and how many that was in the last picture.
+    ground_seen: Vec<u32>,
+    /// Where the probes for bounced light lie around, while land is so wide that they can't be everywhere.
+    lit_around: Option<Vec3>,
     /// How many of `meshes` belong to no figure.
     still_meshes: usize,
     meshes: Vec<Vec<Part>>,
@@ -866,6 +918,8 @@ pub struct Renderer {
     needs: Needs,
     /// The box around everything that can be seen.
     bounds: (Vec3, Vec3),
+    /// The same without the land.
+    own_bounds: Option<(Vec3, Vec3)>,
     room: (Vec3, Vec3),
     spawn: Vec3,
     lights: Vec<LightItem>,
@@ -978,8 +1032,8 @@ struct Effects {
 
 const OCCLUSION: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 const SHAFTS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-const NORMALS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-const MOTION: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
+pub const NORMALS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+pub const MOTION: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 const LARGE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 impl Effects {
@@ -1021,20 +1075,7 @@ fn solid(constants: &[(&'static str, f64)], cull: Option<wgpu::Face>, make: impl
 
 /// The scene's pipelines are made the first time a style asks for them.
 fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule, variant: Variant, capture: bool) -> ScenePipelines {
-    let on = |b: bool| b as u32 as f64;
-    let constants = [
-        ("OCCLUSION", on(variant.occlusion)),
-        ("SHAFTS", on(variant.shafts)),
-        ("MIRROR_STEPS", variant.mirror as f64),
-        ("SHADOW_TAPS", variant.taps as f64),
-        ("SOFT_SHADOWS", on(variant.soft)),
-        ("RAYS", on(variant.rays > 0)),
-        ("SHADOW_RAYS", variant.rays.max(1) as f64),
-        ("CAPTURE", on(capture)),
-        ("TOWERS", on(variant.towers)),
-        ("GRASS_GROWS", on(variant.grass)),
-        ("FIRE_SKY", on(variant.fire || capture)),
-    ];
+    let constants = variant.constants(capture);
     let target = [Some(wgpu::ColorTargetState::from(if capture { crate::surround::CAPTURE_FORMAT } else { HDR }))];
     let depth = |write| wgpu::DepthStencilState {
         format: DEPTH,
@@ -1679,7 +1720,7 @@ impl Renderer {
 
         Self {
             reflex: Timing::new(&device, options.reflex),
-            surface: None, pane: None, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options, fine: false,
+            surface: None, pane: None, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options, fine: false, in_passing: false,
             still_meshes: meshes.len(), figures: None, shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, levels, solid: blocks, hidden: Hidden::default(), loose: vec![], figures_seen: vec![], pieces: vec![], skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
             old_instances, placed: vec![], moved: false,
             order, order_capacity: 1024, probe_order, groups: vec![], seen: vec![], balls: vec![],
@@ -1687,7 +1728,7 @@ impl Renderer {
             last_eye: Vec3::ZERO,
             frame_buffer, eyes, frame_layout, frame_group, near_lights, material_layout, material_views, material_group, surface_sampler, compare, linear,
             screen_layout, effect_layout, blank, post_buffer, post_layout,
-            drawn: None, meadow: None, drawn_shader,
+            drawn: None, meadow: None, drawn_shader, ground: None, ground_seen: vec![], lit_around: None, own_bounds: None,
             scene_shader, scene_layout, scenes: vec![], capture, particle_pipelines, shadow_pipelines, pre_pipelines, effects,
             bright_pipeline, down_pipeline, up_pipeline, focus_pipeline, paint_pipeline, final_pipeline,
             look: Environment::default(), needs, bounds: (Vec3::NEG_ONE, Vec3::ONE), room: (Vec3::NEG_ONE, Vec3::ONE), spawn: Vec3::ZERO,
@@ -2142,7 +2183,7 @@ impl Renderer {
         let up_groups = (1..BLOOM_LEVELS).map(|i| group(&bloom[i], &blank.color)).collect();
         let final_group = group(done, &bloom[0]);
         Targets {
-            color, resolved_texture, depth, bloom, down_groups, up_groups, final_group, screen_group, pre, occlusion, shafts, history, focus, paint, large, drawn: size, resolved,
+            color, resolved_texture, depth, bloom, down_groups, up_groups, final_group, screen_group, plain_group: None, pre, occlusion, shafts, history, focus, paint, large, drawn: size, resolved,
         }
     }
 
@@ -2169,7 +2210,9 @@ impl Renderer {
                 view(&self.blank.color),
             ];
             all.extend(rays.resources(&self.shapes, &pictures));
-            self.targets.screen_group = bind(&self.device, layout, all);
+            let group = bind(&self.device, layout, all);
+            let plain = std::mem::replace(&mut self.targets.screen_group, group);
+            self.targets.plain_group = Some(plain);
         }
         self.fresh = true;
     }
@@ -2410,7 +2453,8 @@ impl Renderer {
                 low = low.min(d.pos - reach);
                 high = high.max(d.pos + reach);
             }
-            self.bounds = if items.is_empty() { (Vec3::NEG_ONE, Vec3::ONE) } else { (low, high) };
+            self.own_bounds = (!items.is_empty()).then_some((low, high));
+            self.bounds = self.all_bounds();
             self.place_shadows();
             self.cover();
             if let Some(m) = &mut self.meadow {
@@ -2429,6 +2473,48 @@ impl Renderer {
         glows.truncate(MAX_GLOWS);
         self.data.misc[2] = glows.len() as f32;
         self.data.glows[..glows.len()].copy_from_slice(&glows);
+    }
+
+    fn all_bounds(&self) -> (Vec3, Vec3) {
+        match (self.own_bounds, self.ground.as_ref().map(Ground::bounds)) {
+            (Some(a), Some(b)) => (a.0.min(b.0), a.1.max(b.1)),
+            (Some(a), None) | (None, Some(a)) => a,
+            (None, None) => (Vec3::NEG_ONE, Vec3::ONE),
+        }
+    }
+
+    /// The land below everything. Costs next to nothing while it stays the same, and only what was changed is made again.
+    pub fn set_land(&mut self, land: Option<&Land>) {
+        let changed = match (&mut self.ground, land) {
+            (None, None) => return,
+            (ground, None) => {
+                *ground = None;
+                self.lit_around = None;
+                self.ground_seen.clear();
+                true
+            }
+            (Some(g), Some(land)) => g.set(&self.device, &self.queue, land),
+            (ground, Some(land)) => {
+                *ground = Some(Ground::new(&self.device, &self.queue, [&self.frame_layout, &self.material_layout, &self.screen_layout], land));
+                true
+            }
+        };
+        if !changed {
+            return;
+        }
+        let bounds = self.all_bounds();
+        if bounds != self.bounds {
+            self.bounds = bounds;
+            self.place_shadows();
+            self.cover();
+        }
+        for s in &mut self.shadows {
+            s.dirty = true;
+        }
+        if let Some(m) = &mut self.meadow {
+            m.touch();
+        }
+        self.surround.touch();
     }
 
     fn fit_order(&mut self, count: usize) {
@@ -2505,7 +2591,7 @@ impl Renderer {
         pushers.truncate(meadow::PUSHERS);
         let volume = Volume::new(&m.to_cols_array_2d(), view.eye, (0.0, 0.0), (0.0, 0.0));
         let pixel = (view.fov * 0.5).tan() * 2.0 / self.targets.drawn.1 as f32;
-        meadow.prepare(&self.queue, &self.look, self.options.quality.grass(), view.eye, pixel, &pushers, |ball| volume.sees(ball));
+        meadow.prepare(&self.queue, &self.look, self.options.quality.grass(), view.eye, pixel, &pushers, |ball| volume.sees(ball), |at| self.ground.as_ref().map(|g| g.height(at)));
         above
     }
 
@@ -2539,11 +2625,38 @@ impl Renderer {
         (shadows, below)
     }
 
+    /// Get the squares of the land ready that this frame needs: for the camera, every shadow map to draw, and the view from above for the grass.
+    fn look_at_land(&mut self, view: &View, m: &Mat4, above: Option<&Volume>, wait: bool) -> (Vec<Vec<u32>>, Vec<u32>) {
+        let (number, plain) = self.needs.variant.without_rays();
+        let pixel = (view.fov * 0.5).tan() * 2.0 / self.targets.drawn.1 as f32;
+        let off = pixel * if self.options.quality == Quality::Low { 3.0 } else { 1.5 };
+        let texels = self.options.quality.shadow_size();
+        let Some(g) = &mut self.ground else { return (vec![], vec![]) };
+        g.ready(&self.device, number, plain.samples.max(1), &plain.constants(false));
+        g.begin();
+        let mut look = |v: &Volume, wait| {
+            g.gather(&self.device, &self.queue, v, wait);
+            g.look(v)
+        };
+        self.ground_seen = look(&Volume::new(&m.to_cols_array_2d(), view.eye, (0.0, 0.0), (0.0, off)), wait);
+        let shadows = self.shadows.iter().map(|s| if s.dirty {
+            let v = s.volume(texels);
+            // Lamps have no even dots. Their light reaches so little that a few centimetres are enough.
+            look(&Volume { allowed: (v.allowed.0.max(0.02), 0.0), ..v }, true)
+        } else { vec![] }).collect();
+        let below = above.map_or(vec![], |v| look(&Volume { allowed: (0.05, 0.0), ..*v }, true));
+        (shadows, below)
+    }
+
     /// How many triangles the camera looked at in the last picture, and with how many calls.
     pub fn drawn(&self) -> (u32, u32) {
+        let squares = self.ground_seen.len() as u32;
+        let grass = self.meadow.as_ref().map_or((0, 0), Meadow::drawn);
+        let land = (grass.0 + squares * self.ground.as_ref().map_or(0, Ground::triangles), grass.1 + squares);
         let all = self.batches.iter().filter(|b| self.seen.len() >= (b.group + 1) * LEVELS);
         all.flat_map(|b| b.levels.iter().zip(&self.seen[b.group * LEVELS..])).filter(|(r, s)| !r.is_empty() && !s.is_empty())
-            .fold(self.meadow.as_ref().map_or((0, 0), Meadow::drawn), |(t, c), (r, s)| (t + (r.len() / 3 * s.len()) as u32, c + 1))
+            
+            .fold(land, |(t, c), (r, s)| (t + (r.len() / 3 * s.len()) as u32, c + 1))
     }
 
     pub fn set_lights(&mut self, lights: &[LightItem]) {
@@ -2658,7 +2771,8 @@ impl Renderer {
     fn follow_sun(&mut self, eye: Vec3) {
         let Some(sun) = self.sun else { return };
         let (low, high) = self.bounds;
-        let size = (high - low).min(Vec3::splat(3000.0));
+        // On wide land the last map stays around the camera too, or its dots would get too coarse.
+        let size = (high - low).min(Vec3::splat(if self.ground.is_some() { 700.0 } else { 3000.0 }));
         let middle = if size == high - low { (low + high) * 0.5 } else { eye };
         let reach = size.length() * 0.5 + 1.0;
         let up = if sun.y.abs() > 0.95 { Vec3::X } else { Vec3::Y };
@@ -2699,7 +2813,8 @@ impl Renderer {
             self.room
         } else {
             let reach = Vec3::new(150.0, 40.0, 150.0);
-            (self.bounds.0.max(self.spawn - reach), (self.bounds.1 + Vec3::Y * 3.0).min(self.spawn + reach))
+            let middle = self.lit_around.unwrap_or(self.spawn);
+            (self.bounds.0.max(middle - reach), (self.bounds.1 + Vec3::Y * 3.0).min(middle + reach))
         };
         let inset = Vec3::splat(if closed { 0.12 } else { 0.0 }).min((high - low) * 0.2);
         self.surround.cube_at = self.spawn + Vec3::Y * 1.6;
@@ -2709,6 +2824,22 @@ impl Renderer {
         let g = self.surround.grid;
         self.data.grid_size = g.size.extend(g.spacing).to_array();
         self.data.cube_at = self.surround.cube_at.extend((self.surround.cube_levels - 1) as f32).to_array();
+    }
+
+    /// On wide land the probes for bounced light come along, in large steps.
+    fn follow_light(&mut self, eye: Vec3) {
+        let Some(g) = &self.ground else { return };
+        let at = self.lit_around.unwrap_or(self.spawn);
+        if Vec3::new(at.x - eye.x, 0.0, at.z - eye.z).length() < 80.0 || self.closed() {
+            return;
+        }
+        let on = |v: f32| (v / 20.0).round() * 20.0;
+        let here = Vec2::new(on(eye.x), on(eye.z));
+        self.lit_around = Some(Vec3::new(here.x, on(g.height(here)), here.y));
+        let hurried = self.surround.at_once;
+        self.cover();
+        // Nobody should have to wait for it while walking.
+        self.surround.at_once = hurried;
     }
 
     fn closed(&self) -> bool {
@@ -2914,6 +3045,7 @@ impl Renderer {
         self.data.up = (view.rot * Vec3::Y).extend(tall).to_array();
         self.data.screen = [width as f32, height as f32, 1.0 / width as f32, 1.0 / height as f32];
         self.follow_sun(view.eye);
+        self.follow_light(view.eye);
         for (i, s) in self.shadows.iter_mut().enumerate().filter(|(_, s)| s.later) {
             s.dirty |= wait || s.drawn.is_none_or(|t| t.elapsed().as_secs_f32() >= SUN_EVERY.get(i).copied().unwrap_or(0.0));
         }
@@ -2946,6 +3078,7 @@ impl Renderer {
         }
         let ground = self.plan_meadow(view, &steady);
         let (seen, below) = self.look_around(view, &steady, ground.as_ref());
+        let (land_shadows, land_below) = self.look_at_land(view, &steady, ground.as_ref(), wait);
         let motion = self.targets.pre.as_ref().is_some_and(|p| p.motion.is_some());
         let bent: Vec<usize> = self.figures.as_mut().map_or(vec![], |f| f.draw(&self.queue, &mut encoder, motion, |i| self.rays.is_some() || self.figures_seen[i])).iter().map(|i| self.still_meshes + i).collect();
         if let Some(rays) = &mut self.rays {
@@ -2957,16 +3090,22 @@ impl Renderer {
             d.prepare(&self.device, &self.queue, view.eye, view.rot, time, |ball| volume.sees(ball), &maps.iter().map(|(i, v)| (*i, move |ball| v.sees(ball))).collect::<Vec<_>>());
         }
         if let (Some(m), Some(seen)) = (&self.meadow, &below) {
-            m.draw_map(&mut encoder, &self.frame_group, (GROUND_EYE as u64 * EYE_STRIDE) as u32, |pass, cover| Draws { seen, ..self.draws() }.draw_ground(pass, cover));
+            m.draw_map(&mut encoder, &self.frame_group, (GROUND_EYE as u64 * EYE_STRIDE) as u32, |pass, cover| {
+                Draws { seen, ..self.draws() }.draw_ground(pass, cover);
+                if let (Some(g), false) = (&self.ground, cover) {
+                    g.draw_map(pass, &land_below);
+                }
+            });
         }
         self.mark(&mut encoder, close, 9);
-        self.draw_shadows(&mut encoder, &seen);
+        self.draw_shadows(&mut encoder, &seen, &land_shadows);
         self.mark(&mut encoder, close, 10);
         let mut waiting = VecDeque::new();
         let begun = Instant::now();
         while self.surround.due() {
             self.renew_surround(&mut encoder, time);
-            if !self.surround.at_once {
+            if !self.surround.at_once || self.in_passing {
+                self.surround.at_once = false;
                 break;
             }
             // In a very large scene the rest comes while the game already runs, unless somebody needs a finished picture.
@@ -3090,7 +3229,7 @@ impl Renderer {
         self.queue.write_buffer(&self.frame_buffer, 0, bytemuck::bytes_of(&self.data));
     }
 
-    fn draw_shadows(&mut self, encoder: &mut wgpu::CommandEncoder, seen: &[Vec<Range<u32>>]) {
+    fn draw_shadows(&mut self, encoder: &mut wgpu::CommandEncoder, seen: &[Vec<Range<u32>>], land: &[Vec<u32>]) {
         for i in 0..self.shadows.len() {
             if !std::mem::take(&mut self.shadows[i].dirty) {
                 continue;
@@ -3110,6 +3249,9 @@ impl Renderer {
             });
             pass.set_bind_group(0, &self.frame_group, &[offset as u32]);
             Draws { seen: &seen[i], ..self.draws() }.draw(&mut pass, &self.shadow_pipelines, false);
+            if let (Some(g), Some(list)) = (&self.ground, land.get(i)) {
+                g.draw_shadow(&mut pass, list);
+            }
             if let Some(d) = &self.drawn {
                 d.draw_shadow(&mut pass, i);
             }
@@ -3121,13 +3263,15 @@ impl Renderer {
         let busy = self.busy();
         let all: usize = self.batches.iter().filter(|b| !b.minor).map(|b| self.groups[b.group].len() * b.range.len() / 3).sum();
         let (mut list, mut seen) = (vec![], vec![]);
+        let land_seen = |e: &Eye| Volume::new(&e.view_proj, Vec3::from_slice(&e.at), (0.0, 0.0), (0.4, 0.04));
         let eyes = self.surround.plan(time, |eyes, pixels| {
+            let land = self.ground.as_ref().map_or(0, |g| eyes.iter().map(|e| g.work(&land_seen(e))).sum::<usize>());
             if !busy {
-                return all * 6;
+                return all * 6 + land;
             }
             // Many small things together matter for light, so only the very smallest are left out.
             let pixel = 1.0 / pixels as f32;
-            let mut work = self.placed.len() * PROBE_LOOK;
+            let mut work = self.placed.len() * PROBE_LOOK + land;
             for e in eyes {
                 let v = Volume::new(&e.view_proj, Vec3::from_slice(&e.at), (0.0, (pixel * 0.5).min(0.01)), (0.0, pixel.min(0.06)));
                 let ranges = self.look(&v, None, 0, &mut list);
@@ -3141,12 +3285,26 @@ impl Renderer {
         }
         self.queue.write_buffer(&self.probe_order, 0, bytemuck::cast_slice(&list));
         let draws = Draws { vertices: &self.shapes.corners, indices: &self.shapes.order, skins: &self.skins, no_skin: &self.no_skin, batches: &self.batches, order: if busy { &self.probe_order } else { &self.order }, seen: &self.groups, leveled: busy, minor: false, before: None };
+        let mut land = vec![];
+        if let Some(g) = &mut self.ground {
+            g.ready_capture(&self.device, &self.capture.variant.constants(true));
+            for e in &eyes {
+                let v = land_seen(e);
+                g.gather(&self.device, &self.queue, &v, true);
+                land.push(g.look(&v));
+            }
+        }
+        let (ground, no_skin) = (self.ground.as_ref(), &self.no_skin.group);
         let (capture, frame, material, blank) = (&self.capture, &self.frame_group, &self.material_group, &self.blank.screen);
         self.surround.step(&self.queue, encoder, &self.eyes, &eyes, &|pass, i, eye| {
             pass.set_bind_group(0, frame, &[(eye as u64 * EYE_STRIDE) as u32]);
             pass.set_bind_group(1, material, &[]);
             pass.set_bind_group(2, blank, &[]);
             Draws { seen: seen.get(i).map_or(draws.seen, |s| s), ..draws }.draw(pass, &capture.solid, true);
+            if let (Some(g), Some(list)) = (ground, land.get(i)) {
+                g.draw_capture(pass, list);
+                pass.set_bind_group(3, no_skin, &[]);
+            }
             pass.set_pipeline(&capture.sky);
             pass.draw(0..3, 0..1);
         });
@@ -3179,6 +3337,9 @@ impl Renderer {
             pass.set_bind_group(0, &self.frame_group, &[0]);
             let before = pre.motion.as_ref().map(|_| self.figures.as_ref().map_or(0, Figures::before));
             Draws { before, ..self.draws() }.draw(&mut pass, if pre.motion.is_some() { &self.move_pipelines } else { &self.pre_pipelines }, false);
+            if let Some(g) = &self.ground {
+                g.draw_first(&mut pass, &self.ground_seen, pre.motion.is_some());
+            }
         }
         let last = steps.len().saturating_sub(1);
         for (i, ((view, group), pipeline)) in steps.into_iter().enumerate() {
@@ -3292,11 +3453,21 @@ impl Renderer {
         pass.set_bind_group(0, &self.frame_group, &[0]);
         pass.set_bind_group(1, &self.material_group, &[]);
         pass.set_bind_group(2, &t.screen_group, &[]);
+        // Land is drawn without rays, so its group for the screen can be another one.
+        let number = self.needs.variant.without_rays().0;
+        let land = |pass: &mut wgpu::RenderPass, depth| if let Some(g) = &self.ground {
+            pass.set_bind_group(2, t.plain_group.as_ref().unwrap_or(&t.screen_group), &[]);
+            g.draw_scene(pass, &self.ground_seen, number, depth);
+            pass.set_bind_group(2, &t.screen_group, &[]);
+            pass.set_bind_group(3, &self.no_skin.group, &[]);
+        };
         // Drawing everything twice only pays off where light costs a lot.
         if self.lights.len() + self.batches.len() / 8 > 9 {
             self.draws().draw_depth(&mut pass, &scene.first);
+            land(&mut pass, true);
         }
         self.draws().draw(&mut pass, &scene.solid, true);
+        land(&mut pass, false);
         // A style with lines of its own draws them around these too.
         if let Some(lines) = scene.lines.as_ref().filter(|_| self.look.outline == 0.0) {
             self.draws().draw_lines(&mut pass, lines);
@@ -3750,6 +3921,7 @@ mod tests {
             ("particles", common, include_str!("shaders/particles.wgsl")),
             ("drawn", common, include_str!("shaders/drawn.wgsl")),
             ("meadow", "", super::MEADOW),
+            ("land", "", &crate::ground::source()),
             ("effects", common, include_str!("shaders/effects.wgsl")),
             ("post", "", include_str!("shaders/post.wgsl")),
             ("upscale", "", include_str!("shaders/upscale.wgsl")),

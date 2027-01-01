@@ -183,8 +183,18 @@ pub fn make(n: usize, step: f32, plan: &Plan) -> Result<Made, String> {
         "hills" | "plains" => 0.9,
         _ => 1.5,
     };
-    slide(&mut worn, coarse, hold * big);
+    // Hard and soft rock hold differently, or every mountain would be a pyramid.
+    let holds = rows(coarse, |x, z| {
+        let at = Vec2::new(x as f32, z as f32) * big;
+        hold * big * (1.0 + 1.1 * layered(at / 70.0, plan.seed ^ 700, 4)).clamp(0.45, 1.6)
+    });
+    slide(&mut worn, coarse, &holds);
     let gone: Vec<f32> = worn.iter().zip(&before).map(|(a, b)| a - b).collect();
+    let craggy = matches!(plan.shape.as_str(), "mountains" | "valley");
+    let steep = rows(if craggy { coarse } else { 0 }, |x, z| {
+        let near = |x: usize, z: usize| worn[z.min(coarse - 1) * coarse + x.min(coarse - 1)];
+        Vec2::new(near(x + 2, z) - near(x.saturating_sub(2), z), near(x, z + 2) - near(x, z.saturating_sub(2))).length() / (4.0 * big)
+    });
     let bumps = match plan.shape.as_str() {
         "flat" => 0.0,
         "dunes" => 0.08,
@@ -194,7 +204,10 @@ pub fn make(n: usize, step: f32, plan: &Plan) -> Result<Made, String> {
     let heights = rows(n, |x, z| {
         let at = Vec2::new(x as f32, z as f32) * step - half;
         let q = Vec2::new(x as f32, z as f32) * step / big;
-        raw(plan, at, half) * plan.height + between(&gone, coarse, q) + layered(at / 11.0, plan.seed ^ 300, 3) * bumps
+        let h = raw(plan, at, half) * plan.height + between(&gone, coarse, q) + layered(at / 11.0, plan.seed ^ 300, 3) * bumps;
+        let rock = if craggy { smoothstep(0.55, 1.2, between(&steep, coarse, q)) } else { 0.0 };
+        // Bare rock is broken into ribs and ledges.
+        if rock > 0.0 { h + rock * (ridges(at / 62.0, plan.seed ^ 900, 5) - 0.35) * 11.0 } else { h }
     });
     let paint = rows(n, |x, z| {
         let at = Vec2::new(x as f32, z as f32) * step - half;
@@ -228,13 +241,13 @@ pub fn make(n: usize, step: f32, plan: &Plan) -> Result<Made, String> {
     Ok((heights, paint))
 }
 
-/// Ground that is steeper than it can hold comes down and piles up below. `hold` is the most from one point to the next.
-fn slide(h: &mut [f32], n: usize, hold: f32) {
+/// Ground that is steeper than it can hold comes down and piles up below. `hold` is the most from each point to the next.
+fn slide(h: &mut [f32], n: usize, holds: &[f32]) {
     for round in 0..24 {
         // Every other time from the other end, so that nothing is pushed one way.
         for k in 0..n * n {
             let i = if round % 2 == 0 { k } else { n * n - 1 - k };
-            let (x, z) = (i % n, i / n);
+            let (x, z, hold) = (i % n, i / n, holds[i]);
             for (j, inside) in [(i + 1, x + 1 < n), (i + n, z + 1 < n)] {
                 if inside {
                     let over = h[i] - h[j];
@@ -252,6 +265,9 @@ fn slide(h: &mut [f32], n: usize, hold: f32) {
 /// Work out a square of numbers on all cores.
 fn rows<T: Send + Clone + Default>(n: usize, f: impl Fn(usize, usize) -> T + Sync) -> Vec<T> {
     let mut all = vec![T::default(); n * n];
+    if n == 0 {
+        return all;
+    }
     let cores = std::thread::available_parallelism().map_or(4, |c| c.get()).min(16);
     std::thread::scope(|t| {
         for (i, part) in all.chunks_mut(n * n.div_ceil(cores)).enumerate() {

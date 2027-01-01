@@ -1064,6 +1064,11 @@ impl Engine {
         let same_light = !changed || self.lit == revision;
         self.lit = revision;
         renderer.fine = stage.is_some();
+        match (&self.play, stage) {
+            (Some(p), _) => p.with_land(|l| renderer.set_land(l)),
+            (None, Some(s)) => renderer.set_land(s.scene.land.as_ref()),
+            (None, None) => renderer.set_land(self.doc.scene.land.as_ref()),
+        }
         match (&mut self.play, stage) {
             (Some(p), _) => {
                 let now = Instant::now();
@@ -1590,6 +1595,7 @@ impl Engine {
                     "name": s.name, "file": self.doc.file, "spawn": s.spawn, "spawn_yaw": s.spawn_yaw,
                     "room_inside": { "min": low.to_array(), "max": high.to_array() },
                     "player": s.player, "sound": s.sound, "scripts": s.scripts, "environment": s.environment, "objects": objects,
+                    "land": s.land.as_ref().map(|l| l.describe()), "load_distance": s.load_distance,
                 }))
             }
             "object" => {
@@ -1682,6 +1688,8 @@ impl Engine {
                 self.with_editor = args["with_interface"] == true;
                 if let Some(r) = &mut self.renderer {
                     r.hurry();
+                    // For checks on computers without a graphics card, where bounced light takes minutes.
+                    r.in_passing = args["quick"] == true;
                 }
                 self.frame(true, el)?;
                 // Reflections use the picture before, so there has to be one.

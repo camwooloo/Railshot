@@ -129,6 +129,11 @@ impl Play {
         g.world.animate((g.player.velocity, g.player.grounded()), stand);
     }
 
+    /// The land as the game has changed it.
+    pub fn with_land<T>(&self, f: impl FnOnce(Option<&crate::land::Land>) -> T) -> T {
+        f(self.game.borrow().world.scene.land.as_ref())
+    }
+
     /// True when the picture of the objects has to be brought up to date.
     pub fn take_moved(&mut self) -> bool {
         let w = &mut self.game.borrow_mut().world;
