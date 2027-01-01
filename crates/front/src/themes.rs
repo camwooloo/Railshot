@@ -82,7 +82,7 @@ pub struct Tool {
     pub asks: [&'static str; 3],
 }
 
-pub const TOOLS: [Tool; 8] = [
+pub const TOOLS: [Tool; 9] = [
     Tool {
         name: "Scene",
         title: "Build a scene",
@@ -119,6 +119,13 @@ pub const TOOLS: [Tool; 8] = [
         asks: ["Build a tower with stairs inside, five floors high.", "Wall the village in, with one gate.", "Make a wooden bridge over the river."],
     },
     Tool {
+        name: "Cutscenes",
+        title: "Film a cutscene",
+        about: "A camera, people who walk, act and speak, on one timeline.",
+        icon: icon::FILM,
+        asks: ["Make an intro that shows the village from above, then my hero at the gate.", "Let the guard walk up, wave and say: you are late.", "Cut closer to her face when she speaks, and shake the camera a little."],
+    },
+    Tool {
         name: "Music",
         title: "Make it sound good",
         about: "Instruments, notes and a mixer, right in the engine.",
@@ -147,7 +154,7 @@ pub struct Game {
     pub about: &'static str,
 }
 
-pub const GAMES: [Game; 9] = [
+pub const GAMES: [Game; 10] = [
     Game { id: "village-quest", name: "Village quest", about: "Third person" },
     Game { id: "neon-city", name: "Neon city", about: "First person" },
     Game { id: "side-platformer", name: "Side platformer", about: "Side view" },
@@ -157,6 +164,7 @@ pub const GAMES: [Game; 9] = [
     Game { id: "moon-base", name: "Moon base", about: "Low gravity" },
     Game { id: "shrine-hill", name: "Shrine hill", about: "Anime" },
     Game { id: "ember-ruins", name: "Ember ruins", about: "Anime" },
+    Game { id: "wild-valley", name: "Wild valley", about: "Open world" },
 ];
 
 /// The graphics styles that have a picture.
@@ -196,7 +204,7 @@ macro_rules! pictures {
 pictures!(
     "red-moor", "rainy-neon", "anime", "crimson-hall", "winter", "retro-pixel", "horror", "space", "golden-hour", "summer-road", "hand-painted",
     "low-poly", "noir", "comic-ink", "dreamy-pastel", "cartoon", "realistic-day", "overcast", "moonlit-night", "dark-anime", "dark-hall",
-    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins",
+    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "wild-valley",
     "fallen-keep", "fallen-keep-red", "summer-road-dusk", "landing-bay",
 );
 

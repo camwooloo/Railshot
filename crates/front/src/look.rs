@@ -90,6 +90,7 @@ pub mod icon {
     pub const ROAD: &str = "M8 3L4 21M16 3l4 18M12 4v3M12 10.500v3M12 17v3";
     pub const PLANT: &str = "M12 21V10M12 13c0-4 3-7 8-7 0 5-3 7-8 7zM12 16c0-3-2.500-5-7-5 0 4 3 5 7 5z";
     pub const MUSIC: &str = "M9 18V5l11-2v13M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z";
+    pub const FILM: &str = "M3 7h12v10H3zM15 11l6-3.500v9L15 13M6 10h.01";
     pub const KEYS: &str = "M4 6.500h16a1.500 1.500 0 0 1 1.500 1.500v8a1.500 1.500 0 0 1-1.500 1.500H4A1.500 1.500 0 0 1 2.500 16V8A1.500 1.500 0 0 1 4 6.500zM6.500 10.500h.01M10.200 10.500h.01M13.800 10.500h.01M17.500 10.500h.01M8 14h8";
     pub const SCRIPT: &str = "M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16";
     pub const IMPORT: &str = "M12 3v12M7.5 10.5L12 15l4.500-4.500M4 17v3h16v-3";

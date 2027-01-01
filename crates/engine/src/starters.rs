@@ -672,6 +672,7 @@ const VALLEY_VIEW: ([f32; 3], [f32; 3]) = ([26.0, 40.0, 150.0], [0.0, 12.0, 0.0]
 fn valley(b: &mut Build) {
     b.op(json!({ "op": "scene", "clear": true, "name": "Wild valley", "scripts": ["rules"], "load_distance": 320.0,
         "player": { "kind": "third_person", "walk_speed": 3.2, "run_speed": 8.5, "jump_height": 1.4, "camera_distance": 5.0 } }));
+    b.op(json!({ "op": "environment", "environment": { "grass": 0.5, "grass_height": 0.35, "flowers": 0.3 } }));
     b.op(json!({ "op": "land", "do": "make", "shape": "valley", "size": 1024, "seed": 1 }));
     // The camp, and the places to find: where, how large, and the gem that waits there.
     let places: [(&str, f32, f32, f32); 8] = [

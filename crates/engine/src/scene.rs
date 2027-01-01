@@ -241,6 +241,9 @@ pub struct Object {
     pub asleep: bool,
 }
 
+fn no() -> bool {
+    false
+}
 fn is_true(v: &bool) -> bool {
     *v
 }
@@ -418,6 +421,9 @@ pub struct Scene {
     pub player: PlayerSettings,
     #[serde(skip_serializing_if = "usual")]
     pub sound: SoundSettings,
+    /// Feet of characters fit stairs and slopes. Scenes from before this stay as they were.
+    #[serde(default = "no", skip_serializing_if = "std::ops::Not::not")]
+    pub feet: bool,
     /// Scripts that run for the whole scene, not for one object.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub scripts: Vec<String>,
@@ -429,6 +435,8 @@ pub struct Scene {
     #[serde(skip_serializing_if = "usual")]
     pub load_distance: f32,
     pub objects: Vec<Object>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cutscenes: Vec<crate::cutscene::Cutscene>,
 }
 
 impl Default for Scene {
@@ -439,11 +447,13 @@ impl Default for Scene {
             spawn_yaw: 0.0,
             player: PlayerSettings::default(),
             sound: SoundSettings::default(),
+            feet: true,
             scripts: vec![],
             environment: Environment::default(),
             land: None,
             load_distance: 0.0,
             objects: vec![],
+            cutscenes: vec![],
         }
     }
 }
@@ -535,6 +545,12 @@ impl Scene {
         }
         for s in &self.scripts {
             plain_name(s)?;
+        }
+        for (i, c) in self.cutscenes.iter().enumerate() {
+            c.check()?;
+            if self.cutscenes[..i].iter().any(|d| d.name == c.name) {
+                return Err(format!("two cutscenes have the name '{}'", c.name));
+            }
         }
         Ok(())
     }

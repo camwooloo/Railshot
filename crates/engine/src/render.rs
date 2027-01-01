@@ -762,6 +762,24 @@ impl Image {
             .collect();
         Self { width: w, height: h, rgba }
     }
+    /// Pictures of one size next to each other, so many in a row, with a thin line between them.
+    pub fn sheet(all: &[Self], across: u32) -> Self {
+        const GAP: u32 = 4;
+        let Some(first) = all.first() else { return Self { width: 1, height: 1, rgba: vec![0, 0, 0, 255] } };
+        let across = across.min(all.len() as u32).max(1);
+        let down = (all.len() as u32).div_ceil(across);
+        let (width, height) = ((first.width + GAP) * across - GAP, (first.height + GAP) * down - GAP);
+        let mut rgba = [32, 32, 32, 255].repeat((width * height) as usize);
+        for (i, image) in all.iter().enumerate() {
+            let (x, y) = (i as u32 % across * (first.width + GAP), i as u32 / across * (first.height + GAP));
+            for row in 0..image.height.min(first.height) {
+                let (to, from) = ((((y + row) * width + x) * 4) as usize, (row * image.width * 4) as usize);
+                let long = (image.width.min(first.width) * 4) as usize;
+                rgba[to..to + long].copy_from_slice(&image.rgba[from..from + long]);
+            }
+        }
+        Self { width, height, rgba }
+    }
     pub fn png(&self) -> Result<Vec<u8>, String> {
         let mut out = vec![];
         let mut e = png::Encoder::new(&mut out, self.width, self.height);

@@ -648,7 +648,10 @@ fn rig(file: &File, unit: f32, middle: Vec2, names: &HashMap<&str, u32>) -> Resu
     // The stand-in shape in `mesh` hangs on the first and the last bone.
     let last = file.bones.len() as u16 - 1;
     let shares = vec![Share::new(vec![(0, 0.5), (last, 0.5)]); 4];
-    Ok(Rig::new(raw, Mat4::from_translation(-middle.extend(0.0)), shares))
+    // Drawn legs are flat, and would bend out of the picture.
+    let mut rig = Rig::new(raw, Mat4::from_translation(-middle.extend(0.0)), shares);
+    rig.limbs = None;
+    Ok(rig)
 }
 
 /// Smoothly from key to key. Animations that go round flow from the last key into the first.

@@ -63,7 +63,7 @@ and its cliffs are worn by simulated rain.
 
 ## Start from a game that already plays
 
-Nine small games come with the engine, each with its own goal, creatures, sounds and people to talk to. Start one, change
+Ten small games come with the engine, each with its own goal, creatures, sounds and people to talk to. Start one, change
 whatever you like, and it is yours. In the editor they are under Scene > New from a starter game, and AI tools can start
 them in one step.
 
@@ -77,6 +77,9 @@ them in one step.
 | **Low gravity** | **Third person, anime** | |
 | <img src="docs/games/moon-base.jpg" alt="Domes and a glowing reactor on a moon"> | <img src="docs/games/shrine-hill.jpg" alt="An anime heroine below a red gate and cherry trees"> | <img src="docs/games/ember-ruins.jpg" alt="An anime wanderer in a red cape on the road to a ruined castle"> |
 | `--game moon-base` | `--game shrine-hill` | `--game ember-ruins` |
+| **Open world** | | |
+| <img src="docs/games/wild-valley.jpg" alt="A ruined tower in a green valley with autumn trees and mountains all around"> | | |
+| `--game wild-valley` | | |
 
 `--game blank` is a meadow and a player for a game of your own. A scene can also have no player at all, when a script does
 everything.
@@ -140,6 +143,8 @@ in your own words, then change any of its settings and save it as your own. Thes
 
 ## What it does
 
+- **Open worlds.** Land up to 8 km wide: choose mountains, a valley, a canyon or dunes, then raise, smooth, flatten and paint it with
+  brushes, lead roads through it and plant forests, by hand or with AI. Only what is near the player is drawn, solid and alive.
 - **Building blocks.** About 90 detailed pieces, from timber houses, trees and mountains to shop fronts, cars, dungeon walls and
   space domes, in several variants. They fit every style. Place one, a row, or a thousand scattered ones in a single step.
 - **A studio for music and sound effects.** Open the Music page, or press F2. Arrange clips, write notes with the mouse or the computer
@@ -167,8 +172,13 @@ in your own words, then change any of its settings and save it as your own. Thes
   Characters keep their skeleton and animations: they stand, walk, run and jump by themselves as they are moved, and scripts
   play the rest. More animations for the same skeleton, such as those from Mixamo, can be added from separate files.
 - **Game scripts** in [Luau](https://luau.org), a small and fast language. They reload while you play.
-- **Everything in one window.** Scene, characters, looks, blocks, music and live AI tests are pages of one program, light or dark.
+- **Cutscenes.** The Cutscenes page has a camera, actors, words and sounds on one timeline. Characters walk, act and speak, and the game goes on
+  from where the cutscene ends. Try `--scene uninvited`.
+- **Bodies with weight.** Feet fit stairs and slopes, and anyone can be knocked over, fall by physics and get up again.
+- **Everything in one window.** Scene, characters, looks, blocks, cutscenes, music and live AI tests are pages of one program, light or dark.
   Drag blocks into the scene, move, turn and size them, and press Play or F1 to walk through it at once.
+- **Your game as its own program.** Press Export, choose a name and an icon, and send the exe to friends or put it on Steam. Players
+  need nothing else. Play tests any scene with one press before, and AI tools can do all of this too.
 - **Physics** at a fixed 120 steps a second, with mouse input read every frame.
 - **Works with AI tools.** They can start a game from a starter, build scenes, choose styles, write and test scripts, play,
   take screenshots and measure speed over MCP.
