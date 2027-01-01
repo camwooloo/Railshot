@@ -442,6 +442,13 @@ instance_meta = {
 	__index = function(i, k)
 		local s = STATE[i]
 		local c = s.class
+		if k == "Parent" then
+			return s.parent
+		elseif k == "Name" then
+			return s.name
+		elseif k == "ClassName" then
+			return c.name
+		end
 		local m = c.methods[k]
 		if m then
 			return m
@@ -451,13 +458,6 @@ instance_meta = {
 		end
 		if c.events[k] then
 			return event(s, k)
-		end
-		if k == "ClassName" then
-			return c.name
-		elseif k == "Parent" then
-			return s.parent
-		elseif k == "Name" then
-			return s.name
 		end
 		local found = child(s, k)
 		if found then

@@ -661,6 +661,10 @@ local function items(name)
 		kinds[name] = false
 		return false
 	end
+	-- The list of Roblox's names that the engine uses leaves this one out.
+	if name == "KeyCode" then
+		all.Unknown = 0
+	end
 	local by, list = {}, {}
 	local meta = { __type = "EnumItem", __metatable = "The metatable is locked" }
 	local own
