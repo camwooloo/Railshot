@@ -76,7 +76,7 @@ jobs:
   try:
     needs: build
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -90,8 +90,28 @@ jobs:
         if: always()
         with: { name: pictures, path: pictures }
 
+  # The step that people with the newest public release take.
+  upgrade:
+    needs: [version, build]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installer, path: now }
+      - run: npm install -g @anthropic-ai/claude-code
+      - shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download --pattern "Railshot-Setup-*.exe" --dir public
+          if (Test-Path "public\Railshot-Setup-${{ needs.version.outputs.version }}.exe") { Write-Host "This version is public already"; exit 0 }
+          installer\test.ps1 -Old public -New now -Short
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures-upgrade, path: pictures, if-no-files-found: ignore }
+
   publish:
-    needs: [version, build, test, try]
+    needs: [version, build, test, try, upgrade]
     if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:

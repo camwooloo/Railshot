@@ -1,6 +1,7 @@
 # Tries the installer for real: install, open, connect Claude, update, remove. Only for a PC that is thrown away
-# afterwards, such as GitHub's, because it changes the settings of whoever runs it.
-param([Parameter(Mandatory)][string]$Old, [Parameter(Mandatory)][string]$New, [string]$Pictures = "pictures")
+# afterwards, such as GitHub's, because it changes the settings of whoever runs it. -Short leaves out the pages and the
+# exported games, for an older release that is only updated.
+param([Parameter(Mandatory)][string]$Old, [Parameter(Mandatory)][string]$New, [string]$Pictures = "pictures", [switch]$Short)
 $ErrorActionPreference = "Stop"
 $began = Get-Date
 if (-not $env:CI) { throw "This changes your own Railshot and Claude settings, so it only runs on a CI machine" }
@@ -52,7 +53,7 @@ Start-Sleep 3; Picture "4-start"
 Leave
 
 Write-Host "--- every page, in one window"
-foreach ($page in "scene", "characters", "looks", "blocks", "music") {
+foreach ($page in $(if (-not $Short) { "scene", "land", "characters", "looks", "blocks", "effects", "menus", "cutscenes", "music", "controls" })) {
     Start-Process "$app\railshot.exe" "--program --mute --quality low --root `"$HOME\Railshot\My game`" --open $page"
     Until "the page $page opens" 90 { Windows "Railshot" }
     Check "in one window" (@(Windows "Railshot").Count -eq 1)
@@ -66,7 +67,7 @@ foreach ($page in "scene", "characters", "looks", "blocks", "music") {
 Write-Host "--- a game of its own"
 $mine = "$HOME\Railshot\My game"
 '{"name":"Test Gäme","maker":"Somebody","version":"1.2","start":"first-room","opens":"window","quality":"low","symbol":"moon","color":"#3355ff"}' | Set-Content "$mine\game.json" -Encoding utf8NoBOM
-foreach ($form in "one_file", "folder") {
+foreach ($form in $(if (-not $Short) { "one_file", "folder" })) {
     $g = Get-Content "$mine\game.json" -Raw | ConvertFrom-Json
     $g | Add-Member form $form -Force; $g | Add-Member program "Game $form" -Force
     $g | ConvertTo-Json | Set-Content "$mine\game.json" -Encoding utf8NoBOM
