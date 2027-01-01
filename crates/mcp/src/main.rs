@@ -189,6 +189,22 @@ fn tools() -> Vec<Tool> {
         tool("open_scene", "Open a saved scene. Refused while there are unsaved changes.".into(),
             json!({ "name": text("The name of the scene"), "discard_changes": flag("Open even so. Only when the person agrees") }), &["name"], false),
         tool("play", "Start playing from the scene's start point.".into(), json!({}), &[], false),
+        tool("get_controls", "The game's actions with their keys and gamepad buttons, the names of all gamepad buttons, and whether a gamepad is connected.".into(), json!({}), &[], true),
+        tool("set_controls", "Add or change actions that the player can do, such as dodge or open_map, with their keys and gamepad buttons. Scripts ask for them by name: input.pressed(\"dodge\"). Players can change the buttons themselves. Kept in controls.json.".into(),
+            json!({
+                "actions": { "type": "array", "description": "Only the fields that are given change", "items": { "type": "object", "properties": {
+                    "name": text("Small letters, digits and _, such as open_map. Not the name of a key"), "label": text("What players read, such as Open map"),
+                    "keys": { "type": "array", "items": { "type": "string" }, "description": "Keys and mouse buttons, each does it: m, space, shift, mouse1, f5" },
+                    "pad": { "type": "array", "items": { "type": "string" }, "description": "Gamepad: pad_a, pad_b, pad_x, pad_y, pad_lb, pad_rb, pad_lt, pad_rt, pad_up, pad_down, pad_left, pad_right, pad_back, pad_start, pad_ls, pad_rs, or a stick's direction such as pad_rs_up" },
+                }, "required": ["name"], "additionalProperties": false } },
+                "remove": { "type": "array", "items": { "type": "string" }, "description": "Names of actions to take away" },
+                "stick_turn": number("Degrees a second that the right stick turns the view, 190 if never set"), "dead_zone": number("How far a stick moves before it counts, 0 to 0.9"),
+            }), &[], false),
+        tool("save_game", "Save the game that is playing, as save.write does in a script. To test that a game comes back right: play, walk, save_game, load_game, then look.".into(),
+            json!({ "slot": text("Name of the saved game: letters, digits, _ and -"), "label": text("What the player reads in a list") }), &["slot"], false),
+        tool("load_game", "Go on playing from a saved game. Starts playing if needed, and opens its scene.".into(), json!({ "slot": text("Name of the saved game") }), &["slot"], false),
+        tool("list_saves", "The saved games of this engine, the newest first. Yours are apart from the person's.".into(), json!({}), &[], true),
+        tool("delete_save", "Delete a saved game.".into(), json!({ "slot": text("Name of the saved game") }), &["slot"], false),
         tool("stop", "Stop playing and go back to the editor. Loose objects return to their places.".into(), json!({}), &[], false),
         tool("walk", "Walk the player for some seconds, then report where they are. Starts playing if needed. Good for testing whether a level can be walked through.".into(),
             json!({
@@ -196,7 +212,7 @@ fn tools() -> Vec<Tool> {
                 "seconds": number("0 to 30, 1 if left out. 0 only turns the player"),
                 "yaw": number("Turn to this direction first"), "pitch": number("Look up or down, -89 to 89"),
                 "run": flag("Run"), "jump": flag("Jump at the start"),
-                "keys": { "type": "array", "items": { "type": "string" }, "description": "Hold these keys meanwhile, for scripts that read them, such as e or mouse1" },
+                "keys": { "type": "array", "items": { "type": "string" }, "description": "Hold these actions, keys or gamepad buttons meanwhile, for scripts that read them, such as use, e or pad_x" },
             }), &[], false),
         tool("script_guide", "How to write scripts for this engine: everything they can do, with an example. Read it before the first script.".into(), json!({}), &[], true),
         tool("write_script", "Save a script as scripts/NAME.luau. It is checked first, and nothing is saved if it has a mistake in its grammar. If the game is playing, all scripts start again with it. An older script with the same name is replaced.".into(),
@@ -533,6 +549,9 @@ fn call(name: &str, mut args: Value, by: &str) -> Result<Value, String> {
 /// What a tool is called in the engine.
 fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
     Some(match name {
+        "get_controls" | "set_controls" => "controls",
+        "list_saves" => "saves",
+        "save_game" | "load_game" | "delete_save" => name,
         "close_engine" => "close",
         "get_status" => "status",
         "get_scene" => "scene",

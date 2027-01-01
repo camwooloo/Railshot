@@ -4,6 +4,7 @@ mod app;
 mod assets;
 mod audio;
 mod character;
+mod controls;
 mod discord;
 mod dlss;
 mod doc;
@@ -20,6 +21,7 @@ mod levels;
 mod look;
 mod meadow;
 mod mesh;
+mod pad;
 mod pc;
 mod perf;
 mod play;
@@ -31,6 +33,7 @@ mod remote;
 mod render;
 mod rig;
 mod runs;
+mod save;
 mod scene;
 mod script;
 mod solid;
@@ -100,6 +103,8 @@ pub struct Args {
     /// Take the pictures of all building blocks for the editor, for those who add blocks.
     pub block_pictures: bool,
     pub bench: Option<f32>,
+    /// Where saved games and the player's settings go. Left out, it is a folder for trying things out.
+    pub place: Option<save::Place>,
     pub render: render::Options,
 }
 
@@ -125,6 +130,7 @@ fn args() -> Result<Args, String> {
         export_sound: None,
         block_pictures: false,
         bench: None,
+        place: None,
         render: render::Options::default(),
     };
     let mut root = None;

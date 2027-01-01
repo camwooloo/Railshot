@@ -4,6 +4,7 @@
 //! Whoever draws it or stands on it keeps a copy of the list of tiles and compares it with the new one: a tile
 //! that has changed is another tile. That also makes undoing cheap.
 
+use base64::Engine as _;
 use crate::scene::{Material, Object, Rgb, Scene};
 use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
@@ -506,11 +507,26 @@ impl Land {
 
     // Files
 
-    fn write(&self) -> Result<Vec<u8>, String> {
+    /// What is different from `old`, for saved games. Nothing if they are the same.
+    pub fn since(&self, old: Option<&Land>) -> Result<Option<LandState>, String> {
+        let old = old.filter(|o| (o.cells, o.step) == (self.cells, self.step));
+        if old.is_some_and(|o| o == self) {
+            return Ok(None);
+        }
+        Ok(Some(LandState { settings: self.clone(), ground: base64::prelude::BASE64_STANDARD.encode(self.write(old)?) }))
+    }
+
+    /// Tiles that are the same in `old` are left out.
+    fn write(&self, old: Option<&Land>) -> Result<Vec<u8>, String> {
         let mut out = flate2::write::DeflateEncoder::new(b"railshot land 1\n".to_vec(), flate2::Compression::fast());
         let mut plain = vec![];
         plain.extend(self.cells.to_le_bytes());
-        for t in self.tiles.iter() {
+        let new: Option<std::collections::HashSet<usize>> = old.map(|o| self.changed(o).collect());
+        for (i, t) in self.tiles.iter().enumerate() {
+            if new.as_ref().is_some_and(|n| !n.contains(&i)) {
+                plain.push(2);
+                continue;
+            }
             plain.push(t.is_some() as u8);
             let Some(t) = t else { continue };
             // Differences between neighbours are small numbers, and their low and high bytes apart pack well.
@@ -529,7 +545,7 @@ impl Land {
         }
         out.write_all(&plain).and_then(|_| out.finish()).map_err(|e| e.to_string())
     }
-    fn read(&mut self, bytes: &[u8]) -> Result<(), String> {
+    fn read(&mut self, bytes: &[u8], old: Option<&Land>) -> Result<(), String> {
         let packed = bytes.strip_prefix(b"railshot land 1\n").ok_or("this is not land of this engine")?;
         // No more than the largest land needs.
         let most = 4 + self.tiles_needed() * (1 + TILE * TILE * 7);
@@ -545,10 +561,17 @@ impl Land {
             return Err("it has another size than the scene says".into());
         }
         let mut tiles = vec![];
-        for _ in 0..self.tiles_needed() {
-            if next(1)?[0] == 0 {
-                tiles.push(None);
-                continue;
+        for i in 0..self.tiles_needed() {
+            match next(1)?[0] {
+                0 => {
+                    tiles.push(None);
+                    continue;
+                }
+                2 => {
+                    tiles.push(old.and_then(|o| o.tiles.get(i)).ok_or("it belongs to other land")?.clone());
+                    continue;
+                }
+                _ => {}
             }
             const N: usize = TILE * TILE;
             let d = next(N * 7)?;
@@ -571,7 +594,7 @@ impl Land {
 
     /// Write the shape beside the scene, and return these settings as the scene's file needs them.
     pub fn save_beside(&self, scene: &Path) -> Result<Land, String> {
-        let bytes = self.write()?;
+        let bytes = self.write(None)?;
         let to = scene.with_extension("land");
         let temp = scene.with_extension(format!("land.{}.tmp", std::process::id()));
         let mut sum = flate2::Crc::new();
@@ -599,7 +622,7 @@ impl Land {
         }
         let file = scene.with_file_name(&name);
         let bytes = std::fs::read(&file).map_err(|e| format!("the land of this scene is missing. {}: {e}", file.display()))?;
-        self.read(&bytes).map_err(|e| format!("{}: {e}", file.display()))
+        self.read(&bytes, None).map_err(|e| format!("{}: {e}", file.display()))
     }
 }
 
@@ -732,6 +755,23 @@ impl Land {
     }
 }
 
+/// Land that a game has changed, as far as it differs from the scene's file.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LandState {
+    settings: Land,
+    ground: String,
+}
+
+impl LandState {
+    pub fn land(&self, old: Option<&Land>) -> Result<Land, String> {
+        let bytes = base64::prelude::BASE64_STANDARD.decode(&self.ground).map_err(|e| e.to_string())?;
+        let mut l = self.settings.clone();
+        l.read(&bytes, old.filter(|o| (o.cells, o.step) == (l.cells, l.step)))?;
+        l.check()?;
+        Ok(l)
+    }
+}
+
 /// One change of the land, as AI tools write it. What stands on it goes along.
 pub fn apply(scene: &mut Scene, op: &Value) -> Result<Value, String> {
     let old = scene.land.clone();
@@ -743,7 +783,8 @@ pub fn apply(scene: &mut Scene, op: &Value) -> Result<Value, String> {
 /// The same without moving anything that stands there, for a running game.
 pub fn change(scene: &mut Scene, op: &Value) -> Result<Value, String> {
     let old = scene.land.clone();
-    let what = op["do"].as_str().unwrap_or("");
+    // "do" is a word of its own in Luau, so scripts may write "how".
+    let what = op["do"].as_str().or(op["how"].as_str()).unwrap_or("");
     let number = |k: &str, usual: f32| op[k].as_f64().map_or(usual, |v| v as f32);
     let seed = op["seed"].as_u64().unwrap_or(1) as u32;
     if what == "remove" {

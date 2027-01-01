@@ -386,29 +386,4 @@ mod tests {
             assert!(h == again, "{name} is another one each time");
         }
     }
-
-    #[test]
-    fn zz_pictures() {
-        for (name, _) in SHAPES {
-            let plan = Plan::usual(name);
-            let n = 1024;
-            let t = std::time::Instant::now();
-            let (h, paint) = make(n, 1.0, &plan).unwrap();
-            let g: Vec<f32> = (0..n * n).filter(|i| i % n > 0).map(|i| (h[i] - h[i - 1]).abs()).collect();
-            let (lo, hi) = h.iter().fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
-            println!("{name} {:?} {lo}..{hi} steep {}", t.elapsed(), g.iter().cloned().fold(0.0, f32::max));
-            let im = image::RgbaImage::from_fn(n as u32, n as u32, |x, z| {
-                let (x, z) = (x as usize, z as usize);
-                let p = |x: usize, z: usize| h[z.min(n - 1) * n + x.min(n - 1)];
-                let nn = glam::Vec3::new(p(x, z) - p(x + 1, z), 1.0, p(x, z) - p(x, z + 1)).normalize();
-                let l = nn.dot(glam::Vec3::new(-0.6, 0.6, -0.5).normalize()).max(0.0);
-                let w = paint[z * n + x].map(|v| v as f32 / 255.0);
-                let bare = 1.0 - smoothstep(0.72, 0.83, nn.y);
-                let mut c = glam::Vec3::new(0.3, 0.45, 0.2) * (1.0 - w.iter().sum::<f32>()) + glam::Vec3::new(0.42, 0.32, 0.22) * w[0] + glam::Vec3::new(0.8, 0.7, 0.5) * w[2] + glam::Vec3::splat(0.95) * w[3];
-                c = c.lerp(glam::Vec3::splat(0.47), bare) * (0.25 + l);
-                image::Rgba([(c.x * 255.0).min(255.0) as u8, (c.y * 255.0).min(255.0) as u8, (c.z * 255.0).min(255.0) as u8, 255])
-            });
-            im.save(format!("/tmp/land-{name}.png")).unwrap();
-        }
-    }
 }
