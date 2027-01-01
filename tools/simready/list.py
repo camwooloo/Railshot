@@ -74,7 +74,7 @@ def details(mirror, out):
             def fetch(ids, *more):
                 ids = sorted(ids)
                 for n in range(0, len(ids), 2000):
-                    for wait in (20, 60, 120, 200, 300, 300, 0):
+                    for wait in (60, 300, 0):
                         try:
                             git("-c", "fetch.negotiationAlgorithm=noop", "fetch", "-q", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", *more, "--stdin", "o", give="\n".join(ids[n:n + 2000]).encode())
                             break
@@ -82,7 +82,7 @@ def details(mirror, out):
                             print(dataset, "waits:", e.stderr.decode(errors="replace").strip().splitlines()[-1:], flush=True)
                             time.sleep(wait)
                     else:
-                        raise SystemExit(f"{dataset} doesn't answer")
+                        raise TimeoutError(f"{dataset} doesn't answer")
 
             git("init", "-q", "--bare")
             for k, v in [("url", f"https://huggingface.co/datasets/{dataset}"), ("promisor", "true"), ("partialclonefilter", "blob:none")]:
@@ -113,7 +113,11 @@ def details(mirror, out):
             return found
 
     for dataset in sorted(sets, key=lambda s: len(sets[s])):
-        found = one(dataset)
+        try:
+            found = one(dataset)
+        except TimeoutError as e:
+            print(e, "now. Run this again later for it", flush=True)
+            continue
         known |= found
         json.dump(known, open(out + ".new", "w"))
         os.replace(out + ".new", out)
