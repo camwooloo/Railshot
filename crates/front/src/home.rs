@@ -6,8 +6,9 @@ use crate::pc::{self, Light, Settings};
 use crate::themes::{self, FEELINGS, GAMES, JOBS, LOOKS, THEMES, TOOLS};
 use crate::watch::{self, Test, Watcher};
 use crate::window::{Asks, View};
-use crate::{claude, update};
+use crate::{claude, notes, update};
 use egui::{Align2, Color32, Id, Key, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -79,6 +80,8 @@ pub enum Want {
 #[derive(Clone, Debug, PartialEq)]
 enum Do {
     Go(Page),
+    /// What is new, in the settings.
+    Notes,
     Watch,
     Desk(Desk),
     Want(Want),
@@ -154,6 +157,12 @@ pub struct Home {
     pub game: Option<String>,
     asking: bool,
     note: Option<Note>,
+    /// The version before the update, while the window with what is new since then is open.
+    updated: Option<String>,
+    /// The versions whose notes are unfolded.
+    unfolded: BTreeSet<&'static str>,
+    /// Bring the notes into view.
+    to_notes: bool,
     send: Sender<News>,
     news: Receiver<News>,
     begun: bool,
@@ -166,7 +175,9 @@ impl Home {
     pub fn new() -> Result<Self, String> {
         let mut settings = Settings::load();
         let project = pc::project(&mut settings)?;
-        Ok(Self::with(settings, project))
+        // Only in installed copies, and only if this version has notes.
+        let updated = settings.seen.clone().filter(|old| pc::examples().is_some() && !notes::since(old).is_empty());
+        Ok(Self { updated, ..Self::with(settings, project) })
     }
 
     /// Around an engine that was started for one project, by hand or by an AI tool. It leaves updates to the program.
@@ -207,6 +218,9 @@ impl Home {
             game: None,
             asking: false,
             note: None,
+            updated: None,
+            unfolded: [pc::VERSION].into(),
+            to_notes: false,
             send,
             news,
             begun: false,
@@ -239,6 +253,9 @@ impl Home {
                 "off" => h.claude = State { code: Link::Off, desktop: Link::Off },
                 "none" => h.claude = State::default(),
                 "card" => h.claude_card = true,
+                "notes" => (h.page, h.to_notes) = (Page::Settings, true),
+                "unfold" => h.unfolded = notes::all().iter().map(|n| n.version).collect(),
+                "updated" => h.updated = Some(value.into()),
                 "update" => h.newer = Newer::Ready("0.3.0".into()),
                 _ => {}
             }
@@ -380,6 +397,10 @@ impl Home {
                 }
                 self.look_around(&ctx);
             }
+            Do::Notes => {
+                self.to_notes = true;
+                self.act(ui, Do::Go(Page::Settings));
+            }
             Do::Watch => {
                 (self.watching, self.desk, self.asking) = (true, None, false);
                 self.look_around(&ctx);
@@ -476,6 +497,9 @@ impl Home {
         let drag = ui.interact(strip, ui.scope_id().with("strip"), Sense::click_and_drag());
         asks.drag |= drag.drag_started();
         asks.maximise |= drag.double_clicked();
+        if self.updated.is_some() {
+            self.whats_new(ui);
+        }
         ui.input(|i| i.modifiers.command && i.key_pressed(Key::K)).then(|| self.act(ui, Do::Search));
 
         let mut wish = None;
@@ -1061,8 +1085,22 @@ impl Home {
     }
 
     fn settings_page(&mut self, ui: &mut Ui, r: Rect, wish: &mut Option<Do>) {
+        let y = self.head(ui, r, "Settings", "", wish);
+        let area = Rect::from_min_max(pos2(r.left(), y), r.max);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                // The bar for scrolling gets a little room at the right.
+                let r = Rect::from_min_size(ui.cursor().min, vec2(area.width() - 10.0, area.height()));
+                let end = self.settings_list(ui, r, wish);
+                ui.allocate_space(vec2(r.width(), end - r.top()));
+            });
+        });
+    }
+
+    /// Gives back where it ends.
+    fn settings_list(&mut self, ui: &mut Ui, r: Rect, wish: &mut Option<Do>) -> f32 {
         let (p, c) = (ui.painter().clone(), self.colours);
-        let mut y = self.head(ui, r, "Settings", "", wish);
+        let mut y = r.top();
         y = self.small_head(ui, r, y, "Colours");
         let width = (r.width() - 16.0) / 3.0;
         for (i, (name, light, path)) in [("As Windows", Light::Auto, icon::GEAR), ("Light", Light::Light, icon::SUN), ("Dark", Light::Dark, icon::MOON)].into_iter().enumerate() {
@@ -1121,12 +1159,111 @@ impl Home {
                 self.keep();
             }
         }
-        let q = Rect::from_min_size(pos2(r.left(), r.bottom() - 58.0), vec2(r.width() * 0.5 - 4.0, 58.0));
+        y = self.small_head(ui, r, q.bottom() + 24.0, "What is new");
+        if std::mem::take(&mut self.to_notes) {
+            ui.scroll_to_rect(Rect::from_min_size(pos2(r.left(), y - 34.0), vec2(r.width(), 1.0)), Some(egui::Align::Min));
+        }
+        y = self.all_notes(ui, r, y) + 16.0;
+        let q = Rect::from_min_size(pos2(r.left(), y), vec2(r.width() * 0.5 - 4.0, 58.0));
         if self.small_tile(ui, q, icon::SCRIPT, "Railshot on GitHub") {
             pc::show("https://github.com/camwooloo/Railshot");
         }
-        if self.small_tile(ui, q.translate(vec2(q.width() + 8.0, 0.0)), icon::STAR, "What is new") {
+        if self.small_tile(ui, q.translate(vec2(q.width() + 8.0, 0.0)), icon::DOWNLOAD, "All downloads") {
             pc::show(update::PAGE);
+        }
+        q.bottom()
+    }
+
+    /// The notes of every version, folded up except for those that are open. Gives back where they end.
+    fn all_notes(&mut self, ui: &Ui, r: Rect, mut y: f32) -> f32 {
+        let (p, c) = (ui.painter().clone(), self.colours);
+        for n in notes::all() {
+            let open = self.unfolded.contains(n.version);
+            let t = ui.ctx().animate_bool_with_time_and_easing(ui.scope_id().with(("notes", n.version)), open, 0.2, egui::emath::easing::cubic_out);
+            let width = r.width() - 36.0;
+            let inside = if t > 0.0 { (n.height(&p, &c, width) + 22.0) * t } else { 0.0 };
+            let q = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), 54.0 + inside));
+            let top = Rect::from_min_size(q.min, vec2(q.width(), 54.0));
+            let a = look::tap(ui, &format!("{} the notes of {}", if open { "Fold up" } else { "Unfold" }, n.version), top);
+            p.rect_filled(q, look::round(18.0), look::hover(&c, c.fill, look::lit(ui, &a) * 0.6));
+            let name = look::text(&p, pos2(q.left() + 18.0, top.center().y), Align2::LEFT_CENTER, n.version, 17.0, 500.0, c.ink);
+            let x = name.right() + 14.0;
+            if n.version == pc::VERSION {
+                look::text(&p, pos2(x, top.center().y), Align2::LEFT_CENTER, "You have this one", 14.0, 400.0, c.muted);
+            } else if t < 1.0 {
+                look::short(&p, pos2(x, top.center().y), &n.short(), 14.0, 400.0, c.muted.gamma_multiply(1.0 - t), q.right() - 52.0 - x);
+            }
+            look::icon(&p, if open { icon::DOWN } else { icon::RIGHT }, pos2(q.right() - 28.0, top.center().y), 16.0, 2.0, c.muted);
+            if t > 0.0 {
+                n.paint(&p.with_clip_rect(q.intersect(p.clip_rect())), &c, pos2(q.left() + 18.0, top.bottom()), width);
+            }
+            look::focus(&p, &a, top, 18.0);
+            if a.clicked() && !self.unfolded.remove(n.version) {
+                self.unfolded.insert(n.version);
+            }
+            y = q.bottom() + 8.0;
+        }
+        y
+    }
+
+    /// Once after an update: what is new since the version before.
+    fn whats_new(&mut self, ui: &mut Ui) {
+        let Some(old) = self.updated.clone() else { return };
+        if self.settings.seen.as_deref() != Some(pc::VERSION) {
+            self.settings.seen = Some(pc::VERSION.into());
+            self.keep();
+        }
+        let c = self.colours;
+        let all = ui.max_rect();
+        let new = notes::since(&old);
+        let mut close = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
+        egui::Area::new(Id::unique("whats new")).order(egui::Order::Foreground).fixed_pos(pos2(all.left(), all.top() + 72.0)).constrain(false).show(ui.ctx(), |ui| {
+            // Nothing behind it can be pressed meanwhile, except for what moves and closes the window.
+            ui.allocate_rect(Rect::from_min_max(pos2(all.left(), all.top() + 72.0), all.max), Sense::click_and_drag());
+            let p = ui.painter().clone();
+            p.rect_filled(all, 0.0, Color32::from_black_alpha(if c.dark { 150 } else { 90 }));
+            let width = 640.0_f32.min(all.width() - 40.0);
+            let inner = width - 72.0;
+            let heads = new.len() > 1;
+            let over = if heads { 32.0 } else { 0.0 };
+            let long = new.iter().map(|n| n.height(&p, &c, inner) + over).sum::<f32>() + 26.0 * (new.len().max(1) - 1) as f32;
+            let (top, bottom) = (124.0, 100.0);
+            let height = (top + long + bottom).min(all.height() - 152.0);
+            let r = Rect::from_center_size(all.center(), vec2(width, height));
+            look::shadow(&p, &c, r, 38.0, 30, 90, 0.35);
+            p.rect_filled(r, look::round(38.0), c.panel);
+            let at = pos2(r.left() + 70.0, r.top() + 66.0);
+            look::glow(&p.with_clip_rect(r), at, 76.0, ORANGE, if c.dark { 0.5 } else { 0.42 });
+            p.circle_filled(at, 34.0, c.panel);
+            look::mark(&p, at, 38.0, c.ink);
+            look::text(&p, pos2(r.left() + 124.0, at.y - 13.0), Align2::LEFT_CENTER, &format!("Railshot {} is here", pc::VERSION), 26.0, 600.0, c.ink);
+            look::text(&p, pos2(r.left() + 124.0, at.y + 17.0), Align2::LEFT_CENTER, &format!("This is new since {old}."), 15.0, 400.0, c.muted);
+            let area = Rect::from_min_max(pos2(r.left() + 36.0, r.top() + top), pos2(r.right() - 20.0, r.bottom() - bottom));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
+                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    let (whole, _) = ui.allocate_exact_size(vec2(inner, long), Sense::hover());
+                    let p = ui.painter();
+                    let mut y = whole.top();
+                    for n in new {
+                        if heads {
+                            look::text(p, pos2(whole.left(), y), Align2::LEFT_TOP, n.version, 18.0, 600.0, c.ink);
+                            y += over;
+                        }
+                        n.paint(p, &c, pos2(whole.left(), y), inner);
+                        y += n.height(p, &c, inner) + 26.0;
+                    }
+                });
+            });
+            let y = r.bottom() - 74.0;
+            let (a, b) = look::pill(ui, &c, pos2(r.left() + 36.0, y), false, 48.0, Kind::Main, Some(icon::CHECK), "Start building");
+            close |= a.clicked();
+            if look::pill(ui, &c, pos2(b.right() + 10.0, y), false, 48.0, Kind::Plain, None, "All patch notes").0.clicked() {
+                close = true;
+                self.act(ui, Do::Notes);
+            }
+        });
+        if close {
+            self.updated = None;
         }
     }
 
@@ -1149,6 +1286,7 @@ impl Home {
         add(icon::SCENE, "Editor", "Build and change scenes by hand", Do::Desk(Desk::Scene));
         add(icon::EYE, "Watch AI work", "Live pictures of everything it tries", Do::Watch);
         add(icon::PLUG, "Connect to Claude", "So that it can build in Railshot", Do::Connect);
+        add(icon::STAR, "What is new", "The patch notes of this version and all before it", Do::Notes);
         add(icon::GEAR, "Settings", "Dark and light colours, project folder and updates", Do::Go(Page::Settings));
         for (i, j) in JOBS.iter().enumerate() {
             add(j.icon, j.name, &format!("Ask your AI. {}", j.about), Do::Job(i));
@@ -1585,12 +1723,32 @@ mod tests {
             ("claude", "Connect to Claude"),
             ("watch", "Watch AI work"),
             ("hair", "Make someone"),
+            ("patch notes", "What is new"),
         ] {
             assert_eq!(home(words).found()[0].1, first, "{words}");
         }
         // Anything else becomes a sentence, whatever the first letter is.
         assert_eq!(home("a flying whale").found()[0].3, Do::Sentence("A flying whale".into()));
         assert_eq!(home("élan").found()[0].1, "\u{201c}Élan\u{201d}");
+    }
+
+    #[test]
+    fn whats_new_shows_once_and_goes_away() {
+        let ctx = egui::Context::default();
+        look::dress(&ctx);
+        let mut h = Home::demo("updated=0.2.0", false, PathBuf::new());
+        let frame = |h: &mut Home, keys: &[Key]| {
+            let events = keys.iter().map(|k| egui::Event::Key { key: *k, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }).collect();
+            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)), events, ..Default::default() };
+            let _ = ctx.run_ui(input, |ui| h.show(ui, &mut Asks::default(), &mut |_, _, _, _| {}));
+        };
+        frame(&mut h, &[]);
+        assert!(h.updated.is_some());
+        // From now on the next start won't show it, however this one ends.
+        assert_eq!(h.settings.seen.as_deref(), Some(pc::VERSION));
+        h.page = Page::Settings;
+        frame(&mut h, &[Key::Escape]);
+        assert!(h.updated.is_none() && h.page == Page::Settings, "Escape closes only what is in front");
     }
 
     #[test]
