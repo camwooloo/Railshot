@@ -60,6 +60,20 @@ pub fn depth(writes: bool, compare: CompareFunction) -> Option<DepthStencilState
     })
 }
 
+/// The number that is set for the pass is written in the mask, wherever the depth is.
+pub fn marks() -> StencilState {
+    let face = StencilFaceState {
+        pass_op: StencilOperation::Replace,
+        ..Default::default()
+    };
+    StencilState {
+        front: face,
+        back: face,
+        read_mask: 255,
+        write_mask: 255,
+    }
+}
+
 /// One thing that a shader reads.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Reads {
@@ -277,6 +291,7 @@ fn format_of(t: &Texture) -> TextureFormat {
         (7, true) => TextureFormat::Bc7RgbaUnormSrgb,
         (7, false) => TextureFormat::Bc7RgbaUnorm,
         (61, _) => TextureFormat::R8Unorm,
+        (56, _) => TextureFormat::R16Unorm,
         (87, true) => TextureFormat::Bgra8UnormSrgb,
         (87, false) => TextureFormat::Bgra8Unorm,
         (10 | 110, _) => TextureFormat::Rgba16Float,
@@ -284,9 +299,35 @@ fn format_of(t: &Texture) -> TextureFormat {
     }
 }
 
+/// A half, for the numbers from 0 to 1 only.
+fn half(f: f32) -> u16 {
+    let bits = f.to_bits();
+    let power = (bits >> 23) as i32 - 112;
+    if power <= 0 {
+        0
+    } else {
+        ((power as u32) << 10 | (bits >> 13 & 1023)) as u16
+    }
+}
+
 /// A texture of a file, with all its smaller images.
 pub fn picture(device: &Device, queue: &Queue, t: &Texture) -> Option<TextureView> {
-    let format = format_of(t);
+    let mut format = format_of(t);
+    let halves;
+    let mut t = t;
+    if format == TextureFormat::R16Unorm
+        && !device
+            .features()
+            .contains(Features::TEXTURE_FORMAT_16BIT_NORM)
+    {
+        format = TextureFormat::R16Float;
+        let mut h = t.clone();
+        for c in h.mips.iter_mut().flat_map(|m| m.as_chunks_mut::<2>().0) {
+            *c = half(f32::from(u16::from_le_bytes(*c)) / 65535.0).to_le_bytes();
+        }
+        halves = h;
+        t = &halves;
+    }
     let (block, _) = format.block_dimensions();
     if t.mips.is_empty() || !t.w.is_multiple_of(block) || !t.h.is_multiple_of(block) {
         return None;

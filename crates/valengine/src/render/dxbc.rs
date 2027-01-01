@@ -138,6 +138,17 @@ pub struct Binding {
     pub binding: u32,
 }
 
+/// A block of constants: some lines of a list of numbers, which can hold several blocks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Block {
+    pub at: Binding,
+    pub from: usize,
+    /// What a program reads beyond them is zero.
+    pub lines: usize,
+    /// Of the whole list.
+    pub all: usize,
+}
+
 /// What the other side of a texture is, where it is not a usual one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Source {
@@ -151,8 +162,8 @@ pub enum Source {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Bindings {
-    /// With how many lines there are; what a program reads beyond them is zero.
-    pub blocks: BTreeMap<usize, (Binding, usize)>,
+    /// One that is missing here is all zero.
+    pub blocks: BTreeMap<usize, Block>,
     pub textures: BTreeMap<usize, (Binding, Source)>,
     pub samplers: BTreeMap<usize, Binding>,
 }
@@ -164,7 +175,11 @@ struct Words<'a> {
 
 impl Words<'_> {
     fn next(&mut self) -> Result<u32> {
-        let v = self.all.get(self.at).copied().ok_or("material program cut short")?;
+        let v = self
+            .all
+            .get(self.at)
+            .copied()
+            .ok_or("material program cut short")?;
         self.at += 1;
         Ok(v)
     }
@@ -265,10 +280,22 @@ fn operand(w: &mut Words) -> Result<Operand> {
             }
             _ => 0,
         };
-        let moving = if how >= 2 { Some(Box::new(operand(w)?)) } else { None };
+        let moving = if how >= 2 {
+            Some(Box::new(operand(w)?))
+        } else {
+            None
+        };
         at.push(Place { fixed, moving });
     }
-    Ok(Operand { file, mask, swizzle, at, value, negative, absolute })
+    Ok(Operand {
+        file,
+        mask,
+        swizzle,
+        at,
+        value,
+        negative,
+        absolute,
+    })
 }
 
 impl Program {
@@ -295,12 +322,19 @@ impl Program {
         for k in 0..word(code, 28)?.min(32) as usize {
             let at = word(code, 32 + k * 4)? as usize;
             let size = word(code, at + 4)? as usize;
-            let b = code.get(at + 8..at + 8 + size).ok_or("bad part of a material program")?;
+            let b = code
+                .get(at + 8..at + 8 + size)
+                .ok_or("bad part of a material program")?;
             match &code[at..at + 4] {
                 t @ (b"ISGN" | b"ISG1") => p.inputs = signature(b, t)?,
                 t @ (b"OSGN" | b"OSG5" | b"OSG1") => p.outputs = signature(b, t)?,
                 b"SHEX" | b"SHDR" => {
-                    words = b.as_chunks::<4>().0.iter().map(|w| u32::from_le_bytes(*w)).collect();
+                    words = b
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|w| u32::from_le_bytes(*w))
+                        .collect();
                 }
                 _ => {}
             }
@@ -341,7 +375,10 @@ impl Program {
                 }
                 more = e >> 31 != 0;
             }
-            let mut inner = Words { all: &words[..end], at: w.at };
+            let mut inner = Words {
+                all: &words[..end],
+                at: w.at,
+            };
             p.instruction(op, t, offset, &mut inner)?;
             w.at = end;
         }
@@ -377,7 +414,9 @@ impl Program {
                 };
                 self.blocks.push((at.fixed as usize, lines.fixed as usize));
             }
-            90 => self.samplers.push(operand(w)?.at.first().ok_or("bad sampler")?.fixed as usize),
+            90 => self
+                .samplers
+                .push(operand(w)?.at.first().ok_or("bad sampler")?.fixed as usize),
             // what comes in
             96 | 97 | 99 | 100 => {
                 let o = operand(w)?;
@@ -416,7 +455,12 @@ impl Program {
                 while w.at < w.all.len() {
                     with.push(operand(w)?);
                 }
-                self.body.push(Instruction { op, control: t, offset, with });
+                self.body.push(Instruction {
+                    op,
+                    control: t,
+                    offset,
+                    with,
+                });
             }
         }
         Ok(())
@@ -425,18 +469,33 @@ impl Program {
     /// Which corners' values are needed: the number behind the name and how the values stand there.
     pub fn attributes(&self) -> Vec<(u32, Kind)> {
         let system = |r| self.systems.iter().any(|s| s.0 == r);
-        self.inputs.iter().filter(|s| !self.pixel && !system(s.register)).map(|s| (s.index, s.kind)).collect()
+        self.inputs
+            .iter()
+            .filter(|s| !self.pixel && !system(s.register))
+            .map(|s| (s.index, s.kind))
+            .collect()
     }
 
     /// Of a program of points: what it takes from the corners.
     pub fn takes(&self) -> BTreeMap<u32, Between> {
         let system = |r| self.systems.iter().any(|s| s.0 == r);
-        self.between.iter().filter(|(r, _)| !system(**r)).map(|(r, b)| (*r, *b)).collect()
+        self.between
+            .iter()
+            .filter(|(r, _)| !system(**r))
+            .map(|(r, b)| (*r, *b))
+            .collect()
     }
 
     /// `between`: what the program of points takes. Both sides have to say the same.
     pub fn wgsl(&self, bindings: &Bindings, between: &BTreeMap<u32, Between>) -> Result<String> {
-        let mut o = Writer { p: self, bindings, text: String::new(), deep: 1, next: 0, switches: Vec::new() };
+        let mut o = Writer {
+            p: self,
+            bindings,
+            text: String::new(),
+            deep: 1,
+            next: 0,
+            switches: Vec::new(),
+        };
         o.declare()?;
         o.body()?;
         o.entry(between)?;
@@ -494,17 +553,26 @@ impl Writer<'_> {
     fn declare(&mut self) -> Result<()> {
         let p = self.p;
         self.text.push_str("fn bits(x: u32) -> u32 { return x; }\n");
-        for &(at, lines) in &p.blocks {
-            let &(b, there) = self.bindings.blocks.get(&at).ok_or("constants without a place")?;
-            let lines = lines.min(there).max(1);
+        let mut lists = BTreeMap::new();
+        for b in p
+            .blocks
+            .iter()
+            .filter_map(|(at, _)| self.bindings.blocks.get(at))
+        {
+            lists.insert((b.at.group, b.at.binding), b.all.max(1));
+        }
+        for ((group, binding), all) in lists {
             let _ = writeln!(
                 self.text,
-                "@group({}) @binding({}) var<uniform> cb{at}: array<vec4<u32>, {lines}>;",
-                b.group, b.binding
+                "@group({group}) @binding({binding}) var<uniform> c{group}_{binding}: array<vec4<u32>, {all}>;"
             );
         }
         for r in &p.resources {
-            let &(b, source) = self.bindings.textures.get(&r.at).ok_or("texture without a place")?;
+            let &(b, source) = self
+                .bindings
+                .textures
+                .get(&r.at)
+                .ok_or("texture without a place")?;
             let k = r.kind.name();
             let (space, of) = match (source, r.shape) {
                 (Source::Depth, _) => ("", "texture_depth_2d".into()),
@@ -515,11 +583,23 @@ impl Writer<'_> {
                 (_, Shape::Cube) => ("", format!("texture_cube<{k}>")),
                 (_, Shape::Layers) => ("", format!("texture_2d_array<{k}>")),
             };
-            let _ = writeln!(self.text, "@group({}) @binding({}) var{space} t{}: {of};", b.group, b.binding, r.at);
+            let _ = writeln!(
+                self.text,
+                "@group({}) @binding({}) var{space} t{}: {of};",
+                b.group, b.binding, r.at
+            );
         }
         for s in &p.samplers {
-            let b = self.bindings.samplers.get(s).ok_or("sampler without a place")?;
-            let _ = writeln!(self.text, "@group({}) @binding({}) var s{s}: sampler;", b.group, b.binding);
+            let b = self
+                .bindings
+                .samplers
+                .get(s)
+                .ok_or("sampler without a place")?;
+            let _ = writeln!(
+                self.text,
+                "@group({}) @binding({}) var s{s}: sampler;",
+                b.group, b.binding
+            );
         }
         for (r, _) in self.registers(&p.inputs) {
             let _ = writeln!(self.text, "var<private> v{r}: vec4<u32>;");
@@ -531,8 +611,17 @@ impl Writer<'_> {
             self.text.push_str("var<private> depth: u32;\n");
         }
         if !p.inline.is_empty() {
-            let all: Vec<_> = p.inline.iter().map(|v| format!("vec4<u32>({}u, {}u, {}u, {}u)", v[0], v[1], v[2], v[3])).collect();
-            let _ = writeln!(self.text, "const listed = array<vec4<u32>, {}>({});", all.len(), all.join(", "));
+            let all: Vec<_> = p
+                .inline
+                .iter()
+                .map(|v| format!("vec4<u32>({}u, {}u, {}u, {}u)", v[0], v[1], v[2], v[3]))
+                .collect();
+            let _ = writeln!(
+                self.text,
+                "const listed = array<vec4<u32>, {}>({});",
+                all.len(),
+                all.join(", ")
+            );
         }
         Ok(())
     }
@@ -597,21 +686,34 @@ impl Writer<'_> {
             }
             File::Inline => {
                 let p = first(o)?;
-                format!("fixed[min({}, {}u)]", self.index(&p)?, self.p.inline.len().max(1) - 1)
+                format!(
+                    "fixed[min({}, {}u)]",
+                    self.index(&p)?,
+                    self.p.inline.len().max(1) - 1
+                )
             }
             File::Constants => {
                 let [block, p] = &o.at[..] else {
                     return Err("bad constants".into());
                 };
                 let at = block.fixed as usize;
-                let &(_, there) = self.bindings.blocks.get(&at).ok_or("constants without a place")?;
-                let declared = self.p.blocks.iter().find(|b| b.0 == at).ok_or("constants that were not announced")?.1;
-                let lines = declared.min(there).max(1);
+                let Some(b) = self.bindings.blocks.get(&at).filter(|b| b.lines > 0) else {
+                    return Ok("vec4<u32>()".into());
+                };
+                let name = format!("c{}_{}", b.at.group, b.at.binding);
                 if p.moving.is_none() {
-                    if p.fixed as usize >= lines { "vec4<u32>()".into() } else { format!("cb{at}[{}]", p.fixed) }
+                    let line = p.fixed as usize;
+                    if line >= b.lines {
+                        "vec4<u32>()".into()
+                    } else {
+                        format!("{name}[{}]", b.from + line)
+                    }
                 } else {
                     let i = self.index(p)?;
-                    format!("select(vec4<u32>(), cb{at}[min({i}, {}u)], {i} < {lines}u)", lines - 1)
+                    let (from, last, lines) = (b.from, b.lines - 1, b.lines);
+                    format!(
+                        "select(vec4<u32>(), {name}[{from}u + min({i}, {last}u)], {i} < {lines}u)"
+                    )
                 }
             }
             File::Null => "vec4<u32>()".into(),
@@ -638,10 +740,21 @@ impl Writer<'_> {
                 format!("{}({})", kind_of(kind, n), all.join(", "))
             }
         } else {
-            let pick: String = parts.iter().map(|k| XYZW[usize::from(o.swizzle[*k])]).collect();
+            let pick: String = parts
+                .iter()
+                .map(|k| XYZW[usize::from(o.swizzle[*k])])
+                .collect();
             let r = self.register(o)?;
-            let e = if pick == "xyzw" { r } else { format!("{r}.{pick}") };
-            if kind == Kind::Uint { e } else { format!("bitcast<{}>({e})", kind_of(kind, n)) }
+            let e = if pick == "xyzw" {
+                r
+            } else {
+                format!("{r}.{pick}")
+            };
+            if kind == Kind::Uint {
+                e
+            } else {
+                format!("bitcast<{}>({e})", kind_of(kind, n))
+            }
         };
         if kind == Kind::Uint && (o.negative || o.absolute) {
             // the sign of numbers that are only carried along, or of whole ones: whoever reads says which
@@ -660,7 +773,10 @@ impl Writer<'_> {
     fn carry(&self, o: &Operand, parts: &[usize]) -> Result<String> {
         if o.negative || o.absolute {
             let e = self.read(o, parts, Kind::Float)?;
-            return Ok(format!("bitcast<{}>({e})", kind_of(Kind::Uint, parts.len())));
+            return Ok(format!(
+                "bitcast<{}>({e})",
+                kind_of(Kind::Uint, parts.len())
+            ));
         }
         self.read(o, parts, Kind::Uint)
     }
@@ -701,13 +817,20 @@ impl Writer<'_> {
     /// A number, cut to 0 and 1 where the instruction says so.
     fn keep_float(&mut self, i: &Instruction, to: &Operand, e: &str) -> Result<()> {
         let n = Self::parts(to).len();
-        let e = if i.control >> 13 & 1 != 0 { format!("saturate({e})") } else { e.into() };
+        let e = if i.control >> 13 & 1 != 0 {
+            format!("saturate({e})")
+        } else {
+            e.into()
+        };
         self.keep(to, &format!("bitcast<{}>({e})", kind_of(Kind::Uint, n)))
     }
 
     fn condition(&self, i: &Instruction) -> Result<String> {
         let c = self.carry(i.with.first().ok_or("bad condition")?, &[0])?;
-        Ok(format!("{c} {} 0u", if i.control >> 18 & 1 != 0 { "!=" } else { "==" }))
+        Ok(format!(
+            "{c} {} 0u",
+            if i.control >> 18 & 1 != 0 { "!=" } else { "==" }
+        ))
     }
 
     fn close_case(&mut self) {
@@ -741,7 +864,13 @@ impl Writer<'_> {
             self.open_case();
         }
         let w = &i.with;
-        let need = |n: usize| if w.len() < n { Err(format!("instruction {} is cut short", i.op)) } else { Ok(()) };
+        let need = |n: usize| {
+            if w.len() < n {
+                Err(format!("instruction {} is cut short", i.op))
+            } else {
+                Ok(())
+            }
+        };
         // flow first: it has no result
         match i.op {
             2 => {
@@ -812,7 +941,11 @@ impl Writer<'_> {
                 line!(self, "loop {{");
                 self.deep += 1;
                 // what is inside of a loop belongs to no case
-                self.switches.push(Switch { waiting: Vec::new(), usual: true, open: false });
+                self.switches.push(Switch {
+                    waiting: Vec::new(),
+                    usual: true,
+                    open: false,
+                });
                 return Ok(());
             }
             62 => {
@@ -827,7 +960,11 @@ impl Writer<'_> {
                 let c = self.carry(w.first().ok_or("bad switch")?, &[0])?;
                 line!(self, "switch {c} {{");
                 self.deep += 1;
-                self.switches.push(Switch { waiting: Vec::new(), usual: false, open: false });
+                self.switches.push(Switch {
+                    waiting: Vec::new(),
+                    usual: false,
+                    open: false,
+                });
                 return Ok(());
             }
             _ => {}
@@ -837,9 +974,19 @@ impl Writer<'_> {
         let parts = Self::parts(to);
         let n = parts.len();
         let bits = kind_of(U, n);
-        let same = |e: String| if n == 1 { e } else { format!("{}({e})", kind_of(F, n)) };
-        let float = |o: &Self, k: usize| -> Result<String> { o.read(w.get(k).ok_or("cut short")?, &parts, F) };
-        let int = |o: &Self, k: usize| -> Result<String> { o.read(w.get(k).ok_or("cut short")?, &parts, I) };
+        let same = |e: String| {
+            if n == 1 {
+                e
+            } else {
+                format!("{}({e})", kind_of(F, n))
+            }
+        };
+        let float = |o: &Self, k: usize| -> Result<String> {
+            o.read(w.get(k).ok_or("cut short")?, &parts, F)
+        };
+        let int = |o: &Self, k: usize| -> Result<String> {
+            o.read(w.get(k).ok_or("cut short")?, &parts, I)
+        };
         // the sign of a whole number turns it around
         let uint = |o: &Self, k: usize| -> Result<String> {
             let a = w.get(k).ok_or("cut short")?;
@@ -865,13 +1012,22 @@ impl Writer<'_> {
             15..=17 => {
                 need(3)?;
                 let all = &[0, 1, 2, 3][..i.op as usize - 13];
-                Some(same(format!("dot({}, {})", self.read(&w[1], all, F)?, self.read(&w[2], all, F)?)))
+                Some(same(format!(
+                    "dot({}, {})",
+                    self.read(&w[1], all, F)?,
+                    self.read(&w[2], all, F)?
+                )))
             }
             25 => Some(format!("exp2({})", float(self, 1)?)),
             26 => Some(format!("fract({})", float(self, 1)?)),
             43 => Some(format!("{}({})", kind_of(F, n), int(self, 1)?)),
             47 => Some(format!("log2({})", float(self, 1)?)),
-            50 => Some(format!("{} * {} + {}", float(self, 1)?, float(self, 2)?, float(self, 3)?)),
+            50 => Some(format!(
+                "{} * {} + {}",
+                float(self, 1)?,
+                float(self, 2)?,
+                float(self, 3)?
+            )),
             51 => Some(format!("min({}, {})", float(self, 1)?, float(self, 2)?)),
             52 => Some(format!("max({}, {})", float(self, 1)?, float(self, 2)?)),
             56 => Some(format!("{} * {}", float(self, 1)?, float(self, 2)?)),
@@ -887,15 +1043,29 @@ impl Writer<'_> {
             55 if i.control >> 13 & 1 != 0 => {
                 need(4)?;
                 let c = self.carry(&w[1], &parts)?;
-                let zero = if n == 1 { "0u".to_string() } else { format!("{bits}()") };
-                Some(format!("select({}, {}, {c} != {zero})", float(self, 3)?, float(self, 2)?))
+                let zero = if n == 1 {
+                    "0u".to_string()
+                } else {
+                    format!("{bits}()")
+                };
+                Some(format!(
+                    "select({}, {}, {c} != {zero})",
+                    float(self, 3)?,
+                    float(self, 2)?
+                ))
             }
             131 => {
                 let a = &w[1];
-                let one: Result<Vec<_>> =
-                    parts.iter().map(|k| Ok(format!("unpack2x16float({}).x", self.read(a, &[*k], U)?))).collect();
+                let one: Result<Vec<_>> = parts
+                    .iter()
+                    .map(|k| Ok(format!("unpack2x16float({}).x", self.read(a, &[*k], U)?)))
+                    .collect();
                 let one = one?.join(", ");
-                Some(if n == 1 { one } else { format!("{}({one})", kind_of(F, n)) })
+                Some(if n == 1 {
+                    one
+                } else {
+                    format!("{}({one})", kind_of(F, n))
+                })
             }
             45 | 46 | 69..=74 | 108 | 109 | 61 => Some(self.texture(i, &parts)?),
             _ => None,
@@ -904,12 +1074,23 @@ impl Writer<'_> {
             return self.keep_float(i, to, &e);
         }
         let each = |o: &Self, f: &str, rest: &str| -> Result<String> {
-            let one: Result<Vec<_>> = parts.iter().map(|k| Ok(format!("{f}({}{rest})", o.read(&w[1], &[*k], F)?))).collect();
+            let one: Result<Vec<_>> = parts
+                .iter()
+                .map(|k| Ok(format!("{f}({}{rest})", o.read(&w[1], &[*k], F)?)))
+                .collect();
             let one = one?.join(", ");
-            Ok(if n == 1 { one } else { format!("{bits}({one})") })
+            Ok(if n == 1 {
+                one
+            } else {
+                format!("{bits}({one})")
+            })
         };
         let of_int = |e: String| format!("bitcast<{bits}>({e})");
-        let low = if n == 1 { "31u".to_string() } else { format!("{bits}(31u)") };
+        let low = if n == 1 {
+            "31u".to_string()
+        } else {
+            format!("{bits}(31u)")
+        };
         let e = match i.op {
             1 => format!("{} & {}", uint(self, 1)?, uint(self, 2)?),
             24 => truth(format!("{} == {}", float(self, 1)?, float(self, 2)?)),
@@ -920,7 +1101,12 @@ impl Writer<'_> {
             32 => truth(format!("{} == {}", uint(self, 1)?, uint(self, 2)?)),
             33 => truth(format!("{} >= {}", int(self, 1)?, int(self, 2)?)),
             34 => truth(format!("{} < {}", int(self, 1)?, int(self, 2)?)),
-            35 | 82 => format!("{} * {} + {}", uint(self, 1)?, uint(self, 2)?, uint(self, 3)?),
+            35 | 82 => format!(
+                "{} * {} + {}",
+                uint(self, 1)?,
+                uint(self, 2)?,
+                uint(self, 3)?
+            ),
             36 => of_int(format!("max({}, {})", int(self, 1)?, int(self, 2)?)),
             37 => of_int(format!("min({}, {})", int(self, 1)?, int(self, 2)?)),
             39 => truth(format!("{} != {}", uint(self, 1)?, uint(self, 2)?)),
@@ -931,8 +1117,16 @@ impl Writer<'_> {
             54 => self.carry(&w[1], &parts)?,
             55 => {
                 need(4)?;
-                let (c, a, b) = (self.carry(&w[1], &parts)?, self.carry(&w[2], &parts)?, self.carry(&w[3], &parts)?);
-                let zero = if n == 1 { "0u".to_string() } else { format!("{bits}()") };
+                let (c, a, b) = (
+                    self.carry(&w[1], &parts)?,
+                    self.carry(&w[2], &parts)?,
+                    self.carry(&w[3], &parts)?,
+                );
+                let zero = if n == 1 {
+                    "0u".to_string()
+                } else {
+                    format!("{bits}()")
+                };
                 format!("select({b}, {a}, {c} != {zero})")
             }
             57 => truth(format!("{} != {}", float(self, 1)?, float(self, 2)?)),
@@ -979,11 +1173,19 @@ impl Writer<'_> {
                             self.read(&w[2], k, U)?,
                             self.read(&w[1], k, U)?
                         );
-                        Ok(if i.op == 138 { e } else { format!("bitcast<u32>({e})") })
+                        Ok(if i.op == 138 {
+                            e
+                        } else {
+                            format!("bitcast<u32>({e})")
+                        })
                     })
                     .collect();
                 let one = one?.join(", ");
-                if n == 1 { one } else { format!("{bits}({one})") }
+                if n == 1 {
+                    one
+                } else {
+                    format!("{bits}({one})")
+                }
             }
             140 => {
                 need(5)?;
@@ -1001,7 +1203,11 @@ impl Writer<'_> {
                     })
                     .collect();
                 let one = one?.join(", ");
-                if n == 1 { one } else { format!("{bits}({one})") }
+                if n == 1 {
+                    one
+                } else {
+                    format!("{bits}({one})")
+                }
             }
             38 | 77 | 78 | 81 | 142 => return self.two(i),
             k => return Err(format!("an instruction that is not known: {k}")),
@@ -1023,30 +1229,59 @@ impl Writer<'_> {
             }
             let parts = Self::parts(to);
             let bits = kind_of(U, parts.len());
-            let get = |o: &Self, k: usize, kind| -> Result<String> { o.read(w.get(k).ok_or("cut short")?, &parts, kind) };
+            let get = |o: &Self, k: usize, kind| -> Result<String> {
+                o.read(w.get(k).ok_or("cut short")?, &parts, kind)
+            };
             let e = match (i.op, k) {
                 (77, _) => {
                     let e = format!("{}({})", ["sin", "cos"][k], get(self, 2, F)?);
-                    let e = if i.control >> 13 & 1 != 0 { format!("saturate({e})") } else { e };
+                    let e = if i.control >> 13 & 1 != 0 {
+                        format!("saturate({e})")
+                    } else {
+                        e
+                    };
                     format!("bitcast<{bits}>({e})")
                 }
                 (78, _) => {
                     let (a, b) = (get(self, 2, U)?, get(self, 3, U)?);
                     let op = ["/", "%"][k];
-                    let all = if parts.len() == 1 { "4294967295u".into() } else { format!("{bits}(4294967295u)") };
-                    let one = if parts.len() == 1 { "1u".into() } else { format!("{bits}(1u)") };
+                    let all = if parts.len() == 1 {
+                        "4294967295u".into()
+                    } else {
+                        format!("{bits}(4294967295u)")
+                    };
+                    let one = if parts.len() == 1 {
+                        "1u".into()
+                    } else {
+                        format!("{bits}(1u)")
+                    };
                     format!("select({a} {op} max({b}, {one}), {all}, {b} < {one})")
                 }
                 // only the low half of a product is used by these programs
                 (38, 1) => {
-                    format!("bitcast<{bits}>({} * {})", get(self, 2, I)?, get(self, 3, I)?)
+                    format!(
+                        "bitcast<{bits}>({} * {})",
+                        get(self, 2, I)?,
+                        get(self, 3, I)?
+                    )
                 }
                 (81, 1) => format!("{} * {}", get(self, 2, U)?, get(self, 3, U)?),
                 (142, _) => {
                     let c = self.carry(&w[2], &parts)?;
-                    let (a, b) = (self.carry(w.get(3).ok_or("cut short")?, &parts)?, self.carry(w.get(4).ok_or("cut short")?, &parts)?);
-                    let zero = if parts.len() == 1 { "0u".into() } else { format!("{bits}()") };
-                    if k == 0 { format!("select({a}, {b}, {c} != {zero})") } else { format!("select({b}, {a}, {c} != {zero})") }
+                    let (a, b) = (
+                        self.carry(w.get(3).ok_or("cut short")?, &parts)?,
+                        self.carry(w.get(4).ok_or("cut short")?, &parts)?,
+                    );
+                    let zero = if parts.len() == 1 {
+                        "0u".into()
+                    } else {
+                        format!("{bits}()")
+                    };
+                    if k == 0 {
+                        format!("select({a}, {b}, {c} != {zero})")
+                    } else {
+                        format!("select({b}, {a}, {c} != {zero})")
+                    }
                 }
                 _ => return Err("the high half of a product is not known".into()),
             };
@@ -1066,11 +1301,26 @@ impl Writer<'_> {
         let resource = |k: usize| -> Result<(&Operand, Resource, Source)> {
             let o = w.get(k).ok_or("a texture is missing")?;
             let at = o.at.first().ok_or("bad texture")?.fixed as usize;
-            let r = self.p.resources.iter().find(|r| r.at == at).ok_or("a texture that was not announced")?;
-            let source = self.bindings.textures.get(&at).ok_or("texture without a place")?.1;
+            let r = self
+                .p
+                .resources
+                .iter()
+                .find(|r| r.at == at)
+                .ok_or("a texture that was not announced")?;
+            let source = self
+                .bindings
+                .textures
+                .get(&at)
+                .ok_or("texture without a place")?
+                .1;
             Ok((o, *r, source))
         };
-        let pick = |o: &Operand| -> String { parts.iter().map(|k| XYZW[usize::from(o.swizzle[*k])]).collect() };
+        let pick = |o: &Operand| -> String {
+            parts
+                .iter()
+                .map(|k| XYZW[usize::from(o.swizzle[*k])])
+                .collect()
+        };
         let n = parts.len();
         if i.op == 61 {
             let (o, r, _) = resource(2)?;
@@ -1080,7 +1330,9 @@ impl Writer<'_> {
                 Shape::List => return Err("the size of a list is not known".into()),
                 Shape::Solid => format!("vec3<f32>(textureDimensions({t}, {mip}))"),
                 Shape::Layers => {
-                    format!("vec3<f32>(vec2<f32>(textureDimensions({t}, {mip})), f32(textureNumLayers({t})))")
+                    format!(
+                        "vec3<f32>(vec2<f32>(textureDimensions({t}, {mip})), f32(textureNumLayers({t})))"
+                    )
                 }
                 _ => format!("vec3<f32>(vec2<f32>(textureDimensions({t}, {mip})), 0f)"),
             };
@@ -1097,7 +1349,9 @@ impl Writer<'_> {
         if matches!(i.op, 45 | 46) {
             if r.shape == Shape::List {
                 let at = self.read(&w[1], &[0], Kind::Uint)?;
-                let e = format!("select(vec4<u32>(), {t}[min({at}, arrayLength(&{t}) - 1u)], {at} < arrayLength(&{t}))");
+                let e = format!(
+                    "select(vec4<u32>(), {t}[min({at}, arrayLength(&{t}) - 1u)], {at} < arrayLength(&{t}))"
+                );
                 return Ok(format!("bitcast<{}>({e}.{p})", kind_of(F, n)));
             }
             let solid = r.shape == Shape::Solid;
@@ -1108,12 +1362,29 @@ impl Writer<'_> {
                 (_, true) => format!("{at} + vec3<i32>({x}, {y}, {z})"),
                 _ => format!("{at} + vec2<i32>({x}, {y})"),
             };
-            let mip = if r.shape == Shape::Points { "0".into() } else { self.read(&w[1], &[if r.shape == Shape::Cube { 2 } else { 2 + usize::from(solid) }], I)? };
+            let mip = if r.shape == Shape::Points {
+                "0".into()
+            } else {
+                self.read(
+                    &w[1],
+                    &[if r.shape == Shape::Cube {
+                        2
+                    } else {
+                        2 + usize::from(solid)
+                    }],
+                    I,
+                )?
+            };
             return Ok(match (source, r.shape) {
                 (Source::Mask, _) => {
-                    format!("bitcast<{}>(vec4<u32>(0u, textureLoad({t}, {at}, 0).x, 0u, 0u).{p})", kind_of(F, n))
+                    format!(
+                        "bitcast<{}>(vec4<u32>(0u, textureLoad({t}, {at}, 0).x, 0u, 0u).{p})",
+                        kind_of(F, n)
+                    )
                 }
-                (Source::Depth, _) => format!("vec4<f32>(textureLoad({t}, {at}, 0), 0f, 0f, 1f).{p}"),
+                (Source::Depth, _) => {
+                    format!("vec4<f32>(textureLoad({t}, {at}, 0), 0f, 0f, 1f).{p}")
+                }
                 (_, Shape::Layers) => {
                     let (layer, mip) = (self.read(&w[1], &[2], I)?, self.read(&w[1], &[3], I)?);
                     format!("bitcast<vec4<f32>>(textureLoad({t}, {at}, {layer}, {mip})).{p}")
@@ -1122,8 +1393,18 @@ impl Writer<'_> {
                 _ => format!("bitcast<vec4<f32>>(textureLoad({t}, {at}, {mip})).{p}"),
             });
         }
-        let s = format!("s{}", w.get(3).and_then(|s| s.at.first()).ok_or("a sampler is missing")?.fixed);
-        let wide: &[usize] = if matches!(r.shape, Shape::Cube | Shape::Solid) { &[0, 1, 2] } else { &[0, 1] };
+        let s = format!(
+            "s{}",
+            w.get(3)
+                .and_then(|s| s.at.first())
+                .ok_or("a sampler is missing")?
+                .fixed
+        );
+        let wide: &[usize] = if matches!(r.shape, Shape::Cube | Shape::Solid) {
+            &[0, 1, 2]
+        } else {
+            &[0, 1]
+        };
         let at = self.read(&w[1], wide, F)?;
         if source == Source::Depth {
             // read where it is, as the original does with a sampler that does not mix
@@ -1131,27 +1412,46 @@ impl Writer<'_> {
                 "vec4<f32>(textureLoad({t}, clamp(vec2<i32>({at} * vec2<f32>(textureDimensions({t}))), vec2<i32>(), vec2<i32>(textureDimensions({t})) - 1), 0), 0f, 0f, 1f).{p}"
             ));
         }
-        let layer = if r.shape == Shape::Layers { format!(", i32(round({}))", self.read(&w[1], &[2], F)?) } else { String::new() };
+        let layer = if r.shape == Shape::Layers {
+            format!(", i32(round({}))", self.read(&w[1], &[2], F)?)
+        } else {
+            String::new()
+        };
         let [x, y, z] = i.offset;
         let offset = match (i.offset, r.shape) {
             ([0, 0, 0], _) | (_, Shape::Cube) => String::new(),
             (_, Shape::Solid) => format!(", vec3<i32>({x}, {y}, {z})"),
             _ => format!(", vec2<i32>({x}, {y})"),
         };
-        let more = |k: usize| -> Result<String> { self.read(w.get(k).ok_or("cut short")?, &[0], F) };
+        let more =
+            |k: usize| -> Result<String> { self.read(w.get(k).ok_or("cut short")?, &[0], F) };
         Ok(match i.op {
             69 => format!("textureSample({t}, {s}, {at}{layer}{offset}).{p}"),
-            72 => format!("textureSampleLevel({t}, {s}, {at}{layer}, {}{offset}).{p}", more(4)?),
+            72 => format!(
+                "textureSampleLevel({t}, {s}, {at}{layer}, {}{offset}).{p}",
+                more(4)?
+            ),
             73 => {
-                let (a, b) = (self.read(w.get(4).ok_or("cut short")?, wide, F)?, self.read(w.get(5).ok_or("cut short")?, wide, F)?);
+                let (a, b) = (
+                    self.read(w.get(4).ok_or("cut short")?, wide, F)?,
+                    self.read(w.get(5).ok_or("cut short")?, wide, F)?,
+                );
                 format!("textureSampleGrad({t}, {s}, {at}{layer}, {a}, {b}{offset}).{p}")
             }
-            74 => format!("textureSampleBias({t}, {s}, {at}{layer}, {}{offset}).{p}", more(4)?),
+            74 => format!(
+                "textureSampleBias({t}, {s}, {at}{layer}, {}{offset}).{p}",
+                more(4)?
+            ),
             109 => {
                 let from = w[3].swizzle[0];
                 format!("textureGather({from}, {t}, {s}, {at}{layer}{offset}).{p}")
             }
-            _ => return Err(format!("a way to read textures that is not known: {}", i.op)),
+            _ => {
+                return Err(format!(
+                    "a way to read textures that is not known: {}",
+                    i.op
+                ));
+            }
         })
     }
 
@@ -1171,15 +1471,18 @@ impl Writer<'_> {
                     "@builtin(position) place: vec4<f32>",
                     format!("v{r} = bitcast<vec4<u32>>(vec4<f32>(place.xyz, 1f / place.w));"),
                 ),
-                (System::Front, true) => {
-                    ("@builtin(front_facing) front: bool", format!("v{r}.{} = select(0u, 4294967295u, front);", self.part(r, s)))
-                }
-                (System::Corner, false) => {
-                    ("@builtin(vertex_index) corner: u32", format!("v{r}.{} = corner;", self.part(r, s)))
-                }
-                (System::Copy, false) => {
-                    ("@builtin(instance_index) copy: u32", format!("v{r}.{} = copy;", self.part(r, s)))
-                }
+                (System::Front, true) => (
+                    "@builtin(front_facing) front: bool",
+                    format!("v{r}.{} = select(0u, 4294967295u, front);", self.part(r, s)),
+                ),
+                (System::Corner, false) => (
+                    "@builtin(vertex_index) corner: u32",
+                    format!("v{r}.{} = corner;", self.part(r, s)),
+                ),
+                (System::Copy, false) => (
+                    "@builtin(instance_index) copy: u32",
+                    format!("v{r}.{} = copy;", self.part(r, s)),
+                ),
                 _ => continue,
             };
             comes.push(arg.to_string());
@@ -1189,21 +1492,37 @@ impl Writer<'_> {
             for (r, b) in self.p.takes() {
                 let (of, how) = how(b);
                 comes.push(format!("@location({r}){how} i{r}: {of}"));
-                let set = if b == Between::Flat { format!("i{r}") } else { format!("bitcast<vec4<u32>>(i{r})") };
+                let set = if b == Between::Flat {
+                    format!("i{r}")
+                } else {
+                    format!("bitcast<vec4<u32>>(i{r})")
+                };
                 // a system value can share the register
                 let _ = writeln!(before, "    v{r} = {set};");
             }
         } else {
             let system = |r| p.systems.iter().any(|s| s.0 == r);
             for s in p.inputs.iter().filter(|s| !system(s.register)) {
-                comes.push(format!("@location({}) a{}: vec4<{}>", s.index, s.index, s.kind.name()));
-                let _ = writeln!(before, "    v{} = bitcast<vec4<u32>>(a{});", s.register, s.index);
+                comes.push(format!(
+                    "@location({}) a{}: vec4<{}>",
+                    s.index,
+                    s.index,
+                    s.kind.name()
+                ));
+                let _ = writeln!(
+                    before,
+                    "    v{} = bitcast<vec4<u32>>(a{});",
+                    s.register, s.index
+                );
             }
         }
         let mut o = String::new();
         if p.pixel {
             let depth = p.outputs.iter().any(|s| s.name.starts_with("SV_DEPTH"));
-            let color = p.outputs.iter().find(|s| s.name == "SV_TARGET" && s.index == 0);
+            let color = p
+                .outputs
+                .iter()
+                .find(|s| s.name == "SV_TARGET" && s.index == 0);
             o.push_str("\nstruct Out {\n");
             if color.is_some() {
                 o.push_str("    @location(0) color: vec4<f32>,\n");
@@ -1211,7 +1530,11 @@ impl Writer<'_> {
             if depth {
                 o.push_str("    @builtin(frag_depth) depth: f32,\n");
             }
-            let _ = writeln!(o, "}}\n\n@fragment fn main({}) -> Out {{\n{before}    program();\n    var out: Out;", comes.join(", "));
+            let _ = writeln!(
+                o,
+                "}}\n\n@fragment fn main({}) -> Out {{\n{before}    program();\n    var out: Out;",
+                comes.join(", ")
+            );
             if let Some(c) = color {
                 let _ = writeln!(o, "    out.color = bitcast<vec4<f32>>(o{});", c.register);
             }
@@ -1225,8 +1548,14 @@ impl Writer<'_> {
                 let (of, how) = how(*b);
                 let _ = writeln!(o, "    @location({r}){how} o{r}: {of},");
             }
-            let _ = writeln!(o, "}}\n\n@vertex fn main({}) -> Out {{\n{before}    program();\n    var out: Out;", comes.join(", "));
-            let place = p.position_out.ok_or("a program of corners without a place")?;
+            let _ = writeln!(
+                o,
+                "}}\n\n@vertex fn main({}) -> Out {{\n{before}    program();\n    var out: Out;",
+                comes.join(", ")
+            );
+            let place = p
+                .position_out
+                .ok_or("a program of corners without a place")?;
             let _ = writeln!(o, "    out.place = bitcast<vec4<f32>>(o{place});");
             for (r, b) in between.iter().filter(|(r, _)| there.contains_key(r)) {
                 let _ = if *b == Between::Flat {
@@ -1249,7 +1578,11 @@ impl Writer<'_> {
             System::Copy => "SV_INSTANCEID",
             System::Position => "SV_POSITION",
         };
-        let found = self.p.inputs.iter().find(|i| i.register == register && i.name == name);
+        let found = self
+            .p
+            .inputs
+            .iter()
+            .find(|i| i.register == register && i.name == name);
         XYZW[found.map_or(0, |i| i.mask.trailing_zeros() as usize).min(3)]
     }
 }
