@@ -8,3 +8,5 @@ license = "GPL-3.0-only"
 repository.workspace = true
 
 [dependencies]
+# The walls that hide others are painted on several threads, in every frame.
+rayon = "1"

@@ -5,6 +5,7 @@
 
 pub mod abilities;
 pub mod assets;
+pub mod audio;
 pub mod bots;
 pub mod drills;
 pub mod files;
@@ -14,7 +15,11 @@ pub mod math;
 pub mod physics;
 pub mod player;
 pub mod random;
+pub mod render;
+pub mod rhythm;
+pub mod settings;
 pub mod skeleton;
 pub mod spike;
+pub mod text;
 pub mod ui;
 pub mod weapons;

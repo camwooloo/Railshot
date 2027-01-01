@@ -78,6 +78,11 @@ pub const DEGREES: f32 = 0.017_453_292_5;
 
 /// As `std::remainder`: what is left of `x` after the nearest whole number of `y`.
 pub fn remainder(x: f32, y: f32) -> f32 {
+    remainder64(x.into(), y.into()) as f32
+}
+
+/// The same for doubles.
+pub fn remainder64(x: f64, y: f64) -> f64 {
     let y = y.abs();
     let mut r = x.abs() % (y + y);
     if r + r > y {
