@@ -195,6 +195,14 @@ fn to_engine(z_up: bool) -> Mat4 {
 }
 
 impl Model {
+    /// Names of the faces that it can show.
+    pub fn faces(&self) -> Vec<String> {
+        match &self.drawing {
+            Some(d) => d.faces.clone(),
+            None => self.surfaces.iter().find_map(|s| s.info.toon.as_ref().filter(|t| !t.faces.is_empty())).map_or(vec![], |t| t.faces.clone()),
+        }
+    }
+
     pub fn load(path: &Path) -> Result<Self, String> {
         let show = |e: String| format!("{}: {e}", path.file_name().unwrap_or_default().to_string_lossy());
         let length = std::fs::metadata(path).map_err(|e| show(e.to_string()))?.len();

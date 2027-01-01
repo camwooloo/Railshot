@@ -92,15 +92,8 @@ impl Host {
             self.error = Some(e);
             return el.exit();
         }
-        if asks.drag {
-            let _ = s.window.drag_window();
-        }
-        if asks.minimise {
-            s.window.set_minimized(true);
-        }
-        if asks.maximise && self.shape.flexible {
-            s.window.set_maximized(!s.window.is_maximized());
-        }
+        asks.maximise &= self.shape.flexible;
+        obey(&s.window, &asks);
         if asks.close {
             el.exit();
         }
@@ -131,7 +124,7 @@ impl ApplicationHandler<Wake> for Host {
 
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let Some(s) = &mut self.screen else { return };
-        if self.shape.flexible && s.edges(&event) {
+        if self.shape.flexible && pulled(&s.window, &s.ctx, &event) {
             return;
         }
         if s.egui.on_window_event(&s.window, &event).repaint {
@@ -147,37 +140,42 @@ impl ApplicationHandler<Wake> for Host {
 }
 
 /// How large the content is painted for a window of this size: always whole, and never so large that it looks coarse.
-fn zoom(shape: &Shape, window: Vec2) -> f32 {
+pub fn zoom(shape: &Shape, window: Vec2) -> f32 {
     if !shape.flexible {
         return 1.0;
     }
     (window.x / shape.size.x).min(window.y / shape.size.y).clamp(0.5, 1.3)
 }
 
+/// A window for this content, in the middle of the screen, without a frame, and not to be seen before its first picture.
+pub fn attributes(el: &ActiveEventLoop, shape: &Shape) -> winit::window::WindowAttributes {
+    let mut size = shape.size;
+    let mut attributes = Window::default_attributes().with_title(shape.title).with_decorations(false).with_resizable(shape.flexible).with_visible(false);
+    if let Some(m) = el.primary_monitor() {
+        let room = m.size().to_logical::<f32>(m.scale_factor());
+        if shape.flexible {
+            // Leave room for the taskbar.
+            size *= (room.width * 0.94 / size.x).min((room.height - 80.0) / size.y).min(1.0);
+        }
+        let own = LogicalSize::new(size.x, size.y).to_physical::<i32>(m.scale_factor());
+        let (at, all) = (m.position(), m.size());
+        attributes = attributes.with_position(PhysicalPosition::new(at.x + (all.width as i32 - own.width) / 2, at.y + ((all.height as i32 - own.height) / 2 - 16).max(0)));
+    }
+    attributes = attributes.with_inner_size(LogicalSize::new(size.x, size.y));
+    if shape.flexible {
+        attributes = attributes.with_min_inner_size(LogicalSize::new(shape.size.x * 0.6, shape.size.y * 0.6));
+    }
+    #[cfg(windows)]
+    {
+        use winit::platform::windows::{CornerPreference, WindowAttributesExtWindows};
+        attributes = attributes.with_undecorated_shadow(true).with_corner_preference(CornerPreference::Round);
+    }
+    attributes
+}
+
 impl Screen {
     fn new(el: &ActiveEventLoop, shape: &Shape, proxy: EventLoopProxy<Wake>) -> Result<Self, String> {
-        let mut size = shape.size;
-        let mut attributes = Window::default_attributes().with_title(shape.title).with_decorations(false).with_resizable(shape.flexible).with_visible(false);
-        if let Some(m) = el.primary_monitor() {
-            let room = m.size().to_logical::<f32>(m.scale_factor());
-            if shape.flexible {
-                // Leave room for the taskbar.
-                size *= (room.width * 0.94 / size.x).min((room.height - 80.0) / size.y).min(1.0);
-            }
-            let own = LogicalSize::new(size.x, size.y).to_physical::<i32>(m.scale_factor());
-            let (at, all) = (m.position(), m.size());
-            attributes = attributes.with_position(PhysicalPosition::new(at.x + (all.width as i32 - own.width) / 2, at.y + ((all.height as i32 - own.height) / 2 - 16).max(0)));
-        }
-        attributes = attributes.with_inner_size(LogicalSize::new(size.x, size.y));
-        if shape.flexible {
-            attributes = attributes.with_min_inner_size(LogicalSize::new(shape.size.x * 0.6, shape.size.y * 0.6));
-        }
-        #[cfg(windows)]
-        {
-            use winit::platform::windows::{CornerPreference, WindowAttributesExtWindows};
-            attributes = attributes.with_undecorated_shadow(true).with_corner_preference(CornerPreference::Round);
-        }
-        let window = Arc::new(el.create_window(attributes).map_err(|e| e.to_string())?);
+        let window = Arc::new(el.create_window(attributes(el, shape)).map_err(|e| e.to_string())?);
         dress(&window);
         let instance = card();
         let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
@@ -207,33 +205,6 @@ impl Screen {
         }
     }
 
-    /// Windows without a frame can't be pulled larger at their edges by themselves.
-    fn edges(&self, event: &WindowEvent) -> bool {
-        use winit::event::{ElementState, MouseButton};
-        let WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } = event else { return false };
-        self.edge().is_some_and(|d| self.window.drag_resize_window(d).is_ok())
-    }
-
-    fn edge(&self) -> Option<ResizeDirection> {
-        use ResizeDirection as D;
-        if self.window.is_maximized() {
-            return None;
-        }
-        let (at, all, near) = (self.ctx.pointer_latest_pos()?, self.ctx.content_rect(), 6.0);
-        let (l, r, t, b) = (at.x < near, at.x > all.right() - near, at.y < near, at.y > all.bottom() - near);
-        Some(match (l, r, t, b) {
-            (true, _, true, _) => D::NorthWest,
-            (_, true, true, _) => D::NorthEast,
-            (true, _, _, true) => D::SouthWest,
-            (_, true, _, true) => D::SouthEast,
-            (true, ..) => D::West,
-            (_, true, ..) => D::East,
-            (_, _, true, _) => D::North,
-            (_, _, _, true) => D::South,
-            _ => return None,
-        })
-    }
-
     fn draw(&mut self, view: &mut dyn View, shape: &Shape, asks: &mut Asks) -> Result<(), String> {
         use wgpu::CurrentSurfaceTexture as C;
         let output = match self.surface.get_current_texture() {
@@ -251,12 +222,12 @@ impl Screen {
         };
         let native = self.window.scale_factor() as f32;
         self.ctx.set_zoom_factor(zoom(shape, egui::vec2(self.config.width as f32, self.config.height as f32) / native));
-        let edge = if shape.flexible { self.edge() } else { None };
+        let edge = if shape.flexible { edge_cursor(&self.window, &self.ctx) } else { None };
         let raw = self.egui.take_egui_input(&self.window);
         let mut out = self.ctx.run_ui(raw, |ui| {
             view.ui(ui, asks);
             if let Some(d) = edge {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::from(CursorEdge(d)));
+                ui.ctx().set_cursor_icon(d);
             }
         });
         self.egui.handle_platform_output(&self.window, std::mem::take(&mut out.platform_output));
@@ -274,6 +245,51 @@ impl Screen {
             self.window.focus_window();
             self.window.request_redraw();
         }
+    }
+}
+
+/// Windows without a frame can't be pulled larger at their edges by themselves. True if this press did that.
+pub fn pulled(window: &Window, ctx: &egui::Context, event: &WindowEvent) -> bool {
+    use winit::event::{ElementState, MouseButton};
+    let WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } = event else { return false };
+    edge(window, ctx).is_some_and(|d| window.drag_resize_window(d).is_ok())
+}
+
+fn edge(window: &Window, ctx: &egui::Context) -> Option<ResizeDirection> {
+    use ResizeDirection as D;
+    if window.is_maximized() || window.fullscreen().is_some() {
+        return None;
+    }
+    let (at, all, near) = (ctx.pointer_latest_pos()?, ctx.content_rect(), 6.0);
+    let (l, r, t, b) = (at.x < near, at.x > all.right() - near, at.y < near, at.y > all.bottom() - near);
+    Some(match (l, r, t, b) {
+        (true, _, true, _) => D::NorthWest,
+        (_, true, true, _) => D::NorthEast,
+        (true, _, _, true) => D::SouthWest,
+        (_, true, _, true) => D::SouthEast,
+        (true, ..) => D::West,
+        (_, true, ..) => D::East,
+        (_, _, true, _) => D::North,
+        (_, _, _, true) => D::South,
+        _ => return None,
+    })
+}
+
+/// The pointer for the edge that it is on.
+pub fn edge_cursor(window: &Window, ctx: &egui::Context) -> Option<egui::CursorIcon> {
+    edge(window, ctx).map(|d| CursorEdge(d).into())
+}
+
+/// Do what the content asks of its window, other than closing it.
+pub fn obey(window: &Window, asks: &Asks) {
+    if asks.drag {
+        let _ = window.drag_window();
+    }
+    if asks.minimise {
+        window.set_minimized(true);
+    }
+    if asks.maximise {
+        window.set_maximized(!window.is_maximized());
     }
 }
 
@@ -348,7 +364,7 @@ impl Paint {
 
 /// The icons for the title bar and the taskbar. Each size has its own drawing, so none is scaled here.
 #[cfg(windows)]
-fn dress(window: &Window) {
+pub fn dress(window: &Window) {
     use winit::platform::windows::{IconExtWindows, WindowExtWindows};
     use winit::window::Icon;
     let icon = |side: f64| {
@@ -360,7 +376,7 @@ fn dress(window: &Window) {
 }
 
 #[cfg(not(windows))]
-fn dress(_: &Window) {}
+pub fn dress(_: &Window) {}
 
 /// Paint the content into a PNG file, without any window. `mouse` presses there first, and `seconds` is how long it has been open.
 /// `live` really waits that long, for content that comes from other programs.

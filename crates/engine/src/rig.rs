@@ -638,6 +638,10 @@ impl Motion {
     pub fn stop(&mut self) {
         (self.once, self.stay) = (false, false);
     }
+    /// It has begun to play something, or to stand.
+    pub fn playing_any(&self) -> bool {
+        self.started
+    }
     pub fn playing<'a>(&self, rig: &'a Rig) -> Option<&'a str> {
         self.clip.map(|c| rig.clips[c].name.as_str())
     }

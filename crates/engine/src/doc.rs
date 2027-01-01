@@ -32,6 +32,8 @@ pub struct Doc {
     /// Goes up when models or style colours change.
     pub assets_revision: u64,
     saved: Scene,
+    /// The revision that `unsaved` last looked at, and what it found.
+    differs: std::cell::Cell<(u64, bool)>,
     /// What the file of the open scene held when it was last read or written here. None for a scene that has no file yet.
     on_disk: Option<Vec<u8>>,
     undo: Vec<Scene>,
@@ -56,6 +58,7 @@ impl Doc {
             file: String::new(),
             scene: Scene::default(),
             saved: Scene::default(),
+            differs: std::cell::Cell::new((u64::MAX, false)),
             on_disk: None,
             library: Rc::default(),
             style,
@@ -156,12 +159,35 @@ impl Doc {
         self.scene.save(&path)?;
         self.on_disk = std::fs::read(&path).ok();
         self.saved = self.scene.clone();
+        self.differs.set((u64::MAX, false));
         self.file = name;
         Ok(format!("scenes/{}.json", self.file))
     }
 
     pub fn unsaved(&self) -> bool {
-        self.scene != self.saved
+        // The editor asks several times for every picture, and large scenes take a while to compare.
+        let (known, answer) = self.differs.get();
+        if known == self.revision {
+            return answer;
+        }
+        let answer = self.scene != self.saved;
+        self.differs.set((self.revision, answer));
+        answer
+    }
+
+    /// Forget all changes since the scene was last saved.
+    pub fn give_up(&mut self) {
+        self.scene = self.saved.clone();
+        (self.undo, self.redo, self.before, self.selected) = (vec![], vec![], None, None);
+        self.revision += 1;
+    }
+
+    pub fn rename(&mut self, name: String) {
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        self.scene.name = name;
+        self.revision += 1;
     }
 
     pub fn scenes(&self) -> Vec<String> {
@@ -346,16 +372,56 @@ impl Doc {
         crate::character::Character::read(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)
     }
 
-    /// Give a character exactly these settings.
-    pub fn set_character(&mut self, full: &str, c: &crate::character::Character) -> Result<(), String> {
-        let mut all = json!(c);
-        // What isn't chosen has to go from the file as well.
-        for (group, name) in [("hair", "tips"), ("hair", "lines"), ("outfit", "lining"), ("armour", "accent")] {
-            if all[group].get(name).is_none() {
-                all[group][name] = Value::Null;
+    /// Write down exactly these settings for a character. Its model is made and shown by itself.
+    pub fn keep_character(&mut self, full: &str, c: &crate::character::Character) -> Result<(), String> {
+        c.check()?;
+        let path = crate::character::file(&self.models(), full)?;
+        let text = serde_json::to_string_pretty(c).map_err(|e| e.to_string())?;
+        std::fs::write(path, text).map_err(|e| format!("the character could not be saved: {e}"))
+    }
+    /// Use this model for a character from now on.
+    pub fn show_character(&mut self, full: &str, model: crate::assets::Model) {
+        let library = Rc::make_mut(&mut self.library);
+        let new = model.size;
+        match library.find(full) {
+            Some(i) => {
+                let old = std::mem::replace(&mut library.models[i].1, model).size;
+                // Those that stand in the scene grow with it, from their feet.
+                for o in self.scene.objects.iter_mut().filter(|o| o.model.as_deref() == Some(full)) {
+                    let size = Vec3::from(o.size) / old * new;
+                    o.position[1] += (size.y - o.size[1]) * 0.5;
+                    o.size = size.to_array();
+                }
             }
+            None => library.models.push((full.into(), model)),
         }
-        self.make_character(full.strip_prefix(crate::character::PREFIX).unwrap_or(full), &all, None).map(|_| ())
+        self.assets_revision += 1;
+        self.revision += 1;
+    }
+    /// Give a character another name, also where it stands in the open scene. Returns its new full name.
+    pub fn rename_character(&mut self, full: &str, name: &str) -> Result<String, String> {
+        let new = format!("{}{}", crate::character::PREFIX, plain_name(name)?);
+        let (from, to) = (crate::character::file(&self.models(), full)?, crate::character::file(&self.models(), &new)?);
+        if to.exists() {
+            return Err(format!("There is already somebody called {name}"));
+        }
+        let quoted = format!("\"{full}\"");
+        if let Some(s) = self.scenes().into_iter().find(|s| *s != self.file && std::fs::read_to_string(self.root.join("scenes").join(format!("{s}.json"))).is_ok_and(|t| t.contains(&quoted))) {
+            return Err(format!("The scene {s} uses this name, so it can't change"));
+        }
+        std::fs::rename(from, to).map_err(|e| format!("the name could not be changed: {e}"))?;
+        if let Some(m) = Rc::make_mut(&mut self.library).models.iter_mut().find(|m| m.0 == full) {
+            m.0 = new.clone();
+        }
+        let _ = self.edit(|s, _| {
+            for o in s.objects.iter_mut().filter(|o| o.model.as_deref() == Some(full)) {
+                o.model = Some(new.clone());
+            }
+            Ok(())
+        });
+        self.assets_revision += 1;
+        self.revision += 1;
+        Ok(new)
     }
 
     /// Make a character, or change the settings given and keep the others. A setting of null goes back to its default.
@@ -379,22 +445,7 @@ impl Doc {
         let character = Character::read(&text)?;
         let model = character.make()?;
         std::fs::create_dir_all(path.parent().unwrap_or(&path)).and_then(|_| std::fs::write(&path, text)).map_err(|e| format!("the character could not be saved: {e}"))?;
-        let library = Rc::make_mut(&mut self.library);
-        let new = model.size;
-        match library.find(&full) {
-            Some(i) => {
-                let old = std::mem::replace(&mut library.models[i].1, model).size;
-                // Those that stand in the scene grow with it, from their feet.
-                for o in self.scene.objects.iter_mut().filter(|o| o.model.as_deref() == Some(&full)) {
-                    let size = Vec3::from(o.size) / old * new;
-                    o.position[1] += (size.y - o.size[1]) * 0.5;
-                    o.size = size.to_array();
-                }
-            }
-            None => library.models.push((full.clone(), model)),
-        }
-        self.assets_revision += 1;
-        self.revision += 1;
+        self.show_character(&full, model);
         let mut about = self.model_info(&full, false);
         about["settings"] = json!(character);
         Ok(about)
@@ -654,20 +705,7 @@ impl Doc {
 
     /// The inside of the room around the start point, found from the fixed walls.
     pub fn room(&self) -> (Vec3, Vec3) {
-        let from = Vec3::from(self.scene.spawn) + Vec3::Y;
-        let (mut low, mut high) = (Vec3::splat(-1000.0), Vec3::splat(1000.0));
-        for o in self.scene.objects.iter().filter(|o| o.locked && o.shape == Shape::Box && o.rotation == [0.0; 3]) {
-            let (a, b) = (o.pos() - o.scale() * 0.5, o.pos() + o.scale() * 0.5);
-            for axis in 0..3 {
-                let covers = (0..3).all(|i| i == axis || (a[i] <= from[i] && from[i] <= b[i]));
-                if covers && b[axis] <= from[axis] {
-                    low[axis] = low[axis].max(b[axis]);
-                } else if covers && a[axis] >= from[axis] {
-                    high[axis] = high[axis].min(a[axis]);
-                }
-            }
-        }
-        (low, high)
+        room(&self.scene)
     }
 }
 
@@ -684,6 +722,24 @@ fn merge(old: &mut Map<String, Value>, patch: &Map<String, Value>) {
             }
         }
     }
+}
+
+/// The free space around the start, up to the walls. Open scenes go on far beyond it.
+pub fn room(scene: &Scene) -> (Vec3, Vec3) {
+    let from = Vec3::from(scene.spawn) + Vec3::Y;
+    let (mut low, mut high) = (Vec3::splat(-1000.0), Vec3::splat(1000.0));
+    for o in scene.objects.iter().filter(|o| o.locked && o.shape == Shape::Box && o.rotation == [0.0; 3]) {
+        let (a, b) = (o.pos() - o.scale() * 0.5, o.pos() + o.scale() * 0.5);
+        for axis in 0..3 {
+            let covers = (0..3).all(|i| i == axis || (a[i] <= from[i] && from[i] <= b[i]));
+            if covers && b[axis] <= from[axis] {
+                low[axis] = low[axis].max(b[axis]);
+            } else if covers && a[axis] >= from[axis] {
+                high[axis] = high[axis].min(a[axis]);
+            }
+        }
+    }
+    (low, high)
 }
 
 /// Build an object from the fields an AI tool sent. `stand_on` puts the underside at that height.

@@ -2203,6 +2203,9 @@ impl Renderer {
         if self.offscreen.is_some() { "Offscreen".into() } else { format!("{:?}", self.config.present_mode) }
     }
 
+    pub fn offscreen(&self) -> bool {
+        self.offscreen.is_some()
+    }
     /// Draw into a picture that nobody sees, instead of the window.
     pub fn set_offscreen(&mut self, on: bool) {
         self.offscreen = on.then(|| {

@@ -16,6 +16,11 @@ use std::time::{Duration, Instant};
 pub const SIZE: Vec2 = vec2(1440.0, 900.0);
 const RAIL: f32 = 136.0;
 
+/// How large everything is painted in a window of this size.
+pub fn zoom(window: Vec2) -> f32 {
+    crate::window::zoom(&crate::window::Shape { title: "", size: SIZE, flexible: true }, window)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Page {
     /// What to ask an AI tool for.
@@ -37,6 +42,9 @@ pub enum Desk {
 
 impl Desk {
     pub const ALL: [Self; 5] = [Self::Scene, Self::Characters, Self::Looks, Self::Blocks, Self::Music];
+    pub fn name(self) -> &'static str {
+        self.tool().name
+    }
     fn tool(self) -> &'static themes::Tool {
         &TOOLS[self as usize]
     }
@@ -133,6 +141,7 @@ pub struct Home {
     send: Sender<News>,
     news: Receiver<News>,
     begun: bool,
+    guest: bool,
     /// Only for pictures of this window: nothing outside of it is asked or changed.
     demo: bool,
 }
@@ -142,6 +151,11 @@ impl Home {
         let mut settings = Settings::load();
         let project = pc::project(&mut settings)?;
         Ok(Self::with(settings, project))
+    }
+
+    /// Around an engine that was started for one project, by hand or by an AI tool. It leaves updates to the program.
+    pub fn guest(project: PathBuf) -> Self {
+        Self { guest: true, ..Self::with(Settings::load(), project) }
     }
 
     fn with(settings: Settings, project: PathBuf) -> Self {
@@ -179,6 +193,7 @@ impl Home {
             send,
             news,
             begun: false,
+            guest: false,
             demo: false,
         }
     }
@@ -225,8 +240,10 @@ impl Home {
         }
         self.watcher = Some(Watcher::new(ctx));
         self.look_around(ctx);
-        self.look_for_update(ctx, false);
-        std::thread::spawn(update::tidy);
+        if !self.guest {
+            self.look_for_update(ctx, false);
+            std::thread::spawn(update::tidy);
+        }
     }
 
     fn in_background(&self, ctx: &egui::Context, work: impl FnOnce() -> News + Send + 'static) {
@@ -326,7 +343,7 @@ impl Home {
 
     /// Nothing moves here by itself, so the window only has to be painted when something happens.
     pub fn calm(&self) -> bool {
-        self.desk.is_none()
+        self.desk.is_none_or(|d| d == Desk::Music)
     }
 
     fn sentence(&self) -> String {

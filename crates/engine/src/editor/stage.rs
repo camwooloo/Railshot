@@ -1,0 +1,229 @@
+//! A small photo studio for one model: a round floor, soft light and a camera that turns around it.
+
+use crate::doc::Doc;
+use crate::look::{Environment, Tone};
+use crate::render::View;
+use crate::rig::{Face, Figure, Going, Motion};
+use crate::scene::{Light, Material, Object, Rgb, Scene, Shape};
+use crate::world::STEP;
+use glam::{Quat, Vec3};
+use std::collections::HashMap;
+
+/// Revisions of the stage are never those of a scene.
+const OWN: u64 = 1 << 63;
+const FOV: f32 = 30.0;
+
+/// Where the camera looks, as parts of the height of the model: how high, and how much of it is seen.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Shot {
+    pub at: f32,
+    pub tall: f32,
+}
+pub const WHOLE: Shot = Shot { at: 0.49, tall: 1.34 };
+
+pub struct Stage {
+    pub scene: Scene,
+    pub revision: u64,
+    model: String,
+    dark: bool,
+    assets: u64,
+    /// The animation that plays instead of standing.
+    pub clip: Option<String>,
+    /// The face that it makes.
+    pub face: Option<u8>,
+    motion: Motion,
+    late: f32,
+    /// Where the key light stands, in degrees around the model.
+    pub sun: f32,
+    /// Turn slowly by itself, until somebody takes hold of it.
+    pub turning: bool,
+    size: Vec3,
+    now: Camera,
+    goal: Camera,
+}
+
+#[derive(Clone, Copy)]
+struct Camera {
+    yaw: f32,
+    pitch: f32,
+    far: f32,
+    at: Vec3,
+}
+
+impl Camera {
+    fn view(&self) -> View {
+        let rot = Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch);
+        let eye = self.at + rot * Vec3::Z * self.far;
+        View { eye: eye.with_y(eye.y.max(0.03)), rot, fov: FOV.to_radians() }
+    }
+}
+
+impl Default for Stage {
+    fn default() -> Self {
+        let camera = Camera { yaw: 0.35, pitch: -0.08, far: 4.0, at: Vec3::Y };
+        Self {
+            scene: Scene::default(),
+            revision: OWN,
+            model: String::new(),
+            dark: false,
+            assets: 0,
+            clip: None,
+            face: None,
+            motion: Motion::default(),
+            late: 0.0,
+            sun: 40.0,
+            turning: false,
+            size: Vec3::ONE,
+            now: camera,
+            goal: camera,
+        }
+    }
+}
+
+impl Stage {
+    pub fn model(&self) -> &str {
+        &self.model
+    }
+
+    /// Put a model on the stage. Nothing is built again when it stands there already.
+    pub fn show(&mut self, doc: &mut Doc, model: &str, dark: bool) -> Result<(), String> {
+        let same = self.model == model && self.assets == doc.assets_revision && self.dark == dark;
+        if same {
+            return Ok(());
+        }
+        let new = std::rc::Rc::make_mut(&mut doc.library).need(&doc.root.join("models"), model)?;
+        doc.assets_revision += new as u64;
+        let size = doc.library.find(model).map(|i| doc.library.models[i].1.size).ok_or("the model is missing")?;
+        if self.model != model {
+            (self.motion, self.clip, self.face) = (Motion::default(), None, None);
+        }
+        (self.model, self.dark, self.assets, self.size) = (model.into(), dark, doc.assets_revision, size);
+        self.build();
+        Ok(())
+    }
+
+    /// Everything that stands here, and the light on it.
+    pub fn build(&mut self) {
+        let size = self.size;
+        let wide = size.x.max(size.z).max(size.y * 0.5);
+        let back = Rgb::hex(if self.dark { 0x24221f } else { 0xcfccc8 });
+        let round = |id, name: &str, across: f32, high: f32, top: f32, tint: u32| Object {
+            id,
+            name: name.into(),
+            shape: Shape::Cylinder,
+            material: Material::Plain,
+            tint: Some(Rgb::hex(tint)),
+            size: [across, high, across],
+            position: [0.0, top - high * 0.5, 0.0],
+            ..Default::default()
+        };
+        let model = Object { id: 1, name: "Model".into(), shape: Shape::Model, model: Some(self.model.clone()), size: size.to_array(), position: [0.0, size.y * 0.5, 0.0], ..Default::default() };
+        let step = (wide * 0.03).clamp(0.02, 0.3);
+        let (disc, floor) = if self.dark { (0x3a3733, 0x2a2825) } else { (0xf4f2ef, 0xd6d3cf) };
+        // A warm light from behind, as in the pictures of the program.
+        let rim = Object {
+            id: 4,
+            name: "Rim".into(),
+            shape: Shape::None,
+            position: (Quat::from_rotation_y((self.sun + 180.0).to_radians()) * Vec3::new(0.0, size.y * 1.1, wide * 1.6 + 0.6)).to_array(),
+            light: Some(Light { color: Rgb::hex(0xffb27a), intensity: 7.0 * wide.max(0.5).powi(2), range: wide * 6.0 + 3.0, bounce: false, ..Default::default() }),
+            ..Default::default()
+        };
+        self.scene.objects = vec![model, round(2, "Disc", wide * 1.9, step, 0.0, disc), round(3, "Floor", wide * 60.0, step, -step, floor), rim];
+        self.scene.environment = Environment {
+            sky_strength: if self.dark { 0.55 } else { 0.95 },
+            sky_top: back,
+            sky_horizon: back,
+            sky_ground: back,
+            sun_strength: if self.dark { 2.6 } else { 2.8 },
+            sun_color: Rgb::hex(0xfff3e6),
+            sun_turn: self.sun + 180.0,
+            sun_height: 42.0,
+            sun_softness: 2.0,
+            haze: 5.0,
+            mist_density: 0.0,
+            dust: 0.0,
+            adapt: 0.0,
+            weathering: 0.0,
+            ambient_strength: 0.0,
+            figure_light: 0.4,
+            tone: Tone::Neutral,
+            vignette: if self.dark { 0.35 } else { 0.1 },
+            bloom: 0.12,
+            ..Default::default()
+        };
+        self.revision += 1;
+    }
+
+    // The camera
+
+    fn place(&self, s: Shot) -> Camera {
+        let tall = self.size.y.max(self.size.x.max(self.size.z) * if s == WHOLE { 0.8 } else { 0.0 });
+        let far = tall * s.tall * 0.5 / (FOV.to_radians() * 0.5).tan() + if s == WHOLE { self.size.x.max(self.size.z) * 0.35 } else { 0.0 };
+        Camera { at: Vec3::Y * self.size.y * s.at, far, ..self.goal }
+    }
+    pub fn aim(&mut self, s: Shot) {
+        self.goal = self.place(s);
+    }
+    pub fn face_front(&mut self) {
+        (self.goal.yaw, self.goal.pitch) = (0.35, -0.06);
+        // The short way round.
+        self.now.yaw = self.goal.yaw + (self.now.yaw - self.goal.yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+    }
+    /// Go there at once.
+    pub fn jump(&mut self) {
+        self.now = self.goal;
+    }
+    pub fn orbit(&mut self, right: f32, down: f32) {
+        self.goal.yaw -= right;
+        self.goal.pitch = (self.goal.pitch - down).clamp(-1.4, 0.25);
+    }
+    pub fn closer(&mut self, by: f32) {
+        let tall = self.size.max_element();
+        self.goal.far = (self.goal.far * (-by).exp()).clamp(tall * 0.2, tall * 12.0);
+    }
+    pub fn lift(&mut self, up: f32) {
+        self.goal.at.y = (self.goal.at.y + up * self.goal.far).clamp(0.0, self.size.y);
+    }
+    pub fn view(&self) -> View {
+        self.now.view()
+    }
+    /// From the front, without moving the camera of the person.
+    pub fn still(&self, s: Shot) -> View {
+        Camera { yaw: 0.3, pitch: -0.05, ..self.place(s) }.view()
+    }
+    /// The camera has arrived.
+    pub fn rests(&self) -> bool {
+        (self.now.yaw - self.goal.yaw).abs() + (self.now.pitch - self.goal.pitch).abs() < 0.01 && self.now.at.distance(self.goal.at) < 0.01 * self.size.y && (self.now.far / self.goal.far - 1.0).abs() < 0.01
+    }
+
+    pub fn moving(&self) -> bool {
+        self.motion.playing_any()
+    }
+    pub fn step(&mut self, dt: f32, doc: &Doc) {
+        if self.turning {
+            self.goal.yaw += dt * 0.35;
+        }
+        let k = 1.0 - (-dt * 11.0).exp();
+        let (n, g) = (&mut self.now, self.goal);
+        n.yaw += (g.yaw - n.yaw) * k;
+        n.pitch += (g.pitch - n.pitch) * k;
+        n.far += (g.far - n.far) * k;
+        n.at += (g.at - n.at) * k;
+        let Some(rig) = doc.library.find(&self.model).and_then(|i| doc.library.models[i].1.rig.as_ref()) else { return };
+        self.motion.face = self.face;
+        self.late = (self.late + dt).min(0.1);
+        while self.late >= STEP {
+            self.late -= STEP;
+            let going = Going { scale: self.size.y / rig.height.max(0.01), at: Vec3::Y * self.size.y * 0.5, turn: Quat::IDENTITY, seed: 1, ..Default::default() };
+            self.motion.step(rig, self.clip.as_deref(), going);
+        }
+    }
+    /// How the model stands at this moment.
+    pub fn figures(&self, doc: &Doc) -> HashMap<u32, (Figure, Face)> {
+        let rig = doc.library.find(&self.model).and_then(|i| doc.library.models[i].1.rig.as_ref());
+        let Some(rig) = rig.filter(|_| self.moving()) else { return HashMap::new() };
+        let face = Face { shown: self.motion.shown_face(&rig.moods), wanted: self.motion.face };
+        HashMap::from([(1, (rig.figure(&self.motion.pose(rig, self.late / STEP)), face))])
+    }
+}

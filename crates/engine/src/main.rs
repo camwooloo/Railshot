@@ -44,8 +44,9 @@ use std::path::PathBuf;
 
 const HELP: &str = "\
 railshot [options]
+  --program           the program as people see it: its home page first, with everything else in the same window
   --edit              start in the editor (F1 switches at any time)
-  --open PART         with --edit: start in the music studio or with a new character: studio or character
+  --open PART         with --edit: start in scene, characters, looks, blocks or music
   --import FILE       with --edit: bring in a model and put it in the scene
   --scene NAME        open scenes/NAME.json
   --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
@@ -73,20 +74,14 @@ railshot [options]
   --root FOLDER       the project folder, when started from somewhere else
   --tray              only the icon and its window, for engines that run already. They start it themselves";
 
-/// A part of the editor to start in.
-#[derive(Clone, Copy, PartialEq)]
-pub enum Open {
-    Studio,
-    Character,
-}
-
 pub struct Args {
     pub root: PathBuf,
     pub scene: Option<String>,
     pub game: Option<String>,
     pub style: Option<String>,
     pub edit: bool,
-    pub open: Option<Open>,
+    pub open: Option<railshot_front::home::Desk>,
+    pub program: bool,
     pub import: Option<PathBuf>,
     pub size: (u32, u32),
     pub fullscreen: bool,
@@ -111,6 +106,7 @@ fn args() -> Result<Args, String> {
         style: None,
         edit: false,
         open: None,
+        program: false,
         import: None,
         size: (1600, 900),
         fullscreen: false,
@@ -133,12 +129,11 @@ fn args() -> Result<Args, String> {
         match arg.as_str() {
             "--edit" => a.edit = true,
             "--open" => {
-                a.open = Some(match value()?.as_str() {
-                    "studio" => Open::Studio,
-                    "character" => Open::Character,
-                    other => return Err(format!("'{other}' is not studio or character")),
-                })
+                use railshot_front::home::Desk;
+                let v = value()?;
+                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, characters, looks, blocks or music"))?);
             }
+            "--program" => (a.program, a.edit) = (true, true),
             "--import" => a.import = Some(PathBuf::from(value()?)),
             "--scene" => a.scene = Some(value()?),
             "--game" => a.game = Some(value()?),

@@ -85,6 +85,36 @@ pub mod icon {
     pub const IMPORT: &str = "M12 3v12M7.5 10.5L12 15l4.500-4.500M4 17v3h16v-3";
     pub const TESTS: &str = "M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9";
     pub const GAMES: &str = "M7 8h10a5 5 0 0 1 4.5 6.5c-.8 3-3.5 3-5 .5H7.5c-1.5 2.5-4.2 2.5-5-.5A5 5 0 0 1 7 8zM8 10.5v3M6.5 12h3M16 12h.01";
+    pub const AGAIN: &str = "M4 12a8 8 0 1 1 2.500 5.800M4 12V6.500M4 12h5.500";
+    pub const UNDO: &str = "M9 5L4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3";
+    pub const REDO: &str = "M15 5l5 5-5 5M20 10H10a6 6 0 0 0 0 12h3";
+    pub const SAVE: &str = "M5 4h11l4 4v12H4V5a1 1 0 0 1 1-1zM8 4v5h7V4M8 20v-6h8v6";
+    pub const POINTER: &str = "M6 3.500l12.500 7.500-5.500 1.500L10 18z";
+    pub const MOVE: &str = "M12 3v18M3 12h18M9.500 5.500L12 3l2.500 2.500M9.500 18.500L12 21l2.500-2.500M5.500 9.500L3 12l2.500 2.500M18.500 9.500L21 12l-2.500 2.500";
+    pub const TURN: &str = "M20 12a8 8 0 1 1-2.500-5.800M20 3v5h-5";
+    pub const SIZE: &str = "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7";
+    pub const MAGNET: &str = "M5 4v8a7 7 0 0 0 14 0V4h-4.500v8a2.500 2.500 0 0 1-5 0V4zM5 8h4.500M14.500 8H19";
+    pub const GLOBE: &str = "M12 3a9 9 0 1 0 .01 0M3 12h18M12 3c3 3 3.500 6 3.500 9s-.500 6-3.500 9c-3-3-3.500-6-3.500-9S9 6 12 3z";
+    pub const CUBE: &str = "M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9";
+    pub const BALL: &str = "M12 3.500a8.500 8.500 0 1 0 .01 0M5 9.500c4 2.500 10 2.500 14 0";
+    pub const TUBE: &str = "M5 6.500C5 4 19 4 19 6.500v11c0 2.500-14 2.500-14 0zM5 6.500C5 9 19 9 19 6.500";
+    pub const GEM: &str = "M12 2.500l6 7-6 12-6-12zM6 9.500h12M12 2.500v19";
+    pub const ROCK: &str = "M4 17l3-8 6-4 6 5 1.500 7-3.500 3H7zM7 9l5 4 7-3M12 13l-1 7";
+    pub const LAMP: &str = "M9 17.500c0-2-3-3.500-3-7.500a6 6 0 0 1 12 0c0 4-3 5.500-3 7.500zM9.500 21h5";
+    pub const LOCK: &str = "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3";
+    pub const HIDDEN: &str = "M4 4l16 16M9.500 6A9.500 9.500 0 0 1 12 5.500C18 5.500 21.500 12 21.500 12a17 17 0 0 1-3 3.700M6 8a17 17 0 0 0-3.500 4S6 18.500 12 18.500c1.500 0 2.800-.4 4-1";
+    pub const DICE: &str = "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8.500 8.500h.01M15.500 8.500h.01M12 12h.01M8.500 15.500h.01M15.500 15.500h.01";
+    pub const DOWN: &str = "M5 9l7 7 7-7";
+    pub const HAIR: &str = "M5 20c-1-9 1-16 7-16s8 7 7 16M8 11c4 0 6-2 7-4 .5 3 1.500 4 1.500 4";
+    pub const SHIRT: &str = "M8 4L3 7l2 4 2-1v10h10V10l2 1 2-4-5-3c-1 2.500-7 2.500-8 0z";
+    pub const SHIELD: &str = "M12 3l7.500 2.500v6c0 4.500-3 8-7.500 9.500-4.500-1.500-7.500-5-7.500-9.500v-6z";
+    pub const BODY: &str = "M12 3a2.500 2.500 0 1 0 .01 0M6 9.500h12M12 9.500V15M12 15l-3.500 6M12 15l3.500 6";
+    pub const PAUSE: &str = "M8 5v14M16 5v14";
+    pub const STOP: &str = "M6.500 6.500h11v11h-11z";
+    pub const LOOP: &str = "M4 11V9.500A3.500 3.500 0 0 1 7.500 6H19M16 3l3 3-3 3M20 13v1.500a3.500 3.500 0 0 1-3.500 3.500H5M8 21l-3-3 3-3";
+    pub const FRAME: &str = "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5";
+    pub const MORE: &str = "M5 12h.01M12 12h.01M19 12h.01";
+    pub const SPLIT: &str = "M12 3v18M4 6h5M4 12h5M4 18h5M15 6h5v12h-5";
     pub const PLUS: &str = "M12 5v14M5 12h14";
     pub const CLOSE: &str = "M6 6l12 12M18 6L6 18";
     pub const SEARCH: &str = "M10.5 4a6.5 6.5 0 1 0 .01 0M15.5 15.5L20 20";
@@ -202,6 +232,14 @@ pub fn logo(p: &Painter, at: Pos2, height: f32, dark: bool) -> f32 {
     let t = svg(p.ctx(), key.into(), || if small { text.replace(MARK_BODY, SMALL_BODY).replace(MARK_CUT, SMALL_CUT) } else { text.into() }, width);
     p.image(t.id(), sharp(p, Rect::from_min_size(at - vec2(0.0, height * 0.5), vec2(width, height))), ALL, Color32::WHITE);
     width
+}
+
+/// Words on a few lines at most. What doesn't fit ends in dots.
+#[allow(clippy::too_many_arguments)]
+pub fn clipped(p: &Painter, at: Pos2, text: &str, size: f32, weight: f32, color: Color32, wrap: f32, rows: usize) {
+    let mut j = job(text, size, weight, color, wrap);
+    j.wrap.max_rows = rows;
+    p.galley(at, p.layout_job(j), color);
 }
 
 /// Fill a shape with a picture, cut to fit.

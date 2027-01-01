@@ -245,10 +245,7 @@ impl Handle {
         let model = self.read(|o| o.model.clone())?;
         let g = self.game.borrow();
         let model = model.and_then(|m| g.world.library.find(&m)).map(|i| &g.world.library.models[i].1);
-        if let Some(d) = model.and_then(|m| m.drawing.as_ref()) {
-            return Ok(d.faces.clone());
-        }
-        Ok(model.into_iter().flat_map(|m| &m.surfaces).find_map(|s| s.info.toon.as_ref().filter(|t| !t.faces.is_empty())).map_or(vec![], |t| t.faces.clone()))
+        Ok(model.map_or(vec![], |m| m.faces()))
     }
     fn body<R>(&self, f: impl FnOnce(&mut rapier3d::prelude::RigidBody) -> R) -> mlua::Result<R> {
         let w = &mut self.game.borrow_mut().world;
