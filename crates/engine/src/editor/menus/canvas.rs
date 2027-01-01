@@ -61,7 +61,7 @@ impl Editor {
             self.canvas_tools(ui, r, doc);
             return;
         }
-        let s = doc.menu_desk.screen.clone();
+        let s = doc.menu_desk.sheet.clone();
         // What is being worked on shows, whatever its condition says.
         let mut force: Vec<String> = if self.menus.all { s.elements.iter().map(|e| e.id.clone()).collect() } else { vec![] };
         for id in &self.menus.chosen {
@@ -405,7 +405,7 @@ impl Editor {
 
     /// Put what is chosen at a side or in the middle: of each other, or of what a single one lies in.
     fn align(&mut self, doc: &mut Doc, how: usize) {
-        let s = doc.menu_desk.screen.clone();
+        let s = doc.menu_desk.sheet.clone();
         let all: Vec<(String, Rect)> = self.menus.chosen.iter().filter(|id| s.get(id).is_some_and(|e| s.get(&e.parent).is_none_or(|p| p.flow == Flow::Free))).filter_map(|id| Some((id.clone(), self.rect_of(id)?))).collect();
         let Some(whole) = (match &all[..] {
             [(id, _)] => s.get(id).map(|e| self.rect_of(&e.parent).unwrap_or(Rect::from_min_size(Pos2::ZERO, layout::field(self.menus.area.size()).0))),

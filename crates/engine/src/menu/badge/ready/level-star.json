@@ -1,0 +1,129 @@
+{
+ "about": "A bright star for a new level. Words or a number fit in front of it.",
+ "layers": [
+  {
+   "id": "plate",
+   "shape": "star",
+   "w": 176,
+   "h": 176,
+   "material": "sapphire",
+   "points": 5,
+   "inner": 0.62,
+   "round": 12,
+   "depth": 8,
+   "finish": "smooth",
+   "shadow": 0.5
+  },
+  {
+   "id": "rim",
+   "shape": "star",
+   "w": 156,
+   "h": 156,
+   "material": "gold",
+   "points": 5,
+   "inner": 0.6,
+   "round": 8,
+   "depth": 3,
+   "hollow": 6
+  },
+  {
+   "id": "star",
+   "shape": "star",
+   "w": 134,
+   "h": 134,
+   "material": "gold",
+   "points": 5,
+   "inner": 0.58,
+   "round": 6,
+   "depth": 10,
+   "fold": 0.4,
+   "shadow": 0.4
+  },
+  {
+   "id": "face",
+   "shape": "star",
+   "w": 98,
+   "h": 98,
+   "material": "topaz",
+   "points": 5,
+   "inner": 0.6,
+   "round": 5,
+   "depth": 4,
+   "finish": "smooth",
+   "edge": 1
+  }
+ ],
+ "moves": [
+  {
+   "layer": "plate",
+   "do": "arrive",
+   "at": 0,
+   "for": 0.6,
+   "size": 0,
+   "turn": -90
+  },
+  {
+   "layer": "rim",
+   "do": "arrive",
+   "at": 0.12,
+   "for": 0.6,
+   "size": 0,
+   "turn": 90
+  },
+  {
+   "layer": "star",
+   "do": "arrive",
+   "at": 0.25,
+   "for": 0.6,
+   "size": 0,
+   "turn": -72
+  },
+  {
+   "layer": "face",
+   "do": "arrive",
+   "at": 0.4,
+   "for": 0.5,
+   "size": 0
+  },
+  {
+   "do": "flash",
+   "at": 0.6,
+   "power": 0.8
+  },
+  {
+   "do": "glow",
+   "at": 0.6,
+   "for": 1.3,
+   "power": 1.1
+  },
+  {
+   "do": "rings",
+   "at": 0.6,
+   "count": 2
+  },
+  {
+   "do": "sparks",
+   "at": 0.62,
+   "count": 15,
+   "far": 60
+  },
+  {
+   "do": "trace",
+   "at": 0.85
+  },
+  {
+   "do": "shine",
+   "at": 1.35
+  },
+  {
+   "do": "sound",
+   "at": 0.58,
+   "sound": "ui-confirm"
+  },
+  {
+   "do": "shine",
+   "at": 5.1,
+   "again": 5
+  }
+ ]
+}

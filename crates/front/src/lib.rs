@@ -7,6 +7,7 @@
 pub mod claude;
 pub mod home;
 pub mod look;
+pub mod notes;
 pub mod pc;
 pub mod setup;
 pub mod themes;

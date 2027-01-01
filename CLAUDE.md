@@ -38,6 +38,7 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
 Raise `version` in `Cargo.toml` (and in `Cargo.lock`, by building), write `installer/notes/vX.Y.Z.md`, and merge to `main`. When a version there has no
 release yet, `.github/workflows/release.yml` builds the installer, tries installing, connecting, updating and removing it, and only then publishes it. Installed copies read `update.json` of the
 latest release, so never publish a release by hand without that file. The first program an update runs is the old one: keep the names in `update.json` as they are.
+The program shows the same notes under What is new in its settings, and once after an update, so write them for the people who use it. A paragraph with `Railshot-Setup-` in it, for how to install, is left out there.
 To see the home page without opening it: `railshot-start --picture home:start --out a.png [--dark]`, also `home:watch`, `setup:install`, `tray:tests=3` and others in `main.rs`.
 
 ## Where things are
@@ -59,7 +60,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `save.rs` | Saved games, a player's settings and own buttons, and the folder they are in |
 | `ready.rs`, `ready/` | Ready-made scripts. A project script of the same name replaces one |
 | `kit.rs`, `kit/` | Building blocks and the walking figure, made in code. Never add weapons to them |
-| `menu/` | Menus and displays: `mod.rs` the format, `theme.rs`, `layout.rs`, `paint.rs`, `run.rs` in a running game, `photo.rs` pictures without a graphics card, `desk.rs` the open one, `guide.rs` and `tools.rs` for AI tools, `ready/` the ready-made ones. `app/menus.rs` joins them with keys, gamepad and settings |
+| `menu/` | Menus and displays: `mod.rs` the format, `theme.rs`, `layout.rs`, `paint.rs`, `run.rs` in a running game, `photo.rs` pictures without a graphics card, `desk.rs` the open one, `guide.rs` and `tools.rs` for AI tools, `ready/` the ready-made ones, `badge.rs` and `badge/` animated badges. `app/menus.rs` joins them with keys, gamepad and settings |
 | `roblox.rs`, `roblox/` | Games for Roblox: `write.rs` the place file, `read.rs` bringing one in, `run.rs` and `world/` Roblox's own objects for trying a game out, `screen.rs` its screens, `ready/` ready-made scripts, `publish.rs` sending it, `guide.rs` and `tools.rs` for AI tools |
 | `starters.rs` | The starter games. A test plays each of them to the end |
 | `sound.rs`, `audio.rs` | How the built-in sounds are made, and playing them |
@@ -209,7 +210,7 @@ ink line, shine on hair, `real` (how much of the true material shows) and `threa
 `kit/plants.rs` and `kit/shrine.rs` make the plants and buildings around it, with pictures painted in `kit/brush.rs`.
 Hair, scarves and coats swing by the `springs` in `rig.rs`. Paint a picture that several blocks use inside `once`, or starting gets slow.
 Grass comes from the look: `grass` (how thick), `grass_height`, `grass_tip` and `flowers`. It grows on everything of the material `grass`, in the colour of that
-ground, and paths and floors that lie on it stay free. Don't scatter thousands of grass blocks for a field. `grass_patches` leaves bare earth between it.
+ground, and paths and floors that lie on it stay free. Don't scatter thousands of grass blocks for a field. `grass_patches` leaves bare earth between it, and `grass_fine` makes dry, thin blades.
 `cloud_strokes` draws the clouds out into soft brush strokes. Old floors are `worn-slabs`, with `strewn-slabs` at their edges, where grass grows between the stones.
 `fire` lets a great fire glow behind the horizon, at `fire_turn`. The scene `red-moor` shows it, with the blocks of the theme `red-moor`.
 `halo` spreads soft light from pale things, `sharpness` makes detail crisper, and `figure_light` keeps figures readable in dark and bright places.
@@ -237,6 +238,16 @@ Every screen works with mouse, keys and gamepad by itself. Colours are roles of 
 One code draws them in games, in the designer and in pictures. A display is only painted again when a value on it changes: keep it so, and never set values that nothing shows.
 To see the ready-made ones after a change: `MENU_PICTURES=folder cargo test -p railshot ready_screens`, and the designer with `DESIGNER=folder cargo test -p railshot the_designer`.
 Fonts in `menu/fonts` are under the SIL Open Font License, each with its text beside it. Icons are our own. Never add weapons to them.
+
+### Animated badges
+
+Ranks, medals, emblems and logos that build themselves up: `badges/NAME.json`, layers of shapes made of metal, gems or glass, and a timeline of `moves`.
+Read `badge_guide`, start from the closest one in `list_badges`, use `change_badge` or `write_badge`, and look at `preview_badge`, which shows several moments in one picture.
+A screen wears one with an element of the kind `badge`, or anywhere a picture goes as `badge:NAME`. The ready screen `rank-up` shows one in a game: `menu.show("rank-up", {badge="rank-gold", rank_title="Gold"})`.
+People make them on the page Menus, under Badges at the top. All are our own designs: never copy those of a game.
+- `badge/bake.rs` paints each layer once, on other threads in a game, and `badge/play.rs` only moves the finished pictures. Keep it that way: nothing is painted per frame.
+- A badge at rest costs nothing. `next` says when one that shines again every few seconds needs its next frame, so `again` is for rare things.
+- To see them after a change: `BADGE_PICTURES=folder BADGE_ONLY=rank-gold cargo test -p railshot ready_badges_can`, with `BADGE_CLIP=1` also every frame.
 
 ## Games for Roblox
 

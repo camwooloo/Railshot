@@ -1,0 +1,186 @@
+{
+ "about": "A medal on its ribbon, for anything worth one.",
+ "layers": [
+  {
+   "id": "ribbon",
+   "shape": "path",
+   "w": 100,
+   "h": 100,
+   "material": "ruby",
+   "path": "M-34 -92 L34 -92 L20 -18 L-20 -18 Z",
+   "finish": "smooth",
+   "depth": 3,
+   "edge": 0.6,
+   "fold": 0.6
+  },
+  {
+   "id": "stripe",
+   "shape": "path",
+   "w": 100,
+   "h": 100,
+   "material": "white",
+   "path": "M-11 -92 L11 -92 L6.5 -18 L-6.5 -18 Z",
+   "finish": "smooth",
+   "depth": 1,
+   "edge": 0
+  },
+  {
+   "id": "clasp",
+   "shape": "bar",
+   "w": 58,
+   "h": 40,
+   "material": "gold",
+   "depth": 4,
+   "y": -20,
+   "round": 2,
+   "shadow": 0.6
+  },
+  {
+   "id": "medal",
+   "shape": "circle",
+   "w": 116,
+   "h": 116,
+   "material": "gold",
+   "depth": 7,
+   "y": 34,
+   "shadow": 0.6
+  },
+  {
+   "id": "beads",
+   "shape": "circle",
+   "w": 5,
+   "h": 5,
+   "material": "gold",
+   "depth": 2.5,
+   "copies": 28,
+   "around": 48,
+   "y": 34,
+   "edge": 0
+  },
+  {
+   "id": "field",
+   "shape": "circle",
+   "w": 84,
+   "h": 84,
+   "material": "gold",
+   "depth": 4,
+   "sunk": true,
+   "finish": "brushed",
+   "y": 34,
+   "edge": 0.6
+  },
+  {
+   "id": "star",
+   "shape": "star",
+   "w": 60,
+   "h": 60,
+   "material": "gold",
+   "points": 5,
+   "inner": 0.45,
+   "depth": 14,
+   "y": 34,
+   "shadow": 0.6
+  }
+ ],
+ "moves": [
+  {
+   "layer": "ribbon",
+   "do": "arrive",
+   "at": 0,
+   "for": 0.5,
+   "y": -60,
+   "ease": "end"
+  },
+  {
+   "layer": "stripe",
+   "do": "arrive",
+   "at": 0,
+   "for": 0.5,
+   "y": -60,
+   "ease": "end"
+  },
+  {
+   "layer": "clasp",
+   "do": "arrive",
+   "at": 0.25,
+   "for": 0.4,
+   "size": 0
+  },
+  {
+   "layer": "medal",
+   "do": "arrive",
+   "at": 0.35,
+   "for": 0.8,
+   "y": -60,
+   "turn": -50,
+   "ease": "spring"
+  },
+  {
+   "layer": "beads",
+   "do": "arrive",
+   "at": 0.35,
+   "for": 0.8,
+   "y": -60,
+   "turn": -50,
+   "ease": "spring"
+  },
+  {
+   "layer": "field",
+   "do": "arrive",
+   "at": 0.35,
+   "for": 0.8,
+   "y": -60,
+   "turn": -50,
+   "ease": "spring"
+  },
+  {
+   "layer": "star",
+   "do": "arrive",
+   "at": 0.75,
+   "for": 0.6,
+   "size": 0,
+   "turn": 72
+  },
+  {
+   "layer": "medal",
+   "do": "flash",
+   "at": 0.9,
+   "power": 0.9
+  },
+  {
+   "layer": "medal",
+   "do": "glow",
+   "at": 0.9
+  },
+  {
+   "layer": "medal",
+   "do": "rings",
+   "at": 0.9
+  },
+  {
+   "layer": "medal",
+   "do": "sparks",
+   "at": 0.92,
+   "count": 12
+  },
+  {
+   "layer": "star",
+   "do": "trace",
+   "at": 1.1
+  },
+  {
+   "do": "shine",
+   "at": 1.5
+  },
+  {
+   "do": "sound",
+   "at": 0.88,
+   "sound": "ui-confirm"
+  },
+  {
+   "do": "shine",
+   "at": 5.5,
+   "again": 5
+  }
+ ]
+}

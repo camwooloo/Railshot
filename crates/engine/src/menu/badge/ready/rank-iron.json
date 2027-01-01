@@ -1,0 +1,122 @@
+{
+ "about": "The first rank: a plain riveted shield.",
+ "layers": [
+  {
+   "id": "plate",
+   "shape": "shield",
+   "w": 132,
+   "h": 150,
+   "material": "smoke",
+   "finish": "glass",
+   "depth": 5,
+   "edge": 1.2,
+   "shadow": 0.5
+  },
+  {
+   "id": "shield",
+   "shape": "shield",
+   "w": 112,
+   "h": 128,
+   "material": "iron",
+   "depth": 9,
+   "fold": 0.5
+  },
+  {
+   "id": "inset",
+   "shape": "shield",
+   "w": 80,
+   "h": 92,
+   "material": "steel",
+   "depth": 5,
+   "sunk": true,
+   "edge": 0.8
+  },
+  {
+   "id": "chevron",
+   "shape": "chevron",
+   "w": 50,
+   "h": 40,
+   "material": "iron",
+   "depth": 6,
+   "y": -2,
+   "shadow": 0.5
+  },
+  {
+   "id": "rivets",
+   "shape": "circle",
+   "w": 7,
+   "h": 7,
+   "material": "silver",
+   "depth": 3,
+   "copies": 2,
+   "apart": 78,
+   "y": -44,
+   "edge": 0
+  }
+ ],
+ "moves": [
+  {
+   "layer": "plate",
+   "do": "appear",
+   "at": 0,
+   "before": 0.3
+  },
+  {
+   "layer": "shield",
+   "do": "join",
+   "at": 0.1,
+   "cut": "stacked",
+   "far": 14
+  },
+  {
+   "layer": "inset",
+   "do": "appear",
+   "at": 0.35
+  },
+  {
+   "layer": "chevron",
+   "do": "arrive",
+   "at": 0.5,
+   "for": 0.5,
+   "y": -60,
+   "ease": "bounce"
+  },
+  {
+   "layer": "rivets",
+   "do": "appear",
+   "at": 0.7
+  },
+  {
+   "layer": "shield",
+   "do": "flash",
+   "at": 0.55,
+   "power": 0.7
+  },
+  {
+   "do": "sound",
+   "at": 0.55,
+   "sound": "heavy-impact"
+  },
+  {
+   "do": "glow",
+   "at": 0.55,
+   "power": 0.6
+  },
+  {
+   "do": "rings",
+   "at": 0.55,
+   "count": 1,
+   "far": 16
+  },
+  {
+   "do": "sparks",
+   "at": 0.56,
+   "count": 6,
+   "far": 34
+  },
+  {
+   "do": "shine",
+   "at": 1.1
+  }
+ ]
+}

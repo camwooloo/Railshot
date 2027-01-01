@@ -1,0 +1,259 @@
+{
+ "about": "The highest rank: a winged star that never quite rests.",
+ "layers": [
+  {
+   "id": "rays",
+   "shape": "sun",
+   "w": 200,
+   "h": 200,
+   "material": "aurora",
+   "points": 32,
+   "inner": 0.5,
+   "depth": 1,
+   "edge": 0.4,
+   "solid": 0.55
+  },
+  {
+   "id": "wings",
+   "shape": "wing",
+   "w": 74,
+   "h": 104,
+   "material": "gold",
+   "depth": 7,
+   "x": 58,
+   "y": -8,
+   "mirror": true,
+   "fold": 0.3,
+   "shadow": 0.5
+  },
+  {
+   "id": "burst",
+   "shape": "star",
+   "w": 148,
+   "h": 148,
+   "material": "obsidian",
+   "points": 8,
+   "inner": 0.66,
+   "depth": 7,
+   "fold": 0.6,
+   "shadow": 0.5
+  },
+  {
+   "id": "burst-rim",
+   "shape": "star",
+   "w": 126,
+   "h": 126,
+   "material": "gold",
+   "points": 8,
+   "inner": 0.68,
+   "depth": 2.5,
+   "hollow": 5
+  },
+  {
+   "id": "star",
+   "shape": "star",
+   "w": 112,
+   "h": 112,
+   "material": "aurora",
+   "points": 4,
+   "inner": 0.34,
+   "finish": "gem",
+   "depth": 7,
+   "glow": 0.5,
+   "shadow": 0.5
+  },
+  {
+   "id": "cross",
+   "shape": "star",
+   "w": 66,
+   "h": 66,
+   "material": "gold",
+   "points": 4,
+   "inner": 0.4,
+   "turn": 45,
+   "depth": 7,
+   "fold": 0.6,
+   "shadow": 0.6
+  },
+  {
+   "id": "core",
+   "shape": "circle",
+   "w": 26,
+   "h": 26,
+   "material": "aurora",
+   "finish": "gem",
+   "depth": 4,
+   "glow": 0.9,
+   "edge": 1.4
+  },
+  {
+   "id": "crown",
+   "shape": "crown",
+   "w": 52,
+   "h": 34,
+   "material": "gold",
+   "depth": 5,
+   "y": -77,
+   "shadow": 0.6
+  },
+  {
+   "id": "jewels",
+   "shape": "diamond",
+   "w": 7,
+   "h": 8,
+   "material": "aurora",
+   "finish": "gem",
+   "depth": 2,
+   "copies": 3,
+   "apart": 13,
+   "y": -66,
+   "edge": 0.4,
+   "glow": 0.5
+  }
+ ],
+ "moves": [
+  {
+   "layer": "rays",
+   "do": "arrive",
+   "at": 0.7,
+   "for": 1,
+   "size": 0.3,
+   "turn": 90,
+   "ease": "end"
+  },
+  {
+   "layer": "wings",
+   "do": "arrive",
+   "at": 0.65,
+   "for": 0.7,
+   "size": 0.3,
+   "y": 40
+  },
+  {
+   "layer": "burst",
+   "do": "join",
+   "at": 0.1,
+   "cut": "quarters",
+   "far": 22
+  },
+  {
+   "layer": "burst-rim",
+   "do": "join",
+   "at": 0.15,
+   "cut": "quarters",
+   "far": 34
+  },
+  {
+   "layer": "star",
+   "do": "join",
+   "at": 0.3,
+   "for": 0.6,
+   "cut": "shards",
+   "count": 8,
+   "far": 40,
+   "turn": 60
+  },
+  {
+   "layer": "cross",
+   "do": "arrive",
+   "at": 0.9,
+   "for": 0.6,
+   "size": 0,
+   "turn": 180
+  },
+  {
+   "layer": "core",
+   "do": "arrive",
+   "at": 1.05,
+   "for": 0.5,
+   "size": 0
+  },
+  {
+   "layer": "crown",
+   "do": "arrive",
+   "at": 1.25,
+   "for": 0.5,
+   "y": -40,
+   "ease": "bounce"
+  },
+  {
+   "layer": "jewels",
+   "do": "appear",
+   "at": 1.5
+  },
+  {
+   "layer": "star",
+   "do": "flash",
+   "at": 0.88,
+   "power": 1.4
+  },
+  {
+   "do": "shake",
+   "at": 0.88
+  },
+  {
+   "layer": "core",
+   "do": "rings",
+   "at": 1.45,
+   "for": 1.1,
+   "count": 3,
+   "far": 80
+  },
+  {
+   "layer": "core",
+   "do": "glow",
+   "at": 3.2,
+   "for": 2.4,
+   "power": 1,
+   "again": 2.4
+  },
+  {
+   "do": "sparks",
+   "at": 3.4,
+   "for": 1.8,
+   "count": 7,
+   "far": 34,
+   "again": 1.9
+  },
+  {
+   "do": "flash",
+   "at": 0.88,
+   "power": 1.04
+  },
+  {
+   "do": "glow",
+   "at": 0.88,
+   "for": 1.3,
+   "power": 1.4300000000000002
+  },
+  {
+   "do": "rings",
+   "at": 0.88,
+   "count": 3
+  },
+  {
+   "do": "sparks",
+   "at": 0.9,
+   "count": 20,
+   "far": 70
+  },
+  {
+   "do": "trace",
+   "at": 1.13
+  },
+  {
+   "do": "shine",
+   "at": 1.63
+  },
+  {
+   "do": "sound",
+   "at": 0.86,
+   "sound": "level-up"
+  },
+  {
+   "do": "shine",
+   "at": 5.38,
+   "again": 5
+  }
+ ]
+}
