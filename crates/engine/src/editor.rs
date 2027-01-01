@@ -1156,7 +1156,7 @@ mod tests {
         let Ok(folder) = std::env::var("DESIGNER") else { return };
         let perf = Perf::new(1.0);
         d.editor.roblox.keep_log(&["Checkpoint 2".into(), "warning: no Sound with this id".into(), "error: mine.server:12: attempt to index nil".into()]);
-        for i in 0..9 {
+        for i in std::env::var("ONLY").ok().and_then(|n| n.parse().ok()).map_or(0..9, |n: usize| n..n + 1) {
             let window = if i == 8 { vec2(1280.0, 720.0) } else { vec2(1600.0, 900.0) };
             let mut e = std::mem::replace(&mut d.editor, Editor::new());
             e.home = Some(Home::demo("roblox-obby", i % 2 == 1, d.doc.root.clone()));

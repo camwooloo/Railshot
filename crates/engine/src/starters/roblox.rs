@@ -53,7 +53,7 @@ impl Build {
     }
     /// A part with its colour and what the scripts need to know of it.
     fn part(&mut self, name: &str, material: &str, tint: &str, size: At, position: At, data: Value) {
-        self.op(json!({ "op": "add", "object": { "name": name, "shape": "box", "material": material, "tint": tint, "size": size, "position": position, "data": data } }));
+        self.op(json!({ "op": "add", "object": { "name": name, "shape": "box", "material": material, "tint": tint, "size": size, "position": position, "glow": 0.12, "data": data } }));
     }
     fn prize(&mut self, at: &[At]) {
         for p in at {
