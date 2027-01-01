@@ -30,6 +30,8 @@ Units are metres and degrees. Y is up. A yaw of 0 looks towards -Z, and 90 looks
 A position is the centre of an object. Use stand_on to put its underside at a height instead.
 Make related changes in one change_scene call: it is one undo step, and nothing changes if any part fails.
 What a game does is written in scripts: read script_guide before writing one, then play, walk and read_log to test it.
+Scripts ask for actions such as jump or use, never for keys, so that gamepads and changed keys work: add yours with set_controls, for keys and gamepad both.
+save_game and load_game keep a running game and go on with it, which also brings you back to the same moment while testing. Let players save too: see SAVING in script_guide.
 Music and sound effects are made with the engine's own studio: read sound_guide, then write_sound. Every game needs them, and list_sounds has some that are ready.
 How a scene looks is a graphics style: turn the person's words into one with list_graphics_styles.
 To turn the project into a program of its own, set its name and icon with game_settings, then use export_game. When the person wants to play or see a game themselves, use open_game.
