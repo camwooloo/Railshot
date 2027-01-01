@@ -510,12 +510,15 @@ fn clothes(ui: &mut Ui, c: &Palette, x: &mut Character) {
     use character::{Top, Waist};
     let mut scarf = x.scarf();
     let o = &mut x.outfit;
-    w::choice(ui, c, "Top", &mut o.top, &[(Top::Jacket, "Jacket"), (Top::Wrap, "Wrap"), (Top::Breastplate, "Breastplate"), (Top::Shirt, "Shirt")]);
+    w::choice(ui, c, "Top", &mut o.top, &[(Top::Jacket, "Jacket"), (Top::Wrap, "Wrap"), (Top::Breastplate, "Breastplate"), (Top::Shirt, "Shirt"), (Top::Tee, "T-shirt")]);
     if o.top == Top::Jacket {
         w::slider(ui, c, "Length", "Of the jacket", &mut o.length, (0.0, 1.0), "", Some(0.4));
     }
     w::choice(ui, c, "Waist", &mut o.waist, &[(Waist::Corset, "Corset"), (Waist::Belt, "Belt"), (Waist::Sash, "Sash")]);
-    w::choice(ui, c, "Below the belt", &mut o.cut, &[(Cut::Skirts, "Skirts"), (Cut::Coat, "Long coat"), (Cut::Robe, "Robe")]);
+    w::choice(ui, c, "Below the belt", &mut o.cut, &[(Cut::Skirts, "Skirts"), (Cut::Coat, "Long coat"), (Cut::Robe, "Robe"), (Cut::Trousers, "Baggy trousers")]);
+    if o.cut == Cut::Trousers {
+        w::maybe(ui, c, "Shoes", "", &mut o.shoes, Rgb::hex(0xe9e5e0));
+    }
     swatches(ui, c, "Coat", &mut o.main, &CLOTHES);
     swatches(ui, c, "Skirt", &mut o.second, &CLOTHES);
     swatches(ui, c, "Ornament", &mut o.accent, &METALS);
@@ -524,7 +527,7 @@ fn clothes(ui: &mut Ui, c: &Palette, x: &mut Character) {
     o.scarf = scarf.map_or(Maybe::On(false), Maybe::Color);
     w::switch(ui, c, "Cape", "", &mut o.cape);
     share(ui, c, "Torn", "How worn the cloth is", &mut o.torn);
-    w::choice(ui, c, "On the head", &mut o.crown, &[(Crown::None, "Nothing"), (Crown::Crown, "Crown"), (Crown::Royal, "Royal crown"), (Crown::Mask, "Mask"), (Crown::Raven, "Raven mask")]);
+    w::choice(ui, c, "On the head", &mut o.crown, &[(Crown::None, "Nothing"), (Crown::Crown, "Crown"), (Crown::Royal, "Royal crown"), (Crown::Mask, "Mask"), (Crown::Raven, "Raven mask"), (Crown::Headphones, "Headphones")]);
 }
 fn armour(ui: &mut Ui, c: &Palette, x: &mut Character) {
     use character::Style;
@@ -571,9 +574,10 @@ fn chance(seed: u32, old: &Character) -> Character {
     x.eyes.shape = one(next(), &[EyeShape::Almond, EyeShape::Round, EyeShape::Sharp, EyeShape::Soft]);
     x.hair.style = one(next(), &[HairStyle::Long, HairStyle::Ponytail, HairStyle::Short, HairStyle::Bob, HairStyle::Bun, HairStyle::Braid, HairStyle::Twin]);
     (x.hair.curl, x.hair.pin) = (next() % 4 == 0, next() % 3 == 0);
-    x.outfit.top = one(next(), &[Top::Jacket, Top::Wrap, Top::Breastplate, Top::Shirt]);
+    x.outfit.top = one(next(), &[Top::Jacket, Top::Wrap, Top::Breastplate, Top::Shirt, Top::Tee]);
     x.outfit.waist = one(next(), &[Waist::Corset, Waist::Belt, Waist::Sash]);
-    x.outfit.cut = one(next(), &[Cut::Skirts, Cut::Coat, Cut::Robe]);
+    // Plain clothes go together.
+    x.outfit.cut = if x.outfit.top == Top::Tee { Cut::Trousers } else { one(next(), &[Cut::Skirts, Cut::Coat, Cut::Robe]) };
     x.outfit.scarf = if next() % 2 == 0 { Maybe::Color(scarf) } else { Maybe::On(false) };
     x.outfit.cape = next() % 2 == 0;
     x.outfit.crown = one(next(), &[Crown::None, Crown::None, Crown::None, Crown::None, Crown::Crown, Crown::Mask, Crown::Raven]);

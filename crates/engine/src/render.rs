@@ -600,6 +600,8 @@ struct PostData {
     fringe: f32,
     size: [f32; 4],
     adapt: [f32; 4],
+    edge_left: [f32; 4],
+    edge_right: [f32; 4],
 }
 
 #[repr(C)]
@@ -2966,7 +2968,7 @@ impl Renderer {
         }
         let needs = Needs {
             variant,
-            pre: variant.occlusion || variant.shafts || variant.mirror > 0 || e.outline > 0.0 || e.blur > 0.0 || upscale != Upscale::Off,
+            pre: variant.occlusion || variant.shafts || variant.mirror > 0 || e.outline > 0.0 || e.color_edge > 0.0 || e.blur > 0.0 || upscale != Upscale::Off,
             focus: e.blur > 0.0,
             paint: e.paint > 0.0,
             upscale,
@@ -2994,6 +2996,8 @@ impl Renderer {
         let e = &self.look;
         let (w, h) = self.size();
         let tint = |c: Rgb, w: f32| c.linear().extend(w).to_array();
+        // As it is seen on the screen.
+        let color = |c: Rgb, w: f32| { let [r, g, b] = c.0.map(|v| v as f32 / 255.0); [r, g, b, w] };
         PostData {
             exposure, time, bloom: e.bloom, vignette: e.vignette, contrast: e.contrast, saturation: e.saturation, warmth: e.warmth, grain: e.grain,
             tone: match e.tone { Tone::None => 0.0, Tone::Film => 1.0, Tone::Natural => 2.0, Tone::Neutral => 3.0 },
@@ -3006,6 +3010,7 @@ impl Renderer {
                 (self.needs.pre && self.needs.upscale == Upscale::Off) as u32 as f32,
             ],
             adapt: [e.adapt, e.halo, 0.0, 0.0],
+            edge_left: color(e.color_edge_left, e.color_edge), edge_right: color(e.color_edge_right, 0.0),
         }
     }
 

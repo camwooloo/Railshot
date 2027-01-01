@@ -149,8 +149,11 @@ To see what a crowd costs: `cargo test --release -p railshot crowd -- --ignored 
 
 `make_character` makes an anime character from a few settings, kept in `characters/<name>.json`, and `character/<name>` is its model.
 Every setting has a good default. The code is in `character.rs` (settings, shared by every way of drawing) and `kit/anime.rs` (shape, pictures, bones, animations).
-`stance` sets how someone stands and walks, `build` and `head` the proportions, `outfit.top` a jacket, wrap, breastplate or shirt, `outfit.waist` a corset, belt or sash, `outfit.cut` skirts, a long coat or a robe.
+`stance` sets how someone stands and walks, `build` and `head` the proportions, `outfit.top` a jacket, wrap, breastplate, shirt or tee, `outfit.waist` a corset, belt or sash, `outfit.cut` skirts, a long coat, a robe or baggy trousers.
 Hard parts made with 3D Builds are in `kit/parts/`, read by `kit/parts.rs`, and take the colours of whoever wears them.
+Clothes with real folds (`kit/wear/`, read by `kit/wear.rs`) are made in Blender by the scripts in `tools/blender/`: `body.py` is the engine's own body,
+`trousers.py` and `tee.py` let the cloth fall, `finish.py` sews on pockets and writes a GLB with bones and a picture of masks. They need `pip install bpy numpy scipy pillow`.
+`drawn` turns any character into a flat drawing with bold ink. The style `ink-pop` goes with it, and `color_edge` gives every look a line of pure colour beside things.
 `outfit.crown` gives a crown or a mask, `scarf: false` a high collar, and `torn` streaming rags. `thorn-queen` in the scene `crimson-hall` shows them.
 All characters of one height have the same box, so changing hair or clothes never stretches those already placed.
 

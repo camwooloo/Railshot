@@ -26,6 +26,7 @@ mod ruins;
 mod shrine;
 pub mod solids;
 mod village;
+mod wear;
 
 pub const PREFIX: &str = "kit/";
 /// Metres that one picture of masonry covers.

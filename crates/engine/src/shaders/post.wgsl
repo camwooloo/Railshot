@@ -8,6 +8,8 @@ struct Post {
     focus: f32, blur: f32, paint: f32, fringe: f32,
     size: vec4<f32>,                                        // of the picture, z: how much to sharpen, w: 1 when lines are still to be drawn
     adapt: vec4<f32>,                                       // x: how much bright scenes are turned down, y: halo around pale things
+    edge_left: vec4<f32>,                                   // rgb as seen, w: width of the line of colour beside things
+    edge_right: vec4<f32>,
 };
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
@@ -187,6 +189,17 @@ fn edge(at: vec2<i32>, wide: f32) -> f32 {
     return max(e * smoothstep(140.0, 40.0, z), inner * smoothstep(24.0, 9.0, z));
 }
 
+/// How much of the line of colour lies here that something nearer throws to one side, as in a print whose colours slipped.
+fn slipped(at: vec2<f32>, z: f32, way: f32) -> f32 {
+    var sum = vec2(0.0);
+    for (var i = 0; i < 4; i++) {
+        // As far away as the line is wide, and halfway, so that thin things throw a whole one. Two looks half a pixel apart make its edge smooth.
+        let o = distance_at(at + vec2(f32(i >> 1u) * 0.7 - 0.35 - way * (1.0 - 0.5 * f32(i & 1)), 0.0));
+        sum[i & 1] += 0.5 * step(0.3 + 0.03 * o, z - o) * smoothstep(22.0, 9.0, o);
+    }
+    return max(sum.x, sum.y);
+}
+
 fn hash(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
 // Lines around things, drawn before the picture is made larger so that they turn out smooth.
@@ -244,6 +257,12 @@ fn hash(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2(0.067
     else if (post.tone < 2.5) { o = natural(c); }
     else { o = neutral(c); }
     o = select(1.055 * pow(o, vec3(1.0 / 2.4)) - 0.055, o * 12.92, o <= vec3(0.0031308));
+    if (post.edge_left.w > 0.0) {
+        let z = distance_at(at);
+        let way = max(post.edge_left.w * post.size.y / 1080.0, post.pixel);
+        o = mix(o, post.edge_right.rgb, slipped(at, z, way));
+        o = mix(o, post.edge_left.rgb, slipped(at, z, -way));
+    }
     if (post.levels > 1.5) {
         // Few colours, with a pattern of dots in between.
         let p = vec2<u32>(floor(v.pos.xy / max(post.pixel, 1.0))) & vec2(3u);

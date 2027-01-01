@@ -468,7 +468,8 @@ impl Character {
         if self.outfit.crown == Crown::Mask {
             parts.extend([json!({ "picture": "mask", "bone": "head", "depth": 11 }), json!({ "picture": "mask light", "bone": "head", "depth": 11, "glow": 0.9 })]);
         }
-        if self.outfit.crown != Crown::None {
+        // Drawn figures have no headphones.
+        if !matches!(self.outfit.crown, Crown::None | Crown::Headphones) {
             parts.push(json!({ "picture": "crown", "bone": "head", "depth": 11 }));
         } else if self.hair.pin {
             parts.push(json!({ "picture": "pin", "bone": "head", "depth": 12 }));

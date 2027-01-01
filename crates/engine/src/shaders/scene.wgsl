@@ -415,8 +415,8 @@ fn drawn_light(v: V, front: bool) -> vec4<f32> {
             weave = w.w;
         }
     }
-    // Black cloth is never quite black, or no fold would show.
-    if (cloth) { albedo += 0.014 * saturate(1.0 - grey_of(albedo) * 12.0); }
+    // Black cloth is never quite black, or no fold would show. Ink on a flat drawing is.
+    if (cloth) { albedo += 0.014 * saturate(real * 5.0) * saturate(1.0 - grey_of(albedo) * 12.0); }
     // The large form makes the two tones, the fine one only the highlights: threads must not fray the edge of the shade.
     let form = normalize(ng + across * big.x + along * big.y);
     let n = normalize(form + across * bump.x + along * bump.y);
