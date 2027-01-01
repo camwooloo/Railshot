@@ -166,10 +166,15 @@ settings! {
         occlusion: f32 = 1.0, (0.0, 3.0), "Darkening in corners and where things touch. 1 is real, 2 is gritty, 0 is flat";
         reflections: f32 = 1.0, (0.0, 2.0), "How much surfaces shine and reflect. 0 makes everything matt, as in a drawing";
         shafts: f32 = 1.0, (0.0, 5.0), "How strongly lamps and sun light up the mist, with shafts of light. Needs some mist, and quality high or ultra";
+        contact_shadows: f32 = 0.0, (0.0, 1.0), "Small sharp shadows where things touch the ground, looked up in the picture (screen space shadows). For pebbles, feet and folds that shadow maps miss. 0.8 is good. 0 costs nothing";
+        micro_shadows: f32 = 0.0, (0.0, 1.0), "The gaps inside a material shade themselves when light falls in from the side, so stone and bark get depth. Costs next to nothing";
+        near_bounce: f32 = 0.0, (0.0, 3.0), "Light that bounces between things close together, looked up in the picture (screen space global illumination). Bright and glowing things colour what stands beside them. 1 is real. One of the costlier options";
+        cloud_shadows: f32 = 0.0, (0.0, 1.0), "Shadows of clouds that drift over the land. Needs a sun";
     }
     "air and weather" {
         mist: Rgb = Rgb::hex(0x302c2c), ANY, "Colour of the mist where no lamp lights it";
         mist_density: f32 = 0.028, (0.0, 0.5), "Mist, thicker near the floor. 0.03 is a dusty hall, 0.1 thick fog. Drawn models fade into it from 5 metres on";
+        mist_patches: f32 = 0.0, (0.0, 1.0), "Mist in drifting patches instead of an even veil. Needs mist and shafts, and quality high or ultra";
         haze: f32 = 0.0, (0.0, 5.0), "Far things fade into the horizon's colour. 1 is a clear day, 5 hides what is 200 metres away. Needs a sky";
         dust: f32 = 1.0, (0.0, 2.0), "Specks that drift through the light";
         wetness: f32 = 0.0, (0.0, 1.0), "Dark, shiny surfaces with puddles that mirror lights";
@@ -185,9 +190,13 @@ settings! {
     }
     "drawing" {
         light_bands: f32 = 0.0, (0.0, 8.0), "0 is realistic light. 2 or 3 gives light in clear steps, as in a cartoon";
+        real_materials: bool = true, ANY, "Physically based materials (PBR): every surface has real roughness, metal and bumps, and reflects what is around it. On by default. Off gives plain, matt colours as in simple or drawn games, and is a little faster";
         texture_detail: f32 = 1.0, (0.0, 1.0), "How much of the fine pattern of materials shows. 0 gives clean, plain colours, as in cartoons and low-poly games";
         pattern: f32 = 0.0, (0.0, 1.0), "Used when texture_detail is low: draws the large shapes in materials cleanly, such as every stone, brick, plank and tile. 1 gives drawn styles their detail";
         weathering: f32 = 0.5, (0.0, 1.0), "Broad stains, streaks down walls, dirt near the ground and moss on top, so that large surfaces never look empty. 0 is brand new, 1 is old and worn";
+        relief: f32 = 0.0, (0.0, 1.0), "Real depth in flat materials (parallax occlusion mapping): joints between bricks and stones sink in as you move past. 0.5 is real. Costs some speed";
+        micro_detail: f32 = 0.0, (0.0, 1.0), "Fine grain on surfaces right in front of the camera (detail normal maps), so that nothing looks smeared up close";
+        rough_shine: bool = false, ANY, "Rough metal keeps the light that bounces inside its tiny grooves (multiple scattering), so it is brighter and richer in colour";
         facets: bool = false, ANY, "Every triangle is one flat face, for a low-poly look. Best on rocks, crystals and models";
         rim_light: f32 = 0.0, (0.0, 3.0), "A bright edge around things, to lift them from the background";
         drawing_light: f32 = 0.0, (0.0, 2.0), "For drawn models: how much sunlight, shadows and lamps shape them. 0 shows them exactly as painted, 1 mixes the drawing with real light";
@@ -216,6 +225,17 @@ settings! {
         focus: f32 = 0.0, (0.0, 1000.0), "Distance in metres that is sharp. 0 follows whatever is in the middle of the picture";
         grain: f32 = 0.0, (0.0, 2.0), "Film grain";
         lens_fringe: f32 = 0.0, (0.0, 3.0), "Coloured edges towards the corners, as from a cheap lens or a broken screen";
+        green_tint: f32 = 0.0, (-1.0, 1.0), "The other half of white balance, next to warmth. Above 0 is greener, below 0 more magenta";
+        vibrance: f32 = 0.0, (-1.0, 1.0), "Like saturation, but mostly for pale colours, so strong ones and skin stay natural";
+        gamma: f32 = 1.0, (0.5, 2.0), "Brightness of the middle tones, without touching black and white. Above 1 is brighter";
+        black_level: f32 = 0.0, (-0.1, 0.1), "Where black begins. Below 0 crushes shadows into pure black, above 0 gives the faded black of old film";
+        local_exposure: f32 = 0.0, (0.0, 1.0), "Brightens dark corners and calms bright windows at the same time, as the eye does (local tone mapping). 0.5 is a lot already";
+        motion_blur: f32 = 0.0, (0.0, 2.0), "Fast things and quick turns smear as in a film. 0.5 is a film camera. The same at every frame rate";
+        lens_flare: f32 = 0.0, (0.0, 2.0), "Ghosts and a ring of light in the lens when something bright is in view";
+        lens_streaks: f32 = 0.0, (0.0, 2.0), "Long blue streaks sideways from bright lights, as from the anamorphic lenses of science fiction films";
+        lens_dirt: f32 = 0.0, (0.0, 2.0), "Specks and smears on the lens that light up around bright lights";
+        lens_distortion: f32 = 0.0, (-1.0, 1.0), "Bends the picture at its edges. Above 0 bulges like a wide lens, below 0 pinches";
+        cinema_bars: f32 = 0.0, (0.0, 0.3), "Black bars above and below, as a part of the height each. 0.12 makes a wide screen look like cinema";
     }
 }
 

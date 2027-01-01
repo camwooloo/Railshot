@@ -759,6 +759,7 @@ impl Doc {
                     glow: if faced { figures.get(&o.id).map_or(0.0, |f| f.1.shown as f32) } else if o.shape == Shape::Model || matches!(o.material, Material::EmberBasalt | Material::Glowing) { o.glow } else { 0.0 },
                     element: self.style.element(&o.element).unwrap_or(0),
                     tint: o.tint,
+                    finish: o.finish.map_or(0, |f| f.packed()),
                     seed: o.id,
                     face: figures.get(&o.id).and_then(|f| f.1.wanted).unwrap_or(0),
                 })

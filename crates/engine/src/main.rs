@@ -6,6 +6,7 @@ mod audio;
 mod character;
 mod controls;
 mod discord;
+mod detail;
 mod dlss;
 mod doc;
 mod drawing;

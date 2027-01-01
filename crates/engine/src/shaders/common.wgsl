@@ -39,12 +39,14 @@ struct Frame {
     materials: array<vec4<f32>, 16>, // tile size in metres, metalness, edge wear, normal strength
     detail: array<vec4<f32>, 16>,    // x: 1 / average brightness
     elements: array<vec4<f32>, 48>,  // deep, mid and hot colour of each element
+    finer: vec4<f32>,        // strength of contact shadows, of relief, of fine detail up close, and of light from things nearby on the picture
+    finest: vec4<f32>,       // strength of cloud shadows, of shadows inside materials, and how patchy mist is
 };
 struct Instance {
     pos: vec4<f32>,          // w: texture offset
     rot: vec4<f32>,
     scale_glow: vec4<f32>,
-    tag: vec4<u32>,          // material, edge kind (0 none, 1 box, 2 cylinder), element, colour
+    tag: vec4<u32>,          // material, edge kind (0 none, 1 box, 2 cylinder) in the lowest two bits with its finish above, element, colour
 };
 /// The camera of this pass: the player's, a lamp's or a probe's.
 struct Eye { view_proj: mat4x4<f32>, cam: vec4<f32> }; // w: time in seconds

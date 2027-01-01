@@ -4,10 +4,13 @@
 @group(2) @binding(0) var depth_tex: texture_depth_2d;
 @group(2) @binding(1) var normal_tex: texture_2d<f32>;
 @group(2) @binding(2) var src: texture_2d<f32>;
+@group(1) @binding(5) var soft: sampler;
 
 override SLICES: i32 = 2;
 override STEPS: i32 = 4;
 override AIR_STEPS: i32 = 14;
+/// Mist in drifting patches.
+override PATCHES: bool = false;
 
 struct V { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
 @vertex fn vs(@builtin(vertex_index) i: u32) -> V {
@@ -94,6 +97,70 @@ fn noise(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2(0.06
     return vec4(sum / weights, mid.y, 0.0, 0.0);
 }
 
+/// Light from things nearby: from each place a few lines go out over the picture, and what they meet in the last picture shines back.
+@fragment fn fs_near(v: V) -> @location(0) vec4<f32> {
+    let z = far_at(v.uv);
+    let here = middle(v.uv);
+    let p = place(here, z);
+    let dist = length(p);
+    if (z > 400.0) { return vec4(0.0, 0.0, 0.0, dist); }
+    let forward = cross(frame.up.xyz, frame.right.xyz);
+    let n = normalize(textureLoad(normal_tex, vec2<i32>(v.uv * frame.screen.xy), 0).xyz * 2.0 - 1.0);
+    let world = eye.cam.xyz + frame.right.xyz * p.x + frame.up.xyz * p.y + forward * p.z;
+    let t = normalize(cross(n, select(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), abs(n.x) > 0.7)));
+    let b = cross(n, t);
+    let cell = vec2<u32>(v.pos.xy) & vec2(3u);
+    let number = (cell.x * 5u + cell.y * 11u + (cell.x ^ cell.y) * 2u) & 15u;
+    let reach = min(1.2 + z * 0.12, 6.0);
+    var sum = vec3(0.0);
+    for (var k = 0u; k < 3u; k++) {
+        let i = f32(number + k * 16u) + 0.5;
+        let a = i * 2.39996 + frame.shift.w * 1.7;
+        let r2 = fract(i / 48.0 + frame.shift.w * 0.618);
+        // More lines go straight out than sideways, as light counts more from there.
+        let dir = t * cos(a) * sqrt(r2) + b * sin(a) * sqrt(r2) + n * sqrt(1.0 - r2);
+        let start = eye.view_proj * vec4(world + n * (0.01 + z * 0.002), 1.0);
+        let along = eye.view_proj * vec4(dir, 0.0);
+        var last = 0.0;
+        for (var j = 0; j < 9; j++) {
+            let s = (f32(j) + 0.35 + 0.65 * fract(i * 0.618)) / 9.0;
+            let far = reach * s * s;
+            let q = start + along * far;
+            if (q.w < 0.05) { break; }
+            let uv = q.xy / q.w * vec2(0.5, -0.5) + 0.5;
+            if (any(uv < vec2(0.0)) || any(uv >= vec2(1.0))) { break; }
+            let there = far_at(uv);
+            let behind = q.w - there;
+            if (behind > 0.0 && behind < (far - last) * 1.5 + 0.1 + there * 0.01) {
+                let hit = world + dir * far;
+                let m = textureLoad(normal_tex, vec2<i32>(uv * frame.screen.xy), 0).xyz * 2.0 - 1.0;
+                let old = frame.prev_view_proj * vec4(hit, 1.0);
+                let was = old.xy / old.w * vec2(0.5, -0.5) + 0.5;
+                // The backs of things are out of sight, so their light isn't known.
+                if (dot(m, dir) < 0.1 && all(was > vec2(0.0)) && all(was < vec2(1.0))) {
+                    let c = textureSampleLevel(src, soft, was, 0.0).rgb;
+                    sum += min(c, vec3(6.0)) * (1.0 - s * s * 0.5);
+                }
+                break;
+            }
+            last = far;
+        }
+    }
+    return vec4(sum / 3.0, dist);
+}
+@fragment fn fs_near_smooth(v: V) -> @location(0) vec4<f32> {
+    let at = vec2<i32>(v.pos.xy);
+    let size = vec2<i32>(textureDimensions(src));
+    let mid = textureLoad(src, at, 0);
+    var sum = vec3(0.0); var weights = 0.0;
+    for (var y = -4; y < 4; y++) { for (var x = -4; x < 4; x++) {
+        let s = textureLoad(src, clamp(at + vec2(x, y), vec2(0), size - 1), 0);
+        let w = exp(-abs(s.w - mid.w) / (0.03 * mid.w + 0.01)) + 1e-4;
+        sum += s.rgb * w; weights += w;
+    }}
+    return vec4(sum / weights, mid.w);
+}
+
 fn lit_at(layer: u32, world: vec3<f32>) -> f32 {
     let p = frame.shadow_proj[layer] * vec4(world, 1.0);
     if (p.w <= 0.0) { return 1.0; }
@@ -123,7 +190,12 @@ fn lit_at(layer: u32, world: vec3<f32>) -> f32 {
         let len = t - last;
         let p = eye.cam.xyz + dir * (last + len * shift);
         last = t;
-        let thick = frame.mist.w * (0.35 + exp(-max(p.y, 0.0) * 0.8));
+        var thick = frame.mist.w * (0.35 + exp(-max(p.y, 0.0) * 0.8));
+        if (PATCHES) {
+            let drift = p.xz * 0.23 + vec2(eye.cam.w * 0.05, p.y * 0.35 - eye.cam.w * 0.03);
+            let n = noise2(drift) * 0.65 + noise2(drift * 2.7 + 11.0) * 0.35;
+            thick *= mix(1.0, smoothstep(0.30, 0.72, n) * 2.2, frame.finest.z);
+        }
         var light = frame.mist.rgb;
         if (frame.sun_dir.w > 0.5) {
             var open = 1.0;
