@@ -2,6 +2,7 @@
 use crate::assets::materials::read_materials;
 use crate::assets::names;
 use crate::assets::reader::{FileReader, Result};
+use crate::bots::pose::Region;
 use crate::math::*;
 use crate::random::Random;
 use crate::render::gpu::{self, Look, OVER, Reads, WORLD, see};
@@ -492,14 +493,6 @@ pub struct Around<'a> {
     /// Since the program started.
     pub now: f32,
     pub dt: f32,
-}
-
-/// What of somebody was hit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Region {
-    Body,
-    Head,
-    Leg,
 }
 
 /// How a body was hit.

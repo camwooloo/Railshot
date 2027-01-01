@@ -1,4 +1,6 @@
 //! Bots: where they spawn, how they move, where each bullet hits and how much life it takes. Independent of window and video.
+pub mod agents;
+pub mod draw;
 pub mod pose;
 
 use crate::math::{DEGREES, Vec3, clamp, dot, length, turn_to, vec3};

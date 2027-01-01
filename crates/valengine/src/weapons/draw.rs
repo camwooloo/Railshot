@@ -206,7 +206,7 @@ fn effect(
     fx.bind(&p.fx(), &p.coat, which, sight, errors);
 }
 
-pub(super) fn sun_color(light: &Light, sun_visible: f32) -> Vec3 {
+pub(crate) fn sun_color(light: &Light, sun_visible: f32) -> Vec3 {
     vec3(1.0, 0.9, 0.75) * (light.sun * (0.2 + 0.8 * sun_visible))
 }
 
