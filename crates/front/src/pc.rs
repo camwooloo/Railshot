@@ -38,11 +38,13 @@ pub struct Settings {
     pub updates: bool,
     /// New games start with physically based materials.
     pub realistic: bool,
+    /// The version whose notes the person has seen. The first one they had counts as seen.
+    pub seen: Option<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { light: Light::Auto, project: None, updates: true, realistic: true }
+        Self { light: Light::Auto, project: None, updates: true, realistic: true, seen: None }
     }
 }
 
@@ -101,6 +103,11 @@ pub fn project(s: &mut Settings) -> Result<PathBuf, String> {
     if let Some(r) = own.ancestors().find(|a| a.join("scenes").is_dir()) {
         return Ok(r.into());
     }
+    // Before the examples are marked as those of this version.
+    if s.seen.is_none() && examples().is_some() {
+        s.seen = Some(had(s.project.as_deref()));
+        s.save()?;
+    }
     if let Some(p) = s.project.clone().filter(|p| p.is_dir()) {
         give_examples(&p)?;
         return Ok(p);
@@ -112,6 +119,15 @@ pub fn project(s: &mut Settings) -> Result<PathBuf, String> {
     s.project = Some(folder.clone());
     s.save()?;
     Ok(folder)
+}
+
+/// The version that was here before, for settings from a time when they didn't say so.
+fn had(project: Option<&Path>) -> String {
+    let Some(p) = project else { return VERSION.into() };
+    let list = std::fs::read_to_string(p.join(".railshot").join("examples.json")).ok();
+    let list = list.and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    // The last one that didn't show its notes.
+    list.and_then(|l| Some(l["version"].as_str()?.into())).unwrap_or_else(|| "0.3.1".into())
 }
 
 /// Copy examples that this project never had. What a person has changed or thrown away stays as it is.
@@ -283,6 +299,16 @@ pub fn only_one() -> Option<std::fs::File> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_version_before_is_known_after_an_update() {
+        assert_eq!(had(None), VERSION, "a new installation has nothing to tell");
+        let p = std::env::temp_dir().join(format!("railshot-had-{}", std::process::id()));
+        assert_eq!(had(Some(&p)), "0.3.1");
+        write(&p.join(".railshot").join("examples.json"), r#"{"version":"0.2.0","files":[]}"#).unwrap();
+        assert_eq!(had(Some(&p)), "0.2.0");
+        std::fs::remove_dir_all(&p).unwrap();
+    }
 
     #[test]
     fn names_are_shown_as_words() {

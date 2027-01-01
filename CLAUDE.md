@@ -38,6 +38,7 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
 Raise `version` in `Cargo.toml` (and in `Cargo.lock`, by building), write `installer/notes/vX.Y.Z.md`, and merge to `main`. When a version there has no
 release yet, `.github/workflows/release.yml` builds the installer, tries installing, connecting, updating and removing it, and only then publishes it. Installed copies read `update.json` of the
 latest release, so never publish a release by hand without that file. The first program an update runs is the old one: keep the names in `update.json` as they are.
+The program shows the same notes under What is new in its settings, and once after an update, so write them for the people who use it. A paragraph with `Railshot-Setup-` in it, for how to install, is left out there.
 To see the home page without opening it: `railshot-start --picture home:start --out a.png [--dark]`, also `home:watch`, `setup:install`, `tray:tests=3` and others in `main.rs`.
 
 ## Where things are
