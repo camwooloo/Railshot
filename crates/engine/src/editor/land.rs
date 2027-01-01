@@ -97,6 +97,12 @@ pub struct Page {
     seen: Option<String>,
 }
 
+#[cfg(test)]
+impl Page {
+    pub fn show_panels(&mut self) {
+        self.bare = false;
+    }
+}
 impl Default for Page {
     fn default() -> Self {
         Self {
