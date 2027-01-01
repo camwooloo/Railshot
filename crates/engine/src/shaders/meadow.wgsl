@@ -77,7 +77,7 @@ fn nowhere() -> B { return B(vec4(2.0, 2.0, 2.0, 1.0), vec3(0.0), vec3(0.0)); }
         thick = grass_cover(xz);
         if (r.z * 0.96 + 0.02 > thick) { return nowhere(); }
         // Those that are left are not all short ones.
-        tall = fract(r.z * 61.3 + r.w);
+        tall = mix(fract(r.z * 61.3 + r.w), 1.0, 0.30 * frame.air.y);
     }
     // The height between the dots of the map, so that slopes have no steps.
     let here = ground_at(t);
@@ -148,7 +148,10 @@ fn nowhere() -> B { return B(vec4(2.0, 2.0, 2.0, 1.0), vec3(0.0), vec3(0.0)); }
     base = mix(base, base * vec3(0.66, 0.84, 0.90), smoothstep(0.42, 0.18, field) * 0.6);
     var color = mix(base * mix(mix(0.42, 0.66, fine), 0.80, tall), meadow.tip.rgb * mix(0.75, 1.15, r.w), pow(along, 1.4) * 0.72);
     if (flower && step >= 2u) { color = select(select(vec3(0.90, 0.88, 0.80), vec3(0.92, 0.62, 0.10), r.x > 0.45), vec3(0.45, 0.28, 0.75), r.x > 0.8); }
-    let shade = mix(0.34, 1.0, smoothstep(0.0, 0.7, along + 0.25 * saturate(dist / 25.0)));
+    // Single blades on bare earth have light all around them, down to the root.
+    let alone = saturate(fine * (1.25 - thick));
+    color = mix(color, ground.rgb * mix(0.85, 1.1, r.w), alone * 0.65 * (1.0 - along));
+    let shade = mix(mix(0.34, 0.86, alone), 1.0, smoothstep(0.0, 0.7, along + 0.25 * saturate(dist / 25.0)));
 
     // Light from the ground's side of things: a field is lit as one soft surface, not as thousands of needles.
     let round = normalize(up * 1.5 + vec3(lean.x, 0.2, lean.y) * 0.45 + vec3(bend.x, 0.0, bend.y) * along * 0.5);
