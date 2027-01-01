@@ -339,6 +339,13 @@ impl Store {
         self.own.borrow_mut().buttons.clear();
         self.set_usual(self.usual());
     }
+    /// The same for one action.
+    pub fn forget_buttons(&self, action: &str) {
+        let had = self.own.borrow_mut().buttons.remove(action).is_some();
+        if had {
+            self.set_usual(self.usual());
+        }
+    }
     pub fn has_own_buttons(&self) -> bool {
         !self.own.borrow().buttons.is_empty()
     }
