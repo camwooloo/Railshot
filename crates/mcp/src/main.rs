@@ -3,6 +3,7 @@
 //! It is a small program that the AI tool starts itself. It speaks MCP on standard input and
 //! output, and passes everything on to a running engine through the engine's control link.
 
+// The description of `change_scene` is one large json.
 #![recursion_limit = "256"]
 
 use rmcp::model::{
@@ -27,6 +28,7 @@ Or keep several engines open: give each a name with start_engine's test, then sa
 Tests of one project share its files, so scenes stay apart until save_scene, but scripts and models do not: give a script another name to try another version of it.
 The quickest way to a good game: start_game with the starter that is closest to the person's idea and a graphics style, then change it.
 Build places from list_building_blocks with the ops place, row and scatter, not from plain boxes: they are detailed and stand on the ground by themselves.
+Hills, mountains, roads and whole open worlds are land: shape it with the op land, then place things on it with [x, z] instead of [x, y, z].
 Sound, movement and an animated player work without doing anything. Ready-made scripts (coins, keys, doors, springs, creatures, goals) are in script_guide.
 For enemies use the op enemy: they find their way around walls, see, hear, chase, take cover and fight without a script of your own. Check them with list_enemies and find_way.
 Units are metres and degrees. Y is up. A yaw of 0 looks towards -Z, and 90 looks towards -X.
@@ -131,42 +133,60 @@ fn tools() -> Vec<Tool> {
                 "items": {
                     "type": "object",
                     "properties": {
-                        "op": { "type": "string", "enum": ["add", "place", "row", "scatter", "enemy", "update", "delete", "environment", "scene", "cutscene"], "description": "cutscene makes, changes or deletes a cutscene, see cutscene_guide; place puts one building block or model on a spot, row makes a line of them such as a fence, scatter spreads many over an area such as a forest, enemy puts somebody who fights on a spot, or makes the character with the id one" },
+                        "op": { "type": "string", "enum": ["add", "place", "row", "scatter", "enemy", "update", "delete", "environment", "scene", "cutscene", "land"], "description": "land makes and sculpts hills, mountains and roads, one thing for each op, chosen with do; cutscene makes, changes or deletes a cutscene, see cutscene_guide; place puts one building block or model on a spot, row makes a line of them such as a fence, scatter spreads many over an area such as a forest, enemy puts somebody who fights on a spot, or makes the character with the id one" },
                         "block": { "type": "string", "description": "For place, row, scatter and enemy: a name from list_building_blocks, an imported model, or character/NAME. If left out, an enemy gets the look of its kind" },
                         "blocks": { "type": "array", "items": { "type": "string" }, "description": "For scatter: several to choose from. Name one twice to get more of it" },
                         "variant": { "type": "integer", "minimum": 1, "maximum": 999, "description": "Every number gives a different build or colour of the block. Row and scatter mix them if left out" },
                         "variants": { "type": "integer", "description": "For row and scatter: how many different ones to mix, 1 to 12" },
-                        "at": { "type": "array", "items": { "type": "number" }, "description": "For place and enemy: [x, y, z] of its foot, y is the ground" },
+                        "at": { "type": "array", "items": { "type": "number" }, "description": "For place and enemy: [x, y, z] of its foot, y is the ground. On the land, [x, z] stands on it" },
                         "yaw": { "type": "number", "description": "For place, row and enemy: turned by this. At 0 the front looks towards +Z" },
                         "scale": { "description": "For place and row a number, for scatter also [smallest, largest]" },
-                        "from": { "type": "array", "items": { "type": "number" }, "description": "For row and scatter: one end or corner, [x, y, z]" },
-                        "to": { "type": "array", "items": { "type": "number" }, "description": "For row and scatter: the other end or corner" },
+                        "from": { "type": "array", "items": { "type": "number" }, "description": "For row and scatter: one end or corner, [x, y, z], or [x, z] on the land. For land grid: a corner, [x, z]" },
+                        "to": { "type": "array", "items": { "type": "number" }, "description": "For row, scatter and land grid: the other end or corner" },
                         "gap": { "type": "number", "description": "For row: metres between the pieces, as for lamps along a street. Without it they touch" },
                         "count": { "type": "integer", "description": "For scatter: how many. For enemy: several beside each other" },
                         "kind": { "type": "string", "enum": ["fighter", "brute", "scout", "caster"], "description": "For enemy: fighter, brute (slow and strong), scout (quick, dodges), caster (throws light from far away and hides)" },
                         "skill": { "type": "number", "minimum": 0, "maximum": 1, "description": "For enemy: 0 is easy, 1 hard, 0.5 if left out. Changes how fast it reacts, how well it aims and how many attack at the same time" },
-                        "patrol": { "type": "array", "items": { "type": "array", "items": { "type": "number" } }, "description": "For enemy: places [x, y, z] to walk along until it notices somebody" },
+                        "patrol": { "type": "array", "items": { "type": "array", "items": { "type": "number" } }, "description": "For enemy: places [x, y, z], or [x, z] on the land, to walk along until it notices somebody" },
                         "roams": { "type": "number", "description": "For enemy: metres to wander around its place, instead of a patrol" },
                         "sees": { "type": "number", "description": "For enemy: how far, 18 m if left out. Also angle (140 degrees), hears (9 m), health, damage, speed, leash (how far it follows, 45 m), cover (false never hides), color (of its light), waits (seconds at each place of the patrol)" },
                         "team": { "type": "string", "description": "For enemy: enemy, or player for a friend who follows and fights along. Other names fight everybody else" },
                         "apart": { "type": "number", "description": "For scatter: least metres between them" },
                         "clear": { "type": "array", "items": { "type": "object" }, "description": "For scatter: areas to keep free, each {from: [x, z], to: [x, z]}, for paths and houses" },
-                        "seed": { "type": "integer", "description": "For scatter: another number gives another arrangement" },
+                        "seed": { "type": "integer", "description": "For scatter and land: another number gives another arrangement" },
+                        "steepest": { "type": "number", "description": "For scatter on land: no ground steeper than this, in degrees. 35 if left out" },
+                        "on": { "description": "For scatter on land: only where this layer lies, or one of these, such as grass" },
+                        "do": { "type": "string", "enum": ["make", "raise", "lower", "smooth", "flatten", "roughen", "erode", "paint", "road", "grid", "settings", "remove"], "description": "For land. make: new land of a shape, which replaces all there was. raise, lower, smooth, flatten (to height), roughen, erode (rain) and paint (a layer) are brushes: give at or along. road: level and paint a way along points. grid: set heights yourself. settings: layers and steep. remove: no land" },
+                        "shape": { "type": "string", "enum": ["flat", "plains", "hills", "mountains", "valley", "canyon", "dunes"], "description": "For land make. hills if left out. The middle stays calm enough to start in" },
+                        "size": { "type": "number", "description": "For land make: metres from side to side, 64 to 8192. 1024 is a walk of four minutes" },
+                        "step": { "type": "number", "description": "For land make: metres between two points of the ground, 0.25 to 8. 1 if left out" },
+                        "height": { "type": "number", "description": "For land make: metres from the lowest to the highest place. For flatten: the height to make level, or that of the place where the brush starts" },
+                        "width": { "type": "number", "description": "For land make: metres from one hill to the next. For road: how wide it is" },
+                        "erosion": { "type": "number", "description": "For land make: how much rain has worn it, 0 to 1" },
+                        "along": { "type": "array", "items": { "type": "array", "items": { "type": "number" } }, "description": "For land brushes and road: points [x, z] that it goes through" },
+                        "radius": { "type": "number", "description": "For land brushes: metres" },
+                        "soft": { "type": "number", "description": "For land brushes: 0 for a hard edge, 1 for a soft one" },
+                        "amount": { "type": "number", "description": "For land brushes: metres for raise, lower and roughen, otherwise 0 to 1" },
+                        "layer": { "description": "For land paint and road: grass, earth, rock, sand or snow, or its number from 0" },
+                        "layers": { "type": "array", "items": { "type": "object" }, "description": "For land settings: up to five, each {name, material, tint}. The third shows by itself on steep ground" },
+                        "steep": { "type": "number", "description": "For land settings: from how many degrees bare rock shows. 90 for never" },
+                        "heights": { "type": "array", "items": { "type": "array", "items": { "type": "number" } }, "description": "For land grid: rows of metres, from -Z to +Z, each from -X to +X. Smoothed in between" },
+                        "load_distance": { "type": "number", "description": "For scene: things further away than this many metres sleep until the player comes near: not drawn, not solid, no scripts. For open worlds, 200 to 500. 0 keeps everything awake" },
                         "id": { "type": "integer", "description": "For update and delete, and for enemy to make one of somebody who is there" },
                         "object": { "type": "object", "description": "For add and update: the fields to set. For place, row, scatter and enemy: fields on top, such as script, data or solid" },
                         "environment": { "type": "object", "description": "For environment: settings of the look to change, by the names that list_graphics_styles explains" },
                         "style": { "type": "string", "description": "For environment: start from this graphics style, which replaces all settings of the look. Settings in environment then go on top" },
+                        "spawn": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 3, "description": "For scene: where the player starts, at the feet: [x, y, z], or [x, z] on the land" },
                         "name": { "type": "string", "description": "For scene: its title. For cutscene: which one" },
                         "cutscene": { "type": "object", "description": "For cutscene: what to set, as in cutscene_guide" },
                         "delete": { "type": "boolean", "description": "For cutscene: remove it" },
                         "feet": { "type": "boolean", "description": "For scene: feet of characters fit stairs and slopes" },
-                        "spawn": point("For scene: where the player starts, at the feet"),
                         "spawn_yaw": { "type": "number", "description": "For scene" },
                         "player": { "type": "object", "description": "For scene: kind first_person, third_person, top_down, side_view (moves along X only) or none (a still camera at the start point, for games made with scripts), walk_speed, run_speed, jump_height, gravity, height, camera_distance, camera_tilt (top_down, 90 is straight down), fov, jumps (2 allows one more in the air), air_control (0 to 1), camera_motion (0 to 2, how much the view moves with steps and landings), outfit (1 to 8, clothes of the walking figure), body (id of an object that shows the player instead of the walking figure)" },
                         "sound": { "type": "object", "description": "For scene: volume (0 to 2), movement (steps and jumps, true or false), impacts (true or false), music (the name of a piece, or none), music_volume, ambience (auto, none, or an endless sound such as rain, birds, city, cave)" },
                         "menus": { "type": "object", "description": "For scene: show (a list of menus and displays that are there from the start, such as title and hud-action), pause (what Escape opens, or none) and theme (the look of them all). list_menus has the names" },
                         "scripts": { "type": "array", "items": { "type": "string" }, "description": "For scene: names of the scripts that run for the whole scene. rules is ready-made: it counts finds, keeps hearts and checkpoints, and ends the game at a goal. hero lets the player hit back at enemies with the main action, and dodge with the second one. The op enemy adds both" },
-                        "clear": { "type": "boolean", "description": "For scene: remove all objects. To start a new level, save the old one first, then clear, build and save under a new name" },
+                        "clear": { "type": "boolean", "description": "For scene: remove all objects and the land. To start a new level, save the old one first, then clear, build and save under a new name" },
                     },
                     "required": ["op"],
                 }
@@ -177,7 +197,7 @@ fn tools() -> Vec<Tool> {
         tool("list_starter_games", "Small complete games to start from, each with a detailed place, a player, sounds, rules and a goal.".into(), json!({}), &[], true),
         tool("start_game", "Make a new scene from a starter game in one step, in any graphics style. It is not saved until save_scene, and the scene that was open stays as it was saved. Refused while there are unsaved changes.".into(),
             json!({
-                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "blank"] },
+                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "blank"] },
                 "style": text("A name from list_graphics_styles. The starter's own if left out"),
                 "name": text("Name of the scene file: letters, digits, _ and -"), "title": text("Title of the game"),
                 "discard_changes": flag("Go on even so. Only when the person agrees"),

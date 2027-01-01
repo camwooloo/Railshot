@@ -453,6 +453,36 @@ mod tests {
     }
 
     #[test]
+    fn land_and_far_things_are_saved_too() {
+        let f = Folder::new("land");
+        let mut scene = Scene { load_distance: 60.0, ..Default::default() };
+        crate::land::apply(&mut scene, &serde_json::json!({ "do": "make", "shape": "hills", "size": 512 })).unwrap();
+        scene.add(thing("Far", None, [200.0, 90.0, 0.0]));
+        scene.add(Object { dynamic: true, ..thing("Ball", None, [-200.0, 90.0, 0.0]) });
+        let store = Rc::new(f.store());
+        let before = || Before { store: store.clone(), ..Default::default() };
+        let mut p = Play::after(before(), &scene, Rc::default(), &f.0);
+        run(&mut p, 0.2, Input::default());
+        p.save("before", "", "land", &scene).unwrap();
+        assert!(store.read("before").unwrap().state.land.is_none(), "land that nobody has changed is not written");
+        ask(&mut p, "land.change{how='lower', at={20, 0}, radius=5, amount=3} find('Far').position = vec(210, 80, 0) find('Far').tint = '#ff0000'");
+        run(&mut p, 0.2, Input::default());
+        let code = "return string.format('%.2f %.2f', land.height(20, 0), land.height(100, 100)) .. tostring(find('Far').position) .. tostring(find('Far').tint) .. tostring(find('Ball').position)";
+        let was = ask(&mut p, code);
+        p.save("after", "", "land", &scene).unwrap();
+        let size = serde_json::to_string(&store.read("after").unwrap().state.land).unwrap().len();
+        assert!((1000..200_000).contains(&size), "{size}");
+        let mut q = Play::after(before(), &scene, Rc::default(), &f.0);
+        assert_ne!(ask(&mut q, code), was);
+        q.restore(&store.read("after").unwrap().state, &scene, None);
+        run(&mut q, 0.1, Input::default());
+        assert_eq!(ask(&mut q, code), was);
+        // What was saved is solid as well.
+        let solid = "return string.format('%.1f', raycast(vec(20, 200, 0), vec(0, -1, 0), 400).position.y - land.height(20, 0))";
+        assert_eq!(ask(&mut q, solid).trim_start_matches('-'), "0.0");
+    }
+
+    #[test]
     fn a_saved_game_fits_a_scene_that_was_changed_since() {
         let f = Folder::new("changed");
         let store = Rc::new(f.store());

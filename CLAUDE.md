@@ -8,7 +8,7 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 
 ```powershell
 .\target\release\railshot.exe          # play (F1 editor, F11 full screen, Esc frees the mouse)
-.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, characters, looks, blocks, effects, menus, cutscenes, music or controls starts there
+.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, looks, blocks, effects, menus, cutscenes, music or controls starts there
 .\target\release\railshot.exe --edit   # start in the editor
 .\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
@@ -64,7 +64,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `sound.rs`, `audio.rs` | How the built-in sounds are made, and playing them |
 | `studio/` | Music and sound effects: `piece.rs` the format, `voice.rs` and `drums.rs` instruments, `effects.rs`, `mix.rs`, `measure.rs`, `presets.rs`, `maker.rs` for games, `live.rs` for listening, `panel.rs` and `board.rs` the editor, `guide.rs` and `tools.rs` for AI tools |
 | `vfx.rs`, `vfx/`, `shaders/vfx.wgsl` | Visual effects: the format, `show.rs` playing them, `draw.rs` the renderer's part, `ready/` the ready ones, `pictures.rs` the pictures in particles, `mini.rs` small moving pictures of effects, `tools.rs` for AI tools |
-| `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `effects.rs`, `menus.rs`, `cutscenes.rs`, each around one picture of the renderer, and `controls.rs` for buttons and saved games. `widgets.rs` is every control, `curves.rs` curves and colour bars, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
+| `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `land.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `effects.rs`, `menus.rs`, `cutscenes.rs`, each around one picture of the renderer, and `controls.rs` for buttons and saved games. `widgets.rs` is every control, `curves.rs` curves and colour bars, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
@@ -76,6 +76,8 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `character.rs`, `character/` | Draws characters from the settings in `characters/`: face, eyes and hair in code, clothes and armour from the wardrobe |
 | `drawing.rs`, `drawn.rs`, `shaders/drawn.wgsl` | Drawn models: flat pictures in layers with bones, strands of hair, wind and light |
 | `meadow.rs`, `shaders/meadow.wgsl` | Grass that grows by itself on ground of the material grass, made on the graphics card around the camera |
+| `land.rs`, `land/shapes.rs` | The land of open worlds: heights and kinds of ground in tiles, brushes, roads, whole landscapes, and its file `scenes/NAME.land` |
+| `ground.rs`, `shaders/ground.wgsl` | Draws the land in squares, finer the nearer they are, and a few new ones each frame. Its shader is `scene.wgsl` with another surface, put in between the two `@surface` marks |
 | `kit/land.rs` | Mountains, cliffs and boulders, worn by simulated rain and painted from their own shape |
 | `levels.rs` | Simpler versions of detailed shapes for when they are far away, and very large shapes cut into pieces |
 | `hidden.rs`, `solid.rs` | Skip what stands completely behind walls, and find where shapes are solid |
@@ -112,6 +114,16 @@ it from the system tray icon, one for all engines. Never start it from the comma
 `test` in `start_engine` and use it in the other tools. From the command line it is `--test NAME`, and `--about` tells the person what it is for.
 Speed is measured by one engine at a time on the whole PC, also with `--background --bench`, so it may wait for its turn.
 Without a window the graphics card is only started for pictures: use `let_card_go` and `need_card`, and never expect `renderer` to be there.
+
+## Open worlds
+
+- `change_scene` with the op `land` makes and changes the land: `do` is `make` (with a `shape`), a brush, `road`, `grid`, `settings` or `remove`. The Land page does the same by hand.
+- On land, leave out the height: places as `[x, z]` stand on it in `place`, `row`, `scatter`, `enemy` with its `patrol`, and the spawn. `scatter` takes `on` and `steepest` too. `get_scene` shows its heights.
+- The starter game `wild-valley` shows all of it, made with the same ops. Level the places for buildings first, then roads, then buildings, then woods.
+- `load_distance` of a scene lets everything further away sleep: not drawn, not solid, its script waits. Use it for every world with more than a few hundred objects.
+  Models and pictures are still loaded at the start, and ray tracing doesn't know the land yet.
+- Scenes without land run the same shaders as before. Keep it that way: nothing for the land belongs in `fs` of `scene.wgsl`.
+- On computers without a graphics card, take screenshots with `"quick": true` over the control link, or bounced light takes minutes.
 
 ## Enemies
 

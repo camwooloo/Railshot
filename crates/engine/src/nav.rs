@@ -638,7 +638,8 @@ impl World {
         let mut nav = std::mem::take(&mut self.nav);
         let looked = Cell::new(0);
         self.search(&mut nav, &looked);
-        let places: Vec<(u32, Vec3, f32, Vec3)> = nav.walkers.iter().filter_map(|(id, w)| Some((*id, self.feet_of(*id)?, w.room.radius, w.velocity))).collect();
+        // Who is far away in an open world sleeps, along with the floors around them.
+        let places: Vec<(u32, Vec3, f32, Vec3)> = nav.walkers.iter().filter(|(id, _)| self.object(**id).is_some_and(|o| !o.asleep)).filter_map(|(id, w)| Some((*id, self.feet_of(*id)?, w.room.radius, w.velocity))).collect();
         for (n, (id, feet, radius, _)) in places.iter().enumerate() {
             let Some(w) = nav.walkers.get_mut(id) else { continue };
             self.walk_one(w, *id, n, *feet, *radius, &places, player, &mut nav.grids, &nav.soft, &mut nav.searches, nav.changes, &looked);
@@ -888,6 +889,41 @@ mod tests {
         go(&mut w, 6.0);
         let at = w.feet_of(id).unwrap();
         assert!(at.distance(Vec3::new(5.0, 0.0, -4.0)) < 0.35 && w.nav.walkers[&id].state == State::Arrived, "{at}");
+    }
+
+    #[test]
+    fn walks_over_hills_and_sleeps_when_far_away() {
+        let mut s = Scene::default();
+        let land = |s: &mut Scene, op: serde_json::Value| drop(crate::land::apply(s, &op).unwrap());
+        land(&mut s, serde_json::json!({"op": "land", "do": "make", "shape": "flat", "size": 128}));
+        land(&mut s, serde_json::json!({"op": "land", "do": "raise", "at": [0, 0], "radius": 14, "amount": 3, "soft": 1}));
+        let on = |w: &World, x: f32, z: f32| Vec3::new(x, w.scene.land.as_ref().unwrap().height(glam::Vec2::new(x, z)), z);
+        let mut w = World::new(&s, Rc::default());
+        w.shape_land();
+        w.physics.step();
+        let (a, b) = (on(&w, 0.0, 18.0), on(&w, 0.0, 0.0));
+        assert!(b.y > a.y + 2.0, "{a} {b}");
+        let id = walker(&mut w, a.to_array());
+        w.walk_to(id, Goal::Place(b), 4.0, 0.3);
+        go(&mut w, 7.0);
+        let at = w.feet_of(id).unwrap();
+        assert!(at.distance(b) < 0.5, "up the hill: {at}, not {b}");
+        // A ridge that grows in the middle of the game is in the way at once.
+        let far = on(&w, 0.0, -30.0);
+        assert!(w.find_way(ROOM, b, far).whole);
+        land(&mut w.scene, serde_json::json!({"op": "land", "do": "raise", "along": [[-64, -22], [64, -22]], "radius": 4, "amount": 20, "soft": 0.2}));
+        w.shape_land();
+        w.physics_step();
+        assert!(!w.find_way(ROOM, b, far).whole);
+        // Far away from the player they wait.
+        w.walk_to(id, Goal::Place(a), 4.0, 0.3);
+        w.scene.load_distance = 50.0;
+        w.keep_near(Vec3::X * 1000.0);
+        go(&mut w, 1.0);
+        assert!(w.feet_of(id).unwrap().distance(at) < 0.01);
+        w.keep_near(Vec3::ZERO);
+        go(&mut w, 7.0);
+        assert!(w.feet_of(id).unwrap().distance(a) < 0.5);
     }
 
     #[test]

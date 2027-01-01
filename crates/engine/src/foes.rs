@@ -1,7 +1,7 @@
 //! Enemies for the editor and for AI tools: making one out of any character, what its settings mean, and looking at how they do.
 //! What they do in the game is in `ready/enemy.luau`, and how they find their way in `nav.rs`.
 
-use crate::doc::{apply, merge, place_of};
+use crate::doc::{apply, merge, place_of, spot_of};
 use crate::play::Play;
 use crate::scene::{Object, Scene};
 use glam::Vec3;
@@ -73,7 +73,7 @@ const NUMBERS: [(&str, f64, f64); 11] = [
 ];
 
 /// Move the settings of an enemy out of a change, so that what is left belongs to the object.
-fn settings(op: &Map<String, Value>) -> Result<Map<String, Value>, String> {
+fn settings(op: &Map<String, Value>, scene: &Scene) -> Result<Map<String, Value>, String> {
     let mut data = Map::new();
     for (name, low, high) in NUMBERS {
         if let Some(v) = op.get(name).filter(|v| !v.is_null()) {
@@ -89,7 +89,7 @@ fn settings(op: &Map<String, Value>) -> Result<Map<String, Value>, String> {
     }
     if let Some(v) = op.get("patrol").filter(|v| !v.is_null()) {
         let list = v.as_array().ok_or("'patrol' must be a list of places")?;
-        let places = list.iter().map(|p| place_of(p, "patrol").map(|p| json!(p.to_array()))).collect::<Result<Vec<_>, _>>()?;
+        let places = list.iter().map(|p| spot_of(p, "patrol", scene).map(|p| json!(p.to_array()))).collect::<Result<Vec<_>, _>>()?;
         data.insert("patrol".into(), json!(places));
     }
     for (name, right) in [("team", op.get("team").is_none_or(|v| v.is_string() || v.is_null())), ("color", op.get("color").is_none_or(|v| v.is_string() || v.is_null())), ("cover", op.get("cover").is_none_or(|v| v.is_boolean() || v.is_null()))] {
@@ -124,10 +124,10 @@ pub fn make(o: &mut Object) {
 /// The change `enemy`: one or a few that fight, from a character, a model, or an object that is already there.
 pub fn change(scene: &mut Scene, op: &Value, library: &crate::assets::Library) -> Result<Value, String> {
     let fields = op.as_object().ok_or("a change must be a set of fields")?;
-    let data = settings(fields)?;
+    let data = settings(fields, scene)?;
     let mut ids = vec![];
     if op["id"].is_null() {
-        let (at, yaw) = (place_of(&op["at"], "at")?, op["yaw"].as_f64().unwrap_or(0.0) as f32);
+        let (at, yaw) = (spot_of(&op["at"], "at", scene)?, op["yaw"].as_f64().unwrap_or(0.0) as f32);
         let count = op["count"].as_u64().unwrap_or(1);
         if !(1..=100).contains(&count) {
             return Err("'count' must be from 1 to 100".into());
@@ -141,8 +141,10 @@ pub fn change(scene: &mut Scene, op: &Value, library: &crate::assets::Library) -
             let (row, place) = (i / wide, i % wide);
             let long = wide.min(count - row * wide);
             let off = turn * Vec3::new((place as f32 - (long - 1) as f32 * 0.5) * apart, 0.0, -(row as f32) * apart);
+            // On land, each of them stands on its own spot of it.
+            let spot = if op["at"].as_array().map(Vec::len) == Some(2) { spot_of(&json!([at.x + off.x, at.z + off.z]), "at", scene)? } else { at + off };
             let mut one = json!({
-                "op": "place", "block": block(op), "at": (at + off).to_array(), "yaw": yaw, "object": op["object"],
+                "op": "place", "block": block(op), "at": spot.to_array(), "yaw": yaw, "object": op["object"],
                 "name": op["name"].as_str().map_or_else(|| format!("Enemy {}", before + i + 1), |n| if count > 1 { format!("{n} {}", i + 1) } else { n.into() }),
             });
             for k in ["variant", "scale"] {
@@ -250,6 +252,20 @@ mod tests {
             let mut op = json!({"op": "enemy", "block": "person", "at": [0, 0, 0]});
             merge(op.as_object_mut().unwrap(), wrong.as_object().unwrap());
             assert!(apply(&mut s, &op, &l).is_err(), "{op}");
+        }
+    }
+
+    #[test]
+    fn they_stand_on_the_land() {
+        let (mut s, l) = scene();
+        s.objects.clear();
+        apply(&mut s, &json!({"op": "land", "do": "make", "shape": "hills", "size": 128}), &l).unwrap();
+        apply(&mut s, &json!({"op": "enemy", "block": "person", "at": [30, 20], "count": 4, "apart": 6, "patrol": [[30, 20], [-20, 25]]}), &l).unwrap();
+        let land = s.land.clone().unwrap();
+        for o in &s.objects {
+            for p in patrol(o).into_iter().chain([Vec3::from(o.position) - Vec3::Y * o.size[1] * 0.5]) {
+                assert!((p.y - land.height(glam::Vec2::new(p.x, p.z))).abs() < 0.02, "{p}");
+            }
         }
     }
 

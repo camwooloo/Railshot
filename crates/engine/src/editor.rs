@@ -8,6 +8,7 @@ mod cutscenes;
 mod effects;
 pub mod export;
 mod fight;
+mod land;
 mod looks;
 pub mod menus;
 mod pictures;
@@ -117,6 +118,7 @@ pub struct Editor {
     time: f64,
     scene: scene::Page,
     characters: characters::Page,
+    land: land::Page,
     looks: looks::Page,
     blocks: blocks::Page,
     effects: effects::Page,
@@ -154,6 +156,7 @@ impl Editor {
             time: 0.0,
             scene: Default::default(),
             characters: Default::default(),
+            land: Default::default(),
             looks: Default::default(),
             blocks: Default::default(),
             effects: Default::default(),
@@ -183,6 +186,7 @@ impl Editor {
     pub fn forget_pictures(&mut self, doc: &Doc) {
         let desk = self.desk();
         (self.picture, self.pictures) = (None, Default::default());
+        self.land.forget_pictures();
         self.effects = Default::default();
         self.new_icon();
         self.move_in(Home::guest(doc.root.clone()), desk);
@@ -285,6 +289,9 @@ impl Editor {
         let feet = Vec3::from(s.spawn);
         let (low, high) = doc.room();
         self.eye = (feet + Vec3::Y * 2.4 + turn * Vec3::Z * 3.0).clamp(low + 0.3, (high - 0.3).max(low + 0.3));
+        if let Some(l) = &s.land {
+            self.eye.y = self.eye.y.max(l.height(glam::Vec2::new(self.eye.x, self.eye.z)) + 1.5);
+        }
         self.look_at(feet + Vec3::Y * 1.2 + turn * Vec3::NEG_Z * 4.0);
         self.scene = Default::default();
     }
@@ -367,6 +374,9 @@ impl Editor {
     /// A page was left for another one.
     fn left(&mut self, page: Option<Desk>, doc: &mut Doc, facts: &Facts) {
         self.flying = false;
+        if page == Some(Desk::Land) {
+            self.lift_brush(doc);
+        }
         if page == Some(Desk::Music) {
             self.studio.silence();
         }
@@ -421,6 +431,7 @@ impl Editor {
         }
         match desk {
             Desk::Scene => self.scene_page(ui, body, head, doc, facts, actions),
+            Desk::Land => self.land_page(ui, body, head, doc, facts, actions),
             Desk::Characters => self.characters_page(ui, body, head, doc, facts, actions),
             Desk::Looks => self.looks_page(ui, body, head, doc, facts, actions),
             Desk::Blocks => self.blocks_page(ui, body, head, doc, facts, actions),
@@ -467,6 +478,9 @@ impl Editor {
         }
         if desk == Some(Desk::Scene) {
             self.scene_keys(ui, doc);
+        }
+        if desk == Some(Desk::Land) {
+            self.land_keys(ui);
         }
     }
 
@@ -992,6 +1006,10 @@ mod tests {
                     if d.doc.scene.objects.is_empty() {
                         d.key(egui::Key::Z, egui::Modifiers::COMMAND);
                     }
+                    // The brushes are only there with land, and one of the buttons takes it away.
+                    if desk == Desk::Land && round % 12 == 0 && d.doc.scene.land.is_none() {
+                        d.doc.edit(|s, l| crate::doc::apply(s, &serde_json::json!({ "op": "land", "do": "make", "shape": "flat", "size": 128 }), l)).unwrap();
+                    }
                     // Every kind of object, as each has settings of its own.
                     if desk == Desk::Scene && round % 12 == 0 {
                         d.doc.selected = d.doc.scene.objects.get(round / 12 * 7 % d.doc.scene.objects.len().max(1)).map(|o| o.id);
@@ -1123,6 +1141,51 @@ mod tests {
         d.editor.export = None;
         d.editor.open_export(&d.doc).unwrap();
         assert_eq!(d.editor.before_export(&mut d.doc).unwrap(), kept);
+    }
+
+    #[test]
+    fn land_is_sculpted_painted_crossed_and_planted_with_the_mouse() {
+        let mut d = Bench::new("land");
+        d.doc.edit(|s, l| crate::doc::apply(s, &serde_json::json!({ "op": "land", "do": "make", "shape": "flat", "size": 256 }), l)).unwrap();
+        d.editor.home.as_mut().unwrap().open(Some(Desk::Land));
+        d.editor.eye = Vec3::new(0.0, 60.0, 70.0);
+        d.editor.look_at(Vec3::new(0.0, 0.0, 0.0));
+        d.frame(vec![]);
+        let count = d.doc.scene.objects.len();
+        let height = |d: &Bench, x: f32, z: f32| d.doc.scene.land.as_ref().unwrap().height(glam::Vec2::new(x, z));
+        let layer = |d: &Bench, x: f32, z: f32| d.doc.scene.land.as_ref().unwrap().layer_at(glam::Vec2::new(x, z));
+        let pull = |d: &mut Bench, key, from: Vec3, to: Vec3| {
+            d.key(key, egui::Modifiers::NONE);
+            let l = d.lens();
+            d.mouse(l.point(from).unwrap(), l.point(to).unwrap());
+        };
+        let (a, b) = (Vec3::new(-25.0, 0.0, 0.0), Vec3::new(5.0, 0.0, 0.0));
+        pull(&mut d, Key::Num1, a, b);
+        assert!(height(&d, -10.0, 0.0) > 0.05 && height(&d, -10.0, 60.0) == 0.0);
+        d.key(Key::Z, Modifiers::COMMAND);
+        assert_eq!(height(&d, -10.0, 0.0), 0.0, "one undo takes the whole stroke back");
+        d.key(Key::Y, Modifiers::COMMAND);
+        assert!(height(&d, -10.0, 0.0) > 0.05);
+        d.key(Key::Z, Modifiers::COMMAND);
+        pull(&mut d, Key::Num8, a, b);
+        assert!(layer(&d, -10.0, 0.0) == 1 && layer(&d, -10.0, 12.0) == 0, "a road of earth");
+        pull(&mut d, Key::Num9, a, b);
+        let new = &d.doc.scene.objects[count..];
+        assert!(new.len() > 3, "{} plants", new.len());
+        assert!(new.iter().all(|o| layer(&d, o.position[0], o.position[2]) == 0), "nothing grows on the road");
+        d.key(Key::Z, Modifiers::COMMAND);
+        assert_eq!(d.doc.scene.objects.len(), count);
+        // A whole new shape, made on another thread.
+        d.editor.land_page_make(&d.doc);
+        for _ in 0..2000 {
+            d.frame(vec![]);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            if d.doc.scene.land.as_ref().unwrap().size() > 1000.0 {
+                break;
+            }
+        }
+        let [low, high] = d.doc.scene.land.as_ref().unwrap().bounds();
+        assert!(high - low > 10.0 && d.doc.scene.load_distance > 0.0);
     }
 
     #[test]

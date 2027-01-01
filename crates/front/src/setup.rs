@@ -507,7 +507,7 @@ impl Setup {
             ),
             _ => (
                 "A game engine for all kinds of games. Make them by hand, or tell your AI what you want.".into(),
-                own(&["The engine, its editor and the studio", "Ten small games to start from", "New versions come by themselves", "Only for you, no admin rights needed"]),
+                own(&["The engine, its editor and the studio", "Eleven small games to start from", "New versions come by themselves", "Only for you, no admin rights needed"]),
             ),
         }
     }

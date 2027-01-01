@@ -149,6 +149,9 @@ pub struct Snapshot {
     pub gone: Vec<u32>,
     pub things: Vec<ThingState>,
     pub scripts: Vec<ScriptState>,
+    /// Land that scripts have changed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub land: Option<crate::land::LandState>,
     /// The cutscene that plays, and how far it is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cutscene: Option<(String, f32)>,

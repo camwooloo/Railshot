@@ -92,6 +92,14 @@ pub const ALL: &[Starter] = &[
         build: ruins,
     },
     Starter {
+        name: "wild-valley",
+        about: "Third person in an open world one kilometre wide: a green valley with mountains all around, sculpted land, roads, woods and ruins. Find the 8 gems at its landmarks, then light the beacon",
+        style: "realistic-day",
+        camera: VALLEY_VIEW,
+        floats: false,
+        build: valley,
+    },
+    Starter {
         name: "raider-keep",
         about: "Third person with fights. Raiders hold an old keep: they patrol, see and hear, call each other, take cover and surround. Sneak or fight your way through with a friend at your side, and light the fire in the inner court",
         style: "dark-anime",
@@ -665,6 +673,89 @@ fn ruins(b: &mut Build) {
         b.op(json!({ "op": "place", "block": "ember", "at": at, "yaw": i as f32 * 40.0, "object": { "solid": false, "script": "coin", "glow": 0.30 } }));
     }
     b.op(json!({ "op": "place", "block": "campfire", "at": [0.0, 0.05, -24.0], "object": { "solid": false, "glow": 0.25, "script": "goal", "data": { "needs_all": true, "words": "The last fire burns again." } } }));
+}
+
+const VALLEY_VIEW: ([f32; 3], [f32; 3]) = ([26.0, 40.0, 150.0], [0.0, 12.0, 0.0]);
+
+/// Shows what the land can do: a ready shape, places made level, roads, woods by the kind of ground, and a world that is
+/// only awake around the player. Nothing says how high it stands, as everything stands on the land.
+fn valley(b: &mut Build) {
+    b.op(json!({ "op": "scene", "clear": true, "name": "Wild valley", "scripts": ["rules"], "load_distance": 320.0,
+        "player": { "kind": "third_person", "walk_speed": 3.2, "run_speed": 8.5, "jump_height": 1.4, "camera_distance": 5.0 } }));
+    b.op(json!({ "op": "environment", "environment": { "grass": 0.5, "grass_height": 0.35, "flowers": 0.3 } }));
+    b.op(json!({ "op": "land", "do": "make", "shape": "valley", "size": 1024, "seed": 1 }));
+    // The camp, and the places to find: where, how large, and the gem that waits there.
+    let places: [(&str, f32, f32, f32); 8] = [
+        ("tower", 120.0, -60.0, 15.0), ("shrine", -130.0, -40.0, 16.0), ("windmill", 70.0, 95.0, 13.0), ("stones", -75.0, 110.0, 14.0),
+        ("cabin", 150.0, 50.0, 13.0), ("crystals", -35.0, -130.0, 12.0), ("wreck", 45.0, -150.0, 12.0), ("grove", -160.0, 60.0, 13.0),
+    ];
+    for (x, z, r) in places.iter().map(|p| (p.1, p.2, p.3)).chain([(0.0, 0.0, 22.0), (0.0, -62.0, 11.0)]) {
+        b.op(json!({ "op": "land", "do": "flatten", "at": [x, z], "radius": r * 1.9, "soft": 0.55 }));
+    }
+    // The beacon stands on a mound of its own, so that it is seen from everywhere.
+    b.op(json!({ "op": "land", "do": "raise", "at": [0, -62], "radius": 34, "amount": 9, "soft": 0.85 }));
+    b.op(json!({ "op": "land", "do": "flatten", "at": [0, -62], "radius": 9, "soft": 0.4 }));
+    for way in [
+        json!([[0, 22], [-4, 0], [6, -26], [0, -52]]),
+        json!([[-4, 0], [40, -14], [82, -30], [115, -57]]),
+        json!([[-4, 0], [-44, 6], [-88, -20], [-127, -39]]),
+        json!([[0, 22], [26, 52], [67, 92]]),
+        json!([[0, 22], [-28, 62], [-74, 109]]),
+        json!([[82, -30], [112, 8], [148, 49]]),
+        json!([[-88, -20], [-118, 18], [-158, 59]]),
+        json!([[6, -26], [-26, -62], [-35, -128]]),
+        json!([[-34, -118], [4, -146], [43, -149]]),
+    ] {
+        b.op(json!({ "op": "land", "do": "road", "along": way, "width": 3.4 }));
+    }
+    b.op(json!({ "op": "land", "do": "paint", "at": [0, 4], "radius": 11, "layer": "earth", "soft": 0.5 }));
+    b.op(json!({ "op": "scene", "spawn": [0, 12], "spawn_yaw": 0.0 }));
+
+    let mut put = |block: &str, variant: u32, x: f32, z: f32, yaw: f32, scale: f32| {
+        b.op(json!({ "op": "place", "block": block, "variant": variant, "at": [x, z], "yaw": yaw, "scale": scale }));
+    };
+    for (block, v, x, z, yaw, size) in [
+        // The camp.
+        ("campfire", 1, -2.0, 3.0, 0.0, 1.0), ("log", 1, -5.0, 3.6, 80.0, 1.0), ("log", 2, -1.6, -0.4, 10.0, 1.0), ("cart", 1, 6.5, 2.0, -40.0, 1.0),
+        ("crate", 1, 5.0, 5.2, 20.0, 1.0), ("barrel", 1, 6.3, 5.0, 0.0, 1.0), ("signpost", 1, 2.6, 8.0, 10.0, 1.0), ("market-stall", 2, -9.0, 8.0, 120.0, 1.0),
+        // An old tower with what is left of its walls.
+        ("ruin-tower", 1, 124.0, -66.0, 20.0, 1.0), ("ruin-wall", 1, 113.0, -66.0, 90.0, 1.0), ("ruin-arch", 1, 117.0, -52.0, -35.0, 1.0), ("ruin-rubble", 2, 126.0, -54.0, 60.0, 1.0),
+        // A shrine under cherry trees.
+        ("torii", 1, -118.0, -38.0, -80.0, 1.0), ("shrine-hall", 1, -138.0, -41.0, 100.0, 1.0), ("stone-lantern", 1, -124.0, -34.0, 0.0, 1.0), ("stone-lantern", 1, -125.0, -42.5, 0.0, 1.0),
+        ("cherry-tree", 1, -132.0, -28.0, 0.0, 1.0), ("cherry-tree", 2, -130.0, -53.0, 90.0, 1.0),
+        ("windmill", 1, 76.0, 100.0, -140.0, 1.0), ("fence", 1, 66.0, 105.0, 30.0, 1.0), ("fence", 2, 62.0, 102.5, 30.0, 1.0),
+        ("stone-cottage", 2, 156.0, 54.0, -130.0, 1.0), ("well", 1, 147.0, 57.0, 0.0, 1.0), ("garden-wall", 1, 150.0, 41.0, 20.0, 1.0),
+        ("crystals", 1, -38.0, -135.0, 0.0, 1.8), ("crystals", 2, -29.0, -134.0, 70.0, 1.3), ("crystals", 3, -42.0, -127.0, 140.0, 1.2),
+        ("old-wreckage", 1, 48.0, -155.0, 40.0, 1.0), ("torn-banner", 1, 42.0, -144.0, 0.0, 1.0),
+        ("gold-tree", 1, -164.0, 64.0, 0.0, 1.3), ("gold-tree", 2, -154.0, 70.0, 120.0, 1.0), ("bench", 1, -158.0, 56.0, 30.0, 1.0),
+        ("brazier", 1, -3.4, -58.0, 0.0, 1.0), ("brazier", 1, 3.4, -58.0, 0.0, 1.0),
+    ] {
+        put(block, v, x, z, yaw, size);
+    }
+    // A ring of standing stones.
+    for i in 0..9 {
+        let a = i as f32 / 9.0 * std::f32::consts::TAU;
+        put("ruin-column", 1 + i % 3, -75.0 + a.sin() * 8.0, 110.0 + a.cos() * 8.0, i as f32 * 40.0, 0.8);
+    }
+    for (i, (_, x, z, _)) in places.iter().enumerate() {
+        b.op(json!({ "op": "place", "block": "gem", "variant": 1 + i % 3, "at": [x, z], "above": 0.6, "yaw": i as f32 * 40.0, "object": { "solid": false, "script": "coin", "data": { "kind": "gem", "color": "#8fd8ff" } } }));
+        // The place that was reached last is where the player comes back, and the game is saved there.
+        b.op(json!({ "op": "place", "block": "goal-flag", "at": [x * 0.965, z * 0.965], "object": { "solid": false, "script": "checkpoint", "data": { "saves": true } } }));
+    }
+    let clear: Vec<Value> = places.iter().map(|p| (p.1, p.2, p.3)).chain([(0.0, 0.0, 17.0), (0.0, -62.0, 11.0)]).map(|(x, z, r)| json!({ "from": [x - r, z - r], "to": [x + r, z + r] })).collect();
+    // Woods on grass, so the roads stay free, and stones everywhere.
+    b.op(json!({ "op": "scatter", "blocks": ["oak-tree", "birch-tree", "oak-tree", "pine-tree"], "from": [-210, -200], "to": [210, 200], "count": 700, "apart": 9, "on": "grass", "steepest": 30, "clear": clear, "variants": 3, "seed": 5 }));
+    b.op(json!({ "op": "scatter", "blocks": ["pine-tree"], "from": [-420, -420], "to": [420, 420], "count": 900, "apart": 11, "on": "grass", "steepest": 36, "scale": [0.9, 1.5], "clear": [{ "from": [-190, -180], "to": [190, 180] }], "variants": 3, "seed": 8 }));
+    b.op(json!({ "op": "scatter", "blocks": ["bush", "fern", "flowers"], "from": [-180, -170], "to": [180, 170], "count": 700, "apart": 3, "on": "grass", "clear": clear, "variants": 3, "seed": 6, "object": { "solid": false } }));
+    b.op(json!({ "op": "scatter", "blocks": ["rock"], "from": [-260, -260], "to": [260, 260], "count": 220, "apart": 12, "on": ["grass", "rock"], "scale": [0.7, 2.2], "clear": clear, "variants": 4, "seed": 7 }));
+    for (v, x, z, yaw, who, lines) in [
+        (3, 1.6, 4.6, 10.0, "Mira", json!(["Welcome to the valley! Eight gems are hidden at its old places.", "Every road ends at one of them. Bring them all to the beacon north of here."])),
+        (2, 145.0, 47.0, 20.0, "Tomas", json!(["Few people come this far.", "From the tower you can see half the valley."])),
+        (6, 66.0, 92.0, 40.0, "Ada", json!(["The wind is good today.", "Somebody saw a light between the golden trees in the west."])),
+    ] {
+        b.op(json!({ "op": "place", "block": "person", "variant": v, "at": [x, z], "yaw": yaw, "object": { "solid": true, "script": "talk", "data": { "who": who, "lines": lines } } }));
+    }
+    b.op(json!({ "op": "place", "block": "campfire", "at": [0, -62], "scale": 1.8, "object": { "solid": false, "script": "goal", "data": { "needs_all": true, "words": "The beacon shines over the whole valley." } } }));
 }
 
 fn keep(b: &mut Build) {

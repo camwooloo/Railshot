@@ -1,6 +1,7 @@
 //! The scene: plain data that the editor, the game and AI tools all work on.
 
 use crate::assets::plain_name;
+use crate::land::Land;
 pub use crate::look::Environment;
 use glam::{EulerRot, Quat, Vec3};
 use serde::de::Error as _;
@@ -235,6 +236,9 @@ pub struct Object {
     pub data: BTreeMap<String, serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub light: Option<Light>,
+    /// Only in a running game: too far away from the player to be drawn, to be solid or to run its script.
+    #[serde(skip)]
+    pub asleep: bool,
     /// Name of a visual effect that plays here: fire, smoke, magic. One of the `effects` folder or one that comes with the engine.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub effect: Option<String>,
@@ -285,6 +289,7 @@ impl Default for Object {
             script: None,
             data: BTreeMap::new(),
             light: None,
+            asleep: false,
             effect: None,
             effect_size: 1.0,
             effect_up: 0.0,
@@ -476,6 +481,12 @@ pub struct Scene {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub scripts: Vec<String>,
     pub environment: Environment,
+    /// Ground that can be sculpted. Its shape lies beside the scene's file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub land: Option<Land>,
+    /// While playing, things further away than this many metres are put aside until somebody comes near. 0 keeps everything.
+    #[serde(skip_serializing_if = "usual")]
+    pub load_distance: f32,
     pub objects: Vec<Object>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cutscenes: Vec<crate::cutscene::Cutscene>,
@@ -493,6 +504,8 @@ impl Default for Scene {
             feet: true,
             scripts: vec![],
             environment: Environment::default(),
+            land: None,
+            load_distance: 0.0,
             objects: vec![],
             cutscenes: vec![],
         }
@@ -519,18 +532,30 @@ impl Scene {
     }
     pub fn load(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let scene: Scene =
+        let mut scene: Scene =
             serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        if let Some(l) = &mut scene.land {
+            l.load_beside(path)?;
+        }
         scene.check()?;
         Ok(scene)
     }
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        let text = match &self.land {
+            Some(l) => serde_json::to_string_pretty(&Scene { land: Some(l.save_beside(path)?), ..self.clone() }),
+            None => serde_json::to_string_pretty(self),
+        }
+        .map_err(|e| e.to_string())?;
         // Write beside the file first, so a crash never leaves half a scene.
         let temp = path.with_extension(format!("json.{}.tmp", std::process::id()));
         std::fs::write(&temp, text)
             .and_then(|_| std::fs::rename(&temp, path))
-            .map_err(|e| format!("{}: {e}", path.display()))
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        if self.land.is_none() {
+            // Left over from before the land was removed.
+            let _ = std::fs::remove_file(path.with_extension("land"));
+        }
+        Ok(())
     }
     /// Refuse values that would break physics or drawing.
     pub fn check(&self) -> Result<(), String> {
@@ -542,6 +567,12 @@ impl Scene {
             check_object(o)?;
         }
         self.environment.check()?;
+        if let Some(l) = &self.land {
+            l.check()?;
+        }
+        if self.load_distance != 0.0 && !(40.0..=LIMIT).contains(&self.load_distance) {
+            return Err("the load distance must be 0 for everything at once, or from 40 to 10000 m".into());
+        }
         self.menus.check()?;
         if !self.spawn.iter().chain(&[self.spawn_yaw])
             .all(|v| v.is_finite() && v.abs() <= LIMIT)

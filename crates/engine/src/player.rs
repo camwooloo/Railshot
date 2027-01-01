@@ -379,6 +379,11 @@ impl Player {
             moved.z = self.spawn.z - self.pos.z;
         }
         self.pos += carried + moved;
+        // The land ends somewhere, and nobody should fall off it.
+        if let Some(l) = &world.scene.land {
+            let end = l.size() * 0.5 - 0.6;
+            (self.pos.x, self.pos.z) = (self.pos.x.clamp(-end, end), self.pos.z.clamp(-end, end));
+        }
         let climbed = moved.y - self.velocity.y.max(0.0) * STEP;
         if done.grounded && !rising && climbed.abs() > 0.01 {
             self.lift -= climbed;
@@ -416,7 +421,7 @@ impl Player {
         if self.blocked > 4 {
             (self.velocity.x, self.velocity.z) = (real.x, real.z);
         }
-        if self.pos.y < -40.0 {
+        if self.pos.y < -40.0 && world.scene.land.as_ref().is_none_or(|l| self.pos.y < l.bounds()[0] - 40.0) {
             (self.pos, self.old_pos, self.velocity) = (self.spawn, self.spawn, Vec3::ZERO);
             self.jump_camera();
         }

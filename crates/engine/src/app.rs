@@ -1350,6 +1350,11 @@ impl Engine {
         let same_light = !changed || self.lit == revision;
         self.lit = revision;
         renderer.fine = stage.is_some();
+        match (&self.play, stage) {
+            (Some(p), _) => p.with_land(|l| renderer.set_land(l)),
+            (None, Some(s)) => renderer.set_land(s.scene.land.as_ref()),
+            (None, None) => renderer.set_land(self.doc.scene.land.as_ref()),
+        }
         match (&mut self.play, stage) {
             (Some(p), _) => {
                 let now = Instant::now();
@@ -2082,6 +2087,7 @@ impl Engine {
                     "room_inside": { "min": low.to_array(), "max": high.to_array() },
                     "player": s.player, "sound": s.sound, "menus": s.menus, "scripts": s.scripts, "environment": s.environment, "objects": objects, "feet": s.feet,
                     "cutscenes": if args["details"] == true { json!(s.cutscenes) } else { json!(s.cutscenes.iter().map(|c| json!({ "name": c.name, "seconds": c.seconds, "start": c.start })).collect::<Vec<_>>()) },
+                    "land": s.land.as_ref().map(|l| l.describe()), "load_distance": s.load_distance,
                 }))
             }
             "object" => {
@@ -2157,6 +2163,11 @@ impl Engine {
                     json!({ "window": "open", "recent": self.perf.stats(), "frame_limit": self.cap() })
                 };
                 merge(&mut v, self.picture());
+                // How much of an open world is here right now.
+                if let Some(p) = self.play.as_ref() {
+                    let (here, all) = p.game().world.awake();
+                    merge(&mut v, json!({ "objects_awake": here, "objects": all }));
+                }
                 Ok(v)
             }
             "screenshot" => {
@@ -2167,6 +2178,8 @@ impl Engine {
                 self.with_editor = args["with_interface"] == true;
                 if let Some(r) = &mut self.renderer {
                     r.hurry();
+                    // For checks on computers without a graphics card, where bounced light takes minutes.
+                    r.in_passing = args["quick"] == true;
                 }
                 self.frame(true, el)?;
                 // Reflections use the picture before, so there has to be one.

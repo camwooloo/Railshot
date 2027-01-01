@@ -129,6 +129,7 @@ impl Play {
         let data = |who: u128| self.scripts.as_ref().and_then(|s| s.data_of(who)).unwrap_or_default();
         let was: HashMap<u32, &Object> = origin.objects.iter().map(|o| (o.id, o)).collect();
         out.time = w.time;
+        out.land = w.scene.land.as_ref().and_then(|l| l.since(origin.land.as_ref()).ok().flatten());
         out.cutscene = g.cutscene.as_ref().map(|c| (c.cut.name.clone(), c.time));
         out.player = PlayerState { feet: p.feet().to_array(), look: [p.yaw, p.pitch], velocity: p.velocity.to_array(), enabled: p.enabled, data: data(crate::world::PLAYER) };
         out.gone = origin.objects.iter().map(|o| o.id).filter(|id| w.at(*id).is_none()).collect();
@@ -180,6 +181,11 @@ impl Play {
             let g = &mut *self.game.borrow_mut();
             let w = &mut g.world;
             w.set_time(s.time);
+            match s.land.as_ref().map(|l| l.land(origin.land.as_ref())) {
+                Some(Ok(l)) => w.scene.land = Some(l),
+                Some(Err(e)) => g.log.add(s.time, format!("the land is not as it was saved: {e}")),
+                None => {}
+            }
             for t in &s.things {
                 let id = ids.get(&t.id).copied().unwrap_or(t.id);
                 let new = match (&t.made, w.object(id)) {
@@ -357,6 +363,15 @@ impl Play {
                 *old = *new;
             }
         }
+        if self.game.borrow().world.scene.load_distance > 0.0 {
+            let eye = self.view().eye;
+            let g = &mut *self.game.borrow_mut();
+            // A camera that a script has placed may be far away, but what is around the player must stay solid.
+            // In a cutscene it is the film that has to be there.
+            let film = g.cutscene.as_ref().and_then(|c| c.view(&g.world, 1.0)).map(|v| v.eye);
+            let focus = film.unwrap_or(if g.player.exists() { g.player.feet() } else { eye });
+            g.world.keep_near(focus);
+        }
         // Nothing is borrowed here, because scripts use the game themselves.
         match &mut self.scripts {
             Some(s) => s.step(STEP),
@@ -366,6 +381,7 @@ impl Play {
         let input = if direct(g) { Input::default() } else { input };
         g.world.input.end_step();
         g.world.session.played += STEP as f64;
+        g.world.shape_land();
         if !g.world.acting {
             let player = g.player.exists().then(|| (g.player.feet(), g.player.radius()));
             g.world.walk(player);
@@ -394,6 +410,11 @@ impl Play {
         let film = g.cutscene.as_ref().and_then(|c| c.view(&g.world, 1.0)).map(|v| v.eye);
         let eye = film.or(g.camera.map(|c| c[1].0)).unwrap_or(g.player.feet());
         g.world.animate((g.player.velocity, g.player.grounded()), stand, eye);
+    }
+
+    /// The land as the game has changed it.
+    pub fn with_land<T>(&self, f: impl FnOnce(Option<&crate::land::Land>) -> T) -> T {
+        f(self.game.borrow().world.scene.land.as_ref())
     }
 
     /// True when the picture of the objects has to be brought up to date.

@@ -80,6 +80,15 @@ pub mod icon {
     pub const PEOPLE: &str = "M12 4a4 4 0 1 0 .01 0M4 21c.6-4.5 3.8-7 8-7s7.4 2.5 8 7";
     pub const LOOK: &str = "M12 3a9 9 0 1 0 0 18c1.8 0 2-1.2 1.4-2.3-.8-1.5.1-2.7 1.8-2.7H18a3 3 0 0 0 3-3c0-5.5-4-10-9-10zM7.5 11h.01M11 7.5h.01M15.5 8.5h.01";
     pub const BLOCKS: &str = "M4 4h7v7H4zM13 13h7v7h-7zM4 13h7v7H4zM13 7.5l3.5-3.5L20 7.5 16.5 11z";
+    pub const LAND: &str = "M2.500 18l5.500-9 3.500 5 3-4.500L21.500 18M2.500 21.500c4-2 6 1 10 0s5-1.500 9 0M8 9l1.500 4";
+    pub const RAISE: &str = "M3 20c4 0 5-7 9-7s5 7 9 7M12 9V3M9 5.500L12 3l3 2.500";
+    pub const LOWER: &str = "M3 13c4 0 5 7 9 7s5-7 9-7M12 3v7M9 7.500l3 2.500 3-2.500";
+    pub const SMOOTH: &str = "M3 9c3-4 6-4 9 0s6 4 9 0M3 16c3-2 6-2 9 0s6 2 9 0";
+    pub const LEVEL: &str = "M3 17h18M6 17V9h12v8M9 5h6";
+    pub const ROUGH: &str = "M3 17l2.500-5 2.500 3 2.500-8 3 7 2.500-4 2 4 3-3M3 20.500h18";
+    pub const BRUSH: &str = "M20 4c-5 1.500-9 5-10.500 9l2 2C15.500 13.500 18.500 9 20 4zM9 13.500c-3 0-3.500 2-3.500 3.500S4.500 19.500 3 20c3.500 1.500 8 .5 8-4z";
+    pub const ROAD: &str = "M8 3L4 21M16 3l4 18M12 4v3M12 10.500v3M12 17v3";
+    pub const PLANT: &str = "M12 21V10M12 13c0-4 3-7 8-7 0 5-3 7-8 7zM12 16c0-3-2.500-5-7-5 0 4 3 5 7 5z";
     pub const MENUS: &str = "M3 5h18v14H3zM7 9h6M7 12.500h10M7 16h4";
     pub const MUSIC: &str = "M9 18V5l11-2v13M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z";
     pub const FILM: &str = "M3 7h12v10H3zM15 11l6-3.500v9L15 13M6 10h.01";

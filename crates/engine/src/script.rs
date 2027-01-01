@@ -11,7 +11,7 @@ use crate::nav::{Goal, Room, State};
 use crate::play::Game;
 use crate::scene::{Object, Rgb};
 use crate::world::{How, PLAYER, Sound, Text, reach};
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 use mlua::{Error, Function, Lua, LuaSerdeExt, MetaMethod, Table, UserData, UserDataFields, UserDataMethods, Value, Variadic, Vector, VmState};
 use rapier3d::prelude::SharedShape;
 use std::cell::{Cell, RefCell};
@@ -141,10 +141,17 @@ EFFECTS  effect("explosion", position) plays a visual effect: fire, smoke, magic
          o.effect = "torch" gives an object an effect of its own, and nil ends it. An object's `effect` can also be set with
          change_scene, so torches and fires need no script at all.
          burst(position, {count=12, speed=3, size=0.07, color="#ffd24a"}) throws a few simple bright sparks.
-WORLD    raycast(from, direction, distance) returns nil or {object, position, normal, distance}. object can be player
+WORLD    raycast(from, direction, distance) returns nil or {object, position, normal, distance, land}. object can be player.
+         It is nil where the ray met the land, and land is true then
          time() seconds since the start.   load_scene("name")
          load_scene("house", {keep=true, at=vec(2, 0, 1), yaw=90}) keeps the scene that is left as it is now, for when the player comes
          back to it, and puts the player at a place. Without at they start at the spawn.
+LAND     For scenes with land (the op "land" of change_scene). land.height(x, z) is the height of the ground, or nil beyond the edge.
+         land.normal(x, z) is the way it faces, land.layer(x, z) what it is made of: "grass", "earth", "rock", "sand", "snow".
+         land.change{how="lower", at={x, z}, radius=4, amount=1.5} digs while playing, with the fields of the op and how for "do".
+         What has changed goes into saved games.
+         With the scene's load_distance, objects far from the player sleep: they aren't drawn or solid, and their update waits.
+         find, get and o.data still work on them, and they wake as the player comes near. Scene scripts always run.
 SAVING   save.write("slot1", {label="By the lake"}) saves the whole game: the scene, the player, every object that has moved, changed,
          gone or been made, every o.data and player.data, and save.data. save.load("slot1") goes on with it, false if there is none.
          save.list() returns {slot, label, scene, played (seconds), time (for os.date), broken}, the newest first. save.exists(slot)
@@ -981,6 +988,9 @@ impl Scripts {
             }
         }
         for i in 0..self.instances.len() {
+            if self.asleep(i) {
+                continue;
+            }
             if let Some(f) = self.instances[i].update.clone() {
                 self.call(i, &f, dt);
             }
@@ -988,6 +998,12 @@ impl Scripts {
         self.timers(dt);
         self.touches();
         self.settle();
+    }
+
+    /// Whether what this script belongs to is too far away to matter now.
+    fn asleep(&self, i: usize) -> bool {
+        let w = &self.game.borrow().world;
+        w.scene.load_distance > 0.0 && self.instances[i].object.and_then(|id| w.object(id)).is_some_and(|o| o.asleep)
     }
 
     fn timers(&mut self, dt: f32) {
@@ -1020,7 +1036,7 @@ impl Scripts {
             let now: HashSet<u128> = {
                 let g = self.game.borrow();
                 let Some(at) = g.world.at(id) else { continue };
-                if g.world.is_doomed(id) {
+                if g.world.is_doomed(id) || g.world.scene.objects[at].asleep {
                     continue;
                 }
                 g.world.overlaps(shape, g.world.things[at].new, id).into_iter().collect()
@@ -1187,12 +1203,32 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
         let hit = gm.borrow().world.ray(from_lua(from)?, from_lua(dir)?, far.unwrap_or(1000.0), |_| false);
         let Some(hit) = hit else { return Ok(None) };
         let t = lua.create_table()?;
-        t.set("object", who_is(lua, &gm, &sh, hit.object.map_or(PLAYER, u128::from))?)?;
+        if !hit.land {
+            t.set("object", who_is(lua, &gm, &sh, hit.object.map_or(PLAYER, u128::from))?)?;
+        }
+        t.set("land", hit.land)?;
         t.set("position", to_lua(hit.position))?;
         t.set("normal", to_lua(hit.normal))?;
         t.set("distance", hit.distance)?;
         Ok(Some(t))
     })?)?;
+    let land = lua.create_table()?;
+    let gm = game.clone();
+    land.set("height", lua.create_function(move |_, (x, z): (f32, f32)| Ok(gm.borrow().world.scene.land.as_ref().and_then(|l| l.ground(Vec2::new(x, z)))))?)?;
+    let gm = game.clone();
+    land.set("normal", lua.create_function(move |_, (x, z): (f32, f32)| Ok(gm.borrow().world.scene.land.as_ref().map(|l| to_lua(l.normal(Vec2::new(x, z))))))?)?;
+    let gm = game.clone();
+    land.set("layer", lua.create_function(move |_, (x, z): (f32, f32)| {
+        let g = gm.borrow();
+        let l = g.world.scene.land.as_ref();
+        Ok(l.filter(|l| l.covers(Vec2::new(x, z))).map(|l| l.layers[l.layer_at(Vec2::new(x, z))].name.clone()))
+    })?)?;
+    let gm = game.clone();
+    land.set("change", lua.create_function(move |lua, fields: Table| {
+        let fields: serde_json::Value = lua.from_value(Value::Table(fields))?;
+        crate::land::change(&mut gm.borrow_mut().world.scene, &fields).map(|_| ()).map_err(lua_error)
+    })?)?;
+    g.set("land", land)?;
     let gm = game.clone();
     g.set("find_way", lua.create_function(move |lua, (from, to, how): (Value, Value, Option<Table>)| {
         let g = &mut *gm.borrow_mut();

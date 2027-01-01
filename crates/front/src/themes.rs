@@ -82,13 +82,20 @@ pub struct Tool {
     pub asks: [&'static str; 3],
 }
 
-pub const TOOLS: [Tool; 10] = [
+pub const TOOLS: [Tool; 11] = [
     Tool {
         name: "Scene",
         title: "Build a scene",
         about: "Place things, light them and walk around in them.",
         icon: icon::SCENE,
         asks: ["Build a village with a well, a bakery and rooftops I can climb.", "Move the tower back and put a path in front of it.", "Hide three coins where you have to jump."],
+    },
+    Tool {
+        name: "Land",
+        title: "Shape the land",
+        about: "Mountains, valleys and roads, sculpted with a brush or made at once.",
+        icon: icon::LAND,
+        asks: ["Make a green valley with mountains all around it.", "Lead a road from the village over the hill.", "Cover the slopes with pine trees and rocks."],
     },
     Tool {
         name: "Characters",
@@ -161,7 +168,7 @@ pub struct Game {
     pub about: &'static str,
 }
 
-pub const GAMES: [Game; 10] = [
+pub const GAMES: [Game; 11] = [
     Game { id: "village-quest", name: "Village quest", about: "Third person" },
     Game { id: "neon-city", name: "Neon city", about: "First person" },
     Game { id: "side-platformer", name: "Side platformer", about: "Side view" },
@@ -171,6 +178,7 @@ pub const GAMES: [Game; 10] = [
     Game { id: "moon-base", name: "Moon base", about: "Low gravity" },
     Game { id: "shrine-hill", name: "Shrine hill", about: "Anime" },
     Game { id: "ember-ruins", name: "Ember ruins", about: "Anime" },
+    Game { id: "wild-valley", name: "Wild valley", about: "Open world" },
     Game { id: "raider-keep", name: "Raider keep", about: "Fights" },
 ];
 
@@ -211,7 +219,7 @@ macro_rules! pictures {
 pictures!(
     "red-moor", "rainy-neon", "anime", "crimson-hall", "winter", "retro-pixel", "horror", "space", "golden-hour", "summer-road", "hand-painted",
     "low-poly", "noir", "comic-ink", "dreamy-pastel", "cartoon", "realistic-day", "overcast", "moonlit-night", "dark-anime", "dark-hall",
-    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep",
+    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley",
     "fallen-keep", "fallen-keep-red", "summer-road-dusk", "landing-bay",
 );
 

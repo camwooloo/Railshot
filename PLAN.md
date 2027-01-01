@@ -108,8 +108,9 @@ Done:
 
 Next:
 
-11. **Big scenes:** skipping what is hidden behind other things, simpler models far away and cutting up large models are done.
-    Compressed pictures and loading in pieces come next.
+11. **Big scenes:** skipping what is hidden behind other things, simpler models far away and cutting up large models are done,
+    and so are open worlds: land to sculpt, paint and plant on a page of its own, and only what is near the player awake.
+    Compressed pictures, loading models while playing, water, and land in ray tracing come next.
 12. **Living worlds:** moving parts from 3D Builds joints. Visual effects and their page are done. Menus and displays have a format, a designer and AI tools of their own. Enemies that find their way, hide and fight are done.
 13. **Saved games, changeable keys and gamepads** are done, also for AI tools.
 14. **Full examples:** a fast first-person shooter, then a small game of another kind.

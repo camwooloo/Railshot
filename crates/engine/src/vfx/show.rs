@@ -236,7 +236,8 @@ fn floor_below(scene: &Scene, me: &Object, at: Vec3) -> f32 {
         o.id != me.id && o.solid && o.shape != Shape::None && o.rotation == [0.0; 3] && d.x <= half.x && d.z <= half.z
     };
     let tops = scene.objects.iter().filter(under).map(|o| o.position[1] + o.size[1] * 0.5).filter(|y| *y <= at.y + 0.1);
-    tops.fold(None, |a: Option<f32>, y| Some(a.map_or(y, |a| a.max(y)))).unwrap_or(me.position[1] - me.size[1] * 0.5)
+    let land = scene.land.as_ref().map(|l| l.height(glam::Vec2::new(at.x, at.z))).filter(|y| *y <= at.y + 0.1);
+    tops.chain(land).fold(None, |a: Option<f32>, y| Some(a.map_or(y, |a| a.max(y)))).unwrap_or(me.position[1] - me.size[1] * 0.5)
 }
 
 /// Its age when it is played over and over, and the number of the round.
