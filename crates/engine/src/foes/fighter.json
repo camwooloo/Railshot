@@ -1,0 +1,12 @@
+{
+  "about": "A raider with a red scarf and a hard look",
+  "height": 1.78,
+  "build": 0.62,
+  "stance": "wary",
+  "skin": "#e9c6b0",
+  "face": { "jaw": 0.7, "brows": 0.75, "mood": 0.95, "mark": "scar" },
+  "eyes": { "color": "#e0562a", "shape": "sharp", "size": 0.35, "open": 0.3, "tilt": 0.7 },
+  "hair": { "style": "short", "color": "#2b2529", "tips": "#8c2b2b", "pin": false },
+  "outfit": { "top": "jacket", "waist": "belt", "length": 0.5, "main": "#2f2a2e", "second": "#7d6a58", "accent": "#a8542e", "scarf": "#a8272a", "cape": false, "torn": 0.8 },
+  "armour": { "amount": "light", "style": "ranger", "metal": "#57545c", "accent": "#8a4a2c" }
+}

@@ -357,6 +357,10 @@ impl Play {
         let input = if direct(g) { Input::default() } else { input };
         g.world.input.end_step();
         g.world.session.played += STEP as f64;
+        if !g.world.acting {
+            let player = g.player.exists().then(|| (g.player.feet(), g.player.radius()));
+            g.world.walk(player);
+        }
         let fallen = g.world.scene.player.body.filter(|id| g.world.has_fallen(*id) || g.world.acting).and_then(|id| g.world.object(id));
         match fallen.map(|o| o.pos()) {
             Some(at) => {
@@ -367,6 +371,11 @@ impl Play {
         }
         g.world.physics_step();
         let stand = stand(g, 1.0);
+        // So that scripts on the player's own body know where it is.
+        if let Some(i) = g.world.scene.player.body.filter(|id| !g.world.acting && !g.world.has_fallen(*id)).and_then(|id| g.world.at(id)) {
+            let t = &mut g.world.things[i];
+            (t.old, t.new) = (t.new, stand);
+        }
         let film = g.cutscene.as_ref().and_then(|c| c.view(&g.world, 1.0)).map(|v| v.eye);
         let eye = film.or(g.camera.map(|c| c[1].0)).unwrap_or(g.player.feet());
         g.world.animate((g.player.velocity, g.player.grounded()), stand, eye);

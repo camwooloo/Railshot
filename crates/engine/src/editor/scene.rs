@@ -5,6 +5,7 @@ use super::widgets::{self as w, Kind, Palette, icon, look, plain, spoken};
 use super::{Action, Editor, Facts, Next, history, save};
 use crate::character;
 use crate::doc::Doc;
+use crate::foes;
 use crate::reflex::Reflex;
 use crate::render::{Quality, Upscale};
 use crate::scene::{Light, LightKind, Material, Object, PlayerKind, Rgb, Shape};
@@ -22,6 +23,7 @@ enum Shelf {
     Blocks,
     Models,
     Characters,
+    Enemies,
 }
 
 /// What a card on the shelf puts into the scene.
@@ -30,6 +32,7 @@ enum Thing {
     Shape(Shape),
     Light(LightKind),
     Model(String),
+    Enemy(usize),
 }
 
 struct Drag {
@@ -59,11 +62,13 @@ pub struct Page {
     /// A card that is being pulled into the view.
     carry: Option<(Thing, String)>,
     shown: Option<u32>,
+    /// The enemy whose patrol gets another place with every press on the ground.
+    pub route: Option<u32>,
 }
 
 impl Default for Page {
     fn default() -> Self {
-        Self { tool: Tool::Move, own: false, snap: false, more: vec![], drag: None, search: String::new(), shelf: Shelf::Blocks, shelf_open: true, theme: None, shelf_find: String::new(), bare: false, save_name: None, carry: None, shown: None }
+        Self { tool: Tool::Move, own: false, snap: false, more: vec![], drag: None, search: String::new(), shelf: Shelf::Blocks, shelf_open: true, theme: None, shelf_find: String::new(), bare: false, save_name: None, carry: None, shown: None, route: None }
     }
 }
 
@@ -76,7 +81,7 @@ impl Editor {
         if hit(Modifiers::NONE, Key::Delete) || hit(Modifiers::NONE, Key::Backspace) {
             self.delete(doc);
         }
-        if hit(Modifiers::NONE, Key::Escape) {
+        if hit(Modifiers::NONE, Key::Escape) && self.scene.route.take().is_none() {
             doc.selected = None;
             self.scene.more.clear();
         }
@@ -414,6 +419,7 @@ impl Editor {
             }
         }
 
+        let busy = self.senses(ui, &paint, &lens, doc);
         let pointer = ui.input(|i| i.pointer.latest_pos()).filter(|p| rect.contains(*p) || self.scene.drag.is_some());
         let mut hot = None;
         for o in self.chosen(doc).into_iter().skip(1).filter_map(|id| doc.scene.get(id)) {
@@ -427,7 +433,7 @@ impl Editor {
             let all = view::handles(&lens, o.pos(), turn, tool);
             let held = self.scene.drag.as_ref().map(|d| d.handle);
             hot = held.or_else(|| {
-                let p = pointer.filter(|_| r.hovered() && !self.flying && !around)?;
+                let p = pointer.filter(|_| r.hovered() && !self.flying && !around && !busy)?;
                 // The whole size lies over the others in the middle.
                 all.iter().find(|h| h.handle == Handle::All && h.is_near(p)).or_else(|| all.iter().rev().find(|h| h.is_near(p))).map(|h| h.handle)
             });
@@ -459,6 +465,9 @@ impl Editor {
             && !around
             && let Some(p) = pointer
         {
+            if self.add_stop(doc, &lens, p) {
+                return;
+            }
             let mark = marks.iter().find(|(_, at)| at.distance(p) < 14.0).map(|m| m.0);
             let id = mark.or_else(|| view::pick(doc, &lens.ray(p)));
             self.select(doc, id, ctrl || shift);
@@ -554,7 +563,7 @@ impl Editor {
         let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(r));
         ui.set_clip_rect(r.intersect(ui.clip_rect()));
         let mut x = r.left() + 8.0;
-        for (tab, name) in [(Shelf::Blocks, "Blocks"), (Shelf::Shapes, "Shapes"), (Shelf::Lights, "Lights"), (Shelf::Models, "Models"), (Shelf::Characters, "Characters")] {
+        for (tab, name) in [(Shelf::Blocks, "Blocks"), (Shelf::Shapes, "Shapes"), (Shelf::Lights, "Lights"), (Shelf::Models, "Models"), (Shelf::Characters, "Characters"), (Shelf::Enemies, "Enemies")] {
             let on = self.scene.shelf == tab && self.scene.shelf_open;
             let g = look::galley(ui.painter(), name, 14.0, 550.0, c.ink, f32::INFINITY);
             let q = Rect::from_min_size(pos2(x, r.top() + 8.0), vec2(g.size().x + 26.0, 34.0));
@@ -576,7 +585,7 @@ impl Editor {
             return;
         }
         let find = Rect::from_min_max(pos2((r.right() - 170.0).max(x + 8.0), r.top() + 8.0), pos2(r.right() - 10.0, r.top() + 42.0));
-        if find.width() > 90.0 && !matches!(self.scene.shelf, Shelf::Shapes | Shelf::Lights) {
+        if find.width() > 90.0 && !matches!(self.scene.shelf, Shelf::Shapes | Shelf::Lights | Shelf::Enemies) {
             w::field(ui, &c, find, &mut self.scene.shelf_find, "Find", Some(icon::SEARCH));
         }
         let words = self.scene.shelf_find.trim().to_lowercase();
@@ -595,6 +604,7 @@ impl Editor {
             }
             Shelf::Models => doc.model_files().into_iter().filter(|m| !m.starts_with(character::PREFIX) && fits(m)).map(|m| (Thing::Model(m.clone()), spoken(&m), icon::CUBE)).collect(),
             Shelf::Characters => doc.model_files().into_iter().filter(|m| m.starts_with(character::PREFIX) && fits(m)).map(|m| (Thing::Model(m.clone()), spoken(&m), icon::PEOPLE)).collect(),
+            Shelf::Enemies => foes::KINDS.iter().enumerate().map(|(i, k)| (Thing::Enemy(i), k.label.to_string(), icon::PEOPLE)).collect(),
         };
         let first = match self.scene.shelf {
             Shelf::Models => Some(("Import", icon::IMPORT)),
@@ -637,7 +647,11 @@ impl Editor {
                     if !ui.is_rect_visible(q) {
                         continue;
                     }
-                    let picture = if let Thing::Model(m) = thing { self.picture_of(ui, doc, m) } else { None };
+                    let picture = match thing {
+                        Thing::Model(m) => self.picture_of(ui, doc, m),
+                        Thing::Enemy(i) => self.picture_of(ui, doc, &foes::KINDS[*i].model()),
+                        _ => None,
+                    };
                     let a = w::card(ui, &c, q, name, picture, path, false, Sense::click_and_drag());
                     if a.clicked() {
                         if let Err(e) = self.put(doc, thing, None) {
@@ -647,7 +661,7 @@ impl Editor {
                     if a.drag_started() {
                         self.scene.carry = Some((thing.clone(), name.clone()));
                     }
-                    a.on_hover_text("Press to add it, or pull it into the view");
+                    a.on_hover_text(if let Thing::Enemy(i) = thing { foes::KINDS[*i].about } else { "Press to add it, or pull it into the view" });
                 }
                 if all.is_empty() && first.is_none() {
                     look::text(ui.painter(), whole.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, "Nothing is called that", 14.0, 450.0, c.muted);
@@ -676,6 +690,7 @@ impl Editor {
     fn put(&mut self, doc: &mut Doc, thing: &Thing, at: Option<Vec3>) -> Result<(), String> {
         match thing {
             Thing::Model(name) => self.add_model(doc, name.clone(), at),
+            Thing::Enemy(i) => self.add_enemy(doc, &foes::KINDS[*i], at),
             Thing::Shape(shape) => self.add(doc, Object { name: shape.label().into(), shape: *shape, ..Default::default() }, at),
             Thing::Light(kind) => {
                 let light = Light { kind: *kind, ..Default::default() };
@@ -752,8 +767,16 @@ impl Editor {
                 if let Some(m) = o.model.clone().filter(|m| m.starts_with(character::PREFIX))
                     && w::wide(ui, &c, "Change this character", Some(icon::PEOPLE), Kind::Main)
                 {
+                    // One that comes with the engine gets a file in the project, to be changed there.
+                    if !doc.model_files().contains(&m) {
+                        let _ = doc.make_character(&m, &serde_json::Value::Null, None);
+                    }
                     self.characters.choose(m);
                     self.next_desk = Some(Desk::Characters);
+                }
+                let fights = foes::is(&o);
+                if fights {
+                    self.fight(ui, doc, &mut o);
                 }
                 w::section(ui, &c, "Place", icon::MOVE, true, |ui| {
                     w::triple(ui, &c, "Position", &mut o.position, 0.01, -9999.0);
@@ -762,6 +785,9 @@ impl Editor {
                 });
                 if o.shape != Shape::None {
                     w::section(ui, &c, "Look", icon::LOOK, true, |ui| object_look(ui, &c, doc, &mut o));
+                }
+                if !fights && doc.library.rig(&o).is_some() {
+                    self.fight(ui, doc, &mut o);
                 }
                 w::section(ui, &c, "Light", icon::LAMP, o.light.is_some(), |ui| object_light(ui, &c, doc, &mut o));
                 w::section(ui, &c, "In the game", icon::GAMES, true, |ui| {

@@ -65,7 +65,7 @@ and its cliffs are worn by simulated rain.
 
 ## Start from a game that already plays
 
-Nine small games come with the engine, each with its own goal, creatures, sounds and people to talk to. Start one, change
+Ten small games come with the engine, each with its own goal, creatures, sounds and people to talk to. Start one, change
 whatever you like, and it is yours. In the editor they are under Scene > New from a starter game, and AI tools can start
 them in one step.
 
@@ -79,6 +79,9 @@ them in one step.
 | **Low gravity** | **Third person, anime** | |
 | <img src="docs/games/moon-base.jpg" alt="Domes and a glowing reactor on a moon"> | <img src="docs/games/shrine-hill.jpg" alt="An anime heroine below a red gate and cherry trees"> | <img src="docs/games/ember-ruins.jpg" alt="An anime wanderer in a red cape on the road to a ruined castle"> |
 | `--game moon-base` | `--game shrine-hill` | `--game ember-ruins` |
+| **Fights** | | |
+| <img src="docs/games/raider-keep.jpg" alt="Raiders surround an anime wanderer in the court of an old keep"> | | |
+| `--game raider-keep` | | |
 
 `--game blank` is a meadow and a player for a game of your own. A scene can also have no player at all, when a script does
 everything.
@@ -152,6 +155,8 @@ in your own words, then change any of its settings and save it as your own. Thes
   rain, wind and echo indoors. Your own WAV, OGG, MP3 and FLAC files go in a `sounds` folder.
 - **Movement that feels good from the start.** Forgiving jumps, quick starts and stops, soft cameras, and a walking, running and
   jumping character with eight outfits. All of it can be tuned or replaced.
+- **Enemies that think:** they patrol, see and hear, find their way around walls, call each other, take cover, surround you,
+  search when they have lost you, and go home again. Four kinds, or any character of your own. AI tools place and test them too.
 - **Ready-made scripts** for coins, keys, doors, springs, moving and crumbling platforms, checkpoints, creatures, talking
   people and goals. Give one to an object and it works.
 - **Lifelike light.** Sun and sky, bounced light, soft shadows, reflections, light shafts, fog, rain and snow, and
