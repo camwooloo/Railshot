@@ -69,3 +69,27 @@ pub fn clamp(v: f32, lo: f32, hi: f32) -> f32 {
         v
     }
 }
+
+pub fn length(v: Vec3) -> f32 {
+    dot(v, v).sqrt()
+}
+
+pub const DEGREES: f32 = 0.017_453_292_5;
+
+/// As `std::remainder`: what is left of `x` after the nearest whole number of `y`.
+pub fn remainder(x: f32, y: f32) -> f32 {
+    let y = y.abs();
+    let mut r = x.abs() % (y + y);
+    if r + r > y {
+        r -= y;
+        if r + r >= y {
+            r -= y;
+        }
+    }
+    if x.is_sign_negative() { -r } else { r }
+}
+
+/// The shortest turn from one angle to another, in radians.
+pub fn turn_to(from: f32, to: f32) -> f32 {
+    remainder(to - from, 360.0 * DEGREES)
+}

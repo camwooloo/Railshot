@@ -4,8 +4,10 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod assets;
+pub mod bots;
 pub mod math;
 pub mod physics;
 pub mod player;
 pub mod random;
+pub mod skeleton;
 pub mod weapons;

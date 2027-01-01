@@ -58,6 +58,43 @@ impl Random {
     }
 }
 
+impl Random {
+    /// As `std::uniform_int_distribution(0, n - 1)` of libstdc++.
+    pub fn below(&mut self, n: usize) -> usize {
+        let range = n as u32;
+        let mut product = self.bits() as u64 * range as u64;
+        if (product as u32) < range {
+            let threshold = range.wrapping_neg() % range;
+            while (product as u32) < threshold {
+                product = self.bits() as u64 * range as u64;
+            }
+        }
+        (product >> 32) as usize
+    }
+
+    /// `bits() % n`, as the original picks among a few.
+    pub fn pick(&mut self, n: usize) -> usize {
+        self.bits() as usize % n
+    }
+
+    /// 1 or -1.
+    pub fn side(&mut self) -> f32 {
+        if self.bits() & 1 != 0 { 1.0 } else { -1.0 }
+    }
+
+    /// As the first number of a new `std::normal_distribution<float>`: around 0, and two of three within 1.
+    pub fn normal(&mut self) -> f32 {
+        loop {
+            let x = 2.0 * self.unit() - 1.0;
+            let y = 2.0 * self.unit() - 1.0;
+            let r2 = x * x + y * y;
+            if r2 <= 1.0 && r2 != 0.0 {
+                return y * (-2.0 * r2.ln() / r2).sqrt();
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
