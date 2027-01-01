@@ -13,6 +13,7 @@ use crate::skeleton::{
 use bytemuck::{Pod, Zeroable};
 use std::collections::{BTreeMap, HashMap};
 use std::num::NonZeroU64;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
 use wgpu::*;
 
@@ -593,6 +594,7 @@ impl Kit {
 }
 
 /// One of the paint's own textures, or what stands in for it.
+#[derive(Clone, Copy)]
 struct Own {
     binding: u32,
     texture: Option<usize>,
@@ -626,15 +628,14 @@ pub struct Paint {
     pub bends: bool,
     /// Numbers of the material and then of its four global blocks.
     pub normal: [Vec<f32>; 5],
-    /// Those an action left (color rolled on inspection).
-    pub keeps: Vec<f32>,
     /// Which of them are not the normal ones now.
-    changed: [bool; 5],
+    changed: [AtomicBool; 5],
     at: [u64; 5],
     numbers: Buffer,
-    own: Vec<Own>,
+    /// Its textures, and how many places each of its two programs has for them.
+    worn: Mutex<(Vec<Own>, BindGroup)>,
+    places: [usize; 2],
     mixes: Vec<(u32, usize)>,
-    group: BindGroup,
     form: Form,
     looks: [OnceLock<RenderPipeline>; 3],
 }
@@ -906,12 +907,17 @@ impl Paint {
             rigid,
             bends,
             normal,
-            keeps: Vec::new(),
-            changed: [false; 5],
+            changed: Default::default(),
             at,
-            group: Self::tie(kit, &layout, &numbers, &at, &used, &own, &mixes, tex),
+            worn: {
+                let g = Self::tie(kit, &layout, &numbers, &at, &used, &own, &mixes, tex);
+                Mutex::new((own, g))
+            },
+            places: [&o.vs, &o.ps].map(|side| {
+                let of = side.resources.iter().filter(|r| r.sample == 0);
+                of.map(|r| r.pos as usize + 1).max().unwrap_or(0)
+            }),
             numbers,
-            own,
             mixes,
             form: Form {
                 corners,
@@ -984,42 +990,57 @@ impl Paint {
         })
     }
 
+    fn tie_again(&self, kit: &Kit, worn: &mut (Vec<Own>, BindGroup), tex: &[Option<TextureView>]) {
+        worn.1 = Self::tie(
+            kit,
+            &self.form.layout,
+            &self.numbers,
+            &self.at,
+            &self.form.used,
+            &worn.0,
+            &self.mixes,
+            tex,
+        );
+    }
+
     /// One of the textures became another one (the portrait of who died).
-    pub fn replaced(&mut self, kit: &Kit, which: usize, tex: &[Option<TextureView>]) {
-        if self.own.iter().any(|o| o.texture == Some(which)) {
-            self.group = Self::tie(
-                kit,
-                &self.form.layout,
-                &self.numbers,
-                &self.at,
-                &self.form.used,
-                &self.own,
-                &self.mixes,
-                tex,
-            );
+    pub fn replaced(&self, kit: &Kit, which: usize, tex: &[Option<TextureView>]) {
+        let mut worn = self.worn.lock().unwrap();
+        if worn.0.iter().any(|o| o.texture == Some(which)) {
+            self.tie_again(kit, &mut worn, tex);
         }
+    }
+
+    /// Takes the textures of another material with the same program, and keeps its own numbers (the phrases of a sign).
+    pub fn wear(&self, kit: &Kit, other: &Paint, tex: &[Option<TextureView>]) {
+        if std::ptr::eq(self, other) {
+            return;
+        }
+        let theirs = other.worn.lock().unwrap().0.clone();
+        let mut worn = self.worn.lock().unwrap();
+        for o in &mut worn.0 {
+            let side = usize::from(o.binding >= TEXTURES[1]);
+            if self.places[side] == other.places[side]
+                && let Some(t) = theirs.iter().find(|t| t.binding == o.binding)
+            {
+                o.texture = t.texture;
+            }
+        }
+        self.tie_again(kit, &mut worn, tex);
     }
 
     /// Numbers that an action changes: `which` is 0 for the material, then its global blocks. None: the normal ones again. What is said
     /// last before the frame ends counts for the whole frame.
-    pub fn change(&mut self, kit: &Kit, which: usize, numbers: Option<&[f32]>) {
-        let size = self.normal[which].len();
-        match numbers {
-            Some(n) => {
-                let n = &n[..n.len().min(size)];
-                kit.queue
-                    .write_buffer(&self.numbers, self.at[which], bytemuck::cast_slice(n));
-                self.changed[which] = true;
-            }
-            None if std::mem::take(&mut self.changed[which]) => {
-                kit.queue.write_buffer(
-                    &self.numbers,
-                    self.at[which],
-                    bytemuck::cast_slice(&self.normal[which]),
-                );
-            }
-            None => {}
-        }
+    pub fn change(&self, kit: &Kit, which: usize, numbers: Option<&[f32]>) {
+        let normal = &self.normal[which];
+        let n = match numbers {
+            Some(n) => &n[..n.len().min(normal.len())],
+            None if self.changed[which].load(Relaxed) => normal,
+            None => return,
+        };
+        self.changed[which].store(numbers.is_some(), Relaxed);
+        kit.queue
+            .write_buffer(&self.numbers, self.at[which], bytemuck::cast_slice(n));
     }
 
     fn look(&self, kit: &Kit, side: usize) -> &RenderPipeline {
@@ -1446,7 +1467,7 @@ impl Paints {
         pass.set_pipeline(look);
         pass.set_stencil_reference(self.mark);
         pass.set_bind_group(0, &*engine, &at);
-        pass.set_bind_group(1, &p.group, &[]);
+        pass.set_bind_group(1, &p.worn.lock().unwrap().1, &[]);
         pass.set_bind_group(2, self.around.as_ref(), &[]);
         if p.rigid {
             pass.set_bind_group(3, search, &[]);
