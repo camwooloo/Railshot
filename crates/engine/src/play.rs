@@ -55,6 +55,10 @@ impl Play {
 
     /// Scripts are read from `folder`. Problems in them go to the log, and the rest of the game still runs.
     pub fn after(before: Before, scene: &Scene, library: Rc<Library>, folder: &Path) -> Self {
+        // A Roblox game becomes the place that it would be there, and a stand-in for Roblox runs that.
+        let stage = scene.roblox.is_some().then(|| crate::roblox::run::stage(scene, &library, folder.parent().unwrap_or(folder)));
+        let bare = stage.as_ref().and_then(|s| s.as_ref().ok()).map(|s| s.scene.clone());
+        let scene = bare.as_ref().unwrap_or(scene);
         let mut world = World::new(scene, library);
         world.input = crate::controls::Buttons::new(before.store.clone());
         (world.discord, world.store, world.session) = (before.discord, before.store, before.session);
@@ -83,7 +87,16 @@ impl Play {
             log.add(0.0, format!("error: {w}"));
         }
         let game = Rc::new(RefCell::new(Game { world, player, camera: None, cutscene, black: 0.0, log }));
-        let scripts = Scripts::new(&game, folder);
+        let scripts = match stage {
+            Some(Ok(stage)) => Scripts::roblox(&game, folder, stage),
+            Some(Err(e)) => {
+                let log = &mut game.borrow_mut().log;
+                log.errors += 1;
+                log.add(0.0, format!("error: {e}"));
+                None
+            }
+            None => Scripts::new(&game, folder),
+        };
         Self { game, scripts, spare: 0.0, was_moving: false }
     }
 
@@ -319,6 +332,16 @@ impl Play {
         self.scripts.as_mut().ok_or("scripts could not start")?.run(code)
     }
 
+    /// The game is over. Only games for Roblox want to know.
+    pub fn finish(&mut self) {
+        if let Some(s) = &mut self.scripts {
+            s.finish();
+        }
+    }
+    pub fn scripts_mut(&mut self) -> Option<&mut Scripts> {
+        self.scripts.as_mut()
+    }
+
     pub fn look(&mut self, right: f32, down: f32) {
         let g = &mut *self.game.borrow_mut();
         if !g.cutscene.as_ref().is_some_and(|c| c.cut.films()) {
@@ -352,7 +375,11 @@ impl Play {
         }
     }
 
-    fn step(&mut self, input: Input) {
+    fn step(&mut self, mut input: Input) {
+        if self.game.borrow().world.roblox.is_some() {
+            // Jumps of Roblox are always whole ones.
+            input.let_go = false;
+        }
         {
             let g = &mut *self.game.borrow_mut();
             if g.world.moving {

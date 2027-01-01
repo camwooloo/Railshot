@@ -1177,6 +1177,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
                 scene.feet = op["feet"].as_bool().unwrap_or(true);
                 scene.player = Default::default();
                 scene.sound = Default::default();
+                scene.roblox = None;
             }
             if !op["player"].is_null() {
                 let Value::Object(mut fields) = json!(scene.player) else { return Err("internal error".into()) };
@@ -1198,6 +1199,17 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             }
             if !op["scripts"].is_null() {
                 scene.scripts = serde_json::from_value(op["scripts"].clone()).map_err(|e| format!("scripts: {e}"))?;
+            }
+            match &op["roblox"] {
+                Value::Null if op.get("roblox").is_none() => {}
+                Value::Null | Value::Bool(false) => scene.roblox = None,
+                Value::Bool(true) => scene.roblox = Some(scene.roblox.take().unwrap_or_default()),
+                Value::Object(change) => {
+                    let Value::Object(mut fields) = json!(scene.roblox.as_deref().cloned().unwrap_or_default()) else { return Err("internal error".into()) };
+                    merge(&mut fields, change);
+                    scene.roblox = Some(serde_json::from_value(Value::Object(fields)).map_err(|e| format!("roblox field: {e}"))?);
+                }
+                _ => return Err("'roblox' must be a set of fields, true, or null for a game that isn't for Roblox".into()),
             }
             Ok(json!({ "scene": scene.name }))
         }

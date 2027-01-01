@@ -117,6 +117,12 @@ pub struct Player {
     clock: f32,
     /// Scripts can stop the player from moving, for example in a menu.
     pub enabled: bool,
+    /// Nobody sees the figure, such as while it waits to be back.
+    pub hidden: bool,
+    /// Below this height the player comes back to the start.
+    pub lowest: f32,
+    /// The camera stands right behind the player and not at the shoulder.
+    pub centred: bool,
 }
 
 fn short_way(from: f32, to: f32) -> f32 {
@@ -164,6 +170,9 @@ impl Player {
             facing: yaw,
             old_facing: yaw,
             enabled: true,
+            hidden: false,
+            lowest: scene.roblox.as_ref().map_or(-40.0, |r| r.lowest / crate::roblox::STUDS - 40.0),
+            centred: scene.roblox.is_some(),
             old_feel: Feel { follow: spawn, far: settings.camera_distance, ..Default::default() },
             feel: Feel { follow: spawn, far: settings.camera_distance, ..Default::default() },
             dip_speed: 0.0,
@@ -181,7 +190,7 @@ impl Player {
     }
     /// Whether the player's own body is in the picture.
     pub fn seen(&self) -> bool {
-        self.exists() && self.settings.kind != PlayerKind::FirstPerson
+        self.exists() && !self.hidden && self.settings.kind != PlayerKind::FirstPerson
     }
 
     /// Take over place and direction from an earlier player, after the scene has changed.
@@ -421,7 +430,7 @@ impl Player {
         if self.blocked > 4 {
             (self.velocity.x, self.velocity.z) = (real.x, real.z);
         }
-        if self.pos.y < -40.0 && world.scene.land.as_ref().is_none_or(|l| self.pos.y < l.bounds()[0] - 40.0) {
+        if self.pos.y < self.lowest && world.scene.land.as_ref().is_none_or(|l| self.pos.y < l.bounds()[0] - 40.0) {
             (self.pos, self.old_pos, self.velocity) = (self.spawn, self.spawn, Vec3::ZERO);
             self.jump_camera();
         }
@@ -505,7 +514,7 @@ impl Player {
     /// The point that a camera behind the player looks past.
     fn eyes(&self, centre: Vec3) -> Vec3 {
         let h = self.settings.height;
-        centre + Vec3::Y * (h * 0.4167) + Quat::from_rotation_y(self.yaw) * Vec3::X * (0.22 * h)
+        centre + Vec3::Y * (h * 0.4167) + Quat::from_rotation_y(self.yaw) * Vec3::X * if self.centred { 0.0 } else { 0.22 * h }
     }
     /// How far back a camera behind the player can go.
     fn free(&self, world: &World, from: Vec3) -> f32 {

@@ -24,6 +24,7 @@ mod land;
 mod moor;
 mod ruins;
 mod shrine;
+pub mod solids;
 mod village;
 
 pub const PREFIX: &str = "kit/";
@@ -49,13 +50,18 @@ pub struct Block {
 }
 
 pub fn all() -> impl Iterator<Item = &'static Block> {
-    [village::BLOCKS, nature::BLOCKS, land::BLOCKS, moor::BLOCKS, carved::BLOCKS, city::BLOCKS, people::BLOCKS, places::BLOCKS, shrine::BLOCKS, plants::BLOCKS, ruins::BLOCKS, hall::BLOCKS, anime::BLOCKS].into_iter().flatten()
+    [village::BLOCKS, nature::BLOCKS, land::BLOCKS, moor::BLOCKS, carved::BLOCKS, city::BLOCKS, people::BLOCKS, places::BLOCKS, shrine::BLOCKS, plants::BLOCKS, ruins::BLOCKS, hall::BLOCKS, anime::BLOCKS, solids::BLOCKS].into_iter().flatten()
 }
 pub fn find(name: &str) -> Option<&'static Block> {
     all().find(|b| b.name == name)
 }
 pub fn model_name(block: &str, variant: u32) -> String {
     format!("{PREFIX}{block}/{variant}")
+}
+
+/// The same block always gets the same chances.
+fn seed(block: &Block, variant: u32) -> u32 {
+    block.name.bytes().fold(variant.wrapping_mul(0x9e37_79b9), |h, c| (h ^ c as u32).wrapping_mul(0x0100_0193))
 }
 
 /// Make the block with this full name.
@@ -67,8 +73,7 @@ pub fn make(name: &str) -> Result<Model, String> {
         let names: Vec<&str> = all().filter(|b| !b.theme.is_empty()).map(|b| b.name).collect();
         format!("there is no building block called '{block}'. There are: {}", names.join(", "))
     })?;
-    let seed = block.name.bytes().fold(variant.wrapping_mul(0x9e37_79b9), |h, c| (h ^ c as u32).wrapping_mul(0x0100_0193));
-    let mut m = Maker::new(seed, variant);
+    let mut m = Maker::new(seed(block, variant), variant);
     (block.make)(&mut m);
     if let Some(model) = m.whole {
         return Ok(model);
@@ -136,11 +141,14 @@ pub struct Maker {
     masonry: Option<(usize, i32, Vec2)>,
     /// Stone keeps its painted colour for now, although the block has masonry.
     pub plain: bool,
+    /// Every solid as it is made, when somebody wants to know. More than 0 `inside` is within one that is written down.
+    solids: Option<Vec<solids::Solid>>,
+    inside: u32,
 }
 
 impl Maker {
     fn new(seed: u32, variant: u32) -> Self {
-        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])), whole: None, sheets: vec![], masonry: None, plain: false }
+        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])), whole: None, sheets: vec![], masonry: None, plain: false, solids: None, inside: 0 }
     }
 
     // Pictures
@@ -160,6 +168,14 @@ impl Maker {
 
     /// A bough or trunk with a sheet of bark around it, along a smooth line through these points. It is never quite round.
     pub fn bough(&mut self, sheet: usize, path: &[(Vec3, f32)], sides: usize) {
+        if self.solids.is_some() {
+            let Rgb([r, g, b]) = solids::bark(&self.sheets[sheet].surface);
+            let old = (self.base, self.part);
+            self.base.0 = Material::Walnut;
+            self.part = part_code(Material::Walnut, Some(Rgb([r, g, b])));
+            self.note_pipe(path);
+            (self.base, self.part) = old;
+        }
         let at = |i: isize| path[i.clamp(0, path.len() as isize - 1) as usize];
         let steps = 4;
         let count = (path.len() - 1) * steps + 1;
@@ -296,6 +312,7 @@ impl Maker {
     // Solids
 
     pub fn tri(&mut self, p: [Vec3; 3], n: [Vec3; 3]) {
+        self.note_flat(&p, solids::SHEET, 1.0);
         if self.laid([p[0], p[1], p[2], p[2]], [n[0], n[1], n[2], n[2]]) {
             return;
         }
@@ -310,23 +327,31 @@ impl Maker {
         });
     }
     pub fn quad(&mut self, p: [Vec3; 4], n: [Vec3; 4]) {
+        self.note_flat(&p, solids::SHEET, 1.0);
         if self.laid(p, n) {
             return;
         }
+        self.inside += 1;
         self.tri([p[0], p[1], p[2]], [n[0], n[1], n[2]]);
         self.tri([p[0], p[2], p[3]], [n[0], n[2], n[3]]);
+        self.inside -= 1;
     }
     /// A flat face with corners counter-clockwise as seen from outside.
     pub fn face(&mut self, p: &[Vec3]) {
+        self.note_flat(p, solids::SHEET, 1.0);
+        self.inside += 1;
         for i in 1..p.len() - 1 {
             self.tri([p[0], p[i], p[i + 1]], [Vec3::ZERO; 3]);
         }
+        self.inside -= 1;
     }
     /// A box with softened edges.
     pub fn cube(&mut self, centre: Vec3, size: Vec3) {
         self.block(centre, size, (size.min_element() * 0.18).min(0.025));
     }
     pub fn block(&mut self, c: Vec3, size: Vec3, bevel: f32) {
+        self.note(solids::Form::Box, c, Quat::IDENTITY, size);
+        self.inside += 1;
         let h = size * 0.5;
         let b = bevel.min(h.min_element() * 0.95);
         let axes = [Vec3::X, Vec3::Y, Vec3::Z];
@@ -341,6 +366,7 @@ impl Maker {
             }
         }
         if b < 0.002 {
+            self.inside -= 1;
             return;
         }
         for a in 0..3 {
@@ -367,6 +393,7 @@ impl Maker {
             }
             self.tri(p, n);
         }
+        self.inside -= 1;
     }
     /// A box from one point to another, with the grain of the wood along it.
     pub fn beam(&mut self, a: Vec3, b: Vec3, wide: f32, deep: f32) {
@@ -383,6 +410,8 @@ impl Maker {
     }
     /// A round body: radius and height, from the bottom up. Sharp bends in the outline stay sharp.
     pub fn lathe(&mut self, outline: &[(f32, f32)], sides: usize) {
+        self.note_round(outline);
+        self.inside += 1;
         let normal = |i: usize| {
             let d = vec2(outline[i + 1].0 - outline[i].0, outline[i + 1].1 - outline[i].1).normalize_or_zero();
             vec2(d.y, -d.x)
@@ -403,6 +432,7 @@ impl Maker {
                 self.quad([p(i, a), p(i, b), p(i + 1, b), p(i + 1, a)], [q(low, a), q(low, b), q(high, b), q(high, a)]);
             }
         }
+        self.inside -= 1;
     }
     pub fn lathe_at(&mut self, foot: Vec3, outline: &[(f32, f32)], sides: usize) {
         self.at(foot, 0.0, |k| k.lathe(outline, sides));
@@ -419,6 +449,8 @@ impl Maker {
     }
     /// A pipe or branch through points, each with its radius.
     pub fn tube(&mut self, path: &[(Vec3, f32)], sides: usize) {
+        self.note_pipe(path);
+        self.inside += 1;
         let mut side = Vec3::ZERO;
         let rings: Vec<(Vec3, f32, Vec3, Vec3)> = (0..path.len())
             .map(|i| {
@@ -437,9 +469,12 @@ impl Maker {
                 self.quad([w[0].0 + n[0] * w[0].1, w[0].0 + n[1] * w[0].1, w[1].0 + n[2] * w[1].1, w[1].0 + n[3] * w[1].1], n);
             }
         }
+        self.inside -= 1;
     }
     /// A lump: `rough` pushes the surface in and out. `sharp` gives it flat faces, as on broken stone.
     pub fn lump(&mut self, centre: Vec3, radius: Vec3, detail: usize, rough: f32, sharp: bool) {
+        self.note(solids::Form::Ball, centre, Quat::IDENTITY, radius * 2.0);
+        self.inside += 1;
         let shift = vec3(self.r(0.0, 50.0), self.r(0.0, 50.0), self.r(0.0, 50.0));
         let point = |d: Vec3| {
             let n = noise(d * 1.4 + shift) * 0.7 + noise(d * 3.3 + shift) * 0.3;
@@ -458,12 +493,15 @@ impl Maker {
             };
             self.tri(p, n);
         }
+        self.inside -= 1;
     }
     /// A crown of leaves around a dark core. `colors` go from the shade to the light.
     pub fn crown(&mut self, centre: Vec3, radius: Vec3, count: usize, leaf: f32, colors: &[u32]) {
         self.leaf_paint(colors[0]);
         self.vary(0.1);
         self.part |= LEAF;
+        self.note(solids::Form::Ball, centre, Quat::IDENTITY, radius * 2.0);
+        self.inside += 1;
         self.lump(centre, radius * 0.8, 1, 0.12, false);
         // More and smaller leaves than asked for, in little sprays of three.
         let (count, leaf) = (count * 2, leaf * 0.72);
@@ -491,9 +529,11 @@ impl Maker {
             let up = (d + tilt * 0.6).normalize();
             self.leaf(centre + d * radius * out, along, up, s, s * 0.5, d);
         }
+        self.inside -= 1;
     }
     /// One leaf, or a tuft of them: a folded blade seen from both sides. `soft` is where its light comes from.
     pub fn leaf(&mut self, at: Vec3, along: Vec3, up: Vec3, long: f32, wide: f32, soft: Vec3) {
+        self.inside += 1;
         let side = along.cross(up).normalize_or(along.any_orthonormal_vector());
         let up = side.cross(along).normalize_or(Vec3::Y);
         let (a, b) = (at - along * long * 0.5, at + along * long * 0.5 - up * long * 0.12);
@@ -503,9 +543,11 @@ impl Maker {
             self.tri(t, [n; 3]);
             self.tri([t[0], t[2], t[1]], [n; 3]);
         }
+        self.inside -= 1;
     }
     /// A blade of grass.
     pub fn blade(&mut self, foot: Vec3, tip: Vec3, wide: f32) {
+        self.inside += 1;
         let d = tip - foot;
         let side = d.cross(vec3(d.z, 0.0, -d.x) + vec3(0.01, 0.0, 0.02)).cross(Vec3::Y).normalize_or(Vec3::X) * wide * 0.5;
         let mid = foot + d * 0.55 + Vec3::Y * d.y * 0.12;
@@ -514,9 +556,12 @@ impl Maker {
             self.tri(t, [n; 3]);
             self.tri([t[0], t[2], t[1]], [n; 3]);
         }
+        self.inside -= 1;
     }
     /// A flat outline in X and Y with thickness along Z, given counter-clockwise. It must bulge outwards everywhere.
     pub fn plate(&mut self, outline: &[Vec2], centre: Vec3, deep: f32) {
+        self.note_plate(outline, centre, deep);
+        self.inside += 1;
         let p = |i: usize, z: f32| centre + outline[i % outline.len()].extend(z * deep * 0.5);
         let n = outline.len();
         let front: Vec<Vec3> = (0..n).map(|i| p(i, 1.0)).collect();
@@ -526,9 +571,15 @@ impl Maker {
         for i in 0..n {
             self.face(&[p(i, 1.0), p(i, -1.0), p(i + 1, -1.0), p(i + 1, 1.0)]);
         }
+        self.inside -= 1;
     }
     /// Stones of different sizes in rows, for walls. It fills a box that stands on y, `size` is its full size.
     pub fn masonry(&mut self, foot: Vec3, size: Vec3, row: f32, colors: &[u32]) {
+        if let Some(c) = colors.first().filter(|_| self.solids.is_some()) {
+            self.paint(Material::Cobblestone, *c);
+        }
+        self.note(solids::Form::Box, foot + Vec3::Y * size.y * 0.5, Quat::IDENTITY, size);
+        self.inside += 1;
         let rows = (size.y / row).round().max(1.0) as usize;
         let h = size.y / rows as f32;
         for j in 0..rows {
@@ -547,6 +598,7 @@ impl Maker {
                 x += w;
             }
         }
+        self.inside -= 1;
     }
 }
 
