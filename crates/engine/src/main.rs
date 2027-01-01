@@ -15,6 +15,7 @@ mod hidden;
 mod import;
 mod kit;
 mod levels;
+mod cutscene;
 mod limbs;
 mod limp;
 mod look;
@@ -48,7 +49,7 @@ const HELP: &str = "\
 railshot [options]
   --program           the program as people see it: its home page first, with everything else in the same window
   --edit              start in the editor (F1 switches at any time)
-  --open PART         with --program or --edit: start in scene, characters, looks, blocks or music
+  --open PART         with --program or --edit: start in scene, characters, looks, blocks, cutscenes or music
   --import FILE       with --edit: bring in a model and put it in the scene
   --scene NAME        open scenes/NAME.json
   --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
@@ -137,7 +138,7 @@ fn args() -> Result<Args, String> {
             "--open" => {
                 use railshot_front::home::Desk;
                 let v = value()?;
-                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, characters, looks, blocks or music"))?);
+                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, characters, looks, blocks, cutscenes or music"))?);
             }
             "--program" => (a.program, a.edit) = (true, true),
             "--import" => a.import = Some(PathBuf::from(value()?)),

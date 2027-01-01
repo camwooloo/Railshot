@@ -37,11 +37,12 @@ pub enum Desk {
     Characters,
     Looks,
     Blocks,
+    Cutscenes,
     Music,
 }
 
 impl Desk {
-    pub const ALL: [Self; 5] = [Self::Scene, Self::Characters, Self::Looks, Self::Blocks, Self::Music];
+    pub const ALL: [Self; 6] = [Self::Scene, Self::Characters, Self::Looks, Self::Blocks, Self::Cutscenes, Self::Music];
     pub fn name(self) -> &'static str {
         self.tool().name
     }
@@ -211,7 +212,7 @@ impl Home {
                 "job" => h.dials[0] = n % JOBS.len(),
                 "theme" => h.dials[1] = n % THEMES.len(),
                 "feeling" => h.dials[2] = n % FEELINGS.len(),
-                "desk" => h.desk = Some(Desk::ALL[n % 5]),
+                "desk" => h.desk = Some(Desk::ALL[n % Desk::ALL.len()]),
                 "asking" => h.asking = true,
                 "games" => h.page = Page::Games,
                 "scenes" => h.page = Page::Scenes,
@@ -571,8 +572,10 @@ impl Home {
                 self.menu = !self.menu;
             }
         }
+        // Closer together where the window is low.
+        let step = ((r.height() - 236.0 - 112.0) / (TOOLS.len() - 1) as f32).clamp(50.0, 76.0);
         for (i, t) in TOOLS.iter().enumerate() {
-            let q = Rect::from_center_size(pos2(x, r.top() + 236.0 + i as f32 * 76.0), vec2(108.0, 68.0));
+            let q = Rect::from_center_size(pos2(x, r.top() + 236.0 + i as f32 * step), vec2(108.0, step.min(70.0) - 2.0));
             let desk = Desk::ALL.get(i).copied();
             let on = if desk.is_none() { self.watching } else { self.desk == desk };
             let a = look::tap(ui, t.name, q);

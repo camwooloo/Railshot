@@ -101,6 +101,8 @@ Done:
    - **Scenery:** more kinds of ruins, statues and stairs, and plants at the foot of walls.
    - **Speed:** measure `ember-ruins` at high on a computer that does nothing else. A figure has up to 150,000 triangles and needs simpler versions for far away.
 
+   **Animation tools:** feet that fit the ground, bodies that fall by physics, and cutscenes with a page of their own and the scene `uninvited`.
+
 Next:
 
 10. **Big scenes:** skipping what is hidden behind other things, simpler models far away and cutting up large models are done.

@@ -424,6 +424,8 @@ pub struct Scene {
     pub scripts: Vec<String>,
     pub environment: Environment,
     pub objects: Vec<Object>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cutscenes: Vec<crate::cutscene::Cutscene>,
 }
 
 impl Default for Scene {
@@ -438,6 +440,7 @@ impl Default for Scene {
             scripts: vec![],
             environment: Environment::default(),
             objects: vec![],
+            cutscenes: vec![],
         }
     }
 }
@@ -511,6 +514,12 @@ impl Scene {
         }
         for s in &self.scripts {
             plain_name(s)?;
+        }
+        for (i, c) in self.cutscenes.iter().enumerate() {
+            c.check()?;
+            if self.cutscenes[..i].iter().any(|d| d.name == c.name) {
+                return Err(format!("two cutscenes have the name '{}'", c.name));
+            }
         }
         Ok(())
     }

@@ -45,6 +45,9 @@ pub struct World {
     pub own_sounds: HashSet<String>,
     /// A script asked for another scene.
     pub next_scene: Option<String>,
+    pub post: crate::cutscene::Post,
+    /// The figure of the player is moved by something else than the player: by a cutscene.
+    pub acting: bool,
     pub discord: crate::discord::Presence,
     /// Bright bits that fly for a moment.
     pub sparks: Vec<Spark>,
@@ -263,7 +266,7 @@ impl World {
             sounds: vec![],
             heard: VecDeque::new(),
             own_sounds: HashSet::new(),
-            next_scene: None,
+            next_scene: None, post: Default::default(), acting: false,
             discord: Default::default(),
             sparks: vec![],
             luck: 7,
@@ -570,7 +573,7 @@ impl World {
     /// Let everything with bones go on. `player` is how fast the player goes, and whether they stand on something.
     /// `stand` is where the figure of the player is, and `eye` about where somebody looks from.
     pub fn animate(&mut self, player: (Vec3, bool), stand: (Vec3, Quat), eye: Vec3) {
-        let (body, feet) = (self.scene.player.body, self.scene.feet);
+        let (body, feet) = (self.scene.player.body.filter(|_| !self.acting), self.scene.feet);
         let physics = &self.physics;
         for (t, o) in self.things.iter_mut().zip(&self.scene.objects) {
             let Some(m) = t.mover.as_deref_mut().filter(|_| o.visible) else { continue };
@@ -579,7 +582,7 @@ impl World {
             m.pace += (speed - m.pace) * 0.12;
             let air = (body == Some(o.id) && !player.1).then_some(by.y);
             let going = Going { speed: m.pace, air, scale: o.scale().y / m.rig.height.max(0.01), at: t.new.0, turn: t.new.1, seed: o.id };
-            let going = if body == Some(o.id) && t.limp.is_none() { Going { at: stand.0, turn: stand.1, ..going } } else { going };
+            let going = if Some(o.id) == body && t.limp.is_none() { Going { at: stand.0, turn: stand.1, ..going } } else { going };
             let id = o.id as u128;
             let below = |from: Vec3, far: f32| {
                 let test = |_: ColliderHandle, c: &rapier3d::prelude::Collider| c.user_data != id && c.user_data != PLAYER;

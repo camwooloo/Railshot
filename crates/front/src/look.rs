@@ -81,6 +81,7 @@ pub mod icon {
     pub const LOOK: &str = "M12 3a9 9 0 1 0 0 18c1.8 0 2-1.2 1.4-2.3-.8-1.5.1-2.7 1.8-2.7H18a3 3 0 0 0 3-3c0-5.5-4-10-9-10zM7.5 11h.01M11 7.5h.01M15.5 8.5h.01";
     pub const BLOCKS: &str = "M4 4h7v7H4zM13 13h7v7h-7zM4 13h7v7H4zM13 7.5l3.5-3.5L20 7.5 16.5 11z";
     pub const MUSIC: &str = "M9 18V5l11-2v13M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z";
+    pub const FILM: &str = "M3 7h12v10H3zM15 11l6-3.500v9L15 13M6 10h.01";
     pub const SCRIPT: &str = "M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16";
     pub const IMPORT: &str = "M12 3v12M7.5 10.5L12 15l4.500-4.500M4 17v3h16v-3";
     pub const TESTS: &str = "M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9";

@@ -97,6 +97,9 @@ SOUND    sound("coin") plays a built-in sound, or a wav, ogg, mp3 or flac file f
 CAMERA   camera.shake(0.5) shakes the view for a moment, from 0.1 for a bump to 1 for an explosion.
          camera.set(eye, target) takes over the view, camera.release() gives it back, camera.fov
          camera.position and camera.direction tell where it is.
+CUTSCENES  cutscene("intro") plays a cutscene of the scene and returns its seconds, cutscene() ends it. The player stands still
+         meanwhile. on("cutscene_start", function(name) ... end) and on("cutscene_end", function(name) ... end) tell of it, also
+         after it was skipped, and its own events arrive as messages. cutscene_guide tells how to make one.
 EFFECTS  burst(position, {count=12, speed=3, size=0.07, color="#ffd24a"}) throws bright sparks, for pickups, hits and wins.
 WORLD    raycast(from, direction, distance) returns nil or {object, position, normal, distance}. object can be player
          time() seconds since the start.   load_scene("name")
@@ -690,6 +693,13 @@ impl Scripts {
         if !self.game.borrow().world.discord.news.is_empty() {
             self.discord();
         }
+        let told = std::mem::take(&mut self.game.borrow_mut().world.post.told);
+        for (name, value) in told {
+            if let Ok(v) = self.lua.to_value(&value) {
+                let v = if value.is_null() { Value::Nil } else { v };
+                self.shared.messages.borrow_mut().push((name, v));
+            }
+        }
         for i in 0..self.instances.len() {
             if let Some(f) = self.instances[i].update.clone() {
                 self.call(i, &f, dt);
@@ -909,6 +919,21 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
         Ok(())
     })?)?;
 
+    let gm = game.clone();
+    g.set("cutscene", lua.create_function(move |_, name: Option<String>| {
+        let w = &mut gm.borrow_mut().world;
+        let Some(name) = name else {
+            w.post.ask = Some(None);
+            return Ok(0.0);
+        };
+        let Some(c) = w.scene.cutscenes.iter().find(|c| c.name == name) else {
+            let all: Vec<&str> = w.scene.cutscenes.iter().map(|c| c.name.as_str()).collect();
+            return Err(lua_error(format!("there is no cutscene '{name}'. This scene has: {}", if all.is_empty() { "none".into() } else { all.join(", ") })));
+        };
+        let seconds = c.seconds;
+        w.post.ask = Some(Some(name));
+        Ok(seconds)
+    })?)?;
     let gm = game.clone();
     g.set("sound", lua.create_function(move |_, (name, o): (String, Option<Table>)| {
         let w = &mut gm.borrow_mut().world;
@@ -1195,6 +1220,57 @@ mod tests {
         let wrong = play.run("find('Ball'):fall()").unwrap_err();
         assert!(wrong.contains("can't fall"), "{wrong}");
         assert_eq!(play.game().log.errors, 0, "{:?}", play.game().log.lines);
+    }
+
+    /// A cutscene that starts by itself, tells the scripts of it, and can be skipped or played again.
+    #[test]
+    fn cutscenes_play_tell_and_are_skipped() {
+        let mut library = crate::assets::Library::default();
+        let model = crate::character::Character::default().make().unwrap();
+        let size = model.size.to_array();
+        library.models.push(("someone".into(), model));
+        let mut scene = Scene::default();
+        scene.add(Object { position: [0.0, -0.5, 0.0], size: [80.0, 1.0, 80.0], ..Default::default() });
+        let hero = scene.add(Object { name: "Hero".into(), shape: Shape::Model, model: Some("someone".into()), size, position: [0.0, size[1] * 0.5, 0.0], solid: false, ..Default::default() });
+        let ghost = scene.add(Object { name: "Ghost".into(), position: [3.0, 1.0, 0.0], ..Default::default() });
+        scene.player.body = Some(hero);
+        scene.player.kind = crate::scene::PlayerKind::ThirdPerson;
+        let y = size[1] * 0.5;
+        let cut = serde_json::json!({"name": "intro", "seconds": 3, "start": true, "fade_out": 0.5, "camera": [{"at": 0, "eye": [0, 2, 9], "look": hero}],
+            "actors": [{"object": hero, "path": [{"at": 0, "position": [0, y, 0]}, {"at": 2, "position": [4, y, 0]}]}, {"object": ghost, "only_here": true}],
+            "sounds": [{"at": 0, "name": "confirm"}], "events": [{"at": 1, "send": "half", "value": {"n": 7}}, {"at": 2.5, "send": "late"}]});
+        scene.cutscenes.push(serde_json::from_value(cut).unwrap());
+        let mut play = Play::new(&scene, Rc::new(library), &PathBuf::from("no-scripts"));
+        let go = |p: &mut Play, seconds: f32, input: Input| (0..(seconds / STEP) as usize).for_each(|_| p.update(STEP * 1.0001, input));
+        assert!((play.view().eye - Vec3::new(0.0, 2.0, 9.0)).length() < 0.01, "from the first picture on");
+        play.run("log = {} for _, n in {'cutscene_start', 'cutscene_end', 'half', 'late'} do on(n, function(v) print(n, type(v) == 'table' and v.n or v) end) end").unwrap();
+        let visible = |p: &Play| p.game().world.object(ghost).unwrap().visible;
+        // Keys do nothing meanwhile.
+        go(&mut play, 1.5, Input { walk: Vec2::Y, jump: true, ..Default::default() });
+        let at = play.game().world.object(hero).unwrap().pos();
+        assert!(at.x > 1.5 && at.z.abs() < 0.01 && visible(&play) && play.overlay().bars > 0.9, "{at}");
+        assert!(play.game().world.heard.iter().any(|h| h.1 == "confirm"));
+        play.game_mut().world.input.pressed.insert("space".into());
+        go(&mut play, 0.1, Input::default());
+        let log = play.game().log.lines.iter().map(|l| l.1.clone()).collect::<Vec<_>>().join("|");
+        for part in ["cutscene_start intro", "half 7", "late", "cutscene_end intro"] {
+            assert!(log.replace('\t', " ").contains(part), "{part}: {log}");
+        }
+        assert!(log.find("late") < log.find("cutscene_end") && play.game().cutscene.is_none() && !visible(&play));
+        // The player goes on from where the cutscene would have left them.
+        let feet = play.game().player.feet();
+        assert!((feet - Vec3::new(4.0, 0.0, 0.0)).length() < 0.15, "{feet}");
+        go(&mut play, 1.0, Input { walk: Vec2::Y, ..Default::default() });
+        assert!(play.game().player.feet().distance(feet) > 2.0);
+        let eye = play.view().eye;
+        assert_eq!(play.run("return cutscene('intro')").unwrap(), 3.0);
+        go(&mut play, 0.1, Input::default());
+        assert!(play.game().cutscene.is_some() && play.view().eye.distance(eye) > 1.0);
+        play.run("cutscene()").unwrap();
+        go(&mut play, 0.1, Input::default());
+        assert!(play.game().cutscene.is_none());
+        assert!(play.run("cutscene('outro')").unwrap_err().contains("intro"));
+        assert_eq!(play.game().log.errors, 0);
     }
 
     #[test]
