@@ -1,0 +1,170 @@
+{
+  "about": "All ranks beside each other, with the player's own one lit up",
+  "menu": true,
+  "pauses": true,
+  "behind": "back/75",
+  "behind_to": "back/94",
+  "enter": "rise",
+  "seconds": 0.3,
+  "values": {
+    "rank": 1,
+    "ranks": [
+      {
+        "badge": "rank-iron",
+        "name": "Iron"
+      },
+      {
+        "badge": "rank-bronze",
+        "name": "Bronze"
+      },
+      {
+        "badge": "rank-silver",
+        "name": "Silver"
+      },
+      {
+        "badge": "rank-gold",
+        "name": "Gold"
+      },
+      {
+        "badge": "rank-emerald",
+        "name": "Emerald"
+      },
+      {
+        "badge": "rank-sapphire",
+        "name": "Sapphire"
+      },
+      {
+        "badge": "rank-amethyst",
+        "name": "Amethyst"
+      },
+      {
+        "badge": "rank-ruby",
+        "name": "Ruby"
+      },
+      {
+        "badge": "rank-diamond",
+        "name": "Diamond"
+      },
+      {
+        "badge": "rank-legend",
+        "name": "Legend"
+      }
+    ]
+  },
+  "examples": {
+    "rank": 4,
+    "ranks": [
+      {
+        "badge": "rank-iron",
+        "name": "Iron"
+      },
+      {
+        "badge": "rank-bronze",
+        "name": "Bronze"
+      },
+      {
+        "badge": "rank-silver",
+        "name": "Silver"
+      },
+      {
+        "badge": "rank-gold",
+        "name": "Gold"
+      },
+      {
+        "badge": "rank-emerald",
+        "name": "Emerald"
+      },
+      {
+        "badge": "rank-sapphire",
+        "name": "Sapphire"
+      },
+      {
+        "badge": "rank-amethyst",
+        "name": "Amethyst"
+      },
+      {
+        "badge": "rank-ruby",
+        "name": "Ruby"
+      },
+      {
+        "badge": "rank-diamond",
+        "name": "Diamond"
+      },
+      {
+        "badge": "rank-legend",
+        "name": "Legend"
+      }
+    ]
+  },
+  "elements": [
+    {
+      "id": "title",
+      "kind": "text",
+      "at": "top",
+      "y": 110,
+      "text": "Ranks",
+      "size": 76,
+      "font": "title"
+    },
+    {
+      "id": "list",
+      "kind": "box",
+      "at": "center",
+      "y": 20,
+      "flow": "grid",
+      "columns": 5,
+      "gap": 18,
+      "each": "ranks"
+    },
+    {
+      "id": "rank",
+      "kind": "box",
+      "in": "list",
+      "w": 290,
+      "h": 310,
+      "style": "quiet"
+    },
+    {
+      "id": "own",
+      "kind": "box",
+      "in": "rank",
+      "stretch": "both",
+      "line": "accent",
+      "line_width": 3,
+      "if": "index = rank"
+    },
+    {
+      "id": "badge",
+      "kind": "badge",
+      "in": "rank",
+      "at": "top",
+      "y": 24,
+      "w": 210,
+      "h": 210,
+      "picture": "{badge}",
+      "play": "never"
+    },
+    {
+      "id": "name",
+      "kind": "text",
+      "in": "rank",
+      "at": "bottom",
+      "y": 20,
+      "text": "{name}",
+      "size": 28
+    },
+    {
+      "id": "back",
+      "kind": "button",
+      "at": "bottom",
+      "y": 70,
+      "w": 300,
+      "h": 64,
+      "text": "Back",
+      "do": [
+        "close"
+      ],
+      "first": true
+    }
+  ]
+}
