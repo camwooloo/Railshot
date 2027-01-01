@@ -11,7 +11,7 @@ use crate::render::gpu;
 use crate::render::model::{Coat, Model, Painting, read_bone};
 use crate::render::paint::{read_paints, smooth_gradients};
 use crate::skeleton::{Bone, Matrix, Quat, times};
-use crate::weapons::effects::FxPoint;
+use crate::weapons::effects::{EffectFile, FxPoint};
 use crate::weapons::glows::WeaponEffects;
 use crate::weapons::stats::{Table, WeaponStats};
 use std::collections::BTreeMap;
@@ -236,6 +236,8 @@ pub struct Package {
     /// Of each bone of the weapon, how much of it comes from the skin's attachments.
     pub attachment: Vec<f32>,
     fx: Mutex<WeaponEffects>,
+    /// What these effects are made of, which never changes.
+    pub effects: Arc<EffectFile>,
     /// Of the arms, the weapon and what the skin attached to it.
     pub anims: [Anims; 3],
     pub shot: [Option<Arc<SoundEvent>>; 3],
@@ -256,7 +258,7 @@ pub struct Package {
     pub reshapes: bool,
     /// Knives: how long the effect of each action lasts if nothing interrupts it.
     pub lives: BTreeMap<String, f32>,
-    pub num: WeaponStats,
+    pub num: Arc<WeaponStats>,
 }
 
 fn check(good: bool, problem: &str) -> Result<()> {
@@ -592,7 +594,7 @@ impl Package {
                     let name = l.text()?;
                     t.insert(name, l.list()?);
                 }
-                p.num = WeaponStats::assemble(&t)?;
+                p.num = Arc::new(WeaponStats::assemble(&t)?);
             }
             Some(base) => p.of_skin(l, painting, materials, base.num.knife.exists, &mut fx)?,
         }
@@ -641,6 +643,7 @@ impl Package {
             }
         }
         p.coat = Arc::new(coat);
+        p.effects = fx.file.clone();
         p.fx = Mutex::new(fx);
         Ok(p)
     }

@@ -6,7 +6,7 @@ use crate::render::model::Coat;
 use crate::render::paint::{Kit, Paint};
 use crate::weapons::effects::EffectFile;
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicI32, AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -474,7 +474,19 @@ impl WeaponEffects {
         self.states > 1 && self.swap
     }
 
-    pub fn roll_paint(&mut self, n: u32) {
+    /// The paint a weapon comes with, when it was just read.
+    pub fn roll_first(&mut self, now: Duration) {
+        static TURN: AtomicU32 = AtomicU32::new(0);
+        self.state = if self.picks != 0 {
+            (luck(now).wrapping_add(TURN.fetch_add(1, Relaxed)) % self.states as u32) as i32
+        } else {
+            0
+        };
+        self.is_new = self.state;
+    }
+
+    pub fn roll_paint(&mut self, now: Duration) {
+        let n = luck(now);
         if self.picks != 0 && self.states > 1 {
             self.state = (self.state + 1 + (n % (self.states - 1) as u32) as i32) % self.states;
             self.is_new = self.state;
@@ -582,7 +594,8 @@ impl WeaponEffects {
 
     /// The color that comes on the next inspection: any but the one already on the weapon, as the game does. The factory color is the
     /// last in the list.
-    pub fn pick(&mut self, n: u32) {
+    pub fn pick(&mut self, now: Duration) {
+        let n = luck(now);
         if let Some(c) = self.carried() {
             self.color = c;
         }
@@ -675,7 +688,7 @@ impl WeaponEffects {
         let g = self.glowing(&coat.pin[..], d);
         for (a, b) in g.wear {
             if let (Some(a), Some(b)) = (coat.paint(a), coat.paint(b)) {
-                a.wear(kit, b, &coat.tex);
+                a.wear(kit, b, &coat.textures());
             }
         }
         for (mat, p) in coat.pin.iter().enumerate() {

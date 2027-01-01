@@ -10,7 +10,7 @@ use crate::skeleton::{Bone, IDENTITY, MAX_BONES, Matrix, quat};
 use bytemuck::{Pod, Zeroable};
 use std::collections::BTreeMap;
 use std::num::NonZeroU64;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock, RwLockReadGuard};
 use wgpu::*;
 
 /// Sizes of a corner: ours, and what the programs of the game want besides.
@@ -184,11 +184,11 @@ impl Model {
 #[derive(Default)]
 pub struct Coat {
     pub mat: Vec<Material>,
-    pub tex: Vec<Option<TextureView>>,
+    tex: RwLock<Vec<Option<TextureView>>>,
     /// The game's own paints; where there is none, ours is used.
     pub pin: Vec<Option<Paint>>,
     /// Textures of each material, for our paint.
-    groups: Vec<BindGroup>,
+    groups: RwLock<Vec<BindGroup>>,
 }
 
 impl Coat {
@@ -207,24 +207,30 @@ impl Coat {
         let groups = mat.iter().map(|m| painting.group(m, &tex)).collect();
         Self {
             mat,
-            tex,
+            tex: RwLock::new(tex),
             pin,
-            groups,
+            groups: RwLock::new(groups),
         }
     }
 
+    pub fn textures(&self) -> RwLockReadGuard<'_, Vec<Option<TextureView>>> {
+        self.tex.read().unwrap()
+    }
+
     /// Another image for one of the textures, such as the portrait of who died.
-    pub fn replace(&mut self, painting: &Painting, which: usize, view: Option<TextureView>) {
-        let Some(t) = self.tex.get_mut(which) else {
+    pub fn replace(&self, painting: &Painting, which: usize, view: Option<TextureView>) {
+        let mut tex = self.tex.write().unwrap();
+        let Some(t) = tex.get_mut(which) else {
             return;
         };
         *t = view;
-        for p in self.pin.iter_mut().flatten() {
-            p.replaced(&painting.kit, which, &self.tex);
+        for p in self.pin.iter().flatten() {
+            p.replaced(&painting.kit, which, &tex);
         }
-        for (m, g) in self.mat.iter().zip(&mut self.groups) {
+        let mut groups = self.groups.write().unwrap();
+        for (m, g) in self.mat.iter().zip(&mut *groups) {
             if [m.color, m.normal, m.mra, m.color2].contains(&(which as i32)) {
-                *g = painting.group(m, &self.tex);
+                *g = painting.group(m, &tex);
             }
         }
     }
@@ -566,7 +572,7 @@ impl Painter {
                 pass.set_pipeline(&self.painting.models);
                 pass.set_stencil_reference(self.originals.mark);
                 pass.set_bind_group(0, &group, &at);
-                pass.set_bind_group(1, &coat.groups[k], &[]);
+                pass.set_bind_group(1, &coat.groups.read().unwrap()[k], &[]);
             }
             let pass = v.pass();
             m.put(pass);
