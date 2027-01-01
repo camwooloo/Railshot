@@ -1,8 +1,8 @@
 {
   "about": "The short fire at the end of a barrel: a hot tongue ahead, a star around it, and a wisp of smoke.",
   "height": 0,
-  "seconds": 0.25,
-  "light": {"color": "#ffbf70", "strength": 14, "range": 6, "height": 0.1},
+  "seconds": 0.1,
+  "light": {"color": "#ffbf70", "strength": 6, "range": 5, "height": 0.1},
   "layers": [
     {"name": "Star", "look": "flare", "burst": 1, "rate": 0, "life": 0.05, "life_mix": 0, "size": 0.34, "size_mix": 0.2, "speed": 0, "colors": [{"at": 0, "color": "#ffdf9c"}], "fade": [[0, 1], [1, 0]], "glow": 7, "soft": 0},
     {"name": "Tongue", "look": "flame", "facing": "flight", "burst": 3, "rate": 0, "life": 0.05, "life_mix": 0.3, "size": 0.14, "size_mix": 0.4, "speed": 3.2, "spread": 9, "stretch": 0.05, "colors": [{"at": 0, "color": "#fff0c4"}, {"at": 1, "color": "#ff9a3c"}], "fade": [[0, 1], [1, 0]], "glow": 6, "soft": 0},
