@@ -313,7 +313,7 @@ mod tests {
         let mut from = tiny();
         from.extend(b"something behind it");
         let icon = image::RgbaImage::from_pixel(256, 256, image::Rgba([255, 80, 20, 255]));
-        let about = About { name: "Röd måne".into(), file: "Moon.exe".into(), maker: "Cam".into(), version: "1.2.3".into() };
+        let about = About { name: "Röd måne".into(), file: "Moon.exe".into(), maker: "Someone".into(), version: "1.2.3".into() };
         let b = dress(&from, &icon, &about).unwrap();
         assert_eq!(length(&b), Some(b.len()), "nothing is left behind it");
         let h = Head::read(&b).unwrap();
@@ -328,7 +328,8 @@ mod tests {
         assert_eq!(&all[&ICON][&9][&LANGUAGE][..4], b"\x89PNG");
         assert_eq!(all[&ICON][&1][&LANGUAGE].len(), 40 + 16 * 16 * 4 + 16 * 4);
         // A game can be made from a game.
-        assert_eq!(resources(&dress(&b, &icon, &about).unwrap(), &Head::read(&b).unwrap()).unwrap().len(), 4);
+        let again = dress(&b, &icon, &about).unwrap();
+        assert_eq!(resources(&again, &Head::read(&again).unwrap()).unwrap().len(), 4);
     }
 
     #[test]

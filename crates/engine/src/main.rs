@@ -72,6 +72,8 @@ railshot [options]
   --test NAME         a name of its own, so that several can run in one project at the same time
   --about TEXT        what this test tries out, for the person who clicks the icon
   --as-player         play the project as its players will see it: from its first scene, without the editor
+  --export            make the project's game as game.json says, in the folder exports, and close
+  --export-with FILE  the same with another railshot.exe, such as the one for Windows when this is Linux
   --block-pictures    make the pictures of all building blocks for the editor, with --size 640x640, and close
   --no-focus          don't take the keyboard from the program in front
   --root FOLDER       the project folder, when started from somewhere else
@@ -97,6 +99,8 @@ pub struct Args {
     pub by: String,
     pub owner: Option<String>,
     pub export_sound: Option<String>,
+    /// Make the game out of this program and close.
+    pub export: Option<PathBuf>,
     /// Take the pictures of all building blocks for the editor, for those who add blocks.
     pub block_pictures: bool,
     pub bench: Option<f32>,
@@ -126,6 +130,7 @@ impl Args {
             by: String::new(),
             owner: None,
             export_sound: None,
+            export: None,
             block_pictures: false,
             bench: None,
             render: render::Options::default(),
@@ -191,6 +196,8 @@ fn args() -> Result<Args, String> {
             "--bench" => a.bench = Some(value()?.parse::<f32>().map_err(|e| e.to_string())?.clamp(1.0, 120.0)),
             "--mute" => a.mute = true,
             "--export-sound" => a.export_sound = Some(value()?),
+            "--export" => a.export = Some(std::env::current_exe().map_err(|e| e.to_string())?),
+            "--export-with" => a.export = Some(PathBuf::from(value()?)),
             "--block-pictures" => (a.block_pictures, a.edit, a.open) = (true, true, Some(railshot_front::home::Desk::Blocks)),
             "--as-player" => as_player = true,
             "--background" => a.background = true,
@@ -272,9 +279,16 @@ fn main() {
         }
         return;
     }
-    let run = |a: Args| match &a.export_sound {
-        Some(name) => studio::export(&a.root, name).map(|r| println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default())),
-        None => app::run(a),
+    let run = |a: Args| {
+        let tell = |r: serde_json::Result<String>| println!("{}", r.unwrap_or_default());
+        if let Some(name) = &a.export_sound {
+            studio::export(&a.root, name).map(|r| tell(serde_json::to_string_pretty(&r)))
+        } else if let Some(from) = &a.export {
+            let project = ship::Project::of(&a.root, "", a.scene.as_deref().unwrap_or(doc::START_SCENE))?;
+            ship::export(&a.root, &project, from, &Default::default()).map(|m| tell(serde_json::to_string_pretty(&m)))
+        } else {
+            app::run(a)
+        }
     };
     if let Err(e) = args().and_then(run) {
         eprintln!("{e}");
