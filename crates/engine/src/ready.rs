@@ -29,6 +29,7 @@ mod tests {
     use crate::play::Play;
     use crate::player::Input;
     use crate::scene::{Object, PlayerKind, Scene, Shape};
+    use crate::world::World;
     use glam::{Vec2, Vec3};
     use serde_json::{Value, json};
     use std::path::Path;
@@ -231,6 +232,55 @@ mod tests {
         assert!(lost > 0.0, "{} {:?}", state(&mut p, 1), feet(&p, 1));
         assert!((-0.1..size[1] * 0.35).contains(&low), "it lies at {low}");
         assert_eq!(ask(&mut p, "player.data.field.left").as_f64(), Some(0.0), "{}", state(&mut p, 1));
+    }
+
+    /// Whoever falls is no wall to those who look for a way: not while they lie there, and not when they are gone.
+    #[test]
+    fn the_fallen_stand_in_nobodys_way() {
+        for walks in [true, false] {
+            let mut library = Library::default();
+            let who = "kit/anime-heroine/1";
+            library.need(Path::new("none"), who).unwrap();
+            let size = library.models[0].1.size.to_array();
+            let mut s = Scene::default();
+            s.player.kind = PlayerKind::None;
+            s.add(Object { name: "Ground".into(), position: [0.0, -0.5, 0.0], size: [80.0, 1.0, 80.0], ..Default::default() });
+            let id = s.add(Object { shape: Shape::Model, model: Some(who.into()), size, position: [0.0, size[1] * 0.5, 0.0], ..Default::default() });
+            let mut w = World::new(&s, Rc::new(library));
+            let room = crate::nav::Room { radius: 0.3, height: 1.75 };
+            let (from, to) = (Vec3::new(-4.0, 0.0, 0.0), Vec3::new(4.0, 0.0, 0.0));
+            let long = |w: &mut World| w.find_way(room, from, to).length(from);
+            w.physics_step();
+            if walks {
+                w.walker(id);
+            }
+            w.physics_step();
+            assert_eq!(long(&mut w) < 8.01, walks, "{}", long(&mut w));
+            w.fall(id, Vec3::new(1.0, 1.0, 0.0)).unwrap();
+            w.physics_step();
+            assert!(long(&mut w) < 8.01, "just fallen: {}", long(&mut w));
+            for _ in 0..240 {
+                w.begin_step();
+                w.physics_step();
+            }
+            assert!(long(&mut w) < 8.01, "lying: {}", long(&mut w));
+            w.destroy(id);
+            w.bury();
+            w.physics_step();
+            assert!(long(&mut w) < 8.01, "gone: {}", long(&mut w));
+        }
+    }
+
+    /// Whoever stands at the goal already when the last enemy falls has won too.
+    #[test]
+    fn the_goal_waits_for_the_last_enemy() {
+        let mut p = field(&[], &[([0.0, 0.0, -20.0], 0.0, json!({"sees": 1}))], false);
+        p.run("spawn{ name = 'Goal', shape = 'none', solid = false, position = player.position, size = vec(2, 2, 2), script = 'goal', data = { needs_all = true } }").unwrap();
+        go(&mut p, 1.0, Input::default());
+        assert!(!p.game().world.menus.get("finished").is_some_and(|t| t != 0));
+        p.run("send('hit', {object=find('Enemy 1').id, damage=999, by='player'})").unwrap();
+        go(&mut p, 0.5, Input::default());
+        assert!(p.game().world.menus.get("finished").is_some_and(|t| t != 0), "{:?}", p.game().log.lines);
     }
 
     #[test]

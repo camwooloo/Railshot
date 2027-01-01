@@ -1017,6 +1017,31 @@ mod tests {
         panic!("{left} raiders are left, the player is at {:?}: {:?}", p.game().player.feet(), p.game().log.lines);
     }
 
+    /// The ways that are found can really be walked, also past rubble: nobody gets caught on a stone.
+    #[test]
+    fn nobody_gets_caught_in_the_keep() {
+        let (mut scene, library) = made(find("raider-keep").unwrap());
+        scene.objects.retain(|o| o.script.as_deref() != Some("enemy"));
+        let mut p = Play::new(&scene, library, Path::new("no-scripts"));
+        wait(&mut p, 0.1, Input::default());
+        let to = glam::Vec3::new(0.3, 0.0, -25.0);
+        // Beside the wall between the courts, and past the columns near the fire.
+        for (x, z) in [(17.113, -11.083), (17.413, -10.933), (17.863, -11.083), (18.463, -12.583), (12.513, -17.283), (16.413, -15.983), (17.713, -14.683)] {
+            p.game_mut().player.place(glam::Vec3::new(x, 0.1, z));
+            let mut left = 130;
+            while p.game().player.feet().distance(to) > 2.5 {
+                let feet = p.game().player.feet();
+                let room = crate::nav::Room { radius: p.game().player.radius(), height: 1.78 };
+                let way = p.game_mut().world.find_way(room, feet, to);
+                let next = way.points.iter().find(|t| (**t - feet).with_y(0.0).length() > 0.5).copied().unwrap_or(to) - feet;
+                left -= 1;
+                assert!(left > 0, "from {x}, {z} caught at {feet}: {way:?}");
+                p.game_mut().player.turn((-next.x).atan2(-next.z), 0.0);
+                wait(&mut p, 0.15, Input { walk: glam::Vec2::Y, run: true, ..Default::default() });
+            }
+        }
+    }
+
     /// The gate stays shut without the key, and lets the player through with it.
     #[test]
     fn the_gate_needs_its_key() {

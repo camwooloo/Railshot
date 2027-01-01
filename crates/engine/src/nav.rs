@@ -14,6 +14,8 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet, VecDeque};
 /// How high somebody steps up without jumping, and how deep they let themselves down.
 const STEP_UP: f32 = 0.45;
 const DROP: f32 = 1.3;
+/// How far a stone or an edge may stand out of the ground without people keeping away from it. Slopes don't count.
+const BUMP: f32 = 0.15;
 /// The steepest ground that can be walked on, as the height of its normal.
 const STEEP: f32 = 0.64;
 /// How many new places may be looked at in one step, for everybody together.
@@ -47,11 +49,11 @@ struct Grid {
     columns: HashMap<(i32, i32), Vec<Floor>>,
 }
 
-/// Who isn't part of the level: everybody who walks, and what moves right now.
+/// Who isn't part of the level: everybody who walks, and what moves right now. Bodies that have fallen never are.
 type Soft = HashSet<u128>;
 
 fn hard(soft: &Soft) -> impl Fn(ColliderHandle, &Collider) -> bool + '_ {
-    move |_, c| c.user_data != PLAYER && !soft.contains(&c.user_data)
+    move |_, c| c.user_data != PLAYER && c.collision_groups().memberships != crate::limp::groups().memberships && !soft.contains(&c.user_data)
 }
 
 impl Grid {
@@ -121,16 +123,32 @@ impl Grid {
         best.map(|b| b.1)
     }
 
-    /// Whether somebody can walk straight from one place to the other.
-    fn straight(&mut self, physics: &PhysicsWorld, soft: &Soft, from: Vec3, to: Vec3, looked: &Cell<usize>) -> bool {
+    /// Whether somebody can walk straight from one place to the other. With `free` there is also room on both sides,
+    /// so that nobody brushes along a wall and gets caught on a stone.
+    fn straight(&mut self, physics: &PhysicsWorld, soft: &Soft, from: Vec3, to: Vec3, free: bool, looked: &Cell<usize>) -> bool {
         let way = Vec3::new(to.x - from.x, 0.0, to.z - from.z);
         let n = (way.length() / (self.cell * 0.5)).ceil().max(1.0) as usize;
-        let mut y = from.y;
+        let side = Vec3::new(-way.z, 0.0, way.x).normalize_or_zero() * self.cell;
+        let (mut y, mut last, mut rise) = (from.y, None, 0.0);
         for i in 1..=n {
-            let at = self.of(from + way * (i as f32 / n as f32));
+            let place = from + way * (i as f32 / n as f32);
+            let at = self.of(place);
+            if last == Some(at) {
+                continue;
+            }
+            last = Some(at);
+            let before = y;
             match self.floor(physics, soft, at, y, looked) {
                 Some(f) if (f - y).abs() <= STEP_UP => y = f,
                 _ => return false,
+            }
+            if free {
+                let [a, b] = [side, -side].map(|s| self.floor(physics, soft, self.of(place + s), y, looked));
+                let (Some(a), Some(b)) = (a, b) else { return false };
+                if (a + b - 2.0 * y).abs() > BUMP || (y - before - rise).abs() > BUMP {
+                    return false;
+                }
+                rise = y - before;
             }
         }
         (y - to.y).abs() < 1.0
@@ -249,6 +267,9 @@ impl Search {
                 return Some(self.finish(grid, physics, soft, key, true, looked));
             }
             let mut open = [false; 8];
+            // Beside a wall or a stone every step costs more, so that a way keeps some distance where there is room.
+            let [a, b, c, d] = [0, 1, 2, 3].map(|i| grid.floor(physics, soft, (key.0 + AROUND[i].0, key.1 + AROUND[i].1), y, looked).unwrap_or(f32::MAX));
+            let close = if (a + c - 2.0 * y).abs().max((b + d - 2.0 * y).abs()) > BUMP { grid.cell * 0.8 } else { 0.0 };
             for (i, (dx, dz)) in AROUND.into_iter().enumerate() {
                 // Never around a corner that the shoulders would touch.
                 if i >= 4 && !(open[i - 4] && open[(i - 3) % 4]) {
@@ -262,7 +283,7 @@ impl Search {
                 }
                 open[i] = up >= -STEP_UP;
                 let next = Key::of(at, f);
-                let price = cost + grid.cell * if i < 4 { 1.0 } else { 1.414 } + up.abs() * 0.5 + if up < -STEP_UP { 2.5 } else { 0.0 };
+                let price = cost + grid.cell * if i < 4 { 1.0 } else { 1.414 } + up.abs() * 0.5 + if up < -STEP_UP { 2.5 } else { 0.0 } + close;
                 if self.seen.get(&next).is_none_or(|s| price < s.cost - 1e-4 && !s.done) {
                     self.seen.insert(next, Seen { cost: price, y: f, before: key, done: false });
                     self.open.push(Next(price + self.left(grid, at, f) * 1.15, next));
@@ -300,16 +321,11 @@ impl Search {
             points.push(at);
         }
         while i + 1 < all.len() {
-            let mut far = 64;
-            loop {
-                let to = (i + far).min(all.len() - 1);
-                if far == 1 || grid.straight(physics, soft, at, all[to], looked) {
-                    (i, at) = (to, all[to]);
-                    points.push(at);
-                    break;
-                }
-                far /= 2;
-            }
+            // With room on both sides if there is any, and otherwise only a short piece at once.
+            let far = [64, 32, 16, 8, 4, 2].into_iter().map(|f| (f, true)).chain([4, 2].into_iter().map(|f| (f, false)));
+            let to = far.map(|(f, free)| ((i + f).min(all.len() - 1), free)).find(|(to, free)| grid.straight(physics, soft, at, all[*to], *free, looked)).map_or(i + 1, |f| f.0);
+            (i, at) = (to, all[to]);
+            points.push(at);
         }
         // To the very place, and not only to the middle of its square.
         if whole && grid.of(self.to) == (end.0, end.1) {
@@ -389,7 +405,7 @@ impl Nav {
     fn grid(grids: &mut Vec<Grid>, room: Room) -> &mut Grid {
         // A few sizes are enough, so that people of nearly the same size share what they know.
         let to = |v: f32, by: f32| ((v / by).round() * by).max(by);
-        let room = Room { radius: to(room.radius, 0.1).clamp(0.2, 3.0), height: to(room.height, 0.25) };
+        let room = Room { radius: to(room.radius, 0.05).clamp(0.2, 3.0), height: to(room.height, 0.25) };
         let i = grids.iter().position(|g| g.room == room).unwrap_or_else(|| {
             grids.push(Grid::new(room));
             grids.len() - 1
@@ -622,7 +638,7 @@ impl World {
                 let peek = hide + side * by;
                 let nav = &mut self.nav;
                 let grid = Nav::grid(&mut nav.grids, room);
-                if grid.straight(&self.physics, &nav.soft, hide, peek, &looked) && self.clear(eyes, peek + chest, id) {
+                if grid.straight(&self.physics, &nav.soft, hide, peek, false, &looked) && self.clear(eyes, peek + chest, id) {
                     return Some(Cover { hide, peek });
                 }
             }

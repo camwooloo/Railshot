@@ -707,6 +707,9 @@ impl World {
         let (before, now) = (m.motion.standing(&m.rig, 0.0), m.motion.standing(&m.rig, 1.0));
         let limp = Limp::new(&mut self.physics, &m.rig, (&before, way(t.old)), (&now, way(t.new)), push, id).ok_or_else(none)?;
         m.motion.lie(now);
+        // Where they stood there is room again.
+        let stood = space(&self.physics, t);
+        self.nav.change(stood);
         t.limp = Some(Box::new(limp));
         t.away = true;
         match (t.body.take(), t.collider.take()) {
