@@ -113,8 +113,12 @@ impl Hinge {
         let v = if v.is_finite() { v } else { self.rest };
         v.max(self.low.unwrap_or(f32::MIN)).min(self.high.unwrap_or(f32::MAX))
     }
+    /// A button, which only goes a little way in.
+    pub fn tiny(&self) -> bool {
+        self.slides && self.low.zip(self.high).is_some_and(|(a, b)| b - a < 0.03)
+    }
     pub fn shown(&self, v: f32) -> String {
-        if self.slides { format!("{:.1} cm", v * 100.0) } else { format!("{v:.0}°") }
+        if self.tiny() { format!("{:.1} mm", v * 1000.0) } else if self.slides { format!("{:.1} cm", v * 100.0) } else { format!("{v:.0}°") }
     }
 }
 

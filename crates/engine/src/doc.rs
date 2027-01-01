@@ -29,6 +29,8 @@ pub struct Doc {
     pub discord: crate::discord::Settings,
     /// The piece of music or the sound effect that is open in the studio.
     pub desk: crate::studio::desk::Desk,
+    /// NVIDIA's SimReady assets on their way here.
+    pub simready: crate::simready::Shop,
     /// The project's visual effects.
     pub effects: crate::vfx::Store,
     /// The menu or display that is open in the designer.
@@ -62,6 +64,7 @@ impl Doc {
         let mut doc = Self {
             discord,
             desk: crate::studio::desk::Desk::new(root.join("sounds")),
+            simready: Default::default(),
             effects: crate::vfx::Store::open(crate::vfx::folder(root)),
             menu_desk: crate::menu::desk::Desk::new(root.join("menus")),
             root: root.into(),

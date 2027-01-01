@@ -408,7 +408,7 @@ impl Model {
         self.surfaces.iter().enumerate().map(|(i, s)| format!("{i}-{}", tidy_name(&s.info.about))).collect()
     }
 
-    fn open(folder: &Path) -> Result<Self, String> {
+    pub fn open(folder: &Path) -> Result<Self, String> {
         let bytes = std::fs::read(folder.join(OWN_FILE)).map_err(|e| e.to_string())?;
         let damaged = || format!("{}: the model file is damaged. Import it again", folder.file_name().unwrap_or_default().to_string_lossy());
         let rest = bytes.strip_prefix(MAGIC).ok_or_else(damaged)?;
@@ -541,6 +541,10 @@ impl Library {
         }
         if name.starts_with(crate::character::PREFIX) {
             self.models.push((name.into(), crate::character::load(folder, name)?));
+            return Ok(true);
+        }
+        if name.starts_with(crate::simready::PREFIX) {
+            self.models.push((name.into(), crate::simready::open(name)?));
             return Ok(true);
         }
         plain_name(name)?;

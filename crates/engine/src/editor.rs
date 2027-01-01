@@ -1,5 +1,6 @@
 //! Everything for making a game by hand, in the frame of the program: the scene, characters, looks, blocks, effects, cutscenes and music.
 
+mod assets;
 mod blocks;
 mod characters;
 mod controls;
@@ -12,6 +13,7 @@ mod land;
 mod looks;
 pub mod menus;
 mod pictures;
+mod pull;
 pub mod roblox;
 mod scene;
 pub mod stage;
@@ -124,6 +126,7 @@ pub struct Editor {
     land: land::Page,
     looks: looks::Page,
     blocks: blocks::Page,
+    pub assets: assets::Page,
     effects: effects::Page,
     pub menus: menus::Page,
     cutscenes: cutscenes::Page,
@@ -163,6 +166,7 @@ impl Editor {
             land: Default::default(),
             looks: Default::default(),
             blocks: Default::default(),
+            assets: Default::default(),
             effects: Default::default(),
             menus: Default::default(),
             cutscenes: Default::default(),
@@ -219,7 +223,7 @@ impl Editor {
     }
     /// What is shown instead of the open scene.
     pub fn stage(&self) -> Option<&stage::Stage> {
-        matches!(self.desk(), Some(Desk::Characters | Desk::Blocks | Desk::Effects)).then_some(&self.stage)
+        matches!(self.desk(), Some(Desk::Characters | Desk::Blocks | Desk::Assets | Desk::Effects)).then_some(&self.stage)
     }
     /// Time goes on for what moves by itself.
     pub fn step(&mut self, dt: f32, doc: &Doc) {
@@ -233,6 +237,7 @@ impl Editor {
                 self.glide = None;
             }
         }
+        self.stage.even = self.desk() == Some(Desk::Assets);
         if self.desk() == Some(Desk::Effects) {
             self.effects_step(dt, doc);
         } else {
@@ -449,6 +454,7 @@ impl Editor {
             Desk::Characters => self.characters_page(ui, body, head, doc, facts, actions),
             Desk::Looks => self.looks_page(ui, body, head, doc, facts, actions),
             Desk::Blocks => self.blocks_page(ui, body, head, doc, facts, actions),
+            Desk::Assets => self.assets_page(ui, body, head, doc, facts, actions),
             Desk::Effects => self.effects_page(ui, body, head, doc, facts, actions),
             Desk::Cutscenes => self.cutscenes_page(ui, whole, head, doc, facts, actions),
             Desk::Music | Desk::Menus | Desk::Controls | Desk::Roblox => {}
@@ -1052,6 +1058,10 @@ mod tests {
                             d.frame(vec![]);
                         }
                         d.editor.cutscenes.choose_any(&d.doc, round / 12);
+                    }
+                    // As if an asset had just arrived, every other time.
+                    if desk == Desk::Assets && round % 12 == 0 {
+                        d.editor.assets.try_one(&mut d.doc, round % 24 == 0);
                     }
                     // One of the buttons hides all others.
                     d.editor.scene.bare = false;
