@@ -713,6 +713,10 @@ impl Engine {
     }
 
     /// Tell scripts about a key or mouse button.
+    /// The page with the buttons shows what is held, and may wait for a new one. Then nobody else gets it.
+    fn heard(&mut self, name: &str, down: bool) -> bool {
+        self.play.is_none() && self.editor.desk() == Some(Desk::Controls) && self.editor.controls.heard(&self.store, name, down)
+    }
     fn tell(&self, name: String, down: bool) {
         let Some(p) = &self.play else { return };
         p.game_mut().world.input.press(&name, down);
@@ -763,6 +767,7 @@ impl Engine {
                 self.focused = on;
                 if !on {
                     self.keys.clear();
+                    self.editor.controls.let_go();
                     if let Some(p) = &self.play {
                         p.game_mut().world.input.let_go();
                     }
@@ -783,7 +788,7 @@ impl Engine {
                     _ => 3,
                 };
                 let down = state == ElementState::Pressed;
-                if self.new_button(&format!("mouse{number}"), down) {
+                if self.new_button(&format!("mouse{number}"), down) || self.heard(&format!("mouse{number}"), down) {
                     // It is the new one for an action.
                 } else if self.over_bar() || down && self.has_menu() {
                     // Meant for the buttons over the game or for its menu, not for the game.
@@ -798,7 +803,7 @@ impl Engine {
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 let PhysicalKey::Code(key) = event.physical_key else { return };
-                if self.menu_key(key, &event) {
+                if self.menu_key(key, &event) || !event.repeat && self.heard(&key_name(key), event.state == ElementState::Pressed) {
                     return;
                 }
                 if !event.repeat {
@@ -905,6 +910,10 @@ impl Engine {
             let input = &mut p.game_mut().world.input;
             presses.iter().for_each(|(name, down)| input.press(name, *down));
             hold(input, &self.held);
+        } else if self.focused {
+            for (name, down) in &news.presses {
+                self.heard(name, *down);
+            }
         }
     }
 
@@ -1319,6 +1328,8 @@ impl Engine {
                 reflex: r.and_then(|r| r.reflex()),
                 rays: r.filter(|r| r.can_trace()).map(|r| r.options.rays),
                 ready: r.is_some(),
+                store: &self.store,
+                pad: &self.held,
             };
             if let Some((n, _)) = self.note.take() {
                 self.editor.say(&ctx, &n);
@@ -1433,6 +1444,9 @@ impl Engine {
                 None
             }
             Action::Do(n) => self.go(n, el)?,
+            Action::AskFirst(n) => {
+                if self.editor.ask_first(&mut self.doc, n.clone()) { None } else { self.go(n, el)? }
+            }
         };
         if let Some(n) = note {
             self.note = Some((n, now));
@@ -1447,6 +1461,10 @@ impl Engine {
         match n {
             // The editor does this by itself.
             Next::Sound(_) | Next::Menu(_) => {}
+            Next::Saved(slot) => match self.load_game(&slot) {
+                Ok(()) => self.capture(self.takes_mouse()),
+                Err(e) => note = Some(e),
+            },
             Next::Close => {
                 self.quit = true;
                 el.exit();

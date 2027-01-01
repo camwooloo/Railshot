@@ -27,8 +27,6 @@ pub struct Placed {
     pub more: f32,
     /// The closest element around it that scrolls.
     pub scrolls: Option<String>,
-    /// How deep it lies, for the designer.
-    pub depth: u32,
     /// How solid it is, with everything around it. What can't be pressed is paler, and what lies in it too.
     pub alpha: f32,
 }
@@ -56,7 +54,7 @@ pub fn place(s: &Screen, size: Vec2, ask: &Ask) -> Vec<Placed> {
     }
     let mut w = Work { s, ask, inside, out: Vec::with_capacity(s.elements.len()) };
     let all = Rect::from_min_size(Pos2::ZERO, size);
-    w.free("", all, all, &Around { known: ask.known, mark: "", scrolls: None, depth: 0, alpha: 1.0 });
+    w.free("", all, all, &Around { known: ask.known, mark: "", scrolls: None, alpha: 1.0 });
     w.out
 }
 
@@ -67,7 +65,6 @@ struct Around<'a> {
     /// Added to the keys of everything inside a copy.
     mark: &'a str,
     scrolls: Option<&'a str>,
-    depth: u32,
     alpha: f32,
 }
 
@@ -167,14 +164,13 @@ impl<'a> Work<'a> {
             item: around.known.item.map(|(v, n)| (v.clone(), n)),
             more: 0.0,
             scrolls: around.scrolls.map(String::from),
-            depth: around.depth,
             alpha,
         });
         if !self.inside.contains_key(e.id.as_str()) {
             return;
         }
         let key = self.out[at].key.clone();
-        let mut around = Around { depth: around.depth + 1, alpha, ..around.clone() };
+        let mut around = Around { alpha, ..around.clone() };
         let (mut room, mut clip) = (rect, clip);
         if e.scroll {
             clip = clip.intersect(rect);
@@ -291,25 +287,10 @@ pub fn held(e: &Element, size: Vec2, room: Rect) -> Rect {
     Rect::from_min_size(pos2(x, y), vec2(w, h))
 }
 
-/// The `x` and `y` that bring an element of this size to this place. The other way round of `held`.
-pub fn offset(e: &Element, r: Rect, room: Rect) -> (f32, f32) {
-    let one = |side: i8, at: f32, size: f32, from: f32, to: f32, whole: bool| match side {
-        _ if whole => at - from,
-        -1 => at - from,
-        0 => at - (from + to - size) * 0.5,
-        _ => to - size - at,
-    };
-    let (sx, sy) = e.at.sides();
-    (
-        one(sx, r.left(), r.width(), room.left(), room.right(), matches!(e.stretch, Stretch::Width | Stretch::Both)),
-        one(sy, r.top(), r.height(), room.top(), room.bottom(), matches!(e.stretch, Stretch::Height | Stretch::Both)),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::menu::{Anchor, read};
+    use crate::menu::read;
     use serde_json::json;
 
     fn placed(screen: Value, values: Value, size: Vec2) -> HashMap<String, Rect> {
@@ -370,15 +351,5 @@ mod tests {
         assert_eq!(p["r1"], r(0.0, 500.0, 40.0, 40.0));
         assert_eq!(p["r2"], r(45.0, 510.0, 220.0, 20.0));
         assert_eq!(p["r3"], r(270.0, 510.0, 30.0, 30.0));
-    }
-
-    #[test]
-    fn a_place_can_be_found_back() {
-        let room = r(10.0, 20.0, 500.0, 300.0);
-        for (at, _) in Anchor::ALL {
-            let e = Element { at: *at, x: 12.0, y: -7.0, ..Default::default() };
-            let (x, y) = offset(&e, held(&e, vec2(50.0, 40.0), room), room);
-            assert!((x - 12.0).abs() < 0.01 && (y + 7.0).abs() < 0.01);
-        }
     }
 }

@@ -196,8 +196,16 @@ impl Engine {
                 }
                 self.know_settings();
                 self.capture(false);
-            } else if !self.hidden && self.focused && self.bench.is_none() {
-                self.capture(self.takes_mouse());
+            } else {
+                // Nothing waits for a new key any more.
+                if let Some(p) = &self.play {
+                    let mut g = p.game_mut();
+                    g.world.menus.catching = None;
+                    g.world.input.stop_catching();
+                }
+                if !self.hidden && self.focused && self.bench.is_none() {
+                    self.capture(self.takes_mouse());
+                }
             }
         }
         for w in wishes {

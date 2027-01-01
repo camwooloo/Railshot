@@ -137,6 +137,7 @@ macro_rules! words {
         pub enum $name { $($(#[$note])* $v),+ }
         impl $name {
             /// All of them with the words for people.
+            #[allow(dead_code)]
             pub const ALL: &'static [(Self, &'static str)] = &[$((Self::$v, $text)),+];
         }
     };
@@ -687,9 +688,6 @@ impl Screen {
     }
     pub fn at(&self, id: &str) -> Option<usize> {
         self.elements.iter().position(|e| e.id == id)
-    }
-    pub fn inside<'a>(&'a self, parent: &'a str) -> impl Iterator<Item = &'a Element> {
-        self.elements.iter().filter(move |e| e.parent == parent)
     }
     /// A name for a new element that isn't taken.
     pub fn free_id(&self, like: &str) -> String {

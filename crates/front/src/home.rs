@@ -39,10 +39,15 @@ pub enum Desk {
     Blocks,
     Menus,
     Music,
+    Controls,
 }
 
 impl Desk {
-    pub const ALL: [Self; 6] = [Self::Scene, Self::Characters, Self::Looks, Self::Blocks, Self::Menus, Self::Music];
+    pub const ALL: [Self; 7] = [Self::Scene, Self::Characters, Self::Looks, Self::Blocks, Self::Menus, Self::Music, Self::Controls];
+    /// It only has buttons and no picture of a scene, so nothing moves by itself.
+    pub fn flat(self) -> bool {
+        matches!(self, Self::Music | Self::Controls)
+    }
     pub fn name(self) -> &'static str {
         self.tool().name
     }
@@ -344,7 +349,7 @@ impl Home {
 
     /// Nothing moves here by itself, so the window only has to be painted when something happens.
     pub fn calm(&self) -> bool {
-        self.desk.is_none_or(|d| d == Desk::Music)
+        self.desk.is_none_or(Desk::flat)
     }
 
     fn sentence(&self) -> String {
@@ -572,10 +577,11 @@ impl Home {
                 self.menu = !self.menu;
             }
         }
-        // Closer together in a low window, so that all of them stay above the buttons at the bottom.
-        let step = ((r.height() - 236.0 - 104.0) / (TOOLS.len() - 1) as f32).clamp(52.0, 76.0);
+        // They move closer together when there are many.
+        let first = r.top() + 198.0;
+        let step = ((r.bottom() - 76.0 - first) / TOOLS.len() as f32).min(76.0);
         for (i, t) in TOOLS.iter().enumerate() {
-            let q = Rect::from_center_size(pos2(x, r.top() + 236.0 + i as f32 * step), vec2(108.0, step - 6.0));
+            let q = Rect::from_center_size(pos2(x, first + (i as f32 + 0.5) * step), vec2(108.0, step - 8.0));
             let desk = Desk::ALL.get(i).copied();
             let on = if desk.is_none() { self.watching } else { self.desk == desk };
             let a = look::tap(ui, t.name, q);

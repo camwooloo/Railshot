@@ -51,14 +51,6 @@ fn kept(ctx: &egui::Context) -> Arc<Mutex<Kept>> {
     ctx.data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Kept>>>(egui::Id::unique("menu pictures")).clone())
 }
 
-/// Look at the files again, because they have changed.
-pub fn forget(ctx: &egui::Context) {
-    let k = kept(ctx);
-    let mut k = k.lock().unwrap();
-    k.pictures.clear();
-    k.fonts.clear();
-}
-
 fn family(ctx: &egui::Context, root: &Path, name: &str) -> FontFamily {
     if name == "onest" {
         return FontFamily::Proportional;
@@ -951,11 +943,10 @@ mod tests {
         for (i, (name, ..)) in ICONS_ALL.iter().enumerate() {
             assert!(!ICONS_ALL[..i].iter().any(|o| o.0 == *name), "{name}");
             let t = icon_texture(&ctx, name, 60.0).unwrap();
-            assert!((60..100).contains(&t.size()[0]));
+            assert!((60..100).contains(&t.resolution()[0]));
         }
         for f in &FONTS[1..] {
             assert!(readable(f.2), "{}", f.0);
         }
-        forget(&ctx);
     }
 }

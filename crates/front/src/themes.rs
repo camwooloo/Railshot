@@ -82,7 +82,7 @@ pub struct Tool {
     pub asks: [&'static str; 3],
 }
 
-pub const TOOLS: [Tool; 7] = [
+pub const TOOLS: [Tool; 8] = [
     Tool {
         name: "Scene",
         title: "Build a scene",
@@ -124,6 +124,13 @@ pub const TOOLS: [Tool; 7] = [
         about: "Instruments, notes and a mixer, right in the engine.",
         icon: icon::MUSIC,
         asks: ["Write a slow piano piece that grows when a fight starts.", "Make a heavier sound for each strike.", "Make the village calmer and the last fight louder."],
+    },
+    Tool {
+        name: "Controls",
+        title: "Choose the buttons",
+        about: "Keys and gamepad buttons for everything a player does, and saved games.",
+        icon: icon::KEYS,
+        asks: ["Let me dodge with C, and with B on a gamepad.", "Save the game at every campfire.", "Load my last save and open the gate that is stuck."],
     },
     Tool {
         name: "AI tests",
