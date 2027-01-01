@@ -286,9 +286,10 @@ pub fn theme_texture(ctx: &egui::Context, name: &'static str) -> Option<egui::Te
 pub fn dress(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::empty();
     fonts.font_data.insert("onest".into(), Arc::new(egui::FontData::from_static(include_bytes!("../art/Onest.ttf"))));
-    for family in [FontFamily::Proportional, FontFamily::Monospace] {
-        fonts.families.insert(family, vec!["onest".into()]);
-    }
+    fonts.families.insert(FontFamily::Proportional, vec!["onest".into()]);
+    // For scripts, where letters stand below each other.
+    fonts.font_data.insert("mono".into(), Arc::new(egui::FontData::from_static(include_bytes!("../art/JetBrainsMono.ttf"))));
+    fonts.families.insert(FontFamily::Monospace, vec!["mono".into(), "onest".into()]);
     ctx.set_fonts(fonts);
     // A press is still a press on a PC that is busy or slow.
     ctx.options_mut(|o| o.input_options.max_click_duration = 1.6);

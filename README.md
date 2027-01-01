@@ -190,6 +190,8 @@ in your own words, then change any of its settings and save it as your own. Thes
 - **Your game as its own program.** Press Export, choose a name and an icon, and send the exe to friends or put it on Steam. Players
   need nothing else. Play tests any scene with one press before, and AI tools can do all of this too.
 - **Physics** at a fixed 120 steps a second, with mouse input read every frame.
+- **Games for Roblox.** Build the map here, write Roblox's own Luau in an editor that finds mistakes, press Play to try it at once, and
+  get a real Roblox place. With 15 ready-made scripts and five starter games, among them an obby and a tycoon.
 - **Works with AI tools.** They can start a game from a starter, build scenes, choose styles, write and test scripts, play,
   take screenshots and measure speed over MCP.
 - **Models from Claude.** [3D Builds](https://claude.ai) exports come in with their parts, colours and real sizes.

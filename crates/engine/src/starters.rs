@@ -2,6 +2,8 @@
 //!
 //! They are written as the same changes that AI tools make, so they also show how to build with them.
 
+pub mod roblox;
+
 use crate::assets::Library;
 use crate::scene::Scene;
 use serde_json::{Value, json};
@@ -118,7 +120,7 @@ pub const ALL: &[Starter] = &[
 ];
 
 pub fn find(name: &str) -> Option<&'static Starter> {
-    ALL.iter().find(|s| s.name == name)
+    ALL.iter().chain(roblox::ALL).find(|s| s.name == name)
 }
 
 impl Starter {

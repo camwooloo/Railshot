@@ -45,6 +45,8 @@ pub struct World {
     pub input: Buttons,
     pub texts: BTreeMap<String, Text>,
     pub texts_changed: bool,
+    /// Set while a game for Roblox is tried out.
+    pub roblox: Option<Box<crate::roblox::run::Panel>>,
     pub sounds: Vec<Sound>,
     /// The last sounds and when they were played, for those who can't listen.
     pub heard: VecDeque<(f32, String)>,
@@ -309,6 +311,7 @@ impl World {
             input: Buttons::default(),
             texts: BTreeMap::new(),
             texts_changed: false,
+            roblox: None,
             sounds: vec![],
             heard: VecDeque::new(),
             own_sounds: HashSet::new(),
