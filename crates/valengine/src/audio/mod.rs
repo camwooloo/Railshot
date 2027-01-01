@@ -1,5 +1,8 @@
 //! Sound, as the game mixes it.
 pub mod event;
+pub mod mixer;
+pub mod narrator;
+pub mod surfaces;
 
 use event::{Curves, Muffle, SoundEvent};
 use std::sync::Arc;

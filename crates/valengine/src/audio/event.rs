@@ -1,6 +1,7 @@
 //! Sounds as the game makes them: each event adds several voices, and each voice rolls a variation without repeating the last.
 use crate::assets::reader::{FileReader, Result};
 use crate::math::clamp;
+use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 
 #[derive(Clone, Debug)]
@@ -121,6 +122,21 @@ pub fn read_event(l: &mut FileReader) -> Result<SoundEvent> {
 
 pub fn read_events(l: &mut FileReader) -> Result<Vec<SoundEvent>> {
     (0..l.count(8)?).map(|_| read_event(l)).collect()
+}
+
+/// Sounds that are heard from a distance: how each voice varies and how it fades come after all of them.
+pub fn read_heard(l: &mut FileReader) -> Result<Vec<(Arc<SoundEvent>, Curves)>> {
+    const POINTS: usize = 41;
+    let mut all = Vec::new();
+    for mut e in read_events(l)? {
+        let mut curves = Curves::new();
+        for v in &mut e.voices {
+            (v.quieter, v.louder) = (l.float()?, l.float()?);
+            curves.push(l.many(POINTS)?);
+        }
+        all.push((Arc::new(e), curves));
+    }
+    Ok(all)
 }
 
 /// What the air and the walls take from a sound: two low passes and a high shelf. Hz and dB; from `CLEAR` up nothing is taken.
