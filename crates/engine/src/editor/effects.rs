@@ -218,7 +218,7 @@ impl Editor {
 
         self.stage_words(ui, Rect::from_min_max(pos2(time.left(), body.top() + 14.0), pos2(time.right(), time.top())), &e);
         self.effect_cards(ui, left, doc);
-        self.timeline(ui, time, &mut e);
+        self.layers(ui, time, &mut e);
 
         w::float(ui, &c, right, 24.0);
         let inside = right.shrink2(vec2(12.0, 10.0));
@@ -537,7 +537,7 @@ impl Editor {
     }
 
     /// When each layer is there, with a line for the moment that is shown.
-    fn timeline(&mut self, ui: &mut Ui, r: Rect, e: &mut Effect) {
+    fn layers(&mut self, ui: &mut Ui, r: Rect, e: &mut Effect) {
         let c = self.colours;
         let p = w::float(ui, &c, r, 24.0);
         let y = r.top() + 29.0;

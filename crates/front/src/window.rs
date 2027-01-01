@@ -267,7 +267,7 @@ pub fn pulled(window: &Window, ctx: &egui::Context, event: &WindowEvent) -> bool
 
 fn edge(window: &Window, ctx: &egui::Context) -> Option<ResizeDirection> {
     use ResizeDirection as D;
-    if window.is_maximized() || window.fullscreen().is_some() {
+    if window.is_maximized() || window.fullscreen().is_some() || window.is_decorated() {
         return None;
     }
     let (at, all, near) = (ctx.pointer_latest_pos()?, ctx.content_rect(), 6.0);

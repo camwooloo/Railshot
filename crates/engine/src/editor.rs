@@ -1,10 +1,12 @@
-//! Everything for making a game by hand, in the frame of the program: the scene, characters, looks, blocks, effects and music.
+//! Everything for making a game by hand, in the frame of the program: the scene, characters, looks, blocks, effects, cutscenes and music.
 
 mod blocks;
 mod characters;
 mod controls;
 mod curves;
+mod cutscenes;
 mod effects;
+pub mod export;
 mod looks;
 mod pictures;
 mod scene;
@@ -48,6 +50,8 @@ pub enum Action {
     Hear(String, f32),
     /// Keep the picture on the stage for the card of this character.
     Portrait(String),
+    /// Something for the window that exports a game.
+    Ship(export::Ship),
     Do(Next),
     /// The same, once the person has decided about changes that aren't saved.
     AskFirst(Next),
@@ -112,9 +116,11 @@ pub struct Editor {
     looks: looks::Page,
     blocks: blocks::Page,
     effects: effects::Page,
+    cutscenes: cutscenes::Page,
     pub controls: controls::Page,
     stage: stage::Stage,
     pictures: pictures::Pictures,
+    export: Option<export::Card>,
 }
 
 struct Glide {
@@ -146,9 +152,11 @@ impl Editor {
             looks: Default::default(),
             blocks: Default::default(),
             effects: Default::default(),
+            cutscenes: Default::default(),
             controls: Default::default(),
             stage: Default::default(),
             pictures: Default::default(),
+            export: None,
         }
     }
 
@@ -170,6 +178,7 @@ impl Editor {
         let desk = self.desk();
         (self.picture, self.pictures) = (None, Default::default());
         self.effects = Default::default();
+        self.new_icon();
         self.move_in(Home::guest(doc.root.clone()), desk);
     }
     pub fn say(&mut self, ctx: &egui::Context, words: &str) {
@@ -217,13 +226,18 @@ impl Editor {
         if self.stage().is_some() {
             self.stage.step(dt, doc);
         }
+        self.step_film(dt, doc);
     }
 
     pub fn view(&self) -> View {
         match self.stage() {
             Some(s) => s.view(),
-            None => View { eye: self.eye, rot: Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch), fov: self.fov },
+            None => self.film_view().unwrap_or_else(|| self.free_view()),
         }
+    }
+    /// From where the person has flown to in the scene.
+    fn free_view(&self) -> View {
+        View { eye: self.eye, rot: Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch), fov: self.fov }
     }
     pub fn look(&mut self, right: f32, down: f32) {
         self.yaw = (self.yaw - right).rem_euclid(std::f32::consts::TAU);
@@ -290,7 +304,7 @@ impl Editor {
         }
         (self.colours, self.view) = (home.colours(), Rect::NOTHING);
         let mut actions = vec![];
-        if self.waiting.is_none() {
+        if self.waiting.is_none() && self.export.is_none() {
             self.keys(ui, doc, home.desk, &mut actions);
         }
         let dropped: Vec<PathBuf> = ui.ctx().input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
@@ -299,6 +313,7 @@ impl Editor {
             actions.push(Action::BringIn(dropped));
         }
         let before = home.desk;
+        home.game = Some(widgets::spoken(&doc.file));
         home.show(ui, asks, &mut |ui, desk, body, head| {
             self.colours = self.home_colours(ui);
             self.page(ui, desk, body, head, doc, facts, &mut actions);
@@ -310,6 +325,19 @@ impl Editor {
             self.left(before, doc, facts);
         }
         for w in std::mem::take(&mut home.wants) {
+            match w {
+                Want::Play => {
+                    actions.push(Action::Play);
+                    continue;
+                }
+                Want::Export => {
+                    if let Err(e) = self.open_export(doc) {
+                        actions.push(Action::Note(format!("The game can't be exported: {e}")));
+                    }
+                    continue;
+                }
+                _ => {}
+            }
             let same = matches!(&w, Want::Scene { name, .. } if *name == doc.file);
             let replaces = matches!(w, Want::Scene { .. } | Want::Game { .. } | Want::Project(_)) && !same;
             if !replaces || !self.ask_first(doc, Next::Want(w.clone())) {
@@ -317,6 +345,7 @@ impl Editor {
             }
         }
         self.home = Some(home);
+        self.export_card(ui, doc, &mut actions);
         self.question(ui, doc, &mut actions);
         // Letting go of the mouse or a text field ends one undo step.
         if !ui.ctx().input(|i| i.pointer.any_down()) && !ui.ctx().egui_wants_keyboard_input() {
@@ -360,6 +389,7 @@ impl Editor {
         if desk == Desk::Controls {
             return self.controls_page(ui, body, head, doc, facts, actions);
         }
+        let (whole, body) = (body, if desk == Desk::Cutscenes { cutscenes::screen(body, self.no_cutscenes(doc)) } else { body });
         self.view = body;
         let p = ui.painter().clone();
         let c = self.colours;
@@ -380,6 +410,7 @@ impl Editor {
             Desk::Looks => self.looks_page(ui, body, head, doc, facts, actions),
             Desk::Blocks => self.blocks_page(ui, body, head, doc, facts, actions),
             Desk::Effects => self.effects_page(ui, body, head, doc, facts, actions),
+            Desk::Cutscenes => self.cutscenes_page(ui, whole, head, doc, facts, actions),
             Desk::Music | Desk::Controls => {}
         }
     }
@@ -667,6 +698,7 @@ mod tests {
                 pad: &self.pad,
             };
             let (editor, doc) = (&mut self.editor, &mut self.doc);
+            editor.step(1.0 / 60.0, doc);
             let mut done = vec![];
             let mut out = self.ctx.run_ui(raw, |ui| done = editor.show(ui, doc, &facts, &mut Asks::default()));
             out.textures_delta.clear();
@@ -816,6 +848,55 @@ mod tests {
         assert!(d.doc.unsaved());
     }
 
+    /// A cutscene with something in every row.
+    fn example(doc: &Doc) -> Vec<crate::cutscene::Cutscene> {
+        let id = doc.scene.objects.iter().find(|o| !o.locked).unwrap().id;
+        let cut = serde_json::json!({"name": "intro", "seconds": 5,
+            "camera": [{"at": 0, "eye": [0, 2, 5]}, {"at": 2, "eye": [3, 2, 4], "look": id}, {"at": 3, "eye": [0, 3, 3], "way": "cut"}],
+            "actors": [{"object": id, "path": [{"at": 0, "position": [0, 1, 0]}, {"at": 2, "position": [1, 1, 0], "rotation": [0, 40, 0]}], "animations": [{"at": 1, "name": "Wave"}, {"at": 2, "name": "Sit", "seconds": 1}], "faces": [{"at": 1, "name": "smile"}]}],
+            "words": [{"at": 1, "seconds": 2, "who": "Aki", "text": "Hello"}], "sounds": [{"at": 1}], "events": [{"at": 2, "send": "go", "value": 3}]});
+        vec![serde_json::from_value(cut).unwrap()]
+    }
+
+    #[test]
+    fn a_cutscene_is_made_with_the_mouse_and_taken_back() {
+        let mut d = Bench::new("film");
+        d.editor.home.as_mut().unwrap().open(Some(Desk::Cutscenes));
+        d.frame(vec![]);
+        d.frame(vec![]);
+        let seen = d.editor.view();
+        let button = d.editor.view.center() + vec2(-150.0, 72.0);
+        d.mouse(button, button);
+        let cut = d.doc.scene.cutscenes[0].clone();
+        assert!(cut.start && Vec3::from(cut.camera[0].eye).distance(seen.eye) < 0.01, "it begins with what was seen");
+        d.frame(vec![]);
+        assert!(d.editor.view().rot.angle_between(seen.rot) < 0.01 && d.editor.film().is_some());
+        // Another view two seconds later, from somewhere else.
+        for _ in 0..20 {
+            d.key(egui::Key::ArrowRight, egui::Modifiers::NONE);
+        }
+        d.key(egui::Key::V, egui::Modifiers::NONE);
+        d.editor.eye = Vec3::new(0.0, 2.0, 5.0);
+        d.key(egui::Key::C, egui::Modifiers::NONE);
+        d.frame(vec![]);
+        let all = &d.doc.scene.cutscenes[0].camera;
+        assert!(all.len() == 2 && (all[1].at - 2.0).abs() < 0.02 && all[1].eye == [0.0, 2.0, 5.0], "{all:?}");
+        d.key(egui::Key::V, egui::Modifiers::NONE);
+        d.key(egui::Key::Space, egui::Modifiers::NONE);
+        for _ in 0..30 {
+            d.frame(vec![]);
+        }
+        let (time, playing, _) = d.editor.cutscenes.now();
+        assert!(playing && time > 2.4, "{time}");
+        d.key(egui::Key::Space, egui::Modifiers::NONE);
+        d.key(egui::Key::Z, egui::Modifiers::COMMAND);
+        assert_eq!(d.doc.scene.cutscenes[0].camera.len(), 1, "one undo takes the key away again");
+        d.key(egui::Key::Z, egui::Modifiers::COMMAND);
+        assert!(d.doc.scene.cutscenes.is_empty());
+        d.frame(vec![]);
+        d.frame(vec![]);
+    }
+
     /// What can be pressed now: the layer and the middle of each.
     fn buttons(d: &Bench) -> Vec<(egui::LayerId, Pos2)> {
         d.ctx.viewport(|v| {
@@ -845,6 +926,16 @@ mod tests {
                     if desk == Desk::Scene && round % 12 == 0 {
                         d.doc.selected = d.doc.scene.objects.get(round / 12 * 7 % d.doc.scene.objects.len().max(1)).map(|o| o.id);
                     }
+                    if desk == Desk::Cutscenes && round % 12 == 0 {
+                        if d.doc.scene.cutscenes.is_empty() && round > 0 {
+                            d.doc.scene.cutscenes = example(&d.doc);
+                            d.doc.revision += 1;
+                            d.frame(vec![]);
+                        }
+                        d.editor.cutscenes.choose_any(&d.doc, round / 12);
+                    }
+                    // One of the buttons hides all others.
+                    d.editor.scene.bare = false;
                     d.editor.home.as_mut().unwrap().open(Some(desk));
                     d.frame(vec![]);
                     let key = |(l, at): &(egui::LayerId, Pos2)| (*l, at.x as i32 / 6, at.y as i32 / 6);
@@ -867,6 +958,50 @@ mod tests {
                 d.key(egui::Key::Escape, egui::Modifiers::NONE);
             }
         }
+    }
+
+    /// The window for exporting has everything in reach, and does nothing beyond the project by itself.
+    #[test]
+    fn a_game_gets_its_settings_in_the_export_window() {
+        let mut d = Bench::new("export");
+        d.size.y = 1400.0;
+        d.doc.save(None).unwrap();
+        let mut asked = std::collections::HashSet::new();
+        for pull in [0.0, 24.0] {
+            let mut pressed = std::collections::HashSet::new();
+            for round in 0..300 {
+                if d.editor.export.is_none() {
+                    d.editor.open_export(&d.doc).unwrap();
+                    d.frame(vec![]);
+                }
+                d.frame(vec![]);
+                let key = |at: &Pos2| (at.x as i32 / 6, at.y as i32 / 6);
+                let mut all: Vec<Pos2> = buttons(&d).into_iter().filter(|(l, _)| l.order != egui::Order::Background).map(|b| b.1).collect();
+                all.retain(|at| !pressed.contains(&key(at)));
+                let Some(&at) = all.get(round * 7919 % all.len().max(1)) else { break };
+                pressed.insert(key(&at));
+                let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+                let to = at + vec2(pull, 0.0);
+                for e in [egui::Event::PointerMoved(at), button(at, true), egui::Event::PointerMoved(to), button(to, false)] {
+                    for a in d.frame(vec![e]) {
+                        if let Action::Ship(s) = a {
+                            asked.insert(format!("{s:?}"));
+                        }
+                    }
+                }
+            }
+            assert!(pressed.len() > 30, "only {} buttons", pressed.len());
+        }
+        for what in ["Export", "Try", "ChooseIcon", "TakeIcon"] {
+            assert!(asked.contains(what), "{what} can't be reached: {asked:?}");
+        }
+        assert!(!d.doc.root.join("exports").exists());
+        // What was changed is kept in the project.
+        let kept = crate::ship::Project::load(&d.doc.root).unwrap().unwrap();
+        assert!(kept.check().is_ok());
+        d.editor.export = None;
+        d.editor.open_export(&d.doc).unwrap();
+        assert_eq!(d.editor.before_export(&mut d.doc).unwrap(), kept);
     }
 
     #[test]

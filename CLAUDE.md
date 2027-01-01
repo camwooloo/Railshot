@@ -8,10 +8,11 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 
 ```powershell
 .\target\release\railshot.exe          # play (F1 editor, F11 full screen, Esc frees the mouse)
-.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, characters, looks, blocks, effects, music or controls starts there
+.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, characters, looks, blocks, effects, cutscenes, music or controls starts there
 .\target\release\railshot.exe --edit   # start in the editor
 .\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
+.\target\release\railshot.exe --as-player # the project as its players will see it
 cargo test                             # quick, needs no window
 cargo build --release -p railshot      # the build to measure and play
 cargo build --profile fast             # quicker build while working
@@ -22,6 +23,15 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
   only the engine with `-p railshot`.
 - If `cargo` is missing or a build can't find a library file, a CI runner on the same computer may have cleared
   the shared `~/.cargo` folder with `rust-cache`. Give the runner a `CARGO_HOME` of its own.
+
+## Games as their own programs
+
+"Export" on every page, `export_game`, or `railshot --export` make `exports/NAME/NAME.exe`: a copy of this engine with the game's icon, name and files.
+`--as-player` shows the project the way players will see it. `game_settings` and `open_game` are for AI tools, and `open_game` only when the person asks to play or see it.
+
+- Every folder that games read from has to stand in `FOLDERS` in `ship.rs`, or its files are missing in exported games.
+- Only files whose names stand in the start scene, or in what it leads to, go along. Refer to files by their names.
+- Players have no editor, no tray, no link for AI tools and nothing of the project to write to. Check `face` in `app.rs` when adding something that only makers need.
 
 ## Releases
 
@@ -41,6 +51,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `look.rs` | Every setting of the look with its description, and the built-in graphics styles |
 | `surround.rs` | Bounced light and reflections |
 | `play.rs`, `player.rs`, `world.rs` | Physics at 120 steps a second, the kinds of players, the running game |
+| `ship.rs`, `ship/` | Games as their own programs: `game.json`, which files go along, the icon and name in the exe (`program.rs`), and what players see around the game (`face.rs`). The window for it is `editor/export.rs` |
 | `script.rs` | Luau scripts. `GUIDE` in it is what AI tools read. `script/keep.rs` is what they save |
 | `controls.rs`, `pad.rs` | Actions by name with their keys and gamepad buttons, and reading gamepads on a thread of its own (Windows only, other systems get a stand-in) |
 | `save.rs` | Saved games, a player's settings and own buttons, and the folder they are in |
@@ -50,11 +61,14 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `sound.rs`, `audio.rs` | How the built-in sounds are made, and playing them |
 | `studio/` | Music and sound effects: `piece.rs` the format, `voice.rs` and `drums.rs` instruments, `effects.rs`, `mix.rs`, `measure.rs`, `presets.rs`, `maker.rs` for games, `live.rs` for listening, `panel.rs` and `board.rs` the editor, `guide.rs` and `tools.rs` for AI tools |
 | `vfx.rs`, `vfx/`, `shaders/vfx.wgsl` | Visual effects: the format, `show.rs` playing them, `draw.rs` the renderer's part, `ready/` the ready ones, `pictures.rs` the pictures in particles, `mini.rs` small moving pictures of effects, `tools.rs` for AI tools |
-| `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, each around one picture of the renderer, and `controls.rs` for buttons and saved games. `widgets.rs` is every control, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
+| `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `effects.rs`, `cutscenes.rs`, each around one picture of the renderer, and `controls.rs` for buttons and saved games. `widgets.rs` is every control, `curves.rs` curves and colour bars, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
 | `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
+| `limbs.rs` | Finds the limbs of any skeleton, and sets feet on stairs and slopes |
+| `limp.rs` | Bodies that fall by physics, come to rest and get up |
+| `cutscene.rs` | Cutscenes: the format, playing them in a game and looking at any moment of one. `GUIDE` in it is what AI tools read |
 | `figures.rs`, `shaders/pose.wgsl` | Bends characters on the graphics card, only when their pose changes and only when they are seen |
 | `character.rs`, `character/` | Draws characters from the settings in `characters/`: face, eyes and hair in code, clothes and armour from the wardrobe |
 | `drawing.rs`, `drawn.rs`, `shaders/drawn.wgsl` | Drawn models: flat pictures in layers with bones, strands of hair, wind and light |
@@ -119,6 +133,13 @@ All characters of one height have the same box, so changing hair or clothes neve
 same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, jump and fall play by themselves.
 Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.
 Characters look towards +Z in their files. Changing faces (morph targets) are not supported yet.
+
+## Feet, falling bodies and cutscenes
+
+- `{"op": "scene", "feet": true}` sets characters' feet on stairs and slopes. New scenes have it, older scene files don't until someone turns it on.
+- `o:fall(push)` and `o:get_up()` in scripts, or the ready-made script `topple`. Only for 3D characters with arms and legs; drawn figures have none.
+- Read `cutscene_guide`, make one with the `cutscene` change, and check it with `look_at_cutscene`. Cutscenes are part of the scene file.
+  The scene `uninvited` shows all three. Pictures of a cutscene and the Cutscenes page run no scripts, so a body that a script lets fall only falls in the game.
 
 ## The 2D look of a character
 

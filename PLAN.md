@@ -101,10 +101,15 @@ Done:
    - **Scenery:** more kinds of ruins, statues and stairs, and plants at the foot of walls.
    - **Speed:** measure `ember-ruins` at high on a computer that does nothing else. A figure has up to 150,000 triangles and needs simpler versions for far away.
 
+   **Animation tools:** feet that fit the ground, bodies that fall by physics, and cutscenes with a page of their own and the scene `uninvited`.
+
+10. **Games as their own programs:** play any scene with one press on every page, and export a project as a program with its
+    own name and icon, as one file or as a folder for Steam. AI tools can do all of it.
+
 Next:
 
-10. **Big scenes:** skipping what is hidden behind other things, simpler models far away and cutting up large models are done.
+11. **Big scenes:** skipping what is hidden behind other things, simpler models far away and cutting up large models are done.
     Compressed pictures and loading in pieces come next.
-11. **Living worlds:** moving parts from 3D Builds joints, simple AI, menus from Design. Visual effects and their page are done, also for AI tools.
-12. **Saved games, changeable keys and gamepads** are done, also for AI tools.
-13. **Full examples:** a fast first-person shooter, then a small game of another kind.
+12. **Living worlds:** moving parts from 3D Builds joints, simple AI, menus from Design. Visual effects and their page are done, also for AI tools.
+13. **Saved games, changeable keys and gamepads** are done, also for AI tools.
+14. **Full examples:** a fast first-person shooter, then a small game of another kind.

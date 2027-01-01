@@ -173,8 +173,13 @@ in your own words, then change any of its settings and save it as your own. Thes
   Characters keep their skeleton and animations: they stand, walk, run and jump by themselves as they are moved, and scripts
   play the rest. More animations for the same skeleton, such as those from Mixamo, can be added from separate files.
 - **Game scripts** in [Luau](https://luau.org), a small and fast language. They reload while you play.
-- **Everything in one window.** Scene, characters, looks, blocks, effects, music, controls and live AI tests are pages of one program, light or dark.
+- **Cutscenes.** The Cutscenes page has a camera, actors, words and sounds on one timeline. Characters walk, act and speak, and the game goes on
+  from where the cutscene ends. Try `--scene uninvited`.
+- **Bodies with weight.** Feet fit stairs and slopes, and anyone can be knocked over, fall by physics and get up again.
+- **Everything in one window.** Scene, characters, looks, blocks, effects, cutscenes, music, controls and live AI tests are pages of one program, light or dark.
   Drag blocks into the scene, move, turn and size them, and press Play or F1 to walk through it at once.
+- **Your game as its own program.** Press Export, choose a name and an icon, and send the exe to friends or put it on Steam. Players
+  need nothing else. Play tests any scene with one press before, and AI tools can do all of this too.
 - **Physics** at a fixed 120 steps a second, with mouse input read every frame.
 - **Works with AI tools.** They can start a game from a starter, build scenes, choose styles, write and test scripts, play,
   take screenshots and measure speed over MCP.

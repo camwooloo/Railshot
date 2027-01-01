@@ -74,6 +74,12 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
                         for o:animate the movements Wave, Strike, Smash, Dodge, Hurt, Cast and Defeat (with {hold=true}),
                         and the poses Ready, Glance, Crossed and Kneel for o.animation
                         Without that they blink by themselves, and built-in characters change their mood for a moment now and then
+  o:fall(push)          lets a 3D character go limp: physics moves the whole body, pushed by a vector in m/s, or nothing.
+                        They lie where they fall (o.fallen is true, o.position follows) until o:get_up(), which returns
+                        how many seconds it takes. o:move_to(v) puts them somewhere else, standing at once.
+                        For hits: o:fall(vector.normalize(o.position - from) * 5 + vec(0, 2, 0)). It works on the player's body too.
+                        People need bones with usual names, as from Mixamo, Blender, Unreal or make_character
+  Feet fit stairs and slopes by themselves when the scene's `feet` setting is on, as it is in new scenes.
   To show the player as such a character, give the player's `body` setting the id of the object.
 
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
@@ -101,6 +107,9 @@ SOUND    sound("coin") plays a built-in sound, or a wav, ogg, mp3 or flac file f
 CAMERA   camera.shake(0.5) shakes the view for a moment, from 0.1 for a bump to 1 for an explosion.
          camera.set(eye, target) takes over the view, camera.release() gives it back, camera.fov
          camera.position and camera.direction tell where it is.
+CUTSCENES  cutscene("intro") plays a cutscene of the scene and returns its seconds, cutscene() ends it. The player stands still
+         meanwhile. on("cutscene_start", function(name) ... end) and on("cutscene_end", function(name) ... end) tell of it, also
+         after it was skipped, and its own events arrive as messages. cutscene_guide tells how to make one.
 EFFECTS  effect("explosion", position) plays a visual effect: fire, smoke, magic, lightning. list_effects names all that are
          ready, and effect_guide tells how to make others. Its sound, its light and the shake of the view come along.
          effect("campfire", o) or effect("healing", player) goes along with an object or the player, until it is stopped.
@@ -351,6 +360,7 @@ impl UserData for Handle {
         });
         f.add_field_method_get("animations", |_, h| Ok(h.mover(|m| m.rig.clips.iter().map(|c| c.name.clone()).collect::<Vec<_>>()).unwrap_or_default()));
         f.add_field_method_get("playing", |_, h| h.mover(|m| m.motion.playing(&m.rig).map(str::to_string)));
+        f.add_field_method_get("fallen", |_, h| Ok(h.game.borrow().world.has_fallen(h.id)));
         f.add_field_method_get("faces", |_, h| h.faces());
         f.add_field_method_get("face", |_, h| {
             let names = h.faces()?;
@@ -434,6 +444,20 @@ impl UserData for Handle {
             h.mover(|m| m.motion.play(&m.rig, &name, speed, hold))?.map_err(lua_error)
         });
         m.add_method("rest", |_, h, ()| h.mover(|m| m.motion.stop()));
+        m.add_method("fall", |_, h, push: Option<Vector>| {
+            let push = push.map_or(Ok(Vec3::ZERO), from_lua)?.clamp_length_max(60.0);
+            h.game.borrow_mut().world.fall(h.id, push).map_err(lua_error)
+        });
+        m.add_method("get_up", |_, h, ()| {
+            let g = &mut *h.game.borrow_mut();
+            let takes = g.world.get_up(h.id);
+            if takes.is_some() && g.world.scene.player.body == Some(h.id) {
+                let (o, tall) = (g.world.object(h.id).map(|o| o.pos()).unwrap_or_default(), g.world.object(h.id).map_or(0.0, |o| o.size[1]));
+                let facing = g.world.at(h.id).map_or(Vec3::NEG_Z, |i| g.world.things[i].new.1 * Vec3::Z);
+                g.player.get_up(o - Vec3::Y * tall * 0.5, facing);
+            }
+            Ok(takes.unwrap_or(0.0))
+        });
         m.add_method("destroy", |_, h, ()| {
             h.game.borrow_mut().world.destroy(h.id);
             Ok(())
@@ -817,6 +841,13 @@ impl Scripts {
         if !self.game.borrow().world.discord.news.is_empty() {
             self.discord();
         }
+        let told = std::mem::take(&mut self.game.borrow_mut().world.post.told);
+        for (name, value) in told {
+            if let Ok(v) = self.lua.to_value(&value) {
+                let v = if value.is_null() { Value::Nil } else { v };
+                self.shared.messages.borrow_mut().push((name, v));
+            }
+        }
         for i in 0..self.instances.len() {
             if let Some(f) = self.instances[i].update.clone() {
                 self.call(i, &f, dt);
@@ -1040,6 +1071,21 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
         Ok(())
     })?)?;
 
+    let gm = game.clone();
+    g.set("cutscene", lua.create_function(move |_, name: Option<String>| {
+        let w = &mut gm.borrow_mut().world;
+        let Some(name) = name else {
+            w.post.ask = Some(None);
+            return Ok(0.0);
+        };
+        let Some(c) = w.scene.cutscenes.iter().find(|c| c.name == name) else {
+            let all: Vec<&str> = w.scene.cutscenes.iter().map(|c| c.name.as_str()).collect();
+            return Err(lua_error(format!("there is no cutscene '{name}'. This scene has: {}", if all.is_empty() { "none".into() } else { all.join(", ") })));
+        };
+        let seconds = c.seconds;
+        w.post.ask = Some(Some(name));
+        Ok(seconds)
+    })?)?;
     let gm = game.clone();
     g.set("sound", lua.create_function(move |_, (name, o): (String, Option<Table>)| {
         let w = &mut gm.borrow_mut().world;
@@ -1290,6 +1336,117 @@ mod tests {
         // It looks along +Z, so turning towards something in that direction is no turn.
         let turn = play.run("local g = find('Guard') g:look_at(g.position + vec(0, 3, 9)) return g.rotation.y").unwrap();
         assert!(turn.to_string().trim_matches('"').parse::<f32>().is_ok_and(|v| v.abs() < 0.01 || (v.abs() - 360.0).abs() < 0.01), "{turn}");
+    }
+
+    /// Somebody made of bones, as the player and as somebody who is run over.
+    #[test]
+    fn players_and_others_fall_and_get_up() {
+        let mut library = crate::assets::Library::default();
+        let model = crate::character::Character::default().make().unwrap();
+        let size = model.size.to_array();
+        library.models.push(("someone".into(), model));
+        let who = |name: &str, x: f32| Object { name: name.into(), shape: Shape::Model, model: Some("someone".into()), size, position: [x, size[1] * 0.5, 0.0], ..Default::default() };
+        let mut scene = Scene::default();
+        scene.add(Object { position: [0.0, -0.5, 0.0], size: [80.0, 1.0, 80.0], ..Default::default() });
+        let hero = scene.add(Object { solid: false, ..who("Hero", 0.0) });
+        scene.add(Object { script: Some("topple".into()), ..who("Guard", 6.0) });
+        scene.add(Object { name: "Ball".into(), shape: Shape::Sphere, position: [8.5, 1.0, 0.0], size: [0.5; 3], dynamic: true, ..Default::default() });
+        scene.player.body = Some(hero);
+        scene.player.kind = crate::scene::PlayerKind::ThirdPerson;
+        let mut play = Play::new(&scene, Rc::new(library), &PathBuf::from("no-scripts"));
+        let go = |p: &mut Play, seconds: f32| (0..(seconds / STEP) as usize).for_each(|_| p.update(STEP * 1.0001, Input::default()));
+        let told = |p: &mut Play, code: &str| p.run(code).unwrap();
+        go(&mut play, 0.5);
+        told(&mut play, "find('Ball').velocity = vec(-9, 0, 0) find('Hero'):fall(vec(0, 1, 5))");
+        go(&mut play, 1.5);
+        assert_eq!(told(&mut play, "return find('Guard').fallen and find('Hero').fallen"), true);
+        // The player lies where the body does, and so does the camera.
+        let (player, body) = (play.game().player.feet(), play.game().world.object(hero).unwrap().pos());
+        assert!(body.z > 0.3 && body.y < 0.6 && (player - body).with_y(0.0).length() < 0.1, "{player} {body}");
+        let eye = play.view().eye;
+        assert!(told(&mut play, "return find('Hero'):get_up()").as_f64().unwrap() > 0.5);
+        go(&mut play, 0.05);
+        assert!(play.view().eye.distance(eye) < 0.4, "the camera doesn't jump");
+        go(&mut play, 2.5);
+        assert_eq!(told(&mut play, "return find('Guard').fallen or find('Hero').fallen"), false);
+        assert!(play.game().player.grounded() && play.game().player.feet().y.abs() < 0.1);
+        let wrong = play.run("find('Ball'):fall()").unwrap_err();
+        assert!(wrong.contains("can't fall"), "{wrong}");
+        assert_eq!(play.game().log.errors, 0, "{:?}", play.game().log.lines);
+    }
+
+    /// A cutscene that starts by itself, tells the scripts of it, and can be skipped or played again.
+    #[test]
+    fn cutscenes_play_tell_and_are_skipped() {
+        let mut library = crate::assets::Library::default();
+        let model = crate::character::Character::default().make().unwrap();
+        let size = model.size.to_array();
+        library.models.push(("someone".into(), model));
+        let mut scene = Scene::default();
+        scene.add(Object { position: [0.0, -0.5, 0.0], size: [80.0, 1.0, 80.0], ..Default::default() });
+        let hero = scene.add(Object { name: "Hero".into(), shape: Shape::Model, model: Some("someone".into()), size, position: [0.0, size[1] * 0.5, 0.0], solid: false, ..Default::default() });
+        let ghost = scene.add(Object { name: "Ghost".into(), position: [3.0, 1.0, 0.0], ..Default::default() });
+        scene.player.body = Some(hero);
+        scene.player.kind = crate::scene::PlayerKind::ThirdPerson;
+        let y = size[1] * 0.5;
+        let cut = serde_json::json!({"name": "intro", "seconds": 3, "start": true, "fade_out": 0.5, "camera": [{"at": 0, "eye": [0, 2, 9], "look": hero}],
+            "actors": [{"object": hero, "path": [{"at": 0, "position": [0, y, 0]}, {"at": 2, "position": [4, y, 0]}]}, {"object": ghost, "only_here": true}],
+            "sounds": [{"at": 0, "name": "confirm"}], "events": [{"at": 1, "send": "half", "value": {"n": 7}}, {"at": 2.5, "send": "late"}]});
+        scene.cutscenes.push(serde_json::from_value(cut).unwrap());
+        let mut play = Play::new(&scene, Rc::new(library), &PathBuf::from("no-scripts"));
+        let go = |p: &mut Play, seconds: f32, input: Input| (0..(seconds / STEP) as usize).for_each(|_| p.update(STEP * 1.0001, input));
+        assert!((play.view().eye - Vec3::new(0.0, 2.0, 9.0)).length() < 0.01, "from the first picture on");
+        play.run("log = {} for _, n in {'cutscene_start', 'cutscene_end', 'half', 'late'} do on(n, function(v) print(n, type(v) == 'table' and v.n or v) end) end").unwrap();
+        let visible = |p: &Play| p.game().world.object(ghost).unwrap().visible;
+        // Keys do nothing meanwhile.
+        go(&mut play, 1.5, Input { walk: Vec2::Y, jump: true, ..Default::default() });
+        let at = play.game().world.object(hero).unwrap().pos();
+        assert!(at.x > 1.5 && at.z.abs() < 0.01 && visible(&play) && play.overlay().bars > 0.9, "{at}");
+        assert!(play.game().world.heard.iter().any(|h| h.1 == "confirm"));
+        // A game saved in the middle goes on there.
+        let saved = play.snapshot(&scene);
+        let library = play.game().world.library.clone();
+        let again = |s: &crate::save::Snapshot| {
+            let mut p = Play::new(&scene, library.clone(), &PathBuf::from("no-scripts"));
+            p.restore(s, &scene, None);
+            p
+        };
+        let back = again(&saved);
+        let (now, then) = (back.game().cutscene.as_ref().unwrap().time, play.game().cutscene.as_ref().unwrap().time);
+        assert!((now - then).abs() < 0.02 && back.game().world.object(hero).unwrap().pos().distance(at) < 0.05);
+        play.game_mut().world.input.press("space", true);
+        go(&mut play, 0.1, Input::default());
+        let log = play.game().log.lines.iter().map(|l| l.1.clone()).collect::<Vec<_>>().join("|");
+        for part in ["cutscene_start intro", "half 7", "late", "cutscene_end intro"] {
+            assert!(log.replace('\t', " ").contains(part), "{part}: {log}");
+        }
+        assert!(log.find("late") < log.find("cutscene_end") && play.game().cutscene.is_none() && !visible(&play));
+        // The player goes on from where the cutscene would have left them.
+        let feet = play.game().player.feet();
+        assert!((feet - Vec3::new(4.0, 0.0, 0.0)).length() < 0.15, "{feet}");
+        go(&mut play, 1.0, Input { walk: Vec2::Y, ..Default::default() });
+        assert!(play.game().player.feet().distance(feet) > 2.0);
+        // Saved after it, it isn't seen again, and who has fallen still lies there.
+        play.game_mut().world.fall(hero, Vec3::ZERO).unwrap();
+        go(&mut play, 0.5, Input::default());
+        let saved = play.snapshot(&scene);
+        let here = play.game().world.object(hero).unwrap().pos();
+        let mut back = again(&saved);
+        go(&mut back, 0.5, Input::default());
+        assert!(back.game().cutscene.is_none() && !visible(&back) && back.game().world.has_fallen(hero));
+        let there = back.game().world.object(hero).unwrap().pos();
+        assert!((there - here).with_y(0.0).length() < 0.8, "{here} {there}");
+        play.game_mut().world.get_up(hero).unwrap();
+        go(&mut play, 0.1, Input::default());
+        let eye = play.view().eye;
+        assert_eq!(play.run("return cutscene('intro')").unwrap(), 3.0);
+        go(&mut play, 0.1, Input::default());
+        assert!(play.game().cutscene.is_some() && play.view().eye.distance(eye) > 1.0);
+        play.run("cutscene()").unwrap();
+        go(&mut play, 0.1, Input::default());
+        assert!(play.game().cutscene.is_none());
+        assert!(play.run("cutscene('outro')").unwrap_err().contains("intro"));
+        assert_eq!(play.game().log.errors, 0);
     }
 
     #[test]
