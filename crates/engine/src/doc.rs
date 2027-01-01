@@ -589,6 +589,25 @@ impl Doc {
         (self.scene.player, self.scene.scripts) = (player, scripts);
         self.revision += 1;
     }
+    pub fn edit_feet(&mut self, feet: bool) {
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        self.scene.feet = feet;
+        self.revision += 1;
+    }
+    /// Change one cutscene, as `edit_live` does for an object.
+    pub fn edit_cutscene(&mut self, i: usize, cut: crate::cutscene::Cutscene) {
+        let twice = self.scene.cutscenes.iter().enumerate().any(|(k, c)| k != i && c.name == cut.name);
+        if twice || cut.check().is_err() || self.scene.cutscenes.get(i).is_none_or(|c| *c == cut) {
+            return;
+        }
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        self.scene.cutscenes[i] = cut;
+        self.revision += 1;
+    }
     pub fn commit(&mut self) {
         if let Some(old) = self.before.take()
             && old != self.scene
@@ -886,6 +905,66 @@ fn scatter(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, St
     Ok(done)
 }
 
+/// Make, change or remove a cutscene. Lists that are given take the place of the old ones, except those of actors, which are
+/// found by their object. Objects can be named instead of numbered.
+fn cutscene(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, String> {
+    use crate::cutscene::Cutscene;
+    let name = op["name"].as_str().ok_or("'name' of the cutscene is missing")?;
+    let at = scene.cutscenes.iter().position(|c| c.name == name);
+    if op["delete"] == true {
+        scene.cutscenes.remove(at.ok_or(format!("there is no cutscene '{name}'"))?);
+        return Ok(json!({ "deleted": name }));
+    }
+    let mut new = op["cutscene"].as_object().cloned().unwrap_or_default();
+    let id = |v: &mut Value| -> Result<u32, String> {
+        if let Some(n) = v.as_str() {
+            let o = scene.objects.iter().find(|o| o.name == n).ok_or(format!("there is no object with the name '{n}'"))?;
+            *v = json!(o.id);
+        }
+        v.as_u64().and_then(|i| u32::try_from(i).ok()).filter(|i| scene.get(*i).is_some()).ok_or(format!("there is no object {v}"))
+    };
+    for shot in new.get_mut("camera").and_then(Value::as_array_mut).into_iter().flatten() {
+        if !shot["look"].is_null() {
+            id(&mut shot["look"])?;
+        }
+    }
+    let old = at.map_or_else(|| Cutscene { name: name.into(), ..Default::default() }, |i| scene.cutscenes[i].clone());
+    if let Some(list) = new.get_mut("actors").and_then(Value::as_array_mut) {
+        let mut all: Vec<Value> = old.actors.iter().map(|a| json!(a)).collect();
+        for actor in list.iter_mut() {
+            let id = id(&mut actor["object"])?;
+            let tall = scene.get(id).map_or(0.0, |o| o.size[1]);
+            for stand in actor.get_mut("path").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut) {
+                if let Some(y) = stand.remove("stand_on") {
+                    let y = y.as_f64().ok_or("stand_on must be a number")?;
+                    let place = stand.get_mut("position").and_then(Value::as_array_mut).filter(|p| p.len() == 3).ok_or("a place in a path needs a 'position' of three numbers")?;
+                    place[1] = json!(y as f32 + tall * 0.5);
+                }
+            }
+            let known = all.iter().position(|a| a["object"] == id);
+            if actor["delete"] == true {
+                known.map(|i| all.remove(i));
+            } else if let Some(Value::Object(a)) = known.map(|i| &mut all[i]) {
+                merge(a, actor.as_object().ok_or("an actor must be a set of fields")?);
+            } else {
+                all.push(actor.clone());
+            }
+        }
+        *list = all;
+    }
+    let Value::Object(mut fields) = json!(old) else { return Err("internal error".into()) };
+    merge(&mut fields, &new);
+    let mut c: Cutscene = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("cutscene field: {e}"))?;
+    c.sort();
+    c.check()?;
+    let told = json!({ "cutscene": c.name, "seconds": c.seconds, "notes": c.troubles(scene, library) });
+    match at {
+        Some(i) => scene.cutscenes[i] = c,
+        None => scene.cutscenes.push(c),
+    }
+    Ok(told)
+}
+
 /// One change to a scene, as AI tools write it.
 pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, String> {
     let id = |v: &Value| -> Result<u32, String> {
@@ -945,6 +1024,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             if n == scene.objects.len() {
                 return Err(format!("there is no object with the id {id}"));
             }
+            scene.cutscenes.iter_mut().for_each(|c| c.actors.retain(|a| a.object != id));
             Ok(json!({ "deleted": id }))
         }
         "environment" => {
@@ -964,9 +1044,14 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             if let Some(yaw) = op["spawn_yaw"].as_f64() {
                 scene.spawn_yaw = yaw as f32;
             }
+            if let Some(feet) = op["feet"].as_bool() {
+                scene.feet = feet;
+            }
             if op["clear"] == true {
                 scene.objects.clear();
+                scene.cutscenes.clear();
                 scene.scripts.clear();
+                scene.feet = op["feet"].as_bool().unwrap_or(true);
                 scene.player = Default::default();
                 scene.sound = Default::default();
             }
@@ -985,7 +1070,8 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             }
             Ok(json!({ "scene": scene.name }))
         }
-        other => Err(format!("unknown op '{other}'. Use add, place, row, scatter, update, delete, environment or scene")),
+        "cutscene" => cutscene(scene, op, library),
+        other => Err(format!("unknown op '{other}'. Use add, place, row, scatter, update, delete, environment, scene or cutscene")),
     }
 }
 
@@ -1046,6 +1132,37 @@ mod tests {
         d.scene.name = "Mine".into();
         assert!(d.save(None).is_err() && d.unsaved(), "the work of the other test must not vanish");
         d.save(None).unwrap();
+        let _ = std::fs::remove_dir_all(&d.root);
+    }
+
+    #[test]
+    fn cutscenes_are_made_changed_and_removed() {
+        let mut d = doc("films");
+        let id = d.scene.objects.iter().find(|o| !o.locked).unwrap().id;
+        let name = d.scene.get(id).unwrap().name.clone();
+        let mut change = |op: Value| d.edit(|s, l| apply(s, &op, l)).map(|r| (r, d.scene.cutscenes.clone()));
+        let op = json!({"op": "cutscene", "name": "intro", "cutscene": {"seconds": 5, "camera": [{"at": 3, "eye": [0, 1, 2]}, {"at": 0, "eye": [0, 1, 5], "look": name}],
+            "actors": [{"object": name, "path": [{"at": 1, "position": [1, 9, 2], "stand_on": 0}], "animations": [{"at": 0, "name": "Wave"}]}], "events": [{"at": 9, "send": "late"}]}});
+        let (told, all) = change(op).unwrap();
+        assert_eq!(told["notes"].as_array().unwrap().len(), 2, "it has no animations, and something comes too late: {told}");
+        assert!(all[0].camera[0].look == Some(id) && all[0].camera[1].at == 3.0 && all[0].actors[0].object == id && all[0].bars);
+        assert!(all[0].actors[0].path[0].position[1] < 5.0, "it stands on the ground");
+        // Only what is given changes, also within an actor.
+        let (_, all) = change(json!({"op": "cutscene", "name": "intro", "cutscene": {"bars": false, "actors": [{"object": id, "animations": []}]}})).unwrap();
+        assert!(!all[0].bars && all[0].seconds == 5.0 && all[0].actors[0].path.len() == 1 && all[0].actors[0].animations.is_empty());
+        for wrong in [json!({"camera": [{"at": 1, "place": 3}]}), json!({"actors": [{"object": "Nobody"}]}), json!({"seconds": -2})] {
+            assert!(change(json!({"op": "cutscene", "name": "intro", "cutscene": wrong})).is_err());
+        }
+        let (_, all) = change(json!({"op": "delete", "id": id})).unwrap();
+        assert!(all[0].actors.is_empty());
+        assert!(change(json!({"op": "cutscene", "name": "intro", "delete": true})).unwrap().1.is_empty());
+        // The example in the guide is a real one.
+        let guide = crate::cutscene::GUIDE;
+        let text = &guide[guide.find("{\"op\"").unwrap()..guide.find("\nAll times").unwrap()];
+        let mut op: Value = serde_json::from_str(text).unwrap();
+        op["cutscene"]["actors"][0]["object"] = json!(d.scene.objects[0].id);
+        op["cutscene"]["camera"].as_array_mut().unwrap().iter_mut().for_each(|s| s["look"] = Value::Null);
+        d.edit(|s, l| apply(s, &op, l)).unwrap();
         let _ = std::fs::remove_dir_all(&d.root);
     }
 

@@ -939,6 +939,10 @@ fn player(ui: &mut Ui, c: &Palette, doc: &mut Doc) {
     if first != old {
         scripts.splice(..scripts.len().min(1), first);
     }
+    let mut feet = doc.scene.feet;
+    if w::switch(ui, c, "Feet fit the ground", "Characters set their feet on stairs and slopes as they are. It costs a little time for everybody who is near", &mut feet) {
+        doc.edit_feet(feet);
+    }
     if p != doc.scene.player || scripts != doc.scene.scripts {
         doc.edit_rules(p, scripts);
     }

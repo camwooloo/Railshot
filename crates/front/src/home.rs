@@ -37,12 +37,13 @@ pub enum Desk {
     Characters,
     Looks,
     Blocks,
+    Cutscenes,
     Music,
     Controls,
 }
 
 impl Desk {
-    pub const ALL: [Self; 6] = [Self::Scene, Self::Characters, Self::Looks, Self::Blocks, Self::Music, Self::Controls];
+    pub const ALL: [Self; 7] = [Self::Scene, Self::Characters, Self::Looks, Self::Blocks, Self::Cutscenes, Self::Music, Self::Controls];
     /// It only has buttons and no picture of a scene, so nothing moves by itself.
     pub fn flat(self) -> bool {
         matches!(self, Self::Music | Self::Controls)

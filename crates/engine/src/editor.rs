@@ -1,8 +1,9 @@
-//! Everything for making a game by hand, in the frame of the program: the scene, characters, looks, blocks and music.
+//! Everything for making a game by hand, in the frame of the program: the scene, characters, looks, blocks, cutscenes and music.
 
 mod blocks;
 mod characters;
 mod controls;
+mod cutscenes;
 pub mod export;
 mod looks;
 mod pictures;
@@ -110,6 +111,7 @@ pub struct Editor {
     characters: characters::Page,
     looks: looks::Page,
     blocks: blocks::Page,
+    cutscenes: cutscenes::Page,
     pub controls: controls::Page,
     stage: stage::Stage,
     pictures: pictures::Pictures,
@@ -144,6 +146,7 @@ impl Editor {
             characters: Default::default(),
             looks: Default::default(),
             blocks: Default::default(),
+            cutscenes: Default::default(),
             controls: Default::default(),
             stage: Default::default(),
             pictures: Default::default(),
@@ -211,13 +214,18 @@ impl Editor {
         if matches!(self.desk(), Some(Desk::Characters | Desk::Blocks)) {
             self.stage.step(dt, doc);
         }
+        self.step_film(dt, doc);
     }
 
     pub fn view(&self) -> View {
         match self.stage() {
             Some(s) => s.view(),
-            None => View { eye: self.eye, rot: Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch), fov: self.fov },
+            None => self.film_view().unwrap_or_else(|| self.free_view()),
         }
+    }
+    /// From where the person has flown to in the scene.
+    fn free_view(&self) -> View {
+        View { eye: self.eye, rot: Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch), fov: self.fov }
     }
     pub fn look(&mut self, right: f32, down: f32) {
         self.yaw = (self.yaw - right).rem_euclid(std::f32::consts::TAU);
@@ -366,6 +374,7 @@ impl Editor {
         if desk == Desk::Controls {
             return self.controls_page(ui, body, head, doc, facts, actions);
         }
+        let (whole, body) = (body, if desk == Desk::Cutscenes { cutscenes::screen(body, self.no_cutscenes(doc)) } else { body });
         self.view = body;
         let p = ui.painter().clone();
         let c = self.colours;
@@ -385,6 +394,7 @@ impl Editor {
             Desk::Characters => self.characters_page(ui, body, head, doc, facts, actions),
             Desk::Looks => self.looks_page(ui, body, head, doc, facts, actions),
             Desk::Blocks => self.blocks_page(ui, body, head, doc, facts, actions),
+            Desk::Cutscenes => self.cutscenes_page(ui, whole, head, doc, facts, actions),
             Desk::Music | Desk::Controls => {}
         }
     }
@@ -669,6 +679,7 @@ mod tests {
                 pad: &self.pad,
             };
             let (editor, doc) = (&mut self.editor, &mut self.doc);
+            editor.step(1.0 / 60.0, doc);
             let mut done = vec![];
             let mut out = self.ctx.run_ui(raw, |ui| done = editor.show(ui, doc, &facts, &mut Asks::default()));
             out.textures_delta.clear();
@@ -818,6 +829,55 @@ mod tests {
         assert!(d.doc.unsaved());
     }
 
+    /// A cutscene with something in every row.
+    fn example(doc: &Doc) -> Vec<crate::cutscene::Cutscene> {
+        let id = doc.scene.objects.iter().find(|o| !o.locked).unwrap().id;
+        let cut = serde_json::json!({"name": "intro", "seconds": 5,
+            "camera": [{"at": 0, "eye": [0, 2, 5]}, {"at": 2, "eye": [3, 2, 4], "look": id}, {"at": 3, "eye": [0, 3, 3], "way": "cut"}],
+            "actors": [{"object": id, "path": [{"at": 0, "position": [0, 1, 0]}, {"at": 2, "position": [1, 1, 0], "rotation": [0, 40, 0]}], "animations": [{"at": 1, "name": "Wave"}, {"at": 2, "name": "Sit", "seconds": 1}], "faces": [{"at": 1, "name": "smile"}]}],
+            "words": [{"at": 1, "seconds": 2, "who": "Aki", "text": "Hello"}], "sounds": [{"at": 1}], "events": [{"at": 2, "send": "go", "value": 3}]});
+        vec![serde_json::from_value(cut).unwrap()]
+    }
+
+    #[test]
+    fn a_cutscene_is_made_with_the_mouse_and_taken_back() {
+        let mut d = Bench::new("film");
+        d.editor.home.as_mut().unwrap().open(Some(Desk::Cutscenes));
+        d.frame(vec![]);
+        d.frame(vec![]);
+        let seen = d.editor.view();
+        let button = d.editor.view.center() + vec2(-150.0, 72.0);
+        d.mouse(button, button);
+        let cut = d.doc.scene.cutscenes[0].clone();
+        assert!(cut.start && Vec3::from(cut.camera[0].eye).distance(seen.eye) < 0.01, "it begins with what was seen");
+        d.frame(vec![]);
+        assert!(d.editor.view().rot.angle_between(seen.rot) < 0.01 && d.editor.film().is_some());
+        // Another view two seconds later, from somewhere else.
+        for _ in 0..20 {
+            d.key(egui::Key::ArrowRight, egui::Modifiers::NONE);
+        }
+        d.key(egui::Key::V, egui::Modifiers::NONE);
+        d.editor.eye = Vec3::new(0.0, 2.0, 5.0);
+        d.key(egui::Key::C, egui::Modifiers::NONE);
+        d.frame(vec![]);
+        let all = &d.doc.scene.cutscenes[0].camera;
+        assert!(all.len() == 2 && (all[1].at - 2.0).abs() < 0.02 && all[1].eye == [0.0, 2.0, 5.0], "{all:?}");
+        d.key(egui::Key::V, egui::Modifiers::NONE);
+        d.key(egui::Key::Space, egui::Modifiers::NONE);
+        for _ in 0..30 {
+            d.frame(vec![]);
+        }
+        let (time, playing, _) = d.editor.cutscenes.now();
+        assert!(playing && time > 2.4, "{time}");
+        d.key(egui::Key::Space, egui::Modifiers::NONE);
+        d.key(egui::Key::Z, egui::Modifiers::COMMAND);
+        assert_eq!(d.doc.scene.cutscenes[0].camera.len(), 1, "one undo takes the key away again");
+        d.key(egui::Key::Z, egui::Modifiers::COMMAND);
+        assert!(d.doc.scene.cutscenes.is_empty());
+        d.frame(vec![]);
+        d.frame(vec![]);
+    }
+
     /// What can be pressed now: the layer and the middle of each.
     fn buttons(d: &Bench) -> Vec<(egui::LayerId, Pos2)> {
         d.ctx.viewport(|v| {
@@ -846,6 +906,14 @@ mod tests {
                     // Every kind of object, as each has settings of its own.
                     if desk == Desk::Scene && round % 12 == 0 {
                         d.doc.selected = d.doc.scene.objects.get(round / 12 * 7 % d.doc.scene.objects.len().max(1)).map(|o| o.id);
+                    }
+                    if desk == Desk::Cutscenes && round % 12 == 0 {
+                        if d.doc.scene.cutscenes.is_empty() && round > 0 {
+                            d.doc.scene.cutscenes = example(&d.doc);
+                            d.doc.revision += 1;
+                            d.frame(vec![]);
+                        }
+                        d.editor.cutscenes.choose_any(&d.doc, round / 12);
                     }
                     d.editor.home.as_mut().unwrap().open(Some(desk));
                     d.frame(vec![]);

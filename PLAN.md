@@ -101,6 +101,8 @@ Done:
    - **Scenery:** more kinds of ruins, statues and stairs, and plants at the foot of walls.
    - **Speed:** measure `ember-ruins` at high on a computer that does nothing else. A figure has up to 150,000 triangles and needs simpler versions for far away.
 
+   **Animation tools:** feet that fit the ground, bodies that fall by physics, and cutscenes with a page of their own and the scene `uninvited`.
+
 10. **Games as their own programs:** play any scene with one press on every page, and export a project as a program with its
     own name and icon, as one file or as a folder for Steam. AI tools can do all of it.
 

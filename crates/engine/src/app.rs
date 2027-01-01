@@ -1,5 +1,6 @@
 //! Ties everything together: the window, input, playing, editing and requests from AI tools.
 
+use crate::cutscene::{Overlay, Preview};
 use crate::Args;
 use crate::assets::Reading;
 use crate::audio::Audio;
@@ -321,6 +322,11 @@ struct Engine {
     playing_since: Instant,
     note: Option<(String, Instant)>,
     bench: Option<Bench>,
+    /// A moment of a cutscene that an AI tool wants a picture of.
+    film: Option<Preview>,
+    /// Which moment of a cutscene the picture shows, and what lies over the running game.
+    film_seen: u64,
+    overlay: Overlay,
     walk: Option<Walk>,
     /// Only there while a person plays in the window, and the project has an application id.
     discord: Option<Discord>,
@@ -410,6 +416,9 @@ impl Engine {
             playing_since: now,
             note: None,
             bench: None,
+            film: None,
+            film_seen: 0,
+            overlay: Overlay::default(),
             walk: None,
             discord: None,
             quit: false,
@@ -1150,7 +1159,7 @@ impl Engine {
             let view = p.view();
             {
                 let g = p.game();
-                let ear = if g.player.exists() && g.camera.is_none() { g.player.feet() + Vec3::Y * g.player.settings.height * 0.9 } else { view.eye };
+                let ear = if g.player.exists() && g.camera.is_none() && g.cutscene.as_ref().is_none_or(|c| !c.cut.films()) { g.player.feet() + Vec3::Y * g.player.settings.height * 0.9 } else { view.eye };
                 let t = self.store.taste();
                 a.set_volume(g.world.scene.sound.volume * t.volume, t.music_volume);
                 a.listen(ear, view.rot * Vec3::X);
@@ -1204,6 +1213,35 @@ impl Engine {
         Ok(())
     }
 
+    /// Pictures of some moments of the cutscene in `film`, side by side in the order of the times, three in a row.
+    fn moments(&mut self, times: &[f32], el: &ActiveEventLoop) -> Result<(render::Image, Vec<Value>), String> {
+        let (mut all, mut seen) = (vec![], vec![]);
+        self.with_editor = false;
+        for (i, t) in times.iter().enumerate() {
+            let Some(f) = &mut self.film else { break };
+            f.seek(*t);
+            if let Some(r) = &mut self.renderer {
+                r.hurry();
+            }
+            self.frame(true, el)?;
+            self.frame(true, el)?;
+            let (view, time, exposure) = (self.view(), self.started.elapsed().as_secs_f32(), self.exposure());
+            let renderer = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
+            for _ in 0..renderer.frames_to_settle() {
+                renderer.render(&view, time, exposure)?;
+            }
+            let mut image = renderer.screenshot(false)?;
+            let over = self.film.as_ref().map(|f| f.run.overlay()).unwrap_or_default();
+            over.stain(&mut image);
+            while image.width > if times.len() > 1 { 720 } else { 1600 } {
+                image = image.half();
+            }
+            seen.push(json!({ "picture": i + 1, "at": t, "words": over.words.map(|(who, text)| if who.is_empty() { text } else { format!("{who}: {text}") }) }));
+            all.push(image);
+        }
+        Ok((render::Image::sheet(&all, 3), seen))
+    }
+
     /// The last lines that scripts have written, while playing.
     fn log(&self, count: usize) -> Value {
         let Some(p) = &self.play else { return json!({}) };
@@ -1224,7 +1262,7 @@ impl Engine {
         }
         match &self.play {
             Some(p) => p.view(),
-            None => self.editor.view(),
+            None => self.film.as_ref().and_then(Preview::view).unwrap_or_else(|| self.editor.view()),
         }
     }
 
@@ -1250,6 +1288,12 @@ impl Engine {
         // The editor may show something other than the scene, such as a character on its own.
         let stage = if self.play.is_none() && self.bench.is_none() { self.editor.stage() } else { None };
         let revision = stage.map_or(self.doc.revision, |s| s.revision);
+        let film = if self.play.is_none() && self.bench.is_none() { self.film.as_ref().or(self.editor.film()) } else { None };
+        let film_changed = std::mem::replace(&mut self.film_seen, film.map_or(0, |f| f.stamp)) != film.map_or(0, |f| f.stamp);
+        if film_changed && film.is_none() {
+            // Back to the scene as it is.
+            self.seen.1 = 0;
+        }
         let changed = self.seen.1 != revision;
         if changed {
             if self.seen.1 != 0
@@ -1294,6 +1338,13 @@ impl Engine {
                     renderer.set_lights(&self.doc.lights(&s.scene.objects, &Default::default()));
                 }
             }
+            (None, None) if film.is_some_and(|f| changed || film_changed || f.world.moving) => {
+                let (doc, f) = (&self.doc, film.expect("looked at just now"));
+                let (mut shown, poses) = (vec![], f.world.poses(1.0));
+                let items = doc.items(&f.world.scene.objects, &poses, &f.world.figures(1.0), &mut shown);
+                renderer.set_items(&items, &shown, same_light);
+                renderer.set_lights(&doc.lights(&f.world.scene.objects, &poses));
+            }
             (None, None) if changed => {
                 let (objects, still) = (&self.doc.scene.objects, Default::default());
                 let mut shown = vec![];
@@ -1311,6 +1362,8 @@ impl Engine {
         // With the mouse free there are buttons at the top, which have to follow it.
         let menu = self.face.as_ref().is_some_and(|f| f.menu);
         let every = if menu || playing && self.face.is_none() && !self.captured && self.pointer.y < 0.12 { Duration::from_millis(16) } else { HUD_EVERY };
+        let overlay = self.play.as_ref().filter(|_| self.bench.is_none()).map(Play::overlay).unwrap_or_default();
+        let every = if overlay == self.overlay { every } else { Duration::from_millis(16) };
         if playing && self.last_hud.is_some_and(|t| now - t < every) {
             return Ok(());
         }
@@ -1325,6 +1378,7 @@ impl Engine {
             }
             return Ok(());
         }
+        self.overlay = overlay;
         let raw = self.egui.take_egui_input(&self.window);
         let ctx = self.ctx.clone();
         let mut asks = frame::Asks::default();
@@ -1337,12 +1391,14 @@ impl Engine {
         let out = if let Some(p) = &self.play {
             let game = p.game();
             let hint = !self.captured || self.playing_since.elapsed() < Duration::from_secs(8);
+            let overlay = &self.overlay;
             let mut face = self.face.as_mut();
             let counter = face.as_ref().is_none_or(|f| f.game.project.show_fps);
             let (stats, bench, captured, near) = (self.stats, self.bench.is_some(), self.captured, self.pointer.y < 0.12);
             ctx.run_ui(raw, |ui| {
                 asks = frame::Asks::default();
-                hud(ui, counter.then_some(&stats), hint && !bench && face.is_none(), captured, &game);
+                overlay.paint(&ui.ctx().layer_painter(egui::LayerId::background()), ui.ctx().content_rect(), 0);
+                hud(ui, counter.then_some(&stats), hint && !bench && game.cutscene.is_none() && face.is_none(), captured, &game);
                 if let Some(f) = &mut face {
                     pressed = if f.menu { f.show(ui) } else { None };
                 } else if !captured && !bench && near {
@@ -1970,7 +2026,8 @@ impl Engine {
                 Ok(json!({
                     "name": s.name, "file": self.doc.file, "spawn": s.spawn, "spawn_yaw": s.spawn_yaw,
                     "room_inside": { "min": low.to_array(), "max": high.to_array() },
-                    "player": s.player, "sound": s.sound, "scripts": s.scripts, "environment": s.environment, "objects": objects,
+                    "player": s.player, "sound": s.sound, "scripts": s.scripts, "environment": s.environment, "objects": objects, "feet": s.feet,
+                    "cutscenes": if args["details"] == true { json!(s.cutscenes) } else { json!(s.cutscenes.iter().map(|c| json!({ "name": c.name, "seconds": c.seconds, "start": c.start })).collect::<Vec<_>>()) },
                 }))
             }
             "object" => {
@@ -2153,6 +2210,29 @@ impl Engine {
                 self.look_from(starter);
                 Ok(json!({ "made": self.doc.scene.name, "scene": self.doc.file, "objects": self.doc.scene.objects.len(), "how_it_plays": starter.about,
                     "next": "Look with take_screenshot, test with play and walk, change it with change_scene, and keep it with save_scene" }))
+            }
+            "cutscene_guide" => Ok(json!({ "guide": crate::cutscene::GUIDE })),
+            "look_at_cutscene" => {
+                let name = text("name")?;
+                let cut = self.doc.scene.cutscenes.iter().find(|c| c.name == name).cloned().ok_or(format!("there is no cutscene '{name}' in this scene"))?;
+                if self.play.is_some() {
+                    return Err("stop the game first".into());
+                }
+                let mut times: Vec<f32> = args["times"].as_array().into_iter().flatten().filter_map(Value::as_f64).map(|t| t as f32).filter(|t| t.is_finite()).take(12).collect();
+                if times.is_empty() {
+                    times = (0..6).map(|i| cut.seconds * (i as f32 + 0.5) / 6.0).collect();
+                }
+                let turn = self.need_turn()?;
+                let began = Instant::now();
+                self.need_card()?;
+                self.film = Preview::new(&self.doc.scene, self.doc.library.clone(), name);
+                let sheet = self.moments(&times, el);
+                self.film = None;
+                self.seen.1 = 0;
+                self.end_turn(turn, began);
+                let (sheet, seen) = sheet?;
+                Ok(json!({ "cutscene": name, "seconds": cut.seconds, "moments": seen, "notes": cut.troubles(&self.doc.scene, &self.doc.library),
+                    "width": sheet.width, "height": sheet.height, "png": base64::prelude::BASE64_STANDARD.encode(sheet.png()?) }))
             }
             "script_guide" => Ok(json!({ "guide": script::guide() })),
             "read_script" => {
@@ -2360,6 +2440,7 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "run_code" => "Ran a line of code".into(),
         "write_sound" | "change_sound" => format!("Worked on the sound {}", of("name")),
         "make_character" => format!("Made the character {}", of("name")),
+        "look_at_cutscene" => format!("Looked at the cutscene {}", of("name")),
         "camera" => "Moved the view".into(),
         "quality" => "Changed the quality".into(),
         "game_settings" if args.as_object().is_some_and(|a| !a.is_empty()) => "Changed the settings of the game".into(),
@@ -2473,7 +2554,7 @@ fn hud(ui: &mut egui::Ui, s: Option<&Stats>, hint: bool, captured: bool, game: &
     }
     let c = screen.center();
     let kind = game.player.settings.kind;
-    if kind.mouse_look() && game.camera.is_none() {
+    if kind.mouse_look() && game.camera.is_none() && game.cutscene.is_none() {
         paint.circle_filled(c, 2.6, shade);
         paint.circle_filled(c, 1.6, front::DARK.ink);
     }

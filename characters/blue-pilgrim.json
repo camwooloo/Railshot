@@ -1,0 +1,34 @@
+{
+  "about": "A young pilgrim in blue and white, who walks where nobody was invited",
+  "armour": {
+    "accent": "#d8b050",
+    "metal": "#9aa4b8"
+  },
+  "eyes": {
+    "color": "#3a8ad8",
+    "lashes": 0.5,
+    "open": 0.6,
+    "tilt": 0.45
+  },
+  "face": {
+    "chin": 0.4,
+    "width": 0.55
+  },
+  "hair": {
+    "color": "#7fa8d8",
+    "length": 0.35,
+    "tips": "#a8c8ea"
+  },
+  "height": 1.66,
+  "outfit": {
+    "accent": "#4ab0c8",
+    "crown": "none",
+    "cut": "coat",
+    "lining": "#28508c",
+    "main": "#e9ebf2",
+    "scarf": "#2c62b0",
+    "second": "#3a5488",
+    "torn": 0.1
+  },
+  "stance": "wary"
+}
