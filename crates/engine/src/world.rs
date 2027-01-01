@@ -3,12 +3,13 @@
 //! It knows nothing about players or rules. Those are in `player.rs` and in scripts.
 
 use crate::assets::Library;
+use crate::limp::Limp;
 use crate::controls::Buttons;
 use crate::mesh::Mesh;
 use crate::save::{Session, Store, Way, Wish};
 use crate::rig::{Face, Figure, Going, Motion, Rig};
 use crate::scene::{Material, Object, Scene, Shape};
-use glam::{EulerRot, Quat, Vec3};
+use glam::{EulerRot, Mat4, Quat, Vec3};
 use rapier3d::prelude::{ColliderBuilder, ColliderHandle, FeatureId, PhysicsWorld, Pose, QueryFilter, Ray, RigidBodyBuilder, RigidBodyHandle, SharedShape, Vector};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
@@ -45,6 +46,9 @@ pub struct World {
     /// Names of the project's own sound files.
     pub own_sounds: HashSet<String>,
     /// A script asked for another scene.
+    pub post: crate::cutscene::Post,
+    /// The figure of the player is moved by something else than the player: by a cutscene.
+    pub acting: bool,
     pub next_scene: Option<(String, Way)>,
     /// Games to save and load once this step is done.
     pub wishes: Vec<Wish>,
@@ -91,6 +95,8 @@ pub struct Thing {
     quiet_until: f32,
     /// Its bones, for models that can move.
     pub mover: Option<Box<Mover>>,
+    /// Somebody who has fallen. Physics moves the bones then.
+    limp: Option<Box<Limp>>,
 }
 
 pub struct Mover {
@@ -239,6 +245,13 @@ fn space(physics: &PhysicsWorld, t: &Thing) -> Option<(Vec3, Vec3)> {
     Some((b.mins, b.maxs))
 }
 
+impl Thing {
+    #[cfg(test)]
+    pub fn rests(&self, w: &World) -> bool {
+        self.limp.as_ref().is_none_or(|l| l.rests(&w.physics))
+    }
+}
+
 impl World {
     pub fn space_of(&self, id: u32) -> Option<(Vec3, Vec3)> {
         space(&self.physics, &self.things[self.at(id)?])
@@ -266,6 +279,8 @@ impl World {
             sounds: vec![],
             heard: VecDeque::new(),
             own_sounds: HashSet::new(),
+            post: Default::default(),
+            acting: false,
             next_scene: None,
             wishes: vec![],
             session: Session::default(),
@@ -386,6 +401,9 @@ impl World {
                 (None, Some(c)) => drop(self.physics.remove_collider(c)),
                 _ => {}
             }
+            if let Some(l) = t.limp {
+                l.remove(&mut self.physics);
+            }
         }
         self.changed = true;
         doomed
@@ -408,6 +426,17 @@ impl World {
         {
             *a = b;
         }
+        if let Some(l) = old.limp {
+            // Somebody who lies there goes on lying there.
+            for (b, c) in [(new.body.take(), new.collider.take())] {
+                match (b, c) {
+                    (Some(b), _) => drop(self.physics.remove_body(b)),
+                    (None, Some(c)) => drop(self.physics.remove_collider(c)),
+                    _ => {}
+                }
+            }
+            new.limp = Some(l);
+        }
         self.things[i] = new;
         self.nav.change(self.space_of(id));
         self.set_pose(id, old.new.0, old.new.1, false);
@@ -417,6 +446,13 @@ impl World {
     /// Move something. With `jump` it appears there at once, without a blend from the old place.
     pub fn set_pose(&mut self, id: u32, pos: Vec3, rot: Quat, jump: bool) {
         let Some(i) = self.at(id) else { return };
+        if self.things[i].limp.is_some() {
+            // Who has fallen lies where they fell, until somebody puts them somewhere else.
+            if !jump {
+                return;
+            }
+            self.stand_up(i);
+        }
         if self.things[i].new != (pos, rot) {
             self.nav.stir(id, self.time, || space(&self.physics, &self.things[i]));
         }
@@ -439,6 +475,61 @@ impl World {
         o.position = pos.to_array();
         let (y, x, z) = rot.to_euler(EulerRot::YXZ);
         o.rotation = [x, y, z].map(f32::to_degrees);
+    }
+
+    /// Let a character fall, as physics has it. `push` is how fast they are thrown, in metres a second.
+    pub fn fall(&mut self, id: u32, push: Vec3) -> Result<(), String> {
+        let i = self.at(id).ok_or("there is no such object")?;
+        let (t, o) = (&mut self.things[i], &self.scene.objects[i]);
+        if let Some(l) = &t.limp {
+            l.push(&mut self.physics, push);
+            return Ok(());
+        }
+        let none = || format!("'{}' can't fall: only 3D characters with arms and legs can, and their bones need names that say what they are", o.name);
+        let m = t.mover.as_deref_mut().ok_or_else(none)?;
+        let way = |p: (Vec3, Quat)| Mat4::from_scale_rotation_translation(Vec3::splat(o.scale().y / m.rig.height.max(0.01)), p.1, p.0);
+        let (before, now) = (m.motion.standing(&m.rig, 0.0), m.motion.standing(&m.rig, 1.0));
+        let limp = Limp::new(&mut self.physics, &m.rig, (&before, way(t.old)), (&now, way(t.new)), push, id).ok_or_else(none)?;
+        m.motion.lie(now);
+        t.limp = Some(Box::new(limp));
+        t.away = true;
+        match (t.body.take(), t.collider.take()) {
+            (Some(b), _) => drop(self.physics.remove_body(b)),
+            (None, Some(c)) => drop(self.physics.remove_collider(c)),
+            _ => {}
+        }
+        Ok(())
+    }
+    pub fn has_fallen(&self, id: u32) -> bool {
+        self.at(id).is_some_and(|i| self.things[i].limp.is_some())
+    }
+    /// Give the bones back to the animations, and the solid shape to the object.
+    fn stand_up(&mut self, i: usize) {
+        let Some(l) = self.things[i].limp.take() else { return };
+        l.remove(&mut self.physics);
+        let old = std::mem::take(&mut self.things[i]);
+        let mut new = self.make(i);
+        (new.old, new.new, new.away, new.mover) = (old.old, old.new, true, old.mover);
+        if let Some(m) = &mut new.mover {
+            let pose = m.motion.standing(&m.rig, 1.0);
+            m.motion.rise(&m.rig, pose);
+        }
+        self.things[i] = new;
+    }
+    /// Get up where they lie. Returns how many seconds it takes.
+    pub fn get_up(&mut self, id: u32) -> Option<f32> {
+        let i = self.at(id)?;
+        let l = self.things[i].limp.as_ref()?;
+        let rig = self.things[i].mover.as_ref()?.rig.clone();
+        let (hips, _) = l.hips(&self.physics);
+        let tall = self.scene.objects[i].size[1];
+        let ground = self.ray(hips + Vec3::Y * 0.3 * tall, Vec3::NEG_Y, tall * 1.5, |d| d == id as u128 || d == PLAYER).map_or(hips.y, |h| h.position.y);
+        let (at, turn) = (hips.with_y(ground + tall * 0.5), Quat::from_rotation_y(l.ahead(&self.physics, &rig)));
+        let pose = l.pose(&self.physics, &rig, at, turn);
+        self.stand_up(i);
+        let takes = self.things[i].mover.as_mut().map(|m| m.motion.rise(&rig, pose));
+        self.set_pose(id, at, turn, true);
+        takes
     }
 
     /// The same object with other settings. It stays where it is.
@@ -474,6 +565,15 @@ impl World {
         }
         if let Some(m) = &mut t.mover {
             m.motion.face = s.face;
+        }
+        if s.fallen && !self.has_fallen(id) {
+            // Where they lay was the middle of the body, and they fall from standing there.
+            let (at, turn) = self.things[i].new;
+            let tall = self.scene.objects[i].size[1];
+            let ground = self.ray(at + Vec3::Y * 0.3 * tall, Vec3::NEG_Y, tall * 1.5, |d| d == id as u128 || d == PLAYER).map_or(at.y, |h| h.position.y);
+            let ahead = (turn * Vec3::Z).with_y(0.0).normalize_or(Vec3::Z);
+            self.set_pose(id, at.with_y(ground + tall * 0.5), Quat::from_rotation_y(ahead.x.atan2(ahead.z)), true);
+            let _ = self.fall(id, Vec3::ZERO);
         }
     }
 
@@ -524,6 +624,21 @@ impl World {
         let (now, listen) = (self.time, self.scene.sound.impacts && self.time > 0.4);
         let mut bumps = vec![];
         for (t, o) in self.things.iter_mut().zip(&mut self.scene.objects) {
+            if let (Some(l), Some(m)) = (&t.limp, t.mover.as_deref_mut()) {
+                let (hips, speed) = l.hips(&self.physics);
+                let bump = (speed - t.speed - self.physics.gravity * STEP).length();
+                t.speed = speed;
+                if listen && bump > 0.9 && now > t.quiet_until {
+                    t.quiet_until = now + 0.25;
+                    bumps.push((o.id, bump, hips));
+                }
+                let rests = l.rests(&self.physics) && t.new.0 == t.old.0;
+                t.new = (hips, l.turn);
+                o.position = hips.to_array();
+                m.motion.lie(l.pose(&self.physics, &m.rig, hips, l.turn));
+                self.moving |= !rests;
+                continue;
+            }
             let Some(b) = t.body.and_then(|b| self.physics.bodies.get(b)) else { continue };
             if b.is_sleeping() {
                 t.speed = Vec3::ZERO;
@@ -550,15 +665,16 @@ impl World {
             let Some(o) = self.object(id) else { continue };
             // Big things sound deeper.
             let pitch = (0.6 / o.scale().max_element()).powf(0.35).clamp(0.55, 1.7);
-            let name = format!("hit/{}", self.sounds_like(o, None));
+            let name = if self.has_fallen(id) { "hit/soft".into() } else { format!("hit/{}", self.sounds_like(o, None)) };
             self.play(Sound { pitch, ..Sound::once(name, (bump / 7.0).clamp(0.08, 1.0), at) });
         }
     }
 
     /// Let everything with bones go on. `player` is how fast the player goes, and whether they stand on something.
-    /// `stand` is where the figure of the player is.
-    pub fn animate(&mut self, player: (Vec3, bool), stand: (Vec3, Quat)) {
-        let body = self.scene.player.body;
+    /// `stand` is where the figure of the player is, and `eye` about where somebody looks from.
+    pub fn animate(&mut self, player: (Vec3, bool), stand: (Vec3, Quat), eye: Vec3) {
+        let (body, feet) = (self.scene.player.body.filter(|_| !self.acting), self.scene.feet);
+        let physics = &self.physics;
         for (t, o) in self.things.iter_mut().zip(&self.scene.objects) {
             let Some(m) = t.mover.as_deref_mut().filter(|_| o.visible) else { continue };
             let by = if body == Some(o.id) { player.0 } else { (t.new.0 - t.old.0) / STEP };
@@ -566,8 +682,14 @@ impl World {
             m.pace += (speed - m.pace) * 0.12;
             let air = (body == Some(o.id) && !player.1).then_some(by.y);
             let going = Going { speed: m.pace, air, scale: o.scale().y / m.rig.height.max(0.01), at: t.new.0, turn: t.new.1, seed: o.id };
-            let going = if body == Some(o.id) { Going { at: stand.0, turn: stand.1, ..going } } else { going };
-            self.moving |= m.motion.step(&m.rig, o.animation.as_deref(), going);
+            let going = if Some(o.id) == body && t.limp.is_none() { Going { at: stand.0, turn: stand.1, ..going } } else { going };
+            let id = o.id as u128;
+            let below = |from: Vec3, far: f32| {
+                let test = |_: ColliderHandle, c: &rapier3d::prelude::Collider| c.user_data != id && c.user_data != PLAYER;
+                let (_, hit) = physics.cast_ray_and_get_normal(&Ray::new(from, Vec3::NEG_Y), far, true, QueryFilter::default().predicate(&test))?;
+                Some((hit.time_of_impact, hit.normal))
+            };
+            self.moving |= m.motion.step_on(&m.rig, o.animation.as_deref(), going, feet.then_some((eye, &below)));
         }
     }
 

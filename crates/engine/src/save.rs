@@ -150,6 +150,9 @@ pub struct Snapshot {
     pub gone: Vec<u32>,
     pub things: Vec<ThingState>,
     pub scripts: Vec<ScriptState>,
+    /// The cutscene that plays, and how far it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cutscene: Option<(String, f32)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -182,6 +185,9 @@ pub struct ThingState {
     pub speed: Option<([f32; 3], [f32; 3])>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub face: Option<u8>,
+    /// Lies on the ground as a loose body.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub fallen: bool,
     #[serde(skip_serializing_if = "Value::is_null")]
     pub data: Value,
 }
@@ -335,6 +341,13 @@ impl Store {
     pub fn reset_controls(&self) {
         self.own.borrow_mut().buttons.clear();
         self.set_usual(self.usual());
+    }
+    /// The same for one action.
+    pub fn forget_buttons(&self, action: &str) {
+        let had = self.own.borrow_mut().buttons.remove(action).is_some();
+        if had {
+            self.set_usual(self.usual());
+        }
     }
     pub fn has_own_buttons(&self) -> bool {
         !self.own.borrow().buttons.is_empty()

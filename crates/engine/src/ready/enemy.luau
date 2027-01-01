@@ -41,6 +41,7 @@ local hide, hide_until, hidden = nil, 0, false
 local ran, round = false, nil
 local mark, mark_until, pips, pips_until = nil, 0, nil, 0
 local ball, lamp, ball_at, ball_way, ball_left = nil, nil, nil, nil, 0
+local still = false                    -- while a cutscene plays
 local think
 
 local function flat(v) return vec(v.x, 0, v.z) end
@@ -474,7 +475,9 @@ local function beaten(from)
     face("closed")
     sound("punch", { at = self.position, pitch = 0.7 })
     burst(self.position, { count = 26, speed = 5, color = color })
-    local long = play({ "defeat", "death", "die", "dead" }, { hold = true })
+    -- A body that falls by itself where the figure has the bones for it.
+    local push = if from then unit(flat(self.feet - from)) * 4 + vec(0, 1.5, 0) else vec(0, 1, 0)
+    local long = if pcall(function() self:fall(push) end) then 1.6 else play({ "defeat", "death", "die", "dead" }, { hold = true })
     if team == "enemy" then
         field.left -= 1
         send("enemies_left", field.left)
@@ -527,6 +530,11 @@ on("noise", function(n)
     self:watch(last)
     show("#ffc43a", 2)
 end)
+on("cutscene_start", function()
+    still = true
+    self:stop_walking()
+end)
+on("cutscene_end", function() still = false end)
 -- Quick ones jump back when the player strikes.
 on("swing", function(s)
     if kind == "scout" and state == "fight" and time() > math.max(busy, hurt_until) and far(s.from, self.feet) < 3.2 and math.random() < 0.25 + 0.6 * skill then
@@ -550,7 +558,7 @@ function start()
     after(0.1 + (self.id % 12) / 120, function()
         local wait = 0
         every(0.1, function()
-            if state == "beaten" then return end
+            if state == "beaten" or still then return end
             wait -= 1
             if wait > 0 then return end
             think()

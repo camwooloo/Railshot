@@ -1,7 +1,9 @@
-//! Everything for making a game by hand, in the frame of the program: the scene, characters, looks, blocks and music.
+//! Everything for making a game by hand, in the frame of the program: the scene, characters, looks, blocks, cutscenes and music.
 
 mod blocks;
 mod characters;
+mod controls;
+mod cutscenes;
 mod fight;
 mod looks;
 mod pictures;
@@ -45,6 +47,8 @@ pub enum Action {
     /// Keep the picture on the stage for the card of this character.
     Portrait(String),
     Do(Next),
+    /// The same, once the person has decided about changes that aren't saved.
+    AskFirst(Next),
 }
 
 /// What replaces the open scene, so that its changes have to be kept or given up first.
@@ -54,6 +58,8 @@ pub enum Next {
     Close,
     /// Another piece in the studio, which leaves the scene as it is.
     Sound(Go),
+    /// Go on with this saved game.
+    Saved(String),
 }
 
 pub struct Facts<'a> {
@@ -72,6 +78,9 @@ pub struct Facts<'a> {
     pub reflex: Option<Reflex>,
     /// The renderer is there, so scenes can be shown.
     pub ready: bool,
+    /// Buttons, settings and saved games of whoever plays here.
+    pub store: &'a crate::save::Store,
+    pub pad: &'a crate::pad::Held,
 }
 
 pub struct Editor {
@@ -100,6 +109,8 @@ pub struct Editor {
     characters: characters::Page,
     looks: looks::Page,
     blocks: blocks::Page,
+    cutscenes: cutscenes::Page,
+    pub controls: controls::Page,
     stage: stage::Stage,
     pictures: pictures::Pictures,
 }
@@ -132,6 +143,8 @@ impl Editor {
             characters: Default::default(),
             looks: Default::default(),
             blocks: Default::default(),
+            cutscenes: Default::default(),
+            controls: Default::default(),
             stage: Default::default(),
             pictures: Default::default(),
         }
@@ -167,7 +180,7 @@ impl Editor {
 
     /// Whether the open page shows a scene, and not only an interface.
     pub fn shows_scene(&self) -> bool {
-        self.desk().is_some_and(|d| d != Desk::Music)
+        self.desk().is_some_and(|d| !d.flat())
     }
     pub fn calm(&self) -> bool {
         !self.shows_scene()
@@ -196,13 +209,18 @@ impl Editor {
         if matches!(self.desk(), Some(Desk::Characters | Desk::Blocks)) {
             self.stage.step(dt, doc);
         }
+        self.step_film(dt, doc);
     }
 
     pub fn view(&self) -> View {
         match self.stage() {
             Some(s) => s.view(),
-            None => View { eye: self.eye, rot: Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch), fov: self.fov },
+            None => self.film_view().unwrap_or_else(|| self.free_view()),
         }
+    }
+    /// From where the person has flown to in the scene.
+    fn free_view(&self) -> View {
+        View { eye: self.eye, rot: Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch), fov: self.fov }
     }
     pub fn look(&mut self, right: f32, down: f32) {
         self.yaw = (self.yaw - right).rem_euclid(std::f32::consts::TAU);
@@ -286,7 +304,7 @@ impl Editor {
             home.open(Some(d));
         }
         if before != home.desk {
-            self.left(before, doc);
+            self.left(before, doc, facts);
         }
         for w in std::mem::take(&mut home.wants) {
             let same = matches!(&w, Want::Scene { name, .. } if *name == doc.file);
@@ -309,10 +327,16 @@ impl Editor {
     }
 
     /// A page was left for another one.
-    fn left(&mut self, page: Option<Desk>, _doc: &mut Doc) {
+    fn left(&mut self, page: Option<Desk>, doc: &Doc, facts: &Facts) {
         self.flying = false;
         if page == Some(Desk::Music) {
             self.studio.silence();
+        }
+        if page == Some(Desk::Controls) {
+            self.controls.let_go();
+            if let Err(e) = self.controls.settle(facts.store, doc) {
+                eprintln!("{e}");
+            }
         }
     }
 
@@ -327,6 +351,10 @@ impl Editor {
             }
             return;
         }
+        if desk == Desk::Controls {
+            return self.controls_page(ui, body, head, doc, facts, actions);
+        }
+        let (whole, body) = (body, if desk == Desk::Cutscenes { cutscenes::screen(body, self.no_cutscenes(doc)) } else { body });
         self.view = body;
         let p = ui.painter().clone();
         let c = self.colours;
@@ -346,7 +374,8 @@ impl Editor {
             Desk::Characters => self.characters_page(ui, body, head, doc, facts, actions),
             Desk::Looks => self.looks_page(ui, body, head, doc, facts, actions),
             Desk::Blocks => self.blocks_page(ui, body, head, doc, facts, actions),
-            Desk::Music => {}
+            Desk::Cutscenes => self.cutscenes_page(ui, whole, head, doc, facts, actions),
+            Desk::Music | Desk::Controls => {}
         }
     }
 
@@ -361,7 +390,7 @@ impl Editor {
             return;
         }
         let hit = |m: Modifiers, k: Key| ui.ctx().input_mut(|i| i.consume_key(m, k));
-        if desk == Some(Desk::Music) {
+        if desk.is_some_and(Desk::flat) {
             return;
         }
         if hit(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || hit(Modifiers::COMMAND, Key::Y) {
@@ -402,7 +431,7 @@ impl Editor {
             look::text(&p, r.min + vec2(28.0, 82.0), Align2::LEFT_TOP, what, 21.0, 600.0, c.ink);
             let about = match next {
                 Next::Close => "Keep them before Railshot closes?",
-                Next::Want(_) => "Keep them before another scene opens?",
+                Next::Want(_) | Next::Saved(_) => "Keep them before another scene opens?",
                 Next::Sound(_) => "Keep them before something else opens?",
             };
             look::text(&p, r.min + vec2(28.0, 114.0), Align2::LEFT_TOP, about, 15.0, 400.0, c.muted);
@@ -590,6 +619,8 @@ mod tests {
         doc: Doc,
         time: f64,
         size: egui::Vec2,
+        store: crate::save::Store,
+        pad: crate::pad::Held,
     }
 
     impl Bench {
@@ -598,7 +629,7 @@ mod tests {
             let _ = std::fs::remove_dir_all(&root);
             let ctx = egui::Context::default();
             look::dress(&ctx);
-            let mut d = Self { ctx, editor: Editor::new(), doc: Doc::open(&root, None).unwrap(), time: 0.0, size: vec2(1600.0, 900.0) };
+            let mut d = Self { ctx, editor: Editor::new(), doc: Doc::open(&root, None).unwrap(), time: 0.0, size: vec2(1600.0, 900.0), store: Default::default(), pad: Default::default() };
             d.editor.move_in(Home::guest(root), Some(Desk::Scene));
             d.editor.eye = Vec3::new(-1.2, 2.2, 4.6);
             d.editor.look_at(Vec3::new(2.8, 0.7, 0.6));
@@ -624,8 +655,11 @@ mod tests {
                 draw_calls: 0,
                 adapter: "",
                 ready: true,
+                store: &self.store,
+                pad: &self.pad,
             };
             let (editor, doc) = (&mut self.editor, &mut self.doc);
+            editor.step(1.0 / 60.0, doc);
             let mut done = vec![];
             let mut out = self.ctx.run_ui(raw, |ui| done = editor.show(ui, doc, &facts, &mut Asks::default()));
             out.textures_delta.clear();
@@ -798,7 +832,7 @@ mod tests {
             d.frame(vec![]);
             d.frame(vec![]);
             assert_eq!(d.editor.desk(), Some(desk));
-            assert_eq!(d.editor.shows_scene(), desk != Desk::Music);
+            assert_eq!(d.editor.shows_scene(), !desk.flat());
         }
         assert!(!d.editor.ask_first(&mut d.doc, Next::Close), "there is nothing to lose yet");
         d.doc.scene.objects.pop();
@@ -807,6 +841,55 @@ mod tests {
         // While the question is open, no shortcut changes anything.
         d.key(egui::Key::Z, egui::Modifiers::COMMAND);
         assert!(d.doc.unsaved());
+    }
+
+    /// A cutscene with something in every row.
+    fn example(doc: &Doc) -> Vec<crate::cutscene::Cutscene> {
+        let id = doc.scene.objects.iter().find(|o| !o.locked).unwrap().id;
+        let cut = serde_json::json!({"name": "intro", "seconds": 5,
+            "camera": [{"at": 0, "eye": [0, 2, 5]}, {"at": 2, "eye": [3, 2, 4], "look": id}, {"at": 3, "eye": [0, 3, 3], "way": "cut"}],
+            "actors": [{"object": id, "path": [{"at": 0, "position": [0, 1, 0]}, {"at": 2, "position": [1, 1, 0], "rotation": [0, 40, 0]}], "animations": [{"at": 1, "name": "Wave"}, {"at": 2, "name": "Sit", "seconds": 1}], "faces": [{"at": 1, "name": "smile"}]}],
+            "words": [{"at": 1, "seconds": 2, "who": "Aki", "text": "Hello"}], "sounds": [{"at": 1}], "events": [{"at": 2, "send": "go", "value": 3}]});
+        vec![serde_json::from_value(cut).unwrap()]
+    }
+
+    #[test]
+    fn a_cutscene_is_made_with_the_mouse_and_taken_back() {
+        let mut d = Bench::new("film");
+        d.editor.home.as_mut().unwrap().open(Some(Desk::Cutscenes));
+        d.frame(vec![]);
+        d.frame(vec![]);
+        let seen = d.editor.view();
+        let button = d.editor.view.center() + vec2(-150.0, 72.0);
+        d.mouse(button, button);
+        let cut = d.doc.scene.cutscenes[0].clone();
+        assert!(cut.start && Vec3::from(cut.camera[0].eye).distance(seen.eye) < 0.01, "it begins with what was seen");
+        d.frame(vec![]);
+        assert!(d.editor.view().rot.angle_between(seen.rot) < 0.01 && d.editor.film().is_some());
+        // Another view two seconds later, from somewhere else.
+        for _ in 0..20 {
+            d.key(egui::Key::ArrowRight, egui::Modifiers::NONE);
+        }
+        d.key(egui::Key::V, egui::Modifiers::NONE);
+        d.editor.eye = Vec3::new(0.0, 2.0, 5.0);
+        d.key(egui::Key::C, egui::Modifiers::NONE);
+        d.frame(vec![]);
+        let all = &d.doc.scene.cutscenes[0].camera;
+        assert!(all.len() == 2 && (all[1].at - 2.0).abs() < 0.02 && all[1].eye == [0.0, 2.0, 5.0], "{all:?}");
+        d.key(egui::Key::V, egui::Modifiers::NONE);
+        d.key(egui::Key::Space, egui::Modifiers::NONE);
+        for _ in 0..30 {
+            d.frame(vec![]);
+        }
+        let (time, playing, _) = d.editor.cutscenes.now();
+        assert!(playing && time > 2.4, "{time}");
+        d.key(egui::Key::Space, egui::Modifiers::NONE);
+        d.key(egui::Key::Z, egui::Modifiers::COMMAND);
+        assert_eq!(d.doc.scene.cutscenes[0].camera.len(), 1, "one undo takes the key away again");
+        d.key(egui::Key::Z, egui::Modifiers::COMMAND);
+        assert!(d.doc.scene.cutscenes.is_empty());
+        d.frame(vec![]);
+        d.frame(vec![]);
     }
 
     /// What can be pressed now: the layer and the middle of each.
@@ -838,6 +921,14 @@ mod tests {
                     // Every kind of object, as each has settings of its own.
                     if desk == Desk::Scene && round % 12 == 0 {
                         d.doc.selected = d.doc.scene.objects.get(round / 12 * 7 % d.doc.scene.objects.len().max(1)).map(|o| o.id);
+                    }
+                    if desk == Desk::Cutscenes && round % 12 == 0 {
+                        if d.doc.scene.cutscenes.is_empty() && round > 0 {
+                            d.doc.scene.cutscenes = example(&d.doc);
+                            d.doc.revision += 1;
+                            d.frame(vec![]);
+                        }
+                        d.editor.cutscenes.choose_any(&d.doc, round / 12);
                     }
                     d.editor.home.as_mut().unwrap().open(Some(desk));
                     d.frame(vec![]);

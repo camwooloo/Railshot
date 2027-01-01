@@ -616,6 +616,10 @@ impl Editor {
             _ => None,
         };
         let place = Rect::from_min_max(pos2(r.left() + 10.0, top), r.max - vec2(10.0, 8.0));
+        // While the shelf slides open or shut there is hardly any room for a moment.
+        if place.height() < 8.0 || place.width() < 8.0 {
+            return;
+        }
         let (wide, step) = (102.0, 110.0);
         ui.scope_builder(egui::UiBuilder::new().max_rect(place), |ui| {
             // The wheel goes sideways here.
@@ -964,6 +968,10 @@ fn player(ui: &mut Ui, c: &Palette, doc: &mut Doc) {
     script(ui, c, "Game script", "Runs for the whole scene. Scripts are files in the scripts folder", &mut first, doc);
     if first != old {
         scripts.splice(..scripts.len().min(1), first);
+    }
+    let mut feet = doc.scene.feet;
+    if w::switch(ui, c, "Feet fit the ground", "Characters set their feet on stairs and slopes as they are. It costs a little time for everybody who is near", &mut feet) {
+        doc.edit_feet(feet);
     }
     if p != doc.scene.player || scripts != doc.scene.scripts {
         doc.edit_rules(p, scripts);

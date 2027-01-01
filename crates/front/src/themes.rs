@@ -82,7 +82,7 @@ pub struct Tool {
     pub asks: [&'static str; 3],
 }
 
-pub const TOOLS: [Tool; 6] = [
+pub const TOOLS: [Tool; 8] = [
     Tool {
         name: "Scene",
         title: "Build a scene",
@@ -112,11 +112,25 @@ pub const TOOLS: [Tool; 6] = [
         asks: ["Build a tower with stairs inside, five floors high.", "Wall the village in, with one gate.", "Make a wooden bridge over the river."],
     },
     Tool {
+        name: "Cutscenes",
+        title: "Film a cutscene",
+        about: "A camera, people who walk, act and speak, on one timeline.",
+        icon: icon::FILM,
+        asks: ["Make an intro that shows the village from above, then my hero at the gate.", "Let the guard walk up, wave and say: you are late.", "Cut closer to her face when she speaks, and shake the camera a little."],
+    },
+    Tool {
         name: "Music",
         title: "Make it sound good",
         about: "Instruments, notes and a mixer, right in the engine.",
         icon: icon::MUSIC,
         asks: ["Write a slow piano piece that grows when a fight starts.", "Make a heavier sound for each strike.", "Make the village calmer and the last fight louder."],
+    },
+    Tool {
+        name: "Controls",
+        title: "Choose the buttons",
+        about: "Keys and gamepad buttons for everything a player does, and saved games.",
+        icon: icon::KEYS,
+        asks: ["Let me dodge with C, and with B on a gamepad.", "Save the game at every campfire.", "Load my last save and open the gate that is stuck."],
     },
     Tool {
         name: "AI tests",

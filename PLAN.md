@@ -101,9 +101,12 @@ Done:
    - **Scenery:** more kinds of ruins, statues and stairs, and plants at the foot of walls.
    - **Speed:** measure `ember-ruins` at high on a computer that does nothing else. A figure has up to 150,000 triangles and needs simpler versions for far away.
 
+   **Animation tools:** feet that fit the ground, bodies that fall by physics, and cutscenes with a page of their own and the scene `uninvited`.
+
 Next:
 
 10. **Big scenes:** skipping what is hidden behind other things, simpler models far away and cutting up large models are done.
     Compressed pictures and loading in pieces come next.
 11. **Living worlds:** moving parts from 3D Builds joints, effects, menus from Design. Enemies that find their way, hide and fight are done.
-12. **Full examples:** a fast first-person shooter, then a small game of another kind.
+12. **Saved games, changeable keys and gamepads** are done, also for AI tools.
+13. **Full examples:** a fast first-person shooter, then a small game of another kind.

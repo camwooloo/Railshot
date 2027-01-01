@@ -20,6 +20,8 @@ A game engine in Rust for all kinds of games, with its own renderer and visual e
   For spells, one ready-made script is all it takes. [See them move](#characters-that-move-fight-and-cast-spells).
 - 🎹 **A music and sound studio**. Instruments, a pattern editor and a mixer for soundtracks and sound effects, right inside
   the engine. You can play it yourself, and so can your AI tool.
+- 🎮 **Saved games, gamepads and changeable keys**. Every game can save and go on later, and plays with a gamepad from the start.
+  [See the page for it](#saved-games-keys-and-gamepads).
 - 🧪 **Many AI tests at once, out of your way**. AI tools try out several things at the same time in the background, while you
   keep using your PC. All you see is one tray icon, and a click on it shows what is happening, live.
   [How it works](#many-tests-at-once).
@@ -170,7 +172,10 @@ in your own words, then change any of its settings and save it as your own. Thes
   Characters keep their skeleton and animations: they stand, walk, run and jump by themselves as they are moved, and scripts
   play the rest. More animations for the same skeleton, such as those from Mixamo, can be added from separate files.
 - **Game scripts** in [Luau](https://luau.org), a small and fast language. They reload while you play.
-- **Everything in one window.** Scene, characters, looks, blocks, music and live AI tests are pages of one program, light or dark.
+- **Cutscenes.** The Cutscenes page has a camera, actors, words and sounds on one timeline. Characters walk, act and speak, and the game goes on
+  from where the cutscene ends. Try `--scene uninvited`.
+- **Bodies with weight.** Feet fit stairs and slopes, and anyone can be knocked over, fall by physics and get up again.
+- **Everything in one window.** Scene, characters, looks, blocks, cutscenes, music and live AI tests are pages of one program, light or dark.
   Drag blocks into the scene, move, turn and size them, and press Play or F1 to walk through it at once.
 - **Physics** at a fixed 120 steps a second, with mouse input read every frame.
 - **Works with AI tools.** They can start a game from a starter, build scenes, choose styles, write and test scripts, play,
@@ -288,6 +293,7 @@ cargo build --release
 | Click, Esc | Catch and free the mouse |
 | WASD, Shift, Space | Walk, run, jump |
 | F1 | Switch between playing and the editor |
+| Left stick, right stick, A | The same with a gamepad: walk, look around, jump |
 | F2 | In the editor: music and sound effects, and back to the scene |
 | F11 | Full screen |
 | Ctrl+S | Save the scene in the editor |
@@ -319,6 +325,24 @@ its own, and several AI tools can work side by side.
   unsaved changes are kept in a file of their own.
 
 The server only talks to the engine on your own computer, with a new secret key each time the engine starts.
+
+## Saved games, keys and gamepads
+
+![The Controls page: everything a player can do on the left, a gamepad with its buttons, and the keys of the chosen action](docs/controls.png)
+
+The Controls page lists everything a player can do. Press the key or the gamepad button you want for it, and that is all. What you hold lights up in the picture.
+Players can change the buttons for themselves, and turn rumble, volume and speed up or down. Gamepads for Xbox, PlayStation and Nintendo are supported, with the right words for each.
+
+Saving keeps the whole game: where everyone stands, what was opened, taken or pushed, and what your scripts want to remember.
+
+```lua
+if input.pressed("use") then save.write("slot1", {label = "By the lake"}) end
+save.load("slot1")
+save.data.gold = 7                       -- goes along to every scene and into saved games
+text("hint", input.label("use") .. " to talk")   -- E, or X on a gamepad
+```
+
+The ready-made script `checkpoint` saves by itself, and your AI tool can change buttons, save and load as well.
 
 ## Discord in your game
 

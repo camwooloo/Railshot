@@ -10,7 +10,7 @@ macro_rules! ready {
     ($($name:literal),*) => { &[$(Ready { name: $name, source: include_str!(concat!("ready/", $name, ".luau")) }),*] };
 }
 
-pub const ALL: &[Ready] = ready!("rules", "coin", "heart", "key", "door", "spring", "mover", "spinner", "crumble", "checkpoint", "goal", "hazard", "foe", "talk", "spell", "enemy", "hero");
+pub const ALL: &[Ready] = ready!("rules", "coin", "heart", "key", "door", "spring", "mover", "spinner", "crumble", "checkpoint", "goal", "hazard", "foe", "talk", "spell", "topple", "enemy", "hero");
 
 impl Ready {
     /// The comment at the top of the script: what it does and its settings.
