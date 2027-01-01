@@ -13,14 +13,20 @@ pub struct Wear {
     masks: &'static [u8],
 }
 macro_rules! wear {
-    ($name:literal) => {
-        Wear { shape: include_bytes!(concat!("wear/", $name, ".glb")), masks: include_bytes!(concat!("wear/", $name, ".png")) }
+    ($name:literal) => { wear!($name, $name) };
+    ($name:literal, $masks:literal) => {
+        Wear { shape: include_bytes!(concat!("wear/", $name, ".glb")), masks: include_bytes!(concat!("wear/", $masks, ".png")) }
     };
 }
 pub const TEE: Wear = wear!("street-tee");
 pub const TROUSERS: Wear = wear!("street-trousers");
 /// The left one.
 pub const SHOE: Wear = wear!("street-shoe");
+/// Gear that is worn over the clothes shares one picture: cloth in its upper half, hard plates in its lower one.
+pub const VEST: Wear = wear!("gear-vest", "gear");
+/// For the left knee.
+pub const KNEE: Wear = wear!("gear-knee", "gear");
+pub const HELMET: Wear = wear!("gear-helmet", "gear");
 
 /// Everything of a piece that is made of one material.
 pub struct Body {
@@ -84,12 +90,12 @@ mod tests {
 
     #[test]
     fn clothes_keep_to_their_limits() {
-        for (wear, most, names) in [(TEE, 18_000, ["tee", "lining"]), (TROUSERS, 33_000, ["trousers", "lining"]), (SHOE, 3_500, ["shoe", "shoe"])] {
+        for (wear, most, names) in [(TEE, 18_000, ["tee", "lining"]), (TROUSERS, 33_000, ["trousers", "lining"]), (SHOE, 3_500, ["shoe"; 2]), (VEST, 3_000, ["gear"; 2]), (KNEE, 1_300, ["gear"; 2]), (HELMET, 2_200, ["gear"; 2])] {
             let all = wear.read().unwrap();
             assert!(all.iter().map(|b| b.indices.len() / 3).sum::<usize>() <= most);
             for b in &all {
                 assert!(names.contains(&b.material.as_str()), "{}", b.material);
-                assert!(b.pos.iter().all(|p| p.is_finite() && p.y > -0.001 && p.y < 1.4 && p.x.abs() < 0.4 && p.z.abs() < 0.2));
+                assert!(b.pos.iter().all(|p| p.is_finite() && p.y > -0.001 && p.y < 1.72 && p.x.abs() < 0.4 && p.z.abs() < 0.2));
                 assert!(b.uv.iter().all(|p| p.cmpge(Vec2::ZERO).all() && p.cmple(Vec2::ONE).all()));
             }
             wear.paint(Vec3::ONE, Vec3::ZERO, |_| None).unwrap();

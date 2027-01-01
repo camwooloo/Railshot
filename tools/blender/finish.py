@@ -142,7 +142,7 @@ def make_trousers(src, out):
             line("ink", [(x - .008, 0), (x - .008, .2), (x + .008, .2), (x + .008, 0)], wide=.0011)
     line("ink", [(.0, .0), (.0, 1)], wide=.0014); line("ink", [(1, .0), (1, 1)], wide=.0014); line("ink", [(.5, .15), (.5, 1)], wide=.0012)
     line("ink", [(.033, .155), (.033, .68), (.022, .82), (0, .90)], wide=.0013); line("detail", [(.029, .155), (.029, .67), (.02, .79), (0, .87)], wide=.0008, strength=.6, dashed=.004)
-    glb(f"{out}/street-trousers.glb", [c.done(), inside.done()]); save_mask(f"{out}/street-trousers.png", sheet.ink, sheet.shade, sheet.detail)
+    glb(f"{out}/street-trousers.glb", [c.done(), inside.done()], .0012); save_mask(f"{out}/street-trousers.png", sheet.ink, sheet.shade, sheet.detail)
 
 def over_waist(pos):
     """The shirt fell on a bare body. It needs room for the waistband and the belt below it."""
@@ -209,7 +209,7 @@ def make_tee(src, out):
     for a0, a1 in ((.25, 1.25), (1.9, 2.85), (3.4, 4.4), (5.05, 6.0)):
         sheet.draw("detail", R[0], [(cx + .125 * math.sin(a), cy - .20 * k * math.cos(a)) for a in np.linspace(a0, a1, 24)], wide=.006)
     for x, v, q2 in ((.70, .30, .045), (.31, .55, .035)): sheet.draw("detail", R[0], [(x + (a - x) * .7, b) for a, b in spark(x, v, q2, k)], fill=True)
-    glb(f"{out}/street-tee.glb", [c.done(), inside.done()]); save_mask(f"{out}/street-tee.png", sheet.ink, sheet.shade, sheet.detail)
+    glb(f"{out}/street-tee.glb", [c.done(), inside.done()], .0012); save_mask(f"{out}/street-tee.png", sheet.ink, sheet.shade, sheet.detail)
 
 def make_shoe(out):
     sole, top = F.shoe(); bones = ["LeftFoot", "LeftToes", "LeftLowerLeg"]; sheet = Sheet(768); c = Cloth("shoe", bones)

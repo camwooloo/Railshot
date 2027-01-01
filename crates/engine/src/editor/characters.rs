@@ -469,6 +469,7 @@ fn body(ui: &mut Ui, c: &Palette, x: &mut Character) {
     share(ui, c, "Head", "Small as on a tall adult, or large as in drawn comedies", &mut x.head);
     swatches(ui, c, "Skin", &mut x.skin, &SKINS);
     w::choice(ui, c, "How they stand", &mut x.stance, &[(Stance::Relaxed, "Relaxed"), (Stance::Proud, "Proud"), (Stance::Wary, "Wary"), (Stance::Weary, "Weary"), (Stance::Graceful, "Graceful"), (Stance::Bold, "Bold")]);
+    w::slider(ui, c, "Drawn", "From painted with soft light to a flat drawing in bold ink", &mut x.drawn, (0.0, 1.0), "", Some(0.0));
 }
 fn face(ui: &mut Ui, c: &Palette, x: &mut Character) {
     use character::Mark;
@@ -510,7 +511,10 @@ fn clothes(ui: &mut Ui, c: &Palette, x: &mut Character) {
     use character::{Top, Waist};
     let mut scarf = x.scarf();
     let o = &mut x.outfit;
-    w::choice(ui, c, "Top", &mut o.top, &[(Top::Jacket, "Jacket"), (Top::Wrap, "Wrap"), (Top::Breastplate, "Breastplate"), (Top::Shirt, "Shirt"), (Top::Tee, "T-shirt")]);
+    w::choice(ui, c, "Top", &mut o.top, &[(Top::Jacket, "Jacket"), (Top::Wrap, "Wrap"), (Top::Breastplate, "Breastplate"), (Top::Shirt, "Shirt"), (Top::Tee, "T-shirt"), (Top::Vest, "Vest with pouches")]);
+    if o.top == Top::Vest {
+        w::maybe(ui, c, "Vest", "In the metal of the armour without one", &mut o.gear, x.armour.metal);
+    }
     if o.top == Top::Jacket {
         w::slider(ui, c, "Length", "Of the jacket", &mut o.length, (0.0, 1.0), "", Some(0.4));
     }
@@ -518,6 +522,7 @@ fn clothes(ui: &mut Ui, c: &Palette, x: &mut Character) {
     w::choice(ui, c, "Below the belt", &mut o.cut, &[(Cut::Skirts, "Skirts"), (Cut::Coat, "Long coat"), (Cut::Robe, "Robe"), (Cut::Trousers, "Baggy trousers")]);
     if o.cut == Cut::Trousers {
         w::maybe(ui, c, "Shoes", "", &mut o.shoes, Rgb::hex(0xe9e5e0));
+        w::switch(ui, c, "Knee pads", "In the metal of the armour", &mut o.knee_pads);
     }
     swatches(ui, c, "Coat", &mut o.main, &CLOTHES);
     swatches(ui, c, "Skirt", &mut o.second, &CLOTHES);
@@ -527,14 +532,14 @@ fn clothes(ui: &mut Ui, c: &Palette, x: &mut Character) {
     o.scarf = scarf.map_or(Maybe::On(false), Maybe::Color);
     w::switch(ui, c, "Cape", "", &mut o.cape);
     share(ui, c, "Torn", "How worn the cloth is", &mut o.torn);
-    w::choice(ui, c, "On the head", &mut o.crown, &[(Crown::None, "Nothing"), (Crown::Crown, "Crown"), (Crown::Royal, "Royal crown"), (Crown::Mask, "Mask"), (Crown::Raven, "Raven mask"), (Crown::Headphones, "Headphones")]);
+    w::choice(ui, c, "On the head", &mut o.crown, &[(Crown::None, "Nothing"), (Crown::Crown, "Crown"), (Crown::Royal, "Royal crown"), (Crown::Mask, "Mask"), (Crown::Raven, "Raven mask"), (Crown::Headphones, "Headphones"), (Crown::Headset, "Headset"), (Crown::Helmet, "Helmet")]);
 }
 fn armour(ui: &mut Ui, c: &Palette, x: &mut Character) {
     use character::Style;
     let usual = x.outfit.accent;
     let a = &mut x.armour;
     w::choice(ui, c, "How much", &mut a.amount, &[(Amount::None, "None"), (Amount::Light, "Light"), (Amount::Full, "Full")]);
-    if a.amount == Amount::None && x.outfit.top != character::Top::Breastplate && x.outfit.crown == Crown::None {
+    if a.amount == Amount::None && x.outfit.top != character::Top::Breastplate && x.outfit.crown == Crown::None && x.outfit.top != character::Top::Vest && !x.outfit.knee_pads {
         w::about(ui, c, "Choose light or full to give them armour.");
         return;
     }

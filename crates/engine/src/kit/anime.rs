@@ -31,6 +31,10 @@ pub struct Look {
     pub boots: u32,
     /// Worn with trousers.
     pub shoes: u32,
+    /// The cloth of a vest.
+    pub gear: u32,
+    /// Pads on the knees of trousers.
+    pub knees: bool,
     /// Colour of the drawn lines in the hair, if it isn't taken from the hair.
     pub lines: Option<u32>,
     pub length: f32,
@@ -52,7 +56,7 @@ pub struct Look {
     pub cowl: bool,
     /// Half a cape in the colour of the scarf.
     pub cape: bool,
-    /// 0 none, 1 a crown of thorns, 2 one that is also a mask over her left eye, 3 a high crown of braided thorns, 4 a feathered mask around both eyes, 5 headphones.
+    /// 0 none, 1 a crown of thorns, 2 one that is also a mask over her left eye, 3 a high crown of braided thorns, 4 a feathered mask around both eyes, 5 headphones, 6 a headset, 7 a helmet with one.
     pub crown: u8,
     /// In the order of `Top`.
     pub top: u8,
@@ -83,7 +87,7 @@ pub struct Look {
 }
 impl Look {
     fn tee(&self) -> bool {
-        self.top == 4
+        self.top >= 4
     }
     fn trousers(&self) -> bool {
         self.cut == 3
@@ -91,7 +95,7 @@ impl Look {
 }
 
 pub const PLAIN: Look = Look {
-    hair: 0xc4c2d0, tips: 0xe0703c, style: 0, skin: 0xfbe2d4, eyes: [0x6e2408, 0xe07a1e, 0xffd27a], lash: 0x2a1c22, coat: 0x34323e, hem: 0xded5c8, trim: 0xb98d50, lining: 0x4a1a22, scarf: 0xa3262c, legs: 0x2c2a34, boots: 0x3a2c2a, shoes: 0xe9e5e0,
+    hair: 0xc4c2d0, tips: 0xe0703c, style: 0, skin: 0xfbe2d4, eyes: [0x6e2408, 0xe07a1e, 0xffd27a], lash: 0x2a1c22, coat: 0x34323e, hem: 0xded5c8, trim: 0xb98d50, lining: 0x4a1a22, scarf: 0xa3262c, legs: 0x2c2a34, boots: 0x3a2c2a, shoes: 0xe9e5e0, gear: 0x686672, knees: false,
     lines: None, length: 0.5, fringe: 0.5, curl: true, face: [0.5; 4], features: [0.5; 4], age: 0.0, mark: 0, eye_shape: 0, eye: [0.5; 4], cowl: true, cape: true, crown: 0, top: 0, reach: 0.4, waist: 0, cut: 0, build: 0.5, head: 0.5, stance: 0, pin: false, torn: 0.5, armour: 1, plates: 0, metal: 0x686672, inlay: 0xb98d50, height: 1.75, drawn: 0.0,
 };
 const LOOKS: [Look; 4] = [
@@ -118,7 +122,8 @@ const GEM: usize = 11;
 const TEE: usize = 12;
 const TROUSERS: usize = 13;
 const SHOES: usize = 14;
-const COUNT: usize = 15;
+const GEAR: usize = 15;
+const COUNT: usize = 16;
 
 const CHIN: f32 = 1.40;
 const HEAD: f32 = 0.24;
@@ -144,7 +149,7 @@ struct Doll {
 
 impl Doll {
     fn new() -> Self {
-        let names = ["Face", "Skin", "Neck", "Hair", "Coat", "Lining", "Scarf", "Trousers", "Boots", "Gold", "Steel", "Gem", "Tee", "Baggy trousers", "Shoes"];
+        let names = ["Face", "Skin", "Neck", "Hair", "Coat", "Lining", "Scarf", "Trousers", "Boots", "Gold", "Steel", "Gem", "Tee", "Baggy trousers", "Shoes", "Gear"];
         let pieces = (0..COUNT).map(|i| Piece { name: names[i].into(), material: i, ..Default::default() }).collect();
         Self { pieces, bones: vec![], springs: vec![] }
     }
@@ -342,8 +347,10 @@ pub fn character(c: &Character) -> Result<Model, String> {
         inlay: number(c.trims()),
         height: c.height,
         shoes: number(c.shoes()),
+        gear: number(c.gear()),
+        knees: c.outfit.knee_pads,
         // Belts and headphones to plain clothes are black.
-        boots: if c.outfit.top == Top::Tee || c.outfit.cut == Cut::Trousers { 0x25232b } else { PLAIN.boots },
+        boots: if matches!(c.outfit.top, Top::Tee | Top::Vest) || c.outfit.cut == Cut::Trousers { 0x25232b } else { PLAIN.boots },
         drawn: c.drawn,
         ..PLAIN
     })
@@ -1231,8 +1238,11 @@ fn clothes(d: &mut Doll, look: &Look) {
         part(d, parts::THORNED_CROWN, SKULL + vec3(0.0, 0.020, 0.0), Quat::IDENTITY, false, &[(head, 1.0)]);
     } else if look.crown == 4 {
         part(d, parts::RAVEN_MASK, SKULL, Quat::IDENTITY, false, &[(head, 1.0)]);
-    } else if look.crown == 5 {
-        headphones(d, head);
+    } else if look.crown >= 5 {
+        headphones(d, head, look.crown);
+        if look.crown == 7 {
+            helmet(d, head);
+        }
     } else if look.crown > 0 {
         crown(d, look, head);
     } else if look.pin {
@@ -1251,12 +1261,18 @@ fn street(d: &mut Doll, look: &Look) {
     if look.tee() {
         wear(d, &wear::TEE, TEE, false);
     }
+    if look.top == 5 {
+        wear(d, &wear::VEST, GEAR, false);
+    }
     if !look.trousers() {
         return;
     }
     wear(d, &wear::TROUSERS, TROUSERS, false);
     for mirror in [false, true] {
         wear(d, &wear::SHOE, SHOES, mirror);
+        if look.knees {
+            wear(d, &wear::KNEE, GEAR, mirror);
+        }
     }
     let (hips, thigh) = (d.find("Hips"), d.find("RightUpperLeg"));
     // A belt through the loops, with a square buckle and an end that hangs down.
@@ -1305,17 +1321,61 @@ fn bare_arm(d: &mut Doll, s: f32, [shoulder, upper, lower]: [u16; 3]) {
     ], 24, Vec3::X, |_, _| 0.0);
 }
 
-/// Large ones with a soft ring around each ear, over the hair.
-fn headphones(d: &mut Doll, head: u16) {
+/// A hard shell, high over the ears, with a strap below the chin.
+fn helmet(d: &mut Doll, head: u16) {
+    wear(d, &wear::HELMET, GEAR, false);
+    // The hair is pressed flat below it. The shell lies this far around the head, and ends at this height.
+    let size = SKULL_SIZE + 0.0275;
+    for p in &mut d.pieces[HAIR].pos {
+        let q = (*p - SKULL) / size;
+        let a = q.x.atan2(q.z).abs();
+        let rim = curve(&[(0.0, 0.262), (0.5, 0.244), (0.95, 0.192), (1.35, 0.157), (1.8, 0.122), (2.25, -0.244), (2.7, -0.415), (PI, -0.447)], a);
+        let far = q.length().max(1e-3);
+        // Below the rim it gets its own shape back little by little. Tied tails come out through holes in the shell.
+        let below = rim - q.y / far;
+        let most = 0.94 + 0.05 * smooth(-0.05, 0.03, below) + 0.9 * below.clamp(0.0, 1.0).powf(1.5);
+        let free = smooth(1.15, 1.45, far);
+        if far > most {
+            *p = SKULL + q / far * (most + (far - most) * free) * size;
+        }
+    }
+    // Along the jaw, as close as the face allows.
+    let (top, low) = (vec3(0.0, 1.535, 0.000), vec3(0.0, 1.395, 0.035));
+    let down = (low - top).normalize();
+    let out = down.cross(Vec3::X);
+    let middle = top + down * 0.045;
+    let face: Vec<(f32, f32)> = d.pieces[FACE].pos.iter().map(|p| *p - middle).filter(|p| p.dot(out).abs() < 0.010).map(|p| (p.x.atan2(p.dot(down)), vec2(p.x, p.dot(down)).length())).collect();
+    let line: Vec<Vec3> = (-10..=10).map(|i| {
+        let a = i as f32 * 0.19;
+        let r = face.iter().filter(|f| (f.0 - a).abs() < 0.14).map(|f| f.1).fold(0.050, f32::max).min(0.115) + 0.0035;
+        middle + (Vec3::X * a.sin() + down * a.cos()) * r
+    }).collect();
+    for k in [-1.0, 1.0] {
+        let band: Vec<Vec3> = line.iter().map(|p| *p + out * k * 0.0030).collect();
+        d.cord(BOOTS, &band, 0.0032, move |_| vec![(head, 1.0)]);
+    }
+}
+
+/// Large ones with a soft ring around each ear, over the hair. `kind` 6 also has a microphone, and 7 no band, for below a helmet.
+fn headphones(d: &mut Doll, head: u16, kind: u8) {
     let who = move |_: Vec3| vec![(head, 1.0)];
     let arc = |out: f32| -> Vec<Vec3> { (0..=20).map(|i| { let (b, a) = ((i as f32 / 20.0 - 0.5) * 2.5).sin_cos(); vec3(b * (0.1100 + out) * 1.05, 1.5350 + a * (0.1610 + out), -0.020) }).collect() };
     // Two rods and the padded band above them.
+    if kind != 7 {
     for z in [-0.0085, 0.0085] {
         let rod: Vec<Vec3> = arc(0.002).iter().map(|p| *p + Vec3::Z * z).collect();
         d.cord(STEEL, &rod, 0.0032, who);
     }
     let band: Vec<Ring> = arc(0.0015)[4..=16].iter().map(|p| ring_at(*p, 0.0165, 0.0060, &[(head, 1.0)])).collect();
     d.limb(BOOTS, &band, 14, Vec3::Z, |_, _| 0.0);
+    }
+    if kind != 5 {
+        // On an arm from the left ear to the corner of the mouth.
+        let line = [vec3(0.1180, 1.487, 0.006), vec3(0.1130, 1.462, 0.045), vec3(0.0880, 1.440, 0.082), vec3(0.0530, 1.431, 0.103)];
+        d.cord(STEEL, &(0..=10).map(|i| through(&line, i as f32 / 10.0)).collect::<Vec<_>>(), 0.0021, who);
+        d.bead(BOOTS, line[3], vec3(0.0100, 0.0068, 0.0068), Quat::from_rotation_y(0.6), head);
+        d.bead(STEEL, line[0], vec3(0.0070, 0.0100, 0.0100), Quat::IDENTITY, head);
+    }
     for s in [-1.0f32, 1.0] {
         let at = vec3(s * 0.1020, 1.4950, -0.018);
         let cup = |surface: usize, d: &mut Doll, rings: &[(f32, f32)]| {
@@ -3004,10 +3064,13 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Result<Ve
     all.push(gem);
     // Plain clothes, whose folds are already drawn: two clean tones and nothing else.
     let flat = Toon { threads: 0.0, folds: 0.0, real: 0.0, soft: 0.012, edge: 0.06, line_width: 1.5, rim: 0.25, ..cloth([0.58, 0.54, 0.72]) };
-    for (i, name, piece, main, detail) in [(TEE, "Tee", wear::TEE, look.hem, look.trim), (TROUSERS, "Baggy trousers", wear::TROUSERS, look.coat, look.trim), (SHOES, "Shoes", wear::SHOE, look.shoes, look.trim)] {
+    for (i, name, piece, main, detail) in [(TEE, "Tee", wear::TEE, look.hem, look.trim), (TROUSERS, "Baggy trousers", wear::TROUSERS, look.coat, look.trim), (SHOES, "Shoes", wear::SHOE, look.shoes, look.trim), (GEAR, "Gear", wear::VEST, look.gear, look.trim)] {
         // Nobody waits for the pictures of what isn't worn.
         let (c, f) = if d.pieces[i].indices.is_empty() { (even(1), even(1)) } else { piece.paint(hex(main), hex(detail), |p| {
             // Wide legs get paler towards the ground, as if they were dusty or washed out.
+            if i == GEAR {
+                return (p.y > 0.5).then(|| hex(look.metal));
+            }
             (i == TROUSERS && p.y > 0.25).then(|| { let c = hex(main); mix(c, c * 0.75 + 0.25, 0.75 * smooth(0.45, 1.0, (p.y - 0.25) / 0.75)) })
         })? };
         all.push(paint(name, &c, &f, 0.0, flat.clone()));

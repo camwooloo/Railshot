@@ -15,8 +15,19 @@ def weights(list_of):
     names = list(list_of); w = np.stack([np.broadcast_to(list_of[n], np.broadcast_shapes(*[np.shape(x) for x in list_of.values()])) for n in names], 1).astype(float)
     return names, w
 
-def glb(path, bodies):
-    """Each body: name, pos, normal, uv, faces (quads or triangles), bones (names), weights (corner by bone)."""
+def thinner(pos, normal, w, f, most):
+    """Leaves out corners that nobody misses: the shape may move by this many metres, and folds keep their light and their bones."""
+    import ctypes as c, meshoptimizer as mo; from meshoptimizer.simplifier import lib
+    # The package doesn't say what this one takes.
+    floats, ints = c.POINTER(c.c_float), c.POINTER(c.c_uint)
+    lib.meshopt_simplifyWithAttributes.argtypes = [ints, ints, c.c_size_t, floats, c.c_size_t, c.c_size_t, floats, c.c_size_t, floats, c.c_size_t, c.POINTER(c.c_ubyte), c.c_size_t, c.c_float, c.c_uint, floats]
+    lib.meshopt_simplifyWithAttributes.restype = c.c_size_t
+    f = f.astype("u4").ravel(); pos = pos.astype("f4"); extra = np.ascontiguousarray(np.concatenate([normal, w], 1), "f4"); out = np.zeros_like(f); share = np.array([.01] * 3 + [.1] * w.shape[1], "f4")
+    n = mo.simplify_with_attributes(out, f, pos, extra, share, target_index_count=0, target_error=float(most / mo.simplify_scale(pos)))
+    return out[:n].reshape(-1, 3).astype(int)
+
+def glb(path, bodies, most=0.0):
+    """Each body: name, pos, normal, uv, faces (quads or triangles), bones (names), weights (corner by bone). See `thinner` for `most`."""
     blob, views, acc, meshes = b"", [], [], []
     joints = sorted({n for b in bodies for n in b["bones"]})
     def put(a, kind, comp, target=34962, norm=False, box=False):
@@ -30,7 +41,10 @@ def glb(path, bodies):
     nodes, mats, total = [], [], 0
     for b in bodies:
         f = np.asarray(b["faces"]); f = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]]) if f.shape[1] == 4 else f
-        p = b["pos"]; area = np.linalg.norm(np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]), axis=1); f = f[area > 1e-10]; total += len(f)
+        p = b["pos"]; area = np.linalg.norm(np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]), axis=1); f = f[area > 1e-10]
+        if most:
+            f = thinner(p, b["normal"], b["weights"], f, most); used, f = np.unique(f, return_inverse=True); f = f.reshape(-1, 3); b = b | {k: b[k][used] for k in ("pos", "normal", "uv", "weights")}; p = b["pos"]
+        total += len(f)
         w = b["weights"]; order = np.argsort(-w, 1)[:, :4]; share = np.take_along_axis(w, order, 1)
         if share.shape[1] < 4: pad = 4 - share.shape[1]; share = np.pad(share, ((0, 0), (0, pad))); order = np.pad(order, ((0, 0), (0, pad)))
         share /= share.sum(1, keepdims=True); share = np.round(share * 255).astype(int); share[:, 0] += 255 - share.sum(1)
