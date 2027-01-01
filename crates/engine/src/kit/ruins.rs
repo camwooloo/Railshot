@@ -78,7 +78,7 @@ fn cracks(p: Vec2, n: i32, wide: f32, seed: i32) -> f32 {
     }
     // How far it is to the line half way between the two nearest middles.
     let far = (second.0 * second.0 - first.0 * first.0) * 0.5 / first.1.distance(second.1).max(1e-3) / n as f32;
-    let open = smooth(0.58, 0.74, tiled(p, 5, 6, seed + 3));
+    let open = smooth(0.63, 0.80, tiled(p, 5, 6, seed + 3));
     smooth(wide * open, wide * open * 0.25, far) * open.min(1.0).ceil()
 }
 
@@ -320,6 +320,17 @@ fn doorway(m: &mut Maker) {
     courses(m, 2.3, &top, &hole);
     stone_paint(m);
     hewn(m, vec3(0.0, -0.02, 0.0), vec3(1.75, 0.16, 1.40), 0.03, 5);
+    // The sides of the opening: stones as deep as the wall.
+    for side in [-1.0, 1.0f32] {
+        let mut y = 0.04;
+        while y < if kind == 2 { 1.90 } else { HIGH - 0.06 } {
+            let h = m.r(0.26, 0.38);
+            stone_paint(m);
+            let out = m.r(-0.02, 0.03);
+            hewn(m, vec3(side * (DOOR + 0.19 + out), y + h * 0.5, 0.0), vec3(0.38, h - 0.014, 1.04), 0.035, 4);
+            y += h;
+        }
+    }
     match kind {
         2 => {
             for i in 0..9 {
