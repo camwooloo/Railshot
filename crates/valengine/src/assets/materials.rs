@@ -45,45 +45,49 @@ pub const USUAL_X: [f32; 20] = [
     1.0, 0.0,
 ];
 
+pub fn read_texture(l: &mut FileReader) -> Result<Texture> {
+    let (format, srgb, w, h) = (l.int()?, l.flag()?, l.int()?, l.int()?);
+    if w <= 0 || h <= 0 {
+        return Err("invalid texture".into());
+    }
+    let mut t = Texture {
+        format,
+        srgb,
+        w: w as u32,
+        h: h as u32,
+        mips: Vec::new(),
+    };
+    let point = match format {
+        61 => 1,
+        87 => 4,
+        10 => 8,
+        110 => 48,
+        _ => 0,
+    };
+    for k in 0..l.count(4)? {
+        let data = l.list::<u8>()?;
+        if k > 31 {
+            return Err("invalid texture".into());
+        }
+        let (w, h) = t.size(k);
+        let (w, h) = (w as usize, h as usize);
+        let least = if point != 0 {
+            w * h * point
+        } else {
+            w.div_ceil(4) * h.div_ceil(4) * if matches!(format, 1 | 4) { 8 } else { 16 }
+        };
+        if data.len() < least {
+            return Err("invalid texture".into());
+        }
+        t.mips.push(data);
+    }
+    Ok(t)
+}
+
 pub fn read_materials(l: &mut FileReader) -> Result<(Vec<Texture>, Vec<Material>)> {
     let mut textures = Vec::new();
     for _ in 0..l.count(20)? {
-        let (format, srgb, w, h) = (l.int()?, l.flag()?, l.int()?, l.int()?);
-        if w <= 0 || h <= 0 {
-            return Err("invalid texture".into());
-        }
-        let mut t = Texture {
-            format,
-            srgb,
-            w: w as u32,
-            h: h as u32,
-            mips: Vec::new(),
-        };
-        let point = match format {
-            61 => 1,
-            87 => 4,
-            10 => 8,
-            110 => 48,
-            _ => 0,
-        };
-        for k in 0..l.count(4)? {
-            let data = l.list::<u8>()?;
-            if k > 31 {
-                return Err("invalid texture".into());
-            }
-            let (w, h) = t.size(k);
-            let (w, h) = (w as usize, h as usize);
-            let least = if point != 0 {
-                w * h * point
-            } else {
-                w.div_ceil(4) * h.div_ceil(4) * if matches!(format, 1 | 4) { 8 } else { 16 }
-            };
-            if data.len() < least {
-                return Err("invalid texture".into());
-            }
-            t.mips.push(data);
-        }
-        textures.push(t);
+        textures.push(read_texture(l)?);
     }
     let mut materials = Vec::new();
     for _ in 0..l.count(80)? {

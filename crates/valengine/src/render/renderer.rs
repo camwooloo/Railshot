@@ -732,6 +732,25 @@ impl Renderer {
         self.images.shown.as_ref().map_or(window, |s| &s.view)
     }
 
+    /// Draws the interface over what `close` left.
+    pub fn interface(&mut self, window: &TextureView) -> RenderPass<'static> {
+        let to = self.shown(window).clone();
+        let pass = self.encoder().begin_render_pass(&RenderPassDescriptor {
+            label: Some("interface"),
+            color_attachments: &[Some(RenderPassColorAttachment {
+                view: &to,
+                depth_slice: None,
+                resolve_target: None,
+                ops: Operations {
+                    load: LoadOp::Load,
+                    store: StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        pass.forget_lifetime()
+    }
+
     /// The tone curve and copy to the window; after this, only the interface.
     pub fn close(&mut self, window: &TextureView, exposure: f32, finish: Finish, glow: f32) {
         self.pass();
