@@ -184,13 +184,6 @@ pub fn running() -> Vec<Entry> {
     all
 }
 
-/// Ask an engine without a control link to end.
-pub fn ask_to_stop(e: &Entry) {
-    if let Some(h) = home() {
-        let _ = std::fs::write(h.join("running").join(format!("{}.stop", e.pid)), "");
-    }
-}
-
 #[derive(Clone, Copy, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -203,6 +196,7 @@ impl Settings {
         let text = home().and_then(|h| std::fs::read_to_string(h.join("settings.json")).ok());
         text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
     }
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn save(&self) -> Result<(), String> {
         write(&home().ok_or("this PC has no folder for its user")?.join("settings.json"), self)
     }

@@ -3,6 +3,7 @@
 
 # Made on each computer
 /reports
+/exports
 *-unsaved.json
 /.claude/settings.local.json
 

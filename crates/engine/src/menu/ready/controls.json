@@ -1,0 +1,19 @@
+{
+  "about": "The keys and buttons of every action, and a way to change them",
+  "menu": true,
+  "pauses": true,
+  "behind": "back/60",
+  "enter": "rise",
+  "seconds": 0.25,
+  "examples": {"actions": [{"name": "move_forward", "label": "Walk forward"}, {"name": "move_back", "label": "Walk back"}, {"name": "move_left", "label": "Walk left"}, {"name": "move_right", "label": "Walk right"}, {"name": "jump", "label": "Jump"}, {"name": "run", "label": "Run"}, {"name": "use", "label": "Use"}]},
+  "elements": [
+    {"id": "panel", "kind": "box", "at": "center", "w": 900, "h": 900, "style": "main"},
+    {"id": "head", "kind": "text", "in": "panel", "text": "Controls", "x": 56, "y": 40, "size": 52, "font": "title"},
+    {"id": "hint", "kind": "text", "in": "panel", "at": "top_right", "x": 56, "y": 66, "text": "Choose one, then press the new key", "size": 24, "color": "muted"},
+    {"id": "list", "kind": "box", "in": "panel", "x": 36, "y": 130, "w": 828, "h": 640, "flow": "column", "gap": 4, "pad": 12, "scroll": true, "each": "actions"},
+    {"id": "key", "kind": "key", "in": "list", "text": "{label}", "action": "{name}", "do": ["bind {name}"], "h": 60},
+    {"id": "foot", "kind": "box", "in": "panel", "at": "bottom", "y": 36, "w": 800, "h": 68, "flow": "row", "gap": 14, "align": "right"},
+    {"id": "reset", "kind": "button", "in": "foot", "text": "As at first", "h": 68, "do": ["reset keys"], "w": 260},
+    {"id": "back", "kind": "button", "in": "foot", "text": "Done", "h": 68, "do": ["back"], "style": "main", "w": 260}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "about": "Water that shoots up and falls back in drops.",
+  "endless": true,
+  "seconds": 2,
+  "layers": [
+    {"name": "Jet", "look": "soft", "facing": "flight", "rate": 170, "life": 1.5, "life_mix": 0.15, "speed": 6.2, "speed_mix": 0.12, "spread": 7, "drag": 0.1, "weight": 1, "floor": "vanish", "size": 0.1, "size_mix": 0.6, "grow": [[0, 0.5], [1, 1]], "stretch": 0.05, "turned": false, "colors": [{"at": 0, "color": "#d8f0ff"}], "fade": [[0, 0.4], [0.7, 0.24], [1, 0]], "shine": 0.35, "lit": 0.8, "glow": 1.3, "soft": 0},
+    {"name": "Drops", "look": "drop", "facing": "flight", "rate": 70, "life": 1.6, "life_mix": 0.2, "speed": 6, "speed_mix": 0.25, "spread": 11, "drag": 0.1, "weight": 1, "floor": "vanish", "size": 0.045, "size_mix": 0.5, "stretch": 0.02, "turned": false, "colors": [{"at": 0, "color": "#eaf8ff"}], "fade": [[0, 1], [1, 1]], "shine": 0.3, "lit": 0.8, "glow": 1.5, "soft": 0},
+    {"name": "Spray", "look": "smoke", "rate": 14, "life": 1, "from": "disc", "wide": 1.9, "tall": 0.1, "raise": 0.1, "speed": 0.5, "spread": 40, "size": 1.1, "grow": [[0, 0.35], [0.4, 0.8], [1, 1]], "dissolve": 0.3, "colors": [{"at": 0, "color": "#f0faff"}], "fade": [[0, 0], [0.3, 0.1], [1, 0]], "shine": 0.1, "lit": 0.9}
+  ]
+}

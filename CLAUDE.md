@@ -8,9 +8,11 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 
 ```powershell
 .\target\release\railshot.exe          # play (F1 editor, F11 full screen, Esc frees the mouse)
+.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, looks, blocks, effects, menus, cutscenes, music or controls starts there
 .\target\release\railshot.exe --edit   # start in the editor
 .\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
+.\target\release\railshot.exe --as-player # the project as its players will see it
 cargo test                             # quick, needs no window
 cargo build --release -p railshot      # the build to measure and play
 cargo build --profile fast             # quicker build while working
@@ -21,6 +23,22 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
   only the engine with `-p railshot`.
 - If `cargo` is missing or a build can't find a library file, a CI runner on the same computer may have cleared
   the shared `~/.cargo` folder with `rust-cache`. Give the runner a `CARGO_HOME` of its own.
+
+## Games as their own programs
+
+"Export" on every page, `export_game`, or `railshot --export` make `exports/NAME/NAME.exe`: a copy of this engine with the game's icon, name and files.
+`--as-player` shows the project the way players will see it. `game_settings` and `open_game` are for AI tools, and `open_game` only when the person asks to play or see it.
+
+- Every folder that games read from has to stand in `FOLDERS` in `ship.rs`, or its files are missing in exported games.
+- Only files whose names stand in the start scene, or in what it leads to, go along. Refer to files by their names.
+- Players have no editor, no tray, no link for AI tools and nothing of the project to write to. Check `face` in `app.rs` when adding something that only makers need.
+
+## Releases
+
+Raise `version` in `Cargo.toml` (and in `Cargo.lock`, by building), write `installer/notes/vX.Y.Z.md`, and merge to `main`. When a version there has no
+release yet, `.github/workflows/release.yml` builds the installer, tries installing, connecting, updating and removing it, and only then publishes it. Installed copies read `update.json` of the
+latest release, so never publish a release by hand without that file. The first program an update runs is the old one: keep the names in `update.json` as they are.
+To see the home page without opening it: `railshot-start --picture home:start --out a.png [--dark]`, also `home:watch`, `setup:install`, `tray:tests=3` and others in `main.rs`.
 
 ## Where things are
 
@@ -33,30 +51,52 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
 | `look.rs` | Every setting of the look with its description, and the built-in graphics styles |
 | `surround.rs` | Bounced light and reflections |
 | `play.rs`, `player.rs`, `world.rs` | Physics at 120 steps a second, the kinds of players, the running game |
-| `script.rs` | Luau scripts. `GUIDE` in it is what AI tools read |
+| `nav.rs` | Finding a way around walls, walking, sight and cover, for scripts. Costs nothing in scenes where nobody uses it |
+| `foes.rs`, `ready/enemy.luau`, `ready/hero.luau` | Enemies: the change `enemy`, the look of each kind, what they do in the game, and how the player fights back |
+| `ship.rs`, `ship/` | Games as their own programs: `game.json`, which files go along, the icon and name in the exe (`program.rs`), and what players see around the game (`face.rs`). The window for it is `editor/export.rs` |
+| `script.rs` | Luau scripts. `GUIDE` in it is what AI tools read. `script/keep.rs` is what they save |
+| `controls.rs`, `pad.rs` | Actions by name with their keys and gamepad buttons, and reading gamepads on a thread of its own (Windows only, other systems get a stand-in) |
+| `save.rs` | Saved games, a player's settings and own buttons, and the folder they are in |
 | `ready.rs`, `ready/` | Ready-made scripts. A project script of the same name replaces one |
 | `kit.rs`, `kit/` | Building blocks and the walking figure, made in code. Never add weapons to them |
+| `menu/` | Menus and displays: `mod.rs` the format, `theme.rs`, `layout.rs`, `paint.rs`, `run.rs` in a running game, `photo.rs` pictures without a graphics card, `desk.rs` the open one, `guide.rs` and `tools.rs` for AI tools, `ready/` the ready-made ones. `app/menus.rs` joins them with keys, gamepad and settings |
 | `starters.rs` | The starter games. A test plays each of them to the end |
 | `sound.rs`, `audio.rs` | How the built-in sounds are made, and playing them |
 | `studio/` | Music and sound effects: `piece.rs` the format, `voice.rs` and `drums.rs` instruments, `effects.rs`, `mix.rs`, `measure.rs`, `presets.rs`, `maker.rs` for games, `live.rs` for listening, `panel.rs` and `board.rs` the editor, `guide.rs` and `tools.rs` for AI tools |
-| `editor.rs` | The editor |
+| `vfx.rs`, `vfx/`, `shaders/vfx.wgsl` | Visual effects: the format, `show.rs` playing them, `draw.rs` the renderer's part, `ready/` the ready ones, `pictures.rs` the pictures in particles, `mini.rs` small moving pictures of effects, `tools.rs` for AI tools |
+| `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `land.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `effects.rs`, `menus.rs`, `cutscenes.rs`, each around one picture of the renderer, and `controls.rs` for buttons and saved games. `widgets.rs` is every control, `curves.rs` curves and colour bars, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
 | `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
+| `limbs.rs` | Finds the limbs of any skeleton, and sets feet on stairs and slopes |
+| `limp.rs` | Bodies that fall by physics, come to rest and get up |
+| `cutscene.rs` | Cutscenes: the format, playing them in a game and looking at any moment of one. `GUIDE` in it is what AI tools read |
 | `figures.rs`, `shaders/pose.wgsl` | Bends characters on the graphics card, only when their pose changes and only when they are seen |
 | `character.rs`, `character/` | Draws characters from the settings in `characters/`: face, eyes and hair in code, clothes and armour from the wardrobe |
 | `drawing.rs`, `drawn.rs`, `shaders/drawn.wgsl` | Drawn models: flat pictures in layers with bones, strands of hair, wind and light |
 | `meadow.rs`, `shaders/meadow.wgsl` | Grass that grows by itself on ground of the material grass, made on the graphics card around the camera |
+| `land.rs`, `land/shapes.rs` | The land of open worlds: heights and kinds of ground in tiles, brushes, roads, whole landscapes, and its file `scenes/NAME.land` |
+| `ground.rs`, `shaders/ground.wgsl` | Draws the land in squares, finer the nearer they are, and a few new ones each frame. Its shader is `scene.wgsl` with another surface, put in between the two `@surface` marks |
 | `kit/land.rs` | Mountains, cliffs and boulders, worn by simulated rain and painted from their own shape |
 | `levels.rs` | Simpler versions of detailed shapes for when they are far away, and very large shapes cut into pieces |
 | `hidden.rs`, `solid.rs` | Skip what stands completely behind walls, and find where shapes are solid |
 | `app.rs` | Window, input, benchmark, answers to AI tools |
-| `tray.rs` | The one system tray icon for all engines without a window, and its window. A small program of its own, started by the first engine |
+| `tray.rs` | The one system tray icon for all engines without a window. A small program of its own, started by the first engine. Its window is drawn by `crates/front/src/tray.rs` |
 | `runs.rs`, `pc.rs` | How several engines share the PC: the list of all, turns to draw and to measure, and giving way when the person needs it |
 | `remote.rs` | The local control link that the MCP server uses |
 | `crates/mcp` | The MCP server |
+| `crates/front` | The program's own style (`look.rs`: colours, type, icons, buttons), its home page (`home.rs`), connecting Claude (`claude.rs`), watching AI tools (`watch.rs`), updates (`update.rs`), the tray's window (`tray.rs`) and the installer's (`setup.rs`). It also builds on Linux |
+| `crates/start` | What the shortcuts open: puts in a waiting update, then starts `railshot.exe --program`. Also the window of the installer |
+| `installer/` | The NSIS script behind that window, `build.ps1`, and `test.ps1`, which tries it all on GitHub's Windows |
 | `scenes/`, `scripts/`, `models/`, `materials/`, `sounds/`, `reports/` | Levels, game scripts, imported models, materials and sounds, benchmark reports |
+
+## The program's pages
+
+- There is one window. A new tool becomes part of a page, drawn with `widgets.rs` and the colours of `look.rs`, light and dark. Never open a second window for it.
+- egui locks its data while a closure of `ui.input`, `ui.data` or `ui.data_mut` runs. Asking `ui` or a response anything inside one stops the whole program, so ask before.
+  The test `every_button_can_be_pressed_and_pulled` finds this. Run it after every change to a page.
+- After a new building block, run `railshot --block-pictures --size 640x640` and commit `crates/engine/art/blocks.*`. A test says when a picture is missing.
 
 ## Working in the engine over MCP
 
@@ -75,6 +115,35 @@ it from the system tray icon, one for all engines. Never start it from the comma
 Speed is measured by one engine at a time on the whole PC, also with `--background --bench`, so it may wait for its turn.
 Without a window the graphics card is only started for pictures: use `let_card_go` and `need_card`, and never expect `renderer` to be there.
 
+## Open worlds
+
+- `change_scene` with the op `land` makes and changes the land: `do` is `make` (with a `shape`), a brush, `road`, `grid`, `settings` or `remove`. The Land page does the same by hand.
+- On land, leave out the height: places as `[x, z]` stand on it in `place`, `row`, `scatter`, `enemy` with its `patrol`, and the spawn. `scatter` takes `on` and `steepest` too. `get_scene` shows its heights.
+- The starter game `wild-valley` shows all of it, made with the same ops. Level the places for buildings first, then roads, then buildings, then woods.
+- `load_distance` of a scene lets everything further away sleep: not drawn, not solid, its script waits. Use it for every world with more than a few hundred objects.
+  Models and pictures are still loaded at the start, and ray tracing doesn't know the land yet.
+- Scenes without land run the same shaders as before. Keep it that way: nothing for the land belongs in `fs` of `scene.wgsl`.
+- On computers without a graphics card, take screenshots with `"quick": true` over the control link, or bounced light takes minutes.
+
+## Enemies
+
+The op `enemy` in `change_scene` puts somebody who fights on a spot, or makes a character one (`id`). It also adds the scripts `rules` and `hero`.
+Kinds: fighter, brute, scout, caster. Settings such as `skill`, `patrol`, `roams`, `sees` and `team` are explained at the top of `ready/enemy.luau`.
+Check a level with `find_way`, play, and ask `list_enemies` what they do. The starter game `raider-keep` shows all of it.
+In the editor they are on the shelf under Enemies, and every character has a part Fights in its settings. Their looks are in `foes/*.json`.
+Places to walk are looked at only where somebody walks, and a search goes on over several steps, so never ask for ways in a loop: `walk_to` does it.
+To see what a crowd costs: `cargo test --release -p railshot crowd -- --ignored --nocapture`.
+
+## Saved games, keys and gamepads
+
+- Ask for actions, never for keys: `input.pressed("use")`, and `input.label("use")` for what to press. The game's list is `controls.json` in the
+  project, made on the Controls page or with `set_controls`. Without the file the usual ones in `USUAL` count.
+- What a player changes goes into `settings.json` in their own folder and never into the project. `save::Place` is the only way to find that folder:
+  `.railshot/player` while trying a game out, `.railshot/players/NAME` for engines without a window, `%APPDATA%` for a game of its own.
+- A saved game holds what differs from the scene file, `o.data`, `player.data`, `save.data`, and what a script's `saving()` gives back.
+  A new kind of state in the running game has to be added to `Snapshot` in `save.rs`, and to `snapshot` and `restore` in `play.rs`.
+- Nothing is looked up per frame while no button changes, and games are written on another thread. Keep both that way.
+
 ## Characters
 
 `make_character` makes an anime character from a few settings, kept in `characters/<name>.json`, and `character/<name>` is its model.
@@ -88,6 +157,13 @@ All characters of one height have the same box, so changing hair or clothes neve
 same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, jump and fall play by themselves.
 Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.
 Characters look towards +Z in their files. Changing faces (morph targets) are not supported yet.
+
+## Feet, falling bodies and cutscenes
+
+- `{"op": "scene", "feet": true}` sets characters' feet on stairs and slopes. New scenes have it, older scene files don't until someone turns it on.
+- `o:fall(push)` and `o:get_up()` in scripts, or the ready-made script `topple`. Only for 3D characters with arms and legs; drawn figures have none.
+- Read `cutscene_guide`, make one with the `cutscene` change, and check it with `look_at_cutscene`. Cutscenes are part of the scene file.
+  The scene `uninvited` shows all three. Pictures of a cutscene and the Cutscenes page run no scripts, so a body that a script lets fall only falls in the game.
 
 ## The 2D look of a character
 
@@ -135,6 +211,28 @@ ground, and paths and floors that lie on it stay free. Don't scatter thousands o
 `halo` spreads soft light from pale things, `sharpness` makes detail crisper, and `figure_light` keeps figures readable in dark and bright places.
 Shading for figures belongs in `fs_toon` in `scene.wgsl`. Code in `fs` costs every scene speed, even when it is skipped.
 All characters and art here are original. Never copy those of existing games or series.
+
+## Visual effects
+
+Read `effect_guide`, then use `write_effect`, `change_effect` and `preview_effect`, which shows several moments in one picture. Look at every
+effect you make, also by day. An effect is `effects/NAME.json` with up to 12 layers, and a project file of the same name replaces a ready one.
+Objects wear one with `effect`, scripts play them with `effect("NAME", where)`, and people design them on the page Effects.
+Where a particle is follows from its number and the time alone (`Layer::way` in `vfx.rs` and `way` in `vfx.wgsl`), so nothing is moved or sent
+per particle. Keep those two the same. Every setting stands once, in the tables of `vfx.rs`: the file, the checks, the page and `effect_guide` come from there.
+The renderer makes its part for effects when the first one is seen, so games without them pay nothing. Keep it that way.
+Light adds up: where many bright particles lie over each other, use `glow` 2 to 3, and high values only for sparks and lightning.
+
+## Menus and on-screen displays
+
+Title screens, pause and settings menus, health bars, inventories and shops are screens: `menus/NAME.json`, a list of parts in a field that is 1080 units high.
+Read `menu_guide`, start from the closest one in `list_menus`, and use `change_menu` or `write_menu`, which answer with a picture. `press_menu` uses them in a running game.
+In an exported game Escape opens the same pause menu, and so does going to another window.
+`values` in a screen are there when a game starts, `examples` only in pictures and the designer.
+The scene's `menus` setting says what is there from the start, what Escape opens, and the theme. Scripts use `menu.show`, `menu.set` and `on("press")`.
+Every screen works with mouse, keys and gamepad by itself. Colours are roles of a theme, so that a screen fits every graphics style.
+One code draws them in games, in the designer and in pictures. A display is only painted again when a value on it changes: keep it so, and never set values that nothing shows.
+To see the ready-made ones after a change: `MENU_PICTURES=folder cargo test -p railshot ready_screens`, and the designer with `DESIGNER=folder cargo test -p railshot the_designer`.
+Fonts in `menu/fonts` are under the SIL Open Font License, each with its text beside it. Icons are our own. Never add weapons to them.
 
 ## Music and sound effects
 

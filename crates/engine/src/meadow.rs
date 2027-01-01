@@ -6,7 +6,7 @@
 use crate::look::Environment;
 use crate::render::{DEPTH, HDR, ORDER, PipelineInfo, VERTICES, buffer_entry, pipeline};
 use bytemuck::{Pod, Zeroable};
-use glam::{Mat4, Vec3, Vec4};
+use glam::{Mat4, Vec2, Vec3, Vec4};
 
 /// Half the width of the map in metres, and its dots.
 const HALF: f32 = 60.0;
@@ -147,7 +147,7 @@ impl Meadow {
     }
 
     /// Before the scene is drawn. `sees` tells whether a ball is in the picture, `pixel` how wide one is a metre away.
-    pub fn prepare(&mut self, queue: &wgpu::Queue, look: &Environment, most: u32, eye: Vec3, pixel: f32, pushers: &[Vec4], sees: impl Fn(Vec4) -> bool) {
+    pub fn prepare(&mut self, queue: &wgpu::Queue, look: &Environment, most: u32, eye: Vec3, pixel: f32, pushers: &[Vec4], sees: impl Fn(Vec4) -> bool, land: impl Fn(Vec2) -> Option<f32>) {
         let Some(at) = self.at else { return };
         self.most = ((most as f32 * look.grass.clamp(0.0, 1.0)) as u32).max(1);
         let far = HALF - ROAM - PATCH;
@@ -169,10 +169,14 @@ impl Meadow {
             for x in -n..=n {
                 let low = Vec3::new((home.x + x as f32) * PATCH, 0.0, (home.z + z as f32) * PATCH);
                 let middle = low + Vec3::new(PATCH * 0.5, 0.0, PATCH * 0.5);
-                // How far away it is on the ground. The height of the ground is not known here, so the test is a tall one.
+                // How far away it is on the ground. The height of the ground is only known where there is land, so elsewhere the test is a tall one.
                 let near = ((middle.x - eye.x).hypot(middle.z - eye.z) - PATCH * 0.71).max(0.0);
                 let tall = 3.0 + near * 0.5;
-                if near < far && [-tall, 0.0, tall].iter().any(|y| sees(Vec4::new(middle.x, eye.y - 1.0 + y, middle.z, PATCH * 0.75 + tall * 0.5))) {
+                let seen = || match land(Vec2::new(middle.x, middle.z)) {
+                    Some(y) => sees(Vec4::new(middle.x, y, middle.z, PATCH * 1.3)),
+                    None => [-tall, 0.0, tall].iter().any(|y| sees(Vec4::new(middle.x, eye.y - 1.0 + y, middle.z, PATCH * 0.75 + tall * 0.5))),
+                };
+                if near < far && seen() {
                     list.push((near, [low.x, low.z, 0.0, 0.0]));
                 }
             }

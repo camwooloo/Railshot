@@ -1,0 +1,12 @@
+{
+  "about": "Keeps away, hides, and throws violet light",
+  "height": 1.8,
+  "build": 0.35,
+  "stance": "proud",
+  "skin": "#e6d8e2",
+  "face": { "width": 0.35, "chin": 0.75, "mood": 0.85 },
+  "eyes": { "color": "#b06aff", "open": 0.35, "tilt": 0.65, "lashes": 0.7 },
+  "hair": { "style": "long", "color": "#d8d2e6", "tips": "#9a72d8", "length": 0.7, "pin": false },
+  "outfit": { "top": "wrap", "cut": "robe", "main": "#2a2140", "second": "#57437c", "accent": "#c9a86a", "lining": "#7a4ad0", "scarf": false, "cape": true, "crown": "crown", "torn": 0.5 },
+  "armour": { "amount": "light", "style": "thorn", "metal": "#3c3550", "accent": "#c9a86a" }
+}

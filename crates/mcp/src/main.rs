@@ -3,6 +3,9 @@
 //! It is a small program that the AI tool starts itself. It speaks MCP on standard input and
 //! output, and passes everything on to a running engine through the engine's control link.
 
+// The description of `change_scene` is one large json.
+#![recursion_limit = "256"]
+
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, JsonObject, ListToolsResult,
     PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
@@ -25,13 +28,21 @@ Or keep several engines open: give each a name with start_engine's test, then sa
 Tests of one project share its files, so scenes stay apart until save_scene, but scripts and models do not: give a script another name to try another version of it.
 The quickest way to a good game: start_game with the starter that is closest to the person's idea and a graphics style, then change it.
 Build places from list_building_blocks with the ops place, row and scatter, not from plain boxes: they are detailed and stand on the ground by themselves.
+Hills, mountains, roads and whole open worlds are land: shape it with the op land, then place things on it with [x, z] instead of [x, y, z].
 Sound, movement and an animated player work without doing anything. Ready-made scripts (coins, keys, doors, springs, creatures, goals) are in script_guide.
+For enemies use the op enemy: they find their way around walls, see, hear, chase, take cover and fight without a script of your own. Check them with list_enemies and find_way.
 Units are metres and degrees. Y is up. A yaw of 0 looks towards -Z, and 90 looks towards -X.
 A position is the centre of an object. Use stand_on to put its underside at a height instead.
 Make related changes in one change_scene call: it is one undo step, and nothing changes if any part fails.
 What a game does is written in scripts: read script_guide before writing one, then play, walk and read_log to test it.
+Cutscenes are made with the op cutscene of change_scene: read cutscene_guide, and look with look_at_cutscene.
+Scripts ask for actions such as jump or use, never for keys, so that gamepads and changed keys work: add yours with set_controls, for keys and gamepad both.
+save_game and load_game keep a running game and go on with it, which also brings you back to the same moment while testing. Let players save too: see SAVING in script_guide.
 Music and sound effects are made with the engine's own studio: read sound_guide, then write_sound. Every game needs them, and list_sounds has some that are ready.
+Fire, smoke, magic, weather, hits and explosions are visual effects: list_effects has many that are ready, and effect_guide tells how to design your own with write_effect. Look at each with preview_effect. Objects wear them with the field effect, and scripts start them with effect().
+Title screens, pause menus, health bars, inventories and shops are made with write_menu: read menu_guide first. list_menus has ready ones that fit every style.
 How a scene looks is a graphics style: turn the person's words into one with list_graphics_styles.
+To turn the project into a program of its own, set its name and icon with game_settings, then use export_game. When the person wants to play or see a game themselves, use open_game.
 Look at the result with take_screenshot. Changes stay in memory until save_scene.
 Engines run without a window and stay out of the person's way. One icon in the system tray shows them what all of them are doing.
 While the person needs the PC, tests go slower and fewer start. That is meant to be so.
@@ -49,6 +60,7 @@ stand_on: a height, in place of position y; glow: strength of glowing and of the
 element: which style guide element glows, such as fire, lightning, void or ice; \
 solid: blocks the player; dynamic: loose, can be pushed and falls; locked: can't be picked by clicking (for walls); \
 visible: false hides it, for invisible walls and zones; script: name of a script that runs for this object, or null, own or ready-made; data: settings for the script, such as {\"key\": \"gate\"}; \
+effect: a visual effect that plays at the object, from list_effects, or null; effect_size: 1 is its own size; effect_up: metres above the object's middle; effect_color: '#rrggbb' to recolour it, or null; \
 light: null or {kind: point or spot (shines along the object's own -Y), color, element (replaces color), \
 intensity (10 is a small lamp, 100 a strong spot), range, angle, shadows (one spot per scene), bounce (false for short flashes and lamps that fly around: cheaper)}.";
 
@@ -121,32 +133,60 @@ fn tools() -> Vec<Tool> {
                 "items": {
                     "type": "object",
                     "properties": {
-                        "op": { "type": "string", "enum": ["add", "place", "row", "scatter", "update", "delete", "environment", "scene"], "description": "place puts one building block or model on a spot, row makes a line of them such as a fence, scatter spreads many over an area such as a forest" },
-                        "block": { "type": "string", "description": "For place, row and scatter: a name from list_building_blocks, or an imported model" },
+                        "op": { "type": "string", "enum": ["add", "place", "row", "scatter", "enemy", "update", "delete", "environment", "scene", "cutscene", "land"], "description": "land makes and sculpts hills, mountains and roads, one thing for each op, chosen with do; cutscene makes, changes or deletes a cutscene, see cutscene_guide; place puts one building block or model on a spot, row makes a line of them such as a fence, scatter spreads many over an area such as a forest, enemy puts somebody who fights on a spot, or makes the character with the id one" },
+                        "block": { "type": "string", "description": "For place, row, scatter and enemy: a name from list_building_blocks, an imported model, or character/NAME. If left out, an enemy gets the look of its kind" },
                         "blocks": { "type": "array", "items": { "type": "string" }, "description": "For scatter: several to choose from. Name one twice to get more of it" },
                         "variant": { "type": "integer", "minimum": 1, "maximum": 999, "description": "Every number gives a different build or colour of the block. Row and scatter mix them if left out" },
                         "variants": { "type": "integer", "description": "For row and scatter: how many different ones to mix, 1 to 12" },
-                        "at": { "type": "array", "items": { "type": "number" }, "description": "For place: [x, y, z] of its foot, y is the ground" },
-                        "yaw": { "type": "number", "description": "For place and row: turned by this. At 0 the front looks towards +Z" },
+                        "at": { "type": "array", "items": { "type": "number" }, "description": "For place and enemy: [x, y, z] of its foot, y is the ground. On the land, [x, z] stands on it" },
+                        "yaw": { "type": "number", "description": "For place, row and enemy: turned by this. At 0 the front looks towards +Z" },
                         "scale": { "description": "For place and row a number, for scatter also [smallest, largest]" },
-                        "from": { "type": "array", "items": { "type": "number" }, "description": "For row and scatter: one end or corner, [x, y, z]" },
-                        "to": { "type": "array", "items": { "type": "number" }, "description": "For row and scatter: the other end or corner" },
+                        "from": { "type": "array", "items": { "type": "number" }, "description": "For row and scatter: one end or corner, [x, y, z], or [x, z] on the land. For land grid: a corner, [x, z]" },
+                        "to": { "type": "array", "items": { "type": "number" }, "description": "For row, scatter and land grid: the other end or corner" },
                         "gap": { "type": "number", "description": "For row: metres between the pieces, as for lamps along a street. Without it they touch" },
-                        "count": { "type": "integer", "description": "For scatter: how many" },
+                        "count": { "type": "integer", "description": "For scatter: how many. For enemy: several beside each other" },
+                        "kind": { "type": "string", "enum": ["fighter", "brute", "scout", "caster"], "description": "For enemy: fighter, brute (slow and strong), scout (quick, dodges), caster (throws light from far away and hides)" },
+                        "skill": { "type": "number", "minimum": 0, "maximum": 1, "description": "For enemy: 0 is easy, 1 hard, 0.5 if left out. Changes how fast it reacts, how well it aims and how many attack at the same time" },
+                        "patrol": { "type": "array", "items": { "type": "array", "items": { "type": "number" } }, "description": "For enemy: places [x, y, z], or [x, z] on the land, to walk along until it notices somebody" },
+                        "roams": { "type": "number", "description": "For enemy: metres to wander around its place, instead of a patrol" },
+                        "sees": { "type": "number", "description": "For enemy: how far, 18 m if left out. Also angle (140 degrees), hears (9 m), health, damage, speed, leash (how far it follows, 45 m), cover (false never hides), color (of its light), waits (seconds at each place of the patrol)" },
+                        "team": { "type": "string", "description": "For enemy: enemy, or player for a friend who follows and fights along. Other names fight everybody else" },
                         "apart": { "type": "number", "description": "For scatter: least metres between them" },
                         "clear": { "type": "array", "items": { "type": "object" }, "description": "For scatter: areas to keep free, each {from: [x, z], to: [x, z]}, for paths and houses" },
-                        "seed": { "type": "integer", "description": "For scatter: another number gives another arrangement" },
-                        "id": { "type": "integer", "description": "For update and delete" },
-                        "object": { "type": "object", "description": "For add and update: the fields to set. For place, row and scatter: fields on top, such as script, data or solid" },
+                        "seed": { "type": "integer", "description": "For scatter and land: another number gives another arrangement" },
+                        "steepest": { "type": "number", "description": "For scatter on land: no ground steeper than this, in degrees. 35 if left out" },
+                        "on": { "description": "For scatter on land: only where this layer lies, or one of these, such as grass" },
+                        "do": { "type": "string", "enum": ["make", "raise", "lower", "smooth", "flatten", "roughen", "erode", "paint", "road", "grid", "settings", "remove"], "description": "For land. make: new land of a shape, which replaces all there was. raise, lower, smooth, flatten (to height), roughen, erode (rain) and paint (a layer) are brushes: give at or along. road: level and paint a way along points. grid: set heights yourself. settings: layers and steep. remove: no land" },
+                        "shape": { "type": "string", "enum": ["flat", "plains", "hills", "mountains", "valley", "canyon", "dunes"], "description": "For land make. hills if left out. The middle stays calm enough to start in" },
+                        "size": { "type": "number", "description": "For land make: metres from side to side, 64 to 8192. 1024 is a walk of four minutes" },
+                        "step": { "type": "number", "description": "For land make: metres between two points of the ground, 0.25 to 8. 1 if left out" },
+                        "height": { "type": "number", "description": "For land make: metres from the lowest to the highest place. For flatten: the height to make level, or that of the place where the brush starts" },
+                        "width": { "type": "number", "description": "For land make: metres from one hill to the next. For road: how wide it is" },
+                        "erosion": { "type": "number", "description": "For land make: how much rain has worn it, 0 to 1" },
+                        "along": { "type": "array", "items": { "type": "array", "items": { "type": "number" } }, "description": "For land brushes and road: points [x, z] that it goes through" },
+                        "radius": { "type": "number", "description": "For land brushes: metres" },
+                        "soft": { "type": "number", "description": "For land brushes: 0 for a hard edge, 1 for a soft one" },
+                        "amount": { "type": "number", "description": "For land brushes: metres for raise, lower and roughen, otherwise 0 to 1" },
+                        "layer": { "description": "For land paint and road: grass, earth, rock, sand or snow, or its number from 0" },
+                        "layers": { "type": "array", "items": { "type": "object" }, "description": "For land settings: up to five, each {name, material, tint}. The third shows by itself on steep ground" },
+                        "steep": { "type": "number", "description": "For land settings: from how many degrees bare rock shows. 90 for never" },
+                        "heights": { "type": "array", "items": { "type": "array", "items": { "type": "number" } }, "description": "For land grid: rows of metres, from -Z to +Z, each from -X to +X. Smoothed in between" },
+                        "load_distance": { "type": "number", "description": "For scene: things further away than this many metres sleep until the player comes near: not drawn, not solid, no scripts. For open worlds, 200 to 500. 0 keeps everything awake" },
+                        "id": { "type": "integer", "description": "For update and delete, and for enemy to make one of somebody who is there" },
+                        "object": { "type": "object", "description": "For add and update: the fields to set. For place, row, scatter and enemy: fields on top, such as script, data or solid" },
                         "environment": { "type": "object", "description": "For environment: settings of the look to change, by the names that list_graphics_styles explains" },
                         "style": { "type": "string", "description": "For environment: start from this graphics style, which replaces all settings of the look. Settings in environment then go on top" },
-                        "name": { "type": "string", "description": "For scene: its title" },
-                        "spawn": point("For scene: where the player starts, at the feet"),
+                        "spawn": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 3, "description": "For scene: where the player starts, at the feet: [x, y, z], or [x, z] on the land" },
+                        "name": { "type": "string", "description": "For scene: its title. For cutscene: which one" },
+                        "cutscene": { "type": "object", "description": "For cutscene: what to set, as in cutscene_guide" },
+                        "delete": { "type": "boolean", "description": "For cutscene: remove it" },
+                        "feet": { "type": "boolean", "description": "For scene: feet of characters fit stairs and slopes" },
                         "spawn_yaw": { "type": "number", "description": "For scene" },
                         "player": { "type": "object", "description": "For scene: kind first_person, third_person, top_down, side_view (moves along X only) or none (a still camera at the start point, for games made with scripts), walk_speed, run_speed, jump_height, gravity, height, camera_distance, camera_tilt (top_down, 90 is straight down), fov, jumps (2 allows one more in the air), air_control (0 to 1), camera_motion (0 to 2, how much the view moves with steps and landings), outfit (1 to 8, clothes of the walking figure), body (id of an object that shows the player instead of the walking figure)" },
                         "sound": { "type": "object", "description": "For scene: volume (0 to 2), movement (steps and jumps, true or false), impacts (true or false), music (the name of a piece, or none), music_volume, ambience (auto, none, or an endless sound such as rain, birds, city, cave)" },
-                        "scripts": { "type": "array", "items": { "type": "string" }, "description": "For scene: names of the scripts that run for the whole scene. rules is ready-made: it counts finds, keeps hearts and checkpoints, and ends the game at a goal" },
-                        "clear": { "type": "boolean", "description": "For scene: remove all objects. To start a new level, save the old one first, then clear, build and save under a new name" },
+                        "menus": { "type": "object", "description": "For scene: show (a list of menus and displays that are there from the start, such as title and hud-action), pause (what Escape opens, or none) and theme (the look of them all). list_menus has the names" },
+                        "scripts": { "type": "array", "items": { "type": "string" }, "description": "For scene: names of the scripts that run for the whole scene. rules is ready-made: it counts finds, keeps hearts and checkpoints, and ends the game at a goal. hero lets the player hit back at enemies with the main action, and dodge with the second one. The op enemy adds both" },
+                        "clear": { "type": "boolean", "description": "For scene: remove all objects and the land. To start a new level, save the old one first, then clear, build and save under a new name" },
                     },
                     "required": ["op"],
                 }
@@ -157,7 +197,7 @@ fn tools() -> Vec<Tool> {
         tool("list_starter_games", "Small complete games to start from, each with a detailed place, a player, sounds, rules and a goal.".into(), json!({}), &[], true),
         tool("start_game", "Make a new scene from a starter game in one step, in any graphics style. It is not saved until save_scene, and the scene that was open stays as it was saved. Refused while there are unsaved changes.".into(),
             json!({
-                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "blank"] },
+                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "blank"] },
                 "style": text("A name from list_graphics_styles. The starter's own if left out"),
                 "name": text("Name of the scene file: letters, digits, _ and -"), "title": text("Title of the game"),
                 "discard_changes": flag("Go on even so. Only when the person agrees"),
@@ -169,7 +209,44 @@ fn tools() -> Vec<Tool> {
         tool("save_scene", "Save the open scene.".into(), json!({ "name": text("Save under this name: letters, digits, _ and -. The open file if left out") }), &[], false),
         tool("open_scene", "Open a saved scene. Refused while there are unsaved changes.".into(),
             json!({ "name": text("The name of the scene"), "discard_changes": flag("Open even so. Only when the person agrees") }), &["name"], false),
+        tool("game_settings", "Read or change how this project becomes a game of its own: its name, the name of the program, its icon and how it opens. Without anything to change it only reads. The answer shows the icon, which files go along and what is missing.".into(),
+            json!({
+                "name": text("The name that players read"), "program": text("The name of the program, without .exe. The name if left out"),
+                "maker": text("Who made it"), "version": text("Such as 1.0 or 1.2.3"),
+                "start": text("The scene that the game begins with"),
+                "icon": text("A picture file, by its whole path or from the project folder; or view: what take_screenshot shows right now, so set_camera on something striking first; or symbol: a simple icon from symbol and color"),
+                "symbol": { "type": "string", "enum": ["game", "spark", "star", "gem", "shield", "cube", "moon", "sun", "globe", "rock", "smile", "play"] },
+                "color": text("'#rrggbb', behind the symbol and around the icon while the game starts"),
+                "opens": { "type": "string", "enum": ["full_screen", "window"] },
+                "quality": { "type": "string", "enum": ["low", "medium", "high", "ultra"] },
+                "vsync": flag("Follow the screen instead of running free"), "show_fps": flag("The FPS counter in the corner"),
+                "form": { "type": "string", "enum": ["one_file", "folder"], "description": "one_file: a single program. folder: a program with its files beside it, best for Steam" },
+                "zip": flag("Also make a zip file, for sending it to friends"),
+                "everything": flag("Take every scene and file along, not only what the start scene leads to. For scripts that put names together by themselves"),
+            }), &[], false),
+        tool("export_game", "Make a program of the project that runs without Railshot, in the folder exports, as game_settings says. Save the scene first. Play through the game before with play, walk and read_log. The answer has the path of the program.".into(), json!({}), &[], false),
+        tool("open_game", "Put the game on the person's screen, so that they can play or edit it. Only when they ask for it: everything else works without showing anything.".into(),
+            json!({
+                "as": { "type": "string", "enum": ["game", "editor", "exported"], "description": "game (default): play it as its players will. editor: the scene in Railshot's editor. exported: start the program that export_game has made" },
+                "scene": text("Load this scene first, and begin with it. The start of the game if left out"),
+            }), &[], false),
         tool("play", "Start playing from the scene's start point.".into(), json!({}), &[], false),
+        tool("get_controls", "The game's actions with their keys and gamepad buttons, the names of all gamepad buttons, and whether a gamepad is connected.".into(), json!({}), &[], true),
+        tool("set_controls", "Add or change actions that the player can do, such as dodge or open_map, with their keys and gamepad buttons. Scripts ask for them by name: input.pressed(\"dodge\"). Players can change the buttons themselves. Kept in controls.json.".into(),
+            json!({
+                "actions": { "type": "array", "description": "Only the fields that are given change", "items": { "type": "object", "properties": {
+                    "name": text("Small letters, digits and _, such as open_map. Not the name of a key"), "label": text("What players read, such as Open map"),
+                    "keys": { "type": "array", "items": { "type": "string" }, "description": "Keys and mouse buttons, each does it: m, space, shift, mouse1, f5" },
+                    "pad": { "type": "array", "items": { "type": "string" }, "description": "Gamepad: pad_a, pad_b, pad_x, pad_y, pad_lb, pad_rb, pad_lt, pad_rt, pad_up, pad_down, pad_left, pad_right, pad_back, pad_start, pad_ls, pad_rs, or a stick's direction such as pad_rs_up" },
+                }, "required": ["name"], "additionalProperties": false } },
+                "remove": { "type": "array", "items": { "type": "string" }, "description": "Names of actions to take away" },
+                "stick_turn": number("Degrees a second that the right stick turns the view, 190 if never set"), "dead_zone": number("How far a stick moves before it counts, 0 to 0.9"),
+            }), &[], false),
+        tool("save_game", "Save the game that is playing, as save.write does in a script. To test that a game comes back right: play, walk, save_game, load_game, then look.".into(),
+            json!({ "slot": text("Name of the saved game: letters, digits, _ and -"), "label": text("What the player reads in a list") }), &["slot"], false),
+        tool("load_game", "Go on playing from a saved game. Starts playing if needed, and opens its scene.".into(), json!({ "slot": text("Name of the saved game") }), &["slot"], false),
+        tool("list_saves", "The saved games of this engine, the newest first. Yours are apart from the person's.".into(), json!({}), &[], true),
+        tool("delete_save", "Delete a saved game.".into(), json!({ "slot": text("Name of the saved game") }), &["slot"], false),
         tool("stop", "Stop playing and go back to the editor. Loose objects return to their places.".into(), json!({}), &[], false),
         tool("walk", "Walk the player for some seconds, then report where they are. Starts playing if needed. Good for testing whether a level can be walked through.".into(),
             json!({
@@ -177,7 +254,7 @@ fn tools() -> Vec<Tool> {
                 "seconds": number("0 to 30, 1 if left out. 0 only turns the player"),
                 "yaw": number("Turn to this direction first"), "pitch": number("Look up or down, -89 to 89"),
                 "run": flag("Run"), "jump": flag("Jump at the start"),
-                "keys": { "type": "array", "items": { "type": "string" }, "description": "Hold these keys meanwhile, for scripts that read them, such as e or mouse1" },
+                "keys": { "type": "array", "items": { "type": "string" }, "description": "Hold these actions, keys or gamepad buttons meanwhile, for scripts that read them, such as use, e or pad_x" },
             }), &[], false),
         tool("script_guide", "How to write scripts for this engine: everything they can do, with an example. Read it before the first script.".into(), json!({}), &[], true),
         tool("write_script", "Save a script as scripts/NAME.luau. It is checked first, and nothing is saved if it has a mistake in its grammar. If the game is playing, all scripts start again with it. An older script with the same name is replaced.".into(),
@@ -188,6 +265,31 @@ fn tools() -> Vec<Tool> {
             json!({ "lines": { "type": "integer", "description": "50 if left out" } }), &[], true),
         tool("run_code", "Run a line or more of script code in the game that is playing, and get back what it returns. For testing: return player.position, or find('Door').data.open. Only changes the running game, never the scene.".into(),
             json!({ "code": text("Luau code. Use return for the answer") }), &["code"], false),
+        tool("effect_guide", "How to design visual effects such as fire, smoke, magic, weather, hits and explosions: what an effect is made of, every setting of its layers, and what makes effects look good. Read it before the first effect of your own.".into(), json!({}), &[], true),
+        tool("list_effects", "All visual effects that a game can use: the ready ones and the project's own, with what each looks like and how heavy it is.".into(), json!({}), &[], true),
+        tool("read_effect", "An effect as it is written, with all its layers. The ready ones are good examples: campfire, explosion, portal and lightning-strike.".into(),
+            json!({ "name": text("Its name") }), &["name"], true),
+        tool("write_effect", "Design a visual effect and save it as effects/NAME.json, in place of an older one with that name. Look at it with preview_effect afterwards. Games use it by name: in an object's field effect, or with effect() in scripts.".into(),
+            json!({ "name": text("Letters, digits, _ and -"), "effect": { "type": "object", "description": "As in effect_guide" } }), &["name", "effect"], false),
+        tool("change_effect", "Change parts of an effect and save it. Also makes a changed copy of a ready one in the project, under the same name or with save_as under another.".into(),
+            json!({ "name": text("Its name"), "changes": { "type": "object", "description": "Only what is different, as in effect_guide. Layers are found by their names" }, "save_as": text("Keep the old one and save the result under this name"), "undo": flag("Take the last change of this effect back instead") }), &["name"], false),
+        tool("delete_effect", "Delete one of the project's own effects. A changed copy of a ready effect goes back to the original.".into(),
+            json!({ "name": text("Its name") }), &["name"], false),
+        tool("preview_effect", "See an effect: one picture with several moments of it side by side, on a stage without the scene around it. Give effect instead of name to try a design without saving it. Not while the game is playing.".into(),
+            json!({ "name": text("Its name"), "effect": { "type": "object", "description": "Or a whole effect, as in effect_guide" },
+                "times": { "type": "array", "items": { "type": "number" }, "maxItems": 12, "description": "The seconds to show. Fitting ones if left out" },
+                "background": { "type": "string", "enum": ["studio", "night", "day"], "description": "studio (default) is dark. Check in the light that the game will have" },
+                "closer": number("Above 1 is nearer, such as 2 for details") }), &[], true),
+        tool("list_enemies", "What everybody with the script enemy is doing in the game that is playing: state, health, place, and whether they see the player. For testing a fight: play, walk towards them, then ask again.".into(), json!({}), &[], true),
+        tool("find_way", "Whether somebody can walk from one place to another, how many metres it is, and where the way turns. Starts playing if needed. Good for checking that a level can be walked through and that enemies reach the player.".into(),
+            json!({
+                "from": { "description": "[x, y, z] on the ground, an object's id, or \"player\", which it is if left out" },
+                "to": { "description": "The same" },
+                "radius": number("Of whoever walks, 0.3 m if left out"), "height": number("1.8 m if left out"),
+            }), &["to"], false),
+        tool("cutscene_guide", "How to make a cutscene, a short film inside a scene: camera moves and cuts, characters that walk, act and speak, sounds and messages to scripts, all kept in the scene and made with the op cutscene of change_scene. Read it before the first one.".into(), json!({}), &[], true),
+        tool("look_at_cutscene", "Pictures of several moments of a cutscene in one, left to right and then down, with the words that are shown. Look after every change, because a wall may stand before the camera.".into(),
+            json!({ "name": text("Its name"), "times": { "type": "array", "items": { "type": "number" }, "maxItems": 12, "description": "Seconds from its start. Six moments spread over all of it if left out" } }), &["name"], true),
         tool("sound_guide", "How to make music and sound effects with the engine's own studio: how to write a piece, all instruments and effects, and what makes music and effects good. Read it before the first piece.".into(), json!({}), &[], true),
         tool("list_sounds", "All music and sounds that a game can play: the project's own pieces and files, pieces that are ready to use, and simple built-in sounds.".into(), json!({}), &[], true),
         tool("read_sound", "A piece of music or a sound effect as it is written: tempo, tracks, instruments, notes and effects. Good examples are ember-ruins and magic-blast.".into(),
@@ -203,6 +305,22 @@ fn tools() -> Vec<Tool> {
         tool("open_studio", "Open the studio in the editor with a piece, for the person who looks at the window next. They can play and change it there.".into(),
             json!({ "name": text("The piece. The one that is open if left out"), "track": text("Choose this track"),
                 "show": { "type": "string", "enum": ["instrument", "effects", "mixer", "piece"] }, "close": flag("Close the studio instead") }), &[], false),
+        tool("menu_guide", "How to make menus and on-screen displays: title screens, pause and settings menus, health bars, inventories, shops and dialogues, with nine themes that fit the graphics styles. Read it before the first one.".into(), json!({}), &[], true),
+        tool("list_menus", "All menus and displays that the game can show: the project's own and the ready-made ones, with the themes, pictures and fonts, and what the open scene shows.".into(), json!({}), &[], true),
+        tool("read_menu", "A menu or display as it is written. The ready-made ones are good examples: title, pause, hud-adventure, hud-action, inventory, shop, dialogue.".into(), json!({ "name": text("Its name") }), &["name"], true),
+        tool("write_menu", "Make a whole menu or display and save it as menus/NAME.json, in place of an older one with that name. Answers with a picture of it and what looks wrong. A running game shows it at once.".into(),
+            json!({ "name": text("Letters, digits, _ and -"), "screen": { "type": "object", "description": "As in menu_guide" }, "picture": flag("false for a quicker answer without a picture") }), &["name", "screen"], false),
+        tool("change_menu", "Change parts of a menu or display, save it, and see its picture. Also makes a changed copy of a ready-made one in the project, under the same name, which then takes its place.".into(),
+            json!({ "name": text("Its name"), "changes": { "type": "array", "items": { "type": "object" }, "description": "Done in order, all or none: {op: update, id, set: {field: value, or null for what the theme says}}, {op: add, element: {...}, before: id}, {op: delete, id}, {op: move, id, before: id} to change what is in front, and {op: screen, set: {theme, behind, values and other fields of the screen}}" },
+                "undo": flag("Take the last change of this menu back instead"), "picture": flag("false for a quicker answer without a picture") }), &["name"], false),
+        tool("picture_of_menu", "A picture of a menu or display with its example values, without playing. Quick, and needs no graphics card.".into(),
+            json!({ "name": text("Its name"), "theme": text("Try it in this theme"), "values": { "type": "object", "description": "Other values to show, such as {\"health\": 10}" },
+                "width": { "type": "integer", "description": "1280 if left out" }, "height": { "type": "integer", "description": "720 if left out. Try 2560 by 1080 for wide screens" } }), &["name"], true),
+        tool("press_menu", "Use the menus of the game that is playing, as a player does. Without anything it only tells which menus are open, what can be pressed there and all values.".into(),
+            json!({ "id": text("The element to press"), "value": { "description": "For a slider, switch, choice or text field: what to set it to" },
+                "key": { "type": "string", "enum": ["up", "down", "left", "right", "accept", "back", "next", "previous", "pause"], "description": "Or: a key or button of the gamepad. pause opens the pause menu" } }), &[], false),
+        tool("open_menu_designer", "Open the designer in the editor with a menu, for the person who looks at the window next. They can change it there.".into(),
+            json!({ "name": text("The menu. The one that is open if left out") }), &[], false),
         tool("set_camera", "Place the view. In play mode it places the player.".into(),
             json!({ "eye": point("Where to look from"), "target": point("What to look at"), "object": { "type": "integer", "description": "Or: the id of an object to show" } }), &[], false),
         tool("take_screenshot", "A picture of what the engine shows now.".into(),
@@ -246,10 +364,16 @@ fn tools() -> Vec<Tool> {
     ]
 }
 
-/// The project folder: the nearest one with a `scenes` folder.
+/// The project folder: the nearest one with a `scenes` folder, or the one that the start window of an installed engine keeps.
 fn find_root() -> Option<PathBuf> {
     let start = [std::env::var_os("RAILSHOT_ROOT").map(PathBuf::from), std::env::current_exe().ok(), std::env::current_dir().ok()];
-    start.into_iter().flatten().find_map(|p| p.ancestors().find(|a| a.join("scenes").is_dir()).map(Into::into))
+    start.into_iter().flatten().find_map(|p| p.ancestors().find(|a| a.join("scenes").is_dir()).map(Into::into)).or_else(chosen_project)
+}
+
+fn chosen_project() -> Option<PathBuf> {
+    let home = std::env::var_os("RAILSHOT_HOME").map(PathBuf::from).or_else(|| Some(std::env::home_dir()?.join(".railshot")))?;
+    let start: Value = serde_json::from_str(&std::fs::read_to_string(home.join("start.json")).ok()?).ok()?;
+    Some(PathBuf::from(start["project"].as_str()?)).filter(|p| p.is_dir())
 }
 
 /// The engine that is meant when no name is given, unless this program has started one.
@@ -508,6 +632,9 @@ fn call(name: &str, mut args: Value, by: &str) -> Result<Value, String> {
 /// What a tool is called in the engine.
 fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
     Some(match name {
+        "get_controls" | "set_controls" => "controls",
+        "list_saves" => "saves",
+        "save_game" | "load_game" | "delete_save" => name,
         "close_engine" => "close",
         "get_status" => "status",
         "get_scene" => "scene",
@@ -518,7 +645,9 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "undo" => "undo",
         "save_scene" => "save",
         "open_scene" => "open",
-        "play" | "stop" | "walk" | "sound_guide" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
+        "play" | "stop" | "walk" | "find_way" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "menu_guide" | "list_menus" | "read_menu" | "write_menu" | "change_menu" | "picture_of_menu" | "press_menu" | "open_menu_designer" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
+        "list_enemies" => "enemies",
+        "game_settings" | "export_game" | "open_game" => name,
         "list_scripts" => "scripts",
         "list_starter_games" => "starters",
         "start_game" => "start_game",

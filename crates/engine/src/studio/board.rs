@@ -4,12 +4,12 @@ use super::desk::Desk;
 use super::drums::DRUMS;
 use super::patch::Kind;
 use super::piece::{Clip, MOVES, Note, Pattern, Piece, Track, note_name, scale};
-use crate::editor::{ACCENT, GROUND, HOT, INK, LINE, MUTED, PANEL};
+use crate::editor::widgets::{self as w, Palette, icon, look};
 use egui::{Align2, Color32, FontId, Key, PointerButton, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use std::collections::BTreeSet;
 
-pub const HEAD: f32 = 236.0;
-const RULER: f32 = 20.0;
+pub const HEAD: f32 = 262.0;
+const RULER: f32 = 24.0;
 const WAVE: f32 = 30.0;
 const KEYS: f32 = 62.0;
 const LANE: f32 = 46.0;
@@ -33,6 +33,29 @@ const COLOURS: [Color32; 10] = [
 pub fn colour(track: usize) -> Color32 {
     COLOURS[track % COLOURS.len()]
 }
+
+/// The colours of the boards, in light and dark.
+#[derive(Clone, Copy)]
+pub struct Skin {
+    pub c: Palette,
+    ground: Color32,
+    /// Rows that stand out: notes that fit the key, and the track that is open.
+    row: Color32,
+    line: Color32,
+    /// Over what comes after the end.
+    after: Color32,
+}
+impl Skin {
+    pub fn new(c: Palette) -> Self {
+        let (ground, row, after) = if c.dark {
+            (Color32::from_rgb(0x14, 0x14, 0x16), Color32::from_white_alpha(10), Color32::from_black_alpha(110))
+        } else {
+            (Color32::from_rgb(0xee, 0xee, 0xf0), Color32::from_white_alpha(150), Color32::from_rgba_unmultiplied(0xb8, 0xb8, 0xc0, 90))
+        };
+        Self { c, ground, row, line: c.dots, after }
+    }
+}
+const HOT: Color32 = look::ORANGE;
 
 /// The part of a line of beats that can be seen.
 #[derive(Clone, Copy)]
@@ -100,6 +123,7 @@ pub struct Board {
     pub go: Option<f32>,
     /// Play the chosen clip again and again.
     pub again: bool,
+    pub skin: Skin,
 }
 
 const GRIDS: [(&str, f32); 7] = [("1 beat", 1.0), ("1/2", 0.5), ("1/3", 1.0 / 3.0), ("1/4", 0.25), ("1/6", 1.0 / 6.0), ("1/8", 0.125), ("free", 0.0)];
@@ -140,6 +164,7 @@ impl Board {
             hear: vec![],
             go: None,
             again: false,
+            skin: Skin::new(look::LIGHT),
         }
     }
 
@@ -177,22 +202,23 @@ impl Board {
     // Which pattern plays when
 
     pub fn arrange(&mut self, ui: &mut Ui, desk: &mut Desk, at: f32, levels: &[f32]) {
+        let k = self.skin;
         let whole = ui.max_rect();
         let piece = desk.piece.clone();
         let paint = ui.painter().with_clip_rect(whole);
         let bar = piece.beats_in_bar as f32;
         let beats = piece.beats();
-        let row = ((whole.height() - RULER - WAVE - 30.0) / piece.tracks.len().max(1) as f32).clamp(30.0, 46.0);
+        let row = ((whole.height() - RULER - WAVE - 42.0) / piece.tracks.len().max(1) as f32).clamp(30.0, 46.0);
         let time = Rect::from_min_max(whole.min + vec2(HEAD, 0.0), whole.max);
         if std::mem::take(&mut self.fit) {
             self.song = Span { from: 0.0, zoom: (time.width() - 40.0) / beats.max(bar) };
         }
         let rows = Rect::from_min_max(time.min + vec2(0.0, RULER + WAVE), time.max);
-        self.song.wheel(ui, time, beats, &mut self.down, row * piece.tracks.len() as f32 + 34.0);
+        self.song.wheel(ui, time, beats, &mut self.down, row * piece.tracks.len() as f32 + 44.0);
         let song = self.song;
 
         // Bars and their numbers.
-        paint.rect_filled(whole, 0.0, GROUND);
+        paint.rect_filled(whole, 0.0, k.ground);
         let every = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0].into_iter().find(|n| n * bar * song.zoom > 34.0).unwrap_or(128.0);
         let first = (song.from / bar).floor().max(0.0) as i32;
         let last = (song.beat(time, time.right()) / bar).ceil() as i32;
@@ -202,18 +228,18 @@ impl Board {
                 continue;
             }
             let strong = b as f32 % every == 0.0;
-            paint.vline(x, whole.y_range(), Stroke::new(1.0, if strong { LINE.gamma_multiply(0.8) } else { LINE.gamma_multiply(0.35) }));
+            paint.vline(x, whole.y_range(), Stroke::new(1.0, if strong { k.line.gamma_multiply(0.8) } else { k.line.gamma_multiply(0.35) }));
             if strong {
-                paint.text(pos2(x + 4.0, whole.top() + 3.0), Align2::LEFT_TOP, b + 1, font(11.0), MUTED);
+                paint.text(pos2(x + 4.0, whole.top() + 3.0), Align2::LEFT_TOP, b + 1, font(11.0), k.c.muted);
             }
         }
         // The finished sound.
         let strip = Rect::from_min_size(time.min + vec2(0.0, RULER), vec2(time.width(), WAVE));
-        if let Some(k) = &desk.known {
-            let seconds = k.report["seconds"].as_f64().unwrap_or(0.0) as f32;
-            let each = seconds * piece.tempo / 60.0 / k.wave.len().max(1) as f32;
+        if let Some(known) = &desk.known {
+            let seconds = known.report["seconds"].as_f64().unwrap_or(0.0) as f32;
+            let each = seconds * piece.tempo / 60.0 / known.wave.len().max(1) as f32;
             let tint = HOT.gamma_multiply(0.55);
-            for (i, v) in k.wave.iter().enumerate() {
+            for (i, v) in known.wave.iter().enumerate() {
                 let x = song.x(time, i as f32 * each);
                 if time.x_range().contains(x) {
                     let h = (v * WAVE * 0.5).max(0.5);
@@ -223,7 +249,7 @@ impl Board {
         }
         // After the end of the piece nothing starts.
         let end = song.x(time, beats);
-        paint.rect_filled(Rect::from_min_max(pos2(end.max(time.left()), time.top()), time.max), 0.0, Color32::from_black_alpha(120));
+        paint.rect_filled(Rect::from_min_max(pos2(end.max(time.left()), time.top()), time.max), 0.0, k.after);
 
         let clips = ui.painter().with_clip_rect(rows);
         let down = self.down;
@@ -236,9 +262,9 @@ impl Board {
                 continue;
             }
             if i == self.track {
-                clips.rect_filled(r, 0.0, Color32::from_white_alpha(9));
+                clips.rect_filled(r, 0.0, k.row);
             }
-            clips.hline(r.x_range(), r.bottom(), Stroke::new(1.0, LINE.gamma_multiply(0.5)));
+            clips.hline(r.x_range(), r.bottom(), Stroke::new(1.0, k.line.gamma_multiply(0.5)));
             let heard = !t.mute && (!solo || t.solo);
             for (n, c) in t.clips.iter().enumerate() {
                 let Some(p) = t.patterns.get(&c.pattern) else { continue };
@@ -246,20 +272,20 @@ impl Board {
                 let b = Rect::from_min_size(pos2(song.x(time, c.at), r.top() + 2.0), vec2(one * c.times as f32, row - 4.0));
                 boxes.push((i, n, b));
                 if b.intersects(rows) {
-                    clip(&clips, b, one, p, c, if heard { colour(i) } else { LINE }, i == self.track && self.clip == Some(n));
+                    clip(&clips, b, one, p, c, if heard { colour(i) } else { k.line }, i == self.track && self.clip == Some(n), &k);
                 }
             }
         }
         // The place that is heard.
         let x = song.x(time, at);
         if time.x_range().contains(x) {
-            paint.vline(x, whole.y_range(), Stroke::new(1.5, INK));
+            paint.vline(x, whole.y_range(), Stroke::new(1.5, k.c.ink));
         }
 
         // Names, volume and level of each track.
         let left = Rect::from_min_max(whole.min, pos2(time.left(), whole.bottom()));
-        paint.rect_filled(left, 0.0, PANEL);
-        paint.vline(time.left(), whole.y_range(), Stroke::new(1.0, LINE));
+        paint.rect_filled(left, 0.0, k.c.panel);
+        paint.vline(time.left(), whole.y_range(), Stroke::new(1.0, k.line));
         for (i, t) in piece.tracks.iter().enumerate() {
             let r = place(i);
             let r = Rect::from_min_max(pos2(left.left(), r.top()), pos2(left.right(), r.bottom()));
@@ -267,17 +293,19 @@ impl Board {
                 self.header(ui, desk, r, i, t, levels.get(i).copied().unwrap_or(0.0));
             }
         }
-        let foot = Rect::from_min_size(pos2(left.left() + 10.0, place(piece.tracks.len()).top() + 5.0), vec2(HEAD - 20.0, 24.0));
+        let foot = Rect::from_min_size(pos2(left.left() + 10.0, place(piece.tracks.len()).top() + 5.0), vec2(HEAD - 20.0, 30.0));
         if foot.top() >= rows.top() && foot.bottom() <= rows.bottom() + 2.0 {
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(foot));
-            child.menu_button("+  Add an instrument", |ui| {
-                if let Some(name) = super::panel::preset_menu(ui) {
-                    let mut at = 0;
-                    desk.edit(|p| at = add_track(p, name));
-                    desk.commit();
-                    self.choose(&desk.piece.clone(), at);
-                }
-            });
+            let a = look::tap(ui, "Add an instrument", foot);
+            let p = ui.painter();
+            p.rect_filled(foot, look::round(13.0), look::hover(&k.c, k.c.fill, look::lit(ui, &a)));
+            look::icon(p, icon::PLUS, pos2(foot.left() + 18.0, foot.center().y), 14.0, 2.4, HOT);
+            look::text(p, pos2(foot.left() + 32.0, foot.center().y), Align2::LEFT_CENTER, "Add an instrument", 13.5, 550.0, k.c.ink);
+            if let Some(Some(name)) = w::menu(&k.c, &a, 300.0, |ui| super::panel::preset_menu(ui, &k.c, "")) {
+                let mut at = 0;
+                desk.edit(|p| at = add_track(p, name));
+                desk.commit();
+                self.choose(&desk.piece.clone(), at);
+            }
         }
 
         // The mouse.
@@ -353,44 +381,43 @@ impl Board {
     }
 
     fn header(&mut self, ui: &mut Ui, desk: &mut Desk, r: Rect, i: usize, t: &Track, level: f32) {
+        let k = self.skin;
         let paint = ui.painter().with_clip_rect(r);
         let on = i == self.track;
+        let y = r.center().y;
         if on {
-            paint.rect_filled(r, 0.0, Color32::from_white_alpha(12));
+            paint.rect_filled(r.shrink2(vec2(5.0, 1.0)), look::round(11.0), k.c.fill);
         }
-        paint.rect_filled(Rect::from_min_size(r.min, vec2(4.0, r.height() - 1.0)), 0.0, colour(i));
-        paint.hline(r.x_range(), r.bottom(), Stroke::new(1.0, LINE.gamma_multiply(0.5)));
-        let name = Rect::from_min_max(r.min + vec2(10.0, 0.0), pos2(r.left() + 108.0, r.bottom()));
+        let name = Rect::from_min_max(r.min + vec2(5.0, 0.0), pos2(r.left() + 118.0, r.bottom()));
         let resp = ui.interact(name, ui.scope_id().with(("track", i)), Sense::click());
-        let ink = if on { INK } else { MUTED };
-        ui.painter().with_clip_rect(name).text(name.left_center(), Align2::LEFT_CENTER, &t.name, font(13.0), ink);
+        paint.circle_filled(pos2(r.left() + 19.0, y), 5.5, colour(i));
+        look::short(&paint, pos2(r.left() + 31.0, y), &t.name, 13.5, if on { 600.0 } else { 450.0 }, if on { k.c.ink } else { k.c.muted }, 84.0);
         if resp.on_hover_text(super::panel::plain(&t.instrument.preset)).clicked() {
             self.choose(&desk.piece.clone(), i);
         }
-        let mut x = r.left() + 112.0;
-        for (letter, state, about, tint) in [("M", t.mute, "Silent", ACCENT), ("S", t.solo, "Hear only this", HOT)] {
-            let b = Rect::from_center_size(pos2(x + 9.0, r.center().y), vec2(18.0, 18.0));
-            let text = egui::RichText::new(letter).size(11.0).color(if state { GROUND } else { MUTED });
-            let button = egui::Button::new(text).fill(if state { tint } else { PANEL }).min_size(b.size());
-            let button = ui.scope(|ui| {
-                ui.spacing_mut().button_padding = vec2(0.0, 0.0);
-                ui.put(b, button).on_hover_text(about)
-            });
-            if button.inner.clicked() {
+        let mut x = r.left() + 130.0;
+        for (letter, state, about, tint) in [("M", t.mute, "Silent", look::HOT), ("S", t.solo, "Hear only this", HOT)] {
+            let b = Rect::from_center_size(pos2(x, y), vec2(22.0, 22.0));
+            let a = look::tap(ui, &format!("{about} {i}"), b);
+            let p = ui.painter();
+            p.rect_filled(b, look::round(7.0), if state { tint } else { k.c.ink.gamma_multiply(0.06 + 0.08 * look::lit(ui, &a)) });
+            look::text(p, b.center(), Align2::CENTER_CENTER, letter, 11.0, 650.0, if state { look::EMBER } else { k.c.muted });
+            if a.on_hover_text(about).clicked() {
                 desk.edit(|p| if letter == "M" { p.tracks[i].mute = !state } else { p.tracks[i].solo = !state });
             }
-            x += 21.0;
+            x += 25.0;
         }
         // The level shows behind the volume.
-        let bar = Rect::from_min_max(pos2(x + 4.0, r.center().y - 4.0), pos2(r.right() - 10.0, r.center().y + 4.0));
+        let bar = Rect::from_min_max(pos2(x - 4.0, y - 3.0), pos2(r.right() - 16.0, y + 3.0));
         let paint = ui.painter();
-        paint.rect_filled(bar, 2.0, GROUND);
+        paint.rect_filled(bar, look::round(3.0), k.line.gamma_multiply(0.7));
         let loud = ((super::to_db(level.max(1e-4)) + 48.0) / 48.0).clamp(0.0, 1.0);
-        paint.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * loud, bar.height())), 2.0, colour(i).gamma_multiply(0.75));
+        paint.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * loud, bar.height())), look::round(3.0), colour(i));
         let volume = |db: f32| ((db + 36.0) / 48.0).clamp(0.0, 1.0);
-        let knob = pos2(bar.left() + bar.width() * volume(t.volume), bar.center().y);
-        paint.rect_filled(Rect::from_center_size(knob, vec2(4.0, 16.0)), 1.0, INK);
-        let resp = ui.interact(bar.expand2(vec2(6.0, 6.0)), ui.scope_id().with(("volume", i)), Sense::click_and_drag());
+        let knob = pos2(bar.left() + bar.width() * volume(t.volume), y);
+        let resp = ui.interact(bar.expand2(vec2(8.0, 8.0)), ui.scope_id().with(("volume", i)), Sense::click_and_drag());
+        let paint = ui.painter();
+        paint.circle(knob, if resp.hovered() || resp.dragged() { 7.5 } else { 6.5 }, if k.c.dark { k.c.ink } else { k.c.main }, Stroke::new(2.0, k.c.panel));
         let resp = resp.on_hover_text(format!("Volume {:.1} dB. Double-click for the usual", t.volume));
         if resp.double_clicked() {
             desk.edit(|p| p.tracks[i].volume = -6.0);
@@ -404,35 +431,41 @@ impl Board {
 
     /// The row of choices above the notes.
     pub fn tools(&mut self, ui: &mut Ui, desk: &mut Desk) {
+        let c = self.skin.c;
         let piece = desk.piece.clone();
         let Some(t) = piece.tracks.get(self.track) else { return };
-        ui.label(egui::RichText::new(&t.name).color(colour(self.track)).strong());
+        ui.spacing_mut().item_spacing.x = 6.0;
         let shown = if let Some(c) = self.curve { format!("{} over time", super::panel::plain(c)) } else { "Notes".into() };
-        egui::ComboBox::from_id_salt("what").selected_text(shown).show_ui(ui, |ui| {
-            ui.selectable_value(&mut self.curve, None, "Notes");
+        let a = w::pick(ui, &c, &shown, Some(colour(self.track)));
+        w::menu(&c, &a, 230.0, |ui| {
+            if w::entry(ui, &c, "Notes", "", self.curve.is_none()) {
+                self.curve = None;
+            }
             for m in MOVES {
-                let used = if t.moves.contains_key(m.0) { "  (used)" } else { "" };
-                ui.selectable_value(&mut self.curve, Some(m.0), format!("{} over time{used}", super::panel::plain(m.0))).on_hover_text(m.3);
+                let name = format!("{} over time", super::panel::plain(m.0));
+                if w::row(ui, &c, &name, None, if t.moves.contains_key(m.0) { "used" } else { "" }, m.3, self.curve == Some(m.0)) {
+                    self.curve = Some(m.0);
+                }
             }
         });
-        if let Some(c) = self.curve {
-            ui.label(egui::RichText::new("Click to add a point, right-click to take it away").small());
-            if t.moves.contains_key(c) && ui.button("Clear").clicked() {
-                desk.edit(|p| drop(p.tracks[self.track].moves.remove(c)));
+        if let Some(name) = self.curve {
+            if t.moves.contains_key(name) && w::small(ui, &c, "Clear", "").clicked() {
+                desk.edit(|p| drop(p.tracks[self.track].moves.remove(name)));
             }
+            w::aside(ui, &c, "Click to add a point, right-click to take it away");
             return;
         }
-        ui.separator();
-        ui.label("Pattern");
-        egui::ComboBox::from_id_salt("pattern").width(70.0).selected_text(&self.pattern).show_ui(ui, |ui| {
+        let a = w::pick(ui, &c, &format!("Pattern {}", self.pattern), None);
+        w::menu(&c, &a, 220.0, |ui| {
             for name in t.patterns.keys() {
-                if ui.selectable_label(*name == self.pattern, name).clicked() {
+                let used = t.clips.iter().filter(|c| c.pattern == *name).count();
+                if w::row(ui, &c, &format!("Pattern {name}"), None, &format!("{used} times"), "", *name == self.pattern) {
                     (self.pattern, self.clip) = (name.clone(), t.clips.iter().position(|c| c.pattern == *name));
                 }
             }
         });
-        let new = ui.button("New").on_hover_text("An empty pattern. Double-click in the row above to place it").clicked();
-        let copy = ui.button("Copy").on_hover_text("A copy to change. The chosen clip plays it").clicked();
+        let new = w::small(ui, &c, "New", "An empty pattern. Double-click in the row above to place it").clicked();
+        let copy = w::small(ui, &c, "Copy", "A copy to change. The chosen clip plays it").clicked();
         if new || copy {
             let name = free_name(t);
             let from = t.patterns.get(&self.pattern).cloned().unwrap_or_default();
@@ -449,10 +482,12 @@ impl Board {
         }
         if let Some(p) = t.patterns.get(&self.pattern) {
             let mut beats = p.beats;
-            ui.label("Beats");
-            let change = ui.add(egui::DragValue::new(&mut beats).range(0.05..=1024.0).speed(0.05).max_decimals(2));
-            if ui.button("x2").on_hover_text("Twice as long, with the notes again").clicked() {
-                let name = self.pattern.clone();
+            let (r, _) = ui.allocate_exact_size(vec2(96.0, 30.0), Sense::hover());
+            let name = self.pattern.clone();
+            if w::number(ui, &c, r, "Beats", &mut beats, 0.05, (0.05, 1024.0), " beats", None) {
+                desk.edit(|p| if let Some(p) = p.tracks[self.track].patterns.get_mut(&name) { p.beats = beats });
+            }
+            if w::small(ui, &c, "x2", "Twice as long, with the notes again").clicked() {
                 desk.edit(|p| {
                     if let Some(p) = p.tracks[self.track].patterns.get_mut(&name) {
                         let again: Vec<Note> = p.notes.iter().map(|n| Note { at: n.at + p.beats, ..*n }).collect();
@@ -460,20 +495,17 @@ impl Board {
                         p.beats *= 2.0;
                     }
                 });
-            } else if change.changed() {
-                let name = self.pattern.clone();
-                desk.edit(|p| if let Some(p) = p.tracks[self.track].patterns.get_mut(&name) { p.beats = beats });
             }
         }
-        ui.separator();
-        ui.label("Grid");
-        egui::ComboBox::from_id_salt("grid").width(64.0).selected_text(GRIDS[self.grid].0).show_ui(ui, |ui| {
+        let a = w::pick(ui, &c, &format!("Grid {}", GRIDS[self.grid].0), None).on_hover_text("Notes land on these steps. Hold Alt to put them anywhere");
+        w::menu(&c, &a, 150.0, |ui| {
             for (i, g) in GRIDS.iter().enumerate() {
-                ui.selectable_value(&mut self.grid, i, g.0);
+                if w::entry(ui, &c, g.0, "", self.grid == i) {
+                    self.grid = i;
+                }
             }
         });
-        ui.checkbox(&mut self.again, "Repeat").on_hover_text("Play the chosen clip again and again");
-        ui.label(egui::RichText::new("Click adds, right-click takes away, Ctrl and drag chooses several").small());
+        w::aside(ui, &c, "Click adds, right-click removes, Ctrl and drag chooses several");
     }
 
     fn change(&self, desk: &mut Desk, f: impl FnOnce(&mut Vec<Note>)) {
@@ -485,15 +517,16 @@ impl Board {
     }
 
     pub fn notes(&mut self, ui: &mut Ui, desk: &mut Desk, at: f32, held: &[u8]) {
+        let k = self.skin;
         if let Some(c) = self.curve {
             return self.over_time(ui, desk, at, c);
         }
         let whole = ui.max_rect();
         let piece = desk.piece.clone();
-        ui.painter().rect_filled(whole, 0.0, GROUND);
+        ui.painter().rect_filled(whole, 0.0, k.ground);
         let Some(t) = piece.tracks.get(self.track) else { return };
         let Some(pattern) = t.patterns.get(&self.pattern) else {
-            ui.painter().text(whole.center(), Align2::CENTER_CENTER, "Double-click in the row of this track to begin", font(14.0), MUTED);
+            ui.painter().text(whole.center(), Align2::CENTER_CENTER, "Double-click in the row of this track to begin", font(14.0), k.c.muted);
             return;
         };
         let kit = drums(t);
@@ -523,9 +556,9 @@ impl Board {
                 continue;
             }
             let light = if kit { i % 2 == 0 } else { fits.is_none_or(|(root, steps)| steps.contains(&(*pitch as i32 - root).rem_euclid(12))) };
-            paint.rect_filled(r, 0.0, if light { Color32::from_white_alpha(9) } else { Color32::TRANSPARENT });
+            paint.rect_filled(r, 0.0, if light { k.row } else { Color32::TRANSPARENT });
             let first = !kit && fits.is_some_and(|(root, _)| (*pitch as i32 - root).rem_euclid(12) == 0);
-            paint.hline(r.x_range(), r.bottom(), Stroke::new(1.0, if first { LINE } else { LINE.gamma_multiply(0.3) }));
+            paint.hline(r.x_range(), r.bottom(), Stroke::new(1.0, if first { k.line } else { k.line.gamma_multiply(0.3) }));
         }
         let step = if grid * roll.zoom > 7.0 { grid } else { 1.0 };
         let lane = Rect::from_min_max(pos2(field.left(), field.bottom()), whole.max);
@@ -533,13 +566,13 @@ impl Board {
         for i in (roll.from / step).floor() as i32..=(roll.beat(field, field.right()) / step).ceil() as i32 {
             let b = i as f32 * step;
             let kind = if b.rem_euclid(piece.beats_in_bar as f32) < 1e-3 { 1.0 } else if b.rem_euclid(1.0) < 1e-3 { 0.6 } else { 0.25 };
-            marks.vline(roll.x(field, b), field.top()..=whole.bottom(), Stroke::new(1.0, LINE.gamma_multiply(kind)));
+            marks.vline(roll.x(field, b), field.top()..=whole.bottom(), Stroke::new(1.0, k.line.gamma_multiply(kind)));
         }
         let end = roll.x(field, pattern.beats);
-        marks.rect_filled(Rect::from_min_max(pos2(end.max(field.left()), field.top()), whole.max), 0.0, Color32::from_black_alpha(130));
+        marks.rect_filled(Rect::from_min_max(pos2(end.max(field.left()), field.top()), whole.max), 0.0, k.after);
 
         // Notes, and their strength below.
-        marks.hline(lane.x_range(), lane.top(), Stroke::new(1.0, LINE));
+        marks.hline(lane.x_range(), lane.top(), Stroke::new(1.0, k.line));
         let place = |n: &Note| {
             let wide = if kit { (tall * 0.8).max(6.0) } else { (n.long * roll.zoom).max(4.0) };
             Rect::from_min_size(pos2(roll.x(field, n.at), y(line(n.pitch)) + 1.0), vec2(wide, tall - 2.0))
@@ -549,9 +582,9 @@ impl Board {
             let r = place(n);
             let on = self.chosen.contains(&i);
             if r.intersects(field) {
-                paint.rect_filled(r, 2.0, if on { HOT } else { tint.gamma_multiply(0.45 + 0.55 * n.strong) });
+                paint.rect_filled(r, look::round(4.0), if on { HOT } else { look::mix(k.ground, tint, 0.45 + 0.55 * n.strong) });
                 if !kit && r.width() > 34.0 && tall >= 12.0 {
-                    paint.text(r.left_center() + vec2(4.0, 0.0), Align2::LEFT_CENTER, note_name(n.pitch), font(9.5), GROUND);
+                    paint.text(r.left_center() + vec2(4.0, 0.0), Align2::LEFT_CENTER, note_name(n.pitch), font(9.5), Color32::from_black_alpha(190));
                 }
             }
             let x = roll.x(field, n.at) + 2.0;
@@ -564,7 +597,7 @@ impl Board {
         // The keys of a piano, or the names of the drums.
         let keys = Rect::from_min_max(whole.min, pos2(field.left(), field.bottom()));
         let side = ui.painter().with_clip_rect(keys);
-        side.rect_filled(keys, 0.0, PANEL);
+        side.rect_filled(keys, 0.0, k.c.panel);
         for (i, pitch) in lines.iter().enumerate() {
             let r = Rect::from_min_size(pos2(keys.left(), y(i)), vec2(KEYS - 1.0, tall));
             if !r.intersects(keys) {
@@ -573,22 +606,22 @@ impl Board {
             let down = held.contains(pitch);
             if kit {
                 let name = DRUMS.iter().find(|d| d.pitch == *pitch).map_or("", |d| d.name).replace('_', " ");
-                side.text(r.left_center() + vec2(6.0, 0.0), Align2::LEFT_CENTER, name, font(11.0), if down { HOT } else { INK });
+                side.text(r.left_center() + vec2(6.0, 0.0), Align2::LEFT_CENTER, name, font(11.0), if down { HOT } else { k.c.ink });
                 continue;
             }
             let black = [1, 3, 6, 8, 10].contains(&(pitch % 12));
-            side.rect_filled(r.shrink2(vec2(0.0, 0.5)), 0.0, if down { HOT } else if black { Color32::from_rgb(0x20, 0x20, 0x26) } else { Color32::from_rgb(0xc9, 0xc6, 0xbf) });
+            side.rect_filled(r.shrink2(vec2(0.0, 0.5)), 0.0, if down { HOT } else if black { Color32::from_rgb(0x24, 0x24, 0x28) } else if k.c.dark { Color32::from_rgb(0xd6, 0xd4, 0xd0) } else { Color32::WHITE });
             if pitch % 12 == 0 {
-                side.text(r.right_center() - vec2(5.0, 0.0), Align2::RIGHT_CENTER, note_name(*pitch), font(10.0), GROUND);
+                side.text(r.right_center() - vec2(5.0, 0.0), Align2::RIGHT_CENTER, note_name(*pitch), font(10.0), Color32::from_gray(0x50));
             }
         }
-        side.text(pos2(whole.left() + 6.0, lane.center().y), Align2::LEFT_CENTER, "Strength", font(11.0), MUTED);
+        side.text(pos2(whole.left() + 6.0, lane.center().y), Align2::LEFT_CENTER, "Strength", font(11.0), k.c.muted);
         // Where this pattern is heard now.
         let mut playing = t.clips.iter().filter(|c| c.pattern == self.pattern).filter(|c| at >= c.at && at < c.at + pattern.beats * c.times as f32);
         if let Some(c) = playing.next() {
             let x = roll.x(field, (at - c.at) % pattern.beats);
             if field.x_range().contains(x) {
-                marks.vline(x, field.top()..=whole.bottom(), Stroke::new(1.5, INK));
+                marks.vline(x, field.top()..=whole.bottom(), Stroke::new(1.5, k.c.ink));
             }
         }
 
@@ -703,10 +736,11 @@ impl Board {
 
     /// How a setting changes along the whole piece.
     fn over_time(&mut self, ui: &mut Ui, desk: &mut Desk, at: f32, name: &'static str) {
+        let k = self.skin;
         let whole = ui.max_rect();
         let piece = desk.piece.clone();
         let paint = ui.painter().with_clip_rect(whole);
-        paint.rect_filled(whole, 0.0, GROUND);
+        paint.rect_filled(whole, 0.0, k.ground);
         let (Some(t), Some(m)) = (piece.tracks.get(self.track), MOVES.iter().find(|m| m.0 == name)) else { return };
         let log = name == "cutoff";
         let (low, high) = if name == "volume" { (-40.0, 12.0) } else { (m.1, m.2) };
@@ -717,15 +751,15 @@ impl Board {
         let spot = |p: &[f32; 2]| pos2(song.x(field, p[0]), field.bottom() - share(p[1]).clamp(0.0, 1.0) * field.height());
         for s in [0.0, 0.25, 0.5, 0.75, 1.0] {
             let y = field.bottom() - s * field.height();
-            paint.hline(field.x_range(), y, Stroke::new(1.0, LINE.gamma_multiply(0.4)));
+            paint.hline(field.x_range(), y, Stroke::new(1.0, k.line.gamma_multiply(0.4)));
             let v = value(s);
-            paint.text(pos2(field.left() - 8.0, y), Align2::RIGHT_CENTER, if v.abs() >= 100.0 { format!("{v:.0}") } else { format!("{v:.2}") }, font(10.5), MUTED);
+            paint.text(pos2(field.left() - 8.0, y), Align2::RIGHT_CENTER, if v.abs() >= 100.0 { format!("{v:.0}") } else { format!("{v:.2}") }, font(10.5), k.c.muted);
         }
         let bar = piece.beats_in_bar as f32;
         for b in 0..=(piece.beats() / bar).ceil() as i32 {
             let x = song.x(field, b as f32 * bar);
             if x >= field.left() && bar * song.zoom > 6.0 {
-                paint.vline(x, whole.y_range(), Stroke::new(1.0, LINE.gamma_multiply(0.4)));
+                paint.vline(x, whole.y_range(), Stroke::new(1.0, k.line.gamma_multiply(0.4)));
             }
         }
         let empty = vec![];
@@ -745,7 +779,7 @@ impl Board {
         }
         let x = song.x(field, at);
         if field.x_range().contains(x) {
-            paint.vline(x, whole.y_range(), Stroke::new(1.5, INK));
+            paint.vline(x, whole.y_range(), Stroke::new(1.5, k.c.ink));
         }
         let resp = ui.interact(field, ui.scope_id().with("curve"), Sense::click_and_drag());
         let beat = round(song.beat(field, p.x), if ui.input(|i| i.modifiers.alt) { 0.0 } else { 0.25 }).max(0.0);
@@ -836,9 +870,9 @@ impl Board {
             self.change(desk, |all| all.extend(new));
         }
         let mut up = 0;
-        for (k, by) in [(Key::ArrowUp, 1), (Key::ArrowDown, -1)] {
+        for (key, by) in [(Key::ArrowUp, 1), (Key::ArrowDown, -1)] {
             // With Shift by an octave.
-            up += if hit(egui::Modifiers::SHIFT, k) { by * 12 } else if hit(none, k) { by } else { 0 };
+            up += if hit(egui::Modifiers::SHIFT, key) { by * 12 } else if hit(none, key) { by } else { 0 };
         }
         let on = [(Key::ArrowRight, 1.0), (Key::ArrowLeft, -1.0)].into_iter().find(|(k, _)| hit(none, *k)).map_or(0.0, |k| k.1);
         if (up != 0 || on != 0.0) && !self.chosen.is_empty() {
@@ -876,8 +910,10 @@ pub fn add_track(p: &mut Piece, preset: &str) -> usize {
 }
 
 /// A clip with its notes in small.
-fn clip(paint: &egui::Painter, b: Rect, one: f32, p: &Pattern, c: &Clip, tint: Color32, chosen: bool) {
-    paint.rect_filled(b, 3.0, tint.gamma_multiply(0.28));
+fn clip(paint: &egui::Painter, b: Rect, one: f32, p: &Pattern, c: &Clip, tint: Color32, chosen: bool, k: &Skin) {
+    let corner = look::round(7.0);
+    paint.rect_filled(b, corner, k.c.panel);
+    paint.rect_filled(b, corner, tint.gamma_multiply(if k.c.dark { 0.3 } else { 0.38 }));
     let seen = paint.clip_rect();
     let (low, high) = p.notes.iter().fold((127u8, 0u8), |(l, h), n| (l.min(n.pitch), h.max(n.pitch)));
     let inner = b.shrink2(vec2(0.0, 4.0));
@@ -897,11 +933,13 @@ fn clip(paint: &egui::Painter, b: Rect, one: f32, p: &Pattern, c: &Clip, tint: C
             let x = left + n.at / p.beats * one;
             let y = inner.bottom() - (n.pitch - low) as f32 * step - step;
             let wide = (n.long / p.beats * one).clamp(1.5, (left + one - x).max(1.5));
-            paint.rect_filled(Rect::from_min_size(pos2(x, y), vec2(wide, step.clamp(1.0, 4.0))), 0.0, tint.gamma_multiply(0.5 + 0.5 * n.strong));
+            paint.rect_filled(Rect::from_min_size(pos2(x, y), vec2(wide, step.clamp(1.5, 4.0))), 1.0, look::mix(tint, if k.c.dark { Color32::WHITE } else { Color32::BLACK }, if k.c.dark { 0.25 } else { 0.35 }).gamma_multiply(0.5 + 0.5 * n.strong));
         }
     }
     if b.width() > 40.0 && c.pattern.len() > 1 {
-        paint.with_clip_rect(b.intersect(seen)).text(b.left_top() + vec2(4.0, 1.0), Align2::LEFT_TOP, &c.pattern, font(9.5), INK.gamma_multiply(0.7));
+        paint.with_clip_rect(b.intersect(seen)).text(b.left_top() + vec2(4.0, 1.0), Align2::LEFT_TOP, &c.pattern, font(9.5), k.c.ink.gamma_multiply(0.7));
     }
-    paint.rect_stroke(b, 3.0, Stroke::new(if chosen { 1.5 } else { 1.0 }, if chosen { HOT } else { tint.gamma_multiply(0.7) }), StrokeKind::Inside);
+    if chosen {
+        paint.rect_stroke(b, corner, Stroke::new(2.0, k.c.ink), StrokeKind::Inside);
+    }
 }

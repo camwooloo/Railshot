@@ -8,6 +8,8 @@
 A game engine in Rust for all kinds of games, with its own renderer and visual editor. It runs on Windows.
 **Very high frame rates come first.** AI tools can work in the editor too, over [MCP](https://modelcontextprotocol.io).
 
+**[Download Railshot for Windows](https://github.com/camwooloo/Railshot/releases/latest)**
+
 ![An anime wanderer with silver hair, a red scarf and thorned armour in a field of red grass, below dark cliffs and glowing vents](docs/anime/red-moor.jpg)
 
 ## Everything built in
@@ -18,6 +20,10 @@ A game engine in Rust for all kinds of games, with its own renderer and visual e
   For spells, one ready-made script is all it takes. [See them move](#characters-that-move-fight-and-cast-spells).
 - 🎹 **A music and sound studio**. Instruments, a pattern editor and a mixer for soundtracks and sound effects, right inside
   the engine. You can play it yourself, and so can your AI tool.
+- 🖼️ **Menus and displays**. Title screens, settings, health bars, inventories and shops, designed on a page of their own.
+  [See the designer](#menus-and-displays).
+- 🎮 **Saved games, gamepads and changeable keys**. Every game can save and go on later, and plays with a gamepad from the start.
+  [See the page for it](#saved-games-keys-and-gamepads).
 - 🧪 **Many AI tests at once, out of your way**. AI tools try out several things at the same time in the background, while you
   keep using your PC. All you see is one tray icon, and a click on it shows what is happening, live.
   [How it works](#many-tests-at-once).
@@ -59,7 +65,7 @@ and its cliffs are worn by simulated rain.
 
 ## Start from a game that already plays
 
-Nine small games come with the engine, each with its own goal, creatures, sounds and people to talk to. Start one, change
+Eleven small games come with the engine, each with its own goal, creatures, sounds and people to talk to. Start one, change
 whatever you like, and it is yours. In the editor they are under Scene > New from a starter game, and AI tools can start
 them in one step.
 
@@ -73,6 +79,9 @@ them in one step.
 | **Low gravity** | **Third person, anime** | |
 | <img src="docs/games/moon-base.jpg" alt="Domes and a glowing reactor on a moon"> | <img src="docs/games/shrine-hill.jpg" alt="An anime heroine below a red gate and cherry trees"> | <img src="docs/games/ember-ruins.jpg" alt="An anime wanderer in a red cape on the road to a ruined castle"> |
 | `--game moon-base` | `--game shrine-hill` | `--game ember-ruins` |
+| **Open world** | **Fights** | |
+| <img src="docs/games/wild-valley.jpg" alt="A ruined tower in a green valley with autumn trees and mountains all around"> | <img src="docs/games/raider-keep.jpg" alt="Raiders surround an anime wanderer in the court of an old keep"> | |
+| `--game wild-valley` | `--game raider-keep` | |
 
 `--game blank` is a meadow and a player for a game of your own. A scene can also have no player at all, when a script does
 everything.
@@ -94,12 +103,12 @@ Try it with `--scene summer-road` and `--scene summer-road-dusk`. All of its art
 
 ![The same road at dusk, lit by paper lanterns](docs/anime/summer-road-dusk.jpg)
 
-**Make your own characters from a few settings.** Choose the face, eyes, hair, clothes and armour in the editor (Add, New character), or let an AI tool do it.
+**Make your own characters from a few settings.** Choose the face, eyes, hair, clothes and armour on the Characters page, or let an AI tool do it.
 The engine draws the character by itself, with bones and animations, and shows every change at once. No art, models or downloads are needed.
 
 ![Four characters side by side: a pale warden, a knight in dark armour, a mage in blue and a scout in green](docs/anime/characters.jpg)
 
-![The editor with the settings of a character beside it](docs/anime/character-editor.jpg)
+![The Characters page: a character on a turntable, with its settings beside it](docs/anime/character-editor.jpg)
 
 The levels `fallen-keep` and `fallen-keep-red` show a dark fantasy world made the same way: ruins, dry grass, mist and a citadel on the horizon.
 
@@ -111,7 +120,7 @@ The levels `fallen-keep` and `fallen-keep-red` show a dark fantasy world made th
 
 ## In every graphics style
 
-21 ready-made styles, and any scene can use any of them. Pick one in the editor or ask your AI tool for the look you want
+21 ready-made styles, and any scene can use any of them. Pick one on the Looks page or ask your AI tool for the look you want
 in your own words, then change any of its settings and save it as your own. These are the starter games, each in a few of them.
 
 | `realistic-day` | `golden-hour` | `overcast` | `moonlit-night` |
@@ -136,16 +145,26 @@ in your own words, then change any of its settings and save it as your own. Thes
 
 ## What it does
 
+- **Open worlds.** Land up to 8 km wide: choose mountains, a valley, a canyon or dunes, then raise, smooth, flatten and paint it with
+  brushes, lead roads through it and plant forests, by hand or with AI. Only what is near the player is drawn, solid and alive.
 - **Building blocks.** About 90 detailed pieces, from timber houses, trees and mountains to shop fronts, cars, dungeon walls and
   space domes, in several variants. They fit every style. Place one, a row, or a thousand scattered ones in a single step.
-- **A studio for music and sound effects.** Press F2 in the editor. Arrange clips, write notes with the mouse or the computer
+- **A studio for music and sound effects.** Open the Music page, or press F2. Arrange clips, write notes with the mouse or the computer
   keyboard, choose from over 50 instruments, and mix with room, echo and effects. Everything is worked out by the engine, so there
   are no recordings and no licences to mind. Two tracks and 14 effects are ready to use and to change. Games play them by name, and
   music changes over smoothly. AI tools can write, measure and change every note too.
 - **Sound without any work.** 55 built-in sounds, made by the engine itself: steps that suit the ground, landings, impacts, doors, coins,
   rain, wind and echo indoors. Your own WAV, OGG, MP3 and FLAC files go in a `sounds` folder.
+- **Visual effects you design yourself.** 36 are ready: fire, explosions, lightning, portals, healing, weather and more. Open the
+  Effects page to take one apart or start your own: layers on a timeline, curves and colours over a particle's life, trails and bolts,
+  with light, sound and a shake of the view. Give one to an object, or start it from a script with one line. The graphics card works
+  out every particle by itself, and your AI tool can design them too.
+
+  ![The Effects page](docs/effects.jpg)
 - **Movement that feels good from the start.** Forgiving jumps, quick starts and stops, soft cameras, and a walking, running and
   jumping character with eight outfits. All of it can be tuned or replaced.
+- **Enemies that think:** they patrol, see and hear, find their way around walls, call each other, take cover, surround you,
+  search when they have lost you, and go home again. Four kinds, or any character of your own. AI tools place and test them too.
 - **Ready-made scripts** for coins, keys, doors, springs, moving and crumbling platforms, checkpoints, creatures, talking
   people and goals. Give one to an object and it works.
 - **Lifelike light.** Sun and sky, bounced light, soft shadows, reflections, light shafts, fog, rain and snow, and
@@ -158,18 +177,32 @@ in your own words, then change any of its settings and save it as your own. Thes
 - **Discord.** Show what a player is doing and how big their group is, with invites and join requests, from a few lines of script.
 - **Four quality levels** for slow and fast computers. See [how fast it is](#how-fast-it-is).
 - **Models from almost anywhere.** GLB, glTF, FBX, OBJ and STL, with their pictures and materials, so models from
-  [Fab](https://www.fab.com) and similar sites work when they come in one of those formats. Drop a file on the editor, use
-  Add > Import a model, or ask your AI tool. Material picture sets work too.
+  [Fab](https://www.fab.com) and similar sites work when they come in one of those formats. Drop a file on the window, use
+  Import a model in the scene's menu, or ask your AI tool. Material picture sets work too.
   Characters keep their skeleton and animations: they stand, walk, run and jump by themselves as they are moved, and scripts
   play the rest. More animations for the same skeleton, such as those from Mixamo, can be added from separate files.
 - **Game scripts** in [Luau](https://luau.org), a small and fast language. They reload while you play.
-- **Editor in the same program.** Press F1 while playing. Select, move, turn, duplicate, undo and save.
+- **Cutscenes.** The Cutscenes page has a camera, actors, words and sounds on one timeline. Characters walk, act and speak, and the game goes on
+  from where the cutscene ends. Try `--scene uninvited`.
+- **Bodies with weight.** Feet fit stairs and slopes, and anyone can be knocked over, fall by physics and get up again.
+- **Everything in one window.** Scene, characters, looks, blocks, effects, menus, cutscenes, music, controls and live AI tests are pages of one program, light or dark.
+  Drag blocks into the scene, move, turn and size them, and press Play or F1 to walk through it at once.
+- **Your game as its own program.** Press Export, choose a name and an icon, and send the exe to friends or put it on Steam. Players
+  need nothing else. Play tests any scene with one press before, and AI tools can do all of this too.
 - **Physics** at a fixed 120 steps a second, with mouse input read every frame.
 - **Works with AI tools.** They can start a game from a starter, build scenes, choose styles, write and test scripts, play,
   take screenshots and measure speed over MCP.
 - **Models from Claude.** [3D Builds](https://claude.ai) exports come in with their parts, colours and real sizes.
 
-![The editor](docs/editor.jpg)
+![The Scene page, with a list of all objects, a shelf of building blocks and the settings of the one that is selected](docs/editor.jpg)
+
+![The Looks page in the dark theme, with pictures of the graphics styles and a dial for the sun](docs/looks.jpg)
+
+![The Blocks page, with pictures of the building blocks and a turntable](docs/blocks.jpg)
+
+![The Land page: a brush on a wide valley with autumn trees, the kinds of ground beside it and ready landscapes below](docs/land.jpg)
+
+![The Cutscenes page: a character speaks in front of the camera, with everything that happens on a timeline below](docs/cutscenes.jpg)
 
 ## How fast it is
 
@@ -244,7 +277,25 @@ see section 9.5 of the DLSS Programming Guide in the SDK.
 
 ## Get started
 
-You need Windows 10 or 11, a graphics card with Vulkan or DirectX 12, and [Rust](https://rustup.rs).
+You need Windows 10 or 11 and a graphics card with Vulkan or DirectX 12.
+
+1. Download `Railshot-Setup` from the [latest release](https://github.com/camwooloo/Railshot/releases/latest) and open it. It installs for
+   you alone, so Windows doesn't ask for an administrator. The installer isn't signed yet, so Windows may warn about an unknown
+   publisher: choose More info, then Run anyway.
+2. Press **Connect to Claude** at the top right. This adds Railshot to Claude Code and to the Claude app, whichever you have.
+3. Pick a kind of game, a theme and a feeling, and copy the sentence for Claude. Or start one of the ready-made games.
+
+![The start window of Railshot, with a sentence to ask Claude for and pictures of games to begin with](docs/start/start-light.jpg)
+
+<img src="docs/start/start-dark.jpg" width="100%" alt="The start window in its dark theme">
+
+Your games are in `Railshot\My game` in your user folder, with all examples. Updates and uninstalling never touch them.
+Railshot looks for new versions here on GitHub, downloads them in the background, and puts them in the next time you open it.
+You can turn that off in the settings.
+
+### Or build it yourself
+
+You need [Rust](https://rustup.rs) as well.
 
 ```powershell
 git clone https://github.com/camwooloo/Railshot
@@ -258,7 +309,8 @@ cargo build --release
 | Click, Esc | Catch and free the mouse |
 | WASD, Shift, Space | Walk, run, jump |
 | F1 | Switch between playing and the editor |
-| F2 | In the editor: the studio for music and sound effects |
+| Left stick, right stick, A | The same with a gamepad: walk, look around, jump |
+| F2 | In the editor: music and sound effects, and back to the scene |
 | F11 | Full screen |
 | Ctrl+S | Save the scene in the editor |
 
@@ -267,7 +319,7 @@ cargo build --release
 
 ## Use it with an AI tool
 
-The project has an `.mcp.json`, so [Claude Code](https://claude.com/claude-code) finds the server when you
+With the installed program, press **Connect to Claude** and start a new chat. If you built Railshot yourself, the project has an `.mcp.json`, so [Claude Code](https://claude.com/claude-code) finds the server when you
 open this folder. Approve the `railshot` server, then ask for something like "make a small platformer in a snowy village,
 and show me", or "make this look like a cosy autumn evening". For other MCP programs, use `target\release\railshot-mcp.exe` as a stdio server.
 
@@ -278,7 +330,7 @@ AI tools never get in your way: the engines they start have no window and no sou
 An AI tool can try several things at the same time, such as "check that all five levels can be finished". Each test has an engine of
 its own, and several AI tools can work side by side.
 
-![A window with live pictures of five running tests, what each one is doing, and buttons to open or stop it](docs/tests.jpg)
+![The small window above the tray icon, light, dark and with nothing running: a live picture of each running test, what it is doing, and buttons to open or stop it](docs/tests.jpg)
 
 - **Click the tray icon** to see all of them live. Click a picture to look inside or join in. Close that window and the test goes on.
 - **Light on your PC:** a test only uses the graphics card while it needs pictures, and gives its memory back afterwards.
@@ -290,10 +342,43 @@ its own, and several AI tools can work side by side.
 
 The server only talks to the engine on your own computer, with a new secret key each time the engine starts.
 
+## Menus and displays
+
+![The Menus page: parts to add and layers on the left, a title screen over the game in the middle, and its themes on the right](docs/menus.jpg)
+
+Pull buttons, bars, hearts, sliders and slots onto the screen over your own game, and press **Try it** to use them. Fifteen screens are ready to change, from a title screen to a shop,
+and nine themes make them fit any style. Every menu works with mouse, keys and gamepad by itself, and each game has a pause menu, settings and saved games from the start.
+
+```lua
+menu.set("health", 64)                   -- bars and words on the displays follow
+menu.show("shop")
+on("press", function(p)
+  if p.id == "buy" then save.data.gold -= 5 end
+end)
+```
+
+## Saved games, keys and gamepads
+
+![The Controls page: everything a player can do on the left, a keyboard and a mouse, and the keys of the chosen action](docs/controls.jpg)
+
+The Controls page lists everything a player can do. Press the key or the gamepad button you want for it, and that is all. What you hold lights up in the picture.
+Players can change the buttons for themselves, and turn rumble, volume and speed up or down. Gamepads for Xbox, PlayStation and Nintendo are supported, with the right words for each.
+
+Saving keeps the whole game: where everyone stands, what was opened, taken or pushed, and what your scripts want to remember.
+
+```lua
+if input.pressed("use") then save.write("slot1", {label = "By the lake"}) end
+save.load("slot1")
+save.data.gold = 7                       -- goes along to every scene and into saved games
+text("hint", input.label("use") .. " to talk")   -- E, or X on a gamepad
+```
+
+The ready-made script `checkpoint` saves by itself, and your AI tool can change buttons, save and load as well.
+
 ## Discord in your game
 
 1. Make an application at [discord.com/developers](https://discord.com/developers/applications) and copy its application id.
-2. Put it in the editor under Discord, or ask your AI tool to do it. Friends now see what you play while the window is open.
+2. Put it on the Scene page under Discord, with nothing selected, or ask your AI tool to do it. Friends now see what you play while the window is open.
 3. For more, say it in a script:
 
 ```lua
@@ -307,7 +392,8 @@ multiplayer of its own yet.
 
 ## Where things are
 
-`crates/engine` is the engine and editor, and `crates/mcp` is the MCP server. `scenes`, `scripts`, `models`, `materials` and
+`crates/engine` is the engine and editor, `crates/mcp` is the MCP server, `crates/front` is the home page and the style
+of the program, and `crates/start` installs, updates and opens it. `installer` makes the setup program. `scenes`, `scripts`, `models`, `materials` and
 `sounds` hold the examples, and your own.
 [PLAN.md](PLAN.md) has the design choices and what comes next.
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to help.

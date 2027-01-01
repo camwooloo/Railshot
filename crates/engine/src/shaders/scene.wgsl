@@ -673,6 +673,7 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
 @fragment fn fs_toon(v: V, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> { return drawn_light(v, front); }
 
 @fragment fn fs(v: V, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    //@surface: land has its own code in `ground.wgsl` from here on.
     let o = instances[v.inst];
     let mat_id = v.mat;
     var mat = frame.materials[mat_id];
@@ -748,6 +749,7 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
         }
         albedo = mix(albedo, frame.figures.yzw * (0.55 + 0.45 * b.w), 0.45 * smoothstep(8.0, 46.0, distance(eye.cam.xyz, v.world)));
     }
+    //@surface end
     let leaf = !PICTURES && (v.color >> 28u) == 9u;
     // Nothing outside a workshop is the same all over: broad stains, streaks down walls, dirt near the ground, moss on top.
     let age = frame.room_min.w;

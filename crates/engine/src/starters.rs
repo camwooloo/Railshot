@@ -92,6 +92,22 @@ pub const ALL: &[Starter] = &[
         build: ruins,
     },
     Starter {
+        name: "wild-valley",
+        about: "Third person in an open world one kilometre wide: a green valley with mountains all around, sculpted land, roads, woods and ruins. Find the 8 gems at its landmarks, then light the beacon",
+        style: "realistic-day",
+        camera: VALLEY_VIEW,
+        floats: false,
+        build: valley,
+    },
+    Starter {
+        name: "raider-keep",
+        about: "Third person with fights. Raiders hold an old keep: they patrol, see and hear, call each other, take cover and surround. Sneak or fight your way through with a friend at your side, and light the fire in the inner court",
+        style: "dark-anime",
+        camera: ([1.6, 2.3, 9.2], [-1.0, 1.3, -6.0]),
+        floats: false,
+        build: keep,
+    },
+    Starter {
         name: "blank",
         about: "Only a meadow, a sky and a player, for a game of your own",
         style: "realistic-day",
@@ -114,6 +130,8 @@ impl Starter {
         let (own, mut ops): (Vec<_>, Vec<_>) = b.ops.into_iter().partition(|o| o["op"] == "environment");
         ops.push(json!({ "op": "environment", "style": style.unwrap_or(self.style), "environment": {} }));
         ops.extend(own);
+        // Its displays and menus go with the style.
+        ops.push(json!({ "op": "scene", "menus": { "theme": crate::menu::theme::for_style(style.unwrap_or(self.style)) } }));
         ops
     }
 
@@ -663,6 +681,180 @@ fn ruins(b: &mut Build) {
     b.op(json!({ "op": "place", "block": "campfire", "at": [0.0, 0.05, -24.0], "object": { "solid": false, "glow": 0.25, "script": "goal", "data": { "needs_all": true, "words": "The last fire burns again." } } }));
 }
 
+const VALLEY_VIEW: ([f32; 3], [f32; 3]) = ([26.0, 40.0, 150.0], [0.0, 12.0, 0.0]);
+
+/// Shows what the land can do: a ready shape, places made level, roads, woods by the kind of ground, and a world that is
+/// only awake around the player. Nothing says how high it stands, as everything stands on the land.
+fn valley(b: &mut Build) {
+    b.op(json!({ "op": "scene", "clear": true, "name": "Wild valley", "scripts": ["rules"], "load_distance": 320.0,
+        "player": { "kind": "third_person", "walk_speed": 3.2, "run_speed": 8.5, "jump_height": 1.4, "camera_distance": 5.0 } }));
+    b.op(json!({ "op": "environment", "environment": { "grass": 0.5, "grass_height": 0.35, "flowers": 0.3 } }));
+    b.op(json!({ "op": "land", "do": "make", "shape": "valley", "size": 1024, "seed": 1 }));
+    // The camp, and the places to find: where, how large, and the gem that waits there.
+    let places: [(&str, f32, f32, f32); 8] = [
+        ("tower", 120.0, -60.0, 15.0), ("shrine", -130.0, -40.0, 16.0), ("windmill", 70.0, 95.0, 13.0), ("stones", -75.0, 110.0, 14.0),
+        ("cabin", 150.0, 50.0, 13.0), ("crystals", -35.0, -130.0, 12.0), ("wreck", 45.0, -150.0, 12.0), ("grove", -160.0, 60.0, 13.0),
+    ];
+    for (x, z, r) in places.iter().map(|p| (p.1, p.2, p.3)).chain([(0.0, 0.0, 22.0), (0.0, -62.0, 11.0)]) {
+        b.op(json!({ "op": "land", "do": "flatten", "at": [x, z], "radius": r * 1.9, "soft": 0.55 }));
+    }
+    // The beacon stands on a mound of its own, so that it is seen from everywhere.
+    b.op(json!({ "op": "land", "do": "raise", "at": [0, -62], "radius": 34, "amount": 9, "soft": 0.85 }));
+    b.op(json!({ "op": "land", "do": "flatten", "at": [0, -62], "radius": 9, "soft": 0.4 }));
+    for way in [
+        json!([[0, 22], [-4, 0], [6, -26], [0, -52]]),
+        json!([[-4, 0], [40, -14], [82, -30], [115, -57]]),
+        json!([[-4, 0], [-44, 6], [-88, -20], [-127, -39]]),
+        json!([[0, 22], [26, 52], [67, 92]]),
+        json!([[0, 22], [-28, 62], [-74, 109]]),
+        json!([[82, -30], [112, 8], [148, 49]]),
+        json!([[-88, -20], [-118, 18], [-158, 59]]),
+        json!([[6, -26], [-26, -62], [-35, -128]]),
+        json!([[-34, -118], [4, -146], [43, -149]]),
+    ] {
+        b.op(json!({ "op": "land", "do": "road", "along": way, "width": 3.4 }));
+    }
+    b.op(json!({ "op": "land", "do": "paint", "at": [0, 4], "radius": 11, "layer": "earth", "soft": 0.5 }));
+    b.op(json!({ "op": "scene", "spawn": [0, 12], "spawn_yaw": 0.0 }));
+
+    let mut put = |block: &str, variant: u32, x: f32, z: f32, yaw: f32, scale: f32| {
+        b.op(json!({ "op": "place", "block": block, "variant": variant, "at": [x, z], "yaw": yaw, "scale": scale }));
+    };
+    for (block, v, x, z, yaw, size) in [
+        // The camp.
+        ("campfire", 1, -2.0, 3.0, 0.0, 1.0), ("log", 1, -5.0, 3.6, 80.0, 1.0), ("log", 2, -1.6, -0.4, 10.0, 1.0), ("cart", 1, 6.5, 2.0, -40.0, 1.0),
+        ("crate", 1, 5.0, 5.2, 20.0, 1.0), ("barrel", 1, 6.3, 5.0, 0.0, 1.0), ("signpost", 1, 2.6, 8.0, 10.0, 1.0), ("market-stall", 2, -9.0, 8.0, 120.0, 1.0),
+        // An old tower with what is left of its walls.
+        ("ruin-tower", 1, 124.0, -66.0, 20.0, 1.0), ("ruin-wall", 1, 113.0, -66.0, 90.0, 1.0), ("ruin-arch", 1, 117.0, -52.0, -35.0, 1.0), ("ruin-rubble", 2, 126.0, -54.0, 60.0, 1.0),
+        // A shrine under cherry trees.
+        ("torii", 1, -118.0, -38.0, -80.0, 1.0), ("shrine-hall", 1, -138.0, -41.0, 100.0, 1.0), ("stone-lantern", 1, -124.0, -34.0, 0.0, 1.0), ("stone-lantern", 1, -125.0, -42.5, 0.0, 1.0),
+        ("cherry-tree", 1, -132.0, -28.0, 0.0, 1.0), ("cherry-tree", 2, -130.0, -53.0, 90.0, 1.0),
+        ("windmill", 1, 76.0, 100.0, -140.0, 1.0), ("fence", 1, 66.0, 105.0, 30.0, 1.0), ("fence", 2, 62.0, 102.5, 30.0, 1.0),
+        ("stone-cottage", 2, 156.0, 54.0, -130.0, 1.0), ("well", 1, 147.0, 57.0, 0.0, 1.0), ("garden-wall", 1, 150.0, 41.0, 20.0, 1.0),
+        ("crystals", 1, -38.0, -135.0, 0.0, 1.8), ("crystals", 2, -29.0, -134.0, 70.0, 1.3), ("crystals", 3, -42.0, -127.0, 140.0, 1.2),
+        ("old-wreckage", 1, 48.0, -155.0, 40.0, 1.0), ("torn-banner", 1, 42.0, -144.0, 0.0, 1.0),
+        ("gold-tree", 1, -164.0, 64.0, 0.0, 1.3), ("gold-tree", 2, -154.0, 70.0, 120.0, 1.0), ("bench", 1, -158.0, 56.0, 30.0, 1.0),
+        ("brazier", 1, -3.4, -58.0, 0.0, 1.0), ("brazier", 1, 3.4, -58.0, 0.0, 1.0),
+    ] {
+        put(block, v, x, z, yaw, size);
+    }
+    // A ring of standing stones.
+    for i in 0..9 {
+        let a = i as f32 / 9.0 * std::f32::consts::TAU;
+        put("ruin-column", 1 + i % 3, -75.0 + a.sin() * 8.0, 110.0 + a.cos() * 8.0, i as f32 * 40.0, 0.8);
+    }
+    for (i, (_, x, z, _)) in places.iter().enumerate() {
+        b.op(json!({ "op": "place", "block": "gem", "variant": 1 + i % 3, "at": [x, z], "above": 0.6, "yaw": i as f32 * 40.0, "object": { "solid": false, "script": "coin", "data": { "kind": "gem", "color": "#8fd8ff" } } }));
+        // The place that was reached last is where the player comes back, and the game is saved there.
+        b.op(json!({ "op": "place", "block": "goal-flag", "at": [x * 0.965, z * 0.965], "object": { "solid": false, "script": "checkpoint", "data": { "saves": true } } }));
+    }
+    let clear: Vec<Value> = places.iter().map(|p| (p.1, p.2, p.3)).chain([(0.0, 0.0, 17.0), (0.0, -62.0, 11.0)]).map(|(x, z, r)| json!({ "from": [x - r, z - r], "to": [x + r, z + r] })).collect();
+    // Woods on grass, so the roads stay free, and stones everywhere.
+    b.op(json!({ "op": "scatter", "blocks": ["oak-tree", "birch-tree", "oak-tree", "pine-tree"], "from": [-210, -200], "to": [210, 200], "count": 700, "apart": 9, "on": "grass", "steepest": 30, "clear": clear, "variants": 3, "seed": 5 }));
+    b.op(json!({ "op": "scatter", "blocks": ["pine-tree"], "from": [-420, -420], "to": [420, 420], "count": 900, "apart": 11, "on": "grass", "steepest": 36, "scale": [0.9, 1.5], "clear": [{ "from": [-190, -180], "to": [190, 180] }], "variants": 3, "seed": 8 }));
+    b.op(json!({ "op": "scatter", "blocks": ["bush", "fern", "flowers"], "from": [-180, -170], "to": [180, 170], "count": 700, "apart": 3, "on": "grass", "clear": clear, "variants": 3, "seed": 6, "object": { "solid": false } }));
+    b.op(json!({ "op": "scatter", "blocks": ["rock"], "from": [-260, -260], "to": [260, 260], "count": 220, "apart": 12, "on": ["grass", "rock"], "scale": [0.7, 2.2], "clear": clear, "variants": 4, "seed": 7 }));
+    for (v, x, z, yaw, who, lines) in [
+        (3, 1.6, 4.6, 10.0, "Mira", json!(["Welcome to the valley! Eight gems are hidden at its old places.", "Every road ends at one of them. Bring them all to the beacon north of here."])),
+        (2, 145.0, 47.0, 20.0, "Tomas", json!(["Few people come this far.", "From the tower you can see half the valley."])),
+        (6, 66.0, 92.0, 40.0, "Ada", json!(["The wind is good today.", "Somebody saw a light between the golden trees in the west."])),
+    ] {
+        b.op(json!({ "op": "place", "block": "person", "variant": v, "at": [x, z], "yaw": yaw, "object": { "solid": true, "script": "talk", "data": { "who": who, "lines": lines } } }));
+    }
+    b.op(json!({ "op": "place", "block": "campfire", "at": [0, -62], "scale": 1.8, "object": { "solid": false, "script": "goal", "data": { "needs_all": true, "words": "The beacon shines over the whole valley." } } }));
+}
+
+fn keep(b: &mut Build) {
+    b.scene("Raider keep", [0.0, 0.1, 25.0], 0.0, json!({ "kind": "third_person", "height": 1.78, "walk_speed": 2.7, "run_speed": 6.2, "camera_distance": 4.2 }));
+    b.op(json!({ "op": "environment", "environment": { "sun_turn": 140.0, "sun_height": 34.0, "grass": 0.7, "grass_height": 0.26, "grass_patches": 0.65, "grass_tip": "#f2dcb4" } }));
+    b.op(json!({ "op": "place", "block": "anime-heroine", "variant": 1, "at": [0.0, 0.0, 25.0], "yaw": 180.0, "object": { "name": "Wanderer", "solid": false } }));
+    b.op(json!({ "op": "scene", "player": { "body": 1 } }));
+    b.op(json!({ "op": "add", "object": { "name": "How the player fights", "shape": "none", "solid": false, "position": [0, 3, 25], "script": "hero", "data": { "hearts": 5 } } }));
+    b.op(json!({ "op": "add", "object": { "name": "Earth", "shape": "box", "material": "grass", "tint": "#b8a478", "size": [620, 1, 620], "position": [0, -0.56, 0], "locked": true } }));
+    for i in 0..4 {
+        b.put("worn-slabs", 1 + i % 4, [if i % 2 == 0 { 0.2 } else { -0.3 }, -0.02, 26.0 - i as f32 * 4.0], i as f32 * 90.0);
+    }
+    for (i, (x, z)) in (0..7).flat_map(|x| (0..5).map(move |z| (x, z))).enumerate() {
+        // Some have gone, and grass grows in their place.
+        if i * 7 % 11 > 2 {
+            b.put("worn-slabs", 1 + (i * 3 % 4) as u32, [x as f32 * 4.0 - 12.0, 0.0, 8.0 - z as f32 * 4.0 - if z > 3 { 6.0 } else { 0.0 }], (i % 4) as f32 * 90.0);
+        }
+    }
+
+    // The outer walls. The one on the left has fallen in one place: a second way in.
+    b.put("ruin-arch", 1, [0.0, 0.0, 12.0], 0.0);
+    for i in 0..3 {
+        for side in [-1.0, 1.0] {
+            b.put("town-wall", 1 + i, [side * (6.2 + i as f32 * 6.0), 0.0, 12.0], 0.0);
+        }
+    }
+    for i in 0..7 {
+        let z = 9.0 - i as f32 * 6.0;
+        if i != 2 {
+            b.put("town-wall", 1 + i % 3, [-21.0, 0.0, z], 90.0);
+        }
+        b.put("town-wall", 1 + (i + 1) % 3, [21.0, 0.0, z], -90.0);
+        b.put("town-wall", 1 + (i + 2) % 3, [i as f32 * 6.0 - 18.0, 0.0, -30.0], 0.0);
+    }
+    b.put("ruin-rubble", 2, [-22.6, 0.0, -0.6], 70.0);
+    for (v, x, z, yaw) in [(1, -22.5, 14.0, 40.0), (2, 22.5, 14.0, 200.0), (3, -22.5, -31.5, 120.0), (1, 22.5, -31.5, 300.0)] {
+        b.put("ruin-tower", v, [x, 0.0, z], yaw);
+    }
+
+    // The wall between the two courts, with a gate on the right and a gap on the far left.
+    for (v, x) in [(1, -12.6), (4, -6.6), (2, -0.6), (1, 14.6)] {
+        b.put("ruin-wall", v, [x, 0.0, -12.0], 0.0);
+    }
+    b.put("ruin-arch", 2, [7.0, 0.0, -12.0], 0.0);
+
+    // Things to hide behind.
+    for (block, v, x, z, yaw) in [
+        ("cart", 1, -5.2, 3.4, 100.0), ("goods", 1, 5.6, 1.6, 20.0), ("goods", 2, -11.0, -5.6, 80.0), ("crate", 1, 11.6, -6.6, 12.0), ("crate", 2, 12.5, -6.2, 40.0), ("crate", 3, 12.0, -7.5, 5.0),
+        ("barrel", 1, 4.6, 6.8, 0.0), ("barrel", 2, 5.4, 7.3, 50.0), ("goods", 3, 13.0, 4.6, 140.0), ("statue", 1, 0.0, -3.0, 0.0),
+        ("goods", 1, 3.0, -19.0, 60.0), ("cart", 2, -7.6, -18.0, 30.0), ("crate", 1, 11.4, -21.4, 30.0), ("crate", 2, 12.3, -21.0, 70.0), ("barrel", 1, -13.2, -23.4, 0.0), ("goods", 2, -14.4, -24.6, 10.0),
+    ] {
+        b.put(block, v, [x, 0.0, z], yaw);
+    }
+    for (i, (x, z)) in [(-9.0, 5.0), (9.4, -2.4), (-15.0, -8.0), (-3.6, -24.0), (3.6, -24.0), (-3.6, -18.4), (15.4, -16.6)].into_iter().enumerate() {
+        b.put("ruin-column", [2, 1, 3, 2, 2, 3, 1][i], [x, 0.0, z], i as f32 * 63.0);
+    }
+    for (x, z) in [(-2.9, 9.6), (2.9, 9.6), (4.4, -14.2), (9.6, -14.2), (-2.6, -27.6), (2.6, -27.6)] {
+        b.op(json!({ "op": "place", "block": "brazier", "variant": 1, "at": [x, 0.0, z], "yaw": 20.0, "object": { "glow": 0.3 } }));
+    }
+    for (v, x, z, yaw) in [(1, -4.4, 13.0, 8.0), (1, 4.4, 13.0, -8.0), (2, 3.4, -10.6, 0.0), (1, 0.0, -28.4, 0.0)] {
+        b.op(json!({ "op": "place", "block": "torn-banner", "variant": v, "at": [x, 0.0, z], "yaw": yaw, "object": { "solid": false } }));
+    }
+
+    // Those who hold it. Each sees one or two others, and calls them.
+    for (kind, at, yaw, more) in [
+        ("fighter", [-9.0, 0.0, 7.6], 90.0, json!({ "patrol": [[-9, 0, 7.6], [9, 0, 7.6], [9, 0, 2.8], [-7.4, 0, 1.2]] })),
+        ("scout", [-14.0, 0.0, -1.0], -90.0, json!({ "roams": 4 })),
+        ("fighter", [8.6, 0.0, -8.6], 0.0, json!({})),
+        ("caster", [14.6, 0.0, -8.0], -20.0, json!({})),
+        ("scout", [13.0, 0.0, -17.6], 60.0, json!({ "patrol": [[13, 0, -17.6], [-10, 0, -15.6], [-10, 0, -26], [13, 0, -26]] })),
+        ("caster", [-15.0, 0.0, -26.6], 40.0, json!({})),
+        ("fighter", [-5.6, 0.0, -21.0], 20.0, json!({})),
+        ("brute", [0.0, 0.0, -21.6], 10.0, json!({ "skill": 0.6 })),
+    ] {
+        let mut op = json!({ "op": "enemy", "kind": kind, "at": at, "yaw": yaw, "skill": 0.4, "prepare": false });
+        op.as_object_mut().unwrap().extend(more.as_object().cloned().unwrap_or_default());
+        b.op(op);
+    }
+    b.op(json!({ "op": "enemy", "block": "anime-heroine", "variant": 2, "name": "Isolde", "at": [2.0, 0.0, 23.0], "yaw": 180.0, "team": "player", "health": 260, "damage": 12, "prepare": false }));
+    for at in [[-17.6, 0.5, 9.0], [17.6, 0.5, -3.0], [-17.4, 0.5, -15.4]] {
+        b.live("heart", 1, at, 0.0, false, "heart", json!({}));
+    }
+    b.op(json!({ "op": "place", "block": "campfire", "at": [0.0, 0.05, -25.4], "object": { "solid": false, "glow": 0.25, "script": "goal", "data": { "needs_all": true, "words": "The keep is free again." } } }));
+
+    let clear = json!([{ "from": [-24, -34], "to": [24, 15] }, { "from": [-2.4, 15], "to": [2.4, 30] }]);
+    b.op(json!({ "op": "scatter", "blocks": ["dry-grass", "dry-grass", "rock"], "from": [-60, 0, -70], "to": [60, 0, 50], "count": 150, "apart": 4.0, "clear": clear, "variants": 4, "seed": 5, "object": { "solid": false } }));
+    b.op(json!({ "op": "scatter", "blocks": ["gold-tree"], "from": [-80, 0, -85], "to": [80, 0, 70], "count": 46, "apart": 9, "clear": [{ "from": [-28, -38], "to": [28, 30] }], "variants": 4, "seed": 12 }));
+    for i in 0..11 {
+        let (a, r) = (i as f32 / 11.0 * 6.283 + 0.25, 128.0 + (i * 37 % 29) as f32);
+        b.sized("rock-mesa", 1 + i % 4, [a.sin() * r, -3.0, a.cos() * r], i as f32 * 50.0, 1.2 + (i % 3) as f32 * 0.3);
+    }
+}
+
 fn blank(b: &mut Build) {
     b.scene("New game", [0.0, 0.1, 4.0], 0.0, json!({ "kind": "third_person" }));
     b.slab("Meadow", "grass", [320.0, 1.0, 320.0], [0.0, -0.5, 0.0]);
@@ -729,6 +921,10 @@ mod tests {
             let (scene, library) = made(s);
             let mut p = Play::new(&scene, library, Path::new("no-scripts"));
             wait(&mut p, 0.2, Input::default());
+            if scene.objects.iter().any(crate::foes::is) {
+                p.run("for id in player.data.field.all do send('hit', { object = id, damage = 9999, by = 'test' }) end").unwrap();
+                wait(&mut p, 0.2, Input::default());
+            }
             for script in ["key", "coin", "goal"] {
                 for o in scene.objects.iter().filter(|o| o.script.as_deref() == Some(script)) {
                     p.game_mut().player.place(o.pos() - glam::Vec3::Y * 0.8);
@@ -739,7 +935,7 @@ mod tests {
             let g = p.game();
             let goal = scene.objects.iter().find(|o| o.script.as_deref() == Some("goal")).unwrap();
             assert_eq!(g.log.errors, 0, "{}: {:?}", s.name, g.log.lines);
-            assert_eq!(g.world.texts.get("say").map(|t| t.text.as_str()), goal.data["words"].as_str(), "{}: {:?}", s.name, g.world.texts);
+            assert_eq!(g.world.menus.get("say").as_ref(), goal.data.get("words"), "{}: {:?}", s.name, g.world.menus.values);
         }
     }
 
@@ -781,11 +977,75 @@ mod tests {
             let jump = on && !wait && (!ground([0.9, 0.5, 0.7][falls as usize % 3]) || foe || stuck > 6);
             let walk = if wait { (lift - feet.x).clamp(-1.0, 1.0) } else { 1.0 };
             p.update(1.0 / 120.0, Input { walk: glam::Vec2::X * walk, run, jump, ..Default::default() });
-            if p.game().world.texts.contains_key("time") {
+            if p.game().world.menus.get("finished").is_some_and(|t| t != 0) {
                 return;
             }
         }
         panic!("got to {best} m, now at {last}: {:?}", p.game().log.lines);
+    }
+
+    /// Somebody who walks to the nearest raider and strikes wins back the keep, and everybody finds the way to each other.
+    #[test]
+    fn the_keep_can_be_won_back() {
+        let (scene, library) = made(find("raider-keep").unwrap());
+        let mut p = Play::new(&scene, library, Path::new("no-scripts"));
+        let mut left = 8.0;
+        for i in 0..1800 {
+            let way = p
+                .run(
+                    "local best, gap = find_all('campfire')[1], 1e9
+                    for id, o in player.data.field.all do
+                        local d = vector.magnitude(o.who.feet - player.position)
+                        if o.team == 'enemy' and d < gap then best, gap = o.who, d end
+                    end
+                    local w = find_way(player, best)
+                    local to = w.points[1] or best.position
+                    if #w.points > 1 and vector.magnitude(to - player.position) < 0.5 then to = w.points[2] end
+                    return { x = to.x - player.position.x, z = to.z - player.position.z, gap = gap, left = player.data.field.left, whole = w.whole }",
+                )
+                .unwrap();
+            let n = |k: &str| way[k].as_f64().unwrap_or(0.0) as f32;
+            left = n("left");
+            if p.game().world.menus.get("finished").is_some_and(|t| t != 0) {
+                println!("won after {} s", i as f32 * 0.15);
+                return;
+            }
+            p.game_mut().player.turn((-n("x")).atan2(-n("z")), 0.0);
+            if n("gap") < 2.6 {
+                let b = &mut p.game_mut().world.input;
+                b.press("mouse1", true);
+                b.press("mouse1", false);
+            }
+            let walk = if n("gap") < 1.3 { 0.0 } else { 1.0 };
+            wait(&mut p, 0.15, Input { walk: glam::Vec2::Y * walk, run: n("gap") > 4.0, ..Default::default() });
+            assert_eq!(p.game().log.errors, 0, "{:?}", p.game().log.lines);
+        }
+        panic!("{left} raiders are left, the player is at {:?}: {:?}", p.game().player.feet(), p.game().log.lines);
+    }
+
+    /// The ways that are found can really be walked, also past rubble: nobody gets caught on a stone.
+    #[test]
+    fn nobody_gets_caught_in_the_keep() {
+        let (mut scene, library) = made(find("raider-keep").unwrap());
+        scene.objects.retain(|o| o.script.as_deref() != Some("enemy"));
+        let mut p = Play::new(&scene, library, Path::new("no-scripts"));
+        wait(&mut p, 0.1, Input::default());
+        let to = glam::Vec3::new(0.3, 0.0, -25.0);
+        // Beside the wall between the courts, and past the columns near the fire.
+        for (x, z) in [(17.113, -11.083), (17.413, -10.933), (17.863, -11.083), (18.463, -12.583), (12.513, -17.283), (16.413, -15.983), (17.713, -14.683)] {
+            p.game_mut().player.place(glam::Vec3::new(x, 0.1, z));
+            let mut left = 130;
+            while p.game().player.feet().distance(to) > 2.5 {
+                let feet = p.game().player.feet();
+                let room = crate::nav::Room { radius: p.game().player.radius(), height: 1.78 };
+                let way = p.game_mut().world.find_way(room, feet, to);
+                let next = way.points.iter().find(|t| (**t - feet).with_y(0.0).length() > 0.5).copied().unwrap_or(to) - feet;
+                left -= 1;
+                assert!(left > 0, "from {x}, {z} caught at {feet}: {way:?}");
+                p.game_mut().player.turn((-next.x).atan2(-next.z), 0.0);
+                wait(&mut p, 0.15, Input { walk: glam::Vec2::Y, run: true, ..Default::default() });
+            }
+        }
     }
 
     /// The gate stays shut without the key, and lets the player through with it.

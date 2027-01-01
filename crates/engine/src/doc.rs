@@ -7,13 +7,15 @@ use crate::mesh::DRAWN;
 use crate::render::{DrawItem, LightItem};
 use crate::rig::{Face, Figure};
 use crate::scene::{Environment, LightKind, Material, Object, PlayerSettings, Scene, Shape, check_object, default_room};
-use glam::{Quat, Vec3};
+use glam::{Quat, Vec2, Vec3};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 const UNDO_LEVELS: usize = 200;
+/// Bytes of earlier shapes of the land that are kept for undoing.
+const LAND_KEPT: usize = 700 << 20;
 pub const START_SCENE: &str = "first-room";
 
 pub struct Doc {
@@ -27,11 +29,19 @@ pub struct Doc {
     pub discord: crate::discord::Settings,
     /// The piece of music or the sound effect that is open in the studio.
     pub desk: crate::studio::desk::Desk,
+    /// The project's visual effects.
+    pub effects: crate::vfx::Store,
+    /// The menu or display that is open in the designer.
+    pub menu_desk: crate::menu::desk::Desk,
     /// Goes up with every change, so that others know when to update.
     pub revision: u64,
     /// Goes up when models or style colours change.
     pub assets_revision: u64,
     saved: Scene,
+    /// The revision that `unsaved` last looked at, and what it found.
+    differs: std::cell::Cell<(u64, bool)>,
+    /// The same for whether anything in the scene has an effect.
+    has_effects: std::cell::Cell<(u64, bool)>,
     /// What the file of the open scene held when it was last read or written here. None for a scene that has no file yet.
     on_disk: Option<Vec<u8>>,
     undo: Vec<Scene>,
@@ -52,10 +62,14 @@ impl Doc {
         let mut doc = Self {
             discord,
             desk: crate::studio::desk::Desk::new(root.join("sounds")),
+            effects: crate::vfx::Store::open(crate::vfx::folder(root)),
+            menu_desk: crate::menu::desk::Desk::new(root.join("menus")),
             root: root.into(),
             file: String::new(),
             scene: Scene::default(),
             saved: Scene::default(),
+            differs: std::cell::Cell::new((u64::MAX, false)),
+            has_effects: std::cell::Cell::new((u64::MAX, false)),
             on_disk: None,
             library: Rc::default(),
             style,
@@ -156,12 +170,35 @@ impl Doc {
         self.scene.save(&path)?;
         self.on_disk = std::fs::read(&path).ok();
         self.saved = self.scene.clone();
+        self.differs.set((u64::MAX, false));
         self.file = name;
         Ok(format!("scenes/{}.json", self.file))
     }
 
     pub fn unsaved(&self) -> bool {
-        self.scene != self.saved
+        // The editor asks several times for every picture, and large scenes take a while to compare.
+        let (known, answer) = self.differs.get();
+        if known == self.revision {
+            return answer;
+        }
+        let answer = self.scene != self.saved;
+        self.differs.set((self.revision, answer));
+        answer
+    }
+
+    /// Forget all changes since the scene was last saved.
+    pub fn give_up(&mut self) {
+        self.scene = self.saved.clone();
+        (self.undo, self.redo, self.before, self.selected) = (vec![], vec![], None, None);
+        self.revision += 1;
+    }
+
+    pub fn rename(&mut self, name: String) {
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        self.scene.name = name;
+        self.revision += 1;
     }
 
     pub fn scenes(&self) -> Vec<String> {
@@ -179,6 +216,23 @@ impl Doc {
     pub fn material_files(&self) -> Vec<String> {
         self.folders("materials", "material.json")
     }
+    /// Something outside the scene has changed, so that whoever shows it has to look again.
+    pub fn touch(&mut self) {
+        self.revision += 1;
+    }
+    /// The effects of the open scene as they look at this time, while nobody plays.
+    pub fn scene_effects(&self, time: f64) -> Vec<crate::vfx::draw::Item> {
+        let (revision, any) = self.has_effects.get();
+        let any = if revision == self.revision { any } else { self.scene.objects.iter().any(|o| o.effect.is_some()) };
+        self.has_effects.set((self.revision, any));
+        if any { crate::vfx::show::of_scene(&self.scene, &self.effects, time) } else { vec![] }
+    }
+    /// Whether a game of this scene will show effects.
+    pub fn plays_effects(&self) -> bool {
+        let s = &self.scene;
+        let scripts = s.scripts.iter().chain(s.objects.iter().filter_map(|o| o.script.as_ref())).collect::<std::collections::BTreeSet<_>>();
+        s.objects.iter().any(|o| o.effect.is_some()) || scripts.into_iter().any(|n| crate::script::source(&self.scripts(), n).is_ok_and(|t| t.contains("effect")))
+    }
     /// The folder with the project's scripts.
     pub fn scripts(&self) -> PathBuf {
         self.root.join("scripts")
@@ -186,6 +240,9 @@ impl Doc {
     /// The project's own sound files.
     pub fn sounds(&self) -> PathBuf {
         self.root.join("sounds")
+    }
+    pub fn menus(&self) -> PathBuf {
+        self.root.join("menus")
     }
     pub fn script_files(&self) -> Vec<String> {
         let mut all = self.names("scripts", &["luau"]);
@@ -241,7 +298,7 @@ impl Doc {
         Ok(op)
     }
 
-    fn names(&self, folder: &str, endings: &[&str]) -> Vec<String> {
+    pub fn names(&self, folder: &str, endings: &[&str]) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(self.root.join(folder))
             .into_iter()
             .flatten()
@@ -342,30 +399,69 @@ impl Doc {
 
     /// The settings of a character, as its file has them.
     pub fn character(&self, full: &str) -> Result<crate::character::Character, String> {
-        let path = crate::character::file(&self.models(), full)?;
-        crate::character::Character::read(&std::fs::read_to_string(path).map_err(|e| e.to_string())?)
+        crate::character::Character::read(&crate::character::text(&self.models(), full)?)
     }
 
-    /// Give a character exactly these settings.
-    pub fn set_character(&mut self, full: &str, c: &crate::character::Character) -> Result<(), String> {
-        let mut all = json!(c);
-        // What isn't chosen has to go from the file as well.
-        for (group, name) in [("hair", "tips"), ("hair", "lines"), ("outfit", "lining"), ("armour", "accent")] {
-            if all[group].get(name).is_none() {
-                all[group][name] = Value::Null;
+    /// Write down exactly these settings for a character. Its model is made and shown by itself.
+    pub fn keep_character(&mut self, full: &str, c: &crate::character::Character) -> Result<(), String> {
+        c.check()?;
+        let path = crate::character::file(&self.models(), full)?;
+        let text = serde_json::to_string_pretty(c).map_err(|e| e.to_string())?;
+        std::fs::write(path, text).map_err(|e| format!("the character could not be saved: {e}"))
+    }
+    /// Use this model for a character from now on.
+    pub fn show_character(&mut self, full: &str, model: crate::assets::Model) {
+        let library = Rc::make_mut(&mut self.library);
+        let new = model.size;
+        match library.find(full) {
+            Some(i) => {
+                let old = std::mem::replace(&mut library.models[i].1, model).size;
+                // Those that stand in the scene grow with it, from their feet.
+                for o in self.scene.objects.iter_mut().filter(|o| o.model.as_deref() == Some(full)) {
+                    let size = Vec3::from(o.size) / old * new;
+                    o.position[1] += (size.y - o.size[1]) * 0.5;
+                    o.size = size.to_array();
+                }
             }
+            None => library.models.push((full.into(), model)),
         }
-        self.make_character(full.strip_prefix(crate::character::PREFIX).unwrap_or(full), &all, None).map(|_| ())
+        self.assets_revision += 1;
+        self.revision += 1;
+    }
+    /// Give a character another name, also where it stands in the open scene. Returns its new full name.
+    pub fn rename_character(&mut self, full: &str, name: &str) -> Result<String, String> {
+        let new = format!("{}{}", crate::character::PREFIX, plain_name(name)?);
+        let (from, to) = (crate::character::file(&self.models(), full)?, crate::character::file(&self.models(), &new)?);
+        if to.exists() {
+            return Err(format!("There is already somebody called {name}"));
+        }
+        let quoted = format!("\"{full}\"");
+        if let Some(s) = self.scenes().into_iter().find(|s| *s != self.file && std::fs::read_to_string(self.root.join("scenes").join(format!("{s}.json"))).is_ok_and(|t| t.contains(&quoted))) {
+            return Err(format!("The scene {s} uses this name, so it can't change"));
+        }
+        std::fs::rename(from, to).map_err(|e| format!("the name could not be changed: {e}"))?;
+        if let Some(m) = Rc::make_mut(&mut self.library).models.iter_mut().find(|m| m.0 == full) {
+            m.0 = new.clone();
+        }
+        let _ = self.edit(|s, _| {
+            for o in s.objects.iter_mut().filter(|o| o.model.as_deref() == Some(full)) {
+                o.model = Some(new.clone());
+            }
+            Ok(())
+        });
+        self.assets_revision += 1;
+        self.revision += 1;
+        Ok(new)
     }
 
     /// Make a character, or change the settings given and keep the others. A setting of null goes back to its default.
     /// `start_from` is another character to begin with.
     pub fn make_character(&mut self, name: &str, settings: &Value, start_from: Option<&str>) -> Result<Value, String> {
-        use crate::character::{Character, PREFIX, file};
+        use crate::character::{Character, PREFIX, file, text};
         let full = |name: &str| format!("{PREFIX}{}", name.strip_prefix(PREFIX).unwrap_or(name));
         let (from, full) = (full(start_from.unwrap_or(name)), full(name));
         let path = file(&self.models(), &full)?;
-        let mut all = match std::fs::read_to_string(file(&self.models(), &from)?) {
+        let mut all = match text(&self.models(), &from) {
             Ok(text) => serde_json::from_str::<Map<String, Value>>(&text).map_err(|e| format!("{}: {e}", path.display()))?,
             Err(_) if start_from.is_some() => return Err(format!("there is no character {from} to start from")),
             Err(_) => Map::new(),
@@ -379,22 +475,7 @@ impl Doc {
         let character = Character::read(&text)?;
         let model = character.make()?;
         std::fs::create_dir_all(path.parent().unwrap_or(&path)).and_then(|_| std::fs::write(&path, text)).map_err(|e| format!("the character could not be saved: {e}"))?;
-        let library = Rc::make_mut(&mut self.library);
-        let new = model.size;
-        match library.find(&full) {
-            Some(i) => {
-                let old = std::mem::replace(&mut library.models[i].1, model).size;
-                // Those that stand in the scene grow with it, from their feet.
-                for o in self.scene.objects.iter_mut().filter(|o| o.model.as_deref() == Some(&full)) {
-                    let size = Vec3::from(o.size) / old * new;
-                    o.position[1] += (size.y - o.size[1]) * 0.5;
-                    o.size = size.to_array();
-                }
-            }
-            None => library.models.push((full.clone(), model)),
-        }
-        self.assets_revision += 1;
-        self.revision += 1;
+        self.show_character(&full, model);
         let mut about = self.model_info(&full, false);
         about["settings"] = json!(character);
         Ok(about)
@@ -482,8 +563,23 @@ impl Doc {
         if self.undo.len() > UNDO_LEVELS {
             self.undo.remove(0);
         }
+        self.trim_land();
         self.redo.clear();
         self.revision += 1;
+    }
+
+    /// Land is large, so very many changes of all of it can't be kept.
+    fn trim_land(&mut self) {
+        let (mut sum, mut newer) = (0, self.scene.land.as_ref());
+        for i in (0..self.undo.len()).rev() {
+            let land = self.undo[i].land.as_ref();
+            sum += land.map_or(0, |l| l.weight(newer));
+            if sum > LAND_KEPT {
+                self.undo.drain(..=i);
+                return;
+            }
+            newer = land.or(newer);
+        }
     }
 
     /// Change the scene as one undo step. Nothing changes if any part of it fails.
@@ -531,11 +627,68 @@ impl Doc {
         self.scene.sound = sound;
         self.revision += 1;
     }
+    /// Change the land while a mouse button is still down.
+    pub fn edit_land(&mut self, change: impl FnOnce(&mut crate::land::Land)) {
+        if self.scene.land.is_none() {
+            return;
+        }
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        self.scene.land.as_mut().map(change);
+        self.revision += 1;
+    }
+    /// Change anything while a mouse button is still down. Nothing changes if it fails.
+    pub fn edit_all_live<R>(&mut self, change: impl FnOnce(&mut Scene, &Library) -> Result<R, String>) -> Result<R, String> {
+        let old = self.scene.clone();
+        let done = change(&mut self.scene, &self.library).and_then(|r| self.scene.check().map(|()| r));
+        if done.is_err() {
+            self.scene = old;
+        } else {
+            self.before.get_or_insert(old);
+            self.revision += 1;
+        }
+        done
+    }
+    /// The brush was lifted: what stands on the land goes along, and all of it is one undo step.
+    pub fn land_done(&mut self) {
+        if let Some(old) = self.before.as_ref().and_then(|b| b.land.clone()) {
+            crate::land::follow(&mut self.scene, Some(&old));
+            self.revision += 1;
+        }
+        self.commit();
+    }
+    pub fn edit_menus(&mut self, menus: crate::scene::MenuSettings) {
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        self.scene.menus = menus;
+        self.revision += 1;
+    }
     pub fn edit_rules(&mut self, player: PlayerSettings, scripts: Vec<String>) {
         if self.before.is_none() {
             self.before = Some(self.scene.clone());
         }
         (self.scene.player, self.scene.scripts) = (player, scripts);
+        self.revision += 1;
+    }
+    pub fn edit_feet(&mut self, feet: bool) {
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        self.scene.feet = feet;
+        self.revision += 1;
+    }
+    /// Change one cutscene, as `edit_live` does for an object.
+    pub fn edit_cutscene(&mut self, i: usize, cut: crate::cutscene::Cutscene) {
+        let twice = self.scene.cutscenes.iter().enumerate().any(|(k, c)| k != i && c.name == cut.name);
+        if twice || cut.check().is_err() || self.scene.cutscenes.get(i).is_none_or(|c| *c == cut) {
+            return;
+        }
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        self.scene.cutscenes[i] = cut;
         self.revision += 1;
     }
     pub fn commit(&mut self) {
@@ -580,7 +733,7 @@ impl Doc {
         let models: HashMap<&str, usize> = self.library.models.iter().enumerate().map(|(i, m)| (m.0.as_str(), i)).collect();
         objects
             .iter()
-            .filter(|o| o.visible)
+            .filter(|o| o.visible && !o.asleep)
             .filter_map(|o| {
                 let mesh = match o.shape {
                     Shape::Model => DRAWN.len() + *models.get(o.model.as_deref()?)?,
@@ -614,7 +767,7 @@ impl Doc {
     }
 
     pub fn lights(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<LightItem> {
-        let own = objects.iter().filter(|o| o.visible).filter_map(|o| {
+        let own = objects.iter().filter(|o| o.visible && !o.asleep).filter_map(|o| {
                 let l = o.light.as_ref()?;
                 let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
                 let element = l.element.as_deref().and_then(|e| self.style.element(e));
@@ -631,7 +784,7 @@ impl Doc {
                 })
             });
         // Building blocks bring their own lamps. The glow of the object is their strength.
-        let built_in = objects.iter().filter(|o| o.visible && o.glow > 0.0 && o.shape == Shape::Model).flat_map(|o| {
+        let built_in = objects.iter().filter(|o| o.visible && !o.asleep && o.glow > 0.0 && o.shape == Shape::Model).flat_map(|o| {
             let model = o.model.as_deref().and_then(|m| self.library.find(m)).map(|i| &self.library.models[i].1);
             let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
             model.into_iter().flat_map(move |m| {
@@ -654,25 +807,12 @@ impl Doc {
 
     /// The inside of the room around the start point, found from the fixed walls.
     pub fn room(&self) -> (Vec3, Vec3) {
-        let from = Vec3::from(self.scene.spawn) + Vec3::Y;
-        let (mut low, mut high) = (Vec3::splat(-1000.0), Vec3::splat(1000.0));
-        for o in self.scene.objects.iter().filter(|o| o.locked && o.shape == Shape::Box && o.rotation == [0.0; 3]) {
-            let (a, b) = (o.pos() - o.scale() * 0.5, o.pos() + o.scale() * 0.5);
-            for axis in 0..3 {
-                let covers = (0..3).all(|i| i == axis || (a[i] <= from[i] && from[i] <= b[i]));
-                if covers && b[axis] <= from[axis] {
-                    low[axis] = low[axis].max(b[axis]);
-                } else if covers && a[axis] >= from[axis] {
-                    high[axis] = high[axis].min(a[axis]);
-                }
-            }
-        }
-        (low, high)
+        room(&self.scene)
     }
 }
 
 /// Lay the fields of `patch` over `old`. A null clears a field. Lights are merged field by field.
-fn merge(old: &mut Map<String, Value>, patch: &Map<String, Value>) {
+pub fn merge(old: &mut Map<String, Value>, patch: &Map<String, Value>) {
     for (k, v) in patch {
         match (old.get_mut(k), v) {
             (_, Value::Null) => {
@@ -684,6 +824,24 @@ fn merge(old: &mut Map<String, Value>, patch: &Map<String, Value>) {
             }
         }
     }
+}
+
+/// The free space around the start, up to the walls. Open scenes go on far beyond it.
+pub fn room(scene: &Scene) -> (Vec3, Vec3) {
+    let from = Vec3::from(scene.spawn) + Vec3::Y;
+    let (mut low, mut high) = (Vec3::splat(-1000.0), Vec3::splat(1000.0));
+    for o in scene.objects.iter().filter(|o| o.locked && o.shape == Shape::Box && o.rotation == [0.0; 3]) {
+        let (a, b) = (o.pos() - o.scale() * 0.5, o.pos() + o.scale() * 0.5);
+        for axis in 0..3 {
+            let covers = (0..3).all(|i| i == axis || (a[i] <= from[i] && from[i] <= b[i]));
+            if covers && b[axis] <= from[axis] {
+                low[axis] = low[axis].max(b[axis]);
+            } else if covers && a[axis] >= from[axis] {
+                high[axis] = high[axis].min(a[axis]);
+            }
+        }
+    }
+    (low, high)
 }
 
 /// Build an object from the fields an AI tool sent. `stand_on` puts the underside at that height.
@@ -726,6 +884,9 @@ pub fn models_of(op: &Value) -> Vec<String> {
     if let Some(m) = op["object"]["model"].as_str() {
         return vec![m.into()];
     }
+    if op["op"] == "enemy" && op["id"].is_null() {
+        return vec![full_name(&crate::foes::block(op), op["variant"].as_u64().unwrap_or(1))];
+    }
     if !matches!(op["op"].as_str(), Some("place" | "row" | "scatter")) {
         return vec![];
     }
@@ -744,7 +905,16 @@ fn full_name(block: &str, variant: u64) -> String {
     if crate::kit::find(block).is_some() { crate::kit::model_name(block, variant.min(u32::MAX as u64) as u32) } else { block.into() }
 }
 
-fn place_of(v: &Value, what: &str) -> Result<Vec3, String> {
+/// A place to put something: on the land when no height is given.
+pub fn spot_of(v: &Value, what: &str, scene: &Scene) -> Result<Vec3, String> {
+    let mut at = place_of(v, what)?;
+    if let (Some(l), Some(2)) = (&scene.land, v.as_array().map(Vec::len)) {
+        at.y = l.height(Vec2::new(at.x, at.z));
+    }
+    Ok(at)
+}
+
+pub fn place_of(v: &Value, what: &str) -> Result<Vec3, String> {
     let n: Vec<f32> = v.as_array().into_iter().flatten().filter_map(|x| x.as_f64()).map(|x| x as f32).collect();
     match n[..] {
         [x, y, z] => Ok(Vec3::new(x, y, z)),
@@ -788,6 +958,16 @@ fn scatter(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, St
     if count > MAX_AT_ONCE {
         return Err(format!("the most at once is {MAX_AT_ONCE}"));
     }
+    // Without a height, each one stands on the land, where it is level enough and of the right kind.
+    let land = scene.land.clone().filter(|_| op["from"].as_array().is_some_and(|f| f.len() == 2));
+    let steepest = (op["steepest"].as_f64().unwrap_or(35.0) as f32).to_radians().cos();
+    let on = match (&land, &op["on"]) {
+        (Some(l), v) if !v.is_null() => {
+            let names = v.as_array().cloned().unwrap_or_else(|| vec![v.clone()]);
+            Some(names.iter().map(|n| l.layer_named(n).map_err(|e| e.replace("'layer'", "'on'"))).collect::<Result<Vec<_>, _>>()?)
+        }
+        _ => None,
+    };
     let apart = op["apart"].as_f64().unwrap_or(0.0) as f32;
     let sizes: Vec<f32> = op["scale"].as_array().into_iter().flatten().filter_map(|v| v.as_f64()).map(|v| v as f32).collect();
     let (small, large) = match sizes[..] {
@@ -811,11 +991,18 @@ fn scatter(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, St
         if ids.len() == count {
             break;
         }
-        let at = Vec3::new(a.x + (b.x - a.x) * chance(), a.y, a.z + (b.z - a.z) * chance());
+        let mut at = Vec3::new(a.x + (b.x - a.x) * chance(), a.y, a.z + (b.z - a.z) * chance());
         let (pick, kind, yaw, size) = (chance(), chance(), chance() * 360.0 - 180.0, small + (large - small) * chance());
         let inside = |(p, q): &(Vec3, Vec3)| at.x >= p.x.min(q.x) && at.x <= p.x.max(q.x) && at.z >= p.z.min(q.z) && at.z <= p.z.max(q.z);
         if clear.iter().any(inside) || used.iter().any(|u| u.distance_squared(at) < apart * apart) {
             continue;
+        }
+        if let Some(l) = &land {
+            let p = Vec2::new(at.x, at.z);
+            if !l.covers(p) || l.normal(p).y < steepest || on.as_ref().is_some_and(|on| !on.contains(&l.layer_at(p))) {
+                continue;
+            }
+            at.y = l.height(p);
         }
         used.push(at);
         let mut one = op.clone();
@@ -828,6 +1015,66 @@ fn scatter(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, St
         done["note"] = json!("there was no room for more. Use a smaller 'apart' or a larger area");
     }
     Ok(done)
+}
+
+/// Make, change or remove a cutscene. Lists that are given take the place of the old ones, except those of actors, which are
+/// found by their object. Objects can be named instead of numbered.
+fn cutscene(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, String> {
+    use crate::cutscene::Cutscene;
+    let name = op["name"].as_str().ok_or("'name' of the cutscene is missing")?;
+    let at = scene.cutscenes.iter().position(|c| c.name == name);
+    if op["delete"] == true {
+        scene.cutscenes.remove(at.ok_or(format!("there is no cutscene '{name}'"))?);
+        return Ok(json!({ "deleted": name }));
+    }
+    let mut new = op["cutscene"].as_object().cloned().unwrap_or_default();
+    let id = |v: &mut Value| -> Result<u32, String> {
+        if let Some(n) = v.as_str() {
+            let o = scene.objects.iter().find(|o| o.name == n).ok_or(format!("there is no object with the name '{n}'"))?;
+            *v = json!(o.id);
+        }
+        v.as_u64().and_then(|i| u32::try_from(i).ok()).filter(|i| scene.get(*i).is_some()).ok_or(format!("there is no object {v}"))
+    };
+    for shot in new.get_mut("camera").and_then(Value::as_array_mut).into_iter().flatten() {
+        if !shot["look"].is_null() {
+            id(&mut shot["look"])?;
+        }
+    }
+    let old = at.map_or_else(|| Cutscene { name: name.into(), ..Default::default() }, |i| scene.cutscenes[i].clone());
+    if let Some(list) = new.get_mut("actors").and_then(Value::as_array_mut) {
+        let mut all: Vec<Value> = old.actors.iter().map(|a| json!(a)).collect();
+        for actor in list.iter_mut() {
+            let id = id(&mut actor["object"])?;
+            let tall = scene.get(id).map_or(0.0, |o| o.size[1]);
+            for stand in actor.get_mut("path").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut) {
+                if let Some(y) = stand.remove("stand_on") {
+                    let y = y.as_f64().ok_or("stand_on must be a number")?;
+                    let place = stand.get_mut("position").and_then(Value::as_array_mut).filter(|p| p.len() == 3).ok_or("a place in a path needs a 'position' of three numbers")?;
+                    place[1] = json!(y as f32 + tall * 0.5);
+                }
+            }
+            let known = all.iter().position(|a| a["object"] == id);
+            if actor["delete"] == true {
+                known.map(|i| all.remove(i));
+            } else if let Some(Value::Object(a)) = known.map(|i| &mut all[i]) {
+                merge(a, actor.as_object().ok_or("an actor must be a set of fields")?);
+            } else {
+                all.push(actor.clone());
+            }
+        }
+        *list = all;
+    }
+    let Value::Object(mut fields) = json!(old) else { return Err("internal error".into()) };
+    merge(&mut fields, &new);
+    let mut c: Cutscene = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("cutscene field: {e}"))?;
+    c.sort();
+    c.check()?;
+    let told = json!({ "cutscene": c.name, "seconds": c.seconds, "notes": c.troubles(scene, library) });
+    match at {
+        Some(i) => scene.cutscenes[i] = c,
+        None => scene.cutscenes.push(c),
+    }
+    Ok(told)
 }
 
 /// One change to a scene, as AI tools write it.
@@ -851,7 +1098,8 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             Ok(json!({ "updated": id }))
         }
         "place" => {
-            let o = placed(op, &op["at"], op["yaw"].as_f64().unwrap_or(0.0) as f32, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
+            let at = spot_of(&op["at"], "at", scene)? + Vec3::Y * op["above"].as_f64().unwrap_or(0.0) as f32;
+            let o = placed(op, &json!(at.to_array()), op["yaw"].as_f64().unwrap_or(0.0) as f32, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
             Ok(json!({ "added": scene.add(o) }))
         }
         "row" => {
@@ -870,7 +1118,10 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             let room = way.length() / count as f32;
             let mut ids = vec![];
             for i in 0..count {
-                let at = from + way * ((i as f32 + 0.5) / count as f32);
+                let mut at = from + way * ((i as f32 + 0.5) / count as f32);
+                if let (Some(l), Some(2)) = (&scene.land, op["from"].as_array().map(Vec::len)) {
+                    at.y = l.height(Vec2::new(at.x, at.z));
+                }
                 let mut one = op.clone();
                 one["variant"] = json!(op["variant"].as_u64().unwrap_or(i as u64 % kinds_of(op) + 1));
                 let mut o = placed(&one, &json!(at.to_array()), yaw, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
@@ -882,6 +1133,8 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             Ok(json!({ "added": ids }))
         }
         "scatter" => scatter(scene, op, library),
+        "land" => crate::land::apply(scene, op),
+        "enemy" => crate::foes::change(scene, op, library),
         "delete" => {
             let id = id(op)?;
             let n = scene.objects.len();
@@ -889,6 +1142,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             if n == scene.objects.len() {
                 return Err(format!("there is no object with the id {id}"));
             }
+            scene.cutscenes.iter_mut().for_each(|c| c.actors.retain(|a| a.object != id));
             Ok(json!({ "deleted": id }))
         }
         "environment" => {
@@ -903,14 +1157,24 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
                 scene.name = name.into();
             }
             if !op["spawn"].is_null() {
-                scene.spawn = serde_json::from_value(op["spawn"].clone()).map_err(|e| format!("spawn: {e}"))?;
+                scene.spawn = match op["spawn"].as_array().map(Vec::len) {
+                    Some(2) => (spot_of(&op["spawn"], "spawn", scene)? + Vec3::Y * 0.05).to_array(),
+                    _ => serde_json::from_value(op["spawn"].clone()).map_err(|e| format!("spawn: {e}"))?,
+                };
             }
             if let Some(yaw) = op["spawn_yaw"].as_f64() {
                 scene.spawn_yaw = yaw as f32;
             }
+            if let Some(feet) = op["feet"].as_bool() {
+                scene.feet = feet;
+            }
             if op["clear"] == true {
                 scene.objects.clear();
+                (scene.land, scene.load_distance) = (None, 0.0);
+                scene.cutscenes.clear();
                 scene.scripts.clear();
+                scene.menus = Default::default();
+                scene.feet = op["feet"].as_bool().unwrap_or(true);
                 scene.player = Default::default();
                 scene.sound = Default::default();
             }
@@ -924,12 +1188,21 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
                 merge(&mut fields, op["sound"].as_object().ok_or("'sound' must be a set of fields")?);
                 scene.sound = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("sound field: {e}"))?;
             }
+            if let Some(d) = op["load_distance"].as_f64() {
+                scene.load_distance = d as f32;
+            }
+            if !op["menus"].is_null() {
+                let Value::Object(mut fields) = json!(scene.menus) else { return Err("internal error".into()) };
+                merge(&mut fields, op["menus"].as_object().ok_or("'menus' must be a set of fields")?);
+                scene.menus = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("menus field: {e}"))?;
+            }
             if !op["scripts"].is_null() {
                 scene.scripts = serde_json::from_value(op["scripts"].clone()).map_err(|e| format!("scripts: {e}"))?;
             }
             Ok(json!({ "scene": scene.name }))
         }
-        other => Err(format!("unknown op '{other}'. Use add, place, row, scatter, update, delete, environment or scene")),
+        "cutscene" => cutscene(scene, op, library),
+        other => Err(format!("unknown op '{other}'. Use add, place, row, scatter, land, enemy, update, delete, environment, scene or cutscene")),
     }
 }
 
@@ -990,6 +1263,37 @@ mod tests {
         d.scene.name = "Mine".into();
         assert!(d.save(None).is_err() && d.unsaved(), "the work of the other test must not vanish");
         d.save(None).unwrap();
+        let _ = std::fs::remove_dir_all(&d.root);
+    }
+
+    #[test]
+    fn cutscenes_are_made_changed_and_removed() {
+        let mut d = doc("films");
+        let id = d.scene.objects.iter().find(|o| !o.locked).unwrap().id;
+        let name = d.scene.get(id).unwrap().name.clone();
+        let mut change = |op: Value| d.edit(|s, l| apply(s, &op, l)).map(|r| (r, d.scene.cutscenes.clone()));
+        let op = json!({"op": "cutscene", "name": "intro", "cutscene": {"seconds": 5, "camera": [{"at": 3, "eye": [0, 1, 2]}, {"at": 0, "eye": [0, 1, 5], "look": name}],
+            "actors": [{"object": name, "path": [{"at": 1, "position": [1, 9, 2], "stand_on": 0}], "animations": [{"at": 0, "name": "Wave"}]}], "events": [{"at": 9, "send": "late"}]}});
+        let (told, all) = change(op).unwrap();
+        assert_eq!(told["notes"].as_array().unwrap().len(), 2, "it has no animations, and something comes too late: {told}");
+        assert!(all[0].camera[0].look == Some(id) && all[0].camera[1].at == 3.0 && all[0].actors[0].object == id && all[0].bars);
+        assert!(all[0].actors[0].path[0].position[1] < 5.0, "it stands on the ground");
+        // Only what is given changes, also within an actor.
+        let (_, all) = change(json!({"op": "cutscene", "name": "intro", "cutscene": {"bars": false, "actors": [{"object": id, "animations": []}]}})).unwrap();
+        assert!(!all[0].bars && all[0].seconds == 5.0 && all[0].actors[0].path.len() == 1 && all[0].actors[0].animations.is_empty());
+        for wrong in [json!({"camera": [{"at": 1, "place": 3}]}), json!({"actors": [{"object": "Nobody"}]}), json!({"seconds": -2})] {
+            assert!(change(json!({"op": "cutscene", "name": "intro", "cutscene": wrong})).is_err());
+        }
+        let (_, all) = change(json!({"op": "delete", "id": id})).unwrap();
+        assert!(all[0].actors.is_empty());
+        assert!(change(json!({"op": "cutscene", "name": "intro", "delete": true})).unwrap().1.is_empty());
+        // The example in the guide is a real one.
+        let guide = crate::cutscene::GUIDE;
+        let text = &guide[guide.find("{\"op\"").unwrap()..guide.find("\nAll times").unwrap()];
+        let mut op: Value = serde_json::from_str(text).unwrap();
+        op["cutscene"]["actors"][0]["object"] = json!(d.scene.objects[0].id);
+        op["cutscene"]["camera"].as_array_mut().unwrap().iter_mut().for_each(|s| s["look"] = Value::Null);
+        d.edit(|s, l| apply(s, &op, l)).unwrap();
         let _ = std::fs::remove_dir_all(&d.root);
     }
 
