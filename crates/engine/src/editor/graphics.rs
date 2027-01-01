@@ -1,13 +1,13 @@
 //! The page for graphics: the open scene large, presets below it, and every graphics option by the name people know.
 
-use super::widgets::{self as w, Kind, Palette, icon, look, spoken};
+use super::widgets::{self as w, Palette, icon, look, spoken};
 use super::{Action, Editor, Facts};
 use crate::doc::Doc;
 use crate::graphics::{self as g, At, Cost, GROUPS, Item, RECIPES};
 use crate::look::{Environment, Knob, Tone};
 use crate::reflex::Reflex;
 use crate::render::{Quality, Upscale};
-use egui::{Align2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use egui::{Align2, Rect, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use serde_json::{Map, Value, json};
 
 #[derive(Default)]
