@@ -1000,6 +1000,19 @@ pub mod tests {
     }
 
     #[test]
+    fn a_model_with_fewer_animations_can_take_over() {
+        let r = rig();
+        let mut m = Motion { seed: 7, face: Some(2), ..Default::default() };
+        m.play(&r, "Attack", 1.0, false).unwrap();
+        m.step(&r, None, Going { scale: 1.0, ..Default::default() });
+        let mut fewer = r.clone();
+        fewer.clips.truncate(1);
+        m.step(&fewer, None, Going { scale: 1.0, ..Default::default() });
+        assert_eq!((m.playing(&fewer), m.face), (Some("Idle"), Some(2)));
+        assert_eq!(m.pose(&fewer, 1.0).len(), fewer.bones.len());
+    }
+
+    #[test]
     fn changes_are_smooth() {
         let r = rig();
         let mut m = Motion::default();
