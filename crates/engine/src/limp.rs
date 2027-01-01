@@ -3,6 +3,7 @@
 
 use crate::limbs::{Limbs, set_turn, turn_of};
 use crate::rig::{Place, Rig};
+use crate::world::STEP;
 use glam::{Mat3, Mat4, Quat, Vec3};
 use rapier3d::prelude::{ColliderBuilder, GenericJointBuilder, Group, InteractionGroups, JointAxesMask, JointAxis, PhysicsWorld, Pose, RigidBodyBuilder, RigidBodyHandle};
 
@@ -31,6 +32,9 @@ pub struct Limp {
     /// Keeps the figure turned as it was, because its bones turn instead.
     pub turn: Quat,
     pub scale: f32,
+    /// Seconds since the fall or the last push, and for how long it has hardly moved.
+    age: f32,
+    still: f32,
 }
 
 /// How a limb may move against what it hangs on.
@@ -109,7 +113,7 @@ impl Limp {
             let m = at(p.bone);
             let (from, own) = (m.w_axis.truncate(), turn_of(&m));
             let back = own.inverse();
-            let speed = ((from - was(p.bone)) / crate::world::STEP).clamp_length_max(12.0);
+            let speed = ((from - was(p.bone)) / STEP).clamp_length_max(12.0);
             let high = ((p.ends.0.lerp(p.ends.1, 0.5).y - low) / tall).clamp(0.0, 1.0);
             let body = RigidBodyBuilder::dynamic().pose(Pose::from_parts(from, own)).linvel(speed + push * (0.55 + 0.75 * high)).angular_damping(0.8).linear_damping(0.05);
             let shape = ColliderBuilder::capsule_from_endpoints(back * (p.ends.0 - from), back * (p.ends.1 - from), p.thick);
@@ -144,7 +148,7 @@ impl Limp {
             }
             parts.push(Part { bone: p.bone, body });
         }
-        Some(Self { parts, pose: now.0.to_vec(), turn, scale })
+        Some(Self { parts, pose: now.0.to_vec(), turn, scale, age: 0.0, still: 0.0 })
     }
 
     pub fn remove(self, physics: &mut PhysicsWorld) {
@@ -159,8 +163,30 @@ impl Limp {
     pub fn rests(&self, physics: &PhysicsWorld) -> bool {
         self.parts.iter().all(|p| physics.bodies.get(p.body).is_none_or(|b| b.is_sleeping()))
     }
+    /// Once in every step. Joints that pull against the ground can twitch for a long time, so whoever hardly moves comes to rest.
+    /// The longer the fall is ago, the more counts as hardly.
+    pub fn calm(&mut self, physics: &mut PhysicsWorld) {
+        if self.rests(physics) {
+            return;
+        }
+        self.age += STEP;
+        let slow = 0.12 + (self.age - 2.0).clamp(0.0, 8.0) * 0.05;
+        let quiet = self.parts.iter().filter_map(|p| physics.bodies.get(p.body)).all(|b| b.linvel().length() < slow && b.angvel().length() < slow * 8.0);
+        self.still = if quiet { self.still + STEP } else { 0.0 };
+        if self.still > 0.5 {
+            for p in &self.parts {
+                if let Some(b) = physics.bodies.get_mut(p.body) {
+                    b.set_linvel(Vec3::ZERO, false);
+                    b.set_angvel(Vec3::ZERO, false);
+                    b.sleep();
+                }
+            }
+            self.still = 0.0;
+        }
+    }
     /// Another push, harder for what is near the place. In metres a second.
-    pub fn push(&self, physics: &mut PhysicsWorld, push: Vec3) {
+    pub fn push(&mut self, physics: &mut PhysicsWorld, push: Vec3) {
+        (self.age, self.still) = (0.0, 0.0);
         for p in &self.parts {
             if let Some(b) = physics.bodies.get_mut(p.body) {
                 b.set_linvel(b.linvel() + push, true);
@@ -234,6 +260,23 @@ mod tests {
         let m = t.mover.as_ref().unwrap();
         let pose = m.motion.standing(&m.rig, 1.0);
         (0..pose.len()).map(|b| t.new.0 + t.new.1 * m.rig.at(&pose, b).w_axis.truncate()).collect()
+    }
+
+    /// However they fall, nobody goes on twitching.
+    #[test]
+    fn every_fall_ends() {
+        let mut late = vec![];
+        for round in 0..4u32 {
+            let mut w = hall(8);
+            steps(&mut w, 5);
+            for id in 1..=8 {
+                let k = (round * 8 + id) as f32;
+                w.fall(id, Vec3::new((k * 2.4).sin() * 7.0, (k * 1.7).sin() * 3.0, (k * 3.1).cos() * 7.0)).unwrap();
+            }
+            steps(&mut w, 120 * 7);
+            late.extend((0..8).filter(|i| !w.things[*i].rests(&w)).map(|i| (round, i + 1)));
+        }
+        assert!(late.is_empty(), "still moving: {late:?}");
     }
 
     #[test]
