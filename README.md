@@ -351,7 +351,7 @@ The server only talks to the engine on your own computer, with a new secret key 
 
 ![The Menus page: parts to add and layers on the left, a title screen over the game in the middle, and its themes on the right](docs/menus.jpg)
 
-Pull buttons, bars, hearts, sliders and slots onto the screen over your own game, and press **Try it** to use them. Fifteen screens are ready to change, from a title screen to a shop,
+Pull buttons, bars, hearts, sliders and slots onto the screen over your own game, and press **Try it** to use them. Seventeen screens are ready to change, from a title screen to a shop,
 and nine themes make them fit any style. Every menu works with mouse, keys and gamepad by itself, and each game has a pause menu, settings and saved games from the start.
 
 ```lua
@@ -360,6 +360,19 @@ menu.show("shop")
 on("press", function(p)
   if p.id == "buy" then save.data.gold -= 5 end
 end)
+```
+
+### Animated badges
+
+![The badge editor: shapes and layers on the left, a badge with gold wings and a crown in the middle, its timeline below](docs/badges.jpg)
+
+![Four rank badges that snap together, flash and throw sparks](docs/moves/badges.gif)
+
+Ranks, medals and logos that snap together, flash and throw sparks. Stack shapes, choose from twenty metals and gems, and move everything on a timeline, or press **Ready timeline** and it builds itself up.
+Fifteen badges are ready to change, and AI tools can make new ones. One line plays one in your game:
+
+```lua
+menu.show("rank-up", { badge = "rank-gold", rank_title = "Gold" })
 ```
 
 ## Saved games, keys and gamepads

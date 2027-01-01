@@ -4,6 +4,7 @@
 //! units high. The same code draws it in the game, in the designer and for AI tools. Games without screens pay nothing,
 //! and a display is only painted again when a value on it changes.
 
+pub mod badge;
 pub mod desk;
 pub mod guide;
 pub mod layout;
@@ -158,6 +159,17 @@ words!(
     Choice = "Choice",
     Input = "Text field",
     Key = "Key",
+    Badge = "Badge",
+);
+
+words!(
+    /// When a badge plays.
+    Plays:
+    /// As soon as it is there, and again whenever its name or its value changes.
+    #[default]
+    Shown = "When it appears",
+    Change = "When it changes",
+    Never = "Never",
 );
 
 words!(
@@ -401,6 +413,9 @@ pub struct Element {
     pub needs: String,
     #[serde(skip_serializing_if = "usual")]
     pub moves: Moves,
+    /// When a badge plays its timeline.
+    #[serde(skip_serializing_if = "usual")]
+    pub play: Plays,
     /// The sound of a press, or "none".
     #[serde(skip_serializing_if = "usual")]
     pub sound: String,
@@ -465,6 +480,7 @@ impl Default for Element {
             only: String::new(),
             needs: String::new(),
             moves: Moves::No,
+            play: Plays::Shown,
             sound: String::new(),
             first: false,
             locked: false,
@@ -784,7 +800,7 @@ macro_rules! ready {
 }
 
 /// Screens that come with the engine. One of the project's own with the same name takes the place of one.
-pub const READY: &[Ready] = ready!("title", "pause", "settings", "hud-adventure", "hud-action", "hud-rules", "hud-gun", "hud-talk", "inventory", "dialogue", "shop", "saves", "controls", "game-over", "you-win", "credits");
+pub const READY: &[Ready] = ready!("title", "pause", "settings", "hud-adventure", "hud-action", "hud-rules", "hud-gun", "hud-talk", "inventory", "dialogue", "shop", "saves", "controls", "game-over", "you-win", "credits", "rank-up", "ranks");
 
 impl Ready {
     pub fn screen(&self) -> Result<Screen, String> {
@@ -829,11 +845,15 @@ pub fn load(folder: &Path, name: &str) -> Result<Screen, String> {
 }
 
 pub fn save(folder: &Path, name: &str, s: &Screen) -> Result<(), String> {
-    let path = folder.join(format!("{}.json", crate::assets::plain_name(name)?));
     s.check()?;
+    write(folder, name, json!(s))
+}
+
+pub(crate) fn write(folder: &Path, name: &str, v: Value) -> Result<(), String> {
+    let path = folder.join(format!("{}.json", crate::assets::plain_name(name)?));
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let temp = path.with_extension(format!("json.{}.tmp", std::process::id()));
-    let text = serde_json::to_string_pretty(&tidy(json!(s))).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(&tidy(v)).map_err(|e| e.to_string())?;
     std::fs::write(&temp, text).and_then(|_| std::fs::rename(&temp, &path)).map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -862,7 +882,7 @@ pub fn change(old: &Screen, ops: &Value) -> Result<Screen, String> {
     Ok(s)
 }
 
-fn patch<T: Serialize + serde::de::DeserializeOwned>(old: &T, with: &Value, what: &str) -> Result<T, String> {
+pub(crate) fn patch<T: Serialize + serde::de::DeserializeOwned>(old: &T, with: &Value, what: &str) -> Result<T, String> {
     let (Value::Object(mut all), Some(new)) = (json!(old), with.as_object()) else { return Err(format!("'{what}' must be a set of fields")) };
     for (k, v) in new {
         // Nothing means what the theme says.

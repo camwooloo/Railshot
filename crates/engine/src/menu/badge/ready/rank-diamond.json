@@ -1,0 +1,166 @@
+{
+ "about": "A brilliant diamond in a ring of light.",
+ "layers": [
+  {
+   "id": "spikes",
+   "shape": "spark",
+   "w": 26,
+   "h": 62,
+   "material": "platinum",
+   "depth": 5,
+   "fold": 0.9,
+   "copies": 8,
+   "around": 66,
+   "shadow": 0.3
+  },
+  {
+   "id": "halo",
+   "shape": "circle",
+   "w": 142,
+   "h": 142,
+   "material": "diamond",
+   "depth": 2,
+   "hollow": 5,
+   "glow": 0.3
+  },
+  {
+   "id": "disc",
+   "shape": "circle",
+   "w": 124,
+   "h": 124,
+   "material": "ink",
+   "finish": "glass",
+   "depth": 4,
+   "edge": 1
+  },
+  {
+   "id": "gem",
+   "shape": "gem",
+   "w": 92,
+   "h": 88,
+   "material": "diamond",
+   "finish": "gem",
+   "depth": 9,
+   "y": 6,
+   "glow": 0.55,
+   "shadow": 0.4
+  },
+  {
+   "id": "facets",
+   "shape": "triangle",
+   "w": 34,
+   "h": 44,
+   "material": "white",
+   "finish": "glass",
+   "depth": 3,
+   "y": 18,
+   "turn": 180,
+   "edge": 0.7
+  },
+  {
+   "id": "glints",
+   "shape": "spark",
+   "w": 14,
+   "h": 14,
+   "material": "white",
+   "finish": "flat",
+   "depth": 0,
+   "edge": 0,
+   "copies": 3,
+   "around": 50,
+   "spread": 150,
+   "glow": 0.5
+  }
+ ],
+ "moves": [
+  {
+   "layer": "spikes",
+   "do": "arrive",
+   "at": 0.55,
+   "for": 0.7,
+   "size": 0.4,
+   "turn": 45
+  },
+  {
+   "layer": "halo",
+   "do": "join",
+   "at": 0.15,
+   "cut": "quarters",
+   "far": 24
+  },
+  {
+   "layer": "disc",
+   "do": "appear",
+   "at": 0,
+   "before": 0.3
+  },
+  {
+   "layer": "gem",
+   "do": "join",
+   "at": 0.1,
+   "for": 0.6,
+   "cut": "shards",
+   "count": 9,
+   "far": 30,
+   "turn": 40
+  },
+  {
+   "layer": "facets",
+   "do": "appear",
+   "at": 0.7
+  },
+  {
+   "layer": "gem",
+   "do": "flash",
+   "at": 0.7,
+   "power": 1.4
+  },
+  {
+   "layer": "glints",
+   "do": "arrive",
+   "at": 1,
+   "for": 0.5,
+   "size": 0
+  },
+  {
+   "do": "flash",
+   "at": 0.7,
+   "power": 0.96
+  },
+  {
+   "do": "glow",
+   "at": 0.7,
+   "for": 1.3,
+   "power": 1.32
+  },
+  {
+   "do": "rings",
+   "at": 0.7,
+   "count": 3
+  },
+  {
+   "do": "sparks",
+   "at": 0.72,
+   "count": 16,
+   "far": 64
+  },
+  {
+   "do": "trace",
+   "at": 0.95
+  },
+  {
+   "do": "shine",
+   "at": 1.45
+  },
+  {
+   "do": "sound",
+   "at": 0.68,
+   "sound": "ui-confirm"
+  },
+  {
+   "do": "shine",
+   "at": 5.2,
+   "again": 5
+  }
+ ]
+}

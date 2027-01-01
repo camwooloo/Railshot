@@ -60,7 +60,7 @@ pub fn answer(doc: &mut Doc, play: Option<&mut Play>, command: &str, args: &Valu
     };
     // A person may be in the middle of changing it.
     let here = doc.menu_desk.is_open() && doc.menu_desk.name == name;
-    let now = |doc: &Doc| if here { Ok((*doc.menu_desk.screen).clone()) } else { load(&folder, &name) };
+    let now = |doc: &Doc| if here { Ok((*doc.menu_desk.sheet).clone()) } else { load(&folder, &name) };
     match command {
         "read_menu" => done(tidy(json!(now(doc)?))),
         "write_menu" | "change_menu" => {
