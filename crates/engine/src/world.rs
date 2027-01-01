@@ -364,6 +364,14 @@ impl World {
         ids.into_iter().filter_map(|id| self.show_effect(id, true).err()).collect()
     }
 
+    /// The effects of all objects as they are some time into a game: those that go on do, and the others are over.
+    pub fn effects_go_on(&mut self) {
+        self.show.playing.retain(|p| !p.of_object);
+        let _ = self.show_effects();
+        let time = self.time;
+        self.show.playing.retain(|p| !p.of_object || p.effect.endless || time < p.effect.whole());
+    }
+
     /// Start an effect for a script.
     pub fn effect(&mut self, name: &str, start: crate::vfx::show::Start) -> Result<u32, String> {
         let quiet = start.quiet;

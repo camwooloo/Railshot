@@ -52,7 +52,7 @@ pub struct Playing {
     pub age: f64,
     pub stopped: f64,
     /// It belongs to the `effect` of its object, and not to a script.
-    of_object: bool,
+    pub of_object: bool,
     path: VecDeque<Vec4>,
     floor: f32,
     /// Where the ground was last looked for.

@@ -39,10 +39,15 @@ pub enum Desk {
     Blocks,
     Effects,
     Music,
+    Controls,
 }
 
 impl Desk {
-    pub const ALL: [Self; 6] = [Self::Scene, Self::Characters, Self::Looks, Self::Blocks, Self::Effects, Self::Music];
+    pub const ALL: [Self; 7] = [Self::Scene, Self::Characters, Self::Looks, Self::Blocks, Self::Effects, Self::Music, Self::Controls];
+    /// It only has buttons and no picture of a scene, so nothing moves by itself.
+    pub fn flat(self) -> bool {
+        matches!(self, Self::Music | Self::Controls)
+    }
     pub fn name(self) -> &'static str {
         self.tool().name
     }
@@ -344,7 +349,7 @@ impl Home {
 
     /// Nothing moves here by itself, so the window only has to be painted when something happens.
     pub fn calm(&self) -> bool {
-        self.desk.is_none_or(|d| d == Desk::Music)
+        self.desk.is_none_or(Desk::flat)
     }
 
     fn sentence(&self) -> String {
@@ -572,17 +577,18 @@ impl Home {
                 self.menu = !self.menu;
             }
         }
-        // Closer together in a low window.
-        let step = ((r.height() - 320.0) / (TOOLS.len() - 1) as f32).clamp(56.0, 76.0);
+        // They move closer together when there are many.
+        let first = r.top() + 198.0;
+        let step = ((r.bottom() - 76.0 - first) / TOOLS.len() as f32).min(76.0);
         for (i, t) in TOOLS.iter().enumerate() {
-            let q = Rect::from_center_size(pos2(x, r.top() + 232.0 + i as f32 * step), vec2(108.0, step - 8.0));
+            let q = Rect::from_center_size(pos2(x, first + (i as f32 + 0.5) * step), vec2(108.0, step - 8.0));
             let desk = Desk::ALL.get(i).copied();
             let on = if desk.is_none() { self.watching } else { self.desk == desk };
             let a = look::tap(ui, t.name, q);
             let lit = look::lit(ui, &a);
             p.rect_filled(q, look::round(18.0), if on { c.fill } else { c.fill.gamma_multiply(lit) });
             look::icon(&p, t.icon, pos2(x, q.center().y - 11.0), 22.0, 1.7, if on { ORANGE } else { c.ink });
-            look::text(&p, pos2(x, q.center().y + 15.0), Align2::CENTER_CENTER, t.name, 14.0, 400.0, c.ink);
+            look::text(&p, pos2(x, q.center().y + 16.0), Align2::CENTER_CENTER, t.name, 14.0, 400.0, c.ink);
             look::focus(&p, &a, q, 18.0);
             if a.clicked() {
                 *wish = Some(desk.map_or(Do::Watch, Do::Desk));

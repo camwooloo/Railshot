@@ -1378,6 +1378,24 @@ mod tests {
     }
 
     #[test]
+    fn scripts_start_move_and_stop_effects() {
+        let mut t = Try::new("effects", vec![Object { name: "Post".into(), size: [0.2, 1.0, 0.2], position: [0.0, 0.5, -3.0], ..Default::default() }], &[("rules", "\
+            function start()\n\
+              flame = effect('campfire', vec(2, 0, 0))\n\
+              effect('small-blast', vec(-4, 0, 0), {size=2, quiet=true})\n\
+              find('Post').effect = 'torch'\n\
+              print(pcall(effect, 'no-such-thing', vec(0, 0, 0)))\n\
+            end\n\
+            function update() if time() > 1 and flame then flame:stop() flame = nil find('Post').effect = nil end end")]);
+        t.run(0.5, Input::default());
+        assert_eq!(t.play.game().world.show.playing.len(), 3, "{}", t.log());
+        assert!(t.log().starts_with("false") && t.log().contains("no-such-thing"), "{}", t.log());
+        // Flames and smoke burn out by themselves, and then nothing is left to draw.
+        t.run(7.0, Input::default());
+        assert!(t.play.game().world.show.playing.is_empty(), "{}", t.log());
+    }
+
+    #[test]
     fn things_can_be_made_pushed_hit_and_controlled() {
         let mut t = Try::new("make", vec![], &[("rules", "\
             function start()\n\

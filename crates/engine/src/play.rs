@@ -203,7 +203,9 @@ impl Play {
             sc.bring_back(s, &ids);
         }
         self.settle();
-        self.game.borrow_mut().world.changed = true;
+        let w = &mut self.game.borrow_mut().world;
+        w.effects_go_on();
+        w.changed = true;
     }
 
     /// The place at which `load_scene` wants the player.

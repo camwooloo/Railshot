@@ -30,7 +30,10 @@ Units are metres and degrees. Y is up. A yaw of 0 looks towards -Z, and 90 looks
 A position is the centre of an object. Use stand_on to put its underside at a height instead.
 Make related changes in one change_scene call: it is one undo step, and nothing changes if any part fails.
 What a game does is written in scripts: read script_guide before writing one, then play, walk and read_log to test it.
+Scripts ask for actions such as jump or use, never for keys, so that gamepads and changed keys work: add yours with set_controls, for keys and gamepad both.
+save_game and load_game keep a running game and go on with it, which also brings you back to the same moment while testing. Let players save too: see SAVING in script_guide.
 Music and sound effects are made with the engine's own studio: read sound_guide, then write_sound. Every game needs them, and list_sounds has some that are ready.
+Fire, smoke, magic, weather, hits and explosions are visual effects: list_effects has many that are ready, and effect_guide tells how to design your own with write_effect. Look at each with preview_effect. Objects wear them with the field effect, and scripts start them with effect().
 How a scene looks is a graphics style: turn the person's words into one with list_graphics_styles.
 Look at the result with take_screenshot. Changes stay in memory until save_scene.
 Engines run without a window and stay out of the person's way. One icon in the system tray shows them what all of them are doing.
@@ -49,6 +52,7 @@ stand_on: a height, in place of position y; glow: strength of glowing and of the
 element: which style guide element glows, such as fire, lightning, void or ice; \
 solid: blocks the player; dynamic: loose, can be pushed and falls; locked: can't be picked by clicking (for walls); \
 visible: false hides it, for invisible walls and zones; script: name of a script that runs for this object, or null, own or ready-made; data: settings for the script, such as {\"key\": \"gate\"}; \
+effect: a visual effect that plays at the object, from list_effects, or null; effect_size: 1 is its own size; effect_up: metres above the object's middle; effect_color: '#rrggbb' to recolour it, or null; \
 light: null or {kind: point or spot (shines along the object's own -Y), color, element (replaces color), \
 intensity (10 is a small lamp, 100 a strong spot), range, angle, shadows (one spot per scene), bounce (false for short flashes and lamps that fly around: cheaper)}.";
 
@@ -204,6 +208,21 @@ fn tools() -> Vec<Tool> {
             json!({ "lines": { "type": "integer", "description": "50 if left out" } }), &[], true),
         tool("run_code", "Run a line or more of script code in the game that is playing, and get back what it returns. For testing: return player.position, or find('Door').data.open. Only changes the running game, never the scene.".into(),
             json!({ "code": text("Luau code. Use return for the answer") }), &["code"], false),
+        tool("effect_guide", "How to design visual effects such as fire, smoke, magic, weather, hits and explosions: what an effect is made of, every setting of its layers, and what makes effects look good. Read it before the first effect of your own.".into(), json!({}), &[], true),
+        tool("list_effects", "All visual effects that a game can use: the ready ones and the project's own, with what each looks like and how heavy it is.".into(), json!({}), &[], true),
+        tool("read_effect", "An effect as it is written, with all its layers. The ready ones are good examples: campfire, explosion, portal and lightning-strike.".into(),
+            json!({ "name": text("Its name") }), &["name"], true),
+        tool("write_effect", "Design a visual effect and save it as effects/NAME.json, in place of an older one with that name. Look at it with preview_effect afterwards. Games use it by name: in an object's field effect, or with effect() in scripts.".into(),
+            json!({ "name": text("Letters, digits, _ and -"), "effect": { "type": "object", "description": "As in effect_guide" } }), &["name", "effect"], false),
+        tool("change_effect", "Change parts of an effect and save it. Also makes a changed copy of a ready one in the project, under the same name or with save_as under another.".into(),
+            json!({ "name": text("Its name"), "changes": { "type": "object", "description": "Only what is different, as in effect_guide. Layers are found by their names" }, "save_as": text("Keep the old one and save the result under this name"), "undo": flag("Take the last change of this effect back instead") }), &["name"], false),
+        tool("delete_effect", "Delete one of the project's own effects. A changed copy of a ready effect goes back to the original.".into(),
+            json!({ "name": text("Its name") }), &["name"], false),
+        tool("preview_effect", "See an effect: one picture with several moments of it side by side, on a stage without the scene around it. Give effect instead of name to try a design without saving it. Not while the game is playing.".into(),
+            json!({ "name": text("Its name"), "effect": { "type": "object", "description": "Or a whole effect, as in effect_guide" },
+                "times": { "type": "array", "items": { "type": "number" }, "maxItems": 12, "description": "The seconds to show. Fitting ones if left out" },
+                "background": { "type": "string", "enum": ["studio", "night", "day"], "description": "studio (default) is dark. Check in the light that the game will have" },
+                "closer": number("Above 1 is nearer, such as 2 for details") }), &[], true),
         tool("sound_guide", "How to make music and sound effects with the engine's own studio: how to write a piece, all instruments and effects, and what makes music and effects good. Read it before the first piece.".into(), json!({}), &[], true),
         tool("list_sounds", "All music and sounds that a game can play: the project's own pieces and files, pieces that are ready to use, and simple built-in sounds.".into(), json!({}), &[], true),
         tool("read_sound", "A piece of music or a sound effect as it is written: tempo, tracks, instruments, notes and effects. Good examples are ember-ruins and magic-blast.".into(),
@@ -543,7 +562,7 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "undo" => "undo",
         "save_scene" => "save",
         "open_scene" => "open",
-        "play" | "stop" | "walk" | "sound_guide" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
+        "play" | "stop" | "walk" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "sound_guide" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
         "list_scripts" => "scripts",
         "list_starter_games" => "starters",
         "start_game" => "start_game",

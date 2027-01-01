@@ -76,6 +76,10 @@ fn facts(doc: &Doc, name: &str, e: &Effect) -> Value {
 }
 
 pub fn answer(doc: &mut Doc, command: &str, args: &Value) -> Result<Value, String> {
+    work(doc, command, args).map(super::tidy)
+}
+
+fn work(doc: &mut Doc, command: &str, args: &Value) -> Result<Value, String> {
     let name = || args["name"].as_str().ok_or("'name' is needed");
     for problem in if command == "effect_guide" { vec![] } else { doc.effects.refresh() } {
         if args["name"].as_str().is_some_and(|n| problem.starts_with(&format!("effects/{n}.json"))) && command != "write_effect" {
@@ -191,7 +195,7 @@ pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, 
     let mut about = args["name"].as_str().map_or(json!({}), |n| facts(doc, n, &e));
     about["moments"] = json!(times.iter().map(|t| (t * 100.0).round() / 100.0).collect::<Vec<_>>());
     about["order"] = json!("from left to right, then the next row");
-    Ok((sheet, about))
+    Ok((sheet, super::tidy(about)))
 }
 
 /// How far from the middle a flying effect goes around, in metres.

@@ -410,7 +410,7 @@ mod tests {
         let before = |session| Before { store: store.clone(), session, ..Default::default() };
         let mut p = Play::after(before(Session::default()), &scene, Rc::default(), &scripts);
         run(&mut p, 1.0, Input { walk: Vec2::Y, ..Default::default() });
-        ask(&mut p, "find('Lamp').tint = '#ff0000' find('Lamp').size = vec(2, 2, 2) find('Helper 2'):destroy()
+        ask(&mut p, "find('Lamp').tint = '#ff0000' find('Lamp').effect = 'torch' find('Box').effect = 'explosion' find('Lamp').size = vec(2, 2, 2) find('Helper 2'):destroy()
             spawn{name='Bomb', script='bomb', position=vec(-3, 1, -3)} player.data.keys = {gate=true} save.data.level = 4
             save.data.odd = print find('Helper 1').position = vec(1, 9, 1) find('Box').velocity = vec(0, 6, 0)");
         run(&mut p, 0.5, Input { walk: Vec2::X, ..Default::default() });
@@ -435,6 +435,8 @@ mod tests {
         q.restore(&saved.state, &scene, None);
         let is = state(&mut q);
         assert_eq!((&was.0, &was.3), (&is.0, &is.3));
+        let burning: Vec<_> = q.game().world.show.playing.iter().map(|p| (p.start.on, p.effect.endless)).collect();
+        assert!(burning.iter().any(|b| b.1), "the torch went out: {burning:?}");
         assert!(was.1.distance(is.1) < 1e-3 && was.2.distance(is.2) < 1e-3, "{was:?} {is:?}");
         assert!(log(&q).contains("1 seven 4 true Box"), "{}", log(&q));
         assert!((ask(&mut q, "return find('Bomb').data.left").parse::<f32>().unwrap() - 4.5).abs() < 0.03);
