@@ -148,6 +148,13 @@ impl Doc {
         Ok(starter)
     }
 
+    /// A scene from somewhere else in the place of the open one. It is not saved yet.
+    pub fn take_scene(&mut self, scene: Scene, name: &str) -> Result<(), String> {
+        self.need_models(&scene)?;
+        self.begin(scene, name);
+        Ok(())
+    }
+
     fn begin(&mut self, scene: Scene, name: &str) {
         let taken = self.scenes();
         let free = std::iter::once(name.to_string()).chain((2..).map(|i| format!("{name}-{i}"))).find(|n| !taken.contains(n));

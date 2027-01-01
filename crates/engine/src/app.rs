@@ -618,11 +618,7 @@ impl Engine {
         self.editor.studio.silence();
         self.need_person();
         let loaded = state.is_some();
-        if self.doc.scene.roblox.is_some()
-            && let Err(e) = self.doc.load_for(&[json!({ "op": "add", "object": { "model": crate::roblox::run::WEDGE } })])
-        {
-            eprintln!("{e}");
-        }
+        crate::roblox::tools::ready(&mut self.doc);
         let mut p = Play::after(before, &self.doc.scene, self.doc.library.clone(), &self.doc.scripts());
         match state {
             Some((s, way)) => p.restore(&s, &self.doc.scene, way.as_ref()),
@@ -2025,6 +2021,29 @@ impl Engine {
             });
             return drop(r.reply.send(done));
         }
+        if crate::roblox::tools::knows(&r.command) {
+            let before = self.doc.file.clone();
+            let done = crate::roblox::tools::answer(&mut self.doc, self.play.as_mut(), &r.command, &r.args).map(|mut v| {
+                if r.command == "import_roblox" {
+                    self.stop_play();
+                    self.editor.arrive(&self.doc);
+                } else if let (Some(p), true) = (&mut self.play, matches!(r.command.as_str(), "write_roblox_script" | "use_roblox_scripts") && before == self.doc.file && self.doc.scene.roblox.is_some()) {
+                    p.rebuild(&self.doc.scene, self.doc.library.clone(), &self.doc.scripts());
+                    merge(&mut v, json!({ "scripts_started_again": true }));
+                }
+                v
+            });
+            (self.last_hud, self.paint_at) = (None, Instant::now());
+            return drop(r.reply.send(done));
+        }
+        if r.command == "publish_roblox" {
+            let live = r.args["for_players"] == true;
+            match crate::roblox::tools::to_send(&mut self.doc) {
+                Ok((file, to, _)) => drop(std::thread::spawn(move || r.reply.send(crate::roblox::publish::send(&file, &to, live)))),
+                Err(e) => drop(r.reply.send(Err(e))),
+            }
+            return;
+        }
         if r.command == "export_game" {
             // Nobody has to wait for it but who asked.
             let begun = if self.doc.unsaved() {
@@ -2570,6 +2589,12 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "undo" => "Took back a change".into(),
         "redo" => "Brought back a change".into(),
         "start_game" => format!("Started from the game {}", of("game")),
+        "write_roblox_script" => format!("Wrote the Roblox script {}", of("name")),
+        "use_roblox_scripts" => "Chose the scripts of the Roblox game".into(),
+        "press_roblox" if args["what"].is_string() => format!("Pressed {}", of("what")),
+        "export_roblox" => "Made a Roblox place".into(),
+        "import_roblox" => "Brought in a Roblox place".into(),
+        "publish_roblox" => "Sent the game to Roblox".into(),
         "write_script" => format!("Wrote the script {}", of("name")),
         "run_code" => "Ran a line of code".into(),
         "enemies" => "Looked at the enemies".into(),
