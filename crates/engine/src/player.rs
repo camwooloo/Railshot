@@ -131,7 +131,7 @@ impl Player {
         let radius = (height * 0.195).min(height * 0.49);
         let spawn = Vec3::from(scene.spawn) + Vec3::Y * (height * 0.5 + 0.02);
         let body = exists.then(|| {
-            let shape = ColliderBuilder::capsule_y(height * 0.5 - radius, radius).user_data(PLAYER);
+            let shape = ColliderBuilder::capsule_y(height * 0.5 - radius, radius).user_data(PLAYER).collision_groups(crate::limp::not_in_the_way());
             world.physics.insert(RigidBodyBuilder::kinematic_position_based().translation(spawn), shape).0
         });
         let size = height / 1.8;
@@ -216,10 +216,13 @@ impl Player {
         (self.old_pos, self.old_facing, self.velocity) = (self.pos, self.facing, Vec3::ZERO);
     }
     /// Go along with the own body after it has fallen. The camera follows softly.
-    pub fn carry(&mut self, world: &World, to: Vec3) {
+    pub fn carry(&mut self, world: &mut World, to: Vec3) {
         (self.old_pos, self.old_facing) = (self.pos, self.facing);
         (self.pos, self.velocity, self.grounded, self.air_time) = (to, Vec3::ZERO, true, 0.0);
         self.move_camera(world, false);
+        if let Some(b) = self.body.and_then(|b| world.physics.bodies.get_mut(b)) {
+            b.set_next_kinematic_translation(to);
+        }
     }
     /// The camera is there at once, without a flight from the old place.
     fn jump_camera(&mut self) {

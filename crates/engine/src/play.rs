@@ -119,7 +119,7 @@ impl Play {
         match fallen.map(|o| o.pos()) {
             Some(at) => {
                 let up = g.player.settings.height * 0.35;
-                g.player.carry(&g.world, at + Vec3::Y * up);
+                g.player.carry(&mut g.world, at + Vec3::Y * up);
             }
             None => g.player.step(&mut g.world, input),
         }

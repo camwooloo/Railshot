@@ -72,6 +72,12 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
                         for o:animate the movements Wave, Strike, Smash, Dodge, Hurt, Cast and Defeat (with {hold=true}),
                         and the poses Ready, Glance, Crossed and Kneel for o.animation
                         Without that they blink by themselves, and built-in characters change their mood for a moment now and then
+  o:fall(push)          lets a 3D character go limp: physics moves the whole body, pushed by a vector in m/s, or nothing.
+                        They lie where they fall (o.fallen is true, o.position follows) until o:get_up(), which returns
+                        how many seconds it takes. o:move_to(v) puts them somewhere else, standing at once.
+                        For hits: o:fall(vector.normalize(o.position - from) * 5 + vec(0, 2, 0)). It works on the player's body too.
+                        People need bones with usual names, as from Mixamo, Blender, Unreal or make_character
+  Feet fit stairs and slopes by themselves when the scene's `feet` setting is on, as it is in new scenes.
   To show the player as such a character, give the player's `body` setting the id of the object.
 
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
@@ -1152,6 +1158,43 @@ mod tests {
         // It looks along +Z, so turning towards something in that direction is no turn.
         let turn = play.run("local g = find('Guard') g:look_at(g.position + vec(0, 3, 9)) return g.rotation.y").unwrap();
         assert!(turn.to_string().trim_matches('"').parse::<f32>().is_ok_and(|v| v.abs() < 0.01 || (v.abs() - 360.0).abs() < 0.01), "{turn}");
+    }
+
+    /// Somebody made of bones, as the player and as somebody who is run over.
+    #[test]
+    fn players_and_others_fall_and_get_up() {
+        let mut library = crate::assets::Library::default();
+        let model = crate::character::Character::default().make().unwrap();
+        let size = model.size.to_array();
+        library.models.push(("someone".into(), model));
+        let who = |name: &str, x: f32| Object { name: name.into(), shape: Shape::Model, model: Some("someone".into()), size, position: [x, size[1] * 0.5, 0.0], ..Default::default() };
+        let mut scene = Scene::default();
+        scene.add(Object { position: [0.0, -0.5, 0.0], size: [80.0, 1.0, 80.0], ..Default::default() });
+        let hero = scene.add(Object { solid: false, ..who("Hero", 0.0) });
+        scene.add(Object { script: Some("topple".into()), ..who("Guard", 6.0) });
+        scene.add(Object { name: "Ball".into(), shape: Shape::Sphere, position: [8.5, 1.0, 0.0], size: [0.5; 3], dynamic: true, ..Default::default() });
+        scene.player.body = Some(hero);
+        scene.player.kind = crate::scene::PlayerKind::ThirdPerson;
+        let mut play = Play::new(&scene, Rc::new(library), &PathBuf::from("no-scripts"));
+        let go = |p: &mut Play, seconds: f32| (0..(seconds / STEP) as usize).for_each(|_| p.update(STEP * 1.0001, Input::default()));
+        let told = |p: &mut Play, code: &str| p.run(code).unwrap();
+        go(&mut play, 0.5);
+        told(&mut play, "find('Ball').velocity = vec(-9, 0, 0) find('Hero'):fall(vec(0, 1, 5))");
+        go(&mut play, 1.5);
+        assert_eq!(told(&mut play, "return find('Guard').fallen and find('Hero').fallen"), true);
+        // The player lies where the body does, and so does the camera.
+        let (player, body) = (play.game().player.feet(), play.game().world.object(hero).unwrap().pos());
+        assert!(body.z > 0.3 && body.y < 0.6 && (player - body).with_y(0.0).length() < 0.1, "{player} {body}");
+        let eye = play.view().eye;
+        assert!(told(&mut play, "return find('Hero'):get_up()").as_f64().unwrap() > 0.5);
+        go(&mut play, 0.05);
+        assert!(play.view().eye.distance(eye) < 0.4, "the camera doesn't jump");
+        go(&mut play, 2.5);
+        assert_eq!(told(&mut play, "return find('Guard').fallen or find('Hero').fallen"), false);
+        assert!(play.game().player.grounded() && play.game().player.feet().y.abs() < 0.1);
+        let wrong = play.run("find('Ball'):fall()").unwrap_err();
+        assert!(wrong.contains("can't fall"), "{wrong}");
+        assert_eq!(play.game().log.errors, 0, "{:?}", play.game().log.lines);
     }
 
     #[test]
