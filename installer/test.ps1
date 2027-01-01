@@ -55,9 +55,11 @@ Write-Host "--- every page, in one window"
 foreach ($page in "scene", "characters", "looks", "blocks", "music") {
     Start-Process "$app\railshot.exe" "--program --mute --quality low --root `"$HOME\Railshot\My game`" --open $page"
     Until "the page $page opens" 90 { Windows "Railshot" }
-    Start-Sleep 20; Picture "page-$page"
-    $open = Windows "Railshot"
-    Check "one window, and it answers" ($open.Count -eq 1 -and $open[0].Responding)
+    Check "in one window" (@(Windows "Railshot").Count -eq 1)
+    # There is no graphics card here, so getting the graphics ready takes long.
+    Start-Sleep 5; $script:calm = 0
+    Until "it is ready" 300 { if (@(Windows "Railshot" | Where-Object Responding).Count) { $script:calm++ } else { $script:calm = 0 }; $script:calm -gt 15 }
+    Picture "page-$page"
     Leave
 }
 
