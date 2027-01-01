@@ -100,7 +100,8 @@ pub fn gap_line(ui: &mut Ui, c: &Palette) {
 /// A number as people write it.
 pub fn plain(v: f32, digits: usize) -> String {
     let t = format!("{v:.digits$}");
-    if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.').to_string() } else { t }.replace("-0", if v > -0.0005 { "0" } else { "-0" })
+    let t = if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.') } else { &t };
+    if t == "-0" { "0".into() } else { t.into() }
 }
 
 fn digits_for(span: f32) -> usize {

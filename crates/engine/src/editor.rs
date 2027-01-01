@@ -71,7 +71,6 @@ pub struct Facts<'a> {
     pub reflex: Option<Reflex>,
     /// The renderer is there, so scenes can be shown.
     pub ready: bool,
-    pub full: bool,
 }
 
 pub struct Editor {
@@ -144,11 +143,6 @@ impl Editor {
     }
     pub fn desk(&self) -> Option<Desk> {
         self.home.as_ref().and_then(|h| h.desk)
-    }
-    pub fn open(&mut self, desk: Desk) {
-        if let Some(h) = &mut self.home {
-            h.open(Some(desk));
-        }
     }
     /// The graphics card was given back, and every picture with it.
     pub fn forget_pictures(&mut self, doc: &Doc) {
@@ -568,4 +562,231 @@ fn history(ui: &Ui, c: &Palette, right: Pos2, doc: &mut Doc, actions: &mut Vec<A
     r.left()
 }
 
-// TESTS
+#[cfg(test)]
+mod tests {
+    use super::view::{Handle, Lens, hit_box, slide};
+    use super::*;
+    use crate::character::Character;
+    use crate::scene::{Rgb, Shape};
+    use egui::{Pos2, pos2, vec2};
+
+    fn lens() -> Lens {
+        let mut e = Editor::new();
+        e.eye = Vec3::new(2.0, 3.0, 6.0);
+        e.look_at(Vec3::new(0.0, 1.0, 0.0));
+        Lens { view: e.view(), rect: Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 900.0)) }
+    }
+
+    /// Runs the whole editor with made-up mouse and key input, without a window.
+    struct Bench {
+        ctx: egui::Context,
+        editor: Editor,
+        doc: Doc,
+        time: f64,
+    }
+
+    impl Bench {
+        fn new(name: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("railshot-editor-{}-{name}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            let ctx = egui::Context::default();
+            look::dress(&ctx);
+            let mut d = Self { ctx, editor: Editor::new(), doc: Doc::open(&root, None).unwrap(), time: 0.0 };
+            d.editor.move_in(Home::guest(root), Some(Desk::Scene));
+            d.editor.eye = Vec3::new(-1.2, 2.2, 4.6);
+            d.editor.look_at(Vec3::new(2.8, 0.7, 0.6));
+            d.frame(vec![]);
+            d.frame(vec![]);
+            d
+        }
+        fn frame(&mut self, events: Vec<egui::Event>) -> Vec<Action> {
+            self.time += 1.0 / 60.0;
+            let screen_rect = Some(Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 900.0)));
+            let raw = egui::RawInput { screen_rect, events, time: Some(self.time), focused: true, ..Default::default() };
+            let perf = Perf::new(1.0);
+            let facts = Facts {
+                perf: &perf,
+                stats: Stats::default(),
+                gpu: GpuTimes::default(),
+                quality: Default::default(),
+                upscale: Default::default(),
+                dlss: None,
+                rays: None,
+                reflex: None,
+                triangles: 0,
+                draw_calls: 0,
+                adapter: "",
+                ready: true,
+            };
+            let (editor, doc) = (&mut self.editor, &mut self.doc);
+            let mut done = vec![];
+            let mut out = self.ctx.run_ui(raw, |ui| done = editor.show(ui, doc, &facts, &mut Asks::default()));
+            out.textures_delta.clear();
+            done
+        }
+        fn mouse(&mut self, from: Pos2, to: Pos2) {
+            let button = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            self.frame(vec![egui::Event::PointerMoved(from)]);
+            self.frame(vec![button(from, true)]);
+            for i in 1..=5 {
+                self.frame(vec![egui::Event::PointerMoved(from + (to - from) * (i as f32 / 5.0))]);
+            }
+            self.frame(vec![button(to, false)]);
+            self.frame(vec![]);
+        }
+        fn key(&mut self, key: egui::Key, modifiers: egui::Modifiers) {
+            for pressed in [true, false] {
+                self.frame(vec![egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers }]);
+            }
+        }
+        fn lens(&self) -> Lens {
+            Lens { view: self.editor.view(), rect: self.editor.view }
+        }
+    }
+    impl Drop for Bench {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.doc.root);
+        }
+    }
+
+    #[test]
+    fn select_move_undo_and_delete_with_the_mouse() {
+        let mut d = Bench::new("mouse");
+        let case = d.doc.scene.objects.iter().find(|o| o.name == "Ceramic case").unwrap().clone();
+        let at = d.lens().point(case.pos()).unwrap();
+        d.mouse(at, at);
+        assert_eq!(d.doc.selected, Some(case.id), "a click selects");
+
+        // Pull the red arrow one metre to the right.
+        let lens = d.lens();
+        let grip = case.pos() + Vec3::X * 0.5;
+        let (from, to) = (lens.point(grip).unwrap(), lens.point(grip + Vec3::X).unwrap());
+        d.mouse(from, to);
+        let moved = d.doc.scene.get(case.id).unwrap().pos() - case.pos();
+        assert!((moved - Vec3::X).length() < 0.02, "moved by {moved:?}");
+        assert_eq!(d.doc.selected, Some(case.id), "still selected after moving");
+
+        d.key(egui::Key::Z, egui::Modifiers::COMMAND);
+        assert_eq!(d.doc.scene.get(case.id).unwrap().pos(), case.pos(), "one undo takes the whole move back");
+        d.key(egui::Key::D, egui::Modifiers::COMMAND);
+        assert_ne!(d.doc.selected, Some(case.id));
+        let count = d.doc.scene.objects.len();
+        d.key(egui::Key::Delete, egui::Modifiers::NONE);
+        assert_eq!((d.doc.scene.objects.len(), d.doc.selected), (count - 1, None));
+
+        // A click on bare wall selects nothing.
+        d.doc.selected = Some(case.id);
+        let wall = d.lens().point(Vec3::new(3.0, 3.2, -8.0)).unwrap();
+        d.mouse(wall, wall);
+        assert_eq!(d.doc.selected, None);
+    }
+
+    #[test]
+    fn screen_and_room_agree() {
+        let l = lens();
+        let centre = l.point(Vec3::new(0.0, 1.0, 0.0)).unwrap();
+        assert!(centre.distance(pos2(800.0, 450.0)) < 0.5, "{centre:?}");
+        for p in [Vec3::new(1.0, 0.5, -2.0), Vec3::new(-2.0, 2.0, 1.0)] {
+            let r = l.ray(l.point(p).unwrap());
+            let off = (p - r.from).cross(r.dir).length();
+            assert!(off < 1e-3, "{off}");
+        }
+    }
+
+    #[test]
+    fn handles_move_along_their_axis() {
+        let l = lens();
+        let at = Vec3::new(0.0, 1.0, 0.0);
+        for i in 0..3 {
+            let goal = at + Vec3::AXES[i] * 1.5;
+            let to = slide(Handle::Axis(i), at, Quat::IDENTITY, &l.ray(l.point(goal).unwrap())).unwrap();
+            assert!((to - goal).length() < 1e-2, "axis {i}: {to:?}");
+        }
+        let goal = Vec3::new(1.2, 1.0, -0.7);
+        let to = slide(Handle::Plane(1), at, Quat::IDENTITY, &l.ray(l.point(goal).unwrap())).unwrap();
+        assert!((to - goal).length() < 1e-2);
+    }
+
+    #[test]
+    fn clicks_find_the_nearest_box() {
+        let o = Object { position: [0.0, 1.0, 0.0], rotation: [0.0, 45.0, 0.0], ..Default::default() };
+        let l = lens();
+        let t = hit_box(&o, &l.ray(pos2(800.0, 450.0))).unwrap();
+        let far = (l.view.eye - o.pos()).length();
+        assert!(t < far && t > far - 1.0);
+        assert!(hit_box(&o, &l.ray(pos2(100.0, 100.0))).is_none());
+    }
+
+    #[test]
+    fn characters_change_and_keep_their_feet_on_the_ground() {
+        let mut d = Bench::new("character");
+        d.doc.make_character("rin", &serde_json::json!({ "hair": { "color": "#d8c8a0" } }), None).unwrap();
+        d.editor.add_model(&mut d.doc, "character/rin".into(), None).unwrap();
+        d.doc.commit();
+        let id = d.doc.selected.unwrap();
+        let old = d.doc.character("character/rin").unwrap();
+        let mut c = old.clone();
+        (c.height, c.hair.tips) = (1.4, Some(Rgb::hex(0xff0000)));
+        let foot = |o: &Object| o.position[1] - o.size[1] * 0.5;
+        let before = d.doc.scene.get(id).unwrap().clone();
+        d.doc.keep_character("character/rin", &c).unwrap();
+        d.doc.show_character("character/rin", c.make().unwrap());
+        assert_eq!(d.doc.character("character/rin").unwrap(), c);
+        let after = d.doc.scene.get(id).unwrap();
+        assert!(after.size[1] < before.size[1] * 0.81 && (foot(after) - foot(&before)).abs() < 0.001, "{:?} {:?}", before.size, after.size);
+        // Under another name it stays in the scene.
+        let new = d.doc.rename_character("character/rin", "aki").unwrap();
+        assert_eq!(new, "character/aki");
+        assert_eq!(d.doc.scene.get(id).unwrap().model.as_deref(), Some("character/aki"));
+        // Another one that begins as a copy.
+        d.doc.make_character("twin", &serde_json::json!({ "height": 1.5 }), Some("aki")).unwrap();
+        assert_eq!(d.doc.character("character/twin").unwrap(), Character { height: 1.5, ..c });
+        assert!(d.doc.make_character("third", &serde_json::Value::Null, Some("nobody")).is_err());
+    }
+
+    #[test]
+    fn every_page_opens_and_nothing_is_lost_without_asking() {
+        let mut d = Bench::new("pages");
+        for desk in Desk::ALL {
+            d.editor.home.as_mut().unwrap().open(Some(desk));
+            d.frame(vec![]);
+            d.frame(vec![]);
+            assert_eq!(d.editor.desk(), Some(desk));
+            assert_eq!(d.editor.shows_scene(), desk != Desk::Music);
+        }
+        assert!(!d.editor.ask_first(&mut d.doc, Next::Close), "there is nothing to lose yet");
+        d.doc.scene.objects.pop();
+        d.doc.revision += 1;
+        assert!(d.editor.ask_first(&mut d.doc, Next::Close));
+        // While the question is open, no shortcut changes anything.
+        d.key(egui::Key::Z, egui::Modifiers::COMMAND);
+        assert!(d.doc.unsaved());
+    }
+
+    #[test]
+    fn dropped_files_become_models_and_materials() {
+        let mut d = Bench::new("import");
+        let from = d.doc.root.join("downloads");
+        std::fs::create_dir_all(from.join("Red Tiles")).unwrap();
+        std::fs::write(from.join("Old Sign.obj"), "o Sign\nv 0 0 0\nv 2 0 0\nv 2 1 0\nv 0 1 0\nf 1 2 3 4\n").unwrap();
+        image::RgbaImage::from_pixel(8, 8, image::Rgba([200, 10, 10, 255])).save(from.join("Red Tiles/tiles_basecolor.png")).unwrap();
+        let before = d.doc.scene.objects.len();
+        for name in ["old-sign", "old-sign-2"] {
+            let said = d.editor.bring_in(&mut d.doc, &from.join("Old Sign.obj"));
+            assert!(said.starts_with("Imported"), "{said}");
+            let o = d.doc.selected.and_then(|id| d.doc.scene.get(id)).unwrap();
+            assert_eq!(o.model.as_deref(), Some(name));
+        }
+        assert_eq!(d.doc.scene.objects.len(), before + 2);
+        d.doc.selected = d.doc.scene.objects.iter().find(|o| o.shape == Shape::Box).map(|o| o.id);
+        let said = d.editor.bring_in(&mut d.doc, &from.join("Red Tiles"));
+        assert!(said.starts_with("Imported"), "{said}");
+        assert_eq!(d.doc.selected.and_then(|id| d.doc.scene.get(id)).unwrap().surface.as_deref(), Some("red-tiles"));
+        assert!(d.editor.bring_in(&mut d.doc, &from.join("missing.glb")).starts_with("Could not import"));
+    }
+}

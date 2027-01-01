@@ -1136,7 +1136,6 @@ impl Engine {
                 reflex: r.and_then(|r| r.reflex()),
                 rays: r.filter(|r| r.can_trace()).map(|r| r.options.rays),
                 ready: r.is_some(),
-                full: self.window.fullscreen().is_some(),
             };
             if let Some((n, _)) = self.note.take() {
                 self.editor.say(&ctx, &n);

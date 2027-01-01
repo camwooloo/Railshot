@@ -1104,7 +1104,7 @@ mod tests {
         assert!(r.notes().is_empty());
 
         // The clip above: four beats fill the row, so half the width is two beats.
-        let clip = pos2(600.0, 130.0);
+        let clip = pos2(600.0, 204.0);
         r.mouse(PointerButton::Primary, clip, clip + vec2(260.0, 0.0));
         assert_eq!(r.doc.desk.piece.tracks[0].clips[0].at, 1.0);
         r.key(Key::D, Modifiers::COMMAND);
