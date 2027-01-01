@@ -1,0 +1,162 @@
+{
+ "about": "A winged shield for those who protect others.",
+ "layers": [
+  {
+   "id": "wings",
+   "shape": "wing",
+   "w": 78,
+   "h": 112,
+   "material": "silver",
+   "depth": 7,
+   "x": 54,
+   "y": -10,
+   "mirror": true,
+   "fold": 0.3,
+   "shadow": 0.5
+  },
+  {
+   "id": "inner",
+   "shape": "wing",
+   "w": 54,
+   "h": 78,
+   "material": "sapphire",
+   "depth": 6,
+   "x": 46,
+   "y": 0,
+   "mirror": true,
+   "finish": "smooth",
+   "shadow": 0.4
+  },
+  {
+   "id": "shield",
+   "shape": "shield",
+   "w": 92,
+   "h": 112,
+   "material": "silver",
+   "depth": 8,
+   "fold": 0.7,
+   "y": 6,
+   "shadow": 0.6
+  },
+  {
+   "id": "field",
+   "shape": "shield",
+   "w": 70,
+   "h": 86,
+   "material": "sapphire",
+   "depth": 5,
+   "finish": "smooth",
+   "sunk": true,
+   "y": 6,
+   "edge": 0.8
+  },
+  {
+   "id": "star",
+   "shape": "star",
+   "w": 56,
+   "h": 66,
+   "material": "gold",
+   "points": 4,
+   "inner": 0.38,
+   "depth": 12,
+   "y": 4,
+   "shadow": 0.5
+  },
+  {
+   "id": "stone",
+   "shape": "circle",
+   "w": 22,
+   "h": 22,
+   "material": "sapphire",
+   "finish": "gem",
+   "depth": 4,
+   "y": 4,
+   "glow": 0.5,
+   "edge": 1.6
+  }
+ ],
+ "moves": [
+  {
+   "layer": "shield",
+   "do": "join",
+   "at": 0.1,
+   "far": 20
+  },
+  {
+   "layer": "field",
+   "do": "appear",
+   "at": 0.4
+  },
+  {
+   "layer": "wings",
+   "do": "arrive",
+   "at": 0.45,
+   "for": 0.6,
+   "size": 0.3,
+   "y": 30
+  },
+  {
+   "layer": "inner",
+   "do": "arrive",
+   "at": 0.58,
+   "for": 0.55,
+   "size": 0.3,
+   "y": 24
+  },
+  {
+   "layer": "star",
+   "do": "arrive",
+   "at": 0.62,
+   "for": 0.5,
+   "size": 0,
+   "turn": 90
+  },
+  {
+   "layer": "stone",
+   "do": "arrive",
+   "at": 0.85,
+   "for": 0.45,
+   "size": 0
+  },
+  {
+   "do": "flash",
+   "at": 0.54,
+   "power": 0.8
+  },
+  {
+   "do": "glow",
+   "at": 0.54,
+   "for": 1.3,
+   "power": 1.1
+  },
+  {
+   "do": "rings",
+   "at": 0.54,
+   "count": 2
+  },
+  {
+   "do": "sparks",
+   "at": 0.56,
+   "count": 12,
+   "far": 58
+  },
+  {
+   "do": "trace",
+   "at": 0.79
+  },
+  {
+   "do": "shine",
+   "at": 1.29
+  },
+  {
+   "do": "sound",
+   "at": 0.52,
+   "sound": "ui-confirm"
+  },
+  {
+   "do": "shine",
+   "at": 5.04,
+   "again": 5
+  }
+ ]
+}

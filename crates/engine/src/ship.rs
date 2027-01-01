@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 /// The folders of a project that games can use. A feature with a folder of its own has to add it here.
-pub const FOLDERS: &[&str] = &["scenes", "scripts", "models", "materials", "sounds", "characters", "styles", "effects", "menus", "pictures", "fonts"];
+pub const FOLDERS: &[&str] = &["scenes", "scripts", "models", "materials", "sounds", "characters", "styles", "effects", "menus", "badges", "pictures", "fonts"];
 /// Files beside them that always go along.
 const FILES: &[&str] = &[SETTINGS, "style.json", "discord.json", "controls.json", ICON];
 const SETTINGS: &str = "game.json";
@@ -333,7 +333,16 @@ struct Words {
 impl Words {
     fn json(&mut self, v: &Value) {
         match v {
-            Value::String(s) => drop(self.whole.insert(s.clone())),
+            Value::String(s) => {
+                // "badge:NAME" on a menu, and "rank-{rank}", whose end comes from a value.
+                if let Some(n) = s.strip_prefix("badge:") {
+                    self.whole.insert(n.into());
+                }
+                if let Some((b, _)) = s.split_once('{').filter(|b| !b.0.is_empty() && !b.0.contains(' ')) {
+                    self.begins.push(b.trim_start_matches("badge:").into());
+                }
+                self.whole.insert(s.clone());
+            }
             Value::Array(a) => a.iter().for_each(|v| self.json(v)),
             Value::Object(o) => o.iter().for_each(|(k, v)| {
                 self.whole.insert(k.clone());
@@ -509,6 +518,9 @@ fn missing(root: &Path, scenes: &[String], all: &[Item], notes: &mut Vec<String>
 
 // Making the program.
 
+/// Who made the models that came from other people, beside the program.
+const CREDITS: &str = "CREDITS.txt";
+
 /// What an export has made.
 #[derive(Clone, Debug, Serialize)]
 pub struct Made {
@@ -533,7 +545,13 @@ pub fn export(root: &Path, p: &Project, from: &Path, done: &AtomicU32) -> Result
     if p.id.is_empty() {
         p.id = file_name(&p.name);
     }
-    let parts = parts(root, &p)?;
+    let mut parts = parts(root, &p)?;
+    // Makers whose licence asks for their names.
+    let models: std::collections::BTreeSet<&str> = parts.files.iter().filter_map(|f| f.strip_prefix("models/")?.split_once('/')).map(|f| f.0).collect();
+    let credits = crate::simready::credits(models.into_iter().map(|m| root.join("models").join(m)));
+    if credits.is_some() {
+        parts.notes.push(format!("{CREDITS} names the people who made some of its models. Keep it with the game, as their licences ask for it"));
+    }
     let folder = root.join(OUT).join(&p.program);
     let data = folder.join(BESIDE);
     let show = |f: &Path| { let f = f.display().to_string(); move |e: std::io::Error| format!("{f}: {e}") };
@@ -551,6 +569,10 @@ pub fn export(root: &Path, p: &Project, from: &Path, done: &AtomicU32) -> Result
     let mut all = vec![];
     if p.form == Form::OneFile {
         pack_file(&mut all, SETTINGS, &settings)?;
+        // Somebody may pass on the program alone.
+        if let Some(text) = &credits {
+            pack_file(&mut all, CREDITS, text.as_bytes())?;
+        }
         for (n, f) in parts.files.iter().enumerate() {
             pack_file(&mut all, f, &read(f)?)?;
             step(n);
@@ -590,6 +612,13 @@ pub fn export(root: &Path, p: &Project, from: &Path, done: &AtomicU32) -> Result
         // Last, because with it the folder is a game.
         std::fs::create_dir_all(&data).and_then(|_| std::fs::write(data.join(SETTINGS), &settings)).map_err(show(&data))?;
         inside.push((format!("{BESIDE}/{SETTINGS}"), data.join(SETTINGS)));
+    }
+    let to = folder.join(CREDITS);
+    if let Some(text) = credits {
+        std::fs::write(&to, text).map_err(show(&to))?;
+        inside.push((CREDITS.into(), to));
+    } else if to.is_file() {
+        std::fs::remove_file(&to).map_err(show(&to))?;
     }
     // NVIDIA's part is a file of its own, which has to stand beside the program.
     if let Some(dlss) = from.parent().map(|f| f.join("nvngx_dlss.dll")).filter(|f| crate::dlss::BUILT_IN && f.is_file()) {
@@ -935,15 +964,18 @@ mod tests {
             assert_eq!(std::fs::read(to.join(file)).unwrap(), std::fs::read(f.0.join(file)).unwrap());
         }
         assert_eq!(Project::load(&to).unwrap().unwrap().id, "One");
-        assert!(!made.folder.join(BESIDE).exists());
+        assert!(!made.folder.join(BESIDE).exists() && !made.folder.join(CREDITS).exists());
         let zip = std::fs::read(made.zip.unwrap()).unwrap();
         assert!(zip.starts_with(b"PK\x03\x04") && zip.windows(11).any(|w| w == b"One/One.exe"));
 
         let made = export(&f.0, &Project { form: Form::Folder, ..start() }, &from, &AtomicU32::new(0)).unwrap();
         let found = shipped(&made.program).unwrap().unwrap();
         assert_eq!((found.root, &*found.project.name), (made.folder.join(BESIDE), "One"));
-        // Back to one file: nothing of the other form stays.
+        // Back to one file: nothing of the other form stays. By now the tree is somebody else's.
+        let tree = crate::simready::Source { title: "Tree".into(), maker: "Ada".into(), licence: "CC BY 4.0".into(), ..Default::default() };
+        std::fs::write(f.0.join("models/tree").join(crate::simready::SOURCE), serde_json::to_vec(&tree).unwrap()).unwrap();
         export(&f.0, &start(), &from, &AtomicU32::new(0)).unwrap();
+        assert!(std::fs::read_to_string(made.folder.join(CREDITS)).unwrap().contains("\"Tree\" by Ada"));
         assert!(!made.folder.join(BESIDE).exists());
         // Half a download says so instead of showing the editor.
         std::fs::write(&from, &bytes[..bytes.len() - 9]).unwrap();

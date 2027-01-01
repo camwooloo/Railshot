@@ -1,0 +1,204 @@
+{
+ "about": "A crowned crest in front of golden rays.",
+ "layers": [
+  {
+   "id": "rays",
+   "shape": "sun",
+   "w": 190,
+   "h": 190,
+   "material": "gold",
+   "points": 24,
+   "inner": 0.74,
+   "depth": 2,
+   "edge": 0.6,
+   "solid": 0.85
+  },
+  {
+   "id": "disc",
+   "shape": "circle",
+   "w": 138,
+   "h": 138,
+   "material": "smoke",
+   "finish": "glass",
+   "depth": 5,
+   "edge": 1.4,
+   "shadow": 0.4
+  },
+  {
+   "id": "leaves",
+   "shape": "leaf",
+   "w": 16,
+   "h": 34,
+   "material": "gold",
+   "depth": 6,
+   "fold": 0.7,
+   "copies": 6,
+   "around": 60,
+   "spread": 112,
+   "start": 108,
+   "turn": -62,
+   "mirror": true,
+   "shadow": 0.5
+  },
+  {
+   "id": "crest",
+   "shape": "crest",
+   "w": 88,
+   "h": 100,
+   "material": "gold",
+   "depth": 9,
+   "fold": 0.7,
+   "y": 2,
+   "shadow": 0.5
+  },
+  {
+   "id": "inset",
+   "shape": "crest",
+   "w": 62,
+   "h": 72,
+   "material": "ink",
+   "depth": 4,
+   "sunk": true,
+   "y": 2,
+   "edge": 0.8
+  },
+  {
+   "id": "star",
+   "shape": "star",
+   "w": 46,
+   "h": 46,
+   "material": "gold",
+   "points": 5,
+   "inner": 0.44,
+   "depth": 12,
+   "y": 3,
+   "shadow": 0.5
+  },
+  {
+   "id": "crown",
+   "shape": "crown",
+   "w": 50,
+   "h": 34,
+   "material": "gold",
+   "depth": 5,
+   "y": -62,
+   "shadow": 0.5
+  },
+  {
+   "id": "jewels",
+   "shape": "circle",
+   "w": 6,
+   "h": 6,
+   "material": "ruby",
+   "finish": "gem",
+   "depth": 2,
+   "copies": 3,
+   "apart": 13,
+   "y": -51,
+   "edge": 0.4,
+   "glow": 0.3
+  }
+ ],
+ "moves": [
+  {
+   "layer": "rays",
+   "do": "arrive",
+   "at": 0.45,
+   "for": 0.8,
+   "size": 0.5,
+   "turn": -60,
+   "ease": "end"
+  },
+  {
+   "layer": "disc",
+   "do": "appear",
+   "at": 0,
+   "before": 0.3
+  },
+  {
+   "layer": "leaves",
+   "do": "arrive",
+   "at": 0.5,
+   "for": 0.6,
+   "size": 0.6,
+   "y": 20
+  },
+  {
+   "layer": "crest",
+   "do": "join",
+   "at": 0.1
+  },
+  {
+   "layer": "inset",
+   "do": "appear",
+   "at": 0.35
+  },
+  {
+   "layer": "star",
+   "do": "arrive",
+   "at": 0.62,
+   "for": 0.55,
+   "size": 0,
+   "turn": -120
+  },
+  {
+   "layer": "crown",
+   "do": "arrive",
+   "at": 0.85,
+   "for": 0.5,
+   "y": -44,
+   "ease": "bounce"
+  },
+  {
+   "layer": "jewels",
+   "do": "appear",
+   "at": 1.1
+  },
+  {
+   "layer": "crown",
+   "do": "flash",
+   "at": 1.1,
+   "power": 0.8
+  },
+  {
+   "do": "flash",
+   "at": 0.53,
+   "power": 0.8
+  },
+  {
+   "do": "glow",
+   "at": 0.53,
+   "for": 1.3,
+   "power": 1.1
+  },
+  {
+   "do": "rings",
+   "at": 0.53,
+   "count": 2
+  },
+  {
+   "do": "sparks",
+   "at": 0.55,
+   "count": 12,
+   "far": 55
+  },
+  {
+   "do": "trace",
+   "at": 0.78
+  },
+  {
+   "do": "shine",
+   "at": 1.28
+  },
+  {
+   "do": "sound",
+   "at": 0.51,
+   "sound": "ui-confirm"
+  },
+  {
+   "do": "shine",
+   "at": 5.03,
+   "again": 5
+  }
+ ]
+}

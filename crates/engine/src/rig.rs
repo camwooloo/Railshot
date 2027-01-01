@@ -8,7 +8,7 @@ use crate::world::STEP;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Quat, Vec3, Vec4};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Animations are kept as this many poses a second, and blended in between.
 pub const RATE: f32 = 30.0;
@@ -82,6 +82,56 @@ fn any_way() -> f32 {
     std::f32::consts::PI
 }
 
+/// A joint that somebody can move: a door, a drawer, the arm of a robot. Its bone turns around its own middle, or slides away from it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Hinge {
+    pub bone: u16,
+    pub name: String,
+    /// It slides, in metres. Otherwise it turns, in degrees.
+    pub slides: bool,
+    /// As its bone sees it.
+    pub axis: [f32; 3],
+    /// What it says where the model was made.
+    pub rest: f32,
+    /// How far it goes, if anything stops it.
+    pub low: Option<f32>,
+    pub high: Option<f32>,
+    /// It goes along with another one, as the fingers of a gripper do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<Follow>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Follow {
+    pub hinge: u16,
+    pub times: f32,
+    pub plus: f32,
+}
+
+impl Hinge {
+    pub fn within(&self, v: f32) -> f32 {
+        let v = if v.is_finite() { v } else { self.rest };
+        v.max(self.low.unwrap_or(f32::MIN)).min(self.high.unwrap_or(f32::MAX))
+    }
+    /// A button, which only goes a little way in.
+    pub fn tiny(&self) -> bool {
+        self.slides && self.low.zip(self.high).is_some_and(|(a, b)| b - a < 0.03)
+    }
+    pub fn shown(&self, v: f32) -> String {
+        if self.tiny() { format!("{:.1} mm", v * 1000.0) } else if self.slides { format!("{:.1} cm", v * 100.0) } else { format!("{v:.0}°") }
+    }
+}
+
+/// How the joints of something stand and where they are going.
+#[derive(Clone, Debug, Default)]
+struct Bend {
+    old: Vec<f32>,
+    now: Vec<f32>,
+    goal: Vec<f32>,
+    /// Units a second. 0 goes at the usual pace.
+    pace: Vec<f32>,
+}
+
 /// A part of the body that swinging things don't go through.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Ball {
@@ -92,7 +142,7 @@ pub struct Ball {
 
 /// How four joints share a corner of the mesh.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Pod, Zeroable)]
 pub struct Share {
     pub joints: [u16; 4],
     pub parts: [u8; 4],
@@ -138,6 +188,7 @@ pub struct Raw {
     pub skin: bool,
     pub springs: Vec<Spring>,
     pub balls: Vec<Ball>,
+    pub hinges: Vec<Hinge>,
 }
 
 impl Raw {
@@ -190,6 +241,8 @@ pub struct Rig {
     pub height: f32,
     springs: Vec<Spring>,
     balls: Vec<Ball>,
+    /// Joints that can be moved one by one.
+    pub hinges: Vec<Hinge>,
     /// Its arms and legs, when it has them.
     pub limbs: Option<Limbs>,
     /// Faces that it makes by itself for a moment now and then. None: it only blinks.
@@ -212,6 +265,8 @@ pub struct Head {
     springs: Vec<Spring>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     balls: Vec<Ball>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    hinges: Vec<Hinge>,
 }
 
 impl Rig {
@@ -219,7 +274,7 @@ impl Rig {
     pub fn new(raw: Raw, base: Mat4, shares: Vec<Share>) -> Self {
         let back = base.inverse();
         let joints = raw.joints.iter().map(|(b, m)| (*b, *m * back)).collect();
-        let mut rig = Self { moods: vec![], limbs: Limbs::find(&raw.bones).filter(|_| raw.skin), bones: raw.bones, rest: raw.rest, joints, base, shares, clips: vec![], reach: Vec3::splat(0.5), height: 1.0, springs: raw.springs, balls: raw.balls };
+        let mut rig = Self { moods: vec![], limbs: Limbs::find(&raw.bones).filter(|_| raw.skin), bones: raw.bones, rest: raw.rest, joints, base, shares, clips: vec![], reach: Vec3::splat(0.5), height: 1.0, springs: raw.springs, balls: raw.balls, hinges: raw.hinges };
         for c in raw.clips {
             rig.add(c);
         }
@@ -238,6 +293,14 @@ impl Rig {
     /// Whether its corners follow several bones, as skin does. A windmill's don't.
     pub fn has_skin(&self) -> bool {
         self.shares.iter().any(|s| s.parts[1] > 0)
+    }
+    /// The bone that a corner follows most.
+    pub fn bone_of(&self, corner: usize) -> usize {
+        self.joints[self.shares[corner].joints[0] as usize].0 as usize
+    }
+    /// Whether its bones have to be worked out at all.
+    pub fn moves(&self) -> bool {
+        !self.clips.is_empty() || !self.hinges.is_empty()
     }
     pub fn joint_count(&self) -> usize {
         self.joints.len()
@@ -320,6 +383,16 @@ impl Rig {
                 look(self.frame(c, f));
             }
         }
+        // Each joint at both of its ends, and a half turn for those that nothing stops.
+        for (i, h) in self.hinges.iter().enumerate().take(200) {
+            for v in [h.low.unwrap_or(h.rest - 90.0), h.high.unwrap_or(h.rest + 90.0), h.rest + 180.0] {
+                let mut all: Vec<f32> = self.hinges.iter().map(|h| h.rest).collect();
+                all[i] = if h.slides { h.within(v.clamp(-5.0, 5.0)) } else { h.within(v) };
+                let mut pose = self.rest.clone();
+                self.bend(&mut pose, &all);
+                look(&pose);
+            }
+        }
         // What swings can point anywhere.
         let k = self.base.to_scale_rotation_translation().0.x.abs();
         let long = |s: &Spring| (Vec3::from(s.tip).length() + s.bones[1..].iter().map(|b| self.rest[*b as usize].at.length()).sum::<f32>()) * k;
@@ -345,6 +418,41 @@ impl Rig {
         }).collect()
     }
 
+    pub fn hinge(&self, name: &str) -> Option<usize> {
+        self.hinges.iter().position(|h| h.name.eq_ignore_ascii_case(name.trim()))
+    }
+    /// What every joint says, with these in place of how it was made.
+    pub fn joints(&self, set: &BTreeMap<String, f32>) -> Vec<f32> {
+        let mut all: Vec<f32> = self.hinges.iter().map(|h| h.rest).collect();
+        for (name, v) in set {
+            if let Some(i) = self.hinge(name) {
+                all[i] = self.hinges[i].within(*v);
+            }
+        }
+        self.pull(&mut all);
+        all
+    }
+    /// Those that follow others.
+    fn pull(&self, all: &mut [f32]) {
+        for (i, h) in self.hinges.iter().enumerate() {
+            if let Some(f) = h.follows {
+                all[i] = h.within(all[f.hinge as usize] * f.times + f.plus);
+            }
+        }
+    }
+    /// Move the bones to where the joints are.
+    pub fn bend(&self, pose: &mut [Place], all: &[f32]) {
+        for (h, v) in self.hinges.iter().zip(all) {
+            let (by, axis) = (v - h.rest, Vec3::from(h.axis));
+            let p = &mut pose[h.bone as usize];
+            if h.slides {
+                p.at += p.turned() * (axis * by);
+            } else {
+                p.turn = (p.turned() * Quat::from_axis_angle(axis, by.to_radians())).normalize().to_array();
+            }
+        }
+    }
+
     fn sample(&self, clip: usize, time: f32) -> Vec<Place> {
         let c = &self.clips[clip];
         let last = self.frames(c).saturating_sub(1);
@@ -367,13 +475,15 @@ impl Rig {
     }
 
     /// How it stands before anything has happened, and in the editor.
-    pub fn still(&self, wanted: Option<&str>) -> Figure {
+    pub fn still(&self, wanted: Option<&str>, joints: &BTreeMap<String, f32>) -> Figure {
         let clip = match wanted {
             Some("none") => None,
             Some(name) => self.find(name),
             None => self.role(IDLE).or((self.clips.len() == 1).then_some(0)),
         };
-        self.figure(&clip.map_or_else(|| self.rest.clone(), |c| self.sample(c, 0.0)))
+        let mut pose = clip.map_or_else(|| self.rest.clone(), |c| self.sample(c, 0.0));
+        self.bend(&mut pose, &self.joints(joints));
+        self.figure(&pose)
     }
 
     /// Give an animation for another skeleton to this one, by the names of the bones. Also says how many bones fit.
@@ -425,6 +535,7 @@ impl Rig {
             shares: self.shares.len(),
             springs: self.springs.clone(),
             balls: self.balls.clone(),
+            hinges: self.hinges.clone(),
         }
     }
     pub fn bytes(&self) -> Vec<u8> {
@@ -444,7 +555,8 @@ impl Rig {
             && h.joints.iter().all(|j| (j.0 as usize) < n)
             && h.clips.iter().all(|c| c.1 > 0.0 && c.3 >= n && c.3 % n == 0)
             && h.springs.iter().all(|s| !s.bones.is_empty() && s.bones.iter().all(|b| (*b as usize) < n))
-            && h.balls.iter().all(|b| (b.bone as usize) < n);
+            && h.balls.iter().all(|b| (b.bone as usize) < n)
+            && h.hinges.iter().all(|j| (j.bone as usize) < n && j.follows.is_none_or(|f| (f.hinge as usize) < h.hinges.len()));
         if !sound {
             return None;
         }
@@ -463,7 +575,7 @@ impl Rig {
         let joints: Vec<_> = h.joints.iter().map(|(b, m)| (*b, Mat4::from_cols_array(m))).collect();
         let fits = rest.is_empty() && shares.iter().all(|s| s.joints.iter().all(|j| (*j as usize) < joints.len()));
         let skin = shares.iter().any(|s| s.parts[1] > 0);
-        fits.then_some(Self { moods: vec![], limbs: Limbs::find(&h.bones).filter(|_| skin), bones: h.bones, rest: places, joints, base: Mat4::from_cols_array(&h.base), shares, clips, reach: h.reach.into(), height: h.height, springs: h.springs, balls: h.balls })
+        fits.then_some(Self { moods: vec![], limbs: Limbs::find(&h.bones).filter(|_| skin), bones: h.bones, rest: places, joints, base: Mat4::from_cols_array(&h.base), shares, clips, reach: h.reach.into(), height: h.height, springs: h.springs, balls: h.balls, hinges: h.hinges })
     }
 }
 
@@ -600,6 +712,8 @@ pub struct Motion {
     until: Option<f32>,
     started: bool,
     swing: Swing,
+    /// How its joints stand, once anything has been asked of them.
+    bend: Bend,
     /// Made when it first stands on uneven ground that it has to fit.
     feet: Option<Box<Feet>>,
     /// Where physics has put the bones of somebody who has fallen, a step ago and now.
@@ -695,8 +809,45 @@ impl Motion {
         self.clip.map(|c| rig.clips[c].name.as_str())
     }
 
+    /// Move the joints towards these, each at its own pace. The first time they are there at once. Returns whether any has moved.
+    pub fn reach(&mut self, rig: &Rig, joints: &BTreeMap<String, f32>) -> bool {
+        if rig.hinges.is_empty() {
+            return false;
+        }
+        let goal = rig.joints(joints);
+        let b = &mut self.bend;
+        if b.now.len() != goal.len() {
+            *b = Bend { old: goal.clone(), now: goal.clone(), pace: vec![0.0; goal.len()], goal };
+            return true;
+        }
+        b.goal = goal;
+        let was = std::mem::replace(&mut b.old, b.now.clone());
+        for (i, h) in rig.hinges.iter().enumerate() {
+            let usual = if h.slides { 0.6 } else { 120.0 };
+            let step = if b.pace[i] > 0.0 { b.pace[i] } else { usual } * STEP;
+            b.now[i] += (b.goal[i] - b.now[i]).clamp(-step, step);
+        }
+        rig.pull(&mut b.now);
+        // One step more after the last, so that what lies between two steps comes to rest as well.
+        b.now != b.old || was != b.old
+    }
+    /// Take so many seconds from where a joint is now to there.
+    pub fn take(&mut self, rig: &Rig, hinge: usize, to: f32, seconds: f32) {
+        let now = self.joint(rig, hinge);
+        if self.bend.pace.len() != rig.hinges.len() {
+            self.reach(rig, &BTreeMap::new());
+        }
+        self.bend.pace[hinge] = ((to - now).abs() / seconds.max(STEP)).max(1e-4);
+    }
+    pub fn joint(&self, rig: &Rig, hinge: usize) -> f32 {
+        self.bend.now.get(hinge).copied().unwrap_or(rig.hinges[hinge].rest)
+    }
+
     /// Begin anew when the model has been replaced by one with other bones or fewer animations, as when somebody changes a character's look.
     pub fn fit(&mut self, rig: &Rig) {
+        if self.bend.now.len() != rig.hinges.len() {
+            self.bend = Bend::default();
+        }
         let known = self.clip.is_none_or(|c| c < rig.clips.len());
         if !known || self.from.as_ref().is_some_and(|f| f.len() != rig.bones.len()) {
             *self = Self { face: self.face, seed: self.seed, age: self.age, ..Default::default() };
@@ -816,6 +967,11 @@ impl Motion {
             let time = self.time - late * self.rate;
             rig.sample(c, if time < 0.0 && self.loops { time + seconds } else { time })
         });
+        let mut now = now;
+        if self.bend.now.len() == rig.hinges.len() {
+            let all: Vec<f32> = self.bend.old.iter().zip(&self.bend.now).map(|(a, b)| a + (b - a) * t).collect();
+            rig.bend(&mut now, &all);
+        }
         let Some(from) = &self.from else { return now };
         let k = (self.fade - late / self.over()).clamp(0.0, 1.0);
         let k = k * k * (3.0 - 2.0 * k);

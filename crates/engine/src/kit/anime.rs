@@ -357,6 +357,7 @@ pub fn make(look: &Look) -> Result<Model, String> {
         skin: true,
         balls: balls(&d, look),
         springs: std::mem::take(&mut d.springs),
+        hinges: vec![],
     };
     let recipes = surfaces.iter().map(|s| Recipe { name: s.info.about.clone(), ..Default::default() }).collect();
     // Objects keep the size of the model they show. So it follows the height alone, never the hair or the clothes:

@@ -82,7 +82,7 @@ pub struct Tool {
     pub asks: [&'static str; 3],
 }
 
-pub const TOOLS: [Tool; 13] = [
+pub const TOOLS: [Tool; 14] = [
     Tool {
         name: "Scene",
         title: "Build a scene",
@@ -117,6 +117,13 @@ pub const TOOLS: [Tool; 13] = [
         about: "About 90 ready-made houses, trees, walls and lamps.",
         icon: icon::BLOCKS,
         asks: ["Build a tower with stairs inside, five floors high.", "Wall the village in, with one gate.", "Make a wooden bridge over the river."],
+    },
+    Tool {
+        name: "Assets",
+        title: "Find real things",
+        about: "Thousands of detailed objects from NVIDIA's SimReady collection, with doors, drawers and arms that move.",
+        icon: icon::BOX,
+        asks: ["Furnish my workshop with real tools and shelves.", "Find a robot arm and let it wave at the player.", "Put a cabinet here whose drawers I can open."],
     },
     Tool {
         name: "Effects",

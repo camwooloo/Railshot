@@ -39,6 +39,8 @@ pub enum Desk {
     Characters,
     Looks,
     Blocks,
+    /// NVIDIA's SimReady assets.
+    Assets,
     Effects,
     Menus,
     Cutscenes,
@@ -49,7 +51,7 @@ pub enum Desk {
 }
 
 impl Desk {
-    pub const ALL: [Self; 12] = [Self::Scene, Self::Land, Self::Characters, Self::Looks, Self::Blocks, Self::Effects, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox, Self::Unreal];
+    pub const ALL: [Self; 13] = [Self::Scene, Self::Land, Self::Characters, Self::Looks, Self::Blocks, Self::Assets, Self::Effects, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox, Self::Unreal];
     /// It only has buttons and no picture of a scene, so nothing moves by itself.
     pub fn flat(self) -> bool {
         matches!(self, Self::Music | Self::Controls | Self::Roblox | Self::Unreal)

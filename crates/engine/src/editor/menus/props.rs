@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 impl Editor {
     pub(super) fn props(&mut self, ui: &mut Ui, r: Rect, doc: &mut Doc) {
         let c = self.colours;
-        let s = doc.menu_desk.screen.clone();
+        let s = doc.menu_desk.sheet.clone();
         let one = self.menus.chosen.last().and_then(|id| s.get(id)).cloned();
         let mut top = r.top() + 12.0;
         if let Some(why) = &self.menus.problem {
@@ -32,6 +32,9 @@ impl Editor {
                     ui.push_id(&old.id, |ui| {
                         self.part_head(ui, &mut e, many, doc);
                         part(ui, &c, &mut e, &s, doc, &mut self.menus.write, &mut parent);
+                        if e.kind == Kind::Badge && menu::badge::load(&doc.badge_desk.folder, &e.picture).is_ok() && w::wide(ui, &c, "Change this badge", Some(super::BADGE), w::Kind::Plain) {
+                            self.menus.wish = Some(super::Go::Badge(e.picture.clone()));
+                        }
                     });
                 });
                 if e != old {
@@ -113,7 +116,7 @@ impl Editor {
     fn in_scene(&mut self, ui: &mut Ui, doc: &mut Doc) {
         let c = self.colours;
         let name = doc.menu_desk.name.clone();
-        let is_menu = doc.menu_desk.screen.menu;
+        let is_menu = doc.menu_desk.sheet.menu;
         let mut m = doc.scene.menus.clone();
         w::section(ui, &c, "In the open scene", icon::SCENE, true, |ui| {
             let (mut start, mut escape) = (m.show.contains(&name), m.pause == name);
@@ -290,6 +293,15 @@ fn part(ui: &mut Ui, c: &Palette, e: &mut Element, s: &Screen, doc: &Doc, write:
         if e.kind == Kind::Picture && !e.picture.starts_with("icon:") {
             w::choice(ui, c, "", &mut e.fit, Fit::ALL);
         }
+    }
+    if e.kind == Kind::Badge {
+        let all: Vec<(String, String)> = menu::badge::names(&doc.badge_desk.folder).into_iter().map(|n| (w::spoken(&n), String::new())).collect();
+        if let Some(i) = w::list(ui, c, "Badge", "Make more of them under Badges, at the top", &w::spoken(&e.picture), &all) {
+            e.picture = menu::badge::names(&doc.badge_desk.folder)[i].clone();
+        }
+        words(ui, c, "Name", "The same by its name. \"rank-{rank}\" shows the one for a value, and plays it when that changes", &mut e.picture);
+        w::choice(ui, c, "Plays", &mut e.play, menu::Plays::ALL);
+        words(ui, c, "Plays again with", "The name of a value. The badge plays whenever it changes, such as level", &mut e.value);
     }
     if e.pressable() || e.kind == Kind::Button {
         actions(ui, c, e, doc);

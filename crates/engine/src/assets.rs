@@ -412,7 +412,7 @@ impl Model {
     }
 
     /// `known` gives materials that other models have loaded already.
-    fn open(folder: &Path, known: impl Fn(&str) -> Option<Surface> + Sync) -> Result<Self, String> {
+    pub fn open(folder: &Path, known: impl Fn(&str) -> Option<Surface> + Sync) -> Result<Self, String> {
         let bytes = std::fs::read(folder.join(OWN_FILE)).map_err(|e| e.to_string())?;
         let damaged = || format!("{}: the model file is damaged. Import it again", folder.file_name().unwrap_or_default().to_string_lossy());
         let rest = bytes.strip_prefix(MAGIC).ok_or_else(damaged)?;
@@ -497,11 +497,15 @@ pub struct Reading {
     pub scale: f32,
     /// Bumps were made for DirectX, as in Unreal, where green points down.
     pub normals_down: bool,
+    /// Models with more triangles get simpler. Left out, this is only so for files of the kind USD, which are made for simulations and far too detailed for games.
+    pub most_triangles: Option<usize>,
+    /// The longest side of a picture, for files of the kind USD.
+    pub most_pixels: u32,
 }
 
 impl Default for Reading {
     fn default() -> Self {
-        Self { scale: 1.0, normals_down: false }
+        Self { scale: 1.0, normals_down: false, most_triangles: None, most_pixels: 1024 }
     }
 }
 
@@ -573,6 +577,10 @@ impl Library {
             self.models.push((name.into(), crate::character::load(folder, name)?));
             return Ok(true);
         }
+        if name.starts_with(crate::simready::PREFIX) {
+            self.models.push((name.into(), crate::simready::open(name)?));
+            return Ok(true);
+        }
         plain_name(name)?;
         if folder.join(name).join(OWN_FILE).is_file() {
             let known = |n: &str| self.models.iter().flat_map(|m| &m.1.surfaces).find(|s| s.shared.as_deref() == Some(n)).cloned();
@@ -626,7 +634,7 @@ impl Library {
             if std::fs::metadata(source).map_err(|e| e.to_string())?.len() > MAX_FILE {
                 return Err("the file is larger than 600 MB".into());
             }
-            let i = import::read(source, how.scale, how.normals_down)?;
+            let i = import::read(source, how)?;
             let mut model = i.model;
             model.surfaces = std::thread::scope(|t| {
                 let all: Vec<_> = i.recipes.iter().map(|r| t.spawn(|| r.cook())).collect();

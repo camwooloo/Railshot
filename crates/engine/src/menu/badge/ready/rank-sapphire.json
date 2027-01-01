@@ -1,0 +1,169 @@
+{
+ "about": "Turning silver works around a deep blue stone.",
+ "layers": [
+  {
+   "id": "blades",
+   "shape": "triangle",
+   "w": 24,
+   "h": 34,
+   "material": "sapphire",
+   "depth": 5,
+   "fold": 0.9,
+   "copies": 6,
+   "around": 74,
+   "finish": "metal",
+   "shadow": 0.4
+  },
+  {
+   "id": "gear",
+   "shape": "gear",
+   "w": 138,
+   "h": 138,
+   "material": "silver",
+   "points": 18,
+   "inner": 0.9,
+   "depth": 4,
+   "hollow": 13,
+   "shadow": 0.5
+  },
+  {
+   "id": "disc",
+   "shape": "circle",
+   "w": 112,
+   "h": 112,
+   "material": "ink",
+   "finish": "smooth",
+   "depth": 3,
+   "edge": 0.8
+  },
+  {
+   "id": "track",
+   "shape": "circle",
+   "w": 98,
+   "h": 98,
+   "material": "sapphire",
+   "depth": 1.5,
+   "hollow": 3.5,
+   "edge": 0,
+   "glow": 0.25
+  },
+  {
+   "id": "gem",
+   "shape": "hexagon",
+   "w": 70,
+   "h": 80,
+   "material": "sapphire",
+   "finish": "gem",
+   "depth": 8,
+   "shadow": 0.5,
+   "glow": 0.35
+  },
+  {
+   "id": "claws",
+   "shape": "chevron",
+   "w": 26,
+   "h": 22,
+   "material": "silver",
+   "depth": 4,
+   "copies": 3,
+   "around": 43,
+   "shadow": 0.5
+  }
+ ],
+ "moves": [
+  {
+   "layer": "gear",
+   "do": "arrive",
+   "at": 0.05,
+   "for": 0.9,
+   "turn": -180,
+   "size": 0.8,
+   "ease": "end",
+   "before": 0.25
+  },
+  {
+   "layer": "disc",
+   "do": "appear",
+   "at": 0,
+   "before": 0.4
+  },
+  {
+   "layer": "track",
+   "do": "appear",
+   "at": 0.5
+  },
+  {
+   "layer": "gem",
+   "do": "join",
+   "at": 0.15,
+   "far": 18
+  },
+  {
+   "layer": "claws",
+   "do": "arrive",
+   "at": 0.55,
+   "for": 0.45,
+   "size": 1.8,
+   "turn": 60,
+   "ease": "end"
+  },
+  {
+   "layer": "blades",
+   "do": "arrive",
+   "at": 0.75,
+   "for": 0.5,
+   "size": 0.6
+  },
+  {
+   "layer": "claws",
+   "do": "flash",
+   "at": 0.95,
+   "power": 0.7
+  },
+  {
+   "layer": "track",
+   "do": "trace",
+   "at": 0.9
+  },
+  {
+   "do": "flash",
+   "at": 0.6,
+   "power": 0.8
+  },
+  {
+   "do": "glow",
+   "at": 0.6,
+   "for": 1.3,
+   "power": 1.1
+  },
+  {
+   "do": "rings",
+   "at": 0.6,
+   "count": 2
+  },
+  {
+   "do": "sparks",
+   "at": 0.62,
+   "count": 12,
+   "far": 52
+  },
+  {
+   "do": "trace",
+   "at": 0.85
+  },
+  {
+   "do": "shine",
+   "at": 1.35
+  },
+  {
+   "do": "sound",
+   "at": 0.58,
+   "sound": "ui-confirm"
+  },
+  {
+   "do": "shine",
+   "at": 5.1,
+   "again": 5
+  }
+ ]
+}

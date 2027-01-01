@@ -1,0 +1,63 @@
+{
+  "about": "A badge in the middle of the screen with words below, for a new rank, a level or a prize",
+  "menu": true,
+  "pauses": true,
+  "behind": "back/55",
+  "behind_to": "back/88",
+  "enter": "fade",
+  "seconds": 0.3,
+  "values": {
+    "badge": "rank-gold",
+    "rank_title": "Rank up",
+    "rank_words": ""
+  },
+  "examples": {
+    "badge": "rank-gold",
+    "rank_title": "Gold",
+    "rank_words": "You have reached a new rank"
+  },
+  "elements": [
+    {
+      "id": "badge",
+      "kind": "badge",
+      "at": "center",
+      "y": -110,
+      "w": 480,
+      "h": 480,
+      "picture": "{badge}"
+    },
+    {
+      "id": "title",
+      "kind": "text",
+      "at": "center",
+      "y": 190,
+      "text": "{rank_title}",
+      "size": 84,
+      "font": "title"
+    },
+    {
+      "id": "words",
+      "kind": "text",
+      "at": "center",
+      "y": 262,
+      "text": "{rank_words}",
+      "size": 28,
+      "color": "muted",
+      "if": "rank_words"
+    },
+    {
+      "id": "on",
+      "kind": "button",
+      "at": "center",
+      "y": 360,
+      "w": 300,
+      "h": 64,
+      "text": "Continue",
+      "style": "main",
+      "do": [
+        "close"
+      ],
+      "first": true
+    }
+  ]
+}

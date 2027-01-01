@@ -1134,6 +1134,7 @@ impl Engine {
         }
 
         self.tell_discord();
+        self.step_assets();
         self.editor.step(dt, &self.doc);
         self.sync();
         self.sync_effects(now);
@@ -1363,6 +1364,15 @@ impl Engine {
     }
 
     /// Bring the graphics card up to date with the scene.
+    /// Small pictures and assets that are on their way for the page Assets.
+    fn step_assets(&mut self) {
+        let shop = &mut self.doc.simready;
+        if let Some((i, r)) = shop.step(Rc::make_mut(&mut self.doc.library)) {
+            self.doc.assets_revision += r.is_ok() as u64;
+            self.editor.assets.arrived(i, &r);
+        }
+    }
+
     fn sync(&mut self) {
         if self.play.is_some() && self.seen.1 != self.doc.revision {
             self.need_person();
@@ -2105,6 +2115,14 @@ impl Engine {
                 self.recent.push_front((self.last_asked, words));
             }
         }
+        let mut r = r;
+        if crate::simready::tools::knows(&r.command) {
+            let proxy = self.proxy.clone();
+            match crate::simready::tools::first(r, move |r| drop(proxy.send_event(Wake::Request(r)))) {
+                Some(ready) => r = ready,
+                None => return,
+            }
+        }
         if crate::studio::tools::knows(&r.command) {
             return crate::studio::tools::request(&mut self.doc, &mut self.editor.studio, r);
         }
@@ -2121,6 +2139,11 @@ impl Engine {
                 }
                 v
             });
+            return drop(r.reply.send(done));
+        }
+        if crate::menu::badge::tools::knows(&r.command) {
+            let done = crate::menu::badge::tools::answer(&mut self.doc, self.play.as_mut(), &r.command, &r.args);
+            (self.last_hud, self.paint_at) = (None, Instant::now());
             return drop(r.reply.send(done));
         }
         if crate::roblox::tools::knows(&r.command) {
@@ -2393,6 +2416,32 @@ impl Engine {
                 merge(&mut about, json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(image.png()?) }));
                 Ok(about)
             }
+            "look_at_asset" => {
+                if self.play.is_some() || self.bench.is_some() {
+                    return Err("stop playing first".into());
+                }
+                let turn = self.need_turn()?;
+                let began = Instant::now();
+                self.need_card()?;
+                self.sync();
+                let r = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
+                let window = !r.offscreen();
+                r.set_offscreen(true);
+                let made = crate::simready::tools::show(&mut self.doc, r, args);
+                if window {
+                    r.set_offscreen(false);
+                }
+                // Only the one on the open page stays.
+                let on_stage = self.editor.stage().map(|s| s.model().to_string());
+                Rc::make_mut(&mut self.doc.library).models.retain(|m| !m.0.starts_with(crate::simready::PREFIX) || Some(&m.0) == on_stage.as_ref());
+                self.doc.assets_revision += 1;
+                (self.seen.1, self.lit) = (0, 0);
+                self.end_turn(turn, began);
+                let (image, mut about) = made?;
+                merge(&mut about, json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(image.png()?) }));
+                Ok(about)
+            }
+            "add_asset" => crate::simready::tools::add(&mut self.doc, args),
             command if crate::vfx::tools::knows(command) => crate::vfx::tools::answer(&mut self.doc, command, args),
             "scripts" => {
                 let used = |name: &str| {
@@ -2585,7 +2634,7 @@ impl Engine {
                 Ok(json!(all))
             }
             "import_model" => {
-                let how = Reading { scale: args["scale"].as_f64().unwrap_or(1.0) as f32, normals_down: args["directx_normals"] == true };
+                let how = Reading { scale: args["scale"].as_f64().unwrap_or(1.0) as f32, normals_down: args["directx_normals"] == true, most_triangles: args["most_triangles"].as_u64().map(|n| (n as usize).max(1000)), most_pixels: args["most_pixels"].as_u64().unwrap_or(1024).clamp(64, 8192) as u32, ..Default::default() };
                 self.doc.import_model(text("name")?, Path::new(text("path")?), how)
             }
             "make_character" => self.doc.make_character(text("name")?, &args["settings"], args["start_from"].as_str()),
@@ -2709,7 +2758,12 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "write_effect" | "change_effect" => format!("Worked on the effect {}", of("name")),
         "delete_effect" => format!("Deleted the effect {}", of("name")),
         "preview_effect" => "Looked at an effect".into(),
+        "search_assets" => format!("Looked for the asset {}", of("words")),
+        "look_at_asset" => "Looked at an asset".into(),
+        "add_asset" => "Brought an asset into the project".into(),
         "write_menu" | "change_menu" => format!("Worked on the menu {}", of("name")),
+        "write_badge" | "change_badge" => format!("Worked on the badge {}", of("name")),
+        "preview_badge" => format!("Looked at the badge {}", of("name")),
         "press_menu" => "Pressed through a menu".into(),
         "make_character" => format!("Made the character {}", of("name")),
         "look_at_cutscene" => format!("Looked at the cutscene {}", of("name")),

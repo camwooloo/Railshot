@@ -2,7 +2,7 @@
 //!
 //! Everything is turned into the engine's own files once, so that levels open quickly afterwards.
 
-use crate::assets::{MAX_TRIANGLES, Model, PartInfo};
+use crate::assets::{MAX_TRIANGLES, Model, PartInfo, Reading};
 use crate::mesh::{Mesh, Vertex};
 use crate::rig::{Bone, Clip, LONGEST, Place, RATE, Raw, Rig, Share};
 use crate::scene::{Material, Rgb};
@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub const ENDINGS: [&str; 4] = ["glb", "gltf", "fbx", "obj"];
+pub const ENDINGS: [&str; 8] = ["glb", "gltf", "fbx", "obj", "usdz", "usd", "usda", "usdc"];
 
 /// How a vertex says which material it has. See `scene.wgsl`.
 pub const PART_SURFACE: u32 = 3 << 30;
@@ -60,8 +60,55 @@ impl Piece {
     }
 }
 
+impl Piece {
+    fn lighten(&mut self, keep: f32) {
+        // Small things such as screws are already simple.
+        if self.indices.len() < 3 * 60 || self.indices.iter().any(|i| *i as usize >= self.pos.len()) || self.pos.iter().any(|v| !v.is_finite()) {
+            return;
+        }
+        fill(self);
+        let goal = ((self.indices.len() / 3) as f32 * keep) as usize * 3;
+        let Ok(points) = meshopt::VertexDataAdapter::new(bytemuck::cast_slice(&self.pos), 12, 0) else { return };
+        let more: Vec<f32> = (0..self.pos.len()).flat_map(|i| {
+            let (n, uv) = (self.normal[i], self.uv.get(i).copied().unwrap_or_default());
+            [n.x, n.y, n.z, uv.x, uv.y]
+        }).collect();
+        let free = vec![false; self.pos.len()];
+        let goal = goal.max(60 * 3);
+        // A twentieth of its own size is the furthest that anything moves.
+        let simplify = |from: &[u32], how| meshopt::simplify_with_attributes_and_locks(from, &points, &more, &[0.5, 0.5, 0.5, 0.1, 0.1], 20, &free, goal, 0.05, how, None);
+        let mut list = simplify(&self.indices, meshopt::SimplifyOptions::None);
+        // Where every face has corners of its own nothing can be joined, unless hard edges may soften a little.
+        if list.len() > goal * 2 {
+            list = simplify(&list, meshopt::SimplifyOptions::Permissive);
+        }
+        if !list.is_empty() {
+            self.indices = list;
+        }
+    }
+
+    /// Join corners that are the same. Many programs write them again for every face.
+    fn weld(&mut self) {
+        let n = self.pos.len();
+        let mut first: HashMap<([u32; 3], [i16; 3], [i32; 2], Option<Share>), u32> = HashMap::with_capacity(n);
+        let to: Vec<u32> = (0..n).map(|i| {
+            let normal = self.normal.get(i).map_or([0; 3], |v| v.to_array().map(|a| (a * 100.0).round() as i16));
+            let uv = self.uv.get(i).map_or([0; 2], |v| v.to_array().map(|a| (a * 20_000.0).round() as i32));
+            *first.entry(((self.pos[i] + 0.0).to_array().map(f32::to_bits), normal, uv, self.shares.get(i).copied())).or_insert(i as u32)
+        }).collect();
+        self.indices.iter_mut().for_each(|i| *i = to[*i as usize]);
+        // What became a line is gone.
+        let old = std::mem::take(&mut self.indices);
+        self.indices = old.chunks_exact(3).filter(|t| t[0] != t[1] && t[1] != t[2] && t[2] != t[0]).flatten().copied().collect();
+        self.keep_used();
+    }
+}
+
 /// What one file holds.
-type Parts = (Vec<Piece>, Vec<Recipe>, Raw);
+pub(crate) type Parts = (Vec<Piece>, Vec<Recipe>, Raw);
+
+/// Triangles of a model that was made for simulations, as it is used in games.
+pub const LIGHT: usize = 80_000;
 
 /// More bones and longer animations than any character has.
 const MOST_BONES: usize = 1024;
@@ -74,16 +121,24 @@ pub struct Import {
     pub notes: Vec<String>,
 }
 
-pub fn read(path: &Path, scale: f32, normals_down: bool) -> Result<Import, String> {
+pub fn read(path: &Path, how: Reading) -> Result<Import, String> {
+    let (scale, normals_down) = (how.scale, how.normals_down);
     let ending = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
     let mut notes = vec![];
-    let (pieces, recipes, mut raw) = match ending.as_str() {
+    let usd = crate::usd::ENDINGS.contains(&ending.as_str());
+    let (mut pieces, recipes, mut raw) = match ending.as_str() {
         "glb" | "gltf" => read_gltf(path, &mut notes)?,
+        _ if usd => crate::usd::read(path, how.most_pixels, &mut notes)?,
         _ => read_fbx(path, normals_down, &mut notes)?,
     };
     raw.tidy(&stem(path));
+    if usd {
+        // They write every corner again for each face, which costs memory and speed for nothing.
+        pieces.iter_mut().for_each(Piece::weld);
+    }
+    let pieces = lighten(pieces, how.most_triangles.unwrap_or(if usd { LIGHT } else { MAX_TRIANGLES }), &mut notes);
     let (model, recipes) = build(pieces, recipes, raw, scale)?;
-    if let Some(r) = &model.rig {
+    if let Some(r) = model.rig.as_ref().filter(|r| r.hinges.is_empty()) {
         notes.push(match r.names()[..] {
             [] => "the model has a skeleton but no animations. Add some from other files with the same bones".into(),
             ref names => format!("animations: {}", names.join(", ")),
@@ -151,7 +206,7 @@ fn between(times: &[f32], values: &[Vec4], way: gltf::animation::Interpolation, 
 }
 
 /// Lower levels of detail and shapes for collisions lie on top of the real one in many files.
-fn is_extra(name: &str) -> bool {
+pub(crate) fn is_extra(name: &str) -> bool {
     let n = name.to_uppercase();
     let lod = n.rfind("LOD").and_then(|i| n[i + 3..].trim_start_matches(['_', '-', ' ']).chars().next());
     ["UCX_", "UBX_", "USP_", "UCP_"].iter().any(|p| n.starts_with(p)) || lod.is_some_and(|c| ('1'..='9').contains(&c))
@@ -626,6 +681,25 @@ fn read_fbx(path: &Path, normals_down: bool, notes: &mut Vec<String>) -> Result<
     Ok((pieces, recipes, raw))
 }
 
+/// Fewer triangles for shapes that were made for films and simulations. Each piece loses as large a part as the others,
+/// and its outline, its materials and what moves stay as they are.
+fn lighten(mut pieces: Vec<Piece>, most: usize, notes: &mut Vec<String>) -> Vec<Piece> {
+    let count = |p: &[Piece]| p.iter().map(|p| p.indices.len() / 3).sum::<usize>();
+    let all = count(&pieces);
+    if all <= most {
+        return pieces;
+    }
+    let keep = most as f32 / all as f32;
+    std::thread::scope(|t| {
+        let each = pieces.len().div_ceil(std::thread::available_parallelism().map_or(4, |n| n.get())).max(1);
+        for some in pieces.chunks_mut(each) {
+            t.spawn(move || some.iter_mut().for_each(|p| p.lighten(keep)));
+        }
+    });
+    notes.push(format!("made lighter for games: {} triangles instead of {all}", count(&pieces)));
+    pieces
+}
+
 /// Put all pieces into one mesh that fits a cube of one metre, like the basic shapes.
 pub fn build(mut pieces: Vec<Piece>, recipes: Vec<Recipe>, raw: Raw, scale: f32) -> Result<(Model, Vec<Recipe>), String> {
     pieces.retain(|p| p.indices.len() > 2);
@@ -712,7 +786,7 @@ pub fn build(mut pieces: Vec<Piece>, recipes: Vec<Recipe>, raw: Raw, scale: f32)
         });
     }
     let recipes = used.iter().map(|u| recipes[*u].clone()).collect();
-    let rig = ((raw.skin || !raw.clips.is_empty()) && !raw.joints.is_empty() && shares.len() == mesh.vertices.len()).then(|| {
+    let rig = ((raw.skin || !raw.clips.is_empty() || !raw.hinges.is_empty()) && !raw.joints.is_empty() && shares.len() == mesh.vertices.len()).then(|| {
         let mut rig = Rig::new(raw, Mat4::from_translation(-centre) * Mat4::from_scale(Vec3::splat(scale)), shares);
         rig.measure(&corners(&mesh), size);
         Arc::new(rig)
@@ -798,7 +872,7 @@ mod tests {
         std::fs::write(f.join("sign.mtl"), "newmtl Board\nKd 0.5 0.5 0.5\n").unwrap();
         RgbaImage::from_pixel(8, 8, image::Rgba([200, 10, 10, 255])).save(f.join("Board_BaseColor.png")).unwrap();
         RgbaImage::from_pixel(8, 8, image::Rgba([90, 90, 90, 255])).save(f.join("Board_Roughness.png")).unwrap();
-        let i = read(&f.join("sign.obj"), 1.0, false).unwrap();
+        let i = read(&f.join("sign.obj"), Reading { normals_down: false, ..Default::default() }).unwrap();
         assert!((i.model.size - Vec3::new(2.0, 1.0, 0.005)).length() < 1e-4, "{:?}", i.model.size);
         assert_eq!(i.model.mesh.indices.len(), 6);
         assert_eq!(i.recipes.len(), 1);
@@ -827,7 +901,7 @@ mod tests {
             "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 2, 0]}],
         });
         std::fs::write(f.join("a.gltf"), text.to_string()).unwrap();
-        let i = read(&f.join("a.gltf"), 0.5, false).unwrap();
+        let i = read(&f.join("a.gltf"), Reading { scale: 0.5, ..Default::default() }).unwrap();
         assert!((i.model.size - Vec3::new(1.0, 1.0, 0.005)).length() < 1e-4, "{:?}", i.model.size);
         let s = i.recipes[0].cook();
         assert!(s.color.is_none() && s.info.metal == 1.0 && (s.info.roughness - 0.3).abs() < 1e-6);
@@ -860,7 +934,7 @@ mod tests {
     fn reads_skeletons_and_their_animations() {
         let f = folder("bend");
         std::fs::write(f.join("bend.fbx"), include_str!("../tests/bend.fbx")).unwrap();
-        let fbx = read(&f.join("bend.fbx"), 1.0, false).unwrap();
+        let fbx = read(&f.join("bend.fbx"), Reading { normals_down: false, ..Default::default() }).unwrap();
         check_bend(&fbx, "fbx");
 
         // The same in a glTF, where a node above the bones makes everything half as large.
@@ -898,7 +972,7 @@ mod tests {
             ],
         });
         std::fs::write(f.join("bend.gltf"), text.to_string()).unwrap();
-        check_bend(&read(&f.join("bend.gltf"), 1.0, false).unwrap(), "gltf");
+        check_bend(&read(&f.join("bend.gltf"), Reading { normals_down: false, ..Default::default() }).unwrap(), "gltf");
 
         // Taken into a project, saved, given another animation, and opened again.
         let models = f.join("models");
@@ -921,7 +995,7 @@ mod tests {
         let f = folder("fbx");
         std::fs::write(f.join("slab.fbx"), include_str!("../tests/slab.fbx")).unwrap();
         RgbaImage::from_pixel(8, 8, image::Rgba([10, 200, 10, 255])).save(f.join("paint_color.png")).unwrap();
-        let i = read(&f.join("slab.fbx"), 1.0, false).unwrap();
+        let i = read(&f.join("slab.fbx"), Reading { normals_down: false, ..Default::default() }).unwrap();
         assert!((i.model.size - Vec3::new(2.0, 1.0, 0.005)).length() < 1e-3, "{:?}", i.model.size);
         assert!(i.recipes[0].color_picture.is_some());
         let v = i.model.mesh.vertices.iter().find(|v| v.pos[0] < 0.0 && v.pos[1] < 0.0).unwrap();
