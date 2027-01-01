@@ -625,7 +625,7 @@ impl Home {
             let lit = look::lit(ui, &a);
             p.rect_filled(q, look::round(18.0), if on { c.fill } else { c.fill.gamma_multiply(lit) });
             let ink = if on { ORANGE } else { c.ink };
-            if step < 46.0 {
+            if step < 50.0 {
                 // In a low window the name stands beside its icon.
                 look::icon(&p, t.icon, pos2(q.left() + 15.0, q.center().y), 18.0, 1.7, ink);
                 look::short(&p, pos2(q.left() + 31.0, q.center().y), t.name, 13.5, 400.0, c.ink, q.width() - 33.0);

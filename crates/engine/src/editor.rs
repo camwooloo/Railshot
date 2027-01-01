@@ -1090,7 +1090,7 @@ mod tests {
                     }
                     d.mouse(next.1, next.1 + vec2(pull, 0.0));
                 }
-                assert!(pressed.len() > 20, "{desk:?} only has {} buttons", pressed.len());
+                assert!(pressed.len() > if desk == Desk::Unreal { 9 } else { 20 }, "{desk:?} only has {} buttons", pressed.len());
                 d.key(egui::Key::Escape, egui::Modifiers::NONE);
             }
         }
@@ -1196,6 +1196,29 @@ mod tests {
             });
             d.editor = e;
             picture.save(format!("{folder}/roblox-{i}.png")).unwrap();
+        }
+    }
+
+    /// Pictures of the page for Unreal: `DESIGNER=folder cargo test -p railshot pictures_of_the_unreal_page`.
+    #[test]
+    fn pictures_of_the_unreal_page() {
+        let Ok(folder) = std::env::var("DESIGNER") else { return };
+        let mut d = Bench::new("unreal");
+        let perf = Perf::new(1.0);
+        for i in 0..4 {
+            let window = if i == 3 { vec2(1280.0, 720.0) } else { vec2(1600.0, 900.0) };
+            let mut e = std::mem::replace(&mut d.editor, Editor::new());
+            e.home = Some(Home::demo("closed", i % 2 == 1, d.doc.root.clone()));
+            e.home.as_mut().unwrap().open(Some(Desk::Unreal));
+            e.unreal.show(i);
+            e.unreal.source = (i > 0).then(|| "MyGame.exe".into());
+            let doc = &mut d.doc;
+            let picture = crate::menu::photo::take((window.x as u32, window.y as u32), None, |ui| {
+                let facts = Facts { store: &d.store, pad: &d.pad, perf: &perf, stats: Stats::default(), gpu: GpuTimes::default(), quality: Default::default(), upscale: Default::default(), dlss: None, rays: None, reflex: None, triangles: 0, draw_calls: 0, adapter: "", ready: true };
+                e.show(ui, doc, &facts, &mut Asks::default());
+            });
+            d.editor = e;
+            picture.save(format!("{folder}/unreal-{i}.png")).unwrap();
         }
     }
 

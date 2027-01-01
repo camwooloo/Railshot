@@ -309,9 +309,10 @@ fn tools() -> Vec<Tool> {
             json!({ "name": text("The piece. The one that is open if left out"), "track": text("Choose this track"),
                 "show": { "type": "string", "enum": ["instrument", "effects", "mixer", "piece"] }, "close": flag("Close the studio instead") }), &[], false),
         tool("unreal_guide", "How to bring the person's own game over from Unreal Engine, what comes across, and how to make the rest again. Read it before import_unreal.".into(), json!({}), &[], true),
-        tool("import_unreal", "Bring a packaged Unreal Engine game into this project: its levels as scenes, with models, materials, lights and the player's start. Only games that the person made or has the rights to. It works in the background, so ask get_unreal_import until it is done.".into(),
+        tool("import_unreal", "Bring an Unreal Engine project or packaged game into this project: its levels as scenes, with models, materials, lights and the player's start. A .uproject also gives animations, sounds and Blueprints as text, through the person's own Unreal Editor. Only games that the person made or has the rights to. It works in the background, so ask get_unreal_import until it is done.".into(),
             json!({
-                "path": text("The game's .exe, or the folder it is in"),
+                "path": text("The .uproject, or a packaged game's .exe or folder"),
+                "editor": text("UnrealEditor-Cmd.exe for a .uproject, only if the answer says that it can't be found"),
                 "levels": { "type": "array", "items": { "type": "string" }, "description": "Names of levels, if not all are wanted" },
                 "version": text("Unreal's version, such as 5.4, only if the answer says that it can't be told"),
                 "key": text("Only if the person has encrypted their own project and gives you its key"),

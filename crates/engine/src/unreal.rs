@@ -4,7 +4,9 @@
 //! own Unreal Editor, which writes everything out (`unreal/export.py`), and `project.rs` brings that in.
 //! Either way the work is done on a thread of its own, and what comes out are ordinary files of a Railshot project.
 
+pub mod make;
 pub mod packed;
+pub mod project;
 pub mod tools;
 
 use std::collections::BTreeMap;
@@ -27,6 +29,8 @@ pub struct Order {
     pub usmap: Option<PathBuf>,
     /// The engine's version, when it can't be told from the program.
     pub version: Option<(u32, u32)>,
+    /// The editor to open a project with. Found by itself when left out.
+    pub editor: Option<PathBuf>,
     /// For archives that the person has encrypted in their own project.
     pub key: Option<String>,
     /// Names of levels. Empty for all.
@@ -40,7 +44,7 @@ pub struct Order {
 
 impl Order {
     pub fn new(source: PathBuf, root: PathBuf) -> Self {
-        Self { source, root, usmap: None, version: None, key: None, levels: vec![], only_usmap: false, to: None, picture: 2048 }
+        Self { source, root, usmap: None, version: None, editor: None, key: None, levels: vec![], only_usmap: false, to: None, picture: 2048 }
     }
 }
 
@@ -53,6 +57,12 @@ pub struct Made {
     pub materials: usize,
     pub objects: usize,
     pub lights: usize,
+    pub movements: usize,
+    pub sounds: usize,
+    pub blueprints: usize,
+    /// The models that were made of each of Unreal's.
+    #[serde(skip)]
+    pub names: BTreeMap<String, Vec<String>>,
     pub notes: Vec<String>,
 }
 
@@ -60,24 +70,33 @@ pub const STOPPED: &str = "stopped";
 
 /// How far the work is. The page shows it, and can ask it to stop.
 #[derive(Clone, Default)]
-pub struct Progress(Arc<Mutex<(String, f32, bool)>>);
+pub struct Progress {
+    now: Arc<Mutex<(String, f32, bool)>>,
+    /// Which part of the whole work this is about, when it isn't all of it.
+    of: Option<(f32, f32)>,
+}
 
 impl Progress {
+    /// The same for one part of the work, which counts from 0 to 1 for itself.
+    pub fn part(&self, from: f32, to: f32) -> Self {
+        Self { now: self.now.clone(), of: Some((from, to)) }
+    }
     /// Says what is being done. An error means that the person wants it to stop.
     pub fn say(&self, text: impl Into<String>, part: f32) -> Result<(), String> {
-        let mut p = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut p = self.now.lock().unwrap_or_else(|e| e.into_inner());
         if p.2 {
             return Err(STOPPED.into());
         }
-        (p.0, p.1) = (text.into(), part.clamp(0.0, 1.0));
+        let (from, to) = self.of.unwrap_or((0.0, 1.0));
+        (p.0, p.1) = (text.into(), from + (to - from) * part.clamp(0.0, 1.0));
         Ok(())
     }
     pub fn now(&self) -> (String, f32) {
-        let p = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let p = self.now.lock().unwrap_or_else(|e| e.into_inner());
         (p.0.clone(), p.1)
     }
     pub fn stop(&self) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).2 = true;
+        self.now.lock().unwrap_or_else(|e| e.into_inner()).2 = true;
     }
 }
 
@@ -129,7 +148,7 @@ impl Job {
 
 pub fn run(order: &Order, progress: &Progress) -> Result<Made, String> {
     if order.source.extension().is_some_and(|e| e.eq_ignore_ascii_case("uproject")) {
-        return Err("bringing in an Unreal project with its editor isn't ready yet. Package the project in Unreal and choose the .exe".into());
+        return project::bring(order, progress);
     }
     packed::bring(order, progress)
 }

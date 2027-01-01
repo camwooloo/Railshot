@@ -27,7 +27,7 @@ pub fn unpack(method: &str, small: &[u8], full: usize) -> Result<Vec<u8>, String
             out.truncate(n);
         }
         #[cfg(not(feature = "oodle"))]
-        "oodle" => return Err("this game is packed with Oodle, which this build of Railshot can't unpack yet. Turn off \"Compress\" in the packaging settings of your project and package it again".into()),
+        "oodle" => return Err("this game is packed with Oodle, which this build of Railshot can't unpack yet. Choose your project (the .uproject) instead, or turn off \"Compress\" in its packaging settings and package it again".into()),
         _ => return Err(format!("this file is packed with {method}, which Railshot can't unpack")),
     }
     if out.len() != full {

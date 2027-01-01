@@ -1,5 +1,5 @@
 //! Materials. In a packaged game they are finished programs for the graphics card, so what they were made of can only be
-//! told from their settings and from the names of their pictures. [`Project::look`] makes the best of that.
+//! told from their settings and from the names of their pictures. [`look`] makes the best of that.
 
 use std::sync::Arc;
 
@@ -171,93 +171,99 @@ impl Project {
         }
     }
 
-    /// What a material looks like, guessed from names and from what its pictures were made for.
+    /// What a material looks like, as far as it can be told.
     pub fn look(&mut self, m: &Material) -> Look {
-        let mut out = Look {
-            cut: (m.blend == "BLEND_Masked").then_some(m.cut),
-            see_through: ["BLEND_Translucent", "BLEND_Additive", "BLEND_Modulate", "BLEND_AlphaComposite", "BLEND_TranslucentColoredTransmittance"].contains(&m.blend.as_str()),
-            ..Default::default()
-        };
-        let used: Vec<Place> = m.pictures.iter().map(|p| p.1.clone()).collect();
-        let others = m.others.iter().filter(|o| !used.contains(o)).map(|o| ("", o));
-        let mut spare = vec![];
-        for (setting, place) in m.pictures.iter().map(|(n, p)| (n.as_str(), p)).chain(others) {
-            let name = place.path.rsplit('/').next().and_then(|n| n.split('.').next()).unwrap_or_default();
-            // Stand-ins that say nothing about the material.
-            if place.path.starts_with("Engine/") && ["default", "black", "white", "gray", "grey", "flat"].iter().any(|w| name.to_lowercase().contains(w)) {
-                continue;
-            }
-            let Ok(p) = self.package(&place.path) else { continue };
-            if p.class(&p.exports[place.at]) != "Texture2D" {
-                continue;
-            }
-            let Ok((kind, srgb)) = self.texture_kind(&p, place.at) else { continue };
-            let role = role(name, setting, &kind, srgb);
-            let one = |channel, less| Some(Channel { picture: place.clone(), channel, less });
-            let set = |to: &mut Option<Channel>, channel, less| {
-                if to.is_none() {
-                    *to = one(channel, less);
-                }
-            };
-            match role {
-                Role::Color => out.color_picture = out.color_picture.or(Some(place.clone())),
-                Role::Bumps => out.bumps = out.bumps.or(Some(place.clone())),
-                Role::Glow => out.glow_picture = out.glow_picture.or(Some(place.clone())),
-                Role::Rough => set(&mut out.rough_picture, 0, false),
-                Role::Gloss => set(&mut out.rough_picture, 0, true),
-                Role::Metal => set(&mut out.metal_picture, 0, false),
-                Role::Shade => set(&mut out.shade, 0, false),
-                Role::Opacity => set(&mut out.opacity, 0, false),
-                Role::Packed(rough, metal, shade) => {
-                    set(&mut out.rough_picture, rough, false);
-                    set(&mut out.metal_picture, metal, false);
-                    if let Some(s) = shade {
-                        set(&mut out.shade, s, false);
-                    }
-                }
-                Role::Unknown if srgb => spare.push(place.clone()),
-                Role::Unknown | Role::Nothing => {}
-            }
-        }
-        if out.color_picture.is_none() {
-            out.color_picture = spare.into_iter().next();
-        }
-        if out.cut.is_some() && out.opacity.is_none() {
-            out.opacity = out.color_picture.clone().map(|picture| Channel { picture, channel: 3, less: false });
-        }
-        if !out.see_through && out.cut.is_none() {
-            out.opacity = None;
-        }
-        let has = |name: &str, words: &[&str]| {
-            let name = name.to_lowercase();
-            words.iter().any(|w| name.contains(w))
-        };
-        let glowing = ["emis", "glow", "illum"];
-        let not_color = ["emis", "glow", "illum", "spec", "fresnel", "rim", "subsurface", "sss", "uv", "offset", "scale", "pos", "mask", "dirt", "edge", "snow", "moss", "detail"];
-        let color = m.colors.iter().filter(|c| !has(&c.0, &not_color) && has(&c.0, &["color", "colour", "tint", "albedo", "diffuse"])).min_by_key(|c| !has(&c.0, &["base", "diffuse", "albedo", "main"]));
-        // The only colour there is will be the one that is seen, whatever it is called.
-        let color = color.or(m.colors.first().filter(|c| m.colors.len() == 1 && out.color_picture.is_none() && !has(&c.0, &not_color)));
-        // A dark tint over a picture is a setting for something else.
-        out.color = color.map(|c| [c.1[0], c.1[1], c.1[2]]).filter(|c| out.color_picture.is_none() || c.iter().any(|v| *v > 0.05));
-        let number = |words: &[&str], not: &[&str]| m.numbers.iter().filter(|n| has(&n.0, words) && !has(&n.0, not)).min_by_key(|n| n.0.len()).map(|n| n.1);
-        if out.rough_picture.is_none() {
-            out.rough = number(&["rough"], &["min", "max", "detail", "contrast"]).filter(|v| (0.0..=1.0).contains(v));
-        }
-        if out.metal_picture.is_none() {
-            out.metal = number(&["metal"], &["min", "max", "detail", "rough", "contrast"]).filter(|v| (0.0..=1.0).contains(v));
-        }
-        let light = m.colors.iter().find(|c| has(&c.0, &glowing)).map(|c| [c.1[0], c.1[1], c.1[2]]);
-        let strength = number(&glowing, &["tile", "tiling", "scale", "speed"]).unwrap_or(1.0);
-        if light.is_some() || out.glow_picture.is_some() {
-            out.glow = light.unwrap_or([1.0; 3]).map(|v| (v * strength).clamp(0.0, 1000.0));
-        } else if m.unlit {
-            out.glow_picture = out.color_picture.clone();
-            out.glow = out.color.unwrap_or([1.0; 3]);
-        }
-        let repeat = number(&["tiling", "tile", "uvscale", "uv scale", "uv_scale"], &["detail", "macro", "noise", "normal", "emis", "mask"]);
-        out.repeat = repeat.filter(|v| *v > 0.01 && *v < 1000.0 && *v != 1.0).map(|v| [v, v]);
-        out
+        look(m, |place| {
+            let p = self.package(&place.path).ok()?;
+            (p.class(&p.exports[place.at]) == "Texture2D").then(|| self.texture_kind(&p, place.at).ok()).flatten()
+        })
     }
+}
+
+/// What a material looks like, guessed from names and from what its pictures were made for.
+///
+/// `kind` tells of a picture how it is compressed, such as `TC_Normalmap`, and whether its colours are as seen. Nothing if it is no flat picture.
+pub fn look(m: &Material, mut kind: impl FnMut(&Place) -> Option<(String, bool)>) -> Look {
+    let mut out = Look {
+        cut: (m.blend == "BLEND_Masked").then_some(m.cut),
+        see_through: ["BLEND_Translucent", "BLEND_Additive", "BLEND_Modulate", "BLEND_AlphaComposite", "BLEND_TranslucentColoredTransmittance"].contains(&m.blend.as_str()),
+        ..Default::default()
+    };
+    let used: Vec<Place> = m.pictures.iter().map(|p| p.1.clone()).collect();
+    let others = m.others.iter().filter(|o| !used.contains(o)).map(|o| ("", o));
+    let mut spare = vec![];
+    for (setting, place) in m.pictures.iter().map(|(n, p)| (n.as_str(), p)).chain(others) {
+        let name = place.path.rsplit('/').next().and_then(|n| n.split('.').next()).unwrap_or_default();
+        // Stand-ins that say nothing about the material.
+        if place.path.starts_with("Engine/") && ["default", "black", "white", "gray", "grey", "flat"].iter().any(|w| name.to_lowercase().contains(w)) {
+            continue;
+        }
+        let Some((made_for, srgb)) = kind(place) else { continue };
+        let role = role(name, setting, &made_for, srgb);
+        let one = |channel, less| Some(Channel { picture: place.clone(), channel, less });
+        let set = |to: &mut Option<Channel>, channel, less| {
+            if to.is_none() {
+                *to = one(channel, less);
+            }
+        };
+        match role {
+            Role::Color => out.color_picture = out.color_picture.or(Some(place.clone())),
+            Role::Bumps => out.bumps = out.bumps.or(Some(place.clone())),
+            Role::Glow => out.glow_picture = out.glow_picture.or(Some(place.clone())),
+            Role::Rough => set(&mut out.rough_picture, 0, false),
+            Role::Gloss => set(&mut out.rough_picture, 0, true),
+            Role::Metal => set(&mut out.metal_picture, 0, false),
+            Role::Shade => set(&mut out.shade, 0, false),
+            Role::Opacity => set(&mut out.opacity, 0, false),
+            Role::Packed(rough, metal, shade) => {
+                set(&mut out.rough_picture, rough, false);
+                set(&mut out.metal_picture, metal, false);
+                if let Some(s) = shade {
+                    set(&mut out.shade, s, false);
+                }
+            }
+            Role::Unknown if srgb => spare.push(place.clone()),
+            Role::Unknown | Role::Nothing => {}
+        }
+    }
+    if out.color_picture.is_none() {
+        out.color_picture = spare.into_iter().next();
+    }
+    if out.cut.is_some() && out.opacity.is_none() {
+        out.opacity = out.color_picture.clone().map(|picture| Channel { picture, channel: 3, less: false });
+    }
+    if !out.see_through && out.cut.is_none() {
+        out.opacity = None;
+    }
+    let has = |name: &str, words: &[&str]| {
+        let name = name.to_lowercase();
+        words.iter().any(|w| name.contains(w))
+    };
+    let glowing = ["emis", "glow", "illum"];
+    let not_color = ["emis", "glow", "illum", "spec", "fresnel", "rim", "subsurface", "sss", "uv", "offset", "scale", "pos", "mask", "dirt", "edge", "snow", "moss", "detail"];
+    let color = m.colors.iter().filter(|c| !has(&c.0, &not_color) && has(&c.0, &["color", "colour", "tint", "albedo", "diffuse"])).min_by_key(|c| !has(&c.0, &["base", "diffuse", "albedo", "main"]));
+    // The only colour there is will be the one that is seen, whatever it is called.
+    let color = color.or(m.colors.first().filter(|c| m.colors.len() == 1 && out.color_picture.is_none() && !has(&c.0, &not_color)));
+    // A dark tint over a picture is a setting for something else.
+    out.color = color.map(|c| [c.1[0], c.1[1], c.1[2]]).filter(|c| out.color_picture.is_none() || c.iter().any(|v| *v > 0.05));
+    let number = |words: &[&str], not: &[&str]| m.numbers.iter().filter(|n| has(&n.0, words) && !has(&n.0, not)).min_by_key(|n| n.0.len()).map(|n| n.1);
+    if out.rough_picture.is_none() {
+        out.rough = number(&["rough"], &["min", "max", "detail", "contrast"]).filter(|v| (0.0..=1.0).contains(v));
+    }
+    if out.metal_picture.is_none() {
+        out.metal = number(&["metal"], &["min", "max", "detail", "rough", "contrast"]).filter(|v| (0.0..=1.0).contains(v));
+    }
+    let light = m.colors.iter().find(|c| has(&c.0, &glowing)).map(|c| [c.1[0], c.1[1], c.1[2]]);
+    let strength = number(&glowing, &["tile", "tiling", "scale", "speed"]).unwrap_or(1.0);
+    if light.is_some() || out.glow_picture.is_some() {
+        out.glow = light.unwrap_or([1.0; 3]).map(|v| (v * strength).clamp(0.0, 1000.0));
+    } else if m.unlit {
+        out.glow_picture = out.color_picture.clone();
+        out.glow = out.color.unwrap_or([1.0; 3]);
+    }
+    let repeat = number(&["tiling", "tile", "uvscale", "uv scale", "uv_scale"], &["detail", "macro", "noise", "normal", "emis", "mask"]);
+    out.repeat = repeat.filter(|v| *v > 0.01 && *v < 1000.0 && *v != 1.0).map(|v| [v, v]);
+    out
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -8,7 +8,7 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 
 ```powershell
 .\target\release\railshot.exe          # play (F1 editor, F11 full screen, Esc frees the mouse)
-.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, looks, blocks, effects, menus, cutscenes, music, controls or roblox starts there
+.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, looks, blocks, effects, menus, cutscenes, music, controls, roblox or unreal starts there
 .\target\release\railshot.exe --edit   # start in the editor
 .\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
@@ -62,6 +62,8 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `kit.rs`, `kit/` | Building blocks and the walking figure, made in code. Never add weapons to them |
 | `menu/` | Menus and displays: `mod.rs` the format, `theme.rs`, `layout.rs`, `paint.rs`, `run.rs` in a running game, `photo.rs` pictures without a graphics card, `desk.rs` the open one, `guide.rs` and `tools.rs` for AI tools, `ready/` the ready-made ones. `app/menus.rs` joins them with keys, gamepad and settings |
 | `roblox.rs`, `roblox/` | Games for Roblox: `write.rs` the place file, `read.rs` bringing one in, `run.rs` and `world/` Roblox's own objects for trying a game out, `screen.rs` its screens, `ready/` ready-made scripts, `publish.rs` sending it, `guide.rs` and `tools.rs` for AI tools |
+| `unreal.rs`, `unreal/` | Games from Unreal Engine: `packed.rs` a packaged game, `project.rs` and `export.py` a project through the person's own Unreal Editor, `make.rs` turning either into models, materials and scenes, `tools.rs` for AI tools. The page is `editor/unreal.rs` |
+| `crates/unreal` | Reads packaged Unreal games: the usmap from the program, archives, packages, models, pictures, materials and levels. Knows nothing of Railshot |
 | `starters.rs` | The starter games. A test plays each of them to the end |
 | `sound.rs`, `audio.rs` | How the built-in sounds are made, and playing them |
 | `studio/` | Music and sound effects: `piece.rs` the format, `voice.rs` and `drums.rs` instruments, `effects.rs`, `mix.rs`, `measure.rs`, `presets.rs`, `maker.rs` for games, `live.rs` for listening, `panel.rs` and `board.rs` the editor, `guide.rs` and `tools.rs` for AI tools |
@@ -247,6 +249,17 @@ Read `roblox_guide`, then `start_roblox_game`, `write_roblox_script`, `play`, `p
 - Blocks become Roblox parts in `kit/solids.rs`, which works them out from their shape. Keep small things at a few parts.
 - The key for publishing lies in the person's own folder. It never goes into a project, an answer to AI tools or a log. `publish_roblox` only when the person asks for it. Tests send to a stand-in, never to Roblox.
 - To work on the page alone: `DESK=Roblox cargo test -p railshot every_button`, and pictures of it with `DESIGNER=folder cargo test -p railshot a_roblox_script`.
+
+## Games from Unreal Engine
+
+Read `unreal_guide`, then `import_unreal`, and ask `get_unreal_import` until it is done. From the command line it is `--from-unreal FILE`, and `--make-usmap FILE` for the usmap alone.
+- Only for games and projects that the person made or has the rights to, and the page says so. Nothing here finds keys or gets around protection: a key comes from the person.
+- None of Unreal's code or Epic's content goes into this repository, and no files of anybody's game. Formats are written from scratch. What was looked up is named in `crates/unreal/README.md`.
+- Most packaged games are packed with Oodle. Reading that needs the feature `oodle`, whose library is a port of GPL code, so it stays off as long as Railshot isn't under the GPL. Projects don't need it.
+- Unreal counts in centimetres with X ahead, Y right and Z up. `place`, `turn` and `sizes` in `unreal.rs` are the only way from there to our measures.
+- Materials in `materials/` that several models share stand in a model as `@NAME`. They are on the graphics card once.
+- `export.py` has to run in every Unreal from 4.26 on, so ask for anything that may be missing with `quiet`. `tests/unreal_stand_in.py` plays the editor in a test. The real one has to be tried by hand.
+- Examples to look into a game: `cargo run -p railshot-unreal --features oodle --example files -- GAME`, also `objects`, `models`, `pictures`, `levels`.
 
 ## Music and sound effects
 

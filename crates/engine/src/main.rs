@@ -64,7 +64,8 @@ railshot [options]
   --open PART         with --program or --edit: start in scene, land, characters, looks, blocks, effects, menus,
                       cutscenes, music, controls, roblox or unreal
   --import FILE       with --edit: bring in a model and put it in the scene
-  --from-unreal FILE  bring in your own game made with Unreal Engine, from its packaged .exe, and close
+  --from-unreal FILE  bring in your own game made with Unreal Engine, from its .uproject or its packaged .exe, and close
+  --unreal-editor FILE  with --from-unreal and a .uproject: its UnrealEditor-Cmd.exe, if it isn't found
   --unreal-key KEY    with --from-unreal: the key you gave your project, if you encrypted it
   --unreal-version V  with --from-unreal: such as 5.4, if it can't be told from the game
   --make-usmap FILE   write the .usmap of your own game beside its .exe, and close
@@ -109,6 +110,7 @@ pub struct Args {
     pub import: Option<PathBuf>,
     /// An Unreal game to bring in before closing.
     pub unreal: Option<PathBuf>,
+    pub unreal_editor: Option<PathBuf>,
     pub unreal_key: Option<String>,
     pub unreal_version: Option<(u32, u32)>,
     pub usmap: Option<PathBuf>,
@@ -147,6 +149,7 @@ impl Args {
             program: false,
             import: None,
             unreal: None,
+            unreal_editor: None,
             unreal_key: None,
             unreal_version: None,
             usmap: None,
@@ -188,6 +191,7 @@ fn args() -> Result<Args, String> {
             "--program" => (a.program, a.edit) = (true, true),
             "--import" => a.import = Some(PathBuf::from(value()?)),
             "--from-unreal" => a.unreal = Some(PathBuf::from(value()?)),
+            "--unreal-editor" => a.unreal_editor = Some(PathBuf::from(value()?)),
             "--unreal-key" => a.unreal_key = Some(value()?),
             "--unreal-version" => a.unreal_version = Some(unreal::version(&value()?)?),
             "--make-usmap" => a.usmap = Some(PathBuf::from(value()?)),
@@ -329,7 +333,7 @@ fn main() {
             unreal::packed::usmap(from, None, &Default::default()).map(|m| tell(serde_json::to_string_pretty(&m)))
         } else if let Some(from) = &a.unreal {
             let mut order = unreal::Order::new(from.clone(), a.root.clone());
-            (order.key, order.version) = (a.unreal_key.clone(), a.unreal_version);
+            (order.key, order.version, order.editor) = (a.unreal_key.clone(), a.unreal_version, a.unreal_editor.clone());
             order.levels.extend(a.scene.clone());
             unreal::run(&order, &Default::default()).map(|m| tell(serde_json::to_string_pretty(&m)))
         } else if let Some(from) = &a.export {

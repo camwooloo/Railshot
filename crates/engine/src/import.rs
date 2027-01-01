@@ -92,6 +92,14 @@ pub fn read(path: &Path, scale: f32, normals_down: bool) -> Result<Import, Strin
     Ok(Import { model, recipes, notes })
 }
 
+/// What a file holds, before it becomes a model. In metres, with Y up.
+pub fn parts(path: &Path) -> Result<(Vec<Piece>, Vec<Recipe>, Raw), String> {
+    let ending = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let mut all = if ["glb", "gltf"].contains(&ending.as_str()) { read_gltf(path, &mut vec![])? } else { read_fbx(path, true, &mut vec![])? };
+    all.2.tidy(&stem(path));
+    Ok(all)
+}
+
 /// Only the skeleton and the animations of a file, which needs no shape for this.
 pub fn read_motion(path: &Path) -> Result<Raw, String> {
     let ending = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();

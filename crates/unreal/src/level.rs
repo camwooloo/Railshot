@@ -402,18 +402,7 @@ fn lamp(name: &str, base: &str, w: &Whole, spot: Spot) -> Lamp {
     let sun = kind == LampKind::Sun;
     let intensity = w.number("Intensity").unwrap_or(if sun { 10.0 } else { 5000.0 });
     let angle = w.number("OuterConeAngle").unwrap_or(44.0).clamp(1.0, 89.0);
-    let strength = match w.text("IntensityUnits").as_deref() {
-        _ if sun => intensity,
-        Some("Candelas") => intensity,
-        Some("Lumens") => intensity / match kind {
-            LampKind::Spot => std::f64::consts::TAU * (1.0 - angle.to_radians().cos()),
-            LampKind::Panel => std::f64::consts::PI,
-            _ => 2.0 * std::f64::consts::TAU,
-        },
-        Some("EV") => 2f64.powf(intensity),
-        // Plain numbers stand for hundredths of a lamp of 6.25 candela.
-        _ => intensity / 625.0,
-    };
+    let strength = strength(kind, intensity, w.text("IntensityUnits").as_deref().unwrap_or_default(), angle);
     Lamp {
         name: name.into(),
         kind,
@@ -426,8 +415,24 @@ fn lamp(name: &str, base: &str, w: &Whole, spot: Spot) -> Lamp {
     }
 }
 
+/// Candela, from a number and its unit as Unreal has them. The angle is half of a spotlight's cone, in degrees.
+pub fn strength(kind: LampKind, intensity: f64, unit: &str, angle: f64) -> f64 {
+    match unit {
+        _ if kind == LampKind::Sun => intensity,
+        "Candelas" => intensity,
+        "Lumens" => intensity / match kind {
+            LampKind::Spot => std::f64::consts::TAU * (1.0 - angle.to_radians().cos()),
+            LampKind::Panel => std::f64::consts::PI,
+            _ => 2.0 * std::f64::consts::TAU,
+        },
+        "EV" => 2f64.powf(intensity),
+        // Plain numbers stand for hundredths of a lamp of 6.25 candela.
+        _ => intensity / 625.0,
+    }
+}
+
 /// The colour of something that hot, in kelvin.
-fn warmth(k: f64) -> [f64; 3] {
+pub fn warmth(k: f64) -> [f64; 3] {
     let t = k.clamp(1000.0, 15000.0) / 100.0;
     let red = if t <= 66.0 { 1.0 } else { 1.2929 * (t - 60.0).powf(-0.1332) };
     let green = if t <= 66.0 { 0.3901 * t.ln() - 0.6318 } else { 1.1299 * (t - 60.0).powf(-0.0755) };

@@ -76,7 +76,10 @@ impl Page {
             }
             Ok(Outcome::Game(m)) => {
                 doc.renew(&m.models);
-                let words = format!("{} is here, with {} models, {} materials and {} lights", m.game, m.models.len(), m.materials, m.lights);
+                let mut words = format!("{} is here, with {} models, {} materials and {} lights", m.game, m.models.len(), m.materials, m.lights);
+                if m.movements + m.sounds > 0 {
+                    words += &format!(", {} movements and {} sounds", m.movements, m.sounds);
+                }
                 self.made = Some(m);
                 Ok(words)
             }
@@ -90,7 +93,7 @@ impl Page {
         match state % 4 {
             1 => self.job = Some(Job::pretend("Material 48 of 120: M_Wall_Brick", 0.57)),
             2 => {
-                self.made = Some(Made { game: "My Game".into(), scenes: vec!["my-game-harbour".into(), "my-game-main-menu".into()], models: vec![String::new(); 214], materials: 120, objects: 1480, lights: 36, notes: vec!["harbour: these parts of the level don't come across: 3 × BP_Door_C, Landscape".into()] });
+                self.made = Some(Made { game: "My Game".into(), scenes: vec!["my-game-harbour".into(), "my-game-main-menu".into()], models: vec![String::new(); 214], materials: 120, objects: 1480, lights: 36, notes: vec!["harbour: these parts of the level don't come across: 3 × BP_Door_C, Landscape".into()], ..Default::default() });
                 self.said = Some(Ok("My Game is here, with 214 models, 120 materials and 36 lights".into()));
             }
             3 => (self.more, self.said) = (true, Some(Err("this game's files are encrypted. Put in the key that you gave your project".into()))),
@@ -102,7 +105,7 @@ impl Page {
         let g = look::galley(ui.painter(), "Bring your Unreal game into Railshot", 27.0, 650.0, c.ink, ui.available_width());
         let (q, _) = ui.allocate_exact_size(g.size(), Sense::hover());
         ui.painter().galley(q.min, g, c.ink);
-        w::about(ui, c, "Choose the .exe of your packaged game. Its levels, models, materials and lights become a part of this project, and every level a scene that you can open.");
+        w::about(ui, c, "Choose your project, the .uproject, or a packaged game, its .exe. The levels, models, materials and lights become a part of this project, and every level a scene that you can open.");
         ui.add_space(4.0);
         if let Some((words, part)) = self.busy() {
             w::label(ui, c, &words);
@@ -115,10 +118,11 @@ impl Page {
             }
             ui.ctx().request_repaint_after(Duration::from_millis(200));
         } else {
-            if w::wide(ui, c, "Choose your game", Some(icon::IMPORT), Kind::Hot) {
+            w::about(ui, c, "The project is the better choice, if you have it: your own Unreal Editor writes everything out at full quality, in the background. A packaged game needs no Unreal at all.");
+            if w::wide(ui, c, "Choose your game or project", Some(icon::IMPORT), Kind::Hot) {
                 actions.push(Do::Unreal(Ask::Choose { usmap: false }));
             }
-            if w::wide(ui, c, "Only make its usmap", Some(icon::SCRIPT), Kind::Plain) {
+            if w::wide(ui, c, "Only make the usmap of a game", Some(icon::SCRIPT), Kind::Plain) {
                 actions.push(Do::Unreal(Ask::Choose { usmap: true }));
             }
             w::switch(ui, c, "More settings", "For games whose version can't be told, or that you have encrypted", &mut self.more);
@@ -157,8 +161,8 @@ impl Page {
             }
             w::title(ui, c, "What doesn't, yet");
             for (path, words) in [
-                (icon::SCRIPT, "Blueprints and C++. Tell your AI how the game plays, and it writes the rules again for Railshot."),
-                (icon::LAND, "Landscapes, effects, sounds, menus and animations."),
+                (icon::SCRIPT, "Blueprints and C++ don't run here. From a project your AI gets them as text, and writes the same rules for Railshot."),
+                (icon::LAND, "Landscapes, effects and menus. Animations and sounds only come from a project, not from a packaged game."),
             ] {
                 note(ui, c, BLUE, path, words);
             }
