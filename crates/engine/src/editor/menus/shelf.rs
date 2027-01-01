@@ -143,7 +143,7 @@ impl Editor {
     }
 
     /// All screens as small live pictures.
-    pub(super) fn shelf(&mut self, ui: &mut Ui, r: Rect, doc: &mut Doc) {
+    pub(super) fn screens(&mut self, ui: &mut Ui, r: Rect, doc: &mut Doc) {
         let c = self.colours;
         if self.time - self.menus.read > 4.0 {
             let (folder, mine) = (doc.menus(), menu::own(&doc.menus()));

@@ -980,6 +980,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             if op["clear"] == true {
                 scene.objects.clear();
                 scene.scripts.clear();
+                scene.menus = Default::default();
                 scene.player = Default::default();
                 scene.sound = Default::default();
             }

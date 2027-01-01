@@ -56,7 +56,7 @@ engine over MCP. The engine never needs to sign in to claude.ai.
 | Design System | Element colours for glow, embers and light, read from the style guide | First version |
 | Data | A performance dashboard, made from the benchmark reports the engine saves | Reports in the first version |
 | Sheets, Whiteboard, Docs | Level layouts and item lists that Claude turns into scenes with one batch command | First version, through Claude |
-| Design | Menus and on-screen displays, brought in from the canvas | Step 3 |
+| Design | Menus and on-screen displays, rebuilt by Claude with `write_menu` | Through Claude |
 
 3D Builds does not make weapons, not even as props or replicas. Weapon models for the game
 need their own path: built in the engine, or imported from other modelling tools.
@@ -105,5 +105,5 @@ Next:
 
 10. **Big scenes:** skipping what is hidden behind other things, simpler models far away and cutting up large models are done.
     Compressed pictures and loading in pieces come next.
-11. **Living worlds:** moving parts from 3D Builds joints, simple AI, effects, menus from Design.
+11. **Living worlds:** moving parts from 3D Builds joints, simple AI, effects. Menus and displays have a format, a designer and AI tools of their own.
 12. **Full examples:** a fast first-person shooter, then a small game of another kind.

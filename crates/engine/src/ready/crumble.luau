@@ -27,3 +27,6 @@ function update()
         began = nil
     end
 end
+
+function saving() return began end
+function loaded(t) began = t end

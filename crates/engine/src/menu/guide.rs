@@ -23,7 +23,8 @@ A SCREEN   {"about": "...", "menu": true, "pauses": true, "behind": "back/60", "
   theme, and colors to change some of its colours: {"accent": "#40e0ff"}.  behind, behind_to: a colour over the game, from top to bottom.
   picture: behind everything, a file from the project's pictures folder.  enter: none, fade, rise, slide or grow, in so many seconds.
   back: what Escape and B do, ["back"] if left out, [] for a screen that must be answered.
-  values: what values are at first, such as {"health": 80}. They also fill the pictures you see, so give good examples.
+  values: what values are at first in a game, such as {"health": 100}.  examples: values for pictures and the designer alone, such as
+  {"health": 64, "boss": "Old Bark"}, so that everything can be seen. Give good ones for all that scripts set.
 
 THEMES
 {themes}

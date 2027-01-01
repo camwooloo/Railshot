@@ -14,6 +14,8 @@ type Pictures = HashMap<TextureId, (usize, usize, Vec<Color32>)>;
 /// Draw an interface by hand. It runs three times, so that fonts and sizes have settled.
 pub fn take(size: (u32, u32), behind: Option<&RgbaImage>, mut paint: impl FnMut(&mut Ui)) -> RgbaImage {
     let ctx = egui::Context::default();
+    // Icons of another window are no use here.
+    railshot_front::look::forget();
     railshot_front::look::dress(&ctx);
     paint::dress(&ctx);
     let area = Rect::from_min_size(Pos2::ZERO, vec2(size.0 as f32, size.1 as f32));
@@ -31,6 +33,7 @@ pub fn take(size: (u32, u32), behind: Option<&RgbaImage>, mut paint: impl FnMut(
         Some(b) => image::imageops::resize(b, size.0, size.1, image::imageops::FilterType::Triangle),
         None => backdrop(size),
     };
+    railshot_front::look::forget();
     for job in ctx.tessellate(shapes, 1.0) {
         if let Primitive::Mesh(m) = job.primitive
             && let Some(t) = pictures.get(&m.texture_id)
@@ -62,7 +65,7 @@ pub fn backdrop(size: (u32, u32)) -> RgbaImage {
 
 fn receive(all: &mut Pictures, id: TextureId, d: ImageDelta) {
     let egui::ImageData::Color(image) = d.image;
-    let [w, h] = image.size();
+    let [w, h] = image.resolution();
     match d.pos {
         None => drop(all.insert(id, (w, h, image.pixels().to_vec()))),
         Some([x, y]) => {

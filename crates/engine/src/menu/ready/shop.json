@@ -5,7 +5,8 @@
   "behind": "back/55",
   "enter": "grow",
   "seconds": 0.22,
-  "values": {"shop": "Mira's corner shop", "coins": 150, "goods": [{"name": "Healing potion", "icon": "potion", "price": 30, "about": "Gives back 40 health"}, {"name": "Warm lantern", "icon": "flame", "price": 85, "about": "Burns all night"}, {"name": "Lucky leaf", "icon": "leaf", "price": 140, "about": "Coins are found twice as often"}, {"name": "Star compass", "icon": "compass", "price": 400, "about": "Points to what you have missed"}]},
+  "values": {"shop": "Shop", "coins": 0},
+  "examples": {"shop": "Mira's corner shop", "coins": 150, "goods": [{"name": "Healing potion", "icon": "potion", "price": 30, "about": "Gives back 40 health"}, {"name": "Warm lantern", "icon": "flame", "price": 85, "about": "Burns all night"}, {"name": "Lucky leaf", "icon": "leaf", "price": 140, "about": "Coins are found twice as often"}, {"name": "Star compass", "icon": "compass", "price": 400, "about": "Points to what you have missed"}]},
   "elements": [
     {"id": "panel", "kind": "box", "at": "center", "w": 1120, "h": 840, "style": "main"},
     {"id": "head", "kind": "text", "in": "panel", "x": 56, "y": 38, "text": "{shop}", "size": 50, "font": "title"},

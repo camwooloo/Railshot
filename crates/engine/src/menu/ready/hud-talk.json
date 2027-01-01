@@ -2,7 +2,7 @@
   "about": "Used by the ready-made script talk: what somebody says, and the key to talk to them",
   "enter": "rise",
   "seconds": 0.2,
-  "values": {"talk_ask": "", "talk_who": "Mira", "talk_words": "The fountain has been dry since spring. Bring me fourteen coins, and I will tell you why."},
+  "examples": {"talk_ask": "", "talk_who": "Mira", "talk_words": "The fountain has been dry since spring. Bring me fourteen coins, and I will tell you why."},
   "elements": [
     {"id": "ask", "kind": "box", "at": "bottom", "y": 150, "h": 68, "flow": "row", "gap": 12, "pad": 12, "fill": "panel/85", "if": "talk_ask", "shadow": 14},
     {"id": "ask-key", "kind": "key", "in": "ask", "at": "left", "action": "use", "text": "{talk_ask}"},

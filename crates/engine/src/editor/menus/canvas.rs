@@ -5,7 +5,7 @@ use super::super::{Editor, Facts};
 use super::{plain_key, shift};
 use crate::doc::Doc;
 use crate::menu::{Element, Flow, Screen, Stretch, layout, run};
-use egui::{Align2, Color32, CursorIcon, PointerButton, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use egui::{Color32, CursorIcon, PointerButton, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 
 /// What the mouse is doing on the screen.
 pub enum Pull {
@@ -520,9 +520,6 @@ fn hand(ui: &Ui, a: &egui::Response) -> run::Hand {
         h
     })
 }
-
-#[allow(dead_code)]
-fn nothing(_: Align2) {}
 
 #[cfg(test)]
 mod tests {

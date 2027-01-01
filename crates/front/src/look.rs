@@ -80,6 +80,7 @@ pub mod icon {
     pub const PEOPLE: &str = "M12 4a4 4 0 1 0 .01 0M4 21c.6-4.5 3.8-7 8-7s7.4 2.5 8 7";
     pub const LOOK: &str = "M12 3a9 9 0 1 0 0 18c1.8 0 2-1.2 1.4-2.3-.8-1.5.1-2.7 1.8-2.7H18a3 3 0 0 0 3-3c0-5.5-4-10-9-10zM7.5 11h.01M11 7.5h.01M15.5 8.5h.01";
     pub const BLOCKS: &str = "M4 4h7v7H4zM13 13h7v7h-7zM4 13h7v7H4zM13 7.5l3.5-3.5L20 7.5 16.5 11z";
+    pub const MENUS: &str = "M3 5h18v14H3zM7 9h6M7 12.500h10M7 16h4";
     pub const MUSIC: &str = "M9 18V5l11-2v13M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z";
     pub const SCRIPT: &str = "M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16";
     pub const IMPORT: &str = "M12 3v12M7.5 10.5L12 15l4.500-4.500M4 17v3h16v-3";

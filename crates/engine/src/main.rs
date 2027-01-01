@@ -4,6 +4,7 @@ mod app;
 mod assets;
 mod audio;
 mod character;
+mod controls;
 mod discord;
 mod dlss;
 mod doc;
@@ -19,6 +20,7 @@ mod look;
 mod meadow;
 mod menu;
 mod mesh;
+mod pad;
 mod pc;
 mod perf;
 mod play;
@@ -30,6 +32,7 @@ mod remote;
 mod render;
 mod rig;
 mod runs;
+mod save;
 mod scene;
 mod script;
 mod solid;
@@ -47,7 +50,7 @@ const HELP: &str = "\
 railshot [options]
   --program           the program as people see it: its home page first, with everything else in the same window
   --edit              start in the editor (F1 switches at any time)
-  --open PART         with --program or --edit: start in scene, characters, looks, blocks or music
+  --open PART         with --program or --edit: start in scene, characters, looks, blocks, menus or music
   --import FILE       with --edit: bring in a model and put it in the scene
   --scene NAME        open scenes/NAME.json
   --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
@@ -99,6 +102,8 @@ pub struct Args {
     /// Take the pictures of all building blocks for the editor, for those who add blocks.
     pub block_pictures: bool,
     pub bench: Option<f32>,
+    /// Where saved games and the player's settings go. Left out, it is a folder for trying things out.
+    pub place: Option<save::Place>,
     pub render: render::Options,
 }
 
@@ -124,6 +129,7 @@ fn args() -> Result<Args, String> {
         export_sound: None,
         block_pictures: false,
         bench: None,
+        place: None,
         render: render::Options::default(),
     };
     let mut root = None;
@@ -136,7 +142,7 @@ fn args() -> Result<Args, String> {
             "--open" => {
                 use railshot_front::home::Desk;
                 let v = value()?;
-                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, characters, looks, blocks or music"))?);
+                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, characters, looks, blocks, menus or music"))?);
             }
             "--program" => (a.program, a.edit) = (true, true),
             "--import" => a.import = Some(PathBuf::from(value()?)),

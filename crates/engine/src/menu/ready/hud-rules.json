@@ -2,7 +2,7 @@
   "about": "Used by the ready-made script rules: what was found, hearts and short messages",
   "enter": "fade",
   "seconds": 0.3,
-  "values": {"hearts": 2, "max_hearts": 3, "counts": [{"name": "Coins", "icon": "coin", "have": 9, "all": 14}], "say": "Checkpoint", "finished": 0},
+  "examples": {"hearts": 2, "max_hearts": 3, "counts": [{"name": "Coins", "icon": "coin", "have": 9, "all": 14}], "say": "Checkpoint", "finished": 0},
   "elements": [
     {"id": "hearts", "kind": "bar", "x": 48, "y": 44, "w": 168, "h": 50, "value": "hearts", "max": "max_hearts", "picture": "icon:heart", "color": "bad", "if": "max_hearts"},
     {"id": "counts", "kind": "box", "at": "top", "y": 40, "flow": "column", "gap": 8, "each": "counts"},

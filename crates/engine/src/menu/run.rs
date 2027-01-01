@@ -8,7 +8,7 @@ use super::paint::{self, Canvas, Now};
 use super::theme::Skin;
 use super::values::{self, Known, Values, number, plain, truth};
 use super::{Do, Element, Kind, Nav, Screen};
-use egui::{Painter, Pos2, Rect, Vec2, pos2, vec2};
+use egui::{Painter, Pos2, Rect, Vec2, vec2};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -179,6 +179,13 @@ impl Menus {
             }
         }
         self.dirty = true;
+    }
+
+    /// Show a screen that is in no file, or not yet as it is now.
+    pub fn show_this(&mut self, name: &str, s: Screen) {
+        self.known.insert(name.into(), s);
+        // It is there, so this can't fail.
+        let _ = self.show(name);
     }
 
     /// Show a screen. One that is open already comes to the front.
@@ -550,6 +557,11 @@ impl Menus {
 
     /// What the mouse and keyboard do to the menu in front. `area` is the whole game in points.
     fn touch(&mut self, hand: &Hand, area: Rect) {
+        // The next click may be the new button for an action.
+        if self.catching.is_some() {
+            self.held = None;
+            return;
+        }
         let Some(front) = self.front() else { return };
         if let Some(key) = self.writing.clone() {
             if let Some((_, e, ..)) = self.element(&key) {
@@ -736,7 +748,11 @@ impl Menus {
             }
         }
         let chosen = front.and_then(|i| self.open[i].focus.clone());
-        json!({ "open": self.names(), "menu": front.map(|i| self.open[i].name.clone()), "game_stands_still": self.pauses(), "can_be_pressed": can, "chosen": chosen, "values": self.values })
+        json!({ "open": self.names(), "menu": front.map(|i| self.open[i].name.clone()), "game_stands_still": self.pauses(), "can_be_pressed": can, "chosen": chosen, "values": self.told() })
+    }
+    /// The values of the game, without the long lists that the engine fills in.
+    pub fn told(&self) -> Map<String, Value> {
+        self.values.iter().filter(|(k, _)| !matches!(k.as_str(), "actions" | "saved_games")).map(|(k, v)| (k.clone(), v.clone())).collect()
     }
 }
 
@@ -801,7 +817,7 @@ fn nearest(spots: &[Spot], now: usize, nav: Nav) -> usize {
 /// A whole screen as it looks at rest, for the designer and for pictures. Gives back where everything is.
 #[allow(clippy::too_many_arguments)]
 pub fn still(p: &Painter, area: Rect, s: &Screen, theme: &str, root: &Path, keys: &BTreeMap<String, String>, settings: &Values, force: &[String], time: f64) -> Vec<Placed> {
-    let values: Values = s.values.clone().into_iter().collect();
+    let values = s.example_values();
     let skin = Skin::of(s, theme);
     let (size, scale) = layout::field(area.size());
     let known = Known { values: &values, settings, keys, item: None };
@@ -827,7 +843,9 @@ pub fn on_screen(area: Rect, r: Rect) -> Rect {
 
 /// Words for keys and settings as a new player has them, for pictures without a game.
 pub fn examples() -> (BTreeMap<String, String>, Values) {
-    let keys = [("forward", "W"), ("back", "S"), ("left", "A"), ("right", "D"), ("jump", "Space"), ("run", "Shift"), ("crouch", "Ctrl"), ("use", "E"), ("attack", "Left mouse"), ("aim", "Right mouse"), ("reload", "R"), ("inventory", "I"), ("map", "M"), ("pause", "Esc")];
+    let c = crate::controls::Controls::default();
+    let more = [("crouch", "Ctrl"), ("reload", "R"), ("inventory", "I"), ("map", "M"), ("pause", "Esc")].map(|(a, b)| (a.to_string(), b.to_string()));
+    let keys = more.into_iter().chain(c.actions.iter().map(|a| (a.name.clone(), c.words(&a.name, false, Default::default())))).collect();
     let settings = [
         ("volume", json!(0.8)),
         ("music_volume", json!(0.6)),
@@ -839,12 +857,13 @@ pub fn examples() -> (BTreeMap<String, String>, Values) {
         ("upscale", json!("off")),
         ("full_screen", json!(true)),
     ];
-    (keys.map(|(a, b)| (a.to_string(), b.to_string())).into(), settings.map(|(a, b)| (a.to_string(), b)).into())
+    (keys, settings.map(|(a, b)| (a.to_string(), b)).into())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::pos2;
 
     fn menus(screens: Value) -> Menus {
         let mut m = Menus::new(Path::new("no-project"), "clean", "pause");

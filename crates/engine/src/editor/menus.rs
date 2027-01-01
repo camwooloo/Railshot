@@ -6,7 +6,7 @@ mod props;
 mod shelf;
 
 use super::widgets::{self as w, Kind as Button, Palette, icon, look};
-use super::{Action, Editor, Facts, Next};
+use super::{Action, Editor, Facts};
 use crate::doc::Doc;
 use crate::menu::{self, Anchor, Do, Element, Flow, Kind, Nav, Paint, Role, Screen, Style, layout, run};
 use crate::scene::MenuSettings;
@@ -83,6 +83,13 @@ impl Default for Page {
     }
 }
 
+#[cfg(test)]
+impl Page {
+    pub fn canvas_middle(&self) -> Pos2 {
+        self.area.center()
+    }
+}
+
 /// Small pictures for the kinds of parts.
 pub(super) fn kind_icon(k: Kind) -> &'static str {
     match k {
@@ -141,7 +148,7 @@ fn example(s: &mut Screen, part: &str) {
         _ => vec![],
     };
     for (k, v) in all {
-        s.values.entry(k).or_insert(v);
+        s.examples.entry(k).or_insert(v);
     }
 }
 
@@ -192,7 +199,7 @@ impl Editor {
         w::float(ui, &c, left, 24.0);
         self.palette_and_layers(ui, left, doc);
         w::float(ui, &c, strip, 24.0);
-        self.shelf(ui, strip, doc);
+        self.screens(ui, strip, doc);
         w::float(ui, &c, right, 24.0);
         self.props(ui, right, doc);
         self.menu_head(ui, head, doc, actions);

@@ -4,7 +4,6 @@
 use super::theme::Skin;
 use super::values::{Known, number, plain};
 use super::{Align, Element, Enter, Fit, Kind, Moves, Paint, Role, Screen, Shape, Style, layout};
-use crate::scene::Rgb;
 use egui::epaint::text::VariationCoords;
 use egui::epaint::{Mesh, Vertex, WHITE_UV};
 use egui::text::LayoutJob;
@@ -49,7 +48,7 @@ struct Kept {
 }
 
 fn kept(ctx: &egui::Context) -> Arc<Mutex<Kept>> {
-    ctx.data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Kept>>>(egui::Id::new("menu pictures")).clone())
+    ctx.data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Kept>>>(egui::Id::unique("menu pictures")).clone())
 }
 
 /// Look at the files again, because they have changed.
@@ -395,6 +394,11 @@ pub struct Canvas<'a> {
     pub time: f64,
 }
 
+/// The letters of a theme, in the designer's own lists.
+pub fn own_family(name: &str) -> FontFamily {
+    if name == "onest" { FontFamily::Proportional } else { FontFamily::Name(name.into()) }
+}
+
 pub fn usual_size(e: &Element) -> f32 {
     e.size.unwrap_or(match e.kind {
         Kind::Key if e.does.is_empty() => 24.0,
@@ -467,7 +471,7 @@ impl Canvas<'_> {
     }
 
     fn texture(&self, t: &TextureHandle, r: Rect, fit: Fit, shape: Shape, corner: f32, tint: Color32) {
-        let (have, want) = (t.size_vec2().x / t.size_vec2().y.max(1.0), r.width() / r.height().max(0.001));
+        let (have, want) = (t.resolution_vec2().x / t.resolution_vec2().y.max(1.0), r.width() / r.height().max(0.001));
         let whole = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
         let (r, uv) = match fit {
             Fit::Stretch => (r, whole),
@@ -486,7 +490,10 @@ impl Canvas<'_> {
         // A galley starts at its anchor, which is its middle or end when it isn't to the left.
         let at = pos2(x, y);
         if l.outline > 0.0 {
-            let dark = Color32::from_black_alpha((l.color.a() as f32 * 0.8) as u8);
+            // Dark letters, as some themes have, need a pale edge.
+            let pale = l.color.r() as f32 * 0.3 + l.color.g() as f32 * 0.59 + l.color.b() as f32 * 0.11 < l.color.a() as f32 * 0.4;
+            let much = (l.color.a() as f32 * 0.8) as u8;
+            let dark = if pale { Color32::from_white_alpha(much) } else { Color32::from_black_alpha(much) };
             let w = l.outline * self.scale;
             for i in 0..12 {
                 self.p.galley_with_override_text_color(at + Vec2::angled(std::f32::consts::TAU * i as f32 / 12.0) * w, g.clone(), dark);
@@ -780,7 +787,7 @@ impl Canvas<'_> {
         let inner = r.shrink(((if t.line_width > 3.0 { t.line_width } else { t.line_width + 1.0 }) * self.scale).min(r.height() * 0.3));
         let corner = (e.corner.unwrap_or(t.corner) * self.scale - (r.width() - inner.width()) * 0.5).max(0.0);
         let part = |much: f32| if tall { Rect::from_min_max(pos2(inner.left(), inner.bottom() - inner.height() * much), inner.max) } else { Rect::from_min_max(inner.min, pos2(inner.left() + inner.width() * much, inner.bottom())) };
-        let mut piece = |much: f32, f: Fill| {
+        let piece = |much: f32, f: Fill| {
             let q = part(much);
             if much > 0.001 {
                 fill(&self.p, &outline(e.shape.unwrap_or(t.shape), q, corner), q, f, None);
@@ -917,11 +924,6 @@ pub fn entering(how: Enter, part: f32) -> (f32, Vec2, f32) {
         Enter::Slide => (t, vec2(-160.0 * (1.0 - t), 0.0), 1.0),
         Enter::Grow => (t, Vec2::ZERO, 0.92 + 0.08 * t),
     }
-}
-
-/// A plain colour for the designer's own lists.
-pub fn swatch(skin: &Skin, p: Paint) -> Rgb {
-    skin.rgb(p)
 }
 
 #[cfg(test)]

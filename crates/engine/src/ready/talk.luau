@@ -1,5 +1,6 @@
--- Somebody to talk to. They turn to the player, and say one line after the other with E.
--- The display hud-talk shows the words. Settings in data: lines ({"Hello!", "Nice day."}), who (their name), near (2.8 m).
+-- Somebody to talk to. They turn to the player, and say one line after the other when the player presses the button for "use".
+-- The display hud-talk shows the words.
+-- Settings in data: lines ({"Hello!", "Nice day."}), who (their name), near (2.8 m).
 menu.show("hud-talk", { talk_ask = "", talk_words = "", talk_who = "" })
 local lines = self.data.lines or { "Hello!" }
 local at, turned, shown = 0, self.rotation.y, false
@@ -15,7 +16,7 @@ function update(dt)
             turned += by * math.min(dt * 6, 1)
             self.rotation = vec(0, turned, 0)
         end
-        if input.pressed("e") then
+        if input.pressed("use") then
             at = at % #lines + 1
             sound("confirm", { volume = 0.5, pitch = 0.9 + at * 0.05 })
             send("talked", { who = self.data.who or self.name, line = at })
@@ -27,3 +28,6 @@ function update(dt)
         menu.set { talk_ask = "", talk_words = "" }
     end
 end
+
+function saving() return turned end
+function loaded(t) turned = t or turned end

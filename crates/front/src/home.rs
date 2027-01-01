@@ -37,11 +37,12 @@ pub enum Desk {
     Characters,
     Looks,
     Blocks,
+    Menus,
     Music,
 }
 
 impl Desk {
-    pub const ALL: [Self; 5] = [Self::Scene, Self::Characters, Self::Looks, Self::Blocks, Self::Music];
+    pub const ALL: [Self; 6] = [Self::Scene, Self::Characters, Self::Looks, Self::Blocks, Self::Menus, Self::Music];
     pub fn name(self) -> &'static str {
         self.tool().name
     }
@@ -211,7 +212,7 @@ impl Home {
                 "job" => h.dials[0] = n % JOBS.len(),
                 "theme" => h.dials[1] = n % THEMES.len(),
                 "feeling" => h.dials[2] = n % FEELINGS.len(),
-                "desk" => h.desk = Some(Desk::ALL[n % 5]),
+                "desk" => h.desk = Some(Desk::ALL[n % Desk::ALL.len()]),
                 "asking" => h.asking = true,
                 "games" => h.page = Page::Games,
                 "scenes" => h.page = Page::Scenes,
@@ -571,15 +572,17 @@ impl Home {
                 self.menu = !self.menu;
             }
         }
+        // Closer together in a low window, so that all of them stay above the buttons at the bottom.
+        let step = ((r.height() - 236.0 - 104.0) / (TOOLS.len() - 1) as f32).clamp(52.0, 76.0);
         for (i, t) in TOOLS.iter().enumerate() {
-            let q = Rect::from_center_size(pos2(x, r.top() + 236.0 + i as f32 * 76.0), vec2(108.0, 68.0));
+            let q = Rect::from_center_size(pos2(x, r.top() + 236.0 + i as f32 * step), vec2(108.0, step - 6.0));
             let desk = Desk::ALL.get(i).copied();
             let on = if desk.is_none() { self.watching } else { self.desk == desk };
             let a = look::tap(ui, t.name, q);
             let lit = look::lit(ui, &a);
             p.rect_filled(q, look::round(18.0), if on { c.fill } else { c.fill.gamma_multiply(lit) });
-            look::icon(&p, t.icon, pos2(x, q.top() + 23.0), 22.0, 1.7, if on { ORANGE } else { c.ink });
-            look::text(&p, pos2(x, q.bottom() - 18.0), Align2::CENTER_CENTER, t.name, 14.0, 400.0, c.ink);
+            look::icon(&p, t.icon, pos2(x, q.center().y - 11.0), 22.0, 1.7, if on { ORANGE } else { c.ink });
+            look::text(&p, pos2(x, q.center().y + 16.0), Align2::CENTER_CENTER, t.name, 14.0, 400.0, c.ink);
             look::focus(&p, &a, q, 18.0);
             if a.clicked() {
                 *wish = Some(desk.map_or(Do::Watch, Do::Desk));

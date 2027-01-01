@@ -5,7 +5,7 @@
   "behind": "back/55",
   "enter": "grow",
   "seconds": 0.22,
-  "values": {"items": [{"name": "Healing potion", "icon": "potion", "count": 3, "about": "Gives back 40 health at once."}, {"name": "Old key", "icon": "key", "count": 1, "about": "Cold iron. Something in the north tower is waiting for it."}, {"name": "Red apple", "icon": "apple", "count": 12, "about": "Crisp and sweet. Gives back a little strength."}, {"name": "River gem", "icon": "gem", "count": 5, "about": "Smooth from a hundred years of water."}, {"name": "Map of the valley", "icon": "map", "count": 1, "about": "Half of it is missing."}], "coins": 248, "picked": ""},
+  "examples": {"items": [{"name": "Healing potion", "icon": "potion", "count": 3, "about": "Gives back 40 health at once."}, {"name": "Old key", "icon": "key", "count": 1, "about": "Cold iron. Something in the north tower is waiting for it."}, {"name": "Red apple", "icon": "apple", "count": 12, "about": "Crisp and sweet. Gives back a little strength."}, {"name": "River gem", "icon": "gem", "count": 5, "about": "Smooth from a hundred years of water."}, {"name": "Map of the valley", "icon": "map", "count": 1, "about": "Half of it is missing."}], "coins": 248, "picked": ""},
   "elements": [
     {"id": "panel", "kind": "box", "at": "center", "w": 1360, "h": 820, "style": "main"},
     {"id": "head", "kind": "text", "in": "panel", "x": 56, "y": 38, "text": "Inventory", "size": 50, "font": "title"},

@@ -179,39 +179,47 @@ fn whole(ui: &mut Ui, c: &Palette, s: &mut Screen, doc: &Doc) {
             }
         }
     });
-    w::section(ui, c, "Example values", icon::SCRIPT, false, |ui| {
-        w::about(ui, c, "What {words} show until a script sets them with menu.set.");
-        let mut gone = None;
-        let mut all: Vec<(String, Value)> = s.values.clone().into_iter().collect();
-        for (i, (k, v)) in all.iter_mut().enumerate() {
-            ui.push_id(("value", i), |ui| {
-                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), w::LINE), Sense::hover());
-                let middle = r.left() + r.width() * 0.42;
-                words_at(ui, c, Rect::from_min_max(r.min, pos2(middle - 4.0, r.bottom())), "name", k);
-                let mut t = if let Value::String(s) = &*v { s.clone() } else { v.to_string() };
-                if words_at(ui, c, Rect::from_min_max(pos2(middle, r.top()), pos2(r.right() - 34.0, r.bottom())), "value", &mut t) {
-                    *v = serde_json::from_str(&t).unwrap_or(Value::String(t));
-                }
-                let q = Rect::from_center_size(pos2(r.right() - 15.0, r.center().y), Vec2::splat(28.0));
-                let a = look::tap(ui, "Take this value away", q);
-                look::icon(ui.painter(), icon::CLOSE, q.center(), 12.0, 2.2, c.muted);
-                if a.clicked() {
-                    gone = Some(i);
-                }
-            });
-        }
-        if let Some(i) = gone {
-            all.remove(i);
-        }
-        if w::wide(ui, c, "Add a value", Some(icon::PLUS), look::Kind::Plain) {
-            let name = (1..).map(|n| format!("value{n}")).find(|n| !all.iter().any(|a| a.0 == *n)).unwrap_or_default();
-            all.push((name, json!(1)));
-        }
-        let new: serde_json::Map<String, Value> = all.into_iter().collect();
-        if new != s.values {
-            s.values = new;
-        }
+    w::section(ui, c, "Values at first", icon::SCRIPT, false, |ui| {
+        w::about(ui, c, "What {words} and bars show in a game until a script sets them with menu.set.");
+        value_list(ui, c, &mut s.values);
     });
+    w::section(ui, c, "Examples", icon::EYE, false, |ui| {
+        w::about(ui, c, "Only seen here and in pictures, never in a game.");
+        value_list(ui, c, &mut s.examples);
+    });
+}
+
+fn value_list(ui: &mut Ui, c: &Palette, values: &mut serde_json::Map<String, Value>) {
+    let mut gone = None;
+    let mut all: Vec<(String, Value)> = values.clone().into_iter().collect();
+    for (i, (k, v)) in all.iter_mut().enumerate() {
+        ui.push_id(("value", i), |ui| {
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), w::LINE), Sense::hover());
+            let middle = r.left() + r.width() * 0.42;
+            words_at(ui, c, Rect::from_min_max(r.min, pos2(middle - 4.0, r.bottom())), "name", k);
+            let mut t = if let Value::String(s) = &*v { s.clone() } else { v.to_string() };
+            if words_at(ui, c, Rect::from_min_max(pos2(middle, r.top()), pos2(r.right() - 34.0, r.bottom())), "value", &mut t) {
+                *v = serde_json::from_str(&t).unwrap_or(Value::String(t));
+            }
+            let q = Rect::from_center_size(pos2(r.right() - 15.0, r.center().y), Vec2::splat(28.0));
+            let a = look::tap(ui, "Take this value away", q);
+            look::icon(ui.painter(), icon::CLOSE, q.center(), 12.0, 2.2, c.muted);
+            if a.clicked() {
+                gone = Some(i);
+            }
+        });
+    }
+    if let Some(i) = gone {
+        all.remove(i);
+    }
+    if w::wide(ui, c, "Add a value", Some(icon::PLUS), look::Kind::Plain) {
+        let name = (1..).map(|n| format!("value{n}")).find(|n| !all.iter().any(|a| a.0 == *n)).unwrap_or_default();
+        all.push((name, json!(1)));
+    }
+    let new: serde_json::Map<String, Value> = all.into_iter().collect();
+    if new != *values {
+        *values = new;
+    }
 }
 
 fn role_name(r: Role) -> &'static str {
@@ -247,7 +255,7 @@ fn themes(ui: &mut Ui, c: &Palette, s: &mut Screen, usual: &str) {
         for (k, r) in [Role::Good, Role::Bad].into_iter().enumerate() {
             p.circle_filled(q.right_bottom() + vec2(-12.0 - k as f32 * 11.0, -11.0), 3.5, w::paint(skin.role(r)));
         }
-        let j = egui::text::LayoutJob::simple_singleline(words.clone(), 14.0 * t.scale.min(1.15), paint::family(t.title), w::paint(skin.role(Role::Ink)));
+        let j = egui::text::LayoutJob::simple_singleline(words.clone(), egui::FontId::new(14.0 * t.scale.min(1.15), paint::own_family(t.title)), w::paint(skin.role(Role::Ink)));
         let g = p.layout_job(j);
         p.with_clip_rect(q).galley(pos2(q.left() + 10.0, q.top() + 20.0 - g.size().y * 0.5), g, Color32::WHITE);
         let on = s.theme == *name;
@@ -328,7 +336,8 @@ fn part(ui: &mut Ui, c: &Palette, e: &mut Element, s: &Screen, doc: &Doc, write:
     });
     if has_words {
         w::section(ui, c, "Letters", kind_icon(Kind::Text), e.kind == Kind::Text, |ui| {
-            maybe_number(ui, c, "Size", &mut e.size, paint::usual_size(&Element { size: None, ..e.clone() }), (10.0, 240.0));
+            let usual = paint::usual_size(&Element { size: None, ..e.clone() });
+            maybe_number(ui, c, "Size", &mut e.size, usual, (10.0, 240.0));
             maybe_number(ui, c, "Weight", &mut e.weight, t.weight, (300.0, 800.0));
             let mut fonts = vec![("".to_string(), "As the theme".to_string()), ("title".into(), "The theme's title letters".into())];
             fonts.extend(paint::FONTS.iter().map(|f| (f.0.to_string(), f.1.to_string())));
@@ -362,7 +371,7 @@ fn named<T: Copy + PartialEq>(all: &[(T, &str)], now: T) -> (String, Vec<(String
 
 /// The value it shows or changes.
 fn value(ui: &mut Ui, c: &Palette, e: &mut Element, s: &Screen) {
-    let mut all: Vec<(String, String)> = s.values.iter().map(|(k, v)| (k.clone(), v.to_string().chars().take(60).collect())).collect();
+    let mut all: Vec<(String, String)> = s.example_values().iter().map(|(k, v)| (k.clone(), v.to_string().chars().take(60).collect())).collect();
     for (n, about) in [("volume", "How loud"), ("music_volume", "How loud music is"), ("quality", "low to ultra"), ("upscale", "Draw smaller and scale up"), ("full_screen", "Yes or no"), ("mouse_speed", "How fast the mouse turns"), ("stick_speed", "How fast the stick turns"), ("invert_look", "Yes or no"), ("rumble", "Yes or no")] {
         all.push((format!("setting:{n}"), about.into()));
     }
@@ -424,7 +433,7 @@ fn actions(ui: &mut Ui, c: &Palette, e: &mut Element, doc: &Doc) {
                 }
                 let choices: Vec<String> = match d {
                     Do::Open(_) | Do::Show(_) | Do::Hide(_) => menu::names(&doc.menus()),
-                    Do::Scene(_) => doc.scene_files(),
+                    Do::Scene(_) => doc.scenes(),
                     Do::Reset(_) => vec!["settings".into(), "keys".into()],
                     _ => vec![],
                 };
@@ -543,8 +552,9 @@ fn inside(ui: &mut Ui, c: &Palette, e: &mut Element, s: &Screen) {
     }
     w::switch(ui, c, "Can be scrolled", "When more is in it than fits", &mut e.scroll);
     let mut all = vec![("Nothing".to_string(), String::new())];
-    all.extend(s.values.iter().filter(|(_, v)| v.is_array()).map(|(k, _)| (k.clone(), String::new())));
-    all.extend(["saved_games", "actions"].into_iter().filter(|n| !s.values.contains_key(*n)).map(|n| (n.to_string(), "Comes from the engine".to_string())));
+    let known = s.example_values();
+    all.extend(known.iter().filter(|(_, v)| v.is_array()).map(|(k, _)| (k.clone(), String::new())));
+    all.extend(["saved_games", "actions"].into_iter().filter(|n| !known.contains_key(*n)).map(|n| (n.to_string(), "Comes from the engine".to_string())));
     let now = if e.each.is_empty() { "Nothing" } else { &e.each };
     if let Some(i) = w::list(ui, c, "Repeat for", "What lies in it is there once for every entry of this list", now, &all) {
         e.each = if i == 0 { String::new() } else { all[i].0.clone() };
@@ -607,10 +617,10 @@ fn many_words(ui: &mut Ui, c: &Palette, name: &str, v: &mut String, write: bool)
     let mut lay = |ui: &Ui, t: &dyn egui::TextBuffer, wide: f32| ui.painter().layout_job(look::job(t.as_str(), 14.0, 500.0, ink, wide));
     let q = r.shrink2(vec2(12.0, 8.0));
     let edit = egui::TextEdit::multiline(v).id(ui.scope_id().with("words")).frame(egui::Frame::NONE).margin(egui::Margin::ZERO).desired_width(q.width()).desired_rows(rows).layouter(&mut lay);
-    let a = ui.scope_builder(egui::UiBuilder::new().max_rect(q), |ui| {
-        ui.set_clip_rect(q.expand(2.0).intersect(ui.clip_rect()));
-        ui.add(edit)
-    }).inner;
+    // The room for it is taken already.
+    let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(q));
+    inside.set_clip_rect(q.expand(2.0).intersect(ui.clip_rect()));
+    let a = inside.add(edit);
     if write {
         a.request_focus();
     }
@@ -686,6 +696,7 @@ fn picture(ui: &mut Ui, c: &Palette, name: &str, v: &mut String, doc: &Doc, icon
     }
     let words = if v.is_empty() { "None".to_string() } else { w::spoken(v.trim_start_matches("icon:")) };
     look::short(p, pos2(q.left() + if now.is_some() { 34.0 } else { 12.0 }, q.center().y), &words, 13.5, 500.0, c.ink, q.width() - 44.0);
+    look::icon(p, icon::DOWN, pos2(q.right() - 17.0, q.center().y), 13.0, 2.4, c.muted);
     look::focus(p, &a, q.shrink(3.0), 9.0);
     w::menu(c, &a, 272.0, |ui| {
         egui::ScrollArea::vertical().max_height(360.0).min_scrolled_height(360.0).show(ui, |ui| {

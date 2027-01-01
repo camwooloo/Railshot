@@ -10,6 +10,9 @@ use winit::event::KeyEvent;
 const SMOOTH: Duration = Duration::from_millis(16);
 /// While the mouse is in a menu.
 const QUICK: Duration = Duration::from_millis(8);
+/// How long a direction is held before it goes on, and how long until the next time.
+const FIRST: Duration = Duration::from_millis(380);
+const THEN: Duration = Duration::from_millis(110);
 
 impl Engine {
     pub(super) fn has_menu(&self) -> bool {
@@ -38,7 +41,13 @@ impl Engine {
 
     /// A key while a game runs. True if a menu has used it.
     pub(super) fn menu_key(&mut self, key: KeyCode, event: &KeyEvent) -> bool {
-        if event.state != ElementState::Pressed || self.play.is_none() {
+        if self.play.is_none() {
+            return false;
+        }
+        if self.new_button(&key_name(key), event.state == ElementState::Pressed) {
+            return true;
+        }
+        if event.state != ElementState::Pressed {
             return false;
         }
         let writing = self.play.as_ref().is_some_and(|p| p.game().world.menus.is_writing());
@@ -62,10 +71,107 @@ impl Engine {
             KeyCode::Tab => Nav::Next,
             _ => return true,
         };
+        if let Some(p) = &self.play {
+            p.game_mut().world.input.with_pad = false;
+        }
         if !event.repeat || !matches!(nav, Nav::Accept | Nav::Back) {
             self.navigate(nav);
         }
         true
+    }
+
+    /// A key, button or click while an action waits for its new one. True if it has used it.
+    pub(super) fn new_button(&mut self, name: &str, down: bool) -> bool {
+        let Some(p) = &self.play else { return false };
+        let mut g = p.game_mut();
+        if g.world.menus.catching.is_none() {
+            return false;
+        }
+        if down {
+            let input = &mut g.world.input;
+            input.press(name, true);
+            input.press(name, false);
+            input.end_step();
+            input.take_jump();
+            if input.catching().is_none() {
+                g.world.menus.catching = None;
+            }
+        }
+        drop(g);
+        self.know_keys();
+        self.last_hud = None;
+        true
+    }
+
+    /// The gamepad moves through an open menu. What is left is for the game.
+    pub(super) fn pad_in_menus(&mut self, presses: &[(&'static str, bool)]) -> Vec<(&'static str, bool)> {
+        if self.play.is_none() || !self.focused || self.bench.is_some() {
+            return vec![];
+        }
+        let mut left = vec![];
+        for (name, down) in presses {
+            if self.new_button(name, *down) {
+                continue;
+            }
+            if !self.has_menu() {
+                if *down && *name == "pad_start" && self.by_pad(Nav::Pause) {
+                    continue;
+                }
+                left.push((*name, *down));
+                continue;
+            }
+            let nav = match *name {
+                "pad_a" => Nav::Accept,
+                "pad_b" | "pad_start" => Nav::Back,
+                "pad_lb" => Nav::Previous,
+                "pad_rb" => Nav::Next,
+                _ => continue,
+            };
+            if *down {
+                self.by_pad(nav);
+            }
+        }
+        if !self.has_menu() {
+            // The button that closed the menu does nothing in the game until it is let go.
+            self.pad_again = None;
+            self.pad_deaf.retain(|b| self.held.buttons.contains(b));
+            self.held.buttons.retain(|b| !self.pad_deaf.contains(b));
+            left.retain(|(b, _)| !self.pad_deaf.contains(b));
+            return left;
+        }
+        // A direction that is held down goes on after a moment.
+        let on = |b: &str| self.held.buttons.contains(b);
+        let s = self.held.sticks[0];
+        let (side, level) = (s.x.abs() > 0.6 && s.x.abs() > s.y.abs(), s.y.abs() > 0.6 && s.y.abs() >= s.x.abs());
+        let now = [(Nav::Up, on("pad_up") || level && s.y > 0.0), (Nav::Down, on("pad_down") || level && s.y < 0.0), (Nav::Left, on("pad_left") || side && s.x < 0.0), (Nav::Right, on("pad_right") || side && s.x > 0.0)];
+        let time = Instant::now();
+        match (now.into_iter().find(|n| n.1).map(|n| n.0), self.pad_again) {
+            (Some(n), Some((was, _))) if n != was => {
+                self.by_pad(n);
+                self.pad_again = Some((n, time + FIRST));
+            }
+            (Some(n), None) => {
+                self.by_pad(n);
+                self.pad_again = Some((n, time + FIRST));
+            }
+            (Some(n), Some((_, due))) if time >= due => {
+                self.by_pad(n);
+                self.pad_again = Some((n, time + THEN));
+            }
+            (None, _) => self.pad_again = None,
+            _ => {}
+        }
+        self.pad_deaf = self.held.buttons.clone();
+        self.held.buttons.clear();
+        self.held.sticks = Default::default();
+        self.held.triggers = Default::default();
+        vec![]
+    }
+    fn by_pad(&mut self, nav: Nav) -> bool {
+        if let Some(p) = &self.play {
+            p.game_mut().world.input.with_pad = true;
+        }
+        self.navigate(nav)
     }
 
     /// Everything that menus have asked for since the last frame, and the mouse for them.
@@ -86,7 +192,7 @@ impl Engine {
             if menu {
                 self.keys.clear();
                 if let Some(p) = &self.play {
-                    p.game_mut().world.input.down.clear();
+                    p.game_mut().world.input.let_go();
                 }
                 self.know_settings();
                 self.capture(false);
@@ -97,6 +203,7 @@ impl Engine {
         for w in wishes {
             self.grant(w, el);
         }
+        self.know_keys();
     }
 
     fn grant(&mut self, w: Wish, el: &ActiveEventLoop) {
@@ -104,22 +211,33 @@ impl Engine {
         match w {
             Wish::Quit => self.leave_game(el),
             Wish::Restart => self.restart_game(),
-            Wish::Scene(name) => p.game_mut().world.next_scene = Some(name),
+            Wish::Scene(name) => p.game_mut().world.next_scene = Some((name, Way::default())),
             Wish::Setting(name, value) => self.use_setting(&name, &value),
             Wish::ResetSettings => {
-                for (name, value) in crate::menu::run::examples().1 {
-                    p.game_mut().world.menus.settings.insert(name, value);
-                }
-                let all = p.game().world.menus.settings.clone();
-                all.iter().for_each(|(n, v)| self.use_setting(n, v));
+                self.store.settings().keys().for_each(|k| self.store.set_setting(k, Value::Null));
                 self.know_settings();
                 self.last_hud = None;
             }
-            Wish::Bind(_) | Wish::ResetKeys | Wish::Save(_) | Wish::Load(_) => {
+            Wish::Bind(action) => {
                 let mut g = p.game_mut();
-                g.world.menus.catching = None;
-                let time = g.world.time;
-                g.log.add(time, "keys and saved games are not there yet".into());
+                let pad = g.world.input.with_pad;
+                if let Err(e) = g.world.input.catch(&action, pad) {
+                    g.world.menus.catching = None;
+                    drop(g);
+                    self.complain(&e);
+                }
+            }
+            Wish::ResetKeys => self.store.reset_controls(),
+            Wish::Save(slot) => {
+                let label = crate::editor::widgets::spoken(&self.doc.file);
+                if let Err(e) = self.save_game(&slot, &label) {
+                    self.complain(&e);
+                }
+            }
+            Wish::Load(slot) => {
+                if let Err(e) = self.load_game(&slot) {
+                    self.complain(&e);
+                }
             }
         }
     }
@@ -131,32 +249,69 @@ impl Engine {
 
     /// From the start of the scene, without its title screen.
     pub(super) fn restart_game(&mut self) {
-        let settings = self.play.as_ref().map(|p| p.game().world.menus.settings.clone()).unwrap_or_default();
         self.start_play();
         if let Some(p) = &self.play {
-            let m = &mut p.game_mut().world.menus;
-            m.settings = settings;
-            m.close();
+            p.game_mut().world.menus.close();
         }
     }
 
-    /// The menus show what the settings are right now.
+    /// The menus show what the settings, keys and saved games are right now.
     pub(super) fn know_settings(&mut self) {
-        let mut all: Values = crate::menu::run::examples().1;
+        let t = self.store.taste();
+        let mut all: Values = [
+            ("volume", json!(t.volume)),
+            ("music_volume", json!(t.music_volume)),
+            ("mouse_speed", json!(t.mouse_speed)),
+            ("stick_speed", json!(t.stick_speed)),
+            ("rumble", json!(t.rumble)),
+            ("invert_look", json!(t.invert_look)),
+            ("full_screen", json!(self.window.fullscreen().is_some())),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+        // What a game has made up itself.
+        for (k, v) in self.store.settings() {
+            all.entry(k).or_insert(v);
+        }
         if let Some(r) = &self.renderer {
             all.insert("quality".into(), json!(r.options.quality));
             all.insert("upscale".into(), json!(r.options.upscale));
         }
-        all.insert("full_screen".into(), json!(self.window.fullscreen().is_some()));
         if let Some(p) = &self.play {
-            let m = &mut p.game_mut().world.menus;
-            for (k, v) in all {
-                // What only the game knows stays as the player has set it.
-                if matches!(k.as_str(), "quality" | "upscale" | "full_screen") || !m.settings.contains_key(&k) {
-                    m.settings.insert(k, v);
-                }
-            }
-            m.keys = crate::menu::run::examples().0;
+            p.game_mut().world.menus.settings = all;
+        }
+        self.keys_known.0 = u64::MAX;
+        self.know_keys();
+        self.know_saves();
+    }
+
+    /// Words for the keys, or for the buttons of the gamepad while that is in use.
+    fn know_keys(&mut self) {
+        let Some(p) = &self.play else { return };
+        let g = &mut *p.game_mut();
+        let w = &mut g.world;
+        let now = (self.store.revision(), w.input.with_pad, w.input.maker);
+        if w.menus.is_empty() || now == self.keys_known {
+            return;
+        }
+        self.keys_known = now;
+        let controls = self.store.controls();
+        w.menus.keys = controls.actions.iter().map(|a| (a.name.clone(), w.input.words(&a.name))).collect();
+        w.menus.keys.insert("pause".into(), if now.1 { crate::controls::button_words("pad_start", now.2) } else { "Esc".into() });
+        // Those that turn the view belong to the stick and the mouse.
+        let list: Vec<Value> = controls.actions.iter().filter(|a| !a.name.starts_with("look_")).map(|a| json!({ "name": a.name, "label": a.label })).collect();
+        w.menus.set("actions", json!(list));
+        w.menus.dirty = true;
+        self.last_hud = None;
+    }
+
+    pub(super) fn know_saves(&mut self) {
+        let Some(p) = &self.play else { return };
+        let mut g = p.game_mut();
+        if !g.world.menus.is_empty() {
+            let list: Vec<Value> = self.store.list().iter().filter(|s| !s.broken).map(|s| json!(s)).collect();
+            g.world.menus.set("saved_games", json!(list));
         }
     }
 
@@ -173,6 +328,7 @@ impl Engine {
             }
             _ => {}
         }
+        self.store.set_setting(name, value.clone());
         self.last_hud = None;
     }
 }

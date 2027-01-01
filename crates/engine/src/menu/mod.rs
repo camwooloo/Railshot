@@ -94,9 +94,6 @@ impl Paint {
     pub const fn role(r: Role) -> Self {
         Self { color: Ok(r), solid: 100 }
     }
-    pub const fn own(c: Rgb) -> Self {
-        Self { color: Err(c), solid: 100 }
-    }
     pub const fn with(self, solid: u8) -> Self {
         Self { solid, ..self }
     }
@@ -648,9 +645,12 @@ pub struct Screen {
     /// What Escape and B do: "back" if left out. An empty list for menus that must be answered.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub back: Option<Vec<Do>>,
-    /// Values to begin with, and to see something in the designer.
+    /// Values to begin with. What a script has set already stays.
     #[serde(skip_serializing_if = "usual")]
     pub values: Map<String, Value>,
+    /// Values for pictures and the designer alone. A game never sees them.
+    #[serde(skip_serializing_if = "usual")]
+    pub examples: Map<String, Value>,
     /// From the back to the front.
     pub elements: Vec<Element>,
 }
@@ -671,12 +671,17 @@ impl Default for Screen {
             seconds: 0.25,
             back: None,
             values: Map::new(),
+            examples: Map::new(),
             elements: vec![],
         }
     }
 }
 
 impl Screen {
+    /// The values that it is shown with outside of a game.
+    pub fn example_values(&self) -> values::Values {
+        self.values.iter().chain(&self.examples).map(|(k, v)| (k.clone(), v.clone())).collect()
+    }
     pub fn get(&self, id: &str) -> Option<&Element> {
         self.elements.iter().find(|e| e.id == id)
     }

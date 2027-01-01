@@ -5,7 +5,7 @@
   "behind": "back/60",
   "enter": "rise",
   "seconds": 0.25,
-  "values": {"saved_games": []},
+  "examples": {"saved_games": []},
   "elements": [
     {"id": "panel", "kind": "box", "at": "center", "w": 980, "h": 860, "style": "main"},
     {"id": "head", "kind": "text", "in": "panel", "text": "Saved games", "x": 56, "y": 40, "size": 52, "font": "title"},

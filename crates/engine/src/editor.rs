@@ -3,6 +3,7 @@
 mod blocks;
 mod characters;
 mod looks;
+pub mod menus;
 mod pictures;
 mod scene;
 mod stage;
@@ -53,6 +54,8 @@ pub enum Next {
     Close,
     /// Another piece in the studio, which leaves the scene as it is.
     Sound(Go),
+    /// Another menu in the designer.
+    Menu(menus::Go),
 }
 
 pub struct Facts<'a> {
@@ -99,6 +102,7 @@ pub struct Editor {
     characters: characters::Page,
     looks: looks::Page,
     blocks: blocks::Page,
+    pub menus: menus::Page,
     stage: stage::Stage,
     pictures: pictures::Pictures,
 }
@@ -131,6 +135,7 @@ impl Editor {
             characters: Default::default(),
             looks: Default::default(),
             blocks: Default::default(),
+            menus: Default::default(),
             stage: Default::default(),
             pictures: Default::default(),
         }
@@ -250,7 +255,7 @@ impl Editor {
     /// True if the person has to decide about their changes first. What is next then waits for that.
     pub fn ask_first(&mut self, doc: &mut Doc, next: Next) -> bool {
         doc.commit();
-        if !doc.unsaved() && !doc.desk.unsaved() {
+        if !doc.unsaved() && !doc.desk.unsaved() && !doc.menu_desk.unsaved() {
             return false;
         }
         self.waiting = Some(next);
@@ -326,6 +331,15 @@ impl Editor {
             }
             return;
         }
+        if desk == Desk::Menus {
+            self.menus_page(ui, body, head, doc, facts, actions);
+            match self.menus.wish.take() {
+                Some(go) if doc.menu_desk.unsaved() => self.waiting = Some(Next::Menu(go)),
+                Some(go) => self.design(doc, go, actions),
+                None => {}
+            }
+            return;
+        }
         self.view = body;
         let p = ui.painter().clone();
         let c = self.colours;
@@ -345,7 +359,13 @@ impl Editor {
             Desk::Characters => self.characters_page(ui, body, head, doc, facts, actions),
             Desk::Looks => self.looks_page(ui, body, head, doc, facts, actions),
             Desk::Blocks => self.blocks_page(ui, body, head, doc, facts, actions),
-            Desk::Music => {}
+            Desk::Music | Desk::Menus => {}
+        }
+    }
+
+    fn design(&mut self, doc: &mut Doc, go: menus::Go, actions: &mut Vec<Action>) {
+        if let Err(e) = self.open_menu(doc, go) {
+            actions.push(Action::Note(e));
         }
     }
 
@@ -362,6 +382,9 @@ impl Editor {
         let hit = |m: Modifiers, k: Key| ui.ctx().input_mut(|i| i.consume_key(m, k));
         if desk == Some(Desk::Music) {
             return;
+        }
+        if desk == Some(Desk::Menus) {
+            return self.menu_keys(ui, doc, actions);
         }
         if hit(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || hit(Modifiers::COMMAND, Key::Y) {
             doc.redo();
@@ -382,12 +405,14 @@ impl Editor {
         let Some(next) = self.waiting.clone() else { return };
         let (c, all) = (self.colours, ui.ctx().content_rect());
         let layer = egui::LayerId::new(Order::Tooltip, ui.scope_id().with("question"));
-        let sound = doc.desk.unsaved();
-        let scene = doc.unsaved() && !matches!(next, Next::Sound(_));
-        let what = match (scene, sound) {
-            (true, true) => "The scene and the sound have changes",
-            (_, true) => "The sound has changes",
-            _ => "The scene has changes",
+        let sound = doc.desk.unsaved() && !matches!(next, Next::Menu(_));
+        let menu = doc.menu_desk.unsaved() && !matches!(next, Next::Sound(_));
+        let scene = doc.unsaved() && !matches!(next, Next::Sound(_) | Next::Menu(_));
+        let all_of: Vec<&str> = [(scene, "the scene"), (sound, "the sound"), (menu, "the menu")].into_iter().filter(|w| w.0).map(|w| w.1).collect();
+        let what = match &all_of[..] {
+            [one] => format!("{} has changes", widgets::spoken(one)),
+            [a, b] => format!("{} and {b} have changes", widgets::spoken(a)),
+            _ => "The scene, the sound and the menu have changes".into(),
         };
         let mut done = None;
         ui.scope_builder(egui::UiBuilder::new().layer_id(layer).max_rect(all), |ui| {
@@ -398,11 +423,11 @@ impl Editor {
             look::shadow(&p, &c, r, 32.0, 30, 80, 0.3);
             p.rect_filled(r, look::round(32.0), c.panel);
             look::mark(&p, r.min + vec2(50.0, 48.0), 42.0, c.ink);
-            look::text(&p, r.min + vec2(28.0, 82.0), Align2::LEFT_TOP, what, 21.0, 600.0, c.ink);
+            look::text(&p, r.min + vec2(28.0, 82.0), Align2::LEFT_TOP, &what, 21.0, 600.0, c.ink);
             let about = match next {
                 Next::Close => "Keep them before Railshot closes?",
                 Next::Want(_) => "Keep them before another scene opens?",
-                Next::Sound(_) => "Keep them before something else opens?",
+                Next::Sound(_) | Next::Menu(_) => "Keep them before something else opens?",
             };
             look::text(&p, r.min + vec2(28.0, 114.0), Align2::LEFT_TOP, about, 15.0, 400.0, c.muted);
             let y = r.bottom() - 72.0;
@@ -422,17 +447,25 @@ impl Editor {
         if keep {
             let scene = if scene { doc.save(None).map(drop) } else { Ok(()) };
             let sound = if sound { doc.desk.save().map(drop) } else { Ok(()) };
-            if let Err(e) = scene.and(sound) {
+            let menu = if menu { doc.menu_desk.save().map(drop) } else { Ok(()) };
+            self.forget_menus();
+            if let Err(e) = scene.and(sound).and(menu) {
                 return actions.push(Action::Note(format!("It could not be saved: {e}")));
             }
         } else {
             if scene {
                 doc.give_up();
             }
-            doc.desk.close();
+            if sound {
+                doc.desk.close();
+            }
+            if menu {
+                doc.menu_desk.close();
+            }
         }
         match next {
             Next::Sound(go) => self.hear(doc, go, actions),
+            Next::Menu(go) => self.design(doc, go, actions),
             next => actions.push(Action::Do(next)),
         }
     }
@@ -597,6 +630,7 @@ mod tests {
             let _ = std::fs::remove_dir_all(&root);
             let ctx = egui::Context::default();
             look::dress(&ctx);
+            crate::menu::paint::dress(&ctx);
             let mut d = Self { ctx, editor: Editor::new(), doc: Doc::open(&root, None).unwrap(), time: 0.0, size: vec2(1600.0, 900.0) };
             d.editor.move_in(Home::guest(root), Some(Desk::Scene));
             d.editor.eye = Vec3::new(-1.2, 2.2, 4.6);
@@ -824,6 +858,57 @@ mod tests {
                 assert!(pressed.len() > 20, "{desk:?} only has {} buttons", pressed.len());
                 d.key(egui::Key::Escape, egui::Modifiers::NONE);
             }
+        }
+    }
+
+    /// Pictures of the page for menus, without a window or graphics card, for whoever changes it: DESIGNER=folder.
+    #[test]
+    fn the_designer_works() {
+        let mut d = Bench::new("designer");
+        d.editor.home.as_mut().unwrap().open(Some(Desk::Menus));
+        d.frame(vec![]);
+        d.frame(vec![]);
+        assert!(d.doc.menu_desk.is_open());
+        let count = |d: &Bench| d.doc.menu_desk.screen.elements.len();
+        let before = count(&d);
+        // A button from the palette lands on the screen, and is chosen.
+        let middle = d.editor.menus.canvas_middle();
+        d.mouse(pos2(210.0, 165.0), middle);
+        assert!(count(&d) > before, "nothing was added");
+        let id = d.editor.menus.chosen[0].clone();
+        let at = |d: &Bench| d.doc.menu_desk.screen.get(&id).map(|e| (e.x, e.y)).unwrap();
+        let old = at(&d);
+        d.key(egui::Key::ArrowRight, egui::Modifiers::SHIFT);
+        assert_eq!(at(&d).0.round(), (old.0 + 10.0).round());
+        // Undo takes back the step, then the button.
+        d.key(egui::Key::Z, egui::Modifiers::COMMAND);
+        assert_eq!(at(&d), old);
+        d.key(egui::Key::D, egui::Modifiers::COMMAND);
+        let twice = count(&d);
+        d.key(egui::Key::Delete, egui::Modifiers::NONE);
+        assert!(count(&d) < twice);
+        assert!(d.editor.ask_first(&mut d.doc, Next::Close), "the changes would be lost");
+        d.editor.waiting = None;
+        d.key(egui::Key::S, egui::Modifiers::COMMAND);
+        assert!(!d.doc.menu_desk.unsaved() && d.doc.menu_desk.folder.join("title.json").is_file());
+
+        let Ok(folder) = std::env::var("DESIGNER") else { return };
+        let perf = Perf::new(1.0);
+        for (i, (name, chosen, window)) in [("title", "play", vec2(1600.0, 900.0)), ("hud-action", "", vec2(1600.0, 900.0)), ("inventory", "slot", vec2(1280.0, 720.0))].into_iter().enumerate() {
+            d.editor.open_menu(&mut d.doc, menus::Go::Open(name.into())).unwrap();
+            let mut first = true;
+            let mut e = std::mem::replace(&mut d.editor, Editor::new());
+            let doc = &mut d.doc;
+            let picture = crate::menu::photo::take((window.x as u32, window.y as u32), None, |ui| {
+                if first {
+                    e.menus.chosen = Some(chosen.to_string()).filter(|c| !c.is_empty()).into_iter().collect();
+                    first = false;
+                }
+                let facts = Facts { perf: &perf, stats: Stats::default(), gpu: GpuTimes::default(), quality: Default::default(), upscale: Default::default(), dlss: None, rays: None, reflex: None, triangles: 0, draw_calls: 0, adapter: "", ready: false };
+                e.show(ui, doc, &facts, &mut Asks::default());
+            });
+            d.editor = e;
+            picture.save(format!("{folder}/designer-{i}.png")).unwrap();
         }
     }
 

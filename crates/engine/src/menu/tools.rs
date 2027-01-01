@@ -124,7 +124,7 @@ fn picture(doc: &Doc, s: &Screen, args: &Value) -> Result<String, String> {
         s.theme = theme::find(t).ok_or_else(|| format!("there is no theme '{t}'. There are: {}", theme::names()))?.name.into();
     }
     if let Some(v) = args["values"].as_object() {
-        s.values.extend(v.clone());
+        s.examples.extend(v.clone());
     }
     let side = |k: &str, or: u64| args[k].as_u64().unwrap_or(or).clamp(200, 2560) as u32;
     let size = (side("width", 1280), side("height", 720));
@@ -160,7 +160,7 @@ fn worries(doc: &Doc, s: &Screen) -> Option<Value> {
     }
     let size = egui::vec2(super::WIDE, super::HIGH);
     let (keys, settings) = run::examples();
-    let values = s.values.clone().into_iter().collect();
+    let values = s.example_values();
     let guess = |e: &super::Element, t: &str, _: f32| egui::vec2(t.chars().count() as f32 * 0.5, 1.28) * super::paint::usual_size(e);
     let known = super::values::Known { values: &values, settings: &settings, keys: &keys, item: None };
     let ask = super::layout::Ask { known, scroll: &Default::default(), force: &[], measure: &guess };
