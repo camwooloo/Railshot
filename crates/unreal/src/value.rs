@@ -597,7 +597,7 @@ impl<'a> Objects<'a> {
     }
 }
 
-fn simple(name: &str) -> Kind {
+pub(crate) fn simple(name: &str) -> Kind {
     match name.strip_suffix("Property").unwrap_or(name) {
         "Byte" => Kind::Byte,
         "Bool" => Kind::Bool,
@@ -610,7 +610,7 @@ fn simple(name: &str) -> Kind {
         "UInt64" => Kind::UInt64,
         "Float" => Kind::Float,
         "Double" => Kind::Double,
-        "Object" | "Class" => Kind::Object,
+        "Object" | "Class" | "ObjectPtr" | "ClassPtr" => Kind::Object,
         "WeakObject" => Kind::WeakObject,
         "LazyObject" => Kind::LazyObject,
         "SoftObject" | "SoftClass" => Kind::SoftObject,

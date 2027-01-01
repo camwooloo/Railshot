@@ -5,8 +5,13 @@
 pub mod archive;
 pub mod bytes;
 pub mod exe;
+pub mod level;
+pub mod material;
+pub mod mesh;
 pub mod package;
 pub mod packed;
+pub mod project;
+pub mod texture;
 pub mod types;
 pub mod usmap;
 pub mod value;

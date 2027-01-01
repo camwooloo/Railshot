@@ -81,6 +81,11 @@ impl Mappings {
         let enum_by_name = enums.iter().enumerate().rev().map(|(i, e)| (e.name.to_lowercase(), i)).collect();
         Self { structs, enums, by_name, enum_by_name }
     }
+    /// A type that a game brings along itself.
+    pub fn add(&mut self, new: Struct) {
+        self.by_name.insert(new.name.to_lowercase(), self.structs.len());
+        self.structs.push(new);
+    }
     pub fn find(&self, name: &str) -> Option<&Struct> {
         self.by_name.get(name).or_else(|| self.by_name.get(&name.to_lowercase())).map(|i| &self.structs[*i])
     }

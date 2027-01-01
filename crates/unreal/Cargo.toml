@@ -19,3 +19,4 @@ ruzstd = "0.8"
 brotli-decompressor = "5"
 lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-decode", "safe-encode"] }
 aes = "0.8"
+bcdec_rs = "0.2"
