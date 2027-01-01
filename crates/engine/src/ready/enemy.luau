@@ -539,7 +539,10 @@ end)
 function start()
     field.all[self.id] = { who = self, team = team }
     self:watch()
-    if team == "enemy" then field.left += 1 end
+    if team == "enemy" then
+        field.left += 1
+        send("enemies_left", field.left)
+    end
     if team ~= "player" then send("danger") end
     local turn = math.rad(self.rotation.y)
     facing = home + vec(math.sin(turn), 0, math.cos(turn)) * 4

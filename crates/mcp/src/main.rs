@@ -166,7 +166,7 @@ fn tools() -> Vec<Tool> {
         tool("list_starter_games", "Small complete games to start from, each with a detailed place, a player, sounds, rules and a goal.".into(), json!({}), &[], true),
         tool("start_game", "Make a new scene from a starter game in one step, in any graphics style. It is not saved until save_scene, and the scene that was open stays as it was saved. Refused while there are unsaved changes.".into(),
             json!({
-                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "blank"] },
+                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "blank"] },
                 "style": text("A name from list_graphics_styles. The starter's own if left out"),
                 "name": text("Name of the scene file: letters, digits, _ and -"), "title": text("Title of the game"),
                 "discard_changes": flag("Go on even so. Only when the person agrees"),

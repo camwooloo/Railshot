@@ -92,6 +92,14 @@ pub const ALL: &[Starter] = &[
         build: ruins,
     },
     Starter {
+        name: "raider-keep",
+        about: "Third person with fights. Raiders hold an old keep: they patrol, see and hear, call each other, take cover and surround. Sneak or fight your way through with a friend at your side, and light the fire in the inner court",
+        style: "dark-anime",
+        camera: ([1.6, 2.3, 9.2], [-1.0, 1.3, -6.0]),
+        floats: false,
+        build: keep,
+    },
+    Starter {
         name: "blank",
         about: "Only a meadow, a sky and a player, for a game of your own",
         style: "realistic-day",
@@ -657,6 +665,97 @@ fn ruins(b: &mut Build) {
     b.op(json!({ "op": "place", "block": "campfire", "at": [0.0, 0.05, -24.0], "object": { "solid": false, "glow": 0.25, "script": "goal", "data": { "needs_all": true, "words": "The last fire burns again." } } }));
 }
 
+fn keep(b: &mut Build) {
+    b.scene("Raider keep", [0.0, 0.1, 25.0], 0.0, json!({ "kind": "third_person", "height": 1.78, "walk_speed": 2.7, "run_speed": 6.2, "camera_distance": 4.2 }));
+    b.op(json!({ "op": "environment", "environment": { "sun_turn": 140.0, "sun_height": 34.0, "grass": 0.7, "grass_height": 0.26, "grass_patches": 0.65, "grass_tip": "#f2dcb4" } }));
+    b.op(json!({ "op": "place", "block": "anime-heroine", "variant": 1, "at": [0.0, 0.0, 25.0], "yaw": 180.0, "object": { "name": "Wanderer", "solid": false } }));
+    b.op(json!({ "op": "scene", "player": { "body": 1 } }));
+    b.op(json!({ "op": "add", "object": { "name": "How the player fights", "shape": "none", "solid": false, "position": [0, 3, 25], "script": "hero", "data": { "hearts": 5 } } }));
+    b.op(json!({ "op": "add", "object": { "name": "Earth", "shape": "box", "material": "grass", "tint": "#b8a478", "size": [620, 1, 620], "position": [0, -0.56, 0], "locked": true } }));
+    for i in 0..4 {
+        b.put("worn-slabs", 1 + i % 4, [if i % 2 == 0 { 0.2 } else { -0.3 }, -0.02, 26.0 - i as f32 * 4.0], i as f32 * 90.0);
+    }
+    for (i, (x, z)) in (0..7).flat_map(|x| (0..5).map(move |z| (x, z))).enumerate() {
+        // Some have gone, and grass grows in their place.
+        if i * 7 % 11 > 2 {
+            b.put("worn-slabs", 1 + (i * 3 % 4) as u32, [x as f32 * 4.0 - 12.0, 0.0, 8.0 - z as f32 * 4.0 - if z > 3 { 6.0 } else { 0.0 }], (i % 4) as f32 * 90.0);
+        }
+    }
+
+    // The outer walls. The one on the left has fallen in one place: a second way in.
+    b.put("ruin-arch", 1, [0.0, 0.0, 12.0], 0.0);
+    for i in 0..3 {
+        for side in [-1.0, 1.0] {
+            b.put("town-wall", 1 + i, [side * (6.2 + i as f32 * 6.0), 0.0, 12.0], 0.0);
+        }
+    }
+    for i in 0..7 {
+        let z = 9.0 - i as f32 * 6.0;
+        if i != 2 {
+            b.put("town-wall", 1 + i % 3, [-21.0, 0.0, z], 90.0);
+        }
+        b.put("town-wall", 1 + (i + 1) % 3, [21.0, 0.0, z], -90.0);
+        b.put("town-wall", 1 + (i + 2) % 3, [i as f32 * 6.0 - 18.0, 0.0, -30.0], 0.0);
+    }
+    b.put("ruin-rubble", 2, [-22.6, 0.0, -0.6], 70.0);
+    for (v, x, z, yaw) in [(1, -22.5, 14.0, 40.0), (2, 22.5, 14.0, 200.0), (3, -22.5, -31.5, 120.0), (1, 22.5, -31.5, 300.0)] {
+        b.put("ruin-tower", v, [x, 0.0, z], yaw);
+    }
+
+    // The wall between the two courts, with a gate on the right and a gap on the far left.
+    for (v, x) in [(1, -12.6), (4, -6.6), (2, -0.6), (1, 14.6)] {
+        b.put("ruin-wall", v, [x, 0.0, -12.0], 0.0);
+    }
+    b.put("ruin-arch", 2, [7.0, 0.0, -12.0], 0.0);
+
+    // Things to hide behind.
+    for (block, v, x, z, yaw) in [
+        ("cart", 1, -5.2, 3.4, 100.0), ("goods", 1, 5.6, 1.6, 20.0), ("goods", 2, -11.0, -5.6, 80.0), ("crate", 1, 11.6, -6.6, 12.0), ("crate", 2, 12.5, -6.2, 40.0), ("crate", 3, 12.0, -7.5, 5.0),
+        ("barrel", 1, 4.6, 6.8, 0.0), ("barrel", 2, 5.4, 7.3, 50.0), ("goods", 3, 13.0, 4.6, 140.0), ("statue", 1, 0.0, -3.0, 0.0),
+        ("goods", 1, 3.0, -19.0, 60.0), ("cart", 2, -7.6, -18.0, 30.0), ("crate", 1, 11.4, -21.4, 30.0), ("crate", 2, 12.3, -21.0, 70.0), ("barrel", 1, -13.2, -23.4, 0.0), ("goods", 2, -14.4, -24.6, 10.0),
+    ] {
+        b.put(block, v, [x, 0.0, z], yaw);
+    }
+    for (i, (x, z)) in [(-9.0, 5.0), (9.4, -2.4), (-15.0, -8.0), (-3.6, -24.0), (3.6, -24.0), (-3.6, -18.4), (15.4, -16.6)].into_iter().enumerate() {
+        b.put("ruin-column", [2, 1, 3, 2, 2, 3, 1][i], [x, 0.0, z], i as f32 * 63.0);
+    }
+    for (x, z) in [(-2.9, 9.6), (2.9, 9.6), (4.4, -14.2), (9.6, -14.2), (-2.6, -27.6), (2.6, -27.6)] {
+        b.op(json!({ "op": "place", "block": "brazier", "variant": 1, "at": [x, 0.0, z], "yaw": 20.0, "object": { "glow": 0.3 } }));
+    }
+    for (v, x, z, yaw) in [(1, -4.4, 13.0, 8.0), (1, 4.4, 13.0, -8.0), (2, 3.4, -10.6, 0.0), (1, 0.0, -28.4, 0.0)] {
+        b.op(json!({ "op": "place", "block": "torn-banner", "variant": v, "at": [x, 0.0, z], "yaw": yaw, "object": { "solid": false } }));
+    }
+
+    // Those who hold it. Each sees one or two others, and calls them.
+    for (kind, at, yaw, more) in [
+        ("fighter", [-9.0, 0.0, 7.6], 90.0, json!({ "patrol": [[-9, 0, 7.6], [9, 0, 7.6], [9, 0, 2.8], [-7.4, 0, 1.2]] })),
+        ("scout", [-14.0, 0.0, -1.0], -90.0, json!({ "roams": 4 })),
+        ("fighter", [8.6, 0.0, -8.6], 0.0, json!({})),
+        ("caster", [14.6, 0.0, -8.0], -20.0, json!({})),
+        ("scout", [13.0, 0.0, -17.6], 60.0, json!({ "patrol": [[13, 0, -17.6], [-10, 0, -15.6], [-10, 0, -26], [13, 0, -26]] })),
+        ("caster", [-15.0, 0.0, -26.6], 40.0, json!({})),
+        ("fighter", [-5.6, 0.0, -21.0], 20.0, json!({})),
+        ("brute", [0.0, 0.0, -21.6], 10.0, json!({ "skill": 0.6 })),
+    ] {
+        let mut op = json!({ "op": "enemy", "kind": kind, "at": at, "yaw": yaw, "skill": 0.4, "prepare": false });
+        op.as_object_mut().unwrap().extend(more.as_object().cloned().unwrap_or_default());
+        b.op(op);
+    }
+    b.op(json!({ "op": "enemy", "block": "anime-heroine", "variant": 2, "name": "Isolde", "at": [2.0, 0.0, 23.0], "yaw": 180.0, "team": "player", "health": 260, "damage": 12, "prepare": false }));
+    for at in [[-17.6, 0.5, 9.0], [17.6, 0.5, -3.0], [-17.4, 0.5, -15.4]] {
+        b.live("heart", 1, at, 0.0, false, "heart", json!({}));
+    }
+    b.op(json!({ "op": "place", "block": "campfire", "at": [0.0, 0.05, -25.4], "object": { "solid": false, "glow": 0.25, "script": "goal", "data": { "needs_all": true, "words": "The keep is free again." } } }));
+
+    let clear = json!([{ "from": [-24, -34], "to": [24, 15] }, { "from": [-2.4, 15], "to": [2.4, 30] }]);
+    b.op(json!({ "op": "scatter", "blocks": ["dry-grass", "dry-grass", "rock"], "from": [-60, 0, -70], "to": [60, 0, 50], "count": 150, "apart": 4.0, "clear": clear, "variants": 4, "seed": 5, "object": { "solid": false } }));
+    b.op(json!({ "op": "scatter", "blocks": ["gold-tree"], "from": [-80, 0, -85], "to": [80, 0, 70], "count": 46, "apart": 9, "clear": [{ "from": [-28, -38], "to": [28, 30] }], "variants": 4, "seed": 12 }));
+    for i in 0..11 {
+        let (a, r) = (i as f32 / 11.0 * 6.283 + 0.25, 128.0 + (i * 37 % 29) as f32);
+        b.sized("rock-mesa", 1 + i % 4, [a.sin() * r, -3.0, a.cos() * r], i as f32 * 50.0, 1.2 + (i % 3) as f32 * 0.3);
+    }
+}
+
 fn blank(b: &mut Build) {
     b.scene("New game", [0.0, 0.1, 4.0], 0.0, json!({ "kind": "third_person" }));
     b.slab("Meadow", "grass", [320.0, 1.0, 320.0], [0.0, -0.5, 0.0]);
@@ -723,6 +822,10 @@ mod tests {
             let (scene, library) = made(s);
             let mut p = Play::new(&scene, library, Path::new("no-scripts"));
             wait(&mut p, 0.2, Input::default());
+            if scene.objects.iter().any(crate::foes::is) {
+                p.run("for id in player.data.field.all do send('hit', { object = id, damage = 9999, by = 'test' }) end").unwrap();
+                wait(&mut p, 0.2, Input::default());
+            }
             for script in ["key", "coin", "goal"] {
                 for o in scene.objects.iter().filter(|o| o.script.as_deref() == Some(script)) {
                     p.game_mut().player.place(o.pos() - glam::Vec3::Y * 0.8);
@@ -780,6 +883,43 @@ mod tests {
             }
         }
         panic!("got to {best} m, now at {last}: {:?}", p.game().log.lines);
+    }
+
+    /// Somebody who walks to the nearest raider and strikes wins back the keep, and everybody finds the way to each other.
+    #[test]
+    fn the_keep_can_be_won_back() {
+        let (scene, library) = made(find("raider-keep").unwrap());
+        let mut p = Play::new(&scene, library, Path::new("no-scripts"));
+        let mut left = 8.0;
+        for i in 0..1800 {
+            let way = p
+                .run(
+                    "local best, gap = find_all('campfire')[1], 1e9
+                    for id, o in player.data.field.all do
+                        local d = vector.magnitude(o.who.feet - player.position)
+                        if o.team == 'enemy' and d < gap then best, gap = o.who, d end
+                    end
+                    local w = find_way(player, best)
+                    local to = w.points[1] or best.position
+                    if #w.points > 1 and vector.magnitude(to - player.position) < 0.5 then to = w.points[2] end
+                    return { x = to.x - player.position.x, z = to.z - player.position.z, gap = gap, left = player.data.field.left, whole = w.whole }",
+                )
+                .unwrap();
+            let n = |k: &str| way[k].as_f64().unwrap_or(0.0) as f32;
+            left = n("left");
+            if p.game().world.texts.contains_key("time") {
+                println!("won after {} s", i as f32 * 0.15);
+                return;
+            }
+            p.game_mut().player.turn((-n("x")).atan2(-n("z")), 0.0);
+            if n("gap") < 2.6 {
+                p.game_mut().world.input.pressed.insert("mouse1".into());
+            }
+            let walk = if n("gap") < 1.3 { 0.0 } else { 1.0 };
+            wait(&mut p, 0.15, Input { walk: glam::Vec2::Y * walk, run: n("gap") > 4.0, ..Default::default() });
+            assert_eq!(p.game().log.errors, 0, "{:?}", p.game().log.lines);
+        }
+        panic!("{left} raiders are left, the player is at {:?}: {:?}", p.game().player.feet(), p.game().world.texts);
     }
 
     /// The gate stays shut without the key, and lets the player through with it.

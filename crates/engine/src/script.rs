@@ -91,7 +91,7 @@ ENEMIES  The ready-made script `enemy` does all of this: put it on a character, 
   send("hit", {object=id, damage=20, from=position, by="player"})   hurts an enemy or a friend with the script enemy
   send("noise", {position=p, loud=15})   enemies within so many metres come and look
   on("beaten", ...)  somebody was beaten   on("spotted", function(id) ... end)  an enemy has seen someone
-  on("enemies_left", function(n) ... end)  how many of the enemies are left, after each one. 0 opens a gate, or wins the game
+  on("enemies_left", function(n) ... end)  how many of the enemies are left, whenever that changes. 0 opens a gate, or wins the game
 
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
          player.facing (where the body looks, in degrees like yaw) player.body (the object that shows the player, or nil)
