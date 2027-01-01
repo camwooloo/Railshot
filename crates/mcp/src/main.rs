@@ -3,6 +3,8 @@
 //! It is a small program that the AI tool starts itself. It speaks MCP on standard input and
 //! output, and passes everything on to a running engine through the engine's control link.
 
+#![recursion_limit = "256"]
+
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, JsonObject, ListToolsResult,
     PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
@@ -26,6 +28,7 @@ Tests of one project share its files, so scenes stay apart until save_scene, but
 The quickest way to a good game: start_game with the starter that is closest to the person's idea and a graphics style, then change it.
 Build places from list_building_blocks with the ops place, row and scatter, not from plain boxes: they are detailed and stand on the ground by themselves.
 Sound, movement and an animated player work without doing anything. Ready-made scripts (coins, keys, doors, springs, creatures, goals) are in script_guide.
+For enemies use the op enemy: they find their way around walls, see, hear, chase, take cover and fight without a script of your own. Check them with list_enemies and find_way.
 Units are metres and degrees. Y is up. A yaw of 0 looks towards -Z, and 90 looks towards -X.
 A position is the centre of an object. Use stand_on to put its underside at a height instead.
 Make related changes in one change_scene call: it is one undo step, and nothing changes if any part fails.
@@ -127,23 +130,29 @@ fn tools() -> Vec<Tool> {
                 "items": {
                     "type": "object",
                     "properties": {
-                        "op": { "type": "string", "enum": ["add", "place", "row", "scatter", "update", "delete", "environment", "scene", "cutscene"], "description": "cutscene makes, changes or deletes a cutscene, see cutscene_guide; place puts one building block or model on a spot, row makes a line of them such as a fence, scatter spreads many over an area such as a forest" },
-                        "block": { "type": "string", "description": "For place, row and scatter: a name from list_building_blocks, or an imported model" },
+                        "op": { "type": "string", "enum": ["add", "place", "row", "scatter", "enemy", "update", "delete", "environment", "scene", "cutscene"], "description": "cutscene makes, changes or deletes a cutscene, see cutscene_guide; place puts one building block or model on a spot, row makes a line of them such as a fence, scatter spreads many over an area such as a forest, enemy puts somebody who fights on a spot, or makes the character with the id one" },
+                        "block": { "type": "string", "description": "For place, row, scatter and enemy: a name from list_building_blocks, an imported model, or character/NAME. If left out, an enemy gets the look of its kind" },
                         "blocks": { "type": "array", "items": { "type": "string" }, "description": "For scatter: several to choose from. Name one twice to get more of it" },
                         "variant": { "type": "integer", "minimum": 1, "maximum": 999, "description": "Every number gives a different build or colour of the block. Row and scatter mix them if left out" },
                         "variants": { "type": "integer", "description": "For row and scatter: how many different ones to mix, 1 to 12" },
-                        "at": { "type": "array", "items": { "type": "number" }, "description": "For place: [x, y, z] of its foot, y is the ground" },
-                        "yaw": { "type": "number", "description": "For place and row: turned by this. At 0 the front looks towards +Z" },
+                        "at": { "type": "array", "items": { "type": "number" }, "description": "For place and enemy: [x, y, z] of its foot, y is the ground" },
+                        "yaw": { "type": "number", "description": "For place, row and enemy: turned by this. At 0 the front looks towards +Z" },
                         "scale": { "description": "For place and row a number, for scatter also [smallest, largest]" },
                         "from": { "type": "array", "items": { "type": "number" }, "description": "For row and scatter: one end or corner, [x, y, z]" },
                         "to": { "type": "array", "items": { "type": "number" }, "description": "For row and scatter: the other end or corner" },
                         "gap": { "type": "number", "description": "For row: metres between the pieces, as for lamps along a street. Without it they touch" },
-                        "count": { "type": "integer", "description": "For scatter: how many" },
+                        "count": { "type": "integer", "description": "For scatter: how many. For enemy: several beside each other" },
+                        "kind": { "type": "string", "enum": ["fighter", "brute", "scout", "caster"], "description": "For enemy: fighter, brute (slow and strong), scout (quick, dodges), caster (throws light from far away and hides)" },
+                        "skill": { "type": "number", "minimum": 0, "maximum": 1, "description": "For enemy: 0 is easy, 1 hard, 0.5 if left out. Changes how fast it reacts, how well it aims and how many attack at the same time" },
+                        "patrol": { "type": "array", "items": { "type": "array", "items": { "type": "number" } }, "description": "For enemy: places [x, y, z] to walk along until it notices somebody" },
+                        "roams": { "type": "number", "description": "For enemy: metres to wander around its place, instead of a patrol" },
+                        "sees": { "type": "number", "description": "For enemy: how far, 18 m if left out. Also angle (140 degrees), hears (9 m), health, damage, speed, leash (how far it follows, 45 m), cover (false never hides), color (of its light), waits (seconds at each place of the patrol)" },
+                        "team": { "type": "string", "description": "For enemy: enemy, or player for a friend who follows and fights along. Other names fight everybody else" },
                         "apart": { "type": "number", "description": "For scatter: least metres between them" },
                         "clear": { "type": "array", "items": { "type": "object" }, "description": "For scatter: areas to keep free, each {from: [x, z], to: [x, z]}, for paths and houses" },
                         "seed": { "type": "integer", "description": "For scatter: another number gives another arrangement" },
-                        "id": { "type": "integer", "description": "For update and delete" },
-                        "object": { "type": "object", "description": "For add and update: the fields to set. For place, row and scatter: fields on top, such as script, data or solid" },
+                        "id": { "type": "integer", "description": "For update and delete, and for enemy to make one of somebody who is there" },
+                        "object": { "type": "object", "description": "For add and update: the fields to set. For place, row, scatter and enemy: fields on top, such as script, data or solid" },
                         "environment": { "type": "object", "description": "For environment: settings of the look to change, by the names that list_graphics_styles explains" },
                         "style": { "type": "string", "description": "For environment: start from this graphics style, which replaces all settings of the look. Settings in environment then go on top" },
                         "name": { "type": "string", "description": "For scene: its title. For cutscene: which one" },
@@ -154,7 +163,7 @@ fn tools() -> Vec<Tool> {
                         "spawn_yaw": { "type": "number", "description": "For scene" },
                         "player": { "type": "object", "description": "For scene: kind first_person, third_person, top_down, side_view (moves along X only) or none (a still camera at the start point, for games made with scripts), walk_speed, run_speed, jump_height, gravity, height, camera_distance, camera_tilt (top_down, 90 is straight down), fov, jumps (2 allows one more in the air), air_control (0 to 1), camera_motion (0 to 2, how much the view moves with steps and landings), outfit (1 to 8, clothes of the walking figure), body (id of an object that shows the player instead of the walking figure)" },
                         "sound": { "type": "object", "description": "For scene: volume (0 to 2), movement (steps and jumps, true or false), impacts (true or false), music (the name of a piece, or none), music_volume, ambience (auto, none, or an endless sound such as rain, birds, city, cave)" },
-                        "scripts": { "type": "array", "items": { "type": "string" }, "description": "For scene: names of the scripts that run for the whole scene. rules is ready-made: it counts finds, keeps hearts and checkpoints, and ends the game at a goal" },
+                        "scripts": { "type": "array", "items": { "type": "string" }, "description": "For scene: names of the scripts that run for the whole scene. rules is ready-made: it counts finds, keeps hearts and checkpoints, and ends the game at a goal. hero lets the player hit back at enemies with the main action, and dodge with the second one. The op enemy adds both" },
                         "clear": { "type": "boolean", "description": "For scene: remove all objects. To start a new level, save the old one first, then clear, build and save under a new name" },
                     },
                     "required": ["op"],
@@ -166,7 +175,7 @@ fn tools() -> Vec<Tool> {
         tool("list_starter_games", "Small complete games to start from, each with a detailed place, a player, sounds, rules and a goal.".into(), json!({}), &[], true),
         tool("start_game", "Make a new scene from a starter game in one step, in any graphics style. It is not saved until save_scene, and the scene that was open stays as it was saved. Refused while there are unsaved changes.".into(),
             json!({
-                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "blank"] },
+                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "blank"] },
                 "style": text("A name from list_graphics_styles. The starter's own if left out"),
                 "name": text("Name of the scene file: letters, digits, _ and -"), "title": text("Title of the game"),
                 "discard_changes": flag("Go on even so. Only when the person agrees"),
@@ -249,6 +258,13 @@ fn tools() -> Vec<Tool> {
                 "times": { "type": "array", "items": { "type": "number" }, "maxItems": 12, "description": "The seconds to show. Fitting ones if left out" },
                 "background": { "type": "string", "enum": ["studio", "night", "day"], "description": "studio (default) is dark. Check in the light that the game will have" },
                 "closer": number("Above 1 is nearer, such as 2 for details") }), &[], true),
+        tool("list_enemies", "What everybody with the script enemy is doing in the game that is playing: state, health, place, and whether they see the player. For testing a fight: play, walk towards them, then ask again.".into(), json!({}), &[], true),
+        tool("find_way", "Whether somebody can walk from one place to another, how many metres it is, and where the way turns. Starts playing if needed. Good for checking that a level can be walked through and that enemies reach the player.".into(),
+            json!({
+                "from": { "description": "[x, y, z] on the ground, an object's id, or \"player\", which it is if left out" },
+                "to": { "description": "The same" },
+                "radius": number("Of whoever walks, 0.3 m if left out"), "height": number("1.8 m if left out"),
+            }), &["to"], false),
         tool("cutscene_guide", "How to make a cutscene, a short film inside a scene: camera moves and cuts, characters that walk, act and speak, sounds and messages to scripts, all kept in the scene and made with the op cutscene of change_scene. Read it before the first one.".into(), json!({}), &[], true),
         tool("look_at_cutscene", "Pictures of several moments of a cutscene in one, left to right and then down, with the words that are shown. Look after every change, because a wall may stand before the camera.".into(),
             json!({ "name": text("Its name"), "times": { "type": "array", "items": { "type": "number" }, "maxItems": 12, "description": "Seconds from its start. Six moments spread over all of it if left out" } }), &["name"], true),
@@ -591,7 +607,8 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "undo" => "undo",
         "save_scene" => "save",
         "open_scene" => "open",
-        "play" | "stop" | "walk" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
+        "play" | "stop" | "walk" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" | "find_way" => name,
+        "list_enemies" => "enemies",
         "game_settings" | "export_game" | "open_game" => name,
         "list_scripts" => "scripts",
         "list_starter_games" => "starters",

@@ -1,0 +1,11 @@
+{
+  "about": "Light on their feet, behind a mask of black feathers",
+  "height": 1.66,
+  "build": 0.25,
+  "stance": "wary",
+  "face": { "width": 0.4, "jaw": 0.3, "mood": 0.8 },
+  "eyes": { "color": "#38c8b0", "open": 0.4, "tilt": 0.75 },
+  "hair": { "style": "ponytail", "color": "#1f2a33", "tips": "#3fa796", "pin": false },
+  "outfit": { "top": "wrap", "main": "#24343a", "second": "#4d6a62", "accent": "#c7a25a", "scarf": "#2f8f84", "cape": false, "crown": "raven", "torn": 0.6 },
+  "armour": { "amount": "light", "style": "ranger", "metal": "#4c5a5e" }
+}

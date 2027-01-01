@@ -833,7 +833,7 @@ mod tests {
         f.write("scenes/other.json", &scene("Other", &[], &["lamp"]));
         f.write("scenes/one-unsaved.json", "{}");
         f.write("scripts/door.luau", "-- don't go to \"other\"\nlocal n = 2\nload_scene('level-' .. n)");
-        f.write("scripts/ending.luau", "sound(`bell{n}`) texts.show('It\\'s \"over\"')");
+        f.write("scripts/ending.luau", "sound(`bell{n}`) texts.show('It\\'s \"over\"') effect('boom', vec(0, 0, 0))");
         f.write("scripts/unused.luau", "sound('horn')");
         for m in ["tree/model.bin", "tree/bark.png", "rock.json", "lamp.json"] {
             f.write(&format!("models/{m}"), "{}");
@@ -842,6 +842,9 @@ mod tests {
         f.write("characters/bob.json", "{}");
         for s in ["bell1.wav", "bell2.wav", "horn.wav"] {
             f.write(&format!("sounds/{s}"), "sound");
+        }
+        for e in ["boom", "unseen"] {
+            f.write(&format!("effects/{e}.json"), "{}");
         }
         f.write("reports/bench.json", "{}");
         f.write("style.json", "{}");
@@ -860,12 +863,12 @@ mod tests {
         let mut files = p.files.clone();
         files.sort();
         assert_eq!(files, [
-            "characters/rin.json", "models/rock.json", "models/tree/bark.png", "models/tree/model.bin", "scenes/level-2.json", "scenes/level-3.json",
+            "characters/rin.json", "effects/boom.json", "models/rock.json", "models/tree/bark.png", "models/tree/model.bin", "scenes/level-2.json", "scenes/level-3.json",
             "scenes/one.json", "scripts/door.luau", "scripts/ending.luau", "sounds/bell1.wav", "sounds/bell2.wav", "style.json",
         ]);
         assert!(p.notes.is_empty(), "{:?}", p.notes);
         let all = parts(&f.0, &Project { everything: true, ..start() }).unwrap();
-        assert!(all.scenes.contains(&"other".to_string()) && all.files.len() == 17, "{:?}", all.files);
+        assert!(all.scenes.contains(&"other".to_string()) && all.files.len() == 19, "{:?}", all.files);
         assert!(!all.files.iter().any(|f| f.contains("unsaved") || f.contains("reports")));
         std::fs::remove_file(f.0.join("models/rock.json")).unwrap();
         assert!(parts(&f.0, &start()).unwrap().notes[0].contains("the model rock"));

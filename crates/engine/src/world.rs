@@ -67,6 +67,10 @@ pub struct World {
     /// Where effects shook the ground in this step, and how much.
     pub shakes: Vec<(Vec3, f32)>,
     luck: u32,
+    /// Those who find their way by themselves.
+    pub nav: crate::nav::Nav,
+    /// Where they have got to in this step.
+    pub walked: Vec<(u32, (Vec3, Quat))>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -241,6 +245,12 @@ pub fn reach(o: &Object) -> SharedShape {
     }
 }
 
+/// The lowest and highest corner of the physical side of something.
+fn space(physics: &PhysicsWorld, t: &Thing) -> Option<(Vec3, Vec3)> {
+    let b = physics.colliders.get(t.collider?)?.compute_aabb();
+    Some((b.mins, b.maxs))
+}
+
 impl Thing {
     #[cfg(test)]
     pub fn rests(&self, w: &World) -> bool {
@@ -249,6 +259,10 @@ impl Thing {
 }
 
 impl World {
+    pub fn space_of(&self, id: u32) -> Option<(Vec3, Vec3)> {
+        space(&self.physics, &self.things[self.at(id)?])
+    }
+
     pub fn new(scene: &Scene, library: Rc<Library>) -> Self {
         let mut physics = PhysicsWorld::new();
         physics.gravity = Vec3::new(0.0, -9.81, 0.0);
@@ -284,6 +298,8 @@ impl World {
             shakes: vec![],
             player_at: (Vec3::ZERO, Quat::IDENTITY),
             luck: 7,
+            nav: Default::default(),
+            walked: vec![],
         };
         for i in 0..w.scene.objects.len() {
             let thing = w.make(i);
@@ -348,6 +364,7 @@ impl World {
         let thing = self.make(i);
         self.things.push(thing);
         self.changed = true;
+        self.nav.change(self.space_of(id));
         if self.scene.objects[i].effect.is_some() {
             self.show_effect(id, false)?;
         }
@@ -453,6 +470,9 @@ impl World {
         }
         let doomed = std::mem::take(&mut self.doomed);
         for id in &doomed {
+            let space = self.space_of(*id);
+            self.nav.change(space);
+            self.nav.gone(*id);
             let Some(i) = self.index.remove(id) else { continue };
             self.show.leave(*id);
             let t = self.things.swap_remove(i);
@@ -476,6 +496,7 @@ impl World {
     /// Build the physical side again after a change of size or solidity.
     pub fn remake(&mut self, id: u32) {
         let Some(i) = self.at(id) else { return };
+        self.nav.change(self.space_of(id));
         let old = std::mem::take(&mut self.things[i]);
         match (old.body, old.collider) {
             (Some(b), _) => drop(self.physics.remove_body(b)),
@@ -501,6 +522,7 @@ impl World {
             new.limp = Some(l);
         }
         self.things[i] = new;
+        self.nav.change(self.space_of(id));
         self.set_pose(id, old.new.0, old.new.1, false);
         self.changed = true;
     }
@@ -514,6 +536,9 @@ impl World {
                 return;
             }
             self.stand_up(i);
+        }
+        if self.things[i].new != (pos, rot) {
+            self.nav.stir(id, self.time, || space(&self.physics, &self.things[i]));
         }
         let t = &mut self.things[i];
         t.new = (pos, rot);
@@ -529,6 +554,7 @@ impl World {
         } else if let Some(c) = t.collider.and_then(|c| self.physics.colliders.get_mut(c)) {
             c.set_position(pose);
         }
+        self.nav.follow(id, || space(&self.physics, &self.things[i]));
         let o = &mut self.scene.objects[i];
         o.position = pos.to_array();
         let (y, x, z) = rot.to_euler(EulerRot::YXZ);
@@ -712,8 +738,13 @@ impl World {
             t.new = (b.translation(), *b.rotation());
             t.away = true;
             o.position = t.new.0.to_array();
-            self.moving |= t.new.0.distance_squared(t.old.0) > 1e-10 || t.new.1.dot(t.old.1).abs() < 0.999_999_9;
+            let moves = t.new.0.distance_squared(t.old.0) > 1e-10 || t.new.1.dot(t.old.1).abs() < 0.999_999_9;
+            self.moving |= moves;
+            if moves {
+                self.nav.stir(o.id, now, || space(&self.physics, t));
+            }
         }
+        self.nav.settle(now);
         for (id, bump, at) in bumps {
             let Some(o) = self.object(id) else { continue };
             // Big things sound deeper.
