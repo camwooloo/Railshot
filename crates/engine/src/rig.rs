@@ -695,12 +695,21 @@ impl Motion {
         self.clip.map(|c| rig.clips[c].name.as_str())
     }
 
+    /// Begin anew when the model has been replaced by one with other bones or fewer animations, as when somebody changes a character's look.
+    pub fn fit(&mut self, rig: &Rig) {
+        let known = self.clip.is_none_or(|c| c < rig.clips.len());
+        if !known || self.from.as_ref().is_some_and(|f| f.len() != rig.bones.len()) {
+            *self = Self { face: self.face, seed: self.seed, age: self.age, ..Default::default() };
+        }
+    }
+
     /// One step of the game. Returns whether anything moves.
     pub fn step(&mut self, rig: &Rig, wanted: Option<&str>, going: Going) -> bool {
         self.step_on(rig, wanted, going, None)
     }
     /// The same for somebody whose feet fit the ground. `ground` is where the eye is that sees them, and what finds the ground.
     pub fn step_on(&mut self, rig: &Rig, wanted: Option<&str>, going: Going, ground: Option<(Vec3, Below)>) -> bool {
+        self.fit(rig);
         self.seed = going.seed;
         self.age += STEP;
         let mut moves = if self.lies() { false } else { self.go_on(rig, wanted, going) };
