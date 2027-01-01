@@ -211,6 +211,12 @@ pub fn solids(name: &str) -> Option<(Vec<Solid>, Vec<Lamp>)> {
             all.extend(clouds(s));
         }
     }
+    // Nobody sees the twigs between the leaves.
+    if all.iter().any(|s| s.leaf) {
+        let (leaves, wood): (Vec<_>, Vec<_>) = all.into_iter().partition(|s| s.leaf);
+        all = fewer(wood, 14);
+        all.extend(fewer(leaves, 24));
+    }
     Some((all, m.lamps))
 }
 
@@ -300,6 +306,15 @@ pub fn painted(part: u32) -> Option<(Material, Rgb)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn small_things_are_few_solids() {
+        for (name, most) in [("coin", 3), ("gem", 2), ("star", 16), ("heart", 40), ("oak-tree", 40), ("birch-tree", 40), ("key", 30)] {
+            let n = solids(&super::super::model_name(name, 1)).unwrap().0.len();
+            println!("{name} {n}");
+            assert!(n <= most, "{name} has {n} solids");
+        }
+    }
 
     #[test]
     fn a_triangle_is_covered_by_its_wedges() {

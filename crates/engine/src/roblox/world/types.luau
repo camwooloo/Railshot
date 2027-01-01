@@ -23,19 +23,17 @@ local function kind(name, fields, methods, meta)
 	meta.__metatable = "The metatable is locked"
 	return meta
 end
--- What is inside of a value lies here, so that nothing of it shows from outside.
-local inside = setmetatable({}, { __mode = "k" })
-local function make(meta, v)
-	local o = setmetatable({}, meta)
-	inside[o] = v
-	return o
+-- What is inside of a value lies in it under a key that nobody else has. A list of all values would be a lot of work to clear up.
+local KEY, META = newproxy(), newproxy()
+local function within(o)
+	return if type(o) == "table" then rawget(o, KEY) else nil
 end
-local metas = setmetatable({}, { __mode = "k" })
+local function make(meta, v)
+	return setmetatable({ [KEY] = v, [META] = meta }, meta)
+end
 local function of(meta)
 	return function(v)
-		local o = make(meta, v)
-		metas[o] = meta
-		return o
+		return make(meta, v)
 	end
 end
 
@@ -44,13 +42,13 @@ function T.typeof(v)
 	if t == "vector" then
 		return "Vector3"
 	elseif t == "table" then
-		local m = metas[v]
+		local m = rawget(v, META)
 		return m and m.__type or "table"
 	end
 	return t
 end
 function T.register(o, meta)
-	metas[o] = meta
+	rawset(o, META, meta)
 end
 local function num(v, what)
 	local n = tonumber(v)
@@ -177,11 +175,11 @@ local function look(at, to, up)
 end
 local function angles(x, y, z)
 	local a = mul({ p = zero, r = X, u = V(0, math.cos(x), math.sin(x)), b = V(0, -math.sin(x), math.cos(x)) }, { p = zero, r = V(math.cos(y), 0, -math.sin(y)), u = Y, b = V(math.sin(y), 0, math.cos(y)) })
-	return mul(inside[a], { p = zero, r = V(math.cos(z), math.sin(z), 0), u = V(-math.sin(z), math.cos(z), 0), b = Z })
+	return mul(within(a), { p = zero, r = V(math.cos(z), math.sin(z), 0), u = V(-math.sin(z), math.cos(z), 0), b = Z })
 end
 local function yxz(x, y, z)
 	local a = mul({ p = zero, r = V(math.cos(y), 0, -math.sin(y)), u = Y, b = V(math.sin(y), 0, math.cos(y)) }, { p = zero, r = X, u = V(0, math.cos(x), math.sin(x)), b = V(0, -math.sin(x), math.cos(x)) })
-	return mul(inside[a], { p = zero, r = V(math.cos(z), math.sin(z), 0), u = V(-math.sin(z), math.cos(z), 0), b = Z })
+	return mul(within(a), { p = zero, r = V(math.cos(z), math.sin(z), 0), u = V(-math.sin(z), math.cos(z), 0), b = Z })
 end
 local function toyxz(c)
 	local x = math.asin(math.clamp(-c.b.y, -1, 1))
@@ -213,40 +211,40 @@ local function slerp(a, b, t)
 	return cf(a.p + (b.p - a.p) * t, r, u, k)
 end
 local function inner(c)
-	local i = inside[c]
+	local i = within(c)
 	if not i or not i.r then
 		error(`CFrame expected, got {T.typeof(c)}`, 3)
 	end
 	return i
 end
 local function parts(c)
-	local i = inside[c]
+	local i = within(c)
 	return i.p.x, i.p.y, i.p.z, i.r.x, i.u.x, i.b.x, i.r.y, i.u.y, i.b.y, i.r.z, i.u.z, i.b.z
 end
 local function each(f)
 	return function(c, ...)
 		local out = {}
 		for i, v in { ... } do
-			out[i] = f(inside[c], v)
+			out[i] = f(within(c), v)
 		end
 		return table.unpack(out)
 	end
 end
 local frames = kind("CFrame", {
-	Position = function(c) return inside[c].p end,
-	p = function(c) return inside[c].p end,
-	X = function(c) return inside[c].p.x end,
-	Y = function(c) return inside[c].p.y end,
-	Z = function(c) return inside[c].p.z end,
-	LookVector = function(c) return -inside[c].b end,
-	lookVector = function(c) return -inside[c].b end,
-	RightVector = function(c) return inside[c].r end,
-	UpVector = function(c) return inside[c].u end,
-	XVector = function(c) return inside[c].r end,
-	YVector = function(c) return inside[c].u end,
-	ZVector = function(c) return inside[c].b end,
+	Position = function(c) return within(c).p end,
+	p = function(c) return within(c).p end,
+	X = function(c) return within(c).p.x end,
+	Y = function(c) return within(c).p.y end,
+	Z = function(c) return within(c).p.z end,
+	LookVector = function(c) return -within(c).b end,
+	lookVector = function(c) return -within(c).b end,
+	RightVector = function(c) return within(c).r end,
+	UpVector = function(c) return within(c).u end,
+	XVector = function(c) return within(c).r end,
+	YVector = function(c) return within(c).u end,
+	ZVector = function(c) return within(c).b end,
 	Rotation = function(c)
-		local i = inside[c]
+		local i = within(c)
 		return cf(zero, i.r, i.u, i.b)
 	end,
 }, {
@@ -302,7 +300,7 @@ local frames = kind("CFrame", {
 		return cf(c.p - v, c.r, c.u, c.b)
 	end,
 	__eq = function(a, b)
-		a, b = inside[a], inside[b]
+		a, b = within(a), within(b)
 		return a.p == b.p and a.r == b.r and a.u == b.u and a.b == b.b
 	end,
 	__tostring = function(c)
@@ -366,14 +364,14 @@ local function two(x, y)
 	return v2({ x = x, y = y })
 end
 local vector2s = kind("Vector2", {
-	X = function(v) return inside[v].x end,
-	Y = function(v) return inside[v].y end,
-	x = function(v) return inside[v].x end,
-	y = function(v) return inside[v].y end,
-	Magnitude = function(v) return math.sqrt(inside[v].x ^ 2 + inside[v].y ^ 2) end,
+	X = function(v) return within(v).x end,
+	Y = function(v) return within(v).y end,
+	x = function(v) return within(v).x end,
+	y = function(v) return within(v).y end,
+	Magnitude = function(v) return math.sqrt(within(v).x ^ 2 + within(v).y ^ 2) end,
 	Unit = function(v)
-		local m = math.sqrt(inside[v].x ^ 2 + inside[v].y ^ 2)
-		return two(inside[v].x / m, inside[v].y / m)
+		local m = math.sqrt(within(v).x ^ 2 + within(v).y ^ 2)
+		return two(within(v).x / m, within(v).y / m)
 	end,
 }, {
 	Dot = function(a, b) return a.X * b.X + a.Y * b.Y end,
@@ -411,7 +409,7 @@ local ud
 local function udim(s, o)
 	return ud({ s = s, o = o })
 end
-ud = of(kind("UDim", { Scale = function(v) return inside[v].s end, Offset = function(v) return inside[v].o end }, {}, {
+ud = of(kind("UDim", { Scale = function(v) return within(v).s end, Offset = function(v) return within(v).o end }, {}, {
 	__add = function(a, b) return udim(a.Scale + b.Scale, a.Offset + b.Offset) end,
 	__sub = function(a, b) return udim(a.Scale - b.Scale, a.Offset - b.Offset) end,
 	__unm = function(a) return udim(-a.Scale, -a.Offset) end,
@@ -424,35 +422,35 @@ local function udim2(a, b, c, d)
 	return ud2({ a, b, c, d })
 end
 ud2 = of(kind("UDim2", {
-	X = function(v) return udim(inside[v][1], inside[v][2]) end,
-	Y = function(v) return udim(inside[v][3], inside[v][4]) end,
-	Width = function(v) return udim(inside[v][1], inside[v][2]) end,
-	Height = function(v) return udim(inside[v][3], inside[v][4]) end,
+	X = function(v) return udim(within(v)[1], within(v)[2]) end,
+	Y = function(v) return udim(within(v)[3], within(v)[4]) end,
+	Width = function(v) return udim(within(v)[1], within(v)[2]) end,
+	Height = function(v) return udim(within(v)[3], within(v)[4]) end,
 }, {
 	Lerp = function(a, b, t)
-		a, b = inside[a], inside[b]
+		a, b = within(a), within(b)
 		return udim2(a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t)
 	end,
 }, {
 	__add = function(a, b)
-		a, b = inside[a], inside[b]
+		a, b = within(a), within(b)
 		return udim2(a[1] + b[1], a[2] + b[2], a[3] + b[3], a[4] + b[4])
 	end,
 	__sub = function(a, b)
-		a, b = inside[a], inside[b]
+		a, b = within(a), within(b)
 		return udim2(a[1] - b[1], a[2] - b[2], a[3] - b[3], a[4] - b[4])
 	end,
 	__eq = function(a, b)
-		a, b = inside[a], inside[b]
+		a, b = within(a), within(b)
 		return a[1] == b[1] and a[2] == b[2] and a[3] == b[3] and a[4] == b[4]
 	end,
 	__tostring = function(v)
-		v = inside[v]
+		v = within(v)
 		return `\{{v[1]}, {v[2]}}, \{{v[3]}, {v[4]}}`
 	end,
 }))
 function T.sides(v)
-	return table.unpack(inside[v])
+	return table.unpack(within(v))
 end
 T.UDim2 = table.freeze({
 	new = function(a, b, c, d)
@@ -480,12 +478,12 @@ local function rgb(r, g, b)
 	return c3({ r, g, b })
 end
 c3 = of(kind("Color3", {
-	R = function(c) return inside[c][1] end,
-	G = function(c) return inside[c][2] end,
-	B = function(c) return inside[c][3] end,
-	r = function(c) return inside[c][1] end,
-	g = function(c) return inside[c][2] end,
-	b = function(c) return inside[c][3] end,
+	R = function(c) return within(c)[1] end,
+	G = function(c) return within(c)[2] end,
+	B = function(c) return within(c)[3] end,
+	r = function(c) return within(c)[1] end,
+	g = function(c) return within(c)[2] end,
+	b = function(c) return within(c)[3] end,
 }, {
 	Lerp = function(a, b, t) return rgb(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t) end,
 	ToHSV = function(c)

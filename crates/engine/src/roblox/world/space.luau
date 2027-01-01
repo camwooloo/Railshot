@@ -3,6 +3,7 @@ local host, T, W = host, types, world
 local STATE, METHODS, EVENTS, GET, SET, MADE, AFTER = W.STATE, W.METHODS, W.EVENTS, W.GET, W.SET, W.MADE, W.AFTER
 local get, event, fire, tell, once = W.get, W.event, W.fire, W.tell, W.once
 local V = vector.create
+local born = os.time()
 local STUDS = 3
 local UP = V(0, 1, 0)
 
@@ -215,6 +216,8 @@ local function place(i, s, f, quiet)
 	if s.signals["~Position"] then fire(s.signals["~Position"]) end
 end
 
+-- Belts: anchored parts with a velocity carry along what lies on them.
+local belts = setmetatable({}, { __mode = "k" })
 local function degrees(f)
 	local x, y, z = f:ToOrientation()
 	return V(math.deg(x), math.deg(y), math.deg(z))
@@ -225,6 +228,9 @@ GET.BasePart = {
 	Orientation = function(_, s) return degrees(s.props.CFrame or T.CFrame.identity) end,
 	Rotation = function(_, s) return degrees(s.props.CFrame or T.CFrame.identity) end,
 	AssemblyLinearVelocity = function(i, s)
+		if belts[i] then
+			return belts[i] * STUDS
+		end
 		if i == W.root or s.parent and s.parent == W.character then
 			return host.player().velocity * STUDS
 		end
@@ -261,6 +267,10 @@ local function launch(i, s, v)
 		return
 	end
 	W.flush()
+	if get(i, "Anchored") then
+		belts[i] = if vector.magnitude(v) > 0.01 then v / STUDS else nil
+		return
+	end
 	local id = s.body and STATE[s.body.root].id
 	if id then
 		host.set_velocity(id, v / STUDS, nil)
@@ -722,6 +732,13 @@ local function touches()
 		local other = objects[b]
 		if other then
 			new[a * 1e6 + b] = { a, b, high * STUDS }
+			local way = belts[other]
+			if way and a == 0 then
+				once("a belt (an anchored part with AssemblyLinearVelocity) carries parts here. On Roblox it carries players too")
+			elseif way and objects[a] then
+				local id = STATE[STATE[objects[a]].body.root].id
+				host.set_velocity(id, V(way.x, host.velocity(id).y, way.z), nil)
+			end
 		end
 	end
 	local was = touching
@@ -858,7 +875,7 @@ METHODS.WorldRoot = {
 			p.CFrame = frames[n]
 		end
 	end,
-	GetServerTimeNow = function() return os.time() + os.clock() % 1 end,
+	GetServerTimeNow = function() return born + W.time() end,
 	GetRealPhysicsFPS = function() return 60 end,
 }
 GET.Workspace = {

@@ -39,7 +39,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
-use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent};
+use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
@@ -618,6 +618,11 @@ impl Engine {
         self.editor.studio.silence();
         self.need_person();
         let loaded = state.is_some();
+        if self.doc.scene.roblox.is_some()
+            && let Err(e) = self.doc.load_for(&[json!({ "op": "add", "object": { "model": crate::roblox::run::WEDGE } })])
+        {
+            eprintln!("{e}");
+        }
         let mut p = Play::after(before, &self.doc.scene, self.doc.library.clone(), &self.doc.scripts());
         match state {
             Some((s, way)) => p.restore(&s, &self.doc.scene, way.as_ref()),
@@ -727,6 +732,9 @@ impl Engine {
     }
 
     fn stop_play(&mut self) {
+        if let Some(p) = &mut self.play {
+            p.finish();
+        }
         self.play = None;
         self.store.flush();
         if let Some(a) = &mut self.audio {
@@ -765,7 +773,15 @@ impl Engine {
 
     /// Whether playing takes the mouse. Games with a pointer leave it free.
     fn takes_mouse(&self) -> bool {
-        self.play.as_ref().is_some_and(|p| p.game().player.settings.kind.mouse_look())
+        self.play.as_ref().is_some_and(|p| {
+            let g = p.game();
+            let kind = g.player.settings.kind;
+            // On Roblox the mouse is free for buttons, and the right button turns the view.
+            kind.mouse_look() && g.world.roblox.as_ref().is_none_or(|r| r.holds_mouse || kind == PlayerKind::FirstPerson)
+        })
+    }
+    fn is_roblox(&self) -> bool {
+        self.play.as_ref().is_some_and(|p| p.game().world.roblox.is_some())
     }
 
     /// Tell scripts about a key or mouse button.
@@ -858,10 +874,24 @@ impl Engine {
                 } else if self.takes_mouse() && self.bench.is_none() && down && !self.captured {
                     self.capture(true); // This click only takes the mouse.
                 } else {
+                    if number == 2 && self.is_roblox() && !self.takes_mouse() && self.bench.is_none() {
+                        self.capture(down);
+                    }
                     self.tell(format!("mouse{number}"), down);
                 }
                 if self.play.is_none() && button == MouseButton::Right && state == ElementState::Released {
                     self.editor.flying = false;
+                }
+            }
+            WindowEvent::MouseWheel { delta, .. } if self.is_roblox() => {
+                let lines = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y,
+                    MouseScrollDelta::PixelDelta(at) => at.y as f32 / 40.0,
+                };
+                let far = self.doc.scene.roblox.as_ref().map_or(40.0, |r| r.camera_far / crate::roblox::STUDS);
+                if let Some(p) = &self.play {
+                    let s = &mut p.game_mut().player.settings;
+                    s.camera_distance = (s.camera_distance * 0.88f32.powf(lines)).clamp(1.2f32.min(far), far.min(60.0));
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
@@ -1164,6 +1194,11 @@ impl Engine {
             }
             let dir = view.rot * Vec3::new(at.x * tall * aspect, at.y * tall, -1.0).normalize();
             p.game_mut().world.input.pointer = (view.eye, dir);
+        }
+        if let Some(r) = &mut p.game_mut().world.roblox {
+            let (size, scale) = (self.window.inner_size(), self.window.scale_factor() as f32);
+            r.size = [size.width as f32 / scale, size.height as f32 / scale];
+            r.mouse = [self.pointer.x * r.size[0], self.pointer.y * r.size[1]];
         }
         p.update(dt, input);
         self.mind_menus(el);
@@ -2665,13 +2700,19 @@ fn hud(ui: &mut egui::Ui, s: Option<&Stats>, hint: bool, captured: bool, game: &
     }
     let c = screen.center();
     let kind = game.player.settings.kind;
-    if kind.mouse_look() && game.camera.is_none() && game.cutscene.is_none() {
+    if let Some(r) = &game.world.roblox {
+        crate::roblox::screen::paint(&paint, screen, &r.paint);
+    }
+    let roblox = game.world.roblox.as_ref().is_some_and(|r| !r.holds_mouse && kind != PlayerKind::FirstPerson);
+    if kind.mouse_look() && !roblox && game.camera.is_none() && game.cutscene.is_none() {
         paint.circle_filled(c, 2.6, shade);
         paint.circle_filled(c, 1.6, front::DARK.ink);
     }
     if hint {
         let keys = if kind == PlayerKind::None {
             "F1 editor   ·   F11 full screen"
+        } else if roblox {
+            "WASD walk   ·   Space jump   ·   Right mouse button turns the view   ·   Wheel zooms   ·   F1 editor"
         } else if captured || !kind.mouse_look() {
             "WASD walk   ·   Shift run   ·   Space jump   ·   F1 editor   ·   Esc menu"
         } else {

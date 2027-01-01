@@ -664,6 +664,8 @@ const WORLD: [(&str, &str); 5] = [
 
 /// Start the game. Its scripts begin with the first step.
 pub fn begin(lua: &Lua, game: &Shares, deadline: &Rc<Cell<Option<Instant>>>, dom: WeakDom) -> mlua::Result<Hooks> {
+    // A large place takes a moment to build, and that is no endless loop.
+    deadline.set(Some(Instant::now() + Duration::from_secs(30)));
     game.borrow_mut().world.roblox.get_or_insert_default();
     let env = lua.create_table()?;
     let meta = lua.create_table()?;
@@ -822,5 +824,122 @@ end)
         go(&mut p, 0.1, glam::Vec2::ZERO);
         assert!(log(&p).contains("server heard Player1 hi"), "{}", log(&p));
         assert!(p.game().world.roblox.as_ref().unwrap().paint.iter().any(|p| matches!(&p.kind, Kind::Words { text, .. } if text == "Pressed")));
+    }
+
+    /// Every starter game for Roblox, played by the stand-in.
+    fn starter(name: &str) -> Play {
+        let st = crate::starters::find(name).unwrap();
+        let ops = st.ops(None);
+        let mut library = Library::default();
+        library.make_blocks(ops.iter().flat_map(crate::doc::models_of).collect::<Vec<_>>().iter().map(|n| n.as_str()).chain([WEDGE]));
+        // Graphics styles need a project, and light is not looked at here.
+        let ops: Vec<_> = ops.into_iter().filter(|o| o["op"] != "environment").collect();
+        let scene = st.scene(&ops, &library).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let root = std::env::temp_dir().join("railshot-no-roblox-scripts");
+        let (dom, report) = write::place(&scene, &library, &root).unwrap();
+        println!("{name}: {} parts, {:?}", report.parts, report.notes);
+        for text in [false, true] {
+            let bytes = write::bytes(&dom, text).unwrap();
+            let back = if text { rbx_xml::from_reader_default(&bytes[..]).unwrap() } else { rbx_binary::from_reader(&bytes[..]).unwrap() };
+            assert_eq!(back.descendants().count(), dom.descendants().count(), "{name}");
+        }
+        Play::new(&scene, Rc::new(library), &root.join("scripts"))
+    }
+    fn ask(p: &mut Play, code: &str) -> serde_json::Value {
+        p.run(code).unwrap_or_else(|e| panic!("{code}: {e}\n{}", log(p)))
+    }
+    fn clean(p: &Play) {
+        assert_eq!(p.game().log.errors, 0, "{}", log(p));
+    }
+
+    #[test]
+    fn the_obby_can_be_finished() {
+        let mut p = starter("roblox-obby");
+        go(&mut p, 0.5, glam::Vec2::ZERO);
+        clean(&p);
+        // Everything in the way is run over, with a jump wherever the ground ends or lava comes.
+        let mut finished = false;
+        for i in 0..120 * 150 {
+            let (feet, grounded) = { let g = p.game(); (g.player.feet(), g.player.grounded()) };
+            let (wait, jump) = {
+                let g = p.game();
+                let ground = |d: f32| g.world.ray(feet + Vec3::new(0.0, 1.2, -d), Vec3::NEG_Y, 2.2, |w| w == PLAYER).is_some();
+                let lava = g.world.ray(feet + Vec3::Y * 0.2, Vec3::NEG_Z, 0.9, |w| w == PLAYER).is_some();
+                let gap = !ground(0.5);
+                let far = (2..7).any(|d| ground(d as f32 * 0.45));
+                (grounded && gap && !far, grounded && (lava || gap && far))
+            };
+            let steer = (-feet.x * 2.0).clamp(-0.4, 0.4);
+            p.update(crate::world::STEP, Input { walk: if wait { glam::Vec2::ZERO } else { glam::vec2(steer, 1.0) }, jump, ..Default::default() });
+            if i % 600 == 0 {
+                println!("{:.0} s: {feet:.1}", i as f32 / 120.0);
+            }
+            if i % 120 == 0 && log(&p).contains("finished") || p.game().world.roblox.as_ref().unwrap().paint.iter().any(|p| matches!(&p.kind, Kind::Words { text, .. } if text.contains("You finished"))) {
+                finished = true;
+                break;
+            }
+        }
+        println!("{}", log(&p));
+        assert!(finished);
+        go(&mut p, 1.0, glam::Vec2::ZERO);
+        assert_eq!(ask(&mut p, "game.Players.Player1.leaderstats.Wins.Value"), 1);
+        assert_eq!(ask(&mut p, "game.Players.Player1.leaderstats.Stage.Value"), 7);
+        clean(&p);
+    }
+
+    #[test]
+    fn the_other_starters_play() {
+        let mut p = starter("roblox-blank");
+        go(&mut p, 1.0, glam::Vec2::Y);
+        clean(&p);
+
+        let mut p = starter("roblox-coin-park");
+        go(&mut p, 1.0, glam::Vec2::ZERO);
+        ask(&mut p, "for _, c in game.CollectionService:GetTagged('Coin') do workspace.Player1:PivotTo(c:GetPivot() + Vector3.new(0, 2, 0)) task.wait(0.15) end return 1");
+        go(&mut p, 4.0, glam::Vec2::ZERO);
+        assert!(ask(&mut p, "game.Players.Player1.leaderstats.Coins.Value").as_f64() > Some(14.0), "{}", log(&p));
+        ask(&mut p, "workspace.Player1:PivotTo(CFrame.new(0, 3, -48))");
+        go(&mut p, 1.0, glam::Vec2::ZERO);
+        assert!(ask(&mut p, "workspace.Gate.Door.Position.Y").as_f64() < Some(6.0));
+        ask(&mut p, "workspace.Player1:PivotTo(workspace['Garden key']:GetPivot())");
+        go(&mut p, 0.3, glam::Vec2::ZERO);
+        ask(&mut p, "workspace.Player1:PivotTo(CFrame.new(0, 3, -48))");
+        go(&mut p, 1.5, glam::Vec2::ZERO);
+        assert!(ask(&mut p, "workspace.Gate.Door.Position.Y").as_f64() > Some(12.0), "{}", log(&p));
+        go(&mut p, 2.0, glam::Vec2::Y);
+        assert!(p.game().player.feet().z < -20.0, "through the open gate: {}", p.game().player.feet());
+        ask(&mut p, "workspace.Player1:PivotTo(CFrame.new(0, 3, -72))");
+        go(&mut p, 0.6, glam::Vec2::Y);
+        assert_eq!(ask(&mut p, "game.Players.Player1.leaderstats.Wins.Value"), 1, "{}", log(&p));
+        clean(&p);
+
+        let mut p = starter("roblox-falling-tiles");
+        go(&mut p, 12.0, glam::Vec2::ZERO);
+        assert!(p.game().player.feet().y < 6.0, "the round has begun: {}", log(&p));
+        go(&mut p, 12.0, glam::Vec2::ZERO);
+        println!("{}", log(&p));
+        assert!(p.game().player.feet().y > 9.0, "back in the lobby: {} {}", p.game().player.feet(), log(&p));
+        clean(&p);
+
+        let mut p = starter("roblox-tycoon");
+        go(&mut p, 1.0, glam::Vec2::ZERO);
+        for (place, wait) in [("workspace['Plot 1'].Claim", 1.0), ("workspace['Plot 1']['First dropper']", 24.0), ("workspace['Plot 1']['Second dropper']", 1.0)] {
+            ask(&mut p, &format!("workspace.Player1:PivotTo(CFrame.new({place}.Position + Vector3.new(0, 3, 0)))"));
+            go(&mut p, wait, glam::Vec2::ZERO);
+        }
+        println!("{} {}", ask(&mut p, "game.Players.Player1.leaderstats.Cash.Value .. ' ' .. tostring(game.Players.Player1:GetAttribute('SaveOwned')) .. ' ' .. #workspace:GetChildren() .. ' ' .. tostring(workspace:FindFirstChild('Part') and workspace.Part.Position)"), log(&p));
+        assert_eq!(ask(&mut p, "#workspace['Plot 1']:GetChildren() > 10 and game.Players.Player1:GetAttribute('SaveOwned')").as_str().map(|s| s.contains("Second dropper")), Some(true), "{}", log(&p));
+        clean(&p);
+    }
+
+    #[test]
+    fn memory_stays_the_same() {
+        for name in ["roblox-blank", "roblox-obby"] {
+            let mut p = starter(name);
+            let mut used = || { go(&mut p, 4.0, glam::Vec2::ZERO); ask(&mut p, "gcinfo()").as_f64().unwrap() };
+            let first = used();
+            let most = used().max(used()).max(used());
+            assert!(most < first * 2.5 + 3000.0, "{name}: {first} KB, then {most} KB");
+        }
     }
 }

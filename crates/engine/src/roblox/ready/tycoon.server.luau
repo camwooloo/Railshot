@@ -1,5 +1,6 @@
 -- A tycoon: players claim a plot, droppers make goods, a collector turns them into cash, and buttons buy more.
 -- Tags: Claim (touch it to own the plot), Dropper (Worth 1, Every 1.5 seconds), Collector, Button (Price, and its name is what things wait for).
+-- Conveyor is a belt that carries goods along (Speed 9 studs a second, Turn in degrees if it should not run to the front of the part).
 -- Everything with the attribute After ("Name of a button") appears when that button was bought. With several plots, each thing has the attribute Plot (1, 2, ...).
 local Players = game:GetService("Players")
 local Storage = game:GetService("ReplicatedStorage")
@@ -148,6 +149,11 @@ for _, collector in Tags:GetTagged("Collector") do
 			end
 		end
 	end)
+end
+
+for _, belt in Tags:GetTagged("Conveyor") do
+	local way = belt.CFrame * CFrame.Angles(0, math.rad(belt:GetAttribute("Turn") or 0), 0)
+	belt.AssemblyLinearVelocity = way.LookVector * (belt:GetAttribute("Speed") or 9)
 end
 
 local function drop(dropper)

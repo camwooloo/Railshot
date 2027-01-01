@@ -58,19 +58,33 @@ end
 
 for _, tile in Tags:GetTagged("Tile") do
 	homes[tile] = { tile.CFrame, tile.Color }
-	tile.Touched:Connect(function(hit)
-		if not on or tile:GetAttribute("Falling") or not player_of(hit) then
-			return
+end
+local function fall(tile)
+	tile:SetAttribute("Falling", true)
+	tile.Color = Color3.fromRGB(255, 120, 70)
+	task.wait(HOLDS)
+	if not on then
+		return
+	end
+	tile.CanCollide = false
+	TweenService:Create(tile, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = tile.CFrame - Vector3.new(0, 30, 0), Transparency = 1 }):Play()
+end
+-- Somebody who stands still touches nothing new, so the ground below everybody is looked at again and again.
+local function look_down()
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = Tags:GetTagged("Tile")
+	for player in playing do
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			for _, side in { Vector3.zero, Vector3.new(0.9, 0, 0), Vector3.new(-0.9, 0, 0), Vector3.new(0, 0, 0.9), Vector3.new(0, 0, -0.9) } do
+				local hit = workspace:Raycast(root.Position + side, Vector3.new(0, -4, 0), params)
+				if hit and not hit.Instance:GetAttribute("Falling") then
+					task.spawn(fall, hit.Instance)
+				end
+			end
 		end
-		tile:SetAttribute("Falling", true)
-		tile.Color = Color3.fromRGB(255, 120, 70)
-		task.wait(HOLDS)
-		if not on then
-			return
-		end
-		tile.CanCollide = false
-		TweenService:Create(tile, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = tile.CFrame - Vector3.new(0, 30, 0), Transparency = 1 }):Play()
-	end)
+	end
 end
 for _, part in Tags:GetTagged("Out") do
 	part.Touched:Connect(function(hit)
@@ -122,7 +136,8 @@ while true do
 	local began = os.clock()
 	-- With others, the last one wins. Somebody alone plays for time.
 	while count() > (if alone then 0 else 1) and os.clock() - began < LONGEST do
-		task.wait(0.2)
+		look_down()
+		task.wait(0.1)
 	end
 	on = false
 	local seconds = math.floor(os.clock() - began)

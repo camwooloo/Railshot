@@ -1446,6 +1446,19 @@ METHODS.TextChatService = { }
 METHODS.Chat = { Chat = function(_, _, t) log(`{text_of(t)}`) end, FilterStringForBroadcast = function(_, t) return t end }
 METHODS.InsertService = { LoadAsset = function(_, id) error(`the asset {id} can only be loaded on Roblox`, 2) end }
 METHODS.GroupService = { GetGroupInfoAsync = function() return {} end, GetGroupsAsync = function() return {} end }
+-- Sounds are on Roblox's servers, so here they only keep the time.
+METHODS.Sound = {
+	Play = function(i)
+		W.set(i, "Playing", true)
+		W.tell(i, "Played", W.get(i, "SoundId"))
+	end,
+	Stop = function(i)
+		W.set(i, "Playing", false)
+		W.tell(i, "Stopped", W.get(i, "SoundId"))
+	end,
+	Pause = function(i) W.set(i, "Playing", false) end,
+	Resume = function(i) W.set(i, "Playing", true) end,
+}
 METHODS.SoundService = { PlayLocalSound = function() end, SetListener = function() end }
 
 -- What scripts see
@@ -1505,7 +1518,8 @@ local function words(...)
 	end
 	return table.concat(out, " ")
 end
-local started = os.clock()
+-- Time of the game and not of the computer, so that a game goes the same way every time it is tried out.
+local born = os.time()
 globals = {
 	print = function(...) log(words(...)) end,
 	warn = function(...) log("warning: " .. words(...)) end,
@@ -1517,15 +1531,15 @@ globals = {
 	end,
 	typeof = typeof_,
 	math = math, string = string, table = table, bit32 = bit32, buffer = buffer, utf8 = utf8, coroutine = coroutine, vector = vector,
-	os = table.freeze({ time = os.time, date = os.date, clock = os.clock, difftime = os.difftime }),
+	os = table.freeze({ time = os.time, date = os.date, clock = function() return clock end, difftime = os.difftime }),
 	debug = table.freeze({ traceback = debug.traceback, info = debug.info, profilebegin = function() end, profileend = function() end, setmemorycategory = function() end, resetmemorycategory = function() end }),
 	task = task, require = require_, _G = {}, shared = {}, _VERSION = "Luau",
 	wait = function(t) once("wait() is out of date, use task.wait()") return pause(math.max(0.03, t or 0)), clock end,
 	spawn = function(f) once("spawn() is out of date, use task.spawn()") return task.defer(f) end,
 	delay = function(t, f) once("delay() is out of date, use task.delay()") return task.delay(t, f) end,
-	tick = function() return os.time() + (os.clock() % 1) end,
+	tick = function() return born + clock end,
 	time = function() return clock end,
-	elapsedTime = function() return os.clock() - started end,
+	elapsedTime = function() return clock end,
 	version = function() return "0.751" end,
 	loadstring = function() error("loadstring() is not available", 2) end,
 	settings = function() error("The current thread cannot access 'settings'", 2) end,

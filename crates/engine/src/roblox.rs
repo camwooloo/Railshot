@@ -13,7 +13,7 @@ pub mod guide;
 pub mod publish;
 pub mod read;
 pub mod run;
-pub mod starters;
+pub mod screen;
 pub mod tools;
 pub mod values;
 pub mod write;
