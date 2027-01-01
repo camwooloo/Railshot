@@ -2552,7 +2552,7 @@ impl Engine {
                 Ok(json!(all))
             }
             "import_model" => {
-                let how = Reading { scale: args["scale"].as_f64().unwrap_or(1.0) as f32, normals_down: args["directx_normals"] == true };
+                let how = Reading { scale: args["scale"].as_f64().unwrap_or(1.0) as f32, normals_down: args["directx_normals"] == true, most_triangles: args["most_triangles"].as_u64().map(|n| (n as usize).max(1000)), most_pixels: args["most_pixels"].as_u64().unwrap_or(1024).clamp(64, 8192) as u32, ..Default::default() };
                 self.doc.import_model(text("name")?, Path::new(text("path")?), how)
             }
             "make_character" => self.doc.make_character(text("name")?, &args["settings"], args["start_from"].as_str()),

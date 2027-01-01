@@ -463,11 +463,15 @@ pub struct Reading {
     pub scale: f32,
     /// Bumps were made for DirectX, as in Unreal, where green points down.
     pub normals_down: bool,
+    /// Models with more triangles get simpler. Left out, this is only so for files of the kind USD, which are made for simulations and far too detailed for games.
+    pub most_triangles: Option<usize>,
+    /// The longest side of a picture, for files of the kind USD.
+    pub most_pixels: u32,
 }
 
 impl Default for Reading {
     fn default() -> Self {
-        Self { scale: 1.0, normals_down: false }
+        Self { scale: 1.0, normals_down: false, most_triangles: None, most_pixels: 1024 }
     }
 }
 
@@ -571,7 +575,7 @@ impl Library {
             if std::fs::metadata(source).map_err(|e| e.to_string())?.len() > MAX_FILE {
                 return Err("the file is larger than 600 MB".into());
             }
-            let i = import::read(source, how.scale, how.normals_down)?;
+            let i = import::read(source, how)?;
             let mut model = i.model;
             model.surfaces = std::thread::scope(|t| {
                 let all: Vec<_> = i.recipes.iter().map(|r| t.spawn(|| r.cook())).collect();

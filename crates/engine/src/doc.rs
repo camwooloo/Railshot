@@ -545,6 +545,9 @@ impl Doc {
                 let round = |v: f32| (v * 100.0).round() / 100.0;
                 if c.speed > 0.0 { json!({ "name": c.name, "seconds": round(c.seconds), "walks_m_per_s": round(c.speed) }) } else { json!({ "name": c.name, "seconds": round(c.seconds) }) }
             }).collect::<Vec<_>>());
+            if !r.hinges.is_empty() {
+                v["joints"] = json!(r.hinges.iter().filter(|h| h.follows.is_none()).map(|h| json!({ "name": h.name, "moves": if h.slides { "metres" } else { "degrees" }, "from": h.low, "to": h.high, "now": h.rest })).collect::<Vec<_>>());
+            }
         }
         if parts {
             v["parts"] = json!(m.parts.iter().take(100).collect::<Vec<_>>());
@@ -747,11 +750,11 @@ impl Doc {
                     s => DRAWN.iter().position(|d| *d == s)?,
                 };
                 let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
-                let rig = mesh.checked_sub(DRAWN.len()).and_then(|m| self.library.models[m].1.rig.as_ref()).filter(|r| !r.clips.is_empty());
+                let rig = mesh.checked_sub(DRAWN.len()).and_then(|m| self.library.models[m].1.rig.as_ref()).filter(|r| r.moves());
                 // Drawn figures are not made of a surface, so they have a brightness and no face number.
                 let faced = rig.is_some() && mesh.checked_sub(DRAWN.len()).is_some_and(|m| self.library.models[m].1.drawing.is_none());
                 let pose = rig.map(|r| {
-                    shown.push(figures.get(&o.id).map(|f| f.0.clone()).unwrap_or_else(|| r.still(o.animation.as_deref())));
+                    shown.push(figures.get(&o.id).map(|f| f.0.clone()).unwrap_or_else(|| r.still(o.animation.as_deref(), &o.joints)));
                     shown.len() - 1
                 });
                 Some(DrawItem {

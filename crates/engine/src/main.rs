@@ -51,6 +51,7 @@ mod studio;
 mod surface;
 mod surround;
 mod tray;
+mod usd;
 mod vfx;
 mod world;
 
