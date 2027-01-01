@@ -43,6 +43,7 @@ Fire, smoke, magic, weather, hits and explosions are visual effects: list_effect
 Title screens, pause menus, health bars, inventories and shops are made with write_menu: read menu_guide first. list_menus has ready ones that fit every style.
 How a scene looks is a graphics style: turn the person's words into one with list_graphics_styles.
 Every graphics option that high-end games have (PBR materials, SSAO, SSGI, motion blur, lens flares, shadow quality and so on) is in list_graphics_options, and set_graphics_options changes them or applies a preset. Each costs nothing while it is off, so only turn on what shows.
+It also knows the words artists use: surface imperfections, edge wear, decals, micro-bevels, panel seams, silhouette detail, procedural clutter, subsurface scattering, HDRI lighting (hdri is studio, or the path of an .hdr panorama). These work on everything in the scene at once. Good shapes still come from good models: use detailed building blocks, not options, where the form itself is too plain.
 Realistic materials (PBR) are on by default. When the person wants none, pass realistic_materials: false to start_game, or set real_materials to false.
 To turn the project into a program of its own, set its name and icon with game_settings, then use export_game. When the person wants to play or see a game themselves, use open_game.
 For a game on Roblox, begin with roblox_guide and start_roblox_game: the map is built here like any other, the scripts are Roblox's own, play tries it out, and export_roblox makes the place. publish_roblox only when the person asks for it.
@@ -383,7 +384,7 @@ fn tools() -> Vec<Tool> {
                 "dlss": { "type": "boolean" },
                 "ray_tracing": { "type": "boolean" },
                 "reflex": { "type": "string", "enum": ["off", "on", "boost"], "description": "Lower input delay on NVIDIA cards. Only matters with an open window" } }), &[], false),
-        tool("list_graphics_options", "All graphics options that engines and games have, by the names people know (PBR, SSAO, SSGI, SSR, PCSS, TAA, MSAA, LOD, bloom, motion blur, depth of field, tone mapping and about 70 more): what each does, its value now, its range, what it costs, and where it is kept. Use find for a part of them.".into(),
+        tool("list_graphics_options", "All graphics options that engines and games have, by the names people know (PBR, SSAO, SSGI, SSR, PCSS, TAA, MSAA, LOD, bloom, motion blur, depth of field, tone mapping, HDRI lighting, edge wear, decals, panel seams and about 80 more): what each does, its value now, its range, what it costs, and where it is kept. Use find for a part of them.".into(),
             json!({ "find": text("Only options about this, such as ssao, shadows or lens") }), &[], true),
         tool("set_graphics_options", "Change graphics options, all in one step: {\"contact_shadows\": 0.8, \"motion_blur\": 0.4, \"shadow_size\": 4096}. null brings back what is usual. A preset sets many at once, and options given with it win. Those of the scene's look are undone with undo; those of the project are kept in graphics.json and go into exported games.".into(),
             json!({ "options": { "type": "object", "description": "Names from list_graphics_options with their new values" },

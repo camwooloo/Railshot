@@ -58,6 +58,12 @@ override MICRO_SHADE: bool = false;
 override RELIEF: bool = false;
 override FINE: bool = false;
 override ROUGH_SHINE: bool = false;
+override DUSTY: bool = false;
+override WORN: bool = false;
+override ROUND: bool = false;
+override SEAMS: bool = false;
+override DECALS: bool = false;
+override SOFT_INSIDE: bool = false;
 
 /// Where everything was in the frame before.
 @group(0) @binding(3) var<storage, read> before_now: array<Instance>;
@@ -829,7 +835,7 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
     // On round things the picture can run straight out of the surface. Any direction along it will do then.
     if (dot(t, t) < 1e-6) { t = cross(ng, select(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), abs(ng.x) > 0.7)); }
     t = normalize(t);
-    var nt = (b.xy * 2.0 - 1.0) * mat.w;
+    var nt = (b.xy * 2.0 - 1.0) * mat.w * frame.finest.w;
     if (PICTURES && mat_id == 1u) { nt.y = -nt.y; }
     var n = normalize(ng + t * nt.x + cross(ng, t) * nt.y);
 
@@ -913,6 +919,17 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
         }
     }
 
+    if (SOFT_INSIDE && !CAPTURE && mat_id != 11u) { scatter = max(scatter, frame.marks.w * softness(mat_id) * (1.0 - metal)); }
+    // What lies on a surface or was cut into it. Figures go without, because it would swim on their skin.
+    if ((DUSTY || SEAMS || DECALS) && !CAPTURE && !CUTOUT && !leaf && mat_id != 11u && (o.tag.z & 256u) == 0u) {
+        let on = on_surface(v, o, ng);
+        var s = Skinned(albedo, rough, metal, cavity, n);
+        if (SEAMS) { seams(&s, on, mat_id); }
+        if (DECALS && mat_id != 15u && on.size > 1.1 && on.even > 0.0) { decals(&s, on, v.world, ng); }
+        if (DUSTY) { scuffs(&s, on, ng); }
+        albedo = s.albedo; rough = s.rough; metal = s.metal; cavity = s.cavity; n = s.n;
+    }
+
     // Raised edges are worn bright and catch the light, as on real things.
     let half = o.scale_glow.xyz * 0.5;
     let edges = o.tag.y & 3u;
@@ -935,14 +952,31 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
             else { toward = vec3(v.local.x, 0.0, v.local.z) / max(r, 0.001); e = side; }
         }
         let size = min(min(half.x, half.y), half.z);
-        let bevel = min(0.014, size * 0.25);
+        var bevel = min(0.014, size * 0.25);
+        if (ROUND) { bevel = min(0.014 + 0.022 * frame.marks.z, size * 0.3); }
+        var strong = mat.z;
+        if (WORN) { strong = min(mat.z + frame.worn.y * 1.2, 1.6); bevel = max(bevel, min(0.014 + 0.016 * frame.worn.y, size * 0.3)); }
         let pixel = fwidth(e);
         let round_off = (1.0 - smoothstep(0.0, bevel + pixel, e)) * bevel / (bevel + pixel);
         n = normalize(n + rotate(o.rot, toward) * round_off * 0.9);
-        let wear = (1.0 - smoothstep(bevel * 0.2, bevel * (0.7 + 1.6 * cavity), e + (a.g - 0.1) * bevel)) * mat.z * detail * bevel / (bevel + pixel * 0.5);
+        let wear = (1.0 - smoothstep(bevel * 0.2, bevel * (0.7 + 1.6 * cavity), e + (a.g - 0.1) * bevel)) * strong * detail * bevel / (bevel + pixel * 0.5);
         albedo = mix(albedo, max(albedo * 2.6, vec3(0.30, 0.285, 0.265) * mix(0.55, 1.6, metal)), wear * 0.75);
         rough = mix(rough, max(rough * 0.8, 0.27), wear);
         cavity = mix(cavity, 1.0, wear);
+    }
+
+    if ((WORN || ROUND) && edges == 0u && !CAPTURE && !CUTOUT && !leaf && mat_id != 11u && (o.tag.z & 256u) == 0u) {
+        // Nobody has said where the edges of this are, so they are looked up in the picture.
+        let e = fall(v.world, 0.016 + 0.02 * max(frame.worn.y, frame.marks.z), v.clip.xy);
+        if (ROUND) { n = normalize(n + e.xyz * 0.8 * frame.marks.z); }
+        if (WORN) {
+            let w = v.world * 9.0;
+            let chips = noise2(w.xz + w.y * 0.7) * 0.55 + noise2(w.xy * 3.1 + w.z * 2.3) * 0.45;
+            let wear = smoothstep(0.62, 0.30, chips - e.w * 0.35) * smoothstep(0.1, 0.7, e.w) * min(frame.worn.y, 1.0) * max(detail, 0.3);
+            albedo = mix(albedo, max(albedo * 1.9, vec3(0.30, 0.285, 0.265) * mix(0.75, 1.6, metal)), wear * 0.75);
+            rough = mix(rough, max(rough * 0.8, 0.27), wear);
+            cavity = mix(cavity, 1.0, wear);
+        }
     }
 
     // Models know which of their triangles are narrow outer edges.
@@ -1058,11 +1092,11 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
         if (leaf) { nl = max((nl + 0.45) / 1.45, 0.0) * 0.85 + 0.55 * pow(saturate(-dot(view, dir)), 3.0); }
         let straight = nl;
         // Wax, skin and jade let light in, so it reaches a little around the corner.
-        if (FINISH && scatter > 0.0) { nl = (nl + 0.6 * scatter) / (1.0 + 0.6 * scatter); }
+        if ((FINISH || SOFT_INSIDE) && scatter > 0.0) { nl = (nl + 0.6 * scatter) / (1.0 + 0.6 * scatter); }
         if (nl <= 0.0 || power <= 0.0) { continue; }
         var lit = nl;
         var place = v.world;
-        if (FINISH && scatter > 0.0) { place += dir * scatter * 0.14; }
+        if ((FINISH || SOFT_INSIDE) && scatter > 0.0) { place += dir * scatter * 0.14; }
         var shade: f32;
         if (RAYS) {
             shade = 1.0;
@@ -1097,7 +1131,7 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
         var spark = min(ndf * vis, 40.0);
         if (drawn) { spark = smoothstep(0.45, 0.55, pow(nh, 2.0 / a2 * 0.25 + 2.0)) * (1.0 - rough) * 1.2; }
         var soaked = diffuse;
-        if (FINISH && scatter > 0.0) {
+        if ((FINISH || SOFT_INSIDE) && scatter > 0.0) {
             // Where little light arrives, it has come through the material and taken on its colour.
             soaked *= mix(vec3(1.0), fibre * vec3(1.25, 0.85, 0.75), scatter * (1.0 - smoothstep(0.0, 0.7, nl)));
         }
@@ -1157,7 +1191,7 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
             c = c * (1.0 - once) + clear_seen * once * occl * frame.effects.z;
         }
     }
-    if (FINISH && !CAPTURE) {
+    if ((FINISH || SOFT_INSIDE) && !CAPTURE) {
         c += gloss * frame.effects.z + around * fibre * sheen * pow(1.0 - nv, 3.0) * 0.55 * occl;
         // Light from behind shows through at thin edges.
         c += around * albedo * fibre * scatter * pow(1.0 - nv, 2.0) * 0.5;
@@ -1181,11 +1215,281 @@ fn ember(strength: f32, o: Instance, world: vec3<f32>) -> vec3<f32> {
     if (strength <= 0.004 || o.scale_glow.w <= 0.0) { return vec3(0.0); }
     let pulse = 0.88 + 0.12 * sin(eye.cam.w * 1.3 + world.y * 3.0 + world.x * 2.0);
     let g = strength * pulse;
-    let deep = frame.elements[o.tag.z * 3u].rgb;
-    let mid = frame.elements[o.tag.z * 3u + 1u].rgb;
-    let hot = frame.elements[o.tag.z * 3u + 2u].rgb;
+    let kind = (o.tag.z & 255u) * 3u;
+    let deep = frame.elements[kind].rgb;
+    let mid = frame.elements[kind + 1u].rgb;
+    let hot = frame.elements[kind + 2u].rgb;
     let e = mix(mix(deep * 0.6, mid * 2.4, smoothstep(0.15, 0.70, g)), hot * 5.0, smoothstep(0.86, 1.0, g));
     return e * smoothstep(0.0, 0.5, g) * o.scale_glow.w;
+}
+
+/// Where a point lies on its surface, for what is drawn on top of materials.
+struct Place { at: vec2<f32>, side: vec3<f32>, up: vec3<f32>, dots: f32, size: f32, seed: f32, even: f32 };
+fn on_surface(v: V, o: Instance, ng: vec3<f32>) -> Place {
+    // Land is no object, so it counts from the middle of the world.
+    let land = o.scale_glow.x == 0.0;
+    var p = v.world; var m = ng;
+    if (!land) { p = v.local; m = rotate(vec4(-o.rot.xyz, o.rot.w), ng); }
+    let a = abs(m);
+    var at = p.xz; var side = vec3(1.0, 0.0, 0.0); var up = vec3(0.0, 0.0, 1.0);
+    if (a.x > a.y && a.x >= a.z) { at = p.zy; side = vec3(0.0, 0.0, 1.0); up = vec3(0.0, 1.0, 0.0); }
+    else if (a.z > a.y) { at = p.xy; up = vec3(0.0, 1.0, 0.0); }
+    if (!land) { side = rotate(o.rot, side); up = rotate(o.rot, up); }
+    let s = o.scale_glow.xyz;
+    return Place(at, side, up, max(length(dpdx(v.world)), length(dpdy(v.world))), select(max(s.x, max(s.y, s.z)), 1000.0, land), select(o.pos.w, 0.0, land), smoothstep(0.80, 0.94, max(a.x, max(a.y, a.z))));
+}
+struct Skinned { albedo: vec3<f32>, rough: f32, metal: f32, cavity: f32, n: vec3<f32> };
+
+/// How much light a material lets in.
+fn softness(mat_id: u32) -> f32 {
+    if (PICTURES) { return 0.8; }
+    switch mat_id {
+        case 9u: { return 1.0; }          // plain
+        case 6u, 8u: { return 0.8; }      // ceramic, polymer
+        case 10u, 15u: { return 0.5; }    // plaster, grass
+        case 7u: { return 0.25; }         // wood
+        default: { return 0.12; }
+    }
+}
+
+/// Dust that settles, smudges from hands, and fine scratches.
+fn scuffs(s: ptr<function, Skinned>, on: Place, ng: vec3<f32>) {
+    let much = frame.worn.x;
+    let q = on.at + on.seed * 7.3;
+    let wide = noise2(q * 2.3) * 0.55 + noise2(q * 6.1 + 5.0) * 0.45;
+    // Hands and boots leave it shinier here and duller there.
+    let smudge = noise2(q * 9.0 + 31.0) * 0.6 + noise2(q * 23.0 + 11.0) * 0.4 - 0.5;
+    (*s).rough = clamp((*s).rough + smudge * 0.42 * much, 0.06, 1.0);
+    // Scratches, one or none in each small square. They fade before they are thinner than a pixel.
+    let seen = saturate(1.5 - on.dots / 0.0016);
+    if (seen > 0.0) {
+        for (var i = 0u; i < 2u; i++) {
+            let k = f32(i);
+            let c = q * (7.0 + 6.0 * k) + k * 17.0;
+            let id = floor(c);
+            let h = hash2(id + 3.0 + k * 41.0);
+            if (h > 0.25 + 0.5 * much) { continue; }
+            let turn = hash2(id + 77.0) * 6.2832;
+            let way = vec2(cos(turn), sin(turn));
+            let f = fract(c) - 0.5 - (vec2(hash2(id + 13.0), hash2(id + 29.0)) - 0.5) * 0.3;
+            let along = dot(f, way);
+            let across = dot(f, vec2(-way.y, way.x)) + along * along * (hash2(id + 51.0) - 0.5) * 0.8;
+            let pixel = on.dots * (7.0 + 6.0 * k);
+            let line = smoothstep(0.35, 0.12, abs(along)) * (1.0 - smoothstep(0.003, 0.006 + pixel, abs(across))) * seen * much;
+            (*s).albedo = mix((*s).albedo, (*s).albedo * 1.35 + 0.02, line * 0.7);
+            (*s).rough = mix((*s).rough, 0.62, line * 0.6);
+            (*s).n = normalize((*s).n + (on.side * -way.y + on.up * way.x) * sign(across) * line * 0.25);
+        }
+    }
+    let lies = smoothstep(0.30, 0.95, ng.y) * 0.60 + 0.06;
+    let grains = mix(1.0, 0.6 + 0.8 * hash2(floor(q * 900.0)), saturate(1.4 - on.dots * 900.0));
+    let dust = saturate(lies * smoothstep(0.35, 0.80, wide) * grains) * much * 0.45;
+    (*s).albedo = mix((*s).albedo, vec3(0.27, 0.25, 0.22), dust);
+    (*s).rough = mix((*s).rough, 0.92, dust);
+    (*s).metal *= 1.0 - dust * 0.8;
+}
+
+/// Gaps between plates, with small bolts, in things that were built: metal, plastic, ceramic and plain colours.
+fn seams(s: ptr<function, Skinned>, on: Place, mat_id: u32) {
+    let built = select(mat_id == 3u || mat_id == 4u || mat_id == 5u || mat_id == 6u || mat_id == 8u || mat_id == 9u, (*s).metal > 0.4, PICTURES);
+    let much = frame.worn.z;
+    if (!built || on.size < 0.3) { return; }
+    // Small things have small panels.
+    let size = min(frame.worn.w, on.size * 0.45);
+    var p = on.at / size + 0.5;
+    let row = floor(p.y);
+    p.x = p.x * 0.72 + hash2(vec2(row, 3.0)) * 3.0;
+    let column = floor(p.x);
+    let id = vec2(column, row);
+    let f = fract(p);
+    // Some are cut in half, either way.
+    var gap = vec2(min(f.x, 1.0 - f.x) / 0.72, min(f.y, 1.0 - f.y));
+    var way = vec2(sign(f.x - 0.5), sign(f.y - 0.5));
+    var part = 0.0;
+    let split = hash2(id + 19.0);
+    if (split > 0.72) { let d = f.x - 0.5; part = step(0.0, d); if (abs(d) / 0.72 < gap.x) { gap.x = abs(d) / 0.72; way.x = -sign(d); } }
+    else if (split > 0.5) { let d = f.y - 0.5; part = step(0.0, d); if (abs(d) < gap.y) { gap.y = abs(d); way.y = -sign(d); } }
+    let d = gap * size;
+    let near = min(d.x, d.y);
+    let half = min(0.0022, size * 0.008);
+    let thin = half / (half + on.dots * 0.5);
+    let line = (1.0 - smoothstep(half, half + on.dots, near)) * thin * much;
+    let shoulder = (1.0 - smoothstep(half, half * 3.5 + on.dots, near)) * thin * much * (1.0 - line);
+    let toward = select(on.up * way.y, on.side * way.x, d.x < d.y);
+    (*s).n = normalize((*s).n + toward * shoulder * 0.55);
+    // No two plates are quite the same.
+    let own = hash2(id * 3.0 + part * 7.0 + 5.0) - 0.5;
+    (*s).albedo *= 1.0 + own * 0.16 * much;
+    (*s).rough = clamp((*s).rough + own * 0.14 * much, 0.04, 1.0);
+    let bolt = length(d - vec2(size * 0.055));
+    let r = size * 0.011;
+    if (split < 0.5 && bolt < r + on.dots) {
+        let lift = (1.0 - smoothstep(r * 0.8, r + on.dots, bolt)) * r / (r + on.dots * 0.5) * much;
+        let out = (d - vec2(size * 0.055)) / max(bolt, 1e-5) * -way;
+        (*s).n = normalize((*s).n + (on.side * out.x + on.up * out.y) * lift * smoothstep(r * 0.3, r, bolt) * 0.8);
+        (*s).cavity *= 1.0 - 0.4 * lift * smoothstep(r * 0.6, r, bolt);
+    }
+    (*s).albedo *= 1.0 - 0.86 * line;
+    (*s).cavity *= 1.0 - 0.8 * line;
+    (*s).rough = mix((*s).rough, 0.8, line);
+}
+
+/// A bar around the middle, for painted signs.
+fn bar(p: vec2<f32>, size: vec2<f32>, soft: f32) -> f32 {
+    let d = abs(p) - size;
+    return 1.0 - smoothstep(-soft, soft, max(d.x, d.y));
+}
+fn digit(p: vec2<f32>, n: u32, soft: f32) -> f32 {
+    // Seven bars, as on old clocks.
+    var lit = array<u32, 10>(0x77u, 0x24u, 0x5du, 0x6du, 0x2eu, 0x6bu, 0x7bu, 0x25u, 0x7fu, 0x6fu);
+    let on = lit[n % 10u];
+    var m = 0.0;
+    if ((on & 1u) != 0u) { m = max(m, bar(p - vec2(0.0, 0.30), vec2(0.15, 0.045), soft)); }
+    if ((on & 2u) != 0u) { m = max(m, bar(p - vec2(-0.14, 0.15), vec2(0.045, 0.14), soft)); }
+    if ((on & 4u) != 0u) { m = max(m, bar(p - vec2(0.14, 0.15), vec2(0.045, 0.14), soft)); }
+    if ((on & 8u) != 0u) { m = max(m, bar(p, vec2(0.13, 0.045), soft)); }
+    if ((on & 16u) != 0u) { m = max(m, bar(p - vec2(-0.14, -0.15), vec2(0.045, 0.14), soft)); }
+    if ((on & 32u) != 0u) { m = max(m, bar(p - vec2(0.14, -0.15), vec2(0.045, 0.14), soft)); }
+    if ((on & 64u) != 0u) { m = max(m, bar(p - vec2(0.0, -0.30), vec2(0.15, 0.045), soft)); }
+    return m;
+}
+
+/// Stains, cracks and painted signs, at most one in each square of two metres.
+fn decals(s: ptr<function, Skinned>, on: Place, world: vec3<f32>, ng: vec3<f32>) {
+    let wide = 2.1;
+    let q = on.at / wide + on.seed;
+    let id = floor(q);
+    let chance = hash2(id + 7.0 + on.seed);
+    if (chance > frame.marks.x) { return; }
+    let level = abs(ng.y) > 0.6;
+    let size = 0.45 + 0.5 * hash2(id + 23.0);
+    let middle = (vec2(hash2(id + 31.0), hash2(id + 47.0)) - 0.5) * (1.0 - size);
+    var p = (fract(q) - 0.5 - middle) / size * 2.0;   // from -1 to 1
+    if (max(abs(p.x), abs(p.y)) >= 1.0) { return; }
+    let pixel = on.dots / (wide * size * 0.5);
+    let kind = hash2(id + 59.0);
+    let ragged = noise2(on.at * 5.0 + 3.0) * 0.5 + noise2(on.at * 14.0) * 0.3 + noise2(on.at * 41.0) * 0.2;
+    if (hash2(id + 71.0) < frame.marks.y) {
+        // On floors they may lie any way round, on walls they stand upright.
+        if (level) {
+            let t = floor(hash2(id + 83.0) * 4.0);
+            if (t == 1.0) { p = vec2(-p.y, p.x); } else if (t == 2.0) { p = -p; } else if (t == 3.0) { p = vec2(p.y, -p.x); }
+        }
+        // Which way the side runs depends on the face. Signs must not read backwards.
+        if (dot(cross(on.side, on.up), ng) < 0.0) { p.x = -p.x; }
+        let soft = pixel + 0.012;
+        var ink = vec3(0.72, 0.70, 0.66);
+        var m = 0.0;
+        if (kind < 0.25) {
+            // Stripes of warning.
+            ink = vec3(0.70, 0.42, 0.03);
+            let band = bar(p, vec2(0.9, 0.22), soft);
+            let stripe = smoothstep(-soft * 3.0, soft * 3.0, abs(fract(p.x * 2.2 + p.y * 2.2) - 0.5) - 0.25);
+            ink = mix(vec3(0.02), ink, stripe);
+            m = band;
+        } else if (kind < 0.5) {
+            // An arrow.
+            let head = 1.0 - smoothstep(-soft, soft, abs(p.x) - (0.62 - p.y) * 0.75);
+            m = max(bar(p + vec2(0.0, 0.3), vec2(0.13, 0.45), soft), head * step(0.05, p.y));
+        } else if (kind < 0.8) {
+            let n = u32(fract(hash2(id + 97.0) * 7.7 + on.seed * 1.37) * 99.0);
+            m = max(digit((p + vec2(0.34, 0.0)) / 1.5, n / 10u, soft), digit((p - vec2(0.34, 0.0)) / 1.5, n % 10u, soft));
+        } else {
+            // A ring with a bar.
+            ink = vec3(0.50, 0.045, 0.03);
+            let r = length(p);
+            m = max((1.0 - smoothstep(-soft, soft, abs(r - 0.62) - 0.09)), bar(vec2(p.x + p.y, p.y - p.x) * 0.707, vec2(0.6, 0.07), soft));
+        }
+        // Paint comes off, first where the ground is rough.
+        m *= smoothstep(0.22, 0.42, ragged + (*s).cavity * 0.18) * 0.9 * on.even;
+        (*s).albedo = mix((*s).albedo, ink * (0.75 + 0.35 * ragged), m);
+        (*s).rough = mix((*s).rough, 0.55, m * 0.8);
+        (*s).metal *= 1.0 - m;
+        return;
+    }
+    let r = length(p);
+    if (kind < 0.35) {
+        // A crack, with one that leaves it.
+        let t = hash2(id + 83.0) * 6.2832;
+        let c = vec2(p.x * cos(t) - p.y * sin(t), p.x * sin(t) + p.y * cos(t));
+        let bend = (noise2(vec2(c.x * 3.0, id.x)) - 0.5) * 0.5 + (noise2(vec2(c.x * 11.0, id.y)) - 0.5) * 0.14 + (noise2(vec2(c.x * 37.0, 5.0)) - 0.5) * 0.04;
+        let side = c.y - 0.1 - c.x * 0.9 - (noise2(vec2(c.x * 9.0, 9.0)) - 0.5) * 0.2;
+        let taper = saturate(1.0 - abs(c.x) * 1.05);
+        let w = 0.012 * taper + 0.001;
+        var line = (1.0 - smoothstep(w, w + pixel, abs(c.y - bend))) * w / (w + pixel * 0.5) * step(0.001, taper);
+        if (c.x > 0.1 && c.x < 0.6) { line = max(line, (1.0 - smoothstep(w * 0.7, w * 0.7 + pixel, abs(side - bend * 0.3))) * 0.8); }
+        // Metal bends, it doesn't crack.
+        line *= (1.0 - (*s).metal) * on.even;
+        (*s).albedo *= 1.0 - 0.82 * line;
+        (*s).cavity *= 1.0 - 0.8 * line;
+        return;
+    }
+    var m = 0.0;
+    var dirt = vec3(0.045, 0.036, 0.026);
+    var shiny = 0.9;
+    if (!level && kind < 0.75) {
+        // Runs down a wall from where water comes out, red on metal.
+        let along = (0.85 - p.y) / 1.7;
+        let lane = noise2(vec2(p.x * 9.0 + id.x * 5.0, p.y * 0.7)) * 0.7 + noise2(vec2(p.x * 24.0, p.y * 1.3)) * 0.3;
+        m = smoothstep(0.35, 0.7, lane) * smoothstep(0.75, 0.1, abs(p.x)) * smoothstep(0.0, 0.06, along) * smoothstep(1.0, 0.15, along) * 0.85;
+        dirt = mix(dirt, vec3(0.20, 0.065, 0.018), (*s).metal);
+    } else if (level && kind < 0.65) {
+        // Oil.
+        m = smoothstep(0.02, -0.02 - pixel, r - 0.35 - 0.55 * ragged) * 0.92;
+        m = max(m, 0.45 * smoothstep(0.25, 0.0, r - 0.35 - 0.55 * ragged));
+        dirt = vec3(0.012, 0.011, 0.011);
+        shiny = 0.14;
+    } else {
+        // Dirt that was spilled and trodden in.
+        m = smoothstep(0.42, 0.72, ragged + 0.30 - r * 0.62) * smoothstep(1.0, 0.7, r) * 0.8;
+    }
+    m *= on.even;
+    (*s).albedo = mix((*s).albedo, dirt * (0.6 + 0.8 * ragged), m);
+    (*s).rough = mix((*s).rough, shiny, m);
+    (*s).metal *= 1.0 - m * 0.9;
+}
+
+/// Where the surface ends nearby or bends away. xyz: the way over the edge, w: how clearly. `wide` is how far to look, in metres.
+fn fall(world: vec3<f32>, wide: f32, pixel: vec2<f32>) -> vec4<f32> {
+    let flat_n = cross(dpdy(world), dpdx(world));
+    let to = world - eye.cam.xyz;
+    let forward = cross(frame.up.xyz, frame.right.xyz);
+    let far = dot(to, forward);
+    let scale = frame.screen.y / (2.0 * frame.up.w * max(far, 0.05));
+    let reach = clamp(wide * scale, 1.0, 40.0);
+    // Far away an edge is thinner than a pixel, and fades.
+    var clear = saturate(wide * scale * 0.8 - 0.25);
+    if (clear <= 0.0) { return vec4(0.0); }
+    let area = length(flat_n);
+    if (area < 1e-12) { return vec4(0.0); }
+    let n = flat_n / area;
+    let plane = dot(to, n);
+    // The rim of a ball is no edge, though it ends there on the picture.
+    clear *= smoothstep(0.15, 0.5, abs(plane) / length(to));
+    var way = vec3(0.0); var most = 0.0;
+    let turn = (pixel_noise(pixel) + frame.shift.w * 0.618) * 0.7854;
+    for (var i = 0; i < 8; i++) {
+        let a = f32(i) * 0.7854 + turn;
+        let step = vec2(cos(a), sin(a)) * reach * select(1.0, 0.5, (i & 1) == 1);
+        let at = vec2<i32>(pixel + step);
+        if (any(at < vec2(0)) || any(vec2<f32>(at) >= frame.screen.xy)) { continue; }
+        let z = 0.05 / max(textureLoad(pre_depth, at, 0), 1e-7);
+        let clip = (vec2<f32>(at) + 0.5) * frame.screen.zw * vec2(2.0, -2.0) + vec2(-1.0, 1.0) - frame.shift.xy;
+        let ray = forward + frame.right.xyz * clip.x * frame.right.w + frame.up.xyz * clip.y * frame.up.w;
+        let down = dot(ray, n);
+        // How far behind the plane of this surface the thing there is, along its normal.
+        let depth = plane - z * down;
+        let behind = select(-depth, depth, plane < 0.0);
+        let most_here = reach / scale * select(1.0, 0.5, (i & 1) == 1);
+        let k = smoothstep(0.12, 0.55, behind / most_here) * select(0.65, 1.0, (i & 1) == 1);
+        if (k > 0.0) {
+            let t = plane / select(down, -1e-4, abs(down) < 1e-4);
+            let along = ray * t - to;
+            way += along / max(length(along), 1e-5) * k;
+            most = max(most, k);
+        }
+    }
+    return vec4(way * 0.3, most) * clear;
 }
 
 /// Any direction along a surface.

@@ -172,9 +172,9 @@ in your own words, then change any of its settings and save it as your own. Thes
 - **Realistic materials by default.** Every surface is physically based (PBR), with 18 more ready ones such as marble, leather
   and rusty metal, and a finish for single things: lacquer, velvet, wax or a soap bubble. Untick it for a new game, or ask your
   AI tool for plain colours.
-- **Over 80 graphics options in one place.** The Graphics page has what high-end games offer, by the names you know: ambient
-  occlusion, screen space global illumination, contact shadows, parallax mapping, motion blur, lens flares, tone mapping and
-  many more. Each tells what it costs, and costs nothing while it is off. AI tools can change all of them.
+- **Nearly 100 graphics options in one place.** The Graphics page has what high-end games offer, by the names you know: ambient
+  occlusion, screen space global illumination, contact shadows, parallax mapping, motion blur, lens flares, edge wear, panel
+  seams, decals, procedural clutter, ACES tone mapping and many more. HDRI panoramas can light a scene. Each tells what it costs, and costs nothing while it is off. AI tools can change all of them.
 
   ![The Graphics page](docs/graphics.jpg)
 - **Faster on any graphics card.** Upscaling draws at a smaller size and scales up sharply. NVIDIA Reflex lowers input delay.

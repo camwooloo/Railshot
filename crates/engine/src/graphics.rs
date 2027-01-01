@@ -76,10 +76,15 @@ pub const GROUPS: &[Group] = &[
         project("fps_limit", "Frame rate limit", Nothing, &[("None", "0"), ("30", "30"), ("60", "60"), ("120", "120"), ("144", "144"), ("240", "240")], "No more frames than this each second while playing, for a cooler and quieter computer. Speed measurements run free"),
     ] },
     Group { name: "materials", items: &[
-        look("real_materials", "Realistic materials (PBR)", Little),
+        look("real_materials", "PBR materials (metal, roughness)", Little),
         look("texture_detail", "Texture detail", Nothing),
         look("relief", "Parallax occlusion mapping", Medium),
+        look("normal_strength", "Normal maps", Nothing),
         look("micro_detail", "Detail normal maps", Little),
+        look("imperfections", "Surface imperfections", Little),
+        look("edge_wear", "Edge wear", Little),
+        look("decals", "Decals (grime, markings)", Little),
+        look("decal_signs", "Painted decals", Nothing),
         look("rough_shine", "Multiple scattering on metal", Nothing),
         look("weathering", "Weathering and dirt", Nothing),
         look("wetness", "Wet surfaces and puddles", Little),
@@ -87,15 +92,26 @@ pub const GROUPS: &[Group] = &[
         project("texture_size", "Texture quality", Nothing, &[AUTO, ("512", "512"), ("1K", "1024"), ("2K", "2048"), ("4K", "4096")], "The largest width of pictures on surfaces, in pixels. Needs memory on the graphics card, hardly any speed"),
         project("texture_filtering", "Anisotropic filtering", Little, &[("1x", "1"), ("2x", "2"), ("4x", "4"), ("8x", "null"), ("16x", "16")], "Keeps floors and roads sharp far away. 8x is usual"),
     ] },
+    Group { name: "geometry", items: &[
+        look("micro_bevels", "Micro-bevels", Little),
+        look("panel_seams", "Panel seams", Little),
+        look("panel_size", "Panel size", Nothing),
+        look("silhouette", "Silhouette detail", Medium),
+        look("clutter", "Procedural clutter", Medium),
+    ] },
     Group { name: "light", items: &[
-        look("bounce", "Global illumination (GI)", Little),
+        look("hdri", "HDRI lighting", Nothing),
+        look("hdri_strength", "HDRI brightness", Nothing),
+        look("hdri_turn", "HDRI turn", Nothing),
+        look("bounce", "Bounce light (GI)", Little),
         look("near_bounce", "Screen space global illumination (SSGI)", Much),
         look("occlusion", "Ambient occlusion (SSAO, GTAO)", Little),
         project("occlusion_quality", "Ambient occlusion quality", Medium, &[AUTO, ("Off", "0"), ("Low", "1"), ("Medium", "2"), ("High", "3")], "How closely dark corners are looked at"),
         look("micro_shadows", "Micro shadows", Nothing),
         project("light_probes", "Light probes", Little, &[AUTO, ("500", "500"), ("1000", "1000"), ("2000", "2000"), ("4000", "4000")], "In how many places the bounced light is measured, at most. More follow small rooms better"),
         look("ambient_strength", "Ambient light", Nothing),
-        look("rim_light", "Rim light", Nothing),
+        look("rim_light", "Rim lighting", Nothing),
+        look("subsurface", "Subsurface scattering (SSS)", Little),
     ] },
     Group { name: "shadows", items: &[
         project("soft_shadows", "Soft shadows (PCSS)", Medium, &[AUTO, ("Off", "false"), ("On", "true")], "Shadows are sharp where things touch and blur with distance"),
@@ -116,7 +132,7 @@ pub const GROUPS: &[Group] = &[
         look("shafts", "Volumetric light (god rays)", Nothing),
         look("mist_patches", "Uneven fog", Little),
         project("fog_steps", "Volumetric quality", Medium, &[AUTO, ("Off", "0"), ("8", "8"), ("16", "16"), ("32", "32")], "How many steps light takes through the mist. More gives finer shafts"),
-        look("haze", "Distance haze (aerial perspective)", Nothing),
+        look("haze", "Depth fog (distance haze)", Nothing),
         look("clouds", "Clouds", Little),
         look("dust", "Dust in the light", Nothing),
         look("rain", "Rain", Little),
@@ -180,7 +196,7 @@ pub struct Recipe {
 
 /// Everything that a recipe touches, at rest. So going from one to the next leaves nothing behind.
 const REST: &str = r#"{"quality": "high", "edges": "msaa", "contact_shadows": 0, "micro_shadows": 0, "near_bounce": 0, "relief": 0, "micro_detail": 0, "rough_shine": false,
-    "local_exposure": 0, "motion_blur": 0, "lens_flare": 0, "lens_streaks": 0, "lens_dirt": 0, "cinema_bars": 0,
+    "local_exposure": 0, "motion_blur": 0, "imperfections": 0, "edge_wear": 0, "micro_bevels": 0, "subsurface": 0, "lens_flare": 0, "lens_streaks": 0, "lens_dirt": 0, "cinema_bars": 0,
     "shadow_size": null, "texture_filtering": null, "distance_detail": null, "grass_amount": null, "occlusion_quality": null}"#;
 
 pub const RECIPES: [Recipe; 4] = [
@@ -190,7 +206,7 @@ pub const RECIPES: [Recipe; 4] = [
         id: "high_end",
         name: "High end",
         about: "The most real surfaces and light, for strong graphics cards",
-        values: r#"{"quality": "ultra", "contact_shadows": 0.8, "micro_shadows": 0.6, "near_bounce": 1, "relief": 0.5, "micro_detail": 0.6, "rough_shine": true, "local_exposure": 0.25, "texture_filtering": 16, "distance_detail": 2}"#,
+        values: r#"{"quality": "ultra", "contact_shadows": 0.8, "micro_shadows": 0.6, "near_bounce": 1, "relief": 0.5, "micro_detail": 0.6, "rough_shine": true, "imperfections": 0.35, "edge_wear": 0.3, "micro_bevels": 0.5, "subsurface": 0.3, "local_exposure": 0.25, "texture_filtering": 16, "distance_detail": 2}"#,
     },
     Recipe {
         id: "film",
@@ -281,6 +297,7 @@ pub fn explain(env: &Environment, detail: &Detail, card: &Value, words: &str) ->
                     let values = match env.all().into_iter().find(|s| s.name == i.id).map(|s| s.knob) {
                         Some(Knob::Number(_, (a, b))) => json!(format!("{a} to {b}")),
                         Some(Knob::Colour(_)) => json!("#rrggbb"),
+                        Some(Knob::Sky(_)) => json!("studio, the name of a panorama in the project's skies folder, or the path of one (.hdr, .png, .jpg) to bring it in. Empty is none"),
                         Some(Knob::Curve(_)) => json!("film, natural, neutral or none"),
                         _ => json!("true or false"),
                     };
@@ -359,6 +376,16 @@ mod tests {
     fn options_are_found_by_what_people_call_them() {
         let card = json!({ "quality": "high" });
         for (words, id) in [("ssao", "occlusion"), ("pbr", "real_materials"), ("motion blur", "motion_blur"), ("god rays", "shafts"), ("anisotropic", "texture_filtering"), ("lod", "distance_detail")] {
+            let found = explain(&Environment::default(), &Detail::default(), &card, words).to_string();
+            assert!(found.contains(&format!("\"option\":\"{id}\"")), "{words}");
+        }
+        // The words of artists, as they write them to an AI.
+        for (words, id) in [
+            ("PBR materials", "real_materials"), ("Surface imperfections", "imperfections"), ("Normal maps", "normal_strength"), ("Weathering", "weathering"), ("Edge wear", "edge_wear"), ("Decals", "decals"),
+            ("HDRI lighting", "hdri"), ("Contact shadows", "contact_shadows"), ("Ambient occlusion", "occlusion"), ("Bounce light", "bounce"), ("Rim lighting", "rim_light"), ("Subsurface scattering", "subsurface"), ("Volumetric light", "shafts"),
+            ("Micro-bevels", "micro_bevels"), ("Panel seams", "panel_seams"), ("Silhouette detail", "silhouette"), ("Procedural clutter", "clutter"),
+            ("ACES tone mapping", "tone"), ("Depth fog", "haze"), ("Subtle bloom", "bloom"), ("Depth of field", "blur"), ("global illumination", "bounce"), ("aerial perspective", "haze"),
+        ] {
             let found = explain(&Environment::default(), &Detail::default(), &card, words).to_string();
             assert!(found.contains(&format!("\"option\":\"{id}\"")), "{words}");
         }

@@ -9,6 +9,7 @@ use crate::reflex::Reflex;
 use crate::render::{Quality, Upscale};
 use egui::{Align2, Rect, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use serde_json::{Map, Value, json};
+use std::path::Path;
 
 #[derive(Default)]
 pub struct Page {
@@ -25,6 +26,7 @@ fn group_icon(name: &str) -> &'static str {
         "shadows" => icon::SPLIT,
         "reflections" => icon::GEM,
         "air and weather" => icon::FOG,
+        "geometry" => icon::CUBE,
         "land and distance" => icon::LAND,
         "camera and lens" => icon::FILM,
         "colour" => icon::LOOK,
@@ -123,7 +125,7 @@ impl Editor {
                 for i in these {
                     let top = ui.cursor().top();
                     match i.at {
-                        At::Look => knob(ui, &c, i, env, &mut usual),
+                        At::Look => knob(ui, &c, i, env, &mut usual, &doc.root, actions),
                         At::Project(steps) => {
                             let now = &detail[i.id];
                             let old = steps.iter().position(|s| serde_json::from_str::<Value>(s.1).is_ok_and(|v| v == *now || v == json!(0) && now.is_null())).unwrap_or(usize::MAX);
@@ -172,14 +174,31 @@ fn choose(doc: &mut Doc, values: &Map<String, Value>, actions: &mut Vec<Action>)
     }
 }
 
+/// The pictures of skies there are, and a way to more.
+pub(super) fn skies(ui: &mut Ui, c: &Palette, name: &str, v: &mut String, root: &Path, actions: &mut Vec<Action>) -> bool {
+    let names = crate::dome::names(root);
+    let mut all = vec![("None".to_string(), String::new())];
+    all.extend(names.iter().map(|n| (spoken(n), String::new())));
+    all.push(("Choose a file...".into(), String::new()));
+    let now = if v.is_empty() { "None".into() } else { spoken(v) };
+    match w::list(ui, c, name, "", &now, &all) {
+        Some(0) => v.clear(),
+        Some(n) if n <= names.len() => v.clone_from(&names[n - 1]),
+        Some(_) => actions.push(Action::Sky),
+        None => return false,
+    }
+    true
+}
+
 /// An option that belongs to the look of the scene.
-fn knob(ui: &mut Ui, c: &Palette, i: &Item, env: &mut Environment, usual: &mut Environment) {
+fn knob(ui: &mut Ui, c: &Palette, i: &Item, env: &mut Environment, usual: &mut Environment, root: &Path, actions: &mut Vec<Action>) {
     let start = usual.all().into_iter().find(|s| s.name == i.id).and_then(|s| if let Knob::Number(v, _) = s.knob { Some(*v) } else { None });
     let Some(s) = env.all().into_iter().find(|s| s.name == i.id) else { return };
     match s.knob {
         Knob::Number(v, range) => w::slider(ui, c, i.name, "", v, range, "", start),
         Knob::Colour(v) => w::color(ui, c, i.name, "", v),
         Knob::Switch(v) => w::switch(ui, c, i.name, "", v),
+        Knob::Sky(v) => skies(ui, c, i.name, v, root, actions),
         Knob::Curve(v) => w::choice(ui, c, i.name, v, &Tone::ALL.map(|t| (t, t.label()))),
     };
 }

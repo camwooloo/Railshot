@@ -69,6 +69,8 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `land.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `effects.rs`, `menus.rs`, `cutscenes.rs`, each around one picture of the renderer, `controls.rs` for buttons and saved games, and `roblox.rs` with its script editor. `widgets.rs` is every control, `curves.rs` curves and colour bars, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
 | `graphics.rs`, `editor/graphics.rs` | The list of all graphics options by their known names, with costs and presets, for the Graphics page and AI tools. Values live in `look.rs` (per scene), `detail.rs` (`graphics.json`, per project) or with the renderer |
+| `dome.rs` | Pictures of a whole sky (HDRI) from the project's `skies` folder, which take the place of the painted sky |
+| `strew.rs` | Clutter on floors and broken edges on walls: small real shapes that are only drawn, placed by chance that is the same each time |
 | `materials.rs` | Ready materials with real roughness, metal and bumps, painted by code when a scene needs them |
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |

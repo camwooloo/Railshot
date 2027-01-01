@@ -157,6 +157,14 @@ fn choose(window: &Window, folder: bool) -> Option<std::path::PathBuf> {
 fn choose_picture(window: &Window) -> Option<std::path::PathBuf> {
     rfd::FileDialog::new().set_parent(window).set_title("The icon of your game").add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "ico", "bmp"]).pick_file()
 }
+#[cfg(windows)]
+fn choose_sky(window: &Window) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_parent(window).set_title("A picture of a whole sky").add_filter("Panoramas", &["hdr", "png", "jpg", "jpeg"]).pick_file()
+}
+#[cfg(not(windows))]
+fn choose_sky(_: &Window) -> Option<std::path::PathBuf> {
+    None
+}
 #[cfg(not(windows))]
 fn choose_picture(_: &Window) -> Option<std::path::PathBuf> {
     None
@@ -348,6 +356,8 @@ struct Engine {
     film: Option<Preview>,
     /// Which moment of a cutscene the picture shows, and what lies over the running game.
     film_seen: u64,
+    /// What lies around by itself.
+    strewn: crate::strew::Strewn,
     overlay: Overlay,
     walk: Option<Walk>,
     /// Only there while a person plays in the window, and the project has an application id.
@@ -444,6 +454,7 @@ impl Engine {
             bench: None,
             film: None,
             film_seen: 0,
+            strewn: Default::default(),
             overlay: Overlay::default(),
             walk: None,
             discord: None,
@@ -1401,6 +1412,7 @@ impl Engine {
             self.seen.1 = revision;
             if let Some(renderer) = renderer {
                 let scene = stage.map_or(&self.doc.scene, |s| &s.scene);
+                renderer.folder.clone_from(&self.doc.root);
                 renderer.set_environment(&scene.environment, doc::room(scene), scene.spawn.into());
             }
             if !self.program && self.face.is_none() {
@@ -1427,6 +1439,7 @@ impl Engine {
                         let mut shown = vec![];
                         let mut items = doc.items(&scene.objects, poses, figures, &mut shown);
                         items.extend(doc.items(more, &Default::default(), figures, &mut shown));
+                        items.extend_from_slice(doc.strew(&mut self.strewn, scene));
                         renderer.set_items(&items, &shown, same_light);
                         renderer.set_lights(&doc.lights(&scene.objects, poses));
                     });
@@ -1443,14 +1456,16 @@ impl Engine {
             (None, None) if film.is_some_and(|f| changed || film_changed || f.world.moving) => {
                 let (doc, f) = (&self.doc, film.expect("looked at just now"));
                 let (mut shown, poses) = (vec![], f.world.poses(1.0));
-                let items = doc.items(&f.world.scene.objects, &poses, &f.world.figures(1.0), &mut shown);
+                let mut items = doc.items(&f.world.scene.objects, &poses, &f.world.figures(1.0), &mut shown);
+                items.extend_from_slice(doc.strew(&mut self.strewn, &f.world.scene));
                 renderer.set_items(&items, &shown, same_light);
                 renderer.set_lights(&doc.lights(&f.world.scene.objects, &poses));
             }
             (None, None) if changed => {
                 let (objects, still) = (&self.doc.scene.objects, Default::default());
                 let mut shown = vec![];
-                let items = self.doc.items(objects, &still, &Default::default(), &mut shown);
+                let mut items = self.doc.items(objects, &still, &Default::default(), &mut shown);
+                items.extend_from_slice(self.doc.strew(&mut self.strewn, &self.doc.scene));
                 renderer.set_items(&items, &shown, same_light);
                 renderer.set_lights(&self.doc.lights(objects, &still));
             }
@@ -1637,6 +1652,16 @@ impl Engine {
                 Some(said.unwrap_or_else(|e| format!("It didn't work: {e}")))
             }
             Action::BringIn(paths) => Some(paths.iter().map(|p| self.editor.bring_in(&mut self.doc, p)).collect::<Vec<String>>().join(". ")),
+            Action::Sky => choose_sky(&self.window).map(|from| match crate::dome::bring(&self.doc.root, &from) {
+                Ok(name) => {
+                    let said = format!("The sky '{name}' lights the scene now");
+                    self.doc.commit();
+                    self.doc.edit_environment(crate::scene::Environment { hdri: name, ..self.doc.scene.environment.clone() });
+                    self.doc.commit();
+                    said
+                }
+                Err(e) => format!("It didn't work: {e}"),
+            }),
             Action::Portrait(name) => {
                 // The person is looking at it right now, so a picture costs one more copy.
                 let exposure = self.editor.stage().map_or(1.0, |s| s.scene.environment.exposure);
@@ -2547,6 +2572,14 @@ impl Engine {
                 }
                 if values.is_empty() {
                     return Err("'options' or 'preset' is needed, such as {\"options\": {\"contact_shadows\": 0.8}}".into());
+                }
+                // A picture from anywhere on the computer comes into the project first.
+                if let Some(from) = values.get("hdri").and_then(Value::as_str).filter(|h| h.contains(['/', '\\'])) {
+                    let name = crate::dome::bring(&self.doc.root, Path::new(from))?;
+                    values.insert("hdri".into(), json!(name));
+                }
+                if let Some(name) = values.get("hdri").and_then(Value::as_str) {
+                    crate::dome::check(&self.doc.root, name)?;
                 }
                 let wanted = graphics::sort(&values, &self.doc.detail)?;
                 // The card first: it is the one that may refuse.

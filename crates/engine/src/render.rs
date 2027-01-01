@@ -193,11 +193,18 @@ struct Variant {
     relief: bool,
     fine: bool,
     rough_shine: bool,
+    dusty: bool,
+    worn: bool,
+    round: bool,
+    seams: bool,
+    decals: bool,
+    soft_inside: bool,
+    dome: bool,
 }
 
 impl Variant {
     /// The same for the shaders.
-    fn constants(self, capture: bool) -> [(&'static str, f64); 19] {
+    fn constants(self, capture: bool) -> [(&'static str, f64); 26] {
         let on = |b: bool| b as u32 as f64;
         [
             ("OCCLUSION", on(self.occlusion)),
@@ -219,6 +226,13 @@ impl Variant {
             ("RELIEF", on(self.relief)),
             ("FINE", on(self.fine)),
             ("ROUGH_SHINE", on(self.rough_shine)),
+            ("DUSTY", on(self.dusty)),
+            ("WORN", on(self.worn)),
+            ("ROUND", on(self.round)),
+            ("SEAMS", on(self.seams)),
+            ("DECALS", on(self.decals)),
+            ("SOFT_INSIDE", on(self.soft_inside)),
+            ("DOME", on(self.dome || capture)),
         ]
     }
     /// Land is never drawn with rays, because they don't know it.
@@ -599,6 +613,9 @@ struct FrameData {
     elements: [[f32; 4]; MAX_ELEMENTS * 3],
     finer: [f32; 4],
     finest: [f32; 4],
+    worn: [f32; 4],
+    marks: [f32; 4],
+    dome: [f32; 4],
 }
 
 #[repr(C)]
@@ -984,6 +1001,12 @@ pub struct Renderer {
     uncapped: wgpu::PresentMode,
 
     look: Environment,
+    /// The look as it was asked for. `look` differs where a picture of the sky takes over.
+    asked: Environment,
+    /// The open project, where pictures of skies lie.
+    pub folder: std::path::PathBuf,
+    dome_view: wgpu::TextureView,
+    dome_means: Option<[Vec3; 3]>,
     needs: Needs,
     /// The box around everything that can be seen.
     bounds: (Vec3, Vec3),
@@ -1298,7 +1321,7 @@ pub fn buffer_entry(binding: u32, vis: wgpu::ShaderStages, ty: wgpu::BufferBindi
 
 /// The look for somebody who wants no real materials: one plain, matt colour for each, with its large shapes as in a drawing.
 fn plain_materials(e: &Environment) -> Option<Environment> {
-    (!e.real_materials).then(|| Environment { texture_detail: 0.0, pattern: e.pattern.max(0.6), reflections: 0.0, weathering: 0.0, rough_shine: false, micro_shadows: 0.0, ..e.clone() })
+    (!e.real_materials).then(|| Environment { texture_detail: 0.0, pattern: e.pattern.max(0.6), reflections: 0.0, weathering: 0.0, rough_shine: false, micro_shadows: 0.0, imperfections: 0.0, edge_wear: 0.0, micro_bevels: 0.0, panel_seams: 0.0, decals: 0.0, subsurface: 0.0, ..e.clone() })
 }
 
 /// Has nothing changed about the lamps that cast shadows?
@@ -1430,6 +1453,8 @@ impl Card {
         // All corners are in one buffer. The usual limit is too small for many detailed characters.
         limits.max_buffer_size = adapter.limits().max_buffer_size;
         limits.max_storage_buffer_binding_size = adapter.limits().max_storage_buffer_binding_size;
+        // Materials, light, screen and the picture of the sky together are one more than the usual 16. Every desktop card takes over a hundred.
+        limits.max_sampled_textures_per_shader_stage = adapter.limits().max_sampled_textures_per_shader_stage.clamp(16, 32);
         if can_trace {
             limits = limits.using_acceleration_structure_values(adapter.limits());
             limits.max_binding_array_elements_per_shader_stage = crate::rays::PICTURES;
@@ -1634,6 +1659,7 @@ impl Renderer {
                 tex_entry(8, wgpu::TextureViewDimension::D3),
                 tex_entry(9, wgpu::TextureViewDimension::D3),
                 tex_entry(10, wgpu::TextureViewDimension::Cube),
+                tex_entry(11, wgpu::TextureViewDimension::D2),
                 // Grass is lit by its corners.
             ].map(|e| wgpu::BindGroupLayoutEntry { visibility: S::VERTEX_FRAGMENT, ..e }),
         });
@@ -1653,7 +1679,8 @@ impl Renderer {
         let no_skin = painter.skin(&device, &queue, &skin_layout, &surface_sampler, &Surface::default(), 1);
         let surround = Surround::new(&device, &options, &linear);
         let (shadow_view, shadow_layers) = Self::shadow_maps(&device, options.shadow_size(), 1);
-        let material_group = Self::material_group(&device, &material_layout, &material_views, &surface_sampler, &shadow_view, &compare, &linear, &surround);
+        let dome_view = Self::dome_picture(&device, &queue, None);
+        let material_group = Self::material_group(&device, &material_layout, &material_views, &surface_sampler, &shadow_view, &compare, &linear, &surround, &dome_view);
         let float = wgpu::TextureViewDimension::D2;
         let screen_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("screen"),
@@ -1848,7 +1875,7 @@ impl Renderer {
             drawn: None, meadow: None, drawn_shader, ground: None, ground_seen: vec![], lit_around: None, own_bounds: None,
             scene_shader, scene_layout, scenes: vec![], capture, particle_pipelines, shadow_pipelines, pre_pipelines, effects,
             bright_pipeline, down_pipeline, up_pipeline, focus_pipeline, paint_pipeline, final_pipeline, edges_pipeline, motion_pipeline, stray_pipelines, more_pipeline, uncapped, finished: false, drawn_at: Instant::now(),
-            look: Environment::default(), needs, bounds: (Vec3::NEG_ONE, Vec3::ONE), room: (Vec3::NEG_ONE, Vec3::ONE), spawn: Vec3::ZERO,
+            look: Environment::default(), asked: Environment::default(), folder: Default::default(), dome_view, dome_means: None, needs, bounds: (Vec3::NEG_ONE, Vec3::ONE), room: (Vec3::NEG_ONE, Vec3::ONE), spawn: Vec3::ZERO,
             lights: vec![], bounced_from: vec![], stray_light: false, vfx: None, effect_lights: 0, all_lights: vec![], lights_from: Vec3::ZERO, shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
             gpu_times: GpuTimes::default(), frame: 0, ui: None, triangles: 0, draw_calls: 0, shadow_redraws: 0, pictures_wanted: false,
         }
@@ -2022,13 +2049,27 @@ impl Renderer {
         compare: &wgpu::Sampler,
         linear: &wgpu::Sampler,
         surround: &Surround,
+        dome: &wgpu::TextureView,
     ) -> wgpu::BindGroup {
         use wgpu::BindingResource::{Sampler, TextureView};
         let [r, g, b, ok] = &surround.light;
         bind(device, layout, vec![
             TextureView(&materials.0), TextureView(&materials.1), Sampler(surface), TextureView(shadows), Sampler(compare), Sampler(linear),
-            TextureView(r), TextureView(g), TextureView(b), TextureView(ok), TextureView(&surround.cube),
+            TextureView(r), TextureView(g), TextureView(b), TextureView(ok), TextureView(&surround.cube), TextureView(dome),
         ])
+    }
+
+    /// A picture of the sky, or a single dark point without one.
+    fn dome_picture(device: &wgpu::Device, queue: &wgpu::Queue, dome: Option<&crate::dome::Dome>) -> wgpu::TextureView {
+        let (size, points) = dome.map_or(([1, 1], &[0u32][..]), |d| (d.size, &d.points[..]));
+        let size = wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 };
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("sky picture"), size, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgb9e5Ufloat,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[],
+        });
+        let layout = wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.width * 4), rows_per_image: None };
+        queue.write_texture(texture.as_image_copy(), bytemuck::cast_slice(points), layout, size);
+        texture.create_view(&Default::default())
     }
 
     /// Make room for `count` shadow maps, and connect everything that surfaces are lit with.
@@ -2040,7 +2081,7 @@ impl Renderer {
             s.dirty = true;
         }
         self.material_group = Self::material_group(
-            &self.device, &self.material_layout, &self.material_views, &self.surface_sampler, &all, &self.compare, &self.linear, &self.surround,
+            &self.device, &self.material_layout, &self.material_views, &self.surface_sampler, &all, &self.compare, &self.linear, &self.surround, &self.dome_view,
         );
     }
 
@@ -2523,7 +2564,7 @@ impl Renderer {
                             CYLINDER => 2,
                             _ => 0,
                         },
-                        d.element.min(MAX_ELEMENTS - 1) as u32,
+                        d.element.min(MAX_ELEMENTS - 1) as u32 | (d.pose.is_some() as u32) << 8,
                         d.tint.map_or(0, |Rgb([r, g, b])| 1 << 31 | (r as u32) << 16 | (g as u32) << 8 | b as u32),
                     ],
                 },
@@ -2600,7 +2641,7 @@ impl Renderer {
         if walls_moved {
             let cut = |s: Option<usize>| s.and_then(|s| self.skins.get(s)).is_some_and(|s| s.cutout);
             let own = |m: usize| self.meshes[m].iter().any(|p| cut(p.skin));
-            let still = self.placed.iter().zip(&self.loose).filter(|(p, loose)| !**loose && !cut(p.skin) && self.solid.get(p.mesh).is_some_and(|s| !s.is_empty()) && !own(p.mesh));
+            let still = self.placed.iter().zip(&self.loose).filter(|(p, loose)| !**loose && !cut(p.skin) && p.gpu.scale_glow[..3].iter().any(|s| s.abs() > 0.3) && self.solid.get(p.mesh).is_some_and(|s| !s.is_empty()) && !own(p.mesh));
             self.hidden.set(still.map(|(p, _)| (&p.gpu, &self.solid[p.mesh][..], self.reach[p.mesh])));
         }
         if let Some(rays) = &mut self.rays
@@ -3038,10 +3079,20 @@ impl Renderer {
     }
 
     pub fn set_environment(&mut self, e: &Environment, room: (Vec3, Vec3), spawn: Vec3) {
-        if self.look == *e && self.room == room && self.spawn == spawn {
+        if self.asked == *e && self.room == room && self.spawn == spawn {
             return;
         }
-        (self.look, self.room, self.spawn) = (e.clone(), room, spawn);
+        if self.asked.hdri != e.hdri {
+            let dome = (!e.hdri.is_empty()).then(|| crate::dome::load(&self.folder, &e.hdri)).and_then(|d| d.inspect_err(|e| eprintln!("{e}")).ok());
+            self.dome_view = Self::dome_picture(&self.device, &self.queue, dome.as_ref());
+            self.dome_means = dome.map(|d| d.means);
+            self.connect(0);
+        }
+        (self.asked, self.look, self.room, self.spawn) = (e.clone(), e.clone(), room, spawn);
+        if self.dome_means.is_some() {
+            // The picture has clouds, stars and colours of its own.
+            self.look = Environment { sky_strength: e.hdri_strength, clouds: 0.0, cloud_towers: 0.0, stars: 0.0, fire: 0.0, ..e.clone() };
+        }
         self.settle_look();
         self.place_shadows();
         self.cover();
@@ -3076,7 +3127,17 @@ impl Renderer {
         d.air = [e.cloud_strokes, e.grass_fine, 0.0, 0.0];
         d.weather = [e.wetness, e.rain, if e.snow > 0.0 { e.snow } else if e.petals > 0.0 { -e.petals } else if e.embers > 0.0 { -10.0 - e.embers } else { 0.0 }, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
         d.finer = [e.contact_shadows, e.relief, e.micro_detail, e.near_bounce];
-        d.finest = [e.cloud_shadows, e.micro_shadows, e.mist_patches, 0.0];
+        d.finest = [e.cloud_shadows, e.micro_shadows, e.mist_patches, e.normal_strength];
+        d.worn = [e.imperfections, e.edge_wear, e.panel_seams, e.panel_size];
+        d.marks = [e.decals, e.decal_signs, e.micro_bevels, e.subsurface];
+        let dome = self.dome_means.filter(|_| e.sky_strength > 0.0);
+        d.dome = [e.hdri_turn.to_radians(), if dome.is_some() { e.sky_strength } else { 0.0 }, 0.0, 0.0];
+        if let Some(means) = dome {
+            // Haze and wide land take on the colours of the picture.
+            for (to, mean) in [&mut d.sky_top, &mut d.sky_horizon, &mut d.sky_ground].into_iter().zip(means) {
+                to[..3].copy_from_slice(&(mean * e.sky_strength).to_array());
+            }
+        }
         let weathering = e.weathering;
         let closed = self.closed();
         // Stains and moss cost a few percent, so low quality goes without them.
@@ -3107,6 +3168,13 @@ impl Renderer {
             relief: e.relief > 0.0 && e.texture_detail > 0.0,
             fine: e.micro_detail > 0.0 && e.texture_detail > 0.0,
             rough_shine: e.rough_shine,
+            dusty: e.imperfections > 0.0,
+            worn: e.edge_wear > 0.0,
+            round: e.micro_bevels > 0.0,
+            seams: e.panel_seams > 0.0,
+            decals: e.decals > 0.0,
+            soft_inside: e.subsurface > 0.0,
+            dome: dome.is_some(),
             // Several frames together make soft shadows out of a single ray.
             rays: if !trace { 0 } else if upscale != Upscale::Off { 1 } else if q >= Quality::High { 6 } else { 3 },
         };
@@ -3122,7 +3190,7 @@ impl Renderer {
             edges,
             motion,
             stray: e.lens_flare > 0.0 || e.lens_streaks > 0.0,
-            pre: variant.contact || variant.near_light || motion || variant.occlusion || variant.shafts || variant.mirror > 0 || e.outline > 0.0 || e.blur > 0.0 || upscale != Upscale::Off,
+            pre: variant.contact || variant.worn || variant.round || variant.near_light || motion || variant.occlusion || variant.shafts || variant.mirror > 0 || e.outline > 0.0 || e.blur > 0.0 || upscale != Upscale::Off,
             focus: e.blur > 0.0,
             paint: e.paint > 0.0,
             upscale,

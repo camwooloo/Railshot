@@ -41,7 +41,10 @@ struct Frame {
     detail: array<vec4<f32>, 16>,    // x: 1 / average brightness
     elements: array<vec4<f32>, 48>,  // deep, mid and hot colour of each element
     finer: vec4<f32>,        // strength of contact shadows, of relief, of fine detail up close, and of light from things nearby on the picture
-    finest: vec4<f32>,       // strength of cloud shadows, of shadows inside materials, and how patchy mist is
+    finest: vec4<f32>,       // strength of cloud shadows, of shadows inside materials, how patchy mist is, and how strong the bumps of materials are
+    worn: vec4<f32>,         // how much dust and scratches there are, worn edges, seams between panels, and the width of a panel in metres
+    marks: vec4<f32>,        // how many stains and markings there are, how many of them are painted, how round edges look, and light inside soft materials
+    dome: vec4<f32>,         // x: turn of the picture of the sky, y: its strength, or 0 without one
 };
 struct Instance {
     pos: vec4<f32>,          // w: texture offset
@@ -203,9 +206,28 @@ fn cloud_towers(dir: vec3<f32>, much: f32) -> vec4<f32> {
     return c;
 }
 
+/// Whether the sky is a picture of a real one.
+override DOME: bool = false;
+@group(1) @binding(11) var dome_tex: texture_2d<f32>;
+fn dome_at(dir: vec3<f32>) -> vec3<f32> {
+    let size = vec2<i32>(textureDimensions(dome_tex));
+    let turn = atan2(dir.x, -dir.z) + frame.dome.x;
+    let at = vec2(fract(turn / 6.2831853 + 0.5), acos(clamp(dir.y, -1.0, 1.0)) / 3.1415927) * vec2<f32>(size) - 0.5;
+    let base = vec2<i32>(floor(at));
+    let f = at - floor(at);
+    // It goes on at its other side, which a sampler would not know.
+    let x = vec2((base.x + size.x) % size.x, (base.x + 1) % size.x);
+    let y = clamp(vec2(base.y, base.y + 1), vec2(0), vec2(size.y - 1));
+    let above = mix(textureLoad(dome_tex, vec2(x.x, y.x), 0).rgb, textureLoad(dome_tex, vec2(x.y, y.x), 0).rgb, f.x);
+    let below = mix(textureLoad(dome_tex, vec2(x.x, y.y), 0).rgb, textureLoad(dome_tex, vec2(x.y, y.y), 0).rgb, f.x);
+    return mix(above, below, f.y) * frame.dome.y;
+}
+
 /// The colour of the sky. The sun's disc is left out of captures, because the sun is a light there already.
 fn sky(dir: vec3<f32>, disc: bool) -> vec3<f32> {
     if (frame.sky_top.w < 0.5) { return frame.mist.rgb * min(frame.mist.w * 30.0, 1.0); }
+    // A sun as bright as the real one would only leave spots of stray light around things.
+    if (DOME && frame.dome.y > 0.0) { return min(dome_at(dir), vec3(select(40.0, 1000.0, disc))); }
     let up = dir.y;
     var c = clear_sky(dir);
     let s = max(dot(dir, frame.sun_dir.xyz), 0.0) * frame.sun_dir.w;

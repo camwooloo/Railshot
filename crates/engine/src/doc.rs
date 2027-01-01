@@ -799,6 +799,12 @@ impl Doc {
             .collect()
     }
 
+    /// Pebbles, chips and broken edges, where the look asks for them.
+    pub fn strew<'a>(&self, strewn: &'a mut crate::strew::Strewn, scene: &Scene) -> &'a [DrawItem] {
+        strewn.update(scene, |s| self.library.find_surface(s));
+        &strewn.items
+    }
+
     pub fn lights(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<LightItem> {
         let own = objects.iter().filter(|o| o.visible && !o.asleep).filter_map(|o| {
                 let l = o.light.as_ref()?;

@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 /// The folders of a project that games can use. A feature with a folder of its own has to add it here.
-pub const FOLDERS: &[&str] = &["scenes", "scripts", "models", "materials", "sounds", "characters", "styles", "effects", "menus", "pictures", "fonts"];
+pub const FOLDERS: &[&str] = &["scenes", "scripts", "models", "materials", "sounds", "characters", "styles", "effects", "menus", "pictures", "fonts", "skies"];
 /// Files beside them that always go along.
 const FILES: &[&str] = &[SETTINGS, "style.json", "discord.json", "controls.json", crate::detail::FILE, ICON];
 const SETTINGS: &str = "game.json";

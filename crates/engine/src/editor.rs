@@ -49,6 +49,8 @@ pub enum Action {
     Reflex(Reflex),
     /// Ask for a model file, or for a folder with a model or pictures.
     Choose { folder: bool },
+    /// Ask for a picture of a sky and light the scene with it.
+    Sky,
     /// Files or folders dropped on the window.
     BringIn(Vec<PathBuf>),
     /// Play this sound once, this loud.

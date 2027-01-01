@@ -52,7 +52,7 @@ impl Editor {
         let list = Rect::from_min_max(pos2(right.left() + 12.0, top), right.max - Vec2::splat(10.0));
         let old = doc.scene.environment.clone();
         let mut e = old.clone();
-        w::column(ui, "look settings", list, |ui| self.look_settings(ui, &mut e));
+        w::column(ui, "look settings", list, |ui| self.look_settings(ui, &mut e, &doc.root, actions));
         if e != old && self.looks.held.is_none() {
             doc.edit_environment(e);
         }
@@ -175,7 +175,7 @@ impl Editor {
         }
     }
 
-    fn look_settings(&mut self, ui: &mut Ui, e: &mut Environment) {
+    fn look_settings(&mut self, ui: &mut Ui, e: &mut Environment, root: &std::path::Path, actions: &mut Vec<Action>) {
         let c = self.colours;
         let words = self.looks.find.trim().to_lowercase();
         let usual = self.looks.first.as_ref().map(|f| f.1.clone()).unwrap_or_default();
@@ -201,6 +201,7 @@ impl Editor {
                         Knob::Number(v, range) => w::slider(ui, &c, &name, s.about, v, range, "", usual),
                         Knob::Colour(v) => w::color(ui, &c, &name, s.about, v),
                         Knob::Switch(v) => w::switch(ui, &c, &name, s.about, v),
+                        Knob::Sky(v) => super::graphics::skies(ui, &c, &name, v, root, actions),
                         Knob::Curve(v) => w::choice(ui, &c, "Tone: how bright light turns into colours", v, &Tone::ALL.map(|t| (t, t.label()))),
                     };
                 }
