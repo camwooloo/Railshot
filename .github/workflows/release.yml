@@ -4,7 +4,7 @@
 name: Release
 on:
   push:
-    branches: [main]
+    branches: [main, claude/start-window-try]
   pull_request:
     paths: ["installer/**", "crates/start/**", "crates/front/**", ".github/workflows/release.yml"]
   workflow_dispatch:
@@ -86,6 +86,22 @@ jobs:
       - run: npm install -g @anthropic-ai/claude-code
       - shell: pwsh
         run: installer\test.ps1 -Old now -New next
+      - shell: pwsh
+        if: always()
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($f in Get-ChildItem pictures\*.png) {
+            $b = [System.Drawing.Image]::FromFile($f.FullName)
+            $j = "$env:TEMP\$($f.BaseName).jpg"
+            $c = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq "image/jpeg"
+            $q = New-Object System.Drawing.Imaging.EncoderParameters 1
+            $q.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 70L
+            $b.Save($j, $c, $q)
+            Write-Host "@@PIC $($f.BaseName)"
+            $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes($j))
+            for ($i = 0; $i -lt $t.Length; $i += 3000) { Write-Host "@@$($t.Substring($i, [Math]::Min(3000, $t.Length - $i)))" }
+            Write-Host "--"
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: pictures, path: pictures }
@@ -106,6 +122,22 @@ jobs:
           gh release download --pattern "Railshot-Setup-*.exe" --dir public
           if (Test-Path "public\Railshot-Setup-${{ needs.version.outputs.version }}.exe") { Write-Host "This version is public already"; exit 0 }
           installer\test.ps1 -Old public -New now -Short
+      - shell: pwsh
+        if: always()
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($f in Get-ChildItem pictures\*.png) {
+            $b = [System.Drawing.Image]::FromFile($f.FullName)
+            $j = "$env:TEMP\$($f.BaseName).jpg"
+            $c = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq "image/jpeg"
+            $q = New-Object System.Drawing.Imaging.EncoderParameters 1
+            $q.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 70L
+            $b.Save($j, $c, $q)
+            Write-Host "@@PIC $($f.BaseName)"
+            $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes($j))
+            for ($i = 0; $i -lt $t.Length; $i += 3000) { Write-Host "@@$($t.Substring($i, [Math]::Min(3000, $t.Length - $i)))" }
+            Write-Host "--"
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: pictures-upgrade, path: pictures, if-no-files-found: ignore }
