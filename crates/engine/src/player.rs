@@ -203,6 +203,11 @@ impl Player {
         self.pitch = pitch.clamp(-1.55, 1.55);
     }
 
+    /// Turn the body, the short way round.
+    pub fn face(&mut self, yaw: f32) {
+        self.facing += short_way(self.facing, yaw);
+    }
+
     pub fn place(&mut self, feet: Vec3) {
         self.pos = feet + Vec3::Y * (self.settings.height * 0.5 + 0.02);
         self.old_pos = self.pos;

@@ -115,9 +115,16 @@ impl Play {
         }
         let g = &mut *self.game.borrow_mut();
         g.world.input.pressed.clear();
+        let player = g.player.exists().then(|| (g.player.feet(), g.player.radius()));
+        g.world.walk(player);
         g.player.step(&mut g.world, input);
         g.world.physics_step();
         let stand = stand(g, 1.0);
+        // So that scripts on the player's own body know where it is.
+        if let Some(i) = g.world.scene.player.body.and_then(|id| g.world.at(id)) {
+            let t = &mut g.world.things[i];
+            (t.old, t.new) = (t.new, stand);
+        }
         g.world.animate((g.player.velocity, g.player.grounded()), stand);
     }
 

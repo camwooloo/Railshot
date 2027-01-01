@@ -18,6 +18,7 @@ mod levels;
 mod look;
 mod meadow;
 mod mesh;
+mod nav;
 mod pc;
 mod perf;
 mod play;
