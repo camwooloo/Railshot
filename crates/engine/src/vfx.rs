@@ -736,6 +736,8 @@ impl Effect {
             for i in 0..n {
                 for t in parts {
                     let p = l.way(i, 7, turn, l.life * t, l.start, if l.floor == Floor::Ignore { f32::NEG_INFINITY } else { -1.0e3 });
+                    // Flames stand on their place, so their middle is higher.
+                    let p = if l.facing == Facing::Upright { p + Vec3::Y * own * 0.5 } else { p };
                     (low, high) = (low.min(p - flat), high.max(p + flat));
                 }
             }

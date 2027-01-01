@@ -641,13 +641,12 @@ impl Editor {
                 p.rect_filled(Rect::from_center_size(pos2(b.right() - 2.5, b.center().y), vec2(3.0, 9.0)), round(1.5), c.panel);
 
                 let (count, long) = (e.layers.len(), e.seconds);
-                for i in 0..count {
+                for (i, l) in e.layers.iter_mut().enumerate() {
                     let q = line(i + 1);
                     if !ui.is_rect_visible(q) {
                         continue;
                     }
-                    let on = self.effects.layer.as_deref() == Some(e.layers[i].name.as_str());
-                    let l = &mut e.layers[i];
+                    let on = self.effects.layer.as_deref() == Some(l.name.as_str());
                     let name = Rect::from_min_max(q.min, pos2(track.left() - 6.0, q.bottom()));
                     let a = ui.interact(name, ui.scope_id().with(("layer", i)), Sense::click_and_drag());
                     a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Layer {}", l.name)));

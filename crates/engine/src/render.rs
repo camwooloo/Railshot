@@ -3763,7 +3763,9 @@ mod tests {
         assert!(only_plain_lamps_changed(&old, &bobbed) && !lit_differently(&old, &bobbed));
         assert!(lit_differently(&old, &[fire.clone(), up(&lamp, 1.0)]));
         assert!(!only_plain_lamps_changed(&old, &[up(&fire, 0.1), lamp.clone()]));
-        assert!(!only_plain_lamps_changed(&old, &old[..1]) && lit_differently(&old, &old[..1]));
+        // One without shadows may come and go, one with shadows may not.
+        assert!(only_plain_lamps_changed(&old, &old[..1]) && lit_differently(&old, &old[..1]));
+        assert!(!only_plain_lamps_changed(&old, &old[1..]) && !only_plain_lamps_changed(&old[1..], &[lamp.clone(), fire.clone()]));
         // One that doesn't count may fly around and go out.
         let flash = LightItem { bounce: false, ..lamp.clone() };
         let dark = LightItem { color: Vec3::ZERO, ..flash.clone() };
