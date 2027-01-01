@@ -209,6 +209,14 @@ impl Player {
         self.velocity = Vec3::ZERO;
         self.jump_camera();
     }
+    /// Carry on from a saved game, exactly where it was and as fast.
+    pub fn go_on(&mut self, feet: Vec3, velocity: Vec3) {
+        self.place(feet - Vec3::Y * 0.02);
+        if velocity.is_finite() {
+            self.velocity = velocity;
+        }
+        (self.facing, self.old_facing) = (self.yaw, self.yaw);
+    }
     /// The camera is there at once, without a flight from the old place.
     fn jump_camera(&mut self) {
         self.feel.follow = self.pos;

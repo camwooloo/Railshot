@@ -4,6 +4,7 @@ mod app;
 mod assets;
 mod audio;
 mod character;
+mod controls;
 mod discord;
 mod dlss;
 mod doc;
@@ -18,6 +19,7 @@ mod levels;
 mod look;
 mod meadow;
 mod mesh;
+mod pad;
 mod pc;
 mod perf;
 mod play;
@@ -29,6 +31,7 @@ mod remote;
 mod render;
 mod rig;
 mod runs;
+mod save;
 mod scene;
 mod script;
 mod ship;
@@ -104,6 +107,8 @@ pub struct Args {
     /// Take the pictures of all building blocks for the editor, for those who add blocks.
     pub block_pictures: bool,
     pub bench: Option<f32>,
+    /// Where saved games and the player's settings go. Left out, it is a folder for trying things out.
+    pub place: Option<save::Place>,
     pub render: render::Options,
     /// A game for players, without anything of the editor: an exported one, or a try of how it will be.
     pub player: Option<ship::Shipped>,
@@ -133,6 +138,7 @@ impl Args {
             export: None,
             block_pictures: false,
             bench: None,
+            place: None,
             render: render::Options::default(),
             player: None,
         }
@@ -238,6 +244,7 @@ impl Args {
     /// Of an exported game. Players get no options of the engine, only a few for a PC that has trouble with the usual ones.
     fn exported(s: ship::Shipped) -> Self {
         let mut a = Self::new();
+        a.place = Some(save::Place::own(&s.project.id));
         a.player(s);
         let list: Vec<String> = std::env::args().skip(1).collect();
         for (i, arg) in list.iter().enumerate() {

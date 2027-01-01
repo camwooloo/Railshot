@@ -602,6 +602,10 @@ impl Editor {
             _ => None,
         };
         let place = Rect::from_min_max(pos2(r.left() + 10.0, top), r.max - vec2(10.0, 8.0));
+        // While it folds, there is no room for cards for a moment.
+        if place.height() < 24.0 {
+            return;
+        }
         let (wide, step) = (102.0, 110.0);
         ui.scope_builder(egui::UiBuilder::new().max_rect(place), |ui| {
             // The wheel goes sideways here.

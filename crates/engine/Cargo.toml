@@ -40,6 +40,7 @@ base64.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 rfd = { version = "0.18.0", default-features = false }
+gilrs = "0.11.2"
 tray-icon = { version = "0.29", default-features = false }
 
 # Only to look at the program and to test it while working on it. Railshot itself runs on Windows.
