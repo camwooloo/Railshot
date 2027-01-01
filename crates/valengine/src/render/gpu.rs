@@ -5,6 +5,8 @@ use wgpu::*;
 
 /// The image of the world, in linear light.
 pub const WORLD: TextureFormat = TextureFormat::Rg11b10Ufloat;
+/// What is drawn in the colors of the screen, before it goes back to the image of the world.
+pub const SCREEN: TextureFormat = TextureFormat::Rgba16Float;
 /// Its depth, 1 near and 0 far, and the mask of the weapon and the hands.
 pub const DEPTH: TextureFormat = TextureFormat::Depth32FloatStencil8;
 /// Without these, nothing can be drawn.

@@ -6,7 +6,7 @@ use crate::math::*;
 use crate::render::air_light;
 use crate::render::dxbc::{self, Between, Binding, Bindings, Kind, Program, Shape, Source};
 use crate::render::gpu::{self, Reads, see};
-use crate::render::renderer::{Camera, Renderer};
+use crate::render::renderer::{Camera, Renderer, Target};
 use crate::skeleton::{
     IDENTITY, MAX_BONES, Matrix, is_mirrored, rigid_inverse, times, transform_point,
 };
@@ -439,7 +439,7 @@ struct Key {
     corners: Corners,
     blend: i32,
     object: bool,
-    /// 0: one side, 1: both, 2: the other one.
+    /// 0: one side, 1: both, 2: the other one; 3 more on `Target::Screen`.
     side: usize,
     vs: usize,
     ps: usize,
@@ -641,7 +641,7 @@ pub struct Paint {
     places: [usize; 2],
     mixes: Vec<(u32, usize)>,
     form: Form,
-    looks: [OnceLock<RenderPipeline>; 3],
+    looks: [OnceLock<RenderPipeline>; 6],
 }
 
 /// A future that is ready at once, as all of them are outside of the web.
@@ -1058,6 +1058,12 @@ impl Paint {
             .write_buffer(&self.numbers, self.at[which], bytemuck::cast_slice(n));
     }
 
+    /// It is also going to be drawn on `Target::Screen`.
+    pub fn for_screen(&self, kit: &Kit) {
+        let both = self.two_sided || self.form.corners.strip();
+        self.look(kit, if both { 4 } else { 3 });
+    }
+
     fn look(&self, kit: &Kit, side: usize) -> &RenderPipeline {
         self.looks[side].get_or_init(|| {
             let key = Key {
@@ -1188,7 +1194,7 @@ impl Paint {
                         PrimitiveTopology::TriangleList
                     },
                     front_face: FrontFace::Ccw,
-                    cull_mode: [Some(Face::Back), None, Some(Face::Front)][side],
+                    cull_mode: [Some(Face::Back), None, Some(Face::Front)][side % 3],
                     ..Default::default()
                 },
                 depth_stencil: depth,
@@ -1198,7 +1204,7 @@ impl Paint {
                     entry_point: None,
                     compilation_options: Default::default(),
                     targets: &[Some(ColorTargetState {
-                        format: gpu::WORLD,
+                        format: if side < 3 { gpu::WORLD } else { gpu::SCREEN },
                         blend,
                         write_mask: ColorWrites::ALL,
                     })],
@@ -1507,7 +1513,8 @@ impl Paints {
                     });
             self.around = Some(made.clone());
         }
-        let look = p.look(kit, side);
+        let on_screen = if v.target() == Target::Screen { 3 } else { 0 };
+        let look = p.look(kit, side + on_screen);
         let pass = v.pass();
         pass.set_pipeline(look);
         pass.set_stencil_reference(self.mark);

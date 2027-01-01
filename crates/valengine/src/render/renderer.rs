@@ -1,6 +1,6 @@
 //! The image: the light of the world, its depth, the tone curve, the halo around bright things, and what ends in the window.
 use crate::math::*;
-use crate::render::gpu::{self, DEPTH, Look, Reads, Shared, WORLD, group, layout, see};
+use crate::render::gpu::{self, DEPTH, Look, Reads, SCREEN, Shared, WORLD, group, layout, see};
 use bytemuck::{Pod, Zeroable};
 use std::collections::HashMap;
 use wgpu::*;
@@ -322,11 +322,7 @@ impl Renderer {
         };
         let looks = Looks {
             block: gpu::pipeline(device, &block),
-            to_screen: whole(
-                "to screen",
-                "ps_to_screen",
-                &[(TextureFormat::Rgba16Float, None)],
-            ),
+            to_screen: whole("to screen", "ps_to_screen", &[(SCREEN, None)]),
             from_screen: whole(
                 "from screen",
                 "ps_from_screen",
@@ -506,6 +502,10 @@ impl Renderer {
 
     pub fn frame_numbers(&self) -> &Buffer {
         &self.numbers.buffer
+    }
+
+    pub fn target(&self) -> Target {
+        self.target
     }
 
     pub fn draw_on(&mut self, target: Target) {
@@ -958,7 +958,7 @@ impl Images {
             copy_reads: only(&depth_copy, TextureAspect::DepthOnly),
             mark_reads: only(&depth_copy, TextureAspect::StencilOnly),
             copy: image("copy of the world", WORLD),
-            screen: image("screen colors", TextureFormat::Rgba16Float),
+            screen: image("screen colors", SCREEN),
             world,
             no_halo,
             depth,
