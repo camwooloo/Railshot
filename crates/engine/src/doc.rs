@@ -7,13 +7,15 @@ use crate::mesh::DRAWN;
 use crate::render::{DrawItem, LightItem};
 use crate::rig::{Face, Figure};
 use crate::scene::{Environment, LightKind, Material, Object, PlayerSettings, Scene, Shape, check_object, default_room};
-use glam::{Quat, Vec3};
+use glam::{Quat, Vec2, Vec3};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 const UNDO_LEVELS: usize = 200;
+/// Bytes of earlier shapes of the land that are kept for undoing.
+const LAND_KEPT: usize = 700 << 20;
 pub const START_SCENE: &str = "first-room";
 
 pub struct Doc {
@@ -533,8 +535,23 @@ impl Doc {
         if self.undo.len() > UNDO_LEVELS {
             self.undo.remove(0);
         }
+        self.trim_land();
         self.redo.clear();
         self.revision += 1;
+    }
+
+    /// Land is large, so very many changes of all of it can't be kept.
+    fn trim_land(&mut self) {
+        let (mut sum, mut newer) = (0, self.scene.land.as_ref());
+        for i in (0..self.undo.len()).rev() {
+            let land = self.undo[i].land.as_ref();
+            sum += land.map_or(0, |l| l.weight(newer));
+            if sum > LAND_KEPT {
+                self.undo.drain(..=i);
+                return;
+            }
+            newer = land.or(newer);
+        }
     }
 
     /// Change the scene as one undo step. Nothing changes if any part of it fails.
@@ -581,6 +598,25 @@ impl Doc {
         }
         self.scene.sound = sound;
         self.revision += 1;
+    }
+    /// Change the land while a mouse button is still down.
+    pub fn edit_land(&mut self, change: impl FnOnce(&mut crate::land::Land)) {
+        if self.scene.land.is_none() {
+            return;
+        }
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        self.scene.land.as_mut().map(change);
+        self.revision += 1;
+    }
+    /// The brush was lifted: what stands on the land goes along, and all of it is one undo step.
+    pub fn land_done(&mut self) {
+        if let Some(old) = self.before.as_ref().and_then(|b| b.land.clone()) {
+            crate::land::follow(&mut self.scene, Some(&old));
+            self.revision += 1;
+        }
+        self.commit();
     }
     pub fn edit_rules(&mut self, player: PlayerSettings, scripts: Vec<String>) {
         if self.before.is_none() {
@@ -631,7 +667,7 @@ impl Doc {
         let models: HashMap<&str, usize> = self.library.models.iter().enumerate().map(|(i, m)| (m.0.as_str(), i)).collect();
         objects
             .iter()
-            .filter(|o| o.visible)
+            .filter(|o| o.visible && !o.asleep)
             .filter_map(|o| {
                 let mesh = match o.shape {
                     Shape::Model => DRAWN.len() + *models.get(o.model.as_deref()?)?,
@@ -665,7 +701,7 @@ impl Doc {
     }
 
     pub fn lights(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<LightItem> {
-        let own = objects.iter().filter(|o| o.visible).filter_map(|o| {
+        let own = objects.iter().filter(|o| o.visible && !o.asleep).filter_map(|o| {
                 let l = o.light.as_ref()?;
                 let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
                 let element = l.element.as_deref().and_then(|e| self.style.element(e));
@@ -682,7 +718,7 @@ impl Doc {
                 })
             });
         // Building blocks bring their own lamps. The glow of the object is their strength.
-        let built_in = objects.iter().filter(|o| o.visible && o.glow > 0.0 && o.shape == Shape::Model).flat_map(|o| {
+        let built_in = objects.iter().filter(|o| o.visible && !o.asleep && o.glow > 0.0 && o.shape == Shape::Model).flat_map(|o| {
             let model = o.model.as_deref().and_then(|m| self.library.find(m)).map(|i| &self.library.models[i].1);
             let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
             model.into_iter().flat_map(move |m| {
@@ -800,6 +836,15 @@ fn full_name(block: &str, variant: u64) -> String {
     if crate::kit::find(block).is_some() { crate::kit::model_name(block, variant.min(u32::MAX as u64) as u32) } else { block.into() }
 }
 
+/// A place to put something: on the land when no height is given.
+fn spot_of(v: &Value, what: &str, scene: &Scene) -> Result<Vec3, String> {
+    let mut at = place_of(v, what)?;
+    if let (Some(l), Some(2)) = (&scene.land, v.as_array().map(Vec::len)) {
+        at.y = l.height(Vec2::new(at.x, at.z));
+    }
+    Ok(at)
+}
+
 fn place_of(v: &Value, what: &str) -> Result<Vec3, String> {
     let n: Vec<f32> = v.as_array().into_iter().flatten().filter_map(|x| x.as_f64()).map(|x| x as f32).collect();
     match n[..] {
@@ -844,6 +889,16 @@ fn scatter(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, St
     if count > MAX_AT_ONCE {
         return Err(format!("the most at once is {MAX_AT_ONCE}"));
     }
+    // Without a height, each one stands on the land, where it is level enough and of the right kind.
+    let land = scene.land.clone().filter(|_| op["from"].as_array().is_some_and(|f| f.len() == 2));
+    let steepest = (op["steepest"].as_f64().unwrap_or(35.0) as f32).to_radians().cos();
+    let on = match (&land, &op["on"]) {
+        (Some(l), v) if !v.is_null() => {
+            let names = v.as_array().cloned().unwrap_or_else(|| vec![v.clone()]);
+            Some(names.iter().map(|n| l.layer_named(n).map_err(|e| e.replace("'layer'", "'on'"))).collect::<Result<Vec<_>, _>>()?)
+        }
+        _ => None,
+    };
     let apart = op["apart"].as_f64().unwrap_or(0.0) as f32;
     let sizes: Vec<f32> = op["scale"].as_array().into_iter().flatten().filter_map(|v| v.as_f64()).map(|v| v as f32).collect();
     let (small, large) = match sizes[..] {
@@ -867,11 +922,18 @@ fn scatter(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, St
         if ids.len() == count {
             break;
         }
-        let at = Vec3::new(a.x + (b.x - a.x) * chance(), a.y, a.z + (b.z - a.z) * chance());
+        let mut at = Vec3::new(a.x + (b.x - a.x) * chance(), a.y, a.z + (b.z - a.z) * chance());
         let (pick, kind, yaw, size) = (chance(), chance(), chance() * 360.0 - 180.0, small + (large - small) * chance());
         let inside = |(p, q): &(Vec3, Vec3)| at.x >= p.x.min(q.x) && at.x <= p.x.max(q.x) && at.z >= p.z.min(q.z) && at.z <= p.z.max(q.z);
         if clear.iter().any(inside) || used.iter().any(|u| u.distance_squared(at) < apart * apart) {
             continue;
+        }
+        if let Some(l) = &land {
+            let p = Vec2::new(at.x, at.z);
+            if !l.covers(p) || l.normal(p).y < steepest || on.as_ref().is_some_and(|on| !on.contains(&l.layer_at(p))) {
+                continue;
+            }
+            at.y = l.height(p);
         }
         used.push(at);
         let mut one = op.clone();
@@ -907,7 +969,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             Ok(json!({ "updated": id }))
         }
         "place" => {
-            let o = placed(op, &op["at"], op["yaw"].as_f64().unwrap_or(0.0) as f32, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
+            let o = placed(op, &json!(spot_of(&op["at"], "at", scene)?.to_array()), op["yaw"].as_f64().unwrap_or(0.0) as f32, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
             Ok(json!({ "added": scene.add(o) }))
         }
         "row" => {
@@ -926,7 +988,10 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             let room = way.length() / count as f32;
             let mut ids = vec![];
             for i in 0..count {
-                let at = from + way * ((i as f32 + 0.5) / count as f32);
+                let mut at = from + way * ((i as f32 + 0.5) / count as f32);
+                if let (Some(l), Some(2)) = (&scene.land, op["from"].as_array().map(Vec::len)) {
+                    at.y = l.height(Vec2::new(at.x, at.z));
+                }
                 let mut one = op.clone();
                 one["variant"] = json!(op["variant"].as_u64().unwrap_or(i as u64 % kinds_of(op) + 1));
                 let mut o = placed(&one, &json!(at.to_array()), yaw, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
@@ -938,6 +1003,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             Ok(json!({ "added": ids }))
         }
         "scatter" => scatter(scene, op, library),
+        "land" => crate::land::apply(scene, op),
         "delete" => {
             let id = id(op)?;
             let n = scene.objects.len();
@@ -959,13 +1025,17 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
                 scene.name = name.into();
             }
             if !op["spawn"].is_null() {
-                scene.spawn = serde_json::from_value(op["spawn"].clone()).map_err(|e| format!("spawn: {e}"))?;
+                scene.spawn = match op["spawn"].as_array().map(Vec::len) {
+                    Some(2) => (spot_of(&op["spawn"], "spawn", scene)? + Vec3::Y * 0.05).to_array(),
+                    _ => serde_json::from_value(op["spawn"].clone()).map_err(|e| format!("spawn: {e}"))?,
+                };
             }
             if let Some(yaw) = op["spawn_yaw"].as_f64() {
                 scene.spawn_yaw = yaw as f32;
             }
             if op["clear"] == true {
                 scene.objects.clear();
+                (scene.land, scene.load_distance) = (None, 0.0);
                 scene.scripts.clear();
                 scene.player = Default::default();
                 scene.sound = Default::default();
@@ -980,12 +1050,15 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
                 merge(&mut fields, op["sound"].as_object().ok_or("'sound' must be a set of fields")?);
                 scene.sound = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("sound field: {e}"))?;
             }
+            if let Some(d) = op["load_distance"].as_f64() {
+                scene.load_distance = d as f32;
+            }
             if !op["scripts"].is_null() {
                 scene.scripts = serde_json::from_value(op["scripts"].clone()).map_err(|e| format!("scripts: {e}"))?;
             }
             Ok(json!({ "scene": scene.name }))
         }
-        other => Err(format!("unknown op '{other}'. Use add, place, row, scatter, update, delete, environment or scene")),
+        other => Err(format!("unknown op '{other}'. Use add, place, row, scatter, land, update, delete, environment or scene")),
     }
 }
 

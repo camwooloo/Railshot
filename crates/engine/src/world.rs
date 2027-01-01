@@ -6,8 +6,9 @@ use crate::assets::Library;
 use crate::mesh::Mesh;
 use crate::rig::{Face, Figure, Going, Motion, Rig};
 use crate::scene::{Material, Object, Scene, Shape};
-use glam::{EulerRot, Quat, Vec3};
-use rapier3d::prelude::{ColliderBuilder, ColliderHandle, FeatureId, PhysicsWorld, Pose, QueryFilter, Ray, RigidBodyBuilder, RigidBodyHandle, SharedShape, Vector};
+use glam::{EulerRot, Quat, Vec2, Vec3};
+use rapier3d::parry::utils::Array2;
+use rapier3d::prelude::{HeightFieldFlags, ColliderBuilder, ColliderHandle, FeatureId, PhysicsWorld, Pose, QueryFilter, Ray, RigidBodyBuilder, RigidBodyHandle, SharedShape, Vector};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -16,6 +17,10 @@ use std::sync::Arc;
 pub const STEP: f32 = 1.0 / 120.0;
 /// Marks the player's collider, where objects have their id.
 pub const PLAYER: u128 = u128::MAX;
+/// The same for the land.
+pub const LAND: u128 = u128::MAX - 1;
+/// Objects that may be woken or put to sleep in one step, so that no step takes long.
+const WAKE_AT_ONCE: usize = 500;
 const MAX_OBJECTS: usize = 100_000;
 
 pub struct World {
@@ -48,6 +53,13 @@ pub struct World {
     /// Bright bits that fly for a moment.
     pub sparks: Vec<Spark>,
     luck: u32,
+    /// The land that the colliders below were made of, one for each tile.
+    shaped: Option<crate::land::Land>,
+    ground: Vec<Option<ColliderHandle>>,
+    /// Around which place things are awake, which object is looked at next, and what has to change.
+    focus: Vec3,
+    next_look: usize,
+    due: Vec<u32>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -147,11 +159,12 @@ pub struct Text {
 }
 
 pub struct Hit {
-    /// Nothing means the player.
+    /// Nothing means the player or the land.
     pub object: Option<u32>,
     pub position: Vec3,
     pub normal: Vec3,
     pub distance: f32,
+    pub land: bool,
 }
 
 /// What can be heard all the time in a scene, and how loud.
@@ -230,6 +243,18 @@ pub fn reach(o: &Object) -> SharedShape {
     }
 }
 
+/// Whether something is too far away to be needed. Large things are needed from further away, small ones only from nearby.
+/// What sleeps has to come a little nearer before it wakes, so that nothing flickers at the edge.
+fn far_off(o: &Object, at: Vec3, focus: Vec3, reach: f32, asleep: bool) -> bool {
+    if reach <= 0.0 {
+        return false;
+    }
+    let size = o.scale().max_element();
+    let light = o.light.as_ref().map_or(0.0, |l| l.range);
+    let reach = reach * if size < 1.5 && light == 0.0 { 0.5 } else { 1.0 } + size * 4.0 + light;
+    at.distance_squared(focus) > (reach * if asleep { 1.0 } else { 1.1 }).powi(2)
+}
+
 impl World {
     pub fn new(scene: &Scene, library: Rc<Library>) -> Self {
         let mut physics = PhysicsWorld::new();
@@ -257,7 +282,16 @@ impl World {
             discord: Default::default(),
             sparks: vec![],
             luck: 7,
+            shaped: None,
+            ground: vec![],
+            focus: Vec3::from(scene.spawn),
+            next_look: 0,
+            due: vec![],
         };
+        w.shape_land();
+        for o in &mut w.scene.objects {
+            o.asleep = far_off(o, o.pos(), w.focus, scene.load_distance, false);
+        }
         for i in 0..w.scene.objects.len() {
             let thing = w.make(i);
             w.things.push(thing);
@@ -272,7 +306,7 @@ impl World {
         let mut t = Thing { old: at, new: at, ..Default::default() };
         t.mover = self.library.rig(o).filter(|r| !r.clips.is_empty()).map(|r| Box::new(Mover { rig: r.clone(), motion: Motion::default(), pace: 0.0 }));
         // The object that shows the player follows them, and must not block them.
-        if !o.solid || self.scene.player.body == Some(o.id) {
+        if o.asleep || !o.solid || self.scene.player.body == Some(o.id) {
             return t;
         }
         // A game that keeps making things of new sizes shouldn't keep them all.
@@ -297,6 +331,88 @@ impl World {
     }
     pub fn object(&self, id: u32) -> Option<&Object> {
         self.at(id).map(|i| &self.scene.objects[i])
+    }
+
+    /// Bring the solid side of the land up to date. Only tiles that have changed are made again.
+    pub fn shape_land(&mut self) {
+        // Asked for in every step, so the usual answer has to be quick.
+        match (&self.scene.land, &self.shaped) {
+            (None, None) => return,
+            (Some(a), Some(b)) if a.same_ground(b) => return,
+            _ => {}
+        }
+        let new = self.scene.land.clone();
+        let same = matches!((&new, &self.shaped), (Some(a), Some(b)) if (a.cells, a.step) == (b.cells, b.step));
+        if !same {
+            for c in std::mem::take(&mut self.ground).into_iter().flatten() {
+                self.physics.remove_collider(c);
+            }
+        }
+        if let Some(l) = &new {
+            let n = l.across();
+            let mut due: Vec<usize> = match &self.shaped {
+                // A tile also holds the first points of the next ones.
+                Some(old) if same => l.changed(old).flat_map(|i| [Some(i), (i % n > 0).then(|| i - 1), i.checked_sub(n), (i % n > 0).then(|| i.checked_sub(n + 1)).flatten()]).flatten().collect(),
+                _ => (0..n * n).collect(),
+            };
+            due.sort_unstable();
+            due.dedup();
+            self.ground.resize(n * n, None);
+            let (wide, t) = (l.tile_size(), crate::land::TILE);
+            for i in due {
+                if let Some(c) = self.ground[i].take() {
+                    self.physics.remove_collider(c);
+                }
+                let (x, z) = (i % n, i / n);
+                let at = |r: usize, c: usize| l.point((x * t + c) as i64, (z * t + r) as i64);
+                let c = ColliderBuilder::heightfield_with_flags(Array2::from_fn(t + 1, t + 1, at), Vec3::new(wide, 1.0, wide), HeightFieldFlags::FIX_INTERNAL_EDGES);
+                let middle = l.corner() + Vec2::new(x as f32 + 0.5, z as f32 + 0.5) * wide;
+                let pose = Pose::from_parts(Vec3::new(middle.x, 0.0, middle.y), Quat::IDENTITY);
+                self.ground[i] = Some(self.physics.insert_collider(c.position(pose).friction(0.9).user_data(LAND), None));
+            }
+        }
+        self.shaped = new;
+        self.changed = true;
+    }
+
+    /// Wake what has come near this place, and put to sleep what is far from it now. Looks at a part of the objects each step.
+    pub fn keep_near(&mut self, focus: Vec3) {
+        let reach = self.scene.load_distance;
+        if reach <= 0.0 {
+            return;
+        }
+        let count = self.scene.objects.len();
+        // After a jump to somewhere else there is no time for that.
+        let jumped = focus.distance(self.focus) > reach * 0.2;
+        self.focus = focus;
+        let body = self.scene.player.body;
+        let some = if jumped { count } else { (count / 50).clamp(64, 4000).min(count) };
+        for _ in 0..some {
+            self.next_look = if self.next_look + 1 >= count { 0 } else { self.next_look + 1 };
+            let o = &self.scene.objects[self.next_look];
+            if body != Some(o.id) && o.asleep != far_off(o, self.things[self.next_look].new.0, focus, reach, o.asleep) {
+                self.due.push(o.id);
+            }
+        }
+        // All at once after every round, because the picture has to be put together again each time.
+        if self.due.is_empty() || !jumped && self.next_look >= some && self.due.len() < WAKE_AT_ONCE {
+            return;
+        }
+        let due = if jumped { std::mem::take(&mut self.due) } else { self.due.drain(..self.due.len().min(WAKE_AT_ONCE)).collect() };
+        for id in due {
+            let Some(i) = self.at(id) else { continue };
+            let o = &self.scene.objects[i];
+            let sleep = far_off(o, self.things[i].new.0, focus, reach, o.asleep);
+            if sleep != o.asleep {
+                self.scene.objects[i].asleep = sleep;
+                self.remake(id);
+            }
+        }
+    }
+
+    /// How many objects are here now, and how many there are.
+    pub fn awake(&self) -> (usize, usize) {
+        (self.scene.objects.iter().filter(|o| !o.asleep).count(), self.scene.objects.len())
     }
 
     /// Put a new object into the running game.
@@ -471,7 +587,7 @@ impl World {
     pub fn animate(&mut self, player: (Vec3, bool), stand: (Vec3, Quat)) {
         let body = self.scene.player.body;
         for (t, o) in self.things.iter_mut().zip(&self.scene.objects) {
-            let Some(m) = t.mover.as_deref_mut().filter(|_| o.visible) else { continue };
+            let Some(m) = t.mover.as_deref_mut().filter(|_| o.visible && !o.asleep) else { continue };
             let by = if body == Some(o.id) { player.0 } else { (t.new.0 - t.old.0) / STEP };
             let speed = Vec3::new(by.x, 0.0, by.z).length();
             m.pace += (speed - m.pace) * 0.12;
@@ -484,7 +600,7 @@ impl World {
 
     /// Where the bones of everything visible are. `t` goes from the last step (0) to this one (1).
     pub fn figures(&self, t: f32) -> HashMap<u32, (Figure, Face)> {
-        let all = self.things.iter().zip(&self.scene.objects).filter(|(_, o)| o.visible);
+        let all = self.things.iter().zip(&self.scene.objects).filter(|(_, o)| o.visible && !o.asleep);
         all.filter_map(|(a, o)| Some((o.id, a.mover.as_ref()?))).map(|(id, m)| (id, (m.rig.figure(&m.motion.pose(&m.rig, t)), Face { shown: m.motion.shown_face(&m.rig.moods), wanted: m.motion.face }))).collect()
     }
 
@@ -523,7 +639,13 @@ impl World {
         if snow && self.ray(from, Vec3::Y, 60.0, |d| d == PLAYER).is_none() {
             return "snow";
         }
-        let id = self.physics.colliders.get(c).and_then(|c| u32::try_from(c.user_data).ok());
+        let data = self.physics.colliders.get(c).map(|c| c.user_data);
+        if let (Some(LAND), Some(l)) = (data, &self.scene.land) {
+            let layer = &l.layers[l.layer_at(Vec2::new(from.x, from.z))];
+            // Earth and sand are made of the same material as walls, but sound like the ground.
+            return if layer.name == "snow" { "snow" } else if matches!(layer.name.as_str(), "earth" | "sand") { "grass" } else { surface(layer.material) };
+        }
+        let id = data.and_then(|d| u32::try_from(d).ok());
         let triangle = match hit.feature {
             // The backs of triangles are counted after all the fronts.
             FeatureId::Face(i) => Some(i),
@@ -552,14 +674,14 @@ impl World {
         let (c, hit) = self.physics.cast_ray_and_get_normal(&Ray::new(from, dir), far, true, filter)?;
         let data = self.physics.colliders.get(c)?.user_data;
         let far = hit.time_of_impact;
-        Some(Hit { object: u32::try_from(data).ok(), position: from + dir * far, normal: hit.normal, distance: far })
+        Some(Hit { object: u32::try_from(data).ok(), position: from + dir * far, normal: hit.normal, distance: far, land: data == LAND })
     }
 
     /// Everything that overlaps a shape: objects by id, and the player.
     pub fn overlaps(&self, shape: &SharedShape, at: (Vec3, Quat), skip: u32) -> Vec<u128> {
         let filter = QueryFilter::default();
         let hits = self.physics.intersect_shape(Pose::from_parts(at.0, at.1), &**shape, filter);
-        hits.map(|(_, c)| c.user_data).filter(|d| *d != skip as u128).collect()
+        hits.map(|(_, c)| c.user_data).filter(|d| *d != skip as u128 && *d != LAND).collect()
     }
 }
 
@@ -584,5 +706,56 @@ mod tests {
             let far = hit.unwrap().1.time_of_impact;
             assert!((50.0 - far - top).abs() < 1e-3, "{x}: {far}");
         }
+    }
+
+    fn hilly() -> Scene {
+        let mut s = Scene::default();
+        crate::land::apply(&mut s, &serde_json::json!({ "do": "make", "shape": "hills", "size": 256, "step": 1, "height": 30, "width": 80 })).unwrap();
+        s
+    }
+
+    #[test]
+    fn the_land_is_solid_just_where_it_is_drawn() {
+        let mut w = World::new(&hilly(), Rc::default());
+        w.physics.step();
+        let check = |w: &World| {
+            let l = w.scene.land.as_ref().unwrap();
+            for i in 0..300 {
+                let at = Vec2::new((i * 37 % 250) as f32 - 124.63, (i * 91 % 251) as f32 - 124.21);
+                let hit = w.ray(Vec3::new(at.x, 100.0, at.y), Vec3::NEG_Y, 200.0, |_| false).unwrap();
+                assert!(hit.land && hit.object.is_none() && (hit.position.y - l.height(at)).abs() < 0.01, "{at}: {} and {}", hit.position.y, l.height(at));
+            }
+        };
+        check(&w);
+        // Also on the seams, after only some tiles were made again.
+        let before = w.ground.clone();
+        w.scene.land.as_mut().unwrap().touch(Vec2::new(1.0, 3.0), &crate::land::Brush { amount: 9.0, ..Default::default() });
+        w.shape_land();
+        w.physics.step();
+        check(&w);
+        assert!(w.ground.iter().zip(&before).any(|(a, b)| a == b) && w.physics.colliders.len() == 16);
+    }
+
+    #[test]
+    fn far_things_sleep_until_somebody_comes() {
+        let mut s = hilly();
+        s.load_distance = 50.0;
+        for i in 0..100 {
+            s.add(Object { position: [i as f32 * 10.0, 50.0, 0.0], size: [2.0; 3], ..Default::default() });
+        }
+        let mut w = World::new(&s, Rc::default());
+        let (near, all) = w.awake();
+        assert!((5..=8).contains(&near) && all == 100, "{near}");
+        let solid = w.physics.colliders.len();
+        // Walking there, and then a jump to the other end.
+        for i in 0..1200 {
+            w.keep_near(Vec3::new(i as f32 * 0.25, 50.0, 0.0));
+        }
+        assert!(!w.scene.objects[30].asleep && w.scene.objects[0].asleep && w.physics.colliders.len() > solid);
+        w.keep_near(Vec3::new(990.0, 50.0, 0.0));
+        assert!(!w.scene.objects[99].asleep && w.scene.objects[30].asleep && w.awake().0 <= 8);
+        // Nobody notices with everything near.
+        s.load_distance = 0.0;
+        assert_eq!(World::new(&s, Rc::default()).awake(), (100, 100));
     }
 }

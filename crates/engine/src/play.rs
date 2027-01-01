@@ -109,12 +109,20 @@ impl Play {
                 *old = *new;
             }
         }
+        if self.game.borrow().world.scene.load_distance > 0.0 {
+            let eye = self.view().eye;
+            let g = &mut *self.game.borrow_mut();
+            // A camera that a script has placed may be far away, but what is around the player must stay solid.
+            let focus = if g.player.exists() { g.player.feet() } else { eye };
+            g.world.keep_near(focus);
+        }
         // Nothing is borrowed here, because scripts use the game themselves.
         if let Some(s) = &mut self.scripts {
             s.step(STEP);
         }
         let g = &mut *self.game.borrow_mut();
         g.world.input.pressed.clear();
+        g.world.shape_land();
         g.player.step(&mut g.world, input);
         g.world.physics_step();
         let stand = stand(g, 1.0);
