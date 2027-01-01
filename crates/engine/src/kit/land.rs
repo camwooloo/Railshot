@@ -394,7 +394,7 @@ pub fn mesa(m: &mut Maker) {
         finish("Layered rock", c, f)
     });
     let sheet = m.sheet(picture);
-    let (nu, nv) = if cfg!(test) { (24, 10) } else { (220, 84) };
+    let (nu, nv) = if cfg!(test) { (24, 10) } else { (150, 62) };
     // The picture ends where the rock turns over to its flat top.
     let point = |i: i32, j: i32| {
         let p = vec2(i as f32 / nu as f32, (j as f32 / nv as f32).clamp(0.0, 1.0));
