@@ -650,7 +650,9 @@ impl Library {
         }
         let own = folder.join(plain_name(name)?);
         if !own.join("material.json").is_file() {
-            return Err(format!("there is no material called '{name}' in the materials folder"));
+            let ready = crate::materials::find(name).ok_or_else(|| format!("there is no material called '{name}'. list_materials has them all"))?;
+            self.surfaces.push((name.into(), ready.make()));
+            return Ok(true);
         }
         self.surfaces.push((name.into(), Surface::load(&own)?));
         Ok(true)

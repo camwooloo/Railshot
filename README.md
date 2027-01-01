@@ -169,6 +169,14 @@ in your own words, then change any of its settings and save it as your own. Thes
   people and goals. Give one to an object and it works.
 - **Lifelike light.** Sun and sky, bounced light, soft shadows, reflections, light shafts, fog, rain and snow, and
   materials with real roughness and metal. Or none of that: the drawn styles use the same renderer.
+- **Realistic materials by default.** Every surface is physically based (PBR), with 18 more ready ones such as marble, leather
+  and rusty metal, and a finish for single things: lacquer, velvet, wax or a soap bubble. Untick it for a new game, or ask your
+  AI tool for plain colours.
+- **Over 80 graphics options in one place.** The Graphics page has what high-end games offer, by the names you know: ambient
+  occlusion, screen space global illumination, contact shadows, parallax mapping, motion blur, lens flares, tone mapping and
+  many more. Each tells what it costs, and costs nothing while it is off. AI tools can change all of them.
+
+  ![The Graphics page](docs/graphics.jpg)
 - **Faster on any graphics card.** Upscaling draws at a smaller size and scales up sharply. NVIDIA Reflex lowers input delay.
   [NVIDIA DLSS](#dlss) can be added.
 - **Large scenes.** Models get simpler far away, by themselves and without a visible change. What stands behind walls is
@@ -185,7 +193,7 @@ in your own words, then change any of its settings and save it as your own. Thes
 - **Cutscenes.** The Cutscenes page has a camera, actors, words and sounds on one timeline. Characters walk, act and speak, and the game goes on
   from where the cutscene ends. Try `--scene uninvited`.
 - **Bodies with weight.** Feet fit stairs and slopes, and anyone can be knocked over, fall by physics and get up again.
-- **Everything in one window.** Scene, characters, looks, blocks, effects, menus, cutscenes, music, controls and live AI tests are pages of one program, light or dark.
+- **Everything in one window.** Scene, characters, looks, graphics, blocks, effects, menus, cutscenes, music, controls and live AI tests are pages of one program, light or dark.
   Drag blocks into the scene, move, turn and size them, and press Play or F1 to walk through it at once.
 - **Your game as its own program.** Press Export, choose a name and an icon, and send the exe to friends or put it on Steam. Players
   need nothing else. Play tests any scene with one press before, and AI tools can do all of this too.

@@ -36,11 +36,13 @@ pub struct Settings {
     pub project: Option<PathBuf>,
     /// Look for new versions and put them in by itself.
     pub updates: bool,
+    /// New games start with physically based materials.
+    pub realistic: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { light: Light::Auto, project: None, updates: true }
+        Self { light: Light::Auto, project: None, updates: true, realistic: true }
     }
 }
 

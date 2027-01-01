@@ -42,6 +42,8 @@ Music and sound effects are made with the engine's own studio: read sound_guide,
 Fire, smoke, magic, weather, hits and explosions are visual effects: list_effects has many that are ready, and effect_guide tells how to design your own with write_effect. Look at each with preview_effect. Objects wear them with the field effect, and scripts start them with effect().
 Title screens, pause menus, health bars, inventories and shops are made with write_menu: read menu_guide first. list_menus has ready ones that fit every style.
 How a scene looks is a graphics style: turn the person's words into one with list_graphics_styles.
+Every graphics option that high-end games have (PBR materials, SSAO, SSGI, motion blur, lens flares, shadow quality and so on) is in list_graphics_options, and set_graphics_options changes them or applies a preset. Each costs nothing while it is off, so only turn on what shows.
+Realistic materials (PBR) are on by default. When the person wants none, pass realistic_materials: false to start_game, or set real_materials to false.
 To turn the project into a program of its own, set its name and icon with game_settings, then use export_game. When the person wants to play or see a game themselves, use open_game.
 Look at the result with take_screenshot. Changes stay in memory until save_scene.
 Engines run without a window and stay out of the person's way. One icon in the system tray shows them what all of them are doing.
@@ -54,7 +56,8 @@ Fields of an object, all optional: name; shape: none, box, sphere, cylinder, cry
 model: the name of an imported model (sets the shape, and the model's real size unless size is given); \
 animation: for a model with animations, the one to play; leave it out, and characters stand, walk, run and jump by themselves; none keeps it still; \
 material: stone, flagstone, ember_basalt, steel, iron, gold, ceramic, walnut, polymer, plaster, cobblestone, bricks, roof_tiles, grass, plain (only a colour) or glowing (shines in its tint, for lamps and screens); \
-surface: the name of a material made from pictures, from list_materials, which replaces material on basic shapes, or null; \
+surface: a name from list_materials, which replaces material on basic shapes, or null. Ready ones: concrete, asphalt, oak_planks, old_planks, marble, granite, glazed_tiles, leather, linen, sand, mud, gravel, snow, rusty_metal, copper, brushed_aluminium, diamond_plate, carbon_fibre; \
+finish: null or how this one thing differs from its material, each from 0 to 1: {roughness (0 mirror, 1 chalk), metal, clearcoat (lacquer), sheen (velvet), subsurface (wax, jade), iridescence}; \
 tint: '#rrggbb' to recolour it, or null; position: [x,y,z]; rotation: [x,y,z] in degrees; size: [x,y,z]; \
 stand_on: a height, in place of position y; glow: strength of glowing and of the cracks in ember_basalt; \
 element: which style guide element glows, such as fire, lightning, void or ice; \
@@ -200,6 +203,7 @@ fn tools() -> Vec<Tool> {
                 "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "blank"] },
                 "style": text("A name from list_graphics_styles. The starter's own if left out"),
                 "name": text("Name of the scene file: letters, digits, _ and -"), "title": text("Title of the game"),
+                "realistic_materials": flag("Physically based materials (PBR). As the person has it for new games if left out, which is on unless they unticked it. False gives plain, matt colours"),
                 "discard_changes": flag("Go on even so. Only when the person agrees"),
             }), &["game"], false),
         tool("list_building_blocks", "About 90 detailed ready-made things in real size, by theme: houses, trees, streets, dungeons, space stations, people, anime characters, shrines, painted plants, ruined castles, pickups, platforms. Each has many variants. Use them with the ops place, row and scatter of change_scene.".into(),
@@ -340,7 +344,7 @@ fn tools() -> Vec<Tool> {
         tool("import_animations", "Give an imported character more animations from other files (.fbx, .glb, .gltf), such as those from Mixamo. The bones need the same names. Name them so that the engine finds them by itself: idle, walk, run, jump, fall. Anything else is played by scripts, see ANIMATION in script_guide. Characters from GLB and FBX files bring their own animations with import_model already.".into(),
             json!({ "model": text("The imported model"), "path": text("Full path of the file, or of a folder with one file for each animation"),
                 "name": text("What to call it, such as walk. The name in the file is used if left out") }), &["model", "path"], false),
-        tool("list_materials", "Materials made from pictures, such as scanned rock or bricks, with their settings. Use one on a basic shape with its surface field.".into(), json!({}), &[], true),
+        tool("list_materials", "Materials for basic shapes, with real roughness, metal and bumps: 18 ready ones that the engine paints itself, such as concrete, marble, leather and rusty_metal, and those imported from pictures. Use one with the surface field of an object.".into(), json!({}), &[], true),
         tool("import_material", "Make a material from a folder with pictures of one surface (colour, normal, roughness and so on, as Poly Haven, ambientCG or Fab offer them), found by their usual names. It repeats over basic shapes.".into(),
             json!({ "folder": text("Full path of the folder"), "name": text("A short name: letters, digits, _ and -"),
                 "settings": { "type": "object", "description": "Optional: about, source (where it comes from, and its licence), tile (metres that one picture covers, 2 if left out), normal_strength, glow" },
@@ -355,6 +359,11 @@ fn tools() -> Vec<Tool> {
                 "dlss": { "type": "boolean" },
                 "ray_tracing": { "type": "boolean" },
                 "reflex": { "type": "string", "enum": ["off", "on", "boost"], "description": "Lower input delay on NVIDIA cards. Only matters with an open window" } }), &[], false),
+        tool("list_graphics_options", "All graphics options that engines and games have, by the names people know (PBR, SSAO, SSGI, SSR, PCSS, TAA, MSAA, LOD, bloom, motion blur, depth of field, tone mapping and about 70 more): what each does, its value now, its range, what it costs, and where it is kept. Use find for a part of them.".into(),
+            json!({ "find": text("Only options about this, such as ssao, shadows or lens") }), &[], true),
+        tool("set_graphics_options", "Change graphics options, all in one step: {\"contact_shadows\": 0.8, \"motion_blur\": 0.4, \"shadow_size\": 4096}. null brings back what is usual. A preset sets many at once, and options given with it win. Those of the scene's look are undone with undo; those of the project are kept in graphics.json and go into exported games.".into(),
+            json!({ "options": { "type": "object", "description": "Names from list_graphics_options with their new values" },
+                "preset": { "type": "string", "enum": ["fast", "balanced", "high_end", "film"], "description": "fast: the most frames. balanced: how the engine starts. high_end: the most real surfaces and light, for strong cards. film: like a film camera" } }), &[], false),
         tool("set_discord", "Connect the game to Discord: what friends see while someone plays, group size, join requests and invites. The person makes an application at discord.com/developers/applications and gives its application id. Scripts decide what is shown, see DISCORD in script_guide. Without arguments it returns the settings, the connection and what would be shown. Settings are kept in discord.json at once.".into(),
             json!({ "application_id": text("The long number of the application. Empty turns Discord off"),
                 "image": text("Name of a picture uploaded to the application under Rich Presence, Art Assets"), "image_text": text("Words when pointing at the picture"),
@@ -662,6 +671,8 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "list_graphics_styles" => "styles",
         "save_graphics_style" => "save_style",
         "set_quality" => "quality",
+        "list_graphics_options" => "graphics_options",
+        "set_graphics_options" => "set_graphics",
         "set_discord" => "discord",
         _ => return None,
     })

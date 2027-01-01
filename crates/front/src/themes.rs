@@ -82,7 +82,7 @@ pub struct Tool {
     pub asks: [&'static str; 3],
 }
 
-pub const TOOLS: [Tool; 11] = [
+pub const TOOLS: [Tool; 12] = [
     Tool {
         name: "Scene",
         title: "Build a scene",
@@ -110,6 +110,13 @@ pub const TOOLS: [Tool; 11] = [
         about: "The same scene can be a film, a comic or a cartoon.",
         icon: icon::LOOK,
         asks: ["Make this look like a cosy autumn evening.", "Make it night, with fog and one warm lamp.", "Try three looks and show me a picture of each."],
+    },
+    Tool {
+        name: "Graphics",
+        title: "Tune the graphics",
+        about: "Materials, light, shadows and lenses, as in high-end games.",
+        icon: icon::GRAPHICS,
+        asks: ["Give this scene the best graphics my PC can run.", "Turn on ambient occlusion, motion blur and lens flares.", "Use plain materials in this game, without PBR."],
     },
     Tool {
         name: "Blocks",

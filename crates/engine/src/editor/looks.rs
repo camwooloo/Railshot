@@ -38,25 +38,10 @@ impl Editor {
             self.looks.styles = doc.graphics_styles().into_iter().filter_map(|(n, about)| Some((doc.graphics_style(&n).ok()?, n, about))).map(|(e, n, a)| (n, a, e)).collect();
             self.looks.read = self.time;
         }
-        if self.looks.first.as_ref().is_none_or(|f| f.0 != doc.file) {
-            self.looks.first = Some((doc.file.clone(), doc.scene.environment.clone()));
-        }
         let right = Rect::from_min_max(pos2(body.right() - 344.0, body.top() + 14.0), body.max - Vec2::splat(14.0));
         let strip = Rect::from_min_max(pos2(body.left() + 14.0, body.bottom() - 164.0), pos2(right.left() - 14.0, body.bottom() - 14.0));
 
-        // Looking around works as in the scene.
-        let r = ui.interact(body, ui.scope_id().with("room"), Sense::click_and_drag());
-        if r.hovered() && ui.input(|i| i.pointer.secondary_pressed()) {
-            (self.flying, self.glide) = (true, None);
-        }
-        if r.dragged_by(PointerButton::Primary) {
-            self.glide = None;
-            self.look(-r.drag_delta().x * 0.003, -r.drag_delta().y * 0.003);
-        }
-        if r.hovered() {
-            let scroll = ui.input(|i| i.smooth_scroll_delta().y);
-            self.eye += self.view().rot * glam::Vec3::NEG_Z * scroll * 0.012;
-        }
+        self.look_about(ui, body);
 
         super::scene::speed(ui, &c, body.min + Vec2::splat(14.0), facts, actions);
         self.compare(ui, pos2(right.left() - 14.0, body.top() + 14.0), doc);
@@ -74,9 +59,32 @@ impl Editor {
         self.head(ui, head, doc, actions);
     }
 
+    /// Looking around works as in the scene.
+    pub(super) fn look_about(&mut self, ui: &mut Ui, body: Rect) {
+        let r = ui.interact(body, ui.scope_id().with("room"), Sense::click_and_drag());
+        if r.hovered() && ui.input(|i| i.pointer.secondary_pressed()) {
+            (self.flying, self.glide) = (true, None);
+        }
+        if r.dragged_by(PointerButton::Primary) {
+            self.glide = None;
+            self.look(-r.drag_delta().x * 0.003, -r.drag_delta().y * 0.003);
+        }
+        if r.hovered() {
+            let scroll = ui.input(|i| i.smooth_scroll_delta().y);
+            self.eye += self.view().rot * glam::Vec3::NEG_Z * scroll * 0.012;
+        }
+    }
+
+    pub(super) fn comparing(&self) -> bool {
+        self.looks.held.is_some()
+    }
+
     /// Hold to see the look from before.
-    fn compare(&mut self, ui: &mut Ui, corner: Pos2, doc: &mut Doc) {
+    pub(super) fn compare(&mut self, ui: &mut Ui, corner: Pos2, doc: &mut Doc) {
         let c = self.colours;
+        if self.looks.first.as_ref().is_none_or(|f| f.0 != doc.file) {
+            self.looks.first = Some((doc.file.clone(), doc.scene.environment.clone()));
+        }
         let Some((_, first)) = self.looks.first.clone() else { return };
         if first == doc.scene.environment && self.looks.held.is_none() {
             return;

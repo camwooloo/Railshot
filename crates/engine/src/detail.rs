@@ -33,7 +33,7 @@ pub struct Detail {
     pub shadow_distance: Option<f32>,
     /// 0 is off, 3 the finest.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub occlusion: Option<u32>,
+    pub occlusion_quality: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reflection_steps: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -89,7 +89,7 @@ impl Detail {
         whole("shadow_size", self.shadow_size, 256, 8192)?;
         whole("shadow_samples", self.shadow_samples, 1, 64)?;
         part("shadow_distance", self.shadow_distance, 0.25, 4.0)?;
-        whole("occlusion_quality", self.occlusion, 0, 3)?;
+        whole("occlusion_quality", self.occlusion_quality, 0, 3)?;
         whole("reflection_steps", self.reflection_steps, 0, 128)?;
         whole("reflection_size", self.reflection_size, 32, 1024)?;
         whole("fog_steps", self.fog_steps, 0, 64)?;
@@ -122,7 +122,7 @@ impl Options {
     }
     /// Directions and steps for hidden light near surfaces.
     pub fn occlusion(&self) -> Option<(i32, i32)> {
-        self.detail.occlusion.map_or(self.quality, |n| Quality::ALL[n.min(3) as usize]).occlusion()
+        self.detail.occlusion_quality.map_or(self.quality, |n| Quality::ALL[n.min(3) as usize]).occlusion()
     }
     pub fn mirror_steps(&self) -> i32 {
         self.detail.reflection_steps.map_or(self.quality.mirror_steps(), |n| n as i32)

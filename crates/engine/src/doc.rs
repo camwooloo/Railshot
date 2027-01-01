@@ -27,6 +27,8 @@ pub struct Doc {
     pub style: Style,
     pub selected: Option<u32>,
     pub discord: crate::discord::Settings,
+    /// Graphics options of this project, where they differ from the quality level.
+    pub detail: crate::detail::Detail,
     /// The piece of music or the sound effect that is open in the studio.
     pub desk: crate::studio::desk::Desk,
     /// The project's visual effects.
@@ -59,8 +61,13 @@ impl Doc {
             eprintln!("{e}");
             Default::default()
         });
+        let detail = crate::detail::Detail::load(root).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            Default::default()
+        });
         let mut doc = Self {
             discord,
+            detail,
             desk: crate::studio::desk::Desk::new(root.join("sounds")),
             effects: crate::vfx::Store::open(crate::vfx::folder(root)),
             menu_desk: crate::menu::desk::Desk::new(root.join("menus")),
@@ -215,6 +222,20 @@ impl Doc {
     /// Materials made from pictures.
     pub fn material_files(&self) -> Vec<String> {
         self.folders("materials", "material.json")
+    }
+    /// Those of the project, and then the ready ones that it has none of its own for.
+    pub fn all_materials(&self) -> Vec<String> {
+        let mut all = self.material_files();
+        let ready: Vec<String> = crate::materials::ALL.iter().map(|r| r.name.to_string()).filter(|n| !all.contains(n)).collect();
+        all.extend(ready);
+        all
+    }
+    /// Choose single graphics options of the project, and keep them.
+    pub fn set_detail(&mut self, d: crate::detail::Detail) -> Result<(), String> {
+        d.check()?;
+        self.detail = d;
+        self.revision += 1;
+        d.save(&self.root)
     }
     /// Something outside the scene has changed, so that whoever shows it has to look again.
     pub fn touch(&mut self) {
@@ -511,8 +532,12 @@ impl Doc {
     }
 
     pub fn material_info(&self, name: &str) -> Value {
-        let text = std::fs::read_to_string(self.root.join("materials").join(name).join("material.json")).unwrap_or_default();
-        let mut v: Value = serde_json::from_str(&text).unwrap_or_default();
+        let text = std::fs::read_to_string(self.root.join("materials").join(name).join("material.json"));
+        let mut v: Value = match (text, crate::materials::find(name)) {
+            (Ok(t), _) => serde_json::from_str(&t).unwrap_or_default(),
+            (_, Some(r)) => json!(r.info()),
+            _ => json!({}),
+        };
         v["name"] = json!(name);
         v
     }

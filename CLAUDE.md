@@ -66,6 +66,8 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `vfx.rs`, `vfx/`, `shaders/vfx.wgsl` | Visual effects: the format, `show.rs` playing them, `draw.rs` the renderer's part, `ready/` the ready ones, `pictures.rs` the pictures in particles, `mini.rs` small moving pictures of effects, `tools.rs` for AI tools |
 | `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `land.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `effects.rs`, `menus.rs`, `cutscenes.rs`, each around one picture of the renderer, and `controls.rs` for buttons and saved games. `widgets.rs` is every control, `curves.rs` curves and colour bars, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
+| `graphics.rs`, `editor/graphics.rs` | The list of all graphics options by their known names, with costs and presets, for the Graphics page and AI tools. Values live in `look.rs` (per scene), `detail.rs` (`graphics.json`, per project) or with the renderer |
+| `materials.rs` | Ready materials with real roughness, metal and bumps, painted by code when a scene needs them |
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
 | `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
@@ -93,6 +95,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 
 ## The program's pages
 
+- A new graphics option starts off, costs nothing while it is off (an `override` constant in the shaders drops its code), leaves existing scenes as they are, and gets a line in `graphics.rs`.
 - There is one window. A new tool becomes part of a page, drawn with `widgets.rs` and the colours of `look.rs`, light and dark. Never open a second window for it.
 - egui locks its data while a closure of `ui.input`, `ui.data` or `ui.data_mut` runs. Asking `ui` or a response anything inside one stops the whole program, so ask before.
   The test `every_button_can_be_pressed_and_pulled` finds this. Run it after every change to a page.
@@ -106,6 +109,7 @@ The `railshot` server in `.mcp.json` gives the tools. Start with `start_engine`,
 For a new game, start from the closest one in `list_starter_games` with `start_game`. It already plays, sounds and looks right.
 For places, use `list_building_blocks` and the `place`, `row` and `scatter` changes instead of plain boxes.
 For a look, read `list_graphics_styles`, start from the closest style and change its settings to fit the person's words.
+For single graphics options (PBR, SSAO, SSGI, motion blur and so on), use `list_graphics_options` and `set_graphics_options`.
 For game rules, read `script_guide` first.
 The engine then runs without a window or sound, so it never interrupts the person at the computer. They can open
 it from the system tray icon, one for all engines. Never start it from the command line for your own checks without `--background`.

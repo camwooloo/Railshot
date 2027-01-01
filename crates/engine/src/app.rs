@@ -8,6 +8,7 @@ use crate::world::{How, PLAYER, Sound};
 use crate::controls::Controls;
 use crate::doc::{self, Doc};
 use crate::editor::{Action, Editor, Facts, Next};
+use crate::graphics;
 use crate::pad::{Held, Pad};
 use crate::pc::{self, Load, Pace};
 use crate::perf::{Perf, Stats};
@@ -486,6 +487,7 @@ impl Engine {
     fn need_card(&mut self) -> Result<(), String> {
         self.last_drawn = Instant::now();
         self.join_card(true)?;
+        self.know_detail();
         if self.renderer.is_some() {
             return Ok(());
         }
@@ -498,6 +500,14 @@ impl Engine {
         (self.seen, self.lit) = ((0, 0), 0);
         self.last_hud = None;
         Ok(())
+    }
+
+    /// What the project has chosen goes to the renderer. Costs nothing while it stays the same.
+    fn know_detail(&mut self) {
+        self.options.detail = self.doc.detail;
+        if let Some(r) = self.renderer.as_mut().filter(|r| r.options.detail != self.doc.detail) {
+            r.set_detail(self.doc.detail);
+        }
     }
 
     /// Give the memory of the graphics card back to the PC.
@@ -948,7 +958,8 @@ impl Engine {
             return Some(WAITING_FPS);
         }
         match (self.bench.is_some(), self.focused, self.play.is_some()) {
-            (true, ..) | (_, true, true) => None,
+            (true, ..) => None,
+            (_, true, true) => Some(self.doc.detail.fps_limit).filter(|l| *l > 0).map(|l| l as f32),
             (_, true, false) => Some(EDITOR_FPS),
             (_, false, _) => Some(BACKGROUND_FPS),
         }
@@ -1017,6 +1028,7 @@ impl Engine {
         self.look_around(now);
         self.move_up(now);
         self.join_card(false)?;
+        self.know_detail();
         if self.play_soon && self.renderer.is_some() {
             self.play_soon = false;
             self.start_play();
@@ -1738,9 +1750,12 @@ impl Engine {
                 }
                 self.play_soon |= play;
             }
-            Next::Want(Want::Game { id, play }) => match self.doc.start_game(id, None, None, None) {
+            Next::Want(Want::Game { id, play, plain }) => match self.doc.start_game(id, None, None, None) {
                 Ok(starter) => {
                     self.look_from(starter);
+                    if plain {
+                        self.doc.scene.environment.real_materials = false;
+                    }
                     if !play {
                         note = Some(format!("{}. Save it to keep it", starter.about));
                     }
@@ -2297,6 +2312,10 @@ impl Engine {
                     return Err("the open scene has unsaved changes. Save it first, or pass discard_changes: true".into());
                 }
                 let starter = self.doc.start_game(text("game")?, args["style"].as_str(), args["title"].as_str(), args["name"].as_str())?;
+                // Unless it is said, it is as the person has it for new games.
+                if !args["realistic_materials"].as_bool().unwrap_or_else(|| railshot_front::pc::Settings::load().realistic) {
+                    self.doc.scene.environment.real_materials = false;
+                }
                 self.stop_play();
                 self.look_from(starter);
                 Ok(json!({ "made": self.doc.scene.name, "scene": self.doc.file, "objects": self.doc.scene.objects.len(), "how_it_plays": starter.about,
@@ -2382,43 +2401,43 @@ impl Engine {
                 Ok(json!({ "saved_as": format!("styles/{}.json", text("name")?) }))
             }
             "quality" => {
-                let turn = self.need_turn()?;
-                self.need_card()?;
-                drop(turn);
-                let renderer = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
-                let (level, upscale) = (args["level"].as_str(), args["upscale"].as_str());
-                let (rays, dlss) = (args["ray_tracing"].as_bool(), args["dlss"].as_bool());
-                let reflex = args["reflex"].as_str().map(Reflex::parse).transpose()?;
-                if level.is_none() && upscale.is_none() && rays.is_none() && reflex.is_none() && dlss.is_none() {
-                    return Err("'level', 'upscale', 'dlss', 'ray_tracing' or 'reflex' is needed".into());
+                self.set_card(args)?;
+                Ok(self.card_now())
+            }
+            "graphics_options" => {
+                // What the card can do is only known once it is there.
+                let words = args["find"].as_str().unwrap_or("").trim().to_lowercase();
+                let mut v = graphics::explain(&self.doc.scene.environment, &self.doc.detail, &self.card_now(), &words);
+                if words.is_empty() {
+                    v["presets"] = json!(graphics::RECIPES.iter().map(|r| json!({ "preset": r.id, "does": r.about })).collect::<Vec<_>>());
                 }
-                if dlss == Some(true) && renderer.dlss().is_none() {
-                    return Err(renderer.dlss_problem().into());
+                Ok(v)
+            }
+            "set_graphics" => {
+                let mut values = args["preset"].as_str().map(graphics::Recipe::find).transpose()?.map_or_else(Default::default, |r| r.values());
+                if let Some(own) = args["options"].as_object() {
+                    values.extend(own.clone());
                 }
-                if reflex.is_some_and(|r| r != Reflex::Off) && renderer.reflex().is_none() {
-                    return Err("Reflex needs an NVIDIA graphics card, and Vulkan".into());
+                if values.is_empty() {
+                    return Err("'options' or 'preset' is needed, such as {\"options\": {\"contact_shadows\": 0.8}}".into());
                 }
-                if rays == Some(true) && !renderer.can_trace() {
-                    return Err("ray tracing needs a graphics card that can do it, and Vulkan".into());
+                let wanted = graphics::sort(&values, &self.doc.detail)?;
+                // The card first: it is the one that may refuse.
+                if !wanted.card.is_empty() {
+                    let mut all = Value::Object(wanted.card);
+                    all["level"] = all["quality"].take();
+                    self.set_card(&all)?;
                 }
-                let level = level.map(|l| Quality::parse(l).ok_or("the level must be low, medium, high or ultra")).transpose()?;
-                let upscale = upscale.map(|u| Upscale::parse(u).ok_or("upscale must be off, native, quality, balanced or performance")).transpose()?;
-                if let Some(q) = level {
-                    renderer.set_quality(q);
+                if !wanted.look.is_empty() {
+                    let op = json!({ "op": "environment", "environment": wanted.look });
+                    self.doc.edit(|scene, library| doc::apply(scene, &op, library).map(drop))?;
                 }
-                if let Some(on) = dlss {
-                    renderer.set_dlss(on);
+                if let Some(d) = wanted.detail {
+                    self.doc.set_detail(d)?;
                 }
-                if let Some(u) = upscale {
-                    renderer.set_upscale(u);
-                }
-                if let Some(mode) = reflex {
-                    renderer.set_reflex(mode);
-                }
-                if let Some(on) = rays {
-                    renderer.set_rays(on);
-                }
-                Ok(json!({ "reflex": renderer.reflex(), "ray_tracing": renderer.options.rays, "quality": renderer.options.quality, "upscale": renderer.options.upscale, "dlss": renderer.dlss() == Some(true), "drawn_at": renderer.drawn_size() }))
+                let (looks, project, card) = (json!(self.doc.scene.environment), json!(self.doc.detail), self.card_now());
+                let now: serde_json::Map<String, Value> = values.keys().map(|k| (k.clone(), [&looks, &project, &card].iter().map(|v| graphics::tidy(&v[k])).find(|v| !v.is_null()).unwrap_or(Value::Null))).collect();
+                Ok(json!({ "now": now }))
             }
             "models" => {
                 let all: Vec<Value> = self.doc.model_files().iter().map(|m| self.doc.model_info(m, false)).collect();
@@ -2433,7 +2452,7 @@ impl Engine {
             "import_material" => {
                 self.doc.import_material(text("name")?, Path::new(text("folder")?), &args["settings"], args["directx_normals"] == true)
             }
-            "materials" => Ok(json!(self.doc.material_files().iter().map(|m| self.doc.material_info(m)).collect::<Vec<_>>())),
+            "materials" => Ok(json!(self.doc.all_materials().iter().map(|m| self.doc.material_info(m)).collect::<Vec<_>>())),
             "import_style" => Ok(json!(self.doc.import_style(Path::new(text("path")?))?)),
             "close" => {
                 if self.doc.unsaved() && args["discard_changes"] != true {
@@ -2453,6 +2472,56 @@ impl Engine {
             }
             other => Err(format!("unknown command '{other}'")),
         }
+    }
+
+    /// Choose what the graphics card does, or say why it can't. Nothing changes then.
+    fn set_card(&mut self, args: &Value) -> Result<(), String> {
+        let turn = self.need_turn()?;
+        self.need_card()?;
+        drop(turn);
+        let renderer = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
+        let (level, upscale) = (args["level"].as_str(), args["upscale"].as_str());
+        let (rays, dlss) = (args["ray_tracing"].as_bool(), args["dlss"].as_bool());
+        let reflex = args["reflex"].as_str().map(Reflex::parse).transpose()?;
+        if level.is_none() && upscale.is_none() && rays.is_none() && reflex.is_none() && dlss.is_none() {
+            return Err("'level', 'upscale', 'dlss', 'ray_tracing' or 'reflex' is needed".into());
+        }
+        if dlss == Some(true) && renderer.dlss().is_none() {
+            return Err(renderer.dlss_problem().into());
+        }
+        if reflex.is_some_and(|r| r != Reflex::Off) && renderer.reflex().is_none() {
+            return Err("Reflex needs an NVIDIA graphics card, and Vulkan".into());
+        }
+        if rays == Some(true) && !renderer.can_trace() {
+            return Err("ray tracing needs a graphics card that can do it, and Vulkan".into());
+        }
+        let level = level.map(|l| Quality::parse(l).ok_or("the level must be low, medium, high or ultra")).transpose()?;
+        let upscale = upscale.map(|u| Upscale::parse(u).ok_or("upscale must be off, native, quality, balanced or performance")).transpose()?;
+        if let Some(q) = level {
+            renderer.set_quality(q);
+        }
+        if let Some(on) = dlss {
+            renderer.set_dlss(on);
+        }
+        if let Some(u) = upscale {
+            renderer.set_upscale(u);
+        }
+        if let Some(mode) = reflex {
+            renderer.set_reflex(mode);
+        }
+        if let Some(on) = rays {
+            renderer.set_rays(on);
+        }
+        Ok(())
+    }
+    fn card_now(&self) -> Value {
+        let r = self.renderer.as_ref();
+        let o = r.map_or(self.options, |r| r.options);
+        let mut v = json!({ "reflex": r.and_then(|r| r.reflex()), "ray_tracing": o.rays, "quality": o.quality, "upscale": o.upscale, "dlss": r.and_then(|r| r.dlss()) == Some(true) });
+        if let Some(r) = r {
+            v["drawn_at"] = json!(r.drawn_size());
+        }
+        v
     }
 
     fn doing(&self) -> String {
@@ -2549,6 +2618,7 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "look_at_cutscene" => format!("Looked at the cutscene {}", of("name")),
         "camera" => "Moved the view".into(),
         "quality" => "Changed the quality".into(),
+        "set_graphics" => "Changed graphics options".into(),
         "game_settings" if args.as_object().is_some_and(|a| !a.is_empty()) => "Changed the settings of the game".into(),
         "export_game" => "Exported the game".into(),
         "open_game" => "Opened the game for you".into(),
