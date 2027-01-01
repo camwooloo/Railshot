@@ -2,8 +2,11 @@
 //!
 //! No code of Unreal Engine is in here. The layouts were worked out from packaged programs with an open licence.
 
+pub mod archive;
 pub mod bytes;
 pub mod exe;
+pub mod package;
 pub mod packed;
 pub mod types;
 pub mod usmap;
+pub mod value;
