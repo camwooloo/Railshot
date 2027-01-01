@@ -9,14 +9,16 @@ use Material::*;
 pub const BLOCKS: &[Block] = &[
     Block { name: "ruin-wall", theme: "ruins", about: "Broken castle wall of single hewn stones with a jagged top, fallen stones and golden ivy, 6 m long, 1 m thick and up to 5 m high. Variant 2 has a window, 3 is only a low rest, 4 is tall at one end", make: wall },
     Block { name: "ruin-arch", theme: "ruins", about: "Broken gate with a pointed arch, carved ribs and columns, 6.4 m wide and 7 m high. One can walk through", make: arch },
+    Block { name: "ruin-doorway", theme: "ruins", about: "Piece of a broken wall with a doorway between carved pillars, 4.6 m wide and 4 to 5 m high. One can walk through. Variant 2 has a fallen lintel and a broken pillar, 3 a round arch, 4 old boards nailed across it", make: doorway },
     Block { name: "ruin-tower", theme: "ruins", about: "Round castle tower with a broken crown and a breach, 7.5 m wide and 15 to 20 m high", make: tower },
     Block { name: "ruin-column", theme: "ruins", about: "Fluted stone column on a carved foot. Variants 1 and 3 are broken off, 2 is whole with its capital, 4 lies on the ground in pieces", make: column },
     Block { name: "worn-slabs", theme: "ruins", about: "Floor of large, cracked and sunken slabs with straw in the joints, 4 by 4 m. Put them side by side", make: slabs },
     Block { name: "ruin-rubble", theme: "ruins", about: "Heap of fallen hewn stones and broken beams, 3 m wide", make: heap },
     Block { name: "dry-grass", theme: "ruins", about: "Patch of tall dry grass with seed heads that leans in the wind, 1.8 m wide and 0.8 m high. Variants are straw, pale, rust red and mixed. Scatter many", make: grass },
     Block { name: "gold-tree", theme: "ruins", about: "Old tree with many thin boughs and single small leaves, 8 m. Variants are gold, orange, deep red and nearly bare", make: tree },
-    Block { name: "rock-mesa", theme: "ruins", about: "Huge weathered rock with layers, ledges and gullies, 60 m wide and 30 m high, for the background. Make it larger with scale", make: mesa },
+    Block { name: "rock-mesa", theme: "ruins", about: "Huge weathered rock with layers, ledges and gullies, 60 m wide and 30 m high, for the background. Make it larger with scale", make: super::land::mesa },
     Block { name: "old-wreckage", theme: "ruins", about: "What people left behind along a wall, 2.4 m wide. Variant 1 is a broken cart with torn cloth over it, 2 leaning planks with a split barrel and a crate, 3 clay pots, some in pieces, with sacks", make: wreckage },
+    Block { name: "strewn-slabs", theme: "ruins", about: "Six or seven large slabs left of an old floor, 5 by 5 m, with open ground between them where grass can grow. For the edges of worn-slabs and for open fields", make: strewn_slabs },
     Block { name: "loose-slab", theme: "ruins", about: "One broken floor slab that lies tilted among straw and splinters, 1.5 m", make: loose_slab },
     Block { name: "far-castle", theme: "ruins", about: "Great ruined castle of tall towers with pointed roofs, 60 m wide and 62 m high, for the background. Make it larger with scale", make: castle },
     Block { name: "ember", theme: "pickups", about: "Splinter of glowing amber with small ones that float around it. Use the script coin", make: ember },
@@ -60,13 +62,31 @@ fn hewn(m: &mut Maker, c: Vec3, size: Vec3, chip: f32, cells: usize) {
     }
 }
 
+/// Cracks as they run through stone: straight pieces that meet in corners, open in some places and closed in others. `n` is how many plates lie side by side.
+fn cracks(p: Vec2, n: i32, wide: f32, seed: i32) -> f32 {
+    let q = (p + vec2(tiled(p, 34, 34, seed + 1) - 0.5, tiled(p, 34, 34, seed + 2) - 0.5) * 0.012) * n as f32;
+    let home = q.floor();
+    let (mut first, mut second) = ((f32::MAX, Vec2::ZERO), (f32::MAX, Vec2::ZERO));
+    for y in -1..=1 {
+        for x in -1..=1 {
+            let c = home + vec2(x as f32, y as f32);
+            let k = (c.x as i32).rem_euclid(n) * 7919 + (c.y as i32).rem_euclid(n) * 104_729 + seed * 1_299_709;
+            let at = c + vec2(luck(k), luck(k + 17));
+            let d = q.distance(at);
+            if d < first.0 { (second, first) = (first, (d, at)) } else if d < second.0 { second = (d, at) }
+        }
+    }
+    // How far it is to the line half way between the two nearest middles.
+    let far = (second.0 * second.0 - first.0 * first.0) * 0.5 / first.1.distance(second.1).max(1e-3) / n as f32;
+    let open = smooth(0.63, 0.80, tiled(p, 5, 6, seed + 3));
+    smooth(wide * open, wide * open * 0.25, far) * open.min(1.0).ceil()
+}
+
 /// Hewn stone that has stood in the weather for ages: broad changes of tone, marks of the chisel, pits, cracks, lichen and dark runs of water.
 pub fn hewn_stone(name: &str, dark: u32, light: u32, warm: u32, overgrown: f32) -> Surface {
     once(format!("masonry {name}"), || {
         let (dark, light, warm) = (hex(dark), hex(light), hex(warm));
-        let ridge = |p: Vec2, nx, ny, s| 1.0 - (tiled(p, nx, ny, s) * 2.0 - 1.0).abs();
-        let bent = |p: Vec2| p + vec2(tiled(p, 6, 6, 51) - 0.5, tiled(p, 6, 6, 52) - 0.5) * 0.09;
-        let crack = |p: Vec2| { let q = bent(p); smooth(0.975, 0.998, ridge(q, 7, 6, 53)) * smooth(0.45, 0.60, tiled(p, 5, 5, 54)) + 0.6 * smooth(0.965, 0.995, ridge(q, 19, 17, 55)) * smooth(0.55, 0.68, tiled(p, 9, 9, 56)) };
+        let crack = |p: Vec2| (cracks(p, 4, 0.0030, 53) + 0.4 * cracks(p, 9, 0.0018, 55)).min(1.0);
         let pit = |p: Vec2| smooth(0.70, 0.86, tiled(p, 150, 150, 57) * 0.7 + tiled(p, 44, 44, 58) * 0.3) + 0.35 * smooth(0.80, 0.92, tiled(p, 64, 59, 59));
         let chisel = |p: Vec2| tiled(vec2(p.x + p.y, p.y - p.x), 34, 150, 60);
         let high = |p: Vec2| 0.42 * tiled(p, 17, 15, 61) + 0.26 * tiled(p, 41, 44, 62) + 0.12 * tiled(p, 120, 118, 63) + 0.10 * chisel(p) + 0.05 * tiled(p, 420, 420, 64) - 0.26 * pit(p) - 0.50 * crack(p);
@@ -108,6 +128,36 @@ pub fn hewn_stone(name: &str, dark: u32, light: u32, warm: u32, overgrown: f32) 
 }
 fn weathered() -> Surface {
     hewn_stone("weathered", 0x6c6562, 0xbab0ab, 0xaa9488, 0.55)
+}
+/// Smooth paving, worn by feet: broad soft changes of tone, a few long hairline cracks, pale scuffs and small chips.
+fn paving() -> Surface {
+    once("paving".into(), || {
+        let (dark, light, warm) = (hex(0x80766f), hex(0xb0a59c), hex(0xa58f80));
+        let crack = |p: Vec2| cracks(p, 3, 0.0022, 85);
+        let chip = |p: Vec2| smooth(0.80, 0.88, tiled(p, 70, 70, 87) * 0.6 + tiled(p, 23, 23, 88) * 0.4);
+        let high = |p: Vec2| 0.45 * tiled(p, 9, 8, 89) + 0.22 * tiled(p, 31, 29, 90) + 0.08 * tiled(p, 130, 130, 91) + 0.04 * tiled(p, 420, 420, 92) - 0.20 * chip(p) - 0.40 * crack(p);
+        let size = 2048;
+        let mut c = Canvas::new(size, light);
+        c.all(|p| {
+            let stroke = tiled(vec2(p.x + p.y, p.y - p.x), 7, 40, 93);
+            let tone = tiled(p, 3, 3, 94) * 0.50 + tiled(p, 8, 9, 95) * 0.28 + stroke * 0.22;
+            let mut o = mix(dark, light, smooth(0.22, 0.78, tone));
+            o = mix(o, warm, smooth(0.50, 0.75, tiled(p, 4, 5, 96)) * 0.40);
+            o *= 0.96 + 0.08 * tiled(p, 300, 300, 97);
+            // Dust that feet have rubbed in, and paler places where the stone is scuffed.
+            o = mix(o, light * 1.10, smooth(0.66, 0.80, tiled(p, 26, 24, 98) * 0.6 + tiled(p, 90, 90, 99) * 0.4) * 0.45);
+            o *= 1.0 - 0.12 * chip(p);
+            (o * (1.0 - 0.45 * crack(p)), 1.0)
+        });
+        let mut f = Canvas::new(size, vec3(0.5, 0.5, 0.85));
+        let e = 1.0 / size as f32;
+        f.change(Vec2::ZERO, Vec2::ONE, |p, o| {
+            let slope = vec2(high(p - Vec2::X * e) - high(p + Vec2::X * e), high(p - Vec2::Y * e) - high(p + Vec2::Y * e)) * 3.2;
+            let n = vec3(slope.x, -slope.y, 1.0).normalize();
+            *o = [0.5 + 0.5 * n.x, 0.5 + 0.5 * n.y, 0.86, 1.0 - 0.5 * crack(p)];
+        });
+        Surface { info: Info { about: "Paving".into(), tile: 1.0, normal_strength: 1.0, ..Default::default() }, color: Some(c.picture()), fine: Some(f.picture()), extra: None }
+    })
 }
 fn stone_paint(m: &mut Maker) {
     let c = m.pick(&STONES);
@@ -216,6 +266,146 @@ pub fn ivy(m: &mut Maker, sheet: usize, at: Vec3, out: Vec3, long: f32) {
     }
 }
 
+/// Rows of hewn stones in two leaves, as wide as twice `half`. `top` says where the wall ends above each place, and `hole` where it is open.
+fn courses(m: &mut Maker, half: f32, top: &dyn Fn(f32) -> f32, hole: &dyn Fn(f32, f32) -> bool) {
+    let mut y = -0.12;
+    let mut row = 0;
+    while y < 5.2 {
+        let h = m.r(0.19, 0.29);
+        let mut x = -half + if row % 2 == 0 { 0.0 } else { -0.22 };
+        while x < half - 0.05 {
+            let w = m.r(0.28, 0.66).min(half + 0.05 - x);
+            let mid = vec2(x + w * 0.5, y + h * 0.5);
+            let own = top(mid.x) - mid.y;
+            if own > 0.0 && !hole(mid.x, mid.y) {
+                // Two leaves of stone with the core between them; near the top single stones are missing.
+                for z in [-1.0, 1.0f32] {
+                    if own < 0.5 && m.chance(0.38) { continue; }
+                    stone_paint(m);
+                    let out = m.r(-0.035, 0.05);
+                    let turn = if own < 0.6 { m.r(-9.0, 9.0) } else { m.r(-1.2, 1.2) };
+                    m.at(vec3(mid.x, mid.y, z * (0.27 + out)), turn, |m| hewn(m, Vec3::ZERO, vec3(w - 0.018, h - 0.016, 0.50), 0.045, 3));
+                }
+            }
+            x += w;
+        }
+        y += h;
+        row += 1;
+    }
+}
+
+/// A doorway between two pillars in what is left of a wall.
+fn doorway(m: &mut Maker) {
+    let kind = (m.variant - 1) % 4;
+    let s = m.r(0.0, 60.0);
+    const DOOR: f32 = 0.78;
+    const HIGH: f32 = 2.62;
+    // One shoulder of the wall has come down.
+    let top = move |x: f32| {
+        let n = noise(vec3(x * 0.8, s, 0.0)) * 1.1 + noise(vec3(x * 2.1, s, 4.0)) * 0.6;
+        let lost = if kind == 1 { smooth(0.5, 2.2, x) * 2.3 } else { smooth(1.3, 2.4, if kind % 2 == 0 { -x } else { x }) * 1.5 };
+        3.55 + n * 0.8 - lost
+    };
+    let hole = move |x: f32, y: f32| x.abs() < DOOR + 0.12 && if kind == 2 { y < 1.95 + (0.95f32 * 0.95 - x * x).max(0.0).sqrt() } else { y < HIGH + 0.05 };
+    m.paint(Stone, 0x4c484e);
+    for i in 0..12 {
+        let x = -2.09 + i as f32 * 0.38;
+        let end = top(x).min(top(x - 0.2)).min(top(x + 0.2)) - 0.45;
+        let from = if x.abs() < DOOR + 0.33 { HIGH + 0.45 } else { -0.2 };
+        if end > from + 0.05 {
+            m.cube(vec3(x, (from + end) * 0.5, 0.0), vec3(0.38, end - from, 0.66));
+        }
+    }
+    m.stone_like(Some(weathered()));
+    courses(m, 2.3, &top, &hole);
+    stone_paint(m);
+    hewn(m, vec3(0.0, -0.02, 0.0), vec3(1.75, 0.16, 1.40), 0.03, 5);
+    // The sides of the opening: stones as deep as the wall.
+    for side in [-1.0, 1.0f32] {
+        let mut y = 0.04;
+        while y < if kind == 2 { 1.90 } else { HIGH - 0.06 } {
+            let h = m.r(0.26, 0.38);
+            stone_paint(m);
+            let out = m.r(-0.02, 0.03);
+            hewn(m, vec3(side * (DOOR + 0.19 + out), y + h * 0.5, 0.0), vec3(0.38, h - 0.014, 1.04), 0.035, 4);
+            y += h;
+        }
+    }
+    match kind {
+        2 => {
+            for i in 0..9 {
+                let a = (i as f32 + 0.5) / 9.0 * PI;
+                stone_paint(m);
+                let out = m.r(0.0, 0.05);
+                m.turned(vec3(a.cos() * (DOOR + 0.17), 1.95 + a.sin() * (DOOR + 0.17), 0.0), Quat::from_rotation_z(a), |m| hewn(m, Vec3::ZERO, vec3(0.36, 0.31, 1.14 + out), 0.03, 4));
+            }
+        }
+        1 => {
+            // Half of the lintel still lies in its place, the other half leans where it fell.
+            stone_paint(m);
+            hewn(m, vec3(-0.88, HIGH + 0.18, 0.0), vec3(0.85, 0.38, 1.16), 0.05, 5);
+            stone_paint(m);
+            m.turned(vec3(1.15, 0.36, 1.05), Quat::from_euler(glam::EulerRot::YXZ, 0.5, 0.16, 0.42), |m| hewn(m, Vec3::ZERO, vec3(1.35, 0.38, 0.60), 0.05, 5));
+        }
+        _ => {
+            stone_paint(m);
+            hewn(m, vec3(0.0, HIGH + 0.18, 0.0), vec3(2.55, 0.38, 1.16), 0.04, 6);
+        }
+    }
+    for (i, (x, z)) in [(-1.22, 0.62), (1.22, 0.62), (-1.22, -0.62), (1.22, -0.62f32)].into_iter().enumerate() {
+        let short = kind == 1 && i % 2 == 1;
+        stone_paint(m);
+        hewn(m, vec3(x, 0.14, z), vec3(0.66, 0.40, 0.52), 0.035, 4);
+        stone_paint(m);
+        hewn(m, vec3(x, 0.40, z), vec3(0.56, 0.14, 0.44), 0.030, 4);
+        for k in 0..if short { 2 } else { 4 } {
+            let y = 0.47 + k as f32 * 0.50;
+            stone_paint(m);
+            let turn = m.r(-1.5, 1.5);
+            m.at(vec3(x, y + 0.25, z), turn, |m| {
+                hewn(m, Vec3::ZERO, vec3(0.42, 0.49, 0.34), 0.020, 4);
+                // Ribs along the face of the pillar.
+                for r in [-0.13, 0.0, 0.13] {
+                    m.block(vec3(r, 0.0, z.signum() * 0.175), vec3(0.07, 0.47, 0.05), 0.018);
+                }
+            });
+        }
+        if !short {
+            for (y, w, h) in [(2.53, 0.50, 0.12), (2.66, 0.60, 0.14), (2.80, 0.72, 0.14)] {
+                stone_paint(m);
+                hewn(m, vec3(x, y, z), vec3(w, h, w * 0.78), 0.025, 4);
+            }
+        }
+    }
+    // What is left of the moulding above it.
+    for z in [-0.60, 0.60f32] {
+        for i in 0..7 {
+            let x = -1.56 + i as f32 * 0.52;
+            if top(x) < 3.35 || m.chance(0.22) { continue; }
+            stone_paint(m);
+            hewn(m, vec3(x, 3.10, z), vec3(0.51, 0.20, 0.34), 0.030, 4);
+        }
+    }
+    if kind == 3 {
+        for (y, a) in [(0.75, 0.10), (1.35, -0.16), (2.0, 0.05f32)] {
+            board(m, vec3(-1.05, y - a, 0.34), vec3(1.05, y + a, 0.36), 0.19);
+        }
+    }
+    for i in 0..11 {
+        let z = if i % 2 == 0 { 1.0 } else { -1.0 } * m.r(0.9, 1.8);
+        let x = m.r(1.0, 2.4) * if m.chance(0.5) { 1.0 } else { -1.0 };
+        let size = m.r(0.12, 0.40);
+        fallen_stone(m, vec3(x, 0.0, z), size);
+    }
+    let sheets = [m.sheet(twigs(IVY)), m.sheet(twigs(DRY))];
+    for i in 0..6 {
+        let x = m.r(1.5, 2.2) * if i % 2 == 0 { 1.0 } else { -1.0 };
+        let z = if i % 3 == 0 { -1.0 } else { 1.0 };
+        let long = m.r(0.9, 2.6).min(top(x) * 0.9);
+        ivy(m, sheets[(i % 3 == 2) as usize], vec3(x, top(x) - 0.05, z * 0.50), Vec3::Z * z, long);
+    }
+}
+
 fn wall(m: &mut Maker) {
     let kind = (m.variant - 1) % 4;
     let s = m.r(0.0, 60.0);
@@ -236,30 +426,7 @@ fn wall(m: &mut Maker) {
         }
     }
     m.stone_like(Some(weathered()));
-    let mut y = -0.12;
-    let mut row = 0;
-    while y < 5.2 {
-        let h = m.r(0.19, 0.29);
-        let mut x = -3.0 + if row % 2 == 0 { 0.0 } else { -0.22 };
-        while x < 2.95 {
-            let w = m.r(0.28, 0.66).min(3.05 - x);
-            let mid = vec2(x + w * 0.5, y + h * 0.5);
-            let own = top(mid.x) - mid.y;
-            if own > 0.0 && !hole(mid.x, mid.y) {
-                // Two leaves of stone with the core between them; near the top single stones are missing.
-                for z in [-1.0, 1.0f32] {
-                    if own < 0.5 && m.chance(0.38) { continue; }
-                    stone_paint(m);
-                    let out = m.r(-0.035, 0.05);
-                    let turn = if own < 0.6 { m.r(-9.0, 9.0) } else { m.r(-1.2, 1.2) };
-                    m.at(vec3(mid.x, mid.y, z * (0.27 + out)), turn, |m| hewn(m, Vec3::ZERO, vec3(w - 0.018, h - 0.016, 0.50), 0.045, 3));
-                }
-            }
-            x += w;
-        }
-        y += h;
-        row += 1;
-    }
+    courses(m, 3.0, &top, &hole);
     if kind == 1 {
         for (y, w, h) in [(1.10, 1.7, 0.22), (2.66, 1.8, 0.30)] {
             stone_paint(m);
@@ -479,7 +646,7 @@ fn slabs(m: &mut Maker) {
     let mut done = vec![];
     while let Some((a, b)) = todo.pop() {
         let d = b - a;
-        if d.max_element() < 1.15 || (d.max_element() < 1.9 && m.chance(0.42)) {
+        if d.max_element() < 1.45 || (d.max_element() < 2.3 && m.chance(0.45)) {
             done.push((a, b));
             continue;
         }
@@ -492,9 +659,9 @@ fn slabs(m: &mut Maker) {
             todo.extend([(a, vec2(b.x, y)), (vec2(a.x, y), b)]);
         }
     }
-    m.paint(Stone, 0x55493f);
+    m.paint(Stone, 0x6a5648);
     m.cube(vec3(0.0, -0.16, 0.0), vec3(4.0, 0.16, 4.0));
-    m.stone_like(Some(weathered()));
+    m.stone_like(Some(paving()));
     for (a, b) in done {
         let (mid, d) = ((a + b) * 0.5, b - a);
         let c = m.pick(&[0xa8a29c, 0x9a9590, 0xb2aba2, 0xa09a92]);
@@ -529,8 +696,26 @@ fn slabs(m: &mut Maker) {
     }
 }
 
+/// What is left of a floor: large slabs that have sunk and shifted, with ground between them for grass to grow in.
+fn strewn_slabs(m: &mut Maker) {
+    m.stone_like(Some(paving()));
+    let mut there: Vec<(Vec2, f32)> = vec![];
+    for _ in 0..60 {
+        let p = vec2(m.r(-2.4, 2.4), m.r(-2.4, 2.4));
+        let d = vec2(m.r(1.1, 2.2), m.r(0.8, 1.4));
+        let r = d.length() * 0.44;
+        if there.len() > 6 || there.iter().any(|(q, s)| q.distance(p) < r + s) { continue; }
+        there.push((p, r));
+        m.paint(Stone, 0xa8a29c);
+        let lean = if m.chance(0.3) { 0.07 } else { 0.02 };
+        let q = Quat::from_euler(glam::EulerRot::YXZ, m.r(-0.22, 0.22) + if m.chance(0.4) { PI / 2.0 } else { 0.0 }, m.r(-lean, lean), m.r(-lean, lean));
+        let y = m.r(-0.045, 0.02);
+        m.turned(vec3(p.x, y, p.y), q, |m| hewn(m, Vec3::ZERO, vec3(d.x, 0.17, d.y), 0.022, 6));
+    }
+}
+
 fn loose_slab(m: &mut Maker) {
-    m.stone_like(Some(weathered()));
+    m.stone_like(Some(paving()));
     for i in 0..1 + m.variant % 2 {
         let c = m.pick(&[0x928f94, 0x86848a, 0x9a969a]);
         m.paint(Stone, c);
@@ -551,8 +736,43 @@ fn loose_slab(m: &mut Maker) {
     }
 }
 
+/// Walls of large blocks as they look from far away: courses, a tone for each block, and dark runs of water.
+fn far_masonry() -> Surface {
+    once("far masonry".into(), || {
+        let rows = 4;
+        // Which block a place belongs to, and how near it is to a joint.
+        let block = |p: Vec2| {
+            let q = p + vec2(tiled(p, 20, 20, 121) - 0.5, tiled(p, 20, 20, 122) - 0.5) * 0.008;
+            let y = q.y * rows as f32;
+            let row = (y.floor() as i32).rem_euclid(rows);
+            let x = q.x * 2.0 + 0.5 * (row % 2) as f32 + 0.22 * luck(row + 77);
+            let (fx, fy) = (x - x.floor(), y - y.floor());
+            let edge = (fx.min(1.0 - fx) * 0.5).min(fy.min(1.0 - fy) / rows as f32);
+            (row * 17 + (x.floor() as i32).rem_euclid(2), smooth(0.016, 0.004, edge))
+        };
+        let mut c = Canvas::new(1024, hex(0x5c5662));
+        c.all(|p| {
+            let (n, joint) = block(p);
+            let small = tiled(p, 40, 40, 123) * 0.6 + tiled(p, 120, 120, 124) * 0.4;
+            let mut o = mix(hex(0x4a4652), hex(0x7e7680), 0.15 + 0.45 * luck(n * 13 + 5) + 0.40 * small);
+            o *= 1.0 - 0.28 * smooth(0.50, 0.80, tiled(p, 14, 2, 125));
+            (o * (1.0 - 0.42 * joint), 1.0)
+        });
+        let mut f = Canvas::new(1024, vec3(0.5, 0.5, 0.94));
+        let e = 1.0 / 1024.0;
+        f.change(Vec2::ZERO, Vec2::ONE, |p, o| {
+            let high = |p: Vec2| { let (n, joint) = block(p); luck(n * 29 + 3) * 0.006 - joint * 0.010 + 0.003 * tiled(p, 60, 60, 126) };
+            let slope = vec2(high(p - Vec2::X * e) - high(p + Vec2::X * e), high(p - Vec2::Y * e) - high(p + Vec2::Y * e)) / (2.0 * e);
+            let n = vec3(slope.x.clamp(-1.0, 1.0), -slope.y.clamp(-1.0, 1.0), 1.0).normalize();
+            *o = [0.5 + 0.5 * n.x, 0.5 + 0.5 * n.y, 0.94, 1.0 - 0.6 * block(p).1];
+        });
+        Surface { info: Info { about: "Far masonry".into(), tile: 1.0, normal_strength: 1.0, ..Default::default() }, color: Some(c.picture()), fine: Some(f.picture()), extra: None }
+    })
+}
+
 /// Towers that carry smaller towers, with buttresses, windows and pointed roofs, some of them broken.
 fn castle(m: &mut Maker) {
+    m.stone_like(Some(far_masonry()));
     let stone = |m: &mut Maker, k: f32| {
         let c = mix(hex(0x46424e), hex(0x6c6470), k) * 255.0;
         m.paint(Stone, (c.x as u32) << 16 | (c.y as u32) << 8 | c.z as u32);
@@ -575,16 +795,20 @@ fn castle(m: &mut Maker) {
             m.cube(p + Vec3::Y * up * 0.32, vec3(0.55, up * 0.66, 0.55));
             m.cube(p + Vec3::Y * (up * 1.09 - 0.7), vec3(0.7, 1.4, 0.7));
             // Tall windows without light.
+            m.plain = true;
             m.paint(Stone, 0x241f2c);
             for y in [0.45, 0.82] {
                 let q = vec3(x, up * y, z) + polar(r * 0.93, a + PI / sides as f32);
                 m.at(q, (a + PI / sides as f32).to_degrees(), |m| m.cube(Vec3::ZERO, vec3(0.45, up * 0.11, 0.5)));
             }
+            m.plain = false;
         }
         if m.chance(0.7) {
+            m.plain = true;
             stone(m, 0.05);
             let roof = high * m.r(0.26, 0.40);
             m.lathe_at(vec3(x, up * 1.09 - 1.0, z), &[(r * 1.02, 0.0), (r * 0.52, roof * 0.40), (r * 0.12, roof * 0.86), (0.0, roof)], sides);
+            m.plain = false;
         } else {
             for (_, a) in ring(7) {
                 stone(m, light);
@@ -904,47 +1128,6 @@ pub fn broadleaf(m: &mut Maker, c: &'static [u32], bark: Surface, high: f32, bro
         let (turn, s) = (m.r(0.0, TAU), m.r(0.03, 0.055));
         let (u, v) = (vec3(turn.cos(), 0.1, turn.sin()) * s, vec3(-turn.sin(), 0.15, turn.cos()) * s * 0.6);
         m.quad([p - u, p + v, p + u, p - v], [Vec3::Y; 4]);
-    }
-}
-
-fn mesa(m: &mut Maker) {
-    let s = vec3(m.r(0.0, 90.0), m.r(0.0, 90.0), m.r(0.0, 90.0));
-    let high = m.r(22.0, 30.0);
-    let (nu, nv) = (200, 62);
-    // Hard layers stand out as ledges, soft ones are washed out.
-    let layer = |y: f32| noise(vec3(0.0, y * 0.38, 0.0) + s) * 0.72 + noise(vec3(7.0, y * 1.3, 0.0) + s) * 0.28;
-    let point = |i: usize, j: usize| {
-        let a = (i % nu) as f32 / nu as f32 * TAU;
-        let d = polar(1.0, a);
-        let t = j as f32 / nv as f32;
-        let own = high * (0.72 + 0.42 * noise(d * 1.6 + s) + 0.16 * noise(d * 6.0 + s));
-        let y = (t * 1.12).min(1.0) * own;
-        let gully = 1.0 - (noise(d * 7.0 + s + Vec3::Y * y * 0.02) * 2.0 - 1.0).abs();
-        let fine = noise(d * 19.0 + s + Vec3::Y * y * 0.10);
-        let bend = y + 2.0 * noise(d * 2.0 + s);
-        let slope = 1.0 - 0.36 * (y / high).powf(0.8);
-        let mut r = 24.0 * (0.74 + 0.5 * noise(d * 1.3 + s * 2.0)) * slope;
-        r += (layer(bend) - 0.5) * 5.4 - gully.powi(5) * 3.4 + (fine - 0.5) * 1.1;
-        // The scree at its foot, and the way over the top.
-        r += 6.0 * smooth(0.22, 0.0, t);
-        let over = smooth(0.893, 1.0, t);
-        d * r * (1.0 - over) + Vec3::Y * (y - 1.5 + over * 1.2 + if over > 0.0 { noise(d * 4.0 + s) } else { 0.0 })
-    };
-    for j in 0..nv {
-        for i in 0..nu {
-            let q = [point(i, j), point(i + 1, j), point(i + 1, j + 1), point(i, j + 1)];
-            for t in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
-                let n = (t[1] - t[0]).cross(t[2] - t[0]).normalize_or(Vec3::Y);
-                let mid = (t[0] + t[1] + t[2]) / 3.0;
-                let l = layer(mid.y);
-                let k = noise(mid * 0.4 + s) * 0.5 + l * 0.6;
-                let rock = mix(mix(hex(0x4c4a50), hex(0x74686a), smooth(0.35, 0.62, k)), hex(0x9a7468), smooth(0.62, 0.85, k));
-                let c = mix(rock, hex(0x86504a), smooth(0.66, 0.84, n.y + 0.2 * (noise(mid * 0.8 + s) - 0.5)) * smooth(0.25, 0.60, mid.y / high));
-                let c = c * 255.0;
-                m.paint(Stone, (c.x as u32) << 16 | (c.y as u32) << 8 | c.z as u32);
-                m.tri(t, [Vec3::ZERO; 3]);
-            }
-        }
     }
 }
 

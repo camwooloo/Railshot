@@ -718,6 +718,9 @@ impl Engine {
         g.log.add(g.world.time, format!("error: {e}"));
     }
     fn save_game(&mut self, slot: &str, label: &str) -> Result<(), String> {
+        if self.is_roblox() {
+            return Err("games for Roblox save with a DataStore in their own scripts, such as saving.server".into());
+        }
         let p = self.play.as_mut().ok_or("nothing is playing")?;
         p.save(slot, label, &self.doc.file, &self.doc.scene).map_err(|e| format!("the game could not be saved: {e}"))
     }

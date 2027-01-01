@@ -42,6 +42,8 @@ pub struct Solid {
     pub leaf: bool,
 }
 
+/// How many faces a large rock gets, each of them two wedges.
+const FACES: usize = 55;
 /// How thick something is that has no thickness of its own.
 pub const SHEET: f32 = 0.06;
 
@@ -211,6 +213,15 @@ pub fn solids(name: &str) -> Option<(Vec<Solid>, Vec<Lamp>)> {
             all.extend(clouds(s));
         }
     }
+    // Rock that was worn into shape is one large skin, with no solids to write down. It becomes flat faces.
+    if all.is_empty()
+        && let Some(skin) = m.sheets.iter().find(|s| !s.surface.info.cutout)
+    {
+        let color = color_of(&skin.surface);
+        let model = super::make(name).ok()?;
+        all = from_mesh(&model.mesh, model.size, FACES, |_| (Material::Stone, color));
+        all.iter_mut().for_each(|s| s.at += model.centre);
+    }
     // Nobody sees the twigs between the leaves.
     if all.iter().any(|s| s.leaf) {
         let (leaves, wood): (Vec<_>, Vec<_>) = all.into_iter().partition(|s| s.leaf);
@@ -359,6 +370,6 @@ mod tests {
             }
         }
         assert!(none.len() < 14, "{none:?}");
-        assert!(off.len() <= 6, "{off:#?}");
+        assert!(off.len() <= 4, "{off:#?}");
     }
 }

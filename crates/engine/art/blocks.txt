@@ -117,6 +117,7 @@ soft-grass
 soft-fern
 ruin-wall
 ruin-arch
+ruin-doorway
 ruin-tower
 ruin-column
 worn-slabs
@@ -125,6 +126,7 @@ dry-grass
 gold-tree
 rock-mesa
 old-wreckage
+strewn-slabs
 loose-slab
 far-castle
 ember

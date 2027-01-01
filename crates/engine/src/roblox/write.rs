@@ -284,6 +284,10 @@ fn object(o: &Object, library: &Library, root: &Path, report: &mut Report) -> Op
                 (all.collect(), vec![])
             }
         };
+        if pieces.is_empty() && lamps.is_empty() {
+            report.note("Single tufts of grass and fern were left out. Roblox grows its own grass on terrain of the material Grass".into());
+            return None;
+        }
         report.parts += pieces.len();
         let mut names: BTreeMap<&str, usize> = BTreeMap::new();
         let mut group = InstanceBuilder::new("Model").with_name(&o.name);

@@ -732,7 +732,8 @@ mod tests {
             look::dress(&ctx);
             crate::menu::paint::dress(&ctx);
             let mut d = Self { ctx, editor: Editor::new(), doc: Doc::open(&root, None).unwrap(), time: 0.0, size: vec2(1600.0, 900.0), store: Default::default(), pad: Default::default() };
-            d.editor.move_in(Home::guest(root), Some(Desk::Scene));
+            // Not the person's own settings and Claude: what those say would change where the buttons are, at any moment.
+            d.editor.move_in(Home::demo("closed", false, root), Some(Desk::Scene));
             d.editor.eye = Vec3::new(-1.2, 2.2, 4.6);
             d.editor.look_at(Vec3::new(2.8, 0.7, 0.6));
             d.frame(vec![]);
@@ -1013,13 +1014,17 @@ mod tests {
         for height in [900.0, 2600.0] {
             let mut d = Bench::new(&format!("buttons-{height}"));
             d.size.y = height;
+            if height > 1000.0 {
+                // The button to connect Claude moves those beside it.
+                d.editor.move_in(Home::demo("closed,off", false, d.doc.root.clone()), Some(Desk::Scene));
+            }
             d.editor.add_enemy(&mut d.doc, &crate::foes::KINDS[0], Some(Vec3::new(1.5, 0.0, 0.0))).unwrap();
             for (desk, pull) in Desk::ALL.into_iter().flat_map(|d| [(d, 0.0), (d, 24.0)]) {
                 // DESK=Roblox tries only that page while somebody works on it.
                 if std::env::var("DESK").is_ok_and(|only| only != format!("{desk:?}")) {
                     continue;
                 }
-                let mut pressed = std::collections::HashSet::new();
+                let (mut pressed, mut idle) = (std::collections::HashSet::new(), 0);
                 for round in 0..600 {
                     if d.doc.scene.objects.is_empty() {
                         d.key(egui::Key::Z, egui::Modifiers::COMMAND);
@@ -1033,12 +1038,12 @@ mod tests {
                         d.doc.selected = d.doc.scene.objects.get(round / 12 * 7 % d.doc.scene.objects.len().max(1)).map(|o| o.id);
                     }
                     // Each part of this page is pressed for a while, and so is the page before there is a game.
-                    if desk == Desk::Roblox && round % 20 == 0 {
+                    if desk == Desk::Roblox && round % 12 == 0 {
                         d.doc.edit(|s, _| {
-                            s.roblox = (round % 80 != 0).then(Default::default);
+                            s.roblox = (round % 48 != 0).then(Default::default);
                             Ok(())
                         }).unwrap();
-                        d.editor.roblox.turn_to(round / 20);
+                        d.editor.roblox.turn_to(round / 12);
                     }
                     if desk == Desk::Cutscenes && round % 12 == 0 {
                         if d.doc.scene.cutscenes.is_empty() && round > 0 {
@@ -1050,6 +1055,7 @@ mod tests {
                     }
                     // One of the buttons hides all others.
                     d.editor.scene.bare = false;
+                    d.editor.land.show_panels();
                     d.editor.home.as_mut().unwrap().open(Some(desk));
                     d.frame(vec![]);
                     let key = |(l, at): &(egui::LayerId, Pos2)| (*l, at.x as i32 / 6, at.y as i32 / 6);
@@ -1060,11 +1066,14 @@ mod tests {
                     let front = all.iter().take_while(|(l, _)| l.order == all[0].0.order).count();
                     // In a mixed order, so that one choice doesn't always follow another.
                     let Some(&next) = all.get(round * 7919 % front.max(1)) else {
-                        if desk == Desk::Roblox && round < 200 {
-                            continue;
+                        // What was taken away comes back every 12 rounds, and may bring more.
+                        idle += 1;
+                        if idle > 12 {
+                            break;
                         }
-                        break;
+                        continue;
                     };
+                    idle = 0;
                     pressed.insert(key(&next));
                     if std::env::var("LOUD").is_ok() {
                         eprintln!("{desk:?} {height} {pull} {round} {:?} {:?}", next.0.order, next.1);
