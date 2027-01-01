@@ -4,3 +4,4 @@ pub mod gpu;
 pub mod occlusion;
 pub mod renderer;
 pub mod scene;
+pub mod dxbc;
