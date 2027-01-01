@@ -4,6 +4,7 @@ mod app;
 mod assets;
 mod audio;
 mod character;
+mod controls;
 mod discord;
 mod dlss;
 mod doc;
@@ -11,13 +12,22 @@ mod drawing;
 mod drawn;
 mod editor;
 mod figures;
+mod foes;
 mod hidden;
 mod import;
 mod kit;
+mod ground;
+mod land;
 mod levels;
+mod cutscene;
+mod limbs;
+mod limp;
 mod look;
 mod meadow;
+mod menu;
 mod mesh;
+mod nav;
+mod pad;
 mod pc;
 mod perf;
 mod play;
@@ -29,8 +39,10 @@ mod remote;
 mod render;
 mod rig;
 mod runs;
+mod save;
 mod scene;
 mod script;
+mod ship;
 mod solid;
 mod sound;
 mod starters;
@@ -38,17 +50,22 @@ mod studio;
 mod surface;
 mod surround;
 mod tray;
+mod vfx;
 mod world;
 
 use std::path::PathBuf;
 
 const HELP: &str = "\
 railshot [options]
+  --program           the program as people see it: its home page first, with everything else in the same window
   --edit              start in the editor (F1 switches at any time)
+  --open PART         with --program or --edit: start in scene, land, characters, looks, blocks, effects, menus,
+                      cutscenes, music or controls
+  --import FILE       with --edit: bring in a model and put it in the scene
   --scene NAME        open scenes/NAME.json
   --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
                       dungeon-escape, top-down-forest, moon-base,
-                      shrine-hill, ember-ruins or blank
+                      shrine-hill, ember-ruins, raider-keep, wild-valley or blank
   --style NAME        the graphics style for --game, such as cartoon
   --size WxH          size of the picture, such as 2560x1440
   --fullscreen        fill the screen (F11 switches at any time)
@@ -67,6 +84,10 @@ railshot [options]
   --background        no window and no sound, only one icon in the system tray for all engines
   --test NAME         a name of its own, so that several can run in one project at the same time
   --about TEXT        what this test tries out, for the person who clicks the icon
+  --as-player         play the project as its players will see it: from its first scene, without the editor
+  --export            make the project's game as game.json says, in the folder exports, and close
+  --export-with FILE  the same with another railshot.exe, such as the one for Windows when this is Linux
+  --block-pictures    make the pictures of all building blocks for the editor, with --size 640x640, and close
   --no-focus          don't take the keyboard from the program in front
   --root FOLDER       the project folder, when started from somewhere else
   --tray              only the icon and its window, for engines that run already. They start it themselves";
@@ -77,6 +98,9 @@ pub struct Args {
     pub game: Option<String>,
     pub style: Option<String>,
     pub edit: bool,
+    pub open: Option<railshot_front::home::Desk>,
+    pub program: bool,
+    pub import: Option<PathBuf>,
     pub size: (u32, u32),
     pub fullscreen: bool,
     pub mute: bool,
@@ -88,37 +112,66 @@ pub struct Args {
     pub by: String,
     pub owner: Option<String>,
     pub export_sound: Option<String>,
+    /// Make the game out of this program and close.
+    pub export: Option<PathBuf>,
+    /// Take the pictures of all building blocks for the editor, for those who add blocks.
+    pub block_pictures: bool,
     pub bench: Option<f32>,
+    /// Where saved games and the player's settings go. Left out, it is a folder for trying things out.
+    pub place: Option<save::Place>,
     pub render: render::Options,
+    /// A game for players, without anything of the editor: an exported one, or a try of how it will be.
+    pub player: Option<ship::Shipped>,
+}
+
+impl Args {
+    fn new() -> Self {
+        Self {
+            root: PathBuf::new(),
+            scene: None,
+            game: None,
+            style: None,
+            edit: false,
+            open: None,
+            program: false,
+            import: None,
+            size: (1600, 900),
+            fullscreen: false,
+            mute: false,
+            no_focus: false,
+            background: false,
+            test: None,
+            about: String::new(),
+            by: String::new(),
+            owner: None,
+            export_sound: None,
+            export: None,
+            block_pictures: false,
+            bench: None,
+            place: None,
+            render: render::Options::default(),
+            player: None,
+        }
+    }
 }
 
 fn args() -> Result<Args, String> {
-    let mut a = Args {
-        root: PathBuf::new(),
-        scene: None,
-        game: None,
-        style: None,
-        edit: false,
-        size: (1600, 900),
-        fullscreen: false,
-        mute: false,
-        no_focus: false,
-        background: false,
-        test: None,
-        about: String::new(),
-        by: String::new(),
-        owner: None,
-        export_sound: None,
-        bench: None,
-        render: render::Options::default(),
-    };
+    let mut a = Args::new();
     let mut root = None;
+    let mut as_player = false;
     let mut list = std::env::args().skip(1);
     while let Some(arg) = list.next() {
         let mut value = || list.next().ok_or(format!("{arg} needs a value"));
         let number = |v: String| v.parse::<u32>().map_err(|_| format!("'{v}' is not a number"));
         match arg.as_str() {
             "--edit" => a.edit = true,
+            "--open" => {
+                use railshot_front::home::Desk;
+                let v = value()?;
+                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, land, characters, looks, blocks, effects, menus, cutscenes, music or controls"))?);
+            }
+            "--program" => (a.program, a.edit) = (true, true),
+            "--import" => a.import = Some(PathBuf::from(value()?)),
             "--scene" => a.scene = Some(value()?),
             "--game" => a.game = Some(value()?),
             "--style" => a.style = Some(value()?),
@@ -159,6 +212,10 @@ fn args() -> Result<Args, String> {
             "--bench" => a.bench = Some(value()?.parse::<f32>().map_err(|e| e.to_string())?.clamp(1.0, 120.0)),
             "--mute" => a.mute = true,
             "--export-sound" => a.export_sound = Some(value()?),
+            "--export" => a.export = Some(std::env::current_exe().map_err(|e| e.to_string())?),
+            "--export-with" => a.export = Some(PathBuf::from(value()?)),
+            "--block-pictures" => (a.block_pictures, a.edit, a.open) = (true, true, Some(railshot_front::home::Desk::Blocks)),
+            "--as-player" => as_player = true,
             "--background" => a.background = true,
             "--test" => a.test = Some(value()?),
             "--about" => a.about = value()?.chars().take(200).collect(),
@@ -174,22 +231,87 @@ fn args() -> Result<Args, String> {
         }
     }
     a.root = root.or_else(find_root).ok_or("the project folder was not found. Use --root")?;
+    if as_player {
+        let mut project = ship::Project::of(&a.root, "", doc::START_SCENE)?;
+        if let Some(scene) = a.scene.take() {
+            project.start = scene;
+        }
+        a.player(ship::Shipped { project, root: a.root.clone() });
+    }
     Ok(a)
 }
 
+impl Args {
+    /// As the settings of the game say.
+    fn player(&mut self, s: ship::Shipped) {
+        let p = &s.project;
+        (self.root, self.scene) = (s.root.clone(), Some(p.start.clone()));
+        self.fullscreen = p.opens == ship::Opens::FullScreen;
+        (self.render.quality, self.render.vsync) = (p.quality, p.vsync);
+        self.player = Some(s);
+    }
+
+    /// Of an exported game. Players get no options of the engine, only a few for a PC that has trouble with the usual ones.
+    fn exported(s: ship::Shipped) -> Self {
+        let mut a = Self::new();
+        a.place = Some(save::Place::own(&s.project.id));
+        a.player(s);
+        let list: Vec<String> = std::env::args().skip(1).collect();
+        for (i, arg) in list.iter().enumerate() {
+            match arg.as_str() {
+                "--windowed" => a.fullscreen = false,
+                "--fullscreen" => a.fullscreen = true,
+                "--mute" => a.mute = true,
+                "--dx12" => a.render.backend = wgpu::Backends::DX12,
+                "--quality" => a.render.quality = list.get(i + 1).and_then(|q| render::Quality::parse(q)).unwrap_or(a.render.quality),
+                _ => {}
+            }
+        }
+        a
+    }
+}
+
 /// The project is the nearest folder that has a `scenes` folder, from here or from the program upwards.
+/// For an installed engine it is the one that the start window keeps.
 fn find_root() -> Option<PathBuf> {
     let start = [std::env::current_dir().ok(), std::env::current_exe().ok()];
-    start.into_iter().flatten().find_map(|p| p.ancestors().find(|a| a.join("scenes").is_dir()).map(Into::into))
+    start.into_iter().flatten().find_map(|p| p.ancestors().find(|a| a.join("scenes").is_dir()).map(Into::into)).or_else(chosen_project)
+}
+
+fn chosen_project() -> Option<PathBuf> {
+    let text = std::fs::read_to_string(runs::home()?.join("start.json")).ok()?;
+    let start: serde_json::Value = serde_json::from_str(&text).ok()?;
+    Some(PathBuf::from(start["project"].as_str()?)).filter(|p| p.is_dir())
 }
 
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--tray") {
         return tray::run();
     }
-    let run = |a: Args| match &a.export_sound {
-        Some(name) => studio::export(&a.root, name).map(|r| println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default())),
-        None => app::run(a),
+    if let Some(game) = ship::find() {
+        let name = game.as_ref().map_or("This game", |g| g.project.name.as_str()).to_string();
+        // Players have no window with the words of a program in it.
+        let (usual, called) = (std::panic::take_hook(), name.clone());
+        std::panic::set_hook(Box::new(move |p| {
+            usual(p);
+            ship::complain(&called, &format!("The game had to stop: {p}"));
+        }));
+        if let Err(e) = game.map(Args::exported).and_then(app::run) {
+            ship::complain(&name, &e);
+            std::process::exit(1);
+        }
+        return;
+    }
+    let run = |a: Args| {
+        let tell = |r: serde_json::Result<String>| println!("{}", r.unwrap_or_default());
+        if let Some(name) = &a.export_sound {
+            studio::export(&a.root, name).map(|r| tell(serde_json::to_string_pretty(&r)))
+        } else if let Some(from) = &a.export {
+            let project = ship::Project::of(&a.root, "", a.scene.as_deref().unwrap_or(doc::START_SCENE))?;
+            ship::export(&a.root, &project, from, &Default::default()).map(|m| tell(serde_json::to_string_pretty(&m)))
+        } else {
+            app::run(a)
+        }
     };
     if let Err(e) = args().and_then(run) {
         eprintln!("{e}");

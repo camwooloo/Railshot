@@ -1,0 +1,8 @@
+{
+  "about": "Soap bubbles that rise and burst.",
+  "endless": true,
+  "seconds": 3,
+  "layers": [
+    {"name": "Bubbles", "look": "bubble", "rate": 7, "life": 4, "from": "disc", "wide": 0.7, "tall": 0.2, "speed": 0.6, "speed_mix": 0.5, "spread": 25, "stir": 0.35, "size": 0.24, "size_mix": 0.7, "grow": [[0, 0.2], [0.1, 1], [0.97, 1], [1, 0.9]], "turned": false, "colors": [{"at": 0, "color": "#c8f4ff"}, {"at": 0.5, "color": "#ffd0f4"}, {"at": 1, "color": "#d8ffd8"}], "fade": [[0, 0.9], [0.97, 0.9], [1, 0]], "glow": 1.6, "shine": 0.7, "lit": 0.4, "soft": 0.05}
+  ]
+}

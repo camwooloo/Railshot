@@ -1,0 +1,12 @@
+{
+  "about": "A heavy blow that runs over the ground in rings and throws up stones.",
+  "seconds": 0.7,
+  "sound": "heavy-impact",
+  "shake": 0.5,
+  "light": {"color": "#ffc890", "strength": 50, "range": 9, "height": 0.4},
+  "layers": [
+    {"name": "Rings", "look": "ring", "facing": "flat", "burst": 1, "rate": 8, "lasts": 0.3, "life": 0.6, "life_mix": 0, "size": 9, "size_mix": 0.15, "speed": 0, "raise": 0.05, "grow": [[0, 0], [0.25, 0.62], [0.6, 0.9], [1, 1]], "colors": [{"at": 0, "color": "#fff0d8"}, {"at": 1, "color": "#d08040"}], "fade": [[0, 1], [1, 0]], "glow": 5, "soft": 0},
+    {"name": "Dust", "look": "smoke", "burst": 34, "rate": 0, "life": 1.5, "from": "ring", "wide": 1, "tall": 0, "raise": 0.2, "speed": 0.6, "spread": 30, "outward": 8.5, "drag": 3, "size": 1.9, "grow": [[0, 0.35], [0.4, 0.8], [1, 1]], "spin": 40, "colors": [{"at": 0, "color": "#b8a488"}], "fade": [[0, 0], [0.08, 0.55], [1, 0]], "shine": 0, "lit": 1, "dissolve": 0.5, "soft": 0.5},
+    {"name": "Stones", "look": "shard", "facing": "free", "burst": 26, "rate": 0, "life": 1.4, "from": "disc", "wide": 2, "tall": 0, "speed": 5.5, "speed_mix": 0.6, "spread": 35, "weight": 1, "floor": "bounce", "spin": 480, "size": 0.17, "size_mix": 0.7, "colors": [{"at": 0, "color": "#7a6c5c"}], "fade": [[0, 1], [0.85, 1], [1, 0]], "shine": 0, "lit": 1, "soft": 0}
+  ]
+}

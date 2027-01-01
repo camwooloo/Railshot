@@ -7,10 +7,11 @@
 use crate::assets::plain_name;
 use crate::discord::{News, Party, Shown};
 use crate::doc::patched;
+use crate::nav::{Goal, Room, State};
 use crate::play::Game;
 use crate::scene::{Object, Rgb};
 use crate::world::{How, PLAYER, Sound, Text, reach};
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 use mlua::{Error, Function, Lua, LuaSerdeExt, MetaMethod, Table, UserData, UserDataFields, UserDataMethods, Value, Variadic, Vector, VmState};
 use rapier3d::prelude::SharedShape;
 use std::cell::{Cell, RefCell};
@@ -18,6 +19,8 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime};
+
+mod keep;
 
 /// A script that takes longer than this in one go is stopped, so that the engine never hangs.
 const TIME_LIMIT: Duration = Duration::from_millis(500);
@@ -72,13 +75,46 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
                         for o:animate the movements Wave, Strike, Smash, Dodge, Hurt, Cast and Defeat (with {hold=true}),
                         and the poses Ready, Glance, Crossed and Kneel for o.animation
                         Without that they blink by themselves, and built-in characters change their mood for a moment now and then
+  o:fall(push)          lets a 3D character go limp: physics moves the whole body, pushed by a vector in m/s, or nothing.
+                        They lie where they fall (o.fallen is true, o.position follows) until o:get_up(), which returns
+                        how many seconds it takes. o:move_to(v) puts them somewhere else, standing at once.
+                        For hits: o:fall(vector.normalize(o.position - from) * 5 + vec(0, 2, 0)). It works on the player's body too.
+                        People need bones with usual names, as from Mixamo, Blender, Unreal or make_character
+  Feet fit stairs and slopes by themselves when the scene's `feet` setting is on, as it is in new scenes.
   To show the player as such a character, give the player's `body` setting the id of the object.
 
+WALKING  Characters find their own way: around walls, up stairs, through doors that open, and past each other. Nothing has to be
+  prepared, and levels may change while playing. Use it for enemies, animals, villagers and friends.
+  o:walk_to(target, {speed=3, near=1})  go to a place, an object or `player`, and keep following that until told otherwise.
+                        near is how close is close enough. Call it as often as you like
+  o.walking             "walking", "arrived", "stuck" (no way leads there, and they stand as near as they can get), or nil
+  o:stop_walking()      o:watch(target) keeps facing it, also while walking elsewhere. o:watch() ends that
+  o:shove(vec(0,2,6))   a push that fades, for hits. It never goes through walls.   o.feet is where they stand, o.tall how tall they are
+  o:sees(target, {far=18, angle=140})   whether nothing stands in between. angle is how wide they look. player or an object
+  o:find_cover(target, {far=12})        {hide, peek}: a place nearby where target can't see them, and a step beside it to look out. Or nil
+  find_way(from, to, {radius=0.3, height=1.8})   {points, length, whole}. whole is false if it can't be reached. For testing levels
+
+ENEMIES  The ready-made script `enemy` does all of this: put it on a character, and give settings in `data`. See READY-MADE SCRIPTS.
+  `hero` on the player's own body lets the player hit back. Both talk in messages, which your own scripts can use too:
+  send("hit", {object=id, damage=20, from=position, by="player"})   hurts an enemy or a friend with the script enemy
+  send("noise", {position=p, loud=15})   enemies within so many metres come and look
+  on("beaten", ...)  somebody was beaten   on("spotted", function(id) ... end)  an enemy has seen someone
+  on("enemies_left", function(n) ... end)  how many of the enemies are left, whenever that changes. 0 opens a gate, or wins the game
+
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
+         player.facing (where the body looks, in degrees like yaw) player.body (the object that shows the player, or nil)
          player.exists, player.data. Compare with other == player.
-INPUT    input.down("w") held now, input.pressed("space") since the last step, input.pointer() returns two vectors:
-         where the camera is, and the direction through the mouse pointer.
-         Names: a-z 0-9 space shift ctrl alt tab enter escape up down left right mouse1 mouse2 mouse3
+INPUT    input.down("use") held now, input.pressed("use") since the last step, input.amount("use") from 0 to 1, how far a stick or
+         trigger is pushed. Use the names of actions: they work with keyboard, mouse and gamepad, and players can change their buttons.
+         Every game has move_forward move_back move_left move_right jump run look_up look_down look_left look_right, which the player
+         obeys by itself, and use (E, X), primary (left mouse button, right trigger), secondary (right mouse button, left trigger).
+         set_controls adds more, such as "dodge" or "open_map". Keys work too, but only for those who have that key:
+         a-z 0-9 space shift ctrl alt tab enter escape up down left right mouse1 mouse2 mouse3 pad_a pad_b pad_x pad_y pad_up and others.
+         input.label("use") is what to press now, "E" or "X": write text("hint", `Press {input.label("use")}`), never a fixed key.
+         input.pointer() returns two vectors: where the camera is, and the direction through the mouse pointer or the right stick.
+         input.gamepad() tells whether the gamepad was used last. rumble(0.6, 0.3) shakes it: strength, seconds. camera.shake does that too.
+         For a page of controls: input.actions() lists {name, label, key, button}, input.rebind("jump") gives it the next key or
+         button that is pressed (Escape leaves it), input.reset() brings the usual ones back. Changes are kept by themselves.
 SOUND    sound("coin") plays a built-in sound, or a wav, ogg, mp3 or flac file from the project's sounds folder by its name.
          sound("hit/metal", {at=self.position, volume=0.8, pitch=1.2}) comes from a place, and gets quieter with distance.
          sound("music", {loop=true, volume=0.4}) goes on until stop_sound("music").
@@ -91,11 +127,56 @@ SOUND    sound("coin") plays a built-in sound, or a wav, ogg, mp3 or flac file f
 CAMERA   camera.shake(0.5) shakes the view for a moment, from 0.1 for a bump to 1 for an explosion.
          camera.set(eye, target) takes over the view, camera.release() gives it back, camera.fov
          camera.position and camera.direction tell where it is.
-EFFECTS  burst(position, {count=12, speed=3, size=0.07, color="#ffd24a"}) throws bright sparks, for pickups, hits and wins.
-WORLD    raycast(from, direction, distance) returns nil or {object, position, normal, distance}. object can be player
+CUTSCENES  cutscene("intro") plays a cutscene of the scene and returns its seconds, cutscene() ends it. The player stands still
+         meanwhile. on("cutscene_start", function(name) ... end) and on("cutscene_end", function(name) ... end) tell of it, also
+         after it was skipped, and its own events arrive as messages. cutscene_guide tells how to make one.
+EFFECTS  effect("explosion", position) plays a visual effect: fire, smoke, magic, lightning. list_effects names all that are
+         ready, and effect_guide tells how to make others. Its sound, its light and the shake of the view come along.
+         effect("campfire", o) or effect("healing", player) goes along with an object or the player, until it is stopped.
+         A third part changes it: {size=2, color="#66ff88" (its hue), turn=vec(0, 90, 0) in degrees,
+           along=direction (what is up in the effect points there, for jets and sparks that fly off a wall),
+           to=position or object (where beams and lightning end), up=1 (metres above), speed=1.5, sound=false}
+         It returns a handle: local e = effect("portal", vec(0, 1, 0))   e:stop() lets it burn out   e:move_to(v)
+           e.playing is false once it is gone, e.position, e.size and e.to can be set
+         o.effect = "torch" gives an object an effect of its own, and nil ends it. An object's `effect` can also be set with
+         change_scene, so torches and fires need no script at all.
+         burst(position, {count=12, speed=3, size=0.07, color="#ffd24a"}) throws a few simple bright sparks.
+WORLD    raycast(from, direction, distance) returns nil or {object, position, normal, distance, land}. object can be player.
+         It is nil where the ray met the land, and land is true then
          time() seconds since the start.   load_scene("name")
+         load_scene("house", {keep=true, at=vec(2, 0, 1), yaw=90}) keeps the scene that is left as it is now, for when the player comes
+         back to it, and puts the player at a place. Without at they start at the spawn.
+LAND     For scenes with land (the op "land" of change_scene). land.height(x, z) is the height of the ground, or nil beyond the edge.
+         land.normal(x, z) is the way it faces, land.layer(x, z) what it is made of: "grass", "earth", "rock", "sand", "snow".
+         land.change{how="lower", at={x, z}, radius=4, amount=1.5} digs while playing, with the fields of the op and how for "do".
+         What has changed goes into saved games.
+         With the scene's load_distance, objects far from the player sleep: they aren't drawn or solid, and their update waits.
+         find, get and o.data still work on them, and they wake as the player comes near. Scene scripts always run.
+SAVING   save.write("slot1", {label="By the lake"}) saves the whole game: the scene, the player, every object that has moved, changed,
+         gone or been made, every o.data and player.data, and save.data. save.load("slot1") goes on with it, false if there is none.
+         save.list() returns {slot, label, scene, played (seconds), time (for os.date), broken}, the newest first. save.exists(slot)
+         save.delete(slot) save.played(). For saving by itself: every(60, function() save.write("auto") end), or the ready-made
+         script checkpoint with data {saves=true}. on("saved", function(slot) ... end) comes when it is safely written, on("loaded", ..) after loading.
+         save.data         a table for the story, money and the like. It goes along to every scene, and into saved games
+         Variables of a script are not saved by themselves. Two functions do that, both optional:
+         function saving() return {open=open, hits=hits} end     what to keep: numbers, texts, vectors, tables, objects, player
+         function loaded(s) if s then open, hits = s.open, s.hits end end
+           runs after start() once everything is back in its place, with s nil if nothing was kept. Write texts on the screen again
+           here. Texts, timers from `after`, sounds and the camera of camera.set are not kept.
+SETTINGS settings.get("volume", 1) settings.set("volume", 0.5) keep what the player chooses, for all saved games: numbers, texts, true or false.
+         The engine obeys volume, music_volume, mouse_speed, stick_speed (1 is normal), rumble (0 to 1) and invert_look. Other names are yours.
 SCREEN   text("score", "Coins: 3", {x=0.5, y=0.1, size=32, color="#ffffff"}) shows words, x and y go from 0 to 1.
          text("score") takes them away.
+MENUS    Title screens, pause menus, health bars, inventories and shops are screens, made with write_menu. menu_guide tells how.
+         menu.show("inventory") opens one, menu.hide("inventory") closes it, menu.hide() closes all menus, menu.showing("shop")
+         menu.set("health", 80) gives a value to every screen that shows {health} or has a bar for it. It may be a number, words,
+           true or false, or a list of tables such as {{name="Rope", icon="bag", count=2}}. menu.set{a=1, b=2} sets several.
+         menu.get("health") reads one. "setting:volume" and others are the player's own settings.
+         menu.change("shop", "title", {text="Closed", color="bad"}) changes an element, with the fields of change_menu
+         on("press", function(p) ... end)     p.screen, p.id, p.value, and p.index and p.item for an entry of a list
+         on("changed", function(c) ... end)   the player has moved a slider or switch: c.name, c.value
+         A button with "do": ["send buy"] sends the message "buy" with its entry of the list: on("buy", function(item) ... end)
+         While a menu that pauses is open, update and timers stand still, and messages still arrive.
 DISCORD  What friends see, and invites. It needs an application id, which set_discord keeps for the project. Without one,
          and while no window is open, these do nothing. The game shows the name of the scene until it says more.
          discord.show{details="Level 3", state="Looking for a way out", image="cave", image_text="The cave",
@@ -147,6 +228,9 @@ struct Instance {
     update: Option<Function>,
     touched: Option<Function>,
     untouched: Option<Function>,
+    /// What it wants to keep in a saved game, and how it gets that back.
+    saving: Option<Function>,
+    loaded: Option<Function>,
     shape: Option<SharedShape>,
     touching: HashSet<u128>,
     stopped: bool,
@@ -245,10 +329,7 @@ impl Handle {
         let model = self.read(|o| o.model.clone())?;
         let g = self.game.borrow();
         let model = model.and_then(|m| g.world.library.find(&m)).map(|i| &g.world.library.models[i].1);
-        if let Some(d) = model.and_then(|m| m.drawing.as_ref()) {
-            return Ok(d.faces.clone());
-        }
-        Ok(model.into_iter().flat_map(|m| &m.surfaces).find_map(|s| s.info.toon.as_ref().filter(|t| !t.faces.is_empty())).map_or(vec![], |t| t.faces.clone()))
+        Ok(model.map_or(vec![], |m| m.faces()))
     }
     fn body<R>(&self, f: impl FnOnce(&mut rapier3d::prelude::RigidBody) -> R) -> mlua::Result<R> {
         let w = &mut self.game.borrow_mut().world;
@@ -287,6 +368,16 @@ impl UserData for Handle {
             h.place(from_lua(v)?, h.pose()?.1, false);
             Ok(())
         });
+        f.add_field_method_get("feet", |_, h| Ok(to_lua(h.game.borrow().world.feet_of(h.id).ok_or_else(|| h.gone())?)));
+        f.add_field_method_get("tall", |_, h| h.game.borrow().world.tall(h.id).ok_or_else(|| h.gone()));
+        f.add_field_method_get("walking", |_, h| {
+            let g = h.game.borrow();
+            Ok(g.world.nav.walkers.get(&h.id).filter(|w| w.goal.is_some()).map(|w| match w.state {
+                State::Walking => "walking",
+                State::Arrived => "arrived",
+                State::Stuck => "stuck",
+            }))
+        });
         f.add_field_method_get("rotation", |_, h| {
             let (y, x, z) = h.pose()?.1.to_euler(glam::EulerRot::YXZ);
             Ok(to_lua(Vec3::new(x, y, z) * (180.0 / std::f32::consts::PI)))
@@ -316,6 +407,7 @@ impl UserData for Handle {
         });
         f.add_field_method_get("animations", |_, h| Ok(h.mover(|m| m.rig.clips.iter().map(|c| c.name.clone()).collect::<Vec<_>>()).unwrap_or_default()));
         f.add_field_method_get("playing", |_, h| h.mover(|m| m.motion.playing(&m.rig).map(str::to_string)));
+        f.add_field_method_get("fallen", |_, h| Ok(h.game.borrow().world.has_fallen(h.id)));
         f.add_field_method_get("faces", |_, h| h.faces());
         f.add_field_method_get("face", |_, h| {
             let names = h.faces()?;
@@ -350,6 +442,14 @@ impl UserData for Handle {
         f.add_field_method_set("glow", |_, h, v: f32| {
             let v = finite(v)?;
             h.write(|o| o.glow = v)
+        });
+        f.add_field_method_get("effect", |_, h| h.read(|o| o.effect.clone()));
+        f.add_field_method_set("effect", |_, h, v: Option<String>| {
+            if let Some(n) = &v {
+                h.game.borrow().world.show.store.find(n).map_err(lua_error)?;
+            }
+            h.write(|o| o.effect = v)?;
+            h.game.borrow_mut().world.show_effect(h.id, false).map_err(lua_error)
         });
         f.add_field_method_get("light", |_, h| h.read(|o| o.light.as_ref().map(|l| l.intensity)));
         f.add_field_method_set("light", |_, h, v: f32| {
@@ -391,6 +491,57 @@ impl UserData for Handle {
             h.mover(|m| m.motion.play(&m.rig, &name, speed, hold))?.map_err(lua_error)
         });
         m.add_method("rest", |_, h, ()| h.mover(|m| m.motion.stop()));
+        m.add_method("walk_to", |_, h, (to, how): (Value, Option<Table>)| {
+            let to = goal(&to)?;
+            let get = |k: &str, usual: f32| how.as_ref().map_or(Ok(usual), |t| finite(t.get::<Option<f32>>(k)?.unwrap_or(usual)));
+            let (speed, near) = (get("speed", 3.0)?.clamp(0.05, 50.0), get("near", if matches!(to, Goal::Place(_)) { 0.3 } else { 1.2 })?.clamp(0.1, 1000.0));
+            h.read(|_| ())?;
+            h.game.borrow_mut().world.walk_to(h.id, to, speed, near);
+            Ok(())
+        });
+        m.add_method("stop_walking", |_, h, ()| {
+            h.game.borrow_mut().world.stop_walking(h.id);
+            Ok(())
+        });
+        m.add_method("watch", |_, h, to: Option<Value>| {
+            let to = to.filter(|t| !t.is_nil()).map(|t| goal(&t)).transpose()?;
+            h.game.borrow_mut().world.walker(h.id).map(|w| w.watch = to).ok_or_else(|| h.gone())
+        });
+        m.add_method("shove", |_, h, by: Vector| {
+            h.game.borrow_mut().world.shove(h.id, from_lua(by)?);
+            Ok(())
+        });
+        m.add_method("sees", |_, h, (to, how): (Value, Option<Table>)| {
+            let to = goal(&to)?;
+            let get = |k: &str, usual: f32| how.as_ref().map_or(Ok(usual), |t| finite(t.get::<Option<f32>>(k)?.unwrap_or(usual)));
+            let (far, angle) = (get("far", 18.0)?, get("angle", 140.0)?);
+            let g = h.game.borrow();
+            let Some((feet, tall, except)) = standing(&g, to) else { return Ok(false) };
+            Ok(g.world.sees(h.id, feet, tall, far, angle, except))
+        });
+        m.add_method("find_cover", |lua, h, (from, how): (Value, Option<Table>)| {
+            let from = goal(&from)?;
+            let far = how.and_then(|t| t.get::<Option<f32>>("far").transpose()).transpose()?.unwrap_or(12.0);
+            let far = finite(far)?.clamp(1.0, 60.0);
+            let g = &mut *h.game.borrow_mut();
+            let Some((feet, ..)) = standing(g, from) else { return Ok(None) };
+            let Some(c) = g.world.find_cover(h.id, feet, far) else { return Ok(None) };
+            lua.create_table_from([("hide", to_lua(c.hide)), ("peek", to_lua(c.peek))]).map(Some)
+        });
+        m.add_method("fall", |_, h, push: Option<Vector>| {
+            let push = push.map_or(Ok(Vec3::ZERO), from_lua)?.clamp_length_max(60.0);
+            h.game.borrow_mut().world.fall(h.id, push).map_err(lua_error)
+        });
+        m.add_method("get_up", |_, h, ()| {
+            let g = &mut *h.game.borrow_mut();
+            let takes = g.world.get_up(h.id);
+            if takes.is_some() && g.world.scene.player.body == Some(h.id) {
+                let (o, tall) = (g.world.object(h.id).map(|o| o.pos()).unwrap_or_default(), g.world.object(h.id).map_or(0.0, |o| o.size[1]));
+                let facing = g.world.at(h.id).map_or(Vec3::NEG_Z, |i| g.world.things[i].new.1 * Vec3::Z);
+                g.player.get_up(o - Vec3::Y * tall * 0.5, facing);
+            }
+            Ok(takes.unwrap_or(0.0))
+        });
         m.add_method("destroy", |_, h, ()| {
             h.game.borrow_mut().world.destroy(h.id);
             Ok(())
@@ -402,7 +553,119 @@ impl UserData for Handle {
     }
 }
 
+/// A place, an object or the player, as scripts name them.
+fn goal(v: &Value) -> mlua::Result<Goal> {
+    match v {
+        Value::Vector(v) => Ok(Goal::Place(from_lua(*v)?)),
+        Value::UserData(u) if u.is::<PlayerHandle>() => Ok(Goal::Player),
+        Value::UserData(u) if u.is::<Handle>() => Ok(Goal::Object(u.borrow::<Handle>()?.id)),
+        _ => Err(lua_error("this needs a place such as vec(1, 0, 2), an object, or player")),
+    }
+}
+
+/// Where somebody stands, how tall they are, and the id to leave out when looking at them.
+fn standing(g: &Game, who: Goal) -> Option<(Vec3, f32, u32)> {
+    match who {
+        Goal::Place(p) => Some((p, 1.7, 0)),
+        Goal::Object(id) => Some((g.world.feet_of(id)?, g.world.tall(id)?, id)),
+        Goal::Player => g.player.exists().then(|| (g.player.feet(), g.player.settings.height, 0)),
+    }
+}
+
 struct PlayerHandle(Shares, Rc<Shared>);
+
+/// A visual effect that a script has started.
+struct EffectHandle(u32, Shares);
+
+impl EffectHandle {
+    /// Nothing happens if it is gone already, as effects end by themselves.
+    fn with(&self, f: impl FnOnce(&mut crate::vfx::show::Playing)) {
+        if let Some(p) = self.1.borrow_mut().world.show.get(self.0) {
+            f(p);
+        }
+    }
+}
+
+impl UserData for EffectHandle {
+    fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("playing", |_, e| Ok(e.1.borrow_mut().world.show.get(e.0).is_some()));
+        f.add_field_method_get("position", |_, e| Ok(e.1.borrow_mut().world.show.get(e.0).map(|p| to_lua(p.position()))));
+        f.add_field_method_set("position", |_, e, v: Vector| {
+            let v = from_lua(v)?;
+            e.with(|p| (p.start.on, p.start.at) = (None, v));
+            Ok(())
+        });
+        f.add_field_method_get("size", |_, e| Ok(e.1.borrow_mut().world.show.get(e.0).map(|p| p.start.size)));
+        f.add_field_method_set("size", |_, e, v: f32| {
+            let v = finite(v)?.clamp(0.02, 50.0);
+            e.with(|p| p.start.size = v);
+            Ok(())
+        });
+        f.add_field_method_set("to", |_, e, v: Value| {
+            let to = effect_goal(&v)?;
+            e.with(|p| p.start.goal = to);
+            Ok(())
+        });
+    }
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_method("stop", |_, e, ()| {
+            e.1.borrow_mut().world.show.stop(e.0);
+            Ok(())
+        });
+        m.add_method("move_to", |_, e, v: Vector| {
+            let v = from_lua(v)?;
+            e.with(|p| p.jump(v));
+            Ok(())
+        });
+    }
+}
+
+/// Where an effect ends: a place, an object or the player.
+fn effect_goal(v: &Value) -> mlua::Result<Option<crate::vfx::show::Goal>> {
+    use crate::vfx::show::Goal;
+    Ok(match v {
+        Value::Nil => None,
+        Value::Vector(v) => Some(Goal::Place(from_lua(*v)?)),
+        Value::UserData(u) if u.is::<PlayerHandle>() => Some(Goal::Object(crate::vfx::show::PLAYER)),
+        Value::UserData(u) => Some(Goal::Object(u.borrow::<Handle>().map_err(|_| lua_error("this must be a place, an object or the player"))?.id)),
+        _ => return Err(lua_error("this must be a place, an object or the player")),
+    })
+}
+
+/// `effect(name, where, how)`.
+fn start_effect(game: &Shares, (name, place, how): (String, Value, Option<Table>)) -> mlua::Result<EffectHandle> {
+    use crate::vfx::show::{Goal, Start, tinted};
+    let mut s = Start::default();
+    let at = match effect_goal(&place)? {
+        Some(Goal::Place(at)) => at,
+        Some(Goal::Object(id)) => {
+            s.on = Some(id);
+            Vec3::ZERO
+        }
+        None => return Err(lua_error("effect needs a place, an object or the player after its name")),
+    };
+    if let Some(h) = &how {
+        let get = |k: &str, usual: f32| finite(h.get::<Option<f32>>(k)?.unwrap_or(usual));
+        s.size = get("size", 1.0)?.clamp(0.02, 50.0);
+        s.speed = get("speed", 1.0)?.clamp(0.05, 10.0);
+        s.at = Vec3::Y * get("up", 0.0)?;
+        s.goal = effect_goal(&h.get::<Value>("to")?)?;
+        s.quiet = h.get::<Option<bool>>("sound")? == Some(false);
+        if let Some(c) = h.get::<Option<String>>("color")? {
+            s.tint = tinted(colour(&c)?);
+        }
+        if let Some(t) = h.get::<Option<Vector>>("turn")? {
+            let t = from_lua(t)? * (std::f32::consts::PI / 180.0);
+            s.rot = glam::Quat::from_euler(glam::EulerRot::YXZ, t.y, t.x, t.z);
+        }
+        if let Some(d) = h.get::<Option<Vector>>("along")? {
+            s.rot = glam::Quat::from_rotation_arc(Vec3::Y, from_lua(d)?.normalize_or(Vec3::Y)) * s.rot;
+        }
+    }
+    s.at += at;
+    let id = game.borrow_mut().world.effect(&name, s).map_err(lua_error)?;
+    Ok(EffectHandle(id, game.clone()))
+}
 
 impl UserData for PlayerHandle {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
@@ -428,6 +691,17 @@ impl UserData for PlayerHandle {
             let g = &mut p.0.borrow_mut().player;
             g.turn(g.yaw, finite(v)?.to_radians());
             Ok(())
+        });
+        // Where the body looks, which only is where the view looks in first person.
+        f.add_field_method_get("facing", |_, p| Ok(p.0.borrow().player.facing.to_degrees()));
+        f.add_field_method_set("facing", |_, p, v: f32| {
+            p.0.borrow_mut().player.face(finite(v)?.to_radians());
+            Ok(())
+        });
+        // The object that shows the player.
+        f.add_field_method_get("body", |_, p| {
+            let g = p.0.borrow();
+            Ok(g.world.scene.player.body.filter(|id| g.world.at(*id).is_some()).map(|id| Handle { id, game: p.0.clone(), shared: p.1.clone() }))
         });
         f.add_field_method_get("on_ground", |_, p| Ok(p.0.borrow().player.grounded()));
         f.add_field_method_get("enabled", |_, p| Ok(p.0.borrow().player.enabled));
@@ -457,7 +731,13 @@ impl UserData for CameraHandle {
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_function("shake", |lua, strength: f32| {
             let game = lua.app_data_ref::<Shares>().ok_or_else(|| lua_error("internal error"))?;
-            game.borrow_mut().player.shake(finite(strength)?.clamp(0.0, 3.0));
+            let strength = finite(strength)?.clamp(0.0, 3.0);
+            let g = &mut *game.borrow_mut();
+            g.player.shake(strength);
+            // It can be felt too. What a script asks for itself comes first.
+            if g.world.rumble.is_none() && strength > 0.0 {
+                g.world.rumble = Some([(strength * 0.7).min(1.0), (strength * 0.5).min(1.0), 0.12 + 0.2 * strength.min(1.5)]);
+            }
             Ok(())
         });
         m.add_function("set", |lua, (a, b): (Vector, Vector)| {
@@ -569,6 +849,8 @@ impl Scripts {
             update: None,
             touched: None,
             untouched: None,
+            saving: None,
+            loaded: None,
             shape: None,
             touching: HashSet::new(),
             stopped: source.is_err(),
@@ -588,6 +870,7 @@ impl Scripts {
         let get = |k: &str| env.raw_get::<Option<Function>>(k).ok().flatten();
         let n = &mut self.instances[i];
         (n.update, n.touched, n.untouched) = (get("update"), get("touched"), get("untouched"));
+        (n.saving, n.loaded) = (get("saving"), get("loaded"));
         if (n.touched.is_some() || n.untouched.is_some())
             && let Some(id) = object
         {
@@ -668,11 +951,46 @@ impl Scripts {
         }
     }
 
+    /// Hand over what was pressed in menus.
+    fn menus(&mut self) {
+        let (messages, errors) = {
+            let m = &mut self.game.borrow_mut().world.menus;
+            (std::mem::take(&mut m.messages), std::mem::take(&mut m.errors))
+        };
+        for (name, value) in messages {
+            if let Ok(v) = self.lua.to_value(&value) {
+                // Nothing in Luau is nil, also inside of what comes along.
+                let v = if value.is_null() { Value::Nil } else { v };
+                self.shared.messages.borrow_mut().push((name, v));
+            }
+        }
+        for e in errors {
+            self.problem(None, e);
+        }
+    }
+
+    /// Deliver what was pressed while the game stands still.
+    pub fn answer(&mut self) {
+        self.menus();
+        self.settle();
+    }
+
     pub fn step(&mut self, dt: f32) {
+        self.menus();
         if !self.game.borrow().world.discord.news.is_empty() {
             self.discord();
         }
+        let told = std::mem::take(&mut self.game.borrow_mut().world.post.told);
+        for (name, value) in told {
+            if let Ok(v) = self.lua.to_value(&value) {
+                let v = if value.is_null() { Value::Nil } else { v };
+                self.shared.messages.borrow_mut().push((name, v));
+            }
+        }
         for i in 0..self.instances.len() {
+            if self.asleep(i) {
+                continue;
+            }
             if let Some(f) = self.instances[i].update.clone() {
                 self.call(i, &f, dt);
             }
@@ -680,6 +998,12 @@ impl Scripts {
         self.timers(dt);
         self.touches();
         self.settle();
+    }
+
+    /// Whether what this script belongs to is too far away to matter now.
+    fn asleep(&self, i: usize) -> bool {
+        let w = &self.game.borrow().world;
+        w.scene.load_distance > 0.0 && self.instances[i].object.and_then(|id| w.object(id)).is_some_and(|o| o.asleep)
     }
 
     fn timers(&mut self, dt: f32) {
@@ -712,7 +1036,7 @@ impl Scripts {
             let now: HashSet<u128> = {
                 let g = self.game.borrow();
                 let Some(at) = g.world.at(id) else { continue };
-                if g.world.is_doomed(id) {
+                if g.world.is_doomed(id) || g.world.scene.objects[at].asleep {
                     continue;
                 }
                 g.world.overlaps(shape, g.world.things[at].new, id).into_iter().collect()
@@ -735,7 +1059,7 @@ impl Scripts {
     }
 
     /// Deliver messages, start the scripts of new objects, and remove what was destroyed.
-    fn settle(&mut self) {
+    pub fn settle(&mut self) {
         // A few rounds, because an answer to a message may be another message.
         for _ in 0..8 {
             let messages = std::mem::take(&mut *self.shared.messages.borrow_mut());
@@ -766,6 +1090,7 @@ impl Scripts {
             for n in self.instances.iter_mut().filter(|n| n.object.is_some_and(|o| gone.contains(&o))) {
                 // Its place in the list stays, because timers refer to it.
                 (n.update, n.touched, n.untouched, n.shape, n.stopped) = (None, None, None, None, true);
+                (n.saving, n.loaded) = (None, None);
             }
             let stopped = |i: usize| self.instances[i].stopped;
             self.shared.listeners.borrow_mut().retain(|l| !stopped(l.2));
@@ -783,6 +1108,8 @@ impl Scripts {
             update: None,
             touched: None,
             untouched: None,
+            saving: None,
+            loaded: None,
             shape: None,
             touching: HashSet::new(),
             stopped: false,
@@ -876,21 +1203,70 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
         let hit = gm.borrow().world.ray(from_lua(from)?, from_lua(dir)?, far.unwrap_or(1000.0), |_| false);
         let Some(hit) = hit else { return Ok(None) };
         let t = lua.create_table()?;
-        t.set("object", who_is(lua, &gm, &sh, hit.object.map_or(PLAYER, u128::from))?)?;
+        if !hit.land {
+            t.set("object", who_is(lua, &gm, &sh, hit.object.map_or(PLAYER, u128::from))?)?;
+        }
+        t.set("land", hit.land)?;
         t.set("position", to_lua(hit.position))?;
         t.set("normal", to_lua(hit.normal))?;
         t.set("distance", hit.distance)?;
         Ok(Some(t))
     })?)?;
+    let land = lua.create_table()?;
+    let gm = game.clone();
+    land.set("height", lua.create_function(move |_, (x, z): (f32, f32)| Ok(gm.borrow().world.scene.land.as_ref().and_then(|l| l.ground(Vec2::new(x, z)))))?)?;
+    let gm = game.clone();
+    land.set("normal", lua.create_function(move |_, (x, z): (f32, f32)| Ok(gm.borrow().world.scene.land.as_ref().map(|l| to_lua(l.normal(Vec2::new(x, z))))))?)?;
+    let gm = game.clone();
+    land.set("layer", lua.create_function(move |_, (x, z): (f32, f32)| {
+        let g = gm.borrow();
+        let l = g.world.scene.land.as_ref();
+        Ok(l.filter(|l| l.covers(Vec2::new(x, z))).map(|l| l.layers[l.layer_at(Vec2::new(x, z))].name.clone()))
+    })?)?;
+    let gm = game.clone();
+    land.set("change", lua.create_function(move |lua, fields: Table| {
+        let fields: serde_json::Value = lua.from_value(Value::Table(fields))?;
+        crate::land::change(&mut gm.borrow_mut().world.scene, &fields).map(|_| ()).map_err(lua_error)
+    })?)?;
+    g.set("land", land)?;
+    let gm = game.clone();
+    g.set("find_way", lua.create_function(move |lua, (from, to, how): (Value, Value, Option<Table>)| {
+        let g = &mut *gm.borrow_mut();
+        let get = |k: &str, usual: f32| how.as_ref().map_or(Ok(usual), |t| finite(t.get::<Option<f32>>(k)?.unwrap_or(usual)));
+        let room = Room { radius: get("radius", 0.3)?.clamp(0.15, 3.0), height: get("height", 1.8)?.clamp(0.2, 20.0) };
+        let (Some((from, ..)), Some((to, ..))) = (standing(g, goal(&from)?), standing(g, goal(&to)?)) else { return Ok(None) };
+        let way = g.world.find_way(room, from, to);
+        let t = lua.create_table()?;
+        t.set("length", way.length(from))?;
+        t.set("whole", way.whole)?;
+        t.set("points", way.points.into_iter().map(to_lua).collect::<Vec<_>>())?;
+        Ok(Some(t))
+    })?)?;
     let gm = game.clone();
     g.set("time", lua.create_function(move |_, ()| Ok(gm.borrow().world.time))?)?;
     let gm = game.clone();
-    g.set("load_scene", lua.create_function(move |_, name: String| {
+    g.set("load_scene", lua.create_function(move |_, (name, way): (String, Option<Table>)| {
         plain_name(&name).map_err(lua_error)?;
-        gm.borrow_mut().world.next_scene = Some(name);
+        let way = way.map(|w| keep::way(&w)).transpose()?.unwrap_or_default();
+        gm.borrow_mut().world.next_scene = Some((name, way));
         Ok(())
     })?)?;
 
+    let gm = game.clone();
+    g.set("cutscene", lua.create_function(move |_, name: Option<String>| {
+        let w = &mut gm.borrow_mut().world;
+        let Some(name) = name else {
+            w.post.ask = Some(None);
+            return Ok(0.0);
+        };
+        let Some(c) = w.scene.cutscenes.iter().find(|c| c.name == name) else {
+            let all: Vec<&str> = w.scene.cutscenes.iter().map(|c| c.name.as_str()).collect();
+            return Err(lua_error(format!("there is no cutscene '{name}'. This scene has: {}", if all.is_empty() { "none".into() } else { all.join(", ") })));
+        };
+        let seconds = c.seconds;
+        w.post.ask = Some(Some(name));
+        Ok(seconds)
+    })?)?;
     let gm = game.clone();
     g.set("sound", lua.create_function(move |_, (name, o): (String, Option<Table>)| {
         let w = &mut gm.borrow_mut().world;
@@ -931,15 +1307,16 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
 
     let input = lua.create_table()?;
     let gm = game.clone();
-    input.set("down", lua.create_function(move |_, key: String| Ok(gm.borrow().world.input.down.contains(&key)))?)?;
-    let gm = game.clone();
-    input.set("pressed", lua.create_function(move |_, key: String| Ok(gm.borrow().world.input.pressed.contains(&key)))?)?;
-    let gm = game.clone();
     input.set("pointer", lua.create_function(move |_, ()| {
         let (a, b) = gm.borrow().world.input.pointer;
         Ok((to_lua(a), to_lua(b)))
     })?)?;
+    keep::input(&lua, game, &input)?;
     g.set("input", input)?;
+    keep::prepare(&lua, game, shared)?;
+
+    let gm = game.clone();
+    g.set("effect", lua.create_function(move |_, all: (String, Value, Option<Table>)| start_effect(&gm, all))?)?;
 
     let gm = game.clone();
     g.set("burst", lua.create_function(move |_, (at, o): (Vector, Option<Table>)| {
@@ -1035,6 +1412,55 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
     discord.set("connected", lua.create_function(move |_, ()| Ok(gm.borrow().world.discord.connected))?)?;
     g.set("discord", discord)?;
 
+    let menu = lua.create_table()?;
+    let gm = game.clone();
+    menu.set("show", lua.create_function(move |lua, (name, values): (String, Option<Table>)| {
+        let m = &mut gm.borrow_mut().world.menus;
+        for (k, v) in values.map(|t| t.pairs::<String, Value>().collect::<mlua::Result<Vec<_>>>()).transpose()?.unwrap_or_default() {
+            m.set(&k, plain_value(lua, v)?);
+        }
+        m.show(&name).map_err(lua_error)
+    })?)?;
+    let gm = game.clone();
+    menu.set("hide", lua.create_function(move |_, name: Option<String>| {
+        let m = &mut gm.borrow_mut().world.menus;
+        match name {
+            Some(n) => m.hide(&n),
+            None => m.close(),
+        }
+        Ok(())
+    })?)?;
+    let gm = game.clone();
+    menu.set("showing", lua.create_function(move |_, name: Option<String>| {
+        let m = &gm.borrow().world.menus;
+        Ok(name.map_or(m.has_menu(), |n| m.is_open(&n)))
+    })?)?;
+    let gm = game.clone();
+    menu.set("set", lua.create_function(move |lua, (name, v): (Value, Value)| {
+        let m = &mut gm.borrow_mut().world.menus;
+        match name {
+            Value::Table(t) => {
+                for p in t.pairs::<String, Value>() {
+                    let (k, v) = p?;
+                    m.set(&k, plain_value(lua, v)?);
+                }
+            }
+            n => m.set(&n.to_string()?, plain_value(lua, v)?),
+        }
+        Ok(())
+    })?)?;
+    let gm = game.clone();
+    menu.set("get", lua.create_function(move |lua, name: String| {
+        let v = gm.borrow().world.menus.get(&name);
+        v.filter(|v| !v.is_null()).map_or(Ok(Value::Nil), |v| lua.to_value(&v))
+    })?)?;
+    let gm = game.clone();
+    menu.set("change", lua.create_function(move |lua, (screen, id, set): (String, String, Table)| {
+        let set = lua.from_value::<serde_json::Value>(Value::Table(set))?;
+        gm.borrow_mut().world.menus.change(&screen, &id, &set).map_err(lua_error)
+    })?)?;
+    g.set("menu", menu)?;
+
     let sh = shared.clone();
     g.set("on", lua.create_function(move |_, (name, f): (String, Function)| {
         sh.listeners.borrow_mut().push((name, f, sh.now.get()));
@@ -1051,6 +1477,14 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
     // From here on nothing shared can be replaced, and each script writes only to its own variables.
     lua.sandbox(true)?;
     Ok(lua)
+}
+
+/// What a script gives a menu: numbers, words, yes or no, and tables of them.
+fn plain_value(lua: &Lua, v: Value) -> mlua::Result<serde_json::Value> {
+    match v {
+        Value::Nil => Ok(serde_json::Value::Null),
+        v => lua.from_value(v),
+    }
 }
 
 #[cfg(test)]
@@ -1142,6 +1576,117 @@ mod tests {
         assert!(turn.to_string().trim_matches('"').parse::<f32>().is_ok_and(|v| v.abs() < 0.01 || (v.abs() - 360.0).abs() < 0.01), "{turn}");
     }
 
+    /// Somebody made of bones, as the player and as somebody who is run over.
+    #[test]
+    fn players_and_others_fall_and_get_up() {
+        let mut library = crate::assets::Library::default();
+        let model = crate::character::Character::default().make().unwrap();
+        let size = model.size.to_array();
+        library.models.push(("someone".into(), model));
+        let who = |name: &str, x: f32| Object { name: name.into(), shape: Shape::Model, model: Some("someone".into()), size, position: [x, size[1] * 0.5, 0.0], ..Default::default() };
+        let mut scene = Scene::default();
+        scene.add(Object { position: [0.0, -0.5, 0.0], size: [80.0, 1.0, 80.0], ..Default::default() });
+        let hero = scene.add(Object { solid: false, ..who("Hero", 0.0) });
+        scene.add(Object { script: Some("topple".into()), ..who("Guard", 6.0) });
+        scene.add(Object { name: "Ball".into(), shape: Shape::Sphere, position: [8.5, 1.0, 0.0], size: [0.5; 3], dynamic: true, ..Default::default() });
+        scene.player.body = Some(hero);
+        scene.player.kind = crate::scene::PlayerKind::ThirdPerson;
+        let mut play = Play::new(&scene, Rc::new(library), &PathBuf::from("no-scripts"));
+        let go = |p: &mut Play, seconds: f32| (0..(seconds / STEP) as usize).for_each(|_| p.update(STEP * 1.0001, Input::default()));
+        let told = |p: &mut Play, code: &str| p.run(code).unwrap();
+        go(&mut play, 0.5);
+        told(&mut play, "find('Ball').velocity = vec(-9, 0, 0) find('Hero'):fall(vec(0, 1, 5))");
+        go(&mut play, 1.5);
+        assert_eq!(told(&mut play, "return find('Guard').fallen and find('Hero').fallen"), true);
+        // The player lies where the body does, and so does the camera.
+        let (player, body) = (play.game().player.feet(), play.game().world.object(hero).unwrap().pos());
+        assert!(body.z > 0.3 && body.y < 0.6 && (player - body).with_y(0.0).length() < 0.1, "{player} {body}");
+        let eye = play.view().eye;
+        assert!(told(&mut play, "return find('Hero'):get_up()").as_f64().unwrap() > 0.5);
+        go(&mut play, 0.05);
+        assert!(play.view().eye.distance(eye) < 0.4, "the camera doesn't jump");
+        go(&mut play, 2.5);
+        assert_eq!(told(&mut play, "return find('Guard').fallen or find('Hero').fallen"), false);
+        assert!(play.game().player.grounded() && play.game().player.feet().y.abs() < 0.1);
+        let wrong = play.run("find('Ball'):fall()").unwrap_err();
+        assert!(wrong.contains("can't fall"), "{wrong}");
+        assert_eq!(play.game().log.errors, 0, "{:?}", play.game().log.lines);
+    }
+
+    /// A cutscene that starts by itself, tells the scripts of it, and can be skipped or played again.
+    #[test]
+    fn cutscenes_play_tell_and_are_skipped() {
+        let mut library = crate::assets::Library::default();
+        let model = crate::character::Character::default().make().unwrap();
+        let size = model.size.to_array();
+        library.models.push(("someone".into(), model));
+        let mut scene = Scene::default();
+        scene.add(Object { position: [0.0, -0.5, 0.0], size: [80.0, 1.0, 80.0], ..Default::default() });
+        let hero = scene.add(Object { name: "Hero".into(), shape: Shape::Model, model: Some("someone".into()), size, position: [0.0, size[1] * 0.5, 0.0], solid: false, ..Default::default() });
+        let ghost = scene.add(Object { name: "Ghost".into(), position: [3.0, 1.0, 0.0], ..Default::default() });
+        scene.player.body = Some(hero);
+        scene.player.kind = crate::scene::PlayerKind::ThirdPerson;
+        let y = size[1] * 0.5;
+        let cut = serde_json::json!({"name": "intro", "seconds": 3, "start": true, "fade_out": 0.5, "camera": [{"at": 0, "eye": [0, 2, 9], "look": hero}],
+            "actors": [{"object": hero, "path": [{"at": 0, "position": [0, y, 0]}, {"at": 2, "position": [4, y, 0]}]}, {"object": ghost, "only_here": true}],
+            "sounds": [{"at": 0, "name": "confirm"}], "events": [{"at": 1, "send": "half", "value": {"n": 7}}, {"at": 2.5, "send": "late"}]});
+        scene.cutscenes.push(serde_json::from_value(cut).unwrap());
+        let mut play = Play::new(&scene, Rc::new(library), &PathBuf::from("no-scripts"));
+        let go = |p: &mut Play, seconds: f32, input: Input| (0..(seconds / STEP) as usize).for_each(|_| p.update(STEP * 1.0001, input));
+        assert!((play.view().eye - Vec3::new(0.0, 2.0, 9.0)).length() < 0.01, "from the first picture on");
+        play.run("log = {} for _, n in {'cutscene_start', 'cutscene_end', 'half', 'late'} do on(n, function(v) print(n, type(v) == 'table' and v.n or v) end) end").unwrap();
+        let visible = |p: &Play| p.game().world.object(ghost).unwrap().visible;
+        // Keys do nothing meanwhile.
+        go(&mut play, 1.5, Input { walk: Vec2::Y, jump: true, ..Default::default() });
+        let at = play.game().world.object(hero).unwrap().pos();
+        assert!(at.x > 1.5 && at.z.abs() < 0.01 && visible(&play) && play.overlay().bars > 0.9, "{at}");
+        assert!(play.game().world.heard.iter().any(|h| h.1 == "confirm"));
+        // A game saved in the middle goes on there.
+        let saved = play.snapshot(&scene);
+        let library = play.game().world.library.clone();
+        let again = |s: &crate::save::Snapshot| {
+            let mut p = Play::new(&scene, library.clone(), &PathBuf::from("no-scripts"));
+            p.restore(s, &scene, None);
+            p
+        };
+        let back = again(&saved);
+        let (now, then) = (back.game().cutscene.as_ref().unwrap().time, play.game().cutscene.as_ref().unwrap().time);
+        assert!((now - then).abs() < 0.02 && back.game().world.object(hero).unwrap().pos().distance(at) < 0.05);
+        play.game_mut().world.input.press("space", true);
+        go(&mut play, 0.1, Input::default());
+        let log = play.game().log.lines.iter().map(|l| l.1.clone()).collect::<Vec<_>>().join("|");
+        for part in ["cutscene_start intro", "half 7", "late", "cutscene_end intro"] {
+            assert!(log.replace('\t', " ").contains(part), "{part}: {log}");
+        }
+        assert!(log.find("late") < log.find("cutscene_end") && play.game().cutscene.is_none() && !visible(&play));
+        // The player goes on from where the cutscene would have left them.
+        let feet = play.game().player.feet();
+        assert!((feet - Vec3::new(4.0, 0.0, 0.0)).length() < 0.15, "{feet}");
+        go(&mut play, 1.0, Input { walk: Vec2::Y, ..Default::default() });
+        assert!(play.game().player.feet().distance(feet) > 2.0);
+        // Saved after it, it isn't seen again, and who has fallen still lies there.
+        play.game_mut().world.fall(hero, Vec3::ZERO).unwrap();
+        go(&mut play, 0.5, Input::default());
+        let saved = play.snapshot(&scene);
+        let here = play.game().world.object(hero).unwrap().pos();
+        let mut back = again(&saved);
+        go(&mut back, 0.5, Input::default());
+        assert!(back.game().cutscene.is_none() && !visible(&back) && back.game().world.has_fallen(hero));
+        let there = back.game().world.object(hero).unwrap().pos();
+        assert!((there - here).with_y(0.0).length() < 0.8, "{here} {there}");
+        play.game_mut().world.get_up(hero).unwrap();
+        go(&mut play, 0.1, Input::default());
+        let eye = play.view().eye;
+        assert_eq!(play.run("return cutscene('intro')").unwrap(), 3.0);
+        go(&mut play, 0.1, Input::default());
+        assert!(play.game().cutscene.is_some() && play.view().eye.distance(eye) > 1.0);
+        play.run("cutscene()").unwrap();
+        go(&mut play, 0.1, Input::default());
+        assert!(play.game().cutscene.is_none());
+        assert!(play.run("cutscene('outro')").unwrap_err().contains("intro"));
+        assert_eq!(play.game().log.errors, 0);
+    }
+
     #[test]
     fn discord_hands_over_invites_once_a_script_listens() {
         let mut t = Try::new("discord", vec![], &[("rules", "
@@ -1159,6 +1704,35 @@ mod tests {
         let d = &g.world.discord;
         assert_eq!((d.shown.details.as_str(), d.party.as_ref().map(|p| p.max)), ("Level 3", Some(4)));
         assert_eq!(d.answers, [("42".to_string(), true)]);
+    }
+
+    #[test]
+    fn a_menu_stops_the_game_and_its_buttons_reach_scripts() {
+        let mut t = Try::new("menus", vec![], &[("rules", "
+            local ticks = 0
+            menu.show('shop', { coins = 5, goods = { { name = 'Rope', price = 3 }, { name = 'Lamp', price = 9 } } })
+            on('press', function(p) print(p.screen, p.id, p.index) end)
+            on('buy', function(item) menu.set('coins', menu.get('coins') - item.price) print('bought ' .. item.name) end)
+            function update() ticks += 1 menu.set('ticks', ticks) end")]);
+        t.play.game_mut().world.menus.show_this("shop", serde_json::from_value(serde_json::json!({ "menu": true, "pauses": true, "seconds": 0, "elements": [
+            { "id": "list", "flow": "column", "each": "goods" },
+            { "id": "buy", "kind": "button", "in": "list", "text": "{name}", "needs": "coins >= price", "do": ["send buy"] },
+            { "id": "done", "kind": "button", "y": 500, "text": "Done", "do": ["close"] }
+        ] })).unwrap());
+        t.run(0.5, Input { walk: Vec2::Y, ..Default::default() });
+        let feet = t.play.game().player.feet();
+        {
+            let m = &mut t.play.game_mut().world.menus;
+            assert!(m.pauses() && m.get("ticks").is_none());
+            m.press("buy#1", None).unwrap();
+            assert!(m.press("buy#2", None).is_err(), "it costs too much");
+        }
+        t.run(0.1, Input::default());
+        assert_eq!(t.log(), "shop buy 1\nbought Rope");
+        assert_eq!(t.play.game().world.menus.get("coins").unwrap().as_f64(), Some(2.0));
+        t.play.game_mut().world.menus.press("done", None).unwrap();
+        t.run(0.5, Input { walk: Vec2::Y, ..Default::default() });
+        assert!(t.play.game().player.feet().distance(feet) > 0.5 && t.play.game().world.menus.get("ticks").is_some());
     }
 
     #[test]
@@ -1228,6 +1802,24 @@ mod tests {
     }
 
     #[test]
+    fn scripts_start_move_and_stop_effects() {
+        let mut t = Try::new("effects", vec![Object { name: "Post".into(), size: [0.2, 1.0, 0.2], position: [0.0, 0.5, -3.0], ..Default::default() }], &[("rules", "\
+            function start()\n\
+              flame = effect('campfire', vec(2, 0, 0))\n\
+              effect('small-blast', vec(-4, 0, 0), {size=2, quiet=true})\n\
+              find('Post').effect = 'torch'\n\
+              print(pcall(effect, 'no-such-thing', vec(0, 0, 0)))\n\
+            end\n\
+            function update() if time() > 1 and flame then flame:stop() flame = nil find('Post').effect = nil end end")]);
+        t.run(0.5, Input::default());
+        assert_eq!(t.play.game().world.show.playing.len(), 3, "{}", t.log());
+        assert!(t.log().starts_with("false") && t.log().contains("no-such-thing"), "{}", t.log());
+        // Flames and smoke burn out by themselves, and then nothing is left to draw.
+        t.run(7.0, Input::default());
+        assert!(t.play.game().world.show.playing.is_empty(), "{}", t.log());
+    }
+
+    #[test]
     fn things_can_be_made_pushed_hit_and_controlled() {
         let mut t = Try::new("make", vec![], &[("rules", "\
             function start()\n\
@@ -1240,7 +1832,7 @@ mod tests {
             end\n\
             function update() if input.pressed('e') then print('e', find('Ball').data.points) end end")]);
         t.run(0.5, Input::default());
-        t.play.game_mut().world.input.pressed.insert("e".into());
+        t.play.game_mut().world.input.press("e", true);
         t.run(0.5, Input::default());
         assert_eq!(t.log(), "Floor 5\ne 7");
         let g = t.play.game();

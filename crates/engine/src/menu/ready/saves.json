@@ -1,0 +1,23 @@
+{
+  "about": "Save the game, and go back to an earlier one",
+  "menu": true,
+  "pauses": true,
+  "behind": "back/60",
+  "enter": "rise",
+  "seconds": 0.25,
+  "examples": {"saved_games": []},
+  "elements": [
+    {"id": "panel", "kind": "box", "at": "center", "w": 980, "h": 860, "style": "main"},
+    {"id": "head", "kind": "text", "in": "panel", "text": "Saved games", "x": 56, "y": 40, "size": 52, "font": "title"},
+    {"id": "none", "kind": "text", "in": "panel", "at": "center", "text": "Nothing is saved yet", "color": "muted", "if": "!saved_games"},
+    {"id": "list", "kind": "box", "in": "panel", "x": 36, "y": 130, "w": 908, "h": 600, "flow": "column", "gap": 12, "pad": 12, "scroll": true, "each": "saved_games"},
+    {"id": "slot", "kind": "button", "in": "list", "h": 104, "do": ["load {slot}"]},
+    {"id": "icon", "kind": "picture", "in": "slot", "at": "left", "x": 30, "w": 44, "picture": "icon:save", "color": "accent"},
+    {"id": "label", "kind": "text", "in": "slot", "at": "left", "x": 100, "y": -18, "text": "{label}", "size": 30},
+    {"id": "about", "kind": "text", "in": "slot", "at": "left", "x": 100, "y": 22, "text": "{scene}", "size": 22, "color": "muted"},
+    {"id": "played", "kind": "text", "in": "slot", "at": "right", "x": 30, "text": "{played:time}", "size": 26, "color": "muted"},
+    {"id": "foot", "kind": "box", "in": "panel", "at": "bottom", "y": 36, "w": 880, "h": 68, "flow": "row", "gap": 14, "align": "right"},
+    {"id": "save", "kind": "button", "in": "foot", "text": "Save now", "h": 68, "do": ["save quick"], "w": 260, "picture": "icon:plus"},
+    {"id": "back", "kind": "button", "in": "foot", "text": "Done", "h": 68, "do": ["back"], "style": "main", "w": 260, "first": true}
+  ]
+}

@@ -21,3 +21,8 @@ function update(dt)
         self:move_to(vec(self.position.x, foot + size.y * high / 2, self.position.z))
     end
 end
+
+function loaded()
+    self.size = size
+    self:move_to(vec(self.position.x, foot + size.y / 2, self.position.z))
+end

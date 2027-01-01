@@ -1,0 +1,15 @@
+{
+  "about": "Used by the ready-made script talk: what somebody says, and the key to talk to them",
+  "enter": "rise",
+  "seconds": 0.2,
+  "examples": {"talk_ask": "", "talk_who": "Mira", "talk_words": "The fountain has been dry since spring. Bring me fourteen coins, and I will tell you why."},
+  "elements": [
+    {"id": "ask", "kind": "box", "at": "bottom", "y": 150, "h": 68, "flow": "row", "gap": 12, "pad": 12, "fill": "panel/85", "if": "talk_ask", "shadow": 14},
+    {"id": "ask-key", "kind": "key", "in": "ask", "at": "left", "action": "use", "text": "{talk_ask}"},
+    {"id": "talk", "kind": "box", "at": "bottom", "y": 70, "w": 1180, "h": 210, "style": "main", "if": "talk_words"},
+    {"id": "who", "kind": "box", "in": "talk", "at": "top_left", "x": 44, "y": -30, "h": 60, "flow": "row", "pad": 14, "fill": "accent", "if": "talk_who"},
+    {"id": "who-name", "kind": "text", "in": "who", "at": "left", "text": "{talk_who}", "size": 27, "weight": 700, "color": "on_accent"},
+    {"id": "words", "kind": "text", "in": "talk", "at": "center", "w": 1080, "h": 140, "text": "{talk_words}", "size": 34, "wrap": true, "align": "left"},
+    {"id": "next", "kind": "key", "in": "talk", "at": "bottom_right", "x": 26, "y": 16, "action": "use", "size": 20, "w": 120, "align": "right"}
+  ]
+}

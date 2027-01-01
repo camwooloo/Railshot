@@ -1,0 +1,11 @@
+{
+  "about": "Hearts that float up, for friends, pets and gifts.",
+  "height": 1,
+  "seconds": 1.6,
+  "sound": "heal",
+  "sound_volume": 0.5,
+  "layers": [
+    {"name": "Hearts", "look": "heart", "facing": "camera", "rate": 6, "life": 1.7, "from": "disc", "wide": 0.6, "tall": 0.1, "speed": 0.9, "spread": 14, "drag": 0.4, "stir": 0.1, "size": 0.26, "size_mix": 0.5, "grow": [[0, 0.2], [0.15, 1], [0.8, 1], [1, 0.6]], "turned": false, "colors": [{"at": 0, "color": "#ff7aa0"}, {"at": 1, "color": "#ff4a78"}], "fade": [[0, 0], [0.1, 1], [0.7, 1], [1, 0]], "glow": 1.8, "shine": 0.25, "soft": 0},
+    {"name": "Glitter", "look": "flare", "rate": 8, "life": 1.2, "from": "disc", "wide": 0.8, "tall": 0.4, "speed": 0.6, "size": 0.12, "size_mix": 0.6, "colors": [{"at": 0, "color": "#ffd8e4"}], "fade": [[0, 0], [0.3, 1], [1, 0]], "flicker": 0.7, "glow": 5, "soft": 0}
+  ]
+}

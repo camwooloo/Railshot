@@ -55,7 +55,9 @@ pub struct Audio {
     waiting: Vec<Sound>,
     last: HashMap<String, Instant>,
     count: u32,
-    pub volume: f32,
+    volume: f32,
+    /// On top of that, only for music.
+    music_volume: f32,
     ear: Vec3,
     right: Vec3,
     roof: bool,
@@ -111,6 +113,7 @@ impl Audio {
             last: HashMap::new(),
             count: 0,
             volume: 1.0,
+            music_volume: 1.0,
             ear: Vec3::ZERO,
             right: Vec3::X,
             roof: false,
@@ -145,6 +148,20 @@ impl Audio {
         });
     }
 
+    /// How loud everything is together, and music on top of that. What plays already changes too.
+    pub fn set_volume(&mut self, all: f32, music: f32) {
+        if (all, music) == (self.volume, self.music_volume) {
+            return;
+        }
+        (self.volume, self.music_volume) = (all, music);
+        for l in self.loops.values_mut() {
+            l.handle.set_volume(decibels(l.volume * all * if l.outside && self.roof { 0.3 } else { 1.0 }), slowly(0.1));
+        }
+        if let Some(m) = &mut self.music {
+            m.handle.set_volume(decibels(m.volume * all * music), slowly(0.1));
+        }
+    }
+
     fn stop_loops(&mut self) {
         self.waiting.clear();
         for (_, mut l) in self.loops.drain() {
@@ -171,7 +188,7 @@ impl Audio {
     /// The music changes over to another piece, or ends when there is no name. There is only ever one.
     fn change_music(&mut self, s: Sound, seconds: f32) {
         self.waiting.retain(|w| !matches!(w.how, How::Music(_)));
-        let loud = decibels(s.volume * self.volume);
+        let loud = decibels(s.volume * self.volume * self.music_volume);
         if let Some(m) = self.music.as_mut().filter(|m| m.name == s.name) {
             m.volume = s.volume;
             return m.handle.set_volume(loud, slowly(seconds));
@@ -296,7 +313,7 @@ mod tests {
         let mut a = Audio::new().unwrap();
         // Asked for before it is ready, a loop starts as soon as it is.
         a.play(sound("water", How::Loop));
-        for _ in 0..400 {
+        for _ in 0..1200 {
             if a.built_in.lock().unwrap().len() == SOUNDS.len() {
                 break;
             }

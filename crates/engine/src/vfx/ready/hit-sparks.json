@@ -1,0 +1,13 @@
+{
+  "about": "Bright sparks where something hard is hit.",
+  "height": 1,
+  "seconds": 0.4,
+  "sound": "hit/metal",
+  "sound_volume": 0.7,
+  "light": {"color": "#ffc070", "strength": 18, "range": 5, "height": 0.1},
+  "layers": [
+    {"name": "Flash", "look": "flare", "burst": 1, "rate": 0, "life": 0.1, "life_mix": 0, "size": 0.9, "size_mix": 0, "speed": 0, "colors": [{"at": 0, "color": "#ffe0a8"}], "fade": [[0, 1], [1, 0]], "glow": 6},
+    {"name": "Sparks", "form": "trails", "burst": 22, "rate": 0, "life": 0.45, "life_mix": 0.6, "speed": 7.5, "speed_mix": 0.7, "spread": 70, "drag": 2.5, "weight": 0.9, "floor": "bounce", "trail": 0.035, "size": 0.022, "colors": [{"at": 0, "color": "#fff6d8"}, {"at": 0.4, "color": "#ffb850"}, {"at": 1, "color": "#e05a18"}], "fade": [[0, 1], [0.6, 0.9], [1, 0]], "glow": 18, "soft": 0},
+    {"name": "Dust", "look": "smoke", "burst": 4, "rate": 0, "life": 0.6, "speed": 0.8, "spread": 70, "drag": 3, "size": 0.45, "grow": [[0, 0.35], [0.4, 0.8], [1, 1]], "colors": [{"at": 0, "color": "#a8a098"}], "fade": [[0, 0], [0.2, 0.55], [0.6, 0.35], [1, 0]], "shine": 0, "lit": 1}
+  ]
+}

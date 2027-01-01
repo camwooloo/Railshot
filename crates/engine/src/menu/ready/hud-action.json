@@ -1,0 +1,32 @@
+{
+  "about": "For action games: life and shield, three skills with the time they need, a boss and points",
+  "enter": "fade",
+  "seconds": 0.4,
+  "values": {"health": 100, "max_health": 100, "shield": 0},
+  "examples": {"health": 74, "max_health": 100, "shield": 60, "wait_1": 0, "wait_2": 0.65, "wait_3": 0.2, "boss": "Keeper of the gate", "boss_health": 640, "boss_max": 1000, "points": 12450, "aiming": true},
+  "elements": [
+    {"id": "dot", "kind": "picture", "at": "center", "w": 10, "picture": "icon:dot", "color": "ink/85", "if": "aiming"},
+    {"id": "left", "kind": "box", "at": "bottom_left", "x": 56, "y": 52, "w": 520, "h": 128},
+    {"id": "health-words", "kind": "text", "in": "left", "text": "{health:0}", "size": 54, "weight": 700, "outline": 2},
+    {"id": "health-most", "kind": "text", "in": "left", "x": 110, "y": 24, "text": "/ {max_health:0}", "size": 24, "color": "ink/80", "outline": 2},
+    {"id": "health", "kind": "bar", "in": "left", "at": "bottom", "stretch": "width", "y": 26, "h": 30, "value": "health", "max": "max_health", "color": "good", "fade_to": "accent", "turn": -90},
+    {"id": "shield", "kind": "bar", "in": "left", "at": "bottom", "stretch": "width", "h": 12, "value": "shield", "max": "100", "parts": 5, "color": "ink", "if": "shield"},
+    {"id": "skills", "kind": "box", "at": "bottom_right", "x": 56, "y": 52, "h": 92, "flow": "row", "gap": 14},
+    {"id": "skill-1", "kind": "box", "in": "skills", "w": 92, "h": 92, "style": "main", "shadow": 10},
+    {"id": "skill-1-icon", "kind": "picture", "in": "skill-1", "at": "center", "w": 48, "picture": "icon:bolt"},
+    {"id": "skill-1-wait", "kind": "ring", "in": "skill-1", "at": "center", "w": 82, "value": "wait_1", "max": "1", "line": "field/0", "line_width": 6, "if": "wait_1 > 0"},
+    {"id": "skill-1-key", "kind": "text", "in": "skill-1", "at": "bottom_right", "x": 10, "y": 4, "text": "1", "size": 20, "color": "muted"},
+    {"id": "skill-2", "kind": "box", "in": "skills", "w": 92, "h": 92, "style": "main", "shadow": 10},
+    {"id": "skill-2-icon", "kind": "picture", "in": "skill-2", "at": "center", "w": 48, "picture": "icon:flame"},
+    {"id": "skill-2-wait", "kind": "ring", "in": "skill-2", "at": "center", "w": 82, "value": "wait_2", "max": "1", "line": "field/0", "line_width": 6, "if": "wait_2 > 0"},
+    {"id": "skill-2-key", "kind": "text", "in": "skill-2", "at": "bottom_right", "x": 10, "y": 4, "text": "2", "size": 20, "color": "muted"},
+    {"id": "skill-3", "kind": "box", "in": "skills", "w": 92, "h": 92, "style": "main", "shadow": 10},
+    {"id": "skill-3-icon", "kind": "picture", "in": "skill-3", "at": "center", "w": 48, "picture": "icon:shield"},
+    {"id": "skill-3-wait", "kind": "ring", "in": "skill-3", "at": "center", "w": 82, "value": "wait_3", "max": "1", "line": "field/0", "line_width": 6, "if": "wait_3 > 0"},
+    {"id": "skill-3-key", "kind": "text", "in": "skill-3", "at": "bottom_right", "x": 10, "y": 4, "text": "3", "size": 20, "color": "muted"},
+    {"id": "boss", "kind": "box", "at": "top", "y": 56, "w": 900, "h": 84, "if": "boss"},
+    {"id": "boss-name", "kind": "text", "in": "boss", "at": "top", "text": "{boss}", "size": 32, "font": "title", "outline": 2},
+    {"id": "boss-life", "kind": "bar", "in": "boss", "at": "bottom", "stretch": "width", "h": 20, "value": "boss_health", "max": "boss_max", "color": "bad"},
+    {"id": "points", "kind": "text", "at": "top_right", "x": 56, "y": 48, "text": "{points:0}", "size": 44, "weight": 700, "outline": 2, "if": "points"}
+  ]
+}

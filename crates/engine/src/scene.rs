@@ -1,6 +1,7 @@
 //! The scene: plain data that the editor, the game and AI tools all work on.
 
 use crate::assets::plain_name;
+use crate::land::Land;
 pub use crate::look::Environment;
 use glam::{EulerRot, Quat, Vec3};
 use serde::de::Error as _;
@@ -235,10 +236,34 @@ pub struct Object {
     pub data: BTreeMap<String, serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub light: Option<Light>,
+    /// Only in a running game: too far away from the player to be drawn, to be solid or to run its script.
+    #[serde(skip)]
+    pub asleep: bool,
+    /// Name of a visual effect that plays here: fire, smoke, magic. One of the `effects` folder or one that comes with the engine.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effect: Option<String>,
+    /// How large it is. 1 is the size it was made in.
+    #[serde(skip_serializing_if = "is_one")]
+    pub effect_size: f32,
+    /// Metres from the middle of the object up to the effect.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub effect_up: f32,
+    /// Changes its hue.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effect_color: Option<Rgb>,
 }
 
+fn no() -> bool {
+    false
+}
 fn is_true(v: &bool) -> bool {
     *v
+}
+fn is_one(v: &f32) -> bool {
+    *v == 1.0
+}
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
 }
 
 impl Default for Object {
@@ -264,6 +289,11 @@ impl Default for Object {
             script: None,
             data: BTreeMap::new(),
             light: None,
+            asleep: false,
+            effect: None,
+            effect_size: 1.0,
+            effect_up: 0.0,
+            effect_color: None,
         }
     }
 }
@@ -398,6 +428,35 @@ impl Default for SoundSettings {
     }
 }
 
+/// The menus and displays of a scene, by the names of files in the project's `menus` folder or of ready-made ones.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MenuSettings {
+    /// What is there from the start, such as a title screen and a health bar.
+    pub show: Vec<String>,
+    /// What Escape and Start open. "none" for nothing.
+    pub pause: String,
+    /// The theme of every screen that doesn't choose one.
+    pub theme: String,
+}
+
+impl Default for MenuSettings {
+    fn default() -> Self {
+        Self { show: vec![], pause: "pause".into(), theme: "clean".into() }
+    }
+}
+
+impl MenuSettings {
+    fn check(&self) -> Result<(), String> {
+        if self.show.len() > 20 {
+            return Err("a scene can show 20 screens from the start at most".into());
+        }
+        self.show.iter().chain([&self.pause]).try_for_each(|n| plain_name(n).map(drop))?;
+        let known = crate::menu::theme::find(&self.theme).is_some();
+        known.then_some(()).ok_or_else(|| format!("there is no theme '{}' for menus. There are: {}", self.theme, crate::menu::theme::names()))
+    }
+}
+
 fn usual<T: Default + PartialEq>(v: &T) -> bool {
     *v == T::default()
 }
@@ -413,11 +472,24 @@ pub struct Scene {
     pub player: PlayerSettings,
     #[serde(skip_serializing_if = "usual")]
     pub sound: SoundSettings,
+    #[serde(skip_serializing_if = "usual")]
+    pub menus: MenuSettings,
+    /// Feet of characters fit stairs and slopes. Scenes from before this stay as they were.
+    #[serde(default = "no", skip_serializing_if = "std::ops::Not::not")]
+    pub feet: bool,
     /// Scripts that run for the whole scene, not for one object.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub scripts: Vec<String>,
     pub environment: Environment,
+    /// Ground that can be sculpted. Its shape lies beside the scene's file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub land: Option<Land>,
+    /// While playing, things further away than this many metres are put aside until somebody comes near. 0 keeps everything.
+    #[serde(skip_serializing_if = "usual")]
+    pub load_distance: f32,
     pub objects: Vec<Object>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cutscenes: Vec<crate::cutscene::Cutscene>,
 }
 
 impl Default for Scene {
@@ -428,9 +500,14 @@ impl Default for Scene {
             spawn_yaw: 0.0,
             player: PlayerSettings::default(),
             sound: SoundSettings::default(),
+            menus: MenuSettings::default(),
+            feet: true,
             scripts: vec![],
             environment: Environment::default(),
+            land: None,
+            load_distance: 0.0,
             objects: vec![],
+            cutscenes: vec![],
         }
     }
 }
@@ -455,18 +532,30 @@ impl Scene {
     }
     pub fn load(path: &Path) -> Result<Self, String> {
         let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let scene: Scene =
+        let mut scene: Scene =
             serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        if let Some(l) = &mut scene.land {
+            l.load_beside(path)?;
+        }
         scene.check()?;
         Ok(scene)
     }
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        let text = match &self.land {
+            Some(l) => serde_json::to_string_pretty(&Scene { land: Some(l.save_beside(path)?), ..self.clone() }),
+            None => serde_json::to_string_pretty(self),
+        }
+        .map_err(|e| e.to_string())?;
         // Write beside the file first, so a crash never leaves half a scene.
         let temp = path.with_extension(format!("json.{}.tmp", std::process::id()));
         std::fs::write(&temp, text)
             .and_then(|_| std::fs::rename(&temp, path))
-            .map_err(|e| format!("{}: {e}", path.display()))
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        if self.land.is_none() {
+            // Left over from before the land was removed.
+            let _ = std::fs::remove_file(path.with_extension("land"));
+        }
+        Ok(())
     }
     /// Refuse values that would break physics or drawing.
     pub fn check(&self) -> Result<(), String> {
@@ -478,6 +567,13 @@ impl Scene {
             check_object(o)?;
         }
         self.environment.check()?;
+        if let Some(l) = &self.land {
+            l.check()?;
+        }
+        if self.load_distance != 0.0 && !(40.0..=LIMIT).contains(&self.load_distance) {
+            return Err("the load distance must be 0 for everything at once, or from 40 to 10000 m".into());
+        }
+        self.menus.check()?;
         if !self.spawn.iter().chain(&[self.spawn_yaw])
             .all(|v| v.is_finite() && v.abs() <= LIMIT)
         {
@@ -505,6 +601,12 @@ impl Scene {
         for s in &self.scripts {
             plain_name(s)?;
         }
+        for (i, c) in self.cutscenes.iter().enumerate() {
+            c.check()?;
+            if self.cutscenes[..i].iter().any(|d| d.name == c.name) {
+                return Err(format!("two cutscenes have the name '{}'", c.name));
+            }
+        }
         Ok(())
     }
 }
@@ -517,8 +619,11 @@ pub fn check_object(o: &Object) -> Result<(), String> {
     if !o.size.iter().all(|v| ok(v) && *v >= 0.005) {
         return Err(format!("'{}': every size must be at least 0.005 m", o.name));
     }
-    for name in [&o.script, &o.surface].into_iter().flatten() {
+    for name in [&o.script, &o.surface, &o.effect].into_iter().flatten() {
         plain_name(name)?;
+    }
+    if !(0.02..=50.0).contains(&o.effect_size) || !ok(&o.effect_up) {
+        return Err(format!("'{}': effect_size must be from 0.02 to 50", o.name));
     }
     if let Some(l) = &o.light {
         if !(0.0..=LIMIT).contains(&l.intensity)

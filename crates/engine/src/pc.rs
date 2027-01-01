@@ -1,5 +1,6 @@
 //! How busy the PC is with what its owner does, and how to stay out of the way.
 //! Only the tray program measures it. The engines read what it has written down.
+#![cfg_attr(not(windows), allow(dead_code))] // The tray is there only on Windows.
 
 use crate::runs;
 use serde::{Deserialize, Serialize};

@@ -1,0 +1,11 @@
+{
+  "about": "Water that is thrown up when something falls into it.",
+  "seconds": 0.8,
+  "sound": "splash",
+  "layers": [
+    {"name": "Crown", "look": "drop", "facing": "flight", "burst": 46, "rate": 0, "life": 0.95, "life_mix": 0.3, "from": "ring", "wide": 0.7, "tall": 0, "speed": 3.6, "speed_mix": 0.5, "spread": 14, "outward": 1.1, "drag": 0.2, "weight": 1, "floor": "vanish", "size": 0.085, "size_mix": 0.6, "stretch": 0.025, "turned": false, "colors": [{"at": 0, "color": "#e4f6ff"}], "fade": [[0, 1], [1, 0.8]], "shine": 0.3, "lit": 0.8, "glow": 1.5, "soft": 0},
+    {"name": "Sheet", "look": "soft", "facing": "flight", "burst": 26, "rate": 0, "life": 0.5, "from": "ring", "wide": 0.6, "tall": 0, "speed": 2.8, "spread": 8, "outward": 0.8, "weight": 1, "size": 0.3, "stretch": 0.06, "turned": false, "colors": [{"at": 0, "color": "#d0ecff"}], "fade": [[0, 0.5], [1, 0]], "shine": 0.25, "lit": 0.85, "glow": 1.2, "soft": 0},
+    {"name": "Rings", "look": "ring", "facing": "flat", "burst": 1, "rate": 5, "lasts": 0.5, "life": 1.1, "life_mix": 0, "size": 2.9, "size_mix": 0, "speed": 0, "raise": 0.02, "grow": [[0, 0], [0.25, 0.62], [0.6, 0.9], [1, 1]], "colors": [{"at": 0, "color": "#e0f4ff"}], "fade": [[0, 0.6], [1, 0]], "shine": 0.3, "lit": 0.8, "glow": 1.4, "soft": 0},
+    {"name": "Spray", "look": "smoke", "burst": 7, "rate": 0, "life": 0.7, "speed": 1.6, "spread": 40, "drag": 2, "size": 0.9, "grow": [[0, 0.35], [0.4, 0.8], [1, 1]], "colors": [{"at": 0, "color": "#ffffff"}], "fade": [[0, 0], [0.2, 0.55], [0.6, 0.35], [1, 0]], "shine": 0.1, "lit": 0.9}
+  ]
+}
