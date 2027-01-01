@@ -75,6 +75,9 @@ them in one step.
 | **Low gravity** | **Third person, anime** | |
 | <img src="docs/games/moon-base.jpg" alt="Domes and a glowing reactor on a moon"> | <img src="docs/games/shrine-hill.jpg" alt="An anime heroine below a red gate and cherry trees"> | <img src="docs/games/ember-ruins.jpg" alt="An anime wanderer in a red cape on the road to a ruined castle"> |
 | `--game moon-base` | `--game shrine-hill` | `--game ember-ruins` |
+| **Fights** | | |
+| <img src="docs/games/raider-keep.jpg" alt="Raiders surround an anime wanderer in the court of an old keep"> | | |
+| `--game raider-keep` | | |
 
 `--game blank` is a meadow and a player for a game of your own. A scene can also have no player at all, when a script does
 everything.

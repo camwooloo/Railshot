@@ -774,6 +774,10 @@ impl Editor {
                     self.characters.choose(m);
                     self.next_desk = Some(Desk::Characters);
                 }
+                let fights = foes::is(&o);
+                if fights {
+                    self.fight(ui, doc, &mut o);
+                }
                 w::section(ui, &c, "Place", icon::MOVE, true, |ui| {
                     w::triple(ui, &c, "Position", &mut o.position, 0.01, -9999.0);
                     w::triple(ui, &c, "Turn in degrees", &mut o.rotation, 0.5, -9999.0);
@@ -782,7 +786,7 @@ impl Editor {
                 if o.shape != Shape::None {
                     w::section(ui, &c, "Look", icon::LOOK, true, |ui| object_look(ui, &c, doc, &mut o));
                 }
-                if foes::is(&o) || doc.library.rig(&o).is_some() {
+                if !fights && doc.library.rig(&o).is_some() {
                     self.fight(ui, doc, &mut o);
                 }
                 w::section(ui, &c, "Light", icon::LAMP, o.light.is_some(), |ui| object_light(ui, &c, doc, &mut o));

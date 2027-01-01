@@ -83,7 +83,7 @@ WALKING  Characters find their own way: around walls, up stairs, through doors t
                         near is how close is close enough. Call it as often as you like
   o.walking             "walking", "arrived", "stuck" (no way leads there, and they stand as near as they can get), or nil
   o:stop_walking()      o:watch(target) keeps facing it, also while walking elsewhere. o:watch() ends that
-  o:shove(vec(0,2,6))   a push that fades, for hits. It never goes through walls.   o.feet is where they stand
+  o:shove(vec(0,2,6))   a push that fades, for hits. It never goes through walls.   o.feet is where they stand, o.tall how tall they are
   o:sees(target, {far=18, angle=140})   whether nothing stands in between. angle is how wide they look. player or an object
   o:find_cover(target, {far=12})        {hide, peek}: a place nearby where target can't see them, and a step beside it to look out. Or nil
   find_way(from, to, {radius=0.3, height=1.8})   {points, length, whole}. whole is false if it can't be reached. For testing levels
@@ -333,6 +333,7 @@ impl UserData for Handle {
             Ok(())
         });
         f.add_field_method_get("feet", |_, h| Ok(to_lua(h.game.borrow().world.feet_of(h.id).ok_or_else(|| h.gone())?)));
+        f.add_field_method_get("tall", |_, h| h.game.borrow().world.tall(h.id).ok_or_else(|| h.gone()));
         f.add_field_method_get("walking", |_, h| {
             let g = h.game.borrow();
             Ok(g.world.nav.walkers.get(&h.id).filter(|w| w.goal.is_some()).map(|w| match w.state {
@@ -507,7 +508,7 @@ fn goal(v: &Value) -> mlua::Result<Goal> {
 fn standing(g: &Game, who: Goal) -> Option<(Vec3, f32, u32)> {
     match who {
         Goal::Place(p) => Some((p, 1.7, 0)),
-        Goal::Object(id) => Some((g.world.feet_of(id)?, g.world.object(id)?.size[1], id)),
+        Goal::Object(id) => Some((g.world.feet_of(id)?, g.world.tall(id)?, id)),
         Goal::Player => g.player.exists().then(|| (g.player.feet(), g.player.settings.height, 0)),
     }
 }

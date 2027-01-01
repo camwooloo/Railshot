@@ -21,7 +21,7 @@ local sees, angle, hears = set.sees or 18, set.angle or 140, set.hears or 9
 local leash, roams = set.leash or 45, set.roams or 0
 local team = set.team or "enemy"
 local color = set.color or (if team == "player" then "#7ad0ff" elseif kind == "caster" then "#c07aff" else "#ff6a3a")
-local tall = self.size.y
+local tall = self.tall
 local reach = K.reach * (if kind == "caster" then 1 else math.max(tall / 1.75, 0.6))
 
 -- What everybody on the field knows.
@@ -73,7 +73,7 @@ local function pose(name) if moves[string.lower(name or "")] or not name then se
 local function show(tint, seconds)
     if team == "player" or set.marks == false then return end
     if not mark then
-        mark = spawn{ name = "Mark", shape = "crystal", material = "glowing", size = vec(0.09, 0.26, 0.09), position = self.position, glow = 2.2, solid = false }
+        mark = spawn{ name = "Mark", shape = "crystal", material = "glowing", size = vec(0.09, 0.26, 0.09), position = self.position, glow = 0.9, solid = false }
     end
     mark.tint, mark.visible, mark_until = tint, true, time() + seconds
     mark:move_to(self.feet + vec(0, tall + 0.35, 0))
@@ -83,7 +83,7 @@ local function show_health()
     if not pips then
         pips = {}
         for i = 1, 5 do
-            pips[i] = spawn{ name = "Health", shape = "sphere", material = "glowing", size = vec(0.07, 0.07, 0.07), position = self.position, tint = color, glow = 1.6, solid = false }
+            pips[i] = spawn{ name = "Health", shape = "sphere", material = "glowing", size = vec(0.05, 0.05, 0.05), position = self.position, tint = color, glow = 0.7, solid = false }
         end
     end
     pips_until = time() + 4

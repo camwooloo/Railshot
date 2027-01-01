@@ -478,7 +478,13 @@ impl World {
         let thin = h.x.min(h.z);
         // As wide as the physical side of characters, whose arms are spread out in the file.
         let radius = if self.library.rig(o).is_some() { thin.max(h.y * 0.25).min(h.y) } else { h.x.max(h.z) };
-        Some(Room { radius: radius.clamp(0.15, 3.0), height: h.y * 2.0 })
+        Some(Room { radius: radius.clamp(0.15, 3.0), height: self.tall(id)? })
+    }
+
+    /// From the feet to the top of the head. The box of a figure has some air above it, for horns and crowns.
+    pub fn tall(&self, id: u32) -> Option<f32> {
+        let o = self.object(id)?;
+        Some(o.size[1] * if self.library.rig(o).is_some() { 0.84 } else { 1.0 })
     }
 
     /// Where an object stands.
@@ -493,6 +499,11 @@ impl World {
             Goal::Object(id) => self.feet_of(id),
             Goal::Player => player,
         }
+    }
+
+    /// Whether this object walks by itself.
+    pub fn walks(&self, id: u32) -> bool {
+        self.nav.walkers.contains_key(&id)
     }
 
     /// This object walks by itself from now on.
@@ -561,7 +572,7 @@ impl World {
     pub fn sees(&self, id: u32, to: Vec3, tall: f32, far: f32, angle: f32, except: u32) -> bool {
         let Some(i) = self.at(id) else { return false };
         let (o, (at, turn)) = (&self.scene.objects[i], self.things[i].new);
-        let eyes = at + Vec3::Y * o.size[1] * 0.42;
+        let eyes = at + Vec3::Y * (self.tall(id).unwrap_or(o.size[1]) * 0.92 - o.size[1] * 0.5);
         let way = to + Vec3::Y * tall * 0.6 - eyes;
         if way.length_squared() > far * far {
             return false;
