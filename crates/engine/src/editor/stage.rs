@@ -299,6 +299,7 @@ impl Stage {
         n.far += (g.far - n.far) * k;
         n.at += (g.at - n.at) * k;
         let Some(rig) = doc.library.find(&self.model).and_then(|i| doc.library.models[i].1.rig.as_ref()) else { return };
+        self.motion.fit(rig);
         self.motion.face = self.face;
         self.late = (self.late + dt).min(0.1);
         while self.late >= STEP {
