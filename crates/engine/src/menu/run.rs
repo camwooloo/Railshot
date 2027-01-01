@@ -102,6 +102,8 @@ pub struct Menus {
     /// The text field that is being written in.
     writing: Option<String>,
     last: Option<f64>,
+    /// Nobody watches it come in, as in pictures for AI tools.
+    pub at_once: bool,
     /// The size that the last picture had, in units.
     size: Vec2,
 }
@@ -164,6 +166,19 @@ impl Menus {
     /// When the next picture is wanted, if any.
     pub fn restless(&self) -> bool {
         self.dirty || !self.open.is_empty() && self.moving
+    }
+
+    /// Files of screens have changed. What is open stays open.
+    pub fn read_again(&mut self) {
+        self.known.clear();
+        let folder = self.folder();
+        for o in &mut self.open {
+            if let Ok(s) = super::load(&folder, &o.name) {
+                o.s = s;
+                o.placed.clear();
+            }
+        }
+        self.dirty = true;
     }
 
     /// Show a screen. One that is open already comes to the front.
@@ -634,7 +649,7 @@ impl Menus {
             let since = *o.since.get_or_insert(time);
             let part = match o.closing {
                 Some(t) => 1.0 - ((time - t) / leaving(&o.s).max(0.001)) as f32,
-                None if o.s.seconds > 0.0 => ((time - since) as f32 / o.s.seconds).min(1.0),
+                None if o.s.seconds > 0.0 && !self.at_once => ((time - since) as f32 / o.s.seconds).min(1.0),
                 None => 1.0,
             };
             self.moving |= part < 1.0 || o.closing.is_some();

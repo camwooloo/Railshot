@@ -27,6 +27,8 @@ pub struct Doc {
     pub discord: crate::discord::Settings,
     /// The piece of music or the sound effect that is open in the studio.
     pub desk: crate::studio::desk::Desk,
+    /// The menu or display that is open in the designer.
+    pub menu_desk: crate::menu::desk::Desk,
     /// Goes up with every change, so that others know when to update.
     pub revision: u64,
     /// Goes up when models or style colours change.
@@ -54,6 +56,7 @@ impl Doc {
         let mut doc = Self {
             discord,
             desk: crate::studio::desk::Desk::new(root.join("sounds")),
+            menu_desk: crate::menu::desk::Desk::new(root.join("menus")),
             root: root.into(),
             file: String::new(),
             scene: Scene::default(),
@@ -270,7 +273,7 @@ impl Doc {
         Ok(op)
     }
 
-    fn names(&self, folder: &str, endings: &[&str]) -> Vec<String> {
+    pub fn names(&self, folder: &str, endings: &[&str]) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(self.root.join(folder))
             .into_iter()
             .flatten()
