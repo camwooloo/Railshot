@@ -695,12 +695,21 @@ impl Motion {
         self.clip.map(|c| rig.clips[c].name.as_str())
     }
 
+    /// Begin anew when the model has been replaced by one with other bones or fewer animations, as when somebody changes a character's look.
+    pub fn fit(&mut self, rig: &Rig) {
+        let known = self.clip.is_none_or(|c| c < rig.clips.len());
+        if !known || self.from.as_ref().is_some_and(|f| f.len() != rig.bones.len()) {
+            *self = Self { face: self.face, seed: self.seed, age: self.age, ..Default::default() };
+        }
+    }
+
     /// One step of the game. Returns whether anything moves.
     pub fn step(&mut self, rig: &Rig, wanted: Option<&str>, going: Going) -> bool {
         self.step_on(rig, wanted, going, None)
     }
     /// The same for somebody whose feet fit the ground. `ground` is where the eye is that sees them, and what finds the ground.
     pub fn step_on(&mut self, rig: &Rig, wanted: Option<&str>, going: Going, ground: Option<(Vec3, Below)>) -> bool {
+        self.fit(rig);
         self.seed = going.seed;
         self.age += STEP;
         let mut moves = if self.lies() { false } else { self.go_on(rig, wanted, going) };
@@ -988,6 +997,19 @@ pub mod tests {
             (0..3).for_each(|_| _ = m.step(&r, None, Going { scale: 1.0, ..Default::default() }));
             assert_eq!(m.pose(&r, 0.5).len(), r.bones.len());
         }
+    }
+
+    #[test]
+    fn a_model_with_fewer_animations_can_take_over() {
+        let r = rig();
+        let mut m = Motion { seed: 7, face: Some(2), ..Default::default() };
+        m.play(&r, "Attack", 1.0, false).unwrap();
+        m.step(&r, None, Going { scale: 1.0, ..Default::default() });
+        let mut fewer = r.clone();
+        fewer.clips.truncate(1);
+        m.step(&fewer, None, Going { scale: 1.0, ..Default::default() });
+        assert_eq!((m.playing(&fewer), m.face), (Some("Idle"), Some(2)));
+        assert_eq!(m.pose(&fewer, 1.0).len(), fewer.bones.len());
     }
 
     #[test]
