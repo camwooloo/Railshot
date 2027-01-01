@@ -2266,6 +2266,13 @@ impl Engine {
                 merge(&mut done, self.log(10));
                 Ok(done)
             }
+            "enemies" => crate::foes::now(self.play.as_mut().ok_or("nothing is playing. Call play first")?),
+            "find_way" => {
+                if self.play.is_none() {
+                    self.start_play();
+                }
+                crate::foes::way(self.play.as_mut().ok_or("the game did not start")?, args)
+            }
             "styles" => {
                 let list: Vec<Value> = self.doc.graphics_styles().iter().map(|(n, about)| json!({ "name": n, "looks_like": about })).collect();
                 let mut v = json!({ "styles": list });
@@ -2438,6 +2445,8 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "start_game" => format!("Started from the game {}", of("game")),
         "write_script" => format!("Wrote the script {}", of("name")),
         "run_code" => "Ran a line of code".into(),
+        "enemies" => "Looked at the enemies".into(),
+        "find_way" => "Looked for a way".into(),
         "write_sound" | "change_sound" => format!("Worked on the sound {}", of("name")),
         "make_character" => format!("Made the character {}", of("name")),
         "look_at_cutscene" => format!("Looked at the cutscene {}", of("name")),

@@ -7,6 +7,7 @@
 use crate::assets::plain_name;
 use crate::discord::{News, Party, Shown};
 use crate::doc::patched;
+use crate::nav::{Goal, Room, State};
 use crate::play::Game;
 use crate::scene::{Object, Rgb};
 use crate::world::{How, PLAYER, Sound, Text, reach};
@@ -82,7 +83,26 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
   Feet fit stairs and slopes by themselves when the scene's `feet` setting is on, as it is in new scenes.
   To show the player as such a character, give the player's `body` setting the id of the object.
 
+WALKING  Characters find their own way: around walls, up stairs, through doors that open, and past each other. Nothing has to be
+  prepared, and levels may change while playing. Use it for enemies, animals, villagers and friends.
+  o:walk_to(target, {speed=3, near=1})  go to a place, an object or `player`, and keep following that until told otherwise.
+                        near is how close is close enough. Call it as often as you like
+  o.walking             "walking", "arrived", "stuck" (no way leads there, and they stand as near as they can get), or nil
+  o:stop_walking()      o:watch(target) keeps facing it, also while walking elsewhere. o:watch() ends that
+  o:shove(vec(0,2,6))   a push that fades, for hits. It never goes through walls.   o.feet is where they stand, o.tall how tall they are
+  o:sees(target, {far=18, angle=140})   whether nothing stands in between. angle is how wide they look. player or an object
+  o:find_cover(target, {far=12})        {hide, peek}: a place nearby where target can't see them, and a step beside it to look out. Or nil
+  find_way(from, to, {radius=0.3, height=1.8})   {points, length, whole}. whole is false if it can't be reached. For testing levels
+
+ENEMIES  The ready-made script `enemy` does all of this: put it on a character, and give settings in `data`. See READY-MADE SCRIPTS.
+  `hero` on the player's own body lets the player hit back. Both talk in messages, which your own scripts can use too:
+  send("hit", {object=id, damage=20, from=position, by="player"})   hurts an enemy or a friend with the script enemy
+  send("noise", {position=p, loud=15})   enemies within so many metres come and look
+  on("beaten", ...)  somebody was beaten   on("spotted", function(id) ... end)  an enemy has seen someone
+  on("enemies_left", function(n) ... end)  how many of the enemies are left, whenever that changes. 0 opens a gate, or wins the game
+
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
+         player.facing (where the body looks, in degrees like yaw) player.body (the object that shows the player, or nil)
          player.exists, player.data. Compare with other == player.
 INPUT    input.down("use") held now, input.pressed("use") since the last step, input.amount("use") from 0 to 1, how far a stick or
          trigger is pushed. Use the names of actions: they work with keyboard, mouse and gamepad, and players can change their buttons.
@@ -321,6 +341,16 @@ impl UserData for Handle {
             h.place(from_lua(v)?, h.pose()?.1, false);
             Ok(())
         });
+        f.add_field_method_get("feet", |_, h| Ok(to_lua(h.game.borrow().world.feet_of(h.id).ok_or_else(|| h.gone())?)));
+        f.add_field_method_get("tall", |_, h| h.game.borrow().world.tall(h.id).ok_or_else(|| h.gone()));
+        f.add_field_method_get("walking", |_, h| {
+            let g = h.game.borrow();
+            Ok(g.world.nav.walkers.get(&h.id).filter(|w| w.goal.is_some()).map(|w| match w.state {
+                State::Walking => "walking",
+                State::Arrived => "arrived",
+                State::Stuck => "stuck",
+            }))
+        });
         f.add_field_method_get("rotation", |_, h| {
             let (y, x, z) = h.pose()?.1.to_euler(glam::EulerRot::YXZ);
             Ok(to_lua(Vec3::new(x, y, z) * (180.0 / std::f32::consts::PI)))
@@ -426,6 +456,43 @@ impl UserData for Handle {
             h.mover(|m| m.motion.play(&m.rig, &name, speed, hold))?.map_err(lua_error)
         });
         m.add_method("rest", |_, h, ()| h.mover(|m| m.motion.stop()));
+        m.add_method("walk_to", |_, h, (to, how): (Value, Option<Table>)| {
+            let to = goal(&to)?;
+            let get = |k: &str, usual: f32| how.as_ref().map_or(Ok(usual), |t| finite(t.get::<Option<f32>>(k)?.unwrap_or(usual)));
+            let (speed, near) = (get("speed", 3.0)?.clamp(0.05, 50.0), get("near", if matches!(to, Goal::Place(_)) { 0.3 } else { 1.2 })?.clamp(0.1, 1000.0));
+            h.read(|_| ())?;
+            h.game.borrow_mut().world.walk_to(h.id, to, speed, near);
+            Ok(())
+        });
+        m.add_method("stop_walking", |_, h, ()| {
+            h.game.borrow_mut().world.stop_walking(h.id);
+            Ok(())
+        });
+        m.add_method("watch", |_, h, to: Option<Value>| {
+            let to = to.filter(|t| !t.is_nil()).map(|t| goal(&t)).transpose()?;
+            h.game.borrow_mut().world.walker(h.id).map(|w| w.watch = to).ok_or_else(|| h.gone())
+        });
+        m.add_method("shove", |_, h, by: Vector| {
+            h.game.borrow_mut().world.shove(h.id, from_lua(by)?);
+            Ok(())
+        });
+        m.add_method("sees", |_, h, (to, how): (Value, Option<Table>)| {
+            let to = goal(&to)?;
+            let get = |k: &str, usual: f32| how.as_ref().map_or(Ok(usual), |t| finite(t.get::<Option<f32>>(k)?.unwrap_or(usual)));
+            let (far, angle) = (get("far", 18.0)?, get("angle", 140.0)?);
+            let g = h.game.borrow();
+            let Some((feet, tall, except)) = standing(&g, to) else { return Ok(false) };
+            Ok(g.world.sees(h.id, feet, tall, far, angle, except))
+        });
+        m.add_method("find_cover", |lua, h, (from, how): (Value, Option<Table>)| {
+            let from = goal(&from)?;
+            let far = how.and_then(|t| t.get::<Option<f32>>("far").transpose()).transpose()?.unwrap_or(12.0);
+            let far = finite(far)?.clamp(1.0, 60.0);
+            let g = &mut *h.game.borrow_mut();
+            let Some((feet, ..)) = standing(g, from) else { return Ok(None) };
+            let Some(c) = g.world.find_cover(h.id, feet, far) else { return Ok(None) };
+            lua.create_table_from([("hide", to_lua(c.hide)), ("peek", to_lua(c.peek))]).map(Some)
+        });
         m.add_method("fall", |_, h, push: Option<Vector>| {
             let push = push.map_or(Ok(Vec3::ZERO), from_lua)?.clamp_length_max(60.0);
             h.game.borrow_mut().world.fall(h.id, push).map_err(lua_error)
@@ -448,6 +515,25 @@ impl UserData for Handle {
         m.add_meta_method(MetaMethod::ToString, |_, h, ()| {
             Ok(h.read(|o| format!("{} (id {})", o.name, o.id)).unwrap_or_else(|_| format!("gone (id {})", h.id)))
         });
+    }
+}
+
+/// A place, an object or the player, as scripts name them.
+fn goal(v: &Value) -> mlua::Result<Goal> {
+    match v {
+        Value::Vector(v) => Ok(Goal::Place(from_lua(*v)?)),
+        Value::UserData(u) if u.is::<PlayerHandle>() => Ok(Goal::Player),
+        Value::UserData(u) if u.is::<Handle>() => Ok(Goal::Object(u.borrow::<Handle>()?.id)),
+        _ => Err(lua_error("this needs a place such as vec(1, 0, 2), an object, or player")),
+    }
+}
+
+/// Where somebody stands, how tall they are, and the id to leave out when looking at them.
+fn standing(g: &Game, who: Goal) -> Option<(Vec3, f32, u32)> {
+    match who {
+        Goal::Place(p) => Some((p, 1.7, 0)),
+        Goal::Object(id) => Some((g.world.feet_of(id)?, g.world.tall(id)?, id)),
+        Goal::Player => g.player.exists().then(|| (g.player.feet(), g.player.settings.height, 0)),
     }
 }
 
@@ -477,6 +563,17 @@ impl UserData for PlayerHandle {
             let g = &mut p.0.borrow_mut().player;
             g.turn(g.yaw, finite(v)?.to_radians());
             Ok(())
+        });
+        // Where the body looks, which only is where the view looks in first person.
+        f.add_field_method_get("facing", |_, p| Ok(p.0.borrow().player.facing.to_degrees()));
+        f.add_field_method_set("facing", |_, p, v: f32| {
+            p.0.borrow_mut().player.face(finite(v)?.to_radians());
+            Ok(())
+        });
+        // The object that shows the player.
+        f.add_field_method_get("body", |_, p| {
+            let g = p.0.borrow();
+            Ok(g.world.scene.player.body.filter(|id| g.world.at(*id).is_some()).map(|id| Handle { id, game: p.0.clone(), shared: p.1.clone() }))
         });
         f.add_field_method_get("on_ground", |_, p| Ok(p.0.borrow().player.grounded()));
         f.add_field_method_get("enabled", |_, p| Ok(p.0.borrow().player.enabled));
@@ -948,6 +1045,19 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
         t.set("position", to_lua(hit.position))?;
         t.set("normal", to_lua(hit.normal))?;
         t.set("distance", hit.distance)?;
+        Ok(Some(t))
+    })?)?;
+    let gm = game.clone();
+    g.set("find_way", lua.create_function(move |lua, (from, to, how): (Value, Value, Option<Table>)| {
+        let g = &mut *gm.borrow_mut();
+        let get = |k: &str, usual: f32| how.as_ref().map_or(Ok(usual), |t| finite(t.get::<Option<f32>>(k)?.unwrap_or(usual)));
+        let room = Room { radius: get("radius", 0.3)?.clamp(0.15, 3.0), height: get("height", 1.8)?.clamp(0.2, 20.0) };
+        let (Some((from, ..)), Some((to, ..))) = (standing(g, goal(&from)?), standing(g, goal(&to)?)) else { return Ok(None) };
+        let way = g.world.find_way(room, from, to);
+        let t = lua.create_table()?;
+        t.set("length", way.length(from))?;
+        t.set("whole", way.whole)?;
+        t.set("points", way.points.into_iter().map(to_lua).collect::<Vec<_>>())?;
         Ok(Some(t))
     })?)?;
     let gm = game.clone();

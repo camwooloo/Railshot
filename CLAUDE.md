@@ -51,6 +51,8 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `look.rs` | Every setting of the look with its description, and the built-in graphics styles |
 | `surround.rs` | Bounced light and reflections |
 | `play.rs`, `player.rs`, `world.rs` | Physics at 120 steps a second, the kinds of players, the running game |
+| `nav.rs` | Finding a way around walls, walking, sight and cover, for scripts. Costs nothing in scenes where nobody uses it |
+| `foes.rs`, `ready/enemy.luau`, `ready/hero.luau` | Enemies: the change `enemy`, the look of each kind, what they do in the game, and how the player fights back |
 | `ship.rs`, `ship/` | Games as their own programs: `game.json`, which files go along, the icon and name in the exe (`program.rs`), and what players see around the game (`face.rs`). The window for it is `editor/export.rs` |
 | `script.rs` | Luau scripts. `GUIDE` in it is what AI tools read. `script/keep.rs` is what they save |
 | `controls.rs`, `pad.rs` | Actions by name with their keys and gamepad buttons, and reading gamepads on a thread of its own (Windows only, other systems get a stand-in) |
@@ -108,6 +110,15 @@ it from the system tray icon, one for all engines. Never start it from the comma
 `test` in `start_engine` and use it in the other tools. From the command line it is `--test NAME`, and `--about` tells the person what it is for.
 Speed is measured by one engine at a time on the whole PC, also with `--background --bench`, so it may wait for its turn.
 Without a window the graphics card is only started for pictures: use `let_card_go` and `need_card`, and never expect `renderer` to be there.
+
+## Enemies
+
+The op `enemy` in `change_scene` puts somebody who fights on a spot, or makes a character one (`id`). It also adds the scripts `rules` and `hero`.
+Kinds: fighter, brute, scout, caster. Settings such as `skill`, `patrol`, `roams`, `sees` and `team` are explained at the top of `ready/enemy.luau`.
+Check a level with `find_way`, play, and ask `list_enemies` what they do. The starter game `raider-keep` shows all of it.
+In the editor they are on the shelf under Enemies, and every character has a part Fights in its settings. Their looks are in `foes/*.json`.
+Places to walk are looked at only where somebody walks, and a search goes on over several steps, so never ask for ways in a loop: `walk_to` does it.
+To see what a crowd costs: `cargo test --release -p railshot crowd -- --ignored --nocapture`.
 
 ## Saved games, keys and gamepads
 

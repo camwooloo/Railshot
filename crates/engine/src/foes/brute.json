@@ -1,0 +1,13 @@
+{
+  "about": "A giant in plate that shakes the ground",
+  "height": 2.06,
+  "build": 1.0,
+  "head": 0.35,
+  "stance": "bold",
+  "skin": "#d9b49c",
+  "face": { "width": 0.8, "jaw": 1.0, "chin": 0.85, "brows": 0.95, "mood": 1.0 },
+  "eyes": { "color": "#ff7a2a", "shape": "sharp", "size": 0.25, "open": 0.2 },
+  "hair": { "style": "short", "color": "#3a3438", "pin": false },
+  "outfit": { "top": "breastplate", "main": "#2a272e", "second": "#4a4046", "accent": "#b06a34", "scarf": false, "cape": false, "crown": "mask", "torn": 0.9 },
+  "armour": { "amount": "full", "style": "knight", "metal": "#4b4a52", "accent": "#b06a34" }
+}
