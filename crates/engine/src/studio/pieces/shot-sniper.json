@@ -1,0 +1,122 @@
+{
+  "about": "The heaviest shot: a hard crack, a blow in the chest, and a long way for it to roll",
+  "tempo": 60,
+  "loudness": -12.5,
+  "versions": 4,
+  "vary": 0.18,
+  "room": {
+    "size": 1.0,
+    "seconds": 2.8,
+    "bright": 0.4,
+    "before": 0.045
+  },
+  "tracks": [
+    {
+      "name": "Crack",
+      "instrument": {
+        "preset": "air",
+        "filter": "high",
+        "cutoff": 1700,
+        "resonance": 0.1,
+        "follow": 0,
+        "attack": 0.0005,
+        "decay": 0.08,
+        "sustain": 0,
+        "release": 0.05,
+        "filter_env": 1.2,
+        "filter_decay": 0.04,
+        "drive": 0.5,
+        "voices": 2,
+        "spread": 0.5
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.13,
+          "notes": [
+            [0, "C5", 0.08, 1]
+          ]
+        }
+      },
+      "volume": 4,
+      "room": 0.12
+    },
+    {
+      "name": "Body",
+      "instrument": {
+        "preset": "air",
+        "filter": "low",
+        "cutoff": 380,
+        "resonance": 0.1,
+        "follow": 0,
+        "attack": 0.0008,
+        "decay": 0.26,
+        "sustain": 0,
+        "release": 0.05,
+        "filter_env": 3.0,
+        "filter_decay": 0.13,
+        "drive": 0.65,
+        "voices": 2,
+        "spread": 0.5
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.31,
+          "notes": [
+            [0, "C4", 0.26, 1]
+          ]
+        }
+      },
+      "volume": 8,
+      "room": 0.18
+    },
+    {
+      "name": "Punch",
+      "instrument": {
+        "preset": "boom",
+        "bend": 26,
+        "bend_time": 0.035,
+        "decay": 0.42,
+        "drive": 0.55
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.47,
+          "notes": [
+            [0, "D1", 0.42, 1]
+          ]
+        }
+      },
+      "volume": 8,
+      "room": 0.06
+    },
+    {
+      "name": "Tail",
+      "instrument": {
+        "preset": "air",
+        "filter": "low",
+        "cutoff": 520,
+        "resonance": 0.1,
+        "follow": 0,
+        "attack": 0.012,
+        "decay": 1.5,
+        "sustain": 0,
+        "release": 0.05,
+        "filter_env": 1.6,
+        "filter_decay": 0.75,
+        "drive": 0.15,
+        "voices": 2,
+        "spread": 0.5
+      },
+      "patterns": {
+        "a": {
+          "beats": 1.565,
+          "notes": [
+            [0.015, "C4", 1.5, 0.8]
+          ]
+        }
+      },
+      "volume": -4,
+      "room": 0.35
+    }
+  ]
+}

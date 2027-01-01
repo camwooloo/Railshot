@@ -909,7 +909,7 @@ pub fn models_of(op: &Value) -> Vec<String> {
 
 /// A block's name for people and tools is short. An imported model can stand in for a block.
 fn full_name(block: &str, variant: u64) -> String {
-    if crate::kit::find(block).is_some() { crate::kit::model_name(block, variant.min(u32::MAX as u64) as u32) } else { block.into() }
+    if crate::kit::find(block).is_some() { crate::kit::model_name(block, variant.min(u32::MAX as u64) as u32) } else if crate::arms::is(block) { crate::arms::full_name(block, variant) } else { block.into() }
 }
 
 /// A place to put something: on the land when no height is given.
@@ -940,7 +940,7 @@ fn placed(op: &Value, at: &Value, yaw: f32, scale: f32, library: &Library) -> Re
     let model = &library.models[library.find(&name).ok_or_else(|| format!("there is no building block or model called '{block}'"))?].1;
     let foot = if model.drawing.is_some() {
         Vec3::Y * model.size.y * 0.5
-    } else if name.starts_with(crate::kit::PREFIX) || name.starts_with(crate::character::PREFIX) { model.centre } else { Vec3::Y * model.size.y * 0.5 };
+    } else if name.starts_with(crate::kit::PREFIX) || crate::arms::is(&name) || name.starts_with(crate::character::PREFIX) { model.centre } else { Vec3::Y * model.size.y * 0.5 };
     let turn = Quat::from_rotation_y(yaw.to_radians());
     let base = Object {
         name: op["name"].as_str().unwrap_or(block).into(),

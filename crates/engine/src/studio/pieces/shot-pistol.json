@@ -1,0 +1,141 @@
+{
+  "about": "A dry, quick shot from a small pistol",
+  "tempo": 60,
+  "loudness": -15,
+  "versions": 4,
+  "vary": 0.18,
+  "room": {
+    "size": 0.75,
+    "seconds": 1.3,
+    "bright": 0.4,
+    "before": 0.012
+  },
+  "tracks": [
+    {
+      "name": "Crack",
+      "instrument": {
+        "preset": "air",
+        "filter": "high",
+        "cutoff": 2600,
+        "resonance": 0.1,
+        "follow": 0,
+        "attack": 0.0005,
+        "decay": 0.045,
+        "sustain": 0,
+        "release": 0.05,
+        "filter_env": 1.2,
+        "filter_decay": 0.0225,
+        "drive": 0.5,
+        "voices": 2,
+        "spread": 0.5
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.095,
+          "notes": [
+            [0, "C5", 0.045, 1]
+          ]
+        }
+      },
+      "volume": 4,
+      "room": 0.12
+    },
+    {
+      "name": "Body",
+      "instrument": {
+        "preset": "air",
+        "filter": "low",
+        "cutoff": 700,
+        "resonance": 0.1,
+        "follow": 0,
+        "attack": 0.0008,
+        "decay": 0.11,
+        "sustain": 0,
+        "release": 0.05,
+        "filter_env": 3.0,
+        "filter_decay": 0.055,
+        "drive": 0.65,
+        "voices": 2,
+        "spread": 0.5
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.16,
+          "notes": [
+            [0, "C4", 0.11, 1]
+          ]
+        }
+      },
+      "volume": 6,
+      "room": 0.18
+    },
+    {
+      "name": "Punch",
+      "instrument": {
+        "preset": "boom",
+        "bend": 26,
+        "bend_time": 0.035,
+        "decay": 0.12,
+        "drive": 0.55
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.17,
+          "notes": [
+            [0, "A1", 0.12, 1]
+          ]
+        }
+      },
+      "volume": 2,
+      "room": 0.06
+    },
+    {
+      "name": "Tail",
+      "instrument": {
+        "preset": "air",
+        "filter": "low",
+        "cutoff": 900,
+        "resonance": 0.1,
+        "follow": 0,
+        "attack": 0.012,
+        "decay": 0.32,
+        "sustain": 0,
+        "release": 0.05,
+        "filter_env": 1.6,
+        "filter_decay": 0.16,
+        "drive": 0.15,
+        "voices": 2,
+        "spread": 0.5
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.385,
+          "notes": [
+            [0.015, "C4", 0.32, 0.8]
+          ]
+        }
+      },
+      "volume": -4,
+      "room": 0.35
+    },
+    {
+      "name": "Action",
+      "instrument": {
+        "preset": "clang",
+        "ring": 0.07,
+        "bright": 0.75,
+        "tune": 7
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.15,
+          "notes": [
+            [0.05, "C5", 0.05, 0.8]
+          ]
+        }
+      },
+      "volume": -6,
+      "room": 0.05
+    }
+  ]
+}

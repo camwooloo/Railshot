@@ -1,6 +1,7 @@
 //! Railshot: one program that is both the game and its editor.
 
 mod app;
+mod arms;
 mod assets;
 mod audio;
 mod character;

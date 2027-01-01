@@ -1,0 +1,89 @@
+{
+  "about": "A round is won: three steps up into a bright chord",
+  "tempo": 60,
+  "loudness": -15,
+  "versions": 1,
+  "vary": 0,
+  "room": {
+    "size": 0.8,
+    "seconds": 2.0,
+    "bright": 0.5,
+    "before": 0.02
+  },
+  "tracks": [
+    {
+      "name": "Call",
+      "instrument": {
+        "preset": "brass"
+      },
+      "patterns": {
+        "a": {
+          "beats": 1.39,
+          "notes": [
+            [0, "D4", 0.2, 0.8],
+            [0.22, "F#4", 0.2, 0.85],
+            [0.44, "A4", 0.9, 1],
+            [0.44, "D4", 0.9, 0.9],
+            [0.44, "F#4", 0.9, 0.9]
+          ]
+        }
+      },
+      "volume": -4,
+      "room": 0.3
+    },
+    {
+      "name": "Bells",
+      "instrument": {
+        "preset": "glass-pluck",
+        "decay": 1.1,
+        "fm": 1.0,
+        "release": 0.06
+      },
+      "patterns": {
+        "a": {
+          "beats": 1.43,
+          "notes": [
+            [0.44, "D6", 0.7, 0.8],
+            [0.56, "F#6", 0.6, 0.7],
+            [0.68, "A6", 0.7, 0.8]
+          ]
+        }
+      },
+      "volume": -8,
+      "room": 0.45
+    },
+    {
+      "name": "Drum",
+      "instrument": {
+        "preset": "giant-drums"
+      },
+      "patterns": {
+        "a": {
+          "beats": 1.09,
+          "notes": [
+            [0, "kick", 0.3, 0.7],
+            [0.44, "kick", 0.6, 1]
+          ]
+        }
+      },
+      "volume": -6,
+      "room": 0.25
+    },
+    {
+      "name": "Low",
+      "instrument": {
+        "preset": "deep-bass"
+      },
+      "patterns": {
+        "a": {
+          "beats": 1.39,
+          "notes": [
+            [0.44, "D2", 0.9, 0.9]
+          ]
+        }
+      },
+      "volume": -5,
+      "room": 0.1
+    }
+  ]
+}

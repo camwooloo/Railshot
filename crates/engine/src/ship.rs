@@ -490,7 +490,7 @@ fn missing(root: &Path, scenes: &[String], all: &[Item], notes: &mut Vec<String>
         for name in scene.objects.iter().filter_map(|o| o.model.as_ref()) {
             let known = match name.strip_prefix(crate::character::PREFIX) {
                 Some(n) => has("characters", n) || crate::foes::look(name).is_some(),
-                None => name.starts_with(crate::kit::PREFIX) || has("models", name),
+                None => name.starts_with(crate::kit::PREFIX) || crate::arms::is(name) || has("models", name),
             };
             if !known {
                 gone.insert(format!("the model {name}"));
