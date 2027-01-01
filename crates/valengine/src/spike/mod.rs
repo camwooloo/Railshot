@@ -1,6 +1,8 @@
 //! The spike, already planted: how long until it explodes, who is defusing it and how far its explosion got. The times and distances are
 //! those of the game (PlantedBomb and its effects); `REACH` comes from the ring it draws on the ground. Only rules: any mode can have one,
 //! see `Drill::spike`.
+pub mod view;
+
 use crate::math::*;
 
 /// As it is marked on a map.

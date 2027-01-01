@@ -2,6 +2,7 @@
 //! it hands in the keys, moves the player with what the kit asks for and plays the events by their names, which are the ones in the
 //! file of the agent (tools/extractor/Weapons/Weapon.Abilities.cs of the original).
 pub mod jett;
+pub mod view;
 
 use crate::math::*;
 use crate::physics::collision::World;

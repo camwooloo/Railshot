@@ -165,6 +165,38 @@ impl Model {
         })
     }
 
+    /// The bones of a model whose mesh nobody sees.
+    pub fn only_bones(l: &mut FileReader, kit: &Kit) -> Result<Self> {
+        let n = l.count(8)?;
+        if n == 0 || n > MAX_BONES {
+            return Err("bad bones".into());
+        }
+        let (mut names, mut parents, mut base) = (Vec::new(), Vec::new(), Vec::new());
+        for i in 0..n {
+            names.push(l.text()?);
+            parents.push(l.int()?);
+            if parents[i] >= i as i32 {
+                return Err("bones out of order".into());
+            }
+            base.push(read_bone(l)?);
+        }
+        let nothing = gpu::buffer(kit.device(), "bones", &[0; 4], BufferUsages::VERTEX);
+        Ok(Self {
+            names,
+            parents,
+            base,
+            inverse: Vec::new(),
+            sections: Vec::new(),
+            corners: nothing.clone(),
+            extra: nothing.clone(),
+            indices: nothing,
+            search: None,
+            smallest: Vec3::default(),
+            largest: Vec3::default(),
+            boxes: Vec::new(),
+        })
+    }
+
     pub fn bone(&self, n: &str) -> Option<usize> {
         // names in the game ignore case: the Holoflare equip effect asks for "root" on a model whose bone is "Root"
         self.names

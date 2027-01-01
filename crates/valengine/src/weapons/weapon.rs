@@ -26,9 +26,9 @@ use wgpu::TextureView;
 
 /// Weapon field of view: 70 degrees horizontal at 16:9. The 82.4 in the files (EquippableGroupControlFOV) is not the angle it is shown
 /// with on screen: with it the stock and the arm enter the image, and the game crops them.
-pub(super) const WEAPON_FOV: f32 = 70.0;
+pub(crate) const WEAPON_FOV: f32 = 70.0;
 /// The eye stays still in arms space, at the height of the Camera bone of the idle pose.
-pub(super) const ARMS_EYE: f32 = 167.35;
+pub(crate) const ARMS_EYE: f32 = 167.35;
 /// The game's StopAnimBlendOutTime; using the same time for every interrupted action is the original's choice.
 pub(super) const SPLICE: f32 = 0.125;
 

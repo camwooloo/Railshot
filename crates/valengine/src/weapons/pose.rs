@@ -22,7 +22,7 @@ pub(super) const INSPECT_STEPS: [&str; 7] = [
 
 /// How the hand socket (R_WeaponPointSocket) is turned over its bone, the same for every weapon. The model itself may rest turned another
 /// way (the knife of Champions 2026): it is its animation that puts it in place.
-pub(super) fn in_socket() -> Matrix {
+pub(crate) fn in_socket() -> Matrix {
     Bone {
         r: quat(0.5, -0.5, 0.5, 0.5),
         t: Vec3::default(),
