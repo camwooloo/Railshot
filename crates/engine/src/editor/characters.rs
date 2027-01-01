@@ -31,7 +31,7 @@ const TABS: [(Tab, &str, &str, Shot); 6] = [
 ];
 
 /// For a portrait on a card.
-const PORTRAIT: Shot = Shot { at: 0.87, tall: 0.42 };
+const PORTRAIT: Shot = Shot { at: 0.895, tall: 0.42 };
 
 type Made = Result<Model, String>;
 
