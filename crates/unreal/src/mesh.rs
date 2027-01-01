@@ -360,7 +360,7 @@ impl Project {
 }
 
 /// The bones of a model or of a skeleton.
-fn bones(p: &Package, r: &mut Reader, exact: bool) -> Result<Vec<Bone>, String> {
+pub(crate) fn bones(p: &Package, r: &mut Reader, exact: bool) -> Result<Vec<Bone>, String> {
     let mut all = vec![];
     for _ in 0..r.count(12)? {
         all.push(Bone { name: name(&p.names, r)?, parent: r.i32()?, turn: [0.0, 0.0, 0.0, 1.0], at: [0.0; 3], scale: [1.0; 3] });

@@ -92,16 +92,28 @@ struct Raw {
     functions: (u32, u32),
 }
 
+/// Where a setting has its functions for reading and writing: before how many values it has, or behind, as in 5.1 and 5.2.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Accessors {
+    None,
+    Behind,
+    Before,
+}
+
 /// How the descriptions are laid out. That changed a few times over the years.
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Layout {
-    /// Settings have functions of their own for reading and writing.
-    accessors: bool,
+    accessors: Accessors,
     /// Counts are kept in as little room as possible.
     small: bool,
 }
 
-const LAYOUTS: [Layout; 3] = [Layout { accessors: false, small: false }, Layout { accessors: true, small: true }, Layout { accessors: true, small: false }];
+const LAYOUTS: [Layout; 4] = [
+    Layout { accessors: Accessors::None, small: false },
+    Layout { accessors: Accessors::Behind, small: false },
+    Layout { accessors: Accessors::Before, small: true },
+    Layout { accessors: Accessors::Before, small: false },
+];
 
 fn word(t: &str) -> bool {
     !t.is_empty() && t.len() < 256 && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b >= 128)
@@ -134,12 +146,17 @@ impl Search<'_> {
     fn property(&self, at: u32) -> Option<(&str, u8, u32, Option<u32>)> {
         let name = self.exe.text(self.exe.pointer(at)?).filter(|t| !t.is_empty() && t.len() < 256)?;
         let kind = self.exe.bytes(at + 24, 1)?[0];
-        let (count, more) = if self.layout.accessors {
-            self.maybe(at + 32, |p| self.exe.is_code(p))?;
-            self.maybe(at + 40, |p| self.exe.is_code(p))?;
-            (self.u16(at + 48)?, at + 56)
-        } else {
-            (self.exe.u32(at + 32)?, at + 40)
+        let both = |at: u32| self.maybe(at, |p| self.exe.is_code(p)).and(self.maybe(at + 8, |p| self.exe.is_code(p)));
+        let (count, more) = match self.layout.accessors {
+            Accessors::None => (self.exe.u32(at + 32)?, at + 40),
+            Accessors::Behind => {
+                both(at + 40)?;
+                (self.exe.u32(at + 32)?, at + 64)
+            }
+            Accessors::Before => {
+                both(at + 32)?;
+                (self.u16(at + 48)?, at + 56)
+            }
         };
         (1..=4096).contains(&count).then(|| (name, kind, count, self.code(more)))
     }
@@ -240,7 +257,14 @@ pub fn find(exe: &Exe, told: &mut dyn FnMut(f32) -> Result<(), String>) -> Resul
         tried.push(all);
     }
     // What counts is how many settings were understood, since an empty description fits almost anything.
-    let best = tried.into_iter().max_by_key(|v| v.iter().map(|(r, _)| r.properties.len() + r.values.len()).sum::<usize>()).unwrap_or_default();
+    // A setting that holds a structure has to say which, and that only stands where it should in the right one.
+    let known = |v: &Vec<(Raw, Layout)>| -> usize {
+        v.iter().map(|(r, l)| {
+            let search = Search { exe, layout: *l };
+            r.values.len() + r.properties.iter().filter_map(|p| search.property(*p)).map(|p| 1 + (p.1 & 63 == 25 && p.3.is_some()) as usize).sum::<usize>()
+        }).sum()
+    };
+    let best = tried.into_iter().max_by_key(known).unwrap_or_default();
     let layout = best.first().map_or(LAYOUTS[0], |b| b.1);
     let raws: Vec<Raw> = best.into_iter().map(|b| b.0).collect();
     if raws.iter().filter(|r| r.what == What::Class).count() < 50 {

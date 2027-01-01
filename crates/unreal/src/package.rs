@@ -330,10 +330,11 @@ impl Scripts {
         if r.u32()? != 0x496f436e {
             return Err("the list of packages in this game is damaged".into());
         }
-        if r.u32()? > 2 {
+        let kind = r.u32()?;
+        if kind > 2 {
             return Ok(());
         }
-        r.skip(8 + 4)?;
+        r.skip(if kind == 2 { 8 } else { 8 + 4 })?;
         let mut ids = vec![];
         for _ in 0..r.count(8)? {
             ids.push(r.u64()?);

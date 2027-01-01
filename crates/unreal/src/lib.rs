@@ -2,6 +2,8 @@
 //!
 //! No code of Unreal Engine is in here. The layouts were worked out from packaged programs with an open licence.
 
+pub mod acl;
+pub mod anim;
 pub mod archive;
 pub mod bytes;
 pub mod exe;

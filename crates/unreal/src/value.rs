@@ -510,6 +510,21 @@ impl<'a> Objects<'a> {
                 };
                 Value::Numbers((0..n).map(|_| self.r.i32().map(f64::from)).collect::<Result<_, _>>()?)
             }
+            "AnimationAttributeIdentifier" => {
+                self.name()?;
+                self.name()?;
+                self.r.skip(4)?;
+                Value::Text(self.soft()?)
+            }
+            "AttributeCurve" => {
+                let n = self.r.count(4)?;
+                self.r.skip(n * 4)?;
+                let of = self.soft()?;
+                if !of.is_empty() {
+                    self.many(&Kind::Struct(last(&of).rsplit('.').next().unwrap_or_default().into()), n)?;
+                }
+                Value::Other
+            }
             "DateTime" | "Timespan" => Value::Int(self.r.i64()?),
             "FrameNumber" | "NavAgentSelector" => Value::Int(self.r.i32()? as i64),
             "MovieSceneSequenceID" | "MovieSceneTrackIdentifier" | "MovieSceneSegmentIdentifier" => Value::Int(self.r.u32()? as i64),
