@@ -452,7 +452,9 @@ fn read(order: &Order, folder: &Path, progress: &Progress) -> Result<Made, Strin
     if more > 0 {
         made.notes.push(format!("{more} more things could not be written by Unreal {}", g.all.unreal));
     }
+    let spare = super::make::Spare { models: spare, ..Default::default() };
     let mut made = make(&mut g, levels, spare, made, order, &progress.part(0.7, 0.95))?;
+    made.movements = 0;
 
     progress.step("Movements");
     // Movements go to every model that was made of the same character.

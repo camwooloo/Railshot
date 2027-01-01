@@ -5,8 +5,11 @@
 //! Either way the work is done on a thread of its own, and what comes out are ordinary files of a Railshot project.
 
 pub mod code;
+pub mod inside;
 pub mod make;
+pub mod moves;
 pub mod packed;
+pub mod preview;
 pub mod project;
 pub mod tools;
 
@@ -42,13 +45,17 @@ pub struct Order {
     pub to: Option<PathBuf>,
     /// Nothing but what the game does, written out for AI tools.
     pub only_code: bool,
+    /// Only open it, to look through it and pick.
+    pub look: bool,
+    /// Only these things of a packaged game, as `inside` names them. Empty for all.
+    pub assets: Vec<String>,
     /// Pictures aren't larger than this.
     pub picture: u32,
 }
 
 impl Order {
     pub fn new(source: PathBuf, root: PathBuf) -> Self {
-        Self { source, root, usmap: None, version: None, editor: None, key: None, levels: vec![], only_usmap: false, to: None, only_code: false, picture: 2048 }
+        Self { source, root, usmap: None, version: None, editor: None, key: None, levels: vec![], only_usmap: false, to: None, only_code: false, look: false, assets: vec![], picture: 2048 }
     }
 }
 
@@ -63,6 +70,7 @@ pub struct Made {
     pub lights: usize,
     pub movements: usize,
     pub sounds: usize,
+    pub pictures: usize,
     pub blueprints: usize,
     /// What was written out for AI tools.
     pub code: Option<code::Code>,
@@ -140,6 +148,8 @@ pub enum Outcome {
     Game(Made),
     Usmap(packed::Written),
     Code(code::Code, Vec<String>),
+    /// It is open now, to look through and to pick from.
+    Inside(Box<inside::Inside>),
 }
 
 /// Work that goes on in the background.
@@ -152,18 +162,24 @@ pub struct Job {
 
 impl Job {
     pub fn start(order: Order) -> Self {
+        Self::run(move |own| if order.only_usmap {
+            packed::usmap(&order.source, order.to.as_deref(), own).map(Outcome::Usmap)
+        } else if order.only_code {
+            only_code(&order, own).map(|(c, notes)| Outcome::Code(c, notes))
+        } else if order.look {
+            inside::open(&order, own).map(|i| Outcome::Inside(Box::new(i)))
+        } else {
+            run(&order, own).map(Outcome::Game)
+        })
+    }
+    /// Any other work on a thread of its own.
+    pub fn run(work: impl FnOnce(&Progress) -> Result<Outcome, String> + Send + 'static) -> Self {
         let (send, answer) = std::sync::mpsc::channel();
         let progress = Progress::default();
         let own = progress.clone();
         std::thread::spawn(move || {
             // A damaged file must never take the whole program down.
-            let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| if order.only_usmap {
-                packed::usmap(&order.source, order.to.as_deref(), &own).map(Outcome::Usmap)
-            } else if order.only_code {
-                only_code(&order, &own).map(|(c, notes)| Outcome::Code(c, notes))
-            } else {
-                run(&order, &own).map(Outcome::Game)
-            }));
+            let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&own)));
             let _ = send.send(done.unwrap_or_else(|_| Err("something in these files is damaged in a way that Railshot doesn't expect".into())));
         });
         Self { progress, answer, #[cfg(test)] _kept: None }
@@ -189,7 +205,7 @@ impl Job {
     }
 }
 
-fn is_project(order: &Order) -> bool {
+pub(crate) fn is_project(order: &Order) -> bool {
     order.source.extension().is_some_and(|e| e.eq_ignore_ascii_case("uproject"))
 }
 
@@ -338,7 +354,28 @@ pub struct Names {
     taken: BTreeMap<String, String>,
 }
 
+/// Which name each thing of a game got, for the next time that something of it is brought in.
+fn names_file(root: &Path, game: &str) -> PathBuf {
+    root.join("unreal").join(file_name(game, "")).join("names.json")
+}
+type Kept = BTreeMap<String, BTreeMap<String, String>>;
+
+fn kept_names(root: &Path, game: &str) -> Kept {
+    std::fs::read(names_file(root, game)).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default()
+}
+
 impl Names {
+    /// Those that were given before. `part` is the folder that they stand for.
+    pub fn open(root: &Path, game: &str, part: &str) -> Self {
+        Self { taken: kept_names(root, game).remove(part).unwrap_or_default() }
+    }
+    pub fn keep(&self, root: &Path, game: &str, part: &str) -> Result<(), String> {
+        let file = names_file(root, game);
+        let mut all = kept_names(root, game);
+        all.insert(part.into(), self.taken.clone());
+        let text = serde_json::to_vec_pretty(&all).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(file.parent().unwrap_or(root)).and_then(|()| std::fs::write(&file, text)).map_err(|e| format!("{} could not be written: {e}", file.display()))
+    }
     pub fn of(&mut self, game: &str, name: &str, source: &str) -> String {
         let base = file_name(game, name);
         for n in 1.. {

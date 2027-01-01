@@ -1647,7 +1647,10 @@ impl Engine {
             }
             Action::BringIn(paths) if paths.iter().any(|p| is_unreal(p)) => {
                 self.editor.go_to(Desk::Unreal);
-                paths.iter().find(|p| is_unreal(p)).and_then(|p| self.bring_unreal(p, crate::editor::unreal::What::All))
+                paths.iter().find(|p| is_unreal(p)).and_then(|p| {
+                    use crate::editor::unreal::What;
+                    self.bring_unreal(p, if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) { What::Look } else { What::All })
+                })
             }
             Action::BringIn(paths) => Some(paths.iter().map(|p| self.editor.bring_in(&mut self.doc, p)).collect::<Vec<String>>().join(". ")),
             Action::Portrait(name) => {
@@ -1663,6 +1666,12 @@ impl Engine {
             Action::Roblox(a) => self.roblox(a),
             Action::Unreal(crate::editor::unreal::Ask::Choose(what)) => choose_unreal(&self.window).and_then(|f| self.bring_unreal(&f, what)),
             Action::Unreal(crate::editor::unreal::Ask::Again(f, what)) => self.bring_unreal(&f, what),
+            Action::Unreal(crate::editor::unreal::Ask::Listen(on)) => {
+                if let Some(a) = &mut self.audio {
+                    a.hear(self.editor.unreal.inside.as_ref().filter(|_| on).and_then(|l| l.heard()).map(|h| h.data.clone()));
+                }
+                None
+            }
             Action::Unreal(crate::editor::unreal::Ask::Show(f)) => {
                 if let Some(f) = f.parent() {
                     railshot_front::pc::show(&f.display().to_string());
@@ -2160,6 +2169,13 @@ impl Engine {
             });
             (self.last_hud, self.paint_at) = (None, Instant::now());
             return drop(r.reply.send(done));
+        }
+        if r.command == "look_at_unreal_assets" {
+            match crate::unreal::tools::look(&self.editor.unreal, &r.args) {
+                Ok(paint) => drop(std::thread::spawn(move || r.reply.send(paint()))),
+                Err(e) => drop(r.reply.send(Err(e))),
+            }
+            return;
         }
         if crate::unreal::tools::knows(&r.command) {
             self.paint_at = Instant::now();

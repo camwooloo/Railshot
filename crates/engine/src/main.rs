@@ -70,6 +70,8 @@ railshot [options]
   --unreal-editor FILE  with --from-unreal and a .uproject: its UnrealEditor-Cmd.exe, if it isn't found
   --unreal-key KEY    with --from-unreal: the key you gave your project, if you encrypted it
   --unreal-version V  with --from-unreal: such as 5.4, if it can't be told from the game
+  --unreal-pick LIST  with --from-unreal and a packaged .exe: only these, by their names or paths, with commas between them
+  --unreal-assets FILE  list every model, character, animation, material, picture and sound in your own packaged game, and close
   --unreal-code FILE  write out what your own game does, for AI tools to convert, and close
   --make-usmap FILE   write the .usmap of your own game beside its .exe, and close
   --scene NAME        open scenes/NAME.json
@@ -118,6 +120,8 @@ pub struct Args {
     pub unreal_version: Option<(u32, u32)>,
     pub usmap: Option<PathBuf>,
     pub unreal_code: Option<PathBuf>,
+    pub unreal_assets: Option<PathBuf>,
+    pub unreal_pick: Vec<String>,
     pub size: (u32, u32),
     pub fullscreen: bool,
     pub mute: bool,
@@ -158,6 +162,8 @@ impl Args {
             unreal_version: None,
             usmap: None,
             unreal_code: None,
+            unreal_assets: None,
+            unreal_pick: vec![],
             size: (1600, 900),
             fullscreen: false,
             mute: false,
@@ -199,6 +205,8 @@ fn args() -> Result<Args, String> {
             "--unreal-editor" => a.unreal_editor = Some(PathBuf::from(value()?)),
             "--unreal-key" => a.unreal_key = Some(value()?),
             "--unreal-version" => a.unreal_version = Some(unreal::version(&value()?)?),
+            "--unreal-assets" => a.unreal_assets = Some(PathBuf::from(value()?)),
+            "--unreal-pick" => a.unreal_pick = value()?.split(',').map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).collect(),
             "--unreal-code" => a.unreal_code = Some(PathBuf::from(value()?)),
             "--make-usmap" => a.usmap = Some(PathBuf::from(value()?)),
             "--scene" => a.scene = Some(value()?),
@@ -341,10 +349,15 @@ fn main() {
             let mut order = unreal::Order::new(from.clone(), a.root.clone());
             (order.key, order.version) = (a.unreal_key.clone(), a.unreal_version);
             unreal::only_code(&order, &Default::default()).map(|(c, notes)| tell(serde_json::to_string_pretty(&serde_json::json!({ "code": c, "notes": notes }))))
+        } else if let Some(from) = &a.unreal_assets {
+            let mut order = unreal::Order::new(from.clone(), a.root.clone());
+            (order.key, order.version) = (a.unreal_key.clone(), a.unreal_version);
+            unreal::inside::open(&order, &Default::default()).map(|g| tell(serde_json::to_string_pretty(&*g.items)))
         } else if let Some(from) = &a.unreal {
             let mut order = unreal::Order::new(from.clone(), a.root.clone());
             (order.key, order.version, order.editor) = (a.unreal_key.clone(), a.unreal_version, a.unreal_editor.clone());
             order.levels.extend(a.scene.clone());
+            order.assets = a.unreal_pick.clone();
             unreal::run(&order, &Default::default()).map(|m| tell(serde_json::to_string_pretty(&m)))
         } else if let Some(from) = &a.export {
             let project = ship::Project::of(&a.root, "", a.scene.as_deref().unwrap_or(doc::START_SCENE))?;

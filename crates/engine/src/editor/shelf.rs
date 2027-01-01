@@ -30,7 +30,6 @@ impl Pictures {
         Some(out)
     }
     /// Another list has other things under the same numbers.
-    #[allow(dead_code)] // The page for Unreal games needs it.
     pub fn clear(&mut self) {
         self.all.clear();
     }

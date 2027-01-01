@@ -119,7 +119,7 @@ impl Project {
             if let Some(c) = apart.as_ref().or(s.group("CachedExpressionData")) {
                 self.add_usual(&p, c, &mut out);
             }
-            for t in s.list("CachedReferencedTextures").iter().chain(s.list("ReferencedTextures")) {
+            for t in ["CachedReferencedTextures", "ReferencedTextures", "ReferencedDefaultTextures"].iter().flat_map(|n| s.list(n)) {
                 self.add_other(&p, t, &mut out);
             }
             let Some(parent) = s.object("Parent").and_then(|i| self.locate(&p, i)) else { break };
@@ -223,6 +223,8 @@ pub fn look(m: &Material, mut kind: impl FnMut(&Place) -> Option<(String, bool)>
                 }
             }
             Role::Unknown if srgb => spare.push(place.clone()),
+            // The name says something else, but colours are all that such a picture can be.
+            Role::Nothing if srgb && made_for == "TC_Default" && m.pictures.len().max(m.others.len()) == 1 => spare.push(place.clone()),
             Role::Unknown | Role::Nothing => {}
         }
     }

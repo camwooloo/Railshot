@@ -11,6 +11,7 @@ use railshot_unreal::material::Look;
 use railshot_unreal::project::Place;
 
 use super::{Lamp, Made, Names, Order, Progress, angles, keep, light, place, sizes, turn, upright};
+use crate::assets::Model;
 use crate::import::{Piece, build};
 use crate::rig::Raw;
 use crate::scene::{Object, Rgb, Scene, Shape};
@@ -32,6 +33,19 @@ pub trait Source: Sync {
     fn look(&mut self, material: &Place) -> Result<Painted, String>;
     /// Several threads ask for these at once.
     fn picture(&self, at: &Place, most: u32) -> Result<RgbaImage, String>;
+    /// What of the models' animations couldn't come along.
+    fn troubles(&mut self) -> Vec<String> {
+        vec![]
+    }
+}
+
+/// What is wanted beside the levels.
+#[derive(Default)]
+pub struct Spare {
+    /// Models that stand in no level, and whether each has bones.
+    pub models: Vec<(Place, bool)>,
+    /// Materials that no model may wear.
+    pub materials: Vec<Place>,
 }
 
 /// The last part of a path, without its ending.
@@ -56,7 +70,7 @@ struct Ready {
     centre: Vec3,
 }
 
-pub fn make(g: &mut dyn Source, mut read: Vec<(String, Level)>, spare: Vec<(Place, bool)>, mut made: Made, order: &Order, progress: &Progress) -> Result<Made, String> {
+pub fn make(g: &mut dyn Source, mut read: Vec<(String, Level)>, spare: Spare, mut made: Made, order: &Order, progress: &Progress) -> Result<Made, String> {
     let game = made.game.clone();
     // Which models are needed, and with which materials.
     let want = |t: &railshot_unreal::level::Thing| {
@@ -73,13 +87,13 @@ pub fn make(g: &mut dyn Source, mut read: Vec<(String, Level)>, spare: Vec<(Plac
         *wanted.entry(want(t)).or_default() += 1;
     }
     // Characters often only come into a level when it is played.
-    for (mesh, bones) in spare {
+    for (mesh, bones) in spare.models {
         if !wanted.keys().any(|w| w.mesh == mesh) {
             wanted.insert(Wanted { mesh, bones, materials: vec![], mirrored: false }, 1);
         }
     }
-    let mut painter = Painter { order, game: &game, names: Names::default(), done: HashMap::new(), looks: vec![], see_through: 0 };
-    let mut names = Names::default();
+    let mut painter = Painter { order, game: &game, names: Names::open(&order.root, &game, "materials"), done: HashMap::new(), looks: vec![], see_through: 0 };
+    let mut names = Names::open(&order.root, &game, "models");
     let mut shapes: Vec<(Wanted, String, Vec<Piece>, Vec<String>, Raw)> = vec![];
     let mut ready: HashMap<Wanted, Ready> = HashMap::new();
     let mut missing: BTreeMap<String, usize> = BTreeMap::new();
@@ -101,6 +115,11 @@ pub fn make(g: &mut dyn Source, mut read: Vec<(String, Level)>, spare: Vec<(Plac
         shapes.push((w, own, pieces, materials, raw));
     }
 
+    for m in &spare.materials {
+        painter.name(g, Some(m));
+    }
+    painter.names.keep(&order.root, &game, "materials")?;
+    names.keep(&order.root, &game, "models")?;
     made.materials = painter.looks.len();
     progress.step("Materials");
     painter.paint(&*g, progress, &mut made.notes)?;
@@ -118,16 +137,24 @@ pub fn make(g: &mut dyn Source, mut read: Vec<(String, Level)>, spare: Vec<(Plac
             for p in &mut model.parts {
                 p.color = None;
             }
+            let moves = model.rig.as_ref().map_or(0, |r| r.names().len());
             model.surfaces = used.iter().map(|r| Surface { shared: Some(r.name.as_str().into()), ..Default::default() }).collect();
             let own = folder.join(&name);
             if own.is_dir() && own.join("model.bin").is_file() {
+                // Animations that it was given earlier stay.
+                if let (Some(rig), Ok(old)) = (&mut model.rig, Model::open(&own, |_| Some(Surface::default())))
+                    && let Some(old) = &old.rig
+                {
+                    Arc::make_mut(rig).keep_clips(old);
+                }
                 std::fs::remove_dir_all(&own).map_err(|e| format!("the older model could not be replaced: {e}"))?;
             }
             model.save(&own)?;
-            Ok(model.size)
+            Ok((model.size, moves))
         });
         match made_it {
-            Ok(size) => {
+            Ok((size, moves)) => {
+                made.movements += moves;
                 made.models.push(name.clone());
                 made.names.entry(w.mesh.path.clone()).or_default().push(name.clone());
                 ready.insert(w, Ready { name, size, centre: (low + high) * 0.5 });
@@ -191,9 +218,33 @@ pub fn make(g: &mut dyn Source, mut read: Vec<(String, Level)>, spare: Vec<(Plac
     if painter.see_through > 0 {
         made.notes.push(format!("{} see-through materials are cut out or dark panes here, since Railshot draws no glass yet", painter.see_through));
     }
+    made.notes.extend(g.troubles());
     made.notes.extend(missing.into_iter().take(12).map(|(m, n)| if n > 1 { format!("{m} ({n} times)") } else { m }));
     progress.say("Done", 1.0)?;
     Ok(made)
+}
+
+/// A model ready to be drawn, without saving anything.
+pub fn show(g: &mut dyn Source, shape: Solid, picture: u32) -> Result<Model, String> {
+    let order = Order { picture, ..Order::new(Default::default(), Default::default()) };
+    let mut painter = Painter { order: &order, game: "", names: Names::default(), done: HashMap::new(), looks: vec![], see_through: 0 };
+    let plain = Wanted { mesh: Place { path: String::new(), at: 0 }, bones: false, materials: vec![], mirrored: false };
+    let (pieces, materials, raw) = dress(g, &mut painter, shape, &plain);
+    let recipes = materials.iter().map(|m| Recipe { name: m.clone(), ..Default::default() }).collect();
+    let (mut model, used) = build(pieces, recipes, raw, 1.0)?;
+    for p in &mut model.parts {
+        p.color = None;
+    }
+    let g = &*g;
+    let cook = |name: &str| match painter.looks.iter().find(|l| l.0 == name) {
+        Some((_, called, look, both)) => recipe(g, called, look, *both, picture, &mut vec![]).cook(),
+        None => Surface::default(),
+    };
+    model.surfaces = std::thread::scope(|t| {
+        let all: Vec<_> = used.iter().map(|r| t.spawn(|| cook(&r.name))).collect();
+        all.into_iter().map(|h| h.join().unwrap_or_default()).collect()
+    });
+    Ok(model)
 }
 
 /// Whether this is the dome that many Unreal levels draw their sky on.

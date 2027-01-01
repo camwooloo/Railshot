@@ -290,6 +290,14 @@ impl Rig {
         }
     }
 
+    /// Take over what an older model of the same bones could do and this one can't.
+    pub fn keep_clips(&mut self, old: &Rig) {
+        if old.bones.len() == self.bones.len() && old.bones.iter().zip(&self.bones).all(|(a, b)| a.name == b.name) {
+            let new: Vec<Clip> = old.clips.iter().filter(|c| self.find(&c.name).is_none()).cloned().collect();
+            self.clips.extend(new);
+        }
+    }
+
     /// Whether its corners follow several bones, as skin does. A windmill's don't.
     pub fn has_skin(&self) -> bool {
         self.shares.iter().any(|s| s.parts[1] > 0)

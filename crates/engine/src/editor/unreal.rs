@@ -2,7 +2,8 @@
 
 use super::roblox::{button, note, secret};
 use super::widgets::{self as w, BLUE, Kind, LEAF, LINE, ORANGE, Palette, RED, icon, look, round, tap};
-use super::{Action as Do, Editor, Next};
+use super::inside::Look;
+use super::{Action as Do, Editor, Facts, Next};
 use crate::doc::Doc;
 use crate::unreal::code::{self, Code};
 use crate::unreal::{Job, Made, Order, Outcome, Shown, version};
@@ -20,11 +21,15 @@ pub enum Ask {
     Again(PathBuf, What),
     /// The folder that a file is in.
     Show(PathBuf),
+    /// Play the sound that is being looked at, or stop it.
+    Listen(bool),
 }
 
 /// How much of a game the person wants.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum What {
+    /// Open it, to pick single things.
+    Look,
     All,
     /// What it does, written out for AI tools.
     Code,
@@ -44,6 +49,8 @@ pub struct Page {
     pub code: Option<Code>,
     copied: bool,
     pub said: Option<Result<String, String>>,
+    /// A game that is open, to pick single things from.
+    pub inside: Option<Look>,
 }
 
 impl Page {
@@ -62,12 +69,16 @@ impl Page {
     /// Begin with what the person has chosen and written on this page.
     pub fn choose(&mut self, source: &Path, root: &Path, what: What) -> Result<(), String> {
         let mut order = Order::new(source.into(), root.into());
-        (order.only_usmap, order.only_code) = (what == What::Usmap, what == What::Code);
+        (order.only_usmap, order.only_code, order.look) = (what == What::Usmap, what == What::Code, what == What::Look);
         if !self.version.trim().is_empty() {
             order.version = Some(version(&self.version)?);
         }
         order.key = Some(self.key.trim().to_string()).filter(|k| !k.is_empty());
         self.begin(order)
+    }
+    /// The game that is open to pick from.
+    pub fn open_game(&self) -> Option<&crate::unreal::inside::Inside> {
+        self.inside.as_ref().map(|l| &l.game)
     }
     pub fn begin(&mut self, order: Order) -> Result<(), String> {
         if self.job.is_some() {
@@ -76,6 +87,30 @@ impl Page {
         (self.made, self.usmap, self.code, self.copied, self.said, self.source) = (None, None, None, false, None, Some(order.source.clone()));
         self.job = Some(Job::start(order));
         Ok(())
+    }
+
+    /// Brings in some things of the game that is open.
+    pub fn take(&mut self, game: &crate::unreal::inside::Inside, chosen: Vec<usize>, root: PathBuf) -> Result<(), String> {
+        if self.job.is_some() {
+            return Err("something from Unreal is being brought in already. Wait for it, or stop it".into());
+        }
+        if chosen.is_empty() {
+            return Err("nothing was picked".into());
+        }
+        (self.made, self.said) = (None, None);
+        self.job = Some(game.take(chosen, root)?);
+        Ok(())
+    }
+    /// Another page is open, so that nothing is looked at here.
+    pub fn put_away(&mut self, doc: &mut Doc) {
+        if let Some(l) = self.inside.as_mut().filter(|l| l.on_stage()) {
+            l.put_away();
+            super::inside::away(doc, None);
+        }
+    }
+    /// The open game is closed.
+    pub fn leave(&mut self) {
+        (self.inside, self.made, self.said, self.source) = (None, None, None, None);
     }
 
     /// Takes what the work has made, once it is done.
@@ -94,11 +129,24 @@ impl Page {
                 self.made = Some(Made { notes, ..Default::default() }).filter(|m| !m.notes.is_empty());
                 Ok(words)
             }
+            Ok(Outcome::Inside(i)) => {
+                let words = format!("{} is open, with {} things to pick from", i.game, i.items.len());
+                super::inside::away(doc, None);
+                self.inside = Some(Look::new(*i));
+                Ok(words)
+            }
             Ok(Outcome::Game(m)) => {
                 doc.renew(&m.models);
-                let mut words = format!("{} is here, with {} models, {} materials and {} lights", m.game, m.models.len(), m.materials, m.lights);
-                if m.movements + m.sounds > 0 {
-                    words += &format!(", {} movements and {} sounds", m.movements, m.sounds);
+                let parts = [(m.models.len(), "model"), (m.movements, "animation"), (m.materials, "material"), (m.pictures, "picture"), (m.sounds, "sound"), (m.lights, "light")];
+                let parts: Vec<String> = parts.into_iter().filter(|p| p.0 > 0).map(|(n, w)| format!("{n} {w}{}", if n == 1 { "" } else { "s" })).collect();
+                let all = match parts.split_last() {
+                    Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+                    Some((last, _)) => last.clone(),
+                    None => "nothing that could be read".into(),
+                };
+                let words = if self.inside.is_some() { format!("In your project now: {all}") } else { format!("{} is here, with {all}", m.game) };
+                if let Some(l) = &mut self.inside {
+                    l.arrived(&m);
                 }
                 self.code = m.code.clone();
                 self.made = Some(m);
@@ -106,12 +154,17 @@ impl Page {
             }
             Err(e) => Err(if e == crate::unreal::STOPPED { "Stopped. What was made until then is still in the project".into() } else { e }),
         });
+        if let (Some(l), Some(said)) = (&mut self.inside, &self.said) {
+            l.told = (l.told.is_some() || self.made.is_some() || said.is_err()).then(|| (said.clone(), self.made.as_ref().map_or(vec![], |m| m.notes.clone())));
+        }
     }
 
     #[cfg(test)]
-    pub fn show(&mut self, state: usize) {
+    pub fn show(&mut self, doc: &mut Doc, state: usize) {
         *self = Self::default();
-        match state % 5 {
+        super::inside::away(doc, None);
+        match state % 9 {
+            n @ 5.. => self.inside = Some(Look::pretend(doc, n - 5)),
             1 => self.job = Some(Job::pretend("Material 48 of 120: M_Wall_Brick", 0.57)),
             2 => {
                 self.made = Some(Made { game: "My Game".into(), scenes: vec!["my-game-harbour".into(), "my-game-main-menu".into()], models: vec![String::new(); 214], materials: 120, objects: 1480, lights: 36, notes: vec!["harbour: these parts of the level don't come across: 3 × BP_Door_C, Landscape".into()], ..Default::default() });
@@ -130,7 +183,7 @@ impl Page {
         let g = look::galley(ui.painter(), "Bring your Unreal game into Railshot", 27.0, 650.0, c.ink, ui.available_width());
         let (q, _) = ui.allocate_exact_size(g.size(), Sense::hover());
         ui.painter().galley(q.min, g, c.ink);
-        w::about(ui, c, "Choose your project, the .uproject, or a packaged game, its .exe. The levels, models, materials and lights become a part of this project, and every level a scene that you can open.");
+        w::about(ui, c, "Open a packaged game, its .exe, and pick the models, characters, animations, materials, pictures and sounds that you want. Or bring everything in, and every level becomes a scene that you can open.");
         ui.add_space(4.0);
         if let Some(now) = self.busy() {
             let (q, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
@@ -154,9 +207,9 @@ impl Page {
             }
             ui.ctx().request_repaint_after(Duration::from_millis(33));
         } else {
-            w::about(ui, c, "The project is the better choice, if you have it: your own Unreal Editor writes everything out at full quality, in the background. A packaged game needs no Unreal at all.");
             for (name, path, kind, what) in [
-                ("Choose your game or project", icon::IMPORT, Kind::Hot, What::All),
+                ("Look inside and pick what you want", icon::SEARCH, Kind::Hot, What::Look),
+                ("Bring in the whole game or project", icon::IMPORT, Kind::Main, What::All),
                 ("Only its code, for your AI to convert", icon::SPARK, Kind::Plain, What::Code),
                 ("Only make the usmap of a game", icon::SCRIPT, Kind::Plain, What::Usmap),
             ] {
@@ -164,6 +217,7 @@ impl Page {
                     actions.push(Do::Unreal(Ask::Choose(what)));
                 }
             }
+            w::about(ui, c, "Picking needs the packaged game, its .exe. Of a whole game, the project is the better choice if you have it: your own Unreal Editor then writes everything out, in the background.");
             w::switch(ui, c, "More settings", "For games whose version can't be told, or that you have encrypted", &mut self.more);
             if self.more {
                 w::label(ui, c, "Unreal's version, if it can't be told from the game");
@@ -249,16 +303,17 @@ impl Page {
             w::title(ui, c, "What comes across");
             for (path, words) in [
                 (icon::SCENE, "Levels, with everything where it stood, the sun, the lamps and where the player starts."),
-                (icon::CUBE, "Models with their real size, also characters with their bones. Nanite models come in the simpler shape that Unreal keeps of them."),
+                (icon::CUBE, "Models with their real size, and characters with their bones and animations. Nanite models come in the simpler shape that Unreal keeps of them."),
                 (icon::SPARK, "What the game does, as text that your AI can read and convert: its Blueprints, its tables, and its C++."),
-                (icon::LOOK, "Materials with their colours, bumps, shine and glow, as close as Railshot can draw them."),
+                (icon::LOOK, "Materials with their colours, bumps, shine and glow, as close as Railshot can draw them. Also single pictures."),
+                (icon::MUSIC, "Sounds and music, also those that Unreal has packed in its own way."),
             ] {
                 note(ui, c, LEAF, path, words);
             }
             w::title(ui, c, "What doesn't, yet");
             for (path, words) in [
                 (icon::SCRIPT, "Blueprints and C++ don't run here by themselves. Your AI writes the same rules for Railshot. From a packaged game it only sees the outline of the C++, and from a project all of it."),
-                (icon::LAND, "Landscapes, effects and menus. Animations and sounds only come from a project, not from a packaged game."),
+                (icon::LAND, "Landscapes, effects and menus, and animations that are only mixed into others. Sounds packed as Opus or by other programs, such as Wwise."),
             ] {
                 note(ui, c, BLUE, path, words);
             }
@@ -301,12 +356,15 @@ fn time(seconds: f32) -> String {
 }
 
 impl Editor {
-    pub(super) fn unreal_page(&mut self, ui: &mut Ui, body: Rect, head: Rect, doc: &mut Doc, actions: &mut Vec<Do>) {
+    pub(super) fn unreal_page(&mut self, ui: &mut Ui, body: Rect, head: Rect, doc: &mut Doc, facts: &Facts, actions: &mut Vec<Do>) {
         let c = self.colours;
         super::history(ui, &c, head.right_center(), doc, actions);
+        self.unreal.look(doc);
+        if self.unreal.inside.is_some() {
+            return self.inside_page(ui, body, doc, facts, actions);
+        }
         let root = doc.root.clone();
         let page = &mut self.unreal;
-        page.look(doc);
         let wide = (body.width() * 0.42).clamp(340.0, 520.0);
         let left = Rect::from_min_size(body.min, vec2(wide, body.height()));
         let right = Rect::from_min_max(pos2(left.right() + 14.0, body.top()), body.max);

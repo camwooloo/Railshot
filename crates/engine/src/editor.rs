@@ -9,6 +9,7 @@ mod cutscenes;
 mod effects;
 pub mod export;
 mod fight;
+pub mod inside;
 mod land;
 mod looks;
 pub mod menus;
@@ -216,7 +217,7 @@ impl Editor {
 
     /// Whether the open page shows a scene, and not only an interface.
     pub fn shows_scene(&self) -> bool {
-        self.desk().is_some_and(|d| !d.flat())
+        self.desk().is_some_and(|d| !d.flat() || d == Desk::Unreal && self.inside_on_stage())
     }
     pub fn calm(&self) -> bool {
         !self.shows_scene()
@@ -228,7 +229,7 @@ impl Editor {
     }
     /// What is shown instead of the open scene.
     pub fn stage(&self) -> Option<&stage::Stage> {
-        matches!(self.desk(), Some(Desk::Characters | Desk::Blocks | Desk::Assets | Desk::Effects)).then_some(&self.stage)
+        matches!(self.desk(), Some(Desk::Characters | Desk::Blocks | Desk::Assets | Desk::Effects)).then_some(&self.stage).or_else(|| (self.desk() == Some(Desk::Unreal) && self.inside_on_stage()).then_some(&self.stage))
     }
     /// Time goes on for what moves by itself.
     pub fn step(&mut self, dt: f32, doc: &Doc) {
@@ -242,7 +243,7 @@ impl Editor {
                 self.glide = None;
             }
         }
-        self.stage.even = self.desk() == Some(Desk::Assets);
+        self.stage.even = matches!(self.desk(), Some(Desk::Assets | Desk::Unreal));
         if self.desk() == Some(Desk::Effects) {
             self.effects_step(dt, doc);
         } else {
@@ -414,6 +415,9 @@ impl Editor {
 
     #[allow(clippy::too_many_arguments)]
     fn page(&mut self, ui: &mut Ui, desk: Desk, body: Rect, head: Rect, doc: &mut Doc, facts: &Facts, actions: &mut Vec<Action>) {
+        if desk != Desk::Unreal {
+            self.unreal.put_away(doc);
+        }
         if desk == Desk::Music {
             self.studio.show(ui, self.colours, body, head, doc, actions);
             match self.studio.wish.take() {
@@ -439,7 +443,7 @@ impl Editor {
             return self.roblox_page(ui, body, head, doc, facts, actions);
         }
         if desk == Desk::Unreal {
-            return self.unreal_page(ui, body, head, doc, actions);
+            return self.unreal_page(ui, body, head, doc, facts, actions);
         }
         let (whole, body) = (body, if desk == Desk::Cutscenes { cutscenes::screen(body, self.no_cutscenes(doc)) } else { body });
         self.view = body;
@@ -1070,7 +1074,7 @@ mod tests {
                         d.editor.roblox.turn_to(round / 12);
                     }
                     if desk == Desk::Unreal && round % 12 == 0 {
-                        d.editor.unreal.show(round / 12);
+                        d.editor.unreal.show(&mut d.doc, round / 12);
                     }
                     if desk == Desk::Cutscenes && round % 12 == 0 {
                         if d.doc.scene.cutscenes.is_empty() && round > 0 {
@@ -1282,12 +1286,12 @@ mod tests {
         let Ok(folder) = std::env::var("DESIGNER") else { return };
         let mut d = Bench::new("unreal");
         let perf = Perf::new(1.0);
-        for i in 0..5 {
-            let window = if i == 3 { vec2(1280.0, 720.0) } else { vec2(1600.0, 900.0) };
+        for i in 0..18 {
+            let window = if i == 3 || i == 15 { vec2(1280.0, 720.0) } else { vec2(1600.0, 900.0) };
             let mut e = std::mem::replace(&mut d.editor, Editor::new());
             e.home = Some(Home::demo("closed", i % 2 == 1, d.doc.root.clone()));
             e.home.as_mut().unwrap().open(Some(Desk::Unreal));
-            e.unreal.show(i);
+            e.unreal.show(&mut d.doc, i);
             e.unreal.source = (i > 0).then(|| "MyGame.exe".into());
             let doc = &mut d.doc;
             let picture = crate::menu::photo::take((window.x as u32, window.y as u32), None, |ui| {

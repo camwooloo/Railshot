@@ -49,6 +49,13 @@ impl Project {
         self.game.files().filter(|f| f.ends_with(".uasset") || f.ends_with(".umap")).map(String::from).collect()
     }
 
+    /// What a package holds by itself: the place, name and type of each object that stands in no other.
+    /// Keeps nothing, so several threads can go through a whole game at once.
+    pub fn contents(&self, path: &str) -> Result<Vec<(usize, String, String)>, String> {
+        let p = Package::open(&self.game, path, self.version, &self.scripts)?;
+        Ok(p.exports.iter().enumerate().filter(|(_, e)| e.outer == 0).map(|(i, e)| (i, e.name.clone(), p.class(e).to_string())).collect())
+    }
+
     pub fn package(&mut self, path: &str) -> Result<Arc<Package>, String> {
         if let Some(p) = self.open.get(path) {
             return Ok(p.clone());

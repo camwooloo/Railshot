@@ -547,6 +547,15 @@ impl<'a> Objects<'a> {
                 Value::Numbers(all)
             }
             "SimpleCurveKey" => self.floats(2)?,
+            // Which layer of a material lies on which: three numbers for each, two for what it shows, and the first one.
+            "MaterialLayersFunctionsTree" => {
+                for size in [12, 8] {
+                    let n = self.r.count(size)?;
+                    self.r.skip(n * size)?;
+                }
+                self.r.skip(4)?;
+                Value::Other
+            }
             "PerPlatformFloat" | "PerPlatformInt" | "PerPlatformBool" | "PerPlatformFrameRate" => {
                 self.r.skip(4)?;
                 match name {
