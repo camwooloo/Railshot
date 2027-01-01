@@ -5,9 +5,14 @@
 
 pub mod assets;
 pub mod bots;
+pub mod drills;
+pub mod files;
+pub mod heap;
+pub mod maps;
 pub mod math;
 pub mod physics;
 pub mod player;
 pub mod random;
 pub mod skeleton;
+pub mod spike;
 pub mod weapons;

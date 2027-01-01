@@ -93,3 +93,17 @@ pub fn remainder(x: f32, y: f32) -> f32 {
 pub fn turn_to(from: f32, to: f32) -> f32 {
     remainder(to - from, 360.0 * DEGREES)
 }
+
+/// How far apart seen from above.
+pub fn flat(a: Vec3, b: Vec3) -> f32 {
+    (a.x - b.x).hypot(a.y - b.y)
+}
+
+pub fn up(z: f32) -> Vec3 {
+    vec3(0.0, 0.0, z)
+}
+
+/// The way somebody who looks to that side looks.
+pub fn ahead(yaw: f32) -> Vec3 {
+    vec3(yaw.cos(), yaw.sin(), 0.0)
+}

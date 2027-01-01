@@ -77,6 +77,23 @@ impl Random {
         self.bits() as usize % n
     }
 
+    /// As `std::shuffle` of libstdc++, which takes two places out of each number.
+    pub fn shuffle<T>(&mut self, all: &mut [T]) {
+        let n = all.len();
+        let mut i = 1;
+        if n > 0 && n.is_multiple_of(2) {
+            all.swap(i, self.below(2));
+            i += 1;
+        }
+        while i < n {
+            let range = i + 1;
+            let x = self.below(range * (range + 1));
+            all.swap(i, x / (range + 1));
+            all.swap(i + 1, x % (range + 1));
+            i += 2;
+        }
+    }
+
     /// 1 or -1.
     pub fn side(&mut self) -> f32 {
         if self.bits() & 1 != 0 { 1.0 } else { -1.0 }

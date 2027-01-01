@@ -358,15 +358,15 @@ pub struct BotStep {
     pub agent: i32,
 }
 
-/// A mode that moves the bots its own way. `which`: position in `Bots::list`; `eye`: of the player.
+/// A mode that moves the bots its own way. `which`: position in `Bots::list`; `eye`: of the player; `world`: where all of it happens.
 pub trait BotPilot {
     /// Once per step.
     fn tick(&mut self, dt: f32);
     /// `None`: not now.
-    fn appear(&mut self, which: usize, list: &[Bot], eye: Vec3) -> Option<Vec3>;
+    fn appear(&mut self, which: usize, list: &[Bot], eye: Vec3, world: &World) -> Option<Vec3>;
     /// Once per step, before it looks and shoots.
-    fn prepare(&mut self, _which: usize, _b: &mut Bot, _dt: f32) {}
-    fn drive(&mut self, which: usize, b: &Bot, dt: f32) -> Command;
+    fn prepare(&mut self, _which: usize, _b: &mut Bot, _dt: f32, _world: &World) {}
+    fn drive(&mut self, which: usize, b: &Bot, dt: f32, world: &World) -> Command;
     /// True: it vanishes, to appear somewhere else.
     fn arrived(&mut self, which: usize, b: &Bot) -> bool;
     fn died(&mut self, which: usize);
@@ -802,7 +802,7 @@ impl Bots {
     fn spawn(&mut self, which: usize, m: &World, player: &Player, pilot: &mut Pilot) {
         let eye = player.pos + up(player.eye);
         if let Some(pilot) = pilot {
-            if let Some(p) = pilot.appear(which, &self.list, eye) {
+            if let Some(p) = pilot.appear(which, &self.list, eye, m) {
                 self.appear(which, p, eye);
             }
             return;
@@ -1520,7 +1520,7 @@ impl Bots {
             b.before = b.motion;
             self.suspect(&mut b, m, player, dt);
             if let Some(pilot) = &mut pilot {
-                pilot.prepare(which, &mut b, dt);
+                pilot.prepare(which, &mut b, dt, m);
             } else {
                 b.zoomed = b.gun.is_sniper() && b.sees_player && b.aware;
             }
@@ -1533,7 +1533,7 @@ impl Bots {
             self.watch(&mut b, eye, dt);
             self.aim(&mut b, which, m, player, dt);
             let c = if let Some(pilot) = &mut pilot {
-                pilot.drive(which, &b, dt)
+                pilot.drive(which, &b, dt, m)
             } else {
                 let mut c = Command {
                     yaw: b.yaw,
