@@ -40,7 +40,7 @@ mod hub {
     use std::time::{Duration, Instant};
     use tray_icon::{Icon, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
     use winit::application::ApplicationHandler;
-    use winit::dpi::PhysicalPosition;
+    use winit::dpi::{PhysicalPosition, PhysicalSize};
     use winit::event::WindowEvent;
     use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
     use winit::platform::windows::WindowAttributesExtWindows;
@@ -179,12 +179,14 @@ mod hub {
             let mut shape = attributes(el, &WINDOW).with_skip_taskbar(true).with_window_level(WindowLevel::AlwaysOnTop);
             if let Some(m) = icon.and_then(on).or_else(|| el.primary_monitor()) {
                 let (at, all, scale) = (m.position(), m.size(), m.scale_factor());
-                let (wide, high, gap) = (SIZE.x as f64 * scale, SIZE.y as f64 * scale, 12.0 * scale);
+                let (wide, gap) = (SIZE.x as f64 * scale, 12.0 * scale);
+                // Lower on a small screen, so that it ends above the taskbar. Its list scrolls.
+                let high = (SIZE.y as f64 * scale).min(all.height as f64 - 48.0 * scale - 2.0 * gap).max(360.0 * scale);
                 let (left, top, right, bottom) = (at.x as f64, at.y as f64, at.x as f64 + all.width as f64, at.y as f64 + all.height as f64);
                 let icon = icon.unwrap_or(PhysicalPosition::new(right, bottom - 48.0 * scale));
                 let x = (icon.x - wide * 0.5).min(right - wide - gap).max(left + gap);
                 let y = if icon.y < top + all.height as f64 * 0.5 { icon.y + 48.0 * scale } else { icon.y - high - gap };
-                shape = shape.with_position(PhysicalPosition::new(x, y.min(bottom - high - gap).max(top + gap)));
+                shape = shape.with_inner_size(PhysicalSize::new(wide, high)).with_position(PhysicalPosition::new(x, y.min(bottom - high - gap).max(top + gap)));
             }
             let proxy = self.proxy.clone();
             match Screen::new(el, shape, move |d| drop(proxy.send_event(Wake::Paint(d)))) {
