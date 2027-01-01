@@ -223,10 +223,8 @@ mod tests {
             b.put(if i == 56 { 100 } else { 0 }, 7);
         }
         b.put(1, 1);
-        for i in 0..4 {
-            if i > 0 {
-                b.put(1, 1);
-            }
+        for _ in 0..4 {
+            b.put(1, 1);
             b.put(15, 4);
             b.put(0, 4);
         }
