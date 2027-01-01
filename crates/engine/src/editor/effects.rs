@@ -580,7 +580,7 @@ impl Editor {
 
         // Seconds from the left to the right. They stay while something is pulled.
         if self.effects.pull.is_none() {
-            let long = if e.endless { e.seconds.max(e.longest()) } else { e.whole().max(e.seconds) };
+            let long = e.whole().max(e.seconds);
             self.effects.span = (long * 1.06).max(0.2);
         }
         let span = self.effects.span;
