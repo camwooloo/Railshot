@@ -8,7 +8,6 @@ pub mod desk;
 pub mod guide;
 pub mod layout;
 pub mod paint;
-pub mod panel;
 pub mod photo;
 pub mod run;
 pub mod theme;
