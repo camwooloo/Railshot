@@ -1,3 +1,6 @@
-//! What is drawn and with which light. The parts that need no graphics card.
+//! What is drawn and with which light.
 pub mod air_light;
+pub mod gpu;
 pub mod occlusion;
+pub mod renderer;
+pub mod scene;
