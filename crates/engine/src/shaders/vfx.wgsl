@@ -330,22 +330,25 @@ fn nothing() -> V {
     var color = v.color.rgb;
     var light = vec3(1.0);
     if (v.more.z < 0.0) {
-        let x = 1.0 - v.uv.x * v.uv.x;
+        let x = max(1.0 - v.uv.x * v.uv.x, 0.0);
         let core = pow(x, 6.0);
         a *= x * x * 0.45 + core * 0.55;
         // The middle of a line is hotter than its edge.
         color = mix(color, color * (1.0 + core * 1.5) + dot(color, vec3(0.3)) * core * 0.5, r.light.y);
         light = v.even;
     } else {
-        let p = textureSample(pictures, picture_sampler, v.uv, u32(v.more.z + 0.5));
+        var p = textureSample(pictures, picture_sampler, v.uv, u32(v.more.z + 0.5));
+        // Kept as its root, so that faint parts have enough steps.
+        p.a *= p.a;
         a *= p.a;
         if (v.more.y > 0.0) {
             let gone = smoothstep(v.more.y - 0.06, v.more.y + 0.26, p.b * 0.75 + p.a * 0.25);
             a *= mix(1.0, gone, min(v.more.y * 6.0, 1.0));
         }
-        // What shines is hottest in its middle.
-        let hot = p.b * p.b;
-        color = mix(color * (0.55 + 0.45 * p.b), color * (0.35 + 1.1 * p.b) + dot(color, vec3(0.3)) * hot * hot * 0.5, r.light.y);
+        // What shines is hottest in its middle: brighter and paler there, deeper in colour at the edge.
+        let most = max(max(color.r, color.g), max(color.b, 1e-4));
+        let heat = most * (0.3 + 1.15 * p.b) * pow(color / most, vec3(mix(1.3, 0.75, p.b)));
+        color = mix(color * (0.55 + 0.45 * p.b), heat, r.light.y);
         if (r.light.z > 0.0) {
             let side = p.rg * 2.0 - 1.0;
             let n = vec3(side, sqrt(max(1.0 - dot(side, side), 0.0)));
@@ -354,7 +357,14 @@ fn nothing() -> V {
             light = v.even * (0.75 + 0.35 * n.y) + frame.sun_color.rgb * frame.sun_dir.w / PI * falls;
         }
     }
-    if (a < 0.002) { discard; }
+    if (a < 0.0005) { discard; }
+    // Very bright colours lean towards their neighbour, as in real fire: red becomes orange and not pink.
+    let top = max(color.r, max(color.g, color.b));
+    if (top > 1.0) {
+        let low = min(color.r, min(color.g, color.b));
+        let part = (color - low) / max(top - low, 1e-4);
+        color = low + (top - low) * pow(part, vec3(1.0 / (1.0 + 0.32 * log2(top))));
+    }
     color *= mix(vec3(1.0), light, r.light.z);
     let dist = 1.0 / max(v.clip.w, 1e-6);
     if (v.more.w > 0.0) {

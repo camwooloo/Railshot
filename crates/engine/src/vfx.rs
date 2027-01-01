@@ -709,24 +709,43 @@ impl Effect {
 
     /// A ball around everything it can reach: its middle above the effect and its radius, for size 1.
     pub fn bounds(&self) -> (Vec3, f32) {
+        let (low, high, size) = self.extent(&[0.0, 0.3, 0.65, 1.0]);
+        // Only some were looked at, so a little more.
+        ((low + high) * 0.5, (high - low).length() * 0.55 + size)
+    }
+
+    /// The box that its particles are in at these parts of their lives, and how far the largest reaches around itself.
+    pub fn extent(&self, parts: &[f32]) -> (Vec3, Vec3, f32) {
         let (mut low, mut high, mut size) = (Vec3::splat(-0.05), Vec3::splat(0.05), 0.0f32);
         let turn = self.turned();
         for l in self.layers.iter().filter(|l| l.on) {
-            size = size.max(l.size * l.long.max(1.0) * if l.facing == Facing::Upright { 1.0 } else { 0.72 } + l.speed * l.stretch);
+            let own = l.size * l.long.max(1.0) * if l.facing == Facing::Upright { 1.0 } else { 0.72 } + l.speed * l.stretch;
+            // What lies flat reaches to the sides only.
+            let flat = if l.facing == Facing::Flat && turn.is_near_identity() { own * vec3(1.0, 0.0, 1.0) } else { Vec3::ZERO };
+            if flat == Vec3::ZERO {
+                size = size.max(own);
+            }
             if l.form == Form::Bolts {
                 let to = turn * Vec3::from(l.aim).normalize_or(Vec3::Y) * l.reach;
                 (low, high) = (low.min(to - l.stir), high.max(to + l.stir));
             }
             let n = 48.min(l.most().ceil() as u32).max(8);
             for i in 0..n {
-                for t in [0.0, 0.3, 0.65, 1.0] {
+                for t in parts {
                     let p = l.way(i, 7, turn, l.life * t, l.start, if l.floor == Floor::Ignore { f32::NEG_INFINITY } else { -1.0e3 });
-                    (low, high) = (low.min(p), high.max(p));
+                    (low, high) = (low.min(p - flat), high.max(p + flat));
                 }
             }
         }
-        // Only some were looked at, so a little more.
-        ((low + high) * 0.5, (high - low).length() * 0.55 + size)
+        (low, high, size)
+    }
+
+    /// The same without the layers of tiny particles, such as sparks that fly far away.
+    pub fn without_tiny(&self) -> Effect {
+        let largest = self.layers.iter().filter(|l| l.on).map(|l| l.size).fold(0.0, f32::max);
+        let mut e = self.clone();
+        e.layers.retain(|l| l.size > largest * 0.15 || l.form == Form::Bolts);
+        e
     }
 
     /// How much work it is for the graphics card: how many particles, and how many times they cover their own area.

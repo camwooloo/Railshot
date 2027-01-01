@@ -175,9 +175,16 @@ impl Stage {
 
     /// Make room for an effect of this size, on a round floor.
     pub fn show_effect(&mut self, e: &crate::vfx::Effect, back: Back) {
-        let (mid, radius) = e.bounds();
-        let radius = radius.clamp(0.25, 14.0);
-        let high = (mid.y + e.height).clamp(0.0, 20.0);
+        // Where most of it is, without the last wisps.
+        let all = e.extent(&[0.05, 0.3, 0.55]);
+        let main = e.without_tiny().extent(&[0.05, 0.3, 0.55]);
+        let (low, high, size) = (main.0.lerp(all.0, 0.12), main.1.lerp(all.1, 0.12), main.2);
+        let size = size.min((high - low).length() * 0.5 + 0.1).max(size * 0.45);
+        let (low, high) = ((low.y + e.height - size * 0.45).max(-0.1), high + size * 0.45);
+        let top = (high.y + e.height).clamp(low + 0.2, 30.0);
+        let wide = high.x.max(high.z).clamp(0.15, 16.0);
+        let radius = ((top - low) * 0.5).max(wide * 0.6).max(0.15);
+        let high = (top + low) * 0.5;
         let key = format!("effect {} {radius} {high}", back as u8);
         if self.model == key {
             return;
@@ -185,20 +192,20 @@ impl Stage {
         (self.motion, self.clip, self.face, self.turning) = (Motion::default(), None, None, false);
         (self.model, self.assets) = (key, 0);
         // The camera frames a box that the effect fits into.
-        self.size = vec3(radius * 1.1, (high + radius * 0.75).max(radius), radius * 1.1);
-        let wide = radius * if back == Back::Studio { 2.6 } else { 400.0 };
+        self.size = vec3(radius * 1.4, top, radius * 1.4);
+        let wide = radius.max(e.height) * if back == Back::Studio { 5.0 } else { 400.0 };
         let floor = Object {
             id: 2,
             name: "Floor".into(),
             shape: Shape::Cylinder,
-            material: if back == Back::Studio { Material::Plain } else { Material::Flagstone },
-            tint: Some(Rgb::hex(if back == Back::Studio { 0x4a484b } else { 0x8c8880 })),
+            material: if back == Back::Studio { Material::Plaster } else { Material::Flagstone },
+            tint: Some(Rgb::hex(if back == Back::Studio { 0x6a686b } else { 0x75726b })),
             size: [wide.min(300.0), 0.1, wide.min(300.0)],
             position: [0.0, -0.05, 0.0],
             ..Default::default()
         };
         self.scene.objects = vec![floor];
-        let dark = Rgb::hex(0x2b2a2d);
+        let dark = Rgb::hex(0x3d3c40);
         let usual = Environment { haze: 0.0, mist_density: 0.0, dust: 0.0, adapt: 0.0, weathering: 0.0, bloom: 0.22, tone: Tone::Neutral, ..Default::default() };
         self.scene.environment = match back {
             Back::Studio => Environment {
@@ -211,14 +218,14 @@ impl Stage {
             },
             Back::Day => Environment {
                 sky_strength: 1.0, sky_top: Rgb::hex(0x4f8fd8), sky_horizon: Rgb::hex(0xbfdcf2), sky_ground: Rgb::hex(0x9a9a92), clouds: 0.4,
-                sun_strength: 4.5, sun_color: Rgb::hex(0xfff0d8), sun_turn: 220.0, sun_height: 48.0, ambient_strength: 0.6, vignette: 0.1, ..usual
+                sun_strength: 3.2, sun_color: Rgb::hex(0xfff0d8), sun_turn: 220.0, sun_height: 48.0, ambient_strength: 0.6, vignette: 0.1, ..usual
             },
         };
         self.revision += 1;
         self.goal.yaw = 0.35;
         self.goal.pitch = -0.16;
-        self.goal.at = Vec3::Y * high.max(radius * 0.35);
-        self.goal.far = radius * 1.12 / (FOV.to_radians() * 0.5).tan();
+        self.goal.at = Vec3::Y * high;
+        self.goal.far = radius * 1.08 / (FOV.to_radians() * 0.5).tan();
         self.now = self.goal;
     }
 

@@ -5,8 +5,8 @@
   "seconds": 2,
   "light": {"color": "#ffa050", "strength": 9, "range": 7, "height": 0.25, "flicker": 0.3},
   "layers": [
-    {"name": "Flames", "look": "flame", "facing": "upright", "rate": 22, "life": 0.55, "from": "disc", "wide": 0.09, "tall": 0.02, "speed": 0.45, "spread": 6, "stir": 0.03, "stir_size": 0.4, "stir_speed": 3, "size": 0.26, "size_mix": 0.35, "long": 1.7, "grow": [[0, 0.5], [0.3, 1], [1, 0.4]], "turned": false, "colors": [{"at": 0, "color": "#ffd27a"}, {"at": 0.35, "color": "#ff8a2a"}, {"at": 0.7, "color": "#e03a10"}, {"at": 1, "color": "#5a1208"}], "fade": [[0, 0], [0.12, 0.9], [0.55, 0.6], [1, 0]], "glow": 7, "dissolve": 0.7},
-    {"name": "Heart", "look": "soft", "rate": 8, "life": 0.4, "speed": 0.15, "size": 0.24, "raise": 0.1, "colors": [{"at": 0, "color": "#ffd890"}], "fade": [[0, 0], [0.5, 0.45], [1, 0]], "glow": 5, "soft": 0.05},
+    {"name": "Flames", "look": "flame", "facing": "upright", "rate": 22, "life": 0.55, "from": "disc", "wide": 0.09, "tall": 0.02, "speed": 0.45, "spread": 6, "stir": 0.03, "stir_size": 0.4, "stir_speed": 3, "size": 0.26, "size_mix": 0.35, "long": 1.7, "grow": [[0, 0.5], [0.3, 1], [1, 0.4]], "turned": false, "colors": [{"at": 0, "color": "#ffb347"}, {"at": 0.3, "color": "#ff7a18"}, {"at": 0.65, "color": "#e03a08"}, {"at": 1, "color": "#5a1004"}], "fade": [[0, 0], [0.12, 0.9], [0.55, 0.6], [1, 0]], "glow": 3, "shine": 0.75, "dissolve": 0.7},
+    {"name": "Heart", "look": "soft", "rate": 8, "life": 0.4, "speed": 0.15, "size": 0.24, "raise": 0.1, "colors": [{"at": 0, "color": "#ff9a30"}], "fade": [[0, 0], [0.5, 0.3], [1, 0]], "glow": 1.6, "soft": 0.05},
     {"name": "Sparks", "look": "spark", "facing": "flight", "rate": 3, "life": 1, "life_mix": 0.6, "from": "disc", "wide": 0.08, "tall": 0.1, "speed": 1, "speed_mix": 0.6, "spread": 25, "weight": -0.05, "drag": 0.7, "stir": 0.15, "stir_size": 0.6, "size": 0.018, "size_mix": 0.6, "stretch": 0.04, "colors": [{"at": 0, "color": "#ffe0a0"}, {"at": 0.5, "color": "#ff8a30"}, {"at": 1, "color": "#c02a08"}], "fade": [[0, 1], [0.7, 0.8], [1, 0]], "glow": 14, "flicker": 0.5, "soft": 0, "turned": false}
   ]
 }

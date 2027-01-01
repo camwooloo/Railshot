@@ -5,7 +5,7 @@
   "seconds": 2,
   "light": {"color": "#ffb060", "strength": 2.2, "range": 4, "height": 0.1, "flicker": 0.15},
   "layers": [
-    {"name": "Flame", "look": "flame", "facing": "upright", "rate": 10, "life": 0.5, "speed": 0.03, "size": 0.055, "size_mix": 0.15, "long": 2.1, "grow": [[0, 0.8], [0.5, 1], [1, 0.8]], "turned": false, "stir": 0.004, "stir_size": 0.1, "stir_speed": 2, "colors": [{"at": 0, "color": "#fff0c0"}, {"at": 1, "color": "#ffb050"}], "fade": [[0, 0], [0.5, 0.5], [1, 0]], "glow": 9, "soft": 0.01},
-    {"name": "Halo", "rate": 4, "life": 1, "speed": 0, "size": 0.4, "raise": 0.05, "colors": [{"at": 0, "color": "#ffb060"}], "fade": [[0, 0], [0.5, 0.12], [1, 0]], "glow": 2, "soft": 0.05}
+    {"name": "Flame", "look": "flame", "facing": "upright", "rate": 10, "life": 0.5, "speed": 0.03, "size": 0.055, "size_mix": 0.15, "long": 2.1, "grow": [[0, 0.8], [0.5, 1], [1, 0.8]], "turned": false, "stir": 0.004, "stir_size": 0.1, "stir_speed": 2, "colors": [{"at": 0, "color": "#ffd88a"}, {"at": 1, "color": "#ff9430"}], "fade": [[0, 0], [0.5, 0.5], [1, 0]], "glow": 4, "soft": 0.01},
+    {"name": "Halo", "rate": 4, "life": 1, "speed": 0, "size": 0.4, "raise": 0.05, "colors": [{"at": 0, "color": "#ffb060"}], "fade": [[0, 0], [0.5, 0.03], [1, 0]], "glow": 1.5, "soft": 0.05}
   ]
 }

@@ -3,6 +3,6 @@
   "endless": true,
   "seconds": 4,
   "layers": [
-    {"name": "Petals", "look": "petal", "facing": "free", "rate": 16, "life": 8, "from": "box", "wide": 8, "tall": 1, "raise": 4, "speed": 0.1, "spread": 180, "weight": 0.07, "drag": 1.5, "drift": [0.5, 0, 0.2], "stir": 0.6, "stir_size": 1.8, "spin": 170, "size": 0.075, "size_mix": 0.4, "floor": "rest", "colors": [{"at": 0, "color": "#ffc4d6"}, {"at": 1, "color": "#ffaac4"}], "fade": [[0, 0], [0.05, 1], [0.9, 1], [1, 0]], "shine": 0, "lit": 1, "soft": 0}
+    {"name": "Petals", "look": "petal", "facing": "free", "rate": 16, "life": 8, "from": "box", "wide": 8, "tall": 1, "raise": 4, "speed": 0.1, "spread": 180, "weight": 0.07, "drag": 1.5, "drift": [0.5, 0, 0.2], "stir": 0.6, "stir_size": 1.8, "spin": 170, "size": 0.12, "size_mix": 0.4, "floor": "rest", "colors": [{"at": 0, "color": "#ffc4d6"}, {"at": 1, "color": "#ffaac4"}], "fade": [[0, 0], [0.05, 1], [0.9, 1], [1, 0]], "shine": 0, "lit": 1, "soft": 0}
   ]
 }

@@ -251,6 +251,7 @@ fn spot(p: Picture, kind: usize, x: f32, y: f32) -> (f32, f32, f32) {
 }
 
 
+/// The last number is the root of how much there is.
 pub fn picture(p: Picture, kind: usize, side: usize) -> Vec<u8> {
     let at = |i: isize| (i as f32 + 0.5) / side as f32 * 2.0 - 1.0;
     // One more on each side, to see how steep it is.
@@ -267,7 +268,7 @@ pub fn picture(p: Picture, kind: usize, side: usize) -> Vec<u8> {
             let border = x == 1 || y == 1 || x == side || y == side;
             let (_, heat, much) = all[i];
             let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-            out.extend([byte(dx / len * 0.5 + 0.5), byte(dy / len * 0.5 + 0.5), byte(heat), if border { 0 } else { byte(much) }]);
+            out.extend([byte(dx / len * 0.5 + 0.5), byte(dy / len * 0.5 + 0.5), byte(heat), if border { 0 } else { byte(much.max(0.0).sqrt()) }]);
         }
     }
     out
@@ -280,7 +281,8 @@ pub fn half(rgba: &[u8], side: usize) -> Vec<u8> {
         .map(|i| {
             let (x, y, c) = (i / 4 % n * 2, i / 4 / n * 2, i % 4);
             let at = |x: usize, y: usize| rgba[(y * side + x) * 4 + c] as u32;
-            ((at(x, y) + at(x + 1, y) + at(x, y + 1) + at(x + 1, y + 1) + 2) / 4) as u8
+            let four = [at(x, y), at(x + 1, y), at(x, y + 1), at(x + 1, y + 1)];
+            if c == 3 { (four.iter().map(|a| a * a).sum::<u32>() as f32 / 4.0).sqrt().round() as u8 } else { ((four.iter().sum::<u32>() + 2) / 4) as u8 }
         })
         .collect()
 }
@@ -296,9 +298,9 @@ mod tests {
             for k in 0..kinds(*p) {
                 let n = 64;
                 let i = picture(*p, k, n);
-                let much = i.chunks(4).filter(|c| c[3] > 40).count() as f32 / (n * n) as f32;
+                let much = i.chunks(4).filter(|c| c[3] > 100).count() as f32 / (n * n) as f32;
                 assert!((0.02..0.85).contains(&much), "{p:?} {k} fills {much}");
-                let edge: u32 = (0..n).map(|a| i[(n + a) * 4 + 3].max(i[(a * n + 1) * 4 + 3]) as u32).sum();
+                let edge: u32 = (0..n).map(|a| i[(n + a) * 4 + 3].max(i[(a * n + 1) * 4 + 3]) as u32).map(|a| a * a / 255).sum();
                 assert!(edge < 200, "{p:?} {k} is cut off: {edge}");
             }
         }
@@ -307,7 +309,7 @@ mod tests {
             let mut sheet = image::RgbaImage::new((n * across) as u32, (n * COUNT.div_ceil(across)) as u32);
             for (i, p) in all().iter().enumerate() {
                 for (k, c) in p.chunks(4).enumerate() {
-                    let v = (c[3] as u32 * (90 + c[2] as u32 * 165 / 255) / 255) as u8;
+                    let v = (c[3] as u32 * c[3] as u32 / 255 * (90 + c[2] as u32 * 165 / 255) / 255) as u8;
                     sheet.put_pixel((i % across * n + k % n) as u32, (i / across * n + k / n) as u32, image::Rgba([v, v, v, 255]));
                 }
             }

@@ -3,6 +3,6 @@
   "endless": true,
   "seconds": 3,
   "layers": [
-    {"name": "Lights", "look": "spark", "rate": 8, "life": 5.5, "from": "box", "wide": 8, "tall": 1.8, "raise": 1.2, "speed": 0.12, "spread": 180, "stir": 0.8, "stir_size": 1.5, "stir_speed": 0.7, "size": 0.09, "size_mix": 0.4, "colors": [{"at": 0, "color": "#e8ff90"}, {"at": 1, "color": "#b0e850"}], "fade": [[0, 0], [0.2, 1], [0.35, 0.15], [0.5, 1], [0.65, 0.1], [0.8, 1], [1, 0]], "glow": 9, "soft": 0}
+    {"name": "Lights", "look": "spark", "rate": 8, "life": 5.5, "from": "box", "wide": 8, "tall": 1.8, "raise": 1.2, "speed": 0.12, "spread": 180, "stir": 0.8, "stir_size": 1.5, "stir_speed": 0.7, "size": 0.17, "size_mix": 0.4, "colors": [{"at": 0, "color": "#e8ff90"}, {"at": 1, "color": "#b0e850"}], "fade": [[0, 0], [0.2, 1], [0.35, 0.15], [0.5, 1], [0.65, 0.1], [0.8, 1], [1, 0]], "glow": 9, "soft": 0}
   ]
 }
