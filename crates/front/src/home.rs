@@ -590,6 +590,7 @@ impl Home {
         // They move closer together when there are many.
         let first = r.top() + 198.0;
         let step = ((r.bottom() - 76.0 - first) / TOOLS.len() as f32).min(76.0);
+        let up = ((66.0 - step) * 0.4).clamp(0.0, 3.0);
         for (i, t) in TOOLS.iter().enumerate() {
             let q = Rect::from_center_size(pos2(x, first + (i as f32 + 0.5) * step), vec2(108.0, step - 8.0));
             let desk = Desk::ALL.get(i).copied();
@@ -597,8 +598,8 @@ impl Home {
             let a = look::tap(ui, t.name, q);
             let lit = look::lit(ui, &a);
             p.rect_filled(q, look::round(18.0), if on { c.fill } else { c.fill.gamma_multiply(lit) });
-            look::icon(&p, t.icon, pos2(x, q.center().y - 11.0), 22.0, 1.7, if on { ORANGE } else { c.ink });
-            look::text(&p, pos2(x, q.center().y + 16.0), Align2::CENTER_CENTER, t.name, 14.0, 400.0, c.ink);
+            look::icon(&p, t.icon, pos2(x, q.center().y - 11.0 - up * 0.3), 22.0, 1.7, if on { ORANGE } else { c.ink });
+            look::text(&p, pos2(x, q.center().y + 16.0 - up), Align2::CENTER_CENTER, t.name, 14.0, 400.0, c.ink);
             look::focus(&p, &a, q, 18.0);
             if a.clicked() {
                 *wish = Some(desk.map_or(Do::Watch, Do::Desk));

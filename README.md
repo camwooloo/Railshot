@@ -160,7 +160,7 @@ in your own words, then change any of its settings and save it as your own. Thes
   with light, sound and a shake of the view. Give one to an object, or start it from a script with one line. The graphics card works
   out every particle by itself, and your AI tool can design them too.
 
-  ![The Effects page](docs/effects.png)
+  ![The Effects page](docs/effects.jpg)
 - **Movement that feels good from the start.** Forgiving jumps, quick starts and stops, soft cameras, and a walking, running and
   jumping character with eight outfits. All of it can be tuned or replaced.
 - **Enemies that think:** they patrol, see and hear, find their way around walls, call each other, take cover, surround you,
@@ -199,6 +199,10 @@ in your own words, then change any of its settings and save it as your own. Thes
 ![The Looks page in the dark theme, with pictures of the graphics styles and a dial for the sun](docs/looks.jpg)
 
 ![The Blocks page, with pictures of the building blocks and a turntable](docs/blocks.jpg)
+
+![The Land page: a brush on a wide valley with autumn trees, the kinds of ground beside it and ready landscapes below](docs/land.jpg)
+
+![The Cutscenes page: a character speaks in front of the camera, with everything that happens on a timeline below](docs/cutscenes.jpg)
 
 ## How fast it is
 
@@ -340,7 +344,7 @@ The server only talks to the engine on your own computer, with a new secret key 
 
 ## Menus and displays
 
-![The Menus page: parts to add and layers on the left, a title screen over the game in the middle, and its themes on the right](docs/menus.png)
+![The Menus page: parts to add and layers on the left, a title screen over the game in the middle, and its themes on the right](docs/menus.jpg)
 
 Pull buttons, bars, hearts, sliders and slots onto the screen over your own game, and press **Try it** to use them. Fifteen screens are ready to change, from a title screen to a shop,
 and nine themes make them fit any style. Every menu works with mouse, keys and gamepad by itself, and each game has a pause menu, settings and saved games from the start.
@@ -355,7 +359,7 @@ end)
 
 ## Saved games, keys and gamepads
 
-![The Controls page: everything a player can do on the left, a gamepad with its buttons, and the keys of the chosen action](docs/controls.png)
+![The Controls page: everything a player can do on the left, a keyboard and a mouse, and the keys of the chosen action](docs/controls.jpg)
 
 The Controls page lists everything a player can do. Press the key or the gamepad button you want for it, and that is all. What you hold lights up in the picture.
 Players can change the buttons for themselves, and turn rumble, volume and speed up or down. Gamepads for Xbox, PlayStation and Nintendo are supported, with the right words for each.
