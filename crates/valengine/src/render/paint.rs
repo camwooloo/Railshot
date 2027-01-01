@@ -1064,21 +1064,6 @@ impl Paint {
     }
 
     fn pipeline(&self, kit: &Kit, side: usize) -> RenderPipeline {
-        let mut groups = vec![
-            Some(&kit.engine),
-            Some(&self.form.layout),
-            Some(&kit.around),
-        ];
-        if self.rigid {
-            groups.push(Some(&kit.search));
-        }
-        let layout = kit
-            .device
-            .create_pipeline_layout(&PipelineLayoutDescriptor {
-                label: Some("paint"),
-                bind_group_layouts: &groups,
-                immediate_size: 0,
-            });
         let sizes = self.form.corners.buffers();
         let mut attributes = vec![Vec::new(); sizes.len()];
         for &(at, kind) in &self.form.attributes {
@@ -1101,6 +1086,51 @@ impl Paint {
                 })
             })
             .collect();
+        self.pipeline_of(
+            kit,
+            side,
+            &self.form.vs,
+            &buffers,
+            self.form.corners.strip(),
+        )
+    }
+
+    /// The same paint on a rectangle in the middle of the screen: the lines of a reticle. `code`: its program of points.
+    pub fn on_screen(&self, kit: &Kit, code: &[u8]) -> Option<RenderPipeline> {
+        let vs = kit.module(&Program::read(code).ok()?.on_screen());
+        let size = Some(VertexBufferLayout {
+            array_stride: 16,
+            step_mode: VertexStepMode::Instance,
+            attributes: &vertex_attr_array![0 => Float32x4],
+        });
+        let errors = kit.device.push_error_scope(ErrorFilter::Validation);
+        let made = self.pipeline_of(kit, 1, &vs, &[size], true);
+        now(errors.pop()).flatten().is_none().then_some(made)
+    }
+
+    fn pipeline_of(
+        &self,
+        kit: &Kit,
+        side: usize,
+        vs: &ShaderModule,
+        buffers: &[Option<VertexBufferLayout>],
+        strip: bool,
+    ) -> RenderPipeline {
+        let mut groups = vec![
+            Some(&kit.engine),
+            Some(&self.form.layout),
+            Some(&kit.around),
+        ];
+        if self.rigid {
+            groups.push(Some(&kit.search));
+        }
+        let layout = kit
+            .device
+            .create_pipeline_layout(&PipelineLayoutDescriptor {
+                label: Some("paint"),
+                bind_group_layouts: &groups,
+                immediate_size: 0,
+            });
         // Opaque, masked, translucent, additive, modulated and alpha composite: Unreal's blend modes.
         let blend = |src_factor, dst_factor| {
             Some(BlendState {
@@ -1131,13 +1161,13 @@ impl Paint {
                 label: Some("paint"),
                 layout: Some(&layout),
                 vertex: VertexState {
-                    module: &self.form.vs,
+                    module: vs,
                     entry_point: None,
                     compilation_options: Default::default(),
-                    buffers: &buffers,
+                    buffers,
                 },
                 primitive: PrimitiveState {
-                    topology: if self.form.corners.strip() {
+                    topology: if strip {
                         PrimitiveTopology::TriangleStrip
                     } else {
                         PrimitiveTopology::TriangleList
@@ -1475,5 +1505,21 @@ impl Paints {
         if p.form.corners == Corners::Model {
             pass.set_vertex_buffer(2, kit.zero.slice(..));
         }
+    }
+    /// A rectangle in the middle of the screen, with what `Paint::on_screen` made. `size`: half of the screen is 1.
+    pub fn on_screen(
+        &mut self,
+        v: &mut Renderer,
+        p: &Paint,
+        look: &RenderPipeline,
+        size: [f32; 2],
+    ) {
+        self.bind(v, p, true, None);
+        let at = v.put_corners(&[[size[0], size[1], 0.0, 0.0]]);
+        let data = v.frame_corners().clone();
+        let pass = v.pass();
+        pass.set_pipeline(look);
+        pass.set_vertex_buffer(0, data.slice(at..));
+        pass.draw(0..4, 0..1);
     }
 }

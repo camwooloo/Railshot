@@ -486,6 +486,59 @@ impl Program {
             .collect()
     }
 
+    /// A program of corners that puts a drawing in the middle of the screen, for this program of points. Each one expects its data in its
+    /// own order, so it is assembled for it. The size comes as the corner's value 0: half of the screen is 1.
+    pub fn on_screen(&self) -> String {
+        let (mut fields, mut sets) = (String::new(), String::new());
+        for (r, b) in self.takes() {
+            let value =
+                self.inputs
+                    .iter()
+                    .find(|s| s.register == r)
+                    .map_or("vec4(0f)", |s| match (&s.name[..], s.index) {
+                        ("COLOR", _) => "vec4(1f)",
+                        ("TEXCOORD", 0..4) => "vec4(uv, uv)",
+                        ("TEXCOORD", 7) => "vec4(0f, 0f, 0f, 1f)",
+                        ("TEXCOORD", 10) => "vec4(1f, 0f, 0f, 0f)",
+                        ("TEXCOORD", 11) => "vec4(0f, 0f, 1f, 1f)",
+                        ("TEXCOORD", _) => "p",
+                        _ => "vec4(0f)",
+                    });
+            let _ = match b {
+                Between::Flat => {
+                    let _ = writeln!(sets, "    o.o{r} = bitcast<vec4<u32>>({value});");
+                    writeln!(
+                        fields,
+                        "    @location({r}) @interpolate(flat) o{r}: vec4<u32>,"
+                    )
+                }
+                _ => {
+                    let _ = writeln!(sets, "    o.o{r} = {value};");
+                    let how = if b == Between::Screen {
+                        " @interpolate(linear)"
+                    } else {
+                        ""
+                    };
+                    writeln!(fields, "    @location({r}){how} o{r}: vec4<f32>,")
+                }
+            };
+        }
+        format!(
+            "struct Out {{
+    @builtin(position) place: vec4<f32>,
+{fields}}}
+
+@vertex fn main(@builtin(vertex_index) i: u32, @location(0) t: vec4<f32>) -> Out {{
+    let uv = vec2(f32(i & 1u), f32(i >> 1u));
+    let p = vec4((uv.x * 2f - 1f) * t.x, (1f - uv.y * 2f) * t.y, 1f, 1f);
+    var o: Out;
+    o.place = p;
+{sets}    return o;
+}}
+"
+        )
+    }
+
     /// `between`: what the program of points takes. Both sides have to say the same.
     pub fn wgsl(&self, bindings: &Bindings, between: &BTreeMap<u32, Between>) -> Result<String> {
         let mut o = Writer {
