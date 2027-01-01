@@ -1740,7 +1740,8 @@ mod tests {
         let frame = |h: &mut Home, keys: &[Key]| {
             let events = keys.iter().map(|k| egui::Event::Key { key: *k, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }).collect();
             let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)), events, ..Default::default() };
-            let _ = ctx.run_ui(input, |ui| h.show(ui, &mut Asks::default(), &mut |_, _, _, _| {}));
+            // egui complains in debug builds when nobody takes its pictures.
+            ctx.run_ui(input, |ui| h.show(ui, &mut Asks::default(), &mut |_, _, _, _| {})).textures_delta.clear();
         };
         frame(&mut h, &[]);
         assert!(h.updated.is_some());
