@@ -1,0 +1,11 @@
+//! ValEngine (<https://github.com/koalabrezo/ValEngine>), converted to Rust part by part. GPL-3.0, like the original.
+//!
+//! It holds nothing of VALORANT: models, sounds, maps and numbers are read from the copy of the game that a person has installed.
+#![allow(clippy::too_many_arguments)]
+
+pub mod assets;
+pub mod math;
+pub mod physics;
+pub mod player;
+pub mod random;
+pub mod weapons;

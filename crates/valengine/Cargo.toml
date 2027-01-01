@@ -1,0 +1,10 @@
+[package]
+name = "valengine"
+description = "ValEngine (github.com/koalabrezo/ValEngine) in Rust: the rules, maps, weapons and look of a tactical shooter"
+version = "0.1.0"
+edition.workspace = true
+# The original is GPL-3.0, and so is every conversion of it.
+license = "GPL-3.0-only"
+repository.workspace = true
+
+[dependencies]

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/engine", "crates/front", "crates/mcp", "crates/start"]
+members = ["crates/engine", "crates/front", "crates/mcp", "crates/start", "crates/valengine"]
 
 [workspace.package]
 version = "0.3.1"
