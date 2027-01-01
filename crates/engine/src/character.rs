@@ -15,8 +15,8 @@ mod flat;
 pub const PREFIX: &str = "character/";
 
 /// Told to AI tools.
-pub const GUIDE: &str = "look: 3d, or 2d for drawn games. about: a note. skin: colour. height: metres, 0.3 to 10. build: 0 slim, 1 broad. head: 0 small as on a tall adult, 1 large as in drawn comedies. stance: how it stands and carries itself: relaxed, proud, wary, weary, graceful or bold. drawn: 0 painted with soft light (the default), 1 a flat drawing with two clean tones and bold lines of ink, which suits plain clothes of today. face: width, length, jaw (0 slim, 1 strong), chin (0 round, 1 pointed), nose, mouth, brows (0 thin, 1 thick), mood (0 gentle, 1 stern), age (0 a young adult and the default, 1 old), mark (none, scar, freckles, paint or mole). \
-eyes: color, shape (almond, round, sharp or soft), size, tilt, open, lashes. hair: style (long, ponytail, short, bob, bun, braid or twin for two tails), color, tips (colour of the ends), length, fringe, curl (true or false, one that stands up on top), lines (colour of the drawn lines), pin (true or false, a feathered pin). \
+pub const GUIDE: &str = "look: 3d, or 2d for drawn games. about: a note. skin: colour. height: metres, 0.3 to 10. build: 0 slim, 1 broad. head: 0 small as on a tall adult, 1 large as in drawn comedies. stance: how it stands and carries itself: relaxed, proud, wary, weary, graceful, bold or casual, with a hand in the pocket. drawn: 0 painted with soft light (the default), 1 a flat drawing with two clean tones and bold lines of ink, which suits plain clothes of today. face: width, length, jaw (0 slim, 1 strong), chin (0 round, 1 pointed), nose, mouth, brows (0 thin, 1 thick), mood (0 gentle, 1 stern), age (0 a young adult and the default, 1 old), mark (none, scar, freckles, paint or mole). \
+eyes: color, shape (almond, round, sharp or soft), size, tilt, open, lashes. hair: style (long, ponytail, short, bob, bun, braid, twin for two tails, or wild, cut in uneven layers that stand off), color, tips (colour of the ends), length, fringe, curl (true or false, one that stands up on top), loose (thin strands that stick out: 0 none, which is the default, 0.5 untidy, 1 very wild), lines (colour of the drawn lines), pin (true or false, a feathered pin). \
 outfit: top (jacket, open over a shirt, wrap with crossed panels and a wide sash, breastplate of the armour's metal, shirt with a harness, tee, an oversized T-shirt with a print over bare arms, in the second colour, or vest, a plate carrier with pouches and a radio over that T-shirt), length (of the jacket, 0 above the waist, 1 over the hips), waist (corset, belt, or sash with hanging ends), cut (skirts, coat for a long one that is open in front, robe, closed to the ground, or trousers, baggy ones with pockets, belt, chain and chunky shoes, in the main colour), main, second, accent, lining (colours), scarf (a colour, or false for a high collar with a stone), cape (true or false), crown (none, crown for a band of dark metal with long thorns, mask, which also covers one eye with glowing shards, royal for a high crown of braided thorns with arches and hanging lights, raven for a feathered mask around both eyes, headphones, headset for ones with a microphone, or helmet, a hard one with a headset), torn, shoes (a colour, worn with trousers), knee_pads (true or false, worn with trousers), gear (colour of the vest; the helmet and the knee pads are in the metal of the armour, and the vest too if this is left out). armour: amount (none, light or full), style (thorn, knight for broad, plain plates, or ranger, mostly of leather), metal, accent (colours). \
 Colours are written #rrggbb. All other settings are numbers from 0 to 1, where 0.5 is the usual look. Anything left out gets a good default.";
 
@@ -115,12 +115,14 @@ pub enum HairStyle {
     Braid,
     /// A tail on each side.
     Twin,
+    /// Cut in uneven layers that stand off, longer at the neck and beside the face.
+    Wild,
 }
 impl HairStyle {
     /// The closest one that drawn figures have.
     pub fn drawn(self) -> Self {
         match self {
-            Self::Bob => Self::Short,
+            Self::Bob | Self::Wild => Self::Short,
             Self::Bun | Self::Braid | Self::Twin => Self::Ponytail,
             other => other,
         }
@@ -137,6 +139,8 @@ pub struct Hair {
     pub fringe: f32,
     /// One curl that stands up on top.
     pub curl: bool,
+    /// Thin strands that stick out by themselves, from none to very many.
+    pub loose: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lines: Option<Rgb>,
     pub pin: bool,
@@ -157,6 +161,8 @@ pub enum Stance {
     Graceful,
     /// Feet wide apart, both hands at the belt.
     Bold,
+    /// All the weight on one leg, a hand in the pocket, the head to one side.
+    Casual,
 }
 /// What is worn above the belt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -294,7 +300,7 @@ impl Default for Eyes {
 }
 impl Default for Hair {
     fn default() -> Self {
-        Self { style: HairStyle::Long, color: Rgb::hex(0xc4c2d0), tips: None, length: 0.5, fringe: 0.5, curl: false, lines: None, pin: true }
+        Self { style: HairStyle::Long, color: Rgb::hex(0xc4c2d0), tips: None, length: 0.5, fringe: 0.5, curl: false, loose: 0.0, lines: None, pin: true }
     }
 }
 impl Default for Outfit {
@@ -327,7 +333,7 @@ impl Character {
             ("face.length", self.face.length), ("face.jaw", self.face.jaw), ("face.brows", self.face.brows), ("face.mood", self.face.mood), ("face.age", self.face.age),
             ("face.width", self.face.width), ("face.chin", self.face.chin), ("face.nose", self.face.nose), ("face.mouth", self.face.mouth),
             ("eyes.size", self.eyes.size), ("eyes.tilt", self.eyes.tilt), ("eyes.open", self.eyes.open), ("eyes.lashes", self.eyes.lashes),
-            ("hair.length", self.hair.length), ("hair.fringe", self.hair.fringe), ("outfit.torn", self.outfit.torn), ("outfit.length", self.outfit.length),
+            ("hair.length", self.hair.length), ("hair.fringe", self.hair.fringe), ("hair.loose", self.hair.loose), ("outfit.torn", self.outfit.torn), ("outfit.length", self.outfit.length),
         ];
         if let Some((name, v)) = all.iter().find(|(_, v)| !(0.0..=1.0).contains(v)) {
             return Err(format!("{name} is {v}, but it must be from 0 to 1"));
@@ -400,7 +406,7 @@ mod tests {
         let texts = [
             r##"{"height":1.6,"build":0,"stance":"weary","outfit":{"top":"wrap","cut":"robe","scarf":false,"cape":false,"crown":"mask","torn":0},"armour":{"amount":"full","style":"knight"},"face":{"length":1,"jaw":1,"age":1,"mark":"paint"},"hair":{"style":"braid","length":1,"fringe":1}}"##,
             r##"{"height":1.9,"build":1,"head":1,"face":{"width":0,"chin":1,"nose":1,"mouth":0},"eyes":{"size":1,"tilt":1,"open":1,"lashes":1},"armour":{"amount":"none"},"outfit":{"top":"jacket","length":1,"waist":"sash","cut":"coat","torn":1},"hair":{"style":"short","length":0,"fringe":0}}"##,
-            r##"{"height":1.72,"drawn":1,"outfit":{"top":"tee","cut":"trousers","crown":"headphones","shoes":"#202024","scarf":false,"cape":false},"armour":{"amount":"none"},"hair":{"style":"bob"}}"##,
+            r##"{"height":1.72,"drawn":1,"outfit":{"top":"tee","cut":"trousers","crown":"headphones","shoes":"#202024","scarf":false,"cape":false},"armour":{"amount":"none"},"hair":{"style":"wild","length":1,"loose":1},"stance":"casual"}"##,
             r##"{"height":1.9,"build":1,"head":1,"outfit":{"top":"vest","cut":"trousers","crown":"helmet","knee_pads":true,"gear":"#5a6048","scarf":false,"cape":false},"armour":{"amount":"none","metal":"#3a4038"},"hair":{"style":"twin","length":1}}"##,
             r##"{"height":1.6,"build":0,"head":0,"outfit":{"top":"vest","crown":"headset","knee_pads":true}}"##,
             r##"{"look":"2d","drawn":0.5,"outfit":{"top":"tee","cut":"trousers","crown":"headphones"}}"##,

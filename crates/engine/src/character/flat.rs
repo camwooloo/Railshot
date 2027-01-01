@@ -280,7 +280,7 @@ fn tails(h: &Hair, far: bool) -> Option<Locks> {
     let dim = if far { 0.86 } else { 1.0 };
     let locks = [[-34.0, 104.0, 0.8, 0.0, 1.1], [48.0, 96.0, 0.84, -80.0, 0.8], [10.0, 128.0, 1.0, 30.0, 1.0], [-58.0, 70.0, 1.02, -60.0, 1.2], [66.0, 62.0, 1.0, -190.0, 0.7]];
     match h.style.drawn() {
-        HairStyle::Short | HairStyle::Bob | HairStyle::Bun | HairStyle::Braid | HairStyle::Twin => return None,
+        HairStyle::Short | HairStyle::Bob | HairStyle::Bun | HairStyle::Braid | HairStyle::Twin | HairStyle::Wild => return None,
         HairStyle::Ponytail if far => return None,
         HairStyle::Long => {
             // Gathered low behind the neck, then two heavy tails that swing out, in again, and end in points.

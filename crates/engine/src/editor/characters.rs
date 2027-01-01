@@ -468,7 +468,7 @@ fn body(ui: &mut Ui, c: &Palette, x: &mut Character) {
     share(ui, c, "Build", "From slim to broad shoulders and a strong body", &mut x.build);
     share(ui, c, "Head", "Small as on a tall adult, or large as in drawn comedies", &mut x.head);
     swatches(ui, c, "Skin", &mut x.skin, &SKINS);
-    w::choice(ui, c, "How they stand", &mut x.stance, &[(Stance::Relaxed, "Relaxed"), (Stance::Proud, "Proud"), (Stance::Wary, "Wary"), (Stance::Weary, "Weary"), (Stance::Graceful, "Graceful"), (Stance::Bold, "Bold")]);
+    w::choice(ui, c, "How they stand", &mut x.stance, &[(Stance::Relaxed, "Relaxed"), (Stance::Proud, "Proud"), (Stance::Wary, "Wary"), (Stance::Weary, "Weary"), (Stance::Graceful, "Graceful"), (Stance::Bold, "Bold"), (Stance::Casual, "Casual")]);
     w::slider(ui, c, "Drawn", "From painted with soft light to a flat drawing in bold ink", &mut x.drawn, (0.0, 1.0), "", Some(0.0));
 }
 fn face(ui: &mut Ui, c: &Palette, x: &mut Character) {
@@ -498,12 +498,13 @@ fn eyes(ui: &mut Ui, c: &Palette, x: &mut Character) {
 fn hair(ui: &mut Ui, c: &Palette, x: &mut Character) {
     use HairStyle::*;
     let h = &mut x.hair;
-    w::choice(ui, c, "Style", &mut h.style, &[(Long, "Long"), (Ponytail, "Ponytail"), (Short, "Short"), (Bob, "Bob"), (Bun, "Bun"), (Braid, "Braid"), (Twin, "Twin tails")]);
+    w::choice(ui, c, "Style", &mut h.style, &[(Long, "Long"), (Ponytail, "Ponytail"), (Short, "Short"), (Bob, "Bob"), (Bun, "Bun"), (Braid, "Braid"), (Twin, "Twin tails"), (Wild, "Wild")]);
     swatches(ui, c, "Colour", &mut h.color, &HAIRS);
     w::maybe(ui, c, "Ends", "Another colour towards the ends", &mut h.tips, h.color);
     w::maybe(ui, c, "Lines", "The colour of the drawn lines", &mut h.lines, h.color);
     share(ui, c, "Length", "", &mut h.length);
     share(ui, c, "Fringe", "", &mut h.fringe);
+    w::slider(ui, c, "Loose strands", "Thin ones that stick out by themselves", &mut h.loose, (0.0, 1.0), "", Some(0.0));
     w::switch(ui, c, "Curl on top", "One that stands up", &mut h.curl);
     w::switch(ui, c, "Feathered pin", "", &mut h.pin);
 }
@@ -577,7 +578,7 @@ fn chance(seed: u32, old: &Character) -> Character {
     use character::{EyeShape, Style, Top, Waist};
     x.stance = one(next(), &[Stance::Relaxed, Stance::Proud, Stance::Wary, Stance::Graceful, Stance::Bold]);
     x.eyes.shape = one(next(), &[EyeShape::Almond, EyeShape::Round, EyeShape::Sharp, EyeShape::Soft]);
-    x.hair.style = one(next(), &[HairStyle::Long, HairStyle::Ponytail, HairStyle::Short, HairStyle::Bob, HairStyle::Bun, HairStyle::Braid, HairStyle::Twin]);
+    x.hair.style = one(next(), &[HairStyle::Long, HairStyle::Ponytail, HairStyle::Short, HairStyle::Bob, HairStyle::Bun, HairStyle::Braid, HairStyle::Twin, HairStyle::Wild]);
     (x.hair.curl, x.hair.pin) = (next() % 4 == 0, next() % 3 == 0);
     x.outfit.top = one(next(), &[Top::Jacket, Top::Wrap, Top::Breastplate, Top::Shirt, Top::Tee]);
     x.outfit.waist = one(next(), &[Waist::Corset, Waist::Belt, Waist::Sash]);

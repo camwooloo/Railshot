@@ -3010,7 +3010,7 @@ impl Renderer {
                 (self.needs.pre && self.needs.upscale == Upscale::Off) as u32 as f32,
             ],
             adapt: [e.adapt, e.halo, 0.0, 0.0],
-            edge_left: color(e.color_edge_left, e.color_edge), edge_right: color(e.color_edge_right, 0.0),
+            edge_left: color(e.color_edge_left, e.color_edge), edge_right: color(e.color_edge_right, e.color_edge_uneven),
         }
     }
 
