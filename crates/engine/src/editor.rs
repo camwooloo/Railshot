@@ -2,6 +2,7 @@
 
 mod blocks;
 mod characters;
+mod controls;
 mod cutscenes;
 mod looks;
 mod pictures;
@@ -45,6 +46,8 @@ pub enum Action {
     /// Keep the picture on the stage for the card of this character.
     Portrait(String),
     Do(Next),
+    /// The same, once the person has decided about changes that aren't saved.
+    AskFirst(Next),
 }
 
 /// What replaces the open scene, so that its changes have to be kept or given up first.
@@ -54,6 +57,8 @@ pub enum Next {
     Close,
     /// Another piece in the studio, which leaves the scene as it is.
     Sound(Go),
+    /// Go on with this saved game.
+    Saved(String),
 }
 
 pub struct Facts<'a> {
@@ -72,6 +77,9 @@ pub struct Facts<'a> {
     pub reflex: Option<Reflex>,
     /// The renderer is there, so scenes can be shown.
     pub ready: bool,
+    /// Buttons, settings and saved games of whoever plays here.
+    pub store: &'a crate::save::Store,
+    pub pad: &'a crate::pad::Held,
 }
 
 pub struct Editor {
@@ -101,6 +109,7 @@ pub struct Editor {
     looks: looks::Page,
     blocks: blocks::Page,
     cutscenes: cutscenes::Page,
+    pub controls: controls::Page,
     stage: stage::Stage,
     pictures: pictures::Pictures,
 }
@@ -134,6 +143,7 @@ impl Editor {
             looks: Default::default(),
             blocks: Default::default(),
             cutscenes: Default::default(),
+            controls: Default::default(),
             stage: Default::default(),
             pictures: Default::default(),
         }
@@ -169,7 +179,7 @@ impl Editor {
 
     /// Whether the open page shows a scene, and not only an interface.
     pub fn shows_scene(&self) -> bool {
-        self.desk().is_some_and(|d| d != Desk::Music)
+        self.desk().is_some_and(|d| !d.flat())
     }
     pub fn calm(&self) -> bool {
         !self.shows_scene()
@@ -293,7 +303,7 @@ impl Editor {
             home.open(Some(d));
         }
         if before != home.desk {
-            self.left(before, doc);
+            self.left(before, doc, facts);
         }
         for w in std::mem::take(&mut home.wants) {
             let same = matches!(&w, Want::Scene { name, .. } if *name == doc.file);
@@ -316,10 +326,16 @@ impl Editor {
     }
 
     /// A page was left for another one.
-    fn left(&mut self, page: Option<Desk>, _doc: &mut Doc) {
+    fn left(&mut self, page: Option<Desk>, doc: &Doc, facts: &Facts) {
         self.flying = false;
         if page == Some(Desk::Music) {
             self.studio.silence();
+        }
+        if page == Some(Desk::Controls) {
+            self.controls.let_go();
+            if let Err(e) = self.controls.settle(facts.store, doc) {
+                eprintln!("{e}");
+            }
         }
     }
 
@@ -333,6 +349,9 @@ impl Editor {
                 None => {}
             }
             return;
+        }
+        if desk == Desk::Controls {
+            return self.controls_page(ui, body, head, doc, facts, actions);
         }
         let (whole, body) = (body, if desk == Desk::Cutscenes { cutscenes::screen(body, self.no_cutscenes(doc)) } else { body });
         self.view = body;
@@ -355,7 +374,7 @@ impl Editor {
             Desk::Looks => self.looks_page(ui, body, head, doc, facts, actions),
             Desk::Blocks => self.blocks_page(ui, body, head, doc, facts, actions),
             Desk::Cutscenes => self.cutscenes_page(ui, whole, head, doc, facts, actions),
-            Desk::Music => {}
+            Desk::Music | Desk::Controls => {}
         }
     }
 
@@ -370,7 +389,7 @@ impl Editor {
             return;
         }
         let hit = |m: Modifiers, k: Key| ui.ctx().input_mut(|i| i.consume_key(m, k));
-        if desk == Some(Desk::Music) {
+        if desk.is_some_and(Desk::flat) {
             return;
         }
         if hit(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || hit(Modifiers::COMMAND, Key::Y) {
@@ -411,7 +430,7 @@ impl Editor {
             look::text(&p, r.min + vec2(28.0, 82.0), Align2::LEFT_TOP, what, 21.0, 600.0, c.ink);
             let about = match next {
                 Next::Close => "Keep them before Railshot closes?",
-                Next::Want(_) => "Keep them before another scene opens?",
+                Next::Want(_) | Next::Saved(_) => "Keep them before another scene opens?",
                 Next::Sound(_) => "Keep them before something else opens?",
             };
             look::text(&p, r.min + vec2(28.0, 114.0), Align2::LEFT_TOP, about, 15.0, 400.0, c.muted);
@@ -599,6 +618,8 @@ mod tests {
         doc: Doc,
         time: f64,
         size: egui::Vec2,
+        store: crate::save::Store,
+        pad: crate::pad::Held,
     }
 
     impl Bench {
@@ -607,7 +628,7 @@ mod tests {
             let _ = std::fs::remove_dir_all(&root);
             let ctx = egui::Context::default();
             look::dress(&ctx);
-            let mut d = Self { ctx, editor: Editor::new(), doc: Doc::open(&root, None).unwrap(), time: 0.0, size: vec2(1600.0, 900.0) };
+            let mut d = Self { ctx, editor: Editor::new(), doc: Doc::open(&root, None).unwrap(), time: 0.0, size: vec2(1600.0, 900.0), store: Default::default(), pad: Default::default() };
             d.editor.move_in(Home::guest(root), Some(Desk::Scene));
             d.editor.eye = Vec3::new(-1.2, 2.2, 4.6);
             d.editor.look_at(Vec3::new(2.8, 0.7, 0.6));
@@ -633,6 +654,8 @@ mod tests {
                 draw_calls: 0,
                 adapter: "",
                 ready: true,
+                store: &self.store,
+                pad: &self.pad,
             };
             let (editor, doc) = (&mut self.editor, &mut self.doc);
             editor.step(1.0 / 60.0, doc);
@@ -774,7 +797,7 @@ mod tests {
             d.frame(vec![]);
             d.frame(vec![]);
             assert_eq!(d.editor.desk(), Some(desk));
-            assert_eq!(d.editor.shows_scene(), desk != Desk::Music);
+            assert_eq!(d.editor.shows_scene(), !desk.flat());
         }
         assert!(!d.editor.ask_first(&mut d.doc, Next::Close), "there is nothing to lose yet");
         d.doc.scene.objects.pop();
