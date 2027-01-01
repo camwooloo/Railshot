@@ -12,6 +12,7 @@ pub mod files;
 pub mod heap;
 pub mod maps;
 pub mod math;
+pub mod modes;
 pub mod physics;
 pub mod player;
 pub mod random;

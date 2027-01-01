@@ -1,5 +1,6 @@
 //! What a person chose, kept in a text file with one line for each thing.
 pub mod keys;
+pub mod valorant;
 
 use crate::math::clamp;
 use crate::text::{Reader, short};

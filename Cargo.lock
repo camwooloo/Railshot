@@ -4124,7 +4124,9 @@ dependencies = [
 name = "valengine"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "rayon",
+ "serde_json",
 ]
 
 [[package]]

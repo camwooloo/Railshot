@@ -1,4 +1,5 @@
 //! Sound, as the game mixes it.
+pub mod event;
 
 /// The sound of a song in memory: what both speakers share and what sets them apart.
 #[derive(Clone, Debug, Default)]
