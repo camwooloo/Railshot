@@ -21,6 +21,9 @@ pub fn export(doc: &mut Doc, text: bool, name: Option<&str>) -> Result<(PathBuf,
     }
     let name = name.map_or(Ok(doc.file.as_str()), crate::assets::plain_name)?;
     let (dom, report) = write::place(&doc.scene, &doc.library, &doc.root)?;
+    if !report.mistakes.is_empty() {
+        return Err(format!("these scripts have mistakes: {}", report.mistakes.join("; ")));
+    }
     let bytes = write::bytes(&dom, text)?;
     let folder = doc.root.join(crate::ship::OUT);
     let path = folder.join(format!("{name}.{}", if text { "rbxlx" } else { "rbxl" }));

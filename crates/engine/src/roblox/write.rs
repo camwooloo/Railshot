@@ -1,7 +1,7 @@
 //! A scene as a Roblox place.
 
 use super::values::{self, color};
-use super::{Place, STUDS, Side, part, source};
+use super::{STUDS, Side, part, source};
 use crate::assets::Library;
 use crate::kit::solids::{self, Form, Solid};
 use crate::scene::{LightKind, Material, Object, Rgb, Scene, Shape};
@@ -27,6 +27,8 @@ pub struct Report {
     pub parts: usize,
     pub scripts: Vec<String>,
     pub notes: Vec<String>,
+    /// Scripts that can't be read, with the line.
+    pub mistakes: Vec<String>,
 }
 
 impl Report {
@@ -604,7 +606,9 @@ pub fn place(scene: &Scene, library: &Library, root: &Path) -> Result<(WeakDom, 
     let mut sides: [Vec<InstanceBuilder>; 3] = Default::default();
     for name in &report.scripts {
         let text = source(root, name)?;
-        super::check(name, &text)?;
+        if let Err(e) = super::check(name, &text) {
+            report.mistakes.push(e);
+        }
         let (side, b) = script(name, text)?;
         sides[side as usize].push(b);
     }
@@ -657,9 +661,4 @@ pub fn bytes(dom: &WeakDom, text: bool) -> Result<Vec<u8>, String> {
         rbx_binary::to_writer(&mut out, dom, all).map_err(|e| format!("the place could not be written: {e}"))?;
     }
     Ok(out)
-}
-
-/// Make sure that the settings of a scene can become a place.
-pub fn check(p: &Place) -> Result<(), String> {
-    p.check()
 }

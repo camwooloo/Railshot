@@ -172,6 +172,7 @@ fn tools() -> Vec<Tool> {
                         "layers": { "type": "array", "items": { "type": "object" }, "description": "For land settings: up to five, each {name, material, tint}. The third shows by itself on steep ground" },
                         "steep": { "type": "number", "description": "For land settings: from how many degrees bare rock shows. 90 for never" },
                         "heights": { "type": "array", "items": { "type": "array", "items": { "type": "number" } }, "description": "For land grid: rows of metres, from -Z to +Z, each from -X to +X. Smoothed in between" },
+                        "roblox": { "description": "For scene: true makes it a game for Roblox, null ends that, and a set of fields changes its settings: scripts, walk_speed, jump_height, gravity, health, respawn, camera_far, lowest. See roblox_guide" },
                         "load_distance": { "type": "number", "description": "For scene: things further away than this many metres sleep until the player comes near: not drawn, not solid, no scripts. For open worlds, 200 to 500. 0 keeps everything awake" },
                         "id": { "type": "integer", "description": "For update and delete, and for enemy to make one of somebody who is there" },
                         "object": { "type": "object", "description": "For add and update: the fields to set. For place, row, scatter and enemy: fields on top, such as script, data or solid" },

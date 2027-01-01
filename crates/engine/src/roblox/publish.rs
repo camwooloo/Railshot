@@ -28,7 +28,9 @@ pub struct Target {
 
 impl Keys {
     pub fn mine() -> Self {
-        Self(pc::home().join("roblox.json"))
+        // Tests press every button, and would take the person's own key away.
+        let folder = if cfg!(test) { std::env::temp_dir().join(format!("railshot-no-keys-{}", std::process::id())) } else { pc::home() };
+        Self(folder.join("roblox.json"))
     }
     #[cfg(test)]
     pub fn at(path: PathBuf) -> Self {

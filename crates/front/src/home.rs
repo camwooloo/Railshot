@@ -43,13 +43,14 @@ pub enum Desk {
     Cutscenes,
     Music,
     Controls,
+    Roblox,
 }
 
 impl Desk {
-    pub const ALL: [Self; 10] = [Self::Scene, Self::Land, Self::Characters, Self::Looks, Self::Blocks, Self::Effects, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls];
+    pub const ALL: [Self; 11] = [Self::Scene, Self::Land, Self::Characters, Self::Looks, Self::Blocks, Self::Effects, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox];
     /// It only has buttons and no picture of a scene, so nothing moves by itself.
     pub fn flat(self) -> bool {
-        matches!(self, Self::Music | Self::Controls)
+        matches!(self, Self::Music | Self::Controls | Self::Roblox)
     }
     pub fn name(self) -> &'static str {
         self.tool().name
@@ -1136,6 +1137,7 @@ impl Home {
         add(icon::DOWNLOAD, "Export your game", "A program with your name and icon, for friends or for Steam", Do::Want(Want::Export));
         add(icon::IMPORT, "Import a model", "GLB, FBX, OBJ, STL or a 3D Builds export", Do::Import);
         add(icon::PEOPLE, "New character", "Choose the face, hair and clothes yourself", Do::Want(Want::NewCharacter));
+        add(icon::CUBE, "Roblox place", "Bring one in, make one of the open scene, or send it to Roblox", Do::Desk(Desk::Roblox));
         add(icon::MUSIC, "Music and sound studio", "Instruments, notes and a mixer", Do::Desk(Desk::Music));
         add(icon::SCENE, "Editor", "Build and change scenes by hand", Do::Desk(Desk::Scene));
         add(icon::EYE, "Watch AI work", "Live pictures of everything it tries", Do::Watch);

@@ -12,6 +12,7 @@ mod land;
 mod looks;
 pub mod menus;
 mod pictures;
+pub mod roblox;
 mod scene;
 pub mod stage;
 mod view;
@@ -55,6 +56,8 @@ pub enum Action {
     Portrait(String),
     /// Something for the window that exports a game.
     Ship(export::Ship),
+    /// Something for the page Roblox.
+    Roblox(roblox::Ask),
     Do(Next),
     /// The same, once the person has decided about changes that aren't saved.
     AskFirst(Next),
@@ -125,6 +128,7 @@ pub struct Editor {
     pub menus: menus::Page,
     cutscenes: cutscenes::Page,
     pub controls: controls::Page,
+    pub roblox: roblox::Page,
     stage: stage::Stage,
     pictures: pictures::Pictures,
     export: Option<export::Card>,
@@ -163,6 +167,7 @@ impl Editor {
             menus: Default::default(),
             cutscenes: Default::default(),
             controls: Default::default(),
+            roblox: Default::default(),
             stage: Default::default(),
             pictures: Default::default(),
             export: None,
@@ -343,6 +348,12 @@ impl Editor {
                     actions.push(Action::Play);
                     continue;
                 }
+                // A game for Roblox runs there, so it becomes a place and not a program.
+                Want::Export if doc.scene.roblox.is_some() => {
+                    self.roblox.show_sending();
+                    self.next_desk = Some(Desk::Roblox);
+                    continue;
+                }
                 Want::Export => {
                     if let Err(e) = self.open_export(doc) {
                         actions.push(Action::Note(format!("The game can't be exported: {e}")));
@@ -414,6 +425,9 @@ impl Editor {
         if desk == Desk::Controls {
             return self.controls_page(ui, body, head, doc, facts, actions);
         }
+        if desk == Desk::Roblox {
+            return self.roblox_page(ui, body, head, doc, facts, actions);
+        }
         let (whole, body) = (body, if desk == Desk::Cutscenes { cutscenes::screen(body, self.no_cutscenes(doc)) } else { body });
         self.view = body;
         let p = ui.painter().clone();
@@ -437,7 +451,7 @@ impl Editor {
             Desk::Blocks => self.blocks_page(ui, body, head, doc, facts, actions),
             Desk::Effects => self.effects_page(ui, body, head, doc, facts, actions),
             Desk::Cutscenes => self.cutscenes_page(ui, whole, head, doc, facts, actions),
-            Desk::Music | Desk::Menus | Desk::Controls => {}
+            Desk::Music | Desk::Menus | Desk::Controls | Desk::Roblox => {}
         }
     }
 
@@ -458,7 +472,7 @@ impl Editor {
             return;
         }
         let hit = |m: Modifiers, k: Key| ui.ctx().input_mut(|i| i.consume_key(m, k));
-        if desk.is_some_and(Desk::flat) {
+        if desk.is_some_and(Desk::flat) && desk != Some(Desk::Roblox) {
             return;
         }
         if desk == Some(Desk::Effects) {
@@ -1001,6 +1015,10 @@ mod tests {
             d.size.y = height;
             d.editor.add_enemy(&mut d.doc, &crate::foes::KINDS[0], Some(Vec3::new(1.5, 0.0, 0.0))).unwrap();
             for (desk, pull) in Desk::ALL.into_iter().flat_map(|d| [(d, 0.0), (d, 24.0)]) {
+                // DESK=Roblox tries only that page while somebody works on it.
+                if std::env::var("DESK").is_ok_and(|only| only != format!("{desk:?}")) {
+                    continue;
+                }
                 let mut pressed = std::collections::HashSet::new();
                 for round in 0..600 {
                     if d.doc.scene.objects.is_empty() {
@@ -1013,6 +1031,14 @@ mod tests {
                     // Every kind of object, as each has settings of its own.
                     if desk == Desk::Scene && round % 12 == 0 {
                         d.doc.selected = d.doc.scene.objects.get(round / 12 * 7 % d.doc.scene.objects.len().max(1)).map(|o| o.id);
+                    }
+                    // Each part of this page is pressed for a while, and so is the page before there is a game.
+                    if desk == Desk::Roblox && round % 20 == 0 {
+                        d.doc.edit(|s, _| {
+                            s.roblox = (round % 80 != 0).then(Default::default);
+                            Ok(())
+                        }).unwrap();
+                        d.editor.roblox.turn_to(round / 20);
                     }
                     if desk == Desk::Cutscenes && round % 12 == 0 {
                         if d.doc.scene.cutscenes.is_empty() && round > 0 {
@@ -1034,6 +1060,9 @@ mod tests {
                     let front = all.iter().take_while(|(l, _)| l.order == all[0].0.order).count();
                     // In a mixed order, so that one choice doesn't always follow another.
                     let Some(&next) = all.get(round * 7919 % front.max(1)) else {
+                        if desk == Desk::Roblox && round < 200 {
+                            continue;
+                        }
                         break;
                     };
                     pressed.insert(key(&next));
@@ -1096,6 +1125,58 @@ mod tests {
             });
             d.editor = e;
             picture.save(format!("{folder}/designer-{i}.png")).unwrap();
+        }
+    }
+
+    /// A script is written on the page, its mistakes show, and nothing of it is lost. With DESIGNER=folder it also makes pictures of the page.
+    #[test]
+    fn a_roblox_script_is_written_on_its_page() {
+        let mut d = Bench::new("roblox");
+        d.editor.home.as_mut().unwrap().open(Some(Desk::Roblox));
+        d.frame(vec![]);
+        d.doc.start_game("roblox-obby", None, None, None).unwrap();
+        d.frame(vec![]);
+        let name = crate::roblox::tools::beginning(crate::roblox::Side::Server);
+        crate::roblox::save(&d.doc.root, "mine.server", name).unwrap();
+        crate::roblox::tools::take(&mut d.doc, &["mine.server".into()], &[]).unwrap();
+        d.editor.roblox.open_script(&d.doc, "mine.server");
+        d.frame(vec![]);
+        d.frame(vec![]);
+        let middle = pos2(d.size.x * 0.7, d.size.y * 0.5);
+        d.mouse(middle, middle);
+        d.key(Key::End, Modifiers::COMMAND);
+        d.frame(vec![egui::Event::Text("\nlocal = 3".into())]);
+        d.frame(vec![]);
+        let text = || crate::roblox::source(&d.doc.root, "mine.server").unwrap();
+        assert!(text().ends_with("local = 3"), "{}", text());
+        let wrong = d.editor.roblox.mistake().expect("the mistake is seen");
+        assert_eq!(wrong, text().lines().count());
+        assert!(crate::roblox::tools::export(&mut d.doc, false, None).is_err_and(|e| e.contains("mine.server")));
+
+        let Ok(folder) = std::env::var("DESIGNER") else { return };
+        let perf = Perf::new(1.0);
+        d.editor.roblox.keep_log(&["Checkpoint 2".into(), "warning: no Sound with this id".into(), "error: mine.server:12: attempt to index nil".into()]);
+        for i in 0..9 {
+            let window = if i == 8 { vec2(1280.0, 720.0) } else { vec2(1600.0, 900.0) };
+            let mut e = std::mem::replace(&mut d.editor, Editor::new());
+            e.home = Some(Home::demo("roblox-obby", i % 2 == 1, d.doc.root.clone()));
+            e.home.as_mut().unwrap().open(Some(Desk::Roblox));
+            if i >= 6 && i < 8 {
+                d.doc.scene.roblox = None;
+            } else if i == 8 {
+                d.doc.scene.roblox = Some(Default::default());
+            }
+            e.roblox.turn_to(i / 2);
+            if i < 2 {
+                e.roblox.open_script(&d.doc, if i == 0 { "checkpoints.server" } else { "mine.server" });
+            }
+            let doc = &mut d.doc;
+            let picture = crate::menu::photo::take((window.x as u32, window.y as u32), None, |ui| {
+                let facts = Facts { store: &d.store, pad: &d.pad, perf: &perf, stats: Stats::default(), gpu: GpuTimes::default(), quality: Default::default(), upscale: Default::default(), dlss: None, rays: None, reflex: None, triangles: 0, draw_calls: 0, adapter: "", ready: true };
+                e.show(ui, doc, &facts, &mut Asks::default());
+            });
+            d.editor = e;
+            picture.save(format!("{folder}/roblox-{i}.png")).unwrap();
         }
     }
 

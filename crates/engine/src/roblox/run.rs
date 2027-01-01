@@ -3,7 +3,7 @@
 //! It is not Roblox. What it can't do says so in the log, and the last test of a game happens on Roblox itself.
 
 use super::write::{self, Report};
-use super::{STUDS, values};
+use super::values;
 use crate::assets::Library;
 use crate::nav::Room;
 use crate::play::Game;
@@ -13,7 +13,7 @@ use crate::world::{LAND, PLAYER, reach};
 use glam::{Mat3, Quat, Vec3};
 use mlua::serde::SerializeOptions;
 use mlua::{Error, Function, IntoLuaMulti, Lua, LuaSerdeExt, MultiValue, Table, Value, Vector};
-use rapier3d::parry::query::{self, RayCast};
+use rapier3d::parry::query;
 use rapier3d::prelude::{Pose, Ray, SharedShape};
 use rbx_dom_weak::WeakDom;
 use rbx_reflection::{DataType, PropertyKind, Scriptability};
@@ -360,7 +360,7 @@ fn host(lua: &Lua, game: &Shares, deadline: &Rc<Cell<Option<Instant>>>, dom: Wea
     tell!("vector_meta", |lua, _g, t: Table| { lua.set_type_metatable::<Vector>(Some(t)); Ok(()) });
     let end = deadline.clone();
     tell!("watch", |_, _g, _: ()| { end.set(Some(Instant::now() + LIMIT)); Ok(()) });
-    tell!("log", |_, g, (text, bad): (mlua::String, bool)| {
+    tell!("log", |_, g, (text, bad): (mlua::LuaString, bool)| {
         let g = &mut *g.borrow_mut();
         let text = text.to_string_lossy();
         g.log.errors += bad as u32;
@@ -368,7 +368,7 @@ fn host(lua: &Lua, game: &Shares, deadline: &Rc<Cell<Option<Instant>>>, dom: Wea
         g.log.add(time, if bad { format!("error: {text}") } else { text });
         Ok(())
     });
-    tell!("load", |lua, _g, (source, name, env): (mlua::String, String, Table)| {
+    tell!("load", |lua, _g, (source, name, env): (mlua::LuaString, String, Table)| {
         match lua.load(source.as_bytes().to_vec()).set_name(format!("={name}")).set_environment(env).into_function() {
             Ok(f) => (f, Value::Nil).into_lua_multi(lua),
             Err(e) => (Value::Nil, e.to_string().lines().next().unwrap_or_default().trim_start_matches("syntax error: ").to_string()).into_lua_multi(lua),
@@ -399,7 +399,7 @@ fn host(lua: &Lua, game: &Shares, deadline: &Rc<Cell<Option<Instant>>>, dom: Wea
         let v: serde_json::Value = lua.from_value(v).map_err(|e| wrong(format!("this can't be written as JSON: {e}")))?;
         Ok(v.to_string())
     });
-    tell!("json_decode", |lua, _g, t: mlua::String| match serde_json::from_slice::<serde_json::Value>(&t.as_bytes()) {
+    tell!("json_decode", |lua, _g, t: mlua::LuaString| match serde_json::from_slice::<serde_json::Value>(&t.as_bytes()) {
         Ok(v) => (lua.to_value_with(&v, plain())?, Value::Nil).into_lua_multi(lua),
         Err(e) => (Value::Nil, e.to_string()).into_lua_multi(lua),
     });
@@ -710,16 +710,6 @@ impl Hooks {
         let (done, why): (Option<String>, Option<String>) = self.press.call(name)?;
         done.ok_or_else(|| wrong(why.unwrap_or_default()))
     }
-}
-
-/// The player's name, points and place, for AI tools.
-pub fn studs(v: Vec3) -> [f32; 3] {
-    (v * STUDS).to_array().map(|v| (v * 100.0).round() / 100.0)
-}
-
-/// Forget what was saved in data stores.
-pub fn forget() {
-    KEPT.set(String::new());
 }
 
 #[cfg(test)]

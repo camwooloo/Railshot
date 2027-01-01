@@ -165,6 +165,18 @@ fn choose(_: &Window, _: bool) -> Option<std::path::PathBuf> {
     None
 }
 
+#[cfg(windows)]
+fn choose_place(window: &Window) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_parent(window).set_title("A place or model from Roblox").add_filter("Roblox files", &["rbxl", "rbxlx", "rbxm", "rbxmx"]).pick_file()
+}
+#[cfg(not(windows))]
+fn choose_place(_: &Window) -> Option<std::path::PathBuf> {
+    None
+}
+fn is_place(p: &Path) -> bool {
+    p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["rbxl", "rbxlx", "rbxm", "rbxmx"].iter().any(|r| e.eq_ignore_ascii_case(r)))
+}
+
 struct App {
     proxy: EventLoopProxy<Wake>,
     name: String,
@@ -730,6 +742,10 @@ impl Engine {
     fn stop_play(&mut self) {
         if let Some(p) = &mut self.play {
             p.finish();
+            let g = p.game();
+            if g.world.roblox.is_some() {
+                self.editor.roblox.keep_log(&g.log.lines.iter().map(|l| l.1.clone()).collect::<Vec<_>>());
+            }
         }
         self.play = None;
         self.store.flush();
@@ -1599,6 +1615,12 @@ impl Engine {
                 None
             }
             Action::Choose { folder } => choose(&self.window, folder).map(|path| self.editor.bring_in(&mut self.doc, &path)),
+            Action::BringIn(paths) if paths.iter().any(|p| is_place(p)) => {
+                let said = paths.iter().find(|p| is_place(p)).map_or(Err("there is no place".into()), |p| self.bring_place(p));
+                self.editor.go_to(Desk::Roblox);
+                self.editor.roblox.said = Some(said.clone());
+                Some(said.unwrap_or_else(|e| format!("It didn't work: {e}")))
+            }
             Action::BringIn(paths) => Some(paths.iter().map(|p| self.editor.bring_in(&mut self.doc, p)).collect::<Vec<String>>().join(". ")),
             Action::Portrait(name) => {
                 // The person is looking at it right now, so a picture costs one more copy.
@@ -1610,6 +1632,7 @@ impl Engine {
                 None
             }
             Action::Ship(s) => self.ship(s).unwrap_or_else(|e| Some(format!("It could not be done: {e}"))),
+            Action::Roblox(a) => self.roblox(a),
             Action::Do(n) => self.go(n, el)?,
             Action::AskFirst(n) => {
                 if self.editor.ask_first(&mut self.doc, n.clone()) { None } else { self.go(n, el)? }
@@ -1671,6 +1694,53 @@ impl Engine {
             Ship::Run(program) => export::start(&mut std::process::Command::new(program))?,
         }
         Ok(None)
+    }
+
+    /// What the page Roblox asks for.
+    fn roblox(&mut self, a: crate::editor::roblox::Ask) -> Option<String> {
+        use crate::editor::roblox::Ask;
+        use crate::roblox::{publish, tools};
+        self.paint_at = Instant::now();
+        let said = match a {
+            Ask::Choose => match choose_place(&self.window) {
+                Some(f) => self.bring_place(&f),
+                None => return None,
+            },
+            Ask::Export => tools::export(&mut self.doc, false, None).map(|(f, r)| {
+                let words = format!("{} is ready, with {} parts and {} scripts", f.file_name().unwrap_or_default().to_string_lossy(), r.parts, r.scripts.len());
+                self.editor.roblox.made = Some((f, r.notes));
+                words
+            }),
+            Ask::Show => return self.editor.roblox.made.as_ref().and_then(|(f, _)| f.parent().map(|f| railshot_front::pc::show(&f.display().to_string()))).and(None),
+            Ask::Studio => return self.editor.roblox.made.as_ref().map(|(f, _)| railshot_front::pc::show(&f.display().to_string())).and(None),
+            Ask::Web(address) => {
+                railshot_front::pc::show(address);
+                return None;
+            }
+            Ask::Send { live } => match tools::to_send(&mut self.doc) {
+                Ok((file, to, r)) => {
+                    self.editor.roblox.made = Some((file.clone(), r.notes));
+                    let (tell, hear) = std::sync::mpsc::channel();
+                    self.editor.roblox.sending = Some(hear);
+                    std::thread::spawn(move || tell.send(publish::send(&file, &to, live)));
+                    return None;
+                }
+                Err(e) => Err(e),
+            },
+        };
+        self.editor.roblox.said = Some(said.clone());
+        Some(said.unwrap_or_else(|e| format!("It didn't work: {e}")))
+    }
+    /// A place from Roblox in the place of the open scene, unless there is something to lose.
+    fn bring_place(&mut self, f: &Path) -> Result<String, String> {
+        if self.doc.unsaved() {
+            return Err("save the open scene first, or take its changes back".into());
+        }
+        let v = crate::roblox::tools::import(&mut self.doc, f, None)?;
+        self.editor.arrive(&self.doc);
+        let notes: Vec<String> = ["scripts_with_mistakes", "notes"].iter().flat_map(|k| v[*k].as_array().into_iter().flatten()).filter_map(|n| n.as_str().map(String::from)).collect();
+        self.editor.roblox.brought = notes;
+        Ok(format!("{} came along with {} objects and {} scripts. Save it to keep it", v["made"].as_str().unwrap_or("It"), v["objects"], v["scripts"].as_array().map_or(0, Vec::len)))
     }
 
     /// The settings of the game, for AI tools. What they give is changed first.
