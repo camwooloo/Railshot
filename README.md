@@ -177,6 +177,8 @@ in your own words, then change any of its settings and save it as your own. Thes
 - **Bodies with weight.** Feet fit stairs and slopes, and anyone can be knocked over, fall by physics and get up again.
 - **Everything in one window.** Scene, characters, looks, blocks, cutscenes, music and live AI tests are pages of one program, light or dark.
   Drag blocks into the scene, move, turn and size them, and press Play or F1 to walk through it at once.
+- **Your game as its own program.** Press Export, choose a name and an icon, and send the exe to friends or put it on Steam. Players
+  need nothing else. Play tests any scene with one press before, and AI tools can do all of this too.
 - **Physics** at a fixed 120 steps a second, with mouse input read every frame.
 - **Works with AI tools.** They can start a game from a starter, build scenes, choose styles, write and test scripts, play,
   take screenshots and measure speed over MCP.

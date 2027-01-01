@@ -316,6 +316,19 @@ fn names(ui: &Ui, c: &Palette, r: Rect, name: &str, hint: &str) {
     }
 }
 
+/// A name and words that can be changed. `end` stands behind them and always stays.
+pub fn text(ui: &mut Ui, c: &Palette, name: &str, hint: &str, v: &mut String, empty: &str, end: &str) -> bool {
+    let (r, _) = line(ui, LINE, Sense::hover());
+    names(ui, c, r, name, hint);
+    let q = Rect::from_min_max(pos2(r.left() + (r.width() * 0.42).min(130.0), r.top()), r.max);
+    let old = v.clone();
+    let wide = if end.is_empty() { 0.0 } else { look::galley(ui.painter(), end, 14.0, 500.0, c.muted, f32::INFINITY).size().x + 12.0 };
+    ui.painter().rect_filled(q, round(CORNER), c.fill);
+    field(ui, c, Rect::from_min_max(q.min, pos2(q.right() - wide, q.bottom())), v, empty, None);
+    look::text(ui.painter(), pos2(q.right() - 12.0, q.center().y), Align2::RIGHT_CENTER, end, 14.0, 500.0, c.muted);
+    *v != old
+}
+
 /// On or off.
 pub fn switch(ui: &mut Ui, c: &Palette, name: &str, hint: &str, on: &mut bool) -> bool {
     let (r, _) = line(ui, LINE, Sense::hover());

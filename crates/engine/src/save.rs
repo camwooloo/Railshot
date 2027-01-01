@@ -37,7 +37,6 @@ impl Place {
         })
     }
     /// For an exported game, by a name that never changes, or its players would lose what they have saved.
-    #[allow(dead_code, reason = "for exported games")]
     pub fn own(game: &str) -> Self {
         let plain: String = game.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c }).collect();
         let plain = plain.trim().trim_end_matches('.').trim();

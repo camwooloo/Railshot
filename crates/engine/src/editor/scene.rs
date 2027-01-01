@@ -230,11 +230,7 @@ impl Editor {
         look::focus(p, &a, q, 23.0);
         w::menu(&c, &a, 290.0, |ui| self.scene_menu(ui, doc, actions));
 
-        let (a, play) = look::pill(ui, &c, pos2(r.right(), y - 23.0), true, 46.0, Kind::Hot, Some(icon::PLAY), "Play");
-        if a.on_hover_text("F1").clicked() {
-            actions.push(Action::Play);
-        }
-        history(ui, &c, pos2(play.left() - 8.0, y), doc, actions);
+        history(ui, &c, pos2(r.right(), y), doc, actions);
     }
 
     fn scene_menu(&mut self, ui: &mut Ui, doc: &mut Doc, actions: &mut Vec<Action>) {
@@ -616,8 +612,8 @@ impl Editor {
             _ => None,
         };
         let place = Rect::from_min_max(pos2(r.left() + 10.0, top), r.max - vec2(10.0, 8.0));
-        // While the shelf slides open or shut there is hardly any room for a moment.
-        if place.height() < 8.0 || place.width() < 8.0 {
+        // While it folds, there is no room for cards for a moment.
+        if place.height() < 24.0 {
             return;
         }
         let (wide, step) = (102.0, 110.0);

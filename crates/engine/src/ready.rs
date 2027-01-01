@@ -212,7 +212,12 @@ mod tests {
         s.add(Object { script: Some("enemy".into()), ..one("Enemy 1", -7.0) });
         let mut p = Play::new(&s, Rc::new(library), Path::new("no-scripts"));
         let mut lost = 0.0f32;
+        // How low its body comes to lie once it is beaten.
+        let mut low = f32::MAX;
         for i in 0..300 {
+            if let Some(o) = p.game().world.scene.objects.iter().find(|o| o.name == "Enemy 1" && p.game().world.has_fallen(o.id)) {
+                low = low.min(o.position[1]);
+            }
             if p.game().world.scene.objects.iter().all(|o| o.name != "Enemy 1") { break }
             lost = lost.max(3.0 - hearts(&p).trim_start_matches("Hearts ").trim().parse::<f32>().unwrap_or(3.0));
             // Lets it come, takes one blow, and then strikes back.
@@ -224,6 +229,7 @@ mod tests {
             go(&mut p, 0.1, Input::default());
         }
         assert!(lost > 0.0, "{} {:?}", state(&mut p, 1), feet(&p, 1));
+        assert!((-0.1..size[1] * 0.35).contains(&low), "it lies at {low}");
         assert_eq!(ask(&mut p, "player.data.field.left").as_f64(), Some(0.0), "{}", state(&mut p, 1));
     }
 

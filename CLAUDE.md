@@ -12,6 +12,7 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 .\target\release\railshot.exe --edit   # start in the editor
 .\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
+.\target\release\railshot.exe --as-player # the project as its players will see it
 cargo test                             # quick, needs no window
 cargo build --release -p railshot      # the build to measure and play
 cargo build --profile fast             # quicker build while working
@@ -22,6 +23,15 @@ cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS
   only the engine with `-p railshot`.
 - If `cargo` is missing or a build can't find a library file, a CI runner on the same computer may have cleared
   the shared `~/.cargo` folder with `rust-cache`. Give the runner a `CARGO_HOME` of its own.
+
+## Games as their own programs
+
+"Export" on every page, `export_game`, or `railshot --export` make `exports/NAME/NAME.exe`: a copy of this engine with the game's icon, name and files.
+`--as-player` shows the project the way players will see it. `game_settings` and `open_game` are for AI tools, and `open_game` only when the person asks to play or see it.
+
+- Every folder that games read from has to stand in `FOLDERS` in `ship.rs`, or its files are missing in exported games.
+- Only files whose names stand in the start scene, or in what it leads to, go along. Refer to files by their names.
+- Players have no editor, no tray, no link for AI tools and nothing of the project to write to. Check `face` in `app.rs` when adding something that only makers need.
 
 ## Releases
 
@@ -43,6 +53,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `play.rs`, `player.rs`, `world.rs` | Physics at 120 steps a second, the kinds of players, the running game |
 | `nav.rs` | Finding a way around walls, walking, sight and cover, for scripts. Costs nothing in scenes where nobody uses it |
 | `foes.rs`, `ready/enemy.luau`, `ready/hero.luau` | Enemies: the change `enemy`, the look of each kind, what they do in the game, and how the player fights back |
+| `ship.rs`, `ship/` | Games as their own programs: `game.json`, which files go along, the icon and name in the exe (`program.rs`), and what players see around the game (`face.rs`). The window for it is `editor/export.rs` |
 | `script.rs` | Luau scripts. `GUIDE` in it is what AI tools read. `script/keep.rs` is what they save |
 | `controls.rs`, `pad.rs` | Actions by name with their keys and gamepad buttons, and reading gamepads on a thread of its own (Windows only, other systems get a stand-in) |
 | `save.rs` | Saved games, a player's settings and own buttons, and the folder they are in |
