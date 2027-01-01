@@ -1,0 +1,12 @@
+{
+  "about": "The bright arc of a swing. Turn it to change the direction of the swing.",
+  "height": 1,
+  "seconds": 0.4,
+  "sound": "whoosh",
+  "light": {"color": "#8cc4ff", "strength": 14, "range": 6, "height": 0.1},
+  "layers": [
+    {"name": "Arc", "look": "crescent", "facing": "flat", "burst": 1, "rate": 0, "life": 0.26, "life_mix": 0, "size": 3.4, "size_mix": 0, "speed": 0, "turned": false, "spin": 330, "grow": [[0, 0.8], [1, 1.0]], "colors": [{"at": 0, "color": "#ffffff"}, {"at": 0.4, "color": "#a8dcff"}, {"at": 1, "color": "#3a6cff"}], "fade": [[0, 1], [0.45, 0.9], [1, 0]], "glow": 8, "dissolve": 0.8, "soft": 0.1},
+    {"name": "Echo", "look": "crescent", "facing": "flat", "burst": 1, "rate": 0, "start": 0.04, "life": 0.34, "life_mix": 0, "size": 3.1, "size_mix": 0, "speed": 0, "turned": false, "spin": 240, "colors": [{"at": 0, "color": "#6fb2ff"}, {"at": 1, "color": "#2a3cc8"}], "fade": [[0, 0.5], [1, 0]], "glow": 3, "dissolve": 1, "soft": 0.1},
+    {"name": "Sparks", "look": "spark", "facing": "flight", "burst": 18, "rate": 0, "life": 0.45, "from": "ring", "wide": 3, "tall": 0.05, "speed": 0.6, "outward": 2.6, "drag": 3, "size": 0.05, "stretch": 0.05, "colors": [{"at": 0, "color": "#dff2ff"}, {"at": 1, "color": "#5a8cff"}], "fade": [[0, 1], [1, 0]], "glow": 10, "turned": false, "soft": 0}
+  ]
+}

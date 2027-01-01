@@ -23,6 +23,15 @@ pub const WHOLE: Shot = Shot { at: 0.49, tall: 1.34 };
 /// The same with room for the buttons below it.
 pub const OPEN: Shot = Shot { at: 0.42, tall: 1.56 };
 
+/// What is around an effect.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Back {
+    #[default]
+    Studio,
+    Night,
+    Day,
+}
+
 pub struct Stage {
     pub scene: Scene,
     pub revision: u64,
@@ -44,6 +53,8 @@ pub struct Stage {
     pub beside: f32,
     now: Camera,
     goal: Camera,
+    /// What plays on it right now.
+    pub effects: Vec<crate::vfx::draw::Item>,
 }
 
 #[derive(Clone, Copy)]
@@ -81,6 +92,7 @@ impl Default for Stage {
             beside: 0.0,
             now: camera,
             goal: camera,
+            effects: vec![],
         }
     }
 }
@@ -103,6 +115,7 @@ impl Stage {
             (self.motion, self.clip, self.face) = (Motion::default(), None, None);
         }
         (self.model, self.dark, self.assets, self.size) = (model.into(), dark, doc.assets_revision, size);
+        self.effects.clear();
         self.build();
         Ok(())
     }
@@ -158,6 +171,55 @@ impl Stage {
             ..Default::default()
         };
         self.revision += 1;
+    }
+
+    /// Make room for an effect of this size, on a round floor.
+    pub fn show_effect(&mut self, e: &crate::vfx::Effect, back: Back) {
+        let (mid, radius) = e.bounds();
+        let radius = radius.clamp(0.25, 14.0);
+        let high = (mid.y + e.height).clamp(0.0, 20.0);
+        let key = format!("effect {} {radius} {high}", back as u8);
+        if self.model == key {
+            return;
+        }
+        (self.motion, self.clip, self.face, self.turning) = (Motion::default(), None, None, false);
+        (self.model, self.assets) = (key, 0);
+        // The camera frames a box that the effect fits into.
+        self.size = vec3(radius * 1.1, (high + radius * 0.75).max(radius), radius * 1.1);
+        let wide = radius * if back == Back::Studio { 2.6 } else { 400.0 };
+        let floor = Object {
+            id: 2,
+            name: "Floor".into(),
+            shape: Shape::Cylinder,
+            material: if back == Back::Studio { Material::Plain } else { Material::Flagstone },
+            tint: Some(Rgb::hex(if back == Back::Studio { 0x4a484b } else { 0x8c8880 })),
+            size: [wide.min(300.0), 0.1, wide.min(300.0)],
+            position: [0.0, -0.05, 0.0],
+            ..Default::default()
+        };
+        self.scene.objects = vec![floor];
+        let dark = Rgb::hex(0x2b2a2d);
+        let usual = Environment { haze: 0.0, mist_density: 0.0, dust: 0.0, adapt: 0.0, weathering: 0.0, bloom: 0.22, tone: Tone::Neutral, ..Default::default() };
+        self.scene.environment = match back {
+            Back::Studio => Environment {
+                sky_strength: 0.8, sky_top: dark, sky_horizon: dark, sky_ground: dark,
+                sun_strength: 2.2, sun_color: Rgb::hex(0xfff3e6), sun_turn: 220.0, sun_height: 50.0, sun_softness: 2.0, ambient_strength: 0.35, vignette: 0.25, ..usual
+            },
+            Back::Night => Environment {
+                sky_strength: 0.35, sky_top: Rgb::hex(0x0a1024), sky_horizon: Rgb::hex(0x1b2440), sky_ground: Rgb::hex(0x0b0e18), stars: 0.7,
+                sun_strength: 0.35, sun_color: Rgb::hex(0xa8c0ff), sun_turn: 200.0, sun_height: 40.0, ambient_strength: 0.25, vignette: 0.3, ..usual
+            },
+            Back::Day => Environment {
+                sky_strength: 1.0, sky_top: Rgb::hex(0x4f8fd8), sky_horizon: Rgb::hex(0xbfdcf2), sky_ground: Rgb::hex(0x9a9a92), clouds: 0.4,
+                sun_strength: 4.5, sun_color: Rgb::hex(0xfff0d8), sun_turn: 220.0, sun_height: 48.0, ambient_strength: 0.6, vignette: 0.1, ..usual
+            },
+        };
+        self.revision += 1;
+        self.goal.yaw = 0.35;
+        self.goal.pitch = -0.16;
+        self.goal.at = Vec3::Y * high.max(radius * 0.35);
+        self.goal.far = radius * 1.12 / (FOV.to_radians() * 0.5).tan();
+        self.now = self.goal;
     }
 
     // The camera

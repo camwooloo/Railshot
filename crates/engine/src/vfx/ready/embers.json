@@ -1,0 +1,9 @@
+{
+  "about": "Glowing embers that rise from hot ground.",
+  "endless": true,
+  "seconds": 3,
+  "layers": [
+    {"name": "Embers", "look": "spark", "facing": "flight", "rate": 26, "life": 3, "life_mix": 0.6, "from": "disc", "wide": 5, "tall": 0.1, "speed": 1.1, "speed_mix": 0.6, "spread": 25, "weight": -0.05, "drag": 0.7, "stir": 0.6, "stir_size": 1.2, "size": 0.03, "size_mix": 0.6, "stretch": 0.04, "colors": [{"at": 0, "color": "#ffe0a0"}, {"at": 0.5, "color": "#ff8a30"}, {"at": 1, "color": "#c02a08"}], "fade": [[0, 1], [0.7, 0.8], [1, 0]], "glow": 14, "flicker": 0.5, "soft": 0, "turned": false},
+    {"name": "Heat", "look": "smoke", "rate": 4, "life": 3, "from": "disc", "wide": 4, "tall": 0, "raise": 0.3, "speed": 0.4, "size": 2.4, "grow": [[0, 0.35], [0.4, 0.8], [1, 1]], "colors": [{"at": 0, "color": "#ff5a18"}], "fade": [[0, 0], [0.4, 0.07], [1, 0]], "glow": 1.5}
+  ]
+}

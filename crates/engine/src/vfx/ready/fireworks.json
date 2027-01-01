@@ -1,0 +1,14 @@
+{
+  "about": "A rocket's burst high above in two colours, with slowly falling sparks.",
+  "height": 8,
+  "seconds": 1.6,
+  "sound": "explosion",
+  "sound_volume": 0.5,
+  "light": {"color": "#9fc8ff", "strength": 120, "range": 30, "height": 0},
+  "layers": [
+    {"name": "Flash", "look": "flare", "burst": 1, "rate": 0, "life": 0.16, "life_mix": 0, "size": 6, "size_mix": 0, "speed": 0, "colors": [{"at": 0, "color": "#ffffff"}], "fade": [[0, 1], [1, 0]], "glow": 18},
+    {"name": "Rays", "form": "trails", "burst": 90, "rate": 0, "life": 1.7, "life_mix": 0.25, "from": "point", "speed": 13, "speed_mix": 0.12, "spread": 180, "drag": 1.9, "weight": 0.14, "trail": 0.28, "size": 0.09, "colors": [{"at": 0, "color": "#ffffff"}, {"at": 0.15, "color": "#7fd0ff"}, {"at": 0.7, "color": "#3a6bff"}, {"at": 1, "color": "#3a2bd0"}], "fade": [[0, 1], [0.6, 0.8], [1, 0]], "glow": 9, "soft": 0},
+    {"name": "Heart", "form": "trails", "burst": 50, "rate": 0, "life": 1.4, "life_mix": 0.25, "speed": 6.5, "speed_mix": 0.15, "spread": 180, "drag": 1.9, "weight": 0.14, "trail": 0.25, "size": 0.08, "colors": [{"at": 0, "color": "#ffffff"}, {"at": 0.15, "color": "#ffd070"}, {"at": 1, "color": "#ff6a30"}], "fade": [[0, 1], [0.6, 0.8], [1, 0]], "glow": 9, "soft": 0},
+    {"name": "Glitter", "look": "flare", "burst": 110, "rate": 0, "start": 0.75, "life": 1.7, "life_mix": 0.6, "from": "ball", "wide": 12, "speed": 0.3, "weight": 0.05, "drag": 1, "size": 0.3, "size_mix": 0.6, "colors": [{"at": 0, "color": "#fff4d0"}], "fade": [[0, 0], [0.2, 1], [1, 0]], "flicker": 1, "glow": 8, "soft": 0}
+  ]
+}

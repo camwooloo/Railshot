@@ -235,10 +235,28 @@ pub struct Object {
     pub data: BTreeMap<String, serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub light: Option<Light>,
+    /// Name of a visual effect that plays here: fire, smoke, magic. One of the `effects` folder or one that comes with the engine.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effect: Option<String>,
+    /// How large it is. 1 is the size it was made in.
+    #[serde(skip_serializing_if = "is_one")]
+    pub effect_size: f32,
+    /// Metres from the middle of the object up to the effect.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub effect_up: f32,
+    /// Changes its hue.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effect_color: Option<Rgb>,
 }
 
 fn is_true(v: &bool) -> bool {
     *v
+}
+fn is_one(v: &f32) -> bool {
+    *v == 1.0
+}
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
 }
 
 impl Default for Object {
@@ -264,6 +282,10 @@ impl Default for Object {
             script: None,
             data: BTreeMap::new(),
             light: None,
+            effect: None,
+            effect_size: 1.0,
+            effect_up: 0.0,
+            effect_color: None,
         }
     }
 }
@@ -517,8 +539,11 @@ pub fn check_object(o: &Object) -> Result<(), String> {
     if !o.size.iter().all(|v| ok(v) && *v >= 0.005) {
         return Err(format!("'{}': every size must be at least 0.005 m", o.name));
     }
-    for name in [&o.script, &o.surface].into_iter().flatten() {
+    for name in [&o.script, &o.surface, &o.effect].into_iter().flatten() {
         plain_name(name)?;
+    }
+    if !(0.02..=50.0).contains(&o.effect_size) || !ok(&o.effect_up) {
+        return Err(format!("'{}': effect_size must be from 0.02 to 50", o.name));
     }
     if let Some(l) = &o.light {
         if !(0.0..=LIMIT).contains(&l.intensity)

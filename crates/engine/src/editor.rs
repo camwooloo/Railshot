@@ -5,7 +5,7 @@ mod characters;
 mod looks;
 mod pictures;
 mod scene;
-mod stage;
+pub mod stage;
 mod view;
 pub mod widgets;
 

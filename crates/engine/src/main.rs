@@ -38,6 +38,7 @@ mod studio;
 mod surface;
 mod surround;
 mod tray;
+mod vfx;
 mod world;
 
 use std::path::PathBuf;

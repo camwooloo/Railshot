@@ -1,0 +1,15 @@
+{
+  "about": "A bolt from the sky with a flash, sparks and scorched smoke.",
+  "seconds": 0.6,
+  "sound": "thunder",
+  "shake": 0.45,
+  "light": {"color": "#b8d4ff", "strength": 300, "range": 24, "height": 1.2, "fade": [[0, 1], [0.2, 0.3], [0.3, 0.8], [0.6, 0.1], [1, 0]]},
+  "layers": [
+    {"name": "Bolt", "form": "bolts", "burst": 2, "rate": 0, "life": 0.3, "life_mix": 0.3, "size": 0.3, "raise": 0, "aim": [0.06, 1, 0.03], "spread": 2, "reach": 16, "stir": 1.3, "stir_speed": 0.9, "grow": [[0, 1], [1, 0.3]], "colors": [{"at": 0, "color": "#f0f8ff"}, {"at": 1, "color": "#8ab8ff"}], "fade": [[0, 1], [0.3, 0.5], [0.4, 1], [1, 0]], "glow": 30, "soft": 0},
+    {"name": "Branches", "form": "bolts", "burst": 6, "rate": 0, "life": 0.2, "life_mix": 0.5, "size": 0.09, "from": "box", "wide": 0.6, "tall": 0, "raise": 3.5, "aim": [0, 0.25, 0], "spread": 100, "reach": 4, "stir": 0.8, "stir_speed": 1.2, "colors": [{"at": 0, "color": "#c8dcff"}, {"at": 1, "color": "#6a90ff"}], "fade": [[0, 1], [1, 0]], "glow": 20, "soft": 0},
+    {"name": "Flash", "look": "soft", "burst": 1, "rate": 0, "life": 0.22, "life_mix": 0, "size": 6, "size_mix": 0, "speed": 0, "raise": 0.3, "colors": [{"at": 0, "color": "#cfe2ff"}], "fade": [[0, 1], [1, 0]], "glow": 16, "soft": 1},
+    {"name": "Crawlers", "form": "bolts", "rate": 26, "lasts": 0.5, "life": 0.12, "size": 0.045, "raise": 0.08, "aim": [1, 0.05, 0], "spread": 180, "reach": 1.8, "stir": 0.4, "stir_speed": 1.4, "colors": [{"at": 0, "color": "#a8c8ff"}], "fade": [[0, 1], [1, 0]], "glow": 14, "soft": 0},
+    {"name": "Sparks", "form": "trails", "burst": 30, "rate": 0, "life": 0.7, "life_mix": 0.5, "speed": 8, "speed_mix": 0.7, "spread": 75, "drag": 2, "weight": 0.9, "floor": "bounce", "trail": 0.04, "size": 0.03, "colors": [{"at": 0, "color": "#ffffff"}, {"at": 0.5, "color": "#90c0ff"}, {"at": 1, "color": "#4060ff"}], "fade": [[0, 1], [1, 0]], "glow": 14, "soft": 0},
+    {"name": "Smoke", "look": "smoke", "burst": 7, "rate": 0, "start": 0.08, "life": 1.8, "speed": 1.2, "spread": 60, "drag": 2, "weight": -0.05, "size": 1.4, "grow": [[0, 0.35], [0.4, 0.8], [1, 1]], "spin": 30, "colors": [{"at": 0, "color": "#4a4a50"}, {"at": 1, "color": "#8a8a90"}], "fade": [[0, 0], [0.2, 0.55], [0.6, 0.35], [1, 0]], "shine": 0, "lit": 1, "dissolve": 0.5}
+  ]
+}

@@ -536,6 +536,9 @@ impl Engine {
         let before = self.play.take().map(|p| std::mem::take(&mut p.game_mut().world.discord)).unwrap_or_default();
         self.play = Some(Play::after(before, &self.doc.scene, self.doc.library.clone(), &self.doc.scripts()));
         self.start_sound();
+        if let Some(r) = self.renderer.as_mut().filter(|_| self.doc.plays_effects()) {
+            r.warm_effects();
+        }
         self.seen.1 = 0;
         self.editor.flying = false;
         self.after_switch();
@@ -561,7 +564,7 @@ impl Engine {
     fn start_sound(&mut self) {
         let (Some(a), Some(p)) = (&mut self.audio, &self.play) else { return };
         let w = &mut p.game_mut().world;
-        a.begin(&self.doc.sounds(), &crate::studio::needed(&w.scene, &self.doc.scripts(), &w.own_sounds));
+        a.begin(&self.doc.sounds(), &crate::studio::needed(&w.scene, &self.doc.scripts(), &w.own_sounds, &w.show.store));
         let music = crate::world::music(&w.scene);
         // What a script has already chosen as it started comes after this.
         w.sounds.insert(0, music);
@@ -877,6 +880,7 @@ impl Engine {
         self.tell_discord();
         self.editor.step(dt, &self.doc);
         self.sync();
+        self.sync_effects(now);
         if self.hidden && self.bench.is_none() && !picture {
             return Ok(());
         }
@@ -1019,6 +1023,17 @@ impl Engine {
             Some(p) => p.view(),
             None => self.editor.view(),
         }
+    }
+
+    /// Show the visual effects as they are at this moment.
+    fn sync_effects(&mut self, now: Instant) {
+        let Some(r) = &mut self.renderer else { return };
+        if let Some(p) = &self.play {
+            return r.set_effects(&p.effects());
+        }
+        let time = (now - self.started).as_secs_f64();
+        let stage = self.editor.stage().filter(|_| self.bench.is_none());
+        r.set_effects(&stage.map_or_else(|| self.doc.scene_effects(time), |s| s.effects.clone()));
     }
 
     /// Bring the graphics card up to date with the scene.
@@ -1712,6 +1727,30 @@ impl Engine {
                 }
                 Ok(json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(png) }))
             }
+            "preview_effect" => {
+                if self.play.is_some() || self.bench.is_some() {
+                    return Err("stop playing first".into());
+                }
+                let turn = self.need_turn()?;
+                let began = Instant::now();
+                self.need_card()?;
+                // The renderer has to know about models before it can show anything.
+                self.sync();
+                let r = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
+                let window = !r.offscreen();
+                r.set_offscreen(true);
+                let made = crate::vfx::tools::preview(&mut self.doc, r, args);
+                if window {
+                    r.set_offscreen(false);
+                }
+                // The open scene comes back with the next frame.
+                (self.seen.1, self.lit) = (0, 0);
+                self.end_turn(turn, began);
+                let (image, mut about) = made?;
+                merge(&mut about, json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(image.png()?) }));
+                Ok(about)
+            }
+            command if crate::vfx::tools::knows(command) => crate::vfx::tools::answer(&mut self.doc, command, args),
             "scripts" => {
                 let used = |name: &str| {
                     let s = &self.doc.scene;

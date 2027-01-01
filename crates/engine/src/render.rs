@@ -11,6 +11,7 @@
 
 use crate::assets::{Model, Style};
 use crate::mesh::{DRAWN, Mesh, Vertex};
+use crate::vfx::{self, draw::Vfx};
 use crate::drawn::Drawn;
 use crate::figures::Figures;
 use crate::hidden::Hidden;
@@ -873,6 +874,10 @@ pub struct Renderer {
     bounced_from: Vec<LightItem>,
     /// Bounced light was worked out while a lamp was lit that shouldn't count for it.
     stray_light: bool,
+    /// Made when the first effect is needed.
+    vfx: Option<Vfx>,
+    /// Lamps of effects, which come after those of the scene in `all_lights`.
+    effect_lights: usize,
     all_lights: Vec<LightItem>,
     /// Where the camera was when the lamps were picked.
     lights_from: Vec3,
@@ -1147,7 +1152,9 @@ pub fn buffer_entry(binding: u32, vis: wgpu::ShaderStages, ty: wgpu::BufferBindi
 
 /// Has nothing changed about the lamps that cast shadows?
 fn only_plain_lamps_changed(old: &[LightItem], new: &[LightItem]) -> bool {
-    old.len() == new.len() && old.iter().zip(new).all(|(a, b)| a == b || !a.shadows && !b.shadows)
+    let both = old.len().min(new.len());
+    // The flashes of effects come and go at the end of the list.
+    old.iter().zip(new).all(|(a, b)| a == b || !a.shadows && !b.shadows) && old[both..].iter().chain(&new[both..]).all(|l| !l.shadows)
 }
 
 /// Is a lamp lit whose light shouldn't bounce?
@@ -1691,7 +1698,7 @@ impl Renderer {
             scene_shader, scene_layout, scenes: vec![], capture, particle_pipelines, shadow_pipelines, pre_pipelines, effects,
             bright_pipeline, down_pipeline, up_pipeline, focus_pipeline, paint_pipeline, final_pipeline,
             look: Environment::default(), needs, bounds: (Vec3::NEG_ONE, Vec3::ONE), room: (Vec3::NEG_ONE, Vec3::ONE), spawn: Vec3::ZERO,
-            lights: vec![], bounced_from: vec![], stray_light: false, all_lights: vec![], lights_from: Vec3::ZERO, shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
+            lights: vec![], bounced_from: vec![], stray_light: false, vfx: None, effect_lights: 0, all_lights: vec![], lights_from: Vec3::ZERO, shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
             gpu_times: GpuTimes::default(), frame: 0, ui: None, triangles: 0, draw_calls: 0, shadow_redraws: 0, pictures_wanted: false,
         }
     }
@@ -2547,11 +2554,37 @@ impl Renderer {
     }
 
     pub fn set_lights(&mut self, lights: &[LightItem]) {
-        if self.all_lights == lights {
+        let own = self.all_lights.len() - self.effect_lights;
+        if self.all_lights[..own] == *lights {
             return;
         }
-        self.all_lights = lights.to_vec();
+        self.all_lights.splice(..own, lights.iter().cloned());
         self.pick_lights(self.last_eye);
+    }
+
+    /// Get ready for effects, so that the first one doesn't stop the game for a moment.
+    pub fn warm_effects(&mut self) {
+        if self.vfx.is_none() {
+            self.vfx = Some(Vfx::new(&self.device, &self.queue, [&self.frame_layout, &self.material_layout, &self.screen_layout], self.options.msaa));
+        }
+    }
+
+    /// The effects that play right now. Their lamps are added to those of the scene.
+    pub fn set_effects(&mut self, items: &[vfx::draw::Item]) {
+        if items.is_empty() && self.vfx.is_none() {
+            return;
+        }
+        self.warm_effects();
+        if let Some(v) = &mut self.vfx {
+            v.set(items);
+        }
+        let own = self.all_lights.len() - self.effect_lights;
+        let lamps: Vec<LightItem> = vfx::show::lamps(items).collect();
+        if self.all_lights[own..] != lamps {
+            self.effect_lights = lamps.len();
+            self.all_lights.splice(own.., lamps);
+            self.pick_lights(self.last_eye);
+        }
     }
 
     /// The card gets a limited number of lamps: the ones that matter most from here.
@@ -2594,8 +2627,9 @@ impl Renderer {
             self.data.lights[i].pos_range = l.pos.extend(l.range).to_array();
             self.data.lights[i].color_kind = l.color.extend((l.kind == LightKind::Spot) as u32 as f32).to_array();
             self.data.lights[i].dir_cos = l.dir.extend((l.angle.to_radians() * 0.5).cos()).to_array();
-            self.data.lights[i].extra[0] = (l.angle.to_radians() * 0.5 * 0.55).cos();
+            self.data.lights[i].extra = [(l.angle.to_radians() * 0.5 * 0.55).cos(), 0.0, 0.0, 0.0];
         }
+        self.data.misc[1] = self.lights.len() as f32;
         self.sort_lamps();
     }
 
@@ -2956,6 +2990,10 @@ impl Renderer {
             let volume = Volume::new(&steady.to_cols_array_2d(), view.eye, (0.0, 0.0), (0.0, 0.0));
             d.prepare(&self.device, &self.queue, view.eye, view.rot, time, |ball| volume.sees(ball), &maps.iter().map(|(i, v)| (*i, move |ball| v.sees(ball))).collect::<Vec<_>>());
         }
+        if let Some(v) = &mut self.vfx {
+            let volume = Volume::new(&steady.to_cols_array_2d(), view.eye, (0.0, 0.0), (0.0, 0.0));
+            v.prepare(&self.device, &self.queue, view.eye, (view.fov * 0.5).tan() / height as f32, |ball| volume.sees(ball));
+        }
         if let (Some(m), Some(seen)) = (&self.meadow, &below) {
             m.draw_map(&mut encoder, &self.frame_group, (GROUND_EYE as u64 * EYE_STRIDE) as u32, |pass, cover| Draws { seen, ..self.draws() }.draw_ground(pass, cover));
         }
@@ -3309,6 +3347,9 @@ impl Renderer {
         pass.draw(0..3, 0..1);
         if let Some(d) = &self.drawn {
             d.draw(&mut pass, &self.material_group, self.needs.upscale != Upscale::Off);
+        }
+        if let Some(v) = &self.vfx {
+            v.draw(&mut pass, [&self.material_group, &t.screen_group], self.needs.upscale != Upscale::Off);
         }
         let weather = if self.look.rain + self.look.snow + self.look.petals + self.look.embers > 0.0 { RAIN } else { 0 };
         if self.look.dust > 0.0 || self.data.misc[2] > 0.0 || weather > 0 {
@@ -3751,6 +3792,7 @@ mod tests {
             ("drawn", common, include_str!("shaders/drawn.wgsl")),
             ("meadow", "", super::MEADOW),
             ("effects", common, include_str!("shaders/effects.wgsl")),
+            ("visual effects", "", crate::vfx::draw::SHADER),
             ("post", "", include_str!("shaders/post.wgsl")),
             ("upscale", "", include_str!("shaders/upscale.wgsl")),
             ("bake", "", include_str!("shaders/bake.wgsl")),

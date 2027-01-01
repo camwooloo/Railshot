@@ -27,6 +27,8 @@ pub struct Doc {
     pub discord: crate::discord::Settings,
     /// The piece of music or the sound effect that is open in the studio.
     pub desk: crate::studio::desk::Desk,
+    /// The project's visual effects.
+    pub effects: crate::vfx::Store,
     /// Goes up with every change, so that others know when to update.
     pub revision: u64,
     /// Goes up when models or style colours change.
@@ -34,6 +36,8 @@ pub struct Doc {
     saved: Scene,
     /// The revision that `unsaved` last looked at, and what it found.
     differs: std::cell::Cell<(u64, bool)>,
+    /// The same for whether anything in the scene has an effect.
+    has_effects: std::cell::Cell<(u64, bool)>,
     /// What the file of the open scene held when it was last read or written here. None for a scene that has no file yet.
     on_disk: Option<Vec<u8>>,
     undo: Vec<Scene>,
@@ -54,11 +58,13 @@ impl Doc {
         let mut doc = Self {
             discord,
             desk: crate::studio::desk::Desk::new(root.join("sounds")),
+            effects: crate::vfx::Store::open(crate::vfx::folder(root)),
             root: root.into(),
             file: String::new(),
             scene: Scene::default(),
             saved: Scene::default(),
             differs: std::cell::Cell::new((u64::MAX, false)),
+            has_effects: std::cell::Cell::new((u64::MAX, false)),
             on_disk: None,
             library: Rc::default(),
             style,
@@ -204,6 +210,23 @@ impl Doc {
     /// Materials made from pictures.
     pub fn material_files(&self) -> Vec<String> {
         self.folders("materials", "material.json")
+    }
+    /// Something outside the scene has changed, so that whoever shows it has to look again.
+    pub fn touch(&mut self) {
+        self.revision += 1;
+    }
+    /// The effects of the open scene as they look at this time, while nobody plays.
+    pub fn scene_effects(&self, time: f64) -> Vec<crate::vfx::draw::Item> {
+        let (revision, any) = self.has_effects.get();
+        let any = if revision == self.revision { any } else { self.scene.objects.iter().any(|o| o.effect.is_some()) };
+        self.has_effects.set((self.revision, any));
+        if any { crate::vfx::show::of_scene(&self.scene, &self.effects, time) } else { vec![] }
+    }
+    /// Whether a game of this scene will show effects.
+    pub fn plays_effects(&self) -> bool {
+        let s = &self.scene;
+        let scripts = s.scripts.iter().chain(s.objects.iter().filter_map(|o| o.script.as_ref())).collect::<std::collections::BTreeSet<_>>();
+        s.objects.iter().any(|o| o.effect.is_some()) || scripts.into_iter().any(|n| crate::script::source(&self.scripts(), n).is_ok_and(|t| t.contains("effect")))
     }
     /// The folder with the project's scripts.
     pub fn scripts(&self) -> PathBuf {

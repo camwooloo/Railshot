@@ -47,6 +47,12 @@ pub struct World {
     pub discord: crate::discord::Presence,
     /// Bright bits that fly for a moment.
     pub sparks: Vec<Spark>,
+    /// Visual effects from the project's files.
+    pub show: crate::vfx::show::Show,
+    /// The feet of the player, for effects that go along with them.
+    pub player_at: (Vec3, Quat),
+    /// Where effects shook the ground in this step, and how much.
+    pub shakes: Vec<(Vec3, f32)>,
     luck: u32,
 }
 
@@ -256,6 +262,9 @@ impl World {
             next_scene: None,
             discord: Default::default(),
             sparks: vec![],
+            show: Default::default(),
+            shakes: vec![],
+            player_at: (Vec3::ZERO, Quat::IDENTITY),
             luck: 7,
         };
         for i in 0..w.scene.objects.len() {
@@ -313,7 +322,73 @@ impl World {
         let thing = self.make(i);
         self.things.push(thing);
         self.changed = true;
+        if self.scene.objects[i].effect.is_some() {
+            self.show_effect(id, false)?;
+        }
         Ok(id)
+    }
+
+    /// Where an object is, for what goes along with it.
+    fn place_of(things: &[Thing], index: &HashMap<u32, usize>, id: u32) -> Option<(Vec3, Quat)> {
+        things.get(*index.get(&id)?).map(|t| t.new)
+    }
+    fn place_for(&self, id: u32) -> Option<(Vec3, Quat)> {
+        if id == crate::vfx::show::PLAYER { Some(self.player_at) } else { Self::place_of(&self.things, &self.index, id) }
+    }
+
+    /// Play what the object's `effect` says.
+    pub fn show_effect(&mut self, id: u32, already: bool) -> Result<(), String> {
+        let Some(i) = self.at(id) else { return Ok(()) };
+        let at = self.things[i].new;
+        let e = self.show.of_object(&self.scene.objects[i], |_| Some(at), already)?;
+        if let Some(e) = e.filter(|_| !already) {
+            self.hear_effect(&e, self.things[i].new.0, 1.0);
+        }
+        Ok(())
+    }
+
+    /// The effects of all objects, as the game begins. Gives back what is wrong.
+    pub fn show_effects(&mut self) -> Vec<String> {
+        let ids: Vec<u32> = self.scene.objects.iter().filter(|o| o.effect.is_some()).map(|o| o.id).collect();
+        ids.into_iter().filter_map(|id| self.show_effect(id, true).err()).collect()
+    }
+
+    /// Start an effect for a script.
+    pub fn effect(&mut self, name: &str, start: crate::vfx::show::Start) -> Result<u32, String> {
+        let quiet = start.quiet;
+        let size = start.size;
+        let mut show = std::mem::take(&mut self.show);
+        let started = show.start(name, start, |id| self.place_for(id));
+        self.show = show;
+        let (id, e) = started?;
+        if !quiet {
+            let at = self.show.playing.last().map_or(Vec3::ZERO, |p| p.position());
+            self.hear_effect(&e, at, size);
+        }
+        Ok(id)
+    }
+
+    fn hear_effect(&mut self, e: &crate::vfx::Effect, at: Vec3, size: f32) {
+        if !e.sound.is_empty() {
+            // Large ones sound deeper.
+            let pitch = size.max(0.05).powf(-0.25).clamp(0.6, 1.6);
+            self.play(Sound { pitch, ..Sound::once(e.sound.clone(), e.sound_volume, at) });
+        }
+        if e.shake > 0.0 {
+            self.shakes.push((at, e.shake * size.clamp(0.2, 3.0)));
+        }
+    }
+
+    fn step_effects(&mut self) {
+        if self.show.playing.is_empty() {
+            return;
+        }
+        let mut show = std::mem::take(&mut self.show);
+        show.step(STEP, |id| self.place_for(id), |from, skip| {
+            let hit = self.ray(from + Vec3::Y * 0.1, Vec3::NEG_Y, 200.0, |who| who == PLAYER || skip.is_some_and(|s| who == s as u128));
+            hit.map_or(from.y - 200.0, |h| h.position.y)
+        });
+        self.show = show;
     }
 
     /// The object stays until the end of the step, so that scripts can finish with it.
@@ -334,6 +409,7 @@ impl World {
         let doomed = std::mem::take(&mut self.doomed);
         for id in &doomed {
             let Some(i) = self.index.remove(id) else { continue };
+            self.show.leave(*id);
             let t = self.things.swap_remove(i);
             self.scene.objects.swap_remove(i);
             if let Some(o) = self.scene.objects.get(i) {
@@ -464,6 +540,7 @@ impl World {
             let name = format!("hit/{}", self.sounds_like(o, None));
             self.play(Sound { pitch, ..Sound::once(name, (bump / 7.0).clamp(0.08, 1.0), at) });
         }
+        self.step_effects();
     }
 
     /// Let everything with bones go on. `player` is how fast the player goes, and whether they stand on something.

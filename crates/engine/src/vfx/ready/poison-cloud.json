@@ -1,0 +1,11 @@
+{
+  "about": "A low green cloud with rising bubbles.",
+  "endless": true,
+  "seconds": 3,
+  "light": {"color": "#a0ff50", "strength": 5, "range": 5, "height": 0.5},
+  "layers": [
+    {"name": "Cloud", "look": "smoke", "rate": 9, "life": 3.4, "from": "disc", "wide": 2.2, "tall": 0.3, "raise": 0.4, "speed": 0.25, "spread": 60, "stir": 0.4, "size": 2.1, "grow": [[0, 0.35], [0.4, 0.8], [1, 1]], "spin": 18, "colors": [{"at": 0, "color": "#7fae2a"}, {"at": 1, "color": "#3e6a1c"}], "fade": [[0, 0], [0.3, 0.42], [1, 0]], "shine": 0.1, "lit": 0.8, "dissolve": 0.4, "soft": 0.6},
+    {"name": "Glow", "rate": 3, "life": 1.5, "from": "disc", "wide": 1.4, "tall": 0.1, "raise": 0.3, "speed": 0.1, "size": 1.8, "colors": [{"at": 0, "color": "#a0ff30"}], "fade": [[0, 0], [0.5, 0.12], [1, 0]], "glow": 1.5},
+    {"name": "Bubbles", "look": "bubble", "rate": 9, "life": 1.7, "from": "disc", "wide": 2, "tall": 0.1, "speed": 0.7, "spread": 10, "stir": 0.12, "size": 0.13, "size_mix": 0.7, "grow": [[0, 0.3], [0.7, 1], [0.95, 1.0], [1, 0]], "turned": false, "colors": [{"at": 0, "color": "#d0ff70"}], "fade": [[0, 0], [0.2, 0.9], [1, 0.9]], "glow": 1.5, "shine": 0.7, "soft": 0}
+  ]
+}

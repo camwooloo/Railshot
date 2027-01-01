@@ -45,9 +45,15 @@ impl Play {
         // The sounds folder is next to the scripts.
         let sounds = folder.with_file_name("sounds");
         world.own_sounds = crate::audio::files(&sounds).into_iter().map(|f| f.0).chain(crate::studio::names(&sounds)).collect();
+        world.show.store = crate::vfx::Store::open(crate::vfx::folder(folder.parent().unwrap_or(folder)));
         let player = Player::new(&mut world, scene);
         world.physics.step();
+        world.player_at = (player.feet(), Quat::from_rotation_y(player.yaw));
+        let wrong = world.show_effects();
         let game = Rc::new(RefCell::new(Game { world, player, camera: None, log: Log::default() }));
+        for w in wrong {
+            game.borrow_mut().log.add(0.0, format!("error: {w}"));
+        }
         let scripts = Scripts::new(&game, folder);
         Self { game, scripts, spare: 0.0, was_moving: false }
     }
@@ -116,7 +122,13 @@ impl Play {
         let g = &mut *self.game.borrow_mut();
         g.world.input.pressed.clear();
         g.player.step(&mut g.world, input);
+        g.world.player_at = (g.player.feet(), Quat::from_rotation_y(g.player.yaw));
         g.world.physics_step();
+        for (at, much) in std::mem::take(&mut g.world.shakes) {
+            // Nothing is felt further away than about 30 metres.
+            let near = 1.0 - at.distance(g.player.feet()) / (12.0 + 30.0 * much);
+            g.player.shake((much * near).clamp(0.0, 3.0));
+        }
         let stand = stand(g, 1.0);
         g.world.animate((g.player.velocity, g.player.grounded()), stand);
     }
@@ -143,6 +155,11 @@ impl Play {
             return View { eye, rot: rot * g.player.shaking(t), fov: g.player.settings.fov.to_radians() };
         }
         g.player.view(&g.world, t)
+    }
+
+    /// The visual effects to draw.
+    pub fn effects(&self) -> Vec<crate::vfx::draw::Item> {
+        self.game.borrow().world.show.items(self.blend(), STEP)
     }
 
     /// Everything to draw: the game's own objects, where they are right now, and the player's figure.

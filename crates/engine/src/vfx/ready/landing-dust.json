@@ -1,0 +1,10 @@
+{
+  "about": "A ring of dust under someone who lands or dashes.",
+  "seconds": 0.4,
+  "sound": "land/soft",
+  "sound_volume": 0.5,
+  "layers": [
+    {"name": "Dust", "look": "smoke", "burst": 16, "rate": 0, "life": 0.85, "from": "ring", "wide": 0.5, "tall": 0, "raise": 0.12, "speed": 0.35, "spread": 20, "outward": 2.5, "drag": 3.4, "size": 0.75, "grow": [[0, 0.35], [0.4, 0.8], [1, 1]], "spin": 40, "colors": [{"at": 0, "color": "#cbb997"}], "fade": [[0, 0], [0.1, 0.5], [1, 0]], "shine": 0, "lit": 1, "dissolve": 0.5},
+    {"name": "Grit", "look": "shard", "facing": "free", "burst": 10, "rate": 0, "life": 0.6, "from": "ring", "wide": 0.5, "tall": 0, "speed": 1.9, "spread": 30, "outward": 1, "weight": 1, "floor": "bounce", "spin": 500, "size": 0.035, "colors": [{"at": 0, "color": "#8a7a60"}], "fade": [[0, 1], [0.8, 1], [1, 0]], "shine": 0, "lit": 1, "soft": 0}
+  ]
+}

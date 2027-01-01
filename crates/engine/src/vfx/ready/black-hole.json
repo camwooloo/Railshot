@@ -1,0 +1,13 @@
+{
+  "about": "Everything near it is drawn into a dark ball with a glowing rim.",
+  "height": 2,
+  "endless": true,
+  "seconds": 2,
+  "light": {"color": "#ffa060", "strength": 14, "range": 8, "height": 0},
+  "layers": [
+    {"name": "Disc", "look": "smoke", "facing": "camera", "rate": 40, "life": 1.7, "from": "ring", "wide": 3.6, "tall": 0.06, "speed": 0, "swirl": 230, "pull": 1.25, "size": 0.8, "grow": [[0, 1], [1, 0.3]], "spin": 90, "follow": true, "colors": [{"at": 0, "color": "#3a1030"}, {"at": 0.4, "color": "#c03a20"}, {"at": 0.8, "color": "#ffb050"}, {"at": 1, "color": "#fff0d0"}], "fade": [[0, 0], [0.3, 0.35], [0.9, 0.6], [1, 0]], "glow": 6, "soft": 0.05},
+    {"name": "Dark", "look": "soft", "rate": 6, "life": 0.6, "life_mix": 0, "size": 1.5, "size_mix": 0, "speed": 0, "follow": true, "colors": [{"at": 0, "color": "#000000"}], "fade": [[0, 0], [0.5, 1], [1, 0]], "glow": 0, "shine": 0, "color_mix": 0, "soft": 0},
+    {"name": "Rim", "look": "ring", "rate": 5, "life": 0.6, "life_mix": 0, "size": 1.25, "size_mix": 0.03, "speed": 0, "follow": true, "colors": [{"at": 0, "color": "#ffd090"}], "fade": [[0, 0], [0.5, 0.6], [1, 0]], "glow": 10, "soft": 0},
+    {"name": "Streaks", "form": "trails", "rate": 40, "life": 1.3, "from": "shell", "wide": 4.4, "speed": 0, "swirl": 170, "pull": 1.7, "trail": 0.22, "size": 0.03, "follow": true, "colors": [{"at": 0, "color": "#8a5cff"}, {"at": 1, "color": "#ffe0c0"}], "fade": [[0, 0], [0.4, 0.9], [1, 0]], "glow": 8, "soft": 0}
+  ]
+}

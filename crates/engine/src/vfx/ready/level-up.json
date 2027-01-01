@@ -1,0 +1,12 @@
+{
+  "about": "A pillar of golden light with stars, for a moment to celebrate.",
+  "seconds": 1.5,
+  "sound": "level-up",
+  "light": {"color": "#ffd070", "strength": 45, "range": 9, "height": 1.2, "fade": [[0, 0], [0.1, 1], [0.6, 0.5], [1, 0]]},
+  "layers": [
+    {"name": "Pillar", "look": "soft", "facing": "upright", "rate": 12, "lasts": 0.7, "life": 0.9, "life_mix": 0, "size": 1.5, "size_mix": 0.3, "long": 3.2, "speed": 0, "turned": false, "follow": true, "grow": [[0, 1], [1, 0.35]], "colors": [{"at": 0, "color": "#fff0b0"}, {"at": 1, "color": "#ffb030"}], "fade": [[0, 0], [0.25, 0.3], [1, 0]], "glow": 4.5, "soft": 0.3},
+    {"name": "Wave", "look": "ring", "facing": "flat", "burst": 1, "rate": 3, "lasts": 0.7, "life": 0.8, "life_mix": 0, "size": 4.6, "size_mix": 0, "speed": 0, "raise": 0.05, "grow": [[0, 0], [0.25, 0.62], [0.6, 0.9], [1, 1]], "colors": [{"at": 0, "color": "#fff4c8"}, {"at": 1, "color": "#ffa020"}], "fade": [[0, 1], [1, 0]], "glow": 5, "soft": 0},
+    {"name": "Ribbons", "form": "trails", "burst": 8, "rate": 0, "life": 1.5, "life_mix": 0.15, "from": "ring", "wide": 1.5, "tall": 0, "speed": 2.3, "speed_mix": 0.25, "spread": 0, "drag": 0.3, "swirl": 330, "trail": 0.45, "size": 0.07, "follow": true, "colors": [{"at": 0, "color": "#ffffff"}, {"at": 0.4, "color": "#ffe080"}, {"at": 1, "color": "#ff9a20"}], "fade": [[0, 1], [0.7, 0.8], [1, 0]], "glow": 9, "soft": 0},
+    {"name": "Stars", "look": "star", "rate": 34, "lasts": 0.9, "life": 1.3, "from": "disc", "wide": 1.3, "tall": 0.3, "speed": 2.1, "spread": 14, "drag": 0.8, "spin": 180, "size": 0.15, "size_mix": 0.6, "follow": true, "grow": [[0, 0.3], [0.2, 1], [1, 0]], "colors": [{"at": 0, "color": "#fff0a0"}, {"at": 1, "color": "#ffb030"}], "fade": [[0, 1], [0.8, 1], [1, 0]], "glow": 4, "shine": 0.7, "soft": 0}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "about": "Large soft snowflakes around one place.",
+  "endless": true,
+  "seconds": 3,
+  "layers": [
+    {"name": "Flakes", "look": "flake", "facing": "camera", "rate": 40, "life": 6, "from": "box", "wide": 8, "tall": 0.5, "raise": 4, "speed": 0.1, "spread": 180, "weight": 0.09, "drag": 1.4, "drift": [0.25, 0, 0.1], "stir": 0.4, "stir_size": 1.4, "spin": 40, "size": 0.07, "size_mix": 0.6, "floor": "vanish", "colors": [{"at": 0, "color": "#ffffff"}], "fade": [[0, 0], [0.08, 0.95], [0.95, 0.95], [1, 0]], "shine": 0, "lit": 0.8, "glow": 1.2, "soft": 0}
+  ]
+}
