@@ -29,6 +29,8 @@ pub struct Doc {
     pub discord: crate::discord::Settings,
     /// The piece of music or the sound effect that is open in the studio.
     pub desk: crate::studio::desk::Desk,
+    /// The menu or display that is open in the designer.
+    pub menu_desk: crate::menu::desk::Desk,
     /// Goes up with every change, so that others know when to update.
     pub revision: u64,
     /// Goes up when models or style colours change.
@@ -56,6 +58,7 @@ impl Doc {
         let mut doc = Self {
             discord,
             desk: crate::studio::desk::Desk::new(root.join("sounds")),
+            menu_desk: crate::menu::desk::Desk::new(root.join("menus")),
             root: root.into(),
             file: String::new(),
             scene: Scene::default(),
@@ -215,6 +218,9 @@ impl Doc {
     pub fn sounds(&self) -> PathBuf {
         self.root.join("sounds")
     }
+    pub fn menus(&self) -> PathBuf {
+        self.root.join("menus")
+    }
     pub fn script_files(&self) -> Vec<String> {
         let mut all = self.names("scripts", &["luau"]);
         all.extend(crate::ready::ALL.iter().map(|r| r.name.to_string()));
@@ -269,7 +275,7 @@ impl Doc {
         Ok(op)
     }
 
-    fn names(&self, folder: &str, endings: &[&str]) -> Vec<String> {
+    pub fn names(&self, folder: &str, endings: &[&str]) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(self.root.join(folder))
             .into_iter()
             .flatten()
@@ -628,6 +634,13 @@ impl Doc {
             self.revision += 1;
         }
         self.commit();
+    }
+    pub fn edit_menus(&mut self, menus: crate::scene::MenuSettings) {
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        self.scene.menus = menus;
+        self.revision += 1;
     }
     pub fn edit_rules(&mut self, player: PlayerSettings, scripts: Vec<String>) {
         if self.before.is_none() {
@@ -1137,6 +1150,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
                 (scene.land, scene.load_distance) = (None, 0.0);
                 scene.cutscenes.clear();
                 scene.scripts.clear();
+                scene.menus = Default::default();
                 scene.feet = op["feet"].as_bool().unwrap_or(true);
                 scene.player = Default::default();
                 scene.sound = Default::default();
@@ -1153,6 +1167,11 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             }
             if let Some(d) = op["load_distance"].as_f64() {
                 scene.load_distance = d as f32;
+            }
+            if !op["menus"].is_null() {
+                let Value::Object(mut fields) = json!(scene.menus) else { return Err("internal error".into()) };
+                merge(&mut fields, op["menus"].as_object().ok_or("'menus' must be a set of fields")?);
+                scene.menus = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("menus field: {e}"))?;
             }
             if !op["scripts"].is_null() {
                 scene.scripts = serde_json::from_value(op["scripts"].clone()).map_err(|e| format!("scripts: {e}"))?;

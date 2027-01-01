@@ -1,0 +1,27 @@
+{
+  "about": "A bag of slots on the left, and what was chosen on the right. Scripts set items to a list, and hear \"use_item\"",
+  "menu": true,
+  "pauses": true,
+  "behind": "back/55",
+  "enter": "grow",
+  "seconds": 0.22,
+  "examples": {"items": [{"name": "Healing potion", "icon": "potion", "count": 3, "about": "Gives back 40 health at once."}, {"name": "Old key", "icon": "key", "count": 1, "about": "Cold iron. Something in the north tower is waiting for it."}, {"name": "Red apple", "icon": "apple", "count": 12, "about": "Crisp and sweet. Gives back a little strength."}, {"name": "River gem", "icon": "gem", "count": 5, "about": "Smooth from a hundred years of water."}, {"name": "Map of the valley", "icon": "map", "count": 1, "about": "Half of it is missing."}], "coins": 248, "picked": ""},
+  "elements": [
+    {"id": "panel", "kind": "box", "at": "center", "w": 1360, "h": 820, "style": "main"},
+    {"id": "head", "kind": "text", "in": "panel", "x": 56, "y": 38, "text": "Inventory", "size": 50, "font": "title"},
+    {"id": "purse", "kind": "box", "in": "panel", "at": "top_right", "x": 56, "y": 44, "h": 52, "flow": "row", "gap": 10, "pad": 6},
+    {"id": "coin", "kind": "picture", "in": "purse", "at": "left", "w": 30, "picture": "icon:coin", "color": "accent"},
+    {"id": "coins", "kind": "text", "in": "purse", "at": "left", "text": "{coins:0}", "size": 30},
+    {"id": "bag", "kind": "box", "in": "panel", "x": 44, "y": 130, "w": 810, "h": 640, "flow": "grid", "columns": 6, "gap": 14, "pad": 12, "scroll": true, "each": "items", "least": 30},
+    {"id": "slot", "kind": "button", "in": "bag", "w": 116, "h": 116, "needs": "item", "do": ["set picked {item}"], "sound": "hover"},
+    {"id": "slot-icon", "kind": "picture", "in": "slot", "at": "center", "w": 62, "picture": "icon:{icon}", "if": "item"},
+    {"id": "slot-count", "kind": "text", "in": "slot", "at": "bottom_right", "x": 12, "y": 6, "text": "{count}", "size": 22, "if": "count > 1", "weight": 700},
+    {"id": "about", "kind": "box", "in": "panel", "at": "top_right", "x": 44, "y": 142, "w": 420, "h": 616, "fill": "field/70"},
+    {"id": "about-none", "kind": "text", "in": "about", "at": "center", "text": "Choose something", "color": "muted", "size": 26, "if": "!picked"},
+    {"id": "about-all", "kind": "box", "in": "about", "stretch": "both", "if": "picked"},
+    {"id": "about-icon", "kind": "picture", "in": "about-all", "at": "top", "y": 56, "w": 150, "picture": "icon:{picked.icon}", "color": "accent", "moves": "float"},
+    {"id": "about-name", "kind": "text", "in": "about-all", "at": "top", "y": 250, "text": "{picked.name}", "size": 32, "w": 380, "font": "title", "wrap": true},
+    {"id": "about-text", "kind": "text", "in": "about-all", "at": "top", "y": 340, "w": 350, "h": 130, "text": "{picked.about}", "size": 24, "color": "muted", "wrap": true},
+    {"id": "use", "kind": "button", "in": "about-all", "at": "bottom", "y": 30, "w": 350, "h": 66, "text": "Use", "style": "main", "do": ["send use_item"]}
+  ]
+}

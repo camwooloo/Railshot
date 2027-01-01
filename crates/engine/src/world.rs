@@ -63,6 +63,8 @@ pub struct World {
     /// Shaking of the gamepad that a script wants: strong, fine, and for how many seconds.
     pub rumble: Option<[f32; 3]>,
     pub discord: crate::discord::Presence,
+    /// What is in front of the game: its menus and displays.
+    pub menus: crate::menu::run::Menus,
     /// Bright bits that fly for a moment.
     pub sparks: Vec<Spark>,
     luck: u32,
@@ -312,6 +314,7 @@ impl World {
             store: Rc::default(),
             rumble: None,
             discord: Default::default(),
+            menus: Default::default(),
             sparks: vec![],
             luck: 7,
             shaped: None,

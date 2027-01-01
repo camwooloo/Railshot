@@ -504,6 +504,10 @@ impl Swing {
     fn step(&mut self, rig: &Rig, pose: &[Place], g: &Going) {
         let to_world = Mat4::from_scale_rotation_translation(Vec3::splat(g.scale), g.turn, g.at);
         let mut all: Vec<Mat4> = rig.globals(pose).into_iter().map(|m| to_world * m).collect();
+        // On the page for characters, somebody can get other hair while they move.
+        if self.ends.len() != rig.springs.iter().map(|s| s.bones.len()).sum::<usize>() {
+            (self.ends, self.turns) = (vec![], vec![]);
+        }
         let first = self.ends.is_empty();
         self.time += STEP;
         // After a jump to another place, everything comes along at once.
@@ -968,6 +972,22 @@ pub mod tests {
         // Set down far away, it does not fly there.
         at = go(&mut m, 5000.0);
         assert!(tip(&m, at).distance(at + Vec3::new(0.0, 1.0, 0.5)) < 0.05);
+    }
+
+    #[test]
+    fn hair_can_change_while_somebody_moves() {
+        let strand = Spring { bones: vec![1], tip: [0.0, 0.0, 0.5], stiff: 60.0, drag: 6.0, gravity: 0.0, wind: 0.0, radius: 0.0, reach: 0.6 };
+        let rig = |strands: usize| {
+            let mut raw = pole();
+            raw.springs = vec![strand.clone(); strands];
+            Rig::new(raw, Mat4::IDENTITY, vec![])
+        };
+        let mut m = Motion::default();
+        for strands in [1, 3, 2, 0, 1] {
+            let r = rig(strands);
+            (0..3).for_each(|_| _ = m.step(&r, None, Going { scale: 1.0, ..Default::default() }));
+            assert_eq!(m.pose(&r, 0.5).len(), r.bones.len());
+        }
     }
 
     #[test]
