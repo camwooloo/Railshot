@@ -104,6 +104,8 @@ pub struct Menus {
     last: Option<f64>,
     /// Nobody watches it come in, as in pictures for AI tools.
     pub at_once: bool,
+    /// A cutscene fills the screen, and displays are out of the way.
+    pub filmed: bool,
     /// The size that the last picture had, in units.
     size: Vec2,
 }
@@ -653,7 +655,7 @@ impl Menus {
         for i in 0..self.open.len() {
             let o = &self.open[i];
             // Only the menu in front is there, and those that are just leaving.
-            if o.live() && (o.s.menu && Some(i) != front || !o.s.menu && alone.is_some()) {
+            if o.live() && (o.s.menu && Some(i) != front || !o.s.menu && (alone.is_some() || self.filmed)) {
                 continue;
             }
             let skin = Skin::of(&o.s, &self.theme);

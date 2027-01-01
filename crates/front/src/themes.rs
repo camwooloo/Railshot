@@ -82,7 +82,7 @@ pub struct Tool {
     pub asks: [&'static str; 3],
 }
 
-pub const TOOLS: [Tool; 8] = [
+pub const TOOLS: [Tool; 9] = [
     Tool {
         name: "Scene",
         title: "Build a scene",
@@ -117,6 +117,13 @@ pub const TOOLS: [Tool; 8] = [
         about: "Title screens, settings, health bars and inventories.",
         icon: icon::MENUS,
         asks: ["Make a title screen that fits my game, with a big Play button.", "Show hearts at the top left, and a coin counter beside them.", "Make an inventory with 24 places that opens with I."],
+    },
+    Tool {
+        name: "Cutscenes",
+        title: "Film a cutscene",
+        about: "A camera, people who walk, act and speak, on one timeline.",
+        icon: icon::FILM,
+        asks: ["Make an intro that shows the village from above, then my hero at the gate.", "Let the guard walk up, wave and say: you are late.", "Cut closer to her face when she speaks, and shake the camera a little."],
     },
     Tool {
         name: "Music",

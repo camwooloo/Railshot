@@ -331,7 +331,7 @@ impl Editor {
             self.menus.copied = self.with_insides(doc);
         }
         if cut {
-            self.remove_chosen(doc);
+            self.remove_parts(doc);
         }
         if paste {
             self.put_copies(doc, self.menus.copied.clone());
@@ -341,7 +341,7 @@ impl Editor {
             self.put_copies(doc, all);
         }
         if hit(Modifiers::NONE, Key::Delete) || hit(Modifiers::NONE, Key::Backspace) {
-            self.remove_chosen(doc);
+            self.remove_parts(doc);
         }
         if hit(Modifiers::NONE, Key::Escape) {
             // First what it lies in, then nothing.
@@ -377,7 +377,7 @@ impl Editor {
         s.elements.iter().filter(|e| self.menus.chosen.iter().any(|c| *c == e.id || s.lies_in(&e.id, c))).cloned().collect()
     }
 
-    fn remove_chosen(&mut self, doc: &mut Doc) {
+    fn remove_parts(&mut self, doc: &mut Doc) {
         let all = std::mem::take(&mut self.menus.chosen);
         self.change(doc, |s| all.iter().for_each(|id| s.remove(id)));
         doc.menu_desk.commit();

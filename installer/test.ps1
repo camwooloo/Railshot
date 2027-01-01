@@ -63,6 +63,35 @@ foreach ($page in "scene", "characters", "looks", "blocks", "music") {
     Leave
 }
 
+Write-Host "--- a game of its own"
+$mine = "$HOME\Railshot\My game"
+'{"name":"Test Gäme","maker":"Somebody","version":"1.2","start":"first-room","opens":"window","quality":"low","symbol":"moon","color":"#3355ff"}' | Set-Content "$mine\game.json" -Encoding utf8NoBOM
+foreach ($form in "one_file", "folder") {
+    $g = Get-Content "$mine\game.json" -Raw | ConvertFrom-Json
+    $g | Add-Member form $form -Force; $g | Add-Member program "Game $form" -Force
+    $g | ConvertTo-Json | Set-Content "$mine\game.json" -Encoding utf8NoBOM
+    Start-Process "$app\railshot.exe" "--export --root `"$mine`"" -Wait
+    $made = "$mine\exports\Game $form"
+    Check "it is made as $form" (Test-Path "$made\Game $form.exe")
+    $v = (Get-Item "$made\Game $form.exe").VersionInfo
+    Check "Windows knows its name and maker" ($v.FileDescription -eq "Test Gäme" -and $v.CompanyName -eq "Somebody" -and $v.FileVersion -eq "1.2")
+    $i = [System.Drawing.Icon]::ExtractAssociatedIcon("$made\Game $form.exe").ToBitmap()
+    $i.Save("$Pictures\icon-$form.png")
+    $middle = $i.GetPixel(4, 16)
+    Check "it has its own icon" ($middle.B -gt 150 -and $middle.R -lt 120)
+    # Away from the engine and the project, as on the PC of a friend.
+    $there = "$env:TEMP\a friend $form"
+    Copy-Item $made $there -Recurse
+    Start-Process "$there\Game $form.exe" "--mute" -WorkingDirectory $env:TEMP
+    function Game { @(Get-Process "Game $form" -ErrorAction Ignore | Where-Object MainWindowTitle -eq "Test Gäme") }
+    Until "it opens with its name" 60 { Game }
+    Picture "game-$form-1"
+    Start-Sleep 5; $script:calm = 0
+    Until "it plays" 300 { if (@(Game | Where-Object Responding).Count) { $script:calm++ } else { $script:calm = 0 }; $script:calm -gt 15 }
+    Picture "game-$form-2"
+    Get-Process "Game $form" | Stop-Process
+}
+
 Write-Host "--- Claude"
 $desktop = "$env:APPDATA\Claude"
 New-Item -ItemType Directory -Force $desktop | Out-Null

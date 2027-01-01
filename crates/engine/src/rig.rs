@@ -3,6 +3,7 @@
 //! The graphics card moves the corners (`shaders/pose.wgsl`). Here it is decided which animation plays,
 //! and where every bone is at a moment.
 
+use crate::limbs::{Below, Feet, Limbs};
 use crate::world::STEP;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Quat, Vec3, Vec4};
@@ -189,6 +190,8 @@ pub struct Rig {
     pub height: f32,
     springs: Vec<Spring>,
     balls: Vec<Ball>,
+    /// Its arms and legs, when it has them.
+    pub limbs: Option<Limbs>,
     /// Faces that it makes by itself for a moment now and then. None: it only blinks.
     pub moods: Vec<u8>,
 }
@@ -216,7 +219,7 @@ impl Rig {
     pub fn new(raw: Raw, base: Mat4, shares: Vec<Share>) -> Self {
         let back = base.inverse();
         let joints = raw.joints.iter().map(|(b, m)| (*b, *m * back)).collect();
-        let mut rig = Self { moods: vec![], bones: raw.bones, rest: raw.rest, joints, base, shares, clips: vec![], reach: Vec3::splat(0.5), height: 1.0, springs: raw.springs, balls: raw.balls };
+        let mut rig = Self { moods: vec![], limbs: Limbs::find(&raw.bones).filter(|_| raw.skin), bones: raw.bones, rest: raw.rest, joints, base, shares, clips: vec![], reach: Vec3::splat(0.5), height: 1.0, springs: raw.springs, balls: raw.balls };
         for c in raw.clips {
             rig.add(c);
         }
@@ -245,7 +248,15 @@ impl Rig {
     fn frame<'a>(&self, c: &'a Clip, i: usize) -> &'a [Place] {
         &c.places[i * self.bones.len()..][..self.bones.len()]
     }
-    fn globals(&self, pose: &[Place]) -> Vec<Mat4> {
+    /// What a bone hangs on, in metres around the middle of the model.
+    pub fn above(&self, pose: &[Place], bone: usize) -> Mat4 {
+        self.bones[bone].parent.map_or(self.base, |p| self.at(pose, p as usize))
+    }
+    /// Where a bone is, in metres around the middle of the model.
+    pub fn at(&self, pose: &[Place], bone: usize) -> Mat4 {
+        self.above(pose, bone) * pose[bone].matrix()
+    }
+    pub fn globals(&self, pose: &[Place]) -> Vec<Mat4> {
         globals(&self.bones, pose).into_iter().map(|m| self.base * m).collect()
     }
 
@@ -451,7 +462,8 @@ impl Rig {
         }
         let joints: Vec<_> = h.joints.iter().map(|(b, m)| (*b, Mat4::from_cols_array(m))).collect();
         let fits = rest.is_empty() && shares.iter().all(|s| s.joints.iter().all(|j| (*j as usize) < joints.len()));
-        fits.then_some(Self { moods: vec![], bones: h.bones, rest: places, joints, base: Mat4::from_cols_array(&h.base), shares, clips, reach: h.reach.into(), height: h.height, springs: h.springs, balls: h.balls })
+        let skin = shares.iter().any(|s| s.parts[1] > 0);
+        fits.then_some(Self { moods: vec![], limbs: Limbs::find(&h.bones).filter(|_| skin), bones: h.bones, rest: places, joints, base: Mat4::from_cols_array(&h.base), shares, clips, reach: h.reach.into(), height: h.height, springs: h.springs, balls: h.balls })
     }
 }
 
@@ -578,8 +590,16 @@ pub struct Motion {
     /// The pose to come from, and how far that is done.
     from: Option<Vec<Place>>,
     fade: f32,
+    /// Seconds that this takes. 0 is the usual time.
+    slow: f32,
+    /// End what a script has started after so many seconds, before its own end.
+    until: Option<f32>,
     started: bool,
     swing: Swing,
+    /// Made when it first stands on uneven ground that it has to fit.
+    feet: Option<Box<Feet>>,
+    /// Where physics has put the bones of somebody who has fallen, a step ago and now.
+    limp: Option<Box<[Vec<Place>; 2]>>,
     /// Which of the faces in its picture a script wants.
     pub face: Option<u8>,
     seed: u32,
@@ -623,6 +643,7 @@ impl Motion {
             self.from = Some(self.plain(rig, 1.0));
             self.fade = 0.0;
         }
+        self.until = None;
         (self.clip, self.time, self.rate, self.loops) = (clip, 0.0, 1.0, true);
         (self.started, self.once, self.stay) = (true, false, false);
     }
@@ -633,6 +654,30 @@ impl Motion {
         self.start(rig, Some(clip));
         (self.once, self.loops, self.rate, self.stay) = (true, false, rate.clamp(0.05, 20.0), stay);
         Ok(rig.clips[clip].seconds / self.rate)
+    }
+    /// Physics has moved the bones to here.
+    pub fn lie(&mut self, pose: Vec<Place>) {
+        match &mut self.limp {
+            Some(l) => {
+                let [old, now] = &mut **l;
+                *old = std::mem::replace(now, pose);
+            }
+            None => self.limp = Some(Box::new([pose.clone(), pose])),
+        }
+    }
+    pub fn lies(&self) -> bool {
+        self.limp.is_some()
+    }
+    /// Get up from a pose, over one knee when the model knows how to kneel. Returns how many seconds it takes.
+    pub fn rise(&mut self, rig: &Rig, pose: Vec<Place>) -> f32 {
+        self.limp = None;
+        let knee = rig.find("Kneel");
+        self.start(rig, knee.or_else(|| rig.role(IDLE)));
+        (self.from, self.fade, self.slow) = (Some(pose), 0.0, 0.7);
+        if knee.is_some() {
+            (self.once, self.loops, self.until) = (true, false, Some(0.75));
+        }
+        self.slow + if knee.is_some() { 0.5 } else { 0.0 }
     }
     /// End what a script has started.
     pub fn stop(&mut self) {
@@ -648,18 +693,31 @@ impl Motion {
 
     /// One step of the game. Returns whether anything moves.
     pub fn step(&mut self, rig: &Rig, wanted: Option<&str>, going: Going) -> bool {
+        self.step_on(rig, wanted, going, None)
+    }
+    /// The same for somebody whose feet fit the ground. `ground` is where the eye is that sees them, and what finds the ground.
+    pub fn step_on(&mut self, rig: &Rig, wanted: Option<&str>, going: Going, ground: Option<(Vec3, Below)>) -> bool {
         self.seed = going.seed;
         self.age += STEP;
-        let moves = self.go_on(rig, wanted, going);
+        let mut moves = if self.lies() { false } else { self.go_on(rig, wanted, going) };
+        if let Some((eye, below)) = ground.filter(|_| rig.limbs.is_some() && !self.lies()) {
+            let pose = self.plain(rig, 1.0);
+            moves |= self.feet.get_or_insert_default().step(rig, &pose, &going, eye, below);
+        } else {
+            self.feet = None;
+        }
         if rig.springs.is_empty() {
             return moves;
         }
-        let pose = self.plain(rig, 1.0);
+        let pose = self.standing(rig, 1.0);
         self.swing.step(rig, &pose, &going);
         true
     }
+    fn over(&self) -> f32 {
+        if self.slow > 0.0 { self.slow } else { FADE }
+    }
     fn go_on(&mut self, rig: &Rig, wanted: Option<&str>, going: Going) -> bool {
-        let over = self.clip.is_none_or(|c| self.time >= rig.clips[c].seconds);
+        let over = self.clip.is_none_or(|c| self.time >= self.until.unwrap_or(f32::MAX).min(rig.clips[c].seconds));
         if !self.once || over && !self.stay {
             let (clip, rate) = match wanted {
                 Some("none") => (None, 1.0),
@@ -670,7 +728,9 @@ impl Motion {
                 // From walking to running, the feet stay in step.
                 let step = |c: Option<usize>| c.is_some() && (c == rig.role(WALK) || c == rig.role(RUN));
                 let part = self.clip.filter(|_| step(self.clip) && step(clip)).map(|c| self.time / rig.clips[c].seconds);
+                let rising = self.until.is_some();
                 self.start(rig, clip);
+                self.slow = if rising { 0.5 } else { 0.0 };
                 if let (Some(part), Some(c)) = (part, clip) {
                     self.time = part.fract() * rig.clips[c].seconds;
                 }
@@ -680,9 +740,9 @@ impl Motion {
         }
         let fading = self.from.is_some();
         if fading {
-            self.fade += STEP / FADE;
+            self.fade += STEP / self.over();
             if self.fade >= 1.0 {
-                self.from = None;
+                (self.from, self.slow) = (None, 0.0);
             }
         }
         let Some(c) = self.clip else { return fading };
@@ -718,13 +778,24 @@ impl Motion {
 
     /// Where the bones are. `t` goes from the last step (0) to this one (1).
     pub fn pose(&self, rig: &Rig, t: f32) -> Vec<Place> {
-        let mut pose = self.plain(rig, t);
+        let mut pose = self.standing(rig, t);
         for (bone, (a, b)) in rig.springs.iter().flat_map(|s| &s.bones).zip(&self.swing.turns) {
             pose[*bone as usize].turn = a.lerp(*b, t).to_array();
         }
         pose
     }
     /// The same without anything that swings by itself.
+    pub fn standing(&self, rig: &Rig, t: f32) -> Vec<Place> {
+        if let Some([a, b]) = self.limp.as_deref() {
+            return a.iter().zip(b).map(|(a, b)| a.blend(b, t)).collect();
+        }
+        let mut pose = self.plain(rig, t);
+        if let Some(f) = &self.feet {
+            f.apply(rig, &mut pose, t);
+        }
+        pose
+    }
+    /// What the animation alone does.
     fn plain(&self, rig: &Rig, t: f32) -> Vec<Place> {
         let late = (1.0 - t) * STEP;
         let now = self.clip.map_or_else(|| rig.rest.clone(), |c| {
@@ -733,7 +804,7 @@ impl Motion {
             rig.sample(c, if time < 0.0 && self.loops { time + seconds } else { time })
         });
         let Some(from) = &self.from else { return now };
-        let k = (self.fade - late / FADE).clamp(0.0, 1.0);
+        let k = (self.fade - late / self.over()).clamp(0.0, 1.0);
         let k = k * k * (3.0 - 2.0 * k);
         from.iter().zip(&now).map(|(a, b)| a.blend(b, k)).collect()
     }

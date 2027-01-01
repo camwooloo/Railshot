@@ -37,7 +37,6 @@ impl Place {
         })
     }
     /// For an exported game, by a name that never changes, or its players would lose what they have saved.
-    #[allow(dead_code, reason = "for exported games")]
     pub fn own(game: &str) -> Self {
         let plain: String = game.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c }).collect();
         let plain = plain.trim().trim_end_matches('.').trim();
@@ -150,6 +149,9 @@ pub struct Snapshot {
     pub gone: Vec<u32>,
     pub things: Vec<ThingState>,
     pub scripts: Vec<ScriptState>,
+    /// The cutscene that plays, and how far it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cutscene: Option<(String, f32)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -182,6 +184,9 @@ pub struct ThingState {
     pub speed: Option<([f32; 3], [f32; 3])>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub face: Option<u8>,
+    /// Lies on the ground as a loose body.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub fallen: bool,
     #[serde(skip_serializing_if = "Value::is_null")]
     pub data: Value,
 }

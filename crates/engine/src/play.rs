@@ -1,6 +1,7 @@
 //! Playing: brings the world, the player and the scripts together, one fixed step at a time.
 
 use crate::assets::Library;
+use crate::cutscene::{self, Overlay, Run};
 use crate::discord::Presence;
 use crate::menu::run::Menus;
 use crate::kit;
@@ -23,6 +24,10 @@ pub struct Game {
     pub player: Player,
     /// A camera that a script has placed: where it is and what it looks at, before and after this step.
     pub camera: Option<[(Vec3, Vec3); 2]>,
+    /// A cutscene that plays now.
+    pub cutscene: Option<Run>,
+    /// How dark the picture still is after one that ended in black.
+    pub black: f32,
     pub log: Log,
 }
 
@@ -58,6 +63,9 @@ impl Play {
         world.own_sounds = crate::audio::files(&sounds).into_iter().map(|f| f.0).chain(crate::studio::names(&sounds)).collect();
         let player = Player::new(&mut world, scene);
         world.physics.step();
+        cutscene::prepare(&mut world);
+        let first = cutscene::first(&world.scene).cloned();
+        let cutscene = first.map(|c| Run::new(&mut world, &c, false));
         let mut log = Log::default();
         world.menus = Menus::new(folder.parent().unwrap_or(folder), &scene.menus.theme, if scene.menus.pause == "none" { "" } else { &scene.menus.pause });
         world.menus.set("title", scene.name.as_str().into());
@@ -67,7 +75,7 @@ impl Play {
                 log.add(0.0, format!("error: {e}"));
             }
         }
-        let game = Rc::new(RefCell::new(Game { world, player, camera: None, log }));
+        let game = Rc::new(RefCell::new(Game { world, player, camera: None, cutscene, black: 0.0, log }));
         let scripts = Scripts::new(&game, folder);
         Self { game, scripts, spare: 0.0, was_moving: false }
     }
@@ -81,6 +89,14 @@ impl Play {
             now.player.resume(&old.player);
             now.world.input = old.world.input.clone();
             now.world.menus.go_on(&mut old.world.menus);
+            // One that is over doesn't start again, and one that plays goes on.
+            let now = &mut *now;
+            let on = old.cutscene.as_ref().filter(|r| now.cutscene.as_ref().is_some_and(|n| n.cut.name == r.cut.name)).map(|r| r.time);
+            match (on, &mut now.cutscene) {
+                (Some(t), Some(run)) => run.jump(&mut now.world, t),
+                (None, Some(_)) => end_cutscene(now),
+                _ => {}
+            }
         }
         *self = new;
     }
@@ -106,6 +122,7 @@ impl Play {
         let data = |who: u128| self.scripts.as_ref().and_then(|s| s.data_of(who)).unwrap_or_default();
         let was: HashMap<u32, &Object> = origin.objects.iter().map(|o| (o.id, o)).collect();
         out.time = w.time;
+        out.cutscene = g.cutscene.as_ref().map(|c| (c.cut.name.clone(), c.time));
         out.player = PlayerState { feet: p.feet().to_array(), look: [p.yaw, p.pitch], velocity: p.velocity.to_array(), enabled: p.enabled, data: data(crate::world::PLAYER) };
         out.gone = origin.objects.iter().map(|o| o.id).filter(|id| w.at(*id).is_none()).collect();
         for (o, t) in w.scene.objects.iter().zip(&w.things).filter(|(o, _)| !w.is_doomed(o.id)) {
@@ -118,6 +135,7 @@ impl Play {
                 pose: (t.away || old.is_none()).then(|| (t.new.0.to_array(), t.new.1.to_array())),
                 speed: body.filter(|b| !b.is_sleeping()).map(|b| (b.linvel().to_array(), b.angvel().to_array())),
                 face: t.mover.as_ref().and_then(|m| m.motion.face),
+                fallen: w.has_fallen(o.id),
                 data: data(o.id as u128),
             };
             if state != (ThingState { id: o.id, ..Default::default() }) {
@@ -189,9 +207,20 @@ impl Play {
         // After the scripts have started, so that they can't move things again.
         {
             let g = &mut *self.game.borrow_mut();
+            // The one at the start of the scene was seen before the game was saved.
+            if let Some(run) = g.cutscene.take() {
+                run.forget(&mut g.world);
+            }
             for t in &s.things {
                 let id = ids.get(&t.id).copied().unwrap_or(t.id);
                 g.world.put_back(id, t);
+            }
+            if let Some((name, time)) = &s.cutscene
+                && let Some(c) = g.world.scene.cutscenes.iter().find(|c| c.name == *name).cloned()
+            {
+                let mut run = Run::new(&mut g.world, &c, false);
+                run.jump(&mut g.world, *time);
+                g.cutscene = Some(run);
             }
             let p = &mut g.player;
             let at = way.map_or(Some(Vec3::from(s.player.feet)), |_| None);
@@ -276,7 +305,10 @@ impl Play {
     }
 
     pub fn look(&mut self, right: f32, down: f32) {
-        self.game.borrow_mut().player.look(right, down);
+        let g = &mut *self.game.borrow_mut();
+        if !g.cutscene.as_ref().is_some_and(|c| c.cut.films()) {
+            g.player.look(right, down);
+        }
     }
 
     pub fn update(&mut self, dt: f32, mut input: Input) {
@@ -294,7 +326,7 @@ impl Play {
             }
             return self.game.borrow_mut().world.input.end_step();
         }
-        if input.jump {
+        if input.jump && self.game.borrow().cutscene.is_none() {
             self.game.borrow_mut().player.jump();
         }
         // After a long hitch, slow down rather than try to catch up.
@@ -317,16 +349,27 @@ impl Play {
             }
         }
         // Nothing is borrowed here, because scripts use the game themselves.
-        if let Some(s) = &mut self.scripts {
-            s.step(STEP);
+        match &mut self.scripts {
+            Some(s) => s.step(STEP),
+            None => self.game.borrow_mut().world.post.told.clear(),
         }
         let g = &mut *self.game.borrow_mut();
+        let input = if direct(g) { Input::default() } else { input };
         g.world.input.end_step();
         g.world.session.played += STEP as f64;
-        g.player.step(&mut g.world, input);
+        let fallen = g.world.scene.player.body.filter(|id| g.world.has_fallen(*id) || g.world.acting).and_then(|id| g.world.object(id));
+        match fallen.map(|o| o.pos()) {
+            Some(at) => {
+                let up = if g.world.acting { 0.0 } else { g.player.settings.height * 0.35 };
+                g.player.carry(&mut g.world, at + Vec3::Y * up);
+            }
+            None => g.player.step(&mut g.world, input),
+        }
         g.world.physics_step();
         let stand = stand(g, 1.0);
-        g.world.animate((g.player.velocity, g.player.grounded()), stand);
+        let film = g.cutscene.as_ref().and_then(|c| c.view(&g.world, 1.0)).map(|v| v.eye);
+        let eye = film.or(g.camera.map(|c| c[1].0)).unwrap_or(g.player.feet());
+        g.world.animate((g.player.velocity, g.player.grounded()), stand, eye);
     }
 
     /// True when the picture of the objects has to be brought up to date.
@@ -337,12 +380,21 @@ impl Play {
         std::mem::take(&mut w.changed) || w.moving || last
     }
 
+    /// What a cutscene paints over the picture.
+    pub fn overlay(&self) -> Overlay {
+        let g = self.game.borrow();
+        g.cutscene.as_ref().map_or(Overlay { black: g.black, ..Default::default() }, Run::overlay)
+    }
+
     fn blend(&self) -> f32 {
         self.spare / STEP
     }
 
     pub fn view(&self) -> View {
         let (g, t) = (self.game.borrow(), self.blend());
+        if let Some(v) = g.cutscene.as_ref().and_then(|c| c.view(&g.world, t)) {
+            return View { rot: v.rot * g.player.shaking(t), ..v };
+        }
         if let Some([a, b]) = g.camera {
             let (eye, target) = (a.0.lerp(b.0, t), a.1.lerp(b.1, t));
             let d = (target - eye).normalize_or(Vec3::NEG_Z);
@@ -357,13 +409,16 @@ impl Play {
     pub fn draw<R>(&self, draw: impl FnOnce(&Scene, &HashMap<u32, (Vec3, Quat)>, &HashMap<u32, (Figure, crate::rig::Face)>, &[Object]) -> R) -> R {
         let (g, t) = (&mut *self.game.borrow_mut(), self.blend());
         let mut poses = g.world.poses(t);
-        let seen = g.player.seen() || g.camera.is_some() && g.player.exists();
+        let film = g.cutscene.as_ref().filter(|c| c.cut.films()).map(|c| c.cut.show_player);
+        let seen = film.map_or(g.player.seen() || g.camera.is_some(), |show| show && g.player.seen() || g.world.acting) && g.player.exists();
         let (at, rot) = g.player.body(t);
         let mut parts = vec![];
         if let Some(b) = g.world.scene.player.body.and_then(|id| g.world.scene.get_mut(id)) {
             b.visible = seen;
             let id = b.id;
-            poses.insert(id, stand(g, t));
+            if !g.world.has_fallen(id) && !g.world.acting {
+                poses.insert(id, stand(g, t));
+            }
         } else if seen {
             let s = &g.player.settings;
             parts = person(at, rot, s.height, s.outfit, g.player.pose(t), &g.world.library).unwrap_or_else(|| figure(at, rot, s.height, g.player.radius()));
@@ -381,6 +436,41 @@ impl Play {
             ..Default::default()
         }));
         draw(&g.world.scene, &poses, &g.world.figures(t), &parts)
+    }
+}
+
+/// Start, step and end cutscenes. Returns whether one has the player stand still.
+fn direct(g: &mut Game) -> bool {
+    match g.world.post.ask.take() {
+        Some(Some(name)) => {
+            end_cutscene(g);
+            if let Some(c) = g.world.scene.cutscenes.iter().find(|c| c.name == name).cloned() {
+                g.cutscene = Some(Run::new(&mut g.world, &c, false));
+            }
+        }
+        Some(None) => end_cutscene(g),
+        None => {}
+    }
+    g.black = (g.black - STEP * 1.6).max(0.0);
+    let Some(run) = &mut g.cutscene else { return false };
+    let skip = run.cut.skip && run.time > 0.3 && ["space", "enter", "pad_a"].iter().any(|k| g.world.input.was_pressed(k));
+    g.world.acting = g.world.scene.player.body.is_some_and(|b| run.moves(b));
+    if !run.step(&mut g.world) || skip {
+        end_cutscene(g);
+    }
+    true
+}
+
+fn end_cutscene(g: &mut Game) {
+    let Some(run) = g.cutscene.take() else { return };
+    g.black = run.overlay().black;
+    run.finish(&mut g.world);
+    if std::mem::take(&mut g.world.acting)
+        && let Some(i) = g.world.scene.player.body.and_then(|b| g.world.at(b))
+    {
+        // The player goes on from where the cutscene has left them.
+        let (at, turn) = g.world.things[i].new;
+        g.player.get_up(at - Vec3::Y * g.world.scene.objects[i].size[1] * 0.5, turn * Vec3::Z);
     }
 }
 

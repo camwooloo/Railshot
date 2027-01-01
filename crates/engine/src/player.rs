@@ -131,7 +131,7 @@ impl Player {
         let radius = (height * 0.195).min(height * 0.49);
         let spawn = Vec3::from(scene.spawn) + Vec3::Y * (height * 0.5 + 0.02);
         let body = exists.then(|| {
-            let shape = ColliderBuilder::capsule_y(height * 0.5 - radius, radius).user_data(PLAYER);
+            let shape = ColliderBuilder::capsule_y(height * 0.5 - radius, radius).user_data(PLAYER).collision_groups(crate::limp::not_in_the_way());
             world.physics.insert(RigidBodyBuilder::kinematic_position_based().translation(spawn), shape).0
         });
         let size = height / 1.8;
@@ -208,6 +208,21 @@ impl Player {
         self.old_pos = self.pos;
         self.velocity = Vec3::ZERO;
         self.jump_camera();
+    }
+    /// Stand again at the place of the own body, without a jump of the camera.
+    pub fn get_up(&mut self, feet: Vec3, ahead: Vec3) {
+        self.pos = feet + Vec3::Y * (self.settings.height * 0.5 + 0.02);
+        self.facing = (-ahead.x).atan2(-ahead.z);
+        (self.old_pos, self.old_facing, self.velocity) = (self.pos, self.facing, Vec3::ZERO);
+    }
+    /// Go along with the own body after it has fallen. The camera follows softly.
+    pub fn carry(&mut self, world: &mut World, to: Vec3) {
+        (self.old_pos, self.old_facing) = (self.pos, self.facing);
+        (self.pos, self.velocity, self.grounded, self.air_time) = (to, Vec3::ZERO, true, 0.0);
+        self.move_camera(world, false);
+        if let Some(b) = self.body.and_then(|b| world.physics.bodies.get_mut(b)) {
+            b.set_next_kinematic_translation(to);
+        }
     }
     /// Carry on from a saved game, exactly where it was and as fast.
     pub fn go_on(&mut self, feet: Vec3, velocity: Vec3) {
@@ -342,7 +357,7 @@ impl Player {
 
         let capsule = rapier3d::parry::shape::Capsule::new_y(s.height * 0.5 - self.radius, self.radius);
         let pose = Place::from_parts(self.pos + carried, Quat::IDENTITY);
-        let filter = QueryFilter::default().exclude_rigid_body(body);
+        let filter = QueryFilter::default().exclude_rigid_body(body).groups(crate::limp::not_in_the_way());
         let controller =
             KinematicCharacterController { snap_to_ground: self.controller.snap_to_ground.filter(|_| !rising), ..self.controller };
         let mut hits: Vec<CharacterCollision> = vec![];

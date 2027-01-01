@@ -24,7 +24,7 @@ impl Engine {
         let Some(p) = &self.play else { return HUD_EVERY };
         let m = &p.game().world.menus;
         // With the mouse free there are buttons at the top, which have to follow it.
-        if m.has_menu() && !self.hidden { QUICK } else if m.restless() || !self.captured && self.pointer.y < 0.12 { SMOOTH } else { HUD_EVERY }
+        if m.has_menu() && !self.hidden { QUICK } else if m.restless() || self.face.is_none() && !self.captured && self.pointer.y < 0.12 { SMOOTH } else { HUD_EVERY }
     }
 
     /// Move through menus with keys or a gamepad. True if a menu has used it, and the game should not hear about it.
@@ -251,12 +251,20 @@ impl Engine {
     }
 
     /// The player is done with this game.
-    fn leave_game(&mut self, _el: &ActiveEventLoop) {
+    fn leave_game(&mut self, el: &ActiveEventLoop) {
+        if self.face.is_some() {
+            return el.exit();
+        }
         self.stop_play();
     }
 
-    /// From the start of the scene, without its title screen.
+    /// From the start, without the title screen. Players begin with the first scene, whichever they have reached.
     pub(super) fn restart_game(&mut self) {
+        if let Some(start) = self.face.as_ref().map(|f| f.game.project.start.clone())
+            && let Err(e) = self.doc.load(&start)
+        {
+            return self.complain(&e);
+        }
         self.start_play();
         if let Some(p) = &self.play {
             p.game_mut().world.menus.close();
@@ -320,6 +328,20 @@ impl Engine {
         if !g.world.menus.is_empty() {
             let list: Vec<Value> = self.store.list().iter().filter(|s| !s.broken).map(|s| json!(s)).collect();
             g.world.menus.set("saved_games", json!(list));
+        }
+    }
+
+    /// What a player has chosen the last time, before the renderer is made. Only in a game of its own: in the program
+    /// the quality belongs to whoever makes the game.
+    pub(super) fn recall_settings(&mut self) {
+        let kept = self.store.settings();
+        let text = |name: &str| kept.get(name).and_then(Value::as_str).unwrap_or("");
+        self.options.quality = Quality::parse(text("quality")).unwrap_or(self.options.quality);
+        self.options.upscale = Upscale::parse(text("upscale")).unwrap_or(self.options.upscale);
+        if let Some(full) = kept.get("full_screen").and_then(Value::as_bool)
+            && full != self.window.fullscreen().is_some()
+        {
+            self.window.set_fullscreen(full.then_some(Fullscreen::Borderless(None)));
         }
     }
 

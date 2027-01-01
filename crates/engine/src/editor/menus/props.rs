@@ -69,7 +69,7 @@ impl Editor {
             self.put_copies(doc, all);
         }
         if w::tool(ui, &c, pos2(r.right() - 18.0, r.top() + 19.0), "Take it away", "Delete", icon::TRASH, false) {
-            self.remove_chosen(doc);
+            self.remove_parts(doc);
         }
         if many > 1 {
             w::about(ui, &c, "What you change here changes in all of them.");
@@ -247,7 +247,7 @@ fn themes(ui: &mut Ui, c: &Palette, s: &mut Screen, usual: &str) {
         let q = Rect::from_min_size(whole.min + vec2((i % 3) as f32 * (wide + gap), (i / 3) as f32 * 62.0), vec2(wide, 56.0));
         let t = theme::find(if name.is_empty() { usual } else { name }).unwrap_or(&theme::ALL[0]);
         let skin = Skin::of(&Screen::default(), t.name);
-        let words = if name.is_empty() { "As the scene".to_string() } else { w::spoken(name) };
+        let words = if name.is_empty() { "Scene's".to_string() } else { w::spoken(name) };
         let a = look::tap(ui, &format!("Theme {words}"), q);
         let p = ui.painter();
         p.rect_filled(q, look::round(12.0), w::paint(skin.role(Role::Panel)));
