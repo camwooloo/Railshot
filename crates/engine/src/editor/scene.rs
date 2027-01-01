@@ -252,7 +252,7 @@ impl Editor {
         w::gap_line(ui, &c);
         w::label(ui, &c, "Open");
         let find = w::search(ui, &c, "scene find");
-        ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+        ScrollArea::vertical().max_height(300.0).min_scrolled_height(300.0).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             for name in doc.scenes().into_iter().filter(|n| find.is_empty() || n.replace('-', " ").contains(&find)) {
                 if w::entry(ui, &c, &spoken(&name), "", name == doc.file) {

@@ -583,6 +583,7 @@ mod tests {
         editor: Editor,
         doc: Doc,
         time: f64,
+        size: egui::Vec2,
     }
 
     impl Bench {
@@ -591,7 +592,7 @@ mod tests {
             let _ = std::fs::remove_dir_all(&root);
             let ctx = egui::Context::default();
             look::dress(&ctx);
-            let mut d = Self { ctx, editor: Editor::new(), doc: Doc::open(&root, None).unwrap(), time: 0.0 };
+            let mut d = Self { ctx, editor: Editor::new(), doc: Doc::open(&root, None).unwrap(), time: 0.0, size: vec2(1600.0, 900.0) };
             d.editor.move_in(Home::guest(root), Some(Desk::Scene));
             d.editor.eye = Vec3::new(-1.2, 2.2, 4.6);
             d.editor.look_at(Vec3::new(2.8, 0.7, 0.6));
@@ -601,7 +602,7 @@ mod tests {
         }
         fn frame(&mut self, events: Vec<egui::Event>) -> Vec<Action> {
             self.time += 1.0 / 60.0;
-            let screen_rect = Some(Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 900.0)));
+            let screen_rect = Some(Rect::from_min_size(Pos2::ZERO, self.size));
             let raw = egui::RawInput { screen_rect, events, time: Some(self.time), focused: true, ..Default::default() };
             let perf = Perf::new(1.0);
             let facts = Facts {
@@ -766,6 +767,59 @@ mod tests {
         // While the question is open, no shortcut changes anything.
         d.key(egui::Key::Z, egui::Modifiers::COMMAND);
         assert!(d.doc.unsaved());
+    }
+
+    /// What can be pressed now: the layer and the middle of each.
+    fn buttons(d: &Bench) -> Vec<(egui::LayerId, Pos2)> {
+        d.ctx.viewport(|v| {
+            let all = v.prev_pass.widgets.layers().flat_map(|(l, w)| w.iter().map(|w| (*l, w)));
+            // Not the rail and not the corner with Connect and close, which reach beyond the editor.
+            all.filter(|(_, w)| w.sense.interactive() && w.enabled && w.interact_rect.is_positive() && w.interact_rect.area() < 400_000.0)
+                .map(|(l, w)| (l, w.interact_rect.center()))
+                .filter(|(_, at)| at.x > 140.0 && !(at.x > 950.0 && at.y < 76.0))
+                .collect()
+        })
+    }
+
+    /// Presses or pulls everything on every page. A lock taken twice would stop the whole program here.
+    #[test]
+    fn every_button_can_be_pressed_and_pulled() {
+        // The high window shows all settings at once.
+        for height in [900.0, 2600.0] {
+            let mut d = Bench::new(&format!("buttons-{height}"));
+            d.size.y = height;
+            for (desk, pull) in Desk::ALL.into_iter().flat_map(|d| [(d, 0.0), (d, 24.0)]) {
+                let mut pressed = std::collections::HashSet::new();
+                for round in 0..600 {
+                    if d.doc.scene.objects.is_empty() {
+                        d.key(egui::Key::Z, egui::Modifiers::COMMAND);
+                    }
+                    // Every kind of object, as each has settings of its own.
+                    if desk == Desk::Scene && round % 12 == 0 {
+                        d.doc.selected = d.doc.scene.objects.get(round / 12 * 7 % d.doc.scene.objects.len().max(1)).map(|o| o.id);
+                    }
+                    d.editor.home.as_mut().unwrap().open(Some(desk));
+                    d.frame(vec![]);
+                    let key = |(l, at): &(egui::LayerId, Pos2)| (*l, at.x as i32 / 6, at.y as i32 / 6);
+                    // What lies in front comes first, such as the lines of an open menu.
+                    let mut all = buttons(&d);
+                    all.sort_by_key(|(l, _)| std::cmp::Reverse(l.order));
+                    all.retain(|b| !pressed.contains(&key(b)));
+                    let front = all.iter().take_while(|(l, _)| l.order == all[0].0.order).count();
+                    // In a mixed order, so that one choice doesn't always follow another.
+                    let Some(&next) = all.get(round * 7919 % front.max(1)) else {
+                        break;
+                    };
+                    pressed.insert(key(&next));
+                    if std::env::var("LOUD").is_ok() {
+                        eprintln!("{desk:?} {height} {pull} {round} {:?} {:?}", next.0.order, next.1);
+                    }
+                    d.mouse(next.1, next.1 + vec2(pull, 0.0));
+                }
+                assert!(pressed.len() > 20, "{desk:?} only has {} buttons", pressed.len());
+                d.key(egui::Key::Escape, egui::Modifiers::NONE);
+            }
+        }
     }
 
     #[test]

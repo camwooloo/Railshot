@@ -172,12 +172,14 @@ pub fn slider(ui: &mut Ui, c: &Palette, name: &str, hint: &str, v: &mut f32, (lo
         let fine = ui.input(|i| i.modifiers.shift);
         let d = a.drag_delta().x / inner.width() * (high - low) * if fine { 0.15 } else { 1.0 };
         // What the mouse has done is kept apart, or rounding would swallow small steps.
+        // Asked before, because `data_mut` holds the lock that these need.
+        let (begins, by) = (a.drag_started(), d);
         let raw = ui.data_mut(|m| {
             let raw = m.get_temp_mut_or(id.with("raw"), *v);
-            if a.drag_started() {
+            if begins {
                 *raw = *v;
             }
-            *raw += d;
+            *raw += by;
             *raw
         });
         let step = 10f32.powi(-(digits_for(high - low) as i32));
@@ -214,13 +216,16 @@ pub fn slider(ui: &mut Ui, c: &Palette, name: &str, hint: &str, v: &mut f32, (lo
         p.with_clip_rect(fill.intersect(p.clip_rect())).rect_filled(r, round(CORNER), tone);
     }
     let grip = pos2(x.clamp(r.left() + 5.0, r.right() - 5.0), r.center().y);
-    p.rect_filled(Rect::from_center_size(grip, vec2(3.0, 14.0 + 6.0 * lit)), round(1.5), ORANGE);
     if let Some(u) = usual.filter(|u| (*u - *v).abs() > (high - low) * 0.004) {
         let x = r.left() + ((u - low) / (high - low)).clamp(0.02, 0.98) * r.width();
         p.circle_filled(pos2(x, r.bottom() - 4.0), 1.5, c.muted.gamma_multiply(0.7));
     }
     let value = look::text(&p, pos2(r.right() - 13.0, r.center().y), Align2::RIGHT_CENTER, &words, 14.0, 600.0, c.ink);
-    look::short(&p, pos2(r.left() + 13.0, r.center().y), name, 14.0, 450.0, c.ink, value.left() - r.left() - 22.0);
+    let words = look::short(&p, pos2(r.left() + 13.0, r.center().y), name, 14.0, 450.0, c.ink, value.left() - r.left() - 22.0);
+    // Below the words, where it would cross them.
+    let near = |t: Rect| (t.left() - 4.0..t.right() + 4.0).contains(&grip.x);
+    let grip = if near(words) || near(value) { Rect::from_center_size(pos2(grip.x, r.bottom() - 4.5), vec2(3.0, 5.0)) } else { Rect::from_center_size(grip, vec2(3.0, 14.0 + 6.0 * lit)) };
+    p.rect_filled(grip, round(1.5), ORANGE);
     look::focus(&p, &a, r.shrink(3.0), CORNER - 3.0);
     if !hint.is_empty() {
         a.on_hover_ui(|ui| tip(ui, c, hint));
@@ -251,12 +256,14 @@ pub fn number(ui: &mut Ui, c: &Palette, r: Rect, name: &str, v: &mut f32, speed:
     }
     if a.dragged() {
         let k = ui.input(|i| if i.modifiers.shift { 0.1 } else if i.modifiers.command { 10.0 } else { 1.0 });
+        // Asked before, because `data_mut` holds the lock that these need.
+        let (begins, by) = (a.drag_started(), a.drag_delta().x * speed * k);
         let raw = ui.data_mut(|m| {
             let raw = m.get_temp_mut_or(id.with("raw"), *v);
-            if a.drag_started() {
+            if begins {
                 *raw = *v;
             }
-            *raw += a.drag_delta().x * speed * k;
+            *raw += by;
             *raw
         });
         let step = if speed * k >= 0.5 { 1.0 } else { 0.01 };
@@ -396,7 +403,7 @@ pub fn list_at(ui: &mut Ui, c: &Palette, q: Rect, name: &str, now: &str, all: &[
     let mut chosen = None;
     menu(c, &a, q.width().max(200.0), |ui| {
         let find = if all.len() > 9 { search(ui, c, "find in list") } else { String::new() };
-        ScrollArea::vertical().max_height(330.0).show(ui, |ui| {
+        ScrollArea::vertical().max_height(330.0).min_scrolled_height(330.0).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             for (i, (name, about)) in all.iter().enumerate().filter(|(_, a)| find.is_empty() || a.0.to_lowercase().contains(&find)) {
                 if entry(ui, c, name, about, name == now) {
@@ -413,8 +420,9 @@ pub fn search(ui: &mut Ui, c: &Palette, name: &str) -> String {
     let (r, _) = line(ui, 36.0, Sense::hover());
     let id = ui.scope_id().with(name);
     let mut t: String = ui.data(|d| d.get_temp(id)).unwrap_or_default();
-    let first = ui.data(|d| d.get_temp::<u64>(id.with("seen"))).is_none_or(|n| n + 1 < ui.ctx().cumulative_frame_nr());
-    ui.data_mut(|d| d.insert_temp(id.with("seen"), ui.ctx().cumulative_frame_nr()));
+    let now = ui.ctx().cumulative_frame_nr();
+    let first = ui.data(|d| d.get_temp::<u64>(id.with("seen"))).is_none_or(|n| n + 1 < now);
+    ui.data_mut(|d| d.insert_temp(id.with("seen"), now));
     if first {
         t.clear();
     }

@@ -633,6 +633,13 @@ impl Engine {
         }
     }
 
+    /// Whether the mouse is on the buttons that `bar` shows over a running game.
+    fn over_bar(&self) -> bool {
+        let (size, scale) = (self.window.inner_size(), self.window.scale_factor() as f32);
+        let (x, y) = ((self.pointer.x - 0.5) * size.width as f32 / scale, self.pointer.y * size.height as f32 / scale);
+        self.play.is_some() && self.bench.is_none() && !self.captured && !self.hidden && x.abs() < 226.0 && (12.0..68.0).contains(&y)
+    }
+
     fn window_event(&mut self, el: &ActiveEventLoop, event: WindowEvent) {
         let to_ui = !(self.captured && matches!(event, WindowEvent::CursorMoved { .. }));
         if to_ui && !self.captured && frame::pulled(&self.window, &self.ctx, &event) {
@@ -675,7 +682,9 @@ impl Engine {
                     _ => 3,
                 };
                 let down = state == ElementState::Pressed;
-                if self.takes_mouse() && self.bench.is_none() && down && !self.captured {
+                if self.over_bar() {
+                    // Meant for the buttons over the game, not for the game.
+                } else if self.takes_mouse() && self.bench.is_none() && down && !self.captured {
                     self.capture(true); // This click only takes the mouse.
                 } else {
                     self.tell(format!("mouse{number}"), down);
