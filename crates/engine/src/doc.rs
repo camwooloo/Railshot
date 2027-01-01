@@ -35,6 +35,8 @@ pub struct Doc {
     pub effects: crate::vfx::Store,
     /// The menu or display that is open in the designer.
     pub menu_desk: crate::menu::desk::Desk,
+    /// The badge that is open there.
+    pub badge_desk: crate::menu::desk::Desk<crate::menu::badge::Badge>,
     /// Goes up with every change, so that others know when to update.
     pub revision: u64,
     /// Goes up when models or style colours change.
@@ -67,6 +69,7 @@ impl Doc {
             simready: Default::default(),
             effects: crate::vfx::Store::open(crate::vfx::folder(root)),
             menu_desk: crate::menu::desk::Desk::new(root.join("menus")),
+            badge_desk: crate::menu::desk::Desk::new(root.join("badges")),
             root: root.into(),
             file: String::new(),
             scene: Scene::default(),

@@ -309,7 +309,7 @@ impl Editor {
     /// True if the person has to decide about their changes first. What is next then waits for that.
     pub fn ask_first(&mut self, doc: &mut Doc, next: Next) -> bool {
         doc.commit();
-        if !doc.unsaved() && !doc.desk.unsaved() && !doc.menu_desk.unsaved() {
+        if !doc.unsaved() && !doc.desk.unsaved() && !doc.menu_desk.unsaved() && !doc.badge_desk.unsaved() {
             return false;
         }
         self.waiting = Some(next);
@@ -421,7 +421,7 @@ impl Editor {
         if desk == Desk::Menus {
             self.menus_page(ui, body, head, doc, facts, actions);
             match self.menus.wish.take() {
-                Some(go) if doc.menu_desk.unsaved() => self.waiting = Some(Next::Menu(go)),
+                Some(go) if if go.is_badge() { doc.badge_desk.unsaved() } else { doc.menu_desk.unsaved() } => self.waiting = Some(Next::Menu(go)),
                 Some(go) => self.design(doc, go, actions),
                 None => {}
             }
@@ -510,13 +510,19 @@ impl Editor {
         let (c, all) = (self.colours, ui.ctx().content_rect());
         let layer = egui::LayerId::new(Order::Tooltip, ui.scope_id().with("question"));
         let sound = doc.desk.unsaved() && !matches!(next, Next::Menu(_));
-        let menu = doc.menu_desk.unsaved() && !matches!(next, Next::Sound(_));
+        // Another badge leaves the open screen as it is, and the other way around.
+        let (to_badge, to_menu) = match &next {
+            Next::Menu(go) => (go.is_badge(), !go.is_badge()),
+            _ => (false, false),
+        };
+        let menu = doc.menu_desk.unsaved() && !matches!(next, Next::Sound(_)) && !to_badge;
+        let badge = doc.badge_desk.unsaved() && !matches!(next, Next::Sound(_)) && !to_menu;
         let scene = doc.unsaved() && !matches!(next, Next::Sound(_) | Next::Menu(_));
-        let all_of: Vec<&str> = [(scene, "the scene"), (sound, "the sound"), (menu, "the menu")].into_iter().filter(|w| w.0).map(|w| w.1).collect();
+        let all_of: Vec<&str> = [(scene, "the scene"), (sound, "the sound"), (menu, "the menu"), (badge, "the badge")].into_iter().filter(|w| w.0).map(|w| w.1).collect();
         let what = match &all_of[..] {
             [one] => format!("{} has changes", widgets::spoken(one)),
             [a, b] => format!("{} and {b} have changes", widgets::spoken(a)),
-            _ => "The scene, the sound and the menu have changes".into(),
+            more => format!("{} things have changes", more.len()),
         };
         let mut done = None;
         ui.scope_builder(egui::UiBuilder::new().layer_id(layer).max_rect(all), |ui| {
@@ -552,8 +558,9 @@ impl Editor {
             let scene = if scene { doc.save(None).map(drop) } else { Ok(()) };
             let sound = if sound { doc.desk.save().map(drop) } else { Ok(()) };
             let menu = if menu { doc.menu_desk.save().map(drop) } else { Ok(()) };
+            let badge = if badge { doc.badge_desk.save().map(drop) } else { Ok(()) };
             self.forget_menus();
-            if let Err(e) = scene.and(sound).and(menu) {
+            if let Err(e) = scene.and(sound).and(menu).and(badge) {
                 return actions.push(Action::Note(format!("It could not be saved: {e}")));
             }
         } else {
@@ -565,6 +572,9 @@ impl Editor {
             }
             if menu {
                 doc.menu_desk.close();
+            }
+            if badge {
+                doc.badge_desk.close();
             }
         }
         match next {
@@ -1063,6 +1073,10 @@ mod tests {
                     if desk == Desk::Assets && round % 12 == 0 {
                         d.editor.assets.try_one(&mut d.doc, round % 24 == 0);
                     }
+                    // Menus and badges share a page.
+                    if desk == Desk::Menus && round % 12 == 0 {
+                        d.editor.menus.choose_any(&d.doc, round / 12);
+                    }
                     // One of the buttons hides all others.
                     d.editor.scene.bare = false;
                     d.editor.land.show_panels();
@@ -1104,14 +1118,14 @@ mod tests {
         d.frame(vec![]);
         d.frame(vec![]);
         assert!(d.doc.menu_desk.is_open());
-        let count = |d: &Bench| d.doc.menu_desk.screen.elements.len();
+        let count = |d: &Bench| d.doc.menu_desk.sheet.elements.len();
         let before = count(&d);
         // A button from the palette lands on the screen, and is chosen.
         let middle = d.editor.menus.canvas_middle();
         d.mouse(pos2(210.0, 165.0), middle);
         assert!(count(&d) > before, "nothing was added");
         let id = d.editor.menus.chosen[0].clone();
-        let at = |d: &Bench| d.doc.menu_desk.screen.get(&id).map(|e| (e.x, e.y)).unwrap();
+        let at = |d: &Bench| d.doc.menu_desk.sheet.get(&id).map(|e| (e.x, e.y)).unwrap();
         let old = at(&d);
         d.key(egui::Key::ArrowRight, egui::Modifiers::SHIFT);
         assert_eq!(at(&d).0.round(), (old.0 + 10.0).round());
@@ -1144,6 +1158,58 @@ mod tests {
             });
             d.editor = e;
             picture.save(format!("{folder}/designer-{i}.png")).unwrap();
+        }
+    }
+
+    /// A badge is built, moved on its timeline and saved. With DESIGNER=folder it also makes pictures of the page.
+    #[test]
+    fn badges_are_made_on_their_page() {
+        let mut d = Bench::new("badges");
+        d.editor.home.as_mut().unwrap().open(Some(Desk::Menus));
+        d.frame(vec![]);
+        d.editor.open_menu(&mut d.doc, menus::Go::NewBadge(None)).unwrap();
+        d.frame(vec![]);
+        d.frame(vec![]);
+        let count = |d: &Bench| (d.doc.badge_desk.sheet.layers.len(), d.doc.badge_desk.sheet.moves.len());
+        let before = count(&d);
+        // The middle of the badge is its foremost layer, which goes where the mouse pulls it.
+        let middle = d.editor.menus.badges.middle();
+        d.mouse(middle, middle);
+        assert_eq!(d.editor.menus.badges.chosen.as_deref(), Some("field"));
+        d.mouse(middle, middle + vec2(60.0, 0.0));
+        let at = |d: &Bench| d.doc.badge_desk.sheet.get("field").unwrap().x;
+        assert!(at(&d) > 5.0, "{}", at(&d));
+        d.key(egui::Key::Z, egui::Modifiers::COMMAND);
+        assert_eq!(at(&d), 0.0);
+        // A copy takes its moves along, and both go together.
+        d.key(egui::Key::D, egui::Modifiers::COMMAND);
+        assert_eq!(count(&d).0, before.0 + 1);
+        d.key(egui::Key::Delete, egui::Modifiers::NONE);
+        assert_eq!(count(&d), before);
+        d.key(egui::Key::Space, egui::Modifiers::NONE);
+        d.frame(vec![]);
+        assert!(d.editor.ask_first(&mut d.doc, Next::Close), "the badge would be lost");
+        d.editor.waiting = None;
+        d.key(egui::Key::S, egui::Modifiers::COMMAND);
+        assert!(!d.doc.badge_desk.unsaved() && d.doc.root.join("badges/badge.json").is_file());
+
+        let Ok(folder) = std::env::var("DESIGNER") else { return };
+        let perf = Perf::new(1.0);
+        for (i, (name, chosen, step, all, dark, window)) in [("rank-legend", "", None, false, true, vec2(1600.0, 900.0)), ("rank-gold", "star", None, false, false, vec2(1600.0, 900.0)), ("rank-amethyst", "", Some(1), true, true, vec2(1600.0, 900.0)), ("crowned", "", None, true, false, vec2(1280.0, 720.0))].into_iter().enumerate() {
+            d.editor.home = Some(Home::demo("village-quest", dark, d.doc.root.clone()));
+            d.editor.home.as_mut().unwrap().open(Some(Desk::Menus));
+            d.editor.open_menu(&mut d.doc, menus::Go::Badge(name.into())).unwrap();
+            d.editor.menus.badges.show(chosen, step, all);
+            let mut e = std::mem::replace(&mut d.editor, Editor::new());
+            let doc = &mut d.doc;
+            let picture = crate::menu::photo::take((window.x as u32, window.y as u32), None, |ui| {
+                let facts = Facts { store: &d.store, pad: &d.pad, perf: &perf, stats: Stats::default(), gpu: GpuTimes::default(), quality: Default::default(), upscale: Default::default(), dlss: None, rays: None, reflex: None, triangles: 0, draw_calls: 0, adapter: "", ready: false };
+                e.show(ui, doc, &facts, &mut Asks::default());
+                // The small pictures are made meanwhile.
+                std::thread::sleep(std::time::Duration::from_secs(if all { 4 } else { 1 }));
+            });
+            d.editor = e;
+            picture.save(format!("{folder}/badges-{i}.png")).unwrap();
         }
     }
 

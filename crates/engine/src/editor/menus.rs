@@ -1,6 +1,7 @@
 //! The page for menus and displays: one screen large over the scene, its parts in layers, and everything about a part.
 //! It works on the same screen as the AI tools do, so what they change shows at once.
 
+pub mod badges;
 mod canvas;
 mod props;
 mod shelf;
@@ -20,6 +21,15 @@ pub enum Go {
     Open(String),
     /// A new one with nothing on it: a menu or a display.
     New { menu: bool },
+    Badge(String),
+    /// A new badge, as a copy of this one or with only a frame.
+    NewBadge(Option<String>),
+}
+
+impl Go {
+    pub fn is_badge(&self) -> bool {
+        matches!(self, Self::Badge(_) | Self::NewBadge(_))
+    }
 }
 
 pub struct Page {
@@ -52,6 +62,7 @@ pub struct Page {
     shelf: Vec<(String, bool, Arc<Screen>)>,
     read: f64,
     name: Option<String>,
+    pub badges: badges::Room,
     examples: (std::collections::BTreeMap<String, String>, menu::values::Values),
 }
 
@@ -78,6 +89,7 @@ impl Default for Page {
             shelf: vec![],
             read: -9.0,
             name: None,
+            badges: Default::default(),
             examples: run::examples(),
         }
     }
@@ -87,6 +99,16 @@ impl Default for Page {
 impl Page {
     pub fn canvas_middle(&self) -> Pos2 {
         self.area.center()
+    }
+
+    /// Screens and badges in turn, with something else chosen each time, for the test that presses everything.
+    pub fn choose_any(&mut self, doc: &crate::doc::Doc, n: usize) {
+        self.badges.on = n % 2 == 1;
+        if doc.badge_desk.is_open() && n % 2 == 1 {
+            let b = &doc.badge_desk.sheet;
+            let layer = b.layers.get(n / 2 % b.layers.len().max(1)).map(|l| l.id.clone()).unwrap_or_default();
+            self.badges.show(&layer, (n % 4 == 3 && !b.moves.is_empty()).then(|| n * 5 % b.moves.len()), n % 10 == 9);
+        }
     }
 }
 
@@ -104,11 +126,15 @@ pub(super) fn kind_icon(k: Kind) -> &'static str {
         Kind::Choice => "M3 7h18v10H3zM8 10l-2 2 2 2M16 10l2 2-2 2",
         Kind::Input => "M3 7h18v10H3zM7 10v4",
         Kind::Key => "M5 4h14v16H5zM9 9h6M12 9v6",
+        Kind::Badge => BADGE,
     }
 }
 
+/// A medal on its ribbon.
+pub(super) const BADGE: &str = "M12 10a5.500 5.500 0 1 0 .01 0M8.500 10.500L6 3h4l2 5 2-5h4l-2.500 7.500M12 13l.9 1.800 2 .3-1.400 1.400.3 2-1.800-.9-1.800.9.3-2-1.400-1.400 2-.3z";
+
 /// What can be put on a screen: its name, a picture and how it starts.
-pub(super) const PARTS: [(&str, &str, fn() -> Vec<Element>); 15] = [
+pub(super) const PARTS: [(&str, &str, fn() -> Vec<Element>); 16] = [
     ("Panel", "M4 5h16v14H4z", || vec![Element { id: "panel".into(), style: Style::Main, w: 520.0, h: 360.0, flow: Flow::Column, gap: Some(16.0), pad: Some(32.0), ..Default::default() }]),
     ("Group", "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4", || vec![Element { id: "group".into(), flow: Flow::Row, gap: Some(16.0), w: 480.0, h: 120.0, ..Default::default() }]),
     ("Title", "M5 7V4h14v3M12 4v16M8 20h8", || vec![Element { id: "title".into(), kind: Kind::Text, text: "Title".into(), size: Some(84.0), font: Some("title".into()), ..Default::default() }]),
@@ -127,6 +153,7 @@ pub(super) const PARTS: [(&str, &str, fn() -> Vec<Element>); 15] = [
     }),
     ("Field", "M3 7h18v10H3zM7 10v4", || vec![Element { id: "field".into(), kind: Kind::Input, text: "Your name".into(), value: "player_name".into(), ..Default::default() }]),
     ("Key", "M5 4h14v16H5zM9 9h6M12 9v6", || vec![Element { id: "key".into(), kind: Kind::Key, text: "Open".into(), action: "use".into(), ..Default::default() }]),
+    ("Badge", BADGE, || vec![Element { id: "badge".into(), kind: Kind::Badge, picture: "rank-gold".into(), w: 320.0, h: 320.0, ..Default::default() }]),
     ("Slots", icon::BLOCKS, || {
         vec![
             Element { id: "slots".into(), flow: Flow::Grid, columns: 6, gap: Some(10.0), each: "items".into(), least: 12, ..Default::default() },
@@ -155,6 +182,10 @@ fn example(s: &mut Screen, part: &str) {
 impl Editor {
     /// Show a screen in the designer. Nothing of a changed one gets lost, because the caller asks before.
     pub fn open_menu(&mut self, doc: &mut Doc, go: Go) -> Result<(), String> {
+        if go.is_badge() {
+            return self.open_badge(doc, go);
+        }
+        self.menus.badges.on = false;
         match go {
             Go::Open(name) => doc.menu_desk.open(&name)?,
             Go::New { menu } => {
@@ -164,6 +195,7 @@ impl Editor {
                 let behind = menu.then_some(Paint::role(Role::Back).with(70));
                 doc.menu_desk.begin(&name, Screen { menu, pauses: menu, behind, ..Default::default() });
             }
+            _ => {}
         }
         let p = &mut self.menus;
         (p.chosen, p.pull, p.trying, p.problem, p.name) = (vec![], None, None, None, None);
@@ -172,9 +204,13 @@ impl Editor {
     }
     pub fn forget_menus(&mut self) {
         self.menus.read = -9.0;
+        self.menus.badges.forget();
     }
 
     pub(super) fn menus_page(&mut self, ui: &mut Ui, body: Rect, head: Rect, doc: &mut Doc, facts: &Facts, actions: &mut Vec<Action>) {
+        if self.menus.badges.on {
+            return self.badge_page(ui, body, head, doc, facts, actions);
+        }
         let c = self.colours;
         if !doc.menu_desk.is_open() {
             let first = doc.scene.menus.show.iter().find(|n| menu::load(&doc.menus(), n).is_ok()).cloned().unwrap_or("title".into());
@@ -184,7 +220,7 @@ impl Editor {
             }
         }
         // AI tools may have taken away what was chosen.
-        let screen = doc.menu_desk.screen.clone();
+        let screen = doc.menu_desk.sheet.clone();
         self.menus.chosen.retain(|id| screen.get(id).is_some());
 
         let p = ui.painter().clone();
@@ -232,7 +268,7 @@ impl Editor {
             self.try_menu(doc, !trying);
         }
 
-        let x = head.left() + 6.0;
+        let x = self.screens_or_badges(ui, head);
         if let Some(mut name) = self.menus.name.take() {
             let f = w::field(ui, &c, Rect::from_min_size(pos2(x, y - 19.0), vec2(240.0, 38.0)), &mut name, "Name of the screen", None);
             let (ok, z) = look::pill(ui, &c, pos2(x + 250.0, y - 19.0), false, 38.0, Button::Main, None, "Save under this name");
@@ -260,7 +296,7 @@ impl Editor {
         look::focus(p, &a, room, 14.0);
         let about = if d.is_ready_made() {
             "Comes with Railshot. Saving makes your own copy"
-        } else if d.screen.menu {
+        } else if d.sheet.menu {
             "Your menu"
         } else {
             "Your display"
@@ -281,8 +317,8 @@ impl Editor {
         self.menus.trying = on.then(|| {
             let mut m = run::Menus::new(&doc.root, &doc.scene.menus.theme, "none");
             (m.keys, m.settings) = self.menus.examples.clone();
-            m.values = doc.menu_desk.screen.example_values();
-            m.show_this(&doc.menu_desk.name, (*doc.menu_desk.screen).clone());
+            m.values = doc.menu_desk.sheet.example_values();
+            m.show_this(&doc.menu_desk.name, (*doc.menu_desk.sheet).clone());
             m
         });
         self.menus.pull = None;
@@ -294,6 +330,9 @@ impl Editor {
     }
 
     pub(super) fn menu_keys(&mut self, ui: &Ui, doc: &mut Doc, actions: &mut Vec<Action>) {
+        if self.menus.badges.on {
+            return self.badge_keys(ui, doc, actions);
+        }
         let hit = |m: Modifiers, k: Key| ui.ctx().input_mut(|i| i.consume_key(m, k));
         if let Some(m) = &mut self.menus.trying {
             let all = [(Key::ArrowUp, Nav::Up), (Key::ArrowDown, Nav::Down), (Key::ArrowLeft, Nav::Left), (Key::ArrowRight, Nav::Right), (Key::Enter, Nav::Accept), (Key::Escape, Nav::Back), (Key::Q, Nav::Previous), (Key::E, Nav::Next)];
@@ -316,7 +355,7 @@ impl Editor {
             actions.push(self.save_menu(doc));
         }
         if hit(Modifiers::COMMAND, Key::A) {
-            self.menus.chosen = doc.menu_desk.screen.elements.iter().filter(|e| e.parent.is_empty() && !e.locked).map(|e| e.id.clone()).collect();
+            self.menus.chosen = doc.menu_desk.sheet.elements.iter().filter(|e| e.parent.is_empty() && !e.locked).map(|e| e.id.clone()).collect();
         }
         // The window turns these into events of their own.
         let (mut copy, mut cut, mut paste) = (hit(Modifiers::COMMAND, Key::C), hit(Modifiers::COMMAND, Key::X), hit(Modifiers::COMMAND, Key::V));
@@ -345,7 +384,7 @@ impl Editor {
         }
         if hit(Modifiers::NONE, Key::Escape) {
             // First what it lies in, then nothing.
-            let up = self.menus.chosen.last().and_then(|id| doc.menu_desk.screen.get(id)).map(|e| e.parent.clone()).filter(|p| !p.is_empty());
+            let up = self.menus.chosen.last().and_then(|id| doc.menu_desk.sheet.get(id)).map(|e| e.parent.clone()).filter(|p| !p.is_empty());
             self.menus.chosen = up.into_iter().collect();
         }
         if hit(Modifiers::NONE, Key::G) {
@@ -373,7 +412,7 @@ impl Editor {
 
     /// What is chosen and everything in it, in the order of the screen.
     fn with_insides(&self, doc: &Doc) -> Vec<Element> {
-        let s = &doc.menu_desk.screen;
+        let s = &doc.menu_desk.sheet;
         s.elements.iter().filter(|e| self.menus.chosen.iter().any(|c| *c == e.id || s.lies_in(&e.id, c))).cloned().collect()
     }
 
@@ -418,7 +457,7 @@ impl Editor {
     /// Put a new part on the screen: at a place in units, or in the middle of what is chosen.
     fn put_part(&mut self, doc: &mut Doc, which: usize, at: Option<(String, Anchor, Vec2)>) {
         let (name, _, make) = PARTS[which];
-        let chosen = self.menus.chosen.last().and_then(|id| doc.menu_desk.screen.get(id)).filter(|e| e.kind == Kind::Box && e.each.is_empty()).map(|e| e.id.clone());
+        let chosen = self.menus.chosen.last().and_then(|id| doc.menu_desk.sheet.get(id)).filter(|e| e.kind == Kind::Box && e.each.is_empty()).map(|e| e.id.clone());
         let (parent, anchor, off) = at.unwrap_or((chosen.unwrap_or_default(), Anchor::Center, Vec2::ZERO));
         let mut first = None;
         self.change(doc, |s| {

@@ -2112,6 +2112,11 @@ impl Engine {
             });
             return drop(r.reply.send(done));
         }
+        if crate::menu::badge::tools::knows(&r.command) {
+            let done = crate::menu::badge::tools::answer(&mut self.doc, self.play.as_mut(), &r.command, &r.args);
+            (self.last_hud, self.paint_at) = (None, Instant::now());
+            return drop(r.reply.send(done));
+        }
         if crate::roblox::tools::knows(&r.command) {
             let before = self.doc.file.clone();
             let done = crate::roblox::tools::answer(&mut self.doc, self.play.as_mut(), &r.command, &r.args).map(|mut v| {
@@ -2724,6 +2729,8 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "look_at_asset" => "Looked at an asset".into(),
         "add_asset" => "Brought an asset into the project".into(),
         "write_menu" | "change_menu" => format!("Worked on the menu {}", of("name")),
+        "write_badge" | "change_badge" => format!("Worked on the badge {}", of("name")),
+        "preview_badge" => format!("Looked at the badge {}", of("name")),
         "press_menu" => "Pressed through a menu".into(),
         "make_character" => format!("Made the character {}", of("name")),
         "look_at_cutscene" => format!("Looked at the cutscene {}", of("name")),

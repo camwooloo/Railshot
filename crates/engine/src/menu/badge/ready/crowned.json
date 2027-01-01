@@ -1,0 +1,220 @@
+{
+ "about": "A crown over a rose stone, for the best player of a round.",
+ "layers": [
+  {
+   "id": "halo",
+   "shape": "circle",
+   "w": 156,
+   "h": 156,
+   "material": "gold",
+   "depth": 2,
+   "hollow": 4,
+   "y": 6,
+   "solid": 0.9
+  },
+  {
+   "id": "rays",
+   "shape": "sun",
+   "w": 186,
+   "h": 186,
+   "material": "topaz",
+   "points": 20,
+   "inner": 0.86,
+   "depth": 1,
+   "edge": 0.4,
+   "y": 6
+  },
+  {
+   "id": "cushion",
+   "shape": "clover",
+   "w": 130,
+   "h": 130,
+   "material": "amethyst",
+   "points": 8,
+   "inner": 0.86,
+   "finish": "smooth",
+   "depth": 10,
+   "y": 6,
+   "shadow": 0.5
+  },
+  {
+   "id": "rim",
+   "shape": "clover",
+   "w": 108,
+   "h": 108,
+   "material": "gold",
+   "points": 8,
+   "inner": 0.88,
+   "depth": 2.5,
+   "hollow": 5,
+   "y": 6
+  },
+  {
+   "id": "crown",
+   "shape": "crown",
+   "w": 88,
+   "h": 66,
+   "material": "gold",
+   "depth": 7,
+   "fold": 0.4,
+   "y": -2,
+   "shadow": 0.7
+  },
+  {
+   "id": "band",
+   "shape": "bar",
+   "w": 72,
+   "h": 24,
+   "material": "gold",
+   "depth": 3,
+   "y": 28,
+   "shadow": 0.4
+  },
+  {
+   "id": "stones",
+   "shape": "diamond",
+   "w": 10,
+   "h": 12,
+   "material": "rose",
+   "finish": "gem",
+   "depth": 2.5,
+   "copies": 3,
+   "apart": 20,
+   "y": 28,
+   "edge": 0.6,
+   "glow": 0.3
+  },
+  {
+   "id": "pearls",
+   "shape": "circle",
+   "w": 10,
+   "h": 10,
+   "material": "white",
+   "finish": "smooth",
+   "depth": 5,
+   "copies": 2,
+   "apart": 88,
+   "y": -17,
+   "edge": 0
+  },
+  {
+   "id": "peak",
+   "shape": "circle",
+   "w": 12,
+   "h": 12,
+   "material": "white",
+   "finish": "smooth",
+   "depth": 6,
+   "y": -31,
+   "edge": 0
+  }
+ ],
+ "moves": [
+  {
+   "layer": "cushion",
+   "do": "arrive",
+   "at": 0,
+   "for": 0.6,
+   "size": 0.3,
+   "turn": -45
+  },
+  {
+   "layer": "rim",
+   "do": "join",
+   "at": 0.15,
+   "cut": "quarters",
+   "far": 22
+  },
+  {
+   "layer": "halo",
+   "do": "appear",
+   "at": 0.3
+  },
+  {
+   "layer": "rays",
+   "do": "arrive",
+   "at": 0.45,
+   "for": 0.8,
+   "size": 0.6,
+   "turn": 36,
+   "ease": "end"
+  },
+  {
+   "layer": "crown",
+   "do": "arrive",
+   "at": 0.5,
+   "for": 0.6,
+   "y": -90,
+   "ease": "bounce"
+  },
+  {
+   "layer": "band",
+   "do": "arrive",
+   "at": 0.5,
+   "for": 0.6,
+   "y": -90,
+   "ease": "bounce"
+  },
+  {
+   "layer": "stones",
+   "do": "arrive",
+   "at": 0.95,
+   "for": 0.4,
+   "size": 0
+  },
+  {
+   "layer": "pearls",
+   "do": "arrive",
+   "at": 1.02,
+   "for": 0.4,
+   "size": 0
+  },
+  {
+   "do": "flash",
+   "at": 0.72,
+   "power": 0.8
+  },
+  {
+   "do": "glow",
+   "at": 0.72,
+   "for": 1.3,
+   "power": 1.1
+  },
+  {
+   "do": "rings",
+   "at": 0.72,
+   "count": 2
+  },
+  {
+   "do": "sparks",
+   "at": 0.74,
+   "count": 14,
+   "far": 58
+  },
+  {
+   "do": "trace",
+   "at": 0.97
+  },
+  {
+   "do": "shine",
+   "at": 1.47
+  },
+  {
+   "do": "sound",
+   "at": 0.7,
+   "sound": "level-up"
+  },
+  {
+   "do": "shine",
+   "at": 5.22,
+   "again": 5
+  },
+  {
+   "layer": "peak",
+   "do": "arrive",
+   "at": 1.02,
+   "for": 0.4,
+   "size": 0
+  }
+ ]
+}

@@ -1,0 +1,165 @@
+{
+ "about": "Two chevrons on a bronze shield.",
+ "layers": [
+  {
+   "id": "plate",
+   "shape": "shield",
+   "w": 146,
+   "h": 164,
+   "material": "smoke",
+   "finish": "glass",
+   "depth": 5,
+   "edge": 1.2,
+   "shadow": 0.5
+  },
+  {
+   "id": "ears",
+   "shape": "leaf",
+   "w": 26,
+   "h": 70,
+   "material": "bronze",
+   "depth": 6,
+   "x": 54,
+   "y": -14,
+   "turn": 24,
+   "mirror": true,
+   "shadow": 0.4
+  },
+  {
+   "id": "shield",
+   "shape": "crest",
+   "w": 116,
+   "h": 132,
+   "material": "bronze",
+   "depth": 10,
+   "fold": 0.7,
+   "shadow": 0.5
+  },
+  {
+   "id": "inset",
+   "shape": "crest",
+   "w": 84,
+   "h": 98,
+   "material": "steel",
+   "depth": 5,
+   "sunk": true,
+   "edge": 0.8
+  },
+  {
+   "id": "upper",
+   "shape": "chevron",
+   "w": 54,
+   "h": 42,
+   "material": "copper",
+   "depth": 6,
+   "y": -15,
+   "shadow": 0.6
+  },
+  {
+   "id": "lower",
+   "shape": "chevron",
+   "w": 54,
+   "h": 42,
+   "material": "bronze",
+   "depth": 6,
+   "y": 8,
+   "shadow": 0.6
+  },
+  {
+   "id": "rivets",
+   "shape": "circle",
+   "w": 6.5,
+   "h": 6.5,
+   "material": "gold",
+   "depth": 3,
+   "copies": 3,
+   "apart": 27,
+   "y": -43,
+   "edge": 0
+  }
+ ],
+ "moves": [
+  {
+   "layer": "plate",
+   "do": "appear",
+   "at": 0,
+   "before": 0.3
+  },
+  {
+   "layer": "shield",
+   "do": "join",
+   "at": 0.1
+  },
+  {
+   "layer": "ears",
+   "do": "arrive",
+   "at": 0.4,
+   "for": 0.45,
+   "y": 26
+  },
+  {
+   "layer": "inset",
+   "do": "appear",
+   "at": 0.4
+  },
+  {
+   "layer": "upper",
+   "do": "arrive",
+   "at": 0.62,
+   "for": 0.4,
+   "y": -60
+  },
+  {
+   "layer": "lower",
+   "do": "arrive",
+   "at": 0.74,
+   "for": 0.4,
+   "y": 60
+  },
+  {
+   "layer": "rivets",
+   "do": "appear",
+   "at": 0.95
+  },
+  {
+   "do": "flash",
+   "at": 0.52,
+   "power": 0.6400000000000001
+  },
+  {
+   "do": "glow",
+   "at": 0.52,
+   "for": 1.3,
+   "power": 0.8800000000000001
+  },
+  {
+   "do": "rings",
+   "at": 0.52,
+   "count": 2
+  },
+  {
+   "do": "sparks",
+   "at": 0.54,
+   "count": 8,
+   "far": 40
+  },
+  {
+   "do": "trace",
+   "at": 0.77
+  },
+  {
+   "do": "shine",
+   "at": 1.27
+  },
+  {
+   "do": "sound",
+   "at": 0.5,
+   "sound": "ui-confirm"
+  },
+  {
+   "do": "shine",
+   "at": 5.02,
+   "again": 5
+  }
+ ]
+}
