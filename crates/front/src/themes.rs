@@ -133,7 +133,7 @@ pub struct Game {
     pub about: &'static str,
 }
 
-pub const GAMES: [Game; 9] = [
+pub const GAMES: [Game; 10] = [
     Game { id: "village-quest", name: "Village quest", about: "Third person" },
     Game { id: "neon-city", name: "Neon city", about: "First person" },
     Game { id: "side-platformer", name: "Side platformer", about: "Side view" },
@@ -143,6 +143,7 @@ pub const GAMES: [Game; 9] = [
     Game { id: "moon-base", name: "Moon base", about: "Low gravity" },
     Game { id: "shrine-hill", name: "Shrine hill", about: "Anime" },
     Game { id: "ember-ruins", name: "Ember ruins", about: "Anime" },
+    Game { id: "raider-keep", name: "Raider keep", about: "Fights" },
 ];
 
 /// The graphics styles that have a picture.
@@ -182,7 +183,7 @@ macro_rules! pictures {
 pictures!(
     "red-moor", "rainy-neon", "anime", "crimson-hall", "winter", "retro-pixel", "horror", "space", "golden-hour", "summer-road", "hand-painted",
     "low-poly", "noir", "comic-ink", "dreamy-pastel", "cartoon", "realistic-day", "overcast", "moonlit-night", "dark-anime", "dark-hall",
-    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins",
+    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep",
     "fallen-keep", "fallen-keep-red", "summer-road-dusk", "landing-bay",
 );
 

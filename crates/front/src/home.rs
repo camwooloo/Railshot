@@ -1097,7 +1097,7 @@ impl Home {
             add(t.icon, t.title, t.about, Desk::ALL.get(i).map_or(Do::Watch, |d| Do::Desk(*d)));
         }
         add(icon::PLUS, "Empty scene", "A player and an open meadow", game("blank", false));
-        add(icon::GAMES, "Starter games", "Nine small games that already play", Do::Go(Page::Games));
+        add(icon::GAMES, "Starter games", "Ten small games that already play", Do::Go(Page::Games));
         add(icon::FOLDER, "Open a scene", "Yours, and the ones that come with Railshot", Do::Go(Page::Scenes));
         add(icon::IMPORT, "Import a model", "GLB, FBX, OBJ, STL or a 3D Builds export", Do::Import);
         add(icon::PEOPLE, "New character", "Choose the face, hair and clothes yourself", Do::Want(Want::NewCharacter));
