@@ -281,6 +281,7 @@ impl Editor {
         self.menus.trying = on.then(|| {
             let mut m = run::Menus::new(&doc.root, &doc.scene.menus.theme, "none");
             (m.keys, m.settings) = self.menus.examples.clone();
+            m.values = doc.menu_desk.screen.example_values();
             m.show_this(&doc.menu_desk.name, (*doc.menu_desk.screen).clone());
             m
         });
