@@ -4,11 +4,14 @@ use crate::Args;
 use crate::assets::Reading;
 use crate::audio::Audio;
 use crate::world::{How, PLAYER, Sound};
+use crate::controls::Controls;
 use crate::doc::{self, Doc};
 use crate::editor::{Action, Editor, Facts, Next};
+use crate::pad::{Held, Pad};
 use crate::pc::{self, Load, Pace};
 use crate::perf::{Perf, Stats};
-use crate::play::{Game, Play};
+use crate::play::{Before, Game, Play};
+use crate::save::{Place, Session, Snapshot, Store, Way, Wish};
 use crate::player::Input;
 use crate::remote::{self, Link, Reply, Request};
 use crate::discord::{self, Discord};
@@ -26,6 +29,7 @@ use glam::{Quat, Vec2, Vec3};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -270,12 +274,16 @@ struct Engine {
     egui: egui_winit::State,
     doc: Doc,
     editor: Editor,
+    /// Saved games, keys and settings of whoever plays.
+    store: Rc<Store>,
+    pad: Option<Pad>,
+    /// How the gamepad is held, as far as we know.
+    held: Held,
     play: Option<Play>,
     audio: Option<Audio>,
     perf: Perf,
     stats: Stats,
     keys: HashSet<KeyCode>,
-    jump: bool,
     /// Where the mouse pointer is in the window, from 0 to 1.
     pointer: Vec2,
     last_follow: Instant,
@@ -313,6 +321,12 @@ impl Engine {
         frame::dress(&window);
         let (ctx, egui) = interface_for(&window, &proxy);
         let now = Instant::now();
+        let place = args.place.clone().unwrap_or_else(|| Place::editor(&doc.root, args.background.then_some(name.as_str())));
+        let usual = Controls::load(&doc.root).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            Controls::default()
+        });
+        let store = Rc::new(Store::new(place, usual));
         let mut engine = Self {
             name,
             run,
@@ -343,12 +357,14 @@ impl Engine {
             egui,
             doc,
             editor: Editor::new(),
+            store,
+            pad: (!args.background && args.bench.is_none()).then(Pad::start),
+            held: Held::default(),
             play: None,
             audio: if args.mute || args.background { None } else { Audio::new() },
             perf: Perf::new(2.0),
             stats: Stats::default(),
             keys: HashSet::new(),
-            jump: false,
             pointer: Vec2::splat(0.5),
             last_follow: now,
             last_script_check: now,
@@ -456,6 +472,7 @@ impl Engine {
             return;
         }
         self.last_look = now;
+        self.store.flush();
         let (open, playing) = (!self.hidden, self.play.is_some() && self.bench.is_none());
         if let Some(r) = &mut self.run {
             r.change(|e| (e.open, e.playing) = (open, playing));
@@ -496,6 +513,7 @@ impl Engine {
         if !hidden {
             self.need_card()?;
             self.paused = false;
+            self.pad.get_or_insert_with(Pad::start);
             self.window.set_minimized(false);
             self.window.set_visible(true);
             self.window.focus_window();
@@ -513,6 +531,7 @@ impl Engine {
             self.window.set_fullscreen(None);
             self.window.set_visible(false);
             self.audio = None;
+            (self.pad, self.held) = (None, Held::default());
         } else if !self.mute {
             self.audio = Audio::new();
             if self.play.is_some() {
@@ -528,13 +547,31 @@ impl Engine {
         Ok(())
     }
 
+    /// A new game from the start of the open scene.
     fn start_play(&mut self) {
+        // It goes on with the same group of players.
+        let discord = self.play.take().map(|p| std::mem::take(&mut p.game_mut().world.discord)).unwrap_or_default();
+        self.go_on(Before { discord, store: self.store.clone(), session: Session::default() }, None, &Way::default());
+    }
+    /// Play the open scene with what came before it, and as it was saved if it was.
+    fn go_on(&mut self, before: Before, state: Option<(Snapshot, Option<Way>)>, way: &Way) {
         self.doc.commit();
         self.editor.studio.silence();
         self.need_person();
-        // The next scene of a running game goes on with the same group of players.
-        let before = self.play.take().map(|p| std::mem::take(&mut p.game_mut().world.discord)).unwrap_or_default();
-        self.play = Some(Play::after(before, &self.doc.scene, self.doc.library.clone(), &self.doc.scripts()));
+        let mut p = Play::after(before, &self.doc.scene, self.doc.library.clone(), &self.doc.scripts());
+        match state {
+            Some((s, way)) => p.restore(&s, &self.doc.scene, way.as_ref()),
+            None => p.arrive(way),
+        }
+        // Keys that are held down go on, so that a player who walks through a door doesn't stop.
+        {
+            let input = &mut p.game_mut().world.input;
+            self.keys.iter().for_each(|k| input.press(&key_name(*k), true));
+            hold(input, &self.held);
+            input.end_step();
+            input.take_jump();
+        }
+        self.play = Some(p);
         self.start_sound();
         if let Some(r) = self.renderer.as_mut().filter(|_| self.doc.plays_effects()) {
             r.warm_effects();
@@ -572,8 +609,54 @@ impl Engine {
             w.sounds.push(Sound { name, volume, pitch: 1.0, at: None, how: How::Loop });
         }
     }
+    /// What scripts and menus have asked for in the last step.
+    fn do_wishes(&mut self) {
+        let wishes = self.play.as_ref().map(|p| std::mem::take(&mut p.game_mut().world.wishes)).unwrap_or_default();
+        for wish in wishes {
+            let done = match wish {
+                Wish::Save { slot, label } => self.save_game(&slot, &label),
+                // Everything else was asked for in the game that is over now.
+                Wish::Load(slot) => match self.load_game(&slot) {
+                    Ok(()) => return,
+                    e => e,
+                },
+            };
+            if let Err(e) = done {
+                self.complain(&e);
+            }
+        }
+    }
+    fn complain(&mut self, e: &str) {
+        let Some(p) = &self.play else { return };
+        let g = &mut *p.game_mut();
+        g.log.errors += 1;
+        g.log.add(g.world.time, format!("error: {e}"));
+    }
+    fn save_game(&mut self, slot: &str, label: &str) -> Result<(), String> {
+        let p = self.play.as_mut().ok_or("nothing is playing")?;
+        p.save(slot, label, &self.doc.file, &self.doc.scene).map_err(|e| format!("the game could not be saved: {e}"))
+    }
+    /// Go on with a saved game, whatever is playing now.
+    fn load_game(&mut self, slot: &str) -> Result<(), String> {
+        let saved = self.store.read(slot)?;
+        if saved.scene() != self.doc.file {
+            if self.doc.unsaved() {
+                return Err("the open scene has unsaved changes, so the saved game can't change to its own scene".into());
+            }
+            self.doc.load(saved.scene())?;
+            self.editor.arrive(&self.doc);
+        }
+        let discord = self.play.take().map(|p| std::mem::take(&mut p.game_mut().world.discord)).unwrap_or_default();
+        self.go_on(Before { discord, store: self.store.clone(), session: saved.session }, Some((saved.state, None)), &Way::default());
+        if let Some(p) = &mut self.play {
+            p.send("loaded", slot);
+        }
+        Ok(())
+    }
+
     fn stop_play(&mut self) {
         self.play = None;
+        self.store.flush();
         if let Some(a) = &mut self.audio {
             a.stop_all();
         }
@@ -616,14 +699,7 @@ impl Engine {
     /// Tell scripts about a key or mouse button.
     fn tell(&self, name: String, down: bool) {
         let Some(p) = &self.play else { return };
-        let input = &mut p.game_mut().world.input;
-        if down {
-            if input.down.insert(name.clone()) {
-                input.pressed.insert(name);
-            }
-        } else {
-            input.down.remove(&name);
-        }
+        p.game_mut().world.input.press(&name, down);
     }
 
     fn mouse(&mut self, x: f32, y: f32) {
@@ -631,7 +707,11 @@ impl Engine {
             return;
         }
         match &mut self.play {
-            Some(p) => p.look(x * LOOK, y * LOOK),
+            Some(p) => {
+                let t = self.store.taste();
+                let speed = LOOK * t.mouse_speed;
+                p.look(x * speed, if t.invert_look { -y } else { y } * speed);
+            }
             None => self.editor.look(x * LOOK * 1.6, y * LOOK * 1.6),
         }
     }
@@ -668,7 +748,7 @@ impl Engine {
                 if !on {
                     self.keys.clear();
                     if let Some(p) = &self.play {
-                        p.game_mut().world.input.down.clear();
+                        p.game_mut().world.input.let_go();
                     }
                     self.editor.flying = false;
                     self.capture(false);
@@ -682,6 +762,8 @@ impl Engine {
                 let number = match button {
                     MouseButton::Left => 1,
                     MouseButton::Right => 2,
+                    MouseButton::Back => 4,
+                    MouseButton::Forward => 5,
                     _ => 3,
                 };
                 let down = state == ElementState::Pressed;
@@ -727,7 +809,6 @@ impl Engine {
                         self.window.set_fullscreen(full);
                     }
                     KeyCode::Escape if self.play.is_some() => self.capture(false),
-                    KeyCode::Space => self.jump = true,
                     _ => {}
                 }
             }
@@ -793,6 +874,35 @@ impl Engine {
         (Instant::now() < due).then_some(due)
     }
 
+    /// What happened on the gamepad goes to the game.
+    fn read_pad(&mut self) {
+        let Some(news) = self.pad.as_ref().and_then(Pad::take) else { return };
+        // Another program may be in front, and it may be for that.
+        self.held = if self.focused { news.held } else { Held { buttons: Default::default(), sticks: Default::default(), triggers: Default::default(), ..news.held } };
+        if let Some(p) = self.play.as_ref().filter(|_| self.focused && self.bench.is_none()) {
+            let input = &mut p.game_mut().world.input;
+            news.presses.iter().for_each(|(name, down)| input.press(name, *down));
+            hold(input, &self.held);
+        }
+    }
+
+    /// What the player wants, from the keys and sticks that belong to it.
+    fn moves(&mut self, dt: f32) -> Input {
+        let Some(p) = &mut self.play else { return Input::default() };
+        let (m, jump, turn) = {
+            let g = &mut *p.game_mut();
+            let i = &mut g.world.input;
+            (i.moves(), i.take_jump(), self.store.controls().stick_turn)
+        };
+        if m.look != Vec2::ZERO && self.bench.is_none() {
+            let t = self.store.taste();
+            // Small movements aim, and large ones turn quickly. Up and down needs less than all around.
+            let speed = m.look * m.look.length() * turn.to_radians() * t.stick_speed * dt;
+            p.look(speed.x, if t.invert_look { speed.y } else { -speed.y } * 0.62);
+        }
+        Input { walk: m.walk, run: m.run, jump, let_go: !m.jump }
+    }
+
     fn key(&self, k: KeyCode) -> f32 {
         self.keys.contains(&k) as u32 as f32
     }
@@ -830,15 +940,8 @@ impl Engine {
         self.last_frame = now;
         let dt = real.min(0.1);
 
-        let mut input = Input {
-            walk: Vec2::new(
-                self.key(KeyCode::KeyD) - self.key(KeyCode::KeyA),
-                self.key(KeyCode::KeyW) - self.key(KeyCode::KeyS),
-            ),
-            run: self.shift(),
-            jump: std::mem::take(&mut self.jump),
-            let_go: !self.keys.contains(&KeyCode::Space),
-        };
+        self.read_pad();
+        let mut input = self.moves(dt);
         if let Some(w) = &mut self.walk {
             input = w.input;
             if let Some(p) = &self.play
@@ -846,9 +949,7 @@ impl Engine {
             {
                 let keys = &mut p.game_mut().world.input;
                 for k in &w.keys {
-                    if keys.down.insert(k.clone()) {
-                        keys.pressed.insert(k.clone());
-                    }
+                    keys.press(k, true);
                 }
             }
             w.input.jump = false;
@@ -861,7 +962,8 @@ impl Engine {
             if self.editor.flying {
                 let up = self.key(KeyCode::KeyE) - self.key(KeyCode::KeyQ);
                 let fast = self.shift();
-                self.editor.fly(dt, Vec3::new(input.walk.x, up, -input.walk.y), fast);
+                let (right, back) = (self.key(KeyCode::KeyD) - self.key(KeyCode::KeyA), self.key(KeyCode::KeyS) - self.key(KeyCode::KeyW));
+                self.editor.fly(dt, Vec3::new(right, up, back), fast);
             }
         }
         if self.walk.as_ref().is_some_and(|w| w.left <= 0.0)
@@ -869,7 +971,7 @@ impl Engine {
         {
             if let Some(p) = &self.play {
                 for k in &w.keys {
-                    p.game_mut().world.input.down.remove(k);
+                    p.game_mut().world.input.press(k, false);
                 }
             }
             let mut result = self.player();
@@ -881,6 +983,10 @@ impl Engine {
         self.editor.step(dt, &self.doc);
         self.sync();
         self.sync_effects(now);
+        if let Some(a) = self.audio.as_mut().filter(|_| self.play.is_none()) {
+            // A sound that was asked for in the editor may have been made by now.
+            a.listen(Vec3::ZERO, Vec3::X);
+        }
         if self.hidden && self.bench.is_none() && !picture {
             return Ok(());
         }
@@ -949,25 +1055,36 @@ impl Engine {
     fn advance(&mut self, now: Instant, dt: f32, input: Input) -> Result<(), String> {
         let Some(p) = &mut self.play else { return Ok(()) };
         if p.scripts().is_some() {
-            let at = Vec2::new(self.pointer.x * 2.0 - 1.0, 1.0 - self.pointer.y * 2.0);
+            let mut at = Vec2::new(self.pointer.x * 2.0 - 1.0, 1.0 - self.pointer.y * 2.0);
             let view = p.view();
             let tall = (view.fov * 0.5).tan();
             let size = self.window.inner_size();
             let aspect = size.width.max(1) as f32 / size.height.max(1) as f32;
+            // Where the view doesn't turn, the right stick points from the middle, where the player is.
+            if let Some(a) = p.game().world.input.aim().filter(|_| !p.game().player.settings.kind.mouse_look()) {
+                at = a * Vec2::new(0.6 / aspect, 0.6);
+            }
             let dir = view.rot * Vec3::new(at.x * tall * aspect, at.y * tall, -1.0).normalize();
             p.game_mut().world.input.pointer = (view.eye, dir);
         }
         p.update(dt, input);
-        let (sounds, next, words) = {
+        let (sounds, next, words, wishes) = {
             let w = &mut p.game_mut().world;
-            (std::mem::take(&mut w.sounds), w.next_scene.take(), std::mem::take(&mut w.texts_changed))
+            if let Some([strong, fine, seconds]) = w.rumble.take()
+                && let (Some(pad), true) = (&self.pad, w.input.with_pad)
+            {
+                let k = self.store.taste().rumble;
+                pad.shake([strong * k, fine * k, seconds]);
+            }
+            (std::mem::take(&mut w.sounds), w.next_scene.take(), std::mem::take(&mut w.texts_changed), !w.wishes.is_empty())
         };
         if let Some(a) = &mut self.audio {
             let view = p.view();
             {
                 let g = p.game();
                 let ear = if g.player.exists() && g.camera.is_none() { g.player.feet() + Vec3::Y * g.player.settings.height * 0.9 } else { view.eye };
-                a.volume = g.world.scene.sound.volume;
+                let t = self.store.taste();
+                a.set_volume(g.world.scene.sound.volume * t.volume, t.music_volume);
                 a.listen(ear, view.rot * Vec3::X);
                 if now - self.last_listen > LISTEN_AROUND {
                     self.last_listen = now;
@@ -981,15 +1098,33 @@ impl Engine {
         if words {
             self.last_hud = None;
         }
-        if let Some(name) = next {
-            let done = if self.doc.unsaved() { Err("the open scene has unsaved changes".into()) } else { self.doc.load(&name).map(drop) };
+        if let Some((slot, result)) = self.store.written() {
+            match &result {
+                Ok(()) => p.send("saved", &slot),
+                Err(_) => p.send("save_failed", &slot),
+            }
+            if let Err(e) = result {
+                self.complain(&e);
+            }
+        }
+        if wishes {
+            self.do_wishes();
+        }
+        let Some(p) = &mut self.play else { return Ok(()) };
+        if let Some((name, way)) = next {
+            let done = if self.doc.unsaved() {
+                Err("the open scene has unsaved changes".into())
+            } else {
+                // First, because what it is like now is compared with the scene that is still open.
+                let before = p.leave(&way, &self.doc.file, &self.doc.scene);
+                self.doc.load(&name).map(|_| before)
+            };
             match done {
-                Ok(()) => self.start_play(),
-                Err(e) => {
-                    let g = &mut *p.game_mut();
-                    g.log.errors += 1;
-                    g.log.add(g.world.time, format!("error: load_scene(\"{name}\"): {e}"));
+                Ok(mut before) => {
+                    let state = before.session.kept.remove(&name).map(|s| (s, Some(way.clone())));
+                    self.go_on(before, state, &way);
                 }
+                Err(e) => self.complain(&format!("load_scene(\"{name}\"): {e}")),
             }
         } else if self.bench.is_none() && now - self.last_script_check > LOOK_FOR_NEW_SCRIPTS {
             self.last_script_check = now;
@@ -1255,6 +1390,13 @@ impl Engine {
                 None
             }
             Action::Note(n) => Some(n),
+            Action::Hear(name, volume) => {
+                if let Some(a) = &mut self.audio {
+                    a.begin(&self.doc.sounds(), std::slice::from_ref(&name));
+                    a.play(crate::world::Sound { at: None, ..crate::world::Sound::once(name, volume, Vec3::ZERO) });
+                }
+                None
+            }
             Action::Choose { folder } => choose(&self.window, folder).map(|path| self.editor.bring_in(&mut self.doc, &path)),
             Action::BringIn(paths) => Some(paths.iter().map(|p| self.editor.bring_in(&mut self.doc, p)).collect::<Vec<String>>().join(". ")),
             Action::Portrait(name) => {
@@ -1775,6 +1917,32 @@ impl Engine {
                     "note": "Discord is only told while a person plays in the open window",
                 }))
             }
+            "controls" => {
+                if args.as_object().is_some_and(|a| !a.is_empty()) {
+                    let new = self.store.usual().changed(args)?;
+                    new.save(&self.doc.root)?;
+                    self.store.set_usual(new);
+                }
+                let c = self.store.usual();
+                Ok(json!({ "controls": c, "gamepad_buttons": crate::controls::PAD.iter().map(|p| json!([p.0, p.1[0]])).collect::<Vec<_>>(),
+                    "gamepad": self.held.name, "changed_by_player": self.store.has_own_buttons() }))
+            }
+            "saves" => Ok(json!({ "saves": self.store.list(), "note": "Engines without a window have saved games of their own, apart from the person's" })),
+            "save_game" => {
+                let slot = text("slot")?.to_lowercase();
+                self.save_game(&slot, args["label"].as_str().unwrap_or(""))?;
+                self.store.finish()?;
+                let mut done = json!({ "saved": slot });
+                merge(&mut done, self.log(5));
+                Ok(done)
+            }
+            "load_game" => {
+                self.load_game(text("slot")?)?;
+                let mut done = json!({ "scene": self.doc.file, "player": self.player() });
+                merge(&mut done, self.log(20));
+                Ok(done)
+            }
+            "delete_save" => Ok(json!({ "deleted": self.store.delete(text("slot")?)? })),
             "blocks" => {
                 let mut themes: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
                 for b in crate::kit::all().filter(|b| !b.theme.is_empty() && args["theme"].as_str().is_none_or(|t| t == b.theme)) {
@@ -2001,6 +2169,9 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "make_character" => format!("Made the character {}", of("name")),
         "camera" => "Moved the view".into(),
         "quality" => "Changed the quality".into(),
+        "controls" if args.as_object().is_some_and(|a| !a.is_empty()) => "Changed the controls".into(),
+        "save_game" => format!("Saved the game as {}", of("slot")),
+        "load_game" => format!("Loaded the saved game {}", of("slot")),
         "import_model" | "import_material" => format!("Imported {}", of("name")),
         "import_animations" => format!("Imported animations for {}", of("model")),
         _ => return None,
@@ -2028,6 +2199,13 @@ fn utc_now() -> String {
     let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
     let y = yoe + era * 400 + (m <= 2) as u64;
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", s / 3600 % 24, s / 60 % 60, s % 60)
+}
+
+/// Sticks and triggers as they are now, and buttons that were down before the game began.
+fn hold(input: &mut crate::controls::Buttons, held: &Held) {
+    held.buttons.iter().for_each(|b| if !input.holds(b) { input.press(b, true) });
+    (0..2).for_each(|i| (input.stick(i, held.sticks[i]), input.trigger(i, held.triggers[i])).0);
+    input.maker = held.maker;
 }
 
 /// The name of a key in scripts.

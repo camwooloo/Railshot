@@ -27,9 +27,15 @@ pub fn place(p: Picture) -> (usize, usize) {
     (before, kinds(p))
 }
 
+static ALL: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
+
+/// The same, or nothing as long as they aren't made.
+pub fn made() -> Option<&'static [Vec<u8>]> {
+    ALL.get().map(|a| &**a)
+}
+
 /// All pictures, one after the other. The first call takes a moment.
 pub fn all() -> &'static [Vec<u8>] {
-    static ALL: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
     ALL.get_or_init(|| {
         let each: Vec<(Picture, usize)> = Picture::ALL.iter().flat_map(|p| (0..kinds(*p)).map(move |i| (*p, i))).collect();
         std::thread::scope(|s| {
@@ -250,8 +256,7 @@ fn spot(p: Picture, kind: usize, x: f32, y: f32) -> (f32, f32, f32) {
     }
 }
 
-
-/// The last number is the root of how much there is.
+/// For each pixel how steep it is, its heat, and the root of how much there is.
 pub fn picture(p: Picture, kind: usize, side: usize) -> Vec<u8> {
     let at = |i: isize| (i as f32 + 0.5) / side as f32 * 2.0 - 1.0;
     // One more on each side, to see how steep it is.

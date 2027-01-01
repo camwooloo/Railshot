@@ -1,9 +1,10 @@
 //! What AI tools can do with effects.
 
-use super::{Effect, Layer, MAX_LAYERS, draw::Item};
+use super::{Effect, Layer, MAX_LAYERS, draw::{Item, PATH}};
 use crate::doc::Doc;
 use crate::editor::stage::{Back, Stage};
 use crate::render::{Image, Renderer};
+use glam::{Quat, Vec3};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -24,6 +25,7 @@ AN EFFECT
   sound        the name of a sound or a piece, heard at the start. shake moves the view of a player nearby, from 0.1 for a bump to 1
   turn         degrees around X, Y and Z for the whole effect. [90, 0, 0] lets a flat circle stand like a gate
   height       how many metres above the ground it is usually placed. 0 for what stands on the ground
+  flies        true for what belongs to something that flies. Previews then let it fly in a circle
   light        a lamp that burns along with it, or null. strength 10 is a small lamp, 100 a strong flash. fade is its strength over seconds
   layers       1 to {MAX_LAYERS}, each with a name of its own. Everything left out has its usual value
 
@@ -154,7 +156,8 @@ pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, 
         return Err("'times' must be a list of seconds".into());
     }
     let mut stage = Stage::default();
-    stage.show_effect(&e, back);
+    stage.show_effect(&e, back, e.flies);
+    stage.jump();
     if let Some(near) = args["closer"].as_f64() {
         stage.closer((near as f32).clamp(0.2, 8.0).ln());
         stage.jump();
@@ -171,7 +174,7 @@ pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, 
     let mut sheet = Image { width: (w * across) as u32, height: (h * down) as u32, rgba: vec![255; w * across * h * down * 4] };
     r.hurry();
     for (n, t) in times.iter().enumerate() {
-        r.set_effects(&[on_stage(e.clone(), *t)]);
+        r.set_effects(&[on_stage(e.clone(), *t, e.flies)]);
         for _ in 0..r.frames_to_settle().max(2) {
             r.render(&stage.view(), *t, s.environment.exposure)?;
         }
@@ -191,10 +194,20 @@ pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, 
     Ok((sheet, about))
 }
 
-/// The effect as it stands on the stage.
-pub fn on_stage(e: Arc<Effect>, age: f32) -> Item {
-    let at = glam::Vec3::Y * e.height;
-    Item { age, floor: 0.0, seed: 3, ..Item::new(e, at) }
+/// How far from the middle a flying effect goes around, in metres.
+pub const ROUND: f32 = 1.6;
+
+/// The effect as it stands on the stage, or as it flies around there.
+pub fn on_stage(e: Arc<Effect>, age: f32, flying: bool) -> Item {
+    let up = Vec3::Y * e.height.max(if flying { 0.8 } else { 0.0 });
+    let at = |t: f32| up + Quat::from_rotation_y(-t * 3.2) * Vec3::X * ROUND;
+    let path = if flying {
+        let gap = e.longest().clamp(0.1, 3.0) / (PATH - 2) as f32;
+        (0..PATH).map(|i| age - i as f32 * gap).map(|t| at(t).extend(t)).collect()
+    } else {
+        vec![]
+    };
+    Item { age, floor: 0.0, seed: 3, path, ..Item::new(e, if flying { at(age) } else { up }) }
 }
 
 #[cfg(test)]

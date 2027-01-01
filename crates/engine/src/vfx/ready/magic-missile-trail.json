@@ -3,10 +3,11 @@
   "height": 1.2,
   "endless": true,
   "seconds": 1,
+  "flies": true,
   "light": {"color": "#b080ff", "strength": 12, "range": 6, "height": 0},
   "layers": [
-    {"name": "Core", "rate": 40, "life": 0.18, "size": 0.42, "speed": 0, "follow": true, "colors": [{"at": 0, "color": "#ffffff"}, {"at": 1, "color": "#b070ff"}], "fade": [[0, 0.16], [1, 0]], "glow": 3.5, "soft": 0},
-    {"name": "Tail", "look": "smoke", "rate": 60, "life": 0.65, "speed": 0.15, "spread": 180, "stir": 0.12, "size": 0.36, "grow": [[0, 1], [1, 0.2]], "spin": 90, "colors": [{"at": 0, "color": "#d8a8ff"}, {"at": 0.5, "color": "#8a3cff"}, {"at": 1, "color": "#2a1080"}], "fade": [[0, 0.3], [1, 0]], "glow": 3, "dissolve": 0.7, "soft": 0.05},
+    {"name": "Core", "rate": 40, "life": 0.18, "size": 0.42, "speed": 0, "follow": true, "colors": [{"at": 0, "color": "#ffffff"}, {"at": 1, "color": "#b070ff"}], "fade": [[0, 0.4], [1, 0]], "glow": 5, "soft": 0},
+    {"name": "Tail", "look": "smoke", "rate": 60, "life": 0.65, "speed": 0.15, "spread": 180, "stir": 0.12, "size": 0.36, "grow": [[0, 1], [1, 0.2]], "spin": 90, "colors": [{"at": 0, "color": "#d8a8ff"}, {"at": 0.5, "color": "#8a3cff"}, {"at": 1, "color": "#2a1080"}], "fade": [[0, 0.6], [1, 0]], "glow": 4, "dissolve": 0.7, "soft": 0.05},
     {"name": "Sparks", "look": "spark", "rate": 46, "life": 0.8, "speed": 0.7, "spread": 180, "stir": 0.3, "weight": 0.05, "size": 0.055, "size_mix": 0.6, "colors": [{"at": 0, "color": "#ffffff"}, {"at": 1, "color": "#a060ff"}], "fade": [[0, 1], [1, 0]], "glow": 10, "flicker": 0.5, "soft": 0}
   ]
 }

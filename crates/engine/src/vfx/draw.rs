@@ -272,11 +272,6 @@ impl Vfx {
             pass.draw(0..c.corners, 0..c.count);
         }
     }
-
-    /// How many calls and particles the last picture had.
-    pub fn drawn(&self) -> (usize, u32) {
-        (self.calls.len(), self.calls.iter().map(|c| c.count).sum())
-    }
 }
 
 fn buffer(device: &wgpu::Device, size: usize) -> wgpu::Buffer {

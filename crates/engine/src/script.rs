@@ -19,6 +19,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime};
 
+mod keep;
+
 /// A script that takes longer than this in one go is stopped, so that the engine never hangs.
 const TIME_LIMIT: Duration = Duration::from_millis(500);
 const MEMORY_LIMIT: usize = 512 << 20;
@@ -76,9 +78,17 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
 
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
          player.exists, player.data. Compare with other == player.
-INPUT    input.down("w") held now, input.pressed("space") since the last step, input.pointer() returns two vectors:
-         where the camera is, and the direction through the mouse pointer.
-         Names: a-z 0-9 space shift ctrl alt tab enter escape up down left right mouse1 mouse2 mouse3
+INPUT    input.down("use") held now, input.pressed("use") since the last step, input.amount("use") from 0 to 1, how far a stick or
+         trigger is pushed. Use the names of actions: they work with keyboard, mouse and gamepad, and players can change their buttons.
+         Every game has move_forward move_back move_left move_right jump run look_up look_down look_left look_right, which the player
+         obeys by itself, and use (E, X), primary (left mouse button, right trigger), secondary (right mouse button, left trigger).
+         set_controls adds more, such as "dodge" or "open_map". Keys work too, but only for those who have that key:
+         a-z 0-9 space shift ctrl alt tab enter escape up down left right mouse1 mouse2 mouse3 pad_a pad_b pad_x pad_y pad_up and others.
+         input.label("use") is what to press now, "E" or "X": write text("hint", `Press {input.label("use")}`), never a fixed key.
+         input.pointer() returns two vectors: where the camera is, and the direction through the mouse pointer or the right stick.
+         input.gamepad() tells whether the gamepad was used last. rumble(0.6, 0.3) shakes it: strength, seconds. camera.shake does that too.
+         For a page of controls: input.actions() lists {name, label, key, button}, input.rebind("jump") gives it the next key or
+         button that is pressed (Escape leaves it), input.reset() brings the usual ones back. Changes are kept by themselves.
 SOUND    sound("coin") plays a built-in sound, or a wav, ogg, mp3 or flac file from the project's sounds folder by its name.
          sound("hit/metal", {at=self.position, volume=0.8, pitch=1.2}) comes from a place, and gets quieter with distance.
          sound("music", {loop=true, volume=0.4}) goes on until stop_sound("music").
@@ -104,6 +114,21 @@ EFFECTS  effect("explosion", position) plays a visual effect: fire, smoke, magic
          burst(position, {count=12, speed=3, size=0.07, color="#ffd24a"}) throws a few simple bright sparks.
 WORLD    raycast(from, direction, distance) returns nil or {object, position, normal, distance}. object can be player
          time() seconds since the start.   load_scene("name")
+         load_scene("house", {keep=true, at=vec(2, 0, 1), yaw=90}) keeps the scene that is left as it is now, for when the player comes
+         back to it, and puts the player at a place. Without at they start at the spawn.
+SAVING   save.write("slot1", {label="By the lake"}) saves the whole game: the scene, the player, every object that has moved, changed,
+         gone or been made, every o.data and player.data, and save.data. save.load("slot1") goes on with it, false if there is none.
+         save.list() returns {slot, label, scene, played (seconds), time (for os.date), broken}, the newest first. save.exists(slot)
+         save.delete(slot) save.played(). For saving by itself: every(60, function() save.write("auto") end), or the ready-made
+         script checkpoint with data {saves=true}. on("saved", function(slot) ... end) comes when it is safely written, on("loaded", ..) after loading.
+         save.data         a table for the story, money and the like. It goes along to every scene, and into saved games
+         Variables of a script are not saved by themselves. Two functions do that, both optional:
+         function saving() return {open=open, hits=hits} end     what to keep: numbers, texts, vectors, tables, objects, player
+         function loaded(s) if s then open, hits = s.open, s.hits end end
+           runs after start() once everything is back in its place, with s nil if nothing was kept. Write texts on the screen again
+           here. Texts, timers from `after`, sounds and the camera of camera.set are not kept.
+SETTINGS settings.get("volume", 1) settings.set("volume", 0.5) keep what the player chooses, for all saved games: numbers, texts, true or false.
+         The engine obeys volume, music_volume, mouse_speed, stick_speed (1 is normal), rumble (0 to 1) and invert_look. Other names are yours.
 SCREEN   text("score", "Coins: 3", {x=0.5, y=0.1, size=32, color="#ffffff"}) shows words, x and y go from 0 to 1.
          text("score") takes them away.
 DISCORD  What friends see, and invites. It needs an application id, which set_discord keeps for the project. Without one,
@@ -157,6 +182,9 @@ struct Instance {
     update: Option<Function>,
     touched: Option<Function>,
     untouched: Option<Function>,
+    /// What it wants to keep in a saved game, and how it gets that back.
+    saving: Option<Function>,
+    loaded: Option<Function>,
     shape: Option<SharedShape>,
     touching: HashSet<u128>,
     stopped: bool,
@@ -565,7 +593,13 @@ impl UserData for CameraHandle {
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_function("shake", |lua, strength: f32| {
             let game = lua.app_data_ref::<Shares>().ok_or_else(|| lua_error("internal error"))?;
-            game.borrow_mut().player.shake(finite(strength)?.clamp(0.0, 3.0));
+            let strength = finite(strength)?.clamp(0.0, 3.0);
+            let g = &mut *game.borrow_mut();
+            g.player.shake(strength);
+            // It can be felt too. What a script asks for itself comes first.
+            if g.world.rumble.is_none() && strength > 0.0 {
+                g.world.rumble = Some([(strength * 0.7).min(1.0), (strength * 0.5).min(1.0), 0.12 + 0.2 * strength.min(1.5)]);
+            }
             Ok(())
         });
         m.add_function("set", |lua, (a, b): (Vector, Vector)| {
@@ -677,6 +711,8 @@ impl Scripts {
             update: None,
             touched: None,
             untouched: None,
+            saving: None,
+            loaded: None,
             shape: None,
             touching: HashSet::new(),
             stopped: source.is_err(),
@@ -696,6 +732,7 @@ impl Scripts {
         let get = |k: &str| env.raw_get::<Option<Function>>(k).ok().flatten();
         let n = &mut self.instances[i];
         (n.update, n.touched, n.untouched) = (get("update"), get("touched"), get("untouched"));
+        (n.saving, n.loaded) = (get("saving"), get("loaded"));
         if (n.touched.is_some() || n.untouched.is_some())
             && let Some(id) = object
         {
@@ -843,7 +880,7 @@ impl Scripts {
     }
 
     /// Deliver messages, start the scripts of new objects, and remove what was destroyed.
-    fn settle(&mut self) {
+    pub fn settle(&mut self) {
         // A few rounds, because an answer to a message may be another message.
         for _ in 0..8 {
             let messages = std::mem::take(&mut *self.shared.messages.borrow_mut());
@@ -874,6 +911,7 @@ impl Scripts {
             for n in self.instances.iter_mut().filter(|n| n.object.is_some_and(|o| gone.contains(&o))) {
                 // Its place in the list stays, because timers refer to it.
                 (n.update, n.touched, n.untouched, n.shape, n.stopped) = (None, None, None, None, true);
+                (n.saving, n.loaded) = (None, None);
             }
             let stopped = |i: usize| self.instances[i].stopped;
             self.shared.listeners.borrow_mut().retain(|l| !stopped(l.2));
@@ -891,6 +929,8 @@ impl Scripts {
             update: None,
             touched: None,
             untouched: None,
+            saving: None,
+            loaded: None,
             shape: None,
             touching: HashSet::new(),
             stopped: false,
@@ -993,9 +1033,10 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
     let gm = game.clone();
     g.set("time", lua.create_function(move |_, ()| Ok(gm.borrow().world.time))?)?;
     let gm = game.clone();
-    g.set("load_scene", lua.create_function(move |_, name: String| {
+    g.set("load_scene", lua.create_function(move |_, (name, way): (String, Option<Table>)| {
         plain_name(&name).map_err(lua_error)?;
-        gm.borrow_mut().world.next_scene = Some(name);
+        let way = way.map(|w| keep::way(&w)).transpose()?.unwrap_or_default();
+        gm.borrow_mut().world.next_scene = Some((name, way));
         Ok(())
     })?)?;
 
@@ -1039,15 +1080,13 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
 
     let input = lua.create_table()?;
     let gm = game.clone();
-    input.set("down", lua.create_function(move |_, key: String| Ok(gm.borrow().world.input.down.contains(&key)))?)?;
-    let gm = game.clone();
-    input.set("pressed", lua.create_function(move |_, key: String| Ok(gm.borrow().world.input.pressed.contains(&key)))?)?;
-    let gm = game.clone();
     input.set("pointer", lua.create_function(move |_, ()| {
         let (a, b) = gm.borrow().world.input.pointer;
         Ok((to_lua(a), to_lua(b)))
     })?)?;
+    keep::input(&lua, game, &input)?;
     g.set("input", input)?;
+    keep::prepare(&lua, game, shared)?;
 
     let gm = game.clone();
     g.set("effect", lua.create_function(move |_, all: (String, Value, Option<Table>)| start_effect(&gm, all))?)?;
@@ -1351,7 +1390,7 @@ mod tests {
             end\n\
             function update() if input.pressed('e') then print('e', find('Ball').data.points) end end")]);
         t.run(0.5, Input::default());
-        t.play.game_mut().world.input.pressed.insert("e".into());
+        t.play.game_mut().world.input.press("e", true);
         t.run(0.5, Input::default());
         assert_eq!(t.log(), "Floor 5\ne 7");
         let g = t.play.game();

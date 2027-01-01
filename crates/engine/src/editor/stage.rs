@@ -51,6 +51,10 @@ pub struct Stage {
     size: Vec3,
     /// How far to the right of the middle the model is seen, as a part of the height of the picture.
     pub beside: f32,
+    /// How far above the middle, in the same way.
+    pub above: f32,
+    /// The height and the radius that the camera shows of an effect.
+    framed: (f32, f32),
     now: Camera,
     goal: Camera,
     /// What plays on it right now.
@@ -66,9 +70,9 @@ struct Camera {
 }
 
 impl Camera {
-    fn view(&self, beside: f32) -> View {
+    fn view(&self, beside: f32, above: f32) -> View {
         let rot = Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch);
-        let eye = self.at + rot * vec3(beside * -2.0 * (FOV.to_radians() * 0.5).tan(), 0.0, 1.0) * self.far;
+        let eye = self.at + rot * vec3(beside * -2.0 * (FOV.to_radians() * 0.5).tan(), above * -2.0 * (FOV.to_radians() * 0.5).tan(), 1.0) * self.far;
         View { eye: eye.with_y(eye.y.max(0.03)), rot, fov: FOV.to_radians() }
     }
 }
@@ -90,6 +94,8 @@ impl Default for Stage {
             turning: false,
             size: Vec3::ONE,
             beside: 0.0,
+            above: 0.0,
+            framed: (0.0, 0.0),
             now: camera,
             goal: camera,
             effects: vec![],
@@ -173,22 +179,24 @@ impl Stage {
         self.revision += 1;
     }
 
-    /// Make room for an effect of this size, on a round floor.
-    pub fn show_effect(&mut self, e: &crate::vfx::Effect, back: Back) {
-        // Where most of it is, without the last wisps.
-        let all = e.extent(&[0.05, 0.3, 0.55]);
-        let main = e.without_tiny().extent(&[0.05, 0.3, 0.55]);
-        let (low, high, size) = (main.0.lerp(all.0, 0.12), main.1.lerp(all.1, 0.12), main.2);
-        let size = size.min((high - low).length() * 0.5 + 0.1).max(size * 0.45);
-        let (low, high) = ((low.y + e.height - size * 0.45).max(-0.1), high + size * 0.45);
-        let top = (high.y + e.height).clamp(low + 0.2, 30.0);
-        let wide = high.x.max(high.z).clamp(0.15, 16.0);
-        let radius = ((top - low) * 0.5).max(wide * 0.6).max(0.15);
-        let high = (top + low) * 0.5;
-        let key = format!("effect {} {radius} {high}", back as u8);
-        if self.model == key {
+    /// What comes next gets a fresh view.
+    pub fn anew(&mut self) {
+        self.model.clear();
+    }
+    /// Make room for an effect of this size, on a round floor. `flying` leaves room for its way around.
+    pub fn show_effect(&mut self, e: &crate::vfx::Effect, back: Back, flying: bool) {
+        let (high, mut radius) = e.frame();
+        if flying {
+            radius = (radius + crate::vfx::tools::ROUND) * 0.8;
+        }
+        let key = format!("effect {} {flying}", back as u8);
+        let near = |a: f32, b: f32| (a - b).abs() < 0.3 * b.abs().max(0.05);
+        // Small changes don't move the camera.
+        if self.model == key && near(self.framed.1, radius) && (self.framed.0 - high).abs() < radius * 0.3 {
             return;
         }
+        self.framed = (high, radius);
+        let top = high + radius;
         (self.motion, self.clip, self.face, self.turning) = (Motion::default(), None, None, false);
         (self.model, self.assets) = (key, 0);
         // The camera frames a box that the effect fits into.
@@ -222,11 +230,9 @@ impl Stage {
             },
         };
         self.revision += 1;
-        self.goal.yaw = 0.35;
-        self.goal.pitch = -0.16;
+        (self.goal.yaw, self.goal.pitch) = (0.35, if flying { -0.3 } else { -0.16 });
         self.goal.at = Vec3::Y * high;
-        self.goal.far = radius * 1.08 / (FOV.to_radians() * 0.5).tan();
-        self.now = self.goal;
+        self.goal.far = radius * 1.08 / (1.0 - self.above * 2.0).max(0.4) / (FOV.to_radians() * 0.5).tan();
     }
 
     // The camera
@@ -260,7 +266,7 @@ impl Stage {
         self.goal.at.y = (self.goal.at.y + up * self.goal.far).clamp(0.0, self.size.y);
     }
     pub fn view(&self) -> View {
-        self.now.view(self.beside)
+        self.now.view(self.beside, self.above)
     }
     /// Flat things are seen from above, tall ones from the front.
     fn down(&self) -> f32 {
@@ -269,7 +275,7 @@ impl Stage {
     }
     /// From the front, without moving the camera of the person.
     pub fn still(&self, s: Shot) -> View {
-        Camera { yaw: 0.3, pitch: self.down(), ..self.place(s) }.view(0.0)
+        Camera { yaw: 0.3, pitch: self.down(), ..self.place(s) }.view(0.0, 0.0)
     }
     /// The camera has arrived.
     pub fn rests(&self) -> bool {

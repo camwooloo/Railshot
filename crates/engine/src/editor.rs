@@ -1,7 +1,9 @@
-//! Everything for making a game by hand, in the frame of the program: the scene, characters, looks, blocks and music.
+//! Everything for making a game by hand, in the frame of the program: the scene, characters, looks, blocks, effects and music.
 
 mod blocks;
 mod characters;
+mod curves;
+mod effects;
 mod looks;
 mod pictures;
 mod scene;
@@ -41,6 +43,8 @@ pub enum Action {
     Choose { folder: bool },
     /// Files or folders dropped on the window.
     BringIn(Vec<PathBuf>),
+    /// Play this sound once, this loud.
+    Hear(String, f32),
     /// Keep the picture on the stage for the card of this character.
     Portrait(String),
     Do(Next),
@@ -99,6 +103,7 @@ pub struct Editor {
     characters: characters::Page,
     looks: looks::Page,
     blocks: blocks::Page,
+    effects: effects::Page,
     stage: stage::Stage,
     pictures: pictures::Pictures,
 }
@@ -131,6 +136,7 @@ impl Editor {
             characters: Default::default(),
             looks: Default::default(),
             blocks: Default::default(),
+            effects: Default::default(),
             stage: Default::default(),
             pictures: Default::default(),
         }
@@ -153,6 +159,7 @@ impl Editor {
     pub fn forget_pictures(&mut self, doc: &Doc) {
         let desk = self.desk();
         (self.picture, self.pictures) = (None, Default::default());
+        self.effects = Default::default();
         self.move_in(Home::guest(doc.root.clone()), desk);
     }
     pub fn say(&mut self, ctx: &egui::Context, words: &str) {
@@ -178,7 +185,7 @@ impl Editor {
     }
     /// What is shown instead of the open scene.
     pub fn stage(&self) -> Option<&stage::Stage> {
-        matches!(self.desk(), Some(Desk::Characters | Desk::Blocks)).then_some(&self.stage)
+        matches!(self.desk(), Some(Desk::Characters | Desk::Blocks | Desk::Effects)).then_some(&self.stage)
     }
     /// Time goes on for what moves by itself.
     pub fn step(&mut self, dt: f32, doc: &Doc) {
@@ -192,7 +199,12 @@ impl Editor {
                 self.glide = None;
             }
         }
-        if matches!(self.desk(), Some(Desk::Characters | Desk::Blocks)) {
+        if self.desk() == Some(Desk::Effects) {
+            self.effects_step(dt, doc);
+        } else {
+            (self.stage.above, self.stage.effects) = (0.0, vec![]);
+        }
+        if self.stage().is_some() {
             self.stage.step(dt, doc);
         }
     }
@@ -308,10 +320,13 @@ impl Editor {
     }
 
     /// A page was left for another one.
-    fn left(&mut self, page: Option<Desk>, _doc: &mut Doc) {
+    fn left(&mut self, page: Option<Desk>, doc: &mut Doc) {
         self.flying = false;
         if page == Some(Desk::Music) {
             self.studio.silence();
+        }
+        if page == Some(Desk::Effects) {
+            let _ = doc.effects.commit(&self.effects.name());
         }
     }
 
@@ -345,6 +360,7 @@ impl Editor {
             Desk::Characters => self.characters_page(ui, body, head, doc, facts, actions),
             Desk::Looks => self.looks_page(ui, body, head, doc, facts, actions),
             Desk::Blocks => self.blocks_page(ui, body, head, doc, facts, actions),
+            Desk::Effects => self.effects_page(ui, body, head, doc, facts, actions),
             Desk::Music => {}
         }
     }
@@ -362,6 +378,9 @@ impl Editor {
         let hit = |m: Modifiers, k: Key| ui.ctx().input_mut(|i| i.consume_key(m, k));
         if desk == Some(Desk::Music) {
             return;
+        }
+        if desk == Some(Desk::Effects) {
+            return self.effects_keys(ui, doc);
         }
         if hit(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || hit(Modifiers::COMMAND, Key::Y) {
             doc.redo();

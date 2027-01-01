@@ -576,7 +576,8 @@ impl Editor {
             }
             x = q.right() + 2.0;
         }
-        if r.height() < 60.0 {
+        // While it opens there is no room for cards yet.
+        if r.height() < 110.0 {
             return;
         }
         let find = Rect::from_min_max(pos2((r.right() - 170.0).max(x + 8.0), r.top() + 8.0), pos2(r.right() - 10.0, r.top() + 42.0));
@@ -764,6 +765,14 @@ impl Editor {
                     w::section(ui, &c, "Look", icon::LOOK, true, |ui| object_look(ui, &c, doc, &mut o));
                 }
                 w::section(ui, &c, "Light", icon::LAMP, o.light.is_some(), |ui| object_light(ui, &c, doc, &mut o));
+                w::section(ui, &c, "Visual effect", icon::SPARK, o.effect.is_some(), |ui| {
+                    if super::effects::object_effect(ui, &c, doc, &mut o)
+                        && let Some(name) = o.effect.clone()
+                    {
+                        self.open_effect(&name);
+                        self.next_desk = Some(Desk::Effects);
+                    }
+                });
                 w::section(ui, &c, "In the game", icon::GAMES, true, |ui| {
                     w::switch(ui, &c, "Solid", "The player and loose objects can't pass through it", &mut o.solid);
                     if o.solid {

@@ -7,6 +7,7 @@
 //! tools all come from it.
 
 pub mod draw;
+pub mod mini;
 pub mod pictures;
 pub mod ready;
 pub mod show;
@@ -387,13 +388,15 @@ pub struct Effect {
     pub turn: [f32; 3],
     /// How many metres above the ground it is usually placed.
     pub height: f32,
+    /// It belongs to something that flies, so the preview lets it fly in a circle.
+    pub flies: bool,
     pub light: Option<Flash>,
     pub layers: Vec<Layer>,
 }
 
 impl Default for Effect {
     fn default() -> Self {
-        Self { about: String::new(), seconds: 2.0, endless: false, sound: String::new(), sound_volume: 1.0, shake: 0.0, turn: [0.0; 3], height: 0.0, light: None, layers: vec![] }
+        Self { about: String::new(), seconds: 2.0, endless: false, sound: String::new(), sound_volume: 1.0, shake: 0.0, turn: [0.0; 3], height: 0.0, flies: false, light: None, layers: vec![] }
     }
 }
 
@@ -715,7 +718,7 @@ impl Effect {
     }
 
     /// The box that its particles are in at these parts of their lives, and how far the largest reaches around itself.
-    pub fn extent(&self, parts: &[f32]) -> (Vec3, Vec3, f32) {
+    fn extent(&self, parts: &[f32]) -> (Vec3, Vec3, f32) {
         let (mut low, mut high, mut size) = (Vec3::splat(-0.05), Vec3::splat(0.05), 0.0f32);
         let turn = self.turned();
         for l in self.layers.iter().filter(|l| l.on) {
@@ -740,8 +743,20 @@ impl Effect {
         (low, high, size)
     }
 
+    /// What a picture of it should show: the height of its middle above the ground, and the radius around that.
+    pub fn frame(&self) -> (f32, f32) {
+        // Where most of it is, without the last wisps and without most of the sparks that fly away.
+        let all = self.extent(&[0.05, 0.3, 0.55]);
+        let main = self.without_tiny().extent(&[0.05, 0.3, 0.55]);
+        let (low, high, size) = (main.0.lerp(all.0, 0.12), main.1.lerp(all.1, 0.12), main.2);
+        let size = size.min((high - low).length() * 0.5 + 0.1).max(size * 0.45);
+        let bottom = (low.y + self.height - size * 0.45).max(-0.1);
+        let top = (high.y + size * 0.45 + self.height).clamp(bottom + 0.2, 30.0);
+        let wide = (high.x.max(high.z) + size * 0.45).clamp(0.15, 16.0);
+        ((top + bottom) * 0.5, ((top - bottom) * 0.5).max(wide * 0.6).max(0.15))
+    }
     /// The same without the layers of tiny particles, such as sparks that fly far away.
-    pub fn without_tiny(&self) -> Effect {
+    fn without_tiny(&self) -> Effect {
         let largest = self.layers.iter().filter(|l| l.on).map(|l| l.size).fold(0.0, f32::max);
         let mut e = self.clone();
         e.layers.retain(|l| l.size > largest * 0.15 || l.form == Form::Bolts);
