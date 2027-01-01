@@ -1,0 +1,18 @@
+{
+  "about": "Who has made the game",
+  "menu": true,
+  "pauses": true,
+  "alone": true,
+  "behind": "back/94",
+  "enter": "fade",
+  "seconds": 0.5,
+  "values": {"title": "Your game", "credits": [{"role": "Made by", "names": "Your name"}, {"role": "Music and sound", "names": "Your name"}, {"role": "Thanks to", "names": "Everybody who played it early"}, {"role": "Engine", "names": "Railshot"}]},
+  "elements": [
+    {"id": "head", "kind": "text", "at": "top", "y": 110, "text": "{title}", "size": 80, "font": "title"},
+    {"id": "list", "kind": "box", "at": "center", "y": 70, "w": 1100, "h": 600, "flow": "column", "gap": 34, "scroll": true, "each": "credits"},
+    {"id": "part", "kind": "box", "in": "list", "at": "top", "flow": "column", "gap": 4},
+    {"id": "role", "kind": "text", "in": "part", "at": "top", "text": "{role}", "size": 24, "color": "accent"},
+    {"id": "names", "kind": "text", "in": "part", "at": "top", "text": "{names}", "size": 36},
+    {"id": "back", "kind": "button", "at": "bottom", "y": 70, "w": 260, "h": 66, "text": "Back", "do": ["back"], "first": true}
+  ]
+}

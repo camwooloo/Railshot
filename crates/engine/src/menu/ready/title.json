@@ -1,0 +1,23 @@
+{
+  "about": "The first thing a player sees: the name of the game and where to go. The scene shows behind it",
+  "menu": true,
+  "pauses": true,
+  "alone": true,
+  "enter": "slide",
+  "seconds": 0.5,
+  "back": [],
+  "values": {"title": "Your game", "subtitle": "A short line about it"},
+  "elements": [
+    {"id": "shade", "kind": "box", "stretch": "both", "fill": "back/92", "fade_to": "back/0", "turn": -90, "shape": "round", "corner": 0},
+    {"id": "name", "kind": "text", "text": "{title}", "x": 130, "y": 190, "w": 1000, "h": 190, "size": 104, "font": "title", "wrap": true, "align": "left"},
+    {"id": "line", "kind": "box", "x": 134, "y": 400, "w": 150, "h": 5, "fill": "accent", "fade_to": "accent/0", "turn": -90, "shape": "round"},
+    {"id": "words", "kind": "text", "text": "{subtitle}", "x": 132, "y": 430, "size": 32, "color": "muted"},
+    {"id": "list", "kind": "box", "at": "bottom_left", "x": 110, "y": 110, "w": 440, "flow": "column", "gap": 12},
+    {"id": "play", "kind": "button", "in": "list", "text": "Play", "h": 78, "do": ["close"], "style": "main", "size": 34, "first": true, "picture": "icon:play"},
+    {"id": "saves", "kind": "button", "in": "list", "text": "Load game", "h": 68, "do": ["open saves"], "style": "quiet", "align": "left", "if": "saved_games"},
+    {"id": "settings", "kind": "button", "in": "list", "text": "Settings", "h": 68, "do": ["open settings"], "style": "quiet", "align": "left"},
+    {"id": "controls", "kind": "button", "in": "list", "text": "Controls", "h": 68, "do": ["open controls"], "style": "quiet", "align": "left"},
+    {"id": "credits", "kind": "button", "in": "list", "text": "Credits", "h": 68, "do": ["open credits"], "style": "quiet", "align": "left"},
+    {"id": "quit", "kind": "button", "in": "list", "text": "Quit", "h": 68, "do": ["quit"], "style": "quiet", "align": "left"}
+  ]
+}

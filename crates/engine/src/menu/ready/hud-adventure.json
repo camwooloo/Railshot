@@ -1,0 +1,20 @@
+{
+  "about": "For adventures: life, strength, money, the task at hand, and what the use key does",
+  "enter": "fade",
+  "seconds": 0.4,
+  "values": {"health": 82, "max_health": 100, "stamina": 64, "level": 7, "level_part": 0.4, "coins": 248, "quest": "The old mill", "task": "Find the miller's lost lantern", "prompt": "Open the gate"},
+  "elements": [
+    {"id": "life", "kind": "box", "x": 48, "y": 44, "w": 470, "h": 112, "fill": "panel/70", "shadow": 18},
+    {"id": "face", "kind": "ring", "in": "life", "at": "left", "x": 14, "w": 84, "value": "level_part", "line_width": 7, "fill": "field", "text": "{level}", "size": 32},
+    {"id": "health", "kind": "bar", "in": "life", "x": 116, "y": 24, "w": 326, "h": 28, "value": "health", "max": "max_health", "color": "bad", "text": "{health:0} / {max_health:0}", "size": 17},
+    {"id": "stamina", "kind": "bar", "in": "life", "x": 116, "y": 64, "w": 270, "h": 16, "value": "stamina", "max": "100", "color": "good"},
+    {"id": "purse", "kind": "box", "at": "top_right", "x": 48, "y": 44, "h": 60, "flow": "row", "gap": 12, "pad": 14, "fill": "panel/70"},
+    {"id": "coin", "kind": "picture", "in": "purse", "at": "left", "w": 32, "picture": "icon:coin", "color": "accent"},
+    {"id": "coins", "kind": "text", "in": "purse", "at": "left", "text": "{coins:0}", "size": 30, "weight": 700},
+    {"id": "quest", "kind": "box", "at": "top_right", "x": 48, "y": 124, "w": 380, "flow": "column", "gap": 6, "pad": 18, "fill": "panel/60", "if": "quest"},
+    {"id": "quest-head", "kind": "text", "in": "quest", "text": "{quest}", "size": 26, "color": "accent"},
+    {"id": "quest-text", "kind": "text", "in": "quest", "text": "{task}", "size": 22, "wrap": true, "stretch": "width", "align": "left"},
+    {"id": "prompt", "kind": "box", "at": "bottom", "y": 170, "h": 68, "flow": "row", "gap": 12, "pad": 12, "fill": "panel/80", "if": "prompt"},
+    {"id": "prompt-key", "kind": "key", "in": "prompt", "at": "left", "action": "use", "text": "{prompt}"}
+  ]
+}

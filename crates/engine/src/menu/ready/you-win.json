@@ -1,0 +1,26 @@
+{
+  "about": "The player has won: the time, the points, and once more",
+  "menu": true,
+  "pauses": true,
+  "alone": true,
+  "behind": "back/40",
+  "behind_to": "back/92",
+  "enter": "rise",
+  "seconds": 0.6,
+  "back": [],
+  "values": {"win_words": "You made it!", "finished": 314, "points": 12450},
+  "elements": [
+    {"id": "star", "kind": "picture", "at": "center", "y": -300, "w": 150, "picture": "icon:trophy", "color": "accent", "moves": "float"},
+    {"id": "words", "kind": "text", "at": "center", "y": -140, "text": "{win_words}", "size": 104, "font": "title"},
+    {"id": "facts", "kind": "box", "at": "center", "y": 10, "h": 90, "flow": "row", "gap": 18},
+    {"id": "time", "kind": "box", "in": "facts", "h": 90, "flow": "row", "gap": 14, "pad": 22, "fill": "panel/80"},
+    {"id": "time-icon", "kind": "picture", "in": "time", "at": "left", "w": 36, "picture": "icon:clock", "color": "accent"},
+    {"id": "time-words", "kind": "text", "in": "time", "at": "left", "text": "{finished:time}", "size": 34, "weight": 700},
+    {"id": "points", "kind": "box", "in": "facts", "h": 90, "flow": "row", "gap": 14, "pad": 22, "fill": "panel/80", "if": "points"},
+    {"id": "points-icon", "kind": "picture", "in": "points", "at": "left", "w": 36, "picture": "icon:star", "color": "accent"},
+    {"id": "points-words", "kind": "text", "in": "points", "at": "left", "text": "{points:0}", "size": 34, "weight": 700},
+    {"id": "list", "kind": "box", "at": "center", "y": 190, "w": 420, "flow": "column", "gap": 14},
+    {"id": "again", "kind": "button", "in": "list", "text": "Play again", "h": 68, "do": ["restart"], "style": "main", "first": true, "moves": "shine"},
+    {"id": "quit", "kind": "button", "in": "list", "text": "Leave the game", "h": 68, "do": ["quit"], "style": "quiet"}
+  ]
+}

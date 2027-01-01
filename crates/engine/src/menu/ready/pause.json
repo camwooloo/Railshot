@@ -1,0 +1,19 @@
+{
+  "about": "Opens with Escape or Start while playing, and the game waits",
+  "menu": true,
+  "pauses": true,
+  "behind": "back/55",
+  "enter": "grow",
+  "seconds": 0.22,
+  "elements": [
+    {"id": "panel", "kind": "box", "at": "center", "w": 560, "flow": "column", "gap": 14, "pad": 44, "style": "main"},
+    {"id": "head", "kind": "text", "in": "panel", "text": "Paused", "size": 58, "font": "title", "at": "top"},
+    {"id": "space", "kind": "box", "in": "panel", "h": 10},
+    {"id": "go", "kind": "button", "in": "panel", "text": "Continue", "h": 68, "do": ["close"], "style": "main", "first": true},
+    {"id": "saves", "kind": "button", "in": "panel", "text": "Save and load", "h": 68, "do": ["open saves"]},
+    {"id": "settings", "kind": "button", "in": "panel", "text": "Settings", "h": 68, "do": ["open settings"]},
+    {"id": "controls", "kind": "button", "in": "panel", "text": "Controls", "h": 68, "do": ["open controls"]},
+    {"id": "again", "kind": "button", "in": "panel", "text": "Start again", "h": 68, "do": ["restart"]},
+    {"id": "quit", "kind": "button", "in": "panel", "text": "Leave the game", "h": 68, "do": ["quit"], "style": "quiet"}
+  ]
+}

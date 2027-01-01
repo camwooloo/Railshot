@@ -1,0 +1,17 @@
+{
+  "about": "Somebody speaks, and the player chooses an answer. Scripts hear \"answer\" with the chosen one, or \"next\"",
+  "menu": true,
+  "enter": "rise",
+  "seconds": 0.25,
+  "back": [],
+  "values": {"who": "Old Tamsin", "words": "You have come a long way for a story. Sit down, then. Which one do you want to hear?", "answers": [{"id": "bell", "text": "The one about the bell"}, {"id": "sea", "text": "The one about the sea"}, {"id": "no", "text": "None. I have to go on"}]},
+  "elements": [
+    {"id": "panel", "kind": "box", "at": "bottom", "y": 64, "w": 1240, "h": 250, "style": "main"},
+    {"id": "who", "kind": "box", "in": "panel", "at": "top_left", "x": 48, "y": -30, "h": 60, "flow": "row", "pad": 14, "fill": "accent", "if": "who"},
+    {"id": "who-name", "kind": "text", "in": "who", "at": "left", "text": "{who}", "size": 27, "weight": 700, "color": "on_accent"},
+    {"id": "words", "kind": "text", "in": "panel", "at": "top", "y": 50, "w": 1130, "h": 110, "text": "{words}", "size": 33, "wrap": true, "align": "left"},
+    {"id": "answers", "kind": "box", "at": "right", "x": 130, "y": 60, "w": 560, "flow": "column", "gap": 14, "each": "answers"},
+    {"id": "answer", "kind": "button", "in": "answers", "h": 72, "text": "{text}", "align": "left", "do": ["close", "send answer"]},
+    {"id": "next", "kind": "button", "in": "panel", "at": "bottom_right", "x": 30, "y": 22, "w": 210, "h": 58, "text": "Go on", "style": "main", "size": 26, "if": "!answers", "do": ["close", "send next"], "first": true}
+  ]
+}

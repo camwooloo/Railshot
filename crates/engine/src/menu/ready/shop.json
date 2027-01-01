@@ -1,0 +1,25 @@
+{
+  "about": "Things to buy, grey when there is too little money. Scripts set goods and coins, and hear \"buy\" with the chosen one",
+  "menu": true,
+  "pauses": true,
+  "behind": "back/55",
+  "enter": "grow",
+  "seconds": 0.22,
+  "values": {"shop": "Mira's corner shop", "coins": 150, "goods": [{"name": "Healing potion", "icon": "potion", "price": 30, "about": "Gives back 40 health"}, {"name": "Warm lantern", "icon": "flame", "price": 85, "about": "Burns all night"}, {"name": "Lucky leaf", "icon": "leaf", "price": 140, "about": "Coins are found twice as often"}, {"name": "Star compass", "icon": "compass", "price": 400, "about": "Points to what you have missed"}]},
+  "elements": [
+    {"id": "panel", "kind": "box", "at": "center", "w": 1120, "h": 840, "style": "main"},
+    {"id": "head", "kind": "text", "in": "panel", "x": 56, "y": 38, "text": "{shop}", "size": 50, "font": "title"},
+    {"id": "purse", "kind": "box", "in": "panel", "at": "top_right", "x": 56, "y": 40, "h": 60, "flow": "row", "gap": 10, "pad": 14, "fill": "field/80"},
+    {"id": "coin", "kind": "picture", "in": "purse", "at": "left", "w": 30, "picture": "icon:coin", "color": "accent"},
+    {"id": "coins", "kind": "text", "in": "purse", "at": "left", "text": "{coins:0}", "size": 30, "weight": 700},
+    {"id": "list", "kind": "box", "in": "panel", "x": 36, "y": 130, "w": 1048, "h": 580, "flow": "column", "gap": 12, "pad": 12, "scroll": true, "each": "goods"},
+    {"id": "ware", "kind": "button", "in": "list", "h": 112, "needs": "coins >= price", "do": ["send buy"]},
+    {"id": "ware-icon", "kind": "picture", "in": "ware", "at": "left", "x": 32, "w": 58, "picture": "icon:{icon}", "color": "accent"},
+    {"id": "ware-name", "kind": "text", "in": "ware", "at": "left", "x": 124, "y": -18, "text": "{name}", "size": 30},
+    {"id": "ware-about", "kind": "text", "in": "ware", "at": "left", "x": 124, "y": 22, "text": "{about}", "size": 22, "color": "muted"},
+    {"id": "ware-price", "kind": "box", "in": "ware", "at": "right", "x": 30, "h": 50, "flow": "row", "gap": 8},
+    {"id": "ware-coin", "kind": "picture", "in": "ware-price", "at": "left", "w": 26, "picture": "icon:coin", "color": "accent"},
+    {"id": "ware-cost", "kind": "text", "in": "ware-price", "at": "left", "text": "{price}", "size": 30, "weight": 700},
+    {"id": "back", "kind": "button", "in": "panel", "at": "bottom_right", "x": 48, "y": 34, "w": 240, "h": 66, "text": "Done", "style": "main", "do": ["back"]}
+  ]
+}
