@@ -2,6 +2,7 @@
 
 use crate::assets::Library;
 use crate::discord::Presence;
+use crate::menu::run::Menus;
 use crate::kit;
 use crate::player::{Input, Player, Pose};
 use crate::render::View;
@@ -47,7 +48,16 @@ impl Play {
         world.own_sounds = crate::audio::files(&sounds).into_iter().map(|f| f.0).chain(crate::studio::names(&sounds)).collect();
         let player = Player::new(&mut world, scene);
         world.physics.step();
-        let game = Rc::new(RefCell::new(Game { world, player, camera: None, log: Log::default() }));
+        let mut log = Log::default();
+        world.menus = Menus::new(folder.parent().unwrap_or(folder), &scene.menus.theme, if scene.menus.pause == "none" { "" } else { &scene.menus.pause });
+        world.menus.set("title", scene.name.as_str().into());
+        for name in &scene.menus.show {
+            if let Err(e) = world.menus.show(name) {
+                log.errors += 1;
+                log.add(0.0, format!("error: {e}"));
+            }
+        }
+        let game = Rc::new(RefCell::new(Game { world, player, camera: None, log }));
         let scripts = Scripts::new(&game, folder);
         Self { game, scripts, spare: 0.0, was_moving: false }
     }
@@ -57,9 +67,10 @@ impl Play {
         let discord = self.game.borrow().world.discord.clone();
         let new = Play::after(discord, scene, library, folder);
         {
-            let (old, mut now) = (self.game.borrow(), new.game.borrow_mut());
+            let (mut old, mut now) = (self.game.borrow_mut(), new.game.borrow_mut());
             now.player.resume(&old.player);
             now.world.input = old.world.input.clone();
+            now.world.menus.go_on(&mut old.world.menus);
         }
         *self = new;
     }
@@ -86,7 +97,21 @@ impl Play {
         self.game.borrow_mut().player.look(right, down);
     }
 
-    pub fn update(&mut self, dt: f32, input: Input) {
+    pub fn update(&mut self, dt: f32, mut input: Input) {
+        let (menu, pauses) = {
+            let m = &self.game.borrow().world.menus;
+            (m.has_menu(), m.pauses())
+        };
+        if menu {
+            input = Input::default();
+        }
+        if pauses {
+            // The world stands still, but scripts still hear what is pressed in the menu.
+            if let Some(s) = &mut self.scripts {
+                s.answer();
+            }
+            return self.game.borrow_mut().world.input.pressed.clear();
+        }
         if input.jump {
             self.game.borrow_mut().player.jump();
         }

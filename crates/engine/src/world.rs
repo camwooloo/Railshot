@@ -45,6 +45,8 @@ pub struct World {
     /// A script asked for another scene.
     pub next_scene: Option<String>,
     pub discord: crate::discord::Presence,
+    /// What is in front of the game: its menus and displays.
+    pub menus: crate::menu::run::Menus,
     /// Bright bits that fly for a moment.
     pub sparks: Vec<Spark>,
     luck: u32,
@@ -255,6 +257,7 @@ impl World {
             own_sounds: HashSet::new(),
             next_scene: None,
             discord: Default::default(),
+            menus: Default::default(),
             sparks: vec![],
             luck: 7,
         };

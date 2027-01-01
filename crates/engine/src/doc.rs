@@ -213,6 +213,9 @@ impl Doc {
     pub fn sounds(&self) -> PathBuf {
         self.root.join("sounds")
     }
+    pub fn menus(&self) -> PathBuf {
+        self.root.join("menus")
+    }
     pub fn script_files(&self) -> Vec<String> {
         let mut all = self.names("scripts", &["luau"]);
         all.extend(crate::ready::ALL.iter().map(|r| r.name.to_string()));
@@ -580,6 +583,13 @@ impl Doc {
             self.before = Some(self.scene.clone());
         }
         self.scene.sound = sound;
+        self.revision += 1;
+    }
+    pub fn edit_menus(&mut self, menus: crate::scene::MenuSettings) {
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        self.scene.menus = menus;
         self.revision += 1;
     }
     pub fn edit_rules(&mut self, player: PlayerSettings, scripts: Vec<String>) {
@@ -979,6 +989,11 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
                 let Value::Object(mut fields) = json!(scene.sound) else { return Err("internal error".into()) };
                 merge(&mut fields, op["sound"].as_object().ok_or("'sound' must be a set of fields")?);
                 scene.sound = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("sound field: {e}"))?;
+            }
+            if !op["menus"].is_null() {
+                let Value::Object(mut fields) = json!(scene.menus) else { return Err("internal error".into()) };
+                merge(&mut fields, op["menus"].as_object().ok_or("'menus' must be a set of fields")?);
+                scene.menus = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("menus field: {e}"))?;
             }
             if !op["scripts"].is_null() {
                 scene.scripts = serde_json::from_value(op["scripts"].clone()).map_err(|e| format!("scripts: {e}"))?;

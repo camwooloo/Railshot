@@ -29,6 +29,8 @@ pub struct Placed {
     pub scrolls: Option<String>,
     /// How deep it lies, for the designer.
     pub depth: u32,
+    /// How solid it is, with everything around it. What can't be pressed is paler, and what lies in it too.
+    pub alpha: f32,
 }
 
 pub struct Ask<'a> {
@@ -54,7 +56,7 @@ pub fn place(s: &Screen, size: Vec2, ask: &Ask) -> Vec<Placed> {
     }
     let mut w = Work { s, ask, inside, out: Vec::with_capacity(s.elements.len()) };
     let all = Rect::from_min_size(Pos2::ZERO, size);
-    w.free("", all, all, &Around { known: ask.known, mark: "", scrolls: None, depth: 0 });
+    w.free("", all, all, &Around { known: ask.known, mark: "", scrolls: None, depth: 0, alpha: 1.0 });
     w.out
 }
 
@@ -66,6 +68,7 @@ struct Around<'a> {
     mark: &'a str,
     scrolls: Option<&'a str>,
     depth: u32,
+    alpha: f32,
 }
 
 impl<'a> Work<'a> {
@@ -155,6 +158,7 @@ impl<'a> Work<'a> {
     fn put(&mut self, i: usize, rect: Rect, clip: Rect, around: &Around) {
         let e = &self.s.elements[i];
         let at = self.out.len();
+        let alpha = around.alpha * e.opacity * if around.known.holds(&e.needs) { 1.0 } else { 0.4 };
         self.out.push(Placed {
             e: i,
             key: format!("{}{}", e.id, around.mark),
@@ -164,12 +168,13 @@ impl<'a> Work<'a> {
             more: 0.0,
             scrolls: around.scrolls.map(String::from),
             depth: around.depth,
+            alpha,
         });
         if !self.inside.contains_key(e.id.as_str()) {
             return;
         }
         let key = self.out[at].key.clone();
-        let mut around = Around { depth: around.depth + 1, ..around.clone() };
+        let mut around = Around { depth: around.depth + 1, alpha, ..around.clone() };
         let (mut room, mut clip) = (rect, clip);
         if e.scroll {
             clip = clip.intersect(rect);

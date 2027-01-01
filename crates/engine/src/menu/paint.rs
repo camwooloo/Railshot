@@ -10,10 +10,9 @@ use egui::epaint::{Mesh, Vertex, WHITE_UV};
 use egui::text::LayoutJob;
 use egui::{Color32, FontFamily, FontId, Galley, Painter, Pos2, Rect, Stroke, TextureHandle, TextureId, Vec2, pos2, vec2};
 use resvg::{tiny_skia, usvg};
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// The fonts of the engine: a name, the words for people and the file. All are free to use in any game.
 pub const FONTS: &[(&str, &str, &[u8])] = &[
@@ -40,18 +39,25 @@ fn add_font(ctx: &egui::Context, name: &str, data: egui::FontData) {
     ctx.add_font(FontInsert::new(name, data, vec![InsertFontFamily { family: FontFamily::Name(name.into()), priority: FontPriority::Highest }]));
 }
 
-thread_local! {
-    static ICONS: RefCell<HashMap<(&'static str, u32), TextureHandle>> = RefCell::default();
+/// Every interface has its own pictures, because they live with its graphics card.
+#[derive(Default)]
+struct Kept {
+    icons: HashMap<(&'static str, u32), TextureHandle>,
     /// Nothing for a file that can't be read, so that it isn't tried in every picture.
-    static PICTURES: RefCell<HashMap<String, Option<TextureHandle>>> = RefCell::default();
-    static LOOKED_FOR: RefCell<HashMap<String, bool>> = RefCell::default();
+    pictures: HashMap<String, Option<TextureHandle>>,
+    fonts: HashSet<String>,
 }
 
-/// Forget every picture and font, because files or the window have changed.
-pub fn forget() {
-    ICONS.with_borrow_mut(HashMap::clear);
-    PICTURES.with_borrow_mut(HashMap::clear);
-    LOOKED_FOR.with_borrow_mut(HashMap::clear);
+fn kept(ctx: &egui::Context) -> Arc<Mutex<Kept>> {
+    ctx.data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Kept>>>(egui::Id::new("menu pictures")).clone())
+}
+
+/// Look at the files again, because they have changed.
+pub fn forget(ctx: &egui::Context) {
+    let k = kept(ctx);
+    let mut k = k.lock().unwrap();
+    k.pictures.clear();
+    k.fonts.clear();
 }
 
 fn family(ctx: &egui::Context, root: &Path, name: &str) -> FontFamily {
@@ -63,7 +69,7 @@ fn family(ctx: &egui::Context, root: &Path, name: &str) -> FontFamily {
         return f;
     }
     // One of the project's own. It is there from the next picture on.
-    let new = LOOKED_FOR.with_borrow_mut(|l| l.insert(name.into(), true).is_none());
+    let new = kept(ctx).lock().unwrap().fonts.insert(name.into());
     if new && crate::assets::plain_name(name).is_ok() {
         let file = ["ttf", "otf"].into_iter().find_map(|e| std::fs::read(root.join("fonts").join(format!("{name}.{e}"))).ok());
         // A broken file would stop the program inside of egui.
@@ -167,29 +173,29 @@ pub fn icon_names() -> String {
 fn icon_texture(ctx: &egui::Context, name: &str, pixels: f32) -> Option<TextureHandle> {
     let (name, filled, path) = *icon(name)?;
     // A few sizes are enough: the graphics card does the rest.
-    let side = (pixels.clamp(16.0, 512.0).log2() * 2.0).ceil().exp2().sqrt().ceil() as u32;
-    Some(ICONS.with_borrow_mut(|all| {
-        all.entry((name, side))
-            .or_insert_with(|| {
-                let how = if filled { "fill=\"#fff\" fill-rule=\"evenodd\"" } else { "fill=\"none\" stroke=\"#fff\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"" };
-                let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{path}" {how}/></svg>"#);
-                let tree = usvg::Tree::from_str(&svg, &usvg::Options::default(), &usvg::Resolvers::default()).expect("our own drawings are fine");
-                let mut map = tiny_skia::Pixmap::new(side, side).expect("a size above 0");
-                resvg::render(&tree, tiny_skia::Transform::from_scale(side as f32 / 24.0, side as f32 / 24.0), &mut map.as_mut());
-                ctx.load_texture(name, egui::ColorImage::from_rgba_premultiplied([side as usize; 2], map.data()), egui::TextureOptions::LINEAR)
-            })
-            .clone()
-    }))
+    let side = ((pixels.clamp(16.0, 512.0).log2() * 2.0).ceil() * 0.5).exp2().ceil() as u32;
+    let k = kept(ctx);
+    let mut k = k.lock().unwrap();
+    let t = k.icons.entry((name, side)).or_insert_with(|| {
+        let how = if filled { "fill=\"#fff\" fill-rule=\"evenodd\"" } else { "fill=\"none\" stroke=\"#fff\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"" };
+        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{path}" {how}/></svg>"#);
+        let tree = usvg::Tree::from_str(&svg, &usvg::Options::default(), &usvg::Resolvers::default()).expect("our own drawings are fine");
+        let mut map = tiny_skia::Pixmap::new(side, side).expect("a size above 0");
+        resvg::render(&tree, tiny_skia::Transform::from_scale(side as f32 / 24.0, side as f32 / 24.0), &mut map.as_mut());
+        ctx.load_texture(name, egui::ColorImage::from_rgba_premultiplied([side as usize; 2], map.data()), egui::TextureOptions::LINEAR)
+    });
+    Some(t.clone())
 }
 
 pub const PICTURE_FILES: &[&str] = &["png", "jpg", "jpeg", "webp", "svg"];
 
 fn picture_texture(ctx: &egui::Context, root: &Path, name: &str) -> Option<TextureHandle> {
-    PICTURES.with_borrow_mut(|all| {
-        if all.len() > 300 {
-            all.clear();
-        }
-        all.entry(name.to_string())
+    let k = kept(ctx);
+    let mut k = k.lock().unwrap();
+    if k.pictures.len() > 300 {
+        k.pictures.clear();
+    }
+    k.pictures.entry(name.to_string())
             .or_insert_with(|| {
                 let name = crate::assets::plain_name(name).ok()?;
                 let (kind, bytes) = PICTURE_FILES.iter().find_map(|e| Some((*e, std::fs::read(root.join("pictures").join(format!("{name}.{e}"))).ok()?)))?;
@@ -208,7 +214,6 @@ fn picture_texture(ctx: &egui::Context, root: &Path, name: &str) -> Option<Textu
                 Some(ctx.load_texture(name, image, egui::TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..egui::TextureOptions::LINEAR }))
             })
             .clone()
-    })
 }
 
 /// The outline of a shape, clockwise from the upper left.
@@ -431,12 +436,11 @@ fn cased(skin: &Skin, e: &Element, words: &str) -> String {
 /// The size of words in units of the screen.
 pub fn measure(ctx: &egui::Context, root: &Path, skin: &Skin, e: &Element, words: &str, wide: f32) -> Vec2 {
     let l = letters(skin, e, usual_size(e), Color32::WHITE);
-    let g = ctx.fonts_mut(|f| f.layout_job(job_checked(ctx, root, &cased(skin, e, words), &l, wide)));
+    // Ready before the fonts are borrowed, because it asks for them too.
+    let j = job(ctx, root, &cased(skin, e, words), &l, wide, egui::Align::Min);
+    let g = ctx.fonts_mut(|f| f.layout_job(j));
     // A little more, as letters are rounded to pixels at every size.
     vec2(g.size().x.ceil() + 2.0, g.size().y.ceil())
-}
-fn job_checked(ctx: &egui::Context, root: &Path, words: &str, l: &Letters, wide: f32) -> LayoutJob {
-    job(ctx, root, words, l, wide, egui::Align::Min)
 }
 
 impl Canvas<'_> {
@@ -553,10 +557,7 @@ impl Canvas<'_> {
         let mut c = Canvas { p: self.p.with_clip_rect(self.at(place.clip).expand(if place.scrolls.is_some() { 0.0 } else { 4000.0 }).intersect(self.p.clip_rect())), ..*self };
         let mut r = self.at(place.rect);
         let time = self.time as f32;
-        c.alpha *= e.opacity;
-        if !known.holds(&e.needs) {
-            c.alpha *= 0.4;
-        }
+        c.alpha *= place.alpha;
         match e.moves {
             Moves::Pulse => r = r.scale_from_center(1.0 + 0.035 * (time * 3.4).sin()),
             Moves::Float => r = r.translate(vec2(0.0, (time * 1.7).sin() * 7.0 * self.scale)),
@@ -947,12 +948,12 @@ mod tests {
         ctx.run_ui(Default::default(), |_| {}).textures_delta.clear();
         for (i, (name, ..)) in ICONS_ALL.iter().enumerate() {
             assert!(!ICONS_ALL[..i].iter().any(|o| o.0 == *name), "{name}");
-            let t = icon_texture(&ctx, name, 64.0).unwrap();
-            assert!((64..100).contains(&t.size()[0]));
+            let t = icon_texture(&ctx, name, 60.0).unwrap();
+            assert!((60..100).contains(&t.size()[0]));
         }
         for f in &FONTS[1..] {
             assert!(readable(f.2), "{}", f.0);
         }
-        forget();
+        forget(&ctx);
     }
 }

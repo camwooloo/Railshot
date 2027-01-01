@@ -96,6 +96,16 @@ WORLD    raycast(from, direction, distance) returns nil or {object, position, no
          time() seconds since the start.   load_scene("name")
 SCREEN   text("score", "Coins: 3", {x=0.5, y=0.1, size=32, color="#ffffff"}) shows words, x and y go from 0 to 1.
          text("score") takes them away.
+MENUS    Title screens, pause menus, health bars, inventories and shops are screens, made with write_menu. menu_guide tells how.
+         menu.show("inventory") opens one, menu.hide("inventory") closes it, menu.hide() closes all menus, menu.showing("shop")
+         menu.set("health", 80) gives a value to every screen that shows {health} or has a bar for it. It may be a number, words,
+           true or false, or a list of tables such as {{name="Rope", icon="bag", count=2}}. menu.set{a=1, b=2} sets several.
+         menu.get("health") reads one. "setting:volume" and others are the player's own settings.
+         menu.change("shop", "title", {text="Closed", color="bad"}) changes an element, with the fields of change_menu
+         on("press", function(p) ... end)     p.screen, p.id, p.value, and p.index and p.item for an entry of a list
+         on("changed", function(c) ... end)   the player has moved a slider or switch: c.name, c.value
+         A button with "do": ["send buy"] sends the message "buy" with its entry of the list: on("buy", function(item) ... end)
+         While a menu that pauses is open, update and timers stand still, and messages still arrive.
 DISCORD  What friends see, and invites. It needs an application id, which set_discord keeps for the project. Without one,
          and while no window is open, these do nothing. The game shows the name of the scene until it says more.
          discord.show{details="Level 3", state="Looking for a way out", image="cave", image_text="The cave",
@@ -665,7 +675,32 @@ impl Scripts {
         }
     }
 
+    /// Hand over what was pressed in menus.
+    fn menus(&mut self) {
+        let (messages, errors) = {
+            let m = &mut self.game.borrow_mut().world.menus;
+            (std::mem::take(&mut m.messages), std::mem::take(&mut m.errors))
+        };
+        for (name, value) in messages {
+            if let Ok(v) = self.lua.to_value(&value) {
+                // Nothing in Luau is nil, also inside of what comes along.
+                let v = if value.is_null() { Value::Nil } else { v };
+                self.shared.messages.borrow_mut().push((name, v));
+            }
+        }
+        for e in errors {
+            self.problem(None, e);
+        }
+    }
+
+    /// Deliver what was pressed while the game stands still.
+    pub fn answer(&mut self) {
+        self.menus();
+        self.settle();
+    }
+
     pub fn step(&mut self, dt: f32) {
+        self.menus();
         if !self.game.borrow().world.discord.news.is_empty() {
             self.discord();
         }
@@ -1032,6 +1067,55 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
     discord.set("connected", lua.create_function(move |_, ()| Ok(gm.borrow().world.discord.connected))?)?;
     g.set("discord", discord)?;
 
+    let menu = lua.create_table()?;
+    let gm = game.clone();
+    menu.set("show", lua.create_function(move |lua, (name, values): (String, Option<Table>)| {
+        let m = &mut gm.borrow_mut().world.menus;
+        for (k, v) in values.map(|t| t.pairs::<String, Value>().collect::<mlua::Result<Vec<_>>>()).transpose()?.unwrap_or_default() {
+            m.set(&k, plain_value(lua, v)?);
+        }
+        m.show(&name).map_err(lua_error)
+    })?)?;
+    let gm = game.clone();
+    menu.set("hide", lua.create_function(move |_, name: Option<String>| {
+        let m = &mut gm.borrow_mut().world.menus;
+        match name {
+            Some(n) => m.hide(&n),
+            None => m.close(),
+        }
+        Ok(())
+    })?)?;
+    let gm = game.clone();
+    menu.set("showing", lua.create_function(move |_, name: Option<String>| {
+        let m = &gm.borrow().world.menus;
+        Ok(name.map_or(m.has_menu(), |n| m.is_open(&n)))
+    })?)?;
+    let gm = game.clone();
+    menu.set("set", lua.create_function(move |lua, (name, v): (Value, Value)| {
+        let m = &mut gm.borrow_mut().world.menus;
+        match name {
+            Value::Table(t) => {
+                for p in t.pairs::<String, Value>() {
+                    let (k, v) = p?;
+                    m.set(&k, plain_value(lua, v)?);
+                }
+            }
+            n => m.set(&n.to_string()?, plain_value(lua, v)?),
+        }
+        Ok(())
+    })?)?;
+    let gm = game.clone();
+    menu.set("get", lua.create_function(move |lua, name: String| {
+        let v = gm.borrow().world.menus.get(&name);
+        v.filter(|v| !v.is_null()).map_or(Ok(Value::Nil), |v| lua.to_value(&v))
+    })?)?;
+    let gm = game.clone();
+    menu.set("change", lua.create_function(move |lua, (screen, id, set): (String, String, Table)| {
+        let set = lua.from_value::<serde_json::Value>(Value::Table(set))?;
+        gm.borrow_mut().world.menus.change(&screen, &id, &set).map_err(lua_error)
+    })?)?;
+    g.set("menu", menu)?;
+
     let sh = shared.clone();
     g.set("on", lua.create_function(move |_, (name, f): (String, Function)| {
         sh.listeners.borrow_mut().push((name, f, sh.now.get()));
@@ -1048,6 +1132,14 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
     // From here on nothing shared can be replaced, and each script writes only to its own variables.
     lua.sandbox(true)?;
     Ok(lua)
+}
+
+/// What a script gives a menu: numbers, words, yes or no, and tables of them.
+fn plain_value(lua: &Lua, v: Value) -> mlua::Result<serde_json::Value> {
+    match v {
+        Value::Nil => Ok(serde_json::Value::Null),
+        v => lua.from_value(v),
+    }
 }
 
 #[cfg(test)]

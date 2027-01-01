@@ -87,6 +87,8 @@ pub struct Menus {
     pub catching: Option<String>,
     /// For scripts: the name of a message and what comes with it.
     pub messages: Vec<(String, Value)>,
+    /// What went wrong, for the log.
+    pub errors: Vec<String>,
     pub wishes: Vec<Wish>,
     pub sounds: Vec<String>,
     /// The next picture is different.
@@ -473,7 +475,7 @@ impl Menus {
                 Do::Open(n) | Do::Show(n) => {
                     let n = words(n);
                     if let Err(e) = self.show(&n) {
-                        self.messages.push(("error".into(), json!(e)));
+                        self.errors.push(e);
                     }
                 }
                 Do::Back => {
