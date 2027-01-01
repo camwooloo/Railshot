@@ -256,7 +256,7 @@ impl SpikeRoutes {
                 first: vec![-1; ways.len()],
             };
             let leans = (0..8).any(|k| {
-                let g = k as f32 * 0.785_398_2;
+                let g = k as f32 * std::f32::consts::FRAC_PI_4;
                 let to = p.at + chest + vec3(g.cos() * LEAN, g.sin() * LEAN, 0.0);
                 world.raycast(p.at + chest, to, true).found
             });

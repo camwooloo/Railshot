@@ -1116,7 +1116,7 @@ impl BotPilot for Rehearsal {
         }
         b.j.pos = s.pos + up(2.0);
         b.j.vel = Vec3::default();
-        b.ant = b.j.clone();
+        b.ant = b.j;
     }
 
     fn drive(&mut self, which: usize, b: &Bot, dt: f32, _: &World) -> Command {

@@ -12,7 +12,7 @@ use std::sync::Arc;
 const EYES: f32 = 165.0;
 /// Half of what a bot sees ahead, in radians, as in `Bots::watch`.
 pub(crate) const VIEW: f32 = 0.96;
-pub(crate) const TURN: f32 = 6.283_185_3;
+pub(crate) const TURN: f32 = std::f32::consts::TAU;
 
 /// The ways given, or those of the map around the places of a drill.
 pub fn ways_for(plan: &DrillPlan, world: &World, ways: Option<Arc<Ways>>) -> Arc<Ways> {
