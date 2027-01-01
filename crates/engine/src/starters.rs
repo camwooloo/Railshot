@@ -590,7 +590,7 @@ fn shrine(b: &mut Build) {
 
 fn ruins(b: &mut Build) {
     b.scene("Ember ruins", [0.0, 0.1, 14.0], 0.0, json!({ "kind": "third_person", "height": 1.78, "walk_speed": 2.7, "run_speed": 6.2, "camera_distance": 3.8 }));
-    b.op(json!({ "op": "environment", "environment": { "sun_turn": 128.0, "sun_height": 27.0, "grass": 0.9, "grass_height": 0.34, "grass_patches": 0.60, "grass_tip": "#fad8bc", "wetness": 0.33 } }));
+    b.op(json!({ "op": "environment", "environment": { "sun_turn": 128.0, "sun_height": 27.0, "grass": 0.9, "grass_height": 0.34, "grass_patches": 0.60, "grass_fine": 0.8, "grass_tip": "#fad8bc", "wetness": 0.33 } }));
     b.op(json!({ "op": "place", "block": "anime-heroine", "variant": 1, "at": [0.0, 0.0, 9.6], "yaw": 14.0, "object": { "name": "Wanderer", "solid": false } }));
     b.op(json!({ "op": "scene", "player": { "body": 1 } }));
     b.op(json!({ "op": "add", "object": { "name": "Earth", "shape": "box", "material": "grass", "tint": "#cc9c78", "size": [620, 1, 620], "position": [0, -0.56, 0], "locked": true } }));
@@ -936,6 +936,29 @@ mod tests {
             let goal = scene.objects.iter().find(|o| o.script.as_deref() == Some("goal")).unwrap();
             assert_eq!(g.log.errors, 0, "{}: {:?}", s.name, g.log.lines);
             assert_eq!(g.world.menus.get("say").as_ref(), goal.data.get("words"), "{}: {:?}", s.name, g.world.menus.values);
+        }
+    }
+
+    /// Somebody who walks straight ahead gets through every doorway that isn't nailed up.
+    #[test]
+    fn doorways_of_ruins_are_open() {
+        for variant in 1..=3 {
+            let (mut scene, mut library) = (Scene::default(), Library::default());
+            for op in [
+                json!({ "op": "scene", "clear": true, "name": "door", "spawn": [0.0, 0.1, 4.0], "spawn_yaw": 0.0, "player": { "kind": "third_person" } }),
+                json!({ "op": "add", "object": { "name": "Floor", "shape": "box", "size": [30, 1, 30], "position": [0, -0.5, 0] } }),
+                json!({ "op": "place", "block": "ruin-doorway", "variant": variant, "at": [0.0, 0.0, 0.0] }),
+            ] {
+                for m in crate::doc::models_of(&op) {
+                    library.need(Path::new("none"), &m).unwrap();
+                }
+                crate::doc::apply(&mut scene, &op, &library).unwrap();
+            }
+            let mut p = Play::new(&scene, Rc::new(library), Path::new("no-scripts"));
+            wait(&mut p, 0.2, Input::default());
+            wait(&mut p, 4.0, Input { walk: glam::Vec2::Y, ..Default::default() });
+            let feet = p.game().player.feet();
+            assert!(feet.z < -1.5 && feet.y.abs() < 0.3, "variant {variant}: stopped at {feet}");
         }
     }
 

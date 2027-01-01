@@ -178,6 +178,7 @@ settings! {
         grass_height: f32 = 0.4, (0.05, 2.0), "Height of that grass in metres. 0.1 is a lawn, 0.4 a meadow, 0.9 tall wild grass";
         grass_tip: Rgb = Rgb::hex(0xa9b84a), ANY, "Colour of the tips of the grass. The rest takes the colour of the ground. Gold gives dry, late summer grass";
         flowers: f32 = 0.0, (0.0, 1.0), "Wild flowers in that grass";
+        grass_fine: f32 = 0.0, (0.0, 1.0), "Thinner blades, with single long ones that stand out above the others, as on dry land. 0 is a full green meadow";
         grass_patches: f32 = 0.0, (0.0, 1.0), "Bare earth between the grass. 0 is an even meadow, 0.5 has open places all over, 0.9 leaves only a few tufts";
         rain: f32 = 0.0, (0.0, 1.0), "Falling rain, with rings in puddles. Set wetness as well";
         snow: f32 = 0.0, (0.0, 1.0), "Falling snow that also lies on top of things";

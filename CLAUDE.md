@@ -205,7 +205,7 @@ ink line, shine on hair, `real` (how much of the true material shows) and `threa
 `kit/plants.rs` and `kit/shrine.rs` make the plants and buildings around it, with pictures painted in `kit/brush.rs`.
 Hair, scarves and coats swing by the `springs` in `rig.rs`. Paint a picture that several blocks use inside `once`, or starting gets slow.
 Grass comes from the look: `grass` (how thick), `grass_height`, `grass_tip` and `flowers`. It grows on everything of the material `grass`, in the colour of that
-ground, and paths and floors that lie on it stay free. Don't scatter thousands of grass blocks for a field. `grass_patches` leaves bare earth between it.
+ground, and paths and floors that lie on it stay free. Don't scatter thousands of grass blocks for a field. `grass_patches` leaves bare earth between it, and `grass_fine` makes dry, thin blades.
 `cloud_strokes` draws the clouds out into soft brush strokes. Old floors are `worn-slabs`, with `strewn-slabs` at their edges, where grass grows between the stones.
 `fire` lets a great fire glow behind the horizon, at `fire_turn`. The scene `red-moor` shows it, with the blocks of the theme `red-moor`.
 `halo` spreads soft light from pale things, `sharpness` makes detail crisper, and `figure_light` keeps figures readable in dark and bright places.
