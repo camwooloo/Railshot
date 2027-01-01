@@ -29,10 +29,6 @@ impl Pictures {
         self.all.insert(i, (t, now));
         Some(out)
     }
-    /// Another list has other things under the same numbers.
-    pub fn clear(&mut self) {
-        self.all.clear();
-    }
 }
 
 /// One thing on the shelf.

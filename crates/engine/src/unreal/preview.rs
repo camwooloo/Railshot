@@ -19,12 +19,14 @@ pub struct Paint {
     rough: f32,
     metal: f32,
     glow: Vec3,
+    /// Where it glows, if not everywhere.
+    glows: Option<Arc<RgbaImage>>,
     cut: Option<f32>,
 }
 
 impl Default for Paint {
     fn default() -> Self {
-        Self { color: Vec3::splat(0.55), picture: None, repeat: Vec2::ONE, rough: 0.6, metal: 0.0, glow: Vec3::ZERO, cut: None }
+        Self { color: Vec3::splat(0.55), picture: None, repeat: Vec2::ONE, rough: 0.6, metal: 0.0, glow: Vec3::ZERO, glows: None, cut: None }
     }
 }
 
@@ -34,26 +36,34 @@ impl Paint {
         let color = l.color.unwrap_or(if picture.is_some() { [1.0; 3] } else { [0.5; 3] });
         // Alpha says what is cut away only when it comes from the same picture.
         let own = l.opacity.as_ref().is_some_and(|o| Some(&o.picture) == l.color_picture.as_ref() && o.channel == 3 && !o.less);
+        let glows = l.glow_picture.as_ref().and_then(|p| g.picture(p, 256).ok()).map(Arc::new);
         Self {
             color: Vec3::from(color.map(|v| v.clamp(0.0, 1.0) as f32)),
             picture,
             repeat: l.repeat.map_or(Vec2::ONE, |r| Vec2::new(r[0] as f32, r[1] as f32)),
             rough: l.rough.unwrap_or(0.55) as f32,
             metal: l.metal.unwrap_or(0.0) as f32,
-            glow: Vec3::from(l.glow.map(|v| v.clamp(0.0, 4.0) as f32)),
+            // One whose picture can't be read would glow all over.
+            glow: if l.glow_picture.is_some() && glows.is_none() { Vec3::ZERO } else { Vec3::from(l.glow.map(|v| v.clamp(0.0, 4.0) as f32)) },
+            glows,
             cut: l.cut.filter(|_| own).map(|c| c as f32),
         }
     }
-    fn at(&self, uv: Vec2) -> (Vec3, f32) {
-        let Some(p) = &self.picture else { return (self.color, 1.0) };
+    fn dot(&self, p: &RgbaImage, uv: Vec2) -> Option<(Vec3, f32)> {
         let uv = uv * self.repeat;
         let spot = |v: f32, n: u32| ((v.rem_euclid(1.0) * n as f32) as u32).min(n - 1);
         if !uv.is_finite() || p.width() == 0 || p.height() == 0 {
-            return (self.color, 1.0);
+            return None;
         }
         let d = p.get_pixel(spot(uv.x, p.width()), spot(uv.y, p.height())).0;
         let light = |v: u8| (v as f32 / 255.0).powf(2.2);
-        (self.color * Vec3::new(light(d[0]), light(d[1]), light(d[2])), d[3] as f32 / 255.0)
+        Some((Vec3::new(light(d[0]), light(d[1]), light(d[2])), d[3] as f32 / 255.0))
+    }
+    fn at(&self, uv: Vec2) -> (Vec3, f32) {
+        self.picture.as_ref().and_then(|p| self.dot(p, uv)).map_or((self.color, 1.0), |(c, a)| (self.color * c, a))
+    }
+    fn light(&self, uv: Vec2) -> Vec3 {
+        self.glow * self.glows.as_ref().and_then(|p| self.dot(p, uv)).map_or(Vec3::ONE, |d| d.0)
     }
 }
 
@@ -171,7 +181,7 @@ pub fn draw(shape: &Solid, paints: &[Paint], pose: Option<&[Place]>, side: u32) 
                         n = -n;
                     }
                     depth[i] = near;
-                    dots[i] = shade(paint, color, n, key, back).extend(1.0).to_array();
+                    dots[i] = (shade(paint, color, n, key, back) + if paint.glow == Vec3::ZERO { Vec3::ZERO } else { paint.light(uv) }).extend(1.0).to_array();
                 }
             }
         }
@@ -189,7 +199,7 @@ fn shade(p: &Paint, color: Vec3, n: Vec3, key: Vec3, back: Vec3) -> Vec3 {
     // Metal shows what is around it: bright above and dark at the horizon.
     let around = Vec3::splat(0.25 + 0.9 * (n.y * 0.5 + 0.5).powi(2) + 0.4 * n.dot(key).max(0.0));
     let base = color * light * (1.0 - p.metal) + color * around * p.metal;
-    base * 0.75 + (Vec3::ONE.lerp(color, p.metal)) * spot + p.glow * color.max(Vec3::splat(0.3))
+    base * 0.75 + (Vec3::ONE.lerp(color, p.metal)) * spot
 }
 
 fn smaller(dots: &[[f32; 4]], side: u32) -> RgbaImage {

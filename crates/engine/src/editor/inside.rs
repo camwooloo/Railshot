@@ -293,7 +293,8 @@ impl Editor {
             let x = &game.items[i];
             Card { title: x.name.clone(), about: format!("{}\n{} in {}", x.name, one(x.kind), x.folder()), icon: picture_of(x.kind), chosen: chosen == Some(i), ticked: Some(ticked.contains(&i)) }
         };
-        let back = look::mix(c.fill, c.panel, 0.35);
+        // Both white and black things have to stand out from it.
+        let back = if c.dark { look::mix(c.fill, Color32::WHITE, 0.14) } else { look::mix(c.fill, Color32::BLACK, 0.13) };
         let empty = "Nothing here is called that. Part of a name or a folder is enough.";
         let did = shelf::show(ui, &c, place, ("unreal things", &words, l.kind), &found, empty, card, |ui, i| pictures.get(ui, i, now, || game.small(i).map(|p| on(&p, back))));
         match did {

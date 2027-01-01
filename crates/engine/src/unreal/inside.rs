@@ -30,6 +30,7 @@ pub enum Sort {
 }
 
 impl Sort {
+    #[cfg(test)]
     pub const ALL: [Self; 6] = [Self::Model, Self::Character, Self::Animation, Self::Material, Self::Picture, Self::Sound];
 
     pub fn many(self) -> &'static str {
