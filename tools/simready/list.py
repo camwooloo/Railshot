@@ -6,7 +6,7 @@
 
 The list only has names, licences and addresses. The assets themselves stay where they are until somebody picks one.
 """
-import collections, concurrent.futures, gzip, json, os, re, sys, time, urllib.error, urllib.request
+import collections, gzip, json, os, re, sys, subprocess, tempfile, time
 
 ADDRESS = re.compile(r"https://huggingface\.co/datasets/([\w.-]+/[\w.-]+)/resolve/([0-9a-f]{40})/([^?#]*)com\.nvidia\.simready\.packaging\.json")
 OUT = os.path.join(os.path.dirname(__file__), "../../crates/engine/src/simready/list.txt.gz")
@@ -55,41 +55,69 @@ def spaces(mirror):
 
 
 def details(mirror, out):
-    """Licence, root file, small picture, size and files of each asset, from its own package."""
+    """Licence, root file, small picture, size and files of each asset, from its own package.
+
+    Read with git, which needs a few requests for a whole set of assets. One request for each file would be nearly 20,000."""
     known = json.load(open(out)) if os.path.exists(out) else {}
-    wanted = [(s, p, c) for (s, p), c in assets(mirror).items() if known.get(f"{s}/{p}", {}).get("commit") != c]
-    token = os.environ.get("HF_TOKEN")
+    sets = collections.defaultdict(list)
+    for (s, p), c in assets(mirror).items():
+        if known.get(f"{s}/{p}", {}).get("commit") != c:
+            sets[s].append((p, c))
+    parts = {"package": "com.nvidia.simready.packaging.json", "bom": ".metadata/com.nvidia.simready.packaging.bom.json", "roots": ".metadata/com.nvidia.simready.root_usds.json"}
 
-    def get(url):
-        head = {"User-Agent": "Railshot list"} | ({"Authorization": f"Bearer {token}"} if token else {})
-        for wait in (1, 4, 15, 40, 90, 0):
-            try:
-                with urllib.request.urlopen(urllib.request.Request(url, headers=head), timeout=60) as r:
-                    return json.load(r)
-            except urllib.error.HTTPError as e:
-                if e.code in (401, 403, 404, 410):
-                    return None
-            except (OSError, ValueError):
-                pass
-            time.sleep(wait)
-        raise SystemExit(f"{url} doesn't answer")
+    def one(dataset):
+        with tempfile.TemporaryDirectory() as place:
+            def git(*args, give=None, lazy="1"):
+                env = os.environ | {"GIT_NO_LAZY_FETCH": lazy, "GIT_TERMINAL_PROMPT": "0", "GIT_LFS_SKIP_SMUDGE": "1"}
+                return subprocess.run(["git", "-C", place, *args], input=give, env=env, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout
 
-    def one(a):
-        dataset, path, commit = a
-        base = f"https://huggingface.co/datasets/{dataset}/resolve/{commit}/" + (path + "/" if path else "")
-        pack = get(base + "com.nvidia.simready.packaging.json")
-        bom = get(base + ".metadata/com.nvidia.simready.packaging.bom.json")
-        roots = get(base + ".metadata/com.nvidia.simready.root_usds.json")
-        files = [(i["relative_path"], i["size"]) for i in (bom or {}).get("items", [])]
-        return f"{dataset}/{path}", {"commit": commit, "package": pack, "roots": roots, "files": files}
+            def fetch(ids, *more):
+                ids = sorted(ids)
+                for n in range(0, len(ids), 2000):
+                    for wait in (20, 60, 120, 200, 300, 300, 0):
+                        try:
+                            git("-c", "fetch.negotiationAlgorithm=noop", "fetch", "-q", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", *more, "--stdin", "o", give="\n".join(ids[n:n + 2000]).encode())
+                            break
+                        except subprocess.CalledProcessError as e:
+                            print(dataset, "waits:", e.stderr.decode(errors="replace").strip().splitlines()[-1:], flush=True)
+                            time.sleep(wait)
+                    else:
+                        raise SystemExit(f"{dataset} doesn't answer")
 
-    with concurrent.futures.ThreadPoolExecutor(12) as pool:
-        for n, (name, d) in enumerate(pool.map(one, wanted), 1):
-            known[name] = d
-            if n % 200 == 0 or n == len(wanted):
-                json.dump(known, open(out + ".new", "w"))
-                os.replace(out + ".new", out)
-                print(n, "of", len(wanted), flush=True)
+            git("init", "-q", "--bare")
+            for k, v in [("url", f"https://huggingface.co/datasets/{dataset}"), ("promisor", "true"), ("partialclonefilter", "blob:none")]:
+                git("config", f"remote.o.{k}", v)
+            # All of its history without any files is one small request. Several versions in one request, it refuses.
+            fetch(["main"])
+            for c in {c for _, c in sets[dataset]}:
+                try:
+                    git("cat-file", "-e", c + "^{tree}")
+                except subprocess.CalledProcessError:
+                    fetch([c], "--depth=1")
+            trees = {}
+            for c in {c for _, c in sets[dataset]}:
+                rows = git("ls-tree", "-r", "-z", c).decode(errors="replace").split("\0")
+                trees[c] = {r.split("\t", 1)[1]: r.split()[2] for r in rows if r}
+            where = {(p, k): trees[c].get((p + "/" if p else "") + f) for p, c in sets[dataset] for k, f in parts.items()}
+            wanted = {b for b in where.values() if b}
+            fetch(wanted)
+            read = {b: json.loads(git("cat-file", "blob", b)) for b in wanted}
+            found = {}
+            for p, c in sets[dataset]:
+                package, bom, roots = (read.get(where[p, k]) for k in parts)
+                files = [(i["relative_path"], i["size"]) for i in (bom or {}).get("items", [])]
+                # The list of a package doesn't name everything in it, so the pictures come from the folder itself.
+                start = p + "/" if p else ""
+                pictures = [f[len(start):] for f in trees[c] if f.startswith(start) and "/.thumbs/" in "/" + f]
+                found[f"{dataset}/{p}"] = {"commit": c, "package": package, "roots": roots, "files": files, "pictures": pictures}
+            return found
+
+    for dataset in sorted(sets, key=lambda s: len(sets[s])):
+        found = one(dataset)
+        known |= found
+        json.dump(known, open(out + ".new", "w"))
+        os.replace(out + ".new", out)
+        print(len(found), "of", dataset, flush=True)
 
 
 def title(name):
@@ -106,7 +134,7 @@ def title(name):
 
 def picture(files):
     """The small picture of 256 pixels, if there is one."""
-    all = [f for f, _ in files if "/.thumbs/256x256/" in "/" + f and f.endswith(".png")]
+    all = [f for f in files if "/.thumbs/256x256/" in "/" + f and f.endswith(".png")]
     plain = [f for f in all if not re.search(r"_(light|dark|transparent)\.png$", f)]
     return min(plain or all, key=lambda f: (f.count("/"), len(f)), default="")
 
@@ -131,7 +159,7 @@ def build(mirror, known):
             kind = kinds.get(full) or kinds.get(f"{dataset}/*") or (["Robots"] if any(dataset.startswith(r) for r in ROBOTS) else [])
             name, which = title(path or dataset.split("/")[1])
             size = sum(s for _, s in d.get("files", []))
-            rows.append([path, commit, "/".join(k.replace("_", " ") for k in kind), name, which, str(pack.get("license") or "?").lower(), picture(d.get("files", [])), str(size // 100_000)])
+            rows.append([path, commit, "/".join(k.replace("_", " ") for k in kind), name, which, str(pack.get("license") or "?").lower(), picture(d.get("pictures", [])), str(size // 100_000)])
         same = collections.Counter(r[3] for r in rows)
         number = collections.Counter()
         before = None

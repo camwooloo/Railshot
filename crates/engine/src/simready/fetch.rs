@@ -17,6 +17,7 @@ const ROOTS: &str = ".metadata/com.nvidia.simready.root_usds.json";
 const LARGEST: u64 = 4_000_000_000;
 /// Packages stay for a while, so that another level of detail doesn't fetch them again.
 const KEEP: u64 = 6_000_000_000;
+const BUSY: &str = "Hugging Face has too much to do right now. Try it again in a few minutes";
 const PICTURES: [&str; 8] = ["png", "jpg", "jpeg", "tga", "tif", "tiff", "webp", "bmp"];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -136,12 +137,13 @@ fn fetch(all: &[Want], most: u64, seconds: u32, stop: &AtomicBool, mut each: imp
     let list: String = all.iter().map(|w| format!("url = {}\noutput = {}\n", quoted(&format!("{}{}", w.item.base(), escaped(&w.file))), quoted(&w.to.display().to_string()))).collect();
     let mut c = Command::new(railshot_front::update::curl());
     c.args(["--fail", "--silent", "--show-error", "--location", "--max-redirs", "5", "--proto", "=https", "--proto-redir", "=https", "--globoff"]);
-    c.args(["--parallel", "--parallel-max", "8", "--retry", "2", "--connect-timeout", "20", "--max-time", &seconds.to_string(), "--max-filesize", &most.to_string()]);
-    c.args(["--user-agent", "Railshot", "--config", "-"]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
+    c.args(["--parallel", "--parallel-max", "8", "--retry", "2", "--retry-max-time", "30", "--connect-timeout", "20", "--max-time", &seconds.to_string(), "--max-filesize", &most.to_string()]);
+    c.args(["--user-agent", "Railshot", "--write-out", "%{http_code}\n", "--config", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = railshot_front::pc::quiet(&mut c).spawn().map_err(|e| format!("curl could not be started: {e}"))?;
     child.stdin.take().ok_or("curl doesn't listen")?.write_all(list.as_bytes()).map_err(|e| e.to_string())?;
     // Read along, or a long list of complaints would fill its pipe and stop it.
     let said = child.stderr.take().map(|e| std::thread::spawn(move || { let mut s = String::new(); let _ = e.take(100_000).read_to_string(&mut s); s }));
+    let codes = child.stdout.take().map(|o| std::thread::spawn(move || { let mut s = String::new(); let _ = o.take(1_000_000).read_to_string(&mut s); s }));
     let status = loop {
         if let Some(s) = child.try_wait().map_err(|e| e.to_string())? {
             break s;
@@ -155,6 +157,9 @@ fn fetch(all: &[Want], most: u64, seconds: u32, stop: &AtomicBool, mut each: imp
         std::thread::sleep(Duration::from_millis(80));
     };
     each();
+    if codes.and_then(|c| c.join().ok()).is_some_and(|c| c.lines().any(|l| l == "429")) {
+        return Err(BUSY.into());
+    }
     match status.code() {
         Some(0 | 22 | 56) => Ok(()),
         Some(5..=7 | 28 | 35) => Err("Hugging Face can't be reached right now".into()),
@@ -170,7 +175,13 @@ pub fn pictures(some: &[usize], tell: &mpsc::Sender<(usize, Option<PathBuf>)>) {
         let item = &all()[*i];
         Want { item, file: item.picture.into(), to: place.join(format!("{}.part", item.key())) }
     }).collect();
-    let _ = fetch(&wants, 4_000_000, 60, &AtomicBool::new(false), || {});
+    // So many in so short a time are too many for it. They come a little later.
+    for _ in 0..4 {
+        match fetch(&wants, 4_000_000, 60, &AtomicBool::new(false), || {}) {
+            Err(e) if e == BUSY => std::thread::sleep(Duration::from_secs(45)),
+            _ => break,
+        }
+    }
     for (i, w) in some.iter().zip(&wants) {
         let file = w.to.with_extension("png");
         // Half a picture, or a page that says something else, is no picture.
