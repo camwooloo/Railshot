@@ -1,12 +1,12 @@
 //! The page for assets: NVIDIA's SimReady collection with a picture of each, and the chosen one to turn, to pull at and to take along.
 
-use super::widgets::{self as w, Kind, Palette, Texture, icon, look};
+use super::widgets::{self as w, Kind, Palette, icon, look};
+use super::shelf::{self, Card, Did, Pictures};
 use super::{Action, Editor, Facts, history, pull};
 use crate::doc::Doc;
 use crate::simready::{self, Fits, Small, fetch::Got};
-use egui::{Align2, Color32, Rect, ScrollArea, Sense, Ui, Vec2, pos2, vec2};
+use egui::{Align2, Color32, Rect, Sense, Ui, Vec2, pos2, vec2};
 use railshot_front::home::Desk;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 /// Larger ones are only fetched when the person presses the button for it.
@@ -22,8 +22,7 @@ pub struct Page {
     chosen: Option<usize>,
     full: bool,
     got: Option<Got>,
-    /// Small pictures on the graphics card, and when each was last seen.
-    shown: HashMap<usize, (egui::TextureHandle, f64)>,
+    pictures: Pictures,
     puller: pull::Puller,
     /// Since when all joints show what they can do.
     moving: Option<f64>,
@@ -170,7 +169,7 @@ impl Editor {
             // Its small picture stands here until it has arrived.
             let side = (r.height() * 0.42).min(r.width() * 0.6).min(330.0);
             let q = Rect::from_center_size(r.center() - vec2(0.0, 26.0), Vec2::splat(side));
-            if let Some(t) = self.asset_picture(ui, doc, i) {
+            if let Some(t) = self.assets.pictures.get(ui, i, self.time, || small(doc, i)) {
                 look::picture(&p, t, q, 26.0, Color32::WHITE);
             }
             let under = q.center_bottom() + vec2(0.0, 30.0);
@@ -261,25 +260,6 @@ impl Editor {
         }
     }
 
-    fn asset_picture(&mut self, ui: &Ui, doc: &mut Doc, i: usize) -> Option<Texture> {
-        let now = self.time;
-        if let Some((t, seen)) = self.assets.shown.get_mut(&i) {
-            *seen = now;
-            return Some((t.id(), t.resolution_vec2()));
-        }
-        let Small::Here(file) = doc.simready.picture(i) else { return None };
-        let image = image::open(file).ok()?.to_rgba8();
-        let image = egui::ColorImage::from_rgba_unmultiplied([image.width() as usize, image.height() as usize], &image);
-        let t = ui.ctx().load_texture(format!("asset {i}"), image, egui::TextureOptions::LINEAR);
-        // A few pages of them stay. Thousands would fill the graphics card.
-        if self.assets.shown.len() > 400 {
-            self.assets.shown.retain(|_, s| now - s.1 < 2.0);
-        }
-        let out = (t.id(), t.resolution_vec2());
-        self.assets.shown.insert(i, (t, now));
-        Some(out)
-    }
-
     fn find_assets(&mut self, ui: &mut Ui, r: Rect, doc: &mut Doc) {
         let c = self.colours;
         w::float(ui, &c, r, 24.0);
@@ -331,35 +311,24 @@ impl Editor {
         };
         look::text(ui.painter(), pos2(r.left() + 17.0, top + 8.0), Align2::LEFT_CENTER, &count, 13.0, 500.0, c.muted);
         let place = Rect::from_min_max(pos2(r.left() + 14.0, top + 24.0), r.max - vec2(8.0, 10.0));
-        ui.scope_builder(egui::UiBuilder::new().max_rect(place), |ui| {
-            w::calm_style(ui);
-            ScrollArea::vertical().id_salt(("assets", &words, group, maker)).auto_shrink(false).show(ui, |ui| {
-                let room = ui.available_width() - 8.0;
-                let n = (room / 118.0).floor().max(2.0);
-                let side = (room - (n - 1.0) * 10.0) / n;
-                let step = vec2(side + 10.0, side + 34.0);
-                let rows = (found.len() as f32 / n).ceil();
-                let (whole, _) = ui.allocate_exact_size(vec2(room, rows.max(1.0) * step.y), Sense::hover());
-                // Only the rows that are seen are looked at, or thousands would be.
-                let seen = ui.clip_rect();
-                let first = (((seen.top() - whole.top()) / step.y).floor().max(0.0) * n) as usize;
-                let last = (((seen.bottom() - whole.top()) / step.y).ceil().max(0.0) * n) as usize;
-                for k in first..last.min(found.len()) {
-                    let i = found[k];
-                    let q = Rect::from_min_size(whole.min + vec2((k % n as usize) as f32 * step.x, (k / n as usize) as f32 * step.y), vec2(side, side + 24.0));
-                    let item = &simready::all()[i];
-                    let picture = self.asset_picture(ui, doc, i);
-                    let a = ui.push_id(i, |ui| w::card(ui, &c, q, item.title, picture, icon::BOX, self.assets.chosen == Some(i), Sense::click())).inner;
-                    if a.on_hover_text(format!("{}\nBy {}", item.title, item.maker)).clicked() {
-                        self.assets.choose(doc, i);
-                    }
-                }
-                if found.is_empty() {
-                    look::text(ui.painter(), whole.left_top() + vec2(4.0, 20.0), Align2::LEFT_CENTER, "Nothing is called that. Try one simple English word.", 14.5, 450.0, c.muted);
-                }
-            });
-        });
+        let (chosen, pictures, now) = (a.chosen, &mut a.pictures, self.time);
+        let card = |i: usize| {
+            let item = &simready::all()[i];
+            Card { title: item.title.into(), about: format!("{}\nBy {}", item.title, item.maker), icon: icon::BOX, chosen: chosen == Some(i), ticked: None }
+        };
+        let empty = "Nothing is called that. Try one simple English word.";
+        let did = shelf::show(ui, &c, place, ("assets", &words, group, maker), &found, empty, card, |ui, i| pictures.get(ui, i, now, || small(doc, i)));
+        if let Some(Did::Choose(i)) = did {
+            self.assets.choose(doc, i);
+        }
     }
+}
+
+/// The maker's own small picture, once it has arrived.
+fn small(doc: &mut Doc, i: usize) -> Option<egui::ColorImage> {
+    let Small::Here(file) = doc.simready.picture(i) else { return None };
+    let image = image::open(file).ok()?.to_rgba8();
+    Some(egui::ColorImage::from_rgba_unmultiplied([image.width() as usize, image.height() as usize], &image))
 }
 
 fn welcome(ui: &Ui, c: &Palette, r: Rect) {

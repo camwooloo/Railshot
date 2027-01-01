@@ -16,6 +16,7 @@ mod pictures;
 mod pull;
 pub mod roblox;
 mod scene;
+mod shelf;
 pub mod stage;
 mod view;
 pub mod widgets;

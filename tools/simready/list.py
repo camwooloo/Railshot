@@ -6,7 +6,7 @@
 
 The list only has names, licences and addresses. The assets themselves stay where they are until somebody picks one.
 """
-import collections, gzip, json, os, re, sys, subprocess, tempfile, time
+import collections, csv, gzip, json, os, re, sys, subprocess, tempfile, time
 
 ADDRESS = re.compile(r"https://huggingface\.co/datasets/([\w.-]+/[\w.-]+)/resolve/([0-9a-f]{40})/([^?#]*)com\.nvidia\.simready\.packaging\.json")
 OUT = os.path.join(os.path.dirname(__file__), "../../crates/engine/src/simready/list.txt.gz")
@@ -73,10 +73,10 @@ def details(mirror, out):
 
             def fetch(ids, *more):
                 ids = sorted(ids)
-                for n in range(0, len(ids), 2000):
+                for n in range(0, len(ids), 10):
                     for wait in (60, 300, 0):
                         try:
-                            git("-c", "fetch.negotiationAlgorithm=noop", "fetch", "-q", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", *more, "--stdin", "o", give="\n".join(ids[n:n + 2000]).encode())
+                            git("-c", "fetch.negotiationAlgorithm=noop", "fetch", "-q", "--no-tags", "--no-write-fetch-head", *more, "--stdin", "o", give="\n".join(ids[n:n + 10]).encode())
                             break
                         except subprocess.CalledProcessError as e:
                             print(dataset, "waits:", e.stderr.decode(errors="replace").strip().splitlines()[-1:], flush=True)
@@ -85,22 +85,25 @@ def details(mirror, out):
                         raise TimeoutError(f"{dataset} doesn't answer")
 
             git("init", "-q", "--bare")
-            for k, v in [("url", f"https://huggingface.co/datasets/{dataset}"), ("promisor", "true"), ("partialclonefilter", "blob:none")]:
+            for k, v in [("url", f"https://huggingface.co/datasets/{dataset}"), ("promisor", "true"), ("partialclonefilter", "blob:limit=300k")]:
                 git("config", f"remote.o.{k}", v)
-            # All of its history without any files is one small request. Several versions in one request, it refuses.
-            fetch(["main"])
+            # All of its history with the small files is one request, and the large ones are only addresses there. Asking for thousands of files, it often refuses.
+            fetch(["main"], "--filter=blob:limit=300k")
+            newest = git("rev-list", "--all", "--max-count=1").decode().strip() or sets[dataset][-1][1]
             for c in {c for _, c in sets[dataset]}:
                 try:
                     git("cat-file", "-e", c + "^{tree}")
                 except subprocess.CalledProcessError:
-                    fetch([c], "--depth=1")
+                    fetch([c], "--depth=1", "--filter=blob:limit=300k")
             trees = {}
             for c in {c for _, c in sets[dataset]}:
                 rows = git("ls-tree", "-r", "-z", c).decode(errors="replace").split("\0")
                 trees[c] = {r.split("\t", 1)[1]: r.split()[2] for r in rows if r}
             where = {(p, k): trees[c].get((p + "/" if p else "") + f) for p, c in sets[dataset] for k, f in parts.items()}
             wanted = {b for b in where.values() if b}
-            fetch(wanted)
+            here = {r.split()[0] for r in git("cat-file", "--batch-check", "--batch-all-objects").decode().splitlines()}
+            if wanted - here:
+                fetch(wanted - here, "--filter=blob:none")
             read = {b: json.loads(git("cat-file", "blob", b)) for b in wanted}
             found = {}
             for p, c in sets[dataset]:
@@ -110,6 +113,12 @@ def details(mirror, out):
                 start = p + "/" if p else ""
                 pictures = [f[len(start):] for f in trees[c] if f.startswith(start) and "/.thumbs/" in "/" + f]
                 found[f"{dataset}/{p}"] = {"commit": c, "package": package, "roots": roots, "files": files, "pictures": pictures}
+            if dataset.startswith("PalatialSim/"):
+                # Its packages are only numbers, and a table beside them says what they are.
+                table = csv.DictReader(git("cat-file", "blob", newest + ":data/asset-names.csv").decode().splitlines())
+                called = {r["asset_id"]: " ".join(r["name"].split()) for r in table}
+                for p, _ in sets[dataset]:
+                    found[f"{dataset}/{p}"]["name"] = called.get(p)
             return found
 
     for dataset in sorted(sets, key=lambda s: len(sets[s])):
@@ -124,9 +133,15 @@ def details(mirror, out):
         print(len(found), "of", dataset, flush=True)
 
 
+# What NVIDIA's own names start with. The search still finds it, but on a small card it would hide the name itself.
+SORTS = re.compile(r"^(food_(produce|prepared|beverage|packaged|dessert|condiment)|food|kitchenware|dishware|cookware|utensils?|hand[tT]ool|testing[tT]ool|power[tT]ool|misc|ppe|grocery(_(condiment|bakery|produce|dairy|packaged))?|decor"
+                   r"|consumables?|appliance|accessory|body[pP]art|stationery|stationary|fixture|drivetrain|suspension|equipment|primitives|service[eE]quipment|engine[aA]ssembly|airSystem|coolingSystem|fuelSystem|electricalSystem)_(?=[a-zA-Z]{3})")
+
+
 def title(name):
     name = re.sub(r"\.usd[acz]?$", "", name.split("/")[-1])
     name = re.sub(r"^(sm|sk|prop)_", "", name, flags=re.I)
+    name = SORTS.sub("", name)
     name = re.sub(r"[_-]([0-9a-f]{8}|(?=[A-Z0-9]*\d)[A-Z0-9]{9,12})$", "", name)
     last = re.search(r"_([a-z]\d{2,3})(_\d+)?$", name)
     name = name[: last.start()] if last else name
@@ -162,6 +177,10 @@ def build(mirror, known):
             pack = d.get("package") or {}
             kind = kinds.get(full) or kinds.get(f"{dataset}/*") or (["Robots"] if any(dataset.startswith(r) for r in ROBOTS) else [])
             name, which = title(path or dataset.split("/")[1])
+            if re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", path):
+                name = "Object without a name"
+            if said := d.get("name"):
+                name, which = said[:1].upper() + re.sub(r"(?<=\W)[A-Z](?=[a-z])", lambda m: m[0].lower(), said[1:]), ""
             size = sum(s for _, s in d.get("files", []))
             rows.append([path, commit, "/".join(k.replace("_", " ") for k in kind), name, which, str(pack.get("license") or "?").lower(), picture(d.get("pictures", [])), str(size // 100_000)])
         same = collections.Counter(r[3] for r in rows)
