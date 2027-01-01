@@ -44,6 +44,7 @@ Title screens, pause menus, health bars, inventories and shops are made with wri
 How a scene looks is a graphics style: turn the person's words into one with list_graphics_styles.
 To turn the project into a program of its own, set its name and icon with game_settings, then use export_game. When the person wants to play or see a game themselves, use open_game.
 For a game on Roblox, begin with roblox_guide and start_roblox_game: the map is built here like any other, the scripts are Roblox's own, play tries it out, and export_roblox makes the place. publish_roblox only when the person asks for it.
+To move the person's own game over from Unreal Engine, read unreal_guide and use import_unreal.
 Look at the result with take_screenshot. Changes stay in memory until save_scene.
 Engines run without a window and stay out of the person's way. One icon in the system tray shows them what all of them are doing.
 While the person needs the PC, tests go slower and fewer start. That is meant to be so.
@@ -307,6 +308,19 @@ fn tools() -> Vec<Tool> {
         tool("open_studio", "Open the studio in the editor with a piece, for the person who looks at the window next. They can play and change it there.".into(),
             json!({ "name": text("The piece. The one that is open if left out"), "track": text("Choose this track"),
                 "show": { "type": "string", "enum": ["instrument", "effects", "mixer", "piece"] }, "close": flag("Close the studio instead") }), &[], false),
+        tool("unreal_guide", "How to bring the person's own game over from Unreal Engine, what comes across, and how to make the rest again. Read it before import_unreal.".into(), json!({}), &[], true),
+        tool("import_unreal", "Bring a packaged Unreal Engine game into this project: its levels as scenes, with models, materials, lights and the player's start. Only games that the person made or has the rights to. It works in the background, so ask get_unreal_import until it is done.".into(),
+            json!({
+                "path": text("The game's .exe, or the folder it is in"),
+                "levels": { "type": "array", "items": { "type": "string" }, "description": "Names of levels, if not all are wanted" },
+                "version": text("Unreal's version, such as 5.4, only if the answer says that it can't be told"),
+                "key": text("Only if the person has encrypted their own project and gives you its key"),
+                "usmap": text("A .usmap file, if the person has one. It is made from the .exe otherwise")
+            }), &["path"], false),
+        tool("make_usmap", "Write the .usmap of the person's own Unreal game, the list of its types that other tools ask for, from its .exe alone. Ask get_unreal_import when it is done.".into(),
+            json!({ "path": text("The game's .exe, or the folder it is in"), "to": text("The file to write. Beside the .exe if left out"), "version": text("Unreal's version, if it can't be told") }), &["path"], false),
+        tool("get_unreal_import", "How far import_unreal or make_usmap is, and at the end what was made: scenes, models, and what couldn't come across.".into(), json!({}), &[], true),
+        tool("stop_unreal_import", "Stop bringing in an Unreal game. What was made until then stays.".into(), json!({}), &[], false),
         tool("roblox_guide", "How to make a game for Roblox with this engine: measures in studs, tags and attributes, which script runs where, what the try-out can't do, and all ready-made scripts. Read it before anything else for Roblox.".into(), json!({}), &[], true),
         tool("start_roblox_game", "Make a new scene for Roblox from a starter game that already plays. It is not saved until save_scene. Refused while there are unsaved changes.".into(),
             json!({
@@ -672,6 +686,7 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "play" | "stop" | "walk" | "find_way" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "menu_guide" | "list_menus" | "read_menu" | "write_menu" | "change_menu" | "picture_of_menu" | "press_menu" | "open_menu_designer" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
         "list_enemies" => "enemies",
         "game_settings" | "export_game" | "open_game" => name,
+        "unreal_guide" | "import_unreal" | "make_usmap" | "get_unreal_import" | "stop_unreal_import" => name,
         "roblox_guide" | "get_roblox_game" | "write_roblox_script" | "read_roblox_script" | "use_roblox_scripts" | "press_roblox" | "export_roblox" | "import_roblox" | "publish_roblox" => name,
         "start_roblox_game" => "start_game",
         "list_scripts" => "scripts",

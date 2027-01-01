@@ -372,6 +372,15 @@ impl Doc {
         Ok(about)
     }
 
+    /// Read these models again if they are loaded, because their files have changed.
+    pub fn renew(&mut self, names: &[String]) {
+        let folder = self.models();
+        if Rc::make_mut(&mut self.library).renew(&folder, names) {
+            self.assets_revision += 1;
+            self.revision += 1;
+        }
+    }
+
     /// Give a model the animations of other files. A folder stands for all files in it.
     pub fn import_animations(&mut self, model: &str, source: &Path, call: Option<&str>) -> Result<Value, String> {
         self.library_has(model)?;

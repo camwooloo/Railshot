@@ -679,6 +679,18 @@ fn place_of(from: &Path) -> Result<(PathBuf, String), String> {
     Err("no packaged Unreal game was found here. Choose the .exe in the folder that Unreal made when packaging, with the game's own folder beside it".into())
 }
 
+/// The program that really is the game. What lies beside the folders is often only a small one that starts it.
+pub fn program_of(from: &Path) -> Result<PathBuf, String> {
+    let given = from.is_file().then(|| from.to_path_buf());
+    let inside = place_of(from).ok().and_then(|(folder, name)| {
+        let all = std::fs::read_dir(folder.join(name).join("Binaries").join("Win64")).ok()?;
+        let all = all.flatten().map(|f| f.path()).filter(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")));
+        all.max_by_key(|f| std::fs::metadata(f).map_or(0, |m| m.len()))
+    });
+    let size = |f: &PathBuf| std::fs::metadata(f).map_or(0, |m| m.len());
+    given.into_iter().chain(inside).max_by_key(size).ok_or_else(|| "the game's .exe wasn't found. Choose it directly".into())
+}
+
 fn walk(folder: &Path, deep: usize, out: &mut Vec<PathBuf>) {
     let Ok(all) = std::fs::read_dir(folder) else { return };
     for file in all.flatten() {

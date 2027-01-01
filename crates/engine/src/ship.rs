@@ -428,7 +428,10 @@ pub fn parts(root: &Path, p: &Project) -> Result<Parts, String> {
                 continue;
             }
             more = true;
-            // What a model is made of is only about itself.
+            // What a model is made of is only about itself, apart from materials that it shares with others.
+            if i.folder == "models" {
+                words.whole.extend(crate::assets::shared_materials(&root.join("models").join(&i.name)));
+            }
             for (f, size) in i.files.iter().filter(|(_, size)| i.folder != "models" && *size < LARGEST_TEXT) {
                 let text = || std::fs::read_to_string(root.join(f)).map_err(|e| format!("{f}: {e}"));
                 if f.ends_with(".json") {

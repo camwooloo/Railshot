@@ -51,6 +51,7 @@ mod studio;
 mod surface;
 mod surround;
 mod tray;
+mod unreal;
 mod vfx;
 mod world;
 
@@ -61,8 +62,12 @@ railshot [options]
   --program           the program as people see it: its home page first, with everything else in the same window
   --edit              start in the editor (F1 switches at any time)
   --open PART         with --program or --edit: start in scene, land, characters, looks, blocks, effects, menus,
-                      cutscenes, music or controls
+                      cutscenes, music, controls, roblox or unreal
   --import FILE       with --edit: bring in a model and put it in the scene
+  --from-unreal FILE  bring in your own game made with Unreal Engine, from its packaged .exe, and close
+  --unreal-key KEY    with --from-unreal: the key you gave your project, if you encrypted it
+  --unreal-version V  with --from-unreal: such as 5.4, if it can't be told from the game
+  --make-usmap FILE   write the .usmap of your own game beside its .exe, and close
   --scene NAME        open scenes/NAME.json
   --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
                       dungeon-escape, top-down-forest, moon-base,
@@ -102,6 +107,11 @@ pub struct Args {
     pub open: Option<railshot_front::home::Desk>,
     pub program: bool,
     pub import: Option<PathBuf>,
+    /// An Unreal game to bring in before closing.
+    pub unreal: Option<PathBuf>,
+    pub unreal_key: Option<String>,
+    pub unreal_version: Option<(u32, u32)>,
+    pub usmap: Option<PathBuf>,
     pub size: (u32, u32),
     pub fullscreen: bool,
     pub mute: bool,
@@ -136,6 +146,10 @@ impl Args {
             open: None,
             program: false,
             import: None,
+            unreal: None,
+            unreal_key: None,
+            unreal_version: None,
+            usmap: None,
             size: (1600, 900),
             fullscreen: false,
             mute: false,
@@ -169,10 +183,14 @@ fn args() -> Result<Args, String> {
             "--open" => {
                 use railshot_front::home::Desk;
                 let v = value()?;
-                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, land, characters, looks, blocks, effects, menus, cutscenes, music, controls or roblox"))?);
+                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, land, characters, looks, blocks, effects, menus, cutscenes, music, controls, roblox or unreal"))?);
             }
             "--program" => (a.program, a.edit) = (true, true),
             "--import" => a.import = Some(PathBuf::from(value()?)),
+            "--from-unreal" => a.unreal = Some(PathBuf::from(value()?)),
+            "--unreal-key" => a.unreal_key = Some(value()?),
+            "--unreal-version" => a.unreal_version = Some(unreal::version(&value()?)?),
+            "--make-usmap" => a.usmap = Some(PathBuf::from(value()?)),
             "--scene" => a.scene = Some(value()?),
             "--game" => a.game = Some(value()?),
             "--style" => a.style = Some(value()?),
@@ -307,6 +325,13 @@ fn main() {
         let tell = |r: serde_json::Result<String>| println!("{}", r.unwrap_or_default());
         if let Some(name) = &a.export_sound {
             studio::export(&a.root, name).map(|r| tell(serde_json::to_string_pretty(&r)))
+        } else if let Some(from) = &a.usmap {
+            unreal::packed::usmap(from, None, &Default::default()).map(|m| tell(serde_json::to_string_pretty(&m)))
+        } else if let Some(from) = &a.unreal {
+            let mut order = unreal::Order::new(from.clone(), a.root.clone());
+            (order.key, order.version) = (a.unreal_key.clone(), a.unreal_version);
+            order.levels.extend(a.scene.clone());
+            unreal::run(&order, &Default::default()).map(|m| tell(serde_json::to_string_pretty(&m)))
         } else if let Some(from) = &a.export {
             let project = ship::Project::of(&a.root, "", a.scene.as_deref().unwrap_or(doc::START_SCENE))?;
             ship::export(&a.root, &project, from, &Default::default()).map(|m| tell(serde_json::to_string_pretty(&m)))

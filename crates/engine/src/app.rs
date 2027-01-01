@@ -173,6 +173,17 @@ fn choose_place(window: &Window) -> Option<std::path::PathBuf> {
 fn choose_place(_: &Window) -> Option<std::path::PathBuf> {
     None
 }
+#[cfg(windows)]
+fn choose_unreal(window: &Window) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_parent(window).set_title("Your game made with Unreal Engine").add_filter("Games and projects", &["exe", "uproject"]).pick_file()
+}
+#[cfg(not(windows))]
+fn choose_unreal(_: &Window) -> Option<std::path::PathBuf> {
+    None
+}
+fn is_unreal(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe") || e.eq_ignore_ascii_case("uproject"))
+}
 fn is_place(p: &Path) -> bool {
     p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["rbxl", "rbxlx", "rbxm", "rbxmx"].iter().any(|r| e.eq_ignore_ascii_case(r)))
 }
@@ -1624,6 +1635,10 @@ impl Engine {
                 self.editor.roblox.said = Some(said.clone());
                 Some(said.unwrap_or_else(|e| format!("It didn't work: {e}")))
             }
+            Action::BringIn(paths) if paths.iter().any(|p| is_unreal(p)) => {
+                self.editor.go_to(Desk::Unreal);
+                paths.iter().find(|p| is_unreal(p)).and_then(|p| self.bring_unreal(p, false))
+            }
             Action::BringIn(paths) => Some(paths.iter().map(|p| self.editor.bring_in(&mut self.doc, p)).collect::<Vec<String>>().join(". ")),
             Action::Portrait(name) => {
                 // The person is looking at it right now, so a picture costs one more copy.
@@ -1636,6 +1651,13 @@ impl Engine {
             }
             Action::Ship(s) => self.ship(s).unwrap_or_else(|e| Some(format!("It could not be done: {e}"))),
             Action::Roblox(a) => self.roblox(a),
+            Action::Unreal(crate::editor::unreal::Ask::Choose { usmap }) => choose_unreal(&self.window).and_then(|f| self.bring_unreal(&f, usmap)),
+            Action::Unreal(crate::editor::unreal::Ask::Show(f)) => {
+                if let Some(f) = f.parent() {
+                    railshot_front::pc::show(&f.display().to_string());
+                }
+                None
+            }
             Action::Do(n) => self.go(n, el)?,
             Action::AskFirst(n) => {
                 if self.editor.ask_first(&mut self.doc, n.clone()) { None } else { self.go(n, el)? }
@@ -1697,6 +1719,12 @@ impl Engine {
             Ship::Run(program) => export::start(&mut std::process::Command::new(program))?,
         }
         Ok(None)
+    }
+
+    /// A game or a project of Unreal begins to come in. The page shows how far it is.
+    fn bring_unreal(&mut self, f: &Path, usmap: bool) -> Option<String> {
+        self.paint_at = Instant::now();
+        self.editor.unreal.choose(f, &self.doc.root, usmap).err().map(|e| format!("It didn't work: {e}"))
     }
 
     /// What the page Roblox asks for.
@@ -2108,6 +2136,10 @@ impl Engine {
             });
             (self.last_hud, self.paint_at) = (None, Instant::now());
             return drop(r.reply.send(done));
+        }
+        if crate::unreal::tools::knows(&r.command) {
+            self.paint_at = Instant::now();
+            return drop(r.reply.send(crate::unreal::tools::answer(&mut self.editor.unreal, &mut self.doc, &r.command, &r.args)));
         }
         if r.command == "publish_roblox" {
             let live = r.args["for_players"] == true;

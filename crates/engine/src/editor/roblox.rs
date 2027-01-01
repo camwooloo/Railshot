@@ -668,7 +668,7 @@ impl Page {
 }
 
 /// A small name with a sentence and an icon.
-fn note(ui: &mut Ui, c: &Palette, color: Color32, path: &str, words: &str) {
+pub(super) fn note(ui: &mut Ui, c: &Palette, color: Color32, path: &str, words: &str) {
     let g = look::galley(ui.painter(), words, 14.0, 430.0, c.ink, ui.available_width() - 44.0);
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), g.size().y.max(28.0) + 4.0), Sense::hover());
     let p = ui.painter();
@@ -677,7 +677,7 @@ fn note(ui: &mut Ui, c: &Palette, color: Color32, path: &str, words: &str) {
     p.galley(pos2(r.left() + 40.0, r.top() + 16.0 - (g.size().y * 0.5).min(10.0)), g, c.ink);
 }
 
-fn button(ui: &Ui, c: &Palette, q: Rect, a: &egui::Response, kind: Kind, path: &str, words: &str) {
+pub(super) fn button(ui: &Ui, c: &Palette, q: Rect, a: &egui::Response, kind: Kind, path: &str, words: &str) {
     let (p, t) = (ui.painter(), look::lit(ui, a));
     let (fill, ink) = match kind {
         Kind::Main => (look::mix(c.main, Color32::WHITE, t * 0.13), c.on_main),
@@ -693,7 +693,7 @@ fn button(ui: &Ui, c: &Palette, q: Rect, a: &egui::Response, kind: Kind, path: &
 }
 
 /// Words that nobody should read over the shoulder.
-fn secret(ui: &mut Ui, c: &Palette, t: &mut String, hint: &str) {
+pub(super) fn secret(ui: &mut Ui, c: &Palette, t: &mut String, hint: &str) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), LINE), Sense::hover());
     let p = ui.painter().clone();
     p.rect_filled(r, round(w::CORNER), c.fill);

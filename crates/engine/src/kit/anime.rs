@@ -2642,7 +2642,7 @@ fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
 
 fn paint(name: &str, color: &Canvas, fine: &Canvas, normal: f32, toon: Toon) -> Surface {
     let info = Info { about: name.into(), tile: 1.0, normal_strength: normal, toon: Some(toon), ..Default::default() };
-    Surface { info, color: Some(color.picture()), fine: Some(fine.picture()), extra: None }
+    Surface { info, color: Some(color.picture()), fine: Some(fine.picture()), ..Default::default() }
 }
 /// Level, matt and without any shade.
 fn even(size: usize) -> Canvas {
