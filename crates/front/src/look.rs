@@ -300,6 +300,10 @@ pub fn recolour(ctx: &egui::Context, c: &Palette) {
         let v = &mut s.visuals;
         v.dark_mode = c.dark;
         v.override_text_color = Some(c.ink);
+        // The notes beside the mouse.
+        v.window_fill = c.panel;
+        v.window_stroke = Stroke::new(1.0, c.dots.gamma_multiply(0.35));
+        v.menu_corner_radius = 12.into();
         v.selection.bg_fill = if c.dark { Color32::from_rgb(0x7a, 0x2c, 0x10) } else { Color32::from_rgb(0xff, 0xcf, 0xbd) };
         v.selection.stroke = Stroke::new(1.0, c.ink);
         v.text_cursor.stroke = Stroke::new(2.0, ORANGE);

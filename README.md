@@ -155,6 +155,12 @@ in your own words, then change any of its settings and save it as your own. Thes
   music changes over smoothly. AI tools can write, measure and change every note too.
 - **Sound without any work.** 55 built-in sounds, made by the engine itself: steps that suit the ground, landings, impacts, doors, coins,
   rain, wind and echo indoors. Your own WAV, OGG, MP3 and FLAC files go in a `sounds` folder.
+- **Visual effects you design yourself.** 36 are ready: fire, explosions, lightning, portals, healing, weather and more. Open the
+  Effects page to take one apart or start your own: layers on a timeline, curves and colours over a particle's life, trails and bolts,
+  with light, sound and a shake of the view. Give one to an object, or start it from a script with one line. The graphics card works
+  out every particle by itself, and your AI tool can design them too.
+
+  ![The Effects page](docs/effects.png)
 - **Movement that feels good from the start.** Forgiving jumps, quick starts and stops, soft cameras, and a walking, running and
   jumping character with eight outfits. All of it can be tuned or replaced.
 - **Enemies that think:** they patrol, see and hear, find their way around walls, call each other, take cover, surround you,
@@ -179,7 +185,7 @@ in your own words, then change any of its settings and save it as your own. Thes
 - **Cutscenes.** The Cutscenes page has a camera, actors, words and sounds on one timeline. Characters walk, act and speak, and the game goes on
   from where the cutscene ends. Try `--scene uninvited`.
 - **Bodies with weight.** Feet fit stairs and slopes, and anyone can be knocked over, fall by physics and get up again.
-- **Everything in one window.** Scene, characters, looks, blocks, cutscenes, music and live AI tests are pages of one program, light or dark.
+- **Everything in one window.** Scene, characters, looks, blocks, effects, menus, cutscenes, music, controls and live AI tests are pages of one program, light or dark.
   Drag blocks into the scene, move, turn and size them, and press Play or F1 to walk through it at once.
 - **Your game as its own program.** Press Export, choose a name and an icon, and send the exe to friends or put it on Steam. Players
   need nothing else. Play tests any scene with one press before, and AI tools can do all of this too.

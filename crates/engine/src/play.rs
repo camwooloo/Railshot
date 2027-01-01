@@ -61,8 +61,11 @@ impl Play {
         // The sounds folder is next to the scripts.
         let sounds = folder.with_file_name("sounds");
         world.own_sounds = crate::audio::files(&sounds).into_iter().map(|f| f.0).chain(crate::studio::names(&sounds)).collect();
+        world.show.store = crate::vfx::Store::open(crate::vfx::folder(folder.parent().unwrap_or(folder)));
         let player = Player::new(&mut world, scene);
         world.physics.step();
+        world.player_at = (player.feet(), Quat::from_rotation_y(player.yaw));
+        let wrong = world.show_effects();
         cutscene::prepare(&mut world);
         let first = cutscene::first(&world.scene).cloned();
         let cutscene = first.map(|c| Run::new(&mut world, &c, false));
@@ -74,6 +77,10 @@ impl Play {
                 log.errors += 1;
                 log.add(0.0, format!("error: {e}"));
             }
+        }
+        for w in wrong {
+            log.errors += 1;
+            log.add(0.0, format!("error: {w}"));
         }
         let game = Rc::new(RefCell::new(Game { world, player, camera: None, cutscene, black: 0.0, log }));
         let scripts = Scripts::new(&game, folder);
@@ -243,7 +250,9 @@ impl Play {
             sc.bring_back(s, &ids);
         }
         self.settle();
-        self.game.borrow_mut().world.changed = true;
+        let w = &mut self.game.borrow_mut().world;
+        w.effects_go_on();
+        w.changed = true;
     }
 
     /// The place at which `load_scene` wants the player.
@@ -385,7 +394,13 @@ impl Play {
             }
             None => g.player.step(&mut g.world, input),
         }
+        g.world.player_at = (g.player.feet(), Quat::from_rotation_y(g.player.yaw));
         g.world.physics_step();
+        for (at, much) in std::mem::take(&mut g.world.shakes) {
+            // Nothing is felt further away than about 30 metres.
+            let near = 1.0 - at.distance(g.player.feet()) / (12.0 + 30.0 * much);
+            g.player.shake((much * near).clamp(0.0, 3.0));
+        }
         let stand = stand(g, 1.0);
         // So that scripts on the player's own body know where it is.
         if let Some(i) = g.world.scene.player.body.filter(|id| !g.world.acting && !g.world.has_fallen(*id)).and_then(|id| g.world.at(id)) {
@@ -433,6 +448,11 @@ impl Play {
             return View { eye, rot: rot * g.player.shaking(t), fov: g.player.settings.fov.to_radians() };
         }
         g.player.view(&g.world, t)
+    }
+
+    /// The visual effects to draw.
+    pub fn effects(&self) -> Vec<crate::vfx::draw::Item> {
+        self.game.borrow().world.show.items(self.blend(), STEP)
     }
 
     /// Everything to draw: the game's own objects, where they are right now, and the player's figure.

@@ -1,17 +1,19 @@
-//! Everything for making a game by hand, in the frame of the program: the scene, characters, looks, blocks, cutscenes and music.
+//! Everything for making a game by hand, in the frame of the program: the scene, characters, looks, blocks, effects, cutscenes and music.
 
 mod blocks;
 mod characters;
 mod controls;
-mod land;
+mod curves;
 mod cutscenes;
+mod effects;
 pub mod export;
 mod fight;
+mod land;
 mod looks;
 pub mod menus;
 mod pictures;
 mod scene;
-mod stage;
+pub mod stage;
 mod view;
 pub mod widgets;
 
@@ -47,6 +49,8 @@ pub enum Action {
     Choose { folder: bool },
     /// Files or folders dropped on the window.
     BringIn(Vec<PathBuf>),
+    /// Play this sound once, this loud.
+    Hear(String, f32),
     /// Keep the picture on the stage for the card of this character.
     Portrait(String),
     /// Something for the window that exports a game.
@@ -117,6 +121,7 @@ pub struct Editor {
     land: land::Page,
     looks: looks::Page,
     blocks: blocks::Page,
+    effects: effects::Page,
     pub menus: menus::Page,
     cutscenes: cutscenes::Page,
     pub controls: controls::Page,
@@ -154,6 +159,7 @@ impl Editor {
             land: Default::default(),
             looks: Default::default(),
             blocks: Default::default(),
+            effects: Default::default(),
             menus: Default::default(),
             cutscenes: Default::default(),
             controls: Default::default(),
@@ -181,6 +187,7 @@ impl Editor {
         let desk = self.desk();
         (self.picture, self.pictures) = (None, Default::default());
         self.land.forget_pictures();
+        self.effects = Default::default();
         self.new_icon();
         self.move_in(Home::guest(doc.root.clone()), desk);
     }
@@ -207,7 +214,7 @@ impl Editor {
     }
     /// What is shown instead of the open scene.
     pub fn stage(&self) -> Option<&stage::Stage> {
-        matches!(self.desk(), Some(Desk::Characters | Desk::Blocks)).then_some(&self.stage)
+        matches!(self.desk(), Some(Desk::Characters | Desk::Blocks | Desk::Effects)).then_some(&self.stage)
     }
     /// Time goes on for what moves by itself.
     pub fn step(&mut self, dt: f32, doc: &Doc) {
@@ -221,7 +228,12 @@ impl Editor {
                 self.glide = None;
             }
         }
-        if matches!(self.desk(), Some(Desk::Characters | Desk::Blocks)) {
+        if self.desk() == Some(Desk::Effects) {
+            self.effects_step(dt, doc);
+        } else {
+            (self.stage.above, self.stage.effects) = (0.0, vec![]);
+        }
+        if self.stage().is_some() {
             self.stage.step(dt, doc);
         }
         self.step_film(dt, doc);
@@ -365,6 +377,9 @@ impl Editor {
         if page == Some(Desk::Music) {
             self.studio.silence();
         }
+        if page == Some(Desk::Effects) {
+            let _ = doc.effects.commit(&self.effects.name());
+        }
         if page == Some(Desk::Controls) {
             self.controls.let_go();
             if let Err(e) = self.controls.settle(facts.store, doc) {
@@ -417,6 +432,7 @@ impl Editor {
             Desk::Characters => self.characters_page(ui, body, head, doc, facts, actions),
             Desk::Looks => self.looks_page(ui, body, head, doc, facts, actions),
             Desk::Blocks => self.blocks_page(ui, body, head, doc, facts, actions),
+            Desk::Effects => self.effects_page(ui, body, head, doc, facts, actions),
             Desk::Cutscenes => self.cutscenes_page(ui, whole, head, doc, facts, actions),
             Desk::Music | Desk::Menus | Desk::Controls => {}
         }
@@ -441,6 +457,9 @@ impl Editor {
         let hit = |m: Modifiers, k: Key| ui.ctx().input_mut(|i| i.consume_key(m, k));
         if desk.is_some_and(Desk::flat) {
             return;
+        }
+        if desk == Some(Desk::Effects) {
+            return self.effects_keys(ui, doc);
         }
         if desk == Some(Desk::Menus) {
             return self.menu_keys(ui, doc, actions);
@@ -1000,6 +1019,8 @@ mod tests {
                         }
                         d.editor.cutscenes.choose_any(&d.doc, round / 12);
                     }
+                    // One of the buttons hides all others.
+                    d.editor.scene.bare = false;
                     d.editor.home.as_mut().unwrap().open(Some(desk));
                     d.frame(vec![]);
                     let key = |(l, at): &(egui::LayerId, Pos2)| (*l, at.x as i32 / 6, at.y as i32 / 6);

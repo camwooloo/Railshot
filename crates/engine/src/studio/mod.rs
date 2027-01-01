@@ -68,14 +68,17 @@ pub fn names(folder: &Path) -> Vec<String> {
 }
 
 /// The names among `known` that a scene is sure to use, or that one of its scripts mentions. Music comes first.
-pub fn needed(scene: &crate::scene::Scene, scripts: &Path, known: &std::collections::HashSet<String>) -> Vec<String> {
+pub fn needed(scene: &crate::scene::Scene, scripts: &Path, known: &std::collections::HashSet<String>, effects: &crate::vfx::Store) -> Vec<String> {
     let mut all = vec![scene.sound.music.clone(), scene.sound.ambience.clone()];
+    let of_effect = |name: &str| effects.get(name).map(|e| e.sound.clone());
+    all.extend(scene.objects.iter().filter_map(|o| of_effect(o.effect.as_deref()?)));
     let mut used: Vec<&String> = scene.scripts.iter().chain(scene.objects.iter().filter_map(|o| o.script.as_ref())).collect();
     used.sort();
     used.dedup();
     for source in used.into_iter().filter_map(|s| crate::script::source(scripts, s).ok()) {
         // Every second part between quotation marks is a text. Names in other places do no harm.
         all.extend(source.split(['"', '\'']).filter(|t| known.contains(*t)).map(String::from));
+        all.extend(source.split(['"', '\'']).filter_map(of_effect));
     }
     let mut once = std::collections::HashSet::new();
     all.retain(|n| known.contains(n) && once.insert(n.clone()));

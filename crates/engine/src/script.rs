@@ -130,7 +130,17 @@ CAMERA   camera.shake(0.5) shakes the view for a moment, from 0.1 for a bump to 
 CUTSCENES  cutscene("intro") plays a cutscene of the scene and returns its seconds, cutscene() ends it. The player stands still
          meanwhile. on("cutscene_start", function(name) ... end) and on("cutscene_end", function(name) ... end) tell of it, also
          after it was skipped, and its own events arrive as messages. cutscene_guide tells how to make one.
-EFFECTS  burst(position, {count=12, speed=3, size=0.07, color="#ffd24a"}) throws bright sparks, for pickups, hits and wins.
+EFFECTS  effect("explosion", position) plays a visual effect: fire, smoke, magic, lightning. list_effects names all that are
+         ready, and effect_guide tells how to make others. Its sound, its light and the shake of the view come along.
+         effect("campfire", o) or effect("healing", player) goes along with an object or the player, until it is stopped.
+         A third part changes it: {size=2, color="#66ff88" (its hue), turn=vec(0, 90, 0) in degrees,
+           along=direction (what is up in the effect points there, for jets and sparks that fly off a wall),
+           to=position or object (where beams and lightning end), up=1 (metres above), speed=1.5, sound=false}
+         It returns a handle: local e = effect("portal", vec(0, 1, 0))   e:stop() lets it burn out   e:move_to(v)
+           e.playing is false once it is gone, e.position, e.size and e.to can be set
+         o.effect = "torch" gives an object an effect of its own, and nil ends it. An object's `effect` can also be set with
+         change_scene, so torches and fires need no script at all.
+         burst(position, {count=12, speed=3, size=0.07, color="#ffd24a"}) throws a few simple bright sparks.
 WORLD    raycast(from, direction, distance) returns nil or {object, position, normal, distance, land}. object can be player.
          It is nil where the ray met the land, and land is true then
          time() seconds since the start.   load_scene("name")
@@ -433,6 +443,14 @@ impl UserData for Handle {
             let v = finite(v)?;
             h.write(|o| o.glow = v)
         });
+        f.add_field_method_get("effect", |_, h| h.read(|o| o.effect.clone()));
+        f.add_field_method_set("effect", |_, h, v: Option<String>| {
+            if let Some(n) = &v {
+                h.game.borrow().world.show.store.find(n).map_err(lua_error)?;
+            }
+            h.write(|o| o.effect = v)?;
+            h.game.borrow_mut().world.show_effect(h.id, false).map_err(lua_error)
+        });
         f.add_field_method_get("light", |_, h| h.read(|o| o.light.as_ref().map(|l| l.intensity)));
         f.add_field_method_set("light", |_, h, v: f32| {
             let v = finite(v)?.max(0.0);
@@ -555,6 +573,99 @@ fn standing(g: &Game, who: Goal) -> Option<(Vec3, f32, u32)> {
 }
 
 struct PlayerHandle(Shares, Rc<Shared>);
+
+/// A visual effect that a script has started.
+struct EffectHandle(u32, Shares);
+
+impl EffectHandle {
+    /// Nothing happens if it is gone already, as effects end by themselves.
+    fn with(&self, f: impl FnOnce(&mut crate::vfx::show::Playing)) {
+        if let Some(p) = self.1.borrow_mut().world.show.get(self.0) {
+            f(p);
+        }
+    }
+}
+
+impl UserData for EffectHandle {
+    fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("playing", |_, e| Ok(e.1.borrow_mut().world.show.get(e.0).is_some()));
+        f.add_field_method_get("position", |_, e| Ok(e.1.borrow_mut().world.show.get(e.0).map(|p| to_lua(p.position()))));
+        f.add_field_method_set("position", |_, e, v: Vector| {
+            let v = from_lua(v)?;
+            e.with(|p| (p.start.on, p.start.at) = (None, v));
+            Ok(())
+        });
+        f.add_field_method_get("size", |_, e| Ok(e.1.borrow_mut().world.show.get(e.0).map(|p| p.start.size)));
+        f.add_field_method_set("size", |_, e, v: f32| {
+            let v = finite(v)?.clamp(0.02, 50.0);
+            e.with(|p| p.start.size = v);
+            Ok(())
+        });
+        f.add_field_method_set("to", |_, e, v: Value| {
+            let to = effect_goal(&v)?;
+            e.with(|p| p.start.goal = to);
+            Ok(())
+        });
+    }
+    fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        m.add_method("stop", |_, e, ()| {
+            e.1.borrow_mut().world.show.stop(e.0);
+            Ok(())
+        });
+        m.add_method("move_to", |_, e, v: Vector| {
+            let v = from_lua(v)?;
+            e.with(|p| p.jump(v));
+            Ok(())
+        });
+    }
+}
+
+/// Where an effect ends: a place, an object or the player.
+fn effect_goal(v: &Value) -> mlua::Result<Option<crate::vfx::show::Goal>> {
+    use crate::vfx::show::Goal;
+    Ok(match v {
+        Value::Nil => None,
+        Value::Vector(v) => Some(Goal::Place(from_lua(*v)?)),
+        Value::UserData(u) if u.is::<PlayerHandle>() => Some(Goal::Object(crate::vfx::show::PLAYER)),
+        Value::UserData(u) => Some(Goal::Object(u.borrow::<Handle>().map_err(|_| lua_error("this must be a place, an object or the player"))?.id)),
+        _ => return Err(lua_error("this must be a place, an object or the player")),
+    })
+}
+
+/// `effect(name, where, how)`.
+fn start_effect(game: &Shares, (name, place, how): (String, Value, Option<Table>)) -> mlua::Result<EffectHandle> {
+    use crate::vfx::show::{Goal, Start, tinted};
+    let mut s = Start::default();
+    let at = match effect_goal(&place)? {
+        Some(Goal::Place(at)) => at,
+        Some(Goal::Object(id)) => {
+            s.on = Some(id);
+            Vec3::ZERO
+        }
+        None => return Err(lua_error("effect needs a place, an object or the player after its name")),
+    };
+    if let Some(h) = &how {
+        let get = |k: &str, usual: f32| finite(h.get::<Option<f32>>(k)?.unwrap_or(usual));
+        s.size = get("size", 1.0)?.clamp(0.02, 50.0);
+        s.speed = get("speed", 1.0)?.clamp(0.05, 10.0);
+        s.at = Vec3::Y * get("up", 0.0)?;
+        s.goal = effect_goal(&h.get::<Value>("to")?)?;
+        s.quiet = h.get::<Option<bool>>("sound")? == Some(false);
+        if let Some(c) = h.get::<Option<String>>("color")? {
+            s.tint = tinted(colour(&c)?);
+        }
+        if let Some(t) = h.get::<Option<Vector>>("turn")? {
+            let t = from_lua(t)? * (std::f32::consts::PI / 180.0);
+            s.rot = glam::Quat::from_euler(glam::EulerRot::YXZ, t.y, t.x, t.z);
+        }
+        if let Some(d) = h.get::<Option<Vector>>("along")? {
+            s.rot = glam::Quat::from_rotation_arc(Vec3::Y, from_lua(d)?.normalize_or(Vec3::Y)) * s.rot;
+        }
+    }
+    s.at += at;
+    let id = game.borrow_mut().world.effect(&name, s).map_err(lua_error)?;
+    Ok(EffectHandle(id, game.clone()))
+}
 
 impl UserData for PlayerHandle {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
@@ -1205,6 +1316,9 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
     keep::prepare(&lua, game, shared)?;
 
     let gm = game.clone();
+    g.set("effect", lua.create_function(move |_, all: (String, Value, Option<Table>)| start_effect(&gm, all))?)?;
+
+    let gm = game.clone();
     g.set("burst", lua.create_function(move |_, (at, o): (Vector, Option<Table>)| {
         let get = |k: &str, normal: f32| match &o {
             Some(o) => finite(o.get::<Option<f32>>(k)?.unwrap_or(normal)),
@@ -1685,6 +1799,24 @@ mod tests {
         let log = t.log();
         assert!(log.lines().next().unwrap().split(' ').all(|w| w == "nil"), "{log}");
         assert!(log.lines().nth(1).unwrap().starts_with("false") && log.lines().nth(2) == Some("false"), "{log}");
+    }
+
+    #[test]
+    fn scripts_start_move_and_stop_effects() {
+        let mut t = Try::new("effects", vec![Object { name: "Post".into(), size: [0.2, 1.0, 0.2], position: [0.0, 0.5, -3.0], ..Default::default() }], &[("rules", "\
+            function start()\n\
+              flame = effect('campfire', vec(2, 0, 0))\n\
+              effect('small-blast', vec(-4, 0, 0), {size=2, quiet=true})\n\
+              find('Post').effect = 'torch'\n\
+              print(pcall(effect, 'no-such-thing', vec(0, 0, 0)))\n\
+            end\n\
+            function update() if time() > 1 and flame then flame:stop() flame = nil find('Post').effect = nil end end")]);
+        t.run(0.5, Input::default());
+        assert_eq!(t.play.game().world.show.playing.len(), 3, "{}", t.log());
+        assert!(t.log().starts_with("false") && t.log().contains("no-such-thing"), "{}", t.log());
+        // Flames and smoke burn out by themselves, and then nothing is left to draw.
+        t.run(7.0, Input::default());
+        assert!(t.play.game().world.show.playing.is_empty(), "{}", t.log());
     }
 
     #[test]

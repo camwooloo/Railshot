@@ -645,6 +645,9 @@ impl Engine {
         self.play = Some(p);
         self.know_settings();
         self.start_sound();
+        if let Some(r) = self.renderer.as_mut().filter(|_| self.doc.plays_effects()) {
+            r.warm_effects();
+        }
         self.seen.1 = 0;
         self.editor.flying = false;
         self.after_switch();
@@ -670,7 +673,7 @@ impl Engine {
     fn start_sound(&mut self) {
         let (Some(a), Some(p)) = (&mut self.audio, &self.play) else { return };
         let w = &mut p.game_mut().world;
-        a.begin(&self.doc.sounds(), &crate::studio::needed(&w.scene, &self.doc.scripts(), &w.own_sounds));
+        a.begin(&self.doc.sounds(), &crate::studio::needed(&w.scene, &self.doc.scripts(), &w.own_sounds, &w.show.store));
         let music = crate::world::music(&w.scene);
         // What a script has already chosen as it started comes after this.
         w.sounds.insert(0, music);
@@ -1077,6 +1080,11 @@ impl Engine {
         self.tell_discord();
         self.editor.step(dt, &self.doc);
         self.sync();
+        self.sync_effects(now);
+        if let Some(a) = self.audio.as_mut().filter(|_| self.play.is_none()) {
+            // A sound that was asked for in the editor may have been made by now.
+            a.listen(Vec3::ZERO, Vec3::X);
+        }
         if self.hidden && self.bench.is_none() && !picture {
             return Ok(());
         }
@@ -1280,6 +1288,17 @@ impl Engine {
             Some(p) => p.view(),
             None => self.film.as_ref().and_then(Preview::view).unwrap_or_else(|| self.editor.view()),
         }
+    }
+
+    /// Show the visual effects as they are at this moment.
+    fn sync_effects(&mut self, now: Instant) {
+        let Some(r) = &mut self.renderer else { return };
+        if let Some(p) = &self.play {
+            return r.set_effects(&p.effects());
+        }
+        let time = (now - self.started).as_secs_f64();
+        let stage = self.editor.stage().filter(|_| self.bench.is_none());
+        r.set_effects(&stage.map_or_else(|| self.doc.scene_effects(time), |s| s.effects.clone()));
     }
 
     /// Bring the graphics card up to date with the scene.
@@ -1541,6 +1560,13 @@ impl Engine {
                 None
             }
             Action::Note(n) => Some(n),
+            Action::Hear(name, volume) => {
+                if let Some(a) = &mut self.audio {
+                    a.begin(&self.doc.sounds(), std::slice::from_ref(&name));
+                    a.play(crate::world::Sound { at: None, ..crate::world::Sound::once(name, volume, Vec3::ZERO) });
+                }
+                None
+            }
             Action::Choose { folder } => choose(&self.window, folder).map(|path| self.editor.bring_in(&mut self.doc, &path)),
             Action::BringIn(paths) => Some(paths.iter().map(|p| self.editor.bring_in(&mut self.doc, p)).collect::<Vec<String>>().join(". ")),
             Action::Portrait(name) => {
@@ -2184,6 +2210,30 @@ impl Engine {
                 }
                 Ok(json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(png) }))
             }
+            "preview_effect" => {
+                if self.play.is_some() || self.bench.is_some() {
+                    return Err("stop playing first".into());
+                }
+                let turn = self.need_turn()?;
+                let began = Instant::now();
+                self.need_card()?;
+                // The renderer has to know about models before it can show anything.
+                self.sync();
+                let r = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
+                let window = !r.offscreen();
+                r.set_offscreen(true);
+                let made = crate::vfx::tools::preview(&mut self.doc, r, args);
+                if window {
+                    r.set_offscreen(false);
+                }
+                // The open scene comes back with the next frame.
+                (self.seen.1, self.lit) = (0, 0);
+                self.end_turn(turn, began);
+                let (image, mut about) = made?;
+                merge(&mut about, json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(image.png()?) }));
+                Ok(about)
+            }
+            command if crate::vfx::tools::knows(command) => crate::vfx::tools::answer(&mut self.doc, command, args),
             "scripts" => {
                 let used = |name: &str| {
                     let s = &self.doc.scene;
@@ -2490,6 +2540,9 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "enemies" => "Looked at the enemies".into(),
         "find_way" => "Looked for a way".into(),
         "write_sound" | "change_sound" => format!("Worked on the sound {}", of("name")),
+        "write_effect" | "change_effect" => format!("Worked on the effect {}", of("name")),
+        "delete_effect" => format!("Deleted the effect {}", of("name")),
+        "preview_effect" => "Looked at an effect".into(),
         "write_menu" | "change_menu" => format!("Worked on the menu {}", of("name")),
         "press_menu" => "Pressed through a menu".into(),
         "make_character" => format!("Made the character {}", of("name")),

@@ -1,0 +1,8 @@
+{
+  "about": "Thick dark smoke that rises high, for ruins and chimneys.",
+  "endless": true,
+  "seconds": 3,
+  "layers": [
+    {"name": "Smoke", "look": "smoke", "rate": 9, "life": 7, "from": "disc", "wide": 0.6, "tall": 0.2, "speed": 2.2, "spread": 7, "drag": 0.12, "drift": [0.35, 0, 0.1], "stir": 0.5, "stir_size": 2, "size": 3.6, "grow": [[0, 0.2], [0.4, 0.6], [1, 1]], "spin": 14, "colors": [{"at": 0, "color": "#1c1a19"}, {"at": 0.5, "color": "#3b3836"}, {"at": 1, "color": "#77736f"}], "fade": [[0, 0], [0.08, 0.75], [0.5, 0.5], [1, 0]], "shine": 0, "lit": 1, "dissolve": 0.55, "soft": 0.8}
+  ]
+}

@@ -23,6 +23,15 @@ pub const WHOLE: Shot = Shot { at: 0.49, tall: 1.34 };
 /// The same with room for the buttons below it.
 pub const OPEN: Shot = Shot { at: 0.42, tall: 1.56 };
 
+/// What is around an effect.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Back {
+    #[default]
+    Studio,
+    Night,
+    Day,
+}
+
 pub struct Stage {
     pub scene: Scene,
     pub revision: u64,
@@ -42,8 +51,14 @@ pub struct Stage {
     size: Vec3,
     /// How far to the right of the middle the model is seen, as a part of the height of the picture.
     pub beside: f32,
+    /// How far above the middle, in the same way.
+    pub above: f32,
+    /// The height and the radius that the camera shows of an effect.
+    framed: (f32, f32),
     now: Camera,
     goal: Camera,
+    /// What plays on it right now.
+    pub effects: Vec<crate::vfx::draw::Item>,
 }
 
 #[derive(Clone, Copy)]
@@ -55,9 +70,11 @@ struct Camera {
 }
 
 impl Camera {
-    fn view(&self, beside: f32) -> View {
+    fn view(&self, beside: f32, above: f32) -> View {
         let rot = Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch);
         let eye = self.at + rot * vec3(beside * -2.0 * (FOV.to_radians() * 0.5).tan(), 0.0, 1.0) * self.far;
+        // Looking a little lower leaves what stands there higher in the picture.
+        let rot = rot * Quat::from_rotation_x(-(above * 2.0 * (FOV.to_radians() * 0.5).tan()).atan());
         View { eye: eye.with_y(eye.y.max(0.03)), rot, fov: FOV.to_radians() }
     }
 }
@@ -79,8 +96,11 @@ impl Default for Stage {
             turning: false,
             size: Vec3::ONE,
             beside: 0.0,
+            above: 0.0,
+            framed: (0.0, 0.0),
             now: camera,
             goal: camera,
+            effects: vec![],
         }
     }
 }
@@ -103,6 +123,7 @@ impl Stage {
             (self.motion, self.clip, self.face) = (Motion::default(), None, None);
         }
         (self.model, self.dark, self.assets, self.size) = (model.into(), dark, doc.assets_revision, size);
+        self.effects.clear();
         self.build();
         Ok(())
     }
@@ -160,6 +181,63 @@ impl Stage {
         self.revision += 1;
     }
 
+    /// What comes next gets a fresh view.
+    pub fn anew(&mut self) {
+        self.model.clear();
+    }
+    /// Make room for an effect of this size, on a round floor. `flying` leaves room for its way around.
+    pub fn show_effect(&mut self, e: &crate::vfx::Effect, back: Back, flying: bool) {
+        let (high, mut radius) = e.frame();
+        if flying {
+            radius = (radius + crate::vfx::tools::ROUND) * 0.8;
+        }
+        // A taller list of layers leaves less room.
+        let key = format!("effect {} {flying} {:.0}", back as u8, self.above * 40.0);
+        let near = |a: f32, b: f32| (a - b).abs() < 0.3 * b.abs().max(0.05);
+        // Small changes don't move the camera.
+        if self.model == key && near(self.framed.1, radius) && (self.framed.0 - high).abs() < radius * 0.3 {
+            return;
+        }
+        self.framed = (high, radius);
+        let top = high + radius;
+        (self.motion, self.clip, self.face, self.turning) = (Motion::default(), None, None, false);
+        (self.model, self.assets) = (key, 0);
+        // The camera frames a box that the effect fits into.
+        self.size = vec3(radius * 1.4, top, radius * 1.4);
+        let wide = radius.max(e.height) * if back == Back::Studio { 5.0 } else { 400.0 };
+        let floor = Object {
+            id: 2,
+            name: "Floor".into(),
+            shape: Shape::Cylinder,
+            material: if back == Back::Studio { Material::Plaster } else { Material::Flagstone },
+            tint: Some(Rgb::hex(if back == Back::Studio { 0x4c4b4f } else { 0x75726b })),
+            size: [wide.min(300.0), 0.1, wide.min(300.0)],
+            position: [0.0, -0.05, 0.0],
+            ..Default::default()
+        };
+        self.scene.objects = vec![floor];
+        let dark = Rgb::hex(0x2b2a2e);
+        let usual = Environment { haze: 0.0, mist_density: 0.0, dust: 0.0, adapt: 0.0, weathering: 0.0, bloom: 0.18, tone: Tone::Film, ..Default::default() };
+        self.scene.environment = match back {
+            Back::Studio => Environment {
+                sky_strength: 0.8, sky_top: dark, sky_horizon: dark, sky_ground: dark,
+                sun_strength: 1.8, sun_color: Rgb::hex(0xfff3e6), sun_turn: 220.0, sun_height: 50.0, sun_softness: 2.0, ambient_strength: 0.35, vignette: 0.25, ..usual
+            },
+            Back::Night => Environment {
+                sky_strength: 0.35, sky_top: Rgb::hex(0x0a1024), sky_horizon: Rgb::hex(0x1b2440), sky_ground: Rgb::hex(0x0b0e18), stars: 0.7,
+                sun_strength: 0.35, sun_color: Rgb::hex(0xa8c0ff), sun_turn: 200.0, sun_height: 40.0, ambient_strength: 0.25, vignette: 0.3, ..usual
+            },
+            Back::Day => Environment {
+                sky_strength: 1.0, sky_top: Rgb::hex(0x4f8fd8), sky_horizon: Rgb::hex(0xbfdcf2), sky_ground: Rgb::hex(0x9a9a92), clouds: 0.4,
+                sun_strength: 3.2, sun_color: Rgb::hex(0xfff0d8), sun_turn: 220.0, sun_height: 48.0, ambient_strength: 0.6, vignette: 0.1, ..usual
+            },
+        };
+        self.revision += 1;
+        (self.goal.yaw, self.goal.pitch) = (0.35, if flying { -0.3 } else { -0.16 });
+        self.goal.at = Vec3::Y * high;
+        self.goal.far = radius * 1.2 / (1.0 - self.above * 2.0).max(0.4) / (FOV.to_radians() * 0.5).tan();
+    }
+
     // The camera
 
     fn place(&self, s: Shot) -> Camera {
@@ -191,7 +269,7 @@ impl Stage {
         self.goal.at.y = (self.goal.at.y + up * self.goal.far).clamp(0.0, self.size.y);
     }
     pub fn view(&self) -> View {
-        self.now.view(self.beside)
+        self.now.view(self.beside, self.above)
     }
     /// Flat things are seen from above, tall ones from the front.
     fn down(&self) -> f32 {
@@ -200,7 +278,7 @@ impl Stage {
     }
     /// From the front, without moving the camera of the person.
     pub fn still(&self, s: Shot) -> View {
-        Camera { yaw: 0.3, pitch: self.down(), ..self.place(s) }.view(0.0)
+        Camera { yaw: 0.3, pitch: self.down(), ..self.place(s) }.view(0.0, 0.0)
     }
     /// The camera has arrived.
     pub fn rests(&self) -> bool {

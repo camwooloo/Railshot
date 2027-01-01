@@ -8,7 +8,7 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 
 ```powershell
 .\target\release\railshot.exe          # play (F1 editor, F11 full screen, Esc frees the mouse)
-.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, looks, blocks, menus, cutscenes, music or controls starts there
+.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, looks, blocks, effects, menus, cutscenes, music or controls starts there
 .\target\release\railshot.exe --edit   # start in the editor
 .\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
@@ -63,7 +63,8 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `starters.rs` | The starter games. A test plays each of them to the end |
 | `sound.rs`, `audio.rs` | How the built-in sounds are made, and playing them |
 | `studio/` | Music and sound effects: `piece.rs` the format, `voice.rs` and `drums.rs` instruments, `effects.rs`, `mix.rs`, `measure.rs`, `presets.rs`, `maker.rs` for games, `live.rs` for listening, `panel.rs` and `board.rs` the editor, `guide.rs` and `tools.rs` for AI tools |
-| `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `land.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `menus.rs`, `cutscenes.rs`, each around one picture of the renderer, and `controls.rs` for buttons and saved games. `widgets.rs` is every control, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
+| `vfx.rs`, `vfx/`, `shaders/vfx.wgsl` | Visual effects: the format, `show.rs` playing them, `draw.rs` the renderer's part, `ready/` the ready ones, `pictures.rs` the pictures in particles, `mini.rs` small moving pictures of effects, `tools.rs` for AI tools |
+| `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `land.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `effects.rs`, `menus.rs`, `cutscenes.rs`, each around one picture of the renderer, and `controls.rs` for buttons and saved games. `widgets.rs` is every control, `curves.rs` curves and colour bars, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
@@ -209,6 +210,16 @@ ground, and paths and floors that lie on it stay free. Don't scatter thousands o
 `halo` spreads soft light from pale things, `sharpness` makes detail crisper, and `figure_light` keeps figures readable in dark and bright places.
 Shading for figures belongs in `fs_toon` in `scene.wgsl`. Code in `fs` costs every scene speed, even when it is skipped.
 All characters and art here are original. Never copy those of existing games or series.
+
+## Visual effects
+
+Read `effect_guide`, then use `write_effect`, `change_effect` and `preview_effect`, which shows several moments in one picture. Look at every
+effect you make, also by day. An effect is `effects/NAME.json` with up to 12 layers, and a project file of the same name replaces a ready one.
+Objects wear one with `effect`, scripts play them with `effect("NAME", where)`, and people design them on the page Effects.
+Where a particle is follows from its number and the time alone (`Layer::way` in `vfx.rs` and `way` in `vfx.wgsl`), so nothing is moved or sent
+per particle. Keep those two the same. Every setting stands once, in the tables of `vfx.rs`: the file, the checks, the page and `effect_guide` come from there.
+The renderer makes its part for effects when the first one is seen, so games without them pay nothing. Keep it that way.
+Light adds up: where many bright particles lie over each other, use `glow` 2 to 3, and high values only for sparks and lightning.
 
 ## Menus and on-screen displays
 

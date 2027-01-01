@@ -50,6 +50,7 @@ mod studio;
 mod surface;
 mod surround;
 mod tray;
+mod vfx;
 mod world;
 
 use std::path::PathBuf;
@@ -58,7 +59,7 @@ const HELP: &str = "\
 railshot [options]
   --program           the program as people see it: its home page first, with everything else in the same window
   --edit              start in the editor (F1 switches at any time)
-  --open PART         with --program or --edit: start in scene, land, characters, looks, blocks, menus,
+  --open PART         with --program or --edit: start in scene, land, characters, looks, blocks, effects, menus,
                       cutscenes, music or controls
   --import FILE       with --edit: bring in a model and put it in the scene
   --scene NAME        open scenes/NAME.json
@@ -167,7 +168,7 @@ fn args() -> Result<Args, String> {
             "--open" => {
                 use railshot_front::home::Desk;
                 let v = value()?;
-                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, land, characters, looks, blocks, menus, cutscenes, music or controls"))?);
+                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, land, characters, looks, blocks, effects, menus, cutscenes, music or controls"))?);
             }
             "--program" => (a.program, a.edit) = (true, true),
             "--import" => a.import = Some(PathBuf::from(value()?)),

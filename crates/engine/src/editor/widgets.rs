@@ -12,7 +12,7 @@ pub const BLUE: Color32 = Color32::from_rgb(0x3d, 0x8b, 0xf5);
 pub const AXES: [Color32; 3] = [RED, LEAF, BLUE];
 /// The height of one line in a panel.
 pub const LINE: f32 = 36.0;
-const CORNER: f32 = 12.0;
+pub const CORNER: f32 = 12.0;
 
 /// Orange that can be read on a panel of this colour.
 pub fn warm(c: &Palette) -> Color32 {
@@ -155,13 +155,18 @@ fn sum(text: &str) -> Option<f32> {
 }
 
 /// A bar that fills up from the left. Drag it, double-click to type, right-click for the usual value.
-pub fn slider(ui: &mut Ui, c: &Palette, name: &str, hint: &str, v: &mut f32, (low, high): (f32, f32), unit: &str, usual: Option<f32>) -> bool {
+pub fn slider(ui: &mut Ui, c: &Palette, name: &str, hint: &str, v: &mut f32, range: (f32, f32), unit: &str, usual: Option<f32>) -> bool {
+    slider_to(ui, c, name, hint, v, range, range, unit, usual)
+}
+/// The same for something that is rarely very large: the bar ends early, and more can be typed.
+#[allow(clippy::too_many_arguments)]
+pub fn slider_to(ui: &mut Ui, c: &Palette, name: &str, hint: &str, v: &mut f32, (low, high): (f32, f32), all: (f32, f32), unit: &str, usual: Option<f32>) -> bool {
     let (r, a) = line(ui, LINE, Sense::click_and_drag());
     let id = a.id;
     let (busy, typed) = typing(ui, c, id, r);
     let old = *v;
     if let Some(t) = typed {
-        *v = t.clamp(low, high);
+        *v = t.clamp(all.0, all.1);
     }
     if busy {
         return *v != old;

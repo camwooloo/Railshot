@@ -67,6 +67,12 @@ pub struct World {
     pub menus: crate::menu::run::Menus,
     /// Bright bits that fly for a moment.
     pub sparks: Vec<Spark>,
+    /// Visual effects from the project's files.
+    pub show: crate::vfx::show::Show,
+    /// The feet of the player, for effects that go along with them.
+    pub player_at: (Vec3, Quat),
+    /// Where effects shook the ground in this step, and how much.
+    pub shakes: Vec<(Vec3, f32)>,
     luck: u32,
     /// The land that the colliders below were made of, one for each tile.
     shaped: Option<crate::land::Land>,
@@ -316,6 +322,9 @@ impl World {
             discord: Default::default(),
             menus: Default::default(),
             sparks: vec![],
+            show: Default::default(),
+            shakes: vec![],
+            player_at: (Vec3::ZERO, Quat::IDENTITY),
             luck: 7,
             shaped: None,
             ground: vec![],
@@ -447,6 +456,11 @@ impl World {
             if sleep != o.asleep && self.things[i].limp.is_none() {
                 self.scene.objects[i].asleep = sleep;
                 self.remake(id);
+                if sleep {
+                    self.show.playing.retain(|p| !p.of_object || p.start.on != Some(id) || !p.effect.endless);
+                } else if self.scene.objects[i].effect.as_deref().and_then(|n| self.show.store.find(n).ok()).is_some_and(|e| e.endless) {
+                    let _ = self.show_effect(id, true);
+                }
             }
         }
     }
@@ -479,7 +493,85 @@ impl World {
         self.things.push(thing);
         self.changed = true;
         self.nav.change(self.space_of(id));
+        if self.scene.objects[i].effect.is_some() {
+            self.show_effect(id, false)?;
+        }
         Ok(id)
+    }
+
+    /// Where an object is, for what goes along with it.
+    fn place_of(things: &[Thing], index: &HashMap<u32, usize>, id: u32) -> Option<(Vec3, Quat)> {
+        things.get(*index.get(&id)?).map(|t| t.new)
+    }
+    fn place_for(&self, id: u32) -> Option<(Vec3, Quat)> {
+        if id == crate::vfx::show::PLAYER { Some(self.player_at) } else { Self::place_of(&self.things, &self.index, id) }
+    }
+
+    /// Play what the object's `effect` says.
+    pub fn show_effect(&mut self, id: u32, already: bool) -> Result<(), String> {
+        let Some(i) = self.at(id) else { return Ok(()) };
+        // Too far away: it begins when somebody comes near.
+        if self.scene.objects[i].asleep {
+            return self.scene.objects[i].effect.as_deref().filter(|n| !n.is_empty()).map_or(Ok(()), |n| self.show.store.find(n).map(|_| ()));
+        }
+        let at = self.things[i].new;
+        let e = self.show.of_object(&self.scene.objects[i], |_| Some(at), already)?;
+        if let Some(e) = e.filter(|_| !already) {
+            self.hear_effect(&e, self.things[i].new.0, 1.0);
+        }
+        Ok(())
+    }
+
+    /// The effects of all objects, as the game begins. Gives back what is wrong.
+    pub fn show_effects(&mut self) -> Vec<String> {
+        let ids: Vec<u32> = self.scene.objects.iter().filter(|o| o.effect.is_some()).map(|o| o.id).collect();
+        ids.into_iter().filter_map(|id| self.show_effect(id, true).err()).collect()
+    }
+
+    /// The effects of all objects as they are some time into a game: those that go on do, and the others are over.
+    pub fn effects_go_on(&mut self) {
+        self.show.playing.retain(|p| !p.of_object);
+        let _ = self.show_effects();
+        let time = self.time;
+        self.show.playing.retain(|p| !p.of_object || p.effect.endless || time < p.effect.whole());
+    }
+
+    /// Start an effect for a script.
+    pub fn effect(&mut self, name: &str, start: crate::vfx::show::Start) -> Result<u32, String> {
+        let quiet = start.quiet;
+        let size = start.size;
+        let mut show = std::mem::take(&mut self.show);
+        let started = show.start(name, start, |id| self.place_for(id));
+        self.show = show;
+        let (id, e) = started?;
+        if !quiet {
+            let at = self.show.playing.last().map_or(Vec3::ZERO, |p| p.position());
+            self.hear_effect(&e, at, size);
+        }
+        Ok(id)
+    }
+
+    fn hear_effect(&mut self, e: &crate::vfx::Effect, at: Vec3, size: f32) {
+        if !e.sound.is_empty() {
+            // Large ones sound deeper.
+            let pitch = size.max(0.05).powf(-0.25).clamp(0.6, 1.6);
+            self.play(Sound { pitch, ..Sound::once(e.sound.clone(), e.sound_volume, at) });
+        }
+        if e.shake > 0.0 {
+            self.shakes.push((at, e.shake * size.clamp(0.2, 3.0)));
+        }
+    }
+
+    fn step_effects(&mut self) {
+        if self.show.playing.is_empty() {
+            return;
+        }
+        let mut show = std::mem::take(&mut self.show);
+        show.step(STEP, |id| self.place_for(id), |from, skip| {
+            let hit = self.ray(from + Vec3::Y * 0.1, Vec3::NEG_Y, 200.0, |who| who == PLAYER || skip.is_some_and(|s| who == s as u128));
+            hit.map_or(from.y - 200.0, |h| h.position.y)
+        });
+        self.show = show;
     }
 
     /// A number that no object has or will get.
@@ -514,6 +606,7 @@ impl World {
             self.nav.change(space);
             self.nav.gone(*id);
             let Some(i) = self.index.remove(id) else { continue };
+            self.show.leave(*id);
             let t = self.things.swap_remove(i);
             self.scene.objects.swap_remove(i);
             if let Some(o) = self.scene.objects.get(i) {
@@ -792,6 +885,7 @@ impl World {
             let name = if self.has_fallen(id) { "hit/soft".into() } else { format!("hit/{}", self.sounds_like(o, None)) };
             self.play(Sound { pitch, ..Sound::once(name, (bump / 7.0).clamp(0.08, 1.0), at) });
         }
+        self.step_effects();
     }
 
     /// Let everything with bones go on. `player` is how fast the player goes, and whether they stand on something.
@@ -960,9 +1054,10 @@ mod tests {
         let mut s = hilly();
         s.load_distance = 50.0;
         for i in 0..100 {
-            s.add(Object { position: [i as f32 * 10.0, 50.0, 0.0], size: [2.0; 3], ..Default::default() });
+            s.add(Object { position: [i as f32 * 10.0, 50.0, 0.0], size: [2.0; 3], effect: Some("campfire".into()), ..Default::default() });
         }
         let mut w = World::new(&s, Rc::default());
+        assert!(w.show_effects().is_empty());
         let (near, all) = w.awake();
         assert!((5..=8).contains(&near) && all == 100, "{near}");
         let solid = w.physics.colliders.len();
@@ -973,6 +1068,8 @@ mod tests {
         assert!(!w.scene.objects[30].asleep && w.scene.objects[0].asleep && w.physics.colliders.len() > solid);
         w.keep_near(Vec3::new(990.0, 50.0, 0.0));
         assert!(!w.scene.objects[99].asleep && w.scene.objects[30].asleep && w.awake().0 <= 8);
+        // Only what is near burns.
+        assert_eq!(w.show.playing.len(), w.awake().0);
         // Nobody notices with everything near.
         s.load_distance = 0.0;
         assert_eq!(World::new(&s, Rc::default()).awake(), (100, 100));
