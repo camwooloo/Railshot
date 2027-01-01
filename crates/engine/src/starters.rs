@@ -913,7 +913,9 @@ mod tests {
             }
             p.game_mut().player.turn((-n("x")).atan2(-n("z")), 0.0);
             if n("gap") < 2.6 {
-                p.game_mut().world.input.pressed.insert("mouse1".into());
+                let b = &mut p.game_mut().world.input;
+                b.press("mouse1", true);
+                b.press("mouse1", false);
             }
             let walk = if n("gap") < 1.3 { 0.0 } else { 1.0 };
             wait(&mut p, 0.15, Input { walk: glam::Vec2::Y * walk, run: n("gap") > 4.0, ..Default::default() });

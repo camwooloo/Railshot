@@ -1,8 +1,8 @@
 -- Lets the player fight back against those with the script enemy. Put it in the scene's scripts, or on an object to give settings.
 -- With a body that can move, the attack is a blow with the hands at whoever is near: three in a row end in a heavy one. Otherwise it is a flash of light from the middle of the view.
--- Settings in data: attack ("strike", "bolt", or "auto"), key ("mouse1"), dodge ("ctrl"), damage (20), reach (2.3 m, or 60 m for bolts), rest (seconds between two bolts, 0.22), color, hearts (3).
+-- Settings in data: attack ("strike", "bolt", or "auto"), key ("primary", the main action) and dodge ("secondary"), each a key or the name of an action, damage (20), reach (2.3 m, or 60 m for bolts), rest (seconds between two bolts, 0.22), color, hearts (3).
 local set = if self then self.data else {}
-local key, dodge, damage = set.key or "mouse1", set.dodge or "ctrl", set.damage or 20
+local key, dodge, damage = set.key or "primary", set.dodge or "secondary", set.damage or 20
 local color = set.color or "#ffd27a"
 if set.hearts then player.data.max_hearts = set.hearts end
 local body = player.body

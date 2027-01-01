@@ -1,6 +1,6 @@
 -- Magic for a character: light gathers at the hands, a circle of shards turns on the ground, and a ball of light flies ahead and bursts.
 -- Put it on the character. A key casts it if the character is the player's body, and send("cast", id) from any script.
--- Settings in data: key ("q"), color ("#7ad0ff"), speed (16 m/s), range (22 m), rest (1.6 s between two spells).
+-- Settings in data: key ("q", or the name of an action), color ("#7ad0ff"), speed (16 m/s), range (22 m), rest (1.6 s between two spells).
 -- What it hits is told to all scripts by send("spell_hit", {object = o, position = p, caster = id}).
 local key, color = self.data.key or "q", self.data.color or "#7ad0ff"
 local speed, range, rest = self.data.speed or 16, self.data.range or 22, self.data.rest or 1.6
@@ -116,4 +116,10 @@ function update(dt)
         burst(from - way * 0.12, { count = 4, speed = 0.9, size = 0.07, color = color })
     end
     if flown > range then finish(from, nil) end
+end
+
+-- A spell that was on its way is over after a saved game is loaded.
+function loaded()
+    ready_at = 0
+    hide()
 end

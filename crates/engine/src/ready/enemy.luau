@@ -583,3 +583,23 @@ function update(dt)
     -- For tools and other scripts.
     set.state, set.left = state, health
 end
+
+-- For saved games. What it is in the middle of is over then, and the rest goes on.
+function saving()
+    return { health = health, home = home, facing = facing, beaten = state == "beaten", stop = stop, ran = ran, mark = mark, pips = pips, ball = ball, lamp = lamp }
+end
+function loaded(s)
+    if not s then return end
+    field = player.data.field or { all = {}, turns = {}, left = 0 }
+    player.data.field = field
+    health, home, facing, stop, ran, mark, pips, ball, lamp = s.health, s.home, s.facing, s.stop, s.ran, s.mark, s.pips, s.ball, s.lamp
+    if ball then ball.visible, lamp.light = false, 0 end
+    if s.beaten then
+        state = "beaten"
+        return self:destroy()
+    end
+    field.all[self.id] = { who = self, team = team }
+    busy, hurt_until, hide = 0, 0, nil
+    calm("home")
+    mark_until, pips_until = 0, 1
+end

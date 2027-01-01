@@ -135,3 +135,16 @@ end)
 function update()
     if player.exists and player.position.y < safe.y - 18 then back() end
 end
+
+function saving()
+    return { enemies = enemies, most = most, found = found, safe = safe, facing = facing, hearts = hearts, over = over }
+end
+
+function loaded(s)
+    if s then
+        enemies, most = s.enemies or 0, s.most or 0
+        found, safe, facing, hearts, over = s.found, s.safe, s.facing, s.hearts, s.over
+    end
+    streak, last, careful = 0, -10, 0
+    counters()
+end

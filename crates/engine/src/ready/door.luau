@@ -31,3 +31,8 @@ function update(dt)
         self.position = home + vec(to[1], to[2], to[3]) * k
     end
 end
+
+function saving() return { open = open, way = way } end
+function loaded(s)
+    if s then open, way = s.open, s.way end
+end

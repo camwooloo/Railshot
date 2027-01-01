@@ -190,7 +190,7 @@ mod tests {
                 let mut g = p.game_mut();
                 let d = near + Vec3::Y * 0.9 - (g.player.feet() + Vec3::Y * 1.5);
                 g.player.turn((-d.x).atan2(-d.z), (d.y / d.length()).asin());
-                if i % 3 == 0 { g.world.input.down.insert("mouse1".into()); }
+                if i % 3 == 0 { g.world.input.press("mouse1", true); }
             }
             go(&mut p, 0.1, Input::default());
         }
@@ -216,11 +216,36 @@ mod tests {
             if p.game().world.scene.objects.iter().all(|o| o.name != "Enemy 1") { break }
             lost = lost.max(3.0 - hearts(&p).trim_start_matches("Hearts ").trim().parse::<f32>().unwrap_or(3.0));
             // Lets it come, takes one blow, and then strikes back.
-            if lost > 0.0 && i % 4 == 0 { p.game_mut().world.input.pressed.insert("mouse1".into()); }
+            if lost > 0.0 && i % 4 == 0 { 
+                let b = &mut p.game_mut().world.input;
+                b.press("mouse1", true);
+                b.press("mouse1", false);
+            }
             go(&mut p, 0.1, Input::default());
         }
         assert!(lost > 0.0, "{} {:?}", state(&mut p, 1), feet(&p, 1));
         assert_eq!(ask(&mut p, "player.data.field.left").as_f64(), Some(0.0), "{}", state(&mut p, 1));
+    }
+
+    #[test]
+    fn a_fight_can_be_saved() {
+        let people = [([0.0, 0.0, -7.0], 0.0, json!({})), ([2.0, 0.0, -7.0], 0.0, json!({"kind": "caster"})), ([-2.0, 0.0, -7.0], 0.0, json!({}))];
+        let mut p = field(&[], &people, false);
+        let scene = p.game().world.scene.clone();
+        go(&mut p, 3.0, Input::default());
+        p.run("player.data.safe_until = 999 send('hit', {object=find('Enemy 1').id, damage=20, by='player'}) send('hit', {object=find('Enemy 3').id, damage=999, by='player'})").unwrap();
+        go(&mut p, 0.1, Input::default());
+        let (kept, was) = (p.snapshot(&scene), ask(&mut p, "{find('Enemy 1').data.left, player.data.field.left}"));
+        let mut p = Play::new(&scene, p.game().world.library.clone(), Path::new("no-scripts"));
+        p.restore(&kept, &scene, None);
+        go(&mut p, 0.1, Input::default());
+        assert_eq!(ask(&mut p, "{find('Enemy 1').data.left, player.data.field.left}"), was);
+        assert_eq!((was[0].as_f64(), was[1].as_f64(), state(&mut p, 3).as_str()), (Some(40.0), Some(2.0), "gone"));
+        go(&mut p, 5.0, Input::default());
+        assert_eq!((state(&mut p, 1).as_str(), state(&mut p, 2).as_str()), ("fight", "fight"));
+        // No lights and marks are left over from before.
+        let n = p.game().world.scene.objects.iter().filter(|o| o.name == "Mark" || o.name == "Bolt").count();
+        assert!(n <= 3, "{n}");
     }
 
     #[test]

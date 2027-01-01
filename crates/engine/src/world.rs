@@ -3,7 +3,9 @@
 //! It knows nothing about players or rules. Those are in `player.rs` and in scripts.
 
 use crate::assets::Library;
+use crate::controls::Buttons;
 use crate::mesh::Mesh;
+use crate::save::{Session, Store, Way, Wish};
 use crate::rig::{Face, Figure, Going, Motion, Rig};
 use crate::scene::{Material, Object, Scene, Shape};
 use glam::{EulerRot, Quat, Vec3};
@@ -43,7 +45,14 @@ pub struct World {
     /// Names of the project's own sound files.
     pub own_sounds: HashSet<String>,
     /// A script asked for another scene.
-    pub next_scene: Option<String>,
+    pub next_scene: Option<(String, Way)>,
+    /// Games to save and load once this step is done.
+    pub wishes: Vec<Wish>,
+    pub session: Session,
+    /// Saved games and the settings of the player.
+    pub store: Rc<Store>,
+    /// Shaking of the gamepad that a script wants: strong, fine, and for how many seconds.
+    pub rumble: Option<[f32; 3]>,
     pub discord: crate::discord::Presence,
     /// Bright bits that fly for a moment.
     pub sparks: Vec<Spark>,
@@ -128,16 +137,6 @@ fn surface(m: Material) -> &'static str {
         Polymer | Plain | Glowing => "soft",
         Stone | Flagstone | EmberBasalt | Ceramic | Plaster | Cobblestone | Bricks | RoofTiles => "stone",
     }
-}
-
-/// Keys and mouse buttons, by plain names such as "w", "space" and "mouse1".
-#[derive(Clone, Debug, Default)]
-pub struct Buttons {
-    pub down: HashSet<String>,
-    /// Pressed since the last step.
-    pub pressed: HashSet<String>,
-    /// The line from the camera through the mouse pointer.
-    pub pointer: (Vec3, Vec3),
 }
 
 /// Words on the screen. Positions go from 0 to 1.
@@ -268,6 +267,10 @@ impl World {
             heard: VecDeque::new(),
             own_sounds: HashSet::new(),
             next_scene: None,
+            wishes: vec![],
+            session: Session::default(),
+            store: Rc::default(),
+            rumble: None,
             discord: Default::default(),
             sparks: vec![],
             luck: 7,
@@ -322,7 +325,15 @@ impl World {
         }
         crate::scene::check_object(&o)?;
         o.id = self.next_id;
-        self.next_id += 1;
+        self.put(o)
+    }
+
+    /// Put an object in under the number it has already.
+    pub fn put(&mut self, o: Object) -> Result<u32, String> {
+        if self.at(o.id).is_some() {
+            return Err(format!("there is already an object with the id {}", o.id));
+        }
+        self.next_id = self.next_id.max(o.id.saturating_add(1));
         let (id, i) = (o.id, self.things.len());
         self.scene.objects.push(o);
         self.index.insert(id, i);
@@ -333,11 +344,22 @@ impl World {
         Ok(id)
     }
 
+    /// A number that no object has or will get.
+    pub fn free_id(&mut self) -> u32 {
+        self.next_id += 1;
+        self.next_id - 1
+    }
+
     /// The object stays until the end of the step, so that scripts can finish with it.
     pub fn destroy(&mut self, id: u32) {
         if !self.doomed.contains(&id) {
             self.doomed.push(id);
         }
+    }
+    /// Everything that is still to be made or moved counts from this moment on.
+    pub fn set_time(&mut self, time: f32) {
+        self.time = time;
+        self.things.iter_mut().for_each(|t| t.quiet_until = time + 0.4);
     }
     pub fn is_doomed(&self, id: u32) -> bool {
         self.doomed.contains(&id)
@@ -417,6 +439,42 @@ impl World {
         o.position = pos.to_array();
         let (y, x, z) = rot.to_euler(EulerRot::YXZ);
         o.rotation = [x, y, z].map(f32::to_degrees);
+    }
+
+    /// The same object with other settings. It stays where it is.
+    pub fn replace(&mut self, id: u32, new: Object) {
+        let Some(i) = self.at(id) else { return };
+        let old = &self.scene.objects[i];
+        let physical = |o: &Object| (o.shape, o.model.clone(), o.size, o.solid, o.dynamic);
+        let other = physical(old) != physical(&new);
+        self.scene.objects[i] = Object { position: old.position, rotation: old.rotation, ..new };
+        self.changed = true;
+        if other {
+            self.remake(id);
+        }
+    }
+
+    /// Place, speed and face as they were saved.
+    pub fn put_back(&mut self, id: u32, s: &crate::save::ThingState) {
+        if let Some((pos, rot)) = s.pose {
+            let (pos, rot) = (Vec3::from(pos), Quat::from_array(rot));
+            if pos.is_finite() && rot.is_finite() && rot.length_squared() > 0.01 {
+                self.set_pose(id, pos, rot.normalize(), true);
+            }
+        }
+        let Some(i) = self.at(id) else { return };
+        let t = &mut self.things[i];
+        if let (Some((v, turn)), Some(b)) = (s.speed, t.body.and_then(|b| self.physics.bodies.get_mut(b))) {
+            let (v, turn) = (Vec3::from(v), Vec3::from(turn));
+            if v.is_finite() && turn.is_finite() {
+                b.set_linvel(v, true);
+                b.set_angvel(turn, true);
+                t.speed = v;
+            }
+        }
+        if let Some(m) = &mut t.mover {
+            m.motion.face = s.face;
+        }
     }
 
     /// Before anything moves in this step.
