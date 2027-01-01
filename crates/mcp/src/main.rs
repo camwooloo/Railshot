@@ -38,6 +38,7 @@ Scripts ask for actions such as jump or use, never for keys, so that gamepads an
 save_game and load_game keep a running game and go on with it, which also brings you back to the same moment while testing. Let players save too: see SAVING in script_guide.
 Music and sound effects are made with the engine's own studio: read sound_guide, then write_sound. Every game needs them, and list_sounds has some that are ready.
 Fire, smoke, magic, weather, hits and explosions are visual effects: list_effects has many that are ready, and effect_guide tells how to design your own with write_effect. Look at each with preview_effect. Objects wear them with the field effect, and scripts start them with effect().
+Title screens, pause menus, health bars, inventories and shops are made with write_menu: read menu_guide first. list_menus has ready ones that fit every style.
 How a scene looks is a graphics style: turn the person's words into one with list_graphics_styles.
 To turn the project into a program of its own, set its name and icon with game_settings, then use export_game. When the person wants to play or see a game themselves, use open_game.
 Look at the result with take_screenshot. Changes stay in memory until save_scene.
@@ -163,6 +164,7 @@ fn tools() -> Vec<Tool> {
                         "spawn_yaw": { "type": "number", "description": "For scene" },
                         "player": { "type": "object", "description": "For scene: kind first_person, third_person, top_down, side_view (moves along X only) or none (a still camera at the start point, for games made with scripts), walk_speed, run_speed, jump_height, gravity, height, camera_distance, camera_tilt (top_down, 90 is straight down), fov, jumps (2 allows one more in the air), air_control (0 to 1), camera_motion (0 to 2, how much the view moves with steps and landings), outfit (1 to 8, clothes of the walking figure), body (id of an object that shows the player instead of the walking figure)" },
                         "sound": { "type": "object", "description": "For scene: volume (0 to 2), movement (steps and jumps, true or false), impacts (true or false), music (the name of a piece, or none), music_volume, ambience (auto, none, or an endless sound such as rain, birds, city, cave)" },
+                        "menus": { "type": "object", "description": "For scene: show (a list of menus and displays that are there from the start, such as title and hud-action), pause (what Escape opens, or none) and theme (the look of them all). list_menus has the names" },
                         "scripts": { "type": "array", "items": { "type": "string" }, "description": "For scene: names of the scripts that run for the whole scene. rules is ready-made: it counts finds, keeps hearts and checkpoints, and ends the game at a goal. hero lets the player hit back at enemies with the main action, and dodge with the second one. The op enemy adds both" },
                         "clear": { "type": "boolean", "description": "For scene: remove all objects. To start a new level, save the old one first, then clear, build and save under a new name" },
                     },
@@ -283,6 +285,22 @@ fn tools() -> Vec<Tool> {
         tool("open_studio", "Open the studio in the editor with a piece, for the person who looks at the window next. They can play and change it there.".into(),
             json!({ "name": text("The piece. The one that is open if left out"), "track": text("Choose this track"),
                 "show": { "type": "string", "enum": ["instrument", "effects", "mixer", "piece"] }, "close": flag("Close the studio instead") }), &[], false),
+        tool("menu_guide", "How to make menus and on-screen displays: title screens, pause and settings menus, health bars, inventories, shops and dialogues, with nine themes that fit the graphics styles. Read it before the first one.".into(), json!({}), &[], true),
+        tool("list_menus", "All menus and displays that the game can show: the project's own and the ready-made ones, with the themes, pictures and fonts, and what the open scene shows.".into(), json!({}), &[], true),
+        tool("read_menu", "A menu or display as it is written. The ready-made ones are good examples: title, pause, hud-adventure, hud-action, inventory, shop, dialogue.".into(), json!({ "name": text("Its name") }), &["name"], true),
+        tool("write_menu", "Make a whole menu or display and save it as menus/NAME.json, in place of an older one with that name. Answers with a picture of it and what looks wrong. A running game shows it at once.".into(),
+            json!({ "name": text("Letters, digits, _ and -"), "screen": { "type": "object", "description": "As in menu_guide" }, "picture": flag("false for a quicker answer without a picture") }), &["name", "screen"], false),
+        tool("change_menu", "Change parts of a menu or display, save it, and see its picture. Also makes a changed copy of a ready-made one in the project, under the same name, which then takes its place.".into(),
+            json!({ "name": text("Its name"), "changes": { "type": "array", "items": { "type": "object" }, "description": "Done in order, all or none: {op: update, id, set: {field: value, or null for what the theme says}}, {op: add, element: {...}, before: id}, {op: delete, id}, {op: move, id, before: id} to change what is in front, and {op: screen, set: {theme, behind, values and other fields of the screen}}" },
+                "undo": flag("Take the last change of this menu back instead"), "picture": flag("false for a quicker answer without a picture") }), &["name"], false),
+        tool("picture_of_menu", "A picture of a menu or display with its example values, without playing. Quick, and needs no graphics card.".into(),
+            json!({ "name": text("Its name"), "theme": text("Try it in this theme"), "values": { "type": "object", "description": "Other values to show, such as {\"health\": 10}" },
+                "width": { "type": "integer", "description": "1280 if left out" }, "height": { "type": "integer", "description": "720 if left out. Try 2560 by 1080 for wide screens" } }), &["name"], true),
+        tool("press_menu", "Use the menus of the game that is playing, as a player does. Without anything it only tells which menus are open, what can be pressed there and all values.".into(),
+            json!({ "id": text("The element to press"), "value": { "description": "For a slider, switch, choice or text field: what to set it to" },
+                "key": { "type": "string", "enum": ["up", "down", "left", "right", "accept", "back", "next", "previous", "pause"], "description": "Or: a key or button of the gamepad. pause opens the pause menu" } }), &[], false),
+        tool("open_menu_designer", "Open the designer in the editor with a menu, for the person who looks at the window next. They can change it there.".into(),
+            json!({ "name": text("The menu. The one that is open if left out") }), &[], false),
         tool("set_camera", "Place the view. In play mode it places the player.".into(),
             json!({ "eye": point("Where to look from"), "target": point("What to look at"), "object": { "type": "integer", "description": "Or: the id of an object to show" } }), &[], false),
         tool("take_screenshot", "A picture of what the engine shows now.".into(),
@@ -607,7 +625,7 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "undo" => "undo",
         "save_scene" => "save",
         "open_scene" => "open",
-        "play" | "stop" | "walk" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" | "find_way" => name,
+        "play" | "stop" | "walk" | "find_way" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "menu_guide" | "list_menus" | "read_menu" | "write_menu" | "change_menu" | "picture_of_menu" | "press_menu" | "open_menu_designer" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
         "list_enemies" => "enemies",
         "game_settings" | "export_game" | "open_game" => name,
         "list_scripts" => "scripts",

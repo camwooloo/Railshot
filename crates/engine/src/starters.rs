@@ -122,6 +122,8 @@ impl Starter {
         let (own, mut ops): (Vec<_>, Vec<_>) = b.ops.into_iter().partition(|o| o["op"] == "environment");
         ops.push(json!({ "op": "environment", "style": style.unwrap_or(self.style), "environment": {} }));
         ops.extend(own);
+        // Its displays and menus go with the style.
+        ops.push(json!({ "op": "scene", "menus": { "theme": crate::menu::theme::for_style(style.unwrap_or(self.style)) } }));
         ops
     }
 
@@ -836,7 +838,7 @@ mod tests {
             let g = p.game();
             let goal = scene.objects.iter().find(|o| o.script.as_deref() == Some("goal")).unwrap();
             assert_eq!(g.log.errors, 0, "{}: {:?}", s.name, g.log.lines);
-            assert_eq!(g.world.texts.get("say").map(|t| t.text.as_str()), goal.data["words"].as_str(), "{}: {:?}", s.name, g.world.texts);
+            assert_eq!(g.world.menus.get("say").as_ref(), goal.data.get("words"), "{}: {:?}", s.name, g.world.menus.values);
         }
     }
 
@@ -878,7 +880,7 @@ mod tests {
             let jump = on && !wait && (!ground([0.9, 0.5, 0.7][falls as usize % 3]) || foe || stuck > 6);
             let walk = if wait { (lift - feet.x).clamp(-1.0, 1.0) } else { 1.0 };
             p.update(1.0 / 120.0, Input { walk: glam::Vec2::X * walk, run, jump, ..Default::default() });
-            if p.game().world.texts.contains_key("time") {
+            if p.game().world.menus.get("finished").is_some_and(|t| t != 0) {
                 return;
             }
         }
@@ -907,7 +909,7 @@ mod tests {
                 .unwrap();
             let n = |k: &str| way[k].as_f64().unwrap_or(0.0) as f32;
             left = n("left");
-            if p.game().world.texts.contains_key("time") {
+            if p.game().world.menus.get("finished").is_some_and(|t| t != 0) {
                 println!("won after {} s", i as f32 * 0.15);
                 return;
             }
@@ -921,7 +923,7 @@ mod tests {
             wait(&mut p, 0.15, Input { walk: glam::Vec2::Y * walk, run: n("gap") > 4.0, ..Default::default() });
             assert_eq!(p.game().log.errors, 0, "{:?}", p.game().log.lines);
         }
-        panic!("{left} raiders are left, the player is at {:?}: {:?}", p.game().player.feet(), p.game().world.texts);
+        panic!("{left} raiders are left, the player is at {:?}: {:?}", p.game().player.feet(), p.game().log.lines);
     }
 
     /// The gate stays shut without the key, and lets the player through with it.

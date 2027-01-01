@@ -423,6 +423,35 @@ impl Default for SoundSettings {
     }
 }
 
+/// The menus and displays of a scene, by the names of files in the project's `menus` folder or of ready-made ones.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MenuSettings {
+    /// What is there from the start, such as a title screen and a health bar.
+    pub show: Vec<String>,
+    /// What Escape and Start open. "none" for nothing.
+    pub pause: String,
+    /// The theme of every screen that doesn't choose one.
+    pub theme: String,
+}
+
+impl Default for MenuSettings {
+    fn default() -> Self {
+        Self { show: vec![], pause: "pause".into(), theme: "clean".into() }
+    }
+}
+
+impl MenuSettings {
+    fn check(&self) -> Result<(), String> {
+        if self.show.len() > 20 {
+            return Err("a scene can show 20 screens from the start at most".into());
+        }
+        self.show.iter().chain([&self.pause]).try_for_each(|n| plain_name(n).map(drop))?;
+        let known = crate::menu::theme::find(&self.theme).is_some();
+        known.then_some(()).ok_or_else(|| format!("there is no theme '{}' for menus. There are: {}", self.theme, crate::menu::theme::names()))
+    }
+}
+
 fn usual<T: Default + PartialEq>(v: &T) -> bool {
     *v == T::default()
 }
@@ -438,6 +467,8 @@ pub struct Scene {
     pub player: PlayerSettings,
     #[serde(skip_serializing_if = "usual")]
     pub sound: SoundSettings,
+    #[serde(skip_serializing_if = "usual")]
+    pub menus: MenuSettings,
     /// Feet of characters fit stairs and slopes. Scenes from before this stay as they were.
     #[serde(default = "no", skip_serializing_if = "std::ops::Not::not")]
     pub feet: bool,
@@ -458,6 +489,7 @@ impl Default for Scene {
             spawn_yaw: 0.0,
             player: PlayerSettings::default(),
             sound: SoundSettings::default(),
+            menus: MenuSettings::default(),
             feet: true,
             scripts: vec![],
             environment: Environment::default(),
@@ -510,6 +542,7 @@ impl Scene {
             check_object(o)?;
         }
         self.environment.check()?;
+        self.menus.check()?;
         if !self.spawn.iter().chain(&[self.spawn_yaw])
             .all(|v| v.is_finite() && v.abs() <= LIMIT)
         {

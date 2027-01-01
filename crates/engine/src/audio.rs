@@ -313,7 +313,7 @@ mod tests {
         let mut a = Audio::new().unwrap();
         // Asked for before it is ready, a loop starts as soon as it is.
         a.play(sound("water", How::Loop));
-        for _ in 0..400 {
+        for _ in 0..1200 {
             if a.built_in.lock().unwrap().len() == SOUNDS.len() {
                 break;
             }

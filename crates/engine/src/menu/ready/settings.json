@@ -1,0 +1,29 @@
+{
+  "about": "Sound, picture and control. Everything is kept for the next time",
+  "menu": true,
+  "pauses": true,
+  "behind": "back/60",
+  "enter": "rise",
+  "seconds": 0.25,
+  "elements": [
+    {"id": "panel", "kind": "box", "at": "center", "w": 1060, "h": 900, "style": "main"},
+    {"id": "head", "kind": "text", "in": "panel", "text": "Settings", "x": 56, "y": 40, "size": 52, "font": "title"},
+    {"id": "list", "kind": "box", "in": "panel", "x": 36, "y": 130, "w": 988, "h": 640, "flow": "column", "gap": 4, "pad": 12, "scroll": true},
+    {"id": "sound", "kind": "text", "in": "list", "text": "Sound", "size": 23, "color": "accent", "h": 52},
+    {"id": "volume", "kind": "slider", "in": "list", "text": "Volume", "value": "setting:volume", "h": 60, "step": 0.05, "first": true},
+    {"id": "music", "kind": "slider", "in": "list", "text": "Music", "value": "setting:music_volume", "h": 60, "step": 0.05},
+    {"id": "picture", "kind": "text", "in": "list", "text": "Picture", "size": 23, "color": "accent", "h": 52},
+    {"id": "quality", "kind": "choice", "in": "list", "text": "Quality", "value": "setting:quality", "options": ["low=Low", "medium=Medium", "high=High", "ultra=Ultra"], "h": 60},
+    {"id": "upscale", "kind": "choice", "in": "list", "text": "Upscaling, for more speed", "value": "setting:upscale", "options": ["off=Off", "native=Smooth edges", "quality=Quality", "balanced=Balanced", "performance=Performance"], "h": 60},
+    {"id": "full", "kind": "switch", "in": "list", "text": "Full screen", "value": "setting:full_screen", "h": 60},
+    {"id": "control", "kind": "text", "in": "list", "text": "Control", "size": 23, "color": "accent", "h": 52},
+    {"id": "mouse", "kind": "slider", "in": "list", "text": "Mouse speed", "value": "setting:mouse_speed", "h": 60, "min": 0.1, "max": "2", "step": 0.05},
+    {"id": "stick", "kind": "slider", "in": "list", "text": "Stick speed", "value": "setting:stick_speed", "h": 60, "min": 0.1, "max": "2", "step": 0.05},
+    {"id": "invert", "kind": "switch", "in": "list", "text": "Look up by pulling down", "value": "setting:invert_look", "h": 60},
+    {"id": "rumble", "kind": "slider", "in": "list", "text": "Vibration", "value": "setting:rumble", "h": 60, "step": 0.1},
+    {"id": "foot", "kind": "box", "in": "panel", "at": "bottom", "y": 36, "w": 960, "h": 68, "flow": "row", "gap": 14, "align": "right"},
+    {"id": "keys", "kind": "button", "in": "foot", "text": "Controls", "h": 68, "do": ["open controls"], "w": 260},
+    {"id": "reset", "kind": "button", "in": "foot", "text": "As at first", "h": 68, "do": ["reset settings"], "w": 260},
+    {"id": "back", "kind": "button", "in": "foot", "text": "Done", "h": 68, "do": ["back"], "style": "main", "w": 260}
+  ]
+}

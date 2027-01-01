@@ -76,7 +76,7 @@ mod tests {
         ask(p, &format!("(function() local e = find('Enemy {i}') return e and e.data.state or 'gone' end)()")).as_str().unwrap_or("gone").to_string()
     }
     fn hearts(p: &Play) -> String {
-        p.game().world.texts.get("hearts").map_or(String::new(), |t| t.text.clone())
+        p.game().world.menus.get("hearts").and_then(|n| n.as_f64()).map_or(String::new(), |n| format!("Hearts  {n}"))
     }
     fn feet(p: &Play, i: usize) -> Vec3 {
         let g = p.game();

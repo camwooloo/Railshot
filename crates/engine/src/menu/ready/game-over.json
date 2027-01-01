@@ -1,0 +1,19 @@
+{
+  "about": "The player has lost: try again or leave",
+  "menu": true,
+  "pauses": true,
+  "alone": true,
+  "behind": "back/60",
+  "behind_to": "back/95",
+  "enter": "grow",
+  "seconds": 0.6,
+  "back": [],
+  "values": {"over_words": "Game over", "over_about": "The fire has gone out. Light it again?"},
+  "elements": [
+    {"id": "words", "kind": "text", "at": "center", "y": -130, "text": "{over_words}", "size": 120, "font": "title", "color": "bad"},
+    {"id": "about", "kind": "text", "at": "center", "y": -20, "text": "{over_about}", "size": 30, "color": "ink/80"},
+    {"id": "list", "kind": "box", "at": "center", "y": 150, "w": 420, "flow": "column", "gap": 14},
+    {"id": "again", "kind": "button", "in": "list", "text": "Try again", "h": 68, "do": ["restart"], "style": "main", "first": true},
+    {"id": "quit", "kind": "button", "in": "list", "text": "Leave the game", "h": 68, "do": ["quit"], "style": "quiet"}
+  ]
+}

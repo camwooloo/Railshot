@@ -20,6 +20,8 @@ A game engine in Rust for all kinds of games, with its own renderer and visual e
   For spells, one ready-made script is all it takes. [See them move](#characters-that-move-fight-and-cast-spells).
 - 🎹 **A music and sound studio**. Instruments, a pattern editor and a mixer for soundtracks and sound effects, right inside
   the engine. You can play it yourself, and so can your AI tool.
+- 🖼️ **Menus and displays**. Title screens, settings, health bars, inventories and shops, designed on a page of their own.
+  [See the designer](#menus-and-displays).
 - 🎮 **Saved games, gamepads and changeable keys**. Every game can save and go on later, and plays with a gamepad from the start.
   [See the page for it](#saved-games-keys-and-gamepads).
 - 🧪 **Many AI tests at once, out of your way**. AI tools try out several things at the same time in the background, while you
@@ -181,7 +183,7 @@ in your own words, then change any of its settings and save it as your own. Thes
 - **Cutscenes.** The Cutscenes page has a camera, actors, words and sounds on one timeline. Characters walk, act and speak, and the game goes on
   from where the cutscene ends. Try `--scene uninvited`.
 - **Bodies with weight.** Feet fit stairs and slopes, and anyone can be knocked over, fall by physics and get up again.
-- **Everything in one window.** Scene, characters, looks, blocks, effects, cutscenes, music, controls and live AI tests are pages of one program, light or dark.
+- **Everything in one window.** Scene, characters, looks, blocks, effects, menus, cutscenes, music, controls and live AI tests are pages of one program, light or dark.
   Drag blocks into the scene, move, turn and size them, and press Play or F1 to walk through it at once.
 - **Your game as its own program.** Press Export, choose a name and an icon, and send the exe to friends or put it on Steam. Players
   need nothing else. Play tests any scene with one press before, and AI tools can do all of this too.
@@ -333,6 +335,21 @@ its own, and several AI tools can work side by side.
   unsaved changes are kept in a file of their own.
 
 The server only talks to the engine on your own computer, with a new secret key each time the engine starts.
+
+## Menus and displays
+
+![The Menus page: parts to add and layers on the left, a title screen over the game in the middle, and its themes on the right](docs/menus.png)
+
+Pull buttons, bars, hearts, sliders and slots onto the screen over your own game, and press **Try it** to use them. Fifteen screens are ready to change, from a title screen to a shop,
+and nine themes make them fit any style. Every menu works with mouse, keys and gamepad by itself, and each game has a pause menu, settings and saved games from the start.
+
+```lua
+menu.set("health", 64)                   -- bars and words on the displays follow
+menu.show("shop")
+on("press", function(p)
+  if p.id == "buy" then save.data.gold -= 5 end
+end)
+```
 
 ## Saved games, keys and gamepads
 

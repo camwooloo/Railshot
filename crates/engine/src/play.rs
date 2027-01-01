@@ -3,6 +3,7 @@
 use crate::assets::Library;
 use crate::cutscene::{self, Overlay, Run};
 use crate::discord::Presence;
+use crate::menu::run::Menus;
 use crate::kit;
 use crate::player::{Input, Player, Pose};
 use crate::render::View;
@@ -68,10 +69,20 @@ impl Play {
         cutscene::prepare(&mut world);
         let first = cutscene::first(&world.scene).cloned();
         let cutscene = first.map(|c| Run::new(&mut world, &c, false));
-        let game = Rc::new(RefCell::new(Game { world, player, camera: None, cutscene, black: 0.0, log: Log::default() }));
-        for w in wrong {
-            game.borrow_mut().log.add(0.0, format!("error: {w}"));
+        let mut log = Log::default();
+        world.menus = Menus::new(folder.parent().unwrap_or(folder), &scene.menus.theme, if scene.menus.pause == "none" { "" } else { &scene.menus.pause });
+        world.menus.set("title", scene.name.as_str().into());
+        for name in &scene.menus.show {
+            if let Err(e) = world.menus.show(name) {
+                log.errors += 1;
+                log.add(0.0, format!("error: {e}"));
+            }
         }
+        for w in wrong {
+            log.errors += 1;
+            log.add(0.0, format!("error: {w}"));
+        }
+        let game = Rc::new(RefCell::new(Game { world, player, camera: None, cutscene, black: 0.0, log }));
         let scripts = Scripts::new(&game, folder);
         Self { game, scripts, spare: 0.0, was_moving: false }
     }
@@ -81,9 +92,10 @@ impl Play {
         let before = self.before();
         let new = Play::after(before, scene, library, folder);
         {
-            let (old, mut now) = (self.game.borrow(), new.game.borrow_mut());
+            let (mut old, mut now) = (self.game.borrow_mut(), new.game.borrow_mut());
             now.player.resume(&old.player);
             now.world.input = old.world.input.clone();
+            now.world.menus.go_on(&mut old.world.menus);
             // One that is over doesn't start again, and one that plays goes on.
             let now = &mut *now;
             let on = old.cutscene.as_ref().filter(|r| now.cutscene.as_ref().is_some_and(|n| n.cut.name == r.cut.name)).map(|r| r.time);
@@ -308,7 +320,21 @@ impl Play {
         }
     }
 
-    pub fn update(&mut self, dt: f32, input: Input) {
+    pub fn update(&mut self, dt: f32, mut input: Input) {
+        let (menu, pauses) = {
+            let m = &self.game.borrow().world.menus;
+            (m.has_menu(), m.pauses())
+        };
+        if menu {
+            input = Input::default();
+        }
+        if pauses {
+            // The world stands still, but scripts still hear what is pressed in the menu.
+            if let Some(s) = &mut self.scripts {
+                s.answer();
+            }
+            return self.game.borrow_mut().world.input.end_step();
+        }
         if input.jump && self.game.borrow().cutscene.is_none() {
             self.game.borrow_mut().player.jump();
         }

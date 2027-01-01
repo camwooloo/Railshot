@@ -58,6 +58,8 @@ pub struct World {
     /// Shaking of the gamepad that a script wants: strong, fine, and for how many seconds.
     pub rumble: Option<[f32; 3]>,
     pub discord: crate::discord::Presence,
+    /// What is in front of the game: its menus and displays.
+    pub menus: crate::menu::run::Menus,
     /// Bright bits that fly for a moment.
     pub sparks: Vec<Spark>,
     /// Visual effects from the project's files.
@@ -293,6 +295,7 @@ impl World {
             store: Rc::default(),
             rumble: None,
             discord: Default::default(),
+            menus: Default::default(),
             sparks: vec![],
             show: Default::default(),
             shakes: vec![],
@@ -565,7 +568,7 @@ impl World {
     pub fn fall(&mut self, id: u32, push: Vec3) -> Result<(), String> {
         let i = self.at(id).ok_or("there is no such object")?;
         let (t, o) = (&mut self.things[i], &self.scene.objects[i]);
-        if let Some(l) = &t.limp {
+        if let Some(l) = &mut t.limp {
             l.push(&mut self.physics, push);
             return Ok(());
         }
@@ -708,7 +711,8 @@ impl World {
         let (now, listen) = (self.time, self.scene.sound.impacts && self.time > 0.4);
         let mut bumps = vec![];
         for (t, o) in self.things.iter_mut().zip(&mut self.scene.objects) {
-            if let (Some(l), Some(m)) = (&t.limp, t.mover.as_deref_mut()) {
+            if let (Some(l), Some(m)) = (&mut t.limp, t.mover.as_deref_mut()) {
+                l.calm(&mut self.physics);
                 let (hips, speed) = l.hips(&self.physics);
                 let bump = (speed - t.speed - self.physics.gravity * STEP).length();
                 t.speed = speed;

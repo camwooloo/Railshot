@@ -82,7 +82,7 @@ pub struct Tool {
     pub asks: [&'static str; 3],
 }
 
-pub const TOOLS: [Tool; 9] = [
+pub const TOOLS: [Tool; 10] = [
     Tool {
         name: "Scene",
         title: "Build a scene",
@@ -117,6 +117,13 @@ pub const TOOLS: [Tool; 9] = [
         about: "Fire, smoke, magic and explosions, made of layers that you design.",
         icon: icon::SPARK,
         asks: ["Make a blue fire with slow sparks for the temple.", "Design an ice explosion for my strongest spell.", "Let leaves swirl up wherever the hero lands."],
+    },
+    Tool {
+        name: "Menus",
+        title: "Design menus and displays",
+        about: "Title screens, settings, health bars and inventories.",
+        icon: icon::MENUS,
+        asks: ["Make a title screen that fits my game, with a big Play button.", "Show hearts at the top left, and a coin counter beside them.", "Make an inventory with 24 places that opens with I."],
     },
     Tool {
         name: "Cutscenes",

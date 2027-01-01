@@ -23,7 +23,7 @@ use railshot_front::{look as front, window as frame};
 use crate::runs::{self, Measuring, Run, Turn};
 use crate::scene::PlayerKind;
 use crate::editor::export::{self, Ship};
-use crate::ship::face::{Face, Press};
+use crate::ship::face::Face;
 use crate::ship::{self, Project};
 use crate::script;
 use crate::tray;
@@ -251,6 +251,8 @@ struct Walk {
     reply: Reply,
 }
 
+mod menus;
+
 struct Engine {
     /// The name of this test.
     name: String,
@@ -312,6 +314,13 @@ struct Engine {
     last_script_check: Instant,
     last_listen: Instant,
     captured: bool,
+    /// A menu of the running game is open, and has the mouse and the keys.
+    in_menu: bool,
+    /// For menus: what the gamepad held when they closed, and when a held direction moves on again.
+    pad_deaf: HashSet<&'static str>,
+    pad_again: Option<(crate::menu::Nav, Instant)>,
+    /// What the words for keys in menus were made from.
+    keys_known: (u64, bool, crate::controls::Maker),
     focused: bool,
     seen: (u64, u64),
     /// The revision of the scene that bounced light was worked out for. It is slow, and stays the same when playing starts.
@@ -407,6 +416,10 @@ impl Engine {
             last_script_check: now,
             last_listen: now,
             captured: false,
+            in_menu: false,
+            pad_deaf: HashSet::new(),
+            pad_again: None,
+            keys_known: (u64::MAX, false, Default::default()),
             focused: !args.no_focus && !args.background,
             seen: (0, 0),
             lit: 0,
@@ -423,6 +436,9 @@ impl Engine {
             discord: None,
             quit: false,
         };
+        if engine.face.is_some() {
+            engine.recall_settings();
+        }
         if !args.background {
             if args.edit && args.bench.is_none() || args.player.is_some() { engine.begin_card()? } else { engine.need_card()? }
         }
@@ -601,6 +617,7 @@ impl Engine {
         self.doc.commit();
         self.editor.studio.silence();
         self.need_person();
+        let loaded = state.is_some();
         let mut p = Play::after(before, &self.doc.scene, self.doc.library.clone(), &self.doc.scripts());
         match state {
             Some((s, way)) => p.restore(&s, &self.doc.scene, way.as_ref()),
@@ -614,7 +631,19 @@ impl Engine {
             input.end_step();
             input.take_jump();
         }
+        if loaded {
+            // A saved game goes on where it was, and not at the title screen.
+            p.game_mut().world.menus.close();
+        }
+        if let Some(f) = &self.face {
+            // Players know the game by its own name.
+            let menus = &mut p.game_mut().world.menus;
+            if menus.values.get("title") == Some(&json!(self.doc.scene.name)) {
+                menus.set("title", json!(f.game.project.name));
+            }
+        }
         self.play = Some(p);
+        self.know_settings();
         self.start_sound();
         if let Some(r) = self.renderer.as_mut().filter(|_| self.doc.plays_effects()) {
             r.warm_effects();
@@ -746,8 +775,7 @@ impl Engine {
     }
     fn tell(&self, name: String, down: bool) {
         let Some(p) = &self.play else { return };
-        let menu = self.face.as_ref().is_some_and(|f| f.menu);
-        p.game_mut().world.input.press(&name, down && !menu);
+        p.game_mut().world.input.press(&name, down);
     }
 
     fn mouse(&mut self, x: f32, y: f32) {
@@ -766,8 +794,8 @@ impl Engine {
 
     /// Whether the mouse is on the buttons that `bar` shows over a running game.
     fn over_bar(&self) -> bool {
-        if let Some(f) = &self.face {
-            return f.menu;
+        if self.face.is_some() {
+            return false;
         }
         let (size, scale) = (self.window.inner_size(), self.window.scale_factor() as f32);
         let (x, y) = ((self.pointer.x - 0.5) * size.width as f32 / scale, self.pointer.y * size.height as f32 / scale);
@@ -805,8 +833,8 @@ impl Engine {
                     self.editor.flying = false;
                     self.capture(false);
                     // Whoever goes to another window wants the game to wait.
-                    if self.face.is_some() && self.play.is_some() {
-                        self.player_menu(true);
+                    if self.face.is_some() && !self.has_menu() {
+                        self.navigate(crate::menu::Nav::Pause);
                     }
                 }
             }
@@ -823,8 +851,10 @@ impl Engine {
                     _ => 3,
                 };
                 let down = state == ElementState::Pressed;
-                if self.heard(&format!("mouse{number}"), down) || self.over_bar() {
-                    // Meant for the buttons over the game, not for the game.
+                if self.new_button(&format!("mouse{number}"), down) || self.heard(&format!("mouse{number}"), down) {
+                    // It is the new one for an action.
+                } else if self.over_bar() || down && self.has_menu() {
+                    // Meant for the buttons over the game or for its menu, not for the game.
                 } else if self.takes_mouse() && self.bench.is_none() && down && !self.captured {
                     self.capture(true); // This click only takes the mouse.
                 } else {
@@ -836,7 +866,7 @@ impl Engine {
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 let PhysicalKey::Code(key) = event.physical_key else { return };
-                if !event.repeat && self.heard(&key_name(key), event.state == ElementState::Pressed) {
+                if self.menu_key(key, &event) || !event.repeat && self.heard(&key_name(key), event.state == ElementState::Pressed) {
                     return;
                 }
                 if !event.repeat {
@@ -851,7 +881,6 @@ impl Engine {
                     return;
                 }
                 match key {
-                    KeyCode::Escape if self.face.is_some() && self.play.is_some() => self.player_menu(!self.face.as_ref().is_some_and(|f| f.menu)),
                     KeyCode::F1 | KeyCode::F2 if self.face.is_some() => {}
                     KeyCode::F1 | KeyCode::F5 if self.bench.is_none() => {
                         if self.play.is_some() {
@@ -875,20 +904,6 @@ impl Engine {
             }
             _ => {}
         }
-    }
-
-    /// Open or close the small menu that players have in an exported game.
-    fn player_menu(&mut self, open: bool) {
-        let Some(f) = &mut self.face else { return };
-        f.menu = open;
-        if open {
-            self.keys.clear();
-            if let Some(p) = &self.play {
-                p.game_mut().world.input.let_go();
-            }
-        }
-        self.capture(!open && self.takes_mouse());
-        self.last_hud = None;
     }
 
     /// A person closes the window. Changes that aren't saved are asked about first.
@@ -957,10 +972,10 @@ impl Engine {
         let Some(news) = self.pad.as_ref().and_then(Pad::take) else { return };
         // Another program may be in front, and it may be for that.
         self.held = if self.focused { news.held } else { Held { buttons: Default::default(), sticks: Default::default(), triggers: Default::default(), ..news.held } };
-        let menu = self.face.as_ref().is_some_and(|f| f.menu);
-        if let Some(p) = self.play.as_ref().filter(|_| self.focused && self.bench.is_none() && !menu) {
+        let presses = self.pad_in_menus(&news.presses);
+        if let Some(p) = self.play.as_ref().filter(|_| self.focused && self.bench.is_none()) {
             let input = &mut p.game_mut().world.input;
-            news.presses.iter().for_each(|(name, down)| input.press(name, *down));
+            presses.iter().for_each(|(name, down)| input.press(name, *down));
             hold(input, &self.held);
         } else if self.focused {
             for (name, down) in &news.presses {
@@ -1038,10 +1053,8 @@ impl Engine {
             w.input.jump = false;
             w.left -= dt;
         }
-        if self.face.as_ref().is_some_and(|f| f.menu) {
-            // The game waits for its player.
-        } else if self.play.is_some() {
-            self.advance(now, dt, if self.bench.is_some() { Input::default() } else { input })?;
+        if self.play.is_some() {
+            self.advance(now, dt, if self.bench.is_some() { Input::default() } else { input }, el)?;
         } else {
             self.capture(self.editor.flying);
             if self.editor.flying {
@@ -1137,7 +1150,7 @@ impl Engine {
     }
 
     /// One frame of the running game.
-    fn advance(&mut self, now: Instant, dt: f32, input: Input) -> Result<(), String> {
+    fn advance(&mut self, now: Instant, dt: f32, input: Input, el: &ActiveEventLoop) -> Result<(), String> {
         let Some(p) = &mut self.play else { return Ok(()) };
         if p.scripts().is_some() {
             let mut at = Vec2::new(self.pointer.x * 2.0 - 1.0, 1.0 - self.pointer.y * 2.0);
@@ -1153,6 +1166,8 @@ impl Engine {
             p.game_mut().world.input.pointer = (view.eye, dir);
         }
         p.update(dt, input);
+        self.mind_menus(el);
+        let Some(p) = &mut self.play else { return Ok(()) };
         let (sounds, next, words, wishes) = {
             let w = &mut p.game_mut().world;
             if let Some([strong, fine, seconds]) = w.rumble.take()
@@ -1191,6 +1206,7 @@ impl Engine {
             if let Err(e) = result {
                 self.complain(&e);
             }
+            self.know_saves();
         }
         if wishes {
             self.do_wishes();
@@ -1254,13 +1270,13 @@ impl Engine {
     fn log(&self, count: usize) -> Value {
         let Some(p) = &self.play else { return json!({}) };
         let g = p.game();
-        if g.log.lines.is_empty() && p.scripts().is_none() && g.world.heard.is_empty() {
+        if g.log.lines.is_empty() && p.scripts().is_none() && g.world.heard.is_empty() && g.world.menus.is_empty() {
             return json!({});
         }
         let skip = g.log.lines.len().saturating_sub(count);
         let lines: Vec<String> = g.log.lines.iter().skip(skip).map(|(t, l)| format!("{t:.2}s {l}")).collect();
         let texts: serde_json::Map<String, Value> = g.world.texts.iter().map(|(k, t)| (k.clone(), json!(t.text))).collect();
-        json!({ "log": lines, "script_errors": g.log.errors, "texts_on_screen": texts,
+        json!({ "log": lines, "script_errors": g.log.errors, "texts_on_screen": texts, "screens_open": g.world.menus.names(), "values_on_screens": g.world.menus.told(),
             "last_sounds": g.world.heard.iter().map(|(t, n)| format!("{t:.2}s {n}")).collect::<Vec<_>>() })
     }
 
@@ -1378,11 +1394,9 @@ impl Engine {
     fn interface(&mut self, now: Instant, el: &ActiveEventLoop) -> Result<(), String> {
         let playing = self.play.is_some() || self.bench.is_some();
         // While playing, the counter is redrawn a few times a second. The picture of it is kept in between.
-        // With the mouse free there are buttons at the top, which have to follow it.
-        let menu = self.face.as_ref().is_some_and(|f| f.menu);
-        let every = if menu || playing && self.face.is_none() && !self.captured && self.pointer.y < 0.12 { Duration::from_millis(16) } else { HUD_EVERY };
+        let every = self.rest_of_interface();
         let overlay = self.play.as_ref().filter(|_| self.bench.is_none()).map(Play::overlay).unwrap_or_default();
-        let every = if overlay == self.overlay { every } else { Duration::from_millis(16) };
+        let every = if overlay == self.overlay { every } else { every.min(Duration::from_millis(16)) };
         if playing && self.last_hud.is_some_and(|t| now - t < every) {
             return Ok(());
         }
@@ -1406,21 +1420,30 @@ impl Engine {
         let size = self.window.inner_size();
         let points = egui::vec2(size.width as f32, size.height as f32) / native;
         ctx.set_zoom_factor(if playing { 1.0 } else { railshot_front::home::zoom(points) });
-        let mut pressed = None;
         let out = if let Some(p) = &self.play {
             let game = p.game();
-            let hint = !self.captured || self.playing_since.elapsed() < Duration::from_secs(8);
+            let hint = !self.in_menu && (!self.captured || self.playing_since.elapsed() < Duration::from_secs(8));
+            let counter = self.face.as_ref().is_none_or(|f| f.game.project.show_fps);
+            let (hint, makers) = (hint && game.cutscene.is_none() && self.face.is_none(), self.face.is_none());
+            let filmed = game.cutscene.as_ref().is_some_and(|c| c.cut.films());
             let overlay = &self.overlay;
-            let mut face = self.face.as_mut();
-            let counter = face.as_ref().is_none_or(|f| f.game.project.show_fps);
             let (stats, bench, captured, near) = (self.stats, self.bench.is_some(), self.captured, self.pointer.y < 0.12);
+            drop(game);
+            let (elsewhere, mut first, time) = (captured || self.over_bar(), true, self.started.elapsed().as_secs_f64());
             ctx.run_ui(raw, |ui| {
                 asks = frame::Asks::default();
                 overlay.paint(&ui.ctx().layer_painter(egui::LayerId::background()), ui.ctx().content_rect(), 0);
-                hud(ui, counter.then_some(&stats), hint && !bench && game.cutscene.is_none() && face.is_none(), captured, &game);
-                if let Some(f) = &mut face {
-                    pressed = if f.menu { f.show(ui) } else { None };
-                } else if !captured && !bench && near {
+                hud(ui, counter.then_some(&stats), hint && !bench, captured, &p.game());
+                // The closure may run twice, and nobody presses twice.
+                let hand = if std::mem::take(&mut first) { menus::hand(ui.ctx(), elsewhere) } else { Default::default() };
+                let menus = &mut p.game_mut().world.menus;
+                if !menus.is_empty() {
+                    let layer = ui.ctx().layer_painter(egui::LayerId::background());
+                    menus.at_once = self.hidden;
+                    menus.filmed = filmed;
+                    menus.draw(&layer, ui.ctx().content_rect(), time, &hand);
+                }
+                if makers && !captured && !bench && near {
                     actions = bar(ui, &mut asks);
                 }
             })
@@ -1483,23 +1506,6 @@ impl Engine {
                 self.close(el);
             }
         }
-        match pressed {
-            Some(Press::Resume) => self.player_menu(false),
-            Some(Press::Restart) => {
-                // From the very beginning, whichever scene the player has reached.
-                if let Some(f) = &self.face {
-                    self.doc.load(&f.game.project.start.clone())?;
-                }
-                self.start_play();
-                self.player_menu(false);
-            }
-            Some(Press::Full) => {
-                let full = self.window.fullscreen().is_none().then_some(Fullscreen::Borderless(None));
-                self.window.set_fullscreen(full);
-            }
-            Some(Press::Quit) => el.exit(),
-            None => {}
-        }
         for a in actions {
             self.act(a, now, el)?;
         }
@@ -1520,7 +1526,7 @@ impl Engine {
                 None
             }
             Action::Again => {
-                self.start_play();
+                self.restart_game();
                 None
             }
             Action::Full => {
@@ -1708,7 +1714,7 @@ impl Engine {
         let mut note = None;
         match n {
             // The editor does this by itself.
-            Next::Sound(_) => {}
+            Next::Sound(_) | Next::Menu(_) => {}
             Next::Saved(slot) => match self.load_game(&slot) {
                 Ok(()) => self.capture(self.takes_mouse()),
                 Err(e) => note = Some(e),
@@ -1798,6 +1804,10 @@ impl Engine {
         }
         let was_playing = self.play.is_some();
         self.start_play();
+        if let Some(p) = &self.play {
+            // A title screen would keep the game still.
+            p.game_mut().world.menus.close();
+        }
         self.capture(false);
         self.bench = Some(Bench { seconds, age: 0.0, perf: Perf::new(1000.0), was_playing, reply, alone });
         self.set_pace();
@@ -1960,6 +1970,21 @@ impl Engine {
         if crate::studio::tools::knows(&r.command) {
             return crate::studio::tools::request(&mut self.doc, &mut self.editor.studio, r);
         }
+        if crate::menu::tools::knows(&r.command) {
+            let done = crate::menu::tools::answer(&mut self.doc, self.play.as_mut(), &r.command, &r.args);
+            (self.last_hud, self.paint_at) = (None, Instant::now());
+            let done = done.map(|(v, open)| {
+                self.editor.forget_menus();
+                if let Some(name) = open {
+                    if !name.is_empty() && self.doc.menu_desk.name != name {
+                        let _ = self.editor.open_menu(&mut self.doc, crate::editor::menus::Go::Open(name));
+                    }
+                    self.editor.go_to(Desk::Menus);
+                }
+                v
+            });
+            return drop(r.reply.send(done));
+        }
         if r.command == "export_game" {
             // Nobody has to wait for it but who asked.
             let begun = if self.doc.unsaved() {
@@ -1992,6 +2017,9 @@ impl Engine {
                 }
                 if self.play.is_none() {
                     self.start_play();
+                }
+                if self.play.as_ref().is_some_and(|p| p.game().world.menus.pauses()) {
+                    return drop(r.reply.send(Err("a menu is open, and the game stands still behind it. press_menu shows what can be pressed".into())));
                 }
                 let n = |k: &str| r.args[k].as_f64().map(|v| v as f32).filter(|v| v.is_finite());
                 if let Some(p) = &self.play {
@@ -2052,7 +2080,7 @@ impl Engine {
                 Ok(json!({
                     "name": s.name, "file": self.doc.file, "spawn": s.spawn, "spawn_yaw": s.spawn_yaw,
                     "room_inside": { "min": low.to_array(), "max": high.to_array() },
-                    "player": s.player, "sound": s.sound, "scripts": s.scripts, "environment": s.environment, "objects": objects, "feet": s.feet,
+                    "player": s.player, "sound": s.sound, "menus": s.menus, "scripts": s.scripts, "environment": s.environment, "objects": objects, "feet": s.feet,
                     "cutscenes": if args["details"] == true { json!(s.cutscenes) } else { json!(s.cutscenes.iter().map(|c| json!({ "name": c.name, "seconds": c.seconds, "start": c.start })).collect::<Vec<_>>()) },
                 }))
             }
@@ -2469,6 +2497,7 @@ fn interface_for(window: &Arc<Window>, proxy: &EventLoopProxy<Wake>) -> (egui::C
     let ctx = egui::Context::default();
     front::forget();
     front::dress(&ctx);
+    crate::menu::paint::dress(&ctx);
     let proxy = proxy.clone();
     ctx.set_request_repaint_callback(move |r| drop(proxy.send_event(Wake::Paint(r.delay))));
     let state = egui_winit::State::new(ctx.clone(), ctx.viewport_id(), window, None, None, Some(8192));
@@ -2501,6 +2530,8 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "write_effect" | "change_effect" => format!("Worked on the effect {}", of("name")),
         "delete_effect" => format!("Deleted the effect {}", of("name")),
         "preview_effect" => "Looked at an effect".into(),
+        "write_menu" | "change_menu" => format!("Worked on the menu {}", of("name")),
+        "press_menu" => "Pressed through a menu".into(),
         "make_character" => format!("Made the character {}", of("name")),
         "look_at_cutscene" => format!("Looked at the cutscene {}", of("name")),
         "camera" => "Moved the view".into(),
@@ -2604,10 +2635,15 @@ fn hud(ui: &mut egui::Ui, s: Option<&Stats>, hint: bool, captured: bool, game: &
         paint.text(at, align, text, font, color)
     };
     if let Some(s) = s {
-        let big = text(pos2(20.0, 14.0), Align2::LEFT_TOP, format!("{:.0}", s.fps_average), 30.0, front::DARK.ink);
-        text(big.right_bottom() + egui::vec2(6.0, -5.0), Align2::LEFT_BOTTOM, "FPS".into(), 13.0, front::DARK.muted);
         let low = format!("1% low {:.0}   ·   {:.2} ms", s.fps_1_percent_low, s.frame_ms_median);
-        text(pos2(20.0, big.max.y), Align2::LEFT_TOP, low, 13.0, front::DARK.muted);
+        if game.world.menus.is_empty() {
+            let big = text(pos2(20.0, 14.0), Align2::LEFT_TOP, format!("{:.0}", s.fps_average), 30.0, front::DARK.ink);
+            text(big.right_bottom() + egui::vec2(6.0, -5.0), Align2::LEFT_BOTTOM, "FPS".into(), 13.0, front::DARK.muted);
+            text(pos2(20.0, big.max.y), Align2::LEFT_TOP, low, 13.0, front::DARK.muted);
+        } else {
+            // Out of the way of the game's own displays.
+            text(pos2(10.0, 6.0), Align2::LEFT_TOP, format!("{:.0} FPS   ·   {low}", s.fps_average), 12.0, front::DARK.muted);
+        }
     }
     for t in game.world.texts.values() {
         let at = screen.min + screen.size() * egui::vec2(t.x, t.y);
@@ -2624,7 +2660,7 @@ fn hud(ui: &mut egui::Ui, s: Option<&Stats>, hint: bool, captured: bool, game: &
         let keys = if kind == PlayerKind::None {
             "F1 editor   ·   F11 full screen"
         } else if captured || !kind.mouse_look() {
-            "WASD walk   ·   Shift run   ·   Space jump   ·   F1 editor   ·   Esc free the mouse"
+            "WASD walk   ·   Shift run   ·   Space jump   ·   F1 editor   ·   Esc menu"
         } else {
             "Click to look around   ·   F1 editor   ·   F11 full screen"
         };
