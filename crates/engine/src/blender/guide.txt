@@ -21,7 +21,7 @@ Her body, half widths from the middle: neck 1.335 m high (0.05), shoulders 1.29 
 
 The limits, which are checked
 - 20,000 triangles for a piece, which is the most. Aim for 3,000 to 8,000, and 1,000 to 3,000 for small gear. A net has about 2 x rows x columns. Far away the engine uses lighter versions by itself.
-- It stays within 0.48 m to both sides, 0 to 1.90 m in height, 0.28 m in front and 0.46 m behind.
+- It stays within 0.53 m to both sides, 0 to 1.90 m in height, 0.28 m in front and 0.46 m behind.
 - Every net has its own region of the picture, and regions don't overlap. The picture is 1024 pixels to a side, or 512 for small things (size=512), at most 2048.
 - Eight pieces on one character, and only one for each of top, bottom, shoes and head.
 - Only numpy and Blender's own bpy are there. No downloads, no add-ons, no files of the person.

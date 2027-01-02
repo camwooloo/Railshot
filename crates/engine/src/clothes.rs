@@ -162,8 +162,8 @@ fn check(bodies: &[Body]) -> Result<(), String> {
             return Err("some of its corners have no place, direction or bone".into());
         }
         // The box that every character has to fit in, with room for broad bodies.
-        if let Some(p) = b.pos.iter().find(|p| p.x.abs() > 0.48 || !(-0.02..=1.90).contains(&p.y) || !(-0.46..=0.28).contains(&p.z)) {
-            return Err(format!("it reaches to {:.2} {:.2} {:.2}, but a character has to stay within 0.48 m to both sides, 0 to 1.90 m in height, 0.28 m in front and 0.46 m behind. Metres, Y up, looking towards +Z", p.x, p.y, p.z));
+        if let Some(p) = b.pos.iter().find(|p| p.x.abs() > 0.53 || !(-0.02..=1.90).contains(&p.y) || !(-0.46..=0.28).contains(&p.z)) {
+            return Err(format!("it reaches to {:.2} {:.2} {:.2}, but a character has to stay within 0.53 m to both sides, 0 to 1.90 m in height, 0.28 m in front and 0.46 m behind. Metres, Y up, looking towards +Z", p.x, p.y, p.z));
         }
         if !b.uv.iter().all(|p| p.cmpge(Vec2::ZERO).all() && p.cmple(Vec2::ONE).all()) {
             return Err("its places in the picture have to be from 0 to 1".into());
