@@ -1,4 +1,4 @@
-//! What AI tools and the page Roblox can do with games for Roblox.
+//! What AI tools and the program can do with games for Roblox.
 
 use super::publish::{Keys, Target};
 use super::write::{self, Report};
@@ -16,14 +16,15 @@ const NOT_YET: &str = "the open scene is not a game for Roblox. Begin one with s
 
 /// Write the place down as `exports/NAME.rbxl`, or as text with the ending `.rbxlx`.
 pub fn export(doc: &mut Doc, text: bool, name: Option<&str>) -> Result<(PathBuf, Report), String> {
-    if doc.scene.roblox.is_none() {
-        return Err(NOT_YET.into());
-    }
     let name = name.map_or(Ok(doc.file.as_str()), crate::assets::plain_name)?;
-    let (dom, report) = write::place(&doc.scene, &doc.library, &doc.root)?;
+    let (dom, mut report) = write::place(&doc.scene, &doc.library, &doc.root)?;
     if !report.mistakes.is_empty() {
         return Err(format!("these scripts have mistakes: {}", report.mistakes.join("; ")));
     }
+    if doc.scene.roblox.is_none() {
+        report.notes.insert(0, "This scene is a game of Railshot's own, so Play doesn't try it out as Roblox would. For Roblox's own scripts make it a Roblox game first".into());
+    }
+    report.check = super::studio::check(&dom);
     let bytes = write::bytes(&dom, text)?;
     let folder = doc.root.join(crate::ship::OUT);
     let path = folder.join(format!("{name}.{}", if text { "rbxlx" } else { "rbxl" }));
@@ -107,7 +108,12 @@ pub fn state(doc: &Doc) -> Value {
 }
 
 pub fn told(path: &Path, r: &Report) -> Value {
-    json!({ "file": path, "parts": r.parts, "scripts": r.scripts, "notes": r.notes, "next": "The person opens it in Roblox Studio with a double click, or sends it from the page Roblox" })
+    // Roblox Studio wants to hear the whole way.
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.into());
+    json!({
+        "file": path, "parts": r.parts, "scripts": r.scripts, "notes": r.notes, "check_in_studio": r.check,
+        "next": "With the tools of Roblox Studio's own server, check it there: open_place with this file, then execute_luau with check_in_studio, as in CHECK IT IN ROBLOX STUDIO of roblox_guide. Otherwise the person opens it in Roblox Studio with a double click. They send it to Roblox under Export, Roblox",
+    })
 }
 
 pub fn answer(doc: &mut Doc, play: Option<&mut Play>, command: &str, args: &Value) -> Result<Value, String> {

@@ -34,6 +34,38 @@ pub struct Info {
     /// Drawn as in an anime, in every graphics style.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub toon: Option<Toon>,
+    /// Silk, brocade, velvet or sheer cloth, with light that real threads give back. Seen from both sides.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fabric: Option<Fabric>,
+}
+
+/// How threads give back light. In the picture `fine` the roughness says instead where a pattern is woven in: 0 ground, 1 pattern.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Fabric {
+    /// How strongly it shines: 0 cotton, 1 satin.
+    pub shine: f32,
+    /// How wide the light is spread across the long threads, and along them.
+    pub across: f32,
+    pub along: f32,
+    /// Soft light where it turns away, as on velvet.
+    pub sheen: f32,
+    /// How much of what is behind it can be seen: 0 nothing, 0.7 thin silk.
+    pub sheer: f32,
+    /// How much light comes through from the other side.
+    pub through: f32,
+    /// Threads across the width of the picture. They show from nearby.
+    pub threads: f32,
+    /// Tiny glittering flecks.
+    pub sparkle: f32,
+    /// A second colour that shows where it turns away, and how much of it.
+    pub second: [f32; 3],
+    pub two: f32,
+}
+impl Default for Fabric {
+    fn default() -> Self {
+        Self { shine: 1.0, across: 0.56, along: 0.30, sheen: 0.15, sheer: 0.0, through: 0.05, threads: 900.0, sparkle: 0.0, second: [1.0; 3], two: 0.0 }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,6 +136,7 @@ impl Default for Info {
             glow: 0.0,
             cutout: false,
             toon: None,
+            fabric: None,
         }
     }
 }
@@ -131,6 +164,12 @@ impl Surface {
             let numbers = [t.edge, t.soft, t.line_width, t.shine, t.shine_place, t.rim, t.real, t.threads, t.folds];
             if numbers.iter().chain(&t.shade).chain(&t.line).any(|v| !v.is_finite() || v.abs() > 100.0) {
                 return Err(show("a number for toon is out of range".into()));
+            }
+        }
+        if let Some(f) = &info.fabric {
+            let numbers = [f.shine, f.across, f.along, f.sheen, f.sheer, f.through, f.sparkle, f.two];
+            if numbers.iter().chain(&f.second).any(|v| !(0.0..=4.0).contains(v)) || !(0.0..=100_000.0).contains(&f.threads) {
+                return Err(show("a number for fabric is out of range".into()));
             }
         }
         let picture = |name: &str| -> Result<Option<Arc<RgbaImage>>, String> {

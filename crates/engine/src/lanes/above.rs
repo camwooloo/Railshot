@@ -375,7 +375,7 @@ fn uphill(g: &Ground, q: Vec2) -> Vec2 {
 fn dress(p: &Plan, m: &mut Map2, g: &Ground) {
     let at = |p: Vec2| [p.x, p.y];
     // Flat things leave no shadow that anybody could see.
-    let mut put = |m: &mut Map2, piece: &str, v: u32, q: [f32; 3], yaw: f32, size: f32, shadow: bool| {
+    let put = |m: &mut Map2, piece: &str, v: u32, q: [f32; 3], yaw: f32, size: f32, shadow: bool| {
         let own = m.blocks.contains_key(piece);
         if let Some((block, v, scale)) = if own { m.stands_in(piece, v) } else { Some((format!("vale-{piece}"), v, 1.0)) } {
             m.ops.push(json!({ "op": "place", "block": block, "variant": v, "scale": scale * size, "at": q, "yaw": yaw, "object": { "solid": false, "locked": true, "shadow": shadow } }));

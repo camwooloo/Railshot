@@ -67,6 +67,15 @@ fn own(root: &Path, name: &str) -> Result<Clip, String> {
     library::find(name).map(library::clip).ok_or_else(|| format!("there is no motion called '{name}'"))
 }
 
+/// The motions of the project by their names.
+pub fn own_names(root: &Path) -> Vec<String> {
+    let files = std::fs::read_dir(root.join(FOLDER)).into_iter().flatten().flatten();
+    let mut all: Vec<String> = files.filter_map(|f| f.file_name().into_string().ok()).filter_map(|n| n.strip_suffix(".json").or(n.strip_suffix(".motion")).map(String::from)).collect();
+    all.sort();
+    all.dedup();
+    all
+}
+
 /// How long a motion is for one that is made of it.
 pub fn seconds(root: &Path, name: &str) -> Result<f32, String> {
     raw(root, name, 0).map(|c| c.seconds)

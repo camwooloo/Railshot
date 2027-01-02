@@ -29,6 +29,8 @@ pub struct Report {
     pub notes: Vec<String>,
     /// Scripts that can't be read, with the line.
     pub mistakes: Vec<String>,
+    /// A piece of Luau with which Roblox Studio can tell whether everything has arrived.
+    pub check: String,
 }
 
 impl Report {
@@ -571,7 +573,7 @@ fn terrain(s: &Scene, report: &mut Report) -> Result<Option<(InstanceBuilder, Ma
 
 /// The whole place. Its scripts come from the folder of the project.
 pub fn place(scene: &Scene, library: &Library, root: &Path) -> Result<(WeakDom, Report), String> {
-    let settings = scene.roblox.as_deref().cloned().unwrap_or_default();
+    let settings = scene.roblox.as_deref().cloned().unwrap_or_else(|| super::Place::like(&scene.player));
     settings.check()?;
     let mut report = Report { scripts: settings.scripts.clone(), ..Default::default() };
     let mut things = vec![];
@@ -607,13 +609,28 @@ pub fn place(scene: &Scene, library: &Library, root: &Path) -> Result<(WeakDom, 
     if report.scripts.iter().any(|s| s == "goal.server" || s == "checkpoints.server" || s == "rounds.server" || s == "saving.server" || s == "doors.server") && !report.scripts.iter().any(|s| s == "messages.client") {
         report.scripts.push("messages.client".into());
     }
+    if !settings.motions.is_empty() {
+        for s in super::moves::SCRIPTS.iter().filter(|s| !settings.scripts.iter().any(|o| o == *s)) {
+            report.scripts.push(s.to_string());
+        }
+    }
     let mut sides: [Vec<InstanceBuilder>; 3] = Default::default();
     for name in &report.scripts {
         let text = source(root, name)?;
         if let Err(e) = super::check(name, &text) {
             report.mistakes.push(e);
         }
-        let (side, b) = script(name, text)?;
+        let (side, mut b) = script(name, text)?;
+        if name == super::moves::SCRIPTS[0] && !settings.motions.is_empty() {
+            // Those of the library are under the MIT licence, which has to go along.
+            b.add_child(InstanceBuilder::new("StringValue").with_name("LICENSE").with_property("Value", crate::motion::library::LICENSE));
+            for (call, motion) in &settings.motions {
+                match super::moves::module(root, motion) {
+                    Ok(text) => b.add_child(InstanceBuilder::new("ModuleScript").with_name(call.as_str()).with_property("Source", text)),
+                    Err(e) => report.mistakes.push(e),
+                }
+            }
+        }
         sides[side as usize].push(b);
     }
     let [mut server, client, shared] = sides;

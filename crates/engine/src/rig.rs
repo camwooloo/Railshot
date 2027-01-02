@@ -194,6 +194,8 @@ pub struct Raw {
     pub springs: Vec<Spring>,
     pub balls: Vec<Ball>,
     pub hinges: Vec<Hinge>,
+    /// Its points are joints behind those above.
+    pub cloth: Option<crate::cloth::Cloth>,
 }
 
 impl Raw {
@@ -248,6 +250,8 @@ pub struct Rig {
     pub bare: Option<std::sync::Arc<Rig>>,
     springs: Vec<Spring>,
     balls: Vec<Ball>,
+    /// What hangs and moves by itself, see `cloth.rs`.
+    pub cloth: Option<std::sync::Arc<crate::cloth::Cloth>>,
     /// Joints that can be moved one by one.
     pub hinges: Vec<Hinge>,
     /// Its arms and legs, when it has them.
@@ -299,7 +303,7 @@ impl Rig {
     pub fn new(raw: Raw, base: Mat4, shares: Vec<Share>) -> Self {
         let back = base.inverse();
         let joints = raw.joints.iter().map(|(b, m)| (*b, *m * back)).collect();
-        let mut rig = Self { moods: vec![], heft: 0.0, crowd: false, bare: None, paths: HashMap::new(), known: Default::default(), limbs: Limbs::find(&raw.bones).filter(|_| raw.skin), bones: raw.bones, rest: raw.rest, joints, base, shares, clips: vec![], reach: Vec3::splat(0.5), height: 1.0, springs: raw.springs, balls: raw.balls, hinges: raw.hinges };
+        let mut rig = Self { moods: vec![], heft: 0.0, crowd: false, bare: None, paths: HashMap::new(), known: Default::default(), limbs: Limbs::find(&raw.bones).filter(|_| raw.skin), bones: raw.bones, rest: raw.rest, joints, base, shares, clips: vec![], reach: Vec3::splat(0.5), height: 1.0, springs: raw.springs, balls: raw.balls, hinges: raw.hinges, cloth: raw.cloth.map(|c| std::sync::Arc::new(c.moved(base))) };
         for c in raw.clips {
             rig.add(c);
         }
@@ -362,14 +366,16 @@ impl Rig {
     }
     /// The bone that a corner follows most.
     pub fn bone_of(&self, corner: usize) -> usize {
-        self.joints[self.shares[corner].joints[0] as usize].0 as usize
+        let joint = self.shares[corner].joints[0] as usize;
+        let joint = self.cloth.as_ref().and_then(|c| c.dots.get(joint.checked_sub(self.joints.len())?)).map_or(joint, |d| d.share.joints[0] as usize);
+        self.joints[joint].0 as usize
     }
     /// Whether its bones have to be worked out at all.
     pub fn moves(&self) -> bool {
         !self.clips.is_empty() || !self.hinges.is_empty()
     }
     pub fn joint_count(&self) -> usize {
-        self.joints.len()
+        self.joints.len() + self.cloth.as_ref().map_or(0, |c| c.dots.len())
     }
     fn frames(&self, c: &Clip) -> usize {
         c.places.len() / self.bones.len().max(1)
@@ -493,6 +499,8 @@ impl Rig {
         let k = self.base.to_scale_rotation_translation().0.x.abs();
         let long = |s: &Spring| (Vec3::from(s.tip).length() + s.bones[1..].iter().map(|b| self.rest[*b as usize].at.length()).sum::<f32>()) * k;
         reach += Vec3::splat(self.springs.iter().map(long).fold(0.0, f32::max) * 0.7) / size;
+        // Cloth flies up in a spin.
+        reach += Vec3::splat(self.cloth.iter().flat_map(|c| &c.dots).map(|d| d.root.1).fold(0.0, f32::max) * 0.5) / size;
         // A little more, for what lies between the corners and the moments that were looked at.
         self.reach = if reach.is_finite() { reach * 1.05 } else { Vec3::ONE };
     }
@@ -507,6 +515,14 @@ impl Rig {
     }
 
     pub fn figure(&self, pose: &[Place]) -> Figure {
+        let mut f = self.bent(pose);
+        if let Some(c) = &self.cloth {
+            c.carried(&mut f);
+        }
+        f
+    }
+    /// The same without the cloth that hangs on it.
+    fn bent(&self, pose: &[Place]) -> Figure {
         let g = self.globals(pose);
         self.joints.iter().map(|(b, from)| {
             let m = (g[*b as usize] * *from).transpose();
@@ -680,7 +696,7 @@ impl Rig {
         let joints: Vec<_> = h.joints.iter().map(|(b, m)| (*b, Mat4::from_cols_array(m))).collect();
         let fits = rest.is_empty() && shares.iter().all(|s| s.joints.iter().all(|j| (*j as usize) < joints.len()));
         let skin = shares.iter().any(|s| s.parts[1] > 0);
-        fits.then_some(Self { moods: vec![], heft: 0.0, crowd: false, bare: None, paths: HashMap::new(), known: Default::default(), limbs: Limbs::find(&h.bones).filter(|_| skin), bones: h.bones, rest: places, joints, base: Mat4::from_cols_array(&h.base), shares, clips, reach: h.reach.into(), height: h.height, springs: h.springs, balls: h.balls, hinges: h.hinges })
+        fits.then_some(Self { moods: vec![], heft: 0.0, crowd: false, bare: None, paths: HashMap::new(), known: Default::default(), limbs: Limbs::find(&h.bones).filter(|_| skin), bones: h.bones, rest: places, joints, base: Mat4::from_cols_array(&h.base), shares, clips, reach: h.reach.into(), height: h.height, springs: h.springs, balls: h.balls, hinges: h.hinges, cloth: None })
     }
 }
 
@@ -740,6 +756,8 @@ pub struct Going {
     /// Where its middle is and how it is turned.
     pub at: Vec3,
     pub turn: Quat,
+    /// Too far away for anybody to see its clothes move.
+    pub distant: bool,
     /// Tells figures apart, so that they don't all blink at once.
     pub seed: u32,
     /// What an agile player does, and how many seconds that takes. 0 for as long as the animation is.
@@ -899,6 +917,7 @@ pub struct Motion {
     /// Only while one movement goes over into another.
     hold: Option<Box<hold::Hold>>,
     swing: Swing,
+    worn: Option<Box<crate::cloth::Worn>>,
     /// What the arms and the chest do while the legs go on by themselves.
     upper: Option<Box<Upper>>,
     /// Where the chest is turned for that: to the left and up, in radians, a step ago and now.
@@ -1195,12 +1214,29 @@ impl Motion {
         } else {
             self.feet = None;
         }
-        if rig.springs.is_empty() {
-            return moves;
+        if !rig.springs.is_empty() {
+            let pose = self.standing(rig, 1.0);
+            self.swing.step(rig, &pose, &going);
+            moves = true;
         }
-        let pose = self.standing(rig, 1.0);
-        self.swing.step(rig, &pose, &going);
-        true
+        if going.distant {
+            self.worn = None;
+        } else if let Some(c) = &rig.cloth {
+            let bones = rig.bent(&self.pose(rig, 1.0));
+            self.worn.get_or_insert_default().step(c, bones, &going);
+            moves = true;
+        }
+        moves
+    }
+    /// Where its bones and its cloth are. `t` goes from the last step (0) to this one (1).
+    pub fn figure(&self, rig: &Rig, t: f32) -> Figure {
+        let mut f = rig.bent(&self.pose(rig, t));
+        match (&rig.cloth, &self.worn) {
+            (Some(c), Some(w)) => w.show(c, &mut f, t),
+            (Some(c), None) => c.carried(&mut f),
+            _ => {}
+        }
+        f
     }
     fn over(&self) -> f32 {
         if self.slow > 0.0 { self.slow } else { FADE }

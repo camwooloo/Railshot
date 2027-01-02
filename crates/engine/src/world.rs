@@ -992,7 +992,8 @@ impl World {
             let far = o.scale().y * if m.far { 24.0 } else { 26.0 };
             m.far = m.rig.crowd && t.new.0.distance_squared(eye) > far * far;
             let air = (body == Some(o.id) && !player.1).then_some(by.y);
-            let going = Going { speed: m.pace, way: by, air, scale: o.scale().y / m.rig.height.max(0.01), at: t.new.0, turn: t.new.1, seed: o.id, ..Default::default() };
+            let distant = m.rig.cloth.is_some() && t.new.0.distance_squared(eye) > (16.0 * o.scale().y).powi(2);
+            let going = Going { distant, speed: m.pace, way: by, air, scale: o.scale().y / m.rig.height.max(0.01), at: t.new.0, turn: t.new.1, seed: o.id, ..Default::default() };
             let going = if body == Some(o.id) { Going { act: player.2, seconds: player.3, leapt: Some(player.4), ..going } } else { going };
             let going = if Some(o.id) == body && t.limp.is_none() { Going { at: stand.0, turn: stand.1, ..going } } else { going };
             let id = o.id as u128;
@@ -1025,7 +1026,7 @@ impl World {
     /// Where the bones of everything visible are. `t` goes from the last step (0) to this one (1).
     pub fn figures(&self, t: f32) -> HashMap<u32, (Figure, Face)> {
         let all = self.things.iter().zip(&self.scene.objects).filter(|(_, o)| o.visible && !o.asleep);
-        all.filter_map(|(a, o)| Some((o.id, a.mover.as_ref()?))).filter(|(_, m)| !m.far).map(|(id, m)| (id, (m.rig.figure(&m.motion.pose(&m.rig, t)), Face { shown: m.motion.shown_face(&m.rig.moods), wanted: m.motion.face }))).collect()
+        all.filter_map(|(a, o)| Some((o.id, a.mover.as_ref()?))).filter(|(_, m)| !m.far).map(|(id, m)| (id, (m.motion.figure(&m.rig, t), Face { shown: m.motion.shown_face(&m.rig.moods), wanted: m.motion.face }))).collect()
     }
 
     pub fn play(&mut self, sound: Sound) {

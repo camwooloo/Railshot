@@ -2,6 +2,7 @@
 
 mod assets;
 mod blocks;
+pub mod builder;
 mod characters;
 mod controls;
 mod curves;
@@ -14,11 +15,13 @@ mod graphics;
 pub mod inside;
 mod land;
 mod looks;
+mod map;
 mod matches;
 pub mod menus;
 mod pictures;
 mod pull;
 pub mod roblox;
+pub mod scripts;
 pub mod unreal;
 mod scene;
 mod shelf;
@@ -38,6 +41,7 @@ use glam::{Quat, Vec3};
 use railshot_front::home::{Desk, Home, Want};
 use railshot_front::window::Asks;
 use std::path::{Path, PathBuf};
+pub use map::even_light;
 use widgets::{Kind, Palette, Texture, icon, look};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -68,7 +72,7 @@ pub enum Action {
     Portrait(String),
     /// Something for the window that exports a game.
     Ship(export::Ship),
-    /// Something for the page Roblox.
+    /// Something for games on Roblox.
     Roblox(roblox::Ask),
     Unreal(unreal::Ask),
     Do(Next),
@@ -87,6 +91,8 @@ pub enum Next {
     Menu(menus::Go),
     /// Go on with this saved game.
     Saved(String),
+    /// A scene of its own for a new map, made with this change.
+    Map(serde_json::Value),
 }
 
 pub struct Facts<'a> {
@@ -123,6 +129,8 @@ pub struct Editor {
     /// Where music and sound effects are made.
     pub studio: crate::studio::panel::Studio,
     home: Option<Home>,
+    /// The person goes away from this scene, so its picture is kept for the homepage.
+    pub left_scene: Option<String>,
     colours: Palette,
     /// Where the scene shows in the window, in points. Empty while a page without one is open.
     view: Rect,
@@ -136,6 +144,7 @@ pub struct Editor {
     characters: characters::Page,
     land: land::Page,
     looks: looks::Page,
+    map: map::Page,
     graphics: graphics::Page,
     blocks: blocks::Page,
     pub assets: assets::Page,
@@ -145,10 +154,14 @@ pub struct Editor {
     cutscenes: cutscenes::Page,
     pub controls: controls::Page,
     pub roblox: roblox::Page,
+    pub scripts: scripts::Page,
     pub unreal: unreal::Page,
     stage: stage::Stage,
     pictures: pictures::Pictures,
     export: Option<export::Card>,
+    /// Somebody builds from inside the map.
+    builder: Option<builder::Builder>,
+    wants_in: bool,
 }
 
 struct Glide {
@@ -169,6 +182,7 @@ impl Editor {
             flying: false,
             studio: crate::studio::panel::Studio::new(),
             home: None,
+            left_scene: None,
             colours: look::LIGHT,
             view: Rect::NOTHING,
             picture: None,
@@ -179,6 +193,7 @@ impl Editor {
             characters: Default::default(),
             land: Default::default(),
             looks: Default::default(),
+            map: Default::default(),
             graphics: Default::default(),
             blocks: Default::default(),
             assets: Default::default(),
@@ -188,10 +203,20 @@ impl Editor {
             cutscenes: Default::default(),
             controls: Default::default(),
             roblox: Default::default(),
+            scripts: Default::default(),
             unreal: Default::default(),
             stage: Default::default(),
             pictures: Default::default(),
             export: None,
+            builder: None,
+            wants_in: false,
+        }
+    }
+
+    /// The window goes over to another project.
+    pub fn gone_to(&mut self, folder: &std::path::Path) {
+        if let Some(h) = &mut self.home {
+            h.gone_to(folder);
         }
     }
 
@@ -199,6 +224,15 @@ impl Editor {
     pub fn move_in(&mut self, mut home: Home, desk: Option<Desk>) {
         home.open(desk);
         self.home = Some(home);
+    }
+    /// One of the pages for the world is open.
+    pub fn in_world(&self) -> bool {
+        in_world(self.desk())
+    }
+    pub fn keep_scene(&mut self, ctx: &egui::Context, scene: &str, i: crate::render::Image) {
+        if let Some(h) = &mut self.home {
+            h.keep_picture(ctx, scene, i.width, i.height, i.rgba);
+        }
     }
     pub fn go_to(&mut self, desk: Desk) {
         if let Some(h) = &mut self.home {
@@ -281,6 +315,9 @@ impl Editor {
         View { eye: self.eye, rot: Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch), fov: self.fov }
     }
     pub fn look(&mut self, right: f32, down: f32) {
+        if self.turn_held(right, down) {
+            return;
+        }
         self.yaw = (self.yaw - right).rem_euclid(std::f32::consts::TAU);
         self.pitch = (self.pitch - down).clamp(-1.55, 1.55);
     }
@@ -348,6 +385,14 @@ impl Editor {
         }
         (self.colours, self.view) = (home.colours(), Rect::NOTHING);
         let mut actions = vec![];
+        if self.builder.is_some() {
+            self.home = Some(home);
+            self.builder_view(ui, doc, facts.ready, &mut actions);
+            if !self.carrying() {
+                doc.commit();
+            }
+            return actions;
+        }
         if self.waiting.is_none() && self.export.is_none() {
             self.keys(ui, doc, home.desk, &mut actions);
         }
@@ -357,13 +402,18 @@ impl Editor {
             actions.push(Action::BringIn(dropped));
         }
         let before = home.desk;
-        home.game = Some(widgets::spoken(&doc.file));
+        (home.scene, home.roblox) = (Some(doc.file.clone()), doc.scene.roblox.is_some());
         home.show(ui, asks, &mut |ui, desk, body, head| {
             self.colours = self.home_colours(ui);
             self.page(ui, desk, body, head, doc, facts, &mut actions);
         });
         if let Some(d) = self.next_desk.take() {
             home.open(Some(d));
+        }
+        let in_world = in_world(before);
+        let leaves = before != home.desk || home.wants.iter().any(|w| matches!(w, Want::Scene { .. } | Want::Game { .. } | Want::Project(_)));
+        if in_world && leaves {
+            self.left_scene = Some(doc.file.clone());
         }
         if before != home.desk {
             self.left(before, doc, facts);
@@ -374,16 +424,20 @@ impl Editor {
                     actions.push(Action::Play);
                     continue;
                 }
-                // A game for Roblox runs there, so it becomes a place and not a program.
-                Want::Export if doc.scene.roblox.is_some() => {
-                    self.roblox.show_sending();
-                    self.next_desk = Some(Desk::Roblox);
-                    continue;
-                }
-                Want::Export => {
-                    if let Err(e) = self.open_export(doc) {
+                // A game with Roblox's own scripts runs there, so it becomes a place and not a program.
+                Want::Export { roblox } => {
+                    if let Err(e) = self.open_export(doc, roblox || doc.scene.roblox.is_some()) {
                         actions.push(Action::Note(format!("The game can't be exported: {e}")));
                     }
+                    continue;
+                }
+                Want::BringMotion => {
+                    self.next_desk = Some(Desk::Motions);
+                    actions.push(Action::ChooseMotion);
+                    continue;
+                }
+                Want::BringRoblox => {
+                    actions.push(Action::Roblox(roblox::Ask::Choose));
                     continue;
                 }
                 _ => {}
@@ -395,6 +449,9 @@ impl Editor {
             }
         }
         self.home = Some(home);
+        if std::mem::take(&mut self.wants_in) && self.waiting.is_none() {
+            self.build(doc);
+        }
         self.export_card(ui, doc, &mut actions);
         self.question(ui, doc, &mut actions);
         // Letting go of the mouse or a text field ends one undo step.
@@ -413,6 +470,9 @@ impl Editor {
         self.flying = false;
         if page == Some(Desk::Land) {
             self.lift_brush(doc);
+        }
+        if page == Some(Desk::Map) {
+            self.lift_pen(doc);
         }
         if page == Some(Desk::Music) {
             self.studio.silence();
@@ -458,13 +518,18 @@ impl Editor {
         if desk == Desk::Controls {
             return self.controls_page(ui, body, head, doc, facts, actions);
         }
-        if desk == Desk::Roblox {
-            return self.roblox_page(ui, body, head, doc, facts, actions);
+        if desk == Desk::Scripts {
+            return self.scripts_page(ui, body, head, doc, actions);
         }
         if desk == Desk::Unreal {
             return self.unreal_page(ui, body, head, doc, facts, actions);
         }
-        let (whole, body) = (body, if desk == Desk::Cutscenes { cutscenes::screen(body, self.no_cutscenes(doc)) } else { body });
+        let whole = body;
+        let body = match desk {
+            Desk::Cutscenes => cutscenes::screen(body, self.no_cutscenes(doc)),
+            Desk::Map => map::screen(body, self.no_map(doc)),
+            _ => body,
+        };
         self.view = body;
         let p = ui.painter().clone();
         let c = self.colours;
@@ -481,6 +546,15 @@ impl Editor {
         }
         match desk {
             Desk::Scene => self.scene_page(ui, body, head, doc, facts, actions),
+            Desk::Map => {
+                self.map_page(ui, whole, head, doc, facts, actions);
+                if let Some(next) = self.map_wish()
+                    && !self.ask_first(doc, next.clone())
+                    && let Next::Map(op) = next
+                {
+                    self.new_map(doc, &op, actions);
+                }
+            }
             Desk::Land => self.land_page(ui, body, head, doc, facts, actions),
             Desk::Characters => self.characters_page(ui, body, head, doc, facts, actions),
             Desk::Motions => self.motions_page(ui, body, head, doc, facts, actions),
@@ -490,7 +564,7 @@ impl Editor {
             Desk::Assets => self.assets_page(ui, body, head, doc, facts, actions),
             Desk::Effects => self.effects_page(ui, body, head, doc, facts, actions),
             Desk::Cutscenes => self.cutscenes_page(ui, whole, head, doc, facts, actions),
-            Desk::Music | Desk::Menus | Desk::Controls | Desk::Roblox | Desk::Unreal => {}
+            Desk::Music | Desk::Menus | Desk::Controls | Desk::Scripts | Desk::Unreal => {}
         }
     }
 
@@ -511,7 +585,7 @@ impl Editor {
             return;
         }
         let hit = |m: Modifiers, k: Key| ui.ctx().input_mut(|i| i.consume_key(m, k));
-        if desk.is_some_and(Desk::flat) && !matches!(desk, Some(Desk::Roblox | Desk::Unreal)) {
+        if desk.is_some_and(Desk::flat) && !matches!(desk, Some(Desk::Scripts | Desk::Unreal)) {
             return;
         }
         if desk == Some(Desk::Effects) {
@@ -532,8 +606,14 @@ impl Editor {
         if hit(Modifiers::COMMAND, Key::S) {
             actions.push(save(doc));
         }
+        if matches!(desk, Some(Desk::Scene | Desk::Map)) && hit(Modifiers::NONE, Key::B) {
+            self.wants_in = true;
+        }
         if desk == Some(Desk::Scene) {
             self.scene_keys(ui, doc);
+        }
+        if desk == Some(Desk::Map) {
+            self.map_keys(ui);
         }
         if desk == Some(Desk::Land) {
             self.land_keys(ui);
@@ -572,7 +652,7 @@ impl Editor {
             look::text(&p, r.min + vec2(28.0, 82.0), Align2::LEFT_TOP, &what, 21.0, 600.0, c.ink);
             let about = match next {
                 Next::Close => "Keep them before Railshot closes?",
-                Next::Want(_) | Next::Saved(_) => "Keep them before another scene opens?",
+                Next::Want(_) | Next::Saved(_) | Next::Map(_) => "Keep them before another scene opens?",
                 Next::Sound(_) | Next::Menu(_) => "Keep them before something else opens?",
             };
             look::text(&p, r.min + vec2(28.0, 114.0), Align2::LEFT_TOP, about, 15.0, 400.0, c.muted);
@@ -616,6 +696,7 @@ impl Editor {
         match next {
             Next::Sound(go) => self.hear(doc, go, actions),
             Next::Menu(go) => self.design(doc, go, actions),
+            Next::Map(op) => self.new_map(doc, &op, actions),
             next => actions.push(Action::Do(next)),
         }
     }
@@ -712,6 +793,10 @@ impl Editor {
     fn picture_of(&mut self, ui: &Ui, doc: &Doc, name: &str) -> Option<Texture> {
         self.pictures.get(ui.ctx(), doc, name)
     }
+}
+
+fn in_world(desk: Option<Desk>) -> bool {
+    matches!(desk, Some(Desk::Scene | Desk::Map | Desk::Land | Desk::Looks | Desk::Graphics))
 }
 
 /// Save the open scene under its own name.
@@ -853,6 +938,133 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.doc.root);
         }
+    }
+
+    /// Flies through a small place and builds there with keys, mouse and gamepad.
+    #[test]
+    fn somebody_builds_from_inside() {
+        use super::builder::Mods;
+        let mut d = Bench::new("inside");
+        d.doc.edit(|s, _| {
+            s.objects.clear();
+            s.scripts.clear();
+            s.add(Object { name: "Ground".into(), position: [0.0, -0.5, 0.0], size: [40.0, 1.0, 40.0], locked: true, ..Default::default() });
+            s.add(Object { name: "Wall".into(), position: [0.0, 1.5, -4.0], size: [12.0, 3.0, 0.5], ..Default::default() });
+            s.add(Object { name: "Crate".into(), position: [2.0, 0.5, 0.0], size: [1.0; 3], ..Default::default() });
+            Ok(())
+        }).unwrap();
+        let [wall, one] = ["Wall", "Crate"].map(|n| d.doc.scene.objects.iter().find(|o| o.name == n).unwrap().id);
+        d.key(egui::Key::B, Modifiers::NONE);
+        d.frame(vec![]);
+        assert!(d.editor.building() && d.editor.takes_mouse());
+        assert_eq!(d.editor.view.size(), d.size, "the whole window");
+        let none = Mods::default();
+        let tap = |d: &mut Bench, k: &str| [true, false].into_iter().for_each(|on| d.editor.press(k, on, none, &mut d.doc));
+        let wait = |d: &mut Bench| (0..30).for_each(|_| {
+            d.editor.step_building(1.0 / 30.0, Vec3::ZERO, false, [0.0; 2], &mut d.doc);
+            d.frame(vec![]);
+        });
+        let aim = |d: &mut Bench, eye: [f32; 3], at: [f32; 3]| {
+            d.editor.glide = None;
+            d.editor.eye = eye.into();
+            d.editor.look_at(at.into());
+            d.editor.step_building(0.001, Vec3::ZERO, false, [0.0; 2], &mut d.doc);
+        };
+        let at = |d: &Bench, id: u32| d.doc.scene.get(id).unwrap().pos();
+
+        // Nothing happens to the ground.
+        aim(&mut d, [2.0, 2.0, 6.0], [2.0, 0.0, 4.0]);
+        tap(&mut d, "mouse1");
+        assert_eq!(d.editor.in_hand(), None);
+        // Taken and set down at once, it is where it was.
+        aim(&mut d, [2.0, 2.0, 6.0], [2.0, 0.6, 0.5]);
+        tap(&mut d, "mouse1");
+        assert_eq!(d.editor.in_hand(), Some(one));
+        wait(&mut d);
+        tap(&mut d, "mouse1");
+        assert_eq!((d.editor.in_hand(), at(&d, one)), (None, Vec3::new(2.0, 0.5, 0.0)));
+        assert!(!d.doc.scene.get(one).unwrap().locked);
+        // Carried to the wall, it stands on the ground against it.
+        tap(&mut d, "mouse1");
+        d.editor.wheel(6.0, none, &mut d.doc);
+        d.editor.look_at(Vec3::new(-1.0, 0.1, -3.4));
+        wait(&mut d);
+        assert!((at(&d, one).z + 3.25).abs() < 0.01 && (at(&d, one).y - 0.5).abs() < 0.01, "{:?}", at(&d, one));
+        tap(&mut d, "e");
+        wait(&mut d);
+        assert!((d.doc.scene.get(one).unwrap().rotation[1].abs() - 45.0).abs() < 0.1);
+        tap(&mut d, "mouse1");
+        let set = at(&d, one);
+        let ctrl = Mods { ctrl: true, ..none };
+        d.editor.press("z", true, ctrl, &mut d.doc);
+        assert_eq!(at(&d, one), Vec3::new(2.0, 0.5, 0.0), "all of it is one undo step");
+        d.editor.press("y", true, ctrl, &mut d.doc);
+        assert_eq!(at(&d, one), set);
+        // Put back as if nothing had been.
+        aim(&mut d, [0.0, 2.0, 3.0], [-5.0, 2.0, -4.0]);
+        tap(&mut d, "mouse1");
+        assert_eq!(d.editor.in_hand(), Some(wall));
+        d.editor.look_at(Vec3::new(5.0, 2.0, 3.0));
+        wait(&mut d);
+        assert!(at(&d, wall).x > 1.0);
+        tap(&mut d, "escape");
+        assert_eq!((at(&d, wall), d.editor.building()), (Vec3::new(0.0, 1.5, -4.0), true));
+        // A new piece under its number, two copies of it in a row, and the last one taken away again.
+        let count = |d: &Bench| d.doc.scene.objects.len();
+        let before = count(&d);
+        aim(&mut d, [5.0, 2.0, 9.0], [5.0, 0.0, 5.0]);
+        tap(&mut d, "1");
+        wait(&mut d);
+        assert_eq!(count(&d), before + 1);
+        for x in [7.0, 9.0] {
+            tap(&mut d, "f");
+            d.editor.look_at(Vec3::new(x, 0.0, 5.0));
+            wait(&mut d);
+        }
+        assert_eq!(count(&d), before + 3);
+        tap(&mut d, "x");
+        assert_eq!((count(&d), d.editor.in_hand()), (before + 2, None));
+        d.editor.press("z", true, ctrl, &mut d.doc);
+        assert_eq!(count(&d), before + 1, "every piece is a step");
+        // With the trigger of a gamepad, and turned with the other one.
+        aim(&mut d, [5.0, 2.0, 9.0], [5.0, 0.6, 5.0]);
+        d.editor.step_building(0.01, Vec3::ZERO, false, [1.0, 0.0], &mut d.doc);
+        assert!(d.editor.in_hand().is_some());
+        let yaw = d.editor.yaw;
+        d.editor.look(0.5, 0.0);
+        assert_eq!(d.editor.yaw, yaw, "it turns, and the view doesn't");
+        d.editor.step_building(0.01, Vec3::ZERO, false, [0.0; 2], &mut d.doc);
+        assert!(d.editor.in_hand().is_none());
+        assert!(d.doc.scene.objects.last().unwrap().rotation[1].abs() > 10.0);
+        // Held up in the air and let down.
+        aim(&mut d, [-8.0, 4.0, 9.0], [-8.0, 5.0, 0.0]);
+        tap(&mut d, "1");
+        wait(&mut d);
+        let id = d.editor.in_hand().unwrap();
+        assert!(at(&d, id).y > 2.0);
+        tap(&mut d, "v");
+        assert!(d.editor.in_hand().is_none() && (at(&d, id).y - d.doc.scene.get(id).unwrap().size[1] * 0.5).abs() < 1e-3);
+        // All pieces: a press on a card puts it into the hand.
+        tap(&mut d, "tab");
+        assert!(!d.editor.takes_mouse());
+        for _ in 0..3 {
+            d.frame(vec![]);
+        }
+        let card = buttons(&d).into_iter().filter(|b| b.1.y > 200.0 && b.1.y < 300.0 && b.1.x < 800.0).map(|b| b.1).next().unwrap();
+        let before = count(&d);
+        d.mouse(card, card);
+        assert_eq!((count(&d), d.editor.in_hand().is_some(), d.editor.takes_mouse()), (before + 1, true, true));
+        // Played from here, and built on where the player stood.
+        tap(&mut d, "escape");
+        aim(&mut d, [-6.0, 4.0, 3.0], [-6.0, 4.0, -3.0]);
+        let way = d.editor.start_here(&d.doc);
+        assert!((Vec3::from(way.at.unwrap()) - Vec3::new(-6.0, 0.05, 3.0)).length() < 0.01, "{way:?}");
+        d.editor.build_on(View { eye: Vec3::new(1.0, 1.7, 8.0), rot: Quat::from_rotation_y(0.5), fov: 1.2 });
+        assert!((d.editor.eye.z, (d.editor.yaw - 0.5).abs() < 1e-3) == (8.0, true));
+        tap(&mut d, "escape");
+        d.frame(vec![]);
+        assert!(!d.editor.building() && !d.editor.takes_mouse());
+        assert!(d.editor.start_here(&d.doc).at.is_none());
     }
 
     #[test]
@@ -1030,7 +1242,8 @@ mod tests {
 
     /// A cutscene with something in every row.
     fn example(doc: &Doc) -> Vec<crate::cutscene::Cutscene> {
-        let id = doc.scene.objects.iter().find(|o| !o.locked).unwrap().id;
+        // After every button was pressed, a scene may hold only what is locked, such as the walls of a map.
+        let id = doc.scene.objects.iter().find(|o| !o.locked).or(doc.scene.objects.first()).unwrap().id;
         let cut = serde_json::json!({"name": "intro", "seconds": 5,
             "camera": [{"at": 0, "eye": [0, 2, 5]}, {"at": 2, "eye": [3, 2, 4], "look": id}, {"at": 3, "eye": [0, 3, 3], "way": "cut"}],
             "actors": [{"object": id, "path": [{"at": 0, "position": [0, 1, 0]}, {"at": 2, "position": [1, 1, 0], "rotation": [0, 40, 0]}], "animations": [{"at": 1, "name": "Wave"}, {"at": 2, "name": "Sit", "seconds": 1}], "faces": [{"at": 1, "name": "smile"}]}],
@@ -1102,7 +1315,7 @@ mod tests {
             }
             d.editor.add_enemy(&mut d.doc, &crate::foes::KINDS[0], Some(Vec3::new(1.5, 0.0, 0.0))).unwrap();
             for (desk, pull) in Desk::ALL.into_iter().flat_map(|d| [(d, 0.0), (d, 24.0)]) {
-                // DESK=Roblox tries only that page while somebody works on it.
+                // DESK=Scripts tries only that page while somebody works on it.
                 if std::env::var("DESK").is_ok_and(|only| only != format!("{desk:?}")) {
                     continue;
                 }
@@ -1115,17 +1328,24 @@ mod tests {
                     if desk == Desk::Land && round % 12 == 0 && d.doc.scene.land.is_none() {
                         d.doc.edit(|s, l| crate::doc::apply(s, &serde_json::json!({ "op": "land", "do": "make", "shape": "flat", "size": 128 }), l)).unwrap();
                     }
+                    // The page before there is a map, and then every tool and tab of it.
+                    if desk == Desk::Map && round % 12 == 0 {
+                        if round % 48 != 0 && d.editor.no_map(&d.doc) {
+                            let op = serde_json::json!({ "op": "plan", "rows": ["#######", "#S.D.T#", "#######"], "place": "plain" });
+                            d.doc.edit(|s, l| crate::plan::change(s, &op, l)).unwrap();
+                        }
+                        d.editor.map.turn_to(round / 12);
+                    }
                     // Every kind of object, as each has settings of its own.
                     if desk == Desk::Scene && round % 12 == 0 {
                         d.doc.selected = d.doc.scene.objects.get(round / 12 * 7 % d.doc.scene.objects.len().max(1)).map(|o| o.id);
                     }
                     // Each part of this page is pressed for a while, and so is the page before there is a game.
-                    if desk == Desk::Roblox && round % 12 == 0 {
+                    if desk == Desk::Scripts && round % 12 == 0 {
                         d.doc.edit(|s, _| {
                             s.roblox = (round % 48 != 0).then(Default::default);
                             Ok(())
                         }).unwrap();
-                        d.editor.roblox.turn_to(round / 12);
                     }
                     if desk == Desk::Unreal && round % 12 == 0 {
                         d.editor.unreal.show(&mut d.doc, round / 12);
@@ -1152,6 +1372,7 @@ mod tests {
                     }
                     // One of the buttons hides all others.
                     d.editor.scene.bare = false;
+                    d.editor.stop_building(&mut d.doc);
                     d.editor.land.show_panels();
                     d.editor.home.as_mut().unwrap().open(Some(desk));
                     d.frame(vec![]);
@@ -1177,9 +1398,93 @@ mod tests {
                     }
                     d.mouse(next.1, next.1 + vec2(pull, 0.0));
                 }
-                assert!(pressed.len() > if desk == Desk::Unreal { 9 } else { 20 }, "{desk:?} only has {} buttons", pressed.len());
+                assert!(pressed.len() > if matches!(desk, Desk::Unreal | Desk::Scripts) { 9 } else { 20 }, "{desk:?} only has {} buttons", pressed.len());
                 d.key(egui::Key::Escape, egui::Modifiers::NONE);
             }
+        }
+    }
+
+    /// Somebody makes a map, paints on the plan and in the place, and takes it back. DESIGNER=folder makes pictures.
+    #[test]
+    fn a_map_is_painted_by_hand() {
+        use glam::ivec2;
+        let mut d = Bench::new("map");
+        d.editor.go_to(Desk::Map);
+        d.frame(vec![]);
+        // What is open has changes, so the page asks first.
+        d.doc.scene.objects.pop();
+        d.doc.revision += 1;
+        let op = serde_json::json!({ "op": "plan", "layout": "empty", "place": "plain", "size": { "places": 12, "rows": 12 } });
+        assert!(d.editor.ask_first(&mut d.doc, Next::Map(op.clone())));
+        d.key(egui::Key::Enter, egui::Modifiers::NONE);
+        d.frame(vec![]);
+        assert!(d.doc.file.starts_with("map") && !d.editor.no_map(&d.doc), "{}", d.doc.file);
+        let of = |d: &Bench| crate::plan::known(&d.doc.scene).unwrap();
+        let first = of(&d);
+        // A wall across the yard, in one pull.
+        d.editor.map.take('#');
+        let (a, b) = (d.editor.map.spot(ivec2(3, 5)), d.editor.map.spot(ivec2(8, 5)));
+        d.mouse(a, b);
+        assert!((3..=8).all(|x| of(&d).kind(ivec2(x, 5)) == '#'), "{}", of(&d).write());
+        assert!(d.editor.map.numbers().1 > 0, "nobody gets to the other half");
+        // A door through it, painted in the place itself.
+        d.editor.map.take('D');
+        d.editor.glide = None;
+        (d.editor.eye, d.editor.pitch) = (Vec3::new(2.0, 60.0, 0.1), 0.0);
+        d.editor.look_at(Vec3::new(2.0, 0.0, 0.0));
+        d.frame(vec![]);
+        let door = d.lens().point(Vec3::new(2.0, 3.95, -2.0)).unwrap();
+        d.mouse(door, door);
+        assert_eq!(of(&d).kind(ivec2(6, 5)), 'D', "{}", of(&d).write());
+        assert_eq!(d.editor.map.numbers().1, 0, "{}", of(&d).write());
+        // Raise a corner by two metres, and lead stairs up to it. They turn by themselves.
+        d.key(egui::Key::Num4, egui::Modifiers::NONE);
+        for _ in 0..2 {
+            let at = d.editor.map.spot(ivec2(3, 3));
+            d.mouse(at, at);
+        }
+        d.editor.map.take('/');
+        let at = d.editor.map.spot(ivec2(4, 3));
+        d.mouse(at, at);
+        assert_eq!((of(&d).level(ivec2(3, 3)), of(&d).kind(ivec2(4, 3))), (2, '<'));
+        for _ in 0..5 {
+            d.key(egui::Key::Z, egui::Modifiers::COMMAND);
+        }
+        assert_eq!(of(&d), first, "every stroke is one undo step");
+        // On a slow computer a whole click fits into one picture, and has to count with every tool.
+        for (x, tool) in [(3, egui::Key::Num1), (5, egui::Key::Num2)] {
+            d.editor.map.take('#');
+            d.key(tool, egui::Modifiers::NONE);
+            let pos = d.editor.map.spot(ivec2(x, 7));
+            let button = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+            d.frame(vec![egui::Event::PointerMoved(pos)]);
+            d.frame(vec![button(true), button(false)]);
+            d.frame(vec![]);
+            assert_eq!(of(&d).kind(ivec2(x, 7)), '#');
+        }
+
+        let Ok(folder) = std::env::var("DESIGNER") else { return };
+        let perf = Perf::new(1.0);
+        for (i, (layout, place, dark)) in [("", "", false), ("rooms", "dungeon", false), ("teams", "harbour", true), ("arena", "forest", false)].into_iter().enumerate() {
+            if layout.is_empty() {
+                d.doc.edit(|s, _| {
+                    s.objects.clear();
+                    Ok(())
+                }).unwrap();
+            } else {
+                d.editor.new_map(&mut d.doc, &serde_json::json!({ "op": "plan", "layout": layout, "place": place, "seed": 3, "size": { "places": 26, "rows": 22 } }), &mut vec![]);
+            }
+            let mut e = std::mem::replace(&mut d.editor, Editor::new());
+            e.home = Some(Home::demo("village-quest", dark, d.doc.root.clone()));
+            e.go_to(Desk::Map);
+            e.map.turn_to(i);
+            let doc = &mut d.doc;
+            let picture = crate::menu::photo::take((1600, 950), None, |ui| {
+                let facts = Facts { store: &d.store, pad: &d.pad, perf: &perf, stats: Stats::default(), gpu: GpuTimes::default(), quality: Default::default(), upscale: Default::default(), dlss: None, rays: None, reflex: None, triangles: 0, draw_calls: 0, adapter: "", ready: true };
+                e.show(ui, doc, &facts, &mut Asks::default());
+            });
+            d.editor = e;
+            picture.save(format!("{folder}/map-{i}.png")).unwrap();
         }
     }
 
@@ -1447,14 +1752,14 @@ mod tests {
     #[test]
     fn a_roblox_script_is_written_on_its_page() {
         let mut d = Bench::new("roblox");
-        d.editor.home.as_mut().unwrap().open(Some(Desk::Roblox));
+        d.editor.home.as_mut().unwrap().open(Some(Desk::Scripts));
         d.frame(vec![]);
         d.doc.start_game("roblox-obby", None, None, None).unwrap();
         d.frame(vec![]);
         let name = crate::roblox::tools::beginning(crate::roblox::Side::Server);
         crate::roblox::save(&d.doc.root, "mine.server", name).unwrap();
         crate::roblox::tools::take(&mut d.doc, &["mine.server".into()], &[]).unwrap();
-        d.editor.roblox.open_script(&d.doc, "mine.server");
+        d.editor.scripts.open_script(&d.doc, "mine.server");
         d.frame(vec![]);
         d.frame(vec![]);
         let middle = pos2(d.size.x * 0.7, d.size.y * 0.5);
@@ -1464,26 +1769,35 @@ mod tests {
         d.frame(vec![]);
         let text = || crate::roblox::source(&d.doc.root, "mine.server").unwrap();
         assert!(text().ends_with("local = 3"), "{}", text());
-        let wrong = d.editor.roblox.mistake().expect("the mistake is seen");
+        let wrong = d.editor.scripts.mistake().expect("the mistake is seen");
         assert_eq!(wrong, text().lines().count());
         assert!(crate::roblox::tools::export(&mut d.doc, false, None).is_err_and(|e| e.contains("mine.server")));
 
         let Ok(folder) = std::env::var("DESIGNER") else { return };
         let perf = Perf::new(1.0);
-        d.editor.roblox.keep_log(&["Checkpoint 2".into(), "warning: no Sound with this id".into(), "error: mine.server:12: attempt to index nil".into()]);
-        for i in std::env::var("ONLY").ok().and_then(|n| n.parse().ok()).map_or(0..9, |n: usize| n..n + 1) {
-            let window = if i == 8 { vec2(1280.0, 720.0) } else { vec2(1600.0, 900.0) };
+        d.editor.scripts.keep_log(&["Checkpoint 2".into(), "warning: no Sound with this id".into(), "error: mine.server:12: attempt to index nil".into()]);
+        // Light and dark: the scripts of a Roblox game, those of any other, the export window before and after, the settings of the scene.
+        let game = d.doc.scene.roblox.clone();
+        for i in std::env::var("ONLY").ok().and_then(|n| n.parse().ok()).map_or(0..11, |n: usize| n..n + 1) {
+            let window = if i == 10 { vec2(1280.0, 720.0) } else { vec2(1600.0, 900.0) };
             let mut e = std::mem::replace(&mut d.editor, Editor::new());
             e.home = Some(Home::demo("roblox-obby", i % 2 == 1, d.doc.root.clone()));
-            e.home.as_mut().unwrap().open(Some(Desk::Roblox));
-            if i >= 6 && i < 8 {
-                d.doc.scene.roblox = None;
-            } else if i == 8 {
-                d.doc.scene.roblox = Some(Default::default());
-            }
-            e.roblox.turn_to(i / 2);
-            if i < 2 {
-                e.roblox.open_script(&d.doc, if i == 0 { "checkpoints.server" } else { "mine.server" });
+            e.home.as_mut().unwrap().open(Some(if i / 2 < 4 { Desk::Scripts } else { Desk::Scene }));
+            d.doc.scene.roblox = if matches!(i, 2 | 3 | 5) { None } else { game.clone() };
+            d.doc.selected = None;
+            (e.export, e.roblox.made) = (None, None);
+            match i {
+                0 => e.scripts.open_script(&d.doc, "checkpoints.server"),
+                1 => e.scripts.open_script(&d.doc, "mine.server"),
+                2 | 3 => e.scripts.open_script(&d.doc, "coin"),
+                4..8 => {
+                    e.open_export(&d.doc, true).unwrap();
+                    if i > 5 {
+                        e.roblox.said = Some(Ok("obby.rbxl is ready, with 212 parts and 6 scripts".into()));
+                        e.roblox.made = Some(("obby.rbxl".into(), vec!["Characters become simple Roblox bodies in their colours. Their hair, clothes and faces can't come along".into()]));
+                    }
+                }
+                _ => {}
             }
             let doc = &mut d.doc;
             let picture = crate::menu::photo::take((window.x as u32, window.y as u32), None, |ui| {
@@ -1529,7 +1843,7 @@ mod tests {
             let mut pressed = std::collections::HashSet::new();
             for round in 0..300 {
                 if d.editor.export.is_none() {
-                    d.editor.open_export(&d.doc).unwrap();
+                    d.editor.open_export(&d.doc, false).unwrap();
                     d.frame(vec![]);
                 }
                 d.frame(vec![]);
@@ -1542,15 +1856,17 @@ mod tests {
                 let to = at + vec2(pull, 0.0);
                 for e in [egui::Event::PointerMoved(at), button(at, true), egui::Event::PointerMoved(to), button(to, false)] {
                     for a in d.frame(vec![e]) {
-                        if let Action::Ship(s) = a {
-                            asked.insert(format!("{s:?}"));
+                        match a {
+                            Action::Ship(s) => drop(asked.insert(format!("{s:?}"))),
+                            Action::Roblox(r) => drop(asked.insert(format!("Roblox {r:?}"))),
+                            _ => {}
                         }
                     }
                 }
             }
             assert!(pressed.len() > 30, "only {} buttons", pressed.len());
         }
-        for what in ["Export", "Try", "ChooseIcon", "TakeIcon"] {
+        for what in ["Export", "Try", "ChooseIcon", "TakeIcon", "Roblox Export"] {
             assert!(asked.contains(what), "{what} can't be reached: {asked:?}");
         }
         assert!(!d.doc.root.join("exports").exists());
@@ -1558,7 +1874,7 @@ mod tests {
         let kept = crate::ship::Project::load(&d.doc.root).unwrap().unwrap();
         assert!(kept.check().is_ok());
         d.editor.export = None;
-        d.editor.open_export(&d.doc).unwrap();
+        d.editor.open_export(&d.doc, false).unwrap();
         assert_eq!(d.editor.before_export(&mut d.doc).unwrap(), kept);
     }
 

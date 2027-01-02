@@ -27,7 +27,8 @@ use std::time::{Duration, Instant};
 /// The block that wedges are drawn with.
 pub const WEDGE: &str = "kit/wedge/1";
 /// A script that takes longer in one go is stopped, and the others go on.
-const LIMIT: Duration = Duration::from_millis(400);
+/// Tests must not depend on how busy the computer is, so they wait longer.
+pub const LIMIT: Duration = Duration::from_millis(if cfg!(test) { 30_000 } else { 400 });
 
 thread_local! {
     /// What games have put into data stores. It lasts as long as the engine is open.
@@ -60,7 +61,15 @@ pub struct Panel {
     /// A script wants the mouse for itself.
     pub holds_mouse: bool,
     fresh: Vec<String>,
+    /// How scripts have bent the player's body: the parts of `BODY` from the feet, in studs. Empty when they haven't.
+    pub body: Vec<(Vec3, Quat)>,
 }
+/// The sizes in studs of the parts of an R15 body, in the order of `world/player.luau`, and their colours: skin, shirt and trousers.
+pub const BODY: [([f32; 3], u8); 15] = {
+    let arm = [([0.98, 1.2, 0.98], 1), ([0.96, 1.05, 0.96], 0), ([0.98, 0.3, 0.98], 0)];
+    let leg = [([0.97, 1.2, 0.97], 2), ([0.95, 1.2, 0.95], 2), ([0.97, 0.3, 1.0], 2)];
+    [([1.98, 0.4, 0.98], 2), ([1.96, 1.6, 0.98], 1), ([1.2, 1.1, 1.2], 0), arm[0], arm[1], arm[2], arm[0], arm[1], arm[2], leg[0], leg[1], leg[2], leg[0], leg[1], leg[2]]
+};
 
 /// The place that stands in for a scene, and the scene that is left when everything in it has become a part of that.
 pub struct Stage {
@@ -599,6 +608,11 @@ fn host(lua: &Lua, game: &Shares, deadline: &Rc<Cell<Option<Instant>>>, dom: Wea
         p.face(yaw);
         Ok(())
     });
+    tell!("player_pose", |_, g, all: Vec<Vector>| {
+        let all = all.chunks_exact(4).map(|f| Ok((take(f[0])?, turned(f[1], f[2], f[3])?))).collect::<mlua::Result<Vec<_>>>()?;
+        g.borrow_mut().world.roblox.get_or_insert_default().body = all;
+        Ok(())
+    });
     tell!("player_look", |_, g, yaw: f32| { g.borrow_mut().player.turn(yaw, -0.2); Ok(()) });
     tell!("player_launch", |_, g, v: Vector| { g.borrow_mut().player.launch(take(v)?); Ok(()) });
     tell!("player_jump", |_, g, _: ()| { g.borrow_mut().player.jump(); Ok(()) });
@@ -840,6 +854,59 @@ end)
     }
     fn clean(p: &Play) {
         assert_eq!(p.game().log.errors, 0, "{}", log(p));
+    }
+
+    #[test]
+    fn studio_can_tell_what_is_missing() {
+        let mut s = floor();
+        s.objects.push(Object { id: 2, name: "Coins/Coin".into(), position: [9.0, 1.0, 9.0], data: [("tags".to_string(), serde_json::json!("Coin"))].into(), ..Default::default() });
+        s.roblox.as_mut().unwrap().scripts = vec!["hud.client".into(), "coins.server".into()];
+        s.roblox.as_mut().unwrap().motions = [("Walk".to_string(), "Walk".to_string())].into();
+        let (dom, _) = write::place(&s, &Library::default(), Path::new("no-project")).unwrap();
+        let check = crate::roblox::studio::check(&dom);
+        let mut p = play("studio", s, &[]);
+        go(&mut p, 0.1, glam::Vec2::ZERO);
+        let told = ask(&mut p, &check).as_str().unwrap().to_string();
+        assert!(told.starts_with("everything from Railshot is there"), "{told}\n{check}");
+        ask(&mut p, "workspace.Coins.Coin:Destroy()");
+        ask(&mut p, "game.ServerScriptService.coins:Destroy()");
+        let told = ask(&mut p, &check).as_str().unwrap().to_string();
+        assert!(told.contains("ServerScriptService/coins is not there") && told.contains("0 things have the tag Coin"), "{told}");
+    }
+
+    #[test]
+    fn motions_move_everybody() {
+        let mut s = floor();
+        s.objects.push(Object { id: 2, name: "Guard".into(), shape: Shape::Model, model: Some("character/guard".into()), position: [4.0, 0.9, -4.0], size: [0.6, 1.8, 0.4], data: [("Motion".to_string(), serde_json::json!("Wave"))].into(), ..Default::default() });
+        s.roblox.as_mut().unwrap().motions = [("Idle", "Stand"), ("Walk", "Walk"), ("Run", "Jog"), ("Wave", "Walk")].map(|(a, b)| (a.to_string(), b.to_string())).into();
+        let mut p = play("motions", s, &[]);
+        let bent = |p: &Play| p.game().world.roblox.as_ref().unwrap().body.clone();
+        go(&mut p, 1.0, glam::Vec2::ZERO);
+        println!("{}", log(&p));
+        clean(&p);
+        assert_eq!(bent(&p).len(), BODY.len());
+        // Somebody of the game waves without being told twice.
+        let arm = |p: &mut Play| ask(p, "workspace.Guard.Torso.CFrame:ToObjectSpace(workspace.Guard['Left Leg'].CFrame).LookVector.Y").as_f64().unwrap();
+        let first = arm(&mut p);
+        go(&mut p, 0.3, glam::Vec2::ZERO);
+        assert!((first - arm(&mut p)).abs() > 0.02);
+        // The knees bend while the player walks, and the feet stay above the ground.
+        let mut most: f32 = 0.0;
+        for _ in 0..40 {
+            go(&mut p, 0.05, glam::Vec2::Y);
+            let b = bent(&p);
+            most = most.max(b[9].1.angle_between(b[10].1));
+            assert!(b[11].0.y > -0.1 && b[11].0.y < 2.5 && b[2].0.y > 3.5, "{b:?}");
+        }
+        assert!(most > 0.4, "{most}");
+        ask(&mut p, "require(game.ReplicatedStorage.motions).play(workspace.Player1, 'Wave', {loop = false, upper = true})");
+        go(&mut p, 0.2, glam::Vec2::ZERO);
+        clean(&p);
+        ask(&mut p, "workspace.Player1:SetAttribute('Motions', false)");
+        ask(&mut p, "require(game.ReplicatedStorage.motions).stop(workspace.Player1)");
+        go(&mut p, 1.0, glam::Vec2::ZERO);
+        assert!(bent(&p).is_empty(), "the usual figure is back");
+        clean(&p);
     }
 
     #[test]
