@@ -11,6 +11,7 @@ use glam::{Mat4, Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};
 
 pub mod anime;
+pub mod hero;
 mod brush;
 mod carved;
 mod city;

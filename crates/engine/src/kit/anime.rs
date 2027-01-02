@@ -155,13 +155,15 @@ struct Doll {
     pieces: Vec<Piece>,
     bones: Vec<(String, Option<u16>, Vec3)>,
     springs: Vec<Spring>,
+    /// For bodies of another shape: how far hands have to stay away from the middle, compared with that of `anime.rs`, and how much more the arms stand off.
+    fit: Option<(Vec3, f32)>,
 }
 
 impl Doll {
     fn new() -> Self {
         let names = ["Face", "Skin", "Neck", "Hair", "Coat", "Lining", "Scarf", "Trousers", "Boots", "Gold", "Steel", "Gem", "Tee", "Baggy trousers", "Shoes", "Gear"];
         let pieces = (0..COUNT).map(|i| Piece { name: names[i].into(), material: i, ..Default::default() }).collect();
-        Self { pieces, bones: vec![], springs: vec![] }
+        Self { pieces, bones: vec![], springs: vec![], fit: None }
     }
     fn bone(&mut self, name: &str, parent: Option<u16>, at: Vec3) -> u16 {
         self.bones.push((name.into(), parent, at));
@@ -2487,6 +2489,7 @@ impl Pose<'_> {
     }
     fn arm(&mut self, s: f32, swing: f32, out: f32, elbow: f32) {
         let side = if s > 0.0 { "Left" } else { "Right" };
+        let out = out + self.doll.fit.map_or(0.0, |f| f.1);
         self.turn(&format!("{side}UpperArm"), Quat::from_rotation_x(-swing) * Quat::from_rotation_z(s * (out - 0.61)));
         self.turn(&format!("{side}LowerArm"), Quat::from_rotation_x(-elbow) * Quat::from_rotation_y(-s * 0.15));
         // The wrist hangs a little inwards and back.
@@ -2518,6 +2521,14 @@ impl Pose<'_> {
     }
     /// Put a hand somewhere, given beside the hips. The elbow goes towards `elbow`, the fingers towards `fingers`.
     fn put_hand(&mut self, s: f32, at: Vec3, elbow: Vec3, fingers: Vec3) {
+        let at = match self.doll.fit {
+            // The hips of the usual body are 1.07 m high.
+            Some((k, _)) => self.doll.place(self.doll.find("Hips")) + (at - vec3(0.0, 1.07, 0.0)) * k,
+            None => at,
+        };
+        self.reach(s, at, elbow, fingers);
+    }
+    fn reach(&mut self, s: f32, at: Vec3, elbow: Vec3, fingers: Vec3) {
         let side = if s > 0.0 { "Left" } else { "Right" };
         let [upper, lower, hand] = ["UpperArm", "LowerArm", "Hand"].map(|n| self.doll.find(&format!("{side}{n}")) as usize);
         let all = self.all();
@@ -2555,6 +2566,7 @@ impl Pose<'_> {
 }
 
 fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
+    const STEADY: u8 = super::hero::STEADY;
     let stance = look.stance;
     // Hands behind the back would come through whatever hangs there.
     let covered = look.cape || look.style == 0 && look.length > 0.25 || look.style == 5;
@@ -2690,6 +2702,23 @@ fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
                 p.arm(1.0, 0.10 + 0.02 * slow, 0.40 + 0.006 * b, 0.34);
                 // The fingers hang half closed, as they do when nobody thinks of them.
                 p.close(1.0, 0.20);
+            }
+            STEADY => {
+                // Heavy and calm: feet apart, one hand around a strap on the chest, the other arm hanging.
+                p.places[0].at.x += 0.022 + 0.004 * slow;
+                p.tilt("Hips", 0.02, 0.14, 0.035);
+                p.tilt("Spine", 0.05, -0.02, -0.030);
+                p.tilt("Chest", 0.04 - 0.014 * b, -0.03, -0.035);
+                p.tilt("Neck", -0.02, -0.03 + 0.08 * look, 0.02);
+                p.tilt("Head", -0.03 + 0.010 * b, -0.05 + 0.16 * look, 0.030 + 0.010 * slow);
+                p.leg(1.0, 0.02, 0.03, 0.0, 0.03);
+                p.leg(-1.0, 0.12, 0.16, 0.03, 0.15);
+                p.turn("RightUpperLeg", Quat::from_rotation_x(-0.12) * Quat::from_rotation_z(-0.15) * Quat::from_rotation_y(-0.30));
+                p.stand(0.0);
+                p.arm(1.0, 0.06 + 0.014 * slow, 0.16 + 0.008 * b, 0.34);
+                p.close(1.0, 0.30);
+                p.reach(-1.0, vec3(-0.245, 1.290 + 0.003 * b, 0.305), vec3(-1.0, -0.75, 0.0), vec3(0.72, 0.60, -0.10));
+                p.close(-1.0, 0.72);
             }
             _ => ease(p, t),
         }
@@ -3034,6 +3063,12 @@ fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
 }
 
 // Pictures
+
+/// All movements for a body of another shape.
+pub(super) fn movements(bones: Vec<(String, Option<u16>, Vec3)>, fit: (Vec3, f32), stance: u8) -> Vec<Clip> {
+    let doll = Doll { pieces: vec![], bones, springs: vec![], fit: Some(fit) };
+    animations(&doll, &Look { stance, ..PLAIN })
+}
 
 fn paint(name: &str, color: &Canvas, fine: &Canvas, normal: f32, toon: Toon) -> Surface {
     let info = Info { about: name.into(), tile: 1.0, normal_strength: normal, toon: Some(toon), ..Default::default() };

@@ -42,6 +42,9 @@ pub enum Kind {
     Solid,
     #[serde(rename = "2d")]
     Flat,
+    /// A painted figure with a shape of its own, see `kit/hero.rs`.
+    #[serde(rename = "hero")]
+    Hero,
 }
 /// The ones to choose from, as people see them.
 pub const KINDS: &[(Kind, &str)] = &[(Kind::Solid, "3D"), (Kind::Flat, "2D")];
@@ -50,6 +53,9 @@ pub const KINDS: &[(Kind, &str)] = &[(Kind::Solid, "3D"), (Kind::Flat, "2D")];
 #[serde(default, deny_unknown_fields)]
 pub struct Character {
     pub look: Kind,
+    /// Which one, with the look `hero`, and in which colours.
+    #[serde(skip_serializing_if = "crate::kit::hero::Hero::usual")]
+    pub hero: crate::kit::hero::Hero,
     /// A note for whoever reads the file.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub about: String,
@@ -303,7 +309,7 @@ pub const SCARF: Rgb = Rgb::hex(0xa3262c);
 
 impl Default for Character {
     fn default() -> Self {
-        Self { look: Kind::Solid, about: String::new(), skin: Rgb::hex(0xfbe2d4), height: 1.75, build: 0.5, head: 0.5, stance: Stance::Relaxed, drawn: 0.0, face: Face::default(), eyes: Eyes::default(), hair: Hair::default(), outfit: Outfit::default(), armour: Armour::default() }
+        Self { look: Kind::Solid, hero: Default::default(), about: String::new(), skin: Rgb::hex(0xfbe2d4), height: 1.75, build: 0.5, head: 0.5, stance: Stance::Relaxed, drawn: 0.0, face: Face::default(), eyes: Eyes::default(), hair: Hair::default(), outfit: Outfit::default(), armour: Armour::default() }
     }
 }
 impl Default for Face {
@@ -372,6 +378,7 @@ impl Character {
         match self.look {
             Kind::Solid => crate::kit::anime::character(self, &crate::clothes::worn(project, self)?),
             Kind::Flat => flat::character(self),
+            Kind::Hero => crate::kit::hero::character(self, project),
         }
     }
 
