@@ -913,7 +913,8 @@ fn object_look(ui: &mut Ui, c: &Palette, doc: &Doc, o: &mut Object) {
             }
         }
     }
-    if let Some(r) = doc.library.rig(o) {
+    // What only has joints has no animations to choose from.
+    if let Some(r) = doc.library.rig(o).filter(|r| !r.clips.is_empty() || r.hinges.is_empty()) {
         let mut all = vec![("By itself".to_string(), "Stands, walks, runs and jumps as it is moved".to_string()), ("None".into(), String::new())];
         all.extend(r.names().into_iter().map(|n| (n.to_string(), String::new())));
         let now = o.animation.clone().map_or("By itself".into(), |a| if a == "none" { "None".into() } else { a });
@@ -924,6 +925,10 @@ fn object_look(ui: &mut Ui, c: &Palette, doc: &Doc, o: &mut Object) {
                 _ => Some(all[i].0.clone()),
             };
         }
+    }
+    if let Some(r) = doc.library.rig(o).filter(|r| r.hinges.iter().any(super::pull::loose)) {
+        w::about(ui, c, "What moves on it. Scripts do it with o:move_joint");
+        super::pull::sliders(ui, c, r, &mut o.joints);
     }
     w::maybe(ui, c, "Own colour", "Otherwise it has the colour of its material", &mut o.tint, Rgb::hex(0xb3b2b0));
     finish(ui, c, &mut o.finish);

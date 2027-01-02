@@ -193,11 +193,15 @@ in your own words, then change any of its settings and save it as your own. Thes
   Import a model in the scene's menu, or ask your AI tool. Material picture sets work too.
   Characters keep their skeleton and animations: they stand, walk, run and jump by themselves as they are moved, and scripts
   play the rest. More animations for the same skeleton, such as those from Mixamo, can be added from separate files.
+- **Thousands of real objects.** The Assets page has all of NVIDIA's [SimReady](https://huggingface.co/spaces/nvidia/simready-central)
+  collection: robots, furniture, tools, kitchens, hospitals. Doors, drawers, wheels and robot arms really move: pull at them with the mouse,
+  then put them in your scene. Each is downloaded from its maker when you pick it and made light enough for games. Most may be used in games
+  that you sell if you name the maker, which exported games do by themselves in `CREDITS.txt`.
 - **Game scripts** in [Luau](https://luau.org), a small and fast language. They reload while you play.
 - **Cutscenes.** The Cutscenes page has a camera, actors, words and sounds on one timeline. Characters walk, act and speak, and the game goes on
   from where the cutscene ends. Try `--scene uninvited`.
 - **Bodies with weight.** Feet fit stairs and slopes, and anyone can be knocked over, fall by physics and get up again.
-- **Everything in one window.** Scene, characters, looks, graphics, blocks, effects, menus, cutscenes, music, controls and live AI tests are pages of one program, light or dark.
+- **Everything in one window.** Scene, characters, looks, graphics, blocks, assets, effects, menus, cutscenes, music, controls and live AI tests are pages of one program, light or dark.
   Drag blocks into the scene, move, turn and size them, and press Play or F1 to walk through it at once.
 - **Your game as its own program.** Press Export, choose a name and an icon, and send the exe to friends or put it on Steam. Players
   need nothing else. Play tests any scene with one press before, and AI tools can do all of this too.

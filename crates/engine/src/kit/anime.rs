@@ -410,6 +410,7 @@ fn make_wearing(look: &Look, worn: &[Own]) -> Result<Model, String> {
         skin: true,
         balls: balls(&d, look, worn.iter().any(|p| !p.info.swing.is_empty())),
         springs: std::mem::take(&mut d.springs),
+        hinges: vec![],
     };
     let recipes = surfaces.iter().map(|s| Recipe { name: s.info.about.clone(), ..Default::default() }).collect();
     // Objects keep the size of the model they show. So it follows the height alone, never the hair or the clothes:
@@ -3068,7 +3069,7 @@ fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
 
 fn paint(name: &str, color: &Canvas, fine: &Canvas, normal: f32, toon: Toon) -> Surface {
     let info = Info { about: name.into(), tile: 1.0, normal_strength: normal, toon: Some(toon), ..Default::default() };
-    Surface { info, color: Some(color.picture()), fine: Some(fine.picture()), extra: None }
+    Surface { info, color: Some(color.picture()), fine: Some(fine.picture()), ..Default::default() }
 }
 /// Level, matt and without any shade.
 fn even(size: usize) -> Canvas {

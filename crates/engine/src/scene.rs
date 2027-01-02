@@ -245,6 +245,9 @@ pub struct Object {
     /// Which of the model's animations plays. Left out, the engine picks one that fits how it moves. `none` keeps it still.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub animation: Option<String>,
+    /// How its moving parts stand, by the name of the joint: degrees, or metres for what slides. Left out, each is as it was made.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub joints: BTreeMap<String, f32>,
     /// A material made from pictures, by its name in the `materials` folder. It takes the place of `material`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub surface: Option<String>,
@@ -318,6 +321,7 @@ impl Default for Object {
             shape: Shape::Box,
             model: None,
             animation: None,
+            joints: BTreeMap::new(),
             material: Material::Steel,
             surface: None,
             tint: None,

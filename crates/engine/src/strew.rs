@@ -5,11 +5,11 @@ use crate::mesh::DRAWN;
 use crate::render::DrawItem;
 use crate::land::Land;
 use crate::scene::{Material, Object, Scene, Shape};
-use glam::{Quat, Vec2, Vec3};
+use glam::{FloatExt, Quat, Vec2, Vec3};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 /// Of each kind, for a whole scene.
-const MOST: usize = 4000;
+const MOST: usize = 6000;
 /// Floors wider than this get their things around the middle of the scene only, or they would be too thin to see.
 const WIDEST: f32 = 60.0;
 
@@ -101,7 +101,8 @@ impl Strewn {
             (level && low.cmplt(high).all()).then_some((i, low, high))
         }).collect();
         let area: f32 = floors.iter().map(|(_, a, b)| (b - a).element_product()).sum();
-        let each = (much * 9.0).min(MOST as f32 / area.max(1.0));
+        let each = (much * 9.0).min(MOST as f32 * much.sqrt() / area.max(1.0));
+        let sparse = (1.0 - each / (much * 9.0)).clamp(0.0, 1.0);
         for (i, low, high) in floors {
             let o = all[i];
             let (at, half, rot) = blocks[i];
@@ -112,11 +113,18 @@ impl Strewn {
                 // Small things gather: a few lie close together, then the next heap begins.
                 if n % 7 == 0 {
                     heap = Vec2::new(dice.between(low.x, high.x), dice.between(low.y, high.y));
+                    // On wide floors most of them lie where the game begins, and ever fewer further out.
+                    if dice.roll() < sparse * 0.75 {
+                        let (far, a) = (dice.roll() * WIDEST * 0.45, dice.roll() * std::f32::consts::TAU);
+                        let centre = rot.inverse() * (middle - at);
+                        heap = Vec2::new(centre.x, centre.z) + Vec2::from_angle(a) * far;
+                    }
                 }
                 let spread = if n % 7 < 2 { 1.6 } else { 0.35 };
                 let mut p = heap + Vec2::new(dice.roll() - dice.roll(), dice.roll() - dice.roll()) * spread;
                 let grow = dice.roll();
-                let size = 0.014 + 0.075 * grow.powi(5);
+                // Where there are few to each metre, as on wide squares, they have to be larger to be seen at all.
+                let size = (0.014 + 0.075 * grow.powi(5)).lerp(0.035 + 0.16 * grow.powi(3), sparse);
                 // Feet and brooms push them towards walls, so one that lies in the open may go to the side.
                 if n % 3 == 0 {
                     let to = if p.x.abs() / half.x > p.y.abs() / half.z { Vec2::new(half.x * p.x.signum(), p.y) } else { Vec2::new(p.x, half.z * p.y.signum()) };
@@ -280,6 +288,20 @@ mod tests {
         scene.environment.silhouette = 0.0;
         s.update(&scene, |_| None);
         assert!(s.items.is_empty());
+    }
+
+    #[test]
+    fn a_wide_square_has_some_that_can_be_seen() {
+        let mut scene = Scene { objects: vec![thing(1, [0.0, -0.5, 0.0], [90.0, 1.0, 90.0])], ..Default::default() };
+        let mut near = |much: f32| {
+            scene.environment.clutter = much;
+            let mut s = Strewn::default();
+            s.update(&scene, |_| None);
+            assert!(s.items.len() <= MOST);
+            s.items.iter().filter(|i| i.pos.length() < 8.0 && i.scale.max_element() > 0.05).count()
+        };
+        let (few, many) = (near(0.2), near(1.0));
+        assert!(few > 100 && many > few * 3 / 2, "{few} and {many}");
     }
 
     #[test]
