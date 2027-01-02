@@ -207,6 +207,10 @@ def bake(name, folder, size="2048", samples="24"):
     Image.fromarray(byte(srgb(np.clip(tint / 2, 0, 1)))).save(f("tint.webp"), quality=90, method=6)
     Image.fromarray(byte(np.dstack([normal, rest[:, :, 0]])) // 2 * 2).save(f("fine.webp"), lossless=True, method=6, exact=True)
     Image.fromarray(byte(np.dstack([srgb(np.clip(marks, 0, 1)), rest[:, :, 1]]))).save(f("marks.webp"), quality=92, method=6, exact=True)
+    export(o, folder)
+
+def export(o, folder):
+    f = lambda n: os.path.join(folder, n)
     m = o.data
     for i, n in enumerate(SLOTS): m.materials[i] = bpy.data.materials.new("slot-" + n)
     for i, part in enumerate(("body", "magazine", "action")):
@@ -215,5 +219,9 @@ def bake(name, folder, size="2048", samples="24"):
     bpy.data.objects.remove(o); bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=f("shape.glb"), export_format="GLB", use_selection=True, export_yup=True, export_normals=True, export_texcoords=True, export_materials="EXPORT", export_animations=False, export_attributes=False)
     print({n: os.path.getsize(f(n)) for n in os.listdir(folder)})
+
+def shape(name, folder):
+    """Only the light model, for skins that are drawn in ink: those take no pictures."""
+    scene(1); S, o, mod = build(name, None); o.data.uv_layers.new(name="UVMap"); os.makedirs(folder, exist_ok=True); print(len(o.data.loops) // 3 * 2, "triangles"); export(o, folder)
 if __name__ == "__main__":
-    {"look": look, "bake": bake}[sys.argv[1]](*sys.argv[2:])
+    {"look": look, "bake": bake, "shape": shape}[sys.argv[1]](*sys.argv[2:])

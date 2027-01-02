@@ -21,15 +21,20 @@ macro_rules! ready {
         include_bytes!(concat!("sculpts/", $name, "/fine.webp")), include_bytes!(concat!("sculpts/", $name, "/marks.webp")),
     ]) };
 }
+/// One for skins that are drawn in ink, which take no pictures.
+macro_rules! drawn {
+    ($name:literal) => { ($name, [include_bytes!(concat!("sculpts/", $name, "/shape.glb")), &[], &[], &[]]) };
+}
 type Files = [&'static [u8]; 4];
 #[rustfmt::skip]
-pub const READY: [(&str, Files); 18] = [
+pub const READY: [(&str, Files); 21] = [
     ready!("night-orrery-rifle"), ready!("night-orrery-pistol"), ready!("night-orrery-knife"),
     ready!("ember-vein-rifle"), ready!("ember-vein-pistol"), ready!("ember-vein-knife"),
     ready!("paper-crane-rifle"), ready!("paper-crane-pistol"), ready!("paper-crane-knife"),
     ready!("frost-bloom-rifle"), ready!("frost-bloom-pistol"), ready!("frost-bloom-knife"),
     ready!("jade-serpent-rifle"), ready!("jade-serpent-pistol"), ready!("jade-serpent-knife"),
     ready!("storm-coil-rifle"), ready!("storm-coil-pistol"), ready!("storm-coil-knife"),
+    drawn!("first-print-rifle"), drawn!("first-print-pistol"), drawn!("first-print-knife"),
 ];
 /// What a corner is made of, after the six paints: leather, which keeps its own colour.
 const LEATHER: u32 = 6;
@@ -47,7 +52,8 @@ struct Corner {
 pub struct Sculpt {
     /// Corners in centimetres on the bench, three for each triangle.
     parts: Vec<(Part, Vec<Corner>, Vec<u32>)>,
-    pictures: [Picture; 3],
+    /// Nothing in one that is only for skins drawn in ink.
+    pictures: Option<[Picture; 3]>,
 }
 
 /// The ready one or the project's own of this name. What was read once stays, as all parts of a weapon share their pictures.
@@ -62,7 +68,9 @@ pub fn load(root: &Path, name: &str) -> Result<Arc<Sculpt>, String> {
         return Ok(s.clone());
     }
     let made = if time.is_some() {
-        let own: Vec<Vec<u8>> = FILES.iter().map(|f| std::fs::read(folder.join(f)).map_err(|e| format!("{FOLDER}/{name}/{f}: {e}"))).collect::<Result<_, _>>()?;
+        // Without any pictures it is one for skins that are drawn in ink.
+        let bare = !FILES[1..].iter().any(|f| folder.join(f).exists());
+        let own: Vec<Vec<u8>> = FILES.iter().enumerate().map(|(i, f)| if bare && i > 0 { Ok(vec![]) } else { std::fs::read(folder.join(f)).map_err(|e| format!("{FOLDER}/{name}/{f}: {e}")) }).collect::<Result<_, _>>()?;
         Sculpt::read([&own[0], &own[1], &own[2], &own[3]])
     } else {
         let ready = READY.iter().find(|r| r.0 == name).ok_or_else(|| format!("there is no sculpt called '{name}'. There are: {}", READY.map(|r| r.0).join(", ")))?;
@@ -72,7 +80,7 @@ pub fn load(root: &Path, name: &str) -> Result<Arc<Sculpt>, String> {
     let mut all = all.lock().unwrap_or_else(|e| e.into_inner());
     // Nobody works with many at once, and their pictures are large.
     if all.len() > 6 {
-        all.retain(|_, k| Arc::strong_count(&k.1) > 1 || Arc::strong_count(&k.1.pictures[0]) > 1);
+        all.retain(|_, k| Arc::strong_count(&k.1) > 1 || k.1.pictures.as_ref().is_some_and(|p| Arc::strong_count(&p[0]) > 1));
     }
     all.insert(key, (time, made.clone()));
     Ok(made)
@@ -108,6 +116,9 @@ impl Sculpt {
         if parts.iter().map(|p| p.2.len() * 2 / 3).sum::<usize>() > MOST {
             return Err(format!("it has more than {MOST} triangles with both halves"));
         }
+        if files[1..].iter().all(|f| f.is_empty()) {
+            return Ok(Self { parts, pictures: None });
+        }
         let picture = |bytes: &[u8]| -> Result<Picture, String> {
             let p = image::load_from_memory(bytes).map_err(|e| e.to_string())?.into_rgba8();
             if p.width() != p.height() || !p.width().is_power_of_two() || p.width() > 4096 { return Err("its pictures must be square, up to 4096 wide, and a power of two".into()); }
@@ -119,7 +130,7 @@ impl Sculpt {
             let mut next = || all.next().unwrap_or_else(|| Err(String::new()));
             Ok([next()?, next()?, next()?])
         })?;
-        Ok(Self { parts, pictures })
+        Ok(Self { parts, pictures: Some(pictures) })
     }
 }
 
@@ -153,11 +164,15 @@ impl Net {
     pub fn places(&self) -> Vec<Vec3> {
         self.corners.iter().map(|c| c.0).collect()
     }
-    /// Add it to a finished model that wears the coat already.
-    pub fn join(self, model: &mut crate::assets::Model, coat: &Arc<Coat>, leather: Rgb, reach: [f32; 4]) {
+    /// Add it to a finished model that wears the coat already. Without a reach, `ink::wear` draws all of it afterwards, and no pictures are needed.
+    pub fn join(self, model: &mut crate::assets::Model, coat: &Arc<Coat>, leather: Rgb, reach: Option<[f32; 4]>) -> Result<(), String> {
         if self.is_empty() {
-            return;
+            return Ok(());
         }
+        let pictures = match reach {
+            Some(_) => Some(self.sculpt.pictures.clone().ok_or("this body was sculpted without pictures, which is only for skins with 'drawn'")?),
+            None => None,
+        };
         let (first, from) = (model.mesh.vertices.len() as u32, model.mesh.indices.len() as u32);
         let code = |slot: u32| if slot == LEATHER { crate::living::mark(crate::assets::part_code(crate::scene::Material::Polymer, Some(leather)), LEATHER) } else { coat.code(slot as usize) };
         let codes: Vec<u32> = (0..=LEATHER).map(code).collect();
@@ -165,20 +180,27 @@ impl Net {
             pos: ((*p - model.centre) / model.size).to_array(),
             normal: (*n * model.size).normalize_or(Vec3::Y).to_array(),
             tangent: (n.any_orthonormal_vector() / model.size).normalize_or(Vec3::X).to_array(),
-            uv: uv.to_array(),
+            uv: if reach.is_some() { *uv } else { flat(*p, *n, model.size) }.to_array(),
             part: codes[*slot as usize],
         }));
         let count = self.order.len() as u32;
         model.mesh.indices.extend(self.order.iter().map(|i| first + i));
+        let (Some(reach), Some([tint, fine, marks])) = (reach, pictures) else { return Ok(()) };
         if from == 0 {
             model.surfaces.clear();
             model.mesh.groups.clear();
         }
-        let [tint, fine, marks] = self.sculpt.pictures.clone();
         model.mesh.groups.push((from..from + count, model.surfaces.len()));
         let living = crate::living::Living::on(model.centre, coat, reach).sculpted();
         model.surfaces.push(Surface { color: Some(tint), fine: Some(fine), extra: Some(marks), living: Some(Arc::new(living)), ..Default::default() });
+        Ok(())
     }
+}
+/// Where a corner lies on a picture of ink, seen along the axis that it faces most. In the lengths of its own directions, as the faces of other shapes have it.
+fn flat(p: Vec3, n: Vec3, size: Vec3) -> Vec2 {
+    let at = if n.x.abs() > 0.5 { vec2(p.z, p.y) } else if n.y.abs() > 0.6 { vec2(p.z, p.x) } else { vec2(p.x, p.y) };
+    let (m, t) = ((n * size).normalize_or(Vec3::Y), (n.any_orthonormal_vector() / size).normalize_or(Vec3::X));
+    at / vec2((t * size).length(), (m.cross(t) * size).length()).max(Vec2::splat(1e-6))
 }
 
 #[cfg(test)]
@@ -190,7 +212,7 @@ mod tests {
         let none = Path::new("none");
         for (name, _) in READY {
             let s = load(none, name).unwrap();
-            assert!(s.parts.iter().any(|p| p.0 == Part::Body) && s.parts.iter().any(|p| p.0 == Part::Magazine), "{name}");
+            assert!(s.parts.iter().any(|p| p.0 == Part::Body) && (name.ends_with("knife") || s.parts.iter().any(|p| p.0 == Part::Magazine)), "{name}");
             assert!(s.parts.iter().flat_map(|p| &p.1).all(|c| (0.0..=1.0).contains(&c.uv.x) && (0.0..=1.0).contains(&c.uv.y)), "{name}");
         }
         let m = crate::arms::make("arms/rifle/night-orrery", none).unwrap();
@@ -205,6 +227,7 @@ mod tests {
     #[test]
     fn damaged_files_are_refused() {
         let good = READY[0].1;
+        assert!(Sculpt::read([good[0], &[], &[], &[]]).is_ok_and(|s| s.pictures.is_none()));
         for i in 0..4 {
             let mut all = good;
             all[i] = &good[i][..good[i].len() / 3];

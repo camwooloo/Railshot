@@ -1170,6 +1170,8 @@ fn living_source(rays: bool) -> String {
         .replace("//LIVE", &format!("live: array<vec4<f32>, {}>,", crate::living::SIZE))
         // The colour of the object tells how much of it has appeared instead.
         .replace("v.color = select(part, o.tag.w, part == 0u || o.tag.w != 0u);", "v.color = part;")
+        // Held this near, a search through the screen for reflections shows little but grain. The sky and the room are enough.
+        .replace("} else if (MIRROR_STEPS > 0 && !drawn", "} else if (false && !drawn")
         // A sculpt brings its own pictures, and every corner knows its place on them.
         .replace("/ tile + o.pos.w * vec2(0.37, 0.71);", "/ tile + o.pos.w * vec2(0.37, 0.71);\n        if (skin.live[0].w > 50.0) { v.uv = uv; }")
         + helpers

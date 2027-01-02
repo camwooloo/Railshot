@@ -385,9 +385,15 @@ pub fn dress(b: Bench, name: &str, skin: &Skin, whole: [f32; 4], hands: bool) ->
         };
     }
     let mut model = crate::kit::finish_with(m, name, &net.as_ref().map_or(vec![], |n| n.places()))?;
+    let leather = skin.leather.unwrap_or(super::sculpt::HIDE);
     if let Some(ink) = &skin.drawn {
+        if let Some(net) = net {
+            net.join(&mut model, &coat, leather, None)?;
+        }
         super::ink::wear(&mut model, ink, &coat);
-    } else if hands {
+        return Ok(model);
+    }
+    if hands {
         super::glove::fine(&mut model);
     } else {
         for v in &mut model.mesh.vertices {
@@ -398,7 +404,7 @@ pub fn dress(b: Bench, name: &str, skin: &Skin, whole: [f32; 4], hands: bool) ->
         wear(&mut model, &coat, whole);
     }
     if let Some(net) = net {
-        net.join(&mut model, &coat, skin.leather.unwrap_or(super::sculpt::HIDE), whole);
+        net.join(&mut model, &coat, leather, Some(whole))?;
     }
     Ok(model)
 }

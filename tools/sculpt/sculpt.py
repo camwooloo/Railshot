@@ -67,6 +67,9 @@ class Sculpt:
     def plate(s, outline, profile, holes=(), field=None, back=None, tight=.02, region=None, rings=0):
         """A shape from its outline. The profile is a list of (how far inside, how high, colour from here on). field(x, y) is added to the
         height, for plates that lean or bend. back closes it at that height below its start. rings adds more steps on level ground, for a field."""
+        # Nobody should see through a gap to the other half from behind: plates near the middle reach it, others get a back.
+        if back is None and .0 < profile[0][1] < 1.3: profile = [(profile[0][0], 0, *profile[0][2:]), *profile[1:]]
+        elif back is None and profile[0][1] > 0: back = 0
         q = outline if isinstance(outline, (G.Polygon, G.MultiPolygon)) else G.Polygon(line(outline))
         q = q.buffer(0)
         for h in holes: q = q.difference(h if isinstance(h, G.Polygon) else G.Polygon(line(h)).buffer(0))
@@ -83,7 +86,7 @@ class Sculpt:
         V, T, S = [], [], []; n = 0
         def put(v, t, c):
             nonlocal n
-            v = np.asarray(v, float); v[:, 2] += F(v[:, 0], v[:, 1]); V.append(v); T.append(np.asarray(t, int).reshape(-1, 3) + n); S.extend([SLOTS.index(c)] * (len(t))); n += len(v)
+            v = np.asarray(v, float); v[:, 2] = np.maximum(0, v[:, 2] + F(v[:, 0], v[:, 1]) * (v[:, 2] > 0)); V.append(v); T.append(np.asarray(t, int).reshape(-1, 3) + n); S.extend([SLOTS.index(c)] * (len(t))); n += len(v)
         polys = lambda g: [orient(p) for p in (g.geoms if hasattr(g, "geoms") else [g]) if p.geom_type == "Polygon" and p.area > 1e-5]
         def flat(g, height, c, up=True):
             for p in polys(g):
