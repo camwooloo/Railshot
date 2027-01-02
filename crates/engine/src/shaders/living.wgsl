@@ -181,7 +181,7 @@ fn pattern_at(kind: i32, place: vec3<f32>, face: vec2<f32>, along: f32, high: f3
         if (shown < 0.999) {
             let at = along + (noise3(place * 60.0) - 0.5) * 0.14 - (shown * 1.3 - 0.15);
             on = smoothstep(0.02, -0.02, at);
-            front = smoothstep(0.06, 0.0, abs(at));
+            front = smoothstep(0.035, 0.0, abs(at));
         }
         if (skin.live[0].w > 50.0) {
             // A sculpt: its depth, creases and wear come from pictures, its colours from the paints.
@@ -234,5 +234,5 @@ fn pattern_at(kind: i32, place: vec3<f32>, face: vec2<f32>, along: f32, high: f3
             shine = shine * on;
             b.z = mix(0.35, b.z, on);
         }
-        shine += skin.line.rgb * front * 9.0 * (0.4 + noise3(place * 220.0));
+        shine += skin.line.rgb * front * 2.2 * (0.4 + noise3(place * 220.0));
     }
