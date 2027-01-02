@@ -129,7 +129,7 @@ const NAMES: [&str; 18] = [
     "leather-fine.webp", "metal-area.webp", "metal-paint.webp", "metal-fine.webp", "glow-area.webp", "glow-paint.webp", "glow-fine.webp",
 ];
 /// The ones that come with the engine.
-pub const HEROES: [(&str, Files); 6] = [
+pub static HEROES: [(&str, Files); 6] = [
     ("lamplighter", files!("lamplighter")),
     ("beekeeper", files!("beekeeper")),
     ("bellfounder", files!("bellfounder")),

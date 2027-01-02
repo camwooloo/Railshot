@@ -19,15 +19,15 @@ macro_rules! wear {
         Wear { shape: Cow::Borrowed(include_bytes!(concat!("wear/", $name, ".glb"))), masks: Cow::Borrowed(include_bytes!(concat!("wear/", $masks, ".png"))) }
     };
 }
-pub const TEE: Wear = wear!("street-tee");
-pub const TROUSERS: Wear = wear!("street-trousers");
+pub static TEE: Wear = wear!("street-tee");
+pub static TROUSERS: Wear = wear!("street-trousers");
 /// The left one.
-pub const SHOE: Wear = wear!("street-shoe");
+pub static SHOE: Wear = wear!("street-shoe");
 /// Gear that is worn over the clothes shares one picture: cloth in its upper half, hard plates in its lower one.
-pub const VEST: Wear = wear!("gear-vest", "gear");
+pub static VEST: Wear = wear!("gear-vest", "gear");
 /// For the left knee.
-pub const KNEE: Wear = wear!("gear-knee", "gear");
-pub const HELMET: Wear = wear!("gear-helmet", "gear");
+pub static KNEE: Wear = wear!("gear-knee", "gear");
+pub static HELMET: Wear = wear!("gear-helmet", "gear");
 
 /// Everything of a piece that is made of one material.
 pub struct Body {
@@ -95,7 +95,7 @@ mod tests {
 
     #[test]
     fn clothes_keep_to_their_limits() {
-        for (wear, most, names) in [(TEE, 18_000, ["tee", "lining"]), (TROUSERS, 33_000, ["trousers", "lining"]), (SHOE, 3_500, ["shoe"; 2]), (VEST, 3_000, ["gear"; 2]), (KNEE, 1_300, ["gear"; 2]), (HELMET, 2_200, ["gear"; 2])] {
+        for (wear, most, names) in [(&TEE, 18_000, ["tee", "lining"]), (&TROUSERS, 33_000, ["trousers", "lining"]), (&SHOE, 3_500, ["shoe"; 2]), (&VEST, 3_000, ["gear"; 2]), (&KNEE, 1_300, ["gear"; 2]), (&HELMET, 2_200, ["gear"; 2])] {
             let all = wear.read().unwrap();
             assert!(all.iter().map(|b| b.indices.len() / 3).sum::<usize>() <= most);
             for b in &all {

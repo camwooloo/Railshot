@@ -3298,7 +3298,7 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Result<Ve
     gem.info.glow = 1.3;
     all.push(gem);
     let flat = plain_cloth();
-    for (i, name, piece, main, detail) in [(TEE, "Tee", wear::TEE, look.hem, look.trim), (TROUSERS, "Baggy trousers", wear::TROUSERS, look.coat, look.trim), (SHOES, "Shoes", wear::SHOE, look.shoes, look.trim), (GEAR, "Gear", wear::VEST, look.gear, look.trim)] {
+    for (i, name, piece, main, detail) in [(TEE, "Tee", &wear::TEE, look.hem, look.trim), (TROUSERS, "Baggy trousers", &wear::TROUSERS, look.coat, look.trim), (SHOES, "Shoes", &wear::SHOE, look.shoes, look.trim), (GEAR, "Gear", &wear::VEST, look.gear, look.trim)] {
         // Nobody waits for the pictures of what isn't worn.
         let (c, f) = if d.pieces[i].indices.is_empty() { (even(1), even(1)) } else { piece.paint([hex(main), hex(detail), hex(detail)], |p| {
             // Wide legs get paler towards the ground, as if they were dusty or washed out.
