@@ -540,7 +540,7 @@ pub fn guide() -> String {
     shells   in a body they count instead of those of the skin
     sculpt   instead of forms, the name of a body that was sculpted in Blender, with depth, creases and wear in its pictures: the finest look of all. Ready ones: {}.
              Use it with \"without\" for every part that it takes the place of, as night-orrery does. Its colours are the paints of the skin, and leather is a setting of the skin.
-             The project's own are folders sculpts/NAME with shape.glb, tint.webp, fine.webp and marks.webp. tools/sculpt in Railshot's source makes them",
+             The project's own are folders sculpts/NAME with shape.glb, tint.webp, fine.webp and marks.webp. tools/sculpt in Railshot's source makes them. For a skin with 'drawn' shape.glb alone is enough",
         AREAS.iter().map(|(n, a)| format!("{n} ({a})")).collect::<Vec<_>>().join(", "),
         carve::guide(),
         super::sculpt::READY.map(|r| r.0).join(", ")

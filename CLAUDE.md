@@ -167,6 +167,8 @@ The player gets them with the op `weapons`: `{"op": "weapons", "list": ["rifle"]
 - The finest skins are sculpted: a script in `tools/sculpt` (see `orrery_rifle.py`) makes the shape in layers, with blades next to smooth areas, and `finish.py` renders and bakes it.
   `python3 finish.py look orrery_rifle out.png near 24 1400` shows it, `bake orrery_rifle FOLDER 2048 16` writes the four files for `arms/sculpts/NAME` or a project's `sculpts/NAME`.
   It needs `pip install bpy numpy pillow scipy shapely mapbox_earcut trimesh xatlas embreex`. Keep both halves under 45,000 triangles, and check the result in the engine, from near and in the hands.
+  `kit.py` there has what most of them share: the insides of a rifle, a pistol and a knife, handles, shells and a pen for engraved lines. `ember.py`, `crane.py`, `frost.py`, `serpent.py` and `storm.py` each hold
+  three weapons, named `ember:rifle`. Skins drawn in ink take no pictures: `finish.py shape comic:rifle FOLDER` is enough, and their lines belong into the shape. Add every ready one to `READY` in `sculpt.rs`.
 - `drawn` turns a skin into a drawing in ink, like the anime characters, with the same shader (`fs_toon`, `vs_ink`). `first-print` shows it. Patterns and the light of moments don't show on it.
   Each coloured edge draws the weapon's outline once more, so 3 outlines instead of 1, only for what wears it.
 - A skin has paints, up to four patterns (`layers`), added parts (`pieces`) and `moments`: `draw`, `look`, `reload`, `fire`, `fire-2`, `fire-3`, `hit`, `down` and `last`, each with keys over time,
