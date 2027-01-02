@@ -529,7 +529,12 @@ pub fn weapon(name: &str, painter: Painter, heard: Listener) -> Result<Vec<u8>, 
     let (mut body, mut all) = (Sorted::default(), vec![]);
     for (k, p) in ["body", "magazine", "action"].into_iter().enumerate() {
         if let Some(m) = part(p) {
-            coat.part(&mut body, &m, &|_| ([k as u8 + 1, 0, 0, 0], WHOLE), At::HERE);
+            // What was sculpted has pictures of its own, as skins do.
+            if m.mesh.groups.is_empty() {
+                coat.part(&mut body, &m, &|_| ([k as u8 + 1, 0, 0, 0], WHOLE), At::HERE);
+            } else {
+                coat.worn(&mut body, &m, k as u8 + 1, 1.0);
+            }
             all.extend(worn::faces(&m));
         }
     }
@@ -563,7 +568,10 @@ pub fn weapon(name: &str, painter: Painter, heard: Listener) -> Result<Vec<u8>, 
         p.sways(0.7);
         coat.file.numbers = knife_numbers();
     }
+    let mut lives = coat.lives;
+    lives.of.resize(coat.file.materials.len(), [-1, 0]);
     let mut f = coat.file;
+    f.lives = (!lives.numbers.is_empty()).then_some(lives);
     (f.arms, f.weapon, f.clips, f.shot) = (Some(arms), shape, p.clips, shot);
     Ok(write_weapon(&f))
 }

@@ -8,7 +8,7 @@ use crate::bots::pose::Additive;
 use crate::files::read_whole;
 use crate::math::{Vec3, dot, vec3};
 use crate::render::gpu;
-use crate::render::living::Living;
+use crate::render::living::{Living, MARK};
 use crate::render::model::{Coat, Model, Painting, read_bone};
 use crate::render::paint::{read_paints, smooth_gradients};
 use crate::skeleton::{Bone, Matrix, Quat, times};
@@ -603,7 +603,7 @@ impl Package {
             Some(base) => p.of_skin(l, painting, materials, base.num.knife.exists, &mut fx)?,
         }
         let mut living = None;
-        if base.is_some() && l.left() > 0 {
+        if l.left() > 0 && (base.is_some() || l.next_is(MARK)) {
             living = Some(Living::read(l, materials)?);
             painting.living();
         }

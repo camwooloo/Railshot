@@ -281,17 +281,17 @@ pub fn write_weapon(w: &WeaponFile) -> Vec<u8> {
             o.int(3);
             (0..4).for_each(|_| _ = o.int(0));
         }
-        if let Some(l) = &w.lives {
-            o.many(MARK).list(&l.numbers).list(&l.of);
-            o.int(l.glows.len());
-            for (action, g) in &l.glows {
-                o.text(action).list(&g.light).list(&g.reveal);
-            }
-        }
     } else {
         o.int(w.numbers.len());
         for (name, all) in &w.numbers {
             o.text(name).list(all);
+        }
+    }
+    if let Some(l) = &w.lives {
+        o.many(MARK).list(&l.numbers).list(&l.of);
+        o.int(l.glows.len());
+        for (action, g) in &l.glows {
+            o.text(action).list(&g.light).list(&g.reveal);
         }
     }
     o.0
