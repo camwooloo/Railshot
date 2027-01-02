@@ -347,11 +347,11 @@ pub const TOOLS: [Tool; 17] = [
         asks: ["Let me dodge with C, and with B on a gamepad.", "Save the game at every campfire.", "Load my last save and open the gate that is stuck."],
     },
     Tool {
-        name: "Roblox",
-        title: "Make a Roblox game",
-        about: "Build the map and write the scripts here, try it out, and get a real Roblox place.",
-        icon: icon::CUBE,
-        asks: ["Make a Roblox obby with ten stages that get harder.", "Turn my open scene into a Roblox game with coins and a shop.", "Find out why my Roblox script doesn't open the door."],
+        name: "Scripts",
+        title: "Write the rules",
+        about: "Scripts for your game, with mistakes marked as you type. Roblox's own scripts too.",
+        icon: icon::SCRIPT,
+        asks: ["Let the gate open when the player has three keys.", "Make a Roblox obby with ten stages that get harder.", "Find out why my script doesn't open the door."],
     },
     Tool {
         name: "Unreal",
@@ -375,7 +375,7 @@ pub struct Game {
     pub about: &'static str,
 }
 
-pub const GAMES: [Game; 14] = [
+pub const GAMES: [Game; 18] = [
     Game { id: "village-quest", name: "Village quest", about: "Third person" },
     Game { id: "neon-city", name: "Neon city", about: "First person" },
     Game { id: "side-platformer", name: "Side platformer", about: "Side view" },
@@ -390,6 +390,10 @@ pub const GAMES: [Game; 14] = [
     Game { id: "rooftop-run", name: "Rooftop run", about: "Fast movement" },
     Game { id: "gaslight-lanes", name: "Gaslight lanes", about: "Lanes and champions" },
     Game { id: "target-town", name: "Target town", about: "Weapons" },
+    Game { id: "roblox-obby", name: "Obby", about: "For Roblox" },
+    Game { id: "roblox-tycoon", name: "Tycoon", about: "For Roblox" },
+    Game { id: "roblox-falling-tiles", name: "Falling tiles", about: "For Roblox" },
+    Game { id: "roblox-coin-park", name: "Coin park", about: "For Roblox" },
 ];
 
 /// The graphics styles that have a picture.
@@ -435,6 +439,7 @@ pub const CAST: &[u8] = include_bytes!("../../engine/art/cast.jpg");
 pub const IN_CAST: usize = 13;
 
 pictures!(
+    "roblox-obby", "roblox-tycoon", "roblox-falling-tiles", "roblox-coin-park",
     "red-moor", "rainy-neon", "anime", "crimson-hall", "winter", "retro-pixel", "horror", "space", "golden-hour", "summer-road", "hand-painted",
     "low-poly", "noir", "comic-ink", "dreamy-pastel", "cartoon", "realistic-day", "overcast", "moonlit-night", "dark-anime", "dark-hall",
     "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "rooftop-run", "target-town", "gaslight-lanes",

@@ -876,7 +876,11 @@ impl Editor {
             self.next_desk = Some(Desk::Looks);
         }
         self.match_button(ui, doc);
-        w::section(ui, &c, "Player", icon::GAMES, true, |ui| player(ui, &c, doc));
+        if doc.scene.roblox.is_some() {
+            w::section(ui, &c, "Roblox", icon::GAMES, true, |ui| super::roblox::settings(ui, &c, doc));
+        } else {
+            w::section(ui, &c, "Player", icon::GAMES, true, |ui| player(ui, &c, doc));
+        }
         w::section(ui, &c, "Sound", icon::MUSIC, false, |ui| sound(ui, &c, doc));
         w::section(ui, &c, "Discord", icon::PEOPLE, false, |ui| discord(ui, &c, doc, actions));
     }

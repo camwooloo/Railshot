@@ -50,15 +50,16 @@ pub enum Desk {
     Cutscenes,
     Music,
     Controls,
-    Roblox,
+    /// The scripts of a game, also those for Roblox.
+    Scripts,
     Unreal,
 }
 
 impl Desk {
-    pub const ALL: [Self; 16] = [Self::Scene, Self::Map, Self::Land, Self::Characters, Self::Motions, Self::Looks, Self::Graphics, Self::Blocks, Self::Assets, Self::Effects, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox, Self::Unreal];
+    pub const ALL: [Self; 16] = [Self::Scene, Self::Map, Self::Land, Self::Characters, Self::Motions, Self::Looks, Self::Graphics, Self::Blocks, Self::Assets, Self::Effects, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Scripts, Self::Unreal];
     /// It only has buttons and no picture of a scene, so nothing moves by itself.
     pub fn flat(self) -> bool {
-        matches!(self, Self::Music | Self::Controls | Self::Roblox | Self::Unreal)
+        matches!(self, Self::Music | Self::Controls | Self::Scripts | Self::Unreal)
     }
     pub fn name(self) -> &'static str {
         self.tool().name
@@ -67,7 +68,8 @@ impl Desk {
     pub fn find(name: &str) -> Option<Self> {
         let is = |n: &str| n.eq_ignore_ascii_case(name);
         let own = Self::ALL.into_iter().find(|d| is(d.name()) || is(&format!("{d:?}")));
-        own.or_else(|| GROUPS.iter().find(|g| is(g.name)).map(|g| g.desks[0].0))
+        // Games for Roblox had a page of their own once.
+        own.or_else(|| is("roblox").then_some(Self::Scripts)).or_else(|| GROUPS.iter().find(|g| is(g.name)).map(|g| g.desks[0].0))
     }
     /// Its place in the bar.
     fn group(self) -> usize {
@@ -87,7 +89,7 @@ pub struct Group {
 }
 
 pub const GROUPS: [Group; 9] = [
-    Group { name: "World", icon: icon::SCENE, desks: &[(Desk::Scene, "Build"), (Desk::Map, "Map"), (Desk::Land, "Land"), (Desk::Looks, "Look"), (Desk::Graphics, "Graphics"), (Desk::Roblox, "Scripts")] },
+    Group { name: "World", icon: icon::SCENE, desks: &[(Desk::Scene, "Build"), (Desk::Map, "Map"), (Desk::Land, "Land"), (Desk::Looks, "Look"), (Desk::Graphics, "Graphics"), (Desk::Scripts, "Scripts")] },
     Group { name: "Characters", icon: icon::PEOPLE, desks: &[(Desk::Characters, "Characters")] },
     Group { name: "Motions", icon: icon::MOTION, desks: &[(Desk::Motions, "Motions")] },
     Group { name: "Assets", icon: icon::BOX, desks: &[(Desk::Blocks, "Building blocks"), (Desk::Assets, "Real objects"), (Desk::Unreal, "From Unreal")] },
@@ -607,7 +609,7 @@ impl Home {
                     Want::BringMotion => Some(Desk::Motions),
                     Want::Project(_) => self.desk,
                     // They only open a window over the page.
-                    Want::Export { roblox: false } if self.desk.is_some() => self.desk,
+                    Want::Export { .. } if self.desk.is_some() => self.desk,
                     _ => Some(Desk::Scene),
                 });
                 self.wants.push(w);
@@ -1300,7 +1302,8 @@ impl Home {
         add(icon::FOLDER, "Open a project", "A .railshot file, a folder, or one that was open before", Do::Pop(Pop::Projects));
         add(icon::IMPORT, "Import a model", "GLB, FBX, OBJ, STL or a 3D Builds export", Do::Import);
         add(icon::PEOPLE, "New character", "Choose the face, hair and clothes yourself", Do::Want(Want::NewCharacter));
-        add(icon::CUBE, "Roblox place", "Bring one in, make one of the open scene, or send it to Roblox", Do::Desk(Desk::Roblox));
+        add(icon::CUBE, "Roblox place", "Bring in an .rbxl or .rbxlx file", Do::Want(Want::BringRoblox));
+        add(icon::CUBE, "Export to Roblox", "Make a place of the open scene, or send it to Roblox", Do::Want(Want::Export { roblox: true }));
         add(icon::IMPORT, "Unreal Engine project", "Bring your own game over, or make its usmap", Do::Desk(Desk::Unreal));
         add(icon::MUSIC, "Music and sound studio", "Instruments, notes and a mixer", Do::Desk(Desk::Music));
         add(icon::SCENE, "Editor", "Build and change scenes by hand", Do::Desk(Desk::Scene));
@@ -1660,7 +1663,7 @@ mod tests {
             assert_eq!(Desk::find(d.name()), Some(d));
         }
         // Names from before, and those of whole groups.
-        for (name, d) in [("menus", Desk::Menus), ("ui", Desk::Menus), ("world", Desk::Scene), ("Looks", Desk::Looks), ("assets", Desk::Assets)] {
+        for (name, d) in [("menus", Desk::Menus), ("ui", Desk::Menus), ("world", Desk::Scene), ("Looks", Desk::Looks), ("assets", Desk::Assets), ("roblox", Desk::Scripts)] {
             assert_eq!(Desk::find(name), Some(d), "{name}");
         }
         assert_eq!(Desk::find("nothing"), None);
@@ -1702,15 +1705,12 @@ mod tests {
             seen.insert(format!("{:?}", b.home.desk.unwrap()));
             x += 12.0;
         }
-        assert_eq!(seen.into_iter().collect::<Vec<_>>(), ["Graphics", "Land", "Looks", "Map", "Scene"], "Roblox is only there for its games");
+        assert_eq!(seen.into_iter().collect::<Vec<_>>(), ["Graphics", "Land", "Looks", "Map", "Scene", "Scripts"]);
         b.home.open(Some(Desk::Land));
         b.home.open(Some(Desk::Effects));
         b.wait(0.2);
         b.press(68.0, 233.0);
         assert_eq!(b.home.desk, Some(Desk::Land));
-        b.home.roblox = true;
-        b.frame(vec![]);
-        assert!(b.editor.unwrap().2.left() > before);
     }
 
     #[test]

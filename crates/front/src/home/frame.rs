@@ -254,10 +254,9 @@ impl Home {
         }
     }
 
-    /// Whether a page of a group stands in the row above it. Two of them are only there when they have something to do.
+    /// Whether a page of a group stands in the row above it. That of Unreal is only there when it has something to do.
     fn offered(&self, group: usize, d: Desk) -> bool {
         match d {
-            Desk::Roblox => self.roblox || self.desk == Some(d),
             Desk::Unreal => self.desk == Some(d),
             _ => GROUPS[group].desks.iter().any(|o| o.0 == d),
         }

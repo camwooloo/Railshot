@@ -7,13 +7,16 @@
 
 use crate::assets::plain_name;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub mod guide;
+pub mod moves;
 pub mod publish;
 pub mod read;
 pub mod run;
 pub mod screen;
+pub mod studio;
 pub mod tools;
 pub mod values;
 pub mod write;
@@ -59,6 +62,9 @@ pub fn part(name: &str) -> Result<(&str, Side), String> {
 pub struct Place {
     /// Its scripts, such as `coins.server`, by the names of files in the folder `roblox` or of ready-made ones.
     pub scripts: Vec<String>,
+    /// Motions by the names that the game plays them under, such as `{"Walk": "stroll", "Wave": "wave-big"}`. They are those of the page Motions.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub motions: BTreeMap<String, String>,
     /// Studs a second.
     pub walk_speed: f32,
     /// Studs. 7.2 is usual.
@@ -76,7 +82,7 @@ pub struct Place {
 
 impl Default for Place {
     fn default() -> Self {
-        Self { scripts: vec![], walk_speed: 16.0, jump_height: 7.2, gravity: 196.2, health: 100.0, respawn: 3.0, camera_far: 128.0, lowest: -200.0 }
+        Self { scripts: vec![], motions: BTreeMap::new(), walk_speed: 16.0, jump_height: 7.2, gravity: 196.2, health: 100.0, respawn: 3.0, camera_far: 128.0, lowest: -200.0 }
     }
 }
 
@@ -88,6 +94,10 @@ impl Place {
                 return Err(format!("the Roblox script '{s}' is there twice"));
             }
         }
+        if self.motions.len() > moves::MOST {
+            return Err(format!("a Roblox game takes up to {} motions", moves::MOST));
+        }
+        self.motions.iter().try_for_each(|(call, motion)| moves::check(call, motion))?;
         let within = |name: &str, v: f32, low: f32, high: f32| (low..=high).contains(&v).then_some(()).ok_or_else(|| format!("{name} of the Roblox game must be from {low} to {high}"));
         within("walk_speed", self.walk_speed, 0.0, 500.0)?;
         within("jump_height", self.jump_height, 0.0, 300.0)?;
@@ -96,6 +106,22 @@ impl Place {
         within("respawn", self.respawn, 0.0, 60.0)?;
         within("camera_far", self.camera_far, 0.5, 2000.0)?;
         within("lowest", self.lowest, -50_000.0, 0.0)
+    }
+
+    /// For a scene that isn't made for Roblox: its player's pace in studs.
+    pub fn like(p: &crate::scene::PlayerSettings) -> Self {
+        let usual = Self::default();
+        if matches!(p.kind, crate::scene::PlayerKind::None) {
+            return usual;
+        }
+        Self {
+            // Roblox has one pace, and people on it mostly run.
+            walk_speed: (p.run_speed.max(p.walk_speed) * STUDS).clamp(0.0, 500.0),
+            jump_height: (p.jump_height * STUDS).clamp(0.0, 300.0),
+            gravity: (p.gravity * STUDS).clamp(1.0, 1000.0),
+            camera_far: if p.kind == crate::scene::PlayerKind::FirstPerson { 0.5 } else { usual.camera_far },
+            ..usual
+        }
     }
 
     /// The player of this engine with the same pace, for trying the game out.
@@ -126,7 +152,7 @@ macro_rules! ready {
 /// Scripts that come with the engine. They look for parts with a tag, so they work without changing a line.
 pub const READY: &[Ready] = ready!(
     "coins.server", "checkpoints.server", "hazards.server", "springs.client", "movers.server", "spinners.client", "crumble.server", "doors.server", "goal.server", "saving.server",
-    "messages.client", "rounds.server", "tycoon.server", "hud.client", "sprint.client",
+    "messages.client", "rounds.server", "tycoon.server", "hud.client", "sprint.client", "motions.module", "motions.client",
 );
 
 impl Ready {

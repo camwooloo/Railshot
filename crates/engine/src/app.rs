@@ -829,8 +829,8 @@ impl Engine {
         if let Some(p) = &mut self.play {
             p.finish();
             let g = p.game();
-            if g.world.roblox.is_some() {
-                self.editor.roblox.keep_log(&g.log.lines.iter().map(|l| l.1.clone()).collect::<Vec<_>>());
+            if g.world.roblox.is_some() || g.log.errors > 0 {
+                self.editor.scripts.keep_log(&g.log.lines.iter().map(|l| l.1.clone()).collect::<Vec<_>>());
             }
         }
         self.play = None;
@@ -1757,7 +1757,7 @@ impl Engine {
             }
             Action::BringIn(paths) if paths.iter().any(|p| is_place(p)) => {
                 let said = paths.iter().find(|p| is_place(p)).map_or(Err("there is no place".into()), |p| self.bring_place(p));
-                self.editor.go_to(Desk::Roblox);
+                self.editor.go_to(Desk::Scene);
                 self.editor.roblox.said = Some(said.clone());
                 Some(said.unwrap_or_else(|e| format!("It didn't work: {e}")))
             }
@@ -1887,7 +1887,7 @@ impl Engine {
         self.editor.unreal.choose(f, &self.doc.root, what).err().map(|e| format!("It didn't work: {e}"))
     }
 
-    /// What the page Roblox asks for.
+    /// What people ask for in the export window, on its side for Roblox.
     fn roblox(&mut self, a: crate::editor::roblox::Ask) -> Option<String> {
         use crate::editor::roblox::Ask;
         use crate::roblox::{publish, tools};
