@@ -373,6 +373,67 @@ pub struct PlayerSettings {
     /// The id of an object that shows the player instead of the walking figure.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<u32>,
+    /// Dashes, slides, jumps off walls and the like. Nothing for a player who only walks, runs and jumps.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agile: Option<Box<Agile>>,
+}
+
+/// One setting of fast movement: its name in files, its words in the editor, what it does, its range, and its unit.
+pub struct AgileSetting {
+    pub name: &'static str,
+    pub label: &'static str,
+    pub about: &'static str,
+    /// The editor's bar goes from the first to the second number, and files up to the third.
+    pub range: (f32, f32, f32),
+    pub unit: &'static str,
+    pub of: fn(&mut Agile) -> &mut f32,
+}
+
+macro_rules! agile {
+    ($($name:ident $usual:literal ($low:literal, $high:literal, $most:literal) $unit:literal $label:literal $about:literal;)*) => {
+        /// What a player can do who moves fast.
+        #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+        #[serde(default, deny_unknown_fields)]
+        pub struct Agile { $(pub $name: f32),* }
+        impl Default for Agile {
+            fn default() -> Self {
+                Self { $($name: $usual),* }
+            }
+        }
+        pub const AGILE: &[AgileSetting] = &[$(AgileSetting { name: stringify!($name), label: $label, about: $about, range: ($low, $high, $most), unit: $unit, of: |a| &mut a.$name }),*];
+    };
+}
+
+agile! {
+    stamina 3.0 (0.0, 8.0, 50.0) "" "Stamina" "How many bars there are. A dash, an air dash, a jump out of a dash and a second jump in the air cost one, later wall jumps and dives half. 0 makes everything free";
+    stamina_back 4.5 (0.5, 15.0, 120.0) " s" "Stamina back" "Seconds until one bar is back";
+    dash 9.0 (0.0, 20.0, 100.0) " m" "Dash" "How far a dash goes. 0 for none";
+    dash_seconds 0.55 (0.1, 1.5, 5.0) " s" "Dash takes" "How long a dash takes. Shorter is faster";
+    air_dashes 1.0 (0.0, 5.0, 100.0) "" "Dashes in the air" "How many until the player lands again";
+    dash_jump 1.3 (0.0, 3.0, 10.0) "x" "Jump out of a dash" "How much higher than usual, and it keeps the speed of the dash. 0 for none";
+    slide_from 6.0 (0.0, 20.0, 100.0) " m/s" "Slides from" "Whoever crouches at this speed or on a slope slides. 0 for none";
+    slide_drag 3.2 (0.0, 15.0, 100.0) " m/s²" "Slide slows" "How quickly a slide gets slower on flat ground";
+    crouch_speed 2.8 (0.0, 10.0, 100.0) " m/s" "Crouches" "How fast the player walks while crouching";
+    wall_jump 1.6 (0.0, 5.0, 50.0) " m" "Wall jump" "How high a jump off a wall goes. Each one in a row gets lower. 0 for none";
+    wall_push 7.0 (0.0, 20.0, 100.0) " m/s" "Wall push" "How fast it goes away from the wall";
+    wall_slide 5.0 (0.0, 20.0, 100.0) " m/s" "Slides down walls" "How fast a player falls who pushes against a wall. 0 falls as usual";
+    mantle 2.3 (0.0, 4.0, 20.0) " m" "Climbs ledges" "How far above the feet an edge can be that the player climbs over with jump held. 0 for none";
+    dive 24.0 (0.0, 60.0, 200.0) " m/s" "Dive" "How fast the player goes down after crouch was pressed twice in the air. 0 for none";
+    fade 15.0 (1.0, 60.0, 500.0) " m/s²" "Speed fades" "How quickly the player gets back to running after a dash or a slide. Lower keeps the speed longer";
+    top_speed 32.0 (5.0, 80.0, 200.0) " m/s" "Top speed" "Nobody gets faster than this along the ground";
+}
+
+impl Agile {
+    fn check(&self) -> Result<(), String> {
+        let mut own = *self;
+        for s in AGILE {
+            let low = if s.range.0 == 0.0 { 0.0 } else { s.range.0.min(0.1) };
+            if !(low..=s.range.2).contains(&*(s.of)(&mut own)) {
+                return Err(format!("{} of the player's agile setting must be from {low} to {}", s.name, s.range.2));
+            }
+        }
+        Ok(())
+    }
 }
 
 impl Default for PlayerSettings {
@@ -392,6 +453,7 @@ impl Default for PlayerSettings {
             camera_motion: 1.0,
             outfit: 1,
             body: None,
+            agile: None,
         }
     }
 }
@@ -602,6 +664,9 @@ impl Scene {
         within("outfit", p.outfit as f32, 1.0, crate::kit::MAX_VARIANT as f32)?;
         within("air_control", p.air_control, 0.0, 1.0)?;
         within("camera_motion", p.camera_motion, 0.0, 2.0)?;
+        if let Some(a) = &p.agile {
+            a.check()?;
+        }
         if !(0.0..=2.0).contains(&self.sound.volume) {
             return Err("the sound's volume must be from 0 to 2".into());
         }

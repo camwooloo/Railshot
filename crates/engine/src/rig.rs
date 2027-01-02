@@ -4,6 +4,7 @@
 //! and where every bone is at a moment.
 
 use crate::limbs::{Below, Feet, Limbs};
+use crate::player::Act;
 use crate::world::STEP;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Quat, Vec3, Vec4};
@@ -472,6 +473,19 @@ const WALK: &[&str] = &["walk"];
 const RUN: &[&str] = &["run", "jog", "sprint", "gallop"];
 const JUMP: &[&str] = &["jump", "leap"];
 const FALL: &[&str] = &["fall", "air", "jump"];
+/// What agile players do. Models without such an animation run, jump or fall instead.
+fn words(act: Act) -> &'static [&'static str] {
+    match act {
+        Act::None => &[],
+        Act::Dash => &["dash"],
+        Act::Slide => &["slide", "sliding"],
+        Act::Crouch => &["crouch", "sneak"],
+        Act::Climb => &["climb", "mantle", "vault"],
+        Act::Wall => &["wall"],
+        Act::Ride => &["hang", "zipline", "ride"],
+        Act::Dive => &["dive"],
+    }
+}
 
 /// How something moves right now, which decides what it plays by itself.
 #[derive(Clone, Copy, Debug, Default)]
@@ -487,6 +501,8 @@ pub struct Going {
     pub turn: Quat,
     /// Tells figures apart, so that they don't all blink at once.
     pub seed: u32,
+    /// What an agile player does.
+    pub act: Act,
 }
 
 /// Everything about a figure that swings by itself, in the world.
@@ -769,6 +785,13 @@ impl Motion {
     /// Standing, walking, running and jumping, as far as the model can do them.
     fn choose(&self, rig: &Rig, g: Going) -> (Option<usize>, f32) {
         let (idle, walk, run) = (rig.role(IDLE), rig.role(WALK), rig.role(RUN));
+        if g.act != Act::None
+            && let Some(c) = rig.role(words(g.act))
+        {
+            // Crouching stands still when its player does.
+            let rate = if g.act == Act::Crouch { (g.speed / (2.4 * g.scale.max(1e-3))).min(1.8) } else { 1.0 };
+            return (Some(c), rate);
+        }
         if let Some(up) = g.air
             && let Some(c) = if up > 0.0 { rig.role(JUMP) } else { rig.role(FALL) }
         {

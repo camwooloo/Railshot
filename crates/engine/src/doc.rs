@@ -1191,7 +1191,14 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             }
             if !op["player"].is_null() {
                 let Value::Object(mut fields) = json!(scene.player) else { return Err("internal error".into()) };
-                merge(&mut fields, op["player"].as_object().ok_or("'player' must be a set of fields")?);
+                let mut new = op["player"].as_object().ok_or("'player' must be a set of fields")?.clone();
+                // Just true or false switches fast movement on and off.
+                match new.get("agile") {
+                    Some(Value::Bool(true)) => drop(new.insert("agile".into(), json!(scene.player.agile.as_deref().copied().unwrap_or_default()))),
+                    Some(Value::Bool(false)) => drop(new.insert("agile".into(), Value::Null)),
+                    _ => {}
+                }
+                merge(&mut fields, &new);
                 scene.player = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("player field: {e}"))?;
             }
             if !op["sound"].is_null() {

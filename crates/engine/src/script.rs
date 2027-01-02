@@ -709,6 +709,13 @@ impl UserData for PlayerHandle {
             Ok(g.world.scene.player.body.filter(|id| g.world.at(*id).is_some()).map(|id| Handle { id, game: p.0.clone(), shared: p.1.clone() }))
         });
         f.add_field_method_get("on_ground", |_, p| Ok(p.0.borrow().player.grounded()));
+        f.add_field_method_get("action", |_, p| Ok(p.0.borrow().player.act().name()));
+        f.add_field_method_get("stamina", |_, p| Ok(p.0.borrow().player.stamina().0));
+        f.add_field_method_set("stamina", |_, p, v: f32| {
+            p.0.borrow_mut().player.set_stamina(finite(v)?);
+            Ok(())
+        });
+        f.add_field_method_get("max_stamina", |_, p| Ok(p.0.borrow().player.stamina().1));
         f.add_field_method_get("enabled", |_, p| Ok(p.0.borrow().player.enabled));
         f.add_field_method_set("enabled", |_, p, v: bool| {
             p.0.borrow_mut().player.enabled = v;
@@ -718,6 +725,21 @@ impl UserData for PlayerHandle {
     }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("player"));
+        m.add_method("dash", |_, p, ()| {
+            p.0.borrow_mut().player.dash();
+            Ok(())
+        });
+        m.add_method("jump", |_, p, ()| {
+            p.0.borrow_mut().player.jump();
+            Ok(())
+        });
+        m.add_method("ride", |_, p, (from, to, speed): (Vector, Vector, Option<f32>)| {
+            Ok(p.0.borrow_mut().player.ride(from_lua(from)?, from_lua(to)?, finite(speed.unwrap_or(16.0))?))
+        });
+        m.add_method("let_go", |_, p, ()| {
+            p.0.borrow_mut().player.let_go();
+            Ok(())
+        });
     }
 }
 

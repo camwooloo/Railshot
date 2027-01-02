@@ -1032,10 +1032,10 @@ impl Engine {
     /// What the player wants, from the keys and sticks that belong to it.
     fn moves(&mut self, dt: f32) -> Input {
         let Some(p) = &mut self.play else { return Input::default() };
-        let (m, jump, turn) = {
+        let (m, jump, dash, turn) = {
             let g = &mut *p.game_mut();
             let i = &mut g.world.input;
-            (i.moves(), i.take_jump(), self.store.controls().stick_turn)
+            (i.moves(), i.take_jump(), i.take_dash(), self.store.controls().stick_turn)
         };
         if m.look != Vec2::ZERO && self.bench.is_none() {
             let t = self.store.taste();
@@ -1043,7 +1043,7 @@ impl Engine {
             let speed = m.look * m.look.length() * turn.to_radians() * t.stick_speed * dt;
             p.look(speed.x, if t.invert_look { speed.y } else { -speed.y } * 0.62);
         }
-        Input { walk: m.walk, run: m.run, jump, let_go: !m.jump }
+        Input { walk: m.walk, run: m.run, jump, let_go: !m.jump, hold: m.jump, crouch: m.crouch, dash }
     }
 
     fn key(&self, k: KeyCode) -> f32 {
@@ -1086,7 +1086,9 @@ impl Engine {
         self.read_pad();
         let mut input = self.moves(dt);
         if let Some(w) = &mut self.walk {
-            input = w.input;
+            // What a tool holds down counts like the keys of a player.
+            let held = if w.keys.is_empty() { Input::default() } else { input };
+            input = Input { jump: w.input.jump || held.jump, hold: w.input.hold || held.hold, crouch: held.crouch, dash: held.dash, ..w.input };
             if let Some(p) = &self.play
                 && !w.keys.is_empty()
             {
@@ -2169,6 +2171,8 @@ impl Engine {
                     run: r.args["run"] == true,
                     jump: r.args["jump"] == true,
                     let_go: false,
+                    hold: r.args["jump"] == true,
+                    ..Default::default()
                 };
                 let left = n("seconds").unwrap_or(1.0).clamp(0.0, 30.0);
                 self.walk = Some(Walk { input, left, keys, reply: r.reply });

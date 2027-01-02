@@ -1,0 +1,10 @@
+{
+  "about": "Used by the ready-made script stamina: the bars that dashes and jumps in the air cost",
+  "enter": "fade",
+  "seconds": 0.2,
+  "values": {"stamina": 3, "max_stamina": 3, "stamina_used": false},
+  "examples": {"stamina": 1.6, "max_stamina": 3, "stamina_used": true},
+  "elements": [
+    {"id": "stamina", "kind": "bar", "at": "center", "y": 110, "w": 230, "h": 12, "value": "stamina", "max": "max_stamina", "parts": 3, "color": "accent", "if": "stamina_used"}
+  ]
+}
