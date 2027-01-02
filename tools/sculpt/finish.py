@@ -143,7 +143,10 @@ def look(name, out, view="side", samples="48", width="1600"):
     s = scene(int(samples)); mod = importlib.import_module(name); S, o, mod = build(name, picture("art", mod.art()))
     m = o.modifiers.new("m", "MIRROR"); m.use_axis = (False, True, False); m.use_clip = False; m.merge_threshold = .002
     light(); from mathutils import Vector
-    at, to, angle = VIEWS[view]; c = bpy.data.cameras.new("c"); c.angle = math.radians(angle); k = bpy.data.objects.new("c", c); bpy.context.collection.objects.link(k); k.location = at; k.rotation_euler = (Vector(to) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
+    # near@pistol is the same place for something smaller.
+    view, _, kind = view.partition("@"); at, to, angle = VIEWS[view]
+    if kind: q, k = dict(pistol=((3.6, 0, 2.2), .36), knife=((9, 0, 1.2), .5))[kind]; mid = (10, 0, 1.2); move = lambda p: [q[i] + (p[i] - mid[i]) * k for i in range(3)]; at, to = move(at), move(VIEWS["side"][1] if view == "near" else to)
+    c = bpy.data.cameras.new("c"); c.angle = math.radians(angle); k = bpy.data.objects.new("c", c); bpy.context.collection.objects.link(k); k.location = at; k.rotation_euler = (Vector(to) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
     s.camera = k; s.render.resolution_x = int(width); s.render.resolution_y = int(int(width) * .56); s.render.filepath = os.path.abspath(out); bpy.ops.render.render(write_still=True)
 
 def bake(name, folder, size="2048", samples="24"):

@@ -22,7 +22,7 @@ macro_rules! ready {
     ]) };
 }
 type Files = [&'static [u8]; 4];
-pub const READY: [(&str, Files); 1] = [ready!("night-orrery-rifle")];
+pub const READY: [(&str, Files); 3] = [ready!("night-orrery-rifle"), ready!("night-orrery-pistol"), ready!("night-orrery-knife")];
 /// What a corner is made of, after the six paints: leather, which keeps its own colour.
 const LEATHER: u32 = 6;
 /// Its usual colour.
