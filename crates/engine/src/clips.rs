@@ -257,8 +257,10 @@ pub fn call(root: &Path) {
     let mut c = std::process::Command::new(program);
     c.arg("--root").arg(root).args(["--film-clips", "--background", "--mute"]);
     c.current_dir(root).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    if let Err(e) = railshot_front::pc::quiet(&mut c).spawn() {
-        eprintln!("clips can't be filmed: {e}");
+    match railshot_front::pc::quiet(&mut c).spawn() {
+        // Somebody has to hear that it has ended, or Linux keeps its entry.
+        Ok(mut c) => drop(std::thread::spawn(move || c.wait())),
+        Err(e) => eprintln!("clips can't be filmed: {e}"),
     }
 }
 
@@ -309,6 +311,25 @@ pub fn camera(o: &Order, before: Option<&Scene>, after: &Scene, library: &Librar
     if let Some((eye, target)) = o.camera {
         return cut(drift(eye.into(), target.into(), 0.0, seconds));
     }
+    if let Some(who) = after.objects.iter().find(|x| x.model.as_ref().is_some_and(|m| o.people.contains_key(m))) {
+        // A portrait: all of them in the picture, from the front, and a little around them.
+        let size = Vec3::from(who.size);
+        let far = size.y.max(size.x * 0.7) * 0.5 * 1.2 / (FOV.to_radians() * 0.5).tan();
+        let at = who.pos() + Vec3::Y * size.y * 0.01;
+        let dir = Vec3::new(0.12, 0.1, 1.0).normalize();
+        if before.is_some() {
+            return cut(arc(at + dir * far, at, seconds, 0.9));
+        }
+        // Somebody new: first all of them, then their face and clothes from nearby.
+        let mut shots = arc(at + dir * far, at, seconds * 0.5, 0.7);
+        let face = who.pos() + Vec3::Y * size.y * 0.27;
+        let mut near = arc(face + Vec3::new(-0.3, 0.05, 1.0).normalize() * far * 0.52, face, seconds * 0.5, 0.5);
+        near.iter_mut().for_each(|s| s.at += seconds * 0.5);
+        near[0].way = Way::Cut;
+        shots.pop();
+        shots.extend(near);
+        return cut(shots);
+    }
     let c = before.map(|b| compare(b, after, &o.people)).unwrap_or_default();
     let mut spots: Vec<Spot> = match o.object.and_then(|id| after.get(id)) {
         Some(one) => vec![spot(one, library)],
@@ -351,7 +372,7 @@ pub fn camera(o: &Order, before: Option<&Scene>, after: &Scene, library: &Librar
     }
     let (at, around) = middle(&spots);
     let (eye, target) = place(&spots, at, around, usual.map_or(spawn.0, |u| u.0), world);
-    cut(arc(eye, target, seconds))
+    cut(arc(eye, target, seconds, 0.3))
 }
 
 /// The best place to see these from: near, with nothing before them, and in front of faces.
@@ -385,10 +406,10 @@ fn place(spots: &[Spot], at: Vec3, around: f32, side: Vec3, world: &World) -> (V
     (best.1, at)
 }
 
-/// Slowly around what there is to see, and a little nearer.
-fn arc(eye: Vec3, target: Vec3, seconds: f32) -> Vec<Shot> {
+/// Slowly around what there is to see, by `turn` in all, and a little nearer.
+fn arc(eye: Vec3, target: Vec3, seconds: f32, turn: f32) -> Vec<Shot> {
     let way = eye - target;
-    let at = |part: f32| target + Quat::from_rotation_y((part - 0.5) * 0.3) * way * (1.06 - 0.12 * part);
+    let at = |part: f32| target + Quat::from_rotation_y((part - 0.5) * turn) * way * (1.06 - 0.12 * part);
     (0..=4).map(|i| i as f32 / 4.0).map(|t| Shot { at: t * seconds, eye: at(t).into(), target: target.into(), fov: FOV, way: Way::Straight, ..Default::default() }).collect()
 }
 
@@ -402,8 +423,8 @@ fn drift(eye: Vec3, target: Vec3, from: f32, to: f32) -> Vec<Shot> {
 /// A character that stands in no scene gets a dark room of their own, as on the pages of the program.
 pub fn stage(people: &str, size: Vec3) -> Scene {
     use crate::scene::{Environment, Light, Material, Rgb};
-    let back = Rgb::hex(0x2b2a2e);
-    let floor = Object { id: 1, name: "Ground".into(), shape: Shape::Cylinder, material: Material::Plain, tint: Some(Rgb::hex(0x565456)), position: [0.0, -0.03, 0.0], size: [3.4, 0.06, 3.4], solid: true, ..Default::default() };
+    let back = Rgb::hex(0x66636d);
+    let floor = Object { id: 1, name: "Ground".into(), shape: Shape::Cylinder, material: Material::Plain, tint: Some(Rgb::hex(0x565456)), position: [0.0, -0.03, 0.0], size: [5.0, 0.06, 5.0], solid: true, ..Default::default() };
     let body = Object { id: 2, name: railshot_front::pc::title(people.strip_prefix(crate::character::PREFIX).unwrap_or(people)), shape: Shape::Model, model: Some(people.into()),
         position: [0.0, size.y * 0.5, 0.0], size: size.into(), ..Default::default() };
     let rim = Light { color: Rgb::hex(0xffb27a), intensity: 6.0, range: 8.0, bounce: false, ..Default::default() };

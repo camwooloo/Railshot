@@ -87,6 +87,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `limbs.rs` | Finds the limbs of any skeleton, and sets feet on stairs and slopes |
 | `limp.rs` | Bodies that fall by physics, come to rest and get up |
 | `cutscene.rs` | Cutscenes: the format, playing them in a game and looking at any moment of one. `GUIDE` in it is what AI tools read |
+| `clips.rs`, `clips/`, `app/clips.rs` | Short clips of what AI has changed: what is different and where to look from, `words.rs` the words in the picture, `video.rs` the MP4 file, and the helper that films. Finished ones are read by `crates/front/src/clips.rs` |
 | `figures.rs`, `shaders/pose.wgsl` | Bends characters on the graphics card, only when their pose changes and only when they are seen |
 | `character.rs`, `character/` | Draws characters from the settings in `characters/`: face, eyes and hair in code, clothes and armour from the wardrobe |
 | `drawing.rs`, `drawn.rs`, `shaders/drawn.wgsl` | Drawn models: flat pictures in layers with bones, strands of hair, wind and light |
@@ -255,6 +256,17 @@ A motion is `motions/NAME.json`, put together from others, or `motions/NAME.moti
 - `o:fall(push)` and `o:get_up()` in scripts, or the ready-made script `topple`. Only for 3D characters with arms and legs; drawn figures have none.
 - Read `cutscene_guide`, make one with the `cutscene` change, and check it with `look_at_cutscene`. Cutscenes are part of the scene file.
   The scene `uninvited` shows all three. Pictures of a cutscene and the Cutscenes page run no scripts, so a body that a script lets fall only falls in the game.
+
+## Clips of what AI changes
+
+When an AI tool saves a scene that looks different, or makes or changes a character, Railshot films a few seconds of it: before, a wipe, after.
+They stand in `.railshot/clips/NAME/` with `clip.mp4`, small pictures (`000.jpg`...) and `clip.json`. People switch them off, and say how much room they may take, in the settings.
+- Give `save_scene` a `what_is_new` in a few words: it becomes the title. `make_clip` makes one right away and answers with the path and six moments of it. With `play` it shows the game being played.
+- The engine that saves only writes down an order. `railshot --film-clips --background`, which it starts, waits until nothing was saved for 45 seconds, nobody plays and nobody needs the PC, films, and closes. Never film in an engine that somebody uses.
+- Saves of one scene that wait together become one clip, from how it was before the first.
+- Windows' own encoder writes the video (Media Foundation), so nothing is downloaded and nothing of an encoder is in this repository. Elsewhere it is `ffmpeg`, if there is one. Clips have no sound.
+- Games that people export never film: no AI tool saves in them.
+- To see a video that the test writes: `CLIP_VIDEO=file.mp4 cargo test -p railshot a_video_is_written`.
 
 ## Painted heroes, for brawlers and lane games
 
