@@ -110,6 +110,14 @@ pub const ALL: &[Starter] = &[
         build: keep,
     },
     Starter {
+        name: "rooftop-run",
+        about: "Third person with fast movement: dash, slide, jump off walls, climb over edges, ride a cable and dive from roof to roof high above a city. Find the 12 gems on the way to the star",
+        style: "golden-hour",
+        camera: ([3.4, 3.2, 12.5], [-1.0, 1.0, -14.0]),
+        floats: false,
+        build: rooftops,
+    },
+    Starter {
         name: "blank",
         about: "Only a meadow, a sky and a player, for a game of your own",
         style: "realistic-day",
@@ -407,6 +415,87 @@ fn sky(b: &mut Build) {
         b.sized(["oak-tree", "pine-tree", "birch-tree", "crystals"][i as usize % 4], 1 + i % 3, at, i as f32 * 31.0, 1.2);
     }
     b.horizon(240.0, -60.0);
+}
+
+fn rooftops(b: &mut Build) {
+    // Everything was tried out with the usual numbers of fast movement. The test `the_rooftops_can_be_run` runs it.
+    b.op(json!({ "op": "scene", "clear": true, "name": "Rooftop run", "spawn": [0.0, 0.1, 7.0], "spawn_yaw": 0.0, "scripts": ["rules", "stamina"],
+        "player": { "kind": "third_person", "run_speed": 8.5, "jump_height": 1.5, "gravity": 20.0, "jumps": 2, "air_control": 0.5, "outfit": 3, "camera_distance": 5.0, "agile": true } }));
+    let hint = |b: &mut Build, words: &str, at: At, size: At| {
+        b.op(json!({ "op": "add", "object": { "name": "Hint", "shape": "none", "solid": false, "position": at, "size": size, "script": "hint", "data": { "words": words } } }));
+    };
+    let check = |b: &mut Build, at: At, size: At| {
+        b.op(json!({ "op": "add", "object": { "name": "Checkpoint", "shape": "none", "solid": false, "position": at, "size": size, "script": "checkpoint" } }));
+    };
+    // The way: which building, and where the middle of its roof is.
+    for (v, [x, y, z]) in [
+        (3, [0.0, 0.0, 0.0]), (2, [0.0, 0.0, -21.0]), (1, [0.0, -1.0, -44.0]), (1, [0.0, 2.6, -60.0]), (2, [0.0, -6.3, -96.5]), (1, [0.0, -9.0, -122.0]), (3, [40.0, -16.0, -166.0]), (4, [40.0, -7.0, -184.0]), (1, [40.0, -22.0, -200.0]),
+    ] {
+        b.put("rooftop", v, [x, y - 60.0, z], 0.0);
+    }
+    hint(b, "[dash] to dash, [jump] to jump, again in the air for a second one", [0.0, 2.0, 4.0], [12.0, 4.0, 11.0]);
+    b.put("roof-vent", 1, [-4.2, 0.0, 2.0], 90.0);
+    b.put("roof-vent", 1, [4.4, 0.0, -3.0], 0.0);
+    b.put("billboard", 1, [-4.9, 0.0, -5.6], 75.0);
+    // Under the pipes.
+    hint(b, "Run and hold [crouch] to slide", [0.0, 2.0, -17.0], [18.0, 4.0, 3.6]);
+    for x in [-6.0, 0.0, 6.0] {
+        b.put("roof-pipes", 1, [x, 0.0, -21.0], 0.0);
+    }
+    hint(b, "Too far for a jump: [dash], and [jump] while you dash", [0.0, 2.0, -25.0], [18.0, 4.0, 4.0]);
+    check(b, [0.0, 1.0, -44.0], [12.0, 4.0, 12.0]);
+    b.put("roof-vent", 1, [-4.0, -1.0, -42.0], 0.0);
+    hint(b, "Jump at the wall and hold [jump] to climb over the edge", [0.0, 1.0, -47.5], [12.0, 4.0, 5.0]);
+    check(b, [0.0, 4.6, -60.0], [12.0, 4.0, 12.0]);
+    // Two walls with gems high up between them.
+    hint(b, "Jump from wall to wall to get up there", [-3.2, 4.6, -60.0], [5.0, 4.0, 8.0]);
+    b.put("billboard", 2, [-5.2, 2.6, -60.0], 90.0);
+    b.put("billboard", 3, [-1.8, 2.6, -60.0], 90.0);
+    // Down the slide, and over a wide street with its speed.
+    hint(b, "Hold [crouch] and slide down", [2.6, 4.6, -63.5], [5.0, 4.0, 4.0]);
+    b.op(json!({ "op": "add", "object": { "name": "Slide", "material": "steel", "tint": "#8fa3b8", "position": [2.6, -2.05, -78.3], "size": [5.0, 0.4, 26.2], "rotation": [-20.0, 0.0, 0.0], "locked": true } }));
+    for x in [0.0, 5.2] {
+        b.op(json!({ "op": "add", "object": { "name": "Edge of the slide", "material": "glowing", "tint": "#22d8ff", "position": [x, -1.9, -78.3], "size": [0.12, 0.3, 26.2], "rotation": [-20.0, 0.0, 0.0], "locked": true } }));
+    }
+    check(b, [0.0, -4.5, -96.5], [18.0, 4.0, 12.0]);
+    b.put("billboard", 4, [-5.0, -6.3, -98.0], 20.0);
+    check(b, [0.0, -7.0, -122.0], [12.0, 4.0, 12.0]);
+    // The cable, from a mast on one roof to a mast on the next.
+    hint(b, "Jump at the cable to ride it. [jump] to jump off", [1.0, -7.0, -124.5], [10.0, 4.0, 7.0]);
+    for [x, y, z] in [[1.0, -9.0, -125.4], [39.0, -16.0, -161.4f32]] {
+        b.op(json!({ "op": "add", "object": { "name": "Mast", "shape": "cylinder", "material": "steel", "position": [x, y + 1.7, z], "size": [0.22, 3.4, 0.22], "locked": true } }));
+    }
+    b.op(json!({ "op": "add", "object": { "name": "Cable", "shape": "none", "solid": false, "position": [1.0, -5.8, -125.4], "script": "zipline", "data": { "to": [38.0, -7.0, -36.0], "speed": 18, "grab": true } } }));
+    check(b, [40.0, -14.0, -166.0], [12.0, 4.0, 20.0]);
+    b.put("roof-vent", 1, [36.4, -16.0, -168.0], 90.0);
+    b.live("spring", 1, [40.0, -16.0, -173.5], 0.0, true, "spring", json!({ "power": 22 }));
+    check(b, [40.0, -5.0, -184.0], [8.0, 4.0, 8.0]);
+    hint(b, "Jump off, then press [crouch] twice to dive", [40.0, -5.0, -185.0], [8.0, 4.0, 6.0]);
+    for x in [-3.6, 3.6] {
+        b.put("billboard", if x > 0.0 { 1 } else { 2 }, [40.0 + x * 1.2, -22.0, -203.0], x * -8.0);
+    }
+    b.live("star", 1, [40.0, -21.2, -202.6], 0.0, false, "goal", json!({ "needs_all": true, "words": "What a run!" }));
+    for (i, p) in [
+        [0.0, 0.7, -6.0], [0.0, 1.6, -12.4], [0.0, 0.4, -21.0], [0.0, 2.2, -32.0], [0.0, 3.4, -53.6], [-3.5, 7.4, -60.0], [2.6, 0.2, -74.0], [2.6, -3.9, -86.0], [0.9, -4.0, -109.5], [20.0, -11.2, -143.4], [40.1, -7.4, -176.4], [40.0, -14.0, -195.4],
+    ].into_iter().enumerate() {
+        b.live("gem", 1 + i as u32 % 3, p, i as f32 * 40.0, false, "coin", json!({ "kind": "gem" }));
+    }
+    // The city all around, and its streets far below.
+    b.slab("Streets", "stone", [900.0, 1.0, 900.0], [20.0, -62.0, -95.0]);
+    for i in 0..46u32 {
+        let side = if i % 2 == 0 { -1.0 } else { 1.0 };
+        let z = 30.0 - (i / 2) as f32 * 11.5;
+        let near = if side > 0.0 && z < -100.0 { 66.0 } else { 24.0 };
+        let (x, low) = (side * (near + (i * 7 % 5) as f32 * 3.0), -4.0 - (i * 13 % 11) as f32 * 1.7);
+        b.put("rooftop", 1 + i * 5 % 4, [x, low - 64.0, z], (i % 4) as f32 * 90.0);
+        if i % 3 == 0 {
+            b.put("billboard", 1 + i % 4, [x, low - 4.0, z], side * 90.0);
+        }
+    }
+    for i in 0..26u32 {
+        let (a, r) = (i as f32 / 26.0 * 6.283, 130.0 + (i * 29 % 70) as f32);
+        b.sized("skyscraper", 1 + i % 4, [20.0 + a.sin() * r, -61.5, -95.0 + a.cos() * r * 1.25], i as f32 * 90.0, 1.3 + (i * 11 % 7) as f32 * 0.08);
+    }
 }
 
 fn dungeon(b: &mut Build) {
@@ -927,8 +1016,9 @@ mod tests {
                 p.run("for id in player.data.field.all do send('hit', { object = id, damage = 9999, by = 'test' }) end").unwrap();
                 wait(&mut p, 0.2, Input::default());
             }
-            for script in ["key", "coin", "goal"] {
-                for o in scene.objects.iter().filter(|o| o.script.as_deref() == Some(script)) {
+            // Checkpoints too, or whoever is far below the start is brought back. Those that save stay out.
+            for script in ["key", "coin", "checkpoint", "goal"] {
+                for o in scene.objects.iter().filter(|o| o.script.as_deref() == Some(script) && !o.data.contains_key("saves")) {
                     p.game_mut().player.place(o.pos() - glam::Vec3::Y * 0.8);
                     wait(&mut p, 0.05, Input::default());
                 }
@@ -1007,6 +1097,83 @@ mod tests {
             }
         }
         panic!("got to {best} m, now at {last}: {:?}", p.game().log.lines);
+    }
+
+    /// Somebody who uses every move at the right place finds all gems and gets to the star.
+    #[test]
+    fn the_rooftops_can_be_run() {
+        use crate::player::Act;
+        let (scene, library) = made(find("rooftop-run").unwrap());
+        let mut p = Play::new(&scene, library, Path::new("no-scripts"));
+        wait(&mut p, 0.3, Input::default());
+        let feet = |p: &Play| p.game().player.feet();
+        // Goes towards a place until something is so. Presses only count in the first step.
+        let to = |p: &mut Play, what: &str, (x, z): (f32, f32), input: Input, done: &dyn Fn(&crate::player::Player) -> bool| {
+            for i in 0..1200 {
+                if done(&p.game().player) {
+                    return;
+                }
+                let way = glam::Vec2::new(x - feet(p).x, -(z - feet(p).z));
+                // Nobody has turned the camera, so up is -Z.
+                let walk = if way.length() > 0.3 { way.normalize() } else { glam::Vec2::ZERO };
+                p.update(1.0 / 120.0, Input { walk, run: true, jump: input.jump && i == 0, dash: input.dash && i == 0, ..input });
+            }
+            let g = p.game();
+            panic!("{what}: at {} with {:?}, {:?}", g.player.feet(), g.player.velocity, g.player.act());
+        };
+        let none = Input::default();
+        let (jump, dash, crouch) = (Input { jump: true, ..none }, Input { dash: true, ..none }, Input { crouch: true, ..none });
+        let past = |z: f32| move |p: &crate::player::Player| p.feet().z < z;
+        let landed = |z: f32| move |p: &crate::player::Player| p.grounded() && p.feet().z < z;
+        p.game_mut().player.yaw = 0.0;
+        to(&mut p, "run", (0.0, -40.0), none, &past(-9.3));
+        to(&mut p, "first jump", (0.0, -40.0), jump, &landed(-15.0));
+        to(&mut p, "under the pipes", (0.0, -40.0), crouch, &past(-23.0));
+        assert_eq!(p.game().player.act(), Act::Slide);
+        to(&mut p, "after the pipes", (0.0, -40.0), none, &past(-24.0));
+        to(&mut p, "dash", (0.0, -40.0), dash, &past(-26.6));
+        to(&mut p, "far jump", (0.0, -40.0), jump, &landed(-38.0));
+        to(&mut p, "across the third roof", (0.0, -60.0), none, &past(-49.2));
+        to(&mut p, "at the wall", (0.0, -60.0), Input { hold: true, ..jump }, &|p| p.velocity.y < 1.0);
+        to(&mut p, "over the edge", (0.0, -60.0), Input { hold: true, ..jump }, &landed(-54.2));
+        // Between the two walls, up to the gem.
+        wait(&mut p, 4.0, none);
+        to(&mut p, "before the walls", (-3.5, -55.0), none, &|p| (p.feet().x + 3.5).abs() < 0.4);
+        to(&mut p, "between the walls", (-3.5, -60.0), none, &|p| (p.feet().x + 3.5).abs() < 0.4 && (p.feet().z + 60.0).abs() < 0.4);
+        to(&mut p, "up", (-1.0, -60.0), jump, &|p| p.feet().x > -2.6);
+        for i in 0..5 {
+            let side = if i % 2 == 0 { -1.0 } else { 1.0f32 };
+            to(&mut p, "wall", (-3.5 + side * 2.0, -60.0), jump, &|p| (p.feet().x + 3.5) * side > 0.8 || p.feet().y > 7.0);
+        }
+        wait(&mut p, 1.5, none);
+        to(&mut p, "out of the walls", (-3.5, -65.0), none, &|p| p.feet().z < -64.6);
+        to(&mut p, "to the slide", (2.6, -62.0), none, &|p| (p.feet().x - 2.6).abs() < 0.5 && p.grounded());
+        to(&mut p, "onto it", (2.6, -80.0), none, &past(-67.5));
+        to(&mut p, "down", (2.6, -120.0), crouch, &past(-91.0));
+        let fast = p.game().player.speed();
+        assert!(fast > 10.0, "only {fast} m/s after the slide");
+        to(&mut p, "on", (0.0, -120.0), crouch, &past(-97.0));
+        to(&mut p, "dash", (0.0, -120.0), dash, &past(-102.0));
+        to(&mut p, "over the street", (0.0, -120.0), jump, &|p| p.velocity.y < 0.0);
+        to(&mut p, "once more", (0.0, -120.0), jump, &landed(-116.0));
+        to(&mut p, "to the cable", (1.0, -124.6), none, &|p| p.feet().distance(glam::Vec3::new(1.0, -9.0, -124.6)) < 0.5);
+        to(&mut p, "take hold", (1.0, -124.6), jump, &|p| p.act() == Act::Ride);
+        to(&mut p, "ride", (40.0, -166.0), none, &|p| p.grounded() && p.feet().x > 34.0);
+        to(&mut p, "to the spring", (40.0, -173.5), none, &|p| p.velocity.y > 12.0);
+        to(&mut p, "up high", (40.0, -184.0), none, &|p| p.grounded() && p.feet().y > -7.5);
+        to(&mut p, "off", (40.0, -200.0), none, &past(-187.4));
+        to(&mut p, "jump", (40.0, -200.0), jump, &past(-193.6));
+        for _ in 0..2 {
+            p.update(1.0 / 120.0, crouch);
+            p.update(1.0 / 120.0, none);
+        }
+        assert_eq!(p.game().player.act(), Act::Dive);
+        to(&mut p, "dive", (40.0, -194.5), none, &|p| p.grounded());
+        to(&mut p, "star", (40.0, -202.6), none, &past(-202.0));
+        wait(&mut p, 0.3, none);
+        let g = p.game();
+        let left: Vec<_> = scene.objects.iter().filter(|o| o.script.as_deref() == Some("coin") && g.world.at(o.id).is_some()).map(|o| o.position).collect();
+        assert!(g.log.errors == 0 && left.is_empty() && g.world.menus.get("finished").is_some_and(|t| t != 0), "left: {left:?}, {:?}", g.log.lines);
     }
 
     /// Somebody who walks to the nearest raider and strikes wins back the keep, and everybody finds the way to each other.

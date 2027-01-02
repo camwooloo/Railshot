@@ -19,6 +19,10 @@ pub const BLOCKS: &[Block] = &[
     Block { name: "food-stand", theme: "city", about: "Small street kitchen with lanterns, stools and steam pipes", make: food_stand },
     Block { name: "container", theme: "city", about: "Shipping container, 6 m", make: container },
     Block { name: "barrier", theme: "city", about: "Concrete road barrier with warning stripes, 2 m", make: barrier },
+    Block { name: "rooftop", theme: "city", about: "Building with a flat roof to run and jump on, exactly 60 m above its foot, with lit windows and a glowing edge. Variants are 12 x 12, 18 x 12, 12 x 20 and 8 x 8 m", make: rooftop },
+    Block { name: "billboard", theme: "city", about: "Lit advertising wall on steel legs, 7 m wide and 5.5 m high, bright on both sides. Good for jumps off walls", make: billboard },
+    Block { name: "roof-pipes", theme: "city", about: "Thick pipes across, 6 m wide and 2.5 m high, with 1.25 m of room below to slide through", make: roof_pipes },
+    Block { name: "roof-vent", theme: "city", about: "Air conditioner for a roof, 2.4 m wide and 1.3 m high, with two fans", make: roof_vent },
 ];
 
 const NEON: [u32; 6] = [0xff2f8e, 0x22d8ff, 0xffb02a, 0x8a4dff, 0x3cff9a, 0xff4a3a];
@@ -581,6 +585,143 @@ fn food_stand(m: &mut Maker) {
         });
     }
     m.lamp(vec3(0.0, 2.1, 0.2), 0xffc888, 9.0, 8.0);
+}
+
+/// A tall building whose roof is what matters. Its walls are simple, as players mostly see them from above.
+fn rooftop(m: &mut Maker) {
+    const H: f32 = 60.0;
+    let (w, d) = m.choose(&[(12.0, 12.0), (18.0, 12.0), (12.0, 20.0), (8.0, 8.0f32)]);
+    let (wall, mat) = m.choose(&[(0x6c5048, Bricks), (0x6a7078, Plaster), (0x54505e, Bricks), (0x8c8274, Plaster)]);
+    let c = m.choose(&[0x22d8ff, 0xffb02a, 0xff2f8e, 0x3cff9a]);
+    m.paint(mat, wall);
+    m.block(vec3(0.0, (H - 0.5) * 0.5, 0.0), vec3(w - 0.3, H - 0.5, d - 0.3), 0.0);
+    // The roof: a slab with seams, flat to its edge so that nobody trips.
+    m.paint(Stone, 0x6e7074);
+    m.block(vec3(0.0, H - 0.3, 0.0), vec3(w, 0.5, d), 0.0);
+    let (nx, nz) = ((w / 2.0) as usize, (d / 2.0) as usize);
+    for i in 0..nx {
+        for j in 0..nz {
+            m.paint(Stone, 0x7c7e80);
+            m.vary(0.07);
+            m.cube(vec3((i as f32 + 0.5) * 2.0 - w * 0.5, H - 0.03, (j as f32 + 0.5) * 2.0 - d * 0.5), vec3(1.97, 0.06, 1.97));
+        }
+    }
+    for yaw in [0.0, 90.0, 180.0, 270.0f32] {
+        let (ww, dd) = if yaw % 180.0 == 0.0 { (w, d) } else { (d, w) };
+        m.at(Vec3::ZERO, yaw, |m| {
+            m.paint(Steel, 0x3a3e46);
+            m.cube(vec3(0.0, H - 0.62, dd * 0.5), vec3(ww + 0.1, 0.16, 0.16));
+            m.paint(Glowing, c);
+            m.block(vec3(0.0, H - 0.3, dd * 0.5 + 0.02), vec3(ww, 0.1, 0.05), 0.0);
+            let n = (ww / 2.4) as usize;
+            for j in 0..17 {
+                let y = H - 2.6 - j as f32 * 3.3;
+                m.paint(Stone, 0x7a766e);
+                m.block(vec3(0.0, y - 1.3, dd * 0.5 - 0.06), vec3(ww - 0.1, 0.18, 0.3), 0.0);
+                for i in 0..n {
+                    let x = ((i as f32 + 0.5) / n as f32 - 0.5) * (ww - 0.6);
+                    pane(m, vec3(x, y, dd * 0.5 - 0.14), 1.4, 1.8, 0.4);
+                    m.paint(Steel, 0x2c2e34);
+                    m.block(vec3(x, y, dd * 0.5 - 0.1), vec3(0.06, 1.8, 0.06), 0.0);
+                    m.block(vec3(x, y + 0.94, dd * 0.5 - 0.1), vec3(1.56, 0.1, 0.12), 0.0);
+                }
+            }
+            // A pipe down one corner.
+            m.paint(Steel, 0x6a6e74);
+            m.bar(vec3(ww * 0.5 - 0.4, 0.0, dd * 0.5), vec3(ww * 0.5 - 0.4, H - 0.7, dd * 0.5), 0.07, 6);
+        });
+    }
+}
+
+fn billboard(m: &mut Maker) {
+    let (w, h) = (7.0, 5.5);
+    let c = m.choose(&[0x22d8ff, 0xff2f8e, 0xffb02a, 0x3cff9a]);
+    m.paint(Steel, 0x3a3e46);
+    for x in [-2.6, 2.6] {
+        m.beam(vec3(x, 0.0, 0.0), vec3(x, h - 0.2, 0.0), 0.2, 0.2);
+        for z in [-1.0, 1.0] {
+            m.bar(vec3(x, 0.05, z), vec3(x, 1.3, z * 0.1), 0.05, 6);
+        }
+    }
+    m.paint(Polymer, 0x20222a);
+    m.block(vec3(0.0, h * 0.5 + 0.15, 0.0), vec3(w, h - 0.3, 0.36), 0.02);
+    for yaw in [0.0, 180.0f32] {
+        m.at(vec3(0.0, h * 0.5 + 0.15, 0.0), yaw, |m| {
+            // A frame of light around broad bands and a large shape, with no words in any language.
+            m.paint(Glowing, c);
+            for s in [-1.0, 1.0] {
+                m.block(vec3(0.0, s * (h * 0.5 - 0.3), 0.19), vec3(w - 0.3, 0.08, 0.04), 0.0);
+                m.block(vec3(s * (w * 0.5 - 0.15), 0.0, 0.19), vec3(0.08, h - 0.6, 0.04), 0.0);
+            }
+            for i in 0..14 {
+                let x = -2.9 + i as f32 * 0.42;
+                let tall = 0.5 + 1.5 * (i as f32 * 0.7 + m.variant as f32).sin().abs();
+                m.paint(Glowing, if i % 5 == 2 { 0xfff2e8 } else { c });
+                m.vary(0.3);
+                m.block(vec3(x, -1.9 + tall * 0.5, 0.185), vec3(0.28, tall, 0.03), 0.0);
+            }
+            m.paint(Glowing, 0xfff2e8);
+            for k in 0..3 {
+                let x = -0.7 + k as f32 * 0.9;
+                m.beam(vec3(x - 0.45, 0.7, 0.19), vec3(x, 1.3, 0.19), 0.16, 0.04);
+                m.beam(vec3(x - 0.45, 1.9, 0.19), vec3(x, 1.3, 0.19), 0.16, 0.04);
+            }
+        });
+    }
+    for z in [-1.4, 1.4] {
+        m.lamp(vec3(0.0, 2.6, z), c, 6.0, 9.0);
+    }
+}
+
+fn roof_pipes(m: &mut Maker) {
+    m.paint(Steel, 0x3a3e46);
+    for x in [-2.9, 2.9] {
+        for z in [-0.45, 0.45] {
+            m.beam(vec3(x, 0.0, z), vec3(x, 2.4, z), 0.12, 0.12);
+        }
+        m.cube(vec3(x, 1.31, 0.0), vec3(0.16, 0.1, 1.2));
+        m.cube(vec3(x, 2.42, 0.0), vec3(0.16, 0.1, 1.2));
+        m.cube(vec3(x, 0.03, 0.0), vec3(0.4, 0.06, 1.3));
+    }
+    for (y, z, r, c) in [(1.62, -0.3, 0.27, 0xb0793a), (1.62, 0.3, 0.27, 0x9aa0a6), (2.14, 0.0, 0.24, 0x8a4a3a)] {
+        m.paint(Steel, c);
+        m.bar(vec3(-3.0, y, z), vec3(3.0, y, z), r, 14);
+        for i in 0..4 {
+            m.paint(Steel, 0x5a5e64);
+            let x = -2.1 + i as f32 * 1.4;
+            m.bar(vec3(x - 0.06, y, z), vec3(x + 0.06, y, z), r + 0.05, 14);
+        }
+    }
+    // Stripes that say: mind your head.
+    for i in 0..15 {
+        m.paint(Plain, if i % 2 == 0 { 0xe8b820 } else { 0x1c1c20 });
+        m.cube(vec3((i as f32 - 7.0) * 0.38, 1.3, 0.56), vec3(0.37, 0.1, 0.05));
+        m.cube(vec3((i as f32 - 7.0) * 0.38, 1.3, -0.56), vec3(0.37, 0.1, 0.05));
+    }
+}
+
+fn roof_vent(m: &mut Maker) {
+    m.paint(Steel, 0x50545a);
+    for (x, z) in [(-1.0, -0.5), (1.0, -0.5), (-1.0, 0.5), (1.0, 0.5f32)] {
+        m.cube(vec3(x, 0.1, z), vec3(0.16, 0.2, 0.16));
+    }
+    m.paint(Steel, 0xa4a8ac);
+    m.cube(vec3(0.0, 0.72, 0.0), vec3(2.4, 1.1, 1.3));
+    m.paint(Iron, 0x24262a);
+    for s in [-1.0, 1.0] {
+        for i in 0..7 {
+            m.block(vec3(0.0, 0.36 + i as f32 * 0.11, s * 0.655), vec3(2.1, 0.05, 0.03), 0.0);
+        }
+    }
+    for x in [-0.58, 0.58] {
+        m.paint(Iron, 0x2a2c30);
+        m.lathe_at(vec3(x, 1.265, 0.0), &[(0.0, 0.0), (0.48, 0.0), (0.48, 0.03), (0.43, 0.035), (0.42, 0.01), (0.0, 0.01)], 20);
+        m.paint(Steel, 0x8a8e94);
+        for k in 0..5 {
+            let a = k as f32 / 5.0 * PI * 2.0;
+            m.beam(vec3(x, 1.285, 0.0), vec3(x + a.cos() * 0.4, 1.285, a.sin() * 0.4), 0.1, 0.012);
+        }
+    }
 }
 
 fn container(m: &mut Maker) {

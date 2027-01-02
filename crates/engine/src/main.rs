@@ -66,7 +66,7 @@ railshot [options]
   --scene NAME        open scenes/NAME.json
   --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
                       dungeon-escape, top-down-forest, moon-base,
-                      shrine-hill, ember-ruins, raider-keep, wild-valley or blank
+                      shrine-hill, ember-ruins, raider-keep, wild-valley, rooftop-run or blank
   --style NAME        the graphics style for --game, such as cartoon
   --size WxH          size of the picture, such as 2560x1440
   --fullscreen        fill the screen (F11 switches at any time)

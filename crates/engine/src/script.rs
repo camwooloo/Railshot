@@ -104,6 +104,12 @@ ENEMIES  The ready-made script `enemy` does all of this: put it on a character, 
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
          player.facing (where the body looks, in degrees like yaw) player.body (the object that shows the player, or nil)
          player.exists, player.data. Compare with other == player.
+         FAST MOVEMENT is there when the scene's player settings have `agile`. Q or the right bumper dashes, and Ctrl or pad_b crouches, slides
+         when running or on a slope, and dives when pressed twice in the air. Jump goes out of a dash, off walls, and held it climbs over edges.
+         Speed from all of it lasts for a while, so moves go together: dash, jump, slide, jump.
+         player.action says what the player does: "none" "dash" "slide" "crouch" "climb" "wall" "ride" "dive". player.stamina can be read and
+         set, up to player.max_stamina. player:dash() and player:jump() do it at once, without stamina. player:ride(from, to, 16) takes hold
+         of a cable between two places and returns whether it could, player:let_go() lets go. The ready-made zipline and stamina use these.
 INPUT    input.down("use") held now, input.pressed("use") since the last step, input.amount("use") from 0 to 1, how far a stick or
          trigger is pushed. Use the names of actions: they work with keyboard, mouse and gamepad, and players can change their buttons.
          Every game has move_forward move_back move_left move_right jump run look_up look_down look_left look_right, which the player

@@ -1,5 +1,5 @@
 -- A cable to ride along. The player takes hold by jumping or pressing use near it, jumps off with jump, and lets go with crouch.
--- Settings in data: to ({0, -4, -30}, where it ends, counted from the object), speed (16 m/s), both (true: rides the way the player looks, false: only towards the end), grab (true: takes hold by itself in the air), color.
+-- Settings in data: to ({0, -4, -30}, where it ends, counted from the object), speed (16 m/s), both (true: rides the way the player looks, false: only towards the end), grab (false. true: whoever is in the air near it takes hold by itself), color.
 local set = self.data
 local way = set.to or { 0, -4, -30 }
 local from = self.position
