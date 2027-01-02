@@ -3,7 +3,7 @@
  "banner": "orrery",
  "paints": {
   "main": {
-   "color": "#e9dfca",
+   "color": "#d8c9aa",
    "material": "polymer",
    "metal": 0,
    "rough": 0.3,
@@ -48,7 +48,7 @@
     "second"
    ],
    "color": "#fff0cc",
-   "color2": "#9fd0ff",
+   "color2": "#ffcf7a",
    "scale": 3.2,
    "speed": 0.2,
    "width": 0.5,
@@ -4795,5 +4795,5 @@
    "shells": []
   }
  ],
- "leather": "#3a2019"
+ "leather": "#32211a"
 }

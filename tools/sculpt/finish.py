@@ -169,7 +169,7 @@ def bake(name, folder, size="2048", samples="24"):
     srgb = lambda v: np.where(v <= .0031308, v * 12.92, 1.055 * np.maximum(v, 1e-6) ** (1 / 2.4) - .055); byte = lambda v: (np.clip(v, 0, 1) * 255 + .5).astype(np.uint8)
     os.makedirs(folder, exist_ok=True); f = lambda n: os.path.join(folder, n)
     Image.fromarray(byte(srgb(np.clip(tint / 2, 0, 1)))).save(f("tint.webp"), quality=90, method=6)
-    Image.fromarray(byte(np.dstack([normal, rest[:, :, 0]]))).save(f("fine.webp"), lossless=True, method=6, exact=True)
+    Image.fromarray(byte(np.dstack([normal, rest[:, :, 0]])) // 2 * 2).save(f("fine.webp"), lossless=True, method=6, exact=True)
     Image.fromarray(byte(np.dstack([srgb(np.clip(marks, 0, 1)), rest[:, :, 1]]))).save(f("marks.webp"), quality=92, method=6, exact=True)
     m = o.data
     for i, n in enumerate(SLOTS): m.materials[i] = bpy.data.materials.new("slot-" + n)
