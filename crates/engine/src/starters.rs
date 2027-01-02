@@ -223,7 +223,7 @@ impl Build {
 /// Everything here comes from the change `lanes`, so a game of one's own starts with the same line and other numbers.
 fn gaslight_lanes(b: &mut Build) {
     b.op(json!({ "op": "scene", "clear": true, "name": "Lanes by gaslight", "scripts": [],
-        "player": { "kind": "third_person", "walk_speed": 6.2, "run_speed": 8.2, "jump_height": 1.5, "gravity": 20.0, "jumps": 2, "air_control": 0.5, "height": 1.8, "camera_distance": 4.0, "agile": true } }));
+        "player": { "kind": "third_person", "height": 1.8, "camera_distance": 4.0, "agile": true } }));
     b.op(json!({ "op": "lanes", "lanes": 3, "length": 200, "heroes": 3, "skill": 0.45 }));
 }
 
@@ -434,8 +434,8 @@ fn sky(b: &mut Build) {
 
 fn rooftops(b: &mut Build) {
     // Everything was tried out with the usual numbers of fast movement. The test `the_rooftops_can_be_run` runs it.
-    b.op(json!({ "op": "scene", "clear": true, "name": "Rooftop run", "spawn": [0.0, 0.1, 7.0], "spawn_yaw": 0.0, "scripts": ["rules", "stamina"],
-        "player": { "kind": "third_person", "run_speed": 8.5, "jump_height": 1.5, "gravity": 20.0, "jumps": 2, "air_control": 0.5, "height": 1.72, "camera_distance": 4.2, "agile": true } }));
+    b.op(json!({ "op": "scene", "clear": true, "name": "Rooftop run", "spawn": [0.0, 0.1, 7.0], "spawn_yaw": 0.0, "scripts": ["rules", "stamina", "grapple"],
+        "player": { "kind": "third_person", "height": 1.72, "agile": true } }));
     b.op(json!({ "op": "environment", "environment": { "sun_turn": 205.0, "sun_height": 36.0 } }));
     b.op(json!({ "op": "place", "block": "anime-heroine", "variant": 2, "at": [0.0, 0.0, 7.0], "yaw": 180.0, "object": { "name": "Runner", "solid": false } }));
     b.op(json!({ "op": "scene", "player": { "body": 1 } }));
@@ -456,11 +456,16 @@ fn rooftops(b: &mut Build) {
     b.put("roof-vent", 1, [4.4, 0.0, -3.0], 0.0);
     b.put("billboard", 1, [-4.9, 0.0, -5.6], 75.0);
     // Under the pipes.
-    hint(b, "Run and hold [crouch] to slide", [0.0, 2.0, -17.0], [18.0, 4.0, 3.6]);
+    hint(b, "[dash], and hold [crouch] in the middle of it to slide", [0.0, 2.0, -17.0], [18.0, 4.0, 3.6]);
     for x in [-6.0, 0.0, 6.0] {
         b.put("roof-pipes", 1, [x, 0.0, -21.0], 0.0);
     }
-    hint(b, "Too far for a jump: [dash], and [jump] while you dash", [0.0, 2.0, -25.0], [18.0, 4.0, 4.0]);
+    hint(b, "Too far for a jump: [dash], and [jump] in the middle of the dash. Or jump, and [jump] again off the bright wall", [0.0, 2.0, -25.0], [18.0, 4.0, 4.0]);
+    // The wall to jump off, on a girder from roof to roof.
+    for z in [-29.6, -36.6] {
+        b.put("billboard", 2, [5.2, -2.6, z], 90.0);
+    }
+    b.op(json!({ "op": "add", "object": { "name": "Girder", "material": "steel", "tint": "#3a3e46", "position": [5.2, -2.8, -33.0], "size": [0.5, 0.4, 16.0], "locked": true } }));
     check(b, [0.0, 1.0, -44.0], [12.0, 4.0, 12.0]);
     b.put("roof-vent", 1, [-4.0, -1.0, -42.0], 0.0);
     hint(b, "Jump at the wall and hold [jump] to climb over the edge", [0.0, 1.0, -47.5], [12.0, 4.0, 5.0]);
@@ -478,6 +483,7 @@ fn rooftops(b: &mut Build) {
     check(b, [0.0, -4.5, -96.5], [18.0, 4.0, 12.0]);
     b.put("billboard", 4, [-5.0, -6.3, -98.0], 20.0);
     check(b, [0.0, -7.0, -122.0], [12.0, 4.0, 12.0]);
+    hint(b, "Or look at the next roof and throw the rope with [secondary]", [0.0, -4.3, -100.5], [18.0, 4.0, 4.0]);
     // The cable, from a mast on one roof to a mast on the next.
     hint(b, "Jump at the cable to ride it. [jump] to jump off", [1.0, -7.0, -124.5], [10.0, 4.0, 7.0]);
     for [x, y, z] in [[1.0, -9.0, -125.4], [39.0, -16.0, -161.4f32]] {
@@ -488,7 +494,7 @@ fn rooftops(b: &mut Build) {
     b.put("roof-vent", 1, [36.4, -16.0, -168.0], 90.0);
     b.live("spring", 1, [40.0, -16.0, -173.5], 0.0, true, "spring", json!({ "power": 22 }));
     check(b, [40.0, -5.0, -184.0], [8.0, 4.0, 8.0]);
-    hint(b, "Jump off, then press [crouch] twice to dive", [40.0, -5.0, -185.0], [8.0, 4.0, 6.0]);
+    hint(b, "Jump off, and press [crouch] twice to dive", [40.0, -5.0, -185.0], [8.0, 4.0, 6.0]);
     for x in [-3.6, 3.6] {
         b.put("billboard", if x > 0.0 { 1 } else { 2 }, [40.0 + x * 1.2, -22.0, -203.0], x * -8.0);
     }
@@ -1119,6 +1125,46 @@ mod tests {
 
     /// Somebody who uses every move at the right place finds all gems and gets to the star.
     #[test]
+    fn the_rooftops_have_other_ways_too() {
+        use crate::player::Act;
+        let (scene, library) = made(find("rooftop-run").unwrap());
+        let run = Input { walk: glam::Vec2::Y, run: true, ..Default::default() };
+        let start = |at: [f32; 3]| {
+            let mut p = Play::new(&scene, library.clone(), Path::new("no-scripts"));
+            p.game_mut().player.place(at.into());
+            p.game_mut().player.yaw = 0.0;
+            wait(&mut p, 0.3, Input::default());
+            p
+        };
+        // Off the bright wall to the third roof, without a dash.
+        let mut p = start([4.5, 0.05, -22.0]);
+        for _ in 0..240 {
+            if p.game().player.feet().z < -26.4 { break }
+            p.update(1.0 / 120.0, run);
+        }
+        p.update(1.0 / 120.0, Input { jump: true, ..run });
+        wait(&mut p, 0.4, run);
+        p.update(1.0 / 120.0, Input { jump: true, ..run });
+        let (up, left) = (p.game().player.velocity.y, p.game().player.stamina().0);
+        for _ in 0..360 {
+            p.update(1.0 / 120.0, run);
+            if p.game().player.grounded() { break }
+        }
+        let feet = p.game().player.feet();
+        assert!(up > 12.0 && left > 2.9 && feet.z < -38.0 && feet.y > -1.2, "{up} m/s off the wall, and then at {feet}");
+        // Over the street on a rope.
+        let mut p = start([0.0, -6.2, -101.0]);
+        p.game_mut().player.pitch = -0.22;
+        wait(&mut p, 0.2, Input::default());
+        p.game_mut().world.input.press("mouse2", true);
+        wait(&mut p, 0.2, Input::default());
+        assert_eq!(p.game().player.act(), Act::Grapple);
+        wait(&mut p, 1.5, run);
+        let feet = p.game().player.feet();
+        assert!(feet.z < -115.0 && feet.y > -9.3, "{feet}");
+    }
+
+    #[test]
     fn the_rooftops_can_be_run() {
         use crate::player::Act;
         let (scene, library) = made(find("rooftop-run").unwrap());
@@ -1146,10 +1192,11 @@ mod tests {
         p.game_mut().player.yaw = 0.0;
         to(&mut p, "run", (0.0, -40.0), none, &past(-9.3));
         to(&mut p, "first jump", (0.0, -40.0), jump, &landed(-15.0));
-        to(&mut p, "under the pipes", (0.0, -40.0), crouch, &past(-23.0));
+        to(&mut p, "dash to the pipes", (0.0, -40.0), dash, &past(-17.8));
+        to(&mut p, "under the pipes", (0.0, -40.0), crouch, &past(-22.4));
         assert_eq!(p.game().player.act(), Act::Slide);
-        to(&mut p, "after the pipes", (0.0, -40.0), none, &past(-24.0));
-        to(&mut p, "dash", (0.0, -40.0), dash, &past(-26.6));
+        to(&mut p, "after the pipes", (0.0, -40.0), none, &past(-22.6));
+        to(&mut p, "dash", (0.0, -40.0), dash, &past(-27.3));
         to(&mut p, "far jump", (0.0, -40.0), jump, &landed(-38.0));
         to(&mut p, "across the third roof", (0.0, -60.0), none, &past(-49.2));
         to(&mut p, "at the wall", (0.0, -60.0), Input { hold: true, ..jump }, &|p| p.velocity.y < 1.0);
@@ -1157,7 +1204,9 @@ mod tests {
         // Between the two walls, up to the gem.
         wait(&mut p, 4.0, none);
         to(&mut p, "before the walls", (-3.5, -55.0), none, &|p| (p.feet().x + 3.5).abs() < 0.4);
-        to(&mut p, "between the walls", (-3.5, -60.0), none, &|p| (p.feet().x + 3.5).abs() < 0.4 && (p.feet().z + 60.0).abs() < 0.4);
+        wait(&mut p, 0.6, none);
+        to(&mut p, "between the walls", (-3.5, -60.0), none, &|p| p.feet().z < -58.4);
+        wait(&mut p, 0.6, none);
         to(&mut p, "up", (-1.0, -60.0), jump, &|p| p.feet().x > -2.6);
         for i in 0..5 {
             let side = if i % 2 == 0 { -1.0 } else { 1.0f32 };
@@ -1166,6 +1215,7 @@ mod tests {
         wait(&mut p, 1.5, none);
         to(&mut p, "out of the walls", (-3.5, -65.0), none, &|p| p.feet().z < -64.6);
         to(&mut p, "to the slide", (2.6, -62.0), none, &|p| (p.feet().x - 2.6).abs() < 0.5 && p.grounded());
+        wait(&mut p, 0.6, none);
         to(&mut p, "onto it", (2.6, -80.0), none, &past(-67.5));
         to(&mut p, "down", (2.6, -120.0), crouch, &past(-91.0));
         let fast = p.game().player.speed();
@@ -1179,8 +1229,9 @@ mod tests {
         to(&mut p, "ride", (40.0, -166.0), none, &|p| p.grounded() && p.feet().x > 34.0);
         to(&mut p, "to the spring", (40.0, -173.5), none, &|p| p.velocity.y > 12.0);
         to(&mut p, "up high", (40.0, -184.0), none, &|p| p.grounded() && p.feet().y > -7.5);
+        wait(&mut p, 0.6, none);
         to(&mut p, "off", (40.0, -200.0), none, &past(-187.4));
-        to(&mut p, "jump", (40.0, -200.0), jump, &past(-193.6));
+        to(&mut p, "jump", (40.0, -200.0), jump, &past(-192.2));
         for _ in 0..2 {
             p.update(1.0 / 120.0, crouch);
             p.update(1.0 / 120.0, none);

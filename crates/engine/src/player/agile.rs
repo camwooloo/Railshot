@@ -12,7 +12,9 @@ use rapier3d::prelude::{Pose as Place, QueryFilter, SharedShape};
 pub enum Act {
     #[default]
     None,
+    /// Along the ground, low and over the shoulder.
     Dash,
+    AirDash,
     Slide,
     Crouch,
     Climb,
@@ -20,11 +22,18 @@ pub enum Act {
     Wall,
     Ride,
     Dive,
+    /// Running along a wall.
+    Run,
+    Roll,
+    Glide,
+    /// Pulled by a rope.
+    Grapple,
 }
 
 impl Act {
-    pub const ALL: [(Act, &str); 8] = [
-        (Act::None, "none"), (Act::Dash, "dash"), (Act::Slide, "slide"), (Act::Crouch, "crouch"), (Act::Climb, "climb"), (Act::Wall, "wall"), (Act::Ride, "ride"), (Act::Dive, "dive"),
+    pub const ALL: [(Act, &str); 13] = [
+        (Act::None, "none"), (Act::Dash, "dash"), (Act::AirDash, "air_dash"), (Act::Slide, "slide"), (Act::Crouch, "crouch"), (Act::Climb, "climb"), (Act::Wall, "wall"), (Act::Ride, "ride"), (Act::Dive, "dive"),
+        (Act::Run, "wall_run"), (Act::Roll, "roll"), (Act::Glide, "glide"), (Act::Grapple, "grapple"),
     ];
     pub fn name(self) -> &'static str {
         Self::ALL.iter().find(|a| a.0 == self).map_or("none", |a| a.1)
@@ -40,7 +49,8 @@ struct Climb {
     /// How fast it goes on at the top.
     speed: f32,
     time: f32,
-    seconds: f32,
+    /// How long the way up takes. The way over the edge comes after it.
+    up: f32,
 }
 
 /// Along a cable.
@@ -54,11 +64,21 @@ struct Ride {
     top: f32,
 }
 
+/// On a rope to a place.
+#[derive(Clone, Copy, Debug)]
+struct Rope {
+    to: Vec3,
+    speed: f32,
+    time: f32,
+    /// For how long nothing came nearer, because something is in the way.
+    stuck: f32,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Dash {
     way: Vec3,
-    /// What the player had across the dash, which is not lost.
-    across: Vec3,
+    /// What the player had before, a part of which is left at the end in the air.
+    before: Vec3,
     /// How fast they went this way already. A dash never slows anybody down.
     keep: f32,
     time: f32,
@@ -76,6 +96,26 @@ pub(super) struct State {
     ride: Option<Ride>,
     air_dashes: u32,
     wall_jumps: u32,
+    /// Seconds since the last jump off a wall, and which way that wall looks.
+    since_wall: f32,
+    off: Vec3,
+    since_jump: f32,
+    /// For how long a jump out of a dash steers better.
+    nimble: f32,
+    /// For how long stamina comes back more slowly.
+    tired: f32,
+    /// What a jump in the air has just cost. It comes back when a ledge or a cable follows at once.
+    paid: (f32, f32),
+    /// Seconds of this slide, how many of them are nearly free, and how quickly it gets slower in them.
+    slid: f32,
+    free: (f32, f32),
+    /// Seconds left in which a jump out of a slide on flat ground is slowed down, and how much.
+    leap: (f32, f32),
+    /// Seconds since getting up from a slide.
+    risen: f32,
+    /// How fast the ground below goes down, for somebody who is fast.
+    pub sinks: f32,
+    dived: bool,
     /// The crouch button was down a step ago, and when it was last pressed in the air.
     held: bool,
     tapped: f32,
@@ -86,21 +126,65 @@ pub(super) struct State {
     /// Another cable can't be taken at once.
     since_ride: f32,
     diving: bool,
+    rope: Option<Rope>,
+    /// Seconds left of a roll, and its direction with its speed.
+    roll: f32,
+    rolls: Vec3,
+    /// How fast the player fell a step ago.
+    fell: f32,
+    /// How long the player has run along this wall, and which way it looks.
+    ran: f32,
+    wall: Vec3,
 }
 
 impl State {
     pub fn new(stamina: f32) -> Self {
-        Self { stamina, since_slide: 10.0, since_ride: 10.0, ..Default::default() }
+        Self { stamina, since_slide: 10.0, since_ride: 10.0, since_wall: 10.0, since_jump: 10.0, risen: 10.0, ..Default::default() }
     }
 }
 
 /// From standing to crouching.
 pub const LOW: f32 = 0.58;
-/// A jump in this part of a dash becomes a long one.
-const DASH_JUMP_FROM: f32 = 0.3;
+/// A jump in this part of a dash becomes a long one. Earlier or later it is a miss, and slow.
+const DASH_JUMP: std::ops::RangeInclusive<f32> = 0.44..=0.81;
+const MISSED: f32 = 6.35;
+/// A jump counts for so long after walking off an edge, and the next one comes no sooner.
+pub(super) const LATE: f32 = 0.15;
+/// Below the first speed the ground slows everybody like at that speed, and below the second they set off like at that one.
+const STOPS: f32 = 2.54;
+const STARTS: f32 = 10.16;
+/// How fast steering in the air works, and how much speed the air takes each second.
+const AIR_PUSH: f32 = 10.0;
+const AIR_DRAG: f32 = 0.2;
+/// From this speed on there is less steering in the air.
+const FAST: f32 = 11.43;
+/// A jump in the air goes up with this part of a usual one, and changes the direction by so many metres a second.
+const AGAIN: f32 = 0.75;
+const AGAIN_TURN: f32 = 5.08;
+/// This part of the speed that an air dash adds is left at its end.
+const AIR_DASH_LEFT: f32 = 0.2;
+/// Slopes from so many degrees on let anybody slide, and steeper ones push more, up to 45 degrees.
+const SLOPE: f32 = 8.0;
+/// Seconds until a wall gives its full push again.
+const WALL_REST: f32 = 1.25;
+const WALL_TIRED: f32 = 0.2;
+/// For so long a player can't steer back to the wall they jumped off.
+const WALL_AWAY: f32 = 0.95;
+/// Getting over an edge, after the way up.
+const OVER: f32 = 0.2;
 /// Two presses in so many seconds are one double press.
 const TWICE: f32 = 0.32;
+/// How long a roll takes.
+const ROLL: f32 = 0.5;
 
+/// Where a number is between two others, from 0 to 1.
+fn part(v: f32, from: f32, to: f32) -> f32 {
+    ((v - from) / (to - from)).clamp(0.0, 1.0)
+}
+/// A curve through 0 and 1 that is at `middle` halfway.
+fn bend(x: f32, middle: f32) -> f32 {
+    x.powf(middle.log(0.5))
+}
 fn flat(v: Vec3) -> Vec3 {
     Vec3::new(v.x, 0.0, v.z)
 }
@@ -138,11 +222,30 @@ impl Player {
         // Whoever comes in fast goes on fast.
         let speed = self.velocity.dot(way).clamp(top * 0.35, top);
         self.stop_moves();
+        self.refund(0.2);
         self.moves.ride = Some(Ride { from, to, at, speed, top });
         (self.moves.act, self.grounded) = (Act::Ride, false);
         true
     }
+    /// Be pulled to a place by a rope, with the speed of it afterwards. Returns whether the rope holds.
+    pub fn grapple(&mut self, to: Vec3, speed: f32) -> bool {
+        if !self.exists() || self.agile().is_none() || !to.is_finite() || !(1.0..=200.0).contains(&speed) || self.pos.distance(to) < 1.5 {
+            return false;
+        }
+        self.stop_moves();
+        self.moves.rope = Some(Rope { to, speed, time: 0.0, stuck: 0.0 });
+        self.moves.act = Act::Grapple;
+        if self.grounded {
+            // Off the ground first, or the feet drag along it.
+            self.velocity.y = self.velocity.y.max(3.0);
+            (self.grounded, self.air_time, self.jumped) = (false, 1.0, 1);
+        }
+        true
+    }
     pub fn let_go(&mut self) {
+        if self.moves.rope.take().is_some() {
+            self.moves.act = Act::None;
+        }
         if self.moves.ride.take().is_some() {
             (self.moves.act, self.moves.since_ride, self.air_time) = (Act::None, 0.0, 1.0);
         }
@@ -154,9 +257,27 @@ impl Player {
     /// Something else takes over, such as a script that puts the player somewhere.
     pub(super) fn stop_moves(&mut self) {
         let s = &mut self.moves;
-        (s.dash, s.climb, s.ride, s.diving, s.act) = (None, None, None, false, Act::None);
+        (s.dash, s.climb, s.ride, s.rope, s.diving, s.act) = (None, None, None, None, false, Act::None);
+        (s.roll, s.fell) = (0.0, 0.0);
     }
 
+    /// How long the act takes that the player is at, for those with a fixed time. An animation fits itself to it.
+    pub fn act_seconds(&self) -> f32 {
+        let a = self.agile().unwrap_or_default();
+        match (self.moves.act, self.moves.climb) {
+            (Act::Dash, _) => a.dash_seconds,
+            (Act::AirDash, _) => a.air_dash_seconds,
+            (Act::Climb, Some(c)) => c.up + OVER,
+            _ => 0.0,
+        }
+    }
+    /// A ledge or a cable right after a jump in the air makes that jump free.
+    fn refund(&mut self, within: f32) {
+        let (bars, ago) = std::mem::take(&mut self.moves.paid);
+        if bars > 0.0 && ago <= within {
+            self.set_stamina(self.moves.stamina + bars);
+        }
+    }
     fn pay(&mut self, a: &Agile, bars: f32) -> bool {
         // 0 bars in the settings means that nothing costs anything.
         if a.stamina <= 0.0 {
@@ -188,7 +309,7 @@ impl Player {
             self.pos += (hang - self.pos) * soon(20.0);
             (self.grounded, self.air_time, self.jumped) = (false, 1.0, 1);
             self.moves.ride = Some(r);
-            self.moves.air_dashes = 0;
+            self.touch_down();
             if self.jump_wish > 0.0 {
                 self.let_go();
                 self.velocity.y = self.velocity.y.max(0.0) + (2.0 * self.settings.gravity * self.settings.jump_height).sqrt();
@@ -201,18 +322,16 @@ impl Player {
         }
         if let Some(mut c) = self.moves.climb {
             c.time += STEP;
-            let t = (c.time / c.seconds).min(1.0);
             // Up first, and then over the edge.
-            let (up, over) = ((t / 0.72).min(1.0), ((t - 0.45) / 0.55).max(0.0));
-            let up = 1.0 - (1.0 - up) * (1.0 - up);
+            let (up, over) = ((c.time / c.up).min(1.0), ((c.time - c.up) / OVER).clamp(0.0, 1.0));
             self.pos = Vec3::new(c.from.x + (c.to.x - c.from.x) * over, c.from.y + (c.to.y - c.from.y) * up, c.from.z + (c.to.z - c.from.z) * over);
             self.velocity = Vec3::ZERO;
             (self.grounded, self.air_time) = (false, 0.0);
             self.moves.climb = Some(c);
-            if t >= 1.0 {
+            if over >= 1.0 {
                 (self.moves.climb, self.moves.act) = (None, Act::None);
                 // Whoever crouches on the way over slides on, and a little faster.
-                let speed = if input.crouch { (c.speed * 1.1).max(self.settings.run_speed * 1.25) } else { c.speed };
+                let speed = if input.crouch { c.speed.max(self.settings.run_speed * 1.155) } else { c.speed };
                 self.velocity = c.way * speed;
                 (self.grounded, self.jumped) = (true, 0);
                 self.touch_down();
@@ -226,30 +345,49 @@ impl Player {
     fn touch_down(&mut self) {
         let s = &mut self.moves;
         (s.air_dashes, s.wall_jumps, s.diving, s.tapped) = (0, 0, false, 0.0);
+        (s.ran, s.wall) = (0.0, Vec3::ZERO);
+        (s.since_wall, s.dived, s.nimble) = (10.0, false, 0.0);
     }
 
     /// The speed for this step, with everything an agile player can do.
-    pub(super) fn quick(&mut self, world: &mut World, a: &Agile, input: &Input, wish: Vec3, top: f32) {
+    pub(super) fn quick(&mut self, world: &mut World, a: &Agile, input: &Input, wish: Vec3) {
         let press = input.crouch && !self.moves.held;
         self.moves.held = input.crouch;
         self.moves.dash_wish -= STEP;
         self.moves.tapped -= STEP;
-        self.moves.since_slide += STEP;
-        self.moves.stamina = (self.moves.stamina + STEP / a.stamina_back).min(a.stamina);
+        let m = &mut self.moves;
+        for since in [&mut m.since_slide, &mut m.since_wall, &mut m.since_jump, &mut m.risen, &mut m.paid.1] {
+            *since += STEP;
+        }
+        for left in [&mut m.nimble, &mut m.tired, &mut m.leap.0] {
+            *left = (*left - STEP).max(0.0);
+        }
+        m.stamina = (m.stamina + STEP / a.stamina_back * if m.tired > 0.0 { 0.75 } else { 1.0 }).min(a.stamina);
         if self.grounded {
             self.touch_down();
         }
         let ahead = Quat::from_rotation_y(if self.settings.kind.mouse_look() { self.yaw } else { self.facing }) * Vec3::NEG_Z;
         let to = flat(wish).normalize_or_zero();
+        let fell = std::mem::replace(&mut self.moves.fell, if self.grounded { 0.0 } else { -self.velocity.y });
+        if self.pulled(press) {
+            self.moves.low = self.moves.low && !self.has_room(world);
+            return;
+        }
+        if a.roll > 0.0 && self.grounded && input.crouch && fell >= a.roll {
+            let way = flat(self.velocity).normalize_or(if to == Vec3::ZERO { ahead } else { to });
+            // A part of the fall goes on as speed.
+            let speed = (self.speed() + (fell - a.roll) * 0.25).max(self.settings.run_speed * 1.25);
+            (self.moves.roll, self.moves.rolls, self.moves.dash) = (ROLL, way * speed, None);
+            self.whoosh(world, 0.9, 0.35);
+        }
 
-        if self.moves.dash_wish > 0.0 && a.dash > 0.0 && self.moves.dash.is_none() {
-            let air = !self.grounded;
+        let air = !self.grounded;
+        if self.moves.dash_wish > 0.0 && if air { a.air_dash } else { a.dash } > 0.0 && self.moves.dash.is_none_or(|d| air && !d.air) {
             if (!air || (self.moves.air_dashes as f32) < a.air_dashes) && self.pay(a, 1.0) {
                 let way = if to == Vec3::ZERO { ahead } else { to };
-                let now = flat(self.velocity);
-                let across = if air { (now - way * now.dot(way)) * 0.6 } else { Vec3::ZERO };
-                self.moves.dash = Some(Dash { way, across, keep: now.dot(way).min(a.top_speed), time: 0.0, air });
-                (self.moves.dash_wish, self.moves.diving) = (0.0, false);
+                let before = flat(self.velocity);
+                self.moves.dash = Some(Dash { way, before, keep: before.dot(way).min(a.top_speed), time: 0.0, air });
+                (self.moves.dash_wish, self.moves.diving, self.moves.risen, self.moves.act) = (0.0, false, 10.0, Act::None);
                 if air {
                     self.moves.air_dashes += 1;
                     self.velocity.y = self.velocity.y.max(0.0) * 0.25;
@@ -260,20 +398,32 @@ impl Player {
         }
         if let Some(mut d) = self.moves.dash {
             d.time += STEP;
-            let part = d.time / a.dash_seconds;
-            // Quick at first, and on average as far as the setting says. In the air a little shorter, but it ends faster.
-            let share = if d.air { (1.1 - 0.2 * part) * 0.85 } else { 1.3 - 0.6 * part };
+            let (long, seconds) = if d.air { (a.air_dash, a.air_dash_seconds) } else { (a.dash, a.dash_seconds) };
             if !d.air && to != Vec3::ZERO {
                 d.way = turned(d.way, to, 1.2 * STEP);
             }
-            let speed = (a.dash / a.dash_seconds * share).max(d.keep);
-            let go = d.way * speed + d.across;
+            // As fast at its end as at its start.
+            let mut go = d.way * (long / seconds).max(d.keep);
+            let on = d.time < seconds + STEP * 0.5 && (d.air || input.crouch || !self.moves.low || self.has_room(world));
+            if !on && d.air {
+                go = d.before + (go - d.before) * AIR_DASH_LEFT;
+            }
             (self.velocity.x, self.velocity.z) = (go.x, go.z);
-            self.moves.dash = Some(d).filter(|_| part < 1.0 && (d.air || input.crouch || !self.moves.low));
-        } else {
-            self.glide(a, wish, top);
+            self.moves.dash = Some(d).filter(|_| on);
+        } else if self.moves.roll <= 0.0 {
+            self.go(a, wish);
         }
-        self.slide_or_crouch(world, a, input, to);
+        if self.moves.roll > 0.0 && self.grounded && self.moves.dash.is_none() {
+            self.moves.roll -= STEP;
+            self.moves.low = true;
+            if to != Vec3::ZERO {
+                self.moves.rolls = turned(self.moves.rolls, to, 2.5 * STEP);
+            }
+            (self.velocity.x, self.velocity.z) = (self.moves.rolls.x, self.moves.rolls.z);
+        } else {
+            self.moves.roll = 0.0;
+            self.slide_or_crouch(world, a, input, to, press, if self.grounded { fell } else { 0.0 });
+        }
         if !self.grounded {
             self.in_the_air(world, a, input, press, to);
         }
@@ -284,11 +434,20 @@ impl Player {
         let most = a.top_speed.max(self.settings.run_speed);
         let now = flat(self.velocity).clamp_length_max(most);
         (self.velocity.x, self.velocity.z) = (now.x, now.z);
+        // Fast down a hill, the feet have to go down with it, or the player flies off.
+        self.moves.sinks = 0.0;
+        if self.grounded && now.length() > 10.0 {
+            let (down, slope) = self.slope(world);
+            self.moves.sinks = now.dot(down).max(0.0) * slope.to_radians().tan();
+        }
         let falling = !self.grounded;
         let s = &self.moves;
         let act = match () {
+            _ if s.dash.is_some_and(|d| d.air) => Act::AirDash,
             _ if s.dash.is_some() && !(s.low && !falling) => Act::Dash,
+            _ if s.roll > 0.0 && !falling => Act::Roll,
             _ if s.diving && falling => Act::Dive,
+            _ if matches!(s.act, Act::Run | Act::Glide) && falling => s.act,
             _ if s.act == Act::Slide && s.low && !falling => Act::Slide,
             _ if s.act == Act::Wall && falling => Act::Wall,
             _ if s.low && !falling => Act::Crouch,
@@ -297,96 +456,203 @@ impl Player {
         self.moves.act = act;
     }
 
-    /// Like walking, but what is faster than running fades instead of stopping short.
-    fn glide(&mut self, a: &Agile, wish: Vec3, top: f32) {
+    /// On a rope: ever faster towards its end, and off with that speed. Returns whether it pulls.
+    fn pulled(&mut self, press: bool) -> bool {
+        let Some(mut r) = self.moves.rope else { return false };
+        let gap = r.to - self.pos;
+        let way = gap.normalize_or_zero();
+        r.time += STEP;
+        r.stuck = if self.velocity.dot(way) < r.speed * 0.15 && r.time > 0.3 { r.stuck + STEP } else { 0.0 };
+        self.jump_wish -= STEP;
+        if self.jump_wish > 0.0 || press || gap.length() < 1.6 || r.stuck > 0.25 || r.time > 6.0 {
+            let jump = self.jump_wish > 0.0;
+            self.let_go();
+            // A small lift at the end, so that an edge is within reach.
+            self.velocity.y = (self.velocity.y * 0.7).max(if jump { (2.0 * self.settings.gravity * self.settings.jump_height).sqrt() } else { 3.5 });
+            (self.jump_wish, self.jumping) = (0.0, jump);
+            return false;
+        }
+        self.velocity += (way * r.speed - self.velocity) * soon(7.0);
+        (self.moves.rope, self.moves.act, self.moves.air_dashes) = (Some(r), Act::Grapple, 0);
+        true
+    }
+
+    /// Runs along a wall beside the player. Returns whether they do.
+    fn run_on_wall(&mut self, world: &mut World, a: &Agile, to: Vec3) -> bool {
+        if a.wall_run <= 0.0 || self.velocity.y > 4.5 || self.speed() < self.settings.walk_speed * 0.9 {
+            return false;
+        }
+        let way = flat(self.velocity).normalize_or_zero();
+        let side = way.cross(Vec3::Y);
+        let Some((n, gap)) = [side, -side].into_iter().find_map(|d| self.beside(world, d, 0.9 * self.settings.height / 1.8)) else { return false };
+        // A little away from it, or the feet catch on everything that sticks out.
+        let gap = gap - self.radius - 0.1;
+        // Another wall is a new run. Corners and round walls are still the same one.
+        if n.dot(self.moves.wall) < 0.5 {
+            self.moves.ran = 0.0;
+        }
+        let along = (to - n * to.dot(n)).normalize_or_zero();
+        if self.moves.ran >= a.wall_run || to.dot(along) < 0.6 || way.dot(along) < 0.7 || !self.high(world) {
+            return false;
+        }
+        (self.moves.ran, self.moves.wall) = (self.moves.ran + STEP, n);
+        let go = along * self.speed().max(self.settings.run_speed) - n * (gap * 9.0).clamp(-1.2, 1.5);
+        (self.velocity.x, self.velocity.z) = (go.x, go.z);
+        // Up a little at first, and then down more and more.
+        let goal = 1.4 - 3.4 * self.moves.ran / a.wall_run;
+        self.velocity.y += (goal - self.velocity.y) * soon(12.0);
+        self.moves.act = Act::Run;
+        self.stride += self.speed() * STEP;
+        if self.stride > self.pace() {
+            (self.stride, self.left_foot) = (0.0, !self.left_foot);
+            self.sound(world, "step", 0.34);
+        }
+        true
+    }
+    /// Far enough above the ground to run on a wall.
+    pub(super) fn high(&self, world: &World) -> bool {
+        world.ray(self.pos, Vec3::NEG_Y, self.settings.height * 0.5 + 0.45, |d| d == PLAYER).is_none()
+    }
+
+    /// Running and steering. The ground slows down what is fast, more the faster it is, and pushes towards where the player wants to go.
+    fn go(&mut self, a: &Agile, wish: Vec3) {
         if self.moves.act == Act::Slide && self.grounded {
             return;
         }
-        let now = flat(self.velocity);
+        let (now, mut to, mut want) = (flat(self.velocity), wish.normalize_or_zero(), wish.length());
         let speed = now.length();
-        let to = wish.normalize_or_zero();
+        let (mut go, most, push);
         if self.grounded {
-            if speed <= wish.length().max(1.0) + 0.4 || now.dot(to) <= 0.0 {
-                return self.steer(wish, top);
+            // Getting up from a slide takes a moment.
+            want *= 1.0 - 0.2 * (1.0 - part(self.moves.risen, 0.65, 0.75));
+            go = if speed > 1e-3 { now * ((speed - speed.max(STOPS) * a.grip * STEP).max(0.0) / speed) } else { Vec3::ZERO };
+            (most, push) = (want, a.grip * want.max(STARTS));
+        } else {
+            let m = &self.moves;
+            let drag = AIR_DRAG + if m.leap.0 > 0.0 { m.leap.1 } else { 0.0 };
+            go = now * (-drag * STEP).exp();
+            if m.since_wall < WALL_AWAY && to.dot(m.off) < 0.0 {
+                to = (to - m.off * to.dot(m.off)).normalize_or_zero();
             }
-            let slower = (speed - a.fade * STEP).max(wish.length());
-            let go = turned(now / speed, to, 7.0 * STEP) * slower;
-            (self.velocity.x, self.velocity.z) = (go.x, go.z);
-        } else if to != Vec3::ZERO {
-            // In the air the direction changes, and speed is only won up to that of running.
-            let go = (now + to * (top * 9.5 * self.settings.air_control * STEP)).clamp_length_max(speed.max(wish.length()));
-            (self.velocity.x, self.velocity.z) = (go.x, go.z);
+            // Only so much speed can be won this way, but across the movement there is none yet. So turning while steering to the side keeps the speed.
+            most = want.min(a.air_steer * if speed > FAST { 0.625 } else { 1.0 } * if m.nimble > 0.0 { 1.3 } else { 1.0 });
+            push = AIR_PUSH * want;
         }
+        go += to * (most - go.dot(to)).clamp(0.0, push * STEP);
+        (self.velocity.x, self.velocity.z) = (go.x, go.z);
     }
 
-    fn slide_or_crouch(&mut self, world: &mut World, a: &Agile, input: &Input, to: Vec3) {
+    fn slide_or_crouch(&mut self, world: &mut World, a: &Agile, input: &Input, to: Vec3, press: bool, fell: f32) {
         let sliding = self.moves.act == Act::Slide;
         if !self.grounded {
             // Small only where there is no room to stand.
             self.moves.low = self.moves.low && !self.has_room(world);
             return;
         }
-        let now = flat(self.velocity);
-        let speed = now.length();
         if !input.crouch {
             self.moves.low = self.moves.low && !self.has_room(world);
             if sliding {
-                self.moves.act = Act::None;
+                (self.moves.act, self.moves.risen) = (Act::None, 0.0);
             }
+            return;
+        }
+        // Whoever dashes out of a slide with crouch still held dashes first, and slides on out of its second half.
+        if !press && self.moves.dash.is_some_and(|d| !d.air && d.time < a.dash_seconds * DASH_JUMP.start()) {
+            self.moves.low = self.moves.low && !self.has_room(world);
             return;
         }
         self.moves.low = true;
         if a.slide_from <= 0.0 {
             return;
         }
-        let skip = |d| d == PLAYER || u32::try_from(d).is_ok_and(|id| world.walks(id));
-        let normal = world.ray(self.pos, Vec3::NEG_Y, self.settings.height * 0.5 + 0.5, skip).map_or(Vec3::Y, |h| h.normal);
-        // Downhill along the ground, in metres a second squared.
-        let down = if normal.y > 0.3 { flat(normal) * normal.y * self.settings.gravity } else { Vec3::ZERO };
-        let steep = down.length() > self.settings.gravity * 0.17;
+        let now = flat(self.velocity);
+        let speed = now.length();
+        let (down, slope) = self.slope(world);
+        // Nobody starts to slide up a hill by standing on it.
+        let hill = slope >= SLOPE && now.dot(down) > -0.5;
         if !sliding {
-            if speed < a.slide_from && !steep {
-                // Only crouching, and quickly down to that speed.
-                let most = a.crouch_speed.max(speed - 22.0 * STEP);
-                let go = now.clamp_length_max(most);
-                (self.velocity.x, self.velocity.z) = (go.x, go.z);
+            let dash = self.moves.dash.filter(|d| !d.air);
+            let again = self.moves.since_slide < 0.85 && fell <= 0.0;
+            if speed < a.slide_from && !hill || again {
+                // Only crouching. The ground slows down to that speed.
                 return;
             }
-            self.moves.dash = None;
-            if self.moves.since_slide > 1.0 && speed > 0.1 {
-                let go = now * ((speed + 1.2) / speed);
-                (self.velocity.x, self.velocity.z) = (go.x, go.z);
+            let (mut fast, mut free) = (speed, (a.slide_seconds, 0.2));
+            if let Some(d) = dash {
+                // Out of the second half of a dash it goes furthest.
+                let good = d.time / a.dash_seconds >= *DASH_JUMP.start();
+                fast = d.keep.max(a.dash / a.dash_seconds * if good { 1.123 } else { 0.777 });
+                free = (a.slide_seconds / 0.6, 0.7);
+            } else if fell > 0.0 {
+                free.0 *= 1.25;
+                // A hill turns a fall into speed.
+                fast += (2.54 + 12.7 * part(fell, 7.62, 17.78)) * part(fell, 5.0, 7.62) * bend(part(slope, 0.0, 45.0), 0.6) * (slope >= SLOPE) as u32 as f32;
             }
-            (self.moves.act, self.moves.since_slide) = (Act::Slide, 0.0);
+            let go = now.normalize_or(if hill { down } else { to }) * fast;
+            (self.velocity.x, self.velocity.z) = (go.x, go.z);
+            let m = &mut self.moves;
+            (m.dash, m.act, m.since_slide, m.slid, m.free) = (None, Act::Slide, 0.0, 0.0, free);
             self.whoosh(world, 0.72, 0.3);
         }
-        let mut go = flat(self.velocity) + down * STEP;
-        let speed = go.length();
-        if speed > 0.05 {
-            let way = if to == Vec3::ZERO { go / speed } else { turned(go / speed, to, 1.9 * STEP) };
-            go = way * (speed - a.slide_drag * STEP).max(0.0);
+        self.moves.slid += STEP;
+        let mut go = flat(self.velocity);
+        let along = go.normalize_or_zero().dot(down);
+        let steep = part(slope, 5.0, 45.0);
+        let level = slope.to_radians().cos();
+        let drag = if slope < 5.0 {
+            if self.moves.slid < self.moves.free.0 { self.moves.free.1 } else { a.slide_drag }
+        } else if along < -0.1 {
+            a.slide_drag * (1.25 + 0.625 * steep)
+        } else {
+            a.slide_drag * 0.1875
+        };
+        go *= (-drag * STEP).exp();
+        if slope >= 5.0 {
+            // Downhill along the ground. A hill never makes it faster than it can, and never slows down who is faster.
+            let most = (30.5 + 7.6 * steep) * level;
+            let push = a.slide_hill * (0.59 + 0.41 * steep) * (0.5 + 0.5 * part(slope, 5.0, 15.0)) * level;
+            go += down * (most - go.dot(down)).clamp(0.0, push * STEP);
         }
-        if go.length() < a.crouch_speed && !steep {
+        let speed = go.length();
+        if speed > 0.05 && to != Vec3::ZERO {
+            go = turned(go / speed, to, 1.57 * STEP) * speed;
+        }
+        if speed < a.slide_from * 0.486 && !hill {
             self.moves.act = Act::Crouch;
         }
         (self.velocity.x, self.velocity.z) = (go.x, go.z);
     }
+    /// The way down along the ground below, without its height, and how steep it is in degrees.
+    fn slope(&self, world: &World) -> (Vec3, f32) {
+        let skip = |d| d == PLAYER || u32::try_from(d).is_ok_and(|id| world.walks(id));
+        let normal = world.ray(self.pos, Vec3::NEG_Y, self.settings.height * 0.5 + 0.7, skip).map_or(Vec3::Y, |h| h.normal);
+        if normal.y < 0.3 { (Vec3::ZERO, 0.0) } else { (flat(normal).normalize_or_zero(), normal.y.min(1.0).acos().to_degrees()) }
+    }
 
     fn in_the_air(&mut self, world: &mut World, a: &Agile, input: &Input, press: bool, to: Vec3) {
         if press {
-            if self.moves.tapped > 0.0 && a.dive > 0.0 && !self.moves.diving && self.pay(a, 0.5) {
+            if self.moves.tapped > 0.0 && a.dive > 0.0 && !self.moves.dived && self.pay(a, 0.5) {
                 self.moves.dash = None;
-                self.moves.diving = true;
-                self.velocity = flat(self.velocity) * 0.7 + Vec3::Y * self.velocity.y.min(-a.dive);
+                (self.moves.diving, self.moves.dived) = (true, true);
+                self.velocity.y = self.velocity.y.min(-a.dive);
                 self.whoosh(world, 0.85, 0.4);
             }
             self.moves.tapped = TWICE;
         }
         self.moves.act = Act::None;
+        // Slow and soft, and it can be steered as always.
+        if a.glide > 0.0 && input.hold && !self.moves.diving && self.velocity.y < -a.glide * 0.6 {
+            let fast = self.velocity.y < -a.glide;
+            self.velocity.y = if fast { self.velocity.y + (-a.glide - self.velocity.y) * soon(10.0) } else { (self.velocity.y - self.settings.gravity * STEP).max(-a.glide) };
+            self.moves.act = Act::Glide;
+        }
         if to == Vec3::ZERO {
             return;
         }
-        if input.hold && a.mantle > 0.0 && self.air_time > 0.05 && self.velocity.y < 7.0 && self.climb(world, a, to) {
+        if input.hold && a.mantle > 0.0 && self.air_time > 0.05 && !(self.moves.nimble > 0.05) && self.climb(world, a, to) {
+            return;
+        }
+        if !input.crouch && !self.moves.diving && self.moves.dash.is_none() && self.run_on_wall(world, a, to) {
             return;
         }
         // Whoever pushes against a wall slides down it slowly.
@@ -398,36 +664,44 @@ impl Player {
 
     /// Every kind of jump: off the ground, out of a dash, off a wall, and once more in the air.
     fn spring(&mut self, world: &mut World, a: &Agile, to: Vec3) {
+        if self.moves.since_jump < LATE {
+            return;
+        }
         let s = self.settings.clone();
         let up = |height: f32| (2.0 * s.gravity * height).sqrt();
-        let first = self.grounded || self.air_time < 0.1 && !self.jumping;
+        // A dash that has gone over an edge is still one on the ground.
+        let dash = self.moves.dash.filter(|d| !d.air);
+        let first = self.grounded || self.air_time < LATE && !self.jumping || dash.is_some();
         let leave = |p: &mut Self, speed: f32| {
             (p.velocity.y, p.jump_wish, p.air_time) = (speed, 0.0, 1.0);
             (p.grounded, p.jumping, p.moves.diving, p.moves.tapped) = (false, true, false, 0.0);
+            (p.moves.dash, p.moves.since_jump, p.moves.roll) = (None, 0.0, 0.0);
             p.dip_speed -= 0.35;
         };
         if first && s.jumps > 0 {
-            if let Some(d) = self.moves.dash.filter(|d| !d.air) {
-                let part = d.time / a.dash_seconds;
-                if a.dash_jump > 0.0 && part < DASH_JUMP_FROM {
-                    // A little early. It is kept until the moment comes.
-                    self.jump_wish = self.jump_wish.max(STEP * 1.5);
-                    return;
-                }
-                self.moves.dash = None;
-                if a.dash_jump > 0.0 && self.pay(a, 1.0) {
-                    let speed = (a.dash / a.dash_seconds * 0.82 * a.dash_jump.sqrt()).max(self.speed());
-                    self.jumped = 1;
-                    leave(self, up(s.jump_height * a.dash_jump));
-                    (self.velocity.x, self.velocity.z) = (d.way.x * speed, d.way.z * speed);
-                    self.sound(world, "jump", 0.5);
-                    self.whoosh(world, 1.4, 0.4);
-                    return;
+            self.jumped = 1;
+            if self.moves.act == Act::Slide || self.moves.risen < 0.5 {
+                // Out of a slide, or just after one. On the flat the air takes some of a slide's speed, and nothing on a hill.
+                self.moves.leap = (0.5, 2.0 * (1.0 - part(self.slope(world).1, 0.0, 2.0)));
+            }
+            let good = dash.filter(|d| DASH_JUMP.contains(&(d.time / a.dash_seconds)));
+            if a.dash_jump > 0.0
+                && let Some(d) = good
+                && self.pay(a, 1.0)
+            {
+                leave(self, up(a.dash_jump));
+                let go = d.way * a.dash_jump_speed.max(self.speed());
+                (self.velocity.x, self.velocity.z, self.moves.nimble) = (go.x, go.z, 0.25);
+                self.whoosh(world, 1.4, 0.4);
+            } else {
+                leave(self, up(s.jump_height));
+                if dash.is_some() && a.dash_jump > 0.0 {
+                    // Too early or too late.
+                    let go = flat(self.velocity).clamp_length_max(MISSED);
+                    (self.velocity.x, self.velocity.z) = (go.x, go.z);
                 }
             }
-            self.jumped = 1;
             self.moves.act = Act::None;
-            leave(self, up(s.jump_height));
             self.sound(world, "jump", 0.5);
             return;
         }
@@ -436,14 +710,16 @@ impl Player {
         {
             let free = self.moves.wall_jumps == 0;
             if free || self.pay(a, 0.5) {
-                // Each one in a row gets lower.
-                let high = a.wall_jump * 0.7f32.powi(self.moves.wall_jumps.min(12) as i32);
+                // Right after another one a wall gives little, and then more again.
+                let power = WALL_TIRED + (1.0 - WALL_TIRED) * bend(part(self.moves.since_wall, 0.0, WALL_REST), 0.2);
                 self.moves.wall_jumps += 1;
                 let now = flat(self.velocity);
                 let along = now - n * now.dot(n);
-                let out = n * a.wall_push + along + (to - n * to.dot(n)) * (a.wall_push * 0.25);
-                self.moves.dash = None;
-                leave(self, up(high));
+                let side = to - n * to.dot(n);
+                // Pushing away from the wall goes further out, and who is slow along it can choose a side.
+                let out = n * (a.wall_push * (0.863 + 0.137 * to.dot(n))) + along + side * (a.wall_push * 0.322 * (1.0 - part(along.length(), 6.35, 13.97)));
+                leave(self, (up(a.wall_jump) * power).max(self.velocity.y));
+                (self.moves.since_wall, self.moves.off, self.moves.tired) = (0.0, n, 5.0);
                 (self.velocity.x, self.velocity.z) = (out.x, out.z);
                 self.sound(world, "jump", 0.55);
                 self.sound(world, "step", 0.4);
@@ -452,23 +728,29 @@ impl Player {
         }
         if self.jumped.max(1) < s.jumps && self.pay(a, 1.0) {
             self.jumped = self.jumped.max(1) + 1;
-            self.moves.dash = None;
-            // The direction can be changed with it, but speed isn't lost.
+            (self.moves.paid, self.moves.tired) = ((1.0, 0.0), 5.0);
+            // The direction can be changed with it, but only so much at once.
             if to != Vec3::ZERO {
-                let speed = self.speed();
-                let go = flat(self.velocity).lerp(to * speed.max(s.walk_speed), 0.6).normalize_or(to) * speed.max(s.walk_speed);
+                let now = flat(self.velocity);
+                let go = now + (to * now.length().max(s.run_speed) - now).clamp_length_max(AGAIN_TURN);
                 (self.velocity.x, self.velocity.z) = (go.x, go.z);
             }
-            leave(self, up(s.jump_height));
+            leave(self, up(s.jump_height) * AGAIN);
             self.sound(world, "jump", 0.5);
         }
     }
 
     /// The direction out of a wall that is close on this side.
     fn wall(&self, world: &World, side: Vec3) -> Option<Vec3> {
+        // Whoever is fast reaches a wall from a little further away.
+        let size = self.settings.height / 1.8;
+        self.beside(world, side, size * (0.3 + 0.46 * part(self.speed(), 7.62, 15.24))).map(|(n, _)| n)
+    }
+    /// The same with how far it is from the middle of the player.
+    fn beside(&self, world: &World, side: Vec3, reach: f32) -> Option<(Vec3, f32)> {
         let skip = |d| d == PLAYER || u32::try_from(d).is_ok_and(|id| world.walks(id) || world.object(id).is_some_and(|o| o.dynamic));
-        let far = self.radius + 0.3 * self.settings.height / 1.8;
-        world.ray(self.pos, side, far, skip).map(|h| h.normal).filter(|n| n.y.abs() < 0.35).map(|n| flat(n).normalize_or_zero())
+        let far = self.radius + reach;
+        world.ray(self.pos, side, far, skip).filter(|h| h.normal.y.abs() < 0.35).map(|h| (flat(h.normal).normalize_or_zero(), h.distance))
     }
     fn nearest_wall(&self, world: &World, to: Vec3) -> Option<Vec3> {
         let first = [to, flat(self.velocity).normalize_or_zero()];
@@ -506,7 +788,8 @@ impl Player {
         let speed = flat(self.velocity).dot(to).max(s.walk_speed * 0.8);
         self.moves.low = !fits;
         self.moves.dash = None;
-        self.moves.climb = Some(Climb { from: self.pos, to: end, way: to, speed, time: 0.0, seconds: 0.14 + 0.13 * rise / size });
+        self.moves.climb = Some(Climb { from: self.pos, to: end, way: to, speed, time: 0.0, up: (0.1 + 0.123 * rise / size).max(0.1) });
+        self.refund(0.1);
         (self.moves.act, self.jump_wish, self.jumping) = (Act::Climb, 0.0, false);
         self.facing = self.facing + super::short_way(self.facing, (-to.x).atan2(-to.z));
         self.sound(world, "step", 0.45);
@@ -531,14 +814,22 @@ impl Player {
         self.fits(world, self.pos, false)
     }
 
-    /// How the camera and the figure feel about it: lower, to the side, and wider: three goals.
+    /// How far the body leans away from the wall that it runs along.
+    pub(super) fn aside(&self) -> f32 {
+        if self.moves.act == Act::Run { self.moves.wall.dot(Quat::from_rotation_y(self.facing) * Vec3::X) * -0.28 } else { 0.0 }
+    }
+
+    /// How low the camera is, how it rolls, and how much more it sees.
     pub(super) fn bend(&self) -> (f32, Vec2) {
         let low = if self.moves.low { 1.0 } else { 0.0 };
-        let across = self.velocity.dot(Quat::from_rotation_y(self.yaw) * Vec3::X) / self.settings.run_speed.max(1.0);
-        let wide = ((self.speed() - self.settings.run_speed) / self.settings.run_speed.max(1.0)).clamp(0.0, 1.5) * 9.0;
+        let wide = match self.moves.act {
+            Act::AirDash => -3.5,
+            Act::Slide => 3.5,
+            _ => 0.0,
+        };
         let roll = match self.moves.act {
-            Act::Slide => 0.045 - across.clamp(-1.0, 1.0) * 0.04,
-            Act::Dash | Act::Ride => across.clamp(-1.5, 1.5) * -0.035,
+            // Away from the wall.
+            Act::Run => self.moves.wall.dot(Quat::from_rotation_y(self.yaw) * Vec3::X) * -0.16,
             _ => 0.0,
         };
         (low, Vec2::new(roll, wide))
@@ -557,11 +848,8 @@ mod tests {
     fn field(more: &[(Vec3, Vec3, f32)], change: impl Fn(&mut Agile)) -> Play {
         let mut s = Scene::default();
         s.player.kind = PlayerKind::ThirdPerson;
-        s.player.jumps = 2;
-        s.player.air_control = 0.5;
-        let mut a = Agile::default();
-        change(&mut a);
-        s.player.agile = Some(Box::new(a));
+        s.player.quicken(true);
+        change(s.player.agile.as_mut().unwrap());
         s.add(Object { name: "Floor".into(), position: [0.0, -0.5, 0.0], size: [400.0, 1.0, 400.0], ..Default::default() });
         for (at, size, tilt) in more {
             s.add(Object { name: "Block".into(), position: at.to_array(), size: size.to_array(), rotation: [*tilt, 0.0, 0.0], ..Default::default() });
@@ -595,18 +883,48 @@ mod tests {
         panic!("never, at {} with {:?}", p.game().player.feet(), p.game().player.velocity);
     }
 
+    /// Nearly the same, by at most so much.
+    #[track_caller]
+    fn near(is: f32, should: f32, by: f32, what: &str) {
+        assert!((is - should).abs() <= by, "{what}: {is}, and should be {should}");
+    }
+
+    #[test]
+    fn runs_up_and_stops_in_half_a_second() {
+        let mut p = field(&[], |_| {});
+        let up = until(&mut p, AHEAD, |p| p.speed() > 8.7);
+        near(up, 0.49, 0.05, "seconds to full speed");
+        go(&mut p, 1.0, AHEAD);
+        near(speed(&p), 8.8, 0.02, "running");
+        near(until(&mut p, Input::default(), |p| p.speed() < 0.01), 0.56, 0.05, "seconds to stop");
+        // Crouching is slower.
+        go(&mut p, 1.5, Input { crouch: true, ..AHEAD });
+        near(speed(&p), 4.75, 0.02, "crouching");
+    }
+
+    #[test]
+    fn jumps_are_the_same_however_long_the_key_is_held() {
+        for let_go in [false, true] {
+            let mut p = field(&[], |_| {});
+            let from = feet(&p).y;
+            let input = Input { let_go, ..Default::default() };
+            let up = until(&mut p, Input { jump: true, ..input }, |p| p.velocity.y < 0.0 && !p.grounded());
+            near(feet(&p).y - from, 1.43, 0.05, "height");
+            near(up + until(&mut p, input, Player::grounded), 0.75, 0.04, "seconds in the air");
+        }
+    }
+
     #[test]
     fn a_dash_goes_as_far_as_it_says_and_costs_stamina() {
         let mut p = field(&[], |_| {});
         let from = feet(&p);
-        go(&mut p, 0.55, Input { dash: true, ..Default::default() });
-        let went = from.z - feet(&p).z;
-        assert!((8.3..9.7).contains(&went), "{went} m");
-        assert!((p.game().player.stamina().0 - 2.12).abs() < 0.05, "{:?}", p.game().player.stamina());
-        go(&mut p, 1.0, AHEAD);
-        assert!((speed(&p) - 7.8).abs() < 0.3, "back to running: {}", speed(&p));
+        go(&mut p, 0.68, Input { dash: true, ..Default::default() });
+        near(from.z - feet(&p).z, 10.0, 0.2, "metres");
+        near(p.game().player.stamina().0, 2.0 + 0.68 / 4.5, 0.03, "stamina");
+        go(&mut p, 0.4, AHEAD);
+        near(speed(&p), 8.8, 0.2, "back to running");
         for _ in 0..3 {
-            go(&mut p, 0.6, Input { dash: true, ..AHEAD });
+            go(&mut p, 0.7, Input { dash: true, ..AHEAD });
         }
         let empty = p.game().player.stamina().0;
         go(&mut p, 0.1, Input { dash: true, ..AHEAD });
@@ -614,92 +932,204 @@ mod tests {
     }
 
     #[test]
-    fn a_jump_out_of_a_dash_goes_far() {
-        let far = |early: f32| {
-            let mut p = field(&[], |_| {});
-            go(&mut p, 1.0, AHEAD);
-            let from = feet(&p).z;
-            if early > 0.0 {
-                go(&mut p, early, Input { dash: true, ..AHEAD });
-            }
-            go(&mut p, 0.2, Input { jump: true, ..AHEAD });
-            let time = until(&mut p, AHEAD, Player::grounded);
-            (from - feet(&p).z, time, p.game().player.stamina().0)
-        };
-        let (plain, long) = (far(0.0), far(0.25));
-        assert!(long.0 > plain.0 + 6.0 && long.1 > plain.1, "{plain:?} {long:?}");
-        assert!(long.2 < 1.4, "costs two bars: {long:?}");
-        // A little too early still counts.
-        assert!(far(0.1).0 > plain.0 + 5.0, "{:?}", far(0.1));
-    }
-
-    #[test]
-    fn slides_keep_speed_downhill_and_lose_it_on_the_flat() {
-        let mut p = field(&[], |_| {});
-        go(&mut p, 1.0, AHEAD);
-        go(&mut p, 0.05, Input { crouch: true, ..AHEAD });
-        let first = speed(&p);
-        assert!(p.game().player.act() == Act::Slide && first > 8.5, "{first}");
-        go(&mut p, 1.0, Input { crouch: true, ..AHEAD });
-        assert!((first - 4.0..first - 2.0).contains(&speed(&p)), "{first} to {}", speed(&p));
-        go(&mut p, 2.5, Input { crouch: true, ..AHEAD });
-        assert!(p.game().player.act() == Act::Crouch && (speed(&p) - 2.8).abs() < 0.4, "{}", speed(&p));
-        // A ramp of 20 degrees that goes down ahead.
-        let ramp = (Vec3::new(0.0, 10.0, -20.0), Vec3::new(10.0, 1.0, 60.0), -20.0);
-        let mut p = field(&[ramp], |_| {});
-        p.game_mut().player.place(Vec3::new(0.0, 19.0, 0.0));
-        let top = until(&mut p, Input::default(), Player::grounded);
-        let high = feet(&p).y;
-        go(&mut p, 1.5, Input { crouch: true, ..Default::default() });
-        assert!(speed(&p) > 2.0 && p.game().player.grounded() && (feet(&p).y - high).abs() > 1.0, "after {top}: {} m/s, {high} to {}", speed(&p), feet(&p));
-    }
-
-    #[test]
-    fn a_jump_keeps_the_speed_of_a_slide() {
-        let mut p = field(&[], |_| {});
-        go(&mut p, 0.25, Input { dash: true, ..AHEAD });
-        go(&mut p, 0.1, Input { crouch: true, ..AHEAD });
-        let before = speed(&p);
-        go(&mut p, 0.1, Input { jump: true, ..AHEAD });
-        assert!(before > 13.0 && speed(&p) > before - 0.7, "{before} to {}", speed(&p));
-        until(&mut p, Input { crouch: true, ..AHEAD }, Player::grounded);
-        go(&mut p, 0.05, Input { crouch: true, ..AHEAD });
-        assert!(p.game().player.act() == Act::Slide && speed(&p) > before - 1.5, "slides on after landing with {}", speed(&p));
-    }
-
-    #[test]
-    fn air_dashes_and_second_jumps_come_back_on_the_ground() {
+    fn a_dash_in_the_air_goes_eight_metres_and_leaves_a_little_speed() {
         let mut p = field(&[], |a| a.stamina = 0.0);
+        go(&mut p, 0.8, AHEAD);
         go(&mut p, 0.25, Input { jump: true, ..AHEAD });
-        let high = feet(&p).y;
-        go(&mut p, 0.3, Input { dash: true, ..AHEAD });
-        assert!(p.game().player.act() == Act::Dash && feet(&p).y > high - 0.3 && speed(&p) > 12.0, "{} {}", feet(&p), speed(&p));
-        go(&mut p, 0.25, AHEAD);
+        let (from, before) = (feet(&p), speed(&p));
+        go(&mut p, 0.2, Input { dash: true, ..AHEAD });
+        assert_eq!(p.game().player.act(), Act::AirDash);
+        until(&mut p, AHEAD, |p| p.act() != Act::AirDash);
+        near(from.z - feet(&p).z, 8.0, 0.25, "metres");
+        near(speed(&p), before + 0.2 * (17.0 - before), 0.3, "speed after it");
+        // Only one until the next landing, and it doesn't use up the second jump.
         go(&mut p, 0.05, Input { dash: true, ..AHEAD });
-        assert!(p.game().player.act() != Act::Dash, "only one in the air");
+        assert_ne!(p.game().player.act(), Act::AirDash);
         until(&mut p, AHEAD, Player::grounded);
         go(&mut p, 0.05, Input { dash: true, ..AHEAD });
-        assert!(p.game().player.act() == Act::Dash);
+        assert_eq!(p.game().player.act(), Act::Dash);
+        let mut p = field(&[], |_| {});
+        go(&mut p, 0.2, Input { jump: true, ..AHEAD });
+        go(&mut p, 0.1, Input { dash: true, ..AHEAD });
+        go(&mut p, 0.05, Input { jump: true, ..AHEAD });
+        assert!(p.game().player.velocity.y > 4.0 && p.game().player.act() == Act::None);
     }
 
     #[test]
-    fn jumps_off_walls_get_lower_and_climb_between_two() {
-        // Two walls three metres apart.
-        let wall = |x: f32| (Vec3::new(x, 10.0, 0.0), Vec3::new(1.0, 20.0, 20.0), 0.0);
-        let mut p = field(&[wall(-2.0), wall(2.0)], |_| {});
-        go(&mut p, 0.2, Input { jump: true, walk: Vec2::X, ..Default::default() });
-        let (mut tops, mut high) = (vec![], 0.0f32);
-        let mut side = 1.0;
-        for _ in 0..4 {
-            until(&mut p, Input { walk: Vec2::X * side, let_go: true, ..Default::default() }, |p| p.feet().x * side > 1.0 || p.grounded());
-            go(&mut p, 0.1, Input { jump: true, walk: Vec2::X * side, ..Default::default() });
-            side = -side;
-            tops.push(p.game().player.velocity.y);
-            high = high.max(feet(&p).y);
+    fn a_second_jump_is_lower_and_turns_only_so_much() {
+        let mut p = field(&[], |_| {});
+        go(&mut p, 1.0, AHEAD);
+        go(&mut p, 0.3, Input { jump: true, ..AHEAD });
+        let before = p.game().player.velocity;
+        let back = Input { walk: -Vec2::Y, jump: true, ..AHEAD };
+        go(&mut p, STEP, back);
+        let after = p.game().player.velocity;
+        near(after.y, 7.62 * 0.75, 0.2, "up");
+        near(after.z - before.z, 5.08 + 0.73, 0.15, "turned around");
+        near(p.game().player.stamina().0, 2.0, 0.02, "stamina");
+        go(&mut p, 0.2, back);
+        assert!(p.game().player.velocity.y < 2.0, "only once");
+    }
+
+    #[test]
+    fn a_jump_out_of_a_dash_goes_far_at_the_right_moment_only() {
+        let far = |wait: f32| {
+            let mut p = field(&[], |_| {});
+            go(&mut p, 1.0, AHEAD);
+            if wait > 0.0 {
+                go(&mut p, wait, Input { dash: true, ..AHEAD });
+            }
+            let from = feet(&p);
+            go(&mut p, STEP, Input { jump: true, ..AHEAD });
+            let fast = speed(&p);
+            go(&mut p, 0.1, AHEAD);
+            let mut high = 0.0f32;
+            while !p.game().player.grounded() {
+                go(&mut p, STEP, AHEAD);
+                high = high.max(feet(&p).y - from.y);
+            }
+            (from.z - feet(&p).z, high, fast, p.game().player.stamina().0)
+        };
+        let good = far(0.4);
+        near(good.1, 2.87, 0.08, "height");
+        near(good.2, 20.6, 0.2, "speed");
+        assert!((17.5..22.0).contains(&good.0) && good.3 < 1.4, "{good:?}");
+        for wait in [0.2, 0.6] {
+            let miss = far(wait);
+            near(miss.1, 1.43, 0.06, "height of a miss");
+            near(miss.2, 6.35, 0.1, "speed of a miss");
+            assert!(miss.3 > 2.0, "a miss costs nothing more: {miss:?}");
         }
-        assert!(high > 2.0 && tops.windows(2).all(|t| t[1] < t[0]), "{high} {tops:?}");
-        let left = p.game().player.stamina().0;
-        assert!((1.4..2.1).contains(&left), "the first was free: {left}");
+        assert!(far(0.32).2 > 20.0 && far(0.53).2 > 20.0);
+    }
+
+    /// Runs, dashes for a while, and crouches.
+    fn slid(dash: f32) -> Play {
+        let mut p = field(&[], |_| {});
+        go(&mut p, 1.0, AHEAD);
+        go(&mut p, dash, Input { dash: true, ..AHEAD });
+        go(&mut p, 0.05, Input { crouch: true, ..AHEAD });
+        p
+    }
+    #[test]
+    fn slides_out_of_dashes_go_far_and_then_slow_down() {
+        // Running alone is a little too slow for it.
+        let mut p = field(&[], |_| {});
+        go(&mut p, 1.0, AHEAD);
+        go(&mut p, 0.1, Input { crouch: true, ..AHEAD });
+        assert_eq!(p.game().player.act(), Act::Crouch);
+        near(speed(&slid(0.2)), 11.4, 0.5, "out of the first part of a dash");
+        let mut p = slid(0.4);
+        assert_eq!(p.game().player.act(), Act::Slide);
+        near(speed(&p), 16.5, 0.6, "out of the second");
+        let down = Input { crouch: true, ..AHEAD };
+        go(&mut p, 0.9, down);
+        near(speed(&p), 16.5 * (-0.7f32 * 0.95).exp(), 0.4, "after nearly a second");
+        let more = until(&mut p, down, |p| p.act() == Act::Crouch);
+        near(more, 0.27, 0.15, "seconds until it ends");
+        near(p.game().player.stamina().0, 2.0 + 1.5 / 4.5, 0.15, "costs nothing itself");
+    }
+
+    #[test]
+    fn hills_speed_slides_up() {
+        // A ramp of 20 degrees that goes down ahead.
+        let ramp = (Vec3::new(0.0, 20.0, -50.0), Vec3::new(20.0, 1.0, 160.0), -20.0);
+        let mut p = field(&[ramp], |_| {});
+        p.game_mut().player.place(Vec3::new(0.0, 39.5, 0.0));
+        until(&mut p, Input::default(), Player::grounded);
+        let down = Input { crouch: true, ..Default::default() };
+        // A moment to fall onto it, and a second of sliding.
+        go(&mut p, 1.25, down);
+        let (act, one) = (p.game().player.act(), speed(&p));
+        assert!(act == Act::Slide && (10.0..17.0).contains(&one), "{act:?} {one}");
+        go(&mut p, 1.0, down);
+        assert!(p.game().player.grounded() && speed(&p) > one + 5.5, "{one} to {}", speed(&p));
+        // Falling onto it gives speed at once.
+        let mut p = field(&[ramp], |_| {});
+        p.game_mut().player.place(Vec3::new(0.0, 49.0, 0.0));
+        go(&mut p, 0.1, down);
+        until(&mut p, down, Player::grounded);
+        go(&mut p, 0.05, down);
+        assert!(speed(&p) > 5.0, "{}", speed(&p));
+    }
+
+    #[test]
+    fn dashes_start_out_of_slides() {
+        let mut p = slid(0.4);
+        let down = Input { crouch: true, ..AHEAD };
+        go(&mut p, 0.5, down);
+        go(&mut p, 0.25, Input { dash: true, ..down });
+        assert_eq!(p.game().player.act(), Act::Dash, "with crouch held");
+        go(&mut p, 0.1, down);
+        assert!(p.game().player.act() == Act::Slide && speed(&p) > 16.0, "{:?} {}", p.game().player.act(), speed(&p));
+        let mut p = slid(0.4);
+        go(&mut p, 0.1, Input { dash: true, ..AHEAD });
+        assert_eq!(p.game().player.act(), Act::Dash, "and without");
+    }
+
+    #[test]
+    fn a_jump_keeps_most_of_the_speed_of_a_slide() {
+        let mut p = slid(0.4);
+        let before = speed(&p);
+        go(&mut p, STEP * 2.0, Input { jump: true, ..AHEAD });
+        near(speed(&p), before, 0.6, "at the jump");
+        let down = Input { crouch: true, ..AHEAD };
+        until(&mut p, down, Player::grounded);
+        // The air has taken a part of it in the first half second.
+        let left = before * (-2.0f32 * 0.5 - 0.15).exp();
+        near(speed(&p), left.max(before * 0.3), 1.5, "at the landing");
+    }
+
+    #[test]
+    fn turning_while_steering_to_the_side_keeps_speed_in_the_air() {
+        let mut p = field(&[], |_| {});
+        p.game_mut().player.place(Vec3::new(0.0, 30.0, 0.0));
+        go(&mut p, STEP, Input::default());
+        p.game_mut().player.velocity = Vec3::NEG_Z * 10.0;
+        for _ in 0..60 {
+            // A quarter turn to the left in half a second.
+            p.game_mut().player.yaw += std::f32::consts::FRAC_PI_2 / 60.0;
+            p.update(STEP, Input { walk: -Vec2::X, ..AHEAD });
+        }
+        let v = p.game().player.velocity;
+        assert!(v.x < -8.0 && speed(&p) > 9.5, "{v}");
+        // Straight ahead nothing is won, and letting go of the keys changes nothing.
+        let mut p = field(&[], |_| {});
+        p.game_mut().player.place(Vec3::new(0.0, 30.0, 0.0));
+        go(&mut p, STEP, Input::default());
+        p.game_mut().player.velocity = Vec3::NEG_Z * 10.0;
+        go(&mut p, 0.5, AHEAD);
+        near(speed(&p), 10.0 * (-0.1f32).exp(), 0.1, "straight on");
+    }
+
+    #[test]
+    fn walls_give_a_full_push_again_after_a_moment() {
+        // Two walls three metres apart.
+        let wall = |x: f32| (Vec3::new(x, 15.0, 0.0), Vec3::new(1.0, 30.0, 20.0), 0.0);
+        let mut p = field(&[wall(-2.0), wall(2.0)], |a| a.mantle = 0.0);
+        let to = |side: f32| Input { walk: Vec2::X * side, ..Default::default() };
+        go(&mut p, 0.25, Input { jump: true, ..to(1.0) });
+        until(&mut p, to(1.0), |p| p.feet().x > 0.9);
+        go(&mut p, STEP, Input { jump: true, ..to(-1.0) });
+        let v = p.game().player.velocity;
+        near(v.y, 13.37, 0.3, "up");
+        near(v.x, -7.9, 0.2, "out");
+        assert!(p.game().player.stamina().0 > 2.95, "the first is free");
+        // The other wall comes soon, and gives much less.
+        until(&mut p, to(-1.0), |p| p.feet().x < -0.9);
+        go(&mut p, 0.1, to(-1.0));
+        go(&mut p, STEP, Input { jump: true, ..to(1.0) });
+        near(p.game().player.stamina().0, 2.5, 0.1, "the second costs half a bar");
+        assert!(p.game().player.velocity.x > 5.0);
+        // After a second and a quarter it is as strong as the first.
+        let mut p = field(&[wall(-2.0), wall(2.0)], |a| a.mantle = 0.0);
+        p.game_mut().player.place(Vec3::new(1.0, 20.0, 0.0));
+        go(&mut p, 0.2, to(1.0));
+        go(&mut p, STEP, Input { jump: true, ..to(1.0) });
+        near(-p.game().player.velocity.x, 5.74, 0.2, "out while pushing against it");
+        go(&mut p, 1.3, to(-1.0));
+        go(&mut p, STEP, Input { jump: true, ..to(1.0) });
+        near(p.game().player.velocity.y, 13.37, 0.3, "up again");
     }
 
     #[test]
@@ -730,8 +1160,9 @@ mod tests {
         go(&mut p, 1.6, AHEAD);
         assert!(feet(&p).z > -8.0, "nobody walks through: {}", feet(&p));
         let mut p = field(&[low], |_| {});
-        go(&mut p, 0.6, AHEAD);
-        go(&mut p, 0.55, Input { crouch: true, ..AHEAD });
+        go(&mut p, 0.3, AHEAD);
+        go(&mut p, 0.35, Input { dash: true, ..AHEAD });
+        go(&mut p, 0.25, Input { crouch: true, ..AHEAD });
         assert!(feet(&p).z < -8.5, "{}", feet(&p));
         // The button is let go under it, and there is no room yet.
         go(&mut p, 0.1, AHEAD);
@@ -750,7 +1181,7 @@ mod tests {
             go(&mut p, 0.05, Input::default());
         }
         let g = p.game();
-        assert!(g.player.act() == Act::Dive && g.player.velocity.y < -23.0, "{:?} {}", g.player.act(), g.player.velocity);
+        assert!(g.player.act() == Act::Dive && g.player.velocity.y < -12.6, "{:?} {}", g.player.act(), g.player.velocity);
     }
 
     #[test]
@@ -763,6 +1194,83 @@ mod tests {
         assert!(p.game().player.act() == Act::Ride && feet(&p).z < -8.0 && feet(&p).y > 7.5, "{}", feet(&p));
         go(&mut p, 0.1, Input { jump: true, ..Default::default() });
         assert!(p.game().player.act() != Act::Ride && speed(&p) > 16.0 && p.game().player.velocity.y > 3.0, "{}", p.game().player.velocity);
+    }
+
+    #[test]
+    fn runs_along_walls_once_and_jumps_off() {
+        let wall = (Vec3::new(1.0, 10.0, -30.0), Vec3::new(1.0, 20.0, 80.0), 0.0);
+        let mut p = field(&[wall], |a| a.wall_run = 1.3);
+        go(&mut p, 1.0, AHEAD);
+        go(&mut p, 0.3, Input { jump: true, ..AHEAD });
+        go(&mut p, 0.3, AHEAD);
+        assert_eq!(p.game().player.act(), Act::Run);
+        let (from, high) = (feet(&p), feet(&p).y);
+        go(&mut p, 0.7, AHEAD);
+        assert!(p.game().player.act() == Act::Run && from.z - feet(&p).z > 5.0 && (feet(&p).y - high).abs() < 1.0, "{from} to {}", feet(&p));
+        let mut q = field(&[wall], |a| a.wall_run = 1.3);
+        go(&mut q, 1.0, AHEAD);
+        go(&mut q, 0.6, Input { jump: true, ..AHEAD });
+        go(&mut q, 0.1, Input { jump: true, ..AHEAD });
+        assert!(q.game().player.velocity.x < -4.0 && q.game().player.velocity.y > 3.0, "away from the wall: {}", q.game().player.velocity);
+        // It ends by itself, and so it does without the setting.
+        until(&mut p, AHEAD, Player::grounded);
+        let mut p = field(&[wall], |a| a.wall_run = 0.0);
+        go(&mut p, 1.0, AHEAD);
+        go(&mut p, 0.6, Input { jump: true, ..AHEAD });
+        assert_ne!(p.game().player.act(), Act::Run);
+    }
+
+    #[test]
+    fn a_roll_turns_a_fall_into_speed() {
+        let crouch = Input { crouch: true, ..AHEAD };
+        let fall = |high: f32, input: Input| {
+            let mut p = field(&[], |a| a.roll = 11.0);
+            p.game_mut().player.place(Vec3::new(0.0, high, 0.0));
+            go(&mut p, 0.1, AHEAD);
+            until(&mut p, input, Player::grounded);
+            go(&mut p, 0.1, input);
+            p
+        };
+        let mut p = fall(12.0, crouch);
+        let fast = speed(&p);
+        assert!(p.game().player.act() == Act::Roll && fast > 9.0, "{:?} {fast}", p.game().player.act());
+        go(&mut p, 0.6, crouch);
+        assert_eq!(p.game().player.act(), Act::Slide, "and on into a slide");
+        assert_ne!(fall(12.0, AHEAD).game().player.act(), Act::Roll);
+        assert_ne!(fall(1.5, crouch).game().player.act(), Act::Roll);
+    }
+
+    #[test]
+    fn glides_only_where_it_is_on() {
+        let sinks = |glide: f32, hold: bool| {
+            let mut p = field(&[], |a| a.glide = glide);
+            p.game_mut().player.place(Vec3::new(0.0, 60.0, 0.0));
+            go(&mut p, 1.5, Input { hold, ..AHEAD });
+            (-p.game().player.velocity.y, p.game().player.act())
+        };
+        let (slow, act) = sinks(2.5, true);
+        assert!((2.3..2.8).contains(&slow) && act == Act::Glide, "{slow} {act:?}");
+        assert!(sinks(2.5, false).0 > 15.0 && sinks(0.0, true).0 > 15.0);
+    }
+
+    #[test]
+    fn a_rope_pulls_up_to_a_place_and_lets_go_with_speed() {
+        let mut p = field(&[], |_| {});
+        let to = Vec3::new(0.0, 15.0, -25.0);
+        assert!(p.game_mut().player.grapple(to, 24.0));
+        go(&mut p, 0.5, Input::default());
+        assert!(p.game().player.act() == Act::Grapple && p.game().player.velocity.length() > 20.0, "{}", p.game().player.velocity);
+        let time = until(&mut p, Input::default(), |p| p.act() != Act::Grapple);
+        assert!(time < 1.5 && feet(&p).distance(to) < 3.5 && speed(&p) > 12.0, "{time} s, {}", feet(&p));
+        // Something in the way ends it, and so does a jump.
+        let mut p = field(&[(Vec3::new(0.0, 10.0, -5.0), Vec3::new(20.0, 20.0, 1.0), 0.0)], |_| {});
+        assert!(p.game_mut().player.grapple(Vec3::new(0.0, 5.0, -25.0), 24.0));
+        until(&mut p, Input::default(), |p| p.act() != Act::Grapple);
+        let mut p = field(&[], |_| {});
+        p.game_mut().player.grapple(to, 24.0);
+        go(&mut p, 0.3, Input::default());
+        go(&mut p, 0.05, Input { jump: true, ..Default::default() });
+        assert!(p.game().player.act() != Act::Grapple && p.game().player.velocity.y > 5.0);
     }
 
     #[test]

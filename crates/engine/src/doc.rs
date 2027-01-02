@@ -1195,14 +1195,21 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
                 scene.roblox = None;
             }
             if !op["player"].is_null() {
-                let Value::Object(mut fields) = json!(scene.player) else { return Err("internal error".into()) };
                 let mut new = op["player"].as_object().ok_or("'player' must be a set of fields")?.clone();
                 // Just true or false switches fast movement on and off.
+                if let Some(kind) = new.get("kind").and_then(|k| serde_json::from_value(k.clone()).ok()) {
+                    scene.player.kind = kind;
+                }
                 match new.get("agile") {
-                    Some(Value::Bool(true)) => drop(new.insert("agile".into(), json!(scene.player.agile.as_deref().copied().unwrap_or_default()))),
-                    Some(Value::Bool(false)) => drop(new.insert("agile".into(), Value::Null)),
+                    Some(Value::Bool(on)) => {
+                        scene.player.quicken(*on);
+                        new.remove("agile");
+                    }
+                    Some(Value::Object(_)) => scene.player.quicken(true),
+                    Some(Value::Null) => scene.player.quicken(false),
                     _ => {}
                 }
+                let Value::Object(mut fields) = json!(scene.player) else { return Err("internal error".into()) };
                 merge(&mut fields, &new);
                 scene.player = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("player field: {e}"))?;
             }

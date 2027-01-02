@@ -407,20 +407,29 @@ macro_rules! agile {
 agile! {
     stamina 3.0 (0.0, 8.0, 50.0) "" "Stamina" "How many bars there are. A dash, an air dash, a jump out of a dash and a second jump in the air cost one, later wall jumps and dives half. 0 makes everything free";
     stamina_back 4.5 (0.5, 15.0, 120.0) " s" "Stamina back" "Seconds until one bar is back";
-    dash 9.0 (0.0, 20.0, 100.0) " m" "Dash" "How far a dash goes. 0 for none";
-    dash_seconds 0.55 (0.1, 1.5, 5.0) " s" "Dash takes" "How long a dash takes. Shorter is faster";
+    dash 10.0 (0.0, 20.0, 100.0) " m" "Dash" "How far a dash along the ground goes. 0 for none";
+    dash_seconds 0.68 (0.1, 1.5, 5.0) " s" "Dash takes" "How long a dash takes. Shorter is faster";
+    air_dash 8.0 (0.0, 20.0, 100.0) " m" "Dash in the air" "How far it goes. A fifth of its speed is left at the end. 0 for none";
+    air_dash_seconds 0.47 (0.1, 1.5, 5.0) " s" "Dash in the air takes" "How long it takes";
     air_dashes 1.0 (0.0, 5.0, 100.0) "" "Dashes in the air" "How many until the player lands again";
-    dash_jump 1.3 (0.0, 3.0, 10.0) "x" "Jump out of a dash" "How much higher than usual, and it keeps the speed of the dash. 0 for none";
-    slide_from 6.0 (0.0, 20.0, 100.0) " m/s" "Slides from" "Whoever crouches at this speed or on a slope slides. 0 for none";
-    slide_drag 3.2 (0.0, 15.0, 100.0) " m/s²" "Slide slows" "How quickly a slide gets slower on flat ground";
-    crouch_speed 2.8 (0.0, 10.0, 100.0) " m/s" "Crouches" "How fast the player walks while crouching";
-    wall_jump 1.6 (0.0, 5.0, 50.0) " m" "Wall jump" "How high a jump off a wall goes. Each one in a row gets lower. 0 for none";
-    wall_push 7.0 (0.0, 20.0, 100.0) " m/s" "Wall push" "How fast it goes away from the wall";
-    wall_slide 5.0 (0.0, 20.0, 100.0) " m/s" "Slides down walls" "How fast a player falls who pushes against a wall. 0 falls as usual";
-    mantle 2.3 (0.0, 4.0, 20.0) " m" "Climbs ledges" "How far above the feet an edge can be that the player climbs over with jump held. 0 for none";
-    dive 24.0 (0.0, 60.0, 200.0) " m/s" "Dive" "How fast the player goes down after crouch was pressed twice in the air. 0 for none";
-    fade 15.0 (1.0, 60.0, 500.0) " m/s²" "Speed fades" "How quickly the player gets back to running after a dash or a slide. Lower keeps the speed longer";
-    top_speed 32.0 (5.0, 80.0, 200.0) " m/s" "Top speed" "Nobody gets faster than this along the ground";
+    dash_jump 2.87 (0.0, 8.0, 50.0) " m" "Jump out of a dash" "How high it goes for whoever presses jump around the middle of a dash, from 44 to 81 percent of it. Earlier or later is a slow, usual jump. 0 for none";
+    dash_jump_speed 20.6 (0.0, 40.0, 100.0) " m/s" "Dash jump speed" "How fast that jump goes ahead";
+    slide_from 8.9 (0.0, 20.0, 100.0) " m/s" "Slides from" "Whoever crouches at this speed slides, and on a hill at any speed. Just above running, so on the flat it takes a dash. 0 for none";
+    slide_seconds 0.6 (0.0, 5.0, 60.0) " s" "Slides freely" "How long a slide on the flat hardly gets slower. Out of a dash it is longer";
+    slide_drag 3.2 (0.0, 15.0, 100.0) "/s" "Slide slows" "How quickly a slide on the flat gets slower after that, as a part of its speed";
+    slide_hill 21.6 (0.0, 60.0, 200.0) " m/s²" "Hills push" "How much a steep hill speeds up a slide. Gentle ones push less";
+    crouch_speed 4.75 (0.0, 10.0, 100.0) " m/s" "Crouches" "How fast the player walks while crouching";
+    wall_jump 4.4 (0.0, 10.0, 50.0) " m" "Wall jump" "How high a jump off a wall goes. Right after another one it is much lower, and as high as ever after a second and a quarter. 0 for none";
+    wall_push 7.9 (0.0, 20.0, 100.0) " m/s" "Wall push" "How fast it goes away from the wall";
+    wall_slide 15.2 (0.0, 20.0, 100.0) " m/s" "Slides down walls" "How fast a player falls who pushes against a wall. 0 falls as usual";
+    wall_run 0.0 (0.0, 5.0, 60.0) " s" "Runs along walls" "How long a player runs along a wall who comes beside it fast in the air. Once for each wall until the next landing. 0 for none";
+    mantle 3.4 (0.0, 6.0, 20.0) " m" "Climbs ledges" "How far above the feet an edge can be that the player climbs over with jump held. 0 for none";
+    dive 12.7 (0.0, 60.0, 200.0) " m/s" "Dive" "How fast the player goes down after crouch was pressed twice in the air. 0 for none";
+    roll 0.0 (0.0, 40.0, 200.0) " m/s" "Rolls from" "Whoever lands this fast with crouch held rolls, and turns the fall into speed. 0 for none";
+    glide 0.0 (0.0, 10.0, 100.0) " m/s" "Glides" "How fast a player sinks who holds jump while falling. 0 for none";
+    grip 4.0 (0.5, 15.0, 100.0) "" "Grip" "How quickly the player gets to full speed, stops, and gets back to running after a dash. Lower keeps speed longer";
+    air_steer 2.0 (0.0, 20.0, 100.0) " m/s" "Steers in the air" "How much speed steering gives in the air. Turning while steering to that side goes round a corner without losing speed. Counts instead of the usual setting";
+    top_speed 38.0 (5.0, 80.0, 200.0) " m/s" "Top speed" "Nobody gets faster than this along the ground";
 }
 
 impl Agile {
@@ -433,6 +442,36 @@ impl Agile {
             }
         }
         Ok(())
+    }
+}
+
+impl PlayerSettings {
+    /// Switch fast movement on or off. What is still usual for walking changes to what fits fast movement, and back.
+    pub fn quicken(&mut self, on: bool) {
+        if on == self.agile.is_some() {
+            return;
+        }
+        let usual = Self::default();
+        let quick = Self { walk_speed: 8.8, run_speed: 8.8, jump_height: 1.43, gravity: 20.3, jumps: 2, camera_distance: 3.43, fov: 59.0, ..usual.clone() };
+        let (from, to) = if on { (&usual, &quick) } else { (&quick, &usual) };
+        let third = self.kind == PlayerKind::ThirdPerson;
+        let all: [(&mut f32, f32, f32, bool); 6] = [
+            (&mut self.walk_speed, from.walk_speed, to.walk_speed, true),
+            (&mut self.run_speed, from.run_speed, to.run_speed, true),
+            (&mut self.jump_height, from.jump_height, to.jump_height, true),
+            (&mut self.gravity, from.gravity, to.gravity, true),
+            (&mut self.camera_distance, from.camera_distance, to.camera_distance, third),
+            (&mut self.fov, from.fov, to.fov, third),
+        ];
+        for (own, a, b, _) in all.into_iter().filter(|a| a.3) {
+            if *own == a {
+                *own = b;
+            }
+        }
+        if self.jumps == from.jumps {
+            self.jumps = to.jumps;
+        }
+        self.agile = on.then(Box::default);
     }
 }
 
@@ -872,6 +911,19 @@ fn shellless(mut o: Object) -> Object {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fast_movement_brings_its_speeds_along_and_takes_them_back() {
+        let mut p = PlayerSettings { kind: PlayerKind::ThirdPerson, jump_height: 3.0, ..Default::default() };
+        let before = p.clone();
+        p.quicken(true);
+        assert!(p.agile.is_some() && p.run_speed == 8.8 && p.jumps == 2 && p.jump_height == 3.0, "{p:?}");
+        let on = p.clone();
+        p.quicken(true);
+        assert_eq!(p, on);
+        p.quicken(false);
+        assert_eq!(p, before);
+    }
 
     #[test]
     fn default_room_is_valid_and_survives_saving() {

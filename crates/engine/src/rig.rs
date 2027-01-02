@@ -478,12 +478,17 @@ fn words(act: Act) -> &'static [&'static str] {
     match act {
         Act::None => &[],
         Act::Dash => &["dash"],
+        Act::AirDash => &["airdash", "dash"],
         Act::Slide => &["slide", "sliding"],
         Act::Crouch => &["crouch", "sneak"],
         Act::Climb => &["climb", "mantle", "vault"],
         Act::Wall => &["wall"],
         Act::Ride => &["hang", "zipline", "ride"],
         Act::Dive => &["dive"],
+        Act::Run => &["wallrun", "run"],
+        Act::Roll => &["roll"],
+        Act::Glide => &["glide"],
+        Act::Grapple => &["grapple", "hang"],
     }
 }
 
@@ -501,8 +506,9 @@ pub struct Going {
     pub turn: Quat,
     /// Tells figures apart, so that they don't all blink at once.
     pub seed: u32,
-    /// What an agile player does.
+    /// What an agile player does, and how many seconds that takes. 0 for as long as the animation is.
     pub act: Act,
+    pub seconds: f32,
 }
 
 /// Everything about a figure that swings by itself, in the world.
@@ -763,7 +769,7 @@ impl Motion {
                 if let (Some(part), Some(c)) = (part, clip) {
                     self.time = part.fract() * rig.clips[c].seconds;
                 }
-                self.loops = wanted.is_some() || going.air.is_none();
+                self.loops = wanted.is_some() || going.air.is_none() || going.act != Act::None && going.seconds == 0.0;
             }
             self.rate = rate;
         }
@@ -789,7 +795,7 @@ impl Motion {
             && let Some(c) = rig.role(words(g.act))
         {
             // Crouching stands still when its player does.
-            let rate = if g.act == Act::Crouch { (g.speed / (2.4 * g.scale.max(1e-3))).min(1.8) } else { 1.0 };
+            let rate = if g.act == Act::Crouch { (g.speed / (2.4 * g.scale.max(1e-3))).min(1.8) } else if g.seconds > 0.0 { rig.clips[c].seconds / g.seconds * 0.99 } else { 1.0 };
             return (Some(c), rate);
         }
         if let Some(up) = g.air

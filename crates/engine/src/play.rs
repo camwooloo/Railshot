@@ -448,7 +448,7 @@ impl Play {
         }
         let film = g.cutscene.as_ref().and_then(|c| c.view(&g.world, 1.0)).map(|v| v.eye);
         let eye = film.or(g.camera.map(|c| c[1].0)).unwrap_or(g.player.feet());
-        g.world.animate((g.player.velocity, g.player.grounded(), g.player.act()), stand, eye);
+        g.world.animate((g.player.velocity, g.player.grounded(), g.player.act(), g.player.act_seconds()), stand, eye);
     }
 
     /// The land as the game has changed it.
@@ -612,8 +612,8 @@ fn person(middle: Vec3, rot: Quat, height: f32, outfit: u32, p: Pose, library: &
     let to = |now: (f32, f32), goal: (f32, f32), k: f32| (now.0 + (goal.0 - now.0) * k, now.1 + (goal.1 - now.1) * k);
     left = to(left, (1.5, 0.25), slide);
     right = to(right, (1.25, 2.1), slide);
-    let hang = (p.act == Act::Ride || p.act == Act::Climb) as u32 as f32;
-    let (dash, dive) = ((p.act == Act::Dash) as u32 as f32, (p.act == Act::Dive) as u32 as f32);
+    let hang = matches!(p.act, Act::Ride | Act::Climb | Act::Grapple) as u32 as f32;
+    let (dash, dive) = (matches!(p.act, Act::Dash | Act::AirDash) as u32 as f32, (p.act == Act::Dive) as u32 as f32);
     left = to(to(left, (0.35, 0.5), hang), (0.75, 1.1), dash * 0.8);
     right = to(to(right, (-0.1, 0.4), hang), (-0.5, 0.5), dash * 0.8);
     right = to(right, (0.1, 0.2), dive);

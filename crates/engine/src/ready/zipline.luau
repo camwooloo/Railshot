@@ -1,5 +1,5 @@
 -- A cable to ride along. The player takes hold by jumping or pressing use near it, jumps off with jump, and lets go with crouch.
--- Settings in data: to ({0, -4, -30}, where it ends, counted from the object), speed (16 m/s), both (true: rides the way the player looks, false: only towards the end), grab (false. true: whoever is in the air near it takes hold by itself), color.
+-- Settings in data: to ({0, -4, -30}, where it ends, counted from the object), speed (18 m/s), both (true: rides the way the player looks, false: only towards the end), grab (false. true: whoever is in the air near it takes hold by itself), color.
 local set = self.data
 local way = set.to or { 0, -4, -30 }
 local from = self.position
@@ -30,7 +30,7 @@ function update()
     if vector.magnitude(player.velocity) > 4 then look = player.velocity end
     local back = set.both ~= false and vector.dot(look, along) < 0
     if (back and at < 3) or (not back and at > long - 3) then return end
-    local speed = set.speed or 16
+    local speed = set.speed or 18
     if player:ride(if back then to else from, if back then from else to, speed) then
         sound("hit/metal", { at = hands, volume = 0.5, pitch = 1.5 })
         sound("wind", { loop = true, volume = 0.35 })

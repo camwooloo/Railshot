@@ -116,11 +116,15 @@ PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.o
          player.pace is how fast they walk and run as a share of the settings: 0.5 slows down, 1.3 speeds up, 1 is as usual.
          player.exists, player.data. Compare with other == player.
          FAST MOVEMENT is there when the scene's player settings have `agile`. Q or the right bumper dashes, and Ctrl or pad_b crouches, slides
-         when running or on a slope, and dives when pressed twice in the air. Jump goes out of a dash, off walls, and held it climbs over edges.
-         Speed from all of it lasts for a while, so moves go together: dash, jump, slide, jump.
-         player.action says what the player does: "none" "dash" "slide" "crouch" "climb" "wall" "ride" "dive". player.stamina can be read and
+         out of a dash or down a hill, and dives when pressed twice in the air. Jump in the middle of a dash goes far, too early or too late
+         is a slow jump. Jump also goes off walls, high again after a second and a quarter, and held it climbs over edges.
+         Hills and falls onto them speed slides up, and turning while steering to that side keeps speed in the air.
+         Off unless the settings say so: wall_run (jump beside a wall and keep going), roll (crouch held while landing from high up), and
+         glide (jump held while falling).
+         player.action says what the player does: "none" "dash" "air_dash" "slide" "crouch" "climb" "wall" "wall_run" "roll" "glide" "ride" "grapple" "dive". player.stamina can be read and
          set, up to player.max_stamina. player:dash() and player:jump() are like the buttons, and cost the same. player:ride(from, to, 16) takes hold
-         of a cable between two places and returns whether it could, player:let_go() lets go. The ready-made zipline and stamina use these.
+         of a cable between two places and returns whether it could, player:let_go() lets go. player:grapple(place, 24) pulls the player
+         there on a rope, and they keep its speed. The ready-made zipline, grapple and stamina use these.
 INPUT    input.down("use") held now, input.pressed("use") since the last step, input.amount("use") from 0 to 1, how far a stick or
          trigger is pushed. Use the names of actions: they work with keyboard, mouse and gamepad, and players can change their buttons.
          Every game has move_forward move_back move_left move_right jump run look_up look_down look_left look_right, which the player
@@ -771,6 +775,9 @@ impl UserData for PlayerHandle {
         });
         m.add_method("ride", |_, p, (from, to, speed): (Vector, Vector, Option<f32>)| {
             Ok(p.0.borrow_mut().player.ride(from_lua(from)?, from_lua(to)?, finite(speed.unwrap_or(16.0))?))
+        });
+        m.add_method("grapple", |_, p, (to, speed): (Vector, Option<f32>)| {
+            Ok(p.0.borrow_mut().player.grapple(from_lua(to)?, finite(speed.unwrap_or(24.0))?))
         });
         m.add_method("let_go", |_, p, ()| {
             p.0.borrow_mut().player.let_go();
