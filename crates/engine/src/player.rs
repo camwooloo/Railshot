@@ -139,6 +139,8 @@ pub struct Player {
     shrunk: bool,
     /// Scripts can stop the player from moving, for example in a menu.
     pub enabled: bool,
+    /// How fast they walk and run, as a share of the settings.
+    pub pace: f32,
     /// Nobody sees the figure, such as while it waits to be back.
     pub hidden: bool,
     /// Below this height the player comes back to the start.
@@ -192,6 +194,7 @@ impl Player {
             facing: yaw,
             old_facing: yaw,
             enabled: true,
+            pace: 1.0,
             hidden: false,
             lowest: scene.roblox.as_ref().map_or(-40.0, |r| r.lowest / crate::roblox::STUDS - 40.0),
             centred: scene.roblox.is_some(),
@@ -355,7 +358,7 @@ impl Player {
             _ => (self.yaw, input.walk),
         };
         let agile = self.agile();
-        let speed = if input.run { s.run_speed } else { s.walk_speed };
+        let speed = self.pace * if input.run { s.run_speed } else { s.walk_speed };
         let wish = Quat::from_rotation_y(turn) * Vec3::new(walk.x, 0.0, -walk.y).clamp_length_max(1.0) * speed;
         let led = (agile.is_some() || self.act() == Act::Ride) && self.led(world, &input);
         match &agile {

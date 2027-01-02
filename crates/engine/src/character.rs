@@ -346,7 +346,7 @@ pub fn file(models: &Path, full: &str) -> Result<PathBuf, String> {
 pub fn text(models: &Path, full: &str) -> Result<String, String> {
     let path = file(models, full)?;
     std::fs::read_to_string(&path)
-        .or_else(|_| crate::foes::look(full).map(String::from).ok_or(()))
+        .or_else(|_| crate::foes::look(full).or_else(|| crate::lanes::look(full)).map(String::from).ok_or(()))
         .map_err(|_| format!("there is no {} in the project. Make it with make_character", path.file_name().unwrap_or_default().display()))
 }
 pub fn load(models: &Path, full: &str) -> Result<Model, String> {

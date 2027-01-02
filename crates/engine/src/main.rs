@@ -18,6 +18,7 @@ mod import;
 mod kit;
 mod ground;
 mod land;
+mod lanes;
 mod levels;
 mod cutscene;
 mod limbs;

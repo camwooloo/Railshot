@@ -625,6 +625,34 @@ impl Canvas<'_> {
                     c.p.line_segment([r.right_top(), r.left_bottom()], s);
                 }
             }
+            Kind::Map => {
+                let f = (e.style != Style::Plain).then(|| if e.style == Style::Main { self.skin.panel() } else { Paint::role(Role::Field) });
+                c.body(e, r, f, None, 0.0, false);
+                if !picture.is_empty() {
+                    c.picture(&picture, r, e.fit, e.shape.unwrap_or(t.shape), corner, None);
+                }
+                for m in known.list(&e.value) {
+                    let get = |k: &str, usual: f32| m[k].as_f64().map_or(usual, |v| v as f32);
+                    let (x, y) = (get("x", -1.0), get("y", -1.0));
+                    if !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) {
+                        continue;
+                    }
+                    let at = r.min + vec2(x, y) * r.size();
+                    let size = get("size", 12.0).clamp(1.0, 400.0) * self.scale;
+                    let color = c.color(m["color"].as_str().and_then(Paint::parse).unwrap_or(ink));
+                    let edge = Stroke::new((size * 0.14).max(1.0), Color32::from_black_alpha(150).gamma_multiply(c.alpha));
+                    if let Some(i) = m["icon"].as_str() {
+                        c.picture(&format!("icon:{i}"), Rect::from_center_size(at, Vec2::splat(size)), Fit::Contain, Shape::Round, 0.0, Some(color));
+                    } else if let Some(turn) = m["turn"].as_f64() {
+                        // An arrow: 0 is up, and it turns like the hands of a clock.
+                        let (s, k) = (turn as f32).to_radians().sin_cos();
+                        let p = |x: f32, y: f32| at + vec2(x * k - y * s, x * s + y * k) * size * 0.5;
+                        c.p.add(egui::Shape::convex_polygon(vec![p(0.0, -1.2), p(0.8, 0.9), p(0.0, 0.5), p(-0.8, 0.9)], color, edge));
+                    } else {
+                        c.p.circle(at, size * 0.5, color, edge);
+                    }
+                }
+            }
             Kind::Badge => {
                 if c.badge(&picture, r, now.age).is_none() && !picture.is_empty() {
                     let s = Stroke::new(1.5, c.role(Role::Muted).gamma_multiply(0.7));

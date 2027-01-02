@@ -62,6 +62,8 @@ OBJECTS  `self` is the object the script belongs to (nil in a scene script).
   o.data        a table to keep anything in. Other scripts can read and change it. It starts with the object's `data`
                 from change_scene, so one script can serve many objects with different settings
   o:move_to(v)  place it there at once. Setting o.position moves it smoothly, and carries a player who stands on it
+  o:copy{position=p}    another object like this one, with what differs. Keep a hidden one in the scene as the pattern for many.
+                Its own model has to stand in the scene, so this is the way to make more of an imported model or a building block
   o:push(v)     a push in kg m/s, for loose objects    o:look_at(v)    o:destroy()
 
 ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by how they are moved and by the names of
@@ -103,6 +105,7 @@ ENEMIES  The ready-made script `enemy` does all of this: put it on a character, 
 
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
          player.facing (where the body looks, in degrees like yaw) player.body (the object that shows the player, or nil)
+         player.pace is how fast they walk and run as a share of the settings: 0.5 slows down, 1.3 speeds up, 1 is as usual.
          player.exists, player.data. Compare with other == player.
          FAST MOVEMENT is there when the scene's player settings have `agile`. Q or the right bumper dashes, and Ctrl or pad_b crouches, slides
          when running or on a slope, and dives when pressed twice in the air. Jump goes out of a dash, off walls, and held it climbs over edges.
@@ -475,6 +478,19 @@ impl UserData for Handle {
         f.add_field_method_get("data", |lua, h| data(lua, &h.shared, h.id as u128, || h.read(|o| o.data.clone()).unwrap_or_default()));
     }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        // Another one like it, with what is different. Its script doesn't come along.
+        m.add_method("copy", |lua, h, fields: Option<Table>| {
+            let fields = fields.map_or(Ok(serde_json::json!({})), |t| lua.from_value(Value::Table(t)))?;
+            let w = &mut h.game.borrow_mut().world;
+            let old = Object { script: None, ..w.object(h.id).cloned().ok_or_else(|| h.gone())? };
+            let o = patched(&old, &fields, &w.library).map_err(lua_error)?;
+            let scripted = o.script.is_some();
+            let id = w.spawn(o).map_err(lua_error)?;
+            if scripted {
+                h.shared.born.borrow_mut().push(id);
+            }
+            Ok(Handle { id, game: h.game.clone(), shared: h.shared.clone() })
+        });
         m.add_method("move_to", |_, h, v: Vector| {
             h.place(from_lua(v)?, h.pose()?.1, true);
             Ok(())
@@ -725,6 +741,12 @@ impl UserData for PlayerHandle {
         f.add_field_method_get("enabled", |_, p| Ok(p.0.borrow().player.enabled));
         f.add_field_method_set("enabled", |_, p, v: bool| {
             p.0.borrow_mut().player.enabled = v;
+            Ok(())
+        });
+        // How fast the player walks and runs, as a share of the settings. For things that slow down or speed up.
+        f.add_field_method_get("pace", |_, p| Ok(p.0.borrow().player.pace));
+        f.add_field_method_set("pace", |_, p, v: f32| {
+            p.0.borrow_mut().player.pace = finite(v)?.clamp(0.0, 10.0);
             Ok(())
         });
         f.add_field_method_get("data", |lua, p| data(lua, &p.1, PLAYER, BTreeMap::new));

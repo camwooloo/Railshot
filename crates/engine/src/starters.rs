@@ -118,6 +118,14 @@ pub const ALL: &[Starter] = &[
         build: rooftops,
     },
     Starter {
+        name: "gaslight-lanes",
+        about: "Third person on three lanes, as in a MOBA: play a champion with four abilities beside two friends of the computer, lead your troops past lamps and keepers of stone, buy things, and bring down the other side's hearth. One player",
+        style: "gaslight",
+        camera: ([5.0, 4.6, 52.0], [0.0, 3.6, 20.0]),
+        floats: false,
+        build: gaslight_lanes,
+    },
+    Starter {
         name: "blank",
         about: "Only a meadow, a sky and a player, for a game of your own",
         style: "realistic-day",
@@ -210,6 +218,13 @@ impl Build {
             self.sized("mountain", 1 + i % 5, [a.sin() * r, low - 3.0, a.cos() * r], i as f32 * 77.0, 2.2 + (i % 3) as f32 * 0.4);
         }
     }
+}
+
+/// Everything here comes from the change `lanes`, so a game of one's own starts with the same line and other numbers.
+fn gaslight_lanes(b: &mut Build) {
+    b.op(json!({ "op": "scene", "clear": true, "name": "Lanes by gaslight", "scripts": [],
+        "player": { "kind": "third_person", "walk_speed": 6.2, "run_speed": 8.2, "jump_height": 1.5, "gravity": 20.0, "jumps": 2, "air_control": 0.5, "height": 1.8, "camera_distance": 4.0, "agile": true } }));
+    b.op(json!({ "op": "lanes", "lanes": 3, "length": 200, "heroes": 3, "skill": 0.45 }));
 }
 
 fn village(b: &mut Build) {

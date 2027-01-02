@@ -66,6 +66,14 @@ const AGILE: [(&str, &str, &[&str], &[&str]); 2] = [
     ("dash", "Dash", &["q", "mouse4", "v"], &["pad_rb", "pad_y", "pad_rs"]),
     ("crouch", "Crouch and slide", &["ctrl", "c", "z"], &["pad_b", "pad_rs", "pad_down"]),
 ];
+/// Only in games with a player who has the script `champion`.
+const CHAMPION: [(&str, &str, &[&str], &[&str]); 5] = [
+    ("ability_1", "First ability", &["1", "f1"], &["pad_y", "pad_up"]),
+    ("ability_2", "Second ability", &["2", "f2"], &["pad_left", "pad_y"]),
+    ("ability_3", "Third ability", &["3", "f3"], &["pad_right", "pad_y"]),
+    ("ability_4", "Great ability", &["4", "f4"], &["pad_up", "pad_down"]),
+    ("market", "Market", &["b", "tab"], &["pad_down", "pad_back"]),
+];
 /// How many of them are needed by the engine, so that they can't be taken away.
 pub const BUILT_IN: usize = 10;
 const MOST_ACTIONS: usize = 200;
@@ -170,8 +178,15 @@ impl Controls {
     }
 
     /// The same list with what fast movement needs, as far as the game has no such actions of its own.
-    pub fn with_agile(mut self) -> Self {
-        for (name, label, keys, pad) in AGILE {
+    pub fn with_agile(self) -> Self {
+        self.with(&AGILE)
+    }
+    /// The same list with the abilities of a champion.
+    pub fn with_champion(self) -> Self {
+        self.with(&CHAMPION)
+    }
+    fn with(mut self, more: &[(&str, &str, &[&str], &[&str])]) -> Self {
+        for &(name, label, keys, pad) in more {
             if self.find(name).is_none() {
                 let free = |l: &[&str], pad: bool| l.iter().find(|b| !self.actions.iter().any(|a| a.buttons(pad).iter().any(|o| o == *b))).map(|b| b.to_string()).into_iter().collect();
                 let (keys, pad) = (free(keys, false), free(pad, true));

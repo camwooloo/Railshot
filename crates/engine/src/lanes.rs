@@ -1,0 +1,369 @@
+//! Games with lanes: the change `lanes` makes a whole map for two sides, with streets, towers, bases, creatures, shops and champions.
+//! What happens in the game is in the scripts `lanes`, `tower`, `champion`, `market`, `camp` and `boon` in `ready/`.
+
+use crate::assets::Library;
+use crate::doc::{apply, merge};
+use crate::scene::Scene;
+use serde_json::{Map, Value, json};
+
+/// Those who play when nobody else is named: their abilities, and how they look.
+const HEROES: &str = include_str!("lanes/heroes.json");
+const LOOKS: [(&str, &str); 6] = [
+    ("tallow", include_str!("lanes/tallow.json")),
+    ("juniper", include_str!("lanes/juniper.json")),
+    ("brandt", include_str!("lanes/brandt.json")),
+    ("vesper", include_str!("lanes/vesper.json")),
+    ("moth", include_str!("lanes/moth.json")),
+    ("calder", include_str!("lanes/calder.json")),
+];
+const TROOPS: [(&str, &str); 3] = [("runner", "coat-runner"), ("bruiser", "coat-bruiser"), ("mender", "coat-mender")];
+const SIDES: [&str; 2] = ["player", "enemy"];
+/// The names and colours of lanes, in the order of the variants of the street.
+const LANES: [(&str, &str); 4] = [("Amber street", "#ffb648"), ("Violet street", "#b07aff"), ("Blue street", "#5aa8ff"), ("Green street", "#7ade6a")];
+
+/// Metres from one lane to the next, and the length of a house and of a piece of street.
+const APART: f32 = 48.0;
+const TILE: f32 = 12.0;
+
+/// The settings of the character with this full name, if it is one of those that come with the engine.
+pub fn look(full: &str) -> Option<&'static str> {
+    let name = full.strip_prefix(crate::character::PREFIX)?.strip_prefix("lane-")?;
+    LOOKS.iter().find(|l| l.0 == name).map(|l| l.1)
+}
+
+fn heroes() -> Vec<Value> {
+    serde_json::from_str(HEROES).expect("the heroes of the engine can be read")
+}
+
+/// What the change says, checked.
+struct Plan {
+    lanes: i32,
+    /// Houses along a lane on each side of its middle.
+    half: i32,
+    heroes: Vec<Value>,
+    skill: f64,
+    city: bool,
+    seed: u64,
+    settings: Map<String, Value>,
+}
+
+const FIELDS: [&str; 12] = ["op", "lanes", "length", "heroes", "skill", "scenery", "seed", "wave", "first", "size", "limit", "teams"];
+
+fn plan(op: &Value) -> Result<Plan, String> {
+    let fields = op.as_object().ok_or("a change must be a set of fields")?;
+    if let Some(k) = fields.keys().find(|k| !FIELDS.contains(&k.as_str())) {
+        return Err(format!("lanes has no field '{k}'. It has: {}", FIELDS[1..].join(", ")));
+    }
+    let number = |k: &str, usual: f64, low: f64, high: f64| match &op[k] {
+        Value::Null => Ok(usual),
+        v => v.as_f64().filter(|n| (low..=high).contains(n)).ok_or(format!("'{k}' must be a number from {low} to {high}")),
+    };
+    let skill = number("skill", 0.5, 0.0, 1.0)?;
+    let usual = heroes();
+    let team = |h: &Value, t: &str| h["team"] == t;
+    let heroes = match &op["heroes"] {
+        Value::Array(own) => {
+            if own.len() > 12 {
+                return Err("there can be at most 12 champions".into());
+            }
+            let mut used = [0; 2];
+            own.iter().map(|h| {
+                let side = if h["team"] == "enemy" { 1 } else { 0 };
+                // What isn't said comes from one of the usual ones.
+                let all: Vec<&Value> = usual.iter().filter(|u| team(u, SIDES[side])).collect();
+                let mut one = all[used[side] % all.len()].as_object().cloned().unwrap_or_default();
+                one.insert("model".into(), json!(format!("{}lane-{}", crate::character::PREFIX, one["name"].as_str().unwrap_or_default().to_lowercase())));
+                used[side] += 1;
+                merge(&mut one, h.as_object().ok_or("each of 'heroes' must be a set of fields, such as {\"name\", \"team\", \"model\", \"abilities\"}")?);
+                Ok(Value::Object(one))
+            }).collect::<Result<Vec<_>, String>>()?
+        }
+        _ => {
+            let n = number("heroes", 3.0, 0.0, 6.0)? as usize;
+            SIDES.iter().flat_map(|t| {
+                let all: Vec<&Value> = usual.iter().filter(|u| team(u, t)).collect();
+                (0..n).map(|i| {
+                    let mut h = all[i % all.len()].clone();
+                    h["model"] = json!(format!("{}lane-{}", crate::character::PREFIX, h["name"].as_str().unwrap_or_default().to_lowercase()));
+                    if i >= all.len() {
+                        h["name"] = json!(format!("{} {}", h["name"].as_str().unwrap_or_default(), i / all.len() + 1));
+                    }
+                    h
+                }).collect::<Vec<_>>()
+            }).collect()
+        }
+    };
+    let city = match op["scenery"].as_str() {
+        None | Some("gaslight") => true,
+        Some("none") => false,
+        Some(other) => return Err(format!("there is no scenery '{other}'. There are: gaslight, none")),
+    };
+    let settings = ["wave", "first", "size", "limit", "teams"].iter().filter(|k| !op[**k].is_null()).map(|k| (k.to_string(), op[*k].clone())).collect();
+    let length = number("length", 200.0, 150.0, 360.0)? as f32;
+    Ok(Plan {
+        lanes: number("lanes", 3.0, 1.0, 4.0)? as i32,
+        // A base needs 36 m at each end, and the houses stand in twos between the crossings.
+        half: (((length * 0.5 - 42.0) / TILE).round() as i32).clamp(4, 11),
+        heroes,
+        skill,
+        city,
+        seed: number("seed", 1.0, 0.0, 1e9)? as u64,
+        settings,
+    })
+}
+
+/// Every third place along a lane is open to both sides.
+fn crossing(k: i32) -> bool {
+    k % 3 == 0
+}
+
+struct Map2 {
+    ops: Vec<Value>,
+    dice: u64,
+}
+
+impl Map2 {
+    fn roll(&mut self, n: u32) -> u32 {
+        // Numbers that look random and are the same each time.
+        self.dice = self.dice.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((self.dice >> 33) % n.max(1) as u64) as u32
+    }
+    fn put(&mut self, block: &str, variant: u32, at: [f32; 3], yaw: f32) {
+        self.ops.push(json!({ "op": "place", "block": block, "variant": variant, "at": at, "yaw": yaw, "object": { "locked": true } }));
+    }
+    fn with(&mut self, block: &str, variant: u32, at: [f32; 3], yaw: f32, name: &str, object: Value) {
+        self.ops.push(json!({ "op": "place", "block": block, "variant": variant, "at": at, "yaw": yaw, "name": name, "object": object }));
+    }
+    fn slab(&mut self, name: &str, material: &str, size: [f32; 3], position: [f32; 3], visible: bool) {
+        self.ops.push(json!({ "op": "add", "object": { "name": name, "shape": "box", "material": material, "size": size, "position": position, "locked": true, "visible": visible } }));
+    }
+    fn house(&mut self, x: f32, z: f32, yaw: f32) {
+        let v = 1 + self.roll(6);
+        self.put("tenement", v, [x, 0.0, z], yaw);
+    }
+}
+
+/// The simple changes that this one stands for.
+pub fn ops(op: &Value) -> Result<Vec<Value>, String> {
+    let p = plan(op)?;
+    let mut m = Map2 { ops: vec![], dice: p.seed.wrapping_add(7).wrapping_mul(0x9E3779B97F4A7C15) };
+    let half = p.half as f32 * TILE + TILE * 0.5;
+    // Where the heart of each base stands, and where its champions come back.
+    let (core, spawn) = (half + 32.0, half + 43.0);
+    let lane_x = |i: i32| (i as f32 - (p.lanes - 1) as f32 * 0.5) * APART;
+    let side = lane_x(p.lanes - 1) + APART;
+    // One can walk on the roofs, but not down behind the last houses.
+    let (wide, long) = (side - 8.0, core + 29.0);
+
+    // THE MATCH. Lanes run from the own base, at +Z, to the other one.
+    let mut lanes = vec![];
+    for i in 0..p.lanes {
+        let x = lane_x(i);
+        let mut way = vec![[0.0, 0.0, core - 7.0], [x * 0.55, 0.0, half + 17.0], [x, 0.0, half + 1.0]];
+        if x == 0.0 {
+            way.truncate(1);
+        }
+        let back: Vec<[f32; 3]> = way.iter().rev().map(|[a, y, z]| [*a, *y, -z]).collect();
+        way.extend(back);
+        lanes.push(json!({ "name": LANES[i as usize].0, "color": LANES[i as usize].1, "points": way }));
+    }
+    let mut data = p.settings.clone();
+    data.insert("lanes".into(), json!(lanes));
+    m.ops.push(json!({ "op": "add", "object": { "name": "Match", "shape": "none", "solid": false, "position": [0.0, 1.0, 0.0], "script": "lanes", "data": data } }));
+    for (t, team) in SIDES.iter().enumerate() {
+        for (i, (kind, block)) in TROOPS.iter().enumerate() {
+            m.with(block, t as u32 + 1, [i as f32 * 2.0, 0.0, (core + 9.0) * [1.0, -1.0][t]], 0.0, &format!("Troop {kind} {team}"), json!({ "visible": false, "solid": false, "locked": true }));
+        }
+    }
+
+    // THE GROUND, and walls that can't be seen around it all.
+    m.slab("Ground", "cobblestone", [wide * 2.0 + 160.0, 1.0, long * 2.0 + 160.0], [0.0, -0.62, 0.0], true);
+    for s in [-1.0, 1.0] {
+        m.slab("Edge", "plain", [2.0, 70.0, long * 2.0], [s * (wide + 1.0), 35.0, 0.0], false);
+        m.slab("Edge", "plain", [wide * 2.0, 70.0, 2.0], [0.0, 35.0, s * (long + 1.0)], false);
+    }
+
+    // BOTH SIDES are the same, turned around the middle.
+    for (t, team) in SIDES.iter().enumerate() {
+        let (dir, v, turn) = ([1.0, -1.0][t], t as u32 + 1, [180.0, 0.0][t]);
+        let solid = |data: Value| json!({ "script": "tower", "locked": true, "data": data });
+        m.with("hearth", v, [0.0, 0.0, core * dir], turn, if t == 0 { "Copper hearth" } else { "Mint hearth" }, solid(json!({ "team": team, "core": true, "name": "the hearth", "range": 15, "damage": 40 })));
+        for i in 0..p.lanes {
+            let (x, street) = (lane_x(i) * dir, LANES[if t == 0 { i } else { p.lanes - 1 - i } as usize].0);
+            let lane = if t == 0 { i + 1 } else { p.lanes - i };
+            m.with("watch-lamp", v, [x + 8.6 * dir, 0.0, TILE * 3.0 * dir], turn, &format!("Watch lamp {lane} {team}"), solid(json!({ "team": team, "lane": lane, "order": 1, "name": format!("the lamp of {street}") })));
+            let out = if x == 0.0 { dir } else { x.signum() };
+            m.with("lamp-keeper", v, [x + 9.0 * out, 0.0, (half + 5.0) * dir], turn, &format!("Lamp keeper {lane} {team}"), solid(json!({ "team": team, "lane": lane, "order": 2, "name": format!("the keeper of {street}"), "health": 2200, "damage": 42, "range": 18, "worth": 150, "shots_from": 6.5 })));
+        }
+        for s in [-1.0, 1.0] {
+            m.with("curio-shop", v, [s * 15.0, 0.0, (core + 8.0) * dir], turn - s * dir * 35.0, "Curio shop", json!({ "script": "market", "locked": true, "data": { "team": team, "near": 5.5 } }));
+        }
+        let mine: Vec<&Value> = p.heroes.iter().filter(|h| h["team"] == **team || t == 0 && h["team"].is_null()).collect();
+        for (i, h) in mine.iter().enumerate() {
+            let mut data = h.as_object().cloned().unwrap_or_default();
+            let model = data.remove("model").unwrap_or_default();
+            for (k, usual) in [("team", json!(team)), ("skill", json!(p.skill)), ("lane", json!((i as i32 + if t == 0 { p.lanes / 2 } else { 0 }) % p.lanes + 1))] {
+                if data.get(k).is_none_or(Value::is_null) {
+                    data.insert(k.into(), usual);
+                }
+            }
+            let x = (i as f32 - (mine.len() - 1) as f32 * 0.5) * 2.4;
+            let name = data["name"].as_str().unwrap_or("Champion").to_string();
+            m.ops.push(json!({ "op": "place", "block": model, "name": name, "at": [x, 0.0, spawn * dir], "yaw": turn, "object": { "solid": !(t == 0 && i == 0), "script": "champion", "data": data } }));
+        }
+    }
+
+    // BETWEEN THE LANES: creatures, gifts, and the great one that both sides want.
+    let gap = |g: i32| lane_x(0) - APART * 0.5 + g as f32 * APART;
+    let great = p.lanes / 2;
+    for g in 0..=p.lanes {
+        let x = gap(g);
+        for s in [-1.0, 1.0] {
+            let z = s * TILE * if (g + p.lanes) % 2 == 0 { 1.6 } else { 4.4 };
+            for (k, dx) in [-1.3, 1.3].into_iter().enumerate() {
+                m.with("gutter-golem", 1 + k as u32, [x + dx, 0.0, z + dx * 0.5], if s > 0.0 { 180.0 } else { 0.0 }, "Gutter golem", json!({ "script": "camp", "data": { "first": 25 } }));
+            }
+        }
+        if g == great && p.lanes > 1 || g == 0 && p.lanes == 1 {
+            m.with("boiler-giant", 1, [x, 0.0, 0.0], 90.0, "Boiler giant", json!({ "script": "camp", "data": { "giant": true, "first": 120 } }));
+        } else {
+            m.with("boon-ring", 1, [x, if p.city { 6.05 } else { 0.0 }, 0.0], 0.0, "Boon", json!({ "script": "boon", "solid": false }));
+        }
+    }
+    if !p.heroes.is_empty() {
+        m.ops.push(json!({ "op": "scene", "spawn": [0.0, 0.1, spawn], "spawn_yaw": 0.0 }));
+    }
+    if p.city {
+        city(&mut m, &p, half, core, side);
+    }
+    Ok(m.ops)
+}
+
+/// Streets, houses, the railway and everything else that makes it a place.
+fn city(m: &mut Map2, p: &Plan, half: f32, core: f32, side: f32) {
+    let lane_x = |i: i32| (i as f32 - (p.lanes - 1) as f32 * 0.5) * APART;
+    let front = 9.0 + 4.8;
+    for i in 0..p.lanes {
+        let x = lane_x(i);
+        for k in -p.half..=p.half {
+            let z = k as f32 * TILE;
+            m.put("lane-street", i as u32 + 1, [x, 0.0, z], 0.0);
+            for s in [-1.0, 1.0] {
+                if crossing(k) {
+                    // As far as the next lane, or to the end of the last court.
+                    let tiles = if s < 0.0 { if i == 0 { 2 } else { 0 } } else if i == p.lanes - 1 { 2 } else { 3 };
+                    for n in 1..=tiles {
+                        m.put("side-street", n, [x + s * n as f32 * TILE, 0.0, z], 90.0);
+                    }
+                    continue;
+                }
+                m.put("walkway", 1 + m.ops.len() as u32 % 3, [x + s * 7.5, 0.0, z], s * 90.0);
+                m.house(x + s * front, z, -s * 90.0);
+                if (k + i) % 2 == 0 {
+                    m.put("gas-lamp", 1, [x + s * 6.7, 0.1, z + if s > 0.0 { 5.0 } else { -5.0 }], 90.0);
+                }
+            }
+        }
+        // Ways along each lane high up, from both bases to where the first tower stands.
+        for s in [-1.0, 1.0] {
+            let (from, to) = ([x - s * 5.7, 7.6, s * (half + 9.0)], [x - s * 5.7, 5.4, s * TILE * 1.2]);
+            for [px, py, pz] in [from, to] {
+                m.ops.push(json!({ "op": "add", "object": { "name": "Mast", "shape": "cylinder", "material": "iron", "tint": "#3a3f45", "position": [px, py * 0.5 + 0.1, pz], "size": [0.2, py + 0.2, 0.2], "locked": true } }));
+            }
+            m.ops.push(json!({ "op": "add", "object": { "name": "Cable", "shape": "none", "solid": false, "position": from, "script": "zipline",
+                "data": { "to": [0.0, to[1] - from[1], to[2] - from[2]], "speed": 19, "both": true, "color": LANES[i as usize].1 } } }));
+        }
+    }
+    // The railway crosses all lanes in the middle, with stairs up from every court but that of the giant.
+    let ends = ((side + 6.0) / TILE).round() as i32;
+    for k in -ends..=ends {
+        m.put("iron-viaduct", 1 + (k + ends) as u32 % 3, [k as f32 * TILE, 0.0, 0.0], 0.0);
+    }
+    for g in 0..=p.lanes {
+        let x = lane_x(0) - APART * 0.5 + g as f32 * APART;
+        let great = g == p.lanes / 2 && p.lanes > 1 || g == 0 && p.lanes == 1;
+        for s in [-1.0, 1.0] {
+            if !great {
+                m.put("viaduct-stairs", 1, [x + s * 3.0, 0.0, s * 7.4], if s > 0.0 { 0.0 } else { 180.0 });
+            }
+            for (k, z) in [(1, 2.9), (2, 3.9)] {
+                let z = s * z * TILE;
+                if z.abs() < half - 4.0 {
+                    m.put("steam-pipes", k, [x + if k == 1 { -2.2 } else { 2.4 } * s, 0.0, z], if s > 0.0 { 20.0 } else { 200.0 });
+                }
+            }
+        }
+        // The houses on the far side of the two outer courts close the map.
+        if g == 0 || g == p.lanes {
+            let s = if g == 0 { -1.0 } else { 1.0 };
+            let x = side - front;
+            for k in -p.half..=p.half {
+                m.house(s * x, k as f32 * TILE, s * 90.0);
+            }
+        }
+    }
+    // Where something may stand at the side: cars, kiosks.
+    for i in 0..p.lanes {
+        for k in (-p.half..=p.half).filter(|k| crossing(*k) && *k != 0) {
+            let (x, z) = (lane_x(i), k as f32 * TILE);
+            let s = if k > 0 { 1.0 } else { -1.0 };
+            m.put("saloon-car", 1 + m.ops.len() as u32 % 4, [x - s * 11.5, 0.0, z + s * 3.6], 84.0);
+            if (k / 3 + i) % 2 == 0 {
+                m.put("news-stand", 1, [x - s * 10.0, 0.0, z - s * 4.4], if s > 0.0 { 20.0 } else { 200.0 });
+            }
+        }
+    }
+    // The bases: squares with houses all around and the picture house behind the hearth.
+    let inner = lane_x(p.lanes - 1) + APART * 0.5;
+    for s in [-1.0, 1.0] {
+        let turn = if s > 0.0 { 180.0 } else { 0.0 };
+        for n in 0..5 {
+            let z = s * (half + TILE * 0.5 + n as f32 * TILE);
+            for e in [-1.0, 1.0] {
+                m.house(e * inner, z, -e * 90.0);
+            }
+        }
+        let back = core + 11.0 + 14.0;
+        m.put("picture-house", if s > 0.0 { 1 } else { 2 }, [0.0, 0.0, s * (back + 1.0)], turn);
+        let count = ((inner - 14.0) / TILE).ceil() as i32;
+        for n in 0..count {
+            for e in [-1.0, 1.0] {
+                m.house(e * (14.0 + n as f32 * TILE), s * back, turn);
+            }
+        }
+        for e in [-1.0, 1.0] {
+            m.put("gas-lamp", 1, [e * 8.0, 0.0, s * (core - 8.0)], 0.0);
+            m.put("gas-lamp", 1, [e * 9.0, 0.0, s * (core + 14.0)], 0.0);
+            m.put("gas-lamp", 1, [e * (inner - 7.0), 0.0, s * (half + 22.0)], 90.0);
+        }
+        m.slab("Square", "flagstone", [inner * 2.0, 0.6, 54.0], [0.0, -0.3, s * (half + 27.1)], true);
+    }
+    // The city goes on behind it.
+    let (rx, rz) = (side + 62.0, core + 84.0);
+    for n in 0..18 {
+        let a = n as f32 / 18.0 * std::f32::consts::TAU + 0.13;
+        let more = 1.0 + m.roll(30) as f32 / 100.0;
+        let v = 1 + m.roll(4);
+        m.put("deco-tower", v, [a.sin() * rx * more, -2.0, a.cos() * rz * more], (n * 90 % 360) as f32);
+    }
+}
+
+/// The change `lanes`.
+pub fn change(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, String> {
+    if scene.objects.iter().any(|o| o.script.as_deref() == Some("lanes")) {
+        return Err("this scene already has lanes. Start a new one with {\"op\": \"scene\", \"clear\": true, \"name\": \"...\"}, or change the data of the object Match".into());
+    }
+    let mut champions = vec![];
+    for one in ops(op)? {
+        let done = apply(scene, &one, library)?;
+        if one["object"]["script"] == "champion" {
+            champions.push(json!({ "id": done["added"], "name": one["name"], "team": one["object"]["data"]["team"] }));
+        }
+    }
+    // The first of the own side is the one that the player plays.
+    let you = champions.iter().find(|c| c["team"] == "player").and_then(|c| c["id"].as_u64()).map(|i| i as u32);
+    if let Some(id) = you {
+        scene.player.body = Some(id);
+    }
+    Ok(json!({ "objects": scene.objects.len(), "champions": champions, "played_by_the_player": you, "match": "the object Match holds the settings of the script lanes" }))
+}

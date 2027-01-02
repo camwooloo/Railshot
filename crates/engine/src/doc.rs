@@ -897,6 +897,10 @@ pub fn models_of(op: &Value) -> Vec<String> {
     if op["op"] == "enemy" && op["id"].is_null() {
         return vec![full_name(&crate::foes::block(op), op["variant"].as_u64().unwrap_or(1))];
     }
+    if op["op"] == "lanes" {
+        let all: std::collections::BTreeSet<String> = crate::lanes::ops(op).unwrap_or_default().iter().flat_map(models_of).collect();
+        return all.into_iter().collect();
+    }
     if !matches!(op["op"].as_str(), Some("place" | "row" | "scatter")) {
         return vec![];
     }
@@ -1145,6 +1149,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
         "scatter" => scatter(scene, op, library),
         "land" => crate::land::apply(scene, op),
         "enemy" => crate::foes::change(scene, op, library),
+        "lanes" => crate::lanes::change(scene, op, library),
         "delete" => {
             let id = id(op)?;
             let n = scene.objects.len();

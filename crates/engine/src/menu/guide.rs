@@ -42,6 +42,8 @@ ELEMENTS   {"id": "play", "kind": "button", "in": "list", "text": "Play", "do": 
   key       shows the key of an action: action "use". It follows the player's own keys, and the gamepad when that is in use
   badge     a rank or medal that plays its own animation: "picture": "rank-gold", or "rank-{rank}" to play whenever that changes. value plays it
             again too. play: shown, change or never. list_badges and badge_guide tell the rest
+  map       marks at places, for maps and radars. value: a list such as {{x=0.2, y=0.7, color="#40e0ff", size=12, icon="star", turn=90}}, with x and y
+            from 0 to 1, right and down. Without an icon it is a dot. color may be a role. fill, line, shape and picture are what lies under them
 
 PLACES     The screen is 1080 units high and at least 1920 wide. It grows with the window.
   at        top_left, top, top_right, left, center, right, bottom_left, bottom or bottom_right: what it holds on to, inside of what it lies in

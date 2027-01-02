@@ -1,0 +1,12 @@
+{
+  "about": "A singer of the night with a voice that cuts",
+  "height": 1.74,
+  "build": 0.3,
+  "stance": "proud",
+  "skin": "#d9dce2",
+  "face": {"width": 0.35, "chin": 0.7, "mood": 0.7},
+  "eyes": {"color": "#36f0c0", "open": 0.4, "tilt": 0.7, "lashes": 0.9},
+  "hair": {"style": "long", "color": "#1c2b34", "tips": "#3fc9ae", "pin": false},
+  "outfit": {"top": "wrap", "cut": "robe", "main": "#16343c", "second": "#0f2026", "accent": "#a8cfc0", "lining": "#2f9f8c", "scarf": false, "cape": true, "torn": 0.2},
+  "armour": {"amount": "light", "style": "thorn", "metal": "#4c6a68", "accent": "#a8cfc0"}
+}

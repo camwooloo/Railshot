@@ -1,0 +1,12 @@
+{
+  "about": "A quick thief of light behind a mask of feathers",
+  "height": 1.64,
+  "build": 0.25,
+  "stance": "wary",
+  "skin": "#caa58c",
+  "face": {"width": 0.4, "mood": 0.7},
+  "eyes": {"color": "#8af0ff", "open": 0.45, "tilt": 0.7},
+  "hair": {"style": "ponytail", "color": "#d8d6e0", "tips": "#7ad0c0", "pin": false},
+  "outfit": {"top": "jacket", "waist": "belt", "main": "#3a4a52", "second": "#1e2a2e", "accent": "#6fd8c0", "scarf": "#2f8f84", "cape": false, "crown": "raven", "torn": 0.4},
+  "armour": {"amount": "light", "style": "ranger", "metal": "#56686a"}
+}
