@@ -913,6 +913,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn fast_movement_brings_its_speeds_along_and_takes_them_back() {
+        let mut p = PlayerSettings { kind: PlayerKind::ThirdPerson, jump_height: 3.0, ..Default::default() };
+        let before = p.clone();
+        p.quicken(true);
+        assert!(p.agile.is_some() && p.run_speed == 8.8 && p.jumps == 2 && p.jump_height == 3.0, "{p:?}");
+        let on = p.clone();
+        p.quicken(true);
+        assert_eq!(p, on);
+        p.quicken(false);
+        assert_eq!(p, before);
+    }
+
+    #[test]
     fn default_room_is_valid_and_survives_saving() {
         let room = default_room();
         room.check().unwrap();

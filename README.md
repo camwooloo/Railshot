@@ -163,9 +163,9 @@ in your own words, then change any of its settings and save it as your own. Thes
   ![The Effects page](docs/effects.jpg)
 - **Movement that feels good from the start.** Forgiving jumps, quick starts and stops, soft cameras, and a walking, running and
   jumping character with eight outfits. All of it can be tuned or replaced.
-- **Fast movement at the flick of a switch.** Dashes on the ground and in the air, slides, running along walls and jumping
-  off them, climbing over ledges, dives, rolls, gliding, a grappling hook and cables to ride, all tied together by stamina and by speed that carries over from one move to the next. Nineteen sliders
-  make it yours. Try it with `--game rooftop-run`.
+- **Fast movement at the flick of a switch.** Dashes on the ground and in the air, long jumps out of them, slides, jumps
+  off walls, climbing over ledges, dives, a grappling hook and cables to ride, all tied together by stamina and by speed that carries over from one move to the next. Running
+  along walls, rolls and gliding can be switched on too, and 25 sliders make it yours. Try it with `--game rooftop-run`.
 - **Enemies that think:** they patrol, see and hear, find their way around walls, call each other, take cover, surround you,
   search when they have lost you, and go home again. Four kinds, or any character of your own. AI tools place and test them too.
 - **Ready-made scripts** for coins, keys, doors, springs, moving and crumbling platforms, checkpoints, creatures, talking

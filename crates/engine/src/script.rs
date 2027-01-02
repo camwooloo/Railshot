@@ -105,11 +105,12 @@ PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.o
          player.facing (where the body looks, in degrees like yaw) player.body (the object that shows the player, or nil)
          player.exists, player.data. Compare with other == player.
          FAST MOVEMENT is there when the scene's player settings have `agile`. Q or the right bumper dashes, and Ctrl or pad_b crouches, slides
-         when running or on a slope, and dives when pressed twice in the air. Jump goes out of a dash, off walls, and held it climbs over edges.
-         Whoever jumps beside a wall and keeps going runs along it for a moment. Crouch held while landing from high up rolls and gives speed.
-         With the setting `glide` above 0, jump held while falling glides.
-         Speed from all of it lasts for a while, so moves go together: dash, jump, slide, jump.
-         player.action says what the player does: "none" "dash" "slide" "crouch" "climb" "wall" "wall_run" "roll" "glide" "ride" "grapple" "dive". player.stamina can be read and
+         out of a dash or down a hill, and dives when pressed twice in the air. Jump in the middle of a dash goes far, too early or too late
+         is a slow jump. Jump also goes off walls, high again after a second and a quarter, and held it climbs over edges.
+         Hills and falls onto them speed slides up, and turning while steering to that side keeps speed in the air.
+         Off unless the settings say so: wall_run (jump beside a wall and keep going), roll (crouch held while landing from high up), and
+         glide (jump held while falling).
+         player.action says what the player does: "none" "dash" "air_dash" "slide" "crouch" "climb" "wall" "wall_run" "roll" "glide" "ride" "grapple" "dive". player.stamina can be read and
          set, up to player.max_stamina. player:dash() and player:jump() are like the buttons, and cost the same. player:ride(from, to, 16) takes hold
          of a cable between two places and returns whether it could, player:let_go() lets go. player:grapple(place, 24) pulls the player
          there on a rope, and they keep its speed. The ready-made zipline, grapple and stamina use these.

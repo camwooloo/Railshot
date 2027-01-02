@@ -131,10 +131,12 @@ Without a window the graphics card is only started for pictures: use `let_card_g
 ## Fast movement
 
 - `agile` in the scene's `player` turns it on: `true`, or an object with what differs. Every number is in the table `agile!` in `scene.rs`, which also fills the editor and checks files. Without it a player moves exactly as before. Keep it that way.
-- Speed from a dash, a slide, a slope or a cable fades slowly (`fade`), so that moves go together. Never cut it off at the end of a move.
+- `PlayerSettings::quicken` switches it on everywhere, and also sets speed, jumps, gravity and the camera to what fits, where they are still the usual ones.
+- Speed is what the moves are about. The ground slows everybody by a part of their speed each second (`grip`), slides and the air take less, and hills give some. Nothing else cuts it off, apart from a jump at the wrong moment of a dash.
+- In the air steering adds speed only up to `air_steer` in its own direction, so turning while steering to the side goes round corners. Gravity is the same up and down, and every jump is as high as the last, however long the key is held.
 - Each move has a test in `player/agile.rs` with its distance, speed and cost. The starter game `rooftop-run` uses all of them, and the test `the_rooftops_can_be_run` plays it to the end. Run both after every change to how players move.
-- All numbers are our own. Take no code, files, names or animations from other games.
-- `glide` is off (0) unless a game wants it, because holding jump also climbs over ledges. Whatever a move does to the fall, it does alone: `player.rs` leaves gravity out for it.
+- Speeds, times and distances were tuned to how the best of these games feel, so change them only when asked, and the test with them. Code, files, names and animations are our own: take none from other games.
+- `wall_run`, `roll` and `glide` are off (0) unless a game wants them. Holding jump also climbs over ledges, and running along walls gets in the way of jumping off them. Whatever a move does to the fall, it does alone: `player.rs` leaves gravity out for it.
 - Ready-made scripts for it: `zipline`, `grapple` (the scene's script, on the second action), `stamina`, and `hint`, which writes the player's own buttons into its words.
 
 ## Enemies
