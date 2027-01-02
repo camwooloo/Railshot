@@ -40,7 +40,7 @@ A MOTION  motions/NAME.json. Only what differs from the usual has to be given:
 
 GIVING  give_motion {{\"model\": \"character/rin\", \"as\": \"Walk\", \"motion\": \"Stroll\"}}. What is called Idle, Walk, Run, Sprint, Jump or Fall plays by itself as the
   figure moves. Stop and Start play by themselves too, as far as the figure really goes. Everything else is played by scripts. model \"*\" means everybody with
-  arms and legs. Without `motion` it is taken away again. Characters of the character maker already have Walk, Run, Sprint, Start, Stop, TurnLeft, TurnRight,
+  arms and legs. Without `motion` it is taken away again. Characters of the character maker already have Start, Stop, TurnLeft, TurnRight,
   TurnBack and Vault from here.
 PLAYING  In scripts o:animate(\"Vault\", {{go = true}}) plays it and takes the object along its way. Without go it stays in place, and the script or the player moves it.
   In cutscenes use the name in an actor's animations.

@@ -189,7 +189,7 @@ A motion is `motions/NAME.json`, put together from others, or `motions/NAME.moti
 - `tools/motion/library.py` packs the library from the lines in `library.txt`. To look at motions without the engine, see the top of `motion/look.rs` and `tools/motion/watch.py`.
 - Every figure with two arms and two legs can have them. `fit.rs` works in lengths of legs, so that what stands on the ground stands there on every body.
 - Motions are made and fitted when a model is loaded or its motions change, never while a game draws a picture. A motion of the library is unpacked only when somebody wants it.
-- The anime characters take Walk, Run, Sprint, Start, Stop, the turns and Vault from `usual.rs`. Without a line there the one of `anime_moves.py` counts.
+- The anime characters take Start, Stop, the turns and Vault from `usual.rs`. Without a line there the one of `anime_moves.py` counts, as for walking, running and sprinting, which flow into the fast moves.
 - A clip with a path (`Rig::paths`) knows where the body goes. `o:animate("Vault", {go = true})` takes the object along, and Start and Stop use it to fit the real way.
 - To see the page after a change: `DESIGNER=folder cargo test -p railshot a_motion_is_changed`, and press everything on it with `DESK=Motions cargo test -p railshot every_button`.
 
