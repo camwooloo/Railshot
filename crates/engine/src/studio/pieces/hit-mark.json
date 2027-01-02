@@ -1,53 +1,105 @@
 {
   "about": "A short, clear tick that says: you hit",
   "tempo": 60,
-  "loudness": -20,
+  "loudness": -22.5,
   "versions": 3,
-  "vary": 0.06,
+  "vary": 0.08,
   "room": {
-    "size": 0.25,
-    "seconds": 0.4,
-    "bright": 0.5,
+    "size": 0.45,
+    "seconds": 0.5,
+    "bright": 0.4,
     "before": 0.004
   },
   "tracks": [
     {
       "name": "Tick",
       "instrument": {
-        "preset": "tick",
-        "ring": 0.05,
-        "hard": 0.9,
-        "bright": 0.8
+        "preset": "latch",
+        "ring": 0.01,
+        "hard": 1,
+        "bright": 0.8,
+        "rattle": 0,
+        "gap": 0,
+        "body": 0.35
       },
       "patterns": {
         "a": {
-          "beats": 0.08,
+          "beats": 0.06,
           "notes": [
-            [0, "B5", 0.03, 1]
+            [
+              0,
+              "A5",
+              0.03,
+              1
+            ]
           ]
         }
       },
-      "volume": 2,
-      "room": 0.05
+      "volume": 0,
+      "room": 0.02
+    },
+    {
+      "name": "Snap",
+      "instrument": {
+        "preset": "air",
+        "filter": "band",
+        "cutoff": 3600,
+        "resonance": 0.3,
+        "follow": 0,
+        "attack": 0.0005,
+        "decay": 0.008,
+        "sustain": 0,
+        "release": 0.03,
+        "filter_env": 0,
+        "filter_decay": 0.0048,
+        "voices": 2,
+        "spread": 0.5
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.06,
+          "notes": [
+            [
+              0,
+              "C5",
+              0.01,
+              1
+            ]
+          ]
+        }
+      },
+      "volume": -2,
+      "room": 0
     },
     {
       "name": "Tone",
       "instrument": {
         "preset": "glass-pluck",
-        "decay": 0.09,
-        "fm": 1.0,
-        "release": 0.06
+        "decay": 0.06,
+        "release": 0.04
       },
       "patterns": {
         "a": {
-          "beats": 0.1,
+          "beats": 0.06,
           "notes": [
-            [0, "E6", 0.05, 0.8]
+            [
+              0,
+              "E6",
+              0.03,
+              0.8
+            ]
           ]
         }
       },
-      "volume": -4,
-      "room": 0.08
+      "volume": -12,
+      "room": 0.02
+    }
+  ],
+  "master": [
+    {
+      "kind": "compressor",
+      "threshold": -20,
+      "ratio": 2.5
     }
   ]
 }

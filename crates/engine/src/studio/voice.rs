@@ -1,6 +1,6 @@
 //! One note on an instrument, from its first moment until it can't be heard any more.
 
-use super::drums;
+use super::{drums, force};
 use super::dsp::{Adsr, BLOCK, Bank, Biquad, Pair, RATE, Random, Round, Soft, Svf, Tape, Tuned, Waves, hertz, semitones, sides, waves};
 use super::patch::{Filter, Kind, Material, Patch, Wave};
 use std::f32::consts::{PI, TAU};
@@ -83,15 +83,20 @@ impl Voice {
             Kind::Piano => Source::Rings(Box::new(Rings::piano(p, note, v, &mut r))),
             Kind::Grains => Source::Grains(Box::new(Grains::new(p, hz, &mut r))),
             Kind::Drums => Source::Clip { data: drums::hit(p.kit, s.pitch, s.strong, s.seed), at: 0.0, step: semitones(p.tune) as f64 },
+            Kind::Blast => Source::Clip { data: Arc::new(force::blast(p, hz, v, &mut r)), at: 0.0, step: 1.0 },
+            Kind::Parts => Source::Clip { data: Arc::new(force::parts(p, hz, v, &mut r)), at: 0.0, step: 1.0 },
             Kind::Sample => sample.map_or(Source::Nothing, |data| Source::Clip {
                 data: data.clone(),
                 at: p.start as f64 * data.len() as f64,
                 step: semitones(note - p.root) as f64,
             }),
         };
-        let release = if p.kind == Kind::Drums { 8.0 } else { p.release };
+        // These begin and end by themselves.
+        let whole = matches!(p.kind, Kind::Blast | Kind::Parts);
+        let release = if p.kind == Kind::Drums || whole { 8.0 } else { p.release };
         // Strings and singers don't all start in the same way when they are played softly.
         let attack = p.attack * if matches!(p.kind, Kind::Ensemble | Kind::Choir) { 1.6 - 0.8 * v } else { 1.0 };
+        let attack = if whole { 1e-5 } else { attack };
         Self {
             patch: patch.clone(),
             pitch: s.pitch,

@@ -1,80 +1,168 @@
 {
-  "about": "A bullet strikes a wall, and crumbs fall",
+  "about": "A bullet breaks stone: a snap, a dull blow, and crumbs that fall",
   "tempo": 60,
-  "loudness": -21.5,
+  "loudness": -25.0,
   "versions": 5,
-  "vary": 0.3,
+  "vary": 0.35,
   "room": {
-    "size": 0.25,
-    "seconds": 0.4,
-    "bright": 0.5,
+    "size": 0.45,
+    "seconds": 0.5,
+    "bright": 0.4,
     "before": 0.004
   },
   "tracks": [
     {
-      "name": "Strike",
-      "instrument": {
-        "preset": "stone-hit",
-        "ring": 0.07
-      },
-      "patterns": {
-        "a": {
-          "beats": 0.11,
-          "notes": [
-            [0, "E5", 0.06, 1]
-          ]
-        }
-      },
-      "volume": 5,
-      "room": 0.12
-    },
-    {
       "name": "Snap",
       "instrument": {
         "preset": "air",
-        "filter": "low",
-        "cutoff": 1800,
+        "filter": "high",
+        "cutoff": 3200,
         "resonance": 0.1,
         "follow": 0,
         "attack": 0.0005,
-        "decay": 0.04,
+        "decay": 0.012,
         "sustain": 0,
-        "release": 0.05,
-        "filter_env": 1.5,
-        "filter_decay": 0.02,
-        "drive": 0.4,
+        "release": 0.03,
+        "filter_env": 0.6,
+        "filter_decay": 0.0072,
         "voices": 2,
-        "spread": 0.5
+        "spread": 0.5,
+        "drive": 0.4
       },
       "patterns": {
         "a": {
-          "beats": 0.09,
+          "beats": 0.06,
           "notes": [
-            [0, "C5", 0.04, 1]
+            [
+              0,
+              "C5",
+              0.02,
+              1
+            ]
           ]
         }
       },
-      "volume": 0,
-      "room": 0.1
+      "volume": 2,
+      "room": 0.15
+    },
+    {
+      "name": "Blow",
+      "instrument": {
+        "preset": "latch",
+        "ring": 0.02,
+        "hard": 0.6,
+        "bright": 0.4,
+        "rattle": 0.3,
+        "gap": 0.006,
+        "body": 1
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.07,
+          "notes": [
+            [
+              0,
+              "A3",
+              0.05,
+              1
+            ]
+          ]
+        }
+      },
+      "volume": 3,
+      "room": 0.15
+    },
+    {
+      "name": "Spray",
+      "instrument": {
+        "preset": "rubble",
+        "density": 900,
+        "grain": 4,
+        "scatter": 1.2,
+        "attack": 0.001,
+        "decay": 0.07
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.092,
+          "notes": [
+            [
+              0.002,
+              "E7",
+              0.07,
+              1
+            ]
+          ]
+        }
+      },
+      "volume": 14,
+      "room": 0.15
     },
     {
       "name": "Crumbs",
       "instrument": {
         "preset": "rubble",
-        "density": 90,
-        "grain": 8,
-        "decay": 0.28
+        "density": 46,
+        "grain": 12,
+        "scatter": 1.1,
+        "attack": 0.02,
+        "decay": 0.5
       },
       "patterns": {
         "a": {
-          "beats": 0.37,
+          "beats": 0.54,
           "notes": [
-            [0.02, "C6", 0.3, 0.8]
+            [
+              0.07,
+              "C6",
+              0.45,
+              0.8
+            ]
           ]
         }
       },
       "volume": 10,
       "room": 0.12
+    },
+    {
+      "name": "Dust",
+      "instrument": {
+        "preset": "air",
+        "filter": "low",
+        "cutoff": 1500,
+        "resonance": 0.1,
+        "follow": 0,
+        "attack": 0.01,
+        "decay": 0.22,
+        "sustain": 0,
+        "release": 0.03,
+        "filter_env": 1,
+        "filter_decay": 0.132,
+        "voices": 2,
+        "spread": 0.5
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.225,
+          "notes": [
+            [
+              0.005,
+              "C4",
+              0.2,
+              0.6
+            ]
+          ]
+        }
+      },
+      "volume": -12,
+      "room": 0.1
+    }
+  ],
+  "master": [
+    {
+      "kind": "compressor",
+      "threshold": -20,
+      "ratio": 2.5
     }
   ]
 }

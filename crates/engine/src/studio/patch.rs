@@ -33,6 +33,8 @@ choices! {
         Piano = "piano": "a grand piano",
         Drums = "drums": "a drum kit. Every drum has its own note",
         Grains = "grains": "many tiny sounds: rubble, fire, rain, sparks, dust",
+        Blast = "blast": "a shot or an explosion: a wave of pressure, roaring gas, a blow, and what the walls give back. The note is its size: A2 a rifle, A3 a small pistol, A1 a cannon",
+        Parts = "parts": "small parts of a machine that meet: locks, bolts, magazines, switches, buckles. Lower notes are larger parts",
         Sample = "sample": "a sound file from the project's sounds folder, played at any pitch",
     }
 }
@@ -81,10 +83,12 @@ type For = &'static [Kind];
 const ANY: For = Kind::ALL;
 const SYNTH: For = &[Kind::Synth];
 const GROUP: For = &[Kind::Synth, Kind::Ensemble, Kind::Choir];
-const RINGS: For = &[Kind::Plucked, Kind::Struck, Kind::Piano, Kind::Drums];
+const RINGS: For = &[Kind::Plucked, Kind::Struck, Kind::Piano, Kind::Drums, Kind::Blast, Kind::Parts];
 const TONES: For = &[Kind::Synth, Kind::Ensemble, Kind::Choir, Kind::Plucked, Kind::Struck, Kind::Sample, Kind::Grains];
 const GRAINS: For = &[Kind::Grains];
-const STRUCK: For = &[Kind::Struck, Kind::Plucked];
+const STRUCK: For = &[Kind::Struck, Kind::Plucked, Kind::Parts];
+const BLAST: For = &[Kind::Blast];
+const PARTS: For = &[Kind::Parts];
 const STRING: For = &[Kind::Plucked];
 const VOICES: For = &[Kind::Choir];
 const SAMPLE: For = &[Kind::Sample];
@@ -175,9 +179,17 @@ patch! {
     }
     "Body" {
         bright for RINGS = 0.5, 0.0 to 1.0, "how many high tones there are";
-        ring for RINGS = 2.0, 0.02 to 30.0 log, "seconds until a middle note has died away. Drums don't use it";
+        ring for RINGS = 2.0, 0.004 to 30.0 log, "seconds until a middle note has died away. Drums don't use it";
         hard for STRUCK = 0.5, 0.0 to 1.0, "of the mallet or plectrum: 0 felt, 1 steel";
         pick for STRING = 0.18, 0.02 to 0.5, "where the string is plucked: small is thin and close to the end, 0.5 the middle";
+        powder for BLAST = 0.5, 0.0 to 1.0, "how much there is to burn: longer, lower and fuller";
+        crack for BLAST = 0.5, 0.0 to 1.0, "the tear in the air of something faster than sound. 0 for slow bullets and explosions";
+        bark for BLAST = 0.5, 0.0 to 1.0, "the voice of the barrel, in the middle tones";
+        echo for BLAST = 0.35, 0.0 to 1.0, "how much the place gives back";
+        place for BLAST = 0.35, 0.0 to 1.0, "how large it is: 0 a room, 0.4 between houses, 1 a valley";
+        rattle for PARTS = 0.35, 0.0 to 1.0, "how many small touches one knock is made of";
+        gap for PARTS = 0.02, 0.0 to 0.6, "seconds over which they are spread";
+        body for PARTS = 0.5, 0.0 to 1.0, "the dull sound of what is around it: a hand, a stock, a door";
         density for GRAINS = 60.0, 1.0 to 3000.0 log, "tiny sounds in a second";
         grain for GRAINS = 12.0, 0.5 to 400.0 log, "length of each in thousandths of a second";
         scatter for GRAINS = 1.0, 0.0 to 4.0, "how many octaves their pitches differ up and down";

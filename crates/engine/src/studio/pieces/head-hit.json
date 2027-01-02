@@ -1,82 +1,139 @@
 {
-  "about": "Bright metal and a tone: a hit in the head",
+  "about": "A hard crack and a bright ring: a hit in the head",
   "tempo": 60,
-  "loudness": -17,
+  "loudness": -21.5,
   "versions": 3,
   "vary": 0.08,
   "room": {
-    "size": 0.25,
-    "seconds": 0.4,
-    "bright": 0.5,
+    "size": 0.45,
+    "seconds": 0.5,
+    "bright": 0.4,
     "before": 0.004
   },
   "tracks": [
-    {
-      "name": "Ping",
-      "instrument": {
-        "preset": "clang",
-        "ring": 0.35,
-        "bright": 0.85
-      },
-      "patterns": {
-        "a": {
-          "beats": 0.35,
-          "notes": [
-            [0, "E5", 0.3, 0.9]
-          ]
-        }
-      },
-      "volume": 0,
-      "room": 0.14
-    },
-    {
-      "name": "Tone",
-      "instrument": {
-        "preset": "glass-pluck",
-        "decay": 0.3,
-        "fm": 1.6,
-        "release": 0.06
-      },
-      "patterns": {
-        "a": {
-          "beats": 0.254,
-          "notes": [
-            [0.004, "B6", 0.2, 0.8],
-            [0.004, "E6", 0.2, 0.7]
-          ]
-        }
-      },
-      "volume": -5,
-      "room": 0.18
-    },
     {
       "name": "Crack",
       "instrument": {
         "preset": "air",
         "filter": "high",
-        "cutoff": 3500,
+        "cutoff": 2400,
         "resonance": 0.1,
         "follow": 0,
         "attack": 0.0005,
-        "decay": 0.03,
+        "decay": 0.014,
         "sustain": 0,
-        "release": 0.05,
-        "filter_env": 1.0,
-        "filter_decay": 0.015,
-        "drive": 0.4,
+        "release": 0.03,
+        "filter_env": 0,
+        "filter_decay": 0.0084,
         "voices": 2,
-        "spread": 0.5
+        "spread": 0.5,
+        "drive": 0.5
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.06,
+          "notes": [
+            [
+              0,
+              "C5",
+              0.02,
+              1
+            ]
+          ]
+        }
+      },
+      "volume": 0,
+      "room": 0.06
+    },
+    {
+      "name": "Blow",
+      "instrument": {
+        "preset": "latch",
+        "ring": 0.02,
+        "hard": 0.7,
+        "rattle": 0.25,
+        "gap": 0.008,
+        "body": 1
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.07,
+          "notes": [
+            [
+              0,
+              "E4",
+              0.05,
+              1
+            ]
+          ]
+        }
+      },
+      "volume": 0,
+      "room": 0.05
+    },
+    {
+      "name": "Ping",
+      "instrument": {
+        "preset": "glass",
+        "ring": 0.35,
+        "hard": 0.9,
+        "bright": 0.75
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.124,
+          "notes": [
+            [
+              0.002,
+              "B5",
+              0.1,
+              1
+            ],
+            [
+              0.004,
+              "F#6",
+              0.1,
+              0.7
+            ]
+          ]
+        }
+      },
+      "volume": -6,
+      "room": 0.12
+    },
+    {
+      "name": "Dink",
+      "instrument": {
+        "preset": "latch",
+        "ring": 0.07,
+        "hard": 1,
+        "bright": 0.9,
+        "rattle": 0.1,
+        "gap": 0.005,
+        "body": 0.1
       },
       "patterns": {
         "a": {
           "beats": 0.08,
           "notes": [
-            [0, "C5", 0.03, 0.8]
+            [
+              0,
+              "G5",
+              0.06,
+              1
+            ]
           ]
         }
       },
-      "volume": -4,
-      "room": 0.05
+      "volume": -6,
+      "room": 0.08
+    }
+  ],
+  "master": [
+    {
+      "kind": "compressor",
+      "threshold": -20,
+      "ratio": 2.5
     }
   ]
 }

@@ -9,6 +9,7 @@ pub mod desk;
 pub mod drums;
 mod dsp;
 pub mod effects;
+mod force;
 pub mod guide;
 pub mod live;
 pub mod maker;
@@ -36,7 +37,7 @@ macro_rules! ready {
 }
 
 /// Pieces that come with the engine. One of the project's own with the same name takes the place of one.
-pub const READY: &[Ready] = ready!("bullet-hit", "bullet-metal", "charge-beep", "charge-set", "charge-stopped", "dash", "dry-click", "ember-ruins", "explosion", "fire-burst", "flash-burst", "head-hit", "heavy-impact", "hit-mark", "knife-swing", "knock-out", "level-up", "magic-blast", "magic-charge", "pickup", "portal", "quiet-village", "reload-bolt", "reload-in", "reload-out", "robot-happy", "robot-hello", "robot-no", "robot-sad", "robot-think", "robot-yes", "round-lost", "round-start", "round-won", "shield-break", "shot-heavy", "shot-machine", "shot-marksman", "shot-pistol", "shot-rifle", "shot-shotgun", "shot-smg", "shot-sniper", "smoke-pop", "thunder", "ui-back", "ui-confirm", "ui-tap");
+pub const READY: &[Ready] = ready!("bullet-dirt", "bullet-wood", "boots-grass", "boots-metal", "boots-stone", "boots-wood", "boots-land-grass", "boots-land-metal", "boots-land-stone", "boots-land-wood", "boots-jump", "bullet-hit", "bullet-metal", "charge-beep", "charge-set", "charge-stopped", "dash", "dry-click", "ember-ruins", "explosion", "fire-burst", "flash-burst", "head-hit", "heavy-impact", "hit-mark", "knife-swing", "knock-out", "level-up", "magic-blast", "magic-charge", "pickup", "portal", "quiet-village", "reload-bolt", "reload-in", "reload-out", "robot-happy", "robot-hello", "robot-no", "robot-sad", "robot-think", "robot-yes", "round-lost", "round-start", "round-won", "shield-break", "shot-heavy", "shot-machine", "shot-marksman", "shot-pistol", "shot-rifle", "shot-shotgun", "shot-smg", "shot-sniper", "smoke-pop", "thunder", "ui-back", "ui-confirm", "ui-tap");
 
 impl Ready {
 
@@ -204,6 +205,24 @@ mod tests {
             // Reading what was written gives the same piece.
             let text = text(&tidy(json!(p)));
             assert_eq!(piece::read(&serde_json::from_str(&text).unwrap()).unwrap(), p, "{}", r.name);
+        }
+    }
+
+    /// SOUND_FILES=folder writes ready pieces to listen to or to look at, and SOUNDS=shot,step only those whose names begin so.
+    #[test]
+    fn ready_pieces_as_files() {
+        let Ok(folder) = std::env::var("SOUND_FILES") else { return };
+        let only = std::env::var("SOUNDS").unwrap_or_default();
+        for r in READY.iter().filter(|r| only.split(',').any(|o| r.name.starts_with(o))) {
+            // The file itself, so that a change can be heard without building again.
+            let file = format!("{}/src/studio/pieces/{}.json", env!("CARGO_MANIFEST_DIR"), r.name);
+            let p = piece::read(&serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap());
+            let p = Arc::new(p.unwrap_or_else(|e| panic!("{}: {e}", r.name)));
+            for v in 0..p.versions.clamp(1, 2) {
+                let done = mix::render(&p, v, &Default::default(), cores());
+                std::fs::write(format!("{folder}/{}-{v}.wav", r.name), measure::wav(&done.data)).unwrap();
+                println!("{} {v}: {}", r.name, measure::report(&p, &done));
+            }
         }
     }
 

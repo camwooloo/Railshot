@@ -69,7 +69,8 @@ Use tempo 60, so that a beat is a second. Build each of layers that start togeth
 - Before something big, a short rise or a tenth of a second of silence makes it bigger.
 - Things that happen all the time must be short, soft and without low weight. Rare things may be long and rich.
 - A whoosh is noise whose filter opens and closes: filter_env 2 to 3, filter_attack for the way there, filter_decay for the way back.
-- magic: glass and sparks with much room. metal: clang with a low ring. fire: air through a low filter with tremble, and crackle.
+- magic: glass and sparks with much room. metal: clang with a low ring. A shot: shot, and latch for the bolt a moment later.
+  Locks, magazines, buckles and boots: latch, which is many small touches instead of one clean knock. fire: air through a low filter with tremble, and crackle.
   A machine: a low saw with tremble. Explosion: air with filter_env 4 and drive, plus rubble. Creature: saw through a choir vowel with wobble.
 
 READING THE NUMBERS

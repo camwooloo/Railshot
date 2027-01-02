@@ -1,97 +1,155 @@
 {
-  "about": "A magazine goes in and locks",
+  "about": "A magazine is pushed in, sits, and locks",
   "tempo": 60,
-  "loudness": -20,
-  "versions": 3,
-  "vary": 0.15,
+  "loudness": -21.5,
+  "versions": 4,
+  "vary": 0.2,
   "room": {
-    "size": 0.25,
-    "seconds": 0.4,
-    "bright": 0.5,
+    "size": 0.45,
+    "seconds": 0.5,
+    "bright": 0.4,
     "before": 0.004
   },
   "tracks": [
     {
-      "name": "Slide",
+      "name": "Edge",
       "instrument": {
-        "preset": "air",
-        "filter": "band",
-        "cutoff": 1400,
-        "resonance": 0.4,
-        "follow": 0,
-        "attack": 0.05,
+        "preset": "latch",
+        "ring": 0.016,
+        "hard": 0.7,
+        "rattle": 0.4,
+        "gap": 0.02,
+        "body": 0.5
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.07,
+          "notes": [
+            [
+              0,
+              "F4",
+              0.05,
+              0.6
+            ]
+          ]
+        }
+      },
+      "volume": -7,
+      "room": 0.05
+    },
+    {
+      "name": "Rails",
+      "instrument": {
+        "preset": "crackle",
+        "density": 300,
+        "grain": 3,
+        "scatter": 0.7,
+        "attack": 0.03,
         "decay": 0.07,
         "sustain": 0,
-        "release": 0.03,
-        "filter_env": 1.0,
-        "filter_decay": 0.07
+        "cutoff": 7000
       },
       "patterns": {
         "a": {
-          "beats": 0.16,
+          "beats": 0.12,
           "notes": [
-            [0, "C5", 0.11, 0.7]
-          ]
-        }
-      },
-      "volume": -3,
-      "room": 0.06
-    },
-    {
-      "name": "Lock",
-      "instrument": {
-        "preset": "clang",
-        "ring": 0.1,
-        "bright": 0.65,
-        "tune": 0
-      },
-      "patterns": {
-        "a": {
-          "beats": 0.235,
-          "notes": [
-            [0.11, "D4", 0.07, 1],
-            [0.125, "B4", 0.06, 0.8]
-          ]
-        }
-      },
-      "volume": 2,
-      "room": 0.1
-    },
-    {
-      "name": "Hand",
-      "instrument": {
-        "preset": "stone-hit",
-        "ring": 0.07
-      },
-      "patterns": {
-        "a": {
-          "beats": 0.222,
-          "notes": [
-            [0.112, "G3", 0.06, 0.9]
+            [
+              0.02,
+              "F6",
+              0.08,
+              0.8
+            ]
           ]
         }
       },
       "volume": 5,
-      "room": 0.08
+      "room": 0.05
     },
     {
-      "name": "Click",
+      "name": "Seat",
       "instrument": {
-        "preset": "tick",
-        "ring": 0.05,
-        "hard": 0.9,
-        "bright": 0.8
+        "preset": "latch",
+        "ring": 0.04,
+        "hard": 0.6,
+        "bright": 0.5,
+        "rattle": 0.45,
+        "gap": 0.016,
+        "body": 1
       },
       "patterns": {
         "a": {
-          "beats": 0.2,
+          "beats": 0.22,
           "notes": [
-            [0.11, "D6", 0.04, 0.9]
+            [
+              0.1,
+              "E3",
+              0.1,
+              1
+            ]
           ]
         }
       },
-      "volume": 0,
+      "volume": 2,
       "room": 0.05
+    },
+    {
+      "name": "Weight",
+      "instrument": {
+        "preset": "boom",
+        "bend": 10,
+        "bend_time": 0.02,
+        "decay": 0.07,
+        "drive": 0.3,
+        "release": 0.04
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.17,
+          "notes": [
+            [
+              0.1,
+              "A1",
+              0.05,
+              1
+            ]
+          ]
+        }
+      },
+      "volume": -7,
+      "room": 0.05
+    },
+    {
+      "name": "Lock",
+      "instrument": {
+        "preset": "latch",
+        "ring": 0.014,
+        "hard": 0.95,
+        "rattle": 0.15,
+        "gap": 0.006,
+        "body": 0.15
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.198,
+          "notes": [
+            [
+              0.128,
+              "A5",
+              0.05,
+              1
+            ]
+          ]
+        }
+      },
+      "volume": -3,
+      "room": 0.05
+    }
+  ],
+  "master": [
+    {
+      "kind": "compressor",
+      "threshold": -20,
+      "ratio": 2.5
     }
   ]
 }
