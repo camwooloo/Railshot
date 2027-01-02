@@ -586,7 +586,7 @@ fn wardrobe(ui: &mut Ui, c: &Palette, x: &mut Character, own: &[(String, clothes
     }
     w::title(ui, c, "Made for this project");
     if own.is_empty() {
-        w::about(ui, c, "Nothing yet. Ask Claude for a piece, such as a hooded jumper. It makes new clothes with Blender, which is free.");
+        w::about(ui, c, "Nothing yet. Ask Claude for a piece, such as a hooded jumper. It makes new clothes with Blender, which is free, once you allow it in the settings.");
     }
     let pieces = &mut x.outfit.pieces;
     for (name, info) in own {

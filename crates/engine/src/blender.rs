@@ -3,6 +3,7 @@
 //! The scripts are written with `tools/blender/clothes.py`, which is inside this program. They need nothing but Blender itself.
 
 use crate::clothes::{self, ABOUT, Info, MASKS, SCRIPT, SHAPE};
+use railshot_front::pc;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -20,6 +21,9 @@ pub const EXAMPLES: &[(&str, &str, &str)] = &[
 const LONGEST: Duration = Duration::from_secs(360);
 const OLDEST: (u32, u32) = (3, 6);
 const GET: &str = "Blender is free: get it from https://www.blender.org/download or with: winget install BlenderFoundation.Blender. If it is already on this computer, pass the full path of blender.exe as 'blender', and it is remembered";
+
+/// A script can do all that the person can, so only they decide about it.
+const ASK: &str = "The person hasn't allowed AI tools to run scripts in Blender yet. Ask them to switch on 'Let AI make clothes with Blender' in Railshot, under Settings (the gear), and tell them that such a script can open and change everything on this PC that they can. Only they can switch it on: no tool does it, and don't change the setting in another way. Ready clothes work without it: see make_character";
 
 /// Starts a script with our helpers beside it, and turns a mistake into a few lines that say where it is.
 const START: &str = r#"import sys, os, runpy
@@ -162,10 +166,15 @@ pub fn find(wanted: Option<&str>) -> Result<Blender, String> {
 
 /// What the person has, for AI tools.
 pub fn state() -> Value {
-    match find(None) {
+    let mut v = match find(None) {
         Ok(b) => json!({ "found": true, "version": format!("{}.{}", b.version.0, b.version.1), "program": b.program }),
         Err(e) => json!({ "found": false, "what_to_do": e }),
+    };
+    v["allowed"] = json!(pc::scripts_allowed());
+    if v["allowed"] == false {
+        v["ask_first"] = json!(ASK);
     }
+    v
 }
 
 /// The part of Blender's words that says what went wrong: the mistake and where it is in the script.
@@ -191,7 +200,14 @@ pub fn script(project: &Path, name: &str, own: Option<&str>, from: Option<&str>)
 }
 
 /// Make a piece of clothing with a script, and put it in the project when it is good. An older one stays as it is until then.
+/// Only if the person allows it, and that comes before anything is started, also the Blender in `wanted`.
 pub fn make(project: &Path, name: &str, script: &str, wanted: Option<&str>) -> Result<Value, String> {
+    if !pc::scripts_allowed() {
+        return Err(ASK.into());
+    }
+    build(project, name, script, wanted)
+}
+fn build(project: &Path, name: &str, script: &str, wanted: Option<&str>) -> Result<Value, String> {
     let to = clothes::folder(project, name)?;
     let blender = find(wanted)?;
     let began = Instant::now();
@@ -223,7 +239,7 @@ pub fn make(project: &Path, name: &str, script: &str, wanted: Option<&str>) -> R
         let said: Vec<&str> = words.lines().filter(|l| !l.trim().is_empty() && !["Blender ", "made ", "Read prefs", "Color management", "Fra:"].iter().any(|b| l.starts_with(b))).take(20).collect();
         Ok(json!({
             "name": name, "replaces": piece.info.replaces, "triangles": piece.triangles(), "limit": clothes::MOST_TRIANGLES,
-            "seconds": began.elapsed().as_secs(), "blender": format!("{}.{}", blender.version.0, blender.version.1), "script_said": said,
+            "script": format!("clothes/{name}/{SCRIPT}"), "seconds": began.elapsed().as_secs(), "blender": format!("{}.{}", blender.version.0, blender.version.1), "script_said": said,
         }))
     })();
     let _ = std::fs::remove_dir_all(&work);
@@ -263,18 +279,27 @@ mod tests {
         assert!(guide().contains("sling-bag"));
     }
 
+    /// The switch belongs to the person: a word for it among the commands of AI tools would be a way around them.
+    #[test]
+    fn only_the_settings_allow_scripts() {
+        for f in [include_str!("app.rs"), include_str!("remote.rs"), include_str!("../../mcp/src/main.rs"), include_str!("doc.rs")] {
+            assert!(!f.contains("allow_scripts") && !f.contains("blender-scripts"));
+        }
+        assert!(ASK.contains("Let AI make clothes with Blender") && guide().contains("\"allowed\""));
+    }
+
     /// Only where there is a Blender: cargo test -- --ignored makes_every_example
     #[test]
     #[ignore = "needs Blender, and takes a few minutes"]
     fn makes_every_example() {
         let p = std::env::temp_dir().join(format!("railshot-blender-{}", std::process::id()));
         for (name, _, s) in EXAMPLES {
-            let about = make(&p, name, s, None).unwrap();
+            let about = build(&p, name, s, None).unwrap();
             println!("{about}");
             let look = format!(r#"{{"outfit":{{"pieces":["{name}"]}}}}"#);
             crate::character::Character::read(&look).unwrap().make_in(&p).unwrap();
         }
-        let e = make(&p, "hoodie", "from clothes import *\nwrong()", None).unwrap_err();
+        let e = build(&p, "hoodie", "from clothes import *\nwrong()", None).unwrap_err();
         assert!(e.contains("line 2") && e.contains("wrong"), "{e}");
         assert!(clothes::open(&p, "hoodie").is_ok());
         let _ = std::fs::remove_dir_all(&p);

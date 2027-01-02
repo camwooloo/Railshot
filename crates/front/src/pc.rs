@@ -56,6 +56,16 @@ impl Settings {
     }
 }
 
+/// Whether the person lets AI tools run scripts in Blender. It has a file of its own, as every open window writes all of
+/// its other settings at once. Only the switch in the settings changes it: nothing that AI tools can call may do that.
+pub fn scripts_allowed() -> bool {
+    std::fs::read_to_string(home().join(SCRIPTS)).is_ok_and(|t| t.trim() == "on")
+}
+pub fn allow_scripts(on: bool) -> Result<(), String> {
+    write(&home().join(SCRIPTS), if on { "on" } else { "off" })
+}
+const SCRIPTS: &str = "blender-scripts.txt";
+
 /// Write beside the file first, so nobody ever reads half of it.
 pub fn write(file: &Path, text: &str) -> Result<(), String> {
     let fail = |e: std::io::Error| format!("{}: {e}", file.display());

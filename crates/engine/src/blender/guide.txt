@@ -3,6 +3,8 @@ NEW CLOTHES WITH BLENDER
 Before you begin
 - Ready clothes need no Blender: jacket, wrap, shirt, tee, vest, trousers, skirts, coat, robe, headphones, helmet, crowns and armour are settings of make_character. Make a new piece only for what those can't do.
 - "blender" in this answer says whether this computer has Blender. If "found" is false, tell the person plainly that Blender is missing, that it is free, and how to get it. Don't install it without asking. If they have it somewhere unusual, pass its full path to make_clothes as "blender" once.
+- "allowed" says whether the person lets AI tools run scripts in Blender. It is off at first. If it is false, ask them to switch it on in Railshot, under Settings, "Let AI make clothes with Blender". Only they may do that, so don't look for another way.
+- Write scripts that only make the piece: no other files, no internet, no other programs. Each one is kept beside its piece as clothes/NAME/make.py, where the person can read it.
 - Make your own designs. Don't copy clothes, logos or characters from games, films or brands.
 
 The steps
