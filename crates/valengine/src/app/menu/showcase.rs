@@ -1,7 +1,7 @@
 //! The room of the Collection and the skin being looked at in it. One that was already read is shown as its model, which can be turned
 //! with the mouse and goes back to its pose as if a magnet held it; until then, there is its picture.
 use super::desk::Cursor;
-use super::kit::{MenuKit, cream};
+use super::kit::{MenuKit, bone};
 use crate::app::{App, KNIFE, is_current, loadout};
 use crate::math::{Vec3, vec3};
 use crate::render::air_light::OPEN_AIR;
@@ -268,7 +268,7 @@ impl App {
             .min(size[1] / p.h);
         let (w, h) = (p.w * k, p.h * k);
         let at = [at[0] + (size[0] - w) / 2.0, at[1] + (size[1] - h) / 2.0];
-        let c = cream(1.0 - arrives);
+        let c = bone(1.0 - arrives);
         (kit.art).picture(Some(&p), at, [w, h], c, (false, false));
     }
 

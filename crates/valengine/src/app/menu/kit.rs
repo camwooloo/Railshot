@@ -1,8 +1,9 @@
-//! The controls of every menu, with the look of the settings of the game: a bar of tabs, buttons, lists and questions. Everything is in
+//! The controls of every menu: the bar of pages at the left, buttons, lists and questions. Everything is in
 //! units of a screen of 1080 lines and drawn with the fonts of the game. The rows of a list are in rows.rs.
 use super::desk::{Cursor, Desk, Id};
 use super::typing::{Clipboard, Look as Field, Typing};
-use crate::ui::game::art::{Face, HudArt, HudColor, HudImage, HudSound, PLAIN, color};
+use crate::ui::game::art::{Face, HudArt, HudColor, HudImage, HudSound, color};
+use crate::ui::game::shapes::{ORANGE, RED, blend};
 use crate::ui::list::{At, rgba};
 use std::collections::HashMap;
 
@@ -38,39 +39,70 @@ const LINEAR: [f32; 256] = {
 pub const fn hex(rgb: u32, alpha: f32) -> HudColor {
     color(lin(rgb >> 16), lin(rgb >> 8), lin(rgb), alpha)
 }
-pub const fn cream(alpha: f32) -> HudColor {
-    hex(0xEC_E8E1, alpha)
-}
-pub const fn dark(alpha: f32) -> HudColor {
-    hex(0x0F_1923, alpha)
-}
-pub const fn green(alpha: f32) -> HudColor {
-    hex(0x1F_E8AD, alpha)
+pub use crate::ui::game::shapes::{bone, ink};
+/// What is chosen, and the one thing to press next.
+pub const fn accent(alpha: f32) -> HudColor {
+    color(ORANGE.r, ORANGE.g, ORANGE.b, alpha)
 }
 pub const fn red(alpha: f32) -> HudColor {
-    hex(0xFF_4655, alpha)
+    color(RED.r, RED.g, RED.b, alpha)
 }
 pub const fn light(alpha: f32) -> HudColor {
     color(1.0, 1.0, 1.0, alpha)
 }
 
-/// The column on the left, and where the list starts next to it.
-pub(super) const SIDE_X: f32 = 44.0;
-pub(super) const SIDE_WIDE: f32 = 396.0;
-const BESIDE_X: f32 = 476.0;
-const EDGE: f32 = 76.0;
+/// The bar of pages, and how wide it is where there is only room for its signs.
+const BAR: f32 = 236.0;
+const SMALL_BAR: f32 = 84.0;
+/// Screens narrower than this get the small one.
+const ROOMY: f32 = 1700.0;
+/// Between the bar and what is in the page.
+const IN: f32 = 44.0;
+/// The column of buttons next to the list.
+const SIDE_WIDE: f32 = 320.0;
+const EDGE: f32 = 56.0;
 const SIDE_TOP: f32 = 176.0;
+/// Of the corners of cards, and of what is pressed.
+pub const ROUND: f32 = 14.0;
+pub const SOFT: f32 = 10.0;
 
 pub const TOP: f32 = 128.0;
-pub const UNDER_SUBTABS: f32 = 172.0;
-pub const BOTTOM: f32 = 944.0;
+pub const UNDER_SUBTABS: f32 = 176.0;
+pub const BOTTOM: f32 = 1030.0;
+
+/// What stays as it is when capitals become plain words.
+const KEPT: [&str; 7] = ["FPS", "HUD", "MVP", "ADS", "SMG", "SMGs", "VSync"];
+
+/// The names in the code are in capitals; people read them as words.
+pub fn plain(text: &str) -> String {
+    if text.chars().any(char::is_lowercase) {
+        return text.into();
+    }
+    let mut first = true;
+    let words = text.split(' ').map(|w| {
+        if let Some(k) = KEPT.iter().find(|k| k.eq_ignore_ascii_case(w)) {
+            first = false;
+            return (*k).to_string();
+        }
+        let w = w.to_lowercase();
+        if !std::mem::take(&mut first) {
+            return w;
+        }
+        let mut c = w.chars();
+        c.next()
+            .map(|f| f.to_uppercase().chain(c).collect())
+            .unwrap_or_default()
+    });
+    words.collect::<Vec<_>>().join(" ")
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Look {
     Plain,
-    /// The one that closes the menu.
+    /// The one that matters most.
     Main,
-    Green,
+    /// There is nothing left to press.
+    Done,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -217,7 +249,7 @@ impl MenuKit {
         self.desk.begin_screen(name, &self.art.list);
         self.enters(None);
         let all = [self.width(), 1080.0];
-        self.art.rect([0.0; 2], all, dark(veil));
+        self.art.rect([0.0; 2], all, ink(veil));
         self.side = SIDE_TOP;
         self.dim = 1.0;
         self.is_inside = false;
@@ -241,19 +273,42 @@ impl MenuKit {
         self.side > SIDE_TOP
     }
 
+    fn is_roomy(&self) -> bool {
+        self.width() >= ROOMY
+    }
+
+    /// Of the pages.
+    fn bar(&self) -> f32 {
+        if self.is_roomy() { BAR } else { SMALL_BAR }
+    }
+
+    /// Where a page begins, right of the bar, and where it ends.
+    pub fn page_left(&self) -> f32 {
+        self.bar() + if self.is_roomy() { IN } else { IN / 2.0 }
+    }
+
+    pub fn page_right(&self) -> f32 {
+        self.width() - if self.is_roomy() { EDGE } else { IN / 2.0 }
+    }
+
+    /// Beside the column of buttons.
+    pub fn beside(&self) -> f32 {
+        self.page_left() + SIDE_WIDE + 36.0
+    }
+
     pub fn list_wide(&self) -> f32 {
         if self.has_side() {
-            self.width() - EDGE - BESIDE_X
+            self.page_right() - self.beside()
         } else {
-            (self.width() - 2.0 * EDGE).min(1240.0)
+            (self.page_right() - self.page_left()).min(1240.0)
         }
     }
 
     pub fn list_left(&self) -> f32 {
         if self.has_side() {
-            BESIDE_X
+            self.beside()
         } else {
-            self.center() - self.list_wide() / 2.0
+            self.page_left()
         }
     }
 
@@ -411,37 +466,17 @@ impl MenuKit {
         cold + (hot - cold) * self.touch.over
     }
 
+    /// A thin round line inside of it.
     pub fn border(&mut self, at: At, size: At, c: HudColor) {
-        let line = 1.0 / self.art.unit();
-        let ([x, y], [w, h]) = (at, size);
-        self.art.rect(at, [w, line], c);
-        self.art.rect([x, y + h - line], [w, line], c);
-        self.art.rect([x, y + line], [line, h - 2.0 * line], c);
-        self.art
-            .rect([x + w - line, y + line], [line, h - 2.0 * line], c);
+        let round = SOFT.min(size[1] * 0.3);
+        self.art.ring(at, size, round, c, 1.2);
     }
 
     /// Of the last zone.
     pub fn card_edge(&mut self, at: At, size: At) {
         let w = self.warm();
-        let edge = cream(0.26 + 0.2 * w);
-        let ([x, y], [wide, tall]) = (at, size);
-        self.art.rect(at, [wide, 2.0], edge);
-        self.art.rect([x, y + 2.0], [2.0, tall - 4.0], edge);
         self.art
-            .rect([x + wide - 2.0, y + 2.0], [2.0, tall - 4.0], edge);
-        // the line under it is in three pieces
-        let (low, side) = (y + tall - 2.0, wide * 0.247);
-        let from = wide * (0.27 - 0.02 * w);
-        self.art.rect([x, low], [side, 2.0], edge);
-        self.art.rect([x + wide - side, low], [side, 2.0], edge);
-        let middle = if w > 0.01 {
-            green(0.6 + 0.4 * w)
-        } else {
-            cream(0.6)
-        };
-        self.art
-            .rect([x + from, low], [wide - 2.0 * from, 2.0], middle);
+            .ring(at, size, ROUND, bone(0.08 + 0.42 * w), 1.0 + w);
     }
 
     /// `corners`: from the top left, clockwise.
@@ -525,105 +560,132 @@ impl MenuKit {
         self.art.picture(g, p, [w, h], tint, (false, false));
     }
 
-    /// At the top; true when another one was chosen.
-    pub fn tabs(&mut self, names: &[&str], current: &mut usize) -> bool {
-        const POINTS: f32 = 12.0;
-        const GAP: f32 = 50.0;
-        const Y: (f32, f32) = (41.0, 75.0);
-        const LEAN: f32 = 28.0;
-        let wide: Vec<f32> = names
-            .iter()
-            .map(|n| self.text_wide(Face::Medium, POINTS, n))
-            .collect();
-        let all = GAP * (names.len() - 1) as f32 + wide.iter().sum::<f32>();
-        let from = self.center() - all / 2.0;
-        self.skewed(
-            (from - 58.0, from + all + 30.0),
-            Y,
-            LEAN,
-            [hex(0x0B_1118, 0.8); 4],
-        );
+    /// The bar of pages: what is played, the pages with their signs, and at its foot the way back to the game. True when another page was
+    /// chosen.
+    pub fn bar_of_pages(&mut self, over: &str, title: &str, names: &[(&str, &str)], page: &mut usize) -> bool {
+        const TALL: f32 = 50.0;
+        const PITCH: f32 = 56.0;
+        const FROM: f32 = 138.0;
+        let (wide, roomy) = (self.bar(), self.is_roomy());
+        self.art.rect([0.0; 2], [wide, 1080.0], ink(0.62));
+        self.art.rect([wide - 1.0, 0.0], [1.0, 1080.0], bone(0.07));
+        if roomy {
+            let title = self.shortened(Face::Title, 19.0, title, wide - 48.0);
+            self.art.line(Face::Medium, 10.0, 26.0, 50.0, over, bone(0.5));
+            self.art.line(Face::Title, 19.0, 26.0, 78.0, &title, bone(1.0));
+        }
+        let goal = FROM + PITCH * *page as f32;
+        let y = self.glide("mark", goal, 22.0);
+        let (x, size) = (12.0, [wide - 24.0, TALL]);
+        self.art.soft_panel([x, y], size, SOFT + 2.0, bone(0.96));
         let mut changed = false;
-        let mut x = from;
-        for (k, n) in names.iter().enumerate() {
-            let size = [wide[k] + GAP, Y.1 - Y.0 + 12.0];
-            if self.zone(n, [x - GAP / 2.0, Y.0 - 6.0], size) && k != *current {
-                *current = k;
+        for (k, (name, sign)) in names.iter().enumerate() {
+            let at = [x, FROM + PITCH * k as f32];
+            if self.zone(name, at, size) && k != *page {
+                *page = k;
                 changed = true;
             }
             let w = self.warm();
-            if k != *current && w > 0.01 {
-                let grown = wide[k] * 0.5 * w;
-                let at = [x + wide[k] / 2.0 - grown, Y.1 - 2.0];
-                self.art.rect(at, [2.0 * grown, 2.0], cream(0.55 * w));
+            if !roomy {
+                self.tip(name);
             }
-            x += wide[k] + GAP;
-        }
-        // the mark of the open one slides to it
-        x = from;
-        for w in wide.iter().take(*current) {
-            x += w + GAP;
-        }
-        let mark = self.glide("mark", x, 20.0);
-        let size = self.glide(
-            "mark size",
-            wide.get(*current).copied().unwrap_or(0.0),
-            20.0,
-        );
-        self.skewed(
-            (mark - 38.0, mark + size + 12.0),
-            Y,
-            LEAN,
-            [0.10, 0.42, 0.24, 0.02].map(cream),
-        );
-        self.art
-            .rect([mark - 38.0, Y.1 - 2.0], [size + 50.0, 2.0], cream(1.0));
-        x = from;
-        for (k, n) in names.iter().enumerate() {
-            let c = if k == *current { PLAIN } else { cream(0.85) };
-            self.middle(Face::Medium, POINTS, [x + wide[k] / 2.0, 59.0], n, c);
-            x += wide[k] + GAP;
+            // the letters turn dark as the mark comes under them
+            let under = 1.0 - ((y - at[1]).abs() / TALL).min(1.0);
+            if w > 0.01 {
+                (self.art).soft_panel(at, size, SOFT + 2.0, bone(0.08 * w * (1.0 - under)));
+            }
+            let c = blend(bone(0.66 + 0.34 * w), ink(1.0), under);
+            let middle = at[1] + TALL / 2.0;
+            let left = if roomy { x + 16.0 } else { wide / 2.0 - 11.0 };
+            (self.art).image(sign, [left, middle - 11.0], [22.0, 22.0], c);
+            if roomy {
+                self.art.line(Face::Medium, 12.5, x + 50.0, middle, name, c);
+            }
         }
         changed
     }
 
-    /// The ones inside a tab. The one clicked is in `picked` and is for the next frame: this one still draws the page it started. What a
+    /// The lowest buttons of the bar, from the bottom: the first is the one that matters.
+    pub fn foot(&mut self, n: usize, text: &str, sign: &str, main: bool) -> bool {
+        const TALL: f32 = 50.0;
+        let at = [12.0, 1080.0 - 20.0 - (n + 1) as f32 * (TALL + 8.0) + 8.0];
+        let size = [self.bar() - 24.0, TALL];
+        let pressed = self.zone(text, at, size);
+        let (w, held, roomy) = (self.warm(), self.held(), self.is_roomy());
+        if !roomy {
+            self.tip(text);
+        }
+        let (fill, c) = if main {
+            (blend(accent(1.0), bone(1.0), 0.25 * w), ink(1.0))
+        } else {
+            (bone(0.06 + 0.08 * w), bone(0.75 + 0.25 * w))
+        };
+        let sinks = 2.0 * held;
+        let (at, size) = (at.map(|v| v + sinks), size.map(|v| v - 2.0 * sinks));
+        self.art.soft_panel(at, size, SOFT + 2.0, fill);
+        let middle = at[1] + size[1] / 2.0;
+        let left = if roomy { 28.0 } else { self.bar() / 2.0 - 11.0 };
+        (self.art).image(sign, [left, middle - 11.0], [22.0, 22.0], c);
+        if roomy {
+            self.art.line(Face::Bold, 12.0, 62.0, middle, text, c);
+        }
+        pressed
+    }
+
+    /// The name of the page, large. With `back`, an arrow before it: true when that was pressed.
+    pub fn page_title(&mut self, text: &str, back: bool) -> bool {
+        const Y: f32 = 72.0;
+        let mut x = self.page_left();
+        let mut pressed = false;
+        if back {
+            pressed = self.zone("back", [x, Y - 24.0], [48.0, 48.0]);
+            let (w, c) = (self.warm(), [x + 24.0, Y]);
+            self.art.disc(c, 24.0, bone(0.1 + 0.12 * w));
+            let thick = 2.6 * self.art.unit();
+            let by = -2.0 * w;
+            let head = [[4.0, -8.0], [-4.0, 0.0], [4.0, 8.0]];
+            let head = head.map(|p| self.pixels([c[0] + p[0] + by - 1.0, c[1] + p[1]]));
+            self.art.list.polyline(&head, bone(1.0).packed(), thick);
+            x += 64.0;
+        }
+        self.art.line(Face::Title, 31.0, x, Y, text, bone(1.0));
+        pressed
+    }
+
+    /// The ones inside a page. The one clicked is in `picked` and is for the next frame: this one still draws the page it started. What a
     /// page draws before them stays still when another one is chosen.
     pub fn subtabs(&mut self, names: &[&str], current: usize) {
-        const POINTS: f32 = 14.0;
-        const PAD: f32 = 14.0;
-        const GAP: f32 = 22.0;
+        const POINTS: f32 = 12.0;
+        const PAD: f32 = 20.0;
+        const Y: f32 = 112.0;
+        const TALL: f32 = 44.0;
+        let names: Vec<String> = names.iter().map(|n| plain(n)).collect();
         let wide: Vec<f32> = names
             .iter()
             .map(|n| self.text_wide(Face::Medium, POINTS, n) + 2.0 * PAD)
             .collect();
-        let all = -GAP + wide.iter().map(|w| w + GAP).sum::<f32>();
-        let mut x = self.center() - all / 2.0;
-        let (mut mark, mut size) = (x, 0.0);
+        let from = self.page_left();
+        let all = wide.iter().sum::<f32>();
+        self.art
+            .panel([from, Y], [all + 8.0, TALL], TALL / 2.0, bone(0.08));
+        let start = from + 4.0 + wide.iter().take(current).sum::<f32>();
+        let mark = self.glide("submark", start, 22.0);
+        let size = self.glide("submark size", wide[current.min(wide.len() - 1)], 22.0);
+        (self.art).soft_panel([mark, Y + 4.0], [size, TALL - 8.0], TALL / 2.0 - 4.0, bone(0.96));
+        let mut x = from + 4.0;
         for (k, n) in names.iter().enumerate() {
             let w = wide[k];
             let (hover, press) = (HudSound::SubtabHover, HudSound::MenuClick);
-            let name = format!("sub{n}");
-            if self.zone_with(&name, [x, 94.0], [w, 40.0], Some(hover), Some(press)) && k != current
-            {
+            let id = format!("sub{n}");
+            if self.zone_with(&id, [x, Y], [w, TALL], Some(hover), Some(press)) && k != current {
                 self.picked = Some(k);
             }
-            if k == current {
-                (mark, size) = (x, w);
-            }
-            let line = cream(self.warm_between(0.35, 0.8));
-            self.art.rect([x, 131.0], [w, 1.0], line);
-            let c = if k == current || self.over() {
-                PLAIN
-            } else {
-                cream(0.85)
-            };
-            self.middle(Face::Medium, POINTS, [x + w / 2.0, 113.0], n, c);
-            x += w + GAP;
+            let under = 1.0 - ((mark - x).abs() / w).min(1.0);
+            let c = blend(bone(self.warm_between(0.66, 1.0)), ink(1.0), under);
+            let middle = [x + w / 2.0, Y + TALL / 2.0];
+            self.middle(Face::Medium, POINTS, middle, n, c);
+            x += w;
         }
-        let mark = self.glide("submark", mark, 20.0);
-        let size = self.glide("submark size", size, 20.0);
-        self.art.rect([mark, 130.0], [size, 3.0], green(1.0));
         if self.body.keeps_subtabs
             && let Some(p) = self.parts.first_mut()
         {
@@ -633,28 +695,6 @@ impl MenuKit {
 
     pub fn picked(&self) -> Option<usize> {
         self.picked
-    }
-
-    /// The arrow in the corner.
-    pub fn back(&mut self, text: &str) -> bool {
-        let wide = self.text_wide(Face::Medium, 12.0, text);
-        let clicked = self.zone("back", [24.0, 44.0], [wide + 60.0, 44.0]);
-        let over = self.over();
-        let c = if over { PLAIN } else { cream(1.0) }.packed();
-        let (line, goes) = (4.0 * self.art.unit(), 5.0 * self.warm());
-        let (p, q) = (self.pixels([40.0 - goes, 66.0]), self.pixels([57.0, 66.0]));
-        self.art.list.line(p, q, c, line);
-        let head = [
-            [48.0 - goes, 57.0],
-            [39.5 - goes, 66.0],
-            [48.0 - goes, 75.0],
-        ];
-        let head = head.map(|p| self.pixels(p));
-        self.art.list.polyline(&head, c, line);
-        self.art.rect([65.0, 60.0], [1.0, 12.0], cream(0.4));
-        let c = if over { PLAIN } else { cream(0.7) };
-        self.middle(Face::Medium, 12.0, [73.0 + wide / 2.0, 66.0], text, c);
-        clicked
     }
 
     pub fn button(&mut self, text: &str, at: At, size: At) -> bool {
@@ -680,55 +720,27 @@ impl MenuKit {
         // it sinks under the mouse
         let at = at.map(|v| v + sinks);
         let size = size.map(|v| v - 2.0 * sinks);
-        if look == Look::Plain {
-            let c = cream((0.13 + 0.11 * w + 0.12 * held) * dim);
-            self.art.rect(at, size, c);
-            self.border(at, size, cream((0.25 + 0.5 * w) * dim));
-            if w > 0.01 {
-                let line = [at[0], at[1] + size[1] - 2.0];
-                self.art.rect(line, [size[0] * w, 2.0], cream(w * dim));
-            }
-        } else {
-            // a thin frame apart from the button itself, which it reaches when the mouse comes
-            let apart = 5.0 - 3.0 * w;
-            let c = if look == Look::Main {
-                cream(1.0)
-            } else {
-                green(1.0)
-            };
-            self.border(at, size, c.faded(0.85 * dim));
-            let lit = |v: f32| v + (1.0 - v) * w * 0.8;
-            let fill = color(lit(c.r), lit(c.g), lit(c.b), dim * (1.0 - 0.15 * held));
-            self.art
-                .rect(at.map(|v| v + apart), size.map(|v| v - 2.0 * apart), fill);
-        }
-        let mut points = (size[1] * 0.27).clamp(10.5, 14.0);
-        let label = text.split("##").next().unwrap_or(text);
+        let round = SOFT.min(size[1] * 0.3);
+        let fill = match look {
+            Look::Plain => bone(0.1 + 0.1 * w + 0.08 * held),
+            Look::Main => blend(accent(1.0), bone(1.0), 0.25 * w),
+            Look::Done => bone(0.05),
+        };
+        self.art.soft_panel(at, size, round, fill.faded(dim));
+        let mut points = (size[1] * 0.26).clamp(10.5, 13.0);
+        let label = &*plain(text.split("##").next().unwrap_or(text));
         let wide = self.text_wide(Face::Medium, points, label);
         if wide > size[0] - 20.0 {
             points *= (size[0] - 20.0) / wide;
         }
-        let c = if look == Look::Plain {
-            cream(1.0)
-        } else {
-            dark(1.0)
+        let c = match look {
+            Look::Plain => bone(1.0),
+            Look::Main => ink(1.0),
+            Look::Done => bone(0.55),
         };
         let middle = [at[0] + size[0] / 2.0, at[1] + size[1] / 2.0];
         self.middle(Face::Medium, points, middle, label, c.faded(dim));
         clicked
-    }
-
-    /// `place`: -1 left, 0 middle, 1 right.
-    pub fn bottom(
-        &mut self,
-        text: &str,
-        place: i32,
-        look: Look,
-        on: bool,
-        press: HudSound,
-    ) -> bool {
-        let at = [self.center() - 110.0 + place as f32 * 235.0, 988.0];
-        self.button_with(text, at, [220.0, 52.0], look, on, press)
     }
 
     /// The column on the left: big buttons, one under the other.
@@ -737,33 +749,32 @@ impl MenuKit {
     }
 
     pub fn side_with(&mut self, text: &str, look: Look, on: bool) -> bool {
-        let at = [SIDE_X, self.side];
-        self.side += 62.0;
-        self.button_with(text, at, [SIDE_WIDE, 54.0], look, on, HudSound::MenuClick)
+        let at = [self.page_left(), self.side];
+        self.side += 60.0;
+        self.button_with(text, at, [SIDE_WIDE, 52.0], look, on, HudSound::MenuClick)
     }
 
     pub fn side_title(&mut self, over: &str, big: &str) {
-        const TALL: f32 = 92.0;
-        let (at, size) = ([SIDE_X, self.side], [SIDE_WIDE, TALL]);
-        self.shaded(at, size, cream(0.15), cream(0.06));
-        self.border(at, size, cream(0.25));
-        self.art.rect(at, [5.0, TALL], green(1.0));
-        let (x, y) = (SIDE_X + 26.0, self.side);
+        const TALL: f32 = 88.0;
+        let (at, size) = ([self.page_left(), self.side], [SIDE_WIDE, TALL]);
+        self.art.panel(at, size, ROUND, bone(0.07));
+        let (x, y) = (at[0] + 22.0, self.side);
         self.art
-            .text(Face::Medium, 10.0, [x, y + 16.0], over, cream(0.6));
-        let big = self.shortened(Face::Title, 25.0, big, SIDE_WIDE - 46.0);
+            .line(Face::Medium, 10.0, x, y + 28.0, &plain(over), bone(0.5));
+        let big = self.shortened(Face::Title, 19.0, big, SIDE_WIDE - 44.0);
         self.art
-            .text(Face::Title, 25.0, [x, y + 38.0], &big, cream(1.0));
+            .line(Face::Title, 19.0, x, y + 57.0, &big, bone(1.0));
         self.side += TALL + 12.0;
     }
 
     pub fn side_text(&mut self, text: &str) {
-        let at = [SIDE_X, self.side + 4.0];
-        self.side += self.paragraph(Face::Regular, 11.0, at, SIDE_WIDE, text, cream(0.65)) + 18.0;
+        let at = [self.page_left() + 4.0, self.side + 4.0];
+        let wide = SIDE_WIDE - 8.0;
+        self.side += self.paragraph(Face::Regular, 11.0, at, wide, text, bone(0.6)) + 18.0;
     }
 
     pub fn side_search(&mut self, text: &mut String, most: usize) {
-        let (at, size) = ([SIDE_X, self.side], [SIDE_WIDE, 50.0]);
+        let (at, size) = ([self.page_left(), self.side], [SIDE_WIDE, 50.0]);
         self.typing(text, most, "Search", (at, size), 12.0, true);
         self.side += 62.0;
     }
@@ -792,7 +803,7 @@ impl MenuKit {
         self.field(at, size, false, false);
         let u = self.art.unit();
         if looks {
-            let c = cream(1.0).packed();
+            let c = bone(1.0).packed();
             let y = at[1] + size[1] / 2.0;
             let ring = self.pixels([at[0] + 23.0, y - 2.0]);
             self.art.list.circle(ring, 7.0 * u, c, 0, 2.0 * u);
@@ -845,7 +856,7 @@ impl MenuKit {
         }
         self.settled = self.desk.is_let_go_changed();
         if self.desk.is_held() {
-            self.border(at, size, cream(0.7));
+            self.border(at, size, bone(0.7));
         }
         changed
     }
@@ -908,10 +919,10 @@ impl MenuKit {
         } else if self.dragged.0 == self.area_id {
             self.dragged = (0, -1.0);
         }
-        self.art.rect([x, at[1]], [WIDE, size[1]], cream(0.11));
+        (self.art).panel([x, at[1]], [WIDE, size[1]], WIDE / 2.0, bone(0.07));
         let y = at[1] + room * (self.scrolled / most).clamp(0.0, 1.0);
-        let lit = if over || holds { 0.85 } else { 0.56 };
-        self.art.rect([x, y], [WIDE, thumb], cream(lit));
+        let lit = if over || holds { 0.8 } else { 0.35 };
+        (self.art).soft_panel([x, y], [WIDE, thumb], WIDE / 2.0, bone(lit));
     }
 
     /// Of the last zone, when the mouse rests on it.
@@ -949,10 +960,9 @@ impl MenuKit {
         let before = self.desk.window();
         self.desk.begin_over(&self.art.list);
         self.enters(before);
-        self.art.rect(at, room, hex(0x17_212B, 0.98));
-        self.border(at, room, cream(0.35));
+        self.art.soft_panel(at, room, SOFT, bone(0.98));
         let words = [at[0] + 13.0, at[1] + 10.0];
-        self.paragraph(Face::Regular, POINTS, words, MOST, text, cream(1.0));
+        self.paragraph(Face::Regular, POINTS, words, MOST, text, ink(1.0));
         self.leaves();
     }
 
@@ -961,19 +971,14 @@ impl MenuKit {
         let (hover, press) = (HudSound::SubtabHover, HudSound::MenuClick);
         let clicked = self.zone_with(text, at, size, Some(hover), Some(press));
         let w = self.warm();
-        let (fill, edge, words) = if on {
-            (0.26 + 0.06 * w, 0.55, 1.0)
+        let (fill, words) = if on {
+            (bone(0.96), ink(1.0))
         } else {
-            (0.07 + 0.09 * w, 0.2 + 0.25 * w, 0.7)
+            (bone(0.07 + 0.09 * w), bone(0.7 + 0.3 * w))
         };
-        self.art.rect(at, size, cream(fill));
-        self.border(at, size, cream(edge));
-        if on {
-            let line = [at[0], at[1] + size[1] - 2.0];
-            self.art.rect(line, [size[0], 2.0], green(1.0));
-        }
+        self.art.soft_panel(at, size, SOFT.min(size[1] * 0.3), fill);
         let middle = [at[0] + size[0] / 2.0, at[1] + size[1] / 2.0];
-        self.middle(Face::Medium, 10.5, middle, text, cream(words));
+        self.middle(Face::Medium, 10.5, middle, &plain(text), words);
         clicked
     }
 
@@ -1036,32 +1041,27 @@ impl MenuKit {
         let (wide, y) = (640.0, 380.0);
         let x = self.center() - wide / 2.0;
         let tall = if check.is_some() { 300.0 } else { 260.0 };
-        self.art.rect([0.0; 2], all, color(0.0, 0.0, 0.0, 0.55));
-        self.art.rect([x, y], [wide, tall], hex(0x17_212B, 0.97));
-        self.border([x, y], [wide, tall], cream(0.3));
-        self.art.rect([x, y], [wide, 3.0], cream(1.0));
+        self.art.rect([0.0; 2], all, color(0.0, 0.0, 0.0, 0.62));
         let c = self.center();
-        self.middle(Face::Medium, 16.0, [c, y + 42.0], title, cream(1.0));
+        self.art.panel([x, y], [wide, tall], 22.0, hex(0x1E_1B19, 0.99));
+        (self.art).line(Face::Title, 19.0, x + 40.0, y + 46.0, &plain(title), bone(1.0));
         let at = [x + 40.0, y + 78.0];
-        self.paragraph(Face::Regular, 11.0, at, wide - 80.0, text, cream(0.8));
+        self.paragraph(Face::Regular, 11.0, at, wide - 80.0, text, bone(0.8));
         if let Some((name, on)) = check {
             let at = [x + 40.0, y + tall - 130.0];
             if self.zone("check", at, [wide - 80.0, 28.0]) {
                 *on = !*on;
             }
-            self.border([at[0], at[1] + 4.0], [20.0, 20.0], cream(0.7));
-            if *on {
-                self.art
-                    .rect([at[0] + 4.0, at[1] + 8.0], [12.0, 12.0], green(1.0));
-            }
+            let fill = if *on { accent(1.0) } else { bone(0.16) };
+            (self.art).panel([at[0], at[1] + 4.0], [20.0, 20.0], 6.0, fill);
             let words = [at[0] + 32.0, at[1] + 4.0];
-            self.art.text(Face::Regular, 11.0, words, name, cream(1.0));
+            self.art.text(Face::Regular, 11.0, words, name, bone(1.0));
         }
         let (low, size) = (y + tall - 76.0, [220.0, 52.0]);
         let click = HudSound::MenuClick;
-        let said = self.button_with(yes, [c - 230.0, low], size, Look::Main, true, click);
+        let said = self.button_with(yes, [c + 60.0, low], size, Look::Main, true, click);
         let close = HudSound::PanelClose;
-        let no = self.button_with("CANCEL", [c + 10.0, low], size, Look::Plain, true, close);
+        let no = self.button_with("CANCEL", [c - 170.0, low], size, Look::Plain, true, close);
         if no || said || self.desk.key_again(super::desk::key::ESCAPE) {
             self.desk.close_popup();
         }

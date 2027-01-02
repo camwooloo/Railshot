@@ -1,4 +1,4 @@
-//! The menus, with the look of the ones of the game: the bar of pages over the match, the main menu and the buy menu. `desk`, `typing`,
+//! The menus: the bar of pages over the match, the main menu and the choice of weapons. `desk`, `typing`,
 //! `kit` and `rows` are what they are made of.
 mod buy;
 pub(super) mod collection;
@@ -32,6 +32,8 @@ use std::path::{Path, PathBuf};
 use typing::Clipboard;
 
 pub const MATCH: usize = 0;
+/// Its part for playing against everybody, on maps with drills.
+pub const DEATHMATCH: usize = 2;
 pub const COLLECTION: usize = 1;
 pub const GENERAL: usize = 2;
 pub const CONTROLS: usize = 3;
@@ -175,8 +177,13 @@ impl Menus {
     }
 }
 
-pub(super) fn upper(t: &str) -> String {
-    t.to_ascii_uppercase()
+/// How a name is written for people: "first-room" is "First room".
+pub(super) fn named(t: &str) -> String {
+    let t = t.replace(['-', '_'], " ");
+    let mut c = t.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 impl App {
@@ -204,11 +211,13 @@ impl App {
         self.host = h;
     }
 
-    /// Opens the menu in one of its pages.
-    pub fn open_page(&mut self, page: usize, sub: usize) {
+    /// Opens the menu in one of its pages, and there in one of its parts, or in the one that was open.
+    pub fn open_page(&mut self, page: usize, sub: impl Into<Option<usize>>) {
         let page = page.min(PAGES - 1);
         self.menus.page = page;
-        self.menus.sub[page] = sub;
+        if let Some(s) = sub.into() {
+            self.menus.sub[page] = s;
+        }
         self.ui.menu_open = true;
     }
 

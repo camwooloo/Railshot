@@ -480,7 +480,7 @@ impl DrillEditor {
         let why = match &self.sites {
             None => "STILL READING THE BOMB SITES",
             Some(s) if s.is_empty() => "THIS MAP HAS NO BOMB SITE",
-            _ if !self.on_site(a.ground) => "THE SPIKE ONLY GOES ON A BOMB SITE",
+            _ if !self.on_site(a.ground) => "THE CHARGE ONLY GOES ON A BOMB SITE",
             _ if !a.fits => "NO ROOM TO PLANT IT THERE",
             _ => {
                 let new = SpikeSpot {

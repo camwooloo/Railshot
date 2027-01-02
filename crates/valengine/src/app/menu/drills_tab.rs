@@ -47,7 +47,7 @@ impl App {
         kit.clipboard.write(&write_drill_code(&plan));
         self.menus.drill_shared = (file.into(), self.time);
         self.tell_of_drills(&format!(
-            "Code of \"{}\" copied. Your friend copies it too and presses IMPORT DRILL CODE.",
+            "Code of \"{}\" copied. Your friend copies it too and chooses Import drill code.",
             plan.full_title()
         ));
     }
@@ -151,7 +151,7 @@ impl App {
             return self.editor_page(kit);
         }
         let defense = self.menus.sub[MATCH] == 1;
-        if self.fight.drill.is_some() {
+        if self.fight.drill.is_some() && self.deathmatch().is_none() {
             let file = self.menus.drill_file.clone();
             if kit.side("EDIT THIS DRILL") {
                 self.edit_drill(&file);
@@ -182,7 +182,7 @@ impl App {
             {
                 self.menus.sub[MATCH] = usize::from(fresh.defense);
             }
-            kit.side_text("A new drill starts where you are standing. SHARE copies the code of a drill, and IMPORT adds the one you copied from a friend.");
+            kit.side_text("A new drill starts where you are standing. Share copies the code of a drill, and Import adds the one you copied from a friend.");
         }
         if let Some(t) = self.drill_news() {
             kit.side_text(&t);
@@ -322,7 +322,7 @@ fn plan_rows(kit: &mut MenuKit, plan: &mut DrillPlan) -> bool {
             "It is yours: hold it until it explodes, or kill them all. They come to defuse it."
         };
         let time = seconds(DrillPlan::LEAST_FUSE, Spike::FUSE, 0);
-        let name = "Seconds Until the Spike Explodes";
+        let name = "Seconds Until the Charge Explodes";
         kit.slider(name, &mut s.seconds, &time, Some(hint));
         changed |= kit.is_settled();
     }
@@ -335,7 +335,7 @@ fn plan_rows(kit: &mut MenuKit, plan: &mut DrillPlan) -> bool {
         note += " They keep coming, always at this pace, until you leave.";
     }
     if plan.spike.is_none() {
-        note += " In the map, G plants the spike where you point, on a bomb site.";
+        note += " In the map, G plants the charge where you point, on a bomb site.";
     }
     kit.note(&(note + " Everything is saved as you go."));
     kit.end_list();

@@ -281,6 +281,9 @@ fn rhythm_room(level: &mut Level) {
     });
 }
 
+/// A shooting range that whoever uses this crate brings along as a file of this name.
+pub const OWN_RANGE: &str = "Shooting range";
+
 /// Rooms made in code, by the file name requested, without extension.
 const ROOMS: [(&str, fn(&mut Level)); 3] = [
     ("Menu", menu_sky),
@@ -314,6 +317,10 @@ impl Level {
             ..Default::default()
         };
         let room = ROOMS.iter().find(|r| r.0 == level.name);
+        if level.name == OWN_RANGE {
+            level.is_skins_range = true;
+            level.bot_spots = (-2..=2).map(|k| vec3(1500.0, k as f32 * 240.0, 2.0)).collect();
+        }
         room.map_or(training_room as fn(&mut Level), |r| r.1)(&mut level);
         if room.is_some() && !level.is_backdrop {
             level.file = None;

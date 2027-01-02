@@ -1,11 +1,11 @@
-//! What is seen while a place opens, with the layout of the game's own (MapIntroV3): its picture, its name and what will be played there.
+//! What is seen while a place opens: its picture, its name and what will be played there.
 use super::loadout;
 use super::*;
 use crate::drills::plan::DrillPlan;
 use crate::render::renderer::Finish;
-use crate::ui::game::art::{Face, HudColor, NONE, color};
-use menu::kit::{cream, dark, green};
-use menu::{map_title, upper};
+use crate::ui::game::art::{Face, HudColor, color};
+use menu::kit::{bone, ink, accent};
+use menu::{map_title, named};
 
 /// Seconds, from nothing to full.
 const FILLS: f32 = 0.3;
@@ -45,65 +45,20 @@ impl Opening {
         let wide = art.width();
         let white = |a: f32| color(1.0, 1.0, 1.0, a * alpha);
         let all = [wide, 1080.0];
-        art.rect([0.0; 2], all, color(0.0, 0.0, 0.0, alpha));
-        art.cover(image.as_ref(), [0.0; 2], all, white(1.0), 1.0);
+        art.rect([0.0; 2], all, ink(alpha));
+        art.cover(image.as_ref(), [0.0; 2], all, white(0.7), 1.0);
         // darker where the letters are
-        let (none, full) = (dark(0.0), dark(0.72 * alpha));
-        for (top, low, colors) in [
-            (0.0, 460.0, [full, full, none, none]),
-            (820.0, 1080.0, [none, none, full, full]),
-        ] {
-            let p = [[0.0, top], [wide, top], [wide, low], [0.0, low]];
-            let unit = art.unit();
-            (art.list).blend(p.map(|q| q.map(|v| v * unit)), colors.map(HudColor::packed));
-        }
-        let (pale, faint) = (white(0.75), white(0.5));
-        art.text(
-            Face::Title,
-            120.0,
-            [69.0, 36.0],
-            &self.title,
-            cream(0.95 * alpha),
-        );
-        let mut y = 212.0;
+        let (none, full) = (ink(0.0), ink(0.85 * alpha));
+        let p = [[0.0, 640.0], [wide, 640.0], [wide, 1080.0], [0.0, 1080.0]];
+        let (unit, colors) = (art.unit(), [none, none, full, full]);
+        (art.list).blend(p.map(|q| q.map(|v| v * unit)), colors.map(HudColor::packed));
+        const X: f32 = 84.0;
+        art.line(Face::Title, 52.0, X, 926.0, &self.title, bone(alpha));
         if !self.what.is_empty() {
-            art.text_with(
-                Face::Medium,
-                15.0,
-                [76.0, y],
-                &self.what,
-                pale,
-                NONE,
-                1.0,
-                4.0,
-            );
-            y += 36.0;
+            art.line(Face::Medium, 13.0, X, 868.0, &self.what, bone(0.7 * alpha));
         }
-        for (down, size) in [
-            (6.0, [76.0, 2.0]),
-            (20.0, [10.0, 10.0]),
-            (38.0, [2.0, 2.0]),
-            (43.0, [2.0, 2.0]),
-        ] {
-            art.rect([76.0, y + down], size, faint);
-        }
-        art.text_with(
-            Face::Medium,
-            11.0,
-            [76.0, 996.0],
-            "LOADING",
-            pale,
-            NONE,
-            1.0,
-            4.0,
-        );
-        let line = wide - 152.0;
-        art.rect([76.0, 1026.0], [line, 2.0], white(0.2));
-        art.rect(
-            [76.0, 1025.0],
-            [line * done.clamp(0.0, 1.0), 4.0],
-            green(alpha),
-        );
+        let (back, fill) = (bone(0.16 * alpha), accent(alpha));
+        art.meter([X, 984.0], [420.0, 8.0], done, back, fill);
     }
 
     /// The bar fills up and the picture goes away over the place, already open.
@@ -143,17 +98,17 @@ impl App {
         let o = &mut self.opening;
         o.going = true;
         o.map_name = self.level.name.clone();
-        o.title = "VALENGINE".into();
+        o.title = "Railshot".into();
         if !self.level.is_menu {
             o.title = if self.level.is_skins_range {
-                "SKINS RANGE".into()
+                "Shooting range".into()
             } else if self.level.file.is_some() {
                 map_title(&self.level.name)
             } else {
-                upper(&self.level.name)
+                named(&self.level.name)
             };
             let plan = (self.options.drill.as_ref()).and_then(|d| DrillPlan::load(d));
-            o.what = plan.map_or(String::new(), |p| upper(&p.full_title()));
+            o.what = plan.map_or(String::new(), |p| named(&p.full_title()));
         }
         let level = std::mem::take(&mut self.level);
         o.map = Later::new(move || {

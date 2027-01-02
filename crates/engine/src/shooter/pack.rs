@@ -1,5 +1,5 @@
-//! Everything the tactical shooter reads, made by ourselves: our own weapons in a data folder like that of ValEngine. It is written the
-//! first time somebody plays without ValEngine's folder, and then kept.
+//! Everything the tactical shooter reads, made by ourselves: our own weapons in a data folder of their own. It is written the
+//! first time somebody plays, and then kept.
 
 use super::arms::worn::dressed;
 use super::arms::{GUNS, KNIFE, PICTURE, crowd, hits, is_painted, numbers, weapon};
@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 /// Raise it when anything in these files changes, so that they are made again.
-const VERSION: u32 = 12;
+const VERSION: u32 = 14;
 const ABILITIES: &str = valengine::abilities::own_view::FILE;
 /// It is written last: with it, everything is there.
 const LAST: &str = "WeaponStats.txt";

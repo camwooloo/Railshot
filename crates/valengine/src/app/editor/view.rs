@@ -242,9 +242,9 @@ impl DrillEditor {
             floor.ring(&mut art.list, at, Spike::REACH, (tone.packed(), 0.8, 1.6));
             if let Some(s) = floor.on_hud(at + up(90.0)) {
                 let text = if allowed {
-                    "SPIKE"
+                    "CHARGE"
                 } else {
-                    "SPIKE, OUT OF THE BOMB SITE"
+                    "CHARGE, OUT OF THE BOMB SITE"
                 };
                 titled(art, 24.0, s, text, PLAIN, tone.faded(0.6));
             }
@@ -374,7 +374,7 @@ impl DrillEditor {
             facts.push(plural(p.enemies as usize, "BOT") + " EACH ROUND");
         }
         facts.push(match &p.spike {
-            Some(s) => format!("SPIKE, {}", plural(s.seconds as usize, "SECOND")),
+            Some(s) => format!("CHARGE, {}", plural(s.seconds as usize, "SECOND")),
             None if p.defense => "WITHOUT END".into(),
             None if p.seconds != 0 => plural(p.seconds as usize, "SECOND"),
             None => "NO TIME LIMIT".into(),
@@ -418,9 +418,9 @@ impl DrillEditor {
                     "Place a bot, on the floor or a box"
                 },
                 if p.spike.is_some() {
-                    "Spike there; on it, to take it out"
+                    "Charge there; on it, to take it out"
                 } else {
-                    "Plant the spike, on a bomb site"
+                    "Plant the charge, on a bomb site"
                 },
             );
             return vec![
@@ -538,7 +538,7 @@ impl DrillEditor {
         let plays = self.rehearsal.playing;
         let watch = if plays { "STOP" } else { "WATCH THEM MOVE" };
         let menu = if self.plan.spike.is_some() {
-            "NAME, BOTS AND SPIKE"
+            "NAME, BOTS AND CHARGE"
         } else {
             "NAME, BOTS AND TIME"
         };

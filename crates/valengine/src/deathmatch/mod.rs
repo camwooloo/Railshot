@@ -92,7 +92,7 @@ pub enum Call {
     Left(i32, usize),
 }
 
-/// What the bots buy, of each 100, in Iron, in Gold and in Radiant; the ranks between them, in between. The second name: the weapon of
+/// What the bots buy, of each 100, with the easiest bots, the usual ones and the best; the ranks between them, in between. The second name: the weapon of
 /// Railshot's own that takes its place.
 const BOUGHT: [(&str, &str, [f32; 3]); 14] = [
     ("Vandal", "Rifle", [13.0, 33.0, 47.0]),
@@ -113,13 +113,13 @@ const BOUGHT: [(&str, &str, [f32; 3]); 14] = [
 
 /// Of each thousand that one of that rank buys.
 fn share_of(shares: &[f32; 3], rank: i32) -> i32 {
-    const GOLD: f32 = 3.0;
-    const RADIANT: f32 = 8.0;
+    const USUAL: f32 = 3.0;
+    const BEST: f32 = 8.0;
     let rank = rank as f32;
-    let (from, to, t) = if rank < GOLD {
-        (shares[0], shares[1], rank / GOLD)
+    let (from, to, t) = if rank < USUAL {
+        (shares[0], shares[1], rank / USUAL)
     } else {
-        (shares[1], shares[2], (rank - GOLD) / (RADIANT - GOLD))
+        (shares[1], shares[2], (rank - USUAL) / (BEST - USUAL))
     };
     (10.0 * (from + (to - from) * t)).round() as i32
 }

@@ -94,7 +94,7 @@ pub static ACTION_INFOS: [ActionInfo; ACTIONS] = [
     info("reload", "Reload", b'R' as i32),
     info("inspect", "Inspect Weapon", b'Y' as i32),
     info("use", "Use Object (Doors)", b'F' as i32),
-    info("spike", "Use Spike (Defuse)", b'4' as i32),
+    info("spike", "Use the Charge (Defuse)", b'4' as i32),
     info("ability1", "Use/Equip Ability: 1", b'C' as i32),
     info("ability2", "Use/Equip Ability: 2", b'Q' as i32),
     info("signature", "Use/Equip Ability: Signature", b'E' as i32),

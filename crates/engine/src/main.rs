@@ -94,8 +94,8 @@ railshot [options]
                       dungeon-escape, top-down-forest, moon-base,
                       shrine-hill, ember-ruins, raider-keep, target-town, terracotta,
                       wild-valley, rooftop-run, gaslight-lanes or blank
-  --shooter MAP       open the tactical shooter: Menu, or the name of a map in its data folder
-  --shooter-data FOLDER  the folder of ValEngine for it, remembered for the next time
+  --shooter MAP       open the tactical shooter: Scene for the open scene, or Skins for the shooting range
+  --shooter-data FOLDER  another folder with maps and weapons for it
   --style NAME        the graphics style for --game, such as cartoon
   --size WxH          size of the picture, such as 2560x1440
   --fullscreen        fill the screen (F11 switches at any time)

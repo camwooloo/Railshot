@@ -14,9 +14,6 @@ impl Engine {
         if self.bench.is_some() || self.queue.is_some() {
             return Err("a benchmark is running".into());
         }
-        if !start.folder.as_os_str().is_empty() {
-            shooter::keep_folder(&start.folder)?;
-        }
         self.close_shooter();
         if self.play.is_some() {
             self.stop_play();
@@ -26,8 +23,7 @@ impl Engine {
         let r = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
         let mut start = start.clone();
         let mut notes = vec![];
-        // Our own weapons, for everybody without ValEngine's folder.
-        if start.folder.as_os_str().is_empty() && (start.ours || shooter::known_folder().is_none()) {
+        if start.folder.as_os_str().is_empty() {
             start.ours = true;
             let work = self.shooter_pack.take();
             if let Some(w) = work.or_else(|| shooter::pack::ready(&own).is_none().then(|| Work::start(&own, &|m, size| r.material_picture(m, size)))) {
@@ -36,10 +32,18 @@ impl Engine {
             start.folder = shooter::pack::ready(&own).ok_or("our own weapons are not there")?;
             shooter::pack::lend_skins(&start.folder, &self.doc.root, &|m, size| r.material_picture(m, size))?;
         }
-        if start.map == shooter::SCENE {
+        let range = start.ours && start.map == "Skins";
+        if range || start.map == shooter::SCENE || start.ours && start.map.is_empty() {
             let began = Instant::now();
-            let made = shooter::own::level(&self.doc.scene, &self.doc.library, &|m, size| r.material_picture(m, size))?;
-            start.scene = own.join("shooter").join(format!("{}.map", self.doc.file));
+            let painter = |m, size| r.material_picture(m, size);
+            let (made, name) = if range {
+                let (scene, library) = shooter::range::scene(&self.doc)?;
+                start.map = shooter::SCENE.into();
+                (shooter::own::level(&scene, &library, &painter)?, shooter::range::NAME)
+            } else {
+                (shooter::own::level(&self.doc.scene, &self.doc.library, &painter)?, &*self.doc.file)
+            };
+            start.scene = own.join("shooter").join(format!("{name}.map"));
             let cant = |e| format!("the place could not be written: {e}");
             valengine::files::save(&start.scene, &made.map).map_err(cant)?;
             valengine::files::save(&start.scene.with_extension("air"), &made.air.unwrap_or_default()).map_err(cant)?;
@@ -76,8 +80,7 @@ impl Engine {
     /// The first time, our own weapons and bots are made, which takes a while. The window goes on meanwhile. True while there is something to wait for.
     fn shooter_waits(&mut self, now: Instant) -> bool {
         let Some(start) = &self.shooter_soon else { return false };
-        let ours = start.folder.as_os_str().is_empty() && (start.ours || shooter::known_folder().is_none());
-        if !ours || self.hidden || self.shooter_only {
+        if !start.folder.as_os_str().is_empty() || self.hidden || self.shooter_only {
             return false;
         }
         if self.shooter_pack.is_none() {
@@ -96,13 +99,8 @@ impl Engine {
     pub(super) fn shooter_wish(&mut self, a: Ask) {
         self.editor.shooter.said = None;
         match a {
-            Ask::Folder => {
-                if let Some(f) = choose(&self.window, true) {
-                    self.editor.shooter.said = Some(shooter::keep_folder(&f).map(|_| "Ready. Open the main menu, or a map.".into()));
-                    self.editor.shooter.forget();
-                }
-            }
-            Ask::Ours(with) => self.shooter_soon = Some(with.start()),
+            Ask::Scene(with) => self.shooter_soon = Some(with.start(shooter::SCENE)),
+            Ask::Range(with) => self.shooter_soon = Some(with.start("Skins")),
             Ask::Terracotta(with) => {
                 let here = self.doc.file.starts_with("terracotta");
                 if !here && self.doc.unsaved() {
@@ -110,10 +108,9 @@ impl Engine {
                 } else if let Err(e) = if here { Ok(()) } else { self.doc.start_game("terracotta", None, None, None).map(|s| self.look_from(s)) } {
                     self.editor.shooter.said = Some(Err(e));
                 } else {
-                    self.shooter_soon = Some(with.start());
+                    self.shooter_soon = Some(with.start(shooter::SCENE));
                 }
             }
-            Ask::Open(map) => self.shooter_soon = Some(Start { map, ..Start::default() }),
         }
         self.paint_at = Instant::now();
     }
@@ -231,7 +228,7 @@ impl Engine {
             "open_shooter" => {
                 let text = |k: &str| args[k].as_str().unwrap_or("").to_string();
                 let drill = args["drill"].as_str().map(|d| d.trim_end_matches(".drill").to_string());
-                let mut start = Start { folder: text("folder").into(), map: text("map"), ours: args["own_weapons"].as_bool().unwrap_or(false), skin: args["skin"].as_str().map(Into::into), ..Start::default() };
+                let mut start = Start { folder: text("folder").into(), map: text("map"), skin: args["skin"].as_str().map(Into::into), ..Start::default() };
                 start.deathmatch = args["deathmatch"].as_bool().unwrap_or(false);
                 start.goal = args["kills"].as_u64().map(|k| k as u32);
                 if let Some(r) = args["bots_rank"].as_str() {
@@ -239,8 +236,8 @@ impl Engine {
                     start.rank = Some(which.ok_or_else(|| format!("there is no rank '{r}'. There are: {}", shooter::ranks().collect::<Vec<_>>().join(", ")))? as u32);
                 }
                 if let Some(d) = drill {
-                    let data = if start.folder.as_os_str().is_empty() { shooter::known_folder().ok_or("choose the folder of ValEngine first")? } else { start.folder.clone() };
-                    start.drill = Some(shooter::drill_in(&data, &start.map, &d)?);
+                    let folder = if start.folder.as_os_str().is_empty() { shooter::pack::ready(&self.shooter_folder()).ok_or("there are no drills yet")? } else { start.folder.clone() };
+                    start.drill = Some(shooter::drill_in(&folder, &start.map, &d)?);
                 }
                 let turn = self.need_turn()?;
                 let began = Instant::now();

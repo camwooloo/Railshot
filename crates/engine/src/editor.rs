@@ -1148,9 +1148,6 @@ mod tests {
                         }).unwrap();
                         d.editor.roblox.turn_to(round / 12);
                     }
-                    if desk == Desk::Shooter {
-                        d.editor.shooter.example();
-                    }
                     if desk == Desk::Unreal && round % 12 == 0 {
                         d.editor.unreal.show(&mut d.doc, round / 12);
                     }

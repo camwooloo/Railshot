@@ -1008,8 +1008,8 @@ impl Drill for AttackDrill {
         let (text, good, with) = match self.end {
             End::Cleared if self.is_best => ("CLEARED", true, format!("BEST TIME: {time}")),
             End::Cleared => ("CLEARED", true, time),
-            End::Defused => ("SPIKE DEFUSED", false, left),
-            End::Exploded => ("SPIKE DETONATED", true, left),
+            End::Defused => ("CHARGE DEFUSED", false, left),
+            End::Exploded => ("CHARGE DETONATED", true, left),
             End::TimeOut => ("TIME OUT", false, left),
             End::Died => ("YOU DIED", false, left),
             End::None => ("", false, left),

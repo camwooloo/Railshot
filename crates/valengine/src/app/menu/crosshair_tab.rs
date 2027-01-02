@@ -1,7 +1,7 @@
 //! The crosshair, with every option of the game: the preview, the profiles and the lines.
-use super::kit::{Look, MenuKit, UNDER_SUBTABS, cream};
+use super::kit::{Look, MenuKit, ROUND, UNDER_SUBTABS, bone};
 use super::rows::span;
-use super::{CROSSHAIR, upper};
+use super::{CROSSHAIR, named};
 use crate::app::App;
 use crate::settings::MAX_CROSSHAIRS;
 use crate::ui::crosshair::{COLORS, Crosshair, CrosshairLayer, CrosshairLines};
@@ -53,7 +53,7 @@ fn real(kit: &mut MenuKit, name: &str, v: &mut f32, most: f32) {
 /// Inner or outer lines.
 fn line_rows(kit: &mut MenuKit, which: &str, l: &mut CrosshairLines, longest: f32, farthest: f32) {
     let name = |what: &str| format!("{which} Line{what}");
-    kit.section(&upper(&name("s")));
+    kit.section(&named(&name("s")));
     kit.desk.push(which);
     kit.on_off(&format!("Show {which} Lines"), &mut l.shows, None);
     if l.shows {
@@ -210,11 +210,11 @@ impl App {
             full(0.107, 0.138, 0.181),
             full(0.013, 0.014, 0.019),
         ];
-        let names = ["PRIMARY", "AIM DOWN SIGHTS", "SNIPER SCOPE"];
+        let names = ["Primary", "Aim down sights", "Sniper scope"];
         for k in 0..3 {
             let at = [left + k as f32 * (each + GAP), y];
             let size = [each, TALL];
-            kit.art.rect(at, size, behind[k]);
+            kit.art.panel(at, size, ROUND, behind[k]);
             let middle = [0, 1].map(|e| ((at[e] + size[e] / 2.0) * unit).floor());
             let (p, q) = (kit.pixels(at), kit.pixels([at[0] + each, at[1] + TALL]));
             let least = 3.3 * unit;
@@ -231,11 +231,10 @@ impl App {
                 draw_scope_dot(l, &c.scope, middle, screen);
             }
             l.pop_clip();
-            let words = |by: f32| [at[0] + by, at[1] + by - 2.0];
+            let words = |by: f32| [at[0] + by + 4.0, at[1] + by];
             let shade = color(0.0, 0.0, 0.0, 0.7);
             (kit.art).text(Face::Medium, 10.0, words(13.0), names[k], shade);
-            (kit.art).text(Face::Medium, 10.0, words(12.0), names[k], cream(1.0));
-            kit.border(at, size, cream(0.3));
+            (kit.art).text(Face::Medium, 10.0, words(12.0), names[k], bone(1.0));
         }
     }
 

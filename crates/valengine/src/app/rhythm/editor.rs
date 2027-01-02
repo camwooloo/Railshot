@@ -5,7 +5,7 @@ use super::view::{VideoArea, draw_orbs, draw_video, is_visible};
 use crate::app::jobs::Later;
 use crate::app::menu::Cursor;
 use crate::app::menu::desk::key;
-use crate::app::menu::kit::{Look, MenuKit, cream, green, red};
+use crate::app::menu::kit::{Look, MenuKit, bone, accent, red};
 use crate::app::menu::rows::{Span, span};
 use crate::rhythm::auto_map::{AutoMap, listen_to_song};
 use crate::rhythm::beatmap::{Beatmap, Orb, OrbType};
@@ -515,7 +515,7 @@ impl RhythmEditor {
         const GAP: f32 = 8.0;
         const TEXT_X: f32 = 190.0;
         let mut exit = Exit::None;
-        if kit.back("SONGS") {
+        if kit.button("SONGS", [SIDE, Y], [110.0, TALL]) {
             exit = Exit::Menu;
         }
         let click = HudSound::MenuClick;
@@ -555,9 +555,9 @@ impl RhythmEditor {
         };
         let room = x - TEXT_X - 24.0;
         let title = kit.shortened(Face::Title, 22.0, &self.map.title, room);
-        (kit.art).text(Face::Title, 22.0, [TEXT_X, 38.0], &title, cream(1.0));
+        (kit.art).text(Face::Title, 22.0, [TEXT_X, 38.0], &title, bone(1.0));
         let news = kit.shortened(Face::Regular, 10.5, news, room);
-        let c = if wrong { red(1.0) } else { cream(0.6) };
+        let c = if wrong { red(1.0) } else { bone(0.6) };
         (kit.art).text(Face::Regular, 10.5, [TEXT_X, 72.0], &news, c);
         exit
     }
@@ -701,7 +701,7 @@ impl RhythmEditor {
             "PLAY##play"
         };
         let (at, size) = (place(110.0, GAP), [110.0, TALL]);
-        if kit.button_with(name, at, size, Look::Green, true, HudSound::MenuClick) {
+        if kit.button_with(name, at, size, Look::Main, true, HudSound::MenuClick) {
             self.toggle_play(video);
         }
         kit.tip("Space");
@@ -716,9 +716,9 @@ impl RhythmEditor {
         let at = place(190.0, 0.0);
         let (now, all) = (clock_text(self.time), clock_text(video.duration()));
         let below = at[1] + 11.0;
-        (kit.art).text(Face::Medium, 12.0, [at[0], below], &now, cream(1.0));
+        (kit.art).text(Face::Medium, 12.0, [at[0], below], &now, bone(1.0));
         let (at, all) = ([at[0] + 84.0, below], format!("/ {all}"));
-        (kit.art).text(Face::Medium, 12.0, at, &all, cream(0.5));
+        (kit.art).text(Face::Medium, 12.0, at, &all, bone(0.5));
         for r in [0.25, 0.5, 0.75, 1.0] {
             let at = place(58.0, if r == 1.0 { APART } else { 4.0 });
             let name = format!("{}%", (r * 100.0) as i32);
@@ -747,7 +747,7 @@ impl RhythmEditor {
         }
         kit.tip("Off: shows the place where the song is played, seen from the front");
         // the volume takes what is left
-        (kit.art).text(Face::Medium, 10.5, [x, y + 12.0], "MUSIC", cream(0.7));
+        (kit.art).text(Face::Medium, 10.5, [x, y + 12.0], "MUSIC", bone(0.7));
         x += kit.text_wide(Face::Medium, 10.5, "MUSIC") + 22.0;
         let mut percent = (settings.music_volume * 100.0).round();
         let wide = (kit.width() - SIDE - BOX - 30.0 - x).min(300.0);
@@ -775,13 +775,13 @@ impl RhythmEditor {
         }
         let x = |t: f64| at[0] + size[0] * (t / lasts).clamp(0.0, 1.0) as f32;
         let (start, now) = (x(self.map.start), x(self.time));
-        kit.art.rect(at, size, cream(0.12 + 0.06 * w));
+        kit.art.rect(at, size, bone(0.12 + 0.06 * w));
         let played = [x(self.end(video)) - start, size[1]];
-        kit.art.rect([start, at[1]], played, cream(0.16));
+        kit.art.rect([start, at[1]], played, bone(0.16));
         let from = start.min(now);
-        (kit.art).rect([from, at[1]], [now - from, size[1]], green(0.55));
+        (kit.art).rect([from, at[1]], [now - from, size[1]], accent(0.55));
         let mark = [4.0, size[1] + 8.0];
-        (kit.art).rect([now - 2.0, at[1] - 4.0], mark, cream(1.0));
+        (kit.art).rect([now - 2.0, at[1] - 4.0], mark, bone(1.0));
     }
 
     /// Sound, beat grid and orbs. Click: go there. Dragging an orb changes its time, and the end of a hold its duration.
@@ -952,7 +952,7 @@ impl RhythmEditor {
             if self.reading.is_going() {
                 let at = [at[0] + 12.0, at[1] + 8.0];
                 let text = "Reading the sound...";
-                (kit.art).text(Face::Regular, 11.0, at, text, cream(0.6));
+                (kit.art).text(Face::Regular, 11.0, at, text, bone(0.6));
             }
             return;
         }
@@ -1091,11 +1091,11 @@ impl RhythmEditor {
     fn orb_list(&mut self, kit: &mut MenuKit, video: &VideoPlayer, at: At, size: At) {
         const HEAD: f32 = 38.0;
         const ROW: f32 = 30.0;
-        (kit.art).text(Face::Title, 18.0, at, "ORDER", cream(1.0));
+        (kit.art).text(Face::Title, 18.0, at, "ORDER", bone(1.0));
         let many = self.map.orbs.len().to_string();
         let wide = kit.text_wide(Face::Medium, 11.0, &many);
         let beside = [at[0] + size[0] - wide, at[1] + 8.0];
-        (kit.art).text(Face::Medium, 11.0, beside, &many, cream(0.6));
+        (kit.art).text(Face::Medium, 11.0, beside, &many, bone(0.6));
         let at = [at[0], at[1] + HEAD];
         kit.begin_area("order", at, [size[0], size[1] - HEAD]);
         for i in 0..self.map.orbs.len() {
@@ -1119,14 +1119,14 @@ impl RhythmEditor {
             } else {
                 0.04
             };
-            let fill = cream(cold + 0.1 * kit.warm());
+            let fill = bone(cold + 0.1 * kit.warm());
             (kit.art).rect([at[0], y], [size[0], ROW - 2.0], fill);
             if chosen {
-                (kit.art).rect([at[0], y], [3.0, ROW - 2.0], green(1.0));
+                (kit.art).rect([at[0], y], [3.0, ROW - 2.0], accent(1.0));
             }
             let mut write = |x: f32, text: &str, alpha: f32| {
                 let p = [at[0] + x, y + 6.0];
-                (kit.art).text(Face::Regular, 10.5, p, text, cream(alpha));
+                (kit.art).text(Face::Regular, 10.5, p, text, bone(alpha));
             };
             let holds = o.kind == OrbType::Hold;
             write(14.0, &(i + 1).to_string(), 0.5);

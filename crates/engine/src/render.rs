@@ -255,6 +255,8 @@ struct ScenePipelines {
     living: Option<wgpu::RenderPipeline>,
     /// Ink lines around things drawn as in an anime, whole ones and those with parts cut away.
     lines: Option<[wgpu::RenderPipeline; 2]>,
+    /// The same for shapes with hard edges and lines of colour that slip to the sides, once there are some.
+    slipped: Option<[wgpu::RenderPipeline; 2]>,
     sky: wgpu::RenderPipeline,
 }
 
@@ -279,6 +281,7 @@ pub struct Skin {
     line: bool,
     /// The same with other numbers, for lines of colour to its left and right.
     slips: Vec<wgpu::BindGroup>,
+    hard: bool,
     /// Moves and shines by itself.
     pub living: bool,
     color: wgpu::TextureView,
@@ -1249,18 +1252,25 @@ fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module:
             samples, topology, cull, front: if capture { wgpu::FrontFace::Cw } else { wgpu::FrontFace::Ccw },
         })),
         living: None,
-        lines: (!capture).then(|| [0.0, 1.0].map(|cut| {
-            let constants: Vec<_> = constants.into_iter().chain([("PICTURES", 1.0), ("CUTOUT", cut)]).collect();
-            pipeline(device, PipelineInfo {
-                label: "ink", layout, module, vs: "vs_ink", fs: Some("fs_ink"), buffers: &[Some(VERTICES), Some(ORDER)], targets: &target, depth: Some(depth(true)),
-                samples, topology, constants: &constants, cull: Some(wgpu::Face::Front), front: wgpu::FrontFace::Ccw,
-            })
-        })),
+        lines: (!capture).then(|| ink_pipelines(device, layout, module, variant, false)),
+        slipped: None,
         sky: pipeline(device, PipelineInfo {
             label: "sky", layout, module, vs: "vs_sky", fs: Some(if capture { "fs_sky_probe" } else { "fs_sky" }), buffers: &[], targets: &target,
             depth: Some(depth(false)), samples, topology, cull: None, front: wgpu::FrontFace::Ccw, constants: &constants,
         }),
     }
+}
+
+/// Ink lines around whole things, and around those with parts cut away.
+fn ink_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule, variant: Variant, slips: bool) -> [wgpu::RenderPipeline; 2] {
+    let depth = wgpu::DepthStencilState { format: DEPTH, depth_write_enabled: Some(true), depth_compare: Some(wgpu::CompareFunction::GreaterEqual), stencil: Default::default(), bias: Default::default() };
+    [0.0, 1.0].map(|cut| {
+        let constants: Vec<_> = variant.constants(false).into_iter().chain([("PICTURES", 1.0), ("CUTOUT", cut), ("SLIPS", slips as u32 as f64)]).collect();
+        pipeline(device, PipelineInfo {
+            label: "ink", layout, module, vs: "vs_ink", fs: Some("fs_ink"), buffers: &[Some(VERTICES), Some(ORDER)], targets: &[Some(HDR.into())], depth: Some(depth.clone()),
+            samples: variant.samples, topology: wgpu::PrimitiveTopology::TriangleList, constants: &constants, cull: Some(wgpu::Face::Front), front: wgpu::FrontFace::Ccw,
+        })
+    })
 }
 
 /// The one for surfaces that move: the scene's own shader with `living.wgsl` at the end of its surface.
@@ -2521,6 +2531,9 @@ impl Renderer {
         if let Some(s) = self.surface.as_ref().filter(|_| (usage, mode) != (self.config.usage, self.config.present_mode)) {
             s.configure(&self.device, &self.config);
         }
+        if self.offscreen.is_some() && usage != self.config.usage {
+            self.set_offscreen(true);
+        }
         Ok(())
     }
     /// A built-in material as pictures: its colour, and its bumps with roughness and the depth of the joints.
@@ -2578,7 +2591,7 @@ impl Renderer {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: self.config.format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                usage: self.config.usage,
                 view_formats: &[],
             });
             Offscreen { target: target.create_view(&Default::default()), sent: VecDeque::new() }
@@ -3340,6 +3353,13 @@ impl Renderer {
             let module = self.living[rays as usize].get_or_insert_with(|| shader(&self.device, "living", &living_source(rays)));
             scene.living = Some(living_pipeline(&self.device, layout, module, variant));
         }
+        if self.skins.iter().any(|s| s.hard || !s.slips.is_empty()) && let Some(scene) = self.scenes.iter_mut().find(|s| s.variant == variant && s.slipped.is_none()) {
+            let (layout, module) = match &self.ray_scene {
+                Some((_, layout, module)) if trace => (layout, module),
+                _ => (&self.scene_layout, &self.scene_shader),
+            };
+            scene.slipped = Some(ink_pipelines(&self.device, layout, module, variant, true));
+        }
     }
 
     fn post_data(&self, time: f32, exposure: f32) -> PostData {
@@ -3913,7 +3933,7 @@ impl Renderer {
         self.draws().draw(&mut pass, &scene.solid, scene.living.as_ref(), true);
         land(&mut pass, false);
         // A style with lines of its own draws them around these too.
-        if let Some(lines) = scene.lines.as_ref().filter(|_| self.look.outline == 0.0) {
+        if let Some(lines) = scene.slipped.as_ref().or(scene.lines.as_ref()).filter(|_| self.look.outline == 0.0) {
             self.draws().draw_lines(&mut pass, lines);
         }
         // Grass and effects know nothing of rays either.
@@ -4311,7 +4331,7 @@ impl Painter {
             usage: wgpu::BufferUsages::UNIFORM,
         });
         let group = bind(device, layout, vec![info.as_entire_binding(), TextureView(&color), TextureView(&fine), TextureView(&extra), Sampler(sampler)]);
-        Skin { group, slips, cutout: i.cutout, tile: i.tile, toon: i.toon.is_some(), leaf: i.cutout && i.toon.as_ref().is_some_and(|t| t.kind == ToonKind::Leaf), line: i.toon.as_ref().is_some_and(|t| t.line_width > 0.0), living: s.living.is_some(), color }
+        Skin { group, slips, hard: i.toon.as_ref().is_some_and(|t| t.hard), cutout: i.cutout, tile: i.tile, toon: i.toon.is_some(), leaf: i.cutout && i.toon.as_ref().is_some_and(|t| t.kind == ToonKind::Leaf), line: i.toon.as_ref().is_some_and(|t| t.line_width > 0.0), living: s.living.is_some(), color }
     }
 }
 

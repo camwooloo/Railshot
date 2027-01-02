@@ -1,8 +1,9 @@
 //! The rows of a list: sliders, pairs of buttons, lists to choose from, colors and keys.
 use super::desk::key;
-use super::kit::{BOTTOM, Look, MenuKit, cream, green, hex, hue_of, of_hue, packed};
+use super::kit::{BOTTOM, Look, MenuKit, SOFT, accent, bone, hex, hue_of, ink, of_hue, packed, plain};
 use super::typing::Look as Field;
-use crate::ui::game::art::{Face, HudColor, HudSound, PLAIN};
+use crate::ui::game::art::{Face, HudColor, HudSound};
+use crate::ui::game::shapes::blend;
 use crate::ui::list::{At, WHITE, rgba};
 
 /// What is left at the sides of a row of actions and of keys.
@@ -133,9 +134,10 @@ impl MenuKit {
             self.left,
             self.area_top() + self.y + if slim { 2.0 } else { 6.0 },
         ];
-        let points = if slim { 18.0 } else { 25.0 };
-        self.art.text(Face::Title, points, at, name, cream(1.0));
-        self.y += if slim { 36.0 } else { 54.0 };
+        let points = if slim { 13.0 } else { 16.0 };
+        let name = plain(name);
+        self.art.text(Face::Title, points, at, &name, bone(1.0));
+        self.y += if slim { 32.0 } else { 44.0 };
     }
 
     pub fn note(&mut self, text: &str) {
@@ -146,15 +148,15 @@ impl MenuKit {
         };
         let at = [self.left + 2.0, self.area_top() + self.y + over];
         let wide = self.wide - 4.0;
-        self.y += self.paragraph(Face::Regular, points, at, wide, text, cream(0.6)) + under;
+        self.y += self.paragraph(Face::Regular, points, at, wide, text, bone(0.6)) + under;
     }
 
     /// The round "i" next to a name.
     fn info(&mut self, at: At, hint: &str) {
-        let (c, r) = (self.shade(cream(0.35)).packed(), 9.0 * self.art.unit());
+        let (c, r) = (self.shade(bone(0.35)).packed(), 9.0 * self.art.unit());
         let p = self.pixels(at);
         self.art.list.disc(p, r, c, 0);
-        let c = self.shade(cream(1.0));
+        let c = self.shade(bone(1.0));
         self.middle(Face::Bold, 10.0, at, "i", c);
         self.desk.push(hint);
         self.zone_with("info", at.map(|v| v - 11.0), [22.0, 22.0], None, None);
@@ -175,13 +177,8 @@ impl MenuKit {
             && self.desk.mouse_in([p[0], p[1], q[0], q[1]]);
         let (target, rate) = if over { (1.0, 26.0) } else { (0.0, 12.0) };
         let w = self.glide(name, target, rate);
-        let dim = self.dim;
-        self.shaded(at, size, cream((0.10 + 0.05 * w) * dim), cream(0.055 * dim));
-        self.border(at, size, cream((0.13 + 0.17 * w) * dim));
-        if w > 0.01 {
-            let y = at[1] + size[1] / 2.0 * (1.0 - w);
-            self.art.rect([at[0], y], [3.0, size[1] * w], green(w));
-        }
+        let fill = self.shade(bone(0.05 + 0.045 * w));
+        self.art.soft_panel(at, size, SOFT + 2.0, fill);
     }
 
     fn row(&mut self, name: &str, hint: Option<&str>) -> Row {
@@ -196,8 +193,8 @@ impl MenuKit {
         let mut x = self.left;
         if self.is_inside {
             self.art
-                .rect([x + 16.0, y - 4.0], [1.0, tall / 2.0 + 4.0], cream(0.3));
-            self.art.rect([x + 16.0, half], [18.0, 2.0], cream(0.6));
+                .rect([x + 16.0, y - 4.0], [1.0, tall / 2.0 + 4.0], bone(0.3));
+            self.art.rect([x + 16.0, half], [18.0, 2.0], bone(0.6));
             x += 34.0;
         }
         self.plate([x, y], [self.left + self.wide - x, tall], name);
@@ -212,7 +209,7 @@ impl MenuKit {
             points *= room / size[0];
             size = self.measure_text(Face::Regular, points, label);
         }
-        let (at, c) = ([x + inside, half - size[1] / 2.0], self.shade(cream(1.0)));
+        let (at, c) = ([x + inside, half - size[1] / 2.0], self.shade(bone(1.0)));
         self.art.text(Face::Regular, points, at, label, c);
         if let Some(h) = hint {
             self.info([x + inside + size[0] + 13.0, half], h);
@@ -222,49 +219,62 @@ impl MenuKit {
     }
 
     pub(super) fn field(&mut self, at: At, size: At, over: bool, lit: bool) {
-        let (fill, edge) = match (lit, over) {
-            (true, _) => (0.28, 0.53),
-            (_, true) => (0.22, 0.45),
-            _ => (0.14, 0.2),
+        let fill = match (lit, over) {
+            (true, _) => 0.24,
+            (_, true) => 0.17,
+            _ => 0.1,
         };
-        let (fill, edge) = (self.shade(cream(fill)), self.shade(cream(edge)));
-        self.art.rect(at, size, fill);
-        self.border(at, size, edge);
+        let fill = self.shade(bone(fill));
+        (self.art).soft_panel(at, size, SOFT.min(size[1] * 0.3), fill);
     }
 
+    /// One of two, side by side: the mark slides from one to the other.
     fn choose(&mut self, names: [&str; 2], second: &mut bool, r: Row) -> bool {
         let mut changed = false;
-        // the lit one slides from one to the other
         let place = self.glide("choice", if *second { 1.0 } else { 0.0 }, 24.0);
-        let size = [if self.slim { 108.0 } else { 180.0 }, self.high()];
+        let size = [if self.slim { 100.0 } else { 150.0 }, self.high()];
+        let all = [2.0 * size[0], size[1]];
+        let at = [self.edge() - all[0], r.y + (r.tall - size[1]) / 2.0];
+        let round = SOFT.min(size[1] * 0.3);
+        let fill = self.shade(bone(0.09));
+        self.art.soft_panel(at, all, round, fill);
+        let mark = [at[0] + 3.0 + place * size[0], at[1] + 3.0];
+        let fill = self.shade(bone(0.96));
+        (self.art).soft_panel(mark, size.map(|v| v - 6.0), round - 2.0, fill);
         for (k, name) in names.into_iter().enumerate() {
-            let x = self.edge() - 2.0 * size[0] - 4.0 + k as f32 * (size[0] + 4.0);
-            let at = [x, r.y + (r.tall - size[1]) / 2.0];
+            let at = [at[0] + k as f32 * size[0], at[1]];
             let is = k == 1;
             if self.zone(["first", "second"][k], at, size) && *second != is {
                 *second = is;
                 changed = true;
             }
-            let lit = *second == is;
-            let light = if is { place } else { 1.0 - place };
-            let fill = self.warm_between(0.13, 0.2)
-                + 0.15 * light * (1.0 - 0.4 * self.warm())
-                + 0.08 * self.held();
-            let edge = self.warm_between(0.3, 0.5).max(0.53 * light);
-            let (fill, edge) = (self.shade(cream(fill)), self.shade(cream(edge)));
-            self.art.rect(at, size, fill);
-            self.border(at, size, edge);
-            let wide = self.text_wide(Face::Regular, TEXT, name);
-            let fits = size[0] - 14.0;
-            let points = if wide > fits {
-                TEXT * fits / wide
-            } else {
-                TEXT
-            };
-            let c = self.shade(cream(if lit { 1.0 } else { 0.8 }));
+            let under = if is { place } else { 1.0 - place };
+            let wide = self.text_wide(Face::Medium, TEXT, name);
+            let points = TEXT * ((size[0] - 14.0) / wide).min(1.0);
+            let c = blend(bone(self.warm_between(0.66, 1.0)), ink(1.0), under);
             let middle = [at[0] + size[0] / 2.0, at[1] + size[1] / 2.0];
-            self.middle(Face::Regular, points, middle, name, c);
+            let c = self.shade(c);
+            self.middle(Face::Medium, points, middle, name, c);
         }
+        self.settled = changed;
+        changed
+    }
+
+    /// A switch. The whole right end of the row turns it.
+    fn switch(&mut self, on: &mut bool, r: Row) -> bool {
+        const SIZE: At = [58.0, 32.0];
+        let at = [self.edge() - SIZE[0], r.y + (r.tall - SIZE[1]) / 2.0];
+        let zone = [at[0] - 40.0, r.y];
+        let changed = self.zone("switch", zone, [SIZE[0] + 50.0, r.tall]);
+        *on ^= changed;
+        let t = self.glide("choice", f32::from(u8::from(*on)), 24.0);
+        let fill = blend(bone(0.16 + 0.08 * self.warm()), accent(1.0), t);
+        let fill = self.shade(fill);
+        self.art.soft_panel(at, SIZE, SIZE[1] / 2.0, fill);
+        let x = at[0] + SIZE[1] / 2.0 + t * (SIZE[0] - SIZE[1]);
+        let c = self.shade(blend(bone(0.9), ink(1.0), t));
+        let r = 11.0 + self.held();
+        self.art.disc([x, at[1] + SIZE[1] / 2.0], r, c);
         self.settled = changed;
         changed
     }
@@ -273,9 +283,7 @@ impl MenuKit {
     pub fn on_off(&mut self, name: &str, on: &mut bool, hint: Option<&str>) -> bool {
         let r = self.row(name, hint);
         self.desk.push(name);
-        let mut off = !*on;
-        let changed = self.choose(["On", "Off"], &mut off, r);
-        *on = !off;
+        let changed = self.switch(on, r);
         self.desk.pop();
         changed
     }
@@ -320,24 +328,15 @@ impl MenuKit {
                 self.say(HudSound::MenuClick);
             }
         }
-        let p = self.pixels([at[0] - 3.0, at[1] - 3.0]);
-        let q = self.pixels([at[0] + wide + 3.0, at[1] + 3.0]);
-        let c = hex(0x6B_6F73, 0.75 * self.dim).packed();
-        self.art.list.round_rect(p, q, c, 3.0 * u);
-        let line = self.shade(PLAIN);
-        self.art.rect([at[0], at[1] - 1.0], [wide, 2.0], line);
-        let x = at[0] + wide * part.clamp(0.0, 1.0);
-        let r = 9.5 + 1.5 * self.warm() + 1.5 * self.held();
-        let p = [
-            [x, at[1] - r],
-            [x + r, at[1]],
-            [x, at[1] + r],
-            [x - r, at[1]],
-        ];
-        let p = p.map(|q| self.pixels(q));
-        let fill = hex(if holds { 0xFF_FFFF } else { 0x10_1923 }, 1.0).packed();
-        self.art.list.convex(&p, fill, false);
-        self.art.list.outline(&p, line.packed(), 1.6 * u);
+        const THICK: f32 = 6.0;
+        let (from, round) = ([at[0], at[1] - THICK / 2.0], THICK / 2.0);
+        let (back, full) = (self.shade(bone(0.16)), self.shade(accent(1.0)));
+        let long = wide * part.clamp(0.0, 1.0);
+        self.art.soft_panel(from, [wide, THICK], round, back);
+        (self.art).soft_panel(from, [long.max(THICK), THICK], round, full);
+        let r = 10.0 + 1.5 * self.warm() + 1.5 * self.held();
+        let c = self.shade(bone(1.0));
+        self.art.disc([at[0] + long, at[1]], r, c);
         changed
     }
 
@@ -351,19 +350,18 @@ impl MenuKit {
                 self.opens = true;
                 self.written = written(*v, s.decimals);
             }
-            let fill = self.shade(cream(self.warm_between(0.09, 0.17)));
-            self.art.rect(at, size, fill);
+            let over = self.over();
+            self.field(at, size, over, false);
             let shown = match s.zero {
                 Some(z) if *v == 0.0 => z.into(),
                 _ => written(*v, s.decimals) + s.unit,
             };
             let middle = [at[0] + size[0] / 2.0, at[1] + size[1] / 2.0];
-            let c = self.shade(cream(1.0));
+            let c = self.shade(bone(1.0));
             self.middle(Face::Medium, TEXT, middle, &shown, c);
             return false;
         }
-        self.art.rect(at, size, cream(0.16));
-        self.border(at, size, cream(0.7));
+        self.field(at, size, false, true);
         let u = self.art.unit();
         let font = self.art.font(Face::Medium);
         let tall = (self.art.letter_height(Face::Medium, TEXT) * u + 0.5).floor();
@@ -518,8 +516,7 @@ impl MenuKit {
         let mut x = at[0] + 14.0;
         if let Some(rgb) = color {
             let sample = hex(rgb, self.dim);
-            self.art
-                .rect([x, at[1] + tall / 2.0 - 9.0], [18.0, 18.0], sample);
+            self.art.disc([x + 9.0, at[1] + tall / 2.0], 9.0, sample);
             x += 28.0;
         }
         let t = self.measure_text(Face::Medium, TEXT, text);
@@ -543,9 +540,9 @@ impl MenuKit {
         if self.zone_with("open", at, size, Some(hover), Some(press)) {
             self.open_popup("options", false);
         }
-        let fill = self.shade(cream(self.warm_between(0.26, 0.36)));
-        self.art.rect(at, size, fill);
-        let c = self.shade(cream(1.0));
+        let over = self.over();
+        self.field(at, size, over, false);
+        let c = self.shade(bone(1.0));
         if let Some(o) = options.get(*current) {
             let sample = colors.get(*current).copied();
             self.option(o.as_ref(), sample, at, size[1], c);
@@ -582,10 +579,11 @@ impl MenuKit {
                 }
                 self.desk.pop();
                 let cold = if k == *current { 0.1 } else { 0.0 };
-                let fill = cream(self.warm_between(cold, 0.22));
-                self.art.rect(p, [size[0], EACH], fill);
+                let fill = bone(self.warm_between(cold, 0.18));
+                let (at, room) = (p.map(|v| v + 3.0), [size[0] - 6.0, EACH - 6.0]);
+                self.art.soft_panel(at, room, 7.0, fill);
                 let sample = colors.get(k).copied();
-                self.option(o.as_ref(), sample, p, EACH, cream(1.0));
+                self.option(o.as_ref(), sample, p, EACH, bone(1.0));
             }
             self.desk.content(EACH * n * u);
             if self.desk.appears() {
@@ -607,8 +605,8 @@ impl MenuKit {
 
     fn back_of_popup(&mut self) {
         let c = self.desk.clip();
-        let fill = hex(0x2A_333C, 0.98).packed();
-        self.art.list.rect([c[0], c[1]], [c[2], c[3]], fill);
+        let (fill, round) = (hex(0x2B_2724, 1.0).packed(), SOFT * self.art.unit());
+        (self.art.list).round_rect([c[0], c[1]], [c[2], c[3]], fill, round);
     }
 
     pub fn text_row(
@@ -642,8 +640,8 @@ impl MenuKit {
             self.desk.open_popup("picker", false);
             self.hue = -1.0;
         }
-        let edge = self.shade(cream(if self.over() { 0.9 } else { 0.5 }));
-        self.art.rect(sample, size, hex(*c >> 8, self.dim));
+        let edge = self.shade(bone(if self.over() { 0.9 } else { 0.5 }));
+        (self.art).soft_panel(sample, size, SOFT, hex(*c >> 8, self.dim));
         self.border(sample, size, edge);
         let mut code = format!("#{:06X}", *c >> 8);
         let mut changed = false;
@@ -714,7 +712,7 @@ impl MenuKit {
         list.circle(spot, 7.0 * u, BLACK, 0, 3.5 * u);
         list.circle(spot, 7.0 * u, WHITE, 0, 1.6 * u);
         let mark = [q[0] - 3.0, q[1] + self.hue * SQUARE - 3.0];
-        self.border(mark, [BAR + 6.0, 6.0], cream(1.0));
+        self.border(mark, [BAR + 6.0, 6.0], bone(1.0));
         if changed {
             let c = of_hue(self.hue, s, v).map(|v| (v * 255.0 + 0.5) as u32);
             *rgba = c[0] << 24 | c[1] << 16 | c[2] << 8 | 255;
@@ -749,9 +747,9 @@ impl MenuKit {
             let hears = listening == Some(k);
             self.field(at, size, over, hears);
             let (text, c) = if hears {
-                ("Press a key", green(1.0))
+                ("Press a key", accent(1.0))
             } else {
-                (text, self.shade(cream(1.0)))
+                (text, self.shade(bone(1.0)))
             };
             let middle = [at[0] + size[0] / 2.0, at[1] + size[1] / 2.0];
             self.middle(Face::Medium, TEXT, middle, text, c);
@@ -790,10 +788,10 @@ impl MenuKit {
         let t = self.measure_text(Face::Regular, TEXT, &shown);
         let half = y + TALL / 2.0 - t[1] / 2.0;
         let at = [self.left + LABEL, half];
-        self.art.text(Face::Regular, TEXT, at, &shown, cream(1.0));
+        self.art.text(Face::Regular, TEXT, at, &shown, bone(1.0));
         if used > 0.0 {
             let at = [from - used, half];
-            self.art.text(Face::Regular, TEXT, at, detail, cream(0.5));
+            self.art.text(Face::Regular, TEXT, at, detail, bone(0.5));
         }
         let mut pressed = None;
         for (k, name) in buttons.iter().enumerate() {

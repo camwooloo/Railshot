@@ -77,7 +77,8 @@ impl App {
         self.menus.settings_notice = (notice, self.time);
     }
 
-    pub(super) fn general_page(&mut self, kit: &mut MenuKit) {
+    /// For whoever plays with the files of that game, and so has it here.
+    fn import_side(&mut self, kit: &mut MenuKit) {
         if kit.side("IMPORT FROM VALORANT") {
             kit.ask("import valorant");
         }
@@ -95,6 +96,12 @@ impl App {
             None,
         ) {
             self.import_valorant();
+        }
+    }
+
+    pub(super) fn general_page(&mut self, kit: &mut MenuKit) {
+        if !self.options.own_weapons {
+            self.import_side(kit);
         }
         let chat = key_name(self.key_of(Action::Chat));
         let s = &mut self.settings;
@@ -117,7 +124,7 @@ impl App {
         kit.inside(false);
 
         kit.section("MOUSE");
-        let hint = "The same number as in VALORANT. Click the box to write it.";
+        let hint = "Click the number to write it.";
         kit.slider(
             "Sensitivity: Aim",
             &mut s.sens,
@@ -243,7 +250,7 @@ impl App {
                     "Auto-Equip Prioritizes",
                     &mut self.settings.auto_equip,
                     ["Most Recent", "Strongest"],
-                    Some("Which weapon comes back after an ability or the spike."),
+                    Some("Which weapon comes back after an ability or the charge."),
                 );
             }
             _ => {
@@ -328,9 +335,13 @@ impl App {
         kit.section("GAME");
         let s = &mut self.settings;
         volume(kit, "Overall Volume", &mut s.volume);
-        kit.on_off_number("Announcer and Agent Voices", &mut s.narration, None);
+        kit.on_off_number("Announcer and Voices", &mut s.narration, None);
         if !self.has_sound {
             kit.note("No sound device was found.");
+        }
+        // the songs are beside the data folder that somebody chose
+        if self.options.own_weapons {
+            return kit.end_list();
         }
         kit.section("RHYTHM");
         volume(kit, "Music Volume", &mut s.music_volume);

@@ -89,3 +89,21 @@
 
 = ability_split 20 4
 <path d="M0 0H20V4H0Z" fill="#fff" fill-opacity=".45"/>
+= page_match 24 24
+<g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.500L15.500 12L10 15.500Z" fill="#fff"/></g>
+= page_weapons 24 24
+<g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8H20V11.500H12.500L11.500 14H9.500L8 19H4.500L6 12.500H3Z"/><path d="M6 8V6"/></g>
+= page_general 24 24
+<g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7H10M16 7H20M4 17H8M14 17H20"/><circle cx="13" cy="7" r="2.600"/><circle cx="11" cy="17" r="2.600"/></g>
+= page_controls 24 24
+<g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.500" y="6" width="19" height="12" rx="3"/><path d="M6.500 10h.01M10.200 10h.01M13.800 10h.01M17.500 10h.01M8 14h8"/></g>
+= page_crosshair 24 24
+<g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3V9M12 15V21M3 12H9M15 12H21"/></g>
+= page_video 24 24
+<g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12.500" rx="2.500"/><path d="M8.500 20.500H15.500"/></g>
+= page_sound 24 24
+<g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.500V14.500H7.500L12 18.500V5.500L7.500 9.500Z"/><path d="M15.500 9Q17.500 12 15.500 15M18.500 6.500Q22 12 18.500 17.500"/></g>
+= sign_back 24 24
+<g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.500L18 12L8 18.500Z" fill="#fff"/></g>
+= sign_leave 24 24
+<g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H6.500Q4.500 4 4.500 6V18Q4.500 20 6.500 20H10M10 12H20M16 8L20 12L16 16"/></g>

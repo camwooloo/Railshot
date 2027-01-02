@@ -1,5 +1,5 @@
-//! How well the bots that shoot play, by the ranks of the game. The game has no such table: the one in the middle, Gold, is the
-//! reference measurement in `BotRules`, and the others are a choice of the original. A mode writes its rules for Gold.
+//! How well the bots that shoot play, in nine steps. The game has no such table: the one in the middle, is the
+//! reference measurement in `BotRules`, and the others are a choice of the original. A mode writes its rules for that one.
 use crate::bots::BotRules;
 
 pub struct RankSkill {
@@ -32,26 +32,26 @@ const fn rank(name: &'static str, n: [f32; 7]) -> RankSkill {
 }
 
 pub const RANKS: [RankSkill; 9] = [
-    rank("Iron", [0.95, 11.0, 0.07, 0.30, 0.45, 0.65, 1.5]),
-    rank("Bronze", [0.82, 9.3, 0.11, 0.40, 0.57, 0.52, 1.15]),
-    rank("Silver", [0.70, 7.8, 0.16, 0.51, 0.69, 0.40, 0.8]),
-    rank("Gold", [0.585, 6.5, 0.22, 0.61, 0.80, 0.30, 0.5]),
-    rank("Platinum", [0.51, 5.5, 0.28, 0.69, 0.84, 0.26, 0.42]),
-    rank("Diamond", [0.44, 4.5, 0.34, 0.76, 0.88, 0.22, 0.35]),
-    rank("Ascendant", [0.38, 3.5, 0.41, 0.82, 0.91, 0.18, 0.29]),
-    rank("Immortal", [0.32, 2.6, 0.49, 0.88, 0.94, 0.15, 0.23]),
-    rank("Radiant", [0.26, 1.8, 0.58, 0.93, 0.97, 0.12, 0.17]),
+    rank("Newcomer", [0.95, 11.0, 0.07, 0.30, 0.45, 0.65, 1.5]),
+    rank("Easy", [0.82, 9.3, 0.11, 0.40, 0.57, 0.52, 1.15]),
+    rank("Casual", [0.70, 7.8, 0.16, 0.51, 0.69, 0.40, 0.8]),
+    rank("Medium", [0.585, 6.5, 0.22, 0.61, 0.80, 0.30, 0.5]),
+    rank("Sharp", [0.51, 5.5, 0.28, 0.69, 0.84, 0.26, 0.42]),
+    rank("Hard", [0.44, 4.5, 0.34, 0.76, 0.88, 0.22, 0.35]),
+    rank("Expert", [0.38, 3.5, 0.41, 0.82, 0.91, 0.18, 0.29]),
+    rank("Master", [0.32, 2.6, 0.49, 0.88, 0.94, 0.15, 0.23]),
+    rank("Merciless", [0.26, 1.8, 0.58, 0.93, 0.97, 0.12, 0.17]),
 ];
-pub const GOLD: usize = 3;
+pub const USUAL: usize = 3;
 
 pub fn apply_rank(r: &mut BotRules, which: usize) {
-    let (k, gold) = (&RANKS[which.min(RANKS.len() - 1)], &RANKS[GOLD]);
-    r.slower = k.reaction / gold.reaction;
+    let (k, usual) = (&RANKS[which.min(RANKS.len() - 1)], &RANKS[USUAL]);
+    r.slower = k.reaction / usual.reaction;
     r.reaction *= r.slower;
-    r.error *= k.error / gold.error;
-    r.head = (r.head * k.head / gold.head).min(0.85);
-    r.control = 1.0 - (1.0 - r.control) * (1.0 - k.control) / (1.0 - gold.control);
-    r.misses = (1.0 - k.sniper) / (1.0 - gold.sniper);
+    r.error *= k.error / usual.error;
+    r.head = (r.head * k.head / usual.head).min(0.85);
+    r.control = 1.0 - (1.0 - r.control) * (1.0 - k.control) / (1.0 - usual.control);
+    r.misses = (1.0 - k.sniper) / (1.0 - usual.sniper);
     r.settle = k.settle;
     r.final_error = k.final_error;
 }

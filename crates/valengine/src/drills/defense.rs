@@ -626,8 +626,8 @@ impl Drill for DefenseDrill {
         let (text, good) = match self.end {
             End::None => return News::default(),
             End::Died => ("YOU DIED", false),
-            End::Exploded => ("SPIKE DETONATED", false),
-            End::Defused => ("SPIKE DEFUSED", true),
+            End::Exploded => ("CHARGE DETONATED", false),
+            End::Defused => ("CHARGE DEFUSED", true),
         };
         News {
             text: text.into(),

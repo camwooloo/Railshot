@@ -1,17 +1,15 @@
 //! The first page of the main menu: a map and what is trained in it, side by side, and the modes that have a place of their own.
-use super::kit::{MenuKit, cream, dark, green};
-use super::{MATCH, upper};
+use super::kit::{MenuKit, accent, bone, ink, plain};
+use super::{MATCH, named};
 use crate::app::App;
 use crate::drills::plan::{SavedDrill, site_order, site_title};
 use crate::ui::game::art::{Face, HudSound, PLAIN, full};
 use crate::ui::list::At;
 
-const SIDE: f32 = 76.0;
 const GAP: f32 = 20.0;
-const TOP_Y: f32 = 172.0;
-const BOTTOM: f32 = 952.0;
+const TOP_Y: f32 = 176.0;
+const BOTTOM: f32 = 1010.0;
 const LIST_WIDE: f32 = 372.0;
-const STAGE_X: f32 = 476.0;
 /// Seconds between two looks at the folder.
 const AGAIN: f64 = 2.0;
 
@@ -19,11 +17,16 @@ const AGAIN: f64 = 2.0;
 const MODES: [[&str; 3]; 2] = [
     [
         "Skins",
-        "SKINS RANGE",
+        "Shooting range",
         "Five still targets, to try weapons and skins.",
     ],
-    ["Rhythm", "RHYTHM", "Shoot the orbs of a song."],
+    ["Rhythm", "Rhythm", "Shoot the orbs of a song."],
 ];
+
+/// Beside the list of maps.
+fn stage_x(kit: &MenuKit) -> f32 {
+    kit.page_left() + LIST_WIDE + 28.0
+}
 
 /// The files of the game call most of the maps by another name.
 pub fn map_title(map: &str) -> String {
@@ -41,9 +44,9 @@ pub fn map_title(map: &str) -> String {
         "Infinity" => "ABYSS",
         "Rook" => "CORRODE",
         "Plummet" => "SUMMIT",
-        _ => return upper(map),
+        _ => return named(map),
     };
-    known.into()
+    plain(known)
 }
 
 enum Press {
@@ -66,13 +69,13 @@ fn place_card(
     let (w, held) = (kit.warm(), kit.held());
     let lit = if is_chosen { 1.0 } else { 0.5 + 0.4 * w };
     let up = 6.0 * w;
-    kit.art.rect(at, size, dark(1.0));
+    kit.art.rect(at, size, ink(1.0));
     let picture = kit.art.find(&format!("mode:{map}"));
     let zoom = 1.0 + 0.06 * w - 0.03 * held;
     (kit.art).cover(picture.as_ref(), at, size, full(lit, lit, lit), zoom);
     let tall = size[1].min(150.0);
     let low = [at[0], at[1] + size[1] - tall];
-    kit.shaded(low, [size[0], tall], dark(0.0), dark(0.95));
+    kit.shaded(low, [size[0], tall], ink(0.0), ink(0.95));
     let (points, over) = if about.is_empty() {
         (25.0, 48.0)
     } else {
@@ -80,19 +83,18 @@ fn place_card(
     };
     let bottom = at[1] + size[1] - up;
     let p = [at[0] + 18.0, bottom - over];
-    kit.art.text(Face::Title, points, p, title, cream(1.0));
+    kit.art.text(Face::Title, points, p, title, bone(1.0));
     if !about.is_empty() {
         let about = kit.shortened(Face::Regular, 11.0, about, size[0] - 36.0);
         let p = [at[0] + 19.0, bottom - 38.0];
-        (kit.art).text(Face::Regular, 11.0, p, &about, cream(0.6 + 0.3 * w));
+        (kit.art).text(Face::Regular, 11.0, p, &about, bone(0.6 + 0.3 * w));
     }
     if w > 0.01 {
-        kit.art.rect(at, size, green(0.05 * w + 0.1 * held));
+        kit.art.rect(at, size, accent(0.05 * w + 0.1 * held));
     }
     kit.card_edge(at, size);
     if is_chosen {
-        kit.border(at, size, cream(1.0));
-        kit.art.rect(at, [4.0, size[1]], green(1.0));
+        kit.border(at, size, accent(1.0));
     }
     chosen
 }
@@ -124,19 +126,19 @@ impl App {
         let (s, s_held) = (kit.warm(), kit.held());
         kit.desk.off -= u32::from(!on);
         let open = on && (w.max(s) > 0.3 || copied);
-        kit.art.rect(at, size, cream(0.08 + 0.05 * w.max(s)));
+        kit.art.rect(at, size, bone(0.08 + 0.05 * w.max(s)));
         if w > 0.01 {
-            let c = green(0.16 * w + 0.16 * held);
+            let c = accent(0.16 * w + 0.16 * held);
             kit.art.rect(at, [left, size[1]], c);
         }
         if s > 0.01 {
-            let c = green(0.16 * s + 0.16 * s_held);
+            let c = accent(0.16 * s + 0.16 * s_held);
             kit.art.rect(right, [end, size[1]], c);
         }
         let mark = if w > 0.01 {
-            green(w.max(0.25))
+            accent(w.max(0.25))
         } else {
-            cream(0.25)
+            bone(0.25)
         };
         kit.art.rect(at, [3.0, size[1]], mark);
         // on a narrow screen the name takes the place of the number
@@ -144,17 +146,17 @@ impl App {
         let tight = kit.width() < 1700.0 && kit.text_wide(Face::Medium, 12.0, &d.name) > room;
         if open {
             let line = [right[0], at[1] + 10.0];
-            kit.art.rect(line, [1.0, size[1] - 20.0], cream(0.25));
+            kit.art.rect(line, [1.0, size[1] - 20.0], bone(0.25));
             let p = [right[0] + end / 2.0, middle];
             let (t, c) = if copied {
-                ("COPIED", green(1.0))
+                ("COPIED", accent(1.0))
             } else {
-                ("SHARE", cream(0.55 + 0.45 * s))
+                ("SHARE", bone(0.55 + 0.45 * s))
             };
             kit.middle(Face::Medium, 10.0, p, t, c);
         } else if !tight {
             let p = [at[0] + size[0] - 14.0 - a[0], middle - a[1] / 2.0];
-            (kit.art).text(Face::Regular, 10.0, p, &about, cream(0.5 * alpha));
+            (kit.art).text(Face::Regular, 10.0, p, &about, bone(0.5 * alpha));
         }
         let points = if tight { 10.0 } else { 12.0 };
         let room = match (open, tight) {
@@ -168,7 +170,7 @@ impl App {
         }
         let tall = kit.measure_text(Face::Medium, points, &name)[1];
         let p = [at[0] + 18.0, middle - tall / 2.0];
-        let c = cream((0.85 + 0.15 * w) * alpha);
+        let c = bone((0.85 + 0.15 * w) * alpha);
         kit.art.text(Face::Medium, points, p, &name, c);
         press
     }
@@ -206,7 +208,7 @@ impl App {
         let tall = ((BOTTOM - TOP_Y - APART * (rows - 1.0)) / rows).min(120.0);
         for (k, (map, title)) in maps.iter().enumerate() {
             let at = [
-                SIDE + (wide + APART) * (k % columns) as f32,
+                kit.page_left() + (wide + APART) * (k % columns) as f32,
                 TOP_Y + (tall + APART) * (k / columns) as f32,
             ];
             let chosen = *map == self.carried.map;
@@ -224,15 +226,15 @@ impl App {
         const TALL: f32 = 176.0;
         const TAB: At = [220.0, 52.0];
         const IMPORT: f32 = 240.0;
-        let wide = kit.width() - SIDE - STAGE_X;
-        let (at, size) = ([STAGE_X, TOP_Y], [wide, TALL]);
+        let wide = kit.page_right() - stage_x(kit);
+        let (at, size) = ([stage_x(kit), TOP_Y], [wide, TALL]);
         let picture = kit.art.find(&format!("mode:{map}"));
         kit.art.cover(picture.as_ref(), at, size, PLAIN, 1.0);
         let low = [at[0], at[1] + 20.0];
-        kit.shaded(low, [wide, TALL - 20.0], dark(0.0), dark(0.9));
-        kit.border(at, size, cream(0.3));
+        kit.shaded(low, [wide, TALL - 20.0], ink(0.0), ink(0.9));
+        kit.border(at, size, bone(0.3));
         let p = [at[0] + 26.0, at[1] + TALL - 86.0];
-        kit.art.text(Face::Title, 46.0, p, title, cream(1.0));
+        kit.art.text(Face::Title, 46.0, p, title, bone(1.0));
         let button = [at[0] + wide - 260.0, at[1] + TALL - 64.0];
         if kit.button("WALK THE MAP", button, [240.0, 46.0]) {
             self.go(kit, map, None);
@@ -240,11 +242,11 @@ impl App {
         let why = "Alone, to explore it or to make a drill";
         let x = button[0] - 20.0 - kit.text_wide(Face::Regular, 11.0, why);
         let p = [x, button[1] + 14.0];
-        kit.art.text(Face::Regular, 11.0, p, why, cream(0.75));
+        kit.art.text(Face::Regular, 11.0, p, why, bone(0.75));
 
         let all = self.drills_of(map).to_vec();
         kit.desk.push(title);
-        let (mut x, mut y) = (STAGE_X, TOP_Y + TALL + 18.0);
+        let (mut x, mut y) = (stage_x(kit), TOP_Y + TALL + 18.0);
         for defense in [false, true] {
             let p = [x, y];
             let open = self.carried.defense == defense;
@@ -260,28 +262,28 @@ impl App {
             let w = kit.warm();
             let lit = if open { 1.0 } else { 0.5 + 0.3 * w };
             let fill = if open { 0.16 } else { 0.05 + 0.05 * w };
-            kit.art.rect(p, TAB, cream(fill));
-            let line = if open { green(1.0) } else { cream(0.2) };
+            kit.art.rect(p, TAB, bone(fill));
+            let line = if open { accent(1.0) } else { bone(0.2) };
             kit.art.rect([x, y + TAB[1] - 3.0], [TAB[0], 3.0], line);
-            (kit.art).image(mark, [x + 14.0, y + 11.0], [28.0, 28.0], cream(lit));
-            (kit.art).text(Face::Title, 22.0, [x + 54.0, y + 6.0], big, cream(lit));
+            (kit.art).image(mark, [x + 14.0, y + 11.0], [28.0, 28.0], bone(lit));
+            (kit.art).text(Face::Title, 22.0, [x + 54.0, y + 6.0], big, bone(lit));
             let many = all.iter().filter(|d| d.defense == defense).count();
             let many = many.to_string();
             let right = x + TAB[0] - 14.0 - kit.text_wide(Face::Medium, 12.0, &many);
             let p = [right, y + 14.0];
-            (kit.art).text(Face::Medium, 12.0, p, &many, cream(0.7 * lit));
+            (kit.art).text(Face::Medium, 12.0, p, &many, bone(0.7 * lit));
             x += TAB[0] + 6.0;
         }
-        let import = STAGE_X + wide - IMPORT;
+        let import = stage_x(kit) + wide - IMPORT;
         let imports = kit.button("IMPORT DRILL CODE", [import, y + 3.0], [IMPORT, 46.0]);
         if let Some(t) = self.drill_news() {
             // next to the button, or under the list on a narrow screen
             let (p, room) = if import - x > 450.0 {
                 ([x + 14.0, y + 7.0], import - x - 34.0)
             } else {
-                ([STAGE_X, BOTTOM + 8.0], wide)
+                ([stage_x(kit), BOTTOM + 8.0], wide)
             };
-            kit.paragraph(Face::Regular, 11.0, p, room, &t, cream(0.75));
+            kit.paragraph(Face::Regular, 11.0, p, room, &t, bone(0.75));
         }
         y += TAB[1] + 20.0;
         self.map_drill_list(kit, map, all, y, wide);
@@ -319,12 +321,12 @@ impl App {
         } else {
             "attack drills"
         };
-        kit.begin_area(name, [STAGE_X, y], [wide, BOTTOM - y]);
+        kit.begin_area(name, [stage_x(kit), y], [wide, BOTTOM - y]);
         let mut tallest = 0.0f32;
         for (c, site) in sites.iter().enumerate() {
-            let left = STAGE_X + (across + GAP) * c as f32;
+            let left = stage_x(kit) + (across + GAP) * c as f32;
             let p = [left, kit.area_top()];
-            kit.art.text(Face::Title, 19.0, p, site, cream(0.8));
+            kit.art.text(Face::Title, 19.0, p, site, bone(0.8));
             let mut down = HEAD;
             for (k, d) in lines.iter().enumerate() {
                 if site_title(&d.site) != *site {
@@ -346,9 +348,9 @@ impl App {
             tallest = tallest.max(down);
         }
         if lines.is_empty() {
-            let p = [STAGE_X, kit.area_top() + 4.0];
+            let p = [stage_x(kit), kit.area_top() + 4.0];
             let t = "No drills here yet. Walk the map to make the first one.";
-            kit.paragraph(Face::Regular, 11.5, p, wide, t, cream(0.65));
+            kit.paragraph(Face::Regular, 11.5, p, wide, t, bone(0.65));
         }
         kit.end_area(tallest);
     }
@@ -356,27 +358,19 @@ impl App {
     pub(super) fn play_page(&mut self, kit: &mut MenuKit) {
         let sub = self.menus.sub[MATCH].min(1);
         self.menus.sub[MATCH] = sub;
-        if kit.button("QUIT GAME", [SIDE, 988.0], [220.0, 52.0]) {
-            kit.ask("quit");
-        }
-        let version = format!("ValEngine {}", self.options.version);
-        let wide = kit.text_wide(Face::Regular, 9.0, &version);
-        let p = [kit.width() - SIDE - wide, 1010.0];
-        (kit.art).text(Face::Regular, 9.0, p, &version, cream(0.5));
         kit.subtabs(&["MAPS", "MODES"], sub);
         if sub == 0 {
             self.maps_page(kit);
         } else {
             let n = MODES.len() as f32;
-            let wide = (kit.width() - 2.0 * SIDE - GAP * (n - 1.0)) / n;
+            let wide = (kit.page_right() - kit.page_left() - GAP * (n - 1.0)) / n;
             for (k, [map, title, about]) in MODES.into_iter().enumerate() {
-                let at = [SIDE + k as f32 * (wide + GAP), TOP_Y];
+                let at = [kit.page_left() + k as f32 * (wide + GAP), TOP_Y];
                 let size = [wide, BOTTOM - TOP_Y];
                 if place_card(kit, map, (at, size), title, about, false) {
                     self.go(kit, map, None);
                 }
             }
         }
-        self.quit_question(kit);
     }
 }

@@ -1,6 +1,7 @@
 //! Player movement, camera and weapon, once per frame.
 use crate::app::combat::look;
 use crate::app::{App, KNIFE};
+use crate::deathmatch::Deathmatch;
 use crate::bots::pose::Region;
 use crate::math::{DEGREES, Vec3, clamp, dot, length, remainder, up, vec3};
 use crate::physics::collision::UNTYPED;
@@ -373,6 +374,10 @@ impl App {
 
     /// Of the end of the player, from 0 to 1.
     pub(super) fn darkness(&self) -> f32 {
+        // nobody comes back any more, and the result is over the place where it was played
+        if self.deathmatch().is_some_and(Deathmatch::ended) {
+            return 0.0;
+        }
         let fallen = self.fight.bots.fallen.as_ref();
         fallen.map_or(0.0, |f| clamp((f.t_death - 0.7) / 0.5, 0.0, 1.0))
     }

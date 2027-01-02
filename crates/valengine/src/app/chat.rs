@@ -187,7 +187,7 @@ impl App {
             ("banners", &r.banners, "the kill banners"),
             ("stats", &r.stats, "the weapon numbers"),
             ("sky", &r.sky, "the sky"),
-            ("spike", &r.spike, "the spike"),
+            ("spike", &r.spike, "the charge"),
             ("abilities", &r.abilities, "the abilities"),
             ("skin", &r.skin, &skin),
         ];

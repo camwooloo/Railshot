@@ -1,4 +1,4 @@
-//! The tactical shooter: ValEngine in Rust, in the crate `valengine`, as a game in our window. Here is only what joins the two:
+//! The tactical shooter, in the crate `valengine`, as a game in our window. Here is only what joins the two:
 //! the keys and the mouse, the sound, the time, and what AI tools ask of it. Nothing of it runs or is loaded until somebody opens it.
 
 pub mod air;
@@ -6,11 +6,11 @@ pub mod arms;
 pub mod display;
 pub mod own;
 pub mod pack;
+pub mod range;
 
 use kira::backend::DefaultBackend;
 use kira::sound::{Sound, SoundData};
 use kira::{AudioManager, AudioManagerSettings, Frame, info::Info};
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -38,7 +38,7 @@ const STEP: Duration = Duration::from_micros(15_625);
 /// Where to begin, and with what.
 #[derive(Clone, Debug, Default)]
 pub struct Start {
-    /// The folder of ValEngine, or its `data` folder. Empty: the one of the last time.
+    /// Another folder with maps and weapons, or its `data` folder. Empty: our own.
     pub folder: PathBuf,
     /// The name of a map, or `Menu`, `Skins`, `Rhythm` or `Scene`.
     pub map: String,
@@ -49,7 +49,7 @@ pub struct Start {
     pub bots: u32,
     /// Each against all, where the map has room for it. Otherwise a free game.
     pub deathmatch: bool,
-    /// How good the bots are: 0 Iron to 8 Radiant. None: as the last time.
+    /// How good the bots are: 0 to 8. None: as the last time.
     pub rank: Option<u32>,
     /// Kills that win a deathmatch.
     pub goal: Option<u32>,
@@ -64,47 +64,11 @@ pub fn ranks() -> impl Iterator<Item = &'static str> {
     RANKS.iter().map(|r| r.name)
 }
 
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
-struct Kept {
-    folder: PathBuf,
-}
-
-fn kept_in() -> Option<PathBuf> {
-    Some(crate::runs::home()?.join("shooter.json"))
-}
-
-/// The folder that was used the last time, if it is still there.
-pub fn known_folder() -> Option<PathBuf> {
-    let text = std::fs::read_to_string(kept_in()?).ok()?;
-    serde_json::from_str::<Kept>(&text).ok().map(|k| k.folder).filter(|f| f.is_dir())
-}
-
 /// The data folder in what somebody has chosen: itself, or the one inside.
 fn data_in(folder: &Path) -> Result<PathBuf, String> {
     let has = |d: &Path| d.join("Game.hud").is_file() || d.join("WeaponStats.txt").is_file() || !App::maps_in(d).is_empty();
     let inside = folder.join("data");
-    [inside, folder.into()].into_iter().find(|d| has(d)).ok_or(format!("{} is not a folder of ValEngine: it has no maps and no interface in it", folder.display()))
-}
-
-pub fn maps_of(folder: &Path) -> Result<Vec<String>, String> {
-    data_in(folder).map(|d| App::maps_in(&d))
-}
-/// The name of a map as people read it.
-pub fn spoken(map: &str) -> String {
-    let t = valengine::app::menu::map_title(map).to_lowercase();
-    let mut c = t.chars();
-    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
-}
-
-/// Remember the folder for the next time.
-pub fn keep_folder(folder: &Path) -> Result<PathBuf, String> {
-    let data = data_in(folder)?;
-    if let Some(f) = kept_in() {
-        let _ = f.parent().map(std::fs::create_dir_all);
-        crate::runs::write(&f, &Kept { folder: folder.into() })?;
-    }
-    Ok(data)
+    [inside, folder.into()].into_iter().find(|d| has(d)).ok_or(format!("{} has no maps and no display in it", folder.display()))
 }
 
 /// The file of a drill that was made in the editor.
@@ -293,10 +257,12 @@ impl Shooter {
         if !r.gear().0.features().contains(valengine::render::gpu::NEEDS) {
             return Err("this graphics card lacks something that the shooter draws with".into());
         }
-        let folder = if start.folder.as_os_str().is_empty() { known_folder() } else { Some(start.folder.clone()) };
-        let folder = folder.ok_or("choose the folder of ValEngine first. Its data folder holds the maps, weapons and sounds")?;
-        let data = data_in(&folder)?;
-        let map = if start.map.is_empty() { MENU } else { &start.map };
+        let data = data_in(&start.folder)?;
+        let map = match &*start.map {
+            "" if start.ours => SCENE,
+            "" => MENU,
+            m => m,
+        };
         if ![MENU, SCENE, "Skins", "Rhythm"].contains(&map) && !data.join(format!("{map}.map")).is_file() {
             return Err(format!("there is no map '{map}'. There are: {}", App::maps_in(&data).join(", ")));
         }
@@ -316,7 +282,7 @@ impl Shooter {
             data,
             own_weapons: start.ours,
             bots: start.bots,
-            version: concat!("in Railshot ", env!("CARGO_PKG_VERSION")).into(),
+            version: concat!("Railshot ", env!("CARGO_PKG_VERSION")).into(),
             weapon: String::new(),
             agent: String::new(),
             seed: None,
@@ -333,7 +299,7 @@ impl Shooter {
         let settings_file = own.join("shooter.ini");
         let mut settings = Settings::default();
         if !settings.load(&settings_file) {
-            // The first time, those of ValEngine itself.
+            // The first time, those beside another folder.
             for place in ["settings.ini", "play/settings.ini"] {
                 if settings.load(&usual.join(place)) {
                     break;
@@ -582,7 +548,13 @@ impl Shooter {
                 self.app.open_page(COLLECTION, 0);
                 self.app.open_shelf(Shelf { color: self.app.worn(&weapon), weapon, ..Shelf::default() });
             }
-            Some(other) => return Err(format!("'show' is buy, collection or collection/WEAPON, not '{other}'")),
+            Some(s) => {
+                let (page, sub) = s.split_once('/').map_or((s, None), |p| (p.0, Some(p.1)));
+                let all = ["match", "weapons", "general", "controls", "crosshair", "video", "sound"];
+                let known = all.iter().position(|p| *p == page).zip(sub.map_or(Some(None), |k| k.parse().ok().map(Some)));
+                let (page, sub) = known.ok_or_else(|| format!("'show' is buy, collection, collection/WEAPON, {} or one of these with the number of a part, such as controls/1, not '{s}'", all.join(", ")))?;
+                self.app.open_page(page, sub);
+            }
             None => {}
         }
         let fire = self.app.key_for("fire").filter(|_| orbs);

@@ -1,6 +1,7 @@
 //! The deathmatch in the hands of whoever plays: going in and out of it, what each kill and each pack gives, what the announcer says, what
 //! is drawn of it, and its pages in the menu. Its rules are in `deathmatch`.
 use crate::app::App;
+use crate::app::menu::{DEATHMATCH, MATCH};
 use crate::app::menu::kit::MenuKit;
 use crate::app::menu::rows::span;
 use crate::bots::Bot;
@@ -106,6 +107,8 @@ impl App {
     pub(super) fn set_up_deathmatch(&mut self) {
         let (rank, goal) = (self.settings.bots_rank, self.settings.deathmatch_goal);
         self.moment = Moment::default();
+        // the menu opens where it is set
+        self.menus.sub[MATCH] = DEATHMATCH;
         if let Some(d) = self.deathmatch_mut() {
             d.set_rank(rank as i32);
             d.set_goal(goal as i32);
@@ -395,12 +398,11 @@ impl App {
                     me: who == 0,
                     columns: vec![
                         column("KILLS", 144.0, vec![s.kills]),
-                        column("KDA", 144.0, vec![s.kills, s.deaths, 0]),
+                        column("DEATHS", 144.0, vec![s.deaths]),
                         Column {
                             weapon,
-                            ..column("LOADOUT", 180.0, Vec::new())
+                            ..column("WEAPON", 200.0, Vec::new())
                         },
-                        column("PING", 66.0, vec![0]),
                     ],
                 }
             })
@@ -493,7 +495,7 @@ impl App {
                 return;
             }
             kit.side_text(
-                "Another number of kills to win is for the next match: RESTART begins it.",
+                "Another number of kills to win is for the next match, which Restart begins.",
             );
         } else if kit.side("PLAY DEATHMATCH") {
             self.play_deathmatch();

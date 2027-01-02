@@ -230,8 +230,8 @@ fn sculpted(s: &Surface, uv: Vec2, own: Vec3) -> Option<(Vec3, f32)> {
     Some((c + laid(9) * m.z * 1.5, m.x.max(m.y).max(0.2)))
 }
 
-/// A weapon from its left side, with its muzzle to the left. `plain`: only its light and its dark parts, for what is tinted. None: a white shadow of it.
-pub fn side(parts: &[Model], most: (u32, u32), plain: Option<bool>) -> RgbaImage {
+/// A weapon from its left side, with its muzzle to the left. `shadow`: all white, for what is tinted.
+pub fn side(parts: &[Model], most: (u32, u32), shadow: bool) -> RgbaImage {
     const EDGE: f32 = 2.0;
     let place = |m: &Model, p: [f32; 3]| {
         let p = Vec3::from(p) * m.size + m.centre;
@@ -267,20 +267,18 @@ pub fn side(parts: &[Model], most: (u32, u32), plain: Option<bool>) -> RgbaImage
     // From above, a bit from the front and from who looks.
     let sun = vec3(0.62, 0.72, 0.3).normalize();
     painted(&faces, (w, h), |from, uv, n| {
-        let Some(plain) = plain else { return Some(Vec3::ONE) };
+        if shadow {
+            return Some(Vec3::ONE);
+        }
         let (surface, code) = paints[from];
         let (m, own) = (material_of(code), Rgb([(code >> 16) as u8, (code >> 8) as u8, code as u8]).linear());
         let usual = || (own, MATERIALS[m as usize][1]);
-        let (mut c, mut metal) = surface.map_or_else(usual, |s| sculpted(s, uv, own).unwrap_or_else(|| (s.color.as_ref().map_or(s.info.color.into(), |p| linear(taken_from(p, uv))), s.info.metal)));
-        let shines = surface.map_or(m == Material::Glowing, |s| s.info.glow > 0.0) && !plain;
+        let (c, metal) = surface.map_or_else(usual, |s| sculpted(s, uv, own).unwrap_or_else(|| (s.color.as_ref().map_or(s.info.color.into(), |p| linear(taken_from(p, uv))), s.info.metal)));
+        let shines = surface.map_or(m == Material::Glowing, |s| s.info.glow > 0.0);
         let light = n.dot(sun).max(0.0);
         // What is bright behind who looks shows in metal as a soft line.
         let glance = (2.0 * n.x * n - Vec3::X).dot(sun).max(0.0).powi(24);
-        if plain {
-            let grey = c.dot(vec3(0.2126, 0.7152, 0.0722)).powf(0.4);
-            (c, metal) = (Vec3::splat(0.16 + 0.62 * grey), 0.5);
-        }
-        Some(if shines { c * 1.3 } else { c * (0.28 + 0.9 * light) + (c * 0.6 + 0.1) * glance * (0.35 + metal) })
+        Some(if shines { c * 1.3 } else { c * (0.28 + 0.9 * light) + (c * 0.6 + 0.1) * glance * (0.35 + metal) + 0.012 })
     })
 }
 
@@ -373,8 +371,8 @@ pub fn display(sound: Listener) -> Result<Vec<u8>, String> {
     }));
     for (gun, arm) in GUNS.iter().map(|g| (g.name, g.arm)).chain([(KNIFE, "knife")]) {
         let parts = parts_of(arm, "1", Path::new(""));
-        add(&format!("gun:{gun}"), false, side(&parts, (1000, 400), Some(true)));
-        add(&format!("kill:{gun}"), false, side(&parts, (390, 72), None));
+        add(&format!("gun:{gun}"), false, side(&parts, (1000, 400), false));
+        add(&format!("kill:{gun}"), false, side(&parts, (390, 72), true));
     }
     for (_, file) in crowd::CREW {
         add(&format!("face:{file}"), false, portrait(file, (256, 256), 0.5, 0.45)?);
@@ -411,7 +409,7 @@ pub fn display(sound: Listener) -> Result<Vec<u8>, String> {
 
 /// The pictures of all skins on one weapon for the collection.
 pub fn icons(weapon: &str, arm: &str, skins: &[String], root: &Path) -> Vec<u8> {
-    let all: Vec<_> = skins.iter().map(|s| shown(&super::pack::skin_called(weapon, s), side(&parts_of(arm, s, root), (640, 256), Some(false)))).collect();
+    let all: Vec<_> = skins.iter().map(|s| shown(&super::pack::skin_called(weapon, s), side(&parts_of(arm, s, root), (640, 256), false))).collect();
     write_icons(&all)
 }
 
@@ -429,7 +427,7 @@ mod tests {
             assert!(seen > 20, "{} can't be seen", d.name);
         }
         let parts = parts_of("rifle", "1", Path::new(""));
-        let p = side(&parts, (400, 160), Some(true));
+        let p = side(&parts, (400, 160), false);
         assert!(p.width() > p.height() * 2);
         if let Some(to) = std::env::var_os("DISPLAY_PICTURES") {
             let save = |n: &str, p: &RgbaImage| p.save(Path::new(&to).join(format!("{}.png", n.replace(':', "-")))).unwrap();
@@ -439,11 +437,11 @@ mod tests {
                 save(&format!("agent-{f}"), &portrait(f, (272, 136), 0.36, 0.35).unwrap());
             }
             for g in &GUNS {
-                save(&format!("gun-{}", g.name), &side(&parts_of(g.arm, "1", Path::new("")), (1000, 400), Some(true)));
+                save(&format!("gun-{}", g.name), &side(&parts_of(g.arm, "1", Path::new("")), (1000, 400), false));
             }
             for s in ["night-orrery", "ember-vein", "first-print", "pixel-pop", "jade-serpent", "frost-bloom", "storm-coil", "paper-crane"] {
                 let t = std::time::Instant::now();
-                save(&format!("skin-{s}"), &side(&parts_of("rifle", s, Path::new("")), (640, 256), Some(false)));
+                save(&format!("skin-{s}"), &side(&parts_of("rifle", s, Path::new("")), (640, 256), false));
                 println!("{s} {:?}", t.elapsed());
             }
             save("threat", &ring(vec2(330.0, 65.0), 270.0, 10.0, 9.0));

@@ -65,28 +65,6 @@ struct Returned {
     return Returned(vec4f(max(untone(drawn), vec3f(0)) / q.light.z, 1), 1);
 }
 
-fn line_at(away: f32, wide: f32) -> f32 { return exp(-away * away / (wide * wide)); }
-
-// Three hexagons of light on the floor. at: from the middle, in units of a screen of 1080 lines
-fn platform(at: vec2f) -> f32 {
-    var ring = array<vec3f, 3>(vec3f(780, 240, 18), vec3f(848, 419, 35), vec3f(924, 606, 56));  // height, how wide and how deep
-    var corner = array<vec2f, 6>(vec2f(-1, 0), vec2f(-.52, -.86), vec2f(.52, -.86), vec2f(1, 0), vec2f(.56, 1.05), vec2f(-.56, 1.05));
-    var lit = 0.;
-    for (var k = 0; k < 3; k++) {
-        var least = 1e4;
-        let wide = ring[k].yz;
-        let middle = vec2f(0, ring[k].x);
-        for (var e = 0; e < 6; e++) {
-            let start = middle + corner[e] * wide;
-            let d = middle + corner[(e + 1) % 6] * wide - start;
-            let v = at - start;
-            least = min(least, length(v - d * saturate(dot(v, d) / dot(d, d))));
-        }
-        lit += line_at(least, 1.7) + .32 * line_at(least, 7);
-    }
-    return lit;
-}
-
 // The room of the Collection, in the colors of the monitor. t_img: what is behind the skin. bmin: 1 / size of the screen; color: how
 // much of the picture is seen, how far to the right the room is, the panels at the sides and the platform; sun.x: time
 @fragment fn ps_room(@builtin(position) p: vec4f) -> @location(0) vec4f {
@@ -95,28 +73,18 @@ fn platform(at: vec2f) -> f32 {
     let left = p.x / unit;
     let here = vec2f(left - .5 / q.bmin.x / unit, p.y / unit);
     let at = vec2f(here.x - q.color.y, here.y);
-    var c = mix(vec3f(.063, .094, .149), vec3f(.122, .133, .176), smoothstep(20., 330., at.y));
-    let glow = (at - vec2f(-60, 930)) / vec2f(620, 210);
-    c += vec3f(-.004, .055, .094) * exp(-dot(glow, glow));
-    // thin lines that cross, with a light that runs along them
-    for (var k = 0; k < 2; k++) {
-        let side = select(-1., 1., k == 1);
-        let across = at.x * .72 + side * at.y * .69 + 130;
-        let along = at.x * .69 - side * at.y * .72;
-        let n = floor(across / 470);
-        let away = (fract(across / 470) - .5) * 470;
-        let runs = pow(.5 + .5 * sin(along * .0036 + q.sun.x * .3 * side + n * 2.4), 8.);
-        c += vec3f(.04, .14, .2) * line_at(away, 1) * (.13 + .55 * runs) + vec3f(.02, .07, .11) * line_at(away, 8) * runs * .22;
-    }
+    // a quiet wall, with warm light from above on it
+    var c = mix(vec3f(.098, .09, .084), vec3f(.06, .055, .052), smoothstep(0., 1080., at.y));
+    let lamp = (at - vec2f(0, 470)) / vec2f(700, 400);
+    c += vec3f(.115, .1, .086) * exp(-dot(lamp, lamp)) * (.35 + .65 * q.color.w);
     let u = vec2f(at.x / 2006 + .5, (at.y - 540) / 1128 + .5);  // a little larger than the screen, as in the game
     let picture = textureSampleLevel(t_img, s_flash, u, 0);
     let inside = smoothstep(0., .06, u.x) * smoothstep(0., .06, 1 - u.x);
     c = mix(c, picture.rgb, picture.a * q.color.x * inside);
-    c += vec3f(.36, .47, .5) * platform(at) * .33 * q.color.w * saturate(1.25 - abs(at.x) / 640);
-    var far = at - vec2f(0, 560);
-    far /= vec2f(720, select(600., 440., far.y < 0));
-    let panel = max(smoothstep(.86, 1.2, length(far)), 1 - smoothstep(438., 500., left));
-    c = mix(c, vec3f(.031, .106, .161), panel * q.color.z);
+    // where it would touch the ground
+    let pool = (at - vec2f(0, 812)) / vec2f(430, 26);
+    c *= 1 - .4 * exp(-dot(pool, pool)) * q.color.w;
+    c = mix(c, vec3f(.063, .058, .055), smoothstep(.8, 1.5, length((at - vec2f(0, 540)) / vec2f(900, 620))) * q.color.z);
     if q.sun.y < 1 {
         c = mix(to_monitor(tone(max(textureLoad(t_flash, vec2i(p.xy), 0).rgb * q.light.z, vec3f(0)))), c, q.sun.y);
     }

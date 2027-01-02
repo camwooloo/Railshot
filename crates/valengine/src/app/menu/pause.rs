@@ -1,8 +1,8 @@
 //! The menu over the match, which is also the main menu: the bar with its pages, and the page of the match itself. Each other page has a
 //! file of its own.
-use super::kit::{Look, MenuKit, UNDER_SUBTABS, cream};
+use super::kit::{MenuKit, UNDER_SUBTABS, bone};
 use super::rows::span;
-use super::{COLLECTION, CONTROLS, CROSSHAIR, GENERAL, MATCH, Next, VIDEO, View, upper};
+use super::{COLLECTION, CONTROLS, CROSSHAIR, DEATHMATCH, GENERAL, MATCH, Next, VIDEO, View, named};
 use crate::app::{App, KNIFE};
 use crate::bots::BotGun;
 use crate::modes::ranks::RANKS;
@@ -13,14 +13,14 @@ use std::path::PathBuf;
 const COVER: f32 = 0.95;
 /// What was seen goes away before what was chosen comes.
 const LEAVES: f64 = 0.07;
-const TABS: [&str; 7] = [
-    "MATCH",
-    "COLLECTION",
-    "GENERAL",
-    "CONTROLS",
-    "CROSSHAIR",
-    "VIDEO",
-    "AUDIO",
+const PAGES: [(&str, &str); 7] = [
+    ("Match", "page_match"),
+    ("Weapons", "page_weapons"),
+    ("General", "page_general"),
+    ("Controls", "page_controls"),
+    ("Crosshair", "page_crosshair"),
+    ("Video", "page_video"),
+    ("Sound", "page_sound"),
 ];
 
 impl App {
@@ -34,47 +34,44 @@ impl App {
 
     pub(super) fn draw_menu(&mut self, kit: &mut MenuKit) {
         let main = self.level.is_menu;
-        let playing = main && self.menus.page == MATCH;
         // the room is behind it; over a match, some of the match is still seen
         kit.begin("menu", 0.0);
         self.menus.showcase.begin_page(COVER);
-        let mut names = TABS;
+        let mut names = PAGES;
         if main {
-            names[MATCH] = "PLAY";
+            names[MATCH].0 = "Play";
         }
-        if kit.tabs(&names, &mut self.menus.page) {
+        let (over, title) = self.what_is_played();
+        if kit.bar_of_pages(over, &title, &names, &mut self.menus.page) {
             self.ui.capture = None;
         }
-        let m = &self.menus;
-        // in the Collection, it says what is open
-        let place = match &m.shelf {
-            _ if m.page != COLLECTION => "BACK".into(),
-            s if s.agents => "AGENT".into(),
-            s if s.weapon.is_empty() => "COLLECTION".into(),
-            s if s.weapon == KNIFE => "MELEE".into(),
-            s => upper(&s.weapon),
-        };
-        let inside = m.page == COLLECTION && (!m.shelf.weapon.is_empty() || m.shelf.agents);
-        if !playing && kit.back(&place) {
-            if inside {
-                self.menus.shelf.weapon.clear();
-                self.menus.shelf.agents = false;
-            } else {
-                self.close_menu();
-            }
-        }
         // apart from the page: it stays where it is when the page changes
-        if !playing && !inside {
-            let name = match self.menus.page {
-                _ if main => "BACK TO PLAY",
-                MATCH => "RESUME",
-                COLLECTION => "CLOSE COLLECTION",
-                _ => "CLOSE SETTINGS",
-            };
-            if kit.bottom(name, 0, Look::Main, true, HudSound::MenuClick) {
+        let (text, sign, by) = if main {
+            ("Leave", "sign_leave", 0)
+        } else {
+            let back = kit.foot(0, "Back to the game", "sign_back", true);
+            if back {
                 self.close_menu();
             }
+            ("Leave the game", "sign_leave", 1)
+        };
+        if kit.foot(by, text, sign, false) {
+            kit.ask("quit");
         }
+        let m = &self.menus;
+        // among the weapons, it says what is open
+        let inside = m.page == COLLECTION && (!m.shelf.weapon.is_empty() || m.shelf.agents);
+        let place = match &m.shelf {
+            s if inside && s.agents => "Agents".into(),
+            s if inside && s.weapon == KNIFE => "Knife".into(),
+            s if inside => named(&s.weapon),
+            _ => names[m.page].0.to_string(),
+        };
+        if kit.page_title(&place, inside) {
+            self.menus.shelf.weapon.clear();
+            self.menus.shelf.agents = false;
+        }
+        self.quit_question(kit);
 
         let now = self.time;
         let m = &mut self.menus;
@@ -125,7 +122,8 @@ impl App {
         }
         let line = self.reading_line();
         if !line.is_empty() {
-            (kit.art).text(Face::Regular, 9.0, [24.0, 1050.0], &line, cream(0.5));
+            let at = [kit.page_left(), 1048.0];
+            (kit.art).text(Face::Regular, 9.0, at, &line, bone(0.5));
         }
         kit.end();
     }
@@ -160,36 +158,42 @@ impl App {
         self.restart_bots();
     }
 
-    /// The column on the left: what is being played and the ways out of it.
-    fn match_side(&mut self, kit: &mut MenuKit) {
+    /// For the head of the bar.
+    fn what_is_played(&self) -> (&'static str, String) {
         let edits = self.editor.is_some();
-        let title = if edits || self.fight.drill.is_some() {
-            &self.drill_title
+        let title = if self.level.is_menu {
+            return ("Railshot", "Shooter".into());
+        } else if edits || self.fight.drill.is_some() && self.deathmatch().is_none() {
+            named(&self.drill_title)
         } else if self.fight.rhythm.is_some() {
-            "Rhythm"
+            "Rhythm".into()
         } else if self.level.is_skins_range {
-            "Skins range"
+            "Shooting range".into()
         } else {
-            &self.level.name
+            named(&self.level.name)
         };
-        let what = if edits { "EDITING" } else { "PLAYING" };
-        kit.side_title(what, &upper(title));
-        if !edits && kit.side("RESTART") {
+        let what = match self.deathmatch() {
+            _ if edits => "Editing",
+            Some(_) => "Deathmatch on",
+            None => "Playing",
+        };
+        (what, title)
+    }
+
+    /// The column of buttons: what can be done with the match as a whole.
+    fn match_side(&mut self, kit: &mut MenuKit) {
+        if self.editor.is_none() && kit.side("RESTART") {
             self.restart_match();
         }
-        if kit.side("CHANGE MODE") {
+        // the page with every map belongs to a folder of them
+        if !self.options.own_weapons && kit.side("CHANGE MODE") {
             self.go(kit, "Menu", None);
         }
-        if kit.side("QUIT GAME") {
-            kit.ask("quit");
-        }
-        kit.side_gap(18.0);
-        self.quit_question(kit);
     }
 
     pub(super) fn quit_question(&mut self, kit: &mut MenuKit) {
-        let text = "Close ValEngine? Your settings and your weapons are saved.";
-        if kit.confirm("quit", "QUIT GAME", text, "QUIT", None) {
+        let text = "Back to Railshot. Your settings and your weapons are kept.";
+        if kit.confirm("quit", "LEAVE THE GAME", text, "LEAVE", None) {
             self.quit = true;
         }
     }
@@ -216,7 +220,7 @@ impl App {
         if sub == last {
             return self.skin_test_rows(kit);
         }
-        if sub == 2 {
+        if sub == DEATHMATCH {
             return self.deathmatch_page(kit);
         }
         if sub == 3 {
@@ -290,6 +294,9 @@ impl App {
         let mut guns = vec!["Random"];
         guns.extend(BotGun::all().iter().map(|g| g.name()));
         let mut gun = (self.settings.bots_gun as i32 + 1) as usize;
+        if gun >= guns.len() {
+            gun = 0; // who isn't there is anybody
+        }
         if kit.dropdown("Weapon", &mut gun, &guns, None, &[]) {
             self.settings.bots_gun = gun as f32 - 1.0;
             self.restart_bots();

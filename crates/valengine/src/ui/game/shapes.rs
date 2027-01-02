@@ -55,6 +55,31 @@ impl HudArt {
         self.list.round_rect(a, b, tint.packed(), round * s);
     }
 
+    /// A line inside of a box with round corners.
+    pub fn ring(&mut self, at: At, size: At, round: f32, tint: HudColor, thick: f32) {
+        if tint.a <= 0.0 {
+            return;
+        }
+        let s = self.unit();
+        let round = round.min(size[0] / 2.0).min(size[1] / 2.0);
+        let n = ((round * s / 2.0) as usize).clamp(3, 16);
+        let mut p = Vec::with_capacity(4 * (n + 1));
+        for (k, [x, y]) in [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
+            .into_iter()
+            .enumerate()
+        {
+            let c = [
+                at[0] + round + x * (size[0] - 2.0 * round),
+                at[1] + round + y * (size[1] - 2.0 * round),
+            ];
+            for e in 0..=n {
+                let a = PI + (k as f32 + e as f32 / n as f32) * PI / 2.0;
+                p.push([(c[0] + a.cos() * round) * s, (c[1] + a.sin() * round) * s]);
+            }
+        }
+        self.list.outline(&p, tint.packed(), thick * s);
+    }
+
     pub fn disc(&mut self, c: At, r: f32, tint: HudColor) {
         let s = self.unit();
         self.list.disc(c.map(|v| v * s), r * s, tint.packed(), 0);
