@@ -60,7 +60,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `save.rs` | Saved games, a player's settings and own buttons, and the folder they are in |
 | `ready.rs`, `ready/` | Ready-made scripts. A project script of the same name replaces one |
 | `kit.rs`, `kit/` | Building blocks and the walking figure, made in code. Never add weapons to them |
-| `menu/` | Menus and displays: `mod.rs` the format, `theme.rs`, `layout.rs`, `paint.rs`, `run.rs` in a running game, `photo.rs` pictures without a graphics card, `desk.rs` the open one, `guide.rs` and `tools.rs` for AI tools, `ready/` the ready-made ones. `app/menus.rs` joins them with keys, gamepad and settings |
+| `menu/` | Menus and displays: `mod.rs` the format, `theme.rs`, `layout.rs`, `paint.rs`, `run.rs` in a running game, `photo.rs` pictures without a graphics card, `desk.rs` the open one, `guide.rs` and `tools.rs` for AI tools, `ready/` the ready-made ones, `badge.rs` and `badge/` animated badges. `app/menus.rs` joins them with keys, gamepad and settings |
 | `roblox.rs`, `roblox/` | Games for Roblox: `write.rs` the place file, `read.rs` bringing one in, `run.rs` and `world/` Roblox's own objects for trying a game out, `screen.rs` its screens, `ready/` ready-made scripts, `publish.rs` sending it, `guide.rs` and `tools.rs` for AI tools |
 | `starters.rs` | The starter games. A test plays each of them to the end |
 | `sound.rs`, `audio.rs` | How the built-in sounds are made, and playing them |
@@ -241,6 +241,16 @@ Every screen works with mouse, keys and gamepad by itself. Colours are roles of 
 One code draws them in games, in the designer and in pictures. A display is only painted again when a value on it changes: keep it so, and never set values that nothing shows.
 To see the ready-made ones after a change: `MENU_PICTURES=folder cargo test -p railshot ready_screens`, and the designer with `DESIGNER=folder cargo test -p railshot the_designer`.
 Fonts in `menu/fonts` are under the SIL Open Font License, each with its text beside it. Icons are our own. Never add weapons to them.
+
+### Animated badges
+
+Ranks, medals, emblems and logos that build themselves up: `badges/NAME.json`, layers of shapes made of metal, gems or glass, and a timeline of `moves`.
+Read `badge_guide`, start from the closest one in `list_badges`, use `change_badge` or `write_badge`, and look at `preview_badge`, which shows several moments in one picture.
+A screen wears one with an element of the kind `badge`, or anywhere a picture goes as `badge:NAME`. The ready screen `rank-up` shows one in a game: `menu.show("rank-up", {badge="rank-gold", rank_title="Gold"})`.
+People make them on the page Menus, under Badges at the top. All are our own designs: never copy those of a game.
+- `badge/bake.rs` paints each layer once, on other threads in a game, and `badge/play.rs` only moves the finished pictures. Keep it that way: nothing is painted per frame.
+- A badge at rest costs nothing. `next` says when one that shines again every few seconds needs its next frame, so `again` is for rare things.
+- To see them after a change: `BADGE_PICTURES=folder BADGE_ONLY=rank-gold cargo test -p railshot ready_badges_can`, with `BADGE_CLIP=1` also every frame.
 
 ## Games for Roblox
 

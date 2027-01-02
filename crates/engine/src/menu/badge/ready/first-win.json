@@ -1,0 +1,147 @@
+{
+ "about": "A cup between laurels, for a first victory.",
+ "layers": [
+  {
+   "id": "disc",
+   "shape": "circle",
+   "w": 164,
+   "h": 164,
+   "material": "obsidian",
+   "finish": "glass",
+   "depth": 5,
+   "edge": 1.2,
+   "shadow": 0.3
+  },
+  {
+   "id": "laurel",
+   "shape": "leaf",
+   "w": 18,
+   "h": 38,
+   "material": "gold",
+   "depth": 6,
+   "fold": 0.9,
+   "copies": 6,
+   "around": 64,
+   "spread": 112,
+   "start": 100,
+   "turn": -62,
+   "mirror": true,
+   "shadow": 0.5
+  },
+  {
+   "id": "cup",
+   "shape": "icon:trophy",
+   "w": 92,
+   "h": 92,
+   "material": "gold",
+   "depth": 6,
+   "shadow": 0.6,
+   "y": -2
+  },
+  {
+   "id": "star",
+   "shape": "star",
+   "w": 22,
+   "h": 22,
+   "material": "white",
+   "points": 5,
+   "inner": 0.5,
+   "depth": 3,
+   "y": -14,
+   "finish": "flat",
+   "edge": 0,
+   "glow": 0.5
+  },
+  {
+   "id": "ribbon",
+   "shape": "ribbon",
+   "w": 104,
+   "h": 70,
+   "material": "ruby",
+   "finish": "smooth",
+   "depth": 4,
+   "y": 62,
+   "shadow": 0.6
+  }
+ ],
+ "moves": [
+  {
+   "layer": "disc",
+   "do": "appear",
+   "at": 0,
+   "before": 0.2
+  },
+  {
+   "layer": "laurel",
+   "do": "arrive",
+   "at": 0.2,
+   "for": 0.7,
+   "size": 0.6,
+   "y": 30,
+   "ease": "end"
+  },
+  {
+   "layer": "cup",
+   "do": "arrive",
+   "at": 0.25,
+   "for": 0.6,
+   "y": 60,
+   "size": 0.4
+  },
+  {
+   "layer": "star",
+   "do": "arrive",
+   "at": 0.7,
+   "for": 0.5,
+   "size": 0,
+   "turn": -144
+  },
+  {
+   "layer": "ribbon",
+   "do": "join",
+   "at": 0.65,
+   "for": 0.4,
+   "far": 40
+  },
+  {
+   "do": "flash",
+   "at": 0.75,
+   "power": 0.8
+  },
+  {
+   "do": "glow",
+   "at": 0.75,
+   "for": 1.3,
+   "power": 1.1
+  },
+  {
+   "do": "rings",
+   "at": 0.75,
+   "count": 2
+  },
+  {
+   "do": "sparks",
+   "at": 0.77,
+   "count": 14,
+   "far": 58
+  },
+  {
+   "do": "trace",
+   "at": 1.0
+  },
+  {
+   "do": "shine",
+   "at": 1.5
+  },
+  {
+   "do": "sound",
+   "at": 0.73,
+   "sound": "level-up"
+  },
+  {
+   "do": "shine",
+   "at": 5.25,
+   "again": 5
+  }
+ ]
+}

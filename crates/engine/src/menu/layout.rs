@@ -87,7 +87,7 @@ impl<'a> Work<'a> {
                 let icon = if e.picture.is_empty() { 0.0 } else { t.y.max(28.0) + 12.0 };
                 vec2(t.x + icon + if e.style == Style::Bare { 0.0 } else { 64.0 }, t.y.max(26.0) + if e.style == Style::Bare { 0.0 } else { 34.0 })
             }
-            Kind::Picture => {
+            Kind::Picture | Kind::Badge => {
                 let side = e.w.max(e.h).max(if e.w + e.h > 0.0 { 0.0 } else { 64.0 });
                 vec2(side, side)
             }
@@ -240,7 +240,7 @@ impl<'a> Work<'a> {
             let main = if grows(c_e) { left / growing as f32 } else { long(*size) };
             let (sx, sy) = c_e.at.sides();
             let (r, moved) = if column {
-                let full = matches!(c_e.stretch, Stretch::Width | Stretch::Both) || c_e.w == 0.0 && !matches!(c_e.kind, Kind::Text | Kind::Picture | Kind::Ring) && !(c_e.kind == Kind::Key && c_e.does.is_empty()) && !(c_e.kind == Kind::Box && sx >= 0);
+                let full = matches!(c_e.stretch, Stretch::Width | Stretch::Both) || c_e.w == 0.0 && !matches!(c_e.kind, Kind::Text | Kind::Picture | Kind::Badge | Kind::Ring) && !(c_e.kind == Kind::Key && c_e.does.is_empty()) && !(c_e.kind == Kind::Box && sx >= 0);
                 let w = if full { inner.width() } else { size.x };
                 let x = (inner.width() - w) * 0.5 * (sx + 1) as f32;
                 (Rect::from_min_size(inner.min + vec2(x, at), vec2(w, main)), vec2(c_e.x, c_e.y))
