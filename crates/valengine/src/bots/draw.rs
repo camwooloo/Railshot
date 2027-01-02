@@ -435,6 +435,11 @@ pub struct BotRenderer {
 }
 
 impl BotRenderer {
+    /// Body hit, head hit, kill.
+    pub fn sounds(&self) -> &[Arc<SoundEvent>; 3] {
+        &self.look.sounds
+    }
+
     pub fn new(painting: &Arc<Painting>, look: Arc<BotLook>, agents: AgentPool) -> Self {
         Self {
             look,

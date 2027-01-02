@@ -669,6 +669,18 @@ impl List {
         self.normals = normals;
     }
 
+    /// Everything drawn since the corner number `from` is seen only that much, and goes where `place` says.
+    pub fn arrive(&mut self, from: usize, part: f32, place: impl Fn(At) -> At) {
+        for c in &mut self.corners[from..] {
+            c.at = place(c.at);
+            c.color = c.color & 0x00FF_FFFF | ((alpha(c.color) as f32 * part + 0.5) as u32) << 24;
+        }
+    }
+
+    pub fn corner_count(&self) -> usize {
+        self.corners.len()
+    }
+
     /// Words from their top left corner, on whole pixels.
     pub fn text(&mut self, font: Font, size: f32, at: At, color: Color, text: &str) {
         if alpha(color) == 0 || text.is_empty() {

@@ -84,6 +84,7 @@ pub enum Face {
 pub const FACES: usize = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(usize)]
 pub enum HudSound {
     Countdown,
     RoundWon,
@@ -257,6 +258,17 @@ impl HudArt {
             }
         }
         self.pack = Some(pack);
+    }
+
+    /// Another one with the same fonts and drawings, and a list of its own.
+    pub fn beside(&self) -> Self {
+        Self {
+            list: List::new(self.list.fonts.clone()),
+            pack: self.pack.clone(),
+            fonts: self.fonts,
+            heights: self.heights,
+            ..*self
+        }
     }
 
     pub fn ready(&self) -> bool {

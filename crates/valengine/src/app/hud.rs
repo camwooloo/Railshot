@@ -1,5 +1,5 @@
 //! What is drawn over the image while playing: crosshair, HUD of the game, bots' hitboxes and scoreboard.
-use crate::app::{App, KNIFE, slot_of};
+use crate::app::{App, KNIFE};
 use crate::bots::pose::Region;
 use crate::math::{DEGREES, Vec3, clamp};
 use crate::modes::game_mode::FULL_LIFE;
@@ -9,7 +9,7 @@ use crate::skeleton::transform_point;
 use crate::spike::SpikeState;
 use crate::ui::crosshair::{Jump, is_round};
 use crate::ui::crosshair_view::{Opens, draw_crosshair, draw_scope_dot};
-use crate::ui::game::art::color;
+use crate::ui::game::art::{Face, color};
 use crate::ui::game::round::Outcome;
 use crate::ui::game::top::{Board, Column, Role, Side, Top, Ultimate};
 use crate::ui::game::{Item, WEAK};
@@ -430,7 +430,42 @@ impl App {
         clamp(self.life / FULL_LIFE, 0.0, 1.0)
     }
 
-    pub(super) fn in_hand_slot(&self) -> usize {
-        slot_of(&self.wanted_weapon)
+    /// What is still being read from the installed game, in words.
+    pub(super) fn reading_line(&self) -> String {
+        let r = &self.reads;
+        let what = [
+            (&r.hud, "interface"),
+            (&r.knife, "knife"),
+            (&r.hands, "hands"),
+            (&r.agents, "agents"),
+            (&r.impacts, "bullet marks"),
+            (&r.surfaces, "steps"),
+            (&r.voices, "voices"),
+            (&r.banners, "kill banners"),
+            (&r.stats, "weapon numbers"),
+            (&r.sky, "sky"),
+        ];
+        let all = what.iter().filter(|w| w.0.reading).map(|w| w.1);
+        let all: Vec<_> = all.collect();
+        if all.is_empty() {
+            return String::new();
+        }
+        format!("Still reading from your VALORANT: {}", all.join(", "))
+    }
+
+    /// In a corner, when there is no chat to say it.
+    pub(super) fn draw_reading(&mut self) {
+        let line = self.reading_line();
+        let Some(h) = self.hud.as_mut().filter(|_| !line.is_empty()) else {
+            return;
+        };
+        let u = self.v.screen_size().1 / 1080.0;
+        let (font, size) = (h.art.font(Face::Regular), 22.0 * u);
+        let at = [24.0 * u, 1056.0 * u - size / 2.0];
+        let shadow = (size * 0.04).max(1.0);
+        let list = &mut h.art.list;
+        let under = at.map(|v| v + shadow);
+        list.text(font, size, under, rgba(0, 0, 0, 191), &line);
+        list.text(font, size, at, rgba(236, 230, 255, 255), &line);
     }
 }

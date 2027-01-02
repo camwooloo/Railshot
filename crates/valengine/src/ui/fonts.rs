@@ -222,6 +222,72 @@ impl Fonts {
         })
     }
 
+    /// The text in lines that are not wider than that.
+    pub fn wrap(&self, font: Font, size: f32, text: &str, wide: f32) -> String {
+        #[derive(Clone, Copy, PartialEq)]
+        enum Kind {
+            Other,
+            Blank,
+            Point,
+        }
+        let kind = |c: char| match c {
+            ' ' | '\t' | '\u{3000}' => Kind::Blank,
+            '.' | ',' | ';' | '!' | '?' | '"' | '\u{3001}' | '\u{3002}' => Kind::Point,
+            _ => Kind::Other,
+        };
+        let mut out = String::with_capacity(text.len() + 8);
+        for (n, line) in text.split('\n').enumerate() {
+            if n > 0 {
+                out.push('\n');
+            }
+            let mut rest = line;
+            while !rest.is_empty() {
+                let end = self.with(font, size, |b| {
+                    let wide = wide / (size / b.size);
+                    let (mut all, mut blank, mut span) = (0f32, 0f32, 0f32);
+                    let (mut before, mut cut) = (Kind::Other, 0);
+                    for (at, c) in rest.char_indices() {
+                        if c == '\r' {
+                            continue;
+                        }
+                        let w = self.find(font, b, c).advance;
+                        let now = kind(c);
+                        if now == Kind::Blank {
+                            if before != Kind::Blank {
+                                cut = at;
+                                all += span;
+                                span = 0.0;
+                            }
+                            blank += w;
+                        } else {
+                            if before == Kind::Point && now != Kind::Point && !c.is_ascii_digit() {
+                                cut = at;
+                                all += span + blank;
+                                (span, blank) = (0.0, 0.0);
+                            }
+                            span += w;
+                        }
+                        if span + blank + all > wide {
+                            if span + blank > wide {
+                                // a word that does not fit is cut, but something has to go in the line
+                                return if at == 0 { c.len_utf8() } else { at };
+                            }
+                            return cut;
+                        }
+                        before = now;
+                    }
+                    rest.len()
+                });
+                out.push_str(&rest[..end]);
+                rest = rest[end..].trim_start_matches([' ', '\t', '\u{3000}']);
+                if !rest.is_empty() {
+                    out.push('\n');
+                }
+            }
+        }
+        out
+    }
+
     /// Before a frame: if the image got full, everything is painted again as it is needed. True: it was.
     pub fn begin(&self) -> bool {
         if !self.full.replace(false) {

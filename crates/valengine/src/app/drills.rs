@@ -69,6 +69,7 @@ impl App {
         let Some(plan) = DrillPlan::load(file) else {
             return false;
         };
+        self.menus.drill_file = file.into();
         self.play_plan(plan);
         true
     }
@@ -88,6 +89,7 @@ impl App {
     }
 
     pub fn leave_drill(&mut self) {
+        self.menus.drill_file.clear();
         self.fight.drill = None;
         self.change_match(None);
     }

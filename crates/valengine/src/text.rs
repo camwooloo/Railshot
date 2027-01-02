@@ -73,11 +73,16 @@ impl<'a> Reader<'a> {
 
 /// Six digits at most, as `%g`.
 pub fn short(v: f32) -> String {
+    digits(v, 6)
+}
+
+/// `most` of them, as `%.3g`.
+pub fn digits(v: f32, most: usize) -> String {
     let v = f64::from(v);
     if v == 0.0 || !v.is_finite() {
         return format!("{v}");
     }
-    let long = format!("{v:.5e}");
+    let long = format!("{v:.*e}", most - 1);
     let (digits, power) = long.split_once('e').unwrap_or((&long, "0"));
     let power: i32 = power.parse().unwrap_or(0);
     let trim = |t: &str| {
@@ -87,8 +92,8 @@ pub fn short(v: f32) -> String {
             t.to_string()
         }
     };
-    if (-4..6).contains(&power) {
-        trim(&format!("{v:.*}", (5 - power) as usize))
+    if (-4..most as i32).contains(&power) {
+        trim(&format!("{v:.*}", (most as i32 - 1 - power) as usize))
     } else {
         let sign = if power < 0 { '-' } else { '+' };
         format!("{}e{sign}{:02}", trim(digits), power.abs())
@@ -113,6 +118,8 @@ mod tests {
         ] {
             assert_eq!(short(v), t);
         }
+        assert_eq!(digits(6.75, 3), "6.75");
+        assert_eq!(digits(1234.0, 3), "1.23e+03");
     }
 
     #[test]

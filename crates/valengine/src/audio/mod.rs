@@ -1,5 +1,6 @@
 //! Sound, as the game mixes it.
 pub mod event;
+pub mod hit_sounds;
 pub mod mixer;
 pub mod narrator;
 pub mod surfaces;

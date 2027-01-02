@@ -18,8 +18,12 @@ pub struct Input {
     pub mouse: [i32; 2],
     /// Turns of the wheel since the last frame, up and down.
     pub wheel: [i32; 2],
-    /// Something in the interface takes what is typed.
+    /// Something of the host takes what is typed.
     pub typing: bool,
+    /// Where the mouse is in the window, in pixels. None: somewhere else.
+    pub pointer: Option<[f32; 2]>,
+    /// What was typed since the last frame.
+    pub text: String,
 }
 
 impl Default for Input {
@@ -30,6 +34,8 @@ impl Default for Input {
             mouse: [0; 2],
             wheel: [0; 2],
             typing: false,
+            pointer: None,
+            text: String::new(),
         }
     }
 }
@@ -96,9 +102,10 @@ impl Capture {
 
 impl App {
     pub(super) fn read_keys(&mut self, input: &Input) {
+        let types = self.menu_types();
         let k = &mut self.keys;
         k.mouse = input.mouse;
-        k.typing = input.typing;
+        k.typing = input.typing || types;
         k.pressed = [false; KEYS as usize];
         for q in 1..255 {
             k.pressed[q] = input.focused && input.down[q];
@@ -118,7 +125,7 @@ impl App {
         let (menu, shop) = (self.ui.menu_open, self.ui.shop_open);
         let k = &mut self.keys;
         (k.valid, k.held, k.clicked) = Default::default();
-        let typing = shop && input.typing;
+        let typing = shop && k.typing;
         for q in 0..ACTIONS {
             let mut turned = false;
             for key in self.settings.keys.0[q] {

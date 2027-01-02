@@ -125,6 +125,8 @@ impl App {
         if let (Some(_), Some(a), true) = (kit, &mut self.ability_view, stands) {
             a.draw_over(v, &frame);
         }
+        self.render_showcase(&light);
+        let v = &mut self.v;
         // Bloom is off, as on VALORANT's low graphics.
         v.close(window, light.exposure, Finish::Game, 0.0);
         let shows = self.settings.kill_banner > 0.0 && !self.level.is_menu;

@@ -56,7 +56,7 @@ impl App {
         self.options.data.to_string_lossy().into_owned()
     }
 
-    fn weapon_file(&self, name: &str) -> PathBuf {
+    pub(super) fn weapon_file(&self, name: &str) -> PathBuf {
         self.options.data.join(format!("{name}.weapon"))
     }
 
@@ -74,7 +74,7 @@ impl App {
         (self.skins_of(weapon).iter().find(|k| k.color == color)).cloned()
     }
 
-    fn save_loadout(&self) {
+    pub(super) fn save_loadout(&self) {
         if !self.options.keeps {
             return;
         }
@@ -326,6 +326,7 @@ impl App {
                         self.countdown.load(e);
                     }
                 }
+                self.dress_menus();
             }
             Err(e) => self.errors.hud = e,
         }
@@ -446,6 +447,7 @@ impl App {
 
     pub(super) fn poll_readers(&mut self) {
         let time = self.time;
+        self.poll_extraction();
         if self.request.reading
             && let Some(good) = self.reads.skin.ended(time, 0.1)
         {

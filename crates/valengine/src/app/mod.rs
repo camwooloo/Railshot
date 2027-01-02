@@ -10,6 +10,7 @@ pub mod input;
 pub mod jobs;
 mod loadout;
 mod map_parts;
+pub mod menu;
 mod narration;
 mod simulation;
 pub mod sound;
@@ -45,7 +46,7 @@ use crate::settings::keys::{Action, Toggle};
 use crate::spike::view::{SpikeLook, SpikeView};
 use crate::ui::countdown::Countdown;
 use crate::ui::fonts::Fonts;
-use crate::ui::game::art::HudArt;
+use crate::ui::game::art::{HudArt, HudSound};
 use crate::ui::game::{GameHud, Item};
 use crate::ui::painter::Painter;
 use crate::weapons::hands::{Agent, Hands};
@@ -57,6 +58,9 @@ use combat::Fight;
 use input::{Capture, Input};
 use jobs::{Job, Later};
 use loadout::{Born, Request};
+use menu::showcase::Showcase;
+use menu::skin_pictures::SkinPictures;
+use menu::{Carried, Menus, Next};
 use sound::Sound;
 use spike_play::Defuse;
 use std::cell::RefCell;
@@ -261,6 +265,18 @@ pub struct App {
     painter: Painter,
     symbols: Vec<Arc<[u8]>>,
     countdown: Countdown,
+    menus: Menus,
+    /// Of the menus: the click that opens a place may go on while it opens.
+    menu_sound: Sound,
+    /// What they played in this frame.
+    pub cues: Vec<HudSound>,
+    /// How much larger than usual the person has things on the screen.
+    pub dpi: f32,
+    /// What goes on in the next place, and where that is. None: nowhere yet.
+    pub carried: Carried,
+    pub next: Option<Next>,
+    /// The player wants to leave this place.
+    pub quit: bool,
     chat: chat::Chat,
     /// What is in the three places, until something of it changes.
     inventory: Option<[Item; 3]>,
@@ -402,6 +418,8 @@ impl App {
             fight.impacts.dice = Random::new(s);
         }
         let level = Level::new(&options.map);
+        let pictures = SkinPictures::new(device, queue, data.join("icons"));
+        let menus = Menus::new(pictures, Showcase::new(weapon()));
         let mut app = Self {
             weapon: weapon(),
             knife: weapon(),
@@ -434,7 +452,7 @@ impl App {
             drill_home: None,
             drill_streak: 0,
             round_ended: false,
-            sound,
+            sound: sound.clone(),
             player_of_sounds: None,
             has_sound,
             knife_eye: Vec3::default(),
@@ -479,6 +497,13 @@ impl App {
             fonts,
             hud,
             countdown: Countdown::default(),
+            menus,
+            menu_sound: sound,
+            cues: Vec::new(),
+            dpi: 1.0,
+            carried: Carried::new(&options.home, &data),
+            next: None,
+            quit: false,
             chat: chat::Chat::default(),
             inventory: None,
             movement: MovementSettings::default(),
@@ -515,6 +540,7 @@ impl App {
     }
 
     fn open(&mut self, now: f64) {
+        self.dress_menus();
         self.load_hud();
         let level = std::mem::take(&mut self.level);
         let mut map = Later::new(move || {
@@ -711,10 +737,8 @@ impl App {
     /// One frame: what happened until `now`, and its picture in `window`, which must be allowed to be copied from.
     pub fn frame(&mut self, window: &TextureView, input: &Input, now: f64) {
         let begun = std::time::Instant::now();
-        self.ui.focused = input.focused;
-        if self.level.is_menu {
-            self.ui.menu_open = true;
-        }
+        self.cues.clear();
+        self.read_window(input);
         self.show_screen();
         self.advance_clock(now);
         if let Some(w) = self.ways_loading.take(self.options.waits) {
@@ -775,6 +799,7 @@ impl App {
         if let Some(p) = &self.player_of_sounds {
             p.borrow_mut().update(self.settings.volume);
         }
+        self.menu_sounds();
 
         if let Some(h) = &mut self.hud {
             h.art.list.clear();
@@ -783,11 +808,19 @@ impl App {
         if !self.level.is_menu && !self.ui.menu_open {
             self.draw_hud();
         }
+        if !self.chat_shows() && !self.ui.menu_open {
+            self.draw_reading();
+        }
+        self.draw_menus(input);
         self.clock.sum.0 += begun.elapsed().as_secs_f64() * 1000.0;
         let begun = std::time::Instant::now();
         self.render_world(window, playing);
         if let Some(h) = &self.hud {
-            (self.painter).draw(&mut self.v, window, &self.fonts, &[&h.art.list]);
+            let mut lists = vec![&h.art.list];
+            if let Some(k) = &self.menus.kit {
+                lists.extend(k.lists());
+            }
+            (self.painter).draw(&mut self.v, window, &self.fonts, &lists);
         }
         self.v.end(window);
         self.clock.sum.1 += begun.elapsed().as_secs_f64() * 1000.0;

@@ -406,6 +406,15 @@ pub struct SavedDrill {
     pub name: String,
 }
 
+impl SavedDrill {
+    /// In words.
+    pub fn size(&self) -> String {
+        let what = if self.defense { "path" } else { "place" };
+        let more = if self.spots == 1 { "" } else { "s" };
+        format!("{} {what}{more}", self.spots)
+    }
+}
+
 /// By site and name.
 pub fn saved_drills(folder: &Path, map: &str) -> Vec<SavedDrill> {
     let mut r: Vec<SavedDrill> = std::fs::read_dir(folder)
