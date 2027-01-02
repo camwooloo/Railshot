@@ -1,0 +1,24 @@
+A game with lanes, as in a MOBA, is changed with data alone. No script has to be written for new heroes, abilities, rules, shops or maps.
+
+START  start_game with gaslight-lanes, or in an empty scene change_scene with {"op": "lanes", "lanes": 3}. Fields of lanes: lanes 1 to 4, length 150 to 360 m, heroes for each side (a number,
+  or a list like add_hero below), skill, scenery ("gaslight", or "none" for the rules on empty ground), seed, blocks, and rules such as wave, first, size, limit and teams.
+  blocks gives the gaslight map another look: {"tenement": ["kit/town-house/1", "my-house"], "gas-lamp": "stone-lantern", "deco-tower": null}. Left are the pieces of the map, right any blocks or
+  models, one or a list to take turns, and null leaves a piece out. Houses are 12 m wide and 9.6 m deep. Pieces: tenement, lane-street, side-street, walkway, gas-lamp, town-garden, saloon-car,
+  news-stand, steam-pipes, picture-house, deco-tower, iron-viaduct, viaduct-stairs, hearth, watch-lamp, lamp-keeper, curio-shop, gutter-golem, boiler-giant, boon-ring, coat-runner, coat-bruiser, coat-mender.
+
+CHANGE  change_scene with {"op": "match", ..}. One change can hold any of these parts, null takes a setting back, and a mistake is explained and changes nothing:
+  "hero": {"who": "Tallow", "name": "Ember", "model": "character/ember", "health": 620, "attack": {"damage": 18}}     what differs is enough
+  "ability": {"who": "Ember", "slot": 2, "like": "Frost ring", "damage": 120}     a ready ability with changes, or an own one with name and does. Without like the old one is changed. "remove": true
+  "add_hero": {"team": "enemy", "like": "Moth", "name": "Nightjar", "abilities": ["Net", "Long shot", {"name": "..", "does": "zone"}]}   "remove_hero": "Brandt"   "play_as": "Ember"
+  "rules": {"wave": 20, "limit": 15}, "sides": {"enemy": {"name": "Frost", "color": "#8fd0ff"}}, "troops": {"runner": {"health": 140}}
+  "towers": {"which": "enemy", "damage": 20}, "creatures": {"which": "giant", "health": 4000}, "boons": {"gives": "haste"}
+  "shops": {"good": {"name": "Cold iron", "price": 700, "icon": "snow", "about": "Shots hurt 20% more", "gives": {"damage": 0.2}}, "remove": "Warm broth"}
+  "map": {"lanes": 2, "length": 200}     makes the map anew. Heroes, rules, goods, the looks of troops and everything added by hand stay, changes to single towers and creatures don't
+  New characters: make_character, then use it as "model": "character/NAME". Troops look like the hidden objects "Troop runner player" and so on: change their model with update.
+
+A MAP OF YOUR OWN  {"op": "lanes", "scenery": "none"} gives the rules. Build around them, and move towers, shops and camps with update. The ways of the lanes are points in the data of the object
+  Match: lanes [{"name", "color", "points": [[x, y, z], ..]}], from the person's base to the other. Troops follow them over hills and bridges. A tower needs its lane and order.
+
+CHECK  play, walk, and read_log. run_code with  return player.data.lanes.time  and player.data.field.all shows what goes on. An even match should last 12 to 20 minutes: if it is decided too early, towers
+  need more health or waves less size. To hear about things in a script of your own: on("fallen"), on("tower_down"), on("wave"), on("match_over"), see LANES in script_guide.
+  Everybody but the person is played by the computer, as there is no multiplayer yet. Tell the person so.

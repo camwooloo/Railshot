@@ -1,5 +1,5 @@
 [
-  {"name": "Tallow", "team": "player", "health": 560, "attack": {"damage": 12, "rest": 0.2, "clip": 20}, "abilities": [
+  {"name": "Tallow", "team": "player", "health": 560, "attack": {"damage": 12}, "abilities": [
     {"name": "Lamp oil", "icon": "flame", "does": "bolt", "about": "A burning flask that bursts", "damage": 75, "cooldown": 8, "radius": 3.2, "speed": 32, "range": 34, "effect": "small-blast"},
     {"name": "Rush", "icon": "bolt", "does": "dash", "about": "Rushes ahead and hurts whoever stands in the way", "damage": 50, "cooldown": 11, "range": 9},
     {"name": "Warding light", "icon": "shield", "does": "shield", "about": "Takes harm for five seconds", "damage": 160, "cooldown": 18, "seconds": 5},

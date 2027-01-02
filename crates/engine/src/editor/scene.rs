@@ -67,11 +67,18 @@ pub struct Page {
     shown: Option<u32>,
     /// The enemy whose patrol gets another place with every press on the ground.
     pub route: Option<u32>,
+    /// A change to the match that waits until all settings are drawn, and an object to turn to.
+    pub later: Option<serde_json::Value>,
+    pub turn_to: Option<u32>,
+    /// Which kind of troops is shown.
+    pub troop: usize,
+    /// Lanes, length, scenery and seed that the map of this match will get.
+    pub map: Option<(u32, (u32, f32, bool, f32))>,
 }
 
 impl Default for Page {
     fn default() -> Self {
-        Self { tool: Tool::Move, own: false, snap: false, more: vec![], drag: None, search: String::new(), shelf: Shelf::Blocks, shelf_open: true, theme: None, shelf_find: String::new(), bare: false, save_name: None, carry: None, shown: None, route: None }
+        Self { tool: Tool::Move, own: false, snap: false, more: vec![], drag: None, search: String::new(), shelf: Shelf::Blocks, shelf_open: true, theme: None, shelf_find: String::new(), bare: false, save_name: None, carry: None, shown: None, route: None, later: None, turn_to: None, troop: 0, map: None }
     }
 }
 
@@ -750,6 +757,9 @@ impl Editor {
             Some(o) => self.object_settings(ui, r, doc, o),
             None => w::column(ui, "scene settings", r.shrink2(vec2(12.0, 10.0)), |ui| self.scene_settings(ui, doc, actions)),
         }
+        if let Err(e) = self.match_later(doc) {
+            actions.push(Action::Note(e));
+        }
     }
 
     fn object_settings(&mut self, ui: &mut Ui, r: Rect, doc: &mut Doc, old: Object) {
@@ -785,6 +795,7 @@ impl Editor {
                     self.characters.choose(m);
                     self.next_desk = Some(Desk::Characters);
                 }
+                let plays = self.match_part(ui, doc, &mut o);
                 let fights = foes::is(&o);
                 if fights {
                     self.fight(ui, doc, &mut o);
@@ -797,8 +808,9 @@ impl Editor {
                 if o.shape != Shape::None {
                     w::section(ui, &c, "Look", icon::LOOK, true, |ui| object_look(ui, &c, doc, &mut o));
                 }
-                if !fights && doc.library.rig(&o).is_some() {
+                if !fights && !plays && doc.library.rig(&o).is_some() {
                     self.fight(ui, doc, &mut o);
+                    self.make_champion(ui, doc, &mut o);
                 }
                 w::section(ui, &c, "Light", icon::LAMP, o.light.is_some(), |ui| object_light(ui, &c, doc, &mut o));
                 w::section(ui, &c, "Visual effect", icon::SPARK, o.effect.is_some(), |ui| {
@@ -838,6 +850,7 @@ impl Editor {
         if w::wide(ui, &c, "Change its look", Some(icon::LOOK), Kind::Main) {
             self.next_desk = Some(Desk::Looks);
         }
+        self.match_button(ui, doc);
         w::section(ui, &c, "Player", icon::GAMES, true, |ui| player(ui, &c, doc));
         w::section(ui, &c, "Sound", icon::MUSIC, false, |ui| sound(ui, &c, doc));
         w::section(ui, &c, "Discord", icon::PEOPLE, false, |ui| discord(ui, &c, doc, actions));

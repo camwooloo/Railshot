@@ -1,0 +1,14 @@
+[
+  {"name": "Polished brass", "icon": "target", "price": 400, "about": "Shots hurt 12% more", "gives": {"damage": 0.12}},
+  {"name": "Thick coat", "icon": "shield", "price": 400, "about": "90 more health", "gives": {"health": 90}},
+  {"name": "Quick soles", "icon": "bolt", "price": 400, "about": "9% faster on foot", "gives": {"speed": 0.09}},
+  {"name": "Warm broth", "icon": "heart", "price": 400, "about": "Gives back 4 health a second", "gives": {"regen": 4}},
+  {"name": "Spark plug", "icon": "spark", "price": 400, "about": "Abilities are 15% stronger", "gives": {"power": 0.15}},
+  {"name": "Pocket watch", "icon": "clock", "price": 500, "about": "Abilities are ready 10% sooner", "gives": {"haste": 0.1}},
+  {"name": "Night dropper", "icon": "drop", "price": 900, "about": "A seventh of the harm your shots do heals you", "gives": {"drain": 0.14, "damage": 0.06}},
+  {"name": "Long lens", "icon": "eye", "price": 900, "about": "Shots fly 25% further and hurt 10% more", "gives": {"range": 0.25, "damage": 0.1}},
+  {"name": "Riveted vest", "icon": "lock", "price": 1100, "about": "A tenth less harm, 120 more health", "gives": {"armor": 0.1, "health": 120}},
+  {"name": "Furnace heart", "icon": "flame", "price": 1300, "about": "Abilities are 30% stronger and ready 8% sooner", "gives": {"power": 0.3, "haste": 0.08}},
+  {"name": "Iron verdict", "icon": "gear", "price": 1600, "about": "Shots hurt 30% more", "gives": {"damage": 0.3}},
+  {"name": "Giant's coat", "icon": "crown", "price": 1800, "about": "350 more health, 6 a second back", "gives": {"health": 350, "regen": 6}}
+]

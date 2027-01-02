@@ -2461,6 +2461,7 @@ impl Engine {
                 Ok(json!({ "cutscene": name, "seconds": cut.seconds, "moments": seen, "notes": cut.troubles(&self.doc.scene, &self.doc.library),
                     "width": sheet.width, "height": sheet.height, "png": base64::prelude::BASE64_STANDARD.encode(sheet.png()?) }))
             }
+            "lanes_guide" => Ok(json!({ "guide": crate::lanes::rules::guide(), "match": crate::lanes::change::summary(&self.doc.scene) })),
             "script_guide" => Ok(json!({ "guide": script::guide() })),
             "read_script" => {
                 let source = script::source(&self.doc.scripts(), text("name")?)?;

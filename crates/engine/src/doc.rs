@@ -901,6 +901,9 @@ pub fn models_of(op: &Value) -> Vec<String> {
         let all: std::collections::BTreeSet<String> = crate::lanes::ops(op).unwrap_or_default().iter().flat_map(models_of).collect();
         return all.into_iter().collect();
     }
+    if op["op"] == "match" {
+        return crate::lanes::change::models(op);
+    }
     if !matches!(op["op"].as_str(), Some("place" | "row" | "scatter")) {
         return vec![];
     }
@@ -1150,6 +1153,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
         "land" => crate::land::apply(scene, op),
         "enemy" => crate::foes::change(scene, op, library),
         "lanes" => crate::lanes::change(scene, op, library),
+        "match" => crate::lanes::change::change(scene, op, library),
         "delete" => {
             let id = id(op)?;
             let n = scene.objects.len();
