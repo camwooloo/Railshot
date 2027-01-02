@@ -18,6 +18,7 @@ pub(crate) mod brush;
 mod carved;
 mod city;
 mod gaslight;
+mod vale;
 mod nature;
 mod parts;
 pub mod people;
@@ -58,7 +59,7 @@ pub struct Block {
 }
 
 pub fn all() -> impl Iterator<Item = &'static Block> {
-    [village::BLOCKS, nature::BLOCKS, land::BLOCKS, moor::BLOCKS, carved::BLOCKS, city::BLOCKS, gaslight::BLOCKS, people::BLOCKS, places::BLOCKS, shrine::BLOCKS, plants::BLOCKS, ruins::BLOCKS, hall::BLOCKS, tactical::BLOCKS, anime::BLOCKS, solids::BLOCKS].into_iter().flatten()
+    [village::BLOCKS, nature::BLOCKS, land::BLOCKS, moor::BLOCKS, carved::BLOCKS, city::BLOCKS, gaslight::BLOCKS, vale::BLOCKS, people::BLOCKS, places::BLOCKS, shrine::BLOCKS, plants::BLOCKS, ruins::BLOCKS, hall::BLOCKS, tactical::BLOCKS, anime::BLOCKS, solids::BLOCKS].into_iter().flatten()
 }
 pub fn find(name: &str) -> Option<&'static Block> {
     all().find(|b| b.name == name)

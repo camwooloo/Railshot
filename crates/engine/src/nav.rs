@@ -82,7 +82,8 @@ impl Grid {
         let test = hard(soft);
         let filter = QueryFilter::default().predicate(&test);
         let far = STEP_UP + 0.05 + DROP + 0.5;
-        let f = match physics.cast_ray_and_get_normal(&Ray::new(middle, Vec3::NEG_Y), far, true, filter) {
+        // A hair beside the middle: a ray that runs down right along the edge between two triangles of the land can miss both.
+        let f = match physics.cast_ray_and_get_normal(&Ray::new(middle + Vec3::new(0.0037, 0.0, 0.0023), Vec3::NEG_Y), far, true, filter) {
             None => Floor { from, low: from - far, stand: false },
             // It begins inside of something.
             Some((_, h)) if h.time_of_impact <= 0.0 => Floor { from, low: from, stand: false },
@@ -905,6 +906,20 @@ mod tests {
         }
     }
     const ROOM: Room = Room { radius: 0.3, height: 1.8 };
+
+    /// Squares whose middles lie right on the edges between the triangles of the land are ground like all others.
+    #[test]
+    fn the_land_has_no_gaps() {
+        let mut s = Scene::default();
+        s.objects.clear();
+        crate::land::apply(&mut s, &serde_json::json!({"op": "land", "do": "make", "shape": "flat", "size": 64, "step": 0.5})).unwrap();
+        let mut w = World::new(&s, Rc::default());
+        go(&mut w, 0.1);
+        for radius in [0.5, 0.6, 0.7] {
+            let way = w.find_way(Room { radius, height: 1.8 }, Vec3::new(-20.0, 0.0, 3.1), Vec3::new(20.0, 0.0, -3.0));
+            assert!(way.whole, "{radius}");
+        }
+    }
 
     #[test]
     fn goes_around_a_wall_and_through_a_door() {

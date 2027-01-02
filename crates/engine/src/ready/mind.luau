@@ -5,6 +5,7 @@
 local set = self.data
 local S = {}                            -- what each of them has in mind
 local together = {}                     -- the lane that a side goes for late in a match
+local defend = {}                       -- the lane where the other side comes in numbers
 local prize = {}                        -- the great creature that a side goes for
 local group = (set.group or 9) * 60
 
@@ -38,6 +39,7 @@ local function order(id, s, o)
     local old = s.order
     if old and old.kind == o.kind and old.target == o.target and time() - s.told < 1.5 and (not o.to or far(old.to, o.to) < 0.5) then return end
     s.order, s.told = o, time()
+    player.data.field.all[id].wants = o
     o.object = id
     send("order", o)
 end
@@ -126,7 +128,7 @@ local function think(id, u, s, all, M)
     local dir = if u.team == "player" then 1 else -1
 
     -- HOME when it gets dangerous, and back when all is well again.
-    if s.mode ~= "home" and (part < 0.3 - skill * 0.06 or a.foes > a.friends and part < 0.48) then s.mode = "home" end
+    if s.mode ~= "home" and (part < 0.28 - skill * 0.1 or a.foes > a.friends and part < 0.42) then s.mode = "home" end
     if s.mode == "home" then
         if part > 0.93 and u.mana > u.max_mana * 0.75 then
             s.mode = "lane"
@@ -142,7 +144,7 @@ local function think(id, u, s, all, M)
         end
     end
 
-    local lane = if M.time > group and together[u.team] then together[u.team] else s.lane
+    local lane = defend[u.team] or (if M.time > group and together[u.team] then together[u.team] else s.lane)
     local l = M.ways[lane] or M.ways[1]
     local here, off = along(l, u.at)
 
@@ -155,9 +157,9 @@ local function think(id, u, s, all, M)
     if a.foe then
         local theirs = a.foe.health / a.foe.max
         local sheltered = a.tower and far(place(a.foe), a.tower.at) < 9.5 and a.company < 3
-        local brave = part * a.friends * (1 + u.level * 0.06) > theirs * a.foes * (1 + (a.foe.level or 1) * 0.06) * (1.05 - skill * 0.2)
+        local brave = part * a.friends * (1 + u.level * 0.06) > theirs * a.foes * (1 + (a.foe.level or 1) * 0.06) * (0.92 - skill * 0.2)
         use(id, u, s, a, false)
-        if (brave and part > 0.35 or theirs < 0.2) and not sheltered and (a.gap < u.reach + 2.5 or theirs < 0.45) then
+        if (brave and part > 0.35 or theirs < 0.2) and not sheltered and (a.gap < u.reach + 3.5 or theirs < 0.55) then
             s.chase = s.chase or time()
             if time() - s.chase < 6 then return order(id, s, { kind = "attack", target = a.foe_id }) end
         else
@@ -262,6 +264,21 @@ local function plan()
                 if o.kind == "giant" and (o.health or 0) > 0 then prize[team] = id end
             end
         end
+        -- Whoever comes close to a tower of theirs in numbers is met there.
+        local count, threat, worst = {}, nil, 0
+        for _, u in field.all do
+            if u.kind == "champion" and u.team == other and not u.hidden and not u.unseen then
+                for i, l in M.ways do
+                    local s, off = along(l, u.at)
+                    if off < 9 and (if team == "player" then s < l.length * 0.44 else s > l.length * 0.56) then
+                        count[i] = (count[i] or 0) + 1
+                        if count[i] > worst then threat, worst = i, count[i] end
+                        break
+                    end
+                end
+            end
+        end
+        defend[team] = if worst >= 2 and (M.time > group or worst >= 3) then threat else nil
         if M.time > group and time() > (together[team .. "until"] or 0) then
             together[team .. "until"] = time() + 40
             -- Where the other side has the least left.

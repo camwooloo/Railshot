@@ -149,11 +149,11 @@ struct Plan {
 /// What goes on into the settings of the match as it is.
 const SETTINGS: [&str; 15] = ["view", "rewards", "sight", "wave", "first", "size", "limit", "crumble", "teams", "troops", "grows", "income", "wide", "map", "display"];
 /// The pieces of the map that `blocks` can replace.
-const PARTS: [&str; 29] = [
+const PARTS: [&str; 32] = [
     "tenement", "lane-street", "side-street", "walkway", "gas-lamp", "town-garden", "saloon-car", "news-stand", "steam-pipes", "picture-house", "deco-tower", "iron-viaduct", "viaduct-stairs", "tram-wires",
     "hearth", "watch-lamp", "lamp-keeper", "curio-shop", "gutter-golem", "boiler-giant", "boon-ring", "coat-runner", "coat-bruiser", "coat-mender",
     // Only on the map seen from above.
-    "tree", "bush", "boulder", "high-grass", "light",
+    "tree", "bush", "boulder", "high-grass", "light", "sprig", "pebble", "ruin",
 ];
 const FIELDS: [&str; 29] = ["op", "layout", "view", "rewards", "sight", "lanes", "length", "heroes", "skill", "scenery", "seed", "blocks", "ground", "square", "path", "style", "environment", "troops", "grows", "income", "wide", "map", "display", "wave", "first", "size", "limit", "crumble", "teams"];
 
@@ -852,9 +852,18 @@ mod tests {
                     if M.over then s ..= ' OVER ' .. M.over end
                     menu.set('sum', s)",
                 ).unwrap();
+                let over = p.game().world.menus.get("sum").is_some_and(|v| v.to_string().contains("OVER"));
                 println!("{:.0} s: {}", begun.elapsed().as_secs_f32(), p.game().world.menus.get("sum").map(|v| v.to_string()).unwrap_or_default());
+                // Anything else that one wants to know: code that sets the display value "more".
+                if let Ok(code) = std::env::var("LANES_ASK") {
+                    p.run(&code).unwrap();
+                    println!("    {}", p.game().world.menus.get("more").map(|v| v.to_string()).unwrap_or_default());
+                }
                 if p.game().log.errors > 0 {
                     println!("{:?}", p.game().log.lines);
+                }
+                if over {
+                    break;
                 }
             }
         }

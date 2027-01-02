@@ -118,7 +118,7 @@ impl Ground {
     }
     fn height(&self, p: Vec2) -> f32 {
         let d = self.off(p);
-        let wall = smooth(0.0, 1.1, d) * (2.3 + rough(p, 5.0) * 1.1) + smooth(1.5, 7.0, d) * rough(p, 9.0) * 1.3;
+        let wall = smooth(-0.1, 1.75, d) * (2.3 + rough(p, 5.0) * 1.1) + smooth(2.0, 7.0, d) * rough(p, 9.0) * 1.3;
         // Behind the edge it rises into hills.
         let out = (p.abs().max_element() - HALF).max(0.0);
         let hills = smooth(0.0, 22.0, out) * (4.0 + rough(p, 17.0) * 7.0);
@@ -279,18 +279,34 @@ pub(super) fn ops(p: &Plan, m: &mut Map2) {
     };
     let tall = place["tall"].as_f64().unwrap_or(4.5) as f32;
     let mut stands: Vec<(Vec2, f32)> = vec![];
-    for (piece, count, tall, wide, apart) in [("tree", 1900, tall, 1.3, 2.9f32), ("bush", 2600, 0.9, 0.5, 1.5), ("boulder", 700, 0.8, 0.6, 2.6)] {
+    // How many tries, how tall, how wide, how far apart, and how far from where one walks.
+    for (piece, count, tall, wide, apart, from) in [("tree", 5200, tall, 0.9, 2.2f32, 1.5), ("ruin", 420, 1.9, 0.4, 9.0, 1.5), ("boulder", 900, 0.9, 0.6, 3.4, 1.3), ("bush", 6500, 0.9, 0.4, 1.25, 1.25)] {
+        let mut same: Vec<Vec2> = vec![];
         for _ in 0..count {
-            let q = vec2(m.roll(1700) as f32, m.roll(1700) as f32) * 0.1 - 85.0;
-            let size = 0.8 + m.roll(40) as f32 * 0.01;
+            let q = vec2(m.roll(1800) as f32, m.roll(1800) as f32) * 0.1 - 90.0;
+            let size = 0.75 + m.roll(50) as f32 * 0.01;
             let d = g.off(q);
-            // Behind the edge a few are enough.
-            if d < 0.9 || q.abs().max_element() > HALF + 4.0 && m.roll(3) > 0 || g.hides(q, tall * size, wide) || stands.iter().any(|(o, r)| o.distance(q) < apart.max(*r)) {
+            // Behind the edge the woods end after a while.
+            if d < from || q.abs().max_element() > HALF + 12.0 && m.roll(3) > 0 || g.hides(q, tall * size, wide) || same.iter().any(|o| o.distance(q) < apart) || stands.iter().any(|(o, r)| o.distance(q) < *r) {
                 continue;
             }
-            stands.push((q, if piece == "tree" { 1.7 } else { 1.0 }));
-            let (v, yaw) = (1 + m.roll(3), m.roll(360) as f32);
+            same.push(q);
+            let (v, yaw) = (1 + m.roll(5), m.roll(360) as f32);
             put(m, piece, v, q, yaw, size);
+        }
+        let room = [1.0, 0.9, 0.9, 0.0][["tree", "ruin", "boulder", "bush"].iter().position(|p| *p == piece).unwrap_or(0)];
+        stands.extend(same.into_iter().map(|q| (q, room)));
+    }
+    // Small things at the foot of the walls and beside the ways, low enough to walk over.
+    for (piece, count, near, far) in [("sprig", 1500, -1.6, 0.0), ("pebble", 420, -1.3, 0.1)] {
+        for _ in 0..count {
+            let q = vec2(m.roll(1400) as f32, m.roll(1400) as f32) * 0.1 - HALF;
+            let size = 0.7 + m.roll(60) as f32 * 0.01;
+            let d = g.off(q);
+            if d > near && d < far && to_line(q, &RIVER) > 4.5 {
+                let (v, yaw) = (1 + m.roll(5), m.roll(360) as f32);
+                put(m, piece, v, q, yaw, size);
+            }
         }
     }
     for b in BUSHES {

@@ -1,59 +1,59 @@
 [
-  {"name": "Marlow", "team": "player", "health": 540, "health_level": 62, "regen": 3, "speed": 4.5, "mana": 380, "color": "#ffb648", "attack": {"damage": 25, "range": 6, "rest": 1.0}, "abilities": [
+  {"name": "Marlow", "team": "player", "health": 540, "health_level": 48, "regen": 3, "speed": 4.5, "mana": 380, "color": "#ffb648", "attack": {"damage": 29, "range": 6, "rest": 1.0}, "abilities": [
     {"name": "Lamp flask", "icon": "flame", "does": "bolt", "about": "A burning flask that bursts on the first it hits", "damage": 80, "cooldown": 6, "cost": 45, "range": 10.5, "radius": 2.2, "speed": 17, "effect": "small-blast"},
     {"name": "Oil slick", "icon": "drop", "does": "zone", "about": "Burning oil that hurts and slows whoever stands in it", "damage": 110, "cooldown": 11, "cost": 65, "range": 9, "radius": 2.8, "seconds": 3, "slow": 0.35},
     {"name": "Flicker step", "icon": "bolt", "does": "dash", "about": "Jumps ahead like a flame in the wind", "damage": 40, "cooldown": 14, "cost": 50, "range": 4.5},
     {"name": "Falling lantern", "icon": "star", "does": "blast", "about": "A great lantern comes down and stuns everybody below", "damage": 260, "cooldown": 75, "cost": 100, "range": 11, "radius": 4, "wait": 0.9, "stun": 1, "effect": "explosion"}
   ]},
-  {"name": "Toll", "team": "player", "health": 680, "health_level": 86, "regen": 4, "speed": 4.3, "mana": 280, "color": "#e8a04a", "attack": {"damage": 30, "range": 2.3, "rest": 1.15}, "abilities": [
+  {"name": "Toll", "team": "player", "health": 680, "health_level": 67, "regen": 4, "speed": 4.3, "mana": 280, "color": "#e8a04a", "attack": {"damage": 35, "range": 2.3, "rest": 1.15}, "abilities": [
     {"name": "Bell strike", "icon": "bell", "does": "blast", "about": "Strikes the ground close ahead so that it rings", "damage": 85, "cooldown": 8, "cost": 45, "range": 3.2, "radius": 2.8, "wait": 0.35, "slow": 0.35, "effect": "shockwave"},
     {"name": "Bronze skin", "icon": "shield", "does": "shield", "about": "Takes harm for four seconds", "damage": 130, "cooldown": 15, "cost": 55, "seconds": 4},
     {"name": "Charge", "icon": "bolt", "does": "dash", "about": "Runs ahead and stuns whoever stands in the way", "damage": 70, "cooldown": 14, "cost": 60, "range": 5.5, "stun": 0.8},
     {"name": "Midnight toll", "icon": "crown", "does": "blast", "about": "Everybody near is stunned by twelve strokes at once", "damage": 230, "cooldown": 80, "cost": 100, "range": 3, "radius": 5, "wait": 0.5, "stun": 1.3, "effect": "shockwave"}
   ]},
-  {"name": "Burdock", "team": "player", "health": 620, "health_level": 78, "regen": 4, "speed": 4.7, "mana": 300, "color": "#a8d05a", "attack": {"damage": 29, "range": 2.2, "rest": 0.95}, "abilities": [
+  {"name": "Burdock", "team": "player", "health": 620, "health_level": 61, "regen": 4, "speed": 4.7, "mana": 300, "color": "#a8d05a", "attack": {"damage": 34, "range": 2.2, "rest": 0.95}, "abilities": [
     {"name": "Claw hook", "icon": "down", "does": "pull", "about": "Drags somebody near", "damage": 70, "cooldown": 12, "cost": 50, "range": 8.5, "pull": 7, "speed": 20},
     {"name": "Snap trap", "icon": "lock", "does": "zone", "about": "A trap that bites whoever stays in it", "damage": 110, "cooldown": 10, "cost": 45, "range": 6, "radius": 2.2, "seconds": 3, "slow": 0.45},
     {"name": "Scurry", "icon": "paw", "does": "dash", "about": "Darts ahead and bites", "damage": 65, "cooldown": 8, "cost": 40, "range": 5},
     {"name": "Swarm from below", "icon": "paw", "does": "blast", "about": "The ground opens, and everything bites at once", "damage": 260, "cooldown": 70, "cost": 100, "range": 7, "radius": 3.8, "wait": 0.6, "slow": 0.5, "effect": "smoke-screen"}
   ]},
-  {"name": "Hazel", "team": "player", "health": 520, "health_level": 60, "regen": 3, "speed": 4.5, "mana": 320, "color": "#ffd24a", "attack": {"damage": 28, "range": 6.5, "rest": 0.9}, "abilities": [
+  {"name": "Hazel", "team": "player", "health": 520, "health_level": 47, "regen": 3, "speed": 4.5, "mana": 320, "color": "#ffd24a", "attack": {"damage": 32, "range": 6.5, "rest": 0.9}, "abilities": [
     {"name": "Long sting", "icon": "target", "does": "bolt", "about": "A sting that flies far and hurts one", "damage": 95, "cooldown": 7, "cost": 45, "range": 12, "speed": 24, "size": 0.28},
     {"name": "Honey", "icon": "drop", "does": "zone", "about": "Sticks to the feet of everybody in it", "damage": 70, "cooldown": 13, "cost": 60, "range": 9, "radius": 2.8, "seconds": 3.5, "slow": 0.5},
     {"name": "Smoke puff", "icon": "wave", "does": "dash", "about": "Away behind a puff of smoke", "damage": 0, "cooldown": 16, "cost": 50, "range": 4.5},
     {"name": "The whole hive", "icon": "sun", "does": "bolt", "about": "A cloud of bees that bursts over everybody near", "damage": 280, "cooldown": 70, "cost": 100, "range": 12, "radius": 3.4, "speed": 13, "size": 0.6, "effect": "small-blast"}
   ]},
-  {"name": "Pleat", "team": "player", "health": 560, "health_level": 66, "regen": 3, "speed": 4.5, "mana": 380, "color": "#58b8e0", "attack": {"damage": 21, "range": 5.5, "rest": 1.1}, "abilities": [
+  {"name": "Pleat", "team": "player", "health": 560, "health_level": 51, "regen": 3, "speed": 4.5, "mana": 380, "color": "#58b8e0", "attack": {"damage": 24, "range": 5.5, "rest": 1.1}, "abilities": [
     {"name": "Needle", "icon": "target", "does": "bolt", "about": "A needle that slows whom it hits", "damage": 65, "cooldown": 7, "cost": 40, "range": 10.5, "speed": 22, "slow": 0.3},
     {"name": "Quick stitch", "icon": "heart", "does": "heal", "about": "Heals friends nearby", "damage": 85, "cooldown": 12, "cost": 70, "radius": 6},
     {"name": "Thread pull", "icon": "down", "does": "pull", "about": "Pulls somebody along on a thread", "damage": 55, "cooldown": 15, "cost": 60, "range": 9, "pull": 5, "speed": 20},
     {"name": "Great cloth", "icon": "shield", "does": "shield", "about": "A cloth over everybody near takes harm", "damage": 230, "cooldown": 75, "cost": 100, "seconds": 5, "radius": 8}
   ]},
-  {"name": "Sparrow", "team": "enemy", "health": 520, "health_level": 60, "regen": 3, "speed": 4.6, "mana": 380, "color": "#9fd8ff", "attack": {"damage": 25, "range": 6, "rest": 1.0}, "abilities": [
+  {"name": "Sparrow", "team": "enemy", "health": 520, "health_level": 47, "regen": 3, "speed": 4.6, "mana": 380, "color": "#9fd8ff", "attack": {"damage": 29, "range": 6, "rest": 1.0}, "abilities": [
     {"name": "Cutting gust", "icon": "wave", "does": "bolt", "about": "A gust that hits everybody close together", "damage": 80, "cooldown": 6, "cost": 45, "range": 11, "radius": 2, "speed": 18, "effect": "small-blast"},
     {"name": "Whirl", "icon": "wave", "does": "blast", "about": "The air turns and throws everybody off their feet", "damage": 70, "cooldown": 12, "cost": 65, "range": 9, "radius": 2.6, "wait": 0.5, "stun": 0.9, "effect": "dust-wind"},
     {"name": "Updraft", "icon": "up", "does": "dash", "about": "Glides away on a sudden wind", "damage": 30, "cooldown": 13, "cost": 45, "range": 5},
     {"name": "Kite storm", "icon": "star", "does": "zone", "about": "A storm that stays where it is called", "damage": 320, "cooldown": 75, "cost": 100, "range": 10, "radius": 4.2, "seconds": 4, "slow": 0.35, "effect": "lightning-strike"}
   ]},
-  {"name": "Ashlar", "team": "enemy", "health": 690, "health_level": 88, "regen": 4, "speed": 4.3, "mana": 280, "color": "#b0c0e0", "attack": {"damage": 30, "range": 2.3, "rest": 1.15}, "abilities": [
+  {"name": "Ashlar", "team": "enemy", "health": 690, "health_level": 69, "regen": 4, "speed": 4.3, "mana": 280, "color": "#b0c0e0", "attack": {"damage": 35, "range": 2.3, "rest": 1.15}, "abilities": [
     {"name": "Hammer fall", "icon": "gear", "does": "blast", "about": "Breaks the ground ahead", "damage": 85, "cooldown": 8, "cost": 45, "range": 3.2, "radius": 2.8, "wait": 0.35, "slow": 0.35, "effect": "shockwave"},
     {"name": "Hewn skin", "icon": "shield", "does": "shield", "about": "Takes harm for four seconds", "damage": 130, "cooldown": 15, "cost": 55, "seconds": 4},
     {"name": "Shoulder rush", "icon": "bolt", "does": "dash", "about": "Runs into the crowd and stuns", "damage": 70, "cooldown": 14, "cost": 60, "range": 5.5, "stun": 0.8},
     {"name": "Landslide", "icon": "crown", "does": "blast", "about": "The ground moves under everybody near", "damage": 230, "cooldown": 80, "cost": 100, "range": 3, "radius": 5, "wait": 0.5, "stun": 1.3, "effect": "shockwave"}
   ]},
-  {"name": "Sedge", "team": "enemy", "health": 610, "health_level": 78, "regen": 4, "speed": 4.7, "mana": 300, "color": "#ff9a6a", "attack": {"damage": 29, "range": 2.2, "rest": 0.95}, "abilities": [
+  {"name": "Sedge", "team": "enemy", "health": 610, "health_level": 61, "regen": 4, "speed": 4.7, "mana": 300, "color": "#ff9a6a", "attack": {"damage": 34, "range": 2.2, "rest": 0.95}, "abilities": [
     {"name": "Cast net", "icon": "lock", "does": "pull", "about": "A net on a line drags somebody near", "damage": 70, "cooldown": 12, "cost": 50, "range": 8.5, "pull": 7, "speed": 20},
     {"name": "Marsh gas", "icon": "drop", "does": "zone", "about": "Stings in the eyes of whoever stays in it", "damage": 120, "cooldown": 10, "cost": 45, "range": 6, "radius": 2.4, "seconds": 3, "slow": 0.3, "effect": "poison-cloud"},
     {"name": "Leap", "icon": "paw", "does": "dash", "about": "Jumps ahead and strikes", "damage": 65, "cooldown": 8, "cost": 40, "range": 5},
     {"name": "High water", "icon": "wave", "does": "blast", "about": "A wave breaks over the place and carries the feet away", "damage": 260, "cooldown": 70, "cost": 100, "range": 7, "radius": 3.8, "wait": 0.6, "slow": 0.5, "effect": "splash"}
   ]},
-  {"name": "Nettle", "team": "enemy", "health": 520, "health_level": 60, "regen": 3, "speed": 4.5, "mana": 320, "color": "#9be04a", "attack": {"damage": 28, "range": 6.5, "rest": 0.9}, "abilities": [
+  {"name": "Nettle", "team": "enemy", "health": 520, "health_level": 47, "regen": 3, "speed": 4.5, "mana": 320, "color": "#9be04a", "attack": {"damage": 32, "range": 6.5, "rest": 0.9}, "abilities": [
     {"name": "Green spark", "icon": "spark", "does": "bolt", "about": "A spark that flies far and hurts one", "damage": 95, "cooldown": 7, "cost": 45, "range": 12, "speed": 24, "size": 0.28},
     {"name": "Briar patch", "icon": "leaf", "does": "zone", "about": "Thorns that hold on to everybody", "damage": 70, "cooldown": 13, "cost": 60, "range": 9, "radius": 2.8, "seconds": 3.5, "slow": 0.5},
     {"name": "Side step", "icon": "right", "does": "dash", "about": "Out of the way", "damage": 0, "cooldown": 16, "cost": 50, "range": 4.5},
     {"name": "Wildfire", "icon": "flame", "does": "bolt", "about": "Green fire that bursts over everybody near", "damage": 280, "cooldown": 70, "cost": 100, "range": 12, "radius": 3.4, "speed": 13, "size": 0.6, "effect": "explosion"}
   ]},
-  {"name": "Quill", "team": "enemy", "health": 560, "health_level": 66, "regen": 3, "speed": 4.5, "mana": 380, "color": "#ff7a8a", "attack": {"damage": 21, "range": 5.5, "rest": 1.1}, "abilities": [
+  {"name": "Quill", "team": "enemy", "health": 560, "health_level": 51, "regen": 3, "speed": 4.5, "mana": 380, "color": "#ff7a8a", "attack": {"damage": 24, "range": 5.5, "rest": 1.1}, "abilities": [
     {"name": "Ink blot", "icon": "drop", "does": "bolt", "about": "Slows whom it hits", "damage": 65, "cooldown": 7, "cost": 40, "range": 10.5, "speed": 22, "slow": 0.3},
     {"name": "Kind words", "icon": "heart", "does": "heal", "about": "Heals friends nearby", "damage": 85, "cooldown": 12, "cost": 70, "radius": 6},
     {"name": "Red line", "icon": "down", "does": "pull", "about": "Pulls somebody along on a line", "damage": 55, "cooldown": 15, "cost": 60, "range": 9, "pull": 5, "speed": 20},
