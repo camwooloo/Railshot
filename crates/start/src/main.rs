@@ -85,7 +85,7 @@ fn start(args: &[String]) -> Result<(), String> {
     for _ in 0..40 {
         std::thread::sleep(std::time::Duration::from_millis(250));
         match program.try_wait() {
-            Ok(Some(end)) if !end.success() => return Err(format!("Railshot stopped: {}", pc::why_it_stopped())),
+            Ok(Some(end)) if !end.success() => return Err(format!("Railshot stopped: {} ({end})", pc::why_it_stopped())),
             Ok(Some(_)) => break,
             _ => {}
         }

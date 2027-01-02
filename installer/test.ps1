@@ -27,7 +27,9 @@ function Until($what, $seconds, [scriptblock]$is) {
 function Version { (Get-ItemProperty HKCU:\Software\Railshot -ErrorAction Ignore).Version }
 # The title tells our window from the ones that a program keeps to itself.
 function Windows($title) { @(Get-Process Railshot*, railshot-start -ErrorAction Ignore | Sort-Object Id -Unique | Where-Object MainWindowTitle -eq $title) }
-function Leave { Windows "Railshot" | Stop-Process; Start-Sleep 1 }
+# What started the program goes first: for its first seconds it would say in a window that Railshot stopped.
+function Leave { Get-Process railshot-start -ErrorAction Ignore | Stop-Process; Windows "Railshot" | Stop-Process; Start-Sleep 1 }
+function Stops { @(Get-Content "$HOME\.railshot\start.log" -ErrorAction Ignore | Where-Object { $_ -match "Railshot stopped" }).Count }
 function Key($process, $keys) {
     $null = (New-Object -ComObject WScript.Shell).AppActivate($process.Id)
     Start-Sleep -Milliseconds 400
@@ -61,6 +63,7 @@ if (-not $Short) {
     $other = "$HOME\Railshot\Öther game"
     New-Item -ItemType Directory -Force "$other\scenes" | Out-Null
     '{"railshot":1,"name":"Öther game"}' | Set-Content "$other\Öther game.railshot" -Encoding utf8NoBOM
+    $stops = Stops
     # As the Explorer does it: Windows finds the program by the ending.
     Start-Process "$other\Öther game.railshot"
     Until "it opens" 60 { (Opened $other) -and (Windows "Railshot") }
@@ -70,6 +73,7 @@ if (-not $Short) {
     Until "the open window goes over to another one" 120 { (Opened "$HOME\Railshot\My game") -and -not (Opened $other) -and (Windows "Railshot") }
     Check "in one window" (@(Windows "Railshot").Count -eq 1)
     Start-Sleep 5; Picture "project-2"
+    Check "the one before closed without a mistake" ((Stops) -eq $stops)
     Leave
 }
 
