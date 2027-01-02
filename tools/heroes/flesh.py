@@ -106,7 +106,7 @@ class Rig:
         h, sp, c = s.ys[:3]; C, H = ramp(sp + .25 * (c - sp), c + .5 * (c - sp), y), ramp(sp + .1 * (c - sp), h + .1 * (sp - h), y); return {"Chest": C, "Spine": (1 - C) * (1 - H), "Hips": (1 - C) * H}
     def top(s, p, inner=-.045, outer=.080, chest=.14, bend=.05, pit=(-.135, -.085)):
         """A shirt or coat with its arms: `chest` is how far out the body alone counts, `pit` how far below the arm the body begins."""
-        B = s.B; u, v = limb(B, p); y = p[:, 1]; L = side(p); a = ramp(inner, outer, u) * ramp(chest - .02, chest + .05, np.abs(p[:, 0]) + .05 * ramp(B.SY - .05, B.SY + .05, y)) * ramp(*pit, v); low = ramp(B.UPPER - bend, B.UPPER + bend, u)
+        B = s.B; u, v = limb(B, p); y = p[:, 1]; L = side(p); a = ramp(inner, outer, u) * ramp(chest - .02, chest + .05, np.abs(p[:, 0]) + .05 * ramp(B.SY - .05, B.SY + .05, y)) * np.maximum(ramp(*pit, v), ramp(.30, .36, u) * ramp(-.20, -.16, v)); low = ramp(B.UPPER - bend, B.UPPER + bend, u)
         n = ramp(s.ys[3] - .02, s.ys[3] + .07, y) * (1 - a); o = {k: w * (1 - a) * (1 - n) for k, w in s.torso(y).items()}; h = ramp(B.WRIST - .03, B.WRIST + .025, u) * a
         return add(o, {"Neck": n * (1 - a)}, both("Shoulder", L, a * .22 * (1 - low)), both("UpperArm", L, a * .78 * (1 - low)), both("LowerArm", L, a * low * (1 - h)), both("Hand", L, h * low))
     def hands(s, p):
