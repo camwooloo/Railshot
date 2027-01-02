@@ -1,46 +1,46 @@
-name: Movement test start
+name: Movement test build
 on:
   push:
     branches: [movement-test-build]
 permissions:
   contents: read
-  actions: read
 jobs:
-  start:
+  build:
     runs-on: windows-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        extra: ["", "--quality low --size 480x270"]
+    timeout-minutes: 60
     steps:
-      # The build of run 53247732138, as it is handed out
-      - uses: actions/download-artifact@v4
-        with: { name: Railshot-Movement-Test, path: out, run-id: 53247732138, github-token: "${{ github.token }}" }
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --profile fast --locked -p railshot
+        env: { RUSTFLAGS: "-C target-feature=+crt-static" }
       - shell: pwsh
         run: |
-          $to = Resolve-Path "out\Railshot Movement Test"
-          Get-ChildItem -Recurse $to | Format-Table Length, FullName
-          Get-Content "$to\START Movement Test.cmd"
-          $extra = "${{ matrix.extra }}"
-          if ($extra) { Start-Process "$to\files\railshot.exe" "--root `"$to\files`" --game rooftop-run $extra" }
-          else { cmd /c "$to\START Movement Test.cmd" }
+          $to = "out\Railshot Movement Test 2"
+          New-Item -ItemType Directory "$to\files\scenes" | Out-Null
+          Copy-Item target\fast\railshot.exe "$to\files\railshot.exe"
+          Copy-Item LICENSE* "$to\files\" -ErrorAction SilentlyContinue
+          '@start "" "%~dp0files\railshot.exe" --root "%~dp0files" --game rooftop-run' | Set-Content -Encoding ascii "$to\START Movement Test 2.cmd"
+          Set-Content "$to\files\scenes\about.txt" "Scenes you save in the editor land here."
+          Set-Content "$to\READ ME.txt" (Get-Content installer\movement-test.txt -Raw)
+      - uses: actions/upload-artifact@v4
+        with: { name: Railshot-Movement-Test-2, path: out }
+      - shell: pwsh
+        run: |
+          $to = Resolve-Path "out\Railshot Movement Test 2"
+          & "$to\files\railshot.exe" --help | Select-Object -First 3
+          cmd /c "$to\START Movement Test 2.cmd"
           $file = "$to\files\.railshot\control.json"
           foreach ($i in 1..90) { if (Test-Path $file) { break }; Start-Sleep 1 }
+          Get-Process railshot | Format-Table Id, StartTime, MainWindowTitle
           $c = Get-Content $file | ConvertFrom-Json
-          function Ask($command, $with) {
-            foreach ($try in 1..5) {
-              $t = [Net.Sockets.TcpClient]::new("127.0.0.1", $c.port); $s = $t.GetStream()
-              $w = [IO.StreamWriter]::new($s); $w.AutoFlush = $true; $r = [IO.StreamReader]::new($s)
-              $w.WriteLine((@{ token = $c.token; command = $command; args = $with } | ConvertTo-Json -Compress))
-              $a = $r.ReadLine()
-              $p = Get-Process railshot -ErrorAction SilentlyContinue
-              Write-Host (Get-Date -Format T) $command "cpu" $p.CPU $a.Substring(0, [Math]::Min(1500, $a.Length))
-              if ($a -notmatch "took too long") { return $a }
-              if (-not $p) { throw "it closed" }
-            }
-            throw "never answered"
+          # Without a graphics card the first picture can take longer than an answer may.
+          foreach ($n in 1..5) {
+            $t = [Net.Sockets.TcpClient]::new("127.0.0.1", $c.port); $s = $t.GetStream()
+            $w = [IO.StreamWriter]::new($s); $w.AutoFlush = $true; $r = [IO.StreamReader]::new($s)
+            $w.WriteLine((@{ token = $c.token; command = "status"; args = @{} } | ConvertTo-Json -Compress))
+            $a = $r.ReadLine(); $a.Substring(0, [Math]::Min(1500, $a.Length))
+            if ($a -match '"doing":"Playing"') { break }
           }
-          $a = Ask "status" @{}
           if ($a -notmatch "rooftop|Rooftop") { throw "not the movement game" }
           if ($a -notmatch '"doing":"Playing"') { throw "does not play" }

@@ -65,7 +65,8 @@ OBJECTS  `self` is the object the script belongs to (nil in a scene script).
   o:push(v)     a push in kg m/s, for loose objects    o:look_at(v)    o:destroy()
 
 ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by how they are moved and by the names of
-  their animations (list_models shows them). So move them with o.position, turn them with o:look_at, and that is enough.
+  their animations (list_models shows them). Sprint, Stop, Land, LandRun, Jump, AirJump, DashJump, WallJump and SlideUp play too where
+  a model has them. So move them with o.position, turn them with o:look_at, and that is enough.
   o:animate("Wave")     plays one to its end over that, and returns its seconds. For attacks, greetings and hits.
                         o:animate("Death", {hold=true}) stays in the last pose, {speed=1.5} plays it faster
   o.animation = "Sit"   plays one again and again until it is nil again. "none" keeps still
@@ -107,6 +108,8 @@ PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.o
          FAST MOVEMENT is there when the scene's player settings have `agile`. Q or the right bumper dashes, and Ctrl or pad_b crouches, slides
          out of a dash or down a hill, and dives when pressed twice in the air. Jump in the middle of a dash goes far, too early or too late
          is a slow jump. Jump also goes off walls, high again after a second and a quarter, and held it climbs over edges.
+         Moves flow into each other: crouch held at the top of an edge slides on from it fast, held while landing it slides on too, and a jump out
+         of a slide, a dash out of a jump and a slide out of an air dash keep their speed.
          Hills and falls onto them speed slides up, and turning while steering to that side keeps speed in the air.
          Off unless the settings say so: wall_run (jump beside a wall and keep going), roll (crouch held while landing from high up), and
          glide (jump held while falling).
