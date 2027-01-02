@@ -484,6 +484,10 @@ fn words(act: Act) -> &'static [&'static str] {
         Act::Wall => &["wall"],
         Act::Ride => &["hang", "zipline", "ride"],
         Act::Dive => &["dive"],
+        Act::Run => &["wallrun", "run"],
+        Act::Roll => &["roll"],
+        Act::Glide => &["glide"],
+        Act::Grapple => &["grapple", "hang"],
     }
 }
 

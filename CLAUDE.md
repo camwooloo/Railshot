@@ -52,7 +52,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `look.rs` | Every setting of the look with its description, and the built-in graphics styles |
 | `surround.rs` | Bounced light and reflections |
 | `play.rs`, `player.rs`, `world.rs` | Physics at 120 steps a second, the kinds of players, the running game |
-| `player/agile.rs` | Fast movement: dashes, slides, jumps off walls, ledges, dives, cables and stamina. Only for players whose settings have `agile` |
+| `player/agile.rs` | Fast movement: dashes, slides, walls to run along and jump off, ledges, dives, rolls, gliding, ropes, cables and stamina. Only for players whose settings have `agile` |
 | `nav.rs` | Finding a way around walls, walking, sight and cover, for scripts. Costs nothing in scenes where nobody uses it |
 | `foes.rs`, `ready/enemy.luau`, `ready/hero.luau` | Enemies: the change `enemy`, the look of each kind, what they do in the game, and how the player fights back |
 | `ship.rs`, `ship/` | Games as their own programs: `game.json`, which files go along, the icon and name in the exe (`program.rs`), and what players see around the game (`face.rs`). The window for it is `editor/export.rs` |
@@ -134,7 +134,8 @@ Without a window the graphics card is only started for pictures: use `let_card_g
 - Speed from a dash, a slide, a slope or a cable fades slowly (`fade`), so that moves go together. Never cut it off at the end of a move.
 - Each move has a test in `player/agile.rs` with its distance, speed and cost. The starter game `rooftop-run` uses all of them, and the test `the_rooftops_can_be_run` plays it to the end. Run both after every change to how players move.
 - All numbers are our own. Take no code, files, names or animations from other games.
-- Ready-made scripts for it: `zipline`, `stamina`, and `hint`, which writes the player's own buttons into its words.
+- `glide` is off (0) unless a game wants it, because holding jump also climbs over ledges. Whatever a move does to the fall, it does alone: `player.rs` leaves gravity out for it.
+- Ready-made scripts for it: `zipline`, `grapple` (the scene's script, on the second action), `stamina`, and `hint`, which writes the player's own buttons into its words.
 
 ## Enemies
 

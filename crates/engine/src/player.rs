@@ -53,6 +53,8 @@ struct Feel {
     low: f32,
     /// The view tilts to the side, in radians.
     roll: f32,
+    /// The body leans to the side, away from a wall it runs along.
+    aside: f32,
 }
 
 /// What the walking figure does right now.
@@ -89,6 +91,7 @@ impl Feel {
             head: f(self.head, to.head),
             low: f(self.low, to.low),
             roll: f(self.roll, to.roll),
+            aside: f(self.aside, to.aside),
         }
     }
 }
@@ -366,7 +369,7 @@ impl Player {
         let s = &self.settings;
         match s.kind {
             PlayerKind::FirstPerson => self.facing = self.yaw,
-            _ if matches!(self.moves.act, Act::Dash | Act::Slide | Act::Ride | Act::Climb) => {
+            _ if matches!(self.moves.act, Act::Dash | Act::Slide | Act::Ride | Act::Climb | Act::Run | Act::Roll | Act::Grapple) => {
                 // Along with the movement, and not where somebody would like to walk.
                 if self.speed() > 0.5 {
                     self.facing += short_way(self.facing, (-self.velocity.x).atan2(-self.velocity.z)) * soon(18.0);
@@ -395,7 +398,12 @@ impl Player {
         if !self.grounded && !led {
             // Falling is quicker than rising, and letting go of the key makes a small jump.
             let short = self.jumping && input.let_go && self.velocity.y > 0.0;
-            let light = if self.moves.act == Act::Dash { 0.25 } else { 1.0 };
+            let light = match self.moves.act {
+                Act::Dash => 0.25,
+                // These say themselves how fast the player falls.
+                Act::Run | Act::Glide | Act::Grapple => 0.0,
+                _ => 1.0,
+            };
             self.velocity.y -= s.gravity * STEP * light * if short { 2.6 } else if self.jumping && self.velocity.y < 0.0 { 1.3 } else { 1.0 };
         }
         let rising = self.velocity.y > 0.0;
@@ -416,8 +424,13 @@ impl Player {
         let capsule = rapier3d::parry::shape::Capsule::new_y(half, self.radius);
         let pose = Place::from_parts(self.pos + carried - Vec3::Y * down, Quat::IDENTITY);
         let filter = QueryFilter::default().exclude_rigid_body(body).groups(crate::limp::not_in_the_way());
-        let controller =
-            KinematicCharacterController { snap_to_ground: self.controller.snap_to_ground.filter(|_| !rising), ..self.controller };
+        // Whoever runs along a wall doesn't come to stand on what sticks out of it.
+        let wall = self.moves.act == Act::Run;
+        let controller = KinematicCharacterController {
+            snap_to_ground: self.controller.snap_to_ground.filter(|_| !rising && !wall),
+            autostep: self.controller.autostep.filter(|_| !wall),
+            ..self.controller
+        };
         let mut hits: Vec<CharacterCollision> = vec![];
         let queries = world.physics.query_pipeline_with_filter(filter);
         // A cable or a ledge has already brought the player on.
@@ -447,7 +460,7 @@ impl Player {
 
         let was = self.grounded;
         if !led {
-            self.grounded = done.grounded && !rising;
+            self.grounded = done.grounded && !rising && !(wall && self.high(world));
         }
         if self.grounded {
             if !was && self.velocity.y < -2.5 {
@@ -499,7 +512,7 @@ impl Player {
         }
         if self.seen() {
             let (a, b) = (&self.old_feel, &self.feel);
-            let still = [a.swing - b.swing, a.air - b.air, a.head - b.head, a.dip - b.dip, a.low - b.low].iter().all(|d| d.abs() < 1e-5);
+            let still = [a.swing - b.swing, a.air - b.air, a.head - b.head, a.dip - b.dip, a.low - b.low, a.aside - b.aside].iter().all(|d| d.abs() < 1e-5);
             world.moving |= !still || self.pos.distance_squared(self.old_pos) > 1e-10 || (self.facing - self.old_facing).abs() > 1e-5;
         }
     }
@@ -543,7 +556,9 @@ impl Player {
         f.swing = near(f.swing, if speed > 0.2 { (speed / (5.0 * size.sqrt())).min(1.7) } else { 0.0 }, 11.0);
         f.low = near(f.low, low, 15.0);
         f.roll = near(f.roll, tilt.x, 10.0);
-        f.air = near(f.air, if self.grounded { 0.0 } else { 1.0 }, if self.grounded { 18.0 } else { 9.0 });
+        f.aside = near(f.aside, self.aside(), 12.0);
+        let stands = self.grounded || self.moves.act == Act::Run;
+        f.air = near(f.air, if stands { 0.0 } else { 1.0 }, if stands { 18.0 } else { 9.0 });
         f.rise = near(f.rise, if self.grounded { 0.0 } else { (self.velocity.y / 5.0).clamp(-1.0, 1.0) }, 14.0);
         let aside = if s.kind == PlayerKind::ThirdPerson { short_way(self.facing, self.yaw) } else { 0.0 };
         f.head = near(f.head, if aside.abs() < 1.9 { aside.clamp(-1.0, 1.0) } else { 0.0 }, 8.0);
@@ -594,7 +609,9 @@ impl Player {
     /// The middle and direction of the body, for drawing it.
     pub fn body(&self, t: f32) -> (Vec3, Quat) {
         let facing = self.old_facing + (self.facing - self.old_facing) * t;
-        (self.centre(t), Quat::from_rotation_y(facing))
+        let (a, b) = (self.old_feel.aside, self.feel.aside);
+        let turn = Quat::from_rotation_y(facing);
+        (self.centre(t), if a == 0.0 && b == 0.0 { turn } else { turn * Quat::from_rotation_z(a + (b - a) * t) })
     }
     /// How the walking figure holds itself.
     pub fn pose(&self, t: f32) -> Pose {

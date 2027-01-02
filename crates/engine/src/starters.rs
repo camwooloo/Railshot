@@ -419,7 +419,7 @@ fn sky(b: &mut Build) {
 
 fn rooftops(b: &mut Build) {
     // Everything was tried out with the usual numbers of fast movement. The test `the_rooftops_can_be_run` runs it.
-    b.op(json!({ "op": "scene", "clear": true, "name": "Rooftop run", "spawn": [0.0, 0.1, 7.0], "spawn_yaw": 0.0, "scripts": ["rules", "stamina"],
+    b.op(json!({ "op": "scene", "clear": true, "name": "Rooftop run", "spawn": [0.0, 0.1, 7.0], "spawn_yaw": 0.0, "scripts": ["rules", "stamina", "grapple"],
         "player": { "kind": "third_person", "run_speed": 8.5, "jump_height": 1.5, "gravity": 20.0, "jumps": 2, "air_control": 0.5, "height": 1.72, "camera_distance": 4.2, "agile": true } }));
     b.op(json!({ "op": "environment", "environment": { "sun_turn": 205.0, "sun_height": 36.0 } }));
     b.op(json!({ "op": "place", "block": "anime-heroine", "variant": 2, "at": [0.0, 0.0, 7.0], "yaw": 180.0, "object": { "name": "Runner", "solid": false } }));
@@ -445,7 +445,12 @@ fn rooftops(b: &mut Build) {
     for x in [-6.0, 0.0, 6.0] {
         b.put("roof-pipes", 1, [x, 0.0, -21.0], 0.0);
     }
-    hint(b, "Too far for a jump: [dash], and [jump] while you dash", [0.0, 2.0, -25.0], [18.0, 4.0, 4.0]);
+    hint(b, "Too far for a jump: [dash], and [jump] while you dash. Or jump beside the bright wall and run along it", [0.0, 2.0, -25.0], [18.0, 4.0, 4.0]);
+    // The wall to run along, on a girder from roof to roof.
+    for z in [-29.6, -36.6] {
+        b.put("billboard", 2, [5.2, -2.6, z], 90.0);
+    }
+    b.op(json!({ "op": "add", "object": { "name": "Girder", "material": "steel", "tint": "#3a3e46", "position": [5.2, -2.8, -33.0], "size": [0.5, 0.4, 16.0], "locked": true } }));
     check(b, [0.0, 1.0, -44.0], [12.0, 4.0, 12.0]);
     b.put("roof-vent", 1, [-4.0, -1.0, -42.0], 0.0);
     hint(b, "Jump at the wall and hold [jump] to climb over the edge", [0.0, 1.0, -47.5], [12.0, 4.0, 5.0]);
@@ -463,6 +468,7 @@ fn rooftops(b: &mut Build) {
     check(b, [0.0, -4.5, -96.5], [18.0, 4.0, 12.0]);
     b.put("billboard", 4, [-5.0, -6.3, -98.0], 20.0);
     check(b, [0.0, -7.0, -122.0], [12.0, 4.0, 12.0]);
+    hint(b, "Or look at the next roof and throw the rope with [secondary]", [0.0, -4.3, -100.5], [18.0, 4.0, 4.0]);
     // The cable, from a mast on one roof to a mast on the next.
     hint(b, "Jump at the cable to ride it. [jump] to jump off", [1.0, -7.0, -124.5], [10.0, 4.0, 7.0]);
     for [x, y, z] in [[1.0, -9.0, -125.4], [39.0, -16.0, -161.4f32]] {
@@ -473,7 +479,7 @@ fn rooftops(b: &mut Build) {
     b.put("roof-vent", 1, [36.4, -16.0, -168.0], 90.0);
     b.live("spring", 1, [40.0, -16.0, -173.5], 0.0, true, "spring", json!({ "power": 22 }));
     check(b, [40.0, -5.0, -184.0], [8.0, 4.0, 8.0]);
-    hint(b, "Jump off, then press [crouch] twice to dive", [40.0, -5.0, -185.0], [8.0, 4.0, 6.0]);
+    hint(b, "Jump off, press [crouch] twice to dive, and hold it to roll when you land", [40.0, -5.0, -185.0], [8.0, 4.0, 6.0]);
     for x in [-3.6, 3.6] {
         b.put("billboard", if x > 0.0 { 1 } else { 2 }, [40.0 + x * 1.2, -22.0, -203.0], x * -8.0);
     }
@@ -1103,6 +1109,45 @@ mod tests {
     }
 
     /// Somebody who uses every move at the right place finds all gems and gets to the star.
+    #[test]
+    fn the_rooftops_have_other_ways_too() {
+        use crate::player::Act;
+        let (scene, library) = made(find("rooftop-run").unwrap());
+        let run = Input { walk: glam::Vec2::Y, run: true, ..Default::default() };
+        let start = |at: [f32; 3]| {
+            let mut p = Play::new(&scene, library.clone(), Path::new("no-scripts"));
+            p.game_mut().player.place(at.into());
+            p.game_mut().player.yaw = 0.0;
+            wait(&mut p, 0.3, Input::default());
+            p
+        };
+        // Along the bright wall to the third roof, with a plain jump.
+        let mut p = start([4.5, 0.05, -23.2]);
+        for _ in 0..240 {
+            if p.game().player.feet().z < -26.4 { break }
+            p.update(1.0 / 120.0, run);
+        }
+        p.update(1.0 / 120.0, Input { jump: true, ..run });
+        let mut ran = 0;
+        for _ in 0..360 {
+            p.update(1.0 / 120.0, run);
+            ran += (p.game().player.act() == Act::Run) as u32;
+            if p.game().player.grounded() { break }
+        }
+        let feet = p.game().player.feet();
+        assert!(ran > 60 && feet.z < -38.0 && feet.y > -1.2, "{ran} steps on the wall, and then at {feet}");
+        // Over the street on a rope.
+        let mut p = start([0.0, -6.2, -101.0]);
+        p.game_mut().player.pitch = -0.22;
+        wait(&mut p, 0.2, Input::default());
+        p.game_mut().world.input.press("mouse2", true);
+        wait(&mut p, 0.2, Input::default());
+        assert_eq!(p.game().player.act(), Act::Grapple);
+        wait(&mut p, 1.5, run);
+        let feet = p.game().player.feet();
+        assert!(feet.z < -115.0 && feet.y > -9.3, "{feet}");
+    }
+
     #[test]
     fn the_rooftops_can_be_run() {
         use crate::player::Act;

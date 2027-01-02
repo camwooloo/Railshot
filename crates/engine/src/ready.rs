@@ -10,7 +10,7 @@ macro_rules! ready {
     ($($name:literal),*) => { &[$(Ready { name: $name, source: include_str!(concat!("ready/", $name, ".luau")) }),*] };
 }
 
-pub const ALL: &[Ready] = ready!("rules", "coin", "heart", "key", "door", "spring", "mover", "spinner", "crumble", "checkpoint", "goal", "hazard", "foe", "talk", "spell", "topple", "enemy", "hero", "zipline", "stamina", "hint");
+pub const ALL: &[Ready] = ready!("rules", "coin", "heart", "key", "door", "spring", "mover", "spinner", "crumble", "checkpoint", "goal", "hazard", "foe", "talk", "spell", "topple", "enemy", "hero", "zipline", "grapple", "stamina", "hint");
 
 impl Ready {
     /// The comment at the top of the script: what it does and its settings.
@@ -112,6 +112,27 @@ mod tests {
         s.player.agile = None;
         let mut plain = Play::new(&s, Rc::new(Library::default()), Path::new("no-scripts"));
         assert!(plain.snapshot(&s).player.stamina.is_none(), "nothing is written for games without it");
+    }
+
+    #[test]
+    fn the_grapple_pulls_to_what_the_player_looks_at() {
+        let mut s = Scene { scripts: vec!["grapple".into()], ..Default::default() };
+        s.player.kind = PlayerKind::ThirdPerson;
+        s.player.agile = Some(Default::default());
+        s.add(Object { name: "Ground".into(), position: [0.0, -0.5, 0.0], size: [80.0, 1.0, 80.0], ..Default::default() });
+        s.add(Object { name: "Wall".into(), position: [0.0, 10.0, -22.0], size: [20.0, 20.0, 1.0], ..Default::default() });
+        let mut p = Play::new(&s, Rc::new(Library::default()), Path::new("no-scripts"));
+        p.game_mut().player.pitch = 0.3;
+        go(&mut p, 0.5, Input::default());
+        assert!(p.game().world.texts.contains_key("grapple"), "the mark is there");
+        p.game_mut().world.input.press("mouse2", true);
+        go(&mut p, 0.3, Input::default());
+        assert_eq!(ask(&mut p, "player.action"), "grapple");
+        let ropes = |p: &Play| p.game().world.scene.objects.iter().filter(|o| o.name == "Rope" && o.visible).count();
+        assert!(ropes(&p) > 5);
+        go(&mut p, 1.2, Input::default());
+        assert_ne!(ask(&mut p, "player.action"), "grapple");
+        assert!(ropes(&p) == 0 && ask(&mut p, "player.position.z").as_f64().unwrap() < -15.0);
     }
 
     #[test]

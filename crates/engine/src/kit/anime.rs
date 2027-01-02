@@ -2640,6 +2640,52 @@ fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
             p.arm(-1.0, 3.02, 0.20, 0.14);
             for s in [1.0, -1.0] { p.close(s, 0.85); }
         }),
+        // Along a wall. The player's whole body leans away from it.
+        clip("WallRun", 0.52, &|p, t| {
+            step(p, t, true);
+            p.arm(1.0, 0.25, 1.05, 0.50);
+            p.arm(-1.0, 0.25, 1.05, 0.50);
+        }),
+        clip("Roll", 0.5, &|p, t| {
+            // Over the head once, as small as can be, and out of it into a low stance.
+            let out = smooth(0.72, 1.0, t);
+            let (ball, over) = (1.0 - 0.45 * out, TAU * smooth(-0.15, 0.95, t));
+            p.tilt("Hips", over + 0.35 * out, 0.0, 0.0);
+            p.tilt("Spine", 0.55 * ball, 0.0, 0.0);
+            p.tilt("Chest", 0.50 * ball, 0.0, 0.0);
+            p.tilt("Neck", 0.35 * ball - 0.25 * out, 0.0, 0.0);
+            p.tilt("Head", 0.45 * ball - 0.45 * out, 0.0, 0.0);
+            p.leg(1.0, 1.95 - 0.55 * out, 2.25 - 0.55 * out, -0.20, 0.10);
+            p.leg(-1.0, 1.85 - 0.75 * out, 2.30 - 0.35 * out, -0.20, 0.10);
+            p.arm(1.0, 1.15 - 0.45 * out, 0.30, 1.20);
+            p.arm(-1.0, 1.15 - 0.95 * out, 0.30, 1.20 - 0.40 * out);
+            // Whatever is lowest touches the ground.
+            let low = p.all().iter().map(|m| m.w_axis.y).fold(f32::MAX, f32::min);
+            p.places[0].at.y += 0.11 - low;
+        }),
+        clip("Glide", 1.8, &|p, t| {
+            let w = (t * TAU).sin();
+            p.tilt("Hips", 0.62 + 0.03 * w, 0.0, 0.03 * w);
+            p.tilt("Chest", -0.18, 0.0, 0.0);
+            p.tilt("Head", -0.42, 0.0, 0.0);
+            p.leg(1.0, -0.10 + 0.05 * w, 0.40, -0.65, 0.12);
+            p.leg(-1.0, 0.18 - 0.05 * w, 0.75, -0.65, 0.12);
+            p.arm(1.0, -0.15, 1.50 + 0.06 * w, 0.18);
+            p.arm(-1.0, -0.15, 1.50 - 0.06 * w, 0.18);
+            for s in [1.0, -1.0] { p.close(s, -0.15); }
+        }),
+        // Pulled ahead by one hand.
+        clip("Grapple", 0.9, &|p, t| {
+            let w = (t * TAU).sin();
+            p.tilt("Hips", 0.72 + 0.03 * w, -0.22, 0.0);
+            p.tilt("Chest", -0.10, -0.15, 0.0);
+            p.tilt("Head", -0.50, 0.25, 0.0);
+            p.leg(1.0, 0.75 + 0.05 * w, 1.30, -0.50, 0.08);
+            p.leg(-1.0, -0.25 - 0.05 * w, 0.45, -0.65, 0.08);
+            p.arm(-1.0, 2.35 + 0.02 * w, 0.28, 0.10);
+            p.arm(1.0, -0.55 + 0.05 * w, 0.60, 0.45);
+            p.close(-1.0, 1.0);
+        }),
         clip("Dive", 0.5, &|p, t| {
             let w = (t * TAU).sin();
             p.tilt("Hips", 0.10, 0.0, 0.0);

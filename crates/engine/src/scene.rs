@@ -417,8 +417,11 @@ agile! {
     wall_jump 1.6 (0.0, 5.0, 50.0) " m" "Wall jump" "How high a jump off a wall goes. Each one in a row gets lower. 0 for none";
     wall_push 7.0 (0.0, 20.0, 100.0) " m/s" "Wall push" "How fast it goes away from the wall";
     wall_slide 5.0 (0.0, 20.0, 100.0) " m/s" "Slides down walls" "How fast a player falls who pushes against a wall. 0 falls as usual";
+    wall_run 1.3 (0.0, 5.0, 60.0) " s" "Runs along walls" "How long a player runs along a wall who comes beside it fast in the air. Once for each wall until the next landing. 0 for none";
     mantle 2.3 (0.0, 4.0, 20.0) " m" "Climbs ledges" "How far above the feet an edge can be that the player climbs over with jump held. 0 for none";
     dive 24.0 (0.0, 60.0, 200.0) " m/s" "Dive" "How fast the player goes down after crouch was pressed twice in the air. 0 for none";
+    roll 11.0 (0.0, 40.0, 200.0) " m/s" "Rolls from" "Whoever lands this fast with crouch held rolls, and turns the fall into speed. 0 for none";
+    glide 0.0 (0.0, 10.0, 100.0) " m/s" "Glides" "How fast a player sinks who holds jump while falling. 0 for none";
     fade 15.0 (1.0, 60.0, 500.0) " m/s²" "Speed fades" "How quickly the player gets back to running after a dash or a slide. Lower keeps the speed longer";
     top_speed 32.0 (5.0, 80.0, 200.0) " m/s" "Top speed" "Nobody gets faster than this along the ground";
 }
