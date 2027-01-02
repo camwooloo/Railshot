@@ -62,9 +62,10 @@ fn over(d: f32) -> Quat {
     Quat::from_rotation_x(-d.to_radians())
 }
 
-/// Everybody is as tall as the rules of the shooter expect, which aim and look over cover by it.
+/// Everybody is as tall as the rules of the shooter expect, which aim and look over cover by it: the middle of the head is about 155 up.
+/// A character's box has room for high hair and hats, so it is a good bit taller than who stands in it.
 fn big(m: &Model) -> f32 {
-    const TALL: f32 = 178.0;
+    const TALL: f32 = 207.0;
     TALL / m.size.y
 }
 

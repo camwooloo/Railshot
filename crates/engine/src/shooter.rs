@@ -516,8 +516,8 @@ impl Shooter {
         }
         self.app.look(number("yaw"), number("pitch"));
         let aims = match args["aim"].as_str() {
-            Some("head") => Some(155.0),
-            Some("body") => Some(110.0),
+            Some("head") => Some(true),
+            Some("body") => Some(false),
             Some("orbs") | None => None,
             Some(other) => return Err(format!("'aim' is head, body or orbs, not '{other}'")),
         };
@@ -530,8 +530,8 @@ impl Shooter {
             self.hands.down[*k] = true;
         }
         for _ in 0..steps {
-            if let Some(up) = aims {
-                self.app.look_at_bot(up);
+            if let Some(head) = aims {
+                self.app.look_at_bot(head);
             }
             if orbs {
                 let now = self.app.look_at_orb();

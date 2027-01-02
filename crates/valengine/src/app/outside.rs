@@ -85,10 +85,13 @@ impl App {
         }
     }
 
-    /// Looks at the nearest bot alive, this many centimetres above its feet. False: there is none.
-    pub fn look_at_bot(&mut self, up: f32) -> bool {
+    /// Looks at the head or the chest of the nearest bot alive. False: there is none.
+    pub fn look_at_bot(&mut self, head: bool) -> bool {
         let eye = self.player.pos + vec3(0.0, 0.0, self.player.eye);
-        let way = |b: &crate::bots::Bot| b.j.pos + vec3(0.0, 0.0, up) - eye;
+        let way = |b: &crate::bots::Bot| {
+            let up = self.fight.bots.head(b) * if head { 1.0 } else { 0.7 };
+            b.j.pos + vec3(0.0, 0.0, up) - eye
+        };
         let alive = self.fight.bots.list.iter().filter(|b| b.alive);
         let near = alive
             .map(way)
