@@ -178,4 +178,4 @@ if __name__ == "__main__":
     here = os.path.dirname(os.path.abspath(__file__)); folder = os.path.join(here, "../../crates/engine/src/kit/hero/lamplighter")
     body = Body([(b["name"], b["parent"], b["at"]) for b in json.load(open(f"{folder}/hero.json"))["bones"]]); all = [m() for m in MOVES]
     for m in all: print(f"{m.name:8}", "; ".join(check(body, m, SPEED.get(m.name, 0))))
-    write(sys.argv[1] if len(sys.argv) > 1 else f"{folder}/moves.glb", body, all)
+    finish(folder, body, all)

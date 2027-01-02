@@ -1,8 +1,8 @@
 //! Painted heroes: figures with strong shapes of their own, sculpted in code by the scripts in `tools/heroes` and shipped inside the engine.
 //!
 //! Each is a folder in `hero/`: its shape with bones, and for each material three pictures. One tells the areas, which take their colours
-//! from a palette, so that every hero can be worn in any colours. One holds the paint: red how light the tone is, green how warm, blue how
-//! rough. The last has the fine directions in red and green, and the shade in gaps in blue.
+//! from a palette, so that every hero can be worn in any colours. One holds the paint: how light the tone is, and below it, in half the size,
+//! how warm and how rough. The last has the fine directions, one below the other, and the shade in gaps in half the size.
 
 use crate::assets::Model;
 use crate::character::Character;
@@ -114,18 +114,18 @@ macro_rules! files {
     ($hero:literal, $a:literal, $b:literal, $c:literal, $d:literal, $e:literal) => {
         [
             include_bytes!(concat!("hero/", $hero, "/hero.json")), include_bytes!(concat!("hero/", $hero, "/shape.glb")), include_bytes!(concat!("hero/", $hero, "/moves.glb")),
-            files!($hero, $a; "-area.png"), files!($hero, $a; "-paint.jpg"), files!($hero, $a; "-fine.jpg"),
-            files!($hero, $b; "-area.png"), files!($hero, $b; "-paint.jpg"), files!($hero, $b; "-fine.jpg"),
-            files!($hero, $c; "-area.png"), files!($hero, $c; "-paint.jpg"), files!($hero, $c; "-fine.jpg"),
-            files!($hero, $d; "-area.png"), files!($hero, $d; "-paint.jpg"), files!($hero, $d; "-fine.jpg"),
-            files!($hero, $e; "-area.png"), files!($hero, $e; "-paint.jpg"), files!($hero, $e; "-fine.jpg"),
+            files!($hero, $a; "-area.webp"), files!($hero, $a; "-paint.webp"), files!($hero, $a; "-fine.webp"),
+            files!($hero, $b; "-area.webp"), files!($hero, $b; "-paint.webp"), files!($hero, $b; "-fine.webp"),
+            files!($hero, $c; "-area.webp"), files!($hero, $c; "-paint.webp"), files!($hero, $c; "-fine.webp"),
+            files!($hero, $d; "-area.webp"), files!($hero, $d; "-paint.webp"), files!($hero, $d; "-fine.webp"),
+            files!($hero, $e; "-area.webp"), files!($hero, $e; "-paint.webp"), files!($hero, $e; "-fine.webp"),
         ]
     };
     ($hero:literal, $name:literal; $end:literal) => { include_bytes!(concat!("hero/", $hero, "/", $name, $end)) };
 }
 const NAMES: [&str; 18] = [
-    "hero.json", "shape.glb", "moves.glb", "skin-area.png", "skin-paint.jpg", "skin-fine.jpg", "cloth-area.png", "cloth-paint.jpg", "cloth-fine.jpg", "leather-area.png", "leather-paint.jpg",
-    "leather-fine.jpg", "metal-area.png", "metal-paint.jpg", "metal-fine.jpg", "glow-area.png", "glow-paint.jpg", "glow-fine.jpg",
+    "hero.json", "shape.glb", "moves.glb", "skin-area.webp", "skin-paint.webp", "skin-fine.webp", "cloth-area.webp", "cloth-paint.webp", "cloth-fine.webp", "leather-area.webp", "leather-paint.webp",
+    "leather-fine.webp", "metal-area.webp", "metal-paint.webp", "metal-fine.webp", "glow-area.webp", "glow-paint.webp", "glow-fine.webp",
 ];
 /// The ones that come with the engine.
 pub const HEROES: [(&str, Files); 6] = [
@@ -337,7 +337,7 @@ pub fn character(c: &Character, project: &Path) -> Result<Model, String> {
             Ok(fits[j].unwrap())
         };
         // Chains of the body are there already, and those that nothing hangs on any more go below.
-        let gltf::Gltf { document, blob } = gltf::Gltf::from_slice(&m.files[1]).map_err(|e| damaged(m, &e))?;
+        let gltf::Gltf { document, blob } = super::packed::open(&m.files[1]).map_err(|e| damaged(m, &e))?;
         let blob = blob.ok_or_else(|| damaged(m, &"no shapes"))?;
         let mut used = vec![false; m.all.bones.len()];
         for p in document.meshes().flat_map(|m| m.primitives().collect::<Vec<_>>()) {
@@ -465,27 +465,50 @@ fn balls(bones: &[(String, Option<u16>, Vec3)], girth: f32, legs: f32) -> Vec<Ba
     all
 }
 
+/// What lies in half the size at this corner of a picture, in full size: a square as wide as the picture, soft in between.
+fn wide(from: &image::GrayImage, left: u32, top: u32) -> Vec<u8> {
+    let (w, n) = (from.width() as usize, from.width() as usize / 2);
+    let row = |y: usize| &from.as_raw()[(top as usize + y.min(n - 1)) * w + left as usize..][..n];
+    let mut all = Vec::with_capacity(w * w);
+    for y in 0..w {
+        // Three parts of the nearest and one of the next, in both directions.
+        let (near, next) = (row(y / 2), row(if y % 2 == 1 { y / 2 + 1 } else { (y / 2).saturating_sub(1) }));
+        let at = |x: usize| near[x] as u32 * 3 + next[x] as u32;
+        for x in 0..n {
+            let here = at(x) * 3 + 8;
+            all.push(((here + at(x.saturating_sub(1))) >> 4) as u8);
+            all.push(((here + at((x + 1).min(n - 1))) >> 4) as u8);
+        }
+    }
+    all
+}
+
 /// The pictures of one material in the colours of the palette.
 fn paint(name: &str, files: [&[u8]; 3], palette: &[Vec3; AREAS.len()]) -> Result<Surface, String> {
-    use image::ImageFormat::{Jpeg, Png};
-    let read = |b: &[u8], f| image::load_from_memory_with_format(b, f).map_err(|e| e.to_string());
-    let (area, coat, fine) = (read(files[0], Png)?.to_luma8(), read(files[1], Jpeg)?.to_rgb8(), read(files[2], Jpeg)?.to_rgb8());
+    // Side by side, because unpacking them takes most of the time that a hero needs to load. Grey pictures have the same in all three colours.
+    let read = |b: &[u8]| -> Result<image::GrayImage, String> {
+        let p = image::load_from_memory_with_format(b, image::ImageFormat::WebP).map_err(|e| e.to_string())?.into_rgb8();
+        let (w, h) = p.dimensions();
+        image::GrayImage::from_raw(w, h, p.as_raw().chunks_exact(3).map(|c| c[1]).collect()).ok_or_else(|| "a picture is damaged".into())
+    };
+    let [area, coat, fine] = std::thread::scope(|s| files.map(|f| s.spawn(move || read(f))).map(|t| t.join().unwrap_or_else(|_| Err("a picture is damaged".into()))));
+    let (area, coat, fine) = (area?, coat?, fine?);
     let (w, h) = area.dimensions();
-    if coat.dimensions() != (w, h) || fine.dimensions() != (w, h) {
+    if w != h || w % 2 != 0 || coat.dimensions() != (w, h + h / 2) || fine.dimensions() != (w, h * 2 + h / 2) {
         return Err(format!("the pictures of {} differ in size", name));
     }
+    let (warm, rough, gaps) = (wide(&coat, 0, h), wide(&coat, w / 2, h), wide(&fine, 0, h * 2));
+    let (tone, right, up) = (coat.as_raw(), fine.as_raw(), &fine.as_raw()[(w * h) as usize..]);
     let size = (w * h) as usize;
     let (mut color, mut shape) = (Vec::with_capacity(size * 4), Vec::with_capacity(size * 4));
     let mut light = (name == "glow").then(|| Vec::with_capacity(size * 4));
     for i in 0..size {
         let a = palette[(area.as_raw()[i] as usize).min(AREAS.len() - 1)];
-        let p = &coat.as_raw()[i * 3..i * 3 + 3];
-        let out = mixed(a, p[0] as f32 / 255.0, p[1] as f32 / 255.0);
+        let out = mixed(a, tone[i] as f32 / 255.0, warm[i] as f32 / 255.0);
         let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
         color.extend([byte(out.x), byte(out.y), byte(out.z), 255]);
-        let f = &fine.as_raw()[i * 3..i * 3 + 3];
         // Only a part of the shade in gaps, because the paint already has the rest.
-        shape.extend([f[0], f[1], p[2], 255 - ((255 - f[2]) as f32 * 0.30) as u8]);
+        shape.extend([right[i], up[i], rough[i], 255 - ((255 - gaps[i]) as f32 * 0.30) as u8]);
         if let Some(l) = &mut light {
             l.extend([byte(out.x), byte(out.y), byte(out.z), 0]);
         }

@@ -1,9 +1,10 @@
 """Fires a hero: from clay to the files that the engine reads.
 
 For each hero: NAME.glb (shape, bones of every corner), and for each of its materials a picture of areas (which colour of the palette),
-one of paint (red tone, green warmth, blue roughness) and one of fine directions (red and green) with the shade in gaps (blue)."""
+one of paint (tone, and in half the size warmth and roughness) and one of fine directions (two, and in half the size the shade in gaps).
+`small.py` packs them all."""
 from clay import *
-import json, struct, time, os
+import json, struct, time, os, small
 from PIL import Image
 from scipy.ndimage import map_coordinates
 
@@ -122,8 +123,7 @@ def one(name, parts, bones, sizes, out, coarse, store):
             o = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, o, 1); w[w < .01] = 0; w /= w.sum(1, keepdims=True)
             bodies.append(dict(name=f"{material}/{p.name}", pos=V, normal=N, tangent=np.concatenate([T, np.where(mirrored, -1., 1.)[:, None]], 1), uv=uv, faces=tri, joints=o, weights=w))
         area, coat, fine = (spread(a, have) for a in (area, coat, fine))
-        Image.fromarray(area).save(f"{out}/{material}-area.png", optimize=True)
-        for what, a in (("paint", coat), ("fine", fine)): Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)).save(f"{out}/{material}-{what}.jpg", quality=80, subsampling=0, optimize=True, progressive=True)
+        for what, a in (("area", small.area(area)), ("paint", small.paint(coat)), ("fine", small.fine(fine))): open(f"{out}/{material}-{what}.webp", "wb").write(a)
         print(material, round(time.time() - t0, 1))
         pickle.dump(bodies, open(store(material), "wb"))
 
@@ -144,4 +144,4 @@ def glb(file, bodies, bones):
     doc = dict(asset=dict(version="2.0", generator="Railshot heroes"), extensionsUsed=["KHR_mesh_quantization"], buffers=[dict(byteLength=len(blob))], bufferViews=views, accessors=acc, materials=mats, meshes=[dict(primitives=prims)],
                nodes=[dict(name=n) for n in bones] + [dict(mesh=0, skin=0)], skins=[dict(joints=list(range(len(bones))))], scenes=[dict(nodes=list(range(len(bones) + 1)))], scene=0)
     j = json.dumps(doc, separators=(",", ":")).encode(); j += b" " * (-len(j) % 4)
-    open(file, "wb").write(struct.pack("<4sII", b"glTF", 2, 28 + len(j) + len(blob)) + struct.pack("<I4s", len(j), b"JSON") + j + struct.pack("<I4s", len(blob), b"BIN\0") + blob)
+    open(file, "wb").write(small.small(struct.pack("<4sII", b"glTF", 2, 28 + len(j) + len(blob)) + struct.pack("<I4s", len(j), b"JSON") + j + struct.pack("<I4s", len(blob), b"BIN\0") + blob))
