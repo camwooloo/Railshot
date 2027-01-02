@@ -122,13 +122,16 @@ pub struct Net {
     order: Vec<u32>,
 }
 impl Net {
-    pub fn new(sculpt: Arc<Sculpt>, fit: &Fit, want: impl Fn(Part) -> bool) -> Self {
+    /// `sight` is how much higher one looks through on this weapon than on the one that it was drawn for.
+    pub fn new(sculpt: Arc<Sculpt>, fit: &Fit, sight: f32, want: impl Fn(Part) -> bool) -> Self {
         let (mut corners, mut order) = (vec![], vec![]);
         for (_, list, all) in sculpt.parts.iter().filter(|p| want(p.0)) {
             for side in [1.0, -1.0] {
                 let first = corners.len() as u32;
                 corners.extend(list.iter().map(|c| {
-                    let p = fit.at(vec2(c.pos.x, c.pos.y)) * 0.01;
+                    let mut p = fit.at(vec2(c.pos.x, c.pos.y));
+                    p.y += sight * ((c.pos.y - 11.5) / 0.7).clamp(0.0, 1.0);
+                    p *= 0.01;
                     (vec3(-c.pos.z * 0.01 * side, p.y, p.x), vec3(-c.normal.z * side, c.normal.y, c.normal.x), c.uv, c.slot)
                 }));
                 order.extend(all.chunks_exact(3).flat_map(|t| if side > 0.0 { [t[0], t[1], t[2]] } else { [t[2], t[1], t[0]] }).map(|i| first + i));

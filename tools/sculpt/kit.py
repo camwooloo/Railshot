@@ -4,13 +4,13 @@ import shapely.geometry as G
 from sculpt import *
 
 def lean(x0, y0, ax=0, ay=0, bend=0): return lambda x, y: (x - x0) * ax + (y - y0) * ay - bend * (y - y0) ** 2
-def rim(z0, z1, r=.16, wide=.2, deep=.14, edge="accent", floor="second", dome=0, steps=5, gap=.25):
-    """A raised rim around a sunk floor, which may be arched."""
-    p = rnd(z0, z1, r, edge, 3) + [(r + wide, z1, edge), (r + wide + .05, z1 - deep, floor)]; d = r + wide + .05
+def rim(z0, z1, r=.16, wide=.2, deep=.14, edge="accent", floor="second", dome=0, steps=5, gap=.25, wall=None):
+    """A raised rim around a sunk floor, which may be arched. The wall below it has the colour of the floor, as the player mostly looks at it from above."""
+    p = [(0, z0, wall or floor)] + rnd(max(z0, z1 - r * 1.7), z1, r, edge, 3) + [(r + wide, z1, edge), (r + wide + .05, z1 - deep, floor)]; d = r + wide + .05
     return p + [(d + gap * i, z1 - deep + dome * (1 - (1 - min(1, i / steps)) ** 2), floor) for i in range(1, steps + 1)]
 def blade(z0, z1, high, wide=.9, edge="accent", slot="main", steps=5, band=.12, full=.6, line=True):
     """A bright edge, a full slope, a fine line of the edge's colour and the slope again: for feathers, petals and fins."""
-    p = [(0, z0, edge), (0, z1, edge), (.05, z1 + .07, edge), (band, z1 + .07, edge), (band + .04, z1 + .01, slot)]
+    p = [(0, z0, slot), (0, max(z0, z1 - .14), edge), (0, z1, edge), (.05, z1 + .07, edge), (band, z1 + .07, edge), (band + .04, z1 + .01, slot)]
     a = band + .04; m = a + wide * .42; g = lambda t: t + full * (t - t * t)
     p += [(a + (m - a) * t, z1 + high * .42 * g(t), slot) for t in np.linspace(0, 1, 4)[1:]]; z = z1 + high * .42
     if line: p[-1] = (m, z, edge); p.append((m + .06, z - .07, slot)); m += .06; z -= .07

@@ -146,7 +146,10 @@ pub fn make(name: &str, root: &std::path::Path) -> Result<Model, String> {
         body::add(&mut b, own, body::Fit::new(&own.like, [back, of("magazine", 2).unwrap_or(0.0) * 100.0, front * 100.0, high * 100.0]));
         if !own.sculpt.is_empty() {
             let wanted = |p: Part| part.map_or(!matches!(p, Part::Hands | Part::Left), |w| w == p);
-            b.net = Some(sculpt::Net::new(sculpt::load(root, &own.sculpt)?, &body::Fit::new(&own.like, [back, of("magazine", 2).unwrap_or(0.0) * 100.0, front * 100.0, high * 100.0]), wanted)).filter(|n| !n.is_empty());
+            let fit = body::Fit::new(&own.like, [back, of("magazine", 2).unwrap_or(0.0) * 100.0, front * 100.0, high * 100.0]);
+            // The ring of a rifle's sight has to be where its player looks.
+            let sight = of("sight", 1).filter(|_| own.like == "rifle").map_or(0.0, |y| y * 100.0 - fit.at(glam::vec2(0.6, 14.4)).y);
+            b.net = Some(sculpt::Net::new(sculpt::load(root, &own.sculpt)?, &fit, sight, wanted)).filter(|n| !n.is_empty());
         }
     }
     if b.m.tris.is_empty() && b.net.is_none() {
