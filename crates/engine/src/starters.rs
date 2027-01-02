@@ -112,9 +112,9 @@ pub const ALL: &[Starter] = &[
     Starter {
         name: "rooftop-run",
         about: "Third person with fast movement: dash, slide, jump off walls, climb over edges, ride a cable and dive from roof to roof high above a city. Find the 12 gems on the way to the star",
-        style: "golden-hour",
-        camera: ([3.4, 3.2, 12.5], [-1.0, 1.0, -14.0]),
-        floats: false,
+        style: "anime",
+        camera: ([2.6, 2.1, 9.6], [-0.9, 1.1, -12.0]),
+        floats: true,
         build: rooftops,
     },
     Starter {
@@ -420,7 +420,10 @@ fn sky(b: &mut Build) {
 fn rooftops(b: &mut Build) {
     // Everything was tried out with the usual numbers of fast movement. The test `the_rooftops_can_be_run` runs it.
     b.op(json!({ "op": "scene", "clear": true, "name": "Rooftop run", "spawn": [0.0, 0.1, 7.0], "spawn_yaw": 0.0, "scripts": ["rules", "stamina"],
-        "player": { "kind": "third_person", "run_speed": 8.5, "jump_height": 1.5, "gravity": 20.0, "jumps": 2, "air_control": 0.5, "outfit": 3, "camera_distance": 5.0, "agile": true } }));
+        "player": { "kind": "third_person", "run_speed": 8.5, "jump_height": 1.5, "gravity": 20.0, "jumps": 2, "air_control": 0.5, "height": 1.72, "camera_distance": 4.2, "agile": true } }));
+    b.op(json!({ "op": "environment", "environment": { "sun_turn": 205.0, "sun_height": 36.0 } }));
+    b.op(json!({ "op": "place", "block": "anime-heroine", "variant": 2, "at": [0.0, 0.0, 7.0], "yaw": 180.0, "object": { "name": "Runner", "solid": false } }));
+    b.op(json!({ "op": "scene", "player": { "body": 1 } }));
     let hint = |b: &mut Build, words: &str, at: At, size: At| {
         b.op(json!({ "op": "add", "object": { "name": "Hint", "shape": "none", "solid": false, "position": at, "size": size, "script": "hint", "data": { "words": words } } }));
     };

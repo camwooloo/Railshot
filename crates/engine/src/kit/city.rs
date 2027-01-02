@@ -596,12 +596,12 @@ fn rooftop(m: &mut Maker) {
     m.paint(mat, wall);
     m.block(vec3(0.0, (H - 0.5) * 0.5, 0.0), vec3(w - 0.3, H - 0.5, d - 0.3), 0.0);
     // The roof: a slab with seams, flat to its edge so that nobody trips.
-    m.paint(Stone, 0x6e7074);
+    m.paint(Plaster, 0x686c74);
     m.block(vec3(0.0, H - 0.3, 0.0), vec3(w, 0.5, d), 0.0);
     let (nx, nz) = ((w / 2.0) as usize, (d / 2.0) as usize);
     for i in 0..nx {
         for j in 0..nz {
-            m.paint(Stone, 0x7c7e80);
+            m.paint(Plaster, 0xa6a8a8);
             m.vary(0.07);
             m.cube(vec3((i as f32 + 0.5) * 2.0 - w * 0.5, H - 0.03, (j as f32 + 0.5) * 2.0 - d * 0.5), vec3(1.97, 0.06, 1.97));
         }
