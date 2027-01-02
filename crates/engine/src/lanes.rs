@@ -6,7 +6,7 @@ pub mod rules;
 
 use crate::assets::Library;
 use crate::doc::{apply, merge};
-use crate::scene::{Object, Scene};
+use crate::scene::{Material, Object, Scene};
 use serde_json::{Map, Value, json};
 
 /// Those who play when nobody else is named: their abilities, and how they look.
@@ -36,11 +36,15 @@ pub struct Piece {
 const fn piece(name: &'static str, about: &'static str, model: &'static str, settings: &'static str) -> Piece {
     Piece { name, about, model, settings }
 }
-pub const PIECES: [Piece; 15] = [
+pub const PIECES: [Piece; 19] = [
     piece("Map, 3 lanes", "A whole map for two sides with three lanes: streets, towers, bases, creatures, shops, troops and six champions. You play one of them, the computer the others", "", r#"{"lanes": 3}"#),
     piece("Map, 1 lane", "A short map with one lane and two champions for each side, for quick matches", "", r#"{"lanes": 1, "heroes": 2, "length": 170}"#),
     piece("Map, 2 lanes", "A whole map with two lanes and three champions for each side", "", r#"{"lanes": 2}"#),
     piece("Map, 4 lanes", "A large map with four lanes and four champions for each side", "", r#"{"lanes": 4, "heroes": 4, "length": 230}"#),
+    piece("Cherry blossom map", "Two lanes between shrines, timber houses and cherry trees, in anime colours", "", r#"{"lanes": 2, "scenery": "blossom"}"#),
+    piece("Fallen castle map", "Two lanes through a ruined castle in the evening sun", "", r#"{"lanes": 2, "scenery": "ruins"}"#),
+    piece("Neon city map", "Three lanes through a wet city full of neon signs", "", r#"{"lanes": 3, "scenery": "neon"}"#),
+    piece("Winter village map", "Two lanes between cottages and pines in the snow", "", r#"{"lanes": 2, "scenery": "winter"}"#),
     piece("Rules only, 3 lanes", "Everything that a match needs on empty ground, to build a place of your own around it", "", r#"{"lanes": 3, "scenery": "none"}"#),
     piece("Champion, friend", "Fights for your side. In its data stand its abilities, its attack and its lane", "character/lane-juniper", r#"{"script": "champion", "data": {"team": "player", "name": "Juniper"}}"#),
     piece("Champion, enemy", "Fights for the other side. In its data stand its abilities, its attack and its lane", "character/lane-vesper", r#"{"script": "champion", "data": {"team": "enemy", "name": "Vesper"}}"#),
@@ -105,6 +109,16 @@ pub fn heroes() -> Vec<Value> {
     serde_json::from_str(HEROES).expect("the heroes of the engine can be read")
 }
 
+/// The places that a map can be, by name: which blocks stand for its pieces, what the ground is made of, and the graphics style.
+pub fn sceneries() -> Vec<Value> {
+    serde_json::from_str(include_str!("lanes/scenery.json")).expect("the sceneries of the engine can be read")
+}
+/// The graphics style that belongs to the scenery a change asks for, with what differs from it, if the change doesn't choose one itself.
+pub fn style(op: &Value) -> Option<(Value, Value)> {
+    let name = op["scenery"].as_str().filter(|_| op["op"] == "lanes" && op["style"].is_null() && op["environment"].is_null())?;
+    sceneries().into_iter().find(|s| s["name"] == name).map(|s| (s["style"].clone(), s["environment"].clone()))
+}
+
 /// What the change says, checked.
 struct Plan {
     lanes: i32,
@@ -113,6 +127,10 @@ struct Plan {
     heroes: Vec<Value>,
     skill: f64,
     city: bool,
+    /// What the ground, the bases and the ways are made of. Streets cover the ground where there is no path.
+    ground: Material,
+    square: Material,
+    path: Option<Material>,
     seed: u64,
     /// What stands in for a piece of the map. Nothing leaves it out.
     blocks: std::collections::BTreeMap<String, Vec<String>>,
@@ -122,11 +140,11 @@ struct Plan {
 /// What goes on into the settings of the match as it is.
 const SETTINGS: [&str; 11] = ["wave", "first", "size", "limit", "teams", "troops", "grows", "income", "wide", "map", "display"];
 /// The pieces of the map that `blocks` can replace.
-const PARTS: [&str; 23] = [
-    "tenement", "lane-street", "side-street", "walkway", "gas-lamp", "town-garden", "saloon-car", "news-stand", "steam-pipes", "picture-house", "deco-tower", "iron-viaduct", "viaduct-stairs",
+const PARTS: [&str; 24] = [
+    "tenement", "lane-street", "side-street", "walkway", "gas-lamp", "town-garden", "saloon-car", "news-stand", "steam-pipes", "picture-house", "deco-tower", "iron-viaduct", "viaduct-stairs", "tram-wires",
     "hearth", "watch-lamp", "lamp-keeper", "curio-shop", "gutter-golem", "boiler-giant", "boon-ring", "coat-runner", "coat-bruiser", "coat-mender",
 ];
-const FIELDS: [&str; 19] = ["op", "lanes", "length", "heroes", "skill", "scenery", "seed", "blocks", "troops", "grows", "income", "wide", "map", "display", "wave", "first", "size", "limit", "teams"];
+const FIELDS: [&str; 24] = ["op", "lanes", "length", "heroes", "skill", "scenery", "seed", "blocks", "ground", "square", "path", "style", "environment", "troops", "grows", "income", "wide", "map", "display", "wave", "first", "size", "limit", "teams"];
 
 fn plan(op: &Value) -> Result<Plan, String> {
     let fields = op.as_object().ok_or("a change must be a set of fields")?;
@@ -182,12 +200,29 @@ fn plan(op: &Value) -> Result<Plan, String> {
             }).collect()
         }
     };
-    let city = match op["scenery"].as_str() {
-        None | Some("gaslight") => true,
-        Some("none") => false,
-        Some(other) => return Err(format!("there is no scenery '{other}'. There are: gaslight, none")),
+    let all = sceneries();
+    let scenery = match op["scenery"].as_str().unwrap_or("gaslight") {
+        "none" => None,
+        name => Some(all.iter().find(|s| s["name"] == name).ok_or_else(|| {
+            format!("there is no scenery '{name}'. There are: {}, none", all.iter().filter_map(|s| s["name"].as_str()).collect::<Vec<_>>().join(", "))
+        })?),
     };
-    let blocks = op["blocks"].as_object().into_iter().flatten().map(|(k, v)| {
+    let of = |k: &str| match &op[k] {
+        Value::Null => scenery.map_or(Value::Null, |s| s[k].clone()),
+        v => v.clone(),
+    };
+    let material = |k: &str| match of(k) {
+        Value::Null => Ok(None),
+        v => serde_json::from_value::<Material>(v).map(Some).map_err(|_| format!("'{k}' must be a material, such as grass, cobblestone, flagstone, stone or plain")),
+    };
+    let (ground, square, path) = (material("ground")?, material("square")?, material("path")?);
+    // Single pieces can be changed in every scenery.
+    let mut blocks = scenery.and_then(|s| s["blocks"].as_object().cloned()).unwrap_or_default();
+    match &op["blocks"] {
+        Value::Null => {}
+        v => blocks.extend(v.as_object().ok_or("'blocks' must be a set of pieces and what stands in for them")?.clone()),
+    }
+    let blocks = blocks.iter().map(|(k, v)| {
         if !PARTS.contains(&k.as_str()) {
             return Err(format!("'blocks' has no piece '{k}'. The pieces of the map are: {}", PARTS.join(", ")));
         }
@@ -207,7 +242,10 @@ fn plan(op: &Value) -> Result<Plan, String> {
         half: (((length * 0.5 - 42.0) / TILE).round() as i32).clamp(4, 11),
         heroes,
         skill,
-        city,
+        city: scenery.is_some(),
+        ground: ground.unwrap_or(Material::Cobblestone),
+        square: square.unwrap_or(Material::Flagstone),
+        path,
         seed: number("seed", 1.0, 0.0, 1e9)? as u64,
         blocks,
         settings,
@@ -232,27 +270,28 @@ impl Map2 {
         ((self.dice >> 33) % n.max(1) as u64) as u32
     }
     /// The block or model that is used for a piece of the map.
-    fn stands_in(&self, block: &str, variant: u32) -> Option<(String, u32)> {
-        let Some(all) = self.blocks.get(block) else { return Some((block.into(), variant)) };
+    fn stands_in(&self, block: &str, variant: u32) -> Option<(String, u32, f32)> {
+        let Some(all) = self.blocks.get(block) else { return Some((block.into(), variant, 1.0)) };
         let one = all.get((self.ops.len() + variant as usize) % all.len().max(1))?;
-        // As in kit/NAME/3, or a name alone.
-        let short = one.strip_prefix(crate::kit::PREFIX).unwrap_or(one);
+        // As in kit/NAME/3*1.5, or a name alone. What stands behind the star is how large it is.
+        let (one, scale) = one.rsplit_once('*').and_then(|(one, s)| Some((one, s.trim().parse::<f32>().ok()?.clamp(0.05, 20.0)))).unwrap_or((one, 1.0));
+        let short = one.trim().strip_prefix(crate::kit::PREFIX).unwrap_or(one.trim());
         match short.rsplit_once('/').and_then(|(name, v)| Some((name, v.parse().ok()?))) {
-            Some((name, v)) => Some((name.into(), v)),
-            None => Some((short.into(), variant)),
+            Some((name, v)) => Some((name.into(), v, scale)),
+            None => Some((short.into(), variant, scale)),
         }
     }
     fn put(&mut self, block: &str, variant: u32, at: [f32; 3], yaw: f32) {
-        if let Some((block, variant)) = self.stands_in(block, variant) {
-            self.ops.push(json!({ "op": "place", "block": block, "variant": variant, "at": at, "yaw": yaw, "object": { "locked": true } }));
+        if let Some((block, variant, scale)) = self.stands_in(block, variant) {
+            self.ops.push(json!({ "op": "place", "block": block, "variant": variant, "scale": scale, "at": at, "yaw": yaw, "object": { "locked": true } }));
         }
     }
     fn with(&mut self, block: &str, variant: u32, at: [f32; 3], yaw: f32, name: &str, object: Value) {
-        if let Some((block, variant)) = self.stands_in(block, variant) {
-            self.ops.push(json!({ "op": "place", "block": block, "variant": variant, "at": at, "yaw": yaw, "name": name, "object": object }));
+        if let Some((block, variant, scale)) = self.stands_in(block, variant) {
+            self.ops.push(json!({ "op": "place", "block": block, "variant": variant, "scale": scale, "at": at, "yaw": yaw, "name": name, "object": object }));
         }
     }
-    fn slab(&mut self, name: &str, material: &str, size: [f32; 3], position: [f32; 3], visible: bool) {
+    fn slab(&mut self, name: &str, material: Material, size: [f32; 3], position: [f32; 3], visible: bool) {
         self.ops.push(json!({ "op": "add", "object": { "name": name, "shape": "box", "material": material, "size": size, "position": position, "locked": true, "visible": visible } }));
     }
     fn house(&mut self, x: f32, z: f32, yaw: f32) {
@@ -295,10 +334,13 @@ pub fn ops(op: &Value) -> Result<Vec<Value>, String> {
     }
 
     // THE GROUND, and walls that can't be seen around it all.
-    m.slab("Ground", "cobblestone", [wide * 2.0 + 160.0, 1.0, long * 2.0 + 160.0], [0.0, -0.62, 0.0], true);
+    // Streets lie on it and are a little thick, paths are flat.
+    let (more, deep) = if p.path.is_some() { (1200.0, -0.52) } else { (160.0, -0.62) };
+    m.slab("Ground", p.ground, [wide * 2.0 + more, 1.0, long * 2.0 + more], [0.0, deep, 0.0], true);
+    let high = p.city && !m.blocks.contains_key("iron-viaduct");
     for s in [-1.0, 1.0] {
-        m.slab("Edge", "plain", [2.0, 70.0, long * 2.0], [s * (wide + 1.0), 35.0, 0.0], false);
-        m.slab("Edge", "plain", [wide * 2.0, 70.0, 2.0], [0.0, 35.0, s * (long + 1.0)], false);
+        m.slab("Edge", Material::Plain, [2.0, 70.0, long * 2.0], [s * (wide + 1.0), 35.0, 0.0], false);
+        m.slab("Edge", Material::Plain, [wide * 2.0, 70.0, 2.0], [0.0, 35.0, s * (long + 1.0)], false);
     }
 
     // BOTH SIDES are the same, turned around the middle.
@@ -346,7 +388,7 @@ pub fn ops(op: &Value) -> Result<Vec<Value>, String> {
         if g == great && p.lanes > 1 || g == 0 && p.lanes == 1 {
             m.with("boiler-giant", 1, [x, 0.0, 0.0], 90.0, "Boiler giant", json!({ "script": "camp", "data": { "giant": true, "first": 120 } }));
         } else {
-            m.with("boon-ring", 1, [x, if p.city { 6.05 } else { 0.0 }, 0.0], 0.0, "Boon", json!({ "script": "boon", "solid": false }));
+            m.with("boon-ring", 1, [x, if high { 6.05 } else { 0.0 }, 0.0], 0.0, "Boon", json!({ "script": "boon", "solid": false }));
         }
     }
     if !p.heroes.is_empty() {
@@ -386,8 +428,21 @@ fn city(m: &mut Map2, p: &Plan, half: f32, core: f32, side: f32) {
                 }
             }
         }
+        if let Some(path) = p.path {
+            // The way of the troops with a line in the colour of the lane, and ways across to the next lane.
+            m.slab("Path", path, [9.0, 0.4, half * 2.0], [x, -0.18, 0.0], true);
+            m.ops.push(json!({ "op": "add", "object": { "name": "Lane line", "shape": "box", "material": "plain", "tint": LANES[i as usize].1, "glow": 0.5, "solid": false, "size": [0.16, 0.04, half * 2.0], "position": [x, 0.012, 0.0], "locked": true } }));
+            for k in (-p.half..=p.half).filter(|k| crossing(*k)) {
+                let (from, to) = (if i == 0 { x - APART * 0.5 } else { x + 4.5 }, if i == p.lanes - 1 { x + APART * 0.5 } else { x + APART - 4.5 });
+                let mut across = |a: f32, b: f32| m.slab("Path", path, [b - a, 0.4, 5.0], [(a + b) * 0.5, -0.18, k as f32 * TILE], true);
+                across(from, if i == 0 { x - 4.5 } else { to });
+                if i == 0 {
+                    across(x + 4.5, to);
+                }
+            }
+        }
         // Ways along each lane high up, from both bases to where the first tower stands.
-        for s in [-1.0, 1.0] {
+        for s in [-1.0, 1.0].into_iter().filter(|_| !m.blocks.contains_key("tram-wires")) {
             let (from, to) = ([x - s * 5.7, 7.6, s * (half + 9.0)], [x - s * 5.7, 5.4, s * TILE * 1.2]);
             for [px, py, pz] in [from, to] {
                 m.ops.push(json!({ "op": "add", "object": { "name": "Mast", "shape": "cylinder", "material": "iron", "tint": "#3a3f45", "position": [px, py * 0.5 + 0.1, pz], "size": [0.2, py + 0.2, 0.2], "locked": true } }));
@@ -466,7 +521,7 @@ fn city(m: &mut Map2, p: &Plan, half: f32, core: f32, side: f32) {
             m.put("gas-lamp", 1, [e * 9.0, 0.0, s * (core + 14.0)], 0.0);
             m.put("gas-lamp", 1, [e * (inner - 7.0), 0.0, s * (half + 22.0)], 90.0);
         }
-        m.slab("Square", "flagstone", [inner * 2.0, 0.6, 54.0], [0.0, -0.3, s * (half + 27.1)], true);
+        m.slab("Square", p.square, [inner * 2.0, 0.6, 54.0], [0.0, -0.3, s * (half + 27.1)], true);
     }
     // The city goes on behind it.
     let (rx, rz) = (side + 62.0, core + 84.0);
@@ -484,6 +539,9 @@ pub fn change(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value,
         return Err("this scene already has lanes. Start a new one with {\"op\": \"scene\", \"clear\": true, \"name\": \"...\"}, or change this one with {\"op\": \"match\"}, see lanes_guide".into());
     }
     let (mut champions, mut first, mut body) = (vec![], None, None);
+    if op["environment"].is_object() {
+        apply(scene, &json!({ "op": "environment", "environment": op["environment"] }), library)?;
+    }
     for one in ops(op)? {
         let done = apply(scene, &one, library)?;
         first = first.or(done["added"].as_u64());
@@ -501,7 +559,7 @@ pub fn change(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value,
     }
     // So that it can be made anew with other settings.
     if let Some(o) = body.and_then(|id| scene.get_mut(id)) {
-        let from: Map<String, Value> = op.as_object().into_iter().flatten().filter(|(k, _)| ["lanes", "length", "scenery", "seed", "blocks"].contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+        let from: Map<String, Value> = op.as_object().into_iter().flatten().filter(|(k, _)| ["lanes", "length", "scenery", "seed", "blocks", "ground", "square", "path"].contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
         o.data.insert("made".into(), json!({ "first": first, "from": from, "heroes": champions.iter().map(|c| c["team"].clone()).collect::<Vec<_>>() }));
     }
     Ok(json!({ "objects": scene.objects.len(), "champions": champions, "played_by_the_player": you, "match": "the object Match holds the settings of the script lanes" }))
@@ -534,6 +592,40 @@ mod tests {
         }
         for h in heroes() {
             assert!(look(&format!("{}lane-{}", crate::character::PREFIX, h["name"].as_str().unwrap().to_lowercase())).is_some(), "{h}");
+        }
+    }
+
+    /// Every scenery has only blocks and materials that exist, brings its light, and a match can be played in it.
+    #[test]
+    fn every_scenery_can_be_played() {
+        let mut doc = crate::doc::Doc::open(&std::env::temp_dir().join(format!("railshot-sceneries-{}", std::process::id())), None).unwrap();
+        let mut looks = vec![];
+        let mut ask = |doc: &mut crate::doc::Doc, op: Value| {
+            let op = doc.resolve(&op).unwrap();
+            doc.load_for(std::slice::from_ref(&op)).unwrap();
+            doc.edit(|s, l| apply(s, &op, l)).unwrap_or_else(|e| panic!("{e} in {op}"));
+        };
+        ask(&mut doc, json!({ "op": "scene", "clear": true, "name": "places", "player": { "kind": "third_person", "agile": true } }));
+        ask(&mut doc, json!({ "op": "lanes", "lanes": 1, "length": 150, "heroes": 1 }));
+        for s in sceneries().iter().rev() {
+            // The same match moves from place to place.
+            ask(&mut doc, json!({ "op": "match", "map": { "scenery": s["name"] } }));
+            for (piece, _) in s["blocks"].as_object().into_iter().flatten() {
+                assert!(PARTS.contains(&piece.as_str()), "{piece}");
+            }
+            let map = &doc.scene;
+            assert!(!looks.contains(&map.environment), "{} has no light of its own", s["name"]);
+            looks.push(map.environment.clone());
+            assert_eq!(map.objects.iter().filter(|o| o.name == "Ground").count(), 1);
+            assert_eq!(map.objects.iter().any(|o| o.name == "Path"), !s["path"].is_null());
+            let mut p = Play::new(map, doc.library.clone(), Path::new("no-scripts"));
+            for _ in 0..120 * 40 {
+                p.update(1.0 / 120.0, Input::default());
+            }
+            p.run("local n = 0 for _, t in player.data.lanes.troops do if math.abs(t.at.z) < 30 then n += 1 end end menu.set('n', n)").unwrap();
+            let g = p.game();
+            assert_eq!(g.log.errors, 0, "{}: {:?}", s["name"], g.log.lines);
+            assert!(g.world.menus.get("n").and_then(|n| n.as_f64()).unwrap_or(0.0) > 0.0, "{}: no troops in the middle", s["name"]);
         }
     }
 

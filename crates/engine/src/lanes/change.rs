@@ -132,10 +132,34 @@ pub fn models(op: &Value) -> Vec<String> {
     if let Some(m) = op["map"].as_object() {
         let mut m = without(m, &[]);
         m.insert("op".into(), json!("lanes"));
-        m.insert("heroes".into(), json!(0));
+        m.entry("heroes").or_insert(json!(0));
         all.extend(crate::doc::models_of(&json!(m)));
     }
     all
+}
+
+/// The change with everything that a new map takes over from the one before, to know which models it needs.
+pub fn whole(scene: &Scene, op: &Value) -> Value {
+    let mut op = op.clone();
+    if op["op"] == "match" && op["map"].is_object()
+        && let Some(from) = has(scene).and_then(|id| scene.get(id)).and_then(|o| o.data.get("made")?["from"].as_object().cloned())
+    {
+        op["map"] = Value::Object(over(from, op["map"].as_object().into_iter().flatten()));
+        // Which pieces take turns depends on how much stands there before them.
+        let heroes = scene.objects.iter().filter(|o| is(o, "champion"));
+        op["map"]["heroes"] = heroes.map(|o| json!({ "team": o.data.get("team"), "own": true })).collect();
+    }
+    op
+}
+/// What a map was made from, with changes. Another scenery brings its own ground and pieces.
+fn over<'a>(mut from: Map<String, Value>, given: impl Iterator<Item = (&'a String, &'a Value)> + Clone) -> Map<String, Value> {
+    if given.clone().any(|(k, v)| k == "scenery" && from.get("scenery") != Some(v)) {
+        from.retain(|k, _| !["blocks", "ground", "square", "path"].contains(&k.as_str()));
+    }
+    for (k, v) in given {
+        if v.is_null() { from.remove(k) } else { from.insert(k.clone(), v.clone()) };
+    }
+    from
 }
 
 /// A new champion, from one of those that come with the engine.
@@ -181,10 +205,8 @@ fn remake(scene: &mut Scene, given: &Value, library: &Library) -> Result<Value, 
     let Some((mut op, made)) = scene.get(id).and_then(|o| super::made(scene, o)) else {
         return Err("this map wasn't made with the change lanes, so it can't be made anew. Start one with {\"op\": \"lanes\"}".into());
     };
-    for (k, v) in given {
-        if v.is_null() { op.remove(k) } else { op.insert(k.clone(), v.clone()) };
-    }
-    if let Some(k) = ["heroes", "skill", "op"].iter().find(|k| given.contains_key(**k)) {
+    op = over(op, given.iter());
+    if let Some(k) = ["heroes", "skill"].iter().find(|k| given.contains_key(**k)) {
         return Err(format!("'{k}' doesn't belong into 'map'. Change heroes with hero, add_hero and remove_hero"));
     }
     op.insert("op".into(), json!("lanes"));

@@ -1,0 +1,19 @@
+{
+  "about": "Keeper of the shrine bells",
+  "eyes": {
+    "color": "#d86a8a"
+  },
+  "hair": {
+    "color": "#e8d8c8",
+    "length": 0.9,
+    "tips": "#f0a0b8"
+  },
+  "outfit": {
+    "accent": "#e8b050",
+    "crown": "none",
+    "cut": "robe",
+    "main": "#f4efe8",
+    "scarf": "#c03a4a",
+    "second": "#c03a4a"
+  }
+}

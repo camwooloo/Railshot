@@ -117,7 +117,7 @@ impl Doc {
     /// Load the models that these changes name. Returns with an error if one can't be found.
     pub fn load_for(&mut self, ops: &[Value]) -> Result<(), String> {
         let folder = self.root.join("models");
-        let names: Vec<String> = ops.iter().flat_map(models_of).collect();
+        let names: Vec<String> = ops.iter().flat_map(|op| models_of(&crate::lanes::change::whole(&self.scene, op))).collect();
         self.make_blocks(names.iter().map(|n| n.as_str()));
         for name in names {
             if Rc::make_mut(&mut self.library).need(&folder, &name)? {
@@ -298,6 +298,15 @@ impl Doc {
     /// Write out what a change means here: a style's name becomes its settings.
     pub fn resolve(&self, op: &Value) -> Result<Value, String> {
         let mut op = op.clone();
+        // A map of lanes brings the style of its scenery with it.
+        if let Some((name, own)) = crate::lanes::style(&op) {
+            (op["style"], op["environment"]) = (name, own);
+        }
+        if op["op"] == "match" && op["map"].is_object() {
+            let mut map = op["map"].clone();
+            map["op"] = json!("lanes");
+            op["map"] = self.resolve(&map)?;
+        }
         if let Some(name) = op["style"].as_str() {
             let Value::Object(mut all) = json!(self.graphics_style(name)?) else { return Err("internal error".into()) };
             if let Some(own) = op["environment"].as_object() {

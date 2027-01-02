@@ -73,7 +73,7 @@ pub struct Page {
     /// Which kind of troops is shown.
     pub troop: usize,
     /// Lanes, length, scenery and seed that the map of this match will get.
-    pub map: Option<(u32, (u32, f32, bool, f32))>,
+    pub map: Option<(u32, (u32, f32, usize, f32))>,
 }
 
 impl Default for Page {

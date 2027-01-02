@@ -1358,6 +1358,8 @@ impl Engine {
         if self.play.is_some() && self.seen.1 != self.doc.revision {
             self.need_person();
         }
+        // Asked before new models reset it, or a change that brings some would never reach the running game.
+        let before = self.seen.1;
         let renderer = &mut self.renderer;
         if let Some(renderer) = renderer
             && (self.seen.0 != self.doc.assets_revision || renderer.pictures_wanted)
@@ -1383,7 +1385,8 @@ impl Engine {
         }
         let changed = self.seen.1 != revision;
         if changed {
-            if self.seen.1 != 0
+            if before != 0
+                && before != revision
                 && let Some(p) = &mut self.play
             {
                 p.rebuild(&self.doc.scene, self.doc.library.clone(), &self.doc.scripts());
