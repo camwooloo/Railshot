@@ -585,6 +585,11 @@ impl Canvas<'_> {
         if !c.p.clip_rect().intersects(r.expand(60.0 * self.scale)) {
             return;
         }
+        let own = Some(&e.color_from).filter(|n| !n.is_empty()).and_then(|n| Paint::parse(known.get(n)?.as_str()?)).map(|p| {
+            let dark = |f: Paint| Paint { color: p.color.map_or_else(|crate::scene::Rgb(c)| Err(crate::scene::Rgb(c.map(|v| (v as f32 * 0.32) as u8))), Ok), ..f };
+            Element { color: e.color.map(|_| p), line: e.line.map(|_| p), fill: e.fill.map(dark), ..e.clone() }
+        });
+        let e = own.as_ref().unwrap_or(e);
         let lit = now.lit;
         let ink = e.color.unwrap_or(Paint::role(Role::Ink));
         let size = usual_size(e) * self.scale;

@@ -715,7 +715,7 @@ function start()
         if first.ahead.z > 0.1 then flip = -1 end
     end
     if set.display ~= false then
-        menu.show("hud-lanes", { player_name = M.sides.player.name, enemy_name = M.sides.enemy.name, player_kills = 0, enemy_kills = 0, player_towers = 0, enemy_towers = 0, clock = "0:00", feed = {}, next_wave = "" })
+        menu.show("hud-lanes", { player_name = M.sides.player.name, enemy_name = M.sides.enemy.name, player_color = M.sides.player.color, enemy_color = M.sides.enemy.color, player_kills = 0, enemy_kills = 0, player_towers = 0, enemy_towers = 0, clock = "0:00", feed = {}, next_wave = "" })
         if set.map ~= false and #lanes > 0 then menu.show("hud-map", { marks = {} }) end
         every(0.25, display)
         every(0.34, draw_map)

@@ -350,6 +350,9 @@ pub struct Element {
     pub wrap: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<Paint>,
+    /// The name of a value that holds a colour, such as that of a team. It takes the place of `color` and `line`, and a dark one of it that of `fill`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub color_from: String,
     /// A dark edge around the letters, for words in front of the game.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outline: Option<f32>,
@@ -455,7 +458,7 @@ impl Default for Element {
             align: None,
             font: None,
             wrap: false,
-            color: None,
+            color_from: String::new(), color: None,
             outline: None,
             style: Style::Plain,
             fill: None,
