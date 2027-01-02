@@ -33,6 +33,7 @@ mod nav;
 mod pad;
 mod pc;
 mod perf;
+mod plan;
 mod play;
 mod player;
 mod rays;
@@ -71,7 +72,8 @@ railshot [options]
   --scene NAME        open scenes/NAME.json
   --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
                       dungeon-escape, top-down-forest, moon-base,
-                      shrine-hill, ember-ruins, raider-keep, target-town, wild-valley or blank
+                      shrine-hill, ember-ruins, raider-keep, target-town, terracotta,
+                      wild-valley or blank
   --shooter MAP       open the tactical shooter: Menu, or the name of a map in its data folder
   --shooter-data FOLDER  the folder of ValEngine for it, remembered for the next time
   --style NAME        the graphics style for --game, such as cartoon

@@ -2517,6 +2517,7 @@ impl Engine {
                 Ok(json!({ "made": self.doc.scene.name, "scene": self.doc.file, "objects": self.doc.scene.objects.len(), "how_it_plays": starter.about,
                     "next": "Look with take_screenshot, test with play and walk, change it with change_scene, and keep it with save_scene" }))
             }
+            "plan_guide" => Ok(json!({ "guide": crate::plan::GUIDE })),
             "cutscene_guide" => Ok(json!({ "guide": crate::cutscene::GUIDE })),
             "look_at_cutscene" => {
                 let name = text("name")?;

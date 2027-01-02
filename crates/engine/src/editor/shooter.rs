@@ -15,6 +15,8 @@ pub enum Ask {
     Open(String),
     /// The open scene with our own weapons and so many bots, which needs no folder.
     Ours(u32),
+    /// Our own map, the same way.
+    Terracotta(u32),
 }
 
 const BOTS: f32 = 4.0;
@@ -109,8 +111,19 @@ impl Editor {
         w::column(ui, "shooter maps", right.shrink(24.0), |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             w::title(ui, &c, "Maps");
+            let (q, _) = ui.allocate_exact_size(vec2(ui.available_width(), (ui.available_width() * 0.5).min(300.0)), Sense::hover());
+            let a = w::tap(ui, "Terracotta", q);
+            if let Some(t) = look::theme_picture(ui.ctx(), "terracotta") {
+                look::picture(ui.painter(), t, q, 20.0, egui::Color32::WHITE);
+            }
+            look::focus(ui.painter(), &a, q, 20.0);
+            if w::wide(ui, &c, "Terracotta, a map of our own", Some(icon::PLAY), Kind::Plain) || a.clicked() {
+                actions.push(Do::Shooter(Ask::Terracotta(page.bots.unwrap_or(BOTS) as u32)));
+            }
+            w::about(ui, &c, "Two goals, three ways into each, and a raised middle. It opens as a scene, so you can change everything about it. An AI can draw you another one from a few lines of text.");
+            ui.add_space(4.0);
             match page.known.as_ref().map(|k| &k.1[..]) {
-                None => w::about(ui, &c, "They show up here once the folder is chosen."),
+                None => w::about(ui, &c, "Those of ValEngine show up here once its folder is chosen."),
                 Some([]) => w::about(ui, &c, "There is no map in this folder yet. The skins range works without one."),
                 Some(maps) => {
                     for m in maps {

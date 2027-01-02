@@ -8,7 +8,9 @@ use crate::scene::{Material, Object, Rgb, Scene, Shape};
 use crate::surface::Surface;
 use glam::{Mat3, Quat, Vec3, vec3};
 use image::RgbaImage;
+use meshopt::{SimplifyOptions, SimplifyVertex, VertexDataAdapter};
 use std::collections::HashMap;
+use std::ops::Range;
 use valengine::assets::materials as val;
 use valengine::make::map::{Solid, picture, write_map};
 use valengine::make::pack::packed;
@@ -95,6 +97,8 @@ struct Maker<'a> {
     pictures: HashMap<usize, i32>,
     /// By shape, size and paint. Things that are the same share one.
     meshes: HashMap<(usize, [u32; 3], Paint), (usize, Vec<Paint>)>,
+    /// What one bumps into, by shape and size.
+    walls: HashMap<(usize, [u32; 3]), Vec<u32>>,
     notes: Vec<String>,
 }
 
@@ -109,6 +113,7 @@ pub fn level(scene: &Scene, library: &Library, painter: Painter) -> Result<(Vec<
         built: HashMap::new(),
         pictures: HashMap::new(),
         meshes: HashMap::new(),
+        walls: HashMap::new(),
         notes: vec![],
     };
     m.light(scene);
@@ -129,12 +134,64 @@ pub fn level(scene: &Scene, library: &Library, painter: Painter) -> Result<(Vec<
     Ok((write_map(&m.map, &m.solids), m.notes))
 }
 
+/// Triangles of a shape, and which of them have pictures.
+struct Faces {
+    indices: Vec<u32>,
+    groups: Vec<(Range<u32>, usize)>,
+}
+
+/// As few triangles as it takes to be off by no more than so many metres. The shooter draws what is far away like what is near.
+fn simple(mesh: &Mesh, size: Vec3, allowed: f32) -> Faces {
+    let bare = mesh.groups.first().map_or(mesh.indices.len(), |g| g.0.start as usize);
+    let places: Vec<[f32; 3]> = mesh.vertices.iter().map(|v| (Vec3::from(v.pos) * size).to_array()).collect();
+    let normals: Vec<f32> = mesh.vertices.iter().flat_map(|v| v.normal).collect();
+    // Corners in one place that differ in colour, or in where they are on a picture, have to stay apart.
+    let mut first: HashMap<[u32; 3], usize> = HashMap::with_capacity(places.len());
+    let mut keep = vec![SimplifyVertex::None; places.len()];
+    for (i, v) in mesh.vertices.iter().enumerate() {
+        let j = *first.entry(places[i].map(|p| (p + 0.0).to_bits())).or_insert(i);
+        let w = &mesh.vertices[j];
+        if v.part != w.part || !mesh.groups.is_empty() && v.uv != w.uv {
+            (keep[i], keep[j]) = (SimplifyVertex::Protect, SimplifyVertex::Protect);
+        }
+    }
+    let mode: u32 = std::env::var("MODE").map_or(0, |m| m.parse().unwrap());
+    let options = SimplifyOptions::Sparse | SimplifyOptions::ErrorAbsolute | SimplifyOptions::Permissive | SimplifyOptions::Prune;
+    let options = if mode & 1 != 0 { options & !SimplifyOptions::Permissive } else { options };
+    let options = if mode & 2 != 0 { options & !SimplifyOptions::Prune } else { options };
+    if mode & 4 != 0 { keep.iter_mut().filter(|k| **k == SimplifyVertex::Protect).for_each(|k| *k = SimplifyVertex::Lock) }
+    let fewer = |list: &[u32]| match VertexDataAdapter::new(bytemuck::cast_slice(&places), 12, 0) {
+        Ok(points) if list.len() > 600 => {
+            let less = meshopt::simplify_with_attributes_and_locks(list, &points, &normals, &[allowed * 0.5; 3], 12, &keep, 0, allowed, options, None);
+            meshopt::optimize_vertex_cache(&less, places.len())
+        }
+        _ => list.to_vec(),
+    };
+    let mut f = Faces { indices: fewer(&mesh.indices[..bare]), groups: vec![] };
+    for (r, picture) in &mesh.groups {
+        let from = f.indices.len() as u32;
+        f.indices.extend(fewer(&mesh.indices[r.start as usize..r.end as usize]));
+        f.groups.push((from..f.indices.len() as u32, *picture));
+    }
+    f
+}
+
+/// What one bumps into: without what sticks out less than two centimetres, or more on a mountain, and however it is painted.
+fn rough(mesh: &Mesh, size: Vec3) -> Vec<u32> {
+    let places: Vec<[f32; 3]> = mesh.vertices.iter().map(|v| (Vec3::from(v.pos) * size).to_array()).collect();
+    let solid: Vec<u32> = mesh.indices.chunks_exact(3).filter(|t| !leaf(mesh.vertices[t[0] as usize].part)).flatten().copied().collect();
+    let Ok(points) = VertexDataAdapter::new(bytemuck::cast_slice(&places), 12, 0) else { return solid };
+    let options = SimplifyOptions::ErrorAbsolute | SimplifyOptions::Permissive | SimplifyOptions::Prune;
+    let less = meshopt::simplify(&solid, &points, 12, if size.max_element() > 40.0 { size.max_element() * 0.003 } else { 0.02 }, options, None);
+    if less.is_empty() { solid } else { less }
+}
+
 impl<'a> Maker<'a> {
     fn light(&mut self, scene: &Scene) {
         let e = &scene.environment;
         let (turn, height) = (e.sun_turn.to_radians(), e.sun_height.to_radians());
         self.map.sun = way(vec3(-turn.sin() * height.cos(), height.sin(), -turn.cos() * height.cos()));
-        self.map.sun_color = light(e.sun_color.linear() * (e.sun_strength * 0.32).min(2.0));
+        self.map.sun_color = light(e.sun_color.linear() * (e.sun_strength * 0.19).min(1.2));
         self.map.indirect_light = light(Vec3::ONE);
         // How thick, how quickly thinner further up, from which height, and from how far away. Then its colour, and the most of it.
         let c = e.mist.linear().lerp(e.sky_horizon.linear(), e.sky_strength.min(1.0));
@@ -184,25 +241,31 @@ impl<'a> Maker<'a> {
         }
         if o.solid {
             let who = if o.visible { Blocks::Everything } else { Blocks::Player };
+            let faces = self.walls.entry((index, size.to_array().map(f32::to_bits))).or_insert_with(|| rough(mesh, size));
             let points: Vec<V> = mesh.vertices.iter().map(|v| place(at + turn * (Vec3::from(v.pos) * size))).collect();
-            for t in mesh.indices.chunks_exact(3) {
+            for t in faces.chunks_exact(3) {
                 let code = mesh.vertices[t[0] as usize].part;
-                if !leaf(code) {
-                    let surface = made_of(if code == 0 { o.material } else { material_of(code) });
-                    self.solids.push(Solid { points: [0, 1, 2].map(|k| points[t[k] as usize]), who, surface });
-                }
+                let surface = made_of(if code == 0 { o.material } else { material_of(code) });
+                self.solids.push(Solid { points: [0, 1, 2].map(|k| points[t[k] as usize]), who, surface });
             }
         }
     }
 
     /// One shape in its size, in stretches of one paint each.
     fn mesh(&mut self, name: &str, mesh: &Mesh, surfaces: &'a [Surface], size: Vec3, own: Paint, tint: Option<[u8; 3]>) -> (usize, Vec<Paint>) {
-        let groups: Vec<_> = mesh.groups.iter().filter_map(|(r, k)| Some((r.clone(), self.see(surfaces.get(*k)?)))).collect();
+        // Houses and hills are never seen from as near as a crate.
+        let allowed = match size.max_element() {
+            far if far > 40.0 => far * 0.004,
+            far if far > 6.0 => 0.06,
+            _ => 0.003,
+        };
+        let faces = simple(mesh, size, allowed);
+        let groups: Vec<_> = faces.groups.iter().filter_map(|(r, k)| Some((r.clone(), self.see(surfaces.get(*k)?)))).collect();
         let mut parts: Vec<(Paint, Vec<u32>)> = vec![];
         let mut made = map::Mesh { name: name.into(), ..Default::default() };
         // The same corner can lie in stretches with pictures of another size.
         let mut places: HashMap<(u32, usize), u32> = HashMap::new();
-        for (t, three) in mesh.indices.chunks_exact(3).enumerate() {
+        for (t, three) in faces.indices.chunks_exact(3).enumerate() {
             let code = mesh.vertices[three[0] as usize].part;
             let paint = match groups.iter().find(|g| g.0.contains(&(t as u32 * 3))) {
                 Some((_, of)) => Paint::Picture { of: *of, tint },

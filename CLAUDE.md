@@ -53,6 +53,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `surround.rs` | Bounced light and reflections |
 | `play.rs`, `player.rs`, `world.rs` | Physics at 120 steps a second, the kinds of players, the running game |
 | `nav.rs` | Finding a way around walls, walking, sight and cover, for scripts. Costs nothing in scenes where nobody uses it |
+| `plan.rs` | Maps drawn as rows of letters: walls, houses, stairs and cover from them, and the numbers that matter for two teams |
 | `foes.rs`, `ready/enemy.luau`, `ready/hero.luau` | Enemies: the change `enemy`, the look of each kind, what they do in the game, and how the player fights back |
 | `arms.rs`, `arms/`, `ready/gun.luau` | Weapons for shooters, apart from the kit: the shapes, `points.json` with every grip, muzzle and sight, the change `weapons`, and how they are held and fired |
 | `arms/body.rs`, `arms/shell.rs`, `arms/glove.rs` | Shapes that skins give a weapon: forms from outlines with bevels and ridges instead of parts of it, and plates that lie over it. And the hands, melted together from simple solids |
@@ -149,6 +150,9 @@ To see what a crowd costs: `cargo test --release -p railshot crowd -- --ignored 
 The op `weapons` in `change_scene` gives the player weapons to hold and fire in first person: `{"op": "weapons", "list": ["rifle", "knife"]}`. `list_weapons` names all
 with their points and finishes. What each does stands at the top of `ready/gun.luau`, and an entry in the list can change any of it. Things to shoot at are enemies, or
 the block `tac-target` with the script `target`. The starter game `target-town` shows all of it, made from the blocks of the theme `tactical`.
+- Maps for two teams: read `plan_guide` and use the op `plan` with `rows` of letters. Its answer has the running times of both sides, the ways into each goal and the longest
+  view: change the rows until they fit, then look at pictures. The starter game `terracotta` is made this way. Never draw the layout of an existing game.
+- Play such a map with `open_shooter` and `{"map": "Scene", "own_weapons": true}`. `shooter/own.rs` leaves out triangles that nobody would miss, as the shooter has no simpler versions for far away.
 - Weapons are models `arms/NAME/FINISH`, in parts: `arms/NAME-body`, `-magazine`, `-action`, `-hands` and `-left`, the left hand, which moves by itself when loading. They stay out of `kit`, out of menu icons and out of anything for making real objects.
 - After a change to a shape run `WRITE_POINTS=1 cargo test -p railshot the_table_of_points`, and keep every model under 60,000 triangles:
   `cargo test -p railshot triangles_of_shooters -- --ignored --nocapture`.

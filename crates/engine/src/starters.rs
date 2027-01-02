@@ -118,6 +118,14 @@ pub const ALL: &[Starter] = &[
         build: town,
     },
     Starter {
+        name: "terracotta",
+        about: "First person with weapons. A map for two teams in an old pottery town, with two goals, a raised middle and doors between the lanes. Made from rows of letters with the op plan. Play it against bots on the page Shooter",
+        style: "realistic-day",
+        camera: ([29.0, 2.9, -8.0], [22.0, 2.3, -24.0]),
+        floats: false,
+        build: terracotta,
+    },
+    Starter {
         name: "blank",
         about: "Only a meadow, a sky and a player, for a game of your own",
         style: "realistic-day",
@@ -964,6 +972,71 @@ fn town(b: &mut Build) {
     b.horizon(120.0, -1.2);
 }
 
+/// From the defenders in the north to the attackers in the south. What the letters mean stands in `plan.rs`.
+const TERRACOTTA: [&str; 25] = [
+    "########################",
+    "#########TTTTTT#########",
+    "####.....TTTTTT.....####",
+    "####.####......####.####",
+    "####.####.####.####.####",
+    "##..<..##.####.##.....##",
+    "##.x##.##v####v##.##s.##",
+    "##...X.>D.####.D<.....##",
+    "##..AA..#......#..BB..##",
+    "##.oAA.b#..oo..#b.BB.o##",
+    "##......#......#..^^..##",
+    "###.b..##.x..X.##..b.###",
+    "####.####^^^^^^####.####",
+    "####..D..x....x..D..####",
+    "####.#####D##D#####.####",
+    "##...####..##..####...##",
+    "##.x#####.X##X.#####s.##",
+    "##.####...####...####.##",
+    "##...D..x.####.x..D...##",
+    "###..###...##...###..###",
+    "###.x..D...b....###c.###",
+    "###.####........D....###",
+    "########SSSSSSSS########",
+    "########SSSSSSSS########",
+    "########################",
+];
+const TERRACOTTA_HEIGHTS: [&str; 25] = [
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "002200000000000000000000",
+    "002200000000000000000000",
+    "000000001111111100000000",
+    "000000000111111000110000",
+    "000000000111111000110000",
+    "000000000111111000000000",
+    "000000000111111000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+    "000000000000000000000000",
+];
+
+fn terracotta(b: &mut Build) {
+    b.scene("Terracotta", [0.0, 0.1, 42.0], 0.0, json!({ "kind": "first_person", "walk_speed": 5.4, "run_speed": 6.75 }));
+    b.op(json!({ "op": "environment", "environment": { "sun_turn": 214.0, "sun_height": 47.0, "texture_detail": 0.8, "weathering": 0.4 } }));
+    b.slab("Country", "grass", [460.0, 1.0, 460.0], [0.0, -0.56, 0.0]);
+    b.op(json!({ "op": "plan", "rows": TERRACOTTA, "heights": TERRACOTTA_HEIGHTS, "colours": [1, 2, 3], "seed": 4 }));
+    b.op(json!({ "op": "weapons", "list": ["rifle", { "name": "smg", "finish": 4 }, { "name": "marksman-rifle", "finish": 2 }, { "name": "heavy-pistol", "finish": 2 }, "knife"] }));
+    b.horizon(150.0, -1.2);
+}
+
 fn blank(b: &mut Build) {
     b.scene("New game", [0.0, 0.1, 4.0], 0.0, json!({ "kind": "third_person" }));
     b.slab("Meadow", "grass", [320.0, 1.0, 320.0], [0.0, -0.5, 0.0]);
@@ -1026,7 +1099,8 @@ mod tests {
     /// Everything can be found, and the goal then ends the game.
     #[test]
     fn all_can_be_won() {
-        for s in ALL.iter().filter(|s| s.name != "blank") {
+        // A map for two teams ends with their match, in the shooter.
+        for s in ALL.iter().filter(|s| !["blank", "terracotta"].contains(&s.name)) {
             let (scene, library) = made(s);
             let mut p = Play::new(&scene, library, Path::new("no-scripts"));
             wait(&mut p, 0.2, Input::default());

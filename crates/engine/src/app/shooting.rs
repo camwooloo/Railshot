@@ -97,6 +97,16 @@ impl Engine {
                 }
             }
             Ask::Ours(bots) => self.shooter_soon = Some(Start { map: shooter::SCENE.into(), ours: true, bots, ..Start::default() }),
+            Ask::Terracotta(bots) => {
+                let here = self.doc.file.starts_with("terracotta");
+                if !here && self.doc.unsaved() {
+                    self.editor.shooter.said = Some(Err("the open scene has changes. Save it first, then open the map".into()));
+                } else if let Err(e) = if here { Ok(()) } else { self.doc.start_game("terracotta", None, None, None).map(|s| self.look_from(s)) } {
+                    self.editor.shooter.said = Some(Err(e));
+                } else {
+                    self.shooter_soon = Some(Start { map: shooter::SCENE.into(), ours: true, bots, ..Start::default() });
+                }
+            }
             Ask::Open(map) => self.shooter_soon = Some(Start { map, ..Start::default() }),
         }
         self.paint_at = Instant::now();

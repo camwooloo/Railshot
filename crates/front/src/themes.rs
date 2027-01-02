@@ -189,7 +189,7 @@ pub struct Game {
     pub about: &'static str,
 }
 
-pub const GAMES: [Game; 12] = [
+pub const GAMES: [Game; 13] = [
     Game { id: "village-quest", name: "Village quest", about: "Third person" },
     Game { id: "neon-city", name: "Neon city", about: "First person" },
     Game { id: "side-platformer", name: "Side platformer", about: "Side view" },
@@ -202,6 +202,7 @@ pub const GAMES: [Game; 12] = [
     Game { id: "wild-valley", name: "Wild valley", about: "Open world" },
     Game { id: "raider-keep", name: "Raider keep", about: "Fights" },
     Game { id: "target-town", name: "Target town", about: "Weapons" },
+    Game { id: "terracotta", name: "Terracotta", about: "Map for two teams" },
 ];
 
 /// The graphics styles that have a picture.
@@ -241,7 +242,7 @@ macro_rules! pictures {
 pictures!(
     "red-moor", "rainy-neon", "anime", "crimson-hall", "winter", "retro-pixel", "horror", "space", "golden-hour", "summer-road", "hand-painted",
     "low-poly", "noir", "comic-ink", "dreamy-pastel", "cartoon", "realistic-day", "overcast", "moonlit-night", "dark-anime", "dark-hall",
-    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "target-town",
+    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "target-town", "terracotta",
     "fallen-keep", "fallen-keep-red", "summer-road-dusk", "landing-bay",
 );
 

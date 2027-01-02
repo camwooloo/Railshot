@@ -35,6 +35,7 @@ Units are metres and degrees. Y is up. A yaw of 0 looks towards -Z, and 90 looks
 A position is the centre of an object. Use stand_on to put its underside at a height instead.
 Make related changes in one change_scene call: it is one undo step, and nothing changes if any part fails.
 What a game does is written in scripts: read script_guide before writing one, then play, walk and read_log to test it.
+Maps for shooters with two sides are made with the op plan of change_scene, drawn as rows of letters: read plan_guide. It also measures running times and views.
 Cutscenes are made with the op cutscene of change_scene: read cutscene_guide, and look with look_at_cutscene.
 Scripts ask for actions such as jump or use, never for keys, so that gamepads and changed keys work: add yours with set_controls, for keys and gamepad both.
 save_game and load_game keep a running game and go on with it, which also brings you back to the same moment while testing. Let players save too: see SAVING in script_guide.
@@ -137,7 +138,7 @@ fn tools() -> Vec<Tool> {
                 "items": {
                     "type": "object",
                     "properties": {
-                        "op": { "type": "string", "enum": ["add", "place", "row", "scatter", "enemy", "weapons", "update", "delete", "environment", "scene", "cutscene", "land"], "description": "land makes and sculpts hills, mountains and roads, one thing for each op, chosen with do; cutscene makes, changes or deletes a cutscene, see cutscene_guide; place puts one building block or model on a spot, row makes a line of them such as a fence, scatter spreads many over an area such as a forest, enemy puts somebody who fights on a spot, or makes the character with the id one, weapons lets the player hold and fire weapons in first person, see list_weapons" },
+                        "op": { "type": "string", "enum": ["add", "place", "row", "scatter", "enemy", "weapons", "update", "delete", "environment", "scene", "cutscene", "land", "plan"], "description": "plan makes a whole map for two teams out of a few rows of letters, see plan_guide; land makes and sculpts hills, mountains and roads, one thing for each op, chosen with do; cutscene makes, changes or deletes a cutscene, see cutscene_guide; place puts one building block or model on a spot, row makes a line of them such as a fence, scatter spreads many over an area such as a forest, enemy puts somebody who fights on a spot, or makes the character with the id one, weapons lets the player hold and fire weapons in first person, see list_weapons" },
                         "block": { "type": "string", "description": "For place, row, scatter and enemy: a name from list_building_blocks, an imported model, or character/NAME. If left out, an enemy gets the look of its kind" },
                         "list": { "type": "array", "items": {}, "description": "For weapons: what the player carries, up to 9, each a name from list_weapons or {name, finish, damage and other settings of the script gun}. An empty list takes them away" },
                         "finish": { "type": "integer", "minimum": 1, "description": "For weapons: the colours of all that name none themselves" },
@@ -163,7 +164,7 @@ fn tools() -> Vec<Tool> {
                         "team": { "type": "string", "description": "For enemy: enemy, or player for a friend who follows and fights along. Other names fight everybody else" },
                         "apart": { "type": "number", "description": "For scatter: least metres between them" },
                         "clear": { "type": "array", "items": { "type": "object" }, "description": "For scatter: areas to keep free, each {from: [x, z], to: [x, z]}, for paths and houses" },
-                        "seed": { "type": "integer", "description": "For scatter and land: another number gives another arrangement" },
+                        "seed": { "type": "integer", "description": "For scatter, land and plan: another number gives another arrangement" },
                         "steepest": { "type": "number", "description": "For scatter on land: no ground steeper than this, in degrees. 35 if left out" },
                         "on": { "description": "For scatter on land: only where this layer lies, or one of these, such as grass" },
                         "do": { "type": "string", "enum": ["make", "raise", "lower", "smooth", "flatten", "roughen", "erode", "paint", "road", "grid", "settings", "remove"], "description": "For land. make: new land of a shape, which replaces all there was. raise, lower, smooth, flatten (to height), roughen, erode (rain) and paint (a layer) are brushes: give at or along. road: level and paint a way along points. grid: set heights yourself. settings: layers and steep. remove: no land" },
@@ -189,6 +190,9 @@ fn tools() -> Vec<Tool> {
                         "style": { "type": "string", "description": "For environment: start from this graphics style, which replaces all settings of the look. Settings in environment then go on top" },
                         "spawn": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 3, "description": "For scene: where the player starts, at the feet: [x, y, z], or [x, z] on the land" },
                         "name": { "type": "string", "description": "For scene: its title. For cutscene: which one" },
+                        "rows": { "type": "array", "items": { "type": "string" }, "description": "For plan: the map from north to south, one letter for each 4 x 4 m. Left out, it answers with the plan that is there" },
+                        "heights": { "type": "array", "items": { "type": "string" }, "description": "For plan: digits 0 to 3, metres above the ground, in the shape of rows" },
+                        "colours": { "type": "array", "items": { "type": "integer" }, "description": "For plan: variants 1 to 4 that the walls may have" },
                         "cutscene": { "type": "object", "description": "For cutscene: what to set, as in cutscene_guide" },
                         "delete": { "type": "boolean", "description": "For cutscene: remove it" },
                         "feet": { "type": "boolean", "description": "For scene: feet of characters fit stairs and slopes" },
@@ -208,7 +212,7 @@ fn tools() -> Vec<Tool> {
         tool("list_starter_games", "Small complete games to start from, each with a detailed place, a player, sounds, rules and a goal.".into(), json!({}), &[], true),
         tool("start_game", "Make a new scene from a starter game in one step, in any graphics style. It is not saved until save_scene, and the scene that was open stays as it was saved. Refused while there are unsaved changes.".into(),
             json!({
-                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "target-town", "wild-valley", "blank"] },
+                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "target-town", "terracotta", "wild-valley", "blank"] },
                 "style": text("A name from list_graphics_styles. The starter's own if left out"),
                 "name": text("Name of the scene file: letters, digits, _ and -"), "title": text("Title of the game"),
                 "discard_changes": flag("Go on even so. Only when the person agrees"),
@@ -315,6 +319,7 @@ fn tools() -> Vec<Tool> {
                 "to": { "description": "The same" },
                 "radius": number("Of whoever walks, 0.3 m if left out"), "height": number("1.8 m if left out"),
             }), &["to"], false),
+        tool("plan_guide", "How to draw a map for two teams as rows of letters, which becomes a place with walls, stairs, doors and cover, and what good maps of that kind have in common. Read it before the op plan of change_scene.".into(), json!({}), &[], true),
         tool("cutscene_guide", "How to make a cutscene, a short film inside a scene: camera moves and cuts, characters that walk, act and speak, sounds and messages to scripts, all kept in the scene and made with the op cutscene of change_scene. Read it before the first one.".into(), json!({}), &[], true),
         tool("look_at_cutscene", "Pictures of several moments of a cutscene in one, left to right and then down, with the words that are shown. Look after every change, because a wall may stand before the camera.".into(),
             json!({ "name": text("Its name"), "times": { "type": "array", "items": { "type": "number" }, "maxItems": 12, "description": "Seconds from its start. Six moments spread over all of it if left out" } }), &["name"], true),
@@ -719,7 +724,7 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "undo" => "undo",
         "save_scene" => "save",
         "open_scene" => "open",
-        "play" | "stop" | "walk" | "find_way" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "skin_guide" | "list_skins" | "read_skin" | "write_skin" | "change_skin" | "delete_skin" | "preview_skin" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "menu_guide" | "list_menus" | "read_menu" | "write_menu" | "change_menu" | "picture_of_menu" | "press_menu" | "open_menu_designer" | "badge_guide" | "list_badges" | "read_badge" | "write_badge" | "change_badge" | "preview_badge" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
+        "play" | "stop" | "walk" | "find_way" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "skin_guide" | "list_skins" | "read_skin" | "write_skin" | "change_skin" | "delete_skin" | "preview_skin" | "plan_guide" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "menu_guide" | "list_menus" | "read_menu" | "write_menu" | "change_menu" | "picture_of_menu" | "press_menu" | "open_menu_designer" | "badge_guide" | "list_badges" | "read_badge" | "write_badge" | "change_badge" | "preview_badge" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
         "list_enemies" => "enemies",
         "game_settings" | "export_game" | "open_game" => name,
         "roblox_guide" | "get_roblox_game" | "write_roblox_script" | "read_roblox_script" | "use_roblox_scripts" | "press_roblox" | "export_roblox" | "import_roblox" | "publish_roblox" => name,
