@@ -6,7 +6,6 @@ mod combat;
 mod deathmatch;
 mod drawing;
 mod drills;
-mod editor;
 pub mod host;
 mod hud;
 pub mod hud_style;
@@ -21,6 +20,7 @@ mod outside;
 mod passages;
 mod radar;
 pub mod rhythm;
+mod rounds;
 mod simulation;
 pub mod sound;
 mod spike_play;
@@ -69,7 +69,6 @@ use crate::weapons::skins::Skin;
 use crate::weapons::stats::{WeaponStats, find_weapon, first_weapons, use_own_weapons};
 use crate::weapons::weapon::{Clock, Weapon};
 use combat::Fight;
-use editor::DrillEditor;
 use input::{Capture, Input};
 use jobs::{Job, Later};
 use loading::Opening;
@@ -127,10 +126,8 @@ pub struct Options {
     pub clock: Option<Clock>,
     /// The loadout and the chat are kept in the data folder.
     pub keeps: bool,
-    /// Played as soon as the map is open.
-    pub drill: Option<PathBuf>,
-    /// Each against all, as soon as the map is open. `bots` counts where there is no room for it.
-    pub deathmatch: bool,
+    /// What begins as soon as the map is open. `bots` counts where there is no room for it.
+    pub play: Play,
     /// The font of the interface, and others for the letters it lacks.
     pub font: Arc<[u8]>,
     pub symbols: Vec<Arc<[u8]>>,
@@ -138,6 +135,17 @@ pub struct Options {
     pub bold: Arc<[u8]>,
     /// The heavy letters of the numbers in the rhythm room. Empty: those of the interface.
     pub numbers: Arc<[u8]>,
+}
+
+/// What is played on a map.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Play {
+    /// A walk, alone or with some bots.
+    #[default]
+    Free,
+    Deathmatch,
+    /// Plant and defuse, in rounds.
+    Rounds,
 }
 
 /// Which windows are open over the game.
@@ -227,12 +235,13 @@ pub struct App {
     alone: bool,
     host: Box<dyn Host>,
     skeleton: Option<Arc<BotSkeleton>>,
-    /// Instead of the drill, while it is being made.
-    editor: Option<Box<DrillEditor>>,
-    editor_key: bool,
     drill_title: String,
     /// Of the deathmatch.
     moment: deathmatch::Moment,
+    /// Of a match in rounds.
+    round: rounds::Moment,
+    /// Points of the whole shield of this life.
+    full_armor: f32,
     /// Places to come back at in a free game on a map of our own. Looked up once.
     shelters: Vec<crate::deathmatch::FreeStart>,
     /// The next frames go on without a picture, which nobody would see.
@@ -456,10 +465,10 @@ impl App {
         let mut fight = Fight {
             bots: Bots::default(),
             look: None,
-            drill: None,
             impacts: Impacts::new(&mut v, &painting),
             surfaces: SurfaceSounds::default(),
             score: Scoreboard::default(),
+            drill: None,
             banner: None,
             narrator: Narrator::new(data.join("voices")),
             sound: sound.clone(),
@@ -516,10 +525,10 @@ impl App {
             alone: options.waits,
             host: Box::new(()),
             skeleton: None,
-            editor: None,
-            editor_key: false,
             drill_title: String::new(),
             moment: deathmatch::Moment::default(),
+            round: rounds::Moment::default(),
+            full_armor: FULL_LIFE - 100.0,
             shelters: Vec::new(),
             blind: false,
             drill_home: None,
@@ -802,21 +811,20 @@ impl App {
         self.poll_spike();
         self.poll_abilities();
         self.poll_weapons();
-        // in a drill, the end of the round is what brings the player back
-        let back = match &self.fight.drill {
-            Some(d) => d.over() && d.deathmatch().is_none(),
-            None => self.life <= 0.0 && self.time - self.died_at > RESPAWN_DELAY,
-        };
+        // in a deathmatch, its own rules bring the player back
+        let back = self.fight.drill.is_none()
+            && self.life <= 0.0
+            && self.time - self.died_at > RESPAWN_DELAY;
         if self.playing() && back {
             self.respawn();
         } else if self.playing() {
             self.turn_deathmatch();
+            self.turn_rounds();
         }
         self.alive = self.life > 0.0;
         // The menus change what is open during the frame; the decisions of this frame use what was open at its start.
         let playing = self.playing();
         self.read_keys(input);
-        self.drill_keys();
         self.rhythm_frame(playing && !self.ui.shop_open);
         if self.fight.drill.is_some() {
             if playing {
@@ -830,22 +838,20 @@ impl App {
                 self.countdown.reset();
             }
         }
-        if playing && self.editor.is_none() && !self.fight.waits() {
+        if playing && !self.fight.waits() {
             self.match_time += f64::from(self.dt);
         }
         self.fight.weapon.replace_range(.., self.weapon.name());
         self.fight.skin = self.weapon.skin_color();
         self.fight.interval = 1.0 / f64::from(self.weapon.num().shot.fire_rate.max(0.1));
         // the game goes on behind the buy menu, as in a round of the game, and the player walks with it open
-        if self.editor.is_some() {
-            self.editor_frame(playing);
-        } else if playing {
+        if playing {
             self.simulate();
         } else {
             self.jump_requested = false;
         }
         self.place_camera();
-        if playing && self.editor.is_none() {
+        if playing {
             self.update_weapons();
         } else {
             self.trigger_released = false; // the click on "Resume" does not become a shot
@@ -854,6 +860,7 @@ impl App {
         self.see_spike(runs);
         self.rhythm_kills();
         self.step_deathmatch();
+        self.step_rounds();
         self.drill_kills();
         if playing && (self.fight.drill.is_some() || !self.ui.shop_open) {
             self.narrate();
@@ -901,7 +908,7 @@ impl App {
 
     fn hear_map(&mut self, playing: bool) {
         let on = self.has_sound && self.level.map.is_some() && !self.level.is_backdrop;
-        let on = on && !self.level.is_menu && self.editor.is_none() && playing;
+        let on = on && !self.level.is_menu && playing;
         let (eye, yaw) = (self.camera.eye, self.yaw);
         let side = |at| combat::side(yaw, at, eye);
         (self.ambience).update(&mut self.sound, on, eye, side, self.time, self.dt);

@@ -644,6 +644,9 @@ pub struct Scene {
     /// Set when the scene is a Roblox game: its Roblox scripts and the settings that only count there.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roblox: Option<Box<crate::roblox::Place>>,
+    /// Set when the game of the scene is a tactical shooter, which Play opens then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shooter: Option<Box<crate::shooter::Rules>>,
 }
 
 impl Default for Scene {
@@ -663,6 +666,7 @@ impl Default for Scene {
             objects: vec![],
             cutscenes: vec![],
             roblox: None,
+            shooter: None,
         }
     }
 }
@@ -731,6 +735,9 @@ impl Scene {
         self.menus.check()?;
         if let Some(r) = &self.roblox {
             r.check()?;
+        }
+        if let Some(s) = &self.shooter {
+            s.check()?;
         }
         if !self.spawn.iter().chain(&[self.spawn_yaw])
             .all(|v| v.is_finite() && v.abs() <= LIMIT)

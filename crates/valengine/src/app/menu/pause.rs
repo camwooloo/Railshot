@@ -3,13 +3,12 @@
 use super::kit::{MenuKit, UNDER_SUBTABS, bone};
 use super::rows::span;
 use super::{
-    COLLECTION, CONTROLS, CROSSHAIR, DEATHMATCH, GENERAL, MATCH, Next, VIDEO, View, named,
+    COLLECTION, CONTROLS, CROSSHAIR, DEATHMATCH, GENERAL, MATCH, Next, ROUNDS, VIDEO, View, named,
 };
-use crate::app::{App, KNIFE};
+use crate::app::{App, KNIFE, Play};
 use crate::bots::BotGun;
 use crate::modes::ranks::RANKS;
 use crate::ui::game::art::{Face, HudSound};
-use std::path::PathBuf;
 
 /// How much of the match the room hides.
 const COVER: f32 = 0.95;
@@ -131,18 +130,12 @@ impl App {
     }
 
     /// Leaves this place.
-    pub(super) fn go(&mut self, kit: &mut MenuKit, map: &str, drill: Option<PathBuf>) {
+    pub(super) fn go(&mut self, kit: &mut MenuKit, map: &str) {
         if map != "Menu" {
             // it goes on while the place opens
             kit.say(HudSound::MapEntered);
         }
-        if let Some(e) = &mut self.editor {
-            e.save();
-        }
-        self.next = Some(Next {
-            map: map.into(),
-            drill,
-        });
+        self.next = Some(Next { map: map.into() });
         self.quit = true;
     }
 
@@ -162,11 +155,8 @@ impl App {
 
     /// For the head of the bar.
     fn what_is_played(&self) -> (&'static str, String) {
-        let edits = self.editor.is_some();
         let title = if self.level.is_menu {
             return ("Railshot", "Shooter".into());
-        } else if edits || self.fight.drill.is_some() && self.deathmatch().is_none() {
-            named(&self.drill_title)
         } else if self.fight.rhythm.is_some() {
             "Rhythm".into()
         } else if self.level.is_skins_range {
@@ -174,22 +164,22 @@ impl App {
         } else {
             named(&self.level.name)
         };
-        let what = match self.deathmatch() {
-            _ if edits => "Editing",
-            Some(_) => "Deathmatch on",
-            None => "Playing",
+        let what = match self.plays() {
+            Play::Deathmatch => "Deathmatch on",
+            Play::Rounds => "Plant and defuse on",
+            Play::Free => "Playing",
         };
         (what, title)
     }
 
     /// The column of buttons: what can be done with the match as a whole.
     fn match_side(&mut self, kit: &mut MenuKit) {
-        if self.editor.is_none() && kit.side("RESTART") {
+        if kit.side("RESTART") {
             self.restart_match();
         }
         // the page with every map belongs to a folder of them
         if !self.options.own_weapons && kit.side("CHANGE MODE") {
-            self.go(kit, "Menu", None);
+            self.go(kit, "Menu");
         }
     }
 
@@ -205,9 +195,9 @@ impl App {
         if !self.has_weapons {
             return;
         }
-        let drills = self.takes_drills();
-        let names: &[&str] = if drills {
-            &["ATTACK", "DEFENSE", "DEATHMATCH", "OPTIONS", "SKIN TEST"]
+        let plays = self.takes_drills();
+        let names: &[&str] = if plays {
+            &["PLANT & DEFUSE", "DEATHMATCH", "FREE PLAY", "SKIN TEST"]
         } else if self.fight.rhythm.is_some() {
             &["SONGS", "SKIN TEST"]
         } else if self.level.is_skins_range {
@@ -222,13 +212,15 @@ impl App {
         if sub == last {
             return self.skin_test_rows(kit);
         }
-        if sub == DEATHMATCH {
+        if plays && sub == ROUNDS {
+            return self.rounds_page(kit);
+        }
+        if plays && sub == DEATHMATCH {
             return self.deathmatch_page(kit);
         }
-        if sub == 3 {
+        if plays {
             kit.begin_list("options", UNDER_SUBTABS);
-            kit.section("DRILLS");
-            self.drill_rows(kit);
+            self.free_rows(kit);
             return kit.end_list();
         }
         if let Some(r) = &mut self.fight.rhythm {
@@ -237,51 +229,44 @@ impl App {
             }
             return;
         }
-        if drills {
-            return self.drills_page(kit);
-        }
         kit.begin_list("match", UNDER_SUBTABS);
+        kit.section("BOTS");
         self.range_rows(kit);
         kit.end_list();
     }
 
-    /// What whoever plays chooses, in any drill.
-    fn drill_rows(&mut self, kit: &mut MenuKit) {
+    /// What whoever plays chooses for a free game on the map.
+    fn free_rows(&mut self, kit: &mut MenuKit) {
+        kit.section("FREE PLAY");
         let s = &mut self.settings;
+        let before = (s.bots_enabled, s.bots_count, s.bots_mode, s.bots_near);
+        kit.on_off_number("Bots", &mut s.bots_enabled, None);
         let ranks = RANKS.each_ref().map(|r| r.name);
-        let (mut rank, mut ammo) = (s.bots_rank as usize, s.drill_ammo as usize);
+        let mut rank = s.bots_rank as usize;
         if kit.dropdown("Difficulty of the Bots", &mut rank, &ranks, None, &[]) {
             s.bots_rank = rank as f32;
         }
+        kit.slider("How Many", &mut s.bots_count, &span(1.0, 12.0, 0), None);
         let ways = [
-            "Endless magazine",
-            "Endless, with reloading",
-            "As in a match",
+            "A bit of everything",
+            "Stand still",
+            "Move after they shoot",
+            "Back and forth",
+            "Peek from cover",
         ];
-        if kit.dropdown("Ammo", &mut ammo, &ways, None, &[]) {
-            s.drill_ammo = ammo as f32;
+        let mut way = s.bots_mode as usize;
+        if kit.dropdown("What They Do", &mut way, &ways, None, &[]) {
+            s.bots_mode = way as f32;
         }
-        let mut heal = s.heal_on_kill as usize;
-        let hint = "By mode: defense drills heal on each kill and attack drills do not.";
-        if kit.dropdown(
-            "Heal on Kill",
-            &mut heal,
-            &["By mode", "On", "Off"],
-            Some(hint),
-            &[],
-        ) {
-            s.heal_on_kill = heal as f32;
-        }
-        self.ability_row(kit);
-        let s = &mut self.settings;
+        kit.on_off("Close to You", &mut s.bots_near, None);
         kit.on_off_number("Bots Shoot Back", &mut s.bots_shoot, None);
-        kit.on_off_number("Armor", &mut s.bots_armor, None);
-        kit.on_off_number(
-            "Headshot Only",
-            &mut s.headshot_only,
-            Some("Only headshots deal damage to bots."),
-        );
-        kit.on_off_number("Show Hitboxes", &mut s.bots_hitboxes, None);
+        let mut heal = s.heal_on_kill != 2.0;
+        kit.on_off("Heal on Kill", &mut heal, None);
+        s.heal_on_kill = if heal { 0.0 } else { 2.0 };
+        if before != (s.bots_enabled, s.bots_count, s.bots_mode, s.bots_near) {
+            self.restart_bots();
+        }
+        self.range_rows(kit);
     }
 
     fn ability_row(&mut self, kit: &mut MenuKit) {
@@ -292,7 +277,6 @@ impl App {
     }
 
     fn range_rows(&mut self, kit: &mut MenuKit) {
-        kit.section("BOTS");
         let mut guns = vec!["Random"];
         guns.extend(BotGun::all().iter().map(|g| g.name()));
         let mut gun = (self.settings.bots_gun as i32 + 1) as usize;

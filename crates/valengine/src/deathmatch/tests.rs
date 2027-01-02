@@ -4,7 +4,7 @@ use crate::physics::collision::Blocks;
 use crate::player::movement::{MovementSettings, STEP, step_movement};
 
 /// A yard of 60 by 60 metres with walls all over it, so that nobody sees far.
-fn yard() -> World {
+pub(crate) fn yard() -> World {
     let mut w = World::default();
     let mut add = |lo: [f32; 3], hi: [f32; 3]| {
         let b = Box3 {

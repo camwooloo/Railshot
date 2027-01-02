@@ -34,6 +34,8 @@ pub struct Radar {
     /// Those that are seen, or were a moment ago: how much is left of that, from 1 to 0.
     pub others: Vec<(Vec3, f32)>,
     pub packs: Vec<Vec3>,
+    /// Of the own side.
+    pub mates: Vec<Vec3>,
     pub spike: Option<Vec3>,
 }
 
@@ -258,6 +260,11 @@ impl GameHud {
             art.diamond(at, 9.0, INK, true);
             art.diamond(at, 6.0, ORANGE, true);
         }
+        for p in &now.mates {
+            let at = inside(way.to(*p), 7.0).0;
+            art.disc(at, 7.0, INK);
+            art.disc(at, 5.0, MINT);
+        }
         for (p, left) in &now.others {
             let at = inside(way.to(*p), 7.0).0;
             art.disc(at, 7.5, INK.faded(*left));
@@ -312,6 +319,11 @@ impl GameHud {
         if let Some(p) = now.spike {
             art.diamond(way.to(p), 15.0, INK, true);
             art.diamond(way.to(p), 11.0, ORANGE, true);
+        }
+        for p in &now.mates {
+            let at = way.to(*p);
+            art.disc(at, 11.0, INK);
+            art.disc(at, 8.0, MINT);
         }
         for (p, left) in &now.others {
             let at = way.to(*p);

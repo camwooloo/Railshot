@@ -94,7 +94,7 @@ pub static ACTION_INFOS: [ActionInfo; ACTIONS] = [
     info("reload", "Reload", b'R' as i32),
     info("inspect", "Inspect Weapon", b'Y' as i32),
     info("use", "Use Object (Doors)", b'F' as i32),
-    info("spike", "Use the Charge (Defuse)", b'4' as i32),
+    info("spike", "Use the Charge (Plant, Defuse)", b'4' as i32),
     info("ability1", "Use/Equip Ability: 1", b'C' as i32),
     info("ability2", "Use/Equip Ability: 2", b'Q' as i32),
     info("signature", "Use/Equip Ability: Signature", b'E' as i32),
@@ -102,7 +102,7 @@ pub static ACTION_INFOS: [ActionInfo; ACTIONS] = [
     info("shop", "Weapon Menu", b'B' as i32),
     info("scoreboard", "Show Scoreboard", 0x09),
     info("chat", "Open Chat", 0x0D),
-    info("restart", "Restart Drill", 0x74),
+    info("restart", "Restart the Match", 0x74),
     info("map", "Open the Map", b'M' as i32),
 ];
 

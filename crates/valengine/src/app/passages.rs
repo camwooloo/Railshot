@@ -76,7 +76,7 @@ impl App {
     /// The one in the hands, or the nearest that can be held.
     pub(super) fn rope_at_hand(&self) -> Option<usize> {
         let holds = self.fight.drill.as_ref().is_some_and(|d| d.holds());
-        if !self.alive || self.editor.is_some() || self.defuse.since.is_some() || holds {
+        if !self.alive || self.defuse.since.is_some() || holds {
             return None;
         }
         let (j, world) = (&self.player, self.level.world());
@@ -154,7 +154,7 @@ impl App {
 
     fn hear_wind(&mut self) {
         let middle = self.player.pos + up(self.player.height / 2.0);
-        let falls = self.life > 0.0 && self.editor.is_none();
+        let falls = self.life > 0.0;
         let mut winds = self.passages.winds.iter().filter(|_| falls);
         let Some(wind) = winds.rfind(|w| w.zone.holds(middle)).copied() else {
             if self.passages.wind.take().is_some() {
@@ -250,7 +250,7 @@ impl App {
             self.portal_sound(THROWN_IN, from, true);
             self.portal_sound(THROWN_OUT, to, false);
         }
-        if all.is_empty() || !self.alive || self.editor.is_some() {
+        if all.is_empty() || !self.alive {
             return;
         }
         let radius = self.movement.radius;

@@ -57,9 +57,6 @@ impl App {
         self.dress_weapons();
         let (w, h) = self.v.screen_size();
         let ready = self.hud.as_ref().is_some_and(|h| h.art.ready());
-        if self.editor.is_some() {
-            return self.hud_editor([w, h]);
-        }
         if self.settings.show_crosshair > 0.0 && self.fight.bots.fallen.is_none() {
             self.hud_crosshair();
         }
@@ -182,10 +179,11 @@ impl App {
     }
 
     pub(super) fn life_and_armor(&self) -> (f32, f32) {
-        // armor absorbs 66% of the damage until its 50 points run out
-        let suffered = FULL_LIFE - self.life.max(0.0);
-        let absorbed = (suffered * 0.66).min(50.0);
-        (100.0 - (suffered - absorbed), 50.0 - absorbed)
+        // armor absorbs 66% of the damage until its points run out
+        let full = self.full_armor;
+        let suffered = (100.0 + full - self.life.max(0.0)).max(0.0);
+        let absorbed = (suffered * 0.66).min(full);
+        (100.0 - (suffered - absorbed), full - absorbed)
     }
 
     /// Where nobody is hurt, the life stays full.
@@ -194,8 +192,7 @@ impl App {
         let (health, armor) = self.life_and_armor();
         let high = (self.camera.fov_h * 0.008_726_646).tan() * 9.0 / 16.0;
         let fov = 2.0 / DEGREES * (high * self.v.aspect()).atan();
-        let shows_ammo =
-            self.alive && self.weapon_in_hand() && !self.mode.endless_magazine(&self.settings);
+        let shows_ammo = self.alive && self.weapon_in_hand() && !self.mode.endless_magazine();
         if let Some(h) = &mut self.hud {
             h.draw_damage(eye, self.yaw);
             h.draw_weak(self.alive && health < WEAK);
@@ -307,6 +304,9 @@ impl App {
         if self.deathmatch().is_some() {
             return self.hud_deathmatch();
         }
+        if self.rounds().is_some() {
+            return self.hud_rounds();
+        }
         let drill = self.fight.drill.as_ref();
         let waits = drill.map_or(0.0, |d| d.wait());
         let mut top = Top {
@@ -327,6 +327,7 @@ impl App {
             } else {
                 self.match_time
             },
+            sides: None,
             spike: false,
             now: self.time,
         };
@@ -369,6 +370,9 @@ impl App {
         if self.deathmatch().is_some() {
             return self.board_deathmatch();
         }
+        if self.rounds().is_some() {
+            return self.board_rounds();
+        }
         let s = &self.fight.score;
         let text = |n: i32| vec![n.to_string()];
         let mut board = Board {
@@ -382,6 +386,7 @@ impl App {
             alive: self.alive,
             me: true,
             columns: Vec::new(),
+            side: None,
         };
         if let Some(r) = self.fight.rhythm.as_ref().map(|r| r.standing()) {
             let accuracy = format!("{:.1}%", r.accuracy * 100.0);

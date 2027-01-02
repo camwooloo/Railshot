@@ -4,9 +4,12 @@ use super::collection::{Said, gun_card, one_of};
 use super::kit::{MenuKit, ROUND, accent, bone, ink};
 use crate::app::{App, is_current, loadout};
 use crate::bots::pose::Region;
+use crate::rounds::money::{self, Deal};
 use crate::settings::keys::{Action, key_name};
 use crate::text::digits;
 use crate::ui::game::art::{Face, HudSound};
+use crate::ui::game::round::{coin, with_gap};
+use crate::ui::game::shapes::{RED, SKY};
 use crate::ui::list::At;
 use crate::weapons::skins::skin_file;
 use crate::weapons::stats::{Shot, Stability, WeaponStats, curve_value, find_weapon, weapons_of};
@@ -105,6 +108,9 @@ impl App {
         if self.request.reading {
             return;
         }
+        if self.rounds().is_some() {
+            return self.buy_for_round(name);
+        }
         let color = self.worn(name);
         let skin = self.find_skin(name, &color);
         let data = &self.options.data;
@@ -136,8 +142,11 @@ impl App {
         kit.body("buy", true, 0.0, false);
 
         let guns: Vec<_> = KINDS.iter().flat_map(|k| weapons_of(k)).collect();
-        let columns = if guns.len() > 12 { 4 } else { 3 };
-        let rows = guns.len().div_ceil(columns) as f32;
+        // with money, there are two shields after the weapons
+        let purse = self.rounds().map(|d| d.purse.clone());
+        let cells = guns.len() + if purse.is_some() { 2 } else { 0 };
+        let columns = if cells > 12 { 4 } else { 3 };
+        let rows = cells.div_ceil(columns) as f32;
         let room = (all[0] - 120.0).min(1500.0) - DETAILS - APART;
         let wide = (room - GAP * (columns - 1) as f32) / columns as f32;
         let tall = ((880.0 - TITLE - GAP * (rows - 1.0)) / rows).min(wide * 0.62);
@@ -146,6 +155,18 @@ impl App {
         let top = 540.0 - (high - TITLE) / 2.0;
         let middle = top - TITLE + 24.0;
         (kit.art).line(Face::Title, 27.0, left, middle, "Weapons", bone(1.0));
+        if let Some(p) = &purse {
+            let x = left + kit.text_wide(Face::Title, 27.0, "Weapons") + 34.0;
+            coin(&mut kit.art, [x + 10.0, middle], 11.0, accent(1.0));
+            (kit.art).line(
+                Face::Bold,
+                21.0,
+                x + 30.0,
+                middle,
+                &with_gap(p.money),
+                bone(1.0),
+            );
+        }
         let right = left + room + APART + DETAILS;
         if self.request.reading {
             let t = format!("Reading {}…", self.request.weapon);
@@ -176,8 +197,45 @@ impl App {
                 name: w.name,
                 about: one_of(w.category),
             };
-            let chosen = self.wanted_weapon == w.name;
+            let chosen = match &purse {
+                Some(p) => p.kit.weapons.iter().any(|n| n == w.name),
+                None => self.wanted_weapon == w.name,
+            };
             gun_card(kit, (at, size), picture.as_ref(), &said, chosen);
+            if let Some(p) = &purse {
+                price_tag(kit, at, size, w.price, p.deal(w.name));
+            }
+        }
+        let mut shield = None;
+        if let Some(p) = &purse {
+            let both = [("Light shield", money::LIGHT), ("Full shield", money::FULL)];
+            for (k, (name, which)) in both.into_iter().enumerate() {
+                let k = guns.len() + k;
+                let at = [
+                    left + (wide + GAP) * (k % columns) as f32,
+                    top + (tall + GAP) * (k / columns) as f32,
+                ];
+                let (hover, press) = (HudSound::ShopHover, HudSound::ShopBuy);
+                let size = [wide, tall];
+                if kit.zone_with(name, at, size, Some(hover), Some(press)) {
+                    shield = Some(which);
+                }
+                let about = format!("{} points", which.0);
+                let said = Said {
+                    name,
+                    about: &about,
+                };
+                gun_card(kit, (at, size), None, &said, p.kit.shield == which.0);
+                let c = [at[0] + wide / 2.0, at[1] + tall * 0.34];
+                let r = tall * 0.17;
+                (kit.art).arc(c, r, (0.0, 360.0), bone(0.14), r * 0.3);
+                let part = 360.0 * which.0 / money::FULL.0;
+                (kit.art).arc(c, r, (-90.0, part - 90.0), SKY, r * 0.3);
+                price_tag(kit, at, size, which.1, p.shield_deal(which));
+            }
+        }
+        if let Some(which) = shield {
+            self.buy_shield(which);
         }
         if let Some(name) = bought {
             self.buy(name);
@@ -272,6 +330,19 @@ impl App {
         let at = [p[0], p[1] + 15.0];
         (kit.art).meter(at, [wide, 6.0], part, bone(0.13), accent(1.0));
     }
+}
+
+/// In the upper corner of a card: what it costs, or that it goes back for the same money.
+fn price_tag(kit: &mut MenuKit, at: At, size: At, price: i32, deal: Deal) {
+    let (text, tint) = match deal {
+        Deal::Has => return,
+        Deal::Returned => ("Give back".to_string(), accent(1.0)),
+        Deal::Missing(_) => (with_gap(price), RED),
+        Deal::Bought if price == 0 => ("Free".into(), bone(0.8)),
+        Deal::Bought => (with_gap(price), bone(1.0)),
+    };
+    let right = at[0] + size[0] - 18.0;
+    (kit.art).line_to(Face::Bold, 13.0, right, at[1] + 24.0, &text, tint);
 }
 
 /// What a shot takes from the head, the body and the legs, with a column for each distance. Where it ends.

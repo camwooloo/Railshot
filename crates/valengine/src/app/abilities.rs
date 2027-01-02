@@ -9,7 +9,6 @@ use crate::audio::narrator::Manner;
 use crate::bots::Hit;
 use crate::bots::pose::Region;
 use crate::math::{DEGREES, cross, dot, length, up};
-use crate::modes::game_mode::FULL_LIFE;
 use crate::physics::collision::Veil;
 use crate::player::movement::{Command, STEP};
 use crate::settings::keys::Action;
@@ -40,10 +39,7 @@ fn dagger_damage() -> Damage {
 impl App {
     /// Not with the main menu open.
     pub(super) fn uses_abilities(&self) -> bool {
-        self.abilities.is_some()
-            && self.editor.is_none()
-            && !self.level.is_menu
-            && self.level.screen.is_none()
+        self.abilities.is_some() && !self.level.is_menu && self.level.screen.is_none()
     }
 
     /// The weapon is away.
@@ -162,7 +158,7 @@ impl App {
         input.eye = self.player.pos + up(self.player.eye);
         input.look = look(self.yaw, self.pitch);
         input.moves = *c;
-        input.hurt = self.life < FULL_LIFE;
+        input.hurt = self.life < 100.0 + self.full_armor;
         self.level.veils().clear();
         let Some(a) = &mut self.abilities else { return };
         a.kit_mut().endless = self.settings.endless_abilities > 0.0;
@@ -175,7 +171,7 @@ impl App {
         }));
         let heals = std::mem::take(&mut a.kit_mut().heals);
         if heals > 0.0 && self.life > 0.0 {
-            self.life = (self.life + heals).min(FULL_LIFE);
+            self.life = (self.life + heals).min(100.0 + self.full_armor);
         }
         let takes = a.takes_hands();
         if takes == std::mem::replace(&mut self.ability_took, takes) {

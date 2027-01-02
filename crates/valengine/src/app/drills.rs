@@ -1,23 +1,12 @@
-//! Going in and out of a drill of a map, and the sounds of its rounds.
-use crate::app::App;
-use crate::app::editor::{DrillEditor, Flight, FlyKeys};
+//! Going in and out of what is played in a map, and the sounds of its rounds.
+use crate::app::{App, Play};
 use crate::audio::Speaker;
 use crate::deathmatch::Deathmatch;
-use crate::drills::Drill;
-use crate::drills::attack::AttackDrill;
-use crate::drills::defense::DefenseDrill;
-use crate::drills::plan::DrillPlan;
 use crate::maps::ways::Ways;
-use crate::math::{DEGREES, remainder, up};
 use crate::modes::game_mode::GameMode;
-use crate::player::movement::{Player, STEP};
-use crate::settings::keys::Action;
-use crate::ui::crosshair::degrees_per_count;
+use crate::rounds::Rounds;
 use crate::ui::game::art::HudSound;
-use std::path::Path;
 use std::sync::Arc;
-
-const TURN: f32 = 6.283_185_5;
 
 impl App {
     /// Only in a map of the game.
@@ -35,37 +24,49 @@ impl App {
         self.ways.clone()
     }
 
-    /// The rules of the match change to those of what is open now: a drill, or the map as it was.
-    pub(super) fn change_match(&mut self, plan: Option<&DrillPlan>) {
+    /// What is played now.
+    pub fn plays(&self) -> Play {
+        let d = self.fight.drill.as_ref();
+        if d.is_some_and(|d| d.deathmatch().is_some()) {
+            Play::Deathmatch
+        } else if d.is_some_and(|d| d.rounds().is_some()) {
+            Play::Rounds
+        } else {
+            Play::Free
+        }
+    }
+
+    /// False: there is no room for it, and it goes on as it was.
+    pub fn play(&mut self, what: Play) -> bool {
+        match what {
+            Play::Free => {
+                if self.fight.drill.is_some() {
+                    self.leave_drill();
+                }
+                true
+            }
+            Play::Deathmatch => self.play_deathmatch(),
+            Play::Rounds => self.play_rounds(),
+        }
+    }
+
+    /// The rules of the match change to those of what is open now: one of the modes, or the map as it was.
+    pub(super) fn change_match(&mut self) {
         self.stop_round_sounds();
+        let plays = self.plays();
+        if plays != Play::Rounds {
+            self.return_loadout();
+        }
         let level = &mut self.level;
         let home = *self
             .drill_home
             .get_or_insert((level.start, level.start_yaw));
-        if let Some(p) = plan {
-            level.drill = Some(if p.defense {
-                DefenseDrill::place(p)
-            } else {
-                AttackDrill::place(p)
-            });
-            level.start = Player {
-                pos: p.start + up(1.0),
-                ..Default::default()
-            };
-            level.start_yaw = p.yaw;
-            self.drill_title = p.full_title();
-        } else {
-            let free = self
-                .fight
-                .drill
-                .as_ref()
-                .is_some_and(|d| d.deathmatch().is_some());
-            level.drill = free.then(Deathmatch::place);
-            if free {
-                self.drill_title = "Deathmatch".into();
-            }
-            (level.start, level.start_yaw) = home;
-        }
+        (level.drill, self.drill_title) = match plays {
+            Play::Free => (None, String::new()),
+            Play::Deathmatch => (Some(Deathmatch::place()), "Deathmatch".into()),
+            Play::Rounds => (Some(Rounds::place()), "Plant and defuse".into()),
+        };
+        (level.start, level.start_yaw) = home;
         self.mode = GameMode::of(&self.level);
         self.tell_match(|m| m.last = false);
         self.drill_streak = 0;
@@ -79,135 +80,9 @@ impl App {
         self.fight.bots.rules = self.bot_rules(true);
     }
 
-    pub fn play_drill(&mut self, file: &Path) -> bool {
-        let Some(plan) = DrillPlan::load(file) else {
-            return false;
-        };
-        self.menus.drill_file = file.into();
-        self.play_plan(plan);
-        true
-    }
-
-    pub fn play_plan(&mut self, plan: DrillPlan) {
-        let ways = self.wait_for_ways();
-        let world = self.level.world();
-        let drill: Box<dyn Drill> = if plan.defense {
-            Box::new(DefenseDrill::new(plan.clone(), world, ways))
-        } else {
-            Box::new(AttackDrill::new(plan.clone(), world, ways))
-        };
-        self.editor = None;
-        self.fight.drill = Some(drill);
-        self.change_match(Some(&plan));
-        self.chat_drill();
-        (self.ui.menu_open, self.ui.shop_open) = (false, false);
-    }
-
     pub fn leave_drill(&mut self) {
-        self.menus.drill_file.clear();
-        self.editor = None;
         self.fight.drill = None;
-        self.change_match(None);
-    }
-
-    /// Opens it in the editor, which stays where the player was looking from.
-    pub fn edit_drill(&mut self, file: &Path) -> bool {
-        let Some(plan) = DrillPlan::load(file) else {
-            return false;
-        };
-        let (eye, yaw, pitch) = (self.camera.eye, self.yaw, self.pitch);
-        self.menus.drill_file = file.into();
-        self.fight.drill = None;
-        let editor = DrillEditor::new(
-            plan.clone(),
-            file.into(),
-            eye,
-            self.passages.portals.all.clone(),
-        );
-        self.editor = Some(Box::new(editor));
-        self.change_match(Some(&plan));
-        (self.yaw, self.pitch) = (yaw, pitch);
-        (self.ui.menu_open, self.ui.shop_open) = (false, false);
-        true
-    }
-
-    /// The keys of the drills made here: from playing one to changing it and back.
-    pub(super) fn drill_keys(&mut self) {
-        const F6: usize = 0x75;
-        let down = self.keys.pressed[F6];
-        let changes = down && !std::mem::replace(&mut self.editor_key, down);
-        self.editor_key = down;
-        let file = self.menus.drill_file.clone();
-        if file.as_os_str().is_empty() || self.ui.shop_open {
-            return;
-        }
-        if self.editor.is_some() && (changes || self.keys.clicked[Action::Restart]) {
-            self.play_drill(&file);
-        } else if self.editor.is_none() && changes {
-            self.edit_drill(&file);
-        }
-    }
-
-    pub(super) fn editor_frame(&mut self, playing: bool) {
-        let Some(e) = &mut self.editor else { return };
-        if !playing {
-            return e.release();
-        }
-        let g = degrees_per_count(self.settings.sens, 1.0, 1.0) * DEGREES;
-        let (k, [x, y]) = (&self.keys, self.keys.mouse);
-        self.yaw = remainder(self.yaw + x as f32 * g, TURN);
-        self.pitch = (self.pitch - y as f32 * g).clamp(-1.553, 1.553);
-        let pair = |a, b| f32::from(i8::from(k.valid[a]) - i8::from(k.valid[b]));
-        let flight = Flight {
-            dt: self.dt,
-            yaw: self.yaw,
-            pitch: self.pitch,
-            forward: pair(Action::Forward, Action::Back),
-            side: pair(Action::Right, Action::Left),
-            up: pair(Action::Jump, Action::Crouch),
-            fast: k.valid[Action::Walk],
-            down: &k.pressed,
-        };
-        if let (None, Some(v)) = (&e.sites, &self.spike_view) {
-            e.sites = Some(v.look.sites(&e.plan.map));
-        }
-        let world = self.level.world();
-        e.update(&flight, world);
-        self.fight.bots.rules = e.rehearsal.rules();
-        // nobody sees who flies: for the bots the player is under the floor
-        let nobody = Player {
-            pos: e.plan.start - up(2000.0),
-            ..Default::default()
-        };
-        let active = self.bots_active();
-        self.step_time += f64::from(self.dt);
-        while self.step_time >= f64::from(STEP) {
-            self.step_time -= f64::from(STEP);
-            if let (true, Some(e)) = (active, &mut self.editor) {
-                let (world, pilot) = (self.level.world(), &mut e.rehearsal);
-                (self.fight.bots).step(world, &nobody, &self.movement, STEP, Some(pilot), None);
-            }
-        }
-        self.fight.bots.shots.clear();
-        if let Some(e) = &self.editor {
-            self.hear_steps(e.eye);
-        }
-    }
-
-    pub(super) fn hud_editor(&mut self, screen: [f32; 2]) {
-        let keys = FlyKeys {
-            play: self.key_of(Action::Restart),
-            fast: self.key_of(Action::Walk),
-            up: self.key_of(Action::Jump),
-            down: self.key_of(Action::Crouch),
-        };
-        let time = self.menus.kit.as_ref().map_or(0.0, |k| k.desk.time) + self.clock.gap;
-        if let (Some(e), Some(hud)) = (&self.editor, &mut self.hud)
-            && hud.art.ready()
-        {
-            hud.begin(screen, self.time);
-            e.draw(hud, &self.camera, self.v.aspect(), keys, time as f32);
-        }
+        self.change_match();
     }
 
     /// The music of the end of a round. It goes on into the next one, unless the player started that one right away.

@@ -21,6 +21,7 @@ pub mod player;
 pub mod random;
 pub mod render;
 pub mod rhythm;
+pub mod rounds;
 pub mod settings;
 pub mod skeleton;
 pub mod spike;

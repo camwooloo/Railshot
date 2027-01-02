@@ -4,7 +4,6 @@ mod buy;
 pub(super) mod collection;
 mod crosshair_tab;
 pub mod desk;
-mod drills_tab;
 pub mod kit;
 mod main_menu;
 mod pause;
@@ -19,7 +18,6 @@ use crate::app::host::Host;
 use crate::app::input::Input;
 use crate::audio::Speaker;
 use crate::audio::hit_sounds::HitSounds;
-use crate::drills::plan::SavedDrill;
 use crate::ui::game::art::HudSound;
 use crate::weapons::skins::{GameReader, Progress, Reading};
 pub use desk::Cursor;
@@ -27,13 +25,13 @@ use kit::MenuKit;
 pub use main_menu::map_title;
 use showcase::Showcase;
 use skin_pictures::SkinPictures;
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use typing::Clipboard;
 
 pub const MATCH: usize = 0;
-/// Its part for playing against everybody, on maps with drills.
-pub const DEATHMATCH: usize = 2;
+/// Its part for playing against everybody.
+pub const ROUNDS: usize = 0;
+pub const DEATHMATCH: usize = 1;
 pub const COLLECTION: usize = 1;
 pub const GENERAL: usize = 2;
 pub const CONTROLS: usize = 3;
@@ -77,8 +75,6 @@ impl View {
 pub struct Next {
     /// The name of its file, without the extension.
     pub map: String,
-    /// To play as soon as the map opens.
-    pub drill: Option<PathBuf>,
 }
 
 /// What goes on when the player leaves one place for another.
@@ -88,9 +84,8 @@ pub struct Carried {
     pub extraction: Progress,
     pub extracting: Reading,
     checked: f64,
-    /// The one chosen in the main menu, and the side of its drills.
+    /// The one chosen in the main menu.
     pub map: String,
-    pub defense: bool,
 }
 
 impl Carried {
@@ -101,7 +96,6 @@ impl Carried {
             extracting: Reading::Nothing,
             checked: 0.0,
             map: String::new(),
-            defense: false,
         }
     }
 }
@@ -134,12 +128,6 @@ pub(super) struct Menus {
     /// The maps in the data folder: their files and their names.
     maps: Vec<(String, String)>,
     maps_read: Option<f64>,
-    drills: BTreeMap<String, (Vec<SavedDrill>, f64)>,
-    /// The one being played or changed.
-    pub drill_file: PathBuf,
-    drill_notice: (String, f64),
-    drill_shared: (PathBuf, f64),
-    drill_to_delete: PathBuf,
     hit_sounds: HitSounds,
 }
 
@@ -167,11 +155,6 @@ impl Menus {
             filter: String::new(),
             maps: Vec::new(),
             maps_read: None,
-            drills: BTreeMap::new(),
-            drill_file: PathBuf::new(),
-            drill_notice: (String::new(), -99.0),
-            drill_shared: (PathBuf::new(), -9.0),
-            drill_to_delete: PathBuf::new(),
             hit_sounds: HitSounds::default(),
         }
     }

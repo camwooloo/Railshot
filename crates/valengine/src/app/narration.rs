@@ -49,6 +49,9 @@ impl App {
         if self.deathmatch().is_some() {
             return self.narrate_deathmatch();
         }
+        if self.rounds().is_some() {
+            return;
+        }
         if self.fight.waits() {
             self.waits_to_start = true;
             return;

@@ -82,12 +82,13 @@ pub struct Settings {
     pub bots_gun: f32,
     /// See kRanks.
     pub bots_rank: f32,
-    /// In drills: 0 the magazine never empties, 1 only the reserve, 2 as in a match.
-    pub drill_ammo: f32,
     /// 0 by mode (defense heals, attack does not), 1 always heal to full, 2 never heal.
     pub heal_on_kill: f32,
     /// Kills that win a deathmatch.
     pub deathmatch_goal: f32,
+    /// Of a match in rounds: how many win it, and the side one begins on, 0 by chance, 1 with the charge, 2 against it.
+    pub rounds_goal: f32,
+    pub rounds_side: f32,
     /// See BotHighlight.
     pub outline: f32,
     pub outline_color: f32,
@@ -146,9 +147,10 @@ impl Default for Settings {
             skull: 1.0,
             bots_gun: 13.0,
             bots_rank: 3.0,
-            drill_ammo: 1.0,
             heal_on_kill: 0.0,
             deathmatch_goal: 40.0,
+            rounds_goal: 5.0,
+            rounds_side: 0.0,
             outline: 1.0,
             outline_color: 0.0,
             bots_enabled: 0.0,
@@ -166,7 +168,7 @@ const KEY_PREFIX: &str = "key.";
 
 impl Settings {
     /// Everything in the file with its name and limits, in its order.
-    pub(crate) fn fields(&mut self) -> [(&'static str, &mut f32, f32, f32); 49] {
+    pub(crate) fn fields(&mut self) -> [(&'static str, &mut f32, f32, f32); 50] {
         [
             ("sens", &mut self.sens, 0.001, 10.0),
             ("ads_sens", &mut self.ads_sens, 0.01, 10.0),
@@ -211,9 +213,10 @@ impl Settings {
             ("show_info", &mut self.show_info, 0.0, 1.0),
             ("bots_weapon", &mut self.bots_gun, -1.0, 19.0),
             ("bots_rank", &mut self.bots_rank, 0.0, 8.0),
-            ("drill_ammo", &mut self.drill_ammo, 0.0, 2.0),
             ("heal_on_kill", &mut self.heal_on_kill, 0.0, 2.0),
             ("deathmatch_goal", &mut self.deathmatch_goal, 5.0, 100.0),
+            ("rounds_goal", &mut self.rounds_goal, 2.0, 13.0),
+            ("rounds_side", &mut self.rounds_side, 0.0, 2.0),
             ("bots_armor", &mut self.bots_armor, 0.0, 1.0),
             ("headshot_only", &mut self.headshot_only, 0.0, 1.0),
             ("bots_hitboxes", &mut self.bots_hitboxes, 0.0, 1.0),

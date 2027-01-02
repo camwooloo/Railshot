@@ -990,4 +990,4 @@ impl Drill for Deathmatch {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

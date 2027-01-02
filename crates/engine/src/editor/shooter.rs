@@ -19,8 +19,7 @@ pub enum Ask {
 /// What the person chose for playing.
 #[derive(Clone, Debug, PartialEq)]
 pub struct With {
-    /// Each against all, instead of a few bots in a free game.
-    pub deathmatch: bool,
+    pub mode: shooter::Mode,
     pub bots: u32,
     /// How good the bots are, from 0.
     pub rank: u32,
@@ -31,8 +30,8 @@ pub struct With {
 
 impl With {
     pub fn start(self, map: &str) -> shooter::Start {
-        let With { deathmatch, bots, rank, goal, skin } = self;
-        shooter::Start { map: map.into(), ours: true, deathmatch, bots, rank: Some(rank), goal: Some(goal), skin, ..Default::default() }
+        let With { mode, bots, rank, goal, skin } = self;
+        shooter::Start { bots, rank: Some(rank), goal: Some(goal), skin, ..shooter::Rules { mode, ..Default::default() }.start(map) }
     }
 }
 
@@ -46,8 +45,7 @@ pub struct Page {
     pub said: Option<Result<String, String>>,
     /// How many bots there are. None: as many as usual.
     bots: Option<f32>,
-    /// A few bots and no match. Otherwise a deathmatch.
-    free: bool,
+    mode: shooter::Mode,
     rank: Option<u32>,
     kills: Option<f32>,
     skin: Option<String>,
@@ -56,7 +54,7 @@ pub struct Page {
 impl Page {
     fn with(&self) -> With {
         With {
-            deathmatch: !self.free,
+            mode: self.mode,
             bots: self.bots.unwrap_or(BOTS) as u32,
             rank: self.rank.unwrap_or(RANK),
             goal: self.kills.unwrap_or(KILLS) as u32,
@@ -83,13 +81,13 @@ impl Editor {
             if w::wide(ui, &c, "Play the open scene", Some(icon::SCENE), Kind::Hot) {
                 actions.push(Do::Shooter(Ask::Scene(page.with())));
             }
-            w::choice(ui, &c, "Play", &mut page.free, &[(false, "Deathmatch"), (true, "Free")]);
-            if page.free {
+            w::choice(ui, &c, "Play", &mut page.mode, &[(shooter::Mode::Rounds, "Plant and defuse"), (shooter::Mode::Deathmatch, "Deathmatch"), (shooter::Mode::Free, "Free")]);
+            if page.mode == shooter::Mode::Free {
                 let mut bots = page.bots.unwrap_or(BOTS);
                 if w::slider(ui, &c, "Bots", "How many there are at the same time. They come back after a moment.", &mut bots, (0.0, 10.0), "", Some(BOTS)) {
                     page.bots = Some(bots.round());
                 }
-            } else {
+            } else if page.mode == shooter::Mode::Deathmatch {
                 let mut kills = page.kills.unwrap_or(KILLS);
                 if w::slider(ui, &c, "Kills to win", "You against thirteen bots, each against all. Nobody can hurt you in the first seconds of each life. Places too small for it are played freely.", &mut kills, (5.0, 100.0), "", Some(KILLS)) {
                     page.kills = Some(kills.round());

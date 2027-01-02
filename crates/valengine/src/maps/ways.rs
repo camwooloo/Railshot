@@ -562,25 +562,3 @@ impl Ways {
         (total - direct).max(0.0)
     }
 }
-
-/// Only the points where the way turns.
-pub(crate) fn corners(world: &World, all: &[Vec3], each: f32) -> Vec<Vec3> {
-    const AHEAD: usize = 14;
-    let Some(&first) = all.first() else {
-        return Vec::new();
-    };
-    let mut r = vec![first];
-    let mut i = 0;
-    while i + 1 < all.len() {
-        let mut next = i + 1;
-        while next + 1 < all.len()
-            && next - i < AHEAD
-            && straight(world, all[i], all[next + 1], each)
-        {
-            next += 1;
-        }
-        i = next;
-        r.push(all[i]);
-    }
-    r
-}

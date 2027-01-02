@@ -78,8 +78,13 @@ impl App {
         if !self.options.keeps {
             return;
         }
-        let other = &self.loadout[1 - slot_of(&self.wanted_weapon)];
-        let mut f = format!("weapon\t{}\nother\t{other}\n", self.wanted_weapon);
+        // what was bought in a match is not what one likes to begin with
+        let (all, wanted) = match &self.round.before {
+            Some((all, wanted)) => (all, wanted),
+            None => (&self.loadout, &self.wanted_weapon),
+        };
+        let other = &all[1 - slot_of(wanted)];
+        let mut f = format!("weapon\t{wanted}\nother\t{other}\n");
         let _ = writeln!(f, "hands\t{}", self.agent);
         for (n, c) in self.skin_in_use.iter().filter(|s| !s.1.is_empty()) {
             let _ = writeln!(f, "{n}\t{c}");
@@ -131,6 +136,7 @@ impl App {
 
     /// Weapon or skin change. Empty color: standard look. `take`: puts it in the hand, or else only the look changes.
     pub fn use_weapon(&mut self, n: &str, color: &str, take: bool) {
+        let take = take && self.may_take(n);
         let data = self.options.data.clone();
         let k = self.find_skin(n, color);
         self.inventory = None;

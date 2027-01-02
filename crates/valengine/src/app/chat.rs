@@ -4,7 +4,6 @@ use crate::app::App;
 use crate::audio::Speaker;
 use crate::bots::BotShot;
 use crate::bots::pose::Region;
-use crate::modes::ranks::RANKS;
 use crate::modes::scoreboard::Scoreboard;
 use crate::settings::keys::{Action, key_name};
 use crate::ui::chat_log::{Channel, ChatLog};
@@ -90,18 +89,6 @@ impl App {
         }
         let line = format!("{} on {}", self.options.version, self.level.name);
         self.say(Channel::System, &line);
-    }
-
-    pub(super) fn chat_drill(&mut self) {
-        const AMMO: [&str; 3] = [
-            "endless magazine",
-            "endless ammo, with reloading",
-            "ammo as in a match",
-        ];
-        let rank = RANKS[(self.settings.bots_rank as usize).min(RANKS.len() - 1)].name;
-        let ammo = AMMO[(self.settings.drill_ammo as usize).min(2)];
-        let line = format!("{}, {rank} bots, {ammo}", self.drill_title);
-        self.say(Channel::Match, &line);
     }
 
     /// The numbers since the round, or the match, began.
@@ -333,11 +320,10 @@ impl App {
         }
     }
 
-    /// Whether the chat has its place: over the game, but not over a menu or the editor of drills.
+    /// Whether the chat has its place: over the game, but not over a menu.
     pub(super) fn chat_shows(&self) -> bool {
         self.hud.as_ref().is_some_and(|h| h.art.ready())
             && !self.ui.menu_open
-            && self.editor.is_none()
             && !(self.fight.rhythm.as_ref()).is_some_and(|r| r.is_editing())
     }
 

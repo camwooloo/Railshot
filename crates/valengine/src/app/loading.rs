@@ -1,7 +1,6 @@
 //! What is seen while a place opens: its picture, its name and what will be played there.
 use super::loadout;
 use super::*;
-use crate::drills::plan::DrillPlan;
 use crate::render::renderer::Finish;
 use crate::ui::game::art::{Face, HudColor, color};
 use menu::kit::{accent, bone, ink};
@@ -107,8 +106,6 @@ impl App {
             } else {
                 named(&self.level.name)
             };
-            let plan = (self.options.drill.as_ref()).and_then(|d| DrillPlan::load(d));
-            o.what = plan.map_or(String::new(), |p| named(&p.full_title()));
         }
         let level = std::mem::take(&mut self.level);
         o.map = Later::new(move || {
@@ -198,10 +195,8 @@ impl App {
                 self.start_readers();
                 self.fight.bots.rules = self.mode.bot_rules(&self.settings, true);
             }
-            // a drill needs to know how one walks through the map
-            6 if (self.options.drill.is_some() || self.options.deathmatch)
-                && self.ways_loading.is_going() =>
-            {
+            // a match needs to know how one walks through the map
+            6 if self.options.play != super::Play::Free && self.ways_loading.is_going() => {
                 let Some(w) = self.ways_loading.take(waits) else {
                     return true;
                 };
@@ -212,11 +207,7 @@ impl App {
                 (self.clock.start, self.clock.told_at) = (now, now);
                 self.previous_hand = self.hand;
                 self.start_chat();
-                if let Some(d) = self.options.drill.take() {
-                    self.play_drill(&d);
-                } else if self.options.deathmatch {
-                    self.play_deathmatch();
-                }
+                self.play(self.options.play);
                 self.opening.going = false;
                 return false;
             }

@@ -133,6 +133,42 @@ impl OwnView {
         }
     }
 
+    /// The charge of a match in rounds goes off: much larger than any other, and everybody hears it.
+    pub fn blow(&mut self, at: Vec3, to: &mut dyn Speaker, ear: &Ear) {
+        self.play(to, "boom", None, ear, 1.0);
+        self.explode(at);
+        let at = at + up(60.0);
+        let mut ring = light(at, 260.0, AMBER, 1.0);
+        ring.kind = Kind::Shell;
+        self.add(ring, 1.3, 13.0, up(0.0));
+        self.add(light(at, 2600.0, [2.4, 1.1, 0.3], 0.7), 0.9, 1.3, up(0.0));
+        for k in 0..14 {
+            let turn = k as f32 * 2.4;
+            let high = 0.15 + 0.5 * (k % 4) as f32;
+            let off = vec3(turn.cos(), turn.sin(), high);
+            let fire = Puff {
+                kind: Kind::Smoke,
+                center: at + off * 260.0,
+                radius: 260.0 + 60.0 * (k % 3) as f32,
+                color: [0.12, 0.11, 0.11, 0.94],
+                heat: 1.0,
+                dense: 0.8,
+            };
+            self.add(fire, 2.4 + 0.12 * k as f32, 2.8, off * 420.0 + up(120.0));
+        }
+    }
+
+    /// Something short of the charge: "beep", "pop" or "ready". `at`: none when everybody hears it alike.
+    pub fn signal(&mut self, name: &str, at: Vec3, to: &mut dyn Speaker, ear: &Ear, gain: f32) {
+        self.play(to, name, Some(at), ear, gain);
+        let (size, color) = if name == "beep" {
+            (95.0, AMBER)
+        } else {
+            (300.0, MINT)
+        };
+        self.add(light(at + up(25.0), size, color, 1.0), 0.2, 1.4, up(0.0));
+    }
+
     /// Takes what happened out of the kit.
     pub fn update(&mut self, kit: &mut Kit, to: &mut dyn Speaker, ear: &Ear, feet: Vec3) {
         for e in std::mem::take(&mut kit.events) {

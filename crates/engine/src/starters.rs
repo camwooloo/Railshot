@@ -135,7 +135,7 @@ pub const ALL: &[Starter] = &[
     },
     Starter {
         name: "terracotta",
-        about: "First person with weapons. A map for two teams in an old pottery town, with two goals, a raised middle and doors between the lanes. Made from rows of letters with the op plan. Play it against bots on the page Shooter",
+        about: "First person with weapons. A map for two teams in an old pottery town, with two goals, a raised middle and doors between the lanes. Play opens it as a tactical shooter: plant and defuse in rounds, with money, a shop and bots on both sides, or a deathmatch. Made from rows of letters with the op plan",
         style: "realistic-day",
         camera: ([29.0, 2.9, -8.0], [22.0, 2.3, -24.0]),
         floats: false,
@@ -1158,6 +1158,7 @@ fn terracotta(b: &mut Build) {
     b.slab("Country", "grass", [460.0, 1.0, 460.0], [0.0, -0.56, 0.0]);
     b.op(json!({ "op": "plan", "rows": TERRACOTTA, "heights": TERRACOTTA_HEIGHTS, "colours": [1, 2, 3], "seed": 4 }));
     b.op(json!({ "op": "weapons", "list": ["rifle", { "name": "smg", "finish": 4 }, { "name": "marksman-rifle", "finish": 2 }, { "name": "heavy-pistol", "finish": 2 }, "knife"] }));
+    b.op(json!({ "op": "scene", "shooter": { "mode": "rounds" } }));
     b.horizon(175.0, -1.2);
 }
 

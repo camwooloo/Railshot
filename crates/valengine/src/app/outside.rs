@@ -92,7 +92,8 @@ impl App {
             let up = self.fight.bots.head(b) * if head { 1.0 } else { 0.7 };
             b.j.pos + vec3(0.0, 0.0, up) - eye
         };
-        let alive = self.fight.bots.list.iter().filter(|b| b.alive);
+        let alive = self.fight.bots.list.iter();
+        let alive = alive.filter(|b| b.alive && !self.fight.bots.is_mate(b));
         let near = alive
             .map(way)
             .min_by(|a, b| dot(*a, *a).total_cmp(&dot(*b, *b)));
@@ -137,7 +138,7 @@ impl App {
     pub fn report(&self) -> Value {
         let (p, w, s) = (&self.player, self.weapon(), &self.fight.score);
         let bots = self.fight.bots.list.iter().enumerate().map(|(i, b)| {
-            json!({ "bot": i + 1, "alive": b.alive, "life": b.life.max(0.0).round(), "at": round(b.j.pos) })
+            json!({ "bot": i + 1, "side": if self.fight.bots.is_mate(b) { "yours" } else { "theirs" }, "alive": b.alive, "life": b.life.max(0.0).round(), "at": round(b.j.pos) })
         });
         let e = &self.errors;
         let told = [
@@ -159,10 +160,9 @@ impl App {
             "map": self.level.name,
             "menu_open": self.ui.menu_open,
             "buy_menu_open": self.ui.shop_open,
-            "drill": self.fight.drill.as_ref().map(|_| self.drill_title.as_str()),
             "deathmatch": self.report_deathmatch(),
+            "rounds": self.report_rounds(),
             "rhythm": self.song_report(),
-            "editing_a_drill": self.editor.is_some(),
             "seconds_played": tenth(self.match_time as f32),
             "player": {
                 "at": round(p.pos), "metres_a_second": tenth(dot(p.vel, p.vel).sqrt() / 100.0),

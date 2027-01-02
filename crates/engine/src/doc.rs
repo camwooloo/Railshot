@@ -1386,7 +1386,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
                 scene.feet = op["feet"].as_bool().unwrap_or(true);
                 scene.player = Default::default();
                 scene.sound = Default::default();
-                scene.roblox = None;
+                (scene.roblox, scene.shooter) = (None, None);
             }
             if !op["player"].is_null() {
                 let mut new = op["player"].as_object().ok_or("'player' must be a set of fields")?.clone();
@@ -1433,6 +1433,17 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
                     scene.roblox = Some(serde_json::from_value(Value::Object(fields)).map_err(|e| format!("roblox field: {e}"))?);
                 }
                 _ => return Err("'roblox' must be a set of fields, true, or null for a game that isn't for Roblox".into()),
+            }
+            match &op["shooter"] {
+                Value::Null if op.get("shooter").is_none() => {}
+                Value::Null | Value::Bool(false) => scene.shooter = None,
+                Value::Bool(true) => scene.shooter = Some(scene.shooter.take().unwrap_or_default()),
+                Value::Object(change) => {
+                    let Value::Object(mut fields) = json!(scene.shooter.as_deref().cloned().unwrap_or_default()) else { return Err("internal error".into()) };
+                    merge(&mut fields, change);
+                    scene.shooter = Some(serde_json::from_value(Value::Object(fields)).map_err(|e| format!("shooter field: {e}"))?);
+                }
+                _ => return Err("'shooter' must be a set of fields, true, or null for a game that isn't a tactical shooter".into()),
             }
             Ok(json!({ "scene": scene.name }))
         }

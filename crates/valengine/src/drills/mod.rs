@@ -1,18 +1,14 @@
-//! Drills: rounds inside a real map, made in the editor of the game and kept in a `DrillPlan`. What one needs of the map is a `DrillPlace`;
-//! what happens there is a `Drill`, one for each side: `attack` and `defense`. Only rules: no video, sound or window.
-pub mod attack;
+//! What is played inside a map. What it needs of the map is a `DrillPlace`; what happens there is a `Drill`, the `Deathmatch` or `Rounds`.
+//! And what its bots know and how they go about. Only rules: no video, sound or window.
 pub mod awareness;
-pub mod code;
-pub mod defense;
 pub mod instincts;
-pub mod plan;
-pub mod spike_routes;
 pub mod walker;
 
 use crate::bots::{BotPilot, BotRules};
 use crate::deathmatch::Deathmatch;
 use crate::math::*;
 use crate::player::movement::{Command, Player};
+use crate::rounds::Rounds;
 use crate::spike::Spike;
 
 #[derive(Clone, Debug)]
@@ -84,6 +80,12 @@ pub trait Drill: BotPilot {
         None
     }
     fn deathmatch_mut(&mut self) -> Option<&mut Deathmatch> {
+        None
+    }
+    fn rounds(&self) -> Option<&Rounds> {
+        None
+    }
+    fn rounds_mut(&mut self) -> Option<&mut Rounds> {
         None
     }
 }

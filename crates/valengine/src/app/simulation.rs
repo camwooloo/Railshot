@@ -105,6 +105,7 @@ impl App {
         }
         self.step_time += f64::from(self.dt);
         self.ability_keys();
+        self.drop_charge_by_key();
         self.rope_key();
         let mut mov = self.movement.clone();
         if self.ability_in_hand() {
@@ -124,7 +125,7 @@ impl App {
             self.previous_player = self.player;
             c.jump = std::mem::take(&mut self.jump_requested);
             let others = if active {
-                self.fight.bots.bodies(None)
+                self.fight.bots.bodies(None, 0)
             } else {
                 Vec::new()
             };
@@ -177,7 +178,7 @@ impl App {
             c.crouch = true;
         }
         let others = if self.bots_active() {
-            self.fight.bots.bodies(None)
+            self.fight.bots.bodies(None, 0)
         } else {
             Vec::new()
         };
@@ -303,15 +304,6 @@ impl App {
             return;
         }
         self.fight.alpha = (self.step_time / f64::from(STEP)) as f32;
-        if let Some(e) = &self.editor {
-            self.camera = Camera {
-                eye: e.eye,
-                yaw: self.yaw,
-                tilt: self.pitch,
-                ..Default::default()
-            };
-            return;
-        }
         let recoil = if self.weapon.is_ready() {
             self.weapon.camera()
         } else {
@@ -325,6 +317,7 @@ impl App {
         };
         if self.fight.bots.fallen.is_some() {
             self.leave_body();
+            self.watch_others();
         }
     }
 
@@ -377,6 +370,9 @@ impl App {
         // nobody comes back any more, and the result is over the place where it was played
         if self.deathmatch().is_some_and(Deathmatch::ended) {
             return 0.0;
+        }
+        if self.rounds().is_some() {
+            return self.round_darkness();
         }
         let fallen = self.fight.bots.fallen.as_ref();
         fallen.map_or(0.0, |f| clamp((f.t_death - 0.7) / 0.5, 0.0, 1.0))
@@ -476,8 +472,8 @@ impl App {
             );
             self.after_shots();
         }
-        self.weapon.infinite_reserve = self.mode.endless_reserve(&self.settings);
-        if self.mode.endless_magazine(&self.settings) && self.weapon.is_ready() {
+        self.weapon.infinite_reserve = self.mode.endless_reserve();
+        if self.mode.endless_magazine() && self.weapon.is_ready() {
             self.weapon.bullets = self.weapon.num().magazine;
         }
         if self.hand != 2 && free {

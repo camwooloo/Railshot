@@ -26,7 +26,8 @@ impl App {
         if let Some(s) = self.sign.as_ref().filter(|_| self.scene.is_none()) {
             s.draw(v, &view, light.exposure, self.time as f32);
         }
-        let marks = self.marks_of_deathmatch();
+        let mut marks = self.marks_of_deathmatch();
+        marks.extend(self.marks_of_rounds());
         if !marks.is_empty() {
             self.v.draw_more(&marks, &view, &light);
         }
@@ -74,11 +75,7 @@ impl App {
             left_handed: false,
         };
         let stands = f.bots.fallen.is_none();
-        let edits = self.editor.is_some();
-        let uses = self.abilities.is_some()
-            && !edits
-            && !self.level.is_menu
-            && self.level.screen.is_none();
+        let uses = self.abilities.is_some() && !self.level.is_menu && self.level.screen.is_none();
         let kit = self.abilities.as_ref().filter(|_| uses);
         if let Some(s) = &mut self.spike_view {
             s.draw_solid(v, &frame);
@@ -126,12 +123,9 @@ impl App {
         frame.left_handed = self.settings.left_handed > 0.0;
         let hands = self.weapon.hands.clone();
         let in_hand = kit.filter(|k| k.takes_hands());
-        if let (Some(t), Some(h), Some(s), true) = (
-            self.defuse.since,
-            &hands,
-            &mut self.spike_view,
-            stands && !edits,
-        ) {
+        if let (Some(t), Some(h), Some(s), true) =
+            (self.defuse.since, &hands, &mut self.spike_view, stands)
+        {
             let spike = self.fight.drill.as_mut().and_then(|d| d.spike());
             let progress = spike.map_or(0.0, |s| s.progress());
             s.draw_hands(v, &frame, h, t, self.defuse.leaves, progress);
@@ -144,7 +138,7 @@ impl App {
                 on_ground: self.player.on_ground,
             };
             a.draw_hands(v, &frame, h, k.kit(), walks);
-        } else if stands && !edits && !self.level.is_menu {
+        } else if stands && !self.level.is_menu {
             let by = if self.hand == 2 {
                 &mut self.knife
             } else {
@@ -175,7 +169,7 @@ impl App {
         } else {
             Finish::Game
         };
-        let shows = self.shows_banner() && !edits && !self.level.is_menu;
+        let shows = self.shows_banner() && !self.level.is_menu;
         let v = &mut self.v;
         v.close(window, light.exposure, finish, bloom);
         if let (true, Some(b)) = (shows, &mut self.fight.banner) {

@@ -12,12 +12,12 @@ pub const RESPAWN_DELAY: f64 = 1.2;
 
 #[derive(Clone, Debug, Default)]
 pub enum GameMode {
-    /// A map to walk on and shoot, alone: the enemies are those of its drills.
+    /// A map to walk on and shoot, alone: or with the bots that the settings ask for.
     #[default]
     OpenMap,
     /// Skins map: five still targets that never shoot.
     SkinsRange,
-    /// A drill of a map, which brings its own rules for the bots. `heals`: a kill gives all the life back.
+    /// A match on a map, which brings its own rules for the bots. `heals`: a kill gives all the life back.
     Drill { bots: Box<BotRules>, heals: bool },
     /// Shoot the orbs of a song. No bots, and the magazine never empties.
     Rhythm,
@@ -83,20 +83,12 @@ impl GameMode {
         if heals { FULL_LIFE } else { life }
     }
 
-    pub fn endless_magazine(&self, s: &Settings) -> bool {
-        match self {
-            Self::Drill { bots, .. } => s.drill_ammo == 0.0 && !bots.everyone,
-            Self::Rhythm => true,
-            _ => false,
-        }
+    pub fn endless_magazine(&self) -> bool {
+        matches!(self, Self::Rhythm)
     }
 
-    pub fn endless_reserve(&self, s: &Settings) -> bool {
-        match self {
-            Self::Drill { bots, .. } => s.drill_ammo < 2.0 && !bots.everyone,
-            Self::Rhythm => false,
-            _ => true,
-        }
+    pub fn endless_reserve(&self) -> bool {
+        !matches!(self, Self::Rhythm | Self::Drill { .. })
     }
 }
 

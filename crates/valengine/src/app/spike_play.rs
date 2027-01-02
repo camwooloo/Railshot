@@ -41,7 +41,8 @@ impl App {
             || self.reads.spike.reading
             || !self.errors.spike.is_empty()
             || !self.has_weapons
-            || self.spike_here().is_none() && self.editor.is_none()
+            || self.options.own_weapons // ours is drawn in `app::rounds`
+            || self.spike_here().is_none()
         {
             return;
         }
@@ -67,7 +68,7 @@ impl App {
         if !self.keys.valid[Action::Spike]
             || self.ui.shop_open
             || self.defuse.leaves.is_some()
-            || !self.can_defuse()
+            || !(self.can_defuse() || self.may_plant())
         {
             self.let_defuse();
             return;
@@ -78,6 +79,7 @@ impl App {
                 self.pick_strongest();
             }
             if self.narrates()
+                && !self.may_plant()
                 && let Some(left) = self.spike_here().map(|s| s.left())
             {
                 let lines = self.narration.defuse(left);
@@ -88,7 +90,11 @@ impl App {
         (c.forward, c.side) = (0.0, 0.0);
         c.jump = false;
         c.crouch = true;
-        if let Some(s) = self.spike_here() {
+        if self.may_plant() {
+            if let Some(d) = self.rounds_mut() {
+                d.plant();
+            }
+        } else if let Some(s) = self.spike_here() {
             s.hold(Spike::PLAYER);
         }
     }
@@ -201,26 +207,31 @@ impl App {
             side: &side,
             dt: self.dt,
         };
-        let planned = self.editor.as_ref().and_then(|e| e.plan.spike);
         let spike = self.fight.drill.as_mut().and_then(|d| d.spike());
-        if let (Some(v), Some(at)) = (&mut self.spike_view, &planned) {
-            v.show(at);
-        } else if let Some(v) = &mut self.spike_view {
+        if let Some(v) = &mut self.spike_view {
             v.update(spike.as_deref(), runs, &mut self.sound, &ear);
         }
     }
 
     pub(super) fn hud_spike(&mut self) {
         let defuses = self.defuse.since.is_some() && self.defuse.leaves.is_none();
-        if !defuses && !self.can_defuse() {
+        let key = self.key_of(Action::Spike);
+        if let Some(d) = self.rounds().filter(|d| d.may_plant()) {
+            let part = d.planting().map(|p| p.1 / crate::rounds::PLANT);
+            if let Some(h) = &mut self.hud {
+                let part = part.filter(|_| defuses);
+                h.draw_hold(key, "Hold to plant", "Planting", part, false);
+            }
+            return;
+        }
+        if !self.can_defuse() {
             return;
         }
         let progress = (self.spike_here())
             .map(|s| s.progress() / Spike::DEFUSE)
             .filter(|_| defuses);
-        let key = self.key_of(Action::Spike);
         if let Some(h) = &mut self.hud {
-            h.draw_defuse(key, progress);
+            h.draw_hold(key, "Hold to defuse", "Defusing", progress, true);
         }
     }
 }

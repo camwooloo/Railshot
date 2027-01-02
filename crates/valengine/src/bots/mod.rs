@@ -144,6 +144,8 @@ pub struct BotRules {
     pub corpse: f32,
     /// Each one is against all the others, and not only against the player. Whoever comes back is the same agent.
     pub everyone: bool,
+    /// Not in the original: two sides, see `Bot::team`. Nobody hurts their own side, and they walk through each other.
+    pub teams: bool,
     /// The player is down: nobody looks for it, and nobody bumps into it.
     pub player_out: bool,
     /// Not in the original: seconds in which whoever just appeared notices nobody, when no pilot moves it.
@@ -176,6 +178,7 @@ impl Default for BotRules {
             lifelike: false,
             corpse: 2.5,
             everyone: false,
+            teams: false,
             player_out: false,
             grace: 0.0,
             guns: vec![BotGun::usual()],
@@ -206,6 +209,8 @@ pub struct Bot {
     pub body: usize,
     /// Who it fights: a place in `Bots::list`, `Bot::PLAYER` or `Bot::NOBODY`. What is told here of the player is told of that one.
     pub foe: i32,
+    /// With `BotRules::teams`: 0 is the side of the player.
+    pub team: u8,
     /// Seconds in which nothing hurts it.
     pub safe: f32,
     /// Sees it, but through something that stops the bullets.
@@ -298,6 +303,7 @@ impl Default for Bot {
             agent: -1,
             body: 0,
             foe: Self::PLAYER,
+            team: 1,
             safe: 0.0,
             barred: false,
             age: 0.0,
@@ -459,6 +465,10 @@ pub trait BotPilot {
     fn tick(&mut self, dt: f32, world: &World);
     /// `None`: not now.
     fn appear(&mut self, which: usize, list: &[Bot], eye: Vec3, world: &World) -> Option<Vec3>;
+    /// With `BotRules::teams`: its side.
+    fn team(&self, _which: usize) -> u8 {
+        1
+    }
     /// Once per step, before it looks and shoots.
     fn prepare(&mut self, _which: usize, _b: &mut Bot, _dt: f32, _world: &World) {}
     fn drive(&mut self, which: usize, b: &Bot, dt: f32, world: &World) -> Command;
@@ -927,6 +937,7 @@ impl Bots {
         if let Some(pilot) = pilot {
             if let Some(p) = pilot.appear(which, &self.list, eye, m) {
                 self.appear(which, p, eye);
+                self.list[which].team = pilot.team(which);
             }
             return;
         }
@@ -1007,11 +1018,29 @@ impl Bots {
         }
     }
 
-    fn may_fight(&self, which: usize, who: i32) -> bool {
+    /// `b`: the one in the place `which`, which may be out of the list.
+    fn may_fight(&self, b: &Bot, which: usize, who: i32) -> bool {
+        let others = |team: u8| !self.rules.teams || team != b.team;
         match usize::try_from(who) {
-            Ok(k) => k != which && self.list.get(k).is_some_and(|b| b.alive),
-            Err(_) => who == Bot::PLAYER && !self.rules.player_out,
+            Ok(k) => k != which && self.list.get(k).is_some_and(|o| o.alive && others(o.team)),
+            Err(_) => who == Bot::PLAYER && !self.rules.player_out && others(0),
         }
+    }
+
+    /// On the side of the player.
+    pub fn is_mate(&self, b: &Bot) -> bool {
+        self.rules.teams && b.team == 0
+    }
+
+    /// Another round: everybody appears again, the same as before.
+    pub fn begin_round(&mut self) {
+        for b in &mut self.list {
+            (b.alive, b.exists, b.t_death) = (false, false, self.rules.respawn);
+        }
+        self.shots.clear();
+        self.steps.clear();
+        self.kills.clear();
+        self.fallen = None;
     }
 
     /// Another bot, as the one who aims at it sees the player.
@@ -1038,13 +1067,13 @@ impl Bots {
             // nobody to fight behind a glass that stops the bullets
             m.sees(from, eye) && (away < 1.0 || self.reaches(m, from, d * (1.0 / away), away, gun))
         };
-        b.sees_player = self.may_fight(which, b.foe) && seen(b.foe);
+        b.sees_player = self.may_fight(b, which, b.foe) && seen(b.foe);
         if b.sees_player {
             return;
         }
         let mut ahead = Vec::new();
         for i in Bot::PLAYER..self.list.len() as i32 {
-            if i == b.foe || !self.may_fight(which, i) {
+            if i == b.foe || !self.may_fight(b, which, i) {
                 continue;
             }
             let d = self.body_of(i).pos - b.j.pos;
@@ -1113,7 +1142,7 @@ impl Bots {
         let mut capsules = Vec::new();
         if self.rules.everyone {
             for i in Bot::PLAYER..self.list.len() as i32 {
-                if self.may_fight(which, i) {
+                if self.may_fight(b, which, i) {
                     capsules.extend(body(self.body_of(i), i));
                 }
             }
@@ -1718,12 +1747,13 @@ impl Bots {
     }
 
     /// Living bots, minus one: who blocks the way.
-    pub fn bodies(&self, less: Option<usize>) -> Vec<OtherBody> {
+    pub fn bodies(&self, less: Option<usize>, team: u8) -> Vec<OtherBody> {
         let others = self
             .list
             .iter()
             .enumerate()
-            .filter(|(k, b)| b.alive && Some(*k) != less);
+            .filter(|(k, b)| b.alive && Some(*k) != less)
+            .filter(|(_, b)| !(self.rules.teams && b.team == team));
         others
             .map(|(_, b)| OtherBody {
                 pos: b.j.pos,
@@ -1804,7 +1834,7 @@ impl Bots {
             n += 1;
             if self.rules.everyone {
                 b.safe = (b.safe - dt).max(0.0);
-                if !self.may_fight(which, b.foe) {
+                if !self.may_fight(&b, which, b.foe) {
                     b.foe = Bot::NOBODY;
                     (b.aware, b.knew, b.sees_player) = (false, false, false);
                     (b.guesses, b.t_called, b.t_sees) = (0.0, 0.0, 0.0);
@@ -1869,8 +1899,8 @@ impl Bots {
                 }
                 self.break_in(&mut b, which, &did, dt);
             }
-            let mut others = self.bodies(Some(which));
-            if !self.rules.player_out {
+            let mut others = self.bodies(Some(which), b.team);
+            if !self.rules.player_out && !self.is_mate(&b) {
                 others.push(OtherBody {
                     pos: player.pos,
                     height: player.height,
@@ -1983,7 +2013,7 @@ impl Bots {
             ..Default::default()
         };
         for (which, b) in self.list.iter().enumerate() {
-            if !b.alive {
+            if !b.alive || self.is_mate(b) {
                 continue;
             }
             let v = b.j.pos + up(100.0) - from;
@@ -2081,7 +2111,7 @@ impl Bots {
             let middle = t.j.pos + up(t.j.height * 0.6);
             let d = middle - b.at;
             let away = length(d);
-            if !t.alive || away > b.radius || !world.is_open(b.at, middle) {
+            if !t.alive || self.is_mate(t) || away > b.radius || !world.is_open(b.at, middle) {
                 continue;
             }
             let mut h = Hit {
@@ -2151,7 +2181,7 @@ impl Bots {
         let mut which = 0;
         let mut best = 1e9;
         for (i, b) in self.list.iter().enumerate() {
-            if !b.alive {
+            if !b.alive || self.is_mate(b) {
                 continue;
             }
             let v = b.j.pos + up(100.0) - from;

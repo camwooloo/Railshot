@@ -1,8 +1,7 @@
-//! What the bots of a drill know together about the player, as a team that talks: who one of them sees, who they hear, and from where
+//! What the bots know together about the player, as a team that talks: who one of them sees, who they hear, and from where
 //! an ally was killed. From there on the player may be as far as they could walk since then, less every place that a bot looks at
 //! and finds empty. Nothing here ever says where the player really is.
 use crate::bots::Bot;
-use crate::drills::plan::DrillPlan;
 use crate::maps::ways::Ways;
 use crate::math::*;
 use crate::physics::collision::World;
@@ -13,17 +12,6 @@ const EYES: f32 = 165.0;
 /// Half of what a bot sees ahead, in radians, as in `Bots::watch`.
 pub(crate) const VIEW: f32 = 0.96;
 pub(crate) const TURN: f32 = std::f32::consts::TAU;
-
-/// The ways given, or those of the map around the places of a drill.
-pub fn ways_for(plan: &DrillPlan, world: &World, ways: Option<Arc<Ways>>) -> Arc<Ways> {
-    ways.unwrap_or_else(|| {
-        let mut starts = vec![plan.start];
-        starts.extend(plan.spots.iter().map(|s| s.pos));
-        let mut r = Ways::default();
-        r.find(world, &starts);
-        Arc::new(r)
-    })
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {

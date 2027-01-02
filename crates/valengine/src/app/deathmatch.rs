@@ -3,7 +3,6 @@
 use crate::app::App;
 use crate::app::menu::kit::MenuKit;
 use crate::app::menu::rows::span;
-use crate::app::menu::{DEATHMATCH, MATCH};
 use crate::bots::Bot;
 use crate::deathmatch::{self as dm, Call, Deathmatch, starts};
 use crate::math::*;
@@ -51,7 +50,7 @@ impl Default for Moment {
     }
 }
 
-fn announced(moment: &str) -> VoiceLine {
+pub(super) fn announced(moment: &str) -> VoiceLine {
     VoiceLine {
         announcer: true,
         moments: vec![moment.into()],
@@ -89,10 +88,8 @@ impl App {
         }
         let mut d = Deathmatch::new(places, ways, self.settings.deathmatch_goal as i32);
         d.shelters = true;
-        self.menus.drill_file.clear();
-        self.editor = None;
         self.fight.drill = Some(Box::new(d));
-        self.change_match(None);
+        self.change_match();
         let rank = RANKS[(self.settings.bots_rank as usize).min(RANKS.len() - 1)].name;
         let line = format!(
             "{}, {rank} bots, {} kills to win",
@@ -107,8 +104,6 @@ impl App {
     pub(super) fn set_up_deathmatch(&mut self) {
         let (rank, goal) = (self.settings.bots_rank, self.settings.deathmatch_goal);
         self.moment = Moment::default();
-        // the menu opens where it is set
-        self.menus.sub[MATCH] = DEATHMATCH;
         if let Some(d) = self.deathmatch_mut() {
             d.set_rank(rank as i32);
             d.set_goal(goal as i32);
@@ -160,6 +155,9 @@ impl App {
 
     /// The shop closes with the first shot of each life.
     pub(super) fn may_buy(&mut self) -> bool {
+        if self.rounds().is_some() {
+            return self.may_buy_now();
+        }
         if self.deathmatch().is_none_or(|d| d.may_buy()) {
             return true;
         }
@@ -171,7 +169,7 @@ impl App {
     }
 
     /// Of a match: the player is the first.
-    fn fighter_of(&self, who: usize) -> Fighter {
+    pub(super) fn fighter_of(&self, who: usize) -> Fighter {
         let bot = who
             .checked_sub(1)
             .and_then(|k| self.fight.bots.list.get(k).map(|b| (k, b.agent)));
@@ -189,17 +187,9 @@ impl App {
         f
     }
 
-    /// Once per frame, after the steps.
-    pub(super) fn step_deathmatch(&mut self) {
-        let rank = self.settings.bots_rank as i32;
-        let alive = self.life > 0.0;
+    /// Of the bots among each other.
+    pub(super) fn tell_kills(&mut self) {
         let narrates = self.narrates();
-        let Some(d) = self.deathmatch_mut() else {
-            return;
-        };
-        d.set_rank(rank);
-        let took = d.took_pack() && alive;
-        let calls = std::mem::take(&mut d.calls);
         let ear = self.camera.eye;
         for k in std::mem::take(&mut self.fight.bots.kills) {
             let (Some(_), Some(who)) = (
@@ -226,6 +216,20 @@ impl App {
                 (self.fight.narrator).death_of(&mut self.sound, &file, dist, side);
             }
         }
+    }
+
+    /// Once per frame, after the steps.
+    pub(super) fn step_deathmatch(&mut self) {
+        let rank = self.settings.bots_rank as i32;
+        let alive = self.life > 0.0;
+        let narrates = self.narrates();
+        let Some(d) = self.deathmatch_mut() else {
+            return;
+        };
+        d.set_rank(rank);
+        let took = d.took_pack() && alive;
+        let calls = std::mem::take(&mut d.calls);
+        self.tell_kills();
         if took {
             self.moment.packs += 1;
             self.life = FULL_LIFE;
@@ -396,6 +400,7 @@ impl App {
                     place: format!("{} kills to win", d.goal()),
                     alive: bot.map_or(self.alive, |b| b.alive),
                     me: who == 0,
+                    side: None,
                     columns: vec![
                         column("KILLS", 144.0, vec![s.kills]),
                         column("DEATHS", 144.0, vec![s.deaths]),

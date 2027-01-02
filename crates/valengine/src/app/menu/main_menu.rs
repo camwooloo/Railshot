@@ -1,9 +1,8 @@
-//! The first page of the main menu: a map and what is trained in it, side by side, and the modes that have a place of their own.
+//! The first page of the main menu: a map to play on, and the modes that have a place of their own.
 use super::kit::{MenuKit, accent, bone, ink, plain};
 use super::{MATCH, named};
 use crate::app::App;
-use crate::drills::plan::{SavedDrill, site_order, site_title};
-use crate::ui::game::art::{Face, HudSound, PLAIN, full};
+use crate::ui::game::art::{Face, PLAIN, full};
 use crate::ui::list::At;
 
 const GAP: f32 = 20.0;
@@ -47,11 +46,6 @@ pub fn map_title(map: &str) -> String {
         _ => return named(map),
     };
     plain(known)
-}
-
-enum Press {
-    Play,
-    Share,
 }
 
 /// The card of a place, with its picture. True when it was chosen.
@@ -100,81 +94,6 @@ fn place_card(
 }
 
 impl App {
-    /// One drill, in a line. Its right end, which says how big it is, copies its code: that shows when the mouse comes.
-    fn drill_card(&self, kit: &mut MenuKit, at: At, size: At, d: &SavedDrill) -> Option<Press> {
-        let on = d.spots > 0;
-        let (shared, when) = &self.menus.drill_shared;
-        let copied = d.file == *shared && self.time - when < 2.0;
-        let about = d.size();
-        let a = kit.measure_text(Face::Regular, 10.0, &about);
-        let end = ["SHARE", "COPIED"]
-            .iter()
-            .fold(a[0], |w, t| w.max(kit.text_wide(Face::Medium, 10.0, t)))
-            + 28.0;
-        let (left, middle) = (size[0] - end, at[1] + size[1] / 2.0);
-        let alpha = if on { 1.0 } else { 0.4 };
-        let mut press = None;
-        kit.desk.off += u32::from(!on);
-        if kit.zone("drill", at, [left, size[1]]) {
-            press = Some(Press::Play);
-        }
-        let (w, held) = (kit.warm(), kit.held());
-        let right = [at[0] + left, at[1]];
-        if kit.zone("share", right, [end, size[1]]) {
-            press = Some(Press::Share);
-        }
-        let (s, s_held) = (kit.warm(), kit.held());
-        kit.desk.off -= u32::from(!on);
-        let open = on && (w.max(s) > 0.3 || copied);
-        kit.art.rect(at, size, bone(0.08 + 0.05 * w.max(s)));
-        if w > 0.01 {
-            let c = accent(0.16 * w + 0.16 * held);
-            kit.art.rect(at, [left, size[1]], c);
-        }
-        if s > 0.01 {
-            let c = accent(0.16 * s + 0.16 * s_held);
-            kit.art.rect(right, [end, size[1]], c);
-        }
-        let mark = if w > 0.01 {
-            accent(w.max(0.25))
-        } else {
-            bone(0.25)
-        };
-        kit.art.rect(at, [3.0, size[1]], mark);
-        // on a narrow screen the name takes the place of the number
-        let room = size[0] - a[0] - 46.0;
-        let tight = kit.width() < 1700.0 && kit.text_wide(Face::Medium, 12.0, &d.name) > room;
-        if open {
-            let line = [right[0], at[1] + 10.0];
-            kit.art.rect(line, [1.0, size[1] - 20.0], bone(0.25));
-            let p = [right[0] + end / 2.0, middle];
-            let (t, c) = if copied {
-                ("COPIED", accent(1.0))
-            } else {
-                ("SHARE", bone(0.55 + 0.45 * s))
-            };
-            kit.middle(Face::Medium, 10.0, p, t, c);
-        } else if !tight {
-            let p = [at[0] + size[0] - 14.0 - a[0], middle - a[1] / 2.0];
-            (kit.art).text(Face::Regular, 10.0, p, &about, bone(0.5 * alpha));
-        }
-        let points = if tight { 10.0 } else { 12.0 };
-        let room = match (open, tight) {
-            (true, _) => left - 28.0,
-            (_, true) => size[0] - 26.0,
-            _ => room,
-        };
-        let name = kit.shortened(Face::Medium, points, &d.name, room);
-        if name != d.name && w > 0.3 {
-            kit.bubble(&d.name);
-        }
-        let tall = kit.measure_text(Face::Medium, points, &name)[1];
-        let p = [at[0] + 18.0, middle - tall / 2.0];
-        let c = bone((0.85 + 0.15 * w) * alpha);
-        kit.art.text(Face::Medium, points, p, &name, c);
-        press
-    }
-
     /// Every map in the data folder shows up by itself.
     fn read_maps(&mut self) {
         let m = &mut self.menus;
@@ -217,142 +136,30 @@ impl App {
             }
         }
         if let Some((map, title)) = maps.iter().find(|m| m.0 == self.carried.map) {
-            self.map_drills(kit, map, title);
+            self.map_card(kit, map, title);
         }
     }
 
-    /// The map chosen: its picture and, under it, its drills: a side at a time, with a column for each site.
-    fn map_drills(&mut self, kit: &mut MenuKit, map: &str, title: &str) {
-        const TALL: f32 = 176.0;
-        const TAB: At = [220.0, 52.0];
-        const IMPORT: f32 = 240.0;
+    /// The map chosen.
+    fn map_card(&mut self, kit: &mut MenuKit, map: &str, title: &str) {
+        const TALL: f32 = BOTTOM - TOP_Y;
         let wide = kit.page_right() - stage_x(kit);
         let (at, size) = ([stage_x(kit), TOP_Y], [wide, TALL]);
         let picture = kit.art.find(&format!("mode:{map}"));
         kit.art.cover(picture.as_ref(), at, size, PLAIN, 1.0);
-        let low = [at[0], at[1] + 20.0];
-        kit.shaded(low, [wide, TALL - 20.0], ink(0.0), ink(0.9));
+        let low = [at[0], at[1] + TALL - 156.0];
+        kit.shaded(low, [wide, 156.0], ink(0.0), ink(0.9));
         kit.border(at, size, bone(0.3));
         let p = [at[0] + 26.0, at[1] + TALL - 86.0];
         kit.art.text(Face::Title, 46.0, p, title, bone(1.0));
         let button = [at[0] + wide - 260.0, at[1] + TALL - 64.0];
         if kit.button("WALK THE MAP", button, [240.0, 46.0]) {
-            self.go(kit, map, None);
+            self.go(kit, map);
         }
-        let why = "Alone, to explore it or to make a drill";
+        let why = "Plant and defuse, deathmatch and free play are in the menu there";
         let x = button[0] - 20.0 - kit.text_wide(Face::Regular, 11.0, why);
         let p = [x, button[1] + 14.0];
         kit.art.text(Face::Regular, 11.0, p, why, bone(0.75));
-
-        let all = self.drills_of(map).to_vec();
-        kit.desk.push(title);
-        let (mut x, mut y) = (stage_x(kit), TOP_Y + TALL + 18.0);
-        for defense in [false, true] {
-            let p = [x, y];
-            let open = self.carried.defense == defense;
-            let (name, big, mark) = if defense {
-                ("defense", "DEFENSE", "defenders")
-            } else {
-                ("attack", "ATTACK", "attackers")
-            };
-            let (hover, press) = (HudSound::SubtabHover, HudSound::MenuClick);
-            if kit.zone_with(name, p, TAB, Some(hover), Some(press)) {
-                self.carried.defense = defense;
-            }
-            let w = kit.warm();
-            let lit = if open { 1.0 } else { 0.5 + 0.3 * w };
-            let fill = if open { 0.16 } else { 0.05 + 0.05 * w };
-            kit.art.rect(p, TAB, bone(fill));
-            let line = if open { accent(1.0) } else { bone(0.2) };
-            kit.art.rect([x, y + TAB[1] - 3.0], [TAB[0], 3.0], line);
-            (kit.art).image(mark, [x + 14.0, y + 11.0], [28.0, 28.0], bone(lit));
-            (kit.art).text(Face::Title, 22.0, [x + 54.0, y + 6.0], big, bone(lit));
-            let many = all.iter().filter(|d| d.defense == defense).count();
-            let many = many.to_string();
-            let right = x + TAB[0] - 14.0 - kit.text_wide(Face::Medium, 12.0, &many);
-            let p = [right, y + 14.0];
-            (kit.art).text(Face::Medium, 12.0, p, &many, bone(0.7 * lit));
-            x += TAB[0] + 6.0;
-        }
-        let import = stage_x(kit) + wide - IMPORT;
-        let imports = kit.button("IMPORT DRILL CODE", [import, y + 3.0], [IMPORT, 46.0]);
-        if let Some(t) = self.drill_news() {
-            // next to the button, or under the list on a narrow screen
-            let (p, room) = if import - x > 450.0 {
-                ([x + 14.0, y + 7.0], import - x - 34.0)
-            } else {
-                ([stage_x(kit), BOTTOM + 8.0], wide)
-            };
-            kit.paragraph(Face::Regular, 11.0, p, room, &t, bone(0.75));
-        }
-        y += TAB[1] + 20.0;
-        self.map_drill_list(kit, map, all, y, wide);
-        kit.desk.pop();
-        // at the end: it reads again the lists that were being drawn
-        if imports
-            && let Some(fresh) = self.import_drill(kit)
-            && self.menus.maps.iter().any(|m| m.0 == fresh.map)
-        {
-            self.carried.map = fresh.map;
-            self.carried.defense = fresh.defense;
-        }
-    }
-
-    fn map_drill_list(
-        &mut self,
-        kit: &mut MenuKit,
-        map: &str,
-        mut lines: Vec<SavedDrill>,
-        y: f32,
-        wide: f32,
-    ) {
-        const ROW: f32 = 46.0;
-        const APART: f32 = 6.0;
-        const HEAD: f32 = 40.0;
-        let defense = self.carried.defense;
-        lines.retain(|d| d.defense == defense);
-        lines.sort_by_cached_key(|d| site_order(&d.site));
-        let mut sites: Vec<String> = lines.iter().map(|d| site_title(&d.site)).collect();
-        sites.dedup();
-        let columns = sites.len().max(3) as f32;
-        let across = (wide - GAP * (columns - 1.0)) / columns;
-        let name = if defense {
-            "defense drills"
-        } else {
-            "attack drills"
-        };
-        kit.begin_area(name, [stage_x(kit), y], [wide, BOTTOM - y]);
-        let mut tallest = 0.0f32;
-        for (c, site) in sites.iter().enumerate() {
-            let left = stage_x(kit) + (across + GAP) * c as f32;
-            let p = [left, kit.area_top()];
-            kit.art.text(Face::Title, 19.0, p, site, bone(0.8));
-            let mut down = HEAD;
-            for (k, d) in lines.iter().enumerate() {
-                if site_title(&d.site) != *site {
-                    continue;
-                }
-                let top = kit.area_top() + down;
-                down += ROW + APART;
-                if !kit.shows(top, ROW) {
-                    continue;
-                }
-                kit.desk.push_number(k as u64);
-                match self.drill_card(kit, [left, top], [across, ROW], d) {
-                    Some(Press::Play) => self.go(kit, map, Some(d.file.clone())),
-                    Some(Press::Share) => self.share_drill(kit, &d.file),
-                    None => {}
-                }
-                kit.desk.pop();
-            }
-            tallest = tallest.max(down);
-        }
-        if lines.is_empty() {
-            let p = [stage_x(kit), kit.area_top() + 4.0];
-            let t = "No drills here yet. Walk the map to make the first one.";
-            kit.paragraph(Face::Regular, 11.5, p, wide, t, bone(0.65));
-        }
-        kit.end_area(tallest);
     }
 
     pub(super) fn play_page(&mut self, kit: &mut MenuKit) {
@@ -368,7 +175,7 @@ impl App {
                 let at = [kit.page_left() + k as f32 * (wide + GAP), TOP_Y];
                 let size = [wide, BOTTOM - TOP_Y];
                 if place_card(kit, map, (at, size), title, about, false) {
-                    self.go(kit, map, None);
+                    self.go(kit, map);
                 }
             }
         }

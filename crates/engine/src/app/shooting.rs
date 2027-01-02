@@ -48,6 +48,7 @@ impl Engine {
             valengine::files::save(&start.scene, &made.map).map_err(cant)?;
             valengine::files::save(&start.scene.with_extension("air"), &made.air.unwrap_or_default()).map_err(cant)?;
             valengine::files::save(&start.scene.with_extension("names"), made.names.as_bytes()).map_err(cant)?;
+            valengine::files::save(&start.scene.with_extension("sites"), made.sites.as_bytes()).map_err(cant)?;
             println!("The map for the shooter took {:.1} s", began.elapsed().as_secs_f32());
             notes = made.notes;
         }
@@ -227,17 +228,30 @@ impl Engine {
         match command {
             "open_shooter" => {
                 let text = |k: &str| args[k].as_str().unwrap_or("").to_string();
-                let drill = args["drill"].as_str().map(|d| d.trim_end_matches(".drill").to_string());
-                let mut start = Start { folder: text("folder").into(), map: text("map"), skin: args["skin"].as_str().map(Into::into), ..Start::default() };
-                start.deathmatch = args["deathmatch"].as_bool().unwrap_or(false);
-                start.goal = args["kills"].as_u64().map(|k| k as u32);
-                if let Some(r) = args["bots_rank"].as_str() {
-                    let which = shooter::ranks().position(|n| n.eq_ignore_ascii_case(r));
-                    start.rank = Some(which.ok_or_else(|| format!("there is no rank '{r}'. There are: {}", shooter::ranks().collect::<Vec<_>>().join(", ")))? as u32);
+                let (folder, map) = (text("folder"), text("map"));
+                // What the scene says about its game counts where nothing else is asked for.
+                let mut rules = self.doc.scene.shooter.as_deref().cloned().unwrap_or_else(|| shooter::Rules { mode: shooter::Mode::Free, bots: 0, ..Default::default() });
+                let range = map == "Skins" || !folder.is_empty();
+                if range {
+                    (rules.mode, rules.bots) = (shooter::Mode::Free, 0);
                 }
-                if let Some(d) = drill {
-                    let folder = if start.folder.as_os_str().is_empty() { shooter::pack::ready(&self.shooter_folder()).ok_or("there are no drills yet")? } else { start.folder.clone() };
-                    start.drill = Some(shooter::drill_in(&folder, &start.map, &d)?);
+                if let Some(m) = args["mode"].as_str() {
+                    rules.mode = shooter::Mode::called(m)?;
+                } else if let Some(on) = args["deathmatch"].as_bool() {
+                    rules.mode = if on { shooter::Mode::Deathmatch } else { shooter::Mode::Free };
+                }
+                let number = |k: &str, now: u32| args[k].as_u64().map_or(now, |n| n as u32);
+                (rules.rounds, rules.kills, rules.bots) = (number("rounds", rules.rounds), number("kills", rules.kills), number("bots", rules.bots));
+                if let Some(s) = args["side"].as_str() {
+                    rules.side = shooter::First::called(s)?;
+                }
+                if let Some(r) = args["bots_rank"].as_str() {
+                    rules.rank = r.into();
+                }
+                rules.check()?;
+                let mut start = Start { folder: folder.into(), ours: false, ..rules.start(&map) };
+                if let Some(s) = args["skin"].as_str() {
+                    start.skin = Some(s.into());
                 }
                 let turn = self.need_turn()?;
                 let began = Instant::now();

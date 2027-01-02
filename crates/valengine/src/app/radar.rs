@@ -55,6 +55,14 @@ impl App {
 
     /// Who is in front of the eye with nothing between.
     fn look_around(&mut self) {
+        let mates: &[u8] = if self.fight.bots.rules.teams {
+            &[0]
+        } else {
+            &[]
+        };
+        // what the others of the own side see is known to everybody there
+        let told = self.rounds().map(|d| d.seen(&self.fight.bots.list));
+        let told = told.unwrap_or_default();
         let bots = &self.fight.bots.list;
         self.seen
             .bots
@@ -64,10 +72,13 @@ impl App {
         let (sin, cos) = self.yaw.sin_cos();
         let ahead = vec3(cos, sin, 0.0);
         let wide = (self.camera.fov_h * DEGREES / 2.0).cos();
-        for (b, s) in bots.iter().zip(&mut self.seen.bots) {
-            if !b.alive || !b.exists {
+        for (k, (b, s)) in bots.iter().zip(&mut self.seen.bots).enumerate() {
+            if !b.alive || !b.exists || mates.contains(&b.team) {
                 s.0 = -9.0;
                 continue;
+            }
+            if told.contains(&k) {
+                s.0 = self.time;
             }
             // whoever was just seen is followed, and only the last look decides
             if again {
@@ -109,7 +120,8 @@ impl App {
             alive: self.alive,
             others,
             packs,
-            spike: self.spike_here().map(|s| s.pos()),
+            mates: self.mates_on_map(),
+            spike: self.charge_on_map(),
         }
     }
 

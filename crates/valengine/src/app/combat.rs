@@ -275,7 +275,7 @@ impl App {
 
     pub(super) fn restart_bots(&mut self) {
         self.chat_match();
-        self.life = FULL_LIFE;
+        (self.life, self.full_armor) = (FULL_LIFE, FULL_LIFE - 100.0);
         self.deaths = 0;
         self.match_time = 0.0;
         self.stood_at = 0.0;
@@ -290,11 +290,13 @@ impl App {
         let seed = self.chance();
         self.fight.bots.reset(seed);
         self.set_up_deathmatch();
+        self.set_up_rounds();
         let seed = self.chance();
         if let Some(d) = &mut self.fight.drill {
             d.reset(seed, self.level.world());
         }
         self.stand_up();
+        self.stand_up_for_round();
     }
 
     /// Its own key: everything from the start, with the 3, 2, 1.
@@ -346,7 +348,7 @@ impl App {
         self.back_to_start();
         self.come_back_elsewhere();
         self.stood_at = self.match_time;
-        self.life = FULL_LIFE;
+        (self.life, self.full_armor) = (FULL_LIFE, FULL_LIFE - 100.0);
         self.reset_parts();
         let b = &mut self.fight.bots;
         b.list.clear();
@@ -592,7 +594,9 @@ impl App {
         if let Ok(part) = usize::try_from(b.part) {
             return (self.parts).damage(self.level.world_mut(), part, b.damage);
         }
-        if !look.is_silenced(gun)
+        let mate = self.is_mate(b.who);
+        if !mate
+            && !look.is_silenced(gun)
             && let Some(h) = &mut self.hud
         {
             h.danger(b.who as i32, b.from, self.time);
@@ -631,9 +635,10 @@ impl App {
         }
         const SHELTERED: f64 = 3.0; // seconds of each life on them
         let fresh = self.match_time - self.stood_at < SHELTERED;
-        let safe = match self.deathmatch() {
-            Some(d) => d.is_safe(),
-            None => self.is_sheltered_map() && fresh,
+        let safe = match (self.deathmatch(), self.rounds()) {
+            (Some(d), _) => d.is_safe(),
+            (_, Some(d)) => d.is_safe(),
+            _ => self.is_sheltered_map() && fresh,
         };
         if safe {
             return;
@@ -657,6 +662,9 @@ impl App {
         }
         if self.life <= 0.0 {
             if let Some(d) = self.deathmatch_mut() {
+                d.killed_by(b.who);
+            }
+            if let Some(d) = self.rounds_mut() {
                 d.killed_by(b.who);
             }
             self.die(b.region, d * (-1.0 / n));

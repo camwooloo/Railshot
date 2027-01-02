@@ -16,6 +16,8 @@ pub struct Top {
     pub theirs: Side,
     /// Seconds.
     pub clock: f64,
+    /// So many on each side: a dot for each, pale for those who fell.
+    pub sides: Option<usize>,
     /// Planted: it takes the place of the clock.
     pub spike: bool,
     /// Seconds, of what moves.
@@ -40,6 +42,8 @@ pub struct Board {
     /// Whoever plays here.
     pub me: bool,
     pub columns: Vec<Column>,
+    /// In a match of two sides: 0 is the own one.
+    pub side: Option<usize>,
 }
 
 impl Board {
@@ -89,7 +93,18 @@ impl GameHud {
             let text = clock_text(top.clock);
             art.centered(Face::Bold, 21.0, [center, middle], &text, BONE);
         }
-        if many > 0 {
+        if let Some(all) = top.sides {
+            let left = [top.mine.alive.len(), many];
+            for (side, tint) in [ORANGE, SKY].into_iter().enumerate() {
+                let way = if side == 0 { -1.0 } else { 1.0 };
+                for k in 0..all {
+                    let c = [center + way * (70.0 + 15.0 * k as f32), y + tall + 14.0];
+                    art.disc(c, 6.0, INK);
+                    let lives = k < left[side];
+                    art.disc(c, 4.4, if lives { tint } else { bone(0.22) });
+                }
+            }
+        } else if many > 0 {
             const MOST: usize = 14;
             let shown = many.min(MOST);
             for k in 0..shown {
@@ -123,7 +138,13 @@ impl GameHud {
             return;
         };
         let art = &mut self.art;
-        let all = HEAD + rows.len() as f32 * (ROW + GAP) - GAP + SIDE;
+        // a little room between two sides
+        const APART: f32 = 16.0;
+        let down = |r: usize| match rows[r].side {
+            Some(1) => APART,
+            _ => 0.0,
+        };
+        let all = HEAD + rows.len() as f32 * (ROW + GAP) - GAP + SIDE + down(rows.len() - 1);
         let left = art.width() / 2.0 - WIDTH / 2.0;
         let top = (540.0 - all / 2.0).max(90.0);
         art.panel([left, top], [WIDTH, all], 34.0, ink(0.9));
@@ -134,7 +155,7 @@ impl GameHud {
         // the columns share what the names leave
         let k = (inside[1] - NAMES) / Board::COLUMNS;
         for (r, board) in rows.iter().enumerate() {
-            let y = top + HEAD + r as f32 * (ROW + GAP);
+            let y = top + HEAD + r as f32 * (ROW + GAP) + down(r);
             let middle = y + ROW / 2.0;
             let shown = if board.alive || board.me { 1.0 } else { 0.45 };
             let (back, text) = if board.me {
@@ -144,7 +165,11 @@ impl GameHud {
             };
             art.panel([inside[0], y], [inside[1], ROW], 16.0, back);
             let rank = (r + 1).to_string();
-            if rows.len() > 1 {
+            if let Some(side) = board.side {
+                let tint = if side == 0 { ORANGE } else { SKY };
+                let tint = if board.me { INK } else { tint.faded(shown) };
+                art.disc([inside[0] + 24.0, middle], 6.0, tint);
+            } else if rows.len() > 1 {
                 let faint = if board.me { INK } else { bone(0.45) };
                 art.centered(Face::Bold, 12.0, [inside[0] + 24.0, middle], &rank, faint);
             }

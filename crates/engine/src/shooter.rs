@@ -11,6 +11,7 @@ pub mod range;
 use kira::backend::DefaultBackend;
 use kira::sound::{Sound, SoundData};
 use kira::{AudioManager, AudioManagerSettings, Frame, info::Info};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -19,7 +20,7 @@ use valengine::app::host::Host;
 use valengine::app::input::Input;
 use valengine::app::jobs::Later;
 use valengine::app::menu::{COLLECTION, Cursor, Shelf, typing::Clipboard};
-use valengine::app::{App, Options};
+use valengine::app::{App, Options, Play};
 use valengine::audio::mixer::{self, Output};
 use valengine::modes::ranks::RANKS;
 use valengine::settings::Settings;
@@ -44,19 +45,110 @@ pub struct Start {
     pub map: String,
     /// The file made from the open scene, for `Scene`.
     pub scene: PathBuf,
-    pub drill: Option<PathBuf>,
-    /// So many bots on an open map.
+    /// So many bots in a free game.
     pub bots: u32,
-    /// Each against all, where the map has room for it. Otherwise a free game.
-    pub deathmatch: bool,
+    /// Where the map has no room for it, it is a free game.
+    pub play: Play,
     /// How good the bots are: 0 to 8. None: as the last time.
     pub rank: Option<u32>,
     /// Kills that win a deathmatch.
     pub goal: Option<u32>,
+    /// Rounds that win a match with two sides, and who begins with the charge.
+    pub rounds: Option<u32>,
+    pub side: Option<First>,
     /// Its files were made by `pack`.
     pub ours: bool,
     /// One of our skins for all of our weapons. None: what each wore the last time.
     pub skin: Option<String>,
+}
+
+/// What is played.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Mode {
+    /// Two sides of five: plant and defuse, in rounds, with money and a shop.
+    #[default]
+    Rounds,
+    /// Each against all.
+    Deathmatch,
+    /// A few bots and no match.
+    Free,
+}
+
+impl Mode {
+    pub const ALL: [Self; 3] = [Self::Rounds, Self::Deathmatch, Self::Free];
+    /// As an AI tool or a scene file says it.
+    pub fn called(name: &str) -> Result<Self, String> {
+        serde_json::from_value(json!(name.to_lowercase())).map_err(|_| format!("there is no mode '{name}'. There are: rounds, deathmatch, free"))
+    }
+    fn play(self) -> Play {
+        match self {
+            Self::Rounds => Play::Rounds,
+            Self::Deathmatch => Play::Deathmatch,
+            Self::Free => Play::Free,
+        }
+    }
+}
+
+/// Which side whoever plays is on first.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum First {
+    #[default]
+    Chance,
+    Attack,
+    Defend,
+}
+
+impl First {
+    pub const ALL: [Self; 3] = [Self::Chance, Self::Attack, Self::Defend];
+    pub fn called(name: &str) -> Result<Self, String> {
+        serde_json::from_value(json!(name.to_lowercase())).map_err(|_| format!("there is no side '{name}'. There are: chance, attack, defend"))
+    }
+}
+
+/// In a scene whose game is a tactical shooter: what Play begins with. Whoever plays can change it in the menu there.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct Rules {
+    pub mode: Mode,
+    /// Rounds that win the match, 2 to 13.
+    pub rounds: u32,
+    pub side: First,
+    /// Kills that win a deathmatch, 5 to 100.
+    pub kills: u32,
+    /// In a free game, up to 10.
+    pub bots: u32,
+    /// How good they are, by the name of their rank.
+    pub rank: String,
+    /// For all weapons and the knife. Empty: what each wore the last time.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub skin: String,
+}
+
+impl Default for Rules {
+    fn default() -> Self {
+        Self { mode: Mode::Rounds, rounds: 5, side: First::Chance, kills: 40, bots: 4, rank: "Easy".into(), skin: String::new() }
+    }
+}
+
+impl Rules {
+    pub fn check(&self) -> Result<(), String> {
+        rank_called(&self.rank)?;
+        let within = |name: &str, n: u32, low: u32, high: u32| if (low..=high).contains(&n) { Ok(()) } else { Err(format!("'{name}' of the shooter goes from {low} to {high}")) };
+        within("rounds", self.rounds, 2, 13)?;
+        within("kills", self.kills, 5, 100)?;
+        within("bots", self.bots, 0, 10)
+    }
+    /// On this place.
+    pub fn start(&self, map: &str) -> Start {
+        let skin = Some(self.skin.clone()).filter(|s| !s.is_empty());
+        Start { map: map.into(), ours: true, play: self.mode.play(), bots: self.bots, rank: rank_called(&self.rank).ok(), goal: Some(self.kills), rounds: Some(self.rounds), side: Some(self.side), skin, ..Default::default() }
+    }
+}
+
+pub fn rank_called(name: &str) -> Result<u32, String> {
+    ranks().position(|n| n.eq_ignore_ascii_case(name)).map(|k| k as u32).ok_or_else(|| format!("there is no rank '{name}'. There are: {}", ranks().collect::<Vec<_>>().join(", ")))
 }
 
 /// The names of the ranks, from the calmest bots to the best.
@@ -69,14 +161,6 @@ fn data_in(folder: &Path) -> Result<PathBuf, String> {
     let has = |d: &Path| d.join("Game.hud").is_file() || d.join("WeaponStats.txt").is_file() || !App::maps_in(d).is_empty();
     let inside = folder.join("data");
     [inside, folder.into()].into_iter().find(|d| has(d)).ok_or(format!("{} has no maps and no display in it", folder.display()))
-}
-
-/// The file of a drill that was made in the editor.
-pub fn drill_in(folder: &Path, map: &str, name: &str) -> Result<PathBuf, String> {
-    let data = data_in(folder)?;
-    let all = [data.parent().unwrap_or(&data).join("drills")];
-    let find = |d: &PathBuf| [d.join(format!("{name}.drill")), d.join(map).join(format!("{name}.drill"))].into_iter().find(|f| f.is_file());
-    all.iter().find_map(find).ok_or(format!("there is no drill '{name}'"))
 }
 
 /// Time for the whole shooter. It stands still while nobody looks, and goes on in steps for AI tools.
@@ -139,7 +223,7 @@ impl SoundData for Stream {
     }
 }
 
-/// The clipboard of the computer, for the codes of crosshairs and drills.
+/// The clipboard of the computer, for the codes of crosshairs.
 struct Shared(egui_winit::clipboard::Clipboard);
 
 impl Clipboard for Shared {
@@ -289,8 +373,7 @@ impl Shooter {
             waits: alone,
             clock: Some(Arc::new(move || clock.now())),
             keeps: !alone,
-            drill: start.drill.clone(),
-            deathmatch: start.deathmatch,
+            play: start.play,
             font: text,
             symbols,
             bold,
@@ -311,6 +394,12 @@ impl Shooter {
         }
         if let Some(g) = start.goal {
             settings.deathmatch_goal = g.clamp(5, 100) as f32;
+        }
+        if let Some(r) = start.rounds {
+            settings.rounds_goal = r.clamp(2, 13) as f32;
+        }
+        if let Some(s) = start.side {
+            settings.rounds_side = s as u8 as f32;
         }
         let mut speakers = if alone || mute { None } else { AudioManager::new(AudioManagerSettings::default()).ok() };
         let app = open(r, size, &options, settings, &mut speakers, &time, window.as_ref());
@@ -350,8 +439,8 @@ impl Shooter {
             self.options.map = self.options.data.join(format!("{}.map", next.map));
         }
         self.options.weapon.clear();
-        (self.options.drill, self.options.waits) = (next.drill, self.alone);
-        self.options.deathmatch = false;
+        self.options.waits = self.alone;
+        self.options.play = Play::Free;
         self.app.close();
         let settings = self.app.settings.clone();
         self.save();
@@ -522,6 +611,9 @@ impl Shooter {
             }
             self.app.use_weapon(w, &skin, true);
         }
+        if let Some(what) = args["buy"].as_str() {
+            self.app.buy_by_name(what)?;
+        }
         for (name, value) in args["settings"].as_object().into_iter().flatten() {
             self.app.set(name, value.as_f64().ok_or("settings are numbers")? as f32)?;
         }
@@ -566,7 +658,8 @@ impl Shooter {
         }
         for k in 0..steps {
             // Effects grow older in the pictures, so one comes now and then. The rest would only cost time.
-            self.app.blind = !orbs && k % 8 != 0 && k + 2 < steps;
+            let each = if steps > 640 { 48 } else { 8 };
+            self.app.blind = !orbs && k % each != 0 && k + 2 < steps;
             if let Some(head) = aims {
                 self.app.look_at_bot(head);
             }

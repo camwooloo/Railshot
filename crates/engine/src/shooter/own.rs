@@ -1,5 +1,5 @@
 //! A scene of Railshot as a map for the shooter. It is written as a file in the shooter's own format, so everything there works with it:
-//! walking, cover, bullets through thin walls, bots, drills and the buy menu.
+//! walking, cover, bullets through thin walls, bots, matches and the shop.
 
 use super::air;
 use crate::assets::{Library, Model};
@@ -122,6 +122,8 @@ pub struct Made {
     pub air: Option<Vec<u8>>,
     /// What the map that is shown in the game says at which place.
     pub names: String,
+    /// Where the two sides start and where the charge has to go, for whoever looks for that in `valengine::rounds::field`.
+    pub sites: String,
     pub notes: Vec<String>,
 }
 
@@ -158,7 +160,7 @@ pub fn level(scene: &Scene, library: &Library, painter: Painter) -> Result<Made,
     m.notes.sort();
     m.notes.dedup();
     let air = m.air(scene);
-    Ok(Made { map: write_map(&m.map, &m.solids), air, names: names(scene), notes: m.notes })
+    Ok(Made { map: write_map(&m.map, &m.solids), air, names: names(scene), sites: sites(scene), notes: m.notes })
 }
 
 /// Triangles of a shape, and which of them have pictures.
@@ -491,7 +493,6 @@ impl<'a> Maker<'a> {
 
     /// Where people come into the game: the start of the scene, and every object whose name begins with `spawn`.
     fn starts(&mut self, scene: &Scene) {
-        let toward = |yaw: f32| (-yaw.to_radians().cos()).atan2(-yaw.to_radians().sin());
         self.map.spawn_points.push(map::SpawnPoint { pos: place(scene.spawn.into()), yaw: toward(scene.spawn_yaw) });
         for o in scene.objects.iter().filter(|o| o.name.to_lowercase().starts_with("spawn")) {
             let foot = o.pos() - Vec3::Y * o.size[1] * 0.5;
@@ -508,6 +509,57 @@ impl<'a> Maker<'a> {
     }
 }
 
+/// Where somebody looks who is turned so far in the scene.
+fn toward(yaw: f32) -> f32 {
+    (-yaw.to_radians().cos()).atan2(-yaw.to_radians().sin())
+}
+
+/// The goals are those of a plan, or objects such as "goal A", as large as they are. The sides start at "spawn attackers" and "spawn defenders".
+fn sites(scene: &Scene) -> String {
+    let mut all = String::new();
+    let mut goal = |name: &str, a: Vec3, b: Vec3| {
+        let (a, b) = (place(a), place(b));
+        all += &format!("goal {name} {:.0} {:.0} {:.0} {:.0} {:.0} {:.0}\n", a.x, a.y, a.z, b.x, b.y, b.z);
+    };
+    for o in &scene.objects {
+        let called = o.name.strip_prefix("goal ").or_else(|| o.name.strip_prefix("Goal "));
+        if let Some(n) = called.and_then(|n| n.split_whitespace().next()) {
+            // Turned boxes count as the upright one around them.
+            let turn = Mat3::from_quat(o.quat());
+            let size = Vec3::from(o.size) * 0.5;
+            let half = turn.x_axis.abs() * size.x + turn.y_axis.abs() * size.y + turn.z_axis.abs() * size.z;
+            goal(n, o.pos() - half, o.pos() + half);
+        }
+        let Some((rows, heights)) = o.data.get("plan").map(|p| (letters(&p["rows"]), letters(&p["heights"]))) else { continue };
+        let (high, wide) = (rows.len() as f32, rows.first().map_or(0, Vec::len) as f32);
+        for name in ['A', 'B', 'C'] {
+            let (mut low, mut top) = (Vec3::MAX, Vec3::MIN);
+            for (y, row) in rows.iter().enumerate() {
+                for (x, _) in row.iter().enumerate().filter(|(_, k)| **k == name) {
+                    let up = heights.get(y).and_then(|h| h.get(x)?.to_digit(10)).unwrap_or(0) as f32;
+                    let c = (vec2(x as f32, y as f32) - vec2(wide, high) / 2.0) * crate::plan::CELL;
+                    low = low.min(vec3(c.x, up, c.y));
+                    top = top.max(vec3(c.x + crate::plan::CELL, up, c.y + crate::plan::CELL));
+                }
+            }
+            if low.x < top.x {
+                goal(&name.to_string(), low, top);
+            }
+        }
+    }
+    for (what, name) in [("attack", "spawn attackers"), ("defend", "spawn defenders")] {
+        if let Some(o) = scene.objects.iter().find(|o| o.name.eq_ignore_ascii_case(name)) {
+            let p = place(o.pos() - Vec3::Y * o.size[1] * 0.5);
+            all += &format!("{what} {:.0} {:.0} {:.0} {:.3}\n", p.x, p.y, p.z, toward(o.rotation[1]));
+        }
+    }
+    all
+}
+
+fn letters(rows: &serde_json::Value) -> Vec<Vec<char>> {
+    rows.as_array().into_iter().flatten().filter_map(|r| Some(r.as_str()?.chars().collect())).collect()
+}
+
 /// The goals of a plan by their letters, and every object whose name begins with `place `, such as "place Market".
 fn names(scene: &Scene) -> String {
     let line = |p: Vec3, name: &str| { let p = place(p); format!("{:.0} {:.0} {:.0} {name}\n", p.x, p.y, p.z) };
@@ -516,8 +568,7 @@ fn names(scene: &Scene) -> String {
         if let Some(n) = o.name.strip_prefix("place ").or_else(|| o.name.strip_prefix("Place ")) {
             all += &line(o.pos(), n.trim());
         }
-        let Some(rows) = o.data.get("plan").and_then(|p| p["rows"].as_array()) else { continue };
-        let rows: Vec<Vec<char>> = rows.iter().filter_map(|r| Some(r.as_str()?.chars().collect())).collect();
+        let Some(rows) = o.data.get("plan").map(|p| letters(&p["rows"])) else { continue };
         let (high, wide) = (rows.len() as f32, rows.first().map_or(0, Vec::len) as f32);
         // The map editor keeps names with the row and the place in it.
         for n in o.data["plan"]["names"].as_array().into_iter().flatten() {
@@ -561,6 +612,21 @@ mod tests {
         let at = |x: f32, z: f32| format!("{:.0} {:.0} 0 ", x * UNITS, z * UNITS);
         assert!(all.contains(&(at(6.0, 4.0) + "Fish Market\n")), "{all}");
         assert!(all.contains(&(at(-2.0, -2.0) + "A\n")) && all.contains(" Gate\n") && all.lines().count() == 3, "{all}");
+    }
+
+    #[test]
+    fn goals_and_starts_are_told() {
+        let mut scene = Scene::default();
+        let plan = serde_json::json!({ "rows": ["#A..", "#A..", "...."], "heights": ["0200", "0200", "0000"] });
+        scene.add(Object { name: "Plan".into(), shape: Shape::None, data: [("plan".to_string(), plan)].into_iter().collect(), ..Object::default() });
+        scene.add(Object { name: "goal North".into(), position: [1.0, 1.0, 3.0], size: [4.0, 2.0, 6.0], ..Object::default() });
+        scene.add(Object { name: "spawn attackers".into(), position: [5.0, 1.0, 0.0], size: [1.0, 2.0, 1.0], ..Object::default() });
+        let said = valengine::rounds::field::Said::read(&sites(&scene));
+        let [a, n] = &said.goals[..] else { panic!("{said:?}") };
+        // Two places of the plan, two metres up.
+        assert!(a.0 == "A" && a.1.z == 200.0 && (a.2.x - a.1.x - crate::plan::CELL * UNITS).abs() < 1.5 && (a.2.y - a.1.y - 2.0 * crate::plan::CELL * UNITS).abs() < 1.5, "{a:?}");
+        assert!(n.0 == "North" && (n.1.x, n.1.y, n.1.z) == (-100.0, 0.0, 0.0) && (n.2.x, n.2.y, n.2.z) == (300.0, 600.0, 200.0), "{n:?}");
+        assert!(said.defend.is_none() && said.attack.is_some_and(|s| s.feet.x == 500.0 && s.feet.z == 0.0));
     }
 
     #[test]
