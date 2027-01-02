@@ -56,8 +56,8 @@ MAKING A GOOD ONE
     )
 }
 
-fn hundredths(v: f32) -> f32 {
-    (v * 100.0).round() / 100.0
+fn hundredths(v: f32) -> f64 {
+    (v as f64 * 100.0).round() / 100.0
 }
 
 /// What to know about a motion besides its settings.

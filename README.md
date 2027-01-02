@@ -185,10 +185,13 @@ in your own words, then change any of its settings and save it as your own. Thes
   Characters keep their skeleton and animations: they stand, walk, run and jump by themselves as they are moved, and scripts
   play the rest. More animations for the same skeleton, such as those from Mixamo, can be added from separate files.
 - **Game scripts** in [Luau](https://luau.org), a small and fast language. They reload while you play.
+- **Motions.** Over 200 movements come along: walks, runs, turns, vaults, sitting down, opening doors, waving. The Motions page shows all of
+  them moving. Cut, join, mirror and slow them down, put a wave over a walk, bend single joints, make steps for any speed, or import a
+  recording (BVH, FBX, GLB), and give the result to anybody with arms and legs. AI tools can do all of this too.
 - **Cutscenes.** The Cutscenes page has a camera, actors, words and sounds on one timeline. Characters walk, act and speak, and the game goes on
   from where the cutscene ends. Try `--scene uninvited`.
 - **Bodies with weight.** Feet fit stairs and slopes, and anyone can be knocked over, fall by physics and get up again.
-- **Everything in one window.** Scene, characters, looks, blocks, effects, menus, cutscenes, music, controls and live AI tests are pages of one program, light or dark.
+- **Everything in one window.** Scene, characters, motions, looks, blocks, effects, menus, cutscenes, music, controls and live AI tests are pages of one program, light or dark.
   Drag blocks into the scene, move, turn and size them, and press Play or F1 to walk through it at once.
 - **Your game as its own program.** Press Export, choose a name and an icon, and send the exe to friends or put it on Steam. Players
   need nothing else. Play tests any scene with one press before, and AI tools can do all of this too.
@@ -422,7 +425,8 @@ of the program, and `crates/start` installs, updates and opens it. `installer` m
 [wgpu](https://wgpu.rs), [winit](https://github.com/rust-windowing/winit), [Rapier](https://rapier.rs),
 [Kira](https://github.com/tesselode/kira), [egui](https://github.com/emilk/egui), [Luau](https://luau.org) through
 [mlua](https://github.com/mlua-rs/mlua), [ufbx](https://github.com/ufbx/ufbx), [gltf](https://github.com/gltf-rs/gltf) and the
-[Rust MCP library](https://github.com/modelcontextprotocol/rust-sdk).
+[Rust MCP library](https://github.com/modelcontextprotocol/rust-sdk). The movements on the Motions page are made with
+[Ajian Motion](https://github.com/Ajian-Motion/ajian-motion) ([MIT license](crates/engine/src/motion/LICENSE-AJIAN-MOTION.txt)).
 
 ## License
 

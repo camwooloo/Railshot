@@ -8,7 +8,7 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 
 ```powershell
 .\target\release\railshot.exe          # play (F1 editor, F11 full screen, Esc frees the mouse)
-.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, looks, blocks, effects, menus, cutscenes, music, controls or roblox starts there
+.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, motions, looks, blocks, effects, menus, cutscenes, music, controls or roblox starts there
 .\target\release\railshot.exe --edit   # start in the editor
 .\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
@@ -72,6 +72,8 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
 | `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
+| `rig/steps.rs`, `rig/hold.rs` | Starting and stopping by the metres that are left, and holding planted feet in place while one movement goes over into another |
+| `motion/` | The studio for movements: `library.rs` the 234 that come along, `read.rs` the body they are made for, `fit.rs` giving them to any figure, `make.rs` cutting, joining and changing them, `bring.rs` importing recordings, `give.rs` who has what, `usual.rs` what the anime characters have from it, `tools.rs` for AI tools. The page is `editor/motions.rs` |
 | `limbs.rs` | Finds the limbs of any skeleton, and sets feet on stairs and slopes |
 | `limp.rs` | Bodies that fall by physics, come to rest and get up |
 | `cutscene.rs` | Cutscenes: the format, playing them in a game and looking at any moment of one. `GUIDE` in it is what AI tools read |
@@ -176,6 +178,19 @@ How the anime characters move is made by `tools/motion/anime_moves.py`, which wr
 `preview.py` beside it. Every new animation goes on with the speed that the limbs had (`rig/heft.rs`), so nothing needs the same first picture.
 Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.
 Characters look towards +Z in their files. Changing faces (morph targets) are not supported yet.
+
+## Motions
+
+The page Motions and the tools `motion_guide`, `list_motions`, `write_motion`, `change_motion`, `preview_motion`, `give_motion` and `import_motion`.
+A motion is `motions/NAME.json`, put together from others, or `motions/NAME.motion`, an imported recording. `motions.json` says who plays what under which name.
+- The library is made with [Ajian Motion](https://github.com/Ajian-Motion/ajian-motion), whose code and tracks are under the MIT license. Its character Ajian, `Ajian-AC02.ajian`
+  and the full kit are not: never use, ship or show them. The notice in `motion/LICENSE-AJIAN-MOTION.txt` goes along with every installer and every exported game.
+- `tools/motion/library.py` packs the library from the lines in `library.txt`. To look at motions without the engine, see the top of `motion/look.rs` and `tools/motion/watch.py`.
+- Every figure with two arms and two legs can have them. `fit.rs` works in lengths of legs, so that what stands on the ground stands there on every body.
+- Motions are made and fitted when a model is loaded or its motions change, never while a game draws a picture. A motion of the library is unpacked only when somebody wants it.
+- The anime characters take Walk, Run, Sprint, Start, Stop, the turns and Vault from `usual.rs`. Without a line there the one of `anime_moves.py` counts.
+- A clip with a path (`Rig::paths`) knows where the body goes. `o:animate("Vault", {go = true})` takes the object along, and Start and Stop use it to fit the real way.
+- To see the page after a change: `DESIGNER=folder cargo test -p railshot a_motion_is_changed`, and press everything on it with `DESK=Motions cargo test -p railshot every_button`.
 
 ## Feet, falling bodies and cutscenes
 

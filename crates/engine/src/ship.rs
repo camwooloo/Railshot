@@ -599,6 +599,10 @@ pub fn export(root: &Path, p: &Project, from: &Path, done: &AtomicU32) -> Result
         std::fs::create_dir_all(&data).and_then(|_| std::fs::write(data.join(SETTINGS), &settings)).map_err(show(&data))?;
         inside.push((format!("{BESIDE}/{SETTINGS}"), data.join(SETTINGS)));
     }
+    // The motions that come along ask for their notice to go with every copy. It is also in the program: --licenses shows it.
+    let notice = folder.join("licenses.txt");
+    std::fs::write(&notice, crate::motion::library::LICENSE).map_err(show(&notice))?;
+    inside.push(("licenses.txt".into(), notice));
     // NVIDIA's part is a file of its own, which has to stand beside the program.
     if let Some(dlss) = from.parent().map(|f| f.join("nvngx_dlss.dll")).filter(|f| crate::dlss::BUILT_IN && f.is_file()) {
         let to = folder.join("nvngx_dlss.dll");

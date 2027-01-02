@@ -14,6 +14,7 @@ foreach ($p in "railshot", "railshot-mcp", "railshot-start") { Copy-Item "$Built
 Copy-Item LICENSE-MIT "$stage\LICENSE-MIT.txt"
 Copy-Item LICENSE-APACHE "$stage\LICENSE-APACHE.txt"
 Copy-Item crates\front\art\Onest-OFL.txt $stage
+Copy-Item crates\engine\src\motion\LICENSE-AJIAN-MOTION.txt "$stage\Ajian-Motion-MIT.txt"
 # Only what git knows, so nothing private or half made gets in.
 foreach ($f in git ls-files scenes scripts models characters materials sounds style.json) {
     $to = Join-Path "$stage\examples" $f
