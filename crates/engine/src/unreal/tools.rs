@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 const GUIDE: &str = "\
 Bringing a game over from Unreal Engine
-Only for games and projects that the person made or has the rights to. If it isn't clear that it is theirs, ask. Never look for keys or help around protection: a key comes from the person, who has set it in their own project.
+Only for games and projects that the person made or has the rights to. If it isn't clear that it is theirs, ask. Never look for keys or help around protection: if a game is encrypted, the person opens it on the page Unreal and types its key there. Don't ask for the key, and don't take one.
 
 For single things out of a packaged game, which is what people want most:
    list_unreal_assets with the path of its .exe opens the game. Ask again until it is open, then look for things with `words` and `kind`: model, character, animation, material, picture, sound. look_at_unreal_assets shows up to 24 of them in one picture. import_unreal with `assets`, a list of ids, brings in only those, in seconds. Then get_unreal_import names the models that were made, and change_scene places them.
@@ -52,6 +52,11 @@ pub fn look(page: &Page, args: &Value) -> Result<impl FnOnce() -> Result<Value, 
     })
 }
 
+/// A key is only ever typed by the person.
+fn for_ai(e: String) -> String {
+    if super::packed::locked(&e) { format!("{e}. If it is the person's own game, they can open it on the page Unreal and type its key there. Don't ask for the key yourself") } else { e }
+}
+
 fn list(page: &mut Page, doc: &mut Doc, args: &Value) -> Result<Value, String> {
     page.look(doc);
     if let Some(now) = page.busy() {
@@ -61,7 +66,7 @@ fn list(page: &mut Page, doc: &mut Doc, args: &Value) -> Result<Value, String> {
     if let Some(path) = wanted.filter(|p| page.open_game().is_none_or(|g| g.order.source != *p)) {
         // The second time, its own words say why it didn't open.
         if let Some(Err(e)) = page.said.take().filter(|_| page.source.as_ref() == Some(&path)) {
-            return Err(e);
+            return Err(for_ai(e));
         }
         if !path.exists() {
             return Err(format!("there is nothing at {}", path.display()));
@@ -70,7 +75,6 @@ fn list(page: &mut Page, doc: &mut Doc, args: &Value) -> Result<Value, String> {
         order.look = true;
         order.usmap = args["usmap"].as_str().map(PathBuf::from);
         order.version = args["version"].as_str().map(version).transpose()?;
-        order.key = args["key"].as_str().map(String::from);
         page.begin(order)?;
         return Ok(json!({ "working": true, "now": "Opening the game", "next": "Ask again in a moment. Reading a large game for the first time takes a minute or two" }));
     }
@@ -83,7 +87,7 @@ fn list(page: &mut Page, doc: &mut Doc, args: &Value) -> Result<Value, String> {
     let (from, most) = (args["from"].as_u64().unwrap_or(0) as usize, args["most"].as_u64().unwrap_or(60).clamp(1, 300) as usize);
     let counts: serde_json::Map<String, Value> = inside::counts(&game.items).into_iter().map(|(k, n)| (k.many().to_lowercase(), json!(n))).collect();
     let some: Vec<&inside::Item> = found.iter().skip(from).take(most).map(|i| &game.items[*i]).collect();
-    Ok(json!({ "game": game.game, "in_the_game": counts, "found": found.len(), "from": from, "assets": some }))
+    Ok(json!({ "game": game.game, "in_the_game": counts, "found": found.len(), "from": from, "assets": some, "notes": game.notes }))
 }
 
 pub fn knows(command: &str) -> bool {
@@ -114,7 +118,6 @@ pub fn answer(page: &mut Page, doc: &mut Doc, command: &str, args: &Value) -> Re
             order.usmap = args["usmap"].as_str().map(PathBuf::from);
             order.to = args["to"].as_str().map(PathBuf::from);
             order.version = args["version"].as_str().map(version).transpose()?;
-            order.key = args["key"].as_str().map(String::from);
             order.editor = args["editor"].as_str().map(PathBuf::from);
             order.levels = args["levels"].as_array().into_iter().flatten().filter_map(|l| l.as_str().map(String::from)).collect();
             order.assets = args["assets"].as_array().into_iter().flatten().filter_map(|l| l.as_str().map(String::from)).collect();
@@ -132,7 +135,7 @@ pub fn answer(page: &mut Page, doc: &mut Doc, command: &str, args: &Value) -> Re
             }
             match &page.said {
                 None => Err("nothing has been brought in from Unreal yet. Use import_unreal".into()),
-                Some(Err(e)) => Err(e.clone()),
+                Some(Err(e)) => Err(for_ai(e.clone())),
                 Some(Ok(s)) => Ok(json!({ "working": false, "done": s, "usmap": page.usmap(), "code": page.code, "made": page.made })),
             }
         }

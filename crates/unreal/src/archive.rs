@@ -55,7 +55,7 @@ pub fn key(text: &str) -> Result<Key, String> {
     } else {
         base64(text)
     };
-    let bytes = bytes.filter(|b| b.len() == 32).ok_or("a key has 64 digits after 0x, or 44 letters as in DefaultCrypto.ini of the project")?;
+    let bytes = bytes.filter(|b| b.len() == 32).ok_or(BAD_KEY)?;
     Ok(Key::new_from_slice(&bytes).unwrap())
 }
 
@@ -92,7 +92,12 @@ fn round16(n: u64) -> u64 {
     n.saturating_add(15) & !15
 }
 
-const NEEDS_KEY: &str = "this game is encrypted. Type the key you chose for it in Unreal under Project Settings, Crypto";
+/// The three things that a key can fix. Whoever asks for the key compares with them.
+pub const NEEDS_KEY: &str = "this game is encrypted, and opens only with the key that its maker chose for it in Unreal";
+pub const WRONG_KEY: &str = "this key doesn't fit this game. Nothing was opened with it";
+pub const BAD_KEY: &str = "this isn't a key from Unreal. One has 64 digits after 0x, or 44 letters that end in =";
+/// What belongs to somebody who doesn't want it opened. No key is asked for.
+pub const PROTECTED: &str = "this game is protected, and Railshot doesn't open protected games";
 
 struct Source {
     file: Mutex<File>,
@@ -126,6 +131,7 @@ struct Pak {
     /// In version 8 there are two ways to write an entry. This is the first.
     early: bool,
     methods: Vec<String>,
+    encrypted: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -305,7 +311,7 @@ impl Pak {
                 }
             }
         }
-        Ok((Self { source, version, early, methods }, files))
+        Ok((Self { source, version, early, methods, encrypted }, files))
     }
 
     fn read(&self, e: &Entry, key: Option<&Key>) -> Result<Vec<u8>, String> {
@@ -355,6 +361,8 @@ struct Store {
     partition: u64,
     methods: Vec<String>,
     encrypted: bool,
+    /// Its list was locked, and the key has opened it.
+    proved: bool,
 }
 
 /// The chunks of a store, in order, and the files they belong to by the number of the chunk.
@@ -435,13 +443,14 @@ impl Store {
             sources.push(Source::open(&file)?);
         }
         let mut files = vec![];
+        let proved = encrypted && !index.is_empty();
         if !index.is_empty() {
             if encrypted {
                 decrypt(key.ok_or(NEEDS_KEY)?, &mut index);
             }
             files = names_of(&index).map_err(|e| if encrypted { format!("the key doesn't fit {name}") } else { format!("{name} is damaged: {e}") })?;
         }
-        Ok((Self { sources, places: at, blocks: all, block, partition, methods: names, encrypted }, chunks, files))
+        Ok((Self { sources, places: at, blocks: all, block, partition, methods: names, encrypted, proved }, chunks, files))
     }
 
     fn read(&self, chunk: usize, key: Option<&Key>) -> Result<Vec<u8>, String> {
@@ -575,10 +584,41 @@ impl Game {
                 game.troubles.push(e);
             }
         }
+        if let Some(why) = game.locked(&found) {
+            return Err(why.into());
+        }
         if !game.files.keys().any(|f| f.ends_with(".uasset") || f.ends_with(".umap")) {
             return Err(game.troubles.first().cloned().unwrap_or("there are no files of an Unreal game here".into()));
         }
         Ok(game)
+    }
+
+    /// Whether the game is encrypted in Unreal's own way, and the key that was given opens it. Small things such as settings may be locked.
+    fn locked(&self, found: &[PathBuf]) -> Option<&'static str> {
+        let fits = "the key doesn't fit";
+        let entry = self.files.iter().find_map(|(name, (_, p))| match p {
+            Place::Pak(n, e) if e.encrypted && (name.ends_with(".uasset") || name.ends_with(".umap")) => Some((*n, e)),
+            _ => None,
+        });
+        let opened = self.paks.iter().any(|p| p.encrypted) || self.stores.iter().any(|s| s.proved);
+        if !opened && !self.stores.iter().any(|s| s.encrypted) && entry.is_none() && !self.troubles.iter().any(|t| t == NEEDS_KEY || t.starts_with(fits)) {
+            return None;
+        }
+        let guarded = found.iter().any(|p| {
+            let p = p.strip_prefix(&self.folder).unwrap_or(p).to_string_lossy().to_lowercase();
+            p.contains("easyanticheat") || p.contains("battleye")
+        });
+        if guarded {
+            return Some(PROTECTED);
+        }
+        let Some(key) = &self.key else { return Some(NEEDS_KEY) };
+        // The list of a .pak can be open while its files are locked, so one of them is tried.
+        let wrong = match entry.map(|(n, e)| self.paks[n].read(e, Some(key))) {
+            Some(Ok(d)) => !d.starts_with(&0x9E2A_83C1u32.to_le_bytes()),
+            Some(Err(e)) => !e.contains("Oodle"),
+            None => !opened,
+        };
+        wrong.then_some(WRONG_KEY)
     }
 
     fn put(&mut self, path: String, place: Place) {
@@ -691,6 +731,16 @@ pub fn program_of(from: &Path) -> Result<PathBuf, String> {
     given.into_iter().chain(inside).max_by_key(size).ok_or_else(|| "the game's .exe wasn't found. Choose it directly".into())
 }
 
+/// The archives around a game and their sizes, whether they can be read or not.
+pub fn archives(from: &Path) -> Vec<(String, u64)> {
+    let Ok((folder, _)) = place_of(from) else { return vec![] };
+    let mut all = vec![];
+    walk(&folder, 0, &mut all);
+    let mut out: Vec<_> = all.iter().filter(|p| p.extension().is_some_and(|e| ["pak", "utoc", "ucas"].iter().any(|k| e.eq_ignore_ascii_case(k)))).map(|p| (p.file_name().unwrap_or_default().to_string_lossy().to_string(), std::fs::metadata(p).map_or(0, |m| m.len()))).collect();
+    out.sort();
+    out
+}
+
 fn walk(folder: &Path, deep: usize, out: &mut Vec<PathBuf>) {
     let Ok(all) = std::fs::read_dir(folder) else { return };
     for file in all.flatten() {
@@ -699,5 +749,60 @@ fn walk(folder: &Path, deep: usize, out: &mut Vec<PathBuf>) {
             Ok(t) if t.is_file() => out.push(file.path()),
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aes::cipher::BlockEncrypt;
+
+    fn lock(key: &Key, data: &[u8]) -> Vec<u8> {
+        let mut out = data.to_vec();
+        out.resize(round16(data.len() as u64) as usize, 0);
+        for b in out.chunks_exact_mut(16) {
+            key.encrypt_block(aes::Block::from_mut_slice(b));
+        }
+        out
+    }
+
+    /// A small game of our own, whose list and whose file can each be locked with a key that is made up here.
+    fn game(folder: &Path, key: &Key, list: bool, file: bool) {
+        let text = |s: &str| [&(s.len() as i32 + 1).to_le_bytes()[..], s.as_bytes(), &[0]].concat();
+        let body = [&0x9E2A_83C1u32.to_le_bytes()[..], b"what stands in the file"].concat();
+        let entry = [&0u64.to_le_bytes()[..], &(body.len() as u64).to_le_bytes(), &(body.len() as u64).to_le_bytes(), &[0; 4 + 20], &[file as u8], &[0; 4]].concat();
+        let mut all = entry.clone();
+        all.extend(if file { lock(key, &body) } else { body });
+        let index = [text("../../../Mine/Content/"), 1i32.to_le_bytes().to_vec(), text("Crate.uasset"), entry].concat();
+        let index = if list { lock(key, &index) } else { index };
+        let at = all.len() as u64;
+        all.extend(&index);
+        all.extend([&[0; 16][..], &[list as u8], &0x5A6F_12E1u32.to_le_bytes(), &7u32.to_le_bytes(), &at.to_le_bytes(), &(index.len() as u64).to_le_bytes(), &[0; 20]].concat());
+        std::fs::create_dir_all(folder.join("Mine/Content/Paks")).unwrap();
+        std::fs::write(folder.join("Mine/Content/Paks/Mine-Windows.pak"), all).unwrap();
+    }
+
+    #[test]
+    fn a_locked_game_opens_only_with_its_own_key() {
+        let folder = std::env::temp_dir().join(format!("railshot-locked-{}", std::process::id()));
+        let (right, wrong) = (format!("0x{}", "1f".repeat(32)), format!("0x{}", "2e".repeat(32)));
+        let open = |k: Option<&str>| Game::open(&folder, k).map(|g| g.read("Mine/Content/Crate.uasset").unwrap()).map_err(|e| e.to_string());
+        for (list, file) in [(true, true), (true, false), (false, true)] {
+            game(&folder, &key(&right).unwrap(), list, file);
+            assert_eq!(open(None).unwrap_err(), NEEDS_KEY);
+            assert_eq!(open(Some(" ")).unwrap_err(), NEEDS_KEY);
+            assert_eq!(open(Some(&wrong)).unwrap_err(), WRONG_KEY);
+            assert_eq!(open(Some("a password")).unwrap_err(), BAD_KEY);
+            assert!(open(Some(&right)).unwrap().ends_with(b"in the file"));
+        }
+        game(&folder, &key(&right).unwrap(), false, false);
+        assert!(open(None).is_ok() && open(Some(&wrong)).is_ok());
+        // What has an anti-cheat beside it is never asked for a key.
+        game(&folder, &key(&right).unwrap(), true, true);
+        std::fs::create_dir_all(folder.join("EasyAntiCheat")).unwrap();
+        std::fs::write(folder.join("EasyAntiCheat/Settings.json"), "{}").unwrap();
+        assert_eq!(open(None).unwrap_err(), PROTECTED);
+        assert_eq!(open(Some(&right)).unwrap_err(), PROTECTED);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

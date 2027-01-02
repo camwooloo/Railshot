@@ -1286,7 +1286,7 @@ mod tests {
         let Ok(folder) = std::env::var("DESIGNER") else { return };
         let mut d = Bench::new("unreal");
         let perf = Perf::new(1.0);
-        for i in 0..18 {
+        for i in 0..20 {
             let window = if i == 3 || i == 15 { vec2(1280.0, 720.0) } else { vec2(1600.0, 900.0) };
             let mut e = std::mem::replace(&mut d.editor, Editor::new());
             e.home = Some(Home::demo("closed", i % 2 == 1, d.doc.root.clone()));

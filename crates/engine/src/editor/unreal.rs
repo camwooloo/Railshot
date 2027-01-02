@@ -6,6 +6,8 @@ use super::inside::Look;
 use super::{Action as Do, Editor, Facts, Next};
 use crate::doc::Doc;
 use crate::unreal::code::{self, Code};
+use crate::unreal::packed;
+use railshot_unreal::archive;
 use crate::unreal::{Job, Made, Order, Outcome, Shown, version};
 use egui::{Align2, Rect, Sense, Ui, pos2, vec2};
 use railshot_front::home::Want;
@@ -40,6 +42,8 @@ pub enum What {
 pub struct Page {
     version: String,
     key: String,
+    /// What the person wanted of the game, to go on with once its key is there.
+    what: Option<What>,
     more: bool,
     job: Option<Job>,
     /// What is being brought in, or was the last time.
@@ -48,6 +52,8 @@ pub struct Page {
     usmap: Option<PathBuf>,
     pub code: Option<Code>,
     copied: bool,
+    /// What the person can pass on when it went wrong.
+    report: String,
     pub said: Option<Result<String, String>>,
     /// A game that is open, to pick single things from.
     pub inside: Option<Look>,
@@ -68,6 +74,11 @@ impl Page {
 
     /// Begin with what the person has chosen and written on this page.
     pub fn choose(&mut self, source: &Path, root: &Path, what: What) -> Result<(), String> {
+        // A key belongs to one game.
+        if self.source.as_deref() != Some(source) {
+            self.key.clear();
+        }
+        self.what = Some(what);
         let mut order = Order::new(source.into(), root.into());
         (order.only_usmap, order.only_code, order.look) = (what == What::Usmap, what == What::Code, what == What::Look);
         if !self.version.trim().is_empty() {
@@ -116,7 +127,7 @@ impl Page {
     /// Takes what the work has made, once it is done.
     pub fn look(&mut self, doc: &mut Doc) {
         let Some(answer) = self.job.as_ref().and_then(Job::answer) else { return };
-        self.job = None;
+        self.report = self.job.take().zip(self.source.as_ref()).map(|(j, s)| j.report(s)).unwrap_or_default();
         self.said = Some(match answer {
             Ok(Outcome::Usmap(u)) => {
                 let words = format!("The usmap has {} types{}", u.types, u.unreal.map(|v| format!(", from Unreal {v}")).unwrap_or_default());
@@ -132,7 +143,9 @@ impl Page {
             Ok(Outcome::Inside(i)) => {
                 let words = format!("{} is open, with {} things to pick from", i.game, i.items.len());
                 super::inside::away(doc, None);
-                self.inside = Some(Look::new(*i));
+                let mut l = Look::new(*i);
+                l.report = self.report.clone();
+                self.inside = Some(l);
                 Ok(words)
             }
             Ok(Outcome::Game(m)) => {
@@ -152,7 +165,11 @@ impl Page {
                 self.made = Some(m);
                 Ok(words)
             }
-            Err(e) => Err(if e == crate::unreal::STOPPED { "Stopped. What was made until then is still in the project".into() } else { e }),
+            Err(e) if e == crate::unreal::STOPPED => {
+                self.report.clear();
+                Err("Stopped. What was made until then is still in the project".into())
+            }
+            Err(e) => Err(e),
         });
         if let (Some(l), Some(said)) = (&mut self.inside, &self.said) {
             l.told = (l.told.is_some() || self.made.is_some() || said.is_err()).then(|| (said.clone(), self.made.as_ref().map_or(vec![], |m| m.notes.clone())));
@@ -163,18 +180,27 @@ impl Page {
     pub fn show(&mut self, doc: &mut Doc, state: usize) {
         *self = Self::default();
         super::inside::away(doc, None);
+        match state {
+            18 | 19 => {
+                (self.source, self.said) = (Some("MyGame.exe".into()), Some(Err(if state == 18 { archive::NEEDS_KEY } else { archive::WRONG_KEY }.into())));
+                self.key = if state == 18 { "" } else { "not the right one" }.into();
+                return;
+            }
+            _ => {}
+        }
         match state % 9 {
             n @ 5.. => self.inside = Some(Look::pretend(doc, n - 5)),
             1 => self.job = Some(Job::pretend("Material 48 of 120: M_Wall_Brick", 0.57)),
             2 => {
                 self.made = Some(Made { game: "My Game".into(), scenes: vec!["my-game-harbour".into(), "my-game-main-menu".into()], models: vec![String::new(); 214], materials: 120, objects: 1480, lights: 36, notes: vec!["harbour: these parts of the level don't come across: 3 × BP_Door_C, Landscape".into()], ..Default::default() });
+                self.source = Some("MyGame.exe".into());
                 self.said = Some(Ok("My Game is here, with 214 models, 120 materials and 36 lights".into()));
             }
             4 => {
                 let code = Code { game: "My Game".into(), folder: "unreal/my-game".into(), types: 84, blueprints: 126, functions: 903, data: 31, source: None };
                 (self.said, self.code) = (Some(Ok(written(&code))), Some(code));
             }
-            3 => (self.more, self.said) = (true, Some(Err("this game's files are encrypted. Put in the key that you gave your project".into()))),
+            3 => (self.more, self.report, self.source, self.said) = (true, "Railshot".into(), Some("MyGame.exe".into()), Some(Err("this game is encrypted, and Railshot doesn't open games that somebody has locked".into()))),
             _ => {}
         }
     }
@@ -208,8 +234,8 @@ impl Page {
             ui.ctx().request_repaint_after(Duration::from_millis(33));
         } else {
             for (name, path, kind, what) in [
-                ("Look inside and pick what you want", icon::SEARCH, Kind::Hot, What::Look),
-                ("Bring in the whole game or project", icon::IMPORT, Kind::Main, What::All),
+                ("See what is in a game, and pick from it", icon::SEARCH, Kind::Hot, What::Look),
+                ("Bring in everything of a game or project", icon::IMPORT, Kind::Main, What::All),
                 ("Only its code, for your AI to convert", icon::SPARK, Kind::Plain, What::Code),
                 ("Only make the usmap of a game", icon::SCRIPT, Kind::Plain, What::Usmap),
             ] {
@@ -218,13 +244,11 @@ impl Page {
                 }
             }
             w::about(ui, c, "Picking needs the packaged game, its .exe. Of a whole game, the project is the better choice if you have it: your own Unreal Editor then writes everything out, in the background.");
-            w::switch(ui, c, "More settings", "For games whose version can't be told, or that you have encrypted", &mut self.more);
+            w::switch(ui, c, "More settings", "For your own games whose version can't be told", &mut self.more);
             if self.more {
                 w::label(ui, c, "Unreal's version, if it can't be told from the game");
                 let (q, _) = ui.allocate_exact_size(vec2(ui.available_width(), LINE), Sense::hover());
                 w::field(ui, c, q, &mut self.version, "Such as 5.4", None);
-                w::label(ui, c, "The key, if you have encrypted your project");
-                secret(ui, c, &mut self.key, "From your project's settings in Unreal, under Crypto");
             }
         }
         ui.add_space(4.0);
@@ -272,14 +296,66 @@ impl Page {
         }
     }
 
+    /// The game is encrypted in Unreal's own way. Whoever made it has its key.
+    fn ask_key(&mut self, ui: &mut Ui, c: &Palette, e: &str, actions: &mut Vec<Do>) {
+        let g = look::galley(ui.painter(), "This game is encrypted", 27.0, 650.0, c.ink, ui.available_width());
+        let (q, _) = ui.allocate_exact_size(g.size(), Sense::hover());
+        ui.painter().galley(q.min, g, c.ink);
+        if e == archive::NEEDS_KEY {
+            note(ui, c, ORANGE, icon::LOCK, "It was locked with Unreal's own encryption when it was packaged. If it is yours, put in its key to open it.");
+        } else {
+            note(ui, c, RED, icon::CLOSE, &sentence(e));
+        }
+        w::label(ui, c, "The key of your game");
+        secret(ui, c, &mut self.key, "0x and 64 digits, or 44 letters");
+        let sent = ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let ready = !self.key.trim().is_empty();
+        if (w::wide(ui, c, "Open it with this key", Some(icon::LOCK), if ready { Kind::Hot } else { Kind::Plain }) || sent) && ready && let Some(from) = &self.source {
+            actions.push(Do::Unreal(Ask::Again(from.clone(), self.what.unwrap_or(What::Look))));
+        }
+        w::title(ui, c, "Where to find it");
+        w::about(ui, c, "Open your project in Unreal, then Project Settings, Crypto, Encryption Key. The same key stands in your project's folder in Config/DefaultCrypto.ini, after EncryptionKey.");
+        note(ui, c, LEAF, icon::CHECK, "The key stays in this window until you close Railshot or open another game. It isn't saved, and AI tools never see it.");
+        note(ui, c, BLUE, icon::STAR, "Railshot doesn't look for keys. Without the key, the .uproject of your own project works too.");
+    }
+
     fn result(&mut self, ui: &mut Ui, c: &Palette, actions: &mut Vec<Do>, root: &Path) {
         if let Some(now) = self.busy() {
             return Self::steps(ui, c, &now);
         }
         match &self.said {
             Some(Ok(s)) => note(ui, c, LEAF, icon::CHECK, s),
-            Some(Err(e)) => note(ui, c, RED, icon::CLOSE, e),
+            Some(Err(e)) if packed::locked(e) => {
+                let e = e.clone();
+                return self.ask_key(ui, c, &e, actions);
+            }
+            Some(Err(e)) if self.report.is_empty() => note(ui, c, RED, icon::CLOSE, &sentence(e)),
+            Some(Err(e)) => {
+                // Nothing of what usually stands here, or it looks as if nothing had happened.
+                let g = look::galley(ui.painter(), "This couldn't be opened", 27.0, 650.0, c.ink, ui.available_width());
+                let (q, _) = ui.allocate_exact_size(g.size(), Sense::hover());
+                ui.painter().galley(q.min, g, c.ink);
+                note(ui, c, RED, icon::CLOSE, &sentence(e));
+                w::title(ui, c, "What works");
+                note(ui, c, LEAF, icon::CUBE, "A game that you packaged yourself in Unreal: choose the .exe in the folder that it made.");
+                note(ui, c, LEAF, icon::FOLDER, "The .uproject of your own project, with Unreal installed on this computer. Press \"Bring in everything\" for it.");
+                note(ui, c, ORANGE, icon::LOCK, "Games by others that are protected or encrypted stay closed here, and Railshot doesn't get around that.");
+                w::title(ui, c, "Is it your own game?");
+                w::about(ui, c, "Then copy a short report and paste it where you ask for help. It says which archives were found and what couldn't be read, and holds no key and none of the game's content.");
+                if w::wide(ui, c, if self.copied { "Copied" } else { "Copy the report" }, Some(if self.copied { icon::CHECK } else { icon::COPY }), Kind::Plain) {
+                    ui.ctx().copy_text(format!("{}{e}\n", self.report));
+                    self.copied = true;
+                }
+                return;
+            }
             None => {}
+        }
+        // Whoever has opened a game wants to see what is in it, whatever they pressed first.
+        if let (Some(from), Some(Ok(_))) = (&self.source, &self.said)
+            && from.extension().is_none_or(|e| !e.eq_ignore_ascii_case("uproject"))
+            && w::wide(ui, c, "See all its models, pictures and sounds", Some(icon::SEARCH), Kind::Hot)
+        {
+            actions.push(Do::Unreal(Ask::Again(from.clone(), What::Look)));
         }
         if let Some(f) = &self.usmap {
             w::about(ui, c, &f.display().to_string());
@@ -348,6 +424,12 @@ fn written(c: &Code) -> String {
         }
     }
     if all.is_empty() { format!("The C++ of {} is ready for your AI", c.game) } else { format!("The code of {} is ready for your AI: {}", c.game, all.join(", ")) }
+}
+/// Reasons begin small, because they often stand in the middle of a sentence.
+fn sentence(e: &str) -> String {
+    let mut all = e.chars();
+    let out: String = all.next().into_iter().flat_map(char::to_uppercase).chain(all).collect();
+    if out.ends_with(['.', '!', '?']) { out } else { out + "." }
 }
 /// How long something took, for people.
 fn time(seconds: f32) -> String {

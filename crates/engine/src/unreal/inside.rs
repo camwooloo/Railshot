@@ -86,13 +86,91 @@ impl Item {
     }
 }
 
+/// What was found in a game, and what was in the way.
+#[derive(Default)]
+pub struct Found {
+    pub items: Vec<Item>,
+    files: usize,
+    /// How many files couldn't be read, by the reason, with one of them.
+    unread: BTreeMap<String, (usize, String)>,
+    /// The kinds of everything else, to tell why there is nothing to see.
+    others: BTreeMap<String, usize>,
+}
+
+impl Found {
+    fn add(&mut self, f: Self) {
+        self.items.extend(f.items);
+        for (why, (n, one)) in f.unread {
+            self.unread.entry(why).or_insert((0, one)).0 += n;
+        }
+        for (k, n) in f.others {
+            *self.others.entry(k).or_default() += n;
+        }
+    }
+    fn missed(&self) -> usize {
+        self.unread.values().map(|u| u.0).sum()
+    }
+    /// What the person has to know. A few files that can't be read are in every game.
+    pub fn notes(&self, troubles: &[String], version: (u32, u32)) -> Vec<String> {
+        let mut out: Vec<String> = troubles.iter().take(4).map(|t| format!("A part of the game stayed closed: {t}")).collect();
+        if troubles.len() > 4 {
+            out.push(format!("{} more parts of the game stayed closed", troubles.len() - 4));
+        }
+        let missed = self.missed();
+        if missed * 20 > self.files {
+            let most = self.unread.iter().max_by_key(|u| u.1.0).map_or("", |u| &*u.1.1);
+            out.push(format!("{missed} of {} files couldn't be read. One of them says: {most}", self.files));
+            if missed * 2 > self.files {
+                out.push(format!("Railshot takes this game for one made with Unreal {}.{}. If it is your own game and that is wrong, go back, open More settings and write the right version there", version.0, version.1));
+            }
+        }
+        if self.items.is_empty() && missed * 2 <= self.files {
+            let mut kinds: Vec<_> = self.others.iter().collect();
+            kinds.sort_by_key(|k| std::cmp::Reverse(k.1));
+            let kinds: Vec<String> = kinds.iter().take(4).map(|(k, n)| format!("{n} × {k}")).collect();
+            out.push(match &kinds[..] {
+                [] => "Only files that come with Unreal itself were found, and none of the game's own".into(),
+                k => format!("What is in its {} files is of other kinds: {}", self.files, k.join(", ")),
+            });
+        }
+        out
+    }
+    /// The same for whoever has to find out what is wrong.
+    pub fn report(&self) -> String {
+        let mut out = format!("files: {}, unread: {}\n", self.files, self.missed());
+        for (k, n) in counts(&self.items) {
+            out += &format!("{}: {n}\n", k.many());
+        }
+        let mut why: Vec<_> = self.unread.values().collect();
+        why.sort_by_key(|u| std::cmp::Reverse(u.0));
+        for (n, one) in why.into_iter().take(8) {
+            out += &format!("unread {n} x {one}\n");
+        }
+        let mut kinds: Vec<_> = self.others.iter().collect();
+        kinds.sort_by_key(|k| std::cmp::Reverse(k.1));
+        out + &format!("other kinds: {}\n", kinds.iter().take(12).map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", "))
+    }
+}
+
+/// The same reason for other numbers and files is one reason.
+fn reason(path: &str, e: &str) -> String {
+    let mut out = String::new();
+    for c in e.replace(path, "").chars() {
+        let c = if c.is_ascii_digit() { '#' } else { c };
+        if c != '#' || !out.ends_with('#') {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// Everything in a game that can be brought in by itself, without what comes with Unreal. All cores look for it.
-pub fn list(g: &Project, progress: &Progress) -> Result<Vec<Item>, String> {
+pub fn list(g: &Project, progress: &Progress) -> Result<Found, String> {
     let all: Vec<String> = g.packages().into_iter().filter(|p| !p.starts_with("Engine/") && p.ends_with(".uasset")).collect();
     let next = AtomicUsize::new(0);
     let workers = std::thread::available_parallelism().map_or(4, |c| c.get()).clamp(1, 16);
-    let work = || -> Result<Vec<Item>, String> {
-        let mut out = vec![];
+    let work = || -> Result<Found, String> {
+        let mut out = Found::default();
         loop {
             let i = next.fetch_add(1, Ordering::Relaxed);
             let Some(path) = all.get(i) else { return Ok(out) };
@@ -100,21 +178,33 @@ pub fn list(g: &Project, progress: &Progress) -> Result<Vec<Item>, String> {
                 progress.say(format!("File {} of {}", i + 1, all.len()), i as f32 / all.len() as f32)?;
             }
             // What can't be read is left out. Some files are always of a kind that nobody knows.
-            let Ok(inside) = g.contents(path) else { continue };
-            let here: Vec<_> = inside.into_iter().filter_map(|(at, name, class)| Some((Sort::of(&class)?, name, at))).collect();
+            let inside = match calm(|| g.contents(path)) {
+                Ok(i) => i,
+                Err(e) => {
+                    out.unread.entry(reason(path, &e)).or_insert_with(|| (0, e.replace(&**path, "a file"))).0 += 1;
+                    continue;
+                }
+            };
+            let mut here = vec![];
+            for (at, name, class) in inside {
+                match Sort::of(&class) {
+                    Some(k) => here.push((k, name, at)),
+                    None => *out.others.entry(class).or_default() += 1,
+                }
+            }
             let alone = here.len() == 1;
-            out.extend(here.into_iter().map(|(kind, name, at)| Item::new(kind, name, Place { path: path.clone(), at }, alone)));
+            out.items.extend(here.into_iter().map(|(kind, name, at)| Item::new(kind, name, Place { path: path.clone(), at }, alone)));
         }
     };
-    let found: Vec<Result<Vec<Item>, String>> = std::thread::scope(|t| {
+    let found: Vec<Result<Found, String>> = std::thread::scope(|t| {
         let all: Vec<_> = (0..workers).map(|_| t.spawn(work)).collect();
         all.into_iter().map(|h| h.join().unwrap_or_else(|_| Err("a file of the game is damaged in a way that Railshot doesn't expect".into()))).collect()
     });
-    let mut out = vec![];
+    let mut out = Found { files: all.len(), ..Default::default() };
     for f in found {
-        out.extend(f?);
+        out.add(f?);
     }
-    out.sort_by_cached_key(|i| (i.kind, i.name.to_lowercase(), i.id.clone()));
+    out.items.sort_by_cached_key(|i| (i.kind, i.name.to_lowercase(), i.id.clone()));
     Ok(out)
 }
 
@@ -174,6 +264,10 @@ struct Wants {
     large: Option<usize>,
     /// Nothing where there is no picture to be had.
     done: HashMap<usize, Option<Arc<RgbaImage>>>,
+    /// How many small pictures came out, how many didn't, and why the last one didn't.
+    painted: usize,
+    failed: usize,
+    why: String,
     seen: Option<(usize, Result<Seen, String>)>,
     at_work: bool,
 }
@@ -198,6 +292,8 @@ pub struct Inside {
     pub game: String,
     pub order: Order,
     pub items: Arc<Vec<Item>>,
+    /// What of the game couldn't be read.
+    pub notes: Vec<String>,
     shared: Option<Arc<Shared>>,
 }
 
@@ -216,12 +312,12 @@ pub fn open(order: &Order, progress: &Progress) -> Result<Inside, String> {
     }
     let mut packed = packed::look_into(order, progress)?;
     let game = packed.project()?.game.name.clone();
-    let items = packed.items.clone();
+    let (items, notes) = (packed.items.clone(), packed.notes.clone());
     let shared = Arc::new(Shared { packed: Mutex::new(packed), wants: Default::default(), bell: Condvar::new() });
     let own = shared.clone();
     std::thread::Builder::new().name("unreal pictures".into()).spawn(move || painter(&own)).map_err(|e| e.to_string())?;
     progress.say("Done", 1.0)?;
-    Ok(Inside { game, order: order.clone(), items, shared: Some(shared) })
+    Ok(Inside { game, order: order.clone(), items, notes, shared: Some(shared) })
 }
 
 impl Inside {
@@ -239,7 +335,7 @@ impl Inside {
         ] {
             items.extend(names.iter().map(|n| Item::pretend(k, n)));
         }
-        Self { game: "My Game".into(), order: Order::new("MyGame.exe".into(), Default::default()), items: Arc::new(items), shared: None }
+        Self { game: "My Game".into(), order: Order::new("MyGame.exe".into(), Default::default()), items: Arc::new(items), notes: vec![], shared: None }
     }
 
     /// The small picture of a thing, once it is painted. Asking for it is what gets it painted.
@@ -267,6 +363,18 @@ impl Inside {
     }
     pub fn seen(&self) -> Option<(usize, Result<Seen, String>)> {
         self.shared.as_ref()?.wants().seen.take()
+    }
+    /// How the small pictures went, for the report.
+    pub fn went(&self) -> String {
+        self.shared.as_ref().map_or(String::new(), |s| {
+            let w = s.wants();
+            format!("small pictures: {} made, {} not, waiting {}, at work {}. {}\n", w.painted, w.failed, w.small.len(), w.at_work, w.why)
+        })
+    }
+    /// Why there are no small pictures at all, if none of them came out.
+    pub fn no_pictures(&self) -> Option<String> {
+        let w = self.shared.as_ref()?.wants();
+        (w.painted == 0 && w.failed > 5).then(|| w.why.clone())
     }
     /// Whether pictures are still being painted.
     pub fn busy(&self) -> bool {
@@ -339,8 +447,15 @@ fn painter(shared: &Shared) {
                 w.seen = Some((i, seen));
             }
         } else {
-            let picture = calm(|| own.small(&mut g, &item, SMALL)).ok().map(Arc::new);
+            let made = calm(|| own.small(&mut g, &item, SMALL));
             let mut w = shared.wants();
+            match &made {
+                Ok(_) => w.painted += 1,
+                // Animations that only change others never have one.
+                Err(_) if item.kind == Sort::Animation => {}
+                Err(e) => (w.failed, w.why) = (w.failed + 1, e.clone()),
+            }
+            let picture = made.ok().map(Arc::new);
             if w.done.len() > KEPT {
                 w.done.clear();
             }
@@ -477,6 +592,7 @@ mod tests {
         order.usmap = std::env::var("UNREAL_USMAP").ok().map(PathBuf::from);
         let t = now();
         let inside = open(&order, &Progress::default()).unwrap();
+        eprintln!("notes: {:?}", inside.notes);
         eprintln!("{} things in {:?}: {:?}", inside.items.len(), t.elapsed(), counts(&inside.items));
         for k in Sort::ALL {
             let all = search(&inside.items, &std::env::var("UNREAL_FIND").unwrap_or_default(), Some(k));
@@ -501,6 +617,20 @@ mod tests {
         all.sort();
         all.dedup();
         all
+    }
+
+    #[test]
+    fn a_game_says_what_is_in_the_way() {
+        let mut f = Found { files: 100, ..Default::default() };
+        f.unread.insert("x".into(), (3, "a.uasset is damaged".into()));
+        f.others.insert("Blueprint".into(), 7);
+        assert!(f.notes(&[], (5, 4))[0].contains("7 × Blueprint"));
+        f.items.push(Item::pretend(Sort::Model, "SM_Wall"));
+        assert!(f.notes(&[], (5, 4)).is_empty());
+        f.unread.insert("y".into(), (60, "there is no name 7".into()));
+        let n = f.notes(&["the key doesn't fit game.pak".into()], (5, 4)).join("\n");
+        assert!(n.contains("game.pak") && n.contains("63 of 100") && n.contains("no name 7") && n.contains("Unreal 5.4"), "{n}");
+        assert_eq!(reason("A/b.uasset", "A/b.uasset: there is no name 512"), reason("A/c.uasset", "A/c.uasset: there is no name 9"));
     }
 
     #[test]

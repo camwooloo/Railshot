@@ -24,7 +24,7 @@ use serde::Serialize;
 use crate::scene::{Light, LightKind, Object, Rgb, Scene, Shape};
 
 /// What to bring in.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Order {
     /// The game's `.exe`, its folder, or a `.uproject`.
     pub source: PathBuf,
@@ -36,7 +36,7 @@ pub struct Order {
     pub version: Option<(u32, u32)>,
     /// The editor to open a project with. Found by itself when left out.
     pub editor: Option<PathBuf>,
-    /// For archives that the person has encrypted in their own project.
+    /// For archives that the person has encrypted in their own project. It is never written down anywhere, nor told to AI tools.
     pub key: Option<String>,
     /// Names of levels. Empty for all.
     pub levels: Vec<String>,
@@ -97,6 +97,8 @@ struct Now {
     stop: bool,
     /// What was begun so far, and when. The last one is going on.
     steps: Vec<(&'static str, Instant)>,
+    /// For whoever has to find out what went wrong.
+    log: String,
 }
 
 /// What the page shows of work that is going on.
@@ -139,6 +141,9 @@ impl Progress {
         let end = |i: usize| p.steps.get(i + 1).map_or_else(Instant::now, |s| s.1);
         Shown { words: p.words.clone(), part: p.part, steps: p.steps.iter().enumerate().map(|(i, s)| (s.0, end(i).duration_since(s.1).as_secs_f32())).collect() }
     }
+    pub fn log(&self, text: String) {
+        self.lock().log += &text;
+    }
     pub fn stop(&self) {
         self.lock().stop = true;
     }
@@ -171,6 +176,15 @@ impl Job {
         } else {
             run(&order, own).map(Outcome::Game)
         })
+    }
+    /// Everything that helps to find out what went wrong, as text to pass on.
+    pub fn report(&self, source: &std::path::Path) -> String {
+        let (steps, log) = (self.progress.now().steps, self.progress.lock().log.clone());
+        let mut out = format!("Railshot {}, {}\n", env!("CARGO_PKG_VERSION"), source.file_name().unwrap_or_default().to_string_lossy());
+        for (name, size) in railshot_unreal::archive::archives(source).into_iter().take(40) {
+            out += &format!("{name}: {} MB\n", size >> 20);
+        }
+        out + &steps.iter().map(|(n, s)| format!("{n}: {s:.1} s\n")).collect::<String>() + &log
     }
     /// Any other work on a thread of its own.
     pub fn run(work: impl FnOnce(&Progress) -> Result<Outcome, String> + Send + 'static) -> Self {

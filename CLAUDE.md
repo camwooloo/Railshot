@@ -271,6 +271,8 @@ Read `unreal_guide`, then `import_unreal`, and ask `get_unreal_import` until it 
   To see all kinds of a real game: `UNREAL_GAME=game.exe UNREAL_OUT=folder cargo test -p railshot a_real_game`.
 - Every long part of an import calls `progress.say` often and `progress.step` at its start, or people think that it hangs.
 - Only for games and projects that the person made or has the rights to, and the page says so. Nothing here finds keys or gets around protection: a key comes from the person.
+  A game with Unreal's own encryption gets a field for its key on the page (`ask_key`). The key stays in memory: never in files, reports, logs or answers to AI tools, and AI tools can't give one. Games with an anti-cheat, or whose program can't be read, never get the field (`PROTECTED`).
+  A game that can't be opened, or only in part, always says so with the reason. Never show an empty list.
 - None of Unreal's code or Epic's content goes into this repository, and no files of anybody's game. Formats are written from scratch. What was looked up is named in `crates/unreal/README.md`.
 - Most packaged games are packed with Oodle. Reading that needs the feature `oodle`, whose library is a port of GPL code, so it stays off as long as Railshot isn't under the GPL. Projects don't need it.
 - Unreal counts in centimetres with X ahead, Y right and Z up. `place`, `turn` and `sizes` in `unreal.rs` are the only way from there to our measures.

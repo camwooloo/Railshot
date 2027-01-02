@@ -8,7 +8,7 @@ use std::sync::{Arc, RwLock};
 use glam::{Mat4, Vec2, Vec3};
 use image::RgbaImage;
 use railshot_unreal::anim::Skeleton;
-use railshot_unreal::archive::program_of;
+use railshot_unreal::archive::{self, program_of};
 use railshot_unreal::exe::Exe;
 use railshot_unreal::level::Level;
 use railshot_unreal::mesh::Mesh;
@@ -83,6 +83,8 @@ pub struct Packed {
     project: RwLock<Project>,
     /// What is in it, for picking.
     pub items: Arc<Vec<Item>>,
+    /// What of the game couldn't be read.
+    pub notes: Vec<String>,
     /// The same model is often wanted several times in a row, with other materials.
     last: Option<(Place, Arc<Mesh>)>,
     skeletons: HashMap<Place, Arc<Skeleton>>,
@@ -97,7 +99,7 @@ pub struct Packed {
 
 impl Packed {
     fn new(project: Project, items: Vec<Item>) -> Self {
-        Self { project: RwLock::new(project), items: Arc::new(items), last: None, skeletons: HashMap::new(), bodies: HashMap::new(), moves: None, picked: HashMap::new(), troubles: BTreeSet::new() }
+        Self { project: RwLock::new(project), items: Arc::new(items), notes: vec![], last: None, skeletons: HashMap::new(), bodies: HashMap::new(), moves: None, picked: HashMap::new(), troubles: BTreeSet::new() }
     }
     pub fn project(&mut self) -> Result<&mut Project, String> {
         self.project.get_mut().map_err(|_| STOPPED.into())
@@ -218,11 +220,19 @@ fn known(order: &Order, progress: &Progress) -> Result<Known, String> {
     }
 }
 
+/// Whether this is about the key of a game, so that the page asks for it.
+pub fn locked(e: &str) -> bool {
+    [archive::NEEDS_KEY, archive::WRONG_KEY, archive::BAD_KEY].contains(&e)
+}
+
 fn open(order: &Order, maps: Mappings, version: Option<(u32, u32)>, progress: &Progress) -> Result<Project, String> {
-    let (major, minor) = order.version.or(version).ok_or("the version of Unreal can't be told from this game. Say which one it was made with, such as 5.4")?;
+    let (major, minor) = order.version.or(version).ok_or("Railshot can't read this game's program, as is usual for games that are protected. This page doesn't open protected games")?;
     progress.step("Opening the game's files");
     progress.say("Reading what is in them", 0.0)?;
-    Project::open(&order.source, order.key.as_deref(), maps, Version(major, minor))
+    Project::open(&order.source, order.key.as_deref(), maps, Version(major, minor)).map_err(|e| {
+        // A program that doesn't even tell its version has a protection of its own. No key is asked for then.
+        if locked(&e) && version.is_none() { archive::PROTECTED.into() } else { e }
+    })
 }
 
 /// What the game does, for AI tools, without bringing in its levels and models.
@@ -231,7 +241,7 @@ pub fn only_code(order: &Order, progress: &Progress) -> Result<(Code, Vec<String
     let mut notes = vec![];
     let mut g = match open(order, maps, version, &progress.part(0.3, 0.35)) {
         Ok(g) => Some(g),
-        Err(e) if e == GIVEN_UP => return Err(e),
+        Err(e) if e == GIVEN_UP || locked(&e) => return Err(e),
         Err(e) => {
             notes.push(format!("Only the C++ types are there, without Blueprints and tables: {e}"));
             None
@@ -252,11 +262,13 @@ pub fn look_into(order: &Order, progress: &Progress) -> Result<Packed, String> {
     let Known { maps, version, .. } = known(order, &progress.part(0.0, 0.55))?;
     let g = open(order, maps, version, &progress.part(0.55, 0.6))?;
     progress.step("Finding what is in them");
-    let items = inside::list(&g, &progress.part(0.6, 1.0))?;
-    if items.is_empty() {
-        return Err("there are no models, materials, pictures, animations or sounds in this game that Railshot can read".into());
+    let found = inside::list(&g, &progress.part(0.6, 1.0))?;
+    let notes = found.notes(&g.game.troubles, (g.version.0, g.version.1));
+    progress.log(format!("game: {}, unreal {}.{}\n{}{}", g.game.name, g.version.0, g.version.1, found.report(), notes.iter().map(|n| format!("note: {n}\n")).collect::<String>()));
+    if found.items.is_empty() {
+        return Err(format!("there are no models, materials, pictures, animations or sounds in this game that Railshot can read. {}", notes.join(". ")));
     }
-    Ok(Packed::new(g, items))
+    Ok(Packed { notes, ..Packed::new(g, found.items) })
 }
 
 /// Brings in only some things of a game, by their places in `items`.
@@ -369,8 +381,9 @@ pub fn bring(order: &Order, progress: &Progress) -> Result<Made, String> {
     }
     // Every model with bones that is the game's own, since characters often only appear when a level is played.
     progress.step("Characters, animations and sounds");
-    let items = inside::list(&g, &progress.part(0.28, 0.32))?;
-    let mut g = Packed::new(g, items);
+    let found = inside::list(&g, &progress.part(0.28, 0.32))?;
+    made.notes.extend(found.notes(&g.game.troubles, (g.version.0, g.version.1)));
+    let mut g = Packed::new(g, found.items);
     let items = g.items.clone();
     let of = |k: Sort| items.iter().filter(move |i| i.kind == k);
     let models = if order.levels.is_empty() { of(Sort::Character).map(|i| (i.place.clone(), true)).collect() } else { vec![] };

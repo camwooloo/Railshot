@@ -46,12 +46,15 @@ pub struct Look {
     here: BTreeMap<String, String>,
     /// What came of the last import, until the person has seen it.
     pub told: Option<(Result<String, String>, Vec<String>)>,
+    /// What the person can pass on when something is missing, and whether they have copied it.
+    pub report: String,
+    copied: bool,
 }
 
 impl Look {
     pub fn new(game: Inside) -> Self {
         let count = counts(&game.items);
-        Self { game, find: String::new(), kind: None, found: None, count, chosen: None, ticked: BTreeSet::new(), pictures: Pictures::default(), shown: None, fresh: None, playing: None, alone: false, again: false, here: BTreeMap::new(), told: None }
+        Self { game, find: String::new(), kind: None, found: None, count, chosen: None, ticked: BTreeSet::new(), pictures: Pictures::default(), shown: None, fresh: None, playing: None, alone: false, again: false, here: BTreeMap::new(), told: None, report: String::new(), copied: false }
     }
 
     /// Whether the chosen thing stands on the stage.
@@ -137,7 +140,7 @@ impl Look {
                 l.chosen = Some(11);
                 l.fresh = Some(image::RgbaImage::from_fn(64, 64, |x, y| image::Rgba([x as u8 * 4, y as u8 * 4, 90, 255])));
             }
-            _ => {}
+            _ => l.game.notes = vec!["A part of the game stayed closed: this game is encrypted".into(), "40 of 320 files couldn't be read. One of them says: an object has no place".into()],
         }
         l
     }
@@ -348,6 +351,24 @@ impl Editor {
             let middle = r.center() - vec2(0.0, 50.0);
             look::text(&p, middle, Align2::CENTER_CENTER, "Look around", 30.0, 650.0, ink);
             look::lines(&p, middle + vec2(0.0, 32.0), Align2::CENTER_TOP, "Everything in this game that Railshot can use. Press something to see it large, and tick what you want. Only for games that you made, or have the rights to.", 15.0, 450.0, soft, (r.width() - 60.0).min(440.0));
+            // What is missing stays readable here, and never only as an empty list.
+            let mut wrong = l.game.notes.clone();
+            if let Some(e) = l.game.no_pictures() {
+                wrong.insert(0, format!("None of the small pictures could be made. {e}"));
+            }
+            let wide = (r.width() - 60.0).min(480.0);
+            let q = Rect::from_min_max(pos2(middle.x - wide / 2.0, middle.y + 130.0), pos2(middle.x + wide / 2.0, r.bottom() - 16.0));
+            w::column(ui, "unreal wrong", q, |ui| {
+                ui.spacing_mut().item_spacing.y = 8.0;
+                for n in &wrong {
+                    super::roblox::note(ui, &c, ORANGE, icon::STAR, n);
+                }
+                let words = if l.copied { "Copied. Paste it where you ask for help" } else { "Something missing? Copy a report" };
+                if w::wide(ui, &c, words, Some(if l.copied { icon::CHECK } else { icon::COPY }), Kind::Plain) {
+                    ui.ctx().copy_text(format!("{}{}{}\n", l.report, l.game.went(), wrong.join("\n")));
+                    l.copied = true;
+                }
+            });
             told(ui, &c, r, l);
             return leave;
         };

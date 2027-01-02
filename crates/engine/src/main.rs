@@ -68,7 +68,7 @@ railshot [options]
   --import FILE       with --edit: bring in a model and put it in the scene
   --from-unreal FILE  bring in your own game made with Unreal Engine, from its .uproject or its packaged .exe, and close
   --unreal-editor FILE  with --from-unreal and a .uproject: its UnrealEditor-Cmd.exe, if it isn't found
-  --unreal-key KEY    with --from-unreal: the key you gave your project, if you encrypted it
+  --unreal-key        with --from-unreal: asks for the key you gave your project, if you encrypted it
   --unreal-version V  with --from-unreal: such as 5.4, if it can't be told from the game
   --unreal-pick LIST  with --from-unreal and a packaged .exe: only these, by their names or paths, with commas between them
   --unreal-assets FILE  list every model, character, animation, material, picture and sound in your own packaged game, and close
@@ -203,7 +203,13 @@ fn args() -> Result<Args, String> {
             "--import" => a.import = Some(PathBuf::from(value()?)),
             "--from-unreal" => a.unreal = Some(PathBuf::from(value()?)),
             "--unreal-editor" => a.unreal_editor = Some(PathBuf::from(value()?)),
-            "--unreal-key" => a.unreal_key = Some(value()?),
+            "--unreal-key" => {
+                // Typed and not given with the command, where it would stay in the list of commands.
+                eprintln!("The key of your game:");
+                let mut key = String::new();
+                std::io::stdin().read_line(&mut key).map_err(|e| e.to_string())?;
+                a.unreal_key = Some(key.trim().into());
+            }
             "--unreal-version" => a.unreal_version = Some(unreal::version(&value()?)?),
             "--unreal-assets" => a.unreal_assets = Some(PathBuf::from(value()?)),
             "--unreal-pick" => a.unreal_pick = value()?.split(',').map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).collect(),
