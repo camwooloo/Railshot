@@ -1,0 +1,58 @@
+name: Homepage test build
+on:
+  push:
+    branches: [homepage-test-build]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { key: release }
+      - run: cargo build --release --locked -p railshot -p railshot-start
+        env: { RUSTFLAGS: "-C target-feature=+crt-static" }
+      - shell: pwsh
+        run: |
+          $to = "out\Railshot Test"
+          New-Item -ItemType Directory "$to\files\settings", "$to\Test game" | Out-Null
+          Copy-Item target\release\railshot.exe, target\release\railshot-start.exe, LICENSE-MIT, LICENSE-APACHE, crates\front\art\Onest-OFL.txt, crates\engine\src\motion\LICENSE-AJIAN-MOTION.txt "$to\files"
+          foreach ($f in git ls-files scenes scripts models characters materials sounds style.json) {
+            $there = Join-Path "$to\Test game" $f
+            New-Item -ItemType Directory -Force (Split-Path $there) | Out-Null
+            Copy-Item $f $there
+          }
+          '{"railshot":1,"name":"Test game"}' | Set-Content -Encoding utf8NoBOM "$to\Test game\Test game.railshot"
+          '{"updates":false}' | Set-Content -Encoding utf8NoBOM "$to\files\settings\start.json"
+          "@echo off`r`nset `"RAILSHOT_HOME=%~dp0files\settings`"`r`nstart `"`" `"%~dp0files\railshot-start.exe`" `"%~dp0Test game\Test game.railshot`"" | Set-Content -Encoding ascii "$to\START Railshot Test.cmd"
+          Copy-Item installer\homepage-test.txt "$to\READ ME.txt"
+      - uses: actions/upload-artifact@v4
+        with: { name: Railshot-Test, path: out }
+  start:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Railshot-Test, path: out }
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $to = (Resolve-Path "out\Railshot Test").Path
+          Get-ChildItem $to, "$to\files", "$to\Test game" | Format-Table Length, FullName
+          cmd /c "`"$to\START Railshot Test.cmd`""
+          function Window { Get-Process railshot -ErrorAction Ignore | Where-Object MainWindowTitle -eq "Railshot" }
+          foreach ($i in 1..120) { if (Window) { break }; Start-Sleep 1 }
+          if (-not (Window)) { throw "no window" }
+          $calm = 0
+          foreach ($i in 1..300) { if ((Window).Responding) { $calm++ } else { $calm = 0 }; if ($calm -gt 15) { break }; Start-Sleep 1 }
+          if ($calm -le 15) { throw "it never answers" }
+          $line = (Get-CimInstance Win32_Process -Filter "Name='railshot.exe'").CommandLine; $line
+          if ("$line" -notmatch "Test game") { throw "another project" }
+          if (-not (Test-Path "$to\files\settings\recent.json")) { throw "its settings are somewhere else" }
+          foreach ($p in "$HOME\.railshot", "$HOME\Railshot", "HKCU:\Software\Railshot", "HKCU:\Software\Classes\.railshot", "$HOME\.claude.json") { if (Test-Path $p) { throw "it touched $p" } }
+          Get-Content "$to\files\settings\start.json"
+          Get-ChildItem "$to\files\settings"

@@ -1,0 +1,15 @@
+RAILSHOT TEST, made from the newest code. Not a release.
+
+Unpack the whole folder, for example to your desktop, and double click "START Railshot Test".
+Windows may warn that it doesn't know the publisher: More info, then Run anyway.
+
+It leaves your installed Railshot alone: its settings are in the folder files\settings, and it opens the
+project "Test game" beside this file. To get rid of it, close it and delete the folder.
+
+It isn't connected to Claude, looks for no updates, and files that end in .railshot still open your installed Railshot.
+
+Worth a look:
+- The homepage, and how the bar moves when you open a tool and press the logo to come back.
+- The big plus with its dials.
+- World > Map, then B to fly through your map and build in it. F1 plays from there.
+- Starter games > Rune vale, the MOBA from above.
