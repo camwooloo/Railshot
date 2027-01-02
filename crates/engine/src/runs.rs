@@ -78,6 +78,8 @@ pub struct Entry {
     pub measures: bool,
     /// What it waits for before it can start.
     pub waiting: Option<String>,
+    /// When an AI tool asked it for something the last time, to some seconds.
+    pub worked: u64,
 }
 
 /// This engine in the list of all. It leaves the list when this is dropped.

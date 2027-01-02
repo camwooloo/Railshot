@@ -2,7 +2,7 @@
 //! that makes a place, opens it in Roblox Studio or sends it. Their scripts are in `scripts.rs`, with those of all other games.
 
 use super::Action as Do;
-use super::widgets::{self as w, BLUE, EMBER, Kind, LEAF, LINE, ORANGE, Palette, RED, icon, look, round};
+use super::widgets::{self as w, EMBER, Kind, LINE, ORANGE, Palette, icon, look, round};
 use crate::doc::Doc;
 use crate::roblox::{moves, publish::Keys};
 use egui::{Align2, Color32, FontId, Rect, Sense, Stroke, StrokeKind, TextEdit, Ui, pos2, vec2};

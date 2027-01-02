@@ -3,7 +3,6 @@
 use crate::home::{for_words, upper};
 use crate::look::{self, EMBER, GREEN, HOT, Kind, ORANGE, Palette, icon};
 use crate::pc::{Light, Settings};
-use crate::themes::THEMES;
 use crate::watch::{Entry, Test, Watcher};
 use crate::window::{Asks, View};
 use egui::{Align2, Color32, Key, Painter, Rect, ScrollArea, Sense, Stroke, Ui, Vec2, pos2, vec2};
@@ -61,7 +60,7 @@ impl Flyout {
     fn tests(&mut self, ui: &Ui) -> Vec<Test> {
         if let Some(d) = &mut self.demo {
             for (i, t) in d.iter_mut().enumerate().filter(|(_, t)| t.entry.waiting.is_none()) {
-                let of = look::theme_texture(ui.ctx(), THEMES[[6, 0, 3, 9][i % 4] % THEMES.len()].id);
+                let of = look::theme_texture(ui.ctx(), ["neon-city", "old-town", "gaslight-lanes", "rooftop-run"][i % 4]);
                 t.picture = t.picture.take().or(of);
             }
             return d.clone();
@@ -169,7 +168,7 @@ fn nobody(ui: &Ui, c: &Palette, r: Rect) {
     let p = ui.painter();
     look::shadow(p, c, r, 28.0, 14, 40, 0.16);
     p.rect_filled(r, look::round(28.0), c.tile);
-    if let Some(t) = look::theme_picture(ui.ctx(), THEMES[0].id) {
+    if let Some(t) = look::theme_picture(ui.ctx(), "old-town") {
         look::picture(p, t, r, 28.0, Color32::from_gray(0x62));
     }
     let at = r.center() - vec2(0.0, 44.0);

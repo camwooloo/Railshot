@@ -26,6 +26,15 @@ pub struct Entry {
     /// Only here to measure speed, so it has no pictures.
     pub measures: bool,
     pub waiting: Option<String>,
+    /// When an AI tool asked it for something the last time, in milliseconds since 1970.
+    pub worked: u64,
+}
+
+impl Entry {
+    /// Somebody works with it. One that was only left open doesn't count.
+    pub fn busy(&self) -> bool {
+        self.background && !self.measures && (crate::project::now() * 1000).saturating_sub(self.worked.max(self.started)) < 180_000
+    }
 }
 
 #[derive(Clone, Default)]
@@ -67,6 +76,11 @@ impl Watcher {
             }
         });
         own
+    }
+
+    /// For pictures: these, and nothing else is looked for.
+    pub fn still(tests: Vec<Test>) -> Self {
+        Self { tests: Arc::new(Mutex::new(tests)), looking: Arc::default() }
     }
 
     pub fn look(&self, yes: bool) {

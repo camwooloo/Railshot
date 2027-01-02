@@ -502,7 +502,7 @@ impl Engine {
         } else if !args.edit {
             engine.start_play();
         }
-        let home = if args.program { Home::new()? } else { Home::guest(engine.doc.root.clone()) };
+        let home = if args.program { Home::new(engine.doc.root.clone())? } else { Home::guest(engine.doc.root.clone()) };
         engine.editor.move_in(home, args.open.or((!args.program).then_some(Desk::Scene)));
         if args.block_pictures {
             engine.editor.take_block_pictures();
@@ -1013,8 +1013,19 @@ impl Engine {
             self.paint_at = Instant::now();
             return;
         }
+        self.remember_last();
         self.keep_unsaved();
         el.exit();
+    }
+
+    /// The same as the program closes. Without a picture it closes all the same.
+    fn remember_last(&mut self) {
+        if self.editor.in_world()
+            && self.play.is_none()
+            && let Err(e) = self.remember(&self.doc.file.clone())
+        {
+            eprintln!("{e}");
+        }
     }
 
     /// Changes that were never saved go into a file of their own when the window closes.
@@ -1736,6 +1747,11 @@ impl Engine {
                 }
                 None
             }
+            Action::Remember(scene) => {
+                // It is on the graphics card already.
+                self.remember(&scene)?;
+                None
+            }
             Action::Ship(s) => self.ship(s).unwrap_or_else(|e| Some(format!("It could not be done: {e}"))),
             Action::Roblox(a) => self.roblox(a),
             Action::Unreal(crate::editor::unreal::Ask::Choose(what)) => choose_unreal(&self.window).and_then(|f| self.bring_unreal(&f, what)),
@@ -1779,6 +1795,15 @@ impl Engine {
             r.set_offscreen(false);
         }
         r.screenshot(false).map(Some)
+    }
+
+    /// Keep the last picture of this scene for the homepage.
+    fn remember(&mut self, scene: &str) -> Result<(), String> {
+        if let Some(r) = &mut self.renderer {
+            let i = r.screenshot(false)?;
+            self.editor.keep_scene(&self.ctx, scene, i);
+        }
+        Ok(())
     }
 
     /// The icon of the game is what the editor shows.
@@ -1951,6 +1976,7 @@ impl Engine {
                 Err(e) => note = Some(e),
             },
             Next::Close => {
+                self.remember_last();
                 self.quit = true;
                 el.exit();
             }
@@ -1978,7 +2004,7 @@ impl Engine {
                 Err(e) => note = Some(e),
             },
             // The editor has done these already.
-            Next::Want(Want::Play | Want::Export) => {}
+            Next::Want(Want::Play | Want::Export { .. } | Want::BringMotion | Want::BringRoblox) => {}
             Next::Want(Want::NewCharacter) => note = {
                 self.editor.go_to(Desk::Characters);
                 self.editor.meet();
@@ -2200,6 +2226,11 @@ impl Engine {
     fn request(&mut self, el: &ActiveEventLoop, r: Request) {
         if !matches!(r.command.as_str(), "glance" | "show" | "hide" | "quit") {
             self.last_asked = Instant::now();
+            if let Some(run) = &mut self.run {
+                // The homepage shows who is at work. That needs no file written for every single thing.
+                let now = crate::runs::clock();
+                run.change(|e| if now.saturating_sub(e.worked) > 20_000 { e.worked = now });
+            }
             if let Some(words) = in_words(&r.command, &r.args) {
                 self.recent.truncate(5);
                 self.recent.push_front((self.last_asked, words));

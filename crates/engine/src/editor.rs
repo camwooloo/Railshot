@@ -67,6 +67,8 @@ pub enum Action {
     Hear(String, f32),
     /// Keep the picture on the stage for the card of this character.
     Portrait(String),
+    /// Keep the picture of this scene, as it was left, for the homepage.
+    Remember(String),
     /// Something for the window that exports a game.
     Ship(export::Ship),
     /// Something for games on Roblox.
@@ -202,6 +204,15 @@ impl Editor {
     pub fn move_in(&mut self, mut home: Home, desk: Option<Desk>) {
         home.open(desk);
         self.home = Some(home);
+    }
+    /// One of the pages for the world is open.
+    pub fn in_world(&self) -> bool {
+        in_world(self.desk())
+    }
+    pub fn keep_scene(&mut self, ctx: &egui::Context, scene: &str, i: crate::render::Image) {
+        if let Some(h) = &mut self.home {
+            h.keep_picture(ctx, scene, i.width, i.height, i.rgba);
+        }
     }
     pub fn go_to(&mut self, desk: Desk) {
         if let Some(h) = &mut self.home {
@@ -360,13 +371,18 @@ impl Editor {
             actions.push(Action::BringIn(dropped));
         }
         let before = home.desk;
-        home.game = Some(widgets::spoken(&doc.file));
+        (home.scene, home.roblox) = (Some(doc.file.clone()), doc.scene.roblox.is_some());
         home.show(ui, asks, &mut |ui, desk, body, head| {
             self.colours = self.home_colours(ui);
             self.page(ui, desk, body, head, doc, facts, &mut actions);
         });
         if let Some(d) = self.next_desk.take() {
             home.open(Some(d));
+        }
+        let in_world = in_world(before);
+        let leaves = before != home.desk || home.wants.iter().any(|w| matches!(w, Want::Scene { .. } | Want::Game { .. } | Want::Project(_)));
+        if in_world && leaves {
+            actions.push(Action::Remember(doc.file.clone()));
         }
         if before != home.desk {
             self.left(before, doc, facts);
@@ -377,10 +393,20 @@ impl Editor {
                     actions.push(Action::Play);
                     continue;
                 }
-                Want::Export => {
-                    if let Err(e) = self.open_export(doc, doc.scene.roblox.is_some()) {
+                // A game with Roblox's own scripts runs there, so it becomes a place and not a program.
+                Want::Export { roblox } => {
+                    if let Err(e) = self.open_export(doc, roblox || doc.scene.roblox.is_some()) {
                         actions.push(Action::Note(format!("The game can't be exported: {e}")));
                     }
+                    continue;
+                }
+                Want::BringMotion => {
+                    self.next_desk = Some(Desk::Motions);
+                    actions.push(Action::ChooseMotion);
+                    continue;
+                }
+                Want::BringRoblox => {
+                    actions.push(Action::Roblox(roblox::Ask::Choose));
                     continue;
                 }
                 _ => {}
@@ -455,7 +481,7 @@ impl Editor {
         if desk == Desk::Controls {
             return self.controls_page(ui, body, head, doc, facts, actions);
         }
-        if desk == Desk::Roblox {
+        if desk == Desk::Scripts {
             return self.scripts_page(ui, body, head, doc, actions);
         }
         if desk == Desk::Unreal {
@@ -487,7 +513,7 @@ impl Editor {
             Desk::Assets => self.assets_page(ui, body, head, doc, facts, actions),
             Desk::Effects => self.effects_page(ui, body, head, doc, facts, actions),
             Desk::Cutscenes => self.cutscenes_page(ui, whole, head, doc, facts, actions),
-            Desk::Music | Desk::Menus | Desk::Controls | Desk::Roblox | Desk::Unreal => {}
+            Desk::Music | Desk::Menus | Desk::Controls | Desk::Scripts | Desk::Unreal => {}
         }
     }
 
@@ -508,7 +534,7 @@ impl Editor {
             return;
         }
         let hit = |m: Modifiers, k: Key| ui.ctx().input_mut(|i| i.consume_key(m, k));
-        if desk.is_some_and(Desk::flat) && !matches!(desk, Some(Desk::Roblox | Desk::Unreal)) {
+        if desk.is_some_and(Desk::flat) && !matches!(desk, Some(Desk::Scripts | Desk::Unreal)) {
             return;
         }
         if desk == Some(Desk::Effects) {
@@ -709,6 +735,10 @@ impl Editor {
     fn picture_of(&mut self, ui: &Ui, doc: &Doc, name: &str) -> Option<Texture> {
         self.pictures.get(ui.ctx(), doc, name)
     }
+}
+
+fn in_world(desk: Option<Desk>) -> bool {
+    matches!(desk, Some(Desk::Scene | Desk::Land | Desk::Looks | Desk::Graphics))
 }
 
 /// Save the open scene under its own name.
@@ -1099,7 +1129,7 @@ mod tests {
             }
             d.editor.add_enemy(&mut d.doc, &crate::foes::KINDS[0], Some(Vec3::new(1.5, 0.0, 0.0))).unwrap();
             for (desk, pull) in Desk::ALL.into_iter().flat_map(|d| [(d, 0.0), (d, 24.0)]) {
-                // DESK=Roblox tries only that page while somebody works on it.
+                // DESK=Scripts tries only that page while somebody works on it.
                 if std::env::var("DESK").is_ok_and(|only| only != format!("{desk:?}")) {
                     continue;
                 }
@@ -1117,7 +1147,7 @@ mod tests {
                         d.doc.selected = d.doc.scene.objects.get(round / 12 * 7 % d.doc.scene.objects.len().max(1)).map(|o| o.id);
                     }
                     // Each part of this page is pressed for a while, and so is the page before there is a game.
-                    if desk == Desk::Roblox && round % 12 == 0 {
+                    if desk == Desk::Scripts && round % 12 == 0 {
                         d.doc.edit(|s, _| {
                             s.roblox = (round % 48 != 0).then(Default::default);
                             Ok(())
@@ -1173,7 +1203,7 @@ mod tests {
                     }
                     d.mouse(next.1, next.1 + vec2(pull, 0.0));
                 }
-                assert!(pressed.len() > if matches!(desk, Desk::Unreal | Desk::Roblox) { 9 } else { 20 }, "{desk:?} only has {} buttons", pressed.len());
+                assert!(pressed.len() > if matches!(desk, Desk::Unreal | Desk::Scripts) { 9 } else { 20 }, "{desk:?} only has {} buttons", pressed.len());
                 d.key(egui::Key::Escape, egui::Modifiers::NONE);
             }
         }
@@ -1443,7 +1473,7 @@ mod tests {
     #[test]
     fn a_roblox_script_is_written_on_its_page() {
         let mut d = Bench::new("roblox");
-        d.editor.home.as_mut().unwrap().open(Some(Desk::Roblox));
+        d.editor.home.as_mut().unwrap().open(Some(Desk::Scripts));
         d.frame(vec![]);
         d.doc.start_game("roblox-obby", None, None, None).unwrap();
         d.frame(vec![]);
@@ -1473,7 +1503,7 @@ mod tests {
             let window = if i == 10 { vec2(1280.0, 720.0) } else { vec2(1600.0, 900.0) };
             let mut e = std::mem::replace(&mut d.editor, Editor::new());
             e.home = Some(Home::demo("roblox-obby", i % 2 == 1, d.doc.root.clone()));
-            e.home.as_mut().unwrap().open(Some(if i / 2 < 4 { Desk::Roblox } else { Desk::Scene }));
+            e.home.as_mut().unwrap().open(Some(if i / 2 < 4 { Desk::Scripts } else { Desk::Scene }));
             d.doc.scene.roblox = if matches!(i, 2 | 3 | 5) { None } else { game.clone() };
             d.doc.selected = None;
             (e.export, e.roblox.made) = (None, None);
