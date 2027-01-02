@@ -30,6 +30,18 @@ pub enum Act {
     Grapple,
 }
 
+/// The kinds of jumps, for those who look at them. `Player::leapt` counts them, so that two alike in a row are seen as two.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Leap {
+    #[default]
+    Ground,
+    /// Another one in the air.
+    Air,
+    /// The long one out of a dash.
+    Dash,
+    Wall,
+}
+
 impl Act {
     pub const ALL: [(Act, &str); 13] = [
         (Act::None, "none"), (Act::Dash, "dash"), (Act::AirDash, "air_dash"), (Act::Slide, "slide"), (Act::Crouch, "crouch"), (Act::Climb, "climb"), (Act::Wall, "wall"), (Act::Ride, "ride"), (Act::Dive, "dive"),
@@ -88,6 +100,7 @@ struct Dash {
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct State {
     pub act: Act,
+    leapt: (u8, Leap),
     /// How many bars are left.
     pub stamina: f32,
     dash_wish: f32,
@@ -147,6 +160,9 @@ pub(super) struct State {
 }
 
 impl State {
+    pub fn leaps(&mut self, kind: Leap) {
+        self.leapt = (self.leapt.0.wrapping_add(1), kind);
+    }
     pub fn new(stamina: f32) -> Self {
         Self { stamina, since_slide: 10.0, since_ride: 10.0, since_wall: 10.0, since_jump: 10.0, risen: 10.0, topped: 10.0, since_air: 10.0, ..Default::default() }
     }
@@ -751,9 +767,11 @@ impl Player {
                 leave(self, up(a.dash_jump));
                 let go = d.way * a.dash_jump_speed.max(self.speed());
                 (self.velocity.x, self.velocity.z, self.moves.nimble) = (go.x, go.z, 0.25);
+                self.moves.leaps(Leap::Dash);
                 self.whoosh(world, 1.4, 0.4);
             } else {
                 leave(self, up(s.jump_height));
+                self.moves.leaps(Leap::Ground);
                 if dash.is_some() && a.dash_jump > 0.0 {
                     // Too early or too late.
                     let go = flat(self.velocity).clamp_length_max(MISSED);
@@ -783,6 +801,7 @@ impl Player {
                 leave(self, (up(a.wall_jump) * power + a.wall_push * high * EDGE).max(self.velocity.y));
                 (self.moves.since_wall, self.moves.off, self.moves.tired) = (0.0, n, 5.0);
                 (self.velocity.x, self.velocity.z) = (out.x, out.z);
+                self.moves.leaps(Leap::Wall);
                 self.sound(world, "jump", 0.55);
                 self.sound(world, "step", 0.4);
                 return;
@@ -798,8 +817,14 @@ impl Player {
                 (self.velocity.x, self.velocity.z) = (go.x, go.z);
             }
             leave(self, up(s.jump_height) * AGAIN);
+            self.moves.leaps(Leap::Air);
             self.sound(world, "jump", 0.5);
         }
+    }
+
+    /// How many jumps there were, and what the last one was.
+    pub fn leapt(&self) -> (u8, Leap) {
+        self.moves.leapt
     }
 
     /// The direction out of a wall that is close on this side.

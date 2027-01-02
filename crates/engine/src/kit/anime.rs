@@ -353,7 +353,7 @@ pub fn make(look: &Look) -> Result<Model, String> {
         rest: d.bones.iter().map(|(_, parent, at)| Place::new(*at - parent.map_or(Vec3::ZERO, |p| d.place(p)), Quat::IDENTITY, Vec3::ONE)).collect(),
         joints: d.bones.iter().enumerate().map(|(i, b)| (i as u16, Mat4::from_translation(-b.2))).collect(),
         bones: d.bones.iter().map(|b| Bone { name: b.0.clone(), parent: b.1 }).collect(),
-        clips: animations(&d, look),
+        clips: animations(&d, look).into_iter().chain(moves(&d)?).collect(),
         skin: true,
         balls: balls(&d, look),
         springs: std::mem::take(&mut d.springs),
@@ -374,6 +374,7 @@ pub fn make(look: &Look) -> Result<Model, String> {
     model.surfaces = surfaces;
     // Short looks that suit the way somebody stands: lowered lids for all, and one or two of their own.
     if let Some(rig) = model.rig.as_mut().and_then(std::sync::Arc::get_mut) {
+        rig.heft = 0.5;
         rig.moods = [&[1, 1, 3][..], &[1], &[5, 7], &[1, 6], &[1, 3], &[1, 5, 4]][look.stance as usize % 6].to_vec();
     }
     Ok(model)
@@ -2178,6 +2179,17 @@ impl Pose<'_> {
     }
 }
 
+/// How they all walk, run, jump and do the rest of what moves them along. Made by `tools/motion/anime_moves.py`, which also tells how fast
+/// the steps are.
+fn moves(d: &Doll) -> Result<Vec<Clip>, String> {
+    let bones: Vec<_> = d.bones.iter().map(|(name, parent, at)| (name.clone(), *parent, *at)).collect();
+    let mut all = super::moves::read(include_bytes!("anime_moves.glb"), &bones)?;
+    for c in &mut all {
+        c.speed = [("Walk", 1.5), ("Run", 5.0), ("Sprint", 8.8)].iter().find(|(n, _)| *n == c.name).map_or(0.0, |(_, s)| *s);
+    }
+    Ok(all)
+}
+
 fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
     let stance = look.stance;
     // Hands behind the back would come through whatever hangs there.
@@ -2298,41 +2310,6 @@ fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
             }
             _ => ease(p, t),
         }
-    };
-    // How that shows while walking: bent forward, head up, and arms away from the body.
-    let [bent, chin, wide] = [[0.0, 0.0, 0.0], [-0.07, -0.03, 0.0], [0.09, -0.08, 0.10], [0.17, 0.10, -0.03], [-0.04, 0.02, -0.05], [-0.04, -0.04, 0.12]][stance.min(5) as usize];
-    let step = move |p: &mut Pose, t: f32, run: bool| {
-        let a = t * TAU;
-        let k = if run { 1.0 } else { 0.0 };
-        let mix = |walk: f32, fast: f32| walk + (fast - walk) * k;
-        p.places[0].at.x += mix(0.012, 0.006) * a.sin();
-        p.tilt("Hips", mix(0.03, 0.34), mix(-0.10, -0.16) * a.cos(), mix(0.035, 0.03) * a.sin());
-        p.tilt("Spine", mix(0.02, 0.10), mix(0.07, 0.14) * a.cos(), mix(-0.02, -0.02) * a.sin());
-        p.tilt("Chest", mix(0.01 + bent, 0.05), mix(0.11, 0.20) * a.cos(), mix(-0.015, -0.01) * a.sin());
-        p.tilt("Neck", mix(-0.02, -0.20), mix(-0.04, -0.09) * a.cos(), 0.0);
-        p.tilt("Head", mix(-0.02 + chin, -0.20) + 0.012 * (2.0 * a).cos(), mix(-0.04, -0.09) * a.cos(), 0.0);
-        for (s, a) in [(1.0, a), (-1.0, a + PI)] {
-            let thigh = mix(0.06 + 0.42 * a.cos(), 0.40 + 0.86 * a.cos());
-            let knee = mix(0.06 + 0.95 * bump(a, 1.36 * PI, 0.9) + 0.16 * bump(a, 0.22 * PI, 0.6), 0.22 + 1.80 * bump(a, 1.42 * PI, 1.05) + 0.25 * bump(a, 0.3 * PI, 0.6));
-            let toes = mix(0.24 * bump(a, 0.0, 0.5) - 0.42 * bump(a, 1.05 * PI, 0.65), 0.18 * bump(a, 0.0, 0.7) - 0.60 * bump(a, 1.05 * PI, 0.8));
-            p.leg(s, thigh, knee, toes, 0.02);
-            let swing = -a.cos();
-            p.arm(s, mix(0.05 + 0.40 * swing, -0.40 + 0.50 * swing), mix(0.25 + wide, 0.46), mix(0.30 + 0.16 * swing, 0.70 + 0.25 * swing));
-        }
-        // While running both feet leave the ground twice.
-        p.stand(k * 0.055 * bump(2.0 * a, 1.55 * PI, 1.2));
-    };
-    let rise = move |p: &mut Pose, t: f32| {
-        let up = smooth(0.0, 0.35, t);
-        p.tilt("Hips", 0.05, 0.0, 0.0);
-        p.tilt("Chest", -0.10 * up, 0.0, 0.0);
-        p.tilt("Head", -0.12 * up, 0.0, 0.0);
-        // Both arms are thrown up, and then held out to the sides.
-        let throw = smooth(0.0, 0.14, t) * (1.0 - smooth(0.22, 0.60, t));
-        p.arm(1.0, 0.5 * up + 1.7 * throw, 0.30 + 0.55 * up, 0.8);
-        p.arm(-1.0, 0.3 * up + 1.8 * throw, 0.30 + 0.60 * up, 0.7);
-        p.leg(1.0, 0.95 * up, 1.35 * up + 0.1, -0.35 * up, 0.05);
-        p.leg(-1.0, 0.05, 0.45 * up + 0.1, -0.5 * up, 0.05);
     };
     // Movements for games: a few strong poses, and how to get from one to the next. They begin and end standing.
     // How: 0 evenly, 1 ever faster into the pose, 2 fast at first and then slowing down.
@@ -2564,128 +2541,6 @@ fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
         clip("Defeat", 1.70, &defeat),
         clip("Cast", 1.40, &cast),
         clip("Idle", if stance == 0 { 6.0 } else { 8.0 }, &own),
-        clip("Walk", 1.06, &|p, t| step(p, t, false)),
-        clip("Run", 0.58, &|p, t| step(p, t, true)),
-        clip("Jump", 0.6, &rise),
-        clip("Fall", 1.2, &|p, t| {
-            let w = (t * TAU).sin();
-            p.tilt("Hips", 0.08, 0.0, 0.03 * w);
-            p.tilt("Chest", 0.04, 0.0, 0.0);
-            p.tilt("Head", 0.16, 0.0, 0.0);
-            p.arm(1.0, 0.15 + 0.08 * w, 1.15 + 0.06 * w, 0.55);
-            p.arm(-1.0, 0.10 - 0.08 * w, 1.20 - 0.06 * w, 0.50);
-            p.leg(1.0, 0.55 + 0.05 * w, 0.85, -0.40, 0.06);
-            p.leg(-1.0, 0.10 - 0.05 * w, 0.50, -0.45, 0.06);
-        }),
-        // What agile players do.
-        clip("Dash", 0.68, &|p, t| {
-            // A leap ahead onto the hands, over the shoulder as small as can be, and out of it into running.
-            let (leap, out) = (1.0 - smooth(0.20, 0.38, t), smooth(0.68, 0.95, t));
-            let ball = (1.0 - leap) * (1.0 - out);
-            let off = smooth(0.0, 0.14, t);
-            let over = 1.15 * smooth(0.0, 0.24, t) + (TAU - 1.15 + 0.22) * smooth(0.20, 0.82, t);
-            p.tilt("Hips", over, 0.0, 0.16 * ball);
-            p.tilt("Spine", 0.55 * ball + 0.05 * out, 0.0, 0.0);
-            p.tilt("Chest", 0.50 * ball - 0.12 * leap * off, 0.0, 0.0);
-            p.tilt("Neck", 0.35 * ball, 0.0, 0.0);
-            p.tilt("Head", 0.45 * ball - 0.35 * leap * off - 0.10 * out, 0.0, 0.0);
-            p.leg(1.0, -0.25 * leap * off + 1.95 * ball + 1.05 * out, 0.35 * leap + 2.25 * ball + 1.20 * out, -0.40 + 0.35 * out, 0.10);
-            p.leg(-1.0, 0.55 * leap + 1.80 * ball - 0.35 * out, 1.05 * leap + 2.30 * ball + 0.55 * out, -0.40, 0.10);
-            p.arm(1.0, 2.45 * leap * off + 1.15 * ball - 0.45 * out, 0.28, 0.45 * leap + 1.20 * ball + 1.10 * out);
-            p.arm(-1.0, 2.25 * leap * off + 1.10 * ball + 0.55 * out, 0.30, 0.55 * leap + 1.20 * ball + 1.10 * out);
-            let low = p.all().iter().map(|m| m.w_axis.y).fold(f32::MAX, f32::min);
-            p.places[0].at.y += 0.10 + 0.14 * off * leap * smooth(0.0, 0.10, 0.30 - t) - low;
-        }),
-        // A lunge through the air with the legs drawn up.
-        clip("AirDash", 0.47, &|p, t| {
-            let (go, out) = (smooth(0.0, 0.18, t), smooth(0.70, 1.0, t));
-            let k = go * (1.0 - 0.6 * out);
-            p.tilt("Hips", 0.10 + 0.80 * k, 0.18 * k, 0.0);
-            p.tilt("Chest", -0.06 * k, 0.12 * k, 0.0);
-            p.tilt("Head", -0.60 * k, -0.15 * k, 0.0);
-            p.leg(1.0, 0.45 + 0.95 * k, 0.85 + 1.15 * k, -0.45, 0.08);
-            p.leg(-1.0, 0.10 + 0.45 * k, 0.55 + 1.25 * k, -0.60, 0.10);
-            p.arm(1.0, 0.20 + 1.35 * k, 0.45, 0.70 - 0.30 * k);
-            p.arm(-1.0, 0.10 - 0.85 * k, 0.55, 0.60);
-        }),
-        clip("Slide", 0.8, &|p, t| {
-            let w = (t * TAU).sin();
-            // Leaning back on one hip, one leg far ahead and the other folded under.
-            p.tilt("Hips", -0.62, 0.20, 0.10);
-            p.tilt("Spine", 0.16, 0.0, 0.0);
-            p.tilt("Chest", 0.20 + 0.01 * w, -0.16, 0.0);
-            p.tilt("Head", 0.16, -0.06, 0.0);
-            p.leg(1.0, 0.74 + 0.01 * w, 0.12, 0.15, 0.08);
-            p.leg(-1.0, 0.95, 2.50, -0.60, 0.40);
-            p.stand(0.0);
-            p.arm(1.0, 0.75 + 0.03 * w, 0.55, 0.60);
-            p.arm(-1.0, -0.75, 0.55 + 0.02 * w, 0.20);
-        }),
-        clip("Crouch", 1.06, &|p, t| {
-            let (w, c) = ((t * TAU).sin(), (t * TAU).cos());
-            trunk(p, 0.06 * w, 0.52, 0.0);
-            p.tilt("Head", -0.38, 0.0, 0.0);
-            p.leg(1.0, 1.20 + 0.30 * w, 1.62 + 0.22 * c.max(0.0), 0.15 - 0.15 * w, 0.14);
-            p.leg(-1.0, 1.20 - 0.30 * w, 1.62 + 0.22 * (-c).max(0.0), 0.15 + 0.15 * w, 0.14);
-            p.stand(0.0);
-            p.arm(1.0, 0.45 - 0.25 * w, 0.30, 0.95);
-            p.arm(-1.0, 0.45 + 0.25 * w, 0.30, 0.95);
-        }),
-        clip("Climb", 0.45, &|p, t| {
-            // Both hands reach up, and then push down beside the hips.
-            let k = smooth(0.35, 0.95, t);
-            p.tilt("Hips", 0.10 + 0.60 * k, 0.0, 0.0);
-            p.tilt("Chest", -0.10 + 0.30 * k, 0.0, 0.0);
-            p.tilt("Head", -0.30, 0.0, 0.0);
-            p.leg(1.0, 0.35 + 1.30 * k, 0.60 + 1.20 * k, -0.20, 0.10);
-            p.leg(-1.0, 0.05 + 0.25 * k, 0.45, -0.50, 0.08);
-            p.arm(1.0, 2.75 - 2.35 * k, 0.28, 0.35 + 0.25 * k);
-            p.arm(-1.0, 2.75 - 2.35 * k, 0.28, 0.35 + 0.25 * k);
-        }),
-        clip("Wall", 0.9, &|p, t| {
-            let w = (t * TAU).sin();
-            p.tilt("Hips", -0.10, 0.0, 0.0);
-            p.tilt("Head", 0.10, 0.45, 0.0);
-            p.leg(1.0, 1.15 + 0.03 * w, 1.55, 0.25, 0.16);
-            p.leg(-1.0, 0.45 - 0.03 * w, 1.05, 0.10, 0.14);
-            p.arm(1.0, 1.75 + 0.03 * w, 0.45, 0.75);
-            p.arm(-1.0, 1.25 - 0.03 * w, 0.55, 0.85);
-        }),
-        clip("Hang", 1.6, &|p, t| {
-            let w = (t * TAU).sin();
-            p.tilt("Hips", 0.16 + 0.05 * w, 0.0, 0.02 * w);
-            p.tilt("Chest", -0.08, 0.0, 0.0);
-            p.tilt("Head", -0.12, 0.0, 0.0);
-            p.leg(1.0, 0.10 + 0.08 * w, 0.55 + 0.05 * w, -0.50, 0.05);
-            p.leg(-1.0, -0.15 + 0.06 * w, 0.80, -0.55, 0.05);
-            p.arm(1.0, 3.02, 0.20, 0.14);
-            // One hand is enough.
-            p.arm(-1.0, 0.35 + 0.06 * w, 0.50, 0.40);
-            p.close(1.0, 0.85);
-        }),
-        // Along a wall. The player's whole body leans away from it.
-        clip("WallRun", 0.52, &|p, t| {
-            step(p, t, true);
-            p.arm(1.0, 0.25, 1.05, 0.50);
-            p.arm(-1.0, 0.25, 1.05, 0.50);
-        }),
-        clip("Roll", 0.5, &|p, t| {
-            // Over the head once, as small as can be, and out of it into a low stance.
-            let out = smooth(0.72, 1.0, t);
-            let (ball, over) = (1.0 - 0.45 * out, TAU * smooth(-0.15, 0.95, t));
-            p.tilt("Hips", over + 0.35 * out, 0.0, 0.0);
-            p.tilt("Spine", 0.55 * ball, 0.0, 0.0);
-            p.tilt("Chest", 0.50 * ball, 0.0, 0.0);
-            p.tilt("Neck", 0.35 * ball - 0.25 * out, 0.0, 0.0);
-            p.tilt("Head", 0.45 * ball - 0.45 * out, 0.0, 0.0);
-            p.leg(1.0, 1.95 - 0.55 * out, 2.25 - 0.55 * out, -0.20, 0.10);
-            p.leg(-1.0, 1.85 - 0.75 * out, 2.30 - 0.35 * out, -0.20, 0.10);
-            p.arm(1.0, 1.15 - 0.45 * out, 0.30, 1.20);
-            p.arm(-1.0, 1.15 - 0.95 * out, 0.30, 1.20 - 0.40 * out);
-            // Whatever is lowest touches the ground.
-            let low = p.all().iter().map(|m| m.w_axis.y).fold(f32::MAX, f32::min);
-            p.places[0].at.y += 0.11 - low;
-        }),
         clip("Glide", 1.8, &|p, t| {
             let w = (t * TAU).sin();
             p.tilt("Hips", 0.62 + 0.03 * w, 0.0, 0.03 * w);
@@ -2696,27 +2551,6 @@ fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
             p.arm(1.0, -0.15, 1.50 + 0.06 * w, 0.18);
             p.arm(-1.0, -0.15, 1.50 - 0.06 * w, 0.18);
             for s in [1.0, -1.0] { p.close(s, -0.15); }
-        }),
-        // Pulled ahead by one hand.
-        clip("Grapple", 0.9, &|p, t| {
-            let w = (t * TAU).sin();
-            p.tilt("Hips", 0.72 + 0.03 * w, -0.22, 0.0);
-            p.tilt("Chest", -0.10, -0.15, 0.0);
-            p.tilt("Head", -0.50, 0.25, 0.0);
-            p.leg(1.0, 0.75 + 0.05 * w, 1.30, -0.50, 0.08);
-            p.leg(-1.0, -0.25 - 0.05 * w, 0.45, -0.65, 0.08);
-            p.arm(-1.0, 2.35 + 0.02 * w, 0.28, 0.10);
-            p.arm(1.0, -0.55 + 0.05 * w, 0.60, 0.45);
-            p.close(-1.0, 1.0);
-        }),
-        clip("Dive", 0.5, &|p, t| {
-            let w = (t * TAU).sin();
-            p.tilt("Hips", 0.10, 0.0, 0.0);
-            p.tilt("Head", 0.35, 0.0, 0.0);
-            p.leg(1.0, 0.95, 1.35 + 0.04 * w, -0.30, 0.08);
-            p.leg(-1.0, 0.12, 0.22, -0.55, 0.06);
-            p.arm(1.0, 0.20, 1.55 + 0.05 * w, 0.35);
-            p.arm(-1.0, 0.10, 1.60 - 0.05 * w, 0.35);
         }),
         clip("Wave", 2.4, &|p, t| {
             ease(p, t * 0.4);

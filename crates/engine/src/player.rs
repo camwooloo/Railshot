@@ -1,6 +1,6 @@
 //! Players and cameras to choose from. Which one a scene uses is a setting of the scene.
 
-pub use agile::Act;
+pub use agile::{Act, Leap};
 
 mod agile;
 
@@ -388,6 +388,7 @@ impl Player {
         let first = self.air_time < 0.1;
         if agile.is_none() && self.jump_wish > 0.0 && s.jump_height > 0.0 && s.jumps > 0 && (first || self.jumped.max(1) < s.jumps) {
             self.jumped = if first { 1 } else { self.jumped.max(1) + 1 };
+            self.moves.leaps(if first { Leap::Ground } else { Leap::Air });
             (self.velocity.y, self.jump_wish, self.air_time) = ((2.0 * s.gravity * s.jump_height).sqrt(), 0.0, 1.0);
             (self.grounded, self.jumping) = (false, true);
             self.dip_speed -= 0.35;
