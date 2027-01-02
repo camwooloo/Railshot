@@ -317,11 +317,7 @@ impl Character {
     pub fn make(&self) -> Result<Model, String> {
         self.check()?;
         match self.look {
-            Kind::Solid => {
-                let mut model = crate::kit::anime::character(self)?;
-                crate::motion::usual::dress(&mut model);
-                Ok(model)
-            }
+            Kind::Solid => crate::kit::anime::character(self),
             Kind::Flat => flat::character(self),
         }
     }

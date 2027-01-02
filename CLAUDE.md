@@ -172,6 +172,7 @@ All characters of one height have the same box, so changing hair or clothes neve
 `import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the
 same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, sprint, jump and fall play by themselves.
 `Stop`, `Land`, `LandRun`, `AirJump`, `DashJump`, `WallJump` and `SlideUp` lead from one thing into the next where a model has them (`Motion::lead` in `rig.rs`).
+Starting and stopping come from the library of motions, by the list in `motion/usual.rs`, and follow the metres (`rig/steps.rs`). A line there replaces the movement of that name.
 How the anime characters move is made by `tools/motion/anime_moves.py`, which writes `kit/anime_moves.glb`: change the script, run it, and look at it with
 `preview.py` beside it. Every new animation goes on with the speed that the limbs had (`rig/heft.rs`), so nothing needs the same first picture.
 Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.

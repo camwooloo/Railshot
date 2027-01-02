@@ -1,16 +1,13 @@
-//! What the anime characters have from the library from the start, in place of animations that were made by hand.
+//! What the anime characters have from the library from the start, beside the animations that were made by hand.
 
 use super::make::{Made, Recipe};
 use super::{give, library};
 use crate::assets::Model;
 use std::sync::OnceLock;
 
-/// Steps begin when the left foot comes down, so that walking goes over into running and sprinting.
 /// `Stop` and `Start` have a way, which `rig/steps.rs` follows. The others with a way are for scripts: `o:animate("Vault", {go = true})`.
+/// Walking, running and sprinting stay those of `kit/anime_moves.glb`, because rolls, landings, slides and climbs there end in that sprint.
 const USUAL: &[(&str, &str)] = &[
-    ("Walk", r#"{"steps": 1.5}"#),
-    ("Run", r#"{"steps": 5.0}"#),
-    ("Sprint", r#"{"steps": 8.8}"#),
     ("Start", r#"{"motion": "Start to run", "from": 0.3, "to": 1.06}"#),
     ("Stop", r#"{"motion": "Stop from a run", "from": 1.5, "to": 3.4}"#),
     ("StopOther", r#"{"motion": "Stop from a run", "from": 1.5, "to": 3.4, "mirror": true}"#),
