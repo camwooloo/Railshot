@@ -1,0 +1,58 @@
+{
+  "about": "A blade cuts through the air",
+  "tempo": 60,
+  "loudness": -20,
+  "versions": 4,
+  "vary": 0.25,
+  "room": {
+    "size": 0.25,
+    "seconds": 0.4,
+    "bright": 0.5,
+    "before": 0.004
+  },
+  "tracks": [
+    {
+      "name": "Air",
+      "instrument": {
+        "preset": "whoosh",
+        "cutoff": 1400,
+        "filter_attack": 0.06,
+        "filter_decay": 0.12,
+        "attack": 0.05,
+        "decay": 0.16
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.27,
+          "notes": [
+            [0, "C5", 0.22, 1]
+          ]
+        }
+      },
+      "volume": 0,
+      "room": 0.08
+    },
+    {
+      "name": "Edge",
+      "instrument": {
+        "wave": "sine",
+        "attack": 0.03,
+        "decay": 0.2,
+        "sustain": 0,
+        "release": 0.05,
+        "fm": 1.5,
+        "fm_ratio": 3.7
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.26,
+          "notes": [
+            [0.05, "A6", 0.16, 0.35]
+          ]
+        }
+      },
+      "volume": -22,
+      "room": 0.15
+    }
+  ]
+}

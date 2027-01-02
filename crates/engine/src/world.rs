@@ -69,6 +69,8 @@ pub struct World {
     pub menus: crate::menu::run::Menus,
     /// Bright bits that fly for a moment.
     pub sparks: Vec<Spark>,
+    /// Things held in front of the camera, by object: where their middle is, measured from it, at the last step and at this one.
+    pub held: HashMap<u32, [(Vec3, Quat); 2]>,
     /// Visual effects from the project's files.
     pub show: crate::vfx::show::Show,
     /// The feet of the player, for effects that go along with them.
@@ -327,6 +329,7 @@ impl World {
             discord: Default::default(),
             menus: Default::default(),
             sparks: vec![],
+            held: HashMap::new(),
             show: Default::default(),
             shakes: vec![],
             player_at: (Vec3::ZERO, Quat::IDENTITY),
@@ -607,6 +610,7 @@ impl World {
         }
         let doomed = std::mem::take(&mut self.doomed);
         for id in &doomed {
+            self.held.remove(id);
             let space = self.space_of(*id);
             self.nav.change(space);
             self.nav.gone(*id);
@@ -808,6 +812,9 @@ impl World {
         for t in self.things.iter_mut().filter(|t| t.away) {
             t.old = t.new;
         }
+        for h in self.held.values_mut() {
+            h[0] = h[1];
+        }
     }
 
     /// Throw some sparks from a place in all directions.
@@ -901,6 +908,8 @@ impl World {
     pub fn animate(&mut self, player: (Vec3, bool, crate::player::Act, f32, (u8, crate::player::Leap)), stand: (Vec3, Quat), eye: Vec3) {
         let (body, feet) = (self.scene.player.body.filter(|_| !self.acting), self.scene.feet);
         let physics = &self.physics;
+        // Who goes where their movement takes them.
+        let mut along = vec![];
         for (t, o) in self.things.iter_mut().zip(&self.scene.objects) {
             let Some(m) = t.mover.as_deref_mut().filter(|_| o.visible && !o.asleep) else { continue };
             let by = if body == Some(o.id) { player.0 } else { (t.new.0 - t.old.0) / STEP };
@@ -919,6 +928,13 @@ impl World {
                 Some((hit.time_of_impact, hit.normal))
             };
             self.moving |= m.motion.step_on(&m.rig, o.animation.as_deref(), going, feet.then_some((eye, &below)));
+            if let Some(by) = m.motion.gone.take() {
+                let way = t.new.1 * Vec3::new(by.x, 0.0, by.y) * going.scale;
+                along.push((o.id, t.new.0 + way, (Quat::from_rotation_y(by.z) * t.new.1).normalize()));
+            }
+        }
+        for (id, at, turn) in along {
+            self.set_pose(id, at, turn, false);
         }
     }
 

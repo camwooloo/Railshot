@@ -3,7 +3,7 @@
 use super::Effect;
 use std::sync::{Arc, LazyLock};
 
-const FILES: [(&str, &str); 39] = [
+const FILES: [(&str, &str); 44] = [
     ("campfire", include_str!("ready/campfire.json")),
     ("torch", include_str!("ready/torch.json")),
     ("candle", include_str!("ready/candle.json")),
@@ -43,6 +43,11 @@ const FILES: [(&str, &str); 39] = [
     ("magic-missile-trail", include_str!("ready/magic-missile-trail.json")),
     ("embers", include_str!("ready/embers.json")),
     ("waterfall-mist", include_str!("ready/waterfall-mist.json")),
+    ("muzzle-flash", include_str!("ready/muzzle-flash.json")),
+    ("bullet-impact", include_str!("ready/bullet-impact.json")),
+    ("bullet-tracer", include_str!("ready/bullet-tracer.json")),
+    ("smoke-screen", include_str!("ready/smoke-screen.json")),
+    ("flash-burst", include_str!("ready/flash-burst.json")),
 ];
 
 static ALL: LazyLock<Vec<(&'static str, Arc<Effect>)>> = LazyLock::new(|| FILES.iter().filter_map(|(n, text)| Some((*n, Arc::new(Effect::read(text).ok()?)))).collect());
@@ -69,7 +74,7 @@ mod tests {
             let (mid, radius) = e.bounds();
             assert!(mid.is_finite() && radius.is_finite() && radius < 40.0, "{name} reaches too far: {radius}");
             // Something can be seen of it soon.
-            let seen = e.layers.iter().any(|l| l.runs(&e, 0.3, f32::INFINITY).iter().any(|r| r.count > 0));
+            let seen = [0.03, 0.3].iter().any(|t| e.layers.iter().any(|l| l.runs(&e, *t, f32::INFINITY).iter().any(|r| r.count > 0)));
             assert!(seen, "{name} begins too late");
             assert!(e.layers.iter().all(|l| l.name != "Layer"), "{name}");
         }

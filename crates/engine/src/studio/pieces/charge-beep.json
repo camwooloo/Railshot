@@ -1,0 +1,56 @@
+{
+  "about": "One beep of a charge. Play it faster as time runs out",
+  "tempo": 60,
+  "loudness": -19,
+  "versions": 1,
+  "vary": 0,
+  "room": {
+    "size": 0.5,
+    "seconds": 0.9,
+    "bright": 0.45,
+    "before": 0.006
+  },
+  "tracks": [
+    {
+      "name": "Tone",
+      "instrument": {
+        "wave": "square",
+        "width": 0.4,
+        "attack": 0.002,
+        "decay": 0.1,
+        "sustain": 0.5,
+        "release": 0.03,
+        "cutoff": 4200
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.13,
+          "notes": [
+            [0, "A5", 0.08, 0.8]
+          ]
+        }
+      },
+      "volume": -4,
+      "room": 0.15
+    },
+    {
+      "name": "Body",
+      "instrument": {
+        "preset": "glass-pluck",
+        "decay": 0.12,
+        "fm": 0.8,
+        "release": 0.06
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.13,
+          "notes": [
+            [0, "A4", 0.08, 0.8]
+          ]
+        }
+      },
+      "volume": -3,
+      "room": 0.15
+    }
+  ]
+}

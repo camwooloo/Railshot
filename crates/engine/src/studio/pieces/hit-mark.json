@@ -1,0 +1,53 @@
+{
+  "about": "A short, clear tick that says: you hit",
+  "tempo": 60,
+  "loudness": -20,
+  "versions": 3,
+  "vary": 0.06,
+  "room": {
+    "size": 0.25,
+    "seconds": 0.4,
+    "bright": 0.5,
+    "before": 0.004
+  },
+  "tracks": [
+    {
+      "name": "Tick",
+      "instrument": {
+        "preset": "tick",
+        "ring": 0.05,
+        "hard": 0.9,
+        "bright": 0.8
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.08,
+          "notes": [
+            [0, "B5", 0.03, 1]
+          ]
+        }
+      },
+      "volume": 2,
+      "room": 0.05
+    },
+    {
+      "name": "Tone",
+      "instrument": {
+        "preset": "glass-pluck",
+        "decay": 0.09,
+        "fm": 1.0,
+        "release": 0.06
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.1,
+          "notes": [
+            [0, "E6", 0.05, 0.8]
+          ]
+        }
+      },
+      "volume": -4,
+      "room": 0.08
+    }
+  ]
+}

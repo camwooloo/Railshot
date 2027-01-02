@@ -1,0 +1,237 @@
+# The library's motions: name | group | where it comes from | settings that differ | notes
+# A source with / is a motion of Ajian Motion. With settings it is made anew by Ajian's engine. `example X` is one of its examples, `scene` a list of events.
+# notes: loop = its steps repeat, with the time to look for them.
+Walk|Walk and run|move/firstwalk|speed=1.28 seconds=5 life=0.4|loop 1.6
+Stroll|Walk and run|move/firstwalk|speed=0.9 seconds=6 life=0.6|loop 2
+Brisk walk|Walk and run|move/firstwalk|speed=1.75 seconds=5 life=0.4|loop 1.6
+Long steps|Walk and run|move/longStep||loop 1.6
+Easy walk|Walk and run|move/firstwalk||loop 1.6
+Easy run|Walk and run|move/naturalRun||loop 1.5
+Jog|Walk and run|move/naturalRun|speed=2.6 seconds=4 life=0.4|loop 1.5
+Run|Walk and run|move/naturalRun|speed=4.27 seconds=4 life=0.4|loop 1.5
+Fast run|Walk and run|move/naturalRun|speed=5.6 seconds=4 life=0.4|loop 1.5
+Sprint|Walk and run|move/naturalRun|speed=7.5 seconds=4 gait=sprint life=0.4|loop 1.5
+Light run|Walk and run|move/paceRun||loop 1
+Run leaning in|Walk and run|move/Cruise||
+Low burst|Walk and run|move/LowBurst||
+Steady sprint|Walk and run|move/Cap||
+Walk slow, fast, slow|Walk and run|move/variable||
+Start to run|Starts and stops|move/StandingRush||
+Stop from a run|Starts and stops|move/HardBrake||
+Walk and stop|Starts and stops|move/halt||
+Run into a walk|Starts and stops|move/Cooldown||
+Run fades to a walk|Starts and stops|ways/BreakToWalk||
+Walk into a run|Starts and stops|ways/MovingStart||
+Three short runs|Starts and stops|move/FastTriple||
+Stop and run again|Starts and stops|ways/HoldDashPass||
+Walk up, then dash|Starts and stops|ways/WaitBurstPass||
+Brake, then walk on|Starts and stops|ways/BrakeWalkPass||
+Run a course with stops|Starts and stops|move/MirrorTrip||
+Turn around to the right|Turns|move/p180||
+Turn around to the left|Turns|move/p180|angle=-180|
+Turn right|Turns|move/p180|angle=90|
+Turn left|Turns|move/p180|angle=-90|
+Turn a little to the right|Turns|move/p180|angle=45|
+Turn a little to the left|Turns|move/p180|angle=-45|
+Sprint and turn back|Turns|reverse/ApprovedReverse||
+Turn back in a run|Turns|bends/Rejoin14||
+Turn back, upright|Turns|bends/StayLegs14||
+Turn back at full speed|Turns|bends/LeaveRight14||
+Turn back to the left|Turns|ways/ReverseFast||
+Turn back on one foot|Turns|ways/CutReturn||
+Cut to the left|Turns|ways/CutLeft||
+Lean around to the left|Turns|bends/RoundNew14||
+Lean around to the right|Turns|bends/ArcRight14||
+Half a circle|Turns|ways/SweepBack||
+Wide turn while walking|Turns|ways/BroadWalk||
+Slow into a right bend|Turns|ways/RoundRight||
+Run to the right|Turns|move/Right||
+Swerve|Turns|move/Swerve||
+Walk in a bow|Turns|move/arc||
+Walk around a corner|Turns|move/route1||
+Step to the side|Steps|move/side||
+Step aside and walk on|Steps|move/sideExit||
+Step forward|Steps|example forward||
+Step back|Steps|example back||
+Step left|Steps|example left||
+Step right|Steps|example right||
+Let somebody pass|Steps|passby/YieldRight14||
+Quick side step|Steps|wallLand/QuickLight14||
+Jump|Jumps|jump/Spring||
+Jump high|Jumps|jump/Spring|height=0.3|
+Hop|Jumps|jump/ShortLeft||
+Jump down and run|Jumps|jump/DownHigh||
+Jump a gap|Jumps|cross/Creek||
+Jump a gap to the left|Jumps|cross/FromLeft||
+Jump over at an angle|Jumps|cross/CutTurn||
+Leap over low wood|Jumps|flight/AirShort||
+Leap with a high knee|Jumps|flight/AirMiddle||
+Leap a gap to the right|Jumps|flight/AirInside||
+Leap a wide gap|Jumps|flight/AirFast||
+Leap straight over|Jumps|flight/AirFree||
+Run off an edge|Jumps|flight/EdgeStraight||
+Run off a high edge|Jumps|flight/EdgeHigh||
+Vault|Vaults|flight/RailDash||
+Vault with both hands|Vaults|flight/RailBrace||
+Vault and change hands|Vaults|flight/RailSwap||
+Vault to lower ground|Vaults|flight/RailMiddle||
+Vault in little room|Vaults|flight/RailFold||
+Slide over sideways|Vaults|flight/RailSide||
+Vault at full speed|Vaults|flight/RailReach||
+Vault on one hand|Vaults|flight/AirBrace||
+Quick vault and turn|Vaults|vault/QuickRail||
+Vault, hands off fast|Vaults|vault/RailChange||
+Over a wall on the hip|Vaults|vault/HipSwitchCurve||
+Vault and stand still|Vaults|absorb/PressDrop14||
+Over a wall and down|Vaults|wallLand/StopSoft14||
+Over a low bar|Vaults|sill/StripeRoll14||
+Step over a beam|Vaults|across/AcrossFirst14||
+Over a beam, slowing down|Vaults|across/AcrossDown14||
+Step up high|Vaults|rise/UpRaw14||
+Run up a high step|Vaults|rise/UpFlat14||
+Run up stairs and stop|Stairs and slopes|stairFlow/ArmFlowFree||
+Hurry down stairs|Stairs and slopes|stairFlow/ArmDownFree||
+Walk down stairs|Stairs and slopes|stairFlow/ArmCalmFree||
+Nine steps and a turn|Stairs and slopes|stairFlow/LastOddFree||
+Two flights of stairs|Stairs and slopes|stairFlow/RampRightFree||
+Stairs in quick small steps|Stairs and slopes|step/QFast||
+Stairs and back|Stairs and slopes|land/CloseFast||
+Off the stairs to the left|Stairs and slopes|quickSteps/RollLeft||
+Sprint up stairs|Stairs and slopes|sprintSteps/FlowLight||
+Down stairs at a run|Stairs and slopes|move/RushDown||
+Down stairs and out|Stairs and slopes|move/DescendOut||
+Up stairs and turn|Stairs and slopes|move/TurnOther||
+Up stairs and turn, loose|Stairs and slopes|terrain/SoftTurnOther||
+Steps to a door|Stairs and slopes|terrain/SoftDoorstep||
+Steps of all heights|Stairs and slopes|move/MixedSteps||
+Uneven steps|Stairs and slopes|terrain/SoftMixedSteps||
+Down a long way|Stairs and slopes|move/Descent||
+Down uneven ground|Stairs and slopes|move/Decline||
+Mountain path|Stairs and slopes|move/Trail||
+Mountain path, loose|Stairs and slopes|terrain/SoftTrail||
+Across a slope|Stairs and slopes|terrain/SoftBankWalk||
+Climb a ladder|Climbing|climb/LadderWalk||
+Climb a ladder fast|Climbing|climb/LadderCompact||
+Jump onto a ladder|Climbing|climb/LadderSide||
+Stumble while running|Balance|regain/CatchFromRush14||
+Trip and run on|Balance|regain/CatchSame14||
+Trip while walking|Balance|balance/TripWalk||
+Trip in a turn|Balance|balance/TripVeer||
+Pushed forward|Balance|balance/SaveTwo||
+Pushed to the side|Balance|balance/SaveLeft||
+Pushed back|Balance|balance/SaveHeels||
+Stand|Standing and sitting|move/shift||
+Crouch a little|Standing and sitting|balance/BendHigh||
+Kneel down|Standing and sitting|balance/KneeObserve||
+Kneel and stand up|Standing and sitting|balance/RiseTogether||
+Get up and run|Standing and sitting|balance/RiseAngle||
+Sit down|Standing and sitting|example sit||
+Sit for a moment|Standing and sitting|sit/Short||
+Sit and push up|Standing and sitting|sit/Right||
+Sit on a bench|Standing and sitting|seating/FirstTaskI5a||
+Stand up and go|Standing and sitting|sit/Quiet||
+Onto a high stool|Standing and sitting|stool/Perch||
+Off a high stool|Standing and sitting|stool/GetUp||
+On and off a stool|Standing and sitting|stool/Bar||
+On a stool and off left|Standing and sitting|seating/LeftOnce14||
+On a stool and off right|Standing and sitting|seating/LRRoll14||
+On a stool and back|Standing and sitting|seating/LeftBack14||
+Off a stool and walk|Standing and sitting|seating/SteadyLearn14||
+Off a stool to the side|Standing and sitting|seating/SideExitLearn14||
+Off a stool, softly|Standing and sitting|seating/StepSoft14||
+Off a stool, slowly|Standing and sitting|seating/EasySoft14||
+Duck under|Low and behind cover|balance/DuckWalk||
+Sneak and look around|Low and behind cover|balance/LowTurn||
+Peek from cover|Low and behind cover|cover/SideWait||
+Peek quickly|Low and behind cover|cover/HalfStep||
+Run into cover|Low and behind cover|cover/MovingIn||
+Look over a wall|Low and behind cover|cover/EyeLine||
+Look from low cover|Low and behind cover|entry/QuietCorner14||
+Look around a corner|Low and behind cover|entry/SlowEntry14||
+Away from a wall|Low and behind cover|entry/DropHigh14||
+Along a wall|Low and behind cover|wallWalk/HighWall14||
+Turn and wave|Gestures|example 06-wave||
+Turn to look|Gestures|example open||
+Look at a shoe|Gestures|example 04-shoes||
+Offer something|Gestures|example offer-left||
+Wave|Gestures|scene|{"seconds":3.2,"events":[{"kind":"wave","side":"right","at":0.15,"duration":2.8,"cycles":3,"size":0.7},{"kind":"nod","at":0.9,"duration":0.8,"cycles":1,"amount":7}]}|
+Nod|Gestures|scene|{"seconds":1.8,"events":[{"kind":"nod","at":0.15,"duration":1.4,"cycles":2,"amount":11}]}|
+Shake the head|Gestures|scene|{"seconds":2.0,"events":[{"kind":"shake","at":0.15,"duration":1.6,"cycles":2,"amount":16}]}|
+Bow|Gestures|scene|{"seconds":2.8,"events":[{"kind":"bow","at":0.15,"duration":2.4,"amount":36}]}|
+Look left and right|Gestures|scene|{"seconds":4.4,"events":[{"kind":"look","at":0.15,"duration":1.9,"yaw":42,"pitch":2,"roll":0},{"kind":"look","at":2.2,"duration":1.9,"yaw":-42,"pitch":2,"roll":0}]}|
+Point to the right|Gestures|scene|{"seconds":2.6,"events":[{"kind":"gesture","at":0.15,"duration":2.2,"form":"point","side":"right","locus":"right","visibility":"visible","range":0.9}]}|
+Show how wide|Gestures|scene|{"seconds":2.8,"events":[{"kind":"gesture","at":0.15,"duration":2.4,"form":"extent","side":"right","feature":"width","range":0.9}]}|
+Talk|Gestures|scene|{"seconds":6,"events":[{"kind":"gesture","at":0.2,"duration":1.6,"form":"palm","side":"right","range":0.7},{"kind":"nod","at":1.9,"duration":0.8,"cycles":1,"amount":7},{"kind":"gesture","at":2.3,"duration":1.4,"form":"beat","side":"left","range":0.6},{"kind":"gesture","at":4.0,"duration":1.6,"form":"palm","side":"right","purpose":"ask","range":0.8}]}|
+Squat|Gestures|scene|{"seconds":2.8,"events":[{"kind":"squat","at":0.15,"duration":2.4,"depth":0.25}]}|
+Pick up from below|Picking up|pick/Mid||
+Put down a cup|Picking up|pick/Put||
+Reach up high|Picking up|pick/ReachUp||
+Take a cup|Picking up|pick/Upright||
+Lift a cup high|Picking up|example raise-cup||
+Set down a cup|Picking up|example set-cup||
+Cup onto a high shelf|Picking up|counter/CounterCup14||
+Cup onto a shelf|Picking up|shelf/ShelfCup14||
+Take in passing, left|Picking up|pass/OtherBottle||
+Take while running|Picking up|pass/SpeedUp||
+Take three things|Picking up|pass/Triplet||
+Pass it, too far away|Picking up|pass/FarPass||
+Take in a turn|Picking up|pass/StayBend||
+Take fruit on the run|Picking up|along/FruitGo14||
+Swap bottles on the run|Picking up|along/BlueSwap14||
+Take from a counter|Picking up|stridePick/Took14||
+Put down in passing|Picking up|stridePick/TableSlow14||
+Take and round a corner|Picking up|gather/ErrandCourtyard||
+Take with the other hand|Picking up|gather/ErrandAcross||
+Carry a bottle along|Picking up|gather/ErrandWater||
+Take with a small turn|Picking up|gather/ErrandGentle||
+Change your mind|Picking up|gather/ErrandReconsider||
+Take and give up|Picking up|gather/ErrandCommit||
+Right hand, then left|Picking up|gather/ErrandBalance||
+Take twice, one hand|Picking up|gather/ErrandRepeat||
+Leave it, out of reach|Picking up|gather/ErrandDistant||
+Put it somewhere else|Picking up|gather/ErrandSwitch||
+On to the next table|Picking up|gather/ErrandSecond||
+Keep hold of it|Picking up|gather/ErrandHold||
+Three things at a market|Picking up|gather/ErrandMarket||
+Take at a fast run|Picking up|gather/ErrandFast||
+Let go at a fast run|Picking up|gather/ErrandWrist||
+Other hand at a fast run|Picking up|gather/ErrandOther||
+Carry a crate around a bend|Carrying|carry/CarryCurve||
+Hand over a crate|Carrying|carry/TakeAway||
+Crate up to a cupboard|Carrying|freight/HandsAcross14||
+Crate up and walk on|Carrying|transfer/HandsHigher14||
+Crate, turn and leave|Carrying|transfer/LongSwing14||
+Carry a tray and set it down|Carrying|freight/ServiceHTrayIn14||
+Set down a tray and leave|Carrying|freight/ServiceHTurnOff14||
+Steady a tray|Carrying|example tray-stop||
+Push a door open|Doors and drawers|threshold/PressGate14||
+Open a door and wait|Doors and drawers|threshold/TouchStill14||
+Door from the side|Doors and drawers|door/CornerDoor||
+Rush through a door|Doors and drawers|door/RushDoor||
+Push a door and stop|Doors and drawers|door/StopPalm||
+Door with a low handle|Doors and drawers|door/FarLever||
+Drawer to bowl|Doors and drawers|threshold/DrawSupport14||
+Drawer in a hurry|Doors and drawers|drawer/Hurry||
+Drawer to a high table|Doors and drawers|drawer/HighPlace||
+Take from a drawer and go|Doors and drawers|drawer/Half||
+Sweep|Work|yard/Broom||
+Mop|Work|yard/Steady||
+Rake|Work|yard/GardenMove||
+Roll dough|Work|bench/Roll||
+Hand pump|Work|bench/Pedal||
+Stir a pot|Work|hands/Pot||
+Wipe a counter|Work|hands/Short||
+Wipe a tray|Work|laborFlow/RelayTray17||
+Vault and take the stairs|Long runs|chain/ChainTerrace||
+Seven rooftops|Long runs|chain/ChainLightwell||
+Across the docks|Long runs|chain/ChainDocks||
+Over a fence, up a ladder|Long runs|chain/ChainHeights||
+Two vaults in a row|Long runs|chain/ChainCorner||
+Stairs and a look around|Long runs|chain/ChainPlaza||
+Up a ladder and away|Long runs|chain/ChainCrest||
+Down the stairs, up again|Long runs|chain/ChainYard||
+Two bars, one foot|Long runs|chain/ChainCloseBars||
+Bar, then a gap|Long runs|chain/ChainCloseGap||
+Vault, then a wall|Long runs|chain/ChainExitBridge||
+Follow a light|Long runs|pursuit/PursuitStepWhole||
+Chase|Long runs|pursuit/Chase13Whole||

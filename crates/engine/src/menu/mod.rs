@@ -804,7 +804,7 @@ macro_rules! ready {
 }
 
 /// Screens that come with the engine. One of the project's own with the same name takes the place of one.
-pub const READY: &[Ready] = ready!("title", "pause", "settings", "hud-adventure", "hud-action", "hud-rules", "hud-talk", "hud-stamina", "hud-lanes", "hud-map", "hud-champion", "market", "lanes-over", "inventory", "dialogue", "shop", "saves", "controls", "game-over", "you-win", "credits", "rank-up", "ranks");
+pub const READY: &[Ready] = ready!("title", "pause", "settings", "hud-adventure", "hud-action", "hud-rules", "hud-gun", "hud-talk", "hud-stamina", "hud-lanes", "hud-map", "hud-champion", "market", "lanes-over", "inventory", "dialogue", "shop", "saves", "controls", "game-over", "you-win", "credits", "rank-up", "ranks");
 
 impl Ready {
     pub fn screen(&self) -> Result<Screen, String> {

@@ -38,11 +38,15 @@ What a game does is written in scripts: read script_guide before writing one, th
 Cutscenes are made with the op cutscene of change_scene: read cutscene_guide, and look with look_at_cutscene.
 Scripts ask for actions such as jump or use, never for keys, so that gamepads and changed keys work: add yours with set_controls, for keys and gamepad both.
 save_game and load_game keep a running game and go on with it, which also brings you back to the same moment while testing. Let players save too: see SAVING in script_guide.
+Animations of people are made with motions: read motion_guide, then list_motions, write_motion, preview_motion and give_motion. Characters already walk, run, start and stop well.
 Music and sound effects are made with the engine's own studio: read sound_guide, then write_sound. Every game needs them, and list_sounds has some that are ready.
 Fire, smoke, magic, weather, hits and explosions are visual effects: list_effects has many that are ready, and effect_guide tells how to design your own with write_effect. Look at each with preview_effect. Objects wear them with the field effect, and scripts start them with effect().
 Title screens, pause menus, health bars, inventories and shops are made with write_menu: read menu_guide first. list_menus has ready ones that fit every style.
 Animated ranks, medals and badges are made with write_badge and change_badge: read badge_guide first. list_badges has ten ranks and more that are ready.
 How a scene looks is a graphics style: turn the person's words into one with list_graphics_styles.
+Every graphics option that high-end games have (PBR materials, SSAO, SSGI, motion blur, lens flares, shadow quality and so on) is in list_graphics_options, and set_graphics_options changes them or applies a preset. Each costs nothing while it is off, so only turn on what shows.
+It also knows the words artists use: surface imperfections, edge wear, decals, micro-bevels, panel seams, silhouette detail, procedural clutter, subsurface scattering, HDRI lighting (hdri is studio, or the path of an .hdr panorama). These work on everything in the scene at once. Good shapes still come from good models: use detailed building blocks, not options, where the form itself is too plain.
+Realistic materials (PBR) are on by default. When the person wants none, pass realistic_materials: false to start_game, or set real_materials to false.
 To turn the project into a program of its own, set its name and icon with game_settings, then use export_game. When the person wants to play or see a game themselves, use open_game.
 For a game on Roblox, begin with roblox_guide and start_roblox_game: the map is built here like any other, the scripts are Roblox's own, play tries it out, and export_roblox makes the place. publish_roblox only when the person asks for it.
 Look at the result with take_screenshot. Changes stay in memory until save_scene.
@@ -56,7 +60,8 @@ Fields of an object, all optional: name; shape: none, box, sphere, cylinder, cry
 model: the name of an imported model (sets the shape, and the model's real size unless size is given); \
 animation: for a model with animations, the one to play; leave it out, and characters stand, walk, run and jump by themselves; none keeps it still; \
 material: stone, flagstone, ember_basalt, steel, iron, gold, ceramic, walnut, polymer, plaster, cobblestone, bricks, roof_tiles, grass, plain (only a colour) or glowing (shines in its tint, for lamps and screens); \
-surface: the name of a material made from pictures, from list_materials, which replaces material on basic shapes, or null; \
+surface: a name from list_materials, which replaces material on basic shapes, or null. Ready ones: concrete, asphalt, oak_planks, old_planks, marble, granite, glazed_tiles, leather, linen, sand, mud, gravel, snow, rusty_metal, copper, brushed_aluminium, diamond_plate, carbon_fibre; \
+finish: null or how this one thing differs from its material, each from 0 to 1: {roughness (0 mirror, 1 chalk), metal, clearcoat (lacquer), sheen (velvet), subsurface (wax, jade), iridescence}; \
 tint: '#rrggbb' to recolour it, or null; position: [x,y,z]; rotation: [x,y,z] in degrees; size: [x,y,z]; \
 stand_on: a height, in place of position y; glow: strength of glowing and of the cracks in ember_basalt; \
 element: which style guide element glows, such as fire, lightning, void or ice; \
@@ -135,8 +140,10 @@ fn tools() -> Vec<Tool> {
                 "items": {
                     "type": "object",
                     "properties": {
-                        "op": { "type": "string", "enum": ["add", "place", "row", "scatter", "enemy", "update", "delete", "environment", "scene", "cutscene", "land", "lanes", "match"], "description": "match changes a game with lanes: its heroes, abilities, rules, towers, creatures, shops and map, see lanes_guide; lanes makes a whole map for a match between two sides as in a MOBA, with streets, towers, bases, creatures, shops, troops and champions, best in an empty scene with a third_person player who is agile, and the style gaslight; land makes and sculpts hills, mountains and roads, one thing for each op, chosen with do; cutscene makes, changes or deletes a cutscene, see cutscene_guide; place puts one building block or model on a spot, row makes a line of them such as a fence, scatter spreads many over an area such as a forest, enemy puts somebody who fights on a spot, or makes the character with the id one" },
+                        "op": { "type": "string", "enum": ["add", "place", "row", "scatter", "enemy", "weapons", "update", "delete", "environment", "scene", "cutscene", "land", "lanes", "match"], "description": "match changes a game with lanes: its heroes, abilities, rules, towers, creatures, shops and map, see lanes_guide; lanes makes a whole map for a match between two sides as in a MOBA, with streets, towers, bases, creatures, shops, troops and champions, best in an empty scene with a third_person player who is agile, and the style gaslight; land makes and sculpts hills, mountains and roads, one thing for each op, chosen with do; cutscene makes, changes or deletes a cutscene, see cutscene_guide; place puts one building block or model on a spot, row makes a line of them such as a fence, scatter spreads many over an area such as a forest, enemy puts somebody who fights on a spot, or makes the character with the id one, weapons lets the player hold and fire weapons in first person, see list_weapons" },
                         "block": { "type": "string", "description": "For place, row, scatter and enemy: a name from list_building_blocks, an imported model, or character/NAME. If left out, an enemy gets the look of its kind" },
+                        "list": { "type": "array", "items": {}, "description": "For weapons: what the player carries, up to 9, each a name from list_weapons or {name, finish, damage and other settings of the script gun}. An empty list takes them away" },
+                        "finish": { "type": "integer", "minimum": 1, "description": "For weapons: the colours of all that name none themselves" },
                         "blocks": { "type": "array", "items": { "type": "string" }, "description": "For scatter: several to choose from. Name one twice to get more of it" },
                         "variant": { "type": "integer", "minimum": 1, "maximum": 999, "description": "Every number gives a different build or colour of the block. Row and scatter mix them if left out" },
                         "variants": { "type": "integer", "description": "For row and scatter: how many different ones to mix, 1 to 12" },
@@ -206,13 +213,15 @@ fn tools() -> Vec<Tool> {
         tool("list_starter_games", "Small complete games to start from, each with a detailed place, a player, sounds, rules and a goal.".into(), json!({}), &[], true),
         tool("start_game", "Make a new scene from a starter game in one step, in any graphics style. It is not saved until save_scene, and the scene that was open stays as it was saved. Refused while there are unsaved changes.".into(),
             json!({
-                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "rooftop-run", "gaslight-lanes", "blank"] },
+                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "target-town", "wild-valley", "rooftop-run", "gaslight-lanes", "blank"] },
                 "style": text("A name from list_graphics_styles. The starter's own if left out"),
                 "name": text("Name of the scene file: letters, digits, _ and -"), "title": text("Title of the game"),
+                "realistic_materials": flag("Physically based materials (PBR). As the person has it for new games if left out, which is on unless they unticked it. False gives plain, matt colours"),
                 "discard_changes": flag("Go on even so. Only when the person agrees"),
             }), &["game"], false),
-        tool("list_building_blocks", "About 120 detailed ready-made things in real size, by theme: houses, trees, streets, dungeons, space stations, people, anime characters, shrines, painted plants, ruined castles, a brick city by gas light, pickups, platforms. Each has many variants. Use them with the ops place, row and scatter of change_scene.".into(),
-            json!({ "theme": text("Only this theme: village, nature, city, people, dungeon, indoors, space, pickups, platforms, anime, shrine, painted, gaslight or ruins") }), &[], true),
+        tool("list_building_blocks", "About 150 detailed ready-made things in real size, by theme: houses, trees, streets, dungeons, space stations, people, anime characters, shrines, painted plants, ruined castles, a brick city by gas light, pieces for shooter maps, pickups, platforms. Each has many variants. Use them with the ops place, row and scatter of change_scene.".into(),
+            json!({ "theme": text("Only this theme: village, nature, city, people, dungeon, indoors, space, pickups, platforms, anime, shrine, painted, gaslight, ruins or tactical") }), &[], true),
+        tool("list_weapons", "The ready-made weapons and gadgets for shooters, with their points (grip, muzzle, sight, magazine), finishes, and how to place them or let the player hold and fire them with the op weapons of change_scene.".into(), json!({}), &[], true),
         tool("select_object", "Select an object in the editor, so the person sees which one is meant. No id clears the selection.".into(), json!({ "id": id() }), &[], false),
         tool("undo", "Take back the last change, or bring it back with redo.".into(), json!({ "redo": flag("Redo instead") }), &[], false),
         tool("save_scene", "Save the open scene.".into(), json!({ "name": text("Save under this name: letters, digits, _ and -. The open file if left out") }), &[], false),
@@ -301,6 +310,22 @@ fn tools() -> Vec<Tool> {
         tool("cutscene_guide", "How to make a cutscene, a short film inside a scene: camera moves and cuts, characters that walk, act and speak, sounds and messages to scripts, all kept in the scene and made with the op cutscene of change_scene. Read it before the first one.".into(), json!({}), &[], true),
         tool("look_at_cutscene", "Pictures of several moments of a cutscene in one, left to right and then down, with the words that are shown. Look after every change, because a wall may stand before the camera.".into(),
             json!({ "name": text("Its name"), "times": { "type": "array", "items": { "type": "number" }, "maxItems": 12, "description": "Seconds from its start. Six moments spread over all of it if left out" } }), &["name"], true),
+        tool("motion_guide", "How to make, change, join and give animations of people: walking, vaulting, waving and 200 more that come along. Read it before the first motion.".into(), json!({}), &[], true),
+        tool("list_motions", "All motions: those of the project, over 200 of the library by groups with their seconds, and which figure has been given which.".into(),
+            json!({ "find": text("Only names and groups with this word"), "group": text("Only this group, such as Vaults") }), &[], true),
+        tool("read_motion", "The settings of a motion, how long it is, how fast its steps are and where it goes.".into(), json!({ "name": text("Its name") }), &["name"], true),
+        tool("write_motion", "Make a motion from those of the library and save it as motions/NAME.json. Look at it with preview_motion, then give it to somebody with give_motion.".into(),
+            json!({ "name": text("Letters, digits, _ and -"), "motion": { "type": "object", "description": "As in motion_guide" } }), &["name", "motion"], false),
+        tool("change_motion", "Change some settings of a motion and save it. One of the library becomes a changed copy in the project.".into(),
+            json!({ "name": text("Its name"), "changes": { "type": "object", "description": "Only what is different. null goes back to the usual. Lists take the place of the old ones" }, "save_as": text("Save under another name and leave this one as it is") }), &["name", "changes"], false),
+        tool("delete_motion", "Delete a motion of the project.".into(), json!({ "name": text("Its name") }), &["name"], false),
+        tool("preview_motion", "Several moments of a motion on a figure in one picture, left to right and then down, over a floor with a line for every metre. Look after every change.".into(),
+            json!({ "name": text("Its name"), "motion": { "type": "object", "description": "Look at these settings without saving them" }, "model": text("The figure, such as character/NAME. Somebody of the project if left out"),
+                "times": { "type": "array", "items": { "type": "number" }, "maxItems": 12, "description": "Seconds" }, "view": { "type": "string", "enum": ["side", "front", "three", "back"] } }), &[], true),
+        tool("give_motion", "Give a figure a motion under a name, or take it away. Idle, Walk, Run, Sprint, Jump, Fall, Start and Stop play by themselves, all others in scripts with o:animate.".into(),
+            json!({ "model": text("The figure, such as character/NAME, or * for everybody with arms and legs"), "as": text("The name of the animation, such as Walk or Wave"), "motion": text("A motion of the library or the project. Left out takes it away") }), &["model", "as"], false),
+        tool("import_motion", "Bring in recordings from a BVH, FBX, GLB or glTF file with any person's skeleton, so that every figure can have them. Only files whose licence allows it.".into(),
+            json!({ "path": text("The full path of the file"), "name": text("What to call it: letters, digits, _ and -") }), &["path"], false),
         tool("sound_guide", "How to make music and sound effects with the engine's own studio: how to write a piece, all instruments and effects, and what makes music and effects good. Read it before the first piece.".into(), json!({}), &[], true),
         tool("list_sounds", "All music and sounds that a game can play: the project's own pieces and files, pieces that are ready to use, and simple built-in sounds.".into(), json!({}), &[], true),
         tool("read_sound", "A piece of music or a sound effect as it is written: tempo, tracks, instruments, notes and effects. Good examples are ember-ruins and magic-blast.".into(),
@@ -383,7 +408,7 @@ fn tools() -> Vec<Tool> {
         tool("import_animations", "Give an imported character more animations from other files (.fbx, .glb, .gltf), such as those from Mixamo. The bones need the same names. Name them so that the engine finds them by itself: idle, walk, run, jump, fall. Anything else is played by scripts, see ANIMATION in script_guide. Characters from GLB and FBX files bring their own animations with import_model already.".into(),
             json!({ "model": text("The imported model"), "path": text("Full path of the file, or of a folder with one file for each animation"),
                 "name": text("What to call it, such as walk. The name in the file is used if left out") }), &["model", "path"], false),
-        tool("list_materials", "Materials made from pictures, such as scanned rock or bricks, with their settings. Use one on a basic shape with its surface field.".into(), json!({}), &[], true),
+        tool("list_materials", "Materials for basic shapes, with real roughness, metal and bumps: 18 ready ones that the engine paints itself, such as concrete, marble, leather and rusty_metal, and those imported from pictures. Use one with the surface field of an object.".into(), json!({}), &[], true),
         tool("import_material", "Make a material from a folder with pictures of one surface (colour, normal, roughness and so on, as Poly Haven, ambientCG or Fab offer them), found by their usual names. It repeats over basic shapes.".into(),
             json!({ "folder": text("Full path of the folder"), "name": text("A short name: letters, digits, _ and -"),
                 "settings": { "type": "object", "description": "Optional: about, source (where it comes from, and its licence), tile (metres that one picture covers, 2 if left out), normal_strength, glow" },
@@ -398,6 +423,11 @@ fn tools() -> Vec<Tool> {
                 "dlss": { "type": "boolean" },
                 "ray_tracing": { "type": "boolean" },
                 "reflex": { "type": "string", "enum": ["off", "on", "boost"], "description": "Lower input delay on NVIDIA cards. Only matters with an open window" } }), &[], false),
+        tool("list_graphics_options", "All graphics options that engines and games have, by the names people know (PBR, SSAO, SSGI, SSR, PCSS, TAA, MSAA, LOD, bloom, motion blur, depth of field, tone mapping, HDRI lighting, edge wear, decals, panel seams and about 80 more): what each does, its value now, its range, what it costs, and where it is kept. Use find for a part of them.".into(),
+            json!({ "find": text("Only options about this, such as ssao, shadows or lens") }), &[], true),
+        tool("set_graphics_options", "Change graphics options, all in one step: {\"contact_shadows\": 0.8, \"motion_blur\": 0.4, \"shadow_size\": 4096}. null brings back what is usual. A preset sets many at once, and options given with it win. Those of the scene's look are undone with undo; those of the project are kept in graphics.json and go into exported games.".into(),
+            json!({ "options": { "type": "object", "description": "Names from list_graphics_options with their new values" },
+                "preset": { "type": "string", "enum": ["fast", "balanced", "high_end", "film"], "description": "fast: the most frames. balanced: how the engine starts. high_end: the most real surfaces and light, for strong cards. film: like a film camera" } }), &[], false),
         tool("set_discord", "Connect the game to Discord: what friends see while someone plays, group size, join requests and invites. The person makes an application at discord.com/developers/applications and gives its application id. Scripts decide what is shown, see DISCORD in script_guide. Without arguments it returns the settings, the connection and what would be shown. Settings are kept in discord.json at once.".into(),
             json!({ "application_id": text("The long number of the application. Empty turns Discord off"),
                 "image": text("Name of a picture uploaded to the application under Rich Presence, Art Assets"), "image_text": text("Words when pointing at the picture"),
@@ -688,7 +718,7 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "undo" => "undo",
         "save_scene" => "save",
         "open_scene" => "open",
-        "play" | "stop" | "walk" | "find_way" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "menu_guide" | "list_menus" | "read_menu" | "write_menu" | "change_menu" | "picture_of_menu" | "press_menu" | "open_menu_designer" | "badge_guide" | "list_badges" | "read_badge" | "write_badge" | "change_badge" | "preview_badge" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "lanes_guide" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
+        "play" | "stop" | "lanes_guide" | "motion_guide" | "list_motions" | "read_motion" | "write_motion" | "change_motion" | "delete_motion" | "preview_motion" | "give_motion" | "import_motion" | "walk" | "find_way" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "menu_guide" | "list_menus" | "read_menu" | "write_menu" | "change_menu" | "picture_of_menu" | "press_menu" | "open_menu_designer" | "badge_guide" | "list_badges" | "read_badge" | "write_badge" | "change_badge" | "preview_badge" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
         "list_enemies" => "enemies",
         "game_settings" | "export_game" | "open_game" => name,
         "roblox_guide" | "get_roblox_game" | "write_roblox_script" | "read_roblox_script" | "use_roblox_scripts" | "press_roblox" | "export_roblox" | "import_roblox" | "publish_roblox" => name,
@@ -697,6 +727,7 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "list_starter_games" => "starters",
         "start_game" => "start_game",
         "list_building_blocks" => "blocks",
+        "list_weapons" => "weapons",
         "read_log" => "log",
         "set_camera" => "camera",
         "take_screenshot" => "screenshot",
@@ -707,6 +738,8 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "list_graphics_styles" => "styles",
         "save_graphics_style" => "save_style",
         "set_quality" => "quality",
+        "list_graphics_options" => "graphics_options",
+        "set_graphics_options" => "set_graphics",
         "set_discord" => "discord",
         _ => return None,
     })

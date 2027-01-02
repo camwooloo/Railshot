@@ -82,9 +82,9 @@ them in one step.
 | **Open world** | **Fights** | **Fast movement** |
 | <img src="docs/games/wild-valley.jpg" alt="A ruined tower in a green valley with autumn trees and mountains all around"> | <img src="docs/games/raider-keep.jpg" alt="Raiders surround an anime wanderer in the court of an old keep"> | <img src="docs/games/rooftop-run.jpg" alt="An anime runner on a roof high above a city, with lit signs ahead"> |
 | `--game wild-valley` | `--game raider-keep` | `--game rooftop-run` |
-| **Lanes and champions** | | |
-| <img src="docs/games/gaslight-lanes.jpg" alt="A lane between brick houses at dusk, with an iron railway above"> | | |
-| `--game gaslight-lanes` | | |
+| **Lanes and champions** | **First person, weapons** | |
+| <img src="docs/games/gaslight-lanes.jpg" alt="A lane between brick houses at dusk, with an iron railway above"> | <img src="docs/games/target-town.jpg" alt="A rifle held in first person in a sunny training town with targets"> | |
+| `--game gaslight-lanes` | `--game target-town` | |
 
 `--game blank` is a meadow and a player for a game of your own. A scene can also have no player at all, when a script does
 everything.
@@ -150,15 +150,18 @@ in your own words, then change any of its settings and save it as your own. Thes
 
 - **Open worlds.** Land up to 8 km wide: choose mountains, a valley, a canyon or dunes, then raise, smooth, flatten and paint it with
   brushes, lead roads through it and plant forests, by hand or with AI. Only what is near the player is drawn, solid and alive.
-- **Building blocks.** About 120 detailed pieces, from timber houses, trees and mountains to shop fronts, cars, dungeon walls and
+- **Building blocks.** About 150 detailed pieces, from timber houses, trees and mountains to shop fronts, cars, dungeon walls and
   space domes, in several variants. They fit every style. Place one, a row, or a thousand scattered ones in a single step.
+- **Everything for a shooter to start with.** Eleven weapons and three gadgets in five finishes, gloved hands, and over 30 pieces for
+  maps, all original and made in code. Press one on the Weapons shelf and the player holds it: aiming, recoil, scopes, reloading,
+  switching, hits and the display are done, and every number can be changed. Your AI tool does the same with one change.
 - **A studio for music and sound effects.** Open the Music page, or press F2. Arrange clips, write notes with the mouse or the computer
   keyboard, choose from over 50 instruments, and mix with room, echo and effects. Everything is worked out by the engine, so there
   are no recordings and no licences to mind. Two tracks and 14 effects are ready to use and to change. Games play them by name, and
   music changes over smoothly. AI tools can write, measure and change every note too.
 - **Sound without any work.** 55 built-in sounds, made by the engine itself: steps that suit the ground, landings, impacts, doors, coins,
   rain, wind and echo indoors. Your own WAV, OGG, MP3 and FLAC files go in a `sounds` folder.
-- **Visual effects you design yourself.** 38 are ready: fire, explosions, lightning, portals, healing, weather and more. Open the
+- **Visual effects you design yourself.** 44 are ready: fire, explosions, lightning, portals, healing, weather and more. Open the
   Effects page to take one apart or start your own: layers on a timeline, curves and colours over a particle's life, trails and bolts,
   with light, sound and a shake of the view. Give one to an object, or start it from a script with one line. The graphics card works
   out every particle by itself, and your AI tool can design them too.
@@ -178,6 +181,14 @@ in your own words, then change any of its settings and save it as your own. Thes
   people and goals. Give one to an object and it works.
 - **Lifelike light.** Sun and sky, bounced light, soft shadows, reflections, light shafts, fog, rain and snow, and
   materials with real roughness and metal. Or none of that: the drawn styles use the same renderer.
+- **Realistic materials by default.** Every surface is physically based (PBR), with 18 more ready ones such as marble, leather
+  and rusty metal, and a finish for single things: lacquer, velvet, wax or a soap bubble. Untick it for a new game, or ask your
+  AI tool for plain colours.
+- **Nearly 100 graphics options in one place.** The Graphics page has what high-end games offer, by the names you know: ambient
+  occlusion, screen space global illumination, contact shadows, parallax mapping, motion blur, lens flares, edge wear, panel
+  seams, decals, procedural clutter, ACES tone mapping and many more. HDRI panoramas can light a scene. Each tells what it costs, and costs nothing while it is off. AI tools can change all of them.
+
+  ![The Graphics page](docs/graphics.jpg)
 - **Faster on any graphics card.** Upscaling draws at a smaller size and scales up sharply. NVIDIA Reflex lowers input delay.
   [NVIDIA DLSS](#dlss) can be added.
 - **Large scenes.** Models get simpler far away, by themselves and without a visible change. What stands behind walls is
@@ -191,10 +202,13 @@ in your own words, then change any of its settings and save it as your own. Thes
   Characters keep their skeleton and animations: they stand, walk, run and jump by themselves as they are moved, and scripts
   play the rest. More animations for the same skeleton, such as those from Mixamo, can be added from separate files.
 - **Game scripts** in [Luau](https://luau.org), a small and fast language. They reload while you play.
+- **Motions.** Over 200 movements come along: walks, runs, turns, vaults, sitting down, opening doors, waving. The Motions page shows all of
+  them moving. Cut, join, mirror and slow them down, put a wave over a walk, bend single joints, make steps for any speed, or import a
+  recording (BVH, FBX, GLB), and give the result to anybody with arms and legs. AI tools can do all of this too.
 - **Cutscenes.** The Cutscenes page has a camera, actors, words and sounds on one timeline. Characters walk, act and speak, and the game goes on
   from where the cutscene ends. Try `--scene uninvited`.
 - **Bodies with weight.** Feet fit stairs and slopes, and anyone can be knocked over, fall by physics and get up again.
-- **Everything in one window.** Scene, characters, looks, blocks, effects, menus, cutscenes, music, controls and live AI tests are pages of one program, light or dark.
+- **Everything in one window.** Scene, characters, motions, looks, graphics, blocks, effects, menus, cutscenes, music, controls and live AI tests are pages of one program, light or dark.
   Drag blocks into the scene, move, turn and size them, and press Play or F1 to walk through it at once.
 - **Your game as its own program.** Press Export, choose a name and an icon, and send the exe to friends or put it on Steam. Players
   need nothing else. Play tests any scene with one press before, and AI tools can do all of this too.
@@ -428,7 +442,8 @@ of the program, and `crates/start` installs, updates and opens it. `installer` m
 [wgpu](https://wgpu.rs), [winit](https://github.com/rust-windowing/winit), [Rapier](https://rapier.rs),
 [Kira](https://github.com/tesselode/kira), [egui](https://github.com/emilk/egui), [Luau](https://luau.org) through
 [mlua](https://github.com/mlua-rs/mlua), [ufbx](https://github.com/ufbx/ufbx), [gltf](https://github.com/gltf-rs/gltf) and the
-[Rust MCP library](https://github.com/modelcontextprotocol/rust-sdk).
+[Rust MCP library](https://github.com/modelcontextprotocol/rust-sdk). The movements on the Motions page are made with
+[Ajian Motion](https://github.com/Ajian-Motion/ajian-motion) ([MIT license](crates/engine/src/motion/LICENSE-AJIAN-MOTION.txt)).
 
 ## License
 

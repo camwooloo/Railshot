@@ -1,0 +1,11 @@
+{
+  "about": "A thick ball of smoke that nobody sees through. It swells, stays as long as it is played, and thins out when stopped.",
+  "height": 1.6,
+  "endless": true,
+  "seconds": 4,
+  "sound": "smoke-pop",
+  "layers": [
+    {"name": "Cloud", "look": "smoke", "burst": 34, "rate": 15, "life": 4, "life_mix": 0.3, "from": "ball", "wide": 2.2, "speed": 0.35, "spread": 180, "drag": 0.5, "stir": 0.25, "stir_size": 1.6, "size": 3.4, "size_mix": 0.3, "grow": [[0, 0.35], [0.12, 0.85], [1, 1]], "spin": 16, "colors": [{"at": 0, "color": "#9fa9b8"}, {"at": 1, "color": "#c6cdd6"}], "fade": [[0, 0], [0.06, 0.95], [0.75, 0.9], [1, 0]], "shine": 0, "lit": 1, "dissolve": 0.35, "soft": 0.6},
+    {"name": "Wisps", "look": "smoke", "rate": 5, "life": 3, "from": "ball", "wide": 2.7, "speed": 0.5, "spread": 180, "drag": 0.4, "stir": 0.5, "size": 1.7, "grow": [[0, 0.4], [1, 1]], "spin": 30, "colors": [{"at": 0, "color": "#d5dae2"}], "fade": [[0, 0], [0.3, 0.4], [1, 0]], "shine": 0, "lit": 1, "dissolve": 0.6, "soft": 0.5}
+  ]
+}

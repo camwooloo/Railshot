@@ -1,0 +1,41 @@
+{
+  "about": "Quick and quiet, with a long ponytail and a hood-high collar",
+  "height": 1.68,
+  "build": 0.3,
+  "stance": "wary",
+  "skin": "#f0cdb6",
+  "face": {
+    "jaw": 0.3,
+    "chin": 0.65,
+    "mood": 0.6,
+    "mark": "paint"
+  },
+  "eyes": {
+    "color": "#8c6ce0",
+    "shape": "almond",
+    "open": 0.45,
+    "tilt": 0.65
+  },
+  "hair": {
+    "style": "ponytail",
+    "color": "#2a2a3c",
+    "tips": "#8a70e0",
+    "pin": false
+  },
+  "outfit": {
+    "top": "shirt",
+    "waist": "belt",
+    "main": "#353247",
+    "second": "#4a4d60",
+    "accent": "#a98cff",
+    "scarf": false,
+    "cape": false,
+    "torn": 0
+  },
+  "armour": {
+    "amount": "light",
+    "style": "ranger",
+    "metal": "#4a4d60",
+    "accent": "#a98cff"
+  }
+}

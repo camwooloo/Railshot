@@ -377,6 +377,7 @@ pub fn make(look: &Look) -> Result<Model, String> {
         rig.heft = 0.5;
         rig.moods = [&[1, 1, 3][..], &[1], &[5, 7], &[1, 6], &[1, 3], &[1, 5, 4]][look.stance as usize % 6].to_vec();
     }
+    crate::motion::usual::dress(&mut model);
     Ok(model)
 }
 

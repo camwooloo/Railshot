@@ -8,7 +8,7 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 
 ```powershell
 .\target\release\railshot.exe          # play (F1 editor, F11 full screen, Esc frees the mouse)
-.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, looks, blocks, effects, menus, cutscenes, music, controls or roblox starts there
+.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, motions, looks, graphics, blocks, effects, menus, cutscenes, music, controls or roblox starts there
 .\target\release\railshot.exe --edit   # start in the editor
 .\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
@@ -56,6 +56,8 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `nav.rs` | Finding a way around walls, walking, sight and cover, for scripts. Costs nothing in scenes where nobody uses it |
 | `foes.rs`, `ready/enemy.luau`, `ready/hero.luau` | Enemies: the change `enemy`, the look of each kind, what they do in the game, and how the player fights back |
 | `lanes.rs`, `lanes/`, `ready/lanes.luau` | Matches on lanes, as in a MOBA: the change `lanes`, the heroes, and the scripts that play them. `rules.rs` has every setting, `change.rs` the change `match`, `scenery.json` the places, `abilities.json` the ready abilities |
+| `arms.rs`, `arms/`, `ready/gun.luau` | Weapons for shooters, apart from the kit: the shapes, `points.json` with every grip, muzzle and sight, the change `weapons`, and how they are held and fired |
+| `kit/tactical.rs` | Map pieces for shooters, without weapons |
 | `ship.rs`, `ship/` | Games as their own programs: `game.json`, which files go along, the icon and name in the exe (`program.rs`), and what players see around the game (`face.rs`). The window for it is `editor/export.rs` |
 | `script.rs` | Luau scripts. `GUIDE` in it is what AI tools read. `script/keep.rs` is what they save |
 | `controls.rs`, `pad.rs` | Actions by name with their keys and gamepad buttons, and reading gamepads on a thread of its own (Windows only, other systems get a stand-in) |
@@ -70,9 +72,15 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `vfx.rs`, `vfx/`, `shaders/vfx.wgsl` | Visual effects: the format, `show.rs` playing them, `draw.rs` the renderer's part, `ready/` the ready ones, `pictures.rs` the pictures in particles, `mini.rs` small moving pictures of effects, `tools.rs` for AI tools |
 | `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `land.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `effects.rs`, `menus.rs`, `cutscenes.rs`, each around one picture of the renderer, `controls.rs` for buttons and saved games, and `roblox.rs` with its script editor. `widgets.rs` is every control, `curves.rs` curves and colour bars, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
+| `graphics.rs`, `editor/graphics.rs` | The list of all graphics options by their known names, with costs and presets, for the Graphics page and AI tools. Values live in `look.rs` (per scene), `detail.rs` (`graphics.json`, per project) or with the renderer |
+| `dome.rs` | Pictures of a whole sky (HDRI) from the project's `skies` folder, which take the place of the painted sky |
+| `strew.rs` | Clutter on floors and broken edges on walls: small real shapes that are only drawn, placed by chance that is the same each time |
+| `materials.rs` | Ready materials with real roughness, metal and bumps, painted by code when a scene needs them |
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
 | `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
+| `rig/steps.rs`, `rig/hold.rs` | Starting and stopping by the metres that are left, and holding planted feet in place while one movement goes over into another |
+| `motion/` | The studio for movements: `library.rs` the 234 that come along, `read.rs` the body they are made for, `fit.rs` giving them to any figure, `make.rs` cutting, joining and changing them, `bring.rs` importing recordings, `give.rs` who has what, `usual.rs` what the anime characters have from it, `tools.rs` for AI tools. The page is `editor/motions.rs` |
 | `limbs.rs` | Finds the limbs of any skeleton, and sets feet on stairs and slopes |
 | `limp.rs` | Bodies that fall by physics, come to rest and get up |
 | `cutscene.rs` | Cutscenes: the format, playing them in a game and looking at any moment of one. `GUIDE` in it is what AI tools read |
@@ -97,6 +105,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 
 ## The program's pages
 
+- A new graphics option starts off, costs nothing while it is off (an `override` constant in the shaders drops its code), leaves existing scenes as they are, and gets a line in `graphics.rs`.
 - There is one window. A new tool becomes part of a page, drawn with `widgets.rs` and the colours of `look.rs`, light and dark. Never open a second window for it.
 - egui locks its data while a closure of `ui.input`, `ui.data` or `ui.data_mut` runs. Asking `ui` or a response anything inside one stops the whole program, so ask before.
   The test `every_button_can_be_pressed_and_pulled` finds this. Run it after every change to a page.
@@ -110,6 +119,7 @@ The `railshot` server in `.mcp.json` gives the tools. Start with `start_engine`,
 For a new game, start from the closest one in `list_starter_games` with `start_game`. It already plays, sounds and looks right.
 For places, use `list_building_blocks` and the `place`, `row` and `scatter` changes instead of plain boxes.
 For a look, read `list_graphics_styles`, start from the closest style and change its settings to fit the person's words.
+For single graphics options (PBR, SSAO, SSGI, motion blur and so on), use `list_graphics_options` and `set_graphics_options`.
 For game rules, read `script_guide` first.
 The engine then runs without a window or sound, so it never interrupts the person at the computer. They can open
 it from the system tray icon, one for all engines. Never start it from the command line for your own checks without `--background`.
@@ -171,6 +181,17 @@ Start a new game from the starter `gaslight-lanes`. The blocks are in `kit/gasli
 - Coats, golems and the giant have bones and clips from `kit/puppet.rs`. Those that belong to a crowd (`Rig.crowd`) stand still and are drawn together when far away. Keep that, it is what a full lane costs.
 - All names, figures and places are our own. Take nothing from other games.
 
+## Weapons and maps for shooters
+
+The op `weapons` in `change_scene` gives the player weapons to hold and fire in first person: `{"op": "weapons", "list": ["rifle", "knife"]}`. `list_weapons` names all
+with their points and finishes. What each does stands at the top of `ready/gun.luau`, and an entry in the list can change any of it. Things to shoot at are enemies, or
+the block `tac-target` with the script `target`. The starter game `target-town` shows all of it, made from the blocks of the theme `tactical`.
+- Weapons are models `arms/NAME/FINISH`, in parts: `arms/NAME-body`, `-magazine`, `-action` and `-hands`. They stay out of `kit`, out of menu icons and out of anything for making real objects.
+- After a change to a shape run `WRITE_POINTS=1 cargo test -p railshot the_table_of_points`, and keep every model under 60,000 triangles:
+  `cargo test -p railshot triangles_of_shooters -- --ignored --nocapture`.
+- `o:hold(place, turn, point)` in scripts keeps any object in the player's view. It follows the camera of the same frame, so it never lags behind.
+- All are original. Never copy those of existing games, or real ones.
+
 ## Saved games, keys and gamepads
 
 - Ask for actions, never for keys: `input.pressed("use")`, and `input.label("use")` for what to press. The game's list is `controls.json` in the
@@ -193,10 +214,24 @@ All characters of one height have the same box, so changing hair or clothes neve
 `import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the
 same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, sprint, jump and fall play by themselves.
 `Stop`, `Land`, `LandRun`, `AirJump`, `DashJump`, `WallJump` and `SlideUp` lead from one thing into the next where a model has them (`Motion::lead` in `rig.rs`).
+Starting and stopping come from the library of motions, by the list in `motion/usual.rs`, and follow the metres (`rig/steps.rs`). A line there replaces the movement of that name.
 How the anime characters move is made by `tools/motion/anime_moves.py`, which writes `kit/anime_moves.glb`: change the script, run it, and look at it with
 `preview.py` beside it. Every new animation goes on with the speed that the limbs had (`rig/heft.rs`), so nothing needs the same first picture.
 Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.
 Characters look towards +Z in their files. Changing faces (morph targets) are not supported yet.
+
+## Motions
+
+The page Motions and the tools `motion_guide`, `list_motions`, `write_motion`, `change_motion`, `preview_motion`, `give_motion` and `import_motion`.
+A motion is `motions/NAME.json`, put together from others, or `motions/NAME.motion`, an imported recording. `motions.json` says who plays what under which name.
+- The library is made with [Ajian Motion](https://github.com/Ajian-Motion/ajian-motion), whose code and tracks are under the MIT license. Its character Ajian, `Ajian-AC02.ajian`
+  and the full kit are not: never use, ship or show them. The notice in `motion/LICENSE-AJIAN-MOTION.txt` goes along with every installer and every exported game.
+- `tools/motion/library.py` packs the library from the lines in `library.txt`. To look at motions without the engine, see the top of `motion/look.rs` and `tools/motion/watch.py`.
+- Every figure with two arms and two legs can have them. `fit.rs` works in lengths of legs, so that what stands on the ground stands there on every body.
+- Motions are made and fitted when a model is loaded or its motions change, never while a game draws a picture. A motion of the library is unpacked only when somebody wants it.
+- The anime characters take Start, Stop, the turns and Vault from `usual.rs`. Without a line there the one of `anime_moves.py` counts, as for walking, running and sprinting, which flow into the fast moves.
+- A clip with a path (`Rig::paths`) knows where the body goes. `o:animate("Vault", {go = true})` takes the object along, and Start and Stop use it to fit the real way.
+- To see the page after a change: `DESIGNER=folder cargo test -p railshot a_motion_is_changed`, and press everything on it with `DESK=Motions cargo test -p railshot every_button`.
 
 ## Feet, falling bodies and cutscenes
 

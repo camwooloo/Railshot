@@ -64,6 +64,10 @@ OBJECTS  `self` is the object the script belongs to (nil in a scene script).
   o:move_to(v)  place it there at once. Setting o.position moves it smoothly, and carries a player who stands on it
   o:copy{position=p}    another object like this one, with what differs. Keep a hidden one in the scene as the pattern for many.
                 Its own model has to stand in the scene, so this is the way to make more of an imported model or a building block
+  o:point(v)    where a point of it is in the world, measured from its middle
+  o:hold(place, turn, point)  keeps it in front of the camera, such as a torch or a tool in the hand: place is right, up and ahead
+                in metres, turn is pitch, yaw and roll, point is what of it sits there (its middle without that). It needs solid=false.
+                Call it again to move it in the view. o:hold() lets go
   o:push(v)     a push in kg m/s, for loose objects    o:look_at(v)    o:destroy()
 
 ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by how they are moved and by the names of
@@ -73,6 +77,7 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
                         o:animate("Death", {hold=true}) stays in the last pose, {speed=1.5} plays it faster
                         {upper=true} plays it only with the arms and the chest, while the legs go on walking, and {stays=0.5} keeps its last
                         pose for so many seconds. o:aim(direction) turns the chest there meanwhile, up and down too
+                        {go=true} takes the character along where the movement goes and turns, for given motions such as vaults and turns
   o.animation = "Sit"   plays one again and again until it is nil again. "none" keeps still
   o:rest()              ends what o:animate has started.   o.playing is the name of what plays now, o.animations a list
   o.face = "smile"      shows a face of characters that have several (o.faces lists them), until it is nil again.
@@ -512,6 +517,32 @@ impl UserData for Handle {
             h.place(from_lua(v)?, h.pose()?.1, true);
             Ok(())
         });
+        // In front of the camera: right, up and ahead in metres, turned by pitch, yaw and roll, with this point of it at that place.
+        m.add_method("hold", |_, h, (at, turn, point): (Option<Vector>, Option<Vector>, Option<Vector>)| {
+            let g = &mut *h.game.borrow_mut();
+            let Some(i) = g.world.at(h.id) else { return Err(h.gone()) };
+            let Some(at) = at else {
+                g.world.held.remove(&h.id);
+                g.world.changed = true;
+                return Ok(());
+            };
+            if g.world.scene.objects[i].solid || g.world.things[i].body.is_some() {
+                return Err(lua_error("only objects with solid=false that aren't loose can be held"));
+            }
+            let (at, turn, point) = (from_lua(at)?, turn.map_or(Ok(Vec3::ZERO), from_lua)? * (std::f32::consts::PI / 180.0), point.map_or(Ok(Vec3::ZERO), from_lua)?);
+            // Models look towards +Z, and the camera towards -Z.
+            let rot = glam::Quat::from_euler(glam::EulerRot::YXZ, turn.y, turn.x, turn.z) * glam::Quat::from_rotation_y(std::f32::consts::PI);
+            let pose = (Vec3::new(at.x, at.y, -at.z) - rot * point, rot);
+            g.world.held.entry(h.id).or_insert([pose; 2])[1] = pose;
+            let v = g.player.view(&g.world, 1.0);
+            g.world.set_pose(h.id, v.eye + v.rot * pose.0, v.rot * pose.1, false);
+            Ok(())
+        });
+        // Where a point of the object is in the world. With a second one, the first is measured from there and not from the middle.
+        m.add_method("point", |_, h, (at, from): (Vector, Option<Vector>)| {
+            let (pos, rot) = h.pose()?;
+            Ok(to_lua(pos + rot * (from_lua(at)? - from.map_or(Ok(Vec3::ZERO), from_lua)?)))
+        });
         m.add_method("push", |_, h, v: Vector| {
             let v = from_lua(v)?;
             h.body(|b| b.apply_impulse(v, true))
@@ -536,7 +567,14 @@ impl UserData for Handle {
                 let stays = finite(how.as_ref().and_then(|t| t.get::<Option<f32>>("stays").transpose()).transpose()?.unwrap_or(0.0))?;
                 return h.mover(|m| m.motion.play_upper(&m.rig, &name, speed, stays))?.map_err(lua_error);
             }
-            h.mover(|m| m.motion.play(&m.rig, &name, speed, hold))?.map_err(lua_error)
+            let go = how.as_ref().and_then(|t| t.get::<Option<bool>>("go").transpose()).transpose()?.unwrap_or(false);
+            h.mover(|m| {
+                let seconds = m.motion.play(&m.rig, &name, speed, hold)?;
+                if go && !m.motion.go_along(&m.rig) {
+                    return Err(format!("{name} has no way of its own to go along. Motions from the Motions page that leave their place have one"));
+                }
+                Ok(seconds)
+            })?.map_err(lua_error)
         });
         m.add_method("aim", |_, h, to: Option<Vector>| {
             let to = to.map_or(Ok(Vec3::ZERO), from_lua)?;

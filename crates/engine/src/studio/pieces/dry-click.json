@@ -1,0 +1,54 @@
+{
+  "about": "The trigger of an empty weapon",
+  "tempo": 60,
+  "loudness": -24,
+  "versions": 3,
+  "vary": 0.15,
+  "room": {
+    "size": 0.25,
+    "seconds": 0.4,
+    "bright": 0.5,
+    "before": 0.004
+  },
+  "tracks": [
+    {
+      "name": "Click",
+      "instrument": {
+        "preset": "tick",
+        "ring": 0.05,
+        "hard": 0.9,
+        "bright": 0.8
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.108,
+          "notes": [
+            [0, "E6", 0.03, 1],
+            [0.028, "A5", 0.03, 0.5]
+          ]
+        }
+      },
+      "volume": 0,
+      "room": 0.05
+    },
+    {
+      "name": "Metal",
+      "instrument": {
+        "preset": "clang",
+        "ring": 0.05,
+        "bright": 0.8,
+        "tune": 0
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.09,
+          "notes": [
+            [0, "C6", 0.04, 0.7]
+          ]
+        }
+      },
+      "volume": -4,
+      "room": 0.05
+    }
+  ]
+}

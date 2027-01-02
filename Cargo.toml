@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/engine", "crates/front", "crates/mcp", "crates/start"]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/camwooloo/Railshot"
@@ -21,7 +21,8 @@ opt-level = 3
 opt-level = 3
 lto = "fat"
 codegen-units = 1
-panic = "abort"
+# A mistake in a script comes back as an error that unwinds through mlua. With "abort" it would end the whole engine.
+panic = "unwind"
 debug = "line-tables-only"
 
 # Quick optimised build while working: cargo build --profile fast

@@ -12,16 +12,16 @@ use crate::scene::Rgb;
 use flate2::Compression;
 use flate2::read::{DeflateDecoder, DeflateEncoder};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 /// The folders of a project that games can use. A feature with a folder of its own has to add it here.
-pub const FOLDERS: &[&str] = &["scenes", "scripts", "models", "materials", "sounds", "characters", "styles", "effects", "menus", "badges", "pictures", "fonts"];
+pub const FOLDERS: &[&str] = &["scenes", "scripts", "models", "materials", "sounds", "characters", "motions", "styles", "effects", "menus", "badges", "pictures", "fonts", "skies"];
 /// Files beside them that always go along.
-const FILES: &[&str] = &[SETTINGS, "style.json", "discord.json", "controls.json", ICON];
+const FILES: &[&str] = &[SETTINGS, "style.json", "discord.json", "controls.json", crate::detail::FILE, crate::motion::give::FILE, ICON];
 const SETTINGS: &str = "game.json";
 /// The person's own icon, if they chose one.
 const ICON: &str = "game-icon.png";
@@ -420,6 +420,8 @@ pub fn parts(root: &Path, p: &Project) -> Result<Parts, String> {
     let mut out = Parts::default();
     let mut words = Words::default();
     words.whole.insert(p.start.clone());
+    // The motions that figures have been given. They are small, so all of them go along.
+    words.json(&json!(crate::motion::give::given(root)));
     let mut taken = vec![p.everything; all.len()];
     let mut read = vec![false; all.len()];
     // The ready-made scripts are in the program, but they can name things of the project.
@@ -499,7 +501,7 @@ fn missing(root: &Path, scenes: &[String], all: &[Item], notes: &mut Vec<String>
         for name in scene.objects.iter().filter_map(|o| o.model.as_ref()) {
             let known = match name.strip_prefix(crate::character::PREFIX) {
                 Some(n) => has("characters", n) || crate::foes::look(name).is_some() || crate::lanes::look(name).is_some(),
-                None => name.starts_with(crate::kit::PREFIX) || has("models", name),
+                None => name.starts_with(crate::kit::PREFIX) || crate::arms::is(name) || has("models", name),
             };
             if !known {
                 gone.insert(format!("the model {name}"));
@@ -597,6 +599,10 @@ pub fn export(root: &Path, p: &Project, from: &Path, done: &AtomicU32) -> Result
         std::fs::create_dir_all(&data).and_then(|_| std::fs::write(data.join(SETTINGS), &settings)).map_err(show(&data))?;
         inside.push((format!("{BESIDE}/{SETTINGS}"), data.join(SETTINGS)));
     }
+    // The motions that come along ask for their notice to go with every copy. It is also in the program: --licenses shows it.
+    let notice = folder.join("licenses.txt");
+    std::fs::write(&notice, crate::motion::library::LICENSE).map_err(show(&notice))?;
+    inside.push(("licenses.txt".into(), notice));
     // NVIDIA's part is a file of its own, which has to stand beside the program.
     if let Some(dlss) = from.parent().map(|f| f.join("nvngx_dlss.dll")).filter(|f| crate::dlss::BUILT_IN && f.is_file()) {
         let to = folder.join("nvngx_dlss.dll");

@@ -12,7 +12,7 @@ use std::f32::consts::{PI, TAU};
 
 pub mod anime;
 pub mod moves;
-mod brush;
+pub(crate) mod brush;
 mod carved;
 mod city;
 mod gaslight;
@@ -27,7 +27,9 @@ mod land;
 mod moor;
 mod ruins;
 mod shrine;
+pub mod slab;
 pub mod solids;
+mod tactical;
 mod village;
 
 pub const PREFIX: &str = "kit/";
@@ -53,7 +55,7 @@ pub struct Block {
 }
 
 pub fn all() -> impl Iterator<Item = &'static Block> {
-    [village::BLOCKS, nature::BLOCKS, land::BLOCKS, moor::BLOCKS, carved::BLOCKS, city::BLOCKS, gaslight::BLOCKS, people::BLOCKS, places::BLOCKS, shrine::BLOCKS, plants::BLOCKS, ruins::BLOCKS, hall::BLOCKS, anime::BLOCKS, solids::BLOCKS].into_iter().flatten()
+    [village::BLOCKS, nature::BLOCKS, land::BLOCKS, moor::BLOCKS, carved::BLOCKS, city::BLOCKS, gaslight::BLOCKS, people::BLOCKS, places::BLOCKS, shrine::BLOCKS, plants::BLOCKS, ruins::BLOCKS, hall::BLOCKS, tactical::BLOCKS, anime::BLOCKS, solids::BLOCKS].into_iter().flatten()
 }
 pub fn find(name: &str) -> Option<&'static Block> {
     all().find(|b| b.name == name)
@@ -78,11 +80,16 @@ pub fn make(name: &str) -> Result<Model, String> {
     })?;
     let mut m = Maker::new(seed(block, variant), variant);
     (block.make)(&mut m);
+    finish(m, block.name)
+}
+
+/// What a maker has built, as a model.
+pub(crate) fn finish(m: Maker, name: &str) -> Result<Model, String> {
     if let Some(model) = m.whole {
         return Ok(model);
     }
     let count = m.tris.len();
-    let info = PartInfo { name: block.name.into(), material: String::new(), surface: Material::Plain, color: None, triangles: count };
+    let info = PartInfo { name: name.into(), material: String::new(), surface: Material::Plain, color: None, triangles: count };
     let corners: Vec<Vec3> = m.sheets.iter().flat_map(|s| s.corners.iter().map(|c| c.0)).collect();
     let kept: Vec<bool> = if m.puppet.is_some() { m.tris.iter().map(puppet::keeps).collect() } else { vec![] };
     let mut model = Model::build_with(m.tris, vec![info], &corners)?;
@@ -153,11 +160,13 @@ pub struct Maker {
     /// Its bones, if it can move.
     puppet: Option<Box<puppet::Puppet>>,
     inside: u32,
+    /// Paint wears off the softened edges of what is made now.
+    pub(crate) wears: bool,
 }
 
 impl Maker {
-    fn new(seed: u32, variant: u32) -> Self {
-        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])), whole: None, sheets: vec![], masonry: None, plain: false, solids: None, puppet: None, inside: 0 }
+    pub(crate) fn new(seed: u32, variant: u32) -> Self {
+        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])), whole: None, sheets: vec![], masonry: None, plain: false, solids: None, puppet: None, inside: 0, wears: false }
     }
 
     // Pictures
@@ -382,6 +391,10 @@ impl Maker {
             self.inside -= 1;
             return;
         }
+        let paint = self.part;
+        if self.wears {
+            self.part |= crate::assets::WORN;
+        }
         for a in 0..3 {
             let (u, v) = ((a + 1) % 3, (a + 2) % 3);
             for (x, y) in [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
@@ -406,6 +419,7 @@ impl Maker {
             }
             self.tri(p, n);
         }
+        self.part = paint;
         self.inside -= 1;
     }
     /// A box from one point to another, with the grain of the wood along it.
