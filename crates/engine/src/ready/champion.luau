@@ -48,7 +48,7 @@ local u = {
 u.health, u.mana = u.max, u.max_mana
 all[self.id] = u
 -- Everything for a match that is seen from above.
-local A = { on = false, order = { kind = "stop" }, swing = 0, next = 0, look_until = 0 }
+local A = { on = false, order = { kind = "stop" }, swing = 0, next = 0, look_until = 0, speed = 4.6 }
 
 local now_slow, slow_until, stun_until, boon, boon_until = 0, 0, 0, nil, 0
 local clip, reload_until, shot_at, last_shot = SHOT.clip, 0, 0, 0
@@ -518,7 +518,7 @@ end
 
 -- SEEN FROM ABOVE
 function A.reach() return SHOT.range * (1 + gives("range")) end
-function A.pace() return (set.speed or 4.6) * (1 + gives("speed")) * (if boon == "haste" and time() < boon_until then 1.3 else 1) * (if time() < slow_until then 1 - now_slow else 1) end
+function A.pace() return (set.speed or A.speed) * (1 + gives("speed")) * (if boon == "haste" and time() < boon_until then 1.3 else 1) * (if time() < slow_until then 1 - now_slow else 1) end
 function A.rest() return SHOT.rest / (1 + gives("quick")) end
 function A.go(to, near) body:walk_to(to, { speed = A.pace(), near = near or 0.12, soon = true }) end
 function A.can_learn(n)
@@ -698,7 +698,7 @@ function A.begin()
         if a.does == "dash" then a.range = math.min(a.range, 6) end
         if a.radius then a.radius = math.min(a.radius, 7) end
     end
-    u.reach, u.home, u.skill, u.lane, u.role, u.pace = SHOT.range, home, skill, set.lane or 1, set.role, set.speed or 4.6
+    u.reach, u.home, u.skill, u.lane, u.role, u.pace = SHOT.range, home, skill, set.lane or 1, set.role, set.speed or A.speed
     on("order", function(o) if o.object == self.id then A.take(o) end end)
     on("learn", function(l)
         if l.object == self.id and A.learn(l.n) and you then sound("power_up", { volume = 0.4, pitch = 1.4 }) end

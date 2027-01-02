@@ -257,7 +257,7 @@ pub fn change(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value,
     if let Some(k) = all.keys().find(|k| !PARTS.contains(&k.as_str())) {
         return Err(format!("match has no part '{k}'. It has: {}. Read lanes_guide", PARTS[1..].join(", ")));
     }
-    let Some(id) = has(scene) else { return Err("this scene has no match yet. Make one with {\"op\": \"lanes\"}, or start the starter game gaslight-lanes".into()) };
+    let Some(id) = has(scene) else { return Err("this scene has no match yet. Make one with {\"op\": \"lanes\"}, or start one of the starter games gaslight-lanes and rune-vale".into()) };
     if all.len() < 2 {
         return Err(format!("say what to change: {}", PARTS[1..].join(", ")));
     }

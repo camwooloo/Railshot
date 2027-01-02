@@ -203,7 +203,7 @@ pub struct Game {
     pub about: &'static str,
 }
 
-pub const GAMES: [Game; 14] = [
+pub const GAMES: [Game; 15] = [
     Game { id: "village-quest", name: "Village quest", about: "Third person" },
     Game { id: "neon-city", name: "Neon city", about: "First person" },
     Game { id: "side-platformer", name: "Side platformer", about: "Side view" },
@@ -217,6 +217,7 @@ pub const GAMES: [Game; 14] = [
     Game { id: "raider-keep", name: "Raider keep", about: "Fights" },
     Game { id: "rooftop-run", name: "Rooftop run", about: "Fast movement" },
     Game { id: "gaslight-lanes", name: "Gaslight lanes", about: "Lanes and champions" },
+    Game { id: "rune-vale", name: "Rune vale", about: "MOBA from above" },
     Game { id: "target-town", name: "Target town", about: "Weapons" },
 ];
 
@@ -258,7 +259,7 @@ macro_rules! pictures {
 pictures!(
     "red-moor", "rainy-neon", "anime", "crimson-hall", "winter", "retro-pixel", "horror", "space", "golden-hour", "summer-road", "hand-painted",
     "low-poly", "noir", "comic-ink", "dreamy-pastel", "cartoon", "realistic-day", "overcast", "moonlit-night", "dark-anime", "dark-hall",
-    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "rooftop-run", "target-town", "gaslight-lanes",
+    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "rooftop-run", "target-town", "gaslight-lanes", "rune-vale",
     "fallen-keep", "fallen-keep-red", "summer-road-dusk", "landing-bay", "gaslight",
 );
 

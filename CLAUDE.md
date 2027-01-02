@@ -167,11 +167,16 @@ Where the time goes until characters can be drawn: `cargo test --profile fast -p
 
 ## Games with lanes
 
-The op `lanes` in `change_scene` makes a whole map for two sides, as in a MOBA: `lanes` 1 to 4, `length`, `heroes` for each side or a list of them, `skill`, and `scenery`
+The op `lanes` in `change_scene` makes a whole map for two sides, as in a MOBA. From behind a champion: `lanes` 1 to 4, `length`, `heroes` for each side or a list of them, `skill`, and `scenery`
 (`gaslight`, `blossom`, `ruins`, `neon`, `winter`, or `none` to build your own place around the rules). It is in `lanes.rs`, which only puts simpler ops together, and the shelf Lanes of the editor uses the same.
 To change a match, read `lanes_guide` and use the op `match`: heroes, abilities, rules, sides, troops, towers, creatures, shops, and `map` to make it anew with everything else kept.
 People do the same in the editor: the button Change the match in the settings of the scene, and the settings of every champion, tower, creature, boon and shop (`editor/matches.rs`).
 Start a new game from the starter `gaslight-lanes`. The blocks are in `kit/gaslight.rs`, the heroes' looks and abilities in `lanes/`.
+- `{"op": "lanes", "layout": "classic"}` is the other kind, a traditional MOBA seen from above and played with the mouse, in the starter `rune-vale`. Its map is `lanes/above.rs` (ways, woods, bushes, camps), its places (`vale`, `frost`, `blossom`)
+  `lanes/places.json`, its ten heroes `lanes/classic.json`, its goods `lanes/wares.json`, and its blocks `kit/vale.rs`. The scene's player has the kind `none`, and its `body` is the champion, which takes orders in messages (`order`, `learn`).
+  `ready/above.luau` is the person's camera, mouse and rings, `ready/mind.luau` the computer. Both only give orders to `champion`, so that nobody can do more than another. What counts only there asks `M.view` or `A.on`.
+  Actions of games seen from above, with their keys, are `ABOVE` and `SWAPS` in `controls.rs`. A whole match in numbers: add `LANES_ABOVE=1` to the line below. It should be won between 12 and 18 minutes.
+  The test `the_map_is_open_where_it_should_be` finds ways that are blocked. The sun of its places stands high and behind the camera, or shadows and the river's glare hide the fight.
 - Every setting stands once, in the tables of `lanes/rules.rs`: the checks, `lanes_guide` and the editor come from there, and a test compares them with the scripts.
 - A scenery is data too: which blocks stand for the pieces of the map, the materials of ground and ways, and a graphics style. Add one in `lanes/scenery.json`, and the editor, the guide and a test that plays it have it at once.
 - `ready/lanes.luau` is the heart: waves, troops, shots, money, health bars, the small map, who wins. `tower`, `champion`, `camp`, `boon` and `market` talk to it in messages.

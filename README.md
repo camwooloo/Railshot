@@ -83,8 +83,8 @@ them in one step.
 | <img src="docs/games/wild-valley.jpg" alt="A ruined tower in a green valley with autumn trees and mountains all around"> | <img src="docs/games/raider-keep.jpg" alt="Raiders surround an anime wanderer in the court of an old keep"> | <img src="docs/games/rooftop-run.jpg" alt="An anime runner on a roof high above a city, with lit signs ahead"> |
 | `--game wild-valley` | `--game raider-keep` | `--game rooftop-run` |
 | **Lanes and champions** | **First person, weapons** | |
-| <img src="docs/games/gaslight-lanes.jpg" alt="A lane between brick houses at dusk, with an iron railway above"> | <img src="docs/games/target-town.jpg" alt="A rifle held in first person in a sunny training town with targets"> | |
-| `--game gaslight-lanes` | `--game target-town` | |
+| <img src="docs/games/gaslight-lanes.jpg" alt="A lane between brick houses at dusk, with an iron railway above"> | <img src="docs/games/target-town.jpg" alt="A rifle held in first person in a sunny training town with targets"> | <img src="docs/games/rune-vale.jpg" alt="Champions and troops in blue and red fight at a river, seen from above"> |
+| `--game gaslight-lanes` | `--game target-town` | `--game rune-vale` |
 
 `--game blank` is a meadow and a player for a game of your own. A scene can also have no player at all, when a script does
 everything.
@@ -178,6 +178,8 @@ in your own words, then change any of its settings and save it as your own. Thes
 - **Lanes, towers and champions.** One command, or one card on the shelf, makes a whole map for two sides, as in a MOBA: one to four
   lanes, bases, towers, troops in waves, creatures, a shop, a small map, and champions with four abilities each that you change without
   code. You play one of them and the computer plays all others, on both sides. Try it with `--game gaslight-lanes`.
+- **The traditional MOBA too,** seen from above and played with the mouse: click to walk and attack, aim four abilities, strike the last blow for gold, buy things,
+  and watch a small map of three lanes, woods and a river. Five against five, with nine champions played by the computer. Try it with `--game rune-vale`.
 - **Ready-made scripts** for coins, keys, doors, springs, moving and crumbling platforms, checkpoints, creatures, talking
   people and goals. Give one to an object and it works.
 - **Lifelike light.** Sun and sky, bounced light, soft shadows, reflections, light shafts, fog, rain and snow, and

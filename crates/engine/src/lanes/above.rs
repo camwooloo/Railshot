@@ -218,6 +218,9 @@ pub(super) fn ops(p: &Plan, m: &mut Map2) {
         let turn = [135.0, -45.0][t];
         let to = |x: f32, z: f32| [x * s, 0.0, z * s];
         let tower = |data: Value| json!({ "script": "tower", "locked": true, "data": data });
+        // Nobody walks up its steps, where the stones would hold them.
+        let [x, y, z] = to(HEARTH.x, HEARTH.y);
+        m.ops.push(json!({ "op": "add", "object": { "name": "Edge of the heart", "shape": "cylinder", "size": [9.2, 3.0, 9.2], "position": [x, y + 1.5, z], "visible": false, "locked": true } }));
         m.with("hearth", v, to(HEARTH.x, HEARTH.y), turn, &format!("Heart {team}"), tower(json!({ "team": team, "core": true, "name": "the heart", "range": 9, "damage": 60, "health": 3200 })));
         // Each lane has three: far out, half way, and at the gate of the base.
         let spots = [

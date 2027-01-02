@@ -41,7 +41,7 @@ pub const CHAMPION: &[Field] = &[
     f("health", "Health", Number(50.0, 5000.0, ""), "560", "At level 1"),
     f("health_level", "Health each level", Number(0.0, 400.0, ""), "38", "More health with each level"),
     f("regen", "Health back", Number(0.0, 60.0, " /s"), "3", "Health that comes back each second"),
-    f("speed", "Speed", Number(1.0, 15.0, " m/s"), "6", "For champions of the computer. The person's own speed is in the player settings of the scene"),
+    f("speed", "Speed", Number(1.0, 15.0, " m/s"), "6", "For champions of the computer, and for all of them when seen from above, where 4.6 is usual. Otherwise the person's own speed is in the player settings of the scene"),
     f("lane", "Lane", Number(1.0, 4.0, ""), "1", "Where a champion of the computer starts"),
     f("skill", "Skill", Number(0.0, 1.0, ""), "0.5", "How well the computer plays it. 0 is easy, 1 is hard"),
     f("money", "Money at the start", Number(0.0, 20000.0, ""), "0", ""),

@@ -115,7 +115,7 @@ ENEMIES  The ready-made script `enemy` does all of this: put it on a character, 
   on("beaten", ...)  somebody was beaten   on("spotted", function(id) ... end)  an enemy has seen someone
   on("enemies_left", function(n) ... end)  how many of the enemies are left, whenever that changes. 0 opens a gate, or wins the game
 
-LANES  A match between two sides as in a MOBA is ready-made: the change {"op": "lanes", "lanes": 3} in change_scene makes the map, and these scripts play it:
+LANES  A match between two sides as in a MOBA is ready-made: the change {"op": "lanes", "lanes": 3} in change_scene makes the map ("layout": "classic" one seen from above, for the mouse), and these scripts play it:
   `lanes` (waves, money, shots, who wins), `tower`, `champion` (the player's body and the computer's, four abilities each), `camp`, `boon` and `market`.
   New champions, abilities, rules, shops and places need no code: read lanes_guide and use the change {"op": "match"}. Own rules listen to on("fallen", ..), on("tower_down", ..), on("wave", ..)
   and on("match_over", ..), and use send("hit", {object=id, damage=40, by="player", who=id, slow={0.4, 2}, stun=0.5}), send("heal", {object=id, amount=80}),
