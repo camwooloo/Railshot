@@ -67,6 +67,8 @@ pub struct World {
     pub discord: crate::discord::Presence,
     /// What is in front of the game: its menus and displays.
     pub menus: crate::menu::run::Menus,
+    /// In a game without a player of its own: the object that the person plays all the same. Scripts move it, as in games seen from above.
+    pub played: Option<u32>,
     /// Bright bits that fly for a moment.
     pub sparks: Vec<Spark>,
     /// Things held in front of the camera, by object: where their middle is, measured from it, at the last step and at this one.
@@ -376,6 +378,7 @@ impl World {
             store: Rc::default(),
             rumble: None,
             discord: Default::default(),
+            played: None,
             menus: Default::default(),
             sparks: vec![],
             held: HashMap::new(),

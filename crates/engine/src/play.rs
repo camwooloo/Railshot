@@ -69,6 +69,11 @@ impl Play {
         if scene.objects.iter().any(|o| o.script.as_deref() == Some("champion") && scene.player.body == Some(o.id)) {
             before.store.champion();
         }
+        // Without a player who walks, the body belongs to the scripts.
+        if scene.player.kind == crate::scene::PlayerKind::None {
+            world.played = world.scene.player.body.take();
+        }
+        before.store.above(world.played.is_some_and(|b| scene.get(b).is_some_and(|o| o.script.as_deref() == Some("champion"))));
         (world.discord, world.store, world.session) = (before.discord, before.store, before.session);
         // The sounds folder is next to the scripts.
         let sounds = folder.with_file_name("sounds");

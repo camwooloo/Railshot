@@ -160,6 +160,21 @@ impl Menus {
     pub fn is_open(&self, name: &str) -> bool {
         self.open.iter().any(|o| o.name == name && o.live())
     }
+    /// What of the displays lies under this place in the window, from 0 to 1: the screen, the element's key, and where in it.
+    /// Only what has a surface of its own counts, and the smallest one around the mouse comes first.
+    pub fn under(&self, at: Vec2) -> Option<(&str, &str, Vec2)> {
+        let at = (at * self.size).to_pos2();
+        for o in self.open.iter().rev().filter(|o| o.live() && !o.s.menu) {
+            let solid = |p: &&Placed| {
+                let e = &o.s.elements[p.e];
+                p.rect.contains(at) && p.clip.contains(at) && (e.pressable() || !matches!(e.kind, Kind::Box | Kind::Text) || e.style != Default::default())
+            };
+            if let Some(p) = o.placed.iter().rev().find(solid) {
+                return Some((&o.name, &p.key, (at - p.rect.min) / p.rect.size().max(Vec2::splat(0.01))));
+            }
+        }
+        None
+    }
     /// The names of everything that is open, the front one last.
     pub fn names(&self) -> Vec<&str> {
         self.open.iter().filter(|o| o.live()).map(|o| o.name.as_str()).collect()

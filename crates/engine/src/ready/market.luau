@@ -1,6 +1,6 @@
 -- A shop for champions: near it the action market (B) opens a list of things that make a champion stronger. Needs the scripts lanes and champion in the scene.
 -- Settings in data: team (who may buy here, both if left out), near (5 m), title, and goods, a list of {name, icon, price, about, gives}.
--- gives is a table with any of: health, regen, damage, power, haste, speed, drain, armor, range. Apart from health (points) and regen (points a second) they are shares: 0.1 is a tenth more.
+-- gives is a table with any of: health, regen, damage, power, haste, speed, drain, armor, range, and seen from above quick, mana and flow. Apart from health and mana (points), regen and flow (points a second) they are shares: 0.1 is a tenth more.
 -- needs = "name of another thing" makes it an improvement of that, and only its price on top is paid. Champions of the computer buy from the same list.
 local set = self.data
 local GOODS = {
@@ -27,7 +27,7 @@ local function you()
 end
 local function fits(u) return u and (not set.team or set.team == u.team) end
 local function here(u)
-    local d = player.position - self.position
+    local d = (if player.exists then player.position else u and u.at or self.position) - self.position
     return fits(u) and (u.hidden or vector.magnitude(vec(d.x, 0, d.z)) < near and math.abs(d.y) < 5)
 end
 
@@ -49,11 +49,16 @@ local function buy(u, g)
     if (u.money or 0) < g.price or table.find(u.items, g.name) then return false end
     u.money -= g.price
     table.insert(u.items, g.name)
+    u.item_rows = u.item_rows or {}
+    table.insert(u.item_rows, { icon = g.icon or "gem", name = g.name })
     for what, much in g.gives or {} do
         u.gives[what] = (u.gives[what] or 0) + much
         if what == "health" then
             u.max += much
             u.health += if u.hidden then 0 else much
+        elseif what == "mana" and u.max_mana then
+            u.max_mana += much
+            u.mana += much
         end
     end
     return true
@@ -88,12 +93,18 @@ function start()
     end)
 end
 
-function update()
-    if input.pressed("market") then
-        local u = you()
-        if u and here(u) then open(u) end
+local function ask()
+    local u = you()
+    if u and here(u) then
+        open(u)
+    elseif u and not player.exists and u.team == set.team then
+        send("say", { words = `The shop is at home. {input.label("recall")} takes you there`, seconds = 2 })
     end
 end
+function update()
+    if input.pressed("market") then ask() end
+end
+on("open_market", ask)
 
 on("buy", function(row)
     local u = you()

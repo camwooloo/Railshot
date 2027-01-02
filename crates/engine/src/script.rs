@@ -99,7 +99,8 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
 WALKING  Characters find their own way: around walls, up stairs, through doors that open, and past each other. Nothing has to be
   prepared, and levels may change while playing. Use it for enemies, animals, villagers and friends.
   o:walk_to(target, {speed=3, near=1})  go to a place, an object or `player`, and keep following that until told otherwise.
-                        near is how close is close enough. Call it as often as you like
+                        near is how close is close enough. Call it as often as you like. {soon=true} sets out at once and turns
+                        quickly, for somebody whom the player sends around with the mouse
   o.walking             "walking", "arrived", "stuck" (no way leads there, and they stand as near as they can get), or nil
   o:stop_walking()      o:watch(target) keeps facing it, also while walking elsewhere. o:watch() ends that
   o:shove(vec(0,2,6))   a push that fades, for hits. It never goes through walls.   o.feet is where they stand, o.tall how tall they are
@@ -124,6 +125,8 @@ LANES  A match between two sides as in a MOBA is ready-made: the change {"op": "
 
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
          player.facing (where the body looks, in degrees like yaw) player.strafes (true: it looks where the view does and steps to the side, for aiming) player.body (the object that shows the player, or nil)
+         With the player kind "none" nobody walks by themselves: player.exists is false, and player.body is an object that your scripts move, as with
+         o:walk_to where the mouse clicks. The ready-made script `above` does that for champions.
          player.pace is how fast they walk and run as a share of the settings: 0.5 slows down, 1.3 speeds up, 1 is as usual.
          player.exists, player.data. Compare with other == player.
          FAST MOVEMENT is there when the scene's player settings have `agile`. Q or the right bumper dashes, and Ctrl or pad_b crouches, slides
@@ -146,6 +149,8 @@ INPUT    input.down("use") held now, input.pressed("use") since the last step, i
          a-z 0-9 space shift ctrl alt tab enter escape up down left right mouse1 mouse2 mouse3 pad_a pad_b pad_x pad_y pad_up and others.
          input.label("use") is what to press now, "E" or "X": write text("hint", `Press {input.label("use")}`), never a fixed key.
          input.pointer() returns two vectors: where the camera is, and the direction through the mouse pointer or the right stick.
+         input.mouse() returns where the mouse is in the window, x and y from 0 to 1, and how wide the window is for its height. input.keep_mouse() keeps it
+         inside, for views that move at the edges, until input.keep_mouse(false). The wheel is the buttons wheel_up and wheel_down.
          input.gamepad() tells whether the gamepad was used last. rumble(0.6, 0.3) shakes it: strength, seconds. camera.shake does that too.
          For a page of controls: input.actions() lists {name, label, key, button}, input.rebind("jump") gives it the next key or
          button that is pressed (Escape leaves it), input.reset() brings the usual ones back. Changes are kept by themselves.
@@ -205,6 +210,7 @@ MENUS    Title screens, pause menus, health bars, inventories and shops are scre
          menu.show("inventory") opens one, menu.hide("inventory") closes it, menu.hide() closes all menus, menu.showing("shop")
          menu.set("health", 80) gives a value to every screen that shows {health} or has a bar for it. It may be a number, words,
            true or false, or a list of tables such as {{name="Rope", icon="bag", count=2}}. menu.set{a=1, b=2} sets several.
+         menu.under() tells what of a display the mouse is on, for displays that can be clicked: {screen, id, index, x, y}, or nil. x and y go from 0 to 1 in it.
          menu.get("health") reads one. "setting:volume" and others are the player's own settings.
          menu.change("shop", "title", {text="Closed", color="bad"}) changes an element, with the fields of change_menu
          menu.show("rank-up", {badge="rank-gold", rank_title="Gold"}) plays an animated badge. badge_guide tells how to make more.
@@ -616,8 +622,9 @@ impl UserData for Handle {
             let to = goal(&to)?;
             let get = |k: &str, usual: f32| how.as_ref().map_or(Ok(usual), |t| finite(t.get::<Option<f32>>(k)?.unwrap_or(usual)));
             let (speed, near) = (get("speed", 3.0)?.clamp(0.05, 50.0), get("near", if matches!(to, Goal::Place(_)) { 0.3 } else { 1.2 })?.clamp(0.1, 1000.0));
+            let soon = how.as_ref().map(|t| t.get::<Option<bool>>("soon")).transpose()?.flatten().unwrap_or(false);
             h.read(|_| ())?;
-            h.game.borrow_mut().world.walk_to(h.id, to, speed, near);
+            h.game.borrow_mut().world.walk_to(h.id, to, speed, near, soon);
             Ok(())
         });
         m.add_method("stop_walking", |_, h, ()| {
@@ -827,7 +834,7 @@ impl UserData for PlayerHandle {
         // The object that shows the player.
         f.add_field_method_get("body", |_, p| {
             let g = p.0.borrow();
-            Ok(g.world.scene.player.body.filter(|id| g.world.at(*id).is_some()).map(|id| Handle { id, game: p.0.clone(), shared: p.1.clone() }))
+            Ok(g.world.scene.player.body.or(g.world.played).filter(|id| g.world.at(*id).is_some()).map(|id| Handle { id, game: p.0.clone(), shared: p.1.clone() }))
         });
         f.add_field_method_get("on_ground", |_, p| Ok(p.0.borrow().player.grounded()));
         f.add_field_method_get("action", |_, p| Ok(p.0.borrow().player.act().name()));
@@ -1635,6 +1642,19 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
     menu.set("showing", lua.create_function(move |_, name: Option<String>| {
         let m = &gm.borrow().world.menus;
         Ok(name.map_or(m.has_menu(), |n| m.is_open(&n)))
+    })?)?;
+    let gm = game.clone();
+    menu.set("under", lua.create_function(move |lua, ()| {
+        let w = &gm.borrow().world;
+        let Some((screen, key, at)) = w.menus.under(egui::vec2(w.input.mouse.x, w.input.mouse.y)) else { return Ok(None) };
+        let (id, index) = key.split_once('#').map_or((key, None), |(id, n)| (id, n.split('.').next().and_then(|n| n.parse::<u32>().ok())));
+        let t = lua.create_table()?;
+        t.set("screen", screen)?;
+        t.set("id", id)?;
+        t.set("index", index)?;
+        t.set("x", at.x)?;
+        t.set("y", at.y)?;
+        Ok(Some(t))
     })?)?;
     let gm = game.clone();
     menu.set("set", lua.create_function(move |lua, (name, v): (Value, Value)| {

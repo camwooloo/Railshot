@@ -1,6 +1,7 @@
 //! Games with lanes: the change `lanes` makes a whole map for two sides, with streets, towers, bases, creatures, shops and champions.
 //! What happens in the game is in the scripts `lanes`, `tower`, `champion`, `market`, `camp` and `boon` in `ready/`.
 
+pub mod above;
 pub mod change;
 pub mod rules;
 
@@ -81,7 +82,7 @@ const TILE: f32 = 12.0;
 /// The settings of the character with this full name, if it is one of those that come with the engine.
 pub fn look(full: &str) -> Option<&'static str> {
     let name = full.strip_prefix(crate::character::PREFIX)?.strip_prefix("lane-")?;
-    LOOKS.iter().find(|l| l.0 == name).map(|l| l.1)
+    LOOKS.iter().chain(&above::LOOKS).find(|l| l.0 == name).map(|l| l.1)
 }
 
 /// The full name of the look of a champion that comes with the engine.
@@ -96,7 +97,7 @@ fn made(scene: &Scene, o: &Object) -> Option<(Map<String, Value>, Vec<u32>)> {
     let mut op = from.clone();
     op.insert("heroes".into(), m["heroes"].as_array()?.iter().map(|t| json!({ "team": t, "own": true })).collect());
     // Every step of it makes one object, in this order.
-    let steps: Vec<Value> = ops(&json!(op)).ok()?.into_iter().filter(|s| s["op"] != "scene").collect();
+    let steps: Vec<Value> = ops(&json!(op)).ok()?.into_iter().filter(|s| s["op"] != "scene" && s["op"] != "land").collect();
     let ids = scene.objects.iter().filter(|o| {
         let Some(s) = o.id.checked_sub(first).and_then(|i| steps.get(i as usize)) else { return false };
         let name = s["name"].as_str().or(s["object"]["name"].as_str()).or(s["block"].as_str());
@@ -115,8 +116,14 @@ pub fn sceneries() -> Vec<Value> {
 }
 /// The graphics style that belongs to the scenery a change asks for, with what differs from it, if the change doesn't choose one itself.
 pub fn style(op: &Value) -> Option<(Value, Value)> {
-    let name = op["scenery"].as_str().filter(|_| op["op"] == "lanes" && op["style"].is_null() && op["environment"].is_null())?;
-    sceneries().into_iter().find(|s| s["name"] == name).map(|s| (s["style"].clone(), s["environment"].clone()))
+    let name = op["scenery"].as_str().or(classic(op).then_some("vale")).filter(|_| op["op"] == "lanes" && op["style"].is_null() && op["environment"].is_null())?;
+    let all = if classic(op) { above::places() } else { sceneries() };
+    all.into_iter().find(|s| s["name"] == name).map(|s| (s["style"].clone(), s["environment"].clone()))
+}
+
+/// Whether the change asks for the map that is seen from above.
+fn classic(op: &Value) -> bool {
+    op["layout"] == "classic"
 }
 
 /// What the change says, checked.
@@ -135,16 +142,20 @@ struct Plan {
     /// What stands in for a piece of the map. Nothing leaves it out.
     blocks: std::collections::BTreeMap<String, Vec<String>>,
     settings: Map<String, Value>,
+    /// The scenery as it was written down, for the map seen from above.
+    place: Value,
 }
 
 /// What goes on into the settings of the match as it is.
-const SETTINGS: [&str; 12] = ["wave", "first", "size", "limit", "crumble", "teams", "troops", "grows", "income", "wide", "map", "display"];
+const SETTINGS: [&str; 15] = ["view", "rewards", "sight", "wave", "first", "size", "limit", "crumble", "teams", "troops", "grows", "income", "wide", "map", "display"];
 /// The pieces of the map that `blocks` can replace.
-const PARTS: [&str; 24] = [
+const PARTS: [&str; 29] = [
     "tenement", "lane-street", "side-street", "walkway", "gas-lamp", "town-garden", "saloon-car", "news-stand", "steam-pipes", "picture-house", "deco-tower", "iron-viaduct", "viaduct-stairs", "tram-wires",
     "hearth", "watch-lamp", "lamp-keeper", "curio-shop", "gutter-golem", "boiler-giant", "boon-ring", "coat-runner", "coat-bruiser", "coat-mender",
+    // Only on the map seen from above.
+    "tree", "bush", "boulder", "high-grass", "light",
 ];
-const FIELDS: [&str; 25] = ["op", "lanes", "length", "heroes", "skill", "scenery", "seed", "blocks", "ground", "square", "path", "style", "environment", "troops", "grows", "income", "wide", "map", "display", "wave", "first", "size", "limit", "crumble", "teams"];
+const FIELDS: [&str; 29] = ["op", "layout", "view", "rewards", "sight", "lanes", "length", "heroes", "skill", "scenery", "seed", "blocks", "ground", "square", "path", "style", "environment", "troops", "grows", "income", "wide", "map", "display", "wave", "first", "size", "limit", "crumble", "teams"];
 
 fn plan(op: &Value) -> Result<Plan, String> {
     let fields = op.as_object().ok_or("a change must be a set of fields")?;
@@ -156,7 +167,16 @@ fn plan(op: &Value) -> Result<Plan, String> {
         v => v.as_f64().filter(|n| (low..=high).contains(n)).ok_or(format!("'{k}' must be a number from {low} to {high}")),
     };
     let skill = number("skill", 0.5, 0.0, 1.0)?;
-    let usual = heroes();
+    let classic = match op["layout"].as_str() {
+        None if op["layout"].is_null() => false,
+        Some("street") => false,
+        Some("classic") => true,
+        _ => return Err("'layout' must be street (straight lanes to walk along, from behind a champion) or classic (three lanes around woods, seen from above and played with the mouse)".into()),
+    };
+    if classic && let Some(k) = ["lanes", "length", "ground", "square", "path"].iter().find(|k| !op[**k].is_null()) {
+        return Err(format!("'{k}' doesn't go with the layout classic, which has three lanes and a size of its own. Its ground comes from the scenery"));
+    }
+    let usual = if classic { above::heroes() } else { heroes() };
     let team = |h: &Value, t: &str| h["team"] == t;
     let heroes = match &op["heroes"] {
         Value::Array(own) => {
@@ -186,7 +206,7 @@ fn plan(op: &Value) -> Result<Plan, String> {
             }).collect::<Result<Vec<_>, String>>()?
         }
         _ => {
-            let n = number("heroes", 3.0, 0.0, 6.0)? as usize;
+            let n = number("heroes", if classic { 5.0 } else { 3.0 }, 0.0, 6.0)? as usize;
             SIDES.iter().flat_map(|t| {
                 let all: Vec<&Value> = usual.iter().filter(|u| team(u, t)).collect();
                 (0..n).map(|i| {
@@ -200,8 +220,9 @@ fn plan(op: &Value) -> Result<Plan, String> {
             }).collect()
         }
     };
-    let all = sceneries();
-    let scenery = match op["scenery"].as_str().unwrap_or("gaslight") {
+    let all = if classic { above::places() } else { sceneries() };
+    let scenery = match op["scenery"].as_str().unwrap_or(if classic { "vale" } else { "gaslight" }) {
+        "none" if classic => return Err("the layout classic needs one of its sceneries: vale, frost or blossom".into()),
         "none" => None,
         name => Some(all.iter().find(|s| s["name"] == name).ok_or_else(|| {
             format!("there is no scenery '{name}'. There are: {}, none", all.iter().filter_map(|s| s["name"].as_str()).collect::<Vec<_>>().join(", "))
@@ -249,6 +270,7 @@ fn plan(op: &Value) -> Result<Plan, String> {
         seed: number("seed", 1.0, 0.0, 1e9)? as u64,
         blocks,
         settings,
+        place: if classic { scenery.cloned().unwrap_or_default() } else { Value::Null },
     })
 }
 
@@ -304,6 +326,10 @@ impl Map2 {
 pub fn ops(op: &Value) -> Result<Vec<Value>, String> {
     let p = plan(op)?;
     let mut m = Map2 { ops: vec![], blocks: p.blocks.clone(), dice: p.seed.wrapping_add(7).wrapping_mul(0x9E3779B97F4A7C15) };
+    if classic(op) {
+        above::ops(&p, &mut m);
+        return Ok(m.ops);
+    }
     let half = p.half as f32 * TILE + TILE * 0.5;
     // Where the heart of each base stands, and where its champions come back.
     let (core, spawn) = (half + 32.0, half + 43.0);
@@ -559,7 +585,7 @@ pub fn change(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value,
     }
     // So that it can be made anew with other settings.
     if let Some(o) = body.and_then(|id| scene.get_mut(id)) {
-        let from: Map<String, Value> = op.as_object().into_iter().flatten().filter(|(k, _)| ["lanes", "length", "scenery", "seed", "blocks", "ground", "square", "path"].contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
+        let from: Map<String, Value> = op.as_object().into_iter().flatten().filter(|(k, _)| ["layout", "lanes", "length", "scenery", "seed", "blocks", "ground", "square", "path"].contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect();
         o.data.insert("made".into(), json!({ "first": first, "from": from, "heroes": champions.iter().map(|c| c["team"].clone()).collect::<Vec<_>>() }));
     }
     Ok(json!({ "objects": scene.objects.len(), "champions": champions, "played_by_the_player": you, "match": "the object Match holds the settings of the script lanes" }))
@@ -803,10 +829,14 @@ mod tests {
     #[ignore]
     fn a_match_to_look_at() {
         let minutes: f32 = std::env::var("LANES_MINUTES").ok().and_then(|m| m.parse().ok()).unwrap_or(12.0);
-        let (mut scene, library) = made(json!({ "op": "lanes", "lanes": 3, "heroes": 3 }));
+        let above = std::env::var("LANES_ABOVE").is_ok();
+        let (mut scene, library) = made(if above { json!({ "op": "lanes", "layout": "classic" }) } else { json!({ "op": "lanes", "lanes": 3, "heroes": 3 }) });
         // Without a player the computer plays all six. A folder with scripts replaces the ready ones, so nothing has to be built to try a number.
         if std::env::var("LANES_BOTS").is_ok() {
             scene.player.body = None;
+            if let Some(o) = scene.objects.iter_mut().find(|o| o.script.as_deref() == Some("mind")) {
+                o.data.insert("everybody".into(), json!(true));
+            }
         }
         let scripts = std::env::var("LANES_SCRIPTS").unwrap_or("no-scripts".into());
         let mut p = Play::new(&scene, library, Path::new(&scripts));

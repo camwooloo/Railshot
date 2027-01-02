@@ -353,6 +353,8 @@ struct Engine {
     keys: HashSet<KeyCode>,
     /// Where the mouse pointer is in the window, from 0 to 1.
     pointer: Vec2,
+    /// A script keeps the mouse in the window.
+    confined: bool,
     last_follow: Instant,
     last_script_check: Instant,
     last_listen: Instant,
@@ -461,6 +463,7 @@ impl Engine {
             stats: Stats::default(),
             keys: HashSet::new(),
             pointer: Vec2::splat(0.5),
+            confined: false,
             last_follow: now,
             last_script_check: now,
             last_listen: now,
@@ -836,6 +839,18 @@ impl Engine {
         self.last_hud = None;
     }
 
+    /// Keep the mouse in the window while a script wants that, as for views that move at the edges.
+    fn hold_mouse(&mut self) {
+        let wanted = !self.hidden && self.focused && !self.captured && self.play.as_ref().is_some_and(|p| {
+            let w = &p.game().world;
+            w.input.keep_mouse && !w.menus.has_menu()
+        });
+        if wanted != self.confined {
+            self.confined = wanted;
+            let _ = self.window.set_cursor_grab(if wanted { CursorGrabMode::Confined } else { CursorGrabMode::None });
+        }
+    }
+
     /// Whether playing takes the mouse. Games with a pointer leave it free.
     fn takes_mouse(&self) -> bool {
         self.play.as_ref().is_some_and(|p| {
@@ -957,6 +972,18 @@ impl Engine {
                 if let Some(p) = &self.play {
                     let s = &mut p.game_mut().player.settings;
                     s.camera_distance = (s.camera_distance * 0.88f32.powf(lines)).clamp(1.2f32.min(far), far.min(60.0));
+                }
+            }
+            WindowEvent::MouseWheel { delta, .. } if self.play.is_some() && !self.has_menu() => {
+                let up = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y,
+                    MouseScrollDelta::PixelDelta(at) => at.y as f32,
+                };
+                // Each notch is a short press.
+                if up != 0.0 {
+                    let name = if up > 0.0 { "wheel_up" } else { "wheel_down" };
+                    self.tell(name.into(), true);
+                    self.tell(name.into(), false);
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {
@@ -1111,6 +1138,7 @@ impl Engine {
         }
         let now = Instant::now();
         self.look_around(now);
+        self.hold_mouse();
         self.move_up(now);
         self.join_card(false)?;
         self.know_detail();
@@ -1271,7 +1299,8 @@ impl Engine {
                 at = a * Vec2::new(0.6 / aspect, 0.6);
             }
             let dir = view.rot * Vec3::new(at.x * tall * aspect, at.y * tall, -1.0).normalize();
-            p.game_mut().world.input.pointer = (view.eye, dir);
+            let i = &mut p.game_mut().world.input;
+            (i.pointer, i.mouse, i.aspect) = ((view.eye, dir), self.pointer, aspect);
         }
         if let Some(r) = &mut p.game_mut().world.roblox {
             let (size, scale) = (self.window.inner_size(), self.window.scale_factor() as f32);
@@ -1295,7 +1324,10 @@ impl Engine {
             let view = p.view();
             {
                 let g = p.game();
-                let ear = if g.player.exists() && g.camera.is_none() && g.cutscene.as_ref().is_none_or(|c| !c.cut.films()) { g.player.feet() + Vec3::Y * g.player.settings.height * 0.9 } else { view.eye };
+                let ear = if g.player.exists() && g.camera.is_none() && g.cutscene.as_ref().is_none_or(|c| !c.cut.films()) { g.player.feet() + Vec3::Y * g.player.settings.height * 0.9 } else if let (Some(_), Some([_, (eye, to)])) = (g.world.played, g.camera) {
+                    // From high above one hears what is going on below.
+                    eye.lerp(to, 0.8)
+                } else { view.eye };
                 let t = self.store.taste();
                 a.set_volume(g.world.scene.sound.volume * t.volume, t.music_volume);
                 a.listen(ear, view.rot * Vec3::X);
@@ -2331,6 +2363,9 @@ impl Engine {
                 if let Some(p) = &self.play {
                     let p = &mut p.game_mut().player;
                     p.turn(n("yaw").map_or(p.yaw, f32::to_radians), n("pitch").map_or(p.pitch, f32::to_radians));
+                }
+                if let (Some(x), Some(y)) = (r.args["mouse"][0].as_f64(), r.args["mouse"][1].as_f64()) {
+                    self.pointer = Vec2::new(x as f32, y as f32).clamp(Vec2::ZERO, Vec2::ONE);
                 }
                 let keys: Vec<String> = r.args["keys"].as_array().map(|k| k.iter().filter_map(|k| Some(k.as_str()?.to_lowercase())).collect()).unwrap_or_default();
                 let input = Input {
