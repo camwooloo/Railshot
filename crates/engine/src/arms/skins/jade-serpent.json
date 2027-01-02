@@ -4,32 +4,32 @@
   "paints": {
     "main": {"color": "#0f6a4c", "material": "ceramic", "rough": 0.16},
     "second": {"color": "#0a3f33", "material": "ceramic", "rough": 0.25},
-    "metal": {"color": "#c08a32", "material": "gold", "rough": 0.25, "metal": 1},
+    "metal": {"color": "#c08a32", "material": "gold", "rough": 0.36, "metal": 1},
     "dark": {"color": "#101a17", "material": "polymer", "rough": 0.55},
-    "accent": {"color": "#e0ac4a", "material": "gold", "rough": 0.18, "metal": 1},
+    "accent": {"color": "#e0ac4a", "material": "gold", "rough": 0.36, "metal": 1},
     "glow": {"color": "#8dffb8", "material": "glowing"}
   },
   "layers": [
     {
       "kind": "scales",
       "on": ["main", "second"],
-      "color": "#1f9a6a",
-      "color2": "#a8ffce",
+      "color": "#14835a",
+      "color2": "#6fe3a8",
       "scale": 2.6,
       "speed": 0.5,
-      "width": 0.5,
+      "width": 0.4,
       "paint": 0.6,
-      "glow": 0.35,
+      "glow": 0.14,
       "rough": 0.14,
-      "wakes": 4
+      "wakes": 3
     },
-    {"kind": "shift", "on": ["main"], "color": "#0d7a66", "color2": "#4ab85a", "scale": 1, "speed": 0.1, "width": 0.5, "paint": 0.35, "glow": 0.05, "rough": 0.15},
+    {"kind": "shift", "on": ["main"], "color": "#0a5c50", "color2": "#2f8f4a", "scale": 1, "speed": 0.1, "width": 0.5, "paint": 0.35, "glow": 0.05, "rough": 0.15},
     {"kind": "edges", "on": ["main", "second"], "color": "#e0ac4a", "color2": "#ffe09a", "speed": 0.3, "paint": 0.9, "glow": 0.08, "rough": 0.2}
   ],
   "pieces": [
-    {"shape": "blade", "paint": "accent", "on": "top", "along": 0.28, "size": [2.4, 2.2, 0.5], "lean": 30, "copies": 8, "gap": 1.9, "shrink": 0.07, "kick": 0.35},
-    {"shape": "horn", "paint": "accent", "on": "side", "along": 0.84, "size": [1.6, 4.2, 1.5], "lean": 64, "kick": 0.3},
-    {"shape": "gem", "paint": "glow", "on": "side", "along": 0.24, "size": [1.3, 0.8, 1.3], "lift": 0},
+    {"shape": "blade", "paint": "accent", "on": "top", "along": 0.28, "size": [3.4, 3.6, 0.8], "lean": 30, "copies": 8, "gap": 2.3, "shrink": 0.07, "kick": 0.35},
+    {"shape": "horn", "paint": "accent", "on": "side", "along": 0.84, "size": [2.2, 5.4, 2.0], "lean": 64, "kick": 0.3},
+    {"shape": "gem", "paint": "glow", "on": "side", "along": 0.24, "size": [1.8, 1.1, 1.8], "lift": 0},
     {"shape": "leaf", "paint": "accent", "on": "back", "along": 0, "size": [2.6, 4, 0.6]}
   ],
   "effects": {"muzzle": "jade-serpent-flash", "tracer": "jade-serpent-tracer"},

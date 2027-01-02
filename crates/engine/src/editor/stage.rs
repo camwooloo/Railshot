@@ -262,7 +262,9 @@ impl Stage {
         self.goal = self.place(s);
     }
     pub fn face_front(&mut self) {
-        (self.goal.yaw, self.goal.pitch) = (0.35, self.down() - 0.01);
+        // A charm hangs on a weapon with its face to the side.
+        let yaw = if crate::arms::charm::is(&self.model) { 1.25 } else { 0.35 };
+        (self.goal.yaw, self.goal.pitch) = (yaw, self.down() - 0.01);
         // The short way round.
         self.now.yaw = self.goal.yaw + (self.now.yaw - self.goal.yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
     }

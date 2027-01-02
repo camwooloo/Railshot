@@ -8,7 +8,7 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 
 ```powershell
 .\target\release\railshot.exe          # play (F1 editor, F11 full screen, Esc frees the mouse)
-.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, looks, blocks, effects, menus, cutscenes, music, controls or roblox starts there
+.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, looks, blocks, effects, weapons, menus, cutscenes, music, controls or roblox starts there
 .\target\release\railshot.exe --edit   # start in the editor
 .\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
@@ -55,6 +55,10 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `nav.rs` | Finding a way around walls, walking, sight and cover, for scripts. Costs nothing in scenes where nobody uses it |
 | `foes.rs`, `ready/enemy.luau`, `ready/hero.luau` | Enemies: the change `enemy`, the look of each kind, what they do in the game, and how the player fights back |
 | `arms.rs`, `arms/`, `ready/gun.luau` | Weapons for shooters, apart from the kit: the shapes, `points.json` with every grip, muzzle and sight, the change `weapons`, and how they are held and fired |
+| `arms/skin.rs`, `arms/skins/`, `arms/charm.rs`, `arms/charms/` | Skins that move, shine and bring effects, and small things that hang on a weapon. `arms/show.rs` plays them in the hands on a stage, `arms/tools.rs` is for AI tools |
+| `living.rs`, `shaders/living.wgsl` | Patterns that move and glow on a surface. They have a shader of their own, made only when one of them is in the game |
+| `voice.rs`, `voices/` | Who speaks, and what they say at which moment |
+| `kept.rs` | Files of a project by name with ready ones, undo and saving, as used by skins, charms and voices. Use it for the next kind of file too |
 | `kit/tactical.rs` | Map pieces for shooters, without weapons |
 | `ship.rs`, `ship/` | Games as their own programs: `game.json`, which files go along, the icon and name in the exe (`program.rs`), and what players see around the game (`face.rs`). The window for it is `editor/export.rs` |
 | `script.rs` | Luau scripts. `GUIDE` in it is what AI tools read. `script/keep.rs` is what they save |
@@ -68,7 +72,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `sound.rs`, `audio.rs` | How the built-in sounds are made, and playing them |
 | `studio/` | Music and sound effects: `piece.rs` the format, `voice.rs` and `drums.rs` instruments, `effects.rs`, `mix.rs`, `measure.rs`, `presets.rs`, `maker.rs` for games, `live.rs` for listening, `panel.rs` and `board.rs` the editor, `guide.rs` and `tools.rs` for AI tools |
 | `vfx.rs`, `vfx/`, `shaders/vfx.wgsl` | Visual effects: the format, `show.rs` playing them, `draw.rs` the renderer's part, `ready/` the ready ones, `pictures.rs` the pictures in particles, `mini.rs` small moving pictures of effects, `tools.rs` for AI tools |
-| `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `land.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `effects.rs`, `menus.rs`, `cutscenes.rs`, each around one picture of the renderer, `controls.rs` for buttons and saved games, and `roblox.rs` with its script editor. `widgets.rs` is every control, `curves.rs` curves and colour bars, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
+| `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `land.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `effects.rs`, `weapons.rs`, `menus.rs`, `cutscenes.rs`, each around one picture of the renderer, `controls.rs` for buttons and saved games, and `roblox.rs` with its script editor. `widgets.rs` is every control, `curves.rs` curves and colour bars, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
@@ -148,6 +152,19 @@ the block `tac-target` with the script `target`. The starter game `target-town` 
   `cargo test -p railshot triangles_of_shooters -- --ignored --nocapture`.
 - `o:hold(place, turn, point)` in scripts keeps any object in the player's view. It follows the camera of the same frame, so it never lags behind.
 - All are original. Never copy those of existing games, or real ones.
+
+### Skins, charms, banners and voices
+
+Skins are `skins/NAME.json`, charms `charms/NAME.json`, voices `voices/NAME.json`. A project file of the same name replaces a ready one. Read `skin_guide` (with `kind` also for
+charms and voices), start from the closest in `list_skins`, use `change_skin` or `write_skin`, and look with `preview_skin`, also on a small weapon and a knife. People have the page Weapons.
+The player gets them with the op `weapons`: `{"op": "weapons", "list": ["rifle"], "skin": "night-orrery", "charm": "tea-robot", "voice": "pocket-robot"}`. Each entry of the list can have its own.
+- A skin has paints, up to four patterns (`layers`), added parts (`pieces`) and `moments`: `draw`, `look`, `reload`, `fire`, `fire-2`, `fire-3`, `hit`, `down` and `last`, each with keys over time,
+  light, a way to appear and cues for effects and sounds. What a skin leaves out stays as the weapon has it.
+- `ready/gun.luau` plays them from `data`, where `skin::for_script` puts them. A scene made with an older version of a skin gets the new one when it is opened (`arms::is_old`).
+- Patterns cost nothing in games without them. Anything for them belongs in `living.wgsl`, never in `fs` of `scene.wgsl`. The tint of such an object is its moment: red how much has appeared, green how bright.
+- A banner is a family of animated badges: `NAME-1` to `NAME-5`, `NAME-head` and `NAME-last`. Missing ones fall back to the nearest, and the name of a single badge works too.
+- Voices only use sounds that the engine makes or that people recorded themselves.
+- After a change: `cargo test -p railshot arms::`, which plays every moment of every ready skin.
 
 ## Saved games, keys and gamepads
 

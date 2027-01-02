@@ -5,7 +5,6 @@ use super::show::{Held, Show};
 use super::skin::{self, MOMENTS, Skin};
 use crate::doc::Doc;
 use crate::editor::stage::{Back, Stage, WHOLE};
-use crate::kept::Kept;
 use crate::render::{Image, Renderer};
 use crate::voice::{self, Voice};
 use serde_json::{Value, json};
@@ -214,12 +213,14 @@ fn preview_charm(doc: &mut Doc, r: &mut Renderer, name: &str) -> Result<(Image, 
     r.hurry();
     let mut sheet = Sheet::new(TILE, 2);
     for n in 0..2 {
-        if n == 1 {
+        if n == 0 {
             stage.aim(WHOLE);
+            stage.face_front();
+        } else {
             stage.orbit(2.4, 0.1);
-            stage.jump();
         }
-        let view = if n == 0 { stage.still(WHOLE) } else { stage.view() };
+        stage.jump();
+        let view = stage.view();
         for _ in 0..r.frames_to_settle().max(2) {
             r.render(&view, 1.0, stage.scene.environment.exposure)?;
         }
@@ -235,6 +236,7 @@ fn preview_charm(doc: &mut Doc, r: &mut Renderer, name: &str) -> Result<(Image, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kept::Kept;
     use crate::save::tests::Folder;
 
     #[test]

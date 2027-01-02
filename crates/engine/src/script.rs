@@ -123,6 +123,8 @@ SOUND    sound("coin") plays a built-in sound, or a wav, ogg, mp3 or flac file f
          sound("hit/metal", {at=self.position, volume=0.8, pitch=1.2}) comes from a place, and gets quieter with distance.
          sound("music", {loop=true, volume=0.4}) goes on until stop_sound("music").
          music("ember-ruins", {volume=0.8, fade=2}) changes the music over to a piece, music() ends it. Only one plays at a time.
+         voice("pocket-robot", "look") lets a voice say one of its lines for that moment, with its words on the screen, and gives back the words
+         or nil. {always=true} skips its chance and its pause, {at=...} lets it come from a place. Any name can be a moment. list_skins with kind voice.
          Pieces made in the studio play by their names, both as sounds and as music. sound_guide tells how to make them.
          Steps, jumps, landings, falling objects and the weather are heard without any script. The scene's `sound` settings
          are volume, movement, impacts, ambience ("auto", "none", or an endless sound such as "city"), music (the name of
@@ -178,6 +180,7 @@ MENUS    Title screens, pause menus, health bars, inventories and shops are scre
          menu.get("health") reads one. "setting:volume" and others are the player's own settings.
          menu.change("shop", "title", {text="Closed", color="bad"}) changes an element, with the fields of change_menu
          menu.show("rank-up", {badge="rank-gold", rank_title="Gold"}) plays an animated badge. badge_guide tells how to make more.
+         menu.badge("rank-gold") tells whether there is a badge with that name.
          on("press", function(p) ... end)     p.screen, p.id, p.value, and p.index and p.item for an entry of a list
          on("changed", function(c) ... end)   the player has moved a slider or switch: c.name, c.value
          A button with "do": ["send buy"] sends the message "buy" with its entry of the list: on("buy", function(item) ... end)

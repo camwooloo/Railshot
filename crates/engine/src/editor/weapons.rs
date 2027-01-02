@@ -44,7 +44,7 @@ enum Track {
 impl Track {
     fn name(&self, s: &Skin) -> String {
         match self {
-            Self::Weapon => "Weapon and hands".into(),
+            Self::Weapon => "Weapon, hands".into(),
             Self::Body => "Weapon alone".into(),
             Self::Magazine => "Magazine".into(),
             Self::Action => "Moving part".into(),
@@ -147,7 +147,7 @@ impl Default for Page {
     fn default() -> Self {
         Self {
             tab: Tab::Skins, skin: "night-orrery".into(), charm: "little-ghost".into(), voice: "pocket-robot".into(), weapon: "rifle".into(), hangs: String::new(), moment: "look".into(),
-            clock: 0.0, playing: true, again: true, speed: 1.0, back: Back::Studio, near: 1.0, chosen: None, pull: None, span: 2.0, find: String::new(), rename: None, shown: None, heard: vec![], wrong: None,
+            clock: 0.0, playing: true, again: true, speed: 1.0, back: Back::Studio, near: 0.85, chosen: None, pull: None, span: 2.0, find: String::new(), rename: None, shown: None, heard: vec![], wrong: None,
         }
     }
 }
@@ -873,7 +873,7 @@ impl Editor {
             if let Some(i) = w::list(ui, &c, "Charm", "What hangs on it here. It doesn't belong to the skin", if self.weapons.hangs.is_empty() { "None" } else { &self.weapons.hangs }, &charms) {
                 self.weapons.hangs = if i == 0 { String::new() } else { charms[i].0.clone() };
             }
-            w::slider(ui, &c, "Closer", "", &mut self.weapons.near, (0.7, 5.0), "", Some(1.0));
+            w::slider(ui, &c, "Closer", "", &mut self.weapons.near, (0.7, 5.0), "", Some(0.85));
         });
     }
 
@@ -964,7 +964,7 @@ impl Editor {
         let Some(old) = doc.voices.get(&name) else { return };
         let mut v: Voice = (*old).clone();
         // Lines need no picture behind them.
-        ui.painter().rect_filled(body, round(30.0), c.tile);
+        ui.painter().rect_filled(body, round(30.0), c.fill);
         let middle = Rect::from_min_max(pos2(left.right() + 14.0, left.top()), pos2(right.left() - 14.0, left.bottom()));
         let sounds = sounds(doc);
         w::float(ui, &c, middle, 24.0);
@@ -975,7 +975,8 @@ impl Editor {
                 for (moment, about) in all {
                     let count = v.lines.get(&moment).map_or(0, Vec::len);
                     w::section(ui, &c, &format!("{}    {count}", spoken(&moment)), icon::SMILE, count > 0, |ui| {
-                        w::about(ui, &c, &about);
+                        let mut words = about.chars();
+                        w::about(ui, &c, &words.next().map_or(String::new(), |f| f.to_uppercase().chain(words).collect()));
                         let lines = v.lines.entry(moment.clone()).or_default();
                         let mut gone = None;
                         for (i, l) in lines.iter_mut().enumerate() {

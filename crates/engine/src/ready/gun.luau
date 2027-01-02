@@ -427,6 +427,11 @@ local function pose(k, t, dt)
         end
         if m.weapon then
             local by, turn = add(m.weapon)
+            -- Skins are made with long weapons in mind, so small ones come closer to be seen.
+            if k.blade and (name == "look" or name == "last") and k.show.moments and k.show.moments[name] == m then
+                local near = math.clamp(math.min(at, m.seconds - at) / 0.7, 0, 1) * if p.stopped then much else 1
+                by += vec(-0.015, 0.03, -0.12) * (near * near * (3 - 2 * near))
+            end
             whole_by, whole_turn = whole_by + by, whole_turn + turn
         end
         if m.body then

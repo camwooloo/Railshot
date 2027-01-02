@@ -2,8 +2,8 @@
   "about": "Clear ice with a flower at the muzzle, which opens when one looks at it and with every shot",
   "banner": "rank-diamond",
   "paints": {
-    "main": {"color": "#8fc4e6", "material": "ceramic", "rough": 0.1},
-    "second": {"color": "#4a78b8", "material": "ceramic", "rough": 0.18},
+    "main": {"color": "#6fb0dc", "material": "ceramic", "rough": 0.1},
+    "second": {"color": "#2f5fa6", "material": "ceramic", "rough": 0.18},
     "metal": {"color": "#dfe9f2", "material": "steel", "rough": 0.18, "metal": 1},
     "dark": {"color": "#1c2a44", "material": "polymer", "rough": 0.5},
     "accent": {"color": "#cfeaff", "material": "ceramic", "rough": 0.06},
@@ -13,25 +13,25 @@
     {
       "kind": "crystal",
       "on": ["main", "second", "accent"],
-      "color": "#c8eaff",
+      "color": "#a9d6f4",
       "color2": "#ffffff",
       "scale": 1.7,
       "speed": 0.2,
       "width": 0.5,
-      "paint": 0.5,
-      "glow": 0.5,
+      "paint": 0.4,
+      "glow": 0.15,
       "rough": 0.06,
       "wakes": 2
     },
     {
       "kind": "marble",
       "on": ["main", "second"],
-      "color": "#ffffff",
+      "color": "#e8f6ff",
       "color2": "#dff3ff",
       "scale": 1.4,
       "speed": 0,
       "width": 0.3,
-      "paint": 0.6,
+      "paint": 0.4,
       "glow": 0.05,
       "rough": 0.3
     },
@@ -44,9 +44,9 @@
       "speed": 0.3,
       "width": 0.6,
       "paint": 0,
-      "glow": 8,
+      "glow": 5,
       "rough": 0.08,
-      "wakes": 3
+      "wakes": 2
     }
   ],
   "pieces": [
@@ -75,7 +75,7 @@
         "4": [{"at": 1, "size": 0}, {"at": 1.3, "size": 1}]
       },
       "reveal": [[0.1, 0], [0.95, 1]],
-      "light": [[0, 0], [1, 2.2], [1.5, 0]],
+      "light": [[0, 0.0], [1, 1.54], [1.5, 0.0]],
       "cues": [
         {"at": 0.05, "sound": "reload-out", "volume": 0.35, "pitch": 1.2},
         {"at": 0.5, "sound": "gem", "volume": 0.4, "pitch": 1.6},
@@ -99,7 +99,7 @@
         "2": [{"at": 1}, {"at": 1.5, "size": 1.5}, {"at": 3.3, "size": 1.5}, {"at": 3.8}],
         "4": [{"at": 1}, {"at": 1.6, "move": [0, 3, 0], "size": 1.9}, {"at": 3.3, "move": [0, 3, 0], "size": 1.9}, {"at": 4}]
       },
-      "light": [[0.8, 0], [1.7, 2], [3.3, 2], [4.3, 0]],
+      "light": [[0.8, 0.0], [1.7, 1.4], [3.3, 1.4], [4.3, 0.0]],
       "cues": [
         {"at": 1, "sound": "gem", "volume": 0.4, "pitch": 1.3},
         {"at": 1.6, "effect": "frost-bloom-burst", "place": "muzzle", "size": 0.3},
@@ -125,7 +125,7 @@
         {"at": 1.6}
       ],
       "pieces": {"2": [{"at": 0.8, "size": 1}, {"at": 0.95, "size": 0.4}, {"at": 1.5, "size": 1.3}, {"at": 1.7, "size": 1}]},
-      "light": [[0.5, 0], [0.7, 1], [1.5, 2.5], [2.2, 0]],
+      "light": [[0.5, 0.0], [0.7, 0.7], [1.5, 1.75], [2.2, 0.0]],
       "cues": [
         {"at": 0.3, "sound": "reload-out", "volume": 0.6, "pitch": 1.1},
         {"at": 0.68, "effect": "frost-bloom-burst", "place": "magazine", "size": 0.35},
@@ -138,7 +138,7 @@
     "fire": {"seconds": 0.3, "pieces": {"0": [{"at": 0}, {"at": 0.05, "size": 1.3}, {"at": 0.3}], "1": [{"at": 0}, {"at": 0.07, "size": 1.2}, {"at": 0.3}]}},
     "down": {
       "seconds": 0.9,
-      "light": [[0, 3], [0.9, 0]],
+      "light": [[0, 2.1], [0.9, 0.0]],
       "cues": [{"at": 0, "effect": "ice-burst", "place": "there", "size": 0.8}, {"at": 0, "sound": "shield-break", "volume": 0.35, "pitch": 1.6}]
     },
     "last": {
@@ -150,7 +150,7 @@
         "1": [{"at": 0.5}, {"at": 1.2, "turn": [0, -180, 0], "size": 1.8}, {"at": 2.1, "turn": [0, -540, 0], "size": 1.8}, {"at": 2.6, "turn": [0, -720, 0]}],
         "2": [{"at": 0.5}, {"at": 1, "size": 1.9}, {"at": 2.1, "size": 1.9}, {"at": 2.5}]
       },
-      "light": [[0, 2], [1.1, 3.5], [2.1, 3.5], [3, 0]],
+      "light": [[0, 1.4], [1.1, 2.45], [2.1, 2.45], [3, 0.0]],
       "cues": [
         {"at": 0, "effect": "ice-burst", "place": "there", "size": 1.6},
         {"at": 0, "sound": "shield-break", "volume": 0.5, "pitch": 1.1},

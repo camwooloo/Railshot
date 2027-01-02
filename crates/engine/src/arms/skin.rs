@@ -378,7 +378,10 @@ impl Hull {
     }
     /// The place where a part sits, and the way it points.
     pub fn spot(&self, on: &str, x: f32, axis: f32, right: bool) -> (Vec3, Vec3) {
-        let s = self.slice(x);
+        let s = self.slice(if on == "back" { x + 0.004 } else { x });
+        // What is bent doesn't lie around the line to its tip.
+        let (low, high) = s.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(l, h), p| (l.min(p.x), h.max(p.x)));
+        let axis = if low <= high && !(low..=high).contains(&axis) { (low + high) * 0.5 } else { axis };
         let most = |f: &dyn Fn(&Vec2) -> f32| s.iter().map(f).fold(f32::NEG_INFINITY, f32::max);
         let near = |p: &&Vec2| p.y.abs() < 0.02;
         match on {

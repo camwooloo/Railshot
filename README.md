@@ -149,7 +149,7 @@ in your own words, then change any of its settings and save it as your own. Thes
   brushes, lead roads through it and plant forests, by hand or with AI. Only what is near the player is drawn, solid and alive.
 - **Building blocks.** About 130 detailed pieces, from timber houses, trees and mountains to shop fronts, cars, dungeon walls and
   space domes, in several variants. They fit every style. Place one, a row, or a thousand scattered ones in a single step.
-- **Everything for a shooter to start with.** Eleven weapons and three gadgets in five finishes, gloved hands, and over 30 pieces for
+- **Everything for a shooter to start with.** Fifteen weapons and three gadgets in five finishes, gloved hands, and over 30 pieces for
   maps, all original and made in code. Press one on the Weapons shelf and the player holds it: aiming, recoil, scopes, reloading,
   switching, hits and the display are done, and every number can be changed. Your AI tool does the same with one change.
 - **A studio for music and sound effects.** Open the Music page, or press F2. Arrange clips, write notes with the mouse or the computer
@@ -373,6 +373,19 @@ Fifteen badges are ready to change, and AI tools can make new ones. One line pla
 
 ```lua
 menu.show("rank-up", { badge = "rank-gold", rank_title = "Gold" })
+```
+
+### Skins for weapons
+
+![The Weapons page: skins on the left, a rifle of night glass in the player's hands, and a timeline with everything it does](docs/weapons.jpg)
+
+![A rifle with a starry skin is taken out and looked at, while rings with small planets turn around its muzzle](docs/moves/skin.gif)
+
+A skin is more than a colour. Its patterns move and glow, parts of it fly and turn, and it brings its own way of being taken out, looked at, loaded and fired, up to a finish for the last knock-out.
+Change all of it on a timeline on the Weapons page and see it in the player's hands, or let an AI tool make one. Small charms can hang on every weapon, animated banners count knock-outs, and voices speak up.
+
+```json
+{"op": "weapons", "list": ["rifle", "knife"], "skin": "night-orrery", "charm": "tea-robot", "voice": "pocket-robot"}
 ```
 
 ## Saved games, keys and gamepads

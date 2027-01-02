@@ -94,6 +94,10 @@ pub fn model_name(charm: &str) -> String {
     format!("{PREFIX}{MODEL}/{charm}")
 }
 
+pub fn is(model: &str) -> bool {
+    model.strip_prefix(PREFIX).and_then(|m| m.strip_prefix(MODEL)).is_some_and(|m| m.starts_with('/'))
+}
+
 impl Charm {
     fn coat(&self) -> Coat {
         Coat { paints: self.paints.clone(), layers: self.layers.clone() }

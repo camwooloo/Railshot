@@ -130,7 +130,9 @@ fn pattern_at(kind: i32, place: vec3<f32>, face: vec2<f32>, along: f32, high: f3
         case 11: { // marble
             let w = cloud3(p * 0.8 + go * 0.2);
             let m = abs(sin(dot(p, vec3(0.8, 1.3, 0.5)) * 1.1 + w * 9.0 + go.x));
-            return vec2(smoothstep(0.06 + 0.3 * wide, 0.0, m) * (0.4 + 0.6 * smoothstep(0.35, 0.6, w)), w);
+            let n = abs(sin(dot(p, vec3(-0.9, 0.7, 1.1)) * 2.3 + w * 13.0));
+            let wider = smoothstep(0.06 + 0.3 * wide, 0.0, m) * (0.6 + 0.4 * smoothstep(0.35, 0.6, w));
+            return vec2(max(wider, 0.65 * smoothstep(0.03 + 0.12 * wide, 0.0, n)), w);
         }
         case 12: { // fade, from one end to the other
             return vec2(smoothstep(0.5 - wide * 0.5, 0.5 + wide * 0.5 + 0.001, mix(along, high, saturate(way.y)) * scale + 0.06 * sin(t + high * 4.0)), 0.5);

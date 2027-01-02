@@ -19,9 +19,9 @@
       "speed": 0.8,
       "width": 0.55,
       "paint": 0.9,
-      "glow": 1.6,
+      "glow": 0.7,
       "rough": 0.4,
-      "wakes": 6
+      "wakes": 5
     },
     {
       "kind": "stripes",
