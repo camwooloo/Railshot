@@ -275,7 +275,8 @@ pub fn change(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value,
             return Err("there can be at most 12 champions".into());
         }
         let (at, yaw) = home(scene, team);
-        let done = crate::doc::apply(scene, &json!({ "op": "place", "block": new["model"], "name": new["name"], "at": at.to_array(), "yaw": yaw, "object": { "script": "champion" } }), library)?;
+        let scale = if scene.player.kind == crate::scene::PlayerKind::None { super::above::CHAMPIONS } else { 1.0 };
+        let done = crate::doc::apply(scene, &json!({ "op": "place", "block": new["model"], "scale": scale, "name": new["name"], "at": at.to_array(), "yaw": yaw, "object": { "script": "champion" } }), library)?;
         let n = done["added"].as_u64().unwrap_or_default() as u32;
         if let Some(o) = scene.get_mut(n) {
             settle(o, &settings)?;
@@ -294,13 +295,14 @@ pub fn change(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value,
     if let Some(v) = all.get("hero") {
         let given = fields(v, "hero")?;
         let who = given.get("who").ok_or("'hero' needs 'who', the name or id of a champion")?;
+        let scale = if scene.player.kind == crate::scene::PlayerKind::None { super::above::CHAMPIONS } else { 1.0 };
         let o = hero(scene, who)?;
         settle(o, &without(given, &["who", "model"]))?;
         if let Some(m) = given.get("model") {
             let m = m.as_str().ok_or("'model' must be the name of a model or character, such as character/NAME")?;
             let model = &library.models[library.find(m).ok_or_else(|| format!("there is no model '{m}'"))?].1;
             let feet = o.position[1] - o.size[1] * 0.5;
-            (o.model, o.size) = (Some(m.into()), model.size.to_array());
+            (o.model, o.size) = (Some(m.into()), (model.size * scale).to_array());
             o.position[1] = feet + o.size[1] * 0.5;
         }
         told.insert("hero".into(), json!({ "id": o.id, "data": o.data }));
