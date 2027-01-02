@@ -18,7 +18,7 @@ pub const BLOCKS: &[Block] = &[
     t("tac-wall-window", "The same wall with a tall window, open shutters and a box of flowers on each side. Nobody sees through it", wall_window),
     t("tac-wall-door", "The same wall with a closed wooden door below a round arch, a step and a small lamp", wall_door),
     t("tac-wall-niche", "The same wall with a round niche on each side, tiled, with an urn in it", wall_niche),
-    t("tac-vine", "Flowering plant that hangs down a wall from 4 m, 3 m wide. Its back is at the front of a wall. Variants 1 to 4 are colours of its flowers", vine),
+    t("tac-vine", "Flowering plant that hangs down a wall, 3 m wide. Its top is at the height of 0, to put at the top of a wall, and its back is at the front of it. Variants 1 to 4 are colours of its flowers", vine),
     t("tac-doorway", "Wall with an opening 1.8 m wide and 2.7 m high, with a strong frame", doorway),
     t("tac-gateway", "Wall with a wide arch, 3 m wide and 3.2 m high, for main ways", gateway),
     t("tac-window", "Wall with a window to look and shoot through, its sill at 1.2 m", window),
@@ -570,7 +570,7 @@ fn vine(m: &mut Maker) {
         let long = m.r(0.7, 1.3) * (1.0 + 0.9 * (i as f32 * 1.7).sin().abs());
         let n = (long / 0.13) as usize;
         let sway = m.r(-0.25, 0.25);
-        let path: Vec<Vec3> = (0..=n).map(|k| { let t = k as f32 / n as f32; vec3(x + sway * t * t + 0.05 * (t * 9.0 + x).sin(), 4.04 - long * t, 0.07 + 0.06 * (1.0 - t)) }).collect();
+        let path: Vec<Vec3> = (0..=n).map(|k| { let t = k as f32 / n as f32; vec3(x + sway * t * t + 0.05 * (t * 9.0 + x).sin(), 0.04 - long * t, 0.07 + 0.06 * (1.0 - t)) }).collect();
         m.paint(Walnut, 0x5a4030);
         let line: Vec<(Vec3, f32)> = path.iter().enumerate().map(|(k, p)| (*p, 0.012 * (1.1 - k as f32 / n as f32))).collect();
         m.tube(&line, 5);

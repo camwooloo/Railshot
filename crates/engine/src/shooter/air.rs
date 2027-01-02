@@ -192,3 +192,33 @@ pub fn hollows(points: &[Vec3], normals: &[Vec3], within: &[bool], faces: &[[u32
     });
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A floor with a roof over its left half, which stands on a wall to the far left.
+    #[test]
+    fn a_place_under_a_roof_is_darker_and_gets_the_colour_of_the_floor() {
+        let mut w = Walls::default();
+        let mut flat = |a: Vec3, b: Vec3, c: Vec3, color: Vec3| {
+            let k = w.points.len() as u32;
+            w.points.extend([a, a + b, a + b + c, a + c]);
+            w.faces.extend([[k, k + 1, k + 2], [k, k + 2, k + 3]]);
+            w.colors.extend([color; 2]);
+        };
+        flat(vec3(-10.0, -10.0, 0.0), Vec3::X * 20.0, Vec3::Y * 20.0, vec3(0.8, 0.3, 0.1));
+        flat(vec3(-10.0, -10.0, 3.0), Vec3::Y * 20.0, Vec3::X * 10.0, Vec3::splat(0.5));
+        let sun = Sun { way: vec3(0.5, 0.0, 1.0).normalize(), color: Vec3::splat(2.0), above: Vec3::splat(1.0), horizon: Vec3::splat(1.0) };
+        let a = fill(&w, &sun, vec3(-10.0, -10.0, 0.0), vec3(10.0, 10.0, 4.0)).unwrap();
+        let at = |p: Vec3| { let c = ((p - a.low) / a.cell).as_uvec3(); a.light[((c.z * a.n.y + c.y) * a.n.x + c.x) as usize] };
+        let (under, open) = (at(vec3(-5.2, 0.2, 0.3)), at(vec3(5.2, 0.2, 0.3)));
+        assert!(under.length() < open.length() * 0.75, "{under} {open}");
+        // The sunlit floor throws its red upwards.
+        let below_roof = at(vec3(-0.8, 0.2, 2.7));
+        assert!(below_roof.x > below_roof.z * 1.5, "{below_roof}");
+        let (image, row) = a.picture();
+        assert_eq!((image.width(), image.height()), (row * a.n.x, a.n.z.div_ceil(row) * a.n.y));
+        assert_eq!(&a.samples(1.0)[..4], b"TRL1");
+    }
+}

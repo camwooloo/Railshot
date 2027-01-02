@@ -183,7 +183,9 @@ impl Moves {
             {
                 let bones = |i: u32| {
                     let s = &rig.shares[i as usize];
-                    (s.joints.map(|j| (first + usize::from(j)) as u8), s.parts.map(|p| f32::from(p) / 255.0))
+                    // Exactly 1 together: what is missing would be measured from the middle of the world.
+                    let all = s.parts.iter().map(|p| f32::from(*p)).sum::<f32>();
+                    (s.joints.map(|j| (first + usize::from(j)) as u8), s.parts.map(|p| f32::from(p) / all))
                 };
                 coat.part(&mut to, m, &bones, self.hand(h, &self.idle, by).in_arms());
             }

@@ -37,11 +37,13 @@ impl Engine {
             shooter::pack::lend_skins(&start.folder, &self.doc.root, &|m, size| r.material_picture(m, size))?;
         }
         if start.map == shooter::SCENE {
+            let began = Instant::now();
             let made = shooter::own::level(&self.doc.scene, &self.doc.library, &|m, size| r.material_picture(m, size))?;
             start.scene = own.join("shooter").join(format!("{}.map", self.doc.file));
             let cant = |e| format!("the place could not be written: {e}");
             valengine::files::save(&start.scene, &made.map).map_err(cant)?;
             valengine::files::save(&start.scene.with_extension("air"), &made.air.unwrap_or_default()).map_err(cant)?;
+            println!("The map for the shooter took {:.1} s", began.elapsed().as_secs_f32());
             notes = made.notes;
         }
         r.lend(Some(false))?;
