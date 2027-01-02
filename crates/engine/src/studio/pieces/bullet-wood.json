@@ -1,0 +1,138 @@
+{
+  "about": "A bullet goes into wood, and splinters fly",
+  "tempo": 60,
+  "loudness": -25.0,
+  "versions": 5,
+  "vary": 0.35,
+  "room": {
+    "size": 0.45,
+    "seconds": 0.5,
+    "bright": 0.4,
+    "before": 0.004
+  },
+  "tracks": [
+    {
+      "name": "Snap",
+      "instrument": {
+        "preset": "air",
+        "filter": "high",
+        "cutoff": 2600,
+        "resonance": 0.1,
+        "follow": 0,
+        "attack": 0.0005,
+        "decay": 0.01,
+        "sustain": 0,
+        "release": 0.03,
+        "filter_env": 0,
+        "filter_decay": 0.006,
+        "voices": 2,
+        "spread": 0.5,
+        "drive": 0.3
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.06,
+          "notes": [
+            [
+              0,
+              "C5",
+              0.02,
+              1
+            ]
+          ]
+        }
+      },
+      "volume": 0,
+      "room": 0.1
+    },
+    {
+      "name": "Board",
+      "instrument": {
+        "preset": "marimba",
+        "ring": 0.07,
+        "hard": 0.85,
+        "bright": 0.6
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.081,
+          "notes": [
+            [
+              0,
+              "G3",
+              0.06,
+              1
+            ],
+            [
+              0.001,
+              "C#4",
+              0.06,
+              0.7
+            ]
+          ]
+        }
+      },
+      "volume": 0,
+      "room": 0.12
+    },
+    {
+      "name": "Knock",
+      "instrument": {
+        "preset": "latch",
+        "ring": 0.014,
+        "hard": 0.35,
+        "rattle": 0.3,
+        "gap": 0.008,
+        "body": 1
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.07,
+          "notes": [
+            [
+              0,
+              "D3",
+              0.05,
+              1
+            ]
+          ]
+        }
+      },
+      "volume": 3,
+      "room": 0.1
+    },
+    {
+      "name": "Splinters",
+      "instrument": {
+        "preset": "rubble",
+        "density": 240,
+        "grain": 5,
+        "scatter": 0.9,
+        "attack": 0.002,
+        "decay": 0.13
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.144,
+          "notes": [
+            [
+              0.004,
+              "A6",
+              0.12,
+              0.9
+            ]
+          ]
+        }
+      },
+      "volume": 10,
+      "room": 0.1
+    }
+  ],
+  "master": [
+    {
+      "kind": "compressor",
+      "threshold": -20,
+      "ratio": 2.5
+    }
+  ]
+}

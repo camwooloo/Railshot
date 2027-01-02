@@ -1,105 +1,188 @@
 {
-  "about": "A bolt or slide is pulled back and runs forward",
+  "about": "A bolt is pulled back against its spring and runs home",
   "tempo": 60,
-  "loudness": -18,
-  "versions": 3,
-  "vary": 0.15,
+  "loudness": -19.5,
+  "versions": 4,
+  "vary": 0.2,
   "room": {
-    "size": 0.25,
-    "seconds": 0.4,
-    "bright": 0.5,
+    "size": 0.45,
+    "seconds": 0.5,
+    "bright": 0.4,
     "before": 0.004
   },
   "tracks": [
+    {
+      "name": "Grip",
+      "instrument": {
+        "preset": "latch",
+        "ring": 0.012,
+        "hard": 0.5,
+        "rattle": 0.3,
+        "gap": 0.02,
+        "body": 0.7
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.07,
+          "notes": [
+            [
+              0,
+              "A4",
+              0.05,
+              0.5
+            ]
+          ]
+        }
+      },
+      "volume": -9,
+      "room": 0.05
+    },
     {
       "name": "Back",
       "instrument": {
         "preset": "air",
         "filter": "band",
-        "cutoff": 2200,
-        "resonance": 0.4,
+        "cutoff": 2100,
+        "resonance": 0.1,
         "follow": 0,
-        "attack": 0.04,
-        "decay": 0.06,
+        "attack": 0.05,
+        "decay": 0.1,
         "sustain": 0,
         "release": 0.03,
-        "filter_env": 1.0,
-        "filter_decay": 0.06
+        "filter_env": 0.9,
+        "filter_decay": 0.06,
+        "voices": 2,
+        "spread": 0.5
       },
       "patterns": {
         "a": {
           "beats": 0.14,
           "notes": [
-            [0, "C5", 0.09, 0.7]
+            [
+              0.02,
+              "C5",
+              0.1,
+              0.8
+            ]
+          ]
+        }
+      },
+      "volume": -9,
+      "room": 0.05
+    },
+    {
+      "name": "Spring",
+      "instrument": {
+        "preset": "crackle",
+        "density": 420,
+        "grain": 5,
+        "scatter": 0.5,
+        "wave": "sine",
+        "attack": 0.03,
+        "decay": 0.08,
+        "sustain": 0
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.14,
+          "notes": [
+            [
+              0.03,
+              "A6",
+              0.09,
+              0.5
+            ]
+          ]
+        }
+      },
+      "volume": -8,
+      "room": 0.05
+    },
+    {
+      "name": "Stop",
+      "instrument": {
+        "preset": "latch",
+        "ring": 0.03,
+        "hard": 0.8,
+        "rattle": 0.45,
+        "gap": 0.014,
+        "body": 0.6
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.24,
+          "notes": [
+            [
+              0.12,
+              "D4",
+              0.1,
+              0.9
+            ]
           ]
         }
       },
       "volume": -2,
-      "room": 0.06
+      "room": 0.05
     },
     {
-      "name": "Stops",
+      "name": "Home",
       "instrument": {
-        "preset": "clang",
-        "ring": 0.08,
-        "bright": 0.75,
-        "tune": 0
+        "preset": "latch",
+        "ring": 0.045,
+        "hard": 0.85,
+        "bright": 0.6,
+        "rattle": 0.6,
+        "gap": 0.018,
+        "body": 0.9
       },
       "patterns": {
         "a": {
-          "beats": 0.312,
+          "beats": 0.355,
           "notes": [
-            [0.085, "G4", 0.05, 0.8],
-            [0.2, "C5", 0.06, 1],
-            [0.212, "F#5", 0.05, 0.7]
+            [
+              0.235,
+              "G3",
+              0.1,
+              1
+            ]
           ]
         }
       },
       "volume": 2,
-      "room": 0.1
+      "room": 0.05
     },
     {
-      "name": "Runs",
+      "name": "Weight",
       "instrument": {
-        "preset": "air",
-        "filter": "band",
-        "cutoff": 3000,
-        "resonance": 0.4,
-        "follow": 0,
-        "attack": 0.015,
-        "decay": 0.05,
-        "sustain": 0,
-        "release": 0.03,
-        "filter_env": 1.0,
-        "filter_decay": 0.05
+        "preset": "boom",
+        "bend": 12,
+        "bend_time": 0.02,
+        "decay": 0.06,
+        "drive": 0.3,
+        "release": 0.04
       },
       "patterns": {
         "a": {
-          "beats": 0.27,
+          "beats": 0.305,
           "notes": [
-            [0.16, "C5", 0.06, 0.8]
+            [
+              0.235,
+              "C2",
+              0.05,
+              1
+            ]
           ]
         }
       },
-      "volume": -2,
-      "room": 0.06
-    },
+      "volume": -8,
+      "room": 0.05
+    }
+  ],
+  "master": [
     {
-      "name": "Body",
-      "instrument": {
-        "preset": "stone-hit",
-        "ring": 0.06
-      },
-      "patterns": {
-        "a": {
-          "beats": 0.3,
-          "notes": [
-            [0.2, "A3", 0.05, 0.9]
-          ]
-        }
-      },
-      "volume": 3,
-      "room": 0.08
+      "kind": "compressor",
+      "threshold": -20,
+      "ratio": 2.5
     }
   ]
 }

@@ -1,13 +1,13 @@
 {
-  "about": "A blade cuts through the air",
+  "about": "A blade cuts through the air, and a sleeve follows",
   "tempo": 60,
   "loudness": -20,
   "versions": 4,
-  "vary": 0.25,
+  "vary": 0.3,
   "room": {
-    "size": 0.25,
-    "seconds": 0.4,
-    "bright": 0.5,
+    "size": 0.45,
+    "seconds": 0.5,
+    "bright": 0.4,
     "before": 0.004
   },
   "tracks": [
@@ -15,17 +15,24 @@
       "name": "Air",
       "instrument": {
         "preset": "whoosh",
-        "cutoff": 1400,
-        "filter_attack": 0.06,
+        "cutoff": 420,
+        "filter_env": 2.3,
+        "filter_attack": 0.07,
         "filter_decay": 0.12,
-        "attack": 0.05,
-        "decay": 0.16
+        "attack": 0.06,
+        "decay": 0.14,
+        "release": 0.08
       },
       "patterns": {
         "a": {
-          "beats": 0.27,
+          "beats": 0.14,
           "notes": [
-            [0, "C5", 0.22, 1]
+            [
+              0,
+              "C4",
+              0.12,
+              1
+            ]
           ]
         }
       },
@@ -35,24 +42,62 @@
     {
       "name": "Edge",
       "instrument": {
-        "wave": "sine",
-        "attack": 0.03,
-        "decay": 0.2,
+        "preset": "air",
+        "filter": "band",
+        "cutoff": 5200,
+        "resonance": 0.3,
+        "follow": 0,
+        "attack": 0.05,
+        "decay": 0.07,
         "sustain": 0,
-        "release": 0.05,
-        "fm": 1.5,
-        "fm_ratio": 3.7
+        "release": 0.03,
+        "filter_env": -0.7,
+        "filter_decay": 0.042,
+        "voices": 2,
+        "spread": 0.5
       },
       "patterns": {
         "a": {
-          "beats": 0.26,
+          "beats": 0.125,
           "notes": [
-            [0.05, "A6", 0.16, 0.35]
+            [
+              0.025,
+              "C5",
+              0.08,
+              0.9
+            ]
           ]
         }
       },
-      "volume": -22,
-      "room": 0.15
+      "volume": -9,
+      "room": 0.1
+    },
+    {
+      "name": "Sleeve",
+      "instrument": {
+        "preset": "rubble",
+        "density": 420,
+        "grain": 7,
+        "scatter": 0.9,
+        "attack": 0.03,
+        "decay": 0.12,
+        "cutoff": 3200
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.15,
+          "notes": [
+            [
+              0.01,
+              "C5",
+              0.12,
+              0.7
+            ]
+          ]
+        }
+      },
+      "volume": 1,
+      "room": 0.05
     }
   ]
 }

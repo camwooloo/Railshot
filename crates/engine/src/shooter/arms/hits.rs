@@ -47,33 +47,33 @@ pub fn surfaces(
 ) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut files = vec![];
     // The name, how loud it is, from how far it is heard, and the sound on each kind of surface.
-    let walls = ["bullet-hit", "bullet-metal", ":hit/wood", ":hit/grass"];
+    let walls = ["bullet-hit", "bullet-metal", "bullet-wood", "bullet-dirt"];
     for (name, gain, far, of) in [
         (
             "step",
             0.34,
             4500.0,
-            [":step/stone", ":step/metal", ":step/wood", ":step/grass"],
+            ["boots-stone", "boots-metal", "boots-wood", "boots-grass"],
         ),
         (
             "step.enemy",
             0.75,
             4500.0,
-            [":step/stone", ":step/metal", ":step/wood", ":step/grass"],
+            ["boots-stone", "boots-metal", "boots-wood", "boots-grass"],
         ),
-        ("jump", 0.25, 3000.0, [":jump"; KINDS]),
-        ("jump.enemy", 0.4, 3000.0, [":jump"; KINDS]),
+        ("jump", 0.25, 3000.0, ["boots-jump"; KINDS]),
+        ("jump.enemy", 0.4, 3000.0, ["boots-jump"; KINDS]),
         (
             "land",
             0.45,
             5000.0,
-            [":land/stone", ":land/metal", ":land/wood", ":land/grass"],
+            ["boots-land-stone", "boots-land-metal", "boots-land-wood", "boots-land-grass"],
         ),
         (
             "land.enemy",
             0.85,
             5000.0,
-            [":land/stone", ":land/metal", ":land/wood", ":land/grass"],
+            ["boots-land-stone", "boots-land-metal", "boots-land-wood", "boots-land-grass"],
         ),
         ("wall", 0.55, 4000.0, walls),
         ("wall-next", 0.35, 4000.0, walls),
@@ -85,7 +85,7 @@ pub fn surfaces(
                 Ok(Heard {
                     name: n.trim_start_matches(':').into(),
                     gain,
-                    versions: taken(n, if n.contains("step") { 5 } else { 3 }, sound)?,
+                    versions: taken(n, if name.starts_with("step") { 5 } else { 3 }, sound)?,
                 })
             })
             .collect::<Result<_, String>>()?;

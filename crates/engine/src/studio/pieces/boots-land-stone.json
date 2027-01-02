@@ -1,0 +1,214 @@
+{
+  "about": "Two boots land on stone with a little sand",
+  "tempo": 60,
+  "loudness": -21.5,
+  "versions": 3,
+  "vary": 0.45,
+  "room": {
+    "size": 0.35,
+    "seconds": 0.35,
+    "bright": 0.35,
+    "before": 0.004
+  },
+  "tracks": [
+    {
+      "name": "Heel",
+      "instrument": {
+        "preset": "latch",
+        "ring": 0.012,
+        "hard": 0.38,
+        "bright": 0.35,
+        "rattle": 0.3,
+        "gap": 0.012,
+        "body": 0.9
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.07,
+          "notes": [
+            [
+              0,
+              "A2",
+              0.05,
+              1
+            ]
+          ]
+        }
+      },
+      "volume": 0,
+      "room": 0.05
+    },
+    {
+      "name": "Weight",
+      "instrument": {
+        "preset": "boom",
+        "bend": 12,
+        "bend_time": 0.018,
+        "decay": 0.0675,
+        "drive": 0.15,
+        "release": 0.04
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.07,
+          "notes": [
+            [
+              0,
+              "F1",
+              0.05,
+              1
+            ]
+          ]
+        }
+      },
+      "volume": -4,
+      "room": 0
+    },
+    {
+      "name": "Toe",
+      "instrument": {
+        "preset": "latch",
+        "ring": 0.01,
+        "hard": 0.3,
+        "rattle": 0.45,
+        "gap": 0.03,
+        "body": 0.7
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.086,
+          "notes": [
+            [
+              0.016,
+              "G3",
+              0.05,
+              0.9
+            ]
+          ]
+        }
+      },
+      "volume": -4,
+      "room": 0.05
+    },
+    {
+      "name": "Sole",
+      "instrument": {
+        "preset": "air",
+        "filter": "band",
+        "cutoff": 1900,
+        "resonance": 0.1,
+        "follow": 0,
+        "attack": 0.002,
+        "decay": 0.056999999999999995,
+        "sustain": 0,
+        "release": 0.03,
+        "filter_env": 0.5,
+        "filter_decay": 0.034199999999999994,
+        "voices": 2,
+        "spread": 0.5
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.06,
+          "notes": [
+            [
+              0,
+              "C5",
+              0.03,
+              0.9
+            ]
+          ]
+        }
+      },
+      "volume": 0,
+      "room": 0.05
+    },
+    {
+      "name": "Grit",
+      "instrument": {
+        "preset": "rubble",
+        "density": 360,
+        "grain": 4,
+        "scatter": 1.1,
+        "attack": 0.002,
+        "decay": 0.08549999999999999,
+        "cutoff": 9000
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.11,
+          "notes": [
+            [
+              0.004,
+              "A6",
+              0.08549999999999999,
+              0.9
+            ]
+          ]
+        }
+      },
+      "volume": 9,
+      "room": 0.05
+    },
+    {
+      "name": "Scuff",
+      "instrument": {
+        "preset": "rubble",
+        "density": 520,
+        "grain": 5,
+        "scatter": 0.8,
+        "attack": 0.015,
+        "decay": 0.095,
+        "cutoff": 6500
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.15,
+          "notes": [
+            [
+              0.07,
+              "D6",
+              0.06,
+              0.7
+            ]
+          ]
+        }
+      },
+      "volume": 4,
+      "room": 0.05
+    },
+    {
+      "name": "Gear",
+      "instrument": {
+        "preset": "latch",
+        "ring": 0.014,
+        "hard": 0.6,
+        "rattle": 0.7,
+        "gap": 0.09,
+        "body": 0.3
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.14,
+          "notes": [
+            [
+              0.02,
+              "C5",
+              0.1,
+              0.6
+            ]
+          ]
+        }
+      },
+      "volume": -4,
+      "room": 0.05
+    }
+  ],
+  "master": [
+    {
+      "kind": "compressor",
+      "threshold": -20,
+      "ratio": 2.5
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+{
+  "about": "Boots push off, and clothes and gear go along",
+  "tempo": 60,
+  "loudness": -26.5,
+  "versions": 3,
+  "vary": 0.4,
+  "room": {
+    "size": 0.35,
+    "seconds": 0.35,
+    "bright": 0.35,
+    "before": 0.004
+  },
+  "tracks": [
+    {
+      "name": "Push",
+      "instrument": {
+        "preset": "latch",
+        "ring": 0.01,
+        "hard": 0.25,
+        "rattle": 0.4,
+        "gap": 0.03,
+        "body": 1
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.07,
+          "notes": [
+            [
+              0,
+              "C3",
+              0.05,
+              0.8
+            ]
+          ]
+        }
+      },
+      "volume": -2,
+      "room": 0.05
+    },
+    {
+      "name": "Grit",
+      "instrument": {
+        "preset": "rubble",
+        "density": 420,
+        "grain": 5,
+        "scatter": 1.1,
+        "attack": 0.002,
+        "decay": 0.07,
+        "cutoff": 6500
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.09,
+          "notes": [
+            [
+              0,
+              "E6",
+              0.07,
+              0.9
+            ]
+          ]
+        }
+      },
+      "volume": 10,
+      "room": 0.05
+    },
+    {
+      "name": "Cloth",
+      "instrument": {
+        "preset": "rubble",
+        "density": 500,
+        "grain": 8,
+        "scatter": 0.8,
+        "attack": 0.03,
+        "decay": 0.12,
+        "cutoff": 2600
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.17,
+          "notes": [
+            [
+              0.03,
+              "A4",
+              0.12,
+              0.7
+            ]
+          ]
+        }
+      },
+      "volume": 8,
+      "room": 0.05
+    },
+    {
+      "name": "Gear",
+      "instrument": {
+        "preset": "latch",
+        "ring": 0.014,
+        "hard": 0.6,
+        "rattle": 0.9,
+        "gap": 0.12,
+        "body": 0.3
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.17,
+          "notes": [
+            [
+              0.05,
+              "D5",
+              0.1,
+              0.6
+            ]
+          ]
+        }
+      },
+      "volume": -5,
+      "room": 0.05
+    }
+  ],
+  "master": [
+    {
+      "kind": "compressor",
+      "threshold": -20,
+      "ratio": 2.5
+    }
+  ]
+}

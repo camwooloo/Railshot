@@ -71,6 +71,9 @@ pub const PRESETS: &[Preset] = &[
     p("Effects", "sparks", "tiny glittering tones", r#"{"kind":"grains","wave":"sine","density":45,"grain":60,"scatter":1.0,"attack":0.01,"decay":0.8,"sustain":0.0,"release":0.4}"#),
     p("Effects", "crackle", "fire, embers or an old record", r#"{"kind":"grains","wave":"noise","density":24,"grain":3,"scatter":1.4,"attack":0.05,"release":0.3}"#),
     p("Effects", "clang", "a heavy piece of metal is hit", r#"{"kind":"struck","material":"metal","ring":1.6,"hard":0.85,"bright":0.6,"release":1.2}"#),
+    p("Effects", "shot", "a shot from a rifle between houses. Short notes around A1 to A3", r#"{"kind":"blast","powder":0.55,"crack":0.6,"bark":0.5,"echo":0.35,"place":0.35,"bright":0.55}"#),
+    p("Effects", "blast", "an explosion in the open", r#"{"kind":"blast","powder":1.0,"crack":0.0,"bark":0.25,"echo":0.6,"place":0.75,"bright":0.4,"drive":0.4,"tune":-14}"#),
+    p("Effects", "latch", "a lock, a bolt or a magazine: small parts that meet", r#"{"kind":"parts","ring":0.03,"hard":0.75,"bright":0.55,"rattle":0.4,"gap":0.016,"body":0.5}"#),
     p("Effects", "stone-hit", "stone on stone", r#"{"kind":"struck","material":"stone","ring":0.09,"hard":0.8,"bright":0.5,"release":0.1}"#),
     p("Effects", "tick", "a small wooden click for menus", r#"{"kind":"struck","material":"bars","ring":0.05,"hard":0.7,"bright":0.5,"release":0.05}"#),
 ];
