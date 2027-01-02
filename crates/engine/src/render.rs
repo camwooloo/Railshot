@@ -30,6 +30,7 @@ use crate::surface::{Surface, ToonKind};
 use crate::surround::Surround;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
+use std::collections::HashMap;
 use std::collections::VecDeque;
 use std::ops::Range;
 use std::sync::{Arc, mpsc};
@@ -243,6 +244,8 @@ pub struct Skin {
     leaf: bool,
     /// Has an ink line around it.
     line: bool,
+    /// The same with other numbers, for lines of colour to its left and right.
+    slips: Vec<wgpu::BindGroup>,
     /// Moves and shines by itself.
     pub living: bool,
     color: wgpu::TextureView,
@@ -447,8 +450,10 @@ impl Draws<'_> {
                 pass.set_pipeline(&pipelines[s.cutout as usize]);
                 set = Some(s.cutout);
             }
-            pass.set_bind_group(3, &s.group, &[]);
-            self.draw_batch(pass, b);
+            for group in std::iter::once(&s.group).chain(&s.slips) {
+                pass.set_bind_group(3, group, &[]);
+                self.draw_batch(pass, b);
+            }
         }
     }
 }
@@ -1167,6 +1172,10 @@ fn living_source(rays: bool) -> String {
         .replace("//LIVE", &format!("live: array<vec4<f32>, {}>,", crate::living::SIZE))
         // The colour of the object tells how much of it has appeared instead.
         .replace("v.color = select(part, o.tag.w, part == 0u || o.tag.w != 0u);", "v.color = part;")
+        // Held this near, a search through the screen for reflections shows little but grain. The sky and the room are enough.
+        .replace("} else if (MIRROR_STEPS > 0 && !drawn", "} else if (false && !drawn")
+        // A sculpt brings its own pictures, and every corner knows its place on them.
+        .replace("/ tile + o.pos.w * vec2(0.37, 0.71);", "/ tile + o.pos.w * vec2(0.37, 0.71);\n        if (skin.live[0].w > 50.0) { v.uv = uv; }")
         + helpers
 }
 
@@ -1605,7 +1614,7 @@ impl Renderer {
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
-        let no_skin = painter.skin(&device, &queue, &skin_layout, &surface_sampler, &Surface::default(), 1);
+        let no_skin = painter.skin(&device, &queue, &skin_layout, &surface_sampler, &Surface::default(), 1, &mut HashMap::new());
         let surround = Surround::new(&device, options.quality, &linear);
         let (shadow_view, shadow_layers) = Self::shadow_maps(&device, options.quality, 1);
         let material_group = Self::material_group(&device, &material_layout, &material_views, &surface_sampler, &shadow_view, &compare, &linear, &surround);
@@ -2022,7 +2031,8 @@ impl Renderer {
             m.surfaces.iter().take(m.mesh.groups.iter().map(|g| g.1 + 1).max().unwrap_or(0))
         }));
         let most = self.options.quality.picture_size().min(self.device.limits().max_texture_dimension_2d);
-        self.skins = all.map(|s| self.painter.skin(&self.device, &self.queue, &self.skin_layout, &self.surface_sampler, s, most)).collect();
+        let mut seen = HashMap::new();
+        self.skins = all.map(|s| self.painter.skin(&self.device, &self.queue, &self.skin_layout, &self.surface_sampler, s, most, &mut seen)).collect();
         self.pictures_wanted = false;
         self.batches.clear();
         self.groups.clear();
@@ -3957,7 +3967,7 @@ impl Painter {
         t.create_view(&Default::default())
     }
 
-    fn skin(&self, device: &wgpu::Device, queue: &wgpu::Queue, layout: &wgpu::BindGroupLayout, sampler: &wgpu::Sampler, s: &Surface, most: u32) -> Skin {
+    fn skin(&self, device: &wgpu::Device, queue: &wgpu::Queue, layout: &wgpu::BindGroupLayout, sampler: &wgpu::Sampler, s: &Surface, most: u32, seen: &mut HashMap<(usize, usize), wgpu::TextureView>) -> Skin {
         let i = &s.info;
         let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
         let Rgb([r, g, b]) = Rgb::from_linear(i.color.into());
@@ -3966,6 +3976,11 @@ impl Painter {
         let one = |c: [u8; 4]| image::RgbaImage::from_pixel(1, 1, image::Rgba(c));
         let mut encoder = device.create_command_encoder(&Default::default());
         let mut put = |picture: &Option<Arc<image::RgbaImage>>, other: [u8; 4], kind: usize| {
+            // Parts of one thing share their pictures.
+            let key = picture.as_ref().map(|p| (Arc::as_ptr(p) as usize, kind));
+            if let Some(t) = key.and_then(|k| seen.get(&k)) {
+                return t.clone();
+            }
             let mut p = match picture {
                 Some(p) if p.width() == p.height() && p.width().is_power_of_two() => p.clone(),
                 Some(p) => {
@@ -3985,7 +4000,11 @@ impl Painter {
                 wgpu::Extent3d { width: p.width(), height: p.width(), depth_or_array_layers: 1 },
             );
             self.shrink(device, &mut encoder, &t, 0, kind);
-            t.create_view(&Default::default())
+            let view = t.create_view(&Default::default());
+            if let Some(k) = key {
+                seen.insert(k, view.clone());
+            }
+            view
         };
         let color = put(&s.color, [r, g, b, 255], 0);
         let fine = put(&s.fine, [128, 128, byte(i.roughness), 255], 1);
@@ -3995,7 +4014,7 @@ impl Painter {
         let ([sr, sg, sb], [lr, lg, lb]) = (t.shade, t.line);
         let data = SkinData {
             tile: i.tile,
-            normal_strength: i.normal_strength,
+            normal_strength: if t.hard { -1e-4 } else { i.normal_strength },
             glow: i.glow,
             kind: t.kind as u32 as f32,
             shade: [sr, sg, sb, t.edge],
@@ -4003,6 +4022,12 @@ impl Painter {
             shine: [t.shine, t.shine_place, t.soft.max(0.002), t.rim],
             faces: [t.faces.len() as f32, t.real.clamp(0.0, 1.0), t.threads.max(0.0), t.folds.max(0.0)],
         };
+        use wgpu::BindingResource::{Sampler, TextureView};
+        let slips = t.slip.iter().flat_map(|l| [(l.left, -l.wide), (l.right, l.wide)]).map(|([r, g, b], by)| {
+            let data = SkinData { kind: 6.0, line: [r, g, b, t.line_width.max(0.0) * 0.001], faces: [by, 0.0, 0.0, 0.0], ..data };
+            let info = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("line of colour"), contents: bytemuck::bytes_of(&data), usage: wgpu::BufferUsages::UNIFORM });
+            bind(device, layout, vec![info.as_entire_binding(), TextureView(&color), TextureView(&fine), TextureView(&extra), Sampler(sampler)])
+        }).collect();
         let mut bytes = bytemuck::bytes_of(&data).to_vec();
         if let Some(l) = &s.living {
             bytes.extend_from_slice(bytemuck::cast_slice(&l.data()));
@@ -4012,9 +4037,8 @@ impl Painter {
             contents: &bytes,
             usage: wgpu::BufferUsages::UNIFORM,
         });
-        use wgpu::BindingResource::{Sampler, TextureView};
         let group = bind(device, layout, vec![info.as_entire_binding(), TextureView(&color), TextureView(&fine), TextureView(&extra), Sampler(sampler)]);
-        Skin { group, cutout: i.cutout, tile: i.tile, toon: i.toon.is_some(), leaf: i.cutout && i.toon.as_ref().is_some_and(|t| t.kind == ToonKind::Leaf), line: i.toon.as_ref().is_some_and(|t| t.line_width > 0.0), living: s.living.is_some(), color }
+        Skin { group, slips, cutout: i.cutout, tile: i.tile, toon: i.toon.is_some(), leaf: i.cutout && i.toon.as_ref().is_some_and(|t| t.kind == ToonKind::Leaf), line: i.toon.as_ref().is_some_and(|t| t.line_width > 0.0), living: s.living.is_some(), color }
     }
 }
 

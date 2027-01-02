@@ -384,7 +384,7 @@ impl Doc {
     }
 
     /// Folders inside `folder` that hold this file.
-    fn folders(&self, folder: &str, file: &str) -> Vec<String> {
+    pub fn folders(&self, folder: &str, file: &str) -> Vec<String> {
         let all = std::fs::read_dir(self.root.join(folder)).into_iter().flatten().flatten();
         let mut names: Vec<String> =
             all.filter(|f| f.path().join(file).is_file()).filter_map(|f| Some(f.file_name().to_str()?.to_string())).filter(|n| plain_name(n).is_ok()).collect();

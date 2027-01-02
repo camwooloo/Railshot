@@ -77,16 +77,30 @@ pub struct Toon {
     pub threads: f32,
     /// Small folds of cloth across the width of the picture, which bend the edge of the shade. 0 is none, 12 suits a coat.
     pub folds: f32,
+    /// Lines of pure colour to both sides, as in a print whose colours slipped.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slip: Option<Slip>,
+    /// The ink line follows the directions in the tangents, for shapes with hard edges, where it would tear otherwise.
+    #[serde(skip)]
+    pub hard: bool,
     /// Names of the faces in the picture, row by row, at most 16. The first is the usual one. The second and third are used for blinking.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub faces: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Slip {
+    pub left: [f32; 3],
+    pub right: [f32; 3],
+    /// In pixels at 1080p.
+    pub wide: f32,
 }
 
 impl Default for Toon {
     fn default() -> Self {
         Self {
             kind: ToonKind::Cloth, shade: [0.55, 0.5, 0.68], edge: 0.05, soft: 0.03, line: [0.03, 0.02, 0.035], line_width: 1.1,
-            shine: 0.5, shine_place: 0.0, rim: 0.5, real: 0.0, threads: 0.0, folds: 0.0, faces: vec![],
+            shine: 0.5, shine_place: 0.0, rim: 0.5, real: 0.0, threads: 0.0, folds: 0.0, slip: None, hard: false, faces: vec![],
         }
     }
 }

@@ -649,7 +649,8 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
     k.world = o.pos.xyz + rotate(o.rot, pos * s);
     k.uv = picture_at(uv, part, vec2(length(tangent * s), length(cross(normal, tangent) * s)));
     var clip = eye.view_proj * vec4(k.world, 1.0);
-    let n = rotate(o.rot, normalize(normal / s));
+    // Shapes with hard edges bring a direction that all faces of a corner share.
+    let n = rotate(o.rot, normalize(select(normal, tangent, skin.normal_strength < 0.0) / s));
     let on_screen = (eye.view_proj * vec4(n, 0.0)).xy * frame.screen.xy;
     let way = on_screen / max(length(on_screen), 1e-5);
     let unit = frame.screen.y / 1080.0;
@@ -658,6 +659,12 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
     var wide = clamp(skin.line.w * frame.screen.y / (2.0 * frame.up.w * near), 0.5 * unit * saturate(14.0 / near), 2.6 * unit);
     if (skin.kind == 3.0) { wide *= 1.0 - 0.75 * smoothstep(0.55, 1.0, k.uv.y); }
     clip = vec4(clip.xy + way * wide * 2.0 * frame.screen.zw * clip.w, clip.z * select(0.9993, 0.997, skin.kind == 2.0), clip.w);
+    if (skin.kind == 6.0) {
+        // A line of pure colour that slipped to one side. Its width swells along the way, as if a pen had drawn it.
+        let p = pos * s;
+        let press = 0.75 + 0.45 * sin(p.z * 61.0 + p.y * 83.0 + sign(skin.faces.x));
+        clip = vec4(clip.x + skin.faces.x * press * unit * 2.0 * frame.screen.z * clip.w, clip.y, clip.z * 0.985, clip.w);
+    }
     k.clip = clip;
     return k;
 }
@@ -667,6 +674,7 @@ struct Ink { @invariant @builtin(position) clip: vec4<f32>, @location(0) world: 
     let dist = length(to_cam);
     let view = to_cam / dist;
     let light = bounced(k.world, view, view) * frame.effects.y + frame.ambient.rgb + frame.sun_color.rgb * frame.sun_dir.w * 0.16;
+    if (skin.kind == 6.0) { return vec4(skin.line.rgb * max(grey_of(light), 0.25) * 1.6, 1.0); }
     return vec4(air(skin.line.rgb * light, k.world, view, dist, k.clip.xy), 1.0);
 }
 

@@ -56,9 +56,10 @@ pub const SPOTS: [(&str, &str); 6] = [
     ("back", "behind the weapon, pointing back"),
 ];
 /// What a movement or an effect can belong to.
-pub const MOMENTS: [(&str, &str); 9] = [
+pub const MOMENTS: [(&str, &str); 10] = [
     ("draw", "taking it out. reveal goes from 0 to 1 while the skin appears from the grip to the muzzle"),
     ("look", "looking at it, with the key f or a click on the left stick"),
+    ("look-blade", "the same with a knife in the hand, when it should differ from look"),
     ("reload", "loading. The time is stretched to how long the weapon takes"),
     ("fire", "every shot, and every swing of a knife"),
     ("fire-2", "the second shot or swing in a row, when it should differ"),
@@ -197,6 +198,12 @@ pub struct Skin {
     /// Without the screws, seams and marks of the weapon.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub calm: bool,
+    /// The colour of leather on sculpted bodies.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leather: Option<Rgb>,
+    /// Drawn in ink instead of painted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drawn: Option<super::ink::Ink>,
     pub pieces: Vec<Piece>,
     pub moments: BTreeMap<String, Moment>,
     /// Instead of the usual ones: muzzle, tracer and impact.
@@ -208,10 +215,11 @@ pub struct Skin {
     pub banner: String,
 }
 
-const READY: [(&str, &str); 9] = [
+const READY: [(&str, &str); 10] = [
     ("night-orrery", include_str!("skins/night-orrery.json")),
     ("ember-vein", include_str!("skins/ember-vein.json")),
     ("paper-crane", include_str!("skins/paper-crane.json")),
+    ("first-print", include_str!("skins/first-print.json")),
     ("storm-coil", include_str!("skins/storm-coil.json")),
     ("jade-serpent", include_str!("skins/jade-serpent.json")),
     ("frost-bloom", include_str!("skins/frost-bloom.json")),
@@ -231,6 +239,7 @@ impl Kept for Skin {
         let one_of = |what: &str, v: &str, all: &[(&str, &str)]| {
             all.iter().any(|a| a.0 == v).then_some(()).ok_or_else(|| format!("{what}: there is no '{v}'. There are: {}", all.iter().map(|a| a.0).collect::<Vec<_>>().join(", ")))
         };
+        self.drawn.iter().try_for_each(super::ink::Ink::check)?;
         for (i, p) in self.pieces.iter().enumerate() {
             let here = format!("piece {i}");
             one_of(&here, &p.shape, &SHAPES)?;
@@ -304,7 +313,7 @@ pub struct Place {
 impl Skin {
     /// Is it the same to look at, so that no model has to be made again?
     pub fn same_look(&self, other: &Skin) -> bool {
-        self.coat() == other.coat() && self.pieces == other.pieces && self.shells == other.shells && self.bodies == other.bodies && self.calm == other.calm
+        self.coat() == other.coat() && self.pieces == other.pieces && self.shells == other.shells && self.bodies == other.bodies && self.calm == other.calm && self.drawn == other.drawn && self.leather == other.leather
     }
     pub fn coat(&self) -> Coat {
         Coat { paints: self.paints.clone(), layers: self.layers.clone() }
@@ -337,6 +346,10 @@ impl Skin {
         let slot = PAINTS.iter().position(|s| s.0 == p.paint).unwrap_or(0);
         m.tris.iter_mut().for_each(|t| t.part = coat.code(slot) | t.part & crate::assets::WORN);
         let mut model = finish(m, &p.shape)?;
+        if let Some(ink) = &self.drawn {
+            super::ink::wear(&mut model, ink, &coat);
+            return Ok(model);
+        }
         let h = model.size * 0.5;
         let c = model.centre;
         wear(&mut model, &coat, [c.z - h.z, c.z + h.z, c.y - h.y, c.y + h.y]);
@@ -344,7 +357,7 @@ impl Skin {
     }
     pub fn facts(&self) -> Value {
         let mut v = json!({
-            "about": self.about, "shells": self.shells.len(), "own_shape_for": self.bodies.iter().flat_map(|b| b.fits.clone()).collect::<Vec<_>>(), "added_parts": self.places(1.0).len(),
+            "about": self.about, "shells": self.shells.len(), "own_shape_for": self.bodies.iter().flat_map(|b| b.fits.clone()).collect::<Vec<_>>(), "added_parts": self.places(1.0).len(), "drawn_in_ink": self.drawn.is_some(),
             "moments": self.moments.iter().map(|(n, m)| (n.clone(), json!(m.seconds))).collect::<serde_json::Map<_, _>>(),
         });
         if let (Value::Object(a), Value::Object(b)) = (&mut v, self.coat().facts()) {
@@ -360,7 +373,7 @@ pub const BARE: Finish = Finish { main: PLAIN[0], second: PLAIN[1], metal: PLAIN
 
 /// Finish a weapon that was made in the colours of `BARE`.
 pub fn dress(b: Bench, name: &str, skin: &Skin, whole: [f32; 4], hands: bool) -> Result<Model, String> {
-    let (mut m, coat) = (b.m, Arc::new(skin.coat()));
+    let (mut m, coat, net) = (b.m, Arc::new(skin.coat()), b.net);
     for t in &mut m.tris {
         t.part = if hands {
             // Gloves only take the accents.
@@ -372,7 +385,15 @@ pub fn dress(b: Bench, name: &str, skin: &Skin, whole: [f32; 4], hands: bool) ->
             repaint(t.part, &PLAIN, &coat)
         };
     }
-    let mut model = finish(m, name)?;
+    let mut model = crate::kit::finish_with(m, name, &net.as_ref().map_or(vec![], |n| n.places()))?;
+    let leather = skin.leather.unwrap_or(super::sculpt::HIDE);
+    if let Some(ink) = &skin.drawn {
+        if let Some(net) = net {
+            net.join(&mut model, &coat, leather, None)?;
+        }
+        super::ink::wear(&mut model, ink, &coat);
+        return Ok(model);
+    }
     if hands {
         super::glove::fine(&mut model);
     } else {
@@ -382,6 +403,9 @@ pub fn dress(b: Bench, name: &str, skin: &Skin, whole: [f32; 4], hands: bool) ->
             v.uv = v.uv.map(|x| x * k);
         }
         wear(&mut model, &coat, whole);
+    }
+    if let Some(net) = net {
+        net.join(&mut model, &coat, leather, Some(whole))?;
     }
     Ok(model)
 }
@@ -586,18 +610,18 @@ pub fn fit(muzzle: f32) -> f32 {
 
 /// What the script gets of a skin.
 pub fn for_script(skin: &Skin) -> Value {
-    json!({ "moments": skin.moments, "effects": skin.effects, "shot": skin.shot, "banner": skin.banner, "stamp": stamp(skin) })
+    json!({ "moments": skin.moments, "effects": skin.effects, "shot": skin.shot, "banner": skin.banner, "drawn": skin.drawn.is_some(), "stamp": stamp(skin) })
 }
 /// A number that stands for its shape, to see whether a scene was made with other ones.
 fn stamp(skin: &Skin) -> u64 {
-    serde_json::to_string(&(&skin.pieces, &skin.shells, &skin.bodies, skin.calm)).unwrap_or_default().bytes().fold(0xcbf2_9ce4, |h: u64, b| (h ^ b as u64).wrapping_mul(0x0100_0193) & 0xffff_ffff)
+    serde_json::to_string(&(&skin.pieces, &skin.shells, &skin.bodies, skin.calm, &skin.drawn, &skin.leather)).unwrap_or_default().bytes().fold(0xcbf2_9ce4, |h: u64, b| (h ^ b as u64).wrapping_mul(0x0100_0193) & 0xffff_ffff)
 }
 
 /// How long a moment lasts, also when the skin leaves it as it usually is.
 pub fn length(skin: &Skin, moment: &str) -> f32 {
     let usual = match moment {
         "draw" => 0.8,
-        "look" => 3.4,
+        "look" | "look-blade" => 3.4,
         "reload" => 2.3,
         _ => 0.6,
     };
@@ -614,9 +638,10 @@ player's hands. Look at that after every change. Start from the closest one in l
 To give it to the player: {{\"op\": \"weapons\", \"list\": [\"rifle\", {{\"name\": \"knife\", \"skin\": \"paper-crane\"}}], \"skin\": \"night-orrery\", \"charm\": \"little-ghost\"}}.
 A weapon to look at or pick up has the model arms/rifle/SKIN. A scene that uses a skin follows its changes by itself.
 
-  {{\"about\": \"..\", \"paints\": {{..}}, \"layers\": [..], \"bodies\": [..], \"shells\": [..], \"calm\": true, \"pieces\": [..], \"moments\": {{..}}, \"effects\": {{\"muzzle\": \"..\", \"tracer\": \"..\", \"impact\": \"..\"}}, \"shot\": \"\", \"banner\": \"tally\"}}
+  {{\"about\": \"..\", \"paints\": {{..}}, \"layers\": [..], \"bodies\": [..], \"shells\": [..], \"calm\": true, \"drawn\": {{..}}, \"leather\": \"#32211a\", \"pieces\": [..], \"moments\": {{..}}, \"effects\": {{\"muzzle\": \"..\", \"tracer\": \"..\", \"impact\": \"..\"}}, \"shot\": \"\", \"banner\": \"tally\"}}
 {}
 
+{}
 {}
 {}
   pieces       added parts, up to {MAX_PIECES} with all copies, and those on the side count twice:
@@ -648,10 +673,14 @@ ADVICE
   One clear idea, told by everything: the patterns, the parts, how they move, the effects and the banner. Calm at rest, rich in the moments.
   Good lengths: taking out 1 to 1.6 s, looking 3 to 6 s, loading as long as it takes, last 2.5 to 4 s. Something should happen about every half second.
   Dark surfaces with bright thin patterns read best. Keep glow below about 8, and parts out of the line of sight: on top they stay below 4 cm.
+  Calm light: light in draw, look, reload and last swells and fades over half a second or more, once or twice, to 2.2 at most. Quick jumps and patterns with a speed above 0.5
+  on large surfaces look like a fault. Only a shot or a hit may flash.
+  Every skin needs a way of its own to be looked at, which fits its idea: thrown and caught, slammed, wound from side to side, one part taken out. look-blade does it for knives,
+  where body with around \"ring\" turns them in the fingers.
   The look moment should show the side of the weapon: turn around [10, 62, 14]. Check that the ends of the arms stay out of the picture.
   Effects at the weapon are seen from 40 cm away, so size 0.2 to 0.6 is enough. The one for the last knock-out may be 2 to 4.
   Design something of your own. Never copy a skin of a game.",
-        Coat::explain(), super::body::guide(), super::shell::guide(), list(&SPOTS), list(&SHAPES), list(&MOMENTS)
+        Coat::explain(), super::body::guide(), super::shell::guide(), super::ink::guide(), list(&SPOTS), list(&SHAPES), list(&MOMENTS)
     )
 }
 

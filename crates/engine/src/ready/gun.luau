@@ -161,6 +161,11 @@ local function line(list, t, usual)
     end
     return list[1][2]
 end
+-- Skins can have a way of their own for knives, which turn in the fingers as no rifle does.
+local function how_to_look(k)
+    local all = k.show.moments
+    return k.blade and all["look-blade"] or all.look or OWN[k.name] and OWN[k.name].look or if k.blade then BLADE_LOOK else LOOK
+end
 -- Begin a moment. Those of the whole weapon take each other's place, and a shot goes on top of them.
 local function begin(name, m, long, there)
     if not m then return end
@@ -526,7 +531,7 @@ local function pose(k, t, dt)
     -- The patterns of a skin read how bright they are and how much of them has appeared from the colour.
     light = math.clamp(math.max(light, kick * 0.9), 0, 4)
     local seen_as = if reveal >= 1 and light < 0.02 then "" else string.format("#%02x%02x01", math.floor(reveal * 255), math.floor(light / 4 * 255))
-    local tint = if k.show.moments and k.skin then seen_as else ""
+    local tint = if k.show.moments and k.skin and not k.show.drawn then seen_as else ""
     local new_tint = tint ~= (k.tint or "")
     k.tint = tint
     for p, o in k.parts do
@@ -603,7 +608,7 @@ function update(dt)
         seen(k, true)
     end
     if (input.pressed(look_key) or input.pressed("pad_up")) and not reload_from and time() - drawn_at > 0.4 then
-        begin("look", k.show.moments.look or OWN[k.name] and OWN[k.name].look or if k.blade then BLADE_LOOK else LOOK)
+        begin("look", how_to_look(k))
         say("look")
     end
     if input.pressed(reload_key) or input.pressed("pad_x") then reload() end
@@ -666,7 +671,7 @@ on("try_moment", function(name)
         row = (tonumber(string.sub(name, 6)) or 1) - 2
         fire()
     elseif name == "look" then
-        begin("look", all.look or OWN[k.name] and OWN[k.name].look or if k.blade then BLADE_LOOK else LOOK)
+        begin("look", all.look or how_to_look(k))
     else
         begin(name, all[name] or name == "last" and all.down or nil, nil, camera.position + camera.direction * 4.5 - vec(0, 0.3, 0))
     end

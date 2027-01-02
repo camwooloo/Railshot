@@ -82,12 +82,16 @@ pub fn make(name: &str) -> Result<Model, String> {
 
 /// What a maker has built, as a model.
 pub(crate) fn finish(m: Maker, name: &str) -> Result<Model, String> {
+    finish_with(m, name, &[])
+}
+/// `more` are places of other things that will be added to it.
+pub(crate) fn finish_with(m: Maker, name: &str, more: &[Vec3]) -> Result<Model, String> {
     if let Some(model) = m.whole {
         return Ok(model);
     }
     let count = m.tris.len();
     let info = PartInfo { name: name.into(), material: String::new(), surface: Material::Plain, color: None, triangles: count };
-    let corners: Vec<Vec3> = m.sheets.iter().flat_map(|s| s.corners.iter().map(|c| c.0)).collect();
+    let corners: Vec<Vec3> = m.sheets.iter().flat_map(|s| s.corners.iter().map(|c| c.0)).chain(more.iter().copied()).collect();
     let mut model = Model::build_with(m.tris, vec![info], &corners)?;
     for s in m.sheets {
         s.join(&mut model);

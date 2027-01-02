@@ -2,7 +2,7 @@
 //! Outlines are pulled by hand on a small side view. The weapon is only made anew when a corner is let go.
 
 use super::named;
-use crate::arms::{self, body::{self, AREAS, Body, Form, LIKE}, shell::{Shell, WHERE}, skin::Skin};
+use crate::arms::{self, carve::{BITS, Bit, DRAWINGS, Drawing, MAX_BITS, Seam}, ink::Ink, body::{self, AREAS, Body, Form, LIKE}, shell::{Shell, WHERE}, skin::Skin};
 use crate::editor::scene::chip;
 use crate::editor::widgets::{self as w, Kind, Palette, icon, round, spoken};
 use crate::living::PAINTS;
@@ -12,14 +12,14 @@ use crate::arms::shell::MAX_SHELLS as SHELLS;
 /// A shell counts along a weapon from -1 to 1. This draws it about as long as it is.
 const LONG: f32 = 42.0;
 
-pub(super) fn settings(ui: &mut Ui, c: &Palette, s: &mut Skin) {
+pub(super) fn settings(ui: &mut Ui, c: &Palette, s: &mut Skin, sculpts: &[String]) {
     let mut gone = None;
     for (i, b) in s.bodies.iter_mut().enumerate() {
         let name = b.fits.first().map_or("nothing yet".into(), |n| spoken(n));
         let more = if b.fits.len() > 1 { format!(" and {} more", b.fits.len() - 1) } else { String::new() };
         ui.push_id(("body", i), |ui| {
             w::section(ui, c, &format!("Shape: {name}{more}"), icon::GEM, false, |ui| {
-                body_settings(ui, c, b);
+                body_settings(ui, c, b, sculpts);
                 if w::wide(ui, c, "Take this shape away", Some(icon::TRASH), Kind::Plain) {
                     gone = Some(i);
                 }
@@ -35,9 +35,47 @@ pub(super) fn settings(ui: &mut Ui, c: &Palette, s: &mut Skin) {
         let name = free.unwrap_or("rifle");
         s.bodies.push(Body { fits: vec![name.into()], like: like(name).unwrap_or("rifle").into(), forms: vec![fresh(like(name).unwrap_or("rifle"))], ..Default::default() });
     }
+    if s.bodies.iter().any(|b| !b.sculpt.is_empty()) {
+        let mut leather = s.leather.unwrap_or(arms::sculpt::HIDE);
+        if w::color(ui, c, "Leather", "On sculpted bodies", &mut leather) {
+            s.leather = Some(leather);
+        }
+    }
+    drawn(ui, c, s);
     w::section(ui, c, "Plates over the plain weapon", icon::GEM, false, |ui| {
         w::about(ui, c, "For weapons without a shape of their own");
         ui.push_id("shells", |ui| shells(ui, c, &mut s.shells));
+    });
+}
+
+/// Ink, flat shading and coloured edges instead of real materials.
+fn drawn(ui: &mut Ui, c: &Palette, s: &mut Skin) {
+    w::section(ui, c, "Drawn in ink", icon::LOOK, false, |ui| {
+        let mut on = s.drawn.is_some();
+        if w::switch(ui, c, "Looks like a drawing", "Ink lines and flat shading, as the anime characters have. Patterns that move don't show on it", &mut on) {
+            s.drawn = on.then(Ink::default);
+        }
+        let Some(k) = &mut s.drawn else { return };
+        w::color(ui, c, "Ink", "", &mut k.line);
+        w::slider(ui, c, "Lines", "How wide the lines around it are", &mut k.wide, (0.0, 6.0), " mm", Some(Ink::default().wide));
+        w::color(ui, c, "Shade", "Colours are multiplied with it where no light falls", &mut k.shade);
+        w::slider(ui, c, "Coloured edges", "How far the colours slipped to both sides, in pixels at 1080p. 0 takes them away", &mut k.slip, (0.0, 20.0), " px", Some(Ink::default().slip));
+        w::color(ui, c, "Left edge", "", &mut k.left);
+        w::color(ui, c, "Right edge", "", &mut k.right);
+        w::slider(ui, c, "Pen strokes", "", &mut k.strokes, (0.0, 1.0), "", Some(Ink::default().strokes));
+        w::label(ui, c, "Printed dots on");
+        ui.push_id("dots", |ui| ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::splat(5.0);
+            for (name, _) in PAINTS {
+                let at = k.dots.iter().position(|d| d == name);
+                if chip(ui, c, &spoken(name), at.is_some()) {
+                    match at {
+                        Some(i) => { k.dots.remove(i); }
+                        None => k.dots.push(name.into()),
+                    }
+                }
+            }
+        }));
     });
 }
 
@@ -65,7 +103,7 @@ fn chosen(ui: &Ui, id: Id, count: usize) -> usize {
     ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0).min(count.saturating_sub(1))
 }
 
-fn body_settings(ui: &mut Ui, c: &Palette, b: &mut Body) {
+fn body_settings(ui: &mut Ui, c: &Palette, b: &mut Body, sculpts: &[String]) {
     let flip = |v: &mut Vec<String>, name: &str| match v.iter().position(|n| n == name) {
         Some(i) => { v.remove(i); }
         None => v.push(name.into()),
@@ -81,6 +119,15 @@ fn body_settings(ui: &mut Ui, c: &Palette, b: &mut Body) {
     });
     let all: Vec<(&str, &str)> = LIKE.iter().map(|l| (l.0, "On other weapons it is stretched to fit")).collect();
     named(ui, c, "Drawn for the", &all, &mut b.like);
+    let about = "Sculpted in Blender, with its depth and wear in pictures";
+    let mut all = vec![("None".to_string(), "Made of the forms below".to_string())];
+    all.extend(arms::sculpt::READY.iter().map(|r| r.0).filter(|r| !sculpts.iter().any(|s| s == r)).chain(sculpts.iter().map(|s| s.as_str())).map(|n| (n.to_string(), about.to_string())));
+    if let Some(i) = w::list(ui, c, "Sculpted body", "Its colours are those of the skin", if b.sculpt.is_empty() { "None" } else { &b.sculpt }, &all) {
+        b.sculpt = if i == 0 { String::new() } else { all[i].0.clone() };
+        if i > 0 {
+            b.without = AREAS.iter().map(|a| a.0.to_string()).collect();
+        }
+    }
     w::label(ui, c, "Leave out of the plain weapon");
     ui.push_id("without", |ui| ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::splat(5.0);
@@ -88,7 +135,7 @@ fn body_settings(ui: &mut Ui, c: &Palette, b: &mut Body) {
             if chip(ui, c, &spoken(name), b.without.iter().any(|n| n == name)) {
                 flip(&mut b.without, name);
                 // Something has to take the place of what moves.
-                if matches!(name, "magazine" | "action") && b.without.iter().any(|n| n == name) && !b.forms.iter().any(|f| f.part == name) && b.forms.len() < body::MAX_FORMS {
+                if b.sculpt.is_empty() && matches!(name, "magazine" | "action") && b.without.iter().any(|n| n == name) && !b.forms.iter().any(|f| f.part == name) && b.forms.len() < body::MAX_FORMS {
                     b.forms.push(Form { part: name.into(), ..fresh(&b.like) });
                 }
             }
@@ -133,8 +180,8 @@ fn body_settings(ui: &mut Ui, c: &Palette, b: &mut Body) {
     }
     ui.data_mut(|d| d.insert_temp(id, now));
     // Without its last form, a part comes back as it is on the plain weapon.
-    let forms = &b.forms;
-    b.without.retain(|n| !matches!(n.as_str(), "magazine" | "action") || forms.iter().any(|f| f.part == *n));
+    let (forms, sculpted) = (&b.forms, !b.sculpt.is_empty());
+    b.without.retain(|n| sculpted || !matches!(n.as_str(), "magazine" | "action") || forms.iter().any(|f| f.part == *n));
     if !b.shells.is_empty() {
         w::label(ui, c, "Plates on it");
         ui.push_id("plates", |ui| shells(ui, c, &mut b.shells));
@@ -161,6 +208,117 @@ fn form_settings(ui: &mut Ui, c: &Palette, f: &mut Form) {
     f.rim = f.rim.min(f.wide);
     w::slider(ui, c, "Round", "From a flat slant to a round one", &mut f.round, (0.0, 1.0), "", Some(0.0));
     w::slider_to(ui, c, "To both sides", "0 is one in the middle. Otherwise there are two, this far out", &mut f.out, (0.0, 4.0), (0.0, 10.0), " cm", Some(0.0));
+    ui.push_id("seams", |ui| seams(ui, c, f));
+    ui.push_id("bits", |ui| bits(ui, c, f));
+    ui.push_id("drawing", |ui| drawing(ui, c, f));
+}
+
+/// Numbered buttons to choose one of several things. Gives back the chosen one.
+fn numbers(ui: &mut Ui, c: &Palette, name: &str, count: usize) -> usize {
+    let id = ui.scope_id().with(name);
+    let mut now = chosen(ui, id, count);
+    w::label(ui, c, name);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::splat(5.0);
+        for i in 0..count {
+            if chip(ui, c, &format!("{}", i + 1), i == now) {
+                now = i;
+            }
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(id, now));
+    now
+}
+fn choose(ui: &Ui, name: &str, to: usize) {
+    let id = ui.scope_id().with(name);
+    ui.data_mut(|d| d.insert_temp(id, to));
+}
+
+fn seams(ui: &mut Ui, c: &Palette, f: &mut Form) {
+    const NAME: &str = "Lines along its edge";
+    let now = numbers(ui, c, NAME, f.seams.len());
+    if let Some(s) = f.seams.get_mut(now) {
+        paint(ui, c, "Colour", None, &mut s.paint);
+        w::slider_to(ui, c, "Inside the edge", "", &mut s.at, (0.05, 3.0), (0.02, 20.0), " cm", Some(1.0));
+        w::slider_to(ui, c, "Wide", "", &mut s.wide, (0.03, 0.6), (0.02, 2.0), " cm", Some(0.12));
+        w::switch(ui, c, "Cut into it", "Otherwise it stands out a little", &mut s.sunk);
+        if w::wide(ui, c, "Take this line away", Some(icon::TRASH), Kind::Plain) {
+            f.seams.remove(now);
+        }
+    }
+    if f.seams.len() < body::MAX_SEAMS && w::wide(ui, c, "Add a line", Some(icon::PLUS), Kind::Plain) {
+        f.seams.push(Seam::default());
+        choose(ui, NAME, f.seams.len() - 1);
+    }
+}
+
+fn bits(ui: &mut Ui, c: &Palette, f: &mut Form) {
+    const NAME: &str = "Small things on it";
+    let now = numbers(ui, c, NAME, f.bits.len());
+    let (mut take, mut twice) = (false, false);
+    if let Some(b) = f.bits.get_mut(now) {
+        named(ui, c, "What", &BITS, &mut b.kind);
+        paint(ui, c, "Colour", None, &mut b.paint);
+        w::slider_to(ui, c, "Ahead", "From the grip", &mut b.at[0], (-35.0, 60.0), (-110.0, 110.0), " cm", None);
+        w::slider_to(ui, c, "Up", "From the grip", &mut b.at[1], (-15.0, 15.0), (-110.0, 110.0), " cm", None);
+        w::slider_to(ui, c, "Size", "", &mut b.size, (0.1, 5.0), (0.05, 30.0), " cm", Some(0.6));
+        if matches!(b.kind.as_str(), "ring" | "ticks" | "vent" | "plate" | "drop" | "knurl" | "bar") {
+            w::slider_to(ui, c, "Wide", "", &mut b.wide, (0.03, 3.0), (0.02, 10.0), " cm", Some(0.2));
+        }
+        w::slider(ui, c, "Turned", "", &mut b.turn, (-180.0, 180.0), "°", Some(0.0));
+        let whole = |ui: &mut Ui, name: &str, v: &mut u32, most: f32, usual: f32| {
+            let mut x = *v as f32;
+            if w::slider(ui, c, name, "", &mut x, (1.0, most), "", Some(usual)) {
+                *v = x.round() as u32;
+            }
+        };
+        if matches!(b.kind.as_str(), "ticks" | "sun" | "signs") {
+            whole(ui, "Points or signs", &mut b.count, 72.0, 12.0);
+        }
+        whole(ui, "Copies", &mut b.copies, 40.0, 1.0);
+        if b.copies > 1 {
+            w::slider_to(ui, c, "In a circle", "How large the circle of copies is. 0 puts them in a row", &mut b.around, (0.0, 5.0), (0.0, 30.0), " cm", Some(0.0));
+            if b.around <= 0.0 {
+                w::slider_to(ui, c, "Next one ahead", "", &mut b.step[0], (-4.0, 4.0), (-110.0, 110.0), " cm", Some(1.0));
+                w::slider_to(ui, c, "Next one up", "", &mut b.step[1], (-4.0, 4.0), (-110.0, 110.0), " cm", Some(0.0));
+            }
+        }
+        twice = w::wide(ui, c, "Duplicate this small thing", Some(icon::COPY), Kind::Plain);
+        take = w::wide(ui, c, "Take this small thing away", Some(icon::TRASH), Kind::Plain);
+    }
+    let full = f.bits.len() >= MAX_BITS;
+    if twice && !full {
+        let mut b = f.bits[now].clone();
+        b.at[0] += 1.0;
+        f.bits.insert(now + 1, b);
+        choose(ui, NAME, now + 1);
+    } else if take {
+        f.bits.remove(now);
+    }
+    if !full && w::wide(ui, c, "Add a small thing", Some(icon::PLUS), Kind::Plain) {
+        // In the middle, where it can be seen.
+        let n = f.outline.len().max(1) as f32;
+        let at = f.outline.iter().fold([0.0; 2], |a, p| [a[0] + p[0] / n, a[1] + p[1] / n]);
+        f.bits.push(Bit { at, ..Default::default() });
+        choose(ui, NAME, f.bits.len() - 1);
+    }
+}
+
+fn drawing(ui: &mut Ui, c: &Palette, f: &mut Form) {
+    let mut all = vec![("None".to_string(), String::new())];
+    all.extend(DRAWINGS.iter().map(|d| (spoken(d.0), d.1.to_string())));
+    let now = f.drawing.as_ref().map_or("None".into(), |d| spoken(&d.kind));
+    if let Some(i) = w::list(ui, c, "Engraved with", "", &now, &all) {
+        f.drawing = (i > 0).then(|| Drawing { kind: DRAWINGS[i - 1].0.into(), ..f.drawing.take().unwrap_or_default() });
+    }
+    let Some(d) = &mut f.drawing else { return };
+    paint(ui, c, "Colour of the engraving", None, &mut d.paint);
+    w::slider_to(ui, c, "Coarse", "How far its things are apart", &mut d.scale, (1.0, 6.0), (0.6, 20.0), " cm", Some(2.2));
+    w::slider_to(ui, c, "Line width", "", &mut d.wide, (0.03, 0.3), (0.02, 1.0), " cm", Some(0.08));
+    w::slider_to(ui, c, "Away from the edge", "", &mut d.margin, (0.0, 4.0), (0.0, 10.0), " cm", Some(1.2));
+    if w::wide(ui, c, "Another drawing", Some(icon::DICE), Kind::Plain) {
+        d.seed = d.seed % 999 + 1;
+    }
 }
 
 fn shells(ui: &mut Ui, c: &Palette, v: &mut Vec<Shell>) {

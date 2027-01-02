@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 /// The folders of a project that games can use. A feature with a folder of its own has to add it here.
-pub const FOLDERS: &[&str] = &["scenes", "scripts", "models", "materials", "sounds", "characters", "styles", "effects", "menus", "badges", "pictures", "fonts", "skins", "charms", "voices"];
+pub const FOLDERS: &[&str] = &["scenes", "scripts", "models", "materials", "sounds", "characters", "styles", "effects", "menus", "badges", "pictures", "fonts", "skins", "charms", "voices", "sculpts"];
 /// Files beside them that always go along.
 const FILES: &[&str] = &[SETTINGS, "style.json", "discord.json", "controls.json", ICON];
 const SETTINGS: &str = "game.json";
@@ -918,16 +918,16 @@ mod tests {
         let f = Folder::new("worn");
         let gun = |skin: &str| format!(r#"{{"name": "one", "objects": [{{"id": 1, "name": "weapons", "script": "gun", "data": {{"weapons": [{{"name": "rifle", "skin": "{skin}", "charm": "my-cat"}}], "voice": "me"}}}}]}}"#);
         f.write("scenes/one.json", &gun("mine"));
-        f.write("skins/mine.json", r#"{"banner": "sun", "moments": {"look": {"cues": [{"effect": "sparkle"}]}}}"#);
+        f.write("skins/mine.json", r#"{"banner": "sun", "bodies": [{"for": ["rifle"], "sculpt": "my-wing"}], "moments": {"look": {"cues": [{"effect": "sparkle"}]}}}"#);
         f.write("voices/me.json", r#"{"lines": {"look": [{"sound": "hello"}]}}"#);
-        for n in ["skins/other", "charms/my-cat", "charms/my-dog", "badges/sun-1", "badges/sun-last", "badges/moon-1", "badges/ember-1", "effects/sparkle", "effects/ember-vein-burst"] {
+        for n in ["skins/other", "charms/my-cat", "charms/my-dog", "badges/sun-1", "badges/sun-last", "badges/moon-1", "badges/ember-1", "effects/sparkle", "effects/ember-vein-burst", "sculpts/my-wing/piece", "sculpts/other-wing/piece"] {
             f.write(&format!("{n}.json"), "{}");
         }
         f.write("sounds/hello.wav", "sound");
         let files = |p: Parts| p.files.into_iter().filter(|f| !f.starts_with("scenes")).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(" ");
         let p = parts(&f.0, &start()).unwrap();
         assert!(p.notes.is_empty(), "{:?}", p.notes);
-        assert_eq!(files(p), "badges/sun-1.json badges/sun-last.json charms/my-cat.json effects/sparkle.json skins/mine.json sounds/hello.wav voices/me.json");
+        assert_eq!(files(p), "badges/sun-1.json badges/sun-last.json charms/my-cat.json effects/sparkle.json sculpts/my-wing/piece.json skins/mine.json sounds/hello.wav voices/me.json");
         // A ready skin names an effect that this project has its own way of.
         f.write("scenes/one.json", &gun("ember-vein"));
         assert_eq!(files(parts(&f.0, &start()).unwrap()), "badges/ember-1.json charms/my-cat.json effects/ember-vein-burst.json sounds/hello.wav voices/me.json");
