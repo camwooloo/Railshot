@@ -2327,8 +2327,10 @@ fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
         p.tilt("Hips", 0.05, 0.0, 0.0);
         p.tilt("Chest", -0.10 * up, 0.0, 0.0);
         p.tilt("Head", -0.12 * up, 0.0, 0.0);
-        p.arm(1.0, 0.5 * up, 0.30 + 0.55 * up, 0.8);
-        p.arm(-1.0, 0.3 * up, 0.30 + 0.60 * up, 0.7);
+        // Both arms are thrown up, and then held out to the sides.
+        let throw = smooth(0.0, 0.14, t) * (1.0 - smooth(0.22, 0.60, t));
+        p.arm(1.0, 0.5 * up + 1.7 * throw, 0.30 + 0.55 * up, 0.8);
+        p.arm(-1.0, 0.3 * up + 1.8 * throw, 0.30 + 0.60 * up, 0.7);
         p.leg(1.0, 0.95 * up, 1.35 * up + 0.1, -0.35 * up, 0.05);
         p.leg(-1.0, 0.05, 0.45 * up + 0.1, -0.5 * up, 0.05);
     };
@@ -2576,15 +2578,35 @@ fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
             p.leg(-1.0, 0.10 - 0.05 * w, 0.50, -0.45, 0.06);
         }),
         // What agile players do.
-        clip("Dash", 0.5, &|p, t| {
-            let w = (t * TAU).sin();
-            trunk(p, 0.10, 0.62 + 0.02 * w, 0.0);
-            p.tilt("Head", -0.42, 0.0, 0.0);
-            p.leg(1.0, 1.20 + 0.04 * w, 1.05, 0.10, 0.06);
-            p.leg(-1.0, -0.55 - 0.04 * w, 0.55, -0.70, 0.08);
-            p.arm(1.0, -0.95 + 0.05 * w, 0.42, 0.35);
-            p.arm(-1.0, -0.80 - 0.05 * w, 0.48, 0.50);
-            p.stand(0.10);
+        clip("Dash", 0.68, &|p, t| {
+            // A leap ahead onto the hands, over the shoulder as small as can be, and out of it into running.
+            let (leap, out) = (1.0 - smooth(0.20, 0.38, t), smooth(0.68, 0.95, t));
+            let ball = (1.0 - leap) * (1.0 - out);
+            let off = smooth(0.0, 0.14, t);
+            let over = 1.15 * smooth(0.0, 0.24, t) + (TAU - 1.15 + 0.22) * smooth(0.20, 0.82, t);
+            p.tilt("Hips", over, 0.0, 0.16 * ball);
+            p.tilt("Spine", 0.55 * ball + 0.05 * out, 0.0, 0.0);
+            p.tilt("Chest", 0.50 * ball - 0.12 * leap * off, 0.0, 0.0);
+            p.tilt("Neck", 0.35 * ball, 0.0, 0.0);
+            p.tilt("Head", 0.45 * ball - 0.35 * leap * off - 0.10 * out, 0.0, 0.0);
+            p.leg(1.0, -0.25 * leap * off + 1.95 * ball + 1.05 * out, 0.35 * leap + 2.25 * ball + 1.20 * out, -0.40 + 0.35 * out, 0.10);
+            p.leg(-1.0, 0.55 * leap + 1.80 * ball - 0.35 * out, 1.05 * leap + 2.30 * ball + 0.55 * out, -0.40, 0.10);
+            p.arm(1.0, 2.45 * leap * off + 1.15 * ball - 0.45 * out, 0.28, 0.45 * leap + 1.20 * ball + 1.10 * out);
+            p.arm(-1.0, 2.25 * leap * off + 1.10 * ball + 0.55 * out, 0.30, 0.55 * leap + 1.20 * ball + 1.10 * out);
+            let low = p.all().iter().map(|m| m.w_axis.y).fold(f32::MAX, f32::min);
+            p.places[0].at.y += 0.10 + 0.14 * off * leap * smooth(0.0, 0.10, 0.30 - t) - low;
+        }),
+        // A lunge through the air with the legs drawn up.
+        clip("AirDash", 0.47, &|p, t| {
+            let (go, out) = (smooth(0.0, 0.18, t), smooth(0.70, 1.0, t));
+            let k = go * (1.0 - 0.6 * out);
+            p.tilt("Hips", 0.10 + 0.80 * k, 0.18 * k, 0.0);
+            p.tilt("Chest", -0.06 * k, 0.12 * k, 0.0);
+            p.tilt("Head", -0.60 * k, -0.15 * k, 0.0);
+            p.leg(1.0, 0.45 + 0.95 * k, 0.85 + 1.15 * k, -0.45, 0.08);
+            p.leg(-1.0, 0.10 + 0.45 * k, 0.55 + 1.25 * k, -0.60, 0.10);
+            p.arm(1.0, 0.20 + 1.35 * k, 0.45, 0.70 - 0.30 * k);
+            p.arm(-1.0, 0.10 - 0.85 * k, 0.55, 0.60);
         }),
         clip("Slide", 0.8, &|p, t| {
             let w = (t * TAU).sin();
@@ -2611,8 +2633,8 @@ fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
         }),
         clip("Climb", 0.45, &|p, t| {
             // Both hands reach up, and then push down beside the hips.
-            let k = smooth(0.1, 0.8, t);
-            p.tilt("Hips", 0.10 + 0.35 * k, 0.0, 0.0);
+            let k = smooth(0.35, 0.95, t);
+            p.tilt("Hips", 0.10 + 0.60 * k, 0.0, 0.0);
             p.tilt("Chest", -0.10 + 0.30 * k, 0.0, 0.0);
             p.tilt("Head", -0.30, 0.0, 0.0);
             p.leg(1.0, 0.35 + 1.30 * k, 0.60 + 1.20 * k, -0.20, 0.10);
@@ -2637,8 +2659,9 @@ fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
             p.leg(1.0, 0.10 + 0.08 * w, 0.55 + 0.05 * w, -0.50, 0.05);
             p.leg(-1.0, -0.15 + 0.06 * w, 0.80, -0.55, 0.05);
             p.arm(1.0, 3.02, 0.20, 0.14);
-            p.arm(-1.0, 3.02, 0.20, 0.14);
-            for s in [1.0, -1.0] { p.close(s, 0.85); }
+            // One hand is enough.
+            p.arm(-1.0, 0.35 + 0.06 * w, 0.50, 0.40);
+            p.close(1.0, 0.85);
         }),
         // Along a wall. The player's whole body leans away from it.
         clip("WallRun", 0.52, &|p, t| {

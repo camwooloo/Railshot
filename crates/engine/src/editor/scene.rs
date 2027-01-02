@@ -963,8 +963,8 @@ fn player(ui: &mut Ui, c: &Palette, doc: &mut Doc) {
     }
     if p.kind != PlayerKind::None {
         let mut on = p.agile.is_some();
-        if w::switch(ui, c, "Fast movement", "Dashes, slides, running along walls and jumping off them, climbing ledges, diving, rolling and riding cables, with stamina. Q dashes and Ctrl crouches, unless the game says otherwise", &mut on) {
-            p.agile = on.then(Box::default);
+        if w::switch(ui, c, "Fast movement", "Dashes, slides, jumps off walls, climbing ledges, diving and riding cables, with stamina. Speed, jumps and camera that are still the usual ones change to what fits. Q dashes and Ctrl crouches, unless the game says otherwise", &mut on) {
+            p.quicken(on);
         }
         if let Some(a) = &mut p.agile {
             for s in crate::scene::AGILE {

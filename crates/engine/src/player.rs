@@ -363,13 +363,13 @@ impl Player {
         let led = (agile.is_some() || self.act() == Act::Ride) && self.led(world, &input);
         match &agile {
             _ if led => {}
-            Some(a) => self.quick(world, a, &input, if self.act() == Act::Crouch { wish * (a.crouch_speed / speed.max(0.1)).min(1.0) } else { wish }, speed.max(1.0)),
+            Some(a) => self.quick(world, a, &input, if self.act() == Act::Crouch { wish * (a.crouch_speed / speed.max(0.1)).min(1.0) } else { wish }),
             None => self.steer(wish, speed.max(1.0)),
         }
         let s = &self.settings;
         match s.kind {
             PlayerKind::FirstPerson => self.facing = self.yaw,
-            _ if matches!(self.moves.act, Act::Dash | Act::Slide | Act::Ride | Act::Climb | Act::Run | Act::Roll | Act::Grapple) => {
+            _ if matches!(self.moves.act, Act::Dash | Act::AirDash | Act::Slide | Act::Ride | Act::Climb | Act::Run | Act::Roll | Act::Grapple) => {
                 // Along with the movement, and not where somebody would like to walk.
                 if self.speed() > 0.5 {
                     self.facing += short_way(self.facing, (-self.velocity.x).atan2(-self.velocity.z)) * soon(18.0);
@@ -397,14 +397,15 @@ impl Player {
         // Standing on something, the snap to the ground below does the work of gravity.
         if !self.grounded && !led {
             // Falling is quicker than rising, and letting go of the key makes a small jump.
-            let short = self.jumping && input.let_go && self.velocity.y > 0.0;
+            let plain = agile.is_none() && self.jumping;
+            let short = plain && input.let_go && self.velocity.y > 0.0;
             let light = match self.moves.act {
-                Act::Dash => 0.25,
+                Act::AirDash => 0.25,
                 // These say themselves how fast the player falls.
                 Act::Run | Act::Glide | Act::Grapple => 0.0,
                 _ => 1.0,
             };
-            self.velocity.y -= s.gravity * STEP * light * if short { 2.6 } else if self.jumping && self.velocity.y < 0.0 { 1.3 } else { 1.0 };
+            self.velocity.y -= s.gravity * STEP * light * if short { 2.6 } else if plain && self.velocity.y < 0.0 { 1.3 } else { 1.0 };
         }
         let rising = self.velocity.y > 0.0;
 
@@ -434,7 +435,7 @@ impl Player {
         let mut hits: Vec<CharacterCollision> = vec![];
         let queries = world.physics.query_pipeline_with_filter(filter);
         // A cable or a ledge has already brought the player on.
-        let go = if led { Vec3::ZERO } else { self.velocity * STEP };
+        let go = if led { Vec3::ZERO } else { (self.velocity - Vec3::Y * if self.grounded { self.moves.sinks } else { 0.0 }) * STEP };
         let done = controller.move_shape(STEP, &queries, &capsule, &pose, go, |c| hits.push(c));
         if !hits.is_empty() && !world.physics.bodies.is_empty() {
             let w = &mut world.physics;
@@ -542,7 +543,7 @@ impl Player {
         f.lean += (across.clamp(-1.0, 1.0) * -0.011 - f.lean) * soon(9.0);
         let fast = run && s.run_speed > s.walk_speed && speed > s.walk_speed * 1.05;
         let (low, tilt) = if self.settings.agile.is_some() || self.act() != Act::None { self.bend() } else { (0.0, Vec2::ZERO) };
-        f.wide += (if fast { 5.0 } else { 0.0 } + tilt.y - f.wide) * soon(7.0);
+        f.wide += (if fast && s.agile.is_none() { 5.0 } else { 0.0 } + tilt.y - f.wide) * soon(7.0);
         f.shake *= (-STEP * 5.5).exp();
         // The figure's feet move exactly as fast as the ground.
         let step = 2.0 * self.pace();
@@ -569,6 +570,8 @@ impl Player {
         let (ahead, quick, up) = match s.kind {
             PlayerKind::TopDown => (0.22, 7.0, 7.0),
             PlayerKind::SideView => (0.38, 6.5, if self.grounded { 7.0 } else { 4.0 }),
+            // A dash runs ahead of the camera for a moment.
+            _ if self.moves.act == Act::Dash => (0.0, 10.0, 13.0),
             _ => (0.0, 22.0, 13.0),
         };
         let mut to = self.pos + Vec3::new(self.velocity.x, 0.0, self.velocity.z) * ahead;
@@ -591,7 +594,9 @@ impl Player {
     /// The point that a camera behind the player looks past.
     fn eyes(&self, centre: Vec3) -> Vec3 {
         let h = self.settings.height;
-        centre + Vec3::Y * (h * 0.4167) + Quat::from_rotation_y(self.yaw) * Vec3::X * if self.centred { 0.0 } else { 0.22 * h }
+        // Fast players are seen from a little higher and further to the side, so that the way ahead is free.
+        let (up, side) = if self.settings.agile.is_some() { (0.69, 0.47) } else { (0.4167, 0.22) };
+        centre + Vec3::Y * (h * up) + Quat::from_rotation_y(self.yaw) * Vec3::X * if self.centred { 0.0 } else { side * h }
     }
     /// How far back a camera behind the player can go.
     fn free(&self, world: &World, from: Vec3) -> f32 {
@@ -630,7 +635,7 @@ impl Player {
         let look = Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch);
         // With no motion at all, cameras are fixed to the player.
         let down = Vec3::Y * (f.low * s.height * 0.3);
-        let follow = self.centre(t).lerp(f.follow, m.min(1.0)) - down * 0.6;
+        let follow = self.centre(t).lerp(f.follow, m.min(1.0)) - down * if s.agile.is_some() { 1.43 } else { 0.6 };
         let (eye, rot) = match s.kind {
             PlayerKind::FirstPerson | PlayerKind::None => {
                 let move_by = Quat::from_rotation_y(self.yaw) * Vec3::X * f.sway.x + Vec3::Y * (f.sway.y + f.dip);
