@@ -120,6 +120,9 @@ impl App {
         if let (Some(k), Some(a)) = (kit, &mut self.ability_view) {
             a.draw(v, &frame, k.kit(), self.shown.pos);
         }
+        if let (Some(k), Some(o)) = (kit, &mut self.own_view) {
+            o.draw(v, &frame, k.kit(), f.alpha);
+        }
         frame.left_handed = self.settings.left_handed > 0.0;
         let hands = self.weapon.hands.clone();
         let in_hand = kit.filter(|k| k.takes_hands());

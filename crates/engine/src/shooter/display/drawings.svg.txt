@@ -59,3 +59,33 @@
 <g fill="#fff"><path d="M25 1Q31.500 1 31.500 8.500Q31.500 16 25 17Q18.500 16 18.500 8.500Q18.500 1 25 1Z"/><path d="M15 20H35Q41 21 42 28L45 50L40.500 51L36 33V53H14V33L9.500 51L5 50L8 28Q9 21 15 20Z" fill-opacity=".8"/><path d="M14 55H24.300V94H17.500ZM25.700 55H36L32.500 94H25.700Z" fill-opacity=".55"/></g>
 = shop_doll_ring 125 125
 <g fill="none" stroke="#fff"><circle cx="62.500" cy="62.500" r="58" stroke-width="1.500" stroke-opacity=".5"/><circle cx="62.500" cy="62.500" r="52" stroke-width="4" stroke-opacity=".35" stroke-dasharray="1.500 6.670"/><path d="M62.500 4.500A58 58 0 0 1 112.700 33.500" stroke-width="3.500"/></g>
+
+= ability:own:0 48 48
+<path d="M14 35Q6 35 6 27.500Q6 21 12 19.800Q12.500 11 21 9.500Q28 8.500 32 14.500Q40 13.500 42 21Q43.500 27 39 30.500Q37 35 31 35Z" fill="#fff"/><path d="M12 40.500H36M17.500 45H30.500" stroke="#fff" stroke-width="2.600" stroke-linecap="square"/><path d="M15 27.500Q17 22.500 22.500 24Q24 17.500 30.500 19.500" stroke="#000" stroke-opacity=".55" stroke-width="2.400" fill="none"/>
+
+= ability:own:1 48 48
+<path d="M24 42.500Q6 31 6 18.500Q6 8.500 15 8.500Q21 8.500 24 14Q27 8.500 33 8.500Q42 8.500 42 18.500Q42 31 24 42.500ZM21 17V22.500H15.500V28.500H21V34H27V28.500H32.500V22.500H27V17Z" fill="#fff" fill-rule="evenodd"/>
+
+= ability:own:2 48 48
+<path d="M22 8L42 24L22 40L26.500 27.500H19V20.500H26.500Z" fill="#fff"/><path d="M5 15.500H16M9 24H14M5 32.500H16" stroke="#fff" stroke-width="3.200"/>
+
+= ability:own:3 48 48
+<path d="M24 3L28.500 15.500L40 8.500L33.500 20L45.500 24L33.500 28L40 39.500L28.500 32.500L24 45L19.500 32.500L8 39.500L14.500 28L2.500 24L14.500 20L8 8.500L19.500 15.500ZM24 17.500L17.500 24L24 30.500L30.500 24Z" fill="#fff" fill-rule="evenodd"/>
+
+= kill:own:3 72 72
+<path d="M36 6L42.500 24L60 13.500L50 30.500L68 36L50 41.500L60 58.500L42.500 48L36 66L29.500 48L12 58.500L22 41.500L4 36L22 30.500L12 13.500L29.500 24ZM36 27L27 36L36 45L45 36Z" fill="#fff" fill-rule="evenodd"/>
+
+= charge:1_1 96 20
+<path d="M20 7.500H76L73 12.500H23Z" fill="#fff"/>
+
+= charge:2_1 96 20
+<path d="M20 7.500H46.500V12.500H23Z" fill="#fff"/>
+
+= charge:2_2 96 20
+<path d="M49.500 7.500H76L73 12.500H49.500Z" fill="#fff"/>
+
+= charge_base 96 20
+<path d="M16.500 5H79.500L75 15H21Z" fill="#000" fill-opacity=".42"/>
+
+= ability_split 20 4
+<path d="M0 0H20V4H0Z" fill="#fff" fill-opacity=".3"/>

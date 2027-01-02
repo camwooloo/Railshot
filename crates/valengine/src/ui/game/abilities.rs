@@ -32,6 +32,8 @@ pub struct Slot {
     pub ready: bool,
     pub held: bool,
     pub key: i32,
+    /// Seconds until there is one again, or 0.
+    pub wait: f32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -135,6 +137,11 @@ impl GameHud {
             let icon = format!("ability:{}:{k}", a.agent);
             let tint = white(if s.ready { 1.0 } else { FAINT });
             centered(art, &icon, x, ICON_UP, [ICON, ICON], tint);
+            if s.wait > 0.0 {
+                let at = [x, ENDS - ICON_UP];
+                let left = s.wait.ceil().to_string();
+                art.centered(Face::Bold, 20.0, at, &left, PLAIN);
+            }
             centered(art, "charge_base", x, CHARGES_UP, CHARGES, PLAIN);
             if last {
                 const STEP: f32 = 8.0;

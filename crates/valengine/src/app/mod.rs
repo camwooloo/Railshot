@@ -24,6 +24,7 @@ mod simulation;
 pub mod sound;
 mod spike_play;
 
+use crate::abilities::own_view::OwnView;
 use crate::abilities::view::{AbilityLook, AbilityView};
 use crate::abilities::{AbilityInput, AbilityKit};
 use crate::app::host::Host;
@@ -285,6 +286,8 @@ pub struct App {
     /// Of the agent in use; None: it has none yet.
     abilities: Option<Box<dyn AbilityKit>>,
     ability_view: Option<AbilityView>,
+    /// Of the abilities that aren't the game's.
+    own_view: Option<OwnView>,
     ability_loading: Later<Result<AbilityLook, String>>,
     ability_clicks: AbilityInput,
     abilities_of: String,
@@ -556,6 +559,7 @@ impl App {
             defuse: Defuse::default(),
             abilities: None,
             ability_view: None,
+            own_view: None,
             ability_loading: Later::default(),
             ability_clicks: AbilityInput::default(),
             abilities_of: String::new(),

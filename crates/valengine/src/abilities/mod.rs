@@ -2,6 +2,8 @@
 //! it hands in the keys, moves the player with what the kit asks for and plays the events by their names, which are the ones in the
 //! file of the agent (tools/extractor/Weapons/Weapon.Abilities.cs of the original).
 pub mod jett;
+pub mod own;
+pub mod own_view;
 pub mod view;
 
 use crate::math::*;
@@ -23,6 +25,8 @@ pub struct AbilitySlot {
     pub ready: bool,
     /// What is in the hands.
     pub held: bool,
+    /// Seconds until there is one again; 0: it doesn't come back with time.
+    pub wait: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -34,6 +38,8 @@ pub struct AbilityInput {
     pub burst: bool,
     /// A weapon was asked for.
     pub leaves: bool,
+    /// Some life is missing.
+    pub hurt: bool,
     pub eye: Vec3,
     pub look: Vec3,
     /// What the feet were asked to do.
@@ -48,6 +54,7 @@ impl Default for AbilityInput {
             fire: false,
             burst: false,
             leaves: false,
+            hurt: true,
             eye: Vec3::default(),
             look: vec3(1.0, 0.0, 0.0),
             moves: Command::default(),
@@ -67,10 +74,24 @@ pub struct SmokeCloud {
     pub id: i32,
     pub center: Vec3,
     pub age: f32,
+    /// Not the one of the game: see `own`.
+    pub own: bool,
 }
 
 impl SmokeCloud {
+    const OWN_RADIUS: f32 = 370.0;
+    const OWN_LASTS: f32 = 9.0;
+    const OWN_OPENS: f32 = 0.45;
+    const OWN_CLOSES: f32 = 0.9;
+
     pub fn radius(&self) -> f32 {
+        if self.own {
+            // it bursts open and then still grows a little
+            let t = (self.age / Self::OWN_OPENS).min(1.0);
+            let opens = 1.0 - (1.0 - t).powi(3);
+            let closes = ((self.age - Self::OWN_LASTS) / Self::OWN_CLOSES).clamp(0.0, 1.0);
+            return Self::OWN_RADIUS * opens * (1.0 - closes * closes);
+        }
         if self.age >= LASTS {
             let t = (self.age - LASTS) / CLOSES;
             return RADIUS
@@ -96,10 +117,16 @@ impl SmokeCloud {
     }
     /// Seconds until it starts to vanish.
     pub fn left(&self) -> f32 {
-        (LASTS - self.age).max(0.0)
+        let lasts = if self.own { Self::OWN_LASTS } else { LASTS };
+        (lasts - self.age).max(0.0)
     }
     pub fn gone(&self) -> bool {
-        self.age >= LASTS + CLOSES
+        let whole = if self.own {
+            Self::OWN_LASTS + Self::OWN_CLOSES
+        } else {
+            LASTS + CLOSES
+        };
+        self.age >= whole
     }
 }
 
@@ -126,6 +153,22 @@ pub struct AbilityShot {
     pub dir: Vec3,
     /// Which of what is held left first: the hands may already have something else.
     pub first: i32,
+}
+
+/// An explosion, which hurts less the further away somebody is, and nobody behind a wall.
+#[derive(Clone, Copy, Debug)]
+pub struct Blast {
+    pub at: Vec3,
+    pub radius: f32,
+    /// In its middle.
+    pub most: f32,
+}
+
+impl Blast {
+    pub fn damage(&self, away: f32) -> f32 {
+        let t = (away / self.radius).clamp(0.0, 1.0);
+        self.most * (1.0 - t * t).max(0.0)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -180,6 +223,11 @@ pub struct Kit {
     pub events: Vec<AbilityEvent>,
     /// The same.
     pub shots: Vec<AbilityShot>,
+    pub blasts: Vec<Blast>,
+    /// Of what is thrown, the one that will explode.
+    pub charge: Option<i32>,
+    /// Life to be given to the player.
+    pub heals: f32,
 }
 
 impl Default for Kit {
@@ -197,6 +245,9 @@ impl Default for Kit {
             thrown: Vec::new(),
             events: Vec::new(),
             shots: Vec::new(),
+            blasts: Vec::new(),
+            charge: None,
+            heals: 0.0,
         }
     }
 }
@@ -239,8 +290,11 @@ pub trait AbilityKit: Send {
     }
 }
 
-/// By the name of its file; `None`: none yet.
-pub fn kit_of(agent: &str) -> Option<Box<dyn AbilityKit>> {
+/// By the name of its file; `None`: none yet. `own`: everybody has the one that isn't the game's.
+pub fn kit_of(agent: &str, own: bool) -> Option<Box<dyn AbilityKit>> {
+    if own {
+        return Some(Box::new(own::Own::default()));
+    }
     (agent == "Wushu").then(|| Box::new(jett::Jett::default()) as _)
 }
 

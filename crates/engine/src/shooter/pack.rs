@@ -19,7 +19,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 /// Raise it when anything in these files changes, so that they are made again.
-const VERSION: u32 = 6;
+const VERSION: u32 = 7;
+const ABILITIES: &str = valengine::abilities::own_view::FILE;
 /// It is written last: with it, everything is there.
 const LAST: &str = "WeaponStats.txt";
 /// The marks of bullets, and with them everything that is heard of a surface.
@@ -171,7 +172,7 @@ fn all_weapons() -> impl Iterator<Item = (&'static str, &'static str)> {
 fn files() -> Vec<String> {
     let weapons = GUNS.iter().map(|g| g.name).chain([KNIFE]).map(|n| format!("{n}.weapon"));
     // What takes longest comes first.
-    ["Bot.bot".to_string()].into_iter().chain(crowd::CREW.iter().map(|c| format!("agents/{}.agent", c.1))).chain(weapons).chain([DISPLAY.to_string(), HITS.to_string()]).collect()
+    ["Bot.bot".to_string()].into_iter().chain(crowd::CREW.iter().map(|c| format!("agents/{}.agent", c.1))).chain(weapons).chain([DISPLAY.to_string(), HITS.to_string(), ABILITIES.to_string()]).collect()
 }
 
 impl Work {
@@ -226,6 +227,8 @@ fn make(own: &Path, painted: &Painted, done: &AtomicUsize) -> Result<(), String>
                 save(&format!("surfaces/{name}"), &bytes)?;
             }
             save(file, &hits::impacts())
+        } else if file == ABILITIES {
+            save(file, &hits::abilities(&sound)?)
         } else if file == DISPLAY {
             save(file, &display(&sound)?)
         } else if let Some(name) = file.strip_prefix("agents/").and_then(|f| f.strip_suffix(".agent")) {

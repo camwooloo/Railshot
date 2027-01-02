@@ -1,6 +1,7 @@
 //! The abilities in the hands of whoever plays: their keys, what they do to the movement and to the weapon, and who they hit.
+use crate::abilities::own_view::OwnView;
 use crate::abilities::view::{self, AbilityLook, AbilityView};
-use crate::abilities::{ABILITIES, AbilityInput, AbilityShot, kit_of};
+use crate::abilities::{ABILITIES, AbilityInput, AbilityShot, Blast, kit_of};
 use crate::app::combat::{look, pilot, side};
 use crate::app::jobs::Later;
 use crate::app::{App, is_current};
@@ -8,6 +9,7 @@ use crate::audio::narrator::Manner;
 use crate::bots::Hit;
 use crate::bots::pose::Region;
 use crate::math::{DEGREES, cross, dot, length, up};
+use crate::modes::game_mode::FULL_LIFE;
 use crate::physics::collision::Veil;
 use crate::player::movement::{Command, STEP};
 use crate::settings::keys::Action;
@@ -19,6 +21,7 @@ use std::sync::Arc;
 
 const DAGGER_RANGE: f32 = 10000.0;
 const DAGGER: &str = "Jett:X";
+const CHARGE: &str = "own:3";
 const KEYS: [Action; ABILITIES] = [
     Action::AbilityC,
     Action::AbilityQ,
@@ -58,7 +61,11 @@ impl App {
             }
             self.ability_view = None;
             self.ability_loading = Later::default();
-            self.abilities = kit_of(&self.agent);
+            let own = self.options.own_weapons;
+            self.abilities = kit_of(&self.agent, own);
+            if own && self.own_view.is_none() {
+                self.own_view = Some(OwnView::new(&self.options.data));
+            }
             self.errors.abilities.clear();
             if std::mem::take(&mut self.ability_took) {
                 self.unholster_hand(Draw::Normal);
@@ -76,6 +83,7 @@ impl App {
         }
         if !self.uses_abilities()
             || self.ability_view.is_some()
+            || self.own_view.is_some()
             || self.ability_loading.is_going()
             || self.reads.abilities.reading
             || !self.errors.abilities.is_empty()
@@ -152,6 +160,7 @@ impl App {
         input.eye = self.player.pos + up(self.player.eye);
         input.look = look(self.yaw, self.pitch);
         input.moves = *c;
+        input.hurt = self.life < FULL_LIFE;
         self.level.veils().clear();
         let Some(a) = &mut self.abilities else { return };
         a.kit_mut().endless = self.settings.endless_abilities > 0.0;
@@ -162,6 +171,10 @@ impl App {
             center: s.center,
             radius: s.radius(),
         }));
+        let heals = std::mem::take(&mut a.kit_mut().heals);
+        if heals > 0.0 && self.life > 0.0 {
+            self.life = (self.life + heals).min(FULL_LIFE);
+        }
         let takes = a.takes_hands();
         if takes == std::mem::replace(&mut self.ability_took, takes) {
             return;
@@ -196,7 +209,14 @@ impl App {
                 p.heard(self.player.pos);
             }
         }
-        if let Some(v) = &mut self.ability_view {
+        if let Some(v) = &mut self.own_view {
+            let ear = Ear {
+                at: eye,
+                side: &side,
+                dt: self.dt,
+            };
+            v.update(a.kit_mut(), &mut self.sound, &ear, self.shown.pos);
+        } else if let Some(v) = &mut self.ability_view {
             let ear = Ear {
                 at: eye,
                 side: &side,
@@ -207,6 +227,7 @@ impl App {
             a.kit_mut().events.clear();
         }
         let shots = std::mem::take(&mut a.kit_mut().shots);
+        let blasts = std::mem::take(&mut a.kit_mut().blasts);
         let said = (self.ability_view.as_mut()).map_or(Vec::new(), |v| std::mem::take(&mut v.said));
         if self.narrates() {
             for l in said {
@@ -221,6 +242,48 @@ impl App {
         }
         for s in shots {
             self.throw_knives(&s);
+        }
+        for b in blasts {
+            self.feel_blast(&b);
+        }
+    }
+
+    /// Of the charge: on the bots, on whoever threw it and on what can break.
+    fn feel_blast(&mut self, b: &Blast) {
+        let mut dead = Vec::new();
+        if self.bots_active() && !self.fight.waits() {
+            let f = &mut self.fight;
+            let mut p = pilot(&mut f.drill);
+            if let Some(p) = &mut p {
+                p.heard(b.at);
+            }
+            let hits = f.bots.explode(b, self.level.world(), p);
+            for (hit, at) in hits {
+                f.hit_effect(
+                    &hit,
+                    at,
+                    (at - b.at) * (1.0 / length(at - b.at).max(1.0)),
+                    1.0,
+                );
+                if hit.killed {
+                    dead.push(hit);
+                }
+            }
+        }
+        self.killed_by_ability(&dead, CHARGE);
+        let middle = self.player.pos + up(self.player.height / 2.0);
+        let d = middle - b.at;
+        let away = length(d);
+        if self.life <= 0.0 || away > b.radius || !self.level.world().is_open(b.at, middle) {
+            return;
+        }
+        // nobody throws it at their own feet to jump higher
+        self.life -= b.damage(away) * 0.5;
+        if let Some(h) = &mut self.hud {
+            h.hurt(b.at, self.time);
+        }
+        if self.life <= 0.0 {
+            self.die(Region::Body, d * (1.0 / away.max(1.0)));
         }
     }
 
@@ -290,13 +353,17 @@ impl App {
         if (head || body) && self.has_sound {
             self.fight.hit_sound(head);
         }
+        self.killed_by_ability(&dead, DAGGER);
+    }
+
+    fn killed_by_ability(&mut self, dead: &[Hit], with: &str) {
         if dead.is_empty() {
             return;
         }
         for (i, hit) in dead.iter().enumerate() {
             self.fight.victim = self.fight.portrait(hit.agent);
             self.celebrate_kill(false, hit.region == Region::Head, true);
-            self.feed_kill(hit, DAGGER, false);
+            self.feed_kill(hit, with, false);
             self.narrate_kill(hit, false, (dead.len() - 1 - i) as i32);
             if let Some(a) = &mut self.abilities {
                 a.killed(true);
@@ -316,7 +383,11 @@ impl App {
         };
         let kit = a.kit();
         h.draw_abilities(&Abilities {
-            agent: self.agent.clone(),
+            agent: if self.own_view.is_some() {
+                "own".into()
+            } else {
+                self.agent.clone()
+            },
             slots: std::array::from_fn(|k| {
                 let s = &kit.slots[k];
                 Slot {
@@ -325,6 +396,7 @@ impl App {
                     ready: s.ready,
                     held: s.held,
                     key: slot_keys[k],
+                    wait: s.wait,
                 }
             }),
             uses,

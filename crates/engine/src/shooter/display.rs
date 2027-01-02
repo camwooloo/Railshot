@@ -129,6 +129,13 @@ fn cloudy(p: Vec2, every: u32, seed: u32) -> f32 {
     (0..3).map(|k| noise(p * (1 << k) as f32, every << k, seed + k) / (2 << k) as f32).sum::<f32>() / 0.875
 }
 
+/// The same as grey that covers all.
+fn grey(w: u32, h: u32, at: &dyn Fn(Vec2) -> f32) -> RgbaImage {
+    let mut p = veil(w, h, at);
+    p.pixels_mut().for_each(|c| *c = Rgba([c[3], c[3], c[3], 255]));
+    p
+}
+
 /// What the flame behind somebody's row of kills is made of: two films of it, noise and its shape.
 fn fire() -> [Drawing; 4] {
     // Each cell of a film is a moment of one cloud that goes past.
@@ -140,11 +147,6 @@ fn fire() -> [Drawing; 4] {
             let n = cloudy(at * 4.0 + vec2(-moment * 4.0 / (columns * rows), 0.0) + 40.0, 4, seed);
             smooth(from, 0.95, n)
         })
-    };
-    let grey = |w: u32, h: u32, at: &dyn Fn(Vec2) -> f32| {
-        let mut p = veil(w, h, at);
-        p.pixels_mut().for_each(|c| *c = Rgba([c[3], c[3], c[3], 255]));
-        p
     };
     let noisy = grey(128, 128, &|p| cloudy(p * 6.0, 6, 3));
     // High where the row begins, and lower and thinner away from it.
@@ -379,6 +381,26 @@ pub fn display(sound: Listener) -> Result<Vec<u8>, String> {
         // Darker behind it, over the whole strip.
         add(&format!("agent:{file}"), false, portrait(file, (272, 136), 0.36, 0.35)?);
     }
+    // What lights up behind an ability that is taken, and the sparks in front of one that is spent: each cell is a moment.
+    add("ability_back", false, grey(6 * 64, 2 * 80, &|p| {
+        let q = p * vec2(6.0, 2.0);
+        let (cell, at) = (q.floor(), q - q.floor());
+        let t = (cell.y * 6.0 + cell.x) / 12.0;
+        let side = smooth(0.0, 0.18, at.x) * smooth(1.0, 0.82, at.x);
+        (1.0 - t).powi(2) * smooth(0.15 + 0.5 * t, 1.0, at.y) * side * 0.9
+    }));
+    add("ability_front", false, grey(4 * 96, 4 * 88, &|p| {
+        let q = p * 4.0;
+        let (cell, at) = (q.floor(), q - q.floor());
+        let t = (cell.y * 4.0 + cell.x) / 16.0;
+        (0..9).map(|k| {
+            let k = k as f32;
+            let luck = |s: f32| ((k * 12.99 + s * 78.23).sin() * 43758.547).rem_euclid(1.0);
+            let goal = vec2(0.5 + (luck(1.0) - 0.5) * (0.25 + 0.75 * t), 0.9 - (0.25 + 0.65 * luck(2.0)) * t.sqrt());
+            let d = (at - goal) * vec2(96.0, 88.0);
+            smooth(3.2 * (1.0 - t) + 0.5, 0.0, d.x.abs() + d.y.abs()) * (1.0 - t)
+        }).sum::<f32>()
+    }));
     all.extend(fire());
     let mut sounds = vec![Heard { name: "countdown".into(), gain: 0.4, versions: vec![countdown(sound)?] }];
     for (name, gain) in SOUNDS {

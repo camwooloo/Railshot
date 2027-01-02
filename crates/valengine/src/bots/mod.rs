@@ -3,6 +3,7 @@ pub mod agents;
 pub mod draw;
 pub mod pose;
 
+use crate::abilities::Blast;
 use crate::maps::map_use::{Did, MapUse};
 use crate::maps::parts::MapParts;
 use crate::math::{DEGREES, Vec3, clamp, dot, length, turn_to, vec3};
@@ -2067,6 +2068,29 @@ impl Bots {
             n.push(middle);
         }
         n
+    }
+
+    /// Not in the original: an explosion that hurts less the further away they are, and nobody behind a wall. Who it hit, and where.
+    pub fn explode(&mut self, b: &Blast, world: &World, mut pilot: Pilot) -> Vec<(Hit, Vec3)> {
+        let mut all = Vec::new();
+        for which in 0..self.list.len() {
+            let t = &self.list[which];
+            let middle = t.j.pos + up(t.j.height * 0.6);
+            let d = middle - b.at;
+            let away = length(d);
+            if !t.alive || away > b.radius || !world.is_open(b.at, middle) {
+                continue;
+            }
+            let mut h = Hit {
+                found: true,
+                damage: b.damage(away),
+                dist: away,
+                ..Default::default()
+            };
+            self.hurt(which, &mut h, d, Bot::PLAYER, &mut pilot);
+            all.push((h, middle));
+        }
+        all
     }
 
     /// The body the player leaves when it dies. `dir`: of the bullet; `body`: as in `Bot`. It falls until `rise`.

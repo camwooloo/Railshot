@@ -3,7 +3,7 @@
 use super::{GUNS, KNIFE};
 use glam::{Vec2, Vec3, vec2, vec3};
 use image::{Rgba, RgbaImage};
-use valengine::make::hits::{MarkOn, Surfaces, write_impacts, write_list, write_sounds};
+use valengine::make::hits::{MarkOn, Surfaces, write_abilities, write_impacts, write_list, write_sounds};
 use valengine::make::map::picture;
 use valengine::make::pack::packed;
 use valengine::make::weapon::Heard;
@@ -109,6 +109,38 @@ pub fn surfaces(
         .into_bytes(),
     ));
     Ok(files)
+}
+
+/// The sounds of our own abilities: the name of each, what is heard, how loud and how far.
+pub fn abilities(
+    sound: &dyn Fn(&str, u32) -> Result<Vec<Vec<i16>>, String>,
+) -> Result<Vec<u8>, String> {
+    let all = [
+        ("throw", "knife-swing", 0.35, 2500.0, 3),
+        ("bounce", ":land/metal", 0.3, 3000.0, 3),
+        ("pop", "smoke-pop", 0.75, 5000.0, 2),
+        ("heal", ":heal", 0.5, 3000.0, 1),
+        ("dash", "dash", 0.7, 4000.0, 3),
+        ("beep", "charge-beep", 0.5, 4000.0, 1),
+        ("boom", "explosion", 1.0, 9000.0, 2),
+        ("ready", ":hover", 0.3, 1000.0, 1),
+        ("ultimate", "ui-confirm", 0.55, 1000.0, 1),
+    ]
+    .into_iter()
+    .map(|(name, of, gain, far, versions)| {
+        let versions = taken(of, versions, sound)?;
+        let name = name.into();
+        Ok((
+            Heard {
+                name,
+                gain,
+                versions,
+            },
+            far,
+        ))
+    })
+    .collect::<Result<Vec<_>, String>>()?;
+    Ok(write_abilities(&all))
 }
 
 fn smooth(a: f32, b: f32, x: f32) -> f32 {

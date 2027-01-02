@@ -1,4 +1,5 @@
 //! Jett: Cloudburst (C), Updraft (Q), Tailwind (E), Blade Storm (X) and the glide. Every number is the game's.
+use crate::abilities::own::wanted;
 use crate::abilities::*;
 use crate::player::movement::STEP;
 use std::f32::consts::TAU;
@@ -93,14 +94,6 @@ const BURSTS: [&str; 5] = [
 
 fn toward(from: f32, to: f32, most: f32) -> f32 {
     clamp(to - from, -most, most)
-}
-
-/// The requested way, no longer than 1.
-fn wanted(c: &Command) -> Vec3 {
-    let (s, k) = (c.yaw.sin(), c.yaw.cos());
-    let d = vec3(k * c.forward - s * c.side, s * c.forward + k * c.side, 0.0);
-    let n = d.x.hypot(d.y);
-    if n > 1.0 { d * (1.0 / n) } else { d }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -436,6 +429,7 @@ impl Jett {
                 id: s.id,
                 center: s.pos,
                 age: 0.0,
+                own: false,
             });
             self.kit.say_of("smoke.open", s.id, s.pos, 1.0);
             if s.id == self.smoke {
@@ -539,6 +533,7 @@ impl Jett {
             most,
             ready: ready || held,
             held,
+            wait: 0.0,
         };
         let windy = self.wind != Wind::Still;
         self.kit.slots = [
@@ -555,6 +550,7 @@ impl Jett {
                 most: 1,
                 ready: self.drawn || u.now >= u.most,
                 held: hands == Hands::Knives,
+                wait: 0.0,
             },
         ];
         self.kit.timer = if self.wind == Wind::Primed {

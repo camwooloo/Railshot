@@ -159,3 +159,17 @@ mod tests {
         std::fs::remove_dir_all(&d).unwrap();
     }
 }
+
+/// The file of `abilities::own_view`. Each sound with how far away nobody hears it any more.
+pub fn write_abilities(sounds: &[(Heard, f32)]) -> Vec<u8> {
+    let mut o = Writer::default();
+    o.many(b"TRO1").int(sounds.len());
+    sounds.iter().for_each(|(h, _)| heard(&mut o, h));
+    for (_, far) in sounds {
+        o.many(&[-1.0f32, 0.5]);
+        for k in 0..41 {
+            o.one((1.0 - k as f32 * 250.0 / far).max(0.0).powf(1.6));
+        }
+    }
+    o.0
+}
