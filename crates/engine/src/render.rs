@@ -2307,9 +2307,6 @@ impl Renderer {
         draw(&t.create_view(&Default::default()));
         let mut rgba = valengine::render::renderer::read_picture(&self.device, &self.queue, &t);
         for p in rgba.chunks_exact_mut(4) {
-            if self.config.format == wgpu::TextureFormat::Bgra8Unorm {
-                p.swap(0, 2);
-            }
             p[3] = 255;
         }
         Image { width, height, rgba }

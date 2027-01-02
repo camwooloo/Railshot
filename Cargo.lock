@@ -2805,6 +2805,7 @@ dependencies = [
  "ufbx",
  "valengine",
  "wgpu",
+ "windows",
  "winit",
  "winresource",
 ]
@@ -4130,6 +4131,8 @@ dependencies = [
  "serde_json",
  "skrifa",
  "wgpu",
+ "windows",
+ "windows-core",
 ]
 
 [[package]]

@@ -9,13 +9,15 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use valengine::app::host::Host;
 use valengine::app::input::Input;
+use valengine::app::jobs::Later;
 use valengine::app::menu::{Cursor, typing::Clipboard};
 use valengine::app::{App, Options};
 use valengine::audio::mixer::{self, Output};
 use valengine::settings::Settings;
 use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
-use winit::window::CursorIcon;
+use winit::window::{CursorIcon, Window};
 
 /// What its materials need from the graphics card, where there is one that has it.
 pub const WANTS: wgpu::Features = valengine::render::gpu::NEEDS.union(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM);
@@ -157,6 +159,51 @@ impl Clipboard for Shared {
     }
 }
 
+/// What only the window of the computer can do for the rhythm room.
+struct Desktop(Arc<Window>);
+
+#[cfg(windows)]
+impl Host for Desktop {
+    fn choose_video(&self) -> Later<Option<PathBuf>> {
+        let ask = rfd::FileDialog::new().set_parent(&*self.0).set_title("Choose the video of the song");
+        let ask = ask.add_filter("Videos", &["mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv"]).add_filter("All files", &["*"]);
+        Later::new(move || ask.pick_file())
+    }
+    fn show_folder(&self, folder: &Path) {
+        let _ = std::process::Command::new("explorer.exe").arg(folder).spawn();
+    }
+    fn recycle(&self, file: &Path) -> bool {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::Win32::UI::Shell::{FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FOF_WANTNUKEWARNING, SHFILEOPSTRUCTW, SHFileOperationW};
+        // A list of files that ends with nothing. Without the whole path it would be gone for good.
+        if !file.is_absolute() {
+            return false;
+        }
+        let names: Vec<u16> = file.as_os_str().encode_wide().chain([0, 0]).collect();
+        let mut wish = SHFILEOPSTRUCTW {
+            wFunc: FO_DELETE,
+            pFrom: windows::core::PCWSTR(names.as_ptr()),
+            fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING).0 as u16,
+            ..Default::default()
+        };
+        // SAFETY: the names live until the call is over.
+        unsafe { SHFileOperationW(&mut wish) == 0 && !wish.fAnyOperationsAborted.as_bool() }
+    }
+}
+
+#[cfg(not(windows))]
+impl Host for Desktop {
+    fn choose_video(&self) -> Later<Option<PathBuf>> {
+        Later::default()
+    }
+    fn show_folder(&self, folder: &Path) {
+        eprintln!("{} is not shown on this system, with the window {:?}", folder.display(), self.0.id());
+    }
+    fn recycle(&self, _: &Path) -> bool {
+        false
+    }
+}
+
 /// What has to happen after a frame.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Then {
@@ -178,6 +225,8 @@ pub struct Shooter {
     settings_file: PathBuf,
     /// Silent without one.
     speakers: Option<AudioManager<DefaultBackend>>,
+    /// None: nobody is there to ask.
+    window: Option<Arc<Window>>,
     alone: bool,
 }
 
@@ -191,7 +240,7 @@ fn plain_font() -> Option<Arc<[u8]>> {
     egui::FontDefinitions::default().font_data.get("Ubuntu-Light").map(|f| f.font.as_ref().as_ref().into())
 }
 
-fn open(r: &crate::render::Renderer, size: (u32, u32), options: &Options, settings: Settings, speakers: &mut Option<AudioManager<DefaultBackend>>, time: &Arc<Time>, clipboard: bool) -> App {
+fn open(r: &crate::render::Renderer, size: (u32, u32), options: &Options, settings: Settings, speakers: &mut Option<AudioManager<DefaultBackend>>, time: &Arc<Time>, window: Option<&Arc<Window>>) -> App {
     let (device, queue, format) = r.gear();
     let player = speakers.as_mut().and_then(|m| {
         let t = time.clone();
@@ -199,7 +248,8 @@ fn open(r: &crate::render::Renderer, size: (u32, u32), options: &Options, settin
         m.play(Stream { from, block: vec![], at: 0.0, last: [0.0; 2] }).ok().map(|()| player)
     });
     let mut app = App::new(device, queue, format, size, options.clone(), settings, player, time.now().as_secs_f64());
-    if clipboard {
+    if let Some(w) = window {
+        app.set_host(Box::new(Desktop(w.clone())));
         // SAFETY: it gets no handle that could go away.
         app.set_clipboard(Box::new(Shared(unsafe { egui_winit::clipboard::Clipboard::new(None) })));
     }
@@ -208,7 +258,8 @@ fn open(r: &crate::render::Renderer, size: (u32, u32), options: &Options, settin
 
 impl Shooter {
     /// `own`: the folder of whoever plays. `alone`: without a window and sound, and the time goes on only when somebody asks.
-    pub fn new(r: &crate::render::Renderer, size: (u32, u32), start: &Start, own: &Path, alone: bool, mute: bool) -> Result<Self, String> {
+    pub fn new(r: &crate::render::Renderer, size: (u32, u32), start: &Start, own: &Path, window: Option<Arc<Window>>, mute: bool) -> Result<Self, String> {
+        let alone = window.is_none();
         if !r.gear().0.features().contains(valengine::render::gpu::NEEDS) {
             return Err("this graphics card lacks something that the shooter draws with".into());
         }
@@ -216,7 +267,7 @@ impl Shooter {
         let folder = folder.ok_or("choose the folder of ValEngine first. Its data folder holds the maps, weapons and sounds")?;
         let data = data_in(&folder)?;
         let map = if start.map.is_empty() { MENU } else { &start.map };
-        if map != MENU && map != "Skins" && !data.join(format!("{map}.map")).is_file() {
+        if map != MENU && !["Skins", "Rhythm"].contains(&map) && !data.join(format!("{map}.map")).is_file() {
             return Err(format!("there is no map '{map}'. There are: {}", App::maps_in(&data).join(", ")));
         }
         let text = font(&["segoeui.ttf"]).or_else(plain_font).ok_or("there are no letters to write with")?;
@@ -243,6 +294,7 @@ impl Shooter {
             font: text,
             symbols,
             bold,
+            numbers: font(&["impact.ttf"]).unwrap_or_else(|| Arc::from([])),
         };
         let settings_file = own.join("shooter.ini");
         let mut settings = Settings::default();
@@ -255,8 +307,8 @@ impl Shooter {
             }
         }
         let mut speakers = if alone || mute { None } else { AudioManager::new(AudioManagerSettings::default()).ok() };
-        let app = open(r, size, &options, settings, &mut speakers, &time, !alone);
-        let mut s = Self { app, options, time, hands: Input::default(), let_go: vec![], rest: [0.0; 2], settings_file, speakers, alone };
+        let app = open(r, size, &options, settings, &mut speakers, &time, window.as_ref());
+        let mut s = Self { app, options, time, hands: Input::default(), let_go: vec![], rest: [0.0; 2], settings_file, speakers, window, alone };
         s.begin();
         Ok(s)
     }
@@ -277,7 +329,7 @@ impl Shooter {
         let settings = self.app.settings.clone();
         self.save();
         // What is being read from the game goes on.
-        let mut app = open(r, size, &self.options, settings, &mut self.speakers, &self.time, !self.alone);
+        let mut app = open(r, size, &self.options, settings, &mut self.speakers, &self.time, self.window.as_ref());
         std::mem::swap(&mut app.carried, &mut self.app.carried);
         app.dpi = self.app.dpi;
         self.app = app;
@@ -379,6 +431,7 @@ impl Shooter {
             Cursor::Arrow => CursorIcon::Default,
             Cursor::Text => CursorIcon::Text,
             Cursor::Turn => CursorIcon::AllScroll,
+            Cursor::Sides => CursorIcon::EwResize,
         })
     }
     /// The limit on frames that the player has chosen.
@@ -430,13 +483,20 @@ impl Shooter {
         if let Some(n) = args["bots"].as_u64() {
             self.app.set_bots(n.min(20) as u32);
         }
+        if let Some(s) = args["song"].as_str()
+            && !self.app.play_song(s, args["from"].as_f64().unwrap_or(0.0))
+        {
+            return Err(format!("the song '{s}' can't be played here. Open the map Rhythm, and see the songs in get_shooter"));
+        }
         self.app.look(number("yaw"), number("pitch"));
         let aims = match args["aim"].as_str() {
             Some("head") => Some(155.0),
             Some("body") => Some(110.0),
-            None => None,
-            Some(other) => return Err(format!("'aim' is head or body, not '{other}'")),
+            Some("orbs") | None => None,
+            Some(other) => return Err(format!("'aim' is head, body or orbs, not '{other}'")),
         };
+        let orbs = args["aim"] == "orbs";
+        let fire = self.app.key_for("fire").filter(|_| orbs);
         let steps = (number("seconds").unwrap_or(1.0).clamp(0.0, 30.0) / STEP.as_secs_f32()).ceil().max(1.0) as u32;
         self.time.run(false);
         self.hands = Input::default();
@@ -446,6 +506,12 @@ impl Shooter {
         for _ in 0..steps {
             if let Some(up) = aims {
                 self.app.look_at_bot(up);
+            }
+            if orbs {
+                let now = self.app.look_at_orb();
+                if let Some(k) = fire {
+                    self.hands.down[k] = now;
+                }
             }
             self.time.add(STEP);
             draw(self)?;
@@ -504,6 +570,8 @@ fn windows_key(event: &KeyEvent) -> Option<usize> {
         K::ArrowDown => 0x28,
         K::Home => 0x24,
         K::End => 0x23,
+        K::Comma => 0xBC,
+        K::Period => 0xBE,
         _ => return None,
     })
 }

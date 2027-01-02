@@ -46,6 +46,7 @@ pub(super) struct Chat {
     calm: f64,
     stopped: f64,
     skin_failed: f64,
+    song_ended: bool,
 }
 
 impl Default for Chat {
@@ -64,6 +65,7 @@ impl Default for Chat {
             calm: 0.0,
             stopped: -99.0,
             skin_failed: -99.0,
+            song_ended: false,
         }
     }
 }
@@ -121,7 +123,7 @@ impl App {
         (c.board, c.at, c.waits) = Default::default();
         c.news.clear();
         let s = &self.fight.score;
-        if s.shots == 0 && s.kills == 0 {
+        if self.fight.rhythm.is_some() || s.shots == 0 && s.kills == 0 {
             return;
         }
         let mut line = format!("Match over: {}", self.chat_numbers(self.match_time));
@@ -299,6 +301,21 @@ impl App {
     }
 
     fn chat_rounds(&mut self) {
+        if let Some(r) = &self.fight.rhythm {
+            let ended = r.ended();
+            if std::mem::replace(&mut self.chat.song_ended, ended) != ended && ended {
+                let s = r.standing();
+                let line = format!(
+                    "{}: {} points, {:.1}% accuracy, best combo {}, {} missed",
+                    s.title,
+                    s.score,
+                    s.accuracy * 100.0,
+                    s.best_combo,
+                    s.misses
+                );
+                self.say(Channel::Match, &line);
+            }
+        }
         let Some(d) = &self.fight.drill else { return };
         let (waits, news, score) = (d.wait() > 0.0, d.news(), d.score());
         if std::mem::replace(&mut self.chat.waits, waits) && !waits {
@@ -321,6 +338,7 @@ impl App {
         self.hud.as_ref().is_some_and(|h| h.art.ready())
             && !self.ui.menu_open
             && self.editor.is_none()
+            && !(self.fight.rhythm.as_ref()).is_some_and(|r| r.is_editing())
     }
 
     /// Whether new messages come up: as in the game, not without the HUD.

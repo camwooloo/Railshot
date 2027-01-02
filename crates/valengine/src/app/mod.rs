@@ -6,7 +6,9 @@ mod combat;
 mod drawing;
 mod drills;
 mod editor;
+pub mod host;
 mod hud;
+pub mod hud_style;
 pub mod input;
 pub mod jobs;
 mod loading;
@@ -15,12 +17,15 @@ mod map_parts;
 pub mod menu;
 mod narration;
 mod outside;
+pub mod rhythm;
 mod simulation;
 pub mod sound;
 mod spike_play;
 
 use crate::abilities::view::{AbilityLook, AbilityView};
 use crate::abilities::{AbilityInput, AbilityKit};
+use crate::app::host::Host;
+use crate::app::hud_style::HudStyle;
 use crate::audio::Speaker;
 use crate::audio::mixer;
 use crate::audio::narrator::Narrator;
@@ -119,6 +124,8 @@ pub struct Options {
     pub symbols: Vec<Arc<[u8]>>,
     /// The letters standing in the rooms.
     pub bold: Arc<[u8]>,
+    /// The heavy letters of the numbers in the rhythm room. Empty: those of the interface.
+    pub numbers: Arc<[u8]>,
 }
 
 /// Which windows are open over the game.
@@ -198,6 +205,10 @@ pub struct App {
     ways_loading: Later<Ways>,
 
     fight: Fight,
+    style: Option<HudStyle>,
+    /// Without a window and sound.
+    alone: bool,
+    host: Box<dyn Host>,
     skeleton: Option<Arc<BotSkeleton>>,
     /// Instead of the drill, while it is being made.
     editor: Option<Box<DrillEditor>>,
@@ -405,7 +416,15 @@ impl App {
         let fonts = Rc::new(Fonts::new());
         let mut main = vec![options.font.clone()];
         main.extend_from_slice(&options.symbols);
-        let hud = (fonts.add(&main)).map(|f| GameHud::new(HudArt::new(fonts.clone(), f)));
+        let text = fonts.add(&main);
+        let hud = text.map(|f| GameHud::new(HudArt::new(fonts.clone(), f)));
+        let style = text.map(|text| HudStyle {
+            fonts: fonts.clone(),
+            text,
+            number: fonts
+                .add(std::slice::from_ref(&options.numbers))
+                .unwrap_or(text),
+        });
         let mut fight = Fight {
             bots: Bots::default(),
             look: None,
@@ -424,6 +443,8 @@ impl App {
             alpha: 1.0,
             time: now,
             victim: None,
+            rhythm: None,
+            interval: 1.0,
             done: Vec::new(),
         };
         if let Some(s) = options.seed {
@@ -459,6 +480,9 @@ impl App {
             ways: None,
             ways_loading: Later::default(),
             fight,
+            style,
+            alone: options.waits,
+            host: Box::new(()),
             skeleton: None,
             editor: None,
             editor_key: false,
@@ -717,6 +741,7 @@ impl App {
         let playing = self.playing();
         self.read_keys(input);
         self.drill_keys();
+        self.rhythm_frame(playing && !self.ui.shop_open);
         if self.fight.drill.is_some() {
             if playing {
                 if self.keys.clicked[Action::Restart] {
@@ -734,6 +759,7 @@ impl App {
         }
         self.fight.weapon.replace_range(.., self.weapon.name());
         self.fight.skin = self.weapon.skin_color();
+        self.fight.interval = 1.0 / f64::from(self.weapon.num().shot.fire_rate.max(0.1));
         // the game goes on behind the buy menu, as in a round of the game, and the player walks with it open
         if self.editor.is_some() {
             self.editor_frame(playing);
@@ -750,6 +776,7 @@ impl App {
         }
         let runs = playing && self.fight.drill.is_some() && !self.fight.waits();
         self.see_spike(runs);
+        self.rhythm_kills();
         self.drill_kills();
         if playing && (self.fight.drill.is_some() || !self.ui.shop_open) {
             self.narrate();
@@ -771,6 +798,9 @@ impl App {
             self.draw_reading();
         }
         self.draw_menus(input);
+        if let Some(r) = &mut self.fight.rhythm {
+            r.build_canvas();
+        }
         self.clock.sum.0 += begun.elapsed().as_secs_f64() * 1000.0;
         let begun = std::time::Instant::now();
         self.render_world(window, playing);

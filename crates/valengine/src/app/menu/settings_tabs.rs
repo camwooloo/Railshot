@@ -294,7 +294,7 @@ impl App {
         kit.end_list();
     }
 
-    fn hit_sound(&mut self, perfect: bool) {
+    pub(in crate::app) fn hit_sound(&mut self, perfect: bool) {
         let s = &self.settings;
         let bots = self.fight.look.as_ref().map(|l| l.sounds());
         (self.menus.hit_sounds).play(

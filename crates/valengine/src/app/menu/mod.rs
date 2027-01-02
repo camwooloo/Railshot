@@ -1,7 +1,7 @@
 //! The menus, with the look of the ones of the game: the bar of pages over the match, the main menu and the buy menu. `desk`, `typing`,
 //! `kit` and `rows` are what they are made of.
 mod buy;
-mod collection;
+pub(super) mod collection;
 mod crosshair_tab;
 pub mod desk;
 mod drills_tab;
@@ -15,6 +15,7 @@ pub mod skin_pictures;
 pub mod typing;
 
 use crate::app::App;
+use crate::app::host::Host;
 use crate::app::input::Input;
 use crate::audio::Speaker;
 use crate::audio::hit_sounds::HitSounds;
@@ -198,6 +199,11 @@ impl App {
         }
     }
 
+    /// Whoever has the window, for what only that can do.
+    pub fn set_host(&mut self, h: Box<dyn Host>) {
+        self.host = h;
+    }
+
     /// Opens the menu in one of its pages.
     pub fn open_page(&mut self, page: usize, sub: usize) {
         let page = page.min(PAGES - 1);
@@ -290,7 +296,13 @@ impl App {
         if self.ui.shop_open && !self.ui.menu_open && self.has_weapons {
             self.draw_shop(&mut kit);
         }
-        if self.ui.menu_open {
+        let edited = self.fight.rhythm.as_mut().filter(|r| r.is_editing());
+        if let Some(r) = edited {
+            let (v, settings) = (&mut self.v, &mut self.settings);
+            if r.draw_editor(v, &mut kit, settings, &*self.host, self.time) {
+                self.ui.menu_open = false;
+            }
+        } else if self.ui.menu_open {
             self.draw_menu(&mut kit);
         }
         kit.desk.end();

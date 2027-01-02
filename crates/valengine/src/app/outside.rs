@@ -72,6 +72,37 @@ impl App {
         true
     }
 
+    /// A song of the rhythm room, by its title. `from`: seconds. False: it can't be played.
+    pub fn play_song(&mut self, title: &str, from: f64) -> bool {
+        let r = self.fight.rhythm.as_mut();
+        r.is_some_and(|r| r.play_song(title, from, self.time))
+    }
+
+    /// Looks at the next orb. Whether it has to be shot now.
+    pub fn look_at_orb(&mut self) -> bool {
+        let Some(r) = &self.fight.rhythm else {
+            return false;
+        };
+        let Some(at) = r.next_target() else {
+            return false;
+        };
+        let d = at - (self.player.pos + vec3(0.0, 0.0, self.player.eye));
+        (self.yaw, self.pitch) = (d.y.atan2(d.x), (d.z / dot(d, d).sqrt()).asin());
+        r.wants_shot()
+    }
+
+    fn song_report(&self) -> Option<Value> {
+        let r = self.fight.rhythm.as_ref()?;
+        let s = r.standing();
+        Some(json!({
+            "songs": r.song_list().iter().map(|s| &s.0).collect::<Vec<_>>(),
+            "playing": s.title, "seconds_left": tenth(s.left as f32), "ended": r.ended(),
+            "score": s.score, "accuracy": s.accuracy, "combo": s.combo, "best_combo": s.best_combo,
+            "perfect": s.perfects, "ok": s.oks, "miss": s.misses,
+            "editing": r.is_editing(), "notice": r.notice(),
+        }))
+    }
+
     /// Metres, seconds and degrees.
     pub fn report(&self) -> Value {
         let (p, w, s) = (&self.player, self.weapon(), &self.fight.score);
@@ -99,6 +130,7 @@ impl App {
             "menu_open": self.ui.menu_open,
             "buy_menu_open": self.ui.shop_open,
             "drill": self.fight.drill.as_ref().map(|_| self.drill_title.as_str()),
+            "rhythm": self.song_report(),
             "editing_a_drill": self.editor.is_some(),
             "seconds_played": tenth(self.match_time as f32),
             "player": {

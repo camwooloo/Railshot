@@ -1,4 +1,5 @@
 //! Who hits whom: the player's bullets and knife on the bots, the bots' bullets on the player, death and respawn.
+use crate::app::rhythm::RhythmStage;
 use crate::app::sound::Sound;
 use crate::app::{App, KNIFE};
 use crate::audio::Speaker;
@@ -15,6 +16,7 @@ use crate::modes::game_mode::FULL_LIFE;
 use crate::modes::scoreboard::Scoreboard;
 use crate::physics::collision::World;
 use crate::player::movement::Tag;
+use crate::rhythm::game::Judgement;
 use crate::ui::game::{Fighter, Kill};
 use crate::ui::kill_banner::KillBanner;
 use crate::weapons::glows::WeaponEffects;
@@ -35,6 +37,8 @@ pub(super) enum Done {
     /// Each with whether it went through a wall, and whether one of the bullets hit a head.
     Kills(Vec<(Hit, bool)>, bool),
     Swing(KnifeSwing, usize),
+    /// An orb was hit, in its moment or not.
+    Judged(Judgement),
 }
 
 /// What the weapon of the player acts on.
@@ -60,6 +64,10 @@ pub(super) struct Fight {
     pub alpha: f32,
     pub time: f64,
     pub victim: Option<TextureView>,
+    /// Only in the rhythm room.
+    pub rhythm: Option<Box<RhythmStage>>,
+    /// Seconds between two shots of the weapon in hand.
+    pub interval: f64,
     pub done: Vec<Done>,
 }
 
@@ -121,6 +129,11 @@ impl Fight {
 
 impl WeaponEvents for Fight {
     fn shoot(&mut self, bullets: &mut [Bullet], damage: &Damage, mut fresh: bool) {
+        // the bullets that reach the area of the orbs leave no mark behind it: the canvas shows where they passed
+        if let Some(r) = &mut self.rhythm {
+            let j = r.shoot(bullets, self.interval);
+            return self.done.push(Done::Judged(j));
+        }
         if !self.active || self.waits() {
             return self.hit_parts(bullets, damage);
         }
@@ -321,7 +334,13 @@ impl App {
 
     /// The kill sound, and what the skin says with it, belong to the banner: with the banner off the kill only counts.
     pub(super) fn shows_banner(&self) -> bool {
-        self.settings.kill_banner > 0.0
+        let s = &self.settings;
+        let on = if self.fight.rhythm.is_some() {
+            s.music_banner
+        } else {
+            s.kill_banner
+        };
+        on > 0.0
     }
 
     /// `by_ability`: something else killed, not the weapon.
@@ -383,6 +402,9 @@ impl App {
                     self.life = self.mode.life_after_kill(self.life);
                 }
                 Done::Swing(g, which) => self.knife_swing(&g, which),
+                Done::Judged(Judgement::Perfect) => self.hit_sound(true),
+                Done::Judged(Judgement::Ok) => self.hit_sound(false),
+                Done::Judged(_) => {}
             }
         }
     }

@@ -24,4 +24,5 @@ pub mod skeleton;
 pub mod spike;
 pub mod text;
 pub mod ui;
+pub mod video;
 pub mod weapons;

@@ -265,6 +265,7 @@ Read `roblox_guide`, then `start_roblox_game`, `write_roblox_script`, `play`, `p
 - Its maps, weapons, skins and sounds are read from a folder that the person chooses once, on the page Shooter or with `--shooter-data`. Nothing from such a folder may ever get into this repository, a project or an exported game.
 - It runs in place of a scene, in the same window and on the same graphics card. Until somebody opens it, nothing of it is loaded and it costs nothing. Keep it that way, and keep shooter things out of the core.
 - AI tools: `open_shooter`, `play_shooter` (time only goes on while it plays), `get_shooter`, `take_screenshot` and `close_shooter`. In it, Z is up.
+- The map `Rhythm` is its rhythm room: songs are `beatmaps/NAME/NAME.beatmap` beside the data folder, each with its video. Windows' Media Foundation plays them, on a thread of its own, and its functions are looked up only then, so that the program still starts on a Windows without it. Without a window, and on other systems, a stand-in by the clock takes its place, which reads .wav files.
 - To work on it: `cargo test -p valengine`, and `railshot --shooter MAP --shooter-data FOLDER`.
 
 ## Music and sound effects

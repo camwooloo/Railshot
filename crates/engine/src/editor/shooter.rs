@@ -62,6 +62,9 @@ impl Editor {
                 if w::wide(ui, &c, "Try skins on the range", Some(icon::LOOK), Kind::Plain) {
                     actions.push(Do::Shooter(Ask::Open("Skins".into())));
                 }
+                if w::wide(ui, &c, "Shoot to music", Some(icon::MUSIC), Kind::Plain) {
+                    actions.push(Do::Shooter(Ask::Open("Rhythm".into())));
+                }
                 if w::wide(ui, &c, "Use another folder", Some(icon::FOLDER), Kind::Plain) {
                     actions.push(Do::Shooter(Ask::Folder));
                 }

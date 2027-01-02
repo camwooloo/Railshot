@@ -3,6 +3,7 @@ use super::fonts::{Fonts, SIDE};
 use super::list::{Corner, List, Material};
 use crate::render::gpu::{self, Look, Reads, see};
 use crate::render::renderer::Renderer;
+use crate::render::screen::{FORMAT, HEIGHT, Screen, WIDTH};
 use bytemuck::{Pod, Zeroable};
 use std::collections::HashMap;
 use wgpu::*;
@@ -23,11 +24,15 @@ struct Together {
 }
 
 pub struct Painter {
+    shader: ShaderModule,
+    moving: BindGroupLayout,
     layout: BindGroupLayout,
     numbers: BindGroup,
     plain: RenderPipeline,
     material: RenderPipeline,
     light: RenderPipeline,
+    /// For a canvas in the world, made when there is one.
+    canvas: Option<RenderPipeline>,
     /// Never goes to the smaller sizes of a picture, as Dear ImGui does.
     sharp: Sampler,
     repeats: Sampler,
@@ -39,7 +44,85 @@ pub struct Painter {
     frame: u64,
 }
 
+const ALPHA: BlendComponent = BlendComponent {
+    src_factor: BlendFactor::One,
+    dst_factor: BlendFactor::OneMinusSrcAlpha,
+    operation: BlendOperation::Add,
+};
+const OVER: BlendState = BlendState {
+    alpha: ALPHA,
+    ..gpu::OVER
+};
+
 impl Painter {
+    fn look(
+        device: &Device,
+        shader: &ShaderModule,
+        groups: &[&BindGroupLayout],
+        pixel: &str,
+        (format, blend): (TextureFormat, BlendState),
+    ) -> RenderPipeline {
+        let attributes = vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Unorm8x4];
+        let look = Look {
+            name: "interface",
+            shader,
+            vertex: "vs",
+            pixel: Some(pixel),
+            groups,
+            buffers: &[VertexBufferLayout {
+                array_stride: size_of::<Corner>() as u64,
+                step_mode: VertexStepMode::Vertex,
+                attributes: &attributes,
+            }],
+            targets: &[(format, Some(blend))],
+            depth: None,
+            strip: false,
+            cull: None,
+            unclipped: false,
+        };
+        gpu::pipeline(device, &look)
+    }
+
+    /// Letters and plain colors on the canvas of a screen in the world, before the world is drawn.
+    pub fn draw_canvas(&mut self, v: &mut Renderer, screen: &Screen, list: &List) {
+        let look = self.canvas.get_or_insert_with(|| {
+            let groups = [&self.moving, &self.layout];
+            Self::look(&v.device, &self.shader, &groups, "ps", (FORMAT, OVER))
+        });
+        let corners = v.put_corners(&list.corners);
+        let indices = v.put_corners(&list.indices);
+        let buffer = v.frame_corners().clone();
+        let at = v.put(&Numbers {
+            screen: [WIDTH as f32, HEIGHT as f32],
+            letters: 1.0,
+            pad: 0.0,
+            m: Material::default(),
+        });
+        let nothing = &v.shared.nothing;
+        let what = [
+            see(&self.letters_view),
+            see(nothing),
+            see(nothing),
+            see(nothing),
+            BindingResource::Sampler(&self.sharp),
+            BindingResource::Sampler(&self.repeats),
+        ];
+        let group = gpu::group(&v.device, "canvas", &self.layout, &what);
+        let mut pass = screen.open_canvas(v);
+        let size = size_of_val(&list.corners[..]) as u64;
+        pass.set_vertex_buffer(0, buffer.slice(corners..corners + size));
+        let size = size_of_val(&list.indices[..]) as u64;
+        pass.set_index_buffer(buffer.slice(indices..indices + size), IndexFormat::Uint32);
+        pass.set_pipeline(look);
+        pass.set_bind_group(0, &self.numbers, &[at]);
+        pass.set_bind_group(1, &group, &[]);
+        for d in list.draws.iter().filter(|d| d.count > 0) {
+            pass.draw_indexed(d.from..d.from + d.count, 0, 0..1);
+        }
+        drop(pass);
+        screen.close_canvas(v);
+    }
+
     pub fn new(v: &mut Renderer) -> Self {
         let device = v.device.clone();
         let (moving, numbers) = v.moving(size_of::<Numbers>() as u64);
@@ -56,39 +139,19 @@ impl Painter {
             ],
         );
         let shader = gpu::shader(&device, "interface", include_str!("painter.wgsl"));
-        let alpha = BlendComponent {
-            src_factor: BlendFactor::One,
-            dst_factor: BlendFactor::OneMinusSrcAlpha,
-            operation: BlendOperation::Add,
-        };
         let adds = BlendComponent {
             dst_factor: BlendFactor::One,
-            ..alpha
+            ..ALPHA
         };
-        let attributes = vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Unorm8x4];
         let look = |pixel, blend| {
-            gpu::pipeline(
+            Self::look(
                 &device,
-                &Look {
-                    name: "interface",
-                    shader: &shader,
-                    vertex: "vs",
-                    pixel: Some(pixel),
-                    groups: &[&moving, &layout],
-                    buffers: &[VertexBufferLayout {
-                        array_stride: size_of::<Corner>() as u64,
-                        step_mode: VertexStepMode::Vertex,
-                        attributes: &attributes,
-                    }],
-                    targets: &[(v.format, Some(blend))],
-                    depth: None,
-                    strip: false,
-                    cull: None,
-                    unclipped: false,
-                },
+                &shader,
+                &[&moving, &layout],
+                pixel,
+                (v.format, blend),
             )
         };
-        let over = BlendState { alpha, ..gpu::OVER };
         let light = BlendState {
             color: adds,
             alpha: adds,
@@ -109,9 +172,12 @@ impl Painter {
             view_formats: &[],
         });
         Self {
-            plain: look("ps", over),
-            material: look("ps_material", over),
+            plain: look("ps", OVER),
+            material: look("ps_material", OVER),
             light: look("ps_light", light),
+            canvas: None,
+            shader: shader.clone(),
+            moving: moving.clone(),
             sharp: device.create_sampler(&SamplerDescriptor {
                 label: Some("interface"),
                 mag_filter: FilterMode::Linear,

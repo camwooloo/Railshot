@@ -27,6 +27,9 @@ pub mod key {
     pub const RIGHT: usize = 0x27;
     pub const INSERT: usize = 0x2D;
     pub const DELETE: usize = 0x2E;
+    pub const SPACE: usize = 0x20;
+    pub const COMMA: usize = 0xBC;
+    pub const PERIOD: usize = 0xBE;
 }
 
 /// Left, top, right and bottom, in pixels.
@@ -136,6 +139,8 @@ pub enum Cursor {
     Arrow,
     Text,
     Turn,
+    /// Something moves to the left and to the right.
+    Sides,
 }
 
 pub struct Desk {
@@ -148,6 +153,8 @@ pub struct Desk {
     there: bool,
     pub down: [bool; 2],
     pub clicked: [bool; 2],
+    /// How far the mouse went, at most, since the left button went down.
+    dragged: f32,
     held_for: [f32; 2],
     /// How tall a line of the usual letters is, for the wheel.
     pub line: f32,
@@ -202,6 +209,7 @@ impl Default for Desk {
             there: false,
             down: [false; 2],
             clicked: [false; 2],
+            dragged: 0.0,
             held_for: [-1.0; 2],
             line: 16.0,
             clicks: (0, -9.0, [0.0; 2]),
@@ -352,11 +360,21 @@ impl Desk {
             let (dx, dy) = (self.mouse[0] - at[0], self.mouse[1] - at[1]);
             let again = self.time - when < 0.3 && dx * dx + dy * dy < 36.0;
             self.clicks = (if again { count + 1 } else { 1 }, self.time, self.mouse);
+            self.dragged = 0.0;
+        } else if self.down[0] {
+            let at = self.clicks.2;
+            let far = (self.mouse[0] - at[0]).hypot(self.mouse[1] - at[1]);
+            self.dragged = self.dragged.max(far);
         }
         self.text.clear();
         if open {
             self.text.push_str(&input.text);
         }
+    }
+
+    /// The left button is held and the mouse went at least this far with it, in pixels.
+    pub fn dragging(&self, far: f32) -> bool {
+        self.down[0] && self.dragged >= far
     }
 
     /// The left button went down for the second time in a moment.

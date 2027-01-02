@@ -68,7 +68,7 @@ fn grip_of(weapon: &str) -> f32 {
 }
 
 /// Whether a name has what was written: words apart with commas, and with "-" before those it may not have.
-fn passes(filter: &str, name: &str) -> bool {
+pub(in crate::app) fn passes(filter: &str, name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     let filter = filter.to_ascii_lowercase();
     let words: Vec<&str> = filter

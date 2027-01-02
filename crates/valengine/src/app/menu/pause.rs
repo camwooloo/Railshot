@@ -153,6 +153,9 @@ impl App {
         if self.weapon.is_ready() {
             self.weapon.reset();
         }
+        if let Some(r) = &mut self.fight.rhythm {
+            r.restart();
+        }
         self.clear_kills();
         self.restart_bots();
     }
@@ -162,6 +165,8 @@ impl App {
         let edits = self.editor.is_some();
         let title = if edits || self.fight.drill.is_some() {
             &self.drill_title
+        } else if self.fight.rhythm.is_some() {
+            "Rhythm"
         } else if self.level.is_skins_range {
             "Skins range"
         } else {
@@ -197,6 +202,8 @@ impl App {
         let drills = self.takes_drills();
         let names: &[&str] = if drills {
             &["ATTACK", "DEFENSE", "OPTIONS", "SKIN TEST"]
+        } else if self.fight.rhythm.is_some() {
+            &["SONGS", "SKIN TEST"]
         } else if self.level.is_skins_range {
             &["BOTS", "SKIN TEST"]
         } else {
@@ -214,6 +221,12 @@ impl App {
             kit.section("DRILLS");
             self.drill_rows(kit);
             return kit.end_list();
+        }
+        if let Some(r) = &mut self.fight.rhythm {
+            if r.draw_songs(kit, &mut self.settings, &*self.host, self.time) {
+                self.ui.menu_open = false;
+            }
+            return;
         }
         if drills {
             return self.drills_page(kit);

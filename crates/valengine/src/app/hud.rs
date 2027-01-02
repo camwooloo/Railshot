@@ -62,6 +62,13 @@ impl App {
         if self.settings.show_crosshair > 0.0 && self.fight.bots.fallen.is_none() {
             self.hud_crosshair();
         }
+        if let (true, Some(hud), Some(r)) = (
+            self.settings.show_hud > 0.0,
+            &mut self.hud,
+            &mut self.fight.rhythm,
+        ) {
+            r.draw_hud(&mut hud.art.list, [w, h], self.dpi, self.time);
+        }
         if let (true, Some(hud)) = (ready, &mut self.hud) {
             hud.begin([w, h], self.time);
         }
@@ -77,7 +84,9 @@ impl App {
                 let all = [h.art.width(), 1080.0];
                 h.art.rect([0.0; 2], all, color(0.0, 0.0, 0.0, dark));
             }
-            self.hud_game();
+            if self.fight.rhythm.is_none() {
+                self.hud_game();
+            }
             self.hud_top();
             if let Some(h) = &mut self.hud {
                 h.draw_version(&self.options.version);
@@ -316,6 +325,10 @@ impl App {
             let faces = living.filter_map(|b| l.agents.at(b.agent));
             top.theirs.alive = faces.map(|a| a.file.clone()).collect();
         }
+        if let Some(s) = self.fight.rhythm.as_ref().map(|r| r.standing()) {
+            (top.mine.score, top.theirs.score) = (s.combo, s.misses);
+            top.clock = s.left.ceil();
+        }
         if let Some(d) = drill {
             if let Some(score) = d.score() {
                 (top.mine.score, top.theirs.score) = score;
@@ -363,7 +376,21 @@ impl App {
             alive: self.alive,
             columns: Vec::new(),
         };
-        if let Some(d) = &self.fight.drill {
+        if let Some(r) = self.fight.rhythm.as_ref().map(|r| r.standing()) {
+            let accuracy = format!("{:.1}%", r.accuracy * 100.0);
+            if !r.title.is_empty() {
+                board.place = r.title;
+            }
+            board.columns = vec![
+                column("SCORE", 0.0, text(r.score)),
+                column("ACCURACY", 0.0, vec![accuracy]),
+                column("COMBO", 0.0, text(r.combo)),
+                column("BEST", 0.0, text(r.best_combo)),
+                column("PERFECT", 0.0, text(r.perfects)),
+                column("OK", 0.0, text(r.oks)),
+                column("MISS", 0.0, text(r.misses)),
+            ];
+        } else if let Some(d) = &self.fight.drill {
             board.place.clone_from(&self.drill_title);
             board.columns = vec![
                 column("KILLS", 0.0, text(s.kills)),

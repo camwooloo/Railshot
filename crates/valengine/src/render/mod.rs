@@ -11,3 +11,4 @@ pub mod renderer;
 pub mod scene;
 pub mod screen;
 pub mod sign;
+pub mod space;

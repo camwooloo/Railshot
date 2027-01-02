@@ -116,6 +116,10 @@ impl List {
         }
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.corners.is_empty()
+    }
+
     pub fn clear(&mut self) {
         self.corners.clear();
         self.indices.clear();

@@ -21,6 +21,8 @@ impl App {
             if let Some(g) = &self.glass {
                 g.draw(v, &view, self.level.sun);
             }
+        } else if let Some(r) = &mut self.fight.rhythm {
+            r.draw(v, &mut self.painter, &view, light.exposure, now.into());
         } else {
             v.draw(&self.level.blocks, &view, &light);
         }
@@ -133,10 +135,20 @@ impl App {
             a.draw_over(v, &frame);
         }
         self.render_showcase(&light);
+        // Bloom is off, as on VALORANT's low graphics. Only the space of the rhythm mode, which is ours, has it, and not in front of the video.
+        let rhythm = self.fight.rhythm.as_ref();
+        let bloom = match rhythm {
+            Some(r) if !r.shows_video() => light.bloom,
+            _ => 0.0,
+        };
+        let finish = if rhythm.is_some() && !self.ui.menu_open {
+            Finish::Soft
+        } else {
+            Finish::Game
+        };
+        let shows = self.shows_banner() && !edits && !self.level.is_menu;
         let v = &mut self.v;
-        // Bloom is off, as on VALORANT's low graphics.
-        v.close(window, light.exposure, Finish::Game, 0.0);
-        let shows = self.settings.kill_banner > 0.0 && !edits && !self.level.is_menu;
+        v.close(window, light.exposure, finish, bloom);
         if let (true, Some(b)) = (shows, &mut self.fight.banner) {
             b.draw(v, window, self.time);
         }

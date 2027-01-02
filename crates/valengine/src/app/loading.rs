@@ -216,6 +216,7 @@ impl App {
                 self.level = level;
                 self.load_level(read);
                 self.mode = GameMode::of(&self.level);
+                self.start_rhythm(now);
                 self.back_to_start();
             }
             4 if o.bots.is_going() => {

@@ -24,7 +24,8 @@ impl Engine {
         let r = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
         r.lend(Some(false))?;
         let size = r.window_size();
-        match Shooter::new(r, size, start, &own, self.hidden, self.mute) {
+        let window = (!self.hidden).then(|| self.window.clone());
+        match Shooter::new(r, size, start, &own, window, self.mute) {
             Ok(mut s) => {
                 s.set_focus(self.focused || self.hidden);
                 self.shooter = Some(Box::new(s));
