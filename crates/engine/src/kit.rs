@@ -13,6 +13,7 @@ use std::f32::consts::{PI, TAU};
 pub mod anime;
 pub(crate) mod brush;
 mod carved;
+pub(crate) mod packed;
 mod city;
 mod nature;
 mod parts;

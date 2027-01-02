@@ -27,7 +27,7 @@ macro_rules! drawn {
 }
 type Files = [&'static [u8]; 4];
 #[rustfmt::skip]
-pub const READY: [(&str, Files); 32] = [
+pub static READY: [(&str, Files); 32] = [
     ready!("field-pistol"), ready!("field-heavy-pistol"), ready!("field-machine-pistol"), ready!("field-smg"),
     ready!("field-shotgun"), ready!("field-carbine"), ready!("field-rifle"), ready!("field-marksman-rifle"),
     ready!("field-sniper-rifle"), ready!("field-machine-gun"), ready!("field-knife"),
@@ -95,7 +95,7 @@ pub fn load(root: &Path, name: &str) -> Result<Arc<Sculpt>, String> {
 
 impl Sculpt {
     fn read(files: [&[u8]; 4]) -> Result<Self, String> {
-        let gltf::Gltf { document, blob } = gltf::Gltf::from_slice(files[0]).map_err(|e| e.to_string())?;
+        let gltf::Gltf { document, blob } = crate::kit::packed::open(files[0])?;
         let blob = blob.ok_or("there are no shapes in it")?;
         let mut parts = vec![];
         for node in document.nodes() {
@@ -126,19 +126,59 @@ impl Sculpt {
         if files[1..].iter().all(|f| f.is_empty()) {
             return Ok(Self { parts, pictures: None });
         }
-        let picture = |bytes: &[u8]| -> Result<Picture, String> {
-            let p = image::load_from_memory(bytes).map_err(|e| e.to_string())?.into_rgba8();
-            if p.width() != p.height() || !p.width().is_power_of_two() || p.width() > 4096 { return Err("its pictures must be square, up to 4096 wide, and a power of two".into()); }
-            Ok(Arc::new(p))
+        let picture = |bytes: &[u8]| image::load_from_memory(bytes).map_err(|e| e.to_string());
+        let [tint, fine, marks] = std::thread::scope(|s| [1, 2, 3].map(|i| s.spawn(move || picture(files[i]))).map(|t| t.join().unwrap_or_else(|_| Err("its pictures can't be read".into()))));
+        let (tint, fine, marks) = (tint?.into_rgba8(), fine?, marks?);
+        let w = tint.width();
+        if !w.is_power_of_two() || !(2..=4096).contains(&w) || tint.height() != w {
+            return Err("its pictures must be square, all of the same size, up to 4096 wide, and a power of two".into());
+        }
+        let size = |p: &image::DynamicImage| (p.width(), p.height());
+        let (fine, marks) = match (size(&fine), size(&marks)) {
+            (f, m) if f == (w, w) && m == (w, w) => (fine.into_rgba8(), marks.into_rgba8()),
+            (f, m) if f == (w, w * 2) && m == (w, w * 9 / 2) => together(fine, marks)?,
+            _ => return Err("its pictures differ in size".into()),
         };
-        let pictures = std::thread::scope(|s| -> Result<_, String> {
-            let all = [1, 2, 3].map(|i| s.spawn(move || picture(files[i])));
-            let mut all = all.map(|t| t.join().unwrap_or_else(|_| Err("its pictures can't be read".into()))).into_iter();
-            let mut next = || all.next().unwrap_or_else(|| Err(String::new()));
-            Ok([next()?, next()?, next()?])
-        })?;
+        let pictures = [tint, fine, marks].map(Arc::new);
         Ok(Self { parts, pictures: Some(pictures) })
     }
+}
+
+/// The ways a surface looks with how dull it is, and its marks with how open it is to light, from the grey pictures that `tools/sculpt/small.py` writes.
+fn together(ways: image::DynamicImage, rest: image::DynamicImage) -> Result<(image::RgbaImage, image::RgbaImage), String> {
+    let grey = |p: image::DynamicImage| {
+        let p = p.into_rgb8();
+        image::GrayImage::from_raw(p.width(), p.height(), p.as_raw().chunks_exact(3).map(|c| c[1]).collect())
+    };
+    let damaged = || "its pictures are damaged".to_string();
+    let (ways, rest) = (grey(ways).ok_or_else(damaged)?, grey(rest).ok_or_else(damaged)?);
+    let w = ways.width();
+    let n = (w * w) as usize;
+    let (ahead, up) = ways.as_raw().split_at(n);
+    let [dull, worn, inlaid, glows] = [0, 1, 2, 3].map(|k| &rest.as_raw()[k * n..][..n]);
+    let fine = || {
+        let right = crate::kit::packed::wide(&rest, 0, w * 4);
+        let of = |v: u8| f32::from(v) / 127.5 - 1.0;
+        let mut out = Vec::with_capacity(n * 4);
+        for i in 0..n {
+            let (x, y, soft) = (of(ahead[i]), of(up[i]), of(right[i]));
+            // Exact where the surface looks clearly to a side. Close to the edge a little less ahead or up would be a lot to the side.
+            let left = 1.0 - x * x - y * y;
+            let z = if left > 0.15 && soft.abs() > 0.15 { left.sqrt().copysign(soft) } else { soft };
+            out.extend([ahead[i], up[i], (z * 127.5 + 128.0).clamp(0.0, 255.0) as u8, dull[i]]);
+        }
+        image::RgbaImage::from_raw(w, w, out)
+    };
+    let marks = || {
+        let open = crate::kit::packed::wide(&rest, w / 2, w * 4);
+        image::RgbaImage::from_raw(w, w, (0..n).flat_map(|i| [worn[i], inlaid[i], glows[i], open[i]]).collect())
+    };
+    let (fine, marks) = std::thread::scope(|s| {
+        let fine = s.spawn(fine);
+        let marks = marks();
+        (fine.join().ok().flatten(), marks)
+    });
+    Ok((fine.ok_or_else(damaged)?, marks.ok_or_else(damaged)?))
 }
 
 /// The parts of a sculpt that one model needs, stretched to fit its weapon. In metres, as models are.

@@ -5,6 +5,7 @@ import sys, os, math, importlib, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, bmesh
 from PIL import Image
+import small
 from sculpt import SLOTS
 
 # x from LOW to HIGH lies across the picture of engraved lines, in centimetres.
@@ -213,9 +214,8 @@ def bake(name, folder, size="2048", samples="24"):
     v = normal * 2 - 1; l = np.linalg.norm(v, axis=2, keepdims=True); normal = np.where(l > .2, v / np.maximum(l, .2), [0, 0, 1]) * .5 + .5
     srgb = lambda v: np.where(v <= .0031308, v * 12.92, 1.055 * np.maximum(v, 1e-6) ** (1 / 2.4) - .055); byte = lambda v: (np.clip(v, 0, 1) * 255 + .5).astype(np.uint8)
     os.makedirs(folder, exist_ok=True); f = lambda n: os.path.join(folder, n)
-    Image.fromarray(byte(srgb(np.clip(tint / 2, 0, 1)))).save(f("tint.webp"), quality=90, method=6)
-    Image.fromarray(byte(np.dstack([normal, rest[:, :, 0]])) // 2 * 2).save(f("fine.webp"), lossless=True, method=6, exact=True)
-    Image.fromarray(byte(np.dstack([srgb(np.clip(marks, 0, 1)), rest[:, :, 1]]))).save(f("marks.webp"), quality=92, method=6, exact=True)
+    three = small.pictures(byte(srgb(np.clip(tint / 2, 0, 1))), byte(np.dstack([normal, rest[:, :, 0]])), byte(np.dstack([srgb(np.clip(marks, 0, 1)), rest[:, :, 1]])))
+    for n, b in zip(("tint.webp", "fine.webp", "marks.webp"), three): open(f(n), "wb").write(b)
     export(o, folder)
 
 def export(o, folder):
@@ -227,6 +227,7 @@ def export(o, folder):
         bmesh.ops.delete(g, geom=[q for q in g.faces if q[layer] != i], context="FACES"); g.to_mesh(k.data); g.free()
     bpy.data.objects.remove(o); bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=f("shape.glb"), export_format="GLB", use_selection=True, export_yup=True, export_normals=True, export_texcoords=True, export_materials="EXPORT", export_animations=False, export_attributes=False)
+    d = open(f("shape.glb"), "rb").read(); open(f("shape.glb"), "wb").write(small.shape(d))
     print({n: os.path.getsize(f(n)) for n in os.listdir(folder)})
 
 def shape(name, folder):
