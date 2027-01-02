@@ -393,6 +393,9 @@ impl Page {
             ] {
                 note(ui, c, BLUE, path, words);
             }
+            if !cfg!(feature = "oodle") {
+                note(ui, c, BLUE, icon::LOCK, "Packaged games that are compressed with Oodle, and most are. Choose the project instead, or turn off \"Compress\" in its packaging settings and package it again.");
+            }
             w::about(ui, c, "A usmap is the list of everything that a game's files can hold. Railshot makes it from the .exe by itself, and other tools can use it too.");
             return;
         };
