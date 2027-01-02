@@ -3797,8 +3797,12 @@ impl Renderer {
         if let Some(lines) = scene.lines.as_ref().filter(|_| self.look.outline == 0.0) {
             self.draws().draw_lines(&mut pass, lines);
         }
+        // Grass and effects know nothing of rays either.
+        let plain = t.plain_group.as_ref().unwrap_or(&t.screen_group);
         if let Some(m) = &self.meadow {
+            pass.set_bind_group(2, plain, &[]);
             m.draw(&mut pass, self.needs.variant.samples.max(1), self.needs.variant.shafts, self.needs.variant.cloud_shade);
+            pass.set_bind_group(2, &t.screen_group, &[]);
             pass.set_bind_group(3, &self.no_skin.group, &[]);
         }
         pass.set_pipeline(&scene.sky);
@@ -3807,7 +3811,7 @@ impl Renderer {
             d.draw(&mut pass, &self.material_group, self.needs.variant.samples <= 1);
         }
         if let Some(v) = &self.vfx {
-            v.draw(&mut pass, [&self.material_group, &t.screen_group], self.needs.variant.samples <= 1);
+            v.draw(&mut pass, [&self.material_group, plain], self.needs.variant.samples <= 1);
         }
         let weather = if self.look.rain + self.look.snow + self.look.petals + self.look.embers > 0.0 { RAIN } else { 0 };
         if self.look.dust > 0.0 || self.data.misc[2] > 0.0 || weather > 0 {
@@ -4262,9 +4266,16 @@ mod tests {
         ] {
             let source = [common, own].concat();
             let module = wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(&source)));
-            valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::all())
+            let info = valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::all())
                 .validate(&module)
                 .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(&source)));
+            // Land has no pictures of a model in its group. Naming one only fails on a real graphics card.
+            for (i, entry) in module.entry_points.iter().enumerate().filter(|(_, e)| name == "land" && (e.name == "fs" || e.name.contains("land"))) {
+                for (global, v) in module.global_variables.iter() {
+                    let missing = v.binding.as_ref().is_some_and(|b| b.group == 3 && b.binding < 5);
+                    assert!(!missing || info.get_entry_point(i)[global].is_empty(), "{name}: {} uses {:?}", entry.name, v.name);
+                }
+            }
         }
     }
 }
