@@ -111,7 +111,7 @@ impl Lean {
     pub fn apply(&self, rig: &Rig, pose: &mut [Place], t: f32) {
         let Some(l) = &rig.limbs else { return };
         let lean = self.old.lerp(self.now, t);
-        if lean.abs().max_element() < 5e-4 {
+        if lean.abs().max_element() < 1e-3 {
             return;
         }
         let tall = rig.height / 1.9;

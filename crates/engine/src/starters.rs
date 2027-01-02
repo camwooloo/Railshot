@@ -1121,6 +1121,45 @@ mod tests {
         }
     }
 
+    /// What figures cost where nobody does anything special: `cargo test --profile fast -p railshot figures_cost -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn figures_cost() {
+        for name in ["raider-keep", "ember-ruins"] {
+            let (scene, library) = made(ALL.iter().find(|s| s.name == name).unwrap());
+            let mut p = Play::new(&scene, library, Path::new("no-scripts"));
+            wait(&mut p, 2.0, Input::default());
+            let who: Vec<u32> = p.game().world.figures(1.0).keys().copied().collect();
+            let mut seen = std::collections::BTreeSet::new();
+            for o in scene.objects.iter().filter(|o| who.contains(&o.id)) {
+                let m = o.model.as_deref().unwrap();
+                if let Some(r) = scene_rig(&p, m).filter(|_| seen.insert(m.to_string())) {
+                    println!("  {m}: {} animations, reach {:.2}, {} bones", r.clips.len(), r.reach, r.bones.len());
+                }
+            }
+            let body = (glam::Vec3::ZERO, glam::Quat::IDENTITY);
+            let (mut steps, mut poses) = (vec![], vec![]);
+            for _ in 0..1200 {
+                wait(&mut p, 1.01 / 120.0, Input::default());
+                let mut g = p.game_mut();
+                let t = std::time::Instant::now();
+                g.world.animate((glam::Vec3::ZERO, true, Default::default(), 0.0, Default::default()), body, glam::Vec3::Y);
+                steps.push(t.elapsed().as_secs_f64() * 1e6);
+                let t = std::time::Instant::now();
+                std::hint::black_box(g.world.figures(0.5));
+                poses.push(t.elapsed().as_secs_f64() * 1e6);
+            }
+            steps.sort_by(f64::total_cmp);
+            poses.sort_by(f64::total_cmp);
+            println!("{name}, {} figures: a step {:.1} µs, a picture {:.1} µs", who.len(), steps[600], poses[600]);
+        }
+    }
+    fn scene_rig(p: &Play, name: &str) -> Option<std::sync::Arc<crate::rig::Rig>> {
+        let g = p.game();
+        let i = g.world.library.find(name)?;
+        g.world.library.models[i].1.rig.clone()
+    }
+
     /// Everything can be found, and the goal then ends the game.
     #[test]
     fn all_can_be_won() {
