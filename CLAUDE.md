@@ -55,6 +55,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `player/agile.rs` | Fast movement: dashes, slides, jumps off walls, ledges, dives, cables and stamina. Only for players whose settings have `agile` |
 | `nav.rs` | Finding a way around walls, walking, sight and cover, for scripts. Costs nothing in scenes where nobody uses it |
 | `foes.rs`, `ready/enemy.luau`, `ready/hero.luau` | Enemies: the change `enemy`, the look of each kind, what they do in the game, and how the player fights back |
+| `lanes.rs`, `lanes/`, `ready/lanes.luau` | Matches on lanes, as in a MOBA: the change `lanes`, the heroes, and the scripts that play them |
 | `ship.rs`, `ship/` | Games as their own programs: `game.json`, which files go along, the icon and name in the exe (`program.rs`), and what players see around the game (`face.rs`). The window for it is `editor/export.rs` |
 | `script.rs` | Luau scripts. `GUIDE` in it is what AI tools read. `script/keep.rs` is what they save |
 | `controls.rs`, `pad.rs` | Actions by name with their keys and gamepad buttons, and reading gamepads on a thread of its own (Windows only, other systems get a stand-in) |
@@ -144,6 +145,20 @@ Check a level with `find_way`, play, and ask `list_enemies` what they do. The st
 In the editor they are on the shelf under Enemies, and every character has a part Fights in its settings. Their looks are in `foes/*.json`.
 Places to walk are looked at only where somebody walks, and a search goes on over several steps, so never ask for ways in a loop: `walk_to` does it.
 To see what a crowd costs: `cargo test --release -p railshot crowd -- --ignored --nocapture`.
+
+## Games with lanes
+
+The op `lanes` in `change_scene` makes a whole map for two sides, as in a MOBA: `lanes` 1 to 4, `length`, `heroes` for each side or a list of them, `skill`, and `scenery`
+(`gaslight`, or `none` to build your own place around the rules). It is in `lanes.rs`, which only puts simpler ops together, and the shelf Lanes of the editor uses the same.
+Start a new game from the starter `gaslight-lanes`. The blocks are in `kit/gaslight.rs`, the heroes' looks and abilities in `lanes/`.
+- `ready/lanes.luau` is the heart: waves, troops, shots, money, health bars, the small map, who wins. `tower`, `champion`, `camp`, `boon` and `market` talk to it in messages.
+  Everybody who fights stands in `player.data.field.all`, the match in `player.data.lanes`. Both are saved, so never put a function in there.
+- `champion` plays the player's body and those of the computer with the same rules. A new ability is data, not code: `does` is bolt, blast, zone, dash, shield, heal or pull.
+- Troops are no scripts of their own but rows in one table, and they stand on a line along their lane. Shots are spheres that are used again. Keep both, that is what makes crowds cheap.
+- There is no multiplayer: everybody but the player is played by the computer.
+- To see a whole match in numbers in under a minute: `LANES_MINUTES=14 LANES_BOTS=1 cargo test --profile fast -p railshot a_match -- --ignored --nocapture`.
+  `LANES_SCRIPTS=folder` tries changed scripts without building. An even match should be won between 12 and 20 minutes.
+- All names, figures and places are our own. Take nothing from other games.
 
 ## Saved games, keys and gamepads
 

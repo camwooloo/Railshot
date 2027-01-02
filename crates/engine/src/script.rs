@@ -103,6 +103,14 @@ ENEMIES  The ready-made script `enemy` does all of this: put it on a character, 
   on("beaten", ...)  somebody was beaten   on("spotted", function(id) ... end)  an enemy has seen someone
   on("enemies_left", function(n) ... end)  how many of the enemies are left, whenever that changes. 0 opens a gate, or wins the game
 
+LANES  A match between two sides as in a MOBA is ready-made: the change {"op": "lanes", "lanes": 3} in change_scene makes the map, and these scripts play it:
+  `lanes` (waves, money, shots, who wins), `tower`, `champion` (the player's body and the computer's, four abilities each), `camp`, `boon` and `market`.
+  New champions and abilities need no code: change the `data` of a champion. Own rules listen to on("fallen", ..), on("tower_down", ..), on("wave", ..)
+  and on("match_over", ..), and use send("hit", {object=id, damage=40, by="player", who=id, slow={0.4, 2}, stun=0.5}), send("heal", {object=id, amount=80}),
+  send("earn", {object=id, amount=50}), send("ward", {object=id, amount=100, seconds=5}) and send("surrender", "enemy").
+  player.data.field.all holds everybody who fights by id {kind, team, name, health, max, at, level, money}, player.data.lanes the match {time, wave, troops, sides, over}.
+  Everybody but the player is played by the computer.
+
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
          player.facing (where the body looks, in degrees like yaw) player.body (the object that shows the player, or nil)
          player.pace is how fast they walk and run as a share of the settings: 0.5 slows down, 1.3 speeds up, 1 is as usual.

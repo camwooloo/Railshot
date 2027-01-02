@@ -1,0 +1,123 @@
+{
+  "about": "A white circle on the ground that warns of what is about to strike there. Give it a colour, and stop it when it strikes.",
+  "endless": true,
+  "seconds": 1,
+  "light": {
+    "color": "#ffffff",
+    "strength": 7,
+    "range": 6,
+    "height": 0.6,
+    "flicker": 0.1
+  },
+  "layers": [
+    {
+      "name": "Rim",
+      "look": "ring",
+      "facing": "flat",
+      "rate": 4,
+      "life": 0.5,
+      "life_mix": 0,
+      "size": 3.2,
+      "size_mix": 0,
+      "color_mix": 0,
+      "speed": 0,
+      "raise": 0.14,
+      "follow": true,
+      "colors": [
+        {
+          "at": 0,
+          "color": "#ffffff"
+        }
+      ],
+      "fade": [
+        [
+          0,
+          0
+        ],
+        [
+          0.5,
+          0.8
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "glow": 2,
+      "soft": 0
+    },
+    {
+      "name": "Signs",
+      "look": "rune",
+      "facing": "flat",
+      "rate": 4,
+      "life": 0.5,
+      "life_mix": 0,
+      "size": 3,
+      "size_mix": 0,
+      "color_mix": 0,
+      "speed": 0,
+      "raise": 0.12,
+      "turned": false,
+      "follow": true,
+      "colors": [
+        {
+          "at": 0,
+          "color": "#ffffff"
+        }
+      ],
+      "fade": [
+        [
+          0,
+          0
+        ],
+        [
+          0.5,
+          0.5
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "glow": 1.6,
+      "shine": 0.75,
+      "soft": 0
+    },
+    {
+      "name": "Sparks",
+      "look": "spark",
+      "rate": 30,
+      "life": 0.6,
+      "from": "ring",
+      "wide": 3,
+      "tall": 0.1,
+      "speed": 1.6,
+      "spread": 6,
+      "size": 0.05,
+      "size_mix": 0.6,
+      "colors": [
+        {
+          "at": 0,
+          "color": "#ffffff"
+        }
+      ],
+      "fade": [
+        [
+          0,
+          0
+        ],
+        [
+          0.2,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "glow": 5,
+      "soft": 0
+    }
+  ]
+}

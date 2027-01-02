@@ -57,6 +57,24 @@ impl Editor {
         Ok(())
     }
 
+    /// A tower, a champion or a whole map from the shelf.
+    pub(super) fn add_lane_piece(&mut self, doc: &mut Doc, piece: &crate::lanes::Piece, at: Option<Vec3>) -> Result<(), String> {
+        if let Some(op) = piece.map() {
+            // Champions are seen from behind and move fast. All else of the scene stays.
+            let player = json!({ "op": "scene", "player": { "kind": "third_person", "agile": true, "walk_speed": 6.2, "run_speed": 8.2, "jump_height": 1.5, "gravity": 20.0, "jumps": 2, "camera_distance": 4.0 } });
+            let ops = [player, op];
+            doc.load_for(&ops)?;
+            doc.edit(|scene, library| ops.iter().try_for_each(|op| crate::doc::apply(scene, op, library).map(drop)))?;
+            doc.selected = None;
+            return Ok(());
+        }
+        self.add_model(doc, piece.model.into(), at)?;
+        let Some(mut o) = doc.selected.and_then(|id| doc.scene.get(id)).cloned() else { return Ok(()) };
+        piece.make(&mut o);
+        doc.edit_live(o);
+        Ok(())
+    }
+
     /// The settings of somebody who fights, or a button to make one of them.
     pub(super) fn fight(&mut self, ui: &mut Ui, doc: &mut Doc, o: &mut Object) {
         let c = self.colours;

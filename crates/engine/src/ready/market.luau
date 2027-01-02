@@ -4,7 +4,7 @@
 -- needs = "name of another thing" makes it an improvement of that, and only its price on top is paid. Champions of the computer buy from the same list.
 local set = self.data
 local GOODS = {
-    { name = "Brass knuckles", icon = "target", price = 400, about = "Shots hurt 12% more", gives = { damage = 0.12 } },
+    { name = "Polished brass", icon = "target", price = 400, about = "Shots hurt 12% more", gives = { damage = 0.12 } },
     { name = "Thick coat", icon = "shield", price = 400, about = "90 more health", gives = { health = 90 } },
     { name = "Quick soles", icon = "bolt", price = 400, about = "9% faster on foot", gives = { speed = 0.09 } },
     { name = "Warm broth", icon = "heart", price = 400, about = "Gives back 4 health a second", gives = { regen = 4 } },
@@ -26,7 +26,10 @@ local function you()
     return field and body and field.all[body.id]
 end
 local function fits(u) return u and (not set.team or set.team == u.team) end
-local function here(u) return fits(u) and (vector.magnitude(player.position - self.position) < near or u.hidden) end
+local function here(u)
+    local d = player.position - self.position
+    return fits(u) and (u.hidden or vector.magnitude(vec(d.x, 0, d.z)) < near and math.abs(d.y) < 5)
+end
 
 -- What is shown: what is there already, what can be paid for.
 local function list(u)

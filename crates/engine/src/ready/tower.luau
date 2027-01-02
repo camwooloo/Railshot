@@ -1,7 +1,7 @@
 -- A tower of a lane: shoots at whoever comes near, troops first, and champions who hurt a friend next to it. Needs the script lanes in the scene.
 -- While no troops of the other side are near, it hardly takes any harm, so bring some. One behind another can only be hurt once that has fallen.
 -- Settings in data: team ("player" or "enemy"), name, lane and order (1 is the first to fall, lanes as in the script lanes),
--- health (1500), damage (30), rest (1.1 s), range (17 m), worth (110, for each champion), color, shots_from (metres up, from its size if left out).
+-- health (1350), damage (30), rest (1.1 s), range (17 m), worth (110, for each champion), color, shots_from (metres up, from its size if left out).
 -- core: true makes it the heart of a base. It can be hurt when all towers of one lane are down, and its side loses when it falls.
 -- In a game without lanes it works too, as in tower defence: put it where troops walk by.
 local set = self.data
@@ -17,7 +17,7 @@ local u = {
     who = self, kind = if core then "core" else "tower", team = team, name = set.name or (if core then "the heart" else "a tower"), lane = lane, order = order,
     at = self.position - vec(0, size.y * 0.5, 0), tall = size.y, wide = math.min(size.x, size.z) * 0.36, aim = 0.35,
 }
-u.max = set.health or (if core then 3200 else 1500)
+u.max = set.health or (if core then 2800 else 1350)
 u.health = u.max
 all[self.id] = u
 local up = set.shots_from or size.y * 0.78

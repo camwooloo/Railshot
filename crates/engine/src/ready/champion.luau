@@ -143,7 +143,8 @@ local function cast(n, way, to)
         sound(if a.radius then "fire-burst" else "magic-blast", { at = u.at, volume = 0.6, pitch = if kind == "pull" then 0.7 else 1.1 })
         shoot{ at = chest() + way * 0.6, way = way, speed = a.speed or 36, left = a.range, damage = much, radius = a.radius, size = a.size or 0.34, color = a.color, effect = a.effect, slow = slow, stun = a.stun, pull = if kind == "pull" then a.pull or 12 else nil, width = 0.35, big = true, towers = 0.5 }
     elseif kind == "blast" or kind == "zone" then
-        effect("magic-circle", to, { size = (a.radius or 4) / 1.6, color = a.color })
+        local mark = effect("spell-mark", to, { size = (a.radius or 4) / 1.6, color = a.color })
+        after((a.wait or 0.5) + (if kind == "zone" then a.seconds - 0.5 else 0), function() mark:stop() end)
         sound("magic-charge", { at = to, volume = 0.5 })
         local rounds = if kind == "zone" then math.max(1, math.floor(a.seconds / 0.5)) else 1
         for i = 1, rounds do
@@ -183,8 +184,13 @@ local function cast(n, way, to)
 end
 
 -- WHAT HAPPENS TO IT
+local function unveil()
+    if trail then trail:stop() end
+    trail = nil
+end
 local function down(h)
     u.health, u.hidden, u.deaths, u.shield = 0, true, u.deaths + 1, 0
+    unveil()
     local wait = math.min(5 + u.level * 1.6 + (if lanes() then lanes().time / 60 else 0), 45)
     u.back_at = time() + wait
     local helpers = {}
@@ -242,7 +248,10 @@ on("hit", function(h)
         local taken = math.min(u.shield, much)
         u.shield -= taken
         much -= taken
-        if u.shield <= 0 then sound("shield-break", { at = u.at, volume = 0.6 }) end
+        if u.shield <= 0 then
+            unveil()
+            sound("shield-break", { at = u.at, volume = 0.6 })
+        end
     end
     u.health -= much
     u.hurt = time()
@@ -270,8 +279,12 @@ end)
 on("ward", function(w)
     if w.object ~= self.id or u.hidden then return end
     u.shield, u.shield_until, u.shield_max = w.amount, time() + w.seconds, w.amount
-    if trail then trail:stop() end
-    trail = effect("magic-circle", body, { size = 0.7, color = w.color })
+    unveil()
+    local mine = effect("ward", body, { color = w.color })
+    trail = mine
+    after(w.seconds, function()
+        if trail == mine then unveil() end
+    end)
 end)
 on("earn", function(e)
     if e.object ~= self.id then return end
@@ -470,7 +483,7 @@ local function think()
     local l = M.ways[lane]
     local dir = if team == "player" then 1 else -1
     local part = u.health / u.max
-    if mode ~= "home" and part < 0.3 - skill * 0.05 then
+    if mode ~= "home" and part < 0.24 - skill * 0.05 then
         mode = "home"
     elseif mode == "home" and part > 0.9 then
         mode = "lane"

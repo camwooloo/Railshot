@@ -3,7 +3,7 @@
 
 use crate::assets::Library;
 use crate::doc::{apply, merge};
-use crate::scene::Scene;
+use crate::scene::{Object, Scene};
 use serde_json::{Map, Value, json};
 
 /// Those who play when nobody else is named: their abilities, and how they look.
@@ -20,6 +20,52 @@ const TROOPS: [(&str, &str); 3] = [("runner", "coat-runner"), ("bruiser", "coat-
 const SIDES: [&str; 2] = ["player", "enemy"];
 /// The names and colours of lanes, in the order of the variants of the street.
 const LANES: [(&str, &str); 4] = [("Amber street", "#ffb648"), ("Violet street", "#b07aff"), ("Blue street", "#5aa8ff"), ("Green street", "#7ade6a")];
+
+/// What people find on the shelf under Lanes: whole maps, and single pieces that already do their work in a match.
+pub struct Piece {
+    pub name: &'static str,
+    pub about: &'static str,
+    /// The block or character, or nothing for a whole map.
+    pub model: &'static str,
+    /// The fields script and data of the object, or those of the change `lanes`.
+    settings: &'static str,
+}
+const fn piece(name: &'static str, about: &'static str, model: &'static str, settings: &'static str) -> Piece {
+    Piece { name, about, model, settings }
+}
+pub const PIECES: [Piece; 15] = [
+    piece("Map, 3 lanes", "A whole map for two sides with three lanes: streets, towers, bases, creatures, shops, troops and six champions. You play one of them, the computer the others", "", r#"{"lanes": 3}"#),
+    piece("Map, 1 lane", "A short map with one lane and two champions for each side, for quick matches", "", r#"{"lanes": 1, "heroes": 2, "length": 170}"#),
+    piece("Map, 2 lanes", "A whole map with two lanes and three champions for each side", "", r#"{"lanes": 2}"#),
+    piece("Map, 4 lanes", "A large map with four lanes and four champions for each side", "", r#"{"lanes": 4, "heroes": 4, "length": 230}"#),
+    piece("Rules only, 3 lanes", "Everything that a match needs on empty ground, to build a place of your own around it", "", r#"{"lanes": 3, "scenery": "none"}"#),
+    piece("Champion, friend", "Fights for your side. In its data stand its abilities, its attack and its lane", "character/lane-juniper", r#"{"script": "champion", "data": {"team": "player", "name": "Juniper"}}"#),
+    piece("Champion, enemy", "Fights for the other side. In its data stand its abilities, its attack and its lane", "character/lane-vesper", r#"{"script": "champion", "data": {"team": "enemy", "name": "Vesper"}}"#),
+    piece("Watch lamp, yours", "A tower that guards a lane for your side. Its data says which lane, and order 1 falls first", "kit/watch-lamp/1", r#"{"script": "tower", "data": {"team": "player", "lane": 1, "order": 1}}"#),
+    piece("Watch lamp, theirs", "A tower that guards a lane for the other side", "kit/watch-lamp/2", r#"{"script": "tower", "data": {"team": "enemy", "lane": 1, "order": 1}}"#),
+    piece("Lamp keeper, yours", "A great tower of stone in front of your base", "kit/lamp-keeper/1", r#"{"script": "tower", "data": {"team": "player", "lane": 1, "order": 2, "health": 2000, "damage": 42, "shots_from": 6.5}}"#),
+    piece("Lamp keeper, theirs", "A great tower of stone in front of the other base", "kit/lamp-keeper/2", r#"{"script": "tower", "data": {"team": "enemy", "lane": 1, "order": 2, "health": 2000, "damage": 42, "shots_from": 6.5}}"#),
+    piece("Golem", "Belongs to nobody, fights back and is worth money", "kit/gutter-golem/1", r#"{"script": "camp", "data": {}}"#),
+    piece("Boiler giant", "Whoever beats it makes the troops of their side stronger for a while", "kit/boiler-giant/1", r#"{"script": "camp", "data": {"giant": true}}"#),
+    piece("Boon", "Gives speed, strength or health for a while to whoever steps on it", "kit/boon-ring/1", r#"{"script": "boon", "solid": false, "data": {}}"#),
+    piece("Shop", "Champions buy things here that make them stronger", "kit/curio-shop/1", r#"{"script": "market", "data": {}}"#),
+];
+impl Piece {
+    /// The change that makes the whole map, if it is one.
+    pub fn map(&self) -> Option<Value> {
+        let mut op: Value = serde_json::from_str(self.settings).ok()?;
+        op["op"] = json!("lanes");
+        self.model.is_empty().then_some(op)
+    }
+    /// Turn an object with its model into the piece.
+    pub fn make(&self, o: &mut Object) {
+        let settings: Value = serde_json::from_str(self.settings).unwrap_or_default();
+        o.name = settings["data"]["name"].as_str().unwrap_or(self.name).split(',').next().unwrap_or_default().into();
+        o.script = settings["script"].as_str().map(String::from);
+        o.solid = settings["solid"] != false;
+        o.data = settings["data"].as_object().cloned().unwrap_or_default().into_iter().collect();
+    }
+}
 
 /// Metres from one lane to the next, and the length of a house and of a piece of street.
 const APART: f32 = 48.0;
@@ -193,10 +239,10 @@ pub fn ops(op: &Value) -> Result<Vec<Value>, String> {
             let lane = if t == 0 { i + 1 } else { p.lanes - i };
             m.with("watch-lamp", v, [x + 8.6 * dir, 0.0, TILE * 3.0 * dir], turn, &format!("Watch lamp {lane} {team}"), solid(json!({ "team": team, "lane": lane, "order": 1, "name": format!("the lamp of {street}") })));
             let out = if x == 0.0 { dir } else { x.signum() };
-            m.with("lamp-keeper", v, [x + 9.0 * out, 0.0, (half + 5.0) * dir], turn, &format!("Lamp keeper {lane} {team}"), solid(json!({ "team": team, "lane": lane, "order": 2, "name": format!("the keeper of {street}"), "health": 2200, "damage": 42, "range": 18, "worth": 150, "shots_from": 6.5 })));
+            m.with("lamp-keeper", v, [x + 9.0 * out, 0.0, (half + 5.0) * dir], turn, &format!("Lamp keeper {lane} {team}"), solid(json!({ "team": team, "lane": lane, "order": 2, "name": format!("the keeper of {street}"), "health": 2000, "damage": 42, "range": 18, "worth": 150, "shots_from": 6.5 })));
         }
         for s in [-1.0, 1.0] {
-            m.with("curio-shop", v, [s * 15.0, 0.0, (core + 8.0) * dir], turn - s * dir * 35.0, "Curio shop", json!({ "script": "market", "locked": true, "data": { "team": team, "near": 5.5 } }));
+            m.with("curio-shop", v, [s * 15.0, 0.0, (core + 8.0) * dir], turn + 180.0 - s * dir * 35.0, "Curio shop", json!({ "script": "market", "locked": true, "data": { "team": team, "near": 5.5 } }));
         }
         let mine: Vec<&Value> = p.heroes.iter().filter(|h| h["team"] == **team || t == 0 && h["team"].is_null()).collect();
         for (i, h) in mine.iter().enumerate() {
@@ -207,7 +253,8 @@ pub fn ops(op: &Value) -> Result<Vec<Value>, String> {
                     data.insert(k.into(), usual);
                 }
             }
-            let x = (i as f32 - (mine.len() - 1) as f32 * 0.5) * 2.4;
+            // The first in the middle, the others left and right of it.
+            let x = i.div_ceil(2) as f32 * if i % 2 == 0 { -2.6 } else { 2.6 };
             let name = data["name"].as_str().unwrap_or("Champion").to_string();
             m.ops.push(json!({ "op": "place", "block": model, "name": name, "at": [x, 0.0, spawn * dir], "yaw": turn, "object": { "solid": !(t == 0 && i == 0), "script": "champion", "data": data } }));
         }
@@ -259,6 +306,9 @@ fn city(m: &mut Map2, p: &Plan, half: f32, core: f32, side: f32) {
                 }
                 m.put("walkway", 1 + m.ops.len() as u32 % 3, [x + s * 7.5, 0.0, z], s * 90.0);
                 m.house(x + s * front, z, -s * 90.0);
+                if (k + i) % 2 != 0 {
+                    m.put("town-garden", 3 + (k.rem_euclid(2)) as u32, [x + s * 6.9, 0.12, z + if s > 0.0 { -4.0 } else { 4.0 }], k as f32 * 70.0);
+                }
                 if (k + i) % 2 == 0 {
                     m.put("gas-lamp", 1, [x + s * 6.7, 0.1, z + if s > 0.0 { 5.0 } else { -5.0 }], 90.0);
                 }
@@ -332,6 +382,14 @@ fn city(m: &mut Map2, p: &Plan, half: f32, core: f32, side: f32) {
             }
         }
         for e in [-1.0, 1.0] {
+            // Gardens, in two rows that leave the ways of the lanes free.
+            let mut x = 32.0;
+            let mut n = 0;
+            while x < inner - 11.0 {
+                m.put("town-garden", 1 + n % 2, [e * x, 0.0, s * (half + if n % 2 == 0 { 34.0 } else { 20.0 })], n as f32 * 30.0);
+                x += 15.0;
+                n += 1;
+            }
             m.put("gas-lamp", 1, [e * 8.0, 0.0, s * (core - 8.0)], 0.0);
             m.put("gas-lamp", 1, [e * 9.0, 0.0, s * (core + 14.0)], 0.0);
             m.put("gas-lamp", 1, [e * (inner - 7.0), 0.0, s * (half + 22.0)], 90.0);
@@ -366,4 +424,129 @@ pub fn change(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value,
         scene.player.body = Some(id);
     }
     Ok(json!({ "objects": scene.objects.len(), "champions": champions, "played_by_the_player": you, "match": "the object Match holds the settings of the script lanes" }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::play::Play;
+    use crate::player::Input;
+    use std::path::Path;
+    use std::rc::Rc;
+
+    fn made(op: Value) -> (Scene, Rc<Library>) {
+        let (mut scene, mut library) = (Scene::default(), Library::default());
+        for op in [json!({ "op": "scene", "clear": true, "name": "lanes", "player": { "kind": "third_person", "agile": true } }), op] {
+            for m in crate::doc::models_of(&op) {
+                library.need(Path::new("none"), &m).unwrap();
+            }
+            apply(&mut scene, &op, &library).unwrap_or_else(|e| panic!("{e} in {op}"));
+        }
+        scene.check().unwrap();
+        (scene, Rc::new(library))
+    }
+
+    #[test]
+    fn the_usual_looks_can_be_read() {
+        for (name, text) in LOOKS {
+            serde_json::from_str::<crate::character::Character>(text).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+        for h in heroes() {
+            assert!(look(&format!("{}lane-{}", crate::character::PREFIX, h["name"].as_str().unwrap().to_lowercase())).is_some(), "{h}");
+        }
+    }
+
+    /// Every number of lanes gives a map that loads and where nobody makes mistakes. Champions and troops reach the middle.
+    #[test]
+    fn every_size_can_be_played() {
+        for (lanes, scenery) in [(1, "none"), (2, "gaslight"), (4, "none")] {
+            let (scene, library) = made(json!({ "op": "lanes", "lanes": lanes, "scenery": scenery, "heroes": 2 }));
+            let mut p = Play::new(&scene, library, Path::new("no-scripts"));
+            for _ in 0..120 * 45 {
+                p.update(1.0 / 120.0, Input::default());
+            }
+            p.run("local n = 0 for _, t in player.data.lanes.troops do if math.abs(t.at.z) < 30 then n += 1 end end menu.set('n', n)").unwrap();
+            let g = p.game();
+            assert_eq!(g.log.errors, 0, "{lanes} lanes: {:?}", g.log.lines);
+            assert!(g.world.menus.get("n").and_then(|n| n.as_f64()).unwrap_or(0.0) > 0.0, "{lanes} lanes: no troops in the middle");
+        }
+    }
+
+    #[test]
+    fn the_pieces_of_the_shelf_work() {
+        for p in &PIECES {
+            match p.map() {
+                Some(op) => assert!(ops(&op).is_ok(), "{}", p.name),
+                None => {
+                    Library::default().need(Path::new("none"), p.model).unwrap();
+                    let mut o = Object::default();
+                    p.make(&mut o);
+                    assert!(o.script.is_some_and(|s| crate::ready::find(&s).is_some()), "{}", p.name);
+                }
+            }
+        }
+    }
+
+    /// A match that is saved in the middle goes on where it was: the same money, health and troops.
+    #[test]
+    fn a_saved_match_goes_on() {
+        let (scene, library) = made(json!({ "op": "lanes", "lanes": 1, "heroes": 2, "scenery": "none" }));
+        let run = |p: &mut Play, seconds: usize| (0..seconds * 120).for_each(|_| p.update(1.0 / 120.0, Input::default()));
+        let look = "local M, s = player.data.lanes, '' for _, u in player.data.field.all do if u.kind ~= 'troop' then s ..= string.format('%s %d %d;', u.name, u.health, u.total or 0) end end
+            local parts = string.split(s, ';') table.sort(parts) menu.set('look', table.concat(parts, ';') .. ' ' .. #M.troops .. ' ' .. math.floor(M.time))";
+        let mut p = Play::new(&scene, library.clone(), Path::new("no-scripts"));
+        run(&mut p, 50);
+        p.run(look).unwrap();
+        let before = p.game().world.menus.get("look");
+        let state = p.snapshot(&scene);
+        let mut p = Play::new(&scene, library, Path::new("no-scripts"));
+        p.restore(&state, &scene, None);
+        p.run(look).unwrap();
+        assert_eq!(p.game().world.menus.get("look"), before);
+        run(&mut p, 40);
+        p.run("local n = 0 for id, u in player.data.field.all do if u.kind == 'troop' and u.health > 0 and not u.who.visible then n += 1 end end menu.set('hidden', n) menu.set('time', player.data.lanes.time)").unwrap();
+        let g = p.game();
+        assert_eq!(g.log.errors, 0, "{:?}", g.log.lines);
+        assert_eq!(g.world.menus.get("hidden").and_then(|v| v.as_f64()), Some(0.0));
+        assert!(g.world.menus.get("time").and_then(|v| v.as_f64()).unwrap_or(0.0) > 88.0);
+    }
+
+    #[test]
+    fn mistakes_are_explained() {
+        for (op, word) in [(json!({ "op": "lanes", "lanes": 9 }), "1 to 4"), (json!({ "op": "lanes", "way": 1 }), "no field 'way'"), (json!({ "op": "lanes", "scenery": "moon" }), "gaslight")] {
+            assert!(ops(&op).unwrap_err().contains(word));
+        }
+    }
+
+    /// What a whole match of the computer against itself looks like: `LANES_MINUTES=12 cargo test --profile fast -p railshot a_match -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn a_match_to_look_at() {
+        let minutes: f32 = std::env::var("LANES_MINUTES").ok().and_then(|m| m.parse().ok()).unwrap_or(12.0);
+        let (mut scene, library) = made(json!({ "op": "lanes", "lanes": 3, "heroes": 3 }));
+        // Without a player the computer plays all six. A folder with scripts replaces the ready ones, so nothing has to be built to try a number.
+        if std::env::var("LANES_BOTS").is_ok() {
+            scene.player.body = None;
+        }
+        let scripts = std::env::var("LANES_SCRIPTS").unwrap_or("no-scripts".into());
+        let mut p = Play::new(&scene, library, Path::new(&scripts));
+        let begun = std::time::Instant::now();
+        for i in 0..(minutes * 60.0 * 120.0) as usize {
+            p.update(1.0 / 120.0, Input::default());
+            if i % 3600 == 3599 {
+                p.run(
+                    "local M, all = player.data.lanes, player.data.field.all
+                    local s = string.format('%d:%02d troops %d shots %d', M.time // 60, M.time % 60, #M.troops, #M.shots)
+                    for _, u in all do if u.kind == 'champion' then local f = u.at or u.who.feet s ..= string.format(' | %s %d/%d $%d %d-%d (%d,%d,%d)', u.name, u.health or 0, u.max or 0, u.total or 0, u.kills or 0, u.deaths or 0, f.x, f.y, f.z) end end
+                    for _, u in all do if u.kind == 'tower' or u.kind == 'core' then s ..= string.format(' %s%d', u.team:sub(1,1), (u.health or 0) / (u.max or 1) * 100) end end
+                    if M.over then s ..= ' OVER ' .. M.over end
+                    menu.set('sum', s)",
+                ).unwrap();
+                println!("{:.0} s: {}", begun.elapsed().as_secs_f32(), p.game().world.menus.get("sum").map(|v| v.to_string()).unwrap_or_default());
+                if p.game().log.errors > 0 {
+                    println!("{:?}", p.game().log.lines);
+                }
+            }
+        }
+    }
 }

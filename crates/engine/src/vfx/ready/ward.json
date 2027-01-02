@@ -1,0 +1,125 @@
+{
+  "about": "A thin veil of white light around somebody who is protected. Give it a colour, and stop it when it breaks.",
+  "endless": true,
+  "seconds": 1,
+  "light": {
+    "color": "#ffffff",
+    "strength": 5,
+    "range": 4,
+    "height": 0.2,
+    "flicker": 0.1
+  },
+  "layers": [
+    {
+      "name": "Veil",
+      "look": "ring",
+      "rate": 4,
+      "life": 0.5,
+      "life_mix": 0,
+      "size": 2.3,
+      "size_mix": 0,
+      "color_mix": 0,
+      "speed": 0,
+      "raise": 0,
+      "turned": false,
+      "follow": true,
+      "colors": [
+        {
+          "at": 0,
+          "color": "#ffffff"
+        }
+      ],
+      "fade": [
+        [
+          0,
+          0
+        ],
+        [
+          0.5,
+          0.45
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "glow": 1.4,
+      "soft": 0.2
+    },
+    {
+      "name": "Shimmer",
+      "rate": 4,
+      "life": 0.5,
+      "life_mix": 0,
+      "size": 2.5,
+      "size_mix": 0,
+      "speed": 0,
+      "follow": true,
+      "colors": [
+        {
+          "at": 0,
+          "color": "#ffffff"
+        }
+      ],
+      "fade": [
+        [
+          0,
+          0
+        ],
+        [
+          0.5,
+          0.07
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "glow": 1,
+      "soft": 0.3
+    },
+    {
+      "name": "Trails",
+      "form": "trails",
+      "rate": 5,
+      "life": 1,
+      "life_mix": 0.1,
+      "from": "ring",
+      "wide": 0.85,
+      "tall": 1,
+      "speed": 0.3,
+      "speed_mix": 0.3,
+      "spread": 0,
+      "swirl": 300,
+      "trail": 0.35,
+      "size": 0.03,
+      "follow": true,
+      "colors": [
+        {
+          "at": 0,
+          "color": "#ffffff"
+        }
+      ],
+      "fade": [
+        [
+          0,
+          0
+        ],
+        [
+          0.2,
+          1
+        ],
+        [
+          0.7,
+          0.8
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "glow": 4,
+      "soft": 0
+    }
+  ]
+}

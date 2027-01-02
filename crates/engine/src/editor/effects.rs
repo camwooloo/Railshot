@@ -71,7 +71,7 @@ impl Page {
 
 const GROUPS: [(&str, &[&str]); 6] = [
     ("Fire", &["campfire", "torch", "candle", "embers", "explosion", "small-blast", "fireworks"]),
-    ("Magic", &["magic-circle", "healing", "portal", "level-up", "teleport", "black-hole", "magic-missile-trail", "beam", "ice-burst"]),
+    ("Magic", &["magic-circle", "spell-mark", "ward", "healing", "portal", "level-up", "teleport", "black-hole", "magic-missile-trail", "beam", "ice-burst"]),
     ("Hits", &["hit-sparks", "sword-slash", "shockwave", "landing-dust", "explosion", "small-blast", "lightning-strike", "electric-arc"]),
     ("Nature", &["fireflies", "falling-leaves", "blossoms", "snow-flurry", "dust-wind", "embers", "lightning-strike"]),
     ("Smoke and water", &["smoke-column", "steam", "poison-cloud", "fountain", "splash", "waterfall-mist", "dust-wind", "landing-dust"]),

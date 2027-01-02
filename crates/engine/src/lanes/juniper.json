@@ -7,6 +7,6 @@
   "face": {"width": 0.45, "mood": 0.3},
   "eyes": {"color": "#ffd27a", "open": 0.6, "lashes": 0.7},
   "hair": {"style": "bun", "color": "#2a1c1a", "tips": "#6a3a2a", "pin": true},
-  "outfit": {"top": "shirt", "waist": "corset", "cut": "long_coat", "main": "#e6d6b8", "second": "#7a3a2a", "accent": "#c98a3a", "scarf": false, "cape": false, "torn": 0.0},
+  "outfit": {"top": "shirt", "waist": "corset", "cut": "coat", "main": "#e6d6b8", "second": "#7a3a2a", "accent": "#c98a3a", "scarf": false, "cape": false, "torn": 0.0},
   "armour": {"amount": "none", "metal": "#a9803f"}
 }

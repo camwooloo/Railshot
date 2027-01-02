@@ -5,7 +5,7 @@ use super::widgets::{self as w, Kind, Palette, icon, look, plain, spoken};
 use super::{Action, Editor, Facts, Next, history, save};
 use crate::character;
 use crate::doc::Doc;
-use crate::foes;
+use crate::{foes, lanes};
 use crate::reflex::Reflex;
 use crate::render::{Quality, Upscale};
 use crate::scene::{Light, LightKind, Material, Object, PlayerKind, Rgb, Shape};
@@ -24,6 +24,7 @@ enum Shelf {
     Models,
     Characters,
     Enemies,
+    Lanes,
 }
 
 /// What a card on the shelf puts into the scene.
@@ -33,6 +34,8 @@ enum Thing {
     Light(LightKind),
     Model(String),
     Enemy(usize),
+    /// A piece of a game with lanes, or a whole map.
+    Lane(usize),
 }
 
 struct Drag {
@@ -563,7 +566,7 @@ impl Editor {
         let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(r));
         ui.set_clip_rect(r.intersect(ui.clip_rect()));
         let mut x = r.left() + 8.0;
-        for (tab, name) in [(Shelf::Blocks, "Blocks"), (Shelf::Shapes, "Shapes"), (Shelf::Lights, "Lights"), (Shelf::Models, "Models"), (Shelf::Characters, "Characters"), (Shelf::Enemies, "Enemies")] {
+        for (tab, name) in [(Shelf::Blocks, "Blocks"), (Shelf::Shapes, "Shapes"), (Shelf::Lights, "Lights"), (Shelf::Models, "Models"), (Shelf::Characters, "Characters"), (Shelf::Enemies, "Enemies"), (Shelf::Lanes, "Lanes")] {
             let on = self.scene.shelf == tab && self.scene.shelf_open;
             let g = look::galley(ui.painter(), name, 14.0, 550.0, c.ink, f32::INFINITY);
             let q = Rect::from_min_size(pos2(x, r.top() + 8.0), vec2(g.size().x + 26.0, 34.0));
@@ -586,7 +589,7 @@ impl Editor {
             return;
         }
         let find = Rect::from_min_max(pos2((r.right() - 170.0).max(x + 8.0), r.top() + 8.0), pos2(r.right() - 10.0, r.top() + 42.0));
-        if find.width() > 90.0 && !matches!(self.scene.shelf, Shelf::Shapes | Shelf::Lights | Shelf::Enemies) {
+        if find.width() > 90.0 && !matches!(self.scene.shelf, Shelf::Shapes | Shelf::Lights | Shelf::Enemies | Shelf::Lanes) {
             w::field(ui, &c, find, &mut self.scene.shelf_find, "Find", Some(icon::SEARCH));
         }
         let words = self.scene.shelf_find.trim().to_lowercase();
@@ -606,6 +609,7 @@ impl Editor {
             Shelf::Models => doc.model_files().into_iter().filter(|m| !m.starts_with(character::PREFIX) && fits(m)).map(|m| (Thing::Model(m.clone()), spoken(&m), icon::CUBE)).collect(),
             Shelf::Characters => doc.model_files().into_iter().filter(|m| m.starts_with(character::PREFIX) && fits(m)).map(|m| (Thing::Model(m.clone()), spoken(&m), icon::PEOPLE)).collect(),
             Shelf::Enemies => foes::KINDS.iter().enumerate().map(|(i, k)| (Thing::Enemy(i), k.label.to_string(), icon::PEOPLE)).collect(),
+            Shelf::Lanes => lanes::PIECES.iter().enumerate().map(|(i, p)| (Thing::Lane(i), p.name.to_string(), if p.model.is_empty() { icon::ROAD } else { icon::SHIELD })).collect(),
         };
         let first = match self.scene.shelf {
             Shelf::Models => Some(("Import", icon::IMPORT)),
@@ -651,6 +655,7 @@ impl Editor {
                     let picture = match thing {
                         Thing::Model(m) => self.picture_of(ui, doc, m),
                         Thing::Enemy(i) => self.picture_of(ui, doc, &foes::KINDS[*i].model()),
+                        Thing::Lane(i) if !lanes::PIECES[*i].model.is_empty() => self.picture_of(ui, doc, lanes::PIECES[*i].model),
                         _ => None,
                     };
                     let a = w::card(ui, &c, q, name, picture, path, false, Sense::click_and_drag());
@@ -662,7 +667,11 @@ impl Editor {
                     if a.drag_started() {
                         self.scene.carry = Some((thing.clone(), name.clone()));
                     }
-                    a.on_hover_text(if let Thing::Enemy(i) = thing { foes::KINDS[*i].about } else { "Press to add it, or pull it into the view" });
+                    a.on_hover_text(match thing {
+                        Thing::Enemy(i) => foes::KINDS[*i].about,
+                        Thing::Lane(i) => lanes::PIECES[*i].about,
+                        _ => "Press to add it, or pull it into the view",
+                    });
                 }
                 if all.is_empty() && first.is_none() {
                     look::text(ui.painter(), whole.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, "Nothing is called that", 14.0, 450.0, c.muted);
@@ -692,6 +701,7 @@ impl Editor {
         match thing {
             Thing::Model(name) => self.add_model(doc, name.clone(), at),
             Thing::Enemy(i) => self.add_enemy(doc, &foes::KINDS[*i], at),
+            Thing::Lane(i) => self.add_lane_piece(doc, &lanes::PIECES[*i], at),
             Thing::Shape(shape) => self.add(doc, Object { name: shape.label().into(), shape: *shape, ..Default::default() }, at),
             Thing::Light(kind) => {
                 let light = Light { kind: *kind, ..Default::default() };

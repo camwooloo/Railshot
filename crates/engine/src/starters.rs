@@ -1026,7 +1026,7 @@ mod tests {
     /// Everything can be found, and the goal then ends the game.
     #[test]
     fn all_can_be_won() {
-        for s in ALL.iter().filter(|s| s.name != "blank") {
+        for s in ALL.iter().filter(|s| !["blank", "gaslight-lanes"].contains(&s.name)) {
             let (scene, library) = made(s);
             let mut p = Play::new(&scene, library, Path::new("no-scripts"));
             wait(&mut p, 0.2, Input::default());
@@ -1256,6 +1256,29 @@ mod tests {
                 wait(&mut p, 0.15, Input { walk: glam::Vec2::Y, run: true, ..Default::default() });
             }
         }
+    }
+
+    /// The lanes have no goal to walk to: a match is won when one lane and then the hearth have fallen, one after the other.
+    #[test]
+    fn the_lanes_can_be_won() {
+        let (scene, library) = made(find("gaslight-lanes").unwrap());
+        let mut p = Play::new(&scene, library, Path::new("no-scripts"));
+        wait(&mut p, 12.0, Input::default());
+        // A lane is opened from the front, and nothing behind can be hurt before.
+        let strike = |p: &mut Play, which: &str| p.run(&format!("for id, u in player.data.field.all do if u.team == 'enemy' and {which} then send('hit', {{ object = id, damage = 9999, by = 'test', who = player.body.id }}) end end")).unwrap();
+        for which in ["u.kind == 'core'", "u.lane == 2 and u.order == 2", "u.lane == 2 and u.order == 1", "u.lane == 2 and u.order == 2"] {
+            strike(&mut p, which);
+            wait(&mut p, 0.5, Input::default());
+            p.run("menu.set('over', player.data.lanes.over or '')").unwrap();
+            assert_eq!(p.game().world.menus.get("over").and_then(|v| v.as_str().map(String::from)).as_deref(), Some(""), "{which}");
+        }
+        p.run("menu.set('towers', player.data.lanes.sides.player.towers)").unwrap();
+        assert_eq!(p.game().world.menus.get("towers").and_then(|v| v.as_f64()), Some(2.0));
+        strike(&mut p, "u.kind == 'core'");
+        wait(&mut p, 3.0, Input::default());
+        let g = p.game();
+        assert_eq!(g.log.errors, 0, "{:?}", g.log.lines);
+        assert_eq!(g.world.menus.get("result").and_then(|v| v.as_str().map(String::from)).as_deref(), Some("Victory"), "{:?}", g.world.menus.values);
     }
 
     /// The gate stays shut without the key, and lets the player through with it.

@@ -15,6 +15,7 @@ pub const BLOCKS: &[Block] = &[
     Block { name: "iron-viaduct", theme: "gaslight", about: "Elevated railway on riveted legs, 12 m long, runs along X. One can walk on top, 6 m up, and under it", make: viaduct },
     Block { name: "viaduct-stairs", theme: "gaslight", about: "Iron stairs up to the iron-viaduct, 6 m high. They climb towards -Z and end at its edge", make: viaduct_stairs },
     Block { name: "foot-bridge", theme: "gaslight", about: "Covered iron bridge between two houses, 12 m long, runs along X. Its floor is 0.4 m above its lowest iron, so give its place a height of 6.4 to join roofs", make: foot_bridge },
+    Block { name: "town-garden", theme: "gaslight", about: "Round flower bed with a tree, four benches and two lanterns, 10 m wide, for squares. Variants 1 and 2 by the colour of the leaves, 3 and 4 a single tree in an iron grate for pavements, 2 m", make: town_garden },
     Block { name: "gas-lamp", theme: "gaslight", about: "Old street lamp with two glass lanterns, 4.6 m", make: gas_lamp },
     Block { name: "saloon-car", theme: "gaslight", about: "Round old car of the forties, 4.8 m, good to hide behind", make: saloon_car },
     Block { name: "news-stand", theme: "gaslight", about: "Green kiosk with papers, 2.6 m wide, lit inside", make: news_stand },
@@ -32,7 +33,7 @@ pub const BLOCKS: &[Block] = &[
 ];
 
 const BRICK: [(u32, u32); 6] = [(0x7c4236, 0xb9a88e), (0x5d3a3c, 0x9c9286), (0x94694a, 0xc9b998), (0x6b4a3a, 0xa9987c), (0x4f4a55, 0x9a948e), (0x8a4f3a, 0xbcae98)];
-const LIT: [u32; 4] = [0x74481f, 0x8a5c2c, 0x5c3818, 0x8c6a42];
+const LIT: [u32; 4] = [0x5e3d20, 0x6e4c2c, 0x4a3019, 0x6c5439];
 const BRASS: u32 = 0xa9803f;
 const DARK_IRON: u32 = 0x26282d;
 
@@ -335,6 +336,141 @@ fn shop_front(m: &mut Maker, w: f32, g: f32, z: f32, wood: u32, accent: u32, bar
     m.lamp(vec3(0.0, g - 0.5, z + 1.5), if bar { accent } else { 0xffc070 }, 7.0, 9.0);
 }
 
+/// An old advertisement painted on a wall that looks towards +Z: a few large shapes, faded, with the bricks still to be seen.
+fn mural(m: &mut Maker, at: Vec3, size: Vec2, kind: usize) {
+    let (ground, ink, third) = [(0x2f5a58, 0xd8c49a, 0xc0603a), (0x8a3a2c, 0xe0cfa4, 0x2c4a58), (0xc2a566, 0x3a3034, 0x9a3a2e), (0x2c3c5c, 0xd9c08a, 0xb9803a)][kind % 4];
+    let (w, h) = (size.x, size.y);
+    let flat = |m: &mut Maker, c: u32, p: Vec2, s: Vec2, up: f32, turn: f32| {
+        m.paint(Bricks, c);
+        m.vary(0.06);
+        m.turned(at + p.extend(0.012 + up * 0.008), Quat::from_rotation_z(turn), |m| m.block(Vec3::ZERO, vec3(s.x, s.y, 0.03), 0.0));
+    };
+    let disc = |m: &mut Maker, c: u32, p: Vec2, r: f32, up: f32| {
+        m.paint(Bricks, c);
+        let round: Vec<Vec2> = (0..28).map(|i| Vec2::from_angle(i as f32 / 28.0 * TAU) * r).collect();
+        m.plate(&round, at + p.extend(0.012 + up * 0.008), 0.03);
+    };
+    flat(m, ground, Vec2::ZERO, size, 0.0, 0.0);
+    for s in [-1.0, 1.0] {
+        flat(m, ink, vec2(0.0, s * (h * 0.5 - 0.3)), vec2(w - 0.4, 0.12), 1.0, 0.0);
+        flat(m, ink, vec2(s * (w * 0.5 - 0.3), 0.0), vec2(0.12, h - 0.6), 1.0, 0.0);
+    }
+    // The picture fills what is left above the line of letters.
+    let word = (h * 0.16).min(1.1);
+    let (mid, r) = (vec2(0.0, word * 0.55), (h * 0.5 - 0.5 - word * 0.6).min(w * 0.5 - 0.7));
+    match kind % 4 {
+        0 => {
+            // A lamp with beams.
+            for i in 0..12 {
+                let a = i as f32 / 12.0 * TAU;
+                flat(m, ink, mid + Vec2::from_angle(a) * r * 0.74, vec2(r * 0.46, 0.14 + r * 0.05), 1.0, a);
+            }
+            disc(m, third, mid, r * 0.44, 1.0);
+            disc(m, ink, mid, r * 0.26, 2.0);
+        }
+        1 => {
+            // A bottle.
+            disc(m, third, mid, r, 1.0);
+            flat(m, ink, mid - vec2(0.0, r * 0.25), vec2(r * 0.56, r * 0.95), 2.0, 0.0);
+            disc(m, ink, mid + vec2(0.0, r * 0.22), r * 0.28, 2.0);
+            flat(m, ink, mid + vec2(0.0, r * 0.6), vec2(r * 0.18, r * 0.5), 2.0, 0.0);
+            flat(m, ground, mid - vec2(0.0, r * 0.28), vec2(r * 0.56, r * 0.36), 3.0, 0.0);
+            disc(m, ink, mid - vec2(0.0, r * 0.28), r * 0.12, 4.0);
+        }
+        2 => {
+            // A tall hat over a pair of eyes.
+            flat(m, ink, mid + vec2(0.0, r * 0.42), vec2(r * 0.9, r * 0.95), 1.0, 0.0);
+            flat(m, third, mid + vec2(0.0, r * 0.08), vec2(r * 0.9, r * 0.18), 2.0, 0.0);
+            flat(m, ink, mid - vec2(0.0, r * 0.1), vec2(r * 1.7, r * 0.16), 1.0, 0.0);
+            for s in [-1.0, 1.0] {
+                disc(m, ink, mid + vec2(s * r * 0.36, -r * 0.52), r * 0.24, 1.0);
+                disc(m, ground, mid + vec2(s * r * 0.36, -r * 0.52), r * 0.16, 2.0);
+                disc(m, third, mid + vec2(s * r * 0.36, -r * 0.52), r * 0.08, 3.0);
+            }
+        }
+        _ => {
+            // The moon and three stars.
+            disc(m, ink, mid, r * 0.86, 1.0);
+            disc(m, ground, mid + vec2(r * 0.34, r * 0.16), r * 0.7, 2.0);
+            for (x, y, s) in [(0.3, 0.3, 0.3), (0.62, -0.2, 0.2), (0.18, -0.28, 0.14)] {
+                for t in [0.0, PI * 0.25] {
+                    flat(m, third, mid + vec2(x, y) * r, Vec2::splat(r * s * if t == 0.0 { 0.7 } else { 1.0 }), 3.0, t);
+                }
+            }
+        }
+    }
+    // Strokes that could be letters.
+    let n = 7;
+    for i in 0..n {
+        let c = vec2((i as f32 - (n - 1) as f32 * 0.5) * (w - 1.4) / n as f32, -h * 0.5 + 0.5 + word * 0.5);
+        flat(m, ink, c - vec2(word * 0.22, 0.0), vec2(word * 0.18, word), 1.0, 0.0);
+        for y in [-0.41, 0.0, 0.41f32] {
+            if m.chance(0.62) {
+                flat(m, ink, c + vec2(word * 0.06, y * word), vec2(word * 0.5, word * 0.18), 1.0, 0.0);
+            }
+        }
+        if m.chance(0.5) {
+            flat(m, ink, c + vec2(word * 0.26, word * 0.2), vec2(word * 0.18, word * 0.55), 1.0, 0.0);
+        }
+    }
+}
+
+const LEAVES: [&[u32]; 2] = [&[0x3a2012, 0x6e3c18, 0xa0601f, 0xc88432, 0xe2aa54], &[0x22301c, 0x3c5228, 0x5c7032, 0x86883e, 0xb0a850]];
+
+fn town_garden(m: &mut Maker) {
+    let leaves = LEAVES[(m.variant as usize - 1) % 2];
+    let trunk = super::plants::bark(0x8a7c6c, 0.2);
+    if m.variant > 2 {
+        // One tree in an iron grate, for pavements.
+        m.paint(Iron, DARK_IRON);
+        m.lathe(&[(0.85, 0.0), (0.85, 0.03), (0.42, 0.03), (0.42, 0.0)], 24);
+        for (_, a) in ring(8) {
+            m.bar(polar(0.36, a) + Vec3::Y * 0.03, polar(0.3, a) + Vec3::Y * 1.5, 0.014, 5);
+        }
+        for y in [0.5, 1.48] {
+            m.turned(Vec3::Y * y, Quat::IDENTITY, |m| m.lathe(&[(0.33, 0.0), (0.37, 0.0), (0.37, 0.05), (0.33, 0.05)], 20));
+        }
+        m.paint(Plaster, 0x3a2e26);
+        m.lathe(&[(0.42, 0.0), (0.42, 0.02), (0.0, 0.05)], 16);
+        return super::ruins::broadleaf(m, leaves, trunk, 2.7, 0.5, 4);
+    }
+    // A round bed in a curb of stone, with benches around it and a tree in the middle.
+    m.paint(Stone, 0x8e8678);
+    for (_, a) in ring(20) {
+        m.vary(0.06);
+        m.turned(polar(3.9, a), Quat::from_rotation_y(a), |m| m.block(vec3(0.0, 0.24, 0.0), vec3(1.2, 0.5, 0.42), 0.03));
+    }
+    m.paint(Plaster, 0x3a2e26);
+    m.lathe(&[(3.8, 0.0), (3.8, 0.36), (1.5, 0.5), (0.0, 0.54)], 24);
+    m.at(Vec3::Y * 0.45, 0.0, |m| super::ruins::broadleaf(m, leaves, trunk, 2.6, 1.0, 7));
+    for (i, a) in ring(18) {
+        let r = if i % 2 == 0 { 3.0 } else { 2.1 };
+        let s = m.r(0.36, 0.55);
+        let c = m.pick(&[0x5a7a3a, 0xb04a5a, 0xc89a40, 0x7a6ab0]);
+        m.crown(polar(r, a) + Vec3::Y * (0.45 + s * 0.5), vec3(s, s * 0.8, s), 42, 0.16, &[0x1e2a18, 0x34502a, 0x4a6a34, c]);
+    }
+    for a in [0.0f32, 90.0, 180.0, 270.0] {
+        m.at(Vec3::ZERO, a + 45.0, |m| {
+            m.paint(Iron, DARK_IRON);
+            for s in [-1.0, 1.0] {
+                m.tube(&[(vec3(s * 0.85, 0.0, 4.95), 0.03), (vec3(s * 0.85, 0.42, 4.9), 0.03), (vec3(s * 0.85, 0.44, 4.5), 0.03), (vec3(s * 0.85, 0.95, 4.36), 0.03)], 6);
+                m.bar(vec3(s * 0.85, 0.42, 4.5), vec3(s * 0.85, 0.0, 4.4), 0.03, 6);
+            }
+            for k in 0..7 {
+                m.paint(Walnut, 0x6a4a30);
+                m.vary(0.1);
+                let (y, z) = if k < 4 { (0.47, 4.92 - k as f32 * 0.125) } else { (0.62 + (k - 4) as f32 * 0.14, 4.46 - (k - 4) as f32 * 0.03) };
+                m.cube(vec3(0.0, y, z), if k < 4 { vec3(1.9, 0.035, 0.105) } else { vec3(1.9, 0.11, 0.035) });
+            }
+        });
+    }
+    for s in [-1.0, 1.0] {
+        m.paint(Iron, DARK_IRON);
+        m.bar(vec3(s * 3.9, 0.45, 0.0), vec3(s * 3.9, 2.5, 0.0), 0.045, 8);
+        lantern(m, vec3(s * 3.9, 2.5, 0.0), 0.5, 0xffb860, DARK_IRON);
+    }
+}
+
 fn tenement(m: &mut Maker) {
     let v = m.variant as usize - 1;
     let (w, d, g, f) = (12.0, 9.6, 3.8, 3.2);
@@ -342,6 +478,7 @@ fn tenement(m: &mut Maker) {
     let (brick, trim) = BRICK[v % BRICK.len()];
     let h = g + floors as f32 * f;
     let (front, back) = (d * 0.5, -d * 0.5);
+    let painted = if v % 2 == 0 { 1.0 } else { -1.0 };
     m.paint(Bricks, brick);
     m.block(vec3(0.0, (h + g) * 0.5, 0.0), vec3(w, h - g, d), 0.0);
     m.block(vec3(0.0, g * 0.5, -0.2), vec3(w, g, d - 0.4), 0.0);
@@ -484,13 +621,28 @@ fn tenement(m: &mut Maker) {
         }
         for s in [-1.0, 1.0] {
             m.at(Vec3::ZERO, s * 90.0, |m| {
+                // One of the two sides has an old painted advertisement instead of windows.
                 for x in [-2.4, 1.6] {
-                    if m.chance(0.7) {
+                    if s != painted && m.chance(0.7) {
                         window(m, vec3(x, y, w * 0.5), 0.95, 1.5, 0.35, trim, false);
                     }
                 }
             });
         }
+    }
+    m.at(Vec3::ZERO, painted * 90.0, |m| mural(m, vec3(0.3, (g - 0.6 + h) * 0.5, w * 0.5), vec2(7.4, h - g - 0.5), v));
+    // Flat pillars of brick and a band of stone, so that the sides are not bare.
+    for s in [-1.0, 1.0] {
+        m.at(Vec3::ZERO, s * 90.0, |m| {
+            m.paint(Bricks, brick);
+            m.vary(0.1);
+            for x in [-d * 0.5 + 0.42, d * 0.5 - 0.5] {
+                m.block(vec3(x, h * 0.5, w * 0.5 + 0.05), vec3(0.7, h, 0.14), 0.0);
+            }
+            m.paint(Stone, trim);
+            m.block(vec3(0.0, 0.35, w * 0.5 + 0.05), vec3(d - 0.2, 0.7, 0.16), 0.0);
+            m.block(vec3(0.0, h - 0.3, w * 0.5 + 0.06), vec3(d - 0.1, 0.26, 0.18), 0.0);
+        });
     }
     let levels: Vec<f32> = [0.0, g].into_iter().chain((1..=floors).map(|j| g + j as f32 * f)).collect();
     fire_escape(m, back, &levels);
@@ -784,9 +936,12 @@ fn lane_street(m: &mut Maker) {
         m.paint(Gold, 0x7a6038);
         m.block(vec3(0.0, 0.018, z), vec3(0.34, 0.026, 2.5), 0.0);
         m.plate_flat(vec3(0.0, 0.018, z - 1.5), 0.3);
-        m.paint(Glowing, c);
+        m.paint(Glowing, shade_of(c, 0.55));
         m.block(vec3(0.0, 0.03, z), vec3(0.12, 0.02, 2.3), 0.0);
     }
+}
+fn shade_of(c: u32, much: f32) -> u32 {
+    [16, 8, 0].iter().fold(0, |all, s| all | (((c >> s & 255) as f32 * much) as u32) << s)
 }
 fn side_street(m: &mut Maker) {
     setts(m, false);

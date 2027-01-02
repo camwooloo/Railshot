@@ -1,7 +1,7 @@
 -- The heart of a game with lanes: troops walk along them in waves and fight, shots fly, money is handed out, and a side wins when the other's core falls.
 -- Put it on one object without a shape. The scripts tower, champion, camp, boon and market need it. The change `lanes` sets all of it up.
 -- Settings in data: lanes, a list of {name, color, points = [[x,y,z], ...]} from the player's base to the other one, and wide (how far troops spread, 4 m).
--- wave: seconds between two waves (28), first: seconds until the first one (8), size: how big waves are (1), grows: how much stronger troops get a minute (0.06).
+-- wave: seconds between two waves (28), first: seconds until the first one (8), size: how big waves are (1), grows: how much stronger troops get a minute (0.1).
 -- troops: {runner, bruiser, mender}, each with any of health, damage, rest, reach, speed, worth. sends: which sides send troops (["player", "enemy"]).
 -- teams: {player = {name, color}, enemy = {name, color}}. income: money a second for every champion (1.6). limit: minutes after which the better side wins (none).
 -- A troop looks like the hidden object "Troop KIND player" or "Troop KIND enemy" in the scene. Change their models to change all troops.
@@ -21,7 +21,7 @@ end
 local COLORS = { player = "#ff9a3c", enemy = "#36f0c0" }
 local TEAMS = { "player", "enemy" }
 local wide = set.wide or 4
-local every_wave, grows = set.wave or 28, set.grows or 0.06
+local every_wave, grows = set.wave or 28, set.grows or 0.1
 local income, limit = set.income or 1.6, set.limit
 local quiet = false                     -- while a cutscene plays
 
@@ -182,7 +182,7 @@ end
 local function land(s, id)
     local at = s.at
     if s.radius then
-        effect(s.effect or "small-blast", at, { size = math.clamp(s.radius / 2.5, 0.4, 3), color = s.color })
+        effect(s.effect or "small-blast", at, { size = math.clamp(s.radius / 4, 0.4, 1.7), color = s.color })
         for other, u in all do
             if u.team ~= s.team and not u.hidden and (u.health or 1) > 0 then
                 local gap = vector.magnitude(place(u) + vec(0, (u.tall or 1.7) * 0.5, 0) - at) - (u.wide or 0.5)
@@ -287,7 +287,7 @@ local function bar(i)
     local at = camera.position - vec(0, 3, 0)
     bars[i] = {
         back = spawn{ name = "Bar", shape = "box", material = "plain", size = vec(1, 1, 1), position = at, tint = "#0c0e12", solid = false, visible = false },
-        front = spawn{ name = "Bar", shape = "box", material = "glowing", size = vec(1, 1, 1), position = at, tint = "#ffffff", glow = 0.7, solid = false, visible = false },
+        front = spawn{ name = "Bar", shape = "box", material = "glowing", size = vec(1, 1, 1), position = at, tint = "#ffffff", glow = 0.25, solid = false, visible = false },
         color = "", long = 0, tall = 0, on = false,
     }
     return bars[i]

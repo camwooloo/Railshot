@@ -175,7 +175,7 @@ pub struct Game {
     pub about: &'static str,
 }
 
-pub const GAMES: [Game; 12] = [
+pub const GAMES: [Game; 13] = [
     Game { id: "village-quest", name: "Village quest", about: "Third person" },
     Game { id: "neon-city", name: "Neon city", about: "First person" },
     Game { id: "side-platformer", name: "Side platformer", about: "Side view" },
@@ -188,10 +188,11 @@ pub const GAMES: [Game; 12] = [
     Game { id: "wild-valley", name: "Wild valley", about: "Open world" },
     Game { id: "raider-keep", name: "Raider keep", about: "Fights" },
     Game { id: "rooftop-run", name: "Rooftop run", about: "Fast movement" },
+    Game { id: "gaslight-lanes", name: "Gaslight lanes", about: "Lanes and champions" },
 ];
 
 /// The graphics styles that have a picture.
-pub const LOOKS: [(&str, &str); 19] = [
+pub const LOOKS: [(&str, &str); 20] = [
     ("realistic-day", "Realistic day"),
     ("golden-hour", "Golden hour"),
     ("overcast", "Overcast"),
@@ -209,6 +210,7 @@ pub const LOOKS: [(&str, &str); 19] = [
     ("low-poly", "Low poly"),
     ("comic-ink", "Comic ink"),
     ("noir", "Noir"),
+    ("gaslight", "Gaslight"),
     ("retro-pixel", "Retro pixel"),
     ("dreamy-pastel", "Dreamy pastel"),
 ];
@@ -227,8 +229,8 @@ macro_rules! pictures {
 pictures!(
     "red-moor", "rainy-neon", "anime", "crimson-hall", "winter", "retro-pixel", "horror", "space", "golden-hour", "summer-road", "hand-painted",
     "low-poly", "noir", "comic-ink", "dreamy-pastel", "cartoon", "realistic-day", "overcast", "moonlit-night", "dark-anime", "dark-hall",
-    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "rooftop-run",
-    "fallen-keep", "fallen-keep-red", "summer-road-dusk", "landing-bay",
+    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "rooftop-run", "gaslight-lanes",
+    "fallen-keep", "fallen-keep-red", "summer-road-dusk", "landing-bay", "gaslight",
 );
 
 /// The scenes that come with Railshot and have a picture.
