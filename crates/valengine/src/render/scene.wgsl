@@ -184,6 +184,20 @@ fn baked_light(e: Piece, uv: vec2f) -> vec3f {
     return max(vec3f(0), (exp2(a.w * e.e0.w + e.s0.w) - .01858136) * (a.rgb * a.rgb * e.e0.rgb + e.s0.rgb));
 }
 
+// The light in the shade of a map that Railshot made, in layers next to each other in one picture, as roots.
+fn air_light(w: vec3f, n: vec3f) -> vec3f {
+    let room = m.xb.xyz;
+    let c = clamp((w - m.xa.xyz) * m.xa.w + n * .55, vec3f(.5), room - .5);
+    let size = vec2f(textureDimensions(t_mra));
+    let z = c.z - .5;
+    let low = floor(z);
+    let at = vec2f(low % m.xb.w, floor(low / m.xb.w)) * room.xy + c.xy;
+    let up = min(low + 1, room.z - 1);
+    let over = vec2f(up % m.xb.w, floor(up / m.xb.w)) * room.xy + c.xy;
+    let l = mix(textureSampleLevel(t_mra, s_edge, at / size, 0).rgb, textureSampleLevel(t_mra, s_edge, over / size, 0).rgb, z - low);
+    return l * l * 4;
+}
+
 @fragment fn ps(i: V) -> @location(0) vec4f { return plain(i); }
 
 fn plain(i: V) -> vec4f {
@@ -250,6 +264,12 @@ fn plain(i: V) -> vec4f {
     }
     if e.light < 0 && e.s0.w > 0 {
         l = e.s0.rgb * q.indirect.rgb;  // the light of the air around it
+        dark = 0;
+    }
+    if has(134217728) {
+        // Made by Railshot: the sun as it is, and in the shade what the place sees of the sky and of sunlit walls.
+        let s = shadow(i.w, n);
+        l = q.sun_color.rgb * saturate(dot(n, q.sun.xyz)) * s * q.light.x * 2 + air_light(i.w, n) * (1 + .15 * n.z) * q.light.y;
         dark = 0;
     }
     if dark > 0 {

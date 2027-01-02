@@ -1,6 +1,7 @@
 //! The tactical shooter: ValEngine in Rust, in the crate `valengine`, as a game in our window. Here is only what joins the two:
 //! the keys and the mouse, the sound, the time, and what AI tools ask of it. Nothing of it runs or is loaded until somebody opens it.
 
+pub mod air;
 pub mod arms;
 pub mod display;
 pub mod own;

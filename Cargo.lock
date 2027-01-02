@@ -2791,6 +2791,7 @@ dependencies = [
  "pollster",
  "railshot-front",
  "rapier3d",
+ "rayon",
  "rbx_binary",
  "rbx_dom_weak",
  "rbx_reflection",

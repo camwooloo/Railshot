@@ -368,6 +368,9 @@ impl Builder<'_> {
         let block = match luck {
             l if l < 0.16 && !plain => "tac-window",
             l if l < 0.25 && !plain => "tac-shutter",
+            l if l < 0.43 && !plain => "tac-wall-window",
+            l if l < 0.53 && !plain => "tac-wall-door",
+            l if l < 0.62 && !plain => "tac-wall-niche",
             _ => "tac-wall",
         };
         self.put(block, colour, edge, yaw);
@@ -375,13 +378,17 @@ impl Builder<'_> {
         if tall {
             self.put("tac-wall-upper", colour, edge + Vec3::Y * 4.0, yaw);
         }
+        // Flowers fall over the top of some walls, whatever is in them.
+        if !plain && !tall && self.luck.at(c * 4 + side, 9) < 0.22 {
+            self.hang("tac-vine", 1 + (self.luck.at(house / 4, 12) * 4.0) as u64, edge + out * 0.2, yaw);
+        }
         if plain || block != "tac-wall" {
             return;
         }
         let near = |kinds: &str| SIDES.iter().find_map(|s| kinds.find(p.kind(c + *s)));
         let goal = near("ABC").filter(|_| !"ABC".contains(p.kind(c)));
         match self.luck.at(c * 4 + side, 4) {
-            _ if goal.is_some() && luck > 0.6 => self.hang("tac-sign", goal.unwrap_or(0) as u64 + 1, edge + out * 0.22 + Vec3::Y * 2.9, yaw),
+            _ if goal.is_some() && luck > 0.75 => self.hang("tac-sign", goal.unwrap_or(0) as u64 + 1, edge + out * 0.22 + Vec3::Y * 2.9, yaw),
             l if l < 0.10 => self.hang("tac-pipes", 1 + (l * 20.0) as u64, edge + out * 0.2, yaw),
             l if l < 0.20 => self.hang("tac-cooler", 1, edge + out * 0.22 + Vec3::Y * 2.6, yaw),
             l if l < 0.36 => self.hang("tac-lamp", 1, edge + out * 0.22 + Vec3::Y * 3.0, yaw),
