@@ -176,7 +176,8 @@ pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, 
         "name": name, "weapon": show.held.weapon, "moment": moment, "seconds": long, "moments_shown": times.iter().map(|t| (t * 100.0).round() / 100.0).collect::<Vec<_>>(),
         "order": "from left to right, then the next row", "own": doc.skins.is_own(name),
     }).as_object().ok_or("no facts")?);
-    let problems: Vec<String> = missing(doc, &s).into_iter().chain(show.problems()).collect();
+    let touches = super::touch::told(&super::touch::look(doc, &mut show, moment, long));
+    let problems: Vec<String> = missing(doc, &s).into_iter().chain(show.problems()).chain(touches.into_iter().take(12)).collect();
     if !problems.is_empty() {
         about["hints"] = json!(problems);
     }

@@ -139,6 +139,17 @@ impl Show {
         std::mem::take(&mut self.play.game_mut().world.sounds).into_iter().filter(|s| matches!(s.how, crate::world::How::Once)).map(|s| (s.name, s.volume)).collect()
     }
 
+    /// Holds an action, such as `secondary` to aim, until the next moment begins.
+    pub fn press(&mut self, action: &str) {
+        let key = match action { "secondary" => "mouse2", other => other };
+        self.play.game_mut().world.input.press(key, true);
+    }
+    /// The moment once more from its start, and everything else goes on.
+    pub fn again(&mut self, moment: &str) {
+        self.play.send("try_moment", moment);
+        self.clock = 0.0;
+        self.play.game_mut().world.sounds.clear();
+    }
     pub fn play(&self) -> &Play {
         &self.play
     }

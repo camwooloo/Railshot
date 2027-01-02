@@ -8,7 +8,7 @@ use super::widgets::{self as w, Kind, ORANGE, Palette, icon, look, round, spoken
 use super::{Action, Editor, Facts};
 use crate::arms::charm::{self, Charm, Solid};
 use crate::arms::show::{Held, Show};
-use crate::arms::skin::{self, Cue, Key as At, MOMENTS, Moment, Piece, SHAPES, SPOTS, Skin};
+use crate::arms::skin::{self, Cue, Hold, Key as At, MOMENTS, Moment, Piece, SHAPES, SPOTS, Skin};
 use crate::arms::{self, tools};
 use crate::doc::Doc;
 use crate::kept::{Kept, Store};
@@ -38,6 +38,11 @@ enum Track {
     Magazine,
     Action,
     Left,
+    Right,
+    /// The fingers of the right hand, and of the left one.
+    Fingers,
+    LeftFingers,
+    OnFinger,
     /// One added part, or all of them.
     Piece(String),
     Light,
@@ -52,6 +57,10 @@ impl Track {
             Self::Magazine => "Magazine".into(),
             Self::Action => "Moving part".into(),
             Self::Left => "Left hand".into(),
+            Self::Right => "Right hand".into(),
+            Self::Fingers => "Right fingers".into(),
+            Self::LeftFingers => "Left fingers".into(),
+            Self::OnFinger => "On the finger".into(),
             Self::Piece(n) if n == "all" => "All added parts".into(),
             Self::Piece(n) => format!("{n}: {}", n.parse().ok().and_then(|i: usize| s.pieces.get(i)).map_or("part", |p| &p.shape)),
             Self::Light => "Light".into(),
@@ -66,6 +75,9 @@ impl Track {
             Self::Magazine => "Moves the magazine by itself",
             Self::Action => "Moves the slide, the bolt or a loose handle",
             Self::Left => "Moves the left hand alone, such as to take the magazine",
+            Self::Right => "Moves the right hand alone, away from the weapon",
+            Self::Fingers | Self::LeftFingers => "How the fingers are held. Loose lets go of the weapon, and grip holds it",
+            Self::OnFinger => "1 hangs a knife by its ring, or a pistol by its trigger guard, on the index finger",
             Self::Piece(_) => "Moves what the skin adds. Move goes the way each part points",
             Self::Light => "How much brighter the patterns shine",
             Self::Reveal => "How much of the skin has appeared, from the grip to the muzzle",
@@ -75,7 +87,7 @@ impl Track {
     fn tone(&self) -> Color32 {
         match self {
             Self::Weapon | Self::Body => w::BLUE,
-            Self::Magazine | Self::Action | Self::Left => w::LEAF,
+            Self::Magazine | Self::Action | Self::Left | Self::Right | Self::Fingers | Self::LeftFingers | Self::OnFinger => w::LEAF,
             Self::Piece(_) => Color32::from_rgb(0x9a, 0x74, 0xf2),
             Self::Light | Self::Reveal => Color32::from_rgb(0xe6, 0xa4, 0x2a),
             Self::Cues => w::RED,
@@ -88,6 +100,7 @@ impl Track {
             Self::Magazine => &mut m.magazine,
             Self::Action => &mut m.action,
             Self::Left => &mut m.left,
+            Self::Right => &mut m.right,
             Self::Piece(n) => m.pieces.entry(n.clone()).or_default(),
             _ => return None,
         })
@@ -96,6 +109,14 @@ impl Track {
         match self {
             Self::Light => Some(&mut m.light),
             Self::Reveal => Some(&mut m.reveal),
+            Self::OnFinger => Some(&mut m.on_finger),
+            _ => None,
+        }
+    }
+    fn holds<'a>(&self, m: &'a mut Moment) -> Option<&'a mut Vec<Hold>> {
+        match self {
+            Self::Fingers => Some(&mut m.fingers),
+            Self::LeftFingers => Some(&mut m.left_fingers),
             _ => None,
         }
     }
@@ -107,6 +128,10 @@ impl Track {
             Self::Magazine => of(&m.magazine),
             Self::Action => of(&m.action),
             Self::Left => of(&m.left),
+            Self::Right => of(&m.right),
+            Self::Fingers => m.fingers.iter().map(|h| h.at).collect(),
+            Self::LeftFingers => m.left_fingers.iter().map(|h| h.at).collect(),
+            Self::OnFinger => m.on_finger.iter().map(|l| l[0]).collect(),
             Self::Piece(n) => m.pieces.get(n).map(of).unwrap_or_default(),
             Self::Light => m.light.iter().map(|l| l[0]).collect(),
             Self::Reveal => m.reveal.iter().map(|l| l[0]).collect(),
@@ -588,7 +613,7 @@ impl Editor {
         if arm.is_none_or(|a| !a.blade()) {
             all.push(Track::Magazine);
         }
-        all.extend([Track::Action, Track::Left]);
+        all.extend([Track::Action, Track::Left, Track::LeftFingers, Track::Right, Track::Fingers, Track::OnFinger]);
         all.extend((0..s.pieces.len()).map(|i| Track::Piece(i.to_string())));
         if s.pieces.len() > 1 {
             all.push(Track::Piece("all".into()));
@@ -805,6 +830,8 @@ impl Editor {
             l.remove(k);
         } else if let Some(l) = t.line(m) {
             l.remove(k);
+        } else if let Some(l) = t.holds(m) {
+            l.remove(k);
         } else {
             m.cues.remove(k);
         }
@@ -838,8 +865,17 @@ impl Editor {
                             }
                         }
                     } else if let Some(one) = t.line(m).and_then(|l| l.get_mut(k)) {
-                        let high = if t == Track::Reveal { 1.0 } else { 4.0 };
-                        w::slider(ui, &c, if t == Track::Reveal { "Has appeared" } else { "Brighter by" }, "", &mut one[1], (0.0, high), "", None);
+                        let (name, high) = match t {
+                            Track::Reveal => ("Has appeared", 1.0),
+                            Track::OnFinger => ("On the finger", 1.0),
+                            _ => ("Brighter by", 4.0),
+                        };
+                        w::slider(ui, &c, name, "", &mut one[1], (0.0, high), "", None);
+                    } else if let Some(one) = t.holds(m).and_then(|l| l.get_mut(k)) {
+                        let all: Vec<(String, String)> = arms::hand::HOLDS.iter().copied().chain(arms::hand::POSES.iter().map(|p| (p.0, p.1))).map(|(n, a)| (n.to_string(), a.to_string())).collect();
+                        if let Some(i) = w::list(ui, &c, "Fingers", "They go from one to the next", &one.pose.clone(), &all) {
+                            one.pose = all[i].0.clone();
+                        }
                     } else if let Some(cue) = m.cues.get_mut(k) {
                         cue_settings(ui, &c, doc, cue, &mut self.weapons.heard);
                     }
@@ -1067,10 +1103,12 @@ fn stretch(m: &mut Moment, to: f32) {
     let by = to / m.seconds.max(0.01);
     m.seconds = to;
     let fit = |t: &mut f32| *t = (*t * by).min(to);
-    for l in [&mut m.weapon, &mut m.body, &mut m.magazine, &mut m.action, &mut m.left].into_iter().chain(m.pieces.values_mut()) {
+    for l in [&mut m.weapon, &mut m.body, &mut m.magazine, &mut m.action, &mut m.left, &mut m.right].into_iter().chain(m.pieces.values_mut()) {
         l.iter_mut().for_each(|k| fit(&mut k.at));
     }
-    m.light.iter_mut().chain(&mut m.reveal).for_each(|l| fit(&mut l[0]));
+    m.light.iter_mut().chain(&mut m.reveal).chain(&mut m.on_finger).for_each(|l| fit(&mut l[0]));
+    m.carry.iter_mut().flatten().for_each(fit);
+    m.fingers.iter_mut().chain(&mut m.left_fingers).for_each(|h| fit(&mut h.at));
     m.cues.iter_mut().for_each(|c| fit(&mut c.at));
 }
 
@@ -1079,6 +1117,8 @@ fn set_time(m: &mut Moment, t: &Track, k: usize, to: f32) {
         l[k].at = to;
     } else if let Some(l) = t.line(m) {
         l[k][0] = to;
+    } else if let Some(l) = t.holds(m) {
+        l[k].at = to;
     } else {
         m.cues[k].at = to;
     }
@@ -1112,9 +1152,11 @@ fn add_key(m: &mut Moment, t: &Track, at: f32) -> Option<usize> {
         l.insert(i, At { at, shift: mix(a.shift, b.shift), turn: mix(a.turn, b.turn), size: Some(size).filter(|s| *s != 1.0) });
     } else if *t == Track::Cues {
         m.cues.insert(i, Cue { at, sound: "reload-in".into(), volume: Some(0.6), ..Default::default() });
+    } else if let Some(l) = t.holds(m) {
+        l.insert(i, Hold { at, pose: if i == 0 { "grip".into() } else { l[i - 1].pose.clone() } });
     } else if let Some(l) = t.line(m) {
         if l.is_empty() {
-            *l = if *t == Track::Reveal { vec![[0.0, 0.0], [long, 1.0]] } else { vec![[0.0, 0.0], [(long * 0.5 * 100.0).round() / 100.0, 2.0], [long, 0.0]] };
+            *l = if *t == Track::OnFinger { vec![[0.0, 0.0], [(long * 0.5 * 100.0).round() / 100.0, 1.0], [long, 0.0]] } else if *t == Track::Reveal { vec![[0.0, 0.0], [long, 1.0]] } else { vec![[0.0, 0.0], [(long * 0.5 * 100.0).round() / 100.0, 2.0], [long, 0.0]] };
             return Some(1);
         }
         let (a, b) = (l[i.saturating_sub(1)], l[i.min(l.len() - 1)]);

@@ -44,6 +44,14 @@ const HALF: Pose = pose([[22.0, 26.0, 16.0, 5.0], [22.0, 26.0, 16.0, 1.0], [22.0
 const FIST: [f32; 4] = [82.0, 98.0, 58.0, 0.0];
 const OVER: ([f32; 3], [f32; 3]) = ([0.45, 0.1, -0.9], [0.25, -0.95, 0.1]);
 
+/// Poses that are worked out for each weapon.
+pub const HOLDS: [(&str, &str); 4] = [
+    ("grip", "closed around the weapon"),
+    ("ready", "the same with the index finger along its side"),
+    ("pull", "the same with the trigger pulled"),
+    ("loose", "open just as far as it takes to let go or to catch. Give it a sixth of a second before the weapon leaves, and after it is back"),
+];
+
 /// The poses that every hand knows, next to those that fit what it holds.
 pub const POSES: [(&str, &str, Pose); 9] = [
     ("half", "relaxed and half open", HALF),

@@ -12,6 +12,7 @@ pub mod hand;
 pub mod ink;
 pub mod sculpt;
 mod guns;
+pub mod motion;
 mod parts;
 pub mod body;
 pub mod carve;

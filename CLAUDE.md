@@ -59,6 +59,8 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `arms/carve.rs`, `arms/ink.rs` | Seams, screws, vents, dials, signs and engraved drawings on those shapes. And skins that look like a drawing in ink |
 | `arms/sculpt.rs`, `arms/sculpts/`, `tools/sculpt` | Bodies sculpted in Blender for skins: a light model of the right half and three pictures with its depth, creases and wear. The colours stay those of the skin |
 | `arms/skin.rs`, `arms/skins/`, `arms/charm.rs`, `arms/charms/` | Skins that move, shine and bring effects, and small things that hang on a weapon. `arms/show.rs` plays them in the hands on a stage, `arms/tools.rs` is for AI tools |
+| `arms/hand.rs`, `arms/touch.rs`, `arms/aim.rs` | Hands with 16 bones whose fingers are fitted to each weapon, a measure of whatever goes through a hand or an arm, and a clear view along the sights |
+| `arms/motion.rs` | Every movement of a weapon written down as places of its parts and bones, taken from the running script, for whoever plays it back elsewhere |
 | `living.rs`, `shaders/living.wgsl` | Patterns that move and glow on a surface. They have a shader of their own, made only when one of them is in the game |
 | `voice.rs`, `voices/` | Who speaks, and what they say at which moment |
 | `kept.rs` | Files of a project by name with ready ones, undo and saving, as used by skins, charms and voices. Use it for the next kind of file too |
@@ -150,7 +152,7 @@ To see what a crowd costs: `cargo test --release -p railshot crowd -- --ignored 
 The op `weapons` in `change_scene` gives the player weapons to hold and fire in first person: `{"op": "weapons", "list": ["rifle", "knife"]}`. `list_weapons` names all
 with their points and finishes. What each does stands at the top of `ready/gun.luau`, and an entry in the list can change any of it. Things to shoot at are enemies, or
 the block `tac-target` with the script `target`. The starter game `target-town` shows all of it, made from the blocks of the theme `tactical`.
-- Weapons are models `arms/NAME/FINISH`, in parts: `arms/NAME-body`, `-magazine`, `-action`, `-hands` and `-left`, the left hand, which moves by itself when loading. They stay out of `kit`, out of menu icons and out of anything for making real objects.
+- Weapons are models `arms/NAME/FINISH`, in parts: `arms/NAME-body`, `-magazine`, `-action`, `-hands`, `-left`, `-arm` and `-left-arm`. The left hand moves by itself when loading, and scripts bend fingers with `o:bend`. They stay out of `kit`, out of menu icons and out of anything for making real objects.
 - After a change to a shape run `WRITE_POINTS=1 cargo test -p railshot the_table_of_points`, and keep every model under 60,000 triangles:
   `cargo test -p railshot triangles_of_shooters -- --ignored --nocapture`.
 - `o:hold(place, turn, point)` in scripts keeps any object in the player's view. It follows the camera of the same frame, so it never lags behind.
@@ -174,6 +176,9 @@ The player gets them with the op `weapons`: `{"op": "weapons", "list": ["rifle"]
 - A skin has paints, up to four patterns (`layers`), added parts (`pieces`) and `moments`: `draw`, `look`, `look-blade` for knives, `reload`, `fire`, `fire-2`, `fire-3`, `hit`, `down` and `last`, each with keys over time,
   light, a way to appear and cues for effects and sounds. What a skin leaves out stays as the weapon has it.
   Each ready skin is looked at in its own way, and its light swells slowly: only shots and hits may flash. A test checks both.
+- `look-sidearm` is the look for pistols. `right` and `left` move a hand alone, `fingers` and `left_fingers` go from pose to pose, `carry` says when the left hand has the magazine, and
+  `on_finger` hangs a knife or pistol on the index finger. Nothing may go through a hand: `preview_skin` names every place and time, and
+  `SKIN=paper-crane GUN=knife MOMENT=look-blade cargo test -p railshot nothing_goes_through` measures it. Look with `from` from the side too.
 - `ready/gun.luau` plays them from `data`, where `skin::for_script` puts them. A scene made with an older version of a skin gets the new one when it is opened (`arms::is_old`).
 - Patterns cost nothing in games without them. Anything for them belongs in `living.wgsl`, never in `fs` of `scene.wgsl`. The tint of such an object is its moment: red how much has appeared, green how bright.
 - A banner is a family of animated badges: `NAME-1` to `NAME-5`, `NAME-head` and `NAME-last`. Missing ones fall back to the nearest, and the name of a single badge works too.

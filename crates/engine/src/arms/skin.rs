@@ -311,7 +311,7 @@ impl Kept for Skin {
                 if list.windows(2).any(|w| w[0].at >= w[1].at) {
                     return Err(format!("{name}, {what}: the times have to go up"));
                 }
-                if let Some(p) = list.iter().find(|h| !["grip", "ready", "pull", "loose"].contains(&h.pose.as_str()) && super::hand::POSES.iter().all(|p| p.0 != h.pose)) {
+                if let Some(p) = list.iter().find(|h| super::hand::HOLDS.iter().all(|p| p.0 != h.pose) && super::hand::POSES.iter().all(|p| p.0 != h.pose)) {
                     return Err(format!("{name}, {what}: there is no pose '{}'. There are: grip, ready, pull, loose, {}", p.pose, super::hand::POSES.map(|p| p.0).join(", ")));
                 }
             }
@@ -696,7 +696,15 @@ A weapon to look at or pick up has the model arms/rifle/SKIN. A scene that uses 
     KEYS     [{{\"at\": 0}}, {{\"at\": 0.6, \"move\": [-9, 7, 3], \"turn\": [10, 62, 14], \"size\": 1}}, {{\"at\": 4}}]: seconds, centimetres to the right, up and ahead, degrees, and
              size from 0 to 5. In between it moves smoothly. What isn't named is 0, and size 1. Begin and end at rest, so that nothing jumps
     weapon   the weapon with the hands. turn is up, to the left and tilted. body is the weapon without the hands, for spins, around \"grip\", \"ring\" or another point
-    left     the left hand, away from where it holds the weapon, turning in its palm. In reload let it take the magazine along: same times, same ways
+    left     the left hand, away from where it holds the weapon, turning in its palm. It lets go and comes back by itself: within 6 cm it goes straight away from the weapon,
+             and from 16 cm on it is exactly where the keys say. Knives show it only while a look has keys for it. right is the same for the right hand
+    fingers  [{{\"at\": 0.5, \"pose\": \"grip\"}}, {{\"at\": 0.66, \"pose\": \"loose\"}}, {{\"at\": 0.8, \"pose\": \"open\"}}]: how the right hand is held, left_fingers for the left one. The poses:
+{}
+    carry    [[0.34, 1.37]]: from when until when the left hand has the magazine. It gets there, takes it along and goes back by itself. The keys of magazine say where it goes
+    on_finger [[0.7, 0], [0.9, 1], [2.1, 1], [2.3, 0]]: 1 hangs a knife by its ring, or a pistol by its trigger guard, on the stretched index finger. With fingers \"hook\" and turns
+             of body around \"ring\" or \"trigger\" it spins there
+    To throw something: fingers from grip to loose, then body leaves to the left (move [-6, 1, 0]) and only then up, and comes back the same way before they close.
+    Nothing may go through a hand: preview_skin measures the whole moment and names every place and time. from: [-60, 10] shows it from the side
     pieces   by their number in `pieces` from 0, or all. move goes along the way each points, turn [0, 360, 0] spins it once around that, and stagger lets each copy begin later
     light    how much brighter the patterns shine, 0 to 4. reveal lets the skin appear from the grip to the muzzle, 0 to 1
     cues     {{\"at\": 1.2, \"effect\": \"ember-vein-burst\", \"place\": \"muzzle\", \"size\": 0.3}} or {{\"at\": 0.3, \"sound\": \"reload-out\", \"volume\": 0.6, \"pitch\": 1}}.
@@ -710,12 +718,13 @@ ADVICE
   Dark surfaces with bright thin patterns read best. Keep glow below about 8, and parts out of the line of sight: on top they stay below 4 cm.
   Calm light: light in draw, look, reload and last swells and fades over half a second or more, once or twice, to 2.2 at most. Quick jumps and patterns with a speed above 0.5
   on large surfaces look like a fault. Only a shot or a hit may flash.
-  Every skin needs a way of its own to be looked at, which fits its idea: thrown and caught, slammed, wound from side to side, one part taken out. look-blade does it for knives,
+  Every skin needs a way of its own to be looked at, which fits its idea: thrown and caught, slammed, wound from side to side, one part taken out. look-blade does it for knives and look-sidearm for pistols,
   where body with around \"ring\" turns them in the fingers.
   The look moment should show the side of the weapon: turn around [10, 62, 14]. Check that the ends of the arms stay out of the picture.
   Effects at the weapon are seen from 40 cm away, so size 0.2 to 0.6 is enough. The one for the last knock-out may be 2 to 4.
   Design something of your own. Never copy a skin of a game.",
-        Coat::explain(), super::body::guide(), super::shell::guide(), super::ink::guide(), list(&SPOTS), list(&SHAPES), list(&MOMENTS)
+        Coat::explain(), super::body::guide(), super::shell::guide(), super::ink::guide(), list(&SPOTS), list(&SHAPES), list(&MOMENTS),
+        list(&super::hand::HOLDS.iter().copied().chain(super::hand::POSES.iter().map(|p| (p.0, p.1))).collect::<Vec<_>>())
     )
 }
 
