@@ -35,7 +35,10 @@ trait Setting {
 }
 impl Setting for f32 {
     fn check(&self, name: &str, (low, high): (f32, f32)) -> Result<(), String> {
-        (low..=high).contains(self).then_some(()).ok_or_else(|| format!("{name} must be from {low} to {high}"))
+        (low..=high)
+            .contains(self)
+            .then_some(())
+            .ok_or_else(|| format!("{name} must be from {low} to {high}"))
     }
     fn describe((low, high): (f32, f32)) -> String {
         format!("{low} to {high}")
@@ -280,96 +283,508 @@ pub fn built_in() -> Vec<Style> {
         sun_color: Rgb::hex(0xb9cdff),
         ..day.clone()
     };
-    let style = |name, about, environment| Style { name, about, environment };
+    let style = |name, about, environment| Style {
+        name,
+        about,
+        environment,
+    };
     vec![
-        style("dark-hall", "Realistic and moody: a dark indoor place lit by its own lamps, with mist and dust. The engine's start look. For dungeons, bunkers and interiors", Environment::default()),
-        style("realistic-day", "Lifelike clear daylight with a blue sky, soft clouds and natural colours. For open worlds, simulations and anything that should look like a photo", day.clone()),
-        style("golden-hour", "Lifelike low evening sun: long shadows, orange light, blue shade and shafts of light. For cinematic and romantic scenes", Environment {
-            sun_turn: 118.0, sun_height: 17.0, sun_strength: 5.5, sun_color: Rgb::hex(0xffa95c), sky_strength: 0.6,
-            sky_top: Rgb::hex(0x3f5f98), sky_horizon: Rgb::hex(0xf2b98a), sky_ground: Rgb::hex(0x54433a),
-            mist: Rgb::hex(0xb08a70), mist_density: 0.004, haze: 2.0, clouds: 0.5, shafts: 1.6, dust: 0.8,
-            shadow_tint: Rgb::hex(0xe4ecff), highlight_tint: Rgb::hex(0xfff3e0), bloom: 0.16, vignette: 0.5, ..day.clone()
-        }),
-        style("overcast", "Lifelike grey day: soft light without hard shadows, calm colours. For grounded, serious or sad scenes", Environment {
-            sky_strength: 1.1, sun_strength: 0.6, sun_softness: 3.0, clouds: 0.9, weathering: 0.7, sky_top: Rgb::hex(0x8d99a6), sky_horizon: Rgb::hex(0xbfc6cb),
-            haze: 2.5, saturation: 0.85, wetness: 0.25, ..day.clone()
-        }),
-        style("moonlit-night", "Lifelike clear night: blue moonlight, stars and deep shadows. Lamps and glowing things stand out", Environment { exposure: 2.0, sun_strength: 0.24, bloom: 0.2, mist: Rgb::hex(0x1c2740), mist_density: 0.008, shafts: 1.6, wetness: 0.2, ..night.clone() }),
-        style("rainy-neon", "Wet city night: rain, puddles that mirror every light, glowing colours and haze. For cyberpunk and thrillers. Add coloured lamps and glowing objects", Environment {
-            stars: 0.0, clouds: 0.9, sky_top: Rgb::hex(0x2b2850), sky_horizon: Rgb::hex(0x7a4f86), sun_strength: 0.05, wetness: 1.0, rain: 0.8,
-            mist: Rgb::hex(0x2a2238), mist_density: 0.03, shafts: 2.0, dust: 0.0, bloom: 0.4, contrast: 1.08, saturation: 1.25,
-            shadow_tint: Rgb::hex(0xd6e4ff), highlight_tint: Rgb::hex(0xfff0fa), vignette: 0.6, lens_fringe: 0.4, exposure: 1.3, bounce: 1.3, tone: Tone::Film, ..night.clone()
-        }),
-        style("winter", "Snow that falls and lies on everything, pale sun and cold colours", Environment {
-            snow: 0.8, sun_height: 22.0, sun_strength: 2.6, sun_color: Rgb::hex(0xffe6cc), sky_top: Rgb::hex(0x6e8fb5), sky_horizon: Rgb::hex(0xd6e0ea),
-            sky_ground: Rgb::hex(0x9aa6b4), haze: 2.5, mist: Rgb::hex(0xc4d0dc), mist_density: 0.006, warmth: -0.25, saturation: 0.9, dust: 0.0, ..day.clone()
-        }),
-        style("space", "Hard white sun, black sky full of stars, no air. For planets, stations and ships", Environment {
-            sky_strength: 0.004, sky_top: Rgb::hex(0x10131c), sky_horizon: Rgb::hex(0x10131c), sky_ground: Rgb::hex(0x10131c), stars: 1.6, clouds: 0.0,
-            sun_strength: 6.0, sun_color: Rgb::hex(0xffffff), sun_softness: 0.02, mist_density: 0.0, haze: 0.0, dust: 0.0, ambient_strength: 0.004, contrast: 1.05, ..day.clone()
-        }),
-        style("cartoon", "Bright cartoon: clean colours, two steps of light and dark outlines. For family games, comics and anime", Environment {
-            outline: 2.4, saturation: 1.25, sky_top: Rgb::hex(0x3d8ee8), sky_horizon: Rgb::hex(0xbfe4ff), sun_strength: 3.2, rim_light: 0.4,
-            bounce: 1.2, clouds: 0.35, haze: 0.8, ..drawn.clone()
-        }),
-        style("anime-2d", "Drawn anime with real light: painted colours, shaped by the sun, soft shadows and lamps, a clear summer sky and a soft glow. For drawn models (flat pictures in layers), with painted clouds and backgrounds", Environment {
-            tone: Tone::None, adapt: 0.0, contrast: 1.0, saturation: 1.05, sky_top: Rgb::hex(0x2a78d2), sky_horizon: Rgb::hex(0xc4e6f6), sky_ground: Rgb::hex(0x8fc0de), clouds: 0.0,
-            outline: 0.0, sun_strength: 2.6, sun_turn: -60.0, sun_height: 38.0, bloom: 0.12, drawing_light: 1.0, vignette: 0.25, haze: 0.0, mist_density: 0.0, dust: 0.0, grain: 0.0, ..drawn.clone()
-        }),
-        style("anime", "Like a film from a great animation studio: rich painted colours, tall white clouds, soft warm light and drifting petals. Made for anime characters, which bring their own shading and ink lines", Environment {
-            texture_detail: 0.45, pattern: 0.8, weathering: 0.35, light_bands: 0.0, reflections: 0.35, occlusion: 0.8, bounce: 1.5, rim_light: 0.35,
-            sky_top: Rgb::hex(0x2a74d8), sky_horizon: Rgb::hex(0xbfe2f6), sun_strength: 4.4, sun_color: Rgb::hex(0xffeccb), sun_height: 38.0, sun_softness: 0.6,
-            clouds: 0.22, cloud_towers: 0.8, haze: 1.6, saturation: 1.08, contrast: 1.06, exposure: 0.85, halo: 0.15, sharpness: 0.35, bloom: 0.10, petals: 0.5,
-            shadow_tint: Rgb::hex(0xe4e6ff), highlight_tint: Rgb::hex(0xfff8ee), vignette: 0.12, ..drawn.clone()
-        }),
-        style("dark-anime", "Dark fantasy drawn by anime artists: ruins and rock with real detail and weight, low warm sun, bright warm shade, hazy distance and drifting embers. For figures with ink lines, such as anime-heroine", Environment {
-            texture_detail: 0.85, pattern: 0.0, weathering: 0.35, wetness: 0.30, light_bands: 0.0, reflections: 0.8, occlusion: 1.3, bounce: 1.1, rim_light: 0.15,
-            sky_strength: 0.85, sky_top: Rgb::hex(0x0f46b2), sky_horizon: Rgb::hex(0x9cbce4), sky_ground: Rgb::hex(0x6a5a54), ambient: Rgb::hex(0xdcc8ac), ambient_strength: 0.55, sun_strength: 5.0, sun_color: Rgb::hex(0xffe7d0), sun_height: 27.0, sun_softness: 0.5,
-            clouds: 0.46, cloud_strokes: 0.85, haze: 1.4, saturation: 1.04, contrast: 1.12, exposure: 1.16, bloom: 0.13, halo: 0.08, sharpness: 0.4, embers: 0.7,
-            shadow_tint: Rgb::hex(0xfaf2e6), highlight_tint: Rgb::hex(0xfffaf4), vignette: 0.20, ..drawn.clone()
-        }),
-        style("red-moor", "Dark fantasy under a dead sky, drawn by anime artists: a wide field of blood red grass, black thorns, and great shapes that fade into murky haze. For battlefields and bosses outdoors, with the blocks of the theme red-moor", Environment {
-            texture_detail: 0.45, pattern: 0.0, weathering: 0.30, light_bands: 0.0, reflections: 0.6, occlusion: 1.3, bounce: 1.2, rim_light: 0.30,
-            sky_strength: 0.58, sky_top: Rgb::hex(0x3a4040), sky_horizon: Rgb::hex(0x74786a), sky_ground: Rgb::hex(0x3c2426), sun_strength: 2.9, sun_color: Rgb::hex(0xffeee0), sun_height: 34.0, sun_softness: 1.0,
-            clouds: 0.75, haze: 5.0, mist: Rgb::hex(0x4c4a42), mist_density: 0.010, shafts: 0.4, saturation: 0.92, contrast: 1.12, exposure: 1.10, bloom: 0.26, halo: 0.34, sharpness: 0.4, figure_light: 0.42, embers: 0.75, fire: 1.0, fire_turn: -4.0,
-            grass: 0.85, grass_height: 0.42, grass_tip: Rgb::hex(0xb8606a), shadow_tint: Rgb::hex(0xf2f4f2), highlight_tint: Rgb::hex(0xfff8f6), vignette: 0.42, ..drawn.clone()
-        }),
-        style("crimson-hall", "Dark fantasy by candlelight, drawn by anime artists: a great dark hall in red mist, pale figures that stand out, a soft glow and drifting sparks. For bosses and rituals, with the blocks of the theme dark-hall", Environment {
-            texture_detail: 0.30, pattern: 0.0, weathering: 0.12, wetness: 0.10, light_bands: 0.0, reflections: 0.7, occlusion: 1.4, bounce: 1.3, rim_light: 0.35,
-            sky_strength: 0.50, sky_top: Rgb::hex(0x595658), sky_horizon: Rgb::hex(0x5c5052), sky_ground: Rgb::hex(0x504c4c), sun_strength: 2.2, sun_color: Rgb::hex(0xffece4), sun_height: 48.0, sun_softness: 1.2,
-            clouds: 0.15, haze: 3.5, mist: Rgb::hex(0x4c3e40), mist_density: 0.009, shafts: 0.5, saturation: 1.0, contrast: 1.20, exposure: 1.0, bloom: 0.30, halo: 0.48, sharpness: 0.4, figure_light: 0.45, embers: 0.35,
-            shadow_tint: Rgb::hex(0xfdf6f4), highlight_tint: Rgb::hex(0xfff8f6), vignette: 0.40, ..drawn.clone()
-        }),
-        style("comic-ink", "Black ink on paper: thick lines, hard shadows and few colours. For graphic novels", Environment {
-            outline: 4.0, outline_color: Rgb::hex(0x050406), saturation: 0.55, contrast: 1.3, exposure: 1.15, sun_height: 32.0, sun_strength: 4.6, bounce: 1.1, occlusion: 1.2,
-            sky_top: Rgb::hex(0xc9a66c), sky_horizon: Rgb::hex(0xf6e6c2), clouds: 0.55, color_levels: 0.0, grain: 0.3, warmth: 0.3, ..drawn.clone()
-        }),
-        style("hand-painted", "Soft brush strokes, warm light and gentle colours, as in a storybook or a painted fantasy game", Environment {
-            exposure: 0.72, paint: 0.65, light_bands: 0.0, texture_detail: 0.45, reflections: 0.35, saturation: 1.2, warmth: 0.25, rim_light: 0.5, bounce: 1.4, occlusion: 0.9,
-            sun_color: Rgb::hex(0xffe3b0), sun_height: 32.0, sky_top: Rgb::hex(0x4f86c4), sky_horizon: Rgb::hex(0xf0dcc0), shadow_tint: Rgb::hex(0xe6e2ff),
-            bloom: 0.2, haze: 1.8, clouds: 0.6, ..drawn.clone()
-        }),
-        style("low-poly", "Flat faces in plain colours with soft light and shade. For calm, modern and mobile-like games", Environment {
-            facets: true, light_bands: 0.0, reflections: 0.15, saturation: 1.15, sun_strength: 3.4, sun_softness: 1.5, bounce: 1.3, occlusion: 1.2,
-            sky_top: Rgb::hex(0x6fb1e8), sky_horizon: Rgb::hex(0xe4f0f4), clouds: 0.35, haze: 1.5, rim_light: 0.25, pattern: 0.7, ..drawn.clone()
-        }),
-        style("retro-pixel", "Big pixels and few colours with a dot pattern, like a 16-bit console", Environment {
-            pixel_size: 5.0, color_levels: 7.0, light_bands: 0.0, texture_detail: 0.5, saturation: 1.3, contrast: 1.1, reflections: 0.2, clouds: 0.4, ..drawn.clone()
-        }),
-        style("noir", "Black and white film: strong contrast, mist, grain and hard lamps. For crime and mystery", Environment {
-            exposure: 1.15, saturation: 0.0, contrast: 1.3, grain: 0.6, mist_density: 0.03, mist: Rgb::hex(0x2c2c2c), shafts: 2.2, vignette: 1.0, wetness: 0.35,
-            sky_strength: 0.03, sky_top: Rgb::hex(0x30343c), sky_horizon: Rgb::hex(0x8a8e96), sun_strength: 0.45, sun_turn: 110.0, sun_height: 28.0, clouds: 0.6, ..Default::default()
-        }),
-        style("horror", "Sickly, dark and foggy, with little colour and heavy corners", Environment {
-            exposure: 0.8, mist_density: 0.05, mist: Rgb::hex(0x26302a), saturation: 0.5, sun_strength: 0.12, sun_turn: 60.0, sun_height: 24.0, sun_color: Rgb::hex(0xc8e8d0), clouds: 0.8, weathering: 1.0, wetness: 0.3, contrast: 1.15, occlusion: 2.0, grain: 0.7, vignette: 1.0, lens_fringe: 0.5,
-            shadow_tint: Rgb::hex(0xe0f5e6), highlight_tint: Rgb::hex(0xf4ffe4), dust: 1.6, sky_strength: 0.012, sky_top: Rgb::hex(0x3a4a48), sky_horizon: Rgb::hex(0x5c6c64),
-            ..Default::default()
-        }),
-        style("dreamy-pastel", "Pale, glowing and soft, with blurred distance. For cosy, magical and wellness games", Environment {
-            exposure: 0.72, light_bands: 0.0, texture_detail: 0.35, reflections: 0.4, sun_softness: 3.0, sun_strength: 2.6, sun_color: Rgb::hex(0xffe0d8), sky_top: Rgb::hex(0xa9b8ee),
-            sky_horizon: Rgb::hex(0xffdfe6), sky_strength: 1.3, saturation: 1.0, contrast: 0.95, bloom: 0.5, blur: 0.12, haze: 2.5, bounce: 1.5, occlusion: 0.7,
-            warmth: 0.2, rim_light: 0.3, clouds: 0.5, ..drawn
-        }),
+        style(
+            "dark-hall",
+            "Realistic and moody: a dark indoor place lit by its own lamps, with mist and dust. The engine's start look. For dungeons, bunkers and interiors",
+            Environment::default(),
+        ),
+        style(
+            "realistic-day",
+            "Lifelike clear daylight with a blue sky, soft clouds and natural colours. For open worlds, simulations and anything that should look like a photo",
+            day.clone(),
+        ),
+        style(
+            "golden-hour",
+            "Lifelike low evening sun: long shadows, orange light, blue shade and shafts of light. For cinematic and romantic scenes",
+            Environment {
+                sun_turn: 118.0,
+                sun_height: 17.0,
+                sun_strength: 5.5,
+                sun_color: Rgb::hex(0xffa95c),
+                sky_strength: 0.6,
+                sky_top: Rgb::hex(0x3f5f98),
+                sky_horizon: Rgb::hex(0xf2b98a),
+                sky_ground: Rgb::hex(0x54433a),
+                mist: Rgb::hex(0xb08a70),
+                mist_density: 0.004,
+                haze: 2.0,
+                clouds: 0.5,
+                shafts: 1.6,
+                dust: 0.8,
+                shadow_tint: Rgb::hex(0xe4ecff),
+                highlight_tint: Rgb::hex(0xfff3e0),
+                bloom: 0.16,
+                vignette: 0.5,
+                ..day.clone()
+            },
+        ),
+        style(
+            "overcast",
+            "Lifelike grey day: soft light without hard shadows, calm colours. For grounded, serious or sad scenes",
+            Environment {
+                sky_strength: 1.1,
+                sun_strength: 0.6,
+                sun_softness: 3.0,
+                clouds: 0.9,
+                weathering: 0.7,
+                sky_top: Rgb::hex(0x8d99a6),
+                sky_horizon: Rgb::hex(0xbfc6cb),
+                haze: 2.5,
+                saturation: 0.85,
+                wetness: 0.25,
+                ..day.clone()
+            },
+        ),
+        style(
+            "moonlit-night",
+            "Lifelike clear night: blue moonlight, stars and deep shadows. Lamps and glowing things stand out",
+            Environment {
+                exposure: 2.0,
+                sun_strength: 0.24,
+                bloom: 0.2,
+                mist: Rgb::hex(0x1c2740),
+                mist_density: 0.008,
+                shafts: 1.6,
+                wetness: 0.2,
+                ..night.clone()
+            },
+        ),
+        style(
+            "rainy-neon",
+            "Wet city night: rain, puddles that mirror every light, glowing colours and haze. For cyberpunk and thrillers. Add coloured lamps and glowing objects",
+            Environment {
+                stars: 0.0,
+                clouds: 0.9,
+                sky_top: Rgb::hex(0x2b2850),
+                sky_horizon: Rgb::hex(0x7a4f86),
+                sun_strength: 0.05,
+                wetness: 1.0,
+                rain: 0.8,
+                mist: Rgb::hex(0x2a2238),
+                mist_density: 0.03,
+                shafts: 2.0,
+                dust: 0.0,
+                bloom: 0.4,
+                contrast: 1.08,
+                saturation: 1.25,
+                shadow_tint: Rgb::hex(0xd6e4ff),
+                highlight_tint: Rgb::hex(0xfff0fa),
+                vignette: 0.6,
+                lens_fringe: 0.4,
+                exposure: 1.3,
+                bounce: 1.3,
+                tone: Tone::Film,
+                ..night.clone()
+            },
+        ),
+        style(
+            "winter",
+            "Snow that falls and lies on everything, pale sun and cold colours",
+            Environment {
+                snow: 0.8,
+                sun_height: 22.0,
+                sun_strength: 2.6,
+                sun_color: Rgb::hex(0xffe6cc),
+                sky_top: Rgb::hex(0x6e8fb5),
+                sky_horizon: Rgb::hex(0xd6e0ea),
+                sky_ground: Rgb::hex(0x9aa6b4),
+                haze: 2.5,
+                mist: Rgb::hex(0xc4d0dc),
+                mist_density: 0.006,
+                warmth: -0.25,
+                saturation: 0.9,
+                dust: 0.0,
+                ..day.clone()
+            },
+        ),
+        style(
+            "space",
+            "Hard white sun, black sky full of stars, no air. For planets, stations and ships",
+            Environment {
+                sky_strength: 0.004,
+                sky_top: Rgb::hex(0x10131c),
+                sky_horizon: Rgb::hex(0x10131c),
+                sky_ground: Rgb::hex(0x10131c),
+                stars: 1.6,
+                clouds: 0.0,
+                sun_strength: 6.0,
+                sun_color: Rgb::hex(0xffffff),
+                sun_softness: 0.02,
+                mist_density: 0.0,
+                haze: 0.0,
+                dust: 0.0,
+                ambient_strength: 0.004,
+                contrast: 1.05,
+                ..day.clone()
+            },
+        ),
+        style(
+            "cartoon",
+            "Bright cartoon: clean colours, two steps of light and dark outlines. For family games, comics and anime",
+            Environment {
+                outline: 2.4,
+                saturation: 1.25,
+                sky_top: Rgb::hex(0x3d8ee8),
+                sky_horizon: Rgb::hex(0xbfe4ff),
+                sun_strength: 3.2,
+                rim_light: 0.4,
+                bounce: 1.2,
+                clouds: 0.35,
+                haze: 0.8,
+                ..drawn.clone()
+            },
+        ),
+        style(
+            "anime-2d",
+            "Drawn anime with real light: painted colours, shaped by the sun, soft shadows and lamps, a clear summer sky and a soft glow. For drawn models (flat pictures in layers), with painted clouds and backgrounds",
+            Environment {
+                tone: Tone::None,
+                adapt: 0.0,
+                contrast: 1.0,
+                saturation: 1.05,
+                sky_top: Rgb::hex(0x2a78d2),
+                sky_horizon: Rgb::hex(0xc4e6f6),
+                sky_ground: Rgb::hex(0x8fc0de),
+                clouds: 0.0,
+                outline: 0.0,
+                sun_strength: 2.6,
+                sun_turn: -60.0,
+                sun_height: 38.0,
+                bloom: 0.12,
+                drawing_light: 1.0,
+                vignette: 0.25,
+                haze: 0.0,
+                mist_density: 0.0,
+                dust: 0.0,
+                grain: 0.0,
+                ..drawn.clone()
+            },
+        ),
+        style(
+            "anime",
+            "Like a film from a great animation studio: rich painted colours, tall white clouds, soft warm light and drifting petals. Made for anime characters, which bring their own shading and ink lines",
+            Environment {
+                texture_detail: 0.45,
+                pattern: 0.8,
+                weathering: 0.35,
+                light_bands: 0.0,
+                reflections: 0.35,
+                occlusion: 0.8,
+                bounce: 1.5,
+                rim_light: 0.35,
+                sky_top: Rgb::hex(0x2a74d8),
+                sky_horizon: Rgb::hex(0xbfe2f6),
+                sun_strength: 4.4,
+                sun_color: Rgb::hex(0xffeccb),
+                sun_height: 38.0,
+                sun_softness: 0.6,
+                clouds: 0.22,
+                cloud_towers: 0.8,
+                haze: 1.6,
+                saturation: 1.08,
+                contrast: 1.06,
+                exposure: 0.85,
+                halo: 0.15,
+                sharpness: 0.35,
+                bloom: 0.10,
+                petals: 0.5,
+                shadow_tint: Rgb::hex(0xe4e6ff),
+                highlight_tint: Rgb::hex(0xfff8ee),
+                vignette: 0.12,
+                ..drawn.clone()
+            },
+        ),
+        style(
+            "dark-anime",
+            "Dark fantasy drawn by anime artists: ruins and rock with real detail and weight, low warm sun, bright warm shade, hazy distance and drifting embers. For figures with ink lines, such as anime-heroine",
+            Environment {
+                texture_detail: 0.85,
+                pattern: 0.0,
+                weathering: 0.35,
+                wetness: 0.30,
+                light_bands: 0.0,
+                reflections: 0.8,
+                occlusion: 1.3,
+                bounce: 1.1,
+                rim_light: 0.15,
+                sky_strength: 0.85,
+                sky_top: Rgb::hex(0x0f46b2),
+                sky_horizon: Rgb::hex(0x9cbce4),
+                sky_ground: Rgb::hex(0x6a5a54),
+                ambient: Rgb::hex(0xdcc8ac),
+                ambient_strength: 0.55,
+                sun_strength: 5.0,
+                sun_color: Rgb::hex(0xffe7d0),
+                sun_height: 27.0,
+                sun_softness: 0.5,
+                clouds: 0.46,
+                cloud_strokes: 0.85,
+                haze: 1.4,
+                saturation: 1.04,
+                contrast: 1.12,
+                exposure: 1.16,
+                bloom: 0.13,
+                halo: 0.08,
+                sharpness: 0.4,
+                embers: 0.7,
+                shadow_tint: Rgb::hex(0xfaf2e6),
+                highlight_tint: Rgb::hex(0xfffaf4),
+                vignette: 0.20,
+                ..drawn.clone()
+            },
+        ),
+        style(
+            "red-moor",
+            "Dark fantasy under a dead sky, drawn by anime artists: a wide field of blood red grass, black thorns, and great shapes that fade into murky haze. For battlefields and bosses outdoors, with the blocks of the theme red-moor",
+            Environment {
+                texture_detail: 0.45,
+                pattern: 0.0,
+                weathering: 0.30,
+                light_bands: 0.0,
+                reflections: 0.6,
+                occlusion: 1.3,
+                bounce: 1.2,
+                rim_light: 0.30,
+                sky_strength: 0.58,
+                sky_top: Rgb::hex(0x3a4040),
+                sky_horizon: Rgb::hex(0x74786a),
+                sky_ground: Rgb::hex(0x3c2426),
+                sun_strength: 2.9,
+                sun_color: Rgb::hex(0xffeee0),
+                sun_height: 34.0,
+                sun_softness: 1.0,
+                clouds: 0.75,
+                haze: 5.0,
+                mist: Rgb::hex(0x4c4a42),
+                mist_density: 0.010,
+                shafts: 0.4,
+                saturation: 0.92,
+                contrast: 1.12,
+                exposure: 1.10,
+                bloom: 0.26,
+                halo: 0.34,
+                sharpness: 0.4,
+                figure_light: 0.42,
+                embers: 0.75,
+                fire: 1.0,
+                fire_turn: -4.0,
+                grass: 0.85,
+                grass_height: 0.42,
+                grass_tip: Rgb::hex(0xb8606a),
+                shadow_tint: Rgb::hex(0xf2f4f2),
+                highlight_tint: Rgb::hex(0xfff8f6),
+                vignette: 0.42,
+                ..drawn.clone()
+            },
+        ),
+        style(
+            "crimson-hall",
+            "Dark fantasy by candlelight, drawn by anime artists: a great dark hall in red mist, pale figures that stand out, a soft glow and drifting sparks. For bosses and rituals, with the blocks of the theme dark-hall",
+            Environment {
+                texture_detail: 0.30,
+                pattern: 0.0,
+                weathering: 0.12,
+                wetness: 0.10,
+                light_bands: 0.0,
+                reflections: 0.7,
+                occlusion: 1.4,
+                bounce: 1.3,
+                rim_light: 0.35,
+                sky_strength: 0.50,
+                sky_top: Rgb::hex(0x595658),
+                sky_horizon: Rgb::hex(0x5c5052),
+                sky_ground: Rgb::hex(0x504c4c),
+                sun_strength: 2.2,
+                sun_color: Rgb::hex(0xffece4),
+                sun_height: 48.0,
+                sun_softness: 1.2,
+                clouds: 0.15,
+                haze: 3.5,
+                mist: Rgb::hex(0x4c3e40),
+                mist_density: 0.009,
+                shafts: 0.5,
+                saturation: 1.0,
+                contrast: 1.20,
+                exposure: 1.0,
+                bloom: 0.30,
+                halo: 0.48,
+                sharpness: 0.4,
+                figure_light: 0.45,
+                embers: 0.35,
+                shadow_tint: Rgb::hex(0xfdf6f4),
+                highlight_tint: Rgb::hex(0xfff8f6),
+                vignette: 0.40,
+                ..drawn.clone()
+            },
+        ),
+        style(
+            "comic-ink",
+            "Black ink on paper: thick lines, hard shadows and few colours. For graphic novels",
+            Environment {
+                outline: 4.0,
+                outline_color: Rgb::hex(0x050406),
+                saturation: 0.55,
+                contrast: 1.3,
+                exposure: 1.15,
+                sun_height: 32.0,
+                sun_strength: 4.6,
+                bounce: 1.1,
+                occlusion: 1.2,
+                sky_top: Rgb::hex(0xc9a66c),
+                sky_horizon: Rgb::hex(0xf6e6c2),
+                clouds: 0.55,
+                color_levels: 0.0,
+                grain: 0.3,
+                warmth: 0.3,
+                ..drawn.clone()
+            },
+        ),
+        style(
+            "hand-painted",
+            "Soft brush strokes, warm light and gentle colours, as in a storybook or a painted fantasy game",
+            Environment {
+                exposure: 0.72,
+                paint: 0.65,
+                light_bands: 0.0,
+                texture_detail: 0.45,
+                reflections: 0.35,
+                saturation: 1.2,
+                warmth: 0.25,
+                rim_light: 0.5,
+                bounce: 1.4,
+                occlusion: 0.9,
+                sun_color: Rgb::hex(0xffe3b0),
+                sun_height: 32.0,
+                sky_top: Rgb::hex(0x4f86c4),
+                sky_horizon: Rgb::hex(0xf0dcc0),
+                shadow_tint: Rgb::hex(0xe6e2ff),
+                bloom: 0.2,
+                haze: 1.8,
+                clouds: 0.6,
+                ..drawn.clone()
+            },
+        ),
+        style(
+            "low-poly",
+            "Flat faces in plain colours with soft light and shade. For calm, modern and mobile-like games",
+            Environment {
+                facets: true,
+                light_bands: 0.0,
+                reflections: 0.15,
+                saturation: 1.15,
+                sun_strength: 3.4,
+                sun_softness: 1.5,
+                bounce: 1.3,
+                occlusion: 1.2,
+                sky_top: Rgb::hex(0x6fb1e8),
+                sky_horizon: Rgb::hex(0xe4f0f4),
+                clouds: 0.35,
+                haze: 1.5,
+                rim_light: 0.25,
+                pattern: 0.7,
+                ..drawn.clone()
+            },
+        ),
+        style(
+            "retro-pixel",
+            "Big pixels and few colours with a dot pattern, like a 16-bit console",
+            Environment {
+                pixel_size: 5.0,
+                color_levels: 7.0,
+                light_bands: 0.0,
+                texture_detail: 0.5,
+                saturation: 1.3,
+                contrast: 1.1,
+                reflections: 0.2,
+                clouds: 0.4,
+                ..drawn.clone()
+            },
+        ),
+        style(
+            "noir",
+            "Black and white film: strong contrast, mist, grain and hard lamps. For crime and mystery",
+            Environment {
+                exposure: 1.15,
+                saturation: 0.0,
+                contrast: 1.3,
+                grain: 0.6,
+                mist_density: 0.03,
+                mist: Rgb::hex(0x2c2c2c),
+                shafts: 2.2,
+                vignette: 1.0,
+                wetness: 0.35,
+                sky_strength: 0.03,
+                sky_top: Rgb::hex(0x30343c),
+                sky_horizon: Rgb::hex(0x8a8e96),
+                sun_strength: 0.45,
+                sun_turn: 110.0,
+                sun_height: 28.0,
+                clouds: 0.6,
+                ..Default::default()
+            },
+        ),
+        style(
+            "horror",
+            "Sickly, dark and foggy, with little colour and heavy corners",
+            Environment {
+                exposure: 0.8,
+                mist_density: 0.05,
+                mist: Rgb::hex(0x26302a),
+                saturation: 0.5,
+                sun_strength: 0.12,
+                sun_turn: 60.0,
+                sun_height: 24.0,
+                sun_color: Rgb::hex(0xc8e8d0),
+                clouds: 0.8,
+                weathering: 1.0,
+                wetness: 0.3,
+                contrast: 1.15,
+                occlusion: 2.0,
+                grain: 0.7,
+                vignette: 1.0,
+                lens_fringe: 0.5,
+                shadow_tint: Rgb::hex(0xe0f5e6),
+                highlight_tint: Rgb::hex(0xf4ffe4),
+                dust: 1.6,
+                sky_strength: 0.012,
+                sky_top: Rgb::hex(0x3a4a48),
+                sky_horizon: Rgb::hex(0x5c6c64),
+                ..Default::default()
+            },
+        ),
+        style(
+            "dreamy-pastel",
+            "Pale, glowing and soft, with blurred distance. For cosy, magical and wellness games",
+            Environment {
+                exposure: 0.72,
+                light_bands: 0.0,
+                texture_detail: 0.35,
+                reflections: 0.4,
+                sun_softness: 3.0,
+                sun_strength: 2.6,
+                sun_color: Rgb::hex(0xffe0d8),
+                sky_top: Rgb::hex(0xa9b8ee),
+                sky_horizon: Rgb::hex(0xffdfe6),
+                sky_strength: 1.3,
+                saturation: 1.0,
+                contrast: 0.95,
+                bloom: 0.5,
+                blur: 0.12,
+                haze: 2.5,
+                bounce: 1.5,
+                occlusion: 0.7,
+                warmth: 0.2,
+                rim_light: 0.3,
+                clouds: 0.5,
+                ..drawn
+            },
+        ),
     ]
 }
 
@@ -381,9 +796,17 @@ mod tests {
     fn built_in_styles_are_valid_and_all_different() {
         let all = built_in();
         for (i, s) in all.iter().enumerate() {
-            s.environment.check().unwrap_or_else(|e| panic!("{}: {e}", s.name));
+            s.environment
+                .check()
+                .unwrap_or_else(|e| panic!("{}: {e}", s.name));
             assert!(crate::assets::plain_name(s.name).is_ok());
-            assert!(!all[..i].iter().any(|o| o.name == s.name || o.environment == s.environment), "{}", s.name);
+            assert!(
+                !all[..i]
+                    .iter()
+                    .any(|o| o.name == s.name || o.environment == s.environment),
+                "{}",
+                s.name
+            );
         }
     }
 
@@ -393,6 +816,9 @@ mod tests {
         let count = e.all().len();
         let fields = json!(e).as_object().unwrap().len();
         assert_eq!(count, fields);
-        assert!(e.all().iter().all(|s| s.about.len() > 9), "a description is missing");
+        assert!(
+            e.all().iter().all(|s| s.about.len() > 9),
+            "a description is missing"
+        );
     }
 }

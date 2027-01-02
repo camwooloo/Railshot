@@ -16,15 +16,25 @@ const THEN: Duration = Duration::from_millis(110);
 
 impl Engine {
     pub(super) fn has_menu(&self) -> bool {
-        self.play.as_ref().is_some_and(|p| p.game().world.menus.has_menu())
+        self.play
+            .as_ref()
+            .is_some_and(|p| p.game().world.menus.has_menu())
     }
 
     /// How long the interface of a running game may stay as it is.
     pub(super) fn rest_of_interface(&self) -> Duration {
-        let Some(p) = &self.play else { return HUD_EVERY };
+        let Some(p) = &self.play else {
+            return HUD_EVERY;
+        };
         let m = &p.game().world.menus;
         // With the mouse free there are buttons at the top, which have to follow it.
-        if m.has_menu() && !self.hidden { QUICK } else if m.restless() || self.face.is_none() && !self.captured && self.pointer.y < 0.12 { SMOOTH } else { HUD_EVERY }
+        if m.has_menu() && !self.hidden {
+            QUICK
+        } else if m.restless() || self.face.is_none() && !self.captured && self.pointer.y < 0.12 {
+            SMOOTH
+        } else {
+            HUD_EVERY
+        }
     }
 
     /// Move through menus with keys or a gamepad. True if a menu has used it, and the game should not hear about it.
@@ -32,7 +42,10 @@ impl Engine {
         if self.bench.is_some() {
             return false;
         }
-        let used = self.play.as_ref().is_some_and(|p| p.game_mut().world.menus.navigate(nav));
+        let used = self
+            .play
+            .as_ref()
+            .is_some_and(|p| p.game_mut().world.menus.navigate(nav));
         if used {
             self.last_hud = None;
         }
@@ -50,7 +63,10 @@ impl Engine {
         if event.state != ElementState::Pressed {
             return false;
         }
-        let writing = self.play.as_ref().is_some_and(|p| p.game().world.menus.is_writing());
+        let writing = self
+            .play
+            .as_ref()
+            .is_some_and(|p| p.game().world.menus.is_writing());
         if !self.has_menu() {
             return key == KeyCode::Escape && !event.repeat && self.navigate(Nav::Pause);
         }
@@ -104,7 +120,10 @@ impl Engine {
     }
 
     /// The gamepad moves through an open menu. What is left is for the game.
-    pub(super) fn pad_in_menus(&mut self, presses: &[(&'static str, bool)]) -> Vec<(&'static str, bool)> {
+    pub(super) fn pad_in_menus(
+        &mut self,
+        presses: &[(&'static str, bool)],
+    ) -> Vec<(&'static str, bool)> {
         if self.play.is_none() || !self.focused || self.bench.is_some() {
             return vec![];
         }
@@ -142,8 +161,16 @@ impl Engine {
         // A direction that is held down goes on after a moment.
         let on = |b: &str| self.held.buttons.contains(b);
         let s = self.held.sticks[0];
-        let (side, level) = (s.x.abs() > 0.6 && s.x.abs() > s.y.abs(), s.y.abs() > 0.6 && s.y.abs() >= s.x.abs());
-        let now = [(Nav::Up, on("pad_up") || level && s.y > 0.0), (Nav::Down, on("pad_down") || level && s.y < 0.0), (Nav::Left, on("pad_left") || side && s.x < 0.0), (Nav::Right, on("pad_right") || side && s.x > 0.0)];
+        let (side, level) = (
+            s.x.abs() > 0.6 && s.x.abs() > s.y.abs(),
+            s.y.abs() > 0.6 && s.y.abs() >= s.x.abs(),
+        );
+        let now = [
+            (Nav::Up, on("pad_up") || level && s.y > 0.0),
+            (Nav::Down, on("pad_down") || level && s.y < 0.0),
+            (Nav::Left, on("pad_left") || side && s.x < 0.0),
+            (Nav::Right, on("pad_right") || side && s.x > 0.0),
+        ];
         let time = Instant::now();
         match (now.into_iter().find(|n| n.1).map(|n| n.0), self.pad_again) {
             (Some(n), Some((was, _))) if n != was => {
@@ -182,7 +209,13 @@ impl Engine {
             let w = &mut g.world;
             for name in w.menus.sounds.drain(..) {
                 let volume = if name == "hover" { 0.25 } else { 0.5 };
-                w.sounds.push(Sound { name, volume, pitch: 1.0, at: None, how: How::Once });
+                w.sounds.push(Sound {
+                    name,
+                    volume,
+                    pitch: 1.0,
+                    at: None,
+                    how: How::Once,
+                });
             }
             (w.menus.has_menu(), std::mem::take(&mut w.menus.wishes))
         };
@@ -222,7 +255,10 @@ impl Engine {
             Wish::Scene(name) => p.game_mut().world.next_scene = Some((name, Way::default())),
             Wish::Setting(name, value) => self.use_setting(&name, &value),
             Wish::ResetSettings => {
-                self.store.settings().keys().for_each(|k| self.store.set_setting(k, Value::Null));
+                self.store
+                    .settings()
+                    .keys()
+                    .for_each(|k| self.store.set_setting(k, Value::Null));
                 self.know_settings();
                 self.last_hud = None;
             }
@@ -313,10 +349,26 @@ impl Engine {
         }
         self.keys_known = now;
         let controls = self.store.controls();
-        w.menus.keys = controls.actions.iter().map(|a| (a.name.clone(), w.input.words(&a.name))).collect();
-        w.menus.keys.insert("pause".into(), if now.1 { crate::controls::button_words("pad_start", now.2) } else { "Esc".into() });
+        w.menus.keys = controls
+            .actions
+            .iter()
+            .map(|a| (a.name.clone(), w.input.words(&a.name)))
+            .collect();
+        w.menus.keys.insert(
+            "pause".into(),
+            if now.1 {
+                crate::controls::button_words("pad_start", now.2)
+            } else {
+                "Esc".into()
+            },
+        );
         // Those that turn the view belong to the stick and the mouse.
-        let list: Vec<Value> = controls.actions.iter().filter(|a| !a.name.starts_with("look_")).map(|a| json!({ "name": a.name, "label": a.label })).collect();
+        let list: Vec<Value> = controls
+            .actions
+            .iter()
+            .filter(|a| !a.name.starts_with("look_"))
+            .map(|a| json!({ "name": a.name, "label": a.label }))
+            .collect();
         w.menus.set("actions", json!(list));
         w.menus.dirty = true;
         self.last_hud = None;
@@ -326,7 +378,13 @@ impl Engine {
         let Some(p) = &self.play else { return };
         let mut g = p.game_mut();
         if !g.world.menus.is_empty() {
-            let list: Vec<Value> = self.store.list().iter().filter(|s| !s.broken).map(|s| json!(s)).collect();
+            let list: Vec<Value> = self
+                .store
+                .list()
+                .iter()
+                .filter(|s| !s.broken)
+                .map(|s| json!(s))
+                .collect();
             g.world.menus.set("saved_games", json!(list));
         }
     }
@@ -341,15 +399,24 @@ impl Engine {
         if let Some(full) = kept.get("full_screen").and_then(Value::as_bool)
             && full != self.window.fullscreen().is_some()
         {
-            self.window.set_fullscreen(full.then_some(Fullscreen::Borderless(None)));
+            self.window
+                .set_fullscreen(full.then_some(Fullscreen::Borderless(None)));
         }
     }
 
     fn use_setting(&mut self, name: &str, value: &Value) {
         let text = value.as_str().unwrap_or("");
         match name {
-            "quality" => drop(Quality::parse(text).zip(self.renderer.as_mut()).map(|(q, r)| r.set_quality(q))),
-            "upscale" => drop(Upscale::parse(text).zip(self.renderer.as_mut()).map(|(u, r)| r.set_upscale(u))),
+            "quality" => drop(
+                Quality::parse(text)
+                    .zip(self.renderer.as_mut())
+                    .map(|(q, r)| r.set_quality(q)),
+            ),
+            "upscale" => drop(
+                Upscale::parse(text)
+                    .zip(self.renderer.as_mut())
+                    .map(|(u, r)| r.set_upscale(u)),
+            ),
             "full_screen" if !self.hidden => {
                 let full = (value == &json!(true)).then_some(Fullscreen::Borderless(None));
                 if self.window.fullscreen().is_some() != full.is_some() {
@@ -367,7 +434,11 @@ impl Engine {
 pub(super) fn hand(ctx: &egui::Context, elsewhere: bool) -> Hand {
     ctx.input(|i| {
         let mut h = Hand {
-            at: if elsewhere { None } else { i.pointer.latest_pos() },
+            at: if elsewhere {
+                None
+            } else {
+                i.pointer.latest_pos()
+            },
             moved: i.pointer.delta() != egui::Vec2::ZERO,
             down: i.pointer.primary_down(),
             pressed: i.pointer.primary_pressed(),
@@ -378,8 +449,16 @@ pub(super) fn hand(ctx: &egui::Context, elsewhere: bool) -> Hand {
         for e in &i.events {
             match e {
                 egui::Event::Text(t) | egui::Event::Paste(t) => h.text.push_str(t),
-                egui::Event::Key { key: egui::Key::Backspace, pressed: true, .. } => h.erase += 1,
-                egui::Event::Key { key: egui::Key::Enter, pressed: true, .. } => h.done = true,
+                egui::Event::Key {
+                    key: egui::Key::Backspace,
+                    pressed: true,
+                    ..
+                } => h.erase += 1,
+                egui::Event::Key {
+                    key: egui::Key::Enter,
+                    pressed: true,
+                    ..
+                } => h.done = true,
                 _ => {}
             }
         }

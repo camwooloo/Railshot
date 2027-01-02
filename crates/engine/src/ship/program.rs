@@ -56,7 +56,12 @@ impl Head {
         let more = pe + 24;
         // Only 64-bit programs, as all of ours are.
         (u16_at(b, more)? == 0x20b).then_some(())?;
-        Some(Self { more, count: u16_at(b, pe + 6)?, sections: more + u16_at(b, pe + 20)?, folders: more + 112 })
+        Some(Self {
+            more,
+            count: u16_at(b, pe + 6)?,
+            sections: more + u16_at(b, pe + 20)?,
+            folders: more + 112,
+        })
     }
     fn section(&self, i: usize) -> usize {
         self.sections + i * 40
@@ -65,7 +70,9 @@ impl Head {
     fn place(&self, b: &[u8], address: usize) -> Option<usize> {
         (0..self.count).map(|i| self.section(i)).find_map(|s| {
             let (start, size, raw) = (u32_at(b, s + 12)?, u32_at(b, s + 16)?, u32_at(b, s + 20)?);
-            (start..start + size).contains(&address).then(|| address - start + raw)
+            (start..start + size)
+                .contains(&address)
+                .then(|| address - start + raw)
         })
     }
 }
@@ -74,7 +81,12 @@ impl Head {
 /// `start` has to hold the head of the file, and for Linux the whole size is needed.
 pub fn length(start: &[u8]) -> Option<usize> {
     if let Some(h) = Head::read(start) {
-        return (0..h.count).map(|i| h.section(i)).map(|s| Some(u32_at(start, s + 16)? + u32_at(start, s + 20)?)).collect::<Option<Vec<_>>>()?.into_iter().max();
+        return (0..h.count)
+            .map(|i| h.section(i))
+            .map(|s| Some(u32_at(start, s + 16)? + u32_at(start, s + 20)?))
+            .collect::<Option<Vec<_>>>()?
+            .into_iter()
+            .max();
     }
     // Only to try games out while working on the engine on Linux.
     if start.get(..5)? == b"\x7fELF\x02" {
@@ -95,14 +107,25 @@ fn resources(b: &[u8], h: &Head) -> Option<Tree> {
     let base = h.place(b, address)?;
     let list = |at: usize| -> Option<Vec<(u32, usize)>> {
         let (named, plain) = (u16_at(b, base + at + 12)?, u16_at(b, base + at + 14)?);
-        (named..named + plain).map(|i| Some((u32_at(b, base + at + 16 + i * 8)? as u32, u32_at(b, base + at + 20 + i * 8)? & 0x7fff_ffff))).collect()
+        (named..named + plain)
+            .map(|i| {
+                Some((
+                    u32_at(b, base + at + 16 + i * 8)? as u32,
+                    u32_at(b, base + at + 20 + i * 8)? & 0x7fff_ffff,
+                ))
+            })
+            .collect()
     };
     for (kind, at) in list(0)? {
         for (id, at) in list(at)? {
             for (language, at) in list(at)? {
                 let from = h.place(b, u32_at(b, base + at)?)?;
                 let bytes = b.get(from..from + u32_at(b, base + at + 4)?)?.to_vec();
-                all.entry(kind).or_default().entry(id).or_default().insert(language, bytes);
+                all.entry(kind)
+                    .or_default()
+                    .entry(id)
+                    .or_default()
+                    .insert(language, bytes);
             }
         }
     }
@@ -114,12 +137,18 @@ fn write_resources(all: &Tree, address: u32) -> Vec<u8> {
     let folder = |n: usize| 16 + n * 8;
     let kinds = folder(all.len());
     let ids: usize = all.values().map(|k| folder(k.len())).sum();
-    let languages: usize = all.values().flat_map(|k| k.values()).map(|i| folder(i.len())).sum();
+    let languages: usize = all
+        .values()
+        .flat_map(|k| k.values())
+        .map(|i| folder(i.len()))
+        .sum();
     let count: usize = all.values().flat_map(|k| k.values()).map(|i| i.len()).sum();
     let (mut id_at, mut language_at, mut entry_at) = (kinds, kinds + ids, kinds + ids + languages);
     let mut data_at = (entry_at + count * 16).next_multiple_of(8);
     let mut out = vec![0; data_at];
-    let head = |out: &mut Vec<u8>, at: usize, n: usize| out[at + 14..at + 16].copy_from_slice(&(n as u16).to_le_bytes());
+    let head = |out: &mut Vec<u8>, at: usize, n: usize| {
+        out[at + 14..at + 16].copy_from_slice(&(n as u16).to_le_bytes())
+    };
     head(&mut out, 0, all.len());
     for (k, (kind, ids)) in all.iter().enumerate() {
         put(&mut out, 16 + k * 8, *kind);
@@ -127,7 +156,11 @@ fn write_resources(all: &Tree, address: u32) -> Vec<u8> {
         head(&mut out, id_at, ids.len());
         for (i, (id, languages)) in ids.iter().enumerate() {
             put(&mut out, id_at + 16 + i * 8, *id);
-            put(&mut out, id_at + 20 + i * 8, language_at as u32 | 0x8000_0000);
+            put(
+                &mut out,
+                id_at + 20 + i * 8,
+                language_at as u32 | 0x8000_0000,
+            );
             head(&mut out, language_at, languages.len());
             for (l, (language, bytes)) in languages.iter().enumerate() {
                 put(&mut out, language_at + 16 + l * 8, *language);
@@ -165,10 +198,31 @@ fn block(name: &str, text: bool, value: &[u8], inside: &[Vec<u8>]) -> Vec<u8> {
 
 /// What Windows shows under Properties, and in its list of running programs.
 fn describe(a: &About) -> Vec<u8> {
-    let mut n = a.version.split('.').map(|p| p.parse::<u16>().unwrap_or(0)).chain([0; 4]);
+    let mut n = a
+        .version
+        .split('.')
+        .map(|p| p.parse::<u16>().unwrap_or(0))
+        .chain([0; 4]);
     let n: [u32; 4] = std::array::from_fn(|_| n.next().unwrap_or(0) as u32);
     let (high, low) = (n[0] << 16 | n[1], n[2] << 16 | n[3]);
-    let fixed: Vec<u8> = [0xfeef_04bd, 0x1_0000, high, low, high, low, 0x3f, 0, 0x4_0004, 1, 0, 0, 0].into_iter().flat_map(u32::to_le_bytes).collect();
+    let fixed: Vec<u8> = [
+        0xfeef_04bd,
+        0x1_0000,
+        high,
+        low,
+        high,
+        low,
+        0x3f,
+        0,
+        0x4_0004,
+        1,
+        0,
+        0,
+        0,
+    ]
+    .into_iter()
+    .flat_map(u32::to_le_bytes)
+    .collect();
     let texts = [
         ("CompanyName", &a.maker),
         ("FileDescription", &a.name),
@@ -181,19 +235,49 @@ fn describe(a: &About) -> Vec<u8> {
     let texts: Vec<Vec<u8>> = texts
         .into_iter()
         .filter(|t| !t.1.is_empty())
-        .map(|(k, v)| block(k, true, &v.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect::<Vec<u8>>(), &[]))
+        .map(|(k, v)| {
+            block(
+                k,
+                true,
+                &v.encode_utf16()
+                    .chain([0])
+                    .flat_map(u16::to_le_bytes)
+                    .collect::<Vec<u8>>(),
+                &[],
+            )
+        })
         .collect();
     let table = block("040904B0", true, &[], &texts);
-    let language: Vec<u8> = [0x409u16, 0x4b0].into_iter().flat_map(u16::to_le_bytes).collect();
-    block("VS_VERSION_INFO", false, &fixed, &[block("StringFileInfo", true, &[], &[table]), block("VarFileInfo", true, &[], &[block("Translation", false, &language, &[])])])
+    let language: Vec<u8> = [0x409u16, 0x4b0]
+        .into_iter()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    block(
+        "VS_VERSION_INFO",
+        false,
+        &fixed,
+        &[
+            block("StringFileInfo", true, &[], &[table]),
+            block(
+                "VarFileInfo",
+                true,
+                &[],
+                &[block("Translation", false, &language, &[])],
+            ),
+        ],
+    )
 }
 
 /// A copy of `program` with this icon, in several sizes, and these words. It opens without a console behind it.
 /// A program that isn't for Windows stays as it is.
 pub fn dress(program: &[u8], icon: &image::RgbaImage, about: &About) -> Result<Vec<u8>, String> {
-    let length = length(program).filter(|l| *l <= program.len()).ok_or("this program can't be read")?;
+    let length = length(program)
+        .filter(|l| *l <= program.len())
+        .ok_or("this program can't be read")?;
     let mut b = program[..length].to_vec();
-    let Some(h) = Head::read(&b) else { return Ok(b) };
+    let Some(h) = Head::read(&b) else {
+        return Ok(b);
+    };
     let broken = || "this program has no room for an icon".to_string();
     let mut all = resources(&b, &h).ok_or_else(broken)?;
     for kind in [ICON, ICONS, ABOUT] {
@@ -205,30 +289,56 @@ pub fn dress(program: &[u8], icon: &image::RgbaImage, about: &About) -> Result<V
         list.extend([side as u8, side as u8, 0, 0, 1, 0, 32, 0]);
         list.extend((picture.len() as u32).to_le_bytes());
         list.extend((i as u16 + 1).to_le_bytes());
-        all.entry(ICON).or_default().insert(i as u32 + 1, [(LANGUAGE, picture)].into());
+        all.entry(ICON)
+            .or_default()
+            .insert(i as u32 + 1, [(LANGUAGE, picture)].into());
     }
     // The engine asks for the icon of its window by the number 1.
-    all.entry(ICONS).or_default().insert(1, [(LANGUAGE, list)].into());
-    all.entry(ABOUT).or_default().insert(1, [(LANGUAGE, describe(about))].into());
+    all.entry(ICONS)
+        .or_default()
+        .insert(1, [(LANGUAGE, list)].into());
+    all.entry(ABOUT)
+        .or_default()
+        .insert(1, [(LANGUAGE, describe(about))].into());
 
     // They go into a new section at the end. The old one stays where it is, and nobody looks at it any more.
-    let (wide, fine) = (u32_at(&b, h.more + 32).ok_or_else(broken)?, u32_at(&b, h.more + 36).ok_or_else(broken)?);
-    let (new, end) = (h.section(h.count), u32_at(&b, h.more + 60).ok_or_else(broken)?);
+    let (wide, fine) = (
+        u32_at(&b, h.more + 32).ok_or_else(broken)?,
+        u32_at(&b, h.more + 36).ok_or_else(broken)?,
+    );
+    let (new, end) = (
+        h.section(h.count),
+        u32_at(&b, h.more + 60).ok_or_else(broken)?,
+    );
     if new + 40 > end || b[new..new + 40].iter().any(|v| *v != 0) || wide == 0 || fine == 0 {
         return Err(broken());
     }
-    let last = (0..h.count).map(|i| h.section(i)).filter_map(|s| Some(u32_at(&b, s + 12)? + u32_at(&b, s + 8)?.max(u32_at(&b, s + 16)?))).max().ok_or_else(broken)?;
+    let last = (0..h.count)
+        .map(|i| h.section(i))
+        .filter_map(|s| Some(u32_at(&b, s + 12)? + u32_at(&b, s + 8)?.max(u32_at(&b, s + 16)?)))
+        .max()
+        .ok_or_else(broken)?;
     let address = last.next_multiple_of(wide);
     let data = write_resources(&all, address as u32);
     b.resize(b.len().next_multiple_of(fine), 0);
     let raw = b.len();
     b[new..new + 8].copy_from_slice(b".game\0\0\0");
-    for (at, v) in [(8, data.len()), (12, address), (16, data.len().next_multiple_of(fine)), (20, raw), (36, 0x4000_0040)] {
+    for (at, v) in [
+        (8, data.len()),
+        (12, address),
+        (16, data.len().next_multiple_of(fine)),
+        (20, raw),
+        (36, 0x4000_0040),
+    ] {
         put(&mut b, new + at, v as u32);
     }
     let pe = h.more - 24;
     b[pe + 6..pe + 8].copy_from_slice(&(h.count as u16 + 1).to_le_bytes());
-    put(&mut b, h.more + 56, (address + data.len()).next_multiple_of(wide) as u32);
+    put(
+        &mut b,
+        h.more + 56,
+        (address + data.len()).next_multiple_of(wide) as u32,
+    );
     put(&mut b, h.folders + RESOURCES * 8, address as u32);
     put(&mut b, h.folders + RESOURCES * 8 + 4, data.len() as u32);
     // A signature would be for the program as it was, and so would the sum of its bytes, which Windows only asks drivers for.
@@ -249,10 +359,14 @@ fn small(icon: &image::RgbaImage, side: u32) -> Result<Vec<u8>, String> {
     let i = image::imageops::resize(icon, side, side, image::imageops::FilterType::Lanczos3);
     if side >= 128 {
         let mut png = std::io::Cursor::new(vec![]);
-        i.write_to(&mut png, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+        i.write_to(&mut png, image::ImageFormat::Png)
+            .map_err(|e| e.to_string())?;
         return Ok(png.into_inner());
     }
-    let mut b: Vec<u8> = [40, side, side * 2, 32 << 16 | 1, 0, 0, 0, 0, 0, 0].into_iter().flat_map(u32::to_le_bytes).collect();
+    let mut b: Vec<u8> = [40, side, side * 2, 32 << 16 | 1, 0, 0, 0, 0, 0, 0]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect();
     for row in i.rows().rev() {
         b.extend(row.flat_map(|p| [p[2], p[1], p[0], p[3]]));
     }
@@ -291,10 +405,24 @@ mod tests {
         b[0x94] = 240;
         let more = 0x98;
         b[more..more + 2].copy_from_slice(&0x20bu16.to_le_bytes());
-        for (at, v) in [(32, 0x1000), (36, 0x200), (56, 0x2000), (60, 0x400), (68, 3), (108, 16)] {
+        for (at, v) in [
+            (32, 0x1000),
+            (36, 0x200),
+            (56, 0x2000),
+            (60, 0x400),
+            (68, 3),
+            (108, 16),
+        ] {
             put(&mut b, more + at, v);
         }
-        let old: Tree = [(24, [(1, [(LANGUAGE, b"<manifest/>".to_vec())].into())].into()), (ICON, [(7, [(LANGUAGE, vec![1, 2])].into())].into())].into();
+        let old: Tree = [
+            (
+                24,
+                [(1, [(LANGUAGE, b"<manifest/>".to_vec())].into())].into(),
+            ),
+            (ICON, [(7, [(LANGUAGE, vec![1, 2])].into())].into()),
+        ]
+        .into();
         let data = write_resources(&old, 0x1000);
         put(&mut b, more + 112 + 16, 0x1000);
         put(&mut b, more + 112 + 20, data.len() as u32);
@@ -313,7 +441,12 @@ mod tests {
         let mut from = tiny();
         from.extend(b"something behind it");
         let icon = image::RgbaImage::from_pixel(256, 256, image::Rgba([255, 80, 20, 255]));
-        let about = About { name: "Röd måne".into(), file: "Moon.exe".into(), maker: "Someone".into(), version: "1.2.3".into() };
+        let about = About {
+            name: "Röd måne".into(),
+            file: "Moon.exe".into(),
+            maker: "Someone".into(),
+            version: "1.2.3".into(),
+        };
         let b = dress(&from, &icon, &about).unwrap();
         assert_eq!(length(&b), Some(b.len()), "nothing is left behind it");
         let h = Head::read(&b).unwrap();
@@ -322,23 +455,43 @@ mod tests {
         assert_eq!(all[&24][&1][&LANGUAGE], b"<manifest/>", "what it had stays");
         assert_eq!(all[&ICON].len(), SIZES.len());
         assert_eq!(all[&ICONS][&1][&LANGUAGE].len(), 6 + 14 * SIZES.len());
-        let words: Vec<u8> = "Röd måne".encode_utf16().flat_map(u16::to_le_bytes).collect();
-        assert!(all[&ABOUT][&1][&LANGUAGE].windows(words.len()).any(|w| w == words));
+        let words: Vec<u8> = "Röd måne"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        assert!(
+            all[&ABOUT][&1][&LANGUAGE]
+                .windows(words.len())
+                .any(|w| w == words)
+        );
         // The largest is a PNG, the small ones have as many bytes as their pixels need.
         assert_eq!(&all[&ICON][&9][&LANGUAGE][..4], b"\x89PNG");
         assert_eq!(all[&ICON][&1][&LANGUAGE].len(), 40 + 16 * 16 * 4 + 16 * 4);
         // A game can be made from a game.
         let again = dress(&b, &icon, &about).unwrap();
-        assert_eq!(resources(&again, &Head::read(&again).unwrap()).unwrap().len(), 4);
+        assert_eq!(
+            resources(&again, &Head::read(&again).unwrap())
+                .unwrap()
+                .len(),
+            4
+        );
     }
 
     #[test]
     fn nonsense_is_refused() {
         let icon = image::RgbaImage::new(8, 8);
-        let about = About { name: String::new(), file: String::new(), maker: String::new(), version: String::new() };
+        let about = About {
+            name: String::new(),
+            file: String::new(),
+            maker: String::new(),
+            version: String::new(),
+        };
         assert!(dress(b"MZ", &icon, &about).is_err());
         assert!(dress(&tiny()[..0x300], &icon, &about).is_err());
         assert!(pack(0, 100, b"MARK\xff\xff\xff\xff\xff\xff\xff\xff", b"MARK").is_none());
-        assert_eq!(pack(10, 100, b"MARK\x05\0\0\0\0\0\0\0", b"MARK"), Some(30..35));
+        assert_eq!(
+            pack(10, 100, b"MARK\x05\0\0\0\0\0\0\0", b"MARK"),
+            Some(30..35)
+        );
     }
 }

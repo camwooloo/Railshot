@@ -1,16 +1,26 @@
 //! Building blocks as simple solids: boxes, balls, cylinders and flat triangles. For places outside this engine that
 //! are made of such parts. While a block is made, every solid is written down here beside its triangles.
 
-use super::{MAX_VARIANT, Lamp, Maker, PREFIX, find};
+use super::{Lamp, MAX_VARIANT, Maker, PREFIX, find};
 use crate::scene::{Material, Rgb};
 use glam::{Mat4, Quat, Vec2, Vec3, vec3};
 use std::collections::BTreeMap;
 
 /// A ramp for games on Roblox, where it is one part. It takes the material and colour of its object.
-pub const BLOCKS: &[super::Block] = &[super::Block { name: "wedge", theme: "", about: "A ramp: whole at the back, and sloping down to the front (-Z)", make: wedge }];
+pub const BLOCKS: &[super::Block] = &[super::Block {
+    name: "wedge",
+    theme: "",
+    about: "A ramp: whole at the back, and sloping down to the front (-Z)",
+    make: wedge,
+}];
 
 fn wedge(m: &mut Maker) {
-    let [a, b, c, d] = [vec3(-0.5, 0.0, -0.5), vec3(0.5, 0.0, -0.5), vec3(0.5, 0.0, 0.5), vec3(-0.5, 0.0, 0.5)];
+    let [a, b, c, d] = [
+        vec3(-0.5, 0.0, -0.5),
+        vec3(0.5, 0.0, -0.5),
+        vec3(0.5, 0.0, 0.5),
+        vec3(-0.5, 0.0, 0.5),
+    ];
     let (e, f) = (d + Vec3::Y, c + Vec3::Y);
     m.face(&[a, b, c, d]);
     m.face(&[d, c, f, e]);
@@ -53,11 +63,24 @@ impl Maker {
         if self.inside > 0 || self.solids.is_none() {
             return;
         }
-        let (scale, turn, place) = (self.m * Mat4::from_rotation_translation(rot, at)).to_scale_rotation_translation();
+        let (scale, turn, place) =
+            (self.m * Mat4::from_rotation_translation(rot, at)).to_scale_rotation_translation();
         let size = (size * scale).abs();
         let leaf = self.part & super::LEAF != 0;
-        let Rgb(color) = Rgb([(self.part >> 16) as u8, (self.part >> 8) as u8, self.part as u8]);
-        let new = Solid { form, at: place, rot: turn.normalize(), size, material: self.base.0, color: Rgb(color), leaf };
+        let Rgb(color) = Rgb([
+            (self.part >> 16) as u8,
+            (self.part >> 8) as u8,
+            self.part as u8,
+        ]);
+        let new = Solid {
+            form,
+            at: place,
+            rot: turn.normalize(),
+            size,
+            material: self.base.0,
+            color: Rgb(color),
+            leaf,
+        };
         if size.max_element() > 0.03 && place.is_finite() && turn.is_finite() {
             self.solids.get_or_insert_default().push(new);
         }
@@ -76,7 +99,12 @@ impl Maker {
             return;
         }
         for (form, low, high, r) in round(outline) {
-            self.note(form, Vec3::Y * (low + high) * 0.5, Quat::IDENTITY, vec3(r * 2.0, high - low, r * 2.0));
+            self.note(
+                form,
+                Vec3::Y * (low + high) * 0.5,
+                Quat::IDENTITY,
+                vec3(r * 2.0, high - low, r * 2.0),
+            );
         }
     }
     /// A pipe or a bough.
@@ -87,13 +115,22 @@ impl Maker {
         let mut from = 0;
         for i in 1..path.len() {
             let whole = path[i].0 - path[from].0;
-            let bends = i + 1 < path.len() && (path[i + 1].0 - path[i].0).normalize_or_zero().dot(whole.normalize_or_zero()) < 0.96;
+            let bends = i + 1 < path.len()
+                && (path[i + 1].0 - path[i].0)
+                    .normalize_or_zero()
+                    .dot(whole.normalize_or_zero())
+                    < 0.96;
             let thins = path[i].1 < path[from].1 * 0.6;
             if i + 1 == path.len() || bends || thins {
                 let r = (path[from].1 + path[i].1) * 0.5;
                 if whole.length() > 0.001 {
                     // A little longer, so that bends have no gaps.
-                    self.note(Form::Cylinder, path[from].0 + whole * 0.5, Quat::from_rotation_arc(Vec3::Y, whole.normalize()), vec3(r * 2.0, whole.length() + r * 0.5, r * 2.0));
+                    self.note(
+                        Form::Cylinder,
+                        path[from].0 + whole * 0.5,
+                        Quat::from_rotation_arc(Vec3::Y, whole.normalize()),
+                        vec3(r * 2.0, whole.length() + r * 0.5, r * 2.0),
+                    );
                 }
                 from = i;
             }
@@ -114,13 +151,19 @@ impl Maker {
         }
         if let [a, b, c, d] = *p {
             let (u, v) = (b - a, d - a);
-            let square = u.normalize_or_zero().dot(v.normalize_or_zero()).abs() < 0.03 && (a + c - b - d).length() < (u.length() + v.length()) * 0.03;
+            let square = u.normalize_or_zero().dot(v.normalize_or_zero()).abs() < 0.03
+                && (a + c - b - d).length() < (u.length() + v.length()) * 0.03;
             if square && u.length() > 1e-4 && v.length() > 1e-4 {
                 let (x, y) = (u.normalize(), v.normalize());
                 let y = (y - x * x.dot(y)).normalize();
                 let n = x.cross(y);
                 let rot = Quat::from_mat3(&glam::Mat3::from_cols(x, y, n));
-                return self.note(Form::Box, (a + b + c + d) * 0.25 - n * deep * (behind - 0.5), rot, vec3(u.length(), v.length(), deep));
+                return self.note(
+                    Form::Box,
+                    (a + b + c + d) * 0.25 - n * deep * (behind - 0.5),
+                    rot,
+                    vec3(u.length(), v.length(), deep),
+                );
             }
         }
         for i in 1..p.len().saturating_sub(1) {
@@ -152,9 +195,18 @@ pub fn wedges(p: [Vec3; 3], deep: f32) -> Vec<(Vec3, Quat, Vec3)> {
     let half = |from: Vec3, back: Vec3| {
         let long = (foot - from).length();
         let rot = Quat::from_mat3(&glam::Mat3::from_cols(up.cross(back), up, back));
-        (long > 1e-3).then(|| ((from + foot) * 0.5 + up * high * 0.5, rot, vec3(deep, high, long)))
+        (long > 1e-3).then(|| {
+            (
+                (from + foot) * 0.5 + up * high * 0.5,
+                rot,
+                vec3(deep, high, long),
+            )
+        })
     };
-    [half(b, back), half(c, -back)].into_iter().flatten().collect()
+    [half(b, back), half(c, -back)]
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 /// A round outline as a few cylinders, or as a ball when it is about as full as one.
@@ -166,16 +218,35 @@ fn round(outline: &[(f32, f32)]) -> Vec<(Form, f32, f32, f32)> {
         return vec![];
     }
     // Only the outside: where the outline goes down again it is the inside of a bowl.
-    let rising: Vec<[(f32, f32); 2]> = outline.windows(2).filter(|w| w[1].1 > w[0].1 + 1e-5).map(|w| [w[0], w[1]]).collect();
-    let full: f32 = rising.iter().map(|[a, b]| (a.0 * a.0 + a.0 * b.0 + b.0 * b.0) / 3.0 * (b.1 - a.1)).sum::<f32>() / (most * most * (high - low));
-    let ends = outline.first().map_or(0.0, |o| o.0).max(outline.last().map_or(0.0, |o| o.0));
-    if rising.len() >= 4 && (0.55..0.76).contains(&full) && ends < most * 0.35 && (high - low) < most * 4.0 {
+    let rising: Vec<[(f32, f32); 2]> = outline
+        .windows(2)
+        .filter(|w| w[1].1 > w[0].1 + 1e-5)
+        .map(|w| [w[0], w[1]])
+        .collect();
+    let full: f32 = rising
+        .iter()
+        .map(|[a, b]| (a.0 * a.0 + a.0 * b.0 + b.0 * b.0) / 3.0 * (b.1 - a.1))
+        .sum::<f32>()
+        / (most * most * (high - low));
+    let ends = outline
+        .first()
+        .map_or(0.0, |o| o.0)
+        .max(outline.last().map_or(0.0, |o| o.0));
+    if rising.len() >= 4
+        && (0.55..0.76).contains(&full)
+        && ends < most * 0.35
+        && (high - low) < most * 4.0
+    {
         return vec![(Form::Ball, low, high, most)];
     }
     let mut all: Vec<(Form, f32, f32, f32)> = vec![];
     for [a, b] in rising {
         // A cone becomes a few steps.
-        let steps = if (a.0 - b.0).abs() > a.0.max(b.0) * 0.45 { 3 } else { 1 };
+        let steps = if (a.0 - b.0).abs() > a.0.max(b.0) * 0.45 {
+            3
+        } else {
+            1
+        };
         for s in 0..steps {
             let (t, u) = (s as f32 / steps as f32, (s + 1) as f32 / steps as f32);
             let (y0, y1) = (a.1 + (b.1 - a.1) * t, a.1 + (b.1 - a.1) * u);
@@ -185,7 +256,16 @@ fn round(outline: &[(f32, f32)]) -> Vec<(Form, f32, f32, f32)> {
             match all.last_mut() {
                 Some(l) if (l.2 - y0).abs() < 1e-4 && ((l.3 - r).abs() < most * 0.12 || small) => {
                     let (old, new) = (l.2 - l.1, y1 - y0);
-                    *l = (Form::Cylinder, l.1, y1, if small { l.3 } else { (l.3 * old + r * new) / (old + new) });
+                    *l = (
+                        Form::Cylinder,
+                        l.1,
+                        y1,
+                        if small {
+                            l.3
+                        } else {
+                            (l.3 * old + r * new) / (old + new)
+                        },
+                    );
                 }
                 _ if r > most * 0.02 => all.push((Form::Cylinder, y0, y1, r)),
                 _ => {}
@@ -199,7 +279,13 @@ fn round(outline: &[(f32, f32)]) -> Vec<(Form, f32, f32, f32)> {
 pub fn solids(name: &str) -> Option<(Vec<Solid>, Vec<Lamp>)> {
     let rest = name.strip_prefix(PREFIX)?;
     let (block, variant) = rest.split_once('/').unwrap_or((rest, "1"));
-    let (block, variant) = (find(block)?, variant.parse().ok().filter(|v| (1..=MAX_VARIANT).contains(v))?);
+    let (block, variant) = (
+        find(block)?,
+        variant
+            .parse()
+            .ok()
+            .filter(|v| (1..=MAX_VARIANT).contains(v))?,
+    );
     let mut m = Maker::new(super::seed(block, variant), variant);
     m.solids = Some(vec![]);
     (block.make)(&mut m);
@@ -234,9 +320,15 @@ pub fn solids(name: &str) -> Option<(Vec<Solid>, Vec<Lamp>)> {
 /// The colour of a picture where it isn't cut away.
 fn color_of(s: &crate::surface::Surface) -> Rgb {
     let tint = Vec3::from(s.info.color);
-    let Some(p) = &s.color else { return Rgb::from_linear(tint) };
+    let Some(p) = &s.color else {
+        return Rgb::from_linear(tint);
+    };
     let (mut sum, mut count) = (Vec3::ZERO, 0.0);
-    for c in p.pixels().step_by((p.pixels().len() / 4000).max(1)).filter(|c| c.0[3] > 128) {
+    for c in p
+        .pixels()
+        .step_by((p.pixels().len() / 4000).max(1))
+        .filter(|c| c.0[3] > 128)
+    {
         sum += Rgb([c.0[0], c.0[1], c.0[2]]).linear();
         count += 1.0;
     }
@@ -246,23 +338,46 @@ fn color_of(s: &crate::surface::Surface) -> Rgb {
 fn clouds(s: &super::Sheet) -> Vec<Solid> {
     let color = color_of(&s.surface);
     let middle = |c: &[(Vec3, Vec3, Vec2)]| c.iter().map(|k| k.0).sum::<Vec3>() / 4.0;
-    let cards: Vec<(Vec3, f32)> = s.corners.chunks_exact(4).map(|c| (middle(c), c[0].0.distance(c[2].0) * 0.5)).collect();
-    let (low, high) = cards.iter().fold((Vec3::MAX, Vec3::MIN), |(l, h), (p, r)| (l.min(*p - *r), h.max(*p + *r)));
+    let cards: Vec<(Vec3, f32)> = s
+        .corners
+        .chunks_exact(4)
+        .map(|c| (middle(c), c[0].0.distance(c[2].0) * 0.5))
+        .collect();
+    let (low, high) = cards.iter().fold((Vec3::MAX, Vec3::MIN), |(l, h), (p, r)| {
+        (l.min(*p - *r), h.max(*p + *r))
+    });
     if cards.is_empty() || (high - low).max_element() < 0.4 {
         return vec![];
     }
     let cell = ((high - low).max_element() / 3.2).max(0.5);
     let mut cells: BTreeMap<[i32; 3], Vec<(Vec3, f32)>> = BTreeMap::new();
     for c in cards {
-        cells.entry(((c.0 - low) / cell).floor().to_array().map(|v| v as i32)).or_default().push(c);
+        cells
+            .entry(((c.0 - low) / cell).floor().to_array().map(|v| v as i32))
+            .or_default()
+            .push(c);
     }
     let most = cells.values().map(Vec::len).max().unwrap_or(0);
     let dense = |c: &&Vec<(Vec3, f32)>| c.len() * 8 > most;
-    cells.values().filter(dense).map(|c| {
-        let (l, h) = c.iter().fold((Vec3::MAX, Vec3::MIN), |(l, h), (p, r)| (l.min(*p - *r * 0.5), h.max(*p + *r * 0.5)));
-        let size = (h - l).max(Vec3::splat(cell * 0.5)) * 1.1;
-        Solid { form: Form::Ball, at: (l + h) * 0.5, rot: Quat::IDENTITY, size, material: Material::Grass, color, leaf: true }
-    }).collect()
+    cells
+        .values()
+        .filter(dense)
+        .map(|c| {
+            let (l, h) = c.iter().fold((Vec3::MAX, Vec3::MIN), |(l, h), (p, r)| {
+                (l.min(*p - *r * 0.5), h.max(*p + *r * 0.5))
+            });
+            let size = (h - l).max(Vec3::splat(cell * 0.5)) * 1.1;
+            Solid {
+                form: Form::Ball,
+                at: (l + h) * 0.5,
+                rot: Quat::IDENTITY,
+                size,
+                material: Material::Grass,
+                color,
+                leaf: true,
+            }
+        })
+        .collect()
 }
 
 /// The colour that bark gets.
@@ -289,28 +404,58 @@ pub fn fewer(mut all: Vec<Solid>, most: usize) -> Vec<Solid> {
 }
 
 /// Any other shape as flat triangles, as few as it takes to know it again. Points are those of the mesh times `size`.
-pub fn from_mesh(mesh: &crate::mesh::Mesh, size: Vec3, most: usize, color_at: impl Fn(u32) -> (Material, Rgb)) -> Vec<Solid> {
+pub fn from_mesh(
+    mesh: &crate::mesh::Mesh,
+    size: Vec3,
+    most: usize,
+    color_at: impl Fn(u32) -> (Material, Rgb),
+) -> Vec<Solid> {
     let points: Vec<[f32; 3]> = mesh.vertices.iter().map(|v| v.pos).collect();
     if points.is_empty() {
         return vec![];
     }
     let bytes: &[u8] = bytemuck::cast_slice(&points);
-    let Ok(view) = meshopt::VertexDataAdapter::new(bytes, 12, 0) else { return vec![] };
+    let Ok(view) = meshopt::VertexDataAdapter::new(bytes, 12, 0) else {
+        return vec![];
+    };
     let few = meshopt::simplify_sloppy(&mesh.indices, &view, most * 3, 0.2, None);
-    let few = if few.len() < 12 { mesh.indices.clone() } else { few };
-    few.chunks_exact(3).take(most).flat_map(|t| {
-        let p = [0, 1, 2].map(|i| Vec3::from(points[t[i] as usize]) * size);
-        let n = (p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero();
-        let (material, color) = color_at(mesh.vertices[t[0] as usize].part);
-        wedges(p, SHEET).into_iter().map(move |(at, rot, size)| Solid { form: Form::Wedge, at: at - n * SHEET * 0.5, rot, size, material, color, leaf: false })
-    }).collect()
+    let few = if few.len() < 12 {
+        mesh.indices.clone()
+    } else {
+        few
+    };
+    few.chunks_exact(3)
+        .take(most)
+        .flat_map(|t| {
+            let p = [0, 1, 2].map(|i| Vec3::from(points[t[i] as usize]) * size);
+            let n = (p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero();
+            let (material, color) = color_at(mesh.vertices[t[0] as usize].part);
+            wedges(p, SHEET)
+                .into_iter()
+                .map(move |(at, rot, size)| Solid {
+                    form: Form::Wedge,
+                    at: at - n * SHEET * 0.5,
+                    rot,
+                    size,
+                    material,
+                    color,
+                    leaf: false,
+                })
+        })
+        .collect()
 }
 
 /// What a code of a part says about its colour.
 pub fn painted(part: u32) -> Option<(Material, Rgb)> {
     (part >> 31 == 1).then(|| {
-        let material = Material::ALL.get((part >> 24 & 0xf) as usize).copied().unwrap_or(Material::Plain);
-        (material, Rgb([(part >> 16) as u8, (part >> 8) as u8, part as u8]))
+        let material = Material::ALL
+            .get((part >> 24 & 0xf) as usize)
+            .copied()
+            .unwrap_or(Material::Plain);
+        (
+            material,
+            Rgb([(part >> 16) as u8, (part >> 8) as u8, part as u8]),
+        )
     })
 }
 
@@ -320,7 +465,15 @@ mod tests {
 
     #[test]
     fn small_things_are_few_solids() {
-        for (name, most) in [("coin", 3), ("gem", 2), ("star", 16), ("heart", 40), ("oak-tree", 40), ("birch-tree", 40), ("key", 30)] {
+        for (name, most) in [
+            ("coin", 3),
+            ("gem", 2),
+            ("star", 16),
+            ("heart", 40),
+            ("oak-tree", 40),
+            ("birch-tree", 40),
+            ("key", 30),
+        ] {
             let n = solids(&super::super::model_name(name, 1)).unwrap().0.len();
             println!("{name} {n}");
             assert!(n <= most, "{name} has {n} solids");
@@ -329,7 +482,11 @@ mod tests {
 
     #[test]
     fn a_triangle_is_covered_by_its_wedges() {
-        let p = [vec3(0.0, 0.0, 0.0), vec3(4.0, 0.0, 1.0), vec3(1.0, 3.0, 0.5)];
+        let p = [
+            vec3(0.0, 0.0, 0.0),
+            vec3(4.0, 0.0, 1.0),
+            vec3(1.0, 3.0, 0.5),
+        ];
         let two = wedges(p, 0.1);
         assert_eq!(two.len(), 2);
         let area = (p[1] - p[0]).cross(p[2] - p[0]).length() * 0.5;
@@ -337,7 +494,11 @@ mod tests {
         assert!((area - sum).abs() < 0.01, "{area} {sum}");
         for (at, rot, size) in two {
             // The two low corners and the high one at the back.
-            for c in [vec3(0.0, -0.5, -0.5), vec3(0.0, -0.5, 0.5), vec3(0.0, 0.5, 0.5)] {
+            for c in [
+                vec3(0.0, -0.5, -0.5),
+                vec3(0.0, -0.5, 0.5),
+                vec3(0.0, 0.5, 0.5),
+            ] {
                 let q = at + rot * (c * size);
                 let n = (p[1] - p[0]).cross(p[2] - p[0]);
                 let inside = (0..3).all(|i| (p[(i + 1) % 3] - p[i]).cross(q - p[i]).dot(n) > -0.02);
@@ -358,15 +519,30 @@ mod tests {
             let model = super::super::make(&name).unwrap();
             let (low, high) = all.iter().fold((Vec3::MAX, Vec3::MIN), |(l, h), s| {
                 let m = glam::Mat3::from_quat(s.rot);
-                let r = (m.x_axis.abs() * s.size.x + m.y_axis.abs() * s.size.y + m.z_axis.abs() * s.size.z) * 0.5;
+                let r = (m.x_axis.abs() * s.size.x
+                    + m.y_axis.abs() * s.size.y
+                    + m.z_axis.abs() * s.size.z)
+                    * 0.5;
                 (l.min(s.at - r), h.max(s.at + r))
             });
             let size = high - low;
             if std::env::var("LOUD").is_ok() {
-                eprintln!("{:<24}{:>6} solids  {size:.1}  {:.1}", b.name, all.len(), model.size);
+                eprintln!(
+                    "{:<24}{:>6} solids  {size:.1}  {:.1}",
+                    b.name,
+                    all.len(),
+                    model.size
+                );
             }
-            if all.is_empty() || (size - model.size).abs().max_element() > model.size.max_element() * 0.3 + 0.3 {
-                off.push(format!("{} {size:.1} {:.1} ({})", b.name, model.size, all.len()));
+            if all.is_empty()
+                || (size - model.size).abs().max_element() > model.size.max_element() * 0.3 + 0.3
+            {
+                off.push(format!(
+                    "{} {size:.1} {:.1} ({})",
+                    b.name,
+                    model.size,
+                    all.len()
+                ));
             }
         }
         assert!(none.len() < 14, "{none:?}");

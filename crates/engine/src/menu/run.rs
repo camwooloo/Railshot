@@ -7,7 +7,7 @@ use super::layout::{self, Ask as Places, Placed};
 use super::paint::{self, Canvas, Now};
 use super::theme::Skin;
 use super::values::{self, Known, Values, number, plain, truth};
-use super::{badge, Do, Element, Kind, Nav, Screen};
+use super::{Do, Element, Kind, Nav, Screen, badge};
 use egui::{Painter, Pos2, Rect, Vec2, vec2};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -136,10 +136,18 @@ struct Spot {
 impl Menus {
     /// Is there a badge of this name, in the project or ready-made?
     pub fn has_badge(&self, name: &str) -> bool {
-        badge::READY.iter().any(|r| r.name == name) || crate::assets::plain_name(name).is_ok_and(|n| self.root.join("badges").join(format!("{n}.json")).is_file())
+        badge::READY.iter().any(|r| r.name == name)
+            || crate::assets::plain_name(name)
+                .is_ok_and(|n| self.root.join("badges").join(format!("{n}.json")).is_file())
     }
     pub fn new(root: &Path, theme: &str, pause: &str) -> Self {
-        Self { root: root.into(), theme: theme.into(), pause: pause.into(), size: vec2(super::WIDE, super::HIGH), ..Default::default() }
+        Self {
+            root: root.into(),
+            theme: theme.into(),
+            pause: pause.into(),
+            size: vec2(super::WIDE, super::HIGH),
+            ..Default::default()
+        }
     }
 
     /// The scene or its files have changed. What is open stays open, with its values.
@@ -147,10 +155,17 @@ impl Menus {
         for (k, v) in std::mem::take(&mut old.values) {
             self.values.entry(k).or_insert(v);
         }
-        (self.settings, self.keys) = (std::mem::take(&mut old.settings), std::mem::take(&mut old.keys));
+        (self.settings, self.keys) = (
+            std::mem::take(&mut old.settings),
+            std::mem::take(&mut old.keys),
+        );
         for o in old.open.drain(..).filter(Open::live) {
             if !self.is_open(&o.name) && self.show(&o.name).is_ok() {
-                let new = self.open.iter_mut().find(|n| n.name == o.name).expect("it was just opened");
+                let new = self
+                    .open
+                    .iter_mut()
+                    .find(|n| n.name == o.name)
+                    .expect("it was just opened");
                 (new.since, new.focus, new.scroll) = (o.since, o.focus, o.scroll);
             }
         }
@@ -166,7 +181,11 @@ impl Menus {
     }
     /// The names of everything that is open, the front one last.
     pub fn names(&self) -> Vec<&str> {
-        self.open.iter().filter(|o| o.live()).map(|o| o.name.as_str()).collect()
+        self.open
+            .iter()
+            .filter(|o| o.live())
+            .map(|o| o.name.as_str())
+            .collect()
     }
     /// The menu in front, which takes the mouse and keys. Displays never do.
     fn front(&self) -> Option<usize> {
@@ -187,7 +206,9 @@ impl Menus {
     }
     /// When the next picture is wanted, if any.
     pub fn restless(&self) -> bool {
-        self.dirty || !self.open.is_empty() && (self.moving || self.wake.is_some_and(|w| w <= Instant::now()))
+        self.dirty
+            || !self.open.is_empty()
+                && (self.moving || self.wake.is_some_and(|w| w <= Instant::now()))
     }
 
     /// Files of screens have changed. What is open stays open.
@@ -225,11 +246,32 @@ impl Menus {
             self.values.entry(k.clone()).or_insert_with(|| v.clone());
         }
         self.open.retain(|o| o.name != name);
-        let place = if s.menu { self.open.len() } else { self.open.iter().position(|o| o.s.menu).unwrap_or(self.open.len()) };
+        let place = if s.menu {
+            self.open.len()
+        } else {
+            self.open
+                .iter()
+                .position(|o| o.s.menu)
+                .unwrap_or(self.open.len())
+        };
         if s.menu {
             (self.held, self.writing) = (None, None);
         }
-        self.open.insert(place, Open { name: name.into(), s, since: None, closing: None, focus: None, scroll: HashMap::new(), lit: HashMap::new(), parts: HashMap::new(), badges: HashMap::new(), placed: vec![] });
+        self.open.insert(
+            place,
+            Open {
+                name: name.into(),
+                s,
+                since: None,
+                closing: None,
+                focus: None,
+                scroll: HashMap::new(),
+                lit: HashMap::new(),
+                parts: HashMap::new(),
+                badges: HashMap::new(),
+                placed: vec![],
+            },
+        );
         self.dirty = true;
         Ok(())
     }
@@ -243,7 +285,13 @@ impl Menus {
     }
     /// All menus go, and displays stay.
     pub fn close(&mut self) {
-        for n in self.open.iter().filter(|o| o.s.menu).map(|o| o.name.clone()).collect::<Vec<_>>() {
+        for n in self
+            .open
+            .iter()
+            .filter(|o| o.s.menu)
+            .map(|o| o.name.clone())
+            .collect::<Vec<_>>()
+        {
             self.hide(&n);
         }
     }
@@ -272,7 +320,10 @@ impl Menus {
 
     /// A script changes an element, whether its screen is open or not.
     pub fn change(&mut self, screen: &str, id: &str, set: &Value) -> Result<(), String> {
-        let old = match (self.open.iter().find(|o| o.name == screen), self.known.get(screen)) {
+        let old = match (
+            self.open.iter().find(|o| o.name == screen),
+            self.known.get(screen),
+        ) {
             (Some(o), _) => o.s.clone(),
             (_, Some(s)) => s.clone(),
             _ => super::load(&self.folder(), screen)?,
@@ -289,7 +340,12 @@ impl Menus {
     }
 
     fn known<'a>(&'a self, item: Option<(&'a Value, usize)>) -> Known<'a> {
-        Known { values: &self.values, settings: &self.settings, keys: &self.keys, item }
+        Known {
+            values: &self.values,
+            settings: &self.settings,
+            keys: &self.keys,
+            item,
+        }
     }
 
     /// Everything in the front menu that can be chosen now.
@@ -297,16 +353,40 @@ impl Menus {
         let Some(i) = self.front() else { return vec![] };
         if self.open[i].placed.is_empty() {
             // Nobody has seen it yet, as in an engine without a window.
-            let guess = |e: &Element, t: &str, _: f32| vec2(t.chars().count() as f32, 1.28) * paint::usual_size(e) * vec2(0.5, 1.0);
-            let placed = layout::place(&self.open[i].s, self.size, &Places { known: self.known(None), scroll: &self.open[i].scroll, force: &[], measure: &guess });
+            let guess = |e: &Element, t: &str, _: f32| {
+                vec2(t.chars().count() as f32, 1.28) * paint::usual_size(e) * vec2(0.5, 1.0)
+            };
+            let placed = layout::place(
+                &self.open[i].s,
+                self.size,
+                &Places {
+                    known: self.known(None),
+                    scroll: &self.open[i].scroll,
+                    force: &[],
+                    measure: &guess,
+                },
+            );
             self.open[i].placed = placed;
         }
         let o = &self.open[i];
         let usable = |p: &&Placed| {
-            let Some(e) = o.s.elements.get(p.e) else { return false };
-            e.pressable() && self.known(p.item.as_ref().map(|(v, n)| (v, *n))).holds(&e.needs)
+            let Some(e) = o.s.elements.get(p.e) else {
+                return false;
+            };
+            e.pressable()
+                && self
+                    .known(p.item.as_ref().map(|(v, n)| (v, *n)))
+                    .holds(&e.needs)
         };
-        o.placed.iter().filter(usable).map(|p| Spot { key: p.key.clone(), e: p.e, rect: p.rect }).collect()
+        o.placed
+            .iter()
+            .filter(usable)
+            .map(|p| Spot {
+                key: p.key.clone(),
+                e: p.e,
+                rect: p.rect,
+            })
+            .collect()
     }
 
     /// Move through the front menu with keys or a gamepad. True if a menu has used it.
@@ -315,7 +395,8 @@ impl Menus {
             return true;
         }
         let Some(front) = self.front() else {
-            if nav == Nav::Pause && !self.pause.is_empty() && self.show(&self.pause.clone()).is_ok() {
+            if nav == Nav::Pause && !self.pause.is_empty() && self.show(&self.pause.clone()).is_ok()
+            {
                 self.by_keys = true;
                 return true;
             }
@@ -329,7 +410,11 @@ impl Menus {
             return true;
         }
         if matches!(nav, Nav::Back | Nav::Pause) {
-            let back = self.open[front].s.back.clone().unwrap_or_else(|| vec![Do::Back]);
+            let back = self.open[front]
+                .s
+                .back
+                .clone()
+                .unwrap_or_else(|| vec![Do::Back]);
             if !back.is_empty() {
                 self.sounds.push("cancel".into());
                 self.perform(&back, None);
@@ -339,7 +424,9 @@ impl Menus {
         let first_time = !std::mem::replace(&mut self.by_keys, true);
         self.dirty = true;
         let spots = self.spots();
-        let Some(now) = self.focused(&spots) else { return true };
+        let Some(now) = self.focused(&spots) else {
+            return true;
+        };
         // The first key only shows where one is.
         if first_time && self.open[front].focus.is_none() && nav != Nav::Accept {
             self.open[front].focus = Some(spots[now].key.clone());
@@ -351,8 +438,13 @@ impl Menus {
                 let _ = self.press_key(&spots[now].key.clone(), None);
                 return true;
             }
-            Nav::Left | Nav::Right if matches!(kind, Kind::Slider | Kind::Choice | Kind::Switch) => {
-                self.adjust(&spots[now].key.clone(), if nav == Nav::Left { -1.0 } else { 1.0 });
+            Nav::Left | Nav::Right
+                if matches!(kind, Kind::Slider | Kind::Choice | Kind::Switch) =>
+            {
+                self.adjust(
+                    &spots[now].key.clone(),
+                    if nav == Nav::Left { -1.0 } else { 1.0 },
+                );
                 return true;
             }
             Nav::Next => (now + 1) % spots.len(),
@@ -371,28 +463,56 @@ impl Menus {
     /// Where the focus is, or where it starts.
     fn focused(&self, spots: &[Spot]) -> Option<usize> {
         let o = &self.open[self.front()?];
-        let at = o.focus.as_ref().and_then(|f| spots.iter().position(|s| s.key == *f));
-        at.or_else(|| spots.iter().position(|s| o.s.elements[s.e].first)).or(if spots.is_empty() { None } else { Some(0) })
+        let at = o
+            .focus
+            .as_ref()
+            .and_then(|f| spots.iter().position(|s| s.key == *f));
+        at.or_else(|| spots.iter().position(|s| o.s.elements[s.e].first))
+            .or(if spots.is_empty() { None } else { Some(0) })
     }
 
     /// Scroll so far that an element can be seen.
     fn reveal(&mut self, i: usize, key: &str) {
         let o = &mut self.open[i];
-        let Some(p) = o.placed.iter().find(|p| p.key == key) else { return };
-        let Some(around) = p.scrolls.as_ref().and_then(|s| o.placed.iter().find(|q| q.key == *s)) else { return };
+        let Some(p) = o.placed.iter().find(|p| p.key == key) else {
+            return;
+        };
+        let Some(around) = p
+            .scrolls
+            .as_ref()
+            .and_then(|s| o.placed.iter().find(|q| q.key == *s))
+        else {
+            return;
+        };
         let (gap, old) = (16.0, o.scroll.get(&around.key).copied().unwrap_or(0.0));
-        let by = (p.rect.bottom() + gap - around.rect.bottom()).max(0.0) + (p.rect.top() - gap - around.rect.top()).min(0.0);
-        o.scroll.insert(around.key.clone(), (old + by).clamp(0.0, around.more));
+        let by = (p.rect.bottom() + gap - around.rect.bottom()).max(0.0)
+            + (p.rect.top() - gap - around.rect.top()).min(0.0);
+        o.scroll
+            .insert(around.key.clone(), (old + by).clamp(0.0, around.more));
     }
 
     /// Press an element by the name of its screen and its id, as an AI tool does. `value` is for sliders, choices and text fields.
     pub fn press(&mut self, id: &str, value: Option<Value>) -> Result<(), String> {
         let spots = self.spots();
         if self.front().is_none() {
-            return Err(format!("no menu is open. Open are: {}", if self.open.is_empty() { "none".into() } else { self.names().join(", ") }));
+            return Err(format!(
+                "no menu is open. Open are: {}",
+                if self.open.is_empty() {
+                    "none".into()
+                } else {
+                    self.names().join(", ")
+                }
+            ));
         }
         if !spots.iter().any(|s| s.key == id) {
-            return Err(format!("'{id}' can't be pressed now. These can: {}", spots.iter().map(|s| s.key.as_str()).collect::<Vec<_>>().join(", ")));
+            return Err(format!(
+                "'{id}' can't be pressed now. These can: {}",
+                spots
+                    .iter()
+                    .map(|s| s.key.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
         }
         self.press_key(id, value)
     }
@@ -405,7 +525,9 @@ impl Menus {
     }
 
     fn press_key(&mut self, key: &str, value: Option<Value>) -> Result<(), String> {
-        let Some((i, e, item, _)) = self.element(key) else { return Err(format!("there is no '{key}'")) };
+        let Some((i, e, item, _)) = self.element(key) else {
+            return Err(format!("there is no '{key}'"));
+        };
         self.open[i].focus = Some(key.into());
         self.dirty = true;
         let sound = match e.sound.as_str() {
@@ -434,7 +556,10 @@ impl Menus {
             Kind::Slider => match value {
                 Some(v) => {
                     let most = self.known(None).number(&e.max).unwrap_or(1.0);
-                    self.player_sets(&e, json!(number(&v).clamp(e.min as f64, most.max(e.min as f64))));
+                    self.player_sets(
+                        &e,
+                        json!(number(&v).clamp(e.min as f64, most.max(e.min as f64))),
+                    );
                 }
                 None => return Ok(()),
             },
@@ -454,7 +579,10 @@ impl Menus {
     }
 
     fn tell(&mut self, i: usize, e: &Element, item: &Option<(Value, usize)>) {
-        let mut m = Map::from_iter([("screen".to_string(), json!(self.open[i].name)), ("id".to_string(), json!(e.id))]);
+        let mut m = Map::from_iter([
+            ("screen".to_string(), json!(self.open[i].name)),
+            ("id".to_string(), json!(e.id)),
+        ]);
         if !e.value.is_empty() {
             m.insert("value".into(), self.get(&e.value).unwrap_or_default());
         }
@@ -471,7 +599,8 @@ impl Menus {
             return;
         }
         self.set(&e.value, v.clone());
-        self.messages.push(("changed".into(), json!({ "name": e.value, "value": v })));
+        self.messages
+            .push(("changed".into(), json!({ "name": e.value, "value": v })));
     }
 
     fn choose(&mut self, e: &Element, by: i32) {
@@ -479,13 +608,21 @@ impl Menus {
             return;
         }
         let now = self.get(&e.value).map(|v| plain(&v)).unwrap_or_default();
-        let at = e.options.iter().position(|o| paint::option(o).0 == now).map_or(0, |i| (i as i32 + by).rem_euclid(e.options.len() as i32) as usize);
+        let at = e
+            .options
+            .iter()
+            .position(|o| paint::option(o).0 == now)
+            .map_or(0, |i| {
+                (i as i32 + by).rem_euclid(e.options.len() as i32) as usize
+            });
         self.player_sets(e, read(paint::option(&e.options[at]).0));
     }
 
     /// Left or right on a slider, a choice or a switch.
     fn adjust(&mut self, key: &str, by: f32) {
-        let Some((i, e, ..)) = self.element(key) else { return };
+        let Some((i, e, ..)) = self.element(key) else {
+            return;
+        };
         self.open[i].focus = Some(key.into());
         self.sounds.push("hover".into());
         match e.kind {
@@ -493,7 +630,11 @@ impl Menus {
             Kind::Switch => self.player_sets(&e, json!(by > 0.0)),
             _ => {
                 let most = self.known(None).number(&e.max).unwrap_or(1.0);
-                let step = if e.step > 0.0 { e.step as f64 } else { (most - e.min as f64) / 20.0 };
+                let step = if e.step > 0.0 {
+                    e.step as f64
+                } else {
+                    (most - e.min as f64) / 20.0
+                };
                 let old = self.get(&e.value).map_or(0.0, |v| number(&v));
                 let new = ((old / step).round() + by as f64) * step;
                 self.player_sets(&e, json!(rounded(new.clamp(e.min as f64, most))));
@@ -503,13 +644,25 @@ impl Menus {
 
     /// Put a slider where the mouse is. `x` is in units.
     fn slide(&mut self, key: &str, x: f32) {
-        let Some((_, e, _, rect)) = self.element(key) else { return };
+        let Some((_, e, _, rect)) = self.element(key) else {
+            return;
+        };
         let t = paint::track(&e, rect, 1.0);
         let most = self.known(None).number(&e.max).unwrap_or(1.0);
-        let (least, part) = (e.min as f64, ((x - t.left()) / t.width()).clamp(0.0, 1.0) as f64);
+        let (least, part) = (
+            e.min as f64,
+            ((x - t.left()) / t.width()).clamp(0.0, 1.0) as f64,
+        );
         let v = least + (most - least) * part;
-        let step = if e.step > 0.0 { e.step as f64 } else { (most - least) / 100.0 };
-        self.player_sets(&e, json!(rounded(((v / step).round() * step).clamp(least, most))));
+        let step = if e.step > 0.0 {
+            e.step as f64
+        } else {
+            (most - least) / 100.0
+        };
+        self.player_sets(
+            &e,
+            json!(rounded(((v / step).round() * step).clamp(least, most))),
+        );
     }
 
     /// Do what a press or Escape does.
@@ -539,12 +692,19 @@ impl Menus {
                 }
                 Do::Send(n) => {
                     let n = words(n);
-                    self.messages.push((n, item.map_or(Value::Null, |(v, _)| v.clone())));
+                    self.messages
+                        .push((n, item.map_or(Value::Null, |(v, _)| v.clone())));
                 }
                 Do::Set(n, v) => {
                     let v = match v {
                         // A whole value as it is, such as an entry of a list.
-                        Value::String(s) if s.starts_with('{') && s.find('}') == Some(s.len() - 1) => self.known(item).get(&s[1..s.len() - 1]).map_or(Value::Null, |v| v.into_owned()),
+                        Value::String(s)
+                            if s.starts_with('{') && s.find('}') == Some(s.len() - 1) =>
+                        {
+                            self.known(item)
+                                .get(&s[1..s.len() - 1])
+                                .map_or(Value::Null, |v| v.into_owned())
+                        }
                         Value::String(s) => json!(words(s)),
                         v => v.clone(),
                     };
@@ -573,7 +733,11 @@ impl Menus {
                     self.catching = Some(n.clone());
                     self.wishes.push(Wish::Bind(n));
                 }
-                Do::Reset(what) => self.wishes.push(if what == "keys" { Wish::ResetKeys } else { Wish::ResetSettings }),
+                Do::Reset(what) => self.wishes.push(if what == "keys" {
+                    Wish::ResetKeys
+                } else {
+                    Wish::ResetSettings
+                }),
             }
         }
     }
@@ -591,7 +755,12 @@ impl Menus {
                 let old = self.get(&e.value).map(|v| plain(&v)).unwrap_or_default();
                 let most = self.known(None).number(&e.max).unwrap_or(40.0).max(1.0) as usize;
                 let keep = old.chars().count().saturating_sub(hand.erase);
-                let new: String = old.chars().take(keep).chain(hand.text.chars().filter(|c| !c.is_control())).take(most).collect();
+                let new: String = old
+                    .chars()
+                    .take(keep)
+                    .chain(hand.text.chars().filter(|c| !c.is_control()))
+                    .take(most)
+                    .collect();
                 if new != old {
                     self.player_sets(&e, json!(new));
                 }
@@ -611,11 +780,25 @@ impl Menus {
         let at = ((at - area.min) / scale).to_pos2();
         let spots = self.spots();
         let o = &self.open[front];
-        let seen = |key: &str| o.placed.iter().find(|p| p.key == key).is_some_and(|p| p.clip.contains(at));
-        let over = spots.iter().rev().find(|s| s.rect.contains(at) && seen(&s.key)).map(|s| s.key.clone());
+        let seen = |key: &str| {
+            o.placed
+                .iter()
+                .find(|p| p.key == key)
+                .is_some_and(|p| p.clip.contains(at))
+        };
+        let over = spots
+            .iter()
+            .rev()
+            .find(|s| s.rect.contains(at) && seen(&s.key))
+            .map(|s| s.key.clone());
         if hand.wheel != 0.0 {
             // The smallest one around the mouse.
-            if let Some(p) = o.placed.iter().rev().find(|p| p.more > 0.0 && p.rect.contains(at)) {
+            if let Some(p) = o
+                .placed
+                .iter()
+                .rev()
+                .find(|p| p.more > 0.0 && p.rect.contains(at))
+            {
                 let (key, more) = (p.key.clone(), p.more);
                 let s = self.open[front].scroll.entry(key).or_insert(0.0);
                 *s = (*s - hand.wheel).clamp(0.0, more);
@@ -650,8 +833,16 @@ impl Menus {
                     match self.element(&key) {
                         // The arrow on the left goes back.
                         Some((_, e, _, r)) if e.kind == Kind::Choice => {
-                            let middle = if e.text.is_empty() { r.center().x } else { r.left() + r.width() * 0.625 };
-                            if at.x < middle && (e.text.is_empty() || at.x > r.center().x) { self.adjust(&key, -1.0) } else { drop(self.press_key(&key, None)) }
+                            let middle = if e.text.is_empty() {
+                                r.center().x
+                            } else {
+                                r.left() + r.width() * 0.625
+                            };
+                            if at.x < middle && (e.text.is_empty() || at.x > r.center().x) {
+                                self.adjust(&key, -1.0)
+                            } else {
+                                drop(self.press_key(&key, None))
+                            }
                         }
                         _ => drop(self.press_key(&key, None)),
                     }
@@ -670,54 +861,118 @@ impl Menus {
         self.wake = None;
         let (size, scale) = layout::field(area.size());
         self.size = size;
-        self.open.retain(|o| o.closing.is_none_or(|t| time - t < leaving(&o.s)));
+        self.open
+            .retain(|o| o.closing.is_none_or(|t| time - t < leaving(&o.s)));
         let front = self.front();
         let alone = front.filter(|i| self.open[*i].s.alone);
         let root = self.root.clone();
         for i in 0..self.open.len() {
             let o = &self.open[i];
             // Only the menu in front is there, and those that are just leaving.
-            if o.live() && (o.s.menu && Some(i) != front || !o.s.menu && (alone.is_some() || self.filmed)) {
+            if o.live()
+                && (o.s.menu && Some(i) != front || !o.s.menu && (alone.is_some() || self.filmed))
+            {
                 continue;
             }
             let skin = Skin::of(&o.s, &self.theme);
-            let mut o = std::mem::replace(&mut self.open[i], Open { name: String::new(), s: Screen::default(), since: None, closing: None, focus: None, scroll: HashMap::new(), lit: HashMap::new(), parts: HashMap::new(), badges: HashMap::new(), placed: vec![] });
+            let mut o = std::mem::replace(
+                &mut self.open[i],
+                Open {
+                    name: String::new(),
+                    s: Screen::default(),
+                    since: None,
+                    closing: None,
+                    focus: None,
+                    scroll: HashMap::new(),
+                    lit: HashMap::new(),
+                    parts: HashMap::new(),
+                    badges: HashMap::new(),
+                    placed: vec![],
+                },
+            );
             let since = *o.since.get_or_insert(time);
             let part = match o.closing {
                 Some(t) => 1.0 - ((time - t) / leaving(&o.s).max(0.001)) as f32,
-                None if o.s.seconds > 0.0 && !self.at_once => ((time - since) as f32 / o.s.seconds).min(1.0),
+                None if o.s.seconds > 0.0 && !self.at_once => {
+                    ((time - since) as f32 / o.s.seconds).min(1.0)
+                }
                 None => 1.0,
             };
             self.moving |= part < 1.0 || o.closing.is_some();
-            let (alpha, away, big) = if o.closing.is_some() { (part.clamp(0.0, 1.0), Vec2::ZERO, 1.0) } else { paint::entering(o.s.enter, part) };
+            let (alpha, away, big) = if o.closing.is_some() {
+                (part.clamp(0.0, 1.0), Vec2::ZERO, 1.0)
+            } else {
+                paint::entering(o.s.enter, part)
+            };
             let known = self.known(None);
-            let measure = |e: &Element, t: &str, w: f32| paint::measure(p.ctx(), &root, &skin, e, t, w);
-            o.placed = layout::place(&o.s, size, &Places { known, scroll: &o.scroll, force: &[], measure: &measure });
-            let mut canvas = Canvas { p: p.clone(), origin: area.min, scale, skin, alpha, root: &root, time: time - since, wait: self.at_once };
+            let measure =
+                |e: &Element, t: &str, w: f32| paint::measure(p.ctx(), &root, &skin, e, t, w);
+            o.placed = layout::place(
+                &o.s,
+                size,
+                &Places {
+                    known,
+                    scroll: &o.scroll,
+                    force: &[],
+                    measure: &measure,
+                },
+            );
+            let mut canvas = Canvas {
+                p: p.clone(),
+                origin: area.min,
+                scale,
+                skin,
+                alpha,
+                root: &root,
+                time: time - since,
+                wait: self.at_once,
+            };
             canvas.behind(&o.s, area);
             canvas.scale = scale * big;
             canvas.origin = area.min + away * scale + area.size() * (1.0 - big) * 0.5;
-            let focus = if Some(i) == front { self.focus_now(&o) } else { None };
+            let focus = if Some(i) == front {
+                self.focus_now(&o)
+            } else {
+                None
+            };
             let mut moving = false;
             let mut wake: Option<f32> = None;
             let mut heard = vec![];
             for q in &o.placed {
                 let e = &o.s.elements[q.e];
-                let known = Known { item: q.item.as_ref().map(|(v, n)| (v, *n)), ..known };
-                let mut now = Now { chosen: self.by_keys && focus.as_ref() == Some(&q.key), down: self.held.as_ref() == Some(&q.key), ..Default::default() };
+                let known = Known {
+                    item: q.item.as_ref().map(|(v, n)| (v, *n)),
+                    ..known
+                };
+                let mut now = Now {
+                    chosen: self.by_keys && focus.as_ref() == Some(&q.key),
+                    down: self.held.as_ref() == Some(&q.key),
+                    ..Default::default()
+                };
                 if e.pressable() {
                     let on = focus.as_ref() == Some(&q.key) && known.holds(&e.needs);
                     now.lit = glide(&mut o.lit, &q.key, on as u8 as f32, dt * 14.0, &mut moving);
-                    now.busy = self.writing.as_ref() == Some(&q.key) || e.kind == Kind::Key && self.catching.as_ref().is_some_and(|a| e.does.iter().any(|d| matches!(d, Do::Bind(n) if known.words(n) == *a)));
+                    now.busy = self.writing.as_ref() == Some(&q.key)
+                        || e.kind == Kind::Key
+                            && self.catching.as_ref().is_some_and(|a| {
+                                e.does
+                                    .iter()
+                                    .any(|d| matches!(d, Do::Bind(n) if known.words(n) == *a))
+                            });
                     moving |= now.busy;
                 }
                 if matches!(e.kind, Kind::Bar | Kind::Ring | Kind::Slider | Kind::Switch) {
                     let want = share(e, &known);
                     let fresh = !o.parts.contains_key(&q.key);
-                    let (shown, trail, wait) = o.parts.entry(q.key.clone()).or_insert((want, want, 0.0));
+                    let (shown, trail, wait) =
+                        o.parts.entry(q.key.clone()).or_insert((want, want, 0.0));
                     if !fresh {
                         // A slider stays under the mouse.
-                        let fast = if e.kind == Kind::Slider { 1.0 } else { 1.0 - (-dt * 14.0).exp() };
+                        let fast = if e.kind == Kind::Slider {
+                            1.0
+                        } else {
+                            1.0 - (-dt * 14.0).exp()
+                        };
                         *shown += (want - *shown) * fast;
                         if (want - *shown).abs() < 0.001 {
                             *shown = want;
@@ -732,20 +987,39 @@ impl Menus {
                         }
                         moving |= *shown != want || *trail != *shown;
                     }
-                    (now.part, now.trail) = (*shown, if e.kind == Kind::Bar { *trail } else { 0.0 });
+                    (now.part, now.trail) =
+                        (*shown, if e.kind == Kind::Bar { *trail } else { 0.0 });
                 } else if q.more > 0.0 {
                     now.part = o.scroll.get(&q.key).map_or(0.0, |s| s / q.more);
                 }
                 if e.kind == Kind::Badge && !self.at_once {
-                    let (name, value) = (known.words(&e.picture), known.get(&e.value).map(|v| v.into_owned()));
-                    let fresh = || Playing { name: String::new(), value: None, plays: false, began: None, heard: -1.0 };
+                    let (name, value) = (
+                        known.words(&e.picture),
+                        known.get(&e.value).map(|v| v.into_owned()),
+                    );
+                    let fresh = || Playing {
+                        name: String::new(),
+                        value: None,
+                        plays: false,
+                        began: None,
+                        heard: -1.0,
+                    };
                     let first = !o.badges.contains_key(&q.key);
                     let b = o.badges.entry(q.key.clone()).or_insert_with(fresh);
                     if first || b.name != name || b.value != value {
-                        *b = Playing { plays: e.play == super::Plays::Shown || e.play == super::Plays::Change && !first, name, value, ..fresh() };
+                        *b = Playing {
+                            plays: e.play == super::Plays::Shown
+                                || e.play == super::Plays::Change && !first,
+                            name,
+                            value,
+                            ..fresh()
+                        };
                     }
                     if let Some(found) = badge::play::find(p.ctx(), &root, &b.name) {
-                        let fine = canvas.scale * p.pixels_per_point() * q.rect.width().min(q.rect.height()) / (badge::play::FIELD * 2.0);
+                        let fine = canvas.scale
+                            * p.pixels_per_point()
+                            * q.rect.width().min(q.rect.height())
+                            / (badge::play::FIELD * 2.0);
                         if badge::play::pictures(p.ctx(), &found, fine, false).is_none() {
                             // It starts once it can be seen.
                             moving = true;
@@ -781,7 +1055,12 @@ impl Menus {
             return o.focus.clone();
         }
         let can = |p: &&Placed| o.s.elements[p.e].pressable();
-        o.placed.iter().filter(can).find(|p| o.s.elements[p.e].first).or_else(|| o.placed.iter().find(can)).map(|p| p.key.clone())
+        o.placed
+            .iter()
+            .filter(can)
+            .find(|p| o.s.elements[p.e].first)
+            .or_else(|| o.placed.iter().find(can))
+            .map(|p| p.key.clone())
     }
 
     /// What an AI tool gets to see: what is open, what it says and what can be pressed.
@@ -792,8 +1071,13 @@ impl Menus {
         if let Some(i) = front {
             let o = &self.open[i];
             for key in &spots {
-                let Some(p) = o.placed.iter().find(|p| p.key == *key) else { continue };
-                let (e, k) = (&o.s.elements[p.e], self.known(p.item.as_ref().map(|(v, n)| (v, *n))));
+                let Some(p) = o.placed.iter().find(|p| p.key == *key) else {
+                    continue;
+                };
+                let (e, k) = (
+                    &o.s.elements[p.e],
+                    self.known(p.item.as_ref().map(|(v, n)| (v, *n))),
+                );
                 let mut v = json!({ "id": key, "kind": e.kind, "text": k.words(&e.text) });
                 if !e.value.is_empty() {
                     v["value"] = self.get(&e.value).unwrap_or_default();
@@ -809,7 +1093,11 @@ impl Menus {
     }
     /// The values of the game, without the long lists that the engine fills in.
     pub fn told(&self) -> Map<String, Value> {
-        self.values.iter().filter(|(k, _)| !matches!(k.as_str(), "actions" | "saved_games")).map(|(k, v)| (k.clone(), v.clone())).collect()
+        self.values
+            .iter()
+            .filter(|(k, _)| !matches!(k.as_str(), "actions" | "saved_games"))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect()
     }
 }
 
@@ -825,7 +1113,11 @@ pub fn share(e: &Element, k: &Known) -> f32 {
     }
     let most = k.number(&e.max).unwrap_or(1.0);
     let whole = most - e.min as f64;
-    if whole <= 0.0 { 0.0 } else { (((v - e.min as f64) / whole) as f32).clamp(0.0, 1.0) }
+    if whole <= 0.0 {
+        0.0
+    } else {
+        (((v - e.min as f64) / whole) as f32).clamp(0.0, 1.0)
+    }
 }
 
 fn glide(all: &mut HashMap<String, f32>, key: &str, want: f32, by: f32, moving: &mut bool) -> f32 {
@@ -833,7 +1125,11 @@ fn glide(all: &mut HashMap<String, f32>, key: &str, want: f32, by: f32, moving: 
     if now == want {
         return now;
     }
-    let new = if want > now { (now + by).min(want) } else { (now - by * 0.6).max(want) };
+    let new = if want > now {
+        (now + by).min(want)
+    } else {
+        (now - by * 0.6).max(want)
+    };
     *moving |= new != want;
     all.insert(key.into(), new);
     new
@@ -841,7 +1137,10 @@ fn glide(all: &mut HashMap<String, f32>, key: &str, want: f32, by: f32, moving: 
 
 /// "3" is a number and "low" is a word.
 fn read(text: &str) -> Value {
-    serde_json::from_str(text).ok().filter(|v: &Value| v.is_number() || v.is_boolean()).unwrap_or_else(|| json!(text))
+    serde_json::from_str(text)
+        .ok()
+        .filter(|v: &Value| v.is_number() || v.is_boolean())
+        .unwrap_or_else(|| json!(text))
 }
 
 fn rounded(v: f64) -> f64 {
@@ -859,35 +1158,100 @@ fn nearest(spots: &[Spot], now: usize, nav: Nav) -> usize {
     };
     let across = |r: &Rect| {
         // No distance to the side as long as both overlap there.
-        let (a, b, c, e) = if d.x == 0.0 { (from.left(), from.right(), r.left(), r.right()) } else { (from.top(), from.bottom(), r.top(), r.bottom()) };
+        let (a, b, c, e) = if d.x == 0.0 {
+            (from.left(), from.right(), r.left(), r.right())
+        } else {
+            (from.top(), from.bottom(), r.top(), r.bottom())
+        };
         (c - b).max(a - e).max(0.0) + ((a + b) - (c + e)).abs() * 0.05
     };
     let along = |r: &Rect| (r.center() - from.center()).dot(d);
     let best = |f: &dyn Fn(&Rect) -> Option<f32>| {
-        spots.iter().enumerate().filter(|(i, _)| *i != now).filter_map(|(i, s)| Some((i, f(&s.rect)?))).min_by(|a, b| a.1.total_cmp(&b.1)).map(|b| b.0)
+        spots
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != now)
+            .filter_map(|(i, s)| Some((i, f(&s.rect)?)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|b| b.0)
     };
     best(&|r| (along(r) > 4.0).then(|| along(r) + across(r) * 3.0))
-        .or_else(|| if d.x == 0.0 { best(&|r| (along(r) < -4.0).then(|| along(r) + across(r) * 3.0)) } else { None })
+        .or_else(|| {
+            if d.x == 0.0 {
+                best(&|r| (along(r) < -4.0).then(|| along(r) + across(r) * 3.0))
+            } else {
+                None
+            }
+        })
         .unwrap_or(now)
 }
 
 /// A whole screen as it looks at rest, for the designer and for pictures. Gives back where everything is.
 #[allow(clippy::too_many_arguments)]
-pub fn still(p: &Painter, area: Rect, s: &Screen, theme: &str, root: &Path, keys: &BTreeMap<String, String>, settings: &Values, force: &[String], time: f64) -> Vec<Placed> {
+pub fn still(
+    p: &Painter,
+    area: Rect,
+    s: &Screen,
+    theme: &str,
+    root: &Path,
+    keys: &BTreeMap<String, String>,
+    settings: &Values,
+    force: &[String],
+    time: f64,
+) -> Vec<Placed> {
     let values = s.example_values();
     let skin = Skin::of(s, theme);
     let (size, scale) = layout::field(area.size());
-    let known = Known { values: &values, settings, keys, item: None };
+    let known = Known {
+        values: &values,
+        settings,
+        keys,
+        item: None,
+    };
     let none = HashMap::new();
     let measure = |e: &Element, t: &str, w: f32| paint::measure(p.ctx(), root, &skin, e, t, w);
-    let placed = layout::place(s, size, &Places { known, scroll: &none, force, measure: &measure });
-    let canvas = Canvas { p: p.clone(), origin: area.min, scale, skin, alpha: 1.0, root, time, wait: true };
+    let placed = layout::place(
+        s,
+        size,
+        &Places {
+            known,
+            scroll: &none,
+            force,
+            measure: &measure,
+        },
+    );
+    let canvas = Canvas {
+        p: p.clone(),
+        origin: area.min,
+        scale,
+        skin,
+        alpha: 1.0,
+        root,
+        time,
+        wait: true,
+    };
     canvas.behind(s, area);
     for q in &placed {
         let e = &s.elements[q.e];
-        let known = Known { item: q.item.as_ref().map(|(v, n)| (v, *n)), ..known };
-        let part = if matches!(e.kind, Kind::Bar | Kind::Ring | Kind::Slider | Kind::Switch) { share(e, &known) } else { 0.0 };
-        canvas.element(e, q, &known, &Now { part, trail: part, ..Default::default() });
+        let known = Known {
+            item: q.item.as_ref().map(|(v, n)| (v, *n)),
+            ..known
+        };
+        let part = if matches!(e.kind, Kind::Bar | Kind::Ring | Kind::Slider | Kind::Switch) {
+            share(e, &known)
+        } else {
+            0.0
+        };
+        canvas.element(
+            e,
+            q,
+            &known,
+            &Now {
+                part,
+                trail: part,
+                ..Default::default()
+            },
+        );
     }
     placed
 }
@@ -901,8 +1265,22 @@ pub fn on_screen(area: Rect, r: Rect) -> Rect {
 /// Words for keys and settings as a new player has them, for pictures without a game.
 pub fn examples() -> (BTreeMap<String, String>, Values) {
     let c = crate::controls::Controls::default();
-    let more = [("crouch", "Ctrl"), ("reload", "R"), ("inventory", "I"), ("map", "M"), ("pause", "Esc")].map(|(a, b)| (a.to_string(), b.to_string()));
-    let keys = more.into_iter().chain(c.actions.iter().map(|a| (a.name.clone(), c.words(&a.name, false, Default::default())))).collect();
+    let more = [
+        ("crouch", "Ctrl"),
+        ("reload", "R"),
+        ("inventory", "I"),
+        ("map", "M"),
+        ("pause", "Esc"),
+    ]
+    .map(|(a, b)| (a.to_string(), b.to_string()));
+    let keys = more
+        .into_iter()
+        .chain(
+            c.actions
+                .iter()
+                .map(|a| (a.name.clone(), c.words(&a.name, false, Default::default()))),
+        )
+        .collect();
     let settings = [
         ("volume", json!(0.8)),
         ("music_volume", json!(0.6)),
@@ -950,7 +1328,14 @@ mod tests {
     }
     fn draw(m: &mut Menus, time: f64, hand: Hand) {
         let ctx = egui::Context::default();
-        let mut out = ctx.run_ui(Default::default(), |ui| m.draw(ui.painter(), Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1080.0)), time, &hand));
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            m.draw(
+                ui.painter(),
+                Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1080.0)),
+                time,
+                &hand,
+            )
+        });
         out.textures_delta.clear();
     }
 
@@ -970,7 +1355,10 @@ mod tests {
         m.navigate(Nav::Right);
         m.navigate(Nav::Accept);
         assert_eq!(m.get("coins"), Some(json!(2.0)));
-        assert_eq!(m.messages.iter().map(|m| m.0.as_str()).collect::<Vec<_>>(), ["press", "bought"]);
+        assert_eq!(
+            m.messages.iter().map(|m| m.0.as_str()).collect::<Vec<_>>(),
+            ["press", "bought"]
+        );
         m.press("more", None).unwrap();
         assert_eq!(m.names(), ["hud", "pause", "options"]);
         assert!(m.pauses() && m.press("go", None).unwrap_err().contains("loud"));
@@ -993,7 +1381,10 @@ mod tests {
     fn everything_can_be_changed() {
         let mut m = example();
         m.settings.insert("volume".into(), json!(0.5));
-        m.set("slots", json!([{ "name": "a" }, { "name": "b" }, { "name": "c" }]));
+        m.set(
+            "slots",
+            json!([{ "name": "a" }, { "name": "b" }, { "name": "c" }]),
+        );
         m.show("options").unwrap();
         m.by_keys = true;
         m.navigate(Nav::Right);
@@ -1007,8 +1398,24 @@ mod tests {
         m.press("blood", None).unwrap();
         assert_eq!(m.get("tips"), Some(json!(true)));
         m.press("name", None).unwrap();
-        draw(&mut m, 0.0, Hand { text: "Robinson".into(), ..Default::default() });
-        draw(&mut m, 0.1, Hand { erase: 2, text: "!".into(), done: true, ..Default::default() });
+        draw(
+            &mut m,
+            0.0,
+            Hand {
+                text: "Robinson".into(),
+                ..Default::default()
+            },
+        );
+        draw(
+            &mut m,
+            0.1,
+            Hand {
+                erase: 2,
+                text: "!".into(),
+                done: true,
+                ..Default::default()
+            },
+        );
         assert_eq!(m.get("name"), Some(json!("Rob!")));
         m.press("slot#3", None).unwrap();
         assert_eq!(m.wishes.last(), Some(&Wish::Load("c".into())));
@@ -1019,32 +1426,124 @@ mod tests {
     fn the_mouse_presses_drags_and_scrolls() {
         let mut m = example();
         m.settings.insert("volume".into(), json!(0.5));
-        m.set("slots", json!([{ "name": "a" }, { "name": "b" }, { "name": "c" }]));
+        m.set(
+            "slots",
+            json!([{ "name": "a" }, { "name": "b" }, { "name": "c" }]),
+        );
         m.show("pause").unwrap();
-        let at = |x: f32, y: f32| Hand { at: Some(pos2(x, y)), moved: true, ..Default::default() };
+        let at = |x: f32, y: f32| Hand {
+            at: Some(pos2(x, y)),
+            moved: true,
+            ..Default::default()
+        };
         draw(&mut m, 0.0, at(150.0, 220.0));
-        draw(&mut m, 0.1, Hand { pressed: true, down: true, ..at(150.0, 220.0) });
+        draw(
+            &mut m,
+            0.1,
+            Hand {
+                pressed: true,
+                down: true,
+                ..at(150.0, 220.0)
+            },
+        );
         // Letting go somewhere else does nothing.
-        draw(&mut m, 0.2, Hand { released: true, ..at(900.0, 900.0) });
+        draw(
+            &mut m,
+            0.2,
+            Hand {
+                released: true,
+                ..at(900.0, 900.0)
+            },
+        );
         assert_eq!(m.names(), ["pause"]);
-        draw(&mut m, 0.3, Hand { pressed: true, down: true, ..at(150.0, 220.0) });
-        draw(&mut m, 0.4, Hand { released: true, ..at(150.0, 220.0) });
+        draw(
+            &mut m,
+            0.3,
+            Hand {
+                pressed: true,
+                down: true,
+                ..at(150.0, 220.0)
+            },
+        );
+        draw(
+            &mut m,
+            0.4,
+            Hand {
+                released: true,
+                ..at(150.0, 220.0)
+            },
+        );
         assert_eq!(m.names(), ["pause", "options"]);
-        let (_, e, _, r) = m.element("loud").or_else(|| { draw(&mut m, 0.5, Hand::default()); m.element("loud") }).unwrap();
+        let (_, e, _, r) = m
+            .element("loud")
+            .or_else(|| {
+                draw(&mut m, 0.5, Hand::default());
+                m.element("loud")
+            })
+            .unwrap();
         let t = paint::track(&e, r, 1.0);
-        draw(&mut m, 0.6, Hand { pressed: true, down: true, ..at(t.right(), t.center().y) });
+        draw(
+            &mut m,
+            0.6,
+            Hand {
+                pressed: true,
+                down: true,
+                ..at(t.right(), t.center().y)
+            },
+        );
         assert_eq!(m.settings["volume"], json!(1.0));
-        draw(&mut m, 0.7, Hand { down: true, ..at(t.left() - 200.0, 900.0) });
+        draw(
+            &mut m,
+            0.7,
+            Hand {
+                down: true,
+                ..at(t.left() - 200.0, 900.0)
+            },
+        );
         assert_eq!(m.settings["volume"], json!(0.0));
-        draw(&mut m, 0.8, Hand { released: true, ..at(0.0, 900.0) });
-        draw(&mut m, 0.9, Hand { wheel: -500.0, ..at(1100.0, 50.0) });
-        draw(&mut m, 1.0, Hand { pressed: true, down: true, ..at(1100.0, 90.0) });
-        draw(&mut m, 1.1, Hand { released: true, ..at(1100.0, 90.0) });
+        draw(
+            &mut m,
+            0.8,
+            Hand {
+                released: true,
+                ..at(0.0, 900.0)
+            },
+        );
+        draw(
+            &mut m,
+            0.9,
+            Hand {
+                wheel: -500.0,
+                ..at(1100.0, 50.0)
+            },
+        );
+        draw(
+            &mut m,
+            1.0,
+            Hand {
+                pressed: true,
+                down: true,
+                ..at(1100.0, 90.0)
+            },
+        );
+        draw(
+            &mut m,
+            1.1,
+            Hand {
+                released: true,
+                ..at(1100.0, 90.0)
+            },
+        );
         assert_eq!(m.wishes.last(), Some(&Wish::Load("c".into())));
         // With keys, what is chosen comes into view again.
         m.navigate(Nav::Up);
         m.navigate(Nav::Up);
-        assert!(m.open[1].scroll["list"] < 1.0, "{:?} {:?}", m.open[1].scroll, m.open[1].focus);
+        assert!(
+            m.open[1].scroll["list"] < 1.0,
+            "{:?} {:?}",
+            m.open[1].scroll,
+            m.open[1].focus
+        );
     }
 
     #[test]
@@ -1074,7 +1573,8 @@ mod tests {
         let mut m = example();
         m.show("hud").unwrap();
         m.show("pause").unwrap();
-        m.change("pause", "go", &json!({ "text": "Weiter", "do": null })).unwrap();
+        m.change("pause", "go", &json!({ "text": "Weiter", "do": null }))
+            .unwrap();
         assert!(m.change("pause", "nope", &json!({})).is_err());
         m.set("health", json!(12));
         let mut new = example();

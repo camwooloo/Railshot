@@ -9,7 +9,9 @@ mod shelf;
 use super::widgets::{self as w, Kind as Button, Palette, icon, look};
 use super::{Action, Editor, Facts};
 use crate::doc::Doc;
-use crate::menu::{self, Anchor, Do, Element, Flow, Kind, Nav, Paint, Role, Screen, Style, layout, run};
+use crate::menu::{
+    self, Anchor, Do, Element, Flow, Kind, Nav, Paint, Role, Screen, Style, layout, run,
+};
 use crate::scene::MenuSettings;
 use egui::{Align2, Color32, Key, Modifiers, Pos2, Rect, Ui, Vec2, pos2, vec2};
 use serde_json::json;
@@ -20,7 +22,9 @@ use std::sync::Arc;
 pub enum Go {
     Open(String),
     /// A new one with nothing on it: a menu or a display.
-    New { menu: bool },
+    New {
+        menu: bool,
+    },
     Badge(String),
     /// A new badge, as a copy of this one or with only a frame.
     NewBadge(Option<String>),
@@ -63,7 +67,10 @@ pub struct Page {
     read: f64,
     name: Option<String>,
     pub badges: badges::Room,
-    examples: (std::collections::BTreeMap<String, String>, menu::values::Values),
+    examples: (
+        std::collections::BTreeMap<String, String>,
+        menu::values::Values,
+    ),
 }
 
 impl Default for Page {
@@ -106,8 +113,16 @@ impl Page {
         self.badges.on = n % 2 == 1;
         if doc.badge_desk.is_open() && n % 2 == 1 {
             let b = &doc.badge_desk.sheet;
-            let layer = b.layers.get(n / 2 % b.layers.len().max(1)).map(|l| l.id.clone()).unwrap_or_default();
-            self.badges.show(&layer, (n % 4 == 3 && !b.moves.is_empty()).then(|| n * 5 % b.moves.len()), n % 10 == 9);
+            let layer = b
+                .layers
+                .get(n / 2 % b.layers.len().max(1))
+                .map(|l| l.id.clone())
+                .unwrap_or_default();
+            self.badges.show(
+                &layer,
+                (n % 4 == 3 && !b.moves.is_empty()).then(|| n * 5 % b.moves.len()),
+                n % 10 == 9,
+            );
         }
     }
 }
@@ -135,31 +150,217 @@ pub(super) const BADGE: &str = "M12 10a5.500 5.500 0 1 0 .01 0M8.500 10.500L6 3h
 
 /// What can be put on a screen: its name, a picture and how it starts.
 pub(super) const PARTS: [(&str, &str, fn() -> Vec<Element>); 16] = [
-    ("Panel", "M4 5h16v14H4z", || vec![Element { id: "panel".into(), style: Style::Main, w: 520.0, h: 360.0, flow: Flow::Column, gap: Some(16.0), pad: Some(32.0), ..Default::default() }]),
-    ("Group", "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4", || vec![Element { id: "group".into(), flow: Flow::Row, gap: Some(16.0), w: 480.0, h: 120.0, ..Default::default() }]),
-    ("Title", "M5 7V4h14v3M12 4v16M8 20h8", || vec![Element { id: "title".into(), kind: Kind::Text, text: "Title".into(), size: Some(84.0), font: Some("title".into()), ..Default::default() }]),
-    ("Text", "M4 7h16M4 12h16M4 17h10", || vec![Element { id: "text".into(), kind: Kind::Text, text: "Some words".into(), ..Default::default() }]),
-    ("Button", "M3 8h18v8H3zM9 12h6", || vec![Element { id: "button".into(), kind: Kind::Button, text: "Press me".into(), w: 340.0, ..Default::default() }]),
-    ("Picture", icon::SCENE, || vec![Element { id: "picture".into(), kind: Kind::Picture, picture: "icon:star".into(), w: 128.0, h: 128.0, ..Default::default() }]),
-    ("Bar", "M3 9h18v6H3zM6 12h7", || vec![Element { id: "health".into(), kind: Kind::Bar, value: "health".into(), max: "100".into(), w: 420.0, h: 26.0, ..Default::default() }]),
-    ("Hearts", "M12 20C5 15.500 3 12 3 8.500A4.700 4.700 0 0 1 12 7a4.700 4.700 0 0 1 9 1.500c0 3.500-2 7-9 11.500z", || {
-        vec![Element { id: "hearts".into(), kind: Kind::Bar, value: "hearts".into(), max: "5".into(), parts: 5, picture: "icon:heart".into(), color: Some(Paint::role(Role::Bad)), w: 260.0, h: 44.0, ..Default::default() }]
+    ("Panel", "M4 5h16v14H4z", || {
+        vec![Element {
+            id: "panel".into(),
+            style: Style::Main,
+            w: 520.0,
+            h: 360.0,
+            flow: Flow::Column,
+            gap: Some(16.0),
+            pad: Some(32.0),
+            ..Default::default()
+        }]
     }),
-    ("Ring", "M12 4a8 8 0 1 1-8 8", || vec![Element { id: "ring".into(), kind: Kind::Ring, value: "power".into(), max: "100".into(), picture: "icon:bolt".into(), w: 110.0, h: 110.0, ..Default::default() }]),
-    ("Slider", "M3 12h9M18 12h3M15 9a3 3 0 1 0 .01 0", || vec![Element { id: "slider".into(), kind: Kind::Slider, text: "Volume".into(), value: "setting:volume".into(), max: "1".into(), ..Default::default() }]),
-    ("Switch", "M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7zM16 10a2 2 0 1 0 .01 0", || vec![Element { id: "switch".into(), kind: Kind::Switch, text: "Full screen".into(), value: "setting:full_screen".into(), ..Default::default() }]),
-    ("Choice", "M3 7h18v10H3zM8 10l-2 2 2 2M16 10l2 2-2 2", || {
-        vec![Element { id: "choice".into(), kind: Kind::Choice, text: "How hard".into(), value: "difficulty".into(), options: ["easy=Easy", "normal=Normal", "hard=Hard"].map(String::from).to_vec(), ..Default::default() }]
+    ("Group", "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4", || {
+        vec![Element {
+            id: "group".into(),
+            flow: Flow::Row,
+            gap: Some(16.0),
+            w: 480.0,
+            h: 120.0,
+            ..Default::default()
+        }]
     }),
-    ("Field", "M3 7h18v10H3zM7 10v4", || vec![Element { id: "field".into(), kind: Kind::Input, text: "Your name".into(), value: "player_name".into(), ..Default::default() }]),
-    ("Key", "M5 4h14v16H5zM9 9h6M12 9v6", || vec![Element { id: "key".into(), kind: Kind::Key, text: "Open".into(), action: "use".into(), ..Default::default() }]),
-    ("Badge", BADGE, || vec![Element { id: "badge".into(), kind: Kind::Badge, picture: "rank-gold".into(), w: 320.0, h: 320.0, ..Default::default() }]),
+    ("Title", "M5 7V4h14v3M12 4v16M8 20h8", || {
+        vec![Element {
+            id: "title".into(),
+            kind: Kind::Text,
+            text: "Title".into(),
+            size: Some(84.0),
+            font: Some("title".into()),
+            ..Default::default()
+        }]
+    }),
+    ("Text", "M4 7h16M4 12h16M4 17h10", || {
+        vec![Element {
+            id: "text".into(),
+            kind: Kind::Text,
+            text: "Some words".into(),
+            ..Default::default()
+        }]
+    }),
+    ("Button", "M3 8h18v8H3zM9 12h6", || {
+        vec![Element {
+            id: "button".into(),
+            kind: Kind::Button,
+            text: "Press me".into(),
+            w: 340.0,
+            ..Default::default()
+        }]
+    }),
+    ("Picture", icon::SCENE, || {
+        vec![Element {
+            id: "picture".into(),
+            kind: Kind::Picture,
+            picture: "icon:star".into(),
+            w: 128.0,
+            h: 128.0,
+            ..Default::default()
+        }]
+    }),
+    ("Bar", "M3 9h18v6H3zM6 12h7", || {
+        vec![Element {
+            id: "health".into(),
+            kind: Kind::Bar,
+            value: "health".into(),
+            max: "100".into(),
+            w: 420.0,
+            h: 26.0,
+            ..Default::default()
+        }]
+    }),
+    (
+        "Hearts",
+        "M12 20C5 15.500 3 12 3 8.500A4.700 4.700 0 0 1 12 7a4.700 4.700 0 0 1 9 1.500c0 3.500-2 7-9 11.500z",
+        || {
+            vec![Element {
+                id: "hearts".into(),
+                kind: Kind::Bar,
+                value: "hearts".into(),
+                max: "5".into(),
+                parts: 5,
+                picture: "icon:heart".into(),
+                color: Some(Paint::role(Role::Bad)),
+                w: 260.0,
+                h: 44.0,
+                ..Default::default()
+            }]
+        },
+    ),
+    ("Ring", "M12 4a8 8 0 1 1-8 8", || {
+        vec![Element {
+            id: "ring".into(),
+            kind: Kind::Ring,
+            value: "power".into(),
+            max: "100".into(),
+            picture: "icon:bolt".into(),
+            w: 110.0,
+            h: 110.0,
+            ..Default::default()
+        }]
+    }),
+    ("Slider", "M3 12h9M18 12h3M15 9a3 3 0 1 0 .01 0", || {
+        vec![Element {
+            id: "slider".into(),
+            kind: Kind::Slider,
+            text: "Volume".into(),
+            value: "setting:volume".into(),
+            max: "1".into(),
+            ..Default::default()
+        }]
+    }),
+    (
+        "Switch",
+        "M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7zM16 10a2 2 0 1 0 .01 0",
+        || {
+            vec![Element {
+                id: "switch".into(),
+                kind: Kind::Switch,
+                text: "Full screen".into(),
+                value: "setting:full_screen".into(),
+                ..Default::default()
+            }]
+        },
+    ),
+    (
+        "Choice",
+        "M3 7h18v10H3zM8 10l-2 2 2 2M16 10l2 2-2 2",
+        || {
+            vec![Element {
+                id: "choice".into(),
+                kind: Kind::Choice,
+                text: "How hard".into(),
+                value: "difficulty".into(),
+                options: ["easy=Easy", "normal=Normal", "hard=Hard"]
+                    .map(String::from)
+                    .to_vec(),
+                ..Default::default()
+            }]
+        },
+    ),
+    ("Field", "M3 7h18v10H3zM7 10v4", || {
+        vec![Element {
+            id: "field".into(),
+            kind: Kind::Input,
+            text: "Your name".into(),
+            value: "player_name".into(),
+            ..Default::default()
+        }]
+    }),
+    ("Key", "M5 4h14v16H5zM9 9h6M12 9v6", || {
+        vec![Element {
+            id: "key".into(),
+            kind: Kind::Key,
+            text: "Open".into(),
+            action: "use".into(),
+            ..Default::default()
+        }]
+    }),
+    ("Badge", BADGE, || {
+        vec![Element {
+            id: "badge".into(),
+            kind: Kind::Badge,
+            picture: "rank-gold".into(),
+            w: 320.0,
+            h: 320.0,
+            ..Default::default()
+        }]
+    }),
     ("Slots", icon::BLOCKS, || {
         vec![
-            Element { id: "slots".into(), flow: Flow::Grid, columns: 6, gap: Some(10.0), each: "items".into(), least: 12, ..Default::default() },
-            Element { id: "slot".into(), kind: Kind::Button, parent: "slots".into(), style: Style::Quiet, w: 96.0, h: 96.0, does: vec![Do::Set("picked".into(), json!("{item}"))], ..Default::default() },
-            Element { id: "slot-icon".into(), kind: Kind::Picture, parent: "slot".into(), at: Anchor::Center, picture: "icon:{icon}".into(), only: "item".into(), w: 52.0, h: 52.0, ..Default::default() },
-            Element { id: "slot-count".into(), kind: Kind::Text, parent: "slot".into(), at: Anchor::BottomRight, x: 8.0, y: 4.0, text: "{count}".into(), size: Some(20.0), only: "count > 1".into(), ..Default::default() },
+            Element {
+                id: "slots".into(),
+                flow: Flow::Grid,
+                columns: 6,
+                gap: Some(10.0),
+                each: "items".into(),
+                least: 12,
+                ..Default::default()
+            },
+            Element {
+                id: "slot".into(),
+                kind: Kind::Button,
+                parent: "slots".into(),
+                style: Style::Quiet,
+                w: 96.0,
+                h: 96.0,
+                does: vec![Do::Set("picked".into(), json!("{item}"))],
+                ..Default::default()
+            },
+            Element {
+                id: "slot-icon".into(),
+                kind: Kind::Picture,
+                parent: "slot".into(),
+                at: Anchor::Center,
+                picture: "icon:{icon}".into(),
+                only: "item".into(),
+                w: 52.0,
+                h: 52.0,
+                ..Default::default()
+            },
+            Element {
+                id: "slot-count".into(),
+                kind: Kind::Text,
+                parent: "slot".into(),
+                at: Anchor::BottomRight,
+                x: 8.0,
+                y: 4.0,
+                text: "{count}".into(),
+                size: Some(20.0),
+                only: "count > 1".into(),
+                ..Default::default()
+            },
         ]
     }),
 ];
@@ -171,7 +372,10 @@ fn example(s: &mut Screen, part: &str) {
         "Hearts" => vec![("hearts", json!(3))],
         "Ring" => vec![("power", json!(65))],
         "Choice" => vec![("difficulty", json!("normal"))],
-        "Slots" => vec![("items", json!([{ "name": "Potion", "icon": "potion", "count": 3 }, { "name": "Key", "icon": "key" }]))],
+        "Slots" => vec![(
+            "items",
+            json!([{ "name": "Potion", "icon": "potion", "count": 3 }, { "name": "Key", "icon": "key" }]),
+        )],
         _ => vec![],
     };
     for (k, v) in all {
@@ -191,9 +395,26 @@ impl Editor {
             Go::New { menu } => {
                 let taken = menu::names(&doc.menus());
                 let like = if menu { "menu" } else { "display" };
-                let name = (1..).map(|n| if n == 1 { like.to_string() } else { format!("{like}-{n}") }).find(|n| !taken.contains(n)).unwrap_or_default();
+                let name = (1..)
+                    .map(|n| {
+                        if n == 1 {
+                            like.to_string()
+                        } else {
+                            format!("{like}-{n}")
+                        }
+                    })
+                    .find(|n| !taken.contains(n))
+                    .unwrap_or_default();
                 let behind = menu.then_some(Paint::role(Role::Back).with(70));
-                doc.menu_desk.begin(&name, Screen { menu, pauses: menu, behind, ..Default::default() });
+                doc.menu_desk.begin(
+                    &name,
+                    Screen {
+                        menu,
+                        pauses: menu,
+                        behind,
+                        ..Default::default()
+                    },
+                );
             }
             _ => {}
         }
@@ -207,13 +428,28 @@ impl Editor {
         self.menus.badges.forget();
     }
 
-    pub(super) fn menus_page(&mut self, ui: &mut Ui, body: Rect, head: Rect, doc: &mut Doc, facts: &Facts, actions: &mut Vec<Action>) {
+    pub(super) fn menus_page(
+        &mut self,
+        ui: &mut Ui,
+        body: Rect,
+        head: Rect,
+        doc: &mut Doc,
+        facts: &Facts,
+        actions: &mut Vec<Action>,
+    ) {
         if self.menus.badges.on {
             return self.badge_page(ui, body, head, doc, facts, actions);
         }
         let c = self.colours;
         if !doc.menu_desk.is_open() {
-            let first = doc.scene.menus.show.iter().find(|n| menu::load(&doc.menus(), n).is_ok()).cloned().unwrap_or("title".into());
+            let first = doc
+                .scene
+                .menus
+                .show
+                .iter()
+                .find(|n| menu::load(&doc.menus(), n).is_ok())
+                .cloned()
+                .unwrap_or("title".into());
             if let Err(e) = self.open_menu(doc, Go::Open(first)) {
                 actions.push(Action::Note(e));
                 let _ = self.open_menu(doc, Go::New { menu: true });
@@ -225,11 +461,31 @@ impl Editor {
 
         let p = ui.painter().clone();
         look::shadow(&p, &c, body, 30.0, 20, 60, 0.14);
-        p.rect_filled(body, look::round(30.0), if c.dark { Color32::from_rgb(0x1a, 0x1a, 0x1d) } else { Color32::from_rgb(0xd9, 0xda, 0xde) });
-        let left = Rect::from_min_max(body.min + Vec2::splat(14.0), pos2(body.left() + 262.0, body.bottom() - 14.0));
-        let right = Rect::from_min_max(pos2(body.right() - 338.0, body.top() + 14.0), body.max - Vec2::splat(14.0));
-        let strip = Rect::from_min_max(pos2(left.right() + 14.0, body.bottom() - 148.0), pos2(right.left() - 14.0, body.bottom() - 14.0));
-        let middle = Rect::from_min_max(pos2(left.right() + 14.0, body.top() + 14.0), pos2(right.left() - 14.0, strip.top() - 14.0));
+        p.rect_filled(
+            body,
+            look::round(30.0),
+            if c.dark {
+                Color32::from_rgb(0x1a, 0x1a, 0x1d)
+            } else {
+                Color32::from_rgb(0xd9, 0xda, 0xde)
+            },
+        );
+        let left = Rect::from_min_max(
+            body.min + Vec2::splat(14.0),
+            pos2(body.left() + 262.0, body.bottom() - 14.0),
+        );
+        let right = Rect::from_min_max(
+            pos2(body.right() - 338.0, body.top() + 14.0),
+            body.max - Vec2::splat(14.0),
+        );
+        let strip = Rect::from_min_max(
+            pos2(left.right() + 14.0, body.bottom() - 148.0),
+            pos2(right.left() - 14.0, body.bottom() - 14.0),
+        );
+        let middle = Rect::from_min_max(
+            pos2(left.right() + 14.0, body.top() + 14.0),
+            pos2(right.left() - 14.0, strip.top() - 14.0),
+        );
 
         self.canvas(ui, middle, doc, facts);
         w::float(ui, &c, left, 24.0);
@@ -245,7 +501,10 @@ impl Editor {
     /// The name, trying it out, and undo.
     fn menu_head(&mut self, ui: &mut Ui, head: Rect, doc: &mut Doc, actions: &mut Vec<Action>) {
         let (c, y) = (self.colours, head.center().y);
-        let r = Rect::from_min_max(pos2(head.right() - 134.0, y - 23.0), pos2(head.right(), y + 23.0));
+        let r = Rect::from_min_max(
+            pos2(head.right() - 134.0, y - 23.0),
+            pos2(head.right(), y + 23.0),
+        );
         ui.painter().rect_filled(r, look::round(23.0), c.panel);
         let at = |i: f32| pos2(r.left() + 25.0 + i * 42.0, y);
         let (back, on) = doc.menu_desk.can();
@@ -260,24 +519,66 @@ impl Editor {
             actions.push(self.save_menu(doc));
         }
         if unsaved {
-            ui.painter().circle_filled(at(2.0) + vec2(11.0, -11.0), 4.0, look::ORANGE);
+            ui.painter()
+                .circle_filled(at(2.0) + vec2(11.0, -11.0), 4.0, look::ORANGE);
         }
         let trying = self.menus.trying.is_some();
-        let (a, q) = look::pill(ui, &c, pos2(r.left() - 10.0, y - 23.0), true, 46.0, if trying { Button::Main } else { Button::Hot }, Some(if trying { icon::STOP } else { icon::PLAY }), if trying { "Stop trying" } else { "Try it" });
+        let (a, q) = look::pill(
+            ui,
+            &c,
+            pos2(r.left() - 10.0, y - 23.0),
+            true,
+            46.0,
+            if trying { Button::Main } else { Button::Hot },
+            Some(if trying { icon::STOP } else { icon::PLAY }),
+            if trying { "Stop trying" } else { "Try it" },
+        );
         if a.on_hover_text("Press its buttons as in a game").clicked() {
             self.try_menu(doc, !trying);
         }
 
         let x = self.screens_or_badges(ui, head);
         if let Some(mut name) = self.menus.name.take() {
-            let f = w::field(ui, &c, Rect::from_min_size(pos2(x, y - 19.0), vec2(240.0, 38.0)), &mut name, "Name of the screen", None);
-            let (ok, z) = look::pill(ui, &c, pos2(x + 250.0, y - 19.0), false, 38.0, Button::Main, None, "Save under this name");
-            let (no, _) = look::pill(ui, &c, pos2(z.right() + 8.0, y - 19.0), false, 38.0, Button::Plain, None, "Cancel");
+            let f = w::field(
+                ui,
+                &c,
+                Rect::from_min_size(pos2(x, y - 19.0), vec2(240.0, 38.0)),
+                &mut name,
+                "Name of the screen",
+                None,
+            );
+            let (ok, z) = look::pill(
+                ui,
+                &c,
+                pos2(x + 250.0, y - 19.0),
+                false,
+                38.0,
+                Button::Main,
+                None,
+                "Save under this name",
+            );
+            let (no, _) = look::pill(
+                ui,
+                &c,
+                pos2(z.right() + 8.0, y - 19.0),
+                false,
+                38.0,
+                Button::Plain,
+                None,
+                "Cancel",
+            );
             if ok.clicked() || f.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                 let name = name.trim().to_lowercase().replace(' ', "-");
                 let taken = name != doc.menu_desk.name && menu::own(&doc.menus()).contains(&name);
-                let done = if taken { Err(format!("there is a screen '{name}' already")) } else { doc.menu_desk.save_as(&name) };
-                actions.push(Action::Note(done.map_or_else(|e| format!("It could not be saved: {e}"), |f| format!("Saved {f}"))));
+                let done = if taken {
+                    Err(format!("there is a screen '{name}' already"))
+                } else {
+                    doc.menu_desk.save_as(&name)
+                };
+                actions.push(Action::Note(done.map_or_else(
+                    |e| format!("It could not be saved: {e}"),
+                    |f| format!("Saved {f}"),
+                )));
                 self.forget_menus();
             } else if !no.clicked() && !ui.input(|i| i.key_pressed(Key::Escape)) {
                 self.menus.name = Some(name);
@@ -285,11 +586,22 @@ impl Editor {
             return;
         }
         let d = &doc.menu_desk;
-        let g = look::galley(ui.painter(), &w::spoken(&d.name), 21.0, 600.0, c.ink, f32::INFINITY);
+        let g = look::galley(
+            ui.painter(),
+            &w::spoken(&d.name),
+            21.0,
+            600.0,
+            c.ink,
+            f32::INFINITY,
+        );
         let room = Rect::from_min_size(pos2(x - 6.0, y - 20.0), vec2(g.size().x + 38.0, 40.0));
         let a = look::tap(ui, "Save under another name", room);
         let p = ui.painter();
-        p.rect_filled(room, look::round(14.0), c.ink.gamma_multiply(0.06 * look::lit(ui, &a)));
+        p.rect_filled(
+            room,
+            look::round(14.0),
+            c.ink.gamma_multiply(0.06 * look::lit(ui, &a)),
+        );
         let end = pos2(x + g.size().x + 14.0, y);
         p.galley(pos2(x, y - g.size().y * 0.5), g, c.ink);
         look::icon(p, icon::COPY, end, 14.0, 2.0, c.muted);
@@ -302,7 +614,15 @@ impl Editor {
             "Your display"
         };
         let from = room.right() + 8.0;
-        look::short(p, pos2(from, y), about, 14.0, 400.0, c.muted, (q.left() - 14.0 - from).max(0.0));
+        look::short(
+            p,
+            pos2(from, y),
+            about,
+            14.0,
+            400.0,
+            c.muted,
+            (q.left() - 14.0 - from).max(0.0),
+        );
         if a.on_hover_text("Save it under another name").clicked() {
             self.menus.name = Some(d.name.clone());
         }
@@ -310,7 +630,10 @@ impl Editor {
 
     pub(super) fn save_menu(&mut self, doc: &mut Doc) -> Action {
         self.forget_menus();
-        Action::Note(doc.menu_desk.save().map_or_else(|e| format!("It could not be saved: {e}"), |f| format!("Saved {f}")))
+        Action::Note(doc.menu_desk.save().map_or_else(
+            |e| format!("It could not be saved: {e}"),
+            |f| format!("Saved {f}"),
+        ))
     }
 
     fn try_menu(&mut self, doc: &Doc, on: bool) {
@@ -335,7 +658,16 @@ impl Editor {
         }
         let hit = |m: Modifiers, k: Key| ui.ctx().input_mut(|i| i.consume_key(m, k));
         if let Some(m) = &mut self.menus.trying {
-            let all = [(Key::ArrowUp, Nav::Up), (Key::ArrowDown, Nav::Down), (Key::ArrowLeft, Nav::Left), (Key::ArrowRight, Nav::Right), (Key::Enter, Nav::Accept), (Key::Escape, Nav::Back), (Key::Q, Nav::Previous), (Key::E, Nav::Next)];
+            let all = [
+                (Key::ArrowUp, Nav::Up),
+                (Key::ArrowDown, Nav::Down),
+                (Key::ArrowLeft, Nav::Left),
+                (Key::ArrowRight, Nav::Right),
+                (Key::Enter, Nav::Accept),
+                (Key::Escape, Nav::Back),
+                (Key::Q, Nav::Previous),
+                (Key::E, Nav::Next),
+            ];
             if !m.is_writing() {
                 for (k, n) in all {
                     if hit(Modifiers::NONE, k) {
@@ -355,10 +687,21 @@ impl Editor {
             actions.push(self.save_menu(doc));
         }
         if hit(Modifiers::COMMAND, Key::A) {
-            self.menus.chosen = doc.menu_desk.sheet.elements.iter().filter(|e| e.parent.is_empty() && !e.locked).map(|e| e.id.clone()).collect();
+            self.menus.chosen = doc
+                .menu_desk
+                .sheet
+                .elements
+                .iter()
+                .filter(|e| e.parent.is_empty() && !e.locked)
+                .map(|e| e.id.clone())
+                .collect();
         }
         // The window turns these into events of their own.
-        let (mut copy, mut cut, mut paste) = (hit(Modifiers::COMMAND, Key::C), hit(Modifiers::COMMAND, Key::X), hit(Modifiers::COMMAND, Key::V));
+        let (mut copy, mut cut, mut paste) = (
+            hit(Modifiers::COMMAND, Key::C),
+            hit(Modifiers::COMMAND, Key::X),
+            hit(Modifiers::COMMAND, Key::V),
+        );
         ui.ctx().input(|i| {
             for e in &i.events {
                 copy |= matches!(e, egui::Event::Copy);
@@ -384,7 +727,13 @@ impl Editor {
         }
         if hit(Modifiers::NONE, Key::Escape) {
             // First what it lies in, then nothing.
-            let up = self.menus.chosen.last().and_then(|id| doc.menu_desk.sheet.get(id)).map(|e| e.parent.clone()).filter(|p| !p.is_empty());
+            let up = self
+                .menus
+                .chosen
+                .last()
+                .and_then(|id| doc.menu_desk.sheet.get(id))
+                .map(|e| e.parent.clone())
+                .filter(|p| !p.is_empty());
             self.menus.chosen = up.into_iter().collect();
         }
         if hit(Modifiers::NONE, Key::G) {
@@ -396,7 +745,12 @@ impl Editor {
         if hit(Modifiers::NONE, Key::Enter) {
             self.menus.write = true;
         }
-        for (key, x, y) in [(Key::ArrowLeft, -1.0, 0.0), (Key::ArrowRight, 1.0, 0.0), (Key::ArrowUp, 0.0, -1.0), (Key::ArrowDown, 0.0, 1.0)] {
+        for (key, x, y) in [
+            (Key::ArrowLeft, -1.0, 0.0),
+            (Key::ArrowRight, 1.0, 0.0),
+            (Key::ArrowUp, 0.0, -1.0),
+            (Key::ArrowDown, 0.0, 1.0),
+        ] {
             for (m, k) in [(Modifiers::SHIFT, 10.0), (Modifiers::NONE, 1.0)] {
                 if hit(m, key) {
                     self.nudge(doc, vec2(x, y) * k);
@@ -413,7 +767,16 @@ impl Editor {
     /// What is chosen and everything in it, in the order of the screen.
     fn with_insides(&self, doc: &Doc) -> Vec<Element> {
         let s = &doc.menu_desk.sheet;
-        s.elements.iter().filter(|e| self.menus.chosen.iter().any(|c| *c == e.id || s.lies_in(&e.id, c))).cloned().collect()
+        s.elements
+            .iter()
+            .filter(|e| {
+                self.menus
+                    .chosen
+                    .iter()
+                    .any(|c| *c == e.id || s.lies_in(&e.id, c))
+            })
+            .cloned()
+            .collect()
     }
 
     fn remove_parts(&mut self, doc: &mut Doc) {
@@ -457,8 +820,15 @@ impl Editor {
     /// Put a new part on the screen: at a place in units, or in the middle of what is chosen.
     fn put_part(&mut self, doc: &mut Doc, which: usize, at: Option<(String, Anchor, Vec2)>) {
         let (name, _, make) = PARTS[which];
-        let chosen = self.menus.chosen.last().and_then(|id| doc.menu_desk.sheet.get(id)).filter(|e| e.kind == Kind::Box && e.each.is_empty()).map(|e| e.id.clone());
-        let (parent, anchor, off) = at.unwrap_or((chosen.unwrap_or_default(), Anchor::Center, Vec2::ZERO));
+        let chosen = self
+            .menus
+            .chosen
+            .last()
+            .and_then(|id| doc.menu_desk.sheet.get(id))
+            .filter(|e| e.kind == Kind::Box && e.each.is_empty())
+            .map(|e| e.id.clone());
+        let (parent, anchor, off) =
+            at.unwrap_or((chosen.unwrap_or_default(), Anchor::Center, Vec2::ZERO));
         let mut first = None;
         self.change(doc, |s| {
             let mut names = std::collections::HashMap::new();
@@ -468,7 +838,8 @@ impl Editor {
                 if let Some(p) = names.get(&e.parent) {
                     e.parent = p.clone();
                 } else {
-                    (e.parent, e.at, e.x, e.y) = (parent.clone(), anchor, off.x.round(), off.y.round());
+                    (e.parent, e.at, e.x, e.y) =
+                        (parent.clone(), anchor, off.x.round(), off.y.round());
                     first = Some(id);
                 }
                 s.elements.push(e);
@@ -493,11 +864,17 @@ impl Editor {
 
     /// In front of or behind what lies beside it.
     fn reorder(&mut self, doc: &mut Doc, up: bool) {
-        let Some(id) = self.menus.chosen.last().cloned() else { return };
+        let Some(id) = self.menus.chosen.last().cloned() else {
+            return;
+        };
         self.change(doc, |s| {
             let Some(i) = s.at(&id) else { return };
             let same = |j: &usize| s.elements[*j].parent == s.elements[i].parent;
-            let other = if up { (i + 1..s.elements.len()).find(same) } else { (0..i).rev().find(same) };
+            let other = if up {
+                (i + 1..s.elements.len()).find(same)
+            } else {
+                (0..i).rev().find(same)
+            };
             if let Some(j) = other {
                 let e = s.elements.remove(i);
                 s.elements.insert(j, e);

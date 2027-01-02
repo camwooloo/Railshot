@@ -10,20 +10,29 @@ use crate::voice::{self, Voice};
 use serde_json::{Value, json};
 
 pub fn knows(command: &str) -> bool {
-    matches!(command, "skin_guide" | "list_skins" | "read_skin" | "write_skin" | "change_skin" | "delete_skin")
+    matches!(
+        command,
+        "skin_guide" | "list_skins" | "read_skin" | "write_skin" | "change_skin" | "delete_skin"
+    )
 }
 
 /// Skins, charms and voices share their commands. `kind` tells which one is meant.
 pub fn answer(doc: &mut Doc, command: &str, args: &Value) -> Result<Value, String> {
     let kind = kind(args)?;
     if command == "skin_guide" {
-        return Ok(json!({ "guide": match kind { "charm" => charm::guide(), "voice" => voice::guide(), _ => skin::guide() } }));
+        return Ok(
+            json!({ "guide": match kind { "charm" => charm::guide(), "voice" => voice::guide(), _ => skin::guide() } }),
+        );
     }
     let mut args = args.clone();
     if kind != "skin" && args["skin"].is_object() {
         args[kind] = args["skin"].take();
     }
-    let name = args["save_as"].as_str().or(args["name"].as_str()).unwrap_or("").to_string();
+    let name = args["save_as"]
+        .as_str()
+        .or(args["name"].as_str())
+        .unwrap_or("")
+        .to_string();
     let done = match kind {
         "charm" => doc.charms.answer(command, &args, |_, c: &Charm| c.facts()),
         "voice" => doc.voices.answer(command, &args, |_, v: &Voice| v.facts()),
@@ -33,8 +42,19 @@ pub fn answer(doc: &mut Doc, command: &str, args: &Value) -> Result<Value, Strin
     let mut done = done?;
     let mut hints = match kind {
         _ if command == "list_skins" || command == "delete_skin" => vec![],
-        "skin" => doc.skins.get(&name).map(|s| missing(doc, &s)).unwrap_or_default(),
-        "voice" => doc.voices.get(&name).iter().flat_map(|v| v.lines.values().flatten()).filter(|l| !l.sound.is_empty() && !is_sound(doc, &l.sound)).map(|l| format!("there is no sound '{}'", l.sound)).collect(),
+        "skin" => doc
+            .skins
+            .get(&name)
+            .map(|s| missing(doc, &s))
+            .unwrap_or_default(),
+        "voice" => doc
+            .voices
+            .get(&name)
+            .iter()
+            .flat_map(|v| v.lines.values().flatten())
+            .filter(|l| !l.sound.is_empty() && !is_sound(doc, &l.sound))
+            .map(|l| format!("there is no sound '{}'", l.sound))
+            .collect(),
         _ => vec![],
     };
     hints.extend(wrong.err());
@@ -49,28 +69,46 @@ fn kind(args: &Value) -> Result<&'static str, String> {
         None | Some("skin") => Ok("skin"),
         Some("charm") => Ok("charm"),
         Some("voice") => Ok("voice"),
-        Some(o) => Err(format!("there is no kind '{o}'. There are: skin, charm, voice")),
+        Some(o) => Err(format!(
+            "there is no kind '{o}'. There are: skin, charm, voice"
+        )),
     }
 }
 
 fn is_sound(doc: &Doc, name: &str) -> bool {
     let folder = doc.sounds();
-    crate::sound::info(name).is_some() || crate::studio::names(&folder).iter().any(|n| n == name) || crate::audio::files(&folder).iter().any(|f| f.0 == name)
+    crate::sound::info(name).is_some()
+        || crate::studio::names(&folder).iter().any(|n| n == name)
+        || crate::audio::files(&folder).iter().any(|f| f.0 == name)
 }
 
 /// Effects, sounds and banners that a skin names and nobody has.
 pub fn missing(doc: &Doc, s: &Skin) -> Vec<String> {
     let mut out = vec![];
     let cues = || s.moments.values().flat_map(|m| &m.cues);
-    for e in s.effects.values().chain(cues().map(|c| &c.effect)).filter(|e| !e.is_empty() && doc.effects.get(e).is_none()) {
+    for e in s
+        .effects
+        .values()
+        .chain(cues().map(|c| &c.effect))
+        .filter(|e| !e.is_empty() && doc.effects.get(e).is_none())
+    {
         out.push(format!("there is no effect '{e}'. list_effects names all"));
     }
-    for n in cues().map(|c| &c.sound).chain([&s.shot]).filter(|n| !n.is_empty() && !is_sound(doc, n)) {
+    for n in cues()
+        .map(|c| &c.sound)
+        .chain([&s.shot])
+        .filter(|n| !n.is_empty() && !is_sound(doc, n))
+    {
         out.push(format!("there is no sound '{n}'. list_sounds names all"));
     }
     let b = &s.banner;
-    if !b.is_empty() && !banner_of(doc, b, 1).is_some_and(|n| crate::menu::badge::load(&doc.badge_desk.folder, &n).is_ok()) {
-        out.push(format!("there is no badge '{b}-1' or '{b}' for the banner. list_badges names all"));
+    if !b.is_empty()
+        && !banner_of(doc, b, 1)
+            .is_some_and(|n| crate::menu::badge::load(&doc.badge_desk.folder, &n).is_ok())
+    {
+        out.push(format!(
+            "there is no badge '{b}-1' or '{b}' for the banner. list_badges names all"
+        ));
     }
     out.sort();
     out.dedup();
@@ -80,7 +118,9 @@ pub fn missing(doc: &Doc, s: &Skin) -> Vec<String> {
 /// The badge that a banner shows for so many in a row.
 pub fn banner_of(doc: &Doc, banner: &str, count: u32) -> Option<String> {
     let all = crate::menu::badge::names(&doc.badge_desk.folder);
-    [format!("{banner}-{count}"), banner.to_string()].into_iter().find(|n| all.contains(n))
+    [format!("{banner}-{count}"), banner.to_string()]
+        .into_iter()
+        .find(|n| all.contains(n))
 }
 
 /// Several pictures side by side.
@@ -91,14 +131,31 @@ struct Sheet {
 }
 impl Sheet {
     fn new(tile: (u32, u32), count: usize) -> Self {
-        let (across, down) = if count <= 3 { (count, 1) } else { (count.div_ceil(2), 2) };
+        let (across, down) = if count <= 3 {
+            (count, 1)
+        } else {
+            (count.div_ceil(2), 2)
+        };
         let (w, h) = (tile.0 * across as u32, tile.1 * down as u32);
-        Self { tile: (tile.0 as usize, tile.1 as usize), across, image: Image { width: w, height: h, rgba: vec![255; (w * h * 4) as usize] } }
+        Self {
+            tile: (tile.0 as usize, tile.1 as usize),
+            across,
+            image: Image {
+                width: w,
+                height: h,
+                rgba: vec![255; (w * h * 4) as usize],
+            },
+        }
     }
     fn put(&mut self, n: usize, i: &Image) {
         let (w, h) = self.tile;
         let (x, y, whole) = (n % self.across * w, n / self.across * h, w * self.across);
-        for (row, line) in i.rgba.chunks_exact(i.width as usize * 4).take(h).enumerate() {
+        for (row, line) in i
+            .rgba
+            .chunks_exact(i.width as usize * 4)
+            .take(h)
+            .enumerate()
+        {
             let (to, n) = (((y + row) * whole + x) * 4, line.len().min(w * 4));
             self.image.rgba[to..to + n].copy_from_slice(&line[..n]);
         }
@@ -110,7 +167,9 @@ fn back_of(args: &Value) -> Result<Back, String> {
         Some("night") => Ok(Back::Night),
         Some("day") => Ok(Back::Day),
         None | Some("studio") => Ok(Back::Studio),
-        Some(o) => Err(format!("there is no background '{o}'. There are studio, night and day")),
+        Some(o) => Err(format!(
+            "there is no background '{o}'. There are studio, night and day"
+        )),
     }
 }
 
@@ -125,29 +184,49 @@ pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, 
             doc.charms.find(name)?;
             return preview_charm(doc, r, name);
         }
-        "voice" => return Err("a voice can only be heard, in a game or on the page Weapons".into()),
+        "voice" => {
+            return Err("a voice can only be heard, in a game or on the page Weapons".into());
+        }
         _ => {}
     }
     let s = doc.skins.find(name)?;
     let moment = args["moment"].as_str().unwrap_or("look");
     if !MOMENTS.iter().any(|m| m.0 == moment) {
-        return Err(format!("there is no moment '{moment}'. There are: {}", MOMENTS.map(|m| m.0).join(", ")));
+        return Err(format!(
+            "there is no moment '{moment}'. There are: {}",
+            MOMENTS.map(|m| m.0).join(", ")
+        ));
     }
     let long = skin::length(&s, moment);
     let times: Vec<f32> = match args["times"].as_array() {
-        Some(t) => t.iter().filter_map(|t| Some(t.as_f64()? as f32)).filter(|t| (0.0..=15.0).contains(t)).take(12).collect(),
-        None => [0.08, 0.25, 0.42, 0.58, 0.75, 0.92].map(|t| t * long).to_vec(),
+        Some(t) => t
+            .iter()
+            .filter_map(|t| Some(t.as_f64()? as f32))
+            .filter(|t| (0.0..=15.0).contains(t))
+            .take(12)
+            .collect(),
+        None => [0.08, 0.25, 0.42, 0.58, 0.75, 0.92]
+            .map(|t| t * long)
+            .to_vec(),
     };
     if times.is_empty() {
         return Err("'times' must be a list of seconds".into());
     }
-    let held = Held { weapon: args["weapon"].as_str().unwrap_or("rifle").into(), skin: name.into(), charm: args["charm"].as_str().unwrap_or("").into() };
+    let held = Held {
+        weapon: args["weapon"].as_str().unwrap_or("rifle").into(),
+        skin: name.into(),
+        charm: args["charm"].as_str().unwrap_or("").into(),
+    };
     let mut show = Show::new(doc, held, moment, back_of(args)?)?;
     show_models(doc, r);
     const TILE: (u32, u32) = (560, 400);
     r.set_pane(Some(TILE));
     let scene = show.scene();
-    r.set_environment(&scene.environment, crate::doc::room(scene), glam::Vec3::ZERO);
+    r.set_environment(
+        &scene.environment,
+        crate::doc::room(scene),
+        glam::Vec3::ZERO,
+    );
     r.set_lights(&doc.lights(&scene.objects, &Default::default()));
     r.hurry();
     // Bounced light would take longer than all the rest, and a weapon in the hands hardly shows it.
@@ -170,7 +249,10 @@ pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, 
         "name": name, "weapon": show.held.weapon, "moment": moment, "seconds": long, "moments_shown": times.iter().map(|t| (t * 100.0).round() / 100.0).collect::<Vec<_>>(),
         "order": "from left to right, then the next row", "own": doc.skins.is_own(name),
     }).as_object().ok_or("no facts")?);
-    let problems: Vec<String> = missing(doc, &s).into_iter().chain(show.problems()).collect();
+    let problems: Vec<String> = missing(doc, &s)
+        .into_iter()
+        .chain(show.problems())
+        .collect();
     if !problems.is_empty() {
         about["hints"] = json!(problems);
     }
@@ -207,7 +289,16 @@ fn preview_charm(doc: &mut Doc, r: &mut Renderer, name: &str) -> Result<(Image, 
     let s = &stage.scene;
     r.set_environment(&s.environment, crate::doc::room(s), glam::Vec3::ZERO);
     let mut shown = vec![];
-    r.set_items(&doc.items(&s.objects, &Default::default(), &Default::default(), &mut shown), &shown, false);
+    r.set_items(
+        &doc.items(
+            &s.objects,
+            &Default::default(),
+            &Default::default(),
+            &mut shown,
+        ),
+        &shown,
+        false,
+    );
     r.set_lights(&doc.lights(&s.objects, &Default::default()));
     r.set_effects(&[]);
     r.hurry();
@@ -262,8 +353,13 @@ mod tests {
         let mut doc = Doc::open(&f.0.join("project"), None).unwrap();
         for (i, (n, _)) in Skin::ready().iter().enumerate() {
             let weapon = ["rifle", "knife", "pistol", "fold-knife", "shotgun"][i % 5];
-            let held = Held { weapon: weapon.into(), skin: n.to_string(), charm: "little-ghost".into() };
-            let mut show = Show::new(&mut doc, held, "draw", Back::Studio).unwrap_or_else(|e| panic!("{n}: {e}"));
+            let held = Held {
+                weapon: weapon.into(),
+                skin: n.to_string(),
+                charm: "little-ghost".into(),
+            };
+            let mut show = Show::new(&mut doc, held, "draw", Back::Studio)
+                .unwrap_or_else(|e| panic!("{n}: {e}"));
             for (m, _) in MOMENTS {
                 show.begin(&doc, m, 0.0);
                 show.go_on(skin::length(&doc.skins.get(n).unwrap(), m) * 0.6);
@@ -281,15 +377,37 @@ mod tests {
         let op = json!({ "op": "weapons", "list": [{ "name": "knife", "damage": 7 }], "skin": "ember-vein", "charm": "tea-robot" });
         doc.load_for(std::slice::from_ref(&op)).unwrap();
         doc.edit(|s, l| super::super::change(s, &op, l)).unwrap();
-        let (gun, count) = (|d: &Doc| d.scene.objects.iter().find(|o| o.script.as_deref() == Some("gun")).unwrap().data["weapons"][0].clone(), |d: &Doc| d.scene.objects.len());
+        let (gun, count) = (
+            |d: &Doc| {
+                d.scene
+                    .objects
+                    .iter()
+                    .find(|o| o.script.as_deref() == Some("gun"))
+                    .unwrap()
+                    .data["weapons"][0]
+                    .clone()
+            },
+            |d: &Doc| d.scene.objects.len(),
+        );
         let before = count(&doc);
         let told = answer(&mut doc, "change_skin", &json!({ "name": "ember-vein", "changes": { "pieces": { "3": null }, "moments": { "look": { "seconds": 5, "pieces": { "3": null } }, "draw": null, "reload": null, "fire": null, "hit": null, "down": null, "last": null } } })).unwrap();
         assert_eq!(told["file"], "skins/ember-vein.json");
         let now = gun(&doc);
-        assert_eq!((now["show"]["moments"]["look"]["seconds"].as_f64(), now["damage"].as_f64()), (Some(5.0), Some(7.0)));
+        assert_eq!(
+            (
+                now["show"]["moments"]["look"]["seconds"].as_f64(),
+                now["damage"].as_f64()
+            ),
+            (Some(5.0), Some(7.0))
+        );
         assert!(count(&doc) < before, "the ring is gone");
         assert!(doc.scene.objects.iter().any(|o| o.name == "knife charm"));
-        answer(&mut doc, "change_skin", &json!({ "name": "ember-vein", "undo": true })).unwrap();
+        answer(
+            &mut doc,
+            "change_skin",
+            &json!({ "name": "ember-vein", "undo": true }),
+        )
+        .unwrap();
         assert_eq!(count(&doc), before);
         assert!(answer(&mut doc, "change_skin", &json!({ "kind": "charm", "name": "tea-robot", "changes": { "cord": 2 }, "save_as": "my-robot" })).unwrap()["file"] == "charms/my-robot.json");
         assert!(answer(&mut doc, "write_skin", &json!({ "kind": "voice", "name": "me", "skin": { "lines": { "look": [{ "sound": "nope" }] } } })).unwrap()["hints"][0].as_str().unwrap().contains("nope"));

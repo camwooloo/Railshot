@@ -102,19 +102,76 @@ const STICKS: [[&str; 4]; 2] = [
 const TRIGGERS: [&str; 2] = ["pad_lt", "pad_rt"];
 /// Keys with names of more than one letter, and the words for them.
 const KEYS: [(&str, &str); 70] = [
-    ("space", "Space"), ("shift", "Shift"), ("ctrl", "Ctrl"), ("alt", "Alt"), ("tab", "Tab"), ("enter", "Enter"), ("escape", "Esc"),
-    ("up", "Up arrow"), ("down", "Down arrow"), ("left", "Left arrow"), ("right", "Right arrow"), ("backspace", "Backspace"),
-    ("delete", "Delete"), ("insert", "Insert"), ("home", "Home"), ("end", "End"), ("pageup", "Page up"), ("pagedown", "Page down"),
-    ("capslock", "Caps Lock"), ("minus", "-"), ("equal", "="), ("bracketleft", "["), ("bracketright", "]"), ("backslash", "\\"),
-    ("semicolon", ";"), ("quote", "'"), ("backquote", "`"), ("comma", ","), ("period", "."), ("slash", "/"), ("intlbackslash", "<"),
-    ("mouse1", "Left mouse button"), ("mouse2", "Right mouse button"), ("mouse3", "Middle mouse button"),
-    ("mouse4", "Back mouse button"), ("mouse5", "Forward mouse button"),
-    ("numpad0", "Num 0"), ("numpad1", "Num 1"), ("numpad2", "Num 2"), ("numpad3", "Num 3"), ("numpad4", "Num 4"), ("numpad5", "Num 5"),
-    ("numpad6", "Num 6"), ("numpad7", "Num 7"), ("numpad8", "Num 8"), ("numpad9", "Num 9"), ("numpadadd", "Num +"),
-    ("numpadsubtract", "Num -"), ("numpadmultiply", "Num *"), ("numpaddivide", "Num /"), ("numpaddecimal", "Num ."), ("numpadenter", "Num Enter"),
-    ("numlock", "Num Lock"), ("scrolllock", "Scroll Lock"), ("pause", "Pause"), ("printscreen", "Print Screen"), ("contextmenu", "Menu"),
-    ("f1", "F1"), ("f2", "F2"), ("f3", "F3"), ("f4", "F4"), ("f5", "F5"), ("f6", "F6"), ("f7", "F7"), ("f8", "F8"), ("f9", "F9"), ("f10", "F10"),
-    ("f11", "F11"), ("f12", "F12"), ("fn", "Fn"),
+    ("space", "Space"),
+    ("shift", "Shift"),
+    ("ctrl", "Ctrl"),
+    ("alt", "Alt"),
+    ("tab", "Tab"),
+    ("enter", "Enter"),
+    ("escape", "Esc"),
+    ("up", "Up arrow"),
+    ("down", "Down arrow"),
+    ("left", "Left arrow"),
+    ("right", "Right arrow"),
+    ("backspace", "Backspace"),
+    ("delete", "Delete"),
+    ("insert", "Insert"),
+    ("home", "Home"),
+    ("end", "End"),
+    ("pageup", "Page up"),
+    ("pagedown", "Page down"),
+    ("capslock", "Caps Lock"),
+    ("minus", "-"),
+    ("equal", "="),
+    ("bracketleft", "["),
+    ("bracketright", "]"),
+    ("backslash", "\\"),
+    ("semicolon", ";"),
+    ("quote", "'"),
+    ("backquote", "`"),
+    ("comma", ","),
+    ("period", "."),
+    ("slash", "/"),
+    ("intlbackslash", "<"),
+    ("mouse1", "Left mouse button"),
+    ("mouse2", "Right mouse button"),
+    ("mouse3", "Middle mouse button"),
+    ("mouse4", "Back mouse button"),
+    ("mouse5", "Forward mouse button"),
+    ("numpad0", "Num 0"),
+    ("numpad1", "Num 1"),
+    ("numpad2", "Num 2"),
+    ("numpad3", "Num 3"),
+    ("numpad4", "Num 4"),
+    ("numpad5", "Num 5"),
+    ("numpad6", "Num 6"),
+    ("numpad7", "Num 7"),
+    ("numpad8", "Num 8"),
+    ("numpad9", "Num 9"),
+    ("numpadadd", "Num +"),
+    ("numpadsubtract", "Num -"),
+    ("numpadmultiply", "Num *"),
+    ("numpaddivide", "Num /"),
+    ("numpaddecimal", "Num ."),
+    ("numpadenter", "Num Enter"),
+    ("numlock", "Num Lock"),
+    ("scrolllock", "Scroll Lock"),
+    ("pause", "Pause"),
+    ("printscreen", "Print Screen"),
+    ("contextmenu", "Menu"),
+    ("f1", "F1"),
+    ("f2", "F2"),
+    ("f3", "F3"),
+    ("f4", "F4"),
+    ("f5", "F5"),
+    ("f6", "F6"),
+    ("f7", "F7"),
+    ("f8", "F8"),
+    ("f9", "F9"),
+    ("f10", "F10"),
+    ("f11", "F11"),
+    ("f12", "F12"),
+    ("fn", "Fn"),
 ];
 
 /// Who made a gamepad, for the words on its buttons.
@@ -132,7 +189,10 @@ pub fn is_pad(button: &str) -> bool {
 
 /// Whether a key, mouse button or gamepad button has this name.
 pub fn is_button(name: &str) -> bool {
-    let one = name.len() == 1 && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+    let one = name.len() == 1
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
     one || KEYS.iter().any(|k| k.0 == name) || PAD.iter().any(|p| p.0 == name)
 }
 
@@ -141,21 +201,35 @@ pub fn button_words(name: &str, maker: Maker) -> String {
     if let Some(p) = PAD.iter().find(|p| p.0 == name) {
         return p.1[maker as usize].into();
     }
-    KEYS.iter().find(|k| k.0 == name).map_or_else(|| name.to_uppercase(), |k| k.1.into())
+    KEYS.iter()
+        .find(|k| k.0 == name)
+        .map_or_else(|| name.to_uppercase(), |k| k.1.into())
 }
 
 impl Default for Controls {
     fn default() -> Self {
         let all = |l: &[&str]| l.iter().map(|s| s.to_string()).collect();
-        let actions = USUAL.iter().map(|(name, label, keys, pad)| Action { name: (*name).into(), label: (*label).into(), keys: all(keys), pad: all(pad) });
-        Self { actions: actions.collect(), stick_turn: 190.0, dead_zone: 0.16 }
+        let actions = USUAL.iter().map(|(name, label, keys, pad)| Action {
+            name: (*name).into(),
+            label: (*label).into(),
+            keys: all(keys),
+            pad: all(pad),
+        });
+        Self {
+            actions: actions.collect(),
+            stick_turn: 190.0,
+            dead_zone: 0.16,
+        }
     }
 }
 
 impl Controls {
     pub fn load(root: &Path) -> Result<Self, String> {
         match std::fs::read_to_string(root.join("controls.json")) {
-            Ok(text) => serde_json::from_str::<Self>(&text).map_err(|e| e.to_string()).and_then(Self::checked).map_err(|e| format!("controls.json: {e}")),
+            Ok(text) => serde_json::from_str::<Self>(&text)
+                .map_err(|e| e.to_string())
+                .and_then(Self::checked)
+                .map_err(|e| format!("controls.json: {e}")),
             Err(_) => Ok(Self::default()),
         }
     }
@@ -166,7 +240,12 @@ impl Controls {
 
     /// Puts back what the engine itself needs, and finds mistakes.
     pub fn checked(mut self) -> Result<Self, String> {
-        for (i, a) in Self::default().actions.into_iter().take(BUILT_IN).enumerate() {
+        for (i, a) in Self::default()
+            .actions
+            .into_iter()
+            .take(BUILT_IN)
+            .enumerate()
+        {
             match self.actions.iter().position(|b| b.name == a.name) {
                 // Always in the same order, so that lists look alike.
                 Some(at) => {
@@ -181,12 +260,22 @@ impl Controls {
         }
         let mut seen = HashSet::new();
         for a in &mut self.actions {
-            let plain = !a.name.is_empty() && a.name.len() <= 40 && a.name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+            let plain = !a.name.is_empty()
+                && a.name.len() <= 40
+                && a.name
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
             if !plain {
-                return Err(format!("'{}' can't be the name of an action. Use small letters, digits and _", a.name));
+                return Err(format!(
+                    "'{}' can't be the name of an action. Use small letters, digits and _",
+                    a.name
+                ));
             }
             if is_button(&a.name) || is_pad(&a.name) {
-                return Err(format!("'{}' is the name of a key or button, so an action needs another one", a.name));
+                return Err(format!(
+                    "'{}' is the name of a key or button, so an action needs another one",
+                    a.name
+                ));
             }
             if !seen.insert(a.name.clone()) {
                 return Err(format!("there are two actions with the name '{}'", a.name));
@@ -204,7 +293,15 @@ impl Controls {
                 }
                 if let Some(b) = list.iter().find(|b| !is_button(b) || is_pad(b) != pad) {
                     let b = b.clone();
-                    return Err(format!("'{b}' is not a {} for '{}'", if pad { "gamepad button" } else { "key or mouse button" }, a.name));
+                    return Err(format!(
+                        "'{b}' is not a {} for '{}'",
+                        if pad {
+                            "gamepad button"
+                        } else {
+                            "key or mouse button"
+                        },
+                        a.name
+                    ));
                 }
             }
         }
@@ -221,24 +318,36 @@ impl Controls {
         let mut new = self.clone();
         for a in v["actions"].as_array().into_iter().flatten() {
             let name = a["name"].as_str().ok_or("every action needs a name")?;
-            let mut all = serde_json::to_value(new.find(name).cloned().unwrap_or_default()).map_err(|e| e.to_string())?;
+            let mut all = serde_json::to_value(new.find(name).cloned().unwrap_or_default())
+                .map_err(|e| e.to_string())?;
             for (k, v) in a.as_object().into_iter().flatten() {
                 all[k] = v.clone();
             }
-            let done: Action = serde_json::from_value(all).map_err(|e| format!("action '{name}': {e}"))?;
+            let done: Action =
+                serde_json::from_value(all).map_err(|e| format!("action '{name}': {e}"))?;
             match new.find_mut(name) {
                 Some(old) => *old = done,
                 None => new.actions.push(done),
             }
         }
-        for name in v["remove"].as_array().into_iter().flatten().filter_map(|n| n.as_str()) {
+        for name in v["remove"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|n| n.as_str())
+        {
             if USUAL[..BUILT_IN].iter().any(|u| u.0 == name) {
-                return Err(format!("the engine needs '{name}' itself. Give it no keys and no pad buttons to switch it off"));
+                return Err(format!(
+                    "the engine needs '{name}' itself. Give it no keys and no pad buttons to switch it off"
+                ));
             }
             new.actions.retain(|a| a.name != name);
         }
         let number = |k: &str, old: f32| v[k].as_f64().map_or(old, |n| n as f32);
-        (new.stick_turn, new.dead_zone) = (number("stick_turn", new.stick_turn), number("dead_zone", new.dead_zone));
+        (new.stick_turn, new.dead_zone) = (
+            number("stick_turn", new.stick_turn),
+            number("dead_zone", new.dead_zone),
+        );
         new.checked()
     }
 
@@ -256,9 +365,15 @@ impl Controls {
             return Err(format!("there is no key or button '{button}'"));
         }
         let pad = is_pad(button);
-        let old = self.find(action).ok_or_else(|| format!("there is no action '{action}'"))?.buttons(pad).clone();
+        let old = self
+            .find(action)
+            .ok_or_else(|| format!("there is no action '{action}'"))?
+            .buttons(pad)
+            .clone();
         if old.iter().any(|b| b == button) {
-            self.find_mut(action).into_iter().for_each(|a| *a.buttons_mut(pad) = vec![button.into()]);
+            self.find_mut(action)
+                .into_iter()
+                .for_each(|a| *a.buttons_mut(pad) = vec![button.into()]);
             return Ok(());
         }
         for a in &mut self.actions {
@@ -279,7 +394,9 @@ impl Controls {
 
     /// The first key or button of an action, in words. Empty when it has none.
     pub fn words(&self, action: &str, pad: bool, maker: Maker) -> String {
-        self.find(action).and_then(|a| a.buttons(pad).first()).map_or(String::new(), |b| button_words(b, maker))
+        self.find(action)
+            .and_then(|a| a.buttons(pad).first())
+            .map_or(String::new(), |b| button_words(b, maker))
     }
 }
 
@@ -287,7 +404,8 @@ impl Controls {
 pub fn in_words(name: &str) -> String {
     let text = name.replace('_', " ");
     let mut c = text.chars();
-    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+    c.next()
+        .map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
 }
 
 /// What the player's movement needs from the keys and sticks.
@@ -331,7 +449,10 @@ pub struct Buttons {
 
 impl Buttons {
     pub fn new(store: Rc<Store>) -> Self {
-        Self { store, ..Default::default() }
+        Self {
+            store,
+            ..Default::default()
+        }
     }
 
     /// A key or button goes down or up.
@@ -362,7 +483,12 @@ impl Buttons {
         if self.down.insert(name.into()) {
             self.pressed.insert(name.into());
             let controls = self.store.controls();
-            let of = |action: &str| controls.find(action).is_some_and(|a| a.buttons(pad).iter().any(|b| b == name)) || name == action;
+            let of = |action: &str| {
+                controls
+                    .find(action)
+                    .is_some_and(|a| a.buttons(pad).iter().any(|b| b == name))
+                    || name == action
+            };
             self.jump |= of("jump");
             if name == "pad_ls" && of("run") {
                 self.runs_on = true;
@@ -375,7 +501,11 @@ impl Buttons {
         let dead = self.store.controls().dead_zone;
         let far = to.length().min(1.0);
         // It begins softly at the edge of the dead zone, in any direction.
-        let to = if far <= dead { Vec2::ZERO } else { to.normalize_or_zero() * ((far - dead) / (1.0 - dead)) };
+        let to = if far <= dead {
+            Vec2::ZERO
+        } else {
+            to.normalize_or_zero() * ((far - dead) / (1.0 - dead))
+        };
         if self.sticks[which] == to {
             return;
         }
@@ -412,7 +542,8 @@ impl Buttons {
     /// Nothing is held any more, as when the window is left.
     pub fn let_go(&mut self) {
         self.down.clear();
-        (self.sticks, self.triggers, self.runs_on, self.jump) = (Default::default(), Default::default(), false, false);
+        (self.sticks, self.triggers, self.runs_on, self.jump) =
+            (Default::default(), Default::default(), false, false);
         self.moves.set(None);
     }
     /// Everything that is held, and what was pressed since the last step, by the names of keys and buttons.
@@ -428,7 +559,13 @@ impl Buttons {
 
     fn any(&self, name: &str, of: &HashSet<String>) -> bool {
         // Most steps have nothing pressed, and then there is nothing to look up.
-        !of.is_empty() && (of.contains(name) || self.store.controls().find(name).is_some_and(|a| a.keys.iter().chain(&a.pad).any(|b| of.contains(b))))
+        !of.is_empty()
+            && (of.contains(name)
+                || self
+                    .store
+                    .controls()
+                    .find(name)
+                    .is_some_and(|a| a.keys.iter().chain(&a.pad).any(|b| of.contains(b))))
     }
     /// Whether exactly this key or button is held.
     pub fn holds(&self, button: &str) -> bool {
@@ -444,14 +581,39 @@ impl Buttons {
     /// How far a button or action is pushed, from 0 to 1. Only triggers and sticks have something in between.
     pub fn amount(&self, name: &str) -> f32 {
         let one = |b: &str| {
-            let stick = |s: usize| STICKS[s].iter().position(|n| *n == b).map(|i| [self.sticks[s].x, -self.sticks[s].x, self.sticks[s].y, -self.sticks[s].y][i].max(0.0));
-            let trigger = || TRIGGERS.iter().position(|n| *n == b).map(|i| self.triggers[i]);
+            let stick = |s: usize| {
+                STICKS[s].iter().position(|n| *n == b).map(|i| {
+                    [
+                        self.sticks[s].x,
+                        -self.sticks[s].x,
+                        self.sticks[s].y,
+                        -self.sticks[s].y,
+                    ][i]
+                        .max(0.0)
+                })
+            };
+            let trigger = || {
+                TRIGGERS
+                    .iter()
+                    .position(|n| *n == b)
+                    .map(|i| self.triggers[i])
+            };
             // AI tools press them without a gamepad.
             let held = self.down.contains(b) as u32 as f32;
-            stick(0).or_else(|| stick(1)).or_else(trigger).filter(|v| *v > 0.0).unwrap_or(held)
+            stick(0)
+                .or_else(|| stick(1))
+                .or_else(trigger)
+                .filter(|v| *v > 0.0)
+                .unwrap_or(held)
         };
         let own = one(name);
-        self.store.controls().find(name).map_or(own, |a| a.keys.iter().chain(&a.pad).map(|b| one(b)).fold(own, f32::max))
+        self.store.controls().find(name).map_or(own, |a| {
+            a.keys
+                .iter()
+                .chain(&a.pad)
+                .map(|b| one(b))
+                .fold(own, f32::max)
+        })
     }
 
     pub fn moves(&self) -> Moves {
@@ -463,10 +625,18 @@ impl Buttons {
         }
         let between = |a: &str, b: &str| self.amount(a) - self.amount(b);
         let m = Moves {
-            walk: Vec2::new(between("move_right", "move_left"), between("move_forward", "move_back")).clamp_length_max(1.0),
+            walk: Vec2::new(
+                between("move_right", "move_left"),
+                between("move_forward", "move_back"),
+            )
+            .clamp_length_max(1.0),
             run: self.runs_on || self.is_down("run"),
             jump: self.is_down("jump"),
-            look: Vec2::new(between("look_right", "look_left"), between("look_up", "look_down")).clamp_length_max(1.0),
+            look: Vec2::new(
+                between("look_right", "look_left"),
+                between("look_up", "look_down"),
+            )
+            .clamp_length_max(1.0),
         };
         self.moves.set(Some((now, m)));
         m
@@ -498,7 +668,11 @@ impl Buttons {
     pub fn words(&self, action: &str) -> String {
         let controls = self.store.controls();
         let first = controls.words(action, self.with_pad, self.maker);
-        if first.is_empty() { controls.words(action, !self.with_pad, self.maker) } else { first }
+        if first.is_empty() {
+            controls.words(action, !self.with_pad, self.maker)
+        } else {
+            first
+        }
     }
 }
 
@@ -510,8 +684,18 @@ mod tests {
     fn a_list_is_completed_and_checked() {
         let own = |v: serde_json::Value| serde_json::from_value::<Controls>(v).unwrap().checked();
         let c = own(serde_json::json!({ "actions": [{ "name": "open_map", "keys": ["m", "m"] }, { "name": "jump", "keys": ["up"] }] })).unwrap();
-        assert_eq!((c.actions.len(), c.actions[BUILT_IN].label.as_str(), c.actions[BUILT_IN].keys.len()), (BUILT_IN + 1, "Open map", 1));
-        assert_eq!((c.actions[4].name.as_str(), &c.actions[4].keys[..]), ("jump", &["up".to_string()][..]));
+        assert_eq!(
+            (
+                c.actions.len(),
+                c.actions[BUILT_IN].label.as_str(),
+                c.actions[BUILT_IN].keys.len()
+            ),
+            (BUILT_IN + 1, "Open map", 1)
+        );
+        assert_eq!(
+            (c.actions[4].name.as_str(), &c.actions[4].keys[..]),
+            ("jump", &["up".to_string()][..])
+        );
         for bad in [
             serde_json::json!({ "name": "left" }),
             serde_json::json!({ "name": "pad_thing" }),
@@ -519,19 +703,39 @@ mod tests {
             serde_json::json!({ "name": "map", "keys": ["pad_a"] }),
             serde_json::json!({ "name": "map", "pad": ["pad_q"] }),
         ] {
-            assert!(own(serde_json::json!({ "actions": [bad] })).is_err(), "{bad}");
+            assert!(
+                own(serde_json::json!({ "actions": [bad] })).is_err(),
+                "{bad}"
+            );
         }
         assert_eq!(Controls::default().checked().unwrap(), Controls::default());
         let c = Controls::default().changed(&serde_json::json!({ "actions": [{ "name": "dodge", "keys": ["c"], "pad": ["pad_b"] }, { "name": "jump", "keys": [] }], "remove": ["use"], "dead_zone": 0.3 })).unwrap();
-        assert_eq!((c.find("dodge").unwrap().label.as_str(), c.find("jump").unwrap().pad.len(), c.find("use"), c.dead_zone), ("Dodge", 1, None, 0.3));
-        assert!(c.changed(&serde_json::json!({ "remove": ["jump"] })).is_err());
+        assert_eq!(
+            (
+                c.find("dodge").unwrap().label.as_str(),
+                c.find("jump").unwrap().pad.len(),
+                c.find("use"),
+                c.dead_zone
+            ),
+            ("Dodge", 1, None, 0.3)
+        );
+        assert!(
+            c.changed(&serde_json::json!({ "remove": ["jump"] }))
+                .is_err()
+        );
     }
 
     #[test]
     fn a_new_button_changes_places_with_the_old_one() {
         let mut c = Controls::default();
         c.bind("jump", "e").unwrap();
-        assert_eq!((c.find("jump").unwrap().keys.clone(), c.find("use").unwrap().keys.clone()), (vec!["e".to_string()], vec!["space".to_string()]));
+        assert_eq!(
+            (
+                c.find("jump").unwrap().keys.clone(),
+                c.find("use").unwrap().keys.clone()
+            ),
+            (vec!["e".to_string()], vec!["space".to_string()])
+        );
         c.bind("jump", "pad_lb").unwrap();
         // Running still has its other button.
         assert_eq!(c.find("run").unwrap().pad, ["pad_ls"]);
@@ -545,7 +749,10 @@ mod tests {
         assert_eq!(b.moves(), Moves::default(), "a stick that rests");
         b.stick(0, Vec2::new(0.0, 0.58));
         let half = b.moves().walk;
-        assert!((half.y - 0.5).abs() < 0.01 && half.x == 0.0 && b.with_pad, "{half}");
+        assert!(
+            (half.y - 0.5).abs() < 0.01 && half.x == 0.0 && b.with_pad,
+            "{half}"
+        );
         b.press("pad_ls", true);
         b.press("pad_ls", false);
         b.stick(0, Vec2::new(0.0, 1.0));
@@ -575,6 +782,12 @@ mod tests {
         b.press("escape", true);
         assert!(b.catching().is_none() && store.controls().find("jump").unwrap().keys == ["space"]);
         b.press("space", true);
-        assert!(b.holds("escape") && b.take_jump() && !b.take_jump() && b.was_pressed("jump") && b.words("jump") == "Space");
+        assert!(
+            b.holds("escape")
+                && b.take_jump()
+                && !b.take_jump()
+                && b.was_pressed("jump")
+                && b.words("jump") == "Space"
+        );
     }
 }

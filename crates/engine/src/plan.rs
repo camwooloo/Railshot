@@ -60,39 +60,85 @@ impl Plan {
     fn read(rows: &[String], heights: &[String]) -> Result<Self, String> {
         let (high, wide) = (rows.len(), rows.first().map_or(0, |r| r.chars().count()));
         if !(3..=MOST).contains(&high) || !(3..=MOST).contains(&wide) {
-            return Err(format!("a plan has 3 to {MOST} rows with 3 to {MOST} letters each"));
+            return Err(format!(
+                "a plan has 3 to {MOST} rows with 3 to {MOST} letters each"
+            ));
         }
-        if let Some((i, r)) = rows.iter().enumerate().find(|(_, r)| r.chars().count() != wide) {
-            return Err(format!("row {i} has {} letters, and the first one {wide}", r.chars().count()));
+        if let Some((i, r)) = rows
+            .iter()
+            .enumerate()
+            .find(|(_, r)| r.chars().count() != wide)
+        {
+            return Err(format!(
+                "row {i} has {} letters, and the first one {wide}",
+                r.chars().count()
+            ));
         }
-        if !heights.is_empty() && (heights.len() != high || heights.iter().any(|h| h.chars().count() != wide)) {
+        if !heights.is_empty()
+            && (heights.len() != high || heights.iter().any(|h| h.chars().count() != wide))
+        {
             return Err("'heights' needs the same size as 'rows'".into());
         }
         let kinds: Vec<char> = rows.iter().flat_map(|r| r.chars()).collect();
-        if let Some(k) = kinds.iter().find(|k| !"#.=ABCDSTGW^v<>".contains(**k) && !COVER.contains(**k)) {
+        if let Some(k) = kinds
+            .iter()
+            .find(|k| !"#.=ABCDSTGW^v<>".contains(**k) && !COVER.contains(**k))
+        {
             return Err(format!("'{k}' means nothing in a plan"));
         }
-        let levels = if heights.is_empty() { vec![0; kinds.len()] } else { heights.iter().flat_map(|h| h.chars()).map(|c| c.to_digit(4).unwrap_or(0) as i32).collect() };
-        let mut p = Self { wide: wide as i32, high: high as i32, rises: vec![0; kinds.len()], kinds, levels };
+        let levels = if heights.is_empty() {
+            vec![0; kinds.len()]
+        } else {
+            heights
+                .iter()
+                .flat_map(|h| h.chars())
+                .map(|c| c.to_digit(4).unwrap_or(0) as i32)
+                .collect()
+        };
+        let mut p = Self {
+            wide: wide as i32,
+            high: high as i32,
+            rises: vec![0; kinds.len()],
+            kinds,
+            levels,
+        };
         for c in p.all() {
-            let Some(way) = way_of(p.kind(c)) else { continue };
-            if !p.open(c + way) || !p.open(c - way) || way_of(p.kind(c + way)).is_some() || way_of(p.kind(c - way)).is_some() {
-                return Err(format!("the stairs in row {}, place {} need open ground ahead and behind", c.y, c.x));
+            let Some(way) = way_of(p.kind(c)) else {
+                continue;
+            };
+            if !p.open(c + way)
+                || !p.open(c - way)
+                || way_of(p.kind(c + way)).is_some()
+                || way_of(p.kind(c - way)).is_some()
+            {
+                return Err(format!(
+                    "the stairs in row {}, place {} need open ground ahead and behind",
+                    c.y, c.x
+                ));
             }
             let (low, top) = (p.level(c - way), p.level(c + way));
             if !(1..=2).contains(&(top - low)) {
-                return Err(format!("the stairs in row {}, place {} rise from {low} to {top}. They can rise 1 or 2", c.y, c.x));
+                return Err(format!(
+                    "the stairs in row {}, place {} rise from {low} to {top}. They can rise 1 or 2",
+                    c.y, c.x
+                ));
             }
             let i = p.index(c).unwrap_or(0);
             (p.levels[i], p.rises[i]) = (low, top - low);
         }
         if let Some(c) = p.all().find(|c| p.is_door(*c) && p.across(*c).is_none()) {
-            return Err(format!("the {} in row {}, place {} has to stand between two buildings", p.kind(c), c.y, c.x));
+            return Err(format!(
+                "the {} in row {}, place {} has to stand between two buildings",
+                p.kind(c),
+                c.y,
+                c.x
+            ));
         }
         Ok(p)
     }
     fn index(&self, c: IVec2) -> Option<usize> {
-        (c.x >= 0 && c.y >= 0 && c.x < self.wide && c.y < self.high).then(|| (c.y * self.wide + c.x) as usize)
+        (c.x >= 0 && c.y >= 0 && c.x < self.wide && c.y < self.high)
+            .then(|| (c.y * self.wide + c.x) as usize)
     }
     fn kind(&self, c: IVec2) -> char {
         self.index(c).map_or('#', |i| self.kinds[i])
@@ -109,11 +155,17 @@ impl Plan {
     }
     /// The middle of a place, on its ground.
     fn at(&self, c: IVec2) -> Vec3 {
-        vec3((c.x as f32 + 0.5 - self.wide as f32 * 0.5) * CELL, self.level(c) as f32, (c.y as f32 + 0.5 - self.high as f32 * 0.5) * CELL)
+        vec3(
+            (c.x as f32 + 0.5 - self.wide as f32 * 0.5) * CELL,
+            self.level(c) as f32,
+            (c.y as f32 + 0.5 - self.high as f32 * 0.5) * CELL,
+        )
     }
     /// The side along which a wall with an opening stands here: from building to building.
     fn across(&self, c: IVec2) -> Option<IVec2> {
-        [ivec2(1, 0), ivec2(0, 1)].into_iter().find(|s| !self.open(c + *s) && !self.open(c - *s))
+        [ivec2(1, 0), ivec2(0, 1)]
+            .into_iter()
+            .find(|s| !self.open(c + *s) && !self.open(c - *s))
     }
     fn is_door(&self, c: IVec2) -> bool {
         matches!(self.kind(c), 'D' | 'G' | 'W')
@@ -129,7 +181,9 @@ impl Plan {
             Some(w) if w == toward => self.level(c) + self.rises[self.index(c).unwrap_or(0)],
             _ => self.level(c),
         };
-        if way_of(self.kind(b)).is_some_and(|w| w != side && w != -side) && self.level(b) > self.level(a) {
+        if way_of(self.kind(b)).is_some_and(|w| w != side && w != -side)
+            && self.level(b) > self.level(a)
+        {
             return false;
         }
         height(b, -side) <= height(a, side)
@@ -138,8 +192,16 @@ impl Plan {
     fn seconds(&self, from: &[IVec2], backwards: bool) -> Vec<f32> {
         let mut far = vec![f32::INFINITY; self.kinds.len()];
         let mut next: VecDeque<IVec2> = from.iter().copied().collect();
-        from.iter().filter_map(|c| self.index(*c)).for_each(|i| far[i] = 0.0);
-        let goes = |a: IVec2, s: IVec2| if backwards { self.goes(a + s, -s) } else { self.goes(a, s) };
+        from.iter()
+            .filter_map(|c| self.index(*c))
+            .for_each(|i| far[i] = 0.0);
+        let goes = |a: IVec2, s: IVec2| {
+            if backwards {
+                self.goes(a + s, -s)
+            } else {
+                self.goes(a, s)
+            }
+        };
         while let Some(c) = next.pop_front() {
             let here = far[self.index(c).unwrap_or(0)];
             let mut go = |to: IVec2, long: f32| {
@@ -156,7 +218,12 @@ impl Plan {
                 go(c + s, CELL / PACE);
                 // Across a corner, where both ways around it are free.
                 let t = SIDES[(k + 1) % 4];
-                if self.open(c + t) && self.open(c + s + t) && goes(c, t) && goes(c + s, t) && goes(c + t, s) {
+                if self.open(c + t)
+                    && self.open(c + s + t)
+                    && goes(c, t)
+                    && goes(c + s, t)
+                    && goes(c + t, s)
+                {
                     go(c + s + t, CELL * std::f32::consts::SQRT_2 / PACE);
                 }
             }
@@ -170,15 +237,22 @@ impl Plan {
         let steps = (p.distance(q) / 0.5).ceil() as i32;
         (1..steps).all(|k| {
             let m = p.lerp(q, k as f32 / steps as f32) + Vec3::Y * EYE;
-            let c = (vec2(m.x, m.z) / CELL + vec2(self.wide as f32, self.high as f32) * 0.5).floor().as_ivec2();
+            let c = (vec2(m.x, m.z) / CELL + vec2(self.wide as f32, self.high as f32) * 0.5)
+                .floor()
+                .as_ivec2();
             let off = vec2(m.x, m.z) - vec2(self.at(c).x, self.at(c).z);
             let ground = self.level(c) as f32;
             let free = match self.kind(c) {
                 '#' => false,
                 // Only through the opening.
                 'D' | 'G' | 'W' => {
-                    let along = if self.across(c) == Some(ivec2(1, 0)) { off } else { vec2(off.y, off.x) };
-                    along.y.abs() > 0.3 || along.x.abs() < if self.kind(c) == 'G' { 1.5 } else { 0.9 }
+                    let along = if self.across(c) == Some(ivec2(1, 0)) {
+                        off
+                    } else {
+                        vec2(off.y, off.x)
+                    };
+                    along.y.abs() > 0.3
+                        || along.x.abs() < if self.kind(c) == 'G' { 1.5 } else { 0.9 }
                 }
                 'X' | 's' | 'g' => off.length() > 1.0,
                 'o' => off.length() > 0.5,
@@ -195,15 +269,30 @@ impl Plan {
     fn report(&self) -> Value {
         let (one, two) = (self.of('S'), self.of('T'));
         let (attack, defend) = (self.seconds(&one, false), self.seconds(&two, false));
-        let least = |all: &[IVec2], far: &[f32]| all.iter().filter_map(|c| self.index(*c)).map(|i| far[i]).fold(f32::INFINITY, f32::min);
-        let tenth = |s: f32| if s.is_finite() { json!((f64::from(s) * 10.0).round() / 10.0) } else { Value::Null };
+        let least = |all: &[IVec2], far: &[f32]| {
+            all.iter()
+                .filter_map(|c| self.index(*c))
+                .map(|i| far[i])
+                .fold(f32::INFINITY, f32::min)
+        };
+        let tenth = |s: f32| {
+            if s.is_finite() {
+                json!((f64::from(s) * 10.0).round() / 10.0)
+            } else {
+                Value::Null
+            }
+        };
         let (mut goals, mut notes) = (vec![], vec![]);
         for g in "ABC".chars() {
             let (ground, name) = (self.of(g), g);
             if ground.is_empty() {
                 continue;
             }
-            let (a, d, ways) = (least(&ground, &attack), least(&ground, &defend), self.ways(&ground));
+            let (a, d, ways) = (
+                least(&ground, &attack),
+                least(&ground, &defend),
+                self.ways(&ground),
+            );
             if !one.is_empty() && !a.is_finite() || !two.is_empty() && !d.is_finite() {
                 notes.push(format!("{name} can't be reached from every start"));
             } else if !one.is_empty() && !two.is_empty() {
@@ -229,16 +318,32 @@ impl Plan {
             }
         }
         if longest > 50.0 {
-            notes.push(format!("one can see {longest:.0} m far. Put a building, a door or a large crate in between"));
+            notes.push(format!(
+                "one can see {longest:.0} m far. Put a building, a door or a large crate in between"
+            ));
         }
-        let start = if one.is_empty() { open.first().copied().into_iter().collect() } else { one.clone() };
+        let start = if one.is_empty() {
+            open.first().copied().into_iter().collect()
+        } else {
+            one.clone()
+        };
         let reach = self.seconds(&start, false);
-        let lost: Vec<[i32; 2]> = open.iter().filter(|c| self.kind(**c) != 'W' && !reach[self.index(**c).unwrap_or(0)].is_finite()).map(|c| [c.y, c.x]).collect();
+        let lost: Vec<[i32; 2]> = open
+            .iter()
+            .filter(|c| self.kind(**c) != 'W' && !reach[self.index(**c).unwrap_or(0)].is_finite())
+            .map(|c| [c.y, c.x])
+            .collect();
         if !lost.is_empty() {
-            notes.push(format!("nobody can walk to these places, as [row, place]: {lost:?}"));
+            notes.push(format!(
+                "nobody can walk to these places, as [row, place]: {lost:?}"
+            ));
         }
         // Where both sides meet when they run as fast as they can.
-        let meet = open.iter().map(|c| self.index(*c).unwrap_or(0)).map(|i| attack[i].max(defend[i])).fold(f32::INFINITY, f32::min);
+        let meet = open
+            .iter()
+            .map(|c| self.index(*c).unwrap_or(0))
+            .map(|i| attack[i].max(defend[i]))
+            .fold(f32::INFINITY, f32::min);
         json!({
             "size": [self.wide as f32 * CELL, self.high as f32 * CELL], "goals": goals, "both_sides_meet_after_seconds": tenth(meet),
             "longest_view": far.map(|(a, b)| json!({ "metres": longest.round(), "from": [a.y, a.x], "to": [b.y, b.x] })), "notes": notes,
@@ -258,7 +363,12 @@ impl Plan {
             count += 1;
             let mut next = vec![c];
             while let Some(c) = next.pop() {
-                for s in SIDES.into_iter().flat_map(|s| [s, s + ivec2(-s.y, s.x)]).map(|s| c + s).filter(|c| ring(*c)) {
+                for s in SIDES
+                    .into_iter()
+                    .flat_map(|s| [s, s + ivec2(-s.y, s.x)])
+                    .map(|s| c + s)
+                    .filter(|c| ring(*c))
+                {
                     if !std::mem::replace(&mut seen[self.index(s).unwrap_or(0)], true) {
                         next.push(s);
                     }
@@ -274,7 +384,10 @@ struct Luck(u32);
 
 impl Luck {
     fn at(&self, c: IVec2, what: u32) -> f32 {
-        let mut h = self.0.wrapping_mul(0x9E37_79B9) ^ (c.x as u32).wrapping_mul(0x85EB_CA6B) ^ (c.y as u32).wrapping_mul(0xC2B2_AE35) ^ what.wrapping_mul(0x27D4_EB2F);
+        let mut h = self.0.wrapping_mul(0x9E37_79B9)
+            ^ (c.x as u32).wrapping_mul(0x85EB_CA6B)
+            ^ (c.y as u32).wrapping_mul(0xC2B2_AE35)
+            ^ what.wrapping_mul(0x27D4_EB2F);
         h = (h ^ h >> 15).wrapping_mul(0x2C1B_3C6D);
         h = (h ^ h >> 12).wrapping_mul(0x297A_2D39);
         ((h ^ h >> 15) >> 8) as f32 / 16_777_216.0
@@ -305,18 +418,27 @@ impl Builder<'_> {
     /// One colour for a stretch of houses.
     fn colour(&self, c: IVec2) -> u64 {
         let n = self.colours.len();
-        self.colours[((self.luck.at(c.div_euclid(IVec2::splat(5)), 1) * n as f32) as usize).min(n - 1)]
+        self.colours
+            [((self.luck.at(c.div_euclid(IVec2::splat(5)), 1) * n as f32) as usize).min(n - 1)]
     }
     /// Buildings of two floors. Only those with a front are, so that no bare wall looks over them.
     fn is_tall(&self, c: IVec2) -> bool {
-        self.luck.at(c.div_euclid(IVec2::splat(3)), 2) < 0.45 && !self.p.open(c) && SIDES.iter().any(|s| self.p.open(c + *s))
+        self.luck.at(c.div_euclid(IVec2::splat(3)), 2) < 0.45
+            && !self.p.open(c)
+            && SIDES.iter().any(|s| self.p.open(c + *s))
     }
 
     fn all(&mut self) {
         let p = self.p;
         let (w, h) = (p.wide as f32 * CELL * 0.5, p.high as f32 * CELL * 0.5);
         let edge = AROUND as f32 * CELL;
-        self.boxed("Ground", "flagstone", "#b9ab90", vec3(-w - edge, -1.0, -h - edge), vec3(w + edge, 0.0, h + edge));
+        self.boxed(
+            "Ground",
+            "flagstone",
+            "#b9ab90",
+            vec3(-w - edge, -1.0, -h - edge),
+            vec3(w + edge, 0.0, h + edge),
+        );
         for c in p.all().filter(|c| p.open(*c)) {
             self.ground(c);
             for side in SIDES {
@@ -334,8 +456,17 @@ impl Builder<'_> {
                 continue;
             }
             let middle = all.iter().map(|c| c.as_vec2()).sum::<Vec2>() / all.len() as f32;
-            if let Some(c) = all.iter().min_by(|a, b| a.as_vec2().distance(middle).total_cmp(&b.as_vec2().distance(middle))) {
-                self.hang("tac-site", "ABC".find(g).unwrap_or(0) as u64 + 1, p.at(*c) + Vec3::Y * 0.012, 0.0);
+            if let Some(c) = all.iter().min_by(|a, b| {
+                a.as_vec2()
+                    .distance(middle)
+                    .total_cmp(&b.as_vec2().distance(middle))
+            }) {
+                self.hang(
+                    "tac-site",
+                    "ABC".find(g).unwrap_or(0) as u64 + 1,
+                    p.at(*c) + Vec3::Y * 0.012,
+                    0.0,
+                );
             }
         }
     }
@@ -347,12 +478,23 @@ impl Builder<'_> {
         }
         if let Some(way) = way_of(self.p.kind(c)) {
             let rise = self.p.rises[self.p.index(c).unwrap_or(0)];
-            self.put(if rise == 1 { "tac-ramp" } else { "tac-stairs" }, colour, at, facing(-way));
+            self.put(
+                if rise == 1 { "tac-ramp" } else { "tac-stairs" },
+                colour,
+                at,
+                facing(-way),
+            );
         } else if level == 0 {
             self.hang("tac-floor", colour, at + Vec3::Y * 0.008, 0.0);
         }
         if self.p.kind(c) == '=' {
-            self.boxed("Roof", "plaster", "#cfc4b0", at + vec3(-2.0, 3.9, -2.0), at + vec3(2.0, 4.2, 2.0));
+            self.boxed(
+                "Roof",
+                "plaster",
+                "#cfc4b0",
+                at + vec3(-2.0, 3.9, -2.0),
+                at + vec3(2.0, 4.2, 2.0),
+            );
             self.hang("tac-lamp", 1, at + vec3(0.0, 3.0, -1.78), 0.0);
         }
     }
@@ -381,12 +523,21 @@ impl Builder<'_> {
         let near = |kinds: &str| SIDES.iter().find_map(|s| kinds.find(p.kind(c + *s)));
         let goal = near("ABC").filter(|_| !"ABC".contains(p.kind(c)));
         match self.luck.at(c * 4 + side, 4) {
-            _ if goal.is_some() && luck > 0.6 => self.hang("tac-sign", goal.unwrap_or(0) as u64 + 1, edge + out * 0.22 + Vec3::Y * 2.9, yaw),
+            _ if goal.is_some() && luck > 0.6 => self.hang(
+                "tac-sign",
+                goal.unwrap_or(0) as u64 + 1,
+                edge + out * 0.22 + Vec3::Y * 2.9,
+                yaw,
+            ),
             l if l < 0.10 => self.hang("tac-pipes", 1 + (l * 20.0) as u64, edge + out * 0.2, yaw),
             l if l < 0.20 => self.hang("tac-cooler", 1, edge + out * 0.22 + Vec3::Y * 2.6, yaw),
             l if l < 0.36 => self.hang("tac-lamp", 1, edge + out * 0.22 + Vec3::Y * 3.0, yaw),
-            l if l < 0.44 && p.kind(c) == '.' => self.hang("tac-canopy", colour, edge + out * 0.2, yaw),
-            l if l < 0.54 && tall => self.hang("tac-balcony", colour, edge + out * 0.2 + Vec3::Y * 4.3, yaw),
+            l if l < 0.44 && p.kind(c) == '.' => {
+                self.hang("tac-canopy", colour, edge + out * 0.2, yaw)
+            }
+            l if l < 0.54 && tall => {
+                self.hang("tac-balcony", colour, edge + out * 0.2 + Vec3::Y * 4.3, yaw)
+            }
             _ => {}
         }
     }
@@ -398,35 +549,85 @@ impl Builder<'_> {
         let (a, b, turn) = (luck(5) - 0.5, luck(6) - 0.5, (luck(7) - 0.5) * 50.0);
         let (off, variant) = (vec3(a, 0.0, b), 1 + (luck(8) * 4.0) as u64);
         // Walls to hide behind stand across the longer way.
-        let free = |s: IVec2| (1..6).take_while(|k| p.open(c + s * *k)).count() + (1..6).take_while(|k| p.open(c - s * *k)).count();
-        let across = if free(ivec2(0, 1)) >= free(ivec2(1, 0)) { 0.0 } else { 90.0 };
+        let free = |s: IVec2| {
+            (1..6).take_while(|k| p.open(c + s * *k)).count()
+                + (1..6).take_while(|k| p.open(c - s * *k)).count()
+        };
+        let across = if free(ivec2(0, 1)) >= free(ivec2(1, 0)) {
+            0.0
+        } else {
+            90.0
+        };
         match p.kind(c) {
             k @ ('D' | 'G' | 'W') => {
-                let yaw = if p.across(c) == Some(ivec2(1, 0)) { 0.0 } else { 90.0 };
-                self.put(match k { 'D' => "tac-doorway", 'G' => "tac-gateway", _ => "tac-window" }, self.colour(c), at, yaw);
+                let yaw = if p.across(c) == Some(ivec2(1, 0)) {
+                    0.0
+                } else {
+                    90.0
+                };
+                self.put(
+                    match k {
+                        'D' => "tac-doorway",
+                        'G' => "tac-gateway",
+                        _ => "tac-window",
+                    },
+                    self.colour(c),
+                    at,
+                    yaw,
+                );
             }
             'x' => {
                 self.put("tac-crate", variant, at + off, turn);
-                self.put("tac-crate", variant % 4 + 1, at + off + Vec3::X * if a > 0.0 { -1.25 } else { 1.25 } + Vec3::Z * b, turn * 0.5 + 20.0);
+                self.put(
+                    "tac-crate",
+                    variant % 4 + 1,
+                    at + off + Vec3::X * if a > 0.0 { -1.25 } else { 1.25 } + Vec3::Z * b,
+                    turn * 0.5 + 20.0,
+                );
             }
             'X' => {
                 self.put("tac-crate-large", variant, at + off * 0.6, turn);
-                self.put("tac-crate", variant % 4 + 1, at + off * 0.6 + vec3(if a > 0.0 { -1.5 } else { 1.5 }, 0.0, b), turn + 30.0);
+                self.put(
+                    "tac-crate",
+                    variant % 4 + 1,
+                    at + off * 0.6 + vec3(if a > 0.0 { -1.5 } else { 1.5 }, 0.0, b),
+                    turn + 30.0,
+                );
             }
-            's' => self.put("tac-crate-stack", variant, at + off * 0.4, across + turn * 0.4),
+            's' => self.put(
+                "tac-crate-stack",
+                variant,
+                at + off * 0.4,
+                across + turn * 0.4,
+            ),
             'b' => {
                 for x in [-1.05, 1.05] {
                     let along = if across == 0.0 { Vec3::X } else { Vec3::Z };
-                    self.put("tac-barrier", variant, at + along * x + off * 0.3, across + turn * 0.15);
+                    self.put(
+                        "tac-barrier",
+                        variant,
+                        at + along * x + off * 0.3,
+                        across + turn * 0.15,
+                    );
                 }
             }
             'l' => self.put("tac-low-wall", self.colour(c), at, across),
             'p' => self.put("tac-planter", variant, at + off * 0.6, across),
             'o' => self.put("tac-column", self.colour(c), at, 0.0),
-            'g' => self.put("tac-generator", variant, at + off * 0.5, across + turn * 0.3),
+            'g' => self.put(
+                "tac-generator",
+                variant,
+                at + off * 0.5,
+                across + turn * 0.3,
+            ),
             'r' => {
                 self.put("tac-reel", variant, at + off, turn);
-                self.put("tac-barrel", variant, at + off + vec3(1.2, 0.0, 0.7 * b.signum()), 0.0);
+                self.put(
+                    "tac-barrel",
+                    variant,
+                    at + off + vec3(1.2, 0.0, 0.7 * b.signum()),
+                    0.0,
+                );
             }
             'c' => self.put("tac-case", variant, at + off, across + turn),
             k @ ('S' | 'T') => {
@@ -449,8 +650,17 @@ impl Builder<'_> {
             if !(count == 1 || count == 3 || count == 2 && open[0] == open[2]) {
                 continue;
             }
-            let low = four.iter().filter(|f| p.open(**f)).map(|f| p.level(*f)).min().unwrap_or(0) as f32;
-            let at = vec3((c.x as f32 - p.wide as f32 * 0.5) * CELL, low, (c.y as f32 - p.high as f32 * 0.5) * CELL);
+            let low = four
+                .iter()
+                .filter(|f| p.open(**f))
+                .map(|f| p.level(*f))
+                .min()
+                .unwrap_or(0) as f32;
+            let at = vec3(
+                (c.x as f32 - p.wide as f32 * 0.5) * CELL,
+                low,
+                (c.y as f32 - p.high as f32 * 0.5) * CELL,
+            );
             let house = four.into_iter().find(|f| !p.open(*f)).unwrap_or(c);
             let colour = self.colour(house);
             self.put("tac-corner", colour, at, 0.0);
@@ -466,13 +676,22 @@ impl Builder<'_> {
         let near = |c: IVec2| (-1..=1).any(|y| (-1..=1).any(|x| p.open(c + ivec2(x, y))));
         // As high as the lowest wall in front of it.
         let top = |c: IVec2| {
-            let all = SIDES.iter().filter(|s| p.open(c + **s)).map(|s| p.level(c + *s)).min().unwrap_or(0) as f32;
+            let all = SIDES
+                .iter()
+                .filter(|s| p.open(c + **s))
+                .map(|s| p.level(c + *s))
+                .min()
+                .unwrap_or(0) as f32;
             all + if self.is_tall(c) { 7.95 } else { 3.95 }
         };
         let (mut boxes, mut uppers) = (vec![], vec![]);
         for c in p.all().filter(|c| self.is_tall(*c)) {
-            for s in SIDES.into_iter().filter(|s| !p.open(c + *s) && !self.is_tall(c + *s)) {
-                let edge = vec3(p.at(c).x, top(c) - 3.95, p.at(c).z) + vec3(s.x as f32, 0.0, s.y as f32) * (CELL * 0.5 - 0.16);
+            for s in SIDES
+                .into_iter()
+                .filter(|s| !p.open(c + *s) && !self.is_tall(c + *s))
+            {
+                let edge = vec3(p.at(c).x, top(c) - 3.95, p.at(c).z)
+                    + vec3(s.x as f32, 0.0, s.y as f32) * (CELL * 0.5 - 0.16);
                 uppers.push((self.colour(c), edge, facing(s)));
             }
         }
@@ -485,15 +704,33 @@ impl Builder<'_> {
                     continue;
                 }
                 let (high, start) = (top(c), x);
-                while x < p.wide && !p.open(ivec2(x, y)) && near(ivec2(x, y)) && top(ivec2(x, y)) == high {
+                while x < p.wide
+                    && !p.open(ivec2(x, y))
+                    && near(ivec2(x, y))
+                    && top(ivec2(x, y)) == high
+                {
                     x += 1;
                 }
                 // Inside of the walls, so that nothing flickers.
                 let gap = |c: IVec2| if p.open(c) { 0.12 } else { 0.0 };
                 let run = || start..x;
-                let (north, south) = (run().any(|x| p.open(ivec2(x, y - 1))), run().any(|x| p.open(ivec2(x, y + 1))));
+                let (north, south) = (
+                    run().any(|x| p.open(ivec2(x, y - 1))),
+                    run().any(|x| p.open(ivec2(x, y + 1))),
+                );
                 let (a, b) = (p.at(c), p.at(ivec2(x - 1, y)));
-                boxes.push((vec3(a.x - 2.0 + gap(c - ivec2(1, 0)), 0.0, a.z - 2.0 + if north { 0.12 } else { 0.0 }), vec3(b.x + 2.0 - gap(ivec2(x, y)), high, b.z + 2.0 - if south { 0.12 } else { 0.0 })));
+                boxes.push((
+                    vec3(
+                        a.x - 2.0 + gap(c - ivec2(1, 0)),
+                        0.0,
+                        a.z - 2.0 + if north { 0.12 } else { 0.0 },
+                    ),
+                    vec3(
+                        b.x + 2.0 - gap(ivec2(x, y)),
+                        high,
+                        b.z + 2.0 - if south { 0.12 } else { 0.0 },
+                    ),
+                ));
             }
         }
         for (colour, at, yaw) in uppers {
@@ -505,15 +742,31 @@ impl Builder<'_> {
         let mut taken = vec![];
         for y in -AROUND..p.high + AROUND - 1 {
             for x in -AROUND..p.wide + AROUND - 1 {
-                let four = [ivec2(x, y), ivec2(x + 1, y), ivec2(x, y + 1), ivec2(x + 1, y + 1)];
-                if four.iter().any(|c| near(*c) || taken.contains(c)) || self.luck.at(ivec2(x, y), 9) < 0.25 {
+                let four = [
+                    ivec2(x, y),
+                    ivec2(x + 1, y),
+                    ivec2(x, y + 1),
+                    ivec2(x + 1, y + 1),
+                ];
+                if four.iter().any(|c| near(*c) || taken.contains(c))
+                    || self.luck.at(ivec2(x, y), 9) < 0.25
+                {
                     continue;
                 }
                 taken.extend(four);
                 let middle = (p.at(four[0]) + p.at(four[3])) * 0.5 * vec3(1.0, 0.0, 1.0);
                 // Towards the middle of the map.
-                let side = if middle.x.abs() * p.high as f32 > middle.z.abs() * p.wide as f32 { ivec2(-middle.x.signum() as i32, 0) } else { ivec2(0, -middle.z.signum() as i32) };
-                self.hang("tac-house", 1 + (self.luck.at(four[0], 10) * 4.0) as u64, middle, facing(side));
+                let side = if middle.x.abs() * p.high as f32 > middle.z.abs() * p.wide as f32 {
+                    ivec2(-middle.x.signum() as i32, 0)
+                } else {
+                    ivec2(0, -middle.z.signum() as i32)
+                };
+                self.hang(
+                    "tac-house",
+                    1 + (self.luck.at(four[0], 10) * 4.0) as u64,
+                    middle,
+                    facing(side),
+                );
             }
         }
     }
@@ -522,8 +775,19 @@ impl Builder<'_> {
 fn lines(v: &Value, what: &str) -> Result<Vec<String>, String> {
     match v {
         Value::Null => Ok(vec![]),
-        Value::String(s) => Ok(s.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()),
-        Value::Array(a) => a.iter().map(|l| l.as_str().map(String::from).ok_or(format!("'{what}' must be lines of text"))).collect(),
+        Value::String(s) => Ok(s
+            .lines()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect()),
+        Value::Array(a) => a
+            .iter()
+            .map(|l| {
+                l.as_str()
+                    .map(String::from)
+                    .ok_or(format!("'{what}' must be lines of text"))
+            })
+            .collect(),
         _ => Err(format!("'{what}' must be lines of text")),
     }
 }
@@ -534,15 +798,29 @@ fn is_of_plan(o: &Object) -> bool {
 
 /// All changes that build the plan of an op.
 fn build(op: &Value) -> Result<(Plan, Value, Vec<Value>), String> {
-    let (rows, heights) = (lines(&op["rows"], "rows")?, lines(&op["heights"], "heights")?);
+    let (rows, heights) = (
+        lines(&op["rows"], "rows")?,
+        lines(&op["heights"], "heights")?,
+    );
     let plan = Plan::read(&rows, &heights)?;
     let seed = op["seed"].as_u64().unwrap_or(1);
-    let mut colours: Vec<u64> = op["colours"].as_array().into_iter().flatten().filter_map(Value::as_u64).filter(|v| (1..=4).contains(v)).collect();
+    let mut colours: Vec<u64> = op["colours"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_u64)
+        .filter(|v| (1..=4).contains(v))
+        .collect();
     if colours.is_empty() {
         colours = vec![1, 2, 3];
     }
     let kept = json!({ "rows": rows, "heights": heights, "seed": seed, "colours": colours });
-    let mut b = Builder { p: &plan, luck: Luck(seed as u32), colours, ops: vec![] };
+    let mut b = Builder {
+        p: &plan,
+        luck: Luck(seed as u32),
+        colours,
+        ops: vec![],
+    };
     b.all();
     let ops = b.ops;
     Ok((plan, kept, ops))
@@ -559,23 +837,40 @@ pub fn models_of(op: &Value) -> Vec<String> {
 
 /// The change `plan`.
 pub fn change(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, String> {
-    let known = scene.objects.iter().find_map(|o| o.data.get(MARK).filter(|d| d.is_object())).cloned();
+    let known = scene
+        .objects
+        .iter()
+        .find_map(|o| o.data.get(MARK).filter(|d| d.is_object()))
+        .cloned();
     if op["rows"].is_null() {
         let k = known.ok_or("there is no plan in this scene yet. Give 'rows', see plan_guide")?;
-        let p = Plan::read(&lines(&k["rows"], "rows")?, &lines(&k["heights"], "heights")?)?;
+        let p = Plan::read(
+            &lines(&k["rows"], "rows")?,
+            &lines(&k["heights"], "heights")?,
+        )?;
         return Ok(json!({ "plan": k, "numbers": p.report() }));
     }
     let (plan, kept, ops) = build(op)?;
     scene.objects.retain(|o| !is_of_plan(o));
     for one in &ops {
-        let id = apply(scene, one, library)?["added"].as_u64().ok_or("internal error")? as u32;
+        let id = apply(scene, one, library)?["added"]
+            .as_u64()
+            .ok_or("internal error")? as u32;
         if let Some(o) = scene.get_mut(id) {
             o.locked = true;
             o.data.insert(MARK.into(), json!(true));
         }
     }
     // The drawing itself stays in the scene, so that it can be changed later.
-    let kept = Object { name: "Plan".into(), shape: Shape::None, solid: false, locked: true, size: [1.0; 3], data: [(MARK.to_string(), kept)].into_iter().collect(), ..Default::default() };
+    let kept = Object {
+        name: "Plan".into(),
+        shape: Shape::None,
+        solid: false,
+        locked: true,
+        size: [1.0; 3],
+        data: [(MARK.to_string(), kept)].into_iter().collect(),
+        ..Default::default()
+    };
     scene.add(kept);
     if let Some(c) = plan.of('S').first().or(plan.of('T').first()) {
         let at = plan.at(*c);
@@ -594,23 +889,44 @@ mod tests {
 
     #[test]
     fn a_plan_knows_its_ways_and_views() {
-        let p = Plan::read(&rows("#########\n#TT..A..#\n#.###.#.#\n#.#...D.#\n#.#.#.#.#\n#SS...D.#\n#########"), &[]).unwrap();
+        let p = Plan::read(
+            &rows("#########\n#TT..A..#\n#.###.#.#\n#.#...D.#\n#.#.#.#.#\n#SS...D.#\n#########"),
+            &[],
+        )
+        .unwrap();
         let r = p.report();
         assert_eq!(r["goals"][0]["goal"], "A");
         let time = |k: &str| r["goals"][0][k].as_f64().unwrap();
-        assert!((time("defenders_seconds") - 3.0 * 4.0 / 5.4).abs() < 0.1, "{r}");
+        assert!(
+            (time("defenders_seconds") - 3.0 * 4.0 / 5.4).abs() < 0.1,
+            "{r}"
+        );
         assert!(time("attackers_seconds") > time("defenders_seconds"), "{r}");
         assert_eq!(r["longest_view"]["metres"], 24.0, "{r}");
     }
 
     #[test]
     fn stairs_join_heights_and_walls_part_them() {
-        let p = Plan::read(&rows("#####\n#S^A#\n#...#\n#####"), &rows("00000\n00020\n00000\n00000")).err();
+        let p = Plan::read(
+            &rows("#####\n#S^A#\n#...#\n#####"),
+            &rows("00000\n00020\n00000\n00000"),
+        )
+        .err();
         assert!(p.unwrap().contains("open ground ahead and behind"));
-        let p = Plan::read(&rows("#####\n#S>A#\n#...#\n#####"), &rows("00000\n00020\n00000\n00000")).unwrap();
+        let p = Plan::read(
+            &rows("#####\n#S>A#\n#...#\n#####"),
+            &rows("00000\n00020\n00000\n00000"),
+        )
+        .unwrap();
         let far = p.seconds(&p.of('S'), false);
-        assert!((far[8] - 2.0 * 4.0 / 5.4).abs() < 0.01, "up the stairs: {far:?}");
-        assert!(!p.goes(ivec2(3, 2), ivec2(0, -1)) && p.goes(ivec2(3, 1), ivec2(0, 1)), "only down from the side");
+        assert!(
+            (far[8] - 2.0 * 4.0 / 5.4).abs() < 0.01,
+            "up the stairs: {far:?}"
+        );
+        assert!(
+            !p.goes(ivec2(3, 2), ivec2(0, -1)) && p.goes(ivec2(3, 1), ivec2(0, 1)),
+            "only down from the side"
+        );
         assert!(Plan::read(&rows("####\n#??#\n####"), &[]).is_err());
     }
 
@@ -627,6 +943,9 @@ mod tests {
         assert!(first - before > 20, "{done}");
         change(&mut scene, &op, &library).unwrap();
         assert_eq!(scene.objects.len(), first);
-        assert_eq!(change(&mut scene, &json!({ "op": "plan" }), &library).unwrap()["numbers"], done["numbers"]);
+        assert_eq!(
+            change(&mut scene, &json!({ "op": "plan" }), &library).unwrap()["numbers"],
+            done["numbers"]
+        );
     }
 }

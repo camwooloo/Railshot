@@ -49,7 +49,9 @@ impl Pad {
         #[cfg(windows)]
         {
             let shared = shared.clone();
-            let _ = std::thread::Builder::new().name("gamepad".into()).spawn(move || device::read(&shared, &shakes));
+            let _ = std::thread::Builder::new()
+                .name("gamepad".into())
+                .spawn(move || device::read(&shared, &shakes));
         }
         #[cfg(not(windows))]
         drop(shakes);
@@ -62,7 +64,10 @@ impl Pad {
             return None;
         }
         let mut news = self.shared.news.lock().ok()?;
-        Some(News { presses: std::mem::take(&mut news.presses), held: news.held.clone() })
+        Some(News {
+            presses: std::mem::take(&mut news.presses),
+            held: news.held.clone(),
+        })
     }
 
     /// Shake it: strong, fine, and for how many seconds. A new one takes the place of the last.
@@ -121,16 +126,31 @@ mod device {
     }
 
     fn effect(pads: &mut Gilrs, [strong, fine, seconds]: [f32; 3]) -> Option<Effect> {
-        let able: Vec<GamepadId> = pads.gamepads().filter(|(_, g)| g.is_ff_supported()).map(|(id, _)| id).collect();
+        let able: Vec<GamepadId> = pads
+            .gamepads()
+            .filter(|(_, g)| g.is_ff_supported())
+            .map(|(id, _)| id)
+            .collect();
         if able.is_empty() || strong.max(fine) <= 0.0 || seconds <= 0.0 {
             return None;
         }
         let time = Ticks::from_ms((seconds * 1000.0) as u32);
-        let part = |kind| BaseEffect { kind, scheduling: Replay { play_for: time, ..Default::default() }, ..Default::default() };
+        let part = |kind| BaseEffect {
+            kind,
+            scheduling: Replay {
+                play_for: time,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
         let most = |v: f32| (v.clamp(0.0, 1.0) * 65535.0) as u16;
         let made = EffectBuilder::new()
-            .add_effect(part(BaseEffectType::Strong { magnitude: most(strong) }))
-            .add_effect(part(BaseEffectType::Weak { magnitude: most(fine) }))
+            .add_effect(part(BaseEffectType::Strong {
+                magnitude: most(strong),
+            }))
+            .add_effect(part(BaseEffectType::Weak {
+                magnitude: most(fine),
+            }))
             .repeat(Repeat::For(time))
             .gamepads(&able)
             .finish(pads)
@@ -141,7 +161,9 @@ mod device {
 
     pub fn read(shared: &Shared, shakes: &Receiver<[f32; 3]>) {
         // The dead zone is ours, so that it is the same for every gamepad and goes in all directions.
-        let Ok(mut pads) = GilrsBuilder::new().with_default_filters(false).build() else { return };
+        let Ok(mut pads) = GilrsBuilder::new().with_default_filters(false).build() else {
+            return;
+        };
         let mut held = Held::default();
         let mut playing = None;
         let mut presses = vec![];
@@ -152,7 +174,9 @@ mod device {
         while !shared.stop.load(Ordering::Acquire) {
             // Shaking has to begin at once, but only where there is something to shake.
             let wait = Duration::from_millis(if held.name.is_some() { 8 } else { 250 });
-            let event = pads.next_event_blocking(Some(wait)).filter_ev(&axis_dpad_to_button, &mut pads);
+            let event = pads
+                .next_event_blocking(Some(wait))
+                .filter_ev(&axis_dpad_to_button, &mut pads);
             if let Some(how) = shakes.try_iter().last() {
                 // The old one ends as it is dropped.
                 drop(playing.take());

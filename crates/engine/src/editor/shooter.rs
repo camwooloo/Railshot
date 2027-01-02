@@ -40,7 +40,10 @@ impl Page {
     #[cfg(test)]
     pub fn example(&mut self) {
         self.looked = Some(f64::INFINITY);
-        self.known = Some((PathBuf::from("Games/ValEngine"), ["Ascent", "Split", "Haven"].map(String::from).to_vec()));
+        self.known = Some((
+            PathBuf::from("Games/ValEngine"),
+            ["Ascent", "Split", "Haven"].map(String::from).to_vec(),
+        ));
     }
 }
 
@@ -50,7 +53,8 @@ impl Editor {
         let page = &mut self.shooter;
         if page.looked.is_none_or(|t| time - t > 5.0) {
             page.looked = Some(time);
-            page.known = shooter::known_folder().and_then(|f| shooter::maps_of(&f).ok().map(|m| (f, m)));
+            page.known =
+                shooter::known_folder().and_then(|f| shooter::maps_of(&f).ok().map(|m| (f, m)));
         }
         let wide = (body.width() * 0.44).clamp(360.0, 560.0);
         let left = Rect::from_min_size(body.min, vec2(wide, body.height()));
@@ -58,17 +62,51 @@ impl Editor {
         w::float(ui, &c, left, 24.0);
         w::column(ui, "shooter", left.shrink(24.0), |ui| {
             ui.spacing_mut().item_spacing.y = 10.0;
-            let g = look::galley(ui.painter(), "A tactical shooter, ready to play", 27.0, 650.0, c.ink, ui.available_width());
+            let g = look::galley(
+                ui.painter(),
+                "A tactical shooter, ready to play",
+                27.0,
+                650.0,
+                c.ink,
+                ui.available_width(),
+            );
             let (q, _) = ui.allocate_exact_size(g.size(), Sense::hover());
             ui.painter().galley(q.min, g, c.ink);
-            w::about(ui, &c, "Precise movement, recoil, bots, drills with their own editor, skins with their animations, and every setting that such a game needs. It is ValEngine, rewritten in Rust inside Railshot.");
+            w::about(
+                ui,
+                &c,
+                "Precise movement, recoil, bots, drills with their own editor, skins with their animations, and every setting that such a game needs. It is ValEngine, rewritten in Rust inside Railshot.",
+            );
             ui.add_space(4.0);
-            if w::wide(ui, &c, "Play the open scene", Some(icon::SCENE), if page.known.is_some() { Kind::Plain } else { Kind::Hot }) {
+            if w::wide(
+                ui,
+                &c,
+                "Play the open scene",
+                Some(icon::SCENE),
+                if page.known.is_some() {
+                    Kind::Plain
+                } else {
+                    Kind::Hot
+                },
+            ) {
                 actions.push(Do::Shooter(Ask::Ours(page.bots.unwrap_or(BOTS) as u32)));
             }
-            w::about(ui, &c, "With the weapons of Railshot: ten guns and a knife, and bots to shoot at. They belong to nobody else, so you can make your own games with them.");
+            w::about(
+                ui,
+                &c,
+                "With the weapons of Railshot: ten guns and a knife, and bots to shoot at. They belong to nobody else, so you can make your own games with them.",
+            );
             let mut bots = page.bots.unwrap_or(BOTS);
-            if w::slider(ui, &c, "Bots", "How many there are at the same time. They come back after a moment.", &mut bots, (0.0, 10.0), "", Some(BOTS)) {
+            if w::slider(
+                ui,
+                &c,
+                "Bots",
+                "How many there are at the same time. They come back after a moment.",
+                &mut bots,
+                (0.0, 10.0),
+                "",
+                Some(BOTS),
+            ) {
                 page.bots = Some(bots.round());
             }
             ui.add_space(4.0);
@@ -76,21 +114,49 @@ impl Editor {
                 if w::wide(ui, &c, "Open its main menu", Some(icon::PLAY), Kind::Hot) {
                     actions.push(Do::Shooter(Ask::Open(shooter::MENU.into())));
                 }
-                if w::wide(ui, &c, "The open scene with the folder's weapons", Some(icon::SCENE), Kind::Plain) {
+                if w::wide(
+                    ui,
+                    &c,
+                    "The open scene with the folder's weapons",
+                    Some(icon::SCENE),
+                    Kind::Plain,
+                ) {
                     actions.push(Do::Shooter(Ask::Open(shooter::SCENE.into())));
                 }
-                if w::wide(ui, &c, "Try skins on the range", Some(icon::LOOK), Kind::Plain) {
+                if w::wide(
+                    ui,
+                    &c,
+                    "Try skins on the range",
+                    Some(icon::LOOK),
+                    Kind::Plain,
+                ) {
                     actions.push(Do::Shooter(Ask::Open("Skins".into())));
                 }
                 if w::wide(ui, &c, "Shoot to music", Some(icon::MUSIC), Kind::Plain) {
                     actions.push(Do::Shooter(Ask::Open("Rhythm".into())));
                 }
-                if w::wide(ui, &c, "Use another folder", Some(icon::FOLDER), Kind::Plain) {
+                if w::wide(
+                    ui,
+                    &c,
+                    "Use another folder",
+                    Some(icon::FOLDER),
+                    Kind::Plain,
+                ) {
                     actions.push(Do::Shooter(Ask::Folder));
                 }
             } else {
-                w::about(ui, &c, "If you have ValEngine, show Railshot the folder that it is in, once. Then its maps, weapons, skins and sounds can be played here too.");
-                if w::wide(ui, &c, "Choose the folder of ValEngine", Some(icon::FOLDER), Kind::Plain) {
+                w::about(
+                    ui,
+                    &c,
+                    "If you have ValEngine, show Railshot the folder that it is in, once. Then its maps, weapons, skins and sounds can be played here too.",
+                );
+                if w::wide(
+                    ui,
+                    &c,
+                    "Choose the folder of ValEngine",
+                    Some(icon::FOLDER),
+                    Kind::Plain,
+                ) {
                     actions.push(Do::Shooter(Ask::Folder));
                 }
             }
@@ -105,26 +171,57 @@ impl Editor {
                 w::about(ui, &c, &f.display().to_string());
             }
             ui.add_space(4.0);
-            w::about(ui, &c, "What is in that folder stays on your PC. Railshot never copies it into a project or an exported game.");
+            w::about(
+                ui,
+                &c,
+                "What is in that folder stays on your PC. Railshot never copies it into a project or an exported game.",
+            );
         });
         w::float(ui, &c, right, 24.0);
         w::column(ui, "shooter maps", right.shrink(24.0), |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             w::title(ui, &c, "Maps");
-            let (q, _) = ui.allocate_exact_size(vec2(ui.available_width(), (ui.available_width() * 0.5).min(300.0)), Sense::hover());
+            let (q, _) = ui.allocate_exact_size(
+                vec2(
+                    ui.available_width(),
+                    (ui.available_width() * 0.5).min(300.0),
+                ),
+                Sense::hover(),
+            );
             let a = w::tap(ui, "Terracotta", q);
             if let Some(t) = look::theme_picture(ui.ctx(), "terracotta") {
                 look::picture(ui.painter(), t, q, 20.0, egui::Color32::WHITE);
             }
             look::focus(ui.painter(), &a, q, 20.0);
-            if w::wide(ui, &c, "Terracotta, a map of our own", Some(icon::PLAY), Kind::Plain) || a.clicked() {
-                actions.push(Do::Shooter(Ask::Terracotta(page.bots.unwrap_or(BOTS) as u32)));
+            if w::wide(
+                ui,
+                &c,
+                "Terracotta, a map of our own",
+                Some(icon::PLAY),
+                Kind::Plain,
+            ) || a.clicked()
+            {
+                actions.push(Do::Shooter(Ask::Terracotta(
+                    page.bots.unwrap_or(BOTS) as u32
+                )));
             }
-            w::about(ui, &c, "Two goals, three ways into each, and a raised middle. It opens as a scene, so you can change everything about it. An AI can draw you another one from a few lines of text.");
+            w::about(
+                ui,
+                &c,
+                "Two goals, three ways into each, and a raised middle. It opens as a scene, so you can change everything about it. An AI can draw you another one from a few lines of text.",
+            );
             ui.add_space(4.0);
             match page.known.as_ref().map(|k| &k.1[..]) {
-                None => w::about(ui, &c, "Those of ValEngine show up here once its folder is chosen."),
-                Some([]) => w::about(ui, &c, "There is no map in this folder yet. The skins range works without one."),
+                None => w::about(
+                    ui,
+                    &c,
+                    "Those of ValEngine show up here once its folder is chosen.",
+                ),
+                Some([]) => w::about(
+                    ui,
+                    &c,
+                    "There is no map in this folder yet. The skins range works without one.",
+                ),
                 Some(maps) => {
                     for m in maps {
                         if w::wide(ui, &c, &shooter::spoken(m), Some(icon::SCENE), Kind::Plain) {

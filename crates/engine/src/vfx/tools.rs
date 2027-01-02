@@ -1,6 +1,9 @@
 //! What AI tools can do with effects.
 
-use super::{Effect, Layer, MAX_LAYERS, draw::{Item, PATH}};
+use super::{
+    Effect, Layer, MAX_LAYERS,
+    draw::{Item, PATH},
+};
 use crate::doc::Doc;
 use crate::editor::stage::{Back, Stage};
 use crate::render::{Image, Renderer};
@@ -9,7 +12,15 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub fn knows(command: &str) -> bool {
-    matches!(command, "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect")
+    matches!(
+        command,
+        "effect_guide"
+            | "list_effects"
+            | "read_effect"
+            | "write_effect"
+            | "change_effect"
+            | "delete_effect"
+    )
 }
 
 pub fn guide() -> String {
@@ -51,22 +62,40 @@ fn facts(doc: &Doc, name: &str, e: &Effect) -> Value {
     let (c, (mid, radius)) = (e.cost(), e.bounds());
     let mut hints = vec![];
     if c.part() > 0.8 {
-        hints.push("This is heavy. Lower size, rate, burst or life of the largest layers".to_string());
+        hints.push(
+            "This is heavy. Lower size, rate, burst or life of the largest layers".to_string(),
+        );
     }
     for l in e.layers.iter().filter(|l| l.on) {
         if l.rate <= 0.0 && l.burst < 1.0 {
-            hints.push(format!("'{}' has neither rate nor burst, so nothing is ever born", l.name));
+            hints.push(format!(
+                "'{}' has neither rate nor burst, so nothing is ever born",
+                l.name
+            ));
         }
         if !e.endless && l.start >= e.seconds && l.rate > 0.0 && l.lasts == 0.0 {
-            hints.push(format!("'{}' begins after new particles have stopped coming. Raise seconds", l.name));
+            hints.push(format!(
+                "'{}' begins after new particles have stopped coming. Raise seconds",
+                l.name
+            ));
         }
         if l.shine > 0.5 && l.glow < 0.6 {
-            hints.push(format!("'{}' adds so little light that it can hardly be seen. Raise glow", l.name));
+            hints.push(format!(
+                "'{}' adds so little light that it can hardly be seen. Raise glow",
+                l.name
+            ));
         }
     }
-    let known = |s: &str| crate::sound::info(s).is_some() || crate::studio::names(&doc.sounds()).iter().any(|n| n == s) || crate::audio::files(&doc.sounds()).iter().any(|f| f.0 == s);
+    let known = |s: &str| {
+        crate::sound::info(s).is_some()
+            || crate::studio::names(&doc.sounds()).iter().any(|n| n == s)
+            || crate::audio::files(&doc.sounds()).iter().any(|f| f.0 == s)
+    };
     if !e.sound.is_empty() && !known(&e.sound) {
-        hints.push(format!("There is no sound '{}'. list_sounds names all", e.sound));
+        hints.push(format!(
+            "There is no sound '{}'. list_sounds names all",
+            e.sound
+        ));
     }
     json!({
         "name": name, "file": if doc.effects.is_own(name) { json!(format!("effects/{name}.json")) } else { Value::Null },
@@ -81,8 +110,16 @@ pub fn answer(doc: &mut Doc, command: &str, args: &Value) -> Result<Value, Strin
 
 fn work(doc: &mut Doc, command: &str, args: &Value) -> Result<Value, String> {
     let name = || args["name"].as_str().ok_or("'name' is needed");
-    for problem in if command == "effect_guide" { vec![] } else { doc.effects.refresh() } {
-        if args["name"].as_str().is_some_and(|n| problem.starts_with(&format!("effects/{n}.json"))) && command != "write_effect" {
+    for problem in if command == "effect_guide" {
+        vec![]
+    } else {
+        doc.effects.refresh()
+    } {
+        if args["name"]
+            .as_str()
+            .is_some_and(|n| problem.starts_with(&format!("effects/{n}.json")))
+            && command != "write_effect"
+        {
             return Err(problem);
         }
     }
@@ -103,7 +140,10 @@ fn work(doc: &mut Doc, command: &str, args: &Value) -> Result<Value, String> {
         "write_effect" => {
             let e = Effect::from_value(args["effect"].clone())?;
             if e.layers.is_empty() {
-                return Err("an effect needs at least one layer. effect_guide tells what goes into it".into());
+                return Err(
+                    "an effect needs at least one layer. effect_guide tells what goes into it"
+                        .into(),
+                );
             }
             keep(doc, name()?, e)
         }
@@ -111,7 +151,9 @@ fn work(doc: &mut Doc, command: &str, args: &Value) -> Result<Value, String> {
             let name = name()?;
             if args["undo"] == true {
                 if !doc.effects.undo(name, false)? {
-                    return Err(format!("nothing was changed about '{name}' since the engine started"));
+                    return Err(format!(
+                        "nothing was changed about '{name}' since the engine started"
+                    ));
                 }
                 doc.touch();
                 let e = doc.effects.find(name)?;
@@ -123,7 +165,9 @@ fn work(doc: &mut Doc, command: &str, args: &Value) -> Result<Value, String> {
         "delete_effect" => {
             doc.effects.remove(name()?)?;
             doc.touch();
-            Ok(json!({ "deleted": name()?, "back_to_the_ready_one": doc.effects.get(name()?).is_some() }))
+            Ok(
+                json!({ "deleted": name()?, "back_to_the_ready_one": doc.effects.get(name()?).is_some() }),
+            )
         }
         _ => Err(format!("unknown command '{command}'")),
     }
@@ -141,20 +185,33 @@ fn keep(doc: &mut Doc, name: &str, e: Effect) -> Result<Value, String> {
 pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, Value), String> {
     doc.effects.refresh();
     let e = match &args["effect"] {
-        Value::Null => doc.effects.find(args["name"].as_str().ok_or("'name' is needed")?)?,
+        Value::Null => doc
+            .effects
+            .find(args["name"].as_str().ok_or("'name' is needed")?)?,
         v => Arc::new(Effect::from_value(v.clone())?),
     };
     let back = match args["background"].as_str() {
         Some("night") => Back::Night,
         Some("day") => Back::Day,
         None | Some("studio") => Back::Studio,
-        Some(o) => return Err(format!("there is no background '{o}'. There are studio, night and day")),
+        Some(o) => {
+            return Err(format!(
+                "there is no background '{o}'. There are studio, night and day"
+            ));
+        }
     };
     let times: Vec<f32> = match args["times"].as_array() {
-        Some(t) => t.iter().filter_map(|t| Some(t.as_f64()? as f32)).filter(|t| (0.0..=300.0).contains(t)).take(12).collect(),
+        Some(t) => t
+            .iter()
+            .filter_map(|t| Some(t.as_f64()? as f32))
+            .filter(|t| (0.0..=300.0).contains(t))
+            .take(12)
+            .collect(),
         // Most happens early in something short.
         None if e.endless => vec![e.longest() * 0.3, e.longest() + 0.4, e.longest() + 1.1],
-        None => [0.03, 0.09, 0.2, 0.38, 0.62, 0.85].map(|t| t * e.whole()).to_vec(),
+        None => [0.03, 0.09, 0.2, 0.38, 0.62, 0.85]
+            .map(|t| t * e.whole())
+            .to_vec(),
     };
     if times.is_empty() {
         return Err("'times' must be a list of seconds".into());
@@ -171,11 +228,28 @@ pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, 
     let s = &stage.scene;
     r.set_environment(&s.environment, crate::doc::room(s), glam::Vec3::ZERO);
     let mut shown = vec![];
-    r.set_items(&doc.items(&s.objects, &Default::default(), &Default::default(), &mut shown), &shown, false);
+    r.set_items(
+        &doc.items(
+            &s.objects,
+            &Default::default(),
+            &Default::default(),
+            &mut shown,
+        ),
+        &shown,
+        false,
+    );
     r.set_lights(&doc.lights(&s.objects, &Default::default()));
-    let (across, down) = if times.len() <= 4 { (times.len(), 1) } else { (times.len().div_ceil(2), 2) };
+    let (across, down) = if times.len() <= 4 {
+        (times.len(), 1)
+    } else {
+        (times.len().div_ceil(2), 2)
+    };
     let (w, h) = (TILE.0 as usize, TILE.1 as usize);
-    let mut sheet = Image { width: (w * across) as u32, height: (h * down) as u32, rgba: vec![255; w * across * h * down * 4] };
+    let mut sheet = Image {
+        width: (w * across) as u32,
+        height: (h * down) as u32,
+        rgba: vec![255; w * across * h * down * 4],
+    };
     r.hurry();
     for (n, t) in times.iter().enumerate() {
         r.set_effects(&[on_stage(e.clone(), *t, e.flies)]);
@@ -184,7 +258,12 @@ pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, 
         }
         let i = r.screenshot(false)?;
         let (x, y) = (n % across * w, n / across * h);
-        for (row, line) in i.rgba.chunks_exact(i.width as usize * 4).take(h).enumerate() {
+        for (row, line) in i
+            .rgba
+            .chunks_exact(i.width as usize * 4)
+            .take(h)
+            .enumerate()
+        {
             let to = ((y + row) * w * across + x) * 4;
             let n = line.len().min(w * 4);
             sheet.rgba[to..to + n].copy_from_slice(&line[..n]);
@@ -192,8 +271,15 @@ pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, 
     }
     r.set_effects(&[]);
     r.set_pane(None);
-    let mut about = args["name"].as_str().map_or(json!({}), |n| facts(doc, n, &e));
-    about["moments"] = json!(times.iter().map(|t| (t * 100.0).round() / 100.0).collect::<Vec<_>>());
+    let mut about = args["name"]
+        .as_str()
+        .map_or(json!({}), |n| facts(doc, n, &e));
+    about["moments"] = json!(
+        times
+            .iter()
+            .map(|t| (t * 100.0).round() / 100.0)
+            .collect::<Vec<_>>()
+    );
     about["order"] = json!("from left to right, then the next row");
     Ok((sheet, super::tidy(about)))
 }
@@ -207,11 +293,20 @@ pub fn on_stage(e: Arc<Effect>, age: f32, flying: bool) -> Item {
     let at = |t: f32| up + Quat::from_rotation_y(-t * 3.2) * Vec3::X * ROUND;
     let path = if flying {
         let gap = e.longest().clamp(0.1, 3.0) / (PATH - 2) as f32;
-        (0..PATH).map(|i| age - i as f32 * gap).map(|t| at(t).extend(t)).collect()
+        (0..PATH)
+            .map(|i| age - i as f32 * gap)
+            .map(|t| at(t).extend(t))
+            .collect()
     } else {
         vec![]
     };
-    Item { age, floor: 0.0, seed: 3, path, ..Item::new(e, if flying { at(age) } else { up }) }
+    Item {
+        age,
+        floor: 0.0,
+        seed: 3,
+        path,
+        ..Item::new(e, if flying { at(age) } else { up })
+    }
 }
 
 #[cfg(test)]

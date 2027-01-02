@@ -85,8 +85,19 @@ pub struct Toon {
 impl Default for Toon {
     fn default() -> Self {
         Self {
-            kind: ToonKind::Cloth, shade: [0.55, 0.5, 0.68], edge: 0.05, soft: 0.03, line: [0.03, 0.02, 0.035], line_width: 1.1,
-            shine: 0.5, shine_place: 0.0, rim: 0.5, real: 0.0, threads: 0.0, folds: 0.0, faces: vec![],
+            kind: ToonKind::Cloth,
+            shade: [0.55, 0.5, 0.68],
+            edge: 0.05,
+            soft: 0.03,
+            line: [0.03, 0.02, 0.035],
+            line_width: 1.1,
+            shine: 0.5,
+            shine_place: 0.0,
+            rim: 0.5,
+            real: 0.0,
+            threads: 0.0,
+            folds: 0.0,
+            faces: vec![],
         }
     }
 }
@@ -120,29 +131,75 @@ pub struct Surface {
 
 impl Surface {
     pub fn load(folder: &Path) -> Result<Self, String> {
-        let show = |e: String| format!("{}: {e}", folder.file_name().unwrap_or_default().to_string_lossy());
-        let text = std::fs::read_to_string(folder.join("material.json")).map_err(|e| show(e.to_string()))?;
+        let show = |e: String| {
+            format!(
+                "{}: {e}",
+                folder.file_name().unwrap_or_default().to_string_lossy()
+            )
+        };
+        let text = std::fs::read_to_string(folder.join("material.json"))
+            .map_err(|e| show(e.to_string()))?;
         let info: Info = serde_json::from_str(&text).map_err(|e| show(e.to_string()))?;
-        let numbers = [info.tile, info.roughness, info.metal, info.normal_strength, info.glow];
-        if numbers.iter().chain(&info.color).any(|v| !v.is_finite() || *v < 0.0 || *v > 1000.0) || info.tile < 0.001 {
+        let numbers = [
+            info.tile,
+            info.roughness,
+            info.metal,
+            info.normal_strength,
+            info.glow,
+        ];
+        if numbers
+            .iter()
+            .chain(&info.color)
+            .any(|v| !v.is_finite() || *v < 0.0 || *v > 1000.0)
+            || info.tile < 0.001
+        {
             return Err(show("a number is out of range".into()));
         }
         if let Some(t) = &info.toon {
-            let numbers = [t.edge, t.soft, t.line_width, t.shine, t.shine_place, t.rim, t.real, t.threads, t.folds];
-            if numbers.iter().chain(&t.shade).chain(&t.line).any(|v| !v.is_finite() || v.abs() > 100.0) {
+            let numbers = [
+                t.edge,
+                t.soft,
+                t.line_width,
+                t.shine,
+                t.shine_place,
+                t.rim,
+                t.real,
+                t.threads,
+                t.folds,
+            ];
+            if numbers
+                .iter()
+                .chain(&t.shade)
+                .chain(&t.line)
+                .any(|v| !v.is_finite() || v.abs() > 100.0)
+            {
                 return Err(show("a number for toon is out of range".into()));
             }
         }
         let picture = |name: &str| -> Result<Option<Arc<RgbaImage>>, String> {
             let file = folder.join(name);
-            if file.is_file() { Ok(Some(Arc::new(open_picture(&file)?))) } else { Ok(None) }
+            if file.is_file() {
+                Ok(Some(Arc::new(open_picture(&file)?)))
+            } else {
+                Ok(None)
+            }
         };
-        Ok(Self { info, color: picture("color.png")?, fine: picture("fine.png")?, extra: picture("extra.png")?, living: None })
+        Ok(Self {
+            info,
+            color: picture("color.png")?,
+            fine: picture("fine.png")?,
+            extra: picture("extra.png")?,
+            living: None,
+        })
     }
 
     pub fn save(&self, folder: &Path) -> Result<(), String> {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-        for (name, picture) in [("color.png", &self.color), ("fine.png", &self.fine), ("extra.png", &self.extra)] {
+        for (name, picture) in [
+            ("color.png", &self.color),
+            ("fine.png", &self.fine),
+            ("extra.png", &self.extra),
+        ] {
             let file = folder.join(name);
             match picture {
                 Some(p) => p.save(&file).map_err(|e| e.to_string())?,
@@ -210,10 +267,18 @@ impl Default for Recipe {
 
 fn to_linear(v: u8) -> f32 {
     let c = v as f32 / 255.0;
-    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
 }
 fn to_srgb(v: f32) -> u8 {
-    let c = if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+    let c = if v <= 0.003_130_8 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    };
     (c.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
 }
 fn byte(v: f32) -> u8 {
@@ -223,10 +288,17 @@ fn byte(v: f32) -> u8 {
 impl Recipe {
     /// Mix everything into the three pictures that the engine reads.
     pub fn cook(&self) -> Surface {
-        let channels = [&self.opacity, &self.rough_picture, &self.metal_picture, &self.shade];
+        let channels = [
+            &self.opacity,
+            &self.rough_picture,
+            &self.metal_picture,
+            &self.shade,
+        ];
         let pictures = [&self.color_picture, &self.normal, &self.glow_picture];
         let side = |p: &RgbaImage| p.width().max(p.height());
-        let size = channels.iter().filter_map(|c| c.as_ref().map(|c| side(&c.picture)))
+        let size = channels
+            .iter()
+            .filter_map(|c| c.as_ref().map(|c| side(&c.picture)))
             .chain(pictures.iter().filter_map(|p| p.as_ref().map(|p| side(p))))
             .max();
         let glow = self.glow.iter().copied().fold(0.0, f32::max);
@@ -236,7 +308,11 @@ impl Recipe {
             roughness: self.roughness.clamp(0.0, 1.0),
             metal: self.metal.clamp(0.0, 1.0),
             normal_strength: self.normal_strength.clamp(0.0, 10.0),
-            glow: if self.glow_picture.is_some() || glow > 0.0 { glow.clamp(0.0, 1000.0) } else { 0.0 },
+            glow: if self.glow_picture.is_some() || glow > 0.0 {
+                glow.clamp(0.0, 1000.0)
+            } else {
+                0.0
+            },
             cutout: self.cutout,
             ..Default::default()
         };
@@ -246,10 +322,17 @@ impl Recipe {
                 info.color = self.glow.map(|c| c / glow);
             }
             info.cutout = false;
-            return Surface { info, ..Default::default() };
+            return Surface {
+                info,
+                ..Default::default()
+            };
         };
         let fit = |p: &RgbaImage| -> RgbaImage {
-            if p.dimensions() == (size, size) { p.clone() } else { imageops::resize(p, size, size, imageops::FilterType::Triangle) }
+            if p.dimensions() == (size, size) {
+                p.clone()
+            } else {
+                imageops::resize(p, size, size, imageops::FilterType::Triangle)
+            }
         };
         let read = |c: &Option<Channel>| {
             c.as_ref().map(|c| {
@@ -262,7 +345,9 @@ impl Recipe {
             })
         };
         let count = (size * size) as usize;
-        let picture = |f: &dyn Fn(usize) -> [u8; 4]| RgbaImage::from_raw(size, size, (0..count).flat_map(f).collect()).map(Arc::new);
+        let picture = |f: &dyn Fn(usize) -> [u8; 4]| {
+            RgbaImage::from_raw(size, size, (0..count).flat_map(f).collect()).map(Arc::new)
+        };
 
         let (base, opacity) = (self.color_picture.as_deref().map(fit), read(&self.opacity));
         let color = picture(&|i| {
@@ -277,14 +362,24 @@ impl Recipe {
                 a = o(i);
             }
             // The engine always cuts at one half.
-            let a = if self.cutout { a * 0.5 / self.cutoff.clamp(0.02, 0.98) } else { 1.0 };
+            let a = if self.cutout {
+                a * 0.5 / self.cutoff.clamp(0.02, 0.98)
+            } else {
+                1.0
+            };
             [to_srgb(c[0]), to_srgb(c[1]), to_srgb(c[2]), byte(a)]
         });
-        let (normal, rough, shade) = (self.normal.as_deref().map(fit), read(&self.rough_picture), read(&self.shade));
+        let (normal, rough, shade) = (
+            self.normal.as_deref().map(fit),
+            read(&self.rough_picture),
+            read(&self.shade),
+        );
         let fine = (normal.is_some() || rough.is_some() || shade.is_some())
             .then(|| {
                 picture(&|i| {
-                    let (x, mut y) = normal.as_ref().map_or((128, 128), |n| (n.as_raw()[i * 4], n.as_raw()[i * 4 + 1]));
+                    let (x, mut y) = normal
+                        .as_ref()
+                        .map_or((128, 128), |n| (n.as_raw()[i * 4], n.as_raw()[i * 4 + 1]));
                     if self.normal_down {
                         y = 255 - y;
                     }
@@ -293,35 +388,66 @@ impl Recipe {
                 })
             })
             .flatten();
-        let (light, metal) = (self.glow_picture.as_deref().map(fit), read(&self.metal_picture));
+        let (light, metal) = (
+            self.glow_picture.as_deref().map(fit),
+            read(&self.metal_picture),
+        );
         let extra = (light.is_some() || metal.is_some() || glow > 0.0)
             .then(|| {
                 picture(&|i| {
                     let g = [0, 1, 2].map(|k| {
                         let own = if glow > 0.0 { self.glow[k] / glow } else { 0.0 };
-                        light.as_ref().map_or(if glow > 0.0 { to_srgb(own) } else { 0 }, |l| to_srgb(own * to_linear(l.as_raw()[i * 4 + k])))
+                        light
+                            .as_ref()
+                            .map_or(if glow > 0.0 { to_srgb(own) } else { 0 }, |l| {
+                                to_srgb(own * to_linear(l.as_raw()[i * 4 + k]))
+                            })
                     });
-                    [g[0], g[1], g[2], byte(self.metal * metal.as_ref().map_or(1.0, |m| m(i)))]
+                    [
+                        g[0],
+                        g[1],
+                        g[2],
+                        byte(self.metal * metal.as_ref().map_or(1.0, |m| m(i))),
+                    ]
                 })
             })
             .flatten();
-        Surface { info, color, fine, extra, living: None }
+        Surface {
+            info,
+            color,
+            fine,
+            extra,
+            living: None,
+        }
     }
 }
 
 pub fn open_picture(file: &Path) -> Result<RgbaImage, String> {
-    let show = |e: String| format!("{}: {e}", file.file_name().unwrap_or_default().to_string_lossy());
-    if std::fs::metadata(file).map_err(|e| show(e.to_string()))?.len() > MAX_PICTURE_FILE {
+    let show = |e: String| {
+        format!(
+            "{}: {e}",
+            file.file_name().unwrap_or_default().to_string_lossy()
+        )
+    };
+    if std::fs::metadata(file)
+        .map_err(|e| show(e.to_string()))?
+        .len()
+        > MAX_PICTURE_FILE
+    {
         return Err(show("the picture is too large".into()));
     }
-    let p = image::ImageReader::open(file).and_then(image::ImageReader::with_guessed_format).map_err(|e| show(e.to_string()))?;
+    let p = image::ImageReader::open(file)
+        .and_then(image::ImageReader::with_guessed_format)
+        .map_err(|e| show(e.to_string()))?;
     Ok(p.decode().map_err(|e| show(e.to_string()))?.into_rgba8())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Role {
     Color,
-    Normal { down: bool },
+    Normal {
+        down: bool,
+    },
     Rough,
     Gloss,
     Metal,
@@ -355,19 +481,30 @@ fn role_of(stem: &str) -> Option<(Role, String)> {
     words.retain(|w| !w.is_empty());
     let unreal = words.first().is_some_and(|w| w == "t");
     let size = |w: &String| {
-        w.strip_suffix('k').is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-            || w.parse::<u32>().is_ok_and(|n| n.is_power_of_two() && n >= 256)
+        w.strip_suffix('k')
+            .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+            || w.parse::<u32>()
+                .is_ok_and(|n| n.is_power_of_two() && n >= 256)
             || ["png", "jpg", "tga", "lod0"].contains(&w.as_str())
     };
     while words.last().is_some_and(size) {
         words.pop();
     }
-    let take = |n: usize| words.len().checked_sub(n).map(|i| words[i..].concat()).unwrap_or_default();
+    let take = |n: usize| {
+        words
+            .len()
+            .checked_sub(n)
+            .map(|i| words[i..].concat())
+            .unwrap_or_default()
+    };
     let named = |text: &str| {
         Some(match text {
-            "basecolor" | "basecolour" | "color" | "colour" | "albedo" | "diffuse" | "diff" | "col" | "d" | "bc" | "basemap" => Role::Color,
+            "basecolor" | "basecolour" | "color" | "colour" | "albedo" | "diffuse" | "diff"
+            | "col" | "d" | "bc" | "basemap" => Role::Color,
             "normaldx" | "nordx" | "normaldirectx" => Role::Normal { down: true },
-            "normalgl" | "norgl" | "normalopengl" | "normal" | "nor" | "nrm" | "normalmap" => Role::Normal { down: false },
+            "normalgl" | "norgl" | "normalopengl" | "normal" | "nor" | "nrm" | "normalmap" => {
+                Role::Normal { down: false }
+            }
             "n" => Role::Normal { down: unreal },
             "roughness" | "rough" | "r" => Role::Rough,
             "gloss" | "glossiness" => Role::Gloss,
@@ -398,20 +535,31 @@ impl PictureSet {
     }
     /// Read the pictures. `down` says that normals point down even if their name doesn't.
     pub fn recipe(&self, down: bool) -> Result<Recipe, String> {
-        let mut r = Recipe { name: self.name.clone(), ..Default::default() };
+        let mut r = Recipe {
+            name: self.name.clone(),
+            ..Default::default()
+        };
         for (role, file) in &self.pictures {
             if *role == Role::Height {
                 continue;
             }
             let p = Arc::new(open_picture(file)?);
-            let one = |channel, invert| Some(Channel { picture: p.clone(), channel, invert });
+            let one = |channel, invert| {
+                Some(Channel {
+                    picture: p.clone(),
+                    channel,
+                    invert,
+                })
+            };
             match role {
                 Role::Color => {
                     // A colour picture with see-through parts is a cutout, such as leaves.
                     r.cutout |= p.pixels().any(|p| p[3] < 100);
                     r.color_picture = Some(p.clone());
                 }
-                Role::Normal { down: named } => (r.normal, r.normal_down) = (Some(p.clone()), *named || down),
+                Role::Normal { down: named } => {
+                    (r.normal, r.normal_down) = (Some(p.clone()), *named || down)
+                }
                 Role::Rough => (r.rough_picture, r.roughness) = (one(0, false), 1.0),
                 Role::Gloss => (r.rough_picture, r.roughness) = (one(0, true), 1.0),
                 Role::Metal => (r.metal_picture, r.metal) = (one(0, false), 1.0),
@@ -419,7 +567,8 @@ impl PictureSet {
                 Role::Opacity => (r.opacity, r.cutout) = (one(0, false), true),
                 Role::Glow => (r.glow_picture, r.glow) = (Some(p.clone()), [2.0; 3]),
                 Role::Packed => {
-                    (r.shade, r.rough_picture, r.metal_picture) = (one(0, false), one(1, false), one(2, false));
+                    (r.shade, r.rough_picture, r.metal_picture) =
+                        (one(0, false), one(1, false), one(2, false));
                     (r.roughness, r.metal) = (1.0, 1.0);
                 }
                 Role::Height => {}
@@ -433,16 +582,28 @@ impl PictureSet {
 pub fn picture_sets(folder: &Path) -> Vec<PictureSet> {
     let mut sets: Vec<PictureSet> = vec![];
     for file in files_in(folder) {
-        let ending = file.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+        let ending = file
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_lowercase();
         if !["png", "jpg", "jpeg", "tga", "webp", "bmp", "tif", "tiff"].contains(&ending.as_str()) {
             continue;
         }
-        let Some((role, name)) = file.file_stem().and_then(|s| s.to_str()).and_then(role_of) else { continue };
+        let Some((role, name)) = file.file_stem().and_then(|s| s.to_str()).and_then(role_of) else {
+            continue;
+        };
         let i = sets.iter().position(|s| s.name == name).unwrap_or_else(|| {
-            sets.push(PictureSet { name, pictures: vec![] });
+            sets.push(PictureSet {
+                name,
+                pictures: vec![],
+            });
             sets.len() - 1
         });
-        let known = sets[i].pictures.iter_mut().find(|p| std::mem::discriminant(&p.0) == std::mem::discriminant(&role));
+        let known = sets[i]
+            .pictures
+            .iter_mut()
+            .find(|p| std::mem::discriminant(&p.0) == std::mem::discriminant(&role));
         match known {
             // Both kinds of normals come with many scans. The engine's own kind wins.
             Some(p) if role == (Role::Normal { down: false }) => *p = (role, file),
@@ -458,7 +619,9 @@ pub fn files_in(folder: &Path) -> Vec<PathBuf> {
     let (mut found, mut open) = (vec![], vec![(folder.to_path_buf(), 0)]);
     while let Some((at, depth)) = open.pop() {
         for entry in std::fs::read_dir(at).into_iter().flatten().flatten() {
-            let Ok(kind) = entry.file_type() else { continue };
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
             if kind.is_dir() && depth < 3 {
                 open.push((entry.path(), depth + 1));
             } else if kind.is_file() {
@@ -485,7 +648,11 @@ pub fn tidy_name(text: &str) -> String {
     }
     out.truncate(40);
     let out = out.trim_matches('-').to_string();
-    if plain_name(&out).is_ok() { out } else { "material".into() }
+    if plain_name(&out).is_ok() {
+        out
+    } else {
+        "material".into()
+    }
 }
 
 #[cfg(test)]
@@ -494,11 +661,21 @@ mod tests {
 
     #[test]
     fn knows_the_usual_picture_names() {
-        let is = |name: &str, role: Role, shared: &str| assert_eq!(role_of(name), Some((role, shared.into())), "{name}");
+        let is = |name: &str, role: Role, shared: &str| {
+            assert_eq!(role_of(name), Some((role, shared.into())), "{name}")
+        };
         is("rock_wall_08_diff_2k", Role::Color, "rock_wall_08");
-        is("rock_wall_08_nor_gl_2k", Role::Normal { down: false }, "rock_wall_08");
+        is(
+            "rock_wall_08_nor_gl_2k",
+            Role::Normal { down: false },
+            "rock_wall_08",
+        );
         is("rock_wall_08_arm_2k", Role::Packed, "rock_wall_08");
-        is("Bricks076_1K-PNG_NormalDX", Role::Normal { down: true }, "bricks076_1k_png");
+        is(
+            "Bricks076_1K-PNG_NormalDX",
+            Role::Normal { down: true },
+            "bricks076_1k_png",
+        );
         is("T_Statue_N", Role::Normal { down: true }, "t_statue");
         is("T_Statue_ORM", Role::Packed, "t_statue");
         is("Chair_BaseColor", Role::Color, "chair");
@@ -510,7 +687,13 @@ mod tests {
     fn cooks_pictures_into_the_engines_own() {
         let one = |c: [u8; 4]| Arc::new(RgbaImage::from_pixel(8, 8, image::Rgba(c)));
         let packed = one([200, 100, 255, 255]);
-        let channel = |channel| Some(Channel { picture: packed.clone(), channel, invert: false });
+        let channel = |channel| {
+            Some(Channel {
+                picture: packed.clone(),
+                channel,
+                invert: false,
+            })
+        };
         let s = Recipe {
             color_picture: Some(one([255, 128, 0, 64])),
             normal: Some(one([128, 30, 255, 255])),
@@ -528,7 +711,13 @@ mod tests {
         assert_eq!(s.color.unwrap().get_pixel(3, 3).0, [255, 128, 0, 128]);
         assert_eq!(s.fine.unwrap().get_pixel(3, 3).0, [128, 225, 100, 200]);
         assert_eq!(s.extra.unwrap().get_pixel(3, 3).0, [0, 0, 0, 255]);
-        let plain = Recipe { glow: [4.0, 2.0, 0.0], ..Default::default() }.cook();
-        assert!(plain.color.is_none() && plain.info.glow == 4.0 && plain.info.color == [1.0, 0.5, 0.0]);
+        let plain = Recipe {
+            glow: [4.0, 2.0, 0.0],
+            ..Default::default()
+        }
+        .cook();
+        assert!(
+            plain.color.is_none() && plain.info.glow == 4.0 && plain.info.color == [1.0, 0.5, 0.0]
+        );
     }
 }

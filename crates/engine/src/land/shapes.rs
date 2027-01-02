@@ -8,9 +8,18 @@ pub const SHAPES: [(&str, &str); 7] = [
     ("flat", "Level ground to sculpt by hand"),
     ("plains", "Wide, gentle ground with a few low rises"),
     ("hills", "Round green hills and hollows"),
-    ("mountains", "High ridges with snow on top and valleys between them"),
-    ("valley", "An open valley in the middle with mountains all around, which also end the world in a natural way"),
-    ("canyon", "A high, dry plain with a winding canyon that has steps of rock"),
+    (
+        "mountains",
+        "High ridges with snow on top and valleys between them",
+    ),
+    (
+        "valley",
+        "An open valley in the middle with mountains all around, which also end the world in a natural way",
+    ),
+    (
+        "canyon",
+        "A high, dry plain with a winding canyon that has steps of rock",
+    ),
     ("dunes", "A desert of long, curved dunes"),
 ];
 
@@ -28,7 +37,13 @@ pub struct Plan {
 
 impl Default for Plan {
     fn default() -> Self {
-        Self { shape: "hills".into(), height: 38.0, width: 240.0, erosion: 0.12, seed: 1 }
+        Self {
+            shape: "hills".into(),
+            height: 38.0,
+            width: 240.0,
+            erosion: 0.12,
+            seed: 1,
+        }
     }
 }
 
@@ -43,16 +58,29 @@ impl Plan {
             "dunes" => (22.0, 120.0, 0.0),
             _ => (38.0, 240.0, 0.12),
         };
-        Self { shape: shape.into(), height, width, erosion, seed: 1 }
+        Self {
+            shape: shape.into(),
+            height,
+            width,
+            erosion,
+            seed: 1,
+        }
     }
     pub fn read(v: &Value) -> Result<Self, String> {
         let shape = v["shape"].as_str().unwrap_or("hills");
         if !SHAPES.iter().any(|s| s.0 == shape) {
             let all: Vec<_> = SHAPES.iter().map(|s| format!("{}: {}", s.0, s.1)).collect();
-            return Err(format!("there is no shape '{shape}' for land. There are: {}", all.join("; ")));
+            return Err(format!(
+                "there is no shape '{shape}' for land. There are: {}",
+                all.join("; ")
+            ));
         }
         let mut p = Self::usual(shape);
-        for (k, to, low, high) in [("height", &mut p.height, 0.0, 2000.0), ("width", &mut p.width, 10.0, 20000.0), ("erosion", &mut p.erosion, 0.0, 1.0)] {
+        for (k, to, low, high) in [
+            ("height", &mut p.height, 0.0, 2000.0),
+            ("width", &mut p.width, 10.0, 20000.0),
+            ("erosion", &mut p.erosion, 0.0, 1.0),
+        ] {
             if let Some(n) = v[k].as_f64() {
                 *to = n as f32;
                 if !(low..=high).contains(to) {
@@ -66,7 +94,9 @@ impl Plan {
 }
 
 fn hash(x: i32, y: i32, seed: u32) -> u32 {
-    let mut h = (x as u32).wrapping_mul(0x8da6_b343) ^ (y as u32).wrapping_mul(0xd816_3841) ^ seed.wrapping_mul(0xcb1a_b31f);
+    let mut h = (x as u32).wrapping_mul(0x8da6_b343)
+        ^ (y as u32).wrapping_mul(0xd816_3841)
+        ^ seed.wrapping_mul(0xcb1a_b31f);
     h = (h ^ (h >> 15)).wrapping_mul(0x2c1b_3c6d);
     h = (h ^ (h >> 12)).wrapping_mul(0x297a_2d39);
     h ^ (h >> 15)
@@ -83,7 +113,11 @@ fn noise(p: Vec2, seed: u32) -> f32 {
     };
     let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
-    mix(mix(corner(0, 0), corner(1, 0), u.x), mix(corner(0, 1), corner(1, 1), u.x), u.y) * 1.5
+    mix(
+        mix(corner(0, 0), corner(1, 0), u.x),
+        mix(corner(0, 1), corner(1, 1), u.x),
+        u.y,
+    ) * 1.5
 }
 
 /// Several sizes of bumps on top of each other.
@@ -121,7 +155,10 @@ fn smoothstep(low: f32, high: f32, v: f32) -> f32 {
 fn raw(plan: &Plan, at: Vec2, half: f32) -> f32 {
     let (s, p) = (plan.seed, at / plan.width);
     // Bend the whole plan, so that nothing runs straight.
-    let bent = p + Vec2::new(layered(p * 1.1 + 5.2, s ^ 91, 3), layered(p * 1.1 + 31.7, s ^ 17, 3)) * 0.55;
+    let bent = p + Vec2::new(
+        layered(p * 1.1 + 5.2, s ^ 91, 3),
+        layered(p * 1.1 + 31.7, s ^ 17, 3),
+    ) * 0.55;
     let hills = || {
         let big = layered(p.lerp(bent, 0.4) * 0.9, s, 5) * 0.9 + 0.45;
         big.clamp(0.0, 1.2).powf(1.25)
@@ -133,7 +170,10 @@ fn raw(plan: &Plan, at: Vec2, half: f32) -> f32 {
     };
     match plan.shape.as_str() {
         "flat" => 0.0,
-        "plains" => (layered(bent * 0.8, s, 4) + 0.5).clamp(0.0, 1.1) * 0.75 + layered(at / 34.0, s ^ 8, 3) * 0.06,
+        "plains" => {
+            (layered(bent * 0.8, s, 4) + 0.5).clamp(0.0, 1.1) * 0.75
+                + layered(at / 34.0, s ^ 8, 3) * 0.06
+        }
         "mountains" => mountains(),
         "valley" => {
             let round = at.length() / half + layered(p * 0.9, s ^ 77, 3) * 0.22;
@@ -141,7 +181,8 @@ fn raw(plan: &Plan, at: Vec2, half: f32) -> f32 {
             hills() * 0.10 * (1.0 - wall) + wall * (0.25 + 0.75 * ridges(bent * 0.9, s, 7)) * 1.05
         }
         "canyon" => {
-            let bend = |z: f32| layered(Vec2::new(z / plan.width * 0.8, 3.3), s, 3) * plan.width * 0.9;
+            let bend =
+                |z: f32| layered(Vec2::new(z / plan.width * 0.8, 3.3), s, 3) * plan.width * 0.9;
             let side = layered(at / (plan.width * 0.16), s ^ 9, 4) * plan.width * 0.10;
             let d = (at.x - bend(at.y)).abs() + side;
             let depth = smoothstep(plan.width * 0.06, plan.width * 0.42, d);
@@ -156,7 +197,11 @@ fn raw(plan: &Plan, at: Vec2, half: f32) -> f32 {
             let bow = layered(p * 0.6, s, 3) * 1.5;
             let along = (at.dot(wind) / plan.width + bow).rem_euclid(1.0);
             // A long rise with the wind, and a short, steep fall behind it.
-            let form = if along < 0.72 { smoothstep(0.0, 0.72, along) } else { 1.0 - smoothstep(0.72, 1.0, along) };
+            let form = if along < 0.72 {
+                smoothstep(0.0, 0.72, along)
+            } else {
+                1.0 - smoothstep(0.72, 1.0, along)
+            };
             let tall = (layered(p * 0.5 + 8.0, s ^ 40, 2) + 0.62).clamp(0.12, 1.1);
             form * tall * 0.85 + (layered(p * 0.3, s ^ 2, 2) + 0.4) * 0.3
         }
@@ -172,10 +217,18 @@ pub fn make(n: usize, step: f32, plan: &Plan) -> Result<Made, String> {
     // Rain is worked out on a grid of a fixed size, so that large lands don't take minutes. Small things are added after it.
     let coarse = n.min(512);
     let big = n as f32 * step / coarse as f32;
-    let mut worn = rows(coarse, |x, z| raw(plan, Vec2::new(x as f32, z as f32) * big - half, half) * plan.height);
+    let mut worn = rows(coarse, |x, z| {
+        raw(plan, Vec2::new(x as f32, z as f32) * big - half, half) * plan.height
+    });
     let before = worn.clone();
     if plan.erosion > 0.0 && plan.shape != "flat" {
-        rain(&mut worn, (coarse, coarse), big, (plan.erosion * 420_000.0 * (coarse as f32 / 512.0).powi(2)) as usize, plan.seed);
+        rain(
+            &mut worn,
+            (coarse, coarse),
+            big,
+            (plan.erosion * 420_000.0 * (coarse as f32 / 512.0).powi(2)) as usize,
+            plan.seed,
+        );
     }
     let hold = match plan.shape.as_str() {
         "canyon" => 2.6,
@@ -193,7 +246,12 @@ pub fn make(n: usize, step: f32, plan: &Plan) -> Result<Made, String> {
     let craggy = matches!(plan.shape.as_str(), "mountains" | "valley");
     let steep = rows(if craggy { coarse } else { 0 }, |x, z| {
         let near = |x: usize, z: usize| worn[z.min(coarse - 1) * coarse + x.min(coarse - 1)];
-        Vec2::new(near(x + 2, z) - near(x.saturating_sub(2), z), near(x, z + 2) - near(x, z.saturating_sub(2))).length() / (4.0 * big)
+        Vec2::new(
+            near(x + 2, z) - near(x.saturating_sub(2), z),
+            near(x, z + 2) - near(x, z.saturating_sub(2)),
+        )
+        .length()
+            / (4.0 * big)
     });
     let bumps = match plan.shape.as_str() {
         "flat" => 0.0,
@@ -204,16 +262,31 @@ pub fn make(n: usize, step: f32, plan: &Plan) -> Result<Made, String> {
     let heights = rows(n, |x, z| {
         let at = Vec2::new(x as f32, z as f32) * step - half;
         let q = Vec2::new(x as f32, z as f32) * step / big;
-        let h = raw(plan, at, half) * plan.height + between(&gone, coarse, q) + layered(at / 11.0, plan.seed ^ 300, 3) * bumps;
-        let rock = if craggy { smoothstep(0.55, 1.2, between(&steep, coarse, q)) } else { 0.0 };
+        let h = raw(plan, at, half) * plan.height
+            + between(&gone, coarse, q)
+            + layered(at / 11.0, plan.seed ^ 300, 3) * bumps;
+        let rock = if craggy {
+            smoothstep(0.55, 1.2, between(&steep, coarse, q))
+        } else {
+            0.0
+        };
         // Bare rock is broken into ribs and ledges.
-        if rock > 0.0 { h + rock * (ridges(at / 62.0, plan.seed ^ 900, 5) - 0.35) * 11.0 } else { h }
+        if rock > 0.0 {
+            h + rock * (ridges(at / 62.0, plan.seed ^ 900, 5) - 0.35) * 11.0
+        } else {
+            h
+        }
     });
     let paint = rows(n, |x, z| {
         let at = Vec2::new(x as f32, z as f32) * step - half;
         let h = heights[z * n + x] / plan.height.max(1.0);
         let near = |x: usize, z: usize| heights[z.min(n - 1) * n + x.min(n - 1)];
-        let slope = Vec2::new(near(x + 1, z) - near(x.saturating_sub(1), z), near(x, z + 1) - near(x, z.saturating_sub(1))).length() / (2.0 * step);
+        let slope = Vec2::new(
+            near(x + 1, z) - near(x.saturating_sub(1), z),
+            near(x, z + 1) - near(x, z.saturating_sub(1)),
+        )
+        .length()
+            / (2.0 * step);
         let patch = layered(at / 38.0, plan.seed ^ 500, 4);
         // Where the rain has left earth or taken much away, nothing grows.
         let bare = between(&gone, coarse, Vec2::new(x as f32, z as f32) * step / big);
@@ -226,10 +299,12 @@ pub fn make(n: usize, step: f32, plan: &Plan) -> Result<Made, String> {
                 earth = smoothstep(0.05, 0.3, patch + 0.1) * 0.5;
             }
             shape => {
-                earth = smoothstep(0.20, 0.34, patch) * 0.8 + smoothstep(0.32, 0.55, slope + patch * 0.25);
+                earth = smoothstep(0.20, 0.34, patch) * 0.8
+                    + smoothstep(0.32, 0.55, slope + patch * 0.25);
                 earth += smoothstep(0.5, 2.5, -bare) * 0.6;
                 if matches!(shape, "mountains" | "valley") {
-                    snow = smoothstep(0.50, 0.60, h + patch * 0.16) * (1.0 - smoothstep(0.75, 1.15, slope));
+                    snow = smoothstep(0.50, 0.60, h + patch * 0.16)
+                        * (1.0 - smoothstep(0.75, 1.15, slope));
                 }
             }
         }
@@ -268,7 +343,9 @@ fn rows<T: Send + Clone + Default>(n: usize, f: impl Fn(usize, usize) -> T + Syn
     if n == 0 {
         return all;
     }
-    let cores = std::thread::available_parallelism().map_or(4, |c| c.get()).min(16);
+    let cores = std::thread::available_parallelism()
+        .map_or(4, |c| c.get())
+        .min(16);
     std::thread::scope(|t| {
         for (i, part) in all.chunks_mut(n * n.div_ceil(cores)).enumerate() {
             let f = &f;
@@ -285,7 +362,9 @@ fn rows<T: Send + Clone + Default>(n: usize, f: impl Fn(usize, usize) -> T + Syn
 /// A smooth curve through the points of a coarse grid.
 fn between(h: &[f32], n: usize, q: Vec2) -> f32 {
     let (c, f) = (q.floor(), q.fract());
-    let at = |x: i64, z: i64| h[z.clamp(0, n as i64 - 1) as usize * n + x.clamp(0, n as i64 - 1) as usize];
+    let at = |x: i64, z: i64| {
+        h[z.clamp(0, n as i64 - 1) as usize * n + x.clamp(0, n as i64 - 1) as usize]
+    };
     let (x, z) = (c.x as i64, c.y as i64);
     let row = |z: i64| super::curve([at(x - 1, z), at(x, z), at(x + 1, z), at(x + 2, z)], f.x);
     super::curve([row(z - 1), row(z), row(z + 1), row(z + 2)], f.y)
@@ -314,8 +393,14 @@ pub fn rain(h: &mut [f32], (w, d): (usize, usize), step: f32, drops: usize, seed
             let c = p.floor();
             let (f, i) = (p - c, c.y as usize * w + c.x as usize);
             let near = [h[i], h[i + 1], h[i + w], h[i + w + 1]];
-            let slope = Vec2::new((near[1] - near[0]) * (1.0 - f.y) + (near[3] - near[2]) * f.y, (near[2] - near[0]) * (1.0 - f.x) + (near[3] - near[1]) * f.x);
-            let here = near[0] * (1.0 - f.x) * (1.0 - f.y) + near[1] * f.x * (1.0 - f.y) + near[2] * (1.0 - f.x) * f.y + near[3] * f.x * f.y;
+            let slope = Vec2::new(
+                (near[1] - near[0]) * (1.0 - f.y) + (near[3] - near[2]) * f.y,
+                (near[2] - near[0]) * (1.0 - f.x) + (near[3] - near[1]) * f.x,
+            );
+            let here = near[0] * (1.0 - f.x) * (1.0 - f.y)
+                + near[1] * f.x * (1.0 - f.y)
+                + near[2] * (1.0 - f.x) * f.y
+                + near[3] * f.x * f.y;
             way = (way * 0.08 - slope * 0.92).normalize_or_zero();
             if way == Vec2::ZERO {
                 break;
@@ -326,12 +411,19 @@ pub fn rain(h: &mut [f32], (w, d): (usize, usize), step: f32, drops: usize, seed
             }
             let n = next.floor();
             let (g, j) = (next - n, n.y as usize * w + n.x as usize);
-            let there = h[j] * (1.0 - g.x) * (1.0 - g.y) + h[j + 1] * g.x * (1.0 - g.y) + h[j + w] * (1.0 - g.x) * g.y + h[j + w + 1] * g.x * g.y;
+            let there = h[j] * (1.0 - g.x) * (1.0 - g.y)
+                + h[j + 1] * g.x * (1.0 - g.y)
+                + h[j + w] * (1.0 - g.x) * g.y
+                + h[j + w + 1] * g.x * g.y;
             let fall = there - here;
             let carries = (-fall).max(0.02) * speed * water * 5.0;
             let change = if load > carries || fall > 0.0 {
                 // Leave something, but never build a hill.
-                let leave = if fall > 0.0 { fall.min(load) } else { (load - carries) * 0.25 };
+                let leave = if fall > 0.0 {
+                    fall.min(load)
+                } else {
+                    (load - carries) * 0.25
+                };
                 load -= leave;
                 leave
             } else {
@@ -376,11 +468,19 @@ mod tests {
             let n = 512;
             let (h, paint) = make(n, 2.0, &plan).unwrap();
             assert!(h.iter().all(|v| v.is_finite()) && paint.len() == n * n);
-            let (low, high) = h.iter().fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
+            let (low, high) = h
+                .iter()
+                .fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
             if name != "flat" {
-                assert!((plan.height * 0.4..plan.height * 1.6).contains(&(high - low)), "{name}: {low} to {high}");
+                assert!(
+                    (plan.height * 0.4..plan.height * 1.6).contains(&(high - low)),
+                    "{name}: {low} to {high}"
+                );
             }
-            let steepest = (0..n * n).filter(|i| i % n > 0).map(|i| (h[i] - h[i - 1]).abs() / 2.0).fold(0.0, f32::max);
+            let steepest = (0..n * n)
+                .filter(|i| i % n > 0)
+                .map(|i| (h[i] - h[i - 1]).abs() / 2.0)
+                .fold(0.0, f32::max);
             assert!(steepest < 6.0, "{name}: {steepest}");
             let (again, _) = make(n, 2.0, &plan).unwrap();
             assert!(h == again, "{name} is another one each time");

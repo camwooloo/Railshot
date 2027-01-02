@@ -13,21 +13,66 @@ pub struct Drum {
 
 /// The notes follow General MIDI, so that drum files from elsewhere fit.
 pub const DRUMS: &[Drum] = &[
-    Drum { name: "kick", pitch: 36 },
-    Drum { name: "rim", pitch: 37 },
-    Drum { name: "snare", pitch: 38 },
-    Drum { name: "clap", pitch: 39 },
-    Drum { name: "ghost", pitch: 40 },
-    Drum { name: "tom_low", pitch: 41 },
-    Drum { name: "hat", pitch: 42 },
-    Drum { name: "tom_mid", pitch: 45 },
-    Drum { name: "open_hat", pitch: 46 },
-    Drum { name: "tom_high", pitch: 48 },
-    Drum { name: "crash", pitch: 49 },
-    Drum { name: "ride", pitch: 51 },
-    Drum { name: "tambourine", pitch: 54 },
-    Drum { name: "cowbell", pitch: 56 },
-    Drum { name: "shaker", pitch: 70 },
+    Drum {
+        name: "kick",
+        pitch: 36,
+    },
+    Drum {
+        name: "rim",
+        pitch: 37,
+    },
+    Drum {
+        name: "snare",
+        pitch: 38,
+    },
+    Drum {
+        name: "clap",
+        pitch: 39,
+    },
+    Drum {
+        name: "ghost",
+        pitch: 40,
+    },
+    Drum {
+        name: "tom_low",
+        pitch: 41,
+    },
+    Drum {
+        name: "hat",
+        pitch: 42,
+    },
+    Drum {
+        name: "tom_mid",
+        pitch: 45,
+    },
+    Drum {
+        name: "open_hat",
+        pitch: 46,
+    },
+    Drum {
+        name: "tom_high",
+        pitch: 48,
+    },
+    Drum {
+        name: "crash",
+        pitch: 49,
+    },
+    Drum {
+        name: "ride",
+        pitch: 51,
+    },
+    Drum {
+        name: "tambourine",
+        pitch: 54,
+    },
+    Drum {
+        name: "cowbell",
+        pitch: 56,
+    },
+    Drum {
+        name: "shaker",
+        pitch: 70,
+    },
 ];
 
 /// Different takes of each drum, so that fast hits don't sound like a machine gun.
@@ -39,7 +84,10 @@ type Shelf = HashMap<(Kit, u8, u32, u8), Arc<Vec<Pair>>>;
 /// One hit. The same take at the same strength is only worked out once.
 pub fn hit(kit: Kit, pitch: u8, strong: f32, take: u32) -> Arc<Vec<Pair>> {
     static SHELF: OnceLock<Mutex<Shelf>> = OnceLock::new();
-    let (take, level) = (take % TAKES, (strong.clamp(0.0, 1.0) * LEVELS).ceil().max(1.0) as u8);
+    let (take, level) = (
+        take % TAKES,
+        (strong.clamp(0.0, 1.0) * LEVELS).ceil().max(1.0) as u8,
+    );
     let shelf = SHELF.get_or_init(Default::default);
     let key = (kit, pitch, take, level);
     if let Some(found) = shelf.lock().ok().and_then(|s| s.get(&key).cloned()) {
@@ -58,16 +106,27 @@ struct Hit {
 }
 
 /// The tones of a round skin, against its lowest one.
-const SKIN: [f32; 10] = [1.0, 1.594, 2.136, 2.296, 2.653, 2.918, 3.156, 3.501, 3.6, 4.06];
+const SKIN: [f32; 10] = [
+    1.0, 1.594, 2.136, 2.296, 2.653, 2.918, 3.156, 3.501, 3.6, 4.06,
+];
 
 impl Hit {
     fn new(seconds: f32, seed: u32) -> Self {
-        Self { data: vec![[0.0; 2]; (seconds * RATE) as usize], r: Random::new(seed) }
+        Self {
+            data: vec![[0.0; 2]; (seconds * RATE) as usize],
+            r: Random::new(seed),
+        }
     }
     fn write(&mut self, at: f32, long: f32, pan: f32, mut f: impl FnMut(f32) -> f32) {
         let from = (at * RATE) as usize;
         let [l, r] = sides(pan);
-        for (i, d) in self.data.iter_mut().skip(from).take((long * RATE) as usize).enumerate() {
+        for (i, d) in self
+            .data
+            .iter_mut()
+            .skip(from)
+            .take((long * RATE) as usize)
+            .enumerate()
+        {
             let t = i as f32 / RATE;
             let v = f(t) * ((long - t) * 300.0).min(1.0);
             d[0] += v * l;
@@ -93,7 +152,11 @@ impl Hit {
         let count = ((attack + fade) * 1.1 * RATE) as usize;
         for (i, d) in self.data.iter_mut().skip(from).take(count).enumerate() {
             let t = i as f32 / RATE;
-            let e = if t < attack { t / attack } else { (-6.91 * (t - attack) / fade).exp() } * amp;
+            let e = if t < attack {
+                t / attack
+            } else {
+                (-6.91 * (t - attack) / fade).exp()
+            } * amp;
             let mut n = [0.0; 3];
             for (n, f) in n.iter_mut().zip(&mut f) {
                 let x = f[0].high(r.both(), &h);
@@ -116,7 +179,13 @@ impl Hit {
         let mut b = Bank::default();
         for (i, k) in SKIN.iter().enumerate() {
             let a = amp * (-(i as f32) * tilt).exp() * self.r.range(0.75, 1.2);
-            b.add(hz * k * self.r.range(0.995, 1.005), a, fade / (1.0 + (k - 1.0) * tight), self.r.both() * 0.25, 0.0);
+            b.add(
+                hz * k * self.r.range(0.995, 1.005),
+                a,
+                fade / (1.0 + (k - 1.0) * tight),
+                self.r.both() * 0.25,
+                0.0,
+            );
         }
         self.ring(0.0, &mut b, fade * 1.1);
     }
@@ -129,7 +198,13 @@ impl Hit {
             let k = (i as f32 + self.r.next()) / count as f32;
             let hz = low * (high / low).powf(k);
             let f = fade[0] + (fade[1] - fade[0]) * k;
-            b.add(hz, each * self.r.range(0.3, 1.4), f * self.r.range(0.6, 1.3), self.r.both() * wide, self.r.next() * TAU);
+            b.add(
+                hz,
+                each * self.r.range(0.3, 1.4),
+                f * self.r.range(0.6, 1.3),
+                self.r.both() * wide,
+                self.r.next() * TAU,
+            );
         }
         self.ring(0.0, &mut b, fade[0].max(fade[1]) * 1.3);
     }
@@ -158,14 +233,22 @@ impl Hit {
         }
     }
     fn done(mut self, top: f32) -> Vec<Pair> {
-        let now = self.data.iter().flatten().fold(1e-6f32, |a, v| a.max(v.abs()));
+        let now = self
+            .data
+            .iter()
+            .flatten()
+            .fold(1e-6f32, |a, v| a.max(v.abs()));
         let n = self.data.len();
         for (i, d) in self.data.iter_mut().enumerate() {
             let end = ((n - i) as f32 / (0.01 * RATE)).min(1.0);
             *d = d.map(|v| v / now * top * end);
         }
         // Drop the silence at the end.
-        let last = self.data.iter().rposition(|d| d[0].abs().max(d[1].abs()) > 3e-5).unwrap_or(0);
+        let last = self
+            .data
+            .iter()
+            .rposition(|d| d[0].abs().max(d[1].abs()) > 3e-5)
+            .unwrap_or(0);
         self.data.truncate(last + 1);
         self.data
     }
@@ -176,7 +259,10 @@ fn make(kit: Kit, pitch: u8, v: f32, take: u32) -> Vec<Pair> {
     let w = h.r.range(0.985, 1.015);
     // Harder hits have more high tones, and not only more loudness.
     let snap = 0.35 + 0.65 * v;
-    let nearest = DRUMS.iter().min_by_key(|d| (d.pitch as i32 - pitch as i32).abs()).map_or("kick", |d| d.name);
+    let nearest = DRUMS
+        .iter()
+        .min_by_key(|d| (d.pitch as i32 - pitch as i32).abs())
+        .map_or("kick", |d| d.name);
     match (nearest, kit) {
         ("kick", Kit::Studio) => {
             h.drop(172.0 * w, 51.0 * w, 62.0, 0.42, 1.0, 0.0012);
@@ -207,7 +293,15 @@ fn make(kit: Kit, pitch: u8, v: f32, take: u32) -> Vec<Pair> {
             h.drop(420.0 * w, 331.0 * w, 90.0, 0.10, 0.4 * soft, 0.0006);
             h.skin(188.0 * w, 0.13, 0.22, 0.25, 0.7);
             // The wires below the skin start a moment later.
-            h.noise(0.0015, 1700.0, 9500.0, 1.0 * snap * soft, 0.0015, 0.17 + 0.07 * v, 0.55);
+            h.noise(
+                0.0015,
+                1700.0,
+                9500.0,
+                1.0 * snap * soft,
+                0.0015,
+                0.17 + 0.07 * v,
+                0.55,
+            );
             h.noise(0.0, 4500.0, 14_000.0, 0.7 * snap * soft, 0.0003, 0.028, 0.2);
             h.press(1.5);
             h.done(0.9)
@@ -229,7 +323,12 @@ fn make(kit: Kit, pitch: u8, v: f32, take: u32) -> Vec<Pair> {
         }
         ("rim", _) => {
             let mut b = Bank::default();
-            for (k, a, f) in [(1.0, 1.0, 0.05), (1.52, 0.7, 0.04), (2.71, 0.5, 0.025), (4.4, 0.3, 0.015)] {
+            for (k, a, f) in [
+                (1.0, 1.0, 0.05),
+                (1.52, 0.7, 0.04),
+                (2.71, 0.5, 0.025),
+                (4.4, 0.3, 0.015),
+            ] {
                 b.add(740.0 * w * k, a * 0.5, f, 0.0, 0.4);
             }
             h.ring(0.0, &mut b, 0.1);
@@ -295,7 +394,12 @@ fn make(kit: Kit, pitch: u8, v: f32, take: u32) -> Vec<Pair> {
         ("ride", _) => {
             h.plate(90, 420.0, 13_000.0, [2.2, 1.1], 0.5, 0.5);
             let mut b = Bank::default();
-            for (k, a, f) in [(1.0, 0.5, 1.6), (1.483, 0.45, 1.3), (2.09, 0.35, 0.9), (2.93, 0.25, 0.6)] {
+            for (k, a, f) in [
+                (1.0, 0.5, 1.6),
+                (1.483, 0.45, 1.3),
+                (2.09, 0.35, 0.9),
+                (2.93, 0.25, 0.6),
+            ] {
                 b.add(2350.0 * w * k, a * 0.5, f, 0.1, 0.0);
             }
             h.ring(0.0, &mut b, 1.8);
@@ -307,7 +411,13 @@ fn make(kit: Kit, pitch: u8, v: f32, take: u32) -> Vec<Pair> {
                 let from = at * h.r.range(0.8, 1.2);
                 let mut b = Bank::default();
                 for _ in 0..14 {
-                    b.add(h.r.range(5200.0, 13_500.0), h.r.range(0.03, 0.14), h.r.range(0.05, 0.22), h.r.both() * 0.5, h.r.next() * TAU);
+                    b.add(
+                        h.r.range(5200.0, 13_500.0),
+                        h.r.range(0.03, 0.14),
+                        h.r.range(0.05, 0.22),
+                        h.r.both() * 0.5,
+                        h.r.next() * TAU,
+                    );
                 }
                 h.ring(from, &mut b, 0.3);
             }
@@ -316,7 +426,13 @@ fn make(kit: Kit, pitch: u8, v: f32, take: u32) -> Vec<Pair> {
         }
         ("cowbell", _) => {
             let mut b = Bank::default();
-            for (hz, a, f) in [(562.0, 1.0, 0.34), (845.0, 0.9, 0.3), (1690.0, 0.35, 0.16), (2540.0, 0.25, 0.1), (3380.0, 0.15, 0.06)] {
+            for (hz, a, f) in [
+                (562.0, 1.0, 0.34),
+                (845.0, 0.9, 0.3),
+                (1690.0, 0.35, 0.16),
+                (2540.0, 0.25, 0.1),
+                (3380.0, 0.15, 0.06),
+            ] {
                 b.add(hz * w, a * 0.4, f, 0.0, 0.5);
             }
             h.ring(0.0, &mut b, 0.4);
@@ -330,7 +446,14 @@ fn make(kit: Kit, pitch: u8, v: f32, take: u32) -> Vec<Pair> {
             h.done(0.45)
         }
         _ => {
-            h.drop(hertz(pitch as f32) * 1.5, hertz(pitch as f32), 40.0, 0.4, 1.0, 0.001);
+            h.drop(
+                hertz(pitch as f32) * 1.5,
+                hertz(pitch as f32),
+                40.0,
+                0.4,
+                1.0,
+                0.001,
+            );
             h.done(from_db(-2.0))
         }
     }
@@ -347,7 +470,13 @@ mod tests {
                 for strong in [0.2, 1.0] {
                     let h = hit(*kit, d.pitch, strong, 1);
                     let top = h.iter().flatten().fold(0.0f32, |a, v| a.max(v.abs()));
-                    assert!(h.len() > 1500 && (0.3..=1.0).contains(&top), "{} {}: {} samples, {top}", kit.name(), d.name, h.len());
+                    assert!(
+                        h.len() > 1500 && (0.3..=1.0).contains(&top),
+                        "{} {}: {} samples, {top}",
+                        kit.name(),
+                        d.name,
+                        h.len()
+                    );
                     assert!(h.iter().flatten().all(|v| v.is_finite()));
                 }
             }

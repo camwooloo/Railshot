@@ -3,8 +3,8 @@
 use crate::assets::Library;
 use crate::cutscene::{self, Overlay, Run};
 use crate::discord::Presence;
-use crate::menu::run::Menus;
 use crate::kit;
+use crate::menu::run::Menus;
 use crate::player::{Input, Player, Pose};
 use crate::render::View;
 use crate::rig::Figure;
@@ -58,17 +58,29 @@ impl Play {
     /// Scripts are read from `folder`. Problems in them go to the log, and the rest of the game still runs.
     pub fn after(before: Before, scene: &Scene, library: Rc<Library>, folder: &Path) -> Self {
         // A Roblox game becomes the place that it would be there, and a stand-in for Roblox runs that.
-        let stage = scene.roblox.is_some().then(|| crate::roblox::run::stage(scene, &library, folder.parent().unwrap_or(folder)));
-        let bare = stage.as_ref().and_then(|s| s.as_ref().ok()).map(|s| s.scene.clone());
+        let stage = scene
+            .roblox
+            .is_some()
+            .then(|| crate::roblox::run::stage(scene, &library, folder.parent().unwrap_or(folder)));
+        let bare = stage
+            .as_ref()
+            .and_then(|s| s.as_ref().ok())
+            .map(|s| s.scene.clone());
         let scene = bare.as_ref().unwrap_or(scene);
         let mut world = World::new(scene, library);
         world.input = crate::controls::Buttons::new(before.store.clone());
-        (world.discord, world.store, world.session) = (before.discord, before.store, before.session);
+        (world.discord, world.store, world.session) =
+            (before.discord, before.store, before.session);
         // The sounds folder is next to the scripts.
         let sounds = folder.with_file_name("sounds");
-        world.own_sounds = crate::audio::files(&sounds).into_iter().map(|f| f.0).chain(crate::studio::names(&sounds)).collect();
+        world.own_sounds = crate::audio::files(&sounds)
+            .into_iter()
+            .map(|f| f.0)
+            .chain(crate::studio::names(&sounds))
+            .collect();
         world.talk = crate::voice::Talk::new(folder.parent().unwrap_or(folder));
-        world.show.store = crate::vfx::Store::open(crate::vfx::folder(folder.parent().unwrap_or(folder)));
+        world.show.store =
+            crate::vfx::Store::open(crate::vfx::folder(folder.parent().unwrap_or(folder)));
         let player = Player::new(&mut world, scene);
         world.physics.step();
         world.player_at = (player.feet(), Quat::from_rotation_y(player.yaw));
@@ -77,7 +89,15 @@ impl Play {
         let first = cutscene::first(&world.scene).cloned();
         let cutscene = first.map(|c| Run::new(&mut world, &c, false));
         let mut log = Log::default();
-        world.menus = Menus::new(folder.parent().unwrap_or(folder), &scene.menus.theme, if scene.menus.pause == "none" { "" } else { &scene.menus.pause });
+        world.menus = Menus::new(
+            folder.parent().unwrap_or(folder),
+            &scene.menus.theme,
+            if scene.menus.pause == "none" {
+                ""
+            } else {
+                &scene.menus.pause
+            },
+        );
         world.menus.set("title", scene.name.as_str().into());
         for name in &scene.menus.show {
             if let Err(e) = world.menus.show(name) {
@@ -89,7 +109,14 @@ impl Play {
             log.errors += 1;
             log.add(0.0, format!("error: {w}"));
         }
-        let game = Rc::new(RefCell::new(Game { world, player, camera: None, cutscene, black: 0.0, log }));
+        let game = Rc::new(RefCell::new(Game {
+            world,
+            player,
+            camera: None,
+            cutscene,
+            black: 0.0,
+            log,
+        }));
         let scripts = match stage {
             Some(Ok(stage)) => Scripts::roblox(&game, folder, stage),
             Some(Err(e)) => {
@@ -100,7 +127,13 @@ impl Play {
             }
             None => Scripts::new(&game, folder),
         };
-        Self { game, scripts, spare: 0.0, was_moving: false, was_held: Default::default() }
+        Self {
+            game,
+            scripts,
+            spare: 0.0,
+            was_moving: false,
+            was_held: Default::default(),
+        }
     }
 
     /// Start again from a changed scene without moving the player.
@@ -114,7 +147,15 @@ impl Play {
             now.world.menus.go_on(&mut old.world.menus);
             // One that is over doesn't start again, and one that plays goes on.
             let now = &mut *now;
-            let on = old.cutscene.as_ref().filter(|r| now.cutscene.as_ref().is_some_and(|n| n.cut.name == r.cut.name)).map(|r| r.time);
+            let on = old
+                .cutscene
+                .as_ref()
+                .filter(|r| {
+                    now.cutscene
+                        .as_ref()
+                        .is_some_and(|n| n.cut.name == r.cut.name)
+                })
+                .map(|r| r.time);
             match (on, &mut now.cutscene) {
                 (Some(t), Some(run)) => run.jump(&mut now.world, t),
                 (None, Some(_)) => end_cutscene(now),
@@ -128,7 +169,11 @@ impl Play {
     pub fn before(&self) -> Before {
         self.keep_data();
         let w = &self.game.borrow().world;
-        Before { discord: w.discord.clone(), store: w.store.clone(), session: w.session.clone() }
+        Before {
+            discord: w.discord.clone(),
+            store: w.store.clone(),
+            session: w.session.clone(),
+        }
     }
     /// Bring `save.data` of the scripts into the session.
     fn keep_data(&self) {
@@ -139,30 +184,73 @@ impl Play {
 
     /// Everything that is different from `origin`, the scene that this game was started from.
     pub fn snapshot(&mut self, origin: &Scene) -> Snapshot {
-        let mut out = Snapshot { scripts: self.scripts.as_mut().map(Scripts::states).unwrap_or_default(), ..Default::default() };
+        let mut out = Snapshot {
+            scripts: self
+                .scripts
+                .as_mut()
+                .map(Scripts::states)
+                .unwrap_or_default(),
+            ..Default::default()
+        };
         let g = &*self.game.borrow();
         let (w, p) = (&g.world, &g.player);
-        let data = |who: u128| self.scripts.as_ref().and_then(|s| s.data_of(who)).unwrap_or_default();
+        let data = |who: u128| {
+            self.scripts
+                .as_ref()
+                .and_then(|s| s.data_of(who))
+                .unwrap_or_default()
+        };
         let was: HashMap<u32, &Object> = origin.objects.iter().map(|o| (o.id, o)).collect();
         out.time = w.time;
-        out.land = w.scene.land.as_ref().and_then(|l| l.since(origin.land.as_ref()).ok().flatten());
+        out.land = w
+            .scene
+            .land
+            .as_ref()
+            .and_then(|l| l.since(origin.land.as_ref()).ok().flatten());
         out.cutscene = g.cutscene.as_ref().map(|c| (c.cut.name.clone(), c.time));
-        out.player = PlayerState { feet: p.feet().to_array(), look: [p.yaw, p.pitch], velocity: p.velocity.to_array(), enabled: p.enabled, data: data(crate::world::PLAYER) };
-        out.gone = origin.objects.iter().map(|o| o.id).filter(|id| w.at(*id).is_none()).collect();
-        for (o, t) in w.scene.objects.iter().zip(&w.things).filter(|(o, _)| !w.is_doomed(o.id)) {
+        out.player = PlayerState {
+            feet: p.feet().to_array(),
+            look: [p.yaw, p.pitch],
+            velocity: p.velocity.to_array(),
+            enabled: p.enabled,
+            data: data(crate::world::PLAYER),
+        };
+        out.gone = origin
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .filter(|id| w.at(*id).is_none())
+            .collect();
+        for (o, t) in w
+            .scene
+            .objects
+            .iter()
+            .zip(&w.things)
+            .filter(|(o, _)| !w.is_doomed(o.id))
+        {
             let old = was.get(&o.id);
             let body = t.body.and_then(|b| w.physics.bodies.get(b));
             let state = ThingState {
                 id: o.id,
                 made: old.is_none().then(|| Box::new(o.clone())),
-                fields: old.filter(|old| **old != o).map(|old| crate::save::difference(old, o)).unwrap_or_default(),
+                fields: old
+                    .filter(|old| **old != o)
+                    .map(|old| crate::save::difference(old, o))
+                    .unwrap_or_default(),
                 pose: (t.away || old.is_none()).then(|| (t.new.0.to_array(), t.new.1.to_array())),
-                speed: body.filter(|b| !b.is_sleeping()).map(|b| (b.linvel().to_array(), b.angvel().to_array())),
+                speed: body
+                    .filter(|b| !b.is_sleeping())
+                    .map(|b| (b.linvel().to_array(), b.angvel().to_array())),
                 face: t.mover.as_ref().and_then(|m| m.motion.face),
                 fallen: w.has_fallen(o.id),
                 data: data(o.id as u128),
             };
-            if state != (ThingState { id: o.id, ..Default::default() }) {
+            if state
+                != (ThingState {
+                    id: o.id,
+                    ..Default::default()
+                })
+            {
                 out.things.push(state);
             }
         }
@@ -179,16 +267,30 @@ impl Play {
         let mut ids: HashMap<u32, u32> = HashMap::new();
         {
             let w = &mut self.game.borrow_mut().world;
-            for t in s.things.iter().filter(|t| t.made.is_some() && own.contains(&t.id)) {
+            for t in s
+                .things
+                .iter()
+                .filter(|t| t.made.is_some() && own.contains(&t.id))
+            {
                 ids.insert(t.id, w.free_id());
             }
-            let old: Vec<u32> = w.scene.objects.iter().filter(|o| {
-                if own.contains(&o.id) {
-                    return s.gone.contains(&o.id);
-                }
-                let same = |m: &Object| m.name == o.name && m.script == o.script && m.model == o.model;
-                !saved.get(&o.id).and_then(|t| t.made.as_deref()).is_some_and(same)
-            }).map(|o| o.id).collect();
+            let old: Vec<u32> = w
+                .scene
+                .objects
+                .iter()
+                .filter(|o| {
+                    if own.contains(&o.id) {
+                        return s.gone.contains(&o.id);
+                    }
+                    let same =
+                        |m: &Object| m.name == o.name && m.script == o.script && m.model == o.model;
+                    !saved
+                        .get(&o.id)
+                        .and_then(|t| t.made.as_deref())
+                        .is_some_and(same)
+                })
+                .map(|o| o.id)
+                .collect();
             old.into_iter().for_each(|id| w.destroy(id));
         }
         self.settle();
@@ -199,17 +301,25 @@ impl Play {
             w.set_time(s.time);
             match s.land.as_ref().map(|l| l.land(origin.land.as_ref())) {
                 Some(Ok(l)) => w.scene.land = Some(l),
-                Some(Err(e)) => g.log.add(s.time, format!("the land is not as it was saved: {e}")),
+                Some(Err(e)) => g
+                    .log
+                    .add(s.time, format!("the land is not as it was saved: {e}")),
                 None => {}
             }
             for t in &s.things {
                 let id = ids.get(&t.id).copied().unwrap_or(t.id);
                 let new = match (&t.made, w.object(id)) {
                     (Some(m), None) => {
-                        let o = Object { id, ..(**m).clone() };
+                        let o = Object {
+                            id,
+                            ..(**m).clone()
+                        };
                         let scripted = o.script.is_some();
                         if let Err(e) = crate::scene::check_object(&o).and_then(|()| w.put(o)) {
-                            g.log.add(s.time, format!("an object of the saved game was left out: {e}"));
+                            g.log.add(
+                                s.time,
+                                format!("an object of the saved game was left out: {e}"),
+                            );
                             continue;
                         }
                         if scripted {
@@ -217,15 +327,22 @@ impl Play {
                         }
                         None
                     }
-                    (Some(m), Some(_)) => Some(Ok(Object { id, ..(**m).clone() })),
-                    (None, Some(o)) if !t.fields.is_empty() => Some(crate::save::with_fields(o, &t.fields)),
+                    (Some(m), Some(_)) => Some(Ok(Object {
+                        id,
+                        ..(**m).clone()
+                    })),
+                    (None, Some(o)) if !t.fields.is_empty() => {
+                        Some(crate::save::with_fields(o, &t.fields))
+                    }
                     (None, Some(_)) => None,
                     // The file doesn't have it any more.
                     (None, None) => continue,
                 };
                 match new {
                     Some(Ok(new)) => w.replace(id, new),
-                    Some(Err(e)) => g.log.add(s.time, format!("object {id} is not as it was saved: {e}")),
+                    Some(Err(e)) => g
+                        .log
+                        .add(s.time, format!("object {id} is not as it was saved: {e}")),
                     None => {}
                 }
             }
@@ -245,7 +362,13 @@ impl Play {
                 g.world.put_back(id, t);
             }
             if let Some((name, time)) = &s.cutscene
-                && let Some(c) = g.world.scene.cutscenes.iter().find(|c| c.name == *name).cloned()
+                && let Some(c) = g
+                    .world
+                    .scene
+                    .cutscenes
+                    .iter()
+                    .find(|c| c.name == *name)
+                    .cloned()
             {
                 let mut run = Run::new(&mut g.world, &c, false);
                 run.jump(&mut g.world, *time);
@@ -290,21 +413,36 @@ impl Play {
     }
 
     /// Save the whole game. `file` is the name of the scene that is played.
-    pub fn save(&mut self, slot: &str, label: &str, file: &str, origin: &Scene) -> Result<(), String> {
+    pub fn save(
+        &mut self,
+        slot: &str,
+        label: &str,
+        file: &str,
+        origin: &Scene,
+    ) -> Result<(), String> {
         self.keep_data();
         let state = self.snapshot(origin);
         let (session, store) = {
             let w = &self.game.borrow().world;
             (w.session.clone(), w.store.clone())
         };
-        let label = if label.is_empty() { origin.name.clone() } else { label.chars().take(200).collect() };
+        let label = if label.is_empty() {
+            origin.name.clone()
+        } else {
+            label.chars().take(200).collect()
+        };
         store.write(slot, &Saved::new(file, label, session, state))
     }
     /// The scene is left. What it is like now is kept if that is wanted.
     pub fn leave(&mut self, way: &Way, file: &str, origin: &Scene) -> Before {
         if way.keep {
             let state = self.snapshot(origin);
-            self.game.borrow_mut().world.session.kept.insert(file.into(), state);
+            self.game
+                .borrow_mut()
+                .world
+                .session
+                .kept
+                .insert(file.into(), state);
         } else {
             self.game.borrow_mut().world.session.kept.remove(file);
         }
@@ -332,7 +470,10 @@ impl Play {
         if self.scripts.is_none() {
             self.scripts = Scripts::empty(&self.game);
         }
-        self.scripts.as_mut().ok_or("scripts could not start")?.run(code)
+        self.scripts
+            .as_mut()
+            .ok_or("scripts could not start")?
+            .run(code)
     }
 
     /// The game is over. Only games for Roblox want to know.
@@ -398,8 +539,16 @@ impl Play {
             let g = &mut *self.game.borrow_mut();
             // A camera that a script has placed may be far away, but what is around the player must stay solid.
             // In a cutscene it is the film that has to be there.
-            let film = g.cutscene.as_ref().and_then(|c| c.view(&g.world, 1.0)).map(|v| v.eye);
-            let focus = film.unwrap_or(if g.player.exists() { g.player.feet() } else { eye });
+            let film = g
+                .cutscene
+                .as_ref()
+                .and_then(|c| c.view(&g.world, 1.0))
+                .map(|v| v.eye);
+            let focus = film.unwrap_or(if g.player.exists() {
+                g.player.feet()
+            } else {
+                eye
+            });
             g.world.keep_near(focus);
         }
         // Nothing is borrowed here, because scripts use the game themselves.
@@ -413,13 +562,26 @@ impl Play {
         g.world.session.played += STEP as f64;
         g.world.shape_land();
         if !g.world.acting {
-            let player = g.player.exists().then(|| (g.player.feet(), g.player.radius()));
+            let player = g
+                .player
+                .exists()
+                .then(|| (g.player.feet(), g.player.radius()));
             g.world.walk(player);
         }
-        let fallen = g.world.scene.player.body.filter(|id| g.world.has_fallen(*id) || g.world.acting).and_then(|id| g.world.object(id));
+        let fallen = g
+            .world
+            .scene
+            .player
+            .body
+            .filter(|id| g.world.has_fallen(*id) || g.world.acting)
+            .and_then(|id| g.world.object(id));
         match fallen.map(|o| o.pos()) {
             Some(at) => {
-                let up = if g.world.acting { 0.0 } else { g.player.settings.height * 0.35 };
+                let up = if g.world.acting {
+                    0.0
+                } else {
+                    g.player.settings.height * 0.35
+                };
                 g.player.carry(&mut g.world, at + Vec3::Y * up);
             }
             None => g.player.step(&mut g.world, input),
@@ -433,13 +595,25 @@ impl Play {
         }
         let stand = stand(g, 1.0);
         // So that scripts on the player's own body know where it is.
-        if let Some(i) = g.world.scene.player.body.filter(|id| !g.world.acting && !g.world.has_fallen(*id)).and_then(|id| g.world.at(id)) {
+        if let Some(i) = g
+            .world
+            .scene
+            .player
+            .body
+            .filter(|id| !g.world.acting && !g.world.has_fallen(*id))
+            .and_then(|id| g.world.at(id))
+        {
             let t = &mut g.world.things[i];
             (t.old, t.new) = (t.new, stand);
         }
-        let film = g.cutscene.as_ref().and_then(|c| c.view(&g.world, 1.0)).map(|v| v.eye);
+        let film = g
+            .cutscene
+            .as_ref()
+            .and_then(|c| c.view(&g.world, 1.0))
+            .map(|v| v.eye);
         let eye = film.or(g.camera.map(|c| c[1].0)).unwrap_or(g.player.feet());
-        g.world.animate((g.player.velocity, g.player.grounded()), stand, eye);
+        g.world
+            .animate((g.player.velocity, g.player.grounded()), stand, eye);
     }
 
     /// The land as the game has changed it.
@@ -463,7 +637,13 @@ impl Play {
     /// What a cutscene paints over the picture.
     pub fn overlay(&self) -> Overlay {
         let g = self.game.borrow();
-        g.cutscene.as_ref().map_or(Overlay { black: g.black, ..Default::default() }, Run::overlay)
+        g.cutscene.as_ref().map_or(
+            Overlay {
+                black: g.black,
+                ..Default::default()
+            },
+            Run::overlay,
+        )
     }
 
     fn blend(&self) -> f32 {
@@ -473,14 +653,26 @@ impl Play {
     pub fn view(&self) -> View {
         let (g, t) = (self.game.borrow(), self.blend());
         if let Some(v) = g.cutscene.as_ref().and_then(|c| c.view(&g.world, t)) {
-            return View { rot: v.rot * g.player.shaking(t), ..v };
+            return View {
+                rot: v.rot * g.player.shaking(t),
+                ..v
+            };
         }
         if let Some([a, b]) = g.camera {
             let (eye, target) = (a.0.lerp(b.0, t), a.1.lerp(b.1, t));
             let d = (target - eye).normalize_or(Vec3::NEG_Z);
-            let yaw = if d.x.abs() + d.z.abs() < 1e-4 { 0.0 } else { (-d.x).atan2(-d.z) };
-            let rot = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(d.y.clamp(-1.0, 1.0).asin());
-            return View { eye, rot: rot * g.player.shaking(t), fov: g.player.settings.fov.to_radians() };
+            let yaw = if d.x.abs() + d.z.abs() < 1e-4 {
+                0.0
+            } else {
+                (-d.x).atan2(-d.z)
+            };
+            let rot =
+                Quat::from_rotation_y(yaw) * Quat::from_rotation_x(d.y.clamp(-1.0, 1.0).asin());
+            return View {
+                eye,
+                rot: rot * g.player.shaking(t),
+                fov: g.player.settings.fov.to_radians(),
+            };
         }
         g.player.view(&g.world, t)
     }
@@ -491,20 +683,43 @@ impl Play {
     }
 
     /// Everything to draw: the game's own objects, where they are right now, and the player's figure.
-    pub fn draw<R>(&self, draw: impl FnOnce(&Scene, &HashMap<u32, (Vec3, Quat)>, &HashMap<u32, (Figure, crate::rig::Face)>, &[Object]) -> R) -> R {
+    pub fn draw<R>(
+        &self,
+        draw: impl FnOnce(
+            &Scene,
+            &HashMap<u32, (Vec3, Quat)>,
+            &HashMap<u32, (Figure, crate::rig::Face)>,
+            &[Object],
+        ) -> R,
+    ) -> R {
         let eye = (!self.game.borrow().world.held.is_empty()).then(|| self.view());
         let (g, t) = (&mut *self.game.borrow_mut(), self.blend());
         let mut poses = g.world.poses(t);
         if let Some(v) = eye {
             for (id, [a, b]) in &g.world.held {
-                poses.insert(*id, (v.eye + v.rot * a.0.lerp(b.0, t), v.rot * a.1.slerp(b.1, t)));
+                poses.insert(
+                    *id,
+                    (v.eye + v.rot * a.0.lerp(b.0, t), v.rot * a.1.slerp(b.1, t)),
+                );
             }
         }
-        let film = g.cutscene.as_ref().filter(|c| c.cut.films()).map(|c| c.cut.show_player);
-        let seen = film.map_or(g.player.seen() || g.camera.is_some(), |show| show && g.player.seen() || g.world.acting) && g.player.exists();
+        let film = g
+            .cutscene
+            .as_ref()
+            .filter(|c| c.cut.films())
+            .map(|c| c.cut.show_player);
+        let seen = film.map_or(g.player.seen() || g.camera.is_some(), |show| {
+            show && g.player.seen() || g.world.acting
+        }) && g.player.exists();
         let (at, rot) = g.player.body(t);
         let mut parts = vec![];
-        if let Some(b) = g.world.scene.player.body.and_then(|id| g.world.scene.get_mut(id)) {
+        if let Some(b) = g
+            .world
+            .scene
+            .player
+            .body
+            .and_then(|id| g.world.scene.get_mut(id))
+        {
             b.visible = seen;
             let id = b.id;
             if !g.world.has_fallen(id) && !g.world.acting {
@@ -512,7 +727,19 @@ impl Play {
             }
         } else if seen {
             let s = &g.player.settings;
-            parts = if g.world.roblox.is_some() { Some(blocky(at, rot, s.height, g.player.pose(t))) } else { person(at, rot, s.height, s.outfit, g.player.pose(t), &g.world.library) }.unwrap_or_else(|| figure(at, rot, s.height, g.player.radius()));
+            parts = if g.world.roblox.is_some() {
+                Some(blocky(at, rot, s.height, g.player.pose(t)))
+            } else {
+                person(
+                    at,
+                    rot,
+                    s.height,
+                    s.outfit,
+                    g.player.pose(t),
+                    &g.world.library,
+                )
+            }
+            .unwrap_or_else(|| figure(at, rot, s.height, g.player.radius()));
         }
         parts.extend(g.world.sparks.iter().map(|s| Object {
             id: u32::MAX,
@@ -535,7 +762,14 @@ fn direct(g: &mut Game) -> bool {
     match g.world.post.ask.take() {
         Some(Some(name)) => {
             end_cutscene(g);
-            if let Some(c) = g.world.scene.cutscenes.iter().find(|c| c.name == name).cloned() {
+            if let Some(c) = g
+                .world
+                .scene
+                .cutscenes
+                .iter()
+                .find(|c| c.name == name)
+                .cloned()
+            {
                 g.cutscene = Some(Run::new(&mut g.world, &c, false));
             }
         }
@@ -543,8 +777,14 @@ fn direct(g: &mut Game) -> bool {
         None => {}
     }
     g.black = (g.black - STEP * 1.6).max(0.0);
-    let Some(run) = &mut g.cutscene else { return false };
-    let skip = run.cut.skip && run.time > 0.3 && ["space", "enter", "pad_a"].iter().any(|k| g.world.input.was_pressed(k));
+    let Some(run) = &mut g.cutscene else {
+        return false;
+    };
+    let skip = run.cut.skip
+        && run.time > 0.3
+        && ["space", "enter", "pad_a"]
+            .iter()
+            .any(|k| g.world.input.was_pressed(k));
     g.world.acting = g.world.scene.player.body.is_some_and(|b| run.moves(b));
     if !run.step(&mut g.world) || skip {
         end_cutscene(g);
@@ -561,14 +801,22 @@ fn end_cutscene(g: &mut Game) {
     {
         // The player goes on from where the cutscene has left them.
         let (at, turn) = g.world.things[i].new;
-        g.player.get_up(at - Vec3::Y * g.world.scene.objects[i].size[1] * 0.5, turn * Vec3::Z);
+        g.player.get_up(
+            at - Vec3::Y * g.world.scene.objects[i].size[1] * 0.5,
+            turn * Vec3::Z,
+        );
     }
 }
 
 /// Where the object is that shows the player.
 fn stand(g: &Game, t: f32) -> (Vec3, Quat) {
     let (mut at, mut rot) = g.player.body(t);
-    if let Some(b) = g.world.scene.player.body.and_then(|id| g.world.scene.get(id))
+    if let Some(b) = g
+        .world
+        .scene
+        .player
+        .body
+        .and_then(|id| g.world.scene.get(id))
         && g.world.library.rig(b).is_some()
     {
         // Characters look towards +Z in their files, and players walk towards -Z. Their feet are on the ground.
@@ -580,11 +828,20 @@ fn stand(g: &Game, t: f32) -> (Vec3, Quat) {
 
 /// The names of the models that the walking player is made of.
 pub fn person_parts(outfit: u32) -> impl Iterator<Item = String> {
-    kit::people::PARTS.iter().map(move |p| kit::model_name(p, outfit))
+    kit::people::PARTS
+        .iter()
+        .map(move |p| kit::model_name(p, outfit))
 }
 
 /// Somebody who walks, runs and jumps. Nothing when the parts aren't loaded.
-fn person(middle: Vec3, rot: Quat, height: f32, outfit: u32, p: Pose, library: &Library) -> Option<Vec<Object>> {
+fn person(
+    middle: Vec3,
+    rot: Quat,
+    height: f32,
+    outfit: u32,
+    p: Pose,
+    library: &Library,
+) -> Option<Vec<Object>> {
     use kit::people::*;
     use std::f32::consts::PI;
     let k = height / 1.8;
@@ -597,14 +854,23 @@ fn person(middle: Vec3, rot: Quat, height: f32, outfit: u32, p: Pose, library: &
     // Thigh and knee of a leg. The knee only bends while the foot is off the ground.
     let bend = |phase: f32| {
         let lift = (phase + 0.55).cos().max(0.0);
-        let walk = (go * (0.42 + 0.33 * run) * phase.sin() + 0.1 * run * go, go * (0.62 + 0.95 * run) * lift + 0.12 * go);
+        let walk = (
+            go * (0.42 + 0.33 * run) * phase.sin() + 0.1 * run * go,
+            go * (0.62 + 0.95 * run) * lift + 0.12 * go,
+        );
         (walk.0, walk.1)
     };
     let (mut left, mut right) = (bend(p.cycle), bend(p.cycle + PI));
     // In the air one knee comes up, and before landing both legs reach down.
     let (tuck, reach) = (p.air * (0.55 + 0.45 * p.rise), p.air * (0.5 - 0.5 * p.rise));
-    left = (left.0 + tuck * 1.05 + reach * 0.35, left.1 + tuck * 1.35 + reach * 0.45);
-    right = (right.0 - tuck * 0.15 + reach * 0.12, right.1 + tuck * 0.85 + reach * 0.5);
+    left = (
+        left.0 + tuck * 1.05 + reach * 0.35,
+        left.1 + tuck * 1.35 + reach * 0.45,
+    );
+    right = (
+        right.0 - tuck * 0.15 + reach * 0.12,
+        right.1 + tuck * 0.85 + reach * 0.5,
+    );
     let crouch = (p.dip * 3.2).min(0.8);
     left = (left.0 + crouch, left.1 + crouch * 2.0);
     right = (right.0 + crouch, right.1 + crouch * 2.0);
@@ -640,7 +906,11 @@ fn person(middle: Vec3, rot: Quat, height: f32, outfit: u32, p: Pose, library: &
         Some(())
     };
     put(1, chest(Vec3::ZERO), above)?;
-    put(0, chest(NECK), lean.slerp(Quat::IDENTITY, 0.6) * Quat::from_rotation_y(p.head) * turn(-0.08 * run * go))?;
+    put(
+        0,
+        chest(NECK),
+        lean.slerp(Quat::IDENTITY, 0.6) * Quat::from_rotation_y(p.head) * turn(-0.08 * run * go),
+    )?;
     for (side, leg, phase) in [(1.0f32, left, p.cycle + PI), (-1.0, right, p.cycle)] {
         let mirror = Vec3::new(side, 1.0, 1.0);
         // Turning around X by a negative angle swings a hanging leg forwards.
@@ -651,11 +921,18 @@ fn person(middle: Vec3, rot: Quat, height: f32, outfit: u32, p: Pose, library: &
         // Arms swing against the legs, bent while running, and go up in the air.
         let swing = go * (0.42 + 0.35 * run) * phase.sin();
         let out = 0.1 + 0.06 * run * go + p.air * (0.75 + 0.45 * reach);
-        let upper = above * Quat::from_rotation_z(side * out) * turn(-swing - 0.25 * p.air + 0.12 * run * go);
+        let upper = above
+            * Quat::from_rotation_z(side * out)
+            * turn(-swing - 0.25 * p.air + 0.12 * run * go);
         let shoulder = chest(SHOULDER * mirror);
         put(2, shoulder, upper)?;
-        let elbow = 0.18 + 0.2 * go + 1.15 * run * go + 0.55 * p.air + 0.25 * go * phase.sin().max(0.0);
-        put(3, shoulder + upper * Vec3::NEG_Y * UPPER_ARM, upper * turn(-elbow))?;
+        let elbow =
+            0.18 + 0.2 * go + 1.15 * run * go + 0.55 * p.air + 0.25 * go * phase.sin().max(0.0);
+        put(
+            3,
+            shoulder + upper * Vec3::NEG_Y * UPPER_ARM,
+            upper * turn(-elbow),
+        )?;
     }
     Some(all)
 }
@@ -668,31 +945,67 @@ fn blocky(middle: Vec3, rot: Quat, height: f32, p: Pose) -> Vec<Object> {
     let go = p.swing.min(1.0) * (1.0 - p.air);
     let swing = go * 0.8 * p.cycle.sin();
     let mut all = Vec::with_capacity(8);
-    let mut put = |shape, joint: Vec3, turned: Quat, from_joint: Vec3, size: [f32; 3], tint: u32| {
-        let r = rot * turned;
-        let (y, x, z) = r.to_euler(glam::EulerRot::YXZ);
-        all.push(Object {
-            id: u32::MAX,
-            shape,
-            material: Material::Polymer,
-            tint: Some(Rgb::hex(tint)),
-            position: (foot + rot * (joint * k) + r * (from_joint * k)).to_array(),
-            rotation: [x, y, z].map(f32::to_degrees),
-            size: size.map(|s| s * k),
-            ..Default::default()
-        });
-    };
+    let mut put =
+        |shape, joint: Vec3, turned: Quat, from_joint: Vec3, size: [f32; 3], tint: u32| {
+            let r = rot * turned;
+            let (y, x, z) = r.to_euler(glam::EulerRot::YXZ);
+            all.push(Object {
+                id: u32::MAX,
+                shape,
+                material: Material::Polymer,
+                tint: Some(Rgb::hex(tint)),
+                position: (foot + rot * (joint * k) + r * (from_joint * k)).to_array(),
+                rotation: [x, y, z].map(f32::to_degrees),
+                size: size.map(|s| s * k),
+                ..Default::default()
+            });
+        };
     let turn = Quat::from_rotation_x;
     let (skin, shirt, trousers, ink) = (0xe5a06c, 0xff6a2b, 0x2f3b52, 0x20242c);
     let head = Quat::from_rotation_y(p.head);
     let neck = Vec3::Y * 4.0;
-    put(Shape::Box, Vec3::Y * 3.0, Quat::IDENTITY, Vec3::ZERO, [1.96, 2.0, 0.98], shirt);
-    put(Shape::Cylinder, neck, head, Vec3::Y * 0.56, [1.2, 1.1, 1.2], skin);
+    put(
+        Shape::Box,
+        Vec3::Y * 3.0,
+        Quat::IDENTITY,
+        Vec3::ZERO,
+        [1.96, 2.0, 0.98],
+        shirt,
+    );
+    put(
+        Shape::Cylinder,
+        neck,
+        head,
+        Vec3::Y * 0.56,
+        [1.2, 1.1, 1.2],
+        skin,
+    );
     for side in [-1.0f32, 1.0] {
-        put(Shape::Box, neck, head, Vec3::new(side * 0.22, 0.66, -0.57), [0.13, 0.22, 0.08], ink);
+        put(
+            Shape::Box,
+            neck,
+            head,
+            Vec3::new(side * 0.22, 0.66, -0.57),
+            [0.13, 0.22, 0.08],
+            ink,
+        );
         // Arms swing against the legs, and go up in the air.
-        put(Shape::Box, Vec3::new(side * 1.5, 3.9, 0.0), turn(-side * swing + p.air * 2.6), Vec3::Y * -0.95, [0.98, 1.96, 0.98], skin);
-        put(Shape::Box, Vec3::new(side * 0.5, 2.0, 0.0), turn(side * swing), Vec3::Y * -1.0, [0.96, 1.98, 0.96], trousers);
+        put(
+            Shape::Box,
+            Vec3::new(side * 1.5, 3.9, 0.0),
+            turn(-side * swing + p.air * 2.6),
+            Vec3::Y * -0.95,
+            [0.98, 1.96, 0.98],
+            skin,
+        );
+        put(
+            Shape::Box,
+            Vec3::new(side * 0.5, 2.0, 0.0),
+            turn(side * swing),
+            Vec3::Y * -1.0,
+            [0.96, 1.98, 0.96],
+            trousers,
+        );
     }
     all
 }
@@ -715,7 +1028,13 @@ fn figure(at: Vec3, rot: Quat, height: f32, radius: f32) -> Vec<Object> {
         part(Shape::Cylinder, 0.0, 0.0, [d, middle * 2.0, d], 0xd8d4cc),
         part(Shape::Sphere, middle, 0.0, [d; 3], 0xd8d4cc),
         part(Shape::Sphere, -middle, 0.0, [d; 3], 0xd8d4cc),
-        part(Shape::Box, middle + radius * 0.1, radius * 0.8, [d * 0.7, d * 0.25, d * 0.35], 0x2b3440),
+        part(
+            Shape::Box,
+            middle + radius * 0.1,
+            radius * 0.8,
+            [d * 0.7, d * 0.25, d * 0.35],
+            0x2b3440,
+        ),
     ]
 }
 
@@ -741,12 +1060,31 @@ mod tests {
     fn walks_and_is_stopped_by_walls() {
         let mut p = start(&default_room());
         run(&mut p, 0.5, Input::default());
-        assert!(p.game().player.grounded() && feet(&p).y.abs() < 0.1, "stands on the floor: {:?}", feet(&p));
+        assert!(
+            p.game().player.grounded() && feet(&p).y.abs() < 0.1,
+            "stands on the floor: {:?}",
+            feet(&p)
+        );
         let start = feet(&p);
-        run(&mut p, 1.0, Input { walk: Vec2::X, ..Default::default() });
+        run(
+            &mut p,
+            1.0,
+            Input {
+                walk: Vec2::X,
+                ..Default::default()
+            },
+        );
         let went = feet(&p).x - start.x;
         assert!((4.0..5.2).contains(&went), "walked {went} m in a second");
-        run(&mut p, 4.0, Input { walk: Vec2::X, run: true, ..Default::default() });
+        run(
+            &mut p,
+            4.0,
+            Input {
+                walk: Vec2::X,
+                run: true,
+                ..Default::default()
+            },
+        );
         assert!(feet(&p).x < 7.0, "went through the wall: {:?}", feet(&p));
     }
 
@@ -754,7 +1092,13 @@ mod tests {
     fn jumps_and_climbs_steps() {
         let mut p = start(&default_room());
         run(&mut p, 0.3, Input::default());
-        p.update(STEP, Input { jump: true, ..Default::default() });
+        p.update(
+            STEP,
+            Input {
+                jump: true,
+                ..Default::default()
+            },
+        );
         let mut top = 0.0f32;
         for _ in 0..60 {
             p.update(STEP, Input::default());
@@ -766,7 +1110,14 @@ mod tests {
             g.player.place(Vec3::new(-5.4, 0.05, 4.8));
             g.player.yaw = std::f32::consts::PI; // Towards the steps, which rise to the south.
         }
-        run(&mut p, 1.0, Input { walk: Vec2::Y, ..Default::default() });
+        run(
+            &mut p,
+            1.0,
+            Input {
+                walk: Vec2::Y,
+                ..Default::default()
+            },
+        );
         assert!(feet(&p).y > 0.7, "climbed to {:?}", feet(&p));
     }
 
@@ -776,10 +1127,23 @@ mod tests {
         scene.player.jumps = jumps;
         let mut p = start(&scene);
         run(&mut p, 0.3, Input::default());
-        p.update(STEP, Input { jump: true, ..Default::default() });
+        p.update(
+            STEP,
+            Input {
+                jump: true,
+                ..Default::default()
+            },
+        );
         let mut top = 0.0f32;
         for i in 0..150 {
-            p.update(STEP, Input { let_go: let_go && i > 5, jump: again && i == 38, ..Default::default() });
+            p.update(
+                STEP,
+                Input {
+                    let_go: let_go && i > 5,
+                    jump: again && i == 38,
+                    ..Default::default()
+                },
+            );
             top = top.max(feet(&p).y);
         }
         top
@@ -787,22 +1151,49 @@ mod tests {
 
     #[test]
     fn jumps_can_be_short_and_double() {
-        let (full, short) = (height_of_jump(1, false, false), height_of_jump(1, true, false));
+        let (full, short) = (
+            height_of_jump(1, false, false),
+            height_of_jump(1, true, false),
+        );
         assert!((1.0..1.2).contains(&full), "jumped {full} m");
-        assert!(short < full * 0.7 && short > 0.2, "a short jump went {short} m of {full} m");
-        assert!(height_of_jump(2, false, true) > full * 1.6, "the second jump did nothing");
-        assert!(height_of_jump(1, false, true) < full * 1.05, "jumped in the air without being allowed to");
+        assert!(
+            short < full * 0.7 && short > 0.2,
+            "a short jump went {short} m of {full} m"
+        );
+        assert!(
+            height_of_jump(2, false, true) > full * 1.6,
+            "the second jump did nothing"
+        );
+        assert!(
+            height_of_jump(1, false, true) < full * 1.05,
+            "jumped in the air without being allowed to"
+        );
     }
 
     #[test]
     fn starts_and_stops_quickly() {
         let mut p = start(&default_room());
         run(&mut p, 0.3, Input::default());
-        run(&mut p, 0.2, Input { walk: Vec2::X, ..Default::default() });
-        assert!(p.game().player.speed() > 4.7, "only {} m/s after 0.2 s", p.game().player.speed());
+        run(
+            &mut p,
+            0.2,
+            Input {
+                walk: Vec2::X,
+                ..Default::default()
+            },
+        );
+        assert!(
+            p.game().player.speed() > 4.7,
+            "only {} m/s after 0.2 s",
+            p.game().player.speed()
+        );
         let before = feet(&p);
         run(&mut p, 0.3, Input::default());
-        assert!(p.game().player.speed() < 0.05 && feet(&p).distance(before) < 0.45, "slid {} m", feet(&p).distance(before));
+        assert!(
+            p.game().player.speed() < 0.05 && feet(&p).distance(before) < 0.45,
+            "slid {} m",
+            feet(&p).distance(before)
+        );
     }
 
     #[test]
@@ -811,37 +1202,86 @@ mod tests {
         run(&mut p, 0.3, Input::default());
         p.game_mut().player.launch(Vec3::new(9.0, 5.0, 0.0));
         run(&mut p, 0.25, Input::default());
-        assert!(p.game().player.speed() > 7.0, "slowed down to {}", p.game().player.speed());
+        assert!(
+            p.game().player.speed() > 7.0,
+            "slowed down to {}",
+            p.game().player.speed()
+        );
     }
 
     #[test]
     fn steps_landings_and_bumps_are_heard() {
         let mut p = start(&default_room());
         run(&mut p, 0.6, Input::default());
-        run(&mut p, 1.0, Input { walk: Vec2::X, ..Default::default() });
-        p.update(STEP, Input { jump: true, ..Default::default() });
+        run(
+            &mut p,
+            1.0,
+            Input {
+                walk: Vec2::X,
+                ..Default::default()
+            },
+        );
+        p.update(
+            STEP,
+            Input {
+                jump: true,
+                ..Default::default()
+            },
+        );
         run(&mut p, 1.2, Input::default());
         let g = p.game();
-        let count = |start: &str| g.world.sounds.iter().filter(|s| s.name.starts_with(start)).count();
+        let count = |start: &str| {
+            g.world
+                .sounds
+                .iter()
+                .filter(|s| s.name.starts_with(start))
+                .count()
+        };
         assert!((2..=5).contains(&count("step/")), "{:?}", g.world.heard);
-        assert_eq!((count("jump"), count("land/")), (1, 1), "{:?}", g.world.heard);
+        assert_eq!(
+            (count("jump"), count("land/")),
+            (1, 1),
+            "{:?}",
+            g.world.heard
+        );
         for s in &g.world.sounds {
-            assert!(crate::sound::info(&s.name).is_some(), "there is no sound {}", s.name);
+            assert!(
+                crate::sound::info(&s.name).is_some(),
+                "there is no sound {}",
+                s.name
+            );
         }
     }
 
     #[test]
     fn falling_things_are_heard_and_then_quiet() {
         let mut scene = default_room();
-        let ball = Object { shape: Shape::Sphere, material: Material::Steel, dynamic: true, position: [0.0, 2.5, 0.0], size: [0.4; 3], ..Default::default() };
+        let ball = Object {
+            shape: Shape::Sphere,
+            material: Material::Steel,
+            dynamic: true,
+            position: [0.0, 2.5, 0.0],
+            size: [0.4; 3],
+            ..Default::default()
+        };
         scene.add(ball);
         let mut p = start(&scene);
         run(&mut p, 5.0, Input::default());
-        let heard = p.game().world.sounds.iter().filter(|s| s.name == "hit/metal").count();
+        let heard = p
+            .game()
+            .world
+            .sounds
+            .iter()
+            .filter(|s| s.name == "hit/metal")
+            .count();
         assert!((1..12).contains(&heard), "{heard} bumps");
         p.game_mut().world.sounds.clear();
         run(&mut p, 2.0, Input::default());
-        assert!(p.game().world.sounds.is_empty(), "something at rest makes a noise: {:?}", p.game().world.sounds);
+        assert!(
+            p.game().world.sounds.is_empty(),
+            "something at rest makes a noise: {:?}",
+            p.game().world.sounds
+        );
     }
 
     #[test]
@@ -850,13 +1290,26 @@ mod tests {
             let mut scene = default_room();
             scene.player.kind = kind;
             let mut p = start(&scene);
-            run(&mut p, 1.0, Input { walk: Vec2::X, run: true, ..Default::default() });
+            run(
+                &mut p,
+                1.0,
+                Input {
+                    walk: Vec2::X,
+                    run: true,
+                    ..Default::default()
+                },
+            );
             p.game_mut().player.shake(1.0);
             run(&mut p, 4.0, Input::default());
             let moving = p.view();
             p.game_mut().player.settings.camera_motion = 0.0;
             let still = p.view();
-            assert!(moving.eye.distance(still.eye) < 0.02 && moving.rot.angle_between(still.rot) < 0.01, "{kind:?}: {:?} {:?}", moving.eye, still.eye);
+            assert!(
+                moving.eye.distance(still.eye) < 0.02 && moving.rot.angle_between(still.rot) < 0.01,
+                "{kind:?}: {:?} {:?}",
+                moving.eye,
+                still.eye
+            );
         }
     }
 
@@ -867,7 +1320,10 @@ mod tests {
         p.take_moved();
         for _ in 0..60 {
             p.update(STEP, Input::default());
-            assert!(!p.take_moved(), "something keeps moving, which would redraw shadows for ever");
+            assert!(
+                !p.take_moved(),
+                "something keeps moving, which would redraw shadows for ever"
+            );
         }
     }
 
@@ -879,22 +1335,38 @@ mod tests {
             let mut p = start(&scene);
             run(&mut p, 0.3, Input::default());
             let before = feet(&p);
-            run(&mut p, 0.5, Input { walk: Vec2::new(1.0, 0.0), ..Default::default() });
+            run(
+                &mut p,
+                0.5,
+                Input {
+                    walk: Vec2::new(1.0, 0.0),
+                    ..Default::default()
+                },
+            );
             let went = feet(&p) - before;
             if kind == PlayerKind::None {
                 assert!(went.length() < 0.01, "there is no player to move");
                 assert!(p.draw(|_, _, _, figure| figure.is_empty()));
                 continue;
             }
-            assert!(went.x > 1.5 && went.z.abs() < 0.05, "{kind:?} went {went:?}");
+            assert!(
+                went.x > 1.5 && went.z.abs() < 0.05,
+                "{kind:?} went {went:?}"
+            );
             let view = p.view();
             let middle = feet(&p) + Vec3::Y * 0.9;
             if kind == PlayerKind::FirstPerson {
                 assert!(view.eye.distance(middle) < 1.0);
             } else {
                 let at = view.matrix(1.6).project_point3(middle);
-                assert!(at.x.abs() < 0.8 && at.y.abs() < 0.8 && at.z > 0.0, "{kind:?} is not in the picture: {at:?}");
-                assert!(p.draw(|_, _, _, figure| !figure.is_empty()), "{kind:?} has no figure");
+                assert!(
+                    at.x.abs() < 0.8 && at.y.abs() < 0.8 && at.z > 0.0,
+                    "{kind:?} is not in the picture: {at:?}"
+                );
+                assert!(
+                    p.draw(|_, _, _, figure| !figure.is_empty()),
+                    "{kind:?} has no figure"
+                );
             }
         }
     }
@@ -904,7 +1376,15 @@ mod tests {
         let mut scene = default_room();
         scene.player.kind = PlayerKind::SideView;
         let mut p = start(&scene);
-        run(&mut p, 1.0, Input { walk: Vec2::new(0.5, 1.0), run: true, ..Default::default() });
+        run(
+            &mut p,
+            1.0,
+            Input {
+                walk: Vec2::new(0.5, 1.0),
+                run: true,
+                ..Default::default()
+            },
+        );
         assert!((feet(&p).z - scene.spawn[2]).abs() < 0.001);
     }
 }

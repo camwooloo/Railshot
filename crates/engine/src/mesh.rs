@@ -30,19 +30,30 @@ pub struct Mesh {
 }
 
 /// Draw order of the shapes in the shared buffers.
-pub const DRAWN: [Shape; 5] =
-    [Shape::Box, Shape::Sphere, Shape::Cylinder, Shape::Crystal, Shape::Rock];
+pub const DRAWN: [Shape; 5] = [
+    Shape::Box,
+    Shape::Sphere,
+    Shape::Cylinder,
+    Shape::Crystal,
+    Shape::Rock,
+];
 
 pub fn tangent_for(n: Vec3) -> Vec3 {
     let a = n.abs();
-    let t = if a.x > a.y && a.x > a.z { Vec3::new(0.0, 0.0, -n.x.signum()) } else { Vec3::X };
+    let t = if a.x > a.y && a.x > a.z {
+        Vec3::new(0.0, 0.0, -n.x.signum())
+    } else {
+        Vec3::X
+    };
     (t - n * n.dot(t)).normalize()
 }
 
 impl Mesh {
     /// A flat face with corners counter-clockwise as seen from outside.
     fn face(&mut self, points: &[Vec3]) {
-        let n = (points[1] - points[0]).cross(points[2] - points[0]).normalize();
+        let n = (points[1] - points[0])
+            .cross(points[2] - points[0])
+            .normalize();
         let t = tangent_for(n);
         let b = n.cross(t);
         let base = self.vertices.len() as u32;
@@ -150,8 +161,13 @@ fn cylinder(sides: u32) -> Mesh {
         let b = i * 2;
         m.indices.extend([b, b + 2, b + 3, b, b + 3, b + 1]);
     }
-    let top: Vec<Vec3> = (0..sides).map(|i| ring(i).1 * 0.5 + Vec3::Y * 0.5).collect();
-    let bottom: Vec<Vec3> = (0..sides).rev().map(|i| ring(i).1 * 0.5 - Vec3::Y * 0.5).collect();
+    let top: Vec<Vec3> = (0..sides)
+        .map(|i| ring(i).1 * 0.5 + Vec3::Y * 0.5)
+        .collect();
+    let bottom: Vec<Vec3> = (0..sides)
+        .rev()
+        .map(|i| ring(i).1 * 0.5 - Vec3::Y * 0.5)
+        .collect();
     m.face(&top);
     m.face(&bottom);
     m
@@ -169,7 +185,11 @@ fn crystal() -> Mesh {
             })
             .collect()
     };
-    let rings = [ring(-0.24, 0.40, 0.0), ring(0.10, 0.5, 0.12), ring(0.27, 0.36, 0.3)];
+    let rings = [
+        ring(-0.24, 0.40, 0.0),
+        ring(0.10, 0.5, 0.12),
+        ring(0.27, 0.36, 0.3),
+    ];
     let (low, high) = (Vec3::new(0.05, -0.5, 0.02), Vec3::new(-0.06, 0.5, 0.03));
     for i in 0..N {
         let j = (i + 1) % N;
@@ -187,17 +207,43 @@ fn crystal() -> Mesh {
 fn rock() -> Mesh {
     let g = (1.0 + 5f32.sqrt()) / 2.0;
     let mut p: Vec<Vec3> = [
-        (-1.0, g, 0.0), (1.0, g, 0.0), (-1.0, -g, 0.0), (1.0, -g, 0.0),
-        (0.0, -1.0, g), (0.0, 1.0, g), (0.0, -1.0, -g), (0.0, 1.0, -g),
-        (g, 0.0, -1.0), (g, 0.0, 1.0), (-g, 0.0, -1.0), (-g, 0.0, 1.0),
+        (-1.0, g, 0.0),
+        (1.0, g, 0.0),
+        (-1.0, -g, 0.0),
+        (1.0, -g, 0.0),
+        (0.0, -1.0, g),
+        (0.0, 1.0, g),
+        (0.0, -1.0, -g),
+        (0.0, 1.0, -g),
+        (g, 0.0, -1.0),
+        (g, 0.0, 1.0),
+        (-g, 0.0, -1.0),
+        (-g, 0.0, 1.0),
     ]
     .iter()
     .map(|&(x, y, z)| Vec3::new(x, y, z).normalize())
     .collect();
     let faces: [[usize; 3]; 20] = [
-        [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4],
-        [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8],
-        [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
+        [0, 11, 5],
+        [0, 5, 1],
+        [0, 1, 7],
+        [0, 7, 10],
+        [0, 10, 11],
+        [1, 5, 9],
+        [5, 11, 4],
+        [11, 10, 2],
+        [10, 7, 6],
+        [7, 1, 8],
+        [3, 9, 4],
+        [3, 4, 2],
+        [3, 2, 6],
+        [3, 6, 8],
+        [3, 8, 9],
+        [4, 9, 5],
+        [2, 4, 11],
+        [6, 2, 10],
+        [8, 6, 7],
+        [9, 8, 1],
     ];
     for (i, v) in p.iter_mut().enumerate() {
         *v *= 0.36 + 0.14 * ((i * 5 + 2) % 7) as f32 / 6.0;
@@ -220,9 +266,17 @@ mod tests {
             for t in m.indices.chunks(3) {
                 let v = |i: usize| Vec3::from(m.vertices[t[i] as usize].pos);
                 let n = (v(1) - v(0)).cross(v(2) - v(0));
-                assert!(n.dot(v(0) + v(1) + v(2)) > 0.0, "{shape:?} has a face turned inwards");
+                assert!(
+                    n.dot(v(0) + v(1) + v(2)) > 0.0,
+                    "{shape:?} has a face turned inwards"
+                );
             }
-            assert!(m.vertices.iter().all(|v| v.pos.iter().all(|c| c.abs() <= 0.501)), "{shape:?}");
+            assert!(
+                m.vertices
+                    .iter()
+                    .all(|v| v.pos.iter().all(|c| c.abs() <= 0.501)),
+                "{shape:?}"
+            );
         }
     }
 }

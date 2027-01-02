@@ -83,15 +83,26 @@ pub fn surface_for(material: &str) -> Material {
     let m = material.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| m.contains(w));
     // A coat of paint hides what is below it. The engine's ceramic has tile joints of its own, which would cross those of a model.
-    if has(&["paint", "enamel", "lacquer", "powder coat", "powder-coat", "glaze"]) {
+    if has(&[
+        "paint",
+        "enamel",
+        "lacquer",
+        "powder coat",
+        "powder-coat",
+        "glaze",
+    ]) {
         Material::Polymer
     } else if has(&["gold", "brass", "bronze", "copper"]) {
         Material::Gold
     } else if has(&["cast iron", "wrought iron"]) {
         Material::Iron
-    } else if has(&["steel", "alumin", "zinc", "titan", "chrom", "nickel", "metal", "6061", "iron"]) {
+    } else if has(&[
+        "steel", "alumin", "zinc", "titan", "chrom", "nickel", "metal", "6061", "iron",
+    ]) {
         Material::Steel
-    } else if has(&["wood", "oak", "walnut", "pine", "birch", "maple", "beech", "mdf", "timber", "cork"]) {
+    } else if has(&[
+        "wood", "oak", "walnut", "pine", "birch", "maple", "beech", "mdf", "timber", "cork",
+    ]) {
         Material::Walnut
     } else if has(&["concrete", "granite", "stone", "brick", "marble"]) {
         Material::Stone
@@ -124,12 +135,17 @@ fn outer_edges(points: &[Vec3], normals: &[Vec3], indices: &[usize]) -> Vec<bool
         })
         .collect();
     let face = |t: usize| flat[t].normalize_or_zero();
-    let curved: Vec<bool> = (0..count).map(|t| tri(t).iter().any(|i| normals[*i].dot(face(t)) < 0.9998)).collect();
+    let curved: Vec<bool> = (0..count)
+        .map(|t| tri(t).iter().any(|i| normals[*i].dot(face(t)) < 0.9998))
+        .collect();
     let mut sides: HashMap<[[i64; 3]; 2], Vec<(usize, usize)>> = HashMap::new();
     for t in 0..count {
         for k in 0..3 {
             let (a, b) = (place(tri(t)[k]), place(tri(t)[(k + 1) % 3]));
-            sides.entry(if a < b { [a, b] } else { [b, a] }).or_default().push((t, k));
+            sides
+                .entry(if a < b { [a, b] } else { [b, a] })
+                .or_default()
+                .push((t, k));
         }
     }
     // Join the triangles that make up one flat or one rounded face.
@@ -180,17 +196,26 @@ fn outer_edges(points: &[Vec3], normals: &[Vec3], indices: &[usize]) -> Vec<bool
 }
 
 fn floats(text: &str) -> Result<Vec<Vec3>, String> {
-    let bytes = base64::prelude::BASE64_STANDARD.decode(text).map_err(|e| format!("damaged shape data: {e}"))?;
+    let bytes = base64::prelude::BASE64_STANDARD
+        .decode(text)
+        .map_err(|e| format!("damaged shape data: {e}"))?;
     if bytes.len() % 12 != 0 {
         return Err("damaged shape data".into());
     }
     let f = |b: &[u8]| f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
-    Ok(bytes.chunks_exact(12).map(|c| Vec3::new(f(&c[0..4]), f(&c[4..8]), f(&c[8..12]))).collect())
+    Ok(bytes
+        .chunks_exact(12)
+        .map(|c| Vec3::new(f(&c[0..4]), f(&c[4..8]), f(&c[8..12])))
+        .collect())
 }
 
 /// 3D Builds measures in millimetres with Z up. The engine uses metres with Y up.
 fn to_engine(z_up: bool) -> Mat4 {
-    let turn = if z_up { Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2) } else { Mat4::IDENTITY };
+    let turn = if z_up {
+        Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2)
+    } else {
+        Mat4::IDENTITY
+    };
     Mat4::from_scale(Vec3::splat(0.001)) * turn
 }
 
@@ -199,13 +224,24 @@ impl Model {
     pub fn faces(&self) -> Vec<String> {
         match &self.drawing {
             Some(d) => d.faces.clone(),
-            None => self.surfaces.iter().find_map(|s| s.info.toon.as_ref().filter(|t| !t.faces.is_empty())).map_or(vec![], |t| t.faces.clone()),
+            None => self
+                .surfaces
+                .iter()
+                .find_map(|s| s.info.toon.as_ref().filter(|t| !t.faces.is_empty()))
+                .map_or(vec![], |t| t.faces.clone()),
         }
     }
 
     pub fn load(path: &Path) -> Result<Self, String> {
-        let show = |e: String| format!("{}: {e}", path.file_name().unwrap_or_default().to_string_lossy());
-        let length = std::fs::metadata(path).map_err(|e| show(e.to_string()))?.len();
+        let show = |e: String| {
+            format!(
+                "{}: {e}",
+                path.file_name().unwrap_or_default().to_string_lossy()
+            )
+        };
+        let length = std::fs::metadata(path)
+            .map_err(|e| show(e.to_string()))?
+            .len();
         if length > MAX_FILE {
             return Err(show("the file is larger than 600 MB".into()));
         }
@@ -219,16 +255,24 @@ impl Model {
     }
 
     pub fn from_built(bytes: &[u8]) -> Result<Self, String> {
-        let built: Built = serde_json::from_slice(bytes).map_err(|e| format!("not a 3D Builds export: {e}"))?;
+        let built: Built =
+            serde_json::from_slice(bytes).map_err(|e| format!("not a 3D Builds export: {e}"))?;
         if built.format != "built 1" {
-            return Err(format!("this 3D Builds export has a newer format ('{}') than the engine knows", built.format));
+            return Err(format!(
+                "this 3D Builds export has a newer format ('{}') than the engine knows",
+                built.format
+            ));
         }
         let engine = to_engine(built.up != "y");
         let mut shapes = HashMap::new();
         for (id, s) in &built.shapes {
-            let indices = base64::prelude::BASE64_STANDARD.decode(&s.indices).map_err(|e| format!("damaged shape data: {e}"))?;
-            let indices: Vec<usize> =
-                indices.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]) as usize).collect();
+            let indices = base64::prelude::BASE64_STANDARD
+                .decode(&s.indices)
+                .map_err(|e| format!("damaged shape data: {e}"))?;
+            let indices: Vec<usize> = indices
+                .chunks_exact(4)
+                .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]) as usize)
+                .collect();
             let (positions, normals) = (floats(&s.positions)?, floats(&s.normals)?);
             if positions.len() != normals.len() || indices.iter().any(|i| *i >= positions.len()) {
                 return Err("damaged shape data".into());
@@ -244,8 +288,15 @@ impl Model {
             let material = b.material.clone().unwrap_or_default();
             let name = b.id.rsplit('#').next().unwrap_or(&b.id).to_string();
             // A body whose name says so shines, such as `glow_strip`.
-            let shines = name.split('_').any(|w| w.trim_end_matches(|c: char| c.is_ascii_digit() || c == '[' || c == ']').eq_ignore_ascii_case("glow"));
-            let surface = if shines { Material::Glowing } else { surface_for(&material) };
+            let shines = name.split('_').any(|w| {
+                w.trim_end_matches(|c: char| c.is_ascii_digit() || c == '[' || c == ']')
+                    .eq_ignore_ascii_case("glow")
+            });
+            let surface = if shines {
+                Material::Glowing
+            } else {
+                surface_for(&material)
+            };
             let color = b.color.as_deref().and_then(Rgb::parse);
             let part = part_code(surface, color);
             let flipped = m.determinant() < 0.0;
@@ -253,7 +304,11 @@ impl Model {
                 return Err("the model has more than 4 million triangles".into());
             }
             tris.extend(idx.chunks_exact(3).zip(edges).map(|(t, edge)| {
-                let t = if flipped { [t[0], t[2], t[1]] } else { [t[0], t[1], t[2]] };
+                let t = if flipped {
+                    [t[0], t[2], t[1]]
+                } else {
+                    [t[0], t[1], t[2]]
+                };
                 Tri {
                     pos: t.map(|i| m.transform_point3(p[i])),
                     normal: t.map(|i| nm.transform_vector3(n[i]).normalize_or_zero()),
@@ -261,7 +316,13 @@ impl Model {
                     grain: Vec3::ZERO,
                 }
             }));
-            parts.push(PartInfo { name, material, surface, color, triangles: idx.len() / 3 });
+            parts.push(PartInfo {
+                name,
+                material,
+                surface,
+                color,
+                triangles: idx.len() / 3,
+            });
         }
         Self::build(tris, parts)
     }
@@ -269,21 +330,34 @@ impl Model {
     pub fn from_stl(bytes: &[u8]) -> Result<Self, String> {
         let engine = to_engine(true);
         let mut points: Vec<Vec3> = vec![];
-        let count = bytes.get(80..84).map(|c| u32::from_le_bytes(c.try_into().unwrap()) as usize);
-        if let Some(n) = count.filter(|n| n.checked_mul(50).and_then(|v| v.checked_add(84)) == Some(bytes.len())) {
+        let count = bytes
+            .get(80..84)
+            .map(|c| u32::from_le_bytes(c.try_into().unwrap()) as usize);
+        if let Some(n) =
+            count.filter(|n| n.checked_mul(50).and_then(|v| v.checked_add(84)) == Some(bytes.len()))
+        {
             if n > MAX_TRIANGLES {
                 return Err("the model has more than 4 million triangles".into());
             }
             for t in bytes[84..].chunks_exact(50) {
                 let f = |i: usize| f32::from_le_bytes(t[i..i + 4].try_into().unwrap());
-                points.extend((0..3).map(|v| Vec3::new(f(12 + v * 12), f(16 + v * 12), f(20 + v * 12))));
+                points.extend(
+                    (0..3).map(|v| Vec3::new(f(12 + v * 12), f(16 + v * 12), f(20 + v * 12))),
+                );
             }
         } else {
             let text = std::str::from_utf8(bytes).map_err(|_| "not an STL file")?;
             for line in text.lines() {
                 if let Some(rest) = line.trim().strip_prefix("vertex") {
-                    let v: Vec<f32> = rest.split_whitespace().filter_map(|w| w.parse().ok()).collect();
-                    points.push(<[f32; 3]>::try_from(v).map_err(|_| "a damaged line in the STL file")?.into());
+                    let v: Vec<f32> = rest
+                        .split_whitespace()
+                        .filter_map(|w| w.parse().ok())
+                        .collect();
+                    points.push(
+                        <[f32; 3]>::try_from(v)
+                            .map_err(|_| "a damaged line in the STL file")?
+                            .into(),
+                    );
                 }
             }
             if points.len() / 3 > MAX_TRIANGLES {
@@ -296,7 +370,12 @@ impl Model {
             .map(|p| {
                 let pos = [0, 1, 2].map(|i| engine.transform_point3(p[i]));
                 let n = (pos[1] - pos[0]).cross(pos[2] - pos[0]).normalize_or_zero();
-                Tri { pos, normal: [n; 3], part, grain: Vec3::ZERO }
+                Tri {
+                    pos,
+                    normal: [n; 3],
+                    part,
+                    grain: Vec3::ZERO,
+                }
             })
             .collect();
         let info = PartInfo {
@@ -313,9 +392,14 @@ impl Model {
         Self::build_with(tris, parts, &[])
     }
     /// `more` are places of other things that belong to the model, so that its size includes them.
-    pub(crate) fn build_with(mut tris: Vec<Tri>, parts: Vec<PartInfo>, more: &[Vec3]) -> Result<Self, String> {
+    pub(crate) fn build_with(
+        mut tris: Vec<Tri>,
+        parts: Vec<PartInfo>,
+        more: &[Vec3],
+    ) -> Result<Self, String> {
         tris.retain(|t| {
-            t.pos.iter().all(|p| p.is_finite()) && (t.pos[1] - t.pos[0]).cross(t.pos[2] - t.pos[0]).length() > 1e-12
+            t.pos.iter().all(|p| p.is_finite())
+                && (t.pos[1] - t.pos[0]).cross(t.pos[2] - t.pos[0]).length() > 1e-12
         });
         if tris.is_empty() && more.is_empty() {
             return Err("the model has no surfaces".into());
@@ -329,7 +413,9 @@ impl Model {
         let mut seen: HashMap<[u32; 10], u32> = HashMap::new();
         for t in &tris {
             // Lay the texture over whichever side this face looks towards most.
-            let flat = (t.pos[1] - t.pos[0]).cross(t.pos[2] - t.pos[0]).normalize_or_zero();
+            let flat = (t.pos[1] - t.pos[0])
+                .cross(t.pos[2] - t.pos[0])
+                .normalize_or_zero();
             let a = flat.abs();
             let axis = if a.x > a.y && a.x > a.z {
                 Vec3::X * flat.x.signum()
@@ -349,7 +435,15 @@ impl Model {
                 // Normals are stored for the scaled shape. The shader undoes the scale.
                 let normal = (n * size).normalize();
                 let key: [u32; 10] = [
-                    local.x, local.y, local.z, normal.x, normal.y, normal.z, tangent.x, tangent.y, tangent.z,
+                    local.x,
+                    local.y,
+                    local.z,
+                    normal.x,
+                    normal.y,
+                    normal.z,
+                    tangent.x,
+                    tangent.y,
+                    tangent.z,
                     f32::from_bits(t.part),
                 ]
                 .map(f32::to_bits);
@@ -366,7 +460,16 @@ impl Model {
                 mesh.indices.push(index);
             }
         }
-        Ok(Self { mesh, size, parts, surfaces: vec![], centre, lamps: vec![], rig: None, drawing: None })
+        Ok(Self {
+            mesh,
+            size,
+            parts,
+            surfaces: vec![],
+            centre,
+            lamps: vec![],
+            rig: None,
+            drawing: None,
+        })
     }
 
     /// Write the engine's own copy of a model with pictures: a folder with the shape and its materials.
@@ -375,8 +478,18 @@ impl Model {
         std::fs::create_dir_all(folder).map_err(show)?;
         let names = self.surface_folders();
         let result: Vec<Result<(), String>> = std::thread::scope(|t| {
-            let all: Vec<_> = self.surfaces.iter().zip(&names).map(|(s, n)| t.spawn(move || s.save(&folder.join(n)))).collect();
-            all.into_iter().map(|h| h.join().unwrap_or(Err("the model could not be saved".into()))).collect()
+            let all: Vec<_> = self
+                .surfaces
+                .iter()
+                .zip(&names)
+                .map(|(s, n)| t.spawn(move || s.save(&folder.join(n))))
+                .collect();
+            all.into_iter()
+                .map(|h| {
+                    h.join()
+                        .unwrap_or(Err("the model could not be saved".into()))
+                })
+                .collect()
         });
         result.into_iter().collect::<Result<(), _>>()?;
         self.save_shape(&folder.join(OWN_FILE))
@@ -405,39 +518,87 @@ impl Model {
     }
 
     fn surface_folders(&self) -> Vec<String> {
-        self.surfaces.iter().enumerate().map(|(i, s)| format!("{i}-{}", tidy_name(&s.info.about))).collect()
+        self.surfaces
+            .iter()
+            .enumerate()
+            .map(|(i, s)| format!("{i}-{}", tidy_name(&s.info.about)))
+            .collect()
     }
 
     fn open(folder: &Path) -> Result<Self, String> {
         let bytes = std::fs::read(folder.join(OWN_FILE)).map_err(|e| e.to_string())?;
-        let damaged = || format!("{}: the model file is damaged. Import it again", folder.file_name().unwrap_or_default().to_string_lossy());
+        let damaged = || {
+            format!(
+                "{}: the model file is damaged. Import it again",
+                folder.file_name().unwrap_or_default().to_string_lossy()
+            )
+        };
         let rest = bytes.strip_prefix(MAGIC).ok_or_else(damaged)?;
         let (length, rest) = rest.split_first_chunk::<4>().ok_or_else(damaged)?;
-        let (head, rest) = rest.split_at_checked(u32::from_le_bytes(*length) as usize).ok_or_else(damaged)?;
+        let (head, rest) = rest
+            .split_at_checked(u32::from_le_bytes(*length) as usize)
+            .ok_or_else(damaged)?;
         let mut head: Head = serde_json::from_slice(head).map_err(|_| damaged())?;
-        let vertices = head.vertices.checked_mul(size_of::<Vertex>()).ok_or_else(damaged)?;
+        let vertices = head
+            .vertices
+            .checked_mul(size_of::<Vertex>())
+            .ok_or_else(damaged)?;
         let (vertices, rest) = rest.split_at_checked(vertices).ok_or_else(damaged)?;
-        let (indices, rest) = rest.split_at_checked(head.indices.checked_mul(4).ok_or_else(damaged)?).ok_or_else(damaged)?;
+        let (indices, rest) = rest
+            .split_at_checked(head.indices.checked_mul(4).ok_or_else(damaged)?)
+            .ok_or_else(damaged)?;
         if head.indices > MAX_TRIANGLES * 3 || head.rig.is_none() && !rest.is_empty() {
             return Err(damaged());
         }
         let rig = match head.rig.take() {
-            Some(h) => Some(Arc::new(Rig::read(h, rest, head.vertices).ok_or_else(damaged)?)),
+            Some(h) => Some(Arc::new(
+                Rig::read(h, rest, head.vertices).ok_or_else(damaged)?,
+            )),
             None => None,
         };
-        let mesh = Mesh { vertices: bytemuck::pod_collect_to_vec(vertices), indices: bytemuck::pod_collect_to_vec(indices), groups: head.groups, ..Default::default() };
-        let groups_fit = mesh.groups.iter().all(|(r, s)| r.start <= r.end && r.end as usize <= mesh.indices.len() && *s < head.surfaces.len());
-        if !groups_fit || mesh.indices.iter().any(|i| *i as usize >= mesh.vertices.len()) {
+        let mesh = Mesh {
+            vertices: bytemuck::pod_collect_to_vec(vertices),
+            indices: bytemuck::pod_collect_to_vec(indices),
+            groups: head.groups,
+            ..Default::default()
+        };
+        let groups_fit = mesh.groups.iter().all(|(r, s)| {
+            r.start <= r.end && r.end as usize <= mesh.indices.len() && *s < head.surfaces.len()
+        });
+        if !groups_fit
+            || mesh
+                .indices
+                .iter()
+                .any(|i| *i as usize >= mesh.vertices.len())
+        {
             return Err(damaged());
         }
         for name in &head.surfaces {
             plain_name(name)?;
         }
         let surfaces: Vec<Result<Surface, String>> = std::thread::scope(|t| {
-            let all: Vec<_> = head.surfaces.iter().map(|n| t.spawn(move || Surface::load(&folder.join(n)))).collect();
-            all.into_iter().map(|h| h.join().unwrap_or(Err("a material could not be read".into()))).collect()
+            let all: Vec<_> = head
+                .surfaces
+                .iter()
+                .map(|n| t.spawn(move || Surface::load(&folder.join(n))))
+                .collect();
+            all.into_iter()
+                .map(|h| {
+                    h.join()
+                        .unwrap_or(Err("a material could not be read".into()))
+                })
+                .collect()
         });
-        Ok(Self { mesh, size: head.size.into(), parts: head.parts, surfaces: surfaces.into_iter().collect::<Result<_, _>>()?, centre: Vec3::ZERO, lamps: vec![], rig, drawing: None })
+        Ok(Self {
+            mesh,
+            size: head.size.into(),
+            parts: head.parts,
+            surfaces: surfaces.into_iter().collect::<Result<_, _>>()?,
+            centre: Vec3::ZERO,
+            lamps: vec![],
+            rig,
+            drawing: None,
+        })
     }
 }
 
@@ -467,7 +628,10 @@ pub struct Reading {
 
 impl Default for Reading {
     fn default() -> Self {
-        Self { scale: 1.0, normals_down: false }
+        Self {
+            scale: 1.0,
+            normals_down: false,
+        }
     }
 }
 
@@ -485,8 +649,12 @@ pub struct Library {
 pub fn plain_name(name: &str) -> Result<&str, String> {
     let ok = !name.is_empty()
         && name.len() <= 64
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
-    ok.then_some(name).ok_or_else(|| format!("'{name}' can't be used as a name. Use letters, digits, _ and - only"))
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    ok.then_some(name).ok_or_else(|| {
+        format!("'{name}' can't be used as a name. Use letters, digits, _ and - only")
+    })
 }
 
 impl Library {
@@ -511,21 +679,33 @@ impl Library {
         }
         let next = std::sync::atomic::AtomicUsize::new(0);
         // Half of the cores, so that the rest of the computer stays quick.
-        let workers = std::thread::available_parallelism().map_or(4, |c| c.get() / 2).clamp(1, 8).min(wanted.len());
+        let workers = std::thread::available_parallelism()
+            .map_or(4, |c| c.get() / 2)
+            .clamp(1, 8)
+            .min(wanted.len());
         let mut made: Vec<(usize, Model)> = std::thread::scope(|s| {
-            let all: Vec<_> = (0..workers).map(|_| s.spawn(|| {
-                let mut own = vec![];
-                loop {
-                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    let Some(name) = wanted.get(i) else { return own };
-                    own.extend(crate::kit::make(name).ok().map(|m| (i, m)));
-                }
-            })).collect();
-            all.into_iter().flat_map(|t| t.join().unwrap_or_default()).collect()
+            let all: Vec<_> = (0..workers)
+                .map(|_| {
+                    s.spawn(|| {
+                        let mut own = vec![];
+                        loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(name) = wanted.get(i) else {
+                                return own;
+                            };
+                            own.extend(crate::kit::make(name).ok().map(|m| (i, m)));
+                        }
+                    })
+                })
+                .collect();
+            all.into_iter()
+                .flat_map(|t| t.join().unwrap_or_default())
+                .collect()
         });
         made.sort_by_key(|(i, _)| *i);
         let count = made.len();
-        self.models.extend(made.into_iter().map(|(i, m)| (wanted[i].to_string(), m)));
+        self.models
+            .extend(made.into_iter().map(|(i, m)| (wanted[i].to_string(), m)));
         count
     }
     /// Load a model if it isn't loaded yet. Returns true if the list has changed.
@@ -539,9 +719,13 @@ impl Library {
         }
         if crate::arms::is(name) {
             let root = folder.parent().unwrap_or(folder);
-            self.models.push((name.into(), crate::arms::make(name, root)?));
+            self.models
+                .push((name.into(), crate::arms::make(name, root)?));
             // The parts that a skin adds come along with the first weapon that wears it.
-            if let Some(skin) = crate::arms::skin_of(name).filter(|s| !self.skins.iter().any(|k| k.0 == **s)).map(str::to_string) {
+            if let Some(skin) = crate::arms::skin_of(name)
+                .filter(|s| !self.skins.iter().any(|k| k.0 == **s))
+                .map(str::to_string)
+            {
                 let s = crate::kept::load::<crate::arms::skin::Skin>(root, &skin)?;
                 for i in 0..s.pieces.len() {
                     let piece = format!("{}piece-{i}/{skin}", crate::arms::PREFIX);
@@ -554,16 +738,19 @@ impl Library {
             return Ok(true);
         }
         if name.starts_with(crate::character::PREFIX) {
-            self.models.push((name.into(), crate::character::load(folder, name)?));
+            self.models
+                .push((name.into(), crate::character::load(folder, name)?));
             return Ok(true);
         }
         plain_name(name)?;
         if folder.join(name).join(OWN_FILE).is_file() {
-            self.models.push((name.into(), Model::open(&folder.join(name))?));
+            self.models
+                .push((name.into(), Model::open(&folder.join(name))?));
             return Ok(true);
         }
         if folder.join(name).join(crate::drawing::FILE).is_file() {
-            self.models.push((name.into(), crate::drawing::open(&folder.join(name))?));
+            self.models
+                .push((name.into(), crate::drawing::open(&folder.join(name))?));
             return Ok(true);
         }
         let path = ["json", "stl"]
@@ -580,7 +767,12 @@ impl Library {
             Some(s) => crate::arms::is(n) && crate::arms::skin_of(n) == Some(s),
             None => n.starts_with(&crate::arms::charm::model_name("")),
         };
-        let names: Vec<String> = self.models.iter().map(|m| m.0.clone()).filter(|n| hit(n)).collect();
+        let names: Vec<String> = self
+            .models
+            .iter()
+            .map(|m| m.0.clone())
+            .filter(|n| hit(n))
+            .collect();
         if names.is_empty() {
             return Ok(false);
         }
@@ -593,13 +785,23 @@ impl Library {
     }
     /// Copy a file into the project and load it, replacing an older version of the same name.
     /// Returns what the person should know about how it was read.
-    pub fn import(&mut self, folder: &Path, name: &str, source: &Path, how: Reading) -> Result<Vec<String>, String> {
+    pub fn import(
+        &mut self,
+        folder: &Path,
+        name: &str,
+        source: &Path,
+        how: Reading,
+    ) -> Result<Vec<String>, String> {
         plain_name(name)?;
         if !(0.000_01..=100_000.0).contains(&how.scale) {
             return Err("the scale must be from 0.00001 to 100000".into());
         }
         let source = &model_in(source)?;
-        let ext = source.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+        let ext = source
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_lowercase();
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
         let own = folder.join(name);
         let (model, notes) = if import::ENDINGS.contains(&ext.as_str()) {
@@ -610,25 +812,31 @@ impl Library {
             let mut model = i.model;
             model.surfaces = std::thread::scope(|t| {
                 let all: Vec<_> = i.recipes.iter().map(|r| t.spawn(|| r.cook())).collect();
-                all.into_iter().map(|h| h.join().map_err(|_| "a material could not be made")).collect::<Result<_, _>>()
+                all.into_iter()
+                    .map(|h| h.join().map_err(|_| "a material could not be made"))
+                    .collect::<Result<_, _>>()
             })?;
             // Written beside the old one first, so that a full disk never costs the old one.
             let fresh = folder.join(format!("{name}.new"));
             let _ = std::fs::remove_dir_all(&fresh);
             model.save(&fresh)?;
             if own.join(OWN_FILE).is_file() {
-                std::fs::remove_dir_all(&own).map_err(|e| format!("the older model could not be replaced: {e}"))?;
+                std::fs::remove_dir_all(&own)
+                    .map_err(|e| format!("the older model could not be replaced: {e}"))?;
             }
-            std::fs::rename(&fresh, &own).map_err(|e| format!("the model could not be saved: {e}"))?;
+            std::fs::rename(&fresh, &own)
+                .map_err(|e| format!("the model could not be saved: {e}"))?;
             (model, i.notes)
         } else {
             let model = Model::load(source)?;
             let target = folder.join(format!("{name}.{ext}"));
             if source.canonicalize().ok() != target.canonicalize().ok() || !target.exists() {
-                std::fs::copy(source, &target).map_err(|e| format!("the model could not be copied: {e}"))?;
+                std::fs::copy(source, &target)
+                    .map_err(|e| format!("the model could not be copied: {e}"))?;
             }
             if own.join(OWN_FILE).is_file() {
-                std::fs::remove_dir_all(&own).map_err(|e| format!("the older model could not be replaced: {e}"))?;
+                std::fs::remove_dir_all(&own)
+                    .map_err(|e| format!("the older model could not be replaced: {e}"))?;
             }
             (model, vec![])
         };
@@ -643,10 +851,26 @@ impl Library {
     }
 
     /// Give an imported model the animations of another file whose bones have the same names.
-    pub fn import_motion(&mut self, folder: &Path, name: &str, source: &Path, call: Option<&str>) -> Result<Vec<String>, String> {
-        let model = self.find(name).map(|i| &mut self.models[i].1).ok_or_else(|| format!("there is no model called '{name}'"))?;
-        let old = model.rig.clone().ok_or_else(|| format!("'{name}' has no skeleton, so it can't take over animations"))?;
-        if std::fs::metadata(source).map_err(|e| format!("{}: {e}", source.display()))?.len() > MAX_FILE {
+    pub fn import_motion(
+        &mut self,
+        folder: &Path,
+        name: &str,
+        source: &Path,
+        call: Option<&str>,
+    ) -> Result<Vec<String>, String> {
+        let model = self
+            .find(name)
+            .map(|i| &mut self.models[i].1)
+            .ok_or_else(|| format!("there is no model called '{name}'"))?;
+        let old = model
+            .rig
+            .clone()
+            .ok_or_else(|| format!("'{name}' has no skeleton, so it can't take over animations"))?;
+        if std::fs::metadata(source)
+            .map_err(|e| format!("{}: {e}", source.display()))?
+            .len()
+            > MAX_FILE
+        {
             return Err("the file is larger than 600 MB".into());
         }
         let raw = import::read_motion(source)?;
@@ -655,10 +879,16 @@ impl Library {
         for (i, c) in raw.clips.iter().enumerate() {
             let (mut c, fit) = rig.adopt(&raw.bones, &raw.rest, c);
             if fit < 3 && fit < old.bones.len() {
-                return Err(format!("only {fit} bones of this file have the same names as those of '{name}', so its animations don't fit"));
+                return Err(format!(
+                    "only {fit} bones of this file have the same names as those of '{name}', so its animations don't fit"
+                ));
             }
             if let Some(call) = call.map(str::trim).filter(|c| !c.is_empty()) {
-                c.name = if i == 0 { call.into() } else { format!("{call} {}", i + 1) };
+                c.name = if i == 0 {
+                    call.into()
+                } else {
+                    format!("{call} {}", i + 1)
+                };
             }
             added.push(c.name.clone());
             rig.add(c);
@@ -667,7 +897,10 @@ impl Library {
         let before = model.rig.replace(Arc::new(rig));
         let own = folder.join(plain_name(name)?);
         let fresh = own.join("model.new");
-        let saved = model.save_shape(&fresh).and_then(|_| std::fs::rename(&fresh, own.join(OWN_FILE)).map_err(|e| format!("the model could not be saved: {e}")));
+        let saved = model.save_shape(&fresh).and_then(|_| {
+            std::fs::rename(&fresh, own.join(OWN_FILE))
+                .map_err(|e| format!("the model could not be saved: {e}"))
+        });
         if let Err(e) = saved {
             model.rig = before;
             return Err(e);
@@ -685,18 +918,33 @@ impl Library {
         }
         let own = folder.join(plain_name(name)?);
         if !own.join("material.json").is_file() {
-            return Err(format!("there is no material called '{name}' in the materials folder"));
+            return Err(format!(
+                "there is no material called '{name}' in the materials folder"
+            ));
         }
         self.surfaces.push((name.into(), Surface::load(&own)?));
         Ok(true)
     }
     /// Make a material from the pictures in a folder, found by their usual names.
-    pub fn import_surface(&mut self, folder: &Path, name: &str, source: &Path, change: impl FnOnce(&mut Surface), normals_down: bool) -> Result<(), String> {
+    pub fn import_surface(
+        &mut self,
+        folder: &Path,
+        name: &str,
+        source: &Path,
+        change: impl FnOnce(&mut Surface),
+        normals_down: bool,
+    ) -> Result<(), String> {
         plain_name(name)?;
         if !source.is_dir() {
-            return Err(format!("{} is not a folder. Give the folder that the pictures are in", source.display()));
+            return Err(format!(
+                "{} is not a folder. Give the folder that the pictures are in",
+                source.display()
+            ));
         }
-        let sets: Vec<_> = picture_sets(source).into_iter().filter(|s| s.has_color()).collect();
+        let sets: Vec<_> = picture_sets(source)
+            .into_iter()
+            .filter(|s| s.has_color())
+            .collect();
         let set = match &sets[..] {
             [] => return Err("no colour picture was found in that folder. Its name should end in something like _color, _diff, _albedo or _basecolor".into()),
             [one] => one,
@@ -728,7 +976,10 @@ fn model_in(source: &Path) -> Result<PathBuf, String> {
         return Ok(source.into());
     }
     for ending in import::ENDINGS {
-        let files = files_in(source).into_iter().filter(|f| f.extension().is_some_and(|e| e.eq_ignore_ascii_case(ending)));
+        let files = files_in(source).into_iter().filter(|f| {
+            f.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case(ending))
+        });
         if let Some(f) = files.max_by_key(|f| std::fs::metadata(f).map_or(0, |m| m.len())) {
             return Ok(f);
         }
@@ -783,8 +1034,11 @@ impl Style {
     /// Read the `tokens.json` of a Design System artifact. An element is any three colours
     /// called `<name>-deep`, `<name>-mid` and `<name>-hot`.
     pub fn from_tokens(text: &str) -> Result<Self, String> {
-        let v: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("not a tokens.json file: {e}"))?;
-        let tokens = v["color"]["tokens"].as_array().ok_or("the file has no colour tokens")?;
+        let v: serde_json::Value =
+            serde_json::from_str(text).map_err(|e| format!("not a tokens.json file: {e}"))?;
+        let tokens = v["color"]["tokens"]
+            .as_array()
+            .ok_or("the file has no colour tokens")?;
         let theme = v["color"]["themes"][0]["id"].as_str().unwrap_or("");
         let colour = |name: &str| {
             let value = &tokens.iter().find(|t| t["name"] == name)?["value"];
@@ -806,7 +1060,10 @@ impl Style {
         if elements.is_empty() {
             return Err("no elements found. Each needs three colours named like fire-deep, fire-mid and fire-hot".into());
         }
-        Ok(Self { name: v["name"].as_str().unwrap_or("Style guide").into(), elements })
+        Ok(Self {
+            name: v["name"].as_str().unwrap_or("Style guide").into(),
+            elements,
+        })
     }
 }
 
@@ -832,7 +1089,11 @@ mod tests {
     #[test]
     fn reads_a_3d_builds_export() {
         let m = Model::from_built(cube_export().as_bytes()).unwrap();
-        assert!((m.size - Vec3::new(0.02, 0.06, 0.04)).length() < 1e-5, "height must become Y: {:?}", m.size);
+        assert!(
+            (m.size - Vec3::new(0.02, 0.06, 0.04)).length() < 1e-5,
+            "height must become Y: {:?}",
+            m.size
+        );
         assert_eq!(m.parts[0].name, "lid");
         assert_eq!(m.parts[0].surface, Material::Gold);
         assert_eq!(m.mesh.indices.len(), 12);
@@ -842,10 +1103,19 @@ mod tests {
     fn finds_the_edges_that_wear() {
         // A strip 10 mm wide along the corner of two large faces, and the same corner folded inwards.
         let corner = |out: f32| {
-            let quads = [[[0., -500.], [0., 0.]], [[0., 0.], [10., -10. * out]], [[10., -10. * out], [10., -500. * out]]];
+            let quads = [
+                [[0., -500.], [0., 0.]],
+                [[0., 0.], [10., -10. * out]],
+                [[10., -10. * out], [10., -500. * out]],
+            ];
             let (mut p, mut n, mut i) = (vec![], vec![], vec![]);
             for [[x0, y0], [x1, y1]] in quads {
-                let q = [Vec3::new(x0, y0, 0.), Vec3::new(x1, y1, 0.), Vec3::new(x1, y1, 900.), Vec3::new(x0, y0, 900.)];
+                let q = [
+                    Vec3::new(x0, y0, 0.),
+                    Vec3::new(x1, y1, 0.),
+                    Vec3::new(x1, y1, 900.),
+                    Vec3::new(x0, y0, 900.),
+                ];
                 // Seen from the outside, which is up and to the left.
                 let normal = (q[2] - q[0]).cross(q[1] - q[0]).normalize();
                 let k = p.len();

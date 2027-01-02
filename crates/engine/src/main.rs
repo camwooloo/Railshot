@@ -6,6 +6,7 @@ mod assets;
 mod audio;
 mod character;
 mod controls;
+mod cutscene;
 mod discord;
 mod dlss;
 mod doc;
@@ -14,17 +15,16 @@ mod drawn;
 mod editor;
 mod figures;
 mod foes;
+mod ground;
 mod hidden;
 mod import;
 mod kept;
 mod kit;
-mod ground;
 mod land;
 mod levels;
-mod living;
-mod cutscene;
 mod limbs;
 mod limp;
+mod living;
 mod look;
 mod meadow;
 mod menu;
@@ -175,7 +175,10 @@ fn args() -> Result<Args, String> {
     let mut list = std::env::args().skip(1);
     while let Some(arg) = list.next() {
         let mut value = || list.next().ok_or(format!("{arg} needs a value"));
-        let number = |v: String| v.parse::<u32>().map_err(|_| format!("'{v}' is not a number"));
+        let number = |v: String| {
+            v.parse::<u32>()
+                .map_err(|_| format!("'{v}' is not a number"))
+        };
         match arg.as_str() {
             "--edit" => a.edit = true,
             "--open" => {
@@ -245,13 +248,18 @@ fn args() -> Result<Args, String> {
             other => return Err(format!("unknown option '{other}'\n\n{HELP}")),
         }
     }
-    a.root = root.or_else(find_root).ok_or("the project folder was not found. Use --root")?;
+    a.root = root
+        .or_else(find_root)
+        .ok_or("the project folder was not found. Use --root")?;
     if as_player {
         let mut project = ship::Project::of(&a.root, "", doc::START_SCENE)?;
         if let Some(scene) = a.scene.take() {
             project.start = scene;
         }
-        a.player(ship::Shipped { project, root: a.root.clone() });
+        a.player(ship::Shipped {
+            project,
+            root: a.root.clone(),
+        });
     }
     Ok(a)
 }
@@ -278,7 +286,12 @@ impl Args {
                 "--fullscreen" => a.fullscreen = true,
                 "--mute" => a.mute = true,
                 "--dx12" => a.render.backend = wgpu::Backends::DX12,
-                "--quality" => a.render.quality = list.get(i + 1).and_then(|q| render::Quality::parse(q)).unwrap_or(a.render.quality),
+                "--quality" => {
+                    a.render.quality = list
+                        .get(i + 1)
+                        .and_then(|q| render::Quality::parse(q))
+                        .unwrap_or(a.render.quality)
+                }
                 _ => {}
             }
         }
@@ -290,7 +303,15 @@ impl Args {
 /// For an installed engine it is the one that the start window keeps.
 fn find_root() -> Option<PathBuf> {
     let start = [std::env::current_dir().ok(), std::env::current_exe().ok()];
-    start.into_iter().flatten().find_map(|p| p.ancestors().find(|a| a.join("scenes").is_dir()).map(Into::into)).or_else(chosen_project)
+    start
+        .into_iter()
+        .flatten()
+        .find_map(|p| {
+            p.ancestors()
+                .find(|a| a.join("scenes").is_dir())
+                .map(Into::into)
+        })
+        .or_else(chosen_project)
 }
 
 fn chosen_project() -> Option<PathBuf> {
@@ -304,7 +325,10 @@ fn main() {
         return tray::run();
     }
     if let Some(game) = ship::find() {
-        let name = game.as_ref().map_or("This game", |g| g.project.name.as_str()).to_string();
+        let name = game
+            .as_ref()
+            .map_or("This game", |g| g.project.name.as_str())
+            .to_string();
         // Players have no window with the words of a program in it.
         let (usual, called) = (std::panic::take_hook(), name.clone());
         std::panic::set_hook(Box::new(move |p| {
@@ -322,8 +346,10 @@ fn main() {
         if let Some(name) = &a.export_sound {
             studio::export(&a.root, name).map(|r| tell(serde_json::to_string_pretty(&r)))
         } else if let Some(from) = &a.export {
-            let project = ship::Project::of(&a.root, "", a.scene.as_deref().unwrap_or(doc::START_SCENE))?;
-            ship::export(&a.root, &project, from, &Default::default()).map(|m| tell(serde_json::to_string_pretty(&m)))
+            let project =
+                ship::Project::of(&a.root, "", a.scene.as_deref().unwrap_or(doc::START_SCENE))?;
+            ship::export(&a.root, &project, from, &Default::default())
+                .map(|m| tell(serde_json::to_string_pretty(&m)))
         } else {
             app::run(a)
         }

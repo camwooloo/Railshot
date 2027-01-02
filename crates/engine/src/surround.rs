@@ -44,12 +44,22 @@ impl Grid {
     /// Spread about `budget` probes evenly over a box.
     pub fn over(low: Vec3, high: Vec3, budget: usize) -> Self {
         let size = (high - low).max(Vec3::splat(0.5));
-        let count = |spacing: f32| (size / spacing).ceil().to_array().map(|n| (n as u32 + 1).clamp(2, MOST_CELLS));
+        let count = |spacing: f32| {
+            (size / spacing)
+                .ceil()
+                .to_array()
+                .map(|n| (n as u32 + 1).clamp(2, MOST_CELLS))
+        };
         let mut spacing = 0.5;
         while count(spacing).iter().product::<u32>() as usize > budget {
             spacing *= 1.05;
         }
-        Self { min: low, size, spacing, cells: count(spacing) }
+        Self {
+            min: low,
+            size,
+            spacing,
+            cells: count(spacing),
+        }
     }
     fn count(&self) -> u32 {
         self.cells.iter().product()
@@ -74,7 +84,15 @@ const SIDES: [[Vec3; 3]; 6] = [
 fn eye(at: Vec3, side: usize, time: f32) -> Eye {
     let [r, u, f] = SIDES[side];
     let column = |i: usize| [r[i], u[i], 0.0, f[i]];
-    Eye { view_proj: [column(0), column(1), column(2), [-r.dot(at), -u.dot(at), NEAR, -f.dot(at)]], at: at.extend(time).to_array() }
+    Eye {
+        view_proj: [
+            column(0),
+            column(1),
+            column(2),
+            [-r.dot(at), -u.dot(at), NEAR, -f.dot(at)],
+        ],
+        at: at.extend(time).to_array(),
+    }
 }
 
 struct CubePass {
@@ -119,7 +137,11 @@ fn light_textures(device: &wgpu::Device, grid: &Grid) -> [wgpu::TextureView; 4] 
         device
             .create_texture(&wgpu::TextureDescriptor {
                 label: Some("bounced light"),
-                size: wgpu::Extent3d { width, height, depth_or_array_layers: depth },
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: depth,
+                },
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D3,
@@ -131,23 +153,50 @@ fn light_textures(device: &wgpu::Device, grid: &Grid) -> [wgpu::TextureView; 4] 
     })
 }
 
-fn gather_group(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, job: &wgpu::Buffer, atlas: &wgpu::TextureView, light: &[wgpu::TextureView; 4]) -> wgpu::BindGroup {
+fn gather_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    job: &wgpu::Buffer,
+    atlas: &wgpu::TextureView,
+    light: &[wgpu::TextureView; 4],
+) -> wgpu::BindGroup {
     let mut entries = vec![
-        wgpu::BindGroupEntry { binding: 0, resource: job.as_entire_binding() },
-        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(atlas) },
+        wgpu::BindGroupEntry {
+            binding: 0,
+            resource: job.as_entire_binding(),
+        },
+        wgpu::BindGroupEntry {
+            binding: 1,
+            resource: wgpu::BindingResource::TextureView(atlas),
+        },
     ];
-    entries.extend((2..).zip(light).map(|(binding, v)| wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(v) }));
-    device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("gather"), layout, entries: &entries })
+    entries.extend((2..).zip(light).map(|(binding, v)| wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::TextureView(v),
+    }));
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("gather"),
+        layout,
+        entries: &entries,
+    })
 }
 
-fn picture(device: &wgpu::Device, size: (u32, u32), format: wgpu::TextureFormat) -> wgpu::TextureView {
+fn picture(
+    device: &wgpu::Device,
+    size: (u32, u32),
+    format: wgpu::TextureFormat,
+) -> wgpu::TextureView {
     crate::render::texture(device, "probe pictures", size, format, 1, true)
 }
 
 fn cube(device: &wgpu::Device, size: u32, levels: u32) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some("reflections"),
-        size: wgpu::Extent3d { width: size, height: size, depth_or_array_layers: 6 },
+        size: wgpu::Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: 6,
+        },
         mip_level_count: levels,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -181,13 +230,21 @@ impl Surround {
         let grid = Grid::over(Vec3::splat(-1.0), Vec3::ONE, 8);
         let light = light_textures(device, &grid);
         let atlas = picture(device, (TILE * 6, TILE * BATCH), FORMAT);
-        let atlas_depth = picture(device, (TILE * 6, TILE * BATCH), wgpu::TextureFormat::Depth32Float);
+        let atlas_depth = picture(
+            device,
+            (TILE * 6, TILE * BATCH),
+            wgpu::TextureFormat::Depth32Float,
+        );
         let compute = wgpu::ShaderStages::COMPUTE;
         let mut entries = vec![
             wgpu::BindGroupLayoutEntry {
                 binding: 0,
                 visibility: compute,
-                ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
                 count: None,
             },
             wgpu::BindGroupLayoutEntry {
@@ -211,9 +268,16 @@ impl Surround {
             },
             count: None,
         }));
-        let gather_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("gather"), entries: &entries });
+        let gather_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("gather"),
+            entries: &entries,
+        });
         let layout = |group: &wgpu::BindGroupLayout| {
-            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(group)], immediate_size: 0 })
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: None,
+                bind_group_layouts: &[Some(group)],
+                immediate_size: 0,
+            })
         };
         let gather = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("gather"),
@@ -246,17 +310,39 @@ impl Surround {
                 crate::render::sampler_entry(2, wgpu::SamplerBindingType::Filtering),
             ],
         });
-        let module = crate::render::shader(device, "reflections", include_str!("shaders/prefilter.wgsl"));
+        let module = crate::render::shader(
+            device,
+            "reflections",
+            include_str!("shaders/prefilter.wgsl"),
+        );
         let filter_layout_full = layout(&filter_layout);
         let cube_pipelines = ["fs_shrink", "fs"].map(|fs| {
-            crate::render::pipeline(device, crate::render::PipelineInfo {
-                label: "reflections", layout: &filter_layout_full, module: &module, vs: "vs", fs: Some(fs), buffers: &[],
-                targets: &[Some(FORMAT.into())], depth: None, samples: 1, topology: wgpu::PrimitiveTopology::TriangleList,
-                cull: None, front: wgpu::FrontFace::Ccw, constants: &[],
-            })
+            crate::render::pipeline(
+                device,
+                crate::render::PipelineInfo {
+                    label: "reflections",
+                    layout: &filter_layout_full,
+                    module: &module,
+                    vs: "vs",
+                    fs: Some(fs),
+                    buffers: &[],
+                    targets: &[Some(FORMAT.into())],
+                    depth: None,
+                    samples: 1,
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    cull: None,
+                    front: wgpu::FrontFace::Ccw,
+                    constants: &[],
+                },
+            )
         });
         let mut cube_passes = vec![];
-        let mut add = |pipeline: usize, source: &wgpu::TextureView, side: u32, rough: f32, size: f32, target| {
+        let mut add = |pipeline: usize,
+                       source: &wgpu::TextureView,
+                       side: u32,
+                       rough: f32,
+                       size: f32,
+                       target| {
             let job = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: None,
                 contents: bytemuck::cast_slice(&[f32::from_bits(side), rough, size, 0.0]),
@@ -266,12 +352,25 @@ impl Surround {
                 label: None,
                 layout: &filter_layout,
                 entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: job.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(source) },
-                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(linear) },
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: job.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(source),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::Sampler(linear),
+                    },
                 ],
             });
-            cube_passes.push(CubePass { pipeline, group, target });
+            cube_passes.push(CubePass {
+                pipeline,
+                group,
+                target,
+            });
         };
         for level in 1..raw_levels {
             let source = cube_view(&raw, Some(level - 1));
@@ -282,7 +381,14 @@ impl Surround {
         let source = cube_view(&raw, None);
         for level in 0..levels {
             for side in 0..6 {
-                add(1, &source, side, level as f32 / (levels - 1) as f32, size as f32, side_view(&clean, side, level));
+                add(
+                    1,
+                    &source,
+                    side,
+                    level as f32 / (levels - 1) as f32,
+                    size as f32,
+                    side_view(&clean, side, level),
+                );
             }
         }
         Self {
@@ -335,7 +441,13 @@ impl Surround {
         }
         self.ready = false;
         self.light = light_textures(device, &self.grid);
-        self.gather_group = gather_group(device, &self.gather_layout, &self.gather_job, &self.atlas, &self.light);
+        self.gather_group = gather_group(
+            device,
+            &self.gather_layout,
+            &self.gather_job,
+            &self.atlas,
+            &self.light,
+        );
         true
     }
 
@@ -352,7 +464,11 @@ impl Surround {
     pub fn plan(&self, time: f32, mut look: impl FnMut(&[Eye], u32) -> usize) -> Vec<Eye> {
         let six = |at: Vec3| (0..6).map(|s| eye(at, s, time)).collect::<Vec<_>>();
         if self.left == 0 {
-            let list = if self.cube_due { six(self.cube_at) } else { vec![] };
+            let list = if self.cube_due {
+                six(self.cube_at)
+            } else {
+                vec![]
+            };
             if !list.is_empty() {
                 look(&list, self.raw_size);
             }
@@ -373,24 +489,55 @@ impl Surround {
     }
 
     /// Draw what was planned. `draw` draws the scene for the eye with this number, whose place in the buffer comes second.
-    pub fn step(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, eyes: &wgpu::Buffer, list: &[Eye], draw: &dyn Fn(&mut wgpu::RenderPass, usize, usize)) {
+    pub fn step(
+        &mut self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        eyes: &wgpu::Buffer,
+        list: &[Eye],
+        draw: &dyn Fn(&mut wgpu::RenderPass, usize, usize),
+    ) {
         self.last = Instant::now();
         self.updates += 1;
         for (i, e) in list.iter().enumerate() {
-            queue.write_buffer(eyes, ((FIRST_PROBE_EYE + i) * 256) as u64, bytemuck::bytes_of(e));
+            queue.write_buffer(
+                eyes,
+                ((FIRST_PROBE_EYE + i) * 256) as u64,
+                bytemuck::bytes_of(e),
+            );
         }
-        let clear = wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store };
+        let clear = wgpu::Operations {
+            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+            store: wgpu::StoreOp::Store,
+        };
         if self.left > 0 {
             let total = self.grid.count();
             let count = list.len() as u32 / 6;
-            queue.write_buffer(&self.gather_job, 0, bytemuck::bytes_of(&GatherJob {
-                first: self.next, count, tile: TILE, pad: 0,
-                cells: [self.grid.cells[0], self.grid.cells[1], self.grid.cells[2], 0],
-            }));
+            queue.write_buffer(
+                &self.gather_job,
+                0,
+                bytemuck::bytes_of(&GatherJob {
+                    first: self.next,
+                    count,
+                    tile: TILE,
+                    pad: 0,
+                    cells: [
+                        self.grid.cells[0],
+                        self.grid.cells[1],
+                        self.grid.cells[2],
+                        0,
+                    ],
+                }),
+            );
             {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("probes"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &self.atlas, depth_slice: None, resolve_target: None, ops: clear })],
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &self.atlas,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: clear,
+                    })],
                     depth_stencil_attachment: Some(depth(&self.atlas_depth)),
                     ..Default::default()
                 });
@@ -418,17 +565,34 @@ impl Surround {
             for (i, view) in self.raw_sides.iter().enumerate() {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("reflections"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: clear })],
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: clear,
+                    })],
                     depth_stencil_attachment: Some(depth(&self.raw_depth)),
                     ..Default::default()
                 });
-                pass.set_viewport(0.0, 0.0, self.raw_size as f32, self.raw_size as f32, 0.0, 1.0);
+                pass.set_viewport(
+                    0.0,
+                    0.0,
+                    self.raw_size as f32,
+                    self.raw_size as f32,
+                    0.0,
+                    1.0,
+                );
                 draw(&mut pass, i, FIRST_PROBE_EYE + i);
             }
             for p in &self.cube_passes {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("reflections"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &p.target, depth_slice: None, resolve_target: None, ops: clear })],
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &p.target,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: clear,
+                    })],
                     ..Default::default()
                 });
                 pass.set_pipeline(&self.cube_pipelines[p.pipeline]);
@@ -442,7 +606,10 @@ impl Surround {
 fn depth(view: &wgpu::TextureView) -> wgpu::RenderPassDepthStencilAttachment<'_> {
     wgpu::RenderPassDepthStencilAttachment {
         view,
-        depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Discard }),
+        depth_ops: Some(wgpu::Operations {
+            load: wgpu::LoadOp::Clear(0.0),
+            store: wgpu::StoreOp::Discard,
+        }),
         stencil_ops: None,
     }
 }
@@ -453,7 +620,11 @@ mod tests {
 
     #[test]
     fn grid_fills_its_box_and_keeps_to_the_budget() {
-        for (low, high) in [(Vec3::ZERO, Vec3::new(20.0, 5.0, 12.0)), (Vec3::splat(-150.0), Vec3::splat(150.0)), (Vec3::ZERO, Vec3::ZERO)] {
+        for (low, high) in [
+            (Vec3::ZERO, Vec3::new(20.0, 5.0, 12.0)),
+            (Vec3::splat(-150.0), Vec3::splat(150.0)),
+            (Vec3::ZERO, Vec3::ZERO),
+        ] {
             let g = Grid::over(low, high, 1600);
             assert!(g.count() <= 1600 && g.count() >= 8);
             assert!((g.at(0) - low).length() < 0.001);
@@ -466,8 +637,13 @@ mod tests {
         for (i, [right, up, forward]) in SIDES.into_iter().enumerate() {
             let at = Vec3::new(1.0, 2.0, 3.0);
             let e = eye(at, i, 0.0);
-            let p = glam::Mat4::from_cols_array_2d(&e.view_proj) * (at + forward * 2.0 + right + up * 0.5).extend(1.0);
-            assert!((p.x / p.w - 0.5).abs() < 1e-5 && (p.y / p.w - 0.25).abs() < 1e-5 && (p.w - 2.0).abs() < 1e-5);
+            let p = glam::Mat4::from_cols_array_2d(&e.view_proj)
+                * (at + forward * 2.0 + right + up * 0.5).extend(1.0);
+            assert!(
+                (p.x / p.w - 0.5).abs() < 1e-5
+                    && (p.y / p.w - 0.25).abs() < 1e-5
+                    && (p.w - 2.0).abs() < 1e-5
+            );
         }
     }
 }

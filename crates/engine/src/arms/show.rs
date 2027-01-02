@@ -39,27 +39,83 @@ pub struct Show {
 static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1 << 32);
 
 fn stage(back: Back) -> Scene {
-    let mut s = Scene { name: "Weapons".into(), spawn: [0.0, 0.05, 0.0], ..Default::default() };
+    let mut s = Scene {
+        name: "Weapons".into(),
+        spawn: [0.0, 0.05, 0.0],
+        ..Default::default()
+    };
     let (floor, wall) = match back {
         Back::Studio => (0x4a4d52, 0x3a3d42),
         Back::Night => (0x3c4250, 0x2c3140),
         Back::Day => (0x8c918f, 0x9aa3a8),
     };
-    let block = |id: u32, name: &str, tint: u32, size: [f32; 3], position: [f32; 3]| Object { id, name: name.into(), shape: Shape::Box, material: Material::Plaster, tint: Some(Rgb::hex(tint)), size, position, locked: true, ..Default::default() };
-    s.objects = vec![block(1, "Floor", floor, [80.0, 1.0, 80.0], [0.0, -0.5, 0.0]), block(2, "Wall", wall, [80.0, 14.0, 0.5], [0.0, 6.0, -12.0])];
-    let usual = Environment { haze: 0.0, mist_density: 0.0, dust: 0.0, adapt: 0.0, weathering: 0.0, bloom: 0.16, tone: Tone::Film, sun_softness: 2.0, ..Default::default() };
+    let block = |id: u32, name: &str, tint: u32, size: [f32; 3], position: [f32; 3]| Object {
+        id,
+        name: name.into(),
+        shape: Shape::Box,
+        material: Material::Plaster,
+        tint: Some(Rgb::hex(tint)),
+        size,
+        position,
+        locked: true,
+        ..Default::default()
+    };
+    s.objects = vec![
+        block(1, "Floor", floor, [80.0, 1.0, 80.0], [0.0, -0.5, 0.0]),
+        block(2, "Wall", wall, [80.0, 14.0, 0.5], [0.0, 6.0, -12.0]),
+    ];
+    let usual = Environment {
+        haze: 0.0,
+        mist_density: 0.0,
+        dust: 0.0,
+        adapt: 0.0,
+        weathering: 0.0,
+        bloom: 0.16,
+        tone: Tone::Film,
+        sun_softness: 2.0,
+        ..Default::default()
+    };
     s.environment = match back {
         Back::Studio => Environment {
-            sky_strength: 0.9, sky_top: Rgb::hex(0x8a93a0), sky_horizon: Rgb::hex(0x6c7480), sky_ground: Rgb::hex(0x3c3f46),
-            sun_strength: 3.0, sun_color: Rgb::hex(0xfff1e0), sun_turn: 205.0, sun_height: 40.0, ambient_strength: 0.9, vignette: 0.2, ..usual
+            sky_strength: 0.9,
+            sky_top: Rgb::hex(0x8a93a0),
+            sky_horizon: Rgb::hex(0x6c7480),
+            sky_ground: Rgb::hex(0x3c3f46),
+            sun_strength: 3.0,
+            sun_color: Rgb::hex(0xfff1e0),
+            sun_turn: 205.0,
+            sun_height: 40.0,
+            ambient_strength: 0.9,
+            vignette: 0.2,
+            ..usual
         },
         Back::Night => Environment {
-            sky_strength: 0.4, sky_top: Rgb::hex(0x0a1024), sky_horizon: Rgb::hex(0x24304e), sky_ground: Rgb::hex(0x0b0e18), stars: 0.7,
-            sun_strength: 0.6, sun_color: Rgb::hex(0xa8c0ff), sun_turn: 205.0, sun_height: 40.0, ambient_strength: 0.5, vignette: 0.3, ..usual
+            sky_strength: 0.4,
+            sky_top: Rgb::hex(0x0a1024),
+            sky_horizon: Rgb::hex(0x24304e),
+            sky_ground: Rgb::hex(0x0b0e18),
+            stars: 0.7,
+            sun_strength: 0.6,
+            sun_color: Rgb::hex(0xa8c0ff),
+            sun_turn: 205.0,
+            sun_height: 40.0,
+            ambient_strength: 0.5,
+            vignette: 0.3,
+            ..usual
         },
         Back::Day => Environment {
-            sky_strength: 1.0, sky_top: Rgb::hex(0x4f8fd8), sky_horizon: Rgb::hex(0xbfdcf2), sky_ground: Rgb::hex(0x9a9a92), clouds: 0.4,
-            sun_strength: 3.4, sun_color: Rgb::hex(0xfff0d8), sun_turn: 205.0, sun_height: 42.0, ambient_strength: 0.8, vignette: 0.1, ..usual
+            sky_strength: 1.0,
+            sky_top: Rgb::hex(0x4f8fd8),
+            sky_horizon: Rgb::hex(0xbfdcf2),
+            sky_ground: Rgb::hex(0x9a9a92),
+            clouds: 0.4,
+            sun_strength: 3.4,
+            sun_color: Rgb::hex(0xfff0d8),
+            sun_turn: 205.0,
+            sun_height: 42.0,
+            ambient_strength: 0.8,
+            vignette: 0.1,
+            ..usual
         },
     };
     s
@@ -77,17 +133,36 @@ impl Show {
     }
 
     pub fn new(doc: &mut Doc, held: Held, moment: &str, back: Back) -> Result<Self, String> {
-        let skin = doc.skins.get(&held.skin).filter(|_| held.skin.parse::<u32>().is_err());
-        let op = Self::op(&held, skin.as_ref().map_or(2.3, |s| skin::length(s, "reload")));
+        let skin = doc
+            .skins
+            .get(&held.skin)
+            .filter(|_| held.skin.parse::<u32>().is_err());
+        let op = Self::op(
+            &held,
+            skin.as_ref().map_or(2.3, |s| skin::length(s, "reload")),
+        );
         doc.load_for(std::slice::from_ref(&op))?;
         let mut scene = stage(back);
         super::change(&mut scene, &op, &doc.library)?;
         let play = Self::start(doc, &scene, moment);
-        Ok(Self { held, back, moment: moment.into(), clock: 0.0, changes: NEXT.fetch_add(1 << 32, std::sync::atomic::Ordering::Relaxed), scene, play })
+        Ok(Self {
+            held,
+            back,
+            moment: moment.into(),
+            clock: 0.0,
+            changes: NEXT.fetch_add(1 << 32, std::sync::atomic::Ordering::Relaxed),
+            scene,
+            play,
+        })
     }
 
     fn start(doc: &Doc, scene: &Scene, moment: &str) -> Play {
-        let mut play = Play::after(Default::default(), scene, doc.library.clone(), &doc.scripts());
+        let mut play = Play::after(
+            Default::default(),
+            scene,
+            doc.library.clone(),
+            &doc.scripts(),
+        );
         // Taking it out is what every game begins with. For the others it is there already.
         if moment != "draw" {
             for _ in 0..3 {
@@ -136,7 +211,11 @@ impl Show {
         }
         self.clock += seconds.max(0.0);
         self.changes += 1;
-        std::mem::take(&mut self.play.game_mut().world.sounds).into_iter().filter(|s| matches!(s.how, crate::world::How::Once)).map(|s| (s.name, s.volume)).collect()
+        std::mem::take(&mut self.play.game_mut().world.sounds)
+            .into_iter()
+            .filter(|s| matches!(s.how, crate::world::How::Once))
+            .map(|s| (s.name, s.volume))
+            .collect()
     }
 
     pub fn play(&self) -> &Play {
@@ -155,12 +234,24 @@ impl Show {
         let wide = 2.0 * (fov * 0.5).tan();
         // Details are where the weapon is: below the middle and to the right.
         let to = (1.0 - 1.0 / closer.max(1.0)) * 0.45;
-        let (yaw, pitch) = ((beside * wide).atan() - to * 0.5, -(above * wide).atan() - to);
-        View { rot: v.rot * Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch), fov, ..v }
+        let (yaw, pitch) = (
+            (beside * wide).atan() - to * 0.5,
+            -(above * wide).atan() - to,
+        );
+        View {
+            rot: v.rot * Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch),
+            fov,
+            ..v
+        }
     }
     /// What goes wrong in it, such as an effect that doesn't exist.
     pub fn problems(&self) -> Vec<String> {
         let g = self.play.game();
-        g.log.lines.iter().map(|l| l.1.clone()).filter(|t| t.contains("error")).collect()
+        g.log
+            .lines
+            .iter()
+            .map(|l| l.1.clone())
+            .filter(|t| t.contains("error"))
+            .collect()
     }
 }

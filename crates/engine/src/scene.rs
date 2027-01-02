@@ -18,7 +18,13 @@ impl Rgb {
         Self([(v >> 16) as u8, (v >> 8) as u8, v as u8])
     }
     pub fn from_linear(c: Vec3) -> Self {
-        let f = |v: f32| if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+        let f = |v: f32| {
+            if v <= 0.003_130_8 {
+                v * 12.92
+            } else {
+                1.055 * v.powf(1.0 / 2.4) - 0.055
+            }
+        };
         Self([c.x, c.y, c.z].map(|v| (f(v.max(0.0)).clamp(0.0, 1.0) * 255.0).round() as u8))
     }
     pub fn parse(text: &str) -> Option<Self> {
@@ -29,7 +35,11 @@ impl Rgb {
     pub fn linear(self) -> Vec3 {
         let f = |c: u8| {
             let c = c as f32 / 255.0;
-            if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
         };
         Vec3::new(f(self.0[0]), f(self.0[1]), f(self.0[2]))
     }
@@ -48,7 +58,8 @@ impl Serialize for Rgb {
 impl<'de> Deserialize<'de> for Rgb {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let text = String::deserialize(d)?;
-        Rgb::parse(&text).ok_or_else(|| D::Error::custom(format!("'{text}' is not a colour like #ff5a10")))
+        Rgb::parse(&text)
+            .ok_or_else(|| D::Error::custom(format!("'{text}' is not a colour like #ff5a10")))
     }
 }
 
@@ -67,8 +78,14 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Shape; 6] =
-        [Shape::Box, Shape::Sphere, Shape::Cylinder, Shape::Crystal, Shape::Rock, Shape::None];
+    pub const ALL: [Shape; 6] = [
+        Shape::Box,
+        Shape::Sphere,
+        Shape::Cylinder,
+        Shape::Crystal,
+        Shape::Rock,
+        Shape::None,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             Shape::None => "None",
@@ -328,8 +345,13 @@ pub enum PlayerKind {
 }
 
 impl PlayerKind {
-    pub const ALL: [PlayerKind; 5] =
-        [PlayerKind::FirstPerson, PlayerKind::ThirdPerson, PlayerKind::TopDown, PlayerKind::SideView, PlayerKind::None];
+    pub const ALL: [PlayerKind; 5] = [
+        PlayerKind::FirstPerson,
+        PlayerKind::ThirdPerson,
+        PlayerKind::TopDown,
+        PlayerKind::SideView,
+        PlayerKind::None,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             PlayerKind::FirstPerson => "First person",
@@ -424,7 +446,14 @@ fn whole(v: &f32) -> bool {
 
 impl Default for SoundSettings {
     fn default() -> Self {
-        Self { volume: 1.0, movement: true, impacts: true, ambience: "auto".into(), music: "none".into(), music_volume: 1.0 }
+        Self {
+            volume: 1.0,
+            movement: true,
+            impacts: true,
+            ambience: "auto".into(),
+            music: "none".into(),
+            music_volume: 1.0,
+        }
     }
 }
 
@@ -442,7 +471,11 @@ pub struct MenuSettings {
 
 impl Default for MenuSettings {
     fn default() -> Self {
-        Self { show: vec![], pause: "pause".into(), theme: "clean".into() }
+        Self {
+            show: vec![],
+            pause: "pause".into(),
+            theme: "clean".into(),
+        }
     }
 }
 
@@ -451,9 +484,18 @@ impl MenuSettings {
         if self.show.len() > 20 {
             return Err("a scene can show 20 screens from the start at most".into());
         }
-        self.show.iter().chain([&self.pause]).try_for_each(|n| plain_name(n).map(drop))?;
+        self.show
+            .iter()
+            .chain([&self.pause])
+            .try_for_each(|n| plain_name(n).map(drop))?;
         let known = crate::menu::theme::find(&self.theme).is_some();
-        known.then_some(()).ok_or_else(|| format!("there is no theme '{}' for menus. There are: {}", self.theme, crate::menu::theme::names()))
+        known.then_some(()).ok_or_else(|| {
+            format!(
+                "there is no theme '{}' for menus. There are: {}",
+                self.theme,
+                crate::menu::theme::names()
+            )
+        })
     }
 }
 
@@ -546,7 +588,10 @@ impl Scene {
     }
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let text = match &self.land {
-            Some(l) => serde_json::to_string_pretty(&Scene { land: Some(l.save_beside(path)?), ..self.clone() }),
+            Some(l) => serde_json::to_string_pretty(&Scene {
+                land: Some(l.save_beside(path)?),
+                ..self.clone()
+            }),
             None => serde_json::to_string_pretty(self),
         }
         .map_err(|e| e.to_string())?;
@@ -575,20 +620,28 @@ impl Scene {
             l.check()?;
         }
         if self.load_distance != 0.0 && !(40.0..=LIMIT).contains(&self.load_distance) {
-            return Err("the load distance must be 0 for everything at once, or from 40 to 10000 m".into());
+            return Err(
+                "the load distance must be 0 for everything at once, or from 40 to 10000 m".into(),
+            );
         }
         self.menus.check()?;
         if let Some(r) = &self.roblox {
             r.check()?;
         }
-        if !self.spawn.iter().chain(&[self.spawn_yaw])
+        if !self
+            .spawn
+            .iter()
+            .chain(&[self.spawn_yaw])
             .all(|v| v.is_finite() && v.abs() <= LIMIT)
         {
             return Err("the start point holds a number that is out of range".into());
         }
         let p = &self.player;
         let within = |name: &str, v: f32, low: f32, high: f32| {
-            (low..=high).contains(&v).then_some(()).ok_or_else(|| format!("the player's {name} must be from {low} to {high}"))
+            (low..=high)
+                .contains(&v)
+                .then_some(())
+                .ok_or_else(|| format!("the player's {name} must be from {low} to {high}"))
         };
         within("walk_speed", p.walk_speed, 0.0, 200.0)?;
         within("run_speed", p.run_speed, 0.0, 200.0)?;
@@ -599,7 +652,12 @@ impl Scene {
         within("camera_tilt", p.camera_tilt, 10.0, 90.0)?;
         within("fov", p.fov, 10.0, 130.0)?;
         within("jumps", p.jumps as f32, 0.0, 100.0)?;
-        within("outfit", p.outfit as f32, 1.0, crate::kit::MAX_VARIANT as f32)?;
+        within(
+            "outfit",
+            p.outfit as f32,
+            1.0,
+            crate::kit::MAX_VARIANT as f32,
+        )?;
         within("air_control", p.air_control, 0.0, 1.0)?;
         within("camera_motion", p.camera_motion, 0.0, 2.0)?;
         if !(0.0..=2.0).contains(&self.sound.volume) {
@@ -623,7 +681,13 @@ pub fn check_object(o: &Object) -> Result<(), String> {
         crate::roblox::write::check_data(o)?;
     }
     let ok = |v: &f32| v.is_finite() && v.abs() <= LIMIT;
-    if !o.position.iter().chain(&o.rotation).chain(&[o.glow]).all(ok) {
+    if !o
+        .position
+        .iter()
+        .chain(&o.rotation)
+        .chain(&[o.glow])
+        .all(ok)
+    {
         return Err(format!("'{}' has a number that is out of range", o.name));
     }
     if !o.size.iter().all(|v| ok(v) && *v >= 0.005) {
@@ -684,30 +748,126 @@ pub fn default_room() -> Scene {
     };
 
     // The room, 14 by 16 metres and 5 high.
-    s.add(shell(obj("Floor", Shape::Box, Flagstone, [0.0, -0.25, 0.0], [14.0, 0.5, 16.0])));
-    s.add(shell(obj("Ceiling", Shape::Box, Stone, [0.0, 5.25, 0.0], [14.0, 0.5, 16.0])));
-    s.add(shell(obj("Wall north", Shape::Box, Stone, [0.0, 2.5, -8.25], [15.0, 5.0, 0.5])));
-    s.add(shell(obj("Wall south", Shape::Box, Stone, [0.0, 2.5, 8.25], [15.0, 5.0, 0.5])));
-    s.add(shell(obj("Wall west", Shape::Box, Stone, [-7.25, 2.5, 0.0], [0.5, 5.0, 16.0])));
-    s.add(shell(obj("Wall east", Shape::Box, Stone, [7.25, 2.5, 0.0], [0.5, 5.0, 16.0])));
+    s.add(shell(obj(
+        "Floor",
+        Shape::Box,
+        Flagstone,
+        [0.0, -0.25, 0.0],
+        [14.0, 0.5, 16.0],
+    )));
+    s.add(shell(obj(
+        "Ceiling",
+        Shape::Box,
+        Stone,
+        [0.0, 5.25, 0.0],
+        [14.0, 0.5, 16.0],
+    )));
+    s.add(shell(obj(
+        "Wall north",
+        Shape::Box,
+        Stone,
+        [0.0, 2.5, -8.25],
+        [15.0, 5.0, 0.5],
+    )));
+    s.add(shell(obj(
+        "Wall south",
+        Shape::Box,
+        Stone,
+        [0.0, 2.5, 8.25],
+        [15.0, 5.0, 0.5],
+    )));
+    s.add(shell(obj(
+        "Wall west",
+        Shape::Box,
+        Stone,
+        [-7.25, 2.5, 0.0],
+        [0.5, 5.0, 16.0],
+    )));
+    s.add(shell(obj(
+        "Wall east",
+        Shape::Box,
+        Stone,
+        [7.25, 2.5, 0.0],
+        [0.5, 5.0, 16.0],
+    )));
 
-    for (i, (x, z)) in [(-4.6, -4.6), (4.6, -4.6), (-4.6, 3.4), (4.6, 3.4)].into_iter().enumerate() {
+    for (i, (x, z)) in [(-4.6, -4.6), (4.6, -4.6), (-4.6, 3.4), (4.6, 3.4)]
+        .into_iter()
+        .enumerate()
+    {
         let n = i + 1;
-        s.add(obj(&format!("Column {n} base"), Shape::Box, Iron, [x, 0.2, z], [1.15, 0.4, 1.15]));
-        s.add(obj(&format!("Column {n}"), Shape::Cylinder, Stone, [x, 2.5, z], [0.8, 4.3, 0.8]));
-        s.add(obj(&format!("Column {n} collar"), Shape::Cylinder, Gold, [x, 0.47, z], [0.92, 0.14, 0.92]));
-        s.add(obj(&format!("Column {n} top"), Shape::Box, Iron, [x, 4.8, z], [1.15, 0.4, 1.15]));
+        s.add(obj(
+            &format!("Column {n} base"),
+            Shape::Box,
+            Iron,
+            [x, 0.2, z],
+            [1.15, 0.4, 1.15],
+        ));
+        s.add(obj(
+            &format!("Column {n}"),
+            Shape::Cylinder,
+            Stone,
+            [x, 2.5, z],
+            [0.8, 4.3, 0.8],
+        ));
+        s.add(obj(
+            &format!("Column {n} collar"),
+            Shape::Cylinder,
+            Gold,
+            [x, 0.47, z],
+            [0.92, 0.14, 0.92],
+        ));
+        s.add(obj(
+            &format!("Column {n} top"),
+            Shape::Box,
+            Iron,
+            [x, 4.8, z],
+            [1.15, 0.4, 1.15],
+        ));
     }
     for (i, z) in [-4.6, 3.4].into_iter().enumerate() {
-        s.add(obj(&format!("Beam {}", i + 1), Shape::Box, Iron, [0.0, 4.82, z], [14.0, 0.3, 0.5]));
+        s.add(obj(
+            &format!("Beam {}", i + 1),
+            Shape::Box,
+            Iron,
+            [0.0, 4.82, z],
+            [14.0, 0.3, 0.5],
+        ));
     }
 
     // The heart of the room: old stone that fire has broken into.
-    s.add(obj("Plinth step", Shape::Box, Flagstone, [0.0, 0.1, -2.2], [3.4, 0.2, 3.4]));
-    s.add(obj("Plinth", Shape::Box, Stone, [0.0, 0.47, -2.2], [2.0, 0.54, 2.0]));
-    s.add(obj("Plinth rim", Shape::Box, Gold, [0.0, 0.64, -2.2], [2.06, 0.05, 2.06]));
+    s.add(obj(
+        "Plinth step",
+        Shape::Box,
+        Flagstone,
+        [0.0, 0.1, -2.2],
+        [3.4, 0.2, 3.4],
+    ));
+    s.add(obj(
+        "Plinth",
+        Shape::Box,
+        Stone,
+        [0.0, 0.47, -2.2],
+        [2.0, 0.54, 2.0],
+    ));
+    s.add(obj(
+        "Plinth rim",
+        Shape::Box,
+        Gold,
+        [0.0, 0.64, -2.2],
+        [2.06, 0.05, 2.06],
+    ));
     s.add(turn(
-        glow(obj("Ember heart", Shape::Crystal, EmberBasalt, [0.0, 2.05, -2.2], [0.95, 2.3, 0.95]), 1.0),
+        glow(
+            obj(
+                "Ember heart",
+                Shape::Crystal,
+                EmberBasalt,
+                [0.0, 2.05, -2.2],
+                [0.95, 2.3, 0.95],
+            ),
+            1.0,
+        ),
         [6.0, 20.0, -5.0],
     ));
     for (i, (p, z, r)) in [
@@ -721,11 +881,26 @@ pub fn default_room() -> Scene {
     .enumerate()
     {
         s.add(turn(
-            glow(obj(&format!("Ember shard {}", i + 1), Shape::Rock, EmberBasalt, p, [z * 1.5, z, z]), 0.7),
+            glow(
+                obj(
+                    &format!("Ember shard {}", i + 1),
+                    Shape::Rock,
+                    EmberBasalt,
+                    p,
+                    [z * 1.5, z, z],
+                ),
+                0.7,
+            ),
             r,
         ));
     }
-    let mut ember = obj("Ember light", Shape::None, Stone, [0.0, 1.7, -2.2], [0.3; 3]);
+    let mut ember = obj(
+        "Ember light",
+        Shape::None,
+        Stone,
+        [0.0, 1.7, -2.2],
+        [0.3; 3],
+    );
     ember.solid = false;
     ember.light = Some(Light {
         element: Some("fire".into()),
@@ -737,7 +912,13 @@ pub fn default_room() -> Scene {
 
     // The main lamp. Nearly white, so materials keep their own colour.
     let mut lamp = turn(
-        obj("Main lamp", Shape::Cylinder, Iron, [2.6, 4.55, 2.2], [0.5, 0.35, 0.5]),
+        obj(
+            "Main lamp",
+            Shape::Cylinder,
+            Iron,
+            [2.6, 4.55, 2.2],
+            [0.5, 0.35, 0.5],
+        ),
         [35.0, 32.0, 0.0],
     );
     lamp.solid = false;
@@ -763,39 +944,154 @@ pub fn default_room() -> Scene {
     s.add(fill);
     let mut soft = obj("Soft light", Shape::None, Stone, [0.8, 3.6, -5.4], [0.3; 3]);
     soft.solid = false;
-    soft.light = Some(Light { color: Rgb::hex(0xfff2e0), intensity: 8.0, range: 11.0, ..Default::default() });
+    soft.light = Some(Light {
+        color: Rgb::hex(0xfff2e0),
+        intensity: 8.0,
+        range: 11.0,
+        ..Default::default()
+    });
     s.add(soft);
 
     // Things to walk around, climb and push.
-    s.add(loose(obj("Steel crate", Shape::Box, Steel, [3.5, 0.5, 0.6], [1.0; 3])));
-    s.add(loose(turn(obj("Steel crate small", Shape::Box, Steel, [3.4, 1.3, 0.7], [0.6; 3]), [0.0, 24.0, 0.0])));
-    s.add(loose(turn(obj("Ceramic case", Shape::Box, Ceramic, [2.2, 0.35, 1.3], [1.3, 0.7, 0.7]), [0.0, -18.0, 0.0])));
-    s.add(loose(obj("Gold sphere", Shape::Sphere, Gold, [-2.7, 1.16, 1.2], [0.42; 3])));
-    s.add(loose(obj("Iron drum", Shape::Cylinder, Iron, [-5.6, 0.55, -1.2], [0.75, 1.1, 0.75])));
-    s.add(loose(obj("Iron drum 2", Shape::Cylinder, Steel, [-5.5, 0.55, -2.2], [0.75, 1.1, 0.75])));
+    s.add(loose(obj(
+        "Steel crate",
+        Shape::Box,
+        Steel,
+        [3.5, 0.5, 0.6],
+        [1.0; 3],
+    )));
+    s.add(loose(turn(
+        obj(
+            "Steel crate small",
+            Shape::Box,
+            Steel,
+            [3.4, 1.3, 0.7],
+            [0.6; 3],
+        ),
+        [0.0, 24.0, 0.0],
+    )));
+    s.add(loose(turn(
+        obj(
+            "Ceramic case",
+            Shape::Box,
+            Ceramic,
+            [2.2, 0.35, 1.3],
+            [1.3, 0.7, 0.7],
+        ),
+        [0.0, -18.0, 0.0],
+    )));
+    s.add(loose(obj(
+        "Gold sphere",
+        Shape::Sphere,
+        Gold,
+        [-2.7, 1.16, 1.2],
+        [0.42; 3],
+    )));
+    s.add(loose(obj(
+        "Iron drum",
+        Shape::Cylinder,
+        Iron,
+        [-5.6, 0.55, -1.2],
+        [0.75, 1.1, 0.75],
+    )));
+    s.add(loose(obj(
+        "Iron drum 2",
+        Shape::Cylinder,
+        Steel,
+        [-5.5, 0.55, -2.2],
+        [0.75, 1.1, 0.75],
+    )));
 
-    s.add(obj("Bench top", Shape::Box, Walnut, [-3.0, 0.89, 1.2], [2.4, 0.12, 0.9]));
+    s.add(obj(
+        "Bench top",
+        Shape::Box,
+        Walnut,
+        [-3.0, 0.89, 1.2],
+        [2.4, 0.12, 0.9],
+    ));
     for (i, x) in [-4.0, -2.0].into_iter().enumerate() {
-        s.add(obj(&format!("Bench leg {}", i + 1), Shape::Box, Iron, [x, 0.415, 1.2], [0.12, 0.83, 0.8]));
+        s.add(obj(
+            &format!("Bench leg {}", i + 1),
+            Shape::Box,
+            Iron,
+            [x, 0.415, 1.2],
+            [0.12, 0.83, 0.8],
+        ));
     }
     for i in 0..4 {
         let h = 0.2 * (i + 1) as f32;
         let z = 5.6 + 0.42 * i as f32;
-        s.add(obj(&format!("Step {}", i + 1), Shape::Box, Flagstone, [-5.4, h * 0.5, z], [2.4, h, 0.42]));
+        s.add(obj(
+            &format!("Step {}", i + 1),
+            Shape::Box,
+            Flagstone,
+            [-5.4, h * 0.5, z],
+            [2.4, h, 0.42],
+        ));
     }
-    s.add(obj("Ledge", Shape::Box, Flagstone, [-5.4, 0.4, 7.45], [2.4, 0.8, 1.1]));
-    for (i, (x, z, r)) in [(5.9, -6.9, 0.9), (5.1, -7.3, 0.5), (6.3, -6.0, 0.45), (-6.2, -6.8, 0.7)].into_iter().enumerate() {
+    s.add(obj(
+        "Ledge",
+        Shape::Box,
+        Flagstone,
+        [-5.4, 0.4, 7.45],
+        [2.4, 0.8, 1.1],
+    ));
+    for (i, (x, z, r)) in [
+        (5.9, -6.9, 0.9),
+        (5.1, -7.3, 0.5),
+        (6.3, -6.0, 0.45),
+        (-6.2, -6.8, 0.7),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         s.add(turn(
-            obj(&format!("Rubble {}", i + 1), Shape::Rock, Stone, [x, r * 0.32, z], [r * 1.3, r * 0.9, r]),
+            obj(
+                &format!("Rubble {}", i + 1),
+                Shape::Rock,
+                Stone,
+                [x, r * 0.32, z],
+                [r * 1.3, r * 0.9, r],
+            ),
             [10.0 * i as f32, 70.0 * i as f32, 0.0],
         ));
     }
 
     // A sword on the north wall, built from the same parts as everything else.
     let tilt = 14.0;
-    s.add(shellless(turn(glow(obj("Sword blade", Shape::Box, EmberBasalt, [0.35, 3.02, -7.92], [2.3, 0.15, 0.035]), 1.0), [0.0, 0.0, tilt])));
-    s.add(shellless(turn(obj("Sword guard", Shape::Cylinder, Gold, [-0.79, 2.735, -7.92], [0.26, 0.04, 0.26]), [0.0, 0.0, tilt + 90.0])));
-    s.add(shellless(turn(obj("Sword grip", Shape::Box, Walnut, [-1.15, 2.645, -7.92], [0.68, 0.09, 0.055]), [0.0, 0.0, tilt])));
+    s.add(shellless(turn(
+        glow(
+            obj(
+                "Sword blade",
+                Shape::Box,
+                EmberBasalt,
+                [0.35, 3.02, -7.92],
+                [2.3, 0.15, 0.035],
+            ),
+            1.0,
+        ),
+        [0.0, 0.0, tilt],
+    )));
+    s.add(shellless(turn(
+        obj(
+            "Sword guard",
+            Shape::Cylinder,
+            Gold,
+            [-0.79, 2.735, -7.92],
+            [0.26, 0.04, 0.26],
+        ),
+        [0.0, 0.0, tilt + 90.0],
+    )));
+    s.add(shellless(turn(
+        obj(
+            "Sword grip",
+            Shape::Box,
+            Walnut,
+            [-1.15, 2.645, -7.92],
+            [0.68, 0.09, 0.055],
+        ),
+        [0.0, 0.0, tilt],
+    )));
     s
 }
 
@@ -819,7 +1115,11 @@ mod tests {
     #[test]
     fn colours_read_and_write() {
         assert_eq!(Rgb::parse("#ff5a10").unwrap().to_string(), "#ff5a10");
-        assert!(Rgb::parse("ff5a10").is_none() && Rgb::parse("#ff5a1").is_none() && Rgb::parse("#ééé").is_none());
+        assert!(
+            Rgb::parse("ff5a10").is_none()
+                && Rgb::parse("#ff5a1").is_none()
+                && Rgb::parse("#ééé").is_none()
+        );
     }
 
     #[test]

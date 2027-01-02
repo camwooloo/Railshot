@@ -67,7 +67,11 @@ pub enum Way {
     Cut,
 }
 impl Way {
-    pub const ALL: [(Self, &'static str); 3] = [(Self::Smooth, "Smooth"), (Self::Straight, "Straight"), (Self::Cut, "Cut")];
+    pub const ALL: [(Self, &'static str); 3] = [
+        (Self::Smooth, "Smooth"),
+        (Self::Straight, "Straight"),
+        (Self::Cut, "Cut"),
+    ];
 }
 
 fn usual<T: Default + PartialEq>(v: &T) -> bool {
@@ -120,8 +124,21 @@ pub struct Cutscene {
 impl Default for Cutscene {
     fn default() -> Self {
         Self {
-            name: "intro".into(), seconds: 6.0, start: false, bars: true, fade_in: 0.0, fade_out: 0.0, skip: true, show_player: true, put_back: false,
-            music: None, camera: vec![], actors: vec![], words: vec![], sounds: vec![], events: vec![],
+            name: "intro".into(),
+            seconds: 6.0,
+            start: false,
+            bars: true,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            skip: true,
+            show_player: true,
+            put_back: false,
+            music: None,
+            camera: vec![],
+            actors: vec![],
+            words: vec![],
+            sounds: vec![],
+            events: vec![],
         }
     }
 }
@@ -149,7 +166,16 @@ pub struct Shot {
 }
 impl Default for Shot {
     fn default() -> Self {
-        Self { at: 0.0, eye: [0.0, 1.6, 5.0], target: [0.0, 1.2, 0.0], look: None, fov: 45.0, roll: 0.0, shake: 0.0, way: Way::Smooth }
+        Self {
+            at: 0.0,
+            eye: [0.0, 1.6, 5.0],
+            target: [0.0, 1.2, 0.0],
+            look: None,
+            fov: 45.0,
+            roll: 0.0,
+            shake: 0.0,
+            way: Way::Smooth,
+        }
     }
 }
 
@@ -216,7 +242,12 @@ pub struct Words {
 }
 impl Default for Words {
     fn default() -> Self {
-        Self { at: 0.0, seconds: 2.5, who: String::new(), text: String::new() }
+        Self {
+            at: 0.0,
+            seconds: 2.5,
+            who: String::new(),
+            text: String::new(),
+        }
     }
 }
 
@@ -229,7 +260,11 @@ pub struct Noise {
 }
 impl Default for Noise {
     fn default() -> Self {
-        Self { at: 0.0, name: "confirm".into(), volume: 0.8 }
+        Self {
+            at: 0.0,
+            name: "confirm".into(),
+            volume: 0.8,
+        }
     }
 }
 
@@ -286,9 +321,24 @@ impl Cutscene {
         if !(0.0..=60.0).contains(&self.fade_in) || !(0.0..=60.0).contains(&self.fade_out) {
             return wrong("fade_in and fade_out must be from 0 to 60 seconds");
         }
-        let own = |a: &Actor| a.path.iter().map(Timed::at).chain(a.animations.iter().map(Timed::at)).chain(a.faces.iter().map(Timed::at)).collect::<Vec<_>>();
-        let times = self.camera.iter().map(Timed::at).chain(self.words.iter().map(Timed::at)).chain(self.sounds.iter().map(Timed::at));
-        let times: Vec<f32> = times.chain(self.events.iter().map(Timed::at)).chain(self.actors.iter().flat_map(own)).collect();
+        let own = |a: &Actor| {
+            a.path
+                .iter()
+                .map(Timed::at)
+                .chain(a.animations.iter().map(Timed::at))
+                .chain(a.faces.iter().map(Timed::at))
+                .collect::<Vec<_>>()
+        };
+        let times = self
+            .camera
+            .iter()
+            .map(Timed::at)
+            .chain(self.words.iter().map(Timed::at))
+            .chain(self.sounds.iter().map(Timed::at));
+        let times: Vec<f32> = times
+            .chain(self.events.iter().map(Timed::at))
+            .chain(self.actors.iter().flat_map(own))
+            .collect();
         if times.len() > MOST {
             return wrong(&format!("the most are {MOST} keys"));
         }
@@ -297,20 +347,39 @@ impl Cutscene {
         }
         let near = |v: &[f32; 3]| v.iter().all(|v| v.is_finite() && v.abs() <= 10_000.0);
         for s in &self.camera {
-            if !near(&s.eye) || !near(&s.target) || !(5.0..=130.0).contains(&s.fov) || !(-360.0..=360.0).contains(&s.roll) || !(0.0..=3.0).contains(&s.shake) {
-                return wrong("a camera key needs places in range, a fov of 5 to 130, a roll of -360 to 360 and a shake of 0 to 3");
+            if !near(&s.eye)
+                || !near(&s.target)
+                || !(5.0..=130.0).contains(&s.fov)
+                || !(-360.0..=360.0).contains(&s.roll)
+                || !(0.0..=3.0).contains(&s.shake)
+            {
+                return wrong(
+                    "a camera key needs places in range, a fov of 5 to 130, a roll of -360 to 360 and a shake of 0 to 3",
+                );
             }
         }
         for (i, a) in self.actors.iter().enumerate() {
             if self.actors[..i].iter().any(|b| b.object == a.object) {
                 return wrong(&format!("the object {} is there twice", a.object));
             }
-            if a.path.iter().any(|k| !near(&k.position) || k.rotation.is_some_and(|r| !near(&r))) {
+            if a.path
+                .iter()
+                .any(|k| !near(&k.position) || k.rotation.is_some_and(|r| !near(&r)))
+            {
                 return wrong("a place of an actor is out of range");
             }
         }
         let long = |v: f32| (0.0..=3600.0).contains(&v);
-        if self.words.iter().any(|w| !long(w.seconds) || w.text.len() > 2000) || self.actors.iter().flat_map(|a| &a.animations).any(|a| !long(a.seconds)) {
+        if self
+            .words
+            .iter()
+            .any(|w| !long(w.seconds) || w.text.len() > 2000)
+            || self
+                .actors
+                .iter()
+                .flat_map(|a| &a.animations)
+                .any(|a| !long(a.seconds))
+        {
             return wrong("a length is out of range, or a text is too long");
         }
         if self.sounds.iter().any(|s| !(0.0..=4.0).contains(&s.volume)) {
@@ -325,28 +394,70 @@ impl Cutscene {
         let mut all = vec![];
         for a in &self.actors {
             let Some(o) = scene.get(a.object) else {
-                all.push(format!("there is no object with the id {} any more", a.object));
+                all.push(format!(
+                    "there is no object with the id {} any more",
+                    a.object
+                ));
                 continue;
             };
             let rig = library.rig(o);
-            for x in a.animations.iter().filter(|x| !x.name.is_empty() && x.name != "none") {
+            for x in a
+                .animations
+                .iter()
+                .filter(|x| !x.name.is_empty() && x.name != "none")
+            {
                 match rig {
                     None => all.push(format!("'{}' has no animations", o.name)),
-                    Some(r) if r.find(&x.name).is_none() => all.push(format!("'{}': {}", o.name, crate::rig::no_such(r, &x.name))),
+                    Some(r) if r.find(&x.name).is_none() => {
+                        all.push(format!("'{}': {}", o.name, crate::rig::no_such(r, &x.name)))
+                    }
                     _ => {}
                 }
             }
-            let faces = o.model.as_deref().and_then(|m| library.find(m)).map_or(vec![], |m| library.models[m].1.faces());
-            for f in a.faces.iter().filter(|f| !f.name.is_empty() && !faces.iter().any(|n| n.eq_ignore_ascii_case(&f.name))) {
-                all.push(format!("'{}' has no face '{}'{}", o.name, f.name, if faces.is_empty() { String::new() } else { format!(". There are: {}", faces.join(", ")) }));
+            let faces = o
+                .model
+                .as_deref()
+                .and_then(|m| library.find(m))
+                .map_or(vec![], |m| library.models[m].1.faces());
+            for f in a.faces.iter().filter(|f| {
+                !f.name.is_empty() && !faces.iter().any(|n| n.eq_ignore_ascii_case(&f.name))
+            }) {
+                all.push(format!(
+                    "'{}' has no face '{}'{}",
+                    o.name,
+                    f.name,
+                    if faces.is_empty() {
+                        String::new()
+                    } else {
+                        format!(". There are: {}", faces.join(", "))
+                    }
+                ));
             }
         }
-        if self.camera.iter().any(|s| s.look.is_some_and(|id| scene.get(id).is_none())) {
+        if self
+            .camera
+            .iter()
+            .any(|s| s.look.is_some_and(|id| scene.get(id).is_none()))
+        {
             all.push("the camera looks at an object that isn't there any more".into());
         }
-        let mut times = self.camera.iter().map(Timed::at).chain(self.words.iter().map(Timed::at)).chain(self.events.iter().map(Timed::at)).chain(self.actors.iter().flat_map(|a| a.path.iter().map(Timed::at).chain(a.animations.iter().map(Timed::at))));
+        let mut times = self
+            .camera
+            .iter()
+            .map(Timed::at)
+            .chain(self.words.iter().map(Timed::at))
+            .chain(self.events.iter().map(Timed::at))
+            .chain(self.actors.iter().flat_map(|a| {
+                a.path
+                    .iter()
+                    .map(Timed::at)
+                    .chain(a.animations.iter().map(Timed::at))
+            }));
         if times.any(|t| t > self.seconds) {
-            all.push(format!("something comes after its end at {} s, and is never seen", self.seconds));
+            all.push(format!(
+                "something comes after its end at {} s, and is never seen",
+                self.seconds
+            ));
         }
         all.dedup();
         all
@@ -359,12 +470,27 @@ impl Cutscene {
     /// The view at a time. `place` tells where an object is, and how tall.
     pub fn view(&self, t: f32, place: impl Fn(u32) -> Option<(Vec3, f32)>) -> Option<View> {
         let (times, ways): (Vec<f32>, Vec<Way>) = self.camera.iter().map(|s| (s.at, s.way)).unzip();
-        let of = |f: &dyn Fn(&Shot) -> Vec3| path(&times, &ways, &self.camera.iter().map(f).collect::<Vec<_>>(), t);
+        let of = |f: &dyn Fn(&Shot) -> Vec3| {
+            path(
+                &times,
+                &ways,
+                &self.camera.iter().map(f).collect::<Vec<_>>(),
+                t,
+            )
+        };
         let eye = of(&|s| s.eye.into())?;
         // Of somebody, the face is the middle of the picture and not the belt.
-        let target = of(&|s| s.look.and_then(&place).map_or(s.target.into(), |(at, tall)| at + Vec3::Y * tall * 0.25))?;
+        let target = of(&|s| {
+            s.look
+                .and_then(&place)
+                .map_or(s.target.into(), |(at, tall)| at + Vec3::Y * tall * 0.25)
+        })?;
         let lens = of(&|s| Vec3::new(s.fov, s.roll, s.shake))?;
-        Some(View { eye, rot: looking(eye, target, lens.y) * hand(t, lens.z), fov: lens.x.to_radians() })
+        Some(View {
+            eye,
+            rot: looking(eye, target, lens.y) * hand(t, lens.z),
+            fov: lens.x.to_radians(),
+        })
     }
 
     pub fn overlay(&self, t: f32) -> Overlay {
@@ -375,10 +501,24 @@ impl Cutscene {
         };
         // Nothing to slide in behind a black picture.
         let bar = |fade: f32, away: f32| if fade > 0.0 { 1.0 } else { soft(away / 0.5) };
-        let dark = |fade: f32, away: f32| if fade > 0.0 { 1.0 - soft(away / fade) } else { 0.0 };
-        let words = self.words.iter().rev().find(|w| (w.at..w.at + w.seconds).contains(&t) && !w.text.is_empty());
+        let dark = |fade: f32, away: f32| {
+            if fade > 0.0 {
+                1.0 - soft(away / fade)
+            } else {
+                0.0
+            }
+        };
+        let words = self
+            .words
+            .iter()
+            .rev()
+            .find(|w| (w.at..w.at + w.seconds).contains(&t) && !w.text.is_empty());
         Overlay {
-            bars: if self.bars { bar(self.fade_in, t).min(bar(self.fade_out, left)) } else { 0.0 },
+            bars: if self.bars {
+                bar(self.fade_in, t).min(bar(self.fade_out, left))
+            } else {
+                0.0
+            },
             black: dark(self.fade_in, t).max(dark(self.fade_out, left)),
             words: words.map(|w| (w.who.clone(), w.text.clone())),
             skip: self.skip && (0.8..4.0).contains(&t),
@@ -389,8 +529,14 @@ impl Cutscene {
 /// From a place towards a point, tilted by some degrees.
 pub fn looking(eye: Vec3, target: Vec3, roll: f32) -> Quat {
     let d = (target - eye).normalize_or(Vec3::NEG_Z);
-    let yaw = if d.x.abs() + d.z.abs() < 1e-4 { 0.0 } else { (-d.x).atan2(-d.z) };
-    Quat::from_rotation_y(yaw) * Quat::from_rotation_x(d.y.clamp(-1.0, 1.0).asin()) * Quat::from_rotation_z(roll.to_radians())
+    let yaw = if d.x.abs() + d.z.abs() < 1e-4 {
+        0.0
+    } else {
+        (-d.x).atan2(-d.z)
+    };
+    Quat::from_rotation_y(yaw)
+        * Quat::from_rotation_x(d.y.clamp(-1.0, 1.0).asin())
+        * Quat::from_rotation_z(roll.to_radians())
 }
 
 /// The slow, uneven movement of a hand that holds a camera.
@@ -398,14 +544,27 @@ fn hand(t: f32, k: f32) -> Quat {
     if k <= 0.0 {
         return Quat::IDENTITY;
     }
-    let wave = |a: f32, b: f32, c: f32| ((t * a + c).sin() + 0.6 * (t * b + a).sin() + 0.25 * (t * (a + b) * 1.7 + c).sin()) * k * 0.012;
-    Quat::from_euler(EulerRot::YXZ, wave(1.7, 3.1, 0.4), wave(2.3, 4.3, 1.9), wave(1.3, 2.9, 3.0) * 0.6)
+    let wave = |a: f32, b: f32, c: f32| {
+        ((t * a + c).sin() + 0.6 * (t * b + a).sin() + 0.25 * (t * (a + b) * 1.7 + c).sin())
+            * k
+            * 0.012
+    };
+    Quat::from_euler(
+        EulerRot::YXZ,
+        wave(1.7, 3.1, 0.4),
+        wave(2.3, 4.3, 1.9),
+        wave(1.3, 2.9, 3.0) * 0.6,
+    )
 }
 
 /// A value on its way through some others at their times.
 pub fn path(times: &[f32], ways: &[Way], values: &[Vec3], t: f32) -> Option<Vec3> {
-    let Some(i) = times.iter().rposition(|k| *k <= t) else { return values.first().copied() };
-    let Some(next) = times.get(i + 1).copied() else { return values.get(i).copied() };
+    let Some(i) = times.iter().rposition(|k| *k <= t) else {
+        return values.first().copied();
+    };
+    let Some(next) = times.get(i + 1).copied() else {
+        return values.get(i).copied();
+    };
     let (from, to, way, long) = (values[i], values[i + 1], ways[i + 1], next - times[i]);
     let u = ((t - times[i]) / long.max(1e-5)).clamp(0.0, 1.0);
     match way {
@@ -415,12 +574,21 @@ pub fn path(times: &[f32], ways: &[Way], values: &[Vec3], t: f32) -> Option<Vec3
     }
     // How fast it passes a key: as fast as the ways before and after it let it, without ever going too far.
     let speed = |k: usize| -> Vec3 {
-        let slope = |b: usize| (b > 0 && b < times.len() && ways[b] != Way::Cut).then(|| (values[b] - values[b - 1]) / (times[b] - times[b - 1]).max(1e-5));
+        let slope = |b: usize| {
+            (b > 0 && b < times.len() && ways[b] != Way::Cut)
+                .then(|| (values[b] - values[b - 1]) / (times[b] - times[b - 1]).max(1e-5))
+        };
         match (slope(k), slope(k + 1)) {
             (Some(a), Some(_)) if ways[k] == Way::Straight => a,
             (Some(_), Some(b)) if ways[k + 1] == Way::Straight => b,
             (Some(a), Some(b)) => {
-                let mix = |a: f32, b: f32| if a * b <= 0.0 { 0.0 } else { 2.0 * a * b / (a + b) };
+                let mix = |a: f32, b: f32| {
+                    if a * b <= 0.0 {
+                        0.0
+                    } else {
+                        2.0 * a * b / (a + b)
+                    }
+                };
                 Vec3::new(mix(a.x, b.x), mix(a.y, b.y), mix(a.z, b.z))
             }
             _ => Vec3::ZERO,
@@ -428,7 +596,12 @@ pub fn path(times: &[f32], ways: &[Way], values: &[Vec3], t: f32) -> Option<Vec3
     };
     let (a, b) = (speed(i) * long, speed(i + 1) * long);
     let (u2, u3) = (u * u, u * u * u);
-    Some(from * (2.0 * u3 - 3.0 * u2 + 1.0) + a * (u3 - 2.0 * u2 + u) + to * (3.0 * u2 - 2.0 * u3) + b * (u3 - u2))
+    Some(
+        from * (2.0 * u3 - 3.0 * u2 + 1.0)
+            + a * (u3 - 2.0 * u2 + u)
+            + to * (3.0 * u2 - 2.0 * u3)
+            + b * (u3 - u2),
+    )
 }
 
 /// What is painted over the picture.
@@ -451,8 +624,24 @@ impl Overlay {
         let high = area.height() * BAR;
         if self.bars > 0.0 {
             let b = high * self.bars;
-            paint.rect_filled(Rect::from_min_size(area.min, vec2(area.width(), b)), CornerRadius { nw: corner, ne: corner, ..Default::default() }, Color32::BLACK);
-            paint.rect_filled(Rect::from_min_max(pos2(area.min.x, area.max.y - b), area.max), CornerRadius { sw: corner, se: corner, ..Default::default() }, Color32::BLACK);
+            paint.rect_filled(
+                Rect::from_min_size(area.min, vec2(area.width(), b)),
+                CornerRadius {
+                    nw: corner,
+                    ne: corner,
+                    ..Default::default()
+                },
+                Color32::BLACK,
+            );
+            paint.rect_filled(
+                Rect::from_min_max(pos2(area.min.x, area.max.y - b), area.max),
+                CornerRadius {
+                    sw: corner,
+                    se: corner,
+                    ..Default::default()
+                },
+                Color32::BLACK,
+            );
         }
         if self.black > 0.0 {
             paint.rect_filled(area, CornerRadius::same(corner), black(self.black));
@@ -461,7 +650,11 @@ impl Overlay {
         let font = FontId::proportional(size);
         if let Some((who, text)) = &self.words {
             let mut job = egui::text::LayoutJob::default();
-            let style = |color| egui::TextFormat { font_id: font.clone(), color, ..Default::default() };
+            let style = |color| egui::TextFormat {
+                font_id: font.clone(),
+                color,
+                ..Default::default()
+            };
             if !who.is_empty() {
                 job.append(who, 0.0, style(Color32::from_rgb(255, 190, 120)));
                 job.append("   ", 0.0, style(Color32::WHITE));
@@ -470,22 +663,42 @@ impl Overlay {
             job.wrap.max_width = area.width() * 0.72;
             job.halign = egui::Align::Center;
             let lines = paint.layout_job(job);
-            let at = pos2(area.center().x, area.max.y - area.height() * (BAR + 0.03) - lines.size().y);
+            let at = pos2(
+                area.center().x,
+                area.max.y - area.height() * (BAR + 0.03) - lines.size().y,
+            );
             for by in [vec2(1.0, 1.0), vec2(0.0, 2.0)] {
-                paint.galley_with_override_text_color(at + by * size / 24.0, lines.clone(), black(0.75));
+                paint.galley_with_override_text_color(
+                    at + by * size / 24.0,
+                    lines.clone(),
+                    black(0.75),
+                );
             }
             paint.galley(at, lines, Color32::WHITE);
         }
         if self.skip {
-            paint.text(pos2(area.max.x - size, area.max.y - high * 0.5), Align2::RIGHT_CENTER, "Space to skip", FontId::proportional(size * 0.6), Color32::from_white_alpha(140));
+            paint.text(
+                pos2(area.max.x - size, area.max.y - high * 0.5),
+                Align2::RIGHT_CENTER,
+                "Space to skip",
+                FontId::proportional(size * 0.6),
+                Color32::from_white_alpha(140),
+            );
         }
     }
     /// The same on a finished picture, without the words.
     pub fn stain(&self, image: &mut crate::render::Image) {
-        let (high, k) = ((image.height as f32 * BAR * self.bars) as u32, 1.0 - self.black);
+        let (high, k) = (
+            (image.height as f32 * BAR * self.bars) as u32,
+            1.0 - self.black,
+        );
         for (i, p) in image.rgba.chunks_exact_mut(4).enumerate() {
             let y = i as u32 / image.width;
-            let k = if y < high || y >= image.height - high { 0.0 } else { k };
+            let k = if y < high || y >= image.height - high {
+                0.0
+            } else {
+                k
+            };
             p[..3].iter_mut().for_each(|c| *c = (*c as f32 * k) as u8);
         }
     }
@@ -541,7 +754,14 @@ fn yaw_of(q: Quat) -> f32 {
 
 /// Before the game starts: those who are only there in a cutscene aren't there yet.
 pub fn prepare(world: &mut World) {
-    let ids: Vec<u32> = world.scene.cutscenes.iter().flat_map(|c| &c.actors).filter(|a| a.only_here).map(|a| a.object).collect();
+    let ids: Vec<u32> = world
+        .scene
+        .cutscenes
+        .iter()
+        .flat_map(|c| &c.actors)
+        .filter(|a| a.only_here)
+        .map(|a| a.object)
+        .collect();
     for id in ids {
         if let Some(o) = world.scene.get_mut(id) {
             (o.visible, o.solid) = (false, false);
@@ -561,19 +781,42 @@ impl Run {
         cut.sort();
         let mut cast = vec![];
         for a in &cut.actors {
-            let Some(i) = world.at(a.object) else { continue };
+            let Some(i) = world.at(a.object) else {
+                continue;
+            };
             let (first, o) = (world.things[i].new, &world.scene.objects[i]);
             let (walks, tall) = (world.things[i].mover.is_some(), o.scale().y);
             let (animation, turn) = (o.animation.clone(), first.1);
             // They set off from where they are, unless there is a key for the start.
-            let start = (!a.path.is_empty() && a.path[0].at > 0.01).then_some((0.0, Way::Smooth, first.0, Some(turn)));
+            let start = (!a.path.is_empty() && a.path[0].at > 0.01).then_some((
+                0.0,
+                Way::Smooth,
+                first.0,
+                Some(turn),
+            ));
             let keys = a.path.iter().map(|k| {
-                let turn = k.rotation.map(|r| r.map(f32::to_radians)).map(|[x, y, z]| Quat::from_euler(EulerRot::YXZ, y, x, z));
+                let turn = k
+                    .rotation
+                    .map(|r| r.map(f32::to_radians))
+                    .map(|[x, y, z]| Quat::from_euler(EulerRot::YXZ, y, x, z));
                 (k.at, k.way, Vec3::from(k.position), turn)
             });
             let mut m = Member {
-                id: a.object, times: vec![], ways: vec![], places: vec![], turns: vec![], turned: vec![], walks, tall, yaw: yaw_of(turn), lift: 0.0,
-                only_here: a.only_here, first, animation, face: world.things[i].mover.as_ref().and_then(|m| m.motion.face), until: f32::MAX,
+                id: a.object,
+                times: vec![],
+                ways: vec![],
+                places: vec![],
+                turns: vec![],
+                turned: vec![],
+                walks,
+                tall,
+                yaw: yaw_of(turn),
+                lift: 0.0,
+                only_here: a.only_here,
+                first,
+                animation,
+                face: world.things[i].mover.as_ref().and_then(|m| m.motion.face),
+                until: f32::MAX,
             };
             let mut last = turn;
             for (at, way, place, turn) in start.into_iter().chain(keys) {
@@ -586,7 +829,12 @@ impl Run {
             }
             cast.push(m);
         }
-        let mut run = Self { cut: Rc::new(cut), time: 0.0, cast, quiet };
+        let mut run = Self {
+            cut: Rc::new(cut),
+            time: 0.0,
+            cast,
+            quiet,
+        };
         run.enter(world);
         run
     }
@@ -602,9 +850,18 @@ impl Run {
             m.put(world, 0.0, true);
         }
         if !self.quiet {
-            world.post.told.push(("cutscene_start".into(), self.cut.name.clone().into()));
+            world
+                .post
+                .told
+                .push(("cutscene_start".into(), self.cut.name.clone().into()));
             if let Some(name) = self.cut.music.clone() {
-                world.play(Sound { name, volume: world.scene.sound.music_volume, pitch: 1.0, at: None, how: How::Music(0.8) });
+                world.play(Sound {
+                    name,
+                    volume: world.scene.sound.music_volume,
+                    pitch: 1.0,
+                    at: None,
+                    how: How::Music(0.8),
+                });
             }
         }
     }
@@ -619,11 +876,20 @@ impl Run {
         let (from, to) = (self.time, self.time + STEP);
         // What is at the very start belongs to the first step, and nothing is ever done twice.
         let now = |at: f32| (from..to).contains(&at) || from == 0.0 && at <= 0.0;
-        for (m, a) in self.cast.iter_mut().map(|m| (m.id, m)).filter_map(|(id, m)| Some((m, self.cut.actors.iter().find(|a| a.object == id)?))) {
+        for (m, a) in self
+            .cast
+            .iter_mut()
+            .map(|m| (m.id, m))
+            .filter_map(|(id, m)| Some((m, self.cut.actors.iter().find(|a| a.object == id)?)))
+        {
             m.put(world, to, false);
             let ended = (from..to).contains(&m.until);
             if let Some(act) = a.animations.iter().rev().find(|x| now(x.at)) {
-                m.until = if act.seconds > 0.0 { act.at + act.seconds } else { f32::MAX };
+                m.until = if act.seconds > 0.0 {
+                    act.at + act.seconds
+                } else {
+                    f32::MAX
+                };
                 m.act(world, act);
             } else if ended {
                 m.until = f32::MAX;
@@ -637,9 +903,20 @@ impl Run {
         }
         if !self.quiet {
             for s in self.cut.sounds.iter().filter(|s| now(s.at)) {
-                world.play(Sound { name: s.name.clone(), volume: s.volume, pitch: 1.0, at: None, how: How::Once });
+                world.play(Sound {
+                    name: s.name.clone(),
+                    volume: s.volume,
+                    pitch: 1.0,
+                    at: None,
+                    how: How::Once,
+                });
             }
-            let told = self.cut.events.iter().filter(|e| now(e.at) && !e.send.is_empty()).map(|e| (e.send.clone(), e.value.clone()));
+            let told = self
+                .cut
+                .events
+                .iter()
+                .filter(|e| now(e.at) && !e.send.is_empty())
+                .map(|e| (e.send.clone(), e.value.clone()));
             world.post.told.extend(told);
         }
         self.time = to;
@@ -648,15 +925,32 @@ impl Run {
 
     /// End it now. What it would still have told the scripts is told at once, and everybody is where they would have ended up.
     pub fn finish(mut self, world: &mut World) {
-        let rest = self.cut.events.iter().filter(|e| e.at >= self.time && !e.send.is_empty()).map(|e| (e.send.clone(), e.value.clone()));
+        let rest = self
+            .cut
+            .events
+            .iter()
+            .filter(|e| e.at >= self.time && !e.send.is_empty())
+            .map(|e| (e.send.clone(), e.value.clone()));
         let early = self.time < self.cut.seconds - STEP;
         if !self.quiet {
             world.post.told.extend(rest);
-            world.post.told.push(("cutscene_end".into(), self.cut.name.clone().into()));
+            world
+                .post
+                .told
+                .push(("cutscene_end".into(), self.cut.name.clone().into()));
             if self.cut.music.is_some() {
-                let (name, volume) = (world.scene.sound.music.clone(), world.scene.sound.music_volume);
+                let (name, volume) = (
+                    world.scene.sound.music.clone(),
+                    world.scene.sound.music_volume,
+                );
                 let name = if name == "none" { String::new() } else { name };
-                world.play(Sound { name, volume, pitch: 1.0, at: None, how: How::Music(1.5) });
+                world.play(Sound {
+                    name,
+                    volume,
+                    pitch: 1.0,
+                    at: None,
+                    how: How::Music(1.5),
+                });
             }
         }
         for m in &mut self.cast {
@@ -705,16 +999,33 @@ impl Run {
         let to = to.clamp(0.0, self.cut.seconds);
         // A little further is quickest by going there.
         if to < self.time || to > self.time + 0.5 {
-            let busy = |a: &Actor| a.animations.iter().filter(|x| x.at <= to).map(|x| x.at).next_back();
+            let busy = |a: &Actor| {
+                a.animations
+                    .iter()
+                    .filter(|x| x.at <= to)
+                    .map(|x| x.at)
+                    .next_back()
+            };
             let began = self.cut.actors.iter().filter_map(busy).fold(to, f32::min);
             let from = began.clamp((to - 6.0).max(0.0), (to - 0.9).max(0.0));
             for m in &mut self.cast {
                 m.rest(world);
                 (m.until, m.lift, m.yaw) = (f32::MAX, 0.0, yaw_of(m.first.1));
                 m.put(world, from, true);
-                let Some(a) = self.cut.actors.iter().find(|a| a.object == m.id) else { continue };
-                if let Some(x) = a.animations.iter().rev().find(|x| x.at < from && (x.hold || x.at + x.seconds > from)) {
-                    m.until = if x.seconds > 0.0 { x.at + x.seconds } else { f32::MAX };
+                let Some(a) = self.cut.actors.iter().find(|a| a.object == m.id) else {
+                    continue;
+                };
+                if let Some(x) = a
+                    .animations
+                    .iter()
+                    .rev()
+                    .find(|x| x.at < from && (x.hold || x.at + x.seconds > from))
+                {
+                    m.until = if x.seconds > 0.0 {
+                        x.at + x.seconds
+                    } else {
+                        f32::MAX
+                    };
                     m.act(world, x);
                 }
                 if let Some(x) = a.faces.iter().rev().find(|x| x.at < from) {
@@ -746,9 +1057,14 @@ impl Run {
         };
         // At a cut there is nothing in between.
         let now = (self.time - STEP * (1.0 - t)).max(0.0);
-        let cut = self.cut.camera.iter().any(|s| s.way == Way::Cut && s.at > now && s.at <= self.time + 1e-3);
+        let cut = self
+            .cut
+            .camera
+            .iter()
+            .any(|s| s.way == Way::Cut && s.at > now && s.at <= self.time + 1e-3);
         // Time goes in steps, so a key may be reached a hair before its own time.
-        self.cut.view(if cut { self.time } else { now } + 1e-3, place)
+        self.cut
+            .view(if cut { self.time } else { now } + 1e-3, place)
     }
     pub fn overlay(&self) -> Overlay {
         self.cut.overlay(self.time)
@@ -757,13 +1073,19 @@ impl Run {
 
 impl Member {
     fn put(&mut self, world: &mut World, t: f32, jump: bool) {
-        let Some(mut at) = path(&self.times, &self.ways, &self.places, t) else { return };
+        let Some(mut at) = path(&self.times, &self.ways, &self.places, t) else {
+            return;
+        };
         let i = self.times.iter().rposition(|k| *k <= t);
         let before = path(&self.times, &self.ways, &self.places, t - STEP).unwrap_or(at);
         let cut = i.is_some_and(|i| self.ways[i] == Way::Cut && self.times[i] > t - STEP);
         let jump = jump || cut;
         let turn = if self.walks {
-            let speed = if jump { path(&self.times, &self.ways, &self.places, t + STEP).unwrap_or(at) - at } else { at - before } / STEP;
+            let speed = if jump {
+                path(&self.times, &self.ways, &self.places, t + STEP).unwrap_or(at) - at
+            } else {
+                at - before
+            } / STEP;
             let flat = speed.with_y(0.0);
             let wanted = if flat.length() > 0.12 * self.tall.max(0.1) {
                 Some(flat.x.atan2(flat.z))
@@ -777,16 +1099,30 @@ impl Member {
             }
             // Up to half a metre above or below the path, people stand on whatever is there.
             let id = self.id as u128;
-            let down = world.ray(at, Vec3::NEG_Y, self.tall * 0.5 + 0.5, |d| d == id || d == PLAYER);
-            let lift = down.map_or(0.0, |h| self.tall * 0.5 - h.distance).clamp(-0.5, 0.5);
-            self.lift += (lift - self.lift) * if jump { 1.0 } else { 1.0 - (-STEP * 14.0).exp() };
+            let down = world.ray(at, Vec3::NEG_Y, self.tall * 0.5 + 0.5, |d| {
+                d == id || d == PLAYER
+            });
+            let lift = down
+                .map_or(0.0, |h| self.tall * 0.5 - h.distance)
+                .clamp(-0.5, 0.5);
+            self.lift += (lift - self.lift)
+                * if jump {
+                    1.0
+                } else {
+                    1.0 - (-STEP * 14.0).exp()
+                };
             at.y += self.lift;
             Quat::from_rotation_y(self.yaw)
         } else {
             match i {
                 Some(i) if i + 1 < self.times.len() && self.ways[i + 1] != Way::Cut => {
-                    let u = ((t - self.times[i]) / (self.times[i + 1] - self.times[i]).max(1e-5)).clamp(0.0, 1.0);
-                    let u = if self.ways[i + 1] == Way::Smooth { u * u * (3.0 - 2.0 * u) } else { u };
+                    let u = ((t - self.times[i]) / (self.times[i + 1] - self.times[i]).max(1e-5))
+                        .clamp(0.0, 1.0);
+                    let u = if self.ways[i + 1] == Way::Smooth {
+                        u * u * (3.0 - 2.0 * u)
+                    } else {
+                        u
+                    };
                     self.turns[i].slerp(self.turns[i + 1], u)
                 }
                 Some(i) => self.turns[i],
@@ -799,10 +1135,16 @@ impl Member {
     fn act(&self, world: &mut World, act: &Act) {
         let Some(i) = world.at(self.id) else { return };
         let (t, o) = (&mut world.things[i], &mut world.scene.objects[i]);
-        let Some(m) = t.mover.as_deref_mut() else { return };
+        let Some(m) = t.mover.as_deref_mut() else {
+            return;
+        };
         if act.seconds > 0.0 || act.name.is_empty() {
             m.motion.stop();
-            o.animation = if act.name.is_empty() { self.animation.clone() } else { Some(act.name.clone()).filter(|n| n == "none" || m.rig.find(n).is_some()) };
+            o.animation = if act.name.is_empty() {
+                self.animation.clone()
+            } else {
+                Some(act.name.clone()).filter(|n| n == "none" || m.rig.find(n).is_some())
+            };
         } else {
             o.animation = self.animation.clone();
             // A model that has no such animation goes on as it was. The editor shows that.
@@ -812,9 +1154,14 @@ impl Member {
 
     fn look(&self, world: &mut World, name: Option<&str>) {
         let Some(i) = world.at(self.id) else { return };
-        let model = world.scene.objects[i].model.as_deref().and_then(|m| world.library.find(m));
+        let model = world.scene.objects[i]
+            .model
+            .as_deref()
+            .and_then(|m| world.library.find(m));
         let faces = model.map_or(vec![], |m| world.library.models[m].1.faces());
-        let face = name.and_then(|n| faces.iter().position(|f| f.eq_ignore_ascii_case(n))).map(|f| f as u8);
+        let face = name
+            .and_then(|n| faces.iter().position(|f| f.eq_ignore_ascii_case(n)))
+            .map(|f| f as u8);
         if let Some(m) = world.things[i].mover.as_deref_mut() {
             m.motion.face = face;
             world.changed = true;
@@ -853,7 +1200,12 @@ impl Preview {
         world.physics.step();
         prepare(&mut world);
         let run = Run::new(&mut world, cut, true);
-        Some(Self { stamp: stamp(), world, run, spare: 0.0 })
+        Some(Self {
+            stamp: stamp(),
+            world,
+            run,
+            spare: 0.0,
+        })
     }
     /// Another version of the same cutscene, or another one, in the same world.
     pub fn change(&mut self, cut: &Cutscene) {
@@ -905,18 +1257,91 @@ mod tests {
         let size = model.size.to_array();
         library.models.push(("someone".into(), model));
         let mut scene = Scene::default();
-        scene.add(Object { position: [0.0, -0.5, 0.0], size: [80.0, 1.0, 80.0], ..Default::default() });
-        scene.add(Object { name: "Hero".into(), shape: Shape::Model, model: Some("someone".into()), size, position: [0.0, size[1] * 0.5, 0.0], ..Default::default() });
-        scene.add(Object { name: "Gate".into(), position: [5.0, 1.0, 0.0], ..Default::default() });
+        scene.add(Object {
+            position: [0.0, -0.5, 0.0],
+            size: [80.0, 1.0, 80.0],
+            ..Default::default()
+        });
+        scene.add(Object {
+            name: "Hero".into(),
+            shape: Shape::Model,
+            model: Some("someone".into()),
+            size,
+            position: [0.0, size[1] * 0.5, 0.0],
+            ..Default::default()
+        });
+        scene.add(Object {
+            name: "Gate".into(),
+            position: [5.0, 1.0, 0.0],
+            ..Default::default()
+        });
         let y = size[1] * 0.5;
         scene.cutscenes.push(Cutscene {
             seconds: 4.0,
-            camera: vec![Shot { eye: [0.0, 1.0, 9.0], look: Some(2), ..Default::default() }, Shot { at: 2.0, eye: [4.0, 1.0, 9.0], fov: 30.0, look: Some(2), ..Default::default() }, Shot { at: 3.0, eye: [-5.0, 3.0, 0.0], way: Way::Cut, ..Default::default() }],
-            actors: vec![
-                Actor { object: 2, path: vec![Stand { at: 1.0, position: [0.0, y, 0.0], ..Default::default() }, Stand { at: 3.0, position: [4.0, y, 0.0], ..Default::default() }], animations: vec![Act { at: 3.2, name: "Wave".into(), ..Default::default() }], faces: vec![Mood { at: 0.5, name: "happy".into() }], ..Default::default() },
-                Actor { object: 3, only_here: true, path: vec![Stand { at: 2.0, position: [5.0, 3.0, 0.0], rotation: Some([0.0, 90.0, 0.0]), ..Default::default() }], ..Default::default() },
+            camera: vec![
+                Shot {
+                    eye: [0.0, 1.0, 9.0],
+                    look: Some(2),
+                    ..Default::default()
+                },
+                Shot {
+                    at: 2.0,
+                    eye: [4.0, 1.0, 9.0],
+                    fov: 30.0,
+                    look: Some(2),
+                    ..Default::default()
+                },
+                Shot {
+                    at: 3.0,
+                    eye: [-5.0, 3.0, 0.0],
+                    way: Way::Cut,
+                    ..Default::default()
+                },
             ],
-            words: vec![Words { at: 1.0, seconds: 1.0, who: "Aki".into(), text: "Hello".into() }],
+            actors: vec![
+                Actor {
+                    object: 2,
+                    path: vec![
+                        Stand {
+                            at: 1.0,
+                            position: [0.0, y, 0.0],
+                            ..Default::default()
+                        },
+                        Stand {
+                            at: 3.0,
+                            position: [4.0, y, 0.0],
+                            ..Default::default()
+                        },
+                    ],
+                    animations: vec![Act {
+                        at: 3.2,
+                        name: "Wave".into(),
+                        ..Default::default()
+                    }],
+                    faces: vec![Mood {
+                        at: 0.5,
+                        name: "happy".into(),
+                    }],
+                    ..Default::default()
+                },
+                Actor {
+                    object: 3,
+                    only_here: true,
+                    path: vec![Stand {
+                        at: 2.0,
+                        position: [5.0, 3.0, 0.0],
+                        rotation: Some([0.0, 90.0, 0.0]),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            words: vec![Words {
+                at: 1.0,
+                seconds: 1.0,
+                who: "Aki".into(),
+                text: "Hello".into(),
+            }],
             ..Default::default()
         });
         (scene, Rc::new(library))
@@ -931,8 +1356,15 @@ mod tests {
             assert!((at(*t) - v.x).abs() < 1e-5);
         }
         let all: Vec<f32> = (0..=400).map(|i| at(i as f32 * 0.01)).collect();
-        assert!(all.iter().all(|v| (-1.0..=2.0).contains(v)), "never past a key");
-        assert!(all.windows(3).all(|w| (w[2] - 2.0 * w[1] + w[0]).abs() < 0.002), "no jerks");
+        assert!(
+            all.iter().all(|v| (-1.0..=2.0).contains(v)),
+            "never past a key"
+        );
+        assert!(
+            all.windows(3)
+                .all(|w| (w[2] - 2.0 * w[1] + w[0]).abs() < 0.002),
+            "no jerks"
+        );
         assert!(at(0.05) < 0.03 && at(-1.0) == 0.0 && at(9.0) == -1.0);
         let ways = [Way::Smooth, Way::Straight, Way::Cut, Way::Smooth];
         let at = |t: f32| path(&times, &ways, &values, t).unwrap().x;
@@ -946,7 +1378,11 @@ mod tests {
         let feet = |p: &Preview| {
             let t = &p.world.things[p.world.at(2).unwrap()];
             let m = t.mover.as_ref().unwrap();
-            (t.new, m.motion.playing(&m.rig).map(str::to_string), m.motion.face)
+            (
+                t.new,
+                m.motion.playing(&m.rig).map(str::to_string),
+                m.motion.face,
+            )
         };
         let mut played = Preview::new(&scene, library.clone(), "intro").unwrap();
         for (until, doing) in [(2.0, "Walk"), (3.6, "Wave")] {
@@ -957,32 +1393,80 @@ mod tests {
             sought.seek(4.0);
             sought.seek(until);
             let (a, b) = (feet(&played), feet(&sought));
-            assert!(a.0.0.distance(b.0.0) < 0.01 && a.0.1.angle_between(b.0.1) < 0.05, "{until}: {a:?} {b:?}");
-            assert!(a.1 == b.1 && a.1.as_deref() == Some(doing) && a.2 == b.2 && a.2.is_some(), "{until}: {a:?} {b:?}");
+            assert!(
+                a.0.0.distance(b.0.0) < 0.01 && a.0.1.angle_between(b.0.1) < 0.05,
+                "{until}: {a:?} {b:?}"
+            );
+            assert!(
+                a.1 == b.1 && a.1.as_deref() == Some(doing) && a.2 == b.2 && a.2.is_some(),
+                "{until}: {a:?} {b:?}"
+            );
             let (v, w) = (played.view().unwrap(), sought.view().unwrap());
             assert!(v.eye.distance(w.eye) < 0.01 && v.rot.angle_between(w.rot) < 0.01);
         }
         // They look where they go, and the camera at them until the cut.
         played.seek(2.0);
         let (at, turn) = feet(&played).0;
-        assert!((turn * Vec3::Z).x > 0.95 && at.x > 1.5 && at.x < 2.5, "{at} {turn}");
+        assert!(
+            (turn * Vec3::Z).x > 0.95 && at.x > 1.5 && at.x < 2.5,
+            "{at} {turn}"
+        );
         let v = played.view().unwrap();
         assert!((v.rot * Vec3::NEG_Z).dot((at + Vec3::Y * 0.4 - v.eye).normalize()) > 0.99);
         played.seek(3.0);
         assert_eq!(played.view().unwrap().eye, Vec3::new(-5.0, 3.0, 0.0));
         let gate = played.world.object(3).unwrap();
-        assert!(gate.visible && (gate.position[1] - 3.0).abs() < 1e-3 && (gate.rotation[1] - 90.0).abs() < 0.1, "{gate:?}");
-        assert!(scene.cutscenes[0].overlay(1.5).words.is_some() && scene.cutscenes[0].overlay(2.5).words.is_none());
+        assert!(
+            gate.visible
+                && (gate.position[1] - 3.0).abs() < 1e-3
+                && (gate.rotation[1] - 90.0).abs() < 0.1,
+            "{gate:?}"
+        );
+        assert!(
+            scene.cutscenes[0].overlay(1.5).words.is_some()
+                && scene.cutscenes[0].overlay(2.5).words.is_none()
+        );
     }
 
     #[test]
     fn wrong_ones_are_refused() {
         let ok = Cutscene::default();
         assert!(ok.check().is_ok());
-        assert!(Cutscene { name: " ".into(), ..ok.clone() }.check().is_err());
-        assert!(Cutscene { seconds: f32::NAN, ..ok.clone() }.check().is_err());
-        assert!(Cutscene { camera: vec![Shot { fov: 300.0, ..Default::default() }], ..ok.clone() }.check().is_err());
-        assert!(Cutscene { actors: vec![Actor::default(), Actor::default()], ..ok.clone() }.check().is_err());
+        assert!(
+            Cutscene {
+                name: " ".into(),
+                ..ok.clone()
+            }
+            .check()
+            .is_err()
+        );
+        assert!(
+            Cutscene {
+                seconds: f32::NAN,
+                ..ok.clone()
+            }
+            .check()
+            .is_err()
+        );
+        assert!(
+            Cutscene {
+                camera: vec![Shot {
+                    fov: 300.0,
+                    ..Default::default()
+                }],
+                ..ok.clone()
+            }
+            .check()
+            .is_err()
+        );
+        assert!(
+            Cutscene {
+                actors: vec![Actor::default(), Actor::default()],
+                ..ok.clone()
+            }
+            .check()
+            .is_err()
+        );
         let text = serde_json::to_string(&stage().0).unwrap();
         assert_eq!(serde_json::from_str::<Scene>(&text).unwrap(), stage().0);
     }

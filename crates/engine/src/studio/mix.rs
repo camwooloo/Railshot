@@ -31,21 +31,36 @@ struct Event {
 /// All notes of a track in the order of time.
 fn events(piece: &Piece, track: &Track, number: usize, version: u32) -> Vec<Event> {
     let beat = piece.beat();
-    let mut r = Random::new(version.wrapping_mul(7717) ^ track.name.bytes().fold(number as u32 + 11, |a, b| a.wrapping_mul(31).wrapping_add(b as u32)));
+    let mut r = Random::new(
+        version.wrapping_mul(7717)
+            ^ track.name.bytes().fold(number as u32 + 11, |a, b| {
+                a.wrapping_mul(31).wrapping_add(b as u32)
+            }),
+    );
     let mut all = vec![];
     let swung = |at: f32| {
         let half = (at * 2.0).round();
-        if piece.swing > 0.0 && (at * 2.0 - half).abs() < 0.01 && half as i64 % 2 == 1 { at + piece.swing / 6.0 } else { at }
+        if piece.swing > 0.0 && (at * 2.0 - half).abs() < 0.01 && half as i64 % 2 == 1 {
+            at + piece.swing / 6.0
+        } else {
+            at
+        }
     };
     for c in &track.clips {
-        let Some(p) = track.patterns.get(&c.pattern) else { continue };
+        let Some(p) = track.patterns.get(&c.pattern) else {
+            continue;
+        };
         for time in 0..c.times {
             let from = c.at + p.beats * time as f32;
             for n in p.notes.iter().filter(|n| n.at < p.beats) {
                 let mut at = swung(from + n.at) as f64 * beat;
                 let mut strong = n.strong;
                 if track.human > 0.0 {
-                    at += (r.both() + r.both()) as f64 * 0.5 * track.human as f64 * 0.018 * RATE as f64;
+                    at += (r.both() + r.both()) as f64
+                        * 0.5
+                        * track.human as f64
+                        * 0.018
+                        * RATE as f64;
                     strong *= 1.0 + r.both() * 0.22 * track.human;
                 }
                 if version > 0 {
@@ -54,8 +69,17 @@ fn events(piece: &Piece, track: &Track, number: usize, version: u32) -> Vec<Even
                 }
                 // A note never lasts longer than its piece does.
                 let long = (n.long as f64 * beat).max(48.0) as usize;
-                let start = Start { pitch: n.pitch, strong: strong.clamp(0.0, 1.0), long: Some(long), seed: (r.next() * 1e9) as u32, from: None };
-                all.push(Event { at: at.max(0.0) as usize, start });
+                let start = Start {
+                    pitch: n.pitch,
+                    strong: strong.clamp(0.0, 1.0),
+                    long: Some(long),
+                    seed: (r.next() * 1e9) as u32,
+                    from: None,
+                };
+                all.push(Event {
+                    at: at.max(0.0) as usize,
+                    start,
+                });
             }
         }
     }
@@ -94,7 +118,11 @@ impl Player {
             voices: vec![],
             effects: vec![],
             duck: vec![],
-            shift: if version > 0 { Random::new(version * 101).both() * piece.vary * 2.5 } else { 0.0 },
+            shift: if version > 0 {
+                Random::new(version * 101).both() * piece.vary * 2.5
+            } else {
+                0.0
+            },
             volume: -1.0,
             beat: piece.beat(),
             peak: 0.0,
@@ -119,8 +147,12 @@ impl Player {
         self.events = events(piece, t, number, version);
         self.next = self.events.partition_point(|e| e.at < at);
         let on: Vec<_> = t.effects.iter().filter(|e| !e.off).collect();
-        if on.len() == self.effects.len() && on.iter().zip(&self.effects).all(|(a, b)| a.kind == b.kind) {
-            on.iter().zip(&mut self.effects).for_each(|(e, r)| r.change(e));
+        if on.len() == self.effects.len()
+            && on.iter().zip(&self.effects).all(|(a, b)| a.kind == b.kind)
+        {
+            on.iter()
+                .zip(&mut self.effects)
+                .for_each(|(e, r)| r.change(e));
         } else {
             self.effects = on.into_iter().filter_map(Running::new).collect();
         }
@@ -129,7 +161,11 @@ impl Player {
             && let Some(i) = piece.tracks.iter().position(|o| o.name == d.by)
         {
             let only = d.note.as_deref().and_then(|n| read_pitch(n).ok());
-            self.duck = events(piece, &piece.tracks[i], i, version).iter().filter(|e| only.is_none_or(|n| n == e.start.pitch)).map(|e| e.at).collect();
+            self.duck = events(piece, &piece.tracks[i], i, version)
+                .iter()
+                .filter(|e| only.is_none_or(|n| n == e.start.pitch))
+                .map(|e| e.at)
+                .collect();
         }
         self.track = t.clone();
     }
@@ -163,7 +199,8 @@ impl Player {
         if self.voices.len() >= MOST_VOICES {
             self.voices.remove(0);
         }
-        self.voices.push(Voice::new(&self.patch, s, self.sample.as_ref()));
+        self.voices
+            .push(Voice::new(&self.patch, s, self.sample.as_ref()));
     }
 
     fn moved(&self, name: &str, beat: f32) -> Option<f32> {
@@ -172,19 +209,36 @@ impl Player {
         if i == 0 {
             return Some(points[0][1]);
         }
-        let (a, Some(b)) = (points[i - 1], points.get(i)) else { return Some(points[i - 1][1]) };
+        let (a, Some(b)) = (points[i - 1], points.get(i)) else {
+            return Some(points[i - 1][1]);
+        };
         let k = (beat - a[0]) / (b[0] - a[0]).max(1e-4);
-        Some(if name == "cutoff" { a[1] * (b[1] / a[1]).powf(k) } else { a[1] + (b[1] - a[1]) * k })
+        Some(if name == "cutoff" {
+            a[1] * (b[1] / a[1]).powf(k)
+        } else {
+            a[1] + (b[1] - a[1]) * k
+        })
     }
 
     /// Add the next block to the mix, and to what goes into the shared room and echo.
     /// `at` is nothing while the piece stands still and only notes from a keyboard sound.
-    fn play(&mut self, at: Option<usize>, silent: bool, mix: &mut [Pair], room: &mut [Pair], echo: &mut [Pair]) {
+    fn play(
+        &mut self,
+        at: Option<usize>,
+        silent: bool,
+        mix: &mut [Pair],
+        room: &mut [Pair],
+        echo: &mut [Pair],
+    ) {
         let n = mix.len();
         let mut buf = [[0f32; 2]; BLOCK];
         let buf = &mut buf[..n];
         let beat = at.map_or(0.0, |a| (a as f64 / self.beat) as f32);
-        let moved = Moved { cutoff: self.moved("cutoff", beat), resonance: self.moved("resonance", beat), pitch: self.moved("pitch", beat).unwrap_or(0.0) + self.shift };
+        let moved = Moved {
+            cutoff: self.moved("cutoff", beat),
+            resonance: self.moved("resonance", beat),
+            pitch: self.moved("pitch", beat).unwrap_or(0.0) + self.shift,
+        };
         if let Some(at) = at {
             while let Some(e) = self.events.get(self.next).filter(|e| e.at < at + n) {
                 let (from, s) = (e.at.saturating_sub(at), e.start);
@@ -204,14 +258,22 @@ impl Player {
         }
         self.voices.retain(|v| !v.finished());
         // A track that has been still for long has nothing left in its effects.
-        self.quiet = if self.voices.is_empty() { self.quiet + n } else { 0 };
+        self.quiet = if self.voices.is_empty() {
+            self.quiet + n
+        } else {
+            0
+        };
         if self.quiet > (RATE * 24.0) as usize {
             return;
         }
         for e in &mut self.effects {
             e.run(buf);
         }
-        let mut want = if silent { 0.0 } else { from_db(self.track.volume + self.moved("volume", beat).unwrap_or(0.0)) };
+        let mut want = if silent {
+            0.0
+        } else {
+            from_db(self.track.volume + self.moved("volume", beat).unwrap_or(0.0))
+        };
         if let (Some(d), Some(at)) = (&self.track.duck, at) {
             let i = self.duck.partition_point(|a| *a < at + n);
             if i > 0 {
@@ -224,7 +286,10 @@ impl Player {
         }
         let step = (want - self.volume) * (n as f32 / RATE / 0.003).min(1.0) / n as f32;
         let pan = self.moved("pan", beat).unwrap_or(self.track.pan);
-        let (to_room, to_echo) = (self.moved("room", beat).unwrap_or(self.track.room), self.moved("echo", beat).unwrap_or(self.track.echo));
+        let (to_room, to_echo) = (
+            self.moved("room", beat).unwrap_or(self.track.room),
+            self.moved("echo", beat).unwrap_or(self.track.echo),
+        );
         for (i, b) in buf.iter().enumerate() {
             self.volume += step;
             let y = placed(b.map(|v| v * self.volume), pan);
@@ -252,7 +317,9 @@ pub struct Mixer {
 impl Mixer {
     pub fn new(piece: &Arc<Piece>, version: u32, samples: &Samples) -> Self {
         let mut m = Self {
-            players: (0..piece.tracks.len()).map(|i| Player::new(piece, i, version, samples)).collect(),
+            players: (0..piece.tracks.len())
+                .map(|i| Player::new(piece, i, version, samples))
+                .collect(),
             room: Reverb::new(),
             echo: Echoes::new(),
             master: vec![],
@@ -264,21 +331,32 @@ impl Mixer {
     }
     fn shared(&mut self) {
         let p = &self.piece;
-        self.room.set(p.room.size, p.room.seconds, p.room.bright, p.room.before);
-        (self.echo.seconds, self.echo.again, self.echo.bright) = (p.echo.beats * 60.0 / p.tempo, p.echo.again, p.echo.bright);
+        self.room
+            .set(p.room.size, p.room.seconds, p.room.bright, p.room.before);
+        (self.echo.seconds, self.echo.again, self.echo.bright) =
+            (p.echo.beats * 60.0 / p.tempo, p.echo.again, p.echo.bright);
         let on: Vec<_> = p.master.iter().filter(|e| !e.off).collect();
-        if on.len() == self.master.len() && on.iter().zip(&self.master).all(|(a, b)| a.kind == b.kind) {
-            on.iter().zip(&mut self.master).for_each(|(e, r)| r.change(e));
+        if on.len() == self.master.len()
+            && on.iter().zip(&self.master).all(|(a, b)| a.kind == b.kind)
+        {
+            on.iter()
+                .zip(&mut self.master)
+                .for_each(|(e, r)| r.change(e));
         } else {
             self.master = on.into_iter().filter_map(Running::new).collect();
         }
     }
     /// Go on with a changed piece from this sample.
     pub fn set(&mut self, piece: &Arc<Piece>, samples: &Samples, at: usize) {
-        let mut old: Vec<Option<Player>> = std::mem::take(&mut self.players).into_iter().map(Some).collect();
+        let mut old: Vec<Option<Player>> = std::mem::take(&mut self.players)
+            .into_iter()
+            .map(Some)
+            .collect();
         for (i, t) in piece.tracks.iter().enumerate() {
             // A track is known by its name, or by its place when it was only renamed.
-            let found = old.iter().position(|p| p.as_ref().is_some_and(|p| p.track.name == t.name));
+            let found = old
+                .iter()
+                .position(|p| p.as_ref().is_some_and(|p| p.track.name == t.name));
             let player = match found.and_then(|j| old[j].take()) {
                 Some(mut p) => {
                     p.set(piece, i, self.version, samples, at);
@@ -308,7 +386,10 @@ impl Mixer {
     }
     pub fn key_up(&mut self, track: usize, pitch: u8) {
         if let Some(p) = self.players.get_mut(track) {
-            p.voices.iter_mut().filter(|v| v.pitch == pitch).for_each(Voice::let_go);
+            p.voices
+                .iter_mut()
+                .filter(|v| v.pitch == pitch)
+                .for_each(Voice::let_go);
         }
     }
 
@@ -328,7 +409,13 @@ impl Mixer {
                 let [mix, room, echo] = &mut sums;
                 for from in (0..n).step_by(BLOCK) {
                     let r = from..(from + BLOCK).min(n);
-                    p.play(at.map(|a| a + from), silent, &mut mix[r.clone()], &mut room[r.clone()], &mut echo[r]);
+                    p.play(
+                        at.map(|a| a + from),
+                        silent,
+                        &mut mix[r.clone()],
+                        &mut room[r.clone()],
+                        &mut echo[r],
+                    );
                 }
             }
             sums
@@ -341,7 +428,9 @@ impl Mixer {
             all
         });
         let mut all = all.into_iter();
-        let Some([mut mix, mut room, mut echo]) = all.next() else { return };
+        let Some([mut mix, mut room, mut echo]) = all.next() else {
+            return;
+        };
         for [m, r, e] in all {
             for i in 0..n {
                 for s in 0..2 {
@@ -356,8 +445,14 @@ impl Mixer {
         }
         for i in 0..n {
             // Echoes are heard in the room too.
-            let y = self.room.next([room[i][0] + echo[i][0] * 0.25, room[i][1] + echo[i][1] * 0.25]);
-            out[i] = [mix[i][0] + echo[i][0] + y[0] * 1.6, mix[i][1] + echo[i][1] + y[1] * 1.6];
+            let y = self.room.next([
+                room[i][0] + echo[i][0] * 0.25,
+                room[i][1] + echo[i][1] * 0.25,
+            ]);
+            out[i] = [
+                mix[i][0] + echo[i][0] + y[0] * 1.6,
+                mix[i][1] + echo[i][1] + y[1] * 1.6,
+            ];
         }
         mix.clear();
         for b in out.chunks_mut(BLOCK) {
@@ -384,19 +479,38 @@ pub fn samples(piece: &Piece, folder: &Path) -> Result<Samples, String> {
     type Known = HashMap<PathBuf, (Option<SystemTime>, Arc<Vec<Pair>>)>;
     static KNOWN: OnceLock<Mutex<Known>> = OnceLock::new();
     let mut all = Samples::new();
-    for t in piece.tracks.iter().filter(|t| t.instrument.kind == Kind::Sample) {
+    for t in piece
+        .tracks
+        .iter()
+        .filter(|t| t.instrument.kind == Kind::Sample)
+    {
         let name = &t.instrument.file;
         if all.contains_key(name) {
             continue;
         }
-        let path = crate::audio::files(folder).into_iter().find(|f| f.0 == *name).ok_or_else(|| format!("track '{}': there is no sound file '{name}' in the sounds folder", t.name))?.1;
-        let time = std::fs::metadata(&path).ok().and_then(|m| m.modified().ok());
+        let path = crate::audio::files(folder)
+            .into_iter()
+            .find(|f| f.0 == *name)
+            .ok_or_else(|| {
+                format!(
+                    "track '{}': there is no sound file '{name}' in the sounds folder",
+                    t.name
+                )
+            })?
+            .1;
+        let time = std::fs::metadata(&path)
+            .ok()
+            .and_then(|m| m.modified().ok());
         let known = KNOWN.get_or_init(Default::default);
-        let found = known.lock().ok().and_then(|k| k.get(&path).filter(|k| k.0 == time).map(|k| k.1.clone()));
+        let found = known
+            .lock()
+            .ok()
+            .and_then(|k| k.get(&path).filter(|k| k.0 == time).map(|k| k.1.clone()));
         let data = match found {
             Some(d) => d,
             None => {
-                let d = kira::sound::static_sound::StaticSoundData::from_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                let d = kira::sound::static_sound::StaticSoundData::from_file(&path)
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
                 let step = d.sample_rate as f64 / RATE as f64;
                 let count = (d.frames.len() as f64 / step) as usize;
                 let get = |i: usize| d.frames.get(i).map_or([0.0; 2], |f| [f.left, f.right]);
@@ -428,7 +542,11 @@ pub fn render(piece: &Arc<Piece>, version: u32, samples: &Samples, threads: usiz
     while data.len() < most {
         let from = data.len();
         // An endless piece has to be cut exactly at its end, so chunks never cross it.
-        let n = CHUNK.min(if from < body { body - from } else { most - from });
+        let n = CHUNK.min(if from < body {
+            body - from
+        } else {
+            most - from
+        });
         data.resize(from + n, [0.0; 2]);
         // Notes that would start after the end belong to nothing.
         mixer.play((from < body).then_some(from), &mut data[from..], threads);
@@ -445,14 +563,26 @@ pub fn render(piece: &Arc<Piece>, version: u32, samples: &Samples, threads: usiz
         }
     }
     let now = measure::loudness(&data);
-    let gain = if now > -90.0 { (piece.loudness - now).clamp(-40.0, 40.0) } else { 0.0 };
+    let gain = if now > -90.0 {
+        (piece.loudness - now).clamp(-40.0, 40.0)
+    } else {
+        0.0
+    };
     let push = from_db(gain);
     let mut limiter = Limiter::new();
     let ahead = 96;
     // Run it in, so that the start of an endless piece fits its end. The limiter answers a moment late.
-    let run_in = if piece.endless { (RATE as usize).min(body) } else { 0 };
+    let run_in = if piece.endless {
+        (RATE as usize).min(body)
+    } else {
+        0
+    };
     let before: Vec<Pair> = data[data.len() - run_in..].to_vec();
-    let after: Vec<Pair> = if piece.endless { data[..ahead.min(body)].to_vec() } else { vec![[0.0; 2]; ahead] };
+    let after: Vec<Pair> = if piece.endless {
+        data[..ahead.min(body)].to_vec()
+    } else {
+        vec![[0.0; 2]; ahead]
+    };
     let mut all = before;
     let top = data.iter().flatten().fold(0.0f32, |a, v| a.max(v.abs())) * push;
     all.append(&mut data);
@@ -461,7 +591,10 @@ pub fn render(piece: &Arc<Piece>, version: u32, samples: &Samples, threads: usiz
     let mut data: Vec<Pair> = all.split_off(run_in + ahead);
     if !piece.endless {
         // Leave out the silence at the end, and never end with a click.
-        let last = data.iter().rposition(|d| d[0].abs().max(d[1].abs()) > 1e-4).unwrap_or(0);
+        let last = data
+            .iter()
+            .rposition(|d| d[0].abs().max(d[1].abs()) > 1e-4)
+            .unwrap_or(0);
         data.truncate((last + 1).max(480));
         let n = data.len();
         for (i, d) in data.iter_mut().rev().take(480.min(n)).enumerate() {
@@ -471,7 +604,11 @@ pub fn render(piece: &Arc<Piece>, version: u32, samples: &Samples, threads: usiz
     Done {
         data,
         gain,
-        tracks: mixer.players.iter().map(|p| p.weight.loudness().filter(|l| *l > -70.0).map(|l| l + gain)).collect(),
+        tracks: mixer
+            .players
+            .iter()
+            .map(|p| p.weight.loudness().filter(|l| *l > -70.0).map(|l| l + gain))
+            .collect(),
         held: (super::dsp::to_db(top) - super::dsp::to_db(TOP)).max(0.0),
     }
 }

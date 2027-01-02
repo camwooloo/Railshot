@@ -257,43 +257,106 @@ pub const SCARF: Rgb = Rgb::hex(0xa3262c);
 
 impl Default for Character {
     fn default() -> Self {
-        Self { look: Kind::Solid, about: String::new(), skin: Rgb::hex(0xfbe2d4), height: 1.75, build: 0.5, head: 0.5, stance: Stance::Relaxed, face: Face::default(), eyes: Eyes::default(), hair: Hair::default(), outfit: Outfit::default(), armour: Armour::default() }
+        Self {
+            look: Kind::Solid,
+            about: String::new(),
+            skin: Rgb::hex(0xfbe2d4),
+            height: 1.75,
+            build: 0.5,
+            head: 0.5,
+            stance: Stance::Relaxed,
+            face: Face::default(),
+            eyes: Eyes::default(),
+            hair: Hair::default(),
+            outfit: Outfit::default(),
+            armour: Armour::default(),
+        }
     }
 }
 impl Default for Face {
     fn default() -> Self {
-        Self { width: 0.5, length: 0.5, jaw: 0.5, chin: 0.5, nose: 0.5, mouth: 0.5, brows: 0.5, mood: 0.5, age: 0.0, mark: Mark::None }
+        Self {
+            width: 0.5,
+            length: 0.5,
+            jaw: 0.5,
+            chin: 0.5,
+            nose: 0.5,
+            mouth: 0.5,
+            brows: 0.5,
+            mood: 0.5,
+            age: 0.0,
+            mark: Mark::None,
+        }
     }
 }
 impl Default for Eyes {
     fn default() -> Self {
-        Self { color: Rgb::hex(0xe07a1e), shape: EyeShape::Almond, size: 0.5, tilt: 0.5, open: 0.5, lashes: 0.5 }
+        Self {
+            color: Rgb::hex(0xe07a1e),
+            shape: EyeShape::Almond,
+            size: 0.5,
+            tilt: 0.5,
+            open: 0.5,
+            lashes: 0.5,
+        }
     }
 }
 impl Default for Hair {
     fn default() -> Self {
-        Self { style: HairStyle::Long, color: Rgb::hex(0xc4c2d0), tips: None, length: 0.5, fringe: 0.5, curl: false, lines: None, pin: true }
+        Self {
+            style: HairStyle::Long,
+            color: Rgb::hex(0xc4c2d0),
+            tips: None,
+            length: 0.5,
+            fringe: 0.5,
+            curl: false,
+            lines: None,
+            pin: true,
+        }
     }
 }
 impl Default for Outfit {
     fn default() -> Self {
-        Self { top: Top::Jacket, length: 0.4, waist: Waist::Corset, cut: Cut::Skirts, main: Rgb::hex(0x34323e), second: Rgb::hex(0xded5c8), accent: Rgb::hex(0xb98d50), lining: None, scarf: Maybe::Color(SCARF), cape: true, crown: Crown::None, torn: 0.5 }
+        Self {
+            top: Top::Jacket,
+            length: 0.4,
+            waist: Waist::Corset,
+            cut: Cut::Skirts,
+            main: Rgb::hex(0x34323e),
+            second: Rgb::hex(0xded5c8),
+            accent: Rgb::hex(0xb98d50),
+            lining: None,
+            scarf: Maybe::Color(SCARF),
+            cape: true,
+            crown: Crown::None,
+            torn: 0.5,
+        }
     }
 }
 impl Default for Armour {
     fn default() -> Self {
-        Self { amount: Amount::Light, style: Style::Thorn, metal: Rgb::hex(0x686672), accent: None }
+        Self {
+            amount: Amount::Light,
+            style: Style::Thorn,
+            metal: Rgb::hex(0x686672),
+            accent: None,
+        }
     }
 }
 
 /// Darker or lighter, a little of `to` at a time.
 pub fn towards(c: Rgb, to: [f32; 3], k: f32) -> Rgb {
-    Rgb(std::array::from_fn(|i| (c.0[i] as f32 * (1.0 - k) + to[i] * k).round().clamp(0.0, 255.0) as u8))
+    Rgb(std::array::from_fn(|i| {
+        (c.0[i] as f32 * (1.0 - k) + to[i] * k)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    }))
 }
 
 impl Character {
     pub fn read(text: &str) -> Result<Self, String> {
-        let c: Self = serde_json::from_str(text).map_err(|e| format!("character: {e}. The settings are: {GUIDE}"))?;
+        let c: Self = serde_json::from_str(text)
+            .map_err(|e| format!("character: {e}. The settings are: {GUIDE}"))?;
         c.check()?;
         Ok(c)
     }
@@ -301,16 +364,32 @@ impl Character {
         let all = [
             ("build", self.build),
             ("head", self.head),
-            ("face.length", self.face.length), ("face.jaw", self.face.jaw), ("face.brows", self.face.brows), ("face.mood", self.face.mood), ("face.age", self.face.age),
-            ("face.width", self.face.width), ("face.chin", self.face.chin), ("face.nose", self.face.nose), ("face.mouth", self.face.mouth),
-            ("eyes.size", self.eyes.size), ("eyes.tilt", self.eyes.tilt), ("eyes.open", self.eyes.open), ("eyes.lashes", self.eyes.lashes),
-            ("hair.length", self.hair.length), ("hair.fringe", self.hair.fringe), ("outfit.torn", self.outfit.torn), ("outfit.length", self.outfit.length),
+            ("face.length", self.face.length),
+            ("face.jaw", self.face.jaw),
+            ("face.brows", self.face.brows),
+            ("face.mood", self.face.mood),
+            ("face.age", self.face.age),
+            ("face.width", self.face.width),
+            ("face.chin", self.face.chin),
+            ("face.nose", self.face.nose),
+            ("face.mouth", self.face.mouth),
+            ("eyes.size", self.eyes.size),
+            ("eyes.tilt", self.eyes.tilt),
+            ("eyes.open", self.eyes.open),
+            ("eyes.lashes", self.eyes.lashes),
+            ("hair.length", self.hair.length),
+            ("hair.fringe", self.hair.fringe),
+            ("outfit.torn", self.outfit.torn),
+            ("outfit.length", self.outfit.length),
         ];
         if let Some((name, v)) = all.iter().find(|(_, v)| !(0.0..=1.0).contains(v)) {
             return Err(format!("{name} is {v}, but it must be from 0 to 1"));
         }
         if !(0.3..=10.0).contains(&self.height) {
-            return Err(format!("height is {}, but it must be from 0.3 to 10 metres", self.height));
+            return Err(format!(
+                "height is {}, but it must be from 0.3 to 10 metres",
+                self.height
+            ));
         }
         Ok(())
     }
@@ -324,7 +403,9 @@ impl Character {
 
     /// Colours that follow others until they are chosen.
     pub fn lining(&self) -> Rgb {
-        self.outfit.lining.unwrap_or(towards(self.outfit.main, [40.0, 8.0, 16.0], 0.6))
+        self.outfit
+            .lining
+            .unwrap_or(towards(self.outfit.main, [40.0, 8.0, 16.0], 0.6))
     }
     pub fn trims(&self) -> Rgb {
         self.armour.accent.unwrap_or(self.outfit.accent)
@@ -340,14 +421,23 @@ impl Character {
 /// The file of the character with this full model name, seen from the project's `models` folder.
 pub fn file(models: &Path, full: &str) -> Result<PathBuf, String> {
     let name = plain_name(full.strip_prefix(PREFIX).ok_or("not a character")?)?;
-    Ok(models.parent().unwrap_or(models).join("characters").join(format!("{name}.json")))
+    Ok(models
+        .parent()
+        .unwrap_or(models)
+        .join("characters")
+        .join(format!("{name}.json")))
 }
 /// The settings of a character as they are written down: in the project, or in the engine for the enemies that come with it.
 pub fn text(models: &Path, full: &str) -> Result<String, String> {
     let path = file(models, full)?;
     std::fs::read_to_string(&path)
         .or_else(|_| crate::foes::look(full).map(String::from).ok_or(()))
-        .map_err(|_| format!("there is no {} in the project. Make it with make_character", path.file_name().unwrap_or_default().display()))
+        .map_err(|_| {
+            format!(
+                "there is no {} in the project. Make it with make_character",
+                path.file_name().unwrap_or_default().display()
+            )
+        })
 }
 pub fn load(models: &Path, full: &str) -> Result<Model, String> {
     Character::read(&text(models, full)?)?.make()
@@ -360,7 +450,13 @@ mod tests {
     #[test]
     fn characters_follow_their_settings() {
         assert_eq!(Character::read("{}").unwrap(), Character::default());
-        for wrong in [r#"{"eyes":{"size":2}}"#, r#"{"height":19}"#, r#"{"hair":{"style":"mohawk"}}"#, r#"{"wings":1}"#, r##"{"skin":"#12"}"##] {
+        for wrong in [
+            r#"{"eyes":{"size":2}}"#,
+            r#"{"height":19}"#,
+            r#"{"hair":{"style":"mohawk"}}"#,
+            r#"{"wings":1}"#,
+            r##"{"skin":"#12"}"##,
+        ] {
             assert!(Character::read(wrong).is_err(), "{wrong}");
         }
         assert!(file(Path::new("x/models"), "character/../y").is_err());
@@ -372,11 +468,32 @@ mod tests {
             r##"{"height":1.6,"build":0,"stance":"weary","outfit":{"top":"wrap","cut":"robe","scarf":false,"cape":false,"crown":"mask","torn":0},"armour":{"amount":"full","style":"knight"},"face":{"length":1,"jaw":1,"age":1,"mark":"paint"},"hair":{"style":"braid","length":1,"fringe":1}}"##,
             r##"{"height":1.9,"build":1,"head":1,"face":{"width":0,"chin":1,"nose":1,"mouth":0},"eyes":{"size":1,"tilt":1,"open":1,"lashes":1},"armour":{"amount":"none"},"outfit":{"top":"jacket","length":1,"waist":"sash","cut":"coat","torn":1},"hair":{"style":"short","length":0,"fringe":0}}"##,
         ];
-        let made: Vec<Model> = std::thread::scope(|s| texts.map(|t| s.spawn(move || Character::read(t).unwrap().make().unwrap())).into_iter().map(|t| t.join().unwrap()).collect());
+        let made: Vec<Model> = std::thread::scope(|s| {
+            texts
+                .map(|t| s.spawn(move || Character::read(t).unwrap().make().unwrap()))
+                .into_iter()
+                .map(|t| t.join().unwrap())
+                .collect()
+        });
         for m in &made {
-            assert!(m.mesh.indices.len() / 3 < 165_000, "{} triangles", m.mesh.indices.len() / 3);
-            assert!(m.rig.as_ref().unwrap().clips.iter().any(|c| c.name.eq_ignore_ascii_case("walk")));
-            assert!((m.centre.y - m.size.y * 0.5).abs() < 0.05, "it stands at {}", m.centre.y - m.size.y * 0.5);
+            assert!(
+                m.mesh.indices.len() / 3 < 165_000,
+                "{} triangles",
+                m.mesh.indices.len() / 3
+            );
+            assert!(
+                m.rig
+                    .as_ref()
+                    .unwrap()
+                    .clips
+                    .iter()
+                    .any(|c| c.name.eq_ignore_ascii_case("walk"))
+            );
+            assert!(
+                (m.centre.y - m.size.y * 0.5).abs() < 0.05,
+                "it stands at {}",
+                m.centre.y - m.size.y * 0.5
+            );
         }
         assert!(made[1].size.y > made[0].size.y * 1.12);
     }

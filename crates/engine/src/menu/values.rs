@@ -52,7 +52,10 @@ impl<'a> Known<'a> {
     }
     /// A number that is written down, or the value of this name.
     pub fn number(&self, text: &str) -> Option<f64> {
-        text.trim().parse().ok().or_else(|| self.get(text).map(|v| number(&v)))
+        text.trim()
+            .parse()
+            .ok()
+            .or_else(|| self.get(text).map(|v| number(&v)))
     }
 
     /// Words with {coins}, {health:0}, {time:time} or {key:jump} in them.
@@ -63,11 +66,18 @@ impl<'a> Known<'a> {
         let mut out = String::with_capacity(text.len() + 16);
         let mut rest = text;
         while let Some(i) = rest.find('{') {
-            let Some(end) = rest[i..].find('}') else { break };
+            let Some(end) = rest[i..].find('}') else {
+                break;
+            };
             out.push_str(&rest[..i]);
             let inner = &rest[i + 1..i + end];
             match inner.rsplit_once(':').filter(|(_, f)| FORMATS.contains(f)) {
-                Some((name, format)) => out.push_str(&self.get(name).map(|v| formed(&v, format)).unwrap_or_default()),
+                Some((name, format)) => out.push_str(
+                    &self
+                        .get(name)
+                        .map(|v| formed(&v, format))
+                        .unwrap_or_default(),
+                ),
                 None => out.push_str(&self.get(inner).map(|v| plain(&v)).unwrap_or_default()),
             }
             rest = &rest[i + end + 1..];
@@ -78,7 +88,10 @@ impl<'a> Known<'a> {
 
     /// Whether a condition holds. Nothing to ask is always true.
     pub fn holds(&self, condition: &str) -> bool {
-        condition.trim().is_empty() || condition.split(" or ").any(|any| any.split(" and ").all(|one| self.one(one.trim())))
+        condition.trim().is_empty()
+            || condition
+                .split(" or ")
+                .any(|any| any.split(" and ").all(|one| self.one(one.trim())))
     }
     fn one(&self, c: &str) -> bool {
         let Some((name, sign, want)) = compared(c) else {
@@ -88,7 +101,10 @@ impl<'a> Known<'a> {
             };
         };
         let have = self.get(name).unwrap_or(Cow::Owned(Value::Null));
-        let want: Cow<Value> = match (want.parse::<f64>(), want.strip_prefix('"').and_then(|w| w.strip_suffix('"'))) {
+        let want: Cow<Value> = match (
+            want.parse::<f64>(),
+            want.strip_prefix('"').and_then(|w| w.strip_suffix('"')),
+        ) {
             (Ok(n), _) => Cow::Owned(json!(n)),
             (_, Some(w)) => Cow::Owned(json!(w)),
             _ if matches!(want, "true" | "false") => Cow::Owned(json!(want == "true")),
@@ -122,9 +138,17 @@ fn inside<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
 }
 
 fn compared(c: &str) -> Option<(&str, &str, &str)> {
-    let at = c.find(['=', '<', '>']).map(|i| if c[..i].ends_with('!') { i - 1 } else { i })?;
-    let sign = ["!=", "<=", ">=", "==", "=", "<", ">"].into_iter().find(|s| c[at..].starts_with(s))?;
-    Some((c[..at].trim(), if sign == "==" { "=" } else { sign }, c[at + sign.len()..].trim()))
+    let at = c
+        .find(['=', '<', '>'])
+        .map(|i| if c[..i].ends_with('!') { i - 1 } else { i })?;
+    let sign = ["!=", "<=", ">=", "==", "=", "<", ">"]
+        .into_iter()
+        .find(|s| c[at..].starts_with(s))?;
+    Some((
+        c[..at].trim(),
+        if sign == "==" { "=" } else { sign },
+        c[at + sign.len()..].trim(),
+    ))
 }
 
 pub fn check_condition(text: &str) -> Result<(), String> {
@@ -139,7 +163,9 @@ pub fn check_condition(text: &str) -> Result<(), String> {
             None => c.strip_prefix('!').unwrap_or(c),
         };
         if name.is_empty() || name.contains([' ', '(', ')', '!', '<', '>', '=', '"']) {
-            return Err(format!("'{text}' can't be read as a condition. Write has_key, !has_key, health < 30, mode = fight, or several with 'and' and 'or'"));
+            return Err(format!(
+                "'{text}' can't be read as a condition. Write has_key, !has_key, health < 30, mode = fight, or several with 'and' and 'or'"
+            ));
         }
     }
     Ok(())
@@ -193,7 +219,11 @@ fn formed(v: &Value, format: &str) -> String {
         "upper" => plain(v).to_uppercase(),
         _ => {
             let s = n.max(0.0) as u64;
-            if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
+            if s >= 3600 {
+                format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+            } else {
+                format!("{}:{:02}", s / 60, s % 60)
+            }
         }
     }
 }
@@ -210,13 +240,36 @@ mod tests {
         let settings: Values = serde_json::from_value(json!({ "volume": 0.8 })).unwrap();
         let keys = BTreeMap::from([("jump".to_string(), "Space".to_string())]);
         let item = json!({ "name": "Lamp", "price": 30 });
-        let k = Known { values: &values, settings: &settings, keys: &keys, item: None };
-        assert_eq!(k.words("{coins} of 20, {health:0}, {health}, {time:time}"), "12 of 20, 37, 37.46, 1:15");
+        let k = Known {
+            values: &values,
+            settings: &settings,
+            keys: &keys,
+            item: None,
+        };
+        assert_eq!(
+            k.words("{coins} of 20, {health:0}, {health}, {time:time}"),
+            "12 of 20, 37, 37.46, 1:15"
+        );
         assert_eq!(k.words("{boss.name} {boss.life:percent} {setting:volume:percent} [{key:jump}] {nothing}{bag.2} {bag:count} {open"), "Ash 50% 80% [Space] map 2 {open");
         for (c, want) in [
-            ("", true), ("coins", true), ("has_key", false), ("!has_key", true), ("!nothing", true), ("coins >= 12", true), ("coins<12", false),
-            ("mode = fight", true), ("mode != fight", false), ("coins >= price", true), ("has_key or coins > 3", true), ("has_key and coins > 3", false),
-            ("bag = 2", true), ("boss.life < 1", true), ("nothing = 0", true), ("mode = \"fight\"", true), ("has_key = false", true), ("setting:volume > 0.5", true),
+            ("", true),
+            ("coins", true),
+            ("has_key", false),
+            ("!has_key", true),
+            ("!nothing", true),
+            ("coins >= 12", true),
+            ("coins<12", false),
+            ("mode = fight", true),
+            ("mode != fight", false),
+            ("coins >= price", true),
+            ("has_key or coins > 3", true),
+            ("has_key and coins > 3", false),
+            ("bag = 2", true),
+            ("boss.life < 1", true),
+            ("nothing = 0", true),
+            ("mode = \"fight\"", true),
+            ("has_key = false", true),
+            ("setting:volume > 0.5", true),
         ] {
             check_condition(c).unwrap();
             assert_eq!(k.holds(c), want, "{c}");
@@ -224,7 +277,10 @@ mod tests {
         for c in ["a b", "= 3", "coins >", "!"] {
             assert!(check_condition(c).is_err(), "{c}");
         }
-        let k = Known { item: Some((&item, 3)), ..k };
+        let k = Known {
+            item: Some((&item, 3)),
+            ..k
+        };
         assert_eq!(k.words("{index}. {name} {price}"), "3. Lamp 30");
         assert!(!k.holds("coins >= price"));
     }

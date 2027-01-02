@@ -36,7 +36,10 @@ pub fn sheet(ctx: &egui::Context) -> Option<TextureHandle> {
 /// Where a picture is on the sheet.
 pub fn place(n: usize) -> Rect {
     let size = vec2(1.0 / ACROSS as f32, 1.0 / DOWN as f32);
-    Rect::from_min_size(pos2((n % ACROSS) as f32 * size.x, (n / ACROSS) as f32 * size.y), size)
+    Rect::from_min_size(
+        pos2((n % ACROSS) as f32 * size.x, (n / ACROSS) as f32 * size.y),
+        size,
+    )
 }
 
 /// The effect at this age, seen from the front and a little from above. `frame` is what `Effect::frame` says.
@@ -45,14 +48,19 @@ pub fn draw(e: &Effect, age: f32, frame: (f32, f32), r: Rect, sheet: &TextureHan
     let (middle, radius) = frame;
     let scale = r.height().min(r.width()) * 0.42 / radius;
     let (sin, cos) = 0.28f32.sin_cos();
-    let see = |p: Vec3| flat(p.x, -((p.y + e.height - middle) * cos - p.z * sin)) * scale + flat(r.center().x, r.center().y);
+    let see = |p: Vec3| {
+        flat(p.x, -((p.y + e.height - middle) * cos - p.z * sin)) * scale
+            + flat(r.center().x, r.center().y)
+    };
     let turn = e.turned();
     for l in e.layers.iter().filter(|l| l.on) {
         let first = super::pictures::place(l.look);
         for run in l.runs(e, age, f32::INFINITY) {
             let skip = run.count.div_ceil(MOST);
             for i in (0..run.count).step_by(skip as usize) {
-                let Some(p) = l.particle(&run, i, age, 3, turn, -e.height) else { continue };
+                let Some(p) = l.particle(&run, i, age, 3, turn, -e.height) else {
+                    continue;
+                };
                 let n = run.first.wrapping_add(i);
                 let color = paint(l, &p, skip as f32);
                 match l.form {
@@ -69,11 +77,22 @@ pub fn draw(e: &Effect, age: f32, frame: (f32, f32), r: Rect, sheet: &TextureHan
                             Facing::Flat => {
                                 let (s, c) = p.turn.sin_cos();
                                 let lay = |v: Vec3| see(p.at + turn * v * p.size * 0.5 * big) - at;
-                                (across, up) = (lay(Vec3::new(c, 0.0, s)), lay(Vec3::new(s, 0.0, -c) * l.long));
+                                (across, up) = (
+                                    lay(Vec3::new(c, 0.0, s)),
+                                    lay(Vec3::new(s, 0.0, -c) * l.long),
+                                );
                             }
                             Facing::Flight => {
                                 let old = (p.life * l.life).max(0.001);
-                                let way = see(p.at) - see(l.way(n, 3, turn, (old - 0.02).max(0.0), run.born + run.step * i as f32, -e.height));
+                                let way = see(p.at)
+                                    - see(l.way(
+                                        n,
+                                        3,
+                                        turn,
+                                        (old - 0.02).max(0.0),
+                                        run.born + run.step * i as f32,
+                                        -e.height,
+                                    ));
                                 let d = way.normalize_or(flat(0.0, -1.0));
                                 up = d * (half * l.long + way.length() / 0.02 * l.stretch * 0.5);
                                 across = -d.perp() * half;
@@ -81,7 +100,8 @@ pub fn draw(e: &Effect, age: f32, frame: (f32, f32), r: Rect, sheet: &TextureHan
                             Facing::Free => {
                                 let (s, c) = p.turn.sin_cos();
                                 let lean = (p.turn * 1.3 + p.chance[0] * 6.0).cos();
-                                (across, up) = (flat(c, s) * half * lean, flat(s, -c) * half * l.long);
+                                (across, up) =
+                                    (flat(c, s) * half * lean, flat(s, -c) * half * l.long);
                             }
                             _ => {
                                 let (s, c) = p.turn.sin_cos();
@@ -89,23 +109,55 @@ pub fn draw(e: &Effect, age: f32, frame: (f32, f32), r: Rect, sheet: &TextureHan
                             }
                         }
                         // Pictures of flames stand on their foot.
-                        let at = if l.facing == Facing::Upright { at + up * 0.8 } else { at };
+                        let at = if l.facing == Facing::Upright {
+                            at + up * 0.8
+                        } else {
+                            at
+                        };
                         let kind = first.0 + (p.chance[2] * first.1 as f32) as usize % first.1;
-                        quad(&mut m, [at - across + up, at + across + up, at - across - up, at + across - up], place(kind), color);
+                        quad(
+                            &mut m,
+                            [
+                                at - across + up,
+                                at + across + up,
+                                at - across - up,
+                                at + across - up,
+                            ],
+                            place(kind),
+                            color,
+                        );
                     }
                     Form::Trails => {
                         let (born, old) = (run.born + run.step * i as f32, p.life * l.life);
-                        let points: Vec<Vec2> = (0..=6).map(|k| see(l.way(n, 3, turn, (old - l.trail * k as f32 / 6.0).max(0.0), born, -e.height))).collect();
+                        let points: Vec<Vec2> = (0..=6)
+                            .map(|k| {
+                                see(l.way(
+                                    n,
+                                    3,
+                                    turn,
+                                    (old - l.trail * k as f32 / 6.0).max(0.0),
+                                    born,
+                                    -e.height,
+                                ))
+                            })
+                            .collect();
                         line(&mut m, &points, p.size * scale, color, true);
                     }
                     Form::Bolts => {
                         let to = turn * Vec3::from(l.aim).normalize_or(Vec3::Y) * l.reach;
                         let side = to.any_orthonormal_vector();
-                        let points: Vec<Vec2> = (0..=PIECES).map(|k| {
-                            let t = k as f32 / PIECES as f32;
-                            let c = chance(k.wrapping_mul(97).wrapping_add((age * 14.0) as u32 * 31), n);
-                            see(p.at + to * t + side * (c[0] - 0.5) * l.stir * (t * (1.0 - t) * 4.0).min(1.0))
-                        }).collect();
+                        let points: Vec<Vec2> = (0..=PIECES)
+                            .map(|k| {
+                                let t = k as f32 / PIECES as f32;
+                                let c = chance(
+                                    k.wrapping_mul(97).wrapping_add((age * 14.0) as u32 * 31),
+                                    n,
+                                );
+                                see(p.at
+                                    + to * t
+                                    + side * (c[0] - 0.5) * l.stir * (t * (1.0 - t) * 4.0).min(1.0))
+                            })
+                            .collect();
                         line(&mut m, &points, p.size * scale, color, false);
                     }
                 }
@@ -127,8 +179,17 @@ fn paint(l: &Layer, p: &Particle, more: f32) -> Color32 {
 
 fn quad(m: &mut Mesh, corners: [Vec2; 4], uv: Rect, color: Color32) {
     let n = m.vertices.len() as u32;
-    for (p, uv) in corners.into_iter().zip([uv.left_top(), uv.right_top(), uv.left_bottom(), uv.right_bottom()]) {
-        m.vertices.push(egui::epaint::Vertex { pos: Pos2::new(p.x, p.y), uv, color });
+    for (p, uv) in corners.into_iter().zip([
+        uv.left_top(),
+        uv.right_top(),
+        uv.left_bottom(),
+        uv.right_bottom(),
+    ]) {
+        m.vertices.push(egui::epaint::Vertex {
+            pos: Pos2::new(p.x, p.y),
+            uv,
+            color,
+        });
     }
     m.indices.extend([n, n + 1, n + 2, n + 2, n + 1, n + 3]);
 }
@@ -139,13 +200,25 @@ fn line(m: &mut Mesh, points: &[Vec2], wide: f32, color: Color32, ends: bool) {
     let uv = place(0);
     let wide = wide.max(1.2);
     for (k, w) in points.windows(2).enumerate() {
-        let t = if ends { 1.0 - k as f32 / points.len() as f32 } else { 1.0 };
+        let t = if ends {
+            1.0 - k as f32 / points.len() as f32
+        } else {
+            1.0
+        };
         let side = (w[1] - w[0]).normalize_or_zero().perp() * wide * t;
         if side == Vec2::ZERO {
             continue;
         }
-        let uv = Rect::from_min_max(pos2(uv.left(), uv.center().y), pos2(uv.right(), uv.center().y));
-        quad(m, [w[0] - side, w[0] + side, w[1] - side, w[1] + side], uv, color.gamma_multiply(t));
+        let uv = Rect::from_min_max(
+            pos2(uv.left(), uv.center().y),
+            pos2(uv.right(), uv.center().y),
+        );
+        quad(
+            m,
+            [w[0] - side, w[0] + side, w[1] - side, w[1] + side],
+            uv,
+            color.gamma_multiply(t),
+        );
     }
 }
 

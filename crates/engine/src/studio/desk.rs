@@ -74,7 +74,10 @@ impl Desk {
     /// Begin a new piece that is in no file yet.
     pub fn begin(&mut self, name: &str, piece: Piece) {
         self.put(name, Arc::new(piece));
-        self.saved = Arc::new(Piece { tempo: 0.0, ..Default::default() });
+        self.saved = Arc::new(Piece {
+            tempo: 0.0,
+            ..Default::default()
+        });
     }
     fn put(&mut self, name: &str, piece: Arc<Piece>) {
         self.name = name.into();
@@ -96,7 +99,10 @@ impl Desk {
         self.save()
     }
     pub fn close(&mut self) {
-        *self = Self { revision: self.revision + 1, ..Self::new(std::mem::take(&mut self.folder)) };
+        *self = Self {
+            revision: self.revision + 1,
+            ..Self::new(std::mem::take(&mut self.folder))
+        };
     }
 
     /// A change that belongs to one undo step together with the next ones, until `commit`.
@@ -131,20 +137,27 @@ impl Desk {
     }
     pub fn undo(&mut self) -> bool {
         self.commit();
-        let Some(p) = self.undo.pop() else { return false };
+        let Some(p) = self.undo.pop() else {
+            return false;
+        };
         self.redo.push(std::mem::replace(&mut self.piece, p));
         self.touched();
         true
     }
     pub fn redo(&mut self) -> bool {
         self.commit();
-        let Some(p) = self.redo.pop() else { return false };
+        let Some(p) = self.redo.pop() else {
+            return false;
+        };
         self.undo.push(std::mem::replace(&mut self.piece, p));
         self.touched();
         true
     }
     pub fn can(&self) -> (bool, bool) {
-        (!self.undo.is_empty() || self.before.is_some(), !self.redo.is_empty())
+        (
+            !self.undo.is_empty() || self.before.is_some(),
+            !self.redo.is_empty(),
+        )
     }
 
     /// Work out the finished sound in the background when the piece has changed. Returns true when news came in.
@@ -159,7 +172,10 @@ impl Desk {
                 Err(mpsc::TryRecvError::Disconnected) => self.coming = None,
                 Err(mpsc::TryRecvError::Empty) => {}
             }
-        } else if self.is_open() && self.worked != self.revision && (self.known.is_none() || self.changed.elapsed() > CALM) {
+        } else if self.is_open()
+            && self.worked != self.revision
+            && (self.known.is_none() || self.changed.elapsed() > CALM)
+        {
             self.worked = self.revision;
             let (send, coming) = mpsc::channel();
             self.coming = Some(coming);
@@ -168,8 +184,16 @@ impl Desk {
                 let samples = mix::samples(&piece, &folder).unwrap_or_default();
                 let done = mix::render(&piece, 0, &samples, 4);
                 let each = (done.data.len() / 1500).max(1);
-                let wave = done.data.chunks(each).map(|c| c.iter().flatten().fold(0.0f32, |a, v| a.max(v.abs()))).collect();
-                let _ = send.send(Known { gain: done.gain, report: measure::report(&piece, &done), wave });
+                let wave = done
+                    .data
+                    .chunks(each)
+                    .map(|c| c.iter().flatten().fold(0.0f32, |a, v| a.max(v.abs())))
+                    .collect();
+                let _ = send.send(Known {
+                    gain: done.gain,
+                    report: measure::report(&piece, &done),
+                    wave,
+                });
             });
         }
         false

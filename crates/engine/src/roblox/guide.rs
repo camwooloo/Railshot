@@ -70,6 +70,9 @@ READY SCRIPTS, to use without writing anything: use_roblox_scripts puts them int
 "##;
 
 pub fn guide() -> String {
-    let ready: Vec<String> = READY.iter().map(|r: &Ready| format!("{}: {}", r.name, r.about())).collect();
+    let ready: Vec<String> = READY
+        .iter()
+        .map(|r: &Ready| format!("{}: {}", r.name, r.about()))
+        .collect();
     format!("{GUIDE}{}", ready.join("\n"))
 }

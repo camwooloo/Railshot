@@ -43,7 +43,11 @@ impl Lens {
     }
     fn to_screen(&self, c: Vec4) -> Pos2 {
         let n = c / c.w;
-        self.rect.min + vec2((n.x * 0.5 + 0.5) * self.rect.width(), (0.5 - n.y * 0.5) * self.rect.height())
+        self.rect.min
+            + vec2(
+                (n.x * 0.5 + 0.5) * self.rect.width(),
+                (0.5 - n.y * 0.5) * self.rect.height(),
+            )
     }
     pub fn point(&self, p: Vec3) -> Option<Pos2> {
         let c = self.clip(p);
@@ -66,8 +70,12 @@ impl Lens {
         let x = (p.x - self.rect.min.x) / self.rect.width() * 2.0 - 1.0;
         let y = 1.0 - (p.y - self.rect.min.y) / self.rect.height() * 2.0;
         let t = (self.view.fov * 0.5).tan();
-        let dir = self.view.rot * Vec3::new(x * t * self.rect.aspect_ratio(), y * t, -1.0).normalize();
-        Ray { from: self.view.eye, dir }
+        let dir =
+            self.view.rot * Vec3::new(x * t * self.rect.aspect_ratio(), y * t, -1.0).normalize();
+        Ray {
+            from: self.view.eye,
+            dir,
+        }
     }
 }
 
@@ -98,9 +106,21 @@ pub fn pick(doc: &Doc, ray: &Ray) -> Option<u32> {
 
 /// Where something dropped here would stand: on what lies there, or on the ground.
 pub fn ground(doc: &Doc, ray: &Ray) -> Vec3 {
-    let thing = doc.scene.objects.iter().filter(|o| o.shape != Shape::None && o.visible).filter_map(|o| hit_box(o, ray)).min_by(f32::total_cmp);
-    let floor = (ray.dir.y < -0.01).then(|| -ray.from.y / ray.dir.y).filter(|t| *t > 0.0);
-    let land = doc.scene.land.as_ref().and_then(|l| l.ray(ray.from, ray.dir, 3000.0));
+    let thing = doc
+        .scene
+        .objects
+        .iter()
+        .filter(|o| o.shape != Shape::None && o.visible)
+        .filter_map(|o| hit_box(o, ray))
+        .min_by(f32::total_cmp);
+    let floor = (ray.dir.y < -0.01)
+        .then(|| -ray.from.y / ray.dir.y)
+        .filter(|t| *t > 0.0);
+    let land = doc
+        .scene
+        .land
+        .as_ref()
+        .and_then(|l| l.ray(ray.from, ray.dir, 3000.0));
     // Below the edge of the land there is nothing to stand on.
     let t = match (thing, land.or(floor.filter(|_| doc.scene.land.is_none()))) {
         (Some(a), Some(b)) => a.min(b),
@@ -111,7 +131,11 @@ pub fn ground(doc: &Doc, ray: &Ray) -> Vec3 {
 
 /// What the handles turn with: the world, or the object.
 pub fn frame(o: &Object, tool: Tool, own: bool) -> Quat {
-    if own || tool == Tool::Size { o.quat() } else { Quat::IDENTITY }
+    if own || tool == Tool::Size {
+        o.quat()
+    } else {
+        Quat::IDENTITY
+    }
 }
 
 /// The point on the handle's line or plane that the ray points at.
@@ -140,7 +164,10 @@ pub fn slide(handle: Handle, at: Vec3, turn: Quat, ray: &Ray) -> Option<Vec3> {
 
 /// The angle around a ring's axis, or nothing if the ring is seen from its side.
 pub fn angle(i: usize, at: Vec3, turn: Quat, p: Vec3) -> f32 {
-    let (a, b) = (turn * Vec3::AXES[(i + 1) % 3], turn * Vec3::AXES[(i + 2) % 3]);
+    let (a, b) = (
+        turn * Vec3::AXES[(i + 1) % 3],
+        turn * Vec3::AXES[(i + 2) % 3],
+    );
     let d = p - at;
     d.dot(b).atan2(d.dot(a))
 }
@@ -165,35 +192,60 @@ pub fn handles(lens: &Lens, at: Vec3, turn: Quat, tool: Tool) -> Vec<Shown> {
     let mut all = vec![];
     // Always the same size on screen.
     let size = (at - lens.view.eye).length() * (lens.view.fov * 0.5).tan() * 0.22;
-    let Some(middle) = lens.point(at) else { return all };
+    let Some(middle) = lens.point(at) else {
+        return all;
+    };
     let axis = |i: usize| turn * Vec3::AXES[i % 3];
-    let one = |handle, points| Shown { handle, points, near: vec![] };
+    let one = |handle, points| Shown {
+        handle,
+        points,
+        near: vec![],
+    };
     match tool {
         Tool::Pick => {}
         Tool::Move => {
             for i in 0..3 {
                 let (a, b) = (axis(i + 1), axis(i + 2));
-                let corners = [(0.26, 0.26), (0.5, 0.26), (0.5, 0.5), (0.26, 0.5)].map(|(x, y)| lens.point(at + (a * x + b * y) * size));
+                let corners = [(0.26, 0.26), (0.5, 0.26), (0.5, 0.5), (0.26, 0.5)]
+                    .map(|(x, y)| lens.point(at + (a * x + b * y) * size));
                 if let Some(points) = corners.into_iter().collect() {
                     all.push(one(Handle::Plane(i), points));
                 }
             }
-            all.extend((0..3).filter_map(|i| Some(one(Handle::Axis(i), lens.line(at, at + axis(i) * size)?.to_vec()))));
+            all.extend((0..3).filter_map(|i| {
+                Some(one(
+                    Handle::Axis(i),
+                    lens.line(at, at + axis(i) * size)?.to_vec(),
+                ))
+            }));
         }
         Tool::Turn => {
             let eye = (lens.view.eye - at).normalize_or(Vec3::Z);
             for i in 0..3 {
                 let (a, b) = (axis(i + 1), axis(i + 2));
-                let around: Vec<Vec3> = (0..=72).map(|n| (n as f32 * std::f32::consts::TAU / 72.0).sin_cos()).map(|(s, c)| a * c + b * s).collect();
-                let points: Option<Vec<Pos2>> = around.iter().map(|d| lens.point(at + *d * size)).collect();
+                let around: Vec<Vec3> = (0..=72)
+                    .map(|n| (n as f32 * std::f32::consts::TAU / 72.0).sin_cos())
+                    .map(|(s, c)| a * c + b * s)
+                    .collect();
+                let points: Option<Vec<Pos2>> =
+                    around.iter().map(|d| lens.point(at + *d * size)).collect();
                 if let Some(points) = points {
-                    all.push(Shown { handle: Handle::Ring(i), points, near: around.iter().map(|d| d.dot(eye) > -0.02).collect() });
+                    all.push(Shown {
+                        handle: Handle::Ring(i),
+                        points,
+                        near: around.iter().map(|d| d.dot(eye) > -0.02).collect(),
+                    });
                 }
             }
         }
         Tool::Size => {
             all.push(one(Handle::All, vec![middle]));
-            all.extend((0..3).filter_map(|i| Some(one(Handle::Side(i), lens.line(at, at + axis(i) * size)?.to_vec()))));
+            all.extend((0..3).filter_map(|i| {
+                Some(one(
+                    Handle::Side(i),
+                    lens.line(at, at + axis(i) * size)?.to_vec(),
+                ))
+            }));
         }
     }
     all
@@ -208,8 +260,15 @@ fn beside(p: Pos2, a: Pos2, b: Pos2) -> f32 {
 impl Shown {
     pub fn is_near(&self, p: Pos2) -> bool {
         match self.handle {
-            Handle::Axis(_) | Handle::Side(_) => self.points[0].distance(self.points[1]) > 6.0 && beside(p, self.points[0], self.points[1]) < 9.0,
-            Handle::Ring(_) => self.points.windows(2).zip(&self.near).any(|(l, near)| *near && beside(p, l[0], l[1]) < 8.0),
+            Handle::Axis(_) | Handle::Side(_) => {
+                self.points[0].distance(self.points[1]) > 6.0
+                    && beside(p, self.points[0], self.points[1]) < 9.0
+            }
+            Handle::Ring(_) => self
+                .points
+                .windows(2)
+                .zip(&self.near)
+                .any(|(l, near)| *near && beside(p, l[0], l[1]) < 8.0),
             Handle::All => p.distance(self.points[0]) < 13.0,
             Handle::Plane(_) => {
                 let side = |i: usize| {
@@ -223,7 +282,13 @@ impl Shown {
     }
     pub fn draw(&self, paint: &Painter, hot: bool, faded: bool) {
         let shade = Color32::from_black_alpha(70);
-        let tone = |i: usize| if hot { HOT } else { AXES[i].gamma_multiply(if faded { 0.25 } else { 1.0 }) };
+        let tone = |i: usize| {
+            if hot {
+                HOT
+            } else {
+                AXES[i].gamma_multiply(if faded { 0.25 } else { 1.0 })
+            }
+        };
         match self.handle {
             Handle::Axis(i) | Handle::Side(i) => {
                 let c = tone(i);
@@ -235,26 +300,54 @@ impl Shown {
                 if matches!(self.handle, Handle::Side(_)) {
                     paint.circle(b, 7.0, c, Stroke::new(2.0, Color32::WHITE));
                 } else {
-                    paint.add(egui::Shape::convex_polygon(vec![b + d * 16.0, b + n * 7.0, b - n * 7.0], c, Stroke::NONE));
+                    paint.add(egui::Shape::convex_polygon(
+                        vec![b + d * 16.0, b + n * 7.0, b - n * 7.0],
+                        c,
+                        Stroke::NONE,
+                    ));
                 }
             }
             Handle::Plane(i) => {
                 let c = tone(i);
-                paint.add(egui::Shape::convex_polygon(self.points.clone(), c.gamma_multiply(if hot { 0.7 } else { 0.35 }), Stroke::new(1.5, c)));
+                paint.add(egui::Shape::convex_polygon(
+                    self.points.clone(),
+                    c.gamma_multiply(if hot { 0.7 } else { 0.35 }),
+                    Stroke::new(1.5, c),
+                ));
             }
             Handle::Ring(i) => {
                 let c = tone(i);
                 for (l, near) in self.points.windows(2).zip(&self.near) {
                     if *near {
-                        paint.line_segment([l[0], l[1]], Stroke::new(if hot { 7.0 } else { 5.5 }, shade));
+                        paint.line_segment(
+                            [l[0], l[1]],
+                            Stroke::new(if hot { 7.0 } else { 5.5 }, shade),
+                        );
                     }
                 }
                 for (l, near) in self.points.windows(2).zip(&self.near) {
-                    paint.line_segment([l[0], l[1]], Stroke::new(if hot { 4.5 } else if *near { 3.0 } else { 1.0 }, if *near { c } else { c.gamma_multiply(0.35) }));
+                    paint.line_segment(
+                        [l[0], l[1]],
+                        Stroke::new(
+                            if hot {
+                                4.5
+                            } else if *near {
+                                3.0
+                            } else {
+                                1.0
+                            },
+                            if *near { c } else { c.gamma_multiply(0.35) },
+                        ),
+                    );
                 }
             }
             Handle::All => {
-                paint.circle(self.points[0], 9.0, if hot { HOT } else { Color32::WHITE }, Stroke::new(3.0, ORANGE));
+                paint.circle(
+                    self.points[0],
+                    9.0,
+                    if hot { HOT } else { Color32::WHITE },
+                    Stroke::new(3.0, ORANGE),
+                );
             }
         }
     }
@@ -263,10 +356,18 @@ impl Shown {
 /// A frame around an object: clear corners and thin edges.
 pub fn outline(paint: &Painter, lens: &Lens, o: &Object, main: bool) {
     let corner = |i: usize| {
-        let s = Vec3::new((i & 1) as f32 - 0.5, (i >> 1 & 1) as f32 - 0.5, (i >> 2 & 1) as f32 - 0.5);
+        let s = Vec3::new(
+            (i & 1) as f32 - 0.5,
+            (i >> 1 & 1) as f32 - 0.5,
+            (i >> 2 & 1) as f32 - 0.5,
+        );
         o.pos() + o.quat() * (s * o.scale())
     };
-    let color = if main { ORANGE } else { HOT.gamma_multiply(0.7) };
+    let color = if main {
+        ORANGE
+    } else {
+        HOT.gamma_multiply(0.7)
+    };
     for i in 0..8 {
         for bit in [1, 2, 4] {
             let (a, b) = (corner(i), corner(i | bit));
@@ -290,23 +391,46 @@ pub fn compass(ui: &egui::Ui, c: &super::widgets::Palette, at: Pos2, view: &View
     let p = ui.painter();
     let radius = 40.0;
     let over = ui.rect_contains_pointer(Rect::from_center_size(at, Vec2::splat(radius * 2.0)));
-    p.circle_filled(at, radius, c.panel.gamma_multiply(if over { 0.95 } else { 0.7 }));
+    p.circle_filled(
+        at,
+        radius,
+        c.panel.gamma_multiply(if over { 0.95 } else { 0.7 }),
+    );
     let back = view.rot.inverse();
-    let mut ends: Vec<(Vec3, Vec3, usize, bool)> = (0..3).flat_map(|i| [(i, true), (i, false)]).map(|(i, plus)| {
-        let way = if plus { Vec3::AXES[i] } else { -Vec3::AXES[i] };
-        (back * way, way, i, plus)
-    }).collect();
+    let mut ends: Vec<(Vec3, Vec3, usize, bool)> = (0..3)
+        .flat_map(|i| [(i, true), (i, false)])
+        .map(|(i, plus)| {
+            let way = if plus { Vec3::AXES[i] } else { -Vec3::AXES[i] };
+            (back * way, way, i, plus)
+        })
+        .collect();
     ends.sort_by(|a, b| a.0.z.total_cmp(&b.0.z));
     let mut chosen = None;
     for (seen, way, i, plus) in ends {
         let e = at + vec2(seen.x, -seen.y) * (radius - 12.0);
         let color = [RED, LEAF, BLUE][i].gamma_multiply(if seen.z < -0.2 { 0.55 } else { 1.0 });
-        let a = super::widgets::tap(ui, &format!("Look along {}{}", if plus { "" } else { "-" }, ["X", "Y", "Z"][i]), Rect::from_center_size(e, Vec2::splat(18.0)));
+        let a = super::widgets::tap(
+            ui,
+            &format!(
+                "Look along {}{}",
+                if plus { "" } else { "-" },
+                ["X", "Y", "Z"][i]
+            ),
+            Rect::from_center_size(e, Vec2::splat(18.0)),
+        );
         let grow = super::widgets::look::lit(ui, &a) * 2.0;
         if plus {
             p.line_segment([at, e], Stroke::new(2.5, color));
             p.circle_filled(e, 8.0 + grow, color);
-            super::widgets::look::text(p, pos2(e.x, e.y), egui::Align2::CENTER_CENTER, ["X", "Y", "Z"][i], 10.5, 700.0, Color32::WHITE);
+            super::widgets::look::text(
+                p,
+                pos2(e.x, e.y),
+                egui::Align2::CENTER_CENTER,
+                ["X", "Y", "Z"][i],
+                10.5,
+                700.0,
+                Color32::WHITE,
+            );
         } else {
             p.circle(e, 5.0 + grow, c.panel, Stroke::new(2.0, color));
         }

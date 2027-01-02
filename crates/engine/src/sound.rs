@@ -14,13 +14,28 @@ pub struct Info {
 }
 
 const fn once(name: &'static str, about: &'static str) -> Info {
-    Info { name, about, versions: 1, endless: false }
+    Info {
+        name,
+        about,
+        versions: 1,
+        endless: false,
+    }
 }
 const fn some(name: &'static str, about: &'static str, versions: u32) -> Info {
-    Info { name, about, versions, endless: false }
+    Info {
+        name,
+        about,
+        versions,
+        endless: false,
+    }
 }
 const fn endless(name: &'static str, about: &'static str) -> Info {
-    Info { name, about, versions: 1, endless: true }
+    Info {
+        name,
+        about,
+        versions: 1,
+        endless: true,
+    }
 }
 
 pub const SOUNDS: &[Info] = &[
@@ -134,7 +149,11 @@ struct Env(f32, f32);
 
 impl Env {
     fn at(self, t: f32) -> f32 {
-        if t < self.0 { (t / self.0).powf(0.7) } else { (-(t - self.0) * self.1).exp() }
+        if t < self.0 {
+            (t / self.0).powf(0.7)
+        } else {
+            (-(t - self.0) * self.1).exp()
+        }
     }
 }
 
@@ -149,7 +168,10 @@ impl Clip {
         for _ in 0..8 {
             r.next();
         }
-        Self { data: vec![[0.0; 2]; (seconds * RATE as f32) as usize], r }
+        Self {
+            data: vec![[0.0; 2]; (seconds * RATE as f32) as usize],
+            r,
+        }
     }
     fn write(&mut self, at: f32, long: f32, pan: f32, mut f: impl FnMut(f32) -> f32) {
         let from = (at * RATE as f32) as usize;
@@ -170,12 +192,19 @@ impl Clip {
             let k = (t / long).min(1.0);
             phase = (phase + hz[0] * (hz[1] / hz[0]).powf(k) / RATE as f32).fract();
             let a = phase * TAU;
-            (a.sin() + rich * (0.5 * (2.0 * a).sin() + 0.33 * (3.0 * a).sin() + 0.2 * (5.0 * a).sin())) * amp * env.at(t)
+            (a.sin()
+                + rich * (0.5 * (2.0 * a).sin() + 0.33 * (3.0 * a).sin() + 0.2 * (5.0 * a).sin()))
+                * amp
+                * env.at(t)
         });
     }
     /// Rushing air around a pitch that glides.
     fn air(&mut self, at: f32, long: f32, hz: [f32; 2], q: f32, amp: f32, env: Env, pan: f32) {
-        let (mut r, mut a, mut b) = (Random(self.r.0 ^ 0x5bd1_e995 | 1), Band::default(), Band::default());
+        let (mut r, mut a, mut b) = (
+            Random(self.r.0 ^ 0x5bd1_e995 | 1),
+            Band::default(),
+            Band::default(),
+        );
         self.r.next();
         self.write(at, long, pan, |t| {
             let c = hz[0] * (hz[1] / hz[0]).powf((t / long).min(1.0));
@@ -188,26 +217,68 @@ impl Clip {
         for &(hz, strong, fade) in tones {
             let long = (7.0 / fade).min(6.0);
             let pan = self.r.both() * 0.25;
-            self.write(at, long, pan, |t| (t * TAU * hz).sin() * strong * amp * (t * 3000.0).min(1.0) * (-t * fade).exp());
+            self.write(at, long, pan, |t| {
+                (t * TAU * hz).sin() * strong * amp * (t * 3000.0).min(1.0) * (-t * fade).exp()
+            });
         }
     }
     /// Many tiny bursts, for gravel, snow, fire and rain.
-    fn grains(&mut self, at: f32, long: f32, count: u32, hz: [f32; 2], amp: f32, fade: f32, wide: f32) {
+    fn grains(
+        &mut self,
+        at: f32,
+        long: f32,
+        count: u32,
+        hz: [f32; 2],
+        amp: f32,
+        fade: f32,
+        wide: f32,
+    ) {
         for _ in 0..count {
             let k = self.r.next();
-            let (c, size, pan) = (self.r.range(hz[0], hz[1]), self.r.range(0.0015, 0.007), self.r.both() * wide);
+            let (c, size, pan) = (
+                self.r.range(hz[0], hz[1]),
+                self.r.range(0.0015, 0.007),
+                self.r.both() * wide,
+            );
             let loud = amp * self.r.next().powi(2) * (-k * fade).exp();
-            self.air(at + k * long, size * 4.0, [c, c * 0.8], 1.6, loud * 1.6, Env(0.0004, 1.0 / size), pan);
+            self.air(
+                at + k * long,
+                size * 4.0,
+                [c, c * 0.8],
+                1.6,
+                loud * 1.6,
+                Env(0.0004, 1.0 / size),
+                pan,
+            );
         }
     }
     fn note(&mut self, at: f32, hz: f32, amp: f32, fade: f32) {
         // A soft bell: a clean tone with a short bright start.
-        self.ring(at, &[(hz, 1.0, fade), (hz * 2.0, 0.32, fade * 1.6), (hz * 3.01, 0.16, fade * 2.6), (hz * 5.4, 0.09, fade * 6.0)], amp);
+        self.ring(
+            at,
+            &[
+                (hz, 1.0, fade),
+                (hz * 2.0, 0.32, fade * 1.6),
+                (hz * 3.01, 0.16, fade * 2.6),
+                (hz * 5.4, 0.09, fade * 6.0),
+            ],
+            amp,
+        );
     }
     /// A little room around it.
     fn echo(&mut self, amp: f32, long: f32) {
         let n = self.data.len();
-        for (k, (ms, side)) in [(23.0, 0), (31.0, 1), (43.0, 0), (59.0, 1), (83.0, 0), (107.0, 1)].into_iter().enumerate() {
+        for (k, (ms, side)) in [
+            (23.0, 0),
+            (31.0, 1),
+            (43.0, 0),
+            (59.0, 1),
+            (83.0, 0),
+            (107.0, 1),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let d = (ms * long * RATE as f32 / 1000.0) as usize;
             let g = amp * 0.75f32.powi(k as i32);
             for i in (d..n).rev() {
@@ -217,7 +288,11 @@ impl Clip {
     }
     /// The same loudness for every sound, soft at the top, and silent at the end.
     fn finish(mut self, loud: f32) -> Vec<[f32; 2]> {
-        let top = self.data.iter().flatten().fold(1e-6f32, |a, v| a.max(v.abs()));
+        let top = self
+            .data
+            .iter()
+            .flatten()
+            .fold(1e-6f32, |a, v| a.max(v.abs()));
         let n = self.data.len();
         for (i, d) in self.data.iter_mut().enumerate() {
             let end = ((n - 1 - i) as f32 / (0.012 * RATE as f32)).min(1.0);
@@ -226,7 +301,10 @@ impl Clip {
         self.data
     }
     fn round(self, loud: f32) -> Vec<[f32; 2]> {
-        let (n, seam) = ((ROUND * RATE as f32) as usize, (SEAM * RATE as f32) as usize);
+        let (n, seam) = (
+            (ROUND * RATE as f32) as usize,
+            (SEAM * RATE as f32) as usize,
+        );
         let mut out = self.data[..n].to_vec();
         for i in 0..seam {
             let k = i as f32 / seam as f32 * std::f32::consts::FRAC_PI_2;
@@ -235,13 +313,23 @@ impl Clip {
             }
         }
         // By its average and not its highest point, because single drops stick out.
-        let mean = (out.iter().flatten().map(|v| v * v).sum::<f32>() / (2 * n) as f32).sqrt().max(1e-6);
-        out.iter().map(|d| d.map(|v| (v / mean * loud).tanh() * 0.95)).collect()
+        let mean = (out.iter().flatten().map(|v| v * v).sum::<f32>() / (2 * n) as f32)
+            .sqrt()
+            .max(1e-6);
+        out.iter()
+            .map(|d| d.map(|v| (v / mean * loud).tanh() * 0.95))
+            .collect()
     }
 }
 
-const METAL: [(f32, f32, f32); 6] =
-    [(1.0, 0.6, 1.0), (2.32, 1.0, 1.25), (4.25, 0.7, 1.7), (6.63, 0.5, 2.3), (9.38, 0.35, 3.2), (12.2, 0.2, 4.0)];
+const METAL: [(f32, f32, f32); 6] = [
+    (1.0, 0.6, 1.0),
+    (2.32, 1.0, 1.25),
+    (4.25, 0.7, 1.7),
+    (6.63, 0.5, 2.3),
+    (9.38, 0.35, 3.2),
+    (12.2, 0.2, 4.0),
+];
 
 /// Every surface has its own way to answer to a knock. `weight` goes from a light step (0.4) to a hard landing (1.5).
 fn knock(c: &mut Clip, at: f32, surface: &str, weight: f32) {
@@ -249,35 +337,144 @@ fn knock(c: &mut Clip, at: f32, surface: &str, weight: f32) {
     let low = 1.0 / (0.7 + weight * 0.5);
     match surface {
         "wood" => {
-            c.tone(at, 0.14, [150.0 * v * low, 82.0 * low], 0.5 * weight, Env(0.002, 34.0), 0.15);
-            c.ring(at, &[(212.0 * v * low, 0.8, 34.0), (388.0 * v * low, 0.55, 42.0), (655.0 * v, 0.3, 60.0), (1120.0 * v, 0.22, 90.0)], 1.0);
-            c.air(at, 0.03, [1900.0 * v, 1200.0], 0.9, 1.3, Env(0.0008, 130.0), 0.0);
+            c.tone(
+                at,
+                0.14,
+                [150.0 * v * low, 82.0 * low],
+                0.5 * weight,
+                Env(0.002, 34.0),
+                0.15,
+            );
+            c.ring(
+                at,
+                &[
+                    (212.0 * v * low, 0.8, 34.0),
+                    (388.0 * v * low, 0.55, 42.0),
+                    (655.0 * v, 0.3, 60.0),
+                    (1120.0 * v, 0.22, 90.0),
+                ],
+                1.0,
+            );
+            c.air(
+                at,
+                0.03,
+                [1900.0 * v, 1200.0],
+                0.9,
+                1.3,
+                Env(0.0008, 130.0),
+                0.0,
+            );
         }
         "metal" => {
             let base = 190.0 * v * low;
-            let tones = METAL.map(|(k, a, f)| (base * k * (1.0 + 0.01 * v), a * 0.36, f * 11.0 / weight.max(0.6)));
+            let tones = METAL.map(|(k, a, f)| {
+                (
+                    base * k * (1.0 + 0.01 * v),
+                    a * 0.36,
+                    f * 11.0 / weight.max(0.6),
+                )
+            });
             c.ring(at, &tones, 0.55);
-            c.tone(at, 0.1, [125.0 * low, 70.0 * low], 0.55 * weight, Env(0.002, 42.0), 0.1);
-            c.air(at, 0.03, [3800.0 * v, 2600.0], 0.9, 1.0, Env(0.0006, 150.0), 0.0);
+            c.tone(
+                at,
+                0.1,
+                [125.0 * low, 70.0 * low],
+                0.55 * weight,
+                Env(0.002, 42.0),
+                0.1,
+            );
+            c.air(
+                at,
+                0.03,
+                [3800.0 * v, 2600.0],
+                0.9,
+                1.0,
+                Env(0.0006, 150.0),
+                0.0,
+            );
         }
         "grass" => {
-            c.tone(at, 0.12, [92.0 * v * low, 54.0 * low], 0.55 * weight, Env(0.004, 40.0), 0.0);
-            c.air(at, 0.16, [2600.0 * v, 1500.0], 0.6, 0.30, Env(0.016, 30.0), 0.1);
+            c.tone(
+                at,
+                0.12,
+                [92.0 * v * low, 54.0 * low],
+                0.55 * weight,
+                Env(0.004, 40.0),
+                0.0,
+            );
+            c.air(
+                at,
+                0.16,
+                [2600.0 * v, 1500.0],
+                0.6,
+                0.30,
+                Env(0.016, 30.0),
+                0.1,
+            );
             c.grains(at, 0.13, 16, [1800.0, 5200.0], 0.75, 1.4, 0.3);
         }
         "snow" => {
-            c.tone(at, 0.12, [84.0 * v * low, 50.0 * low], 0.5 * weight, Env(0.005, 36.0), 0.0);
+            c.tone(
+                at,
+                0.12,
+                [84.0 * v * low, 50.0 * low],
+                0.5 * weight,
+                Env(0.005, 36.0),
+                0.0,
+            );
             c.grains(at, 0.15, 46, [700.0, 2600.0], 1.1, 1.0, 0.25);
-            c.air(at + 0.01, 0.17, [1300.0 * v, 800.0], 0.8, 0.3, Env(0.03, 26.0), 0.0);
+            c.air(
+                at + 0.01,
+                0.17,
+                [1300.0 * v, 800.0],
+                0.8,
+                0.3,
+                Env(0.03, 26.0),
+                0.0,
+            );
         }
         "soft" => {
-            c.tone(at, 0.12, [118.0 * v * low, 64.0 * low], 0.6 * weight, Env(0.003, 38.0), 0.12);
-            c.air(at, 0.05, [1100.0 * v, 600.0], 0.8, 1.7, Env(0.002, 80.0), 0.0);
+            c.tone(
+                at,
+                0.12,
+                [118.0 * v * low, 64.0 * low],
+                0.6 * weight,
+                Env(0.003, 38.0),
+                0.12,
+            );
+            c.air(
+                at,
+                0.05,
+                [1100.0 * v, 600.0],
+                0.8,
+                1.7,
+                Env(0.002, 80.0),
+                0.0,
+            );
         }
         _ => {
-            c.tone(at, 0.12, [128.0 * v * low, 62.0 * low], 0.5 * weight, Env(0.0018, 44.0), 0.1);
-            c.air(at, 0.05, [2500.0 * v, 1500.0], 0.7, 1.9, Env(0.0009, 95.0), 0.0);
-            c.ring(at, &[(910.0 * v, 0.16, 95.0), (1730.0 * v, 0.1, 120.0)], 1.0);
+            c.tone(
+                at,
+                0.12,
+                [128.0 * v * low, 62.0 * low],
+                0.5 * weight,
+                Env(0.0018, 44.0),
+                0.1,
+            );
+            c.air(
+                at,
+                0.05,
+                [2500.0 * v, 1500.0],
+                0.7,
+                1.9,
+                Env(0.0009, 95.0),
+                0.0,
+            );
+            c.ring(
+                at,
+                &[(910.0 * v, 0.16, 95.0), (1730.0 * v, 0.1, 120.0)],
+                1.0,
+            );
             c.grains(at + 0.004, 0.07, 11, [2200.0, 6000.0], 1.5, 2.0, 0.2);
         }
     }
@@ -286,7 +483,10 @@ fn knock(c: &mut Clip, at: f32, surface: &str, weight: f32) {
 /// One version of a built-in sound. The same name and version always sound the same.
 pub fn make(name: &str, version: u32) -> Option<Vec<[f32; 2]>> {
     let what = info(name)?;
-    let seed = name.bytes().fold(17u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32)) + version * 977;
+    let seed = name
+        .bytes()
+        .fold(17u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32))
+        + version * 977;
     let clip = |s: f32| Clip::new(s, seed);
     if what.endless {
         let mut c = clip(ROUND + SEAM);
@@ -320,36 +520,87 @@ pub fn make(name: &str, version: u32) -> Option<Vec<[f32; 2]>> {
             knock(&mut c, 0.0, surface, 1.0);
             if surface == "metal" {
                 let base = c.r.range(330.0, 420.0);
-                c.ring(0.0, &METAL.map(|(k, a, f)| (base * k, a * 0.3, f * 5.0)), 0.7);
+                c.ring(
+                    0.0,
+                    &METAL.map(|(k, a, f)| (base * k, a * 0.3, f * 5.0)),
+                    0.7,
+                );
             }
             c.finish(0.8)
         }
         "jump" => {
             let mut c = clip(0.3);
             let v = c.r.range(0.92, 1.1);
-            c.air(0.0, 0.26, [420.0 * v, 1500.0 * v], 0.8, 1.6, Env(0.05, 17.0), 0.0);
-            c.tone(0.0, 0.16, [130.0 * v, 250.0 * v], 0.4, Env(0.01, 20.0), 0.05);
+            c.air(
+                0.0,
+                0.26,
+                [420.0 * v, 1500.0 * v],
+                0.8,
+                1.6,
+                Env(0.05, 17.0),
+                0.0,
+            );
+            c.tone(
+                0.0,
+                0.16,
+                [130.0 * v, 250.0 * v],
+                0.4,
+                Env(0.01, 20.0),
+                0.05,
+            );
             c.grains(0.0, 0.05, 6, [1500.0, 3500.0], 0.4, 1.0, 0.2);
             c.finish(0.4)
         }
         "whoosh" => {
             let mut c = clip(0.5);
             let v = c.r.range(0.85, 1.2);
-            c.air(0.0, 0.24, [300.0 * v, 1900.0 * v], 1.1, 0.9, Env(0.16, 14.0), -0.3);
-            c.air(0.13, 0.36, [1900.0 * v, 350.0 * v], 1.1, 0.9, Env(0.04, 12.0), 0.3);
+            c.air(
+                0.0,
+                0.24,
+                [300.0 * v, 1900.0 * v],
+                1.1,
+                0.9,
+                Env(0.16, 14.0),
+                -0.3,
+            );
+            c.air(
+                0.13,
+                0.36,
+                [1900.0 * v, 350.0 * v],
+                1.1,
+                0.9,
+                Env(0.04, 12.0),
+                0.3,
+            );
             c.finish(0.6)
         }
         "punch" => {
             let mut c = clip(0.45);
             let v = c.r.range(0.92, 1.1);
             c.tone(0.0, 0.3, [210.0 * v, 46.0], 1.3, Env(0.0015, 17.0), 0.25);
-            c.air(0.0, 0.07, [1700.0 * v, 700.0], 0.7, 2.6, Env(0.0008, 55.0), 0.0);
+            c.air(
+                0.0,
+                0.07,
+                [1700.0 * v, 700.0],
+                0.7,
+                2.6,
+                Env(0.0008, 55.0),
+                0.0,
+            );
             c.air(0.005, 0.2, [620.0, 260.0], 0.7, 1.4, Env(0.004, 24.0), 0.0);
             c.finish(0.92)
         }
         "break" => {
             let mut c = clip(1.1);
-            c.air(0.0, 0.12, [3200.0, 1800.0], 0.6, 1.3, Env(0.0008, 38.0), 0.0);
+            c.air(
+                0.0,
+                0.12,
+                [3200.0, 1800.0],
+                0.6,
+                1.3,
+                Env(0.0008, 38.0),
+                0.0,
+            );
             c.tone(0.0, 0.16, [170.0, 70.0], 0.8, Env(0.001, 28.0), 0.2);
             for _ in 0..26 {
                 let (at, hz) = (c.r.next().powf(1.7) * 0.7, c.r.range(1900.0, 7200.0));
@@ -379,7 +630,10 @@ pub fn make(name: &str, version: u32) -> Option<Vec<[f32; 2]>> {
         }
         "gem" => {
             let mut c = clip(1.7);
-            for (i, hz) in [1046.5, 1318.5, 1568.0, 2093.0, 2637.0].into_iter().enumerate() {
+            for (i, hz) in [1046.5, 1318.5, 1568.0, 2093.0, 2637.0]
+                .into_iter()
+                .enumerate()
+            {
                 c.note(i as f32 * 0.062, hz, 0.75, 4.6);
             }
             c.echo(0.2, 1.4);
@@ -388,7 +642,14 @@ pub fn make(name: &str, version: u32) -> Option<Vec<[f32; 2]>> {
         "heal" => {
             let mut c = clip(1.5);
             for (i, hz) in [523.3, 659.3, 784.0, 1046.5].into_iter().enumerate() {
-                c.tone(i as f32 * 0.09, 0.9, [hz, hz * 1.003], 0.5, Env(0.05, 5.0), 0.12);
+                c.tone(
+                    i as f32 * 0.09,
+                    0.9,
+                    [hz, hz * 1.003],
+                    0.5,
+                    Env(0.05, 5.0),
+                    0.12,
+                );
             }
             c.air(0.0, 1.0, [1800.0, 5200.0], 1.4, 0.16, Env(0.4, 5.0), 0.0);
             c.echo(0.2, 1.5);
@@ -409,14 +670,26 @@ pub fn make(name: &str, version: u32) -> Option<Vec<[f32; 2]>> {
             let mut c = clip(1.8);
             for (i, hz) in [587.3, 880.0, 1174.7].into_iter().enumerate() {
                 c.note(i as f32 * 0.12, hz, 0.8, 3.8);
-                c.tone(i as f32 * 0.12, 0.8, [hz * 0.5, hz * 0.5], 0.22, Env(0.03, 5.0), 0.1);
+                c.tone(
+                    i as f32 * 0.12,
+                    0.8,
+                    [hz * 0.5, hz * 0.5],
+                    0.22,
+                    Env(0.03, 5.0),
+                    0.1,
+                );
             }
             c.echo(0.2, 1.5);
             c.finish(0.55)
         }
         "win" => {
             let mut c = clip(3.0);
-            for (at, chord) in [(0.0, [523.3, 659.3, 784.0]), (0.18, [523.3, 659.3, 784.0]), (0.36, [587.3, 740.0, 880.0]), (0.62, [784.0, 987.8, 1174.7])] {
+            for (at, chord) in [
+                (0.0, [523.3, 659.3, 784.0]),
+                (0.18, [523.3, 659.3, 784.0]),
+                (0.36, [587.3, 740.0, 880.0]),
+                (0.62, [784.0, 987.8, 1174.7]),
+            ] {
                 let fade = if at > 0.6 { 2.0 } else { 9.0 };
                 for hz in chord {
                     c.note(at, hz, 0.5, fade);
@@ -431,8 +704,22 @@ pub fn make(name: &str, version: u32) -> Option<Vec<[f32; 2]>> {
             let mut c = clip(2.3);
             for (i, hz) in [440.0, 392.0, 349.2, 261.6].into_iter().enumerate() {
                 let fade = if i == 3 { 2.6 } else { 6.0 };
-                c.tone(i as f32 * 0.24, 1.4, [hz, hz * 0.985], 0.6, Env(0.02, fade), 0.3);
-                c.tone(i as f32 * 0.24, 1.4, [hz * 0.5, hz * 0.49], 0.4, Env(0.02, fade), 0.2);
+                c.tone(
+                    i as f32 * 0.24,
+                    1.4,
+                    [hz, hz * 0.985],
+                    0.6,
+                    Env(0.02, fade),
+                    0.3,
+                );
+                c.tone(
+                    i as f32 * 0.24,
+                    1.4,
+                    [hz * 0.5, hz * 0.49],
+                    0.4,
+                    Env(0.02, fade),
+                    0.2,
+                );
             }
             c.echo(0.2, 1.8);
             c.finish(0.55)
@@ -486,7 +773,15 @@ pub fn make(name: &str, version: u32) -> Option<Vec<[f32; 2]>> {
         }
         "tick" => {
             let mut c = clip(0.08);
-            c.ring(0.0, &[(2350.0, 0.8, 130.0), (3900.0, 0.5, 190.0), (820.0, 0.4, 90.0)], 1.0);
+            c.ring(
+                0.0,
+                &[
+                    (2350.0, 0.8, 130.0),
+                    (3900.0, 0.5, 190.0),
+                    (820.0, 0.4, 90.0),
+                ],
+                1.0,
+            );
             c.finish(0.4)
         }
         "switch" => {
@@ -509,7 +804,15 @@ pub fn make(name: &str, version: u32) -> Option<Vec<[f32; 2]>> {
             let mut at = 0.03f32;
             while at < 1.0 {
                 let bend = 1.0 + 0.35 * (at * 5.0).sin();
-                c.ring(at, &[(310.0 * bend, 0.3, 60.0), (735.0 * bend, 0.22, 75.0), (1290.0 * bend, 0.1, 90.0)], 0.5 + 0.4 * at);
+                c.ring(
+                    at,
+                    &[
+                        (310.0 * bend, 0.3, 60.0),
+                        (735.0 * bend, 0.22, 75.0),
+                        (1290.0 * bend, 0.1, 90.0),
+                    ],
+                    0.5 + 0.4 * at,
+                );
                 at += c.r.range(0.010, 0.022) * (1.4 - 0.5 * at);
             }
             c.air(0.0, 1.05, [260.0, 420.0], 0.8, 0.35, Env(0.4, 3.0), 0.0);
@@ -522,7 +825,9 @@ pub fn make(name: &str, version: u32) -> Option<Vec<[f32; 2]>> {
             let mut c = clip(0.7);
             let mut phase = 0.0f32;
             c.write(0.0, 0.6, 0.0, |t| {
-                let hz = 170.0 + 520.0 * (t * 2.6).min(1.0) + 90.0 * (t * TAU * 21.0).sin() * (-t * 5.0).exp();
+                let hz = 170.0
+                    + 520.0 * (t * 2.6).min(1.0)
+                    + 90.0 * (t * TAU * 21.0).sin() * (-t * 5.0).exp();
                 phase = (phase + hz / RATE as f32).fract();
                 ((phase * TAU).sin() + 0.35 * (phase * TAU * 2.0).sin()) * Env(0.006, 6.5).at(t)
             });
@@ -562,7 +867,8 @@ pub fn make(name: &str, version: u32) -> Option<Vec<[f32; 2]>> {
 fn endless_sound(c: &mut Clip, name: &str) -> f32 {
     let all = ROUND + SEAM;
     // Slow swells that fit the length exactly, so that they also match at the seam.
-    let swell = |t: f32, turns: f32, shift: f32| 0.5 + 0.5 * (t / ROUND * turns * TAU + shift).sin();
+    let swell =
+        |t: f32, turns: f32, shift: f32| 0.5 + 0.5 * (t / ROUND * turns * TAU + shift).sin();
     let hiss = |c: &mut Clip, hz: [f32; 2], q: f32, amp: f32, turns: f32, shift: f32| {
         for side in [-1.0f32, 1.0] {
             let (mut r, mut a, mut b) = (Random(c.r.0 | 1), Band::default(), Band::default());
@@ -577,7 +883,9 @@ fn endless_sound(c: &mut Clip, name: &str) -> f32 {
     let hum = |c: &mut Clip, turns: f32, amp: f32, wave: f32| {
         // Whole turns in the length keep it free of clicks.
         let hz = (turns * ROUND).round() / ROUND;
-        c.write(0.0, all, 0.0, |t| (t * hz * TAU).sin() * amp * (1.0 - wave + wave * swell(t, 2.0, turns)));
+        c.write(0.0, all, 0.0, |t| {
+            (t * hz * TAU).sin() * amp * (1.0 - wave + wave * swell(t, 2.0, turns))
+        });
     };
     match name {
         "rain" => {
@@ -601,8 +909,16 @@ fn endless_sound(c: &mut Clip, name: &str) -> f32 {
             hiss(c, [260.0, 420.0], 0.6, 0.25, 1.0, 0.0);
             hiss(c, [2400.0, 3400.0], 0.6, 0.04, 2.0, 2.0);
             for _ in 0..13 {
-                let (at, base, pan) = (c.r.next() * (all - 1.0), c.r.range(2300.0, 4600.0), c.r.both() * 0.8);
-                let (count, loud, bend) = (2 + (c.r.next() * 5.0) as u32, c.r.range(0.08, 0.3), c.r.range(0.75, 1.35));
+                let (at, base, pan) = (
+                    c.r.next() * (all - 1.0),
+                    c.r.range(2300.0, 4600.0),
+                    c.r.both() * 0.8,
+                );
+                let (count, loud, bend) = (
+                    2 + (c.r.next() * 5.0) as u32,
+                    c.r.range(0.08, 0.3),
+                    c.r.range(0.75, 1.35),
+                );
                 for i in 0..count {
                     let mut phase = 0.0f32;
                     c.write(at + i as f32 * 0.13, 0.09, pan, |t| {
@@ -616,10 +932,18 @@ fn endless_sound(c: &mut Clip, name: &str) -> f32 {
         }
         "night" => {
             hiss(c, [200.0, 330.0], 0.7, 0.35, 1.0, 0.0);
-            for (hz, rate, pan, amp) in [(4150.0, 3.0, -0.6, 0.16), (4480.0, 2.0, 0.7, 0.13), (3720.0, 4.0, 0.1, 0.07)] {
+            for (hz, rate, pan, amp) in [
+                (4150.0, 3.0, -0.6, 0.16),
+                (4480.0, 2.0, 0.7, 0.13),
+                (3720.0, 4.0, 0.1, 0.07),
+            ] {
                 c.write(0.0, all, pan, |t| {
                     let song = (t * (rate * ROUND).round() / ROUND).fract();
-                    let chirp = if song < 0.42 { (song / 0.42 * 3.0 * std::f32::consts::PI).sin().powi(2) } else { 0.0 };
+                    let chirp = if song < 0.42 {
+                        (song / 0.42 * 3.0 * std::f32::consts::PI).sin().powi(2)
+                    } else {
+                        0.0
+                    };
                     (t * (hz * ROUND).round() / ROUND * TAU).sin() * chirp * amp
                 });
             }
@@ -645,7 +969,14 @@ fn endless_sound(c: &mut Clip, name: &str) -> f32 {
             0.045
         }
         "machine" => {
-            for (hz, amp) in [(50.0, 0.4), (50.4, 0.3), (100.0, 0.22), (150.3, 0.12), (200.0, 0.07), (301.0, 0.03)] {
+            for (hz, amp) in [
+                (50.0, 0.4),
+                (50.4, 0.3),
+                (100.0, 0.22),
+                (150.3, 0.12),
+                (200.0, 0.07),
+                (301.0, 0.03),
+            ] {
                 hum(c, hz, amp, 0.25);
             }
             hiss(c, [380.0, 520.0], 0.9, 0.25, 2.0, 0.0);
@@ -661,7 +992,11 @@ fn endless_sound(c: &mut Clip, name: &str) -> f32 {
             hiss(c, [700.0, 1100.0], 0.7, 0.5, 3.0, 0.0);
             hiss(c, [2100.0, 3000.0], 0.7, 0.22, 4.0, 1.0);
             for _ in 0..240 {
-                let (at, hz, amp) = (c.r.next() * (all - 0.2), c.r.range(380.0, 1300.0), c.r.range(0.03, 0.16));
+                let (at, hz, amp) = (
+                    c.r.next() * (all - 0.2),
+                    c.r.range(380.0, 1300.0),
+                    c.r.range(0.03, 0.16),
+                );
                 c.tone(at, 0.07, [hz, hz * 1.5], amp, Env(0.01, 40.0), 0.0);
             }
             0.07
@@ -678,12 +1013,22 @@ mod tests {
         for s in SOUNDS {
             for v in 0..s.versions.min(2) {
                 let d = make(s.name, v).unwrap_or_else(|| panic!("{} can't be made", s.name));
-                let top = d.iter().flatten().fold(0.0f32, |a, v| if v.is_finite() { a.max(v.abs()) } else { f32::INFINITY });
+                let top = d.iter().flatten().fold(0.0f32, |a, v| {
+                    if v.is_finite() {
+                        a.max(v.abs())
+                    } else {
+                        f32::INFINITY
+                    }
+                });
                 assert!((0.02..1.0).contains(&top), "{} reaches {top}", s.name);
                 let middle = d.iter().flatten().sum::<f32>() / (2 * d.len()) as f32;
                 assert!(middle.abs() < 0.03, "{} is off centre by {middle}", s.name);
                 let (first, last) = (d[0], d[d.len() - 1]);
-                let jump = if s.endless { (first[0] - last[0]).abs() } else { first[0].abs().max(last[0].abs()) };
+                let jump = if s.endless {
+                    (first[0] - last[0]).abs()
+                } else {
+                    first[0].abs().max(last[0].abs())
+                };
                 assert!(jump < 0.12, "{} clicks: {jump}", s.name);
             }
         }
@@ -700,7 +1045,9 @@ mod tests {
     /// Everything one after the other as a WAV file, to listen to: `RAILSHOT_REEL=file.wav cargo test reel`.
     #[test]
     fn reel() {
-        let Ok(path) = std::env::var("RAILSHOT_REEL") else { return };
+        let Ok(path) = std::env::var("RAILSHOT_REEL") else {
+            return;
+        };
         let mut all: Vec<[f32; 2]> = vec![];
         for s in SOUNDS {
             for v in 0..s.versions.min(3) {
@@ -708,12 +1055,24 @@ mod tests {
                 if s.endless {
                     d.truncate(4 * RATE as usize);
                 }
-                println!("{:7.2} s  {:<14} rms {:.3}", all.len() as f32 / RATE as f32, s.name, (d.iter().flatten().map(|v| v * v).sum::<f32>() / (2 * d.len()) as f32).sqrt());
+                println!(
+                    "{:7.2} s  {:<14} rms {:.3}",
+                    all.len() as f32 / RATE as f32,
+                    s.name,
+                    (d.iter().flatten().map(|v| v * v).sum::<f32>() / (2 * d.len()) as f32).sqrt()
+                );
                 all.extend(d);
-                all.extend(vec![[0.0; 2]; RATE as usize / if s.versions > 1 { 7 } else { 3 }]);
+                all.extend(vec![
+                    [0.0; 2];
+                    RATE as usize / if s.versions > 1 { 7 } else { 3 }
+                ]);
             }
         }
-        let bytes: Vec<u8> = all.iter().flatten().flat_map(|v| ((v * 32000.0) as i16).to_le_bytes()).collect();
+        let bytes: Vec<u8> = all
+            .iter()
+            .flatten()
+            .flat_map(|v| ((v * 32000.0) as i16).to_le_bytes())
+            .collect();
         let mut f = vec![];
         f.extend(b"RIFF");
         f.extend((36 + bytes.len() as u32).to_le_bytes());
