@@ -2053,8 +2053,9 @@ impl Engine {
             Next::Want(Want::Import(path)) => note = Some(self.editor.bring_in(&mut self.doc, &path)),
             Next::Want(Want::Project(folder)) => {
                 let own = std::env::current_exe().map_err(|e| e.to_string())?;
-                match std::process::Command::new(own).arg("--program").arg("--root").arg(folder).spawn() {
+                match std::process::Command::new(own).arg("--program").arg("--root").arg(&folder).spawn() {
                     Ok(_) => {
+                        self.editor.gone_to(&folder);
                         self.quit = true;
                         el.exit();
                     }

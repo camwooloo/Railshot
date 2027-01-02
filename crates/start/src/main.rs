@@ -66,6 +66,8 @@ fn start(args: &[String]) -> Result<(), String> {
             return Ok(());
         }
     }
+    // No window is open, so a project that somebody asked one for was never opened. It must not come up later by itself.
+    let _ = project::asked_for();
     let mut settings = pc::Settings::load();
     if let Some(f) = &asked {
         // Kept, because an update may come before it.

@@ -207,6 +207,13 @@ impl Editor {
         }
     }
 
+    /// The window goes over to another project.
+    pub fn gone_to(&mut self, folder: &std::path::Path) {
+        if let Some(h) = &mut self.home {
+            h.gone_to(folder);
+        }
+    }
+
     /// Put the editor into the frame of the program, with this page open.
     pub fn move_in(&mut self, mut home: Home, desk: Option<Desk>) {
         home.open(desk);

@@ -525,13 +525,16 @@ impl Home {
         });
         match ready {
             Ok(f) if f == self.project => self.say("This project is open already.", false, time),
-            Ok(f) => {
-                self.settings.project = Some(f.clone());
-                self.keep();
-                self.wants.push(Want::Project(f));
-            }
+            Ok(f) => self.wants.push(Want::Project(f)),
             Err(e) => self.say(&format!("That project can't be opened: {e}"), true, time),
         }
+    }
+
+    /// The window goes over to another project now, which also opens the next time. Not before: whoever keeps unsaved
+    /// changes stays where they are.
+    pub fn gone_to(&mut self, folder: &Path) {
+        self.settings.project = Some(folder.into());
+        self.keep();
     }
 
     pub fn say(&mut self, words: &str, bad: bool, time: f64) {

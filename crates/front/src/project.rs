@@ -49,7 +49,12 @@ pub fn folder(what: &Path) -> Result<PathBuf, String> {
         return Err(format!("{} is no project of Railshot", what.display()));
     }
     read(&what)?;
-    what.parent().map(Into::into).ok_or_else(|| "the project has no folder".into())
+    let folder = what.parent().ok_or("the project has no folder")?;
+    // A lone file, such as one in Downloads, must not turn all that lies around it into a project.
+    if !folder.join("scenes").is_dir() {
+        return Err(format!("{} is only the file of a project. Its scenes are missing beside it, so get the whole folder of the project", what.display()));
+    }
+    Ok(folder.into())
 }
 
 /// What a person calls it.
@@ -212,6 +217,9 @@ mod tests {
         // Anything more in the file is left alone: it can't name a program or another folder.
         std::fs::write(&f, r#"{"railshot":1,"name":"A","scene":"../../x","run":"calc.exe"}"#).unwrap();
         assert_eq!(folder(&f).unwrap(), p);
+        // Alone, without a game beside it, it makes no project of the folder it lies in.
+        std::fs::remove_dir(p.join("scenes")).unwrap();
+        assert!(folder(&f).unwrap_err().contains("whole folder"));
         std::fs::remove_dir_all(&p).unwrap();
     }
 

@@ -74,7 +74,7 @@ if (-not $Short) {
 }
 
 Write-Host "--- every page, in one window"
-foreach ($page in $(if (-not $Short) { "scene", "land", "characters", "motions", "looks", "graphics", "blocks", "assets", "effects", "menus", "cutscenes", "music", "controls", "roblox", "unreal" })) {
+foreach ($page in $(if (-not $Short) { "scene", "map", "land", "characters", "motions", "looks", "graphics", "blocks", "assets", "effects", "menus", "cutscenes", "music", "controls", "scripts", "unreal" })) {
     Start-Process "$app\railshot.exe" "--program --mute --quality low --root `"$HOME\Railshot\My game`" --open $page"
     Until "the page $page opens" 90 { Windows "Railshot" }
     Check "in one window" (@(Windows "Railshot").Count -eq 1)
