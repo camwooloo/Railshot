@@ -899,6 +899,8 @@ impl World {
     pub fn animate(&mut self, player: (Vec3, bool, crate::player::Act, f32, (u8, crate::player::Leap)), stand: (Vec3, Quat), eye: Vec3) {
         let (body, feet) = (self.scene.player.body.filter(|_| !self.acting), self.scene.feet);
         let physics = &self.physics;
+        // Who goes where their movement takes them.
+        let mut along = vec![];
         for (t, o) in self.things.iter_mut().zip(&self.scene.objects) {
             let Some(m) = t.mover.as_deref_mut().filter(|_| o.visible && !o.asleep) else { continue };
             let by = if body == Some(o.id) { player.0 } else { (t.new.0 - t.old.0) / STEP };
@@ -915,6 +917,13 @@ impl World {
                 Some((hit.time_of_impact, hit.normal))
             };
             self.moving |= m.motion.step_on(&m.rig, o.animation.as_deref(), going, feet.then_some((eye, &below)));
+            if let Some(by) = m.motion.gone.take() {
+                let way = t.new.1 * Vec3::new(by.x, 0.0, by.y) * going.scale;
+                along.push((o.id, t.new.0 + way, (Quat::from_rotation_y(by.z) * t.new.1).normalize()));
+            }
+        }
+        for (id, at, turn) in along {
+            self.set_pose(id, at, turn, false);
         }
     }
 

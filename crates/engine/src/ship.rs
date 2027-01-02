@@ -12,16 +12,16 @@ use crate::scene::Rgb;
 use flate2::Compression;
 use flate2::read::{DeflateDecoder, DeflateEncoder};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 /// The folders of a project that games can use. A feature with a folder of its own has to add it here.
-pub const FOLDERS: &[&str] = &["scenes", "scripts", "models", "materials", "sounds", "characters", "styles", "effects", "menus", "badges", "pictures", "fonts"];
+pub const FOLDERS: &[&str] = &["scenes", "scripts", "models", "materials", "sounds", "characters", "motions", "styles", "effects", "menus", "badges", "pictures", "fonts"];
 /// Files beside them that always go along.
-const FILES: &[&str] = &[SETTINGS, "style.json", "discord.json", "controls.json", ICON];
+const FILES: &[&str] = &[SETTINGS, "style.json", "discord.json", "controls.json", crate::motion::give::FILE, ICON];
 const SETTINGS: &str = "game.json";
 /// The person's own icon, if they chose one.
 const ICON: &str = "game-icon.png";
@@ -420,6 +420,8 @@ pub fn parts(root: &Path, p: &Project) -> Result<Parts, String> {
     let mut out = Parts::default();
     let mut words = Words::default();
     words.whole.insert(p.start.clone());
+    // The motions that figures have been given. They are small, so all of them go along.
+    words.json(&json!(crate::motion::give::given(root)));
     let mut taken = vec![p.everything; all.len()];
     let mut read = vec![false; all.len()];
     // The ready-made scripts are in the program, but they can name things of the project.

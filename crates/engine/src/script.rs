@@ -69,6 +69,7 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
   a model has them. So move them with o.position, turn them with o:look_at, and that is enough.
   o:animate("Wave")     plays one to its end over that, and returns its seconds. For attacks, greetings and hits.
                         o:animate("Death", {hold=true}) stays in the last pose, {speed=1.5} plays it faster
+                        {go=true} takes the character along where the movement goes and turns, for given motions such as vaults and turns
   o.animation = "Sit"   plays one again and again until it is nil again. "none" keeps still
   o:rest()              ends what o:animate has started.   o.playing is the name of what plays now, o.animations a list
   o.face = "smile"      shows a face of characters that have several (o.faces lists them), until it is nil again.
@@ -506,7 +507,14 @@ impl UserData for Handle {
             let speed = how.as_ref().and_then(|t| t.get::<Option<f32>>("speed").transpose()).transpose()?.unwrap_or(1.0);
             let hold = how.as_ref().and_then(|t| t.get::<Option<bool>>("hold").transpose()).transpose()?.unwrap_or(false);
             let speed = finite(speed)?;
-            h.mover(|m| m.motion.play(&m.rig, &name, speed, hold))?.map_err(lua_error)
+            let go = how.as_ref().and_then(|t| t.get::<Option<bool>>("go").transpose()).transpose()?.unwrap_or(false);
+            h.mover(|m| {
+                let seconds = m.motion.play(&m.rig, &name, speed, hold)?;
+                if go && !m.motion.go_along(&m.rig) {
+                    return Err(format!("{name} has no way of its own to go along. Motions from the Motions page that leave their place have one"));
+                }
+                Ok(seconds)
+            })?.map_err(lua_error)
         });
         m.add_method("rest", |_, h, ()| h.mover(|m| m.motion.stop()));
         m.add_method("walk_to", |_, h, (to, how): (Value, Option<Table>)| {

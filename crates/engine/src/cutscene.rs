@@ -949,7 +949,7 @@ mod tests {
             (t.new, m.motion.playing(&m.rig).map(str::to_string), m.motion.face)
         };
         let mut played = Preview::new(&scene, library.clone(), "intro").unwrap();
-        for (until, doing) in [(2.0, "Walk"), (3.6, "Wave")] {
+        for (until, doing) in [(2.0, "Run"), (3.6, "Wave")] {
             while played.run.time < until - STEP * 0.5 {
                 played.play(STEP);
             }

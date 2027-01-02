@@ -38,6 +38,7 @@ What a game does is written in scripts: read script_guide before writing one, th
 Cutscenes are made with the op cutscene of change_scene: read cutscene_guide, and look with look_at_cutscene.
 Scripts ask for actions such as jump or use, never for keys, so that gamepads and changed keys work: add yours with set_controls, for keys and gamepad both.
 save_game and load_game keep a running game and go on with it, which also brings you back to the same moment while testing. Let players save too: see SAVING in script_guide.
+Animations of people are made with motions: read motion_guide, then list_motions, write_motion, preview_motion and give_motion. Characters already walk, run, start and stop well.
 Music and sound effects are made with the engine's own studio: read sound_guide, then write_sound. Every game needs them, and list_sounds has some that are ready.
 Fire, smoke, magic, weather, hits and explosions are visual effects: list_effects has many that are ready, and effect_guide tells how to design your own with write_effect. Look at each with preview_effect. Objects wear them with the field effect, and scripts start them with effect().
 Title screens, pause menus, health bars, inventories and shops are made with write_menu: read menu_guide first. list_menus has ready ones that fit every style.
@@ -293,6 +294,22 @@ fn tools() -> Vec<Tool> {
         tool("cutscene_guide", "How to make a cutscene, a short film inside a scene: camera moves and cuts, characters that walk, act and speak, sounds and messages to scripts, all kept in the scene and made with the op cutscene of change_scene. Read it before the first one.".into(), json!({}), &[], true),
         tool("look_at_cutscene", "Pictures of several moments of a cutscene in one, left to right and then down, with the words that are shown. Look after every change, because a wall may stand before the camera.".into(),
             json!({ "name": text("Its name"), "times": { "type": "array", "items": { "type": "number" }, "maxItems": 12, "description": "Seconds from its start. Six moments spread over all of it if left out" } }), &["name"], true),
+        tool("motion_guide", "How to make, change, join and give animations of people: walking, vaulting, waving and 200 more that come along. Read it before the first motion.".into(), json!({}), &[], true),
+        tool("list_motions", "All motions: those of the project, over 200 of the library by groups with their seconds, and which figure has been given which.".into(),
+            json!({ "find": text("Only names and groups with this word"), "group": text("Only this group, such as Vaults") }), &[], true),
+        tool("read_motion", "The settings of a motion, how long it is, how fast its steps are and where it goes.".into(), json!({ "name": text("Its name") }), &["name"], true),
+        tool("write_motion", "Make a motion from those of the library and save it as motions/NAME.json. Look at it with preview_motion, then give it to somebody with give_motion.".into(),
+            json!({ "name": text("Letters, digits, _ and -"), "motion": { "type": "object", "description": "As in motion_guide" } }), &["name", "motion"], false),
+        tool("change_motion", "Change some settings of a motion and save it. One of the library becomes a changed copy in the project.".into(),
+            json!({ "name": text("Its name"), "changes": { "type": "object", "description": "Only what is different. null goes back to the usual. Lists take the place of the old ones" }, "save_as": text("Save under another name and leave this one as it is") }), &["name", "changes"], false),
+        tool("delete_motion", "Delete a motion of the project.".into(), json!({ "name": text("Its name") }), &["name"], false),
+        tool("preview_motion", "Several moments of a motion on a figure in one picture, left to right and then down, over a floor with a line for every metre. Look after every change.".into(),
+            json!({ "name": text("Its name"), "motion": { "type": "object", "description": "Look at these settings without saving them" }, "model": text("The figure, such as character/NAME. Somebody of the project if left out"),
+                "times": { "type": "array", "items": { "type": "number" }, "maxItems": 12, "description": "Seconds" }, "view": { "type": "string", "enum": ["side", "front", "three", "back"] } }), &[], true),
+        tool("give_motion", "Give a figure a motion under a name, or take it away. Idle, Walk, Run, Sprint, Jump, Fall, Start and Stop play by themselves, all others in scripts with o:animate.".into(),
+            json!({ "model": text("The figure, such as character/NAME, or * for everybody with arms and legs"), "as": text("The name of the animation, such as Walk or Wave"), "motion": text("A motion of the library or the project. Left out takes it away") }), &["model", "as"], false),
+        tool("import_motion", "Bring in recordings from a BVH, FBX, GLB or glTF file with any person's skeleton, so that every figure can have them. Only files whose licence allows it.".into(),
+            json!({ "path": text("The full path of the file"), "name": text("What to call it: letters, digits, _ and -") }), &["path"], false),
         tool("sound_guide", "How to make music and sound effects with the engine's own studio: how to write a piece, all instruments and effects, and what makes music and effects good. Read it before the first piece.".into(), json!({}), &[], true),
         tool("list_sounds", "All music and sounds that a game can play: the project's own pieces and files, pieces that are ready to use, and simple built-in sounds.".into(), json!({}), &[], true),
         tool("read_sound", "A piece of music or a sound effect as it is written: tempo, tracks, instruments, notes and effects. Good examples are ember-ruins and magic-blast.".into(),
@@ -680,7 +697,7 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "undo" => "undo",
         "save_scene" => "save",
         "open_scene" => "open",
-        "play" | "stop" | "walk" | "find_way" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "menu_guide" | "list_menus" | "read_menu" | "write_menu" | "change_menu" | "picture_of_menu" | "press_menu" | "open_menu_designer" | "badge_guide" | "list_badges" | "read_badge" | "write_badge" | "change_badge" | "preview_badge" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
+        "play" | "stop" | "motion_guide" | "list_motions" | "read_motion" | "write_motion" | "change_motion" | "delete_motion" | "preview_motion" | "give_motion" | "import_motion" | "walk" | "find_way" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "menu_guide" | "list_menus" | "read_menu" | "write_menu" | "change_menu" | "picture_of_menu" | "press_menu" | "open_menu_designer" | "badge_guide" | "list_badges" | "read_badge" | "write_badge" | "change_badge" | "preview_badge" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
         "list_enemies" => "enemies",
         "game_settings" | "export_game" | "open_game" => name,
         "roblox_guide" | "get_roblox_game" | "write_roblox_script" | "read_roblox_script" | "use_roblox_scripts" | "press_roblox" | "export_roblox" | "import_roblox" | "publish_roblox" => name,

@@ -183,6 +183,11 @@ impl<'a> Fit<'a> {
         Some(Self { leans, size: leg(limbs, &at) / body.leg, feet: feet(limbs, &at, floor), turns: at.iter().map(turn_of).collect(), body, rig, limbs, follow, at, floor })
     }
 
+    /// How much larger the figure is than the body of the motion, by the length of their legs.
+    pub fn size(&self) -> f32 {
+        self.size
+    }
+
     pub fn clip(&self, c: &Clip, manner: Manner) -> Clip {
         let n = self.body.bones.len();
         let frames = c.places.len() / n;

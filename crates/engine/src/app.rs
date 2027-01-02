@@ -2369,6 +2369,31 @@ impl Engine {
                 merge(&mut about, json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(image.png()?) }));
                 Ok(about)
             }
+            "preview_motion" => {
+                if self.play.is_some() || self.bench.is_some() {
+                    return Err("stop playing first".into());
+                }
+                let turn = self.need_turn()?;
+                let began = Instant::now();
+                self.need_card()?;
+                // The renderer has to know about models before it can show anything.
+                self.sync();
+                let r = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
+                let window = !r.offscreen();
+                r.set_offscreen(true);
+                let made = crate::motion::tools::preview(&mut self.doc, r, args);
+                if window {
+                    r.set_offscreen(false);
+                }
+                // The open scene and its models come back with the next frame.
+                self.seen = (0, 0);
+                self.lit = 0;
+                self.end_turn(turn, began);
+                let (image, mut about) = made?;
+                merge(&mut about, json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(image.png()?) }));
+                Ok(about)
+            }
+            command if crate::motion::tools::knows(command) => crate::motion::tools::answer(&mut self.doc, command, args),
             command if crate::vfx::tools::knows(command) => crate::vfx::tools::answer(&mut self.doc, command, args),
             "scripts" => {
                 let used = |name: &str| {
@@ -2700,6 +2725,10 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "save_game" => format!("Saved the game as {}", of("slot")),
         "load_game" => format!("Loaded the saved game {}", of("slot")),
         "import_model" | "import_material" => format!("Imported {}", of("name")),
+        "write_motion" | "change_motion" => format!("Changed the motion {}", of("name")),
+        "preview_motion" => format!("Looked at the motion {}", of("name")),
+        "give_motion" => format!("Gave {} a motion", of("model")),
+        "import_motion" => "Imported a motion".into(),
         "import_animations" => format!("Imported animations for {}", of("model")),
         _ => return None,
     })

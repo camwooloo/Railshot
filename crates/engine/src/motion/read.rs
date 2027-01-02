@@ -85,3 +85,33 @@ pub fn json(name: &str, text: &str) -> Result<Clip, String> {
     }
     Ok(Clip { name: name.into(), seconds: f.duration, speed: 0.0, places })
 }
+
+/// Our own file for imported motions: this line, and then for each picture the numbers of `row`, squeezed.
+const MAGIC: &[u8] = b"railshot motion 1\n";
+
+pub fn pack(c: &Clip) -> Result<Vec<u8>, String> {
+    use std::io::Write;
+    let mut numbers: Vec<f32> = vec![c.seconds];
+    for p in c.places.chunks_exact(JOINTS) {
+        numbers.extend([-p[0].at.x, p[0].at.y, p[0].at.z]);
+        numbers.extend(p.iter().flat_map(|p| [p.turn[0], -p.turn[1], -p.turn[2], p.turn[3]]));
+    }
+    let mut out = flate2::write::ZlibEncoder::new(MAGIC.to_vec(), flate2::Compression::default());
+    out.write_all(bytemuck::cast_slice(&numbers)).map_err(|e| e.to_string())?;
+    out.finish().map_err(|e| e.to_string())
+}
+
+pub fn packed(name: &str, bytes: &[u8]) -> Result<Clip, String> {
+    use std::io::Read;
+    let wrong = || format!("the motion {name} is damaged");
+    let mut all = vec![];
+    flate2::read::ZlibDecoder::new(bytes.strip_prefix(MAGIC).ok_or_else(wrong)?).take(200_000_000).read_to_end(&mut all).map_err(|_| wrong())?;
+    let all: Vec<f32> = bytemuck::pod_collect_to_vec(all.get(..all.len() / 4 * 4).ok_or_else(wrong)?);
+    let wide = 3 + JOINTS * 4;
+    if all.len() < 1 + wide * 2 || (all.len() - 1) % wide != 0 || all.iter().any(|v| !v.is_finite()) || !(0.05..=crate::rig::LONGEST).contains(&all[0]) {
+        return Err(wrong());
+    }
+    let mut places = vec![];
+    all[1..].chunks_exact(wide).for_each(|r| row(&mut places, body(), r));
+    Ok(Clip { name: name.into(), seconds: all[0], speed: 0.0, places })
+}

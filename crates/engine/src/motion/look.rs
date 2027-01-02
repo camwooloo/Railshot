@@ -27,6 +27,9 @@ fn motions_to_look_at() {
         match recipe.make(&find) {
             Ok(m) => {
                 println!("{name}: {:.2} s, {:.2} m/s, path to {:?}", m.clip.seconds, m.clip.speed * 1.17, m.path.last());
+                println!("  left foot down at {:?}, right at {:?}", make::landings(&m.clip, true), make::landings(&m.clip, false));
+                let gone: Vec<String> = m.path.windows(2).step_by(6).map(|w| format!("{:.1}", w[0].truncate().distance(w[1].truncate()) * crate::rig::RATE * 1.17)).collect();
+                println!("  metres a second, five times a second: {}", gone.join(" "));
                 write(name, &fit.clip(&m.clip, m.manner));
             }
             Err(e) => panic!("{name}: {e}"),
