@@ -549,7 +549,7 @@ impl Home {
     }
 
     /// As the scene was left here the last time, or the picture that comes along with an example.
-    fn scene_picture(&mut self, ctx: &egui::Context, folder: &Path, scene: &str, large: bool) -> Option<(egui::TextureId, Vec2)> {
+    pub(super) fn scene_picture(&mut self, ctx: &egui::Context, folder: &Path, scene: &str, large: bool) -> Option<(egui::TextureId, Vec2)> {
         let key = (folder.to_path_buf(), scene.to_string());
         let demo = self.demo;
         let own = self.faces.entry(key).or_insert_with(|| {

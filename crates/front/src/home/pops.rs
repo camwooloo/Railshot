@@ -32,6 +32,10 @@ impl Home {
             Pop::Import => hang(self, "import", 430.0, listed),
             Pop::Projects => hang(self, "projects", 470.0, listed),
             Pop::Work => hang(self, "work", 430.0, listed),
+            Pop::Clips => {
+                let height = (self.clips_height() + 104.0).min(all.height() - 108.0);
+                hang(self, "clips", 960.0, height)
+            }
             Pop::Pick(i) => {
                 let middle = (all.left() + RAIL + all.right()) * 0.5;
                 Rect::from_min_size(pos2(middle - 480.0, all.top() + 88.0), vec2(960.0, self.grid_height(i) + 104.0))
@@ -60,6 +64,7 @@ impl Home {
                 Pop::Import => ("Import", "Bring in what you already have."),
                 Pop::Projects => ("Open a project", "A double click on a .railshot file opens it too."),
                 Pop::Work => ("AI at work", "This button goes away when the work is done."),
+                Pop::Clips => ("What AI changed", "Press one to open its video. The newest clips of this project."),
                 Pop::Pick(i) => (self.dial_name(i), "You can also turn the dial with the mouse wheel."),
             };
             let words = if pop == Pop::Export { format!("{title} {}", self.title()) } else { title.into() };
@@ -82,6 +87,7 @@ impl Home {
                         });
                     });
                 }
+                Pop::Clips => self.clip_grid(ui, Rect::from_min_max(r.min + vec2(24.0, 88.0), r.max - vec2(24.0, 12.0)), wish),
                 Pop::Pick(i) => self.grid(ui, Rect::from_min_max(r.min + vec2(24.0, 88.0), r.max - vec2(24.0, 12.0)), i),
                 _ => {
                     for (i, (path, shown, name, about, what)) in lines.into_iter().enumerate() {

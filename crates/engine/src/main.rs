@@ -40,6 +40,7 @@ mod nav;
 mod pad;
 mod pc;
 mod perf;
+mod plan;
 mod play;
 mod player;
 mod rays;
@@ -74,7 +75,7 @@ const HELP: &str = "\
 railshot [options]
   --program           the program as people see it: its home page first, with everything else in the same window
   --edit              start in the editor (F1 switches at any time)
-  --open PART         with --program or --edit: start in scene, land, characters, motions, looks, graphics, blocks,
+  --open PART         with --program or --edit: start in scene, map, land, characters, motions, looks, graphics, blocks,
                       assets, effects, menus, cutscenes, music, controls, roblox or unreal
   --import FILE       with --edit: bring in a model and put it in the scene
   --from-unreal FILE  bring in your own game made with Unreal Engine, from its .uproject or its packaged .exe, and close
@@ -212,7 +213,7 @@ fn args() -> Result<Args, String> {
             "--open" => {
                 use railshot_front::home::Desk;
                 let v = value()?;
-                a.open = Some(Desk::find(&v).ok_or(format!("'{v}' is not scene, land, characters, motions, looks, graphics, blocks, assets, effects, menus, cutscenes, music, controls, roblox or unreal"))?);
+                a.open = Some(Desk::find(&v).ok_or(format!("'{v}' is not scene, map, land, characters, motions, looks, graphics, blocks, assets, effects, menus, cutscenes, music, controls, roblox or unreal"))?);
             }
             "--program" => (a.program, a.edit) = (true, true),
             "--import" => a.import = Some(PathBuf::from(value()?)),

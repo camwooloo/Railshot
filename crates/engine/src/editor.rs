@@ -14,6 +14,7 @@ mod graphics;
 pub mod inside;
 mod land;
 mod looks;
+mod map;
 mod matches;
 pub mod menus;
 mod pictures;
@@ -38,6 +39,7 @@ use glam::{Quat, Vec3};
 use railshot_front::home::{Desk, Home, Want};
 use railshot_front::window::Asks;
 use std::path::{Path, PathBuf};
+pub use map::even_light;
 use widgets::{Kind, Palette, Texture, icon, look};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -89,6 +91,8 @@ pub enum Next {
     Menu(menus::Go),
     /// Go on with this saved game.
     Saved(String),
+    /// A scene of its own for a new map, made with this change.
+    Map(serde_json::Value),
 }
 
 pub struct Facts<'a> {
@@ -138,6 +142,7 @@ pub struct Editor {
     characters: characters::Page,
     land: land::Page,
     looks: looks::Page,
+    map: map::Page,
     graphics: graphics::Page,
     blocks: blocks::Page,
     pub assets: assets::Page,
@@ -181,6 +186,7 @@ impl Editor {
             characters: Default::default(),
             land: Default::default(),
             looks: Default::default(),
+            map: Default::default(),
             graphics: Default::default(),
             blocks: Default::default(),
             assets: Default::default(),
@@ -440,6 +446,9 @@ impl Editor {
         if page == Some(Desk::Land) {
             self.lift_brush(doc);
         }
+        if page == Some(Desk::Map) {
+            self.lift_pen(doc);
+        }
         if page == Some(Desk::Music) {
             self.studio.silence();
         }
@@ -490,7 +499,12 @@ impl Editor {
         if desk == Desk::Unreal {
             return self.unreal_page(ui, body, head, doc, facts, actions);
         }
-        let (whole, body) = (body, if desk == Desk::Cutscenes { cutscenes::screen(body, self.no_cutscenes(doc)) } else { body });
+        let whole = body;
+        let body = match desk {
+            Desk::Cutscenes => cutscenes::screen(body, self.no_cutscenes(doc)),
+            Desk::Map => map::screen(body, self.no_map(doc)),
+            _ => body,
+        };
         self.view = body;
         let p = ui.painter().clone();
         let c = self.colours;
@@ -507,6 +521,15 @@ impl Editor {
         }
         match desk {
             Desk::Scene => self.scene_page(ui, body, head, doc, facts, actions),
+            Desk::Map => {
+                self.map_page(ui, whole, head, doc, facts, actions);
+                if let Some(next) = self.map_wish()
+                    && !self.ask_first(doc, next.clone())
+                    && let Next::Map(op) = next
+                {
+                    self.new_map(doc, &op, actions);
+                }
+            }
             Desk::Land => self.land_page(ui, body, head, doc, facts, actions),
             Desk::Characters => self.characters_page(ui, body, head, doc, facts, actions),
             Desk::Motions => self.motions_page(ui, body, head, doc, facts, actions),
@@ -561,6 +584,9 @@ impl Editor {
         if desk == Some(Desk::Scene) {
             self.scene_keys(ui, doc);
         }
+        if desk == Some(Desk::Map) {
+            self.map_keys(ui);
+        }
         if desk == Some(Desk::Land) {
             self.land_keys(ui);
         }
@@ -598,7 +624,7 @@ impl Editor {
             look::text(&p, r.min + vec2(28.0, 82.0), Align2::LEFT_TOP, &what, 21.0, 600.0, c.ink);
             let about = match next {
                 Next::Close => "Keep them before Railshot closes?",
-                Next::Want(_) | Next::Saved(_) => "Keep them before another scene opens?",
+                Next::Want(_) | Next::Saved(_) | Next::Map(_) => "Keep them before another scene opens?",
                 Next::Sound(_) | Next::Menu(_) => "Keep them before something else opens?",
             };
             look::text(&p, r.min + vec2(28.0, 114.0), Align2::LEFT_TOP, about, 15.0, 400.0, c.muted);
@@ -642,6 +668,7 @@ impl Editor {
         match next {
             Next::Sound(go) => self.hear(doc, go, actions),
             Next::Menu(go) => self.design(doc, go, actions),
+            Next::Map(op) => self.new_map(doc, &op, actions),
             next => actions.push(Action::Do(next)),
         }
     }
@@ -741,7 +768,7 @@ impl Editor {
 }
 
 fn in_world(desk: Option<Desk>) -> bool {
-    matches!(desk, Some(Desk::Scene | Desk::Land | Desk::Looks | Desk::Graphics))
+    matches!(desk, Some(Desk::Scene | Desk::Map | Desk::Land | Desk::Looks | Desk::Graphics))
 }
 
 /// Save the open scene under its own name.
@@ -1145,6 +1172,14 @@ mod tests {
                     if desk == Desk::Land && round % 12 == 0 && d.doc.scene.land.is_none() {
                         d.doc.edit(|s, l| crate::doc::apply(s, &serde_json::json!({ "op": "land", "do": "make", "shape": "flat", "size": 128 }), l)).unwrap();
                     }
+                    // The page before there is a map, and then every tool and tab of it.
+                    if desk == Desk::Map && round % 12 == 0 {
+                        if round % 48 != 0 && d.editor.no_map(&d.doc) {
+                            let op = serde_json::json!({ "op": "plan", "rows": ["#######", "#S.D.T#", "#######"], "place": "plain" });
+                            d.doc.edit(|s, l| crate::plan::change(s, &op, l)).unwrap();
+                        }
+                        d.editor.map.turn_to(round / 12);
+                    }
                     // Every kind of object, as each has settings of its own.
                     if desk == Desk::Scene && round % 12 == 0 {
                         d.doc.selected = d.doc.scene.objects.get(round / 12 * 7 % d.doc.scene.objects.len().max(1)).map(|o| o.id);
@@ -1210,6 +1245,90 @@ mod tests {
                 assert!(pressed.len() > if desk == Desk::Unreal { 9 } else { 20 }, "{desk:?} only has {} buttons", pressed.len());
                 d.key(egui::Key::Escape, egui::Modifiers::NONE);
             }
+        }
+    }
+
+    /// Somebody makes a map, paints on the plan and in the place, and takes it back. DESIGNER=folder makes pictures.
+    #[test]
+    fn a_map_is_painted_by_hand() {
+        use glam::ivec2;
+        let mut d = Bench::new("map");
+        d.editor.go_to(Desk::Map);
+        d.frame(vec![]);
+        // What is open has changes, so the page asks first.
+        d.doc.scene.objects.pop();
+        d.doc.revision += 1;
+        let op = serde_json::json!({ "op": "plan", "layout": "empty", "place": "plain", "size": { "places": 12, "rows": 12 } });
+        assert!(d.editor.ask_first(&mut d.doc, Next::Map(op.clone())));
+        d.key(egui::Key::Enter, egui::Modifiers::NONE);
+        d.frame(vec![]);
+        assert!(d.doc.file.starts_with("map") && !d.editor.no_map(&d.doc), "{}", d.doc.file);
+        let of = |d: &Bench| crate::plan::known(&d.doc.scene).unwrap();
+        let first = of(&d);
+        // A wall across the yard, in one pull.
+        d.editor.map.take('#');
+        let (a, b) = (d.editor.map.spot(ivec2(3, 5)), d.editor.map.spot(ivec2(8, 5)));
+        d.mouse(a, b);
+        assert!((3..=8).all(|x| of(&d).kind(ivec2(x, 5)) == '#'), "{}", of(&d).write());
+        assert!(d.editor.map.numbers().1 > 0, "nobody gets to the other half");
+        // A door through it, painted in the place itself.
+        d.editor.map.take('D');
+        d.editor.glide = None;
+        (d.editor.eye, d.editor.pitch) = (Vec3::new(2.0, 60.0, 0.1), 0.0);
+        d.editor.look_at(Vec3::new(2.0, 0.0, 0.0));
+        d.frame(vec![]);
+        let door = d.lens().point(Vec3::new(2.0, 3.95, -2.0)).unwrap();
+        d.mouse(door, door);
+        assert_eq!(of(&d).kind(ivec2(6, 5)), 'D', "{}", of(&d).write());
+        assert_eq!(d.editor.map.numbers().1, 0, "{}", of(&d).write());
+        // Raise a corner by two metres, and lead stairs up to it. They turn by themselves.
+        d.key(egui::Key::Num4, egui::Modifiers::NONE);
+        for _ in 0..2 {
+            let at = d.editor.map.spot(ivec2(3, 3));
+            d.mouse(at, at);
+        }
+        d.editor.map.take('/');
+        let at = d.editor.map.spot(ivec2(4, 3));
+        d.mouse(at, at);
+        assert_eq!((of(&d).level(ivec2(3, 3)), of(&d).kind(ivec2(4, 3))), (2, '<'));
+        for _ in 0..5 {
+            d.key(egui::Key::Z, egui::Modifiers::COMMAND);
+        }
+        assert_eq!(of(&d), first, "every stroke is one undo step");
+        // On a slow computer a whole click fits into one picture, and has to count with every tool.
+        for (x, tool) in [(3, egui::Key::Num1), (5, egui::Key::Num2)] {
+            d.editor.map.take('#');
+            d.key(tool, egui::Modifiers::NONE);
+            let pos = d.editor.map.spot(ivec2(x, 7));
+            let button = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+            d.frame(vec![egui::Event::PointerMoved(pos)]);
+            d.frame(vec![button(true), button(false)]);
+            d.frame(vec![]);
+            assert_eq!(of(&d).kind(ivec2(x, 7)), '#');
+        }
+
+        let Ok(folder) = std::env::var("DESIGNER") else { return };
+        let perf = Perf::new(1.0);
+        for (i, (layout, place, dark)) in [("", "", false), ("rooms", "dungeon", false), ("teams", "harbour", true), ("arena", "forest", false)].into_iter().enumerate() {
+            if layout.is_empty() {
+                d.doc.edit(|s, _| {
+                    s.objects.clear();
+                    Ok(())
+                }).unwrap();
+            } else {
+                d.editor.new_map(&mut d.doc, &serde_json::json!({ "op": "plan", "layout": layout, "place": place, "seed": 3, "size": { "places": 26, "rows": 22 } }), &mut vec![]);
+            }
+            let mut e = std::mem::replace(&mut d.editor, Editor::new());
+            e.home = Some(Home::demo("village-quest", dark, d.doc.root.clone()));
+            e.go_to(Desk::Map);
+            e.map.turn_to(i);
+            let doc = &mut d.doc;
+            let picture = crate::menu::photo::take((1600, 950), None, |ui| {
+                let facts = Facts { store: &d.store, pad: &d.pad, perf: &perf, stats: Stats::default(), gpu: GpuTimes::default(), quality: Default::default(), upscale: Default::default(), dlss: None, rays: None, reflex: None, triangles: 0, draw_calls: 0, adapter: "", ready: true };
+                e.show(ui, doc, &facts, &mut Asks::default());
+            });
+            d.editor = e;
+            picture.save(format!("{folder}/map-{i}.png")).unwrap();
         }
     }
 

@@ -127,7 +127,7 @@ impl Home {
                 self.layer(ui, all, seen, |h, ui| h.shelf(ui, r, wish));
             } else {
                 let r = Rect::from_min_size(pos2(card.left(), top), vec2(card.width(), 296.0));
-                self.layer(ui, all, seen, |h, ui| h.idea(ui, r, wish));
+                self.layer(ui, all, seen, |h, ui| if h.clips.is_empty() { h.idea(ui, r, wish) } else { h.clip_card(ui, r, wish) });
             }
         }
     }
@@ -266,10 +266,7 @@ impl Home {
         {
             look::picture_round(&p, i, q, top_round(38), Color32::WHITE);
         }
-        let g = look::galley(&p, "An idea for today", 14.0, 500.0, Color32::WHITE, f32::INFINITY);
-        let b = Rect::from_min_size(r.min + vec2(16.0, 16.0), g.size() + vec2(26.0, 12.0));
-        p.rect_filled(b, look::round(16.0), Color32::from_black_alpha(205));
-        p.galley(b.center() - g.size() * 0.5, g, Color32::WHITE);
+        badge(&p, r.min + vec2(16.0, 16.0), "An idea for today");
         let y = (q.bottom() + r.bottom()) * 0.5;
         look::short(&p, pos2(r.left() + 24.0, y - 11.0), &upper(KINDS[k].words), 17.0, 600.0, c.ink, r.width() - 170.0);
         look::short(&p, pos2(r.left() + 24.0, y + 12.0), &format!("In {}", THEMES[t].words), 14.0, 400.0, c.muted, r.width() - 170.0);
@@ -279,7 +276,15 @@ impl Home {
     }
 }
 
-fn top_round(corner: u8) -> egui::CornerRadius {
+/// A few words on a picture.
+pub(super) fn badge(p: &egui::Painter, at: Pos2, words: &str) {
+    let g = look::galley(p, words, 14.0, 500.0, Color32::WHITE, f32::INFINITY);
+    let b = Rect::from_min_size(at, g.size() + vec2(26.0, 12.0));
+    p.rect_filled(b, look::round(16.0), Color32::from_black_alpha(205));
+    p.galley(b.center() - g.size() * 0.5, g, Color32::WHITE);
+}
+
+pub(super) fn top_round(corner: u8) -> egui::CornerRadius {
     egui::CornerRadius { nw: corner, ne: corner, sw: 0, se: 0 }
 }
 

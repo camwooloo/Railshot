@@ -8,6 +8,7 @@
 mod frame;
 mod make;
 mod pops;
+mod reel;
 mod start;
 
 use crate::look::{self, HOT, Kind, ORANGE, Palette, icon};
@@ -35,6 +36,7 @@ pub fn zoom(window: Vec2) -> f32 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Desk {
     Scene,
+    Map,
     Land,
     Characters,
     Motions,
@@ -53,7 +55,7 @@ pub enum Desk {
 }
 
 impl Desk {
-    pub const ALL: [Self; 15] = [Self::Scene, Self::Land, Self::Characters, Self::Motions, Self::Looks, Self::Graphics, Self::Blocks, Self::Assets, Self::Effects, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox, Self::Unreal];
+    pub const ALL: [Self; 16] = [Self::Scene, Self::Map, Self::Land, Self::Characters, Self::Motions, Self::Looks, Self::Graphics, Self::Blocks, Self::Assets, Self::Effects, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox, Self::Unreal];
     /// It only has buttons and no picture of a scene, so nothing moves by itself.
     pub fn flat(self) -> bool {
         matches!(self, Self::Music | Self::Controls | Self::Roblox | Self::Unreal)
@@ -85,7 +87,7 @@ pub struct Group {
 }
 
 pub const GROUPS: [Group; 9] = [
-    Group { name: "World", icon: icon::SCENE, desks: &[(Desk::Scene, "Build"), (Desk::Land, "Land"), (Desk::Looks, "Look"), (Desk::Graphics, "Graphics"), (Desk::Roblox, "Scripts")] },
+    Group { name: "World", icon: icon::SCENE, desks: &[(Desk::Scene, "Build"), (Desk::Map, "Map"), (Desk::Land, "Land"), (Desk::Looks, "Look"), (Desk::Graphics, "Graphics"), (Desk::Roblox, "Scripts")] },
     Group { name: "Characters", icon: icon::PEOPLE, desks: &[(Desk::Characters, "Characters")] },
     Group { name: "Motions", icon: icon::MOTION, desks: &[(Desk::Motions, "Motions")] },
     Group { name: "Assets", icon: icon::BOX, desks: &[(Desk::Blocks, "Building blocks"), (Desk::Assets, "Real objects"), (Desk::Unreal, "From Unreal")] },
@@ -145,6 +147,9 @@ enum Do {
     /// A kind of game with a theme.
     Idea(usize, usize),
     WatchOne(u32),
+    /// Open the video of one, or throw it away.
+    Clip(PathBuf),
+    DeleteClip(PathBuf),
     Update,
 }
 
@@ -158,6 +163,8 @@ enum Pop {
     Projects,
     /// What AI tools are doing right now.
     Work,
+    /// What AI tools have changed.
+    Clips,
     /// Everything that a dial can point at.
     Pick(usize),
 }
@@ -165,6 +172,7 @@ enum Pop {
 enum News {
     Claude(claude::State, Option<Result<(), String>>),
     Scenes(Vec<(String, u64)>, Vec<project::Recent>),
+    Clips(Vec<crate::clips::Clip>),
     Update(Result<Option<String>, String>),
     Chosen(Option<PathBuf>),
     /// A folder, or the file of a project.
@@ -236,6 +244,11 @@ pub struct Home {
     moon: Option<f32>,
     /// The buttons that small windows hang on.
     under: HashMap<&'static str, Rect>,
+    /// What AI tools have changed, the newest first.
+    clips: Vec<crate::clips::Clip>,
+    reel: reel::Reel,
+    /// When somebody looked for more of them.
+    looked_for_clips: f64,
     /// The file with the picture of a scene that was written last.
     writing: Writing,
     /// Pictures of scenes as they were left, once they have been looked for.
@@ -321,6 +334,9 @@ impl Home {
             under: HashMap::new(),
             faces: HashMap::new(),
             writing: Writing(None),
+            clips: vec![],
+            reel: Default::default(),
+            looked_for_clips: 0.0,
             find: String::new(),
             chosen: 0,
             shows: None,
@@ -377,6 +393,8 @@ impl Home {
                 }
                 "settings" => h.pop = Some(Pop::Settings),
                 "export" => h.pop = Some(Pop::Export),
+                "clips" => h.clips = Self::some_clips(now),
+                "allclips" => h.pop = Some(Pop::Clips),
                 "import" => h.pop = Some(Pop::Import),
                 "projects" => h.pop = Some(Pop::Projects),
                 "work" => h.pop = Some(Pop::Work),
@@ -430,6 +448,7 @@ impl Home {
         self.in_background(ctx, || News::Claude(claude::state(), None));
         let project = self.project.clone();
         self.in_background(ctx, move || News::Scenes(scenes_of(&project), project::recent()));
+        self.look_for_clips(ctx);
     }
 
     /// `asked` by the person, or by itself.
@@ -468,6 +487,7 @@ impl Home {
                     }
                 }
                 News::Scenes(s, r) => (self.scenes, self.recent) = (s, r),
+                News::Clips(all) => self.take_clips(all),
                 News::Update(r) => {
                     let asked = self.newer == Newer::Looking;
                     self.newer = match r {
@@ -567,6 +587,8 @@ impl Home {
                 self.watching = true;
                 self.look_around(&ctx);
             }
+            Do::Clip(f) => self.open_clip(&f, time),
+            Do::DeleteClip(f) => self.delete_clip(&f, time),
             Do::WatchOne(pid) => {
                 self.act(ui, Do::Watch);
                 self.watched = Some(pid);
@@ -785,7 +807,13 @@ impl Home {
             self.recent.insert(0, now);
             project::remember(&self.project, &s);
         }
-        if ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(true))))
+        let back = ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(true))));
+        // There may be a new clip whenever somebody comes back, and now and then while AI works.
+        if self.desk.is_none() && !self.making && (back || time - self.looked_for_clips > 10.0) {
+            self.looked_for_clips = time;
+            self.look_for_clips(ui.ctx());
+        }
+        if back
             && let Some(f) = project::asked_for().filter(|f| *f != self.project)
         {
             self.open_project(&f, time);
@@ -1674,7 +1702,7 @@ mod tests {
             seen.insert(format!("{:?}", b.home.desk.unwrap()));
             x += 12.0;
         }
-        assert_eq!(seen.into_iter().collect::<Vec<_>>(), ["Graphics", "Land", "Looks", "Scene"], "Roblox is only there for its games");
+        assert_eq!(seen.into_iter().collect::<Vec<_>>(), ["Graphics", "Land", "Looks", "Map", "Scene"], "Roblox is only there for its games");
         b.home.open(Some(Desk::Land));
         b.home.open(Some(Desk::Effects));
         b.wait(0.2);
@@ -1707,7 +1735,7 @@ mod tests {
     /// Everything on the homepage, on the page with the dials and in every small window. A lock taken twice would stop it here.
     #[test]
     fn every_button_of_the_homepage_can_be_pressed() {
-        for start in ["", "games", "scenes", "make", "make,job=1", "make,job=5", "settings", "find=", "export", "import", "projects", "busy,work", "pick=0", "pick=2", "watch", "off,card", "update", "none"] {
+        for start in ["", "games", "scenes", "make", "make,job=1", "make,job=5", "settings", "find=", "export", "import", "projects", "busy,work", "clips", "clips,allclips", "pick=0", "pick=2", "watch", "off,card", "update", "none"] {
             let mut pressed = BTreeSet::new();
             for round in 0..140 {
                 let mut b = Bench::new(start);
