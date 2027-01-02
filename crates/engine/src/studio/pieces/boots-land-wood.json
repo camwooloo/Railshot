@@ -44,7 +44,7 @@
         "preset": "boom",
         "bend": 12,
         "bend_time": 0.018,
-        "decay": 0.0675,
+        "decay": 0.068,
         "drive": 0.15,
         "release": 0.04
       },
@@ -94,7 +94,7 @@
       "name": "Board",
       "instrument": {
         "preset": "marimba",
-        "ring": 0.11399999999999999,
+        "ring": 0.114,
         "hard": 0.4,
         "bright": 0.4
       },

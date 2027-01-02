@@ -44,7 +44,7 @@
         "preset": "boom",
         "bend": 12,
         "bend_time": 0.018,
-        "decay": 0.0675,
+        "decay": 0.068,
         "drive": 0.15,
         "release": 0.04
       },

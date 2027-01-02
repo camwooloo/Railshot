@@ -44,7 +44,7 @@
         "preset": "boom",
         "bend": 12,
         "bend_time": 0.018,
-        "decay": 0.0675,
+        "decay": 0.068,
         "drive": 0.15,
         "release": 0.04
       },
@@ -99,11 +99,11 @@
         "resonance": 0.1,
         "follow": 0,
         "attack": 0.002,
-        "decay": 0.056999999999999995,
+        "decay": 0.057,
         "sustain": 0,
         "release": 0.03,
         "filter_env": 0.5,
-        "filter_decay": 0.034199999999999994,
+        "filter_decay": 0.034,
         "voices": 2,
         "spread": 0.5
       },
@@ -131,7 +131,7 @@
         "grain": 4,
         "scatter": 1.1,
         "attack": 0.002,
-        "decay": 0.08549999999999999,
+        "decay": 0.085,
         "cutoff": 9000
       },
       "patterns": {
@@ -141,7 +141,7 @@
             [
               0.004,
               "A6",
-              0.08549999999999999,
+              0.085,
               0.9
             ]
           ]

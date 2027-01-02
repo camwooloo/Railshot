@@ -44,7 +44,7 @@
         "preset": "boom",
         "bend": 12,
         "bend_time": 0.018,
-        "decay": 0.0675,
+        "decay": 0.068,
         "drive": 0.15,
         "release": 0.04
       },
@@ -98,7 +98,7 @@
         "grain": 6,
         "scatter": 0.8,
         "attack": 0.012,
-        "decay": 0.17099999999999999,
+        "decay": 0.171,
         "cutoff": 7500
       },
       "patterns": {
