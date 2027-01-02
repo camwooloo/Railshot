@@ -20,9 +20,9 @@ def chain(name, parent, points, **k):
     springs.append(dict(bones=[f"{name}{i + 1}" for i in range(len(points) - 1)], tip=[round(b - a, 4) for a, b in zip(points[-2], points[-1])], **k))
 for name, a in (("TailFrontL", .62), ("TailSideL", 1.57), ("TailBackL", 2.62), ("TailFrontR", -.62), ("TailSideR", -1.57), ("TailBackR", -2.62)):
     q = [(round(.95 * w * math.sin(a), 4), y, round(.95 * d * math.cos(a) - .02, 4)) for y, w, d in ((1.02, .21, .17), (.80, .25, .205), (.58, .30, .25))]
-    chain(name, "Hips", q, stiff=24., drag=5., gravity=.6, wind=.25, radius=.045); TAILS.append((name, a))
-chain("ScarfEnd", "Chest", [(.03, 1.47, .17), (.05, 1.35, .215), (.06, 1.22, .215)], stiff=40., drag=6., gravity=.8, wind=.3, radius=.02)
-chain("Lantern", "Chest", [(B.LX, 2.105, B.LZ), (B.LX, 1.905, B.LZ)], stiff=10., drag=2.0, gravity=1.0, wind=.15, radius=.0)
+    chain(name, "Hips", q, stiff=42., drag=8.5, gravity=.6, wind=.15, radius=.045); TAILS.append((name, a))
+chain("ScarfEnd", "Chest", [(.03, 1.47, .17), (.05, 1.35, .215), (.06, 1.22, .215)], stiff=60., drag=10., gravity=.8, wind=.15, radius=.02)
+chain("Lantern", "Chest", [(B.LX, 2.105, B.LZ), (B.LX, 1.905, B.LZ)], stiff=60., drag=10., gravity=1.0, wind=.08, radius=.0)
 
 # Bones
 
@@ -164,4 +164,4 @@ if __name__ == "__main__":
     fire("lamplighter", parts, bones, springs, dict(skin=2048, cloth=2048, leather=2048, metal=2048, glow=256), OUT, ROUGH, os.environ.get("ONLY", "").split() or None,
          palette=dict(main="#273c40", second="#86683a", lining="#582826", scarf="#85571f", trousers="#4a4546", leather="#523626", boots="#382a23", skin="#a86d53", hair="#857f74", iron="#2b3035", brass="#93722c", eyes="#5fc7bd",
                       pupils="#16181c", flame="#35d6c0", lips="#9c5548", core="#d8fff2"),
-         height=1.95, room=[[-.90, 0, -.60], [.90, 2.20, .50]])
+         height=1.95, heft=1., room=[[-.90, 0, -.60], [.90, 2.20, .50]])

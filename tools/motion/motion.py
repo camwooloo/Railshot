@@ -123,7 +123,7 @@ class Body:
                 v = v / np.linalg.norm(v); side_ax = np.cross(u, ahead); W[n] = mul(frame(v, side_ax), inv(frame(r, np.cross(np.array([0, -1., 0]), np.array([0, 0, 1.])))))
             P[low], P[foot] = K, A; W[foot] = F; child(toes)
             # Toes stay on the ground while the heel is up.
-            flat = float(np.clip(-f[3], 0, 62)) * float(np.clip(1 - f[2] / .07, 0, 1)); W[toes] = mul(F, q((1, 0, 0), -flat - 8 * float(np.clip(f[3] / 25, 0, 1))))
+            flat = float(np.clip(-f[3], 0, 72)) * float(np.clip(1 - f[2] / .07, 0, 1)); W[toes] = mul(F, q((1, 0, 0), -flat - 8 * float(np.clip(f[3] / 25, 0, 1))))
             note["soles"][side].append((f.copy(), (A - s.ankle(side, f)[0])))
             # The arm
             sh, ua, la, hand, fin, grip = (side + n for n in ("Shoulder", "UpperArm", "LowerArm", "Hand", "Fingers", "Grip")); C = W["Chest"]

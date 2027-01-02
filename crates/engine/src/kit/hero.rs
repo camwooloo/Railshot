@@ -73,6 +73,8 @@ struct Bones {
     palette: BTreeMap<String, Rgb>,
     /// In metres, as it was made.
     height: f32,
+    /// How heavy it moves: 1 for a big man, 0 for no weight at all.
+    heft: f32,
     /// The box that holds every pose: from the left, below and behind to the right, above and in front.
     room: [[f32; 3]; 2],
     bones: Vec<Joint>,
@@ -169,6 +171,9 @@ pub fn character(c: &Character, project: &Path) -> Result<Model, String> {
     let recipes = surfaces.iter().map(|s| Recipe { name: s.info.about.clone(), ..Default::default() }).collect();
     let scale = c.height / all.height;
     let (mut model, _) = build(pieces, recipes, raw, scale)?;
+    if let Some(rig) = model.rig.as_mut().and_then(Arc::get_mut) {
+        rig.heft = all.heft;
+    }
     model.centre = low.midpoint(high) * scale;
     model.surfaces = surfaces;
     Ok(model)
