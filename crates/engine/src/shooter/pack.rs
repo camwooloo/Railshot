@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 /// Raise it when anything in these files changes, so that they are made again.
-const VERSION: u32 = 10;
+const VERSION: u32 = 11;
 const ABILITIES: &str = valengine::abilities::own_view::FILE;
 /// It is written last: with it, everything is there.
 const LAST: &str = "WeaponStats.txt";

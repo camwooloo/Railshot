@@ -17,6 +17,10 @@ impl<'a> FileReader<'a> {
         self.rest.len()
     }
 
+    pub fn next_is(&self, mark: &[u8]) -> bool {
+        self.rest.starts_with(mark)
+    }
+
     pub fn bytes(&mut self, n: usize) -> Result<&'a [u8]> {
         let (now, rest) = self.rest.split_at_checked(n).ok_or("truncated file")?;
         self.rest = rest;

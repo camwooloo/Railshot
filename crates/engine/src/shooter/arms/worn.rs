@@ -144,7 +144,7 @@ impl Coat<'_> {
     }
 
     /// One part of a weapon with a skin. `grown`: how much larger than it was made.
-    fn worn(&mut self, to: &mut Sorted, m: &Model, bone: u8, grown: f32) {
+    pub(super) fn worn(&mut self, to: &mut Sorted, m: &Model, bone: u8, grown: f32) {
         let (size, centre) = (m.size * grown, m.centre * grown);
         for (range, which) in &m.mesh.groups {
             let Some(surface) = m.surfaces.get(*which) else { continue };

@@ -1,6 +1,7 @@
 //! A scene of Railshot as a map for the shooter. It is written as a file in the shooter's own format, so everything there works with it:
 //! walking, cover, bullets through thin walls, bots, drills and the buy menu.
 
+use super::air;
 use crate::assets::{Library, Model};
 use crate::mesh::{Mesh, tangent_for};
 use crate::render::{BRIGHTNESS, MATERIALS};
@@ -102,10 +103,28 @@ struct Maker<'a> {
     /// What one bumps into, by shape and size.
     walls: HashMap<(usize, [u32; 3]), Vec<u32>>,
     notes: Vec<String>,
+    /// Where the colours of each mesh begin; -1: none.
+    dark: Vec<i32>,
+    /// What gives shade, for the light in it.
+    shade: air::Walls,
+    /// From and to where that light is worked out.
+    reach: (Vec3, Vec3),
 }
 
-/// The file, and what could not come along.
-pub fn level(scene: &Scene, library: &Library, painter: Painter) -> Result<(Vec<u8>, Vec<String>), String> {
+/// An option of a material in `scene.wgsl`: its light in the shade is in the picture where others have metal and roughness.
+const AIRY: i32 = 1 << 27;
+/// How much of the light in the air reaches people and what they hold, next to what the places around them get.
+const HELD: f32 = 1.5;
+
+/// The file, the one beside it with the light for people and what they hold, and what could not come along.
+pub struct Made {
+    pub map: Vec<u8>,
+    pub air: Option<Vec<u8>>,
+    pub notes: Vec<String>,
+}
+
+/// A scene as a map.
+pub fn level(scene: &Scene, library: &Library, painter: Painter) -> Result<Made, String> {
     let mut m = Maker {
         map: map::MapFile::default(),
         solids: vec![],
@@ -117,6 +136,9 @@ pub fn level(scene: &Scene, library: &Library, painter: Painter) -> Result<(Vec<
         meshes: HashMap::new(),
         walls: HashMap::new(),
         notes: vec![],
+        dark: vec![],
+        shade: air::Walls::default(),
+        reach: (Vec3::MAX, Vec3::MIN),
     };
     m.light(scene);
     let shapes: HashMap<Shape, Mesh> = crate::mesh::DRAWN.into_iter().map(|s| (s, Mesh::of(s))).collect();
@@ -133,7 +155,8 @@ pub fn level(scene: &Scene, library: &Library, painter: Painter) -> Result<(Vec<
     m.edge();
     m.notes.sort();
     m.notes.dedup();
-    Ok((write_map(&m.map, &m.solids), m.notes))
+    let air = m.air(scene);
+    Ok(Made { map: write_map(&m.map, &m.solids), air, notes: m.notes })
 }
 
 /// Triangles of a shape, and which of them have pictures.
@@ -196,6 +219,38 @@ impl<'a> Maker<'a> {
         self.map.fog = [e.mist_density * 0.25 / UNITS, 0.0005, 0.0, 800.0, c.x, c.y, c.z, 0.9, 0.0, 0.0, 0.0, 0.0];
     }
 
+    /// The light in the shade, as a picture that every material reads. Returns what people get of it.
+    fn air(&mut self, scene: &Scene) -> Option<Vec<u8>> {
+        let e = &scene.environment;
+        let turned = |v: V| vec3(v.x, v.y, v.z);
+        let strong = e.sky_strength.clamp(0.3, 1.5);
+        let sun = air::Sun {
+            way: turned(self.map.sun),
+            color: turned(self.map.sun_color) * 2.0,
+            above: e.sky_top.linear().lerp(Vec3::splat(0.8), 0.35) * 2.1 * strong,
+            horizon: e.sky_horizon.linear().lerp(Vec3::splat(0.9), 0.4) * 1.55 * strong,
+        };
+        let (low, high) = self.reach;
+        if low.cmpgt(high).any() {
+            return None;
+        }
+        let a = air::fill(&self.shade, &sun, low - 1.0, high + 1.0)?;
+        let (image, row) = a.picture();
+        if image.width().max(image.height()) > 8192 {
+            return None;
+        }
+        let mut picture = picture(image.width(), image.height(), false, &image);
+        picture.mips.truncate(1);
+        self.map.textures.push(picture);
+        let k = self.map.textures.len() as i32 - 1;
+        let to = a.low * UNITS;
+        for m in self.map.materials.iter_mut().filter(|m| m.mode <= 2) {
+            (m.mra, m.options) = (k, m.options | AIRY | 1);
+            m.x[8..16].copy_from_slice(&[to.x, to.y, to.z, 1.0 / (a.cell * UNITS), a.n.x as f32, a.n.y as f32, a.n.z as f32, row as f32]);
+        }
+        Some(a.samples(HELD))
+    }
+
     fn see(&mut self, s: &'a Surface) -> usize {
         self.seen.iter().position(|q| std::ptr::eq(*q, s)).unwrap_or_else(|| {
             self.seen.push(s);
@@ -235,15 +290,41 @@ impl<'a> Maker<'a> {
             let (id, paints) = self.meshes[&key].clone();
             let surfaces = paints.iter().map(|p| if let Paint::Built { material, .. } = p { made_of(*material) } else { 1 }).collect();
             let materials = paints.into_iter().map(|p| self.paint(p)).collect();
-            self.map.pieces.push(map::Piece { mesh: id, m: matrix(turn, at), materials, surfaces, colors: -1, light: -1, shadow: -1, light_decal: [0.0; 20] });
+            self.map.pieces.push(map::Piece { mesh: id, m: matrix(turn, at), materials, surfaces, colors: self.dark[id], light: -1, shadow: -1, light_decal: [0.0; 20] });
         }
-        if o.solid {
+        // Ground that lies on something solid, and roofs of cloth, give shade too.
+        let broad = o.visible && mesh.groups.is_empty() && {
+            let (low, high) = mesh.vertices.iter().fold((Vec3::MAX, Vec3::MIN), |(a, b), v| (a.min(v.pos.into()), b.max(v.pos.into())));
+            let mut s = ((high - low) * size).to_array();
+            s.sort_by(f32::total_cmp);
+            s[1] > 1.8
+        };
+        if o.solid || broad {
             let who = if o.visible { Blocks::Everything } else { Blocks::Player };
             let faces = self.walls.entry((index, size.to_array().map(f32::to_bits))).or_insert_with(|| rough(mesh, size));
             let points: Vec<V> = mesh.vertices.iter().map(|v| place(at + turn * (Vec3::from(v.pos) * size))).collect();
+            let first = self.shade.points.len() as u32;
+            let seen = o.visible && o.material != Material::Glowing;
+            if seen {
+                self.shade.points.extend(points.iter().map(|p| vec3(p.x, p.y, p.z) / UNITS));
+                if size.max_element() < 40.0 {
+                    for p in &self.shade.points[first as usize..] {
+                        self.reach = (self.reach.0.min(*p), self.reach.1.max(*p));
+                    }
+                }
+            }
+            let own = o.tint.map_or_else(|| if o.material == Material::Grass { vec3(0.13, 0.15, 0.08) } else { Vec3::splat(BRIGHTNESS[o.material as usize]) }, |c| c.linear());
             for t in faces.chunks_exact(3) {
                 let code = mesh.vertices[t[0] as usize].part;
                 let surface = made_of(if code == 0 { o.material } else { material_of(code) });
+                if seen {
+                    // The other way round, as these places are left-handed.
+                    self.shade.faces.push([t[0], t[2], t[1]].map(|i| first + i));
+                    self.shade.colors.push(if code == 0 { own } else { Rgb([(code >> 16) as u8, (code >> 8) as u8, code as u8]).linear() });
+                }
+                if !o.solid {
+                    continue;
+                }
                 self.solids.push(Solid { points: [0, 1, 2].map(|k| points[t[k] as usize]), who, surface });
             }
         }
@@ -260,9 +341,10 @@ impl<'a> Maker<'a> {
         let faces = simple(mesh, size, allowed);
         let groups: Vec<_> = faces.groups.iter().filter_map(|(r, k)| Some((r.clone(), self.see(surfaces.get(*k)?)))).collect();
         let mut parts: Vec<(Paint, Vec<u32>)> = vec![];
+        let mut within: Vec<bool> = vec![];
         let mut made = map::Mesh { name: name.into(), ..Default::default() };
         // The same corner can lie in stretches with pictures of another size.
-        let mut places: HashMap<(u32, usize), u32> = HashMap::new();
+        let mut places: HashMap<(u32, usize, bool), u32> = HashMap::new();
         for (t, three) in faces.indices.chunks_exact(3).enumerate() {
             let code = mesh.vertices[three[0] as usize].part;
             let paint = match groups.iter().find(|g| g.0.contains(&(t as u32 * 3))) {
@@ -279,8 +361,11 @@ impl<'a> Maker<'a> {
                 parts.push((paint, vec![]));
                 parts.len() - 1
             });
+            // A corner in a hollow is darker. On a large triangle that would reach across a whole wall.
+            let [a, b, c] = [0, 1, 2].map(|q| Vec3::from(mesh.vertices[three[q] as usize].pos) * size);
+            let small = a.distance(b).max(b.distance(c)).max(c.distance(a)) < 0.45;
             for i in three {
-                let at = *places.entry((*i, k)).or_insert_with(|| {
+                let at = *places.entry((*i, k, small)).or_insert_with(|| {
                     let v = &mesh.vertices[*i as usize];
                     let n = Vec3::from(v.normal);
                     // Models with pictures know their place on them. On everything else they repeat every so many metres.
@@ -296,6 +381,7 @@ impl<'a> Maker<'a> {
                     };
                     let n = (n / size.max(Vec3::splat(1e-4))).normalize_or(Vec3::Y);
                     made.vertices.push(map::Vertex { p: place(Vec3::from(v.pos) * size), n: way(n), uv, light: [0.0; 2] });
+                    within.push(small);
                     made.vertices.len() as u32 - 1
                 });
                 parts[k].1.push(at);
@@ -305,6 +391,18 @@ impl<'a> Maker<'a> {
             made.sections.push(map::Section { material: k as i32, start: made.indices.len() as i32, total: all.len() as i32 });
             made.indices.extend(all);
         }
+        // Mountains have none, and what shines has no shade.
+        let first = if size.max_element() < 40.0 && within.contains(&true) {
+            let points: Vec<Vec3> = made.vertices.iter().map(|v| vec3(v.p.x, v.p.y, v.p.z) / UNITS).collect();
+            let normals: Vec<Vec3> = made.vertices.iter().map(|v| vec3(v.n.x, v.n.y, v.n.z).normalize_or(Vec3::Z)).collect();
+            let all: Vec<[u32; 3]> = made.indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
+            let open = air::hollows(&points, &normals, &within, &all, 0.35);
+            self.map.colors.extend(open.iter().map(|o| ((0.32 + 0.68 * o) * 255.0) as u32 * 0x10101 | 0xff00_0000));
+            (self.map.colors.len() - open.len()) as i32
+        } else {
+            -1
+        };
+        self.dark.push(first);
         self.map.meshes.push(made);
         (self.map.meshes.len() - 1, parts.into_iter().map(|p| p.0).collect())
     }
@@ -363,7 +461,7 @@ impl<'a> Maker<'a> {
             let mut all = Rgb([c[0], c[1], c[2]]).linear();
             if pattern {
                 let bright = all.dot(vec3(0.2126, 0.7152, 0.0722)) / BRIGHTNESS[material as usize];
-                all = Vec3::splat((1.0 - 0.45 + 0.45 * bright.clamp(0.3, 1.5)) / PEAK);
+                all = Vec3::splat((1.0 - 0.22 + 0.22 * bright.clamp(0.4, 1.5)) / PEAK);
             }
             let [r, g, b] = Rgb::from_linear(all * shade).0;
             c.0 = [r, g, b, 255];
@@ -430,8 +528,9 @@ mod tests {
         }
         scene.add(Object { name: "Spawn B".into(), position: [0.0, 1.0, -9.0], size: [1.0, 2.0, 1.0], rotation: [0.0, 180.0, 0.0], visible: false, solid: false, ..Object::default() });
         let paint = |_, _| [0, 1].map(|_| RgbaImage::from_pixel(8, 8, image::Rgba([90, 80, 70, 255])));
-        let (bytes, notes) = level(&scene, &Library::default(), &paint).unwrap();
-        assert!(notes.is_empty(), "{notes:?}");
+        let made = level(&scene, &Library::default(), &paint).unwrap();
+        assert!(made.notes.is_empty() && made.air.is_some(), "{:?}", made.notes);
+        let bytes = made.map;
         let m = MapFile::read(&bytes).unwrap();
         // Two boxes alike are one shape.
         assert_eq!((m.pieces.len(), m.meshes.len()), (3, 2));

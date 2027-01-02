@@ -15,6 +15,10 @@ pub const BLOCKS: &[Block] = &[
     t("tac-wall", "Plaster wall, 4 m wide, 4 m high and 0.4 m thick. Runs along X. Variants 1 to 4 are colours for all pieces of this theme", wall),
     t("tac-wall-half", "The same wall, 2 m wide", wall_half),
     t("tac-wall-upper", "The same wall without a foot, to stand on top of another one at a height of 4 m", wall_upper),
+    t("tac-wall-window", "The same wall with a tall window, open shutters and a box of flowers on each side. Nobody sees through it", wall_window),
+    t("tac-wall-door", "The same wall with a closed wooden door below a round arch, a step and a small lamp", wall_door),
+    t("tac-wall-niche", "The same wall with a round niche on each side, tiled, with an urn in it", wall_niche),
+    t("tac-vine", "Flowering plant that hangs down a wall, 3 m wide. Its top is at the height of 0, to put at the top of a wall, and its back is at the front of it. Variants 1 to 4 are colours of its flowers", vine),
     t("tac-doorway", "Wall with an opening 1.8 m wide and 2.7 m high, with a strong frame", doorway),
     t("tac-gateway", "Wall with a wide arch, 3 m wide and 3.2 m high, for main ways", gateway),
     t("tac-window", "Wall with a window to look and shoot through, its sill at 1.2 m", window),
@@ -65,10 +69,10 @@ const DARK: u32 = 0x23272f;
 fn look(m: &Maker) -> Look {
     let l = |wall, foot, trim, accent, second, tile| Look { wall, foot, trim, accent, second, tile };
     m.choose(&[
-        l(0xe3cfa8, 0x9a7f63, 0xf2e6cd, 0x2c9c94, 0xd8694a, 0xc2a888),
-        l(0xe9e4da, 0x6d7f92, 0xfaf6ec, 0xe0624e, 0x3c5f86, 0xb9b6ae),
-        l(0xcf8e74, 0x7c5350, 0xf0d9c0, 0x35527e, 0xe0a94c, 0xb58f7c),
-        l(0x9fb0b4, 0x4e5f6c, 0xdfe6e4, 0xeeb03c, 0x3a8a80, 0x98a2a6),
+        l(0xe3cfa8, 0x9a7f63, 0xf2e6cd, 0x4a948c, 0xc4714f, 0xc2a888),
+        l(0xe9e4da, 0x6d7f92, 0xfaf6ec, 0xc8705a, 0x4d6b8c, 0xb9b6ae),
+        l(0xcf8e74, 0x7c5350, 0xf0d9c0, 0x46618a, 0xd0a35a, 0xb58f7c),
+        l(0x9fb0b4, 0x4e5f6c, 0xdfe6e4, 0xd6a550, 0x4b877e, 0x98a2a6),
     ])
 }
 
@@ -242,15 +246,16 @@ fn field(m: &mut Maker, x: f32, y0: f32, w: f32, h: f32, side: f32) {
     };
     let z = side * THICK * 0.5;
     let l = look(m);
+    m.paint(Plaster, l.trim);
     m.carved(&rounded(&q(0.0, 0.0)), &[rounded(&q(0.085, 0.0))], Vec3::Z * z, 0.05, 0.014, 2);
     m.carved(&cut(0.15, 0.13), &[cut(0.185, 0.13)], Vec3::Z * z, 0.03, 0.009, 1);
     m.paint(Plaster, l.wall);
     m.edge_paint(1.07);
     m.slab(&cut(0.24, 0.13), Vec3::Z * z, 0.012, 0.004);
     // Cracks that start at an edge and split.
-    for _ in 0..2 {
+    for _ in 0..1 {
         m.paint(Plaster, l.wall);
-        m.edge_paint(0.5);
+        m.edge_paint(0.7);
         let mut at = vec2(x + m.r(-0.3, 0.3) * w, if m.chance(0.5) { y0 + 0.26 } else { y0 + h - 0.26 });
         let up = if at.y < y0 + h * 0.5 { 1.0 } else { -1.0 };
         let mut way = vec2(m.r(-0.5, 0.5), up).normalize();
@@ -272,10 +277,18 @@ fn field(m: &mut Maker, x: f32, y0: f32, w: f32, h: f32, side: f32) {
     }
     m.paint(Plaster, l.trim);
 }
+/// The tone of the lower part of a wall: that of the wall, with much of its foot.
+fn deeper(l: &Look) -> u32 {
+    [16, 8, 0].into_iter().fold(0, |all, k| {
+        let (a, b) = (l.wall >> k & 255, l.foot >> k & 255);
+        all | (a * 62 + b * 38) / 100 << k
+    })
+}
 /// Bands of colour that run on from wall to wall, with an edge that a brush has left.
 fn bands(m: &mut Maker, l: &Look, x0: f32, x1: f32) {
     for s in [-1.0f32, 1.0] {
-        for (low, high, c) in [(1.24, 1.44, l.accent), (1.17, 1.205, l.second)] {
+        // Below, the plaster has a deeper tone, as where people lean and carts pass by. A thin line closes it.
+        for (low, high, c) in [(0.64, 1.3, deeper(l)), (1.33, 1.385, l.accent)] {
             let n = ((x1 - x0) / 0.12).ceil() as usize;
             let mut at = |i: usize, y: f32| vec2(x0 + (x1 - x0) * i as f32 / n as f32, y + if i == 0 || i == n { 0.0 } else { m.r(-0.005, 0.005) });
             let mut p: Vec<Vec2> = (0..=n).map(|i| at(i, low)).collect();
@@ -328,9 +341,6 @@ fn wall_of(m: &mut Maker, w: f32, foot: bool) {
         if w > 3.0 {
             // An iron tie between the fields, and a grille to let air through.
             m.paint(Iron, DARK);
-            for a in [-0.7f32, 0.7] {
-                m.turned(vec3(0.0, y1 - 0.42, z), Quat::from_rotation_z(a), |m| m.block(Vec3::ZERO, vec3(0.045, 0.5, 0.022), 0.006));
-            }
             m.turned(vec3(0.0, y1 - 0.42, z), Quat::from_rotation_x(FRAC * s), |m| m.lathe(&[(0.045, 0.0), (0.045, 0.022), (0.03, 0.035), (0.0, 0.035)], 6));
             m.paint(Iron, METAL);
             let (gx, gy) = (if s > 0.0 { 1.0 } else { -1.0 }, y0 + 0.52);
@@ -344,6 +354,242 @@ fn wall_of(m: &mut Maker, w: f32, foot: bool) {
 }
 fn wall(m: &mut Maker) {
     wall_of(m, 4.0, true);
+}
+/// A wall without fields, for what stands in it.
+/// `gap`: half the width of a door, where its foot and its lines stop.
+fn calm_wall(m: &mut Maker, l: &Look, gap: f32) {
+    body_of(m, l, -2.0, 2.0, if gap > 0.0 { 0.0 } else { 0.64 }, 3.75);
+    let parts: &[(f32, f32)] = if gap > 0.0 { &[(-2.0, -gap), (gap, 2.0)] } else { &[(-2.0, 2.0)] };
+    for (a, b) in parts {
+        foot_of(m, l, *a, *b);
+        bands(m, l, *a, *b);
+    }
+    cap_of(m, l, -2.0, 2.0, 4.0);
+}
+/// What both sides of a wall have: x to the right, z out of the wall, which begins at 0.
+fn both(m: &mut Maker, mut f: impl FnMut(&mut Maker)) {
+    for yaw in [0.0f32, 180.0] {
+        m.turned(Quat::from_rotation_y(yaw.to_radians()) * (Vec3::Z * THICK * 0.5), Quat::from_rotation_y(yaw.to_radians()), |m| fine(m, &mut f));
+    }
+}
+/// Blossoms on thin cards: a few petals around a light middle.
+fn blossoms(m: &mut Maker, color: u32, at: Vec3, spread: Vec3, count: usize) {
+    for _ in 0..count {
+        let c = at + spread * vec3(m.r(-1.0, 1.0), m.r(-1.0, 1.0), m.r(-1.0, 1.0));
+        let (size, turn) = (m.r(0.025, 0.045), m.r(0.0, TAU));
+        let (x, y) = (vec3(1.0, 0.0, m.r(-0.5, 0.5)).normalize(), vec3(0.0, 1.0, m.r(-0.9, 0.1)).normalize());
+        m.paint(Plain, color);
+        m.vary(0.22);
+        for k in 0..4 {
+            let a = turn + k as f32 * FRAC;
+            let way = |a: f32| (x * a.cos() + y * a.sin()) * size;
+            let n = x.cross(y).normalize();
+            m.quad([c + n * 0.004, c + way(a - 0.55) * 0.8 + n * 0.012, c + way(a) + n * 0.006, c + way(a + 0.55) * 0.8 + n * 0.012], [(n + Vec3::Y * 0.5).normalize(); 4]);
+        }
+    }
+}
+const PETALS: [u32; 4] = [0xc8386e, 0xe8e2d6, 0xd9793f, 0x8a5bb0];
+
+fn wall_window(m: &mut Maker) {
+    let l = look(m);
+    calm_wall(m, &l, 0.0);
+    let sheet = m.sheet(twigs(LEAVES));
+    let petals = m.choose(&PETALS);
+    both(m, |m| {
+        m.at(vec3(0.0, 1.62, 0.0), 0.0, |m| {
+            sash(m, &l, 1.1, 1.62, false);
+            leaves(m, l.accent, 1.1, 1.62);
+            // A box of flowers on the sill, held by two irons.
+            m.paint(Walnut, 0x8a5a3c);
+            m.carved(&rounded(&[(-0.56, 0.0, 0.01), (0.56, 0.0, 0.01), (0.6, 0.2, 0.01), (-0.6, 0.2, 0.01)]), &[], vec3(0.0, 0.0, 0.25), 0.2, 0.01, 1);
+            m.paint(Iron, DARK);
+            for x in [-0.4, 0.4] {
+                m.block(vec3(x, 0.1, 0.355), vec3(0.03, 0.22, 0.012), 0.0);
+            }
+            for i in 0..4 {
+                let x = -0.42 + i as f32 * 0.28;
+                bush(m, sheet, vec3(x, 0.17, 0.26), vec3(0.2, 0.26, 0.16), 14);
+            }
+            blossoms(m, petals, vec3(0.0, 0.31, 0.33), vec3(0.56, 0.09, 0.06), 46);
+        });
+        // Thin joints beside the window, as if the plaster were large stones.
+        m.paint(Plaster, l.trim);
+        for s in [-1.0, 1.0] {
+            let q = |g: f32| rounded(&[(s * 1.72 - 0.2 + g, 1.6 + g, 0.0), (s * 1.72 + 0.2 - g, 1.6 + g, 0.0), (s * 1.72 + 0.2 - g, 3.34 - g, 0.0), (s * 1.72 - 0.2 + g, 3.34 - g, 0.0)]);
+            m.carved(&q(0.0), &[q(0.05)], Vec3::Z * 0.0, 0.036, 0.01, 1);
+        }
+    });
+}
+
+/// The outline of an opening with a round head, from x = -w to w, its foot at `y`, where the circle begins at `spring`.
+fn round_head(w: f32, y: f32, spring: f32, out: f32, n: usize) -> Vec<Vec2> {
+    let mut p = vec![vec2(-w - out, y), vec2(w + out, y)];
+    p.extend((0..=n).map(|i| { let a = PI * i as f32 / n as f32; vec2(a.cos() * (w + out), spring + a.sin() * (w + out)) }));
+    p
+}
+/// Stones around such an opening, each a little different, and a larger one at the top.
+fn head_stones(m: &mut Maker, l: &Look, w: f32, y: f32, spring: f32, z: f32) {
+    let n = 9;
+    let arch = |i: usize, r: f32| { let a = PI * i as f32 / n as f32; vec2(-a.cos() * (w + r), spring + a.sin() * (w + r)) };
+    for i in 0..n {
+        m.paint(Stone, l.trim);
+        m.vary(0.1);
+        let (out, g) = (0.22 + m.r(-0.012, 0.012), 0.004);
+        let (a, b, c, d) = (arch(i, 0.0), arch(i, out), arch(i + 1, out), arch(i + 1, 0.0));
+        let (u, v) = ((d - a).normalize() * g, (c - b).normalize() * g);
+        let deep = z + m.r(0.0, 0.02);
+        m.carved(&[a + u, b + v, c - v, d - u], &[], Vec3::ZERO, deep * 2.0, 0.014, 1);
+    }
+    for s in [-1.0, 1.0] {
+        let (mut at, mut i) = (y, 0);
+        while at < spring - 0.02 {
+            let h = ((spring - y) / ((spring - y) / 0.34).round()).min(spring - at);
+            m.paint(Stone, l.trim);
+            m.vary(0.1);
+            let wide = if i % 2 == 0 { 0.3 } else { 0.21 };
+            let deep = z + m.r(0.0, 0.02);
+            on(m, s * (w + wide * 0.5), at, 0.0, vec3(wide, h - 0.008, deep * 2.0), 0.014);
+            (at, i) = (at + h, i + 1);
+        }
+    }
+    m.paint(Stone, l.accent);
+    let top = spring + w;
+    m.carved(&rounded(&[(-0.09, top - 0.03, 0.015), (0.09, top - 0.03, 0.015), (0.14, top + 0.3, 0.015), (-0.14, top + 0.3, 0.015)]), &[], Vec3::ZERO, z * 2.0 + 0.08, 0.02, 2);
+}
+
+fn wall_door(m: &mut Maker) {
+    let l = look(m);
+    calm_wall(m, &l, 0.72);
+    both(m, |m| {
+        let (w, spring) = (0.62, 2.05);
+        head_stones(m, &l, w, 0.0, spring, 0.13);
+        // Two leaves of planks with iron bands, and a window of small panes in the round above.
+        for s in [-1.0f32, 1.0] {
+            for i in 0..4 {
+                m.paint(Walnut, l.accent);
+                m.vary(0.16);
+                let x = s * (0.085 + i as f32 * 0.152);
+                on(m, x, 0.06, 0.03, vec3(0.146, 1.93, 0.08), 0.01);
+            }
+            m.paint(Iron, DARK);
+            for y in [0.42, 1.68] {
+                m.block(vec3(s * 0.33, y, 0.078), vec3(0.54, 0.06, 0.016), 0.005);
+                for i in 0..4 {
+                    stud(m, vec3(s * (0.1 + i as f32 * 0.15), y, 0.086), 0.016);
+                }
+            }
+            m.paint(Gold, 0xb08a4a);
+            m.turned(vec3(s * 0.11, 1.08, 0.085), Quat::from_rotation_x(FRAC), |m| m.lathe(&[(0.045, 0.0), (0.04, 0.012), (0.014, 0.02), (0.014, 0.05), (0.034, 0.07), (0.03, 0.095), (0.0, 0.1)], 12));
+        }
+        m.paint(Walnut, l.trim);
+        on(m, 0.0, 1.99, 0.05, vec3(1.24, 0.1, 0.1), 0.012);
+        m.paint(Polymer, 0x35505e);
+        m.slab(&round_head(w, 2.05, 2.05, 0.0, 14), Vec3::Z * 0.015, 0.04, 0.0);
+        m.paint(Walnut, l.trim);
+        for i in 1..6 {
+            let a = PI * i as f32 / 6.0;
+            m.bar(vec3(a.cos() * 0.16, 2.08 + a.sin() * 0.16, 0.045), vec3(a.cos() * w, 2.05 + a.sin() * w, 0.045), 0.014, 6);
+        }
+        let ring: Vec<(Vec3, f32)> = (0..=12).map(|i| { let a = PI * i as f32 / 12.0; (vec3(a.cos() * 0.17, 2.08 + a.sin() * 0.17, 0.045), 0.016) }).collect();
+        m.tube(&ring, 6);
+        m.paint(Stone, l.foot);
+        on(m, 0.0, 0.0, 0.07, vec3(1.5, 0.06, 0.26), 0.015);
+        // A lamp beside it, and a tile with a pattern on the other side.
+        m.at(vec3(1.32, 2.35, 0.0), 0.0, |m| {
+            m.paint(Iron, DARK);
+            m.block(vec3(0.0, 0.0, 0.015), vec3(0.1, 0.26, 0.03), 0.01);
+            m.tube(&[(vec3(0.0, 0.05, 0.02), 0.012), (vec3(0.0, 0.14, 0.09), 0.012), (vec3(0.0, 0.14, 0.17), 0.012), (vec3(0.0, 0.08, 0.18), 0.01)], 8);
+            m.lathe_at(vec3(0.0, -0.17, 0.18), &[(0.0, 0.0), (0.05, 0.01), (0.055, 0.03)], 6);
+            m.lathe_at(vec3(0.0, 0.0, 0.18), &[(0.105, 0.0), (0.1, 0.015), (0.03, 0.08), (0.0, 0.1)], 6);
+            m.paint(Glowing, 0xffe2b0);
+            m.lathe_at(vec3(0.0, -0.14, 0.18), &[(0.05, 0.0), (0.085, 0.14)], 6);
+        });
+        m.at(vec3(-1.36, 2.2, 0.0), 0.0, |m| rosette(m, &l, 0.2));
+    });
+}
+
+/// A field of glazed tiles with a star in it.
+fn rosette(m: &mut Maker, l: &Look, r: f32) {
+    let q = |g: f32| [vec2(-r + g, -r + g), vec2(r - g, -r + g), vec2(r - g, r - g), vec2(-r + g, r - g)];
+    m.paint(Plaster, l.trim);
+    m.carved(&q(0.0), &[q(0.035).to_vec()], Vec3::Z * 0.01, 0.05, 0.01, 1);
+    m.paint(Polymer, l.accent);
+    m.slab(&q(0.03), Vec3::Z * 0.004, 0.02, 0.0);
+    let star = |a: f32, b: f32| -> Vec<Vec2> { (0..16).map(|i| { let t = i as f32 * TAU / 16.0; Vec2::from_angle(t) * if i % 2 == 0 { a } else { b } }).collect() };
+    for (k, (a, b, c)) in [(0.8, 0.48, l.trim), (0.55, 0.33, l.second), (0.24, 0.2, l.trim)].into_iter().enumerate() {
+        m.paint(Polymer, c);
+        m.slab(&star(a * r, b * r), Vec3::Z * (0.014 + k as f32 * 0.003), 0.008, 0.0);
+    }
+}
+
+fn wall_niche(m: &mut Maker) {
+    let l = look(m);
+    calm_wall(m, &l, 0.0);
+    both(m, |m| {
+        let (w, y, spring) = (0.55, 1.5, 2.55);
+        head_stones(m, &l, w, y, spring, 0.12);
+        // Small glazed tiles in two tones behind the urn, darker towards the edge, as it lies deeper.
+        m.paint(Plaster, deeper(&l));
+        m.slab(&round_head(w, y, spring, 0.0, 16), Vec3::Z * 0.01, 0.03, 0.0);
+        let t = 0.11;
+        for j in 0..15 {
+            for i in -5..5 {
+                let c = vec2((i as f32 + 0.5) * t, y + (j as f32 + 0.5) * t);
+                let far = if c.y > spring { c.distance(vec2(0.0, spring)) } else { c.x.abs() };
+                if far > w - t * 0.72 {
+                    continue;
+                }
+                m.paint(Polymer, if (i + j) % 2 == 0 { l.accent } else { l.trim });
+                m.vary(0.14);
+                let h = t * 0.5 - 0.004;
+                m.slab(&[c + vec2(-h, -h), c + vec2(h, -h), c + vec2(h, h), c + vec2(-h, h)], Vec3::Z * 0.024, 0.01, 0.0);
+            }
+        }
+        m.paint(Stone, l.trim);
+        on(m, 0.0, y - 0.14, 0.08, vec3(1.62, 0.13, 0.3), 0.02);
+        for s in [-1.0, 1.0] {
+            on(m, s * 0.6, y - 0.42, 0.05, vec3(0.14, 0.28, 0.18), 0.03);
+        }
+        m.paint(Stone, 0xb8694a);
+        m.lathe_at(vec3(0.0, y - 0.01, 0.12), &[(0.075, 0.0), (0.08, 0.02), (0.045, 0.05), (0.05, 0.08), (0.1, 0.18), (0.115, 0.28), (0.1, 0.37), (0.055, 0.45), (0.05, 0.49), (0.075, 0.53), (0.078, 0.545), (0.05, 0.545)], 20);
+        for s in [-1.0f32, 1.0] {
+            m.tube(&[(vec3(s * 0.05, y + 0.46, 0.12), 0.01), (vec3(s * 0.12, y + 0.46, 0.12), 0.011), (vec3(s * 0.15, y + 0.38, 0.12), 0.011), (vec3(s * 0.11, y + 0.29, 0.12), 0.01)], 8);
+        }
+        for s in [-1.0, 1.0] {
+            m.at(vec3(s * 1.42, 2.5, 0.0), 0.0, |m| rosette(m, &l, 0.24));
+        }
+    });
+}
+
+/// Vines that hang from the top of a wall, fuller above, with flowers among the leaves.
+fn vine(m: &mut Maker) {
+    let petals = m.choose(&PETALS);
+    let sheet = m.sheet(twigs(LEAVES));
+    for i in 0..9 {
+        let x = -1.28 + i as f32 * 0.32 + m.r(-0.1, 0.1);
+        let long = m.r(0.7, 1.3) * (1.0 + 0.9 * (i as f32 * 1.7).sin().abs());
+        let n = (long / 0.13) as usize;
+        let sway = m.r(-0.25, 0.25);
+        let path: Vec<Vec3> = (0..=n).map(|k| { let t = k as f32 / n as f32; vec3(x + sway * t * t + 0.05 * (t * 9.0 + x).sin(), 0.04 - long * t, 0.07 + 0.06 * (1.0 - t)) }).collect();
+        m.paint(Walnut, 0x5a4030);
+        let line: Vec<(Vec3, f32)> = path.iter().enumerate().map(|(k, p)| (*p, 0.012 * (1.1 - k as f32 / n as f32))).collect();
+        m.tube(&line, 5);
+        for (k, p) in path.iter().enumerate() {
+            let t = k as f32 / n as f32;
+            for _ in 0..3 {
+                let size = m.r(0.2, 0.34) * (1.15 - 0.45 * t);
+                let way = vec3(m.r(-0.9, 0.9), m.r(-0.9, 0.25), m.r(0.15, 0.7)).normalize();
+                let side = way.cross(vec3(m.r(-0.3, 0.3), 0.25, 1.0)).normalize_or(Vec3::X) * size * 0.5;
+                let low = quarter(m);
+                let n = (Vec3::Z + Vec3::Y * 0.7 + way * 0.3).normalize();
+                m.card(sheet, [*p + side, *p - side, *p - side + way * size, *p + side + way * size], [n; 4], low, low + 0.5);
+            }
+            if m.chance(0.75) {
+                let c = *p + Vec3::Z * 0.09;
+                blossoms(m, petals, c, vec3(0.11, 0.08, 0.05), 3);
+            }
+        }
+    }
 }
 fn wall_half(m: &mut Maker) {
     wall_of(m, 2.0, true);
@@ -1066,6 +1312,10 @@ fn leaves(m: &mut Maker, color: u32, w: f32, h: f32) {
             m.vary(0.08);
             let q = |x0: f32, y0: f32, x1: f32, y1: f32| rounded(&[(x0, y0, 0.0), (x1, y0, 0.0), (x1, y1, 0.0), (x0, y1, 0.0)]);
             m.carved(&q(-0.28, 0.0, 0.28, h), &[q(-0.21, 0.09, 0.21, h * 0.5 - 0.04), q(-0.21, h * 0.5 + 0.04, 0.21, h - 0.08)], Vec3::ZERO, 0.05, 0.008, 1);
+            // Behind the slats it is dark.
+            m.edge_paint(0.45);
+            m.quad([vec3(-0.22, 0.05, 0.004), vec3(0.22, 0.05, 0.004), vec3(0.22, h - 0.05, 0.004), vec3(-0.22, h - 0.05, 0.004)], [Vec3::ZERO; 4]);
+            m.paint(Walnut, color);
             let n = (h / 0.1) as usize;
             for i in 1..n {
                 let y = i as f32 * h / n as f32;

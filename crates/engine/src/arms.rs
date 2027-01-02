@@ -31,6 +31,8 @@ use crate::scene::{Material, Object, Scene, Shape};
 use glam::{Quat, Vec2, Vec3, vec3};
 use serde_json::{Value, json};
 use std::f32::consts::FRAC_PI_2;
+use std::path::Path;
+use std::sync::Arc;
 
 pub const PREFIX: &str = "arms/";
 /// Every point by name, for games and other loaders. Made by `table`, and a test compares them.
@@ -132,7 +134,7 @@ pub fn full_name(name: &str, finish: u64) -> String {
 }
 
 /// `arms/rifle/2` in one of the finishes, or `arms/rifle/night-orrery` in a skin.
-pub fn make(name: &str, root: &std::path::Path) -> Result<Model, String> {
+pub fn make(name: &str, root: &Path) -> Result<Model, String> {
     let (short, number) = split(name)?;
     if let Some(i) = short.strip_prefix(PIECE) {
         return crate::kept::load::<skin::Skin>(root, number)?.piece(i.parse().map_err(|_| format!("'{name}' is no part of a skin"))?);
@@ -146,12 +148,22 @@ pub fn make(name: &str, root: &std::path::Path) -> Result<Model, String> {
         Ok(_) => return Err(format!("'{name}': the finish must be a number from 1 to 999, or the name of a skin")),
         Err(_) => Some(crate::kept::load::<skin::Skin>(root, number)?),
     };
-    let own = skin.as_ref().and_then(|s| s.bodies.iter().find(|b| b.fits.iter().any(|n| n == arm.name)));
+    let finish_of = number.parse().unwrap_or(1);
+    let fits = |s: &skin::Skin| s.bodies.iter().position(|b| b.fits.iter().any(|n| n == arm.name));
+    // Without a shape of its own, a skin wears the plain one, which was sculpted for this weapon alone.
+    let plain = if skin.as_ref().is_some_and(|s| fits(s).is_some() || !s.shells.is_empty()) || part.is_some_and(Part::of_player) { None } else { sculpt::plain(arm.name) };
+    let skin = if skin.is_none() && plain.is_some() { Some(Arc::new(Finish::of(finish_of).as_skin())) } else { skin };
+    let own = skin.as_ref().and_then(|s| Some(&s.bodies[fits(s)?]));
     let at = &points()[arm.name];
     let of = |name: &str, i: usize| at[name][i].as_f64().map(|v| v as f32);
     let (front, high) = (of("muzzle", 2).or(of("tip", 2)).unwrap_or(0.2), of("muzzle", 1).or(of("tip", 1)).unwrap_or(0.0));
     let gone = own.map(|o| body::Gone { areas: o.without.clone(), magazine: of("magazine", 2).unwrap_or(0.0) * 100.0, muzzle: front * 100.0, axis: high * 100.0, blade: arm.blade() });
-    let mut b = build(arm, part, number.parse().unwrap_or(1), skin.as_ref().map(|s| s.calm), gone);
+    let gone = gone.or(plain.as_ref().map(|_| body::Gone { areas: vec![body::ALL.into()], magazine: 0.0, muzzle: 0.0, axis: 0.0, blade: arm.blade() }));
+    let mut b = build(arm, part, finish_of, skin.as_ref().map(|s| s.calm), gone);
+    if let Some(name) = plain {
+        b.gone = None;
+        b.net = Some(sculpt::Net::new(sculpt::load(Path::new(""), &name)?, &body::Fit::same(), 0.0, |p| part.is_none_or(|w| w == p))).filter(|n| !n.is_empty());
+    }
     if let Some(own) = own {
         b.gone = None;
         // A part alone doesn't know how far back the whole reaches.
@@ -461,6 +473,16 @@ impl Finish {
             3 => f(0x2d2a48, 0x6b5ca8, 0x4a4d60, 0xa98cff, 0xb892ff),
             _ => f(0x8e2b2e, 0x2a2b31, 0x5a5558, 0xffa03c, 0xff9a40),
         }
+    }
+    /// The colours as a skin has them, for what was sculpted.
+    fn as_skin(&self) -> skin::Skin {
+        let paint = |color: u32, material, metal: f32, rough: f32| crate::living::Paint { color: crate::scene::Rgb::hex(color), material, metal: Some(metal), rough: Some(rough), fine: None };
+        let lighter = |c: u32, k: u32| (0..3).fold(0, |a, i| a | ((c >> (i * 8) & 255) * k / 100).min(255) << (i * 8));
+        let paints = [
+            ("main", paint(lighter(self.main, 112), Material::Polymer, 0.25, 0.42)), ("second", paint(self.second, Material::Polymer, 0.0, 0.7)), ("metal", paint(0xa6adb7, Material::Steel, 0.7, 0.38)),
+            ("dark", paint(0x262a31, Material::Polymer, 0.0, 0.65)), ("accent", paint(self.accent, Material::Polymer, 0.1, 0.4)), ("glow", paint(self.glow, Material::Glowing, 0.0, 0.3)),
+        ];
+        skin::Skin { paints: paints.into_iter().map(|(n, p)| (n.to_string(), p)).collect(), leather: Some(crate::scene::Rgb::hex(0x24272d)), ..Default::default() }
     }
 }
 
