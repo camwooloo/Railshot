@@ -1,5 +1,6 @@
 //! Everything for making a game by hand, in the frame of the program: the scene, characters, looks, blocks, effects, cutscenes and music.
 
+mod assets;
 mod blocks;
 mod characters;
 mod controls;
@@ -10,12 +11,16 @@ mod motions;
 pub mod export;
 mod fight;
 mod graphics;
+pub mod inside;
 mod land;
 mod looks;
 pub mod menus;
 mod pictures;
+mod pull;
 pub mod roblox;
+pub mod unreal;
 mod scene;
+mod shelf;
 pub mod stage;
 mod view;
 pub mod widgets;
@@ -64,6 +69,7 @@ pub enum Action {
     Ship(export::Ship),
     /// Something for the page Roblox.
     Roblox(roblox::Ask),
+    Unreal(unreal::Ask),
     Do(Next),
     /// The same, once the person has decided about changes that aren't saved.
     AskFirst(Next),
@@ -131,12 +137,14 @@ pub struct Editor {
     looks: looks::Page,
     graphics: graphics::Page,
     blocks: blocks::Page,
+    pub assets: assets::Page,
     effects: effects::Page,
     motions: motions::Page,
     pub menus: menus::Page,
     cutscenes: cutscenes::Page,
     pub controls: controls::Page,
     pub roblox: roblox::Page,
+    pub unreal: unreal::Page,
     stage: stage::Stage,
     pictures: pictures::Pictures,
     export: Option<export::Card>,
@@ -172,12 +180,14 @@ impl Editor {
             looks: Default::default(),
             graphics: Default::default(),
             blocks: Default::default(),
+            assets: Default::default(),
             effects: Default::default(),
             motions: Default::default(),
             menus: Default::default(),
             cutscenes: Default::default(),
             controls: Default::default(),
             roblox: Default::default(),
+            unreal: Default::default(),
             stage: Default::default(),
             pictures: Default::default(),
             export: None,
@@ -218,7 +228,7 @@ impl Editor {
 
     /// Whether the open page shows a scene, and not only an interface.
     pub fn shows_scene(&self) -> bool {
-        self.desk().is_some_and(|d| !d.flat())
+        self.desk().is_some_and(|d| !d.flat() || d == Desk::Unreal && self.inside_on_stage())
     }
     pub fn calm(&self) -> bool {
         !self.shows_scene()
@@ -230,7 +240,7 @@ impl Editor {
     }
     /// What is shown instead of the open scene.
     pub fn stage(&self) -> Option<&stage::Stage> {
-        matches!(self.desk(), Some(Desk::Characters | Desk::Motions | Desk::Blocks | Desk::Effects)).then_some(&self.stage)
+        matches!(self.desk(), Some(Desk::Characters | Desk::Motions | Desk::Blocks | Desk::Assets | Desk::Effects)).then_some(&self.stage).or_else(|| (self.desk() == Some(Desk::Unreal) && self.inside_on_stage()).then_some(&self.stage))
     }
     /// Time goes on for what moves by itself.
     pub fn step(&mut self, dt: f32, doc: &Doc) {
@@ -244,6 +254,7 @@ impl Editor {
                 self.glide = None;
             }
         }
+        self.stage.even = matches!(self.desk(), Some(Desk::Assets | Desk::Unreal));
         if self.desk() == Some(Desk::Effects) {
             self.effects_step(dt, doc);
         } else {
@@ -422,6 +433,9 @@ impl Editor {
 
     #[allow(clippy::too_many_arguments)]
     fn page(&mut self, ui: &mut Ui, desk: Desk, body: Rect, head: Rect, doc: &mut Doc, facts: &Facts, actions: &mut Vec<Action>) {
+        if desk != Desk::Unreal {
+            self.unreal.put_away(doc);
+        }
         if desk == Desk::Music {
             self.studio.show(ui, self.colours, body, head, doc, actions);
             match self.studio.wish.take() {
@@ -446,6 +460,9 @@ impl Editor {
         if desk == Desk::Roblox {
             return self.roblox_page(ui, body, head, doc, facts, actions);
         }
+        if desk == Desk::Unreal {
+            return self.unreal_page(ui, body, head, doc, facts, actions);
+        }
         let (whole, body) = (body, if desk == Desk::Cutscenes { cutscenes::screen(body, self.no_cutscenes(doc)) } else { body });
         self.view = body;
         let p = ui.painter().clone();
@@ -469,9 +486,10 @@ impl Editor {
             Desk::Looks => self.looks_page(ui, body, head, doc, facts, actions),
             Desk::Graphics => self.graphics_page(ui, body, head, doc, facts, actions),
             Desk::Blocks => self.blocks_page(ui, body, head, doc, facts, actions),
+            Desk::Assets => self.assets_page(ui, body, head, doc, facts, actions),
             Desk::Effects => self.effects_page(ui, body, head, doc, facts, actions),
             Desk::Cutscenes => self.cutscenes_page(ui, whole, head, doc, facts, actions),
-            Desk::Music | Desk::Menus | Desk::Controls | Desk::Roblox => {}
+            Desk::Music | Desk::Menus | Desk::Controls | Desk::Roblox | Desk::Unreal => {}
         }
     }
 
@@ -492,7 +510,7 @@ impl Editor {
             return;
         }
         let hit = |m: Modifiers, k: Key| ui.ctx().input_mut(|i| i.consume_key(m, k));
-        if desk.is_some_and(Desk::flat) && desk != Some(Desk::Roblox) {
+        if desk.is_some_and(Desk::flat) && !matches!(desk, Some(Desk::Roblox | Desk::Unreal)) {
             return;
         }
         if desk == Some(Desk::Effects) {
@@ -1108,6 +1126,9 @@ mod tests {
                         }).unwrap();
                         d.editor.roblox.turn_to(round / 12);
                     }
+                    if desk == Desk::Unreal && round % 12 == 0 {
+                        d.editor.unreal.show(&mut d.doc, round / 12);
+                    }
                     if desk == Desk::Cutscenes && round % 12 == 0 {
                         if d.doc.scene.cutscenes.is_empty() && round > 0 {
                             d.doc.scene.cutscenes = example(&d.doc);
@@ -1119,6 +1140,10 @@ mod tests {
                     // Each way of drawing somebody has settings of its own.
                     if desk == Desk::Characters && round % 12 == 0 {
                         d.editor.characters.turn_to(round / 12);
+                    }
+                    // As if an asset had just arrived, every other time.
+                    if desk == Desk::Assets && round % 12 == 0 {
+                        d.editor.assets.try_one(&mut d.doc, round % 24 == 0);
                     }
                     // Menus and badges share a page.
                     if desk == Desk::Menus && round % 12 == 0 {
@@ -1151,7 +1176,7 @@ mod tests {
                     }
                     d.mouse(next.1, next.1 + vec2(pull, 0.0));
                 }
-                assert!(pressed.len() > 20, "{desk:?} only has {} buttons", pressed.len());
+                assert!(pressed.len() > if desk == Desk::Unreal { 9 } else { 20 }, "{desk:?} only has {} buttons", pressed.len());
                 d.key(egui::Key::Escape, egui::Modifiers::NONE);
             }
         }
@@ -1405,6 +1430,29 @@ mod tests {
             });
             d.editor = e;
             picture.save(format!("{folder}/roblox-{i}.png")).unwrap();
+        }
+    }
+
+    /// Pictures of the page for Unreal: `DESIGNER=folder cargo test -p railshot pictures_of_the_unreal_page`.
+    #[test]
+    fn pictures_of_the_unreal_page() {
+        let Ok(folder) = std::env::var("DESIGNER") else { return };
+        let mut d = Bench::new("unreal");
+        let perf = Perf::new(1.0);
+        for i in 0..20 {
+            let window = if i == 3 || i == 15 { vec2(1280.0, 720.0) } else { vec2(1600.0, 900.0) };
+            let mut e = std::mem::replace(&mut d.editor, Editor::new());
+            e.home = Some(Home::demo("closed", i % 2 == 1, d.doc.root.clone()));
+            e.home.as_mut().unwrap().open(Some(Desk::Unreal));
+            e.unreal.show(&mut d.doc, i);
+            e.unreal.source = (i > 0).then(|| "MyGame.exe".into());
+            let doc = &mut d.doc;
+            let picture = crate::menu::photo::take((window.x as u32, window.y as u32), None, |ui| {
+                let facts = Facts { store: &d.store, pad: &d.pad, perf: &perf, stats: Stats::default(), gpu: GpuTimes::default(), quality: Default::default(), upscale: Default::default(), dlss: None, rays: None, reflex: None, triangles: 0, draw_calls: 0, adapter: "", ready: true };
+                e.show(ui, doc, &facts, &mut Asks::default());
+            });
+            d.editor = e;
+            picture.save(format!("{folder}/unreal-{i}.png")).unwrap();
         }
     }
 

@@ -82,7 +82,7 @@ pub struct Tool {
     pub asks: [&'static str; 3],
 }
 
-pub const TOOLS: [Tool; 14] = [
+pub const TOOLS: [Tool; 16] = [
     Tool {
         name: "Scene",
         title: "Build a scene",
@@ -133,6 +133,13 @@ pub const TOOLS: [Tool; 14] = [
         asks: ["Build a tower with stairs inside, five floors high.", "Wall the village in, with one gate.", "Make a wooden bridge over the river."],
     },
     Tool {
+        name: "Assets",
+        title: "Find real things",
+        about: "Thousands of detailed objects from NVIDIA's SimReady collection, with doors, drawers and arms that move.",
+        icon: icon::BOX,
+        asks: ["Furnish my workshop with real tools and shelves.", "Find a robot arm and let it wave at the player.", "Put a cabinet here whose drawers I can open."],
+    },
+    Tool {
         name: "Effects",
         title: "Make it burn",
         about: "Fire, smoke, magic and explosions, made of layers that you design.",
@@ -173,6 +180,13 @@ pub const TOOLS: [Tool; 14] = [
         about: "Build the map and write the scripts here, try it out, and get a real Roblox place.",
         icon: icon::CUBE,
         asks: ["Make a Roblox obby with ten stages that get harder.", "Turn my open scene into a Roblox game with coins and a shop.", "Find out why my Roblox script doesn't open the door."],
+    },
+    Tool {
+        name: "Unreal",
+        title: "Move from Unreal",
+        about: "Bring your own Unreal Engine game here, with its levels, models, materials and lights.",
+        icon: icon::IMPORT,
+        asks: ["Bring my Unreal game into this project and show me its first level.", "Read the code of my Unreal game and write its rules for Railshot.", "Make the light of this level look as it did in Unreal."],
     },
     Tool {
         name: "AI tests",

@@ -193,6 +193,17 @@ fn choose_motion(_: &Window) -> Option<std::path::PathBuf> {
 fn is_motion(p: &Path) -> bool {
     p.extension().is_some_and(|e| e.eq_ignore_ascii_case("bvh"))
 }
+#[cfg(windows)]
+fn choose_unreal(window: &Window) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_parent(window).set_title("Your game made with Unreal Engine").add_filter("Games and projects", &["exe", "uproject"]).pick_file()
+}
+#[cfg(not(windows))]
+fn choose_unreal(_: &Window) -> Option<std::path::PathBuf> {
+    None
+}
+fn is_unreal(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe") || e.eq_ignore_ascii_case("uproject"))
+}
 fn is_place(p: &Path) -> bool {
     p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["rbxl", "rbxlx", "rbxm", "rbxmx"].iter().any(|r| e.eq_ignore_ascii_case(r)))
 }
@@ -1162,6 +1173,7 @@ impl Engine {
         }
 
         self.tell_discord();
+        self.step_assets();
         self.editor.step(dt, &self.doc);
         self.sync();
         self.sync_effects(now);
@@ -1393,6 +1405,15 @@ impl Engine {
     }
 
     /// Bring the graphics card up to date with the scene.
+    /// Small pictures and assets that are on their way for the page Assets.
+    fn step_assets(&mut self) {
+        let shop = &mut self.doc.simready;
+        if let Some((i, r)) = shop.step(Rc::make_mut(&mut self.doc.library)) {
+            self.doc.assets_revision += r.is_ok() as u64;
+            self.editor.assets.arrived(i, &r);
+        }
+    }
+
     fn sync(&mut self) {
         if self.play.is_some() && self.seen.1 != self.doc.revision {
             self.need_person();
@@ -1676,6 +1697,13 @@ impl Engine {
                 self.editor.roblox.said = Some(said.clone());
                 Some(said.unwrap_or_else(|e| format!("It didn't work: {e}")))
             }
+            Action::BringIn(paths) if paths.iter().any(|p| is_unreal(p)) => {
+                self.editor.go_to(Desk::Unreal);
+                paths.iter().find(|p| is_unreal(p)).and_then(|p| {
+                    use crate::editor::unreal::What;
+                    self.bring_unreal(p, if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) { What::Look } else { What::All })
+                })
+            }
             Action::BringIn(paths) => Some(paths.iter().map(|p| self.editor.bring_in(&mut self.doc, p)).collect::<Vec<String>>().join(". ")),
             Action::Sky => choose_sky(&self.window).map(|from| match crate::dome::bring(&self.doc.root, &from) {
                 Ok(name) => {
@@ -1698,6 +1726,20 @@ impl Engine {
             }
             Action::Ship(s) => self.ship(s).unwrap_or_else(|e| Some(format!("It could not be done: {e}"))),
             Action::Roblox(a) => self.roblox(a),
+            Action::Unreal(crate::editor::unreal::Ask::Choose(what)) => choose_unreal(&self.window).and_then(|f| self.bring_unreal(&f, what)),
+            Action::Unreal(crate::editor::unreal::Ask::Again(f, what)) => self.bring_unreal(&f, what),
+            Action::Unreal(crate::editor::unreal::Ask::Listen(on)) => {
+                if let Some(a) = &mut self.audio {
+                    a.hear(self.editor.unreal.inside.as_ref().filter(|_| on).and_then(|l| l.heard()).map(|h| h.data.clone()));
+                }
+                None
+            }
+            Action::Unreal(crate::editor::unreal::Ask::Show(f)) => {
+                if let Some(f) = f.parent() {
+                    railshot_front::pc::show(&f.display().to_string());
+                }
+                None
+            }
             Action::Do(n) => self.go(n, el)?,
             Action::AskFirst(n) => {
                 if self.editor.ask_first(&mut self.doc, n.clone()) { None } else { self.go(n, el)? }
@@ -1759,6 +1801,12 @@ impl Engine {
             Ship::Run(program) => export::start(&mut std::process::Command::new(program))?,
         }
         Ok(None)
+    }
+
+    /// A game or a project of Unreal begins to come in. The page shows how far it is.
+    fn bring_unreal(&mut self, f: &Path, what: crate::editor::unreal::What) -> Option<String> {
+        self.paint_at = Instant::now();
+        self.editor.unreal.choose(f, &self.doc.root, what).err().map(|e| format!("It didn't work: {e}"))
     }
 
     /// What the page Roblox asks for.
@@ -2145,6 +2193,14 @@ impl Engine {
                 self.recent.push_front((self.last_asked, words));
             }
         }
+        let mut r = r;
+        if crate::simready::tools::knows(&r.command) {
+            let proxy = self.proxy.clone();
+            match crate::simready::tools::first(r, move |r| drop(proxy.send_event(Wake::Request(r)))) {
+                Some(ready) => r = ready,
+                None => return,
+            }
+        }
         if crate::studio::tools::knows(&r.command) {
             return crate::studio::tools::request(&mut self.doc, &mut self.editor.studio, r);
         }
@@ -2182,6 +2238,17 @@ impl Engine {
             });
             (self.last_hud, self.paint_at) = (None, Instant::now());
             return drop(r.reply.send(done));
+        }
+        if r.command == "look_at_unreal_assets" {
+            match crate::unreal::tools::look(&self.editor.unreal, &r.args) {
+                Ok(paint) => drop(std::thread::spawn(move || r.reply.send(paint()))),
+                Err(e) => drop(r.reply.send(Err(e))),
+            }
+            return;
+        }
+        if crate::unreal::tools::knows(&r.command) {
+            self.paint_at = Instant::now();
+            return drop(r.reply.send(crate::unreal::tools::answer(&mut self.editor.unreal, &mut self.doc, &r.command, &r.args)));
         }
         if r.command == "publish_roblox" {
             let live = r.args["for_players"] == true;
@@ -2481,7 +2548,33 @@ impl Engine {
                 merge(&mut about, json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(image.png()?) }));
                 Ok(about)
             }
+            "look_at_asset" => {
+                if self.play.is_some() || self.bench.is_some() {
+                    return Err("stop playing first".into());
+                }
+                let turn = self.need_turn()?;
+                let began = Instant::now();
+                self.need_card()?;
+                self.sync();
+                let r = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
+                let window = !r.offscreen();
+                r.set_offscreen(true);
+                let made = crate::simready::tools::show(&mut self.doc, r, args);
+                if window {
+                    r.set_offscreen(false);
+                }
+                // Only the one on the open page stays.
+                let on_stage = self.editor.stage().map(|s| s.model().to_string());
+                Rc::make_mut(&mut self.doc.library).models.retain(|m| !m.0.starts_with(crate::simready::PREFIX) || Some(&m.0) == on_stage.as_ref());
+                self.doc.assets_revision += 1;
+                (self.seen.1, self.lit) = (0, 0);
+                self.end_turn(turn, began);
+                let (image, mut about) = made?;
+                merge(&mut about, json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(image.png()?) }));
+                Ok(about)
+            }
             command if crate::motion::tools::knows(command) => crate::motion::tools::answer(&mut self.doc, command, args),
+            "add_asset" => crate::simready::tools::add(&mut self.doc, args),
             command if crate::vfx::tools::knows(command) => crate::vfx::tools::answer(&mut self.doc, command, args),
             "scripts" => {
                 let used = |name: &str| {
@@ -2687,7 +2780,7 @@ impl Engine {
                 Ok(json!(all))
             }
             "import_model" => {
-                let how = Reading { scale: args["scale"].as_f64().unwrap_or(1.0) as f32, normals_down: args["directx_normals"] == true };
+                let how = Reading { scale: args["scale"].as_f64().unwrap_or(1.0) as f32, normals_down: args["directx_normals"] == true, most_triangles: args["most_triangles"].as_u64().map(|n| (n as usize).max(1000)), most_pixels: args["most_pixels"].as_u64().unwrap_or(1024).clamp(64, 8192) as u32, ..Default::default() };
                 self.doc.import_model(text("name")?, Path::new(text("path")?), how)
             }
             "make_character" => self.doc.make_character(text("name")?, &args["settings"], args["start_from"].as_str()),
@@ -2884,6 +2977,9 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "write_effect" | "change_effect" => format!("Worked on the effect {}", of("name")),
         "delete_effect" => format!("Deleted the effect {}", of("name")),
         "preview_effect" => "Looked at an effect".into(),
+        "search_assets" => format!("Looked for the asset {}", of("words")),
+        "look_at_asset" => "Looked at an asset".into(),
+        "add_asset" => "Brought an asset into the project".into(),
         "write_menu" | "change_menu" => format!("Worked on the menu {}", of("name")),
         "write_badge" | "change_badge" => format!("Worked on the badge {}", of("name")),
         "preview_badge" => format!("Looked at the badge {}", of("name")),

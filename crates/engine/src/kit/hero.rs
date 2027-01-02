@@ -439,6 +439,7 @@ pub fn character(c: &Character, project: &Path) -> Result<Model, String> {
         skin: true,
         balls: balls(&bones, base.girth * want.build.bulk, want.build.legs),
         springs,
+        hinges: vec![],
         clips: super::moves::read(&made[moves].files[2], &bones).map_err(|e| damaged(&made[moves], &e))?,
     };
     let recipes = surfaces.iter().map(|s| Recipe { name: s.info.about.clone(), ..Default::default() }).collect();
@@ -522,7 +523,7 @@ fn paint(name: &str, files: [&[u8]; 3], palette: &[Vec3; AREAS.len()]) -> Result
     };
     let glow = if light.is_some() { 1.5 } else { 0.0 };
     let info = Info { about: name.into(), tile: 1.0, normal_strength: 1.0, glow, toon: Some(Toon { kind, ..toon }), ..Default::default() };
-    Ok(Surface { info, color: picture(color), fine: picture(shape), extra: light.and_then(picture) })
+    Ok(Surface { info, color: picture(color), fine: picture(shape), extra: light.and_then(picture), shared: None })
 }
 
 /// A colour as a painter mixes it: shade turns cool and rich, light turns warm and pale, and `warm` above one half goes towards rust, below it towards slate.
