@@ -88,4 +88,4 @@
 <path d="M16.500 5H79.500L75 15H21Z" fill="#000" fill-opacity=".42"/>
 
 = ability_split 20 4
-<path d="M0 0H20V4H0Z" fill="#fff" fill-opacity=".3"/>
+<path d="M0 0H20V4H0Z" fill="#fff" fill-opacity=".45"/>

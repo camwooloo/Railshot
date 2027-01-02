@@ -466,14 +466,17 @@ impl Program {
         Ok(())
     }
 
+    /// What comes from the buffers, and not from the card itself, which is only declared where it is used.
+    fn corners(&self) -> impl Iterator<Item = &Signature> {
+        let system = |r| self.systems.iter().any(|s| s.0 == r);
+        let own = move |s: &&Signature| !system(s.register) && !s.name.starts_with("SV_");
+        self.inputs.iter().filter(own)
+    }
+
     /// Which corners' values are needed: the number behind the name and how the values stand there.
     pub fn attributes(&self) -> Vec<(u32, Kind)> {
-        let system = |r| self.systems.iter().any(|s| s.0 == r);
-        self.inputs
-            .iter()
-            .filter(|s| !self.pixel && !system(s.register))
-            .map(|s| (s.index, s.kind))
-            .collect()
+        let all = self.corners().filter(|_| !self.pixel);
+        all.map(|s| (s.index, s.kind)).collect()
     }
 
     /// Of a program of points: what it takes from the corners.
@@ -1554,8 +1557,7 @@ impl Writer<'_> {
                 let _ = writeln!(before, "    v{r} = {set};");
             }
         } else {
-            let system = |r| p.systems.iter().any(|s| s.0 == r);
-            for s in p.inputs.iter().filter(|s| !system(s.register)) {
+            for s in p.corners() {
                 comes.push(format!(
                     "@location({}) a{}: vec4<{}>",
                     s.index,

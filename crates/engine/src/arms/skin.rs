@@ -56,10 +56,11 @@ pub const SPOTS: [(&str, &str); 6] = [
     ("back", "behind the weapon, pointing back"),
 ];
 /// What a movement or an effect can belong to.
-pub const MOMENTS: [(&str, &str); 10] = [
+pub const MOMENTS: [(&str, &str); 11] = [
     ("draw", "taking it out. reveal goes from 0 to 1 while the skin appears from the grip to the muzzle"),
     ("look", "looking at it, with the key f or a click on the left stick"),
     ("look-blade", "the same with a knife in the hand, when it should differ from look"),
+    ("look-sidearm", "the same with a pistol in the hand, when it should differ from look"),
     ("reload", "loading. The time is stretched to how long the weapon takes"),
     ("fire", "every shot, and every swing of a knife"),
     ("fire-2", "the second shot or swing in a row, when it should differ"),
@@ -140,6 +141,14 @@ pub struct Cue {
     pub pitch: Option<f32>,
 }
 
+/// A pose of the fingers, by its name, at a time.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Hold {
+    pub at: f32,
+    pub pose: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Moment {
@@ -159,6 +168,21 @@ pub struct Moment {
     /// The left hand, from where it holds the weapon.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub left: Vec<Key>,
+    /// The right hand, from where it holds the weapon, while that stays where it is.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub right: Vec<Key>,
+    /// Poses of the right hand's fingers over time, and of the left one's.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fingers: Vec<Hold>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub left_fingers: Vec<Hold>,
+    /// From when until when the left hand has the magazine. It gets there and back by itself.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub carry: Vec<[f32; 2]>,
+    /// How far what `around` names is from its place in the hand (0) to the stretched index finger (1), over time: a knife by its ring,
+    /// a pistol by its trigger guard.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub on_finger: Vec<[f32; 2]>,
     /// The parts that the skin adds, by their number from 0, or "all".
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub pieces: BTreeMap<String, Vec<Key>>,
@@ -179,7 +203,7 @@ fn zero(v: &f32) -> bool {
 }
 impl Default for Moment {
     fn default() -> Self {
-        Self { seconds: 1.0, weapon: vec![], body: vec![], around: String::new(), magazine: vec![], action: vec![], left: vec![], pieces: BTreeMap::new(), stagger: 0.0, light: vec![], reveal: vec![], cues: vec![] }
+        Self { seconds: 1.0, weapon: vec![], body: vec![], around: String::new(), magazine: vec![], action: vec![], left: vec![], right: vec![], fingers: vec![], left_fingers: vec![], carry: vec![], on_finger: vec![], pieces: BTreeMap::new(), stagger: 0.0, light: vec![], reveal: vec![], cues: vec![] }
     }
 }
 
@@ -273,7 +297,7 @@ impl Kept for Skin {
             if !(0.05..=15.0).contains(&m.seconds) {
                 return Err(format!("{name}: seconds goes from 0.05 to 15"));
             }
-            let lists = [("weapon", &m.weapon), ("body", &m.body), ("magazine", &m.magazine), ("action", &m.action), ("left", &m.left)];
+            let lists = [("weapon", &m.weapon), ("body", &m.body), ("magazine", &m.magazine), ("action", &m.action), ("left", &m.left), ("right", &m.right)];
             for (what, list) in lists.into_iter().chain(m.pieces.iter().map(|(k, v)| (k.as_str(), v))) {
                 let sizes = list.iter().filter_map(|k| k.size);
                 if list.windows(2).any(|w| w[0].at >= w[1].at) || list.iter().any(|k| !(0.0..=m.seconds + 0.001).contains(&k.at)) {
@@ -283,12 +307,23 @@ impl Kept for Skin {
                     return Err(format!("{name}, {what}: size goes from 0 to 5, and turns up to 20000 degrees"));
                 }
             }
+            for (what, list) in [("fingers", &m.fingers), ("left_fingers", &m.left_fingers)] {
+                if list.windows(2).any(|w| w[0].at >= w[1].at) {
+                    return Err(format!("{name}, {what}: the times have to go up"));
+                }
+                if let Some(p) = list.iter().find(|h| super::hand::HOLDS.iter().all(|p| p.0 != h.pose) && super::hand::POSES.iter().all(|p| p.0 != h.pose)) {
+                    return Err(format!("{name}, {what}: there is no pose '{}'. There are: grip, ready, pull, loose, {}", p.pose, super::hand::POSES.map(|p| p.0).join(", ")));
+                }
+            }
+            if m.carry.iter().any(|c| c[0] >= c[1]) || m.carry.windows(2).any(|w| w[0][1] >= w[1][0]) {
+                return Err(format!("{name}, carry: pairs of seconds, from when until when"));
+            }
             for k in m.pieces.keys() {
                 if k != "all" && k.parse::<usize>().ok().is_none_or(|i| i >= self.pieces.len()) {
                     return Err(format!("{name}: there is no piece '{k}'. They are numbered from 0, and \"all\" means every one"));
                 }
             }
-            for (what, list, high) in [("light", &m.light, 4.0), ("reveal", &m.reveal, 1.0)] {
+            for (what, list, high) in [("light", &m.light, 4.0), ("reveal", &m.reveal, 1.0), ("on_finger", &m.on_finger, 1.0)] {
                 if list.windows(2).any(|w| w[0][0] >= w[1][0]) || list.iter().any(|v| !(0.0..=15.0).contains(&v[0]) || !(0.0..=high).contains(&v[1])) {
                     return Err(format!("{name}, {what}: pairs of seconds, going up, and a strength from 0 to {high}"));
                 }
@@ -613,7 +648,7 @@ pub fn for_script(skin: &Skin) -> Value {
     json!({ "moments": skin.moments, "effects": skin.effects, "shot": skin.shot, "banner": skin.banner, "drawn": skin.drawn.is_some(), "stamp": stamp(skin) })
 }
 /// A number that stands for its shape, to see whether a scene was made with other ones.
-fn stamp(skin: &Skin) -> u64 {
+pub(super) fn stamp(skin: &Skin) -> u64 {
     serde_json::to_string(&(&skin.pieces, &skin.shells, &skin.bodies, skin.calm, &skin.drawn, &skin.leather)).unwrap_or_default().bytes().fold(0xcbf2_9ce4, |h: u64, b| (h ^ b as u64).wrapping_mul(0x0100_0193) & 0xffff_ffff)
 }
 
@@ -621,7 +656,7 @@ fn stamp(skin: &Skin) -> u64 {
 pub fn length(skin: &Skin, moment: &str) -> f32 {
     let usual = match moment {
         "draw" => 0.8,
-        "look" | "look-blade" => 3.4,
+        "look" | "look-blade" | "look-sidearm" => 3.4,
         "reload" => 2.3,
         _ => 0.6,
     };
@@ -661,7 +696,15 @@ A weapon to look at or pick up has the model arms/rifle/SKIN. A scene that uses 
     KEYS     [{{\"at\": 0}}, {{\"at\": 0.6, \"move\": [-9, 7, 3], \"turn\": [10, 62, 14], \"size\": 1}}, {{\"at\": 4}}]: seconds, centimetres to the right, up and ahead, degrees, and
              size from 0 to 5. In between it moves smoothly. What isn't named is 0, and size 1. Begin and end at rest, so that nothing jumps
     weapon   the weapon with the hands. turn is up, to the left and tilted. body is the weapon without the hands, for spins, around \"grip\", \"ring\" or another point
-    left     the left hand, away from where it holds the weapon, turning in its palm. In reload let it take the magazine along: same times, same ways
+    left     the left hand, away from where it holds the weapon, turning in its palm. It lets go and comes back by itself: within 6 cm it goes straight away from the weapon,
+             and from 16 cm on it is exactly where the keys say. Knives show it only while a look has keys for it. right is the same for the right hand
+    fingers  [{{\"at\": 0.5, \"pose\": \"grip\"}}, {{\"at\": 0.66, \"pose\": \"loose\"}}, {{\"at\": 0.8, \"pose\": \"open\"}}]: how the right hand is held, left_fingers for the left one. The poses:
+{}
+    carry    [[0.34, 1.37]]: from when until when the left hand has the magazine. It gets there, takes it along and goes back by itself. The keys of magazine say where it goes
+    on_finger [[0.7, 0], [0.9, 1], [2.1, 1], [2.3, 0]]: 1 hangs a knife by its ring, or a pistol by its trigger guard, on the stretched index finger. With fingers \"hook\" and turns
+             of body around \"ring\" or \"trigger\" it spins there
+    To throw something: fingers from grip to loose, then body leaves to the left (move [-6, 1, 0]) and only then up, and comes back the same way before they close.
+    Nothing may go through a hand: preview_skin measures the whole moment and names every place and time. from: [-60, 10] shows it from the side
     pieces   by their number in `pieces` from 0, or all. move goes along the way each points, turn [0, 360, 0] spins it once around that, and stagger lets each copy begin later
     light    how much brighter the patterns shine, 0 to 4. reveal lets the skin appear from the grip to the muzzle, 0 to 1
     cues     {{\"at\": 1.2, \"effect\": \"ember-vein-burst\", \"place\": \"muzzle\", \"size\": 0.3}} or {{\"at\": 0.3, \"sound\": \"reload-out\", \"volume\": 0.6, \"pitch\": 1}}.
@@ -675,12 +718,13 @@ ADVICE
   Dark surfaces with bright thin patterns read best. Keep glow below about 8, and parts out of the line of sight: on top they stay below 4 cm.
   Calm light: light in draw, look, reload and last swells and fades over half a second or more, once or twice, to 2.2 at most. Quick jumps and patterns with a speed above 0.5
   on large surfaces look like a fault. Only a shot or a hit may flash.
-  Every skin needs a way of its own to be looked at, which fits its idea: thrown and caught, slammed, wound from side to side, one part taken out. look-blade does it for knives,
+  Every skin needs a way of its own to be looked at, which fits its idea: thrown and caught, slammed, wound from side to side, one part taken out. look-blade does it for knives and look-sidearm for pistols,
   where body with around \"ring\" turns them in the fingers.
   The look moment should show the side of the weapon: turn around [10, 62, 14]. Check that the ends of the arms stay out of the picture.
   Effects at the weapon are seen from 40 cm away, so size 0.2 to 0.6 is enough. The one for the last knock-out may be 2 to 4.
   Design something of your own. Never copy a skin of a game.",
-        Coat::explain(), super::body::guide(), super::shell::guide(), super::ink::guide(), list(&SPOTS), list(&SHAPES), list(&MOMENTS)
+        Coat::explain(), super::body::guide(), super::shell::guide(), super::ink::guide(), list(&SPOTS), list(&SHAPES), list(&MOMENTS),
+        list(&super::hand::HOLDS.iter().copied().chain(super::hand::POSES.iter().map(|p| (p.0, p.1))).collect::<Vec<_>>())
     )
 }
 
