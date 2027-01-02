@@ -141,6 +141,10 @@ candles
 tac-wall
 tac-wall-half
 tac-wall-upper
+tac-wall-window
+tac-wall-door
+tac-wall-niche
+tac-vine
 tac-doorway
 tac-gateway
 tac-window
