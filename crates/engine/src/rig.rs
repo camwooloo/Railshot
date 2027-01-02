@@ -261,6 +261,9 @@ pub struct Rig {
     /// For animations that were given to it (`motion/`): where the figure goes with them (x, z) and how it turns, in its own metres and
     /// radians, for every picture. By the number of the animation.
     pub paths: HashMap<usize, Vec<Vec3>>,
+    /// Which animation is for what. Names are only read for it once, as every figure asks for it many times in a step.
+    /// Whoever changes `clips` empties it.
+    known: std::sync::OnceLock<[Option<u32>; ROLES.len()]>,
 }
 
 /// Where each joint has moved the shape, as the rows of a matrix. For the graphics card.
@@ -296,7 +299,7 @@ impl Rig {
     pub fn new(raw: Raw, base: Mat4, shares: Vec<Share>) -> Self {
         let back = base.inverse();
         let joints = raw.joints.iter().map(|(b, m)| (*b, *m * back)).collect();
-        let mut rig = Self { moods: vec![], heft: 0.0, crowd: false, bare: None, paths: HashMap::new(), limbs: Limbs::find(&raw.bones).filter(|_| raw.skin), bones: raw.bones, rest: raw.rest, joints, base, shares, clips: vec![], reach: Vec3::splat(0.5), height: 1.0, springs: raw.springs, balls: raw.balls, hinges: raw.hinges };
+        let mut rig = Self { moods: vec![], heft: 0.0, crowd: false, bare: None, paths: HashMap::new(), known: Default::default(), limbs: Limbs::find(&raw.bones).filter(|_| raw.skin), bones: raw.bones, rest: raw.rest, joints, base, shares, clips: vec![], reach: Vec3::splat(0.5), height: 1.0, springs: raw.springs, balls: raw.balls, hinges: raw.hinges };
         for c in raw.clips {
             rig.add(c);
         }
@@ -311,6 +314,7 @@ impl Rig {
         if own > 0.0 {
             c.speed = own;
         }
+        self.known = Default::default();
         match self.clips.iter_mut().find(|o| o.name.eq_ignore_ascii_case(&c.name)) {
             Some(old) => *old = c,
             None => self.clips.push(c),
@@ -331,6 +335,7 @@ impl Rig {
         if reach.is_finite() {
             self.reach = self.reach.max(reach * 1.05);
         }
+        self.known = Default::default();
         let i = self.find(&n).unwrap_or(self.clips.len());
         if i == self.clips.len() {
             self.clips.push(c);
@@ -347,6 +352,7 @@ impl Rig {
         if old.bones.len() == self.bones.len() && old.bones.iter().zip(&self.bones).all(|(a, b)| a.name == b.name) {
             let new: Vec<Clip> = old.clips.iter().filter(|c| self.find(&c.name).is_none()).cloned().collect();
             self.clips.extend(new);
+            self.known = Default::default();
         }
     }
 
@@ -559,7 +565,11 @@ impl Rig {
         self.clips.iter().map(|c| c.name.as_str()).collect()
     }
     /// The animation whose name says that it is for this. Short names are the plain ones, such as Walk before Walk_Backwards.
-    fn role(&self, words: &[&str]) -> Option<usize> {
+    fn role(&self, role: Role) -> Option<usize> {
+        let known = self.known.get_or_init(|| ROLES.map(|words| self.named(words).map(|i| i as u32)));
+        known[role.0].map(|i| i as usize)
+    }
+    fn named(&self, words: &[&str]) -> Option<usize> {
         let fits = |c: &Clip, w: &str| c.name.to_lowercase().split(|x: char| !x.is_alphabetic()).any(|p| p == w || w.len() > 2 && w != "air" && (p.starts_with(w) || p.ends_with(w)));
         words.iter().find_map(|w| (0..self.clips.len()).filter(|i| fits(&self.clips[*i], w)).min_by_key(|i| self.clips[*i].name.len()))
     }
@@ -670,33 +680,49 @@ impl Rig {
         let joints: Vec<_> = h.joints.iter().map(|(b, m)| (*b, Mat4::from_cols_array(m))).collect();
         let fits = rest.is_empty() && shares.iter().all(|s| s.joints.iter().all(|j| (*j as usize) < joints.len()));
         let skin = shares.iter().any(|s| s.parts[1] > 0);
-        fits.then_some(Self { moods: vec![], heft: 0.0, crowd: false, bare: None, paths: HashMap::new(), limbs: Limbs::find(&h.bones).filter(|_| skin), bones: h.bones, rest: places, joints, base: Mat4::from_cols_array(&h.base), shares, clips, reach: h.reach.into(), height: h.height, springs: h.springs, balls: h.balls, hinges: h.hinges })
+        fits.then_some(Self { moods: vec![], heft: 0.0, crowd: false, bare: None, paths: HashMap::new(), known: Default::default(), limbs: Limbs::find(&h.bones).filter(|_| skin), bones: h.bones, rest: places, joints, base: Mat4::from_cols_array(&h.base), shares, clips, reach: h.reach.into(), height: h.height, springs: h.springs, balls: h.balls, hinges: h.hinges })
     }
 }
 
-const IDLE: &[&str] = &["idle", "stand", "breath", "wait"];
-const WALK: &[&str] = &["walk"];
-const RUN: &[&str] = &["run", "jog", "sprint", "gallop"];
+/// What an animation can be for: a line of `ROLES`.
+#[derive(Clone, Copy, PartialEq)]
+struct Role(usize);
+const IDLE: Role = Role(0);
+const WALK: Role = Role(1);
+const RUN: Role = Role(2);
 /// Faster than running, for models that have both.
-const SPRINT: &[&str] = &["sprint", "gallop"];
-const JUMP: &[&str] = &["jump", "leap"];
-const FALL: &[&str] = &["fall", "air", "jump"];
-/// What agile players do. Models without such an animation run, jump or fall instead.
-fn words(act: Act) -> &'static [&'static str] {
-    match act {
-        Act::None => &[],
-        Act::Dash => &["dash"],
-        Act::AirDash => &["airdash", "dash"],
-        Act::Slide => &["slide", "sliding"],
-        Act::Crouch => &["crouch", "sneak"],
-        Act::Climb => &["climb", "mantle", "vault"],
-        Act::Wall => &["wall"],
-        Act::Ride => &["hang", "zipline", "ride"],
-        Act::Dive => &["dive"],
-        Act::Run => &["wallrun", "run"],
-        Act::Roll => &["roll"],
-        Act::Glide => &["glide"],
-        Act::Grapple => &["grapple", "hang"],
+const SPRINT: Role = Role(3);
+const JUMP: Role = Role(4);
+const FALL: Role = Role(5);
+/// Falling, but never a jump instead.
+const ONLY_FALL: Role = Role(6);
+const FALL_OR_AIR: Role = Role(7);
+const LAND: Role = Role(8);
+/// The words in the names of the animations for each.
+const ROLES: [&[&str]; 21] = [
+    &["idle", "stand", "breath", "wait"], &["walk"], &["run", "jog", "sprint", "gallop"], &["sprint", "gallop"], &["jump", "leap"],
+    &["fall", "air", "jump"], &["fall"], &["fall", "air"], &["land"],
+    // What agile players do. Models without such an animation run, jump or fall instead.
+    &["dash"], &["airdash", "dash"], &["slide", "sliding"], &["crouch", "sneak"], &["climb", "mantle", "vault"], &["wall"], &["hang", "zipline", "ride"],
+    &["dive"], &["wallrun", "run"], &["roll"], &["glide"], &["grapple", "hang"],
+];
+impl Role {
+    fn of(act: Act) -> Option<Self> {
+        Some(Self(9 + match act {
+            Act::None => return None,
+            Act::Dash => 0,
+            Act::AirDash => 1,
+            Act::Slide => 2,
+            Act::Crouch => 3,
+            Act::Climb => 4,
+            Act::Wall => 5,
+            Act::Ride => 6,
+            Act::Dive => 7,
+            Act::Run => 8,
+            Act::Roll => 9,
+            Act::Glide => 10,
+            Act::Grapple => 11,
+        }))
     }
 }
 
@@ -1154,7 +1180,7 @@ impl Motion {
             // Moves such as a slide lean by themselves.
             let busy = going.act != Act::None && going.act != Act::Crouch;
             let free = Going { air: going.air.or(busy.then_some(0.0)), ..going };
-            moves |= self.lean.step(rig.heft, &free, rig.role(&["land"]).is_none());
+            moves |= self.lean.step(rig.heft, &free, rig.role(LAND).is_none());
         }
         if let Some((eye, below)) = ground.filter(|_| rig.limbs.is_some() && !self.lies()) {
             let pose = self.plain(rig, 1.0);
@@ -1195,7 +1221,7 @@ impl Motion {
                     c.seconds(if changed && matches!(was, Act::Dash | Act::Roll) && self.lead.is_some_and(|l| l.air) { 0.5 } else { length(going, self.lead, changed) });
                 }
                 self.slow = if rising { 0.5 } else { 0.0 };
-                self.loops = wanted.is_some() || self.lead.is_none() && !stepping && (going.air.is_none() || clip == rig.role(&FALL[..1]) || going.act != Act::None && going.seconds == 0.0);
+                self.loops = wanted.is_some() || self.lead.is_none() && !stepping && (going.air.is_none() || clip == rig.role(ONLY_FALL) || going.act != Act::None && going.seconds == 0.0);
             }
             self.rate = rate;
         }
@@ -1255,7 +1281,7 @@ impl Motion {
             if speed > 3.0 { find("LandRun", paced, false, (2.0, f32::MAX)) } else { find("Land", 1.0, false, (0.0, 3.4)) }
         } else if old.act == Act::Slide && g.air.is_none() && speed > 2.0 {
             find("SlideUp", paced, false, (1.6, f32::MAX))
-        } else if g.air.is_none() && self.lead.is_none() && !rig.find("Stop").is_some_and(|c| rig.paths.contains_key(&c)) && speed < 1.2 && old.fast > 4.0 && self.clip.is_some_and(|c| Some(c) == rig.role(WALK) || Some(c) == rig.role(RUN) || Some(c) == rig.sprint()) {
+        } else if g.air.is_none() && self.lead.is_none() && speed < 1.2 && old.fast > 4.0 && !rig.find("Stop").is_some_and(|c| rig.paths.contains_key(&c)) && self.clip.is_some_and(|c| Some(c) == rig.role(WALK) || Some(c) == rig.role(RUN) || Some(c) == rig.sprint()) {
             self.was.fast = speed;
             find("Stop", 1.0, false, (0.0, 1.8))
         } else {
@@ -1278,8 +1304,7 @@ impl Motion {
     /// Standing, walking, running and jumping, as far as the model can do them.
     fn choose(&self, rig: &Rig, g: Going) -> (Option<usize>, f32) {
         let (idle, walk, run, sprint) = (rig.role(IDLE), rig.role(WALK), rig.role(RUN), rig.sprint());
-        if g.act != Act::None
-            && let Some(c) = rig.role(words(g.act))
+        if let Some(c) = Role::of(g.act).and_then(|r| rig.role(r))
         {
             // Crouching stands still when its player does.
             let rate = if g.act == Act::Crouch { (g.speed / (2.4 * g.scale.max(1e-3))).min(1.8) } else if g.seconds > 0.0 { rig.clips[c].seconds / g.seconds * 0.99 } else { 1.0 };
@@ -1289,7 +1314,7 @@ impl Motion {
             && let Some(c) = if up > 0.0 && !self.was.off { rig.role(JUMP) } else { rig.role(FALL) }
         {
             // The same jump goes on when it turns into a fall.
-            let same = rig.role(JUMP).filter(|j| self.clip == Some(*j) && rig.role(&FALL[..2]).is_none());
+            let same = rig.role(JUMP).filter(|j| self.clip == Some(*j) && rig.role(FALL_OR_AIR).is_none());
             return (same.or(Some(c)), 1.0);
         }
         let k = g.scale.max(1e-3);
@@ -1611,6 +1636,25 @@ pub mod tests {
         }
     }
 
+    /// What is known about the names is always that of the animations it has now.
+    #[test]
+    fn names_are_read_again_when_animations_come_along() {
+        let mut r = std::sync::Arc::unwrap_or_clone(crate::character::Character::read("{}").unwrap().make().unwrap().rig.unwrap());
+        let same = |r: &Rig| (0..ROLES.len()).all(|i| r.role(Role(i)) == r.named(ROLES[i]));
+        assert!(same(&r) && r.role(WALK).is_some() && r.role(Role::of(Act::Slide).unwrap()).is_some());
+        let n = r.clips.len();
+        r.add(Clip { name: "Leap".into(), ..r.clips[0].clone() });
+        assert_eq!((r.role(JUMP), r.named(ROLES[JUMP.0])), (r.find("Jump"), r.find("Jump")));
+        r.teach(Clip { name: "Jog".into(), ..r.clips[0].clone() }, vec![], &[], Vec3::ONE);
+        assert!(r.clips.len() == n + 2 && same(&r));
+        let mut bare = r.clone();
+        bare.clips.truncate(1);
+        bare.known = Default::default();
+        assert!(same(&bare) && bare.role(WALK).is_none());
+        bare.keep_clips(&r);
+        assert!(same(&bare) && bare.role(WALK).is_some());
+    }
+
     /// A whole run over the roofs: every move shows its own animation, and the limbs never jump on the way from one to the next.
     #[test]
     fn a_quick_player_flows_from_move_to_move() {
@@ -1658,6 +1702,7 @@ pub mod tests {
         m.step(&r, None, Going { scale: 1.0, ..Default::default() });
         let mut fewer = r.clone();
         fewer.clips.truncate(1);
+        fewer.known = Default::default();
         m.step(&fewer, None, Going { scale: 1.0, ..Default::default() });
         assert_eq!((m.playing(&fewer), m.face), (Some("Idle"), Some(2)));
         assert_eq!(m.pose(&fewer, 1.0).len(), fewer.bones.len());
