@@ -230,6 +230,8 @@ impl App {
             if self.ui.capture.take().is_some() || self.menus.holds_escape {
             } else if self.ui.shop_open {
                 self.ui.shop_open = false;
+            } else if let Some(h) = self.hud.as_mut().filter(|h| h.map_is_open()) {
+                h.turn_map();
             } else {
                 self.ui.menu_open = !self.ui.menu_open;
             }

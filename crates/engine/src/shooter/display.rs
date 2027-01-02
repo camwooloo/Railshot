@@ -14,13 +14,13 @@ use valengine::make::display::{Drawing, write_display, write_icons};
 use valengine::make::weapon::Heard;
 
 const DRAWINGS: &str = include_str!("display/drawings.svg.txt");
-/// Barlow, under the SIL Open Font License.
+/// Onest, the letters of the program, under the SIL Open Font License.
 const LETTERS: [(&str, &[u8]); 5] = [
-    ("Light", include_bytes!("display/barlow-light.ttf")),
-    ("Regular", include_bytes!("display/barlow-regular.ttf")),
-    ("Medium", include_bytes!("display/barlow-medium.ttf")),
-    ("Bold", include_bytes!("display/barlow-bold.ttf")),
-    ("Title", include_bytes!("display/barlow-title.ttf")),
+    ("Light", include_bytes!("display/onest-light.ttf")),
+    ("Regular", include_bytes!("display/onest-regular.ttf")),
+    ("Medium", include_bytes!("display/onest-medium.ttf")),
+    ("Bold", include_bytes!("display/onest-bold.ttf")),
+    ("Title", include_bytes!("display/onest-title.ttf")),
 ];
 /// In the order of `HudSound`: what is heard and how loud.
 const SOUNDS: [(&str, f32); 20] = [

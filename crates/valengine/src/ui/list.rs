@@ -229,6 +229,22 @@ impl List {
         self.four(p, [a, [b[0], a[1]], b, [a[0], b[1]]], [color; 4]);
     }
 
+    /// A round piece of a picture: its middle first, and then the points around it, each with its place in the picture.
+    pub fn fan(&mut self, picture: &TextureView, points: &[(At, At)], color: Color) {
+        if alpha(color) == 0 || points.len() < 4 {
+            return;
+        }
+        self.with(Some(picture), &Material::default(), None);
+        let n = self.corners.len() as u32;
+        for (at, uv) in points {
+            self.put(*at, *uv, color);
+        }
+        let last = points.len() as u32 - 1;
+        for k in 1..=last {
+            self.face(n, n + k, n + k % last + 1);
+        }
+    }
+
     /// A rectangle that shows a piece of the image of the letters through a material.
     pub fn letter(&mut self, min: At, max: At, (a, b): (At, At), color: Color, m: &Material) {
         if alpha(color) == 0 {

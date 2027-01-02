@@ -1,12 +1,11 @@
-//! The icons of keys and of the mouse of the game (Shared_Keyboard_Prompt and Shared_Mouse_Prompt, in the white look of the replays).
-use super::art::{Face, HudArt, HudColor, PLAIN, full, white};
+//! Keys and the mouse, as caps of bone with letters of ink.
+use super::art::{Face, HudArt, HudColor};
+use super::shapes::{BONE, INK, ORANGE};
 use crate::settings::keys::{WHEEL_DOWN, WHEEL_UP, key_name};
 use crate::ui::list::At;
 
 pub const HEIGHT: f32 = 32.0;
-const LETTERS: HudColor = full(0.0573, 0.0573, 0.0573);
-const PRESSED: HudColor = full(0.0976, 0.7231, 0.552);
-const POINTS: f32 = 15.0;
+const POINTS: f32 = 13.0;
 const SIDES: f32 = 9.0;
 
 /// The part of the mouse that is lit; none for a key.
@@ -43,51 +42,48 @@ pub fn width(art: &HudArt, key: i32) -> f32 {
     if is_mouse(key) {
         return HEIGHT;
     }
-    let wide = art.measure(Face::Medium, POINTS, &label(key), 0.0)[0];
+    let wide = art.measure(Face::Bold, POINTS, &label(key), 0.0)[0];
     (wide.ceil() + 2.0 * SIDES).max(HEIGHT)
 }
 
-/// The one of the prompts in the world (KeyboardKeyBTN), as wide as tall. `k`: times its size.
+fn mouse(art: &mut HudArt, part: &str, at: At, side: f32, tint: HudColor) {
+    // the picture of the mouse leaves a wide border around it
+    let grown = side * 0.16;
+    let from = [at[0] - grown, at[1] - grown];
+    let size = [side + 2.0 * grown; 2];
+    art.image("mouse", from, size, tint);
+    art.image(part, from, size, ORANGE.faded(tint.a));
+}
+
+/// A round one, for the prompts in the world. `k`: times its size.
 pub fn boxed(art: &mut HudArt, key: i32, at: At, k: f32) {
-    const KEY: f32 = 14.0;
-    const ROOM: f32 = 5.0;
     let side = HEIGHT * k;
-    art.smooth(at, [side, side], white(0.2));
-    art.smooth(at, [side, k], PLAIN);
-    art.smooth([at[0], at[1] + side - k], [side, k], PLAIN);
-    art.smooth([at[0], at[1] + k], [k, side - 2.0 * k], PLAIN);
-    art.smooth([at[0] + side - k, at[1] + k], [k, side - 2.0 * k], PLAIN);
     if let Some(part) = mouse_part(key) {
-        art.image("mouse", at, [side, side], PLAIN);
-        art.image(part, at, [side, side], PRESSED);
-        return;
+        return mouse(art, part, at, side, BONE);
     }
+    art.soft_panel(at, [side, side], side / 2.0, ORANGE);
     let letters = label(key);
-    let wide = art.measure(Face::Medium, KEY * k, &letters, 0.0)[0];
-    let points = KEY * k * ((HEIGHT - 2.0 * ROOM) * k / wide.max(1.0)).min(1.0);
+    let wide = art.measure(Face::Bold, POINTS * k, &letters, 0.0)[0];
+    let points = POINTS * k * (20.0 * k / wide.max(1.0)).min(1.0);
     let middle = [at[0] + side / 2.0, at[1] + side / 2.0];
-    art.centered(Face::Medium, points, middle, &letters, PLAIN);
+    art.centered(Face::Bold, points, middle, &letters, INK);
 }
 
 /// `at`: its top left corner.
 pub fn draw(art: &mut HudArt, key: i32, at: At, alpha: f32) {
     if let Some(part) = mouse_part(key) {
-        // the picture of the mouse leaves a wide border around it
-        const GROWN: f32 = 5.0;
-        let from = [at[0] - GROWN, at[1] - GROWN];
-        let size = [HEIGHT + 2.0 * GROWN; 2];
-        art.image("mouse", from, size, white(alpha));
-        art.image(part, from, size, PRESSED.faded(alpha));
-        return;
+        return mouse(art, part, at, HEIGHT, BONE.faded(alpha));
     }
     let w = width(art, key);
-    art.stretched("key", at, [w, HEIGHT], white(alpha));
+    art.panel(at, [w, HEIGHT], 9.0, BONE.faded(alpha));
     let middle = [at[0] + w / 2.0, at[1] + HEIGHT / 2.0];
-    art.centered(
-        Face::Medium,
-        POINTS,
-        middle,
-        &label(key),
-        LETTERS.faded(alpha),
-    );
+    art.centered(Face::Bold, POINTS, middle, &label(key), INK.faded(alpha));
+}
+
+/// Around its middle, as small as the letters beside it.
+pub fn small(art: &mut HudArt, key: i32, c: At, tint: HudColor) {
+    if let Some(part) = mouse_part(key) {
+        return mouse(art, part, [c[0] - 11.0, c[1] - 11.0], 22.0, tint);
+    }
+    art.centered(Face::Bold, 11.0, c, &label(key), tint);
 }

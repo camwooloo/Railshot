@@ -679,7 +679,7 @@ impl App {
     pub(super) fn fighter(&self, agent: i32) -> Fighter {
         if agent < 0 {
             return Fighter {
-                name: "Me".into(),
+                name: "You".into(),
                 face: self.agent.clone(),
                 me: true,
             };

@@ -1,35 +1,30 @@
 //! The display of the game over the image: life, shield, ammo, inventory, list of kills, and where the damage and the danger come from.
-//! The places, sizes, colors and curves are those of the panels in /Game/UI/InGame/HUD, on a screen of 1080 lines.
+//! Its look is Railshot's own: round shapes in ink and bone, and orange for whoever plays. On a screen of 1080 lines.
 pub mod abilities;
 pub mod art;
 pub mod chat;
 pub mod free_for_all;
 pub mod key_icon;
+pub mod map;
 pub mod round;
+pub mod shapes;
 pub mod top;
 
 use crate::math::{Vec3, remainder};
 use crate::ui::list::At;
-use art::{Face, HudArt, HudColor, HudImage, PLAIN, color, full, white};
+use art::{Face, HudArt, HudColor, color};
+use shapes::{BONE, GLASS, INK, MINT, ORANGE, RED, blend, bone, eased, ink};
 
-const ALLY: HudColor = full(0.1333, 0.5412, 0.3961);
-const ENEMY: HudColor = full(0.8745, 0.1059, 0.0941);
-const MINE: HudColor = full(0.7991, 0.8388, 0.1845);
 const BLOOD: HudColor = color(0.5765, 0.0431, 0.0, 0.5);
-const LOW_BACK: HudColor = color(0.8796, 0.1046, 0.0931, 0.498);
-const SHADE: HudColor = color(0.0, 0.0, 0.0, 0.5);
-const NUMBER_EDGE: HudColor = white(0.15);
-const NAME_EDGE: HudColor = color(0.0, 0.0, 0.0, 0.1);
-const FILL: HudColor = color(0.0024, 0.191, 0.15, 0.67);
-const STROKE: HudColor = full(0.016, 1.0, 0.5583);
-const REFILL: HudColor = ALLY;
-/// Where the panel of the life and the ammo ends.
-const BOTTOM: f32 = 1055.0;
-const NUMBER_SPACING: f32 = -2.5;
-const ROW_HEIGHT: f32 = 34.0;
-const ROW_STEP: f32 = 39.0;
+/// How far everything stays from the edges of the screen, and where it ends.
+const EDGE: f32 = 28.0;
+const BOTTOM: f32 = 1052.0;
+/// Of the card with the weapon.
+const CARD: At = [300.0, 108.0];
+const ROW_HEIGHT: f32 = 36.0;
+const ROW_STEP: f32 = 42.0;
 const ROW_LIFE: f32 = 5.0;
-const ROW_LEAVES: f32 = 0.495;
+const ROW_LEAVES: f32 = 0.25;
 /// Seconds after the last shot; ours: in the game the mark comes from the server.
 const DANGER_STAYS: f32 = 1.0;
 /// Life under which it is about to end.
@@ -54,30 +49,15 @@ fn along(keys: &[(f32, f32)], t: f32) -> f32 {
     before.1
 }
 
-/// The number loses its green and blue and gets them back, twice a second.
-fn blinking(t: f32) -> HudColor {
-    let v = along(&[(0.0, 1.0), (0.25, 0.4), (0.5, 1.0)], t % 0.5);
-    full(1.0, v, v)
-}
-
-/// The tenth kill and all after it are the same.
-fn roman(n: i32) -> &'static str {
-    [
-        "", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X",
-    ][n.clamp(0, 10) as usize]
+/// From 1 to less and back, twice a second.
+fn blinking(t: f32) -> f32 {
+    along(&[(0.0, 1.0), (0.25, 0.35), (0.5, 1.0)], t % 0.5)
 }
 
 /// From -pi to pi, positive to the right of who looks ahead.
 fn angle_to(from: Vec3, eye: Vec3, yaw: f32) -> f32 {
     let a = (from.y - eye.y).atan2(from.x - eye.x) - yaw;
     remainder(a, 2.0 * std::f32::consts::PI)
-}
-
-/// The icon of a weapon inside a box, never larger than it is.
-fn fitted(g: Option<&HudImage>, w: f32, h: f32) -> At {
-    let Some(g) = g else { return [0.0; 2] };
-    let s = (w / g.w).min(h / g.h).min(1.0);
-    [g.w * s, g.h * s]
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -127,11 +107,14 @@ pub struct GameHud {
     hits: Vec<Mark>,
     dangers: Vec<Mark>,
     chat_scroll: f32,
-    ultimate: top::Ultimate,
-    ultimate_since: f64,
     abilities: abilities::Flashes,
-    life_state: i32,
-    life_since: f64,
+    life_shown: f32,
+    life_last: f32,
+    life_lost: f64,
+    life_at: f64,
+    map: Option<map::MapLook>,
+    /// Since when the large one is there.
+    map_open: Option<f64>,
     weak: f32,
     weak_at: f64,
     last_weapon: String,
@@ -152,11 +135,13 @@ impl GameHud {
             hits: Vec::new(),
             dangers: Vec::new(),
             chat_scroll: 0.0,
-            ultimate: top::Ultimate::None,
-            ultimate_since: 0.0,
             abilities: Default::default(),
-            life_state: 0,
-            life_since: 0.0,
+            life_shown: 0.0,
+            life_last: 0.0,
+            life_lost: -9.0,
+            life_at: 0.0,
+            map: None,
+            map_open: None,
             weak: 0.0,
             weak_at: 0.0,
             last_weapon: String::new(),
@@ -216,133 +201,40 @@ impl GameHud {
         });
     }
 
-    /// HealthHUDElement_CharacterHUD and ArmorHUDElement_CharacterHUD_Standard.
-    pub fn draw_life(&mut self, health: f32, armor: f32, full_armor: f32) {
-        let art = &mut self.art;
-        let center = art.width() / 2.0;
-        let right = center - 255.0;
-        art.image(
-            "outline",
-            [center - 422.0, BOTTOM - 56.0],
-            [206.0, 56.0],
-            PLAIN,
-        );
-        let state = if health >= 75.0 {
-            0
-        } else if health >= WEAK {
-            1
-        } else {
-            2
-        };
-        if state != self.life_state {
-            self.life_since = self.now;
-        }
-        self.life_state = state;
-        let t = (self.now - self.life_since) as f32;
-        let mut number = PLAIN;
-        if state == 2 {
-            let (at, size) = ([right - 192.0, BOTTOM - 91.0], [245.0, 91.0]);
-            art.image("low", at, size, SHADE);
-            let goes = along(&[(0.0, 1.0), (0.25, 0.5)], t);
-            art.image("low", at, size, LOW_BACK.faded(goes));
-            let back = full(0.013, 0.0168, 0.0212);
-            art.image(
-                "backing",
-                [right - 171.0, BOTTOM - 53.0],
-                [171.0, 53.0],
-                back,
-            );
-            number = blinking(t);
-        } else if state == 1 && t < 0.5 {
-            number = blinking(t);
-        }
-        let text = (health.max(0.0).ceil() as i32).to_string();
-        let size = art.measure(Face::Medium, 36.0, &text, NUMBER_SPACING);
-        // right edge of the 70 units of the number
-        let edge = right - 54.0;
-        art.text_with(
-            Face::Medium,
-            36.0,
-            [edge - 37.5 - size[0] / 2.0, BOTTOM - 1.5 - size[1]],
-            &text,
-            number,
-            NUMBER_EDGE,
-            0.5,
-            NUMBER_SPACING,
-        );
-
-        let shield = [edge - 95.0, BOTTOM - 28.0]; // center
-        let part = if full_armor > 0.0 {
-            armor / full_armor
-        } else {
-            0.0
-        };
-        let alpha = if armor > 0.0 { 1.0 } else { 0.4 };
-        let place = ([shield[0] - 19.0, shield[1] - 19.0], [38.0, 38.0]);
-        art.shield(place, part.max(0.1), FILL, STROKE, alpha);
-        if armor <= 0.0 {
-            return; // only the outline of the shield
-        }
-        let points = (armor.ceil() as i32).to_string();
-        let at = [shield[0] - 0.3, shield[1] - 0.5];
-        art.centered_with(Face::Medium, 13.0, at, &points, PLAIN, NAME_EDGE, 0.0);
-    }
-
-    /// Of a rope at hand (DefaultUsableHUDComponent): 40 units over the bottom of UsablesHUDElement.
+    /// Of a rope at hand: the key and what it does, over the lower middle.
     pub fn draw_use_below(&mut self, key: i32, what: &str) {
-        const POINTS: f32 = 12.0;
+        const POINTS: f32 = 13.0;
         const TOP: f32 = 820.0;
-        const TALL: f32 = 40.0;
-        const SIDES: f32 = 15.0;
-        const BAR: f32 = 24.0;
-        const TEXT: f32 = 10.0;
-        const BACK: HudColor = color(0.0048, 0.0097, 0.0168, 0.4);
-        const WORDS: HudColor = full(0.8388, 0.807, 0.7529);
-        const FAINT: HudColor = color(0.8388, 0.807, 0.7529, 0.4);
+        const TALL: f32 = 44.0;
         let art = &mut self.art;
-        let words = art.measure(Face::Medium, POINTS, what, 0.0);
-        let wide = 2.0 * SIDES + key_icon::HEIGHT + TEXT + words[0];
+        let words = art.measure(Face::Medium, POINTS, what, 0.0)[0];
+        let wide = key_icon::HEIGHT + words + 34.0;
         let x = (art.width() - wide) / 2.0;
-        art.rect([x, TOP], [wide, TALL], BACK);
-        for at in [x, x + wide - 2.0] {
-            art.rect([at, TOP + (TALL - BAR) / 2.0], [2.0, BAR], FAINT);
-        }
-        let down = TOP + (TALL - key_icon::HEIGHT) / 2.0;
-        key_icon::boxed(art, key, [x + SIDES, down], 1.0);
-        let right = x + SIDES + key_icon::HEIGHT + TEXT;
-        let to = [right, TOP + (TALL - words[1]) / 2.0];
-        art.text(Face::Medium, POINTS, to, what, WORDS);
+        art.panel([x, TOP], [wide, TALL], TALL / 2.0, GLASS);
+        key_icon::boxed(art, key, [x + 6.0, TOP + 6.0], 1.0);
+        let from = x + 16.0 + key_icon::HEIGHT;
+        art.line(Face::Medium, POINTS, from, TOP + TALL / 2.0, what, BONE);
     }
 
-    /// Of what is at hand (Widget_InWorldUsable). It is written flat, larger than it will be seen, and then taken to its place.
+    /// Of what is at hand, in the world. It is written flat, larger than it will be seen, and then taken to its place.
     /// `place`: where a point of the panel, in units from its center, is on the screen.
     pub fn draw_use(&mut self, key: i32, what: &str, ready: bool, place: impl Fn(At) -> At) {
         const K: f32 = 3.0;
         const POINTS: f32 = 12.0;
         const TALL: f32 = 42.0;
-        const TEXT: f32 = 10.0;
-        const BACK: HudColor = color(0.0048, 0.0097, 0.0168, 0.4);
-        const WORDS: HudColor = full(0.8388, 0.807, 0.7529);
         let art = &mut self.art;
-        let before = if ready {
-            21.0 + key_icon::HEIGHT + TEXT
-        } else {
-            15.0
-        };
+        let before = if ready { 13.0 + key_icon::HEIGHT } else { 16.0 };
         let words = art.measure(Face::Medium, POINTS * K, what, 0.0);
-        let wide = before + words[0] / K + if ready { TEXT } else { 10.0 };
+        let wide = before + words[0] / K + 16.0;
         let from = [200.0, 200.0];
         let at = |x: f32, y: f32| [from[0] + x * K, from[1] + y * K];
         let drawn = art.drawn();
-        art.smooth(from, [wide * K, TALL * K], BACK);
-        let bar = [3.0 * K, 24.0 * K];
-        art.smooth(at(0.0, (TALL - 24.0) / 2.0), bar, white(0.4));
-        art.smooth(at(wide - 3.0, (TALL - 24.0) / 2.0), bar, white(0.4));
+        art.soft_panel(from, [wide * K, TALL * K], TALL * K / 2.0, GLASS);
         if ready {
-            key_icon::boxed(art, key, at(21.0, 5.0), K);
+            key_icon::boxed(art, key, at(5.0, 5.0), K);
         }
         let to = at(before, (TALL - 1.0 - words[1] / K) / 2.0);
-        art.text(Face::Medium, POINTS * K, to, what, WORDS);
+        art.text(Face::Medium, POINTS * K, to, what, BONE);
         art.take(drawn, |p| {
             place([
                 (p[0] - from[0]) / K - wide / 2.0,
@@ -351,7 +243,7 @@ impl GameHud {
         });
     }
 
-    /// AmmoHUDElement_CharacterHUD. `reserve` below 0: there is none.
+    /// The card with the weapon. `reserve` below 0: there is none.
     pub fn draw_ammo(
         &mut self,
         weapon: &str,
@@ -361,10 +253,6 @@ impl GameHud {
         reloading: bool,
     ) {
         let (art, now) = (&mut self.art, self.now);
-        let center = art.width() / 2.0;
-        let line = BOTTOM - 53.0;
-        let (at, size) = ([center + 216.0, BOTTOM - 56.0], [206.0, 56.0]);
-        art.mirrored("outline", at, size, PLAIN, true);
         if weapon != self.last_weapon {
             // another magazine, not a refill
             self.last_weapon = weapon.into();
@@ -379,52 +267,60 @@ impl GameHud {
             self.refilled_at = now;
         }
         self.last_bullets = if reloading { -1 } else { bullets };
-        let low = magazine > 0 && bullets as f32 / magazine as f32 <= 0.35;
+        let low = magazine > 0 && bullets as f32 / magazine as f32 <= 0.3;
         if !low {
             self.ammo_low_since = None;
         } else if self.ammo_low_since.is_none() {
             self.ammo_low_since = Some(now);
         }
-        let (mut number, mut rest) = (PLAIN, PLAIN);
+        let [x, y] = [art.width() - EDGE - CARD[0], BOTTOM - CARD[1]];
+        art.panel([x, y], CARD, 24.0, GLASS);
+        let mut number = BONE;
         if let Some(since) = self.ammo_low_since {
-            let t = (now - since) as f32;
-            let goes = along(&[(0.0, 0.0), (0.25, 1.0)], t);
-            let (at, size) = ([center + 204.0, BOTTOM - 91.0], [245.0, 91.0]);
-            art.mirrored("low", at, size, SHADE.faded(goes), true);
-            art.mirrored("low", at, size, LOW_BACK.faded(goes), true);
-            number = blinking(t);
-            rest = full(1.0, 0.35, 0.35);
+            number = blend(BONE, RED, blinking((now - since) as f32));
         }
+        // bullets that came back
         let t = (now - self.refilled_at) as f32;
-        let (mut large, mut minor) = (1.0, 1.0);
+        let mut large = 1.0;
         if t < 0.5 {
-            let k = along(&[(0.0, 0.0), (0.075, 1.0), (0.5, 0.0)], t);
-            number = full(
-                mix(1.0, REFILL.r, k),
-                mix(1.0, REFILL.g, k),
-                mix(1.0, REFILL.b, k),
-            );
-            rest = number;
-            large = along(&[(0.0, 1.0), (0.075, 2.0), (0.159, 1.0)], t);
-            minor = along(&[(0.0, 1.0), (0.075, 1.4), (0.159, 1.0)], t);
+            number = blend(number, MINT, 1.0 - t / 0.5);
+            large = 1.0 + 0.22 * (1.0 - eased(t / 0.3));
         }
-        let end = center + 369.0;
-        let (loaded, kept) = (bullets.to_string(), reserve.to_string());
-        let wide = art.measure(Face::Medium, 36.0, &loaded, NUMBER_SPACING)[0];
-        let (at, big) = ([end - wide, line + 5.0], (Face::Medium, 36.0));
-        grown(art, big, large, at, &loaded, number, NUMBER_SPACING);
-        if reserve < 0 {
-            return;
+        art.gun(weapon, [x + 20.0, y + 16.0], [132.0, 40.0], 0.0, BONE);
+        let name = art.cut(Face::Medium, 9.5, weapon, 130.0);
+        art.line(Face::Medium, 9.5, x + 20.0, y + 70.0, &name, bone(0.6));
+        let end = x + CARD[0] - 20.0;
+        let kept = reserve.to_string();
+        let beside = if reserve < 0 {
+            0.0
+        } else {
+            art.line_to(Face::Medium, 15.0, end, y + 52.0, &kept, bone(0.6));
+            art.measure(Face::Medium, 15.0, "000", 0.0)[0] + 10.0
+        };
+        let loaded = bullets.to_string();
+        let wide = art.measure(Face::Title, 38.0, &loaded, 0.0)[0];
+        let middle = [end - beside - wide / 2.0, y + 44.0];
+        art.centered(Face::Title, 38.0 * large, middle, &loaded, number);
+        // the magazine, each bullet for itself where there is room
+        let (left, line, all) = (x + 20.0, y + CARD[1] - 20.0, CARD[0] - 40.0);
+        if (1..=36).contains(&magazine) {
+            let gap = if magazine > 20 { 2.5 } else { 4.0 };
+            let each = (all + gap) / magazine as f32;
+            for k in 0..magazine {
+                let tint = if k < bullets { number } else { bone(0.16) };
+                let at = [left + each * k as f32, line];
+                art.panel(at, [each - gap, 7.0], 2.0, tint);
+            }
+        } else {
+            let part = bullets as f32 / magazine.max(1) as f32;
+            art.meter([left, line], [all, 7.0], part, bone(0.16), number);
         }
-        art.image("ammo", [end, line + 11.0], [24.0, 24.0], rest);
-        let size = art.measure(Face::Regular, 16.0, &kept, -1.0);
-        let at = [end + 25.0, line + (51.0 - size[1]) / 2.0];
-        grown(art, (Face::Regular, 16.0), minor, at, &kept, rest, -1.0);
     }
 
-    /// WBP_WeaponWheel_PC: comes up on every change of what is in hand or in the inventory, and fades. `items`: primary, secondary and
-    /// knife.
+    /// Comes up over the card on every change of what is in hand or in the inventory, and fades. `items`: primary, secondary and knife.
     pub fn draw_inventory(&mut self, items: &[Item; 3], in_hand: i32) {
+        const TALL: f32 = 50.0;
+        const WIDE: f32 = 236.0;
         let same = |(a, b): (&Item, &Item)| a.weapon == b.weapon && a.skin == b.skin;
         if in_hand != self.hand_shown || !items.iter().zip(&self.shown).all(same) {
             self.inventory_since = self.now;
@@ -433,100 +329,110 @@ impl GameHud {
         }
         let art = &mut self.art;
         let t = (self.now - self.inventory_since) as f32;
-        let alpha = along(&[(0.0, 1.0), (3.135, 1.0), (4.092, 0.0)], t);
+        let alpha = along(&[(0.0, 1.0), (2.4, 1.0), (2.8, 0.0)], t);
         if alpha <= 0.0 {
             return;
         }
-        // from top to bottom: knife, secondary and primary
-        for (row, k) in [2usize, 1, 0].into_iter().enumerate() {
-            let y = 910.0 - 3.0 * 84.0 + row as f32 * 84.0;
-            let item = &items[k];
+        let right = art.width() - EDGE;
+        let mut y = BOTTOM - CARD[1] - 14.0;
+        for (k, item) in items.iter().enumerate().rev() {
             if item.weapon.is_empty() {
                 continue;
             }
             let held = k as i32 == in_hand;
-            let push = if held {
-                along(&[(0.0, 0.0), (0.05, -5.0), (0.1, 0.0)], t)
+            y -= TALL;
+            let wide = if held {
+                WIDE + 26.0 * eased(t / 0.14)
             } else {
-                0.0
+                WIDE
             };
-            let (right, middle) = (art.width() + push, y + 42.0);
-            let tint = white(if held { 1.0 } else { 0.298 } * alpha);
-            art.image(
-                "ornament",
-                [right - 65.0, y + 2.0],
-                [28.0, 80.0],
-                white(alpha),
+            let x = right - wide;
+            let (back, front) = if held { (ORANGE, INK) } else { (GLASS, BONE) };
+            art.panel([x, y], [wide, TALL], 18.0, back.faded(alpha));
+            let middle = y + TALL / 2.0;
+            let key = [x + 25.0, middle];
+            art.disc(
+                key,
+                13.0,
+                front.faded(if held { 1.0 } else { 0.14 } * alpha),
             );
-            let dot = white(if held { 0.85 } else { 0.6 } * alpha);
-            art.diamond([right - 57.25, middle], 4.0, dot, held);
-            let key = art.measure(Face::Regular, 10.0, &item.key, 0.0);
-            let at = [right - 35.0, middle - key[1] / 2.0];
-            art.text(Face::Regular, 10.0, at, &item.key, tint);
-
-            let icon = art.find(&format!("gun:{}", item.weapon));
-            let size = fitted(icon.as_ref(), 185.0, 40.0);
-            let title = art.measure(Face::Regular, 10.0, &item.title, 0.0);
-            let skin = art.measure(Face::Light, 8.0, &item.skin, 0.0);
-            let edge = right - 80.0;
-            let top = middle - (size[1] + 2.0 + title[1] + skin[1]) / 2.0;
-            art.picture(
-                icon.as_ref(),
-                [edge - size[0], top],
-                size,
-                tint,
-                (false, false),
-            );
-            if !held {
-                continue;
+            let on = if held { ORANGE } else { BONE };
+            art.centered(Face::Bold, 11.0, key, &item.key, on.faded(alpha));
+            let room = if held { 104.0 } else { 160.0 };
+            let at = [right - 16.0 - room, y + 9.0];
+            let tint = front.faded(if held { 1.0 } else { 0.7 } * alpha);
+            art.gun(&item.weapon, at, [room, TALL - 18.0], 1.0, tint);
+            if held {
+                let most = wide - room - 72.0;
+                let title = if item.skin.is_empty() {
+                    &item.title
+                } else {
+                    &item.skin
+                };
+                let title = art.cut(Face::Bold, 11.0, title, most);
+                art.line(Face::Bold, 11.0, x + 47.0, middle, &title, INK.faded(alpha));
             }
-            let name = white(0.75 * alpha);
-            let y = top + size[1] + 2.0;
-            art.text(Face::Regular, 10.0, [edge - title[0], y], &item.title, name);
-            let at = [edge - skin[0], y + title[1]];
-            art.text(Face::Light, 8.0, at, &item.skin, name);
+            y -= 8.0;
         }
     }
 
-    /// KillCalloutHUDElement and KillFeedRow.
+    /// Who got whom, in the upper right corner. Lines with whoever plays are orange, or red.
     pub fn draw_kills(&mut self) {
+        const H: f32 = ROW_HEIGHT;
         let (art, now) = (&mut self.art, self.now);
-        let mut y = 96.0;
-        let right = art.width() - 20.0;
+        let right = art.width() - EDGE;
+        let mut y = 48.0;
         for r in &self.rows {
             let t = (now - r.at) as f32;
-            let out = t - ROW_LIFE;
-            let alpha = along(&[(0.0, 1.0), (0.098, 0.0)], out);
-            let top = y + along(&[(0.0, 0.0), (0.098, -10.0)], out);
-            y += ROW_STEP;
+            let out = eased((t - ROW_LIFE) / ROW_LEAVES);
+            let comes = 1.0 - eased(t / 0.18);
+            let alpha = (1.0 - out) * (1.0 - comes);
+            let top = y;
+            y += ROW_STEP * (1.0 - out);
             if alpha <= 0.0 {
                 continue;
             }
             let k = &r.kill;
-            let killer = if k.killer.me { ALLY } else { ENEMY };
-            let victim = if k.victim.me { ALLY } else { ENEMY };
-            let arrow = right - fighter_width(art, k, false) - 8.0;
-            let start = arrow - fighter_width(art, k, true);
-            if k.in_round >= 3 {
-                // lights up whole and settles into a flame
-                let strength = 3.0 + 9.0 * (1.0 - t / 0.35).max(0.0);
-                let place = ([start - 48.0, top + 3.0], [64.0, 42.0]);
-                art.flames(place, killer, (now % 600.0) as f32, strength, alpha, true);
-                let number = roman(k.in_round);
-                let size = art.measure(Face::Regular, 10.0, number, 0.0);
-                let at = [start - 5.5 - size[0], top + 26.0 - size[1] / 2.0];
-                art.text(Face::Regular, 10.0, at, number, white(alpha));
+            let (back, front) = if k.killer.me {
+                (ORANGE, INK)
+            } else if k.victim.me {
+                (RED, BONE)
+            } else {
+                (GLASS, BONE)
+            };
+            let names = [&k.killer, &k.victim].map(|f| art.cut(Face::Medium, 11.5, &f.name, 130.0));
+            let wide = names
+                .each_ref()
+                .map(|n| art.measure(Face::Medium, 11.5, n, 0.0)[0]);
+            let gun = art.gun_size(&k.weapon, [84.0, 20.0])[0];
+            let marks = [(k.wall, "feed_wall"), (k.head, "feed_head")];
+            let extra = marks.iter().filter(|m| m.0).count() as f32 * 25.0;
+            let all = H + 6.0 + wide[0] + 12.0 + gun + extra + 12.0 + wide[1] + 6.0 + H;
+            let x = right - all + 40.0 * comes;
+            art.panel([x, top], [all, H], H / 2.0, back.faded(alpha));
+            let middle = top + H / 2.0;
+            let (tint, r) = (front.faded(alpha), H / 2.0 - 4.0);
+            let dark = if k.killer.me { INK } else { ink(0.6) };
+            art.face(&k.killer.face, [x + H / 2.0, middle], r, dark, alpha);
+            let mut at = x + H + 6.0;
+            art.line(Face::Medium, 11.5, at, middle, &names[0], tint);
+            at += wide[0] + 12.0;
+            art.gun(&k.weapon, [at, top + 8.0], [84.0, 20.0], 0.0, tint);
+            at += gun;
+            for (_, name) in marks.iter().filter(|m| m.0) {
+                art.mirrored(name, [at + 5.0, middle - 10.0], [20.0, 20.0], tint, true);
+                at += 25.0;
             }
-            draw_fighter(art, k, true, [start, top], alpha);
-            art.rect([arrow, top], [8.0, ROW_HEIGHT], victim.faded(alpha));
-            let point = [8.0, ROW_HEIGHT];
-            art.image("feed_point", [arrow, top], point, killer.faded(alpha));
-            draw_fighter(art, k, false, [right, top], alpha);
-            // arrives as a full bar of the color of the killer
-            let flash = along(&[(0.0, 1.0), (0.05, 1.0), (0.077, 0.0)], t);
-            if flash > 0.0 {
-                let bar = [375.0, ROW_HEIGHT];
-                art.rect([right - 375.0, top], bar, killer.faded(flash));
+            art.line(Face::Medium, 11.5, at + 12.0, middle, &names[1], tint);
+            art.face(&k.victim.face, [x + all - H / 2.0, middle], r, dark, alpha);
+            if k.in_round >= 3 {
+                let text = format!("x{}", k.in_round);
+                let c = [x - 22.0, middle];
+                let tint = if k.killer.me { ORANGE } else { bone(0.85) };
+                let grown = 1.0 + 0.6 * (1.0 - eased(t / 0.25));
+                let edge = ink(0.8 * alpha);
+                let points = 15.0 * grown;
+                art.edged(Face::Title, points, c, &text, tint.faded(alpha), edge, 1.2);
             }
         }
     }
@@ -553,13 +459,7 @@ impl GameHud {
         );
         for m in &self.hits {
             let angle = angle_to(m.from, eye, yaw);
-            art.around(
-                "damage",
-                300.0,
-                [190.0, 48.0],
-                angle,
-                full(1.0, 0.0423, 0.0423),
-            );
+            art.around("damage", 300.0, [190.0, 48.0], angle, RED);
         }
     }
 
@@ -600,7 +500,7 @@ impl GameHud {
                 * along(&[(DANGER_STAYS, 1.0), (DANGER_STAYS + 0.25, 0.0)], since);
             let size = [330.0 * scale, 65.0 * scale];
             self.art
-                .around("threat", 270.0, size, angle, white(0.75 * alpha));
+                .around("threat", 270.0, size, angle, bone(0.75 * alpha));
         }
     }
 }
@@ -620,90 +520,4 @@ fn edges(art: &mut HudArt, [left, right]: [HudColor; 2], below: HudColor) {
     );
     let at = [wide / 2.0 - 876.5, 1080.0 - 200.94];
     art.image("hit_bottom", at, [1753.0, 199.0], below);
-}
-
-/// Words that grow from their middle.
-fn grown(
-    art: &mut HudArt,
-    (face, points): (Face, f32),
-    scale: f32,
-    at: At,
-    text: &str,
-    color: HudColor,
-    spacing: f32,
-) {
-    let a = art.measure(face, points, text, spacing);
-    let b = art.measure(face, points * scale, text, spacing * scale);
-    let at = [at[0] - (b[0] - a[0]) / 2.0, at[1] - (b[1] - a[1]) / 2.0];
-    let (points, spacing) = (points * scale, spacing * scale);
-    art.text_with(face, points, at, text, color, NUMBER_EDGE, 0.5, spacing);
-}
-
-fn fighter_width(art: &HudArt, k: &Kill, left: bool) -> f32 {
-    let f = if left { &k.killer } else { &k.victim };
-    let mut w = 68.0 + art.measure(Face::Medium, 12.0, &f.name, 0.0)[0].min(160.0) + 5.0;
-    if !left {
-        return w;
-    }
-    if let Some(gun) = art.find(&format!("kill:{}", k.weapon)) {
-        w += (gun.w * 24.0 / gun.h).min(130.0) + 10.0;
-    }
-    w + if k.wall { 34.0 } else { 0.0 } + if k.head { 34.0 } else { 0.0 }
-}
-
-/// KillFeed_Participant: the killer from the left to the right, with the weapon; the victim the other way around, alone. `edge`: the
-/// outer one.
-fn draw_fighter(art: &mut HudArt, k: &Kill, left: bool, [edge, y]: At, alpha: f32) {
-    const H: f32 = ROW_HEIGHT;
-    let f = if left { &k.killer } else { &k.victim };
-    let width = fighter_width(art, k, left);
-    let team = if f.me { ALLY } else { ENEMY };
-    let at = |x: f32, w: f32| if left { edge + x } else { edge - x - w };
-    art.gradient([at(0.0, width), y], [width, H], team.faded(alpha), !left);
-    let face = art.find(&format!("agent:{}", f.face));
-    let back = if f.me { MINE } else { team };
-    let place = ([at(0.0, 68.0), y], [68.0, H]);
-    art.portrait(face.as_ref(), place, back, alpha, !left);
-    let mut name = f.name.clone();
-    while name.len() > 1 && art.measure(Face::Medium, 12.0, &name, 0.0)[0] > 160.0 {
-        name.pop();
-    }
-    let size = art.measure(Face::Medium, 12.0, &name, 0.0);
-    let to = [at(68.0, size[0]), y + (H - size[1]) / 2.0];
-    let edges = NAME_EDGE.faded(alpha);
-    art.text_with(Face::Medium, 12.0, to, &name, white(alpha), edges, 1.0, 0.0);
-    if left {
-        let icon = [24.0, 24.0];
-        let mut x = 68.0 + size[0] + 5.0;
-        if let Some(gun) = art.find(&format!("kill:{}", k.weapon)) {
-            let w = (gun.w * 24.0 / gun.h).min(130.0);
-            let h = w * gun.h / gun.w;
-            let to = [edge + x + 5.0, y + (H - h) / 2.0];
-            art.picture(Some(&gun), to, [w, h], white(alpha), (true, false));
-            x += w + 10.0;
-        }
-        if k.wall {
-            art.image("feed_wall", [edge + x + 5.0, y + 5.0], icon, white(alpha));
-            x += 34.0;
-        }
-        if k.head {
-            let to = [edge + x + 5.0, y + 5.0];
-            art.mirrored("feed_head", to, icon, white(alpha), true);
-        }
-    }
-    if f.me {
-        let mine = MINE.faded(alpha);
-        let line = [width, 2.0];
-        art.mirrored("feed_line", [at(0.0, width), y], line, mine, !left);
-        art.mirrored(
-            "feed_line",
-            [at(0.0, width), y + H - 2.0],
-            line,
-            mine,
-            !left,
-        );
-        art.rect([at(0.0, 2.0), y], [2.0, H], mine);
-        let to = [at(-23.0, 24.0), y + 5.0];
-        art.mirrored("feed_me", to, [24.0, 24.0], mine, !left);
-    }
 }

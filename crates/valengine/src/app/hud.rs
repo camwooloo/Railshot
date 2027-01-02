@@ -10,8 +10,9 @@ use crate::spike::SpikeState;
 use crate::ui::crosshair::{Jump, is_round};
 use crate::ui::crosshair_view::{Opens, draw_crosshair, draw_scope_dot};
 use crate::ui::game::art::{Face, color};
+use crate::ui::game::map::Radar;
 use crate::ui::game::round::Outcome;
-use crate::ui::game::top::{Board, Column, Role, Side, Top, Ultimate};
+use crate::ui::game::top::{Board, Column, Side, Top};
 use crate::ui::game::{Item, WEAK};
 use crate::ui::list::rgba;
 use crate::weapons::stats::find_weapon;
@@ -84,12 +85,20 @@ impl App {
                 let all = [h.art.width(), 1080.0];
                 h.art.rect([0.0; 2], all, color(0.0, 0.0, 0.0, dark));
             }
-            if self.fight.rhythm.is_none() {
-                self.hud_game();
+            let radar = self.radar();
+            if self.keys.clicked[Action::Map]
+                && let Some(h) = &mut self.hud
+            {
+                h.turn_map();
             }
-            self.hud_top();
-            if let Some(h) = &mut self.hud {
-                h.draw_version(&self.options.version);
+            let over = self.hud.as_ref().is_some_and(|h| h.map_is_open());
+            if over {
+                self.hud_map(&radar);
+            } else {
+                if self.fight.rhythm.is_none() {
+                    self.hud_game(&radar);
+                }
+                self.hud_top();
             }
             self.hud_chat();
             if self.keys.valid[Action::Scoreboard] {
@@ -180,7 +189,7 @@ impl App {
     }
 
     /// Where nobody is hurt, the life stays full.
-    fn hud_game(&mut self) {
+    fn hud_game(&mut self, radar: &Radar) {
         let eye = self.camera.eye;
         let (health, armor) = self.life_and_armor();
         let high = (self.camera.fov_h * 0.008_726_646).tan() * 9.0 / 16.0;
@@ -190,10 +199,16 @@ impl App {
         if let Some(h) = &mut self.hud {
             h.draw_damage(eye, self.yaw);
             h.draw_weak(self.alive && health < WEAK);
+            h.draw_minimap(radar, fov);
             if self.alive {
                 h.draw_danger(eye, self.yaw, fov);
-                h.draw_life(health, armor, 50.0);
             }
+            let (health, armor) = if self.alive {
+                (health, armor)
+            } else {
+                (0.0, 0.0)
+            };
+            h.draw_life(health, armor, 50.0);
             if shows_ammo {
                 let w = &self.weapon;
                 let all = w.num().magazine;
@@ -307,28 +322,14 @@ impl App {
                 score: self.deaths,
                 alive: Vec::new(),
             },
-            life: self.life_and_armor().0 / 100.0,
             clock: if waits > 0.0 {
                 f64::from(waits.ceil())
             } else {
                 self.match_time
             },
             spike: false,
-            role: Role::None,
-            ultimate: Ultimate::None,
             now: self.time,
         };
-        if self.uses_abilities()
-            && self.alive
-            && let Some(a) = &self.abilities
-        {
-            let u = a.kit().ultimate;
-            if u.active {
-                top.ultimate = Ultimate::Active;
-            } else if u.now >= u.most {
-                top.ultimate = Ultimate::Ready;
-            }
-        }
         if let (true, Some(l)) = (self.bots_active(), &self.fight.look) {
             let living = self.fight.bots.list.iter().filter(|b| b.alive);
             let faces = living.filter_map(|b| l.agents.at(b.agent));
@@ -346,13 +347,6 @@ impl App {
                 top.clock = f64::from(left.ceil());
             }
         }
-        // the free game of a map starts where the defenders do
-        top.role = match drill {
-            Some(d) if d.attacks() => Role::Attacker,
-            Some(_) => Role::Defender,
-            None if self.level.map.is_some() && !self.level.is_backdrop => Role::Defender,
-            None => Role::None,
-        };
         let news = drill.map(|d| d.news()).filter(|n| !n.text.is_empty());
         top.spike = self
             .spike_here()
@@ -446,16 +440,16 @@ impl App {
         let ms = |v: f64| format!("{v:.1}ms");
         let c = &self.clock;
         let mut stats = vec![
-            ("Client FPS", whole(c.average_fps)),
-            ("1% Low", whole(c.worst_fps)),
-            ("CPU (Game) Time", ms(c.cost.0)),
-            ("CPU (Render) Time", ms(c.cost.1)),
+            ("FPS", whole(c.average_fps)),
+            ("1% low", whole(c.worst_fps)),
+            ("Game", ms(c.cost.0)),
+            ("Drawing", ms(c.cost.1)),
         ];
         if self.gpu_ms > 0.0 {
-            stats.push(("GPU Render Time", ms(self.gpu_ms)));
+            stats.push(("Graphics card", ms(self.gpu_ms)));
         }
         if self.memory_mb > 0.0 {
-            stats.push(("Used Physical Memory", whole(self.memory_mb) + "MB"));
+            stats.push(("Memory", whole(self.memory_mb) + " MB"));
         }
         stats.push(("Speed", whole(self.player.horizontal_speed())));
         if let Some(h) = &mut self.hud {
@@ -493,7 +487,7 @@ impl App {
         if all.is_empty() {
             return String::new();
         }
-        format!("Still reading from your VALORANT: {}", all.join(", "))
+        format!("Still loading: {}", all.join(", "))
     }
 
     /// In a corner, when there is no chat to say it.

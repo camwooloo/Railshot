@@ -1,16 +1,15 @@
-//! The chat of the game: InGameChatScreen, SharedThreadedChatWidgetV3 and ChatMessageV2, with the colors of ChatMessageStyles. Closed,
+//! The chat, over the map in the corner. Closed,
 //! it shows what just came, which fades; open, everything there is and, below, the bar where one types in the game.
 use super::GameHud;
-use super::art::{Face, HudArt, HudColor, PLAIN, color, full};
+use super::art::{Face, HudArt, HudColor, full};
+use super::shapes::{BONE, ORANGE, RED, SKY, bone, ink};
 use crate::ui::chat_log::{Channel, ChatLog};
 use crate::ui::list::At;
 
-// From the files, plus the 2 units that a button of the game keeps around what it has inside when they say nothing: the whole chat
-// is inside one, and so is each message.
-const LEFT: f32 = 26.02;
+const LEFT: f32 = 28.0;
 const WIDTH: f32 = 444.0;
-const TOP: f32 = 787.0;
-const BOTTOM: f32 = 1061.0;
+const TOP: f32 = 470.0;
+const BOTTOM: f32 = 776.0;
 const BAR: f32 = 32.0;
 const FOOTER: f32 = 10.0;
 const POINTS: f32 = 11.0;
@@ -22,20 +21,17 @@ const UNDER: f32 = 6.0;
 /// A row of words for each unit of the letters, and what it has above them.
 const ROW: f32 = 1.2;
 const LIFT: f32 = 2.0;
-/// Where the life starts, from the middle of the screen, and what it takes from the bottom.
-const LIFE_LEFT: f32 = 430.0;
-const LIFE_TALL: f32 = 84.0;
 const POPUPS: usize = 11;
-const BACK: HudColor = color(0.0, 0.0, 0.0, 0.35);
-const BAR_BACK: HudColor = color(0.0, 0.0, 0.0, 0.5);
-const HINT: HudColor = full(0.2865, 0.2865, 0.2865);
+const BACK: HudColor = ink(0.5);
+const BAR_BACK: HudColor = ink(0.85);
+const HINT: HudColor = bone(0.5);
 
 fn color_of(c: Channel) -> HudColor {
     match c {
-        Channel::Match => full(0.3255, 0.5647, 0.702),
-        Channel::Warning => full(1.0, 0.3438, 0.9331),
-        Channel::Error => full(0.8714, 0.107, 0.0953),
-        Channel::System => full(1.0, 0.7529, 0.2353),
+        Channel::Match => SKY,
+        Channel::Warning => full(1.0, 0.52, 0.09),
+        Channel::Error => RED,
+        Channel::System => ORANGE,
     }
 }
 
@@ -133,13 +129,7 @@ impl GameHud {
     /// `popups`: what comes while closed; `hint`: in the bar.
     pub fn draw_chat(&mut self, chat: &ChatLog, open: bool, popups: bool, hint: &str) {
         let art = &mut self.art;
-        // on a screen that is not 16:9 the life comes closer to the corner: the chat goes over it
-        let up = if LEFT + WIDTH > art.width() / 2.0 - LIFE_LEFT {
-            LIFE_TALL
-        } else {
-            0.0
-        };
-        let (top, bottom) = (TOP - up, BOTTOM - up);
+        let (top, bottom) = (TOP, BOTTOM);
         // the place of the bar stays empty while closed: the messages never jump
         let end = bottom - BAR - if open { FOOTER } else { 0.0 };
         if !open {
@@ -178,13 +168,13 @@ impl GameHud {
             if y >= end {
                 continue;
             }
-            art.rect([LEFT, y], [WIDTH, height], BACK.faded(alpha));
+            art.panel([LEFT, y], [WIDTH, height - 2.0], 9.0, BACK.faded(alpha));
             let at = [LEFT + BEFORE, y + ABOVE + LIFT];
             bold.write(art, at, &channel, color_of(l.channel).faded(alpha));
             for (k, words) in rows.iter().enumerate() {
                 let x = at[0] + if k == 0 { taken } else { 0.0 };
                 let at = [x, at[1] + row * k as f32];
-                plain.write(art, at, words, PLAIN.faded(alpha));
+                plain.write(art, at, words, BONE.faded(alpha));
             }
         }
         art.list.pop_clip();
@@ -195,7 +185,7 @@ impl GameHud {
             self.chat_scroll = (self.chat_scroll - (y - top).max(0.0)).max(0.0);
         }
         let bar = bottom - BAR;
-        art.rect([LEFT, bar], [WIDTH, BAR], BAR_BACK);
+        art.panel([LEFT, bar], [WIDTH, BAR], 12.0, BAR_BACK);
         let name = Channel::System.name();
         let size = art.measure(Face::Regular, 12.0, name, 0.0);
         let at = [LEFT + BEFORE, bar + (BAR - size[1]) / 2.0];
@@ -205,6 +195,6 @@ impl GameHud {
         // upside down while open
         let g = art.find("chat_arrow");
         let at = [LEFT + WIDTH - 27.0, bar + 4.0];
-        art.picture(g.as_ref(), at, [24.0, 24.0], PLAIN, (true, true));
+        art.picture(g.as_ref(), at, [24.0, 24.0], BONE, (true, true));
     }
 }

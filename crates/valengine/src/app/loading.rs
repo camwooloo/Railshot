@@ -250,7 +250,7 @@ impl App {
                 let Some(w) = self.ways_loading.take(waits) else {
                     return true;
                 };
-                self.ways = Some(Arc::new(w));
+                self.take_ways(w);
             }
             7 => {
                 self.time = now;

@@ -19,6 +19,7 @@ pub mod menu;
 mod narration;
 mod outside;
 mod passages;
+mod radar;
 pub mod rhythm;
 mod simulation;
 pub mod sound;
@@ -218,6 +219,7 @@ pub struct App {
     passages: passages::Passages,
     ways: Option<Arc<Ways>>,
     ways_loading: Later<Ways>,
+    seen: radar::Seen,
 
     fight: Fight,
     style: Option<HudStyle>,
@@ -508,6 +510,7 @@ impl App {
             passages: Default::default(),
             ways: None,
             ways_loading: Later::default(),
+            seen: Default::default(),
             fight,
             style,
             alone: options.waits,
@@ -792,8 +795,9 @@ impl App {
         self.show_screen();
         self.advance_clock(now);
         if let Some(w) = self.ways_loading.take(self.options.waits) {
-            self.ways = Some(Arc::new(w));
+            self.take_ways(w);
         }
+        self.poll_chart();
         self.poll_readers();
         self.poll_spike();
         self.poll_abilities();

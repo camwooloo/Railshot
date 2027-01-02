@@ -30,7 +30,7 @@ impl App {
 
     pub(super) fn wait_for_ways(&mut self) -> Option<Arc<Ways>> {
         if let Some(w) = self.ways_loading.take(true) {
-            self.ways = Some(Arc::new(w));
+            self.take_ways(w);
         }
         self.ways.clone()
     }

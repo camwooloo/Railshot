@@ -248,7 +248,7 @@ impl App {
             }
             _ => {
                 kit.section("INTERFACE");
-                self.key_rows(kit, &[Shop, Scoreboard, Chat, Restart]);
+                self.key_rows(kit, &[Map, Shop, Scoreboard, Chat, Restart]);
             }
         }
         kit.end_list();

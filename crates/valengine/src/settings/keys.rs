@@ -30,9 +30,10 @@ pub enum Action {
     Scoreboard,
     Chat,
     Restart,
+    Map,
 }
 
-pub const ACTIONS: usize = 27;
+pub const ACTIONS: usize = 28;
 pub const WHEEL_UP: i32 = 256;
 pub const WHEEL_DOWN: i32 = 257;
 pub const KEYS: i32 = 258;
@@ -102,6 +103,7 @@ pub static ACTION_INFOS: [ActionInfo; ACTIONS] = [
     info("scoreboard", "Show Scoreboard", 0x09),
     info("chat", "Open Chat", 0x0D),
     info("restart", "Restart Drill", 0x74),
+    info("map", "Open the Map", b'M' as i32),
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]

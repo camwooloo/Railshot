@@ -43,6 +43,7 @@ impl Engine {
             let cant = |e| format!("the place could not be written: {e}");
             valengine::files::save(&start.scene, &made.map).map_err(cant)?;
             valengine::files::save(&start.scene.with_extension("air"), &made.air.unwrap_or_default()).map_err(cant)?;
+            valengine::files::save(&start.scene.with_extension("names"), made.names.as_bytes()).map_err(cant)?;
             println!("The map for the shooter took {:.1} s", began.elapsed().as_secs_f32());
             notes = made.notes;
         }

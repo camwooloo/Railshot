@@ -296,8 +296,10 @@ impl App {
         let cards: Vec<Card> = d
             .standings()
             .into_iter()
-            .map(|who| Card {
-                face: self.fighter_of(who).face,
+            .map(|who| (who, self.fighter_of(who)))
+            .map(|(who, f)| Card {
+                face: f.face,
+                name: f.name,
                 score: d.fighter(who).kills,
                 me: who == 0,
             })
@@ -310,9 +312,9 @@ impl App {
         };
         let m = &self.moment;
         let f = self.fighter_of(m.who);
-        let s = if m.left == 1 { "" } else { "S" };
+        let s = if m.left == 1 { "" } else { "s" };
         let announcement = Announcement {
-            title: format!("{} KILL{s} REMAINING", m.left),
+            title: format!("{} kill{s} to go", m.left),
             name: f.name,
             face: f.face,
             number: m.left,
@@ -322,27 +324,27 @@ impl App {
         let me = d.fighter(0);
         let streak = (me.streak > 0 && !d.ended()).then(|| {
             const TITLES: [&str; 5] = [
-                "SINGLE KILL",
-                "DOUBLE KILL",
-                "TRIPLE KILL",
-                "QUADRAKILL",
-                "PENTAKILL",
+                "First kill",
+                "Two in a row",
+                "Three in a row",
+                "Four in a row",
+                "Five in a row",
             ];
             let n = me.streak as usize;
             Streak {
                 title: match TITLES.get(n - 1) {
                     Some(t) => (*t).into(),
-                    None => format!("OVERKILL x {}", n - TITLES.len()),
+                    None => format!("{n} in a row"),
                 },
                 left: me.left / me.window,
                 since: me.window - me.left,
             }
         });
         let said = if let Some(t) = d.returns_in() {
-            format!("BACK IN {:.1}", t)
+            format!("Back in {:.1}", t)
         } else if d.safe_for() > 0.0 {
             let left = d.safe_for().ceil();
-            format!("PROTECTED UNTIL YOU MOVE OR SHOOT   {left}")
+            format!("Protected until you move or shoot: {left}")
         } else {
             String::new()
         };

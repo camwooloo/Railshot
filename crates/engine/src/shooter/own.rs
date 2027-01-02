@@ -7,7 +7,7 @@ use crate::mesh::{Mesh, tangent_for};
 use crate::render::{BRIGHTNESS, MATERIALS};
 use crate::scene::{Material, Object, Rgb, Scene, Shape};
 use crate::surface::Surface;
-use glam::{Mat3, Quat, Vec3, vec3};
+use glam::{Mat3, Quat, Vec2, Vec3, vec2, vec3};
 use image::RgbaImage;
 use meshopt::{SimplifyOptions, SimplifyVertex, VertexDataAdapter};
 use std::collections::HashMap;
@@ -120,6 +120,8 @@ const HELD: f32 = 1.5;
 pub struct Made {
     pub map: Vec<u8>,
     pub air: Option<Vec<u8>>,
+    /// What the map that is shown in the game says at which place.
+    pub names: String,
     pub notes: Vec<String>,
 }
 
@@ -156,7 +158,7 @@ pub fn level(scene: &Scene, library: &Library, painter: Painter) -> Result<Made,
     m.notes.sort();
     m.notes.dedup();
     let air = m.air(scene);
-    Ok(Made { map: write_map(&m.map, &m.solids), air, notes: m.notes })
+    Ok(Made { map: write_map(&m.map, &m.solids), air, names: names(scene), notes: m.notes })
 }
 
 /// Triangles of a shape, and which of them have pictures.
@@ -504,6 +506,29 @@ impl<'a> Maker<'a> {
         let (low, high) = (low - 100.0 * UNITS, high.with_z(low.z - 5.0 * UNITS) + vec3(100.0, 100.0, 0.0) * UNITS);
         self.map.fall_zones.push(FallZone::of(&Box3 { min: light(low), max: light(high) }));
     }
+}
+
+/// The goals of a plan by their letters, and every object whose name begins with `place `, such as "place Market".
+fn names(scene: &Scene) -> String {
+    let line = |p: Vec3, name: &str| { let p = place(p); format!("{:.0} {:.0} {:.0} {name}\n", p.x, p.y, p.z) };
+    let mut all = String::new();
+    for o in &scene.objects {
+        if let Some(n) = o.name.strip_prefix("place ").or_else(|| o.name.strip_prefix("Place ")) {
+            all += &line(o.pos(), n.trim());
+        }
+        let Some(rows) = o.data.get("plan").and_then(|p| p["rows"].as_array()) else { continue };
+        let rows: Vec<Vec<char>> = rows.iter().filter_map(|r| Some(r.as_str()?.chars().collect())).collect();
+        let (high, wide) = (rows.len() as f32, rows.first().map_or(0, Vec::len) as f32);
+        for goal in ['A', 'B', 'C'] {
+            let cells = || rows.iter().enumerate().flat_map(|(y, r)| r.iter().enumerate().filter(move |(_, k)| **k == goal).map(move |(x, _)| vec2(x as f32, y as f32)));
+            let n = cells().count() as f32;
+            if n > 0.0 {
+                let c = (cells().sum::<Vec2>() / n + 0.5 - vec2(wide, high) / 2.0) * crate::plan::CELL;
+                all += &line(vec3(c.x, 0.0, c.y), &goal.to_string());
+            }
+        }
+    }
+    all
 }
 
 /// One row for each axis, and the place in the last.
