@@ -153,6 +153,6 @@ struct Line {
 }
 
 @fragment fn ps_line(i: Line, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-    if (front == (i.way > 0)) { discard; }
+    if (front != (i.way > 0)) { discard; }
     return vec4f(paint.tint.rgb * (q.light.y * 0.7 + 0.3), 1);
 }

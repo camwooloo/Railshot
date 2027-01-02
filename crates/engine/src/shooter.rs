@@ -522,8 +522,12 @@ impl Shooter {
         self.app.finish_opening(self.time.now().as_secs_f64());
         self.app.close_menus();
         if let Some(w) = args["weapon"].as_str() {
+            let w = if w == "Melee" { valengine::app::KNIFE } else { w };
+            if !self.options.data.join(format!("{w}.weapon")).is_file() {
+                return Err(format!("there is no weapon '{w}'"));
+            }
             let before = self.app.worn(w);
-            let skin = args["skin"].as_str().unwrap_or(&before);
+            let skin = args["skin"].as_str().map_or(&*before, |s| if s == "none" { "" } else { s });
             // Ours go by their plain names.
             let skin = if self.options.own_weapons && !skin.is_empty() && !skin.contains('/') { pack::skin_called(w, skin) } else { skin.into() };
             if !skin.is_empty() && self.app.find_skin(w, &skin).is_none() {

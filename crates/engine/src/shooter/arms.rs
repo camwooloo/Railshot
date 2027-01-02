@@ -392,7 +392,9 @@ fn arms_of(p: &Pose, held: &Held) -> Vec<Bone> {
 fn weapon_of(p: &Pose, held: &Held) -> Vec<Bone> {
     let point = |n: &str| At(AXES * held.point(n).unwrap_or_default() * UNITS, Quat::IDENTITY).bone(1.0);
     let muzzle = if held.blade { "tip" } else { "muzzle" };
-    let mut all = vec![STILL, p.body.on_weapon().bone(1.0), p.magazine.0.on_weapon().bone(p.magazine.1), p.action.on_weapon().bone(1.0), point(muzzle), point("eject"), point("sight")];
+    // The program puts this place onto the middle of the picture when somebody aims.
+    let sight = At(AXES * (held.point("sight").unwrap_or_default() + Vec3::Y * held.lift) * UNITS, Quat::IDENTITY).bone(1.0);
+    let mut all = vec![STILL, p.body.on_weapon().bone(1.0), p.magazine.0.on_weapon().bone(p.magazine.1), p.action.on_weapon().bone(1.0), point(muzzle), point("eject"), sight];
     all.extend(p.pieces.iter().map(|(at, size)| at.on_weapon().bone(*size)));
     all
 }

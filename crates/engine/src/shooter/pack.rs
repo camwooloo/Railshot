@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 /// Raise it when anything in these files changes, so that they are made again.
-const VERSION: u32 = 5;
+const VERSION: u32 = 6;
 /// It is written last: with it, everything is there.
 const LAST: &str = "WeaponStats.txt";
 /// The marks of bullets, and with them everything that is heard of a surface.
