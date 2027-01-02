@@ -14,6 +14,7 @@ use crate::weapons::draw::sun_color;
 use crate::weapons::glows::WeaponEffects;
 use crate::weapons::particles::Particles;
 use crate::weapons::penetration::{BulletForce, Touch, TouchKind, WallRules};
+use crate::weapons::puffs::{Hits, Puffs};
 use bytemuck::{Pod, Zeroable};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::Arc;
@@ -522,6 +523,8 @@ pub struct Impacts {
     fx: Particles,
     /// What replaces the blood, drawn in the colors of the screen, as the game shows it.
     sparks: Particles,
+    /// Our own, for files without any.
+    puffs: Puffs,
     pi: Painter,
     pub dice: Random,
     looks: Looks,
@@ -720,6 +723,7 @@ impl Impacts {
             waits: false,
             fx: Particles::default(),
             sparks: Particles::default(),
+            puffs: Puffs::default(),
             pi: Painter::new(painting),
             dice: Random::new(seed),
             looks: Looks::new(v),
@@ -763,6 +767,7 @@ impl Impacts {
         self.measuring.clear();
         self.fx.clear();
         self.sparks.clear();
+        self.puffs.clear();
     }
 
     /// Marks alive.
@@ -950,7 +955,20 @@ impl Impacts {
             -1,
             false,
         );
+        if self.plain() {
+            let strength = match b.kind {
+                TouchKind::First | TouchKind::FirstStops => 0.95,
+                _ => 0.6,
+            };
+            let hits = Hits::surface(b.surface);
+            self.puffs.add(hits, b.p, b.n, b.dir, strength);
+        }
         self.place(&file, line, b.p, b.n, b.dist);
+    }
+
+    /// The file brings no particles, so ours take their place.
+    fn plain(&self) -> bool {
+        (self.file.as_ref()).is_some_and(|f| f.fx.file.systems.is_empty())
     }
 
     fn add_of_skin(&mut self, file: &ImpactFile, b: &Pending, category: i32) {
@@ -1052,6 +1070,9 @@ impl Impacts {
             -1,
             false,
         );
+        if self.plain() {
+            self.puffs.add(Hits::Blade, p, n, dir, 0.8);
+        }
         let count = (1..)
             .take_while(|k| file.by.contains_key(&(category, *k)))
             .count();
@@ -1083,6 +1104,15 @@ impl Impacts {
 
     pub fn body(&mut self, p: Vec3, dir: Vec3, h: &Hit) {
         let Some(file) = &self.file else { return };
+        if self.plain() {
+            let hits = match h.region {
+                _ if h.killed => Hits::Kill,
+                Region::Head => Hits::Head,
+                _ => Hits::Body,
+            };
+            self.puffs.add(hits, p, dir * -1.0, dir, h.falloff);
+            return;
+        }
         let name = [
             if h.blood {
                 names::BLOOD_PREFIX
@@ -1163,6 +1193,8 @@ impl Impacts {
         let shade = around.light.ambient * 0.4 + around.light.sun * around.sun_visible * 0.3;
         self.draw_marks(v, cam, &file, shade);
         self.draw_darts(v, cam, &file, shade, around.sun, dt);
+        let light = around.light.ambient * 0.5 + around.light.sun * around.sun_visible * 0.5;
+        self.puffs.draw(v, cam, light, around.sun, dt);
         if self.fx.count() == 0 && self.sparks.count() == 0 && self.fx.is_warm() {
             return;
         }

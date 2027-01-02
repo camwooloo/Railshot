@@ -12,6 +12,7 @@ pub mod particles;
 pub mod particles_draw;
 pub mod penetration;
 pub mod pose;
+pub mod puffs;
 pub mod recoil;
 pub mod skins;
 pub mod stats;
