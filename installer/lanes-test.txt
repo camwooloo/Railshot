@@ -28,6 +28,8 @@ towers and from champions. High grass hides whoever stands in it.
 
 Too easy or too hard? In the editor (F1) pick a champion: its setting "skill" goes
 from 0, easy, to 1, hard. It is 0.45 for all of them now.
+Want more or fewer fights between champions? Under "Change the match", the rules have
+"Boldness", from 0, calm, to 1, constant fights. It is 0.35 now.
 
 Make it your own, in the editor (F1):
 - Press an empty spot so that nothing is selected, then "Change the match" on the right.
