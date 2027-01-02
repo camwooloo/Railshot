@@ -338,12 +338,14 @@ impl Editor {
         self.motion_words(ui, Rect::from_min_max(pos2(time.left(), body.top() + 14.0), pos2(time.right(), time.top())), doc);
         self.motion_cards(ui, left, doc, actions);
         // Another one may have been chosen just now.
-        if r == self.motions.now {
-            self.motion_time(ui, time, doc, &mut r);
-            let p = w::float(ui, &c, right, 24.0);
-            drop(p);
-            let inside = Rect::from_min_max(right.min + vec2(14.0, 10.0), right.max - vec2(8.0, 10.0));
-            w::column(ui, "motion settings", inside, |ui| self.motion_settings(ui, doc, &mut r, actions));
+        r = self.motions.now.clone();
+        self.motion_time(ui, time, doc, &mut r);
+        w::float(ui, &c, right, 24.0);
+        let inside = Rect::from_min_max(right.min + vec2(14.0, 10.0), right.max - vec2(8.0, 10.0));
+        let open = self.motions.name.clone();
+        w::column(ui, "motion settings", inside, |ui| self.motion_settings(ui, doc, &mut r, actions));
+        // What they have been given can be opened from there.
+        if open == self.motions.name {
             self.motions.now = r;
         }
         self.motion_head(ui, head, doc, actions);
@@ -412,6 +414,10 @@ impl Editor {
         let p = &mut self.motions;
         if let Some(Ok((name, r, made))) = p.making.as_ref().map(|m| m.try_recv()) {
             p.making = None;
+            // Another one was chosen in the meantime, or it got a name of its own.
+            if name != p.name {
+                return ui.ctx().request_repaint();
+            }
             match made {
                 Ok(made) => {
                     let fresh = p.shown.as_ref().is_none_or(|s| s.0 != name);
@@ -468,7 +474,7 @@ impl Editor {
                 }
             }
             let steps = landings(&m.clip, true).len() + landings(&m.clip, false).len();
-            if steps > 0 {
+            if steps > 0 && !m.repeats {
                 words.push(if steps == 1 { "1 step".into() } else { format!("{steps} steps") });
             }
             look::lines(&p, r.min + vec2(4.0, 4.0), Align2::LEFT_TOP, &words.join(", "), 14.5, 500.0, ink, (r.width() - 250.0).max(100.0));
