@@ -40,8 +40,13 @@ def unfold(o, size):
     _, i, uv = a[0]; uv = uv[i.reshape(-1)] * [a.width / size, a.height / size]
     m.uv_layers.new(name="UVMap").data.foreach_set("uv", uv.astype(np.float32).ravel()); print(a.chart_count, "pieces,", round(k * size / 2048, 1), "dots a centimetre,", len(f) * 2, "triangles")
 
+class One:
+    """ember:rifle is the rifle in ember.py: a function for the shape, and art_rifle for its engraved lines. orrery_rifle alone is a file for one weapon."""
+    def __init__(s, name):
+        file, _, part = name.partition(":"); m = importlib.import_module(file); s.PAINTS = m.PAINTS; s.make = getattr(m, part or "make"); draw = getattr(m, f"art_{part}" if part else "art", None)
+        s.art = draw or (lambda: np.zeros((64, 64, 3), np.float32))
 def build(name, art, both=True):
-    mod = importlib.import_module(name); S = mod.make(); v, f, slot, part = S.done()
+    mod = One(name); S = mod.make(); v, f, slot, part = S.done()
     ok = np.zeros(len(f), bool)
     for p in np.unique(part): i = np.where(part == p)[0]; ok[i] = seen(v, f[i])
     f, slot, part = f[ok], slot[ok], part[ok]
@@ -77,12 +82,17 @@ class Nodes:
 
 def paint(name, look, art):
     """One of the materials. All its numbers are named, for the picture as well as for baking."""
-    mat = bpy.data.materials.new(name); n = Nodes(mat); c = look or {}
+    mat = bpy.data.materials.new(name); n = Nodes(mat); c = look or {}; crack_light = None
+    kind = c.get("kind") or dict(main="ivory", second="enamel", metal="steel", dark="steel", accent="gold").get(name, name)
+    times = lambda a, b: n.math("MULTIPLY", a, b)
+    along = lambda a, b, d: n.new("ShaderNodeVectorMath", 0, sets=dict(operation="MULTIPLY"), i0=at, i1=(a, b, d))
+    cells = lambda scale, what="DISTANCE_TO_EDGE", v=None, out=0: n.new("ShaderNodeTexVoronoi", out, sets=dict(feature=what), Vector=v or bent, Scale=scale)
     at = n.new("ShaderNodeNewGeometry", 0); real = n.new("ShaderNodeNewGeometry", 1)
     sep = n.t.nodes.new("ShaderNodeSeparateXYZ"); n.t.links.new(at, sep.inputs[0]); x, y = sep.outputs[0], sep.outputs[2]
     uv = n.new("ShaderNodeCombineXYZ", i0=n.step2(x, LOW[0], HIGH[0]) if hasattr(n, "step2") else n.new("ShaderNodeMapRange", sets=dict(clamp=False), i0=x, i1=LOW[0], i2=HIGH[0]), i1=n.new("ShaderNodeMapRange", sets=dict(clamp=False), i0=y, i1=LOW[1], i2=HIGH[1]))
     tex = n.t.nodes.new("ShaderNodeTexImage"); tex.image = art; tex.interpolation = "Cubic"; n.t.links.new(uv, tex.inputs[0])
     lines = n.t.nodes.new("ShaderNodeSeparateColor"); n.t.links.new(tex.outputs[0], lines.inputs[0]); inlay, cut, shine = lines.outputs
+    if (look or {}).get("kind") in ("wrap", "steel"): shine = n.math("MULTIPLY", shine, 0.0)   # light runs through stone and shells, not over the handle
     # Edges that stick out are worn, and dirt lies in the corners.
     ao = lambda d, inside=False: n.new("ShaderNodeAmbientOcclusion", 1, sets=dict(samples=12, inside=inside), Distance=d)
     rough1 = n.noise(at, 1.1, 6); fine = n.noise(at, 7.0, 5, .65); tiny = n.noise(at, 30.0, 3)
@@ -92,29 +102,52 @@ def paint(name, look, art):
     patchy = n.step(rough1, .42, .66); one = 1.0
     grime = n.math("MULTIPLY", dirt, n.step(fine, .2, .6, .55, 1.0))
     wear = n.math("MULTIPLY", edge, n.step(n.math("ADD", fine, n.math("MULTIPLY", rough1, .6)), .72, .92)); height = n.math("MULTIPLY", tiny, .0); tone = (1, 1, 1, 1); rough = .5
-    if name == "main":      # ivory: silky, warmer and darker in its depth, with a fine grain and hairlines
+    bent = n.new("ShaderNodeVectorMath", 0, i0=at, i1=n.new("ShaderNodeVectorMath", 0, sets=dict(operation="SCALE"), i0=n.new("ShaderNodeTexNoise", 1, Vector=at, Scale=.8), Scale=.9))
+    if kind == "stone":     # volcanic glass: broken in shells, black and wet, with bright edges
+        shell = n.math("SINE", times(cells(.55, "F1"), 26.0)); flow = n.noise(along(.5, 1.6, 1.6), 1.0, 5); tone = n.mix(n.step(flow, .35, .7), (.75, .72, .75, 1), (1.7, 1.45, 1.3, 1)); tone = n.mix(times(edge, .8), tone, (5.5, 4.4, 3.8, 1)); tone = n.mix(times(grime, .6), tone, (.5, .4, .35, 1))
+        rough = n.blend(patchy, .10, .30); chips = lambda scale, deep: times(n.new("ShaderNodeVectorMath", 1, sets=dict(operation="DOT_PRODUCT"), i0=n.new("ShaderNodeVectorMath", 0, sets=dict(operation="SUBTRACT"), i0=at, i1=cells(scale, "F1", at, 2)), i1=n.new("ShaderNodeVectorMath", 0, sets=dict(operation="SUBTRACT"), i0=cells(scale, "F1", at, 1), i1=(.5, .5, .5))), deep)
+        height = n.math("ADD", times(shell, .004), n.math("ADD", chips(.42, .75), chips(1.3, .22))); wear = times(wear, .0)
+    elif kind == "char":    # burnt crust, split by cracks that glow
+        gap = cells(1.15); fine_gap = cells(3.1); crack_light = n.math("MAXIMUM", n.step(gap, .075, .01), times(n.step(fine_gap, .05, .0), n.step(rough1, .5, .6))); hot = n.step(gap, .28, .03)
+        tone = n.mix(n.step(fine, .3, .7), (.5, .45, .45, 1), (1.5, 1.2, 1.1, 1)); tone = n.mix(hot, tone, (4.5, 1.5, .7, 1)); rough = n.blend(fine, .95, .6); height = n.math("ADD", times(n.step(gap, .0, .22), .07), times(fine, .05)); wear = times(wear, .0)
+    elif kind == "paper":   # folded sheets: fibres, soft creases, and edges that were touched often
+        fibre = n.noise(along(1.2, 9, 5), 1.6, 5, .7); tone = n.mix(n.step(fibre, .3, .75), (.955, .945, .93, 1), (1.02, 1.02, 1.02, 1)); tone = n.mix(times(grime, .7), tone, (.66, .60, .56, 1)); tone = n.mix(times(edge, .5), tone, (1.06, 1.06, 1.06, 1))
+        fold = cells(.42, v=along(.5, 1, 1)); tone = n.mix(times(n.step(fold, .014, .0), .35), tone, (.74, .70, .68, 1)); rough = n.blend(patchy, .72, .9); height = n.math("ADD", times(fibre, .012), times(n.step(fold, .0, .03), .012)); wear = times(wear, .0)
+    elif kind == "ice":     # clear and deep, with white breaks inside and frost where it is thin
+        crack = n.step(cells(.7), .02, .0); web = times(n.step(cells(2.2), .03, .0), n.step(rough1, .48, .58)); frost = n.math("MAXIMUM", edge, times(n.step(fine, .52, .7), n.step(rough1, .45, .62))); deepest = n.step(n.noise(at, .5, 4), .3, .7)
+        tone = n.mix(deepest, (.45, .6, .85, 1), (1.25, 1.2, 1.1, 1)); tone = n.mix(times(n.math("MAXIMUM", crack, web), .7), tone, (1.95, 1.8, 1.6, 1)); tone = n.mix(times(frost, .75), tone, (1.9, 1.75, 1.55, 1)); tone = n.mix(times(grime, .6), tone, (.35, .5, .8, 1))
+        rough = n.blend(frost, .05, .55); height = n.math("SUBTRACT", times(n.noise(at, 1.3, 2), .04), times(crack, .012)); wear = times(wear, .0)
+    elif kind == "jade":    # polished stone with clouds and veins
+        cloud = n.noise(bent, .7, 7, .6); vein = times(n.step(cells(.45), .03, .0), .6); tone = n.mix(n.step(cloud, .3, .7), (.55, .62, .6, 1), (1.7, 1.55, 1.35, 1)); tone = n.mix(vein, tone, (1.95, 1.8, 1.5, 1)); tone = n.mix(times(edge, .45), tone, (1.95, 1.75, 1.5, 1)); tone = n.mix(times(grime, .75), tone, (.22, .24, .22, 1))
+        rough = n.blend(patchy, .12, .26); height = times(n.noise(at, 1.6, 2), .02); wear = times(wear, .0)
+    elif kind == "ceramic": # smooth shells with a fine orange skin, chipped on their edges
+        chip = n.step(n.math("ADD", edge, times(fine, 1.1)), 1.32, 1.42); tone = n.mix(patchy, (1.02, 1.02, 1.02, 1), (.93, .94, .96, 1)); streak = n.step(n.noise(along(2.6, .25, 2), 1.2, 4), .52, .75); tone = n.mix(times(streak, .18), tone, (.6, .58, .55, 1)); tone = n.mix(times(grime, .8), tone, (.34, .34, .36, 1))
+        rough = n.blend(patchy, .22, .36); height = times(n.noise(at, 5.0, 1), .004); wear = times(chip, .9)
+    elif kind == "wrap":    # leather of any colour
+        skin = n.step(cells(8.5, v=at), .0, .22); tone = n.mix(patchy, (1.1, 1.08, 1.05, 1), (.72, .70, .70, 1)); tone = n.mix(times(edge, .6), tone, (1.85, 1.75, 1.65, 1)); tone = n.mix(grime, tone, (.2, .2, .2, 1)); rough = n.blend(skin, .78, .46); height = n.math("ADD", times(skin, .016), times(fine, .02)); wear = times(wear, .0)
+    elif kind == "ivory":   # ivory: silky, warmer and darker in its depth, with a fine grain and hairlines
         grain = n.noise(n.new("ShaderNodeVectorMath", 0, sets=dict(operation="MULTIPLY"), i0=at, i1=(.22, 2.6, 2.6)), 2.2, 6, .62)
         tone = n.mix(n.step(grain, .35, .7), (1.03, 1.02, 1.0, 1), (.95, .90, .82, 1)); tone = n.mix(n.math("MULTIPLY", grime, .85), tone, (.42, .30, .19, 1)); rough = n.blend(patchy, .22, .36)
         crack = n.step(n.new("ShaderNodeTexVoronoi", 0, sets=dict(feature="DISTANCE_TO_EDGE"), Vector=n.new("ShaderNodeVectorMath", 0, i0=n.new("ShaderNodeVectorMath", 0, sets=dict(operation="MULTIPLY"), i0=at, i1=(.25, .7, .7)), i1=n.new("ShaderNodeVectorMath", 0, sets=dict(operation="SCALE"), i0=n.new("ShaderNodeTexNoise", 1, Vector=at, Scale=.9), Scale=1.1)), Scale=.75), .012, .0)
         crack = n.math("MULTIPLY", crack, n.step(rough1, .5, .6)); tone = n.mix(n.math("MULTIPLY", crack, .75), tone, (.34, .24, .16, 1)); height = n.math("SUBTRACT", n.math("MULTIPLY", grain, .004), n.math("MULTIPLY", crack, .012)); wear = n.math("MULTIPLY", wear, .0)
-    elif name == "second":  # enamel: deep, with clouds in it and a wet shine
+    elif kind == "enamel":  # enamel: deep, with clouds in it and a wet shine
         cloud = n.noise(at, .55, 7, .62); tone = n.mix(n.step(cloud, .35, .68), (.42, .46, .62, 1), (1.7, 1.75, 1.5, 1)); tone = n.mix(n.math("MULTIPLY", grime, .6), tone, (.2, .2, .22, 1)); rough = n.blend(n.math("MULTIPLY", patchy, .6), .10, .26)
         height = n.math("MULTIPLY", n.noise(at, 2.2, 1), .012); wear = n.math("MULTIPLY", wear, .35)
-    elif name in ("metal", "dark"):
+    elif kind == "steel":
         tone = n.mix(n.step(brush, .3, .7), (.72, .74, .78, 1), (1.22, 1.2, 1.16, 1)); tone = n.mix(patchy, tone, (.84, .80, .78, 1) if name == "metal" else (.8, .84, .95, 1)); tone = n.mix(n.math("MULTIPLY", grime, .8), tone, (.22, .18, .15, 1))
         rough = n.math("ADD", n.blend(patchy, .30, .46), n.math("MULTIPLY", n.math("SUBTRACT", brush, .5), .28)); height = n.math("SUBTRACT", n.math("MULTIPLY", brush, .007), n.math("MULTIPLY", scratch, .008)); wear = n.math("MAXIMUM", wear, n.math("MULTIPLY", scratch, .4))
-    elif name == "accent":  # old gold: hammered a little, bright on its edges and brown in its corners
+    elif kind == "gold":    # old gold: hammered a little, bright on its edges and brown in its corners
         ham = n.new("ShaderNodeTexVoronoi", 0, sets=dict(feature="SMOOTH_F1"), Vector=at, Scale=2.4); tone = n.mix(patchy, (1.06, 1.02, .95, 1), (.80, .70, .58, 1)); tone = n.mix(edge, tone, (1.3, 1.26, 1.15, 1)); tone = n.mix(grime, tone, (.24, .15, .08, 1))
         rough = n.math("ADD", n.blend(patchy, .20, .36), n.math("MULTIPLY", grime, .3)); height = n.math("ADD", n.math("MULTIPLY", ham, .010), n.math("MULTIPLY", brush, .003)); wear = n.math("MULTIPLY", wear, .0)
-    elif name == "leather":
-        cells = n.new("ShaderNodeTexVoronoi", 0, sets=dict(feature="DISTANCE_TO_EDGE"), Vector=at, Scale=8.5); bump = n.step(cells, .0, .22); tone = n.mix(patchy, (1.15, .78, .55, 1), (.70, .45, .32, 1)); tone = n.mix(n.math("MULTIPLY", edge, .7), tone, (1.9, 1.35, .95, 1)); tone = n.mix(grime, tone, (.12, .08, .06, 1))
+    elif kind == "leather":
+        pores = n.new("ShaderNodeTexVoronoi", 0, sets=dict(feature="DISTANCE_TO_EDGE"), Vector=at, Scale=8.5); bump = n.step(pores, .0, .22); tone = n.mix(patchy, (1.15, .78, .55, 1), (.70, .45, .32, 1)); tone = n.mix(n.math("MULTIPLY", edge, .7), tone, (1.9, 1.35, .95, 1)); tone = n.mix(grime, tone, (.12, .08, .06, 1))
         rough = n.blend(bump, .78, .46); height = n.math("ADD", n.math("MULTIPLY", bump, .016), n.math("MULTIPLY", fine, .02)); wear = n.math("MULTIPLY", wear, .0)
     elif name == "glow": rough = .15; wear = n.math("MULTIPLY", wear, .0)
     # Engraved lines are sunk, inlaid ones stand out a little.
     height = n.math("ADD", height, n.math("SUBTRACT", n.math("MULTIPLY", inlay, .022), n.math("MULTIPLY", cut, .05)))
     tone = n.mix(n.math("MULTIPLY", cut, .85), tone, (.16, .13, .12, 1)); rough = n.blend(cut, rough, .7)
     soft = n.new("ShaderNodeBevel", sets=dict(samples=10), Radius=.035); bump = n.new("ShaderNodeBump", Strength=1.0, Distance=1.0, Height=height, Normal=soft)
-    lit = dict(tone=tone, rough=rough, wear=wear, inlay=inlay if name not in ("accent", "glow", "leather") else n.math("MULTIPLY", inlay, 0.0), glow=n.math("MAXIMUM", shine, 1.0 if name == "glow" else 0.0), ao=deep, bump=bump, edge=edge)
+    lit = dict(tone=tone, rough=rough, wear=wear, inlay=inlay if name not in ("accent", "glow", "leather") else n.math("MULTIPLY", inlay, 0.0), glow=n.math("MAXIMUM", shine, 1.0 if name == "glow" else (crack_light if crack_light is not None else 0.0)), ao=deep, bump=bump, edge=edge)
     mat["ready"] = 1; paint.parts[name] = (n, lit)
     out = n.t.nodes.new("ShaderNodeOutputMaterial"); paint.out[name] = out
     # For a picture: as the game puts it together.
@@ -140,7 +173,7 @@ def light():
 
 VIEWS = dict(side=((10, -150, 7), (10, 0, 1.2), 36), front=((62, -62, 24), (17, 0, 4), 32), back=((-46, -46, 26), (-9, 0, 4), 32), near=((-14, -30, 15), (0, 0, 7.4), 34), moon=((-30, -38, 14), (-20, 0, 4), 34), tips=((44, -40, 16), (27, 0, 6.5), 34), held=((-34, 15, 24), (14, 0, 4.5), 40))
 def look(name, out, view="side", samples="48", width="1600"):
-    s = scene(int(samples)); mod = importlib.import_module(name); S, o, mod = build(name, picture("art", mod.art()))
+    s = scene(int(samples)); mod = One(name); S, o, mod = build(name, picture("art", mod.art()))
     m = o.modifiers.new("m", "MIRROR"); m.use_axis = (False, True, False); m.use_clip = False; m.merge_threshold = .002
     light(); from mathutils import Vector
     # near@pistol is the same place for something smaller.
@@ -152,7 +185,7 @@ def look(name, out, view="side", samples="48", width="1600"):
 def bake(name, folder, size="2048", samples="24"):
     """The light model (right half) as a GLB, and its pictures: tint (colour over that of the paint, by 2), fine (direction ahead, up and right, and
     how dull), marks (worn, inlaid, glowing, and how open to light)."""
-    size, samples = int(size), int(samples); s = scene(samples); s.cycles.use_denoising = False; mod = importlib.import_module(name); S, o, mod = build(name, picture("art", mod.art()))
+    size, samples = int(size), int(samples); s = scene(samples); s.cycles.use_denoising = False; mod = One(name); S, o, mod = build(name, picture("art", mod.art()))
     # A sheet as a mirror in the middle keeps light from coming in where the other half will be.
     w = bpy.data.worlds.new("w"); s.world = w
     unfold(o, size)

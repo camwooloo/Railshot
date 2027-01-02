@@ -1,6 +1,6 @@
 """What most sculpts share: rims, feathers, wrapped handles, the insides of a pistol, a knife or a rifle, and a pen for engraved lines."""
 import math, numpy as np
-import shapely.geometry as G
+import shapely.geometry as G, shapely.ops as ops
 from sculpt import *
 
 def lean(x0, y0, ax=0, ay=0, bend=0): return lambda x, y: (x - x0) * ax + (y - y0) * ay - bend * (y - y0) ** 2
@@ -55,6 +55,47 @@ def clip(s, case="dark", cap="metal", low=-7.4):
     old, s.now = s.now, "magazine"
     s.plate([(-1.9, 3.2, .2), (.6, 3.2, .2), (-.9, -1.5, "s"), (-2.2, -6.9), (-4.7, -6.3), (-3.1, -1.5, "s")], rnd(0, .92, .2, case, 3))
     s.now = old
+
+def rifle(s, barrel="metal", chassis="dark", frame="metal", trim="accent", coils=True, well="dark", muzzle=True):
+    """The insides of a long weapon: barrel (7.9 high, ending at 56), chassis with a window, the lower frame with the well, the port with its bolt, and the rail."""
+    A = 7.9
+    s.lathe([(1.15, 14), (1.15, 20), (1.0, 20.2), (1.0, 33), (.86, 33.3), (.86, 47.5)], (0, A, 0), "x", 28, True, slot=barrel)
+    if coils:
+        for x in np.arange(21, 33, 1.5): s.lathe([(.98, x), (1.1, x + .1), (1.16, x + .25), (1.16, x + .65), (1.1, x + .8), (.98, x + .9)], (0, A, 0), "x", 28, True, slot="dark")
+    if muzzle: s.lathe([(.86, 46.6), (1.3, 46.8), (1.42, 47.1), (1.42, 48.4), (1.12, 48.7, "dark"), (1.12, 49.3, "dark"), (1.42, 49.6), (1.42, 50.9), (1.12, 51.2, "dark"), (1.12, 51.8, "dark"), (1.42, 52.1), (1.42, 54.6, trim), (1.3, 55.6, trim), (1.0, 56, trim), (.7, 55.9, "dark"), (.6, 55.4, "dark"), (.6, 51, "dark"), (0, 51)], (0, A, 0), "x", 30, True, slot=barrel)
+    s.plate([(-9.2, 5.2, .5), (-9.8, 9.4, .8), (-8, 10.5, .5), (19, 10.5, .3), (20.5, 8.8, .3), (19.6, 5.2, .4), (17, 4.2, .4), (7.6, 4.0, .4), (-2, 4.3, .8)], rnd(0, 1.15, .28, chassis))
+    s.plate([(-7.6, 6.4, .3), (-6.4, 4.6, .8), (-2, 4.1, .6), (7.4, 3.9, .5), (8.7, .9, .3), (9.6, .5, .2), (16.0, .5, .3), (17.4, 3.1, .6), (21, 4.3, .3), (19.6, 6.0, .3), (9, 6.3, .5), (4, 5.4, 1)], rnd(.4, 1.5, .3, frame, more=[(.5, 0, frame), (.54, -.07, "dark"), (.64, -.07, "dark"), (.68, 0, frame)]), region="frame")
+    s.plate([(9.0, 1.6, .2), (9.9, .0, .2), (15.9, .0, .2), (17.2, 2.9, .5), (15.3, 4.6, .3), (10, 4.6, .4)], rim(1.2, 1.95, .2, .22, .18, frame, well, 0), region="well")
+    s.plate([(-7.6, 10.3, .2), (20, 10.3, .2), (21.6, 10.6, .1), (20.4, 11.15, .2), (-7.4, 11.15, .3)], rnd(0, .95, .16, "dark", 3))
+    for i in range(20):
+        if not 1 < i < 9: s.plate([(-7 + i * 1.34, 11.0), (-6.25 + i * 1.34, 11.0), (-6.35 + i * 1.34, 11.48), (-6.9 + i * 1.34, 11.48)], rnd(0, .92, .14, "dark", 2))
+    for p in ((-6.4, 5.5, 1.46, .34), (5.2, 4.75, 1.46, .34), (18.5, 5.1, 1.46, .34), (8.1, 5.2, 1.46, .26)): s.screw(*p)
+PORT = [(3.0, 7.8, .35), (9.3, 7.8, .2), (10.4, 9.35, .25), (3.6, 9.5, .5)]
+def port(s, z=1.2, frame="metal", bolt="metal", knob="accent", light=True):
+    """Where the cases come out, with the bolt that moves in it. Plates over it need PORT as a hole."""
+    s.plate([(2.6, 7.45, .5), (9.6, 7.45, .3), (11.1, 9.55, .3), (3.4, 9.85, .7)], rnd(z, z + .82, .14, frame, 3), holes=[PORT]); old, s.now = s.now, "action"; d = z - 1.2
+    s.plate([(3.2, 7.9, .2), (9.1, 7.9, .2), (10.1, 9.3, .2), (3.7, 9.4, .4)], rnd(.9, 1.5 + d, .25, bolt, 3))
+    for i in range(5): s.plate([(3.9 + i * .62, 8.0), (4.2 + i * .62, 8.0), (4.6 + i * .62, 9.3), (4.3 + i * .62, 9.3)], rnd(1.4 + d, 1.62 + d, .1, bolt, 2))
+    s.lathe([(.55, 1.4 + d), (.55, 1.9 + d), (.42, 2.05 + d), (.42, 2.3 + d), (.66, 2.5 + d), (.72, 2.8 + d), (.6, 3.05 + d), (.25, 3.12 + d), (.2, 3.0 + d, "glow" if light else knob), (0, 3.05 + d, "glow" if light else knob)], (8.5, 8.6, 0), n=20, slot=knob); s.now = old
+def scope(s, body="metal", trim="accent", inside="dark", ring=True):
+    """The foot of the sight and its ring, which one looks through at 14.4."""
+    s.plate([(-2.4, 11.1, .2), (3.9, 11.1, .2), (2.9, 12.2, .4), (-1.2, 12.3, .5)], rnd(0, 1.15, .22, body, 3, more=[(.3, 0, body), (.34, -.06, "dark")])); s.screw(.9, 11.65, 1.1, .3)
+    if ring:
+        s.lathe([(1.5, -1.1), (1.72, -1.2, trim), (1.9, -1.0, trim), (1.9, -.7, body), (1.78, -.55, inside), (1.78, .55, inside), (1.9, .7, trim), (1.9, 1.0, trim), (1.72, 1.2, trim), (1.5, 1.1, inside), (1.45, 0, inside), (1.5, -1.1, inside)], (.6, 14.4, 0), "x", 48, True)
+        s.ball((.6, 14.4, 0), .07, "glow", 8)
+CASE = [(9.9, 4.2), (15.4, 4.2), (15.7, -2, "s"), (18.2, -8, "s"), (22.6, -13.6), (15.0, -12.3, .4), (11.6, -6.4, "s"), (10.2, -1, "s")]
+VIAL = [(12.1, -.4, .4), (13.5, -.4, .4), (14.0, -4.0, "s"), (15.9, -9.1, .3), (14.9, -9.9, .3), (12.6, -4.6, "s")]
+def case(s, slot="dark", trim="accent", foot="metal", vial=True, bars=4, outline=None):
+    """The curved magazine, with a window full of light."""
+    s.now = "magazine"; s.plate(outline or CASE, rnd(0, 1.18, .3, slot, 4), holes=[VIAL] if vial else [], region="magazine")
+    if vial:
+        s.plate(VIAL, [(0, .55, "glow"), (.3, .75, "glow"), (.5, .8, "glow")]); s.plate(G.Polygon(line(VIAL)).buffer(.28), rnd(1.0, 1.36, .12, trim, 3), holes=[VIAL])
+        for i in range(bars): t = (i + 1) / (bars + 1); x, y = 12.75 + 2.7 * t ** 1.6, -.4 - 9.3 * t; s.tube([(x - .9, y + .22, 1.05), (x + .95, y - .22, 1.05)], .13, trim, 6)
+    if foot: s.plate([(14.2, -11.2), (20.2, -12.1, "s"), (23.4, -14.4), (14.6, -13.6, .5)], rnd(0, 1.36, .25, foot, 3))
+    s.now = "body"
+def shards(s, list, slot="main", high=.55, wide=.7, z=1.5, edge=None, line=0.0, field=None, name="shard", tight=.02):
+    """Several facetted pieces. Each is (outline, and how much higher it lies)."""
+    for i, (o, d) in enumerate(list): s.plate(o, facet(max(0, z + d - .9), z + d, wide, high, slot, edge, line), field=field, region=f"{name}{i}", tight=tight)
 
 def knife(s, slot="leather", core="dark", ring="metal", trim="accent", wires=8, loop=True):
     """A handle along x with a swell for the palm, and the ring that it turns on."""
@@ -132,6 +173,17 @@ class Pen:
             r = s.r.choice([.2, .28, .42]) * k; s.area(star(*a, r, r * .2, 4, math.pi / 2))
         for q in s.spots(n * 5, .1): s.dot(*q, s.r.uniform(.02, .045))
         return s
+    def cracks(s, n, long=2.5, w=.06, step=.35):
+        """Cracks that run and split."""
+        for a in s.spots(n, long * .8):
+            todo = [(np.array(a), s.r.uniform(0, math.tau), long, w)]
+            while todo:
+                p, d, l, k = todo.pop(); pts = [p]
+                while l > 0:
+                    d += s.r.normal(0, .45); p = p + np.array([math.cos(d), math.sin(d)]) * step; pts.append(p); l -= step
+                    if s.r.random() < .22 and l > step: todo.append((p, d + s.r.choice([-1, 1]) * .9, l * .7, k * .7))
+                for i, (q, e) in enumerate(zip(pts, pts[1:])): s.line([q, e], max(.022, k * (1 - .7 * i / len(pts))))
+        return s
     def done(s):
         from PIL import ImageFilter
         return np.dstack([np.asarray(p.filter(ImageFilter.GaussianBlur(1.0)), np.float32) / 255 for p in s.pic])
@@ -143,3 +195,24 @@ def paints(main, second, metal, dark, accent, glow, leather="#32211a", kinds=Non
     for n, c in dict(main=main, second=second, metal=metal, dark=dark, accent=accent, glow=glow, leather=leather).items():
         k = usual[n]; out[n] = dict(color=lin(c), gold=lin(accent), kind=k, metal=1.0 if k in ("steel", "gold") else 0.0, coat={"enamel": 1.0, "ivory": .25, "ice": 1.0, "jade": .8, "lacquer": 1.0}.get(k, 0.0))
     out["glow"].update(light=lin(glow), shine=7.0); return out
+
+def dome(s, o, z, high, wide, slot="main", holes=(), name=None, step=.62, foot=.1):
+    """A skin as smooth as a pebble over an outline: it rises from its edge within `wide` and has no folds where the outline turns."""
+    from scipy.spatial import Delaunay; from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates; from PIL import Image, ImageDraw
+    g = o if isinstance(o, G.base.BaseGeometry) else G.Polygon(line(o)); g = g.difference(ops.unary_union([h if isinstance(h, G.base.BaseGeometry) else G.Polygon(line(h)) for h in holes])) if len(holes) else g
+    if hasattr(g, "geoms"): g = max(g.geoms, key=lambda q: q.area)
+    K = 22; x0, y0, x1, y1 = g.bounds; x0 -= 1; y0 -= 1; size = (int((x1 - x0 + 1) * K), int((y1 - y0 + 1) * K)); im = Image.new("L", size); d = ImageDraw.Draw(im); px = lambda c: [((x - x0) * K, (y - y0) * K) for x, y in c]
+    d.polygon(px(g.exterior.coords), fill=1); [d.polygon(px(h.coords), fill=0) for h in g.interiors]
+    t = np.minimum(distance_transform_edt(np.array(im)) / K / wide, 1); h = gaussian_filter(np.sin(t * math.pi / 2) ** .8, wide * .22 * K)
+    edges = [g.exterior, *g.interiors]; B = []
+    for e in edges: n = max(8, int(e.length / (step * .5))); c = {round(e.project(G.Point(p)), 3) for p in e.simplify(.03).coords[:-1]}; B += [[e.interpolate(q).coords[0] for q in sorted(c | {round(i / n * e.length, 3) for i in range(n) if all(abs(i / n * e.length - j) > step * .25 for j in c)})]]
+    b = np.array([p for e in B for p in e]); inner = []
+    for i, r in enumerate((.36, .85)):
+        q = g.buffer(-r * step);
+        for p in (q.geoms if hasattr(q, "geoms") else [q]):
+            if not p.is_empty: inner += [e.interpolate(j / m, True).coords[0] for e in (p.exterior, *p.interiors) for m in [max(6, int(e.length / (step * (.5 + .3 * i))))] for j in range(m)]
+    q = g.buffer(-1.25 * step); inner += [(x + (j % 2) * step / 2, y) for j, y in enumerate(np.arange(y0, y1 + 1, step * .87)) for x in np.arange(x0, x1 + 1, step) if q.contains(G.Point(x + (j % 2) * step / 2, y))]
+    P = np.array([*b, *inner]); T = Delaunay(P).simplices; inside = g.buffer(.004); T = T[[inside.contains(G.Point(*P[a].mean(0))) for a in T]]; e1, e2 = P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]; c = e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]; T = T[np.abs(c) > 1e-5]; c = c[np.abs(c) > 1e-5]; T[c < 0] = T[c < 0][:, ::-1]
+    H = z + high * map_coordinates(h, [(P[:, 1] - y0) * K, (P[:, 0] - x0) * K], order=1); H[:len(b)] = z - foot
+    s.add(np.column_stack([P, H]), T, slot)
+    if name: s.regions.append((name, g))

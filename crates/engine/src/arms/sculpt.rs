@@ -22,7 +22,15 @@ macro_rules! ready {
     ]) };
 }
 type Files = [&'static [u8]; 4];
-pub const READY: [(&str, Files); 3] = [ready!("night-orrery-rifle"), ready!("night-orrery-pistol"), ready!("night-orrery-knife")];
+#[rustfmt::skip]
+pub const READY: [(&str, Files); 18] = [
+    ready!("night-orrery-rifle"), ready!("night-orrery-pistol"), ready!("night-orrery-knife"),
+    ready!("ember-vein-rifle"), ready!("ember-vein-pistol"), ready!("ember-vein-knife"),
+    ready!("paper-crane-rifle"), ready!("paper-crane-pistol"), ready!("paper-crane-knife"),
+    ready!("frost-bloom-rifle"), ready!("frost-bloom-pistol"), ready!("frost-bloom-knife"),
+    ready!("jade-serpent-rifle"), ready!("jade-serpent-pistol"), ready!("jade-serpent-knife"),
+    ready!("storm-coil-rifle"), ready!("storm-coil-pistol"), ready!("storm-coil-knife"),
+];
 /// What a corner is made of, after the six paints: leather, which keeps its own colour.
 const LEATHER: u32 = 6;
 /// Its usual colour.
