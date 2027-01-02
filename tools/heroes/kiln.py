@@ -63,6 +63,7 @@ def tangents(v, t, n, uv):
     T = unit(R - n * (R * n).sum(1, keepdims=True) + 1e-9)
     return T, (np.cross(n, T) * U).sum(1) < 0
 
+BUDGET = 145_000
 def fire(name, parts, bones, springs, sizes, out, coarse=1.0, only=None, **more):
     """Each material in a process of its own. `only`: a list of materials to do again, the others stay as they are."""
     import subprocess, sys, pickle, tempfile
@@ -82,10 +83,12 @@ def one(name, parts, bones, sizes, out, coarse, store):
     lo, hi = np.min([p.lo for p in parts], 0) - .05, np.max([p.hi for p in parts], 0) + .05
     t0 = time.time(); air = np.load(store("room.npy"))
     names = [b[0] for b in bones]; bodies = []
+    # A hero has a budget, and whoever asks for more gets a little less everywhere.
+    fair = min(1, BUDGET / sum(p.triangles for p in parts))
     for material, size in sizes.items():
         mine = [p for p in parts if p.material == material]; made = []
         for p in mine:
-            v, t, value = mould(p.f, p.lo, p.hi, p.h * coarse, p.triangles); n = unit(slope(value, v, .0025)); made.append((v, t, n, p.sharp, value))
+            v, t, value = mould(p.f, p.lo, p.hi, p.h * coarse, int(p.triangles * fair)); n = unit(slope(value, v, .0025)); made.append((v, t, n, p.sharp, value))
             print("  ", p.name, len(t), round(time.time() - t0, 1))
         where = pack([m[:4] for m in made], size)
         area = np.zeros((size, size), np.uint8); coat = np.full((size, size, 3), .5, np.float32); fine = np.full((size, size, 3), .5, np.float32); have = np.zeros((size, size), bool)

@@ -2,7 +2,7 @@
 import sys, os
 from flesh import *
 import kiteflyer_head as H, kiteflyer_body as B
-OUT = sys.argv[1] if len(sys.argv) > 1 and "kiteflyer.py" in sys.argv[0] else os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../crates/engine/src/kit/hero/kiteflyer")
+OUT = sys.argv[1] if len(sys.argv) > 1 and "kiteflyer.py" in sys.argv[0] else os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../crates/engine/src/kit/hero/kite-flyer")
 R = Rig(B, (0, .930, -.004), (0, 1.030, .0), (0, 1.170, .002), (0, 1.440, -.012), (0, 1.510, .008), B.LEG, (.036, .0, .0))
 def out_(g, a, r): c, s = math.cos(B.SWEEP), math.sin(B.SWEEP); u, v = r * math.cos(a), r * math.sin(a); return g * (B.PX + u * c), B.PY + v, B.PZ - u * s
 for g, n in ((1, "L"), (-1, "R")):
@@ -77,5 +77,5 @@ parts = [
     Part(B.charms, (-.54, .42, -.62), (.54, 1.68, -.10), .0013, 3000, "glow", 1.0, glow_paint, wing_who, rough=.9), Part(B.thread, (-.23, .90, -.03), (-.15, 1.01, .09), .0013, 1200, "glow", 1.0, glow_paint, only("Hips"), rough=.9),
 ]
 if __name__ == "__main__":
-    fire("kiteflyer", parts, R.bones, R.springs, dict(skin=2048, cloth=2048, leather=1024, metal=1024, glow=256), OUT, float(os.environ.get("ROUGH", 1)), os.environ.get("ONLY", "").split() or None, palette=PALETTE, height=1.74, heft=.15, girth=.72,
+    fire("kite-flyer", parts, R.bones, R.springs, dict(skin=2048, cloth=2048, leather=1024, metal=1024, glow=256), OUT, float(os.environ.get("ROUGH", 1)), os.environ.get("ONLY", "").split() or None, palette=PALETTE, height=1.74, heft=.15, girth=.72,
          slots=dict(head=["skull", "eyes", "hair"], hat=["hat", "wheel", "pin"], back=["paper", "ribs", "charms"]), crown=dict(at=[0, H.HY + .070, H.HZ - .016], size=[.0830, .0990]), rest=[0, 1.24, -.118], room=[[-1.15, 0, -.95], [1.15, 2.20, .95]])

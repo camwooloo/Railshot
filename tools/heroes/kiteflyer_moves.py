@@ -128,4 +128,4 @@ def fall():
 
 MOVES = [idle, walk, run, jump, fall, strike, smash, cast, dodge, hurt, defeat, wave, ready, glance, crossed, kneel]
 SPEED = dict(Walk=1.55, Run=5.2)
-if __name__ == "__main__": motion.main(__file__, "kiteflyer", MOVES, SPEED)
+if __name__ == "__main__": motion.main(__file__, "kite-flyer", MOVES, SPEED)

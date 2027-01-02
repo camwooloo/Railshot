@@ -177,13 +177,13 @@ Characters look towards +Z in their files. Changing faces (morph targets) are no
 
 ## Painted heroes, for brawlers and lane games
 
-`make_character` with `"look": "hero"`, or `start_from` `lamplighter` or `beekeeper`. Only `height` and `hero` count then: `name` (whose body and clothes), `head`, `hat`, `back`, `moves`,
+`make_character` with `"look": "hero"`, or `start_from` `lamplighter`, `beekeeper`, `bellfounder` (huge), `ratcatcher` (small, hunched), `tailor` (a tall dummy without a face) or `kite-flyer` (young, paper wings). Only `height` and `hero` count then: `name` (whose body and clothes), `head`, `hat`, `back`, `moves`,
 `build` and `colors`. Any part goes with any body, and everybody else in a game should be such a mix in other colours. The page Characters has the same under Hero.
 - `kit/hero.rs` puts them together once, when the model loads: a mix costs a running game no more than a hero as it was made. Keep it that way.
 - Each is a folder in `kit/hero/` with `hero.json` (colours, bones, slots, springs), `shape.glb`, `moves.glb` and three pictures for each material: which colour belongs where, the paint, and the fine shape.
   A project's own stand in `heroes/NAME`, with the same files.
 - They are sculpted in code, without Blender: `tools/heroes/` (`clay.py` shapes, `kiln.py` bakes, `wear.py` bones and paint), and their moves with `tools/motion/`. `python3 tools/heroes/beekeeper.py` makes one in about a minute and a half,
-  `ONLY=cloth` one material, `ROUGH=2` a quick look. They need `pip install numpy numba scipy scikit-image fast-simplification xatlas meshoptimizer pillow`.
+  `ONLY=cloth` one material, `ROUGH=2` a quick look. `flesh.py` has bodies, faces, boots and the skeleton for new ones, and `show.py NAME all -o FILE` draws one in clay colours without baking, for shaping it. They need `pip install numpy numba scipy scikit-image fast-simplification xatlas meshoptimizer pillow`.
 - Each has 16 moves of its own, among them Strike, Smash, Cast, Dodge, Hurt and Defeat. Strike lands after 0.29 seconds, Smash after 0.72, Cast after 0.84. `heft` says how heavily somebody moves from one into the next (`rig/heft.rs`).
 - A new one goes into `HEROES`, `CAST`, `art/cast.jpg` and the description of `make_character`. All are our own: never copy those of a game.
 

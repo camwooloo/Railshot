@@ -185,6 +185,9 @@ def mould(f, lo, hi, h, triangles, detail=None):
     v = onto(value, v, h * .5, 1, h)
     if len(t) > triangles:
         v, t = fs.simplify(v.astype(np.float32), t, target_count=triangles, agg=3)
+        # Some shapes stop it halfway: once more, and less careful.
+        for agg in (5, 7, 9, 10):
+            if len(t) > triangles * 1.1: v, t = fs.simplify(v.astype(np.float32), t, target_count=triangles, agg=agg, lossless=False)
         v = onto(value, v.astype(float), h * .5, 2, h * 2)
     # Outwards.
     a, b, c = (v[t[:, i]] for i in range(3))

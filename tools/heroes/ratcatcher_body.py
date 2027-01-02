@@ -91,7 +91,7 @@ def cage(x, y, z):
 @njit(**fast)
 def board(x, y, z):
     """Floor and roof edge of old wood, straw that sticks out, and the straps."""
-    px, py, pz = cage_space(x, y, z); d = brick(px, py + GH + .010, pz, GW + .014, .011, GD + .014, .004) - .0010 * math.sin(pz * 300 + 4 * math.sin(px * 30)); o = under(x, y, z); s = abs(x); cx = .098 - .020 * step(1.12, .85, y); k = smax(abs(o - .0290) - .0085, abs(s - cx) - .0135, .004); k += .0013 * near(abs(s - cx) - .0092, .0012); d = min(d, smax(k, max(.80 - y, 0.0 if z > -.5 else 1.0), .003))
+    px, py, pz = cage_space(x, y, z); d = brick(px, py + GH + .010, pz, GW + .014, .011, GD + .014, .004) - .0010 * math.sin(pz * 300 + 4 * math.sin(px * 30)); o = under(x, y, z); s = abs(x); cx = .098 - .020 * step(1.12, .85, y); k = smax(abs(o - .0290) - .0085, abs(s - cx) - .0135, .004); k += .0013 * near(abs(s - cx) - .0092, .0012); d = min(d, smax(k, .80 - y, .003))
     return min(d, smax(smax(abs(trunk(x, y, z) - .0225) - .0045, abs(y - .775 + .014 * math.cos(math.atan2(x, z))) - .0170, .003), -9.0, .003))
 @njit(**fast)
 def straw(x, y, z):

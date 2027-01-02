@@ -128,7 +128,14 @@ const NAMES: [&str; 18] = [
     "leather-fine.jpg", "metal-area.png", "metal-paint.jpg", "metal-fine.jpg", "glow-area.png", "glow-paint.jpg", "glow-fine.jpg",
 ];
 /// The ones that come with the engine.
-pub const HEROES: [(&str, Files); 3] = [("lamplighter", files!("lamplighter")), ("beekeeper", files!("beekeeper")), ("bellfounder", files!("bellfounder"))];
+pub const HEROES: [(&str, Files); 6] = [
+    ("lamplighter", files!("lamplighter")),
+    ("beekeeper", files!("beekeeper")),
+    ("bellfounder", files!("bellfounder")),
+    ("ratcatcher", files!("ratcatcher")),
+    ("tailor", files!("tailor")),
+    ("kite-flyer", files!("kite-flyer")),
+];
 /// Heroes of a project: a folder for each, with the same files. One with the name of a ready one takes its place.
 pub const FOLDER: &str = "heroes";
 
