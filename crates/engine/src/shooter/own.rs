@@ -155,11 +155,7 @@ fn simple(mesh: &Mesh, size: Vec3, allowed: f32) -> Faces {
             (keep[i], keep[j]) = (SimplifyVertex::Protect, SimplifyVertex::Protect);
         }
     }
-    let mode: u32 = std::env::var("MODE").map_or(0, |m| m.parse().unwrap());
     let options = SimplifyOptions::Sparse | SimplifyOptions::ErrorAbsolute | SimplifyOptions::Permissive | SimplifyOptions::Prune;
-    let options = if mode & 1 != 0 { options & !SimplifyOptions::Permissive } else { options };
-    let options = if mode & 2 != 0 { options & !SimplifyOptions::Prune } else { options };
-    if mode & 4 != 0 { keep.iter_mut().filter(|k| **k == SimplifyVertex::Protect).for_each(|k| *k = SimplifyVertex::Lock) }
     let fewer = |list: &[u32]| match VertexDataAdapter::new(bytemuck::cast_slice(&places), 12, 0) {
         Ok(points) if list.len() > 600 => {
             let less = meshopt::simplify_with_attributes_and_locks(list, &points, &normals, &[allowed * 0.5; 3], 12, &keep, 0, allowed, options, None);
