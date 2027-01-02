@@ -3,7 +3,7 @@
 //! never have to replace the program they are running in.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-use railshot_front::{claude, home, pc, setup, tray, update, window};
+use railshot_front::{claude, home, pc, project, setup, tray, update, window};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering::Relaxed;
 use window::Shape;
@@ -51,21 +51,34 @@ fn start(args: &[String]) -> Result<(), String> {
     if let Some(what) = value("--picture") {
         return picture(&what, &value("--out").ok_or("--out is missing")?, args);
     }
+    // A project that somebody opened with a double click.
+    let asked = args.first().filter(|a| !a.starts_with("--")).map(|f| project::folder(&PathBuf::from(f))).transpose()?;
     if pc::only_one().is_none() {
         // Right after an update the old one may still be closing.
         if flag("--no-update") {
             std::thread::sleep(std::time::Duration::from_millis(1500));
         }
         if pc::only_one().is_none() {
+            if let Some(f) = &asked {
+                project::ask_for(f)?;
+            }
             window::to_front(HOME.title);
             return Ok(());
         }
     }
-    if !flag("--no-update") && pc::Settings::load().updates && pc::examples().is_some() && update::ready().is_some() && update::tries(false) < 3 {
+    let mut settings = pc::Settings::load();
+    if let Some(f) = &asked {
+        // Kept, because an update may come before it.
+        std::fs::create_dir_all(f.join("scenes")).map_err(|e| format!("{}: {e}", f.display()))?;
+        settings.project = Some(f.clone());
+        settings.save()?;
+    }
+    if !flag("--no-update") && settings.updates && pc::examples().is_some() && update::ready().is_some() && update::tries(false) < 3 {
         return update::open_screen();
     }
-    let project = pc::project(&mut pc::Settings::load())?;
-    let mut program = pc::start_engine(&project)?;
+    // While developing, the usual one is the folder with the source, whatever the settings say.
+    let usual = pc::project(&mut settings)?;
+    let mut program = pc::start_engine(asked.as_ref().unwrap_or(&usual))?;
     // Only until it is open for sure. If it can't, somebody has to say why.
     for _ in 0..40 {
         std::thread::sleep(std::time::Duration::from_millis(250));
@@ -118,7 +131,7 @@ fn main() {
         if setup::STARTED.load(Relaxed) {
             return;
         }
-        if args.is_empty() {
+        if args.first().is_none_or(|a| !a.starts_with("--")) {
             pc::complain(&e);
         }
         std::process::exit(1);

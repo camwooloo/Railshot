@@ -66,6 +66,8 @@ pub enum Action {
     Hear(String, f32),
     /// Keep the picture on the stage for the card of this character.
     Portrait(String),
+    /// Keep the picture of this scene, as it was left, for the homepage.
+    Remember(String),
     /// Something for the window that exports a game.
     Ship(export::Ship),
     /// Something for the page Roblox.
@@ -199,6 +201,15 @@ impl Editor {
     pub fn move_in(&mut self, mut home: Home, desk: Option<Desk>) {
         home.open(desk);
         self.home = Some(home);
+    }
+    /// One of the pages for the world is open.
+    pub fn in_world(&self) -> bool {
+        in_world(self.desk())
+    }
+    pub fn keep_scene(&mut self, ctx: &egui::Context, scene: &str, i: crate::render::Image) {
+        if let Some(h) = &mut self.home {
+            h.keep_picture(ctx, scene, i.width, i.height, i.rgba);
+        }
     }
     pub fn go_to(&mut self, desk: Desk) {
         if let Some(h) = &mut self.home {
@@ -357,13 +368,18 @@ impl Editor {
             actions.push(Action::BringIn(dropped));
         }
         let before = home.desk;
-        home.game = Some(widgets::spoken(&doc.file));
+        (home.scene, home.roblox) = (Some(doc.file.clone()), doc.scene.roblox.is_some());
         home.show(ui, asks, &mut |ui, desk, body, head| {
             self.colours = self.home_colours(ui);
             self.page(ui, desk, body, head, doc, facts, &mut actions);
         });
         if let Some(d) = self.next_desk.take() {
             home.open(Some(d));
+        }
+        let in_world = in_world(before);
+        let leaves = before != home.desk || home.wants.iter().any(|w| matches!(w, Want::Scene { .. } | Want::Game { .. } | Want::Project(_)));
+        if in_world && leaves {
+            actions.push(Action::Remember(doc.file.clone()));
         }
         if before != home.desk {
             self.left(before, doc, facts);
@@ -374,16 +390,26 @@ impl Editor {
                     actions.push(Action::Play);
                     continue;
                 }
-                // A game for Roblox runs there, so it becomes a place and not a program.
-                Want::Export if doc.scene.roblox.is_some() => {
+                // A game with Roblox's own scripts runs there, so it becomes a place and not a program.
+                Want::Export { roblox } if roblox || doc.scene.roblox.is_some() => {
                     self.roblox.show_sending();
                     self.next_desk = Some(Desk::Roblox);
                     continue;
                 }
-                Want::Export => {
+                Want::Export { .. } => {
                     if let Err(e) = self.open_export(doc) {
                         actions.push(Action::Note(format!("The game can't be exported: {e}")));
                     }
+                    continue;
+                }
+                Want::BringMotion => {
+                    self.next_desk = Some(Desk::Motions);
+                    actions.push(Action::ChooseMotion);
+                    continue;
+                }
+                Want::BringRoblox => {
+                    self.next_desk = Some(Desk::Roblox);
+                    actions.push(Action::Roblox(roblox::Ask::Choose));
                     continue;
                 }
                 _ => {}
@@ -712,6 +738,10 @@ impl Editor {
     fn picture_of(&mut self, ui: &Ui, doc: &Doc, name: &str) -> Option<Texture> {
         self.pictures.get(ui.ctx(), doc, name)
     }
+}
+
+fn in_world(desk: Option<Desk>) -> bool {
+    matches!(desk, Some(Desk::Scene | Desk::Land | Desk::Looks | Desk::Graphics))
 }
 
 /// Save the open scene under its own name.

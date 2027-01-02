@@ -120,12 +120,14 @@ pub fn project(s: &mut Settings) -> Result<PathBuf, String> {
     }
     if let Some(p) = s.project.clone().filter(|p| p.is_dir()) {
         give_examples(&p)?;
+        crate::project::give_file(&p)?;
         return Ok(p);
     }
     // Not in Documents: Windows and OneDrive may keep programs from writing there.
     let folder = std::env::home_dir().ok_or("this PC has no folder for its user")?.join("Railshot").join("My game");
     std::fs::create_dir_all(folder.join("scenes")).map_err(|e| format!("{}: {e}", folder.display()))?;
     give_examples(&folder)?;
+    crate::project::give_file(&folder)?;
     s.project = Some(folder.clone());
     s.save()?;
     Ok(folder)
@@ -273,6 +275,10 @@ pub fn choose_folder() -> Option<PathBuf> {
     rfd::FileDialog::new().set_title("Choose the folder of your project").pick_folder()
 }
 #[cfg(windows)]
+pub fn choose_project() -> Option<PathBuf> {
+    rfd::FileDialog::new().set_title("Open a project").add_filter("Railshot projects", &[crate::project::ENDING]).pick_file()
+}
+#[cfg(windows)]
 pub fn complain(e: &str) {
     rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("Railshot").set_description(e).show();
 }
@@ -282,6 +288,10 @@ pub fn choose_model() -> Option<PathBuf> {
 }
 #[cfg(not(windows))]
 pub fn choose_folder() -> Option<PathBuf> {
+    None
+}
+#[cfg(not(windows))]
+pub fn choose_project() -> Option<PathBuf> {
     None
 }
 #[cfg(not(windows))]

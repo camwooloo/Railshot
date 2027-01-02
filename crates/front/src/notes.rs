@@ -81,6 +81,17 @@ impl Notes {
         self.parts.first().map(|p| p.pieces.iter().map(|(_, s)| s.as_str()).collect()).unwrap_or_default()
     }
 
+    /// The points that begin with bold words, as those words and what comes after them.
+    pub fn titles(&self) -> Vec<(String, String)> {
+        let points = self.parts.iter().filter(|p| p.point && p.pieces.len() > 1 && p.pieces[0].0);
+        points
+            .map(|p| {
+                let rest: String = p.pieces[1..].iter().map(|(_, s)| s.as_str()).collect();
+                (p.pieces[0].1.trim_end_matches(':').into(), crate::home::upper(rest.trim()))
+            })
+            .collect()
+    }
+
     fn laid(&self, p: &Painter, c: &Palette, width: f32) -> (Vec<(bool, f32, Arc<Galley>)>, f32) {
         let mut y = 0.0;
         let mut all = vec![];

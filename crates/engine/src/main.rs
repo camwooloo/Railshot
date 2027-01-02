@@ -207,7 +207,7 @@ fn args() -> Result<Args, String> {
             "--open" => {
                 use railshot_front::home::Desk;
                 let v = value()?;
-                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, land, characters, motions, looks, graphics, blocks, assets, effects, menus, cutscenes, music, controls, roblox or unreal"))?);
+                a.open = Some(Desk::find(&v).ok_or(format!("'{v}' is not scene, land, characters, motions, looks, graphics, blocks, assets, effects, menus, cutscenes, music, controls, roblox or unreal"))?);
             }
             "--program" => (a.program, a.edit) = (true, true),
             "--import" => a.import = Some(PathBuf::from(value()?)),
@@ -288,6 +288,10 @@ fn args() -> Result<Args, String> {
         }
     }
     a.root = root.or_else(find_root).ok_or("the project folder was not found. Use --root")?;
+    if a.program && a.scene.is_none() {
+        // Where the person was the last time.
+        a.scene = railshot_front::project::last_scene(&a.root);
+    }
     if as_player {
         let mut project = ship::Project::of(&a.root, "", doc::START_SCENE)?;
         if let Some(scene) = a.scene.take() {
