@@ -90,7 +90,7 @@ rows: lines of the same length from north (-Z) to south, {FEWEST} to {MOST} line
 Ground:\n{}\nWays:\n{}\nCover and furniture, on open ground:\n{}\nFor the game:\n{}
 heights: as many lines of digits 0 to 7, how many metres each place lies above the ground. Solid places and stairs don't need one. Leave it out for level maps.
 place: what it is built of.\n{places}
-closed: true puts a ceiling over everything, for caves and halls seen from inside. seed: another number, other windows, colours and decoration on the same plan. colours: for harbour, the variants 1 to 4 that walls may have.
+closed: true puts a ceiling over everything, as new maps of dungeon and station have, false leaves it out. seed: another number, other windows, colours and decoration on the same plan. colours: for harbour, the variants 1 to 4 that walls may have.
 Instead of rows, start with layout: {}. With seed and size {{\"places\": 24, \"rows\": 20}} each gives another map, which can be played at once. size alone makes the plan that is there wider or narrower, from its middle.
 Change the plan that is there with paint, a list of strokes done in order. Places are [row, place], counted from 0 at the top left:
   {{\"kind\": \"D\", \"at\": [4, 7]}}    {{\"kind\": \".\", \"from\": [2, 2], \"to\": [6, 9]}} fills a rectangle, with \"frame\": true only its edge
@@ -298,6 +298,12 @@ impl Plan {
         [0.0, -90.0, 180.0, 90.0][best]
     }
 
+    /// Where somebody looks who looks to the middle of the map. With a wall right in front of them, along the longest free way.
+    pub fn towards_middle(&self, c: IVec2) -> f32 {
+        let (at, dir) = (self.at(c), -self.at(c).normalize_or(Vec3::Z));
+        let free = (1..=5).all(|k| self.open(self.place(vec2(at.x, at.z) + vec2(dir.x, dir.z) * k as f32 * 2.0)));
+        if free { at.x.atan2(at.z).to_degrees() } else { self.view_from(c) }
+    }
     /// What one wants to know about a map before walking through it, and what is wrong with it.
     pub fn report(&self) -> (Map<String, Value>, Vec<Trouble>) {
         let (one, two) = (self.all_of('S'), self.all_of('T'));
@@ -386,15 +392,26 @@ impl Plan {
     fn longest_view(&self, open: &[IVec2]) -> (f32, Option<(IVec2, IVec2)>) {
         // On very large maps every third place has to do, or it takes too long.
         let some: Vec<IVec2> = open.iter().copied().step_by(if open.len() > 1200 { 3 } else { 1 }).collect();
+        let ways = Self::apart(&some);
+        self.next_view(&some, &ways, &mut 0).map_or((0.0, None), |v| ((v.1 - v.0).as_vec2().length() * CELL, Some(v)))
+    }
+    /// How far places can lie from each other, from the longest to the shortest.
+    fn apart(some: &[IVec2]) -> Vec<IVec2> {
         let (from, to) = some.iter().fold((IVec2::MAX, IVec2::MIN), |(a, b), c| (a.min(*c), b.max(*c)));
         let most = (to - from).max(IVec2::ZERO);
         let mut ways: Vec<IVec2> = (0..=most.y).flat_map(|y| (-most.x..=most.x).map(move |x| ivec2(x, y))).filter(|d| d.y > 0 || d.x > 0).collect();
-        // From the longest to the shortest, so the first free one is it.
         ways.sort_by_key(|d| -d.length_squared());
-        ways.into_iter().find_map(|d| {
-            let a = some.iter().copied().find(|a| self.open(*a + d) && self.sees(*a, *a + d))?;
-            Some((d.as_vec2().length() * CELL, Some((a, a + d))))
-        }).unwrap_or((0.0, None))
+        ways
+    }
+    /// The longest view from `from` on in the list. It goes on there, for somebody who closes one after the other.
+    fn next_view(&self, some: &[IVec2], ways: &[IVec2], from: &mut usize) -> Option<(IVec2, IVec2)> {
+        while let Some(d) = ways.get(*from) {
+            if let Some(a) = some.iter().find(|a| self.open(**a) && self.open(**a + *d) && self.sees(**a, **a + *d)) {
+                return Some((*a, *a + *d));
+            }
+            *from += 1;
+        }
+        None
     }
     /// How many ways lead to some ground: the separate pieces of a ring around it.
     fn ways(&self, ground: &[IVec2]) -> usize {
@@ -506,7 +523,7 @@ pub fn rebuild(scene: &mut Scene, old: Option<&Drawing>, new: &Drawing, library:
     kept["version"] = json!(VERSION);
     scene.add(Object { name: "Plan".into(), shape: Shape::None, solid: false, locked: true, size: [1.0; 3], data: [(MARK.to_string(), kept)].into_iter().collect(), ..Default::default() });
     let p = Plan::of(new).0;
-    let start = |p: &Plan| p.middle_of('S').or(p.middle_of('T')).map(|c| (p.at(c), if p.all_of('T').is_empty() { p.view_from(c) } else { p.at(c).x.atan2(p.at(c).z).to_degrees() }));
+    let start = |p: &Plan| p.middle_of('S').or(p.middle_of('T')).map(|c| (p.at(c), if p.all_of('T').is_empty() { p.view_from(c) } else { p.towards_middle(c) }));
     // A start that was moved by hand stays there, unless the plan has another one.
     if let Some((at, yaw)) = start(&p)
         && old.and_then(|o| start(&Plan::of(o).0)) != Some((at, yaw))

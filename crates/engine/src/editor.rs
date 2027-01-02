@@ -39,6 +39,7 @@ use glam::{Quat, Vec3};
 use railshot_front::home::{Desk, Home, Want};
 use railshot_front::window::Asks;
 use std::path::{Path, PathBuf};
+pub use map::even_light;
 use widgets::{Kind, Palette, Texture, icon, look};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -472,6 +473,7 @@ impl Editor {
         if desk == Desk::Unreal {
             return self.unreal_page(ui, body, head, doc, facts, actions);
         }
+        self.scene.way = Some(desk).filter(|d| matches!(d, Desk::Scene | Desk::Map));
         let whole = body;
         let body = match desk {
             Desk::Cutscenes => cutscenes::screen(body, self.no_cutscenes(doc)),
@@ -1264,6 +1266,17 @@ mod tests {
             d.key(egui::Key::Z, egui::Modifiers::COMMAND);
         }
         assert_eq!(of(&d), first, "every stroke is one undo step");
+        // On a slow computer a whole click fits into one picture, and has to count with every tool.
+        for (x, tool) in [(3, egui::Key::Num1), (5, egui::Key::Num2)] {
+            d.editor.map.take('#');
+            d.key(tool, egui::Modifiers::NONE);
+            let pos = d.editor.map.spot(ivec2(x, 7));
+            let button = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+            d.frame(vec![egui::Event::PointerMoved(pos)]);
+            d.frame(vec![button(true), button(false)]);
+            d.frame(vec![]);
+            assert_eq!(of(&d).kind(ivec2(x, 7)), '#');
+        }
 
         let Ok(folder) = std::env::var("DESIGNER") else { return };
         let perf = Perf::new(1.0);

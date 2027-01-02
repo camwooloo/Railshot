@@ -18,7 +18,7 @@
     }
   },
   {
-    "name": "dungeon", "label": "Dungeon", "about": "Rooms of old stone by torchlight, for adventures with keys, doors and monsters", "style": "dark-hall",
+    "name": "dungeon", "label": "Dungeon", "about": "Rooms of old stone by torchlight, for adventures with keys, doors and monsters", "style": "dark-hall", "closed": true,
     "wall": "dungeon-wall", "variants": 3, "door": "dungeon-arch", "arch": "dungeon-arch", "floor": "dungeon-floor", "bars": "portcullis",
     "ground": ["stone", "#77706a"], "body": ["stone", "#5d5853"], "roof": ["stone", "#5d5853"], "gate": ["iron", "#3b3b40"],
     "lamp": { "block": "wall-torch", "up": 2.0 }, "danger": ["ember_basalt", null],
@@ -31,9 +31,9 @@
     }
   },
   {
-    "name": "station", "label": "Space station", "about": "Halls of metal with strips of light, for science fiction", "style": "space",
+    "name": "station", "label": "Space station", "about": "Halls of metal with strips of light, for science fiction", "style": "space", "closed": true, "strip": "#cfe8ff",
     "wall": "station-wall", "variants": 3, "door": "station-door", "arch": "station-door", "floor": "station-floor",
-    "ground": ["steel", "#59626c"], "body": ["steel", "#39414a"], "roof": ["steel", "#39414a"], "gate": ["steel", "#c86a32"], "danger": ["glowing", "#37e0a0"],
+    "ground": ["steel", "#59626c"], "body": ["steel", "#39414a"], "roof": ["polymer", "#8b949c"], "gate": ["steel", "#c86a32"], "danger": ["glowing", "#37e0a0"],
     "green": ["plant-pot"],
     "things": {
       "x": [["space-crate", 0, 0], ["space-crate", 1.5, 0.3]], "X": [["space-crate", 0, 0, 1.7]], "s": [["space-crate", -0.7, 0], ["space-crate", 0.7, 0], ["space-crate", 0, 0, 1, 1.2]],

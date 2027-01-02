@@ -7,7 +7,7 @@ use super::{Action, Editor, Facts, Next};
 use crate::doc::Doc;
 use crate::plan::draw::{Drawing, LAYOUTS, Mirror, line, rectangle};
 use crate::plan::{self, CELL, Group, HIGHEST, KINDS, MOST, Plan, Trouble, build};
-use crate::scene::{PlayerKind, Scene};
+use crate::scene::{Environment, PlayerKind, Rgb, Scene};
 use egui::{Align2, Color32, CursorIcon, Key, Modifiers, PointerButton, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use glam::{IVec2, Vec3, ivec2};
 use serde_json::{Map, Value, json};
@@ -72,6 +72,8 @@ pub struct Page {
     wide: i32,
     mirror: Mirror,
     show: Show,
+    /// A light to work in, whatever the light of the game is.
+    even: bool,
     group: Group,
     zoom: f32,
     /// Places from the middle of the map to the middle of the sheet.
@@ -103,6 +105,7 @@ impl Default for Page {
             wide: 1,
             mirror: Mirror::None,
             show: Show::Nothing,
+            even: true,
             group: Group::Ground,
             zoom: 1.0,
             pan: Vec2::ZERO,
@@ -219,10 +222,16 @@ impl Sheet {
     }
 }
 
+/// A click that began and ended within one picture, as on slow computers, where the button never seems to be down.
+fn tapped(ui: &Ui, a: &egui::Response) -> bool {
+    (a.clicked() || a.secondary_clicked()) && ui.input(|i| i.pointer.any_pressed() && i.pointer.any_released())
+}
+
 impl Editor {
-    /// Whether the open page shows maps from above, where roofs would hide everything.
-    pub fn without_roofs(&self) -> bool {
-        self.desk() == Some(super::Desk::Map)
+    /// Whether the scene is shown without roofs, which would hide everything from above, and in an even light.
+    pub fn map_view(&self) -> (bool, bool) {
+        let open = self.desk() == Some(super::Desk::Map);
+        (open, open && self.map.even && self.map.known.is_some())
     }
     pub(super) fn no_map(&self, doc: &Doc) -> bool {
         !doc.scene.objects.iter().any(|o| o.data.get(plan::MARK).is_some_and(Value::is_object))
@@ -468,13 +477,14 @@ impl Editor {
         }
         let most = vec2(k.d.wide as f32, k.d.high as f32) * 0.5 * (1.0 - 1.0 / self.map.zoom);
         self.map.pan = self.map.pan.clamp(-most, most);
-        let held = (left || right) && a.is_pointer_button_down_on();
+        let (quick, other) = (tapped(ui, &a), a.secondary_clicked());
+        let held = (left || right) && a.is_pointer_button_down_on() || quick;
         if let Some(m) = a.interact_pointer_pos().filter(|_| held).or(a.hover_pos()) {
             let c = s.at(m);
             self.map.hover = k.d.covers(c).then_some(c);
             ui.ctx().set_cursor_icon(CursorIcon::Crosshair);
             if held {
-                self.pen(doc, c, right && !left);
+                self.pen(doc, c, if quick { other } else { right && !left });
             }
         }
         if !left && !right {
@@ -561,7 +571,7 @@ impl Editor {
             }
         }
         for t in &k.troubles {
-            for at in t.places.iter().take(40) {
+            for at in &t.places {
                 p.rect_stroke(s.cell(*at).shrink(1.0), 3.0, Stroke::new(2.0, w::RED), StrokeKind::Inside);
             }
         }
@@ -594,7 +604,7 @@ impl Editor {
         let a = self.fly_over(ui, r);
         let Some(k) = &self.map.known else { return };
         let lens = Lens { view: self.view(), rect: r };
-        let held = ui.input(|i| i.pointer.primary_down()) && a.is_pointer_button_down_on() && !self.flying;
+        let held = (ui.input(|i| i.pointer.primary_down()) && a.is_pointer_button_down_on() || a.clicked() && tapped(ui, &a)) && !self.flying;
         if let Some(m) = a.interact_pointer_pos().filter(|_| held).or(a.hover_pos()).filter(|_| !self.flying) {
             let ray = lens.ray(m);
             if let Some(c) = k.hit(ray.from, ray.dir) {
@@ -617,7 +627,7 @@ impl Editor {
                 }
             }
         };
-        for c in k.troubles.iter().flat_map(|t| t.places.iter().take(12)) {
+        for c in k.troubles.iter().flat_map(|t| t.places.iter().take(80)) {
             around(*c, Stroke::new(2.0, w::RED));
         }
         if let Some(h) = m.hover {
@@ -657,8 +667,12 @@ impl Editor {
     fn above(&mut self) {
         let Some(k) = &self.map.known else { return };
         let (w, h) = k.d.metres();
-        let far = (w * 0.9).max(h) * 0.95 + 8.0;
-        self.glide_from(Vec3::new(0.0, far * 0.86, h * 0.5 + far * 0.42), Vec3::new(0.0, 0.0, h * 0.06));
+        // So far away that both sides fit, also in a narrow view.
+        let open = (self.fov * 0.5).tan();
+        let aspect = if self.view.height() > 1.0 { self.view.aspect_ratio() } else { 1.0 };
+        let far = ((w * 0.5 + 4.0) / (open * aspect) + h * 0.2).max((h * 0.5 + 6.0) / open);
+        let at = Vec3::new(0.0, 0.0, h * 0.02);
+        self.glide_from(at + Vec3::new(0.0, 0.9, 0.44) * far, at);
     }
     fn glide_from(&mut self, eye: Vec3, at: Vec3) {
         let d = at - eye;
@@ -687,7 +701,7 @@ impl Editor {
             let all: Vec<(usize, &str)> = build::places().iter().enumerate().map(|(i, p)| (i, p.label.as_str())).collect();
             let mut i = build::places().iter().position(|p| p.name == d.place).unwrap_or(0);
             if w::choice(ui, &c, "", &mut i, &all) {
-                d.place = build::places()[i].name.clone();
+                (d.place, d.closed) = (build::places()[i].name.clone(), build::places()[i].closed);
             }
             w::about(ui, &c, &build::places()[i].about);
             w::switch(ui, &c, "A ceiling over everything", "For caves and halls. It is left out of this view, and there in the game", &mut d.closed);
@@ -706,13 +720,14 @@ impl Editor {
                 d.mirror(self.map.mirror);
             }
         });
-        w::section(ui, &c, "Show in the plan", icon::EYE, true, |ui| {
+        w::section(ui, &c, "What you see", icon::EYE, true, |ui| {
             w::choice(ui, &c, "", &mut self.map.show, &[(Show::Nothing, "Plan"), (Show::Ways, "Distance"), (Show::Sight, "Sight")]);
             match self.map.show {
                 Show::Nothing => {}
                 Show::Ways => w::about(ui, &c, "Green is near the start, and red is far. What has no colour can't be reached."),
                 Show::Sight => w::about(ui, &c, "Point at a place to see in orange what somebody there can see."),
             }
+            w::switch(ui, &c, "Bright light to work in", "Dark places can be seen well while you paint. The game keeps its own light", &mut self.map.even);
         });
         w::section(ui, &c, "Size", icon::SIZE, false, |ui| {
             let most = MOST as f32;
@@ -762,7 +777,9 @@ impl Editor {
         let Some(k) = &self.map.known else { return };
         let mut fly = None;
         for (i, t) in k.troubles.iter().enumerate().take(5) {
-            let g = look::galley(ui.painter(), &w::spoken(&t.words), 13.0, 450.0, c.ink, ui.available_width() - 44.0);
+            // The places themselves are marked, so nobody has to read where they are.
+            let words = t.words.split(", as [row, place]").next().unwrap_or("");
+            let g = look::galley(ui.painter(), &w::spoken(words), 13.0, 450.0, c.ink, ui.available_width() - 44.0);
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), g.size().y + 16.0), Sense::hover());
             let a = look::tap(ui, &format!("Trouble {i}"), r);
             let p = ui.painter();
@@ -874,6 +891,15 @@ impl Editor {
         if let Err(e) = done {
             actions.push(Action::Note(format!("The map could not be made: {e}")));
         }
+    }
+}
+
+/// The look of a scene, but bright and clear.
+pub fn even_light(e: &Environment) -> Environment {
+    let grey = Rgb::hex;
+    Environment {
+        sun_turn: 35.0, sun_height: 56.0, sun_strength: 3.0, sun_color: grey(0xfff4e6), sky_strength: 1.1, sky_top: grey(0x8fa6c0), sky_horizon: grey(0xc4ccd2), sky_ground: grey(0x8a8680),
+        ambient: grey(0xdfe6ee), ambient_strength: e.ambient_strength.max(0.9), mist_density: 0.0, haze: 0.0, shafts: 0.0, dust: 0.0, exposure: 1.0, vignette: 0.0, adapt: 0.0, stars: 0.0, rain: 0.0, ..e.clone()
     }
 }
 

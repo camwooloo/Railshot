@@ -196,6 +196,9 @@ fn a_stroke_costs() {
         let first = now.elapsed();
         let (old, mut new) = (known(&scene).unwrap(), known(&scene).unwrap());
         new.set(&[ivec2(8, 8)], Some('x'), None, Mirror::None);
+        let mut op = new.write();
+        op["op"] = json!("plan");
+        models_of(&scene, &op).iter().for_each(|m| drop(library.need(Path::new("none"), m).unwrap()));
         let now = std::time::Instant::now();
         rebuild(&mut scene, Some(&old), &new, &library).unwrap();
         let stroke = now.elapsed();

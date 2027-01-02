@@ -639,12 +639,15 @@ impl Home {
         }
         // They move closer together when there are many.
         let first = r.top() + 198.0;
-        let step = ((r.bottom() - 76.0 - first) / TOOLS.len() as f32).min(76.0);
+        // The map stands in the page Scene.
+        let shown = || TOOLS.iter().enumerate().filter(|(i, _)| *i != Desk::Map as usize);
+        let now = if self.desk == Some(Desk::Map) { Some(Desk::Scene) } else { self.desk };
+        let step = ((r.bottom() - 76.0 - first) / shown().count() as f32).min(76.0);
         let up = ((66.0 - step) * 0.4).clamp(0.0, 3.0);
-        for (i, t) in TOOLS.iter().enumerate() {
-            let q = Rect::from_center_size(pos2(x, first + (i as f32 + 0.5) * step), vec2(108.0, step - 8.0));
+        for (row, (i, t)) in shown().enumerate() {
+            let q = Rect::from_center_size(pos2(x, first + (row as f32 + 0.5) * step), vec2(108.0, step - 8.0));
             let desk = Desk::ALL.get(i).copied();
-            let on = if desk.is_none() { self.watching } else { self.desk == desk };
+            let on = if desk.is_none() { self.watching } else { now == desk };
             let a = look::tap(ui, t.name, q);
             let lit = look::lit(ui, &a);
             p.rect_filled(q, look::round(18.0), if on { c.fill } else { c.fill.gamma_multiply(lit) });

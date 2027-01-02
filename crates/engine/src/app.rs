@@ -382,8 +382,8 @@ struct Engine {
     film_time: Option<f32>,
     /// Which moment of a cutscene the picture shows, and what lies over the running game.
     film_seen: u64,
-    /// The picture was drawn without the roofs of a map.
-    roofless: bool,
+    /// How the page for maps showed the scene last: without roofs, and in an even light.
+    map_view: (bool, bool),
     /// What lies around by itself.
     strewn: crate::strew::Strewn,
     overlay: Overlay,
@@ -484,7 +484,7 @@ impl Engine {
             film: None,
             film_time: None,
             film_seen: 0,
-            roofless: false,
+            map_view: (false, false),
             strewn: Default::default(),
             overlay: Overlay::default(),
             walk: None,
@@ -1457,7 +1457,8 @@ impl Engine {
             // Back to the scene as it is.
             self.seen.1 = 0;
         }
-        if std::mem::replace(&mut self.roofless, self.editor.without_roofs()) != self.editor.without_roofs() {
+        let map_view = if self.play.is_none() && self.bench.is_none() { self.editor.map_view() } else { (false, false) };
+        if std::mem::replace(&mut self.map_view, map_view) != map_view {
             self.seen.1 = 0;
         }
         let changed = self.seen.1 != revision;
@@ -1471,7 +1472,8 @@ impl Engine {
             if let Some(renderer) = renderer {
                 let scene = stage.map_or(&self.doc.scene, |s| &s.scene);
                 renderer.folder.clone_from(&self.doc.root);
-                renderer.set_environment(&scene.environment, doc::room(scene), scene.spawn.into());
+                let even = map_view.1.then(|| crate::editor::even_light(&scene.environment));
+                renderer.set_environment(even.as_ref().unwrap_or(&scene.environment), doc::room(scene), scene.spawn.into());
             }
             if !self.program && self.face.is_none() {
                 let star = if self.doc.unsaved() { "*" } else { "" };
@@ -1522,7 +1524,7 @@ impl Engine {
             (None, None) if changed => {
                 let still = Default::default();
                 // Somebody who paints a map looks into it from above.
-                let open: Option<Vec<_>> = self.editor.without_roofs().then(|| crate::plan::without_roofs(&self.doc.scene.objects)).flatten();
+                let open: Option<Vec<_>> = map_view.0.then(|| crate::plan::without_roofs(&self.doc.scene.objects)).flatten();
                 let objects = open.as_ref().unwrap_or(&self.doc.scene.objects);
                 let mut shown = vec![];
                 let mut items = self.doc.items(objects, &still, &Default::default(), &mut shown);

@@ -64,6 +64,8 @@ pub struct Page {
     shelf_find: String,
     pub bare: bool,
     save_name: Option<String>,
+    /// How the scene is being built, by single things or as a map, where one can switch between the two.
+    pub way: Option<Desk>,
     /// A card that is being pulled into the view.
     carry: Option<(Thing, String)>,
     shown: Option<u32>,
@@ -80,7 +82,7 @@ pub struct Page {
 
 impl Default for Page {
     fn default() -> Self {
-        Self { tool: Tool::Move, own: false, snap: false, more: vec![], drag: None, search: String::new(), shelf: Shelf::Blocks, shelf_open: true, theme: None, shelf_find: String::new(), bare: false, save_name: None, carry: None, shown: None, route: None, later: None, turn_to: None, troop: 0, map: None }
+        Self { tool: Tool::Move, own: false, snap: false, more: vec![], drag: None, search: String::new(), shelf: Shelf::Blocks, shelf_open: true, theme: None, shelf_find: String::new(), bare: false, save_name: None, way: None, carry: None, shown: None, route: None, later: None, turn_to: None, troop: 0, map: None }
     }
 }
 
@@ -241,6 +243,28 @@ impl Editor {
         look::icon(p, icon::DOWN, pos2(q.right() - 22.0, y), 13.0, 2.4, c.muted);
         look::focus(p, &a, q, 23.0);
         w::menu(&c, &a, 290.0, |ui| self.scene_menu(ui, doc, actions));
+        // Two ways to build the same scene.
+        if let Some(now) = self.scene.way {
+            let mut x = q.right() + 10.0;
+            // Only the icons where there is little room.
+            let wide = if x + 220.0 < r.right() - 141.0 { 102.0 } else { 40.0 };
+            ui.painter().rect_filled(Rect::from_min_size(pos2(x, y - 23.0), vec2(wide * 2.0 + 8.0, 46.0)), look::round(23.0), c.panel);
+            for (desk, name, hint, path) in [(Desk::Scene, "Things", "Place and move single things", icon::POINTER), (Desk::Map, "Map", "Draw the place as a plan from above", icon::MAP)] {
+                let q = Rect::from_min_size(pos2(x + 4.0, y - 19.0), vec2(wide, 38.0));
+                let a = look::tap(ui, name, q).on_hover_text(hint);
+                let p = ui.painter();
+                p.rect_filled(q, look::round(19.0), if desk == now { c.fill } else { c.fill.gamma_multiply(look::lit(ui, &a) * 0.6) });
+                look::icon(p, path, pos2(q.left() + 20.0, y), 16.0, 1.8, if desk == now { look::ORANGE } else { c.ink });
+                if wide > 50.0 {
+                    look::text(p, pos2(q.left() + 36.0, y), Align2::LEFT_CENTER, name, 14.0, 600.0, c.ink);
+                }
+                look::focus(p, &a, q, 19.0);
+                if a.clicked() {
+                    self.next_desk = Some(desk);
+                }
+                x += wide;
+            }
+        }
 
         history(ui, &c, pos2(r.right(), y), doc, actions);
     }

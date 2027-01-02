@@ -54,6 +54,9 @@ pub struct Place {
     pub about: String,
     /// The graphics style that a new map of it gets.
     pub style: String,
+    /// New maps of it have a ceiling.
+    #[serde(default)]
+    pub closed: bool,
     #[serde(default)]
     wall: Option<String>,
     /// Other walls, each up to a chance.
@@ -97,6 +100,9 @@ pub struct Place {
     danger: Option<Paint>,
     #[serde(default)]
     lamp: Option<Lamp>,
+    /// Strips of light below the ceiling, in this colour.
+    #[serde(default)]
+    strip: Option<String>,
     #[serde(default)]
     hang: Vec<Hang>,
     /// Houses behind the walls, 8 x 8 m.
@@ -341,7 +347,8 @@ impl Builder<'_> {
 
     fn roofs(&mut self) {
         let p = self.p;
-        let roofed = |c: IVec2| (p.open(c) && (self.closed || p.kind(c) == '=')).then(|| p.level(c) + if way_of(p.kind(c)).is_some() { p.rises[p.index(c).unwrap_or(0)] } else { 0 });
+        let closed = self.closed;
+        let roofed = |c: IVec2| (p.open(c) && (closed || p.kind(c) == '=')).then(|| p.level(c) + if way_of(p.kind(c)).is_some() { p.rises[p.index(c).unwrap_or(0)] } else { 0 });
         let mut all = vec![];
         for y in 0..p.high {
             let mut x = 0;
@@ -358,13 +365,24 @@ impl Builder<'_> {
         for (a, b, level) in all {
             self.boxed("Roof", &self.l.roof, vec3(a.x - 2.0, level + 3.9, a.z - 2.0), vec3(b.x + 2.0, level + 4.2, b.z + 2.0));
         }
-        if let Some(l) = self.l.lamp.as_ref().filter(|l| has(&l.block)) {
-            for c in p.all().filter(|c| p.kind(*c) == '=') {
-                // On a wall, if there is one.
-                if let Some(s) = SIDES.into_iter().find(|s| !p.open(c + *s)) {
-                    self.hang(&l.block, 1, p.at(c) + vec3(s.x as f32 * 1.78, l.up, s.y as f32 * 1.78), facing(-s));
-                }
+        // So many lamps that no roofed place is far from one.
+        let mut lit: Vec<IVec2> = vec![];
+        for c in p.all().filter(|c| roofed(*c).is_some() && !is_opening(p.kind(*c)) && way_of(p.kind(*c)).is_none()) {
+            if lit.iter().any(|l| (*l - c).length_squared() < 8) {
+                continue;
             }
+            if let Some(color) = &self.l.strip {
+                let at = p.at(c);
+                self.boxed("Strip of light", &("glowing".into(), Some(color.clone())), at + vec3(-1.3, 3.8, -0.12), at + vec3(1.3, 3.9, 0.12));
+                self.object("glow", json!(2.0));
+                self.object("solid", json!(false));
+                self.object("light", json!({ "color": color, "intensity": 45.0, "range": 16.0 }));
+            } else if let (Some(l), Some(s)) = (self.l.lamp.as_ref().filter(|l| has(&l.block)), SIDES.into_iter().find(|s| !p.open(c + *s))) {
+                self.hang(&l.block, 1, p.at(c) + vec3(s.x as f32 * 1.6, l.up, s.y as f32 * 1.6), facing(-s));
+            } else {
+                continue;
+            }
+            lit.push(c);
         }
     }
 
@@ -422,6 +440,10 @@ impl Builder<'_> {
         let chance = self.luck.at(c * 4 + side, 4);
         let Some(h) = l.hang.iter().find(|h| chance < h.upto) else { return };
         // Cloth roofs need free ground below them.
+        // Below a ceiling there are lamps already.
+        if self.closed && self.l.lamp.as_ref().is_some_and(|l| l.block == h.block) {
+            return;
+        }
         if !has(&h.block) || h.tall && !tall || h.block == "tac-canopy" && p.kind(c) != '.' || self.closed && h.up > 3.5 {
             return;
         }
@@ -477,7 +499,7 @@ impl Builder<'_> {
             k if is_opening(k) => self.opening(c, k),
             k @ ('S' | 'T') => {
                 // Everybody looks to the middle of the map.
-                let yaw = at.x.atan2(at.z).to_degrees();
+                let yaw = p.towards_middle(c);
                 self.ops.push(json!({ "op": "add", "object": { "name": if k == 'S' { "spawn attackers" } else { "spawn defenders" }, "shape": "none", "solid": false, "size": [1, 1, 1],
                     "position": [at.x, at.y + 0.05, at.z], "rotation": [0, yaw, 0] } }));
             }

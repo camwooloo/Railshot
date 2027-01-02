@@ -1,6 +1,6 @@
 //! The drawing of a map and its brushes, the same for the mouse and for AI tools, and layouts to start from.
 
-use super::{CELL, FEWEST, HIGHEST, MOST, Plan, SIDES, build, is_opening, kind, way_of};
+use super::{CELL, FEWEST, HIGHEST, MOST, Plan, SIDES, build, kind, way_of};
 use glam::{IVec2, ivec2};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -215,6 +215,10 @@ impl Drawing {
             d
         };
         d.settings(op)?;
+        // A new map, or one of something else, has the ceiling that belongs there.
+        if op["closed"].is_null() && before.is_none_or(|b| b.place != d.place) {
+            d.closed = build::place(&d.place)?.closed;
+        }
         for stroke in op["paint"].as_array().into_iter().flatten() {
             d.stroke(stroke)?;
         }
@@ -553,11 +557,13 @@ impl Drawing {
 
     /// Nobody should see from one end to the other, so something stands in the longest views.
     fn break_views(&mut self, k: char, m: Mirror) {
+        let p = Plan::of(self).0;
+        let some: Vec<IVec2> = p.all().filter(|c| p.open(*c)).collect();
+        let (ways, mut next) = (Plan::apart(&some), 0);
         for _ in 0..60 {
             let p = Plan::of(self).0;
-            let open: Vec<IVec2> = p.all().filter(|c| p.open(*c)).collect();
-            let (far, Some((from, to))) = p.longest_view(&open) else { break };
-            if far <= 60.0 {
+            let Some((from, to)) = p.next_view(&some, &ways, &mut next) else { break };
+            if (to - from).as_vec2().length() * CELL <= 60.0 {
                 break;
             }
             let cover = |c: IVec2| matches!(self.kind(c), '.' | '#') || kind(self.kind(c)).is_some_and(|k| k.group == super::Group::Cover);

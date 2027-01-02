@@ -8,7 +8,7 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 
 ```powershell
 .\target\release\railshot.exe          # play (F1 editor, F11 full screen, Esc frees the mouse)
-.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, motions, looks, graphics, blocks, assets, effects, menus, cutscenes, music, controls, roblox or unreal starts there
+.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, map, land, characters, motions, looks, graphics, blocks, assets, effects, menus, cutscenes, music, controls, roblox or unreal starts there
 .\target\release\railshot.exe --edit   # start in the editor
 .\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
@@ -75,6 +75,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `land.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `assets.rs`, `effects.rs`, `menus.rs`, `cutscenes.rs`, each around one picture of the renderer, `controls.rs` for buttons and saved games, and `roblox.rs` with its script editor. `widgets.rs` is every control, `curves.rs` curves and colour bars, `view.rs` the handles, `stage.rs` the turntable, `pull.rs` pulling at moving parts, `pictures.rs` portraits. Music is in `studio/panel.rs` |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
 | `graphics.rs`, `editor/graphics.rs` | The list of all graphics options by their known names, with costs and presets, for the Graphics page and AI tools. Values live in `look.rs` (per scene), `detail.rs` (`graphics.json`, per project) or with the renderer |
+| `plan.rs`, `plan/`, `editor/map.rs` | Maps drawn as a plan: `plan.rs` the format and what it tells about a map, `draw.rs` strokes, mirroring and ready layouts, `build.rs` and `places.json` what each kind of place is built of. The page is `editor/map.rs`, under Map at the top of Scene |
 | `dome.rs` | Pictures of a whole sky (HDRI) from the project's `skies` folder, which take the place of the painted sky |
 | `strew.rs` | Clutter on floors and broken edges on walls: small real shapes that are only drawn, placed by chance that is the same each time |
 | `materials.rs` | Ready materials with real roughness, metal and bumps, painted by code when a scene needs them |
@@ -141,6 +142,19 @@ Without a window the graphics card is only started for pictures: use `let_card_g
   Models and pictures are still loaded at the start, and ray tracing doesn't know the land yet.
 - Scenes without land run the same shaders as before. Keep it that way: nothing for the land belongs in `fs` of `scene.wgsl`.
 - On computers without a graphics card, take screenshots with `"quick": true` over the control link, or bounced light takes minutes.
+
+## Maps
+
+The op `plan` in `change_scene` makes and changes a map drawn as a plan, one letter for each square of 4 m, and builds walls, stairs, doors, gates, lamps, enemies and coins from it.
+The page under Map in Scene does the same by hand. Read `plan_guide` first.
+- Start from a `layout` (`empty`, `rooms`, `arena`, `teams`, `maze`) or from `rows`, choose a `place` (`harbour`, `dungeon`, `station`, `forest`, `plain`), and change it with `paint`.
+  `mirror` keeps it fair for two teams. Every answer tells what can't be reached, how long the ways are and how far one can see.
+- The plan stands in the scene, in the data of the object `Plan`. Everything built from it is made anew where it differs, and only there: a stroke on a large map takes about 10 ms.
+  Objects that a person added or changed by hand stay as they are. Nothing of a plan runs in a game.
+- Every kind of square stands once, in `KINDS`: the page, the checks and `plan_guide` come from there. A new kind of place is data, in `places.json`.
+- `closed` puts a ceiling over everything and lamps below it. `names` gives places names. The page hides roofs and uses an even light, which change nothing in the scene.
+- It is for all kinds of games. What belongs to one kind, such as weapons or rules for rounds, stays outside and finds its places by the names of the objects (`spawn...`) and by the data of `Plan`.
+- After a change: `cargo test -p railshot plan::`, `DESK=Map cargo test -p railshot every_button`, and pictures of the page with `DESIGNER=folder cargo test -p railshot a_map_is_painted`.
 
 ## Fast movement
 
