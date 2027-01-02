@@ -95,14 +95,15 @@ class Move:
 
 HEEL, BALL = -.072, .114
 class Body:
-    def __init__(s, bones):
+    def __init__(s, bones, heel=HEEL, ball=BALL, toes=72):
+        s.heel, s.ball, s.toes = heel, ball, toes
         s.names = [b[0] for b in bones]; s.parent = [None if b[1] is None else s.names.index(b[1]) for b in bones]; s.at = np.array([b[2] for b in bones], float); s.i = {n: k for k, n in enumerate(s.names)}
         s.local = np.array([a - (s.at[p] if p is not None else 0) for a, p in zip(s.at, s.parent)])
     def trunk(s, hip, hr, ch):
         H, C = turn(hr), turn(ch); P = s.at[0] + hip; S = slerp(H, C, .5); a, b = s.i["Spine"], s.i["Chest"]; return C, P + rot(H, s.local[a]) + rot(S, s.local[b])
     def ankle(s, side, f):
         """Where the ankle is for a foot that rolls over its heel or its ball, and how the foot and the toes are turned."""
-        x, z, h, pitch, yaw = f; A = s.at[s.i[side + "Foot"]]; Y = q((0, 1, 0), yaw); z0 = BALL if pitch < 0 else HEEL
+        x, z, h, pitch, yaw = f; A = s.at[s.i[side + "Foot"]]; Y = q((0, 1, 0), yaw); z0 = s.ball if pitch < 0 else s.heel
         P = q((1, 0, 0), -pitch); a = np.array([0, A[1], 0 - 0.]); pivot = np.array([0, 0, z0]); return np.array([x, h, z]) + rot(Y, pivot + rot(P, a - pivot)), mul(Y, P)
     def pose(s, c, k, note):
         """One moment: how every bone is turned in its parent, and where the hips are."""
@@ -123,7 +124,7 @@ class Body:
                 v = v / np.linalg.norm(v); side_ax = np.cross(u, ahead); W[n] = mul(frame(v, side_ax), inv(frame(r, np.cross(np.array([0, -1., 0]), np.array([0, 0, 1.])))))
             P[low], P[foot] = K, A; W[foot] = F; child(toes)
             # Toes stay on the ground while the heel is up.
-            flat = float(np.clip(-f[3], 0, 72)) * float(np.clip(1 - f[2] / .07, 0, 1)); W[toes] = mul(F, q((1, 0, 0), -flat - 8 * float(np.clip(f[3] / 25, 0, 1))))
+            flat = float(np.clip(-f[3], 0, s.toes)) * float(np.clip(1 - f[2] / .07, 0, 1)); W[toes] = mul(F, q((1, 0, 0), -flat - 8 * float(np.clip(f[3] / 25, 0, 1))))
             note["soles"][side].append((f.copy(), (A - s.ankle(side, f)[0])))
             # The arm
             sh, ua, la, hand, fin, grip = (side + n for n in ("Shoulder", "UpperArm", "LowerArm", "Hand", "Fingers", "Grip")); C = W["Chest"]

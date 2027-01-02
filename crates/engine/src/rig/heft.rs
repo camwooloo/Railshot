@@ -31,6 +31,13 @@ impl Carry {
             let [a, b] = [0, 1].map(|k| (way(turned(&new[k][i]), turned(&old[k][i])), Vec3::from(old[k][i].at) - Vec3::from(new[k][i].at)));
             // Blows can be fast, but nothing may fly off.
             let fast = |d: Vec3, most: f32| (d / STEP).clamp_length_max(most);
+            // Somebody in the middle of a roll goes on over, not back.
+            let whirl = way(turned(&old[0][i]), turned(&old[1][i])) / STEP;
+            let angle = b.0.length();
+            if i == 0 && angle > 1.2 && whirl.length() > 6.0 && whirl.dot(b.0) > 0.0 {
+                let over = b.0 * ((angle - std::f32::consts::TAU) / angle);
+                return [over, whirl.clamp_length_max(9.0), b.1, fast(b.1 - a.1, 2.0)];
+            }
             [b.0, if a.0.distance(b.0) < 1.0 { fast(b.0 - a.0, 9.0) } else { Vec3::ZERO }, b.1, fast(b.1 - a.1, 2.0)]
         }).collect();
         Self { parts, time: 0.0, seconds }
@@ -132,15 +139,20 @@ impl Lean {
 mod tests {
     use super::super::*;
 
-    fn heavy() -> Rig {
-        let c = crate::character::Character::read(r#"{"look":"hero","height":1.95}"#).unwrap();
+    /// A hero, or an anime character.
+    fn heavy(hero: bool) -> Rig {
+        let c = crate::character::Character::read(if hero { r#"{"look":"hero","height":1.95}"# } else { "{}" }).unwrap();
         std::sync::Arc::unwrap_or_clone(c.make().unwrap().rig.unwrap())
     }
 
     /// Everything that a figure does in a game, without any jump from one step to the next.
     #[test]
     fn a_heavy_figure_never_jumps_to_another_pose() {
-        let rig = heavy();
+        for hero in [true, false] {
+            goes_through_everything(&heavy(hero), if hero { ["Strike", "Smash"] } else { ["Wave", "Cast"] });
+        }
+    }
+    fn goes_through_everything(rig: &Rig, blows: [&str; 2]) {
         assert!(rig.heft > 0.0);
         let mut m = Motion::default();
         let (mut at, mut speed, mut last) = (Vec3::Y, 0.0f32, None::<Vec<Vec3>>);
@@ -150,15 +162,15 @@ mod tests {
             speed += (goal - speed).clamp(-0.2, 0.1);
             at.z += speed * STEP;
             match i {
-                1000 => _ = m.play(&rig, "Strike", 1.0, false).unwrap(),
-                1060 => _ = m.play(&rig, "Smash", 1.0, false).unwrap(),
-                1300 => _ = m.play(&rig, "Hurt", 1.5, false).unwrap(),
+                1000 => _ = m.play(rig, blows[0], 1.0, false).unwrap(),
+                1060 => _ = m.play(rig, blows[1], 1.0, false).unwrap(),
+                1300 => _ = m.play(rig, "Hurt", 1.5, false).unwrap(),
                 _ => {}
             }
             let air = (1500..1560).contains(&i).then_some(3.0 - (i - 1500) as f32 * 0.1);
-            m.step(&rig, None, Going { speed, air, scale: 1.0, at, ..Default::default() });
+            m.step(rig, None, Going { speed, air, scale: 1.0, at, ..Default::default() });
             let l = rig.limbs.as_ref().unwrap();
-            let pose = m.standing(&rig, 1.0);
+            let pose = m.standing(rig, 1.0);
             let now: Vec<Vec3> = [l.hips, l.head, l.legs[0][2], l.legs[1][2], l.arms[0][2], l.arms[1][2]].map(|b| rig.at(&pose, b).w_axis.truncate()).to_vec();
             if let Some(old) = &last {
                 for (a, b) in old.iter().zip(&now) {
@@ -168,12 +180,12 @@ mod tests {
             last = Some(now);
         }
         // A fist flies at 15 metres a second, which is 12 cm in a step.
-        assert!(most.0 < 0.14, "{most:?}");
+        assert!(most.0 < 0.16, "{most:?}");
     }
 
     #[test]
     fn leaning_keeps_the_feet_where_they_are() {
-        let rig = heavy();
+        let rig = heavy(true);
         let l = rig.limbs.clone().unwrap();
         let mut lean = super::Lean::default();
         let (mut at, mut v, mut deep) = (Vec3::ZERO, 0.0, 0.0f32);

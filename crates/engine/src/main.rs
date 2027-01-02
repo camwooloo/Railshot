@@ -33,6 +33,7 @@ mod materials;
 mod meadow;
 mod menu;
 mod mesh;
+mod motion;
 mod nav;
 mod pad;
 mod pc;
@@ -68,13 +69,13 @@ const HELP: &str = "\
 railshot [options]
   --program           the program as people see it: its home page first, with everything else in the same window
   --edit              start in the editor (F1 switches at any time)
-  --open PART         with --program or --edit: start in scene, land, characters, looks, graphics, blocks, effects, menus,
-                      cutscenes, music or controls
+  --open PART         with --program or --edit: start in scene, land, characters, motions, looks, graphics, blocks,
+                      effects, menus, cutscenes, music, controls or roblox
   --import FILE       with --edit: bring in a model and put it in the scene
   --scene NAME        open scenes/NAME.json
   --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
                       dungeon-escape, top-down-forest, moon-base,
-                      shrine-hill, ember-ruins, raider-keep, target-town, wild-valley or blank
+                      shrine-hill, ember-ruins, raider-keep, target-town, wild-valley, rooftop-run or blank
   --style NAME        the graphics style for --game, such as cartoon
   --size WxH          size of the picture, such as 2560x1440
   --fullscreen        fill the screen (F11 switches at any time)
@@ -177,7 +178,7 @@ fn args() -> Result<Args, String> {
             "--open" => {
                 use railshot_front::home::Desk;
                 let v = value()?;
-                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, land, characters, looks, graphics, blocks, effects, menus, cutscenes, music, controls or roblox"))?);
+                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, land, characters, motions, looks, graphics, blocks, effects, menus, cutscenes, music, controls or roblox"))?);
             }
             "--program" => (a.program, a.edit) = (true, true),
             "--import" => a.import = Some(PathBuf::from(value()?)),
@@ -232,6 +233,10 @@ fn args() -> Result<Args, String> {
             "--owner" => a.owner = Some(value()?),
             "--no-focus" => a.no_focus = true,
             "--root" => root = Some(PathBuf::from(value()?)),
+            "--licenses" => {
+                println!("{}", motion::library::LICENSE);
+                std::process::exit(0);
+            }
             "--help" | "-h" => {
                 println!("{HELP}");
                 std::process::exit(0);

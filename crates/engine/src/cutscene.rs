@@ -733,7 +733,7 @@ impl Run {
         world.begin_step();
         let on = self.step(world);
         let eye = self.view(world, 1.0).map_or(Vec3::ZERO, |v| v.eye);
-        world.animate((Vec3::ZERO, true), (Vec3::ZERO, Quat::IDENTITY), eye);
+        world.animate((Vec3::ZERO, true, Default::default(), 0.0, Default::default()), (Vec3::ZERO, Quat::IDENTITY), eye);
         on
     }
 

@@ -61,6 +61,11 @@ const USUAL: [(&str, &str, &[&str], &[&str]); 13] = [
     ("primary", "Main action", &["mouse1"], &["pad_rt"]),
     ("secondary", "Second action", &["mouse2"], &["pad_lt"]),
 ];
+/// Only in games whose player has fast movement. The first key and button that the game doesn't use otherwise is taken.
+const AGILE: [(&str, &str, &[&str], &[&str]); 2] = [
+    ("dash", "Dash", &["q", "mouse4", "v"], &["pad_rb", "pad_y", "pad_rs"]),
+    ("crouch", "Crouch and slide", &["ctrl", "c", "z"], &["pad_b", "pad_rs", "pad_down"]),
+];
 /// How many of them are needed by the engine, so that they can't be taken away.
 pub const BUILT_IN: usize = 10;
 const MOST_ACTIONS: usize = 200;
@@ -162,6 +167,18 @@ impl Controls {
     pub fn save(&self, root: &Path) -> Result<(), String> {
         let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
         std::fs::write(root.join("controls.json"), text).map_err(|e| format!("controls.json: {e}"))
+    }
+
+    /// The same list with what fast movement needs, as far as the game has no such actions of its own.
+    pub fn with_agile(mut self) -> Self {
+        for (name, label, keys, pad) in AGILE {
+            if self.find(name).is_none() {
+                let free = |l: &[&str], pad: bool| l.iter().find(|b| !self.actions.iter().any(|a| a.buttons(pad).iter().any(|o| o == *b))).map(|b| b.to_string()).into_iter().collect();
+                let (keys, pad) = (free(keys, false), free(pad, true));
+                self.actions.push(Action { name: name.into(), label: label.into(), keys, pad });
+            }
+        }
+        self
     }
 
     /// Puts back what the engine itself needs, and finds mistakes.
@@ -298,6 +315,7 @@ pub struct Moves {
     pub run: bool,
     /// The jump button is held.
     pub jump: bool,
+    pub crouch: bool,
     /// How fast to turn to the right and up, from -1 to 1.
     pub look: Vec2,
 }
@@ -315,6 +333,8 @@ pub struct Buttons {
     pub maker: Maker,
     /// The jump button was pressed since this was last asked.
     jump: bool,
+    /// The same for the dash button.
+    dash: bool,
     /// Left and right, without what the dead zone takes away.
     sticks: [Vec2; 2],
     triggers: [f32; 2],
@@ -364,6 +384,7 @@ impl Buttons {
             let controls = self.store.controls();
             let of = |action: &str| controls.find(action).is_some_and(|a| a.buttons(pad).iter().any(|b| b == name)) || name == action;
             self.jump |= of("jump");
+            self.dash |= of("dash");
             if name == "pad_ls" && of("run") {
                 self.runs_on = true;
             }
@@ -412,7 +433,7 @@ impl Buttons {
     /// Nothing is held any more, as when the window is left.
     pub fn let_go(&mut self) {
         self.down.clear();
-        (self.sticks, self.triggers, self.runs_on, self.jump) = (Default::default(), Default::default(), false, false);
+        (self.sticks, self.triggers, self.runs_on, self.jump, self.dash) = (Default::default(), Default::default(), false, false, false);
         self.moves.set(None);
     }
     /// Everything that is held, and what was pressed since the last step, by the names of keys and buttons.
@@ -466,6 +487,7 @@ impl Buttons {
             walk: Vec2::new(between("move_right", "move_left"), between("move_forward", "move_back")).clamp_length_max(1.0),
             run: self.runs_on || self.is_down("run"),
             jump: self.is_down("jump"),
+            crouch: self.is_down("crouch"),
             look: Vec2::new(between("look_right", "look_left"), between("look_up", "look_down")).clamp_length_max(1.0),
         };
         self.moves.set(Some((now, m)));
@@ -473,6 +495,9 @@ impl Buttons {
     }
     pub fn take_jump(&mut self) -> bool {
         std::mem::take(&mut self.jump)
+    }
+    pub fn take_dash(&mut self) -> bool {
+        std::mem::take(&mut self.dash)
     }
     /// Where the right stick points.
     pub fn aim(&self) -> Option<Vec2> {

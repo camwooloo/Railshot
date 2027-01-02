@@ -406,7 +406,7 @@ fn make_wearing(look: &Look, worn: &[Own]) -> Result<Model, String> {
         rest: d.bones.iter().map(|(_, parent, at)| Place::new(*at - parent.map_or(Vec3::ZERO, |p| d.place(p)), Quat::IDENTITY, Vec3::ONE)).collect(),
         joints: d.bones.iter().enumerate().map(|(i, b)| (i as u16, Mat4::from_translation(-b.2))).collect(),
         bones: d.bones.iter().map(|b| Bone { name: b.0.clone(), parent: b.1 }).collect(),
-        clips: animations(&d, look),
+        clips: animations(&d, look).into_iter().chain(moves(&d)?).collect(),
         skin: true,
         balls: balls(&d, look, worn.iter().any(|p| !p.info.swing.is_empty())),
         springs: std::mem::take(&mut d.springs),
@@ -431,8 +431,10 @@ fn make_wearing(look: &Look, worn: &[Own]) -> Result<Model, String> {
     model.surfaces = surfaces;
     // Short looks that suit the way somebody stands: lowered lids for all, and one or two of their own.
     if let Some(rig) = model.rig.as_mut().and_then(std::sync::Arc::get_mut) {
+        rig.heft = 0.5;
         rig.moods = [&[1, 1, 3][..], &[1], &[5, 7], &[1, 6], &[1, 3], &[1, 5, 4], &[1, 1, 3]][look.stance as usize % 7].to_vec();
     }
+    crate::motion::usual::dress(&mut model);
     Ok(model)
 }
 
@@ -2585,6 +2587,17 @@ impl Pose<'_> {
     }
 }
 
+/// How they all walk, run, jump and do the rest of what moves them along. Made by `tools/motion/anime_moves.py`, which also tells how fast
+/// the steps are.
+fn moves(d: &Doll) -> Result<Vec<Clip>, String> {
+    let bones: Vec<_> = d.bones.iter().map(|(name, parent, at)| (name.clone(), *parent, *at)).collect();
+    let mut all = super::moves::read(include_bytes!("anime_moves.glb"), &bones)?;
+    for c in &mut all {
+        c.speed = [("Walk", 1.5), ("Run", 5.0), ("Sprint", 8.8)].iter().find(|(n, _)| *n == c.name).map_or(0.0, |(_, s)| *s);
+    }
+    Ok(all)
+}
+
 fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
     let stance = look.stance;
     // Hands behind the back would come through whatever hangs there.
@@ -2724,39 +2737,6 @@ fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
             }
             _ => ease(p, t),
         }
-    };
-    // How that shows while walking: bent forward, head up, and arms away from the body.
-    let [bent, chin, wide] = [[0.0, 0.0, 0.0], [-0.07, -0.03, 0.0], [0.09, -0.08, 0.10], [0.17, 0.10, -0.03], [-0.04, 0.02, -0.05], [-0.04, -0.04, 0.12], [0.05, -0.02, 0.0]][stance.min(6) as usize];
-    let step = move |p: &mut Pose, t: f32, run: bool| {
-        let a = t * TAU;
-        let k = if run { 1.0 } else { 0.0 };
-        let mix = |walk: f32, fast: f32| walk + (fast - walk) * k;
-        p.places[0].at.x += mix(0.012, 0.006) * a.sin();
-        p.tilt("Hips", mix(0.03, 0.34), mix(-0.10, -0.16) * a.cos(), mix(0.035, 0.03) * a.sin());
-        p.tilt("Spine", mix(0.02, 0.10), mix(0.07, 0.14) * a.cos(), mix(-0.02, -0.02) * a.sin());
-        p.tilt("Chest", mix(0.01 + bent, 0.05), mix(0.11, 0.20) * a.cos(), mix(-0.015, -0.01) * a.sin());
-        p.tilt("Neck", mix(-0.02, -0.20), mix(-0.04, -0.09) * a.cos(), 0.0);
-        p.tilt("Head", mix(-0.02 + chin, -0.20) + 0.012 * (2.0 * a).cos(), mix(-0.04, -0.09) * a.cos(), 0.0);
-        for (s, a) in [(1.0, a), (-1.0, a + PI)] {
-            let thigh = mix(0.06 + 0.42 * a.cos(), 0.40 + 0.86 * a.cos());
-            let knee = mix(0.06 + 0.95 * bump(a, 1.36 * PI, 0.9) + 0.16 * bump(a, 0.22 * PI, 0.6), 0.22 + 1.80 * bump(a, 1.42 * PI, 1.05) + 0.25 * bump(a, 0.3 * PI, 0.6));
-            let toes = mix(0.24 * bump(a, 0.0, 0.5) - 0.42 * bump(a, 1.05 * PI, 0.65), 0.18 * bump(a, 0.0, 0.7) - 0.60 * bump(a, 1.05 * PI, 0.8));
-            p.leg(s, thigh, knee, toes, 0.02);
-            let swing = -a.cos();
-            p.arm(s, mix(0.05 + 0.40 * swing, -0.40 + 0.50 * swing), mix(0.25 + wide, 0.46), mix(0.30 + 0.16 * swing, 0.70 + 0.25 * swing));
-        }
-        // While running both feet leave the ground twice.
-        p.stand(k * 0.055 * bump(2.0 * a, 1.55 * PI, 1.2));
-    };
-    let rise = move |p: &mut Pose, t: f32| {
-        let up = smooth(0.0, 0.35, t);
-        p.tilt("Hips", 0.05, 0.0, 0.0);
-        p.tilt("Chest", -0.10 * up, 0.0, 0.0);
-        p.tilt("Head", -0.12 * up, 0.0, 0.0);
-        p.arm(1.0, 0.5 * up, 0.30 + 0.55 * up, 0.8);
-        p.arm(-1.0, 0.3 * up, 0.30 + 0.60 * up, 0.7);
-        p.leg(1.0, 0.95 * up, 1.35 * up + 0.1, -0.35 * up, 0.05);
-        p.leg(-1.0, 0.05, 0.45 * up + 0.1, -0.5 * up, 0.05);
     };
     // Movements for games: a few strong poses, and how to get from one to the next. They begin and end standing.
     // How: 0 evenly, 1 ever faster into the pose, 2 fast at first and then slowing down.
@@ -2988,18 +2968,16 @@ fn animations(d: &Doll, look: &Look) -> Vec<Clip> {
         clip("Defeat", 1.70, &defeat),
         clip("Cast", 1.40, &cast),
         clip("Idle", if stance == 0 { 6.0 } else { 8.0 }, &own),
-        clip("Walk", 1.06, &|p, t| step(p, t, false)),
-        clip("Run", 0.58, &|p, t| step(p, t, true)),
-        clip("Jump", 0.6, &rise),
-        clip("Fall", 1.2, &|p, t| {
+        clip("Glide", 1.8, &|p, t| {
             let w = (t * TAU).sin();
-            p.tilt("Hips", 0.08, 0.0, 0.03 * w);
-            p.tilt("Chest", 0.04, 0.0, 0.0);
-            p.tilt("Head", 0.16, 0.0, 0.0);
-            p.arm(1.0, 0.15 + 0.08 * w, 1.15 + 0.06 * w, 0.55);
-            p.arm(-1.0, 0.10 - 0.08 * w, 1.20 - 0.06 * w, 0.50);
-            p.leg(1.0, 0.55 + 0.05 * w, 0.85, -0.40, 0.06);
-            p.leg(-1.0, 0.10 - 0.05 * w, 0.50, -0.45, 0.06);
+            p.tilt("Hips", 0.62 + 0.03 * w, 0.0, 0.03 * w);
+            p.tilt("Chest", -0.18, 0.0, 0.0);
+            p.tilt("Head", -0.42, 0.0, 0.0);
+            p.leg(1.0, -0.10 + 0.05 * w, 0.40, -0.65, 0.12);
+            p.leg(-1.0, 0.18 - 0.05 * w, 0.75, -0.65, 0.12);
+            p.arm(1.0, -0.15, 1.50 + 0.06 * w, 0.18);
+            p.arm(-1.0, -0.15, 1.50 - 0.06 * w, 0.18);
+            for s in [1.0, -1.0] { p.close(s, -0.15); }
         }),
         clip("Wave", 2.4, &|p, t| {
             ease(p, t * 0.4);
@@ -3733,4 +3711,30 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
             |t| (0.00012 + 0.00030 * (t * PI).sin()) * unit, ink, 0.80);
     }
     c.sweep(&[at(-0.0032, y - 0.0079), at(0.0, y - 0.0086), at(0.0032, y - 0.0079)], |t| 0.00034 * (t * PI).sin() * unit, mix(skin, under, 0.8), 0.8);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The shape for `tools/motion/preview.py`, which shows movements without the engine: MOTION_SHAPE=file.json cargo test -p railshot shape_for_movements
+    #[test]
+    fn shape_for_movements() {
+        let Ok(file) = std::env::var("MOTION_SHAPE") else { return };
+        let look = &PLAIN;
+        let mut d = Doll::new();
+        skeleton(&mut d);
+        head(&mut d);
+        hair(&mut d, look);
+        clothes(&mut d, look);
+        armour(&mut d, look);
+        stretch(&mut d, look);
+        let round = |v: Vec3| [v.x, v.y, v.z].map(|v| (v * 1e4).round() / 1e4);
+        let pieces: Vec<_> = d.pieces.iter().filter(|p| !p.pos.is_empty()).map(|p| serde_json::json!({
+            "name": p.name, "at": p.pos.iter().map(|v| round(*v)).collect::<Vec<_>>(), "triangles": p.indices,
+            "bones": p.shares.iter().map(|s| s.joints).collect::<Vec<_>>(), "parts": p.shares.iter().map(|s| s.parts).collect::<Vec<_>>(),
+        })).collect();
+        let bones: Vec<_> = d.bones.iter().map(|b| serde_json::json!({ "name": b.0, "parent": b.1.map(|p| d.bones[p as usize].0.clone()), "at": round(b.2) })).collect();
+        std::fs::write(file, serde_json::json!({ "bones": bones, "pieces": pieces }).to_string()).unwrap();
+    }
 }

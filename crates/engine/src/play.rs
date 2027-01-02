@@ -5,7 +5,7 @@ use crate::cutscene::{self, Overlay, Run};
 use crate::discord::Presence;
 use crate::menu::run::Menus;
 use crate::kit;
-use crate::player::{Input, Player, Pose};
+use crate::player::{Act, Input, Player, Pose};
 use crate::render::View;
 use crate::rig::Figure;
 use crate::save::{PlayerState, Saved, Session, Snapshot, Store, ThingState, Way};
@@ -63,6 +63,9 @@ impl Play {
         let scene = bare.as_ref().unwrap_or(scene);
         let mut world = World::new(scene, library);
         world.input = crate::controls::Buttons::new(before.store.clone());
+        if scene.player.agile.is_some() {
+            before.store.agile();
+        }
         (world.discord, world.store, world.session) = (before.discord, before.store, before.session);
         // The sounds folder is next to the scripts.
         let sounds = folder.with_file_name("sounds");
@@ -146,7 +149,7 @@ impl Play {
         out.time = w.time;
         out.land = w.scene.land.as_ref().and_then(|l| l.since(origin.land.as_ref()).ok().flatten());
         out.cutscene = g.cutscene.as_ref().map(|c| (c.cut.name.clone(), c.time));
-        out.player = PlayerState { feet: p.feet().to_array(), look: [p.yaw, p.pitch], velocity: p.velocity.to_array(), enabled: p.enabled, data: data(crate::world::PLAYER) };
+        out.player = PlayerState { feet: p.feet().to_array(), look: [p.yaw, p.pitch], velocity: p.velocity.to_array(), enabled: p.enabled, stamina: p.settings.agile.is_some().then(|| p.stamina().0), data: data(crate::world::PLAYER) };
         out.gone = origin.objects.iter().map(|o| o.id).filter(|id| w.at(*id).is_none()).collect();
         for (o, t) in w.scene.objects.iter().zip(&w.things).filter(|(o, _)| !w.is_doomed(o.id)) {
             let old = was.get(&o.id);
@@ -256,6 +259,9 @@ impl Play {
                 p.turn(s.player.look[0], s.player.look[1]);
                 p.go_on(at, s.player.velocity.into());
                 p.enabled = s.player.enabled;
+                if let Some(bars) = s.player.stamina {
+                    p.set_stamina(bars);
+                }
             }
         }
         if let Some(way) = way {
@@ -369,6 +375,9 @@ impl Play {
         if input.jump && self.game.borrow().cutscene.is_none() {
             self.game.borrow_mut().player.jump();
         }
+        if input.dash && self.game.borrow().cutscene.is_none() {
+            self.game.borrow_mut().player.dash();
+        }
         // After a long hitch, slow down rather than try to catch up.
         self.spare = (self.spare + dt).min(STEP * 12.0);
         while self.spare >= STEP {
@@ -438,7 +447,7 @@ impl Play {
         }
         let film = g.cutscene.as_ref().and_then(|c| c.view(&g.world, 1.0)).map(|v| v.eye);
         let eye = film.or(g.camera.map(|c| c[1].0)).unwrap_or(g.player.feet());
-        g.world.animate((g.player.velocity, g.player.grounded()), stand, eye);
+        g.world.animate((g.player.velocity, g.player.grounded(), g.player.act(), g.player.act_seconds(), g.player.leapt()), stand, eye);
     }
 
     /// The land as the game has changed it.
@@ -604,15 +613,26 @@ fn person(middle: Vec3, rot: Quat, height: f32, outfit: u32, p: Pose, library: &
     let (tuck, reach) = (p.air * (0.55 + 0.45 * p.rise), p.air * (0.5 - 0.5 * p.rise));
     left = (left.0 + tuck * 1.05 + reach * 0.35, left.1 + tuck * 1.35 + reach * 0.45);
     right = (right.0 - tuck * 0.15 + reach * 0.12, right.1 + tuck * 0.85 + reach * 0.5);
-    let crouch = (p.dip * 3.2).min(0.8);
+    let low = p.low * ground;
+    let slide = if p.act == Act::Slide { low } else { 0.0 };
+    let crouch = (p.dip * 3.2).min(0.8).max(0.95 * low * (1.0 - slide));
     left = (left.0 + crouch, left.1 + crouch * 2.0);
     right = (right.0 + crouch, right.1 + crouch * 2.0);
+    // One leg far ahead and the other folded under, leaning back.
+    let to = |now: (f32, f32), goal: (f32, f32), k: f32| (now.0 + (goal.0 - now.0) * k, now.1 + (goal.1 - now.1) * k);
+    left = to(left, (1.5, 0.25), slide);
+    right = to(right, (1.25, 2.1), slide);
+    let hang = matches!(p.act, Act::Ride | Act::Climb | Act::Grapple) as u32 as f32;
+    let (dash, dive) = (matches!(p.act, Act::Dash | Act::AirDash) as u32 as f32, (p.act == Act::Dive) as u32 as f32);
+    left = to(to(left, (0.35, 0.5), hang), (0.75, 1.1), dash * 0.8);
+    right = to(to(right, (-0.1, 0.4), hang), (-0.5, 0.5), dash * 0.8);
+    right = to(right, (0.1, 0.2), dive);
     // The hips are as high as the leg that stands lets them be, so feet never sink into the ground or float.
     let long = |(hip, knee): (f32, f32)| THIGH * hip.cos() + SHIN * (hip - knee).cos();
     let hop = go * run * 0.05 * (0.5 - 0.5 * (p.cycle * 2.0 + 0.6).cos());
     let hips = long(left).max(long(right)) * ground + (THIGH + SHIN) * p.air + hop;
     let drop = hips - (THIGH + SHIN);
-    let lean = turn(0.05 * go + 0.17 * run * go + crouch * 0.35 - 0.1 * p.air * p.rise);
+    let lean = turn(0.05 * go + 0.17 * run * go + crouch * 0.35 - 0.1 * p.air * p.rise - 0.55 * slide + 0.35 * dash);
     let twist = Quat::from_rotation_y((0.1 + 0.08 * run) * go * p.cycle.sin());
     // Everything above the hips turns around them.
     let waist = Vec3::Y * HIP.y;
@@ -650,7 +670,9 @@ fn person(middle: Vec3, rot: Quat, height: f32, outfit: u32, p: Pose, library: &
         // Arms swing against the legs, bent while running, and go up in the air.
         let swing = go * (0.42 + 0.35 * run) * phase.sin();
         let out = 0.1 + 0.06 * run * go + p.air * (0.75 + 0.45 * reach);
-        let upper = above * Quat::from_rotation_z(side * out) * turn(-swing - 0.25 * p.air + 0.12 * run * go);
+        // Above the head on a cable or a ledge, and behind in a dash.
+        let raise = -2.75 * hang + 0.7 * dash + 0.5 * slide;
+        let upper = above * Quat::from_rotation_z(side * out * (1.0 - hang)) * turn(-swing - 0.25 * p.air * (1.0 - hang) + 0.12 * run * go + raise);
         let shoulder = chest(SHOULDER * mirror);
         put(2, shoulder, upper)?;
         let elbow = 0.18 + 0.2 * go + 1.15 * run * go + 0.55 * p.air + 0.25 * go * phase.sin().max(0.0);

@@ -252,7 +252,7 @@ mod tests {
         for _ in 0..n {
             w.begin_step();
             w.physics_step();
-            w.animate((Vec3::ZERO, true), (Vec3::Y * 1000.0, Quat::IDENTITY), Vec3::ZERO);
+            w.animate((Vec3::ZERO, true, Default::default(), 0.0, Default::default()), (Vec3::Y * 1000.0, Quat::IDENTITY), Vec3::ZERO);
         }
     }
     /// Where every bone of somebody is in the world.

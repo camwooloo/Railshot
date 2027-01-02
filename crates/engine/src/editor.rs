@@ -6,6 +6,7 @@ mod controls;
 mod curves;
 mod cutscenes;
 mod effects;
+mod motions;
 pub mod export;
 mod fight;
 mod graphics;
@@ -49,6 +50,8 @@ pub enum Action {
     Reflex(Reflex),
     /// Ask for a model file, or for a folder with a model or pictures.
     Choose { folder: bool },
+    /// Ask for a recording of a movement.
+    ChooseMotion,
     /// Ask for a picture of a sky and light the scene with it.
     Sky,
     /// Files or folders dropped on the window.
@@ -129,6 +132,7 @@ pub struct Editor {
     graphics: graphics::Page,
     blocks: blocks::Page,
     effects: effects::Page,
+    motions: motions::Page,
     pub menus: menus::Page,
     cutscenes: cutscenes::Page,
     pub controls: controls::Page,
@@ -169,6 +173,7 @@ impl Editor {
             graphics: Default::default(),
             blocks: Default::default(),
             effects: Default::default(),
+            motions: Default::default(),
             menus: Default::default(),
             cutscenes: Default::default(),
             controls: Default::default(),
@@ -198,6 +203,7 @@ impl Editor {
         (self.picture, self.pictures) = (None, Default::default());
         self.land.forget_pictures();
         self.effects = Default::default();
+        self.motions = Default::default();
         self.new_icon();
         self.move_in(Home::guest(doc.root.clone()), desk);
     }
@@ -224,7 +230,7 @@ impl Editor {
     }
     /// What is shown instead of the open scene.
     pub fn stage(&self) -> Option<&stage::Stage> {
-        matches!(self.desk(), Some(Desk::Characters | Desk::Blocks | Desk::Effects)).then_some(&self.stage)
+        matches!(self.desk(), Some(Desk::Characters | Desk::Motions | Desk::Blocks | Desk::Effects)).then_some(&self.stage)
     }
     /// Time goes on for what moves by itself.
     pub fn step(&mut self, dt: f32, doc: &Doc) {
@@ -241,7 +247,10 @@ impl Editor {
         if self.desk() == Some(Desk::Effects) {
             self.effects_step(dt, doc);
         } else {
-            (self.stage.above, self.stage.effects) = (0.0, vec![]);
+            self.stage.effects = vec![];
+            if self.desk() != Some(Desk::Motions) {
+                self.stage.above = 0.0;
+            }
         }
         if self.stage().is_some() {
             self.stage.step(dt, doc);
@@ -396,6 +405,10 @@ impl Editor {
         if page == Some(Desk::Music) {
             self.studio.silence();
         }
+        if page == Some(Desk::Motions) {
+            self.motions.leave();
+            self.stage.end_motion();
+        }
         if page == Some(Desk::Effects) {
             let _ = doc.effects.commit(&self.effects.name());
         }
@@ -452,6 +465,7 @@ impl Editor {
             Desk::Scene => self.scene_page(ui, body, head, doc, facts, actions),
             Desk::Land => self.land_page(ui, body, head, doc, facts, actions),
             Desk::Characters => self.characters_page(ui, body, head, doc, facts, actions),
+            Desk::Motions => self.motions_page(ui, body, head, doc, facts, actions),
             Desk::Looks => self.looks_page(ui, body, head, doc, facts, actions),
             Desk::Graphics => self.graphics_page(ui, body, head, doc, facts, actions),
             Desk::Blocks => self.blocks_page(ui, body, head, doc, facts, actions),
@@ -483,6 +497,9 @@ impl Editor {
         }
         if desk == Some(Desk::Effects) {
             return self.effects_keys(ui, doc);
+        }
+        if desk == Some(Desk::Motions) {
+            return self.motions_keys(ui, doc, actions);
         }
         if desk == Some(Desk::Menus) {
             return self.menu_keys(ui, doc, actions);
@@ -1212,6 +1229,79 @@ mod tests {
             picture.save(format!("{folder}/hero-{name}.png")).unwrap();
         }
         assert_eq!(d.doc.character("character/beekeeper").unwrap().hero.name, "beekeeper");
+    }
+
+    /// A motion is changed on its page, becomes a copy of one's own, and is given to everybody. With DESIGNER=folder it also makes pictures of the page.
+    #[test]
+    fn a_motion_is_changed_on_its_page() {
+        let mut d = Bench::new("motions");
+        d.editor.home.as_mut().unwrap().open(Some(Desk::Motions));
+        let wait = |d: &mut Bench| {
+            for _ in 0..600 {
+                d.frame(vec![]);
+                if d.editor.motion_ready() {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            panic!("the motion never came");
+        };
+        wait(&mut d);
+        d.editor.open_motion(&d.doc, "Vault").unwrap();
+        wait(&mut d);
+        let long = d.editor.stage.trial.as_ref().unwrap().seconds;
+        // Time goes on by itself, until somebody pauses it.
+        for _ in 0..30 {
+            d.frame(vec![]);
+        }
+        let time = |d: &Bench| d.editor.stage.trial.as_ref().unwrap().time;
+        assert!(time(&d) > 0.2);
+        d.key(Key::Space, Modifiers::NONE);
+        let at = time(&d);
+        d.frame(vec![]);
+        assert_eq!(time(&d), at);
+        // The end of the part that is used is pulled to the left. The library stays as it is.
+        let end = d.editor.motions.end_of_part;
+        d.mouse(end, end - vec2(150.0, 0.0));
+        wait(&mut d);
+        let file = d.doc.root.join("motions/my-vault.json");
+        assert!(file.is_file(), "it became an own one");
+        assert!(d.editor.stage.trial.as_ref().unwrap().seconds < long - 0.3);
+        d.key(Key::Z, Modifiers::COMMAND);
+        wait(&mut d);
+        assert!((d.editor.stage.trial.as_ref().unwrap().seconds - long).abs() < 0.02, "undo brings it back");
+        d.key(Key::Y, Modifiers::COMMAND);
+        wait(&mut d);
+        // Another name goes along with whoever has it.
+        crate::motion::tools::hand(&mut d.doc, "*", "Vault", Some("my-vault")).unwrap();
+        crate::motion::tools::rename(&mut d.doc, "my-vault", "over-it").unwrap();
+        assert_eq!(crate::motion::give::given(&d.doc.root)["*"]["Vault"], "over-it");
+        assert!(!file.exists() && d.editor.open_motion(&d.doc, "over-it").is_ok());
+
+        let Ok(folder) = std::env::var("DESIGNER") else { return };
+        let perf = Perf::new(1.0);
+        use crate::motion::tools;
+        let rich = serde_json::json!({ "motion": "Jog", "to": 2.4, "lean": 8, "then": [{ "motion": "Vault", "from": 1.2, "to": 3.0 }],
+            "over": [{ "motion": "Turn and wave", "part": "right_arm", "at": 0.4, "from": 1, "to": 2 }], "edits": [{ "joint": "Head", "keys": [[0.3, 0, 0, 0], [0.8, 0, 40, 0], [1.3, 0, 0, 0]] }] });
+        tools::keep(&mut d.doc, "run-and-vault", &tools::recipe(&rich).unwrap()).unwrap();
+        for (i, (name, dark, window)) in [("run-and-vault", true, vec2(1600.0, 900.0)), ("Jog", false, vec2(1600.0, 900.0)), ("run-and-vault", false, vec2(1280.0, 720.0))].into_iter().enumerate() {
+            d.editor.home = Some(Home::demo("village-quest", dark, d.doc.root.clone()));
+            d.editor.home.as_mut().unwrap().open(Some(Desk::Motions));
+            d.editor.open_motion(&d.doc, name).unwrap();
+            d.editor.motions.again();
+            let mut e = std::mem::replace(&mut d.editor, Editor::new());
+            let doc = &mut d.doc;
+            let picture = crate::menu::photo::take((window.x as u32, window.y as u32), None, |ui| {
+                let facts = Facts { store: &d.store, pad: &d.pad, perf: &perf, stats: Stats::default(), gpu: GpuTimes::default(), quality: Default::default(), upscale: Default::default(), dlss: None, rays: None, reflex: None, triangles: 0, draw_calls: 0, adapter: "", ready: true };
+                for _ in 0..40 {
+                    e.show(&mut ui.new_child(egui::UiBuilder::new().invisible()), doc, &facts, &mut Asks::default());
+                    std::thread::sleep(std::time::Duration::from_millis(30));
+                }
+                e.show(ui, doc, &facts, &mut Asks::default());
+            });
+            d.editor = e;
+            picture.save(format!("{folder}/motions-{i}.png")).unwrap();
+        }
     }
 
     /// A badge is built, moved on its timeline and saved. With DESIGNER=folder it also makes pictures of the page.

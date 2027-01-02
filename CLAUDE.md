@@ -8,7 +8,7 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 
 ```powershell
 .\target\release\railshot.exe          # play (F1 editor, F11 full screen, Esc frees the mouse)
-.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, looks, blocks, effects, menus, cutscenes, music, controls or roblox starts there
+.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, motions, looks, graphics, blocks, effects, menus, cutscenes, music, controls or roblox starts there
 .\target\release\railshot.exe --edit   # start in the editor
 .\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
@@ -52,6 +52,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `look.rs` | Every setting of the look with its description, and the built-in graphics styles |
 | `surround.rs` | Bounced light and reflections |
 | `play.rs`, `player.rs`, `world.rs` | Physics at 120 steps a second, the kinds of players, the running game |
+| `player/agile.rs` | Fast movement: dashes, slides, walls to run along and jump off, ledges, dives, rolls, gliding, ropes, cables and stamina. Only for players whose settings have `agile` |
 | `nav.rs` | Finding a way around walls, walking, sight and cover, for scripts. Costs nothing in scenes where nobody uses it |
 | `foes.rs`, `ready/enemy.luau`, `ready/hero.luau` | Enemies: the change `enemy`, the look of each kind, what they do in the game, and how the player fights back |
 | `arms.rs`, `arms/`, `ready/gun.luau` | Weapons for shooters, apart from the kit: the shapes, `points.json` with every grip, muzzle and sight, the change `weapons`, and how they are held and fired |
@@ -77,6 +78,8 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
 | `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
+| `rig/steps.rs`, `rig/hold.rs` | Starting and stopping by the metres that are left, and holding planted feet in place while one movement goes over into another |
+| `motion/` | The studio for movements: `library.rs` the 234 that come along, `read.rs` the body they are made for, `fit.rs` giving them to any figure, `make.rs` cutting, joining and changing them, `bring.rs` importing recordings, `give.rs` who has what, `usual.rs` what the anime characters have from it, `tools.rs` for AI tools. The page is `editor/motions.rs` |
 | `limbs.rs` | Finds the limbs of any skeleton, and sets feet on stairs and slopes |
 | `limp.rs` | Bodies that fall by physics, come to rest and get up |
 | `cutscene.rs` | Cutscenes: the format, playing them in a game and looking at any moment of one. `GUIDE` in it is what AI tools read |
@@ -135,6 +138,19 @@ Without a window the graphics card is only started for pictures: use `let_card_g
 - Scenes without land run the same shaders as before. Keep it that way: nothing for the land belongs in `fs` of `scene.wgsl`.
 - On computers without a graphics card, take screenshots with `"quick": true` over the control link, or bounced light takes minutes.
 
+## Fast movement
+
+- `agile` in the scene's `player` turns it on: `true`, or an object with what differs. Every number is in the table `agile!` in `scene.rs`, which also fills the editor and checks files. Without it a player moves exactly as before. Keep it that way.
+- `PlayerSettings::quicken` switches it on everywhere, and also sets speed, jumps, gravity and the camera to what fits, where they are still the usual ones.
+- Speed is what the moves are about. The ground slows everybody by a part of their speed each second (`grip`), slides and the air take less, and hills give some. Nothing else cuts it off, apart from a jump at the wrong moment of a dash.
+- In the air steering adds speed only up to `air_steer` in its own direction, so turning while steering to the side goes round corners. Gravity is the same up and down, and every jump is as high as the last, however long the key is held.
+- Moves flow into each other, and every such pair has a test: a climb into a slide, jump or dash, a dash into a slide or a long jump, landings into slides, and so on.
+  Buttons pressed a little early count when the move before ends. Keep that for every new move.
+- Each move has a test in `player/agile.rs` with its distance, speed and cost. The starter game `rooftop-run` uses all of them, and the test `the_rooftops_can_be_run` plays it to the end. Run both after every change to how players move.
+- Speeds, times and distances were tuned to how the best of these games feel, so change them only when asked, and the test with them. Code, files, names and animations are our own: take none from other games.
+- `wall_run`, `roll` and `glide` are off (0) unless a game wants them. Holding jump also climbs over ledges, and running along walls gets in the way of jumping off them. Whatever a move does to the fall, it does alone: `player.rs` leaves gravity out for it.
+- Ready-made scripts for it: `zipline`, `grapple` (the scene's script, on the second action), `stamina`, and `hint`, which writes the player's own buttons into its words.
+
 ## Enemies
 
 The op `enemy` in `change_scene` puts somebody who fights on a spot, or makes a character one (`id`). It also adds the scripts `rules` and `hero`.
@@ -184,9 +200,26 @@ Those scripts use `tools/blender/clothes.py` and `body.py`, which are compiled i
 All characters of one height have the same box, so changing hair or clothes never stretches those already placed.
 
 `import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the
-same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, jump and fall play by themselves.
+same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, sprint, jump and fall play by themselves.
+`Stop`, `Land`, `LandRun`, `AirJump`, `DashJump`, `WallJump` and `SlideUp` lead from one thing into the next where a model has them (`Motion::lead` in `rig.rs`).
+Starting and stopping come from the library of motions, by the list in `motion/usual.rs`, and follow the metres (`rig/steps.rs`). A line there replaces the movement of that name.
+How the anime characters move is made by `tools/motion/anime_moves.py`, which writes `kit/anime_moves.glb`: change the script, run it, and look at it with
+`preview.py` beside it. Every new animation goes on with the speed that the limbs had (`rig/heft.rs`), so nothing needs the same first picture.
 Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.
 Characters look towards +Z in their files. Changing faces (morph targets) are not supported yet.
+
+## Motions
+
+The page Motions and the tools `motion_guide`, `list_motions`, `write_motion`, `change_motion`, `preview_motion`, `give_motion` and `import_motion`.
+A motion is `motions/NAME.json`, put together from others, or `motions/NAME.motion`, an imported recording. `motions.json` says who plays what under which name.
+- The library is made with [Ajian Motion](https://github.com/Ajian-Motion/ajian-motion), whose code and tracks are under the MIT license. Its character Ajian, `Ajian-AC02.ajian`
+  and the full kit are not: never use, ship or show them. The notice in `motion/LICENSE-AJIAN-MOTION.txt` goes along with every installer and every exported game.
+- `tools/motion/library.py` packs the library from the lines in `library.txt`. To look at motions without the engine, see the top of `motion/look.rs` and `tools/motion/watch.py`.
+- Every figure with two arms and two legs can have them. `fit.rs` works in lengths of legs, so that what stands on the ground stands there on every body.
+- Motions are made and fitted when a model is loaded or its motions change, never while a game draws a picture. A motion of the library is unpacked only when somebody wants it.
+- The anime characters take Start, Stop, the turns and Vault from `usual.rs`. Without a line there the one of `anime_moves.py` counts, as for walking, running and sprinting, which flow into the fast moves.
+- A clip with a path (`Rig::paths`) knows where the body goes. `o:animate("Vault", {go = true})` takes the object along, and Start and Stop use it to fit the real way.
+- To see the page after a change: `DESIGNER=folder cargo test -p railshot a_motion_is_changed`, and press everything on it with `DESK=Motions cargo test -p railshot every_button`.
 
 ## Feet, falling bodies and cutscenes
 

@@ -3,11 +3,13 @@
 use crate::doc::Doc;
 use crate::look::{Environment, Tone};
 use crate::render::View;
-use crate::rig::{Face, Figure, Going, Motion};
+use crate::motion::{give, make::Made};
+use crate::rig::{Face, Figure, Going, Motion, Rig};
 use crate::scene::{Light, Material, Object, Rgb, Scene, Shape};
 use crate::world::STEP;
 use glam::{Quat, Vec3, vec3};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Revisions of the stage are never those of a scene.
 const OWN: u64 = 1 << 63;
@@ -59,7 +61,38 @@ pub struct Stage {
     goal: Camera,
     /// What plays on it right now.
     pub effects: Vec<crate::vfx::draw::Item>,
+    pub trial: Option<Trial>,
 }
+
+/// A motion that is being looked at. The figure goes its way over a floor with a line for every metre, and the camera goes along.
+pub struct Trial {
+    rig: Arc<Rig>,
+    clip: usize,
+    path: Vec<Vec3>,
+    speed: f32,
+    pub seconds: f32,
+    pub repeats: bool,
+    pub time: f32,
+    pub playing: bool,
+    pub pace: f32,
+    /// How often it has gone round.
+    rounds: u32,
+    /// Where the lines of the floor are laid out from.
+    laid: Vec3,
+}
+impl Trial {
+    /// Where the figure is, and how it is turned.
+    fn place(&self) -> (Vec3, f32) {
+        if self.path.len() > 1 {
+            let x = (self.time / self.seconds).clamp(0.0, 1.0) * (self.path.len() - 1) as f32;
+            let p = self.path[x as usize].lerp(self.path[(x as usize + 1).min(self.path.len() - 1)], x.fract());
+            return (vec3(p.x, 0.0, p.y), p.z);
+        }
+        (Vec3::Z * self.speed * (self.time + self.rounds as f32 * self.seconds), 0.0)
+    }
+}
+/// Lines on the floor to each side.
+const LINES: i32 = 14;
 
 #[derive(Clone, Copy)]
 struct Camera {
@@ -101,6 +134,7 @@ impl Default for Stage {
             now: camera,
             goal: camera,
             effects: vec![],
+            trial: None,
         }
     }
 }
@@ -108,6 +142,100 @@ impl Default for Stage {
 impl Stage {
     pub fn model(&self) -> &str {
         &self.model
+    }
+
+    /// Look at a motion on a figure. One that is already played goes on from where it is.
+    pub fn show_motion(&mut self, doc: &mut Doc, model: &str, made: &Made, dark: bool) -> Result<(), String> {
+        let old = self.trial.take();
+        self.show(doc, model, dark)?;
+        let m = &doc.library.models[doc.library.find(model).ok_or("the model is missing")?].1;
+        let rig = give::taught(m, std::iter::once(("Trial", made)))?;
+        let clip = rig.find("Trial").ok_or("the motion is missing")?;
+        let (seconds, speed) = (rig.clips[clip].seconds, if made.repeats { rig.clips[clip].speed } else { 0.0 });
+        let path = rig.paths.get(&clip).cloned().unwrap_or_default();
+        let (time, playing, pace, rounds) = old.as_ref().map_or((0.0, true, 1.0, 0), |o| (o.time.min(seconds), o.playing, o.pace, o.rounds));
+        let first = old.is_none();
+        self.trial = Some(Trial { rig: Arc::new(rig), clip, path, speed, seconds, repeats: made.repeats, time, playing, pace, rounds: if speed > 0.0 { rounds } else { 0 }, laid: Vec3::ZERO });
+        if first {
+            self.motion = Motion::default();
+        }
+        self.lay();
+        self.follow();
+        Ok(())
+    }
+    pub fn end_motion(&mut self) {
+        if self.trial.take().is_some() {
+            self.anew();
+            (self.goal.at, self.now.at) = (Vec3::Y * self.goal.at.y, Vec3::Y * self.now.at.y);
+        }
+    }
+    /// Go to a moment of the motion.
+    pub fn seek(&mut self, time: f32) {
+        if let Some(t) = &mut self.trial {
+            t.time = time.clamp(0.0, t.seconds);
+        }
+        self.follow();
+    }
+    /// A floor with lines around the figure.
+    fn lay(&mut self) {
+        let Some(t) = &mut self.trial else { return };
+        let (at, k) = (t.place().0, self.size.y / 1.75);
+        // Every fifth line has another colour, so they are moved by five.
+        let step = k.max(0.2).log2().round().exp2();
+        t.laid = (at / (5.0 * step)).round() * 5.0 * step;
+        let long = LINES as f32 * 2.0 * step;
+        let floor = Object { id: 2, name: "Floor".into(), shape: Shape::Box, material: Material::Plain, tint: Some(Rgb::hex(if self.dark { 0x4a494b } else { 0xe9e6e2 })), size: [long * 3.0, 0.1, long * 3.0], position: (t.laid - Vec3::Y * 0.05).to_array(), ..Default::default() };
+        let mut all: Vec<Object> = self.scene.objects.iter().filter(|o| o.id == 1 || o.id == 4).cloned().collect();
+        all.push(floor);
+        for i in -LINES..=LINES {
+            for along in [false, true] {
+                let (far, strong) = (i as f32 * step, i % 5 == 0);
+                let wide = if strong { 0.022 } else { 0.01 } * step;
+                let color = match (strong, self.dark) { (true, _) => 0xe0913c, (_, true) => 0x6b696c, _ => 0xc4c0bb };
+                all.push(Object {
+                    id: 100 + (i + LINES) as u32 * 2 + along as u32,
+                    name: "Line".into(),
+                    shape: Shape::Box,
+                    material: Material::Plain,
+                    tint: Some(Rgb::hex(color)),
+                    size: if along { [wide, 0.004, long] } else { [long, 0.004, wide] },
+                    position: (t.laid + if along { vec3(far, 0.001, 0.0) } else { vec3(0.0, 0.001, far) }).to_array(),
+                    ..Default::default()
+                });
+            }
+        }
+        self.scene.objects = all;
+        self.revision += 1;
+    }
+    /// The figure, its light and the camera are where the motion is.
+    fn follow(&mut self) {
+        let Some(t) = &self.trial else { return };
+        let (at, turn) = t.place();
+        let far = (at - t.laid).abs().max_element();
+        if far > LINES as f32 * 0.4 * (self.size.y / 1.75).max(0.2) {
+            self.lay();
+        }
+        let half = self.size.y * 0.5;
+        for o in &mut self.scene.objects {
+            if o.id == 1 {
+                let old = (o.position, o.rotation);
+                (o.position, o.rotation) = ([at.x, half, at.z], [0.0, turn.to_degrees(), 0.0]);
+                if old != (o.position, o.rotation) {
+                    self.revision += 1;
+                }
+            } else if o.id == 4 {
+                let wide = self.size.x.max(self.size.z).max(half);
+                let by = Quat::from_rotation_y((self.sun + 180.0).to_radians()) * vec3(0.0, self.size.y * 1.1, wide * 1.6 + 0.6);
+                o.position = (at + by).to_array();
+            }
+        }
+        for c in [&mut self.goal, &mut self.now] {
+            (c.at.x, c.at.z) = (at.x, at.z);
+        }
+    }
+    /// Look at it from this side: 0 is the front.
+    pub fn from_side(&mut self, yaw: f32) {
+        self.goal.yaw = yaw;
     }
 
     /// Put a model on the stage. Nothing is built again when it stands there already.
@@ -298,6 +426,28 @@ impl Stage {
         n.pitch += (g.pitch - n.pitch) * k;
         n.far += (g.far - n.far) * k;
         n.at += (g.at - n.at) * k;
+        if let Some(t) = &mut self.trial {
+            self.late = (self.late + dt).min(0.1);
+            while self.late >= STEP {
+                self.late -= STEP;
+                if t.playing {
+                    t.time += STEP * t.pace;
+                    if t.time >= t.seconds {
+                        t.time = if t.repeats { t.time % t.seconds } else { 0.0 };
+                        t.rounds += 1;
+                        if !t.repeats {
+                            self.motion = Motion::default();
+                        }
+                    }
+                }
+                let (at, turn) = t.place();
+                let going = Going { scale: self.size.y / t.rig.height.max(0.01), at: at + Vec3::Y * self.size.y * 0.5, turn: Quat::from_rotation_y(turn), seed: 1, ..Default::default() };
+                self.motion.face = self.face;
+                self.motion.show(&t.rig, t.clip, t.time);
+                self.motion.step(&t.rig, None, going);
+            }
+            return self.follow();
+        }
         let Some(rig) = doc.library.find(&self.model).and_then(|i| doc.library.models[i].1.rig.as_ref()) else { return };
         self.motion.fit(rig);
         self.motion.face = self.face;
@@ -310,7 +460,7 @@ impl Stage {
     }
     /// How the model stands at this moment.
     pub fn figures(&self, doc: &Doc) -> HashMap<u32, (Figure, Face)> {
-        let rig = doc.library.find(&self.model).and_then(|i| doc.library.models[i].1.rig.as_ref());
+        let rig = self.trial.as_ref().map(|t| &t.rig).or_else(|| doc.library.find(&self.model).and_then(|i| doc.library.models[i].1.rig.as_ref()));
         let Some(rig) = rig.filter(|_| self.moving()) else { return HashMap::new() };
         let face = Face { shown: self.motion.shown_face(&rig.moods), wanted: self.motion.face };
         HashMap::from([(1, (rig.figure(&self.motion.pose(rig, self.late / STEP)), face))])

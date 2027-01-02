@@ -571,6 +571,8 @@ mod tests {
         wait(&mut p, 1.0);
         assert_eq!(shown(&p, "rounds"), json!(30));
         assert!(p.game().world.held.len() >= 3, "its parts are in the view");
+        // At the chest. Straight ahead is the top of the target, where chance and the kick let shots go over it.
+        p.run("player.pitch = -4").unwrap();
         press(&mut p, "mouse1", 0.5);
         let left = shown(&p, "rounds").as_f64().unwrap();
         assert!((24.0..28.0).contains(&left), "{left} left after half a second");

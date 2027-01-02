@@ -526,8 +526,15 @@ impl Library {
         self.models.extend(made.into_iter().map(|(i, m)| (wanted[i].to_string(), m)));
         count
     }
-    /// Load a model if it isn't loaded yet. Returns true if the list has changed.
+    /// Load a model if it isn't loaded yet, with the motions that it has been given. Returns true if the list has changed.
     pub fn need(&mut self, folder: &Path, name: &str) -> Result<bool, String> {
+        let new = self.load(folder, name)?;
+        if new && let (Some((_, model)), Some(root)) = (self.models.last_mut(), folder.parent()) {
+            crate::motion::give::dress(root, name, model);
+        }
+        Ok(new)
+    }
+    fn load(&mut self, folder: &Path, name: &str) -> Result<bool, String> {
         if self.find(name).is_some() {
             return Ok(false);
         }
@@ -615,6 +622,8 @@ impl Library {
     pub fn import_motion(&mut self, folder: &Path, name: &str, source: &Path, call: Option<&str>) -> Result<Vec<String>, String> {
         let model = self.find(name).map(|i| &mut self.models[i].1).ok_or_else(|| format!("there is no model called '{name}'"))?;
         let old = model.rig.clone().ok_or_else(|| format!("'{name}' has no skeleton, so it can't take over animations"))?;
+        // What the project has given it stays in its own file.
+        let old = old.bare.clone().unwrap_or(old);
         if std::fs::metadata(source).map_err(|e| format!("{}: {e}", source.display()))?.len() > MAX_FILE {
             return Err("the file is larger than 600 MB".into());
         }

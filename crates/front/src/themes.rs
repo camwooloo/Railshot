@@ -82,7 +82,7 @@ pub struct Tool {
     pub asks: [&'static str; 3],
 }
 
-pub const TOOLS: [Tool; 13] = [
+pub const TOOLS: [Tool; 14] = [
     Tool {
         name: "Scene",
         title: "Build a scene",
@@ -103,6 +103,13 @@ pub const TOOLS: [Tool; 13] = [
         about: "Faces, hair, outfits and moves, all made by the engine.",
         icon: icon::PEOPLE,
         asks: ["Make a tall knight with a scarred face and short silver hair.", "Give the hero a torn red cape that moves in the wind.", "Make a baker who gives me a quest."],
+    },
+    Tool {
+        name: "Motions",
+        title: "Animate somebody",
+        about: "Over 200 movements to choose, change, join and give to anyone with arms and legs.",
+        icon: icon::MOTION,
+        asks: ["Give my hero a heavier walk that leans ahead a little.", "Make a vault over low walls that goes on into a sprint.", "Let the guard look around and scratch their head while waiting."],
     },
     Tool {
         name: "Looks",
@@ -182,7 +189,7 @@ pub struct Game {
     pub about: &'static str,
 }
 
-pub const GAMES: [Game; 12] = [
+pub const GAMES: [Game; 13] = [
     Game { id: "village-quest", name: "Village quest", about: "Third person" },
     Game { id: "neon-city", name: "Neon city", about: "First person" },
     Game { id: "side-platformer", name: "Side platformer", about: "Side view" },
@@ -194,6 +201,7 @@ pub const GAMES: [Game; 12] = [
     Game { id: "ember-ruins", name: "Ember ruins", about: "Anime" },
     Game { id: "wild-valley", name: "Wild valley", about: "Open world" },
     Game { id: "raider-keep", name: "Raider keep", about: "Fights" },
+    Game { id: "rooftop-run", name: "Rooftop run", about: "Fast movement" },
     Game { id: "target-town", name: "Target town", about: "Weapons" },
 ];
 
@@ -234,7 +242,7 @@ macro_rules! pictures {
 pictures!(
     "red-moor", "rainy-neon", "anime", "crimson-hall", "winter", "retro-pixel", "horror", "space", "golden-hour", "summer-road", "hand-painted",
     "low-poly", "noir", "comic-ink", "dreamy-pastel", "cartoon", "realistic-day", "overcast", "moonlit-night", "dark-anime", "dark-hall",
-    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "target-town",
+    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "rooftop-run", "target-town",
     "fallen-keep", "fallen-keep-red", "summer-road-dusk", "landing-bay",
 );
 

@@ -41,6 +41,8 @@ pub struct Doc {
     pub revision: u64,
     /// Goes up when models or style colours change.
     pub assets_revision: u64,
+    /// Goes up whenever a motion of the project or who has it changes.
+    pub motions_revision: u64,
     saved: Scene,
     /// The revision that `unsaved` last looked at, and what it found.
     differs: std::cell::Cell<(u64, bool)>,
@@ -86,6 +88,7 @@ impl Doc {
             selected: None,
             revision: 1,
             assets_revision: 1,
+            motions_revision: 0,
             undo: vec![],
             redo: vec![],
             before: None,
@@ -105,7 +108,7 @@ impl Doc {
     fn scene_path(&self, name: &str) -> Result<PathBuf, String> {
         Ok(self.root.join("scenes").join(format!("{}.json", plain_name(name)?)))
     }
-    fn models(&self) -> PathBuf {
+    pub fn models(&self) -> PathBuf {
         self.root.join("models")
     }
 
@@ -134,9 +137,31 @@ impl Doc {
         Ok(())
     }
 
+    /// Let every figure that is loaded have what it has been given, and nothing else. Returns whether that changes anybody.
+    pub fn learn_motions(&mut self, root: &Path) -> bool {
+        use crate::motion::give;
+        let given = give::given(root);
+        let for_all = given.get(give::EVERYBODY).is_some_and(|m| !m.is_empty());
+        let mut any = false;
+        for (name, model) in &mut Rc::make_mut(&mut self.library).models {
+            if model.rig.as_ref().is_some_and(|r| r.bare.is_some() || r.limbs.is_some() && (for_all || given.contains_key(name))) {
+                give::dress(root, name, model);
+                any = true;
+            }
+        }
+        self.assets_revision += any as u64;
+        any
+    }
+
     fn make_blocks<'a>(&mut self, names: impl Iterator<Item = &'a str> + Clone) {
         if names.clone().any(|n| n.starts_with(crate::kit::PREFIX) && self.library.find(n).is_none()) {
-            self.assets_revision += Rc::make_mut(&mut self.library).make_blocks(names) as u64;
+            let library = Rc::make_mut(&mut self.library);
+            let made = library.make_blocks(names);
+            let first = library.models.len() - made;
+            for (name, model) in &mut library.models[first..] {
+                crate::motion::give::dress(&self.root, name, model);
+            }
+            self.assets_revision += made as u64;
         }
     }
 
@@ -418,6 +443,8 @@ impl Doc {
                 Err(e) => problems.push(format!("{}: {e}", f.file_name().unwrap_or_default().to_string_lossy())),
             }
         }
+        let root = self.root.clone();
+        self.learn_motions(&root);
         self.assets_revision += 1;
         self.revision += 1;
         let mut about = self.model_info(model, false);
@@ -441,7 +468,8 @@ impl Doc {
         std::fs::write(path, text).map_err(|e| format!("the character could not be saved: {e}"))
     }
     /// Use this model for a character from now on.
-    pub fn show_character(&mut self, full: &str, model: crate::assets::Model) {
+    pub fn show_character(&mut self, full: &str, mut model: crate::assets::Model) {
+        crate::motion::give::dress(&self.root, full, &mut model);
         let library = Rc::make_mut(&mut self.library);
         let new = model.size;
         match library.find(full) {
@@ -1256,8 +1284,22 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
                 scene.roblox = None;
             }
             if !op["player"].is_null() {
+                let mut new = op["player"].as_object().ok_or("'player' must be a set of fields")?.clone();
+                // Just true or false switches fast movement on and off.
+                if let Some(kind) = new.get("kind").and_then(|k| serde_json::from_value(k.clone()).ok()) {
+                    scene.player.kind = kind;
+                }
+                match new.get("agile") {
+                    Some(Value::Bool(on)) => {
+                        scene.player.quicken(*on);
+                        new.remove("agile");
+                    }
+                    Some(Value::Object(_)) => scene.player.quicken(true),
+                    Some(Value::Null) => scene.player.quicken(false),
+                    _ => {}
+                }
                 let Value::Object(mut fields) = json!(scene.player) else { return Err("internal error".into()) };
-                merge(&mut fields, op["player"].as_object().ok_or("'player' must be a set of fields")?);
+                merge(&mut fields, &new);
                 scene.player = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("player field: {e}"))?;
             }
             if !op["sound"].is_null() {
@@ -1295,8 +1337,13 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
+
+    /// An empty project of its own for a test.
+    pub fn project(name: &str) -> Doc {
+        doc(name)
+    }
 
     fn doc(name: &str) -> Doc {
         let root = std::env::temp_dir().join(format!("railshot-test-{}-{name}", std::process::id()));

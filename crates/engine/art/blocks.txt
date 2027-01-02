@@ -60,6 +60,10 @@ bus-stop
 food-stand
 container
 barrier
+rooftop
+billboard
+roof-pipes
+roof-vent
 person
 slime
 dungeon-wall

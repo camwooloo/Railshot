@@ -182,6 +182,17 @@ fn choose_place(window: &Window) -> Option<std::path::PathBuf> {
 fn choose_place(_: &Window) -> Option<std::path::PathBuf> {
     None
 }
+#[cfg(windows)]
+fn choose_motion(window: &Window) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_parent(window).set_title("A recorded movement").add_filter("Movements", &["bvh", "fbx", "glb", "gltf", "json"]).pick_file()
+}
+#[cfg(not(windows))]
+fn choose_motion(_: &Window) -> Option<std::path::PathBuf> {
+    None
+}
+fn is_motion(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("bvh"))
+}
 fn is_place(p: &Path) -> bool {
     p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["rbxl", "rbxlx", "rbxm", "rbxmx"].iter().any(|r| e.eq_ignore_ascii_case(r)))
 }
@@ -1057,10 +1068,10 @@ impl Engine {
     /// What the player wants, from the keys and sticks that belong to it.
     fn moves(&mut self, dt: f32) -> Input {
         let Some(p) = &mut self.play else { return Input::default() };
-        let (m, jump, turn) = {
+        let (m, jump, dash, turn) = {
             let g = &mut *p.game_mut();
             let i = &mut g.world.input;
-            (i.moves(), i.take_jump(), self.store.controls().stick_turn)
+            (i.moves(), i.take_jump(), i.take_dash(), self.store.controls().stick_turn)
         };
         if m.look != Vec2::ZERO && self.bench.is_none() {
             let t = self.store.taste();
@@ -1068,7 +1079,7 @@ impl Engine {
             let speed = m.look * m.look.length() * turn.to_radians() * t.stick_speed * dt;
             p.look(speed.x, if t.invert_look { speed.y } else { -speed.y } * 0.62);
         }
-        Input { walk: m.walk, run: m.run, jump, let_go: !m.jump }
+        Input { walk: m.walk, run: m.run, jump, let_go: !m.jump, hold: m.jump, crouch: m.crouch, dash }
     }
 
     fn key(&self, k: KeyCode) -> f32 {
@@ -1112,7 +1123,9 @@ impl Engine {
         self.read_pad();
         let mut input = self.moves(dt);
         if let Some(w) = &mut self.walk {
-            input = w.input;
+            // What a tool holds down counts like the keys of a player.
+            let held = if w.keys.is_empty() { Input::default() } else { input };
+            input = Input { jump: w.input.jump || held.jump, hold: w.input.hold || held.hold, crouch: held.crouch, dash: held.dash, ..w.input };
             if let Some(p) = &self.play
                 && !w.keys.is_empty()
             {
@@ -1652,6 +1665,11 @@ impl Engine {
                 None
             }
             Action::Choose { folder } => choose(&self.window, folder).map(|path| self.editor.bring_in(&mut self.doc, &path)),
+            Action::ChooseMotion => choose_motion(&self.window).map(|p| self.editor.bring_motions(&mut self.doc, &[p])),
+            Action::BringIn(paths) if self.editor.desk() == Some(Desk::Motions) || paths.iter().all(|p| is_motion(p)) => {
+                self.editor.go_to(Desk::Motions);
+                Some(self.editor.bring_motions(&mut self.doc, &paths))
+            }
             Action::BringIn(paths) if paths.iter().any(|p| is_place(p)) => {
                 let said = paths.iter().find(|p| is_place(p)).map_or(Err("there is no place".into()), |p| self.bring_place(p));
                 self.editor.go_to(Desk::Roblox);
@@ -2241,6 +2259,8 @@ impl Engine {
                     run: r.args["run"] == true,
                     jump: r.args["jump"] == true,
                     let_go: false,
+                    hold: r.args["jump"] == true,
+                    ..Default::default()
                 };
                 let left = n("seconds").unwrap_or(1.0).clamp(0.0, 30.0);
                 self.walk = Some(Walk { input, left, keys, reply: r.reply });
@@ -2437,6 +2457,31 @@ impl Engine {
                 merge(&mut about, json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(image.png()?) }));
                 Ok(about)
             }
+            "preview_motion" => {
+                if self.play.is_some() || self.bench.is_some() {
+                    return Err("stop playing first".into());
+                }
+                let turn = self.need_turn()?;
+                let began = Instant::now();
+                self.need_card()?;
+                // The renderer has to know about models before it can show anything.
+                self.sync();
+                let r = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
+                let window = !r.offscreen();
+                r.set_offscreen(true);
+                let made = crate::motion::tools::preview(&mut self.doc, r, args);
+                if window {
+                    r.set_offscreen(false);
+                }
+                // The open scene and its models come back with the next frame.
+                self.seen = (0, 0);
+                self.lit = 0;
+                self.end_turn(turn, began);
+                let (image, mut about) = made?;
+                merge(&mut about, json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(image.png()?) }));
+                Ok(about)
+            }
+            command if crate::motion::tools::knows(command) => crate::motion::tools::answer(&mut self.doc, command, args),
             command if crate::vfx::tools::knows(command) => crate::vfx::tools::answer(&mut self.doc, command, args),
             "scripts" => {
                 let used = |name: &str| {
@@ -2856,6 +2901,10 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "save_game" => format!("Saved the game as {}", of("slot")),
         "load_game" => format!("Loaded the saved game {}", of("slot")),
         "import_model" | "import_material" => format!("Imported {}", of("name")),
+        "write_motion" | "change_motion" => format!("Changed the motion {}", of("name")),
+        "preview_motion" => format!("Looked at the motion {}", of("name")),
+        "give_motion" => format!("Gave {} a motion", of("model")),
+        "import_motion" => "Imported a motion".into(),
         "import_animations" => format!("Imported animations for {}", of("model")),
         _ => return None,
     })

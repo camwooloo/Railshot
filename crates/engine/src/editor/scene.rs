@@ -1013,6 +1013,17 @@ fn player(ui: &mut Ui, c: &Palette, doc: &mut Doc) {
         w::slider(ui, c, "Camera motion", "Bobbing, dipping on landing and leaning. 0 is perfectly still", &mut p.camera_motion, (0.0, 2.0), "", Some(usual.camera_motion));
         w::amount(ui, c, "Height", "", &mut p.height, 0.01, (0.2, 20.0), " m");
     }
+    if p.kind != PlayerKind::None {
+        let mut on = p.agile.is_some();
+        if w::switch(ui, c, "Fast movement", "Dashes, slides, jumps off walls, climbing ledges, diving and riding cables, with stamina. Speed, jumps and camera that are still the usual ones change to what fits. Q dashes and Ctrl crouches, unless the game says otherwise", &mut on) {
+            p.quicken(on);
+        }
+        if let Some(a) = &mut p.agile {
+            for s in crate::scene::AGILE {
+                w::slider_to(ui, c, s.label, s.about, (s.of)(a), (s.range.0, s.range.1), (s.range.0.min(0.1), s.range.2), s.unit, Some(*(s.of)(&mut Default::default())));
+            }
+        }
+    }
     if !matches!(p.kind, PlayerKind::None | PlayerKind::FirstPerson) {
         w::slider(ui, c, "Distance", "How far the camera is from the player", &mut p.camera_distance, (0.5, 50.0), " m", Some(4.5));
     }

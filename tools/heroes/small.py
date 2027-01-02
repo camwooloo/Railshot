@@ -16,6 +16,26 @@ def column(doc, blob, i):
     a = doc["accessors"][i]; v = doc["bufferViews"][a["bufferView"]]; c, t = COUNT[a["type"]], KIND[a["componentType"]]; step = v.get("byteStride", c * np.dtype(t).itemsize)
     b = np.frombuffer(blob, "u1", step * a["count"], v["byteOffset"] + a.get("byteOffset", 0)).reshape(-1, step); return np.ascontiguousarray(b[:, :c * np.dtype(t).itemsize]).view(t)
 
+def plain(data):
+    """What a packed file holds, with every view as it was before, for tools that look at it."""
+    doc, blob = read(data)
+    if EXT not in doc.get("extensionsUsed", []): return doc, blob
+    out = bytearray()
+    for v in doc["bufferViews"]:
+        e = v.pop("extensions")[EXT]; d = blob[e["byteOffset"]:e["byteOffset"] + e["byteLength"]]; n, step = e["count"], e["byteStride"]
+        a = mo.decode_index_buffer(n, step, d) if e["mode"] == "TRIANGLES" else np.ascontiguousarray(mo.decode_vertex_buffer(n, step, d)).reshape(-1).view("u1").reshape(n, step)
+        if e.get("filter") == "EXPONENTIAL":
+            a = a.view("<u4"); m = a.astype(np.int64) & 0xffffff; k = (a >> 24).astype(int); a = ((m - (m >> 23 << 24)) * 2. ** (k - (k >> 7 << 8))).astype("<f4")
+        elif e.get("filter") == "OCTAHEDRAL":
+            a = a.view("i1" if step == 4 else "<i2"); p = a[:, :3] / a[:, 2:3].astype(float); p[:, 2] = 1 - np.abs(p[:, :2]).sum(1); back = np.minimum(p[:, 2:], 0); p[:, :2] += np.where(p[:, :2] >= 0, back, -back)
+            a = a.copy(); a[:, :3] = np.round(p / np.linalg.norm(p, axis=1, keepdims=True) * np.iinfo(a.dtype).max)
+        elif e.get("filter") == "QUATERNION":
+            a = a.view("<i2"); i = a[:, 3] & 3; p = a[:, :3] / (a[:, 3:] | 3) / np.sqrt(2); w = np.sqrt(np.maximum(1 - (p * p).sum(1), 0)); r = np.arange(len(a)); q = np.zeros((len(a), 4)); q[r, i] = w
+            for n in range(3): q[r, (i + n + 1) % 4] = p[:, n]
+            a = np.round(q * 32767).astype("<i2")
+        v["byteOffset"] = len(out); out += np.ascontiguousarray(a).tobytes(); out += b"\0" * (-len(out) % 4)
+    return doc, bytes(out)
+
 def steps(a, bits):
     """Numbers as so many steps to 1, the way the filter EXPONENTIAL has them."""
     return (np.round(a.astype(float) * 2 ** bits).astype(np.int64) & 0xffffff | (-bits & 255) << 24).astype("<u4")

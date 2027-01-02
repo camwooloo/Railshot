@@ -79,9 +79,12 @@ them in one step.
 | **Low gravity** | **Third person, anime** | |
 | <img src="docs/games/moon-base.jpg" alt="Domes and a glowing reactor on a moon"> | <img src="docs/games/shrine-hill.jpg" alt="An anime heroine below a red gate and cherry trees"> | <img src="docs/games/ember-ruins.jpg" alt="An anime wanderer in a red cape on the road to a ruined castle"> |
 | `--game moon-base` | `--game shrine-hill` | `--game ember-ruins` |
-| **Open world** | **Fights** | **First person, weapons** |
-| <img src="docs/games/wild-valley.jpg" alt="A ruined tower in a green valley with autumn trees and mountains all around"> | <img src="docs/games/raider-keep.jpg" alt="Raiders surround an anime wanderer in the court of an old keep"> | <img src="docs/games/target-town.jpg" alt="A rifle held in first person in a sunny training town with targets"> |
-| `--game wild-valley` | `--game raider-keep` | `--game target-town` |
+| **Open world** | **Fights** | **Fast movement** |
+| <img src="docs/games/wild-valley.jpg" alt="A ruined tower in a green valley with autumn trees and mountains all around"> | <img src="docs/games/raider-keep.jpg" alt="Raiders surround an anime wanderer in the court of an old keep"> | <img src="docs/games/rooftop-run.jpg" alt="An anime runner on a roof high above a city, with lit signs ahead"> |
+| `--game wild-valley` | `--game raider-keep` | `--game rooftop-run` |
+| **First person, weapons** | | |
+| <img src="docs/games/target-town.jpg" alt="A rifle held in first person in a sunny training town with targets"> | | |
+| `--game target-town` | | |
 
 `--game blank` is a meadow and a player for a game of your own. A scene can also have no player at all, when a script does
 everything.
@@ -167,6 +170,9 @@ in your own words, then change any of its settings and save it as your own. Thes
   ![The Effects page](docs/effects.jpg)
 - **Movement that feels good from the start.** Forgiving jumps, quick starts and stops, soft cameras, and a walking, running and
   jumping character with eight outfits. All of it can be tuned or replaced.
+- **Fast movement at the flick of a switch.** Dashes on the ground and in the air, long jumps out of them, slides, jumps
+  off walls, climbing over ledges and sliding on from them, dives, a grappling hook and cables to ride, all tied together by stamina and by speed that carries over from one move to the next. Running
+  along walls, rolls and gliding can be switched on too, and 26 sliders make it yours. Try it with `--game rooftop-run`.
 - **Enemies that think:** they patrol, see and hear, find their way around walls, call each other, take cover, surround you,
   search when they have lost you, and go home again. Four kinds, or any character of your own. AI tools place and test them too.
 - **Ready-made scripts** for coins, keys, doors, springs, moving and crumbling platforms, checkpoints, creatures, talking
@@ -194,10 +200,13 @@ in your own words, then change any of its settings and save it as your own. Thes
   Characters keep their skeleton and animations: they stand, walk, run and jump by themselves as they are moved, and scripts
   play the rest. More animations for the same skeleton, such as those from Mixamo, can be added from separate files.
 - **Game scripts** in [Luau](https://luau.org), a small and fast language. They reload while you play.
+- **Motions.** Over 200 movements come along: walks, runs, turns, vaults, sitting down, opening doors, waving. The Motions page shows all of
+  them moving. Cut, join, mirror and slow them down, put a wave over a walk, bend single joints, make steps for any speed, or import a
+  recording (BVH, FBX, GLB), and give the result to anybody with arms and legs. AI tools can do all of this too.
 - **Cutscenes.** The Cutscenes page has a camera, actors, words and sounds on one timeline. Characters walk, act and speak, and the game goes on
   from where the cutscene ends. Try `--scene uninvited`.
 - **Bodies with weight.** Feet fit stairs and slopes, and anyone can be knocked over, fall by physics and get up again.
-- **Everything in one window.** Scene, characters, looks, graphics, blocks, effects, menus, cutscenes, music, controls and live AI tests are pages of one program, light or dark.
+- **Everything in one window.** Scene, characters, motions, looks, graphics, blocks, effects, menus, cutscenes, music, controls and live AI tests are pages of one program, light or dark.
   Drag blocks into the scene, move, turn and size them, and press Play or F1 to walk through it at once.
 - **Your game as its own program.** Press Export, choose a name and an icon, and send the exe to friends or put it on Steam. Players
   need nothing else. Play tests any scene with one press before, and AI tools can do all of this too.
@@ -322,6 +331,7 @@ cargo build --release
 | --- | --- |
 | Click, Esc | Catch and free the mouse |
 | WASD, Shift, Space | Walk, run, jump |
+| Q, Ctrl | Dash and slide, in games with fast movement. With a gamepad: RB and B |
 | F1 | Switch between playing and the editor |
 | Left stick, right stick, A | The same with a gamepad: walk, look around, jump |
 | F2 | In the editor: music and sound effects, and back to the scene |
@@ -430,7 +440,8 @@ of the program, and `crates/start` installs, updates and opens it. `installer` m
 [wgpu](https://wgpu.rs), [winit](https://github.com/rust-windowing/winit), [Rapier](https://rapier.rs),
 [Kira](https://github.com/tesselode/kira), [egui](https://github.com/emilk/egui), [Luau](https://luau.org) through
 [mlua](https://github.com/mlua-rs/mlua), [ufbx](https://github.com/ufbx/ufbx), [gltf](https://github.com/gltf-rs/gltf) and the
-[Rust MCP library](https://github.com/modelcontextprotocol/rust-sdk).
+[Rust MCP library](https://github.com/modelcontextprotocol/rust-sdk). The movements on the Motions page are made with
+[Ajian Motion](https://github.com/Ajian-Motion/ajian-motion) ([MIT license](crates/engine/src/motion/LICENSE-AJIAN-MOTION.txt)).
 
 ## License
 
