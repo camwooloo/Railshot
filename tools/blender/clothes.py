@@ -81,6 +81,60 @@ def leg(s, loose=.02, start=.93, end=.10, hem=None, **more):
     n = wrap([((s * side(y), y, float(z(y))), float(w(y) + full(y)), float(w(y) * 1.1 + full(y))) for y in ys], **more); n.leg = True
     n.hold = lambda u, v: smooth(.22, .06, v); return n
 
+def coat(loose=.045, top=1.335, hem=.35, flare=.10, open=.05, waist=1.06, folds=.012, rows=64, around=100):
+    """A long coat that is open in front, from the neck to the hem. `open` is half of the gap in front at the hem, in turns, and a third of that at the chest.
+    `flare` widens the hem, `folds` gives it pleats below the waist."""
+    ys = np.concatenate([np.linspace(top, waist, int(rows * .5), endpoint=False), np.linspace(waist, hem, rows - int(rows * .5))]); t = np.linspace(0, 1, around)
+    wide = curve([(.0, .140), (.86, .138), (.93, .140), (.98, .128), (1.03, .116), (1.08, .116), (1.13, .126), (1.185, .140), (1.235, .150), (1.278, .153), (1.313, .124), (1.335, .084)], ys)
+    deep = curve([(.0, .112), (.86, .110), (.93, .114), (.98, .104), (1.03, .092), (1.08, .092), (1.13, .099), (1.185, .109), (1.235, .101), (1.278, .085), (1.313, .070), (1.335, .060)], ys)
+    low = smooth(waist, hem, ys) * .35 + np.clip((waist - ys) / (waist - hem), 0, 1) ** .6 * .65; full = loose * smooth(1.35, 1.27, ys) + .006 - .016 * np.exp(-((ys - waist) / .05) ** 2) + flare * low
+    gap = open * (.35 + .65 * low); a = (gap[:, None] + (1 - 2 * gap[:, None]) * t) * math.tau
+    wave = folds * np.sqrt(low)[:, None] * (np.sin(a * 9) + .5 * np.sin(a * 14 + 1.7)); z = -.014 * smooth(1.2, 1.31, ys)
+    n = Net(np.stack([np.sin(a) * ((wide + full)[:, None] + wave), np.broadcast_to(ys[:, None], a.shape), z[:, None] + np.cos(a) * ((deep + full + .048 * smooth(waist - .03, waist - .16, ys))[:, None] + wave)], -1), False); belt = (top - waist) / (top - hem)
+    at = np.interp(np.linspace(0, 1, rows), np.linspace(0, 1, rows), ys); n.hold = lambda u, v: np.maximum(smooth(.10, .03, v), np.exp(-((at[:, None] - waist) / .02) ** 2)); return n
+
+def hood(big=1.0, rows=15, around=48):
+    """A hood that lies on the back: a thick roll around the neck, deepest behind. Sew it on="chest"."""
+    a = np.linspace(0, math.tau, around, endpoint=False); back = (1 - np.cos(a)) / 2; thick = (.016 + .026 * back) * big
+    ring = np.stack([np.sin(a) * (.082 + .030 * back * big), 1.338 - .022 * (1 - back) - .010 * back, -.014 + np.cos(a) * (.070 + .050 * back * big)], -1); way = np.stack([np.sin(a), 0 * a, np.cos(a)], -1)
+    return Net(np.stack([ring + way * (np.sin(q) * thick)[:, None] + np.array([0, 1, 0]) * (np.cos(q) * thick * (.9 + .5 * back))[:, None] for q in np.linspace(0, math.tau, rows)]))
+
+def path(points, rows):
+    """A smooth way through points, in even steps."""
+    p = np.asarray(points, float); p = np.concatenate([2 * p[:1] - p[1:2], p, 2 * p[-1:] - p[-2:-1]]); out = []
+    for i in range(1, len(p) - 2):
+        f = np.linspace(0, 1, 24, endpoint=False)[:, None]; a, b, c, d = p[i - 1:i + 3]; out.append(.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f ** 2 + (3 * b - a - 3 * c + d) * f ** 3))
+    q = np.concatenate(out + [p[-2:-1]]); far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]; t = np.linspace(0, far[-1], rows); return np.stack([np.interp(t, far, q[:, i]) for i in range(3)], -1)
+
+def band(points, face, wide=.025, thick=.004, rows=None):
+    """A flat strap along `points`. `face` is the direction that its front looks to, one for all or one for each point. That front has u from 0.75 to 1 in the picture. `wide` may be one number for each point."""
+    p = np.asarray(points, float); f = np.broadcast_to(np.asarray(face, float), p.shape); wide = np.broadcast_to(np.asarray(wide, float), len(p))
+    if rows: k = np.linspace(0, 1, len(p)); t = np.linspace(0, 1, rows); p = path(p, rows); f = np.stack([np.interp(t, k, f[:, i]) for i in range(3)], -1); wide = np.interp(t, k, wide)
+    way = np.gradient(p, axis=0); round_ = np.linalg.norm(p[0] - p[-1]) < 1e-6
+    if round_: way[0] = way[-1] = p[1] - p[-2]
+    way /= np.linalg.norm(way, axis=1, keepdims=True) + 1e-12; side = np.cross(way, f); side /= np.linalg.norm(side, axis=1, keepdims=True) + 1e-12; out = np.cross(side, way)
+    cut = np.array([(.44, 1), (.5, 0), (-.5, 0), (-.44, 1)]); return Net(p[:, None] + side[:, None] * (cut[:, 0] * wide[:, None])[..., None] + out[:, None] * (cut[:, 1] * thick)[None, :, None])
+
+def strap(net, points, wide=.025, thick=.004, off=.003, rows=40):
+    """A strap that lies on a net, through points (u, v) of it. (0, .5) to (1, .5) goes all the way around. Its bones are those of the net below: sew it with on=net."""
+    k = np.linspace(0, 1, len(points)); t = np.linspace(0, 1, rows); u, v = [np.interp(t, k, [q[i] for q in points]) for i in (0, 1)]; n = net.normals()
+    if (n * (net.pos - net.pos.mean(1, keepdims=True))).sum() < 0: n = -n
+    f = net.at(n, v, u); f /= np.linalg.norm(f, axis=-1, keepdims=True); b = band(net.at(net.pos, v, u) + f * off, f, wide, thick); b.lies = (net, v, u); return b
+
+def cord(points, thick=.003, around=6, rows=None):
+    """A round cord or wire along points. The same point at both ends closes it."""
+    p = path(points, rows) if rows else np.asarray(points, float); way = np.gradient(p, axis=0)
+    if np.linalg.norm(p[0] - p[-1]) < 1e-6: way[0] = way[-1] = p[1] - p[-2]
+    way /= np.linalg.norm(way, axis=1, keepdims=True) + 1e-12; x = np.cross(way, [.31, .2, .93]); x /= np.linalg.norm(x, axis=1, keepdims=True); y = np.cross(way, x); a = np.arange(around) / around * math.tau
+    return Net(p[:, None] + (x[:, None] * np.cos(a)[None, :, None] + y[:, None] * np.sin(a)[None, :, None]) * thick)
+
+def buckle(net, u, v, wide=.034, high=.034, thick=.0032, off=.006, turn=0.0):
+    """A frame with a bar, lying on a net or a strap at (u, v). Sew it with on=net, colour="detail" or "trim"."""
+    n = net.normals()
+    if (n * (net.pos - net.pos.mean(1, keepdims=True))).sum() < 0: n = -n
+    at, f = net.at(net.pos, v, u), net.at(n, v, u); f = f / np.linalg.norm(f); x = net.at(net.pos, v, u + .01) - net.at(net.pos, v, u - .01 if net.closed or u > .01 else u); x -= f * (x @ f); x /= np.linalg.norm(x); y = np.cross(f, x); c, s = math.cos(turn), math.sin(turn); x, y = x * c + y * s, y * c - x * s
+    q = [(-.5, 0), (-.5, .42), (-.42, .5), (.42, .5), (.5, .42), (.5, -.42), (.42, -.5), (-.42, -.5), (-.5, -.42), (-.5, 0), (.5, 0)]; b = cord([at + f * off + x * a * wide + y * b * high for a, b in q], thick, 6); b.lies = (net, np.full(len(q), float(v)), np.full(len(q), float(u))); return b
+
 # ---- Falling
 
 def fall(nets, hold=None, frames=40, stiff=8.0, heavy=.2, gravity=.7, long=1.0, body=True, together=False, shoes=False, calm=2):
@@ -142,10 +196,10 @@ def blur(a, sigma, wrap_x):
 
 class Piece:
     """One piece of clothing. `replaces`: nothing (it goes on top), top, bottom, shoes or head. `mirror`: it is the left one of a pair."""
-    def __init__(s, about="", replaces="nothing", color="#45464e", detail="#18a9a4", mirror=False, size=1024):
+    def __init__(s, about="", replaces="nothing", color="#45464e", detail="#18a9a4", mirror=False, size=1024, trim="#b9b4ac"):
         if replaces not in ("nothing", "top", "bottom", "shoes", "head"): raise SystemExit(f"replaces can't be {replaces}")
-        s.info = dict(about=about, replaces=replaces, color=color, detail=detail, mirror=mirror); s.n = size
-        s.ink, s.shade, s.second = np.zeros((size, size)), np.ones((size, size)), np.zeros((size, size)); s.parts, s.taken = [], []
+        s.info = dict(about=about, replaces=replaces, color=color, detail=detail, trim=trim, mirror=mirror); s.n = size
+        s.ink, s.shade, s.second, s.third = np.zeros((size, size)), np.ones((size, size)), np.zeros((size, size)), np.zeros((size, size)); s.chains = []; s.parts, s.taken = [], []
     def region(s, r):
         x0, y0, x1, y1 = r
         if not (0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1): raise SystemExit(f"the region {r} must be (left, top, right, bottom), from 0 to 1")
@@ -155,13 +209,15 @@ class Piece:
         if (np.cross(P[f[:, 2]] - P[f[:, 0]], P[f[:, 3]] - P[f[:, 1]]) * N[f[:, 0]]).sum() < 0: f = f[:, ::-1]
         f = np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]]); f = f[np.linalg.norm(np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]), axis=1) > 1e-10]
         s.parts.append((name, P, N, uv.reshape(-1, 2), {b: np.broadcast_to(v, (r, c)).ravel() for b, v in w.items()}, f))
-    def sew(s, net, region, on="body", folds=1.0, inside=.10):
+    def sew(s, net, region, on="body", folds=1.0, inside=.10, colour="main", lining="main", swing=None):
         """Adds a net. `region` is its own place in the picture: (left, top, right, bottom) from 0 to 1, which nothing else may use.
-        `folds`: how strongly the folds are drawn. `inside`: how much of the lower end also gets a lining, which is seen from below."""
+        `folds`: how strongly the folds are drawn. `inside`: how much of the lower end also gets a lining, which is seen from below: 1 for an open coat.
+        `colour` and `lining`: main, detail or trim. `swing` lets its lower part swing by itself, see swing_shares. `on` may also be the net that it lies on, as strap and buckle give it."""
         x0, y0, x1, y1 = s.region(region)
         for q in s.taken:
             if region[0] < q[2] and q[0] < region[2] and region[1] < q[3] and q[1] < region[3]: raise SystemExit(f"the regions {region} and {q} lie over each other")
-        s.taken.append(region); nor = net.normals(); rows, cols = net.pos.shape[:2]; w = shares(net.pos, on)
+        s.taken.append(region); nor = net.normals(); rows, cols = net.pos.shape[:2]; w = s.same(net, on) if isinstance(on, Net) else shares(net.pos, on)
+        if swing: w = s.swing_shares(net, w, **swing)
         # Outwards is away from the middle of each row.
         if (nor * (net.pos - net.pos.mean(1, keepdims=True))).sum() < 0: nor = -nor
         net.nor, net.w, net.r = nor, w, region; P, N = net.whole(net.pos), net.whole(nor); c = P.shape[1]
@@ -170,7 +226,10 @@ class Piece:
         k = max(2, int(rows * inside)) if inside else 0
         if k:
             e = np.linspace(0, 1, k)[:, None, None]; mid = [region[0] + (region[2] - region[0]) * .5, region[1] + (region[3] - region[1]) * .5]
-            s.keep(P[-k:] - N[-k:] * .003 * (1 - e ** 6), -N[-k:], np.broadcast_to(mid, (k, c, 2)), {b: a[-k:] for b, a in W.items()}, "lining")
+            # The inside of a whole coat is seen less than its outside, so it has every third row only. Small pieces keep all.
+            r, q = np.r_[np.arange(0, k - 1, 3 if inside >= 1 and rows * cols > 1000 else 1), k - 1], np.arange(c); cut = lambda a: a[-k:][r][:, q]
+            s.keep(cut(P) - cut(N) * (.009 if inside >= 1 else .003) * (1 - (.6 if inside >= 1 else 1) * e[r] ** 6), -cut(N), np.broadcast_to(s.spot(lining) or mid, (len(r), len(q), 2)), {b: cut(a) for b, a in W.items()}, "lining")
+        if colour != "main": {"detail": s.second, "trim": s.third}[colour][y0:y1, x0:x1] = 1
         if folds > 0:
             h, wd = y1 - y0, x1 - x0; gv, gu = np.meshgrid(np.linspace(0, 1, h), np.linspace(0, 1, wd, endpoint=not net.closed), indexing="ij"); p, n = net.at(net.pos, gv, gu), net.at(nor, gv, gu)
             sv, su = np.median(np.linalg.norm(np.diff(p, axis=0), axis=-1)) + 1e-9, np.median(np.linalg.norm(np.diff(p, axis=1), axis=-1)) + 1e-9
@@ -179,6 +238,47 @@ class Piece:
             fine, broad = sunk(.008), sunk(.024); fine -= blur(fine, (.03 / sv, .03 / su), net.closed); fine = blur(fine, (1.5, 1.5), net.closed); broad -= blur(broad, (.06 / sv, .06 / su), net.closed)
             s.ink[y0:y1, x0:x1] = np.maximum(s.ink[y0:y1, x0:x1], smooth(.0007, .0015, fine * folds)); s.shade[y0:y1, x0:x1] = np.minimum(s.shade[y0:y1, x0:x1], 1 - .85 * smooth(.0012, .0055, broad * folds))
         return net
+    def spot(s, colour):
+        """Linings in another colour take it from the last hundredth of the picture."""
+        if colour == "main": return None
+        if any(r[3] > .985 for r in s.taken): raise SystemExit("for a lining in another colour, all regions have to end at .985")
+        m = s.n; (s.second if colour == "detail" else s.third)[int(m * .99):, :m // 2 if colour == "detail" else m] = 1
+        if colour == "trim": s.third[int(m * .99):, :m // 2] = 0
+        return [.25 if colour == "detail" else .75, .996]
+    def same(s, net, on):
+        """The bones of the place on another net where this one lies."""
+        if not hasattr(on, "w"): raise SystemExit("sew the net below it first")
+        if getattr(net, "lies", (None,))[0] is not on: raise SystemExit("on can only be the net that strap or buckle was made for")
+        _, v, u = net.lies; return {b: np.broadcast_to(on.at(a[..., None], v, u), net.pos.shape[:2]).copy() for b, a in on.w.items()}
+    def swing_shares(s, net, w, top=.45, across=9, steps=3, on="Hips", stiff=30.0, thick=.02, legs=0.0):
+        """Everything of a net below `top` hangs on rows of bones of its own, `across` of them side by side with `steps` bones each, and swings.
+        `on`: the bone that they hang on: Hips, Spine, Chest, Neck, Head, LeftUpperLeg or RightUpperLeg. `stiff`: 8 a scarf, 30 a coat, 60 thick leather.
+        `thick`: how far it stays from the body, in metres. `legs`: which rows hang on the thighs instead and go along with them, so that knees don't come through: 0 none, 0.9 all but the ones in the middle."""
+        rows, cols = net.pos.shape[:2]; whole = net.whole(net.pos); first = len(s.chains); e = (1 - top) / steps; js = top + e * .35 + (1 - top - e * .35) * np.arange(steps + 1) / steps
+        at = [0.5] if across == 1 else np.arange(across) / (across if net.closed else across - 1)
+        for u in at:
+            q = net.at(net.pos, js, np.full(steps + 1, u if net.closed else min(u, .9999))) if across > 1 else net.at(net.pos, js, np.zeros(steps + 1) + 1e-6) * .5 + net.at(net.pos, js, np.full(steps + 1, .5)) * .5
+            far = abs(q[0, 0]) / (np.abs(net.pos[..., 0]).max() + 1e-9); far = 1.0 if not net.closed and q[0, 2] > 0 and across > 1 else far
+            # What goes along with a leg has to keep up with its steps.
+            leg = far > 1 - legs; s.chains.append(dict(parent=on if not leg else "LeftUpperLeg" if q[0, 0] > 0 else "RightUpperLeg", points=np.round(q, 4).tolist(), stiff=min(stiff * 5, 400) if leg else stiff, thick=thick))
+        if len(s.chains) > 24: raise SystemExit("more than 24 rows of bones swing: use a smaller across")
+        v, u = np.meshgrid(np.linspace(0, 1, rows), np.arange(cols) / (cols if net.closed else max(cols - 1, 1)), indexing="ij"); x = (v - js[0]) / (js[1] - js[0]); own = smooth(-.5, .25, x)
+        out = {b: a * (1 - own) for b, a in w.items()}
+        y = np.clip(x - .5, 0, steps - 1); j = np.minimum(y.astype(int), steps - 1); g = smooth(0, 1, y - j)
+        k = np.zeros_like(u) if across == 1 else u * (across if net.closed else across - 1); i = np.minimum(k.astype(int), across - 1); f = k - i
+        for di, a in ((0, 1 - f), (1, f)):
+            c = (i + di) % across if net.closed else np.minimum(i + di, across - 1)
+            for dj, b in ((0, 1 - g), (1, g)):
+                r = np.minimum(j + dj, steps - 1)
+                for n in np.unique(c * steps + r):
+                    here = (c * steps + r) == n; name = f"Swing{first + n // steps}_{n % steps + 1}"; out[name] = out.get(name, np.zeros_like(u)) + here * a * b * own
+        return out
+    def trim(s, net, points, **more):
+        """The same as detail, in the third colour."""
+        s.draw("third", net, points, **more)
+    def fade(s, net, v0, v1, strength=1.0, colour="detail"):
+        """The cloth goes softly over into another colour, from nothing at v0 to all of it at v1."""
+        x0, y0, x1, y1 = s.region(net.r); a = s.second if colour == "detail" else s.third; k = smooth(v0, v1, np.linspace(0, 1, y1 - y0))[:, None] * strength; b = a[y0:y1, x0:x1]; np.maximum(b, k, out=b)
     def pocket(s, net, u0, u1, v0, v1, high=.012, steps=(7, 8), line=True):
         """A flat thing that lies on a net and stands off by `high` metres: a pocket, a flap, a patch or a plate."""
         a, b = steps; ring = lambda n, p, q: np.concatenate([[p, p], np.linspace(p, q, n), [q, q]]); k = lambda n: np.array([-.15, .8] + [1.] * n + [.8, -.15])
@@ -233,7 +333,7 @@ class Piece:
         doc = dict(asset=dict(version="2.0", generator="Railshot clothes"), scene=0, scenes=[dict(nodes=[0] + list(range(1, len(joints) + 1)))], nodes=[dict(mesh=0, skin=0, name="piece")] + [dict(name=j) for j in joints], meshes=[dict(primitives=prims)], materials=mats, skins=[dict(joints=list(range(1, len(joints) + 1)))], accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(blob))])
         j = json.dumps(doc, separators=(",", ":")).encode(); j += b" " * (-len(j) % 4); blob += b"\0" * (-len(blob) % 4); doc["buffers"][0]["byteLength"] = len(blob)
         with open(os.path.join(OUT, "piece.glb"), "wb") as o: o.write(struct.pack("<III", 0x46546C67, 2, 28 + len(j) + len(blob)) + struct.pack("<II", len(j), 0x4E4F534A) + j + struct.pack("<II", len(blob), 0x004E4942) + blob)
-        im = (np.stack([s.ink, s.shade, s.second], -1).clip(0, 1) * 255).round().astype(np.uint8); raw = b"".join(b"\0" + r.tobytes() for r in im); part = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
-        with open(os.path.join(OUT, "masks.png"), "wb") as o: o.write(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", s.n, s.n, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(raw, 9)) + part(b"IEND", b""))
-        with open(os.path.join(OUT, "piece.json"), "w", encoding="utf-8") as o: json.dump(s.info, o, indent=2, ensure_ascii=False)
+        im = (np.stack([s.ink, s.shade, s.second, 1 - s.third], -1).clip(0, 1) * 255).round().astype(np.uint8); raw = b"".join(b"\0" + r.tobytes() for r in im); part = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+        with open(os.path.join(OUT, "masks.png"), "wb") as o: o.write(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", s.n, s.n, 8, 6, 0, 0, 0)) + part(b"IDAT", zlib.compress(raw, 9)) + part(b"IEND", b""))
+        with open(os.path.join(OUT, "piece.json"), "w", encoding="utf-8") as o: json.dump(dict(s.info, **({"swing": s.chains} if s.chains else {})), o, indent=2, ensure_ascii=False)
         print(f"made {total} triangles")

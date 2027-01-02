@@ -596,13 +596,14 @@ fn wardrobe(ui: &mut Ui, c: &Palette, x: &mut Character, own: &[(String, clothes
         if on && !was {
             // It takes the place of the one that was worn there.
             pieces.retain(|p| info.replaces == clothes::Replaces::Nothing || own.iter().all(|o| o.0 != p.name || o.1.replaces != info.replaces));
-            pieces.push(clothes::Worn { name: name.clone(), color: None, detail: None });
+            pieces.push(clothes::Worn { name: name.clone(), color: None, detail: None, trim: None });
         } else if was && !on {
             pieces.retain(|p| p.name != *name);
         } else if let Some(p) = at.map(|i| &mut pieces[i]) {
             ui.push_id(name, |ui| {
                 w::maybe(ui, c, "Colour", "", &mut p.color, info.color);
                 w::maybe(ui, c, "Details", "Prints, seams and edges", &mut p.detail, info.detail);
+                w::maybe(ui, c, "Trim", "Straps, buckles and what is worn below", &mut p.trim, info.trim);
             });
         }
     }

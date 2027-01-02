@@ -502,7 +502,7 @@ impl Doc {
                 // It takes the place of what was worn there.
                 let root = self.root.clone();
                 c.outfit.pieces.retain(|p| info.replaces == crate::clothes::Replaces::Nothing || crate::clothes::info(&root, &p.name).is_ok_and(|i| i.replaces != info.replaces));
-                c.outfit.pieces.push(crate::clothes::Worn { name: piece.into(), color: None, detail: None });
+                c.outfit.pieces.push(crate::clothes::Worn { name: piece.into(), color: None, detail: None, trim: None });
             }
             let model = c.make_in(&self.root)?;
             let path = file(&models, &name)?;

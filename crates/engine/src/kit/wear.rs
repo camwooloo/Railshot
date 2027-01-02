@@ -2,7 +2,7 @@
 //!
 //! A piece is a GLB file in `wear/`: in metres, Y up, looking towards +Z, on the body of `anime.rs` before it gets its height and build,
 //! with its bones by name. Beside it is a picture of masks: red where a pen draws a line, green how much light reaches into a fold,
-//! blue the details in a second colour. So every piece takes any colour.
+//! blue the details in a second colour. What is see-through in it has a third one. So every piece takes any colour.
 
 use super::brush::{Canvas, smooth};
 use glam::*;
@@ -69,15 +69,15 @@ impl Wear {
         Ok(all)
     }
 
-    /// Its picture and the shade in its folds, in the colours for the cloth and the details. `own` may colour some places differently.
-    pub fn paint(&self, main: Vec3, detail: Vec3, own: impl Fn(Vec2) -> Option<Vec3> + Sync) -> Result<(Canvas, Canvas), String> {
-        let masks = image::load_from_memory_with_format(&self.masks, image::ImageFormat::Png).map_err(|e| format!("the masks of a piece of clothing can't be read: {e}"))?.to_rgb8();
+    /// Its picture and the shade in its folds, in the colours for the cloth, the details and the trim. `own` may colour some places differently.
+    pub fn paint(&self, [main, detail, trim]: [Vec3; 3], own: impl Fn(Vec2) -> Option<Vec3> + Sync) -> Result<(Canvas, Canvas), String> {
+        let masks = image::load_from_memory_with_format(&self.masks, image::ImageFormat::Png).map_err(|e| format!("the masks of a piece of clothing can't be read: {e}"))?.to_rgba8();
         let (w, h) = masks.dimensions();
         let mask = |p: Vec2| masks.get_pixel(((p.x * w as f32) as u32).min(w - 1), ((p.y * h as f32) as u32).min(h - 1)).0.map(|v| v as f32 / 255.0);
         let mut color = Canvas::new(w as usize, main);
         color.all(|p| {
-            let [ink, _, second] = mask(p);
-            let c = own(p).unwrap_or(main).lerp(detail, second);
+            let [ink, _, second, rest] = mask(p);
+            let c = own(p).unwrap_or(main).lerp(detail, second).lerp(trim, 1.0 - rest);
             // A pen's line in the darkest tone of the cloth itself. On black cloth it has to be a lighter one to be seen at all.
             let grey = c.dot(vec3(0.3, 0.6, 0.1));
             let line = (c * 0.16).lerp(c * 1.9 + 0.10, smooth(0.16, 0.08, grey));
@@ -103,7 +103,7 @@ mod tests {
                 assert!(b.pos.iter().all(|p| p.is_finite() && p.y > -0.001 && p.y < 1.72 && p.x.abs() < 0.4 && p.z.abs() < 0.2));
                 assert!(b.uv.iter().all(|p| p.cmpge(Vec2::ZERO).all() && p.cmple(Vec2::ONE).all()));
             }
-            wear.paint(Vec3::ONE, Vec3::ZERO, |_| None).unwrap();
+            wear.paint([Vec3::ONE, Vec3::ZERO, Vec3::ZERO], |_| None).unwrap();
         }
     }
 }

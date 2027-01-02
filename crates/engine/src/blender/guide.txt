@@ -17,7 +17,8 @@ The steps
 What a piece is
 - Nets: points in rows and columns. v goes from 0 at the top (or the shoulder) to 1 at the hem (or the wrist). u goes around from 0 in front, over her left side at 0.25, the back at 0.5 and her right side at 0.75, to 1 in front again.
 - Metres, Y up, she looks towards +Z, her left is +X. She stands 1.75 m tall with her arms hanging away from the body.
-- A picture with masks that you draw on: ink (black lines), folds (shade) and the second colour. Never colours: the person chooses those for each character, so write only what is main and what is detail.
+- A picture with masks that you draw on: ink (black lines), folds (shade), the second colour and the third one. Never colours: the person chooses those for each character, so write only what is main (the cloth), detail (what stands out) and trim (straps, buckles, what is worn below).
+- Hems, straps and ends can swing by themselves while she walks, runs and turns, see swing. Skirts, long coats, scarves and ribbons look stiff without it.
 
 Her body, half widths from the middle: neck 1.335 m high (0.05), shoulders 1.29 (joints at x 0.142), chest 1.235 (0.143 wide, 0.094 deep), waist 1.05 (0.105, 0.081), hips 0.91 (0.130, 0.102), knees 0.485 (x 0.082, 0.047), ankles 0.085. Head: middle at (0, 1.533, -0.012), 0.09 wide, 0.12 high, 0.11 deep to each side, and hair needs 0.02 to 0.03 more. arm(s, far) is a point on an arm, far metres from the shoulder: elbow 0.25, wrist 0.46, s = 1 is her left.
 
@@ -29,7 +30,7 @@ The limits, which are checked
 - Only numpy and Blender's own bpy are there. No downloads, no add-ons, no files of the person.
 
 The helpers, all from "from clothes import *"
-Piece(about, replaces, color, detail, mirror=False, size=1024)
+Piece(about, replaces, color, detail, mirror=False, size=1024, trim="#b9b4ac")
   replaces: "top" (shirt and sleeves go, the arms below are bare), "bottom" (trousers go, the legs are bare), "shoes", "head" (crown, hat and pin go, and hair is pressed flat below it), or "nothing" (over everything else). mirror=True: you make the left one of a pair.
 torso(loose=.02, top=1.335, hem=.96, flare=0, band=False, rows=40, around=72)
   Around the chest. loose is the room around the body: .012 tight, .02 usual, .035 oversized. flare widens the hem. band keeps the hem in place, as on a jumper.
@@ -37,20 +38,31 @@ sleeve(s, loose=.02, start=0, end=.44, cuff=None, rows=30, around=40)
   s = 1 left, -1 right. end .16 is a short sleeve. cuff is the half width of a tight end, such as .030.
 leg(s, loose=.02, start=.93, end=.10, hem=None, rows=40, around=48)
   end is the height where it stops: .10 long, .50 shorts. hem is the half width there. Add a band with wrap that covers the hips and closes the middle, as in the example shorts.
+coat(loose=.045, top=1.335, hem=.35, flare=.10, open=.05, waist=1.06, folds=.012, rows=64, around=100)
+  A long coat that is open in front. open is half of the gap at the hem, in turns. The waist is at v = 0.5. With inside=1 and swing it costs a lot of triangles: 48 rows and 76 around are enough.
+hood(big=1)
+  A hood that lies on the back. Sew it on="chest".
+strap(net, [(u, v), ...], wide=.025, thick=.004, off=.003, rows=40), buckle(net, u, v, wide=.034, high=.034)
+  A strap and a buckle that lie on a net. Sew them with on=that net, so that they move with it. (0, .5) to (1, .5) goes all around.
+band([points], face, wide=.025, thick=.004, rows=None), cord([points], thick=.003, rows=None)
+  A flat ribbon, and a round cord or wire, anywhere. face is the direction that the ribbon's front looks to. In the picture, the front of a strap or a band has u from 0.75 to 1.
 wrap(rings, rows, around, side=(1,0,0), wave=None)
   Any round shape: rings of ((x, y, z), half width, half depth) from above to below. For hats, hoods, collars, belts, bags, boots. End with a very small ring to close it.
 Net(points, closed=True)
   Your own points, (rows, columns, 3). closed=False for a flat thing such as a flap.
 fall([nets], hold=None, frames=40, stiff=8, heavy=.2, gravity=.7, long=1, body=True, together=False, shoes=False, calm=2)
   Lets nets fall on the body as cloth, 5 to 20 seconds for each. stiff: 2 silk, 8 cotton, 20 denim, 40 canvas. long 1.05 to 1.15 gives folds. calm takes out small crinkles: raise it to 4 or 8 when the picture is full of black spots, lower it for more folds. hold: for each net how firmly its points stay, as a function of (u, v), such as lambda u, v: smooth(.2, .05, v) for its upper fifth. Hard things don't fall at all: leave fall out.
-piece.sew(net, region, on="body", folds=1, inside=.1)
-  Adds a net. region is (left, top, right, bottom) in the picture, 0 to 1. on says which bones move it: body (chest to thighs), chest, hips, head, left arm, right arm, left leg, right leg, left foot, right foot, or a bone such as LeftHand. folds draws the folds of cloth: 0 for hard or knitted things. inside gives the lower end a lining.
+piece.sew(net, region, on="body", folds=1, inside=.1, colour="main", lining="main", swing=None)
+  Adds a net. region is (left, top, right, bottom) in the picture, 0 to 1. on says which bones move it: body (chest to thighs), chest, hips, head, left arm, right arm, left leg, right leg, left foot, right foot, or a bone such as LeftHand. folds draws the folds of cloth: 0 for hard or knitted things. inside gives the lower end a lining: 1 lines all of it, for open coats and skirts. colour and lining are main, detail or trim. If the lining isn't main, no region may reach past 0.985 at the bottom.
+  swing=dict(top=.45, across=9, steps=3, on="Hips", stiff=30, thick=.02, legs=0) lets everything below v = top swing. across: how many rows of bones hang side by side, 1 for a strap, 8 to 10 for a skirt. steps: bones in each, 2 for a short skirt, 3 for a coat, 5 for a scarf. on: Hips, Spine, Chest, Neck, Head. stiff: 8 a scarf, 16 a skirt, 26 a coat, 60 leather. thick: how far it keeps from the body. legs: .75 for skirts and .9 for coats, or knees come through. At most 24 rows of bones in a piece.
 piece.pocket(net, u0, u1, v0, v1, high=.012)
   Something flat that stands off a net: pockets, flaps, patches, plates. It can't cross the front, where u begins again: use two halves.
 piece.line(net, [(u, v), ...], wide=.0016, strength=1)
   Ink: seams, edges, zips, ribs.
 piece.detail(net, [(u, v), ...], wide=.0016, dashed=0, fill=False)
-  The second colour: stitches with dashed=.005, prints and labels with fill=True.
+  The second colour: stitches with dashed=.005, prints and labels with fill=True. piece.trim does the same in the third.
+piece.fade(net, v0, v1, colour="detail")
+  Goes softly over into another colour, from v0 to v1.
 piece.save()
   Always last.
 smooth(a, b, x) goes softly from 0 at a to 1 at b. curve([(x, y), ...], x) reads a table. np and math are there too.
@@ -64,6 +76,8 @@ What makes it good
 
 When something goes wrong
 - "the cloth flew apart": begin further from the body (loose), hold more, or make the nets not touch each other with together=True.
+- Legs come through a skirt or coat while walking: more legs in swing, a wider flare, more thick.
+- Too many triangles: fewer rows and around. A lining with inside=1 adds a third.
 - Skin comes through: more loose, or stiff. Gaps at the shoulder: leave the sleeve's start at 0.
 - It took too long: fewer rows, columns or frames.
 - Cloth hangs off: hold its upper end. Everything is pulled flat: long 1.05 and less stiff.

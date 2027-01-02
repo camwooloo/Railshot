@@ -44,12 +44,33 @@ pub struct Info {
     /// The usual colours of the cloth and its details.
     pub color: Rgb,
     pub detail: Rgb,
+    /// A third colour, for straps, buckles and what is worn below.
+    pub trim: Rgb,
     /// It is the left one of a pair.
     pub mirror: bool,
+    /// Parts that swing. The bones of the first are Swing0_1, Swing0_2 and so on, from above to below.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub swing: Vec<Swing>,
 }
+/// A row of bones of its own, for a hem, a strap or the end of a scarf.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Swing {
+    /// The bone of the body that it hangs on.
+    pub parent: String,
+    /// Where its bones begin, on the body at rest. The last one is where it ends.
+    pub points: Vec<[f32; 3]>,
+    /// 8 swings far, as a scarf. 50 hardly moves, as thick leather.
+    pub stiff: f32,
+    /// Half as thick as the cloth and the room behind it.
+    pub thick: f32,
+}
+/// The bones that something may hang on. Arms are left out, as what hangs on them is fitted to a body in another way.
+const HOOKS: [&str; 7] = ["Hips", "Spine", "Chest", "Neck", "Head", "LeftUpperLeg", "RightUpperLeg"];
+const MOST_SWINGS: usize = 24;
 impl Default for Info {
     fn default() -> Self {
-        Self { about: String::new(), replaces: Replaces::Nothing, color: Rgb::hex(0x45464e), detail: Rgb::hex(0x18a9a4), mirror: false }
+        Self { about: String::new(), replaces: Replaces::Nothing, color: Rgb::hex(0x45464e), detail: Rgb::hex(0x18a9a4), trim: Rgb::hex(0xb9b4ac), mirror: false, swing: vec![] }
     }
 }
 
@@ -62,9 +83,11 @@ pub struct Worn {
     pub color: Option<Rgb>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<Rgb>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trim: Option<Rgb>,
 }
 #[derive(Deserialize)]
-#[serde(untagged, expecting = "every piece must be a name, or {\"name\", \"color\", \"detail\"}")]
+#[serde(untagged, expecting = "every piece must be a name, or {\"name\", \"color\", \"detail\", \"trim\"}")]
 enum Written {
     Name(String),
     Full {
@@ -73,13 +96,15 @@ enum Written {
         color: Option<Rgb>,
         #[serde(default)]
         detail: Option<Rgb>,
+        #[serde(default)]
+        trim: Option<Rgb>,
     },
 }
 impl From<Written> for Worn {
     fn from(w: Written) -> Self {
         match w {
-            Written::Name(name) => Self { name, color: None, detail: None },
-            Written::Full { name, color, detail } => Self { name, color, detail },
+            Written::Name(name) => Self { name, color: None, detail: None, trim: None },
+            Written::Full { name, color, detail, trim } => Self { name, color, detail, trim },
         }
     }
 }
@@ -142,11 +167,32 @@ pub fn open_in(folder: &Path, name: &str, info: Info) -> Result<Piece, String> {
     }
     let wear = Wear::own(shape, masks);
     let bodies = wear.read().map_err(wrong)?;
-    check(&bodies).map_err(wrong)?;
+    swings(&info).and_then(|own| check(&bodies, &own)).map_err(wrong)?;
     Ok(Piece { name: name.into(), info, wear, bodies })
 }
 
-fn check(bodies: &[Body]) -> Result<(), String> {
+/// The names of the bones that it brings along, if they are as they should be.
+fn swings(info: &Info) -> Result<Vec<String>, String> {
+    if info.swing.len() > MOST_SWINGS {
+        return Err(format!("{} parts of it swing, and {MOST_SWINGS} is the limit", info.swing.len()));
+    }
+    let mut names = vec![];
+    for (i, s) in info.swing.iter().enumerate() {
+        if !HOOKS.contains(&s.parent.as_str()) {
+            return Err(format!("nothing can hang on '{}'. It can on {}", s.parent, HOOKS.join(", ")));
+        }
+        if !(2..=6).contains(&s.points.len()) || !s.points.iter().all(|p| p.iter().all(|v| v.is_finite() && v.abs() < 2.0)) || s.points.windows(2).any(|p| Vec3::from(p[0]).distance(p[1].into()) < 0.005) {
+            return Err(format!("part {i} that swings needs 2 to 6 points, at least 5 mm apart"));
+        }
+        if !(1.0..=400.0).contains(&s.stiff) || !(0.0..=0.2).contains(&s.thick) {
+            return Err(format!("part {i} that swings needs stiff from 1 to 400 and thick from 0 to 0.2"));
+        }
+        names.extend((1..s.points.len()).map(|k| format!("Swing{i}_{k}")));
+    }
+    Ok(names)
+}
+
+fn check(bodies: &[Body], own: &[String]) -> Result<(), String> {
     let count: usize = bodies.iter().map(|b| b.indices.len() / 3).sum();
     if count == 0 {
         return Err("it has no triangles".into());
@@ -155,7 +201,7 @@ fn check(bodies: &[Body]) -> Result<(), String> {
         return Err(format!("it has {count} triangles, and {MOST_TRIANGLES} is the limit"));
     }
     for b in bodies {
-        if let Some(n) = b.bones.iter().find(|n| !crate::kit::anime::BONES.contains(&n.as_str())) {
+        if let Some(n) = b.bones.iter().find(|n| !crate::kit::anime::BONES.contains(&n.as_str()) && !own.contains(n)) {
             return Err(format!("there is no bone called '{n}'. They are {}", crate::kit::anime::BONES.join(", ")));
         }
         if !b.pos.iter().chain(&b.normal).all(|p| p.is_finite()) || b.who.iter().any(|w| w.is_empty()) {
@@ -181,7 +227,7 @@ pub fn worn(project: &Path, c: &Character) -> Result<Vec<Piece>, String> {
     let mut all: Vec<Piece> = vec![];
     for w in wanted {
         let mut p = open(project, &w.name)?;
-        (p.info.color, p.info.detail) = (w.color.unwrap_or(p.info.color), w.detail.unwrap_or(p.info.detail));
+        (p.info.color, p.info.detail, p.info.trim) = (w.color.unwrap_or(p.info.color), w.detail.unwrap_or(p.info.detail), w.trim.unwrap_or(p.info.trim));
         if let Some(other) = all.iter().find(|o| o.name == p.name || p.info.replaces != Replaces::Nothing && o.info.replaces == p.info.replaces) {
             return Err(if other.name == p.name { format!("'{}' is worn twice", p.name) } else { format!("'{}' and '{}' are worn in the same place", other.name, p.name) });
         }
@@ -209,7 +255,7 @@ pub fn wearers(project: &Path, name: &str) -> Vec<String> {
 pub fn describe(project: &Path, name: &str) -> Value {
     let worn_by: Vec<String> = wearers(project, name).iter().map(|n| n[PREFIX.len()..].into()).collect();
     match open(project, name) {
-        Ok(p) => json!({ "name": name, "about": p.info.about, "replaces": p.info.replaces, "color": p.info.color, "detail": p.info.detail, "mirror": p.info.mirror, "triangles": p.triangles(), "worn_by": worn_by }),
+        Ok(p) => json!({ "name": name, "about": p.info.about, "replaces": p.info.replaces, "color": p.info.color, "detail": p.info.detail, "trim": p.info.trim, "swinging_parts": p.info.swing.len(), "mirror": p.info.mirror, "triangles": p.triangles(), "worn_by": worn_by }),
         Err(e) => json!({ "name": name, "error": e, "worn_by": worn_by }),
     }
 }
@@ -244,6 +290,15 @@ pub mod tests {
         assert!(none.surfaces.iter().all(|s| s.info.about != "pad"));
         for (wrong, why) in [(r#"["hood"]"#, "no piece of clothing called 'hood'"), (r#"["pad","pad"]"#, "twice"), (r#"["boots"]"#, "trousers"), (r#"[3]"#, "a name"), (r#"["../x"]"#, "")] {
             assert!(make(wrong).err().unwrap().contains(why), "{wrong}");
+        }
+        // A hem that swings gets bones of its own, and what can't hang says why.
+        let hem = |parent: &str, y: f32| Info { swing: vec![Swing { parent: parent.into(), points: vec![[0.1, 0.9, 0.1], [0.1, 0.7, 0.1], [0.1, y, 0.1]], stiff: 20.0, thick: 0.03 }], ..Default::default() };
+        put(p, "tail", &hem("LeftUpperLeg", 0.5));
+        let bones = |m: &crate::assets::Model| m.rig.as_ref().unwrap().bones.len();
+        assert!(bones(&make(r##"[{"name":"tail","trim":"#00ff00"}]"##).unwrap()) >= bones(&none) + 2);
+        for (wrong, why) in [(hem("LeftHand", 0.5), "hang"), (hem("Hips", 0.7), "5 mm")] {
+            put(p, "tail", &wrong);
+            assert!(make(r#"["tail"]"#).err().unwrap().contains(why));
         }
         put(p, "other", &Info { replaces: Replaces::Top, ..Default::default() });
         assert!(make(r#"["shirt","other"]"#).err().unwrap().contains("same place"));
