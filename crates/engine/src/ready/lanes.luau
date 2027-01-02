@@ -330,8 +330,8 @@ local function bar(i)
     if bars[i] and bars[i].back.exists then return bars[i] end
     local at = camera.position - vec(0, 3, 0)
     bars[i] = {
-        back = spawn{ name = "Bar", shape = "box", material = "plain", size = vec(1, 1, 1), position = at, tint = "#0c0e12", solid = false, visible = false },
-        front = spawn{ name = "Bar", shape = "box", material = "glowing", size = vec(1, 1, 1), position = at, tint = "#ffffff", glow = 0.25, solid = false, visible = false },
+        back = spawn{ name = "Bar", shape = "box", material = "plain", size = vec(1, 1, 1), position = at, tint = "#0c0e12", solid = false, shadow = false, visible = false },
+        front = spawn{ name = "Bar", shape = "box", material = "glowing", size = vec(1, 1, 1), position = at, tint = "#ffffff", glow = 0.25, solid = false, shadow = false, visible = false },
         color = "", long = 0, tall = 0, on = false,
     }
     return bars[i]

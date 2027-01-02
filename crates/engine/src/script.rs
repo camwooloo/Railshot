@@ -54,7 +54,7 @@ NUMBERS  Metres and degrees, Y is up. vec(x, y, z) makes a vector. It has .x .y 
 
 OBJECTS  `self` is the object the script belongs to (nil in a scene script).
   find("Door") first object with that name, or nil.   find_all("Coin") all whose name starts with it.
-  get(12) by id.   spawn{name="Ball", shape="sphere", position=vec(0,3,0), size=vec(1,1,1), dynamic=true}
+  get(12) by id.   spawn{name="Ball", shape="sphere", position=vec(0,3,0), size=vec(1,1,1), dynamic=true}   (shadow=false leaves none)
   spawn takes the same fields as change_scene, and returns the new object.
   Read and set: o.position o.rotation o.size o.visible o.solid o.tint ("#ff8800" or nil) o.glow o.light (its strength)
                 o.velocity (loose objects)

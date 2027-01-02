@@ -243,7 +243,7 @@ impl Strewn {
     #[expect(clippy::too_many_arguments)]
     fn add(&mut self, shape: Shape, material: Material, skin: Option<usize>, pos: Vec3, rot: Quat, scale: Vec3, on: &Object, tint: Option<crate::scene::Rgb>, n: u32) {
         let Some(mesh) = DRAWN.iter().position(|d| *d == shape) else { return };
-        self.items.push(DrawItem { mesh, material, skin, pos, rot, scale, glow: 0.0, element: 0, tint, seed: on.id.wrapping_mul(7919).wrapping_add(n), finish: 0, face: 0, pose: None });
+        self.items.push(DrawItem { mesh, material, skin, pos, rot, scale, glow: 0.0, element: 0, tint, seed: on.id.wrapping_mul(7919).wrapping_add(n), finish: 0, face: 0, pose: None, shadow: true });
     }
 }
 

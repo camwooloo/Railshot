@@ -68,7 +68,7 @@ finish: null or how this one thing differs from its material, each from 0 to 1: 
 tint: '#rrggbb' to recolour it, or null; position: [x,y,z]; rotation: [x,y,z] in degrees; size: [x,y,z]; \
 stand_on: a height, in place of position y; glow: strength of glowing and of the cracks in ember_basalt; \
 element: which style guide element glows, such as fire, lightning, void or ice; \
-solid: blocks the player; dynamic: loose, can be pushed and falls; locked: can't be picked by clicking (for walls); \
+solid: blocks the player; dynamic: loose, can be pushed and falls; locked: can't be picked by clicking (for walls); shadow: false leaves none; \
 visible: false hides it, for invisible walls and zones; script: name of a script that runs for this object, or null, own or ready-made; data: settings for the script, such as {\"key\": \"gate\"}; \
 effect: a visual effect that plays at the object, from list_effects, or null; effect_size: 1 is its own size; effect_up: metres above the object's middle; effect_color: '#rrggbb' to recolour it, or null; \
 light: null or {kind: point or spot (shines along the object's own -Y), color, element (replaces color), \

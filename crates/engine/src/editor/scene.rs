@@ -852,6 +852,7 @@ impl Editor {
                         w::switch(ui, &c, "Loose", "It can be pushed and falls", &mut o.dynamic);
                     }
                     w::switch(ui, &c, "Visible", "Turn it off for invisible walls and zones", &mut o.visible);
+                    w::switch(ui, &c, "Shadow", "Whether it leaves one", &mut o.shadow);
                     w::switch(ui, &c, "Locked", "Can't be picked by clicking in the view", &mut o.locked);
                     script(ui, &c, "Script", "What it does while playing. Scripts are files in the scripts folder", &mut o.script, doc);
                 });

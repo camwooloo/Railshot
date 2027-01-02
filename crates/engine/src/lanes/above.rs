@@ -207,7 +207,7 @@ pub(super) fn ops(p: &Plan, m: &mut Map2) {
     for (t, team) in SIDES.iter().enumerate() {
         for (i, (kind, block)) in TROOPS.iter().enumerate() {
             let q = (SPAWN + vec2(i as f32 * 1.5, 3.0)) * [1.0, -1.0][t];
-            m.with(block, t as u32 + 1, [q.x, 0.0, q.y], 0.0, &format!("Troop {kind} {team}"), json!({ "visible": false, "solid": false, "locked": true }));
+            m.with(block, t as u32 + 3, [q.x, 0.0, q.y], 0.0, &format!("Troop {kind} {team}"), json!({ "visible": false, "solid": false, "locked": true }));
         }
     }
 

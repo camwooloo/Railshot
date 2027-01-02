@@ -880,6 +880,7 @@ impl Doc {
                     finish: o.finish.map_or(0, |f| f.packed()),
                     seed: o.id,
                     face: figures.get(&o.id).and_then(|f| f.1.wanted).unwrap_or(0),
+                    shadow: o.shadow,
                 })
             })
             .collect()
