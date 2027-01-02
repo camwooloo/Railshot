@@ -253,9 +253,9 @@ fn field(m: &mut Maker, x: f32, y0: f32, w: f32, h: f32, side: f32) {
     m.edge_paint(1.07);
     m.slab(&cut(0.24, 0.13), Vec3::Z * z, 0.012, 0.004);
     // Cracks that start at an edge and split.
-    for _ in 0..2 {
+    for _ in 0..1 {
         m.paint(Plaster, l.wall);
-        m.edge_paint(0.5);
+        m.edge_paint(0.7);
         let mut at = vec2(x + m.r(-0.3, 0.3) * w, if m.chance(0.5) { y0 + 0.26 } else { y0 + h - 0.26 });
         let up = if at.y < y0 + h * 0.5 { 1.0 } else { -1.0 };
         let mut way = vec2(m.r(-0.5, 0.5), up).normalize();
@@ -341,9 +341,6 @@ fn wall_of(m: &mut Maker, w: f32, foot: bool) {
         if w > 3.0 {
             // An iron tie between the fields, and a grille to let air through.
             m.paint(Iron, DARK);
-            for a in [-0.7f32, 0.7] {
-                m.turned(vec3(0.0, y1 - 0.42, z), Quat::from_rotation_z(a), |m| m.block(Vec3::ZERO, vec3(0.03, 0.3, 0.02), 0.006));
-            }
             m.turned(vec3(0.0, y1 - 0.42, z), Quat::from_rotation_x(FRAC * s), |m| m.lathe(&[(0.045, 0.0), (0.045, 0.022), (0.03, 0.035), (0.0, 0.035)], 6));
             m.paint(Iron, METAL);
             let (gx, gy) = (if s > 0.0 { 1.0 } else { -1.0 }, y0 + 0.52);

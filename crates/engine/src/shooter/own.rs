@@ -114,7 +114,7 @@ struct Maker<'a> {
 /// An option of a material in `scene.wgsl`: its light in the shade is in the picture where others have metal and roughness.
 const AIRY: i32 = 1 << 27;
 /// How much of the light in the air reaches people and what they hold, next to what the places around them get.
-const HELD: f32 = 1.9;
+const HELD: f32 = 1.5;
 
 /// The file, the one beside it with the light for people and what they hold, and what could not come along.
 pub struct Made {
@@ -227,8 +227,8 @@ impl<'a> Maker<'a> {
         let sun = air::Sun {
             way: turned(self.map.sun),
             color: turned(self.map.sun_color) * 2.0,
-            above: e.sky_top.linear().lerp(Vec3::splat(0.8), 0.45) * 1.5 * strong,
-            horizon: e.sky_horizon.linear().lerp(Vec3::splat(0.9), 0.4) * 1.15 * strong,
+            above: e.sky_top.linear().lerp(Vec3::splat(0.8), 0.35) * 2.1 * strong,
+            horizon: e.sky_horizon.linear().lerp(Vec3::splat(0.9), 0.4) * 1.55 * strong,
         };
         let (low, high) = self.reach;
         if low.cmpgt(high).any() {
@@ -313,7 +313,7 @@ impl<'a> Maker<'a> {
                     }
                 }
             }
-            let own = o.tint.map_or_else(|| if o.material == Material::Grass { vec3(0.10, 0.16, 0.05) } else { Vec3::splat(BRIGHTNESS[o.material as usize]) }, |c| c.linear());
+            let own = o.tint.map_or_else(|| if o.material == Material::Grass { vec3(0.13, 0.15, 0.08) } else { Vec3::splat(BRIGHTNESS[o.material as usize]) }, |c| c.linear());
             for t in faces.chunks_exact(3) {
                 let code = mesh.vertices[t[0] as usize].part;
                 let surface = made_of(if code == 0 { o.material } else { material_of(code) });
@@ -363,7 +363,7 @@ impl<'a> Maker<'a> {
             });
             // A corner in a hollow is darker. On a large triangle that would reach across a whole wall.
             let [a, b, c] = [0, 1, 2].map(|q| Vec3::from(mesh.vertices[three[q] as usize].pos) * size);
-            let small = a.distance(b).max(b.distance(c)).max(c.distance(a)) < 0.8;
+            let small = a.distance(b).max(b.distance(c)).max(c.distance(a)) < 0.45;
             for i in three {
                 let at = *places.entry((*i, k, small)).or_insert_with(|| {
                     let v = &mesh.vertices[*i as usize];
@@ -461,7 +461,7 @@ impl<'a> Maker<'a> {
             let mut all = Rgb([c[0], c[1], c[2]]).linear();
             if pattern {
                 let bright = all.dot(vec3(0.2126, 0.7152, 0.0722)) / BRIGHTNESS[material as usize];
-                all = Vec3::splat((1.0 - 0.3 + 0.3 * bright.clamp(0.4, 1.5)) / PEAK);
+                all = Vec3::splat((1.0 - 0.22 + 0.22 * bright.clamp(0.4, 1.5)) / PEAK);
             }
             let [r, g, b] = Rgb::from_linear(all * shade).0;
             c.0 = [r, g, b, 255];

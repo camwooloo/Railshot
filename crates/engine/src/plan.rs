@@ -416,7 +416,7 @@ impl Builder<'_> {
             self.put("tac-wall-upper", colour, edge + Vec3::Y * 4.0, yaw);
         }
         // Flowers fall over the top of some walls, whatever is in them.
-        if !plain && !tall && self.luck.at(c * 4 + side, 9) < 0.22 {
+        if !plain && !tall && self.luck.at(c * 4 + side, 9) < 0.3 {
             self.hang("tac-vine", 1 + (self.luck.at(house / 4, 12) * 4.0) as u64, edge + out * 0.2, yaw);
         }
         if plain || block != "tac-wall" {
