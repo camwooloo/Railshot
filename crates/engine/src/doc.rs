@@ -27,8 +27,12 @@ pub struct Doc {
     pub style: Style,
     pub selected: Option<u32>,
     pub discord: crate::discord::Settings,
+    /// Graphics options of this project, where they differ from the quality level.
+    pub detail: crate::detail::Detail,
     /// The piece of music or the sound effect that is open in the studio.
     pub desk: crate::studio::desk::Desk,
+    /// NVIDIA's SimReady assets on their way here.
+    pub simready: crate::simready::Shop,
     /// The project's visual effects.
     pub effects: crate::vfx::Store,
     /// Skins of weapons, charms that hang on them, and voices.
@@ -45,6 +49,8 @@ pub struct Doc {
     pub revision: u64,
     /// Goes up when models or style colours change.
     pub assets_revision: u64,
+    /// Goes up whenever a motion of the project or who has it changes.
+    pub motions_revision: u64,
     saved: Scene,
     /// The revision that `unsaved` last looked at, and what it found.
     differs: std::cell::Cell<(u64, bool)>,
@@ -82,8 +88,15 @@ impl Doc {
             eprintln!("{e}");
             Default::default()
         });
+        let detail = crate::detail::Detail::load(root).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            Default::default()
+        });
         Self {
             discord,
+            detail,
+            simready: Default::default(),
+            motions_revision: 0,
             desk: crate::studio::desk::Desk::new(root.join("sounds")),
             effects: crate::vfx::Store::open(crate::vfx::folder(root)),
             skins: crate::kept::Store::open(root),
@@ -113,7 +126,7 @@ impl Doc {
     fn scene_path(&self, name: &str) -> Result<PathBuf, String> {
         Ok(self.root.join("scenes").join(format!("{}.json", plain_name(name)?)))
     }
-    fn models(&self) -> PathBuf {
+    pub fn models(&self) -> PathBuf {
         self.root.join("models")
     }
 
@@ -184,7 +197,7 @@ impl Doc {
     /// Load the models that these changes name. Returns with an error if one can't be found.
     pub fn load_for(&mut self, ops: &[Value]) -> Result<(), String> {
         let folder = self.root.join("models");
-        let names: Vec<String> = ops.iter().flat_map(models_of).collect();
+        let names: Vec<String> = ops.iter().flat_map(|op| models_of(&crate::lanes::change::whole(&self.scene, op))).collect();
         self.make_blocks(names.iter().map(|n| n.as_str()));
         for name in names {
             if Rc::make_mut(&mut self.library).need(&folder, &name)? {
@@ -194,9 +207,32 @@ impl Doc {
         Ok(())
     }
 
+    /// Let every figure that is loaded have what it has been given, and nothing else. Returns whether that changes anybody.
+    pub fn learn_motions(&mut self, root: &Path) -> bool {
+        use crate::motion::give;
+        let given = give::given(root);
+        let for_all = given.get(give::EVERYBODY).is_some_and(|m| !m.is_empty());
+        let mut any = false;
+        for (name, model) in &mut Rc::make_mut(&mut self.library).models {
+            if model.rig.as_ref().is_some_and(|r| r.bare.is_some() || r.limbs.is_some() && (for_all || given.contains_key(name))) {
+                give::dress(root, name, model);
+                any = true;
+            }
+        }
+        self.assets_revision += any as u64;
+        any
+    }
+
     fn make_blocks<'a>(&mut self, names: impl Iterator<Item = &'a str> + Clone) {
-        if names.clone().any(|n| n.starts_with(crate::kit::PREFIX) && self.library.find(n).is_none()) {
-            self.assets_revision += Rc::make_mut(&mut self.library).make_blocks(names) as u64;
+        if names.clone().any(|n| crate::assets::Library::is_made(n) && self.library.find(n).is_none()) {
+            let folder = self.models();
+            let library = Rc::make_mut(&mut self.library);
+            let made = library.make_blocks(Some(&folder), names);
+            let first = library.models.len() - made;
+            for (name, model) in &mut library.models[first..] {
+                crate::motion::give::dress(&self.root, name, model);
+            }
+            self.assets_revision += made as u64;
         }
     }
 
@@ -293,6 +329,20 @@ impl Doc {
     pub fn material_files(&self) -> Vec<String> {
         self.folders("materials", "material.json")
     }
+    /// Those of the project, and then the ready ones that it has none of its own for.
+    pub fn all_materials(&self) -> Vec<String> {
+        let mut all = self.material_files();
+        let ready: Vec<String> = crate::materials::ALL.iter().map(|r| r.name.to_string()).filter(|n| !all.contains(n)).collect();
+        all.extend(ready);
+        all
+    }
+    /// Choose single graphics options of the project, and keep them.
+    pub fn set_detail(&mut self, d: crate::detail::Detail) -> Result<(), String> {
+        d.check()?;
+        self.detail = d;
+        self.revision += 1;
+        d.save(&self.root)
+    }
     /// Something outside the scene has changed, so that whoever shows it has to look again.
     pub fn touch(&mut self) {
         self.revision += 1;
@@ -365,6 +415,15 @@ impl Doc {
     /// Write out what a change means here: a style's name becomes its settings.
     pub fn resolve(&self, op: &Value) -> Result<Value, String> {
         let mut op = op.clone();
+        // A map of lanes brings the style of its scenery with it.
+        if let Some((name, own)) = crate::lanes::style(&op) {
+            (op["style"], op["environment"]) = (name, own);
+        }
+        if op["op"] == "match" && op["map"].is_object() {
+            let mut map = op["map"].clone();
+            map["op"] = json!("lanes");
+            op["map"] = self.resolve(&map)?;
+        }
         if let Some(name) = op["style"].as_str() {
             let Value::Object(mut all) = json!(self.graphics_style(name)?) else { return Err("internal error".into()) };
             if let Some(own) = op["environment"].as_object() {
@@ -442,6 +501,15 @@ impl Doc {
         Ok(about)
     }
 
+    /// Read these models again if they are loaded, because their files have changed.
+    pub fn renew(&mut self, names: &[String]) {
+        let folder = self.models();
+        if Rc::make_mut(&mut self.library).renew(&folder, names) {
+            self.assets_revision += 1;
+            self.revision += 1;
+        }
+    }
+
     /// Give a model the animations of other files. A folder stands for all files in it.
     pub fn import_animations(&mut self, model: &str, source: &Path, call: Option<&str>) -> Result<Value, String> {
         self.library_has(model)?;
@@ -464,6 +532,8 @@ impl Doc {
                 Err(e) => problems.push(format!("{}: {e}", f.file_name().unwrap_or_default().to_string_lossy())),
             }
         }
+        let root = self.root.clone();
+        self.learn_motions(&root);
         self.assets_revision += 1;
         self.revision += 1;
         let mut about = self.model_info(model, false);
@@ -487,7 +557,8 @@ impl Doc {
         std::fs::write(path, text).map_err(|e| format!("the character could not be saved: {e}"))
     }
     /// Use this model for a character from now on.
-    pub fn show_character(&mut self, full: &str, model: crate::assets::Model) {
+    pub fn show_character(&mut self, full: &str, mut model: crate::assets::Model) {
+        crate::motion::give::dress(&self.root, full, &mut model);
         let library = Rc::make_mut(&mut self.library);
         let new = model.size;
         match library.find(full) {
@@ -550,12 +621,42 @@ impl Doc {
         }
         let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
         let character = Character::read(&text)?;
-        let model = character.make()?;
+        let model = character.make_in(&self.root)?;
         std::fs::create_dir_all(path.parent().unwrap_or(&path)).and_then(|_| std::fs::write(&path, text)).map_err(|e| format!("the character could not be saved: {e}"))?;
         self.show_character(&full, model);
         let mut about = self.model_info(&full, false);
         about["settings"] = json!(character);
         Ok(about)
+    }
+
+    /// A piece of clothing is new or has changed: those who wear it get it on, and so does `on`.
+    pub fn wear(&mut self, piece: &str, on: &[String]) -> Result<Value, String> {
+        use crate::character::{PREFIX, file, text};
+        let full = |n: &String| format!("{PREFIX}{}", n.strip_prefix(PREFIX).unwrap_or(n));
+        let (models, info) = (self.models(), crate::clothes::info(&self.root, piece)?);
+        for name in on.iter().map(full) {
+            let mut c = crate::character::Character::read(&text(&models, &name)?)?;
+            if !c.outfit.pieces.iter().any(|p| p.name == piece) {
+                // It takes the place of what was worn there.
+                let root = self.root.clone();
+                c.outfit.pieces.retain(|p| info.replaces == crate::clothes::Replaces::Nothing || crate::clothes::info(&root, &p.name).is_ok_and(|i| i.replaces != info.replaces));
+                c.outfit.pieces.push(crate::clothes::Worn { name: piece.into(), color: None, detail: None, trim: None });
+            }
+            let model = c.make_in(&self.root)?;
+            let path = file(&models, &name)?;
+            std::fs::create_dir_all(path.parent().unwrap_or(&path)).map_err(|e| e.to_string())?;
+            self.keep_character(&name, &c)?;
+            self.show_character(&name, model);
+        }
+        let all = crate::clothes::wearers(&self.root, piece);
+        for name in &all {
+            if on.iter().any(|o| full(o) == *name) || self.library.find(name).is_none() {
+                continue;
+            }
+            let model = crate::character::load(&models, name)?;
+            self.show_character(name, model);
+        }
+        Ok(json!(all.iter().map(|n| &n[PREFIX.len()..]).collect::<Vec<_>>()))
     }
 
     fn library_has(&mut self, model: &str) -> Result<(), String> {
@@ -588,8 +689,12 @@ impl Doc {
     }
 
     pub fn material_info(&self, name: &str) -> Value {
-        let text = std::fs::read_to_string(self.root.join("materials").join(name).join("material.json")).unwrap_or_default();
-        let mut v: Value = serde_json::from_str(&text).unwrap_or_default();
+        let text = std::fs::read_to_string(self.root.join("materials").join(name).join("material.json"));
+        let mut v: Value = match (text, crate::materials::find(name)) {
+            (Ok(t), _) => serde_json::from_str(&t).unwrap_or_default(),
+            (_, Some(r)) => json!(r.info()),
+            _ => json!({}),
+        };
         v["name"] = json!(name);
         v
     }
@@ -615,6 +720,9 @@ impl Doc {
                 let round = |v: f32| (v * 100.0).round() / 100.0;
                 if c.speed > 0.0 { json!({ "name": c.name, "seconds": round(c.seconds), "walks_m_per_s": round(c.speed) }) } else { json!({ "name": c.name, "seconds": round(c.seconds) }) }
             }).collect::<Vec<_>>());
+            if !r.hinges.is_empty() {
+                v["joints"] = json!(r.hinges.iter().filter(|h| h.follows.is_none()).map(|h| json!({ "name": h.name, "moves": if h.slides { "metres" } else { "degrees" }, "from": h.low, "to": h.high, "now": h.rest })).collect::<Vec<_>>());
+            }
         }
         if parts {
             v["parts"] = json!(m.parts.iter().take(100).collect::<Vec<_>>());
@@ -817,11 +925,11 @@ impl Doc {
                     s => DRAWN.iter().position(|d| *d == s)?,
                 };
                 let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
-                let rig = mesh.checked_sub(DRAWN.len()).and_then(|m| self.library.models[m].1.rig.as_ref()).filter(|r| !r.clips.is_empty() || r.by_hand);
+                let rig = mesh.checked_sub(DRAWN.len()).and_then(|m| self.library.models[m].1.rig.as_ref()).filter(|r| r.moves());
                 // Drawn figures are not made of a surface, so they have a brightness and no face number.
                 let faced = rig.is_some() && mesh.checked_sub(DRAWN.len()).is_some_and(|m| self.library.models[m].1.drawing.is_none());
                 let pose = rig.map(|r| {
-                    shown.push(figures.get(&o.id).map(|f| f.0.clone()).unwrap_or_else(|| r.still(o.animation.as_deref())));
+                    shown.push(figures.get(&o.id).map(|f| f.0.clone()).unwrap_or_else(|| r.still(o.animation.as_deref(), &o.joints)));
                     shown.len() - 1
                 });
                 Some(DrawItem {
@@ -836,11 +944,18 @@ impl Doc {
                     glow: if faced { figures.get(&o.id).map_or(0.0, |f| f.1.shown as f32) } else if o.shape == Shape::Model || matches!(o.material, Material::EmberBasalt | Material::Glowing) { o.glow } else { 0.0 },
                     element: self.style.element(&o.element).unwrap_or(0),
                     tint: o.tint,
+                    finish: o.finish.map_or(0, |f| f.packed()),
                     seed: o.id,
                     face: figures.get(&o.id).and_then(|f| f.1.wanted).unwrap_or(0),
                 })
             })
             .collect()
+    }
+
+    /// Pebbles, chips and broken edges, where the look asks for them.
+    pub fn strew<'a>(&self, strewn: &'a mut crate::strew::Strewn, scene: &Scene) -> &'a [DrawItem] {
+        strewn.update(scene, |s| self.library.find_surface(s));
+        &strewn.items
     }
 
     pub fn lights(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<LightItem> {
@@ -969,6 +1084,13 @@ pub fn models_of(op: &Value) -> Vec<String> {
     }
     if op["op"] == "enemy" && op["id"].is_null() {
         return vec![full_name(&crate::foes::block(op), op["variant"].as_u64().unwrap_or(1))];
+    }
+    if op["op"] == "lanes" {
+        let all: std::collections::BTreeSet<String> = crate::lanes::ops(op).unwrap_or_default().iter().flat_map(models_of).collect();
+        return all.into_iter().collect();
+    }
+    if op["op"] == "match" {
+        return crate::lanes::change::models(op);
     }
     if !matches!(op["op"].as_str(), Some("place" | "row" | "scatter")) {
         return vec![];
@@ -1218,6 +1340,8 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
         "scatter" => scatter(scene, op, library),
         "land" => crate::land::apply(scene, op),
         "enemy" => crate::foes::change(scene, op, library),
+        "lanes" => crate::lanes::change(scene, op, library),
+        "match" => crate::lanes::change::change(scene, op, library),
         "weapons" => crate::arms::change(scene, op, library),
         "plan" => crate::plan::change(scene, op, library),
         "delete" => {
@@ -1265,8 +1389,22 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
                 scene.roblox = None;
             }
             if !op["player"].is_null() {
+                let mut new = op["player"].as_object().ok_or("'player' must be a set of fields")?.clone();
+                // Just true or false switches fast movement on and off.
+                if let Some(kind) = new.get("kind").and_then(|k| serde_json::from_value(k.clone()).ok()) {
+                    scene.player.kind = kind;
+                }
+                match new.get("agile") {
+                    Some(Value::Bool(on)) => {
+                        scene.player.quicken(*on);
+                        new.remove("agile");
+                    }
+                    Some(Value::Object(_)) => scene.player.quicken(true),
+                    Some(Value::Null) => scene.player.quicken(false),
+                    _ => {}
+                }
                 let Value::Object(mut fields) = json!(scene.player) else { return Err("internal error".into()) };
-                merge(&mut fields, op["player"].as_object().ok_or("'player' must be a set of fields")?);
+                merge(&mut fields, &new);
                 scene.player = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("player field: {e}"))?;
             }
             if !op["sound"].is_null() {
@@ -1304,8 +1442,13 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
+
+    /// An empty project of its own for a test.
+    pub fn project(name: &str) -> Doc {
+        doc(name)
+    }
 
     fn doc(name: &str) -> Doc {
         let root = std::env::temp_dir().join(format!("railshot-test-{}-{name}", std::process::id()));

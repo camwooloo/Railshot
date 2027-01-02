@@ -62,6 +62,8 @@ OBJECTS  `self` is the object the script belongs to (nil in a scene script).
   o.data        a table to keep anything in. Other scripts can read and change it. It starts with the object's `data`
                 from change_scene, so one script can serve many objects with different settings
   o:move_to(v)  place it there at once. Setting o.position moves it smoothly, and carries a player who stands on it
+  o:copy{position=p}    another object like this one, with what differs. Keep a hidden one in the scene as the pattern for many.
+                Its own model has to stand in the scene, so this is the way to make more of an imported model or a building block
   o:point(v)    where a point of it is in the world, measured from its middle
   o:hold(place, turn, point)  keeps it in front of the camera, such as a torch or a tool in the hand: place is right, up and ahead
                 in metres, turn is pitch, yaw and roll, point is what of it sits there (its middle without that). It needs solid=false.
@@ -69,9 +71,13 @@ OBJECTS  `self` is the object the script belongs to (nil in a scene script).
   o:push(v)     a push in kg m/s, for loose objects    o:look_at(v)    o:destroy()
 
 ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by how they are moved and by the names of
-  their animations (list_models shows them). So move them with o.position, turn them with o:look_at, and that is enough.
+  their animations (list_models shows them). Sprint, Stop, Land, LandRun, Jump, AirJump, DashJump, WallJump and SlideUp play too where
+  a model has them. So move them with o.position, turn them with o:look_at, and that is enough.
   o:animate("Wave")     plays one to its end over that, and returns its seconds. For attacks, greetings and hits.
                         o:animate("Death", {hold=true}) stays in the last pose, {speed=1.5} plays it faster
+                        {upper=true} plays it only with the arms and the chest, while the legs go on walking, and {stays=0.5} keeps its last
+                        pose for so many seconds. o:aim(direction) turns the chest there meanwhile, up and down too
+                        {go=true} takes the character along where the movement goes and turns, for given motions such as vaults and turns
   o.animation = "Sit"   plays one again and again until it is nil again. "none" keeps still
   o:rest()              ends what o:animate has started.   o.playing is the name of what plays now, o.animations a list
   o:bend({head=vec(10, 30, 0)})  turns bones by pitch, yaw and roll in degrees, on top of the animation, until it is called again:
@@ -81,6 +87,9 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
                         for o:animate the movements Wave, Strike, Smash, Dodge, Hurt, Cast and Defeat (with {hold=true}),
                         and the poses Ready, Glance, Crossed and Kneel for o.animation
                         Without that they blink by themselves, and built-in characters change their mood for a moment now and then
+  o:move_joint("door", 90)   turns or slides a part of a model with joints there, in degrees or metres: doors, drawers, levers,
+                        robot arms. A third number is how many seconds it takes. It stops at its limits, and stays solid as it moves.
+  o:joint("door")       where it is now.   o.joints is a list of their names (list_models shows how far each goes)
   o:fall(push)          lets a 3D character go limp: physics moves the whole body, pushed by a vector in m/s, or nothing.
                         They lie where they fall (o.fallen is true, o.position follows) until o:get_up(), which returns
                         how many seconds it takes. o:move_to(v) puts them somewhere else, standing at once.
@@ -107,9 +116,30 @@ ENEMIES  The ready-made script `enemy` does all of this: put it on a character, 
   on("beaten", ...)  somebody was beaten   on("spotted", function(id) ... end)  an enemy has seen someone
   on("enemies_left", function(n) ... end)  how many of the enemies are left, whenever that changes. 0 opens a gate, or wins the game
 
+LANES  A match between two sides as in a MOBA is ready-made: the change {"op": "lanes", "lanes": 3} in change_scene makes the map, and these scripts play it:
+  `lanes` (waves, money, shots, who wins), `tower`, `champion` (the player's body and the computer's, four abilities each), `camp`, `boon` and `market`.
+  New champions, abilities, rules, shops and places need no code: read lanes_guide and use the change {"op": "match"}. Own rules listen to on("fallen", ..), on("tower_down", ..), on("wave", ..)
+  and on("match_over", ..), and use send("hit", {object=id, damage=40, by="player", who=id, slow={0.4, 2}, stun=0.5}), send("heal", {object=id, amount=80}),
+  send("earn", {object=id, amount=50}), send("ward", {object=id, amount=100, seconds=5}) and send("surrender", "enemy").
+  player.data.field.all holds everybody who fights by id {kind, team, name, health, max, at, level, money}, player.data.lanes the match {time, wave, troops, sides, over}.
+  Everybody but the player is played by the computer.
+
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
-         player.facing (where the body looks, in degrees like yaw) player.body (the object that shows the player, or nil)
+         player.facing (where the body looks, in degrees like yaw) player.strafes (true: it looks where the view does and steps to the side, for aiming) player.body (the object that shows the player, or nil)
+         player.pace is how fast they walk and run as a share of the settings: 0.5 slows down, 1.3 speeds up, 1 is as usual.
          player.exists, player.data. Compare with other == player.
+         FAST MOVEMENT is there when the scene's player settings have `agile`. Q or the right bumper dashes, and Ctrl or pad_b crouches, slides
+         out of a dash or down a hill, and dives when pressed twice in the air. Jump in the middle of a dash goes far, too early or too late
+         is a slow jump. Jump also goes off walls, high again after a second and a quarter, and held it climbs over edges.
+         Moves flow into each other: crouch held at the top of an edge slides on from it fast, held while landing it slides on too, and a jump out
+         of a slide, a dash out of a jump and a slide out of an air dash keep their speed.
+         Hills and falls onto them speed slides up, and turning while steering to that side keeps speed in the air.
+         Off unless the settings say so: wall_run (jump beside a wall and keep going), roll (crouch held while landing from high up), and
+         glide (jump held while falling).
+         player.action says what the player does: "none" "dash" "air_dash" "slide" "crouch" "climb" "wall" "wall_run" "roll" "glide" "ride" "grapple" "dive". player.stamina can be read and
+         set, up to player.max_stamina. player:dash() and player:jump() are like the buttons, and cost the same. player:ride(from, to, 16) takes hold
+         of a cable between two places and returns whether it could, player:let_go() lets go. player:grapple(place, 24) pulls the player
+         there on a rope, and they keep its speed. The ready-made zipline, grapple and stamina use these.
 INPUT    input.down("use") held now, input.pressed("use") since the last step, input.amount("use") from 0 to 1, how far a stick or
          trigger is pushed. Use the names of actions: they work with keyboard, mouse and gamepad, and players can change their buttons.
          Every game has move_forward move_back move_left move_right jump run look_up look_down look_left look_right, which the player
@@ -283,6 +313,11 @@ pub struct Scripts {
 
 type Shares = Rc<RefCell<Game>>;
 
+fn no_joint(rig: &crate::rig::Rig, name: &str) -> String {
+    let all: Vec<&str> = rig.hinges.iter().filter(|h| h.follows.is_none()).map(|h| h.name.as_str()).collect();
+    if all.is_empty() { format!("there is no joint '{name}', because this model has none") } else { format!("there is no joint '{name}'. This model has: {}", all.join(", ")) }
+}
+
 fn lua_error(e: impl std::fmt::Display) -> Error {
     Error::runtime(e.to_string())
 }
@@ -420,6 +455,7 @@ impl UserData for Handle {
             h.write(|o| o.animation = v)
         });
         f.add_field_method_get("animations", |_, h| Ok(h.mover(|m| m.rig.clips.iter().map(|c| c.name.clone()).collect::<Vec<_>>()).unwrap_or_default()));
+        f.add_field_method_get("joints", |_, h| Ok(h.mover(|m| m.rig.hinges.iter().filter(|j| j.follows.is_none()).map(|j| j.name.clone()).collect::<Vec<_>>()).unwrap_or_default()));
         f.add_field_method_get("playing", |_, h| h.mover(|m| m.motion.playing(&m.rig).map(str::to_string)));
         f.add_field_method_get("fallen", |_, h| Ok(h.game.borrow().world.has_fallen(h.id)));
         f.add_field_method_get("faces", |_, h| h.faces());
@@ -478,6 +514,19 @@ impl UserData for Handle {
         f.add_field_method_get("data", |lua, h| data(lua, &h.shared, h.id as u128, || h.read(|o| o.data.clone()).unwrap_or_default()));
     }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        // Another one like it, with what is different. Its script doesn't come along.
+        m.add_method("copy", |lua, h, fields: Option<Table>| {
+            let fields = fields.map_or(Ok(serde_json::json!({})), |t| lua.from_value(Value::Table(t)))?;
+            let w = &mut h.game.borrow_mut().world;
+            let old = Object { script: None, ..w.object(h.id).cloned().ok_or_else(|| h.gone())? };
+            let o = patched(&old, &fields, &w.library).map_err(lua_error)?;
+            let scripted = o.script.is_some();
+            let id = w.spawn(o).map_err(lua_error)?;
+            if scripted {
+                h.shared.born.borrow_mut().push(id);
+            }
+            Ok(Handle { id, game: h.game.clone(), shared: h.shared.clone() })
+        });
         m.add_method("move_to", |_, h, v: Vector| {
             h.place(from_lua(v)?, h.pose()?.1, true);
             Ok(())
@@ -545,7 +594,44 @@ impl UserData for Handle {
             let speed = how.as_ref().and_then(|t| t.get::<Option<f32>>("speed").transpose()).transpose()?.unwrap_or(1.0);
             let hold = how.as_ref().and_then(|t| t.get::<Option<bool>>("hold").transpose()).transpose()?.unwrap_or(false);
             let speed = finite(speed)?;
-            h.mover(|m| m.motion.play(&m.rig, &name, speed, hold))?.map_err(lua_error)
+            if how.as_ref().and_then(|t| t.get::<Option<bool>>("upper").transpose()).transpose()?.unwrap_or(false) {
+                let stays = finite(how.as_ref().and_then(|t| t.get::<Option<f32>>("stays").transpose()).transpose()?.unwrap_or(0.0))?;
+                return h.mover(|m| m.motion.play_upper(&m.rig, &name, speed, stays))?.map_err(lua_error);
+            }
+            let go = how.as_ref().and_then(|t| t.get::<Option<bool>>("go").transpose()).transpose()?.unwrap_or(false);
+            h.mover(|m| {
+                let seconds = m.motion.play(&m.rig, &name, speed, hold)?;
+                if go && !m.motion.go_along(&m.rig) {
+                    return Err(format!("{name} has no way of its own to go along. Motions from the Motions page that leave their place have one"));
+                }
+                Ok(seconds)
+            })?.map_err(lua_error)
+        });
+        m.add_method("aim", |_, h, to: Option<Vector>| {
+            let to = to.map_or(Ok(Vec3::ZERO), from_lua)?;
+            h.mover(|m| m.motion.aim(to))
+        });
+        m.add_method("joint", |_, h, name: String| {
+            h.mover(|m| m.rig.hinge(&name).map(|i| m.motion.joint(&m.rig, i)).ok_or_else(|| no_joint(&m.rig, &name)))?.map_err(lua_error)
+        });
+        m.add_method("move_joint", |_, h, (name, to, seconds): (String, f32, Option<f32>)| {
+            let (to, seconds) = (finite(to)?, seconds.map(finite).transpose()?);
+            let (name, to) = h.mover(|m| {
+                let i = m.rig.hinge(&name).ok_or_else(|| no_joint(&m.rig, &name))?;
+                let j = &m.rig.hinges[i];
+                if j.follows.is_some() {
+                    return Err(format!("'{}' only goes along with another joint. Move that one", j.name));
+                }
+                let (name, to) = (j.name.clone(), j.within(to));
+                if let Some(s) = seconds {
+                    let rig = m.rig.clone();
+                    m.motion.take(&rig, i, to, s.clamp(0.0, 3600.0));
+                }
+                Ok((name, to))
+            })?.map_err(lua_error)?;
+            h.write(|o| {
+                o.joints.insert(name, to);
+            })
         });
         m.add_method("rest", |_, h, ()| h.mover(|m| m.motion.stop()));
         // Bones turned by hand: one list of turns, or a place between two of them.
@@ -780,21 +866,57 @@ impl UserData for PlayerHandle {
             p.0.borrow_mut().player.face(finite(v)?.to_radians());
             Ok(())
         });
+        f.add_field_method_get("strafes", |_, p| Ok(p.0.borrow().player.strafes));
+        f.add_field_method_set("strafes", |_, p, on: bool| {
+            p.0.borrow_mut().player.strafes = on;
+            Ok(())
+        });
         // The object that shows the player.
         f.add_field_method_get("body", |_, p| {
             let g = p.0.borrow();
             Ok(g.world.scene.player.body.filter(|id| g.world.at(*id).is_some()).map(|id| Handle { id, game: p.0.clone(), shared: p.1.clone() }))
         });
         f.add_field_method_get("on_ground", |_, p| Ok(p.0.borrow().player.grounded()));
+        f.add_field_method_get("action", |_, p| Ok(p.0.borrow().player.act().name()));
+        f.add_field_method_get("stamina", |_, p| Ok(p.0.borrow().player.stamina().0));
+        f.add_field_method_set("stamina", |_, p, v: f32| {
+            p.0.borrow_mut().player.set_stamina(finite(v)?);
+            Ok(())
+        });
+        f.add_field_method_get("max_stamina", |_, p| Ok(p.0.borrow().player.stamina().1));
         f.add_field_method_get("enabled", |_, p| Ok(p.0.borrow().player.enabled));
         f.add_field_method_set("enabled", |_, p, v: bool| {
             p.0.borrow_mut().player.enabled = v;
+            Ok(())
+        });
+        // How fast the player walks and runs, as a share of the settings. For things that slow down or speed up.
+        f.add_field_method_get("pace", |_, p| Ok(p.0.borrow().player.pace));
+        f.add_field_method_set("pace", |_, p, v: f32| {
+            p.0.borrow_mut().player.pace = finite(v)?.clamp(0.0, 10.0);
             Ok(())
         });
         f.add_field_method_get("data", |lua, p| data(lua, &p.1, PLAYER, BTreeMap::new));
     }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("player"));
+        m.add_method("dash", |_, p, ()| {
+            p.0.borrow_mut().player.dash();
+            Ok(())
+        });
+        m.add_method("jump", |_, p, ()| {
+            p.0.borrow_mut().player.jump();
+            Ok(())
+        });
+        m.add_method("ride", |_, p, (from, to, speed): (Vector, Vector, Option<f32>)| {
+            Ok(p.0.borrow_mut().player.ride(from_lua(from)?, from_lua(to)?, finite(speed.unwrap_or(16.0))?))
+        });
+        m.add_method("grapple", |_, p, (to, speed): (Vector, Option<f32>)| {
+            Ok(p.0.borrow_mut().player.grapple(from_lua(to)?, finite(speed.unwrap_or(24.0))?))
+        });
+        m.add_method("let_go", |_, p, ()| {
+            p.0.borrow_mut().player.let_go();
+            Ok(())
+        });
     }
 }
 

@@ -3,11 +3,13 @@
 use crate::doc::Doc;
 use crate::look::{Environment, Tone};
 use crate::render::View;
-use crate::rig::{Face, Figure, Going, Motion};
+use crate::motion::{give, make::Made};
+use crate::rig::{Face, Figure, Going, Motion, Rig};
 use crate::scene::{Light, Material, Object, Rgb, Scene, Shape};
 use crate::world::STEP;
-use glam::{Quat, Vec3, vec3};
-use std::collections::HashMap;
+use glam::{Mat4, Quat, Vec3, vec3};
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 /// Revisions of the stage are never those of a scene.
 const OWN: u64 = 1 << 63;
@@ -48,6 +50,8 @@ pub struct Stage {
     pub sun: f32,
     /// Turn slowly by itself, until somebody takes hold of it.
     pub turning: bool,
+    /// Light from all sides, for what is looked at from behind too.
+    pub even: bool,
     size: Vec3,
     /// How far to the right of the middle the model is seen, as a part of the height of the picture.
     pub beside: f32,
@@ -57,13 +61,50 @@ pub struct Stage {
     framed: (f32, f32),
     now: Camera,
     goal: Camera,
+    /// Where the joints of the model should be. Left out, they are as it was made.
+    pub joints: BTreeMap<String, f32>,
+    /// Where they are, on their way there.
+    bent: Vec<f32>,
+    /// They have moved since the last picture.
+    stirred: bool,
     /// What plays on it right now.
     pub effects: Vec<crate::vfx::draw::Item>,
     /// A weapon in the player's hands, in place of everything else.
     pub hands: Option<crate::arms::show::Show>,
     /// How much nearer that is than in a game.
     pub near: f32,
+    pub trial: Option<Trial>,
 }
+
+/// A motion that is being looked at. The figure goes its way over a floor with a line for every metre, and the camera goes along.
+pub struct Trial {
+    rig: Arc<Rig>,
+    clip: usize,
+    path: Vec<Vec3>,
+    speed: f32,
+    pub seconds: f32,
+    pub repeats: bool,
+    pub time: f32,
+    pub playing: bool,
+    pub pace: f32,
+    /// How often it has gone round.
+    rounds: u32,
+    /// Where the lines of the floor are laid out from.
+    laid: Vec3,
+}
+impl Trial {
+    /// Where the figure is, and how it is turned.
+    fn place(&self) -> (Vec3, f32) {
+        if self.path.len() > 1 {
+            let x = (self.time / self.seconds).clamp(0.0, 1.0) * (self.path.len() - 1) as f32;
+            let p = self.path[x as usize].lerp(self.path[(x as usize + 1).min(self.path.len() - 1)], x.fract());
+            return (vec3(p.x, 0.0, p.y), p.z);
+        }
+        (Vec3::Z * self.speed * (self.time + self.rounds as f32 * self.seconds), 0.0)
+    }
+}
+/// Lines on the floor to each side.
+const LINES: i32 = 14;
 
 #[derive(Clone, Copy)]
 struct Camera {
@@ -98,15 +139,20 @@ impl Default for Stage {
             late: 0.0,
             sun: 40.0,
             turning: false,
+            even: false,
             size: Vec3::ONE,
             beside: 0.0,
             above: 0.0,
             framed: (0.0, 0.0),
             now: camera,
             goal: camera,
+            joints: BTreeMap::new(),
+            bent: vec![],
+            stirred: false,
             effects: vec![],
             hands: None,
             near: 1.0,
+            trial: None,
         }
     }
 }
@@ -114,6 +160,100 @@ impl Default for Stage {
 impl Stage {
     pub fn model(&self) -> &str {
         &self.model
+    }
+
+    /// Look at a motion on a figure. One that is already played goes on from where it is.
+    pub fn show_motion(&mut self, doc: &mut Doc, model: &str, made: &Made, dark: bool) -> Result<(), String> {
+        let old = self.trial.take();
+        self.show(doc, model, dark)?;
+        let m = &doc.library.models[doc.library.find(model).ok_or("the model is missing")?].1;
+        let rig = give::taught(m, std::iter::once(("Trial", made)))?;
+        let clip = rig.find("Trial").ok_or("the motion is missing")?;
+        let (seconds, speed) = (rig.clips[clip].seconds, if made.repeats { rig.clips[clip].speed } else { 0.0 });
+        let path = rig.paths.get(&clip).cloned().unwrap_or_default();
+        let (time, playing, pace, rounds) = old.as_ref().map_or((0.0, true, 1.0, 0), |o| (o.time.min(seconds), o.playing, o.pace, o.rounds));
+        let first = old.is_none();
+        self.trial = Some(Trial { rig: Arc::new(rig), clip, path, speed, seconds, repeats: made.repeats, time, playing, pace, rounds: if speed > 0.0 { rounds } else { 0 }, laid: Vec3::ZERO });
+        if first {
+            self.motion = Motion::default();
+        }
+        self.lay();
+        self.follow();
+        Ok(())
+    }
+    pub fn end_motion(&mut self) {
+        if self.trial.take().is_some() {
+            self.anew();
+            (self.goal.at, self.now.at) = (Vec3::Y * self.goal.at.y, Vec3::Y * self.now.at.y);
+        }
+    }
+    /// Go to a moment of the motion.
+    pub fn seek(&mut self, time: f32) {
+        if let Some(t) = &mut self.trial {
+            t.time = time.clamp(0.0, t.seconds);
+        }
+        self.follow();
+    }
+    /// A floor with lines around the figure.
+    fn lay(&mut self) {
+        let Some(t) = &mut self.trial else { return };
+        let (at, k) = (t.place().0, self.size.y / 1.75);
+        // Every fifth line has another colour, so they are moved by five.
+        let step = k.max(0.2).log2().round().exp2();
+        t.laid = (at / (5.0 * step)).round() * 5.0 * step;
+        let long = LINES as f32 * 2.0 * step;
+        let floor = Object { id: 2, name: "Floor".into(), shape: Shape::Box, material: Material::Plain, tint: Some(Rgb::hex(if self.dark { 0x4a494b } else { 0xe9e6e2 })), size: [long * 3.0, 0.1, long * 3.0], position: (t.laid - Vec3::Y * 0.05).to_array(), ..Default::default() };
+        let mut all: Vec<Object> = self.scene.objects.iter().filter(|o| o.id == 1 || o.id == 4).cloned().collect();
+        all.push(floor);
+        for i in -LINES..=LINES {
+            for along in [false, true] {
+                let (far, strong) = (i as f32 * step, i % 5 == 0);
+                let wide = if strong { 0.022 } else { 0.01 } * step;
+                let color = match (strong, self.dark) { (true, _) => 0xe0913c, (_, true) => 0x6b696c, _ => 0xc4c0bb };
+                all.push(Object {
+                    id: 100 + (i + LINES) as u32 * 2 + along as u32,
+                    name: "Line".into(),
+                    shape: Shape::Box,
+                    material: Material::Plain,
+                    tint: Some(Rgb::hex(color)),
+                    size: if along { [wide, 0.004, long] } else { [long, 0.004, wide] },
+                    position: (t.laid + if along { vec3(far, 0.001, 0.0) } else { vec3(0.0, 0.001, far) }).to_array(),
+                    ..Default::default()
+                });
+            }
+        }
+        self.scene.objects = all;
+        self.revision += 1;
+    }
+    /// The figure, its light and the camera are where the motion is.
+    fn follow(&mut self) {
+        let Some(t) = &self.trial else { return };
+        let (at, turn) = t.place();
+        let far = (at - t.laid).abs().max_element();
+        if far > LINES as f32 * 0.4 * (self.size.y / 1.75).max(0.2) {
+            self.lay();
+        }
+        let half = self.size.y * 0.5;
+        for o in &mut self.scene.objects {
+            if o.id == 1 {
+                let old = (o.position, o.rotation);
+                (o.position, o.rotation) = ([at.x, half, at.z], [0.0, turn.to_degrees(), 0.0]);
+                if old != (o.position, o.rotation) {
+                    self.revision += 1;
+                }
+            } else if o.id == 4 {
+                let wide = self.size.x.max(self.size.z).max(half);
+                let by = Quat::from_rotation_y((self.sun + 180.0).to_radians()) * vec3(0.0, self.size.y * 1.1, wide * 1.6 + 0.6);
+                o.position = (at + by).to_array();
+            }
+        }
+        for c in [&mut self.goal, &mut self.now] {
+            (c.at.x, c.at.z) = (at.x, at.z);
+        }
+    }
+    /// Look at it from this side: 0 is the front.
+    pub fn from_side(&mut self, yaw: f32) {
+        self.goal.yaw = yaw;
     }
 
     /// Put a model on the stage. Nothing is built again when it stands there already.
@@ -127,6 +267,8 @@ impl Stage {
         let size = doc.library.find(model).map(|i| doc.library.models[i].1.size).ok_or("the model is missing")?;
         if self.model != model {
             (self.motion, self.clip, self.face) = (Motion::default(), None, None);
+            self.joints.clear();
+            self.bent.clear();
         }
         (self.model, self.dark, self.assets, self.size) = (model.into(), dark, doc.assets_revision, size);
         self.effects.clear();
@@ -177,7 +319,8 @@ impl Stage {
             dust: 0.0,
             adapt: 0.0,
             weathering: 0.0,
-            ambient_strength: 0.0,
+            ambient: Rgb::hex(0xfff8f0),
+            ambient_strength: if self.even { if self.dark { 1.1 } else { 0.35 } } else { 0.0 },
             figure_light: if self.dark { 0.6 } else { 0.4 },
             tone: Tone::Neutral,
             vignette: if self.dark { 0.35 } else { 0.1 },
@@ -261,6 +404,13 @@ impl Stage {
     pub fn aim(&mut self, s: Shot) {
         self.goal = self.place(s);
     }
+    /// See the whole model from any side, in a part of the picture that is so wide and so tall, both measured in heights of the picture.
+    pub fn fit(&mut self, wide: f32, tall: f32) {
+        let round = 0.5 * self.size.x.hypot(self.size.z);
+        let need = (round / wide).max((self.size.y * 0.5 + round * 0.25) / tall);
+        self.goal.at = Vec3::Y * self.size.y * 0.46;
+        self.goal.far = need / (FOV.to_radians() * 0.5).tan() + round * 0.6;
+    }
     pub fn face_front(&mut self) {
         // A charm hangs on a weapon with its face to the side.
         let yaw = if crate::arms::charm::is(&self.model) { 1.25 } else { 0.35 };
@@ -304,7 +454,37 @@ impl Stage {
     }
 
     pub fn moving(&self) -> bool {
-        self.motion.playing_any()
+        self.motion.playing_any() || self.stirred
+    }
+    /// Nothing but the studio.
+    pub fn clear(&mut self, dark: bool) {
+        if self.model == " " && self.dark == dark {
+            return;
+        }
+        (self.model, self.dark, self.size) = (" ".into(), dark, Vec3::ONE);
+        self.effects.clear();
+        self.joints.clear();
+        self.bent.clear();
+        self.build();
+        self.scene.objects.remove(0);
+    }
+    /// Where each joint is right now, in the order of the rig.
+    pub fn bent(&self) -> &[f32] {
+        &self.bent
+    }
+    /// Move the joints to their places at once.
+    pub fn settle(&mut self, doc: &Doc) {
+        if let Some(rig) = doc.library.find(&self.model).and_then(|i| doc.library.models[i].1.rig.as_ref()) {
+            self.bent = rig.joints(&self.joints);
+            self.stirred = true;
+        }
+    }
+    /// The bones of the model where they stand on the stage.
+    pub fn bones(&self, rig: &crate::rig::Rig) -> Vec<Mat4> {
+        let mut pose = rig.rest.clone();
+        rig.bend(&mut pose, &self.bent);
+        let up = Mat4::from_translation(Vec3::Y * self.size.y * 0.5);
+        rig.globals(&pose).into_iter().map(|m| up * m).collect()
     }
     pub fn step(&mut self, dt: f32, doc: &Doc) {
         if self.turning {
@@ -316,7 +496,45 @@ impl Stage {
         n.pitch += (g.pitch - n.pitch) * k;
         n.far += (g.far - n.far) * k;
         n.at += (g.at - n.at) * k;
+        if let Some(t) = &mut self.trial {
+            self.late = (self.late + dt).min(0.1);
+            while self.late >= STEP {
+                self.late -= STEP;
+                if t.playing {
+                    t.time += STEP * t.pace;
+                    if t.time >= t.seconds {
+                        t.time = if t.repeats { t.time % t.seconds } else { 0.0 };
+                        t.rounds += 1;
+                        if !t.repeats {
+                            self.motion = Motion::default();
+                        }
+                    }
+                }
+                let (at, turn) = t.place();
+                let going = Going { scale: self.size.y / t.rig.height.max(0.01), at: at + Vec3::Y * self.size.y * 0.5, turn: Quat::from_rotation_y(turn), seed: 1, ..Default::default() };
+                self.motion.face = self.face;
+                self.motion.show(&t.rig, t.clip, t.time);
+                self.motion.step(&t.rig, None, going);
+            }
+            return self.follow();
+        }
         let Some(rig) = doc.library.find(&self.model).and_then(|i| doc.library.models[i].1.rig.as_ref()) else { return };
+        self.stirred = false;
+        if !rig.hinges.is_empty() {
+            let goal = rig.joints(&self.joints);
+            if self.bent.len() != goal.len() {
+                (self.bent, self.stirred) = (rig.joints(&BTreeMap::new()), true);
+            }
+            // Quick enough to stay with the mouse, and soft enough to look like a thing with weight.
+            let k = 1.0 - (-dt * 22.0).exp();
+            for ((now, to), h) in self.bent.iter_mut().zip(goal).zip(&rig.hinges) {
+                if *now != to {
+                    let near = if h.slides { 2e-4 } else { 0.05 };
+                    *now = if (*now - to).abs() < near { to } else { *now + (to - *now) * k };
+                    self.stirred = true;
+                }
+            }
+        }
         self.motion.fit(rig);
         self.motion.face = self.face;
         self.late = (self.late + dt).min(0.1);
@@ -328,9 +546,13 @@ impl Stage {
     }
     /// How the model stands at this moment.
     pub fn figures(&self, doc: &Doc) -> HashMap<u32, (Figure, Face)> {
-        let rig = doc.library.find(&self.model).and_then(|i| doc.library.models[i].1.rig.as_ref());
-        let Some(rig) = rig.filter(|_| self.moving()) else { return HashMap::new() };
+        let rig = self.trial.as_ref().map(|t| &t.rig).or_else(|| doc.library.find(&self.model).and_then(|i| doc.library.models[i].1.rig.as_ref()));
+        let Some(rig) = rig.filter(|_| self.moving() || !self.bent.is_empty()) else { return HashMap::new() };
+        let mut pose = if self.trial.is_some() || self.motion.playing_any() { self.motion.pose(rig, self.late / STEP) } else { rig.rest.clone() };
+        if self.bent.len() == rig.hinges.len() {
+            rig.bend(&mut pose, &self.bent);
+        }
         let face = Face { shown: self.motion.shown_face(&rig.moods), wanted: self.motion.face };
-        HashMap::from([(1, (rig.figure(&self.motion.pose(rig, self.late / STEP)), face))])
+        HashMap::from([(1, (rig.figure(&pose), face))])
     }
 }

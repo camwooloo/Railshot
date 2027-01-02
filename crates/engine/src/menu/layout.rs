@@ -87,6 +87,7 @@ impl<'a> Work<'a> {
                 let icon = if e.picture.is_empty() { 0.0 } else { t.y.max(28.0) + 12.0 };
                 vec2(t.x + icon + if e.style == Style::Bare { 0.0 } else { 64.0 }, t.y.max(26.0) + if e.style == Style::Bare { 0.0 } else { 34.0 })
             }
+            Kind::Map => vec2(300.0, 300.0),
             Kind::Picture | Kind::Badge => {
                 let side = e.w.max(e.h).max(if e.w + e.h > 0.0 { 0.0 } else { 64.0 });
                 vec2(side, side)

@@ -1,0 +1,27 @@
+{
+  "about": "For games with lanes: the time, what both sides have done, and news at the side. The script lanes shows it",
+  "enter": "fade",
+  "seconds": 0.4,
+  "values": {"clock": "0:00", "player_kills": 0, "enemy_kills": 0, "player_towers": 0, "enemy_towers": 0, "player_name": "Copper", "enemy_name": "Mint", "next_wave": ""},
+  "examples": {"clock": "7:42", "player_kills": 9, "enemy_kills": 6, "player_towers": 2, "enemy_towers": 1, "feed": [{"words": "Ash took down Vesper", "color": "#ff9a3c"}, {"words": "Mint lost the first tower", "color": "#ff9a3c"}, {"words": "Moth was taken down", "color": "#36f0c0"}]},
+  "elements": [
+    {"id": "top", "kind": "box", "at": "top", "y": 26, "w": 640, "h": 92},
+    {"id": "middle", "kind": "box", "in": "top", "at": "top", "w": 168, "h": 74, "style": "main", "shape": "slant", "shadow": 10},
+    {"id": "clock", "kind": "text", "in": "middle", "at": "center", "text": "{clock}", "size": 40, "weight": 700},
+    {"id": "mine", "color_from": "player_color", "kind": "box", "in": "top", "at": "top_left", "x": 0, "y": 6, "w": 222, "h": 58, "shape": "slant", "fill": "#5a2c12/85", "fade_to": "#2a140a/60", "turn": 90, "line": "#ff9a3c", "line_width": 2},
+    {"id": "my-kills", "color_from": "player_color", "kind": "text", "in": "mine", "at": "right", "x": 22, "text": "{player_kills}", "size": 38, "weight": 700, "color": "#ff9a3c"},
+    {"id": "my-name", "kind": "text", "in": "mine", "at": "left", "x": 26, "text": "{player_name}", "size": 24},
+    {"id": "theirs", "color_from": "enemy_color", "kind": "box", "in": "top", "at": "top_right", "x": 0, "y": 6, "w": 222, "h": 58, "shape": "slant", "fill": "#08362e/60", "fade_to": "#0e5a4a/85", "turn": 90, "line": "#36f0c0", "line_width": 2},
+    {"id": "their-kills", "color_from": "enemy_color", "kind": "text", "in": "theirs", "at": "left", "x": 22, "text": "{enemy_kills}", "size": 38, "weight": 700, "color": "#36f0c0"},
+    {"id": "their-name", "kind": "text", "in": "theirs", "at": "right", "x": 26, "text": "{enemy_name}", "size": 24},
+    {"id": "my-towers", "kind": "box", "in": "top", "at": "bottom_left", "x": 12, "y": 0, "h": 24, "flow": "row", "gap": 6, "if": "player_towers > 0"},
+    {"id": "my-tower", "color_from": "player_color", "kind": "picture", "in": "my-towers", "at": "left", "w": 22, "picture": "icon:shield", "color": "#ff9a3c"},
+    {"id": "my-tower-count", "kind": "text", "in": "my-towers", "at": "left", "text": "{player_towers} taken", "size": 20, "outline": 2},
+    {"id": "their-towers", "kind": "box", "in": "top", "at": "bottom_right", "x": 12, "y": 0, "h": 24, "flow": "row", "gap": 6, "if": "enemy_towers > 0"},
+    {"id": "their-tower", "color_from": "enemy_color", "kind": "picture", "in": "their-towers", "at": "left", "w": 22, "picture": "icon:shield", "color": "#36f0c0"},
+    {"id": "their-tower-count", "kind": "text", "in": "their-towers", "at": "left", "text": "{enemy_towers} taken", "size": 20, "outline": 2},
+    {"id": "next", "kind": "text", "at": "top", "y": 132, "text": "{next_wave}", "size": 30, "outline": 3, "if": "next_wave"},
+    {"id": "feed", "kind": "box", "at": "top_right", "x": 44, "y": 40, "w": 460, "h": 190, "flow": "column", "gap": 8, "each": "feed"},
+    {"id": "feed-line", "kind": "text", "in": "feed", "at": "right", "stretch": "width", "align": "right", "text": "{words}", "size": 24, "outline": 3}
+  ]
+}

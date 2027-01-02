@@ -1,0 +1,12 @@
+{
+  "about": "A huge doorman in a riveted vest",
+  "height": 2.0,
+  "build": 0.95,
+  "stance": "proud",
+  "skin": "#e2b79a",
+  "face": {"width": 0.7, "jaw": 0.95, "brows": 0.9, "mood": 0.8, "age": 0.5},
+  "eyes": {"color": "#b86a2a", "size": 0.3, "open": 0.3},
+  "hair": {"style": "short", "color": "#57504c", "pin": false},
+  "outfit": {"top": "breastplate", "waist": "sash", "main": "#4a2a22", "second": "#8a6a4a", "accent": "#d9a04e", "scarf": false, "cape": false, "torn": 0.1},
+  "armour": {"amount": "full", "style": "knight", "metal": "#9a6a3e", "accent": "#e0b060"}
+}

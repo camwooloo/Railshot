@@ -1,0 +1,6 @@
+{
+  "look": "hero",
+  "about": "A painted hero: a tall beekeeper with a veiled straw hat, a hive on her back and light, quick moves",
+  "height": 1.84,
+  "hero": { "name": "beekeeper" }
+}

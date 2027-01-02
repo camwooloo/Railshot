@@ -84,14 +84,14 @@ fn paint_bark(color: u32, moss: f32) -> Surface {
         *o = [0.5 + 0.5 * n.x, 0.5 + 0.5 * n.y, 0.92 - 0.16 * smooth(0.5, 1.1, h), 0.25 + 0.75 * smooth(0.1, 0.8, h)];
     });
     let info = Info { about: "Bark".into(), tile: 1.0, normal_strength: 1.0, ..Default::default() };
-    Surface { info, color: Some(c.picture()), fine: Some(f.picture()), extra: None, living: None }
+    Surface { info, color: Some(c.picture()), fine: Some(f.picture()), ..Default::default() }
 }
 pub fn leaf_surface(name: &str, color: Canvas, shade: [f32; 3], soft: f32) -> Surface {
     let toon = Toon { kind: ToonKind::Leaf, shade, edge: 0.04, soft, line_width: 0.0, rim: 0.0, shine: 0.0, real: 0.75, ..Default::default() };
     let info = Info { about: name.into(), tile: 1.0, normal_strength: 0.0, cutout: true, toon: Some(toon), ..Default::default() };
     let mut fine = Canvas::new(8, vec3(0.5, 0.5, 1.0));
     fine.change(Vec2::ZERO, Vec2::ONE, |_, p| p[3] = 1.0);
-    Surface { info, color: Some(color.picture()), fine: Some(fine.picture()), extra: None, living: None }
+    Surface { info, color: Some(color.picture()), fine: Some(fine.picture()), ..Default::default() }
 }
 
 /// Four round sprays, two by two: two in full light, one between and one for the shade. `c` goes from dark to light.

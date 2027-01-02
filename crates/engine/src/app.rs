@@ -8,6 +8,7 @@ use crate::world::{How, PLAYER, Sound};
 use crate::controls::Controls;
 use crate::doc::{self, Doc};
 use crate::editor::{Action, Editor, Facts, Next};
+use crate::graphics;
 use crate::pad::{Held, Pad};
 use crate::pc::{self, Load, Pace};
 use crate::perf::{Perf, Stats};
@@ -157,6 +158,14 @@ fn choose(window: &Window, folder: bool) -> Option<std::path::PathBuf> {
 fn choose_picture(window: &Window) -> Option<std::path::PathBuf> {
     rfd::FileDialog::new().set_parent(window).set_title("The icon of your game").add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "ico", "bmp"]).pick_file()
 }
+#[cfg(windows)]
+fn choose_sky(window: &Window) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_parent(window).set_title("A picture of a whole sky").add_filter("Panoramas", &["hdr", "png", "jpg", "jpeg"]).pick_file()
+}
+#[cfg(not(windows))]
+fn choose_sky(_: &Window) -> Option<std::path::PathBuf> {
+    None
+}
 #[cfg(not(windows))]
 fn choose_picture(_: &Window) -> Option<std::path::PathBuf> {
     None
@@ -173,6 +182,28 @@ fn choose_place(window: &Window) -> Option<std::path::PathBuf> {
 #[cfg(not(windows))]
 fn choose_place(_: &Window) -> Option<std::path::PathBuf> {
     None
+}
+#[cfg(windows)]
+fn choose_motion(window: &Window) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_parent(window).set_title("A recorded movement").add_filter("Movements", &["bvh", "fbx", "glb", "gltf", "json"]).pick_file()
+}
+#[cfg(not(windows))]
+fn choose_motion(_: &Window) -> Option<std::path::PathBuf> {
+    None
+}
+fn is_motion(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("bvh"))
+}
+#[cfg(windows)]
+fn choose_unreal(window: &Window) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_parent(window).set_title("Your game made with Unreal Engine").add_filter("Games and projects", &["exe", "uproject"]).pick_file()
+}
+#[cfg(not(windows))]
+fn choose_unreal(_: &Window) -> Option<std::path::PathBuf> {
+    None
+}
+fn is_unreal(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe") || e.eq_ignore_ascii_case("uproject"))
 }
 fn is_place(p: &Path) -> bool {
     p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["rbxl", "rbxlx", "rbxm", "rbxmx"].iter().any(|r| e.eq_ignore_ascii_case(r)))
@@ -349,10 +380,14 @@ struct Engine {
     bench: Option<Bench>,
     /// A moment of a cutscene that an AI tool wants a picture of.
     film: Option<Preview>,
+    /// While pictures of a cutscene are taken, clouds and water are where they are at that moment of it.
+    film_time: Option<f32>,
     /// Which moment of a cutscene the picture shows, and what lies over the running game.
     /// The state of the weapon on the stage that is drawn.
     hands_seen: u64,
     film_seen: u64,
+    /// What lies around by itself.
+    strewn: crate::strew::Strewn,
     overlay: Overlay,
     walk: Option<Walk>,
     /// Only there while a person plays in the window, and the project has an application id.
@@ -457,7 +492,9 @@ impl Engine {
             bench: None,
             film: None,
             hands_seen: 0,
+            film_time: None,
             film_seen: 0,
+            strewn: Default::default(),
             overlay: Overlay::default(),
             walk: None,
             discord: None,
@@ -517,6 +554,7 @@ impl Engine {
     fn need_card(&mut self) -> Result<(), String> {
         self.last_drawn = Instant::now();
         self.join_card(true)?;
+        self.know_detail();
         if self.renderer.is_some() {
             return Ok(());
         }
@@ -529,6 +567,14 @@ impl Engine {
         (self.seen, self.lit) = ((0, 0), 0);
         self.last_hud = None;
         Ok(())
+    }
+
+    /// What the project has chosen goes to the renderer. Costs nothing while it stays the same.
+    fn know_detail(&mut self) {
+        self.options.detail = self.doc.detail;
+        if let Some(r) = self.renderer.as_mut().filter(|r| r.options.detail != self.doc.detail) {
+            r.set_detail(self.doc.detail);
+        }
     }
 
     /// Give the memory of the graphics card back to the PC.
@@ -1028,7 +1074,8 @@ impl Engine {
             return Some(WAITING_FPS);
         }
         match (self.bench.is_some(), self.focused, self.play.is_some()) {
-            (true, ..) | (_, true, true) => None,
+            (true, ..) => None,
+            (_, true, true) => Some(self.doc.detail.fps_limit).filter(|l| *l > 0).map(|l| l as f32),
             (_, true, false) => Some(EDITOR_FPS),
             (_, false, _) => Some(BACKGROUND_FPS),
         }
@@ -1067,10 +1114,10 @@ impl Engine {
     /// What the player wants, from the keys and sticks that belong to it.
     fn moves(&mut self, dt: f32) -> Input {
         let Some(p) = &mut self.play else { return Input::default() };
-        let (m, jump, turn) = {
+        let (m, jump, dash, turn) = {
             let g = &mut *p.game_mut();
             let i = &mut g.world.input;
-            (i.moves(), i.take_jump(), self.store.controls().stick_turn)
+            (i.moves(), i.take_jump(), i.take_dash(), self.store.controls().stick_turn)
         };
         if m.look != Vec2::ZERO && self.bench.is_none() {
             let t = self.store.taste();
@@ -1078,7 +1125,7 @@ impl Engine {
             let speed = m.look * m.look.length() * turn.to_radians() * t.stick_speed * dt;
             p.look(speed.x, if t.invert_look { speed.y } else { -speed.y } * 0.62);
         }
-        Input { walk: m.walk, run: m.run, jump, let_go: !m.jump }
+        Input { walk: m.walk, run: m.run, jump, let_go: !m.jump, hold: m.jump, crouch: m.crouch, dash }
     }
 
     fn key(&self, k: KeyCode) -> f32 {
@@ -1100,6 +1147,7 @@ impl Engine {
         if self.shooter_frame(now)? {
             return Ok(());
         }
+        self.know_detail();
         if self.play_soon && self.renderer.is_some() {
             self.play_soon = false;
             self.start_play();
@@ -1124,7 +1172,9 @@ impl Engine {
         self.read_pad();
         let mut input = self.moves(dt);
         if let Some(w) = &mut self.walk {
-            input = w.input;
+            // What a tool holds down counts like the keys of a player.
+            let held = if w.keys.is_empty() { Input::default() } else { input };
+            input = Input { jump: w.input.jump || held.jump, hold: w.input.hold || held.hold, crouch: held.crouch, dash: held.dash, ..w.input };
             if let Some(p) = &self.play
                 && !w.keys.is_empty()
             {
@@ -1161,6 +1211,7 @@ impl Engine {
         }
 
         self.tell_discord();
+        self.step_assets();
         self.editor.step(dt, &self.doc);
         self.sync();
         self.sync_effects(now);
@@ -1237,7 +1288,7 @@ impl Engine {
 
     /// What moves by itself in a picture goes by this.
     fn time(&self) -> f64 {
-        self.still.filter(|_| self.play.is_some()).unwrap_or_else(|| self.started.elapsed().as_secs_f64())
+        self.film_time.map(f64::from).or(self.still.filter(|_| self.play.is_some())).unwrap_or_else(|| self.started.elapsed().as_secs_f64())
     }
 
     /// One frame of the running game.
@@ -1340,12 +1391,13 @@ impl Engine {
         for (i, t) in times.iter().enumerate() {
             let Some(f) = &mut self.film else { break };
             f.seek(*t);
+            self.film_time = Some(*t);
             if let Some(r) = &mut self.renderer {
                 r.hurry();
             }
             self.frame(true, el)?;
             self.frame(true, el)?;
-            let (view, time, exposure) = (self.view(), self.time() as f32, self.exposure());
+            let (view, time, exposure) = (self.view(), *t, self.exposure());
             let renderer = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
             for _ in 0..renderer.frames_to_settle() {
                 renderer.render(&view, time, exposure)?;
@@ -1398,10 +1450,21 @@ impl Engine {
     }
 
     /// Bring the graphics card up to date with the scene.
+    /// Small pictures and assets that are on their way for the page Assets.
+    fn step_assets(&mut self) {
+        let shop = &mut self.doc.simready;
+        if let Some((i, r)) = shop.step(Rc::make_mut(&mut self.doc.library)) {
+            self.doc.assets_revision += r.is_ok() as u64;
+            self.editor.assets.arrived(i, &r);
+        }
+    }
+
     fn sync(&mut self) {
         if self.play.is_some() && self.seen.1 != self.doc.revision {
             self.need_person();
         }
+        // A running game has to hear about a change, also when new models came with it.
+        let rebuild = self.seen.1 != 0 && self.seen.1 != self.doc.revision;
         let renderer = &mut self.renderer;
         if let Some(renderer) = renderer
             && (self.seen.0 != self.doc.assets_revision || renderer.pictures_wanted)
@@ -1427,7 +1490,7 @@ impl Engine {
         }
         let changed = self.seen.1 != revision;
         if changed {
-            if self.seen.1 != 0
+            if rebuild
                 && let Some(p) = &mut self.play
             {
                 p.rebuild(&self.doc.scene, self.doc.library.clone(), &self.doc.scripts());
@@ -1435,6 +1498,7 @@ impl Engine {
             self.seen.1 = revision;
             if let Some(renderer) = renderer {
                 let scene = stage.map_or(&self.doc.scene, |s| &s.scene);
+                renderer.folder.clone_from(&self.doc.root);
                 renderer.set_environment(&scene.environment, doc::room(scene), scene.spawn.into());
             }
             if !self.program && self.face.is_none() {
@@ -1461,6 +1525,7 @@ impl Engine {
                         let mut shown = vec![];
                         let mut items = doc.items(&scene.objects, poses, figures, &mut shown);
                         items.extend(doc.items(more, &Default::default(), figures, &mut shown));
+                        items.extend_from_slice(doc.strew(&mut self.strewn, scene));
                         renderer.set_items(&items, &shown, same_light);
                         renderer.set_lights(&doc.lights(&scene.objects, poses));
                     });
@@ -1485,14 +1550,16 @@ impl Engine {
             (None, None) if film.is_some_and(|f| changed || film_changed || f.world.moving) => {
                 let (doc, f) = (&self.doc, film.expect("looked at just now"));
                 let (mut shown, poses) = (vec![], f.world.poses(1.0));
-                let items = doc.items(&f.world.scene.objects, &poses, &f.world.figures(1.0), &mut shown);
+                let mut items = doc.items(&f.world.scene.objects, &poses, &f.world.figures(1.0), &mut shown);
+                items.extend_from_slice(doc.strew(&mut self.strewn, &f.world.scene));
                 renderer.set_items(&items, &shown, same_light);
                 renderer.set_lights(&doc.lights(&f.world.scene.objects, &poses));
             }
             (None, None) if changed => {
                 let (objects, still) = (&self.doc.scene.objects, Default::default());
                 let mut shown = vec![];
-                let items = self.doc.items(objects, &still, &Default::default(), &mut shown);
+                let mut items = self.doc.items(objects, &still, &Default::default(), &mut shown);
+                items.extend_from_slice(self.doc.strew(&mut self.strewn, &self.doc.scene));
                 renderer.set_items(&items, &shown, same_light);
                 renderer.set_lights(&self.doc.lights(objects, &still));
             }
@@ -1673,13 +1740,35 @@ impl Engine {
                 None
             }
             Action::Choose { folder } => choose(&self.window, folder).map(|path| self.editor.bring_in(&mut self.doc, &path)),
+            Action::ChooseMotion => choose_motion(&self.window).map(|p| self.editor.bring_motions(&mut self.doc, &[p])),
+            Action::BringIn(paths) if self.editor.desk() == Some(Desk::Motions) || paths.iter().all(|p| is_motion(p)) => {
+                self.editor.go_to(Desk::Motions);
+                Some(self.editor.bring_motions(&mut self.doc, &paths))
+            }
             Action::BringIn(paths) if paths.iter().any(|p| is_place(p)) => {
                 let said = paths.iter().find(|p| is_place(p)).map_or(Err("there is no place".into()), |p| self.bring_place(p));
                 self.editor.go_to(Desk::Roblox);
                 self.editor.roblox.said = Some(said.clone());
                 Some(said.unwrap_or_else(|e| format!("It didn't work: {e}")))
             }
+            Action::BringIn(paths) if paths.iter().any(|p| is_unreal(p)) => {
+                self.editor.go_to(Desk::Unreal);
+                paths.iter().find(|p| is_unreal(p)).and_then(|p| {
+                    use crate::editor::unreal::What;
+                    self.bring_unreal(p, if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) { What::Look } else { What::All })
+                })
+            }
             Action::BringIn(paths) => Some(paths.iter().map(|p| self.editor.bring_in(&mut self.doc, p)).collect::<Vec<String>>().join(". ")),
+            Action::Sky => choose_sky(&self.window).map(|from| match crate::dome::bring(&self.doc.root, &from) {
+                Ok(name) => {
+                    let said = format!("The sky '{name}' lights the scene now");
+                    self.doc.commit();
+                    self.doc.edit_environment(crate::scene::Environment { hdri: name, ..self.doc.scene.environment.clone() });
+                    self.doc.commit();
+                    said
+                }
+                Err(e) => format!("It didn't work: {e}"),
+            }),
             Action::Portrait(name) => {
                 // The person is looking at it right now, so a picture costs one more copy.
                 let exposure = self.editor.stage().map_or(1.0, |s| s.scene.environment.exposure);
@@ -1693,6 +1782,20 @@ impl Engine {
             Action::Roblox(a) => self.roblox(a),
             Action::Shooter(a) => {
                 self.shooter_wish(a);
+                None
+            }
+            Action::Unreal(crate::editor::unreal::Ask::Choose(what)) => choose_unreal(&self.window).and_then(|f| self.bring_unreal(&f, what)),
+            Action::Unreal(crate::editor::unreal::Ask::Again(f, what)) => self.bring_unreal(&f, what),
+            Action::Unreal(crate::editor::unreal::Ask::Listen(on)) => {
+                if let Some(a) = &mut self.audio {
+                    a.hear(self.editor.unreal.inside.as_ref().filter(|_| on).and_then(|l| l.heard()).map(|h| h.data.clone()));
+                }
+                None
+            }
+            Action::Unreal(crate::editor::unreal::Ask::Show(f)) => {
+                if let Some(f) = f.parent() {
+                    railshot_front::pc::show(&f.display().to_string());
+                }
                 None
             }
             Action::Do(n) => self.go(n, el)?,
@@ -1756,6 +1859,12 @@ impl Engine {
             Ship::Run(program) => export::start(&mut std::process::Command::new(program))?,
         }
         Ok(None)
+    }
+
+    /// A game or a project of Unreal begins to come in. The page shows how far it is.
+    fn bring_unreal(&mut self, f: &Path, what: crate::editor::unreal::What) -> Option<String> {
+        self.paint_at = Instant::now();
+        self.editor.unreal.choose(f, &self.doc.root, what).err().map(|e| format!("It didn't work: {e}"))
     }
 
     /// What the page Roblox asks for.
@@ -1901,9 +2010,12 @@ impl Engine {
                 }
                 self.play_soon |= play;
             }
-            Next::Want(Want::Game { id, play }) => match self.doc.start_game(id, None, None, None) {
+            Next::Want(Want::Game { id, play, plain }) => match self.doc.start_game(id, None, None, None) {
                 Ok(starter) => {
                     self.look_from(starter);
+                    if plain {
+                        self.doc.scene.environment.real_materials = false;
+                    }
                     if !play {
                         note = Some(format!("{}. Save it to keep it", starter.about));
                     }
@@ -1913,7 +2025,11 @@ impl Engine {
             },
             // The editor has done these already.
             Next::Want(Want::Play | Want::Export) => {}
-            Next::Want(Want::NewCharacter) => note = self.editor.new_character(&mut self.doc).err(),
+            Next::Want(Want::NewCharacter) => note = {
+                self.editor.go_to(Desk::Characters);
+                self.editor.meet();
+                None
+            },
             Next::Want(Want::Import(path)) => note = Some(self.editor.bring_in(&mut self.doc, &path)),
             Next::Want(Want::Project(folder)) => {
                 let own = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -2135,6 +2251,14 @@ impl Engine {
                 self.recent.push_front((self.last_asked, words));
             }
         }
+        let mut r = r;
+        if crate::simready::tools::knows(&r.command) {
+            let proxy = self.proxy.clone();
+            match crate::simready::tools::first(r, move |r| drop(proxy.send_event(Wake::Request(r)))) {
+                Some(ready) => r = ready,
+                None => return,
+            }
+        }
         if crate::studio::tools::knows(&r.command) {
             return crate::studio::tools::request(&mut self.doc, &mut self.editor.studio, r);
         }
@@ -2173,12 +2297,44 @@ impl Engine {
             (self.last_hud, self.paint_at) = (None, Instant::now());
             return drop(r.reply.send(done));
         }
+        if r.command == "look_at_unreal_assets" {
+            match crate::unreal::tools::look(&self.editor.unreal, &r.args) {
+                Ok(paint) => drop(std::thread::spawn(move || r.reply.send(paint()))),
+                Err(e) => drop(r.reply.send(Err(e))),
+            }
+            return;
+        }
+        if crate::unreal::tools::knows(&r.command) {
+            self.paint_at = Instant::now();
+            return drop(r.reply.send(crate::unreal::tools::answer(&mut self.editor.unreal, &mut self.doc, &r.command, &r.args)));
+        }
         if r.command == "publish_roblox" {
             let live = r.args["for_players"] == true;
             match crate::roblox::tools::to_send(&mut self.doc) {
                 Ok((file, to, _)) => drop(std::thread::spawn(move || r.reply.send(crate::roblox::publish::send(&file, &to, live)))),
                 Err(e) => drop(r.reply.send(Err(e))),
             }
+            return;
+        }
+        if r.command == "clothes_guide" {
+            // Asking Blender for its version can take a few seconds.
+            return drop(std::thread::spawn(move || r.reply.send(Ok(json!({ "blender": crate::blender::state(), "guide": crate::blender::guide() })))));
+        }
+        if r.command == "make_clothes" {
+            // Blender works beside everything else, and then this is asked again to put the piece on.
+            let (root, proxy, a) = (self.doc.root.clone(), self.proxy.clone(), r.args);
+            std::thread::spawn(move || {
+                let word = |k: &str| a[k].as_str();
+                let name = word("name").unwrap_or("");
+                let made = crate::blender::script(&root, name, word("script"), word("start_from")).and_then(|s| crate::blender::make(&root, name, &s, word("blender")));
+                match made {
+                    Ok(made) => {
+                        let args = json!({ "name": name, "on": a["wear_on"], "made": made });
+                        let _ = proxy.send_event(Wake::Request(Request { command: "wear_clothes".into(), args, reply: r.reply }));
+                    }
+                    Err(e) => drop(r.reply.send(Err(e))),
+                }
+            });
             return;
         }
         if r.command == "export_game" {
@@ -2231,6 +2387,8 @@ impl Engine {
                     run: r.args["run"] == true,
                     jump: r.args["jump"] == true,
                     let_go: false,
+                    hold: r.args["jump"] == true,
+                    ..Default::default()
                 };
                 let left = n("seconds").unwrap_or(1.0).clamp(0.0, 30.0);
                 if r.args["exact"] == true {
@@ -2258,9 +2416,12 @@ impl Engine {
             }
         };
         press(self, true);
+        // What a tool holds down counts like the keys of a player.
+        let held = if keys.is_empty() { Input::default() } else { self.moves(0.0) };
+        let input = Input { jump: input.jump || held.jump, hold: input.hold || held.hold, crouch: held.crouch, dash: held.dash, ..input };
         let steps = (seconds * 60.0).ceil().max(1.0);
         for i in 0..steps as usize {
-            self.advance(Instant::now(), seconds / steps, Input { jump: input.jump && i == 0, ..input }, el)?;
+            self.advance(Instant::now(), seconds / steps, Input { jump: input.jump && i == 0, dash: input.dash && i == 0, ..input }, el)?;
         }
         press(self, false);
         let mut result = self.player();
@@ -2449,6 +2610,57 @@ impl Engine {
                 Ok(about)
             }
             command if crate::arms::tools::knows(command) => crate::arms::tools::answer(&mut self.doc, command, args),
+            "preview_motion" => {
+                if self.play.is_some() || self.bench.is_some() {
+                    return Err("stop playing first".into());
+                }
+                let turn = self.need_turn()?;
+                let began = Instant::now();
+                self.need_card()?;
+                // The renderer has to know about models before it can show anything.
+                self.sync();
+                let r = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
+                let window = !r.offscreen();
+                r.set_offscreen(true);
+                let made = crate::motion::tools::preview(&mut self.doc, r, args);
+                if window {
+                    r.set_offscreen(false);
+                }
+                // The open scene and its models come back with the next frame.
+                self.seen = (0, 0);
+                self.lit = 0;
+                self.end_turn(turn, began);
+                let (image, mut about) = made?;
+                merge(&mut about, json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(image.png()?) }));
+                Ok(about)
+            }
+            "look_at_asset" => {
+                if self.play.is_some() || self.bench.is_some() {
+                    return Err("stop playing first".into());
+                }
+                let turn = self.need_turn()?;
+                let began = Instant::now();
+                self.need_card()?;
+                self.sync();
+                let r = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
+                let window = !r.offscreen();
+                r.set_offscreen(true);
+                let made = crate::simready::tools::show(&mut self.doc, r, args);
+                if window {
+                    r.set_offscreen(false);
+                }
+                // Only the one on the open page stays.
+                let on_stage = self.editor.stage().map(|s| s.model().to_string());
+                Rc::make_mut(&mut self.doc.library).models.retain(|m| !m.0.starts_with(crate::simready::PREFIX) || Some(&m.0) == on_stage.as_ref());
+                self.doc.assets_revision += 1;
+                (self.seen.1, self.lit) = (0, 0);
+                self.end_turn(turn, began);
+                let (image, mut about) = made?;
+                merge(&mut about, json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(image.png()?) }));
+                Ok(about)
+            }
+            command if crate::motion::tools::knows(command) => crate::motion::tools::answer(&mut self.doc, command, args),
+            "add_asset" => crate::simready::tools::add(&mut self.doc, args),
             command if crate::vfx::tools::knows(command) => crate::vfx::tools::answer(&mut self.doc, command, args),
             "scripts" => {
                 let used = |name: &str| {
@@ -2514,6 +2726,10 @@ impl Engine {
                     return Err("the open scene has unsaved changes. Save it first, or pass discard_changes: true".into());
                 }
                 let starter = self.doc.start_game(text("game")?, args["style"].as_str(), args["title"].as_str(), args["name"].as_str())?;
+                // Unless it is said, it is as the person has it for new games.
+                if !args["realistic_materials"].as_bool().unwrap_or_else(|| railshot_front::pc::Settings::load().realistic) {
+                    self.doc.scene.environment.real_materials = false;
+                }
                 self.stop_play();
                 self.look_from(starter);
                 Ok(json!({ "made": self.doc.scene.name, "scene": self.doc.file, "objects": self.doc.scene.objects.len(), "how_it_plays": starter.about,
@@ -2536,13 +2752,14 @@ impl Engine {
                 self.need_card()?;
                 self.film = Preview::new(&self.doc.scene, self.doc.library.clone(), name);
                 let sheet = self.moments(&times, el);
-                self.film = None;
+                (self.film, self.film_time) = (None, None);
                 self.seen.1 = 0;
                 self.end_turn(turn, began);
                 let (sheet, seen) = sheet?;
                 Ok(json!({ "cutscene": name, "seconds": cut.seconds, "moments": seen, "notes": cut.troubles(&self.doc.scene, &self.doc.library),
                     "width": sheet.width, "height": sheet.height, "png": base64::prelude::BASE64_STANDARD.encode(sheet.png()?) }))
             }
+            "lanes_guide" => Ok(json!({ "guide": crate::lanes::rules::guide(), "match": crate::lanes::change::summary(&self.doc.scene) })),
             "script_guide" => Ok(json!({ "guide": script::guide() })),
             "read_script" => {
                 let source = script::source(&self.doc.scripts(), text("name")?)?;
@@ -2600,58 +2817,89 @@ impl Engine {
                 Ok(json!({ "saved_as": format!("styles/{}.json", text("name")?) }))
             }
             "quality" => {
-                let turn = self.need_turn()?;
-                self.need_card()?;
-                drop(turn);
-                let renderer = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
-                let (level, upscale) = (args["level"].as_str(), args["upscale"].as_str());
-                let (rays, dlss) = (args["ray_tracing"].as_bool(), args["dlss"].as_bool());
-                let reflex = args["reflex"].as_str().map(Reflex::parse).transpose()?;
-                if level.is_none() && upscale.is_none() && rays.is_none() && reflex.is_none() && dlss.is_none() {
-                    return Err("'level', 'upscale', 'dlss', 'ray_tracing' or 'reflex' is needed".into());
+                self.set_card(args)?;
+                Ok(self.card_now())
+            }
+            "graphics_options" => {
+                // What the card can do is only known once it is there.
+                let words = args["find"].as_str().unwrap_or("").trim().to_lowercase();
+                let mut v = graphics::explain(&self.doc.scene.environment, &self.doc.detail, &self.card_now(), &words);
+                if words.is_empty() {
+                    v["presets"] = json!(graphics::RECIPES.iter().map(|r| json!({ "preset": r.id, "does": r.about })).collect::<Vec<_>>());
                 }
-                if dlss == Some(true) && renderer.dlss().is_none() {
-                    return Err(renderer.dlss_problem().into());
+                Ok(v)
+            }
+            "set_graphics" => {
+                let mut values = args["preset"].as_str().map(graphics::Recipe::find).transpose()?.map_or_else(Default::default, |r| r.values());
+                if let Some(own) = args["options"].as_object() {
+                    values.extend(own.clone());
                 }
-                if reflex.is_some_and(|r| r != Reflex::Off) && renderer.reflex().is_none() {
-                    return Err("Reflex needs an NVIDIA graphics card, and Vulkan".into());
+                if values.is_empty() {
+                    return Err("'options' or 'preset' is needed, such as {\"options\": {\"contact_shadows\": 0.8}}".into());
                 }
-                if rays == Some(true) && !renderer.can_trace() {
-                    return Err("ray tracing needs a graphics card that can do it, and Vulkan".into());
+                // A picture from anywhere on the computer comes into the project first.
+                if let Some(from) = values.get("hdri").and_then(Value::as_str).filter(|h| h.contains(['/', '\\'])) {
+                    let name = crate::dome::bring(&self.doc.root, Path::new(from))?;
+                    values.insert("hdri".into(), json!(name));
                 }
-                let level = level.map(|l| Quality::parse(l).ok_or("the level must be low, medium, high or ultra")).transpose()?;
-                let upscale = upscale.map(|u| Upscale::parse(u).ok_or("upscale must be off, native, quality, balanced or performance")).transpose()?;
-                if let Some(q) = level {
-                    renderer.set_quality(q);
+                if let Some(name) = values.get("hdri").and_then(Value::as_str) {
+                    crate::dome::check(&self.doc.root, name)?;
                 }
-                if let Some(on) = dlss {
-                    renderer.set_dlss(on);
+                let wanted = graphics::sort(&values, &self.doc.detail)?;
+                // The card first: it is the one that may refuse.
+                if !wanted.card.is_empty() {
+                    let mut all = Value::Object(wanted.card);
+                    all["level"] = all["quality"].take();
+                    self.set_card(&all)?;
                 }
-                if let Some(u) = upscale {
-                    renderer.set_upscale(u);
+                if !wanted.look.is_empty() {
+                    let op = json!({ "op": "environment", "environment": wanted.look });
+                    self.doc.edit(|scene, library| doc::apply(scene, &op, library).map(drop))?;
                 }
-                if let Some(mode) = reflex {
-                    renderer.set_reflex(mode);
+                if let Some(d) = wanted.detail {
+                    self.doc.set_detail(d)?;
                 }
-                if let Some(on) = rays {
-                    renderer.set_rays(on);
-                }
-                Ok(json!({ "reflex": renderer.reflex(), "ray_tracing": renderer.options.rays, "quality": renderer.options.quality, "upscale": renderer.options.upscale, "dlss": renderer.dlss() == Some(true), "drawn_at": renderer.drawn_size() }))
+                let (looks, project, card) = (json!(self.doc.scene.environment), json!(self.doc.detail), self.card_now());
+                let now: serde_json::Map<String, Value> = values.keys().map(|k| (k.clone(), [&looks, &project, &card].iter().map(|v| graphics::tidy(&v[k])).find(|v| !v.is_null()).unwrap_or(Value::Null))).collect();
+                Ok(json!({ "now": now }))
             }
             "models" => {
                 let all: Vec<Value> = self.doc.model_files().iter().map(|m| self.doc.model_info(m, false)).collect();
                 Ok(json!(all))
             }
             "import_model" => {
-                let how = Reading { scale: args["scale"].as_f64().unwrap_or(1.0) as f32, normals_down: args["directx_normals"] == true };
+                let how = Reading { scale: args["scale"].as_f64().unwrap_or(1.0) as f32, normals_down: args["directx_normals"] == true, most_triangles: args["most_triangles"].as_u64().map(|n| (n as usize).max(1000)), most_pixels: args["most_pixels"].as_u64().unwrap_or(1024).clamp(64, 8192) as u32, ..Default::default() };
                 self.doc.import_model(text("name")?, Path::new(text("path")?), how)
             }
             "make_character" => self.doc.make_character(text("name")?, &args["settings"], args["start_from"].as_str()),
+            "list_clothes" => {
+                let root = &self.doc.root;
+                let mut v = json!({ "clothes": crate::clothes::names(root).iter().map(|n| crate::clothes::describe(root, n)).collect::<Vec<_>>() });
+                if let Some(n) = args["script_of"].as_str() {
+                    v["script"] = json!(crate::blender::script(root, n, None, Some(n))?);
+                }
+                Ok(v)
+            }
+            // The second half of make_clothes.
+            "wear_clothes" => {
+                let on: Vec<String> = match &args["on"] {
+                    Value::Array(a) => a.iter().filter_map(|v| Some(v.as_str()?.to_string())).collect(),
+                    Value::String(s) => vec![s.clone()],
+                    _ => vec![],
+                };
+                let mut v = args["made"].clone();
+                match self.doc.wear(text("name")?, &on) {
+                    Ok(w) => v["worn_by"] = w,
+                    Err(e) => v["not_put_on"] = json!(e),
+                }
+                self.editor.forget_clothes();
+                Ok(v)
+            }
             "import_animations" => self.doc.import_animations(text("model")?, Path::new(text("path")?), args["name"].as_str()),
             "import_material" => {
                 self.doc.import_material(text("name")?, Path::new(text("folder")?), &args["settings"], args["directx_normals"] == true)
             }
-            "materials" => Ok(json!(self.doc.material_files().iter().map(|m| self.doc.material_info(m)).collect::<Vec<_>>())),
+            "materials" => Ok(json!(self.doc.all_materials().iter().map(|m| self.doc.material_info(m)).collect::<Vec<_>>())),
             "import_style" => Ok(json!(self.doc.import_style(Path::new(text("path")?))?)),
             "close" => {
                 if self.doc.unsaved() && args["discard_changes"] != true {
@@ -2671,6 +2919,56 @@ impl Engine {
             }
             other => Err(format!("unknown command '{other}'")),
         }
+    }
+
+    /// Choose what the graphics card does, or say why it can't. Nothing changes then.
+    fn set_card(&mut self, args: &Value) -> Result<(), String> {
+        let turn = self.need_turn()?;
+        self.need_card()?;
+        drop(turn);
+        let renderer = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
+        let (level, upscale) = (args["level"].as_str(), args["upscale"].as_str());
+        let (rays, dlss) = (args["ray_tracing"].as_bool(), args["dlss"].as_bool());
+        let reflex = args["reflex"].as_str().map(Reflex::parse).transpose()?;
+        if level.is_none() && upscale.is_none() && rays.is_none() && reflex.is_none() && dlss.is_none() {
+            return Err("'level', 'upscale', 'dlss', 'ray_tracing' or 'reflex' is needed".into());
+        }
+        if dlss == Some(true) && renderer.dlss().is_none() {
+            return Err(renderer.dlss_problem().into());
+        }
+        if reflex.is_some_and(|r| r != Reflex::Off) && renderer.reflex().is_none() {
+            return Err("Reflex needs an NVIDIA graphics card, and Vulkan".into());
+        }
+        if rays == Some(true) && !renderer.can_trace() {
+            return Err("ray tracing needs a graphics card that can do it, and Vulkan".into());
+        }
+        let level = level.map(|l| Quality::parse(l).ok_or("the level must be low, medium, high or ultra")).transpose()?;
+        let upscale = upscale.map(|u| Upscale::parse(u).ok_or("upscale must be off, native, quality, balanced or performance")).transpose()?;
+        if let Some(q) = level {
+            renderer.set_quality(q);
+        }
+        if let Some(on) = dlss {
+            renderer.set_dlss(on);
+        }
+        if let Some(u) = upscale {
+            renderer.set_upscale(u);
+        }
+        if let Some(mode) = reflex {
+            renderer.set_reflex(mode);
+        }
+        if let Some(on) = rays {
+            renderer.set_rays(on);
+        }
+        Ok(())
+    }
+    fn card_now(&self) -> Value {
+        let r = self.renderer.as_ref();
+        let o = r.map_or(self.options, |r| r.options);
+        let mut v = json!({ "reflex": r.and_then(|r| r.reflex()), "ray_tracing": o.rays, "quality": o.quality, "upscale": o.upscale, "dlss": r.and_then(|r| r.dlss()) == Some(true) });
+        if let Some(r) = r {
+            v["drawn_at"] = json!(r.drawn_size());
+        }
+        v
     }
 
     fn doing(&self) -> String {
@@ -2770,14 +3068,19 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "write_skin" | "change_skin" => format!("Worked on the {} {}", args["kind"].as_str().unwrap_or("skin"), of("name")),
         "delete_skin" => format!("Deleted the {} {}", args["kind"].as_str().unwrap_or("skin"), of("name")),
         "preview_skin" => format!("Looked at the {} {}", args["kind"].as_str().unwrap_or("skin"), of("name")),
+        "search_assets" => format!("Looked for the asset {}", of("words")),
+        "look_at_asset" => "Looked at an asset".into(),
+        "add_asset" => "Brought an asset into the project".into(),
         "write_menu" | "change_menu" => format!("Worked on the menu {}", of("name")),
         "write_badge" | "change_badge" => format!("Worked on the badge {}", of("name")),
         "preview_badge" => format!("Looked at the badge {}", of("name")),
         "press_menu" => "Pressed through a menu".into(),
         "make_character" => format!("Made the character {}", of("name")),
+        "make_clothes" | "wear_clothes" => format!("Made {} to wear", of("name")),
         "look_at_cutscene" => format!("Looked at the cutscene {}", of("name")),
         "camera" => "Moved the view".into(),
         "quality" => "Changed the quality".into(),
+        "set_graphics" => "Changed graphics options".into(),
         "game_settings" if args.as_object().is_some_and(|a| !a.is_empty()) => "Changed the settings of the game".into(),
         "export_game" => "Exported the game".into(),
         "open_game" => "Opened the game for you".into(),
@@ -2785,6 +3088,10 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "save_game" => format!("Saved the game as {}", of("slot")),
         "load_game" => format!("Loaded the saved game {}", of("slot")),
         "import_model" | "import_material" => format!("Imported {}", of("name")),
+        "write_motion" | "change_motion" => format!("Changed the motion {}", of("name")),
+        "preview_motion" => format!("Looked at the motion {}", of("name")),
+        "give_motion" => format!("Gave {} a motion", of("model")),
+        "import_motion" => "Imported a motion".into(),
         "import_animations" => format!("Imported animations for {}", of("model")),
         _ => return None,
     })

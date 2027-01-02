@@ -49,6 +49,8 @@ pub struct Audio {
     files: Shelf,
     maker: Maker,
     music: Option<Music>,
+    /// A sound that somebody listens to in the editor, to see if they want it.
+    trying: Option<StaticSoundHandle>,
     seen: HashMap<PathBuf, Option<SystemTime>>,
     loops: HashMap<String, Loop>,
     /// Loops that were asked for before their sound was ready.
@@ -107,6 +109,7 @@ impl Audio {
             files: Shelf::default(),
             maker: Maker::new(),
             music: None,
+            trying: None,
             seen: HashMap::new(),
             loops: HashMap::new(),
             waiting: vec![],
@@ -173,6 +176,13 @@ impl Audio {
         if let Some(mut m) = self.music.take() {
             m.handle.stop(slowly(0.25));
         }
+    }
+    /// Play something that isn't in the project, or stop it. There is only ever one.
+    pub fn hear(&mut self, sound: Option<StaticSoundData>) {
+        if let Some(mut old) = self.trying.take() {
+            old.stop(slowly(0.05));
+        }
+        self.trying = sound.and_then(|s| self.manager.play(s.volume(decibels(self.volume))).ok());
     }
     /// For the studio, which plays what is being worked on.
     pub fn play_live(&mut self, out: crate::studio::live::Out) {

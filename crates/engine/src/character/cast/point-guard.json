@@ -1,0 +1,8 @@
+{
+  "about": "For shooters: a helmet over twin tails, a dark vest and knee pads, drawn in ink",
+  "drawn": 1, "skin": "#fbe2d4", "height": 1.66, "build": 0.45, "head": 0.66, "stance": "bold",
+  "eyes": { "color": "#c93a4b", "open": 0.5, "tilt": 0.62 },
+  "hair": { "style": "twin", "color": "#f0e4d2", "tips": "#d76f86", "length": 0.55, "loose": 0.35, "pin": false },
+  "outfit": { "top": "vest", "cut": "trousers", "main": "#2e3038", "second": "#e7e2da", "accent": "#d8404f", "scarf": false, "cape": false, "crown": "helmet", "knee_pads": true, "gear": "#3a3c46", "shoes": "#e9e5e0" },
+  "armour": { "amount": "none", "metal": "#d9d6d0" }
+}

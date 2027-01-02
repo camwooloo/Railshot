@@ -57,6 +57,15 @@ impl Setting for bool {
         "true or false".into()
     }
 }
+/// A name, such as that of a picture.
+impl Setting for String {
+    fn check(&self, name: &str, _: (f32, f32)) -> Result<(), String> {
+        (self.len() < 200 && !self.contains(['/', '\\'])).then_some(()).ok_or_else(|| format!("{name} must be a name without a path"))
+    }
+    fn describe(_: (f32, f32)) -> String {
+        "studio, or the name of an .hdr panorama in the project's skies folder. Empty is none".into()
+    }
+}
 impl Setting for Tone {
     fn check(&self, _: &str, _: (f32, f32)) -> Result<(), String> {
         Ok(())
@@ -72,6 +81,7 @@ pub enum Knob<'a> {
     Colour(&'a mut Rgb),
     Switch(&'a mut bool),
     Curve(&'a mut Tone),
+    Sky(&'a mut String),
 }
 trait AsKnob {
     fn knob(&mut self, range: (f32, f32)) -> Knob<'_>;
@@ -89,6 +99,11 @@ impl AsKnob for Rgb {
 impl AsKnob for bool {
     fn knob(&mut self, _: (f32, f32)) -> Knob<'_> {
         Knob::Switch(self)
+    }
+}
+impl AsKnob for String {
+    fn knob(&mut self, _: (f32, f32)) -> Knob<'_> {
+        Knob::Sky(self)
     }
 }
 impl AsKnob for Tone {
@@ -154,6 +169,9 @@ settings! {
         fire: f32 = 0.0, (0.0, 3.0), "A great fire that glows behind the horizon and lights the smoke above it red. 1 is a burning city, 2 the end of the world";
         fire_turn: f32 = 0.0, (-360.0, 360.0), "Where that fire is, in degrees like a yaw: 0 is towards -Z, 90 towards -X";
         stars: f32 = 0.0, (0.0, 3.0), "Brightness of stars, for night and space";
+        hdri: String = String::new(), ANY, "A picture of a whole sky (an .hdr panorama) that lights the scene and shows in everything that shines, as in films and car adverts. studio comes with the engine, others lie in the project's skies folder. It takes the place of the painted sky. Give the scene a sun as well where hard shadows are wanted";
+        hdri_strength: f32 = 1.0, (0.0, 10.0), "Brightness of that picture and of its light";
+        hdri_turn: f32 = 0.0, (-360.0, 360.0), "Turns that picture around the scene, in degrees, so that its bright side stands where you want it";
         sun_strength: f32 = 0.0, (0.0, 50.0), "Strength of the sun or moon. 0 is none, 4 is bright daylight next to a sky of 1, 0.15 is moonlight";
         sun_color: Rgb = Rgb::hex(0xfff1dc), ANY, "Nearly white at noon, orange at sunset, pale blue for the moon";
         sun_turn: f32 = 35.0, (-360.0, 360.0), "Where the sun stands, in degrees like a yaw: 0 is towards -Z, 90 towards -X";
@@ -163,15 +181,20 @@ settings! {
     "light and shadow" {
         ambient: Rgb = Rgb::hex(0x9fb6d8), ANY, "Colour of the even light from everywhere";
         ambient_strength: f32 = 0.02, (0.0, 5.0), "Even light from everywhere, so that nothing is pure black. High values look flat";
-        bounce: f32 = 1.0, (0.0, 4.0), "Light that bounces from surface to surface and carries their colour. 1 is real, more is softer and brighter";
+        bounce: f32 = 1.0, (0.0, 4.0), "Light that bounces from surface to surface and carries their colour (global illumination). 1 is real, more is softer and brighter";
         occlusion: f32 = 1.0, (0.0, 3.0), "Darkening in corners and where things touch. 1 is real, 2 is gritty, 0 is flat";
         reflections: f32 = 1.0, (0.0, 2.0), "How much surfaces shine and reflect. 0 makes everything matt, as in a drawing";
         shafts: f32 = 1.0, (0.0, 5.0), "How strongly lamps and sun light up the mist, with shafts of light. Needs some mist, and quality high or ultra";
+        contact_shadows: f32 = 0.0, (0.0, 1.0), "Small sharp shadows where things touch the ground, looked up in the picture (screen space shadows). For pebbles, feet and folds that shadow maps miss. 0.8 is good. 0 costs nothing";
+        micro_shadows: f32 = 0.0, (0.0, 1.0), "The gaps inside a material shade themselves when light falls in from the side, so stone and bark get depth. Costs next to nothing";
+        near_bounce: f32 = 0.0, (0.0, 3.0), "Light that bounces between things close together, looked up in the picture (screen space global illumination). Bright and glowing things colour what stands beside them. 1 is real. One of the costlier options";
+        cloud_shadows: f32 = 0.0, (0.0, 1.0), "Shadows of clouds that drift over the land. Needs a sun";
     }
     "air and weather" {
         mist: Rgb = Rgb::hex(0x302c2c), ANY, "Colour of the mist where no lamp lights it";
         mist_density: f32 = 0.028, (0.0, 0.5), "Mist, thicker near the floor. 0.03 is a dusty hall, 0.1 thick fog. Drawn models fade into it from 5 metres on";
-        haze: f32 = 0.0, (0.0, 5.0), "Far things fade into the horizon's colour. 1 is a clear day, 5 hides what is 200 metres away. Needs a sky";
+        mist_patches: f32 = 0.0, (0.0, 1.0), "Mist in drifting patches instead of an even veil. Needs mist and shafts, and quality high or ultra";
+        haze: f32 = 0.0, (0.0, 5.0), "Far things fade into the horizon's colour (aerial perspective). 1 is a clear day, 5 hides what is 200 metres away. Needs a sky";
         dust: f32 = 1.0, (0.0, 2.0), "Specks that drift through the light";
         wetness: f32 = 0.0, (0.0, 1.0), "Dark, shiny surfaces with puddles that mirror lights";
         grass: f32 = 0.0, (0.0, 1.0), "Real blades of grass on everything made of the material grass, with wind, and bent by whoever walks through. 0 is none, 0.6 a meadow, 1 very thick. Paths and floors that lie on the ground stay free";
@@ -187,9 +210,24 @@ settings! {
     }
     "drawing" {
         light_bands: f32 = 0.0, (0.0, 8.0), "0 is realistic light. 2 or 3 gives light in clear steps, as in a cartoon";
+        real_materials: bool = true, ANY, "Physically based materials (PBR): every surface has real roughness, metal and bumps, and reflects what is around it. On by default. Off gives plain, matt colours as in simple or drawn games, and is a little faster";
         texture_detail: f32 = 1.0, (0.0, 1.0), "How much of the fine pattern of materials shows. 0 gives clean, plain colours, as in cartoons and low-poly games";
         pattern: f32 = 0.0, (0.0, 1.0), "Used when texture_detail is low: draws the large shapes in materials cleanly, such as every stone, brick, plank and tile. 1 gives drawn styles their detail";
         weathering: f32 = 0.5, (0.0, 1.0), "Broad stains, streaks down walls, dirt near the ground and moss on top, so that large surfaces never look empty. 0 is brand new, 1 is old and worn";
+        relief: f32 = 0.0, (0.0, 1.0), "Real depth in flat materials (parallax occlusion mapping): joints between bricks and stones sink in as you move past. 0.5 is real. Costs some speed";
+        micro_detail: f32 = 0.0, (0.0, 1.0), "Fine grain on surfaces right in front of the camera (detail normal maps), so that nothing looks smeared up close";
+        normal_strength: f32 = 1.0, (0.0, 2.0), "How deep the bumps of all materials look (normal maps). 1 is as they were made, 0 is smooth, 2 is rugged";
+        imperfections: f32 = 0.0, (0.0, 1.0), "Dust that settles on top, smudges and fine scuffs and scratches, so that nothing looks fresh from a computer. Best seen up close and on shiny things. 0.5 is a used room";
+        edge_wear: f32 = 0.0, (0.0, 1.0), "Corners and edges are rubbed bright and bare, on every thing and every model. 0.5 is well used, 1 is battered. Some materials have a little of it by themselves";
+        decals: f32 = 0.0, (0.0, 1.0), "Stains, oil, cracks, runs down walls and painted signs, strewn over walls and floors by themselves. 0.3 is a lived-in place, 1 is full of them. They are not placed one by one";
+        decal_signs: f32 = 0.2, (0.0, 1.0), "How many of those are painted markings: arrows, numbers, warning stripes. The rest is grime and cracks. Needs decals";
+        subsurface: f32 = 0.0, (0.0, 1.0), "Light sinks into soft materials and glows through them: plastic, wax, ceramic, plaster, and pictures of anything but metal. Shadows on them get warm, soft edges. Single objects can have more by their finish";
+        micro_bevels: f32 = 0.0, (0.0, 1.0), "Edges look slightly rounded and catch the light, as those of real things do. It works on every box and model, by shading: the outline stays as sharp as it was built";
+        panel_seams: f32 = 0.0, (0.0, 1.0), "Fine gaps between plates, with small bolts, on metal, plastic, ceramic and plain colours. For machines, ships and science fiction. They are drawn into the surface, not built";
+        panel_size: f32 = 0.8, (0.1, 4.0), "Width of those plates in metres. Small things get smaller ones by themselves";
+        silhouette: f32 = 0.0, (0.0, 1.0), "Breaks up the straight outlines of walls, blocks and pillars with real pieces along their edges: broken stone on stone, small plates on metal. Only on boxes and cylinders that stand still. Models keep the outline they were built with. Nothing bumps into the pieces";
+        clutter: f32 = 0.0, (0.0, 1.0), "Pebbles, chips and splinters strewn over floors and land, more of them along walls. They are real shapes with shadows, but nobody bumps into them. 0.3 is a used floor, 1 is rubble. On very wide floors most of them lie around where the game begins";
+        rough_shine: bool = false, ANY, "Rough metal keeps the light that bounces inside its tiny grooves (multiple scattering), so it is brighter and richer in colour";
         facets: bool = false, ANY, "Every triangle is one flat face, for a low-poly look. Best on rocks, crystals and models";
         rim_light: f32 = 0.0, (0.0, 3.0), "A bright edge around things, to lift them from the background";
         drawing_light: f32 = 0.0, (0.0, 2.0), "For drawn models: how much sunlight, shadows and lamps shape them. 0 shows them exactly as painted, 1 mixes the drawing with real light";
@@ -197,6 +235,10 @@ settings! {
         figure_light: f32 = 0.30, (0.0, 1.0), "For anime characters: how much they keep the same brightness in dark and bright places, so that faces stay clear. 0 leaves them to the light of the scene";
         outline: f32 = 0.0, (0.0, 10.0), "Width of the drawn lines around things, in pixels at 1080p. 2 is a comic, 5 is bold";
         outline_color: Rgb = Rgb::hex(0x0c0a10), ANY, "Colour of the lines. A dark tone of the scene's main colour is softer than black";
+        color_edge: f32 = 0.0, (0.0, 20.0), "Width of a line of pure colour beside whatever stands in front of something farther away, as in a print whose colours slipped, in pixels at 1080p. 3 is a hint, 7 is bold. It fades out beyond 10 metres. Suits characters that are drawn in ink";
+        color_edge_uneven: f32 = 0.7, (0.0, 1.0), "How much the width of that line changes along its way, as if a pen had drawn it. 0 is even, 1 breaks it here and there";
+        color_edge_left: Rgb = Rgb::hex(0x22b8e6), ANY, "Colour of that line on the left side of things";
+        color_edge_right: Rgb = Rgb::hex(0xf0323c), ANY, "Colour of that line on the right side of things";
         paint: f32 = 0.0, (0.0, 1.0), "Turns the picture into brush strokes. 0.4 is soft gouache, 1 is broad oil paint";
         pixel_size: f32 = 1.0, (1.0, 40.0), "Size of the pixels, for a retro look. 1 is off, 4 to 8 is pixel art";
         color_levels: f32 = 0.0, (0.0, 32.0), "Limits the number of steps for red, green and blue, with a dot pattern between them. 0 is off, 6 is a 16-bit console, 3 a very old one";
@@ -204,13 +246,13 @@ settings! {
     "camera and colour" {
         exposure: f32 = 1.0, (0.0, 20.0), "Brightness of the whole picture";
         adapt: f32 = 0.7, (0.0, 1.0), "Turns the picture down when bright things fill it, as an eye does, so that no scene is washed out. 0 keeps the exposure exactly as set";
-        tone: Tone = Tone::Film, ANY, "How bright light turns into colours. film: strong contrast. natural: soft and lifelike, best for realism. neutral: colours stay as chosen, best for drawn styles. none: hard and digital";
+        tone: Tone = Tone::Film, ANY, "How bright light turns into colours. film: the ACES curve, with strong contrast. natural: soft and lifelike, best for realism. neutral: colours stay as chosen, best for drawn styles. none: hard and digital";
         contrast: f32 = 1.0, (0.3, 2.5), "Difference between dark and light";
         saturation: f32 = 1.0, (0.0, 3.0), "Strength of colours. 0 is black and white";
         warmth: f32 = 0.0, (-2.0, 2.0), "Above 0 is warmer and more orange, below 0 cooler and bluer";
         shadow_tint: Rgb = Rgb::hex(0xffffff), ANY, "Colours the dark parts. White changes nothing, a light blue gives the film look with orange highlights";
         highlight_tint: Rgb = Rgb::hex(0xffffff), ANY, "Colours the bright parts. White changes nothing";
-        bloom: f32 = 0.16, (0.0, 2.0), "Glow around bright things. 0.05 is clean, 0.5 is neon and dreamy";
+        bloom: f32 = 0.16, (0.0, 2.0), "Glow around bright things. 0.05 is subtle, 0.5 is neon and dreamy";
         halo: f32 = 0.0, (0.0, 2.0), "A soft veil of light that pale things spread over what is darker around them, as in anime films. 0.4 is gentle, 1 is a dream. Bloom is only for what shines";
         sharpness: f32 = 0.0, (0.0, 1.0), "Makes fine detail crisper. 0.4 suits drawn styles, 1 is hard";
         vignette: f32 = 0.75, (0.0, 1.0), "Darker corners of the picture";
@@ -218,6 +260,17 @@ settings! {
         focus: f32 = 0.0, (0.0, 1000.0), "Distance in metres that is sharp. 0 follows whatever is in the middle of the picture";
         grain: f32 = 0.0, (0.0, 2.0), "Film grain";
         lens_fringe: f32 = 0.0, (0.0, 3.0), "Coloured edges towards the corners, as from a cheap lens or a broken screen";
+        green_tint: f32 = 0.0, (-1.0, 1.0), "The other half of white balance, next to warmth. Above 0 is greener, below 0 more magenta";
+        vibrance: f32 = 0.0, (-1.0, 1.0), "Like saturation, but mostly for pale colours, so strong ones and skin stay natural";
+        gamma: f32 = 1.0, (0.5, 2.0), "Brightness of the middle tones, without touching black and white. Above 1 is brighter";
+        black_level: f32 = 0.0, (-0.1, 0.1), "Where black begins. Below 0 crushes shadows into pure black, above 0 gives the faded black of old film";
+        local_exposure: f32 = 0.0, (0.0, 1.0), "Brightens dark corners and calms bright windows at the same time, as the eye does (local tone mapping). 0.5 is a lot already";
+        motion_blur: f32 = 0.0, (0.0, 2.0), "Fast things and quick turns smear as in a film. 0.5 is a film camera. The same at every frame rate";
+        lens_flare: f32 = 0.0, (0.0, 2.0), "Ghosts and a ring of light in the lens when something bright is in view";
+        lens_streaks: f32 = 0.0, (0.0, 2.0), "Long blue streaks sideways from bright lights, as from the anamorphic lenses of science fiction films";
+        lens_dirt: f32 = 0.0, (0.0, 2.0), "Specks and smears on the lens that light up around bright lights";
+        lens_distortion: f32 = 0.0, (-1.0, 1.0), "Bends the picture at its edges. Above 0 bulges like a wide lens, below 0 pinches";
+        cinema_bars: f32 = 0.0, (0.0, 0.3), "Black bars above and below, as a part of the height each. 0.12 makes a wide screen look like cinema";
     }
 }
 
@@ -339,6 +392,16 @@ pub fn built_in() -> Vec<Style> {
             sky_strength: 0.50, sky_top: Rgb::hex(0x595658), sky_horizon: Rgb::hex(0x5c5052), sky_ground: Rgb::hex(0x504c4c), sun_strength: 2.2, sun_color: Rgb::hex(0xffece4), sun_height: 48.0, sun_softness: 1.2,
             clouds: 0.15, haze: 3.5, mist: Rgb::hex(0x4c3e40), mist_density: 0.009, shafts: 0.5, saturation: 1.0, contrast: 1.20, exposure: 1.0, bloom: 0.30, halo: 0.48, sharpness: 0.4, figure_light: 0.45, embers: 0.35,
             shadow_tint: Rgb::hex(0xfdf6f4), highlight_tint: Rgb::hex(0xfff8f6), vignette: 0.40, ..drawn.clone()
+        }),
+        style("gaslight", "A city at dusk after the rain, half painted: amber sky, teal shade, wet cobbles and hundreds of warm windows. For mysteries and for games with lanes, with the blocks of the theme gaslight", Environment {
+            stars: 0.25, clouds: 0.72, cloud_strokes: 0.5, sky_top: Rgb::hex(0x24506a), sky_horizon: Rgb::hex(0xc9a27c), sky_ground: Rgb::hex(0x3a3632), sky_strength: 1.3, ambient: Rgb::hex(0x9ab4bc), ambient_strength: 0.55,
+            sun_strength: 2.2, sun_color: Rgb::hex(0xffc08a), sun_turn: -62.0, sun_height: 27.0, sun_softness: 1.5, wetness: 0.4, mist: Rgb::hex(0x5a6a6c), mist_density: 0.003, haze: 1.3,
+            shafts: 1.0, dust: 0.2, bloom: 0.12, halo: 0.14, sharpness: 0.4, contrast: 1.06, saturation: 1.12, exposure: 1.4, bounce: 1.3, occlusion: 1.1, texture_detail: 0.6, weathering: 0.45,
+            rim_light: 0.45, figure_light: 0.42, shadow_tint: Rgb::hex(0xdcecee), highlight_tint: Rgb::hex(0xfff2e0), vignette: 0.25, tone: Tone::Film, adapt: 0.0, ..day.clone()
+        }),
+        style("ink-pop", "Like a fashion drawing in ink on a pale page: flat clean tones, no haze, and a line of pure colour beside every figure. Made for characters with the setting drawn at 1, in plain clothes of today", Environment {
+            tone: Tone::None, adapt: 0.0, contrast: 1.0, saturation: 1.05, sky_top: Rgb::hex(0xe9ecf2), sky_horizon: Rgb::hex(0xf7f7f9), sky_ground: Rgb::hex(0xeceef4), clouds: 0.0, haze: 0.0, mist_density: 0.0, weathering: 0.0,
+            sun_strength: 2.4, sun_color: Rgb::hex(0xffffff), sun_turn: 165.0, sun_height: 42.0, sun_softness: 0.1, exposure: 1.15, ambient: Rgb::hex(0xc4cdea), ambient_strength: 0.45, bloom: 0.0, grain: 0.0, color_edge: 2.4, color_edge_uneven: 0.85, color_edge_left: Rgb::hex(0x3fb4cf), color_edge_right: Rgb::hex(0xc9303f), ..drawn.clone()
         }),
         style("comic-ink", "Black ink on paper: thick lines, hard shadows and few colours. For graphic novels", Environment {
             outline: 4.0, outline_color: Rgb::hex(0x050406), saturation: 0.55, contrast: 1.3, exposure: 1.15, sun_height: 32.0, sun_strength: 4.6, bounce: 1.1, occlusion: 1.2,

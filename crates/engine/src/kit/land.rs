@@ -153,7 +153,7 @@ fn relief(size: usize, strength: f32, rough: f32, high: impl Fn(Vec2) -> f32 + S
 }
 
 fn finish(about: &str, color: Canvas, fine: Canvas) -> Surface {
-    Surface { info: Info { about: about.into(), tile: 1.0, normal_strength: 1.0, ..Default::default() }, color: Some(color.picture()), fine: Some(fine.picture()), extra: None, living: None }
+    Surface { info: Info { about: about.into(), tile: 1.0, normal_strength: 1.0, ..Default::default() }, color: Some(color.picture()), fine: Some(fine.picture()), ..Default::default() }
 }
 
 const HALF: f32 = 35.0;

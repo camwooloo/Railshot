@@ -664,7 +664,7 @@ mod tests {
         let mut scene = Scene::default();
         let op = json!({ "op": "plan", "rows": "#######\n#S.X=T#\n###D###\n###A###\n#######" });
         let names = models_of(&op);
-        library.make_blocks(names.iter().map(String::as_str));
+        library.make_blocks(None, names.iter().map(String::as_str));
         let before = scene.objects.len();
         let done = change(&mut scene, &op, &library).unwrap();
         let first = scene.objects.len();

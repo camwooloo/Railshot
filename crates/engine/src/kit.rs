@@ -11,13 +11,17 @@ use glam::{Mat4, Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};
 
 pub mod anime;
+pub mod hero;
+pub mod moves;
 pub(crate) mod brush;
 mod carved;
 pub(crate) mod packed;
 mod city;
+mod gaslight;
 mod nature;
 mod parts;
 pub mod people;
+mod puppet;
 mod places;
 mod plants;
 mod hall;
@@ -29,6 +33,7 @@ pub mod slab;
 pub mod solids;
 mod tactical;
 mod village;
+pub mod wear;
 
 pub const PREFIX: &str = "kit/";
 /// Metres that one picture of masonry covers.
@@ -53,7 +58,7 @@ pub struct Block {
 }
 
 pub fn all() -> impl Iterator<Item = &'static Block> {
-    [village::BLOCKS, nature::BLOCKS, land::BLOCKS, moor::BLOCKS, carved::BLOCKS, city::BLOCKS, people::BLOCKS, places::BLOCKS, shrine::BLOCKS, plants::BLOCKS, ruins::BLOCKS, hall::BLOCKS, tactical::BLOCKS, anime::BLOCKS, solids::BLOCKS].into_iter().flatten()
+    [village::BLOCKS, nature::BLOCKS, land::BLOCKS, moor::BLOCKS, carved::BLOCKS, city::BLOCKS, gaslight::BLOCKS, people::BLOCKS, places::BLOCKS, shrine::BLOCKS, plants::BLOCKS, ruins::BLOCKS, hall::BLOCKS, tactical::BLOCKS, anime::BLOCKS, solids::BLOCKS].into_iter().flatten()
 }
 pub fn find(name: &str) -> Option<&'static Block> {
     all().find(|b| b.name == name)
@@ -93,7 +98,11 @@ pub(crate) fn finish_with(m: Maker, name: &str, more: &[Vec3]) -> Result<Model, 
     let count = m.tris.len();
     let info = PartInfo { name: name.into(), material: String::new(), surface: Material::Plain, color: None, triangles: count };
     let corners: Vec<Vec3> = m.sheets.iter().flat_map(|s| s.corners.iter().map(|c| c.0)).chain(more.iter().copied()).collect();
+    let kept: Vec<bool> = if m.puppet.is_some() { m.tris.iter().map(puppet::keeps).collect() } else { vec![] };
     let mut model = Model::build_with(m.tris, vec![info], &corners)?;
+    if let Some(p) = m.puppet {
+        p.join(&mut model, &kept);
+    }
     for s in m.sheets {
         s.join(&mut model);
     }
@@ -155,6 +164,8 @@ pub struct Maker {
     pub plain: bool,
     /// Every solid as it is made, when somebody wants to know. More than 0 `inside` is within one that is written down.
     solids: Option<Vec<solids::Solid>>,
+    /// Its bones, if it can move.
+    puppet: Option<Box<puppet::Puppet>>,
     inside: u32,
     /// Paint wears off the softened edges of what is made now.
     pub(crate) wears: bool,
@@ -162,7 +173,7 @@ pub struct Maker {
 
 impl Maker {
     pub(crate) fn new(seed: u32, variant: u32) -> Self {
-        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])), whole: None, sheets: vec![], masonry: None, plain: false, solids: None, inside: 0, wears: false }
+        Self { tris: vec![], lamps: vec![], variant, seed: seed | 1, m: Mat4::IDENTITY, part: 0, grain: Vec3::ZERO, base: (Material::Plain, Rgb([128; 3])), whole: None, sheets: vec![], masonry: None, plain: false, solids: None, puppet: None, inside: 0, wears: false }
     }
 
     // Pictures
@@ -333,12 +344,16 @@ impl Maker {
         let m = self.m;
         // Normals of flattened things turn the other way.
         let turn = glam::Mat3::from_mat4(m).inverse().transpose();
-        self.tris.push(Tri {
+        let tri = Tri {
             pos: p.map(|p| m.transform_point3(p)),
             normal: n.map(|n| (turn * n).normalize_or_zero()),
             part: self.part,
             grain: m.transform_vector3(self.grain),
-        });
+        };
+        if let Some(p) = &mut self.puppet {
+            p.note(&tri);
+        }
+        self.tris.push(tri);
     }
     pub fn quad(&mut self, p: [Vec3; 4], n: [Vec3; 4]) {
         self.note_flat(&p, solids::SHEET, 1.0);

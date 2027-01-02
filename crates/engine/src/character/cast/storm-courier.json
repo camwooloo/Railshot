@@ -1,0 +1,8 @@
+{
+  "about": "A short jacket with a scarf and a long ponytail over baggy trousers, half painted and half ink",
+  "drawn": 0.7, "skin": "#f7d3bd", "height": 1.74, "head": 0.58, "stance": "proud",
+  "eyes": { "color": "#3d6fd0", "shape": "sharp", "open": 0.45 },
+  "hair": { "style": "ponytail", "color": "#4d7f9a", "tips": "#bfe3ea", "length": 0.6, "loose": 0.4, "pin": false },
+  "outfit": { "top": "jacket", "length": 0.1, "waist": "belt", "cut": "trousers", "main": "#33405c", "second": "#e6ded0", "accent": "#e0a040", "lining": "#9c3b32", "scarf": "#d9682f", "cape": false, "torn": 0.2, "shoes": "#d8cfc0" },
+  "armour": { "amount": "none" }
+}

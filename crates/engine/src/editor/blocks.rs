@@ -160,16 +160,22 @@ impl Editor {
     /// Turn what stands on the stage with the mouse.
     pub(super) fn turntable(&mut self, ui: &mut Ui, body: Rect) {
         let r = ui.interact(body, ui.scope_id().with("stage"), Sense::click_and_drag());
+        self.orbit(ui, &r, false);
+    }
+    /// The same for a place that has other uses too. While it is `busy` with them, the camera stays.
+    pub(super) fn orbit(&mut self, ui: &Ui, r: &egui::Response, busy: bool) {
         let d = r.drag_delta();
         if r.dragged_by(PointerButton::Middle) || r.dragged_by(PointerButton::Secondary) {
             self.stage.lift(d.y * 0.0016);
-        } else if r.dragged() {
+        } else if r.dragged() && !busy {
             self.stage.turning = false;
             self.stage.orbit(d.x * 0.008, d.y * 0.006);
         }
         if r.hovered() {
             self.stage.closer(ui.input(|i| i.smooth_scroll_delta().y) * 0.0022);
-            ui.ctx().set_cursor_icon(if r.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
+            if !busy {
+                ui.ctx().set_cursor_icon(if r.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
+            }
         }
         if r.double_clicked() {
             self.stage.aim(stage::OPEN);

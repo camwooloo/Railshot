@@ -1,0 +1,89 @@
+{
+  "about": "A thin veil of white light around somebody who is protected. Give it a colour, and stop it when it breaks.",
+  "endless": true,
+  "seconds": 1,
+  "light": {
+    "color": "#ffffff",
+    "strength": 2,
+    "range": 4,
+    "height": 0.2,
+    "flicker": 0.1
+  },
+  "layers": [
+    {
+      "name": "Shimmer",
+      "rate": 4,
+      "life": 0.5,
+      "life_mix": 0,
+      "size": 2.2,
+      "size_mix": 0,
+      "speed": 0,
+      "follow": true,
+      "colors": [
+        {
+          "at": 0,
+          "color": "#ffffff"
+        }
+      ],
+      "fade": [
+        [
+          0,
+          0
+        ],
+        [
+          0.5,
+          0.1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "glow": 1,
+      "soft": 0.3
+    },
+    {
+      "name": "Trails",
+      "form": "trails",
+      "rate": 9,
+      "life": 1,
+      "life_mix": 0.1,
+      "from": "ring",
+      "wide": 0.7,
+      "tall": 1.5,
+      "speed": 0.3,
+      "speed_mix": 0.3,
+      "spread": 0,
+      "swirl": 240,
+      "trail": 0.5,
+      "size": 0.016,
+      "follow": true,
+      "colors": [
+        {
+          "at": 0,
+          "color": "#ffffff"
+        }
+      ],
+      "fade": [
+        [
+          0,
+          0
+        ],
+        [
+          0.2,
+          1
+        ],
+        [
+          0.7,
+          0.8
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "glow": 3,
+      "soft": 0
+    }
+  ]
+}

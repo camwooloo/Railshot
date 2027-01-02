@@ -5,10 +5,10 @@ use super::widgets::{self as w, Kind, Palette, icon, look, plain, spoken};
 use super::{Action, Editor, Facts, Next, history, save};
 use crate::character;
 use crate::doc::Doc;
-use crate::foes;
+use crate::{foes, lanes};
 use crate::reflex::Reflex;
 use crate::render::{Quality, Upscale};
-use crate::scene::{Light, LightKind, Material, Object, PlayerKind, Rgb, Shape};
+use crate::scene::{Finish, Light, LightKind, Material, Object, PlayerKind, Rgb, Shape};
 use egui::{Align2, Color32, CursorIcon, Key, Modifiers, PointerButton, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use glam::{Quat, Vec3};
 use railshot_front::home::{Desk, Want};
@@ -24,6 +24,7 @@ enum Shelf {
     Models,
     Characters,
     Enemies,
+    Lanes,
     Weapons,
 }
 
@@ -34,6 +35,8 @@ enum Thing {
     Light(LightKind),
     Model(String),
     Enemy(usize),
+    /// A piece of a game with lanes, or a whole map.
+    Lane(usize),
     Weapon(&'static crate::arms::Arm),
 }
 
@@ -66,11 +69,18 @@ pub struct Page {
     shown: Option<u32>,
     /// The enemy whose patrol gets another place with every press on the ground.
     pub route: Option<u32>,
+    /// A change to the match that waits until all settings are drawn, and an object to turn to.
+    pub later: Option<serde_json::Value>,
+    pub turn_to: Option<u32>,
+    /// Which kind of troops is shown.
+    pub troop: usize,
+    /// Lanes, length, scenery and seed that the map of this match will get.
+    pub map: Option<(u32, (u32, f32, usize, f32))>,
 }
 
 impl Default for Page {
     fn default() -> Self {
-        Self { tool: Tool::Move, own: false, snap: false, more: vec![], drag: None, search: String::new(), shelf: Shelf::Blocks, shelf_open: true, theme: None, shelf_find: String::new(), bare: false, save_name: None, carry: None, shown: None, route: None }
+        Self { tool: Tool::Move, own: false, snap: false, more: vec![], drag: None, search: String::new(), shelf: Shelf::Blocks, shelf_open: true, theme: None, shelf_find: String::new(), bare: false, save_name: None, carry: None, shown: None, route: None, later: None, turn_to: None, troop: 0, map: None }
     }
 }
 
@@ -244,7 +254,7 @@ impl Editor {
             self.scene.save_name = Some(format!("{}-2", doc.file));
         }
         if w::row(ui, &c, "New, empty scene", Some(icon::PLUS), "", "", false) {
-            self.replace(doc, Want::Game { id: "blank", play: false }, actions);
+            self.replace(doc, Want::Game { id: "blank", play: false, plain: self.home.as_ref().is_some_and(|h| h.plain()) }, actions);
         }
         if w::row(ui, &c, "Import a model", Some(icon::IMPORT), "", "GLB, glTF, FBX, OBJ, STL or a 3D Builds export. You can also drop files on the window", false) {
             actions.push(Action::Choose { folder: false });
@@ -565,7 +575,7 @@ impl Editor {
         let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(r));
         ui.set_clip_rect(r.intersect(ui.clip_rect()));
         let mut x = r.left() + 8.0;
-        for (tab, name) in [(Shelf::Blocks, "Blocks"), (Shelf::Shapes, "Shapes"), (Shelf::Lights, "Lights"), (Shelf::Models, "Models"), (Shelf::Characters, "Characters"), (Shelf::Enemies, "Enemies"), (Shelf::Weapons, "Weapons")] {
+        for (tab, name) in [(Shelf::Blocks, "Blocks"), (Shelf::Shapes, "Shapes"), (Shelf::Lights, "Lights"), (Shelf::Models, "Models"), (Shelf::Characters, "Characters"), (Shelf::Enemies, "Enemies"), (Shelf::Lanes, "Lanes"), (Shelf::Weapons, "Weapons")] {
             let on = self.scene.shelf == tab && self.scene.shelf_open;
             let g = look::galley(ui.painter(), name, 14.0, 550.0, c.ink, f32::INFINITY);
             let q = Rect::from_min_size(pos2(x, r.top() + 8.0), vec2(g.size().x + 26.0, 34.0));
@@ -588,7 +598,7 @@ impl Editor {
             return;
         }
         let find = Rect::from_min_max(pos2((r.right() - 170.0).max(x + 8.0), r.top() + 8.0), pos2(r.right() - 10.0, r.top() + 42.0));
-        if find.width() > 90.0 && !matches!(self.scene.shelf, Shelf::Shapes | Shelf::Lights | Shelf::Enemies | Shelf::Weapons) {
+        if find.width() > 90.0 && !matches!(self.scene.shelf, Shelf::Shapes | Shelf::Lights | Shelf::Enemies | Shelf::Lanes | Shelf::Weapons) {
             w::field(ui, &c, find, &mut self.scene.shelf_find, "Find", Some(icon::SEARCH));
         }
         let words = self.scene.shelf_find.trim().to_lowercase();
@@ -608,6 +618,7 @@ impl Editor {
             Shelf::Models => doc.model_files().into_iter().filter(|m| !m.starts_with(character::PREFIX) && fits(m)).map(|m| (Thing::Model(m.clone()), spoken(&m), icon::CUBE)).collect(),
             Shelf::Characters => doc.model_files().into_iter().filter(|m| m.starts_with(character::PREFIX) && fits(m)).map(|m| (Thing::Model(m.clone()), spoken(&m), icon::PEOPLE)).collect(),
             Shelf::Enemies => foes::KINDS.iter().enumerate().map(|(i, k)| (Thing::Enemy(i), k.label.to_string(), icon::PEOPLE)).collect(),
+            Shelf::Lanes => lanes::PIECES.iter().enumerate().map(|(i, p)| (Thing::Lane(i), p.name.to_string(), if p.model.is_empty() { icon::ROAD } else { icon::SHIELD })).collect(),
             Shelf::Weapons => crate::arms::ALL.iter().map(|a| (Thing::Weapon(a), spoken(a.name), icon::FRAME)).collect(),
         };
         let held = if self.scene.shelf == Shelf::Weapons { crate::arms::held(&doc.scene) } else { vec![] };
@@ -639,10 +650,8 @@ impl Editor {
                     && w::card(ui, &c, Rect::from_min_size(whole.min, vec2(wide, place.height())), name, None, path, false, Sense::click()).clicked()
                 {
                     if name == "New" {
-                        match self.new_character(doc) {
-                            Ok(()) => self.next_desk = Some(Desk::Characters),
-                            Err(e) => actions.push(Action::Note(e)),
-                        }
+                        self.meet();
+                        self.next_desk = Some(Desk::Characters);
                     } else {
                         actions.push(Action::Choose { folder: false });
                     }
@@ -655,6 +664,7 @@ impl Editor {
                     let picture = match thing {
                         Thing::Model(m) => self.picture_of(ui, doc, m),
                         Thing::Enemy(i) => self.picture_of(ui, doc, &foes::KINDS[*i].model()),
+                        Thing::Lane(i) if !lanes::PIECES[*i].model.is_empty() => self.picture_of(ui, doc, lanes::PIECES[*i].model),
                         Thing::Weapon(a) => self.picture_of(ui, doc, &a.model()),
                         _ => None,
                     };
@@ -674,6 +684,7 @@ impl Editor {
                     }
                     a.on_hover_text(match thing {
                         Thing::Enemy(i) => foes::KINDS[*i].about.to_string(),
+                        Thing::Lane(i) => lanes::PIECES[*i].about.to_string(),
                         Thing::Weapon(a) if on => format!("{}. The player carries it. Press to take it away", a.about),
                         Thing::Weapon(a) if a.can_be_held() => format!("{}. Press to give it to the player, or pull it into the view to lay it down", a.about),
                         Thing::Weapon(a) => format!("{}. Press to add it, or pull it into the view", a.about),
@@ -708,6 +719,7 @@ impl Editor {
         match thing {
             Thing::Model(name) => self.add_model(doc, name.clone(), at),
             Thing::Enemy(i) => self.add_enemy(doc, &foes::KINDS[*i], at),
+            Thing::Lane(i) => self.add_lane_piece(doc, &lanes::PIECES[*i], at),
             Thing::Weapon(a) => self.add_model(doc, a.model(), at),
             Thing::Shape(shape) => self.add(doc, Object { name: shape.label().into(), shape: *shape, ..Default::default() }, at),
             Thing::Light(kind) => {
@@ -770,6 +782,9 @@ impl Editor {
             Some(o) => self.object_settings(ui, r, doc, o),
             None => w::column(ui, "scene settings", r.shrink2(vec2(12.0, 10.0)), |ui| self.scene_settings(ui, doc, actions)),
         }
+        if let Err(e) = self.match_later(doc) {
+            actions.push(Action::Note(e));
+        }
     }
 
     fn object_settings(&mut self, ui: &mut Ui, r: Rect, doc: &mut Doc, old: Object) {
@@ -805,6 +820,7 @@ impl Editor {
                     self.characters.choose(m);
                     self.next_desk = Some(Desk::Characters);
                 }
+                let plays = self.match_part(ui, doc, &mut o);
                 let fights = foes::is(&o);
                 if fights {
                     self.fight(ui, doc, &mut o);
@@ -817,8 +833,9 @@ impl Editor {
                 if o.shape != Shape::None {
                     w::section(ui, &c, "Look", icon::LOOK, true, |ui| object_look(ui, &c, doc, &mut o));
                 }
-                if !fights && doc.library.rig(&o).is_some() {
+                if !fights && !plays && doc.library.rig(&o).is_some() {
                     self.fight(ui, doc, &mut o);
+                    self.make_champion(ui, doc, &mut o);
                 }
                 w::section(ui, &c, "Light", icon::LAMP, o.light.is_some(), |ui| object_light(ui, &c, doc, &mut o));
                 w::section(ui, &c, "Visual effect", icon::SPARK, o.effect.is_some(), |ui| {
@@ -858,6 +875,7 @@ impl Editor {
         if w::wide(ui, &c, "Change its look", Some(icon::LOOK), Kind::Main) {
             self.next_desk = Some(Desk::Looks);
         }
+        self.match_button(ui, doc);
         w::section(ui, &c, "Player", icon::GAMES, true, |ui| player(ui, &c, doc));
         w::section(ui, &c, "Sound", icon::MUSIC, false, |ui| sound(ui, &c, doc));
         w::section(ui, &c, "Discord", icon::PEOPLE, false, |ui| discord(ui, &c, doc, actions));
@@ -905,8 +923,8 @@ fn object_look(ui: &mut Ui, c: &Palette, doc: &Doc, o: &mut Object) {
     } else {
         let all: Vec<(Shape, &str)> = Shape::ALL.into_iter().filter(|s| !matches!(s, Shape::None | Shape::Model)).map(|s| (s, s.label())).collect();
         w::choice(ui, c, "Shape", &mut o.shape, &all);
-        let own = doc.material_files();
-        let all: Vec<(String, String)> = Material::ALL.into_iter().map(|m| (m.label().to_string(), String::new())).chain(own.iter().map(|m| (m.clone(), "From the pictures of this project".into()))).collect();
+        let (own, mine) = (doc.all_materials(), doc.material_files().len());
+        let all: Vec<(String, String)> = Material::ALL.into_iter().map(|m| (m.label().to_string(), String::new())).chain(own.iter().enumerate().map(|(i, m)| (m.clone(), if i < mine { "From the pictures of this project".into() } else { crate::materials::find(m).map_or(String::new(), |r| r.about.into()) }))).collect();
         let now = o.surface.clone().unwrap_or(o.material.label().into());
         if let Some(i) = w::list(ui, c, "Material", "What it is made of", &now, &all) {
             match Material::ALL.get(i) {
@@ -915,7 +933,8 @@ fn object_look(ui: &mut Ui, c: &Palette, doc: &Doc, o: &mut Object) {
             }
         }
     }
-    if let Some(r) = doc.library.rig(o) {
+    // What only has joints has no animations to choose from.
+    if let Some(r) = doc.library.rig(o).filter(|r| !r.clips.is_empty() || r.hinges.is_empty()) {
         let mut all = vec![("By itself".to_string(), "Stands, walks, runs and jumps as it is moved".to_string()), ("None".into(), String::new())];
         all.extend(r.names().into_iter().map(|n| (n.to_string(), String::new())));
         let now = o.animation.clone().map_or("By itself".into(), |a| if a == "none" { "None".into() } else { a });
@@ -927,7 +946,12 @@ fn object_look(ui: &mut Ui, c: &Palette, doc: &Doc, o: &mut Object) {
             };
         }
     }
+    if let Some(r) = doc.library.rig(o).filter(|r| r.hinges.iter().any(super::pull::loose)) {
+        w::about(ui, c, "What moves on it. Scripts do it with o:move_joint");
+        super::pull::sliders(ui, c, r, &mut o.joints);
+    }
     w::maybe(ui, c, "Own colour", "Otherwise it has the colour of its material", &mut o.tint, Rgb::hex(0xb3b2b0));
+    finish(ui, c, &mut o.finish);
     if matches!(o.material, Material::EmberBasalt | Material::Glowing) && o.surface.is_none() && o.shape != Shape::Model {
         if o.material == Material::EmberBasalt {
             let all: Vec<(String, String)> = doc.style.elements.iter().map(|e| (e.name.clone(), String::new())).collect();
@@ -939,6 +963,29 @@ fn object_look(ui: &mut Ui, c: &Palette, doc: &Doc, o: &mut Object) {
     } else if o.shape == Shape::Model && o.glow > 0.0 || o.shape == Shape::Model && doc.library.rig(o).is_none() {
         w::slider(ui, c, "Glow", "How strongly its own lamps and glowing parts shine", &mut o.glow, (0.0, 3.0), "", Some(1.0));
     }
+}
+
+/// How shiny, metallic or soft one thing is, whatever it is made of.
+fn finish(ui: &mut Ui, c: &Palette, v: &mut Option<Finish>) {
+    let mut own = v.is_some();
+    w::switch(ui, c, "Own finish", "Make this one thing shinier, metallic, lacquered or soft, whatever its material is", &mut own);
+    if !own {
+        *v = None;
+        return;
+    }
+    let f = v.get_or_insert_with(|| Finish { roughness: Some(0.5), ..Default::default() });
+    let mut rough = f.roughness.unwrap_or(0.5);
+    if w::slider(ui, c, "Roughness", "0 is a mirror, 1 is chalk", &mut rough, (0.0, 1.0), "", Some(0.5)) {
+        f.roughness = Some(rough);
+    }
+    let mut metal = f.metal.unwrap_or(0.0);
+    if w::slider(ui, c, "Metal", "0 is no metal, 1 is bare metal in its own colour", &mut metal, (0.0, 1.0), "", Some(0.0)) {
+        f.metal = Some(metal);
+    }
+    w::slider(ui, c, "Clear coat", "A layer of clear lacquer, as on cars", &mut f.clearcoat, (0.0, 1.0), "", Some(0.0));
+    w::slider(ui, c, "Sheen", "Soft light along the edges, as on velvet", &mut f.sheen, (0.0, 1.0), "", Some(0.0));
+    w::slider(ui, c, "Subsurface scattering", "Light goes in and comes out again, as in wax, jade and leaves", &mut f.subsurface, (0.0, 1.0), "", Some(0.0));
+    w::slider(ui, c, "Iridescence", "Colours that change with the angle, as on soap bubbles and beetles", &mut f.iridescence, (0.0, 1.0), "", Some(0.0));
 }
 
 fn object_light(ui: &mut Ui, c: &Palette, doc: &Doc, o: &mut Object) {
@@ -990,6 +1037,17 @@ fn player(ui: &mut Ui, c: &Palette, doc: &mut Doc) {
         w::slider(ui, c, "Steers in the air", "", &mut p.air_control, (0.0, 1.0), "", Some(usual.air_control));
         w::slider(ui, c, "Camera motion", "Bobbing, dipping on landing and leaning. 0 is perfectly still", &mut p.camera_motion, (0.0, 2.0), "", Some(usual.camera_motion));
         w::amount(ui, c, "Height", "", &mut p.height, 0.01, (0.2, 20.0), " m");
+    }
+    if p.kind != PlayerKind::None {
+        let mut on = p.agile.is_some();
+        if w::switch(ui, c, "Fast movement", "Dashes, slides, jumps off walls, climbing ledges, diving and riding cables, with stamina. Speed, jumps and camera that are still the usual ones change to what fits. Q dashes and Ctrl crouches, unless the game says otherwise", &mut on) {
+            p.quicken(on);
+        }
+        if let Some(a) = &mut p.agile {
+            for s in crate::scene::AGILE {
+                w::slider_to(ui, c, s.label, s.about, (s.of)(a), (s.range.0, s.range.1), (s.range.0.min(0.1), s.range.2), s.unit, Some(*(s.of)(&mut Default::default())));
+            }
+        }
     }
     if !matches!(p.kind, PlayerKind::None | PlayerKind::FirstPerson) {
         w::slider(ui, c, "Distance", "How far the camera is from the player", &mut p.camera_distance, (0.5, 50.0), " m", Some(4.5));

@@ -37,8 +37,12 @@ pub enum Desk {
     Scene,
     Land,
     Characters,
+    Motions,
     Looks,
+    Graphics,
     Blocks,
+    /// NVIDIA's SimReady assets.
+    Assets,
     Effects,
     Weapons,
     Menus,
@@ -46,14 +50,15 @@ pub enum Desk {
     Music,
     Controls,
     Roblox,
+    Unreal,
     Shooter,
 }
 
 impl Desk {
-    pub const ALL: [Self; 13] = [Self::Scene, Self::Land, Self::Characters, Self::Looks, Self::Blocks, Self::Effects, Self::Weapons, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox, Self::Shooter];
+    pub const ALL: [Self; 17] = [Self::Scene, Self::Land, Self::Characters, Self::Motions, Self::Looks, Self::Graphics, Self::Blocks, Self::Assets, Self::Effects, Self::Weapons, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox, Self::Unreal, Self::Shooter];
     /// It only has buttons and no picture of a scene, so nothing moves by itself.
     pub fn flat(self) -> bool {
-        matches!(self, Self::Music | Self::Controls | Self::Roblox | Self::Shooter)
+        matches!(self, Self::Music | Self::Controls | Self::Roblox | Self::Unreal | Self::Shooter)
     }
     pub fn name(self) -> &'static str {
         self.tool().name
@@ -67,7 +72,8 @@ impl Desk {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Want {
     Scene { name: String, play: bool },
-    Game { id: &'static str, play: bool },
+    /// `plain` leaves out realistic materials.
+    Game { id: &'static str, play: bool, plain: bool },
     NewCharacter,
     Import(PathBuf),
     /// Another project folder. Everything starts anew with it.
@@ -124,6 +130,8 @@ struct Note {
 
 pub struct Home {
     settings: Settings,
+    /// AI tools may run scripts in Blender.
+    scripts: bool,
     colours: Palette,
     project: PathBuf,
     scenes: Vec<String>,
@@ -191,6 +199,7 @@ impl Home {
         let (send, news) = channel();
         Self {
             settings,
+            scripts: false,
             colours: look::LIGHT,
             project,
             scenes: vec![],
@@ -394,6 +403,9 @@ impl Home {
                 (self.watching, self.desk, self.asking) = (false, None, false);
                 self.find.clear();
                 self.menu = true;
+                if p == Page::Settings && !self.demo {
+                    self.scripts = pc::scripts_allowed();
+                }
                 if self.page != p {
                     (self.page, self.page_since) = (p, time);
                 }
@@ -408,7 +420,10 @@ impl Home {
                 self.look_around(&ctx);
             }
             Do::Desk(d) => self.open(Some(d)),
-            Do::Want(w) => {
+            Do::Want(mut w) => {
+                if let Want::Game { plain, .. } = &mut w {
+                    *plain = self.plain();
+                }
                 self.open(match w {
                     Want::NewCharacter => Some(Desk::Characters),
                     _ => Some(Desk::Scene),
@@ -453,12 +468,21 @@ impl Home {
     }
 }
 
+/// Only the picture of a switch.
+fn toggle(ui: &Ui, c: &Palette, at: Pos2, name: &str, on: bool) -> Rect {
+    let on = ui.ctx().animate_bool_with_time(ui.scope_id().with(name), on, 0.15);
+    let way = Rect::from_center_size(at, vec2(42.0, 24.0));
+    ui.painter().rect_filled(way, look::round(12.0), look::mix(c.dots, ORANGE, on));
+    ui.painter().circle_filled(pos2(way.left() + 12.0 + 18.0 * on, way.center().y), 9.0, Color32::WHITE);
+    way
+}
+
 fn scene(name: &str, play: bool) -> Do {
     Do::Want(Want::Scene { name: name.into(), play })
 }
 fn game(id: &str, play: bool) -> Do {
     let id = GAMES.iter().map(|g| g.id).chain(["blank"]).find(|g| *g == id).unwrap_or("blank");
-    Do::Want(Want::Game { id, play })
+    Do::Want(Want::Game { id, play, plain: false })
 }
 
 impl View for Home {
@@ -626,7 +650,7 @@ impl Home {
             let lit = look::lit(ui, &a);
             p.rect_filled(q, look::round(18.0), if on { c.fill } else { c.fill.gamma_multiply(lit) });
             let ink = if on { ORANGE } else { c.ink };
-            if step < 46.0 {
+            if step < 52.0 {
                 // In a low window the name stands beside its icon.
                 look::icon(&p, t.icon, pos2(q.left() + 15.0, q.center().y), 18.0, 1.7, ink);
                 look::short(&p, pos2(q.left() + 31.0, q.center().y), t.name, 13.5, 400.0, c.ink, q.width() - 33.0);
@@ -649,6 +673,11 @@ impl Home {
         if look::round_button(ui, &c, "Settings", pos2(x + 26.0, y), 42.0, icon::GEAR, on.then_some(c.fill)).on_hover_text("Settings").clicked() {
             *wish = Some(Do::Go(Page::Settings));
         }
+    }
+
+    /// The person has unticked realistic materials for new games.
+    pub fn plain(&self) -> bool {
+        !self.settings.realistic
     }
 
     fn keep(&mut self) {
@@ -1042,6 +1071,19 @@ impl Home {
 
     fn games_page(&mut self, ui: &mut Ui, r: Rect, wish: &mut Option<Do>) {
         let y = self.head(ui, r, "Starter games", "Small games that already play. Press a picture to play it, or change it and make it yours.", wish);
+        let row = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), 50.0));
+        let (p, c) = (ui.painter().clone(), self.colours);
+        let a = look::tap(ui, "Realistic materials", row);
+        p.rect_filled(row, look::round(18.0), look::hover(&c, c.fill, look::lit(ui, &a)));
+        look::text(&p, pos2(row.left() + 18.0, row.center().y - 9.0), Align2::LEFT_CENTER, "Realistic materials (PBR)", 15.0, 500.0, c.ink);
+        look::short(&p, pos2(row.left() + 18.0, row.center().y + 10.0), "New games start with real roughness, metal and bumps", 13.0, 400.0, c.muted, row.width() - 90.0);
+        toggle(ui, &c, pos2(row.right() - 36.0, row.center().y), "realistic", self.settings.realistic);
+        look::focus(&p, &a, row, 18.0);
+        if a.clicked() {
+            self.settings.realistic = !self.settings.realistic;
+            self.keep();
+        }
+        let y = row.bottom() + 12.0;
         let all: Vec<(&str, &str)> = GAMES.iter().map(|g| (g.id, g.name)).collect();
         self.cards(ui, Rect::from_min_max(pos2(r.left(), y), r.max), &all, 2, |id, _| game(id, true), Some(|id| game(id, false)), wish);
     }
@@ -1149,16 +1191,22 @@ impl Home {
                 self.look_for_update(ui.ctx(), true);
             }
             let s = Rect::from_min_size(pos2(b.right() + 20.0, b.top()), vec2(170.0, 38.0));
-            let a = look::tap(ui, "Update by itself", s);
-            let on = ui.ctx().animate_bool_with_time(ui.scope_id().with("by itself"), self.settings.updates, 0.15);
-            let way = Rect::from_center_size(pos2(s.left() + 22.0, s.center().y), vec2(42.0, 24.0));
-            p.rect_filled(way, look::round(12.0), look::mix(c.dots, ORANGE, on));
-            p.circle_filled(pos2(way.left() + 12.0 + 18.0 * on, way.center().y), 9.0, Color32::WHITE);
-            look::text(&p, pos2(way.right() + 10.0, s.center().y), Align2::LEFT_CENTER, "By itself", 15.0, 400.0, c.ink);
-            look::focus(&p, &a, s, 12.0);
-            if a.clicked() {
+            if switch(ui, &c, s, "Update by itself", "By itself", self.settings.updates) {
                 self.settings.updates = !self.settings.updates;
                 self.keep();
+            }
+        }
+        y = self.small_head(ui, r, q.bottom() + 24.0, "AI and Blender");
+        let q = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), 126.0));
+        p.rect_filled(q, look::round(20.0), c.fill);
+        let words = "When this is on, scripts written by AI run in Blender, and they can open and change everything on this PC that you can.";
+        look::lines(&p, pos2(q.left() + 18.0, q.top() + 16.0), Align2::LEFT_TOP, words, 14.0, 400.0, c.muted, q.width() - 36.0);
+        let s = Rect::from_min_size(pos2(q.left() + 14.0, q.bottom() - 52.0), vec2(330.0_f32.min(q.width() - 28.0), 38.0));
+        if switch(ui, &c, s, "Let AI make clothes with Blender", "Let AI make clothes with Blender", self.scripts) {
+            let on = !self.scripts;
+            match if self.demo { Ok(()) } else { pc::allow_scripts(on) } {
+                Ok(()) => self.scripts = on,
+                Err(e) => self.say(&e, true, ui.input(|i| i.time)),
             }
         }
         y = self.small_head(ui, r, q.bottom() + 24.0, "What is new");
@@ -1277,19 +1325,20 @@ impl Home {
             add(t.icon, t.title, t.about, Desk::ALL.get(i).map_or(Do::Watch, |d| Do::Desk(*d)));
         }
         add(icon::PLUS, "Empty scene", "A player and an open meadow", game("blank", false));
-        add(icon::GAMES, "Starter games", "Twelve small games that already play", Do::Go(Page::Games));
+        add(icon::GAMES, "Starter games", "Small games that already play", Do::Go(Page::Games));
         add(icon::FOLDER, "Open a scene", "Yours, and the ones that come with Railshot", Do::Go(Page::Scenes));
         add(icon::PLAY, "Play", "Try the open scene", Do::Want(Want::Play));
         add(icon::DOWNLOAD, "Export your game", "A program with your name and icon, for friends or for Steam", Do::Want(Want::Export));
         add(icon::IMPORT, "Import a model", "GLB, FBX, OBJ, STL or a 3D Builds export", Do::Import);
         add(icon::PEOPLE, "New character", "Choose the face, hair and clothes yourself", Do::Want(Want::NewCharacter));
         add(icon::CUBE, "Roblox place", "Bring one in, make one of the open scene, or send it to Roblox", Do::Desk(Desk::Roblox));
+        add(icon::IMPORT, "Unreal Engine project", "Bring your own game over, or make its usmap", Do::Desk(Desk::Unreal));
         add(icon::MUSIC, "Music and sound studio", "Instruments, notes and a mixer", Do::Desk(Desk::Music));
         add(icon::SCENE, "Editor", "Build and change scenes by hand", Do::Desk(Desk::Scene));
         add(icon::EYE, "Watch AI work", "Live pictures of everything it tries", Do::Watch);
         add(icon::PLUG, "Connect to Claude", "So that it can build in Railshot", Do::Connect);
         add(icon::STAR, "What is new", "The patch notes of this version and all before it", Do::Notes);
-        add(icon::GEAR, "Settings", "Dark and light colours, project folder and updates", Do::Go(Page::Settings));
+        add(icon::GEAR, "Settings", "Dark and light colours, project folder, updates, and AI with Blender", Do::Go(Page::Settings));
         for (i, j) in JOBS.iter().enumerate() {
             add(j.icon, j.name, &format!("Ask your AI. {}", j.about), Do::Job(i));
         }
@@ -1706,6 +1755,16 @@ fn spring(ctx: &egui::Context, id: Id, to: f32) -> f32 {
     at(from, goal, since)
 }
 
+/// A switch with its words at the right. True when it was pressed.
+fn switch(ui: &mut Ui, c: &Palette, r: Rect, name: &str, words: &str, on: bool) -> bool {
+    let p = ui.painter().clone();
+    let a = look::tap(ui, name, r);
+    let way = toggle(ui, c, pos2(r.left() + 22.0, r.center().y), name, on);
+    look::text(&p, pos2(way.right() + 10.0, r.center().y), Align2::LEFT_CENTER, words, 15.0, 400.0, c.ink);
+    look::focus(&p, &a, r, 12.0);
+    a.clicked()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1719,6 +1778,7 @@ mod tests {
         for (words, first) in [
             ("music", "Music and sound studio"),
             ("dark colours", "Settings"),
+            ("blender", "Settings"),
             ("old t", "Old town"),
             ("neon", "Neon city"),
             ("import", "Import a model"),

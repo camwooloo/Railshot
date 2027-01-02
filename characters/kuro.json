@@ -1,0 +1,19 @@
+{
+  "about": "Came down from the mountain with the cold",
+  "eyes": {
+    "color": "#70b0ff"
+  },
+  "hair": {
+    "color": "#20222c",
+    "length": 0.7,
+    "tips": "#6080c0"
+  },
+  "outfit": {
+    "accent": "#b0d0ff",
+    "cut": "coat",
+    "main": "#242a3a",
+    "scarf": "#5a7ab0",
+    "second": "#5a7ab0",
+    "torn": 0.5
+  }
+}

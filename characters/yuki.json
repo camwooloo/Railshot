@@ -1,0 +1,18 @@
+{
+  "about": "Snow that never melted",
+  "eyes": {
+    "color": "#8090e0"
+  },
+  "hair": {
+    "color": "#dfe8f8",
+    "length": 1.0,
+    "tips": "#90b8f0"
+  },
+  "outfit": {
+    "accent": "#90e0f0",
+    "cut": "skirts",
+    "main": "#c8d4ec",
+    "scarf": "#4a5a90",
+    "second": "#4a5a90"
+  }
+}

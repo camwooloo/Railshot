@@ -4,11 +4,15 @@ mod app;
 mod arms;
 mod assets;
 mod audio;
+mod blender;
 mod character;
+mod clothes;
 mod controls;
 mod discord;
+mod detail;
 mod dlss;
 mod doc;
+mod dome;
 mod drawing;
 mod drawn;
 mod editor;
@@ -18,17 +22,21 @@ mod hidden;
 mod import;
 mod kept;
 mod kit;
+mod graphics;
 mod ground;
 mod land;
+mod lanes;
 mod levels;
 mod living;
 mod cutscene;
 mod limbs;
 mod limp;
 mod look;
+mod materials;
 mod meadow;
 mod menu;
 mod mesh;
+mod motion;
 mod nav;
 mod pad;
 mod pc;
@@ -52,10 +60,14 @@ mod shooter;
 mod solid;
 mod sound;
 mod starters;
+mod strew;
 mod studio;
 mod surface;
 mod surround;
 mod tray;
+mod unreal;
+mod simready;
+mod usd;
 mod vfx;
 mod voice;
 mod world;
@@ -66,14 +78,22 @@ const HELP: &str = "\
 railshot [options]
   --program           the program as people see it: its home page first, with everything else in the same window
   --edit              start in the editor (F1 switches at any time)
-  --open PART         with --program or --edit: start in scene, land, characters, looks, blocks, effects, weapons,
-                      menus, cutscenes, music, controls, roblox or shooter
+  --open PART         with --program or --edit: start in scene, land, characters, motions, looks, graphics, blocks,
+                      assets, effects, weapons, menus, cutscenes, music, controls, roblox, unreal or shooter
   --import FILE       with --edit: bring in a model and put it in the scene
+  --from-unreal FILE  bring in your own game made with Unreal Engine, from its .uproject or its packaged .exe, and close
+  --unreal-editor FILE  with --from-unreal and a .uproject: its UnrealEditor-Cmd.exe, if it isn't found
+  --unreal-key        with --from-unreal: asks for the key you gave your project, if you encrypted it
+  --unreal-version V  with --from-unreal: such as 5.4, if it can't be told from the game
+  --unreal-pick LIST  with --from-unreal and a packaged .exe: only these, by their names or paths, with commas between them
+  --unreal-assets FILE  list every model, character, animation, material, picture and sound in your own packaged game, and close
+  --unreal-code FILE  write out what your own game does, for AI tools to convert, and close
+  --make-usmap FILE   write the .usmap of your own game beside its .exe, and close
   --scene NAME        open scenes/NAME.json
   --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
                       dungeon-escape, top-down-forest, moon-base,
                       shrine-hill, ember-ruins, raider-keep, target-town, terracotta,
-                      wild-valley or blank
+                      wild-valley, rooftop-run, gaslight-lanes or blank
   --shooter MAP       open the tactical shooter: Menu, or the name of a map in its data folder
   --shooter-data FOLDER  the folder of ValEngine for it, remembered for the next time
   --style NAME        the graphics style for --game, such as cartoon
@@ -111,6 +131,15 @@ pub struct Args {
     pub open: Option<railshot_front::home::Desk>,
     pub program: bool,
     pub import: Option<PathBuf>,
+    /// An Unreal game to bring in before closing.
+    pub unreal: Option<PathBuf>,
+    pub unreal_editor: Option<PathBuf>,
+    pub unreal_key: Option<String>,
+    pub unreal_version: Option<(u32, u32)>,
+    pub usmap: Option<PathBuf>,
+    pub unreal_code: Option<PathBuf>,
+    pub unreal_assets: Option<PathBuf>,
+    pub unreal_pick: Vec<String>,
     pub size: (u32, u32),
     pub fullscreen: bool,
     pub mute: bool,
@@ -147,6 +176,14 @@ impl Args {
             open: None,
             program: false,
             import: None,
+            unreal: None,
+            unreal_editor: None,
+            unreal_key: None,
+            unreal_version: None,
+            usmap: None,
+            unreal_code: None,
+            unreal_assets: None,
+            unreal_pick: vec![],
             size: (1600, 900),
             fullscreen: false,
             mute: false,
@@ -181,10 +218,24 @@ fn args() -> Result<Args, String> {
             "--open" => {
                 use railshot_front::home::Desk;
                 let v = value()?;
-                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, land, characters, looks, blocks, effects, weapons, menus, cutscenes, music, controls, roblox or shooter"))?);
+                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, land, characters, motions, looks, graphics, blocks, assets, effects, weapons, menus, cutscenes, music, controls, roblox, unreal or shooter"))?);
             }
             "--program" => (a.program, a.edit) = (true, true),
             "--import" => a.import = Some(PathBuf::from(value()?)),
+            "--from-unreal" => a.unreal = Some(PathBuf::from(value()?)),
+            "--unreal-editor" => a.unreal_editor = Some(PathBuf::from(value()?)),
+            "--unreal-key" => {
+                // Typed and not given with the command, where it would stay in the list of commands.
+                eprintln!("The key of your game:");
+                let mut key = String::new();
+                std::io::stdin().read_line(&mut key).map_err(|e| e.to_string())?;
+                a.unreal_key = Some(key.trim().into());
+            }
+            "--unreal-version" => a.unreal_version = Some(unreal::version(&value()?)?),
+            "--unreal-assets" => a.unreal_assets = Some(PathBuf::from(value()?)),
+            "--unreal-pick" => a.unreal_pick = value()?.split(',').map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).collect(),
+            "--unreal-code" => a.unreal_code = Some(PathBuf::from(value()?)),
+            "--make-usmap" => a.usmap = Some(PathBuf::from(value()?)),
             "--scene" => a.scene = Some(value()?),
             "--game" => a.game = Some(value()?),
             "--shooter" => a.shooter.get_or_insert_default().map = value()?,
@@ -238,6 +289,10 @@ fn args() -> Result<Args, String> {
             "--owner" => a.owner = Some(value()?),
             "--no-focus" => a.no_focus = true,
             "--root" => root = Some(PathBuf::from(value()?)),
+            "--licenses" => {
+                println!("{}", motion::library::LICENSE);
+                std::process::exit(0);
+            }
             "--help" | "-h" => {
                 println!("{HELP}");
                 std::process::exit(0);
@@ -321,6 +376,22 @@ fn main() {
         let tell = |r: serde_json::Result<String>| println!("{}", r.unwrap_or_default());
         if let Some(name) = &a.export_sound {
             studio::export(&a.root, name).map(|r| tell(serde_json::to_string_pretty(&r)))
+        } else if let Some(from) = &a.usmap {
+            unreal::packed::usmap(from, None, &Default::default()).map(|m| tell(serde_json::to_string_pretty(&m)))
+        } else if let Some(from) = &a.unreal_code {
+            let mut order = unreal::Order::new(from.clone(), a.root.clone());
+            (order.key, order.version) = (a.unreal_key.clone(), a.unreal_version);
+            unreal::only_code(&order, &Default::default()).map(|(c, notes)| tell(serde_json::to_string_pretty(&serde_json::json!({ "code": c, "notes": notes }))))
+        } else if let Some(from) = &a.unreal_assets {
+            let mut order = unreal::Order::new(from.clone(), a.root.clone());
+            (order.key, order.version) = (a.unreal_key.clone(), a.unreal_version);
+            unreal::inside::open(&order, &Default::default()).map(|g| tell(serde_json::to_string_pretty(&*g.items)))
+        } else if let Some(from) = &a.unreal {
+            let mut order = unreal::Order::new(from.clone(), a.root.clone());
+            (order.key, order.version, order.editor) = (a.unreal_key.clone(), a.unreal_version, a.unreal_editor.clone());
+            order.levels.extend(a.scene.clone());
+            order.assets = a.unreal_pick.clone();
+            unreal::run(&order, &Default::default()).map(|m| tell(serde_json::to_string_pretty(&m)))
         } else if let Some(from) = &a.export {
             let project = ship::Project::of(&a.root, "", a.scene.as_deref().unwrap_or(doc::START_SCENE))?;
             ship::export(&a.root, &project, from, &Default::default()).map(|m| tell(serde_json::to_string_pretty(&m)))

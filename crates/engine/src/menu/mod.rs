@@ -160,6 +160,7 @@ words!(
     Input = "Text field",
     Key = "Key",
     Badge = "Badge",
+    Map = "Map",
 );
 
 words!(
@@ -349,6 +350,9 @@ pub struct Element {
     pub wrap: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<Paint>,
+    /// The name of a value that holds a colour, such as that of a team. It takes the place of `color` and `line`, and a dark one of it that of `fill`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub color_from: String,
     /// A dark edge around the letters, for words in front of the game.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outline: Option<f32>,
@@ -454,7 +458,7 @@ impl Default for Element {
             align: None,
             font: None,
             wrap: false,
-            color: None,
+            color_from: String::new(), color: None,
             outline: None,
             style: Style::Plain,
             fill: None,
@@ -800,7 +804,7 @@ macro_rules! ready {
 }
 
 /// Screens that come with the engine. One of the project's own with the same name takes the place of one.
-pub const READY: &[Ready] = ready!("title", "pause", "settings", "hud-adventure", "hud-action", "hud-rules", "hud-gun", "hud-talk", "inventory", "dialogue", "shop", "saves", "controls", "game-over", "you-win", "credits", "rank-up", "ranks", "knock-out", "voice-line");
+pub const READY: &[Ready] = ready!("title", "pause", "settings", "hud-adventure", "hud-action", "hud-rules", "hud-gun", "hud-talk", "hud-stamina", "hud-lanes", "hud-map", "hud-champion", "market", "lanes-over", "inventory", "dialogue", "shop", "saves", "controls", "game-over", "you-win", "credits", "rank-up", "ranks", "knock-out", "voice-line");
 
 impl Ready {
     pub fn screen(&self) -> Result<Screen, String> {

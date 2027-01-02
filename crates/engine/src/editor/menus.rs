@@ -127,14 +127,18 @@ pub(super) fn kind_icon(k: Kind) -> &'static str {
         Kind::Input => "M3 7h18v10H3zM7 10v4",
         Kind::Key => "M5 4h14v16H5zM9 9h6M12 9v6",
         Kind::Badge => BADGE,
+        Kind::Map => MAP,
     }
 }
 
 /// A medal on its ribbon.
 pub(super) const BADGE: &str = "M12 10a5.500 5.500 0 1 0 .01 0M8.500 10.500L6 3h4l2 5 2-5h4l-2.500 7.500M12 13l.9 1.800 2 .3-1.400 1.400.3 2-1.800-.9-1.800.9.3-2-1.400-1.400 2-.3z";
 
+/// A folded map with a mark.
+const MAP: &str = "M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14";
+
 /// What can be put on a screen: its name, a picture and how it starts.
-pub(super) const PARTS: [(&str, &str, fn() -> Vec<Element>); 16] = [
+pub(super) const PARTS: [(&str, &str, fn() -> Vec<Element>); 17] = [
     ("Panel", "M4 5h16v14H4z", || vec![Element { id: "panel".into(), style: Style::Main, w: 520.0, h: 360.0, flow: Flow::Column, gap: Some(16.0), pad: Some(32.0), ..Default::default() }]),
     ("Group", "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4", || vec![Element { id: "group".into(), flow: Flow::Row, gap: Some(16.0), w: 480.0, h: 120.0, ..Default::default() }]),
     ("Title", "M5 7V4h14v3M12 4v16M8 20h8", || vec![Element { id: "title".into(), kind: Kind::Text, text: "Title".into(), size: Some(84.0), font: Some("title".into()), ..Default::default() }]),
@@ -154,6 +158,7 @@ pub(super) const PARTS: [(&str, &str, fn() -> Vec<Element>); 16] = [
     ("Field", "M3 7h18v10H3zM7 10v4", || vec![Element { id: "field".into(), kind: Kind::Input, text: "Your name".into(), value: "player_name".into(), ..Default::default() }]),
     ("Key", "M5 4h14v16H5zM9 9h6M12 9v6", || vec![Element { id: "key".into(), kind: Kind::Key, text: "Open".into(), action: "use".into(), ..Default::default() }]),
     ("Badge", BADGE, || vec![Element { id: "badge".into(), kind: Kind::Badge, picture: "rank-gold".into(), w: 320.0, h: 320.0, ..Default::default() }]),
+    ("Map", MAP, || vec![Element { id: "map".into(), kind: Kind::Map, value: "marks".into(), style: Style::Quiet, w: 300.0, h: 300.0, ..Default::default() }]),
     ("Slots", icon::BLOCKS, || {
         vec![
             Element { id: "slots".into(), flow: Flow::Grid, columns: 6, gap: Some(10.0), each: "items".into(), least: 12, ..Default::default() },
@@ -170,6 +175,7 @@ fn example(s: &mut Screen, part: &str) {
         "Bar" => vec![("health", json!(70))],
         "Hearts" => vec![("hearts", json!(3))],
         "Ring" => vec![("power", json!(65))],
+        "Map" => vec![("marks", json!([{ "x": 0.5, "y": 0.6, "turn": 30, "size": 22 }, { "x": 0.3, "y": 0.25, "color": "bad" }, { "x": 0.72, "y": 0.4, "color": "good", "icon": "flag", "size": 30 }]))],
         "Choice" => vec![("difficulty", json!("normal"))],
         "Slots" => vec![("items", json!([{ "name": "Potion", "icon": "potion", "count": 3 }, { "name": "Key", "icon": "key" }]))],
         _ => vec![],

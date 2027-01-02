@@ -53,7 +53,7 @@ Start-Sleep 3; Picture "4-start"
 Leave
 
 Write-Host "--- every page, in one window"
-foreach ($page in $(if (-not $Short) { "scene", "land", "characters", "looks", "blocks", "effects", "menus", "cutscenes", "music", "controls" })) {
+foreach ($page in $(if (-not $Short) { "scene", "land", "characters", "looks", "graphics", "blocks", "assets", "effects", "menus", "cutscenes", "music", "controls", "roblox", "unreal" })) {
     Start-Process "$app\railshot.exe" "--program --mute --quality low --root `"$HOME\Railshot\My game`" --open $page"
     Until "the page $page opens" 90 { Windows "Railshot" }
     Check "in one window" (@(Windows "Railshot").Count -eq 1)
@@ -116,6 +116,14 @@ Say '{"jsonrpc":"2.0","method":"notifications/initialized"}'
 Say '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"start_engine","arguments":{"scene":"first-room"}}}'
 $answer = $mcp.StandardOutput.ReadLine(); Write-Host $answer.Substring(0, [Math]::Min(400, $answer.Length))
 Check "an engine starts in the new project" ($answer -notmatch '"isError":true')
+# A mistake in a script is an error in the log. It once ended the whole program, and only in builds for people. So not with -Short, where the older release runs here.
+if (-not $Short) {
+  Say '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"play","arguments":{}}}'; $null = $mcp.StandardOutput.ReadLine()
+  Say '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"run_code","arguments":{"code":"after(0, function() effect(\"no-such-effect\", player.position) end)"}}}'; $null = $mcp.StandardOutput.ReadLine()
+  Say '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"walk","arguments":{"seconds":0.5}}}'; $null = $mcp.StandardOutput.ReadLine()
+  Say '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"read_log","arguments":{}}}'; $answer = $mcp.StandardOutput.ReadLine(); Write-Host $answer.Substring(0, [Math]::Min(700, $answer.Length))
+  Check "a mistake in a script only gives an error in the log" ($answer -match "there is no effect 'no-such-effect'" -or $answer -match "there is no effect .{1,6}no-such-effect")
+}
 
 Write-Host "--- the icon in the tray, and what it opens"
 Until "the icon is there" 60 { Test-Path "$HOME\.railshot\Railshot.exe" }

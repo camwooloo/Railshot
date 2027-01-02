@@ -65,7 +65,7 @@ pub const ALL: &[Theme] = &[
         glow: 14.0,
         capitals: false,
         solid: 90,
-        fits: &["dark-hall", "dark-anime", "crimson-hall", "red-moor", "horror"],
+        fits: &["dark-hall", "dark-anime", "crimson-hall", "red-moor", "horror", "gaslight"],
     },
     Theme {
         name: "shrine",
@@ -173,7 +173,7 @@ pub const ALL: &[Theme] = &[
         glow: 0.0,
         capitals: false,
         solid: 100,
-        fits: &["comic-ink", "noir"],
+        fits: &["comic-ink", "ink-pop", "noir"],
     },
     Theme {
         name: "journal",

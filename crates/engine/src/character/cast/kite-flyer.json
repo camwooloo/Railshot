@@ -1,0 +1,6 @@
+{
+  "look": "hero",
+  "about": "A painted hero: a young kite flyer in a short jacket, wide trousers and a paper hat, with folded kite wings, light and springy",
+  "height": 1.74,
+  "hero": { "name": "kite-flyer" }
+}

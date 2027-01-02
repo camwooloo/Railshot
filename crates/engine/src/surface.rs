@@ -130,6 +130,8 @@ pub struct Surface {
     pub extra: Option<Arc<RgbaImage>>,
     /// What moves and shines on it by itself. The colours then come from the model.
     pub living: Option<Arc<crate::living::Living>>,
+    /// The name of the project's material that this is, when several models share it.
+    pub shared: Option<Arc<str>>,
 }
 
 impl Surface {
@@ -151,7 +153,7 @@ impl Surface {
             let file = folder.join(name);
             if file.is_file() { Ok(Some(Arc::new(open_picture(&file)?))) } else { Ok(None) }
         };
-        Ok(Self { info, color: picture("color.png")?, fine: picture("fine.png")?, extra: picture("extra.png")?, living: None })
+        Ok(Self { info, color: picture("color.png")?, fine: picture("fine.png")?, extra: picture("extra.png")?, living: None, shared: None })
     }
 
     pub fn save(&self, folder: &Path) -> Result<(), String> {
@@ -319,7 +321,7 @@ impl Recipe {
                 })
             })
             .flatten();
-        Surface { info, color, fine, extra, living: None }
+        Surface { info, color, fine, extra, living: None, shared: None }
     }
 }
 

@@ -492,7 +492,7 @@ fn falls(b: &Body, someone: &Model) -> Result<Clips, String> {
     let step = |w: &mut World| {
         w.begin_step();
         w.physics_step();
-        w.animate((Vec3::ZERO, true), (Vec3::Y * 1000.0, Quat::IDENTITY), Vec3::ZERO);
+        w.animate((Vec3::ZERO, true, Default::default(), 0.0, Default::default()), (Vec3::Y * 1000.0, Quat::IDENTITY), Vec3::ZERO);
     };
     (0..5).for_each(|_| step(&mut w));
     for k in 0..12u32 {
@@ -645,7 +645,7 @@ pub const CREW: [(&str, &str); 5] = [("Trooper", "trooper"), ("Breacher", "breac
 
 pub fn someone(name: &str) -> Result<Model, String> {
     let look = crate::foes::look(&format!("{}crew-{name}", crate::character::PREFIX)).ok_or("there is nobody of that name")?;
-    serde_json::from_str::<crate::character::Character>(look).map_err(|e| e.to_string())?.make()
+    serde_json::from_str::<crate::character::Character>(look).map_err(|e| e.to_string())?.make_in(std::path::Path::new(""))
 }
 
 /// One of the crew, as a body for bots.

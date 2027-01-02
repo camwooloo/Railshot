@@ -5,7 +5,9 @@ use super::widgets::{self as w, Kind, Palette, icon, look, spoken};
 use super::{Action, Editor, Facts};
 use crate::assets::Model;
 use crate::character::{self, Amount, Character, Crown, Cut, HairStyle, Maybe, PREFIX, Stance};
+use crate::clothes;
 use crate::doc::Doc;
+use crate::kit::hero::{self, Hero};
 use crate::scene::Rgb;
 use egui::{Align2, Color32, Key, Rect, ScrollArea, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use railshot_front::home::Desk;
@@ -20,6 +22,8 @@ enum Tab {
     Hair,
     Clothes,
     Armour,
+    Parts,
+    Colours,
 }
 const TABS: [(Tab, &str, &str, Shot); 6] = [
     (Tab::Body, "Body", icon::BODY, OPEN),
@@ -30,10 +34,17 @@ const TABS: [(Tab, &str, &str, Shot); 6] = [
     (Tab::Armour, "Armour", icon::SHIELD, Shot { at: 0.6, tall: 0.9 }),
 ];
 
+/// A painted hero has a body, parts of several heroes, and colours.
+const HERO_TABS: [(Tab, &str, &str, Shot); 3] = [(Tab::Parts, "Parts", icon::SHIRT, OPEN), (Tab::Body, "Build", icon::BODY, OPEN), (Tab::Colours, "Colours", icon::BRUSH, OPEN)];
+fn tabs(k: character::Kind) -> &'static [(Tab, &'static str, &'static str, Shot)] {
+    if k == character::Kind::Hero { &HERO_TABS } else { &TABS }
+}
+
 /// For a portrait on a card.
 const PORTRAIT: Shot = Shot { at: 0.895, tall: 0.42 };
 
 type Made = Result<Model, String>;
+type Painted = std::collections::BTreeMap<String, Rgb>;
 
 pub struct Page {
     /// The full name of the open one.
@@ -56,6 +67,12 @@ pub struct Page {
     photo: bool,
     /// Stand on the stage again with the camera where it belongs.
     fresh: bool,
+    /// Choose whom a new character begins as.
+    meeting: bool,
+    /// The project's own clothes. Read again when somebody else is opened, and when new ones were made.
+    wardrobe: Option<Vec<(String, clothes::Info)>>,
+    /// The heroes that parts can be taken from, each with its colours. Read again together with the clothes.
+    heroes: Option<Vec<(String, Painted)>>,
 }
 
 impl Default for Page {
@@ -73,11 +90,21 @@ impl Default for Page {
             rested: 0.0,
             photo: false,
             fresh: true,
+            meeting: false,
+            wardrobe: None,
+            heroes: None,
         }
     }
 }
 
 impl Page {
+    /// Show one of the ways of drawing with one of its tabs, for tests.
+    #[cfg(test)]
+    pub fn turn_to(&mut self, n: usize) {
+        self.now.look = character::KINDS[n % character::KINDS.len()].0;
+        let tabs = tabs(self.now.look);
+        self.tab = tabs[n / character::KINDS.len() % tabs.len()].0;
+    }
     pub fn choose(&mut self, full: String) {
         let known = std::mem::take(&mut self.known);
         *self = Self { open: full, known, tab: self.tab, ..Default::default() };
@@ -116,8 +143,11 @@ impl Editor {
         if !all.contains(&self.characters.open) {
             match all.first() {
                 Some(first) => self.characters.choose(first.clone()),
-                None => return self.nobody(ui, body, doc, actions),
+                None => return self.newcomers(ui, body, doc, true, actions),
             }
+        }
+        if self.characters.meeting {
+            return self.newcomers(ui, body, doc, false, actions);
         }
         if self.characters.fresh {
             let p = &mut self.characters;
@@ -168,13 +198,17 @@ impl Editor {
     }
 
     fn aim(&mut self) {
-        let shot = TABS.iter().find(|t| t.0 == self.characters.tab).map_or(OPEN, |t| t.3);
+        let shot = tabs(self.characters.now.look).iter().find(|t| t.0 == self.characters.tab).map_or(OPEN, |t| t.3);
         self.stage.aim(if shot == OPEN { shot } else { self.lower(shot) });
     }
     fn lower(&self, shot: Shot) -> Shot {
         let c = &self.characters.now;
         // The head of somebody small is large, and sits lower. Above those in 3D there is room for crowns and horns.
-        let low = (c.head - 0.5) * 0.05 + if c.look == character::Kind::Solid { shot.at * 0.1 } else { 0.0 };
+        let low = (c.head - 0.5) * 0.05 + match c.look {
+            character::Kind::Solid => shot.at * 0.1,
+            character::Kind::Hero => shot.at * 0.13,
+            character::Kind::Flat => 0.0,
+        };
         Shot { at: shot.at - low, ..shot }
     }
 
@@ -208,10 +242,10 @@ impl Editor {
         let shown = p.known.get(&p.open).cloned().unwrap_or_else(|| p.kept.clone());
         if p.making.is_none() && shown != p.now {
             let (send, made) = channel();
-            let (now, ctx) = (p.now.clone(), ui.ctx().clone());
+            let (now, ctx, home) = (p.now.clone(), ui.ctx().clone(), doc.root.clone());
             p.making = Some((now.clone(), made));
             std::thread::spawn(move || {
-                let _ = send.send(now.make());
+                let _ = send.send(now.make_in(&home));
                 ctx.request_repaint();
             });
         }
@@ -230,14 +264,43 @@ impl Editor {
         }
     }
 
-    fn nobody(&mut self, ui: &mut Ui, body: Rect, doc: &mut Doc, actions: &mut Vec<Action>) {
+    /// Choose whom to begin as. `first` when nobody lives here yet.
+    fn newcomers(&mut self, ui: &mut Ui, body: Rect, doc: &mut Doc, first: bool, actions: &mut Vec<Action>) {
         let c = self.colours;
-        ui.painter().rect_filled(body, look::round(30.0), c.tile);
-        look::text(ui.painter(), body.center() - vec2(0.0, 50.0), Align2::CENTER_CENTER, "Nobody lives here yet", 26.0, 600.0, Color32::WHITE);
-        let (a, _) = look::pill(ui, &c, body.center() - vec2(92.0, 10.0), false, 50.0, Kind::Hot, Some(icon::PLUS), "Make someone");
-        if a.clicked() && let Err(e) = self.new_character(doc) {
+        let p = w::float(ui, &c, body.shrink(14.0), 30.0);
+        let all: Vec<Option<&str>> = character::CAST.iter().map(|x| Some(x.0)).chain([None]).collect();
+        // As large as fits in two rows.
+        let gap = 16.0;
+        let across = all.len().div_ceil(2);
+        let side = ((body.width() - 120.0) / across as f32 - gap).min((body.height() - 210.0) * 0.5 - gap - 24.0).clamp(60.0, 230.0);
+        let (wide, high) = (across as f32 * (side + gap) - gap, 2.0 * (side + 24.0) + gap);
+        let from = pos2(body.center().x - wide * 0.5, body.center().y - high * 0.5 + 32.0);
+        look::text(&p, pos2(body.center().x, from.y - 66.0), Align2::CENTER_CENTER, if first { "Nobody lives here yet. Who comes first?" } else { "Who is coming?" }, 24.0, 600.0, c.ink);
+        look::text(&p, pos2(body.center().x, from.y - 34.0), Align2::CENTER_CENTER, "Every face, colour and piece of clothing can be changed afterwards.", 14.0, 450.0, c.muted);
+        let mut chosen = None;
+        for (i, who) in all.iter().enumerate() {
+            let q = Rect::from_min_size(from + vec2((i % across) as f32 * (side + gap), (i / across) as f32 * (side + 24.0 + gap)), vec2(side, side + 24.0));
+            let picture = self.picture_of(ui, doc, &format!("{}{}", super::pictures::CAST, who.unwrap_or("plain")));
+            let a = w::card(ui, &c, q, &who.map_or("Painted".into(), spoken), picture, icon::PLUS, false, Sense::click());
+            let about = who.and_then(|n| character::CAST.iter().find(|x| x.0 == n)).and_then(|x| Character::read(x.1).ok()).map_or("In the painted look, in a jacket and torn skirts".into(), |x| x.about);
+            if a.on_hover_text(about).clicked() {
+                chosen = Some(*who);
+            }
+        }
+        if !first && w::tool(ui, &c, pos2(body.right() - 44.0, body.top() + 44.0), "Back", "Esc", icon::CLOSE, false) | ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.characters.meeting = false;
+        }
+        if let Some(who) = chosen && let Err(e) = self.new_character(doc, who) {
             actions.push(Action::Note(e));
         }
+    }
+    /// Choose whom a new character begins as.
+    pub fn meet(&mut self) {
+        self.characters.meeting = true;
+    }
+    /// Look for new clothes of the project.
+    pub fn forget_clothes(&mut self) {
+        (self.characters.wardrobe, self.characters.heroes) = (None, None);
     }
 
     /// Everyone in this project.
@@ -245,8 +308,8 @@ impl Editor {
         let c = self.colours;
         let p = w::float(ui, &c, r, 24.0);
         look::text(&p, r.min + vec2(18.0, 28.0), Align2::LEFT_CENTER, "Everyone", 17.0, 600.0, c.ink);
-        if w::tool(ui, &c, pos2(r.right() - 28.0, r.top() + 28.0), "A new character", "", icon::PLUS, false) && let Err(e) = self.new_character(doc) {
-            actions.push(Action::Note(e));
+        if w::tool(ui, &c, pos2(r.right() - 28.0, r.top() + 28.0), "A new character", "", icon::PLUS, false) {
+            self.characters.meeting = true;
         }
         if w::tool(ui, &c, pos2(r.right() - 64.0, r.top() + 28.0), "Another one like this", "", icon::COPY, false) {
             let from = self.characters.open.clone();
@@ -402,7 +465,7 @@ impl Editor {
         let y = r.top() + 32.0;
         let bare = Palette { fill: c.panel, ..c };
         let mut name = self.characters.name.clone();
-        let a = w::field(ui, &bare, Rect::from_min_max(pos2(r.left() + 8.0, y - 20.0), pos2(r.right() - 116.0, y + 20.0)), &mut name, "Name", None);
+        let a = w::field(ui, &bare, Rect::from_min_max(pos2(r.left() + 8.0, y - 20.0), pos2(r.right() - 164.0, y + 20.0)), &mut name, "Name", None);
         if a.changed() {
             self.characters.name = name.clone();
         }
@@ -418,19 +481,28 @@ impl Editor {
         }
         let mut kind = self.characters.now.look;
         for (i, (k, n)) in character::KINDS.iter().enumerate() {
-            let q = Rect::from_min_size(pos2(r.right() - 108.0 + i as f32 * 48.0, y - 17.0), vec2(46.0, 34.0));
+            let q = Rect::from_min_size(pos2(r.right() - 156.0 + i as f32 * 48.0, y - 17.0), vec2(46.0, 34.0));
             let a = look::tap(ui, n, q);
             let on = kind == *k;
             ui.painter().rect_filled(q, look::round(17.0), if on { c.main } else { look::hover(&c, c.fill, look::lit(ui, &a)) });
             look::text(ui.painter(), q.center(), Align2::CENTER_CENTER, n, 13.5, 600.0, if on { c.on_main } else { c.ink });
-            if a.on_hover_text("For games in space, or drawn in layers for 2D games").clicked() {
+            if a.on_hover_text(match k {
+                character::Kind::Solid => "An anime character for games in space",
+                character::Kind::Flat => "Drawn in layers, for 2D games",
+                character::Kind::Hero => "A painted hero for brawlers and lane games, mixed from the parts of several",
+            }).clicked() {
                 kind = *k;
             }
         }
         self.characters.now.look = kind;
+        let tabs = tabs(kind);
+        if !tabs.iter().any(|t| t.0 == self.characters.tab) {
+            self.characters.tab = tabs[0].0;
+            self.aim();
+        }
 
-        let step = (r.width() - 24.0) / TABS.len() as f32;
-        for (i, (tab, name, path, _)) in TABS.iter().enumerate() {
+        let step = (r.width() - 24.0) / tabs.len() as f32;
+        for (i, (tab, name, path, _)) in tabs.iter().enumerate() {
             let q = Rect::from_min_size(pos2(r.left() + 12.0 + i as f32 * step, r.top() + 62.0), vec2(step - 4.0, 54.0));
             let a = look::tap(ui, name, q);
             let t = ui.ctx().animate_bool_with_time(a.id.with("on"), self.characters.tab == *tab, 0.14);
@@ -447,15 +519,89 @@ impl Editor {
         }
         let place = Rect::from_min_max(pos2(r.left() + 12.0, r.top() + 126.0), r.max - Vec2::splat(10.0));
         let tab = self.characters.tab;
-        let x = &mut self.characters.now;
+        let page = &mut self.characters;
+        let own = page.wardrobe.get_or_insert_with(|| clothes::names(&doc.root).into_iter().filter_map(|n| Some((clothes::info(&doc.root, &n).ok()?, n))).map(|(i, n)| (n, i)).collect());
+        let heroes = page.heroes.get_or_insert_with(|| hero::names(&doc.root).into_iter().map(|n| (n.clone(), hero::palette(&n, &doc.root))).collect());
+        let x = &mut page.now;
         w::column(ui, &format!("person {tab:?}"), place, |ui| match tab {
+            Tab::Body if kind == character::Kind::Hero => build(ui, &c, x),
+            Tab::Parts => parts(ui, &c, &mut x.hero, heroes),
+            Tab::Colours => colours(ui, &c, &mut x.hero, heroes),
             Tab::Body => body(ui, &c, x),
             Tab::Face => face(ui, &c, x),
             Tab::Eyes => eyes(ui, &c, x),
             Tab::Hair => hair(ui, &c, x),
-            Tab::Clothes => clothes(ui, &c, x),
+            Tab::Clothes => {
+                dressed(ui, &c, x);
+                wardrobe(ui, &c, x, own);
+            }
             Tab::Armour => armour(ui, &c, x),
         });
+    }
+}
+
+/// Whose parts a hero wears.
+fn parts(ui: &mut Ui, c: &Palette, h: &mut Hero, all: &[(String, Painted)]) {
+    let names: Vec<String> = all.iter().map(|a| spoken(&a.0)).collect();
+    let heroes: Vec<(&str, &str)> = all.iter().zip(&names).map(|(a, n)| (a.0.as_str(), n.as_str())).collect();
+    let bare: Vec<(&str, &str)> = [("none", "Nothing")].into_iter().chain(heroes.iter().copied()).collect();
+    let was = h.name.clone();
+    let mut body = was.as_str();
+    if w::choice(ui, c, "Body and clothes", &mut body, &heroes) {
+        h.name = body.into();
+    }
+    let usual = h.name.clone();
+    for (name, v, all) in [("Head", &mut h.head, &heroes), ("Hat", &mut h.hat, &bare), ("On the back", &mut h.back, &bare), ("Moves and fights like", &mut h.moves, &heroes)] {
+        let now = v.clone().unwrap_or_else(|| usual.clone());
+        let mut one = now.as_str();
+        if w::choice(ui, c, name, &mut one, all) {
+            *v = (one != usual).then(|| one.into());
+        }
+    }
+    w::about(ui, c, "What you don't choose yourself comes with the body. Under Build and Colours you make them your own.");
+}
+fn build(ui: &mut Ui, c: &Palette, x: &mut Character) {
+    w::slider(ui, c, "Height", "", &mut x.height, (0.3, 3.0), " m", Some(1.9));
+    let b = &mut x.hero.build;
+    for (name, hint, v) in [
+        ("Legs", "How long they are. The height stays", &mut b.legs),
+        ("Arms", "How long they are", &mut b.arms),
+        ("Shoulders", "From narrow to broad", &mut b.shoulders),
+        ("Body", "From slim to stout", &mut b.bulk),
+        ("Head", "", &mut b.head),
+        ("Hands", "", &mut b.hands),
+    ] {
+        w::slider(ui, c, name, hint, v, (0.6, 1.6), "", Some(1.0));
+    }
+}
+/// What the parts of the palette are for people, and whether they belong to the head.
+const PAINTS: [(&str, &str, bool, &[u32]); 5] =
+    [("main", "Coat", false, &CLOTHES), ("second", "Second cloth", false, &CLOTHES), ("scarf", "Scarf and hat", false, &CLOTHES), ("hair", "Hair", true, &HAIRS), ("skin", "Skin", true, &SKINS)];
+const MORE_PAINTS: [(&str, &str, bool); 8] =
+    [("trousers", "Trousers", false), ("leather", "Leather", false), ("boots", "Boots", false), ("lining", "Lining", false), ("brass", "Brass", false), ("iron", "Iron", false), ("eyes", "Eyes", true), ("flame", "Glow", false)];
+fn colours(ui: &mut Ui, c: &Palette, h: &mut Hero, all: &[(String, Painted)]) {
+    let of = |name: &str, key: &str| all.iter().find(|a| a.0 == name).and_then(|a| a.1.get(key)).copied().unwrap_or(Rgb::hex(0x808080));
+    let (body, head) = (h.name.clone(), h.head.clone().unwrap_or_else(|| h.name.clone()));
+    for (key, name, high, some) in PAINTS {
+        let usual = of(if high { &head } else { &body }, key);
+        let mut v = h.colors.get(key).copied().unwrap_or(usual);
+        let old = v;
+        swatches(ui, c, name, &mut v, some);
+        if v != old {
+            h.colors.insert(key.into(), v);
+        }
+    }
+    for (key, name, high) in MORE_PAINTS {
+        let mut v = h.colors.get(key).copied();
+        if w::maybe(ui, c, name, "Another colour than it was painted in", &mut v, of(if high { &head } else { &body }, key)) {
+            match v {
+                Some(v) => h.colors.insert(key.into(), v),
+                None => h.colors.remove(key),
+            };
+        }
+    }
+    if !h.colors.is_empty() && w::wide(ui, c, "As they were painted", Some(icon::UNDO), Kind::Plain) {
+        h.colors.clear();
     }
 }
 
@@ -468,7 +614,8 @@ fn body(ui: &mut Ui, c: &Palette, x: &mut Character) {
     share(ui, c, "Build", "From slim to broad shoulders and a strong body", &mut x.build);
     share(ui, c, "Head", "Small as on a tall adult, or large as in drawn comedies", &mut x.head);
     swatches(ui, c, "Skin", &mut x.skin, &SKINS);
-    w::choice(ui, c, "How they stand", &mut x.stance, &[(Stance::Relaxed, "Relaxed"), (Stance::Proud, "Proud"), (Stance::Wary, "Wary"), (Stance::Weary, "Weary"), (Stance::Graceful, "Graceful"), (Stance::Bold, "Bold")]);
+    w::choice(ui, c, "How they stand", &mut x.stance, &[(Stance::Relaxed, "Relaxed"), (Stance::Proud, "Proud"), (Stance::Wary, "Wary"), (Stance::Weary, "Weary"), (Stance::Graceful, "Graceful"), (Stance::Bold, "Bold"), (Stance::Casual, "Casual")]);
+    w::slider(ui, c, "Drawn", "From painted with soft light to a flat drawing in bold ink", &mut x.drawn, (0.0, 1.0), "", Some(0.0));
 }
 fn face(ui: &mut Ui, c: &Palette, x: &mut Character) {
     use character::Mark;
@@ -497,25 +644,33 @@ fn eyes(ui: &mut Ui, c: &Palette, x: &mut Character) {
 fn hair(ui: &mut Ui, c: &Palette, x: &mut Character) {
     use HairStyle::*;
     let h = &mut x.hair;
-    w::choice(ui, c, "Style", &mut h.style, &[(Long, "Long"), (Ponytail, "Ponytail"), (Short, "Short"), (Bob, "Bob"), (Bun, "Bun"), (Braid, "Braid"), (Twin, "Twin tails")]);
+    w::choice(ui, c, "Style", &mut h.style, &[(Long, "Long"), (Ponytail, "Ponytail"), (Short, "Short"), (Bob, "Bob"), (Bun, "Bun"), (Braid, "Braid"), (Twin, "Twin tails"), (Wild, "Wild")]);
     swatches(ui, c, "Colour", &mut h.color, &HAIRS);
     w::maybe(ui, c, "Ends", "Another colour towards the ends", &mut h.tips, h.color);
     w::maybe(ui, c, "Lines", "The colour of the drawn lines", &mut h.lines, h.color);
     share(ui, c, "Length", "", &mut h.length);
     share(ui, c, "Fringe", "", &mut h.fringe);
+    w::slider(ui, c, "Loose strands", "Thin ones that stick out by themselves", &mut h.loose, (0.0, 1.0), "", Some(0.0));
     w::switch(ui, c, "Curl on top", "One that stands up", &mut h.curl);
     w::switch(ui, c, "Feathered pin", "", &mut h.pin);
 }
-fn clothes(ui: &mut Ui, c: &Palette, x: &mut Character) {
+fn dressed(ui: &mut Ui, c: &Palette, x: &mut Character) {
     use character::{Top, Waist};
     let mut scarf = x.scarf();
     let o = &mut x.outfit;
-    w::choice(ui, c, "Top", &mut o.top, &[(Top::Jacket, "Jacket"), (Top::Wrap, "Wrap"), (Top::Breastplate, "Breastplate"), (Top::Shirt, "Shirt")]);
+    w::choice(ui, c, "Top", &mut o.top, &[(Top::Jacket, "Jacket"), (Top::Wrap, "Wrap"), (Top::Breastplate, "Breastplate"), (Top::Shirt, "Shirt"), (Top::Tee, "T-shirt"), (Top::Vest, "Vest with pouches")]);
+    if o.top == Top::Vest {
+        w::maybe(ui, c, "Vest", "In the metal of the armour without one", &mut o.gear, x.armour.metal);
+    }
     if o.top == Top::Jacket {
         w::slider(ui, c, "Length", "Of the jacket", &mut o.length, (0.0, 1.0), "", Some(0.4));
     }
     w::choice(ui, c, "Waist", &mut o.waist, &[(Waist::Corset, "Corset"), (Waist::Belt, "Belt"), (Waist::Sash, "Sash")]);
-    w::choice(ui, c, "Below the belt", &mut o.cut, &[(Cut::Skirts, "Skirts"), (Cut::Coat, "Long coat"), (Cut::Robe, "Robe")]);
+    w::choice(ui, c, "Below the belt", &mut o.cut, &[(Cut::Skirts, "Skirts"), (Cut::Coat, "Long coat"), (Cut::Robe, "Robe"), (Cut::Trousers, "Baggy trousers")]);
+    if o.cut == Cut::Trousers {
+        w::maybe(ui, c, "Shoes", "", &mut o.shoes, Rgb::hex(0xe9e5e0));
+        w::switch(ui, c, "Knee pads", "In the metal of the armour", &mut o.knee_pads);
+    }
     swatches(ui, c, "Coat", &mut o.main, &CLOTHES);
     swatches(ui, c, "Skirt", &mut o.second, &CLOTHES);
     swatches(ui, c, "Ornament", &mut o.accent, &METALS);
@@ -524,14 +679,43 @@ fn clothes(ui: &mut Ui, c: &Palette, x: &mut Character) {
     o.scarf = scarf.map_or(Maybe::On(false), Maybe::Color);
     w::switch(ui, c, "Cape", "", &mut o.cape);
     share(ui, c, "Torn", "How worn the cloth is", &mut o.torn);
-    w::choice(ui, c, "On the head", &mut o.crown, &[(Crown::None, "Nothing"), (Crown::Crown, "Crown"), (Crown::Royal, "Royal crown"), (Crown::Mask, "Mask"), (Crown::Raven, "Raven mask")]);
+    w::choice(ui, c, "On the head", &mut o.crown, &[(Crown::None, "Nothing"), (Crown::Crown, "Crown"), (Crown::Royal, "Royal crown"), (Crown::Mask, "Mask"), (Crown::Raven, "Raven mask"), (Crown::Headphones, "Headphones"), (Crown::Headset, "Headset"), (Crown::Helmet, "Helmet")]);
+}
+/// What was made for this project.
+fn wardrobe(ui: &mut Ui, c: &Palette, x: &mut Character, own: &[(String, clothes::Info)]) {
+    if x.look != character::Kind::Solid {
+        return;
+    }
+    w::title(ui, c, "Made for this project");
+    if own.is_empty() {
+        w::about(ui, c, "Nothing yet. Ask Claude for a piece, such as a hooded jumper. It makes new clothes with Blender, which is free, once you allow it in the settings.");
+    }
+    let pieces = &mut x.outfit.pieces;
+    for (name, info) in own {
+        let at = pieces.iter().position(|p| p.name == *name);
+        let (mut on, was) = (at.is_some(), at.is_some());
+        w::switch(ui, c, &spoken(name), &info.about, &mut on);
+        if on && !was {
+            // It takes the place of the one that was worn there.
+            pieces.retain(|p| info.replaces == clothes::Replaces::Nothing || own.iter().all(|o| o.0 != p.name || o.1.replaces != info.replaces));
+            pieces.push(clothes::Worn { name: name.clone(), color: None, detail: None, trim: None });
+        } else if was && !on {
+            pieces.retain(|p| p.name != *name);
+        } else if let Some(p) = at.map(|i| &mut pieces[i]) {
+            ui.push_id(name, |ui| {
+                w::maybe(ui, c, "Colour", "", &mut p.color, info.color);
+                w::maybe(ui, c, "Details", "Prints, seams and edges", &mut p.detail, info.detail);
+                w::maybe(ui, c, "Trim", "Straps, buckles and what is worn below", &mut p.trim, info.trim);
+            });
+        }
+    }
 }
 fn armour(ui: &mut Ui, c: &Palette, x: &mut Character) {
     use character::Style;
     let usual = x.outfit.accent;
     let a = &mut x.armour;
     w::choice(ui, c, "How much", &mut a.amount, &[(Amount::None, "None"), (Amount::Light, "Light"), (Amount::Full, "Full")]);
-    if a.amount == Amount::None && x.outfit.top != character::Top::Breastplate && x.outfit.crown == Crown::None {
+    if a.amount == Amount::None && x.outfit.top != character::Top::Breastplate && x.outfit.crown == Crown::None && x.outfit.top != character::Top::Vest && !x.outfit.knee_pads {
         w::about(ui, c, "Choose light or full to give them armour.");
         return;
     }
@@ -550,6 +734,18 @@ fn chance(seed: u32, old: &Character) -> Character {
         s
     };
     let mut x = old.clone();
+    if x.look == character::Kind::Hero {
+        // Parts of everybody, a clearly different build, and a few colours. Leather, metal and boots stay as they were painted.
+        let mut who = || hero::HEROES[next() as usize % hero::HEROES.len()].0.to_string();
+        let (name, head, hat, back) = (who(), who(), who(), who());
+        x.hero = Hero { moves: None, head: Some(head).filter(|h| *h != name), hat: Some(hat).filter(|h| *h != name), back: Some(back).filter(|h| *h != name), name, ..Default::default() };
+        let mut part = |least: f32, most: f32| ((least + (next() % 1000) as f32 / 1000.0 * (most - least)) * 100.0).round() / 100.0;
+        x.hero.build = hero::Build { legs: part(0.85, 1.15), arms: part(0.92, 1.1), shoulders: part(0.82, 1.25), bulk: part(0.82, 1.2), head: part(0.94, 1.1), hands: part(0.95, 1.2) };
+        for (key, all) in [("main", &CLOTHES[..]), ("second", &CLOTHES), ("scarf", &CLOTHES), ("hair", &HAIRS), ("skin", &SKINS)] {
+            x.hero.colors.insert(key.into(), Rgb::hex(all[next() as usize % all.len()]));
+        }
+        return x;
+    }
     let mut pick = |all: &[u32]| Rgb::hex(all[next() as usize % all.len()]);
     x.skin = pick(&SKINS);
     x.eyes.color = pick(&EYES);
@@ -569,11 +765,12 @@ fn chance(seed: u32, old: &Character) -> Character {
     use character::{EyeShape, Style, Top, Waist};
     x.stance = one(next(), &[Stance::Relaxed, Stance::Proud, Stance::Wary, Stance::Graceful, Stance::Bold]);
     x.eyes.shape = one(next(), &[EyeShape::Almond, EyeShape::Round, EyeShape::Sharp, EyeShape::Soft]);
-    x.hair.style = one(next(), &[HairStyle::Long, HairStyle::Ponytail, HairStyle::Short, HairStyle::Bob, HairStyle::Bun, HairStyle::Braid, HairStyle::Twin]);
+    x.hair.style = one(next(), &[HairStyle::Long, HairStyle::Ponytail, HairStyle::Short, HairStyle::Bob, HairStyle::Bun, HairStyle::Braid, HairStyle::Twin, HairStyle::Wild]);
     (x.hair.curl, x.hair.pin) = (next() % 4 == 0, next() % 3 == 0);
-    x.outfit.top = one(next(), &[Top::Jacket, Top::Wrap, Top::Breastplate, Top::Shirt]);
+    x.outfit.top = one(next(), &[Top::Jacket, Top::Wrap, Top::Breastplate, Top::Shirt, Top::Tee]);
     x.outfit.waist = one(next(), &[Waist::Corset, Waist::Belt, Waist::Sash]);
-    x.outfit.cut = one(next(), &[Cut::Skirts, Cut::Coat, Cut::Robe]);
+    // Plain clothes go together.
+    x.outfit.cut = if x.outfit.top == Top::Tee { Cut::Trousers } else { one(next(), &[Cut::Skirts, Cut::Coat, Cut::Robe]) };
     x.outfit.scarf = if next() % 2 == 0 { Maybe::Color(scarf) } else { Maybe::On(false) };
     x.outfit.cape = next() % 2 == 0;
     x.outfit.crown = one(next(), &[Crown::None, Crown::None, Crown::None, Crown::None, Crown::Crown, Crown::Mask, Crown::Raven]);
@@ -586,15 +783,37 @@ fn chance(seed: u32, old: &Character) -> Character {
 fn avatar(ui: &Ui, r: Rect, x: &Character) {
     let p = ui.painter().with_clip_rect(r.shrink(2.0).intersect(ui.clip_rect()));
     let (at, s) = (r.center() - vec2(0.0, r.height() * 0.04), r.height());
-    let (hair, skin) = (w::paint(x.hair.color), w::paint(x.skin));
+    let (mut hair, mut skin, mut coat, mut eyes) = (x.hair.color, x.skin, x.outfit.main, x.eyes.color);
+    if x.look == character::Kind::Hero {
+        let own = hero::palette(&x.hero.name, std::path::Path::new(""));
+        let of = |key: &str, other: Rgb| x.hero.colors.get(key).or(own.get(key)).copied().unwrap_or(other);
+        (hair, skin, coat, eyes) = (of("hair", hair), of("skin", skin), of("main", coat), of("eyes", eyes));
+    }
+    let (hair, skin) = (w::paint(hair), w::paint(skin));
     let long = !matches!(x.hair.style, HairStyle::Short | HairStyle::Bob | HairStyle::Bun);
     p.rect_filled(Rect::from_center_size(at + vec2(0.0, s * if long { 0.14 } else { 0.0 }), vec2(s * 0.48, s * if long { 0.72 } else { 0.48 })), look::round(s * 0.22), hair);
-    p.rect_filled(Rect::from_min_max(at + vec2(-s * 0.3, s * 0.3), at + vec2(s * 0.3, s * 0.7)), look::round(s * 0.14), w::paint(x.outfit.main));
+    p.rect_filled(Rect::from_min_max(at + vec2(-s * 0.3, s * 0.3), at + vec2(s * 0.3, s * 0.7)), look::round(s * 0.14), w::paint(coat));
     p.rect_filled(Rect::from_center_size(at + vec2(0.0, s * 0.26), vec2(s * 0.13, s * 0.16)), look::round(s * 0.05), skin.gamma_multiply(0.9));
     p.rect_filled(Rect::from_center_size(at + vec2(0.0, s * 0.04), vec2(s * 0.34, s * 0.4)), look::round(s * 0.17), skin);
     p.rect_filled(Rect::from_center_size(at - vec2(0.0, s * 0.13), vec2(s * 0.4, s * 0.15)), look::round(s * 0.07), hair);
     for side in [-1.0, 1.0] {
-        p.rect_filled(Rect::from_center_size(at + vec2(side * s * 0.082, s * 0.055), vec2(s * 0.055, s * 0.075)), look::round(s * 0.027), w::paint(x.eyes.color));
+        p.rect_filled(Rect::from_center_size(at + vec2(side * s * 0.082, s * 0.055), vec2(s * 0.055, s * 0.075)), look::round(s * 0.027), w::paint(eyes));
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn heroes_by_chance_can_be_made_and_differ() {
+        let hero = Character { look: character::Kind::Hero, ..Default::default() };
+        let all: Vec<Character> = (1..40).map(|n| chance(n * 977, &hero)).collect();
+        assert!(all.iter().all(|x| x.check().is_ok() && x.look == hero.look && x.height == hero.height));
+        assert!(all.windows(2).all(|x| x[0] != x[1]) && hero::HEROES.iter().all(|h| all.iter().any(|x| x.hero.name == h.0)));
+        for x in &all[..3] {
+            x.make().unwrap();
+        }
+    }
+}

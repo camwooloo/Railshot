@@ -108,6 +108,9 @@ mod tests {
         let file = crate::arms::sculpt::READY[0].1[0];
         let whole = open(file).unwrap();
         assert!(whole.blob.is_some_and(|b| b.len() > file.len()) && whole.document.meshes().count() > 1);
+        let file = crate::kit::hero::HEROES[0].1[2];
+        let whole = open(file).unwrap();
+        assert!(whole.blob.is_some_and(|b| b.len() > file.len()) && whole.document.animations().count() > 10);
         // Cut short, and with other bytes here and there: an answer of any kind, but no crash.
         assert!(unpack(&file[..file.len() / 2]).is_err() || open(&file[..file.len() / 2]).is_err());
         for i in 0..40 {

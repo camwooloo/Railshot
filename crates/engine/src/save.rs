@@ -165,6 +165,9 @@ pub struct PlayerState {
     pub look: [f32; 2],
     pub velocity: [f32; 3],
     pub enabled: bool,
+    /// Only with fast movement.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stamina: Option<f32>,
     #[serde(skip_serializing_if = "Value::is_null")]
     pub data: Value,
 }
@@ -243,6 +246,9 @@ pub struct Store {
     /// The game's list, and the same with what the player has changed.
     usual: RefCell<Controls>,
     controls: RefCell<Rc<Controls>>,
+    /// The game has somebody who moves fast.
+    agile: Cell<bool>,
+    champion: Cell<bool>,
     taste: Cell<Option<Taste>>,
     /// Goes up with every change of a setting or button.
     revision: Cell<u64>,
@@ -318,8 +324,24 @@ impl Store {
     pub fn usual(&self) -> Controls {
         self.usual.borrow().clone()
     }
+    /// A scene with fast movement begins, so its dash and crouch need buttons.
+    pub fn agile(&self) {
+        if !self.agile.replace(true) {
+            let usual = self.usual.borrow().clone();
+            self.set_usual(usual);
+        }
+    }
+    /// Somebody plays a champion, whose abilities need buttons.
+    pub fn champion(&self) {
+        if !self.champion.replace(true) {
+            let usual = self.usual.borrow().clone();
+            self.set_usual(usual);
+        }
+    }
     /// The list of the game has changed.
     pub fn set_usual(&self, usual: Controls) {
+        let usual = if self.agile.get() { usual.with_agile() } else { usual };
+        let usual = if self.champion.get() { usual.with_champion() } else { usual };
         let mut mixed = usual.clone();
         for (name, (keys, pad)) in &self.own.borrow().buttons {
             if let Some(a) = mixed.find_mut(name) {

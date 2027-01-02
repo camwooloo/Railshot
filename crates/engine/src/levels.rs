@@ -97,14 +97,17 @@ pub fn prepare(meshes: &[(&Mesh, Vec<Range<u32>>, bool)]) {
         for _ in 0..threads {
             s.spawn(|| while let Some((mesh, parts, whole)) = meshes.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
                 mesh.simpler.get_or_init(|| Simpler::of(mesh, parts, *whole));
-                mesh.solid.get_or_init(|| crate::solid::blocks(mesh));
+                // Figures bend, so nothing is ever hidden behind what was solid at rest.
+                if !whole {
+                    mesh.solid.get_or_init(|| crate::solid::blocks(mesh));
+                }
             });
         }
     });
 }
 
 impl Simpler {
-    fn of(mesh: &Mesh, parts: &[Range<u32>], whole: bool) -> Self {
+    pub(crate) fn of(mesh: &Mesh, parts: &[Range<u32>], whole: bool) -> Self {
         let count: usize = parts.iter().map(|p| p.len() / 3).sum();
         let bytes: &[u8] = bytemuck::cast_slice(&mesh.vertices);
         let Some(points) = VertexDataAdapter::new(bytes, size_of::<crate::mesh::Vertex>(), 0).ok().filter(|_| count >= WORTH) else { return Self(vec![Cut::default()]) };
