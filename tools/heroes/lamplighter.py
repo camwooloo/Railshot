@@ -164,4 +164,4 @@ if __name__ == "__main__":
     fire("lamplighter", parts, bones, springs, dict(skin=2048, cloth=2048, leather=2048, metal=2048, glow=256), OUT, ROUGH, os.environ.get("ONLY", "").split() or None,
          palette=dict(main="#273c40", second="#86683a", lining="#582826", scarf="#85571f", trousers="#4a4546", leather="#523626", boots="#382a23", skin="#a86d53", hair="#857f74", iron="#2b3035", brass="#93722c", eyes="#5fc7bd",
                       pupils="#16181c", flame="#35d6c0", lips="#9c5548", core="#d8fff2"),
-         height=1.95, stance=7, reach=[1.55, 1.10, 1.60], arms=.26, room=[[-.90, 0, -.60], [.90, 2.20, .50]])
+         height=1.95, room=[[-.90, 0, -.60], [.90, 2.20, .50]])

@@ -4,7 +4,6 @@
 //! from a palette, so that every hero can be worn in any colours. One holds the paint: red how light the tone is, green how warm, blue how
 //! rough. The last has the fine directions in red and green, and the shade in gaps in blue.
 
-use super::anime;
 use crate::assets::Model;
 use crate::character::Character;
 use crate::import::{Piece, build};
@@ -18,9 +17,6 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
-
-/// Feet apart and a hand at the strap. Beside the ways to stand of `character::Stance`.
-pub const STEADY: u8 = 7;
 
 /// Parts of the palette, in the order of the pictures of areas.
 pub const AREAS: [&str; 16] = ["main", "second", "lining", "scarf", "trousers", "leather", "boots", "skin", "hair", "iron", "brass", "eyes", "pupils", "flame", "lips", "core"];
@@ -46,12 +42,12 @@ impl Hero {
 
 /// The materials, each with its three pictures.
 const CLOTHS: [&str; 5] = ["skin", "cloth", "leather", "metal", "glow"];
-type Files = [&'static [u8]; 17];
+type Files = [&'static [u8]; 18];
 macro_rules! files {
     ($hero:literal) => { files!($hero, "skin", "cloth", "leather", "metal", "glow") };
     ($hero:literal, $a:literal, $b:literal, $c:literal, $d:literal, $e:literal) => {
         [
-            include_bytes!(concat!("hero/", $hero, "/hero.json")), include_bytes!(concat!("hero/", $hero, "/shape.glb")),
+            include_bytes!(concat!("hero/", $hero, "/hero.json")), include_bytes!(concat!("hero/", $hero, "/shape.glb")), include_bytes!(concat!("hero/", $hero, "/moves.glb")),
             files!($hero, $a; "-area.png"), files!($hero, $a; "-paint.jpg"), files!($hero, $a; "-fine.jpg"),
             files!($hero, $b; "-area.png"), files!($hero, $b; "-paint.jpg"), files!($hero, $b; "-fine.jpg"),
             files!($hero, $c; "-area.png"), files!($hero, $c; "-paint.jpg"), files!($hero, $c; "-fine.jpg"),
@@ -61,8 +57,8 @@ macro_rules! files {
     };
     ($hero:literal, $name:literal; $end:literal) => { include_bytes!(concat!("hero/", $hero, "/", $name, $end)) };
 }
-const NAMES: [&str; 17] = [
-    "hero.json", "shape.glb", "skin-area.png", "skin-paint.jpg", "skin-fine.jpg", "cloth-area.png", "cloth-paint.jpg", "cloth-fine.jpg", "leather-area.png", "leather-paint.jpg",
+const NAMES: [&str; 18] = [
+    "hero.json", "shape.glb", "moves.glb", "skin-area.png", "skin-paint.jpg", "skin-fine.jpg", "cloth-area.png", "cloth-paint.jpg", "cloth-fine.jpg", "leather-area.png", "leather-paint.jpg",
     "leather-fine.jpg", "metal-area.png", "metal-paint.jpg", "metal-fine.jpg", "glow-area.png", "glow-paint.jpg", "glow-fine.jpg",
 ];
 /// The ones that come with the engine.
@@ -77,11 +73,6 @@ struct Bones {
     palette: BTreeMap<String, Rgb>,
     /// In metres, as it was made.
     height: f32,
-    /// How it stands: a number of `character::Stance`, or `STEADY`.
-    stance: u8,
-    /// How much further the hands stay from the hips than those of a usual body, to the side, up and forward, and how much more the arms stand off.
-    reach: [f32; 3],
-    arms: f32,
     /// The box that holds every pose: from the left, below and behind to the right, above and in front.
     room: [[f32; 3]; 2],
     bones: Vec<Joint>,
@@ -163,7 +154,7 @@ pub fn character(c: &Character, project: &Path) -> Result<Model, String> {
     p.indices.extend([n, n + 1, n + 2]);
 
     let surfaces: Vec<Surface> = std::thread::scope(|s| {
-        let work: Vec<_> = CLOTHS.iter().zip(files[2..].chunks_exact(3)).map(|(name, f)| s.spawn(move || paint(name, [&f[0], &f[1], &f[2]], &palette))).collect();
+        let work: Vec<_> = CLOTHS.iter().zip(files[3..].chunks_exact(3)).map(|(name, f)| s.spawn(move || paint(name, [&f[0], &f[1], &f[2]], &palette))).collect();
         work.into_iter().map(|w| w.join().unwrap_or_else(|_| Err("painting stopped".into()))).collect::<Result<_, _>>()
     }).map_err(|e| wrong(&e))?;
     let raw = Raw {
@@ -173,7 +164,7 @@ pub fn character(c: &Character, project: &Path) -> Result<Model, String> {
         skin: true,
         balls: balls(&bones),
         springs,
-        clips: anime::movements(bones, (Vec3::from(all.reach), all.arms), all.stance),
+        clips: super::moves::read(&files[2], &bones).map_err(|e| wrong(&e))?,
     };
     let recipes = surfaces.iter().map(|s| Recipe { name: s.info.about.clone(), ..Default::default() }).collect();
     let scale = c.height / all.height;
