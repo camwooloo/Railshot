@@ -283,7 +283,7 @@ mod tests {
         doc.edit(|s, l| super::super::change(s, &op, l)).unwrap();
         let (gun, count) = (|d: &Doc| d.scene.objects.iter().find(|o| o.script.as_deref() == Some("gun")).unwrap().data["weapons"][0].clone(), |d: &Doc| d.scene.objects.len());
         let before = count(&doc);
-        let told = answer(&mut doc, "change_skin", &json!({ "name": "ember-vein", "changes": { "pieces": { "3": null }, "moments": { "look": { "seconds": 5, "pieces": { "3": null } }, "draw": null, "reload": null, "fire": null, "hit": null, "down": null, "last": null } } })).unwrap();
+        let told = answer(&mut doc, "change_skin", &json!({ "name": "ember-vein", "changes": { "pieces": { "0": null }, "moments": { "look": { "seconds": 5, "pieces": { "0": null } }, "draw": null, "reload": null, "fire": null, "hit": null, "down": null, "last": null } } })).unwrap();
         assert_eq!(told["file"], "skins/ember-vein.json");
         let now = gun(&doc);
         assert_eq!((now["show"]["moments"]["look"]["seconds"].as_f64(), now["damage"].as_f64()), (Some(5.0), Some(7.0)));
