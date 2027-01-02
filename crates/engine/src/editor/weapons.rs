@@ -1,6 +1,8 @@
 //! The page for what weapons wear: skins in the player's hands with a timeline of everything they do, charms on a turntable, and voices.
 //! The game itself runs on the stage, see `arms/show.rs`.
 
+mod shape;
+
 use super::stage::Back;
 use super::widgets::{self as w, Kind, ORANGE, Palette, icon, look, round, spoken};
 use super::{Action, Editor, Facts};
@@ -1294,6 +1296,7 @@ fn skin_settings(ui: &mut Ui, c: &Palette, doc: &Doc, s: &mut Skin, _: &mut [Act
     about_field(ui, c, &mut s.about);
     paints(ui, c, &mut s.paints);
     layers(ui, c, &mut s.layers);
+    shape::settings(ui, c, s);
     let (mut gone, mut twice) = (None, None);
     for (i, p) in s.pieces.iter_mut().enumerate() {
         ui.push_id(("piece", i), |ui| {

@@ -179,6 +179,31 @@ impl Simpler {
     }
 }
 
+/// Fewer triangles for a surface made on a net, off by no more than `off`. Where paints meet or edges are sharp, both sides stay together.
+pub fn thin(faces: &[([Vec3; 3], [Vec3; 3], u32)], off: f32) -> Vec<([Vec3; 3], [Vec3; 3], u32)> {
+    let mut found: HashMap<[i32; 7], u32> = HashMap::new();
+    let (mut spots, mut list): (Vec<(Vec3, Vec3, u32)>, Vec<u32>) = (vec![], vec![]);
+    for (p, n, paint) in faces {
+        for (p, n) in p.iter().zip(n) {
+            let (a, b) = ((*p * 2000.0).round().as_ivec3(), (*n * 60.0).round().as_ivec3());
+            list.push(*found.entry([a.x, a.y, a.z, b.x, b.y, b.z, *paint as i32]).or_insert_with(|| {
+                // Places that are the same have to be the same to the last bit.
+                spots.push((a.as_vec3() / 2000.0, *n, *paint));
+                spots.len() as u32 - 1
+            }));
+        }
+    }
+    let points: Vec<[f32; 3]> = spots.iter().map(|s| s.0.to_array()).collect();
+    let normals: Vec<f32> = spots.iter().flat_map(|s| s.1.to_array()).collect();
+    let Ok(points) = VertexDataAdapter::new(bytemuck::cast_slice(&points), 12, 0) else { return faces.to_vec() };
+    let keep = vec![false; spots.len()];
+    let list = meshopt::simplify_with_attributes_and_locks(&list, &points, &normals, &[off * 0.6; 3], 12, &keep, 0, off, SimplifyOptions::ErrorAbsolute, None);
+    list.chunks_exact(3).map(|t| {
+        let t = [0, 1, 2].map(|k| spots[t[k] as usize]);
+        (t.map(|t| t.0), t.map(|t| t.1), t[0].2)
+    }).collect()
+}
+
 /// Halve a list of triangles across its longest side until the pieces are small enough.
 fn divide(all: &mut [(usize, [u32; 3], Vec3)], done: &mut impl FnMut(&[(usize, [u32; 3], Vec3)])) {
     if all.len() <= PIECE {

@@ -373,7 +373,14 @@ pub fn dress(b: Bench, name: &str, skin: &Skin, whole: [f32; 4], hands: bool) ->
         };
     }
     let mut model = finish(m, name)?;
-    if !hands {
+    if hands {
+        super::glove::fine(&mut model);
+    } else {
+        for v in &mut model.mesh.vertices {
+            // The same bits as in `mark`.
+            let k = coat.fine((v.part & 1 | v.part >> 7 & 2 | v.part >> 14 & 4) as usize % 6);
+            v.uv = v.uv.map(|x| x * k);
+        }
         wear(&mut model, &coat, whole);
     }
     Ok(model)

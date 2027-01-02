@@ -10,6 +10,7 @@ mod glove;
 mod guns;
 mod parts;
 pub mod body;
+pub mod carve;
 pub mod shell;
 pub mod charm;
 pub mod show;
@@ -153,6 +154,11 @@ pub fn make(name: &str, root: &std::path::Path) -> Result<Model, String> {
             }
             skin::dress(b, short, s, [-0.12 * (front / 0.2).min(2.0), front, -0.1, of("eye", 1).unwrap_or(0.08)], matches!(part, Some(Part::Hands | Part::Left)))
         }
+        None if matches!(part, Some(Part::Hands | Part::Left)) => {
+            let mut model = finish(b.m, short)?;
+            glove::fine(&mut model);
+            Ok(model)
+        },
         None => finish(b.m, short),
     }
 }
@@ -517,7 +523,7 @@ impl Bench {
 
     /// A gloved hand that holds something: the palm at a place on the bench, its fingers around along z. `side` is 1 for the right hand.
     pub fn hand(&mut self, at: Vec3, rot: Quat, side: f32, thick: f32, finger: bool, sleeve: Vec3) {
-        let c = glove::Colors { glove: 0x2b2e35, guard: 0x5a606c, accent: self.f.accent, dark: 0x17191e, cloth: 0x23262d };
+        let c = glove::Colors { glove: 0x3a3f4a, guard: 0x6a7180, accent: self.f.accent, dark: 0x22252d, cloth: 0x39404d };
         self.part(if side > 0.0 { Part::Hands } else { Part::Left }, |b| b.on(|m| m.turned(at, rot, |m| {
             let w = thick * 0.5;
             // Fingers go from the back of the hand around the front to the other side.
@@ -584,7 +590,7 @@ mod tests {
             let count = |end: &str| make(&format!("arms/{}{end}/1", a.name), Path::new("none")).map_or(0, |m| m.mesh.indices.len() / 3);
             assert_eq!(count("-body") + count("-magazine") + count("-action"), whole, "{}", a.name);
             if a.group != "gadget" {
-                assert!(count("-hands") > 500, "{}", a.name);
+                assert!(count("-hands") > 500 && count("-hands") + count("-left") < 60_000, "{} has {} and {}", a.name, count("-hands"), count("-left"));
             }
         }
         assert!(make("arms/nothing/1", Path::new("none")).is_err() && make("arms/rifle/0", Path::new("none")).is_err() && make("arms/knife-magazine/1", Path::new("none")).is_err());

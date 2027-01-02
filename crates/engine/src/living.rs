@@ -119,10 +119,13 @@ pub struct Paint {
     pub metal: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rough: Option<f32>,
+    /// How many times smaller the grain of the material is. In the hand 6 to 12 is right, as materials are made for walls.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fine: Option<f32>,
 }
 impl Default for Paint {
     fn default() -> Self {
-        Self { color: Rgb::hex(0x414853), material: Material::Polymer, metal: None, rough: None }
+        Self { color: Rgb::hex(0x414853), material: Material::Polymer, metal: None, rough: None, fine: None }
     }
 }
 
@@ -144,6 +147,9 @@ impl Coat {
         for (n, p) in &self.paints {
             if [p.metal, p.rough].into_iter().flatten().any(|v| !(0.0..=1.0).contains(&v)) {
                 return Err(format!("metal and rough of the paint '{n}' must be from 0 to 1"));
+            }
+            if p.fine.is_some_and(|f| !(0.2..=200.0).contains(&f)) {
+                return Err(format!("fine of the paint '{n}' must be from 0.2 to 200"));
             }
         }
         if self.layers.len() > MAX_LAYERS {
@@ -171,7 +177,7 @@ impl Coat {
     }
 
     fn paint(&self, slot: usize) -> Paint {
-        let usual = |color, material| Paint { color: Rgb::hex(color), material, metal: None, rough: None };
+        let usual = |color, material| Paint { color: Rgb::hex(color), material, metal: None, rough: None, fine: None };
         self.paints.get(PAINTS[slot].0).cloned().unwrap_or_else(|| match slot {
             0 => usual(0x414853, Material::Polymer),
             1 => usual(0x2b303a, Material::Polymer),
@@ -186,6 +192,9 @@ impl Coat {
         let p = self.paint(slot);
         mark(crate::assets::part_code(p.material, Some(p.color)), slot as u32)
     }
+    pub fn fine(&self, slot: usize) -> f32 {
+        self.paint(slot).fine.unwrap_or(1.0)
+    }
     pub fn color(&self, slot: usize) -> Rgb {
         self.paint(slot).color
     }
@@ -194,7 +203,7 @@ impl Coat {
     pub fn explain() -> String {
         let list = |all: &[(&str, &str)]| all.iter().map(|(n, a)| format!("    {n:<9} {a}")).collect::<Vec<_>>().join("\n");
         format!(
-            "  paints       the colour of each kind of part: {{\"main\": {{\"color\": \"#20242c\", \"material\": \"ceramic\", \"metal\": 0.2, \"rough\": 0.3}}, ..}}\n{}\n    materials: {}. Gold, iron and steel are metallic. metal and rough, from 0 to 1, can be left out\n  layers       up to {MAX_LAYERS} patterns over them, the first one at the bottom:\n    {{\"kind\": \"flow\", \"on\": [\"main\"], \"color\": \"#ff5a10\", \"color2\": \"#ffd27a\", \"scale\": 1, \"speed\": 0.3, \"width\": 0.5, \"paint\": 0.8, \"glow\": 2}}\n{}\n  numbers of a layer, and from where to where they go\n{}\n    {:<9} where it drifts: ahead, up, to the right\n    {:<9} how much brighter it gets for a moment with every shot, 0 to 10",
+            "  paints       the colour of each kind of part: {{\"main\": {{\"color\": \"#20242c\", \"material\": \"ceramic\", \"metal\": 0.2, \"rough\": 0.3}}, ..}}\n{}\n    materials: {}. Gold, iron and steel are metallic. metal and rough, from 0 to 1, can be left out. fine makes the grain of the material so many times smaller, 6 to 12 for something in the hand\n  layers       up to {MAX_LAYERS} patterns over them, the first one at the bottom:\n    {{\"kind\": \"flow\", \"on\": [\"main\"], \"color\": \"#ff5a10\", \"color2\": \"#ffd27a\", \"scale\": 1, \"speed\": 0.3, \"width\": 0.5, \"paint\": 0.8, \"glow\": 2}}\n{}\n  numbers of a layer, and from where to where they go\n{}\n    {:<9} where it drifts: ahead, up, to the right\n    {:<9} how much brighter it gets for a moment with every shot, 0 to 10",
             list(&PAINTS),
             Material::ALL.iter().filter_map(|m| serde_json::to_value(m).ok()?.as_str().map(str::to_string)).collect::<Vec<_>>().join(", "),
             list(&KINDS),

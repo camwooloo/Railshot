@@ -9,13 +9,14 @@ use crate::living::PAINTS;
 use crate::scene::Material;
 use glam::{Vec2, Vec3, vec2, vec3};
 use serde::{Deserialize, Serialize};
+use super::carve::{self, Bit, Carver, Drawing, Seam};
 use std::collections::HashMap;
 
 pub const MAX_BODIES: usize = 8;
 pub const MAX_FORMS: usize = 40;
 /// What a body can be drawn for: where its back end, its magazine, its muzzle or point and the middle of its barrel are, in centimetres.
-const LIKE: [(&str, [f32; 4]); 3] = [("rifle", [-29.2, 12.5, 56.0, 7.9]), ("pistol", [-6.2, -0.5, 14.3, 7.3]), ("knife", [-8.0, 0.0, 21.8, 3.5])];
-const AREAS: [(&str, &str); 11] = [
+pub const LIKE: [(&str, [f32; 4]); 3] = [("rifle", [-29.2, 12.5, 56.0, 7.9]), ("pistol", [-6.2, -0.5, 14.3, 7.3]), ("knife", [-8.0, 0.0, 21.8, 3.5])];
+pub const AREAS: [(&str, &str); 11] = [
     ("stock", "everything behind the receiver"),
     ("receiver", "the middle, with the well of the magazine"),
     ("front", "the fore-end around the barrel, which stays"),
@@ -72,6 +73,12 @@ pub struct Form {
     pub taper: Vec<[f32; 2]>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub lines: Vec<Line>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub seams: Vec<Seam>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bits: Vec<Bit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drawing: Option<Drawing>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -87,7 +94,7 @@ impl Default for Line {
 }
 impl Default for Form {
     fn default() -> Self {
-        Self { part: "body".into(), outline: vec![], holes: vec![], paint: "main".into(), edge_paint: String::new(), wide: 3.0, bevel: 0.8, rim: 1.2, round: 0.0, out: 0.0, taper: vec![], lines: vec![] }
+        Self { part: "body".into(), outline: vec![], holes: vec![], paint: "main".into(), edge_paint: String::new(), wide: 3.0, bevel: 0.8, rim: 1.2, round: 0.0, out: 0.0, taper: vec![], lines: vec![], seams: vec![], bits: vec![], drawing: None }
     }
 }
 
@@ -147,7 +154,12 @@ impl Form {
         if self.lines.iter().any(|l| !(2..=16).contains(&l.path.len()) || !good(l.wide, 0.03, 3.0) || l.path.iter().flatten().any(|v| !good(*v, -110.0, 110.0))) {
             return Err("lines: a path has 2 to 16 points [ahead, up], and wide goes from 0.03 to 3 cm".into());
         }
-        Ok(())
+        if self.seams.len() > 6 || self.bits.len() > carve::MAX_BITS {
+            return Err(format!("6 seams and {} bits are the most", carve::MAX_BITS));
+        }
+        self.seams.iter().try_for_each(Seam::check)?;
+        self.bits.iter().enumerate().try_for_each(|(i, b)| b.check().map_err(|e| format!("bit {i}: {e}")))?;
+        self.drawing.iter().try_for_each(Drawing::check)
     }
 }
 
@@ -199,7 +211,7 @@ impl Gone {
                 let core = (c.y - self.axis).abs() < 0.9 && c.z.abs() < 0.4 && high.z.max(-low.z) < 1.75;
                 if high.x < -7.0 {
                     "stock"
-                } else if low.y > self.axis + 2.9 {
+                } else if low.y > self.axis + 2.9 || low.y > self.axis + 1.2 && high.y > self.axis + 3.6 {
                     "sight"
                 } else if low.y > self.axis + 2.2 {
                     "rail"
@@ -240,7 +252,7 @@ pub(super) fn add(b: &mut Bench, body: &Body, fit: Fit) {
     }
 }
 
-type Faces = Vec<([Vec3; 3], [Vec3; 3])>;
+pub(super) type Faces = Vec<([Vec3; 3], [Vec3; 3])>;
 
 struct Edge {
     a: Vec2,
@@ -271,7 +283,7 @@ impl Flat {
 }
 
 /// The faces of a form by their paint, and those of its lines.
-fn mesh(f: &Form, fit: Fit) -> (Vec<(&str, Faces)>, Vec<(&str, Faces)>) {
+fn mesh(f: &Form, fit: Fit) -> (Vec<(String, Faces)>, Vec<(String, Faces)>) {
     let mut flat = Flat { edges: vec![], sharp: vec![] };
     let mut loops: Vec<Vec<Vec2>> = vec![];
     for (i, l) in std::iter::once(&f.outline).chain(&f.holes).enumerate() {
@@ -367,7 +379,7 @@ fn mesh(f: &Form, fit: Fit) -> (Vec<(&str, Faces)>, Vec<(&str, Faces)>) {
     let (rim, full) = (f.rim * 0.5, f.wide * 0.5);
     let height = |p: Vec2, d: f32| {
         let t = (d / bevel).clamp(0.0, 1.0);
-        let t = t + ((1.0 - (1.0 - t) * (1.0 - t)).sqrt() - t) * f.round;
+        let t = t + ((t * std::f32::consts::FRAC_PI_2).sin() - t) * f.round;
         (rim + (full - rim) * t) * taper(p.x)
     };
 
@@ -444,7 +456,16 @@ fn mesh(f: &Form, fit: Fit) -> (Vec<(&str, Faces)>, Vec<(&str, Faces)>) {
         }
     }
 
-    let mut lines: Vec<(&str, Faces)> = vec![];
+    let deep_at = |p: Vec2| if flat.inside(p) { flat.near(p).0 } else { -flat.near(p).0 };
+    let mut carver = Carver { high: &|p| height(p, deep_at(p).max(0.0)), deep: &deep_at, own: &f.paint, out: vec![] };
+    f.seams.iter().for_each(|s| carver.seam(s, &loops));
+    f.drawing.iter().for_each(|d| carver.drawing(d, low, high));
+    f.bits.iter().for_each(|b| carver.bit(b, |p| fit.at(p)));
+    let mut lines = carver.out;
+    for (_, list) in &mut lines {
+        let back: Faces = list.iter().map(turned).collect();
+        list.extend(back);
+    }
     for l in &f.lines {
         let path: Vec<Vec2> = l.path.iter().map(|p| fit.at((*p).into())).collect();
         let long: f32 = path.windows(2).map(|w| w[0].distance(w[1])).sum();
@@ -469,11 +490,22 @@ fn mesh(f: &Form, fit: Fit) -> (Vec<(&str, Faces)>, Vec<(&str, Faces)>) {
         }
         let back: Faces = all.iter().map(turned).collect();
         all.extend(back);
-        lines.push((&l.paint, all));
+        lines.push((l.paint.clone(), all));
     }
-    let mut faces = vec![(f.paint.as_str(), top), (edge_paint.as_str(), slant)];
+    // Where it is flat, the net is much finer than needed.
+    let net: Vec<_> = top.iter().map(|t| (t.0, t.1, 0)).chain(slant.iter().map(|t| (t.0, t.1, 1))).collect();
+    let net = crate::levels::thin(&net, 0.008);
+    let of = |paint: u32| -> Faces { net.iter().filter(|t| t.2 == paint).map(|t| (t.0, t.1)).collect() };
+    let mut faces = vec![(f.paint.clone(), of(0)), (edge_paint.clone(), of(1))];
     if f.out > 0.0 {
-        for (_, list) in faces.iter_mut().chain(&mut lines) {
+        // Small things only lie on the outer side of each.
+        for (_, list) in &mut lines {
+            list.retain(|(p, _)| p[0].z + p[1].z + p[2].z > 0.0);
+            let other: Faces = list.iter().map(turned).map(|(p, n)| (p.map(|p| p - Vec3::Z * f.out), n)).collect();
+            list.iter_mut().for_each(|(p, _)| *p = p.map(|p| p + Vec3::Z * f.out));
+            list.extend(other);
+        }
+        for (_, list) in faces.iter_mut() {
             let other: Faces = list.iter().map(|(p, n)| (p.map(|p| p - Vec3::Z * f.out), *n)).collect();
             list.iter_mut().for_each(|(p, _)| *p = p.map(|p| p + Vec3::Z * f.out));
             list.extend(other);
@@ -495,8 +527,61 @@ pub fn guide() -> String {
              A form that is narrower than two bevels has a sharp ridge along its middle: good for blades, fins, claws and feathers
     out      0 is one in the middle, otherwise a pair this far to both sides, such as plates that lie on another form (half of its wide). taper: [[ahead, part of wide], ..]
     lines    thin lines on it: {{\"path\": [[0, 8], [14, 9]], \"paint\": \"glow\", \"wide\": 0.25}}
+{}
     part     body, magazine or action, for what moves when loading and firing
     shells   in a body they count instead of those of the skin",
-        AREAS.iter().map(|(n, a)| format!("{n} ({a})")).collect::<Vec<_>>().join(", ")
+        AREAS.iter().map(|(n, a)| format!("{n} ({a})")).collect::<Vec<_>>().join(", "),
+        carve::guide()
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::arms::{self, skin::Skin};
+    use crate::kept::Kept;
+    use std::path::Path;
+
+    /// Every ready skin on every weapon it has a shape for, and its plates on those it has none for.
+    #[test]
+    fn ready_skins_give_every_weapon_a_shape() {
+        let none = Path::new("none");
+        let jobs: Vec<(String, &str)> = Skin::ready().iter().flat_map(|(n, _)| arms::ALL.iter().filter(|a| a.group != "gadget").map(move |a| (n.to_string(), a.name))).collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..std::thread::available_parallelism().map_or(2, |n| n.get()) {
+                s.spawn(|| while let Some((skin, arm)) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                    let m = arms::make(&format!("arms/{arm}/{skin}"), none).unwrap_or_else(|e| panic!("{skin} on {arm}: {e}"));
+                    let count = m.mesh.indices.len() / 3;
+                    println!("{skin} {arm} {count}");
+                    assert!((200..60_000).contains(&count), "{skin} on {arm} has {count} triangles");
+                    assert!(m.size.max_element() < 1.9, "{skin} on {arm} is {}", m.size);
+                    assert!(m.mesh.vertices.iter().all(|v| v.pos.iter().chain(&v.normal).all(|x| x.is_finite())), "{skin} on {arm}");
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn wrong_bodies_are_explained() {
+        let form = Form { outline: vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [5.0, 5.0, 1.0]], ..Default::default() };
+        let good = Body { fits: vec!["rifle".into()], like: "rifle".into(), without: vec!["stock".into()], forms: vec![form.clone()], shells: vec![] };
+        good.check().unwrap();
+        let with = |f: &dyn Fn(&mut Body)| { let mut b = good.clone(); f(&mut b); b.check().unwrap_err() };
+        assert!(with(&|b| b.fits = vec!["spoon".into()]).contains("spoon"));
+        assert!(with(&|b| b.like = "boat".into()).contains("rifle, pistol, knife"));
+        assert!(with(&|b| b.without = vec!["hat".into()]).contains("stock"));
+        assert!(with(&|b| b.without = vec!["magazine".into()]).contains("\"part\": \"magazine\""));
+        assert!(with(&|b| b.forms[0].outline.truncate(2)).contains("form 0"));
+        assert!(with(&|b| b.forms[0].paint = "plaid".into()).contains("plaid"));
+        assert!(with(&|b| b.forms[0].rim = 9.0).contains("rim"));
+    }
+
+    #[test]
+    fn a_shape_reaches_the_ends_of_other_weapons() {
+        let fit = Fit::new("rifle", [-20.0, 9.0, 40.0, 6.0]);
+        for (from, to) in [(-29.2, -20.0), (0.0, 0.0), (12.5, 9.0), (56.0, 40.0), (60.0, 44.0)] {
+            assert!((fit.at(vec2(from, 7.9)) - vec2(to, 6.0)).length() < 1e-3, "{from}");
+        }
+    }
 }

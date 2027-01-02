@@ -4,7 +4,7 @@ use super::{Bench, Part};
 use crate::kit::slab::{band, rounded};
 use crate::scene::Material::{self, *};
 use glam::{Quat, Vec2, Vec3, vec2, vec3};
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::f32::consts::{FRAC_PI_2, TAU};
 
 /// One place along a body: where it is, its lower and upper edge, half its width, and how round it is at the top and below.
 #[derive(Clone, Copy)]

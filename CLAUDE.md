@@ -55,6 +55,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `nav.rs` | Finding a way around walls, walking, sight and cover, for scripts. Costs nothing in scenes where nobody uses it |
 | `foes.rs`, `ready/enemy.luau`, `ready/hero.luau` | Enemies: the change `enemy`, the look of each kind, what they do in the game, and how the player fights back |
 | `arms.rs`, `arms/`, `ready/gun.luau` | Weapons for shooters, apart from the kit: the shapes, `points.json` with every grip, muzzle and sight, the change `weapons`, and how they are held and fired |
+| `arms/body.rs`, `arms/shell.rs`, `arms/glove.rs` | Shapes that skins give a weapon: forms from outlines with bevels and ridges instead of parts of it, and plates that lie over it. And the hands, melted together from simple solids |
 | `arms/skin.rs`, `arms/skins/`, `arms/charm.rs`, `arms/charms/` | Skins that move, shine and bring effects, and small things that hang on a weapon. `arms/show.rs` plays them in the hands on a stage, `arms/tools.rs` is for AI tools |
 | `living.rs`, `shaders/living.wgsl` | Patterns that move and glow on a surface. They have a shader of their own, made only when one of them is in the game |
 | `voice.rs`, `voices/` | Who speaks, and what they say at which moment |
@@ -147,7 +148,7 @@ To see what a crowd costs: `cargo test --release -p railshot crowd -- --ignored 
 The op `weapons` in `change_scene` gives the player weapons to hold and fire in first person: `{"op": "weapons", "list": ["rifle", "knife"]}`. `list_weapons` names all
 with their points and finishes. What each does stands at the top of `ready/gun.luau`, and an entry in the list can change any of it. Things to shoot at are enemies, or
 the block `tac-target` with the script `target`. The starter game `target-town` shows all of it, made from the blocks of the theme `tactical`.
-- Weapons are models `arms/NAME/FINISH`, in parts: `arms/NAME-body`, `-magazine`, `-action` and `-hands`. They stay out of `kit`, out of menu icons and out of anything for making real objects.
+- Weapons are models `arms/NAME/FINISH`, in parts: `arms/NAME-body`, `-magazine`, `-action`, `-hands` and `-left`, the left hand, which moves by itself when loading. They stay out of `kit`, out of menu icons and out of anything for making real objects.
 - After a change to a shape run `WRITE_POINTS=1 cargo test -p railshot the_table_of_points`, and keep every model under 60,000 triangles:
   `cargo test -p railshot triangles_of_shooters -- --ignored --nocapture`.
 - `o:hold(place, turn, point)` in scripts keeps any object in the player's view. It follows the camera of the same frame, so it never lags behind.
@@ -158,6 +159,8 @@ the block `tac-target` with the script `target`. The starter game `target-town` 
 Skins are `skins/NAME.json`, charms `charms/NAME.json`, voices `voices/NAME.json`. A project file of the same name replaces a ready one. Read `skin_guide` (with `kind` also for
 charms and voices), start from the closest in `list_skins`, use `change_skin` or `write_skin`, and look with `preview_skin`, also on a small weapon and a knife. People have the page Weapons.
 The player gets them with the op `weapons`: `{"op": "weapons", "list": ["rifle"], "skin": "night-orrery", "charm": "tea-robot", "voice": "pocket-robot"}`. Each entry of the list can have its own.
+- New colours alone look cheap. A skin stands out by its own shape: `bodies` take parts of the plain weapon away and put sculpted `forms` in their place, drawn once for a rifle, a pistol or a knife and
+  stretched to the others. `shells` are plates for weapons without one. Look at a skin from the side first: its outline has to be known at a glance, with about 40 % calm surface and one bright accent.
 - A skin has paints, up to four patterns (`layers`), added parts (`pieces`) and `moments`: `draw`, `look`, `reload`, `fire`, `fire-2`, `fire-3`, `hit`, `down` and `last`, each with keys over time,
   light, a way to appear and cues for effects and sounds. What a skin leaves out stays as the weapon has it.
 - `ready/gun.luau` plays them from `data`, where `skin::for_script` puts them. A scene made with an older version of a skin gets the new one when it is opened (`arms::is_old`).
