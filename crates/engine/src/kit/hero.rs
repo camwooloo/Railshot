@@ -128,7 +128,7 @@ const NAMES: [&str; 18] = [
     "leather-fine.jpg", "metal-area.png", "metal-paint.jpg", "metal-fine.jpg", "glow-area.png", "glow-paint.jpg", "glow-fine.jpg",
 ];
 /// The ones that come with the engine.
-pub const HEROES: [(&str, Files); 2] = [("lamplighter", files!("lamplighter")), ("beekeeper", files!("beekeeper"))];
+pub const HEROES: [(&str, Files); 3] = [("lamplighter", files!("lamplighter")), ("beekeeper", files!("beekeeper")), ("bellfounder", files!("bellfounder"))];
 /// Heroes of a project: a folder for each, with the same files. One with the name of a ready one takes its place.
 pub const FOLDER: &str = "heroes";
 
@@ -230,6 +230,20 @@ impl Fit {
     }
 }
 const SLOTS: [&str; 4] = ["body", "head", "hat", "back"];
+
+/// Directions that are kept as short whole numbers, or as they are.
+fn whole_numbers(p: &gltf::Primitive, what: &gltf::Semantic, blob: &[u8]) -> Option<Vec<Vec4>> {
+    use gltf::accessor::{DataType as T, util::Iter};
+    let a = p.get(what)?;
+    let get = |b: gltf::Buffer| (b.index() == 0).then_some(blob);
+    Some(match (a.data_type(), a.dimensions()) {
+        (T::I16, gltf::accessor::Dimensions::Vec3) => Iter::<[i16; 3]>::new(a, get)?.map(|v| (I16Vec3::from(v).as_vec3() / 32767.0).extend(0.0)).collect(),
+        (T::I8, gltf::accessor::Dimensions::Vec4) => Iter::<[i8; 4]>::new(a, get)?.map(|v| I8Vec4::from(v).as_vec4() / 127.0).collect(),
+        (T::F32, gltf::accessor::Dimensions::Vec3) => Iter::<[f32; 3]>::new(a, get)?.map(|v| Vec3::from(v).extend(0.0)).collect(),
+        (T::F32, gltf::accessor::Dimensions::Vec4) => Iter::<[f32; 4]>::new(a, get)?.map(Vec4::from).collect(),
+        _ => return None,
+    })
+}
 
 pub fn character(c: &Character, project: &Path) -> Result<Model, String> {
     let want = &c.hero;
@@ -334,7 +348,7 @@ pub fn character(c: &Character, project: &Path) -> Result<Model, String> {
             let r = p.reader(|b| (b.index() == 0).then_some(&blob[..]));
             let none = || damaged(m, &format!("{name} lacks something"));
             let (joints, weights) = (r.read_joints(0).ok_or_else(none)?.into_u16(), r.read_weights(0).ok_or_else(none)?.into_f32());
-            let (at, out, side) = (r.read_positions().ok_or_else(none)?, r.read_normals().ok_or_else(none)?, r.read_tangents().ok_or_else(none)?);
+            let (at, out, side) = (r.read_positions().ok_or_else(none)?, whole_numbers(&p, &gltf::Semantic::Normals, &blob).ok_or_else(none)?, whole_numbers(&p, &gltf::Semantic::Tangents, &blob).ok_or_else(none)?);
             let mut piece = Piece {
                 pos: vec![], normal: vec![], tangent: vec![], shares: vec![],
                 uv: r.read_tex_coords(0).ok_or_else(none)?.into_f32().map(Vec2::from).collect(),
@@ -343,7 +357,7 @@ pub fn character(c: &Character, project: &Path) -> Result<Model, String> {
                 material,
             };
             for ((((p, n), t), j), w) in at.zip(out).zip(side).zip(joints).zip(weights) {
-                let (p, n, side, mut q, mut a, mut total, mut share) = (Vec3::from(p), Vec3::from(n), vec3(t[0], t[1], t[2]), Vec3::ZERO, Mat3::ZERO, 0.0, vec![]);
+                let (p, n, side, mut q, mut a, mut total, mut share) = (Vec3::from(p), n.truncate(), t.truncate(), Vec3::ZERO, Mat3::ZERO, 0.0, vec![]);
                 for (j, w) in j.into_iter().zip(w).filter(|(_, w)| *w > 0.0) {
                     let j = j as usize;
                     if j >= used.len() {
@@ -361,7 +375,7 @@ pub fn character(c: &Character, project: &Path) -> Result<Model, String> {
                 let side = a * side;
                 piece.pos.push(q / total.max(1e-6));
                 piece.normal.push(n);
-                piece.tangent.push(((side - n * side.dot(n)).normalize_or(n.any_orthonormal_vector()), t[3] < 0.0));
+                piece.tangent.push(((side - n * side.dot(n)).normalize_or(n.any_orthonormal_vector()), t.w < 0.0));
                 piece.shares.push(Share::new(share));
             }
             pieces.push(piece);

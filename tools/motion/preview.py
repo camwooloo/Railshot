@@ -10,11 +10,12 @@ D=os.path.join(HERE,'../../crates/engine/src/kit/hero/'+os.environ.get('HERO','l
 def load():
     b=open(D+'shape.glb','rb').read(); n=struct.unpack_from('<I',b,12)[0]; j=json.loads(b[20:20+n]); bl=b[28+n:]
     def acc(i):
-        a=j['accessors'][i]; v=j['bufferViews'][a['bufferView']]; t={5126:np.float32,5121:np.uint8,5125:np.uint32}[a['componentType']]; c={'SCALAR':1,'VEC3':3,'VEC4':4,'VEC2':2}[a['type']]
-        return np.frombuffer(bl,t,a['count']*c,v['byteOffset']).reshape(-1,c)
+        a=j['accessors'][i]; v=j['bufferViews'][a['bufferView']]; t={5126:np.float32,5121:np.uint8,5125:np.uint32,5123:np.uint16,5122:np.int16,5120:np.int8}[a['componentType']]; c={'SCALAR':1,'VEC3':3,'VEC4':4,'VEC2':2}[a['type']]
+        w=v.get('byteStride',0)//np.dtype(t).itemsize or c
+        return np.frombuffer(bl,t,a['count']*w,v['byteOffset']).reshape(-1,w)[:,:c]
     V,N,J,W,F,C=[],[],[],[],[],[]; o=0; cols=dict(skin=(.6,.38,.25),cloth=(.16,.28,.3),leather=(.34,.2,.12),metal=(.45,.38,.22),glow=(.4,1,.9))
     for p in j['meshes'][0]['primitives']:
-        a=p['attributes']; nm=j['materials'][p['material']]['name']; v=acc(a['POSITION']); V.append(v); N.append(acc(a['NORMAL'])); J.append(acc(a['JOINTS_0'])); W.append(acc(a['WEIGHTS_0'])/255.); F.append(acc(p['indices']).reshape(-1,3).astype(np.int64)+o); o+=len(v)
+        a=p['attributes']; nm=j['materials'][p['material']]['name']; v=acc(a['POSITION']); V.append(v); N.append(acc(a['NORMAL'])/32767.); J.append(acc(a['JOINTS_0'])); W.append(acc(a['WEIGHTS_0'])/255.); F.append(acc(p['indices']).reshape(-1,3).astype(np.int64)+o); o+=len(v)
         col=cols[nm.split('/')[0]]
         if 'trousers' in nm: col=(.32,.3,.31)
         if 'scarf' in nm: col=(.6,.36,.1)

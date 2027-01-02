@@ -120,22 +120,25 @@ def one(name, parts, bones, sizes, out, coarse, store):
             bodies.append(dict(name=f"{material}/{p.name}", pos=V, normal=N, tangent=np.concatenate([T, np.where(mirrored, -1., 1.)[:, None]], 1), uv=uv, faces=tri, joints=o, weights=w))
         area, coat, fine = (spread(a, have) for a in (area, coat, fine))
         Image.fromarray(area).save(f"{out}/{material}-area.png", optimize=True)
-        for what, a in (("paint", coat), ("fine", fine)): Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)).save(f"{out}/{material}-{what}.jpg", quality=91, subsampling=0)
+        for what, a in (("paint", coat), ("fine", fine)): Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)).save(f"{out}/{material}-{what}.jpg", quality=80, subsampling=0, optimize=True, progressive=True)
         print(material, round(time.time() - t0, 1))
         pickle.dump(bodies, open(store(material), "wb"))
 
 def glb(file, bodies, bones):
+    """Directions and places in the picture in whole numbers, as KHR_mesh_quantization has them, which takes less room."""
+    short = lambda a, k, kind: np.round(np.clip(a, -1, 1) * k).astype(kind)
     blob = bytearray(); views, acc, prims, mats = [], [], [], []
     def put(a, kind, comp, **more):
         while len(blob) % 4: blob.append(0)
         views.append(dict(buffer=0, byteOffset=len(blob), byteLength=a.nbytes)); blob.extend(a.tobytes()); acc.append(dict(bufferView=len(views) - 1, componentType=comp, count=len(a) if a.ndim > 1 else a.size, type=kind, **more)); return len(acc) - 1
     for b in bodies:
-        w = np.round(b["weights"] * 255).astype(int); w[:, 0] += 255 - w.sum(1); P = b["pos"].astype(np.float32)
-        at = dict(POSITION=put(P, "VEC3", 5126, min=P.min(0).tolist(), max=P.max(0).tolist()), NORMAL=put(b["normal"].astype(np.float32), "VEC3", 5126), TANGENT=put(b["tangent"].astype(np.float32), "VEC4", 5126),
-                  TEXCOORD_0=put(b["uv"].astype(np.float32), "VEC2", 5126), JOINTS_0=put(b["joints"].astype(np.uint8), "VEC4", 5121), WEIGHTS_0=put(w.astype(np.uint8), "VEC4", 5121, normalized=True))
-        prims.append(dict(attributes=at, indices=put(b["faces"].astype(np.uint32).ravel(), "SCALAR", 5125), material=len(mats))); mats.append(dict(name=b["name"]))
+        w = np.round(b["weights"] * 255).astype(int); w[:, 0] += 255 - w.sum(1); P = b["pos"].astype(np.float32); N = short(np.pad(b["normal"], ((0, 0), (0, 1))), 32767, np.int16)
+        at = dict(POSITION=put(P, "VEC3", 5126, min=P.min(0).tolist(), max=P.max(0).tolist()), NORMAL=put(N, "VEC3", 5122, normalized=True), TANGENT=put(short(b["tangent"], 127, np.int8), "VEC4", 5120, normalized=True),
+                  TEXCOORD_0=put(short(b["uv"], 65535, np.uint16), "VEC2", 5123, normalized=True), JOINTS_0=put(b["joints"].astype(np.uint8), "VEC4", 5121), WEIGHTS_0=put(w.astype(np.uint8), "VEC4", 5121, normalized=True))
+        views[at["NORMAL"]]["byteStride"] = 8; few = len(P) < 65536
+        prims.append(dict(attributes=at, indices=put(b["faces"].astype(np.uint16 if few else np.uint32).ravel(), "SCALAR", 5123 if few else 5125), material=len(mats))); mats.append(dict(name=b["name"]))
     while len(blob) % 4: blob.append(0)
-    doc = dict(asset=dict(version="2.0", generator="Railshot heroes"), buffers=[dict(byteLength=len(blob))], bufferViews=views, accessors=acc, materials=mats, meshes=[dict(primitives=prims)],
+    doc = dict(asset=dict(version="2.0", generator="Railshot heroes"), extensionsUsed=["KHR_mesh_quantization"], buffers=[dict(byteLength=len(blob))], bufferViews=views, accessors=acc, materials=mats, meshes=[dict(primitives=prims)],
                nodes=[dict(name=n) for n in bones] + [dict(mesh=0, skin=0)], skins=[dict(joints=list(range(len(bones))))], scenes=[dict(nodes=list(range(len(bones) + 1)))], scene=0)
     j = json.dumps(doc, separators=(",", ":")).encode(); j += b" " * (-len(j) % 4)
     open(file, "wb").write(struct.pack("<4sII", b"glTF", 2, 28 + len(j) + len(blob)) + struct.pack("<I4s", len(j), b"JSON") + j + struct.pack("<I4s", len(blob), b"BIN\0") + blob)

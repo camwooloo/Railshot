@@ -201,3 +201,10 @@ def foot_path(ph, v, T, d, front, width, yaw, strike, off, lift, when, tuck):
     e = math.log(.5) / math.log(when); h = lift * math.sin(math.pi * u ** e) ** 1.25
     a = -off * (1 - u) ** 1.2 * math.cos(min(u * 1.1, 1) * math.pi / 2) - tuck * math.sin(math.pi * min(u / .75, 1)) ** 2; b = strike * (max(u - .55, 0) / .45) ** 1.3
     return [width, s(u), h, a + b, yaw]
+
+def main(file, name, moves, speed):
+    """What every list of movements does when it is started: says what is wrong with each, and writes them all beside the hero's shape."""
+    import os, sys
+    folder = os.path.join(os.path.dirname(os.path.abspath(file)), "../../crates/engine/src/kit/hero", name); body = Body([(b["name"], b["parent"], b["at"]) for b in json.load(open(f"{folder}/hero.json"))["bones"]]); all = [m() for m in moves]
+    for m in all: print(f"{m.name:8}", "; ".join(check(body, m, speed.get(m.name, 0))))
+    write(sys.argv[1] if len(sys.argv) > 1 else f"{folder}/moves.glb", body, all)
