@@ -345,6 +345,8 @@ struct Engine {
     bench: Option<Bench>,
     /// A moment of a cutscene that an AI tool wants a picture of.
     film: Option<Preview>,
+    /// While pictures of a cutscene are taken, clouds and water are where they are at that moment of it.
+    film_time: Option<f32>,
     /// Which moment of a cutscene the picture shows, and what lies over the running game.
     film_seen: u64,
     overlay: Overlay,
@@ -442,6 +444,7 @@ impl Engine {
             note: None,
             bench: None,
             film: None,
+            film_time: None,
             film_seen: 0,
             overlay: Overlay::default(),
             walk: None,
@@ -1144,7 +1147,7 @@ impl Engine {
             }
             return Ok(());
         };
-        let drawn = if scene { renderer.render(&view, (now - self.started).as_secs_f32(), exposure)? } else { renderer.render_interface()? };
+        let drawn = if scene { renderer.render(&view, self.film_time.unwrap_or((now - self.started).as_secs_f32()), exposure)? } else { renderer.render_interface()? };
         let waited = renderer.waited;
         self.last_drawn = now;
         self.show_window();
@@ -1294,12 +1297,13 @@ impl Engine {
         for (i, t) in times.iter().enumerate() {
             let Some(f) = &mut self.film else { break };
             f.seek(*t);
+            self.film_time = Some(*t);
             if let Some(r) = &mut self.renderer {
                 r.hurry();
             }
             self.frame(true, el)?;
             self.frame(true, el)?;
-            let (view, time, exposure) = (self.view(), self.started.elapsed().as_secs_f32(), self.exposure());
+            let (view, time, exposure) = (self.view(), *t, self.exposure());
             let renderer = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
             for _ in 0..renderer.frames_to_settle() {
                 renderer.render(&view, time, exposure)?;
@@ -2475,7 +2479,7 @@ impl Engine {
                 self.need_card()?;
                 self.film = Preview::new(&self.doc.scene, self.doc.library.clone(), name);
                 let sheet = self.moments(&times, el);
-                self.film = None;
+                (self.film, self.film_time) = (None, None);
                 self.seen.1 = 0;
                 self.end_turn(turn, began);
                 let (sheet, seen) = sheet?;
