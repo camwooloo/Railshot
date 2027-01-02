@@ -1,0 +1,42 @@
+name: Movement test build
+on:
+  push:
+    branches: [movement-test-build]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --profile fast --locked -p railshot
+        env: { RUSTFLAGS: "-C target-feature=+crt-static" }
+      - shell: pwsh
+        run: |
+          $to = "out\Railshot Movement Test"
+          New-Item -ItemType Directory "$to\files\scenes" | Out-Null
+          Copy-Item target\fast\railshot.exe "$to\files\railshot.exe"
+          Copy-Item LICENSE* "$to\files\" -ErrorAction SilentlyContinue
+          '@start "" "%~dp0files\railshot.exe" --root "%~dp0files" --game rooftop-run' | Set-Content -Encoding ascii "$to\START Movement Test.cmd"
+          Set-Content "$to\files\scenes\about.txt" "Scenes you save in the editor land here."
+          Set-Content "$to\READ ME.txt" (Get-Content installer\movement-test.txt -Raw)
+      - uses: actions/upload-artifact@v4
+        with: { name: Railshot-Movement-Test, path: out }
+      - shell: pwsh
+        run: |
+          $to = Resolve-Path "out\Railshot Movement Test"
+          & "$to\files\railshot.exe" --help | Select-Object -First 3
+          cmd /c "$to\START Movement Test.cmd"
+          $file = "$to\files\.railshot\control.json"
+          foreach ($i in 1..90) { if (Test-Path $file) { break }; Start-Sleep 1 }
+          Get-Process railshot | Format-Table Id, StartTime, MainWindowTitle
+          $c = Get-Content $file | ConvertFrom-Json
+          $t = [Net.Sockets.TcpClient]::new("127.0.0.1", $c.port); $s = $t.GetStream()
+          $w = [IO.StreamWriter]::new($s); $w.AutoFlush = $true; $r = [IO.StreamReader]::new($s)
+          $w.WriteLine((@{ token = $c.token; command = "status"; args = @{} } | ConvertTo-Json -Compress))
+          $a = $r.ReadLine(); $a.Substring(0, [Math]::Min(1500, $a.Length))
+          if ($a -notmatch "rooftop|Rooftop") { throw "not the movement game" }
+          if ($a -notmatch '"doing":"Playing"') { throw "does not play" }

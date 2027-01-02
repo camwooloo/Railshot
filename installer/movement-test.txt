@@ -1,0 +1,16 @@
+Railshot Movement Test
+
+Start: open "START Movement Test.cmd". It goes straight into the rooftop course.
+Windows may ask because the file is new: More info, then Run anyway.
+
+W A S D            move (always at full speed)
+Space              jump, again in the air for a second one, next to a wall to jump off it
+Space held         climb over an edge in front
+Q or mouse 4       dash, on the ground or in the air
+Ctrl               slide: press it in the middle of a dash, or on a slope
+Ctrl twice in air  dive down
+Q, then Space in the middle of the dash   long jump (too early or too late is slow)
+Right mouse        grappling hook
+Esc                free the mouse
+F11                full screen
+F1                 editor. Player has a slider for every move, under Fast movement
