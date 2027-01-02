@@ -59,15 +59,30 @@ pub struct Doc {
 
 impl Doc {
     pub fn open(root: &Path, file: Option<&str>) -> Result<Self, String> {
-        let style = match std::fs::read_to_string(root.join("style.json")) {
+        let mut doc = Self::shelf(root);
+        doc.style = match std::fs::read_to_string(root.join("style.json")) {
             Ok(text) => serde_json::from_str(&text).map_err(|e| format!("style.json: {e}"))?,
             Err(_) => Style::default(),
         };
+        let name = file.unwrap_or(START_SCENE);
+        if file.is_none() && !doc.scene_path(name)?.exists() {
+            doc.scene = default_room();
+            doc.save(Some(name))?;
+        } else {
+            for warning in doc.load(name)? {
+                eprintln!("{warning}");
+            }
+        }
+        Ok(doc)
+    }
+
+    /// What a project has in its folders, without opening a scene of it. Nothing is written.
+    pub fn shelf(root: &Path) -> Self {
         let discord = crate::discord::Settings::load(root).unwrap_or_else(|e| {
             eprintln!("{e}");
             Default::default()
         });
-        let mut doc = Self {
+        Self {
             discord,
             desk: crate::studio::desk::Desk::new(root.join("sounds")),
             effects: crate::vfx::Store::open(crate::vfx::folder(root)),
@@ -85,24 +100,14 @@ impl Doc {
             has_effects: std::cell::Cell::new((u64::MAX, false)),
             on_disk: None,
             library: Rc::default(),
-            style,
+            style: Style::default(),
             selected: None,
             revision: 1,
             assets_revision: 1,
             undo: vec![],
             redo: vec![],
             before: None,
-        };
-        let name = file.unwrap_or(START_SCENE);
-        if file.is_none() && !doc.scene_path(name)?.exists() {
-            doc.scene = default_room();
-            doc.save(Some(name))?;
-        } else {
-            for warning in doc.load(name)? {
-                eprintln!("{warning}");
-            }
         }
-        Ok(doc)
     }
 
     fn scene_path(&self, name: &str) -> Result<PathBuf, String> {
@@ -812,7 +817,7 @@ impl Doc {
                     s => DRAWN.iter().position(|d| *d == s)?,
                 };
                 let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
-                let rig = mesh.checked_sub(DRAWN.len()).and_then(|m| self.library.models[m].1.rig.as_ref()).filter(|r| !r.clips.is_empty());
+                let rig = mesh.checked_sub(DRAWN.len()).and_then(|m| self.library.models[m].1.rig.as_ref()).filter(|r| !r.clips.is_empty() || r.by_hand);
                 // Drawn figures are not made of a surface, so they have a brightness and no face number.
                 let faced = rig.is_some() && mesh.checked_sub(DRAWN.len()).is_some_and(|m| self.library.models[m].1.drawing.is_none());
                 let pose = rig.map(|r| {

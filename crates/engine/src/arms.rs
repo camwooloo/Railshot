@@ -5,11 +5,14 @@
 //! What moves is also there alone, in the same place: `arms/NAME-body`, `-magazine`, `-action`, `-hands` and `-left`, the left hand.
 //! `arms/points.json` tells where the muzzle, the sights and the hands are. They only look like something: none has real measures or an inside.
 
+mod aim;
 mod forge;
 mod glove;
+pub mod hand;
 pub mod ink;
 pub mod sculpt;
 mod guns;
+pub mod motion;
 mod parts;
 pub mod body;
 pub mod carve;
@@ -18,6 +21,7 @@ pub mod charm;
 pub mod show;
 pub mod skin;
 mod things;
+pub mod touch;
 pub mod tools;
 
 use crate::assets::Model;
@@ -98,8 +102,17 @@ pub(crate) enum Part {
     Hands,
     /// The left one, which also takes the magazine.
     Left,
+    /// From the wrist to the elbow, with the wrist as its origin. It follows the hand and looks to the elbow.
+    Arm,
+    LeftArm,
 }
-const PARTS: [(&str, Part); 5] = [("-body", Part::Body), ("-magazine", Part::Magazine), ("-action", Part::Action), ("-hands", Part::Hands), ("-left", Part::Left)];
+impl Part {
+    /// Of the player, and not of the weapon.
+    fn of_player(self) -> bool {
+        matches!(self, Part::Hands | Part::Left | Part::Arm | Part::LeftArm)
+    }
+}
+const PARTS: [(&str, Part); 7] = [("-body", Part::Body), ("-magazine", Part::Magazine), ("-action", Part::Action), ("-hands", Part::Hands), ("-left", Part::Left), ("-arm", Part::Arm), ("-left-arm", Part::LeftArm)];
 
 pub fn is(name: &str) -> bool {
     name.starts_with(PREFIX)
@@ -145,7 +158,7 @@ pub fn make(name: &str, root: &std::path::Path) -> Result<Model, String> {
         let back = if part.is_none_or(|p| p == Part::Body) { b.back } else { build(arm, Some(Part::Body), 1, None, None).back };
         body::add(&mut b, own, body::Fit::new(&own.like, [back, of("magazine", 2).unwrap_or(0.0) * 100.0, front * 100.0, high * 100.0]));
         if !own.sculpt.is_empty() {
-            let wanted = |p: Part| part.map_or(!matches!(p, Part::Hands | Part::Left), |w| w == p);
+            let wanted = |p: Part| part.map_or(!p.of_player(), |w| w == p);
             let fit = body::Fit::new(&own.like, [back, of("magazine", 2).unwrap_or(0.0) * 100.0, front * 100.0, high * 100.0]);
             // The ring of a rifle's sight has to be where its player looks.
             let sight = of("sight", 1).filter(|_| own.like == "rifle").map_or(0.0, |y| y * 100.0 - fit.at(glam::vec2(0.6, 14.4)).y);
@@ -155,21 +168,25 @@ pub fn make(name: &str, root: &std::path::Path) -> Result<Model, String> {
     if b.m.tris.is_empty() && b.net.is_none() {
         return Err(format!("'{}' has no part of its own called that", arm.name));
     }
-    match &skin {
+    let bones = b.bones;
+    let mut model = match &skin {
         Some(s) => {
             if part.is_none_or(|p| p == Part::Body) {
                 let shells = own.map_or(&s.shells, |o| &o.shells);
                 shell::cover(&mut b, shells, glam::vec2(front, high) * 100.0, arm.blade(), skin::fit(front));
             }
-            skin::dress(b, short, s, [-0.12 * (front / 0.2).min(2.0), front, -0.1, of("eye", 1).unwrap_or(0.08)], matches!(part, Some(Part::Hands | Part::Left)))
+            skin::dress(b, short, s, [-0.12 * (front / 0.2).min(2.0), front, -0.1, of("eye", 1).unwrap_or(0.08)], part.is_some_and(Part::of_player))
         }
-        None if matches!(part, Some(Part::Hands | Part::Left)) => {
-            let mut model = finish(b.m, short)?;
+        None if part.is_some_and(Part::of_player) => finish(b.m, short).map(|mut model| {
             glove::fine(&mut model);
-            Ok(model)
-        },
+            model
+        }),
         None => finish(b.m, short),
+    }?;
+    if let Some(seat) = bones {
+        hand::join(&mut model, seat);
     }
+    Ok(model)
 }
 
 const PIECE: &str = "piece-";
@@ -185,7 +202,7 @@ pub fn skin_of(name: &str) -> Option<&str> {
 }
 
 fn build(arm: &Arm, part: Option<Part>, number: u32, bare: Option<bool>, gone: Option<body::Gone>) -> Bench {
-    let mut b = Bench { m: Maker::new(arm.name.bytes().fold(7, |h: u32, c| h.wrapping_mul(31) ^ c as u32), number), calm: bare == Some(true), gone, back: f32::INFINITY, f: if bare.is_some() { skin::BARE } else { Finish::of(number) }, want: part, now: Part::Body, points: vec![], net: None };
+    let mut b = Bench { m: Maker::new(arm.name.bytes().fold(7, |h: u32, c| h.wrapping_mul(31) ^ c as u32), number), calm: bare == Some(true), gone, back: f32::INFINITY, f: if bare.is_some() { skin::BARE } else { Finish::of(number) }, want: part, now: Part::Body, points: vec![], net: None, bones: None };
     (arm.make)(&mut b);
     b
 }
@@ -274,7 +291,7 @@ pub fn held(scene: &Scene) -> Vec<String> {
 }
 
 /// What the change `weapons` adds to each.
-const MADE: [&str; 5] = ["parts", "points", "pieces", "show", "hanging"];
+const MADE: [&str; 6] = ["parts", "points", "pieces", "show", "hanging", "grips"];
 
 /// The change `weapons` for what the player carries now with one more, or without one. All keep their settings.
 pub fn with(scene: &Scene, arm: &Arm, on: bool) -> Value {
@@ -296,7 +313,7 @@ pub fn again(scene: &Scene) -> Value {
     }
     let mut op = json!({ "op": "weapons", "list": list });
     for o in scene.objects.iter().filter(|o| o.script.as_deref() == Some(SCRIPT)) {
-        for (k, v) in o.data.iter().filter(|(k, _)| *k != "weapons") {
+        for (k, v) in o.data.iter().filter(|(k, _)| *k != "weapons" && *k != "poses") {
             op[k] = v.clone();
         }
     }
@@ -337,10 +354,16 @@ pub fn change(scene: &mut Scene, op: &Value, library: &crate::assets::Library) -
         one["skin"] = skin.map_or(Value::Null, |_| json!(finish));
         one.as_object_mut().unwrap().retain(|_, v| !v.is_null());
         one["parts"] = json!(parts);
-        let places: serde_json::Map<String, Value> = points()[arm.name].as_object().into_iter().flatten().filter(|(_, v)| v.as_array().is_some_and(|l| l.len() == 3 && l[0].is_number())).map(|(k, v)| (k.clone(), v.clone())).collect();
-        let of = |n: &str| places.get(n).map(|v| Vec3::from([0, 1, 2].map(|i| v[i].as_f64().unwrap_or(0.0) as f32)));
+        let mut places: serde_json::Map<String, Value> = points()[arm.name].as_object().into_iter().flatten().filter(|(_, v)| v.as_array().is_some_and(|l| l.len() == 3 && l[0].is_number())).map(|(k, v)| (k.clone(), v.clone())).collect();
+        let of = |n: &str| points()[arm.name].get(n).map(|v| Vec3::from([0, 1, 2].map(|i| v[i].as_f64().unwrap_or(0.0) as f32)));
         let front = of("muzzle").or(of("tip")).unwrap_or(Vec3::Z * 0.2);
         if let Some(s) = skin {
+            // The plain shapes are made with a clear view.
+            let reshaped = !s.shells.is_empty() || s.bodies.iter().any(|b| b.fits.iter().any(|w| w == arm.name));
+            if let Some(eye) = of("eye").filter(|_| reshaped) {
+                let solid = ["body", "action"].iter().filter_map(|p| library.find(&format!("{PREFIX}{}-{p}/{finish}", arm.name)).map(|i| &library.models[i].1));
+                places.insert("eye".into(), json!([neat(eye.x), neat(eye.y + aim::lift(solid, eye, of("sight").map_or(9.0, |s| s.z))), neat(eye.z)]));
+            }
             let m = &library.models[library.find(&format!("{PREFIX}{}-body/{finish}", arm.name)).ok_or("the weapon could not be made")?].1;
             let (hull, back) = (skin::Hull::of(m), m.centre.z - m.size.z * 0.5);
             let mut pieces = vec![];
@@ -366,9 +389,11 @@ pub fn change(scene: &mut Scene, op: &Value, library: &crate::assets::Library) -
             one["hanging"] = json!({ "id": id, "at": [neat(-spot.z + 0.002), neat(spot.y), neat(spot.x)], "middle": m.centre.to_array().map(neat), "long": neat(m.size.y * 0.55) });
         }
         one["points"] = json!(places);
+        one["grips"] = grips(arm, finish, skin.map(|s| &**s), library);
         all.push(one);
     }
     let mut data: std::collections::BTreeMap<String, Value> = [("weapons".to_string(), json!(all))].into();
+    data.insert("poses".into(), hand::poses().clone());
     for k in ["endless", "spare", "reload_key", "next_key", "look_key", "banner", "voice"] {
         if !op[k].is_null() {
             data.insert(k.into(), op[k].clone());
@@ -386,6 +411,31 @@ pub fn change(scene: &mut Scene, op: &Value, library: &crate::assets::Library) -
         out["note"] = json!("they are held in front of the camera, so set the player's kind to first_person");
     }
     Ok(out)
+}
+
+/// How the hands close around a weapon. Looking for it takes a moment, so it is kept.
+fn grips(arm: &Arm, finish: &str, skin: Option<&skin::Skin>, library: &crate::assets::Library) -> Value {
+    static KNOWN: std::sync::Mutex<std::collections::BTreeMap<String, Value>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+    let key = format!("{}/{}", arm.name, skin.map_or(String::new(), |s| format!("{finish}/{}", skin::stamp(s))));
+    if let Some(g) = KNOWN.lock().ok().and_then(|k| k.get(&key).cloned()) {
+        return g;
+    }
+    let at = &points()[arm.name];
+    let parts: Vec<&Model> = ["body", "magazine", "action"].iter().filter_map(|p| library.find(&format!("{PREFIX}{}-{p}/{finish}", arm.name))).map(|i| &library.models[i].1).collect();
+    let trigger = at["trigger"].as_array().filter(|_| !arm.blade()).map(|v| { let v = [0, 1, 2].map(|i| v[i].as_f64().unwrap_or(0.0) as f32 * 100.0); vec3(v[2], v[1], -v[0]) });
+    let seats = [hand::Seat::read(&at["palm_right"], 1.0), hand::Seat::read(&at["palm_left"], -1.0)];
+    // Shells and drums are not taken as a whole.
+    let magazine = library.find(&format!("{PREFIX}{}-magazine/{finish}", arm.name)).filter(|_| !["shotgun", "heavy-pistol"].contains(&arm.name)).map(|i| hand::at_magazine(&library.models[i].1));
+    let g = hand::hold(&parts, seats[0], seats[1], magazine, trigger).to_json(seats);
+    let ring = at["ring"].as_array().map(|v| [0, 1, 2].map(|i| v[i].as_f64().unwrap_or(0.0) as f32 * 100.0)).map(|v| vec3(v[2], v[1], -v[0])).filter(|r| r.x < 0.0);
+    let mut g = g;
+    if let Some((h, _)) = trigger.or(ring).and_then(|near| hand::hole(&parts, near)) {
+        g["hole"] = json!([-h.z, h.y, h.x].map(|v| neat(v * 0.01)));
+    }
+    if let Ok(mut k) = KNOWN.lock() {
+        k.insert(key, g.clone());
+    }
+    g
 }
 
 /// The colours of a weapon.
@@ -426,6 +476,8 @@ pub(crate) struct Bench {
     net: Option<sculpt::Net>,
     /// How far back it reaches.
     back: f32,
+    /// Where the hand is, when one is made.
+    bones: Option<hand::Seat>,
     want: Option<Part>,
     now: Part,
     points: Vec<(&'static str, Value)>,
@@ -449,7 +501,7 @@ impl Bench {
     }
     /// A whole weapon comes without the hands.
     fn wanted(&self) -> bool {
-        self.want.map_or(!matches!(self.now, Part::Hands | Part::Left), |w| w == self.now)
+        self.want.map_or(!self.now.of_player(), |w| w == self.now)
     }
     /// Work with the maker, in centimetres.
     pub fn on(&mut self, f: impl FnOnce(&mut Maker)) {
@@ -533,48 +585,27 @@ impl Bench {
     }
 
     /// A gloved hand that holds something: the palm at a place on the bench, its fingers around along z. `side` is 1 for the right hand.
-    pub fn hand(&mut self, at: Vec3, rot: Quat, side: f32, thick: f32, finger: bool, sleeve: Vec3) {
-        let c = glove::Colors { glove: 0x3a3f4a, guard: 0x6a7180, accent: self.f.accent, dark: 0x22252d, cloth: 0x39404d };
-        self.part(if side > 0.0 { Part::Hands } else { Part::Left }, |b| b.on(|m| m.turned(at, rot, |m| {
-            let w = thick * 0.5;
-            // Fingers go from the back of the hand around the front to the other side.
-            let fingers = std::array::from_fn(|i| {
-                let y = 2.5 - i as f32 * 1.95;
-                if i == 0 && finger {
-                    vec![vec3(0.5, y, side * (w + 0.9)), vec3(3.2, y + 0.1, side * (w + 0.75)), vec3(5.0, y - 0.4, side * 0.95), vec3(5.25, y - 0.55, 0.0)]
-                } else {
-                    vec![vec3(0.3, y, side * (w + 0.9)), vec3(2.5, y, side * (w + 0.62)), vec3(3.4, y - 0.1, side * w * 0.2), vec3(2.8, y - 0.2, -side * (w + 0.2)), vec3(1.2, y - 0.25, -side * (w + 0.75))]
-                }
-            });
-            let thumb = if at.x > 15.0 {
-                [vec3(-3.6, 2.4, side * 0.6), vec3(-3.5, 3.9, 0.0), vec3(-3.25, 5.6, -side * w * 0.5), vec3(-3.1, 7.2, -side * w * 0.7)]
-            } else {
-                [vec3(-3.4, 2.6, side * 0.6), vec3(-2.6, 3.4, -side * (w * 0.6)), vec3(-0.6, 3.5, -side * (w + 0.65)), vec3(1.6, 3.2, -side * (w + 0.7))]
-            };
-            let wrist = vec3(-5.0, -1.2, side * (w * 0.4 + 0.3));
-            let to = (rot.inverse() * sleeve).normalize();
-            glove::hand(m, side, w, &fingers, &thumb, wrist, to, &c);
-            glove::sleeve(m, wrist, to, rot.inverse() * vec3(0.0, 1.0, side * 0.5), &c);
-        })));
+    pub fn hand(&mut self, at: Vec3, rot: Quat, side: f32, thick: f32) {
+        self.seat(hand::Seat::around(at, rot, side, thick));
     }
     /// Both hands: the right one on the grip, the left one below the fore-end at this place.
     pub fn hands(&mut self, top: f32, grip_wide: f32, left: (f32, f32), wide: f32) {
-        self.hand(vec3(0.0, top - 3.6, 0.0), Quat::from_rotation_z(-0.18), 1.0, grip_wide, true, vec3(-1.0, -0.42, 0.34));
+        self.hand(vec3(0.0, top - 3.6, 0.0), Quat::from_rotation_z(-0.18), 1.0, grip_wide);
         // The left palm looks up and holds from below: its fingers climb the right side, and the thumb lies along the left one.
         let under = Quat::from_mat3(&glam::Mat3::from_cols(Vec3::Z, Vec3::X, Vec3::Y));
-        self.hand(vec3(left.0, left.1 + 2.3, wide * 0.08), Quat::from_rotation_y(-0.22) * under, -1.0, 3.0, false, vec3(-1.0, -0.42, -0.62));
+        self.hand(vec3(left.0, left.1 + 2.3, wide * 0.08), Quat::from_rotation_y(-0.5) * under, -1.0, 3.0);
         self.point("support", left.0, left.1, 0.0);
     }
     /// Both hands, with the left one around an upright handle at the front.
     pub fn hands_upright(&mut self, top: f32, grip_wide: f32, left: (f32, f32), wide: f32) {
-        self.hand(vec3(0.0, top - 3.6, 0.0), Quat::from_rotation_z(-0.18), 1.0, grip_wide, true, vec3(-1.0, -0.42, 0.34));
-        self.hand(vec3(left.0, left.1, 0.0), Quat::from_rotation_y(-0.3) * Quat::from_rotation_z(0.1), -1.0, wide, false, vec3(-1.0, -0.42, -0.7));
+        self.hand(vec3(0.0, top - 3.6, 0.0), Quat::from_rotation_z(-0.18), 1.0, grip_wide);
+        self.hand(vec3(left.0, left.1, 0.0), Quat::from_rotation_y(-0.3) * Quat::from_rotation_z(0.1), -1.0, wide);
         self.point("support", left.0, left.1, 0.0);
     }
     /// For small ones: the left hand closes around the right one.
     pub fn both_on_grip(&mut self, top: f32, grip_wide: f32) {
-        self.hand(vec3(0.0, top - 3.6, 0.0), Quat::from_rotation_z(-0.18), 1.0, grip_wide, true, vec3(-1.0, -0.38, 0.36));
-        self.hand(vec3(0.6, top - 5.0, 0.0), Quat::from_rotation_z(-0.1), -1.0, grip_wide + 2.4, false, vec3(-1.0, -0.42, -0.7));
+        self.hand(vec3(0.0, top - 3.6, 0.0), Quat::from_rotation_z(-0.18), 1.0, grip_wide);
+        self.hand(vec3(0.6, top - 5.0, 0.0), Quat::from_rotation_z(-0.1), -1.0, grip_wide + 2.4);
         self.point("support", 1.5, top - 5.0, -1.8);
     }
 }

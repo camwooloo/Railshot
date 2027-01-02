@@ -211,7 +211,7 @@ impl Gone {
     pub fn has(&self, part: Part, low: Vec3, high: Vec3) -> bool {
         let c = (low + high) * 0.5;
         let area = match part {
-            Part::Hands | Part::Left => return false,
+            Part::Hands | Part::Left | Part::Arm | Part::LeftArm => return false,
             Part::Magazine => "magazine",
             Part::Action => "action",
             Part::Body if self.blade => if low.x > 3.5 { "blade" } else { "grip" },

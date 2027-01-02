@@ -358,7 +358,7 @@ impl World {
         let o = &self.scene.objects[i];
         let at = (o.pos(), o.quat());
         let mut t = Thing { old: at, new: at, ..Default::default() };
-        t.mover = self.library.rig(o).filter(|r| !r.clips.is_empty()).map(|r| Box::new(Mover { rig: r.clone(), motion: Motion::default(), pace: 0.0 }));
+        t.mover = self.library.rig(o).filter(|r| !r.clips.is_empty() || r.by_hand).map(|r| Box::new(Mover { rig: r.clone(), motion: Motion::default(), pace: 0.0 }));
         // The object that shows the player follows them, and must not block them.
         if o.asleep || !o.solid || self.scene.player.body == Some(o.id) {
             return t;
@@ -815,6 +815,9 @@ impl World {
         for h in self.held.values_mut() {
             h[0] = h[1];
         }
+        for m in self.things.iter_mut().filter_map(|t| t.mover.as_deref_mut()) {
+            m.motion.settle();
+        }
     }
 
     /// Throw some sparks from a place in all directions.
@@ -922,7 +925,7 @@ impl World {
                 let (_, hit) = physics.cast_ray_and_get_normal(&Ray::new(from, Vec3::NEG_Y), far, true, QueryFilter::default().predicate(&test))?;
                 Some((hit.time_of_impact, hit.normal))
             };
-            self.moving |= m.motion.step_on(&m.rig, o.animation.as_deref(), going, feet.then_some((eye, &below)));
+            self.moving |= m.motion.is_bending() | m.motion.step_on(&m.rig, o.animation.as_deref(), going, feet.then_some((eye, &below)));
         }
     }
 

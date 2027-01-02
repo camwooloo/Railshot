@@ -457,7 +457,7 @@ fn aims(b: &Body) -> Clips {
 
 /// Everything of one weapon.
 fn of_gun(b: &Body, g: &Gun) -> Clips {
-    let held = Held { at: points(g.arm), blade: false, extras: vec![], lift: 0.0 };
+    let held = Held { at: points(g.arm), blade: false, lift: 0.0 };
     let mut all: Clips = vec![];
     let long = held.long() > 0.35;
     for raised in [false, true] {
@@ -609,7 +609,7 @@ fn look(m: &Model) -> Result<(Vec<val::Texture>, Vec<val::Material>, Shape), Str
 
 /// A weapon as others see it: fewer triangles and plain paint.
 fn plain(coat: &mut Coat, g: &Gun) -> (Shape, BotClip) {
-    let held = Held { at: points(g.arm), blade: false, extras: vec![], lift: 0.0 };
+    let held = Held { at: points(g.arm), blade: false, lift: 0.0 };
     let mut to = Sorted::default();
     for (k, p) in ["body", "magazine", "action"].into_iter().enumerate() {
         let Ok(m) = crate::arms::make(&format!("arms/{}-{p}/1", g.arm), std::path::Path::new("")) else { continue };
@@ -623,9 +623,9 @@ fn plain(coat: &mut Coat, g: &Gun) -> (Shape, BotClip) {
             all.extend(p.iter().zip(&n).map(|(p, n)| Corner { p: v(AXES * *p * UNITS), n: v(AXES * *n), uv: [0.0; 2], bones: [k as u8 + 1, 0, 0, 0], parts: WHOLE }));
         }
     }
-    let shape = to.shape(&ON_WEAPON, weapon_of(&held.pose(&Now::default()), &held));
+    let shape = to.shape(&ON_WEAPON, held.loads(None));
     // The magazine goes out and in, and the action moves.
-    let frames = moments(g.reload).map(|t| weapon_of(&held.pose(&Now { loads: Some(t), ..Default::default() }), &held)[2..4].to_vec()).collect();
+    let frames = moments(g.reload).map(|t| held.loads(Some(t))[2..4].to_vec()).collect();
     (shape, BotClip { additive: Additive::No, dur: g.reload, bones: vec![2, 3], frames: [frames, vec![]] })
 }
 

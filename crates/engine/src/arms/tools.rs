@@ -136,6 +136,8 @@ pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, 
     // Knives are looked at in their own way, as in the game.
     let blade = super::ALL.iter().any(|a| Some(a.name) == args["weapon"].as_str() && a.blade());
     let moment = if moment == "look" && blade && s.moments.contains_key("look-blade") { "look-blade" } else { moment };
+    let sidearm = super::ALL.iter().any(|a| Some(a.name) == args["weapon"].as_str() && a.group == "sidearm");
+    let moment = if moment == "look" && sidearm && s.moments.contains_key("look-sidearm") { "look-sidearm" } else { moment };
     let long = skin::length(&s, moment);
     let times: Vec<f32> = match args["times"].as_array() {
         Some(t) => t.iter().filter_map(|t| Some(t.as_f64()? as f32)).filter(|t| (0.0..=15.0).contains(t)).take(12).collect(),
@@ -156,12 +158,13 @@ pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, 
     // Bounced light would take longer than all the rest, and a weapon in the hands hardly shows it.
     r.in_passing = args["quick"] == true;
     let closer = args["closer"].as_f64().unwrap_or(1.0) as f32;
+    let from = args["from"].as_array().map(|f| [0, 1].map(|i| f.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32));
     let mut sheet = Sheet::new(TILE, times.len());
     for (n, t) in times.iter().enumerate() {
         show.go_to(doc, *t);
         draw(doc, r, &show);
         for _ in 0..r.frames_to_settle().max(2) {
-            r.render(&show.view(0.0, 0.0, closer), *t, scene_exposure(&show))?;
+            r.render(&from.map_or_else(|| show.view(0.0, 0.0, closer), |f| show.around(f[0], f[1], closer)), *t, scene_exposure(&show))?;
         }
         sheet.put(n, &r.screenshot(false)?);
     }
@@ -173,7 +176,8 @@ pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, 
         "name": name, "weapon": show.held.weapon, "moment": moment, "seconds": long, "moments_shown": times.iter().map(|t| (t * 100.0).round() / 100.0).collect::<Vec<_>>(),
         "order": "from left to right, then the next row", "own": doc.skins.is_own(name),
     }).as_object().ok_or("no facts")?);
-    let problems: Vec<String> = missing(doc, &s).into_iter().chain(show.problems()).collect();
+    let touches = super::touch::told(&super::touch::look(doc, &mut show, moment, long));
+    let problems: Vec<String> = missing(doc, &s).into_iter().chain(show.problems()).chain(touches.into_iter().take(12)).collect();
     if !problems.is_empty() {
         about["hints"] = json!(problems);
     }
@@ -264,7 +268,7 @@ mod tests {
     fn ready_skins_stay_calm_and_move_in_their_own_way() {
         let all: Vec<(&str, Skin)> = Skin::ready().iter().map(|(n, t)| (*n, serde_json::from_str(t).unwrap())).collect();
         for (n, s) in &all {
-            for (m, k) in s.moments.iter().filter(|(m, _)| ["draw", "look", "look-blade", "reload", "last"].contains(&m.as_str())) {
+            for (m, k) in s.moments.iter().filter(|(m, _)| ["draw", "look", "look-blade", "look-sidearm", "reload", "last"].contains(&m.as_str())) {
                 let up = k.light.windows(2).filter(|w| w[1][1] > w[0][1] + 0.1).count();
                 let quick = k.light.windows(2).map(|w| (w[1][1] - w[0][1]).abs() / (w[1][0] - w[0][0])).fold(0.0, f32::max);
                 assert!(up <= 2 && quick <= 4.0 && k.light.iter().all(|l| l[1] <= 2.2), "{n} {m}: the light comes up {up} times, and by up to {quick} a second");
@@ -275,13 +279,73 @@ mod tests {
                 assert!(l.speed.abs() <= 0.5, "{n}: its wave runs too fast");
             }
             for (o, other) in &all {
-                for m in ["look", "look-blade"] {
+                for m in ["look", "look-blade", "look-sidearm"] {
                     if let (Some(a), Some(b)) = (s.moments.get(m), other.moments.get(m)) {
                         assert!(n == o || a.weapon != b.weapon, "{n} and {o} are looked at in the same way");
                     }
                 }
             }
         }
+    }
+
+    #[test]
+    fn whoever_aims_sees_past_every_skin() {
+        let f = Folder::new("aiming");
+        let mut doc = Doc::open(&f.0.join("project"), None).unwrap();
+        let guns = ["rifle", "shotgun", "pistol", "heavy-pistol"];
+        let table = super::super::points();
+        for (n, _) in Skin::ready().iter().filter(|s| !["gilded-marble", "pixel-pop", "field-leaf"].contains(&s.0)) {
+            let op = json!({ "op": "weapons", "list": guns, "skin": n });
+            doc.load_for(std::slice::from_ref(&op)).unwrap();
+            doc.edit(|s, l| super::super::change(s, &op, l)).unwrap();
+            let held = doc.scene.objects.iter().find(|o| o.script.as_deref() == Some("gun")).unwrap().data["weapons"].as_array().unwrap().clone();
+            let mut told = vec![];
+            for w in &held {
+                let name = w["name"].as_str().unwrap();
+                let eye = |v: &serde_json::Value| glam::Vec3::from([0, 1, 2].map(|i| v["eye"][i].as_f64().unwrap() as f32));
+                let (now, before) = (eye(&w["points"]), eye(&table[name]));
+                let parts = ["body", "action"].iter().filter_map(|p| doc.library.find(&format!("arms/{name}-{p}/{n}")).map(|i| &doc.library.models[i].1));
+                told.push(format!("{name} {:.0}", (now.y - before.y) * 1000.0));
+                assert!(super::super::aim::free(parts, now, table[name]["sight"][2].as_f64().unwrap() as f32), "{n}: the {name} stands in front of the eye");
+            }
+            println!("{n}: {}", told.join(", "));
+        }
+    }
+
+    /// No weapon goes through a hand or an arm, at any time of any moment of any ready skin.
+    /// SKIN=name, GUN=name and MOMENT=name look at less, and then it tells everything.
+    #[test]
+    fn nothing_goes_through_the_hands() {
+        let only = |k: &str| std::env::var(k).ok();
+        let all: Vec<&str> = Skin::ready().iter().map(|s| s.0).filter(|n| only("SKIN").is_none_or(|s| s.split(',').any(|s| s == *n))).collect();
+        let wrong: Vec<String> = std::thread::scope(|s| {
+            let jobs: Vec<_> = all.chunks(all.len().div_ceil(4)).map(|names| s.spawn(move || {
+                let mut out = vec![];
+                for n in names {
+                    let f = Folder::new(&format!("touch-{n}"));
+                    let mut doc = Doc::open(&f.0.join("project"), None).unwrap();
+                    for gun in ["rifle", "pistol", "knife"].into_iter().filter(|g| only("GUN").is_none_or(|o| o.split(',').any(|o| o == *g))) {
+                        let held = Held { weapon: gun.into(), skin: n.to_string(), charm: String::new() };
+                        let mut show = Show::new(&mut doc, held, "draw", Back::Studio).unwrap();
+                        let skin = doc.skins.get(n).unwrap();
+                        let mut moments: Vec<&str> = MOMENTS.iter().map(|m| m.0).filter(|m| *m == "draw" || skin.moments.contains_key(*m)).collect();
+                        moments.retain(|m| match gun {
+                            "knife" => !["reload", "look", "look-sidearm"].contains(m),
+                            "pistol" => *m != "look-blade" && (*m != "look" || !skin.moments.contains_key("look-sidearm")),
+                            _ => !["look-blade", "look-sidearm"].contains(m),
+                        });
+                        for m in moments.into_iter().filter(|m| only("MOMENT").is_none_or(|o| o.split(',').any(|o| o == *m))) {
+                            let hits = crate::arms::touch::look(&doc, &mut show, m, skin::length(&skin, m));
+                            out.extend(crate::arms::touch::told(&hits).into_iter().map(|t| format!("{n} {gun} {m}: {t}")));
+                            assert_eq!(show.problems(), Vec::<String>::new(), "{n} {gun} {m}");
+                        }
+                    }
+                }
+                out
+            })).collect();
+            jobs.into_iter().flat_map(|j| j.join().unwrap()).collect()
+        });
+        assert!(wrong.is_empty(), "{} times:\n{}", wrong.len(), wrong.join("\n"));
     }
 
     #[test]
@@ -311,10 +375,10 @@ mod tests {
         doc.edit(|s, l| super::super::change(s, &op, l)).unwrap();
         let (gun, count) = (|d: &Doc| d.scene.objects.iter().find(|o| o.script.as_deref() == Some("gun")).unwrap().data["weapons"][0].clone(), |d: &Doc| d.scene.objects.len());
         let before = count(&doc);
-        let told = answer(&mut doc, "change_skin", &json!({ "name": "ember-vein", "changes": { "pieces": { "0": null }, "moments": { "look": { "seconds": 5, "pieces": { "0": null } }, "draw": null, "reload": null, "fire": null, "hit": null, "down": null, "last": null } } })).unwrap();
+        let told = answer(&mut doc, "change_skin", &json!({ "name": "ember-vein", "changes": { "pieces": { "0": null }, "moments": { "look": { "seconds": 6, "pieces": { "0": null } }, "draw": null, "reload": null, "fire": null, "hit": null, "down": null, "last": null } } })).unwrap();
         assert_eq!(told["file"], "skins/ember-vein.json");
         let now = gun(&doc);
-        assert_eq!((now["show"]["moments"]["look"]["seconds"].as_f64(), now["damage"].as_f64()), (Some(5.0), Some(7.0)));
+        assert_eq!((now["show"]["moments"]["look"]["seconds"].as_f64(), now["damage"].as_f64()), (Some(6.0), Some(7.0)));
         assert!(count(&doc) < before, "the ring is gone");
         assert!(doc.scene.objects.iter().any(|o| o.name == "knife charm"));
         answer(&mut doc, "change_skin", &json!({ "name": "ember-vein", "undo": true })).unwrap();

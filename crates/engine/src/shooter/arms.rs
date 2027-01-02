@@ -3,10 +3,11 @@
 
 pub mod crowd;
 pub mod hits;
+mod moves;
 pub mod worn;
 
 use super::own::{Painter, material_of, painted};
-use crate::arms::skin::{Key, Moment};
+use crate::arms::skin::Moment;
 use crate::assets::Model;
 use crate::mesh::tangent_for;
 use crate::render::MATERIALS;
@@ -109,12 +110,6 @@ pub const GUNS: [Gun; 10] = [
 /// What is in the hand when there is no gun.
 pub const KNIFE: &str = "Knife";
 
-// What everybody can do with every weapon, as in `gun.luau`.
-const LOOK: &str = r#"{"seconds": 3.4, "weapon": [{"at": 0}, {"at": 0.55, "move": [-5, 5, 1], "turn": [14, 52, 22]}, {"at": 1.35, "move": [-5, 6, 1], "turn": [9, 58, 30]},
-    {"at": 1.95, "move": [-7, 5, 2], "turn": [18, 20, -14]}, {"at": 2.75, "move": [-7, 5, 2], "turn": [24, 14, -22]}, {"at": 3.4}]}"#;
-const BLADE_LOOK: &str = r#"{"seconds": 2.6, "around": "ring", "weapon": [{"at": 0}, {"at": 0.4, "move": [-9, 9, -8], "turn": [20, 40, 12]}, {"at": 2.1, "move": [-9, 9, -8], "turn": [16, 46, 16]}, {"at": 2.6}],
-    "body": [{"at": 0.5}, {"at": 0.95, "turn": [360, 0, 0]}, {"at": 1.3, "turn": [360, 0, 0]}, {"at": 1.9, "turn": [1080, 0, 0]}]}"#;
-
 /// Ours has X to the left, Y up and Z ahead. Theirs has X ahead, Y to the right and Z up.
 const AXES: Mat3 = Mat3::from_cols(vec3(0.0, -1.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(1.0, 0.0, 0.0));
 /// The same from the view: X to the right, Y up, and Z behind.
@@ -126,11 +121,6 @@ fn v(p: Vec3) -> V {
 fn q(r: Quat) -> Q {
     let r = r.normalize();
     quat(r.x, r.y, r.z, r.w)
-}
-/// Turned by pitch, yaw and roll in degrees.
-fn turned(t: Vec3) -> Quat {
-    let t = t * (PI / 180.0);
-    Quat::from_euler(EulerRot::YXZ, t.y, t.x, t.z)
 }
 fn soft(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
@@ -154,10 +144,6 @@ impl At {
         let r = self.1.inverse();
         At(r * -self.0, r)
     }
-    /// Turning around a point that moves along.
-    fn around(point: Vec3, by: Vec3, turn: Quat) -> At {
-        At(point + by - turn * point, turn)
-    }
     fn bone(self, size: f32) -> Bone {
         Bone { r: q(self.1), t: v(self.0), s: V { x: size, y: size, z: size } }
     }
@@ -171,64 +157,10 @@ impl At {
     }
 }
 
-/// Where a list of keys is at a time: moved by, turned by, and how large. The same curve as in `gun.luau`.
-fn sample(keys: &[Key], t: f32) -> (Vec3, Vec3, f32) {
-    let Some(first) = keys.first() else { return (Vec3::ZERO, Vec3::ZERO, 1.0) };
-    let i = keys.iter().rposition(|k| k.at <= t).unwrap_or(0);
-    let (a, b) = (keys.get(i).unwrap_or(first), &keys[(i + 1).min(keys.len() - 1)]);
-    let span = b.at - a.at;
-    let u = if span > 0.0 { ((t - a.at) / span).clamp(0.0, 1.0) } else { 0.0 };
-    let lean = |from: Vec3, mid: Vec3, to: Vec3, long: f32| Vec3::from_array([0, 1, 2].map(|k| if (mid[k] - from[k]) * (to[k] - mid[k]) <= 0.0 { 0.0 } else { (to[k] - from[k]) / long * span }));
-    let one = |get: fn(&Key) -> Vec3| {
-        let (p, n) = (get(a), get(b));
-        if u <= 0.0 || p == n {
-            return p;
-        }
-        let m0 = i.checked_sub(1).map_or(Vec3::ZERO, |k| lean(get(&keys[k]), p, n, b.at - keys[k].at));
-        let m1 = keys.get(i + 2).map_or(Vec3::ZERO, |k| lean(p, n, get(k), k.at - a.at));
-        let (u2, u3) = (u * u, u * u * u);
-        p * (2.0 * u3 - 3.0 * u2 + 1.0) + m0 * (u3 - 2.0 * u2 + u) + n * (3.0 * u2 - 2.0 * u3) + m1 * (u3 - u2)
-    };
-    let (from, to) = (a.size.unwrap_or(1.0), b.size.unwrap_or(1.0));
-    (one(|k| k.shift.into()), one(|k| k.turn.into()), from + (to - from) * soft(u))
-}
-
-/// Where everything of a weapon is, in metres and our axes.
-struct Pose {
-    /// The weapon with the hands, in the view.
-    whole: At,
-    /// On the weapon: its body, its magazine and its action.
-    body: At,
-    magazine: (At, f32),
-    action: At,
-    /// Of the left hand, as it holds the weapon.
-    left: At,
-    /// What a skin adds, from the body on.
-    pieces: Vec<(At, f32)>,
-}
-
-/// One moment of what somebody does with it.
-#[derive(Clone, Default)]
-struct Now<'a> {
-    /// 0 at the hip, 1 at the eye.
-    aim: f32,
-    kick: f32,
-    /// How far the action is drawn back by the shot or by hand.
-    back: f32,
-    /// From 0 to 1 while loading, and while coming up.
-    loads: Option<f32>,
-    comes: Option<f32>,
-    /// A swing of a blade, from 0 to 1, and to which side.
-    swing: Option<(f32, f32)>,
-    plays: Option<(&'a Moment, f32)>,
-}
-
 /// A weapon with the points on it.
 struct Held<'a> {
     at: &'a Value,
     blade: bool,
-    /// What a skin adds.
-    extras: Vec<worn::Extra>,
     /// How much higher one looks along it, in metres, where something would be in the way.
     lift: f32,
 }
@@ -246,95 +178,27 @@ impl Held<'_> {
         self.point("eye").unwrap_or(vec3(0.0, 0.1, -0.2)) + Vec3::Y * self.lift
     }
 
+    /// The bones of a weapon with its parts in their places, and the points on it.
+    fn bones(&self, body: Bone, magazine: Bone, action: Bone) -> Vec<Bone> {
+        let point = |n: &str| At(AXES * self.point(n).unwrap_or_default() * UNITS, Quat::IDENTITY).bone(1.0);
+        // The program puts this place onto the middle of the picture when somebody aims.
+        let sight = At(AXES * (self.point("sight").unwrap_or_default() + Vec3::Y * self.lift) * UNITS, Quat::IDENTITY).bone(1.0);
+        vec![STILL, body, magazine, action, point(if self.blade { "tip" } else { "muzzle" }), point("eject"), sight]
+    }
+    /// The same while somebody far away loads it: the magazine goes out and in, and the action moves. From 0 to 1.
+    fn loads(&self, t: Option<f32>) -> Vec<Bone> {
+        let gone = |n: &str, much: f32| At(self.point(n).unwrap_or_default() * much, Quat::IDENTITY).on_weapon().bone(1.0);
+        let up = |from: f32, long: f32| t.map_or(0.0, |t| soft((t - from) / long));
+        let out = up(0.16, 0.16) * (1.0 - up(0.44, 0.18));
+        let back = up(0.72, 0.06) * (1.0 - up(0.82, 0.05));
+        self.bones(STILL, gone("magazine_way", out), gone("action_way", back))
+    }
+
     /// Where the eye is when it aims.
     fn from(&self) -> Vec3 {
         self.eye() - Vec3::Z * 0.06
     }
 
-    /// `pose` in `gun.luau`, for somebody who stands still.
-    fn pose(&self, n: &Now) -> Pose {
-        let hip = match (self.blade, self.long() > 0.35) {
-            (true, _) => vec3(0.145, -0.155, 0.37),
-            (_, true) => vec3(0.13, -0.205, 0.33),
-            _ => vec3(0.11, -0.16, 0.42),
-        } + AWAY;
-        let a = soft(n.aim);
-        let free = 1.0 - n.aim * 0.9;
-        let mut place = hip + (-self.eye() + Vec3::Z * 0.06 - hip) * a;
-        place += vec3(0.0, 0.004 * n.kick * free, -0.028 * n.kick * (1.0 - 0.45 * a));
-        let mut tilt = vec3(1.7 * n.kick * (1.0 - 0.75 * a), 2.2 * (1.0 - a), 0.0);
-        let (mut by, mut spin, mut around) = ([Vec3::ZERO; 4], [Vec3::ZERO; 4], Vec3::ZERO);
-        let mut size = 1.0;
-        const BODY: usize = 0;
-        const MAGAZINE: usize = 1;
-        const ACTION: usize = 2;
-        const LEFT: usize = 3;
-        if let Some(t) = n.comes {
-            let d = 1.0 - soft(t);
-            place += vec3(0.02, -0.22, -0.05) * d;
-            tilt += vec3(-38.0, 14.0, -12.0) * d;
-        }
-        let (mut out, mut back) = (0.0, n.back);
-        if let Some(t) = n.loads {
-            let d = soft(t / 0.14) * (1.0 - soft((t - 0.86) / 0.14));
-            let own = n.plays.map(|p| p.0);
-            if own.is_none_or(|m| m.weapon.is_empty()) {
-                place += vec3(-0.05, 0.06, 0.0) * d;
-                tilt += vec3(17.0, 26.0, -24.0) * d;
-            }
-            if own.is_none_or(|m| m.magazine.is_empty()) {
-                out = soft((t - 0.16) / 0.16) * (1.0 - soft((t - 0.44) / 0.18));
-            }
-            if let (Some(support), Some(magazine)) = (self.point("support"), self.point("magazine"))
-                && own.is_none_or(|m| m.left.is_empty() && m.magazine.is_empty())
-            {
-                let gone = soft(t / 0.14) * (1.0 - soft((t - 0.64) / 0.14));
-                let to = magazine + vec3(0.0, -0.075, 0.01) - support + self.point("magazine_way").unwrap_or_default() * out;
-                by[LEFT] += vec3(-to.x, to.y, to.z) * 100.0 * gone + vec3(-3.0, -1.0, 0.0) * (4.0 * gone * (1.0 - gone));
-                spin[LEFT] += vec3(-16.0, -8.0, 0.0) * gone;
-            }
-            back = f32::max(back, soft((t - 0.72) / 0.06) * (1.0 - soft((t - 0.82) / 0.05)));
-        }
-        if let Some((t, side)) = n.swing {
-            let d = (t.clamp(0.0, 1.0) * PI).sin();
-            place += vec3(-0.16 * side * d - 0.05 * d, 0.05 * d, 0.13 * d);
-            tilt += vec3(-10.0, 42.0 * side, 35.0 * side) * d;
-        }
-        if let Some((m, t)) = n.plays {
-            let calm = 1.0 - a * 0.85;
-            let (b, r, _) = sample(&m.weapon, t);
-            place += b * 0.01 * calm;
-            tilt += r * calm;
-            for (k, keys) in [(BODY, &m.body), (MAGAZINE, &m.magazine), (ACTION, &m.action), (LEFT, &m.left)] {
-                let (b, r, s) = sample(keys, t);
-                by[k] += b;
-                spin[k] += r;
-                if k == MAGAZINE {
-                    size *= s;
-                }
-            }
-            if !m.body.is_empty() {
-                around = self.point(if m.around.is_empty() { "grip" } else { &m.around }).unwrap_or_default();
-            }
-        }
-        // Keys count to the right, and our weapons have that on their other side.
-        let moved = |k: usize| vec3(-by[k].x, by[k].y, by[k].z) * 0.01;
-        let part = |k: usize, centre: Vec3| At::around(centre, moved(k), turned(spin[k]));
-        let out = At(self.point("magazine_way").unwrap_or_default() * out, Quat::IDENTITY);
-        let drawn = At(self.point("action_way").unwrap_or_default() * back, Quat::IDENTITY);
-        let mut magazine = out.then(part(MAGAZINE, self.point("magazine").unwrap_or_default()));
-        // Smaller towards its own middle.
-        magazine.0 += magazine.1 * self.point("magazine").unwrap_or_default() * (1.0 - size);
-        Pose {
-            // The view looks along -Z, and our models along +Z.
-            whole: At(vec3(place.x, place.y, -place.z), turned(tilt) * Quat::from_rotation_y(PI)),
-            body: part(BODY, around),
-            magazine: (magazine, size.max(0.01)),
-            action: drawn.then(part(ACTION, self.point("hinge").or(self.point("eject")).unwrap_or_default())),
-            left: part(LEFT, self.point("support").unwrap_or_default()),
-            pieces: self.extras.iter().map(|e| e.pose(n, a)).collect(),
-        }
-    }
 }
 
 // The bones, in the order of their lists.
@@ -357,47 +221,6 @@ const SPINE: usize = 2;
 const L_HAND: u8 = 5;
 const R_HAND: u8 = 8;
 const ON_WEAPON: [(&str, i32); 7] = [("Root", -1), ("Body", 0), ("Magazine", 1), ("Action", 1), ("Muzzle", 1), ("Eject", 1), ("Sight", 1)];
-
-/// A point to bend at on the way to a hand.
-fn elbow(shoulder: Vec3, hand: Vec3, side: f32) -> Vec3 {
-    const LONG: f32 = 46.0;
-    let d = hand - shoulder;
-    let half = (d.length() / 2.0).min(LONG * 0.99);
-    let out = (vec3(-0.2, side * 0.6, -0.8)).reject_from_normalized(d.normalize_or(Vec3::X)).normalize_or(Vec3::NEG_Z);
-    shoulder + d * 0.5 + out * (LONG * LONG - half * half).sqrt()
-}
-
-fn arms_of(p: &Pose, held: &Held) -> Vec<Bone> {
-    let whole = p.whole.in_arms();
-    let left = whole.then(p.left.on_weapon());
-    // The hand turns around the place where it holds the weapon, and its own corners are measured from there.
-    let palm = AXES * held.point("support").unwrap_or_default() * UNITS;
-    let left = At(left.of(palm), left.1);
-    let spine = At(Vec3::Z * EYE, Quat::IDENTITY);
-    let limb = |hand: At, side: f32| {
-        let from = vec3(-6.0, side * 17.0, EYE - 24.0);
-        let mid = elbow(from, hand.0, side);
-        // Each bone looks at the next one, so that the wrist never turns alone.
-        let look = |a: Vec3, b: Vec3| Quat::from_rotation_arc(Vec3::X, (b - a).normalize_or(Vec3::X));
-        [At(from, look(from, mid)), At(mid, look(mid, hand.0)), hand]
-    };
-    let [ls, le, lh] = limb(left, -1.0);
-    let [rs, re, rh] = limb(whole, 1.0);
-    // How the socket of a hand is turned for every weapon there.
-    let socket = At(whole.0, whole.1 * Quat::from_xyzw(0.5, -0.5, 0.5, 0.5).inverse());
-    let all = [At::HERE, spine, spine, ls, le, lh, rs, re, rh, socket, rh, whole, socket];
-    ARMS.iter().zip(&all).map(|((_, parent), at)| usize::try_from(*parent).map_or(*at, |k| all[k].back().then(*at)).bone(1.0)).collect()
-}
-
-fn weapon_of(p: &Pose, held: &Held) -> Vec<Bone> {
-    let point = |n: &str| At(AXES * held.point(n).unwrap_or_default() * UNITS, Quat::IDENTITY).bone(1.0);
-    let muzzle = if held.blade { "tip" } else { "muzzle" };
-    // The program puts this place onto the middle of the picture when somebody aims.
-    let sight = At(AXES * (held.point("sight").unwrap_or_default() + Vec3::Y * held.lift) * UNITS, Quat::IDENTITY).bone(1.0);
-    let mut all = vec![STILL, p.body.on_weapon().bone(1.0), p.magazine.0.on_weapon().bone(p.magazine.1), p.action.on_weapon().bone(1.0), point(muzzle), point("eject"), sight];
-    all.extend(p.pieces.iter().map(|(at, size)| at.on_weapon().bone(*size)));
-    all
-}
 
 /// The paints of one file.
 struct Coat<'a> {
@@ -456,8 +279,8 @@ impl Coat<'_> {
         k
     }
 
-    /// One part of a weapon goes into a shape, on one of its bones. `from`: where that bone stands on the weapon.
-    fn part(&mut self, to: &mut Sorted, m: &Model, bone: u8, rest: At, from: Vec3) {
+    /// One part of a weapon goes into a shape. `bones`: on which each of its corners hangs, and how much.
+    fn part(&mut self, to: &mut Sorted, m: &Model, bones: &dyn Fn(u32) -> ([u8; 4], [f32; 4]), rest: At) {
         for t in m.mesh.indices.as_chunks::<3>().0 {
             let code = m.mesh.vertices[t[0] as usize].part;
             let material = material_of(code);
@@ -468,10 +291,11 @@ impl Coat<'_> {
                 let n = Vec3::from(c.normal);
                 let t = if c.tangent == [0.0; 3] { tangent_for(n) } else { c.tangent.into() };
                 let tile = MATERIALS[material as usize][0];
-                let p = Vec3::from(c.pos) * m.size + m.centre - from;
+                let p = Vec3::from(c.pos) * m.size + m.centre;
                 let at = rest.of(AXES * p * UNITS);
+                let (bones, parts) = bones(*i);
                 let n = rest.1 * (AXES * (n / m.size.max(Vec3::splat(1e-4))).normalize_or(Vec3::Y));
-                all.push(Corner { p: v(at), n: v(n), uv: [c.uv[0] * (t * m.size).length() / tile, -c.uv[1] * (Vec3::from(c.normal).cross(t) * m.size).length() / tile], bones: [bone, 0, 0, 0], parts: WHOLE });
+                all.push(Corner { p: v(at), n: v(n), uv: [c.uv[0] * (t * m.size).length() / tile, -c.uv[1] * (Vec3::from(c.normal).cross(t) * m.size).length() / tile], bones, parts });
             }
         }
     }
@@ -503,54 +327,6 @@ impl Sorted {
             }
         }
         s
-    }
-}
-
-/// Makes the clips of one weapon.
-struct Player<'a> {
-    held: Held<'a>,
-    clips: Vec<Clip>,
-}
-
-impl Player<'_> {
-    /// An action for the arms and for the weapon.
-    fn act<'m>(&mut self, name: &str, seconds: f32, blend: [f32; 2], sounds: &[(f32, usize)], now: impl Fn(f32) -> Now<'m>) {
-        let steps = (seconds * RATE).round().max(1.0);
-        let seconds = steps / RATE;
-        let all: Vec<Pose> = (0..=steps as usize).map(|k| self.held.pose(&now(k as f32 / RATE))).collect();
-        for of in 0..2 {
-            let frames = all.iter().map(|p| if of == 0 { arms_of(p, &self.held) } else { weapon_of(p, &self.held) }).collect();
-            let sounds = if of == 0 { sounds.to_vec() } else { vec![] };
-            self.clips.push(Clip { name: name.into(), of, enters: blend[0], exits: blend[1], sounds, casings: vec![], added: false, seconds, frames });
-        }
-    }
-    /// Everything moves a little around the eye, on top of the rest: `way` gives centimetres ahead, to the right and up, and degrees.
-    fn sway(&mut self, name: &str, seconds: f32, frames: usize, way: impl Fn(f32) -> (Vec3, Vec3)) {
-        let one = |k: usize| {
-            let (by, turn) = way(k as f32 / (frames - 1).max(1) as f32);
-            let turn = turn * (PI / 180.0);
-            let mut all = vec![STILL; ARMS.len()];
-            all[SPINE] = At(by, Quat::from_euler(EulerRot::ZYX, turn.z, turn.y, turn.x)).bone(1.0);
-            all
-        };
-        self.clips.push(Clip { name: name.into(), of: 0, enters: 0.0, exits: 0.0, sounds: vec![], casings: vec![], added: true, seconds, frames: (0..frames).map(one).collect() });
-    }
-
-    fn sways(&mut self, heavy: f32) {
-        let wave = |t: f32| (t * TAU).sin();
-        self.sway(names::BREATHE, 3.6, 25, |t| (vec3(0.0, 0.0, 0.22 * wave(t)), vec3(0.0, 0.12 * wave(t + 0.2), 0.0)));
-        // Two steps in one round.
-        let step = move |t: f32, much: f32| (vec3(-0.25 * wave(t * 2.0), 0.9 * wave(t), -0.7 * wave(t).abs() + 0.35) * much, vec3(0.5 * wave(t), 0.25 * wave(t * 2.0), 0.4 * wave(t)) * much);
-        self.sway(names::WALK, 0.9, 37, |t| step(t, 0.45));
-        self.sway(names::RUN, 0.68, 33, |t| step(t, 0.8));
-        self.sway(names::AIM_RUNNING, 0.68, 33, |t| step(t, 0.12));
-        self.sway(names::JUMP, 0.35, 15, |t| (vec3(0.0, 0.0, -1.6 * soft(t)), vec3(0.0, 1.6 * soft(t), 0.0)));
-        self.sway(names::LAND, 0.4, 21, |t| (vec3(0.0, 0.0, -2.2 * (t * PI).sin() * (1.0 - t * 0.5)), vec3(0.0, -1.2 * (t * PI).sin(), 0.0)));
-        // Behind the view when it turns: east, west, up and down.
-        let sides = [(names::LOOK1_E, [1.0, 0.0]), (names::LOOK1_W, [-1.0, 0.0]), (names::LOOK1_N, [0.0, 1.0]), (names::LOOK1_S, [0.0, -1.0])];
-        for (name, [x, y]) in sides {
-            self.sway(name, 0.1, 1, |_| (vec3(0.0, -2.2 * x, -1.6 * y) * heavy, vec3(3.0 * x, 1.8 * y, -2.0 * x) * heavy));
-        }
     }
 }
 
@@ -651,7 +427,7 @@ fn points(arm: &str) -> &'static Value {
 }
 /// From the eye to the point that is looked at, in centimetres.
 fn distance(g: &Gun) -> f32 {
-    let held = Held { at: points(g.arm), blade: false, extras: vec![], lift: 0.0 };
+    let held = Held { at: points(g.arm), blade: false, lift: 0.0 };
     if g.scope { 20.0 } else { ((held.point("sight").unwrap_or_default().z - held.eye().z) * 100.0 + 6.0).max(20.0) }
 }
 
@@ -729,10 +505,6 @@ struct Sounds {
     swing: usize,
 }
 
-fn moment(text: &str) -> Moment {
-    serde_json::from_str(text).unwrap_or_default()
-}
-
 /// Works out a sound by its name, in some versions: the samples of both ears, 48,000 a second.
 pub type Listener<'a> = &'a dyn Fn(&str, u32) -> Result<Vec<Vec<i16>>, String>;
 
@@ -749,30 +521,25 @@ fn find(name: &str) -> Result<(Option<&'static Gun>, &'static str), String> {
 pub fn weapon(name: &str, painter: Painter, heard: Listener) -> Result<Vec<u8>, String> {
     let (gun, arm) = find(name)?;
     let blade = gun.is_none();
-    let mut held = Held { at: points(arm), blade, extras: vec![], lift: 0.0 };
+    let mut held = Held { at: points(arm), blade, lift: 0.0 };
     let mut coat = Coat::new(painter, WeaponFile::default());
     // Without a project: these are the plain ones, which are made in code.
     let part = |p: &str| crate::arms::make(&format!("arms/{arm}-{p}/1"), std::path::Path::new("")).ok();
 
-    let (mut body, mut hands, mut all) = (Sorted::default(), Sorted::default(), vec![]);
+    let (mut body, mut all) = (Sorted::default(), vec![]);
     for (k, p) in ["body", "magazine", "action"].into_iter().enumerate() {
         if let Some(m) = part(p) {
-            coat.part(&mut body, &m, k as u8 + 1, At::HERE, Vec3::ZERO);
+            coat.part(&mut body, &m, &|_| ([k as u8 + 1, 0, 0, 0], WHOLE), At::HERE);
             all.extend(worn::faces(&m));
         }
     }
     if gun.is_some_and(|g| !g.scope) {
         held.lift = worn::lifted(&all, held.from());
     }
-    let rest = held.pose(&Now::default());
-    let whole = rest.whole.in_arms();
-    for (p, bone) in [("hands", R_HAND), ("left", L_HAND)] {
-        if let Some(m) = part(p) {
-            coat.part(&mut hands, &m, bone, whole, Vec3::ZERO);
-        }
-    }
-    let arms = hands.shape(&ARMS, arms_of(&rest, &held));
-    let shape = body.shape(&ON_WEAPON, weapon_of(&rest, &held));
+    let mut moves = moves::Moves::of(arm, "1", std::path::Path::new(""), &held)?;
+    moves.lifted(held.lift);
+    let arms = moves.shape(&mut coat);
+    let shape = body.shape(&ON_WEAPON, moves.weapon(&moves.idle, false, &held));
 
     let mut f = std::mem::take(&mut coat.file);
     let mut add = |name: &str, gain: f32, versions: u32| -> Result<usize, String> {
@@ -783,8 +550,8 @@ pub fn weapon(name: &str, painter: Painter, heard: Listener) -> Result<Vec<u8>, 
     let shot = gun.map(|g| add(g.sound, 0.85, 3)).transpose()?;
     coat.file = f;
 
-    let mut p = Player { held, clips: vec![] };
-    worn::moves(&mut p, gun, &s, &worn::Style::default());
+    let mut p = moves::Player { held, moves, clips: vec![] };
+    p.play_all(gun, &s, &worn::Style::default());
     if let Some(g) = gun {
         p.sways((p.held.long() / 0.5).clamp(0.6, 1.2));
         let dark = coat.paint(Material::Plain, [0, 0, 0]);

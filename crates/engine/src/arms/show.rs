@@ -110,6 +110,13 @@ impl Show {
         self.begin(doc, &self.moment.clone(), self.clock);
     }
 
+    /// Parts of the skin that turn or float all the time stand still from the next moment on.
+    pub fn keep_still(&mut self) {
+        for p in self.scene.objects.iter_mut().filter_map(|o| o.data.get_mut("weapons")).filter_map(|w| w.get_mut(0)?.get_mut("pieces")?.as_array_mut()).flatten() {
+            (p["spin"], p["hover"]) = (json!(0), json!(0));
+        }
+    }
+
     /// Show this moment from its start, and go on to this second of it.
     pub fn begin(&mut self, doc: &Doc, moment: &str, at: f32) {
         self.play = Self::start(doc, &self.scene, moment);
@@ -139,6 +146,17 @@ impl Show {
         std::mem::take(&mut self.play.game_mut().world.sounds).into_iter().filter(|s| matches!(s.how, crate::world::How::Once)).map(|s| (s.name, s.volume)).collect()
     }
 
+    /// Holds an action, such as `secondary` to aim, until the next moment begins.
+    pub fn press(&mut self, action: &str) {
+        let key = match action { "secondary" => "mouse2", other => other };
+        self.play.game_mut().world.input.press(key, true);
+    }
+    /// The moment once more from its start, and everything else goes on.
+    pub fn again(&mut self, moment: &str) {
+        self.play.send("try_moment", moment);
+        self.clock = 0.0;
+        self.play.game_mut().world.sounds.clear();
+    }
     pub fn play(&self) -> &Play {
         &self.play
     }
@@ -157,6 +175,13 @@ impl Show {
         let to = (1.0 - 1.0 / closer.max(1.0)) * 0.45;
         let (yaw, pitch) = ((beside * wide).atan() - to * 0.5, -(above * wide).atan() - to);
         View { rot: v.rot * Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch), fov, ..v }
+    }
+    /// The same hands seen from somewhere else: so many degrees to the right of the player's eye and above it, looking at what is held.
+    pub fn around(&self, to_right: f32, above: f32, closer: f32) -> View {
+        let v = self.play.view();
+        let middle = v.eye + v.rot * glam::vec3(0.05, -0.1, -0.42);
+        let rot = v.rot * Quat::from_rotation_y(to_right.to_radians()) * Quat::from_rotation_x(-above.to_radians());
+        View { eye: middle + rot * glam::Vec3::Z * 0.8 / closer.max(0.2), rot, fov: 50f32.to_radians(), ..v }
     }
     /// What goes wrong in it, such as an effect that doesn't exist.
     pub fn problems(&self) -> Vec<String> {

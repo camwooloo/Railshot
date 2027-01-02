@@ -7,33 +7,10 @@ use std::path::Path;
 use std::sync::Arc;
 use valengine::render::living::{Glow, NUMBERS, Numbers};
 
-/// A part that a skin adds, and how it moves.
-pub(super) struct Extra {
-    /// Its number in the skin, and which copy it is.
-    key: String,
-    copy: f32,
-    seat: At,
-    /// -1 on the other side, where everything is a mirror image.
-    way: f32,
-    /// How much smaller it gets for somebody who aims.
-    folds: f32,
-    kick: f32,
-}
-
-impl Extra {
-    /// From the body of the weapon. `aims`: 0 at the hip, 1 at the eye.
-    pub fn pose(&self, n: &Now, aims: f32) -> (At, f32) {
-        let (mut by, mut turn, mut size) = (Vec3::ZERO, Vec3::ZERO, 1.0);
-        if let Some((m, t)) = n.plays
-            && let Some(keys) = m.pieces.get(&self.key).or(m.pieces.get("all"))
-        {
-            (by, turn, size) = sample(keys, t - self.copy * m.stagger);
-        }
-        size *= 1.0 - self.folds * aims;
-        let by = vec3(-by.x * self.way, by.y, by.z) * 0.01 + Vec3::Y * self.kick * n.kick;
-        let turn = vec3(turn.x, turn.y * self.way, turn.z * self.way);
-        (self.seat.then(At(by, turned(turn))), size.max(0.01))
-    }
+/// Turned by pitch, yaw and roll in degrees.
+fn turned(t: Vec3) -> Quat {
+    let t = t * (PI / 180.0);
+    Quat::from_euler(EulerRot::YXZ, t.y, t.x, t.z)
 }
 
 /// What a skin changes of the movements. Without one everything is as usual.
@@ -45,17 +22,17 @@ pub(super) struct Style<'a> {
 }
 
 impl Style<'_> {
-    fn find(&self, name: &str) -> Option<&Moment> {
+    pub fn find(&self, name: &str) -> Option<&Moment> {
         self.skin?.moments.get(name)
     }
     /// The sounds of a moment that takes `k` times as long, or else the usual ones.
-    fn sounds(&self, name: &str, k: f32, usual: &[(f32, usize)]) -> Vec<(f32, usize)> {
+    pub fn sounds(&self, name: &str, k: f32, usual: &[(f32, usize)]) -> Vec<(f32, usize)> {
         self.cues.get(name).filter(|c| !c.is_empty()).map_or(usual.to_vec(), |c| c.iter().map(|(t, s)| (t * k, *s)).collect())
     }
 }
 
 /// How long each action takes with a skin, and which moment it plays at which speed.
-fn timing(name: &str, moment: Option<&Moment>, usual: f32) -> (f32, f32) {
+pub(super) fn timing(name: &str, moment: Option<&Moment>, usual: f32) -> (f32, f32) {
     let Some(own) = moment.map(|m| m.seconds) else { return (usual, 1.0) };
     match name {
         names::EQUIP | names::INSPECT => (own, 1.0),
@@ -67,70 +44,19 @@ fn timing(name: &str, moment: Option<&Moment>, usual: f32) -> (f32, f32) {
 }
 
 /// Which moment of a skin belongs to an action.
-fn moment_of(s: &Style, name: &str, blade: bool) -> Option<&'static str> {
+pub(super) fn moment_of(s: &Style, name: &str, gun: Option<&Gun>) -> Option<&'static str> {
     let has = |n: &'static str| s.find(n).map(|_| n);
+    let sidearm = gun.is_some_and(|g| ["pistol", "heavy-pistol", "machine-pistol"].contains(&g.arm));
     match name {
         names::EQUIP | names::FAST_EQUIP => has("draw"),
-        names::INSPECT => if blade { has("look-blade").or(has("look")) } else { has("look") },
+        names::INSPECT if gun.is_none() => has("look-blade").or(has("look")),
+        names::INSPECT if sidearm => has("look-sidearm").or(has("look")),
+        names::INSPECT => has("look"),
         names::RELOAD => has("reload"),
         names::ATTACK2 => has("fire-2").or(has("fire")),
         names::ATTACK3 | names::ATTACK_ALT => has("fire-3").or(has("fire")),
         names::SHOOT | names::SHOOT_AIMING | names::ATTACK1 => has("fire"),
         _ => None,
-    }
-}
-
-fn shot_lasts(g: &Gun) -> f32 {
-    if g.pump { (0.95 / g.rate).min(0.85) } else { 0.28 }
-}
-
-/// Every action of a weapon that isn't laid over others.
-pub(super) fn moves(p: &mut Player, gun: Option<&Gun>, s: &Sounds, style: &Style) {
-    let blade = gun.is_none();
-    let play = |p: &mut Player, name: &str, usual: f32, blend: [f32; 2], sounds: &[(f32, usize)], now: &dyn Fn(f32) -> Now<'static>| {
-        let own = moment_of(style, name, blade).and_then(|n| Some((n, style.find(n)?)));
-        let (seconds, rate) = timing(name, own.map(|m| m.1), usual);
-        let sounds = own.map_or(sounds.to_vec(), |m| style.sounds(m.0, 1.0 / rate, sounds));
-        p.act(name, seconds, blend, &sounds, |t| {
-            let n = now(t);
-            let Some((_, m)) = own else { return n };
-            let usual = m.weapon.is_empty();
-            Now { plays: Some((m, t * rate)), comes: n.comes.filter(|_| usual), swing: n.swing.filter(|_| usual), ..n }
-        });
-    };
-    play(p, names::IDLE, 1.0 / RATE, [0.0; 2], &[], &|_| Now::default());
-    let draw = gun.map_or(0.5, |g| g.draw);
-    for (name, lasts) in [(names::EQUIP, draw), (names::FAST_EQUIP, draw * 0.6)] {
-        play(p, name, lasts, [0.0, 0.1], &[(0.02, s.out)], &|t| Now { comes: Some(t / lasts.min(0.45)), ..Default::default() });
-    }
-    if moment_of(style, names::INSPECT, blade).is_none() {
-        let look = moment(if blade { BLADE_LOOK } else { LOOK });
-        p.act(names::INSPECT, look.seconds, [0.15, 0.2], &[], |t| Now { plays: Some((&look, t)), ..Default::default() });
-    } else {
-        play(p, names::INSPECT, 1.0, [0.15, 0.2], &[], &|_| Now::default());
-    }
-    let Some(g) = gun else {
-        for (name, side) in [(names::ATTACK1, 1.0), (names::ATTACK2, -1.0), (names::ATTACK3, 1.0)] {
-            play(p, name, 0.45, [0.0, 0.1], &[(0.01, s.swing)], &|t| Now { swing: Some((t / 0.4, side)), ..Default::default() });
-        }
-        play(p, names::ATTACK_ALT, 0.9, [0.0, 0.12], &[(0.2, s.swing)], &|t| Now { swing: Some(((t - 0.15) / 0.55, 1.0)), ..Default::default() });
-        return;
-    };
-    play(p, names::AIM, 1.0 / RATE, [0.0; 2], &[], &|_| Now { aim: 1.0, ..Default::default() });
-    let (out, into, bolt) = ((g.reload * 0.16, s.out), (g.reload * 0.62, s.into), (g.reload * 0.84, s.bolt));
-    play(p, names::RELOAD, g.reload, [0.08, 0.12], &[out, into, bolt], &|t| Now { loads: Some(t / g.reload), ..Default::default() });
-    let worked = [(0.32, s.bolt)];
-    for (name, aim) in [(names::SHOOT, 0.0), (names::SHOOT_AIMING, 1.0)] {
-        play(p, name, shot_lasts(g), [0.0, 0.08], if g.pump { &worked } else { &[] }, &|t| {
-            let by_hand = if g.pump && (0.25..0.75).contains(&t) { ((t - 0.25) / 0.5 * PI).sin() } else { 0.0 };
-            // The blow comes at once, and the action goes back within one picture.
-            let blow = (0.35 + g.kick * 0.28).min(2.2) * (-11.0 * t).exp() * soft(t / 0.025);
-            Now { aim, kick: blow, back: if g.pump { by_hand } else { (1.0 - t * 14.0).clamp(0.0, 1.0) }, ..Default::default() }
-        });
-    }
-    if g.pump {
-        // It flies out when the action is drawn back.
-        p.clips.iter_mut().filter(|c| c.of == 1 && (c.name == names::SHOOT || c.name == names::SHOOT_AIMING)).for_each(|c| c.casings = vec![0.42]);
     }
 }
 
@@ -147,7 +73,7 @@ fn glows(style: &Style, gun: Option<&Gun>) -> Vec<(String, Glow)> {
             (names::ATTACK_ALT, _) => 0.9,
             _ => 0.3,
         };
-        let m = moment_of(style, name, blade).and_then(|n| style.find(n));
+        let m = moment_of(style, name, gun).and_then(|n| style.find(n));
         let rate = timing(name, m, usual).1;
         let mut light = m.map_or(vec![], |m| stretched(&m.light, rate));
         if let Some(g) = gun.filter(|_| light.is_empty() && (*name == names::SHOOT || *name == names::SHOOT_AIMING)) {
@@ -271,7 +197,7 @@ pub fn dressed(name: &str, skin_name: &str, root: &Path, painter: Painter, heard
     let (gun, arm) = find(name)?;
     let skin: Arc<Skin> = crate::kept::load(root, skin_name)?;
     let part = |p: &str| crate::arms::make(&format!("arms/{arm}-{p}/{skin_name}"), root).ok();
-    let mut held = Held { at: points(arm), blade: gun.is_none(), extras: vec![], lift: 0.0 };
+    let mut held = Held { at: points(arm), blade: gun.is_none(), lift: 0.0 };
     let mut coat = Coat::new(painter, WeaponFile::default());
     let mut shape = Sorted::default();
     let mut body = part("body").ok_or_else(|| format!("the skin '{skin_name}' can't be made for the {arm}"))?;
@@ -292,6 +218,8 @@ pub fn dressed(name: &str, skin_name: &str, root: &Path, painter: Painter, heard
 
     let front = held.point("muzzle").or(held.point("tip")).unwrap_or(Vec3::Z * 0.2);
     let (hull, back) = (Hull::of(&body), body.centre.z - body.size.z * 0.5);
+    let mut moves = moves::Moves::of(arm, skin_name, root, &held)?;
+    moves.lifted(held.lift);
     let mut models: HashMap<usize, Model> = HashMap::new();
     let mut bones: Vec<(String, i32)> = ON_WEAPON.iter().map(|(n, p)| ((*n).into(), *p)).collect();
     let mut spins = vec![];
@@ -312,10 +240,9 @@ pub fn dressed(name: &str, skin_name: &str, root: &Path, painter: Painter, heard
         }
         let at = At(three("at"), turned(three("turn")));
         let blocks = aims && faces(m).iter().any(|t| in_the_way(&t.map(|p| at.of(p * place.grown)), held.from()));
-        let folds = if blocks { 0.99 } else if seat["folds"] == true { 0.5 } else { 0.0 };
-        held.extras.push(Extra { key: place.piece.to_string(), copy: place.copy as f32, seat: at, way, folds, kick: number("kick") });
+        moves.extras.push((place.grown, blocks));
     }
-    let rest = weapon_of(&held.pose(&Now::default()), &held).into_iter().enumerate();
+    let rest = moves.weapon(&moves.idle, false, &held).into_iter().enumerate();
     // The corners of added parts are measured from their own foot.
     let rest = rest.map(|(k, b)| if k < ON_WEAPON.len() { b } else { STILL }).collect();
     let bones: Vec<(&str, i32)> = bones.iter().map(|(n, p)| (n.as_str(), *p)).collect();
@@ -342,8 +269,8 @@ pub fn dressed(name: &str, skin_name: &str, root: &Path, painter: Painter, heard
         own.or_else(|| add(g.sound, 0.85, 1.0, 3).ok())
     });
     coat.file = f;
-    let mut p = Player { held, clips: vec![] };
-    moves(&mut p, gun, &s, &style);
+    let mut p = moves::Player { held, moves, clips: vec![] };
+    p.play_all(gun, &s, &style);
     if let Some(g) = gun {
         let brass = coat.paint(Material::Gold, [0xc8, 0x8f, 0x3c]);
         coat.file.casing = falls_out(g, &p.held, brass);
@@ -466,7 +393,7 @@ mod tests {
         let none = Path::new("none");
         for g in GUNS.iter().filter(|g| !g.scope) {
             for skin in std::iter::once("1").chain(Skin::ready().iter().map(|r| r.0)) {
-                let mut held = Held { at: points(g.arm), blade: false, extras: vec![], lift: 0.0 };
+                let mut held = Held { at: points(g.arm), blade: false, lift: 0.0 };
                 let mut all = vec![];
                 for p in ["body", "action"] {
                     if let Ok(mut m) = crate::arms::make(&format!("arms/{}-{p}/{skin}", g.arm), none) {
