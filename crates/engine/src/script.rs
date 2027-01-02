@@ -71,6 +71,8 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
   a model has them. So move them with o.position, turn them with o:look_at, and that is enough.
   o:animate("Wave")     plays one to its end over that, and returns its seconds. For attacks, greetings and hits.
                         o:animate("Death", {hold=true}) stays in the last pose, {speed=1.5} plays it faster
+                        {upper=true} plays it only with the arms and the chest, while the legs go on walking, and {stays=0.5} keeps its last
+                        pose for so many seconds. o:aim(direction) turns the chest there meanwhile, up and down too
   o.animation = "Sit"   plays one again and again until it is nil again. "none" keeps still
   o:rest()              ends what o:animate has started.   o.playing is the name of what plays now, o.animations a list
   o.face = "smile"      shows a face of characters that have several (o.faces lists them), until it is nil again.
@@ -113,7 +115,7 @@ LANES  A match between two sides as in a MOBA is ready-made: the change {"op": "
   Everybody but the player is played by the computer.
 
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
-         player.facing (where the body looks, in degrees like yaw) player.body (the object that shows the player, or nil)
+         player.facing (where the body looks, in degrees like yaw) player.strafes (true: it looks where the view does and steps to the side, for aiming) player.body (the object that shows the player, or nil)
          player.pace is how fast they walk and run as a share of the settings: 0.5 slows down, 1.3 speeds up, 1 is as usual.
          player.exists, player.data. Compare with other == player.
          FAST MOVEMENT is there when the scene's player settings have `agile`. Q or the right bumper dashes, and Ctrl or pad_b crouches, slides
@@ -530,7 +532,15 @@ impl UserData for Handle {
             let speed = how.as_ref().and_then(|t| t.get::<Option<f32>>("speed").transpose()).transpose()?.unwrap_or(1.0);
             let hold = how.as_ref().and_then(|t| t.get::<Option<bool>>("hold").transpose()).transpose()?.unwrap_or(false);
             let speed = finite(speed)?;
+            if how.as_ref().and_then(|t| t.get::<Option<bool>>("upper").transpose()).transpose()?.unwrap_or(false) {
+                let stays = finite(how.as_ref().and_then(|t| t.get::<Option<f32>>("stays").transpose()).transpose()?.unwrap_or(0.0))?;
+                return h.mover(|m| m.motion.play_upper(&m.rig, &name, speed, stays))?.map_err(lua_error);
+            }
             h.mover(|m| m.motion.play(&m.rig, &name, speed, hold))?.map_err(lua_error)
+        });
+        m.add_method("aim", |_, h, to: Option<Vector>| {
+            let to = to.map_or(Ok(Vec3::ZERO), from_lua)?;
+            h.mover(|m| m.motion.aim(to))
         });
         m.add_method("rest", |_, h, ()| h.mover(|m| m.motion.stop()));
         m.add_method("walk_to", |_, h, (to, how): (Value, Option<Table>)| {
@@ -738,6 +748,11 @@ impl UserData for PlayerHandle {
         f.add_field_method_get("facing", |_, p| Ok(p.0.borrow().player.facing.to_degrees()));
         f.add_field_method_set("facing", |_, p, v: f32| {
             p.0.borrow_mut().player.face(finite(v)?.to_radians());
+            Ok(())
+        });
+        f.add_field_method_get("strafes", |_, p| Ok(p.0.borrow().player.strafes));
+        f.add_field_method_set("strafes", |_, p, on: bool| {
+            p.0.borrow_mut().player.strafes = on;
             Ok(())
         });
         // The object that shows the player.

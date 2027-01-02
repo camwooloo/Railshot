@@ -72,6 +72,23 @@ local function play(names, how)
     return 0
 end
 
+-- Figures of the character maker fight with their arms while their legs go on walking. Others play what they have with the whole body.
+local arms = moves.shootright ~= nil and moves.shootleft ~= nil
+local hand, aim_until, flinched = 1, 0, 0
+local function gesture(name, way, speed)
+    if not arms or u.hidden then return false end
+    body:animate(name, { upper = true, speed = speed or 1 })
+    if way then
+        body:aim(way)
+        aim_until = time() + 0.9
+    end
+    return true
+end
+-- Where a hand is that points along `way`. 1 is the right one, -1 the left.
+local function palm(way, side)
+    return u.at + vec(0, u.tall * 0.76, 0) + unit(vec(-way.z, 0, way.x)) * 0.2 * side + way * (if arms then 0.72 else 0.45)
+end
+
 -- Whether nothing but people stands between two places.
 local function clear(from, to)
     local way, left = to - from, vector.magnitude(to - from)
@@ -107,9 +124,14 @@ local function fire(way)
     shot_at = time() + SHOT.rest
     last_shot = time()
     clip -= 1
-    local right = unit(vec(-way.z, 0, way.x))
+    hand = -hand
+    if arms then
+        body:animate(if hand == 1 then moves.shootright else moves.shootleft, { upper = true, stays = 0.55 })
+        body:aim(way)
+        aim_until = time() + 0.9
+    end
     local hurts = SHOT.damage * (1 + 0.05 * (u.level - 1)) * (1 + gives("damage")) * (if boon == "power" and time() < boon_until then 1.25 else 1)
-    shoot{ at = chest() + right * 0.22 + way * 0.45, way = way, speed = SHOT.speed, left = SHOT.range * (1 + gives("range")), damage = hurts * (if you then 1 else 0.55 + skill * 0.3), size = SHOT.size, color = color, big = true, towers = 0.75, width = if you then 0.2 else 0.05 }
+    shoot{ at = palm(way, hand), way = way, speed = SHOT.speed, left = SHOT.range * (1 + gives("range")), damage = hurts * (if you then 1 else 0.55 + skill * 0.3), size = SHOT.size, color = color, big = true, towers = 0.75, width = if you then 0.2 else 0.05 }
     sound("whoosh", { at = u.at, pitch = 1.8 + math.random() * 0.2, volume = if you then 0.45 else 0.3 })
     if you then
         camera.shake(0.035)
@@ -138,10 +160,21 @@ local function cast(n, way, to)
     local much = a.damage * power() * (if you then 1 else 0.6 + skill * 0.4)
     local slow = a.slow and { a.slow, a.slow_seconds or 2 }
     local kind = a.does
-    play(if a.animation then { string.lower(a.animation), "cast" } else { "cast", "strike" }, { speed = a.pace or 1.5 })
+    local pose = if kind == "bolt" or kind == "pull" then "Throw" elseif kind == "blast" or kind == "zone" then "CallDown" elseif kind == "shield" then "Ward" elseif kind == "heal" then "LiftUp" else nil
+    if pose and arms and not a.animation then
+        gesture(pose, if pose == "Throw" or pose == "CallDown" then way else nil, a.pace)
+    elseif kind ~= "dash" or a.animation or not arms then
+        play(if a.animation then { string.lower(a.animation), "cast" } else { "cast", "strike" }, { speed = a.pace or 1.5 })
+    end
     if kind == "bolt" or kind == "pull" then
         sound(if a.radius then "fire-burst" else "magic-blast", { at = u.at, volume = 0.6, pitch = if kind == "pull" then 0.7 else 1.1 })
-        shoot{ at = chest() + way * 0.6, way = way, speed = a.speed or 36, left = a.range, damage = much, radius = a.radius, size = a.size or 0.34, color = a.color, effect = a.effect, slow = slow, stun = a.stun, pull = if kind == "pull" then a.pull or 12 else nil, width = 0.35, big = true, towers = 0.5 }
+        -- It flies when the hand lets go of it.
+        local function throw()
+            if u.hidden then return end
+            u.at = if you then player.position else body.feet
+            shoot{ at = palm(way, 1), way = way, speed = a.speed or 36, left = a.range, damage = much, radius = a.radius, size = a.size or 0.34, color = a.color, effect = a.effect, slow = slow, stun = a.stun, pull = if kind == "pull" then a.pull or 12 else nil, width = 0.35, big = true, towers = 0.5 }
+        end
+        if arms then after(0.13, throw) else throw() end
     elseif kind == "blast" or kind == "zone" then
         local mark = effect("spell-mark", to, { size = (a.radius or 4) / 1.6, color = a.color })
         after((a.wait or 0.5) + (if kind == "zone" then a.seconds - 0.5 else 0), function() mark:stop() end)
@@ -166,6 +199,7 @@ local function cast(n, way, to)
             for id, o in all do
                 if o.team ~= team and not done[id] and not o.hidden and (o.health or 1) > 0 and far(place(o), u.at) < 1.5 + (o.wide or 0.5) and math.abs(place(o).y - u.at.y) < 3 then
                     done[id] = true
+                    if you then u.dealt, u.dealt_at = (if time() - (u.dealt_at or -9) < 0.9 then u.dealt else 0) + much, time() end
                     send("hit", { object = id, damage = much, from = u.at, by = team, who = self.id, slow = slow, stun = a.stun, push = go * 6 })
                     burst(place(o) + vec(0, 1, 0), { count = 12, speed = 4, color = a.color })
                 end
@@ -265,6 +299,10 @@ on("hit", function(h)
     if push then
         if you then player.velocity = push + vec(0, 1, 0) else body:shove(push) end
     end
+    if much > 14 and u.health > 0 and time() > flinched + 0.7 and time() - last_shot > 0.3 then
+        flinched = time()
+        gesture("Flinch")
+    end
     if you and much > 4 then
         camera.shake(math.clamp(much / 120, 0.08, 0.5))
         sound("punch", { volume = math.clamp(much / 60, 0.2, 0.8), pitch = 0.9 })
@@ -297,7 +335,7 @@ on("earn", function(e)
         u.max += more
         if not u.hidden then u.health += more end
         if you then
-            effect("level-up", player, { size = 0.7 })
+            effect("level-gain", player)
             send("say", { words = `Level {n}`, seconds = 1.6 })
         end
     end
@@ -360,6 +398,7 @@ local function display()
         show("foe", "")
     end
     show("back_in", if u.hidden then math.ceil(u.back_at - time()) else 0)
+    show("dealt", if time() - (u.dealt_at or -9) < 0.9 then math.floor((u.dealt or 0) + 0.5) else 0)
     show("boon", if time() < boon_until then boon else "")
 end
 
@@ -399,6 +438,7 @@ local function steer()
     if u.hidden or not player.enabled then return end
     if time() < stun_until then
         player.pace = 0
+        player.strafes = false
         return
     end
     player.pace = (1 + gives("speed")) * (if boon == "haste" and time() < boon_until then 1.3 else 1) * (if time() < slow_until then 1 - now_slow else 1)
@@ -406,9 +446,6 @@ local function steer()
     if input.down("primary") and time() >= shot_at and time() >= reload_until then
         to, way = aim()
         fire(way)
-        player.facing = math.deg(math.atan2(-way.x, -way.z))
-    elseif time() - last_shot < 0.35 then
-        player.facing = player.yaw
     elseif clip < SHOT.clip and time() - last_shot > 2.2 then
         clip = SHOT.clip
     end
@@ -421,11 +458,18 @@ local function steer()
             if not way then to, way = aim() end
             if a.does == "dash" and vector.magnitude(flat(player.velocity)) > 2 then way = unit(flat(player.velocity)) end
             if cast(i, way, ground(a, to)) then
-                player.facing = math.deg(math.atan2(-way.x, -way.z))
+                last_shot = math.max(last_shot, time() - 0.3)
             else
                 sound("cancel", { volume = 0.4 })
             end
         end
+    end
+    -- The body looks where the shots go, and the legs step to the side.
+    local aiming = time() - last_shot < 0.75 or input.down("primary")
+    player.strafes = aiming
+    if aiming and arms then
+        body:aim(camera.direction)
+        aim_until = time() + 0.3
     end
 end
 
@@ -669,6 +713,10 @@ end
 
 function update(dt)
     if still then return end
+    if aim_until > 0 and time() > aim_until then
+        body:aim()
+        aim_until = 0
+    end
     if u.hidden then
         if time() >= u.back_at then back() end
         return

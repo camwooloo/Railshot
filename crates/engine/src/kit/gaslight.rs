@@ -2,6 +2,7 @@
 //! and everything that two teams fight over. Warm copper belongs to the first team, cool mint to the second.
 
 use super::*;
+use super::puppet::Gait;
 use Material::*;
 
 pub const BLOCKS: &[Block] = &[
@@ -936,8 +937,8 @@ fn lane_street(m: &mut Maker) {
         m.paint(Gold, 0x7a6038);
         m.block(vec3(0.0, 0.018, z), vec3(0.34, 0.026, 2.5), 0.0);
         m.plate_flat(vec3(0.0, 0.018, z - 1.5), 0.3);
-        m.paint(Glowing, shade_of(c, 0.55));
-        m.block(vec3(0.0, 0.03, z), vec3(0.12, 0.02, 2.3), 0.0);
+        m.paint(Glowing, shade_of(c, 0.2));
+        m.block(vec3(0.0, 0.03, z), vec3(0.07, 0.02, 2.3), 0.0);
     }
 }
 fn shade_of(c: u32, much: f32) -> u32 {
@@ -1717,22 +1718,80 @@ fn eyes(m: &mut Maker, y: f32, z: f32, wide: f32, size: f32, glow: u32) {
     }
 }
 
+/// The bones of somebody who is only clothes, for `Gait::clips`.
+struct Bones {
+    hem: u16,
+    body: u16,
+    chest: u16,
+    head: u16,
+    hat: u16,
+    /// Left and right: arm, forearm, foot.
+    arms: [[u16; 2]; 2],
+    feet: [u16; 2],
+}
+/// Heights of the waist, the chest, the neck and the hat, and for one side the shoulder, the elbow and the foot.
+fn bones(m: &mut Maker, waist: f32, chest: f32, neck: f32, hat: f32, arm: Vec3, elbow: Vec3, foot: f32) -> Bones {
+    let root = m.bone("Root", None, Vec3::ZERO);
+    let body = m.bone("Body", Some(root), vec3(0.0, waist, 0.0));
+    let hem = m.bone("Hem", Some(body), vec3(0.0, waist - 0.12, 0.0));
+    m.swings(&[hem], vec3(0.0, -waist * 0.5, 0.0), 120.0, 7.0, 0.5);
+    let chest = m.bone("Chest", Some(body), vec3(0.0, chest, 0.0));
+    let head = m.bone("Head", Some(chest), vec3(0.0, neck, 0.0));
+    let hat = m.bone("Hat", Some(head), vec3(0.0, hat, 0.0));
+    let side = |m: &mut Maker, s: f32, names: [&'static str; 3]| {
+        let flip = vec3(s, 1.0, 1.0);
+        let a = m.bone(names[0], Some(chest), arm * flip);
+        let f = m.bone(names[1], Some(a), elbow * flip);
+        ([a, f], m.bone(names[2], Some(root), vec3(s * foot, 0.08, 0.0)))
+    };
+    let (left, lf) = side(m, 1.0, ["LeftArm", "LeftFore", "LeftFoot"]);
+    let (right, rf) = side(m, -1.0, ["RightArm", "RightFore", "RightFoot"]);
+    Bones { hem, body, chest, head, hat, arms: [left, right], feet: [lf, rf] }
+}
+/// Boots with nobody in them.
+fn boots(m: &mut Maker, b: &Bones, apart: f32, size: f32, trim: u32) {
+    for (i, s) in [1.0, -1.0].into_iter().enumerate() {
+        m.on(b.feet[i]);
+        m.scaled(vec3(s * apart, 0.0, 0.0), Vec3::splat(size), |m| {
+            m.paint(Walnut, 0x3a2a20);
+            m.lathe(&[(0.0, 0.05), (0.052, 0.06), (0.056, 0.14), (0.068, 0.27), (0.082, 0.36), (0.075, 0.37), (0.05, 0.30), (0.0, 0.29)], 14);
+            m.lump(vec3(0.0, 0.062, 0.075), vec3(0.058, 0.054, 0.125), 2, 0.0, false);
+            m.lump(vec3(0.0, 0.06, -0.01), vec3(0.055, 0.06, 0.07), 1, 0.0, false);
+            m.paint(Iron, 0x1c1716);
+            m.block(vec3(0.0, 0.014, 0.085), vec3(0.108, 0.028, 0.21), 0.012);
+            m.block(vec3(0.0, 0.02, -0.035), vec3(0.095, 0.04, 0.075), 0.01);
+            m.paint(Gold, trim);
+            m.lathe_at(Vec3::Y * 0.325, &[(0.076, 0.0), (0.086, 0.002), (0.088, 0.022), (0.078, 0.024)], 14);
+            m.cube(vec3(0.0, 0.115, 0.07), vec3(0.05, 0.03, 0.02));
+        });
+    }
+}
+
 fn coat_runner(m: &mut Maker) {
     let t = team(m);
+    let b = bones(m, 0.9, 1.0, 1.39, 1.53, vec3(0.2, 1.27, 0.0), vec3(0.3, 0.98, 0.07), 0.105);
+    boots(m, &b, 0.105, 0.98, t.trim);
+    m.on_cloth(&[(0.36, b.hem), (0.84, b.body), (1.12, b.chest)]);
     m.paint(Plaster, t.cloth);
     // The coat hangs open at the bottom and narrows to nothing behind.
-    drape(m, &[(0.14, 0.30, 0.27, -0.05), (0.30, 0.285, 0.25, -0.03), (0.55, 0.235, 0.20, 0.0), (0.80, 0.19, 0.155, 0.01), (0.92, 0.18, 0.145, 0.01), (1.10, 0.215, 0.15, 0.0), (1.26, 0.235, 0.14, -0.005), (1.34, 0.17, 0.115, 0.0), (1.38, 0.10, 0.09, 0.01)], 8.0, 0.13, 40);
+    drape(m, &[(0.33, 0.325, 0.30, -0.06), (0.42, 0.30, 0.265, -0.035), (0.55, 0.235, 0.20, 0.0), (0.80, 0.19, 0.155, 0.01), (0.92, 0.18, 0.145, 0.01), (1.10, 0.215, 0.15, 0.0), (1.26, 0.235, 0.14, -0.005), (1.34, 0.17, 0.115, 0.0), (1.38, 0.10, 0.09, 0.01)], 8.0, 0.13, 40);
+    m.on(b.hem);
     m.paint(Glowing, t.glow);
-    m.lathe_at(vec3(0.0, 0.0, -0.03), &[(0.0, 0.0), (0.05, 0.14), (0.12, 0.3), (0.0, 0.34)], 9);
-    for s in [-1.0, 1.0] {
+    m.lathe_at(vec3(0.0, 0.30, -0.02), &[(0.0, 0.0), (0.05, 0.06), (0.11, 0.2), (0.0, 0.26)], 9);
+    for (i, s) in [1.0, -1.0].into_iter().enumerate() {
+        m.on(b.chest);
         // Collar, sleeves and hands.
         m.paint(Plaster, t.cloth);
         m.turned(vec3(s * 0.085, 1.40, 0.075), Quat::from_rotation_y(s * 0.5) * Quat::from_rotation_z(s * -0.25), |m| m.plate(&[vec2(-0.05, -0.08), vec2(0.05, -0.06), vec2(0.07, 0.07), vec2(-0.03, 0.09)], Vec3::ZERO, 0.022));
         m.turned(vec3(s * 0.07, 1.2, 0.145), Quat::from_rotation_x(-0.12) * Quat::from_rotation_z(s * 0.3), |m| m.plate(&[vec2(-0.045, 0.12), vec2(0.0, -0.13), vec2(0.05, 0.0), vec2(0.045, 0.13)], Vec3::ZERO, 0.02));
+        let [arm, fore] = b.arms[i];
+        m.on_cloth(&[(0.95, fore), (1.03, arm), (1.22, arm), (1.29, b.chest)]);
         m.tube(&[(vec3(s * 0.2, 1.27, 0.0), 0.075), (vec3(s * 0.285, 1.1, 0.02), 0.07), (vec3(s * 0.3, 0.97, 0.1), 0.066), (vec3(s * 0.25, 0.94, 0.25), 0.072)], 12);
+        m.on(fore);
         m.paint(Gold, t.trim);
         m.turned(vec3(s * 0.248, 0.94, 0.245), Quat::from_rotation_x(1.25), |m| m.lathe(&[(0.06, -0.012), (0.079, -0.012), (0.079, 0.016), (0.055, 0.016)], 12));
         m.turned(vec3(s * 0.235, 0.945, 0.33), Quat::from_rotation_x(-1.35), |m| glove(m, Vec3::ZERO, s, 1.0, 0x1e1a1a));
+        m.on(b.chest);
         for k in 0..3 {
             m.paint(Gold, t.trim);
             m.turned(vec3(s * 0.05, 1.06 - k as f32 * 0.13, 0.155 + k as f32 * 0.012), Quat::from_rotation_x(PI * 0.5), |m| m.lathe(&[(0.0, 0.0), (0.016, 0.0), (0.012, 0.01), (0.0, 0.008)], 9));
@@ -1740,25 +1799,40 @@ fn coat_runner(m: &mut Maker) {
         m.paint(Plaster, t.trim);
         m.block(vec3(s * 0.2, 1.335, 0.0), vec3(0.11, 0.02, 0.06), 0.005);
     }
+    m.on(b.body);
     m.paint(Walnut, 0x2c1e18);
     m.scaled(vec3(0.0, 0.88, 0.01), vec3(1.0, 1.0, 0.82), |m| m.lathe(&[(0.18, 0.0), (0.2, 0.004), (0.2, 0.05), (0.18, 0.054)], 24));
     m.paint(Gold, t.trim);
     m.cube(vec3(0.0, 0.907, 0.176), vec3(0.07, 0.065, 0.02));
+    m.on(b.chest);
     // A scarf in the colour of the light, and its loose end.
     m.paint(Plaster, t.metal);
     let scarf: Vec<(Vec3, f32)> = (0..=14).map(|i| { let a = i as f32 / 14.0 * TAU; (vec3(a.sin() * 0.115, 1.375 + a.cos() * 0.015, a.cos() * 0.1 + 0.01), 0.036) }).collect();
     m.tube(&scarf, 8);
+    let scarf = m.bone("Scarf", Some(b.chest), vec3(-0.06, 1.36, -0.1));
+    let end = [scarf, m.bone("ScarfEnd", Some(scarf), vec3(-0.12, 1.27, -0.31))];
+    m.swings(&end, vec3(-0.05, -0.10, -0.21), 30.0, 4.0, 1.0);
+    m.on_way([(vec3(-0.06, 1.36, -0.1), end[0]), (vec3(-0.17, 1.17, -0.52), end[1])]);
     m.tube(&[(vec3(-0.06, 1.36, -0.1), 0.035), (vec3(-0.13, 1.32, -0.24), 0.034), (vec3(-0.11, 1.22, -0.38), 0.03), (vec3(-0.17, 1.17, -0.52), 0.016)], 7);
+    m.on(b.head);
     eyes(m, 1.47, 0.115, 0.042, 0.019, t.glow);
+    m.on(b.hat);
     hat(m, vec3(0.0, 1.53, 0.0), 0.92, 0x241d1e, t.trim, 0.15);
+    Gait { speed: 3.7, seconds: 0.50, lift: 0.15, hips: 0.85, swing: 34.0, left: 1.0, heavy: 0.0 }.clips(m);
+    Gait::empties(m, 1.7);
 }
 
 fn coat_bruiser(m: &mut Maker) {
     let t = team(m);
+    let b = bones(m, 0.96, 1.08, 1.74, 1.94, vec3(0.46, 1.56, 0.0), vec3(0.655, 1.14, 0.12), 0.18);
+    boots(m, &b, 0.18, 1.35, t.trim);
+    m.on_cloth(&[(0.42, b.hem), (0.92, b.body), (1.2, b.chest)]);
     m.paint(Plaster, t.cloth);
-    drape(m, &[(0.12, 0.44, 0.38, -0.05), (0.35, 0.42, 0.36, -0.03), (0.75, 0.38, 0.31, 0.0), (1.05, 0.40, 0.31, 0.02), (1.35, 0.50, 0.33, 0.01), (1.58, 0.52, 0.30, -0.01), (1.70, 0.36, 0.24, 0.0), (1.76, 0.18, 0.16, 0.03)], 9.0, 0.10, 48);
+    drape(m, &[(0.38, 0.47, 0.41, -0.06), (0.48, 0.43, 0.37, -0.035), (0.75, 0.38, 0.31, 0.0), (1.05, 0.40, 0.31, 0.02), (1.35, 0.50, 0.33, 0.01), (1.58, 0.52, 0.30, -0.01), (1.70, 0.36, 0.24, 0.0), (1.76, 0.18, 0.16, 0.03)], 9.0, 0.10, 48);
+    m.on(b.hem);
     m.paint(Glowing, t.glow);
-    m.lathe_at(vec3(0.0, 0.0, -0.03), &[(0.0, 0.0), (0.08, 0.12), (0.2, 0.3), (0.0, 0.36)], 9);
+    m.lathe_at(vec3(0.0, 0.34, -0.03), &[(0.0, 0.0), (0.08, 0.08), (0.18, 0.22), (0.0, 0.3)], 9);
+    m.on(b.chest);
     // A breastplate like the door of a stove.
     m.paint(Iron, 0x3a3436);
     m.turned(vec3(0.0, 1.3, 0.27), Quat::from_rotation_x(PI * 0.5), |m| {
@@ -1774,14 +1848,18 @@ fn coat_bruiser(m: &mut Maker) {
             m.lump(polar(0.232, a) + Vec3::Y * 0.085, Vec3::splat(0.017), 0, 0.0, false);
         }
     });
-    for s in [-1.0, 1.0] {
+    for (i, s) in [1.0, -1.0].into_iter().enumerate() {
+        let [arm, fore] = b.arms[i];
+        m.on_cloth(&[(1.06, fore), (1.22, arm)]);
         m.paint(Plaster, t.cloth);
         m.tube(&[(vec3(s * 0.44, 1.56, 0.0), 0.15), (vec3(s * 0.64, 1.28, 0.05), 0.14), (vec3(s * 0.66, 1.05, 0.18), 0.12)], 14);
+        m.on(arm);
         m.paint(Gold, t.metal);
         m.lump(vec3(s * 0.48, 1.64, 0.0), vec3(0.2, 0.12, 0.19), 2, 0.0, false);
         m.paint(Gold, t.trim);
         m.turned(vec3(s * 0.48, 1.62, 0.0), Quat::from_rotation_z(s * -0.35), |m| m.lathe(&[(0.18, -0.02), (0.215, -0.015), (0.215, 0.015), (0.18, 0.02)], 20));
         // Fists of iron.
+        m.on(fore);
         m.at(vec3(s * 0.64, 0.84, 0.30), 0.0, |m| {
             m.paint(Iron, 0x45403e);
             m.cube(Vec3::ZERO, vec3(0.24, 0.24, 0.24));
@@ -1794,15 +1872,19 @@ fn coat_bruiser(m: &mut Maker) {
             m.paint(Gold, t.trim);
             m.turned(vec3(0.0, 0.15, -0.05), Quat::from_rotation_x(-0.5), |m| m.lathe(&[(0.12, -0.04), (0.16, -0.03), (0.17, 0.05), (0.13, 0.07)], 16));
         });
+        m.on(b.chest);
         m.paint(Plaster, t.cloth);
         m.turned(vec3(s * 0.15, 1.78, 0.1), Quat::from_rotation_y(s * 0.5) * Quat::from_rotation_z(s * -0.35), |m| m.plate(&[vec2(-0.08, -0.1), vec2(0.09, -0.08), vec2(0.1, 0.08), vec2(-0.05, 0.1)], Vec3::ZERO, 0.03));
     }
+    m.on(b.body);
     m.paint(Walnut, 0x2c1e18);
     m.scaled(vec3(0.0, 0.94, 0.0), vec3(1.0, 1.0, 0.82), |m| m.lathe(&[(0.37, 0.0), (0.405, 0.005), (0.405, 0.1), (0.37, 0.105)], 28));
     m.paint(Gold, t.trim);
     m.cube(vec3(0.0, 0.99, 0.335), vec3(0.14, 0.12, 0.03));
+    m.on(b.head);
     eyes(m, 1.86, 0.16, 0.055, 0.025, t.glow);
     // A round hat.
+    m.on(b.hat);
     m.turned(vec3(0.0, 1.94, 0.02), Quat::from_rotation_x(0.08), |m| {
         m.paint(Plaster, 0x1e1a1c);
         m.lathe(&[(0.14, -0.01), (0.22, 0.0), (0.245, 0.03), (0.235, 0.035), (0.16, 0.02)], 24);
@@ -1810,40 +1892,60 @@ fn coat_bruiser(m: &mut Maker) {
         m.paint(Gold, t.trim);
         m.lathe(&[(0.166, 0.012), (0.176, 0.014), (0.176, 0.05), (0.166, 0.052)], 22);
     });
+    Gait { speed: 3.7, seconds: 0.62, lift: 0.17, hips: 0.95, swing: 30.0, left: 1.0, heavy: 0.45 }.clips(m);
+    Gait::empties(m, 2.1);
 }
 
 fn coat_mender(m: &mut Maker) {
     let t = team(m);
+    let b = bones(m, 0.9, 1.0, 1.42, 1.5, vec3(0.17, 1.22, 0.02), vec3(0.27, 1.13, 0.13), 0.09);
+    boots(m, &b, 0.09, 0.9, t.trim);
+    m.on_cloth(&[(0.34, b.hem), (0.84, b.body), (1.12, b.chest)]);
     m.paint(Plaster, 0xb8a888);
     m.vary(0.03);
-    drape(m, &[(0.12, 0.26, 0.24, -0.04), (0.32, 0.25, 0.22, -0.02), (0.65, 0.2, 0.17, 0.0), (1.0, 0.16, 0.13, 0.01), (1.3, 0.16, 0.115, 0.0), (1.4, 0.09, 0.08, 0.0)], 7.0, 0.13, 36);
+    drape(m, &[(0.31, 0.285, 0.265, -0.05), (0.42, 0.25, 0.225, -0.025), (0.65, 0.2, 0.17, 0.0), (1.0, 0.16, 0.13, 0.01), (1.3, 0.16, 0.115, 0.0), (1.4, 0.09, 0.08, 0.0)], 7.0, 0.13, 36);
     m.paint(Glowing, t.glow);
-    m.lathe_at(vec3(0.0, 0.0, -0.02), &[(0.0, 0.0), (0.05, 0.14), (0.12, 0.3), (0.0, 0.34)], 9);
+    m.on(b.hem);
+    m.lathe_at(vec3(0.0, 0.28, -0.02), &[(0.0, 0.0), (0.05, 0.06), (0.1, 0.2), (0.0, 0.26)], 9);
+    m.on(b.chest);
     // A short cloak and a deep hood.
     m.paint(Plaster, t.cloth);
     drape(m, &[(0.78, 0.33, 0.27, -0.04), (0.98, 0.3, 0.235, -0.03), (1.2, 0.255, 0.18, -0.01), (1.35, 0.17, 0.13, 0.0), (1.42, 0.1, 0.1, 0.01)], 7.0, 0.12, 40);
+    m.on(b.hat);
     m.lump(vec3(0.0, 1.55, -0.055), vec3(0.155, 0.185, 0.15), 3, 0.03, false);
     let rim: Vec<(Vec3, f32)> = (0..=18).map(|i| { let a = (i as f32 / 18.0 - 0.5) * 5.0; (vec3(a.sin() * 0.125, 1.53 + a.cos() * 0.16 + if a.abs() < 0.2 { 0.02 } else { 0.0 }, 0.05 + a.cos() * 0.035), 0.03) }).collect();
     m.tube(&rim, 8);
     m.tube(&[(vec3(0.0, 1.70, -0.08), 0.06), (vec3(0.0, 1.72, -0.2), 0.04), (vec3(0.02, 1.64, -0.3), 0.015)], 8);
+    m.on(b.head);
     eyes(m, 1.53, 0.10, 0.04, 0.018, t.glow);
+    m.on(b.chest);
     m.paint(Gold, t.trim);
     m.turned(vec3(0.0, 1.36, 0.125), Quat::from_rotation_x(PI * 0.5), |m| m.lathe(&[(0.0, 0.0), (0.04, 0.0), (0.035, 0.015), (0.0, 0.02)], 12));
+    m.on(b.arms[0][0]);
     m.paint(Plaster, t.cloth);
     m.tube(&[(vec3(0.17, 1.22, 0.02), 0.06), (vec3(0.27, 1.12, 0.12), 0.06), (vec3(0.27, 1.16, 0.27), 0.07)], 10);
     m.turned(vec3(0.27, 1.18, 0.33), Quat::from_rotation_x(-1.1), |m| glove(m, Vec3::ZERO, 1.0, 0.95, 0x2a2422));
     m.paint(Gold, t.metal);
     m.bar(vec3(0.27, 0.42, 0.38), vec3(0.27, 1.98, 0.38), 0.016, 8);
     m.tube(&[(vec3(0.27, 1.97, 0.38), 0.016), (vec3(0.25, 2.08, 0.4), 0.016), (vec3(0.17, 2.1, 0.45), 0.015), (vec3(0.12, 2.02, 0.48), 0.012)], 7);
+    let lamp = m.bone("Lamp", Some(b.arms[0][0]), vec3(0.12, 2.02, 0.48));
+    m.swings(&[lamp], vec3(0.0, -0.3, 0.0), 40.0, 2.0, 0.8);
     lantern(m, vec3(0.12, 1.66, 0.48), 0.42, t.glow, 0x4a3a28);
+    Gait { speed: 3.7, seconds: 0.50, lift: 0.13, hips: 0.85, swing: 24.0, left: 0.16, heavy: 0.0 }.clips(m);
+    Gait::empties(m, 1.8);
 }
 
 fn gutter_golem(m: &mut Maker) {
+    let root = m.bone("Root", None, Vec3::ZERO);
+    let body = m.bone("Body", Some(root), vec3(0.0, 0.6, 0.0));
+    let chest = m.bone("Chest", Some(body), vec3(0.0, 0.92, 0.0));
+    let head = m.bone("Head", Some(chest), vec3(0.02, 1.46, 0.1));
     let moss = [0x2a3a22, 0x3c5430, 0x546e3c];
     // A body of bricks that hardly holds together.
     for i in 0..58 {
         let y = m.r(0.55, 1.45);
         let a = i as f32 * 2.4;
+        m.on(if y < 0.9 { body } else { chest });
         let r = 0.36 + 0.16 * ((y - 0.5) * 2.6).sin();
         let c = m.pick(&[0x7c4236, 0x8a5a44, 0x5d3a3c, 0x6a6662]);
         m.paint(if c == 0x6a6662 { Stone } else { Bricks }, c);
@@ -1851,6 +1953,7 @@ fn gutter_golem(m: &mut Maker) {
         let (tilt, size) = (Quat::from_rotation_y(a + 0.3) * Quat::from_rotation_x(m.r(-0.3, 0.3)) * Quat::from_rotation_z(m.r(-0.35, 0.35)), vec3(m.r(0.2, 0.3), m.r(0.1, 0.14), 0.16));
         m.turned(polar(r, a) * vec3(1.15, 1.0, 0.9) + Vec3::Y * y, tilt, |m| m.block(Vec3::ZERO, size, 0.015));
     }
+    m.on(chest);
     m.paint(Glowing, 0xff7a2a);
     m.lump(vec3(0.0, 1.0, 0.0), vec3(0.42, 0.48, 0.34), 2, 0.1, true);
     // The lid of a manhole on the chest.
@@ -1862,25 +1965,35 @@ fn gutter_golem(m: &mut Maker) {
         }
         m.lathe(&[(0.07, 0.03), (0.06, 0.06), (0.0, 0.065)], 12);
     });
-    for s in [-1.0, 1.0] {
+    for (s, names) in [(1.0, ["LeftLeg", "LeftFoot", "LeftArm", "LeftFore"]), (-1.0, ["RightLeg", "RightFoot", "RightArm", "RightFore"])] {
         // Legs of stone, arms of pipe.
+        let arm = m.bone(names[2], Some(chest), vec3(s * 0.42, 1.36, 0.0));
+        let fore = m.bone(names[3], Some(arm), vec3(s * 0.79, 1.06, 0.09));
+        let foot = m.bone(names[1], Some(root), vec3(s * 0.28, 0.14, 0.02));
+        m.bone(names[0], Some(body), vec3(s * 0.25, 0.62, 0.0));
         m.paint(Stone, 0x66625e);
         m.lump(vec3(s * 0.25, 0.42, 0.0), vec3(0.16, 0.24, 0.17), 2, 0.12, true);
+        m.on(foot);
         m.lump(vec3(s * 0.28, 0.12, 0.06), vec3(0.19, 0.13, 0.25), 2, 0.12, true);
+        m.on_cloth(&[(1.0, fore), (1.12, arm)]);
         m.paint(Steel, 0x7c5a3c);
         m.tube(&[(vec3(s * 0.42, 1.36, 0.0), 0.10), (vec3(s * 0.68, 1.3, 0.04), 0.10), (vec3(s * 0.78, 1.16, 0.06), 0.10), (vec3(s * 0.8, 0.86, 0.14), 0.09)], 12);
         for p in [vec3(s * 0.52, 1.34, 0.02), vec3(s * 0.79, 1.04, 0.09)] {
+            m.on(arm);
             m.paint(Iron, 0x3a3c3e);
             m.lump(p, vec3(0.13, 0.13, 0.13), 1, 0.0, false);
         }
+        m.on(fore);
         m.paint(Stone, 0x716c66);
         m.lump(vec3(s * 0.82, 0.62, 0.2), vec3(0.2, 0.22, 0.2), 2, 0.14, true);
         for k in 0..3 {
             m.lump(vec3(s * (0.74 + k as f32 * 0.09), 0.46, 0.33), vec3(0.055, 0.11, 0.07), 1, 0.1, true);
         }
+        m.on(chest);
         m.crown(vec3(s * 0.36, 1.5, -0.08), vec3(0.2, 0.09, 0.18), 46, 0.07, &moss);
     }
     // A street lamp for a head.
+    m.on(head);
     m.turned(vec3(0.02, 1.46, 0.1), Quat::from_rotation_x(0.22) * Quat::from_rotation_z(-0.12), |m| {
         m.paint(Iron, 0x2c3431);
         m.post(vec3(0.0, -0.1, 0.0), 0.07, 0.05, 0.22, 10);
@@ -1891,10 +2004,15 @@ fn gutter_golem(m: &mut Maker) {
         }
     });
     m.lamp(vec3(0.0, 1.8, 0.3), 0xff9a40, 3.0, 4.5);
+    Gait { speed: 3.4, seconds: 0.78, lift: 0.18, hips: 0.55, swing: 24.0, left: 1.0, heavy: 0.6 }.clips(m);
+    Gait::breaks(m, 2.0);
 }
 
 fn boiler_giant(m: &mut Maker) {
     let copper = 0x9a5a34;
+    let root = m.bone("Root", None, Vec3::ZERO);
+    let body = m.bone("Body", Some(root), vec3(0.0, 1.8, 0.0));
+    let chest = m.bone("Chest", Some(body), vec3(0.0, 2.0, 0.0));
     // The boiler, lying a little back.
     m.turned(vec3(0.0, 2.7, 0.0), Quat::from_rotation_x(-0.12), |m| {
         m.paint(Steel, copper);
@@ -1944,24 +2062,34 @@ fn boiler_giant(m: &mut Maker) {
     });
     for s in [-1.0, 1.0] {
         // Short, strong legs.
+        let names = if s > 0.0 { ["LeftLeg", "LeftFoot", "LeftArm", "LeftFore"] } else { ["RightLeg", "RightFoot", "RightArm", "RightFore"] };
+        let arm = m.bone(names[2], Some(chest), vec3(s * 1.5, 3.4, 0.0));
+        let fore = m.bone(names[3], Some(arm), vec3(s * 2.13, 2.35, 0.2));
+        let foot = m.bone(names[1], Some(root), vec3(s * 0.95, 0.3, 0.0));
+        m.bone(names[0], Some(body), vec3(s * 0.7, 1.75, 0.0));
         m.paint(Iron, 0x3e3836);
         m.tube(&[(vec3(s * 0.7, 1.75, 0.0), 0.36), (vec3(s * 0.95, 1.05, 0.15), 0.32), (vec3(s * 0.95, 0.4, 0.0), 0.28)], 14);
         m.paint(Gold, BRASS);
         m.lump(vec3(s * 0.96, 1.05, 0.2), Vec3::splat(0.36), 2, 0.0, false);
         m.paint(Iron, 0x35302e);
+        m.on(foot);
         m.cube(vec3(s * 0.98, 0.2, 0.18), vec3(0.85, 0.4, 1.3));
         for k in 0..3 {
             m.cube(vec3(s * 0.98 + (k as f32 - 1.0) * 0.28, 0.16, 0.92), vec3(0.24, 0.3, 0.34));
         }
         // Arms with a piston, and fists like anvils.
+        m.on(arm);
         m.paint(Gold, BRASS);
         m.lump(vec3(s * 1.5, 3.4, 0.0), Vec3::splat(0.46), 2, 0.0, false);
         m.paint(Iron, 0x3e3836);
         m.tube(&[(vec3(s * 1.6, 3.35, 0.0), 0.27), (vec3(s * 2.1, 2.6, 0.1), 0.25), (vec3(s * 2.15, 2.3, 0.3), 0.25)], 12);
+        m.on(fore);
         m.paint(Steel, copper);
         m.tube(&[(vec3(s * 2.15, 2.4, 0.25), 0.34), (vec3(s * 2.15, 1.5, 0.7), 0.42)], 16);
+        m.on_cloth(&[(1.9, fore), (3.1, arm)]);
         m.paint(Steel, 0xb0aca4);
         m.bar(vec3(s * 1.78, 3.1, 0.25), vec3(s * 1.95, 1.9, 0.75), 0.07, 9);
+        m.on(fore);
         m.paint(Iron, 0x35302e);
         m.turned(vec3(s * 2.15, 1.15, 0.9), Quat::from_rotation_x(-0.45), |m| {
             m.cube(Vec3::ZERO, vec3(0.85, 0.72, 0.8));
@@ -1973,6 +2101,8 @@ fn boiler_giant(m: &mut Maker) {
         });
     }
     m.lamp(vec3(0.0, 2.3, 2.4), 0xff6a1e, 16.0, 11.0);
+    Gait { speed: 3.4, seconds: 1.3, lift: 0.42, hips: 1.6, swing: 20.0, left: 1.0, heavy: 1.0 }.clips(m);
+    Gait::breaks(m, 3.4);
 }
 
 fn boon_ring(m: &mut Maker) {

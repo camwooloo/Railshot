@@ -2184,6 +2184,8 @@ impl Pose<'_> {
 fn moves(d: &Doll) -> Result<Vec<Clip>, String> {
     let bones: Vec<_> = d.bones.iter().map(|(name, parent, at)| (name.clone(), *parent, *at)).collect();
     let mut all = super::moves::read(include_bytes!("anime_moves.glb"), &bones)?;
+    // What the arms do in a fight, from `tools/motion/fight_moves.py`.
+    all.extend(super::moves::read(include_bytes!("fight_moves.glb"), &bones)?);
     for c in &mut all {
         c.speed = [("Walk", 1.5), ("Run", 5.0), ("Sprint", 8.8)].iter().find(|(n, _)| *n == c.name).map_or(0.0, |(_, s)| *s);
     }

@@ -125,6 +125,8 @@ pub struct Player {
     pub pitch: f32,
     /// Where the body faces.
     pub facing: f32,
+    /// Whether the body looks where the view does, however it walks. Scripts turn it on while somebody aims.
+    pub strafes: bool,
     old_facing: f32,
     old_feel: Feel,
     feel: Feel,
@@ -195,6 +197,7 @@ impl Player {
             yaw,
             pitch: if settings.kind == PlayerKind::ThirdPerson { -0.22 } else { 0.0 },
             facing: yaw,
+            strafes: false,
             old_facing: yaw,
             enabled: true,
             pace: 1.0,
@@ -378,6 +381,7 @@ impl Player {
                     self.facing += short_way(self.facing, (-self.velocity.x).atan2(-self.velocity.z)) * soon(18.0);
                 }
             }
+            _ if self.strafes => self.facing += short_way(self.facing, self.yaw) * (1.0 - (-STEP * 18.0).exp()),
             _ if wish.length_squared() > 0.01 => {
                 let to = (-wish.x).atan2(-wish.z);
                 self.facing += short_way(self.facing, to) * (1.0 - (-STEP * 14.0).exp());

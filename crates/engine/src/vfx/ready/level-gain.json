@@ -1,0 +1,12 @@
+{
+  "about": "A short golden breath of light around somebody who got better, small enough for the middle of a fight.",
+  "seconds": 0.5,
+  "sound": "level-up",
+  "sound_volume": 0.7,
+  "light": {"color": "#ffd070", "strength": 12, "range": 4, "height": 1, "fade": [[0, 0], [0.1, 1], [0.6, 0]]},
+  "layers": [
+    {"name": "Wave", "look": "ring", "facing": "flat", "burst": 1, "rate": 0, "life": 0.55, "life_mix": 0, "size": 2.2, "size_mix": 0, "speed": 0, "raise": 0.05, "grow": [[0, 0.1], [0.4, 0.75], [1, 1]], "colors": [{"at": 0, "color": "#ffdca0"}, {"at": 1, "color": "#ff9020"}], "fade": [[0, 0.8], [1, 0]], "glow": 2, "soft": 0},
+    {"name": "Ribbons", "form": "trails", "burst": 4, "rate": 0, "life": 0.8, "life_mix": 0.15, "from": "ring", "wide": 0.7, "tall": 0, "speed": 2.2, "speed_mix": 0.2, "spread": 0, "drag": 0.5, "swirl": 320, "trail": 0.25, "size": 0.025, "follow": true, "colors": [{"at": 0, "color": "#ffe9b0"}, {"at": 1, "color": "#ff9a20"}], "fade": [[0, 0], [0.15, 1], [0.6, 0.7], [1, 0]], "glow": 4, "soft": 0},
+    {"name": "Motes", "look": "star", "rate": 0, "burst": 9, "life": 0.9, "from": "disc", "wide": 0.6, "tall": 0.4, "speed": 1.4, "spread": 16, "drag": 0.9, "spin": 180, "size": 0.07, "size_mix": 0.5, "follow": true, "grow": [[0, 0.3], [0.2, 1], [1, 0]], "colors": [{"at": 0, "color": "#fff0a0"}, {"at": 1, "color": "#ffb030"}], "fade": [[0, 1], [0.8, 1], [1, 0]], "glow": 3, "shine": 0.7, "soft": 0}
+  ]
+}
