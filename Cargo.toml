@@ -25,6 +25,10 @@ codegen-units = 1
 panic = "unwind"
 debug = "line-tables-only"
 
+# The tests make, move and measure thousands of shapes. Without this they take over an hour.
+[profile.test]
+opt-level = 1
+
 # Quick optimised build while working: cargo build --profile fast
 [profile.fast]
 inherits = "release"

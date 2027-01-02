@@ -1,9 +1,9 @@
 //! The deathmatch in the hands of whoever plays: going in and out of it, what each kill and each pack gives, what the announcer says, what
 //! is drawn of it, and its pages in the menu. Its rules are in `deathmatch`.
 use crate::app::App;
-use crate::app::menu::{DEATHMATCH, MATCH};
 use crate::app::menu::kit::MenuKit;
 use crate::app::menu::rows::span;
+use crate::app::menu::{DEATHMATCH, MATCH};
 use crate::bots::Bot;
 use crate::deathmatch::{self as dm, Call, Deathmatch, starts};
 use crate::math::*;

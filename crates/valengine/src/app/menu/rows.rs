@@ -1,6 +1,8 @@
 //! The rows of a list: sliders, pairs of buttons, lists to choose from, colors and keys.
 use super::desk::key;
-use super::kit::{BOTTOM, Look, MenuKit, SOFT, accent, bone, hex, hue_of, ink, of_hue, packed, plain};
+use super::kit::{
+    BOTTOM, Look, MenuKit, SOFT, accent, bone, hex, hue_of, ink, of_hue, packed, plain,
+};
 use super::typing::Look as Field;
 use crate::ui::game::art::{Face, HudColor, HudSound};
 use crate::ui::game::shapes::blend;

@@ -47,7 +47,13 @@ impl GameHud {
         let title = format!("First to {goal}");
         let wide = art.measure(Face::Bold, 11.0, &title, 0.0)[0] + 24.0;
         art.panel([LEFT, y], [wide, 26.0], 13.0, GLASS);
-        art.centered(Face::Bold, 11.0, [LEFT + wide / 2.0, y + 13.0], &title, BONE);
+        art.centered(
+            Face::Bold,
+            11.0,
+            [LEFT + wide / 2.0, y + 13.0],
+            &title,
+            BONE,
+        );
         y += 33.0;
         for k in (0..others).chain(last) {
             let c = &cards[k];

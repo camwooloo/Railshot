@@ -562,7 +562,13 @@ impl MenuKit {
 
     /// The bar of pages: what is played, the pages with their signs, and at its foot the way back to the game. True when another page was
     /// chosen.
-    pub fn bar_of_pages(&mut self, over: &str, title: &str, names: &[(&str, &str)], page: &mut usize) -> bool {
+    pub fn bar_of_pages(
+        &mut self,
+        over: &str,
+        title: &str,
+        names: &[(&str, &str)],
+        page: &mut usize,
+    ) -> bool {
         const TALL: f32 = 50.0;
         const PITCH: f32 = 56.0;
         const FROM: f32 = 138.0;
@@ -571,8 +577,10 @@ impl MenuKit {
         self.art.rect([wide - 1.0, 0.0], [1.0, 1080.0], bone(0.07));
         if roomy {
             let title = self.shortened(Face::Title, 19.0, title, wide - 48.0);
-            self.art.line(Face::Medium, 10.0, 26.0, 50.0, over, bone(0.5));
-            self.art.line(Face::Title, 19.0, 26.0, 78.0, &title, bone(1.0));
+            self.art
+                .line(Face::Medium, 10.0, 26.0, 50.0, over, bone(0.5));
+            self.art
+                .line(Face::Title, 19.0, 26.0, 78.0, &title, bone(1.0));
         }
         let goal = FROM + PITCH * *page as f32;
         let y = self.glide("mark", goal, 22.0);
@@ -671,7 +679,12 @@ impl MenuKit {
         let start = from + 4.0 + wide.iter().take(current).sum::<f32>();
         let mark = self.glide("submark", start, 22.0);
         let size = self.glide("submark size", wide[current.min(wide.len() - 1)], 22.0);
-        (self.art).soft_panel([mark, Y + 4.0], [size, TALL - 8.0], TALL / 2.0 - 4.0, bone(0.96));
+        (self.art).soft_panel(
+            [mark, Y + 4.0],
+            [size, TALL - 8.0],
+            TALL / 2.0 - 4.0,
+            bone(0.96),
+        );
         let mut x = from + 4.0;
         for (k, n) in names.iter().enumerate() {
             let w = wide[k];
@@ -824,7 +837,7 @@ impl MenuKit {
             let mut came = false;
             for c in d.text.chars() {
                 let v = c as u32;
-                if v >= 32 && v < 0x800 && v != 127 && text.len() + 3 < most {
+                if (32..0x800).contains(&v) && v != 127 && text.len() + 3 < most {
                     text.push(c);
                     came = true;
                 }
@@ -1043,8 +1056,16 @@ impl MenuKit {
         let tall = if check.is_some() { 300.0 } else { 260.0 };
         self.art.rect([0.0; 2], all, color(0.0, 0.0, 0.0, 0.62));
         let c = self.center();
-        self.art.panel([x, y], [wide, tall], 22.0, hex(0x1E_1B19, 0.99));
-        (self.art).line(Face::Title, 19.0, x + 40.0, y + 46.0, &plain(title), bone(1.0));
+        self.art
+            .panel([x, y], [wide, tall], 22.0, hex(0x1E_1B19, 0.99));
+        (self.art).line(
+            Face::Title,
+            19.0,
+            x + 40.0,
+            y + 46.0,
+            &plain(title),
+            bone(1.0),
+        );
         let at = [x + 40.0, y + 78.0];
         self.paragraph(Face::Regular, 11.0, at, wide - 80.0, text, bone(0.8));
         if let Some((name, on)) = check {
@@ -1077,7 +1098,7 @@ impl MenuKit {
     /// Forgets what was not touched for a while.
     pub fn tidy(&mut self) {
         let old = self.desk.frame.saturating_sub(600);
-        if self.desk.frame % 600 == 0 {
+        if self.desk.frame.is_multiple_of(600) {
             self.touches.retain(|_, t| t.frame > old);
             self.glides.retain(|_, g| g.1 > old);
         }

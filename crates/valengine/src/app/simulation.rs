@@ -1,8 +1,8 @@
 //! Player movement, camera and weapon, once per frame.
 use crate::app::combat::look;
 use crate::app::{App, KNIFE};
-use crate::deathmatch::Deathmatch;
 use crate::bots::pose::Region;
+use crate::deathmatch::Deathmatch;
 use crate::math::{DEGREES, Vec3, clamp, dot, length, remainder, up, vec3};
 use crate::physics::collision::UNTYPED;
 use crate::player::footsteps::Foot;

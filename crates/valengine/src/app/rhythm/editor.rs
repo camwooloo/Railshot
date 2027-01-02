@@ -5,7 +5,7 @@ use super::view::{VideoArea, draw_orbs, draw_video, is_visible};
 use crate::app::jobs::Later;
 use crate::app::menu::Cursor;
 use crate::app::menu::desk::key;
-use crate::app::menu::kit::{Look, MenuKit, bone, accent, red};
+use crate::app::menu::kit::{Look, MenuKit, accent, bone, red};
 use crate::app::menu::rows::{Span, span};
 use crate::rhythm::auto_map::{AutoMap, listen_to_song};
 use crate::rhythm::beatmap::{Beatmap, Orb, OrbType};

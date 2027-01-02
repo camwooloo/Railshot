@@ -519,6 +519,13 @@ fn names(scene: &Scene) -> String {
         let Some(rows) = o.data.get("plan").and_then(|p| p["rows"].as_array()) else { continue };
         let rows: Vec<Vec<char>> = rows.iter().filter_map(|r| Some(r.as_str()?.chars().collect())).collect();
         let (high, wide) = (rows.len() as f32, rows.first().map_or(0, Vec::len) as f32);
+        // The map editor keeps names with the row and the place in it.
+        for n in o.data["plan"]["names"].as_array().into_iter().flatten() {
+            if let (Some(name), Some(y), Some(x)) = (n["name"].as_str(), n["at"][0].as_f64(), n["at"][1].as_f64()) {
+                let c = (vec2(x as f32, y as f32) + 0.5 - vec2(wide, high) / 2.0) * crate::plan::CELL;
+                all += &line(vec3(c.x, 0.0, c.y), &name.split_whitespace().collect::<Vec<_>>().join(" "));
+            }
+        }
         for goal in ['A', 'B', 'C'] {
             let cells = || rows.iter().enumerate().flat_map(|(y, r)| r.iter().enumerate().filter(move |(_, k)| **k == goal).map(move |(x, _)| vec2(x as f32, y as f32)));
             let n = cells().count() as f32;
@@ -543,6 +550,18 @@ fn matrix(turn: Quat, at: Vec3) -> [f32; 16] {
 mod tests {
     use super::*;
     use valengine::maps::file::MapFile;
+
+    #[test]
+    fn names_of_places_stand_on_the_map() {
+        let mut scene = Scene::default();
+        let plan = serde_json::json!({ "rows": ["#A..", "#A..", "...."], "names": [{ "name": "Fish\nMarket", "at": [2, 3] }, { "at": "here" }] });
+        scene.add(Object { name: "Plan".into(), shape: Shape::None, data: [("plan".to_string(), plan)].into_iter().collect(), ..Object::default() });
+        scene.add(Object { name: "place Gate".into(), position: [1.0, 2.0, 3.0], ..Object::default() });
+        let all = names(&scene);
+        let at = |x: f32, z: f32| format!("{:.0} {:.0} 0 ", x * UNITS, z * UNITS);
+        assert!(all.contains(&(at(6.0, 4.0) + "Fish Market\n")), "{all}");
+        assert!(all.contains(&(at(-2.0, -2.0) + "A\n")) && all.contains(" Gate\n") && all.lines().count() == 3, "{all}");
+    }
 
     #[test]
     fn a_scene_becomes_a_map() {

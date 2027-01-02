@@ -9,9 +9,7 @@ use crate::text::digits;
 use crate::ui::game::art::{Face, HudSound};
 use crate::ui::list::At;
 use crate::weapons::skins::skin_file;
-use crate::weapons::stats::{
-    Shot, Stability, WeaponStats, curve_value, find_weapon, weapons_of,
-};
+use crate::weapons::stats::{Shot, Stability, WeaponStats, curve_value, find_weapon, weapons_of};
 
 const GAP: f32 = 12.0;
 const DETAILS: f32 = 400.0;
@@ -98,13 +96,7 @@ fn facts_of(n: &WeaponStats) -> [Fact; 6] {
             false,
             digits(n.shot.fire_rate, 4),
         ),
-        fact(
-            "First shot",
-            unit,
-            |s| spread_of(&s.released),
-            true,
-            spread,
-        ),
+        fact("First shot", unit, |s| spread_of(&s.released), true, spread),
     ]
 }
 
@@ -130,11 +122,12 @@ impl App {
 
     pub(super) fn draw_shop(&mut self, kit: &mut MenuKit) {
         // it had to be read from the game: closes when it is in the hand
-        if !self.menus.bought.is_empty() && !self.request.reading {
-            if self.wanted_weapon == std::mem::take(&mut self.menus.bought) {
-                self.ui.shop_open = false;
-                return;
-            }
+        if !self.menus.bought.is_empty()
+            && !self.request.reading
+            && self.wanted_weapon == std::mem::take(&mut self.menus.bought)
+        {
+            self.ui.shop_open = false;
+            return;
         }
         let all = [kit.width(), 1080.0];
         kit.begin("buy", 0.0);
@@ -218,7 +211,11 @@ impl App {
             return;
         };
         y += 28.0;
-        let fires = if n.automatic { "automatic" } else { "one by one" };
+        let fires = if n.automatic {
+            "automatic"
+        } else {
+            "one by one"
+        };
         let t = format!("{}, {fires}", one_of(w.category));
         (kit.art).line(Face::Regular, 10.0, left, y, &t, bone(0.55));
         y += 42.0;
@@ -307,8 +304,8 @@ fn shop_damage(kit: &mut MenuKit, s: &Shot, at: At, wide: f32, title: &str) -> f
     ] {
         y += ROW;
         (kit.art).line(Face::Regular, 10.5, at[0], y, name, bone(0.8));
-        for c in 0..bands {
-            let t = format!("{:.0}", s.damage.at(steps[c] + 1.0, region as usize));
+        for (c, step) in steps.iter().enumerate().take(bands) {
+            let t = format!("{:.0}", s.damage.at(step + 1.0, region as usize));
             (kit.art).line_to(Face::Bold, 11.5, x(c), y, &t, bone(1.0));
         }
     }

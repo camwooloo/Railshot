@@ -252,9 +252,7 @@ pub fn read_drill_code(text: &str) -> Result<DrillPlan, &'static str> {
         version = version * 10 + (c - b'0') as i32;
     }
     if version > VERSION {
-        return Err(
-            "This drill code is from a newer version. Update Railshot to use it.",
-        );
+        return Err("This drill code is from a newer version. Update Railshot to use it.");
     }
     let mut all = Vec::new();
     let (mut held, mut bits) = (0u32, 0);

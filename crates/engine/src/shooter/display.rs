@@ -85,11 +85,11 @@ fn shown(name: &str, p: RgbaImage) -> Drawing {
     Drawing { name: name.into(), linear: false, w: p.width(), h: p.height(), rgba: p.into_raw() }
 }
 
-fn symbols() -> Result<Vec<Drawing>, String> {
+fn symbols(text: &str) -> Result<Vec<Drawing>, String> {
     let mut all = vec![];
-    for one in DRAWINGS.split("\n= ").skip(1) {
+    for one in text.split("\n= ").skip(1) {
         let (head, art) = one.split_once('\n').ok_or("a symbol without a shape")?;
-        let head: Vec<&str> = head.split(' ').collect();
+        let head: Vec<&str> = head.split_whitespace().collect();
         let size = |k: usize| head.get(k).and_then(|v| v.parse().ok()).ok_or_else(|| format!("{}: no size", head[0]));
         let p = drawn(art, (size(1)?, size(2)?), head.get(3) == Some(&"down")).map_err(|e| format!("{}: {e}", head[0]))?;
         all.push(shown(head[0], p));
@@ -327,9 +327,6 @@ fn portrait(name: &str, (w, h): (u32, u32), high: f32, turned: f32) -> Result<Rg
     }))
 }
 
-/// What the player looks like to themselves, by the name of the file.
-pub const PLAYER: &str = "trooper";
-
 fn countdown(sound: Listener) -> Result<Vec<i16>, String> {
     const SECOND: usize = 48_000 * 2;
     let [tick, go] = ["charge-beep", "round-start"].map(|n| sound(n, 1).and_then(|mut v| v.pop().ok_or_else(|| format!("{n}: nothing to hear"))));
@@ -344,7 +341,7 @@ fn countdown(sound: Listener) -> Result<Vec<i16>, String> {
 
 /// The file with everything that is drawn over the picture.
 pub fn display(sound: Listener) -> Result<Vec<u8>, String> {
-    let mut all = symbols()?;
+    let mut all = symbols(DRAWINGS)?;
     let mut add = |name: &str, linear: bool, picture: RgbaImage| all.push(Drawing { linear, ..shown(name, picture) });
     add("low", false, veil(245, 91, |p| {
         let q = (p - vec2(0.5, 1.0)) * vec2(2.0, 1.0);
@@ -421,7 +418,10 @@ mod tests {
     #[test]
     fn everything_on_the_display_can_be_drawn() {
         let quiet = |_: &str, n: u32| Ok(vec![vec![0; 64]; n as usize]);
-        let all = symbols().unwrap();
+        let all = symbols(DRAWINGS).unwrap();
+        // Git on Windows may have given the file the line endings of Windows.
+        let there = symbols(&DRAWINGS.replace('\r', "").replace('\n', "\r\n")).unwrap();
+        assert!(all.len() == there.len() && all.iter().zip(&there).all(|(a, b)| a.name == b.name && a.rgba == b.rgba));
         for d in &all {
             let seen = d.rgba.chunks(4).filter(|p| p[3] > 100).count();
             assert!(seen > 20, "{} can't be seen", d.name);

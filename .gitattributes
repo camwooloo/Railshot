@@ -1,2 +1,3 @@
-* text=auto
+# The same line endings on every system: the program has many of these files in it, and has to find the same in them.
+* text=auto eol=lf
 *.png binary

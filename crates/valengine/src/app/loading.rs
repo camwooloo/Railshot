@@ -4,7 +4,7 @@ use super::*;
 use crate::drills::plan::DrillPlan;
 use crate::render::renderer::Finish;
 use crate::ui::game::art::{Face, HudColor, color};
-use menu::kit::{bone, ink, accent};
+use menu::kit::{accent, bone, ink};
 use menu::{map_title, named};
 
 /// Seconds, from nothing to full.

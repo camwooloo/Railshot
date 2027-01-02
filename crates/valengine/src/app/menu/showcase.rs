@@ -146,7 +146,7 @@ impl Showcase {
             left -= SLICE;
         }
         let (goes, rate) = if self.held { (1.0, 11.0) } else { (0.0, 6.0) };
-        self.open += (goes - self.open) * (1.0 - (-rate * dt as f32).exp());
+        self.open += (goes - self.open) * (1.0 - (-rate * dt).exp());
         if (goes - self.open).abs() < 0.002 {
             self.open = goes;
         }

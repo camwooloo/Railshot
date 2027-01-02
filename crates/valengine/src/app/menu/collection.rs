@@ -123,7 +123,9 @@ fn tick(kit: &mut MenuKit, c: At, r: f32) {
     let mark = [[-0.42, 0.02], [-0.1, 0.34], [0.44, -0.3]];
     let mark = mark.map(|p| kit.pixels([c[0] + p[0] * r, c[1] + p[1] * r]));
     let wide = 0.2 * r * kit.art.unit();
-    kit.art.list.polyline(&mark, ink(1.0).packed(), wide.max(1.5));
+    kit.art
+        .list
+        .polyline(&mark, ink(1.0).packed(), wide.max(1.5));
 }
 
 /// The place beside the list: where it starts and how wide it is.
@@ -526,10 +528,7 @@ impl App {
         };
         let on = !worn && !waits;
         let look = if on { Look::Main } else { Look::Plain };
-        let (at, size) = (
-            [kit.page_right() - 220.0, BOTTOM - 56.0],
-            [220.0, 56.0],
-        );
+        let (at, size) = ([kit.page_right() - 220.0, BOTTOM - 56.0], [220.0, 56.0]);
         if kit.button_with(text, at, size, look, on, HudSound::AgentChoose) {
             self.use_hands(&agent);
         }

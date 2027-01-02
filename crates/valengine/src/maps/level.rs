@@ -319,7 +319,9 @@ impl Level {
         let room = ROOMS.iter().find(|r| r.0 == level.name);
         if level.name == OWN_RANGE {
             level.is_skins_range = true;
-            level.bot_spots = (-2..=2).map(|k| vec3(1500.0, k as f32 * 240.0, 2.0)).collect();
+            level.bot_spots = (-2..=2)
+                .map(|k| vec3(1500.0, k as f32 * 240.0, 2.0))
+                .collect();
         }
         room.map_or(training_room as fn(&mut Level), |r| r.1)(&mut level);
         if room.is_some() && !level.is_backdrop {

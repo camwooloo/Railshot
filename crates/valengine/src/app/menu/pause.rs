@@ -2,7 +2,9 @@
 //! file of its own.
 use super::kit::{MenuKit, UNDER_SUBTABS, bone};
 use super::rows::span;
-use super::{COLLECTION, CONTROLS, CROSSHAIR, DEATHMATCH, GENERAL, MATCH, Next, VIDEO, View, named};
+use super::{
+    COLLECTION, CONTROLS, CROSSHAIR, DEATHMATCH, GENERAL, MATCH, Next, VIDEO, View, named,
+};
 use crate::app::{App, KNIFE};
 use crate::bots::BotGun;
 use crate::modes::ranks::RANKS;
