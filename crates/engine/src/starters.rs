@@ -126,6 +126,14 @@ pub const ALL: &[Starter] = &[
         build: gaslight_lanes,
     },
     Starter {
+        name: "rune-vale",
+        about: "Seen from above and played with the mouse, as a traditional MOBA: five against five on three lanes with woods and a river between them. Click to walk and attack, aim abilities on Q W E R, strike the last blow on troops for gold, buy things at home and bring down the other side's heart. One player, the computer plays the other nine",
+        style: "realistic-day",
+        camera: ([-44.0, 15.0, 62.0], [-44.0, 0.0, 47.0]),
+        floats: false,
+        build: rune_vale,
+    },
+    Starter {
         name: "target-town",
         about: "First person with weapons. A small training town: five weapons to switch between, targets in windows, on roofs and on rails, and a crew to talk to. Knock all of them down and reach the far square, as fast as you can",
         style: "realistic-day",
@@ -233,6 +241,17 @@ fn gaslight_lanes(b: &mut Build) {
     b.op(json!({ "op": "scene", "clear": true, "name": "Lanes by gaslight", "scripts": [],
         "player": { "kind": "third_person", "height": 1.8, "camera_distance": 4.0, "agile": true } }));
     b.op(json!({ "op": "lanes", "lanes": 3, "length": 200, "heroes": 3, "skill": 0.45 }));
+}
+
+/// The same change with another layout: the whole map, its champions and the camera above it.
+fn rune_vale(b: &mut Build) {
+    b.op(json!({ "op": "scene", "clear": true, "name": "Rune vale", "scripts": [] }));
+    let map = json!({ "op": "lanes", "layout": "classic", "skill": 0.45 });
+    // A high sun, so that no shadow hides what is seen from above.
+    if let Some((_, light)) = crate::lanes::style(&map) {
+        b.op(json!({ "op": "environment", "environment": light }));
+    }
+    b.op(map);
 }
 
 fn village(b: &mut Build) {
@@ -1117,6 +1136,12 @@ mod tests {
             }
             let g = p.game();
             assert_eq!(g.log.errors, 0, "{}: {:?}", s.name, g.log.lines);
+            // Seen from above somebody else is the body, and there is nobody to stand here.
+            if let Some(o) = scene.player.body.filter(|_| scene.player.kind == crate::scene::PlayerKind::None) {
+                let at = glam::Vec3::from(scene.get(o).unwrap().position).distance(glam::Vec3::from(scene.spawn));
+                assert!(at < 4.0, "{}: {at} m from the start", s.name);
+                continue;
+            }
             assert!(g.player.grounded(), "{}: the player is at {:?}", s.name, g.player.feet());
             assert!((g.player.feet() - glam::Vec3::from(scene.spawn)).length() < 0.6, "{}: {:?}", s.name, g.player.feet());
         }
@@ -1126,7 +1151,9 @@ mod tests {
     fn the_help_names_every_starter() {
         for s in ALL {
             assert!(crate::HELP.contains(s.name), "{} is missing in --help", s.name);
-            assert!(crate::look::built_in().iter().any(|l| l.name == s.style), "{}", s.style);
+        }
+        for s in ALL.iter().chain(roblox::ALL) {
+            assert!(crate::look::built_in().iter().any(|l| l.name == s.style), "{}: there is no style {}", s.name, s.style);
         }
     }
 
@@ -1178,7 +1205,7 @@ mod tests {
     /// Everything can be found, and the goal then ends the game.
     #[test]
     fn all_can_be_won() {
-        for s in ALL.iter().filter(|s| !["blank", "gaslight-lanes"].contains(&s.name)) {
+        for s in ALL.iter().filter(|s| !["blank", "gaslight-lanes", "rune-vale"].contains(&s.name)) {
             let (scene, library) = made(s);
             let mut p = Play::new(&scene, library, Path::new("no-scripts"));
             wait(&mut p, 0.2, Input::default());
@@ -1476,6 +1503,34 @@ mod tests {
         p.run("menu.set('towers', player.data.lanes.sides.player.towers)").unwrap();
         assert_eq!(p.game().world.menus.get("towers").and_then(|v| v.as_f64()), Some(2.0));
         strike(&mut p, "u.kind == 'core'");
+        wait(&mut p, 3.0, Input::default());
+        let g = p.game();
+        assert_eq!(g.log.errors, 0, "{:?}", g.log.lines);
+        assert_eq!(g.world.menus.get("result").and_then(|v| v.as_str().map(String::from)).as_deref(), Some("Victory"), "{:?}", g.world.menus.values);
+    }
+
+    /// The map seen from above is won in the same way, and its champion walks and strikes where it is told to.
+    #[test]
+    fn the_vale_can_be_won() {
+        let (scene, library) = made(find("rune-vale").unwrap());
+        let mut p = Play::new(&scene, library, Path::new("no-scripts"));
+        let get = |p: &Play, k: &str| p.game().world.menus.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
+        wait(&mut p, 1.0, Input::default());
+        p.run("send('order', { object = player.body.id, kind = 'move', to = vec(-48, 0, 44) })").unwrap();
+        wait(&mut p, 8.0, Input::default());
+        p.run("local u = player.data.field.all[player.body.id] menu.set('far', vector.magnitude(vec(u.at.x + 48, 0, u.at.z - 44)))").unwrap();
+        assert!(get(&p, "far") < 1.5, "{} m away", get(&p, "far"));
+        // The last blow on a troop brings money.
+        wait(&mut p, 12.0, Input::default());
+        p.run("local M = player.data.lanes for id, u in player.data.field.all do if u.kind == 'troop' and u.team == 'enemy' then
+            local me = player.data.field.all[player.body.id] menu.set('had', me.money) send('hit', { object = id, damage = 9999, by = 'test', who = player.body.id }) break end end").unwrap();
+        wait(&mut p, 0.2, Input::default());
+        p.run("local u = player.data.field.all[player.body.id] menu.set('got', u.money) menu.set('hits', u.last_hits or 0)").unwrap();
+        assert!(get(&p, "got") > get(&p, "had") + 10.0 && get(&p, "hits") == 1.0, "{} then {}", get(&p, "had"), get(&p, "got"));
+        for which in ["u.lane == 2 and u.order == 1", "u.lane == 2 and u.order == 2", "u.lane == 2 and u.order == 3", "u.kind == 'core'"] {
+            p.run(&format!("for id, u in player.data.field.all do if u.team == 'enemy' and {which} then send('hit', {{ object = id, damage = 99999, by = 'test', who = player.body.id }}) end end")).unwrap();
+            wait(&mut p, 0.5, Input::default());
+        }
         wait(&mut p, 3.0, Input::default());
         let g = p.game();
         assert_eq!(g.log.errors, 0, "{:?}", g.log.lines);

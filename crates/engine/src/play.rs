@@ -69,6 +69,11 @@ impl Play {
         if scene.objects.iter().any(|o| o.script.as_deref() == Some("champion") && scene.player.body == Some(o.id)) {
             before.store.champion();
         }
+        // Without a player who walks, the body belongs to the scripts.
+        if scene.player.kind == crate::scene::PlayerKind::None {
+            world.played = world.scene.player.body.take();
+        }
+        before.store.above(world.played.is_some_and(|b| scene.get(b).is_some_and(|o| o.script.as_deref() == Some("champion"))));
         (world.discord, world.store, world.session) = (before.discord, before.store, before.session);
         // The sounds folder is next to the scripts.
         let sounds = folder.with_file_name("sounds");
@@ -523,7 +528,7 @@ impl Play {
             }
         } else if seen {
             let s = &g.player.settings;
-            parts = if g.world.roblox.is_some() { Some(blocky(at, rot, s.height, g.player.pose(t))) } else { person(at, rot, s.height, s.outfit, g.player.pose(t), &g.world.library) }.unwrap_or_else(|| figure(at, rot, s.height, g.player.radius()));
+            parts = if let Some(r) = &g.world.roblox { Some(if r.body.len() == crate::roblox::run::BODY.len() { bent(at, rot, s.height, &r.body) } else { blocky(at, rot, s.height, g.player.pose(t)) }) } else { person(at, rot, s.height, s.outfit, g.player.pose(t), &g.world.library) }.unwrap_or_else(|| figure(at, rot, s.height, g.player.radius()));
         }
         parts.extend(g.world.sparks.iter().map(|s| Object {
             id: u32::MAX,
@@ -718,6 +723,22 @@ fn blocky(middle: Vec3, rot: Quat, height: f32, p: Pose) -> Vec<Object> {
         put(Shape::Box, Vec3::new(side * 1.5, 3.9, 0.0), turn(-side * swing + p.air * 2.6), Vec3::Y * -0.95, [0.98, 1.96, 0.98], skin);
         put(Shape::Box, Vec3::new(side * 0.5, 2.0, 0.0), turn(side * swing), Vec3::Y * -1.0, [0.96, 1.98, 0.96], trousers);
     }
+    all
+}
+
+/// The same with all fifteen parts that bodies on Roblox have, as the game's scripts have bent it.
+fn bent(middle: Vec3, rot: Quat, height: f32, body: &[(Vec3, Quat)]) -> Vec<Object> {
+    let k = height / 5.0;
+    let foot = middle - Vec3::Y * (height * 0.5);
+    let part = |shape, at: Vec3, turn: Quat, size: [f32; 3], tint: u32| {
+        let (y, x, z) = (rot * turn).to_euler(glam::EulerRot::YXZ);
+        Object { id: u32::MAX, shape, material: Material::Polymer, tint: Some(Rgb::hex(tint)), position: (foot + rot * (at * k)).to_array(), rotation: [x, y, z].map(f32::to_degrees), size: size.map(|s| s * k), ..Default::default() }
+    };
+    let mut all: Vec<Object> = body.iter().zip(crate::roblox::run::BODY).enumerate().map(|(i, ((at, turn), (size, kind)))| {
+        part(if i == 2 { Shape::Cylinder } else { Shape::Box }, *at, *turn, size, [0xe5a06c, 0xff6a2b, 0x2f3b52][kind as usize])
+    }).collect();
+    let (at, turn) = body[2];
+    all.extend([-0.22f32, 0.22].map(|x| part(Shape::Box, at + turn * Vec3::new(x, 0.1, -0.57), turn, [0.13, 0.22, 0.08], 0x20242c)));
     all
 }
 

@@ -16,8 +16,8 @@ pub const ALL: &[Starter] = &[
     Starter {
         name: "roblox-falling-tiles",
         about: "Rounds for many players: everybody lands on three floors of tiles that fall after a step, and the last one standing wins. With a lobby to watch from",
-        style: "neon-city",
-        camera: ([13.0, 15.0, 20.0], [0.0, 2.0, -2.0]),
+        style: "cartoon",
+        camera: ([14.0, 11.0, -16.0], [-1.0, 0.5, 1.0]),
         floats: true,
         build: tiles,
     },
@@ -26,7 +26,7 @@ pub const ALL: &[Starter] = &[
         about: "A tycoon with two plots: claim one, droppers make goods on a belt, they become cash, and buttons buy droppers, walls and a tower. Progress is saved",
         style: "cartoon",
         camera: ([-9.0, 9.5, 19.0], [0.5, 1.0, -3.0]),
-        floats: false,
+        floats: true,
         build: tycoon,
     },
     Starter {
@@ -142,7 +142,7 @@ fn tiles(b: &mut Build) {
             }
         }
     }
-    b.op(json!({ "op": "add", "object": { "name": "Lava", "shape": "box", "material": "glowing", "tint": "#ff4b22", "size": [60, 1, 60], "position": [0, -11, 0], "solid": false, "data": { "tags": "Out" } } }));
+    b.op(json!({ "op": "add", "object": { "name": "Lava", "shape": "box", "material": "glowing", "glow": 0.15, "tint": "#ff4b22", "size": [60, 1, 60], "position": [0, -11, 0], "solid": false, "data": { "tags": "Out" } } }));
 }
 
 fn tycoon(b: &mut Build) {

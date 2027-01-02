@@ -27,7 +27,7 @@ pub struct Ready {
     paint: fn(f32, f32) -> Dot,
 }
 
-pub const ALL: [Ready; 18] = [
+pub const ALL: [Ready; 19] = [
     Ready { name: "concrete", about: "Cast concrete with small holes and stains", tile: 2.5, depth: 0.004, paint: concrete },
     Ready { name: "asphalt", about: "Road surface of tar and small stones", tile: 1.5, depth: 0.004, paint: asphalt },
     Ready { name: "oak_planks", about: "Polished oak floor", tile: 2.0, depth: 0.003, paint: oak_planks },
@@ -46,6 +46,7 @@ pub const ALL: [Ready; 18] = [
     Ready { name: "brushed_aluminium", about: "Pale metal with fine lines from brushing", tile: 0.6, depth: 0.00012, paint: brushed_aluminium },
     Ready { name: "diamond_plate", about: "Steel floor plate with raised lozenges", tile: 0.5, depth: 0.003, paint: diamond_plate },
     Ready { name: "carbon_fibre", about: "Woven black carbon under clear lacquer", tile: 0.12, depth: 0.0002, paint: carbon_fibre },
+    Ready { name: "water", about: "Clear, shallow water with small waves that stand still. For rivers and ponds, on a flat box", tile: 5.0, depth: 0.05, paint: water },
 ];
 
 pub fn find(name: &str) -> Option<&'static Ready> {
@@ -330,6 +331,15 @@ fn snow(u: f32, v: f32) -> Dot {
     let base = blend(hex(0xd9e4f0), hex(0xfbfcfd), 0.35 + 0.65 * (0.6 * drift + 0.4 * lump));
     // A few flakes lie flat and flash.
     Dot { color: base, height: 0.72 * drift + 0.24 * lump + 0.04 * corn, rough: if corn > 0.985 { 0.12 } else { 0.55 + 0.25 * lump }, metal: 0.0 }
+}
+
+fn water(u: f32, v: f32) -> Dot {
+    // Waves that cross each other, each drawn out a little along the water.
+    let (a, b) = (rough(u, v, 7, 12, 3, 91), rough(u, v, 12, 7, 3, 92));
+    let crest = 1.0 - (a - b).abs() * 3.2;
+    let deep = hills(u, v, 4, 4, 93);
+    let light = step(0.82, 1.0, crest) * 0.35;
+    Dot { color: blend(blend(hex(0x1c5a66), hex(0x2f8288), deep), hex(0x9fd8d2), light), height: 0.5 + (crest - 0.5) * 0.3 + deep * 0.2, rough: 0.07 + light * 0.2, metal: 0.0 }
 }
 
 fn rusty_metal(u: f32, v: f32) -> Dot {

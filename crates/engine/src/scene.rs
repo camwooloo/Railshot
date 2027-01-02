@@ -275,6 +275,9 @@ pub struct Object {
     /// False for things that only do something, such as an invisible wall.
     #[serde(skip_serializing_if = "is_true")]
     pub visible: bool,
+    /// False for things that leave no shadow, such as a bar over somebody's head.
+    #[serde(skip_serializing_if = "is_true")]
+    pub shadow: bool,
     /// Name of a script in the `scripts` folder that runs for this object while playing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub script: Option<String>,
@@ -335,6 +338,7 @@ impl Default for Object {
             dynamic: false,
             locked: false,
             visible: true,
+            shadow: true,
             script: None,
             data: BTreeMap::new(),
             light: None,

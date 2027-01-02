@@ -1,0 +1,9 @@
+{
+  "about": "A thin circle on the ground, one metre from the middle to its rim, for how far something reaches. Size makes it as large as needed. Stop it when it is no longer needed.",
+  "endless": true,
+  "seconds": 1,
+  "layers": [
+    {"name": "Ring", "look": "ring", "facing": "flat", "life_mix": 0, "size_mix": 0, "color_mix": 0, "speed": 0, "raise": 0.1, "follow": true, "soft": 0, "colors": [{"at": 0, "color": "#ffffff"}], "rate": 4, "life": 0.5, "size": 2, "fade": [[0, 0], [0.5, 0.2], [1, 0]], "glow": 1.3},
+    {"name": "Dots", "look": "soft", "facing": "flat", "life_mix": 0, "size_mix": 0, "color_mix": 0, "speed": 0, "raise": 0.1, "follow": true, "soft": 0, "colors": [{"at": 0, "color": "#ffffff"}], "rate": 260, "life": 0.7, "size": 0.035, "fade": [[0, 0], [0.3, 0.9], [1, 0]], "glow": 1.6, "from": "ring", "wide": 1, "tall": 0}
+  ]
+}

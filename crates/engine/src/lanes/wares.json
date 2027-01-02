@@ -1,0 +1,17 @@
+[
+  {"name": "Whetstone", "icon": "target", "price": 350, "about": "Blows hurt 15% more", "gives": {"damage": 0.15}},
+  {"name": "Supple gloves", "icon": "bolt", "price": 400, "about": "Strikes 15% faster", "gives": {"quick": 0.15}},
+  {"name": "Padded coat", "icon": "shield", "price": 400, "about": "150 more health", "gives": {"health": 150}},
+  {"name": "Walking boots", "icon": "right", "price": 300, "about": "10% faster on foot", "gives": {"speed": 0.1}},
+  {"name": "Blue phial", "icon": "drop", "price": 350, "about": "180 more mana, 2 a second back", "gives": {"mana": 180, "flow": 2}},
+  {"name": "Kindling charm", "icon": "spark", "price": 450, "about": "Abilities are 15% stronger", "gives": {"power": 0.15}},
+  {"name": "Hearty bread", "icon": "heart", "price": 350, "about": "Gives back 4 health a second", "gives": {"regen": 4}},
+  {"name": "Sand glass", "icon": "clock", "price": 700, "about": "Abilities are ready 12% sooner", "gives": {"haste": 0.12}},
+  {"name": "Thirsty thorn", "icon": "flame", "price": 950, "about": "15% of the harm your blows do heals you", "gives": {"drain": 0.15, "damage": 0.1}},
+  {"name": "Falcon string", "icon": "eye", "price": 1100, "about": "Strikes 25% faster and 10% further", "gives": {"quick": 0.25, "range": 0.1}},
+  {"name": "Scaled mail", "icon": "lock", "price": 1200, "about": "12% less harm, 200 more health", "gives": {"armor": 0.12, "health": 200}},
+  {"name": "Star almanac", "icon": "star", "price": 1500, "about": "Abilities are 35% stronger, 200 more mana", "gives": {"power": 0.35, "mana": 200}},
+  {"name": "Breaker's maul", "icon": "gear", "price": 1700, "about": "Blows hurt 45% more", "gives": {"damage": 0.45}},
+  {"name": "Mountain heart", "icon": "crown", "price": 1900, "about": "500 more health, 8 a second back", "gives": {"health": 500, "regen": 8}},
+  {"name": "Evening comet", "icon": "moon", "price": 2400, "about": "Abilities are 50% stronger and ready 15% sooner", "gives": {"power": 0.5, "haste": 0.15}}
+]

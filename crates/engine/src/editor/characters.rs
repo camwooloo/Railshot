@@ -9,7 +9,7 @@ use crate::clothes;
 use crate::doc::Doc;
 use crate::kit::hero::{self, Hero};
 use crate::scene::Rgb;
-use egui::{Align2, Color32, Key, Rect, ScrollArea, Sense, Stroke, Ui, Vec2, pos2, vec2};
+use egui::{Align2, Key, Rect, ScrollArea, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use railshot_front::home::Desk;
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, channel};
@@ -658,6 +658,14 @@ fn dressed(ui: &mut Ui, c: &Palette, x: &mut Character) {
     use character::{Top, Waist};
     let mut scarf = x.scarf();
     let o = &mut x.outfit;
+    let mut gown = o.gown.is_some();
+    w::switch(ui, c, "Gown", "A long dress of real cloth, in place of everything else", &mut gown);
+    if gown != o.gown.is_some() {
+        o.gown = gown.then(Default::default);
+    }
+    if let Some(g) = &mut o.gown {
+        return gowned(ui, c, g);
+    }
     w::choice(ui, c, "Top", &mut o.top, &[(Top::Jacket, "Jacket"), (Top::Wrap, "Wrap"), (Top::Breastplate, "Breastplate"), (Top::Shirt, "Shirt"), (Top::Tee, "T-shirt"), (Top::Vest, "Vest with pouches")]);
     if o.top == Top::Vest {
         w::maybe(ui, c, "Vest", "In the metal of the armour without one", &mut o.gear, x.armour.metal);
@@ -680,6 +688,24 @@ fn dressed(ui: &mut Ui, c: &Palette, x: &mut Character) {
     w::switch(ui, c, "Cape", "", &mut o.cape);
     share(ui, c, "Torn", "How worn the cloth is", &mut o.torn);
     w::choice(ui, c, "On the head", &mut o.crown, &[(Crown::None, "Nothing"), (Crown::Crown, "Crown"), (Crown::Royal, "Royal crown"), (Crown::Mask, "Mask"), (Crown::Raven, "Raven mask"), (Crown::Headphones, "Headphones"), (Crown::Headset, "Headset"), (Crown::Helmet, "Helmet")]);
+}
+fn gowned(ui: &mut Ui, c: &Palette, g: &mut character::Gown) {
+    use character::{Neckline, Silk};
+    w::choice(ui, c, "Cloth", &mut g.fabric, &[(Silk::Satin, "Satin"), (Silk::Brocade, "Brocade")]);
+    swatches(ui, c, "Colour", &mut g.color, &CLOTHES);
+    if g.fabric == Silk::Brocade {
+        swatches(ui, c, "Pattern", &mut g.second, &METALS);
+    }
+    w::choice(ui, c, "Neckline", &mut g.neckline, &[(Neckline::OneShoulder, "One shoulder"), (Neckline::Straps, "Straps"), (Neckline::Strapless, "Strapless")]);
+    share(ui, c, "Length", "From the knee to the ground", &mut g.length);
+    share(ui, c, "Full", "How much cloth is in it", &mut g.full);
+    share(ui, c, "Train", "How much longer it is behind", &mut g.train);
+    share(ui, c, "Slit", "How high it is open at one side", &mut g.slit);
+    for (name, about, value, usual) in [("Thin silk", "A second skirt over it that lets light through", &mut g.sheer, 0x9fd0cf), ("Band", "Stitched leaves along the hem", &mut g.trim, 0xd9b46a)] {
+        let mut color = value.or(Rgb::hex(usual));
+        w::maybe(ui, c, name, about, &mut color, Rgb::hex(usual));
+        *value = color.map_or(Maybe::On(false), Maybe::Color);
+    }
 }
 /// What was made for this project.
 fn wardrobe(ui: &mut Ui, c: &Palette, x: &mut Character, own: &[(String, clothes::Info)]) {

@@ -1,6 +1,6 @@
 //! Sends a place to Roblox with the person's own key from Roblox's Creator Hub.
 //!
-//! The key belongs to the person. It is typed on the page Roblox, lies in their own folder beside what the program
+//! The key belongs to the person. It is typed under Export, Roblox, lies in their own folder beside what the program
 //! knows about them, never in the project, and no AI tool ever gets to see it.
 
 use railshot_front::pc;
@@ -90,9 +90,9 @@ impl Keys {
     pub fn target(&self, root: &Path, scene: &str) -> Result<Target, String> {
         let key = self.read().get("key").and_then(Value::as_str).unwrap_or_default().to_string();
         if key.is_empty() {
-            return Err("there is no key from Roblox yet. The person has to make one in Roblox's Creator Hub and put it in on the page Roblox of the program. It can't be given here".into());
+            return Err("there is no key from Roblox yet. The person has to make one in Roblox's Creator Hub and put it in under Export, Roblox in the program. It can't be given here".into());
         }
-        let place = self.place(root, scene).ok_or("it isn't known yet which game on Roblox this is. The person has to put in its address or the number of its place on the page Roblox of the program")?;
+        let place = self.place(root, scene).ok_or("it isn't known yet which game on Roblox this is. The person has to put in its address or the number of its place under Export, Roblox in the program")?;
         Ok(Target { place, key })
     }
 }
@@ -144,7 +144,7 @@ fn ask(host: &str, key: &str, folder: &Path, args: &[&str], path: &str) -> Resul
         "200" | "201" | "202" => Ok(body),
         "401" => Err(format!("Roblox doesn't accept the key. It may have run out or been deleted. {said}")),
         "403" => Err(format!("the key isn't allowed to do this. In the Creator Hub, give it access to this game with the permission to publish places (universe-places: write, and universe: publish). {said}")),
-        "404" => Err(format!("Roblox doesn't know this place. Check its number on the page Roblox. {said}")),
+        "404" => Err(format!("Roblox doesn't know this place. Check its number under Export, Roblox. {said}")),
         "429" => Err("Roblox says that this was too often. Wait a minute".into()),
         other => Err(format!("Roblox answered with {other}. {said}")),
     }
