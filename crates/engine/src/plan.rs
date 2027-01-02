@@ -16,11 +16,13 @@ pub const GUIDE: &str = "A plan is a map drawn as text. rows: lines of the same 
   ^ v < >  stairs or a ramp that rise to that side. The place ahead is 1 m (ramp) or 2 m (stairs) higher than the one behind
   D  doorway    G  wide arch    W  window to look through. All three only between two buildings
   Cover on open ground: x crate, X large crate, s stacked crates, b barrier, l low wall, p planter, o column, g generator, r cable drum, c long case
-heights: as many lines of digits 0 to 3, how many metres each place lies above the ground. Buildings and stairs don't need one. Leave it out for level maps.
+heights: as many lines of digits 0 to 7, how many metres each place lies above the ground. Buildings and stairs don't need one. Leave it out for level maps.
 colours: the variants 1 to 4 that walls may have, such as [1, 3]. seed: another number, other windows and decoration on the same plan.
 A plan replaces the one before it in the scene and leaves every other object alone. Without rows it only answers with the plan that is there and its numbers.
 What good maps for two teams have in common: the defenders reach each goal 3 to 8 seconds before the attackers. Two to four ways lead into each goal, one of them
-narrow or roofed. A middle joins both halves, and whoever holds it can go either way. No view is longer than 45 m, and long views have cover every 8 to 12 m.
+narrow or roofed. A middle joins both halves, and whoever holds it can go either way. Most views are 25 to 40 m long and the few longest 60, with cover every 8 to 12 m.
+A full map for five against five has 300 to 400 open places in a field of about 30 x 30, 20 to 30 seconds from start to start, three to five separate ways half way
+there with links between them, lanes one to two places wide that open into yards of three to six, and grounds that lie 3 to 5 m apart in all.
 Corners are where fights happen: put cover so that it can be passed on two sides. Draw your own, never the layout of an existing game.
 Play it with open_shooter on the map Scene, or with the op weapons and enemies.";
 
@@ -72,7 +74,7 @@ impl Plan {
         if let Some(k) = kinds.iter().find(|k| !"#.=ABCDSTGW^v<>".contains(**k) && !COVER.contains(**k)) {
             return Err(format!("'{k}' means nothing in a plan"));
         }
-        let levels = if heights.is_empty() { vec![0; kinds.len()] } else { heights.iter().flat_map(|h| h.chars()).map(|c| c.to_digit(4).unwrap_or(0) as i32).collect() };
+        let levels = if heights.is_empty() { vec![0; kinds.len()] } else { heights.iter().flat_map(|h| h.chars()).map(|c| c.to_digit(8).map(|d| d as i32)).collect::<Option<_>>().ok_or("'heights' are digits from 0 to 7")? };
         let mut p = Self { wide: wide as i32, high: high as i32, rises: vec![0; kinds.len()], kinds, levels };
         for c in p.all() {
             let Some(way) = way_of(p.kind(c)) else { continue };
@@ -228,7 +230,7 @@ impl Plan {
                 }
             }
         }
-        if longest > 50.0 {
+        if longest > 65.0 {
             notes.push(format!("one can see {longest:.0} m far. Put a building, a door or a large crate in between"));
         }
         let start = if one.is_empty() { open.first().copied().into_iter().collect() } else { one.clone() };
@@ -312,6 +314,12 @@ impl Builder<'_> {
         self.luck.at(c.div_euclid(IVec2::splat(3)), 2) < 0.45 && !self.p.open(c) && SIDES.iter().any(|s| self.p.open(c + *s))
     }
 
+    /// How high the box of a building is: up to the walls in front of it, also on the side where the ground is highest.
+    fn top(&self, c: IVec2) -> f32 {
+        let all = SIDES.iter().filter(|s| self.p.open(c + **s)).map(|s| self.p.level(c + *s)).max().unwrap_or(0) as f32;
+        all + if self.is_tall(c) { 7.95 } else { 3.95 }
+    }
+
     fn all(&mut self) {
         let p = self.p;
         let (w, h) = (p.wide as f32 * CELL * 0.5, p.high as f32 * CELL * 0.5);
@@ -328,6 +336,7 @@ impl Builder<'_> {
         }
         self.corners();
         self.fill();
+        self.smooth();
         for g in "ABC".chars() {
             let all = p.of(g);
             if all.is_empty() {
@@ -357,6 +366,29 @@ impl Builder<'_> {
         }
     }
 
+    /// Nobody sees these: one even ground over raised places, whose stones have gaps between them that feet and bots would catch on.
+    fn smooth(&mut self) {
+        let p = self.p;
+        let raised = |c: IVec2| (p.open(c) && way_of(p.kind(c)).is_none() && p.level(c) > 0).then(|| p.level(c));
+        for y in 0..p.high {
+            let mut x = 0;
+            while x < p.wide {
+                let (start, level) = (x, raised(ivec2(x, y)));
+                while x < p.wide && raised(ivec2(x, y)) == level {
+                    x += 1;
+                }
+                if level.is_none() {
+                    continue;
+                }
+                let (a, b) = (p.at(ivec2(start, y)), p.at(ivec2(x - 1, y)));
+                self.boxed("Even ground", "flagstone", "#b9ab90", a + vec3(-2.0, -0.3, -2.0), b + vec3(2.0, -0.004, 2.0));
+                if let Some(o) = self.ops.last_mut() {
+                    o["object"]["visible"] = json!(false);
+                }
+            }
+        }
+    }
+
     /// The front of a building, and what hangs on it.
     fn wall(&mut self, c: IVec2, side: IVec2) {
         let (p, house) = (self.p, c + side);
@@ -371,7 +403,12 @@ impl Builder<'_> {
             _ => "tac-wall",
         };
         self.put(block, colour, edge, yaw);
-        let tall = self.is_tall(house) && p.kind(c) != '=';
+        let tall = self.is_tall(house);
+        // On a slope one house has more wall on its lower side. That starts behind the cornice, a little further in.
+        let more = self.top(house) - if tall { 7.95 } else { 3.95 } - p.level(c) as f32;
+        if more > 0.1 {
+            self.put("tac-wall-upper", colour, edge - out * 0.05 + Vec3::Y * if tall { 4.0 + more } else { more }, yaw);
+        }
         if tall {
             self.put("tac-wall-upper", colour, edge + Vec3::Y * 4.0, yaw);
         }
@@ -464,16 +501,16 @@ impl Builder<'_> {
     fn fill(&mut self) {
         let p = self.p;
         let near = |c: IVec2| (-1..=1).any(|y| (-1..=1).any(|x| p.open(c + ivec2(x, y))));
-        // As high as the lowest wall in front of it.
-        let top = |c: IVec2| {
-            let all = SIDES.iter().filter(|s| p.open(c + **s)).map(|s| p.level(c + *s)).min().unwrap_or(0) as f32;
-            all + if self.is_tall(c) { 7.95 } else { 3.95 }
-        };
+        let top = |c: IVec2| self.top(c);
         let (mut boxes, mut uppers) = (vec![], vec![]);
-        for c in p.all().filter(|c| self.is_tall(*c)) {
-            for s in SIDES.into_iter().filter(|s| !p.open(c + *s) && !self.is_tall(c + *s)) {
-                let edge = vec3(p.at(c).x, top(c) - 3.95, p.at(c).z) + vec3(s.x as f32, 0.0, s.y as f32) * (CELL * 0.5 - 0.16);
-                uppers.push((self.colour(c), edge, facing(s)));
+        for c in p.all().filter(|c| !p.open(*c) && near(*c)) {
+            for s in SIDES.into_iter().filter(|s| !p.open(c + *s)) {
+                // How much of this side looks over the building next to it.
+                let over = if near(c + s) { top(c) - top(c + s) } else if self.is_tall(c) { 4.0 } else { 0.0 };
+                for k in 0..(over / 4.0 - 0.05).ceil().max(0.0) as i32 {
+                    let edge = vec3(p.at(c).x, top(c) - 3.95 - 4.0 * k as f32, p.at(c).z) + vec3(s.x as f32, 0.0, s.y as f32) * (CELL * 0.5 - 0.16);
+                    uppers.push((self.colour(c), edge, facing(s)));
+                }
             }
         }
         for y in 0..p.high {

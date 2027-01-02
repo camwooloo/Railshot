@@ -199,7 +199,12 @@ mod packed {
                 }
             }
         }
-        (all.len() == 1 << LONGEST).then_some(all)
+        // where everything is the same, one code stands alone and leaves room behind it
+        let last = *all.last()?;
+        (all.len() <= 1 << LONGEST).then(|| {
+            all.resize(1 << LONGEST, last);
+            all
+        })
     }
 
     fn block(from: &[u8], to: &mut [u8]) -> Option<()> {
