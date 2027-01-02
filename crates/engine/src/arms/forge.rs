@@ -65,6 +65,9 @@ impl Bench {
     }
     /// A fine dark seam along a line on both sides.
     pub fn seam(&mut self, out: f32, line: &[(f32, f32)]) {
+        if self.calm {
+            return;
+        }
         let dark = 0x0d0f12;
         let line: Vec<Vec2> = line.iter().map(|p| vec2(p.0, p.1)).collect();
         for s in [-1.0, 1.0] {
@@ -76,6 +79,9 @@ impl Bench {
     }
     /// A bolt with a six-sided hollow in its head, on one side (1 or -1).
     pub fn bolt(&mut self, x: f32, y: f32, out: f32, r: f32) {
+        if self.calm {
+            return;
+        }
         let metal = self.f.metal;
         self.on(|m| {
             for s in [-1.0, 1.0] {
@@ -90,6 +96,9 @@ impl Bench {
     }
     /// Small marks in rows, as makers put on their things.
     pub fn marks(&mut self, x: f32, y: f32, out: f32, size: f32, color: u32) {
+        if self.calm {
+            return;
+        }
         for s in [-1.0, 1.0] {
             self.on(|m| {
                 m.paint(Polymer, color);
@@ -218,7 +227,7 @@ impl Bench {
     /// A rail with teeth cut across, each with slanted shoulders.
     pub fn top_rail(&mut self, x0: f32, x1: f32, y: f32) {
         self.body(Polymer, 0x24282f, &[At(x0, y, y + 0.42, 0.78, 0.05, 0.05), At(x1, y, y + 0.42, 0.78, 0.05, 0.05)]);
-        let n = ((x1 - x0) / 1.0) as usize;
+        let n = if self.calm { 0 } else { ((x1 - x0) / 1.0) as usize };
         for i in 0..n {
             let x = x0 + (x1 - x0) * (i as f32 + 0.5) / n as f32;
             self.frame(Polymer, 0x24282f, x, 0.56, 0.06, &[(-0.78, y + 0.38, 0.0), (0.78, y + 0.38, 0.0), (1.06, y + 0.62, 0.0), (0.84, y + 0.9, 0.0), (-0.84, y + 0.9, 0.0), (-1.06, y + 0.62, 0.0)], &[]);
@@ -335,85 +344,5 @@ impl Bench {
         self.point("magazine", a.0, a.1, 0.0);
         let d = (vec2(line[1].0, line[1].1) - vec2(a.0, a.1)).normalize() * (vec2(z.0, z.1).distance(vec2(a.0, a.1)) + 4.0);
         self.way("magazine_way", d.x, d.y, 0.0);
-    }
-
-    /// A sleeve with folds from the wrist to the elbow, over a glove with a strap. In the space of the hand.
-    pub(super) fn sleeve(m: &mut crate::kit::Maker, wrist: Vec3, to: Vec3, above: Vec3, colors: [u32; 4]) {
-        let [glove, second, accent, cloth] = colors;
-        let side = to.any_orthonormal_vector();
-        let up = to.cross(side);
-        let ring = |t: f32, r: f32, flat: f32, rough: &dyn Fn(f32) -> f32| -> Vec<Vec3> {
-            (0..28).map(|k| {
-                let a = k as f32 / 28.0 * TAU;
-                let r = r + rough(a);
-                wrist + to * t + side * a.cos() * r + up * a.sin() * r * flat
-            }).collect()
-        };
-        // The cuff of the glove, in three padded rolls.
-        m.paint(Plaster, glove);
-        let cuff: Vec<Vec<Vec3>> = (0..=18).map(|i| {
-            let t = i as f32 / 18.0;
-            ring(-2.4 + t * 8.6, 2.35 + 0.75 * t + 0.16 * (t * PI * 3.0).sin().abs(), 0.94, &|_| 0.0)
-        }).collect();
-        m.skin(&cuff, 60.0, true);
-        // The strap, with its buckle.
-        m.paint(Polymer, second);
-        let strap: Vec<Vec<Vec3>> = [(0.9, -0.05), (1.0, 0.18), (2.3, 0.2), (2.4, -0.05)].iter().map(|(t, g)| ring(*t, 2.72 + g, 0.94, &|_| 0.0)).collect();
-        m.skin(&strap, 40.0, false);
-        // The sleeve: folds that run around at a slant, closer together near the wrist.
-        m.paint(Plaster, cloth);
-        let n = 90;
-        let sleeve: Vec<Vec<Vec3>> = (0..=n).map(|i| {
-            let t = i as f32 / n as f32;
-            let along = 5.4 + t * 46.0;
-            let r = 3.35 + 1.0 * (t * 3.0).min(1.0) + 0.9 * t;
-            let hem = if i == 0 { -0.35 } else { 0.0 };
-            let fold = move |a: f32| {
-                // Cloth that is pushed together: uneven ridges that cross at a slant and never run all the way around.
-                let cloud = |x: f32, y: f32, seed: i32| crate::kit::brush::cloud(vec2(x, y), seed) - 0.5;
-                let (c, s) = (a.cos(), a.sin());
-                let bent = along * 0.34 + cloud(c * 1.3 + 5.0, s * 1.3 + along * 0.08, 3) * 3.2;
-                let ridge = 1.0 - (cloud(bent + c * 0.9, s * 1.4 + along * 0.05 + 9.0, 7) * 4.4).abs().min(1.0);
-                let broad = cloud(along * 0.12 + 3.0, c * 1.1 + s * 0.7 + 4.0, 11);
-                hem + (ridge * 0.42 + broad * 1.0) * (1.0 - 0.3 * t)
-            };
-            ring(along, r, 0.95, &fold)
-        }).collect();
-        m.skin(&sleeve, 80.0, true);
-        // A moulded guard along the outside of the arm, with ribs, held by two straps.
-        let shell = |t0: f32, t1: f32, turn: f32, wide: f32, low: f32, high: f32| -> Vec<Vec<Vec3>> {
-            (0..=10).map(|i| {
-                let k = i as f32 / 10.0;
-                let t = t0 + (t1 - t0) * k;
-                let end = (1.0 - (k * 2.0 - 1.0).abs().powi(6)).max(0.02);
-                let r = 4.55 + 0.03 * (t - 12.0).max(0.0);
-                let w = wide * (0.72 + 0.28 * end);
-                let p = |a: f32, r: f32| wrist + to * t + (side * a.cos() + up * a.sin() * 0.95) * r;
-                let mut row: Vec<Vec3> = (0..=10).map(|j| { let u = j as f32 / 5.0 - 1.0; p(turn + u * w, r + low + (high - low) * end * (1.0 - u.abs().powi(6))) }).collect();
-                row.extend((0..=10).rev().map(|j| p(turn + (j as f32 / 5.0 - 1.0) * w, r + low - 0.3)));
-                row
-            }).collect()
-        };
-        let turn = above.dot(up).atan2(above.dot(side));
-        for (t, k) in [(13.6, 0.5), (23.6, 0.7)] {
-            m.paint(Polymer, 0x15181c);
-            let strap: Vec<Vec<Vec3>> = [(0.0, -0.3), (0.1, 0.12), (1.5, 0.14), (1.6, -0.3)].iter().map(|(d, g)| ring(t + d, 4.32 + k * 0.3 + g, 0.95, &|_| 0.0)).collect();
-            m.skin(&strap, 40.0, false);
-        }
-        m.paint(Polymer, second);
-        m.skin(&shell(11.8, 27.0, turn, 1.0, 0.1, 0.62), 50.0, true);
-        m.paint(Polymer, glove);
-        for i in 0..4 {
-            m.skin(&shell(13.4 + i as f32 * 1.5, 14.3 + i as f32 * 1.5, turn, 0.62, 0.3, 0.86), 50.0, true);
-        }
-        m.paint(Polymer, accent);
-        m.skin(&shell(20.4, 25.4, turn, 0.16, 0.3, 0.8), 50.0, true);
-        // A rolled hem, and a band of colour above it.
-        for (t, r, g, c) in [(5.3, 3.3, 0.42, cloth), (9.4, 4.05, 0.34, accent), (10.3, 4.1, 0.34, second)] {
-            m.paint(Plaster, c);
-            let wide = if t < 6.0 { 1.3 } else { 0.55 };
-            let band: Vec<Vec<Vec3>> = [(0.0, 0.0), (0.12, 0.8), (0.5, 1.0), (0.88, 0.8), (1.0, 0.0)].iter().map(|(k, h)| ring(t + k * wide, r + h * g, 0.95, &|_| 0.0)).collect();
-            m.skin(&band, 60.0, false);
-        }
     }
 }

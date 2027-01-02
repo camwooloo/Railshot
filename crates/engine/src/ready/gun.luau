@@ -22,7 +22,7 @@ local KINDS = {
     ["hatchet"] = { damage = 90, rate = 1.2, reach = 2.4, blade = true, sound = "knife-swing" },
 }
 local reload_key, next_key, look_key = set.reload_key or "r", set.next_key or "q", set.look_key or "f"
-local PARTS = { "body", "magazine", "action", "hands" }
+local PARTS = { "body", "magazine", "action", "hands", "left" }
 local list, number, now = {}, 0, nil
 local fired_at, next_at, reload_from, drawn_at = -10, 0, nil, -10
 local aim, kick, turn, pull, sway, heat = 0, 0, 0, 0, vec(0, 0, 0), 0
@@ -40,12 +40,12 @@ for _, w in set.weapons or {} do
     for name, value in w do
         if name ~= "parts" and name ~= "points" then k[name] = value end
     end
-    k.parts, k.at = {}, {}
+    k.parts, k.at, k.centre = {}, {}, {}
     for _, p in PARTS do
         local one = w.parts and w.parts[p]
         local o = one and get(one.id)
         if o then
-            k.parts[p], k.at[p] = o, v3(one.centre)
+            k.parts[p], k.centre[p] = o, v3(one.centre)
             o.visible = false
         end
     end
@@ -302,7 +302,7 @@ local function fire()
     local steady = if k.scope then 0.98 else 0.65
     local wide = math.rad((k.spread or 0) * (1 - steady * aim) * (1 + moving * 1.6 + heat * 0.8))
     local mark = {}
-    local muzzle = k.parts.body:point(k.at.muzzle or vec(0, 0, 0.3), k.at.body)
+    local muzzle = k.parts.body:point(k.at.muzzle or vec(0, 0, 0.3), k.centre.body)
     for i = 1, k.pellets or 1 do
         local a, r = math.random() * 6.283, math.sqrt(math.random()) * wide
         local d = vector.normalize(way + right * (math.cos(a) * r) + up * (math.sin(a) * r))
@@ -375,7 +375,7 @@ end
 local function swing(k, by, dt)
     local c = k.charm
     local way, right, up = axes()
-    local from = k.parts.body:point(c.at, k.at.body) - camera.position
+    local from = k.parts.body:point(c.at, k.centre.body) - camera.position
     local hook = vec(vector.dot(from, right), vector.dot(from, up), vector.dot(from, way))
     local down = vec(-right.y, -up.y, -way.y)
     if not c.bob then c.bob, c.was = hook + down * c.long, hook + down * c.long end
@@ -402,6 +402,7 @@ local function pose(k, t, dt)
     -- What moments add up to.
     local now_time, light, reveal = time(), 0, 1
     local body_by, body_turn, mag_by, mag_turn, mag_size, act_by, act_turn = ZERO, ZERO, ZERO, ZERO, 1, ZERO, ZERO
+    local left_by, left_turn = ZERO, ZERO
     local whole_by, whole_turn, around = ZERO, ZERO, nil
     local own = {}
     for name, p in playing do
@@ -416,7 +417,7 @@ local function pose(k, t, dt)
             p.cue += 1
             if c.sound then sound(c.sound, { volume = c.volume, pitch = c.pitch }) end
             if c.effect then
-                local place = if c.place == "there" then p.there else k.parts.body:point(k.at[c.place or "muzzle"] or k.at.muzzle or k.at.tip or ZERO, k.at.body)
+                local place = if c.place == "there" then p.there else k.parts.body:point(k.at[c.place or "muzzle"] or k.at.muzzle or k.at.tip or ZERO, k.centre.body)
                 if place then effect(c.effect, place, { size = c.size, sound = false }) end
             end
         end
@@ -445,6 +446,10 @@ local function pose(k, t, dt)
         if m.action then
             local b, t = add(m.action)
             act_by, act_turn = act_by + b, act_turn + t
+        end
+        if m.left then
+            local b, t = add(m.left)
+            left_by, left_turn = left_by + b, left_turn + t
         end
         if m.pieces then table.insert(own, { m = m, at = at, much = much, stopped = p.stopped }) end
         light = math.max(light, line(m.light, at, 0) * much)
@@ -479,10 +484,19 @@ local function pose(k, t, dt)
         local d = soft(math.clamp(t / 0.14, 0, 1)) * (1 - soft(math.clamp((t - 0.86) / 0.14, 0, 1)))
         local m = shown.reload
         if not (m and m.weapon) then
-            place += vec(-0.03, 0.02, 0.02) * d
-            tilt += vec(13, 9, 24) * d
+            -- Its left side and the well of the magazine look at the player.
+            place += vec(-0.05, 0.06, 0) * d
+            tilt += vec(17, 26, -24) * d
         end
         out = if m and m.magazine then 0 else soft(math.clamp((t - 0.16) / 0.16, 0, 1)) * (1 - soft(math.clamp((t - 0.44) / 0.18, 0, 1)))
+        if k.at.support and k.at.magazine and not (m and (m.left or m.magazine)) then
+            -- The left hand lets go, takes the magazine away, brings a new one and goes back to where it was.
+            local gone = soft(math.clamp(t / 0.14, 0, 1)) * (1 - soft(math.clamp((t - 0.64) / 0.14, 0, 1)))
+            local to = (k.at.magazine + vec(0, -0.075, 0.01) - k.at.support) * 100
+            local away = (k.at.magazine_way or ZERO) * out * 100
+            left_by += vec(-to.x - away.x, to.y + away.y, to.z + away.z) * gone + vec(-3, -1, 0) * (4 * gone * (1 - gone))
+            left_turn += vec(-16, -8, 0) * gone
+        end
         back = soft(math.clamp((t - 0.72) / 0.06, 0, 1)) * (1 - soft(math.clamp((t - 0.82) / 0.05, 0, 1)))
     end
     local since = time() - fired_at
@@ -516,8 +530,8 @@ local function pose(k, t, dt)
     local new_tint = tint ~= (k.tint or "")
     k.tint = tint
     for p, o in k.parts do
-        local from = k.at[p]
-        if new_tint and p ~= "hands" then o.tint = if tint == "" then nil else tint end
+        local from = k.centre[p]
+        if new_tint and p ~= "hands" and p ~= "left" then o.tint = if tint == "" then nil else tint end
         -- The origin of the weapon, seen from the middle of this part, is what sits in the hand.
         if p == "magazine" and k.at.magazine_way then from += k.at.magazine_way * out end
         if p == "action" and k.at.action_way then from += k.at.action_way * back end
@@ -530,7 +544,10 @@ local function pose(k, t, dt)
         elseif p == "action" and (act_by ~= ZERO or act_turn ~= ZERO) then
             local hinge = k.at.hinge or from
             o:hold(place, tilt, { joint, { hinge - pivot + vec(-act_by.x, act_by.y, act_by.z) * 0.01, act_turn }, { from - hinge } })
-        elseif turned and p ~= "hands" then
+        elseif p == "left" and (left_by ~= ZERO or left_turn ~= ZERO) then
+            local palm = k.at.support or from
+            o:hold(place, tilt, { { palm + vec(-left_by.x, left_by.y, left_by.z) * 0.01, left_turn }, { from - palm } })
+        elseif turned and p ~= "hands" and p ~= "left" then
             o:hold(place, tilt, { joint, { from - pivot } })
         else
             o:hold(place, tilt, -from)

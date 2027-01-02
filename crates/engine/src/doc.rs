@@ -143,7 +143,7 @@ impl Doc {
         for name in &changed {
             let new = self.skins.find(name)?;
             // Only what it does is different, and not how it looks.
-            if let Some(s) = library.skins.iter_mut().find(|s| s.0 == *name && s.1.coat() == new.coat() && s.1.pieces == new.pieces) {
+            if let Some(s) = library.skins.iter_mut().find(|s| s.0 == *name && s.1.same_look(&new)) {
                 s.1 = new;
                 continue;
             }

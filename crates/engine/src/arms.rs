@@ -2,12 +2,15 @@
 //! and stand apart from the building blocks, so that no other kind of game ever meets them.
 //!
 //! Metres, Y up, and the muzzle looks towards +Z, like the front of a block. The origin is in the palm of the hand that holds the grip.
-//! What moves is also there alone, in the same place: `arms/NAME-body`, `-magazine`, `-action` and `-hands`.
+//! What moves is also there alone, in the same place: `arms/NAME-body`, `-magazine`, `-action`, `-hands` and `-left`, the left hand.
 //! `arms/points.json` tells where the muzzle, the sights and the hands are. They only look like something: none has real measures or an inside.
 
 mod forge;
+mod glove;
 mod guns;
 mod parts;
+pub mod body;
+pub mod shell;
 pub mod charm;
 pub mod show;
 pub mod skin;
@@ -90,8 +93,10 @@ pub(crate) enum Part {
     Magazine,
     Action,
     Hands,
+    /// The left one, which also takes the magazine.
+    Left,
 }
-const PARTS: [(&str, Part); 4] = [("-body", Part::Body), ("-magazine", Part::Magazine), ("-action", Part::Action), ("-hands", Part::Hands)];
+const PARTS: [(&str, Part); 5] = [("-body", Part::Body), ("-magazine", Part::Magazine), ("-action", Part::Action), ("-hands", Part::Hands), ("-left", Part::Left)];
 
 pub fn is(name: &str) -> bool {
     name.starts_with(PREFIX)
@@ -125,15 +130,28 @@ pub fn make(name: &str, root: &std::path::Path) -> Result<Model, String> {
         Ok(_) => return Err(format!("'{name}': the finish must be a number from 1 to 999, or the name of a skin")),
         Err(_) => Some(crate::kept::load::<skin::Skin>(root, number)?),
     };
-    let b = build(arm, part, number.parse().unwrap_or(1), skin.is_some());
+    let own = skin.as_ref().and_then(|s| s.bodies.iter().find(|b| b.fits.iter().any(|n| n == arm.name)));
+    let at = &points()[arm.name];
+    let of = |name: &str, i: usize| at[name][i].as_f64().map(|v| v as f32);
+    let (front, high) = (of("muzzle", 2).or(of("tip", 2)).unwrap_or(0.2), of("muzzle", 1).or(of("tip", 1)).unwrap_or(0.0));
+    let gone = own.map(|o| body::Gone { areas: o.without.clone(), magazine: of("magazine", 2).unwrap_or(0.0) * 100.0, muzzle: front * 100.0, axis: high * 100.0, blade: arm.blade() });
+    let mut b = build(arm, part, number.parse().unwrap_or(1), skin.as_ref().map(|s| s.calm), gone);
+    if let Some(own) = own {
+        b.gone = None;
+        // A part alone doesn't know how far back the whole reaches.
+        let back = if part.is_none_or(|p| p == Part::Body) { b.back } else { build(arm, Some(Part::Body), 1, None, None).back };
+        body::add(&mut b, own, body::Fit::new(&own.like, [back, of("magazine", 2).unwrap_or(0.0) * 100.0, front * 100.0, high * 100.0]));
+    }
     if b.m.tris.is_empty() {
         return Err(format!("'{}' has no part of its own called that", arm.name));
     }
-    match skin {
+    match &skin {
         Some(s) => {
-            let at = &points()[arm.name];
-            let front = at["muzzle"][2].as_f64().or(at["tip"][2].as_f64()).unwrap_or(0.2) as f32;
-            skin::dress(b, short, &s, [-0.12 * (front / 0.2).min(2.0), front, -0.1, at["eye"][1].as_f64().unwrap_or(0.08) as f32], part == Some(Part::Hands))
+            if part.is_none_or(|p| p == Part::Body) {
+                let shells = own.map_or(&s.shells, |o| &o.shells);
+                shell::cover(&mut b, shells, glam::vec2(front, high) * 100.0, arm.blade(), skin::fit(front));
+            }
+            skin::dress(b, short, s, [-0.12 * (front / 0.2).min(2.0), front, -0.1, of("eye", 1).unwrap_or(0.08)], matches!(part, Some(Part::Hands | Part::Left)))
         }
         None => finish(b.m, short),
     }
@@ -151,8 +169,8 @@ pub fn skin_of(name: &str) -> Option<&str> {
     split(name).ok().filter(|s| s.0 != charm::MODEL).map(|s| s.1).filter(|s| s.parse::<u32>().is_err())
 }
 
-fn build(arm: &Arm, part: Option<Part>, number: u32, bare: bool) -> Bench {
-    let mut b = Bench { m: Maker::new(arm.name.bytes().fold(7, |h: u32, c| h.wrapping_mul(31) ^ c as u32), number), f: if bare { skin::BARE } else { Finish::of(number) }, want: part, now: Part::Body, points: vec![] };
+fn build(arm: &Arm, part: Option<Part>, number: u32, bare: Option<bool>, gone: Option<body::Gone>) -> Bench {
+    let mut b = Bench { m: Maker::new(arm.name.bytes().fold(7, |h: u32, c| h.wrapping_mul(31) ^ c as u32), number), calm: bare == Some(true), gone, back: f32::INFINITY, f: if bare.is_some() { skin::BARE } else { Finish::of(number) }, want: part, now: Part::Body, points: vec![] };
     (arm.make)(&mut b);
     b
 }
@@ -161,8 +179,8 @@ fn build(arm: &Arm, part: Option<Part>, number: u32, bare: bool) -> Bench {
 #[cfg(test)]
 pub fn table() -> Value {
     let all = ALL.iter().map(|a| {
-        let b = build(a, None, 1, false);
-        let parts: Vec<&str> = PARTS.iter().filter(|(_, p)| !build(a, Some(*p), 1, false).m.tris.is_empty()).map(|(n, _)| &n[1..]).collect();
+        let b = build(a, None, 1, None, None);
+        let parts: Vec<&str> = PARTS.iter().filter(|(_, p)| !build(a, Some(*p), 1, None, None).m.tris.is_empty()).map(|(n, _)| &n[1..]).collect();
         let mut one = json!({ "group": a.group, "about": a.about, "parts": parts });
         for (name, v) in b.points {
             one[name] = v;
@@ -179,7 +197,7 @@ pub fn list() -> Value {
         "what": ALL.iter().map(|a| json!(format!("{}: {}", a.name, a.about))).collect::<Vec<_>>(),
         "finishes": FINISHES,
         "how": "Place one with {\"op\": \"place\", \"block\": \"arms/rifle\", \"variant\": 2, \"at\": [0, 1, 0]}, or give an object the model arms/rifle/2. \
-            The variant is the finish. arms/rifle-body, -magazine, -action and -hands are its parts alone. Points are metres from the origin, with the muzzle towards +Z. \
+            The variant is the finish. arms/rifle-body, -magazine, -action, -hands and -left (the left hand) are its parts alone. Points are metres from the origin, with the muzzle towards +Z. \
             To let the player hold and fire them in first person: {\"op\": \"weapons\", \"list\": [\"rifle\", \"pistol\", \"knife\"], \"finish\": 1}. An entry may also be \
             {\"name\": \"rifle\", \"finish\": 3, \"damage\": 40} with the settings of the ready-made script gun. An empty list takes them away again. \
             \
@@ -385,6 +403,12 @@ impl Finish {
 pub(crate) struct Bench {
     m: Maker,
     pub f: Finish,
+    /// Without screws, seams and marks.
+    calm: bool,
+    /// What a skin leaves out of the plain weapon.
+    gone: Option<body::Gone>,
+    /// How far back it reaches.
+    back: f32,
     want: Option<Part>,
     now: Part,
     points: Vec<(&'static str, Value)>,
@@ -408,12 +432,19 @@ impl Bench {
     }
     /// A whole weapon comes without the hands.
     fn wanted(&self) -> bool {
-        self.want.map_or(self.now != Part::Hands, |w| w == self.now)
+        self.want.map_or(!matches!(self.now, Part::Hands | Part::Left), |w| w == self.now)
     }
     /// Work with the maker, in centimetres.
     pub fn on(&mut self, f: impl FnOnce(&mut Maker)) {
         if self.wanted() {
+            let first = self.m.tris.len();
             self.m.turned(Vec3::ZERO, turn(), |m| m.scaled(Vec3::ZERO, Vec3::splat(0.01), f));
+            // Back on the bench: models look along z, with the right side at -x.
+            let (low, high) = self.m.tris[first..].iter().flat_map(|t| t.pos).map(|p| vec3(p.z, p.y, -p.x) * 100.0).fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(l, h), p| (l.min(p), h.max(p)));
+            self.back = self.back.min(low.x);
+            if self.gone.as_ref().is_some_and(|g| g.has(self.now, low, high)) {
+                self.m.tris.truncate(first);
+            }
         }
     }
     /// A place on the bench, written down in metres of the model.
@@ -440,6 +471,9 @@ impl Bench {
     }
     /// A straight piece on both sides, from one point to another.
     pub fn strips(&mut self, color: u32, out: f32, thick: f32, wide: f32, a: (f32, f32), b: (f32, f32)) {
+        if self.calm {
+            return;
+        }
         let line = band(&[a.into(), b.into()], wide);
         let p: Vec<(f32, f32, f32)> = line.iter().map(|p| (p.x, p.y, wide * 0.3)).collect();
         self.sides(color, out, thick, &p);
@@ -483,60 +517,27 @@ impl Bench {
 
     /// A gloved hand that holds something: the palm at a place on the bench, its fingers around along z. `side` is 1 for the right hand.
     pub fn hand(&mut self, at: Vec3, rot: Quat, side: f32, thick: f32, finger: bool, sleeve: Vec3) {
-        let (glove, second, accent, dark) = (0x3f444d, 0x646c79, self.f.accent, 0x2e353f);
-        self.part(Part::Hands, |b| b.on(|m| m.turned(at, rot, |m| {
+        let c = glove::Colors { glove: 0x2b2e35, guard: 0x5a606c, accent: self.f.accent, dark: 0x17191e, cloth: 0x23262d };
+        self.part(if side > 0.0 { Part::Hands } else { Part::Left }, |b| b.on(|m| m.turned(at, rot, |m| {
             let w = thick * 0.5;
-            // The palm and the back of the hand, on the side the arm comes from.
-            m.paint(Material::Plaster, glove);
-            m.lump(vec3(-1.6, -0.4, side * (w + 0.7)), vec3(3.9, 4.2, 1.5), 3, 0.0, false);
-            m.lump(vec3(-4.0, -0.3, side * w * 0.3), vec3(1.9, 3.7, w + 1.4), 3, 0.0, false);
-            // A moulded guard over the knuckles, with ribs, and a softer pad behind it.
-            let plate = |m: &mut Maker, color: u32, x: (f32, f32), y: (f32, f32), z: f32, lean: f32, thick: f32| {
-                m.paint(Material::Polymer, color);
-                m.turned(vec3(0.0, 0.0, side * z), Quat::from_rotation_y(side * lean), |m| {
-                    m.carved(&rounded(&[(x.0, y.0 + 0.5, 0.6), (x.1, y.0, 0.7), (x.1, y.1, 0.7), (x.0, y.1 - 0.4, 0.6)]), &[], Vec3::ZERO, thick, 0.18, 3);
-                });
-            };
-            plate(m, second, (-4.4, -0.9), (-2.9, 2.7), w + 2.02, 0.10, 0.6);
-            plate(m, dark, (-0.7, 1.5), (-3.9, 3.3), w + 1.72, 0.30, 0.75);
-            for i in 0..3 {
-                let x = -3.8 + i as f32 * 0.95;
-                m.paint(Material::Polymer, if i == 1 { accent } else { dark });
-                m.block(vec3(x, -0.1, side * (w + 2.36 + x * 0.1)), vec3(0.28, 3.6, 0.24), 0.08);
-            }
-            for i in 0..4 {
-                // Fingers go from the back of the hand around the front to the other side.
+            // Fingers go from the back of the hand around the front to the other side.
+            let fingers = std::array::from_fn(|i| {
                 let y = 2.5 - i as f32 * 1.95;
-                let r = [0.95, 0.98, 0.94, 0.84][i];
-                let path: Vec<Vec3> = if i == 0 && finger {
+                if i == 0 && finger {
                     vec![vec3(0.5, y, side * (w + 0.9)), vec3(3.2, y + 0.1, side * (w + 0.75)), vec3(5.0, y - 0.4, side * 0.95), vec3(5.25, y - 0.55, 0.0)]
                 } else {
                     vec![vec3(0.3, y, side * (w + 0.9)), vec3(2.5, y, side * (w + 0.62)), vec3(3.4, y - 0.1, side * w * 0.2), vec3(2.8, y - 0.2, -side * (w + 0.2)), vec3(1.2, y - 0.25, -side * (w + 0.75))]
-                };
-                m.paint(Material::Plaster, glove);
-                finger_of(m, &path, r);
-                // Padded pieces on the first two bones of each, and a knuckle.
-                m.paint(Material::Polymer, second);
-                for (k, long) in [(0.55, 1.15), (1.5, 0.85)] {
-                    let at = |t: f32| crate::kit::brush::through(&path, t / (path.len() - 1) as f32);
-                    let (p, d) = (at(k), (at(k + 0.2) - at(k - 0.2)).normalize());
-                    let out = vec3(d.z * -side, 0.0, d.x * side).normalize_or(Vec3::Z * side);
-                    let out = if out.z * side < 0.0 && k < 1.0 { -out } else { out };
-                    m.turned(p + out * r * 0.62, Quat::from_mat3(&glam::Mat3::from_cols(d, Vec3::Y, d.cross(Vec3::Y))), |m| m.lump(Vec3::ZERO, vec3(long * 0.62, r * 0.72, r * 0.52), 2, 0.0, false));
                 }
-                m.paint(Material::Polymer, dark);
-                m.lump(path[0] + vec3(0.5, 0.0, side * 0.62), vec3(0.85, 0.74, 0.5), 2, 0.0, false);
-            }
-            m.paint(Material::Plaster, glove);
+            });
             let thumb = if at.x > 15.0 {
                 [vec3(-3.6, 2.4, side * 0.6), vec3(-3.5, 3.9, 0.0), vec3(-3.25, 5.6, -side * w * 0.5), vec3(-3.1, 7.2, -side * w * 0.7)]
             } else {
                 [vec3(-3.4, 2.6, side * 0.6), vec3(-2.6, 3.4, -side * (w * 0.6)), vec3(-0.6, 3.5, -side * (w + 0.65)), vec3(1.6, 3.2, -side * (w + 0.7))]
             };
-            finger_of(m, &thumb, 1.05);
-            // Wrist, cuff and sleeve towards the elbow.
             let wrist = vec3(-5.0, -1.2, side * (w * 0.4 + 0.3));
-            Bench::sleeve(m, wrist, (rot.inverse() * sleeve).normalize(), rot.inverse() * vec3(0.0, 1.0, side * 0.5), [glove, second, accent, dark]);
+            let to = (rot.inverse() * sleeve).normalize();
+            glove::hand(m, side, w, &fingers, &thumb, wrist, to, &c);
+            glove::sleeve(m, wrist, to, rot.inverse() * vec3(0.0, 1.0, side * 0.5), &c);
         })));
     }
     /// Both hands: the right one on the grip, the left one below the fore-end at this place.
@@ -559,27 +560,6 @@ impl Bench {
         self.hand(vec3(0.6, top - 5.0, 0.0), Quat::from_rotation_z(-0.1), -1.0, grip_wide + 2.4, false, vec3(-1.0, -0.42, -0.7));
         self.point("support", 1.5, top - 5.0, -1.8);
     }
-}
-
-fn finger_of(m: &mut Maker, path: &[Vec3], r: f32) {
-    // Rounder joints, and closed ends.
-    let mut line: Vec<(Vec3, f32)> = vec![];
-    let n = path.len();
-    for i in 0..n - 1 {
-        for k in 0..5 {
-            let t = k as f32 / 5.0;
-            let at = |j: isize| path[(i as isize + j).clamp(0, n as isize - 1) as usize];
-            let (a, b, c, d) = (at(-1), at(0), at(1), at(2));
-            let p = (b * 2.0 + (c - a) * t + (a * 2.0 - b * 5.0 + c * 4.0 - d) * t * t + (b * 3.0 - a - c * 3.0 + d) * t * t * t) * 0.5;
-            // Thicker at the joints, with a fold on both sides of each.
-            let joint = (t * std::f32::consts::TAU).cos();
-            line.push((p, r * (1.0 - 0.16 * (i as f32 + t) / n as f32 + 0.05 * joint)));
-        }
-    }
-    line.push((path[n - 1], r * 0.8));
-    m.tube(&line, 14);
-    m.lump(path[n - 1], Vec3::splat(r * 0.82), 2, 0.0, false);
-    m.lump(path[0], Vec3::splat(r), 2, 0.0, false);
 }
 
 pub(crate) fn corners(line: &[(f32, f32, f32)]) -> Vec<Vec2> {

@@ -155,6 +155,9 @@ pub struct Moment {
     pub magazine: Vec<Key>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub action: Vec<Key>,
+    /// The left hand, from where it holds the weapon.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<Key>,
     /// The parts that the skin adds, by their number from 0, or "all".
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub pieces: BTreeMap<String, Vec<Key>>,
@@ -175,7 +178,7 @@ fn zero(v: &f32) -> bool {
 }
 impl Default for Moment {
     fn default() -> Self {
-        Self { seconds: 1.0, weapon: vec![], body: vec![], around: String::new(), magazine: vec![], action: vec![], pieces: BTreeMap::new(), stagger: 0.0, light: vec![], reveal: vec![], cues: vec![] }
+        Self { seconds: 1.0, weapon: vec![], body: vec![], around: String::new(), magazine: vec![], action: vec![], left: vec![], pieces: BTreeMap::new(), stagger: 0.0, light: vec![], reveal: vec![], cues: vec![] }
     }
 }
 
@@ -185,6 +188,15 @@ pub struct Skin {
     pub about: String,
     pub paints: BTreeMap<String, crate::living::Paint>,
     pub layers: Vec<crate::living::Layer>,
+    /// Plates over the weapon, which give it another shape.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shells: Vec<super::shell::Shell>,
+    /// A shape of its own for some weapons.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bodies: Vec<super::body::Body>,
+    /// Without the screws, seams and marks of the weapon.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub calm: bool,
     pub pieces: Vec<Piece>,
     pub moments: BTreeMap<String, Moment>,
     /// Instead of the usual ones: muzzle, tracer and impact.
@@ -231,6 +243,18 @@ impl Kept for Skin {
                 return Err(format!("{here}: along goes from -1 to 2, shrink from 0 to 0.9, and the others can't be that large"));
             }
         }
+        for (i, s) in self.shells.iter().enumerate() {
+            s.check().map_err(|e| format!("shell {i}: {e}"))?;
+        }
+        if self.shells.len() > super::shell::MAX_SHELLS {
+            return Err(format!("these are {} shells, and {} are the most", self.shells.len(), super::shell::MAX_SHELLS));
+        }
+        for (i, b) in self.bodies.iter().enumerate() {
+            b.check().map_err(|e| format!("body {i}: {e}"))?;
+        }
+        if self.bodies.len() > super::body::MAX_BODIES {
+            return Err(format!("{} bodies are the most", super::body::MAX_BODIES));
+        }
         let count = self.places(1.0).len();
         if count > MAX_PIECES {
             return Err(format!("these are {count} added parts, and {MAX_PIECES} are the most"));
@@ -240,7 +264,7 @@ impl Kept for Skin {
             if !(0.05..=15.0).contains(&m.seconds) {
                 return Err(format!("{name}: seconds goes from 0.05 to 15"));
             }
-            let lists = [("weapon", &m.weapon), ("body", &m.body), ("magazine", &m.magazine), ("action", &m.action)];
+            let lists = [("weapon", &m.weapon), ("body", &m.body), ("magazine", &m.magazine), ("action", &m.action), ("left", &m.left)];
             for (what, list) in lists.into_iter().chain(m.pieces.iter().map(|(k, v)| (k.as_str(), v))) {
                 let sizes = list.iter().filter_map(|k| k.size);
                 if list.windows(2).any(|w| w[0].at >= w[1].at) || list.iter().any(|k| !(0.0..=m.seconds + 0.001).contains(&k.at)) {
@@ -278,6 +302,10 @@ pub struct Place {
 }
 
 impl Skin {
+    /// Is it the same to look at, so that no model has to be made again?
+    pub fn same_look(&self, other: &Skin) -> bool {
+        self.coat() == other.coat() && self.pieces == other.pieces && self.shells == other.shells && self.bodies == other.bodies && self.calm == other.calm
+    }
     pub fn coat(&self) -> Coat {
         Coat { paints: self.paints.clone(), layers: self.layers.clone() }
     }
@@ -316,7 +344,7 @@ impl Skin {
     }
     pub fn facts(&self) -> Value {
         let mut v = json!({
-            "about": self.about, "added_parts": self.places(1.0).len(),
+            "about": self.about, "shells": self.shells.len(), "own_shape_for": self.bodies.iter().flat_map(|b| b.fits.clone()).collect::<Vec<_>>(), "added_parts": self.places(1.0).len(),
             "moments": self.moments.iter().map(|(n, m)| (n.clone(), json!(m.seconds))).collect::<serde_json::Map<_, _>>(),
         });
         if let (Value::Object(a), Value::Object(b)) = (&mut v, self.coat().facts()) {
@@ -553,9 +581,9 @@ pub fn fit(muzzle: f32) -> f32 {
 pub fn for_script(skin: &Skin) -> Value {
     json!({ "moments": skin.moments, "effects": skin.effects, "shot": skin.shot, "banner": skin.banner, "stamp": stamp(skin) })
 }
-/// A number that stands for its added parts, to see whether a scene was made with other ones.
+/// A number that stands for its shape, to see whether a scene was made with other ones.
 fn stamp(skin: &Skin) -> u64 {
-    serde_json::to_string(&skin.pieces).unwrap_or_default().bytes().fold(0xcbf2_9ce4, |h: u64, b| (h ^ b as u64).wrapping_mul(0x0100_0193) & 0xffff_ffff)
+    serde_json::to_string(&(&skin.pieces, &skin.shells, &skin.bodies, skin.calm)).unwrap_or_default().bytes().fold(0xcbf2_9ce4, |h: u64, b| (h ^ b as u64).wrapping_mul(0x0100_0193) & 0xffff_ffff)
 }
 
 /// How long a moment lasts, also when the skin leaves it as it usually is.
@@ -579,9 +607,11 @@ player's hands. Look at that after every change. Start from the closest one in l
 To give it to the player: {{\"op\": \"weapons\", \"list\": [\"rifle\", {{\"name\": \"knife\", \"skin\": \"paper-crane\"}}], \"skin\": \"night-orrery\", \"charm\": \"little-ghost\"}}.
 A weapon to look at or pick up has the model arms/rifle/SKIN. A scene that uses a skin follows its changes by itself.
 
-  {{\"about\": \"..\", \"paints\": {{..}}, \"layers\": [..], \"pieces\": [..], \"moments\": {{..}}, \"effects\": {{\"muzzle\": \"..\", \"tracer\": \"..\", \"impact\": \"..\"}}, \"shot\": \"\", \"banner\": \"tally\"}}
+  {{\"about\": \"..\", \"paints\": {{..}}, \"layers\": [..], \"bodies\": [..], \"shells\": [..], \"calm\": true, \"pieces\": [..], \"moments\": {{..}}, \"effects\": {{\"muzzle\": \"..\", \"tracer\": \"..\", \"impact\": \"..\"}}, \"shot\": \"\", \"banner\": \"tally\"}}
 {}
 
+{}
+{}
   pieces       added parts, up to {MAX_PIECES} with all copies, and those on the side count twice:
     {{\"shape\": \"shard\", \"paint\": \"accent\", \"on\": \"top\", \"along\": 0.5, \"size\": [1.2, 3, 1.2], \"lean\": 30, \"copies\": 4, \"gap\": 2}}
     along    0 at the grip, 1 at the muzzle
@@ -593,12 +623,13 @@ A weapon to look at or pick up has the model arms/rifle/SKIN. A scene that uses 
 {}
   shapes
 {}
-  moments      {{\"look\": {{\"seconds\": 4, \"weapon\": [KEYS], \"body\": [KEYS], \"magazine\": [KEYS], \"action\": [KEYS], \"pieces\": {{\"0\": [KEYS], \"all\": [KEYS]}},
+  moments      {{\"look\": {{\"seconds\": 4, \"weapon\": [KEYS], \"body\": [KEYS], \"magazine\": [KEYS], \"action\": [KEYS], \"left\": [KEYS], \"pieces\": {{\"0\": [KEYS], \"all\": [KEYS]}},
                  \"stagger\": 0.05, \"light\": [[0, 0], [1, 3], [4, 0]], \"reveal\": [[0, 0], [1, 1]], \"cues\": [..]}}}}
 {}
     KEYS     [{{\"at\": 0}}, {{\"at\": 0.6, \"move\": [-9, 7, 3], \"turn\": [10, 62, 14], \"size\": 1}}, {{\"at\": 4}}]: seconds, centimetres to the right, up and ahead, degrees, and
              size from 0 to 5. In between it moves smoothly. What isn't named is 0, and size 1. Begin and end at rest, so that nothing jumps
     weapon   the weapon with the hands. turn is up, to the left and tilted. body is the weapon without the hands, for spins, around \"grip\", \"ring\" or another point
+    left     the left hand, away from where it holds the weapon, turning in its palm. In reload let it take the magazine along: same times, same ways
     pieces   by their number in `pieces` from 0, or all. move goes along the way each points, turn [0, 360, 0] spins it once around that, and stagger lets each copy begin later
     light    how much brighter the patterns shine, 0 to 4. reveal lets the skin appear from the grip to the muzzle, 0 to 1
     cues     {{\"at\": 1.2, \"effect\": \"ember-vein-burst\", \"place\": \"muzzle\", \"size\": 0.3}} or {{\"at\": 0.3, \"sound\": \"reload-out\", \"volume\": 0.6, \"pitch\": 1}}.
@@ -613,7 +644,7 @@ ADVICE
   The look moment should show the side of the weapon: turn around [10, 62, 14]. Check that the ends of the arms stay out of the picture.
   Effects at the weapon are seen from 40 cm away, so size 0.2 to 0.6 is enough. The one for the last knock-out may be 2 to 4.
   Design something of your own. Never copy a skin of a game.",
-        Coat::explain(), list(&SPOTS), list(&SHAPES), list(&MOMENTS)
+        Coat::explain(), super::body::guide(), super::shell::guide(), list(&SPOTS), list(&SHAPES), list(&MOMENTS)
     )
 }
 

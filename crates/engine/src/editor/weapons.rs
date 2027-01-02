@@ -35,6 +35,7 @@ enum Track {
     Body,
     Magazine,
     Action,
+    Left,
     /// One added part, or all of them.
     Piece(String),
     Light,
@@ -48,6 +49,7 @@ impl Track {
             Self::Body => "Weapon alone".into(),
             Self::Magazine => "Magazine".into(),
             Self::Action => "Moving part".into(),
+            Self::Left => "Left hand".into(),
             Self::Piece(n) if n == "all" => "All added parts".into(),
             Self::Piece(n) => format!("{n}: {}", n.parse().ok().and_then(|i: usize| s.pieces.get(i)).map_or("part", |p| &p.shape)),
             Self::Light => "Light".into(),
@@ -61,6 +63,7 @@ impl Track {
             Self::Body => "Moves the weapon in the hands, as for a spin",
             Self::Magazine => "Moves the magazine by itself",
             Self::Action => "Moves the slide, the bolt or a loose handle",
+            Self::Left => "Moves the left hand alone, such as to take the magazine",
             Self::Piece(_) => "Moves what the skin adds. Move goes the way each part points",
             Self::Light => "How much brighter the patterns shine",
             Self::Reveal => "How much of the skin has appeared, from the grip to the muzzle",
@@ -70,7 +73,7 @@ impl Track {
     fn tone(&self) -> Color32 {
         match self {
             Self::Weapon | Self::Body => w::BLUE,
-            Self::Magazine | Self::Action => w::LEAF,
+            Self::Magazine | Self::Action | Self::Left => w::LEAF,
             Self::Piece(_) => Color32::from_rgb(0x9a, 0x74, 0xf2),
             Self::Light | Self::Reveal => Color32::from_rgb(0xe6, 0xa4, 0x2a),
             Self::Cues => w::RED,
@@ -82,6 +85,7 @@ impl Track {
             Self::Body => &mut m.body,
             Self::Magazine => &mut m.magazine,
             Self::Action => &mut m.action,
+            Self::Left => &mut m.left,
             Self::Piece(n) => m.pieces.entry(n.clone()).or_default(),
             _ => return None,
         })
@@ -100,6 +104,7 @@ impl Track {
             Self::Body => of(&m.body),
             Self::Magazine => of(&m.magazine),
             Self::Action => of(&m.action),
+            Self::Left => of(&m.left),
             Self::Piece(n) => m.pieces.get(n).map(of).unwrap_or_default(),
             Self::Light => m.light.iter().map(|l| l[0]).collect(),
             Self::Reveal => m.reveal.iter().map(|l| l[0]).collect(),
@@ -494,7 +499,7 @@ impl Editor {
             s.moments.values_mut().for_each(|m| m.pieces.retain(|_, k| !k.is_empty()));
             match s.check() {
                 Ok(()) if s != *old => {
-                    let same = s.coat() == old.coat() && s.pieces == old.pieces;
+                    let same = s.same_look(&old);
                     if let Some(show) = self.stage.hands.as_mut().filter(|_| same) {
                         show.retune(doc, &s);
                     }
@@ -581,7 +586,7 @@ impl Editor {
         if arm.is_none_or(|a| !a.blade()) {
             all.push(Track::Magazine);
         }
-        all.push(Track::Action);
+        all.extend([Track::Action, Track::Left]);
         all.extend((0..s.pieces.len()).map(|i| Track::Piece(i.to_string())));
         if s.pieces.len() > 1 {
             all.push(Track::Piece("all".into()));
@@ -1060,7 +1065,7 @@ fn stretch(m: &mut Moment, to: f32) {
     let by = to / m.seconds.max(0.01);
     m.seconds = to;
     let fit = |t: &mut f32| *t = (*t * by).min(to);
-    for l in [&mut m.weapon, &mut m.body, &mut m.magazine, &mut m.action].into_iter().chain(m.pieces.values_mut()) {
+    for l in [&mut m.weapon, &mut m.body, &mut m.magazine, &mut m.action, &mut m.left].into_iter().chain(m.pieces.values_mut()) {
         l.iter_mut().for_each(|k| fit(&mut k.at));
     }
     m.light.iter_mut().chain(&mut m.reveal).for_each(|l| fit(&mut l[0]));
