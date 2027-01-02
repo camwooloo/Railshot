@@ -25,3 +25,12 @@ F1             editor
 
 Too easy or too hard? In the editor (F1) pick a champion: its setting "skill" goes
 from 0, easy, to 1, hard. It is 0.45 for all of them now.
+
+Make it your own, in the editor (F1):
+- Press an empty spot so that nothing is selected, then "Change the match" on the right.
+  There are the champions, the rules, the troops, the sides and the map.
+- Under The map, choose another Scenery: cherry blossoms, a fallen castle, a neon city
+  or a winter village. Press "Make the map anew". Champions and rules stay. Ctrl Z takes it back.
+- Press a champion to change its health, its shots and its four abilities, or start an
+  ability from a ready one. Towers, creatures and shops have their settings too.
+- Ctrl S keeps it. F1 again plays it from the start.
