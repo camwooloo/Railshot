@@ -22,12 +22,21 @@ impl Engine {
         self.need_card()?;
         let own = self.store.folder().map_or_else(|| self.doc.root.join(".railshot/player"), Into::into);
         let r = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
+        let mut start = start.clone();
+        let mut notes = vec![];
+        if start.map == shooter::SCENE {
+            let (map, said) = shooter::own::level(&self.doc.scene, &self.doc.library, &|m, size| r.material_picture(m, size))?;
+            start.scene = own.join("shooter").join(format!("{}.map", self.doc.file));
+            valengine::files::save(&start.scene, &map).map_err(|e| format!("the place could not be written: {e}"))?;
+            notes = said;
+        }
         r.lend(Some(false))?;
         let size = r.window_size();
         let window = (!self.hidden).then(|| self.window.clone());
-        match Shooter::new(r, size, start, &own, window, self.mute) {
+        match Shooter::new(r, size, &start, &own, window, self.mute) {
             Ok(mut s) => {
                 s.set_focus(self.focused || self.hidden);
+                s.notes = notes;
                 self.shooter = Some(Box::new(s));
                 self.editor.studio.silence();
                 self.keys.clear();
@@ -168,7 +177,7 @@ impl Engine {
             "open_shooter" => {
                 let text = |k: &str| args[k].as_str().unwrap_or("").to_string();
                 let drill = args["drill"].as_str().map(|d| d.trim_end_matches(".drill").to_string());
-                let mut start = Start { folder: text("folder").into(), map: text("map"), drill: None };
+                let mut start = Start { folder: text("folder").into(), map: text("map"), ..Start::default() };
                 if let Some(d) = drill {
                     let data = if start.folder.as_os_str().is_empty() { shooter::known_folder().ok_or("choose the folder of ValEngine first")? } else { start.folder.clone() };
                     start.drill = Some(shooter::drill_in(&data, &start.map, &d)?);

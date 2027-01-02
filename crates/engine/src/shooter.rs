@@ -1,6 +1,8 @@
 //! The tactical shooter: ValEngine in Rust, in the crate `valengine`, as a game in our window. Here is only what joins the two:
 //! the keys and the mouse, the sound, the time, and what AI tools ask of it. Nothing of it runs or is loaded until somebody opens it.
 
+pub mod own;
+
 use kira::backend::DefaultBackend;
 use kira::sound::{Sound, SoundData};
 use kira::{AudioManager, AudioManagerSettings, Frame, info::Info};
@@ -23,6 +25,8 @@ use winit::window::{CursorIcon, Window};
 pub const WANTS: wgpu::Features = valengine::render::gpu::NEEDS.union(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM);
 /// The main menu, and the place without any map.
 pub const MENU: &str = "Menu";
+/// The scene that is open in Railshot, as a place for the shooter.
+pub const SCENE: &str = "Scene";
 /// Steps of a try without a window.
 const STEP: Duration = Duration::from_micros(15_625);
 
@@ -31,8 +35,10 @@ const STEP: Duration = Duration::from_micros(15_625);
 pub struct Start {
     /// The folder of ValEngine, or its `data` folder. Empty: the one of the last time.
     pub folder: PathBuf,
-    /// The name of a map, or `Menu`, `Skins` or `Rhythm`.
+    /// The name of a map, or `Menu`, `Skins`, `Rhythm` or `Scene`.
     pub map: String,
+    /// The file made from the open scene, for `Scene`.
+    pub scene: PathBuf,
     pub drill: Option<PathBuf>,
 }
 
@@ -228,6 +234,8 @@ pub struct Shooter {
     /// None: nobody is there to ask.
     window: Option<Arc<Window>>,
     alone: bool,
+    /// What of the open scene did not come along.
+    pub notes: Vec<String>,
 }
 
 /// Letters as they are in Windows, or others that are free.
@@ -267,7 +275,7 @@ impl Shooter {
         let folder = folder.ok_or("choose the folder of ValEngine first. Its data folder holds the maps, weapons and sounds")?;
         let data = data_in(&folder)?;
         let map = if start.map.is_empty() { MENU } else { &start.map };
-        if map != MENU && !["Skins", "Rhythm"].contains(&map) && !data.join(format!("{map}.map")).is_file() {
+        if ![MENU, SCENE, "Skins", "Rhythm"].contains(&map) && !data.join(format!("{map}.map")).is_file() {
             return Err(format!("there is no map '{map}'. There are: {}", App::maps_in(&data).join(", ")));
         }
         let text = font(&["segoeui.ttf"]).or_else(plain_font).ok_or("there are no letters to write with")?;
@@ -281,7 +289,7 @@ impl Shooter {
         let home = PathBuf::new();
         let usual = data.parent().unwrap_or(&data).to_path_buf();
         let options = Options {
-            map: data.join(format!("{map}.map")),
+            map: if map == SCENE { start.scene.clone() } else { data.join(format!("{map}.map")) },
             home,
             data,
             version: concat!("in Railshot ", env!("CARGO_PKG_VERSION")).into(),
@@ -309,7 +317,7 @@ impl Shooter {
         }
         let mut speakers = if alone || mute { None } else { AudioManager::new(AudioManagerSettings::default()).ok() };
         let app = open(r, size, &options, settings, &mut speakers, &time, window.as_ref());
-        let mut s = Self { app, options, time, hands: Input::default(), let_go: vec![], rest: [0.0; 2], settings_file, speakers, window, alone };
+        let mut s = Self { app, options, time, hands: Input::default(), let_go: vec![], rest: [0.0; 2], settings_file, speakers, window, alone, notes: vec![] };
         s.begin();
         Ok(s)
     }
@@ -323,7 +331,9 @@ impl Shooter {
     /// The place that was chosen in this one.
     pub fn move_on(&mut self, r: &crate::render::Renderer, size: (u32, u32)) {
         let Some(next) = self.app.next.take() else { return };
-        self.options.map = self.options.data.join(format!("{}.map", next.map));
+        if self.options.map.file_stem().is_none_or(|n| *n != *next.map) {
+            self.options.map = self.options.data.join(format!("{}.map", next.map));
+        }
         self.options.weapon.clear();
         (self.options.drill, self.options.waits) = (next.drill, self.alone);
         self.app.close();
@@ -467,7 +477,11 @@ impl Shooter {
     }
 
     pub fn report(&self) -> Value {
-        self.app.report()
+        let mut v = self.app.report();
+        if !self.notes.is_empty() {
+            v["left_out"] = json!(self.notes);
+        }
+        v
     }
     /// Play for a while without hands. `draw` gives every step its picture, which nobody looks at.
     pub fn play(&mut self, args: &Value, mut draw: impl FnMut(&mut Self) -> Result<(), String>) -> Result<Value, String> {

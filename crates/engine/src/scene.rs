@@ -52,7 +52,7 @@ impl<'de> Deserialize<'de> for Rgb {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Shape {
     /// Nothing to draw. Used for lights.
@@ -83,7 +83,7 @@ impl Shape {
 }
 
 /// The order matches the texture layers in `bake.wgsl` and the table in `render.rs`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Material {
     Stone,

@@ -622,7 +622,7 @@ pub struct Eye {
 }
 
 /// Tile size in metres, how metallic, how much edges wear, strength of the bumps.
-const MATERIALS: [[f32; 4]; Material::ALL.len()] = [
+pub const MATERIALS: [[f32; 4]; Material::ALL.len()] = [
     [3.2, 0.0, 0.35, 1.0],  // stone
     [3.6, 0.0, 0.45, 1.0],  // flagstone
     [1.25, 0.0, 0.0, 1.0],  // ember basalt
@@ -642,7 +642,7 @@ const MATERIALS: [[f32; 4]; Material::ALL.len()] = [
 ];
 
 /// Average brightness of each material's texture, so that recolouring keeps its detail.
-const BRIGHTNESS: [f32; Material::ALL.len()] = [0.055, 0.075, 0.085, 0.33, 0.085, 0.42, 0.46, 0.065, 0.5, 0.6, 0.55, 0.6, 0.17, 0.16, 0.15, 0.09];
+pub const BRIGHTNESS: [f32; Material::ALL.len()] = [0.055, 0.075, 0.085, 0.33, 0.085, 0.42, 0.46, 0.065, 0.5, 0.6, 0.55, 0.6, 0.17, 0.16, 0.15, 0.09];
 
 struct Batch {
     range: Range<u32>,
@@ -2299,6 +2299,10 @@ impl Renderer {
         }
         Ok(())
     }
+    /// A built-in material as pictures: its colour, and its bumps with roughness and the depth of the joints.
+    pub fn material_picture(&self, which: Material, size: u32) -> [image::RgbaImage; 2] {
+        self.painter.picture(&self.device, &self.queue, which, size)
+    }
     /// The same in a picture, as large as the window.
     pub fn picture_of(&self, draw: impl FnOnce(&wgpu::TextureView)) -> Image {
         let (width, height) = self.window_size();
@@ -3862,6 +3866,28 @@ impl Painter {
             t.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() })
         };
         (full(&textures[0]), full(&textures[1]))
+    }
+
+    /// One built-in material as it is painted: its colour, and its bumps with roughness and the depth of its joints.
+    fn picture(&self, device: &wgpu::Device, queue: &wgpu::Queue, m: Material, size: u32) -> [image::RgbaImage; 2] {
+        let pictures = PICTURES.map(|f| texture_for(device, "material", (size, size), f, 1, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC));
+        let info = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(&[m as u32, size, 0, 0]),
+            usage: wgpu::BufferUsages::UNIFORM,
+        });
+        let group = bind(device, &self.paint_layout, vec![info.as_entire_binding()]);
+        let mut encoder = device.create_command_encoder(&Default::default());
+        {
+            let [a, b] = pictures.each_ref().map(|t| t.create_view(&Default::default()));
+            let clear = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor { color_attachments: &[color(&a, clear), color(&b, clear)], ..Default::default() });
+            pass.set_pipeline(&self.paint);
+            pass.set_bind_group(0, &group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        queue.submit([encoder.finish()]);
+        pictures.map(|t| image::RgbaImage::from_raw(size, size, valengine::render::renderer::read_picture(device, queue, &t)).unwrap_or_default())
     }
 
     /// Put a material made from pictures on the graphics card, no wider than `most` pixels.

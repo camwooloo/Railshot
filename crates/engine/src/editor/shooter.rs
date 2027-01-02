@@ -59,6 +59,9 @@ impl Editor {
                 if w::wide(ui, &c, "Open its main menu", Some(icon::PLAY), Kind::Hot) {
                     actions.push(Do::Shooter(Ask::Open(shooter::MENU.into())));
                 }
+                if w::wide(ui, &c, "Play the open scene", Some(icon::SCENE), Kind::Plain) {
+                    actions.push(Do::Shooter(Ask::Open(shooter::SCENE.into())));
+                }
                 if w::wide(ui, &c, "Try skins on the range", Some(icon::LOOK), Kind::Plain) {
                     actions.push(Do::Shooter(Ask::Open("Skins".into())));
                 }

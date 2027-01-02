@@ -11,6 +11,7 @@ pub mod bots;
 pub mod drills;
 pub mod files;
 pub mod heap;
+pub mod make;
 pub mod maps;
 pub mod math;
 pub mod modes;

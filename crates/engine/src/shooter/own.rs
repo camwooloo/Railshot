@@ -1,0 +1,376 @@
+//! A scene of Railshot as a map for the shooter. It is written as a file in the shooter's own format, so everything there works with it:
+//! walking, cover, bullets through thin walls, bots, drills and the buy menu.
+
+use crate::assets::{Library, Model};
+use crate::mesh::{Mesh, tangent_for};
+use crate::render::{BRIGHTNESS, MATERIALS};
+use crate::scene::{Material, Object, Rgb, Scene, Shape};
+use crate::surface::Surface;
+use glam::{Mat3, Quat, Vec3, vec3};
+use image::RgbaImage;
+use std::collections::HashMap;
+use valengine::assets::materials as val;
+use valengine::make::map::{Solid, picture, write_map};
+use valengine::maps::file as map;
+use valengine::math::{Box3, Vec3 as V};
+use valengine::physics::collision::Blocks;
+
+/// Its units in one of our metres.
+const UNITS: f32 = 100.0;
+/// Width of the pictures of built-in materials, and the most that others get.
+const PICTURE: u32 = 512;
+const WIDEST: u32 = 1024;
+/// How much brighter than its colour the pattern of something painted can be.
+const PEAK: f32 = 1.0 + 0.45 * 0.5;
+
+/// The numbers of a material that stays as its picture is: brightness, metal, what the light reaches, and how often a second layer repeats.
+const PLAIN: [f32; 20] = {
+    let mut x = [0.0; 20];
+    (x[0], x[1], x[2], x[3]) = (1.0, 1.0, 1.0, 1.0);
+    (x[4], x[7]) = (1.0, 1.0);
+    x
+};
+
+/// Ours has Y up and is right-handed, theirs has Z up and is left-handed. Changing the two places does both.
+fn way(v: Vec3) -> V {
+    V { x: v.x, y: v.z, z: v.y }
+}
+fn place(v: Vec3) -> V {
+    way(v * UNITS)
+}
+fn light(v: Vec3) -> V {
+    V { x: v.x, y: v.y, z: v.z }
+}
+
+/// What something is made of, for steps, bullet holes, and how far bullets go through.
+fn made_of(m: Material) -> u8 {
+    const CONCRETE: u8 = 1;
+    const METAL: u8 = 5;
+    const WOOD: u8 = 6;
+    match m {
+        Material::Steel | Material::Iron | Material::Gold => METAL,
+        Material::Walnut => WOOD,
+        _ => CONCRETE,
+    }
+}
+fn material_of(code: u32) -> Material {
+    Material::ALL.get((code >> 24 & 15) as usize).copied().unwrap_or(Material::Plain)
+}
+fn leaf(code: u32) -> bool {
+    code >> 31 == 1 && code & crate::kit::LEAF != 0
+}
+
+/// What a stretch of a shape looks like.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Paint {
+    Built { material: Material, color: Option<[u8; 3]>, glow: u32 },
+    /// One of the materials made of pictures, by its place in `seen`.
+    Picture { of: usize, tint: Option<[u8; 3]> },
+}
+
+/// Somebody who can paint built-in materials: the renderer, or a stand-in for tests.
+pub type Painter<'a> = &'a dyn Fn(Material, u32) -> [RgbaImage; 2];
+
+struct Maker<'a> {
+    map: map::MapFile,
+    solids: Vec<Solid>,
+    painter: Painter<'a>,
+    seen: Vec<&'a Surface>,
+    /// Where the paints are among the materials of the map.
+    paints: HashMap<Paint, u32>,
+    /// The picture of a built-in material: as it is, or only its pattern for other colours.
+    built: HashMap<(Material, bool), i32>,
+    pictures: HashMap<usize, i32>,
+    /// By shape, size and paint. Things that are the same share one.
+    meshes: HashMap<(usize, [u32; 3], Paint), (usize, Vec<Paint>)>,
+    notes: Vec<String>,
+}
+
+/// The file, and what could not come along.
+pub fn level(scene: &Scene, library: &Library, painter: Painter) -> Result<(Vec<u8>, Vec<String>), String> {
+    let mut m = Maker {
+        map: map::MapFile::default(),
+        solids: vec![],
+        painter,
+        seen: vec![],
+        paints: HashMap::new(),
+        built: HashMap::new(),
+        pictures: HashMap::new(),
+        meshes: HashMap::new(),
+        notes: vec![],
+    };
+    m.light(scene);
+    let shapes: HashMap<Shape, Mesh> = crate::mesh::DRAWN.into_iter().map(|s| (s, Mesh::of(s))).collect();
+    for o in scene.objects.iter().filter(|o| scene.player.body != Some(o.id)) {
+        m.object(o, library, &shapes);
+    }
+    if m.solids.is_empty() {
+        return Err("there is nothing in this scene to stand on".into());
+    }
+    if scene.land.is_some() {
+        m.notes.push("The land of open worlds doesn't come along yet".into());
+    }
+    m.starts(scene);
+    m.edge();
+    m.notes.sort();
+    m.notes.dedup();
+    Ok((write_map(&m.map, &m.solids), m.notes))
+}
+
+impl<'a> Maker<'a> {
+    fn light(&mut self, scene: &Scene) {
+        let e = &scene.environment;
+        let (turn, height) = (e.sun_turn.to_radians(), e.sun_height.to_radians());
+        self.map.sun = way(vec3(-turn.sin() * height.cos(), height.sin(), -turn.cos() * height.cos()));
+        self.map.sun_color = light(e.sun_color.linear() * (e.sun_strength * 0.32).min(2.0));
+        self.map.indirect_light = light(Vec3::ONE);
+        // How thick, how quickly thinner further up, from which height, and from how far away. Then its colour, and the most of it.
+        let c = e.mist.linear().lerp(e.sky_horizon.linear(), e.sky_strength.min(1.0));
+        self.map.fog = [e.mist_density * 0.25 / UNITS, 0.0005, 0.0, 800.0, c.x, c.y, c.z, 0.9, 0.0, 0.0, 0.0, 0.0];
+    }
+
+    fn see(&mut self, s: &'a Surface) -> usize {
+        self.seen.iter().position(|q| std::ptr::eq(*q, s)).unwrap_or_else(|| {
+            self.seen.push(s);
+            self.seen.len() - 1
+        })
+    }
+
+    fn object(&mut self, o: &Object, library: &'a Library, shapes: &HashMap<Shape, Mesh>) {
+        let mut model: Option<&'a Model> = None;
+        let mut index = library.models.len() + o.shape as usize;
+        if o.shape == Shape::Model {
+            let Some(i) = o.model.as_deref().and_then(|n| library.find(n)) else { return };
+            let m = &library.models[i].1;
+            if m.drawing.is_some() {
+                return self.notes.push("Drawn models don't come along".into());
+            }
+            // Somebody who walks around is no part of the place.
+            if m.rig.is_some() {
+                return self.notes.push("Characters of the scene stay behind: bots take their place".into());
+            }
+            (model, index) = (Some(m), i);
+        }
+        let Some(mesh) = model.map(|m| &m.mesh).or_else(|| shapes.get(&o.shape)) else { return };
+        let (turn, at, size) = (o.quat(), o.pos(), o.scale());
+        if o.visible {
+            let tint = o.tint.map(|c| c.0);
+            let surface = if model.is_some() { None } else { o.surface.as_deref().and_then(|s| library.find_surface(s)) };
+            let own = match surface {
+                Some(i) => Paint::Picture { of: self.see(&library.surfaces[i].1), tint },
+                None => Paint::Built { material: o.material, color: tint, glow: if o.material == Material::Glowing { o.glow.to_bits() } else { 0 } },
+            };
+            let key = (index, size.to_array().map(f32::to_bits), own);
+            if !self.meshes.contains_key(&key) {
+                let made = self.mesh(&o.name, mesh, model.map_or(&[], |m| &m.surfaces), size, own, tint);
+                self.meshes.insert(key, made);
+            }
+            let (id, paints) = self.meshes[&key].clone();
+            let surfaces = paints.iter().map(|p| if let Paint::Built { material, .. } = p { made_of(*material) } else { 1 }).collect();
+            let materials = paints.into_iter().map(|p| self.paint(p)).collect();
+            self.map.pieces.push(map::Piece { mesh: id, m: matrix(turn, at), materials, surfaces, colors: -1, light: -1, shadow: -1, light_decal: [0.0; 20] });
+        }
+        if o.solid {
+            let who = if o.visible { Blocks::Everything } else { Blocks::Player };
+            let points: Vec<V> = mesh.vertices.iter().map(|v| place(at + turn * (Vec3::from(v.pos) * size))).collect();
+            for t in mesh.indices.chunks_exact(3) {
+                let code = mesh.vertices[t[0] as usize].part;
+                if !leaf(code) {
+                    let surface = made_of(if code == 0 { o.material } else { material_of(code) });
+                    self.solids.push(Solid { points: [0, 1, 2].map(|k| points[t[k] as usize]), who, surface });
+                }
+            }
+        }
+    }
+
+    /// One shape in its size, in stretches of one paint each.
+    fn mesh(&mut self, name: &str, mesh: &Mesh, surfaces: &'a [Surface], size: Vec3, own: Paint, tint: Option<[u8; 3]>) -> (usize, Vec<Paint>) {
+        let groups: Vec<_> = mesh.groups.iter().filter_map(|(r, k)| Some((r.clone(), self.see(surfaces.get(*k)?)))).collect();
+        let mut parts: Vec<(Paint, Vec<u32>)> = vec![];
+        let mut made = map::Mesh { name: name.into(), ..Default::default() };
+        // The same corner can lie in stretches with pictures of another size.
+        let mut places: HashMap<(u32, usize), u32> = HashMap::new();
+        for (t, three) in mesh.indices.chunks_exact(3).enumerate() {
+            let code = mesh.vertices[three[0] as usize].part;
+            let paint = match groups.iter().find(|g| g.0.contains(&(t as u32 * 3))) {
+                Some((_, of)) => Paint::Picture { of: *of, tint },
+                None if code == 0 => own,
+                None => {
+                    let material = material_of(code);
+                    let color = tint.unwrap_or([(code >> 16) as u8, (code >> 8) as u8, code as u8]);
+                    let glow = if material == Material::Glowing { 2.0f32.to_bits() } else { 0 };
+                    Paint::Built { material, color: Some(color), glow }
+                }
+            };
+            let k = parts.iter().position(|p| p.0 == paint).unwrap_or_else(|| {
+                parts.push((paint, vec![]));
+                parts.len() - 1
+            });
+            for i in three {
+                let at = *places.entry((*i, k)).or_insert_with(|| {
+                    let v = &mesh.vertices[*i as usize];
+                    let n = Vec3::from(v.normal);
+                    // Models with pictures know their place on them. On everything else they repeat every so many metres.
+                    let uv = if v.part >> 30 == 3 && !leaf(v.part) {
+                        v.uv
+                    } else {
+                        let t = if v.tangent == [0.0; 3] { tangent_for(n) } else { v.tangent.into() };
+                        let tile = match paint {
+                            Paint::Built { material, .. } => MATERIALS[material as usize][0],
+                            Paint::Picture { of, .. } => self.seen[of].info.tile,
+                        };
+                        [v.uv[0] * (t * size).length() / tile, -v.uv[1] * (n.cross(t) * size).length() / tile]
+                    };
+                    let n = (n / size.max(Vec3::splat(1e-4))).normalize_or(Vec3::Y);
+                    made.vertices.push(map::Vertex { p: place(Vec3::from(v.pos) * size), n: way(n), uv, light: [0.0; 2] });
+                    made.vertices.len() as u32 - 1
+                });
+                parts[k].1.push(at);
+            }
+        }
+        for (k, (_, all)) in parts.iter().enumerate() {
+            made.sections.push(map::Section { material: k as i32, start: made.indices.len() as i32, total: all.len() as i32 });
+            made.indices.extend(all);
+        }
+        self.map.meshes.push(made);
+        (self.map.meshes.len() - 1, parts.into_iter().map(|p| p.0).collect())
+    }
+
+    fn paint(&mut self, p: Paint) -> u32 {
+        if let Some(k) = self.paints.get(&p) {
+            return *k;
+        }
+        let one = [1.0; 3];
+        let mut made = val::Material { name: String::new(), mode: 1, color: -1, normal: -1, mra: -1, tint: one, color2: -1, normal2: -1, mra2: -1, options: 0, tint2: one, ao: [0.0; 3], power: 1.0, glow: 0.0, x: PLAIN };
+        match p {
+            Paint::Built { material, color, glow } => {
+                made.name = format!("{material:?}");
+                let color = color.map(|c| Rgb(c).linear());
+                match material {
+                    Material::Glowing => {
+                        (made.tint, made.options, made.glow) = ([0.0; 3], 8, 1.0);
+                        made.tint2 = (color.unwrap_or(Vec3::splat(0.6)) * f32::from_bits(glow).clamp(0.5, 8.0)).to_array();
+                    }
+                    Material::Plain => made.tint = color.unwrap_or(Vec3::splat(0.6)).to_array(),
+                    _ => {
+                        made.color = self.built(material, color.is_some());
+                        made.tint = color.map_or(one, |c| (c * PEAK).to_array());
+                    }
+                }
+            }
+            Paint::Picture { of, tint } => {
+                let s = self.seen[of];
+                made.name = s.info.about.clone();
+                made.color = self.surface(of);
+                let base = if s.color.is_some() { Vec3::ONE } else { s.info.color.into() };
+                made.tint = (base * tint.map_or(Vec3::ONE, |c| Rgb(c).linear())).to_array();
+                made.mode = if s.info.cutout { 2 } else { 1 };
+            }
+        }
+        let k = self.map.materials.len() as u32;
+        self.map.materials.push(made);
+        self.paints.insert(p, k);
+        k
+    }
+
+    fn add_picture(&mut self, p: &RgbaImage) -> i32 {
+        self.map.textures.push(picture(p.width(), p.height(), true, p));
+        self.map.textures.len() as i32 - 1
+    }
+
+    fn built(&mut self, material: Material, pattern: bool) -> i32 {
+        if let Some(k) = self.built.get(&(material, pattern)) {
+            return *k;
+        }
+        let [mut color, fine] = (self.painter)(material, PICTURE);
+        // Nothing here shades the bumps of a material, so its picture gets the depth of its joints and a little light from one side.
+        for (c, f) in color.pixels_mut().zip(fine.pixels()) {
+            let [x, y, _, deep] = f.0.map(|v| f32::from(v) / 255.0);
+            let shade = (0.45 + 0.55 * deep) * (1.0 + (x - 0.5) * 0.5 + (y - 0.5) * 0.7);
+            let mut all = Rgb([c[0], c[1], c[2]]).linear();
+            if pattern {
+                let bright = all.dot(vec3(0.2126, 0.7152, 0.0722)) / BRIGHTNESS[material as usize];
+                all = Vec3::splat((1.0 - 0.45 + 0.45 * bright.clamp(0.3, 1.5)) / PEAK);
+            }
+            let [r, g, b] = Rgb::from_linear(all * shade).0;
+            c.0 = [r, g, b, 255];
+        }
+        let k = self.add_picture(&color);
+        self.built.insert((material, pattern), k);
+        k
+    }
+
+    fn surface(&mut self, of: usize) -> i32 {
+        let Some(p) = &self.seen[of].color else { return -1 };
+        if let Some(k) = self.pictures.get(&of) {
+            return *k;
+        }
+        let (w, h) = p.dimensions();
+        let k = if w.max(h) > WIDEST {
+            let size = |v: u32| (v * WIDEST / w.max(h)).max(1);
+            self.add_picture(&image::imageops::resize(&**p, size(w), size(h), image::imageops::FilterType::Triangle))
+        } else {
+            self.add_picture(p)
+        };
+        self.pictures.insert(of, k);
+        k
+    }
+
+    /// Where people come into the game: the start of the scene, and every object whose name begins with `spawn`.
+    fn starts(&mut self, scene: &Scene) {
+        let toward = |yaw: f32| (-yaw.to_radians().cos()).atan2(-yaw.to_radians().sin());
+        self.map.spawn_points.push(map::SpawnPoint { pos: place(scene.spawn.into()), yaw: toward(scene.spawn_yaw) });
+        for o in scene.objects.iter().filter(|o| o.name.to_lowercase().starts_with("spawn")) {
+            let foot = o.pos() - Vec3::Y * o.size[1] * 0.5;
+            self.map.spawn_points.push(map::SpawnPoint { pos: place(foot), yaw: toward(o.rotation[1]) });
+        }
+    }
+
+    /// Whoever falls below everything comes back.
+    fn edge(&mut self) {
+        let all = self.solids.iter().flat_map(|s| s.points).map(|p| vec3(p.x, p.y, p.z));
+        let (low, high) = all.fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(p), b.max(p)));
+        let (low, high) = (low - 100.0 * UNITS, high.with_z(low.z - 5.0 * UNITS) + vec3(100.0, 100.0, 0.0) * UNITS);
+        self.map.fall_zones.push(Box3 { min: light(low), max: light(high) });
+    }
+}
+
+/// One row for each axis, and the place in the last.
+fn matrix(turn: Quat, at: Vec3) -> [f32; 16] {
+    let m = Mat3::from_quat(turn);
+    let row = |v: Vec3, w| [v.x, v.z, v.y, w];
+    let rows = [row(m.x_axis, 0.0), row(m.z_axis, 0.0), row(m.y_axis, 0.0), row(at * UNITS, 1.0)];
+    std::array::from_fn(|k| rows[k / 4][k % 4])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use valengine::maps::file::MapFile;
+
+    #[test]
+    fn a_scene_becomes_a_map() {
+        let mut scene = Scene { spawn: [2.0, 0.0, 3.0], ..Scene::default() };
+        scene.add(Object { shape: Shape::Box, position: [0.0, -0.5, 0.0], size: [20.0, 1.0, 30.0], solid: true, ..Object::default() });
+        for x in [1.0, 4.0] {
+            scene.add(Object { shape: Shape::Box, material: Material::Walnut, position: [x, 1.0, -5.0], rotation: [0.0, 90.0, 0.0], size: [1.0, 2.0, 3.0], solid: true, ..Object::default() });
+        }
+        scene.add(Object { name: "Spawn B".into(), position: [0.0, 1.0, -9.0], size: [1.0, 2.0, 1.0], rotation: [0.0, 180.0, 0.0], visible: false, solid: false, ..Object::default() });
+        let paint = |_, _| [0, 1].map(|_| RgbaImage::from_pixel(8, 8, image::Rgba([90, 80, 70, 255])));
+        let (bytes, notes) = level(&scene, &Library::default(), &paint).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        let m = MapFile::read(&bytes).unwrap();
+        // Two boxes alike are one shape.
+        assert_eq!((m.pieces.len(), m.meshes.len()), (3, 2));
+        let [a, b] = [&m.spawn_points[0], &m.spawn_points[1]];
+        assert_eq!((a.pos.x, a.pos.y, a.pos.z), (200.0, 300.0, 0.0));
+        // The start of a scene looks towards -Z, which is -Y there.
+        assert!((a.yaw + std::f32::consts::FRAC_PI_2).abs() < 1e-5 && (b.yaw - std::f32::consts::FRAC_PI_2).abs() < 1e-5);
+        assert!((b.pos.y + 900.0).abs() < 0.01 && b.pos.z.abs() < 0.01);
+        // A turned box lies where it lies in the scene: three metres along X.
+        let (p, q) = (&m.pieces[1], &m.meshes[m.pieces[1].mesh]);
+        let wide = q.vertices.iter().map(|v| v.p.x * p.m[0] + v.p.y * p.m[4] + v.p.z * p.m[8] + p.m[12]);
+        let (low, high) = wide.fold((f32::MAX, f32::MIN), |(a, b), x| (a.min(x), b.max(x)));
+        assert!((low + 50.0).abs() < 0.1 && (high - 250.0).abs() < 0.1, "{low} {high}");
+    }
+}
