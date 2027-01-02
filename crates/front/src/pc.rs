@@ -38,13 +38,17 @@ pub struct Settings {
     pub updates: bool,
     /// New games start with physically based materials.
     pub realistic: bool,
+    /// Make a short clip whenever an AI tool has changed a game.
+    pub clips: bool,
+    /// So many megabytes of them are kept in each project. The oldest go first.
+    pub clips_space: u32,
     /// The version whose notes the person has seen. The first one they had counts as seen.
     pub seen: Option<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { light: Light::Auto, project: None, updates: true, realistic: true, seen: None }
+        Self { light: Light::Auto, project: None, updates: true, realistic: true, clips: true, clips_space: 500, seen: None }
     }
 }
 

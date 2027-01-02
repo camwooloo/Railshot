@@ -112,7 +112,7 @@ fn serve(stream: TcpStream, token: &str, proxy: &EventLoopProxy<Wake>) -> std::i
         }
         let (reply, answer) = mpsc::channel();
         let command = request["command"].as_str().unwrap_or("").to_string();
-        let slow = matches!(command.as_str(), "benchmark" | "make_clothes");
+        let slow = matches!(command.as_str(), "benchmark" | "make_clothes" | "make_clip");
         let sent = proxy.send_event(Wake::Request(Request { command, args: request["args"].clone(), reply }));
         let result = match sent {
             Ok(()) => answer.recv_timeout(if slow { LONGEST_MEASUREMENT } else { Duration::from_secs(180) }).unwrap_or(Err("the engine stopped or took too long".into())),

@@ -52,7 +52,7 @@ Realistic materials (PBR) are on by default. When the person wants none, pass re
 To turn the project into a program of its own, set its name and icon with game_settings, then use export_game. When the person wants to play or see a game themselves, use open_game.
 For a game on Roblox, begin with roblox_guide and start_roblox_game: the map is built here like any other, the scripts are Roblox's own, play tries it out, and export_roblox makes the place. publish_roblox only when the person asks for it.
 To move the person's own game over from Unreal Engine, read unreal_guide and use import_unreal.
-Look at the result with take_screenshot. Changes stay in memory until save_scene.
+Look at the result with take_screenshot. Changes stay in memory until save_scene. Say in its what_is_new what has changed: the person gets a short clip of it under that title. make_clip films more, such as a few seconds of play.
 Engines run without a window and stay out of the person's way. One icon in the system tray shows them what all of them are doing.
 While the person needs the PC, tests go slower and fewer start. That is meant to be so.
 Call close_engine when the work is done, unless the person has the window open.
@@ -227,7 +227,8 @@ fn tools() -> Vec<Tool> {
         tool("list_weapons", "The ready-made weapons and gadgets for shooters, with their points (grip, muzzle, sight, magazine), finishes, and how to place them or let the player hold and fire them with the op weapons of change_scene.".into(), json!({}), &[], true),
         tool("select_object", "Select an object in the editor, so the person sees which one is meant. No id clears the selection.".into(), json!({ "id": id() }), &[], false),
         tool("undo", "Take back the last change, or bring it back with redo.".into(), json!({ "redo": flag("Redo instead") }), &[], false),
-        tool("save_scene", "Save the open scene.".into(), json!({ "name": text("Save under this name: letters, digits, _ and -. The open file if left out") }), &[], false),
+        tool("save_scene", "Save the open scene. Unless the person has switched it off, a short clip that shows what has changed since the last save is then filmed for them in the background.".into(), json!({ "name": text("Save under this name: letters, digits, _ and -. The open file if left out"),
+            "what_is_new": text("What has changed, in a few plain words that the person reads as the title of the clip, such as: A watchtower on the hill") }), &[], false),
         tool("open_scene", "Open a saved scene. Refused while there are unsaved changes.".into(),
             json!({ "name": text("The name of the scene"), "discard_changes": flag("Open even so. Only when the person agrees") }), &["name"], false),
         tool("game_settings", "Read or change how this project becomes a game of its own: its name, the name of the program, its icon and how it opens. Without anything to change it only reads. The answer shows the icon, which files go along and what is missing.".into(),
@@ -418,6 +419,14 @@ fn tools() -> Vec<Tool> {
             json!({ "name": text("Its name"), "at": { "description": "Seconds, a list of them, or \"rest\" for the finished badge, large. Eight moments if left out" } }), &["name"], true),
         tool("set_camera", "Place the view. In play mode it places the player.".into(),
             json!({ "eye": point("Where to look from"), "target": point("What to look at"), "object": { "type": "integer", "description": "Or: the id of an object to show" } }), &[], false),
+        tool("make_clip", "Film a short clip of the game to show the person, as an mp4 video. By itself it shows what you have changed: how it was before the last save, a wipe across, and how it is now, with the camera around what is new. After save_scene such a clip is made without this, so use it when the person asks for a clip, or to show how something plays. It is filmed in the background, usually within a minute, and answers with the path and a picture of six moments. Nothing that it does changes the game.".into(),
+            json!({ "title": text("A few plain words that stand in the picture"), "object": { "type": "integer", "description": "Show this object, by its id" },
+                "eye": point("Film from here instead"), "target": point("With eye: what to look at"), "before": flag("false to show only how it is now"),
+                "cutscene": text("Film this cutscene instead"),
+                "play": { "type": "array", "description": "Film the game while it is played, from its start and up to 20 seconds in all. Steps in order, tried with walk before", "items": { "type": "object", "additionalProperties": false, "required": ["seconds"], "properties": {
+                    "seconds": number("How long"), "forward": number("-1 to 1"), "right": number("-1 to 1"), "run": flag(""), "jump": flag("At the start of the step"),
+                    "yaw": number("Look there at once, in degrees"), "pitch": number("The same, up and down"), "turn": number("Turn on the way, degrees a second, to the left above 0"), "tilt": number("The same, up above 0"),
+                    "keys": { "type": "array", "items": { "type": "string" }, "description": "Keys to hold down, as in walk" }, "press": text("First press this element of the open menu, such as the play button of a title screen"), "code": text("First run this Luau, as run_code does") } } } }), &[], false),
         tool("take_screenshot", "A picture of what the engine shows now.".into(),
             json!({ "with_interface": flag("With the editor's panels or the FPS counter"), "full_size": flag("Not reduced to 1600 pixels wide"),
                 "save_as": text("Also save it as reports/NAME.png") }), &[], true),
@@ -544,7 +553,7 @@ fn send(root: &Path, test: &str, command: &str, args: &Value) -> Result<Value, S
     let mut stream = TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), Duration::from_secs(2)).map_err(|_| closed)?;
     let lost = |e: std::io::Error| format!("the connection to the engine was lost: {e}");
     // A benchmark may have to wait for its turn.
-    let longest = if matches!(command, "benchmark" | "make_clothes") { 410 } else { 190 };
+    let longest = if matches!(command, "benchmark" | "make_clothes" | "make_clip") { 410 } else { 190 };
     stream.set_read_timeout(Some(Duration::from_secs(longest))).map_err(lost)?;
     writeln!(stream, "{}", json!({ "token": about["token"], "command": command, "args": args })).map_err(lost)?;
     let mut line = String::new();
@@ -751,7 +760,7 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
     Some(match name {
         "get_controls" | "set_controls" => "controls",
         "list_saves" => "saves",
-        "save_game" | "load_game" | "delete_save" => name,
+        "save_game" | "load_game" | "delete_save" | "make_clip" => name,
         "close_engine" => "close",
         "get_status" => "status",
         "get_scene" => "scene",

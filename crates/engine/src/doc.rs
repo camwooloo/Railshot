@@ -221,6 +221,10 @@ impl Doc {
         Ok(format!("scenes/{}.json", self.file))
     }
 
+    /// The open scene as its file has it, if it has one.
+    pub fn saved(&self) -> Option<&Scene> {
+        self.on_disk.as_ref().map(|_| &self.saved)
+    }
     pub fn unsaved(&self) -> bool {
         // The editor asks several times for every picture, and large scenes take a while to compare.
         let (known, answer) = self.differs.get();
