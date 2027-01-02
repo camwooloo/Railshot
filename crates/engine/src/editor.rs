@@ -1242,7 +1242,8 @@ mod tests {
 
     /// A cutscene with something in every row.
     fn example(doc: &Doc) -> Vec<crate::cutscene::Cutscene> {
-        let id = doc.scene.objects.iter().find(|o| !o.locked).unwrap().id;
+        // After every button was pressed, a scene may hold only what is locked, such as the walls of a map.
+        let id = doc.scene.objects.iter().find(|o| !o.locked).or(doc.scene.objects.first()).unwrap().id;
         let cut = serde_json::json!({"name": "intro", "seconds": 5,
             "camera": [{"at": 0, "eye": [0, 2, 5]}, {"at": 2, "eye": [3, 2, 4], "look": id}, {"at": 3, "eye": [0, 3, 3], "way": "cut"}],
             "actors": [{"object": id, "path": [{"at": 0, "position": [0, 1, 0]}, {"at": 2, "position": [1, 1, 0], "rotation": [0, 40, 0]}], "animations": [{"at": 1, "name": "Wave"}, {"at": 2, "name": "Sit", "seconds": 1}], "faces": [{"at": 1, "name": "smile"}]}],
