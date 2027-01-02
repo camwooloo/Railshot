@@ -631,7 +631,7 @@ impl App {
             return self.show_backdrop(read, true);
         }
         let scene = match (read, &self.level.map) {
-            (Ok(()), Some(m)) => Scene::new(&mut self.v, m).map(Some),
+            (Ok(()), Some(m)) => Scene::new(&mut self.v, m, &self.level.air).map(Some),
             (Ok(()), None) => Ok(None),
             (Err(e), _) => Err(e),
         };
@@ -695,6 +695,8 @@ impl App {
             m.textures = Vec::new();
             m.meshes = Vec::new();
             m.pieces = Vec::new();
+            m.programs = Vec::new();
+            m.painted = Vec::new();
         }
     }
 
@@ -706,7 +708,7 @@ impl App {
 
     fn show_backdrop(&mut self, read: Result<(), String>, asks: bool) {
         self.scene = match (read, &self.level.map) {
-            (Ok(()), Some(m)) => Scene::new(&mut self.v, m).ok(),
+            (Ok(()), Some(m)) => Scene::new(&mut self.v, m, &self.level.air).ok(),
             _ => None,
         };
         if self.scene.is_none() {

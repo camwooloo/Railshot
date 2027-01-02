@@ -16,7 +16,7 @@ use valengine::make::map::{Solid, picture, write_map};
 use valengine::make::pack::packed;
 use valengine::maps::file as map;
 use valengine::math::{Box3, Vec3 as V};
-use valengine::physics::collision::Blocks;
+use valengine::physics::collision::{Blocks, FallZone};
 
 /// Its units in one of our metres.
 const UNITS: f32 = 100.0;
@@ -404,7 +404,7 @@ impl<'a> Maker<'a> {
         let all = self.solids.iter().flat_map(|s| s.points).map(|p| vec3(p.x, p.y, p.z));
         let (low, high) = all.fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(p), b.max(p)));
         let (low, high) = (low - 100.0 * UNITS, high.with_z(low.z - 5.0 * UNITS) + vec3(100.0, 100.0, 0.0) * UNITS);
-        self.map.fall_zones.push(Box3 { min: light(low), max: light(high) });
+        self.map.fall_zones.push(FallZone::of(&Box3 { min: light(low), max: light(high) }));
     }
 }
 

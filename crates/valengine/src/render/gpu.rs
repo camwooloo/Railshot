@@ -289,7 +289,7 @@ fn format_of(t: &Texture) -> TextureFormat {
         (3, true) => TextureFormat::Bc3RgbaUnormSrgb,
         (3, false) => TextureFormat::Bc3RgbaUnorm,
         (4, _) => TextureFormat::Bc4RUnorm,
-        (6, _) => TextureFormat::Bc6hRgbUfloat,
+        (6 | 106, _) => TextureFormat::Bc6hRgbUfloat,
         (7, true) => TextureFormat::Bc7RgbaUnormSrgb,
         (7, false) => TextureFormat::Bc7RgbaUnorm,
         (61, _) => TextureFormat::R8Unorm,
@@ -334,7 +334,7 @@ pub fn picture(device: &Device, queue: &Queue, t: &Texture) -> Option<TextureVie
     if t.mips.is_empty() || !t.w.is_multiple_of(block) || !t.h.is_multiple_of(block) {
         return None;
     }
-    let cube = t.format == 110;
+    let cube = matches!(t.format, 106 | 110);
     let faces = if cube { 6 } else { 1 };
     let data: Vec<u8>;
     // one face after the other, each with all its images
@@ -401,4 +401,85 @@ pub fn buffer(device: &Device, name: &str, data: &[u8], usage: BufferUsages) -> 
             usage,
         },
     )
+}
+
+/// A future that is ready at once, as all of them are outside of the web.
+pub fn now<T>(f: impl Future<Output = T>) -> Option<T> {
+    let mut f = std::pin::pin!(f);
+    match f
+        .as_mut()
+        .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+    {
+        std::task::Poll::Ready(v) => Some(v),
+        std::task::Poll::Pending => None,
+    }
+}
+
+/// What went wrong since the scope began.
+pub fn error_of(errors: ErrorScopeGuard) -> Option<String> {
+    let e = now(errors.pop()).flatten()?;
+    let mut why = e.to_string();
+    let mut next = std::error::Error::source(&e);
+    while let Some(e) = next {
+        why = format!("{why}: {e}");
+        next = e.source();
+    }
+    Some(why)
+}
+
+/// How a texture of a paint repeats: 1 and 2 stop it at its edges, 8 and 16 mirror it, 4 leaves its points as they are.
+pub fn repeats(device: &Device, k: usize) -> Sampler {
+    let way = |clamps, mirrors| {
+        if k & clamps != 0 {
+            AddressMode::ClampToEdge
+        } else if k & mirrors != 0 {
+            AddressMode::MirrorRepeat
+        } else {
+            AddressMode::Repeat
+        }
+    };
+    let filter = if k & 4 != 0 {
+        FilterMode::Nearest
+    } else {
+        FilterMode::Linear
+    };
+    device.create_sampler(&SamplerDescriptor {
+        label: Some("paint"),
+        address_mode_u: way(1, 8),
+        address_mode_v: way(2, 16),
+        address_mode_w: way(1, 8),
+        mag_filter: filter,
+        min_filter: filter,
+        mipmap_filter: if k & 4 != 0 {
+            MipmapFilterMode::Nearest
+        } else {
+            MipmapFilterMode::Linear
+        },
+        lod_max_clamp: 1000.0,
+        anisotropy_clamp: if k & 4 != 0 { 1 } else { 16 },
+        ..Default::default()
+    })
+}
+
+/// What a shader reads where no cube is.
+pub fn no_cube(device: &Device) -> TextureView {
+    device
+        .create_texture(&TextureDescriptor {
+            label: Some("no cube"),
+            size: Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 6,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+        .create_view(&TextureViewDescriptor {
+            dimension: Some(TextureViewDimension::Cube),
+            ..Default::default()
+        })
 }

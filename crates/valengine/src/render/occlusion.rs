@@ -45,6 +45,8 @@ pub struct Occlusion {
     near: Vec<(f32, usize)>,
     /// Nearest wall of each point: 1 near, 0 far.
     depth: Vec<f32>,
+    /// The camera of the last `hide`.
+    view: View,
 }
 
 impl Default for Occlusion {
@@ -55,6 +57,7 @@ impl Default for Occlusion {
             area: Vec::new(),
             near: Vec::new(),
             depth: Vec::new(),
+            view: View::default(),
         }
     }
 }
@@ -68,6 +71,7 @@ fn less(a: f32, b: f32) -> f32 {
 }
 
 /// The camera of a frame.
+#[derive(Clone, Copy, Debug, Default)]
 struct View {
     vp: [f32; 16],
     eye: Vec3,
@@ -246,7 +250,13 @@ impl Occlusion {
         self.area.len()
     }
 
-    /// The solid triangles of one piece, three corners each. Call it once for each piece, in order, even with nothing.
+    /// Whether a box is out of the image, or behind the walls of the last `hide`.
+    pub fn hides(&self, b: &TurnedBox) -> bool {
+        !self.depth.is_empty() && self.view.hides(b, 0, &self.depth)
+    }
+
+    /// The solid triangles of one piece, three corners each, turned as the ones of the map: who sees the back of one sees through it.
+    /// Call it once for each piece, in order, even with nothing.
     pub fn add_piece(&mut self, corners: &[Vec3]) {
         let triangles = corners.as_chunks::<3>().0;
         let area: Vec<f32> = triangles
@@ -285,6 +295,7 @@ impl Occlusion {
             view.vp[i] *= 1.0 - 2.0 / W;
             view.vp[4 + i] *= 1.0 - 2.0 / H;
         }
+        self.view = view;
         self.depth.clear();
         self.depth.resize(WIDE * HIGH, 0.0);
         self.near.clear();
@@ -317,8 +328,9 @@ impl Occlusion {
                         if area[t] < least {
                             break;
                         }
-                        let q = corners[t][0] - view.eye;
-                        if area[t] >= dot(q, q) * SEEN {
+                        let [a, b, c] = corners[t];
+                        let q = a - view.eye;
+                        if area[t] >= dot(q, q) * SEEN && dot(cross(b - a, c - a), q) > 0.0 {
                             view.paint(&corners[t], first, depth);
                         }
                     }

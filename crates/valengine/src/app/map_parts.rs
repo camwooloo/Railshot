@@ -67,7 +67,7 @@ impl App {
                 };
                 scene.change_piece(&self.v, i.index, now);
                 if i.paints {
-                    scene.paint_life(i.index, self.parts.life(k));
+                    scene.paint_life(&self.v, i.index, self.parts.life(k));
                 }
             }
             for w in &p.switches {

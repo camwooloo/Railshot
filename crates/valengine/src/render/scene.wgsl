@@ -12,6 +12,8 @@ struct Frame {
     nv0: vec4f,
     nv1: vec4f,
     nv2: vec4f,
+    bend: vec4f,  // what is near the camera moves away from it; w: of this piece
+    bend_up: vec4f,
 }
 
 // uses: color, normal, mra, cutout; ao.w: glow; tint.w: blend power; xn, except in the effects: Low Brightness, Metallic, -, AO
@@ -42,6 +44,12 @@ struct Piece {
     light: i32,
     ao: i32,
     glow: i32,
+    layers: i32,
+    mirrored: i32,
+    none0: i32,
+    none1: i32,
+    lo: vec4f,
+    hi: vec4f,
 }
 
 const NO_COLORS = i32(-2147483647 - 1);
@@ -53,6 +61,7 @@ const NO_COLORS = i32(-2147483647 - 1);
 @group(0) @binding(4) var s_game: sampler;
 @group(0) @binding(5) var s_edge: sampler;
 @group(0) @binding(6) var s_shadow: sampler_comparison;
+@group(0) @binding(7) var<storage, read> layers: array<vec4f>;  // three for each corner
 @group(1) @binding(0) var<uniform> m: Material;
 @group(1) @binding(1) var t_color: texture_2d<f32>;
 @group(1) @binding(2) var t_normal: texture_2d<f32>;
@@ -79,7 +88,9 @@ struct V {
     @location(3) l: vec2f,
     @location(4) color: vec4f,
     @location(5) @interpolate(flat) id: u32,
-    @location(6) @interpolate(flat) mirrored: u32,
+    @location(6) uv1: vec2f,
+    @location(7) uv23: vec4f,
+    @location(8) tangent: vec4f,  // w: the side of the other one
 }
 
 const GRAY = vec3f(.3, .59, .11);
@@ -91,10 +102,19 @@ fn world(e: Piece, v: vec3f) -> vec3f {
     return vec3f(dot(e.a, p), dot(e.b, p), dot(e.c, p));
 }
 
+// The place in the world, with the rope that one holds moved out of the way.
+fn stands(c: Corner) -> vec3f {
+    let w = world(pieces[c.id], c.p);
+    if i32(c.id) != i32(q.bend.w) { return w; }
+    let away = w - q.eye.xyz;
+    let along = dot(away, q.bend_up.xyz);
+    return w + q.bend.xyz * saturate(min(1 - length(away - along * q.bend_up.xyz) / 30, 1 - abs(along) / 100));
+}
+
 fn corner(c: Corner) -> V {
     let e = pieces[c.id];
     var o: V;
-    o.w = world(e, c.p);
+    o.w = stands(c);
     o.uv = c.uv;
     o.p = vec4f(o.w, 1) * q.vp;
     o.id = c.id;
@@ -106,7 +126,15 @@ fn corner(c: Corner) -> V {
     let z = vec3f(e.a.z, e.b.z, e.c.z);
     let d = select(1., -1., dot(cross(x, y), z) < 0);  // cofactors: correct normal with scale and mirroring
     o.n = d * (cross(y, z) * c.n.x + cross(z, x) * c.n.y + cross(x, y) * c.n.z);
-    o.mirrored = u32(d < 0);
+    if e.layers != NO_COLORS {
+        let at = e.layers + i32(c.v) * 3;
+        let a = layers[at];
+        let b = layers[at + 1];
+        let t = layers[at + 2];
+        o.uv1 = a.xy;
+        o.uv23 = vec4f(a.zw, b.xy);
+        o.tangent = vec4f(normalize(x * t.x + y * t.y + z * t.z), t.w * d);
+    }
     return o;
 }
 
@@ -114,8 +142,7 @@ fn corner(c: Corner) -> V {
 
 // Only the depth, for what has no holes.
 @vertex fn vs_depth(c: Corner) -> @invariant @builtin(position) vec4f {
-    let w = world(pieces[c.id], c.p);
-    return vec4f(w, 1) * q.vp;
+    return vec4f(stands(c), 1) * q.vp;
 }
 
 fn shadow(w: vec3f, n: vec3f) -> f32 {
@@ -157,8 +184,9 @@ fn baked_light(e: Piece, uv: vec2f) -> vec3f {
     return max(vec3f(0), (exp2(a.w * e.e0.w + e.s0.w) - .01858136) * (a.rgb * a.rgb * e.e0.rgb + e.s0.rgb));
 }
 
-@fragment fn ps(i: V, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-    if has(4194304) && front != (i.mirrored != 0) { discard; }
+@fragment fn ps(i: V) -> @location(0) vec4f { return plain(i); }
+
+fn plain(i: V) -> vec4f {
     let e = pieces[i.id];
     var t = vec4f(1);
     if m.uses.x > 0 { t = textureSample(t_color, s_game, i.uv); }
@@ -184,6 +212,27 @@ fn baked_light(e: Piece, uv: vec2f) -> vec3f {
         oc = textureSample(t_ao, s_edge, i.l).r;
         oc *= oc;
     }
+    if has(8388608) {
+        // the sea (EnvOcean_MAT): noise, foam and its bars are masks over the deep and the shallow color
+        let s = q.indirect.w;
+        let uv = vec2f(i.uv.x, i.uv.y + textureSample(t_color, s_game, i.uv + .05 * s).r * m.xm.x);
+        var a = i.color.r * (1 + textureSample(t_color, s_game, uv * m.xm.y).rgb);
+        var w = textureSample(t_normal, s_game, uv).rgb;
+        a = min(pow(max(a, vec3f(1e-6)), vec3f(m.xm.z)), vec3f(1));
+        w = min(pow(max(w, vec3f(1e-6)), vec3f(m.xm.w)), vec3f(1))
+            * textureSample(t_mra, s_game, vec2f(2 * i.uv.x - .2 * s, i.uv.y + uv.y)).rgb * i.color.g;
+        color = mix(m.tint2.rgb, m.tint.rgb, a);
+        color = saturate(mix(color, m.xa.rgb, w));
+    }
+    var hidden = vec3f(0);
+    if has(16777216) {
+        // BasaltEnv_MAT: the edges cover the whole model, as its light does, and what is between the stones glows
+        let near = textureSample(t_color, s_game, i.uv * m.xm.w);
+        let at = (i.l - e.light_uv.zw) / max(e.light_uv.xy, vec2f(1e-6));
+        color = saturate((near.rgb + textureSample(t_color2, s_game, at).rgb * near.a) * i.color.rgb);
+        if oc > 0 { hidden = min(pow(oc, m.xm.z), 1) * m.ao.rgb * i.color.a; }
+        oc = 0;
+    }
     color = mix(color, m.ao.rgb, oc);
     if has(1) { color *= i.color.rgb; }
     color = saturate(color * m.xn.x);
@@ -199,6 +248,10 @@ fn baked_light(e: Piece, uv: vec2f) -> vec3f {
         dark = select(0., 1 - smoothstep(.02, .45, y), q.eye.w > 1);
         if dot(n, v) < 0 { n = -n; }
     }
+    if e.light < 0 && e.s0.w > 0 {
+        l = e.s0.rgb * q.indirect.rgb;  // the light of the air around it
+        dark = 0;
+    }
     if dark > 0 {
         let s = shadow(i.w, n);
         var sky = mix(vec3f(.46, .42, .38), vec3f(.72, .84, 1), n.z * .5 + .5);
@@ -210,6 +263,7 @@ fn baked_light(e: Piece, uv: vec2f) -> vec3f {
         if m.xb.w > 0 && m.xb.w <= .99 { l += saturate(m.xb.w - dot(l, GRAY)) * m.xl.rgb; }
         c = color * (1 - saturate(m.xn.y)) * l * saturate(m.xn.w);
     }
+    c += hidden;
     if has(8) {
         if has(2) {
             c += t.rgb * t.a * m.ao.w;
@@ -254,6 +308,11 @@ struct Cast {
 @fragment fn ps_shadow(i: Cast) {
     let a = textureSample(t_color, s_game, i.uv).a;
     if m.uses.w == 1 && a - .33 < 0 { discard; }
+}
+
+// Nothing there: clears part of the shadow.
+@vertex fn vs_far(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+    return vec4f(vec2f(f32((i << 1) & 2), f32(i & 2)) * 2 - 1, 1, 1);
 }
 
 struct Sky {
@@ -391,11 +450,37 @@ fn raise(b: f32, e: f32) -> f32 {
         a = (read_mra((uv + h) * xm.z + vec2f(0, -60 * s)).r + 1.2 - uv.y * (i.color.r * 5 + 1.2)) * i.color.a
             * read_color2(vec2f(uv.y * .5 + h - 21 * s, uv.x)).r * xm.y;
     } else if kind == 7 {
-        return vec4f(read_color(uv + t * xm.xy).rgb * c, 0);  // adds over the background
+        // the line around a bomb site. It adds over the background, as the two below. Only the one of Breeze (xn.y) turns its picture and
+        // softens its edges, and only those with xn.x fade where something is right behind
+        var at = uv * xm.zw;
+        if xn.y != 0 { at = vec2f(1 - uv.y, uv.x) * xm.zw + .5 - .5 * xm.zw; }
+        var k = read_color(at + t * xm.xy).rgb * c;
+        if xn.y != 0 { k *= saturate(k.r); }
+        if xn.x != 0 { k *= min(1, behind * xn.x); }
+        return vec4f(k, 0);
+    } else if kind == 10 {
+        var at = uv - .5;
+        at = vec2f(at.x * xm.z - at.y * xm.w, at.x * xm.w + at.y * xm.z) + .5;
+        var dots = fract(abs(at) * xn.x);
+        dots = 4 * dots * (1 - dots);
+        let k = (textureSample(t_color, s_game, floor(at * xn.x) / xn.x + t * xm.xy).r + xn.y) * xn.z + min(dots.x, dots.y);
+        return vec4f(c * saturate(round(k)), 0);
+    } else if kind == 11 {
+        return vec4f(c * saturate(textureSample(t_color, s_game, uv).r * xm.x), 0);
     } else if kind == 8 {
         if dot(n, v) < 0 { discard; }
         a = read_color(uv + vec2f(t * xm.z, 0)).r * i.color.a * xm.x * .96 * (1 - raise(1 - saturate(dot(n, v)), xm.y))
             * min(1, behind * .2);
+    } else if kind == 9 {
+        // still water: lit or in the shade, by a picture that covers the model
+        let p = i.w - vec3f(e.a.w, e.b.w, e.c.w);
+        let x = vec3f(e.a.x, e.b.x, e.c.x);
+        let y = vec3f(e.a.y, e.b.y, e.c.y);
+        let z = vec3f(e.a.z, e.b.z, e.c.z);
+        let at = vec2f(dot(p, cross(y, z)), dot(p, cross(z, x))) / dot(x, cross(y, z));
+        let k = mix(xn, vec4f(m.tint.rgb, xa.x), textureSample(t_color, s_game, (at - xm.xy) / xm.zw).r);
+        c = k.rgb;
+        a = k.a;
     } else {
         c = i.color.rgb;
         if has(16) { c *= saturate(read_color(uv + t * vec2f(-.015, -.01)).rgb + .85); }

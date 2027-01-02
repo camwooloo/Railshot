@@ -18,15 +18,12 @@ impl App {
         let (v, view) = (&mut self.v, self.camera);
         if let Some(s) = &mut self.scene {
             s.draw(v, &view, &light, now);
-            if let Some(g) = &self.glass {
-                g.draw(v, &view, self.level.sun);
-            }
         } else if let Some(r) = &mut self.fight.rhythm {
             r.draw(v, &mut self.painter, &view, light.exposure, now.into());
         } else {
             v.draw(&self.level.blocks, &view, &light);
         }
-        if let Some(s) = &self.sign {
+        if let Some(s) = self.sign.as_ref().filter(|_| self.scene.is_none()) {
             s.draw(v, &view, light.exposure, self.time as f32);
         }
         let marks = self.marks_of_deathmatch();
@@ -62,6 +59,16 @@ impl App {
                 dt,
             };
             l.draw(v, &f.bots, f.alpha, &view, &around);
+        }
+        // what one sees through goes over the solid things behind it
+        if let Some(s) = &mut self.scene {
+            s.draw_translucent(v);
+            if let Some(g) = &self.glass {
+                g.draw(v, &view, self.level.sun);
+            }
+            if let Some(s) = &self.sign {
+                s.draw(v, &view, light.exposure, self.time as f32);
+            }
         }
         let air = self.level.air.at(view.eye - up(BELOW_EYES));
         let around = Around {

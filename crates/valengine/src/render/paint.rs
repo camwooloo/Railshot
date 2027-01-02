@@ -469,38 +469,6 @@ impl Kit {
                 ),
             ],
         });
-        let sampler = |k: usize| {
-            let way = |clamps, mirrors| {
-                if k & clamps != 0 {
-                    AddressMode::ClampToEdge
-                } else if k & mirrors != 0 {
-                    AddressMode::MirrorRepeat
-                } else {
-                    AddressMode::Repeat
-                }
-            };
-            let filter = if k & 4 != 0 {
-                FilterMode::Nearest
-            } else {
-                FilterMode::Linear
-            };
-            device.create_sampler(&SamplerDescriptor {
-                label: Some("paint"),
-                address_mode_u: way(1, 8),
-                address_mode_v: way(2, 16),
-                address_mode_w: way(1, 8),
-                mag_filter: filter,
-                min_filter: filter,
-                mipmap_filter: if k & 4 != 0 {
-                    MipmapFilterMode::Nearest
-                } else {
-                    MipmapFilterMode::Linear
-                },
-                lod_max_clamp: 1000.0,
-                anisotropy_clamp: if k & 4 != 0 { 1 } else { 16 },
-                ..Default::default()
-            })
-        };
         let nothing = |name, format, layers, dimension, seen| {
             device
                 .create_texture(&TextureDescriptor {
@@ -535,7 +503,7 @@ impl Kit {
                 &[Reads::Cube, Reads::Picture, Reads::Depth, Reads::Marks],
             ),
             search: gpu::layout(device, "paint: rigid", &[Reads::List; 3]),
-            samplers: (0..32).map(sampler).collect(),
+            samplers: (0..32).map(|k| gpu::repeats(device, k)).collect(),
             nothing: [
                 nothing("no texture", color, 1, D2, See::D2),
                 nothing("no cube", color, 6, D2, See::Cube),
@@ -644,18 +612,6 @@ pub struct Paint {
     looks: [OnceLock<RenderPipeline>; 6],
 }
 
-/// A future that is ready at once, as all of them are outside of the web.
-fn now<T>(f: impl Future<Output = T>) -> Option<T> {
-    let mut f = std::pin::pin!(f);
-    match f
-        .as_mut()
-        .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
-    {
-        std::task::Poll::Ready(v) => Some(v),
-        std::task::Poll::Pending => None,
-    }
-}
-
 const NUMBERS: u32 = 0;
 const TEXTURES: [u32; 2] = [16, 48];
 const SAMPLERS: [u32; 2] = [80, 96];
@@ -665,7 +621,7 @@ impl Paint {
     fn new(kit: &Kit, o: &PaintCpu, tex: &[Option<TextureView>]) -> Option<Self> {
         let errors = kit.device.push_error_scope(ErrorFilter::Validation);
         let made = Self::make(kit, o, tex);
-        let error = now(errors.pop()).flatten();
+        let error = gpu::now(errors.pop()).flatten();
         match (made, error) {
             (Ok(p), None) => Some(p),
             (made, e) => {
@@ -1126,7 +1082,7 @@ impl Paint {
         });
         let errors = kit.device.push_error_scope(ErrorFilter::Validation);
         let made = self.pipeline_of(kit, 1, &vs, &[size], true);
-        now(errors.pop()).flatten().is_none().then_some(made)
+        gpu::now(errors.pop()).flatten().is_none().then_some(made)
     }
 
     fn pipeline_of(
@@ -1286,8 +1242,8 @@ impl Paints {
             .collect()
     }
 
-    /// Once in every frame, before anything is drawn.
-    pub fn frame(&mut self, q: &PaintFrame) {
+    /// The block of the camera that the programs of the game read.
+    pub fn camera(q: &PaintFrame) -> [Line; 256] {
         let (cy, sy) = (q.cam.yaw.cos(), q.cam.yaw.sin());
         let (cp, sp) = (q.cam.tilt.cos(), q.cam.tilt.sin());
         let fov = if q.fov > 0.0 { q.fov } else { q.cam.fov_h };
@@ -1299,8 +1255,7 @@ impl Paints {
         let u = vec3(-cy * sp, -sy * sp, cp);
         let o = q.cam.eye;
         let (ff, rr, uu) = ([f.x, f.y, f.z], [r.x, r.y, r.z], [u.x, u.y, u.z]);
-        *self.frame = Zeroable::zeroed();
-        let v = &mut self.frame.camera;
+        let mut v = [[0.0; 4]; 256];
         // World seen from the camera to the screen, in the three copies the programs read; then the way back from the pixel.
         for b in [0, 4, 8] {
             for k in 0..3 {
@@ -1321,6 +1276,7 @@ impl Paints {
             v[b + 7] = [0.0, 0.0, 0.0, 1.0];
         }
         let (w, h) = (q.width, q.height);
+        v[47] = [0.0, 0.0, 5.0, 0.0]; // of the view to the screen: with perspective
         for b in [60, 64] {
             v[b] = vector(r * (tx * 2.0 / w), 0.0);
             v[b + 1] = vector(u * (-ty * 2.0 / h), 0.0);
@@ -1347,6 +1303,13 @@ impl Paints {
         v[159] = [0.0, q.time, q.time, q.dt];
         v[174] = vector(MAP_SCALE, 1.0);
         v[212] = [0.0, 0.0, 8.0, 0.0];
+        v
+    }
+
+    /// Once in every frame, before anything is drawn.
+    pub fn frame(&mut self, q: &PaintFrame) {
+        *self.frame = Zeroable::zeroed();
+        self.frame.camera = Self::camera(q);
         self.frame.sun[0] = vector(q.sun_color, 0.0);
         self.frame.sun[1] = vector(q.sun, 0.0);
         // Most Low programs of what others hold have the sun as their only light, without shadows: the sun of Ascent (color of the file x

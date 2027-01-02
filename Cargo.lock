@@ -4127,6 +4127,7 @@ name = "valengine"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "naga",
  "rayon",
  "serde_json",
  "skrifa",

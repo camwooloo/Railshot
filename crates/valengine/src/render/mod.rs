@@ -8,6 +8,7 @@ pub mod living;
 pub mod model;
 pub mod occlusion;
 pub mod paint;
+pub mod painted;
 pub mod renderer;
 pub mod scene;
 pub mod screen;

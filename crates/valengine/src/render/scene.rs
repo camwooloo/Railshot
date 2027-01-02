@@ -1,18 +1,23 @@
 //! Draws a loaded map: grouped instances, only what the camera can see, and sun shadow.
 use crate::maps::file::{MapFile, Section, Vertex};
 use crate::math::*;
+use crate::render::air_light::AirLight;
 use crate::render::gpu::{self, ADDED, Look, OVER, Reads, WORLD, group, layout, see};
 use crate::render::occlusion::{Occlusion, TurnedBox};
+use crate::render::paint::{PaintFrame, Paints};
+use crate::render::painted::{self, Needs};
 use crate::render::renderer::{Camera, Light, Renderer, Target, camera_matrix};
 use bytemuck::{Pod, Zeroable};
 use rayon::prelude::*;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::num::NonZeroU64;
 use wgpu::*;
 
 const SHADOW: u32 = 8192;
 /// Where a piece has no colors of its own.
 const NO_COLORS: i32 = i32::MIN;
+/// Of the options of a material: only drawn from its front.
+const ONE_SIDE: i32 = 1 << 22;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
@@ -25,6 +30,8 @@ struct Frame {
     light: [f32; 4],
     indirect: [f32; 4],
     fog: [f32; 12],
+    bend: [f32; 4],
+    bend_up: [f32; 4],
 }
 
 #[repr(C)]
@@ -49,6 +56,13 @@ struct PieceNumbers {
     shadow: i32,
     /// Of the piece instead of its materials, 0 to 10 in 10 bits each; 0: none.
     glow: i32,
+    /// Of its corners: three lines for each, the other layers of coordinates and the tangent.
+    layers: i32,
+    mirrored: i32,
+    none: [i32; 2],
+    /// The box of its model.
+    lo: [f32; 4],
+    hi: [f32; 4],
 }
 
 /// How a piece of the parts of the map that move or break is now, from where it was loaded: higher, turned around a line, gone, or
@@ -91,6 +105,9 @@ struct Group {
     /// Which of the pairs of light and shadow.
     light: usize,
     solid: bool,
+    sides: Sides,
+    /// Of the programs of the game.
+    paint: Option<usize>,
     pieces: Vec<u32>,
 }
 
@@ -120,16 +137,149 @@ const SKY: usize = 1;
 const CLEAR: usize = 2;
 const EFFECTS: usize = 3;
 
+/// Which triangles of a group are left out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+enum Sides {
+    Both,
+    /// Only the front, of a piece as it is and of one that is mirrored.
+    Front,
+    Mirrored,
+}
+
+impl Sides {
+    const ALL: [Self; 3] = [Self::Both, Self::Front, Self::Mirrored];
+
+    fn cull(self) -> Option<Face> {
+        match self {
+            Self::Both => None,
+            Self::Front => Some(Face::Front),
+            Self::Mirrored => Some(Face::Back),
+        }
+    }
+}
+
+/// In which of the passes with color something is drawn: where the depth is already there, where it is not, and see-through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Stage {
+    Solid,
+    Holes,
+    Clear,
+}
+
+impl Stage {
+    fn of(list: usize, solid: bool) -> Self {
+        match list {
+            CLEAR => Self::Clear,
+            OPAQUE if !solid => Self::Holes,
+            _ => Self::Solid,
+        }
+    }
+}
+
+/// What a program of the game gives to a material.
+struct Painted {
+    numbers: Buffer,
+    with: BindGroup,
+    lives: Vec<Vec<f32>>,
+    since: Option<usize>,
+    step: Option<usize>,
+}
+
+/// One of the programs of the game.
+struct Program {
+    shader: ShaderModule,
+    layout: BindGroupLayout,
+    needs: Needs,
+}
+
+/// Helps whoever works on the translation; players see the plain material instead.
+fn tell(error: &str) {
+    if std::env::var_os("VAL_PAINTS").is_some() {
+        eprintln!("a program of the map can't be used: {error}");
+    }
+}
+
+impl Program {
+    fn new(d: &Device, program: &str) -> Option<Self> {
+        let (text, needs) = painted::shader(program).map_err(|e| tell(&e)).ok()?;
+        let errors = d.push_error_scope(ErrorFilter::Validation);
+        let shader = gpu::shader(d, "map program", &text);
+        let mut reads = vec![Reads::Numbers, Reads::List];
+        reads.extend((needs.cubes.iter()).map(|c| if *c { Reads::Cube } else { Reads::Picture }));
+        reads.extend((0..needs.samplers).map(|_| Reads::Mixes));
+        let layout = layout(d, "map program", &reads);
+        if let Some(e) = gpu::error_of(errors) {
+            tell(&e);
+            return None;
+        }
+        Some(Self {
+            shader,
+            layout,
+            needs,
+        })
+    }
+}
+
+/// Gives each material what its program reads.
+fn paint(
+    d: &Device,
+    m: &MapFile,
+    programs: &[Option<Program>],
+    pictures: &[TextureView],
+    view: &Buffer,
+    nothing: &TextureView,
+) -> Vec<Option<Painted>> {
+    let mut repeats = HashMap::new();
+    for k in m.painted.iter().flatten().flat_map(|p| &p.samplers) {
+        (repeats.entry(k & 31)).or_insert_with(|| gpu::repeats(d, (k & 31) as usize));
+    }
+    let plain = gpu::repeats(d, 0);
+    let no_cube = gpu::no_cube(d);
+    let one = |p: &crate::maps::file::Painted| {
+        let program = programs[p.program].as_ref()?;
+        let mut numbers = p.numbers.clone();
+        numbers.resize(numbers.len().max(4), 0.0);
+        let numbers = gpu::buffer(
+            d,
+            "map numbers",
+            bytemuck::cast_slice(&numbers),
+            BufferUsages::STORAGE | BufferUsages::COPY_DST,
+        );
+        let mut with = vec![view.as_entire_binding(), numbers.as_entire_binding()];
+        for (k, cube) in program.needs.cubes.iter().enumerate() {
+            let t = (p.textures.get(k).map(|t| *t as usize))
+                .filter(|t| matches!(m.textures[*t].format, 106 | 110) == *cube);
+            with.push(see(match t {
+                Some(t) => &pictures[t],
+                None if *cube => &no_cube,
+                None => nothing,
+            }));
+        }
+        for k in 0..program.needs.samplers {
+            let s = p.samplers.get(k).and_then(|k| repeats.get(&(k & 31)));
+            with.push(BindingResource::Sampler(s.unwrap_or(&plain)));
+        }
+        let with = group(d, "map program", &program.layout, &with);
+        Some(Painted {
+            numbers,
+            with,
+            lives: p.lives.clone(),
+            since: p.since,
+            step: None,
+        })
+    };
+    (m.painted.iter()).map(|p| one(p.as_ref()?)).collect()
+}
+
 struct Looks {
-    depth: RenderPipeline,
-    /// The same color pass, where the depth is already there and where it is not.
-    solid: RenderPipeline,
-    holes: RenderPipeline,
-    back: RenderPipeline,
-    clear: RenderPipeline,
+    depth: [RenderPipeline; 3],
+    /// The same colors in each stage, without a program and with each of them.
+    colors: HashMap<(Stage, Sides, Option<usize>), RenderPipeline>,
     effects: RenderPipeline,
     sky: RenderPipeline,
     shadow: RenderPipeline,
+    /// Nothing there: clears part of the shadow.
+    far: RenderPipeline,
 }
 
 pub struct Scene {
@@ -143,7 +293,14 @@ pub struct Scene {
     /// Cube with what shiny things reflect.
     pub reflection: Option<TextureView>,
     pub bend: Bend,
-    lives: HashMap<usize, f32>,
+    painted: Vec<Option<Painted>>,
+    /// The materials of each piece that shows a life.
+    living: HashMap<usize, Vec<u32>>,
+    /// What the programs see of the camera, and when they saw it last.
+    view: Buffer,
+    time: f32,
+    /// Where the numbers of this frame are.
+    at: u32,
     meshes: Vec<Mesh>,
     pieces: Vec<Piece>,
     moving: HashMap<usize, Moving>,
@@ -167,7 +324,9 @@ pub struct Scene {
     lights: Vec<BindGroup>,
     shadow: TextureView,
     vp_shadow: [f32; 16],
+    /// The shadow of the whole map is slow to draw: once. Then only the rectangle of it where a part of the map moved, from -1 to 1.
     shadow_ready: bool,
+    soiled: Option<[f32; 4]>,
     sun: Vec3,
     sun_color: Vec3,
     indirect: Vec3,
@@ -202,6 +361,8 @@ impl Looks {
         material: &BindGroupLayout,
         light: &BindGroupLayout,
         depth: &BindGroupLayout,
+        programs: &[Option<Program>],
+        used: &HashSet<(Stage, Sides, Option<usize>)>,
     ) -> Self {
         let text = include_str!("scene.wgsl");
         let shader = gpu::shader(device, "scene", text);
@@ -230,25 +391,73 @@ impl Looks {
             d.bias.slope_scale = 1.5;
         }
         let make = |look: &Look| gpu::pipeline(device, look);
+        let color = |&(stage, sides, program): &(Stage, Sides, Option<usize>)| {
+            let mut look = if stage == Stage::Holes {
+                holes.clone()
+            } else {
+                solid.clone()
+            };
+            look.cull = sides.cull();
+            if stage == Stage::Clear {
+                // the programs leave the color already multiplied by how much it covers
+                let blend = if program.is_some() { ADDED } else { OVER };
+                (look.name, look.targets) = ("map see-through", &[(WORLD, Some(OVER))]);
+                if blend == ADDED {
+                    look.targets = &[(WORLD, Some(ADDED))];
+                }
+            }
+            let Some(p) = program else {
+                return Some(make(&look));
+            };
+            let p = programs[p].as_ref()?;
+            let errors = device.push_error_scope(ErrorFilter::Validation);
+            let made = make(&Look {
+                name: "map program",
+                shader: &p.shader,
+                pixel: Some("ps_painted"),
+                groups: &[frame, material, light, &p.layout],
+                ..look
+            });
+            match gpu::error_of(errors) {
+                None => Some(made),
+                Some(e) => {
+                    tell(&e);
+                    None
+                }
+            }
+        };
+        let used: Vec<_> = used.iter().copied().collect();
+        // the programs are many, and each takes a moment
+        let colors = (used.par_iter())
+            .filter_map(|k| Some((*k, color(k)?)))
+            .collect();
         Self {
-            depth: make(&Look {
-                name: "map depth",
-                vertex: "vs_depth",
+            depth: Sides::ALL.map(|sides| {
+                make(&Look {
+                    name: "map depth",
+                    vertex: "vs_depth",
+                    pixel: None,
+                    groups: &[frame],
+                    targets: &[],
+                    cull: sides.cull(),
+                    ..holes.clone()
+                })
+            }),
+            colors,
+            far: make(&Look {
+                name: "map shadow of nothing",
+                vertex: "vs_far",
                 pixel: None,
-                groups: &[frame],
+                groups: &[],
+                buffers: &[],
                 targets: &[],
+                depth: cast.clone().map(|d| DepthStencilState {
+                    depth_compare: Some(CompareFunction::Always),
+                    bias: Default::default(),
+                    ..d
+                }),
+                unclipped: true,
                 ..holes.clone()
-            }),
-            solid: make(&solid),
-            holes: make(&holes),
-            back: make(&Look {
-                name: "map sky",
-                ..solid.clone()
-            }),
-            clear: make(&Look {
-                name: "map see-through",
-                targets: &[(WORLD, Some(OVER))],
-                ..solid.clone()
             }),
             effects: make(&Look {
                 name: "map effects",
@@ -281,7 +490,8 @@ impl Looks {
 }
 
 impl Scene {
-    pub fn new(v: &mut Renderer, m: &MapFile) -> Result<Self, String> {
+    /// `air`: lights the pieces without light of their own.
+    pub fn new(v: &mut Renderer, m: &MapFile, air: &AirLight) -> Result<Self, String> {
         let (d, queue) = (v.device.clone(), v.queue.clone());
         // the video card takes them from several threads at once
         let pictures: Option<Vec<TextureView>> = m
@@ -309,7 +519,14 @@ impl Scene {
 
         let (mut corners, mut indices) = (Vec::<Vertex>::new(), Vec::<u32>::new());
         let mut meshes = Vec::new();
+        let (mut layers, mut layers_at) = (Vec::<f32>::new(), Vec::new());
         for a in &m.meshes {
+            layers_at.push(if a.more.is_empty() {
+                NO_COLORS
+            } else {
+                (layers.len() / 4) as i32 - corners.len() as i32 * 3
+            });
+            layers.extend_from_slice(&a.more);
             let mut g = Mesh {
                 corner: corners.len() as i32,
                 index: indices.len() as u32,
@@ -340,7 +557,11 @@ impl Scene {
         }
 
         let mut moves = vec![false; m.pieces.len()];
+        let mut living = HashMap::new();
         for p in &m.parts {
+            for i in p.pieces.iter().filter(|i| i.paints) {
+                living.insert(i.index, m.pieces[i.index].materials.clone());
+            }
             for i in p
                 .pieces
                 .iter()
@@ -355,10 +576,13 @@ impl Scene {
         let (mut pieces, mut numbers, mut boxes) = (Vec::new(), Vec::new(), Vec::new());
         let mut occlusion = Occlusion::default();
         let mut moving = HashMap::new();
-        let mut grouped: BTreeMap<(u32, usize, usize, i32, i32), Vec<u32>> = BTreeMap::new();
+        let mut grouped: BTreeMap<(u32, usize, usize, i32, i32, bool), Vec<u32>> = BTreeMap::new();
         for (id, p) in m.pieces.iter().enumerate() {
             let (g, k) = (&meshes[p.mesh], &p.m);
-            let n = PieceNumbers {
+            let axis = |i: usize| vec3(k[i * 4], k[i * 4 + 1], k[i * 4 + 2]);
+            let mirrored = dot(cross(axis(0), axis(1)), axis(2)) < 0.0;
+            let corner = |a: Vec3| [a.x, a.y, a.z, 0.0];
+            let mut n = PieceNumbers {
                 m: std::array::from_fn(|i| k[i % 4 * 4 + i / 4]),
                 light: p.light_decal,
                 // the corners are counted from the start of the buffer of all meshes
@@ -370,13 +594,26 @@ impl Scene {
                 texture: p.light,
                 shadow: p.shadow,
                 glow: 0,
+                layers: layers_at[p.mesh],
+                mirrored: mirrored.into(),
+                none: [0; 2],
+                lo: corner(g.center - g.half),
+                hi: corner(g.center + g.half),
             };
-            numbers.push(n);
             let mut q = Piece {
                 center: place(k, g.center),
                 radius: 0.0,
                 gone: false,
             };
+            if p.light < 0 && !air.is_empty() {
+                // what has no stored light takes the one of the air around it, as in the game: s0 of the shader
+                let (l, i) = (air.at(q.center), m.indirect_light);
+                n.light[8] = l.x / i.x.max(0.01);
+                n.light[9] = l.y / i.y.max(0.01);
+                n.light[10] = l.z / i.z.max(0.01);
+                n.light[11] = 1.01858136f32.log2();
+            }
+            numbers.push(n);
             let scale = (0..3)
                 .map(|l| {
                     (k[l * 4] * k[l * 4]
@@ -432,15 +669,20 @@ impl Scene {
                 };
                 if !moves[id] && mode(t) == 1 {
                     let all = section.start as usize..(section.start + section.total) as usize;
-                    solid.extend(
-                        mesh.indices[all]
-                            .iter()
-                            .map(|i| place(k, mesh.vertices[*i as usize].p)),
-                    );
+                    let both = m.materials[t as usize].options & ONE_SIDE == 0;
+                    for t in mesh.indices[all].as_chunks::<3>().0 {
+                        let [a, b, c] = t.map(|i| place(k, mesh.vertices[i as usize].p));
+                        if both || !mirrored {
+                            solid.extend([a, b, c]);
+                        }
+                        if both || mirrored {
+                            solid.extend([a, c, b]);
+                        }
+                    }
                 }
                 if mode(t) != 0 {
                     grouped
-                        .entry((t, p.mesh, s, p.light, p.shadow))
+                        .entry((t, p.mesh, s, p.light, p.shadow, mirrored))
                         .or_default()
                         .push(id as u32);
                 }
@@ -459,6 +701,7 @@ impl Scene {
                 Reads::Mixes,
                 Reads::Mixes,
                 Reads::Compares,
+                Reads::List,
             ],
         );
         let p = Reads::Picture;
@@ -466,6 +709,16 @@ impl Scene {
         let light_layout = layout(&d, "map light", &[p, p]);
         let depth_layout = layout(&d, "map depth", &[Reads::Depth]);
 
+        let programs: Vec<Option<Program>> = (m.programs.par_iter())
+            .map(|p| Program::new(&d, p))
+            .collect();
+        let view = d.create_buffer(&BufferDescriptor {
+            label: Some("map camera"),
+            size: 4096,
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let painted = paint(&d, m, &programs, &pictures, &view, &v.shared.nothing);
         let mut groups: [Vec<Group>; 4] = Default::default();
         let (mut lights, mut pairs) = (Vec::new(), HashMap::new());
         let picture = |i: i32| {
@@ -474,7 +727,7 @@ impl Scene {
                 .and_then(|i| pictures.get(i))
                 .unwrap_or(&v.shared.nothing))
         };
-        for ((material, mesh, section, light, shadow), pieces) in grouped {
+        for ((material, mesh, section, light, shadow, mirrored), pieces) in grouped {
             let light = *pairs.entry((light, shadow)).or_insert_with(|| {
                 lights.push(group(
                     &d,
@@ -492,14 +745,34 @@ impl Scene {
             };
             let solid = mode(material) == 1;
             let material = material as usize;
+            let one = mode(material as u32) <= 3 && m.materials[material].options & ONE_SIDE != 0;
+            let sides = match (one, mirrored) {
+                (false, _) => Sides::Both,
+                (_, false) => Sides::Front,
+                _ => Sides::Mirrored,
+            };
+            let paint = (m.painted.get(material).and_then(Option::as_ref))
+                .map(|p| p.program)
+                .filter(|p| matches!(list, OPAQUE | CLEAR) && programs[*p].is_some());
             groups[list].push(Group {
                 mesh,
                 section,
                 material,
                 light,
                 solid,
+                sides,
+                paint,
                 pieces,
             });
+        }
+        // fewer changes of program
+        groups[OPAQUE].sort_by_key(|g| (!g.solid, g.paint, g.sides));
+        let mut used = HashSet::new();
+        for (list, all) in groups.iter().enumerate() {
+            for g in all {
+                let stage = Stage::of(list, g.solid);
+                used.extend([(stage, g.sides, g.paint), (stage, g.sides, None)]);
+            }
         }
         // water covers the background; translucents come on top
         groups[EFFECTS].sort_by_key(|g| m.materials[g.material].options & 15 != 6);
@@ -570,6 +843,15 @@ impl Scene {
             }),
             BufferUsages::STORAGE,
         );
+        if layers.is_empty() {
+            layers.resize(4, 0.0);
+        }
+        let layers = gpu::buffer(
+            &d,
+            "layers",
+            bytemuck::cast_slice(&layers),
+            BufferUsages::STORAGE,
+        );
         let which = |name, lists: &[Vec<Group>]| {
             let n: usize = lists.iter().flatten().map(|g| g.pieces.len()).sum();
             d.create_buffer(&BufferDescriptor {
@@ -605,6 +887,7 @@ impl Scene {
                 BindingResource::Sampler(&v.shared.game),
                 BindingResource::Sampler(&v.shared.edge),
                 BindingResource::Sampler(&compares),
+                layers.as_entire_binding(),
             ];
             group(&d, "map", &frame_layout, &with)
         };
@@ -627,7 +910,11 @@ impl Scene {
                 piece: -1,
                 ..Default::default()
             },
-            lives: HashMap::new(),
+            painted,
+            living,
+            view,
+            time: 0.0,
+            at: 0,
             visible_pieces: 0,
             calls: 0,
             study: 0.0,
@@ -639,6 +926,8 @@ impl Scene {
                 &material_layout,
                 &light_layout,
                 &depth_layout,
+                &programs,
+                &used,
             ),
             corners: gpu::buffer(
                 &d,
@@ -672,6 +961,7 @@ impl Scene {
             shadow,
             vp_shadow: [0.0; 16],
             shadow_ready: false,
+            soiled: None,
             sun: m.sun,
             sun_color: m.sun_color,
             indirect: m.indirect_light,
@@ -725,6 +1015,7 @@ impl Scene {
         if stays {
             return;
         }
+        let before = self.boxes[piece];
         self.pieces[piece].center = placed(m.center);
         self.pieces[piece].gone = now.gone;
         let mut shape = m.shape;
@@ -734,12 +1025,57 @@ impl Scene {
         }
         self.boxes[piece] = shape;
         self.visible.clear();
-        self.shadow_ready = false;
+        self.soil(&before);
+        self.soil(&shape);
+    }
+
+    /// The shadow there is no longer right.
+    fn soil(&mut self, b: &TurnedBox) {
+        if !self.shadow_ready {
+            return; // all of it is still to be drawn
+        }
+        const AROUND: f32 = 4.0 / SHADOW as f32; // two points
+        let s = self.soiled.get_or_insert([1.0, 1.0, -1.0, -1.0]);
+        for k in 0..2 {
+            let m = &self.vp_shadow[k * 4..];
+            let way = vec3(m[0], m[1], m[2]);
+            let at = dot(way, b.center) + m[3];
+            let half = b.half.iter().map(|h| dot(way, *h).abs()).sum::<f32>() + AROUND;
+            s[k] = s[k].min(at - half).max(-1.0);
+            s[k + 2] = s[k + 2].max(at + half).min(1.0);
+        }
     }
 
     /// From 0 to 1, of the part it belongs to.
-    pub fn paint_life(&mut self, piece: usize, life: f32) {
-        self.lives.insert(piece, life);
+    pub fn paint_life(&mut self, v: &Renderer, piece: usize, life: f32) {
+        for k in self.living.get(&piece).into_iter().flatten() {
+            let Some(p) = &mut self.painted[*k as usize] else {
+                continue;
+            };
+            let Some(last) = p.lives.len().checked_sub(1) else {
+                continue;
+            };
+            let step = if life <= 0.0 {
+                0
+            } else {
+                ((life * last as f32 + 0.5) as usize).clamp(1, last.max(1))
+            };
+            if p.step == Some(step) || step > last {
+                continue;
+            }
+            p.step = Some(step);
+            let mut now = p.lives[step].clone();
+            if let (0, Some(since)) = (step, p.since) {
+                now[since] = self.time;
+            }
+            v.queue
+                .write_buffer(&p.numbers, 0, bytemuck::cast_slice(&now));
+        }
+    }
+
+    /// From the camera of the last image, nothing of it shows.
+    pub fn hides(&self, b: &TurnedBox) -> bool {
+        !self.draws_hidden && self.occlusion.hides(b)
     }
 
     /// Which pieces the camera sees, and with them what each group draws. Nothing is done while the camera stands still.
@@ -804,10 +1140,26 @@ impl Scene {
             vp_shadow: m,
             ..Default::default()
         });
+        // only what may throw a shadow on the part that is drawn again
+        let soil = self.soiled.take().filter(|_| self.shadow_ready);
+        self.shadow_ready = true;
+        let all = [-1.0, -1.0, 1.0, 1.0];
+        let s = soil.unwrap_or(all);
+        if s[0] >= s[2] || s[1] >= s[3] {
+            return;
+        }
+        let size = dot(r, r).sqrt() / half;
+        let shades = |p: &Piece| {
+            let x = dot(r, p.center) / half + m[3];
+            let y = dot(u, p.center) / half + m[7];
+            let r = p.radius * size;
+            x + r >= s[0] && x - r <= s[2] && y + r >= s[1] && y - r <= s[3]
+        };
         let (mut which, mut slices) = (Vec::new(), Vec::new());
         let groups = &self.groups[OPAQUE];
         gather(groups, &mut slices, &mut which, |i| {
-            !self.pieces[i as usize].gone
+            let p = &self.pieces[i as usize];
+            !p.gone && (soil.is_none() || shades(p))
         });
         v.queue
             .write_buffer(&self.cast, 0, bytemuck::cast_slice(&which));
@@ -816,13 +1168,25 @@ impl Scene {
             depth_stencil_attachment: Some(RenderPassDepthStencilAttachment {
                 view: &self.shadow,
                 depth_ops: Some(Operations {
-                    load: LoadOp::Clear(1.0),
+                    load: if soil.is_some() {
+                        LoadOp::Load
+                    } else {
+                        LoadOp::Clear(1.0)
+                    },
                     store: StoreOp::Store,
                 }),
                 stencil_ops: None,
             }),
             ..Default::default()
         });
+        if soil.is_some() {
+            let point = |v: f32| (clamp((v + 1.0) * 0.5, 0.0, 1.0) * SHADOW as f32) as u32;
+            let (x0, y0) = (point(s[0]), SHADOW - point(s[3]));
+            let (x1, y1) = (point(s[2]), SHADOW - point(s[1]));
+            pass.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
+            pass.set_pipeline(&self.looks.far);
+            pass.draw(0..3, 0..1);
+        }
         pass.set_pipeline(&self.looks.shadow);
         pass.set_bind_group(0, &self.frame_shadow, &[at]);
         pass.set_vertex_buffer(0, self.corners.slice(..));
@@ -837,7 +1201,6 @@ impl Scene {
             }
             self.draw_slice(&mut pass, g, s);
         }
-        self.shadow_ready = true;
     }
 
     fn draw_slice(&self, pass: &mut RenderPass, g: &Group, s: &Slice) {
@@ -852,20 +1215,27 @@ impl Scene {
     }
 
     fn draw_color(&self, pass: &mut RenderPass, list: usize) -> (usize, usize) {
-        let (mut material, mut light, mut solid, mut total) = (usize::MAX, usize::MAX, false, 0);
+        let (mut material, mut light, mut look, mut total) = (usize::MAX, usize::MAX, None, 0);
         for s in &self.slices[list] {
             let g = &self.groups[list][s.group];
-            if g.solid != solid && list == OPAQUE {
-                solid = g.solid;
-                pass.set_pipeline(if solid {
-                    &self.looks.solid
-                } else {
-                    &self.looks.holes
-                });
+            let paint = g.paint.filter(|_| self.study == 0.0);
+            let now = (Stage::of(list, g.solid), g.sides, paint);
+            if list != EFFECTS && look != Some(now) {
+                look = Some(now);
+                let (stage, sides, _) = now;
+                let plain = (stage, sides, None);
+                let colors = &self.looks.colors;
+                let Some(p) = colors.get(&now).or_else(|| colors.get(&plain)) else {
+                    continue;
+                };
+                pass.set_pipeline(p);
             }
             if g.material != material {
                 material = g.material;
                 pass.set_bind_group(1, &self.materials[material], &[]);
+                if let (Some(_), Some(p)) = (paint, &self.painted[material]) {
+                    pass.set_bind_group(3, &p.with, &[]);
+                }
             }
             if g.light != light {
                 light = g.light;
@@ -880,7 +1250,7 @@ impl Scene {
     /// `time`: seconds since the start, for what moves by itself.
     pub fn draw(&mut self, v: &mut Renderer, cam: &Camera, light: &Light, time: f32) {
         (self.visible_pieces, self.calls) = (0, 0);
-        if !self.shadow_ready {
+        if !self.shadow_ready || self.soiled.is_some() {
             self.make_shadow(v);
         }
         v.targets();
@@ -894,61 +1264,91 @@ impl Scene {
             light: [light.sun, light.ambient, light.exposure, self.study],
             indirect: of(self.indirect, time),
             fog: self.fog,
+            bend: of(self.bend.by, self.bend.piece as f32),
+            bend_up: of(self.bend.up, 0.0),
         };
-        let at = v.put(&q);
+        self.at = v.put(&q);
+        if self.painted.iter().any(Option::is_some) {
+            let (width, height) = v.size();
+            let mut lines = Paints::camera(&PaintFrame {
+                cam: *cam,
+                aspect: v.aspect(),
+                width,
+                height,
+                time,
+                dt: time - self.time,
+                ..Default::default()
+            });
+            // what this map multiplies the light it stored by
+            lines[174][..3].copy_from_slice(&of(self.indirect, 0.0)[..3]);
+            v.queue
+                .write_buffer(&self.view, 0, bytemuck::cast_slice(&lines));
+        }
+        self.time = time;
         self.find_visible(v, &q.vp, cam);
-        let reads = (!self.slices[EFFECTS].is_empty()).then(|| {
-            group(
-                &v.device,
-                "map depth",
-                &self.depth_layout,
-                &[see(v.depth())],
-            )
-        });
         v.draw_on(Target::Depth);
         let pass = v.pass();
-        let common = |pass: &mut RenderPass| {
-            pass.set_bind_group(0, &self.frame, &[at]);
-            pass.set_vertex_buffer(0, self.corners.slice(..));
-            pass.set_vertex_buffer(1, self.seen.slice(..));
-            pass.set_index_buffer(self.indices.slice(..), IndexFormat::Uint32);
-        };
-        common(pass);
+        self.common(pass);
         // only the solid part of the scene, so that what ends up covered costs no light
-        pass.set_pipeline(&self.looks.depth);
+        let mut sides = None;
         for s in &self.slices[OPAQUE] {
             let g = &self.groups[OPAQUE][s.group];
             if g.solid {
+                if sides != Some(g.sides) {
+                    sides = Some(g.sides);
+                    pass.set_pipeline(&self.looks.depth[g.sides as usize]);
+                }
                 self.draw_slice(pass, g, s);
             }
         }
         v.draw_on(Target::World);
         let pass = v.pass();
-        common(pass);
-        pass.set_pipeline(&self.looks.holes);
-        let mut counts = [(0, 0); 4];
-        counts[OPAQUE] = self.draw_color(pass, OPAQUE);
+        self.common(pass);
+        let solid = self.draw_color(pass, OPAQUE);
         pass.set_pipeline(&self.looks.sky);
         pass.draw(0..3, 0..1);
-        pass.set_pipeline(&self.looks.back);
-        counts[SKY] = self.draw_color(pass, SKY);
-        pass.set_pipeline(&self.looks.clear);
-        counts[CLEAR] = self.draw_color(pass, CLEAR);
-        if let Some(reads) = reads
-            && self.study != 11.0
-        {
-            v.draw_on(Target::WorldReads);
+        let sky = self.draw_color(pass, SKY);
+        self.count(solid);
+        self.count(sky);
+    }
+
+    fn count(&mut self, (calls, pieces): (usize, usize)) {
+        self.calls += calls;
+        self.visible_pieces += pieces;
+    }
+
+    /// What all of an image shares; others draw in between.
+    fn common(&self, pass: &mut RenderPass) {
+        pass.set_bind_group(0, &self.frame, &[self.at]);
+        pass.set_vertex_buffer(0, self.corners.slice(..));
+        pass.set_vertex_buffer(1, self.seen.slice(..));
+        pass.set_index_buffer(self.indices.slice(..), IndexFormat::Uint32);
+    }
+
+    /// The glass, the water and the light in the air, with the camera and the light of the last `draw`: after the solid things of the
+    /// match, so that they cover whoever is behind them.
+    pub fn draw_translucent(&mut self, v: &mut Renderer) {
+        v.draw_on(Target::World);
+        if !self.slices[CLEAR].is_empty() {
             let pass = v.pass();
-            common(pass);
-            pass.set_bind_group(3, &reads, &[]);
-            pass.set_pipeline(&self.looks.effects);
-            counts[EFFECTS] = self.draw_color(pass, EFFECTS);
-            v.draw_on(Target::World);
+            self.common(pass);
+            let clear = self.draw_color(pass, CLEAR);
+            self.count(clear);
         }
-        for (calls, pieces) in counts {
-            self.calls += calls;
-            self.visible_pieces += pieces;
+        // study: without effects, to measure their cost
+        if self.slices[EFFECTS].is_empty() || self.study == 11.0 {
+            return;
         }
+        let depth = [see(v.depth())];
+        let reads = group(&v.device, "map depth", &self.depth_layout, &depth);
+        v.draw_on(Target::WorldReads);
+        let pass = v.pass();
+        self.common(pass);
+        pass.set_bind_group(3, &reads, &[]);
+        pass.set_pipeline(&self.looks.effects);
+        let effects = self.draw_color(pass, EFFECTS);
+        self.count(effects);
+        v.draw_on(Target::World);
     }
 }
 
