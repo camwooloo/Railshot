@@ -982,6 +982,7 @@ impl Motion {
         if rig.trunk().is_none() {
             return self.play(rig, name, rate, false);
         }
+        self.fit(rig);
         let rate = rate.clamp(0.05, 20.0);
         let (much, from) = self.upper.take().map_or(([0.0; 2], None), |u| (u.much, Some((u.pose(rig, 0.0), 1.0))));
         self.upper = Some(Box::new(Upper { clip, time: 0.0, rate, hold: hold.clamp(0.0, 600.0), much, from }));
@@ -1018,6 +1019,7 @@ impl Motion {
         self.start_at(rig, clip, 0.0);
     }
     fn start_at(&mut self, rig: &Rig, clip: Option<usize>, time: f32) {
+        self.fit(rig);
         let flows = self.started && clip.is_some();
         let old = flows.then(|| [self.whole(rig, 0.0), self.whole(rig, 1.0)]);
         self.carry = None;
@@ -1155,13 +1157,18 @@ impl Motion {
         self.bend.now.get(hinge).copied().unwrap_or(rig.hinges[hinge].rest)
     }
 
+    /// Whether everything that it does is there in this model, so that it can show a pose. See `fit`.
+    pub fn fits(&self, rig: &Rig) -> bool {
+        let (clips, bones) = (rig.clips.len(), rig.bones.len());
+        let whole = self.clip.is_none_or(|c| c < clips) && self.from.as_ref().is_none_or(|f| f.len() == bones);
+        whole && self.upper.as_ref().is_none_or(|u| u.clip < clips && u.from.as_ref().is_none_or(|f| f.0.len() == bones))
+    }
     /// Begin anew when the model has been replaced by one with other bones or fewer animations, as when somebody changes a character's look.
     pub fn fit(&mut self, rig: &Rig) {
         if self.bend.now.len() != rig.hinges.len() {
             self.bend = Bend::default();
         }
-        let known = self.clip.is_none_or(|c| c < rig.clips.len());
-        if !known || self.from.as_ref().is_some_and(|f| f.len() != rig.bones.len()) {
+        if !self.fits(rig) {
             *self = Self { face: self.face, seed: self.seed, age: self.age, ..Default::default() };
         }
     }
@@ -1728,6 +1735,12 @@ pub mod tests {
         let mut fewer = r.clone();
         fewer.clips.truncate(1);
         fewer.known = Default::default();
+        // Something new can begin before the next step too, as on the Motions page.
+        for begin in [|m: &mut Motion, r: &Rig| m.show(r, 0, 0.0), |m: &mut Motion, r: &Rig| _ = m.play(r, "Idle", 1.0, false).unwrap()] {
+            let mut m = m.clone();
+            begin(&mut m, &fewer);
+            assert_eq!((m.playing(&fewer), m.pose(&fewer, 1.0).len()), (Some("Idle"), fewer.bones.len()));
+        }
         m.step(&fewer, None, Going { scale: 1.0, ..Default::default() });
         assert_eq!((m.playing(&fewer), m.face), (Some("Idle"), Some(2)));
         assert_eq!(m.pose(&fewer, 1.0).len(), fewer.bones.len());
