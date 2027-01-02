@@ -156,12 +156,13 @@ pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, 
     // Bounced light would take longer than all the rest, and a weapon in the hands hardly shows it.
     r.in_passing = args["quick"] == true;
     let closer = args["closer"].as_f64().unwrap_or(1.0) as f32;
+    let from = args["from"].as_array().map(|f| [0, 1].map(|i| f.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32));
     let mut sheet = Sheet::new(TILE, times.len());
     for (n, t) in times.iter().enumerate() {
         show.go_to(doc, *t);
         draw(doc, r, &show);
         for _ in 0..r.frames_to_settle().max(2) {
-            r.render(&show.view(0.0, 0.0, closer), *t, scene_exposure(&show))?;
+            r.render(&from.map_or_else(|| show.view(0.0, 0.0, closer), |f| show.around(f[0], f[1], closer)), *t, scene_exposure(&show))?;
         }
         sheet.put(n, &r.screenshot(false)?);
     }
@@ -306,6 +307,38 @@ mod tests {
             }
             println!("{n}: {}", told.join(", "));
         }
+    }
+
+    /// No weapon goes through a hand or an arm, at any time of any moment of any ready skin.
+    /// SKIN=name, GUN=name and MOMENT=name look at less, and then it tells everything.
+    #[test]
+    fn nothing_goes_through_the_hands() {
+        let only = |k: &str| std::env::var(k).ok();
+        let all: Vec<&str> = Skin::ready().iter().map(|s| s.0).filter(|n| only("SKIN").is_none_or(|s| s.split(',').any(|s| s == *n))).collect();
+        let wrong: Vec<String> = std::thread::scope(|s| {
+            let jobs: Vec<_> = all.chunks(all.len().div_ceil(4)).map(|names| s.spawn(move || {
+                let mut out = vec![];
+                for n in names {
+                    let f = Folder::new(&format!("touch-{n}"));
+                    let mut doc = Doc::open(&f.0.join("project"), None).unwrap();
+                    for gun in ["rifle", "pistol", "knife"].into_iter().filter(|g| only("GUN").is_none_or(|o| o == *g)) {
+                        let held = Held { weapon: gun.into(), skin: n.to_string(), charm: String::new() };
+                        let mut show = Show::new(&mut doc, held, "draw", Back::Studio).unwrap();
+                        let skin = doc.skins.get(n).unwrap();
+                        let mut moments: Vec<&str> = MOMENTS.iter().map(|m| m.0).filter(|m| *m == "draw" || skin.moments.contains_key(*m)).collect();
+                        moments.retain(|m| if gun == "knife" { *m != "reload" && *m != "look" } else { *m != "look-blade" });
+                        for m in moments.into_iter().filter(|m| only("MOMENT").is_none_or(|o| o == *m)) {
+                            let hits = crate::arms::touch::look(&doc, &mut show, m, skin::length(&skin, m));
+                            out.extend(crate::arms::touch::told(&hits).into_iter().map(|t| format!("{n} {gun} {m}: {t}")));
+                            assert_eq!(show.problems(), Vec::<String>::new(), "{n} {gun} {m}");
+                        }
+                    }
+                }
+                out
+            })).collect();
+            jobs.into_iter().flat_map(|j| j.join().unwrap()).collect()
+        });
+        assert!(wrong.is_empty(), "{} times:\n{}", wrong.len(), wrong.join("\n"));
     }
 
     #[test]

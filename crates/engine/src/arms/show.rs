@@ -158,6 +158,13 @@ impl Show {
         let (yaw, pitch) = ((beside * wide).atan() - to * 0.5, -(above * wide).atan() - to);
         View { rot: v.rot * Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch), fov, ..v }
     }
+    /// The same hands seen from somewhere else: so many degrees to the right of the player's eye and above it, looking at what is held.
+    pub fn around(&self, to_right: f32, above: f32, closer: f32) -> View {
+        let v = self.play.view();
+        let middle = v.eye + v.rot * glam::vec3(0.05, -0.1, -0.42);
+        let rot = v.rot * Quat::from_rotation_y(to_right.to_radians()) * Quat::from_rotation_x(-above.to_radians());
+        View { eye: middle + rot * glam::Vec3::Z * 0.8 / closer.max(0.2), rot, fov: 50f32.to_radians(), ..v }
+    }
     /// What goes wrong in it, such as an effect that doesn't exist.
     pub fn problems(&self) -> Vec<String> {
         let g = self.play.game();

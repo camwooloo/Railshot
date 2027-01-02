@@ -74,6 +74,8 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
                         o:animate("Death", {hold=true}) stays in the last pose, {speed=1.5} plays it faster
   o.animation = "Sit"   plays one again and again until it is nil again. "none" keeps still
   o:rest()              ends what o:animate has started.   o.playing is the name of what plays now, o.animations a list
+  o:bend({head=vec(10, 30, 0)})  turns bones by pitch, yaw and roll in degrees, on top of the animation, until it is called again:
+                        o:bend() lets go. o:bend(a, b, 0.5) is half way between two such lists, for poses that flow into each other
   o.face = "smile"      shows a face of characters that have several (o.faces lists them), until it is nil again.
                         Built-in characters have smile, happy, angry, sad, surprised and shout,
                         for o:animate the movements Wave, Strike, Smash, Dodge, Hurt, Cast and Defeat (with {hold=true}),
@@ -546,6 +548,31 @@ impl UserData for Handle {
             h.mover(|m| m.motion.play(&m.rig, &name, speed, hold))?.map_err(lua_error)
         });
         m.add_method("rest", |_, h, ()| h.mover(|m| m.motion.stop()));
+        // Bones turned by hand: one list of turns, or a place between two of them.
+        m.add_method("bend", |_, h, (a, b, t): (Option<Table>, Option<Table>, Option<f32>)| {
+            let t = finite(t.unwrap_or(if b.is_some() { 1.0 } else { 0.0 }))?;
+            h.mover(|m| {
+                let mut all: Vec<(usize, [glam::Quat; 2])> = vec![];
+                for (k, list) in [a, b].into_iter().enumerate() {
+                    let Some(list) = list else { continue };
+                    for pair in list.pairs::<String, Vector>() {
+                        let (name, v) = pair?;
+                        let Some(bone) = m.rig.bones.iter().position(|b| b.name == name) else {
+                            return Err(lua_error(format!("there is no bone '{name}'. This model has: {}", m.rig.bones.iter().map(|b| b.name.as_str()).collect::<Vec<_>>().join(", "))));
+                        };
+                        let v = from_lua(v)? * (std::f32::consts::PI / 180.0);
+                        let turn = glam::Quat::from_euler(glam::EulerRot::YXZ, v.y, v.x, v.z);
+                        match all.iter_mut().find(|o| o.0 == bone) {
+                            Some(o) => o.1[k] = turn,
+                            None => all.push((bone, if k == 0 { [turn, glam::Quat::IDENTITY] } else { [glam::Quat::IDENTITY, turn] })),
+                        }
+                    }
+                }
+                let rig = m.rig.clone();
+                m.motion.bend(&rig, all.into_iter().map(|(b, [p, q])| (b, p.slerp(q, t))));
+                Ok(())
+            })?
+        });
         m.add_method("walk_to", |_, h, (to, how): (Value, Option<Table>)| {
             let to = goal(&to)?;
             let get = |k: &str, usual: f32| how.as_ref().map_or(Ok(usual), |t| finite(t.get::<Option<f32>>(k)?.unwrap_or(usual)));

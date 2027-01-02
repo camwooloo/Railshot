@@ -194,6 +194,8 @@ pub struct Rig {
     pub limbs: Option<Limbs>,
     /// Faces that it makes by itself for a moment now and then. None: it only blinks.
     pub moods: Vec<u8>,
+    /// Without animations, for scripts that bend it.
+    pub by_hand: bool,
 }
 
 /// Where each joint has moved the shape, as the rows of a matrix. For the graphics card.
@@ -219,7 +221,7 @@ impl Rig {
     pub fn new(raw: Raw, base: Mat4, shares: Vec<Share>) -> Self {
         let back = base.inverse();
         let joints = raw.joints.iter().map(|(b, m)| (*b, *m * back)).collect();
-        let mut rig = Self { moods: vec![], limbs: Limbs::find(&raw.bones).filter(|_| raw.skin), bones: raw.bones, rest: raw.rest, joints, base, shares, clips: vec![], reach: Vec3::splat(0.5), height: 1.0, springs: raw.springs, balls: raw.balls };
+        let mut rig = Self { moods: vec![], by_hand: false, limbs: Limbs::find(&raw.bones).filter(|_| raw.skin), bones: raw.bones, rest: raw.rest, joints, base, shares, clips: vec![], reach: Vec3::splat(0.5), height: 1.0, springs: raw.springs, balls: raw.balls };
         for c in raw.clips {
             rig.add(c);
         }
@@ -463,7 +465,7 @@ impl Rig {
         let joints: Vec<_> = h.joints.iter().map(|(b, m)| (*b, Mat4::from_cols_array(m))).collect();
         let fits = rest.is_empty() && shares.iter().all(|s| s.joints.iter().all(|j| (*j as usize) < joints.len()));
         let skin = shares.iter().any(|s| s.parts[1] > 0);
-        fits.then_some(Self { moods: vec![], limbs: Limbs::find(&h.bones).filter(|_| skin), bones: h.bones, rest: places, joints, base: Mat4::from_cols_array(&h.base), shares, clips, reach: h.reach.into(), height: h.height, springs: h.springs, balls: h.balls })
+        fits.then_some(Self { moods: vec![], by_hand: false, limbs: Limbs::find(&h.bones).filter(|_| skin), bones: h.bones, rest: places, joints, base: Mat4::from_cols_array(&h.base), shares, clips, reach: h.reach.into(), height: h.height, springs: h.springs, balls: h.balls })
     }
 }
 
@@ -604,6 +606,8 @@ pub struct Motion {
     feet: Option<Box<Feet>>,
     /// Where physics has put the bones of somebody who has fallen, a step ago and now.
     limp: Option<Box<[Vec<Place>; 2]>>,
+    /// How far a script has turned each bone on top of everything else, a step ago and now.
+    bent: Option<Box<[Vec<Quat>; 2]>>,
     /// Which of the faces in its picture a script wants.
     pub face: Option<u8>,
     seed: u32,
@@ -658,6 +662,22 @@ impl Motion {
         self.start(rig, Some(clip));
         (self.once, self.loops, self.rate, self.stay) = (true, false, rate.clamp(0.05, 20.0), stay);
         Ok(rig.clips[clip].seconds / self.rate)
+    }
+    /// Turn bones by hand, on top of what the animation does. Those that are left out go back to it.
+    pub fn bend(&mut self, rig: &Rig, turns: impl Iterator<Item = (usize, Quat)>) {
+        let n = rig.bones.len();
+        let [_, now] = &mut **self.bent.get_or_insert_with(|| Box::new([vec![Quat::IDENTITY; n], vec![Quat::IDENTITY; n]]));
+        now.fill(Quat::IDENTITY);
+        turns.for_each(|(b, t)| now[b] = t);
+    }
+    /// A new step begins.
+    pub fn settle(&mut self) {
+        if let Some([old, now]) = self.bent.as_deref_mut() {
+            old.copy_from_slice(now);
+        }
+    }
+    pub fn is_bending(&self) -> bool {
+        self.bent.as_deref().is_some_and(|[a, b]| a != b)
     }
     /// Physics has moved the bones to here.
     pub fn lie(&mut self, pose: Vec<Place>) {
@@ -794,6 +814,11 @@ impl Motion {
         let mut pose = self.standing(rig, t);
         for (bone, (a, b)) in rig.springs.iter().flat_map(|s| &s.bones).zip(&self.swing.turns) {
             pose[*bone as usize].turn = a.lerp(*b, t).to_array();
+        }
+        if let Some([a, b]) = self.bent.as_deref().filter(|b| b[0].len() == pose.len()) {
+            for (p, (a, b)) in pose.iter_mut().zip(a.iter().zip(b)) {
+                p.turn = (p.turned() * a.lerp(*b, t)).to_array();
+            }
         }
         pose
     }

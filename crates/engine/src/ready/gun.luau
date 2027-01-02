@@ -22,7 +22,9 @@ local KINDS = {
     ["hatchet"] = { damage = 90, rate = 1.2, reach = 2.4, blade = true, sound = "knife-swing" },
 }
 local reload_key, next_key, look_key = set.reload_key or "r", set.next_key or "q", set.look_key or "f"
-local PARTS = { "body", "magazine", "action", "hands", "left" }
+local PARTS = { "body", "magazine", "action", "hands", "left", "arm", "left-arm" }
+-- What is the player's own, and not the weapon's.
+local MINE = { hands = true, left = true, arm = true, ["left-arm"] = true }
 local list, number, now = {}, 0, nil
 local fired_at, next_at, reload_from, drawn_at = -10, 0, nil, -10
 local aim, kick, turn, pull, sway, heat = 0, 0, 0, 0, vec(0, 0, 0), 0
@@ -34,6 +36,17 @@ menu.show("hud-gun", { weapon = "", rounds = 0, spare = 0, aiming = false, scope
 local function v3(a) return if a then vec(a[1], a[2], a[3]) else nil end
 local function soft(t) return t * t * (3 - 2 * t) end
 local function ease(from, to, rate, dt) return from + (to - from) * (1 - math.exp(-rate * dt)) end
+
+-- Poses of a hand, as lists of how each bone is turned.
+local function bones(all)
+    local out = {}
+    for name, pose in all or {} do
+        out[name] = {}
+        for bone, turn in pose do out[name][bone] = v3(turn) end
+    end
+    return out
+end
+local POSES = { right = bones(set.poses and set.poses.right), left = bones(set.poses and set.poses.left) }
 
 for _, w in set.weapons or {} do
     local k = table.clone(KINDS[w.name] or KINDS.rifle)
@@ -64,6 +77,11 @@ for _, w in set.weapons or {} do
         c.visible = false
         k.charm = { o = c, at = v3(w.hanging.at), middle = v3(w.hanging.middle), long = w.hanging.long }
     end
+    k.grips = { right = bones(w.grips and w.grips.right), left = bones(w.grips and w.grips.left) }
+    k.fingers = {}
+    -- Where the hands sit on this one, measured from where their models have them.
+    local moved = w.grips and w.grips.moved or {}
+    k.moved = { hands = v3(moved.right) or vec(0, 0, 0), left = v3(moved.left) or vec(0, 0, 0) }
     k.left, k.more = k.rounds or 0, (k.rounds or 0) * (set.spare or 5)
     if k.parts.body then table.insert(list, k) end
 end
@@ -75,6 +93,7 @@ local function seen(k, on)
             o.visible = on
         end
     end
+    k.fingers, k.second = {}, on
     if k.charm and k.charm.o.exists then
         if not on then k.charm.o:hold() end
         k.charm.o.visible = on
@@ -402,12 +421,65 @@ local function swing(k, by, dt)
     c.o:hold(hook, vec(math.deg(math.atan2(u.z, u.y)), 0, math.deg(roll)), -c.middle)
 end
 
+-- Hands know some poses by name, and how they hold this weapon: grip, and ready with the index finger along its side.
+local function pose_of(k, side, name)
+    return k.grips[side][name] or POSES[side][name] or k.grips[side].grip
+end
+-- The fingers go from one pose of a list to the next. Bones are only turned when something changes.
+local function bend(k, side, keys, at, usual)
+    local o = k.parts[if side == "right" then "hands" else "left"]
+    if not o or not k.grips[side].grip then return end
+    local a, b, u = usual, usual, 0
+    if keys and #keys > 0 then
+        local i = 1
+        while i < #keys and keys[i + 1].at <= at do i += 1 end
+        local p, q = keys[i], keys[i + 1]
+        a = p.pose
+        b = if q then q.pose else a
+        u = if q then soft(math.clamp((at - p.at) / (q.at - p.at), 0, 1)) else 0
+        if at < p.at then u = 0 end
+    end
+    local f = k.fingers[side]
+    if f and f.a == a and f.b == b and math.abs(f.u - u) < 0.002 then return end
+    if a == b and f and f.a == f.b and f.a == a then return end
+    k.fingers[side] = { a = a, b = b, u = u }
+    o:bend(pose_of(k, side, a), pose_of(k, side, b), u)
+end
+-- The arm goes from the wrist to an elbow that stays near the body, however the hand is turned. But no wrist bends further than it can:
+-- then the elbow comes along.
+local ELBOW = { right = { vec(0.3, -0.4, -0.02), vec(0.15, -0.2, 0.3) }, left = { vec(-0.2, -0.44, 0.1), vec(0.0, -0.22, 0.5) } }
+local STRAIGHT = { right = vector.normalize(vec(0.34, 0.45, 1)), left = vector.normalize(vec(-0.62, 0.42, 1)) }
+local KNIFE = { right = vector.normalize(vec(0.15, -0.5, 0.85)), left = vector.normalize(vec(-0.15, -0.5, 0.85)) }
+local function reach(k, side, hand, arm)
+    local wrist = k.at["wrist_" .. side]
+    if not hand or not arm or not wrist then return end
+    local way, right, up = axes()
+    local centre = k.centre[if side == "right" then "hands" else "left"]
+    local function seen_at(p)
+        local from = hand:point(p, centre) - camera.position
+        return vec(vector.dot(from, right), vector.dot(from, up), vector.dot(from, way))
+    end
+    local w = seen_at(wrist)
+    local e = ELBOW[side]
+    local d = vector.normalize(w - (e[1] + (w - e[2]) * 0.35))
+    local n = vector.normalize(seen_at(wrist + (if k.blade then KNIFE else STRAIGHT)[side]) - w)
+    local cos, most = vector.dot(d, n), if k.blade then 0.7 else 0.85
+    if cos < most then
+        -- As far from straight as it may be, in the direction of the elbow.
+        local aside = d - n * cos
+        aside = if vector.magnitude(aside) > 1e-4 then vector.normalize(aside) else vec(0, 1, 0)
+        d = n * most + aside * math.sqrt(1 - most * most)
+    end
+    arm:hold(w, vec(math.deg(math.asin(math.clamp(d.y, -1, 1))), math.deg(math.atan2(-d.x, d.z)), 0), -k.centre[if side == "right" then "arm" else "left-arm"])
+end
+
 -- Every part sits in the view, measured from the camera: right, up and ahead in metres.
 local function pose(k, t, dt)
     -- What moments add up to.
     local now_time, light, reveal = time(), 0, 1
     local body_by, body_turn, mag_by, mag_turn, mag_size, act_by, act_turn = ZERO, ZERO, ZERO, ZERO, 1, ZERO, ZERO
-    local left_by, left_turn = ZERO, ZERO
+    local left_by, left_turn, right_by, right_turn = ZERO, ZERO, ZERO, ZERO
+    local fingers, left_fingers, left_seen = nil, nil, not k.blade
     local whole_by, whole_turn, around = ZERO, ZERO, nil
     local own = {}
     for name, p in playing do
@@ -455,6 +527,15 @@ local function pose(k, t, dt)
         if m.left then
             local b, t = add(m.left)
             left_by, left_turn = left_by + b, left_turn + t
+            left_seen = true
+        end
+        if m.right then
+            local b, t = add(m.right)
+            right_by, right_turn = right_by + b, right_turn + t
+        end
+        if not p.stopped then
+            if m.fingers then fingers = { m.fingers, at } end
+            if m.left_fingers then left_fingers = { m.left_fingers, at } end
         end
         if m.pieces then table.insert(own, { m = m, at = at, much = much, stopped = p.stopped }) end
         light = math.max(light, line(m.light, at, 0) * much)
@@ -470,13 +551,14 @@ local function pose(k, t, dt)
     local beat, free = time() * 9, 1 - aim * 0.9
     local eye = k.at.eye or vec(0, 0.1, -0.2)
     local long = (k.at.muzzle or vec(0, 0, 0.2)).z
-    local hip = if k.blade then vec(0.145, -0.155, 0.37) elseif long > 0.35 then vec(0.13, -0.205, 0.33) else vec(0.11, -0.16, 0.42)
+    local hip = if k.blade then vec(0.15, -0.17, 0.4) elseif long > 0.35 then vec(0.13, -0.205, 0.33) else vec(0.11, -0.16, 0.42)
     local sights = vec(-eye.x, -eye.y, -eye.z)
     local a = soft(aim)
     local place = hip + (sights - hip) * a
     place += vec(math.sin(beat * 0.5) * 0.008 * walk, -math.abs(math.cos(beat * 0.5)) * 0.008 * walk + math.sin(time() * 1.6) * 0.0016, 0) * free
     place += vec(sway.x * 0.004, -sway.y * 0.004, -0.028 * kick * (1 - 0.45 * a)) + vec(0, 0.004 * kick, 0) * free
-    local tilt = vec(1.7 * kick * (1 - 0.75 * a) + sway.y * 0.6 * free, 2.2 * (1 - a) + sway.x * 0.7 * free, sway.x * 0.8 * free)
+    -- Blades look up and to the middle, as an arm in front of the body holds them.
+    local tilt = (if k.blade then vec(38, 22, 6) else ZERO) + vec(1.7 * kick * (1 - 0.75 * a) + sway.y * 0.6 * free, 2.2 * (1 - a) + sway.x * 0.7 * free, sway.x * 0.8 * free)
     -- Coming up, loading and striking.
     local rise = math.clamp((time() - drawn_at) / 0.4, 0, 1)
     if rise < 1 and not (shown.draw and shown.draw.weapon) then
@@ -536,7 +618,8 @@ local function pose(k, t, dt)
     k.tint = tint
     for p, o in k.parts do
         local from = k.centre[p]
-        if new_tint and p ~= "hands" and p ~= "left" then o.tint = if tint == "" then nil else tint end
+        if k.moved[p] then from += k.moved[p] end
+        if new_tint and not MINE[p] then o.tint = if tint == "" then nil else tint end
         -- The origin of the weapon, seen from the middle of this part, is what sits in the hand.
         if p == "magazine" and k.at.magazine_way then from += k.at.magazine_way * out end
         if p == "action" and k.at.action_way then from += k.at.action_way * back end
@@ -549,15 +632,35 @@ local function pose(k, t, dt)
         elseif p == "action" and (act_by ~= ZERO or act_turn ~= ZERO) then
             local hinge = k.at.hinge or from
             o:hold(place, tilt, { joint, { hinge - pivot + vec(-act_by.x, act_by.y, act_by.z) * 0.01, act_turn }, { from - hinge } })
+        elseif p == "hands" and (right_by ~= ZERO or right_turn ~= ZERO) then
+            o:hold(place, tilt, { { vec(-right_by.x, right_by.y, right_by.z) * 0.01, right_turn }, { from } })
         elseif p == "left" and (left_by ~= ZERO or left_turn ~= ZERO) then
             local palm = k.at.support or from
             o:hold(place, tilt, { { palm + vec(-left_by.x, left_by.y, left_by.z) * 0.01, left_turn }, { from - palm } })
+        elseif p == "arm" or p == "left-arm" then
+            -- They follow their hands, below.
         elseif turned and p ~= "hands" and p ~= "left" then
             o:hold(place, tilt, { joint, { from - pivot } })
         else
             o:hold(place, tilt, -from)
         end
     end
+    -- A knife leaves the left hand out of sight until it is needed.
+    if k.second ~= left_seen and k.parts.left then
+        k.second = left_seen
+        k.parts.left.visible = left_seen
+        if k.parts["left-arm"] then k.parts["left-arm"].visible = left_seen end
+    end
+    -- Without anything else the left hand opens as it leaves, and closes when it is back.
+    local gone = math.min(vector.magnitude(left_by) / 4, 1)
+    bend(k, "right", fingers and fingers[1], fingers and fingers[2], "grip")
+    if left_fingers or gone == 0 then
+        bend(k, "left", left_fingers and left_fingers[1], left_fingers and left_fingers[2], "grip")
+    else
+        bend(k, "left", { { at = 0, pose = "grip" }, { at = 1, pose = "cup" } }, gone)
+    end
+    reach(k, "right", k.parts.hands, k.parts.arm)
+    if left_seen then reach(k, "left", k.parts.left, k.parts["left-arm"]) end
     for _, p in k.pieces do
         local by, turn, size = ZERO, ZERO, 1
         for _, m in own do

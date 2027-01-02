@@ -16,7 +16,7 @@ pub struct Colors {
 }
 
 /// Made for walls, but a hundred times smaller small stones are the grain of leather, and rows of bricks a weave.
-const LEATHER: Material = Cobblestone;
+pub(super) const LEATHER: Material = Cobblestone;
 const CLOTH: Material = Bricks;
 pub fn fine(model: &mut crate::assets::Model) {
     let code = |m: Material| crate::assets::part_code(m, None) >> 24 & 15;
@@ -233,7 +233,7 @@ pub fn hand(m: &mut Maker, side: f32, w: f32, fingers: &[Vec<Vec3>; 4], thumb: &
     // The ball of the thumb, the heel of the hand, and the wrist.
     palm.push(Bone { a: wrist + vec3(0.9, 0.6, 0.0), b: thumb[0] + vec3(0.4, -0.3, 0.0), ra: 1.5, rb: 1.3 });
     palm.push(Bone { a: wrist + vec3(0.7, -0.5, 0.0), b: vec3(-2.6, -2.6, z(w * 0.5 + 0.5)), ra: 1.5, rb: 1.15 });
-    palm.push(Bone { a: wrist + to * 5.0, b: wrist - to * 0.3, ra: 2.1, rb: 1.95 });
+    palm.push(Bone { a: wrist + to * 0.5, b: wrist - to * 0.6, ra: 2.05, rb: 1.95 });
     let chain = |path: &[Vec3], r: f32| -> Vec<Bone> {
         (0..path.len() - 1).map(|i| {
             let t = |i: usize| r * (1.0 - 0.2 * i as f32 / (path.len() - 1) as f32);
@@ -344,7 +344,7 @@ pub fn sleeve(m: &mut Maker, wrist: Vec3, to: Vec3, above: Vec3, c: &Colors) {
         m.skin(&profile.iter().map(|(t, r)| ring(*t, &|_| *r)).collect::<Vec<_>>(), crease, false);
     };
     // The cuff stands out in two steps, each with a slanted rim.
-    round(CLOTH, c.dark, &[(0.4, 1.9), (1.2, 2.25), (2.6, 2.42), (4.4, 2.7)], 60.0);
+    round(CLOTH, c.dark, &[(-0.9, 2.35), (-0.5, 2.5), (0.8, 2.4), (2.6, 2.45), (4.4, 2.7)], 60.0);
     round(Polymer, c.dark, &[(1.2, 2.1), (1.3, 2.5), (1.5, 2.62), (2.7, 2.72), (2.9, 2.6), (3.0, 2.3)], 30.0);
     round(Polymer, c.guard, &[(3.9, 2.4), (4.0, 2.86), (4.3, 3.02), (8.4, 3.62), (8.9, 3.5), (9.0, 3.0)], 30.0);
     round(Polymer, c.accent, &[(7.0, 3.3), (7.02, 3.53), (7.1, 3.56), (7.5, 3.62), (7.58, 3.6), (7.6, 3.3)], 30.0);

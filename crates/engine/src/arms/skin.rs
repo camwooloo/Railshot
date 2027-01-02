@@ -140,6 +140,14 @@ pub struct Cue {
     pub pitch: Option<f32>,
 }
 
+/// A pose of the fingers, by its name, at a time.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Hold {
+    pub at: f32,
+    pub pose: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Moment {
@@ -159,6 +167,14 @@ pub struct Moment {
     /// The left hand, from where it holds the weapon.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub left: Vec<Key>,
+    /// The right hand, from where it holds the weapon, while that stays where it is.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub right: Vec<Key>,
+    /// Poses of the right hand's fingers over time, and of the left one's.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fingers: Vec<Hold>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub left_fingers: Vec<Hold>,
     /// The parts that the skin adds, by their number from 0, or "all".
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub pieces: BTreeMap<String, Vec<Key>>,
@@ -179,7 +195,7 @@ fn zero(v: &f32) -> bool {
 }
 impl Default for Moment {
     fn default() -> Self {
-        Self { seconds: 1.0, weapon: vec![], body: vec![], around: String::new(), magazine: vec![], action: vec![], left: vec![], pieces: BTreeMap::new(), stagger: 0.0, light: vec![], reveal: vec![], cues: vec![] }
+        Self { seconds: 1.0, weapon: vec![], body: vec![], around: String::new(), magazine: vec![], action: vec![], left: vec![], right: vec![], fingers: vec![], left_fingers: vec![], pieces: BTreeMap::new(), stagger: 0.0, light: vec![], reveal: vec![], cues: vec![] }
     }
 }
 
@@ -613,7 +629,7 @@ pub fn for_script(skin: &Skin) -> Value {
     json!({ "moments": skin.moments, "effects": skin.effects, "shot": skin.shot, "banner": skin.banner, "drawn": skin.drawn.is_some(), "stamp": stamp(skin) })
 }
 /// A number that stands for its shape, to see whether a scene was made with other ones.
-fn stamp(skin: &Skin) -> u64 {
+pub(super) fn stamp(skin: &Skin) -> u64 {
     serde_json::to_string(&(&skin.pieces, &skin.shells, &skin.bodies, skin.calm, &skin.drawn, &skin.leather)).unwrap_or_default().bytes().fold(0xcbf2_9ce4, |h: u64, b| (h ^ b as u64).wrapping_mul(0x0100_0193) & 0xffff_ffff)
 }
 

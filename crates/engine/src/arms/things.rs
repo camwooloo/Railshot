@@ -36,9 +36,13 @@ impl Blade<'_> {
         });
     }
 }
-/// The hand around the handle of a blade.
-fn fist(b: &mut Bench, half: f32) {
-    b.hand(vec3(0.0, 0.0, 0.0), Quat::from_rotation_z(-FRAC_PI_2 * 0.92), half, 2.3, false, vec3(-1.0, -0.5, 0.3));
+/// Either hand around the handle of a blade, which lies across the palm at a slant, so that the arm can be behind it and not above.
+/// The left one only comes when a moment needs it.
+fn fist(b: &mut Bench) {
+    for side in [1.0, -1.0] {
+        b.hand(vec3(0.0, 0.0, 0.0), Quat::from_rotation_z(-1.05), side, 2.3);
+    }
+    b.point("support", 0.0, 0.0, 0.0);
 }
 
 pub fn knife(b: &mut Bench) {
@@ -73,7 +77,7 @@ pub fn knife(b: &mut Bench) {
     b.point("grip", 0.0, 0.0, 0.0);
     b.point("tip", 21.8, 3.5, 0.0);
     b.point("ring", -7.4, -0.1, 0.0);
-    fist(b, 1.0);
+    fist(b);
 }
 
 /// Bent like the claw of a large cat, with its edge on the inside and a wide ring for a finger.
@@ -124,7 +128,7 @@ pub fn claw_knife(b: &mut Bench) {
     b.point("grip", 0.0, 0.0, 0.0);
     b.point("tip", 13.0, -9.5, 0.0);
     b.point("ring", -7.1, 0.05, 0.0);
-    fist(b, 1.0);
+    fist(b);
 }
 
 /// Its handle is in two halves that turn around the foot of the blade. The loose one is a part of its own, which swings round.
@@ -166,7 +170,7 @@ pub fn fold_knife(b: &mut Bench) {
     b.point("tip", 20.2, -0.1, 0.0);
     b.point("ring", 4.75, -0.85, 0.0);
     b.point("hinge", 4.75, 0.85, 0.0);
-    fist(b, 0.95);
+    fist(b);
 }
 
 /// A long straight blade that rises a little, a round guard and a handle wrapped in bands.
@@ -221,7 +225,7 @@ pub fn short_sword(b: &mut Bench) {
     b.point("grip", 0.0, 0.0, 0.0);
     b.point("tip", 44.4, 3.3, 0.0);
     b.point("ring", 5.0, 0.0, 0.0);
-    fist(b, 1.0);
+    fist(b);
 }
 
 /// A light axe: the head is one piece of steel with openings, a broad edge below and a point above.
@@ -276,7 +280,7 @@ pub fn hatchet(b: &mut Bench) {
     b.point("grip", 0.0, 0.0, 0.0);
     b.point("tip", 21.0, -5.0, 0.0);
     b.point("ring", 8.0, 0.4, 0.0);
-    fist(b, 1.0);
+    fist(b);
 }
 
 pub fn smoke(b: &mut Bench) {
