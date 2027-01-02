@@ -223,6 +223,8 @@ pub struct App {
     drill_title: String,
     /// Of the deathmatch.
     moment: deathmatch::Moment,
+    /// Places to come back at in a free game on a map of our own. Looked up once.
+    shelters: Vec<crate::deathmatch::FreeStart>,
     /// The next frames go on without a picture, which nobody would see.
     pub blind: bool,
     /// Where one starts in the map without a drill.
@@ -502,6 +504,7 @@ impl App {
             editor_key: false,
             drill_title: String::new(),
             moment: deathmatch::Moment::default(),
+            shelters: Vec::new(),
             blind: false,
             drill_home: None,
             drill_streak: 0,
