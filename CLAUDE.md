@@ -153,6 +153,8 @@ The op `weapons` in `change_scene` gives the player weapons to hold and fire in 
 with their points and finishes. What each does stands at the top of `ready/gun.luau`, and an entry in the list can change any of it. Things to shoot at are enemies, or
 the block `tac-target` with the script `target`. The starter game `target-town` shows all of it, made from the blocks of the theme `tactical`.
 - Weapons are models `arms/NAME/FINISH`, in parts: `arms/NAME-body`, `-magazine`, `-action`, `-hands`, `-left`, `-arm` and `-left-arm`. The left hand moves by itself when loading, and scripts bend fingers with `o:bend`. They stay out of `kit`, out of menu icons and out of anything for making real objects.
+- The plain weapons are sculpted too: `tools/sculpt/field.py` has one function for each, in the exact measures of `arms/guns.rs`, where the grips, sights and muzzles are. Finishes colour them, and skins without a
+  shape of their own wear them. Bake one with `python3 finish.py bake field:rifle FOLDER`, and change both files when a measure changes.
 - After a change to a shape run `WRITE_POINTS=1 cargo test -p railshot the_table_of_points`, and keep every model under 60,000 triangles:
   `cargo test -p railshot triangles_of_shooters -- --ignored --nocapture`.
 - `o:hold(place, turn, point)` in scripts keeps any object in the player's view. It follows the camera of the same frame, so it never lags behind.

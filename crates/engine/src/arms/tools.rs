@@ -312,6 +312,31 @@ mod tests {
         }
     }
 
+    #[test]
+    fn whoever_aims_sees_past_every_plain_weapon() {
+        let f = Folder::new("aiming-plain");
+        let mut doc = Doc::open(&f.0.join("project"), None).unwrap();
+        let table = super::super::points();
+        // Whoever looks through a scope sees a picture of its own.
+        let guns: Vec<&str> = table.as_object().unwrap().iter().filter(|(n, v)| v.get("eye").is_some() && v.get("sight").is_some() && !["marksman-rifle", "sniper-rifle"].contains(&n.as_str())).map(|(n, _)| n.as_str()).collect();
+        assert!(guns.len() > 7, "{guns:?}");
+        let op = json!({ "op": "weapons", "list": guns });
+        doc.load_for(std::slice::from_ref(&op)).unwrap();
+        doc.edit(|s, l| super::super::change(s, &op, l)).unwrap();
+        let held = doc.scene.objects.iter().find(|o| o.script.as_deref() == Some("gun")).unwrap().data["weapons"].as_array().unwrap().clone();
+        let mut blocked = vec![];
+        for w in &held {
+            let (name, finish) = (w["name"].as_str().unwrap(), w["finish"].as_u64().unwrap_or(0));
+            let at = |n: &str| glam::Vec3::from([0, 1, 2].map(|i| table[name][n][i].as_f64().unwrap() as f32));
+            let parts: Vec<_> = ["body", "action"].iter().filter_map(|p| doc.library.find(&format!("arms/{name}-{p}/{finish}")).map(|i| &doc.library.models[i].1)).collect();
+            assert!(!parts.is_empty(), "{name} has no shape");
+            if !super::super::aim::free(parts.into_iter(), at("eye"), at("sight").z) {
+                blocked.push(name);
+            }
+        }
+        assert!(blocked.is_empty(), "these stand in front of the eye: {}", blocked.join(", "));
+    }
+
     /// No weapon goes through a hand or an arm, at any time of any moment of any ready skin.
     /// SKIN=name, GUN=name and MOMENT=name look at less, and then it tells everything.
     #[test]
