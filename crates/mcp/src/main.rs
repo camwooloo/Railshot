@@ -50,7 +50,7 @@ Every graphics option that high-end games have (PBR materials, SSAO, SSGI, motio
 It also knows the words artists use: surface imperfections, edge wear, decals, micro-bevels, panel seams, silhouette detail, procedural clutter, subsurface scattering, HDRI lighting (hdri is studio, or the path of an .hdr panorama). These work on everything in the scene at once. Good shapes still come from good models: use detailed building blocks, not options, where the form itself is too plain.
 Realistic materials (PBR) are on by default. When the person wants none, pass realistic_materials: false to start_game, or set real_materials to false.
 To turn the project into a program of its own, set its name and icon with game_settings, then use export_game. When the person wants to play or see a game themselves, use open_game.
-For a game on Roblox, begin with roblox_guide and start_roblox_game: the map is built here like any other, the scripts are Roblox's own, play tries it out, and export_roblox makes the place. publish_roblox only when the person asks for it.
+For a game on Roblox, begin with roblox_guide and start_roblox_game: the map is built here like any other, the scripts are Roblox's own, play tries it out, and export_roblox makes the place. If you also have the tools of Roblox Studio, check the place there. publish_roblox only when the person asks for it.
 To move the person's own game over from Unreal Engine, read unreal_guide and use import_unreal.
 Look at the result with take_screenshot. Changes stay in memory until save_scene.
 Engines run without a window and stay out of the person's way. One icon in the system tray shows them what all of them are doing.
@@ -189,7 +189,7 @@ fn tools() -> Vec<Tool> {
                         "layers": { "type": "array", "items": { "type": "object" }, "description": "For land settings: up to five, each {name, material, tint}. The third shows by itself on steep ground" },
                         "steep": { "type": "number", "description": "For land settings: from how many degrees bare rock shows. 90 for never" },
                         "heights": { "type": "array", "items": { "type": "array", "items": { "type": "number" } }, "description": "For land grid: rows of metres, from -Z to +Z, each from -X to +X. Smoothed in between" },
-                        "roblox": { "description": "For scene: true makes it a game for Roblox, null ends that, and a set of fields changes its settings: scripts, walk_speed, jump_height, gravity, health, respawn, camera_far, lowest. See roblox_guide" },
+                        "roblox": { "description": "For scene: true makes it a game for Roblox, null ends that, and a set of fields changes its settings: scripts, motions, walk_speed, jump_height, gravity, health, respawn, camera_far, lowest. See roblox_guide" },
                         "load_distance": { "type": "number", "description": "For scene: things further away than this many metres sleep until the player comes near: not drawn, not solid, no scripts. For open worlds, 200 to 500. 0 keeps everything awake" },
                         "id": { "type": "integer", "description": "For update and delete, and for enemy to make one of somebody who is there" },
                         "object": { "type": "object", "description": "For add and update: the fields to set. For place, row, scatter and enemy: fields on top, such as script, data or solid" },
@@ -384,11 +384,11 @@ fn tools() -> Vec<Tool> {
             json!({ "add": { "type": "array", "items": { "type": "string" }, "description": "Names of ready-made ones or the project's own" }, "remove": { "type": "array", "items": { "type": "string" } } }), &[], false),
         tool("press_roblox", "Press something in the Roblox game that is playing, as the player does: a button on the screen, a ProximityPrompt, a ClickDetector or a tool. Without what it lists everything that can be pressed now.".into(),
             json!({ "what": text("Its words or its name") }), &[], false),
-        tool("export_roblox", "Write the open game as a Roblox place, exports/NAME.rbxl, which Roblox Studio opens. The answer tells what could not come along.".into(),
+        tool("export_roblox", "Write the open game as a Roblox place, exports/NAME.rbxl, which Roblox Studio opens. The answer tells what could not come along, and has check_in_studio: a piece of Luau for execute_luau of Roblox Studio's own server, if you have that. roblox_guide says how to check a game there.".into(),
             json!({ "name": text("Of the file. The scene's if left out"), "as_text": flag("true makes an .rbxlx that can be read and compared") }), &[], false),
         tool("import_roblox", "Bring a Roblox place or model (.rbxl, .rbxlx, .rbxm, .rbxmx) into a new scene with its parts, tags, settings and scripts.".into(),
             json!({ "path": text("The whole path of the file"), "name": text("Name of the new scene"), "discard_changes": flag("Go on even so. Only when the person agrees") }), &["path"], false),
-        tool("publish_roblox", "Send the open game to Roblox. Only when the person has asked for it in their own words. It needs a key and the number of the place, which only the person can put in, on the page Roblox of the program.".into(),
+        tool("publish_roblox", "Send the open game to Roblox. Only when the person has asked for it in their own words. It needs a key and the number of the place, which only the person can put in, in the program under Export, Roblox.".into(),
             json!({ "for_players": flag("true puts it in front of players at once. Otherwise it is only saved as a new version, which the person publishes themselves") }), &[], false),
         tool("menu_guide", "How to make menus and on-screen displays: title screens, pause and settings menus, health bars, inventories, shops and dialogues, with nine themes that fit the graphics styles. Read it before the first one.".into(), json!({}), &[], true),
         tool("list_menus", "All menus and displays that the game can show: the project's own and the ready-made ones, with the themes, pictures and fonts, and what the open scene shows.".into(), json!({}), &[], true),

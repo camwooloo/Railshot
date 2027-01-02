@@ -13,11 +13,19 @@ end
 
 -- The parts of a body, in studs above the feet. Nothing of them is seen: the engine shows its own figure.
 local BODY = {
-	{ "HumanoidRootPart", V(0, 3, 0), V(2, 2, 1) }, { "Head", V(0, 4.6, 0), V(1.2, 1.2, 1.2) }, { "UpperTorso", V(0, 3.3, 0), V(2, 1.6, 1) }, { "LowerTorso", V(0, 2.3, 0), V(2, 0.4, 1) },
-	{ "LeftUpperArm", V(-1.5, 3.5, 0), V(1, 1.2, 1) }, { "LeftLowerArm", V(-1.5, 2.8, 0), V(1, 1, 1) }, { "LeftHand", V(-1.5, 2.1, 0), V(1, 0.3, 1) },
-	{ "RightUpperArm", V(1.5, 3.5, 0), V(1, 1.2, 1) }, { "RightLowerArm", V(1.5, 2.8, 0), V(1, 1, 1) }, { "RightHand", V(1.5, 2.1, 0), V(1, 0.3, 1) },
-	{ "LeftUpperLeg", V(-0.5, 1.7, 0), V(1, 1.2, 1) }, { "LeftLowerLeg", V(-0.5, 0.9, 0), V(1, 1.1, 1) }, { "LeftFoot", V(-0.5, 0.15, 0), V(1, 0.3, 1) },
-	{ "RightUpperLeg", V(0.5, 1.7, 0), V(1, 1.2, 1) }, { "RightLowerLeg", V(0.5, 0.9, 0), V(1, 1.1, 1) }, { "RightFoot", V(0.5, 0.15, 0), V(1, 0.3, 1) },
+	{ "HumanoidRootPart", V(0, 3, 0), V(2, 2, 1) }, { "LowerTorso", V(0, 2.2, 0), V(2, 0.4, 1) }, { "UpperTorso", V(0, 3.2, 0), V(2, 1.6, 1) }, { "Head", V(0, 4.6, 0), V(1.2, 1.2, 1.2) },
+	{ "LeftUpperArm", V(-1.5, 3.37, 0), V(1, 1.2, 1) }, { "LeftLowerArm", V(-1.5, 2.78, 0), V(1, 1.05, 1) }, { "LeftHand", V(-1.5, 2.13, 0), V(1, 0.3, 1) },
+	{ "RightUpperArm", V(1.5, 3.37, 0), V(1, 1.2, 1) }, { "RightLowerArm", V(1.5, 2.78, 0), V(1, 1.05, 1) }, { "RightHand", V(1.5, 2.13, 0), V(1, 0.3, 1) },
+	{ "LeftUpperLeg", V(-0.5, 1.58, 0), V(1, 1.2, 1) }, { "LeftLowerLeg", V(-0.5, 0.8, 0), V(1, 1.2, 1) }, { "LeftFoot", V(-0.5, 0.15, 0), V(1, 0.3, 1) },
+	{ "RightUpperLeg", V(0.5, 1.58, 0), V(1, 1.2, 1) }, { "RightLowerLeg", V(0.5, 0.8, 0), V(1, 1.2, 1) }, { "RightFoot", V(0.5, 0.15, 0), V(1, 0.3, 1) },
+}
+-- The joints between them: the name, what it holds, what hangs on that, and where it turns in studs above the feet.
+local JOINTS = {
+	{ "Root", "HumanoidRootPart", "LowerTorso", V(0, 2, 0) }, { "Waist", "LowerTorso", "UpperTorso", V(0, 2.4, 0) }, { "Neck", "UpperTorso", "Head", V(0, 4, 0) },
+	{ "LeftShoulder", "UpperTorso", "LeftUpperArm", V(-1, 3.76, 0) }, { "LeftElbow", "LeftUpperArm", "LeftLowerArm", V(-1.5, 3.04, 0) }, { "LeftWrist", "LeftLowerArm", "LeftHand", V(-1.5, 2.28, 0) },
+	{ "RightShoulder", "UpperTorso", "RightUpperArm", V(1, 3.76, 0) }, { "RightElbow", "RightUpperArm", "RightLowerArm", V(1.5, 3.04, 0) }, { "RightWrist", "RightLowerArm", "RightHand", V(1.5, 2.28, 0) },
+	{ "LeftHip", "LowerTorso", "LeftUpperLeg", V(-0.5, 2, 0) }, { "LeftKnee", "LeftUpperLeg", "LeftLowerLeg", V(-0.5, 1.18, 0) }, { "LeftAnkle", "LeftLowerLeg", "LeftFoot", V(-0.5, 0.25, 0) },
+	{ "RightHip", "LowerTorso", "RightUpperLeg", V(0.5, 2, 0) }, { "RightKnee", "RightUpperLeg", "RightLowerLeg", V(0.5, 1.18, 0) }, { "RightAnkle", "RightLowerLeg", "RightFoot", V(0.5, 0.25, 0) },
 }
 local function follow()
 	local c = W.character
@@ -45,6 +53,34 @@ local function follow()
 	end
 end
 W.move_player = follow
+-- Scripts have turned the joints of the player's body: the figure that the engine draws does the same.
+local was_bent = false
+function W.bent_player(on)
+	if on then
+		local p = host.player()
+		local back = (T.CFrame.new(p.feet * STUDS) * T.CFrame.Angles(0, p.facing, 0)):Inverse()
+		local all = {}
+		for i = 2, #BODY do
+			local part = W.child(W.character, BODY[i][1])
+			if not part then
+				on = false
+				break
+			end
+			local f = T.inner(back * STATE[part].props.CFrame)
+			table.insert(all, f.p)
+			table.insert(all, f.r)
+			table.insert(all, f.u)
+			table.insert(all, f.b)
+		end
+		if on then
+			host.player_pose(all)
+		end
+	end
+	if was_bent and not on then
+		host.player_pose({})
+	end
+	was_bent = on
+end
 W.worn = {}
 function W.carry_player(f)
 	local c = T.inner(f)
@@ -93,6 +129,10 @@ local function load_character(player)
 		s.veiled, s.soft = true, true
 	end
 	c.PrimaryPart = c.HumanoidRootPart
+	for _, j in JOINTS do
+		local a, b = W.child(c, j[2]), W.child(c, j[3])
+		W.new("Motor6D", b, { Name = j[1], Part0 = a, Part1 = b, C0 = T.CFrame.new(j[4] - STATE[a].props.CFrame.Position), C1 = T.CFrame.new(j[4] - STATE[b].props.CFrame.Position) })
+	end
 	local root = c.HumanoidRootPart
 	for name, off in { RootRigAttachment = V(0, 0, 0), RootAttachment = V(0, 0, 0) } do
 		W.new("Attachment", root, { Name = name, CFrame = T.CFrame.new(off) })
