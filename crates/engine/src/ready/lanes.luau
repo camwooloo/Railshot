@@ -511,7 +511,20 @@ local WISH = { troop = 0, champion = 5, tower = 3, core = 3, camp = 99, giant = 
 local function choose(t, K)
     local best, most = nil, if above then 9 else 15
     local here = t.at
+    t.push = nil
     for id, u in all do
+        if above and u.lane == t.lane and u.kind == "troop" and u.team == t.team and id ~= t.id then
+            -- Nobody stands inside a friend: both give way, along the lane and to the side.
+            local ds, da = t.s - u.s, t.side - u.side
+            local gap = math.sqrt(ds * ds + da * da)
+            local room = 0.55 + (t.wide + u.wide) * 0.5
+            if gap < room then
+                if gap < 0.05 then ds, da, gap = 0, if t.id > u.id then 1 else -1, 1 end
+                local much = (room - math.min(gap, room - 0.1)) / gap
+                local p = t.push or vec(0, 0, 0)
+                t.push = p + vec(ds * much, 0, da * much)
+            end
+        end
         if u.team ~= t.team and not u.hidden and (u.health or 1) > 0 then
             local at = place(u)
             local dx, dz = at.x - here.x, at.z - here.z
@@ -548,6 +561,8 @@ local function mend(t, K)
 end
 
 local function march(dt, count)
+    local b = M.beaten
+    while b and b[1] and b[1].till < M.time do away(table.remove(b, 1)) end
     local now, eye = M.time, camera.position
     for i = #M.troops, 1, -1 do
         local t = M.troops[i]
@@ -614,6 +629,11 @@ local function march(dt, count)
             t.side += math.clamp(t.slot - t.side, -pace * dt * 0.5, pace * dt * 0.5)
         end
         if moving then t.s += dir * pace * dt end
+        if t.push then
+            local most = pace * 0.6 * dt
+            t.s += math.clamp(t.push.x * 4 * dt, -most, most)
+            t.side = math.clamp(t.side + math.clamp(t.push.z * 4 * dt, -most, most), -wide - 1, wide + 1)
+        end
         -- At the other end there is nothing left to do but to wait for somebody to fight.
         t.s = math.clamp(t.s, -14, lanes[t.lane].length + 14)
         local at, part = spot(t.lane, t.s, t.side)
@@ -637,11 +657,6 @@ local function march(dt, count)
             t.who.rotation = vec(t.lean, math.deg(t.turn), math.sin(now * 2.1 + t.bob) * 2.5)
         end
     end
-end
-
-local function clear_beaten()
-    local b = M.beaten
-    if b and b[1] and b[1].till < M.time then away(table.remove(b, 1)) end
 end
 
 local function wave()

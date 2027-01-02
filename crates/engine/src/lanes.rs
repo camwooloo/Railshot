@@ -818,6 +818,18 @@ mod tests {
         for _ in 0..120 * 30 {
             p.update(1.0 / 120.0, Input::default());
         }
+        // Whoever is beaten doesn't stay: the figure is used again.
+        let lie = "local M = player.data.lanes menu.set('lie', #(M.beaten or {}))";
+        p.run("player.position = player.data.lanes.troops[1].at + vec(0, 0.2, 0)").unwrap();
+        p.update(1.0 / 120.0, Input::default());
+        p.run("for _, t in player.data.lanes.troops do send('hit', { object = t.id, damage = 9999, by = 'test' }) end").unwrap();
+        for (seconds, some) in [(0.3, true), (2.5, false)] {
+            for _ in 0..(120.0 * seconds) as usize {
+                p.update(1.0 / 120.0, Input::default());
+            }
+            p.run(lie).unwrap();
+            assert_eq!(p.game().world.menus.get("lie").and_then(|v| v.as_f64()).unwrap_or(0.0) > 0.0, some, "after {seconds} s");
+        }
         assert_eq!(p.game().log.errors, 0, "{:?}", p.game().log.lines);
 
         // Mistakes say what would be right, and a change that fails is not half done: `Doc` gives the old scene back.
