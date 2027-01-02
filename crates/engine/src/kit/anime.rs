@@ -3381,3 +3381,29 @@ fn paint_expression(c: &mut Canvas, look: &Look, frame: usize) {
     }
     c.sweep(&[at(-0.0032, y - 0.0079), at(0.0, y - 0.0086), at(0.0032, y - 0.0079)], |t| 0.00034 * (t * PI).sin() * unit, mix(skin, under, 0.8), 0.8);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The shape for `tools/motion/preview.py`, which shows movements without the engine: MOTION_SHAPE=file.json cargo test -p railshot shape_for_movements
+    #[test]
+    fn shape_for_movements() {
+        let Ok(file) = std::env::var("MOTION_SHAPE") else { return };
+        let look = &PLAIN;
+        let mut d = Doll::new();
+        skeleton(&mut d);
+        head(&mut d);
+        hair(&mut d, look);
+        clothes(&mut d, look);
+        armour(&mut d, look);
+        stretch(&mut d, look);
+        let round = |v: Vec3| [v.x, v.y, v.z].map(|v| (v * 1e4).round() / 1e4);
+        let pieces: Vec<_> = d.pieces.iter().filter(|p| !p.pos.is_empty()).map(|p| serde_json::json!({
+            "name": p.name, "at": p.pos.iter().map(|v| round(*v)).collect::<Vec<_>>(), "triangles": p.indices,
+            "bones": p.shares.iter().map(|s| s.joints).collect::<Vec<_>>(), "parts": p.shares.iter().map(|s| s.parts).collect::<Vec<_>>(),
+        })).collect();
+        let bones: Vec<_> = d.bones.iter().map(|b| serde_json::json!({ "name": b.0, "parent": b.1.map(|p| d.bones[p as usize].0.clone()), "at": round(b.2) })).collect();
+        std::fs::write(file, serde_json::json!({ "bones": bones, "pieces": pieces }).to_string()).unwrap();
+    }
+}
