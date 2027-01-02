@@ -1,0 +1,26 @@
+{
+  "about": "Used by the ready-made script gun: a crosshair, the mark of a hit, the view through a scope, and what is left in the magazine",
+  "enter": "fade",
+  "seconds": 0.2,
+  "values": {"mark": 0, "scope": false, "aiming": false, "spare": -1, "rounds": 0, "weapon": ""},
+  "examples": {"weapon": "rifle", "rounds": 24, "spare": 120, "mark": 1, "aiming": false, "scope": false},
+  "elements": [
+    {"id": "cross", "kind": "box", "at": "center", "w": 44, "h": 44, "if": "!aiming"},
+    {"id": "cross-top", "kind": "box", "in": "cross", "at": "top", "w": 3, "h": 12, "fill": "#ffffff"},
+    {"id": "cross-bottom", "kind": "box", "in": "cross", "at": "bottom", "w": 3, "h": 12, "fill": "#ffffff"},
+    {"id": "cross-left", "kind": "box", "in": "cross", "at": "left", "w": 12, "h": 3, "fill": "#ffffff"},
+    {"id": "cross-right", "kind": "box", "in": "cross", "at": "right", "w": 12, "h": 3, "fill": "#ffffff"},
+    {"id": "scope", "kind": "box", "at": "center", "w": 900, "h": 900, "if": "scope"},
+    {"id": "scope-ring", "kind": "ring", "in": "scope", "at": "center", "w": 2600, "value": "1", "max": "1", "line": "field/0", "line_width": 850, "color": "#05070a"},
+    {"id": "scope-across", "kind": "box", "in": "scope", "at": "center", "w": 880, "h": 2, "fill": "#05070a"},
+    {"id": "scope-up", "kind": "box", "in": "scope", "at": "center", "w": 2, "h": 880, "fill": "#05070a"},
+    {"id": "scope-dot", "kind": "picture", "in": "scope", "at": "center", "w": 10, "picture": "icon:dot", "color": "bad"},
+    {"id": "sight", "kind": "picture", "at": "center", "w": 9, "picture": "icon:dot", "color": "bad", "if": "aiming and !scope and weapon"},
+    {"id": "mark", "kind": "picture", "at": "center", "w": 44, "picture": "icon:cross", "color": "#ffffff", "if": "mark = 1"},
+    {"id": "mark-head", "kind": "picture", "at": "center", "w": 52, "picture": "icon:cross", "color": "bad", "if": "mark = 2"},
+    {"id": "rounds", "kind": "box", "at": "bottom_right", "x": 56, "y": 48, "w": 420, "h": 120, "if": "weapon"},
+    {"id": "name", "kind": "text", "in": "rounds", "at": "top_right", "text": "{weapon}", "size": 24, "color": "ink/85", "outline": 2},
+    {"id": "left", "kind": "text", "in": "rounds", "at": "bottom_right", "x": 96, "text": "{rounds:0}", "size": 68, "weight": 700, "outline": 3, "if": "rounds >= 0"},
+    {"id": "spare", "kind": "text", "in": "rounds", "at": "bottom_right", "y": 10, "text": "{spare:0}", "size": 32, "color": "ink/80", "outline": 2, "if": "spare >= 0"}
+  ]
+}

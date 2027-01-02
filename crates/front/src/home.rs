@@ -38,6 +38,7 @@ pub enum Desk {
     Land,
     Characters,
     Looks,
+    Graphics,
     Blocks,
     Effects,
     Menus,
@@ -48,7 +49,7 @@ pub enum Desk {
 }
 
 impl Desk {
-    pub const ALL: [Self; 11] = [Self::Scene, Self::Land, Self::Characters, Self::Looks, Self::Blocks, Self::Effects, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox];
+    pub const ALL: [Self; 12] = [Self::Scene, Self::Land, Self::Characters, Self::Looks, Self::Graphics, Self::Blocks, Self::Effects, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox];
     /// It only has buttons and no picture of a scene, so nothing moves by itself.
     pub fn flat(self) -> bool {
         matches!(self, Self::Music | Self::Controls | Self::Roblox)
@@ -65,7 +66,8 @@ impl Desk {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Want {
     Scene { name: String, play: bool },
-    Game { id: &'static str, play: bool },
+    /// `plain` leaves out realistic materials.
+    Game { id: &'static str, play: bool, plain: bool },
     NewCharacter,
     Import(PathBuf),
     /// Another project folder. Everything starts anew with it.
@@ -412,7 +414,10 @@ impl Home {
                 self.look_around(&ctx);
             }
             Do::Desk(d) => self.open(Some(d)),
-            Do::Want(w) => {
+            Do::Want(mut w) => {
+                if let Want::Game { plain, .. } = &mut w {
+                    *plain = self.plain();
+                }
                 self.open(match w {
                     Want::NewCharacter => Some(Desk::Characters),
                     _ => Some(Desk::Scene),
@@ -457,12 +462,21 @@ impl Home {
     }
 }
 
+/// Only the picture of a switch.
+fn toggle(ui: &Ui, c: &Palette, at: Pos2, name: &str, on: bool) -> Rect {
+    let on = ui.ctx().animate_bool_with_time(ui.scope_id().with(name), on, 0.15);
+    let way = Rect::from_center_size(at, vec2(42.0, 24.0));
+    ui.painter().rect_filled(way, look::round(12.0), look::mix(c.dots, ORANGE, on));
+    ui.painter().circle_filled(pos2(way.left() + 12.0 + 18.0 * on, way.center().y), 9.0, Color32::WHITE);
+    way
+}
+
 fn scene(name: &str, play: bool) -> Do {
     Do::Want(Want::Scene { name: name.into(), play })
 }
 fn game(id: &str, play: bool) -> Do {
     let id = GAMES.iter().map(|g| g.id).chain(["blank"]).find(|g| *g == id).unwrap_or("blank");
-    Do::Want(Want::Game { id, play })
+    Do::Want(Want::Game { id, play, plain: false })
 }
 
 impl View for Home {
@@ -653,6 +667,11 @@ impl Home {
         if look::round_button(ui, &c, "Settings", pos2(x + 26.0, y), 42.0, icon::GEAR, on.then_some(c.fill)).on_hover_text("Settings").clicked() {
             *wish = Some(Do::Go(Page::Settings));
         }
+    }
+
+    /// The person has unticked realistic materials for new games.
+    pub fn plain(&self) -> bool {
+        !self.settings.realistic
     }
 
     fn keep(&mut self) {
@@ -1046,6 +1065,19 @@ impl Home {
 
     fn games_page(&mut self, ui: &mut Ui, r: Rect, wish: &mut Option<Do>) {
         let y = self.head(ui, r, "Starter games", "Small games that already play. Press a picture to play it, or change it and make it yours.", wish);
+        let row = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), 50.0));
+        let (p, c) = (ui.painter().clone(), self.colours);
+        let a = look::tap(ui, "Realistic materials", row);
+        p.rect_filled(row, look::round(18.0), look::hover(&c, c.fill, look::lit(ui, &a)));
+        look::text(&p, pos2(row.left() + 18.0, row.center().y - 9.0), Align2::LEFT_CENTER, "Realistic materials (PBR)", 15.0, 500.0, c.ink);
+        look::short(&p, pos2(row.left() + 18.0, row.center().y + 10.0), "New games start with real roughness, metal and bumps", 13.0, 400.0, c.muted, row.width() - 90.0);
+        toggle(ui, &c, pos2(row.right() - 36.0, row.center().y), "realistic", self.settings.realistic);
+        look::focus(&p, &a, row, 18.0);
+        if a.clicked() {
+            self.settings.realistic = !self.settings.realistic;
+            self.keep();
+        }
+        let y = row.bottom() + 12.0;
         let all: Vec<(&str, &str)> = GAMES.iter().map(|g| (g.id, g.name)).collect();
         self.cards(ui, Rect::from_min_max(pos2(r.left(), y), r.max), &all, 2, |id, _| game(id, true), Some(|id| game(id, false)), wish);
     }
@@ -1287,7 +1319,7 @@ impl Home {
             add(t.icon, t.title, t.about, Desk::ALL.get(i).map_or(Do::Watch, |d| Do::Desk(*d)));
         }
         add(icon::PLUS, "Empty scene", "A player and an open meadow", game("blank", false));
-        add(icon::GAMES, "Starter games", "Eleven small games that already play", Do::Go(Page::Games));
+        add(icon::GAMES, "Starter games", "Twelve small games that already play", Do::Go(Page::Games));
         add(icon::FOLDER, "Open a scene", "Yours, and the ones that come with Railshot", Do::Go(Page::Scenes));
         add(icon::PLAY, "Play", "Try the open scene", Do::Want(Want::Play));
         add(icon::DOWNLOAD, "Export your game", "A program with your name and icon, for friends or for Steam", Do::Want(Want::Export));
@@ -1720,10 +1752,7 @@ fn spring(ctx: &egui::Context, id: Id, to: f32) -> f32 {
 fn switch(ui: &mut Ui, c: &Palette, r: Rect, name: &str, words: &str, on: bool) -> bool {
     let p = ui.painter().clone();
     let a = look::tap(ui, name, r);
-    let t = ui.ctx().animate_bool_with_time(ui.scope_id().with(name), on, 0.15);
-    let way = Rect::from_center_size(pos2(r.left() + 22.0, r.center().y), vec2(42.0, 24.0));
-    p.rect_filled(way, look::round(12.0), look::mix(c.dots, ORANGE, t));
-    p.circle_filled(pos2(way.left() + 12.0 + 18.0 * t, way.center().y), 9.0, Color32::WHITE);
+    let way = toggle(ui, c, pos2(r.left() + 22.0, r.center().y), name, on);
     look::text(&p, pos2(way.right() + 10.0, r.center().y), Align2::LEFT_CENTER, words, 15.0, 400.0, c.ink);
     look::focus(&p, &a, r, 12.0);
     a.clicked()

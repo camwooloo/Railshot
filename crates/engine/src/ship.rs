@@ -19,9 +19,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 /// The folders of a project that games can use. A feature with a folder of its own has to add it here.
-pub const FOLDERS: &[&str] = &["scenes", "scripts", "models", "materials", "sounds", "characters", "clothes", "styles", "effects", "menus", "badges", "pictures", "fonts"];
+pub const FOLDERS: &[&str] = &["scenes", "scripts", "models", "materials", "sounds", "characters", "clothes", "styles", "effects", "menus", "badges", "pictures", "fonts", "skies"];
 /// Files beside them that always go along.
-const FILES: &[&str] = &[SETTINGS, "style.json", "discord.json", "controls.json", ICON];
+const FILES: &[&str] = &[SETTINGS, "style.json", "discord.json", "controls.json", crate::detail::FILE, ICON];
 const SETTINGS: &str = "game.json";
 /// The person's own icon, if they chose one.
 const ICON: &str = "game-icon.png";
@@ -500,7 +500,7 @@ fn missing(root: &Path, scenes: &[String], all: &[Item], notes: &mut Vec<String>
         for name in scene.objects.iter().filter_map(|o| o.model.as_ref()) {
             let known = match name.strip_prefix(crate::character::PREFIX) {
                 Some(n) => has("characters", n) || crate::character::built_in(name).is_some(),
-                None => name.starts_with(crate::kit::PREFIX) || has("models", name),
+                None => name.starts_with(crate::kit::PREFIX) || crate::arms::is(name) || has("models", name),
             };
             if !known {
                 gone.insert(format!("the model {name}"));

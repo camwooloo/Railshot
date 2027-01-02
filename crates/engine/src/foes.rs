@@ -37,8 +37,20 @@ impl Kind {
 
 /// The settings of the character with this full name, if it is one of those that come with the engine.
 pub fn look(full: &str) -> Option<&'static str> {
-    KINDS.iter().find(|k| k.model() == full).map(|k| k.look)
+    KINDS.iter().find(|k| k.model() == full).map(|k| k.look).or_else(|| {
+        let name = full.strip_prefix(crate::character::PREFIX)?.strip_prefix("crew-")?;
+        CREW.iter().find(|c| c.0 == name).map(|c| c.1)
+    })
 }
+
+/// A team in field gear, as friends or opponents in games with weapons. Their models are `character/crew-NAME`.
+pub const CREW: [(&str, &str); 5] = [
+    ("trooper", include_str!("foes/crew/trooper.json")),
+    ("breacher", include_str!("foes/crew/breacher.json")),
+    ("recon", include_str!("foes/crew/recon.json")),
+    ("medic", include_str!("foes/crew/medic.json")),
+    ("engineer", include_str!("foes/crew/engineer.json")),
+];
 
 pub fn kind(o: &Object) -> &'static Kind {
     KINDS.iter().find(|k| o.data.get("kind").is_some_and(|v| v == k.name)).unwrap_or(&KINDS[0])
@@ -107,7 +119,12 @@ fn settings(op: &Map<String, Value>, scene: &Scene) -> Result<Map<String, Value>
 /// Gives back what was added.
 pub fn prepare(scripts: &mut Vec<String>, objects: &[Object]) -> Vec<&'static str> {
     let mut added = vec![];
+    let armed = objects.iter().any(|o| o.script.as_deref() == Some(crate::arms::SCRIPT));
     for name in ["rules", "hero"] {
+        // Who holds a weapon needs no other way to hit back.
+        if name == "hero" && armed {
+            continue;
+        }
         if !scripts.iter().any(|s| s == name) && !objects.iter().any(|o| o.script.as_deref() == Some(name)) {
             scripts.push(name.into());
             added.push(name);

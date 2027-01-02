@@ -97,7 +97,9 @@ pub fn source() -> String {
     let surface = surface.split_once("SURFACE*/").map_or("", |s| s.0);
     // Probes reach only so far over wide land. Beyond them the sky has to do.
     let before = before.replace("if (ok < 0.01) { return vec3(0.0); }", "if (ok < 0.01) { return open_light(n); }");
-    [include_str!("shaders/common.wgsl"), &before, surface, after, include_str!("shaders/no_rays.wgsl"), own].concat()
+    // The pictures of a model are not there for land. Code for them is never run, but what it names has to exist.
+    let after = after.replace("skin_fine, skin_samp", "ground_slope, ground_samp");
+    [include_str!("shaders/common.wgsl"), &before, surface, &after, include_str!("shaders/no_rays.wgsl"), own].concat()
 }
 
 const BUFFERS: [Option<wgpu::VertexBufferLayout>; 2] = [

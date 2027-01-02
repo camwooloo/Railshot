@@ -36,6 +36,8 @@ pub struct Play {
     scripts: Option<Scripts>,
     spare: f32,
     was_moving: bool,
+    /// Where the view was when things held in it were drawn last.
+    was_held: (Vec3, Quat),
 }
 
 /// What goes on from the scene before.
@@ -97,7 +99,7 @@ impl Play {
             }
             None => Scripts::new(&game, folder),
         };
-        Self { game, scripts, spare: 0.0, was_moving: false }
+        Self { game, scripts, spare: 0.0, was_moving: false, was_held: Default::default() }
     }
 
     /// Start again from a changed scene without moving the player.
@@ -446,10 +448,15 @@ impl Play {
 
     /// True when the picture of the objects has to be brought up to date.
     pub fn take_moved(&mut self) -> bool {
+        // What is held goes along with every turn of the view, also between two steps.
+        let turned = !self.game.borrow().world.held.is_empty() && {
+            let v = self.view();
+            std::mem::replace(&mut self.was_held, (v.eye, v.rot)) != (v.eye, v.rot)
+        };
         let w = &mut self.game.borrow_mut().world;
         // Once more after everything has come to rest, so that the last blend is finished.
         let last = std::mem::take(&mut self.was_moving);
-        std::mem::take(&mut w.changed) || w.moving || last
+        std::mem::take(&mut w.changed) || w.moving || last || turned
     }
 
     /// What a cutscene paints over the picture.
@@ -484,8 +491,14 @@ impl Play {
 
     /// Everything to draw: the game's own objects, where they are right now, and the player's figure.
     pub fn draw<R>(&self, draw: impl FnOnce(&Scene, &HashMap<u32, (Vec3, Quat)>, &HashMap<u32, (Figure, crate::rig::Face)>, &[Object]) -> R) -> R {
+        let eye = (!self.game.borrow().world.held.is_empty()).then(|| self.view());
         let (g, t) = (&mut *self.game.borrow_mut(), self.blend());
         let mut poses = g.world.poses(t);
+        if let Some(v) = eye {
+            for (id, [a, b]) in &g.world.held {
+                poses.insert(*id, (v.eye + v.rot * a.0.lerp(b.0, t), v.rot * a.1.slerp(b.1, t)));
+            }
+        }
         let film = g.cutscene.as_ref().filter(|c| c.cut.films()).map(|c| c.cut.show_player);
         let seen = film.map_or(g.player.seen() || g.camera.is_some(), |show| show && g.player.seen() || g.world.acting) && g.player.exists();
         let (at, rot) = g.player.body(t);

@@ -3,7 +3,7 @@
 //! A grid of probes holds how much light arrives from each side, and one cube holds what shiny things
 //! reflect. They are renewed a few probes at a time after something has changed, and then left alone.
 
-use crate::render::{Eye, FIRST_PROBE_EYE, NEAR, Quality};
+use crate::render::{Eye, FIRST_PROBE_EYE, NEAR, Options};
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 use std::time::{Duration, Instant};
@@ -176,8 +176,8 @@ fn side_view(t: &wgpu::Texture, side: u32, level: u32) -> wgpu::TextureView {
 }
 
 impl Surround {
-    pub fn new(device: &wgpu::Device, quality: Quality, linear: &wgpu::Sampler) -> Self {
-        let budget = quality.probes();
+    pub fn new(device: &wgpu::Device, options: &Options, linear: &wgpu::Sampler) -> Self {
+        let budget = options.probes();
         let grid = Grid::over(Vec3::splat(-1.0), Vec3::ONE, 8);
         let light = light_textures(device, &grid);
         let atlas = picture(device, (TILE * 6, TILE * BATCH), FORMAT);
@@ -232,7 +232,7 @@ impl Surround {
         let group = gather_group(device, &gather_layout, &gather_job, &atlas, &light);
 
         // The cube: what was seen, its smaller copies, and the blurred levels for rough surfaces.
-        let size = quality.cube_size();
+        let size = options.cube_size();
         let raw_levels = size.ilog2() - 1;
         let levels = size.ilog2() - 2;
         let raw = cube(device, size, raw_levels);

@@ -16,6 +16,10 @@ pub const EXAMPLES: &[(&str, &str, &str)] = &[
     ("shorts", "wide shorts with pockets: legs that fall from a waistband. Replaces the bottom", include_str!("../../../tools/blender/examples/shorts.py")),
     ("beanie", "a knitted hat: a shape without any falling cloth. Replaces what is on the head", include_str!("../../../tools/blender/examples/beanie.py")),
     ("sling-bag", "a small bag on a strap: hard shapes that go over everything else", include_str!("../../../tools/blender/examples/sling_bag.py")),
+    ("storm-coat", "a long open coat over a roll-neck: a coloured lining, a hood, belts with buckles, and tails that swing. Replaces the top", include_str!("../../../tools/blender/examples/storm_coat.py")),
+    ("quilted-jacket", "a short padded jacket whose colour fades over, with a collar, a zip and ribbons that fly. Replaces the top", include_str!("../../../tools/blender/examples/quilted_jacket.py")),
+    ("pleated-skirt", "a skirt with pleats and a long side panel over tights, two belts: it swings. Replaces the bottom", include_str!("../../../tools/blender/examples/pleated_skirt.py")),
+    ("long-scarf", "a thick scarf with two long ends that fly behind. Goes over everything else", include_str!("../../../tools/blender/examples/long_scarf.py")),
 ];
 /// Falling cloth takes 10 to 60 seconds on an ordinary computer.
 const LONGEST: Duration = Duration::from_secs(360);

@@ -27,6 +27,8 @@ pub struct Doc {
     pub style: Style,
     pub selected: Option<u32>,
     pub discord: crate::discord::Settings,
+    /// Graphics options of this project, where they differ from the quality level.
+    pub detail: crate::detail::Detail,
     /// The piece of music or the sound effect that is open in the studio.
     pub desk: crate::studio::desk::Desk,
     /// The project's visual effects.
@@ -61,8 +63,13 @@ impl Doc {
             eprintln!("{e}");
             Default::default()
         });
+        let detail = crate::detail::Detail::load(root).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            Default::default()
+        });
         let mut doc = Self {
             discord,
+            detail,
             desk: crate::studio::desk::Desk::new(root.join("sounds")),
             effects: crate::vfx::Store::open(crate::vfx::folder(root)),
             menu_desk: crate::menu::desk::Desk::new(root.join("menus")),
@@ -225,6 +232,20 @@ impl Doc {
     /// Materials made from pictures.
     pub fn material_files(&self) -> Vec<String> {
         self.folders("materials", "material.json")
+    }
+    /// Those of the project, and then the ready ones that it has none of its own for.
+    pub fn all_materials(&self) -> Vec<String> {
+        let mut all = self.material_files();
+        let ready: Vec<String> = crate::materials::ALL.iter().map(|r| r.name.to_string()).filter(|n| !all.contains(n)).collect();
+        all.extend(ready);
+        all
+    }
+    /// Choose single graphics options of the project, and keep them.
+    pub fn set_detail(&mut self, d: crate::detail::Detail) -> Result<(), String> {
+        d.check()?;
+        self.detail = d;
+        self.revision += 1;
+        d.save(&self.root)
     }
     /// Something outside the scene has changed, so that whoever shows it has to look again.
     pub fn touch(&mut self) {
@@ -502,7 +523,7 @@ impl Doc {
                 // It takes the place of what was worn there.
                 let root = self.root.clone();
                 c.outfit.pieces.retain(|p| info.replaces == crate::clothes::Replaces::Nothing || crate::clothes::info(&root, &p.name).is_ok_and(|i| i.replaces != info.replaces));
-                c.outfit.pieces.push(crate::clothes::Worn { name: piece.into(), color: None, detail: None });
+                c.outfit.pieces.push(crate::clothes::Worn { name: piece.into(), color: None, detail: None, trim: None });
             }
             let model = c.make_in(&self.root)?;
             let path = file(&models, &name)?;
@@ -551,8 +572,12 @@ impl Doc {
     }
 
     pub fn material_info(&self, name: &str) -> Value {
-        let text = std::fs::read_to_string(self.root.join("materials").join(name).join("material.json")).unwrap_or_default();
-        let mut v: Value = serde_json::from_str(&text).unwrap_or_default();
+        let text = std::fs::read_to_string(self.root.join("materials").join(name).join("material.json"));
+        let mut v: Value = match (text, crate::materials::find(name)) {
+            (Ok(t), _) => serde_json::from_str(&t).unwrap_or_default(),
+            (_, Some(r)) => json!(r.info()),
+            _ => json!({}),
+        };
         v["name"] = json!(name);
         v
     }
@@ -799,11 +824,18 @@ impl Doc {
                     glow: if faced { figures.get(&o.id).map_or(0.0, |f| f.1.shown as f32) } else if o.shape == Shape::Model || matches!(o.material, Material::EmberBasalt | Material::Glowing) { o.glow } else { 0.0 },
                     element: self.style.element(&o.element).unwrap_or(0),
                     tint: o.tint,
+                    finish: o.finish.map_or(0, |f| f.packed()),
                     seed: o.id,
                     face: figures.get(&o.id).and_then(|f| f.1.wanted).unwrap_or(0),
                 })
             })
             .collect()
+    }
+
+    /// Pebbles, chips and broken edges, where the look asks for them.
+    pub fn strew<'a>(&self, strewn: &'a mut crate::strew::Strewn, scene: &Scene) -> &'a [DrawItem] {
+        strewn.update(scene, |s| self.library.find_surface(s));
+        &strewn.items
     }
 
     pub fn lights(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<LightItem> {
@@ -924,6 +956,9 @@ pub fn models_of(op: &Value) -> Vec<String> {
     if let Some(m) = op["object"]["model"].as_str() {
         return vec![m.into()];
     }
+    if op["op"] == "weapons" {
+        return crate::arms::models_of(op);
+    }
     if op["op"] == "enemy" && op["id"].is_null() {
         return vec![full_name(&crate::foes::block(op), op["variant"].as_u64().unwrap_or(1))];
     }
@@ -942,7 +977,7 @@ pub fn models_of(op: &Value) -> Vec<String> {
 
 /// A block's name for people and tools is short. An imported model can stand in for a block.
 fn full_name(block: &str, variant: u64) -> String {
-    if crate::kit::find(block).is_some() { crate::kit::model_name(block, variant.min(u32::MAX as u64) as u32) } else { block.into() }
+    if crate::kit::find(block).is_some() { crate::kit::model_name(block, variant.min(u32::MAX as u64) as u32) } else if crate::arms::is(block) { crate::arms::full_name(block, variant) } else { block.into() }
 }
 
 /// A place to put something: on the land when no height is given.
@@ -973,7 +1008,7 @@ fn placed(op: &Value, at: &Value, yaw: f32, scale: f32, library: &Library) -> Re
     let model = &library.models[library.find(&name).ok_or_else(|| format!("there is no building block or model called '{block}'"))?].1;
     let foot = if model.drawing.is_some() {
         Vec3::Y * model.size.y * 0.5
-    } else if name.starts_with(crate::kit::PREFIX) || name.starts_with(crate::character::PREFIX) { model.centre } else { Vec3::Y * model.size.y * 0.5 };
+    } else if name.starts_with(crate::kit::PREFIX) || crate::arms::is(&name) || name.starts_with(crate::character::PREFIX) { model.centre } else { Vec3::Y * model.size.y * 0.5 };
     let turn = Quat::from_rotation_y(yaw.to_radians());
     let base = Object {
         name: op["name"].as_str().unwrap_or(block).into(),
@@ -1175,6 +1210,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
         "scatter" => scatter(scene, op, library),
         "land" => crate::land::apply(scene, op),
         "enemy" => crate::foes::change(scene, op, library),
+        "weapons" => crate::arms::change(scene, op, library),
         "delete" => {
             let id = id(op)?;
             let n = scene.objects.len();

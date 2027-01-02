@@ -396,9 +396,10 @@ fn make_wearing(look: &Look, worn: &[Own]) -> Result<Model, String> {
     for p in worn {
         own_piece(&mut d, p);
         let number = |c: crate::scene::Rgb| u32::from_be_bytes([0, c.0[0], c.0[1], c.0[2]]);
-        let (color, fine) = p.wear.paint(hex(number(p.info.color)), hex(number(p.info.detail)), |_| None)?;
+        let (color, fine) = p.wear.paint([p.info.color, p.info.detail, p.info.trim].map(|c| hex(number(c))), |_| None)?;
         surfaces.push(paint(&p.name, &color, &fine, 0.0, plain_cloth()));
     }
+    tuck_in(&mut d, worn);
     draw_in_ink(&mut surfaces, look.drawn);
     stretch(&mut d, look);
     let raw = Raw {
@@ -407,7 +408,7 @@ fn make_wearing(look: &Look, worn: &[Own]) -> Result<Model, String> {
         bones: d.bones.iter().map(|b| Bone { name: b.0.clone(), parent: b.1 }).collect(),
         clips: animations(&d, look),
         skin: true,
-        balls: balls(&d, look),
+        balls: balls(&d, look, worn.iter().any(|p| !p.info.swing.is_empty())),
         springs: std::mem::take(&mut d.springs),
     };
     let recipes = surfaces.iter().map(|s| Recipe { name: s.info.about.clone(), ..Default::default() }).collect();
@@ -464,7 +465,8 @@ fn arm(s: f32, far: f32) -> Vec3 {
     vec3(s * (0.142 + ARM.x * far), 1.292 + ARM.y * far, -0.012)
 }
 
-fn balls(d: &Doll, look: &Look) -> Vec<Ball> {
+/// `long`: something of the project's own hangs around the legs and has to stay outside of wide trousers.
+fn balls(d: &Doll, look: &Look, long: bool) -> Vec<Ball> {
     let b = |name: &str, at: Vec3, radius: f32| Ball { bone: d.find(name), at: at.to_array(), radius };
     let mut all = vec![
         b("Head", vec3(0.0, 0.112, -0.006), 0.092),
@@ -477,6 +479,12 @@ fn balls(d: &Doll, look: &Look) -> Vec<Ball> {
         }
         for k in [0.05, 0.16] {
             all.push(b(&format!("{side}LowerLeg"), Vec3::NEG_Y * k, 0.07));
+        }
+        if long {
+            let wide = if look.cut >= 2 { 0.115 } else { 0.075 };
+            for (part, at) in [("Upper", [0.16, 0.24, 0.32, 0.40]), ("Lower", [0.05, 0.15, 0.25, 0.35])] {
+                all.extend(at.map(|k| b(&format!("{side}{part}Leg"), Vec3::NEG_Y * k, wide)));
+            }
         }
         // With the cape that lies on it.
         let thick = if side == "Left" && look.cape { 0.084 } else { 0.066 };
@@ -1409,14 +1417,17 @@ fn street(d: &mut Doll, look: &Look) {
     }
 }
 
+fn other_side(bone: &str, mirror: bool) -> String {
+    if mirror { bone.replace("Left", "Right") } else { bone.into() }
+}
 /// Puts on a piece that was made in Blender. Left and right change places in the mirror.
 fn wear(d: &mut Doll, piece: &wear::Wear, surface: usize, mirror: bool) {
-    put_on(d, &piece.read().unwrap_or_else(|e| unreachable!("{e}")), surface, mirror);
+    put_on(d, &piece.read().unwrap_or_else(|e| unreachable!("{e}")), surface, mirror, &HashMap::new());
 }
-fn put_on(d: &mut Doll, bodies: &[wear::Body], surface: usize, mirror: bool) {
+fn put_on(d: &mut Doll, bodies: &[wear::Body], surface: usize, mirror: bool, swing: &HashMap<String, u16>) {
     let side = vec3(if mirror { -1.0 } else { 1.0 }, 1.0, 1.0);
     for b in bodies {
-        let bones: Vec<u16> = b.bones.iter().map(|n| d.find(&if mirror { n.replace("Left", "Right") } else { n.clone() })).collect();
+        let bones: Vec<u16> = b.bones.iter().map(|n| swing.get(n).copied().unwrap_or_else(|| d.find(&other_side(n, mirror)))).collect();
         // The inside is plain cloth in the same colour, and always in the shade.
         let p = &mut d.pieces[surface];
         let first = p.pos.len() as u32;
@@ -1428,13 +1439,33 @@ fn put_on(d: &mut Doll, bodies: &[wear::Body], surface: usize, mirror: bool) {
     }
 }
 
+/// Wide trousers are pressed together below a long coat or skirt, down to its hem, or they would come through it at every step.
+fn tuck_in(d: &mut Doll, worn: &[Own]) {
+    let low = worn.iter().flat_map(|p| &p.info.swing).filter(|s| s.parent.ends_with("UpperLeg")).filter_map(|s| s.points.last()).map(|p| p[1]).fold(f32::MAX, f32::min);
+    let Some(p) = d.pieces.iter_mut().find(|p| p.name == "Baggy trousers").filter(|_| low < 0.8) else { return };
+    for q in &mut p.pos {
+        let k = 1.0 - 0.30 * smooth(0.95, 0.82, q.y) * smooth(low, low + 0.12, q.y);
+        let middle = 0.080 * q.x.signum();
+        *q = vec3(middle + (q.x - middle) * k, q.y, q.z * k);
+    }
+}
+
 /// Puts on a piece from the project, with a surface of its own behind all others.
 fn own_piece(d: &mut Doll, p: &Own) {
     let surface = d.pieces.len();
     d.pieces.push(Piece { name: p.name.clone(), material: surface, ..Default::default() });
     for mirror in [false, true] {
         if p.info.mirror || !mirror {
-            put_on(d, &p.bodies, surface, mirror);
+            let mut swing = HashMap::new();
+            for (i, s) in p.info.swing.iter().enumerate() {
+                let points: Vec<Vec3> = s.points.iter().map(|q| Vec3::from(*q) * vec3(if mirror { -1.0 } else { 1.0 }, 1.0, 1.0)).collect();
+                let parent = d.find(&other_side(&s.parent, mirror));
+                // Heavy cloth comes to rest sooner and takes less of the wind.
+                let soft = (20.0 / s.stiff).clamp(0.4, 2.0);
+                let bones = d.chain(&format!("{}.{}{i}_", p.name, if mirror { "R" } else { "" }), parent, &points, [s.stiff, 5.0, 1.3, soft, s.thick]);
+                swing.extend(bones.into_iter().enumerate().map(|(k, b)| (format!("Swing{i}_{}", k + 1), b)));
+            }
+            put_on(d, &p.bodies, surface, mirror, &swing);
         }
     }
     if p.info.replaces == Replaces::Head {
@@ -3271,7 +3302,7 @@ fn paint_all(look: &Look, d: &Doll, fringe: std::ops::Range<usize>) -> Result<Ve
     let flat = plain_cloth();
     for (i, name, piece, main, detail) in [(TEE, "Tee", wear::TEE, look.hem, look.trim), (TROUSERS, "Baggy trousers", wear::TROUSERS, look.coat, look.trim), (SHOES, "Shoes", wear::SHOE, look.shoes, look.trim), (GEAR, "Gear", wear::VEST, look.gear, look.trim)] {
         // Nobody waits for the pictures of what isn't worn.
-        let (c, f) = if d.pieces[i].indices.is_empty() { (even(1), even(1)) } else { piece.paint(hex(main), hex(detail), |p| {
+        let (c, f) = if d.pieces[i].indices.is_empty() { (even(1), even(1)) } else { piece.paint([hex(main), hex(detail), hex(detail)], |p| {
             // Wide legs get paler towards the ground, as if they were dusty or washed out.
             if i == GEAR {
                 return (p.y > 0.5).then(|| hex(look.metal));
