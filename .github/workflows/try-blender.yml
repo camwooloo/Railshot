@@ -1,0 +1,21 @@
+name: Try Blender on Windows
+on:
+  push:
+    branches: ["claude/try-blender-on-windows"]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked -p railshot --no-run
+      - name: Without Blender
+        run: cargo test --locked -p railshot -- --ignored makes_every_example --nocapture
+        continue-on-error: true
+      - run: choco install blender -y --no-progress
+      - name: With Blender
+        run: cargo test --locked -p railshot -- --ignored makes_every_example --nocapture
