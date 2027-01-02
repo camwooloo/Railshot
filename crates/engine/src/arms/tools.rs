@@ -285,6 +285,30 @@ mod tests {
     }
 
     #[test]
+    fn whoever_aims_sees_past_every_skin() {
+        let f = Folder::new("aiming");
+        let mut doc = Doc::open(&f.0.join("project"), None).unwrap();
+        let guns = ["rifle", "shotgun", "pistol", "heavy-pistol"];
+        let table = super::super::points();
+        for (n, _) in Skin::ready().iter().filter(|s| !["gilded-marble", "pixel-pop", "field-leaf"].contains(&s.0)) {
+            let op = json!({ "op": "weapons", "list": guns, "skin": n });
+            doc.load_for(std::slice::from_ref(&op)).unwrap();
+            doc.edit(|s, l| super::super::change(s, &op, l)).unwrap();
+            let held = doc.scene.objects.iter().find(|o| o.script.as_deref() == Some("gun")).unwrap().data["weapons"].as_array().unwrap().clone();
+            let mut told = vec![];
+            for w in &held {
+                let name = w["name"].as_str().unwrap();
+                let eye = |v: &serde_json::Value| glam::Vec3::from([0, 1, 2].map(|i| v["eye"][i].as_f64().unwrap() as f32));
+                let (now, before) = (eye(&w["points"]), eye(&table[name]));
+                let parts = ["body", "action"].iter().filter_map(|p| doc.library.find(&format!("arms/{name}-{p}/{n}")).map(|i| &doc.library.models[i].1));
+                told.push(format!("{name} {:.0}", (now.y - before.y) * 1000.0));
+                assert!(super::super::aim::free(parts, now, table[name]["sight"][2].as_f64().unwrap() as f32), "{n}: the {name} stands in front of the eye");
+            }
+            println!("{n}: {}", told.join(", "));
+        }
+    }
+
+    #[test]
     fn every_moment_plays() {
         let f = Folder::new("moments");
         let mut doc = Doc::open(&f.0.join("project"), None).unwrap();

@@ -5,6 +5,7 @@
 //! What moves is also there alone, in the same place: `arms/NAME-body`, `-magazine`, `-action`, `-hands` and `-left`, the left hand.
 //! `arms/points.json` tells where the muzzle, the sights and the hands are. They only look like something: none has real measures or an inside.
 
+mod aim;
 mod forge;
 mod glove;
 pub mod ink;
@@ -337,10 +338,16 @@ pub fn change(scene: &mut Scene, op: &Value, library: &crate::assets::Library) -
         one["skin"] = skin.map_or(Value::Null, |_| json!(finish));
         one.as_object_mut().unwrap().retain(|_, v| !v.is_null());
         one["parts"] = json!(parts);
-        let places: serde_json::Map<String, Value> = points()[arm.name].as_object().into_iter().flatten().filter(|(_, v)| v.as_array().is_some_and(|l| l.len() == 3 && l[0].is_number())).map(|(k, v)| (k.clone(), v.clone())).collect();
-        let of = |n: &str| places.get(n).map(|v| Vec3::from([0, 1, 2].map(|i| v[i].as_f64().unwrap_or(0.0) as f32)));
+        let mut places: serde_json::Map<String, Value> = points()[arm.name].as_object().into_iter().flatten().filter(|(_, v)| v.as_array().is_some_and(|l| l.len() == 3 && l[0].is_number())).map(|(k, v)| (k.clone(), v.clone())).collect();
+        let of = |n: &str| points()[arm.name].get(n).map(|v| Vec3::from([0, 1, 2].map(|i| v[i].as_f64().unwrap_or(0.0) as f32)));
         let front = of("muzzle").or(of("tip")).unwrap_or(Vec3::Z * 0.2);
         if let Some(s) = skin {
+            // The plain shapes are made with a clear view.
+            let reshaped = !s.shells.is_empty() || s.bodies.iter().any(|b| b.fits.iter().any(|w| w == arm.name));
+            if let Some(eye) = of("eye").filter(|_| reshaped) {
+                let solid = ["body", "action"].iter().filter_map(|p| library.find(&format!("{PREFIX}{}-{p}/{finish}", arm.name)).map(|i| &library.models[i].1));
+                places.insert("eye".into(), json!([neat(eye.x), neat(eye.y + aim::lift(solid, eye, of("sight").map_or(9.0, |s| s.z))), neat(eye.z)]));
+            }
             let m = &library.models[library.find(&format!("{PREFIX}{}-body/{finish}", arm.name)).ok_or("the weapon could not be made")?].1;
             let (hull, back) = (skin::Hull::of(m), m.centre.z - m.size.z * 0.5);
             let mut pieces = vec![];
