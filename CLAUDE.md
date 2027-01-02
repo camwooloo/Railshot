@@ -86,6 +86,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
 | `rig/steps.rs`, `rig/hold.rs` | Starting and stopping by the metres that are left, and holding planted feet in place while one movement goes over into another |
 | `motion/` | The studio for movements: `library.rs` the 234 that come along, `read.rs` the body they are made for, `fit.rs` giving them to any figure, `make.rs` cutting, joining and changing them, `bring.rs` importing recordings, `give.rs` who has what, `usual.rs` what the anime characters have from it, `tools.rs` for AI tools. The page is `editor/motions.rs` |
+| `tailor.rs`, `tailor/`, `kit/anime/sewn.rs` | Clothes that are cut from flat pieces and sewn: the format, `cut.rs` from outlines and seams to one net, `tools.rs` and `guide.txt` for AI tools, `ready/` the patterns that come along. `sewn.rs` lays them around a body, lets them fall and draws them |
 | `cloth.rs` | Cloth that hangs and moves by itself, such as the skirts of a gown: points joined by threads, worked out on threads of its own |
 | `shaders/cloth.wgsl` | Satin, brocade and thin silk, for every material with `fabric` in its `material.json` (`surface.rs`) |
 | `limbs.rs` | Finds the limbs of any skeleton, and sets feet on stairs and slopes |
@@ -265,6 +266,12 @@ Those scripts use `tools/blender/clothes.py` and `body.py`, which are compiled i
 - What it costs: `cargo test --profile fast -p railshot cloth_costs -- --ignored --nocapture`. Silk and thin silk have pipelines of their own, made when the first such material is seen. Scenes without them pay nothing.
 - Thin silk (`sheer` in `fabric`) is drawn after everything solid and the sky. It gives no shadow and stands in no mirror.
 All characters of one height have the same box, so changing hair or clothes never stretches those already placed.
+
+`outfit.sewn` wears clothes that were cut and sewn, several over each other, in place of all others. A garment is `garments/NAME.json`: flat pieces with named edges, seams, and which cloth. Read `tailor_guide`, then `sew_garment`, which answers with a picture. Start from the closest in `list_garments`.
+- Edges in a seam share their points, so a seam never opens. What lies close to the body is carried by the bones and costs nothing, and only what hangs free is worked out as cloth (`points_that_move`).
+- An outfit is draped once, when the character is made, and kept for all who wear the same. Nothing of it belongs into a frame.
+- After a change to the cutting or the draping: `cargo test -p railshot tailor`, `ready_garments_fall_well`, and a picture of every garment in `tailor/ready/` from the front, behind and while walking.
+- All patterns are our own designs. Never copy those of a brand, a game or a film.
 
 `import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the
 same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, sprint, jump and fall play by themselves.

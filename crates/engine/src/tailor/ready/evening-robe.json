@@ -1,0 +1,161 @@
+{
+  "about": "A long wrapped robe with wide sleeves and a sash",
+  "fabrics": {
+    "silk": {
+      "kind": "satin",
+      "color": "#20483f",
+      "second": "#d8b978",
+      "pattern": "leaves",
+      "repeat": 0.22
+    },
+    "sash": {
+      "kind": "satin",
+      "color": "#b8863b"
+    },
+    "trim": {
+      "kind": "satin",
+      "color": "#e5d6b0"
+    }
+  },
+  "fine": 0.032,
+  "pieces": {
+    "over": {
+      "cut": "single",
+      "layer": 1,
+      "outline": [
+        [-0.115, 1.0, "edge"],
+        [0.01, 1.215],
+        [0.072, 1.365, "shoulder"],
+        [0.158, 1.338, "armhole"],
+        [0.145, 1.27],
+        [0.16, 1.215],
+        [0.22, 1.19, "side"],
+        [0.185, 1.045],
+        [0.245, 0.85],
+        [0.33, 0.05, "hem"],
+        [-0.16, 0.05, "front"]
+      ],
+      "fabric": "silk"
+    },
+    "under": {
+      "cut": "single",
+      "layer": 0,
+      "outline": [
+        [0.115, 1.0, "edge"],
+        [-0.01, 1.215],
+        [-0.072, 1.365, "shoulder"],
+        [-0.158, 1.338, "armhole"],
+        [-0.145, 1.27],
+        [-0.16, 1.215],
+        [-0.22, 1.19, "side"],
+        [-0.185, 1.045],
+        [-0.245, 0.85],
+        [-0.33, 0.05, "hem"],
+        [0.16, 0.05, "front"]
+      ],
+      "fabric": "silk"
+    },
+    "back": {
+      "turn": 180,
+      "outline": [
+        [0, 1.335, "neck"],
+        [0.046, 1.343],
+        [0.072, 1.365, "shoulder"],
+        [0.158, 1.338, "armhole"],
+        [0.148, 1.275],
+        [0.162, 1.215],
+        [0.22, 1.19, "side"],
+        [0.185, 1.045],
+        [0.245, 0.85],
+        [0.33, 0.05, "hem"],
+        [0, 0.03]
+      ],
+      "fabric": "silk"
+    },
+    "sleeve": {
+      "on": "arms",
+      "outline": [
+        [0.165, -0.02, "cap"],
+        [0.1, 0.055],
+        [0, 0.1],
+        [-0.1, 0.06],
+        [-0.165, -0.02, "under_back"],
+        [-0.26, -0.43, "hem"],
+        [0.26, -0.43, "under_front"]
+      ],
+      "fabric": "silk"
+    },
+    "sash_front": {
+      "layer": 2,
+      "outline": [
+        [0, 1.105, "top"],
+        [0.178, 1.105, "side"],
+        [0.178, 1.02, "bottom"],
+        [0, 1.02]
+      ],
+      "fabric": "sash"
+    },
+    "sash_back": {
+      "layer": 2,
+      "turn": 180,
+      "outline": [
+        [0, 1.105, "top"],
+        [0.178, 1.105, "side"],
+        [0.178, 1.02, "bottom"],
+        [0, 1.02]
+      ],
+      "fabric": "sash"
+    }
+  },
+  "seams": [
+    ["over.shoulder", "back.shoulder"],
+    ["under.shoulder", "back.shoulder'"],
+    ["over.side", "back.side"],
+    ["under.side", "back.side'"],
+    ["sleeve.under_front", "sleeve.under_back"],
+    ["over.armhole+back.armhole", "sleeve.cap"],
+    ["under.armhole+back.armhole'", "sleeve.cap'"],
+    ["sash_front.side", "sash_back.side"]
+  ],
+  "pins": [
+    {
+      "on": "over",
+      "at": [
+        [-0.085, 1.085],
+        [-0.095, 1.045],
+        [0.0, 1.06],
+        [0.08, 1.06]
+      ]
+    },
+    {
+      "on": "under",
+      "at": [
+        [0.085, 1.085],
+        [0.095, 1.045],
+        [0.0, 1.06],
+        [-0.08, 1.06]
+      ]
+    },
+    {
+      "on": "back",
+      "at": [
+        [0, 1.06],
+        [0.08, 1.06],
+        [-0.08, 1.06]
+      ]
+    }
+  ],
+  "hold": ["sash_front.top", "sash_back.top", "sash_front.bottom", "sash_back.bottom"],
+  "bands": [
+    {
+      "along": ["over.edge", "under.edge", "back.neck"],
+      "wide": 0.035,
+      "fabric": "trim"
+    },
+    {
+      "along": ["sleeve.hem"],
+      "wide": 0.05,
+      "fabric": "trim"
+    }
+  ]
+}

@@ -1,0 +1,158 @@
+{
+  "about": "A long wool coat with two rows of brass buttons, a stand collar and a belt",
+  "bands": [
+    {"along": ["sleeve.hem"], "fabric": "dark", "wide": 0.055}
+  ],
+  "buttons": [
+    {
+      "at": [
+        [-0.055, 1.24],
+        [0.055, 1.24],
+        [-0.055, 1.17],
+        [0.055, 1.17],
+        [-0.055, 1.1],
+        [0.055, 1.1],
+        [-0.055, 0.96],
+        [0.055, 0.96],
+        [-0.055, 0.88],
+        [0.055, 0.88]
+      ],
+      "color": "#c79a4b",
+      "on": "over",
+      "size": 0.014
+    }
+  ],
+  "fabrics": {
+    "belt": {"color": "#2a1d18", "kind": "leather"},
+    "dark": {"color": "#3a1016", "kind": "velvet"},
+    "wool": {"color": "#7a1f28", "kind": "wool", "stiff": 0.8}
+  },
+  "fine": 0.032,
+  "hold": ["belt_front.top", "belt_front.bottom", "belt_back.top", "belt_back.bottom"],
+  "pieces": {
+    "back": {
+      "fabric": "wool",
+      "outline": [
+        [0, 1.335, "neck"],
+        [0.046, 1.343],
+        [0.07, 1.365, "shoulder"],
+        [0.16, 1.338, "armhole"],
+        [0.15, 1.275],
+        [0.165, 1.215],
+        [0.226, 1.19, "side"],
+        [0.19, 1.05],
+        [0.212, 0.94],
+        [0.228, 0.8],
+        [0.285, 0.45, "hem"],
+        [0, 0.42]
+      ],
+      "turn": 180
+    },
+    "belt_back": {
+      "fabric": "belt",
+      "layer": 2,
+      "outline": [
+        [0, 1.065, "top"],
+        [0.172, 1.065, "side"],
+        [0.172, 1.03, "bottom"],
+        [0, 1.03]
+      ],
+      "turn": 180
+    },
+    "belt_front": {
+      "fabric": "belt",
+      "layer": 2,
+      "outline": [
+        [0, 1.065, "top"],
+        [0.172, 1.065, "side"],
+        [0.172, 1.03, "bottom"],
+        [0, 1.03]
+      ]
+    },
+    "collar": {
+      "fabric": "dark",
+      "outline": [
+        [0, 1.4, "top"],
+        [0.09, 1.4, "end"],
+        [0.085, 1.35, "bottom"],
+        [0, 1.35]
+      ],
+      "turn": 180
+    },
+    "over": {
+      "cut": "single",
+      "fabric": "wool",
+      "layer": 1,
+      "outline": [
+        [-0.2, 0.44, "front"],
+        [-0.1, 1.05],
+        [-0.08, 1.28, "neck"],
+        [-0.03, 1.286],
+        [0.04, 1.298],
+        [0.062, 1.325],
+        [0.07, 1.365, "shoulder"],
+        [0.16, 1.338, "armhole"],
+        [0.147, 1.27],
+        [0.163, 1.215],
+        [0.226, 1.19, "side"],
+        [0.19, 1.05],
+        [0.212, 0.94],
+        [0.228, 0.8],
+        [0.285, 0.45, "hem"],
+        [0.1, 0.42]
+      ]
+    },
+    "sleeve": {
+      "fabric": "wool",
+      "on": "arms",
+      "outline": [
+        [0.162, -0.02, "cap"],
+        [0.10044, 0.055],
+        [0, 0.1],
+        [-0.10044, 0.06],
+        [-0.162, -0.02, "under_back"],
+        [-0.095, -0.44, "hem"],
+        [0.095, -0.44, "under_front"]
+      ]
+    },
+    "under": {
+      "cut": "single",
+      "fabric": "wool",
+      "layer": 0,
+      "outline": [
+        [0.2, 0.44, "front"],
+        [0.1, 1.05],
+        [0.08, 1.28, "edge"],
+        [0.03, 1.286],
+        [-0.04, 1.298, "neck"],
+        [-0.062, 1.325],
+        [-0.07, 1.365, "shoulder"],
+        [-0.16, 1.338, "armhole"],
+        [-0.147, 1.27],
+        [-0.163, 1.215],
+        [-0.226, 1.19, "side"],
+        [-0.19, 1.05],
+        [-0.212, 0.94],
+        [-0.228, 0.8],
+        [-0.285, 0.45, "hem"],
+        [-0.1, 0.42]
+      ]
+    }
+  },
+  "pins": [
+    {"at": [[-0.08, 1.048], [0, 1.048], [0.08, 1.048], [0.15, 1.048]], "on": "over"},
+    {"at": [[0.08, 1.048], [0, 1.048], [-0.08, 1.048], [-0.15, 1.048]], "on": "under"},
+    {"at": [[0, 1.048], [0.08, 1.048], [-0.08, 1.048]], "on": "back"}
+  ],
+  "seams": [
+    ["over.shoulder", "back.shoulder"],
+    ["under.shoulder", "back.shoulder'"],
+    ["over.side", "back.side"],
+    ["under.side", "back.side'"],
+    ["sleeve.under_front", "sleeve.under_back"],
+    ["over.armhole+back.armhole", "sleeve.cap"],
+    ["under.armhole+back.armhole'", "sleeve.cap'"],
+    ["belt_front.side", "belt_back.side"],
+    ["back.neck", "collar.bottom"]
+  ]
+}

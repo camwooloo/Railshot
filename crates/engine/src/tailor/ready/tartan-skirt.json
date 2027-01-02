@@ -1,0 +1,61 @@
+{
+  "about": "A full skirt of tartan wool, gathered into a waistband",
+  "fabrics": {
+    "band": {"color": "#173633", "kind": "wool"},
+    "wool": {
+      "color": "#1f4a46",
+      "kind": "wool",
+      "pattern": "tartan",
+      "repeat": 0.16,
+      "second": "#d4953c"
+    }
+  },
+  "fine": 0.028,
+  "hold": ["band_front.top", "band_back.top", "band_front.bottom", "band_back.bottom"],
+  "pieces": {
+    "back": {
+      "fabric": "wool",
+      "outline": [
+        [0, 1.02, "top"],
+        [0.34, 1.025, "side"],
+        [0.4, 0.62, "hem"],
+        [0, 0.6]
+      ],
+      "turn": 180
+    },
+    "band_back": {
+      "fabric": "band",
+      "outline": [
+        [0, 1.06, "top"],
+        [0.16, 1.06, "side"],
+        [0.164, 1.02, "bottom"],
+        [0, 1.02]
+      ],
+      "turn": 180
+    },
+    "band_front": {
+      "fabric": "band",
+      "outline": [
+        [0, 1.06, "top"],
+        [0.16, 1.06, "side"],
+        [0.164, 1.02, "bottom"],
+        [0, 1.02]
+      ]
+    },
+    "front": {
+      "fabric": "wool",
+      "outline": [
+        [0, 1.02, "top"],
+        [0.34, 1.025, "side"],
+        [0.4, 0.62, "hem"],
+        [0, 0.6]
+      ]
+    }
+  },
+  "seams": [
+    ["front.side", "back.side"],
+    ["front.top", "band_front.bottom"],
+    ["back.top", "band_back.bottom"],
+    ["band_front.side", "band_back.side"]
+  ]
+}

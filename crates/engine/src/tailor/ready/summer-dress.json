@@ -1,0 +1,116 @@
+{
+  "about": "A light dress with a fitted top, short puffed sleeves and a gathered skirt",
+  "fabrics": {
+    "cotton": {
+      "kind": "cotton",
+      "color": "#f3eadb",
+      "second": "#c4574b",
+      "pattern": "dots",
+      "repeat": 0.05
+    },
+    "band": {
+      "kind": "cotton",
+      "color": "#c4574b"
+    }
+  },
+  "pieces": {
+    "front": {
+      "outline": [
+        [0, 1.262, "neck"],
+        [0.04, 1.272],
+        [0.064, 1.315],
+        [0.07, 1.362, "shoulder"],
+        [0.148, 1.338, "armhole"],
+        [0.134, 1.275],
+        [0.15, 1.228],
+        [0.202, 1.208, "side"],
+        [0.166, 1.045, "waist"],
+        [0, 1.04]
+      ],
+      "fabric": "cotton"
+    },
+    "back": {
+      "turn": 180,
+      "outline": [
+        [0, 1.322, "neck"],
+        [0.046, 1.332],
+        [0.07, 1.362, "shoulder"],
+        [0.148, 1.338, "armhole"],
+        [0.138, 1.28],
+        [0.152, 1.23],
+        [0.202, 1.208, "side"],
+        [0.166, 1.045, "waist"],
+        [0, 1.04]
+      ],
+      "fabric": "cotton"
+    },
+    "skirt_front": {
+      "outline": [
+        [0, 1.04, "top"],
+        [0.33, 1.045, "side"],
+        [0.42, 0.5, "hem"],
+        [0.2, 0.475],
+        [0, 0.47]
+      ],
+      "fabric": "cotton"
+    },
+    "skirt_back": {
+      "turn": 180,
+      "outline": [
+        [0, 1.04, "top"],
+        [0.33, 1.045, "side"],
+        [0.42, 0.5, "hem"],
+        [0.2, 0.475],
+        [0, 0.47]
+      ],
+      "fabric": "cotton"
+    },
+    "sleeve": {
+      "on": "arms",
+      "outline": [
+        [0.165, 0.0, "cap"],
+        [0.105, 0.07],
+        [0, 0.118],
+        [-0.105, 0.075],
+        [-0.165, 0.0, "under_back"],
+        [-0.155, -0.105, "hem"],
+        [0.155, -0.105, "under_front"]
+      ],
+      "fabric": "cotton"
+    },
+    "cuff": {
+      "on": "arms",
+      "outline": [
+        [0.122, -0.105, "top"],
+        [-0.122, -0.105, "back"],
+        [-0.12, -0.13, "hem"],
+        [0.12, -0.13, "front"]
+      ],
+      "fabric": "band"
+    }
+  },
+  "seams": [
+    ["front.shoulder", "back.shoulder"],
+    ["front.side", "back.side"],
+    ["front.waist", "skirt_front.top"],
+    ["back.waist", "skirt_back.top"],
+    ["skirt_front.side", "skirt_back.side"],
+    ["sleeve.under_front", "sleeve.under_back"],
+    ["front.armhole+back.armhole", "sleeve.cap"],
+    ["sleeve.hem", "cuff.top"],
+    ["cuff.front", "cuff.back"]
+  ],
+  "hold": ["front.waist", "back.waist"],
+  "bands": [
+    {
+      "along": ["front.neck", "back.neck"],
+      "wide": 0.012,
+      "fabric": "band"
+    },
+    {
+      "along": ["front.waist", "back.waist"],
+      "wide": 0.026,
+      "fabric": "band"
+    }
+  ]
+}

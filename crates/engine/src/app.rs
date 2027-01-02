@@ -2775,6 +2775,37 @@ impl Engine {
                 merge(&mut about, json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(image.png()?) }));
                 Ok(about)
             }
+            "tailor_guide" => Ok(json!({ "guide": crate::tailor::tools::guide() })),
+            "list_garments" => crate::tailor::tools::list(&self.doc, args),
+            "sew_garment" => {
+                if self.play.is_some() || self.bench.is_some() {
+                    return Err("stop playing first".into());
+                }
+                let mut about = crate::tailor::tools::sew(&mut self.doc, args)?;
+                self.editor.forget_clothes();
+                if args["picture"] == false {
+                    crate::tailor::tools::clear(&mut self.doc);
+                    return Ok(about);
+                }
+                let turn = self.need_turn()?;
+                let began = Instant::now();
+                self.need_card()?;
+                self.sync();
+                let r = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
+                let window = !r.offscreen();
+                r.set_offscreen(true);
+                let made = crate::tailor::tools::picture(&mut self.doc, r, text("name")?);
+                if window {
+                    r.set_offscreen(false);
+                }
+                crate::tailor::tools::clear(&mut self.doc);
+                self.seen = (0, 0);
+                self.lit = 0;
+                self.end_turn(turn, began);
+                let image = made?;
+                merge(&mut about, json!({ "shows": "the flat pieces, then the front, her left side, the back, and walking", "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(image.png()?) }));
+                Ok(about)
+            }
             "look_at_asset" => {
                 if self.play.is_some() || self.bench.is_some() {
                     return Err("stop playing first".into());
@@ -3220,6 +3251,7 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "preview_badge" => format!("Looked at the badge {}", of("name")),
         "press_menu" => "Pressed through a menu".into(),
         "make_character" => format!("Made the character {}", of("name")),
+        "sew_garment" => format!("Sewed {}", of("name")),
         "make_clothes" | "wear_clothes" => format!("Made {} to wear", of("name")),
         "make_clip" => "Filmed a clip".into(),
         "look_at_cutscene" => format!("Looked at the cutscene {}", of("name")),

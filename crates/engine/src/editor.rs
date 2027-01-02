@@ -1599,6 +1599,28 @@ mod tests {
         }
     }
 
+    /// Sewn clothes take the place of the others, each with the colours of its own cloth. With DESIGNER=folder it makes a picture.
+    #[test]
+    fn sewn_clothes_are_worn_on_the_page() {
+        let mut d = Bench::new("sewn");
+        d.doc.make_character("blue", &serde_json::json!({ "outfit": { "sewn": ["linen-shirt", { "name": "circle-skirt", "colors": { "satin": "#204060" } }] } }), None).unwrap();
+        d.editor.home.as_mut().unwrap().open(Some(Desk::Characters));
+        d.editor.characters.choose("character/blue".into());
+        d.frame(vec![]);
+        d.editor.characters.turn_to(12);
+        d.frame(vec![]);
+        // Looking at it changes nothing.
+        let worn = d.doc.character("character/blue").unwrap().outfit.sewn;
+        assert!(worn.len() == 2 && worn[1].color("satin") == Some(crate::scene::Rgb::hex(0x204060)) && worn[1].color("band").is_none());
+        let Ok(folder) = std::env::var("DESIGNER") else { return };
+        let (perf, doc) = (Perf::new(1.0), &mut d.doc);
+        let mut e = std::mem::replace(&mut d.editor, Editor::new());
+        let picture = crate::menu::photo::take((1440, 1500), None, |ui| {
+            let facts = Facts { store: &d.store, pad: &d.pad, perf: &perf, stats: Stats::default(), gpu: GpuTimes::default(), quality: Default::default(), upscale: Default::default(), dlss: None, rays: None, reflex: None, triangles: 0, draw_calls: 0, adapter: "", ready: true };
+            e.show(ui, doc, &facts, &mut Asks::default());
+        });
+        picture.save(format!("{folder}/sewn.png")).unwrap();
+    }
     /// A hero has parts, a build and colours. With DESIGNER=folder it makes pictures of them.
     #[test]
     fn heroes_have_settings_of_their_own() {

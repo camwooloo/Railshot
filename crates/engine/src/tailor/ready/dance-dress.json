@@ -1,0 +1,123 @@
+{
+  "about": "A dance dress: a satin bodice, a satin skirt and a longer one of chiffon over it, with wide chiffon sleeves",
+  "bands": [
+    {"along": ["front.waist", "back.waist"], "fabric": "belt", "wide": 0.02},
+    {"along": ["front.neck", "back.neck"], "fabric": "belt", "wide": 0.01}
+  ],
+  "fabrics": {
+    "belt": {"color": "#d8c48a", "kind": "satin"},
+    "chiffon": {"color": "#a9b8ee", "kind": "chiffon"},
+    "satin": {"color": "#3f4f8f", "kind": "satin"}
+  },
+  "fine": 0.03,
+  "hold": ["front.waist", "back.waist"],
+  "pieces": {
+    "back": {
+      "fabric": "satin",
+      "outline": [
+        [0, 1.3, "neck"],
+        [0.05, 1.315],
+        [0.078, 1.36, "shoulder"],
+        [0.158, 1.338, "armhole"],
+        [0.143, 1.27],
+        [0.158, 1.215],
+        [0.208, 1.19, "side"],
+        [0.165, 1.05, "waist"],
+        [0, 1.045]
+      ],
+      "turn": 180
+    },
+    "cuff": {
+      "fabric": "satin",
+      "on": "arms",
+      "outline": [
+        [0.08, -0.4, "top"],
+        [-0.08, -0.4, "back"],
+        [-0.078, -0.43, "hem"],
+        [0.078, -0.43, "front"]
+      ]
+    },
+    "front": {
+      "fabric": "satin",
+      "outline": [
+        [0, 1.25, "neck"],
+        [0.045, 1.262],
+        [0.07, 1.3],
+        [0.078, 1.36, "shoulder"],
+        [0.158, 1.338, "armhole"],
+        [0.143, 1.27],
+        [0.158, 1.215],
+        [0.208, 1.19, "side"],
+        [0.165, 1.05, "waist"],
+        [0, 1.045]
+      ]
+    },
+    "over_back": {
+      "fabric": "chiffon",
+      "layer": 1,
+      "outline": [
+        [0, 1.045, "top"],
+        [0.341, 1.05, "side"],
+        [0.62, 0.29000000000000004, "hem"],
+        [0, 0.28]
+      ],
+      "turn": 180
+    },
+    "over_front": {
+      "fabric": "chiffon",
+      "layer": 1,
+      "outline": [
+        [0, 1.045, "top"],
+        [0.341, 1.05, "side"],
+        [0.62, 0.29000000000000004, "hem"],
+        [0, 0.28]
+      ]
+    },
+    "skirt_back": {
+      "fabric": "satin",
+      "layer": 0,
+      "outline": [
+        [0, 1.045, "top"],
+        [0.22000000000000003, 1.05, "side"],
+        [0.4, 0.5700000000000001, "hem"],
+        [0, 0.56]
+      ],
+      "turn": 180
+    },
+    "skirt_front": {
+      "fabric": "satin",
+      "layer": 0,
+      "outline": [
+        [0, 1.045, "top"],
+        [0.22000000000000003, 1.05, "side"],
+        [0.4, 0.5700000000000001, "hem"],
+        [0, 0.56]
+      ]
+    },
+    "sleeve": {
+      "fabric": "chiffon",
+      "on": "arms",
+      "outline": [
+        [0.19, -0.02, "cap"],
+        [0.1178, 0.055],
+        [0, 0.1],
+        [-0.1178, 0.06],
+        [-0.19, -0.02, "under_back"],
+        [-0.2, -0.4, "hem"],
+        [0.2, -0.4, "under_front"]
+      ]
+    }
+  },
+  "seams": [
+    ["front.shoulder", "back.shoulder"],
+    ["front.side", "back.side"],
+    ["skirt_front.side", "skirt_back.side"],
+    ["over_front.side", "over_back.side"],
+    ["front.waist", "skirt_front.top", "over_front.top"],
+    ["back.waist", "skirt_back.top", "over_back.top"],
+    ["front.armhole+back.armhole", "sleeve.cap"],
+    ["sleeve.under_front", "sleeve.under_back"],
+    ["sleeve.hem", "cuff.top"],
+    ["cuff.front", "cuff.back"]
+  ]
+}

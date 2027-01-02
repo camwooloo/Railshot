@@ -24,6 +24,8 @@ pub struct Link {
 #[derive(Clone, Copy, Debug)]
 pub struct Solid {
     pub ends: [(u16, Vec3, f32); 2],
+    /// Something that moves beside the cloth, such as a hand: it pushes cloth in towards the body, never out from behind, so nothing gets caught on it.
+    pub beside: bool,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Dot {
@@ -38,11 +40,17 @@ pub struct Dot {
     pub root: (u16, f32),
     /// The point of the cloth below it, which it stays outside of.
     pub over: Option<u16>,
+    /// The point of the cloth above it, where that one is held so tightly that this one has to give way.
+    pub under: Option<u16>,
     /// How much the air gets hold of it: about 4 for satin, 15 for thin silk.
     pub air: f32,
     /// How thick it is with what lies below.
     pub thick: f32,
+    /// Which of the solids it can touch, one bit for each.
+    pub on: u32,
 }
+/// The surface of a body near a place: the nearest point of it and the way out.
+pub type Skin<'a> = &'a (dyn Fn(usize, Vec3) -> (Vec3, Vec3) + Sync);
 #[derive(Clone, Debug, Default)]
 pub struct Cloth {
     pub dots: Vec<Dot>,
@@ -105,8 +113,8 @@ impl Cloth {
                 self.dots.push(Dot {
                     at, near, share: Share::new((p.share)(at, v(j))), leash: if j < p.held { 0.0 } else { f32::MAX },
                     root: (g.dot(i, j.min(from)) as u16, (long(i, j) - long(i, from)).max(0.0) * 1.01),
-                    over: (p.over)(u(i), v(j)),
-                    air: p.air, thick: p.thick,
+                    over: (p.over)(u(i), v(j)), under: None,
+                    air: p.air, thick: p.thick, on: u32::MAX,
                 });
             }
         }
@@ -144,15 +152,22 @@ impl Cloth {
 
     /// Let it fall for so many seconds and keep how it hangs then. Its figure stands as it was built.
     pub fn drape(&mut self, joints: usize, seconds: f32) {
+        self.fit(joints, 0.0, seconds, None);
+    }
+    /// The same after `sewing` seconds without any weight, in which seams pull its pieces together. `skin` is the body to the millimetre.
+    pub fn fit(&mut self, joints: usize, sewing: f32, seconds: f32, skin: Option<Skin>) {
         self.settle();
         let still: Figure = vec![[Vec4::X, Vec4::Y, Vec4::Z]; joints];
         let mut w = State::new(self, &still, &Going::default());
-        let mut steps = (seconds / STEP) as usize;
+        let mut steps = ((sewing + seconds) / STEP) as usize;
         while steps > 0 {
             steps -= 1;
+            let sewn = steps as f32 * STEP <= seconds;
+            w.weight = sewn as u8 as f32;
             // First it falls through thick air, so that nothing bounces.
-            w.calm = if steps as f32 * STEP > 0.3 { 4.0 } else { 20.0 };
-            w.step(self, &still, &Going { scale: 1.0, turn: Quat::IDENTITY, ..Default::default() }, false);
+            // While seams pull, nothing may swing at all, or the cloth gets into knots.
+            w.calm = if !sewn { 700.0 } else if steps as f32 * STEP > 0.3 { if skin.is_some() { 9.0 } else { 4.0 } } else { 20.0 };
+            w.step(self, &still, &Going { scale: 1.0, turn: Quat::IDENTITY, ..Default::default() }, false, skin);
         }
         for (d, p) in self.dots.iter_mut().zip(&w.now) {
             d.at = *p;
@@ -160,7 +175,7 @@ impl Cloth {
         self.settle();
     }
     /// Work out what follows from how it lies at rest.
-    fn settle(&mut self) {
+    pub fn settle(&mut self) {
         let at: Vec<Vec3> = self.dots.iter().map(|d| d.at).collect();
         self.back = self.dots.iter().map(|d| frame(&at, d).transpose()).collect();
     }
@@ -235,6 +250,8 @@ pub struct State {
     time: f32,
     /// How thick the air is. Above the usual only while a cloth is made.
     calm: f32,
+    /// How much of its weight it has: none while it is sewn.
+    weight: f32,
     /// What the card needs.
     shown: Figure,
 }
@@ -248,12 +265,17 @@ impl State {
     fn new(c: &Cloth, bones: &Figure, g: &Going) -> Self {
         let turn = if g.turn.length_squared() > 0.5 { g.turn } else { Quat::IDENTITY };
         let now: Vec<Vec3> = c.dots.iter().map(|d| turn * apply(&blend(bones, &d.share), d.at)).collect();
-        let mut s = Self { speed: vec![Vec3::ZERO; now.len()], held: now.clone(), now, last: (g.at, turn), calm: 1.0, time: g.seed as f32 * 3.1, ..Default::default() };
+        let mut s = Self { speed: vec![Vec3::ZERO; now.len()], held: now.clone(), now, last: (g.at, turn), calm: 1.0, weight: 1.0, time: g.seed as f32 * 3.1, ..Default::default() };
         s.solids = s.solids_at(c, bones, turn);
         s.beside = vec![u16::MAX; c.dots.len()];
         for (i, o) in c.dots.iter().enumerate().filter_map(|(i, d)| Some((i, d.over?))) {
             s.beside[i] = o;
             s.beside[o as usize] = i as u16;
+        }
+        for (i, u) in c.dots.iter().enumerate().filter_map(|(i, d)| Some((i, d.under?))) {
+            if s.beside[i] == u16::MAX {
+                s.beside[i] = u;
+            }
         }
         s.show(c, turn);
         s
@@ -263,7 +285,20 @@ impl State {
     }
     fn show(&mut self, c: &Cloth, turn: Quat) {
         let back = Mat3::from_quat(turn.inverse());
-        let now = &self.now;
+        // Where the lower cloth has come through the upper one, the upper one is drawn outside of it. That changes nothing in how they move.
+        let lifted: Vec<Vec3> = self.now.iter().enumerate().map(|(i, p)| {
+            let o = self.beside.get(i).copied().unwrap_or(u16::MAX) as usize;
+            if c.dots[i].over.is_none() || o >= self.now.len() || c.dots[i].leash == 0.0 {
+                return *p;
+            }
+            let way = frame(&self.now, &c.dots[o]).y_axis;
+            let all = c.dots[o].near.map(|k| self.now[k as usize]);
+            let high = all.iter().chain([&self.now[o]]).filter(|q| q.distance_squared(*p) < 0.01).map(|q| (*q - *p).dot(way)).fold(f32::MIN, f32::max);
+            let up = high + c.dots[i].thick * 0.6;
+            // Where one of them is folded over, they don't face the same way.
+            if up > 0.0 && up < 0.10 && frame(&self.now, &c.dots[i]).y_axis.dot(way) > 0.1 { *p + way * up } else { *p }
+        }).collect();
+        let now = &lifted;
         let all = &mut self.shown;
         all.clear();
         all.extend(c.dots.iter().zip(&c.back).zip(now).map(|((d, rest), p)| {
@@ -275,7 +310,7 @@ impl State {
     }
 
     /// One step of the game. `air` is whether the figure has left the ground.
-    fn step(&mut self, c: &Cloth, bones: &Figure, g: &Going, aloft: bool) {
+    fn step(&mut self, c: &Cloth, bones: &Figure, g: &Going, aloft: bool, skin: Option<Skin>) {
         let scale = g.scale.max(1e-3);
         let (old_at, old_turn) = self.last;
         let way = (g.at - old_at) / scale;
@@ -319,7 +354,7 @@ impl State {
         let floor = if aloft { f32::MIN } else { c.floor + 0.004 };
 
         let t = self.time;
-        let breeze = Vec3::new(0.30, 0.02, -0.16) * (0.5 + 0.35 * (t * 0.9).sin() + 0.25 * (t * 2.3 + 1.0).sin());
+        let breeze = if skin.is_some() { Vec3::ZERO } else { Vec3::new(0.30, 0.02, -0.16) } * (0.5 + 0.35 * (t * 0.9).sin() + 0.25 * (t * 2.3 + 1.0).sin());
         // Which parts of the body each point can reach in this step, one bit for each.
         let wide: Vec<(Vec3, f32, f32)> = solids.iter().zip(&from).map(|(a, b)| {
             let moved = a[0].0.distance(b[0].0).max(a[1].0.distance(b[1].0));
@@ -332,7 +367,7 @@ impl State {
             }
             let more = 0.03 + d.thick + v.length() * STEP;
             wide.iter().enumerate().fold(0, |bits, (k, (middle, far, moved))| {
-                if p.distance_squared(*middle) > (far + more) * (far + more) {
+                if d.on >> k & 1 == 0 || p.distance_squared(*middle) > (far + more) * (far + more) {
                     return bits;
                 }
                 let (q, r) = closest(&solids[k], *p);
@@ -340,6 +375,9 @@ impl State {
             })
         }).collect();
         let outward: Vec<Vec3> = c.dots.iter().map(|d| frame(&self.now, d).y_axis).collect();
+
+        // While a cloth is made, what lies behind every point is a small flat piece of the body.
+        let close: Vec<(Vec3, Vec3)> = skin.map(|f| self.now.iter().enumerate().map(|(i, p)| f(i, *p)).collect()).unwrap_or_default();
 
         // The other cloth slides along, so look around the point that was the nearest a step ago.
         for i in 0..self.beside.len() {
@@ -379,7 +417,7 @@ impl State {
                 let wind = breeze * (1.0 + 0.5 * (t * 2.7 + self.now[i].x * 5.0 + self.now[i].y * 3.0).sin()) - *v;
                 let push = wind.dot(outward[i]);
                 let most = 0.5 / h;
-                *v += (Vec3::NEG_Y * 9.81 + outward[i] * push * (d.air * push.abs()).min(most) + wind * d.air * 0.05) * h;
+                *v += (Vec3::NEG_Y * 9.81 * self.weight + outward[i] * push * (d.air * push.abs()).min(most) + wind * d.air * 0.05) * h;
                 *v *= still;
                 self.now[i] += *v * h;
             }
@@ -438,6 +476,16 @@ impl State {
                     let s = bits.trailing_zeros() as usize;
                     bits &= bits - 1;
                     let at = |e: usize| { let (a, b) = (from[s][e], solids[s][e]); (a.0.lerp(b.0, k), b.1) };
+                    if c.solids[s].beside {
+                        // What is further out than a hand stays there, and the rest gives way little by little.
+                        let (q, r) = closest(&[at(0), at(1)], p);
+                        let out = Vec3::new(q.x, 0.0, q.z).normalize_or_zero();
+                        let room = (q - p).dot(out);
+                        if room > 0.0 && p.distance_squared(q) < (r + d.thick).powi(2) {
+                            p -= out * (r + d.thick - room).clamp(0.0, 0.0015);
+                        }
+                        continue;
+                    }
                     let (q, r) = closest(&[at(0), at(1)], p);
                     let (off, r) = (p - q, r + d.thick);
                     let far = off.length_squared();
@@ -448,6 +496,14 @@ impl State {
                         let skin = (solids[s][0].0 - from[s][0].0) / CUTS as f32;
                         let slid = to - old[i] - skin;
                         p = to - (slid - n * slid.dot(n)) * 0.25;
+                    }
+                }
+                if let Some((q, n)) = close.get(i) {
+                    let deep = d.thick - (p - *q).dot(*n);
+                    if deep > 0.0 {
+                        p += *n * deep;
+                        let slid = p - old[i];
+                        p -= (slid - *n * slid.dot(*n)) * 0.3;
                     }
                 }
                 let low = floor + d.thick * 0.5;
@@ -529,7 +585,7 @@ impl Worn {
         let (to, from) = mpsc::sync_channel(1);
         let (c, g) = (c.clone(), g.clone());
         send(Box::new(move || {
-            state.step(&c, &bones, &g, g.air.is_some());
+            state.step(&c, &bones, &g, g.air.is_some(), None);
             let _ = to.send(state);
         }));
         self.away = Some(from);
@@ -558,9 +614,9 @@ mod tests {
     /// A skirt around two legs, 0.9 m long.
     fn skirt(around: usize, down: usize) -> Cloth {
         let mut c = Cloth { floor: 0.0, ..Default::default() };
-        c.solids.push(Solid { ends: [(0, Vec3::new(0.0, 1.05, 0.0), 0.10), (0, Vec3::new(0.0, 0.92, 0.0), 0.13)] });
+        c.solids.push(Solid { ends: [(0, Vec3::new(0.0, 1.05, 0.0), 0.10), (0, Vec3::new(0.0, 0.92, 0.0), 0.13)], beside: false });
         for x in [-0.08, 0.08] {
-            c.solids.push(Solid { ends: [(1, Vec3::new(x, 0.9, 0.0), 0.08), (1, Vec3::new(x, 0.1, 0.0), 0.045)] });
+            c.solids.push(Solid { ends: [(1, Vec3::new(x, 0.9, 0.0), 0.08), (1, Vec3::new(x, 0.1, 0.0), 0.045)], beside: false });
         }
         let round = std::f32::consts::TAU;
         c.add(&Panel {
@@ -584,7 +640,7 @@ mod tests {
             let leg = Mat4::from_translation(Vec3::Y * 0.9) * Mat4::from_rotation_x((t * 9.0).sin() * 0.6) * Mat4::from_translation(Vec3::NEG_Y * 0.9);
             let rows = leg.transpose();
             let bones = vec![still()[0], [rows.x_axis, rows.y_axis, rows.z_axis]];
-            s.step(c, &bones, &g, false);
+            s.step(c, &bones, &g, false, None);
         }
         s
     }
@@ -611,7 +667,7 @@ mod tests {
         let g = Going { scale: 1.0, turn: Quat::IDENTITY, ..Default::default() };
         let mut s = State::new(&c, &still(), &g);
         for _ in 0..240 {
-            s.step(&c, &still(), &g, false);
+            s.step(&c, &still(), &g, false, None);
         }
         let most = s.speed.iter().map(|v| v.length()).fold(0.0, f32::max);
         assert!(most < 0.5, "{most}");

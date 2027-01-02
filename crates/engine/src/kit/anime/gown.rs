@@ -54,7 +54,7 @@ pub fn body(d: &mut Doll, look: &Look, g: &Gown) {
             ring_at(vec3(s * 0.050, 1.000, -0.002), 0.050, 0.086, &[(hips, 1.0)]), ring_at(vec3(s * 0.064, 0.930, -0.005), 0.062, 0.096, &[(hips, 0.85), (thigh, 0.15)]), ring_at(vec3(s * 0.070, 0.870, -0.004), 0.066, 0.088, &[(hips, 0.4), (thigh, 0.6)]), ring_at(vec3(s * 0.073, 0.815, -0.002), 0.067, 0.083, &[(hips, 0.1), (thigh, 0.9)]),
         ], 28, Vec3::X, |_, _| 0.0);
     }
-    bodice(d, g, [chest, spine, hips]);
+    if look.sewn.is_empty() { bodice(d, g, [chest, spine, hips]); } else { sewn::slip(d); }
     if look.crown == 3 {
         part(d, parts::THORNED_CROWN, SKULL + vec3(0.0, 0.020, 0.0), Quat::IDENTITY, false, &[(head, 1.0)]);
     } else if look.crown == 4 {
@@ -155,7 +155,7 @@ pub fn hang(d: &mut Doll, g: &Gown, place: &dyn Fn(Vec3) -> Vec3) -> Cloth {
     let on = |a: f32, y: f32, out: f32| place(on_torso(a, y, out));
     let at = |b: u16| d.place(b);
     // The body that it falls on.
-    let solid = |a: (u16, Vec3, f32), b: (u16, Vec3, f32)| Solid { ends: [a, b] };
+    let solid = |a: (u16, Vec3, f32), b: (u16, Vec3, f32)| Solid { ends: [a, b], beside: false };
     for s in [-1.0, 1.0] {
         c.solids.push(solid((hips, place(vec3(s * 0.034, 1.040, -0.001)), 0.076), (hips, place(vec3(s * 0.042, 0.955, -0.005)), 0.098)));
     }
@@ -165,8 +165,8 @@ pub fn hang(d: &mut Doll, g: &Gown, place: &dyn Fn(Vec3) -> Vec3) -> Cloth {
         c.solids.push(solid((thigh, at(thigh), 0.091), (thigh, at(shin), 0.066)));
         c.solids.push(solid((shin, at(shin), 0.066), (shin, at(foot), 0.045)));
         c.solids.push(solid((foot, at(foot) - Vec3::Y * 0.040, 0.044), (toes, at(toes) + vec3(0.0, 0.004, 0.045), 0.030)));
-        c.solids.push(solid((lower, at(lower), 0.036), (lower, at(hand), 0.028)));
-        c.solids.push(solid((hand, at(hand), 0.030), (fingers, at(fingers), 0.026)));
+        c.solids.push(Solid { beside: true, ..solid((lower, at(lower), 0.036), (lower, at(hand), 0.028)) });
+        c.solids.push(Solid { beside: true, ..solid((hand, at(hand), 0.030), (fingers, at(fingers), 0.026)) });
     }
     let waist = on(0.0, WAIST, 0.0).y;
     let (left, right, knees) = ([f("LeftUpperLeg"), f("LeftLowerLeg")], [f("RightUpperLeg"), f("RightLowerLeg")], at(f("LeftLowerLeg")).y);
@@ -298,7 +298,7 @@ fn leaf(p: Vec2, root: Vec2, way: f32, long: f32, wide: f32) -> f32 {
     if t > 0.12 && t < 0.86 { out.max(vein) } else { out }
 }
 /// The woven pattern of brocade: stems that meet and part again, and a twig with leaves in every eye between them. It repeats both ways.
-fn twigs(p: Vec2) -> f32 {
+pub fn twigs(p: Vec2) -> f32 {
     let eye = |c: Vec2| {
         let q = (p - c + 0.5).rem_euclid(Vec2::ONE) - 0.5;
         let half = vec2(q.x.abs(), q.y);
@@ -357,6 +357,14 @@ fn stitched(p: Vec2) -> f32 {
 pub fn paint(look: &Look) -> Vec<Surface> {
     let plain = Gown::default();
     let g = look.gown.as_ref().unwrap_or(&plain);
+    if look.sewn.first().is_some() {
+        // Only the slip and the slippers below what was sewn.
+        let first = look.sewn[0].1.stuff(None).color;
+        let fabric = Fabric { shine: 0.10, across: 0.9, along: 0.9, threads: 600.0, ..Default::default() };
+        let mut all = ["Silk", "Sheer", "Trim"].map(|n| Surface { info: Info { about: n.into(), tile: 1.0, normal_strength: 0.0, fabric: Some(fabric.clone()), ..Default::default() }, color: Some(even(4).picture()), fine: Some(even(4).picture()), ..Default::default() });
+        all[0].color = Some(Canvas::new(64, hex(u32::from_be_bytes([0, first.0[0], first.0[1], first.0[2]])) * 0.6).picture());
+        return all.into();
+    }
     let number = |c: Rgb| hex(u32::from_be_bytes([0, c.0[0], c.0[1], c.0[2]]));
     let (main, second) = (number(g.color), number(g.second));
     let gold = number(g.trim.or(Rgb::hex(0xd9b46a)).unwrap_or(g.second));

@@ -1,0 +1,96 @@
+{
+  "about": "A warm jumper, loose, with a rolled collar",
+  "bands": [
+    {"along": ["front.neck", "back.neck"], "fabric": "rib", "wide": 0.022}
+  ],
+  "fabrics": {
+    "knit": {"color": "#d9b25f", "kind": "knit"},
+    "rib": {"color": "#b98f3d", "kind": "knit", "stiff": 0.7}
+  },
+  "fine": 0.03,
+  "pieces": {
+    "back": {
+      "fabric": "knit",
+      "outline": [
+        [0, 1.335, "neck"],
+        [0.046, 1.343],
+        [0.07, 1.365, "shoulder"],
+        [0.158, 1.335, "armhole"],
+        [0.148, 1.275],
+        [0.162, 1.215],
+        [0.238, 1.185, "side"],
+        [0.24, 0.955, "hem"],
+        [0, 0.95]
+      ],
+      "turn": 180
+    },
+    "cuff": {
+      "fabric": "rib",
+      "on": "arms",
+      "outline": [
+        [0.08, -0.4, "top"],
+        [-0.08, -0.4, "back"],
+        [-0.075, -0.455, "hem"],
+        [0.075, -0.455, "front"]
+      ]
+    },
+    "front": {
+      "fabric": "knit",
+      "outline": [
+        [0, 1.29, "neck"],
+        [0.04, 1.298],
+        [0.062, 1.325],
+        [0.07, 1.365, "shoulder"],
+        [0.158, 1.335, "armhole"],
+        [0.145, 1.27],
+        [0.16, 1.215],
+        [0.238, 1.185, "side"],
+        [0.24, 0.955, "hem"],
+        [0, 0.95]
+      ]
+    },
+    "rib_back": {
+      "fabric": "rib",
+      "outline": [
+        [0, 0.95, "top"],
+        [0.222, 0.95, "side"],
+        [0.215, 0.9, "hem"],
+        [0, 0.9]
+      ],
+      "turn": 180
+    },
+    "rib_front": {
+      "fabric": "rib",
+      "outline": [
+        [0, 0.95, "top"],
+        [0.222, 0.95, "side"],
+        [0.215, 0.9, "hem"],
+        [0, 0.9]
+      ]
+    },
+    "sleeve": {
+      "fabric": "knit",
+      "on": "arms",
+      "outline": [
+        [0.17, -0.02, "cap"],
+        [0.1054, 0.055],
+        [0, 0.1],
+        [-0.1054, 0.06],
+        [-0.17, -0.02, "under_back"],
+        [-0.115, -0.4, "hem"],
+        [0.115, -0.4, "under_front"]
+      ]
+    }
+  },
+  "seams": [
+    ["front.shoulder", "back.shoulder"],
+    ["front.side", "back.side"],
+    ["sleeve.under_front", "sleeve.under_back"],
+    ["front.armhole+back.armhole", "sleeve.cap"],
+    ["sleeve.hem", "cuff.top"],
+    ["cuff.front", "cuff.back"],
+    ["front.hem", "rib_front.top"],
+    ["back.hem", "rib_back.top"],
+    ["rib_front.side", "rib_back.side"]
+  ]
+}

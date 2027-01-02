@@ -64,6 +64,7 @@ mod strew;
 mod studio;
 mod surface;
 mod surround;
+mod tailor;
 mod tray;
 mod unreal;
 mod simready;

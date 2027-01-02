@@ -1,0 +1,43 @@
+{
+  "about": "A long velvet cape that hangs from the shoulders, with a golden hem",
+  "fabrics": {
+    "velvet": {
+      "kind": "velvet",
+      "color": "#1f3a5f"
+    },
+    "gold": {
+      "kind": "brocade",
+      "color": "#3b2a12",
+      "second": "#d9b46a",
+      "repeat": 0.1
+    }
+  },
+  "fine": 0.036,
+  "pieces": {
+    "cape": {
+      "turn": 180,
+      "loose": true,
+      "spread": 215,
+      "outline": [
+        [0, 1.335, "neck"],
+        [0.055, 1.342],
+        [0.105, 1.365],
+        [0.15, 1.4, "front"],
+        [0.66, 0.48, "hem"],
+        [0.5, 0.27],
+        [0.27, 0.14],
+        [0, 0.09]
+      ],
+      "fabric": "velvet"
+    }
+  },
+  "seams": [],
+  "hold": ["cape.neck"],
+  "bands": [
+    {
+      "along": ["cape.hem", "cape.front"],
+      "wide": 0.045,
+      "fabric": "gold"
+    }
+  ]
+}

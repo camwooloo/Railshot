@@ -9,6 +9,7 @@ use crate::clothes;
 use crate::doc::Doc;
 use crate::kit::hero::{self, Hero};
 use crate::scene::Rgb;
+use crate::tailor;
 use egui::{Align2, Key, Rect, ScrollArea, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use railshot_front::home::Desk;
 use std::collections::HashMap;
@@ -71,6 +72,8 @@ pub struct Page {
     meeting: bool,
     /// The project's own clothes. Read again when somebody else is opened, and when new ones were made.
     wardrobe: Option<Vec<(String, clothes::Info)>>,
+    /// The sewn clothes there are, as their patterns.
+    garments: Option<Vec<(String, tailor::Garment)>>,
     /// The heroes that parts can be taken from, each with its colours. Read again together with the clothes.
     heroes: Option<Vec<(String, Painted)>>,
 }
@@ -92,6 +95,7 @@ impl Default for Page {
             fresh: true,
             meeting: false,
             wardrobe: None,
+            garments: None,
             heroes: None,
         }
     }
@@ -300,7 +304,7 @@ impl Editor {
     }
     /// Look for new clothes of the project.
     pub fn forget_clothes(&mut self) {
-        (self.characters.wardrobe, self.characters.heroes) = (None, None);
+        (self.characters.wardrobe, self.characters.garments, self.characters.heroes) = (None, None, None);
     }
 
     /// Everyone in this project.
@@ -521,6 +525,7 @@ impl Editor {
         let tab = self.characters.tab;
         let page = &mut self.characters;
         let own = page.wardrobe.get_or_insert_with(|| clothes::names(&doc.root).into_iter().filter_map(|n| Some((clothes::info(&doc.root, &n).ok()?, n))).map(|(i, n)| (n, i)).collect());
+        let garments = page.garments.get_or_insert_with(|| tailor::names(&doc.root).into_iter().filter_map(|n| Some((n.clone(), tailor::open(&doc.root, &n).ok()?))).collect());
         let heroes = page.heroes.get_or_insert_with(|| hero::names(&doc.root).into_iter().map(|n| (n.clone(), hero::palette(&n, &doc.root))).collect());
         let x = &mut page.now;
         w::column(ui, &format!("person {tab:?}"), place, |ui| match tab {
@@ -532,8 +537,11 @@ impl Editor {
             Tab::Eyes => eyes(ui, &c, x),
             Tab::Hair => hair(ui, &c, x),
             Tab::Clothes => {
-                dressed(ui, &c, x);
-                wardrobe(ui, &c, x, own);
+                let sewn = sewing(ui, &c, x, garments);
+                if !sewn {
+                    dressed(ui, &c, x);
+                    wardrobe(ui, &c, x, own);
+                }
             }
             Tab::Armour => armour(ui, &c, x),
         });
@@ -706,6 +714,59 @@ fn gowned(ui: &mut Ui, c: &Palette, g: &mut character::Gown) {
         w::maybe(ui, c, name, about, &mut color, Rgb::hex(usual));
         *value = color.map_or(Maybe::On(false), Maybe::Color);
     }
+}
+/// Clothes that were cut and sewn. Says whether any are worn, which take the place of all others.
+fn sewing(ui: &mut Ui, c: &Palette, x: &mut Character, all: &[(String, tailor::Garment)]) -> bool {
+    if x.look != character::Kind::Solid {
+        return false;
+    }
+    let worn = &mut x.outfit.sewn;
+    let mut on = !worn.is_empty();
+    let was = on;
+    w::switch(ui, c, "Sewn clothes", "Cut from flat pieces and sewn, as a tailor does. They hang and move as real cloth", &mut on);
+    if on != was {
+        worn.clear();
+        if let (true, Some(first)) = (on, all.iter().find(|g| g.0 == "summer-dress").or(all.first())) {
+            worn.push(tailor::Worn::Name(first.0.clone()));
+        }
+    }
+    if worn.is_empty() {
+        return false;
+    }
+    let mut move_up = None;
+    for (name, g) in all {
+        let at = worn.iter().position(|p| p.name() == name);
+        let (mut on, was) = (at.is_some(), at.is_some());
+        w::switch(ui, c, &spoken(name), &g.about, &mut on);
+        if on && !was {
+            if worn.len() == tailor::MOST_WORN {
+                worn.pop();
+            }
+            worn.push(tailor::Worn::Name(name.clone()));
+        } else if was && !on && worn.len() > 1 {
+            worn.retain(|p| p.name() != name);
+        } else if let Some(i) = at.filter(|i| *i < worn.len()) {
+            ui.push_id(name, |ui| {
+                for (fabric, stuff) in &g.fabrics {
+                    let old = worn[i].color(fabric).unwrap_or(stuff.color);
+                    let mut now = old;
+                    swatches(ui, c, if fabric == "main" { "Colour".into() } else { spoken(fabric) }.as_str(), &mut now, &CLOTHES);
+                    if now != old {
+                        worn[i].set(fabric, now);
+                    }
+                }
+                if i + 1 < worn.len() && w::wide(ui, c, "Wear it over the others", Some(icon::RAISE), Kind::Plain) {
+                    move_up = Some(i);
+                }
+            });
+        }
+    }
+    if let Some(i) = move_up {
+        let one = worn.remove(i);
+        worn.push(one);
+    }
+    w::about(ui, c, "Ask Claude for others, in words or with a picture, such as a long red coat with brass buttons. It cuts and sews them here, and nothing has to be installed.");
+    true
 }
 /// What was made for this project.
 fn wardrobe(ui: &mut Ui, c: &Palette, x: &mut Character, own: &[(String, clothes::Info)]) {
