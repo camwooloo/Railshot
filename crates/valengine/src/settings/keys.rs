@@ -14,6 +14,8 @@ pub enum Action {
     Secondary,
     Melee,
     LastWeapon,
+    NextWeapon,
+    PreviousWeapon,
     Fire,
     Aim,
     Reload,
@@ -30,13 +32,30 @@ pub enum Action {
     Restart,
 }
 
-pub const ACTIONS: usize = 25;
+pub const ACTIONS: usize = 27;
 pub const WHEEL_UP: i32 = 256;
 pub const WHEEL_DOWN: i32 = 257;
 pub const KEYS: i32 = 258;
 
 pub fn is_wheel(key: i32) -> bool {
     key == WHEEL_UP || key == WHEEL_DOWN
+}
+
+/// The place of the next weapon there is, in the way of `turn`. At the ends it stays, or `wraps` to the other one.
+pub fn slot_after(slot: usize, turn: i32, wraps: bool, has: [bool; 3]) -> usize {
+    let n = has.len() as i32;
+    let mut q = slot as i32 + turn;
+    for _ in 0..n {
+        if !wraps && !(0..n).contains(&q) {
+            break;
+        }
+        let s = q.rem_euclid(n) as usize;
+        if has[s] {
+            return s;
+        }
+        q += turn;
+    }
+    slot
 }
 
 pub struct ActionInfo {
@@ -67,6 +86,8 @@ pub static ACTION_INFOS: [ActionInfo; ACTIONS] = [
     info("secondary", "Equip Secondary Weapon", b'2' as i32),
     info("melee", "Equip Melee Weapon", b'3' as i32),
     info("last_weapon", "Equip Last Used Weapon", 0),
+    info("next_weapon", "Equip Next Weapon", WHEEL_UP),
+    info("previous_weapon", "Equip Previous Weapon", WHEEL_DOWN),
     info("fire", "Primary Fire", 0x01),
     info("aim", "Alternate Fire / Aim Down Sights", 0x02),
     info("reload", "Reload", b'R' as i32),
@@ -211,5 +232,21 @@ impl Toggle {
         }
         self.before = pressed;
         self.on
+    }
+}
+
+#[cfg(test)]
+mod next_weapon_tests {
+    use super::slot_after;
+
+    #[test]
+    fn the_wheel_finds_the_next_weapon() {
+        let all = [true; 3];
+        assert_eq!(slot_after(0, 1, false, all), 1);
+        assert_eq!(slot_after(2, 1, false, all), 2);
+        assert_eq!(slot_after(2, 1, true, all), 0);
+        assert_eq!(slot_after(0, -1, true, all), 2);
+        assert_eq!(slot_after(0, 1, false, [true, false, true]), 2);
+        assert_eq!(slot_after(2, -1, false, [false, false, true]), 2);
     }
 }

@@ -126,6 +126,8 @@ impl App {
             Action::Secondary,
             Action::Melee,
             Action::LastWeapon,
+            Action::NextWeapon,
+            Action::PreviousWeapon,
         ];
         to.leaves |= leave.into_iter().any(|a| k.clicked[a]);
         // the click that chose something in a menu does not throw a knife
@@ -326,9 +328,9 @@ impl App {
             }
             if hit.found {
                 f.hit_effect(&hit, eye + dir * hit.dist, dir, 1.0);
-                if hit.region == Region::Head {
+                if hit.damage > 0.0 && hit.region == Region::Head {
                     head = true;
-                } else {
+                } else if hit.damage > 0.0 {
                     body = true;
                 }
                 if hit.killed {
@@ -369,7 +371,7 @@ impl App {
                 a.killed(true);
             }
         }
-        self.life = self.mode.life_after_kill(self.life);
+        self.life = self.mode.life_after_kill(self.life, &self.settings);
     }
 
     pub(super) fn hud_abilities(&mut self) {

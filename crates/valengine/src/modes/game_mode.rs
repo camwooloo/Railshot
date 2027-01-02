@@ -56,6 +56,8 @@ impl GameMode {
             _ => open_map(s),
         };
         r.armor = s.bots_armor > 0.0 || r.everyone;
+        // the deathmatch keeps the rules of the game
+        r.headshot_only = s.headshot_only > 0.0 && !r.everyone;
         r.shoot_back = r.everyone || (s.bots_shoot > 0.0 && player_alive);
         r.player_out = r.everyone && !player_alive;
         apply_rank(&mut r, s.bots_rank as usize);
@@ -68,11 +70,17 @@ impl GameMode {
     }
 
     /// Like the deathmatch kit.
-    pub fn life_after_kill(&self, life: f32) -> f32 {
-        match self {
-            Self::Drill { heals: false, .. } => life,
-            _ => FULL_LIFE,
-        }
+    pub fn life_after_kill(&self, life: f32, s: &Settings) -> f32 {
+        let (heals, everyone) = match self {
+            Self::Drill { heals, bots } => (*heals, bots.everyone),
+            _ => (true, false),
+        };
+        let heals = match s.heal_on_kill {
+            on if on >= 1.5 && !everyone => false,
+            on if on >= 0.5 && !everyone => true,
+            _ => heals,
+        };
+        if heals { FULL_LIFE } else { life }
     }
 
     pub fn endless_magazine(&self, s: &Settings) -> bool {
@@ -121,5 +129,43 @@ fn open_map(s: &Settings) -> BotRules {
         control: 0.61,
         guns,
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn drill(heals: bool, everyone: bool) -> GameMode {
+        let bots = BotRules {
+            everyone,
+            ..BotRules::default()
+        };
+        GameMode::Drill {
+            bots: Box::new(bots),
+            heals,
+        }
+    }
+
+    #[test]
+    fn healing_follows_the_setting_except_in_a_deathmatch() {
+        let with = |heal_on_kill| Settings {
+            heal_on_kill,
+            headshot_only: 1.0,
+            ..Settings::default()
+        };
+        let after = |m: &GameMode, v| m.life_after_kill(40.0, &with(v));
+        let (attack, deathmatch) = (drill(false, false), drill(true, true));
+        assert_eq!(
+            [0.0, 1.0, 2.0].map(|v| after(&attack, v)),
+            [40.0, FULL_LIFE, 40.0]
+        );
+        assert_eq!(
+            [0.0, 1.0, 2.0].map(|v| after(&GameMode::OpenMap, v)),
+            [FULL_LIFE, FULL_LIFE, 40.0]
+        );
+        assert_eq!(after(&deathmatch, 2.0), FULL_LIFE);
+        assert!(attack.bot_rules(&with(0.0), true).headshot_only);
+        assert!(!deathmatch.bot_rules(&with(0.0), true).headshot_only);
     }
 }

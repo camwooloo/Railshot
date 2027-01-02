@@ -255,10 +255,26 @@ impl App {
         if kit.dropdown("Ammo", &mut ammo, &ways, None, &[]) {
             s.drill_ammo = ammo as f32;
         }
+        let mut heal = s.heal_on_kill as usize;
+        let hint = "By mode: defense drills heal on each kill and attack drills do not.";
+        if kit.dropdown(
+            "Heal on Kill",
+            &mut heal,
+            &["By mode", "On", "Off"],
+            Some(hint),
+            &[],
+        ) {
+            s.heal_on_kill = heal as f32;
+        }
         self.ability_row(kit);
         let s = &mut self.settings;
         kit.on_off_number("Bots Shoot Back", &mut s.bots_shoot, None);
         kit.on_off_number("Armor", &mut s.bots_armor, None);
+        kit.on_off_number(
+            "Headshot Only",
+            &mut s.headshot_only,
+            Some("Only headshots deal damage to bots."),
+        );
         kit.on_off_number("Show Hitboxes", &mut s.bots_hitboxes, None);
     }
 
@@ -280,6 +296,11 @@ impl App {
         }
         let s = &mut self.settings;
         kit.on_off_number("Armor", &mut s.bots_armor, None);
+        kit.on_off_number(
+            "Headshot Only",
+            &mut s.headshot_only,
+            Some("Only headshots deal damage to bots."),
+        );
         kit.on_off_number("Show Hitboxes", &mut s.bots_hitboxes, None);
         self.ability_row(kit);
     }

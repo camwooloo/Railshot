@@ -227,6 +227,8 @@ fn action_of(name: &str) -> Option<Action> {
         "Activate_Secondary" => Secondary,
         "Activate_Melee" => Melee,
         "EquipLastUsed" => LastWeapon,
+        "NextWeapon" => NextWeapon,
+        "PrevWeapon" => PreviousWeapon,
         "Activate_GrenadeAbility" => AbilityC,
         "Activate_Ability1" => AbilityQ,
         "Activate_Ability2" => AbilityE,
@@ -422,6 +424,12 @@ pub fn import(settings: &mut Settings, account: &Path) -> Result<ValorantImport,
     read_flag(
         "AutoEquipPrioritizeStrongest",
         &mut next.auto_equip,
+        false,
+        false,
+    );
+    read_flag(
+        "MouseWheelWrapsInventory",
+        &mut next.cycle_wraps,
         false,
         false,
     );

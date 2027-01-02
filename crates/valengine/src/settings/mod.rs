@@ -5,7 +5,7 @@ pub mod valorant;
 use crate::math::clamp;
 use crate::text::{Reader, short};
 use crate::ui::crosshair::Crosshair;
-use keys::{ACTION_INFOS, ACTIONS, KEYS, Keys};
+use keys::{ACTION_INFOS, ACTIONS, Action, KEYS, Keys, is_wheel};
 use std::path::Path;
 
 pub const MAX_CROSSHAIRS: usize = 15;
@@ -67,7 +67,11 @@ pub struct Settings {
     pub left_handed: f32,
     /// Which weapon comes back after the spike or an ability: 0 the most recent one, 1 the strongest.
     pub auto_equip: f32,
+    /// Next and previous weapon: 1 goes around, from the knife to the primary weapon; 0 stops at the ends, as the game comes.
+    pub cycle_wraps: f32,
     pub bots_armor: f32,
+    /// Only headshots deal damage to bots.
+    pub headshot_only: f32,
     pub bots_shoot: f32,
     pub bots_hitboxes: f32,
     /// The announcer and the agents speak.
@@ -80,6 +84,8 @@ pub struct Settings {
     pub bots_rank: f32,
     /// In drills: 0 the magazine never empties, 1 only the reserve, 2 as in a match.
     pub drill_ammo: f32,
+    /// 0 by mode (defense heals, attack does not), 1 always heal to full, 2 never heal.
+    pub heal_on_kill: f32,
     /// Kills that win a deathmatch.
     pub deathmatch_goal: f32,
     /// See BotHighlight.
@@ -130,7 +136,9 @@ impl Default for Settings {
             endless_abilities: 0.0,
             left_handed: 0.0,
             auto_equip: 1.0,
+            cycle_wraps: 0.0,
             bots_armor: 1.0,
+            headshot_only: 0.0,
             bots_shoot: 1.0,
             bots_hitboxes: 0.0,
             narration: 1.0,
@@ -139,6 +147,7 @@ impl Default for Settings {
             bots_gun: 13.0,
             bots_rank: 3.0,
             drill_ammo: 1.0,
+            heal_on_kill: 0.0,
             deathmatch_goal: 40.0,
             outline: 1.0,
             outline_color: 0.0,
@@ -157,7 +166,7 @@ const KEY_PREFIX: &str = "key.";
 
 impl Settings {
     /// Everything in the file with its name and limits, in its order.
-    pub(crate) fn fields(&mut self) -> [(&'static str, &mut f32, f32, f32); 46] {
+    pub(crate) fn fields(&mut self) -> [(&'static str, &mut f32, f32, f32); 49] {
         [
             ("sens", &mut self.sens, 0.001, 10.0),
             ("ads_sens", &mut self.ads_sens, 0.01, 10.0),
@@ -184,6 +193,7 @@ impl Settings {
             ("endless_abilities", &mut self.endless_abilities, 0.0, 1.0),
             ("left_handed", &mut self.left_handed, 0.0, 1.0),
             ("auto_equip", &mut self.auto_equip, 0.0, 1.0),
+            ("cycle_wraps", &mut self.cycle_wraps, 0.0, 1.0),
             ("volume", &mut self.volume, 0.0, 1.0),
             ("narration", &mut self.narration, 0.0, 1.0),
             ("music_volume", &mut self.music_volume, 0.0, 1.0),
@@ -202,8 +212,10 @@ impl Settings {
             ("bots_weapon", &mut self.bots_gun, -1.0, 19.0),
             ("bots_rank", &mut self.bots_rank, 0.0, 8.0),
             ("drill_ammo", &mut self.drill_ammo, 0.0, 2.0),
+            ("heal_on_kill", &mut self.heal_on_kill, 0.0, 2.0),
             ("deathmatch_goal", &mut self.deathmatch_goal, 5.0, 100.0),
             ("bots_armor", &mut self.bots_armor, 0.0, 1.0),
+            ("headshot_only", &mut self.headshot_only, 0.0, 1.0),
             ("bots_hitboxes", &mut self.bots_hitboxes, 0.0, 1.0),
             ("kill_banner", &mut self.kill_banner, 0.0, 1.0),
             ("skull", &mut self.skull, 0.0, 1.0),
@@ -252,6 +264,12 @@ impl Settings {
             {
                 *target = clamp(v, lo, hi);
             }
+        }
+        // who already had something on one side of the wheel does not get a weapon on the other
+        let wheel = [Action::NextWeapon as usize, Action::PreviousWeapon as usize];
+        let taken = |o: usize| read[o] && self.keys.0[o].into_iter().any(is_wheel);
+        if wheel.iter().all(|i| !read[*i]) && (0..ACTIONS).any(taken) {
+            wheel.into_iter().for_each(|i| self.keys.0[i] = [0; 2]);
         }
         // an action newer than the file does not take a key that already does something
         for i in 0..ACTIONS {

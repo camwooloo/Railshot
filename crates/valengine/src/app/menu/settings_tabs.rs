@@ -221,7 +221,24 @@ impl App {
                 kit.pair("Sniper Rifle Aim", &mut s.toggle_scope, ways, None);
                 self.key_rows(kit, &[Reload, Inspect]);
                 kit.section("EQUIP");
-                self.key_rows(kit, &[Primary, Secondary, Melee, LastWeapon]);
+                self.key_rows(
+                    kit,
+                    &[
+                        Primary,
+                        Secondary,
+                        Melee,
+                        LastWeapon,
+                        NextWeapon,
+                        PreviousWeapon,
+                    ],
+                );
+                let wraps = &mut self.settings.cycle_wraps;
+                let hint = "After the knife comes the primary weapon again.";
+                kit.on_off_number(
+                    "Cycle to Next/Prev Weapon Wraps Inventory",
+                    wraps,
+                    Some(hint),
+                );
                 kit.pair(
                     "Auto-Equip Prioritizes",
                     &mut self.settings.auto_equip,

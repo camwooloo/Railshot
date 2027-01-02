@@ -118,6 +118,8 @@ pub struct BotRules {
     pub living: i32,
     pub mode: BotsMode,
     pub armor: bool,
+    /// Only headshots deal damage to bots.
+    pub headshot_only: bool,
     pub dist_min: f32,
     pub dist_max: f32,
     pub respawn: f32,
@@ -156,6 +158,7 @@ impl Default for BotRules {
             living: 5,
             mode: BotsMode::Blended,
             armor: true,
+            headshot_only: false,
             dist_min: 600.0,
             dist_max: 3500.0,
             respawn: 1.0,
@@ -2241,6 +2244,10 @@ impl Bots {
             return a;
         }
         let which = a.who as usize;
+        if self.rules.headshot_only && a.region != Region::Head {
+            a.damage = 0.0;
+            return a;
+        }
         a.damage = damage.at(a.dist, a.region as usize);
         let left = walls.map_or(1.0, |w| w.left(a.dist));
         a.damage *= left;

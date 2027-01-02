@@ -7,7 +7,7 @@ use crate::physics::collision::UNTYPED;
 use crate::player::footsteps::Foot;
 use crate::player::movement::{Command, MovementSettings, STEP, step_movement};
 use crate::render::renderer::Camera;
-use crate::settings::keys::Action;
+use crate::settings::keys::{Action, slot_after};
 use crate::ui::chat_log::Channel;
 use crate::ui::crosshair::degrees_per_count;
 use crate::ui::game::Kill;
@@ -63,13 +63,22 @@ impl App {
             return;
         }
         let clicked = self.keys.clicked;
+        let turn =
+            i32::from(clicked[Action::NextWeapon]) - i32::from(clicked[Action::PreviousWeapon]);
+        let has = [
+            !self.loadout[0].is_empty(),
+            !self.loadout[1].is_empty(),
+            true,
+        ];
+        let wraps = self.settings.cycle_wraps > 0.0;
+        let wanted = (turn != 0).then(|| slot_after(self.hand, turn, wraps, has));
         for (q, a) in [Action::Primary, Action::Secondary].into_iter().enumerate() {
-            if clicked[a] && self.hand != q {
+            if (clicked[a] || wanted == Some(q)) && self.hand != q {
                 self.take(q);
                 break;
             }
         }
-        if clicked[Action::Melee] {
+        if clicked[Action::Melee] || wanted == Some(2) {
             self.hand = 2;
         } else if clicked[Action::LastWeapon] {
             // with an ability in the hands, the last weapon is the one that was there before it

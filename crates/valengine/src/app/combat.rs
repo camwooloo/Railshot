@@ -90,7 +90,7 @@ impl Fight {
         let h = impacts::Hit {
             region: hit.region,
             killed: hit.killed,
-            blood: self.blood,
+            blood: self.blood && hit.damage > 0.0,
             dist: hit.dist,
             falloff,
             rider,
@@ -160,9 +160,9 @@ impl WeaponEvents for Fight {
             let left = b.path.left(c.dist);
             let falloff = damage.falloff(c.dist) * left;
             self.hit_effect(&c, b.from + b.dir * c.dist, b.dir, falloff);
-            if c.region == Region::Head {
+            if c.damage > 0.0 && c.region == Region::Head {
                 head = true;
-            } else {
+            } else if c.damage > 0.0 {
                 body = true;
             }
             if c.killed {
@@ -444,7 +444,7 @@ impl App {
                     for (i, (hit, _)) in kills.iter().enumerate() {
                         self.narrate_kill(hit, false, (kills.len() - 1 - i) as i32);
                     }
-                    self.life = self.mode.life_after_kill(self.life);
+                    self.life = self.mode.life_after_kill(self.life, &self.settings);
                     self.reward_kills(kills.len());
                 }
                 Done::Swing(g, which) => self.knife_swing(&g, which),
@@ -491,7 +491,7 @@ impl App {
             self.celebrate_kill(true, false, false);
             self.feed_kill(&c, KNIFE, false);
             self.narrate_kill(&c, true, 0);
-            self.life = self.mode.life_after_kill(self.life);
+            self.life = self.mode.life_after_kill(self.life, &self.settings);
             self.reward_kills(1);
         }
     }
