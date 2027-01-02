@@ -90,6 +90,11 @@ Var Before
   ClearErrors
 !macroend
 
+; Explorer then shows the right icon at once.
+!macro FilesChanged
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+!macroend
+
 Function .onInit
   ReadRegStr $Before HKCU "Software\Railshot" "Version"
   ${GetParameters} $R0
@@ -134,6 +139,12 @@ Section "Railshot"
   ${If} $Before == ""
     CreateShortcut "$DESKTOP\Railshot.lnk" "$INSTDIR\railshot-start.exe"
   ${EndIf}
+  ; A double click on a project opens it. Only for this person, as everything here.
+  WriteRegStr HKCU "Software\Classes\Railshot.Project" "" "Railshot project"
+  WriteRegStr HKCU "Software\Classes\Railshot.Project\DefaultIcon" "" "$INSTDIR\railshot-start.exe,0"
+  WriteRegStr HKCU "Software\Classes\Railshot.Project\shell\open\command" "" '"$INSTDIR\railshot-start.exe" "%1"'
+  WriteRegStr HKCU "Software\Classes\.railshot" "" "Railshot.Project"
+  !insertmacro FilesChanged
   !insertmacro Step 6 "Adding the uninstaller"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\Railshot" "Path" "$INSTDIR"
@@ -194,6 +205,18 @@ Section "Uninstall"
   !insertmacro Step 4 "Taking the shortcuts away"
   Delete "$SMPROGRAMS\Railshot.lnk"
   Delete "$DESKTOP\Railshot.lnk"
+  ; Only what is ours: another copy of Railshot may open projects by now.
+  ReadRegStr $R0 HKCU "Software\Classes\Railshot.Project\shell\open\command" ""
+  ${If} $R0 == '"$INSTDIR\railshot-start.exe" "%1"'
+    DeleteRegKey HKCU "Software\Classes\Railshot.Project"
+    ReadRegStr $R0 HKCU "Software\Classes\.railshot" ""
+    ${If} $R0 == "Railshot.Project"
+      DeleteRegValue HKCU "Software\Classes\.railshot" ""
+      ; Programs that the person chose for these files by hand keep their place in it.
+      DeleteRegKey /ifempty HKCU "Software\Classes\.railshot"
+    ${EndIf}
+    !insertmacro FilesChanged
+  ${EndIf}
   !insertmacro Step 4 "Removing the files"
   !insertmacro Away "railshot.exe"
   !insertmacro Away "railshot-mcp.exe"
