@@ -306,7 +306,7 @@ fn city(m: &mut Map2, p: &Plan, half: f32, core: f32, side: f32) {
                 }
                 m.put("walkway", 1 + m.ops.len() as u32 % 3, [x + s * 7.5, 0.0, z], s * 90.0);
                 m.house(x + s * front, z, -s * 90.0);
-                if (k + i) % 2 != 0 {
+                if (k + i) % 2 != 0 && k.abs() != 4 {
                     m.put("town-garden", 3 + (k.rem_euclid(2)) as u32, [x + s * 6.9, 0.12, z + if s > 0.0 { -4.0 } else { 4.0 }], k as f32 * 70.0);
                 }
                 if (k + i) % 2 == 0 {

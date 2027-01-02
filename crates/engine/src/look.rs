@@ -344,7 +344,7 @@ pub fn built_in() -> Vec<Style> {
             stars: 0.25, clouds: 0.72, cloud_strokes: 0.5, sky_top: Rgb::hex(0x24506a), sky_horizon: Rgb::hex(0xc9a27c), sky_ground: Rgb::hex(0x3a3632), sky_strength: 1.3, ambient: Rgb::hex(0x9ab4bc), ambient_strength: 0.3,
             sun_strength: 2.2, sun_color: Rgb::hex(0xffc08a), sun_turn: -62.0, sun_height: 27.0, sun_softness: 1.5, wetness: 0.4, mist: Rgb::hex(0x5a6a6c), mist_density: 0.003, haze: 1.3,
             shafts: 1.0, dust: 0.2, bloom: 0.12, halo: 0.14, sharpness: 0.4, contrast: 1.06, saturation: 1.12, exposure: 1.4, bounce: 1.3, occlusion: 1.1, texture_detail: 0.6, weathering: 0.45,
-            rim_light: 0.35, figure_light: 0.5, shadow_tint: Rgb::hex(0xdcecee), highlight_tint: Rgb::hex(0xfff2e0), vignette: 0.25, tone: Tone::Film, adapt: 0.0, ..day.clone()
+            rim_light: 0.35, figure_light: 0.28, shadow_tint: Rgb::hex(0xdcecee), highlight_tint: Rgb::hex(0xfff2e0), vignette: 0.25, tone: Tone::Film, adapt: 0.0, ..day.clone()
         }),
         style("comic-ink", "Black ink on paper: thick lines, hard shadows and few colours. For graphic novels", Environment {
             outline: 4.0, outline_color: Rgb::hex(0x050406), saturation: 0.55, contrast: 1.3, exposure: 1.15, sun_height: 32.0, sun_strength: 4.6, bounce: 1.1, occlusion: 1.2,
