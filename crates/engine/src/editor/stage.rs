@@ -531,12 +531,15 @@ impl Stage {
         let rig = self.trial.as_ref().map(|t| &t.rig).or_else(|| doc.library.find(&self.model).and_then(|i| doc.library.models[i].1.rig.as_ref()));
         let Some(rig) = rig.filter(|_| self.moving() || !self.bent.is_empty()) else { return HashMap::new() };
         // The animations may have changed since the last step, which begins anew then.
-        let mut pose = if self.motion.fits(rig) && (self.trial.is_some() || self.motion.playing_any()) { self.motion.pose(rig, self.late / STEP) } else { rig.rest.clone() };
-        if self.bent.len() == rig.hinges.len() {
+        let plays = self.motion.fits(rig) && (self.trial.is_some() || self.motion.playing_any());
+        let mut pose = if plays { self.motion.pose(rig, self.late / STEP) } else { rig.rest.clone() };
+        let pulled = !self.bent.is_empty() && self.bent.len() == rig.hinges.len();
+        if pulled {
             rig.bend(&mut pose, &self.bent);
         }
         let face = Face { shown: self.motion.shown_face(&rig.moods), wanted: self.motion.face };
-        HashMap::from([(1, (rig.figure(&pose), face))])
+        let figure = if plays && !pulled { self.motion.figure(rig, self.late / STEP) } else { rig.figure(&pose) };
+        HashMap::from([(1, (figure, face))])
     }
 }
 

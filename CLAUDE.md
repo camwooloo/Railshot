@@ -85,6 +85,8 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
 | `rig/steps.rs`, `rig/hold.rs` | Starting and stopping by the metres that are left, and holding planted feet in place while one movement goes over into another |
 | `motion/` | The studio for movements: `library.rs` the 234 that come along, `read.rs` the body they are made for, `fit.rs` giving them to any figure, `make.rs` cutting, joining and changing them, `bring.rs` importing recordings, `give.rs` who has what, `usual.rs` what the anime characters have from it, `tools.rs` for AI tools. The page is `editor/motions.rs` |
+| `cloth.rs` | Cloth that hangs and moves by itself, such as the skirts of a gown: points joined by threads, worked out on threads of its own |
+| `shaders/cloth.wgsl` | Satin, brocade and thin silk, for every material with `fabric` in its `material.json` (`surface.rs`) |
 | `limbs.rs` | Finds the limbs of any skeleton, and sets feet on stairs and slopes |
 | `limp.rs` | Bodies that fall by physics, come to rest and get up |
 | `cutscene.rs` | Cutscenes: the format, playing them in a game and looking at any moment of one. `GUIDE` in it is what AI tools read |
@@ -243,6 +245,10 @@ People make their own clothes in their own project: `clothes/NAME/` has `piece.g
 Scripts run only after the person switched it on in the settings (`pc::scripts_allowed`, off at first). No command or MCP tool may ever change that switch.
 Those scripts use `tools/blender/clothes.py` and `body.py`, which are compiled in and may need nothing but Blender and numpy. After a change there: `cargo test -p railshot -- --ignored makes_every_example` (needs Blender), and keep `blender/guide.txt` right.
 `outfit.crown` gives a crown, a mask, headphones, a headset or a helmet, `outfit.knee_pads` pads on trousers, `scarf: false` a high collar, and `torn` streaming rags. `thorn-queen` in the scene `crimson-hall` shows them.
+`outfit.gown` takes the place of all other clothes with a dress of real cloth (`kit/anime/gown.rs`): the skirts are cut and sewn to the waist, fall when the character is made, and then hang, swing and flare by themselves.
+- The points of a cloth are joints behind those of the bones, so the graphics card bends it like skin and nothing else has to know of it. Keep it that way. It is worked out on other threads for the next step, with the body where it will be by then, and sleeps when nobody is near.
+- What it costs: `cargo test --profile fast -p railshot cloth_costs -- --ignored --nocapture`. Silk and thin silk have pipelines of their own, made when the first such material is seen. Scenes without them pay nothing.
+- Thin silk (`sheer` in `fabric`) is drawn after everything solid and the sky. It gives no shadow and stands in no mirror.
 All characters of one height have the same box, so changing hair or clothes never stretches those already placed.
 
 `import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the
