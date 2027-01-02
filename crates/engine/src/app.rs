@@ -382,6 +382,8 @@ struct Engine {
     film_time: Option<f32>,
     /// Which moment of a cutscene the picture shows, and what lies over the running game.
     film_seen: u64,
+    /// The picture was drawn without the roofs of a map.
+    roofless: bool,
     /// What lies around by itself.
     strewn: crate::strew::Strewn,
     overlay: Overlay,
@@ -482,6 +484,7 @@ impl Engine {
             film: None,
             film_time: None,
             film_seen: 0,
+            roofless: false,
             strewn: Default::default(),
             overlay: Overlay::default(),
             walk: None,
@@ -1454,6 +1457,9 @@ impl Engine {
             // Back to the scene as it is.
             self.seen.1 = 0;
         }
+        if std::mem::replace(&mut self.roofless, self.editor.without_roofs()) != self.editor.without_roofs() {
+            self.seen.1 = 0;
+        }
         let changed = self.seen.1 != revision;
         if changed {
             if rebuild
@@ -1514,7 +1520,10 @@ impl Engine {
                 renderer.set_lights(&doc.lights(&f.world.scene.objects, &poses));
             }
             (None, None) if changed => {
-                let (objects, still) = (&self.doc.scene.objects, Default::default());
+                let still = Default::default();
+                // Somebody who paints a map looks into it from above.
+                let open: Option<Vec<_>> = self.editor.without_roofs().then(|| crate::plan::without_roofs(&self.doc.scene.objects)).flatten();
+                let objects = open.as_ref().unwrap_or(&self.doc.scene.objects);
                 let mut shown = vec![];
                 let mut items = self.doc.items(objects, &still, &Default::default(), &mut shown);
                 items.extend_from_slice(self.doc.strew(&mut self.strewn, &self.doc.scene));
@@ -1978,7 +1987,7 @@ impl Engine {
                 Err(e) => note = Some(e),
             },
             // The editor has done these already.
-            Next::Want(Want::Play | Want::Export) => {}
+            Next::Want(Want::Play | Want::Export) | Next::Map(_) => {}
             Next::Want(Want::NewCharacter) => note = {
                 self.editor.go_to(Desk::Characters);
                 self.editor.meet();
@@ -2713,6 +2722,7 @@ impl Engine {
                 Ok(json!({ "cutscene": name, "seconds": cut.seconds, "moments": seen, "notes": cut.troubles(&self.doc.scene, &self.doc.library),
                     "width": sheet.width, "height": sheet.height, "png": base64::prelude::BASE64_STANDARD.encode(sheet.png()?) }))
             }
+            "plan_guide" => Ok(json!({ "guide": crate::plan::guide() })),
             "lanes_guide" => Ok(json!({ "guide": crate::lanes::rules::guide(), "match": crate::lanes::change::summary(&self.doc.scene) })),
             "script_guide" => Ok(json!({ "guide": script::guide() })),
             "read_script" => {

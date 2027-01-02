@@ -130,7 +130,7 @@ impl Doc {
     /// Load the models that these changes name. Returns with an error if one can't be found.
     pub fn load_for(&mut self, ops: &[Value]) -> Result<(), String> {
         let folder = self.root.join("models");
-        let names: Vec<String> = ops.iter().flat_map(|op| models_of(&crate::lanes::change::whole(&self.scene, op))).collect();
+        let names: Vec<String> = ops.iter().flat_map(|op| if op["op"] == "plan" { crate::plan::models_of(&self.scene, op) } else { models_of(&crate::lanes::change::whole(&self.scene, op)) }).collect();
         self.make_blocks(names.iter().map(|n| n.as_str()));
         for name in names {
             if Rc::make_mut(&mut self.library).need(&folder, &name)? {
@@ -1271,6 +1271,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
         "land" => crate::land::apply(scene, op),
         "enemy" => crate::foes::change(scene, op, library),
         "lanes" => crate::lanes::change(scene, op, library),
+        "plan" => crate::plan::change(scene, op, library),
         "match" => crate::lanes::change::change(scene, op, library),
         "weapons" => crate::arms::change(scene, op, library),
         "delete" => {
@@ -1366,7 +1367,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             Ok(json!({ "scene": scene.name }))
         }
         "cutscene" => cutscene(scene, op, library),
-        other => Err(format!("unknown op '{other}'. Use add, place, row, scatter, land, enemy, update, delete, environment, scene or cutscene")),
+        other => Err(format!("unknown op '{other}'. Use add, place, row, scatter, plan, land, enemy, update, delete, environment, scene or cutscene")),
     }
 }
 

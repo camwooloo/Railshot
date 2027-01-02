@@ -1,0 +1,58 @@
+[
+  {
+    "name": "harbour", "label": "Harbour town", "about": "Sunny streets between painted houses, for games with two teams or a quiet walk", "style": "realistic-day",
+    "wall": "tac-wall", "walls": [[0.16, "tac-window"], [0.25, "tac-shutter"], [0.43, "tac-wall-window"], [0.53, "tac-wall-door"], [0.62, "tac-wall-niche"]],
+    "upper": "tac-wall-upper", "corner": "tac-corner", "vine": "tac-vine", "door": "tac-doorway", "arch": "tac-gateway", "window": "tac-window",
+    "floor": "tac-floor", "raised": "tac-platform", "stairs": "tac-stairs", "ramp": "tac-ramp", "goal": "tac-site", "sign": "tac-sign",
+    "ground": ["flagstone", "#b9ab90"], "body": ["plaster", "#b8a78c"], "roof": ["plaster", "#cfc4b0"], "gate": ["steel", "#4e5f6c"],
+    "lamp": { "block": "tac-lamp", "up": 3.0 }, "around": "tac-house",
+    "hang": [
+      { "upto": 0.10, "block": "tac-pipes", "up": 0.0, "out": 0.2 }, { "upto": 0.20, "block": "tac-cooler", "up": 2.6, "out": 0.22, "variants": 1 },
+      { "upto": 0.36, "block": "tac-lamp", "up": 3.0, "out": 0.22, "variants": 1 }, { "upto": 0.44, "block": "tac-canopy", "up": 0.0, "out": 0.2 }, { "upto": 0.54, "block": "tac-balcony", "up": 4.3, "out": 0.2, "tall": true }
+    ],
+    "green": ["bush", "flowers", "grass"],
+    "things": {
+      "x": [["tac-crate", 0, 0], ["tac-crate", 1.25, 0.2]], "X": [["tac-crate-large", 0, 0], ["tac-crate", 1.5, 0.3]], "s": [["tac-crate-stack", 0, 0]],
+      "b": [["tac-barrier", -1.05, 0], ["tac-barrier", 1.05, 0]], "l": [["tac-low-wall", 0, 0]], "p": [["tac-planter", 0, 0]], "o": [["tac-column", 0, 0]],
+      "g": [["tac-generator", 0, 0]], "r": [["tac-reel", 0, 0], ["tac-barrel", 1.2, 0.5]], "c": [["tac-case", 0, 0]], "t": [["palm-tree", 0, 0]], "i": [["street-lamp", 0, 0]]
+    }
+  },
+  {
+    "name": "dungeon", "label": "Dungeon", "about": "Rooms of old stone by torchlight, for adventures with keys, doors and monsters", "style": "dark-hall",
+    "wall": "dungeon-wall", "variants": 3, "door": "dungeon-arch", "arch": "dungeon-arch", "floor": "dungeon-floor", "bars": "portcullis",
+    "ground": ["stone", "#77706a"], "body": ["stone", "#5d5853"], "roof": ["stone", "#5d5853"], "gate": ["iron", "#3b3b40"],
+    "lamp": { "block": "wall-torch", "up": 2.0 }, "danger": ["ember_basalt", null],
+    "hang": [{ "upto": 0.2, "block": "wall-torch", "up": 2.0, "out": 0.4, "variants": 1 }],
+    "green": ["mushrooms", "fern"],
+    "things": {
+      "x": [["crate", 0, 0], ["barrel", 1.2, 0.3]], "X": [["statue", 0, 0]], "s": [["goods", 0, 0]], "b": [["rubble", 0, 0]], "l": [["garden-wall", 0, 0]],
+      "p": [["table", 0, 0], ["chair", 1.3, 0.2]], "o": [["pillar", 0, 0]], "g": [["bookshelf", 0, 0]], "r": [["barrel", 0, 0], ["barrel", 0.9, 0.4]], "c": [["chest", 0, 0]],
+      "t": [["crystals", 0, 0]], "i": [["brazier", 0, 0]]
+    }
+  },
+  {
+    "name": "station", "label": "Space station", "about": "Halls of metal with strips of light, for science fiction", "style": "space",
+    "wall": "station-wall", "variants": 3, "door": "station-door", "arch": "station-door", "floor": "station-floor",
+    "ground": ["steel", "#59626c"], "body": ["steel", "#39414a"], "roof": ["steel", "#39414a"], "gate": ["steel", "#c86a32"], "danger": ["glowing", "#37e0a0"],
+    "green": ["plant-pot"],
+    "things": {
+      "x": [["space-crate", 0, 0], ["space-crate", 1.5, 0.3]], "X": [["space-crate", 0, 0, 1.7]], "s": [["space-crate", -0.7, 0], ["space-crate", 0.7, 0], ["space-crate", 0, 0, 1, 1.2]],
+      "b": [["barrier", -1.05, 0], ["barrier", 1.05, 0]], "p": [["plant-pot", 0, 0]], "o": [["energy-core", 0, 0]], "g": [["console", 0, 0]], "r": [["tac-barrel", 0, 0], ["tac-barrel", 0.9, 0.4]],
+      "c": [["tac-case", 0, 0]], "t": [["crystals", 0, 0]], "i": [["neon-sign", 0, 0]]
+    }
+  },
+  {
+    "name": "forest", "label": "Forest", "about": "Paths and clearings between trees, for walks, quests and animals", "style": "golden-hour",
+    "thicket": ["pine-tree", "oak-tree", "birch-tree", "pine-tree"], "under": ["bush", "fern", "rock"], "variants": 3, "stairs": "stone-stairs", "vanish": true,
+    "ground": ["grass", null], "body": ["grass", null], "roof": ["walnut", null], "gate": ["walnut", "#7a5a3c"], "danger": ["ceramic", "#2f7f93"],
+    "green": ["grass", "flowers", "fern"],
+    "things": {
+      "x": [["crate", 0, 0], ["barrel", 1.2, 0.3]], "X": [["rock", 0, 0]], "s": [["goods", 0, 0]], "b": [["log", 0, 0]], "l": [["garden-wall", 0, 0]], "p": [["bush", -0.6, 0], ["bush", 0.7, 0.2]],
+      "o": [["ruin-column", 0, 0]], "g": [["cart", 0, 0]], "r": [["stump", 0, 0]], "c": [["chest", 0, 0]], "t": [["oak-tree", 0, 0]], "i": [["street-lamp", 0, 0]]
+    }
+  },
+  {
+    "name": "plain", "label": "Plain shapes", "about": "Only simple boxes, to try out a shape before it gets a look. The fastest to build and to draw", "style": "realistic-day",
+    "ground": ["plaster", "#a9afb8"], "body": ["plaster", "#6f7a8a"], "roof": ["plaster", "#8d97a5"], "gate": ["plaster", "#e0a03c"], "danger": ["glowing", "#ff5a30"], "things": {}
+  }
+]

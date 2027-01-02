@@ -82,13 +82,20 @@ pub struct Tool {
     pub asks: [&'static str; 3],
 }
 
-pub const TOOLS: [Tool; 16] = [
+pub const TOOLS: [Tool; 17] = [
     Tool {
         name: "Scene",
         title: "Build a scene",
         about: "Place things, light them and walk around in them.",
         icon: icon::SCENE,
         asks: ["Build a village with a well, a bakery and rooftops I can climb.", "Move the tower back and put a path in front of it.", "Hide three coins where you have to jump."],
+    },
+    Tool {
+        name: "Map",
+        title: "Draw a map",
+        about: "Paint a plan from above, and a whole place with walls, stairs and doors grows beside it.",
+        icon: icon::MAP,
+        asks: ["Make a small dungeon with a locked gate, three coins and a boss at the end.", "Draw a fair map for two teams with two goals and a raised middle.", "The way to goal B is too long, open a shortcut."],
     },
     Tool {
         name: "Land",
