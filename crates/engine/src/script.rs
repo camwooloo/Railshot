@@ -62,6 +62,10 @@ OBJECTS  `self` is the object the script belongs to (nil in a scene script).
   o.data        a table to keep anything in. Other scripts can read and change it. It starts with the object's `data`
                 from change_scene, so one script can serve many objects with different settings
   o:move_to(v)  place it there at once. Setting o.position moves it smoothly, and carries a player who stands on it
+  o:point(v)    where a point of it is in the world, measured from its middle
+  o:hold(place, turn, point)  keeps it in front of the camera, such as a torch or a tool in the hand: place is right, up and ahead
+                in metres, turn is pitch, yaw and roll, point is what of it sits there (its middle without that). It needs solid=false.
+                Call it again to move it in the view. o:hold() lets go
   o:push(v)     a push in kg m/s, for loose objects    o:look_at(v)    o:destroy()
 
 ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by how they are moved and by the names of
@@ -486,6 +490,32 @@ impl UserData for Handle {
         m.add_method("move_to", |_, h, v: Vector| {
             h.place(from_lua(v)?, h.pose()?.1, true);
             Ok(())
+        });
+        // In front of the camera: right, up and ahead in metres, turned by pitch, yaw and roll, with this point of it at that place.
+        m.add_method("hold", |_, h, (at, turn, point): (Option<Vector>, Option<Vector>, Option<Vector>)| {
+            let g = &mut *h.game.borrow_mut();
+            let Some(i) = g.world.at(h.id) else { return Err(h.gone()) };
+            let Some(at) = at else {
+                g.world.held.remove(&h.id);
+                g.world.changed = true;
+                return Ok(());
+            };
+            if g.world.scene.objects[i].solid || g.world.things[i].body.is_some() {
+                return Err(lua_error("only objects with solid=false that aren't loose can be held"));
+            }
+            let (at, turn, point) = (from_lua(at)?, turn.map_or(Ok(Vec3::ZERO), from_lua)? * (std::f32::consts::PI / 180.0), point.map_or(Ok(Vec3::ZERO), from_lua)?);
+            // Models look towards +Z, and the camera towards -Z.
+            let rot = glam::Quat::from_euler(glam::EulerRot::YXZ, turn.y, turn.x, turn.z) * glam::Quat::from_rotation_y(std::f32::consts::PI);
+            let pose = (Vec3::new(at.x, at.y, -at.z) - rot * point, rot);
+            g.world.held.entry(h.id).or_insert([pose; 2])[1] = pose;
+            let v = g.player.view(&g.world, 1.0);
+            g.world.set_pose(h.id, v.eye + v.rot * pose.0, v.rot * pose.1, false);
+            Ok(())
+        });
+        // Where a point of the object is in the world. With a second one, the first is measured from there and not from the middle.
+        m.add_method("point", |_, h, (at, from): (Vector, Option<Vector>)| {
+            let (pos, rot) = h.pose()?;
+            Ok(to_lua(pos + rot * (from_lua(at)? - from.map_or(Ok(Vec3::ZERO), from_lua)?)))
         });
         m.add_method("push", |_, h, v: Vector| {
             let v = from_lua(v)?;

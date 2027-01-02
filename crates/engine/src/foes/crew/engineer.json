@@ -1,0 +1,39 @@
+{
+  "about": "Builds, mends and blows up: rolled sash, amber harness and a grin",
+  "height": 1.75,
+  "build": 0.5,
+  "stance": "relaxed",
+  "skin": "#dba98a",
+  "face": {
+    "jaw": 0.5,
+    "nose": 0.6,
+    "mood": 0.2
+  },
+  "eyes": {
+    "color": "#d98a2c",
+    "shape": "round",
+    "open": 0.5
+  },
+  "hair": {
+    "style": "bob",
+    "color": "#e0b060",
+    "tips": "#c47a30",
+    "pin": false
+  },
+  "outfit": {
+    "top": "shirt",
+    "waist": "sash",
+    "main": "#4c6650",
+    "second": "#8a5c38",
+    "accent": "#e0ad4a",
+    "scarf": "#e0ad4a",
+    "cape": false,
+    "torn": 0.1
+  },
+  "armour": {
+    "amount": "light",
+    "style": "ranger",
+    "metal": "#6a7070",
+    "accent": "#e0ad4a"
+  }
+}

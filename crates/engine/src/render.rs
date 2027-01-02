@@ -21,6 +21,7 @@ use crate::levels::{self, LEVELS, Levels};
 use crate::meadow::{self, Meadow};
 use crate::rays::Rays;
 use crate::rig::Figure;
+use crate::detail::{Detail, Edges};
 use crate::dlss::{self, Dlss};
 use crate::reflex::{Reflex, Timing};
 use crate::look::Tone;
@@ -87,28 +88,28 @@ impl Quality {
     pub fn parse(text: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|q| q.label().eq_ignore_ascii_case(text))
     }
-    fn shadow_size(self) -> u32 {
+    pub fn shadow_size(self) -> u32 {
         [1024, 2048, 2048, 3072][self as usize]
     }
     /// Blades of grass in a patch at the camera, at most.
-    fn grass(self) -> u32 {
+    pub fn grass(self) -> u32 {
         [1600, 3200, 5200, 8000][self as usize]
     }
-    fn shadow_taps(self) -> i32 {
+    pub fn shadow_taps(self) -> i32 {
         [5, 8, 16, 28][self as usize]
     }
     /// Directions and steps for hidden light near surfaces.
-    fn occlusion(self) -> Option<(i32, i32)> {
+    pub fn occlusion(self) -> Option<(i32, i32)> {
         [None, Some((1, 4)), Some((2, 4)), Some((3, 8))][self as usize]
     }
-    fn mirror_steps(self) -> i32 {
+    pub fn mirror_steps(self) -> i32 {
         [0, 0, 16, 40][self as usize]
     }
-    fn shaft_steps(self) -> i32 {
+    pub fn shaft_steps(self) -> i32 {
         [0, 0, 12, 24][self as usize]
     }
     /// Widest pictures on models, in pixels.
-    fn picture_size(self) -> u32 {
+    pub fn picture_size(self) -> u32 {
         [512, 1024, 2048, 4096][self as usize]
     }
     pub fn probes(self) -> usize {
@@ -183,11 +184,27 @@ struct Variant {
     grass: bool,
     /// A fire behind the horizon.
     fire: bool,
+    /// Something here has a finish of its own.
+    finish: bool,
+    contact: bool,
+    near_light: bool,
+    cloud_shade: bool,
+    micro_shade: bool,
+    relief: bool,
+    fine: bool,
+    rough_shine: bool,
+    dusty: bool,
+    worn: bool,
+    round: bool,
+    seams: bool,
+    decals: bool,
+    soft_inside: bool,
+    dome: bool,
 }
 
 impl Variant {
     /// The same for the shaders.
-    fn constants(self, capture: bool) -> [(&'static str, f64); 11] {
+    fn constants(self, capture: bool) -> [(&'static str, f64); 26] {
         let on = |b: bool| b as u32 as f64;
         [
             ("OCCLUSION", on(self.occlusion)),
@@ -201,6 +218,21 @@ impl Variant {
             ("TOWERS", on(self.towers)),
             ("GRASS_GROWS", on(self.grass)),
             ("FIRE_SKY", on(self.fire || capture)),
+            ("FINISH", on(self.finish || capture)),
+            ("CONTACT", on(self.contact)),
+            ("NEAR_LIGHT", on(self.near_light)),
+            ("CLOUD_SHADE", on(self.cloud_shade)),
+            ("MICRO_SHADE", on(self.micro_shade)),
+            ("RELIEF", on(self.relief)),
+            ("FINE", on(self.fine)),
+            ("ROUGH_SHINE", on(self.rough_shine)),
+            ("DUSTY", on(self.dusty)),
+            ("WORN", on(self.worn)),
+            ("ROUND", on(self.round)),
+            ("SEAMS", on(self.seams)),
+            ("DECALS", on(self.decals)),
+            ("SOFT_INSIDE", on(self.soft_inside)),
+            ("DOME", on(self.dome || capture)),
         ]
     }
     /// Land is never drawn with rays, because they don't know it.
@@ -281,6 +313,8 @@ pub struct Options {
     /// Asked for. It only happens on cards that can do it.
     pub rays: bool,
     pub reflex: Reflex,
+    /// What is chosen apart from the quality level.
+    pub detail: Detail,
 }
 
 impl Default for Options {
@@ -296,6 +330,7 @@ impl Default for Options {
             dlss: false,
             rays: false,
             reflex: Reflex::default(),
+            detail: Detail::default(),
         }
     }
 }
@@ -314,6 +349,8 @@ pub struct DrawItem {
     pub element: usize,
     pub tint: Option<Rgb>,
     pub seed: u32,
+    /// How its surface differs from its material, as `Finish::packed` gives it. 0 is not at all.
+    pub finish: u32,
     /// Which of its faces a drawn figure shows.
     pub face: u8,
     /// Its place in the list of poses, for models that move.
@@ -574,6 +611,11 @@ struct FrameData {
     materials: [[f32; 4]; 16],
     detail: [[f32; 4]; 16],
     elements: [[f32; 4]; MAX_ELEMENTS * 3],
+    finer: [f32; 4],
+    finest: [f32; 4],
+    worn: [f32; 4],
+    marks: [f32; 4],
+    dome: [f32; 4],
 }
 
 #[repr(C)]
@@ -600,6 +642,9 @@ struct PostData {
     fringe: f32,
     size: [f32; 4],
     adapt: [f32; 4],
+    lens: [f32; 4],
+    grade: [f32; 4],
+    more: [f32; 4],
 }
 
 #[repr(C)]
@@ -673,7 +718,12 @@ struct Targets {
     pre: Option<Pre>,
     occlusion: Option<[(wgpu::TextureView, wgpu::BindGroup); 2]>,
     shafts: Option<[(wgpu::TextureView, wgpu::BindGroup); 2]>,
+    near_light: Option<[(wgpu::TextureView, wgpu::BindGroup); 2]>,
     history: Option<wgpu::Texture>,
+    edges: Option<(wgpu::TextureView, wgpu::BindGroup)>,
+    motion: Option<(wgpu::TextureView, wgpu::BindGroup)>,
+    /// What is bright enough to go astray in a lens, and where it ends up.
+    stray: Option<[(wgpu::TextureView, wgpu::BindGroup); 2]>,
     focus: Option<(wgpu::TextureView, wgpu::BindGroup)>,
     paint: Option<(wgpu::TextureView, wgpu::BindGroup)>,
     large: Option<Large>,
@@ -702,6 +752,11 @@ struct Large {
 struct Needs {
     variant: Variant,
     pre: bool,
+    /// Smooth edges in the finished picture.
+    edges: bool,
+    /// Smear what moves.
+    motion: bool,
+    stray: bool,
     focus: bool,
     paint: bool,
     upscale: Upscale,
@@ -933,8 +988,25 @@ pub struct Renderer {
     focus_pipeline: wgpu::RenderPipeline,
     paint_pipeline: wgpu::RenderPipeline,
     final_pipeline: wgpu::RenderPipeline,
+    /// The same with the rarer things a lens does.
+    more_pipeline: wgpu::RenderPipeline,
+    edges_pipeline: wgpu::RenderPipeline,
+    motion_pipeline: wgpu::RenderPipeline,
+    stray_pipelines: [wgpu::RenderPipeline; 2],
+    /// Something in the scene has a finish of its own.
+    finished: bool,
+    /// When the last picture was drawn.
+    drawn_at: Instant,
+    /// How to show pictures without waiting for the screen.
+    uncapped: wgpu::PresentMode,
 
     look: Environment,
+    /// The look as it was asked for. `look` differs where a picture of the sky takes over.
+    asked: Environment,
+    /// The open project, where pictures of skies lie.
+    pub folder: std::path::PathBuf,
+    dome_view: wgpu::TextureView,
+    dome_means: Option<[Vec3; 3]>,
     needs: Needs,
     /// The box around everything that can be seen.
     bounds: (Vec3, Vec3),
@@ -1052,7 +1124,13 @@ struct Effects {
     module: wgpu::ShaderModule,
     occlusion: [wgpu::RenderPipeline; 2],
     shafts: [wgpu::RenderPipeline; 2],
+    /// Made when they are first asked for.
+    near: Option<[wgpu::RenderPipeline; 2]>,
+    made_for: EffectSteps,
 }
+
+/// Directions and steps for hidden light, steps for shafts of light, and whether mist has patches.
+type EffectSteps = ((i32, i32), i32, bool);
 
 const OCCLUSION: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 const SHAFTS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -1061,16 +1139,47 @@ pub const MOTION: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 const LARGE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 impl Effects {
-    fn pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule, quality: Quality) -> [[wgpu::RenderPipeline; 2]; 2] {
-        let (slices, steps) = quality.occlusion().unwrap_or((2, 4));
-        let constants = [("SLICES", slices as f64), ("STEPS", steps as f64), ("AIR_STEPS", quality.shaft_steps().max(1) as f64)];
-        [(["fs_occlusion", "fs_smooth"], OCCLUSION), (["fs_shafts", "fs_shafts_smooth"], SHAFTS)].map(|(names, format)| {
-            names.map(|fs| pipeline(device, PipelineInfo {
-                label: fs, layout, module, vs: "vs", fs: Some(fs), buffers: &[], targets: &[Some(format.into())], depth: None, samples: 1,
-                topology: wgpu::PrimitiveTopology::TriangleList, cull: None, front: wgpu::FrontFace::Ccw, constants: &constants,
-            }))
-        })
+    fn steps(options: &Options, patches: bool) -> EffectSteps {
+        (options.occlusion().unwrap_or((2, 4)), options.shaft_steps().max(1), patches)
     }
+    fn new(device: &wgpu::Device, layout: wgpu::PipelineLayout, module: wgpu::ShaderModule, options: &Options) -> Self {
+        let made_for = Self::steps(options, false);
+        let [occlusion, shafts] = Self::pipelines(device, &layout, &module, made_for);
+        Self { layout, module, occlusion, shafts, near: None, made_for }
+    }
+    fn ready(&mut self, device: &wgpu::Device, options: &Options, patches: bool, near: bool) {
+        let steps = Self::steps(options, patches);
+        if steps != self.made_for {
+            [self.occlusion, self.shafts] = Self::pipelines(device, &self.layout, &self.module, steps);
+            self.made_for = steps;
+        }
+        if near && self.near.is_none() {
+            self.near = Some(Self::pair(device, &self.layout, &self.module, ["fs_near", "fs_near_smooth"], LARGE, &[]));
+        }
+    }
+    fn pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule, ((slices, steps), air, patches): EffectSteps) -> [[wgpu::RenderPipeline; 2]; 2] {
+        let constants = [("SLICES", slices as f64), ("STEPS", steps as f64), ("AIR_STEPS", air as f64), ("PATCHES", patches as u32 as f64)];
+        [(["fs_occlusion", "fs_smooth"], OCCLUSION), (["fs_shafts", "fs_shafts_smooth"], SHAFTS)].map(|(names, format)| Self::pair(device, layout, module, names, format, &constants))
+    }
+    fn pair(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule, names: [&str; 2], format: wgpu::TextureFormat, constants: &[(&str, f64)]) -> [wgpu::RenderPipeline; 2] {
+        names.map(|fs| pipeline(device, PipelineInfo {
+            label: fs, layout, module, vs: "vs", fs: Some(fs), buffers: &[], targets: &[Some(format.into())], depth: None, samples: 1,
+            topology: wgpu::PrimitiveTopology::TriangleList, cull: None, front: wgpu::FrontFace::Ccw, constants,
+        }))
+    }
+}
+
+/// For pictures on surfaces. `filtering` is how many looks a slanted surface may take.
+fn surface_sampler(device: &wgpu::Device, filtering: u16) -> wgpu::Sampler {
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        address_mode_u: wgpu::AddressMode::Repeat,
+        address_mode_v: wgpu::AddressMode::Repeat,
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        mipmap_filter: wgpu::MipmapFilterMode::Linear,
+        anisotropy_clamp: filtering,
+        ..Default::default()
+    })
 }
 
 fn depth_entry(binding: u32, view_dimension: wgpu::TextureViewDimension) -> wgpu::BindGroupLayoutEntry {
@@ -1210,6 +1319,11 @@ pub fn buffer_entry(binding: u32, vis: wgpu::ShaderStages, ty: wgpu::BufferBindi
     }
 }
 
+/// The look for somebody who wants no real materials: one plain, matt colour for each, with its large shapes as in a drawing.
+fn plain_materials(e: &Environment) -> Option<Environment> {
+    (!e.real_materials).then(|| Environment { texture_detail: 0.0, pattern: e.pattern.max(0.6), reflections: 0.0, weathering: 0.0, rough_shine: false, micro_shadows: 0.0, imperfections: 0.0, edge_wear: 0.0, micro_bevels: 0.0, panel_seams: 0.0, decals: 0.0, subsurface: 0.0, ..e.clone() })
+}
+
 /// Has nothing changed about the lamps that cast shadows?
 fn only_plain_lamps_changed(old: &[LightItem], new: &[LightItem]) -> bool {
     let both = old.len().min(new.len());
@@ -1302,6 +1416,7 @@ pub struct Base {
     backend: String,
     can_trace: bool,
     options: Options,
+    uncapped: wgpu::PresentMode,
 }
 
 impl Card {
@@ -1338,6 +1453,8 @@ impl Card {
         // All corners are in one buffer. The usual limit is too small for many detailed characters.
         limits.max_buffer_size = adapter.limits().max_buffer_size;
         limits.max_storage_buffer_binding_size = adapter.limits().max_storage_buffer_binding_size;
+        // Materials, light, screen and the picture of the sky together are one more than the usual 16. Every desktop card takes over a hundred.
+        limits.max_sampled_textures_per_shader_stage = adapter.limits().max_sampled_textures_per_shader_stage.clamp(16, 32);
         if can_trace {
             limits = limits.using_acceleration_structure_values(adapter.limits());
             limits.max_binding_array_elements_per_shader_stage = crate::rays::PICTURES;
@@ -1368,7 +1485,7 @@ impl Card {
             .get_default_config(&adapter, size.width.max(1), size.height.max(1))
             .ok_or("the graphics card can't draw to this window")?;
         config.format = format;
-        config.present_mode = if options.vsync { wgpu::PresentMode::Fifo } else { uncapped };
+        config.present_mode = if options.vsync() { wgpu::PresentMode::Fifo } else { uncapped };
         config.desired_maximum_frame_latency = options.latency;
         config.usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
         surface.configure(&device, &config);
@@ -1378,7 +1495,7 @@ impl Card {
             jobs: vec![],
             screen: egui_wgpu::ScreenDescriptor { size_in_pixels: [config.width, config.height], pixels_per_point: 1.0 },
         };
-        Ok(Self { surface, base: Base { device, queue, config, adapter_name, backend, can_trace, options }, ui })
+        Ok(Self { surface, base: Base { device, queue, config, adapter_name, backend, can_trace, options, uncapped }, ui })
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -1464,7 +1581,7 @@ impl Renderer {
 
     /// The slow part: everything that needs no window. Runs on any thread.
     pub fn make(base: Base) -> Self {
-        let Base { device, queue, config, adapter_name, backend, can_trace, options } = base;
+        let Base { device, queue, config, adapter_name, backend, can_trace, options, uncapped } = base;
         let format = config.format;
         let timing = wgpu::Features::TIMESTAMP_QUERY;
         // Shapes.
@@ -1542,18 +1659,11 @@ impl Renderer {
                 tex_entry(8, wgpu::TextureViewDimension::D3),
                 tex_entry(9, wgpu::TextureViewDimension::D3),
                 tex_entry(10, wgpu::TextureViewDimension::Cube),
+                tex_entry(11, wgpu::TextureViewDimension::D2),
                 // Grass is lit by its corners.
             ].map(|e| wgpu::BindGroupLayoutEntry { visibility: S::VERTEX_FRAGMENT, ..e }),
         });
-        let surface_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            address_mode_u: wgpu::AddressMode::Repeat,
-            address_mode_v: wgpu::AddressMode::Repeat,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            anisotropy_clamp: 8,
-            ..Default::default()
-        });
+        let surface_sampler = surface_sampler(&device, options.filtering());
         let compare = device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
@@ -1567,13 +1677,14 @@ impl Renderer {
             ..Default::default()
         });
         let no_skin = painter.skin(&device, &queue, &skin_layout, &surface_sampler, &Surface::default(), 1);
-        let surround = Surround::new(&device, options.quality, &linear);
-        let (shadow_view, shadow_layers) = Self::shadow_maps(&device, options.quality, 1);
-        let material_group = Self::material_group(&device, &material_layout, &material_views, &surface_sampler, &shadow_view, &compare, &linear, &surround);
+        let surround = Surround::new(&device, &options, &linear);
+        let (shadow_view, shadow_layers) = Self::shadow_maps(&device, options.shadow_size(), 1);
+        let dome_view = Self::dome_picture(&device, &queue, None);
+        let material_group = Self::material_group(&device, &material_layout, &material_views, &surface_sampler, &shadow_view, &compare, &linear, &surround, &dome_view);
         let float = wgpu::TextureViewDimension::D2;
         let screen_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("screen"),
-            entries: &[tex_entry(0, float), tex_entry(1, float), depth_entry(2, float), tex_entry(3, float)],
+            entries: &[tex_entry(0, float), tex_entry(1, float), depth_entry(2, float), tex_entry(3, float), tex_entry(4, float)],
         });
         let effect_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("effects"),
@@ -1583,7 +1694,7 @@ impl Renderer {
         let blank_depth = texture(&device, "blank", (1, 1), DEPTH, 1, true);
         let view = wgpu::BindingResource::TextureView;
         let blank = Blank {
-            screen: bind(&device, &screen_layout, vec![view(&blank_color), view(&blank_color), view(&blank_depth), view(&blank_color)]),
+            screen: bind(&device, &screen_layout, vec![view(&blank_color), view(&blank_color), view(&blank_depth), view(&blank_color), view(&blank_color)]),
             color: blank_color,
             depth: blank_depth,
         };
@@ -1597,6 +1708,7 @@ impl Renderer {
                 buffer_entry(3, S::VERTEX_FRAGMENT, wgpu::BufferBindingType::Uniform),
                 depth_entry(4, wgpu::TextureViewDimension::D2),
                 tex_entry(5, wgpu::TextureViewDimension::D2),
+                tex_entry(6, wgpu::TextureViewDimension::D2),
             ],
         });
 
@@ -1644,8 +1756,7 @@ impl Renderer {
         let ccw = wgpu::FrontFace::Ccw;
         let capture = scene_pipelines(&device, &scene_layout, &scene_shader, Variant { taps: 4, samples: 1, towers: true, ..Default::default() }, true);
         let effects_shader = shader(&device, "effects", &[common, include_str!("shaders/effects.wgsl")].concat());
-        let [occlusion, shafts] = Effects::pipelines(&device, &effects_only, &effects_shader, options.quality);
-        let effects = Effects { layout: effects_only, module: effects_shader, occlusion, shafts };
+        let effects = Effects::new(&device, effects_only, effects_shader, &options);
         let back = Some(wgpu::Face::Back);
         let pre_pipelines = solid(&[], back, |kind, _, cull| pipeline(&device, PipelineInfo {
             label: "first pass", layout: if is_cut(kind) { &cut_only } else { &frame_only }, module: &scene_shader,
@@ -1702,12 +1813,19 @@ impl Renderer {
             label, layout: &post_only, module: &post_shader, vs: if label == "final" { "vs_final" } else { "vs" }, fs: Some(fs),
             buffers: &[], targets, depth: None, samples: 1, topology: TriangleList, cull: None, front: ccw, constants: &[],
         });
+        let edges_pipeline = post("edges", "fs_edges", &hdr);
+        let motion_pipeline = post("motion", "fs_motion", &hdr);
+        let stray_pipelines = [post("blaze", "fs_blaze", &hdr), post("astray", "fs_astray", &hdr)];
         let bright_pipeline = post("bright", "fs_bright", &hdr);
         let down_pipeline = post("down", "fs_down", &hdr);
         let up_pipeline = post("up", "fs_up", &add);
         let focus_pipeline = post("focus", "fs_focus", &hdr);
         let paint_pipeline = post("paint", "fs_paint", &hdr);
         let final_pipeline = post("final", "fs_final", &out);
+        let more_pipeline = pipeline(&device, PipelineInfo {
+            label: "final with more", layout: &post_only, module: &post_shader, vs: "vs_final", fs: Some("fs_final"),
+            buffers: &[], targets: &out, depth: None, samples: 1, topology: TriangleList, cull: None, front: ccw, constants: &[("MORE", 1.0)],
+        });
         let over = [Some(wgpu::ColorTargetState { format: HDR, blend: Some(wgpu::BlendState::ALPHA_BLENDING), write_mask: wgpu::ColorWrites::COLOR })];
         let lines_pipeline = post("lines", "fs_lines", &over);
 
@@ -1756,8 +1874,8 @@ impl Renderer {
             screen_layout, effect_layout, blank, post_buffer, post_layout,
             drawn: None, meadow: None, drawn_shader, ground: None, ground_seen: vec![], lit_around: None, own_bounds: None,
             scene_shader, scene_layout, scenes: vec![], capture, particle_pipelines, shadow_pipelines, pre_pipelines, effects,
-            bright_pipeline, down_pipeline, up_pipeline, focus_pipeline, paint_pipeline, final_pipeline,
-            look: Environment::default(), needs, bounds: (Vec3::NEG_ONE, Vec3::ONE), room: (Vec3::NEG_ONE, Vec3::ONE), spawn: Vec3::ZERO,
+            bright_pipeline, down_pipeline, up_pipeline, focus_pipeline, paint_pipeline, final_pipeline, edges_pipeline, motion_pipeline, stray_pipelines, more_pipeline, uncapped, finished: false, drawn_at: Instant::now(),
+            look: Environment::default(), asked: Environment::default(), folder: Default::default(), dome_view, dome_means: None, needs, bounds: (Vec3::NEG_ONE, Vec3::ONE), room: (Vec3::NEG_ONE, Vec3::ONE), spawn: Vec3::ZERO,
             lights: vec![], bounced_from: vec![], stray_light: false, vfx: None, effect_lights: 0, all_lights: vec![], lights_from: Vec3::ZERO, shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
             gpu_times: GpuTimes::default(), frame: 0, ui: None, triangles: 0, draw_calls: 0, shadow_redraws: 0, pictures_wanted: false,
         }
@@ -1860,21 +1978,47 @@ impl Renderer {
 
     /// Change how much the graphics card does. Takes a moment.
     pub fn set_quality(&mut self, quality: Quality) {
-        if quality == self.options.quality {
-            return;
-        }
-        self.options.quality = quality;
-        self.pictures_wanted = true;
-        [self.effects.occlusion, self.effects.shafts] = Effects::pipelines(&self.device, &self.effects.layout, &self.effects.module, quality);
-        self.surround = Surround::new(&self.device, quality, &self.linear);
-        self.shadow_layers.clear();
-        self.place_shadows();
-        self.settle_look();
-        self.cover();
+        self.set_options(Options { quality, ..self.options });
     }
 
-    fn shadow_maps(device: &wgpu::Device, quality: Quality, count: u32) -> (wgpu::TextureView, Vec<wgpu::TextureView>) {
-        let size = quality.shadow_size();
+    /// Change single settings of the computer. Takes a moment.
+    pub fn set_detail(&mut self, detail: Detail) {
+        self.set_options(Options { detail, ..self.options });
+    }
+
+    /// Only what really changes is made again.
+    fn set_options(&mut self, new: Options) {
+        let old = std::mem::replace(&mut self.options, new);
+        if old == new {
+            return;
+        }
+        let filtering = old.filtering() != new.filtering();
+        if filtering {
+            self.surface_sampler = surface_sampler(&self.device, new.filtering());
+        }
+        self.pictures_wanted |= filtering || old.picture_size() != new.picture_size();
+        let light = (old.probes(), old.cube_size()) != (new.probes(), new.cube_size());
+        if light {
+            self.surround = Surround::new(&self.device, &new, &self.linear);
+        }
+        if light || filtering || old.shadow_size() != new.shadow_size() || old.shadow_distance() != new.shadow_distance() {
+            self.shadow_layers.clear();
+            self.place_shadows();
+        }
+        if old.vsync() != new.vsync() {
+            self.config.present_mode = if new.vsync() { wgpu::PresentMode::Fifo } else { self.uncapped };
+            if let Some(s) = &self.surface {
+                s.configure(&self.device, &self.config);
+            }
+        }
+        self.settle_look();
+        if light {
+            self.cover();
+        }
+    }
+
+    fn shadow_maps(device: &wgpu::Device, size: u32, count: u32) -> (wgpu::TextureView, Vec<wgpu::TextureView>) {
+        let size = size.min(device.limits().max_texture_dimension_2d);
         let maps = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("shadows"),
             size: wgpu::Extent3d { width: size, height: size, depth_or_array_layers: count },
@@ -1905,25 +2049,39 @@ impl Renderer {
         compare: &wgpu::Sampler,
         linear: &wgpu::Sampler,
         surround: &Surround,
+        dome: &wgpu::TextureView,
     ) -> wgpu::BindGroup {
         use wgpu::BindingResource::{Sampler, TextureView};
         let [r, g, b, ok] = &surround.light;
         bind(device, layout, vec![
             TextureView(&materials.0), TextureView(&materials.1), Sampler(surface), TextureView(shadows), Sampler(compare), Sampler(linear),
-            TextureView(r), TextureView(g), TextureView(b), TextureView(ok), TextureView(&surround.cube),
+            TextureView(r), TextureView(g), TextureView(b), TextureView(ok), TextureView(&surround.cube), TextureView(dome),
         ])
+    }
+
+    /// A picture of the sky, or a single dark point without one.
+    fn dome_picture(device: &wgpu::Device, queue: &wgpu::Queue, dome: Option<&crate::dome::Dome>) -> wgpu::TextureView {
+        let (size, points) = dome.map_or(([1, 1], &[0u32][..]), |d| (d.size, &d.points[..]));
+        let size = wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 };
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("sky picture"), size, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgb9e5Ufloat,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[],
+        });
+        let layout = wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.width * 4), rows_per_image: None };
+        queue.write_texture(texture.as_image_copy(), bytemuck::cast_slice(points), layout, size);
+        texture.create_view(&Default::default())
     }
 
     /// Make room for `count` shadow maps, and connect everything that surfaces are lit with.
     fn connect(&mut self, count: usize) {
         let count = (count.max(1) as u32).max(self.shadow_layers.len() as u32);
-        let (all, layers) = Self::shadow_maps(&self.device, self.options.quality, count);
+        let (all, layers) = Self::shadow_maps(&self.device, self.options.shadow_size(), count);
         self.shadow_layers = layers;
         for s in &mut self.shadows {
             s.dirty = true;
         }
         self.material_group = Self::material_group(
-            &self.device, &self.material_layout, &self.material_views, &self.surface_sampler, &all, &self.compare, &self.linear, &self.surround,
+            &self.device, &self.material_layout, &self.material_views, &self.surface_sampler, &all, &self.compare, &self.linear, &self.surround, &self.dome_view,
         );
     }
 
@@ -1982,7 +2140,7 @@ impl Renderer {
             // As many as the mesh counts, so that the numbers of the next model stay right.
             m.surfaces.iter().take(m.mesh.groups.iter().map(|g| g.1 + 1).max().unwrap_or(0))
         }));
-        let most = self.options.quality.picture_size().min(self.device.limits().max_texture_dimension_2d);
+        let most = self.options.picture_size().min(self.device.limits().max_texture_dimension_2d);
         self.skins = all.map(|s| self.painter.skin(&self.device, &self.queue, &self.skin_layout, &self.surface_sampler, s, most)).collect();
         self.pictures_wanted = false;
         self.batches.clear();
@@ -2071,7 +2229,7 @@ impl Renderer {
         self.rays = Some(rays);
         if self.ray_scene.is_none() {
             let float = wgpu::TextureViewDimension::D2;
-            let mut entries = vec![tex_entry(0, float), tex_entry(1, float), depth_entry(2, float), tex_entry(3, float)];
+            let mut entries = vec![tex_entry(0, float), tex_entry(1, float), depth_entry(2, float), tex_entry(3, float), tex_entry(4, float)];
             entries.extend(Rays::layout_entries());
             let screen = self.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("screen and rays"), entries: &entries });
             let layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -2159,34 +2317,38 @@ impl Renderer {
         let pre = needs.pre.then(|| Pre {
             depth: texture(device, "first depth", size, DEPTH, 1, true),
             normal: texture(device, "normals", size, NORMALS, 1, true),
-            motion: (needs.upscale != Upscale::Off).then(|| texture(device, "motion", size, MOTION, 1, true)),
+            motion: (needs.upscale != Upscale::Off || needs.motion).then(|| texture(device, "motion", size, MOTION, 1, true)),
         });
         let (first_depth, first_normal) = pre.as_ref().map_or((&blank.depth, &blank.color), |p| (&p.depth, &p.normal));
-        let two_steps = |on: bool, label, half, format| {
+        let history = (needs.variant.mirror > 0 || needs.variant.near_light).then(|| texture_for(device, "last picture", size, HDR, 1, U::TEXTURE_BINDING | U::COPY_DST));
+        let last = history.as_ref().map(|t| t.create_view(&Default::default()));
+        let two_steps = |on: bool, label, half, format, from: &wgpu::TextureView| {
             on.then(|| {
                 let [raw, smooth] = [0, 1].map(|_| texture(device, label, half, format, 1, true));
                 let group = |src: &wgpu::TextureView| bind(device, effect_layout, vec![TextureView(first_depth), TextureView(first_normal), TextureView(src)]);
-                let (first, second) = (group(&blank.color), group(&raw));
+                let (first, second) = (group(from), group(&raw));
                 [(raw, first), (smooth, second)]
             })
         };
-        let occlusion = two_steps(needs.variant.occlusion, "hidden light", half, OCCLUSION);
-        let shafts = two_steps(needs.variant.shafts, "light shafts", (size.0.div_ceil(4), size.1.div_ceil(4)), SHAFTS);
-        let history = (needs.variant.mirror > 0).then(|| texture_for(device, "last picture", size, HDR, 1, U::TEXTURE_BINDING | U::COPY_DST));
-        let last = history.as_ref().map(|t| t.create_view(&Default::default()));
+        let occlusion = two_steps(needs.variant.occlusion, "hidden light", half, OCCLUSION, &blank.color);
+        let shafts = two_steps(needs.variant.shafts, "light shafts", (size.0.div_ceil(4), size.1.div_ceil(4)), SHAFTS, &blank.color);
+        let near_light = two_steps(needs.variant.near_light, "near light", half, LARGE, last.as_ref().unwrap_or(&blank.color));
         let screen_group = bind(device, screen_layout, vec![
             TextureView(occlusion.as_ref().map_or(&blank.color, |o| &o[1].0)),
             TextureView(shafts.as_ref().map_or(&blank.color, |s| &s[1].0)),
             TextureView(first_depth),
             TextureView(last.as_ref().unwrap_or(&blank.color)),
+            TextureView(near_light.as_ref().map_or(&blank.color, |o| &o[1].0)),
         ]);
 
-        let group = |src: &wgpu::TextureView, glow: &wgpu::TextureView| {
+        let with_stray = |src: &wgpu::TextureView, glow: &wgpu::TextureView, stray: &wgpu::TextureView| {
             bind(device, layout, vec![
-                TextureView(src), Sampler(sampler), TextureView(glow), post.as_entire_binding(), TextureView(first_depth), TextureView(first_normal),
+                TextureView(src), Sampler(sampler), TextureView(glow), post.as_entire_binding(), TextureView(first_depth), TextureView(first_normal), TextureView(stray),
             ])
         };
-        let large = pre.as_ref().and_then(|p| p.motion.as_ref()).map(|motion| {
+        let group = |src: &wgpu::TextureView, glow: &wgpu::TextureView| with_stray(src, glow, &blank.color);
+        let moving = pre.as_ref().and_then(|p| p.motion.as_ref());
+        let large = moving.filter(|_| needs.upscale != Upscale::Off).map(|motion| {
             // DLSS keeps the earlier pictures itself.
             let (write, before) = if needs.dlss { (U::STORAGE_BINDING, (1, 1)) } else { (U::COPY_SRC, whole) };
             let texture = texture_for(device, "large", whole, LARGE, 1, U::RENDER_ATTACHMENT | U::TEXTURE_BINDING | write);
@@ -2198,6 +2360,10 @@ impl Renderer {
             Large { view: texture.create_view(&Default::default()), texture, past, group: sources, lines: group(&blank.color, &blank.color) }
         });
         let result = large.as_ref().map_or(&resolved, |l| &l.view);
+        let edges = needs.edges.then(|| (texture(device, "edges", whole, HDR, 1, true), group(result, &blank.color)));
+        let result = edges.as_ref().map_or(result, |e| &e.0);
+        let motion = moving.filter(|_| needs.motion).map(|m| (texture(device, "motion blur", whole, HDR, 1, true), group(result, m)));
+        let result = motion.as_ref().map_or(result, |m| &m.0);
         let focus = needs.focus.then(|| (texture(device, "focus", whole, HDR, 1, true), group(result, &blank.color)));
         let sharp = focus.as_ref().map_or(result, |f| &f.0);
         let paint = needs.paint.then(|| (texture(device, "paint", whole, HDR, 1, true), group(sharp, &blank.color)));
@@ -2207,9 +2373,15 @@ impl Renderer {
             .map(|i| if i == 0 { group(done, &blank.color) } else { group(&bloom[i - 1], &blank.color) })
             .collect();
         let up_groups = (1..BLOOM_LEVELS).map(|i| group(&bloom[i], &blank.color)).collect();
-        let final_group = group(done, &bloom[0]);
+        let stray = needs.stray.then(|| {
+            let quarter = ((whole.0 / 4).max(1), (whole.1 / 4).max(1));
+            let [bright, all] = [0, 1].map(|_| texture(device, "stray light", quarter, HDR, 1, true));
+            let (first, second) = (group(done, &blank.color), group(&bright, &blank.color));
+            [(bright, first), (all, second)]
+        });
+        let final_group = with_stray(done, &bloom[0], stray.as_ref().map_or(&blank.color, |s| &s[1].0));
         Targets {
-            color, resolved_texture, depth, bloom, down_groups, up_groups, final_group, screen_group, plain_group: None, pre, occlusion, shafts, history, focus, paint, large, drawn: size, resolved,
+            color, resolved_texture, depth, bloom, down_groups, up_groups, final_group, screen_group, plain_group: None, pre, occlusion, shafts, near_light, history, edges, motion, focus, paint, stray, large, drawn: size, resolved,
         }
     }
 
@@ -2234,6 +2406,7 @@ impl Renderer {
                 view(t.shafts.as_ref().map_or(&self.blank.color, |s| &s[1].0)),
                 view(t.pre.as_ref().map_or(&self.blank.depth, |p| &p.depth)),
                 view(&self.blank.color),
+                view(t.near_light.as_ref().map_or(&self.blank.color, |o| &o[1].0)),
             ];
             all.extend(rays.resources(&self.shapes, &pictures));
             let group = bind(&self.device, layout, all);
@@ -2372,6 +2545,11 @@ impl Renderer {
             self.batches.sort_by_key(cut);
             self.keys = keys;
         }
+        let finished = items.iter().any(|d| d.finish != 0);
+        if finished != self.finished {
+            self.finished = finished;
+            self.settle_look();
+        }
         let placed: Vec<Placed> = self.sorted.iter().map(|i| {
             let d = &items[*i as usize];
             Placed {
@@ -2381,12 +2559,12 @@ impl Renderer {
                     scale_glow: d.scale.extend(d.glow).to_array(),
                     tag: [
                         d.material as u32,
-                        match d.mesh {
+                        d.finish | match d.mesh {
                             BOX if !big(d) => 1,
                             CYLINDER => 2,
                             _ => 0,
                         },
-                        d.element.min(MAX_ELEMENTS - 1) as u32,
+                        d.element.min(MAX_ELEMENTS - 1) as u32 | (d.pose.is_some() as u32) << 8,
                         d.tint.map_or(0, |Rgb([r, g, b])| 1 << 31 | (r as u32) << 16 | (g as u32) << 8 | b as u32),
                     ],
                 },
@@ -2408,7 +2586,7 @@ impl Renderer {
         let mut walls_moved = !same;
         if same {
             // Usually only a few things have moved.
-            let texels = self.options.quality.shadow_size();
+            let texels = self.options.shadow_size();
             let volumes: Vec<Volume> = self.shadows.iter().map(|s| s.volume(texels)).collect();
             let suns = if self.sun.is_some() { SUN_MAPS } else { 0 };
             let before = self.changed.len();
@@ -2463,7 +2641,7 @@ impl Renderer {
         if walls_moved {
             let cut = |s: Option<usize>| s.and_then(|s| self.skins.get(s)).is_some_and(|s| s.cutout);
             let own = |m: usize| self.meshes[m].iter().any(|p| cut(p.skin));
-            let still = self.placed.iter().zip(&self.loose).filter(|(p, loose)| !**loose && !cut(p.skin) && self.solid.get(p.mesh).is_some_and(|s| !s.is_empty()) && !own(p.mesh));
+            let still = self.placed.iter().zip(&self.loose).filter(|(p, loose)| !**loose && !cut(p.skin) && p.gpu.scale_glow[..3].iter().any(|s| s.abs() > 0.3) && self.solid.get(p.mesh).is_some_and(|s| !s.is_empty()) && !own(p.mesh));
             self.hidden.set(still.map(|(p, _)| (&p.gpu, &self.solid[p.mesh][..], self.reach[p.mesh])));
         }
         if let Some(rays) = &mut self.rays
@@ -2602,7 +2780,7 @@ impl Renderer {
             Meadow::new(&self.device, [&self.frame_layout, &self.material_layout, &self.screen_layout], module)
         });
         let v = self.needs.variant;
-        meadow.ready(&self.device, v.samples.max(1), v.shafts);
+        meadow.ready(&self.device, v.samples.max(1), v.shafts, v.cloud_shade);
         let above = meadow.due(view.eye).map(|(m, high)| {
             let eye = Eye { view_proj: m.to_cols_array_2d(), at: view.eye.extend(high).to_array() };
             self.queue.write_buffer(&self.eyes, GROUND_EYE as u64 * EYE_STRIDE, bytemuck::bytes_of(&eye));
@@ -2617,7 +2795,7 @@ impl Renderer {
         pushers.truncate(meadow::PUSHERS);
         let volume = Volume::new(&m.to_cols_array_2d(), view.eye, (0.0, 0.0), (0.0, 0.0));
         let pixel = (view.fov * 0.5).tan() * 2.0 / self.targets.drawn.1 as f32;
-        meadow.prepare(&self.queue, &self.look, self.options.quality.grass(), view.eye, pixel, &pushers, |ball| volume.sees(ball), |at| self.ground.as_ref().map(|g| g.height(at)));
+        meadow.prepare(&self.queue, &self.look, self.options.grass(), view.eye, pixel, &pushers, |ball| volume.sees(ball), |at| self.ground.as_ref().map(|g| g.height(at)));
         above
     }
 
@@ -2631,9 +2809,9 @@ impl Renderer {
         // Things under about half a pixel wide can't be made out.
         let pixel = (view.fov * 0.5).tan() / self.targets.drawn.1 as f32;
         // `pixel` is half of one. More than one is hard to see on small things, and the lowest quality takes a little more.
-        let off = pixel * if self.options.quality == Quality::Low { 3.0 } else { 1.5 };
+        let off = pixel * self.options.coarse();
         let seen = self.look(&Volume::new(&m.to_cols_array_2d(), view.eye, (0.0, pixel * 0.5), (0.0, off)), busy.then_some(&self.hidden), start, &mut list);
-        let texels = self.options.quality.shadow_size();
+        let texels = self.options.shadow_size();
         let shadows = self.shadows.iter().map(|s| if s.dirty { self.look(&s.volume(texels), None, start, &mut list) } else { vec![] }).collect();
         let below = ground.map(|v| self.look(v, None, start, &mut list));
         self.seen = seen;
@@ -2655,8 +2833,8 @@ impl Renderer {
     fn look_at_land(&mut self, view: &View, m: &Mat4, above: Option<&Volume>, wait: bool) -> (Vec<Vec<u32>>, Vec<u32>) {
         let (number, plain) = self.needs.variant.without_rays();
         let pixel = (view.fov * 0.5).tan() * 2.0 / self.targets.drawn.1 as f32;
-        let off = pixel * if self.options.quality == Quality::Low { 3.0 } else { 1.5 };
-        let texels = self.options.quality.shadow_size();
+        let off = pixel * self.options.coarse();
+        let texels = self.options.shadow_size();
         let Some(g) = &mut self.ground else { return (vec![], vec![]) };
         g.ready(&self.device, number, plain.samples.max(1), &plain.constants(false));
         g.begin();
@@ -2814,7 +2992,7 @@ impl Renderer {
         }
         self.data.misc[1] = self.lights.len() as f32;
         self.sort_lamps();
-        self.data.misc[3] = self.options.quality.shadow_size() as f32;
+        self.data.misc[3] = self.options.shadow_size() as f32;
         if self.shadow_layers.len() < self.shadows.len() || self.shadow_layers.is_empty() {
             self.connect(self.shadows.len());
         }
@@ -2830,10 +3008,11 @@ impl Renderer {
         let reach = size.length() * 0.5 + 1.0;
         let up = if sun.y.abs() > 0.95 { Vec3::X } else { Vec3::Y };
         let turn = Quat::from_mat4(&glam::camera::rh::view::look_to_mat4(Vec3::ZERO, -sun, up));
+        let wider = self.options.shadow_distance();
         for i in 0..SUN_MAPS {
             let s = &self.shadows[i];
             let gone = if s.info[2] == 0.0 { f32::MAX } else { Vec3::from_slice(&s.eye.at).distance(eye) };
-            let (center, half) = match SUN_NEAR.get(i) {
+            let (center, half) = match SUN_NEAR.get(i).map(|n| n * wider).as_ref() {
                 Some(&near) if gone < near * 0.25 => continue,
                 Some(&near) => (eye, near * 1.25),
                 None if gone < f32::MAX && (size == high - low || gone < reach * 0.25) => continue,
@@ -2844,7 +3023,7 @@ impl Renderer {
                 other.dirty |= other.stale;
             }
             // Whole steps of a texel, so that edges don't crawl.
-            let texel = 2.0 * half / self.options.quality.shadow_size() as f32;
+            let texel = 2.0 * half / self.options.shadow_size() as f32;
             let seen = turn * center;
             let seen = Vec3::new((seen.x / texel).round() * texel, (seen.y / texel).round() * texel, seen.z);
             // Drawings are not among the solid things that the reach is measured from.
@@ -2900,10 +3079,20 @@ impl Renderer {
     }
 
     pub fn set_environment(&mut self, e: &Environment, room: (Vec3, Vec3), spawn: Vec3) {
-        if self.look == *e && self.room == room && self.spawn == spawn {
+        if self.asked == *e && self.room == room && self.spawn == spawn {
             return;
         }
-        (self.look, self.room, self.spawn) = (e.clone(), room, spawn);
+        if self.asked.hdri != e.hdri {
+            let dome = (!e.hdri.is_empty()).then(|| crate::dome::load(&self.folder, &e.hdri)).and_then(|d| d.inspect_err(|e| eprintln!("{e}")).ok());
+            self.dome_view = Self::dome_picture(&self.device, &self.queue, dome.as_ref());
+            self.dome_means = dome.map(|d| d.means);
+            self.connect(0);
+        }
+        (self.asked, self.look, self.room, self.spawn) = (e.clone(), e.clone(), room, spawn);
+        if self.dome_means.is_some() {
+            // The picture has clouds, stars and colours of its own.
+            self.look = Environment { sky_strength: e.hdri_strength, clouds: 0.0, cloud_towers: 0.0, stars: 0.0, fire: 0.0, ..e.clone() };
+        }
         self.settle_look();
         self.place_shadows();
         self.cover();
@@ -2912,7 +3101,8 @@ impl Renderer {
 
     /// Turn the style into numbers for the shaders, and find out which effects it needs.
     fn settle_look(&mut self) {
-        let e = &self.look;
+        let plain = plain_materials(&self.look);
+        let e = plain.as_ref().unwrap_or(&self.look);
         let d = &mut self.data;
         let sky = |c: Rgb, w: f32| (c.linear() * e.sky_strength).extend(w).to_array();
         d.ambient = (e.ambient.linear() * e.ambient_strength).extend(e.pattern).to_array();
@@ -2936,14 +3126,27 @@ impl Renderer {
         d.fire = [-turn.sin(), -turn.cos(), e.fire, e.grass_patches];
         d.air = [e.cloud_strokes, e.grass_fine, 0.0, 0.0];
         d.weather = [e.wetness, e.rain, if e.snow > 0.0 { e.snow } else if e.petals > 0.0 { -e.petals } else if e.embers > 0.0 { -10.0 - e.embers } else { 0.0 }, if e.sky_strength > 0.0 { e.haze } else { 0.0 }];
+        d.finer = [e.contact_shadows, e.relief, e.micro_detail, e.near_bounce];
+        d.finest = [e.cloud_shadows, e.micro_shadows, e.mist_patches, e.normal_strength];
+        d.worn = [e.imperfections, e.edge_wear, e.panel_seams, e.panel_size];
+        d.marks = [e.decals, e.decal_signs, e.micro_bevels, e.subsurface];
+        let dome = self.dome_means.filter(|_| e.sky_strength > 0.0);
+        d.dome = [e.hdri_turn.to_radians(), if dome.is_some() { e.sky_strength } else { 0.0 }, 0.0, 0.0];
+        if let Some(means) = dome {
+            // Haze and wide land take on the colours of the picture.
+            for (to, mean) in [&mut d.sky_top, &mut d.sky_horizon, &mut d.sky_ground].into_iter().zip(means) {
+                to[..3].copy_from_slice(&(mean * e.sky_strength).to_array());
+            }
+        }
+        let weathering = e.weathering;
         let closed = self.closed();
         // Stains and moss cost a few percent, so low quality goes without them.
-        let weathering = if self.options.quality == Quality::Low { 0.0 } else { self.look.weathering };
+        let weathering = if self.options.quality == Quality::Low { 0.0 } else { weathering };
         let d = &mut self.data;
         d.room_min = self.room.0.extend(weathering).to_array();
         d.room_max = self.room.1.extend(closed as u32 as f32).to_array();
 
-        let (e, q) = (&self.look, self.options.quality);
+        let (e, q, o) = (plain.as_ref().unwrap_or(&self.look), self.options.quality, &self.options);
         let trace = self.options.rays && self.can_trace;
         // Big pixels are meant to be seen, so there is nothing to smooth.
         let upscale = if e.pixel_size > 1.0 { Upscale::Off } else { self.options.upscale };
@@ -2951,12 +3154,27 @@ impl Renderer {
             towers: e.sky_strength > 0.0 && e.cloud_towers > 0.0,
             grass: e.grass > 0.0,
             fire: e.sky_strength > 0.0 && e.fire > 0.0,
-            occlusion: q.occlusion().is_some() && e.occlusion > 0.0,
-            shafts: q.shaft_steps() > 0 && e.shafts > 0.0 && e.mist_density > 0.0005,
-            mirror: if !trace && e.reflections > 0.0 && e.light_bands < 0.5 { q.mirror_steps() } else { 0 },
-            taps: q.shadow_taps(),
-            soft: q >= Quality::High,
-            samples: if upscale == Upscale::Off { self.options.msaa } else { 1 },
+            occlusion: o.occlusion().is_some() && e.occlusion > 0.0,
+            shafts: o.shaft_steps() > 0 && e.shafts > 0.0 && e.mist_density > 0.0005,
+            mirror: if !trace && e.reflections > 0.0 && e.light_bands < 0.5 { o.mirror_steps() } else { 0 },
+            taps: o.shadow_taps(),
+            soft: o.soft_shadows(),
+            samples: if upscale == Upscale::Off { o.samples() } else { 1 },
+            finish: self.finished,
+            contact: e.contact_shadows > 0.0 && e.light_bands < 0.5,
+            near_light: e.near_bounce > 0.0,
+            cloud_shade: e.cloud_shadows > 0.0 && sun,
+            micro_shade: e.micro_shadows > 0.0,
+            relief: e.relief > 0.0 && e.texture_detail > 0.0,
+            fine: e.micro_detail > 0.0 && e.texture_detail > 0.0,
+            rough_shine: e.rough_shine,
+            dusty: e.imperfections > 0.0,
+            worn: e.edge_wear > 0.0,
+            round: e.micro_bevels > 0.0,
+            seams: e.panel_seams > 0.0,
+            decals: e.decals > 0.0,
+            soft_inside: e.subsurface > 0.0,
+            dome: dome.is_some(),
             // Several frames together make soft shadows out of a single ray.
             rays: if !trace { 0 } else if upscale != Upscale::Off { 1 } else if q >= Quality::High { 6 } else { 3 },
         };
@@ -2964,14 +3182,21 @@ impl Renderer {
         if dlss && self.dlss.is_none() && self.dlss_coming.is_none() {
             self.dlss_coming = Some(dlss::Starting::new(&self.device));
         }
+        let edges = upscale == Upscale::Off && o.detail.edges == Edges::Fxaa && e.pixel_size <= 1.0;
+        let motion = e.motion_blur > 0.0 && e.pixel_size <= 1.0;
+        let patches = e.mist_patches > 0.0;
         let needs = Needs {
             variant,
-            pre: variant.occlusion || variant.shafts || variant.mirror > 0 || e.outline > 0.0 || e.blur > 0.0 || upscale != Upscale::Off,
+            edges,
+            motion,
+            stray: e.lens_flare > 0.0 || e.lens_streaks > 0.0,
+            pre: variant.contact || variant.worn || variant.round || variant.near_light || motion || variant.occlusion || variant.shafts || variant.mirror > 0 || e.outline > 0.0 || e.blur > 0.0 || upscale != Upscale::Off,
             focus: e.blur > 0.0,
             paint: e.paint > 0.0,
             upscale,
             dlss: dlss && matches!(self.dlss, Some(Ok(_))),
         };
+        self.effects.ready(&self.device, &self.options, patches, variant.near_light);
         if needs != self.needs || self.scenes.is_empty() {
             self.needs = needs;
             if !trace {
@@ -3006,7 +3231,17 @@ impl Renderer {
                 (self.needs.pre && self.needs.upscale == Upscale::Off) as u32 as f32,
             ],
             adapt: [e.adapt, e.halo, 0.0, 0.0],
+            lens: [e.lens_flare, e.lens_streaks, e.lens_dirt, e.lens_distortion],
+            grade: [e.local_exposure, e.vibrance, 1.0 / e.gamma.max(0.1), e.black_level],
+            // The shutter stays open for a part of a sixtieth of a second, however fast pictures follow each other.
+            more: [e.green_tint, e.cinema_bars, e.motion_blur / 60.0 / self.drawn_at.elapsed().as_secs_f32().clamp(0.0005, 0.1), 0.0],
         }
+    }
+
+    /// Whether the last step has to do something rarer than usual.
+    fn wants_more(&self) -> bool {
+        let e = &self.look;
+        [e.lens_flare, e.lens_streaks, e.lens_dirt, e.lens_distortion, e.local_exposure, e.vibrance, e.black_level, e.green_tint, e.cinema_bars, e.gamma - 1.0].iter().any(|v| *v != 0.0)
     }
 
     /// Finish bounced light before the next frame instead of a little at a time, and wait for DLSS, for pictures and measurements.
@@ -3072,9 +3307,10 @@ impl Renderer {
         let seen = Mat4::from_translation(shift.extend(0.0)) * steady;
         self.data.shift = [shift.x, shift.y, if on { self.needs.upscale.scale().log2() - 0.5 } else { 0.0 }, if on { (self.frame % 64 + 1) as f32 } else { 0.0 }];
         let mut fresh = false;
-        if on {
+        let jumped = self.last_eye.distance(view.eye) > 4.0;
+        if on || self.needs.motion {
             let (w, h) = self.size();
-            fresh = std::mem::take(&mut self.fresh) || self.last_eye.distance(view.eye) > 4.0;
+            fresh = std::mem::take(&mut self.fresh) || jumped;
             let old = Mat4::from_cols_array_2d(&self.data.prev_view_proj);
             self.queue.write_buffer(&self.upscale_buffer, 0, bytemuck::bytes_of(&UpscaleData {
                 reproject: (old * steady.inverse()).to_cols_array_2d(),
@@ -3109,7 +3345,13 @@ impl Renderer {
         }
         let eye = Eye { view_proj: m, at: view.eye.extend(time).to_array() };
         self.queue.write_buffer(&self.eyes, 0, bytemuck::bytes_of(&eye));
-        self.queue.write_buffer(&self.post_buffer, 0, bytemuck::bytes_of(&self.post_data(time, exposure)));
+        let mut post = self.post_data(time, exposure);
+        if fresh {
+            // A new place, not a fast move.
+            post.more[2] = 0.0;
+        }
+        self.drawn_at = Instant::now();
+        self.queue.write_buffer(&self.post_buffer, 0, bytemuck::bytes_of(&post));
 
         self.read_timer();
         let timed = self.frame % GPU_TIME_EVERY == 0 && self.timer.as_ref().is_some_and(|t| t.waiting.is_none());
@@ -3118,7 +3360,7 @@ impl Renderer {
         let close = timed && self.device.features().contains(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS);
         self.mark(&mut encoder, close, 8);
         let suns = self.sun.is_some();
-        let texels = self.options.quality.shadow_size();
+        let texels = self.options.shadow_size();
         // The last of the sun's maps is too coarse for drawings.
         let coarse = if self.sun.is_some() { SUN_MAPS - 1 } else { usize::MAX };
         let lit = self.look.drawing_light > 0.0;
@@ -3373,8 +3615,8 @@ impl Renderer {
         let t = &self.targets;
         let Some(pre) = &t.pre else { return };
         let mut steps = vec![];
-        for (textures, pipelines) in [(&t.occlusion, &self.effects.occlusion), (&t.shafts, &self.effects.shafts)] {
-            if let Some(x) = textures {
+        for (textures, pipelines) in [(&t.occlusion, Some(&self.effects.occlusion)), (&t.shafts, Some(&self.effects.shafts)), (&t.near_light, self.effects.near.as_ref())] {
+            if let (Some(x), Some(pipelines)) = (textures, pipelines) {
                 steps.extend(x.iter().zip(pipelines));
             }
         }
@@ -3436,18 +3678,8 @@ impl Renderer {
             encoder.copy_texture_to_texture(l.texture.as_image_copy(), l.past.as_image_copy(), l.past.size());
             return;
         }
+        self.draw_far(encoder);
         let Some(Pre { depth, motion: Some(motion), .. }) = &self.targets.pre else { return };
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("far"),
-                color_attachments: &[color(motion, wgpu::LoadOp::Load)],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: depth, depth_ops: None, stencil_ops: None }),
-                ..Default::default()
-            });
-            pass.set_pipeline(&self.far_pipeline);
-            pass.set_bind_group(0, &self.far_group, &[]);
-            pass.draw(0..3, 0..1);
-        }
         let Some(Ok(dlss)) = &mut self.dlss else { return };
         let exposure = self.brightness.create_view(&Default::default());
         let frame = dlss::Frame { color: &self.targets.resolved, depth, motion, exposure: &exposure, output: &l.view, jitter: jitter.to_array(), fresh };
@@ -3463,14 +3695,38 @@ impl Renderer {
         }
     }
 
+    /// Write down how the sky and everything else without a motion of its own went past.
+    fn draw_far(&self, encoder: &mut wgpu::CommandEncoder) {
+        let Some(Pre { depth, motion: Some(motion), .. }) = &self.targets.pre else { return };
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("far"),
+            color_attachments: &[color(motion, wgpu::LoadOp::Load)],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: depth, depth_ops: None, stencil_ops: None }),
+            ..Default::default()
+        });
+        pass.set_pipeline(&self.far_pipeline);
+        pass.set_bind_group(0, &self.far_group, &[]);
+        pass.draw(0..3, 0..1);
+    }
+
     /// What a camera or a brush does to the finished picture.
     fn draw_lens(&self, encoder: &mut wgpu::CommandEncoder) {
         let t = &self.targets;
         if let Some(last) = &t.history {
             encoder.copy_texture_to_texture(t.resolved_texture.as_image_copy(), last.as_image_copy(), last.size());
         }
-        for (step, pipeline) in [(&t.focus, &self.focus_pipeline), (&t.paint, &self.paint_pipeline)] {
-            let Some((view, group)) = step else { continue };
+        if t.motion.is_some() && !self.needs.dlss {
+            self.draw_far(encoder);
+        }
+        let mut steps = vec![];
+        for (step, pipeline) in [(&t.edges, &self.edges_pipeline), (&t.motion, &self.motion_pipeline), (&t.focus, &self.focus_pipeline), (&t.paint, &self.paint_pipeline)] {
+            let Some(step) = step else { continue };
+            steps.push((step, pipeline));
+        }
+        if let Some([bright, all]) = &t.stray {
+            steps.extend([(bright, &self.stray_pipelines[0]), (all, &self.stray_pipelines[1])]);
+        }
+        for ((view, group), pipeline) in steps {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("lens"),
                 color_attachments: &[color(view, wgpu::LoadOp::Clear(wgpu::Color::BLACK))],
@@ -3530,21 +3786,25 @@ impl Renderer {
         if let Some(lines) = scene.lines.as_ref().filter(|_| self.look.outline == 0.0) {
             self.draws().draw_lines(&mut pass, lines);
         }
+        // Grass and effects know nothing of rays either.
+        let plain = t.plain_group.as_ref().unwrap_or(&t.screen_group);
         if let Some(m) = &self.meadow {
-            m.draw(&mut pass, self.needs.variant.samples.max(1), self.needs.variant.shafts);
+            pass.set_bind_group(2, plain, &[]);
+            m.draw(&mut pass, self.needs.variant.samples.max(1), self.needs.variant.shafts, self.needs.variant.cloud_shade);
+            pass.set_bind_group(2, &t.screen_group, &[]);
             pass.set_bind_group(3, &self.no_skin.group, &[]);
         }
         pass.set_pipeline(&scene.sky);
         pass.draw(0..3, 0..1);
         if let Some(d) = &self.drawn {
-            d.draw(&mut pass, &self.material_group, self.needs.upscale != Upscale::Off);
+            d.draw(&mut pass, &self.material_group, self.needs.variant.samples <= 1);
         }
         if let Some(v) = &self.vfx {
-            v.draw(&mut pass, [&self.material_group, &t.screen_group], self.needs.upscale != Upscale::Off);
+            v.draw(&mut pass, [&self.material_group, plain], self.needs.variant.samples <= 1);
         }
         let weather = if self.look.rain + self.look.snow + self.look.petals + self.look.embers > 0.0 { RAIN } else { 0 };
         if self.look.dust > 0.0 || self.data.misc[2] > 0.0 || weather > 0 {
-            pass.set_pipeline(&self.particle_pipelines[(self.needs.upscale != Upscale::Off) as usize]);
+            pass.set_pipeline(&self.particle_pipelines[(self.needs.variant.samples <= 1) as usize]);
             pass.draw(0..4, 0..PARTICLES + weather);
         }
     }
@@ -3596,7 +3856,7 @@ impl Renderer {
                 ..Default::default()
             })
             .forget_lifetime();
-        pass.set_pipeline(&self.final_pipeline);
+        pass.set_pipeline(if self.wants_more() { &self.more_pipeline } else { &self.final_pipeline });
         pass.set_bind_group(0, &self.targets.final_group, &[]);
         pass.draw(0..3, 0..1);
         if let Some(ui) = self.ui.as_ref().filter(|u| ui && !u.jobs.is_empty()) {
@@ -3995,9 +4255,16 @@ mod tests {
         ] {
             let source = [common, own].concat();
             let module = wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(&source)));
-            valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::all())
+            let info = valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::all())
                 .validate(&module)
                 .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(&source)));
+            // Land has no pictures of a model in its group. Naming one only fails on a real graphics card.
+            for (i, entry) in module.entry_points.iter().enumerate().filter(|(_, e)| name == "land" && (e.name == "fs" || e.name.contains("land"))) {
+                for (global, v) in module.global_variables.iter() {
+                    let missing = v.binding.as_ref().is_some_and(|b| b.group == 3 && b.binding < 5);
+                    assert!(!missing || info.get_entry_point(i)[global].is_empty(), "{name}: {} uses {:?}", entry.name, v.name);
+                }
+            }
         }
     }
 }

@@ -82,7 +82,7 @@ pub struct Tool {
     pub asks: [&'static str; 3],
 }
 
-pub const TOOLS: [Tool; 13] = [
+pub const TOOLS: [Tool; 14] = [
     Tool {
         name: "Scene",
         title: "Build a scene",
@@ -117,6 +117,13 @@ pub const TOOLS: [Tool; 13] = [
         about: "The same scene can be a film, a comic or a cartoon.",
         icon: icon::LOOK,
         asks: ["Make this look like a cosy autumn evening.", "Make it night, with fog and one warm lamp.", "Try three looks and show me a picture of each."],
+    },
+    Tool {
+        name: "Graphics",
+        title: "Tune the graphics",
+        about: "Materials, light, shadows and lenses, as in high-end games.",
+        icon: icon::GRAPHICS,
+        asks: ["Give this scene the best graphics my PC can run.", "Turn on ambient occlusion, motion blur and lens flares.", "Use plain materials in this game, without PBR."],
     },
     Tool {
         name: "Blocks",
@@ -182,7 +189,7 @@ pub struct Game {
     pub about: &'static str,
 }
 
-pub const GAMES: [Game; 12] = [
+pub const GAMES: [Game; 13] = [
     Game { id: "village-quest", name: "Village quest", about: "Third person" },
     Game { id: "neon-city", name: "Neon city", about: "First person" },
     Game { id: "side-platformer", name: "Side platformer", about: "Side view" },
@@ -195,6 +202,7 @@ pub const GAMES: [Game; 12] = [
     Game { id: "wild-valley", name: "Wild valley", about: "Open world" },
     Game { id: "raider-keep", name: "Raider keep", about: "Fights" },
     Game { id: "rooftop-run", name: "Rooftop run", about: "Fast movement" },
+    Game { id: "target-town", name: "Target town", about: "Weapons" },
 ];
 
 /// The graphics styles that have a picture.
@@ -234,7 +242,7 @@ macro_rules! pictures {
 pictures!(
     "red-moor", "rainy-neon", "anime", "crimson-hall", "winter", "retro-pixel", "horror", "space", "golden-hour", "summer-road", "hand-painted",
     "low-poly", "noir", "comic-ink", "dreamy-pastel", "cartoon", "realistic-day", "overcast", "moonlit-night", "dark-anime", "dark-hall",
-    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "rooftop-run",
+    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "rooftop-run", "target-town",
     "fallen-keep", "fallen-keep-red", "summer-road-dusk", "landing-bay",
 );
 
