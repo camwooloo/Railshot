@@ -105,8 +105,8 @@ fn open_map(s: &Settings) -> BotRules {
         (600.0, 3500.0)
     };
     let guns = match usize::try_from(s.bots_gun as i32) {
-        Ok(g) => vec![BotGun::ALL[g.min(BotGun::ALL.len() - 1)]],
-        Err(_) => BotGun::ALL.to_vec(),
+        Ok(g) => vec![BotGun::at(g)],
+        Err(_) => BotGun::all().to_vec(),
     };
     BotRules {
         living: s.bots_count as i32,

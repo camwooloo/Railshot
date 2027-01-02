@@ -791,11 +791,11 @@ impl AttackDrill {
 }
 
 pub(crate) fn gun_of(gun: i32, rng: &mut Random) -> BotGun {
-    BotGun::ALL[if gun < 0 {
-        rng.pick(BotGun::ALL.len())
+    BotGun::at(if gun < 0 {
+        rng.pick(BotGun::all().len())
     } else {
         gun as usize
-    }]
+    })
 }
 
 /// One that just appeared already looks there.
@@ -1072,11 +1072,11 @@ impl BotPilot for Rehearsal {
             return;
         }
         let s = &self.spots[which];
-        b.gun = BotGun::ALL[if s.gun < 0 {
-            which * 7 % BotGun::ALL.len()
+        b.gun = BotGun::at(if s.gun < 0 {
+            which * 7 % BotGun::all().len()
         } else {
             s.gun as usize
-        }];
+        });
         b.faces = Some(s.yaw);
         b.holds_fire = true;
         b.zoomed = false;

@@ -360,6 +360,8 @@ struct Engine {
     /// The tactical shooter has the window. Everything else waits behind it.
     shooter: Option<Box<Shooter>>,
     shooter_soon: Option<shooter::Start>,
+    /// Our own weapons and bots for it, while they are made.
+    shooter_pack: Option<shooter::pack::Work>,
     /// The program was started for it alone, and ends with it.
     shooter_only: bool,
     quit: bool,
@@ -461,6 +463,7 @@ impl Engine {
             discord: None,
             shooter: None,
             shooter_soon: args.shooter.clone(),
+            shooter_pack: None,
             shooter_only: args.shooter.is_some() && !args.program,
             quit: false,
         };

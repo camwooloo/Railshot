@@ -10,7 +10,9 @@ use crate::player::movement::{Command, MovementSettings, OtherBody, Player, Tag,
 use crate::random::Random;
 use crate::skeleton::{IDENTITY, Matrix, transform_point};
 use crate::weapons::penetration::BulletPath;
-use crate::weapons::stats::{Damage, KnifeSwing, WeaponStats, catalog, curve_or, find_weapon};
+use crate::weapons::stats::{
+    Damage, KnifeSwing, WeaponStats, catalog, curve_or, find_weapon, first_weapons,
+};
 use pose::{BotMotion, BotPose, BotSkeleton, DEFUSER, Region};
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -54,7 +56,7 @@ pub enum BotGun {
 }
 
 impl BotGun {
-    pub const ALL: [BotGun; 20] = [
+    const ALL: [BotGun; 20] = [
         BotGun::Classic,
         BotGun::Shorty,
         BotGun::Frenzy,
@@ -76,6 +78,26 @@ impl BotGun {
         BotGun::Ares,
         BotGun::Odin,
     ];
+
+    /// Those there are in `catalog()`.
+    pub fn all() -> &'static [BotGun] {
+        &Self::ALL[..catalog().len().min(Self::ALL.len())]
+    }
+
+    /// By its place, also one from a longer list.
+    pub fn at(place: usize) -> Self {
+        let all = Self::all();
+        all[place % all.len()]
+    }
+
+    /// What everybody holds who isn't told otherwise.
+    pub fn usual() -> Self {
+        let first = first_weapons()[0];
+        let all = Self::all().iter().copied();
+        all.clone()
+            .find(|g| g.name() == first)
+            .unwrap_or(Self::ALL[0])
+    }
 
     pub fn name(self) -> &'static str {
         let all = catalog();
@@ -141,7 +163,7 @@ impl Default for BotRules {
             knows_player: false,
             lifelike: false,
             corpse: 2.5,
-            guns: vec![BotGun::Vandal],
+            guns: vec![BotGun::usual()],
         }
     }
 }
@@ -274,7 +296,7 @@ impl Default for Bot {
             point_a: Vec3::default(),
             point_b: Vec3::default(),
             holds: 0.0,
-            gun: BotGun::Vandal,
+            gun: BotGun::usual(),
             loaded: None,
             t_reload: 99.0,
             holds_fire: false,
@@ -422,7 +444,7 @@ pub struct Bots {
     waist_bone: usize,
     guns: Arc<Vec<WeaponStats>>,
     loading: [Loading; 20],
-    points: Vec<Vec3>,
+    pub(crate) points: Vec<Vec3>,
     random: Random,
     time: f32,
     standing_head: f32,
@@ -626,7 +648,7 @@ impl Bots {
     /// The numbers of the weapons; without them, those of the Vandal and the Operator.
     pub fn arm(&mut self, stats: &BTreeMap<String, WeaponStats>) {
         let guns = Arc::make_mut(&mut self.guns);
-        for (w, g) in guns.iter_mut().zip(BotGun::ALL) {
+        for (w, g) in guns.iter_mut().zip(BotGun::all()) {
             if let Some(s) = stats.get(g.name()) {
                 *w = s.clone();
                 continue;
@@ -661,7 +683,7 @@ impl Bots {
         if self.guns[0].magazine <= 1 {
             self.arm(&BTreeMap::new());
         }
-        for (q, g) in self.loading.iter_mut().zip(BotGun::ALL) {
+        for (q, g) in self.loading.iter_mut().zip(BotGun::all()) {
             let (from, until) = skeleton
                 .reload_loops
                 .get(g.name())

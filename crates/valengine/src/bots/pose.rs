@@ -83,8 +83,6 @@ impl BotSkeleton {
 
 /// Held as one more weapon, after those of `catalog()`.
 pub const DEFUSER: usize = 20;
-/// Where the Vandal is in `catalog()`.
-const VANDAL: usize = 13;
 
 /// What the bot is doing. Angles in radians, times in seconds since it happened.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -138,7 +136,7 @@ impl Default for BotMotion {
             death: 0.0,
             defuse: 0.0,
             lets_go: 0.0,
-            gun: VANDAL,
+            gun: BotGun::usual() as usize,
             zoom: 0.0,
             hit_clip: "",
             death_clip: "",
@@ -266,7 +264,9 @@ impl BotPose {
             ("L_Hip_Twst3", "L_Hip", -0.3),
             ("L_Hip_Twst1", "L_Hip", -1.0),
         ];
-        let held = BotGun::ALL.map(BotGun::name).into_iter().chain(["Defuser"]);
+        let held = (0..DEFUSER)
+            .map(|g| BotGun::at(g).name())
+            .chain(["Defuser"]);
         let guns = held
             .map(|gun| {
                 // its own clip, or the one all weapons share
@@ -640,7 +640,7 @@ impl BotPose {
         };
         let at = |c: Option<&BotClip>| c.map_or(0.0, |c| (m.stride - m.stride.floor()) * c.dur);
 
-        let in_hand = self.guns.get(m.gun).unwrap_or(&self.guns[VANDAL]);
+        let in_hand = self.guns.get(m.gun).unwrap_or(&self.guns[0]);
         let own = &in_hand.legs;
         let base = &self.s.base[body];
         let mut legs = base.clone();

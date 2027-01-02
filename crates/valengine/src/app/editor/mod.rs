@@ -407,7 +407,7 @@ impl DrillEditor {
         let turns = i32::from(pressed(WHEEL_UP)) - i32::from(pressed(WHEEL_DOWN));
         if turns != 0 {
             // any weapon, which is -1, and each of them
-            let n = BotGun::ALL.len() as i32 + 1;
+            let n = BotGun::all().len() as i32 + 1;
             self.change_spot(|s| s.gun = (s.gun + 1 + turns + n) % n - 1);
         }
         if letter(b'C') {

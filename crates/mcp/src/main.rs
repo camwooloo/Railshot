@@ -365,6 +365,7 @@ fn tools() -> Vec<Tool> {
                 "aim": { "type": "string", "enum": ["head", "body", "orbs"], "description": "Keep looking at the nearest bot, through walls too. orbs, in the map Rhythm: look at each orb and shoot it in its moment" },
                 "song": text("In the map Rhythm: play this song from the start, by its title. get_shooter names them"), "from": { "type": "number", "description": "Seconds into the song" },
                 "weapon": text("Take this weapon first, such as Vandal. Our own are Pistol, Autopistol, Revolver, SMG, Shotgun, Carbine, Rifle, Marksman, Sniper and Machinegun"), "skin": text("With this skin, by its path"), "bots": { "type": "integer", "description": "So many bots at once, and the match from the beginning. 0 for none" },
+                "settings": { "type": "object", "description": "Settings of the shooter as numbers, such as {\"bots_shoot\": 0, \"bots_near\": 1, \"bots_weapon\": 6, \"bots_mode\": 3}. Weapons count from 0, -1 is any. Modes: 0 mixed, 1 stand, 2 move after shooting, 3 back and forth, 4 peek" },
             }), &[], false),
         tool("get_shooter", "Where the player and the bots of the open shooter are, with the weapon, the score and anything that could not be loaded.".into(), json!({}), &[], true),
         tool("close_shooter", "Close the shooter and go back to the open scene.".into(), json!({}), &[], false),

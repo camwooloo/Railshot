@@ -237,6 +237,12 @@ impl App {
             return;
         };
         l.agents.step(&[], living, wait);
+        if self.options.bots > 0 {
+            self.set_bots(self.options.bots);
+        }
+        let Some(l) = &mut self.fight.look else {
+            return;
+        };
         // the first time, or after a new agent came to the game
         if l.agents.known() < self.agents.len().max(1) {
             let data = self.data_text();
@@ -489,8 +495,8 @@ impl App {
             _ if self.loadout[0].is_empty() => &self.loadout[1],
             _ => &self.loadout[0],
         };
-        let gun = BotGun::ALL.into_iter().find(|g| g.name() == name);
-        gun.unwrap_or(BotGun::Classic)
+        let gun = BotGun::all().iter().copied().find(|g| g.name() == name);
+        gun.unwrap_or(BotGun::all()[0])
     }
 
     /// `dir`: where the blow goes.

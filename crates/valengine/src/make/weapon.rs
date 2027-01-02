@@ -7,14 +7,18 @@ use crate::maps::file::Section;
 use crate::math::{Vec3, vec3};
 use crate::skeleton::{Bone, IDENTITY, Matrix, quat, rigid_inverse, times};
 
-/// A corner that goes along with one bone.
+/// A corner that goes along with up to four bones, by parts that make 1 together.
 #[derive(Clone, Copy, Debug)]
 pub struct Corner {
     pub p: Vec3,
     pub n: Vec3,
     pub uv: [f32; 2],
-    pub bone: u8,
+    pub bones: [u8; 4],
+    pub parts: [f32; 4],
 }
+
+/// All of a corner belongs to one bone.
+pub const WHOLE: [f32; 4] = [1.0, 0.0, 0.0, 0.0];
 
 /// Something with bones. Each comes after its parent.
 #[derive(Clone, Debug, Default)]
@@ -84,11 +88,11 @@ pub const STILL: Bone = Bone {
     s: vec3(1.0, 1.0, 1.0),
 };
 
-fn bone(o: &mut Writer, b: &Bone) {
+pub(super) fn bone(o: &mut Writer, b: &Bone) {
     o.many(&[b.r.x, b.r.y, b.r.z, b.r.w]).one(b.t).one(b.s);
 }
 
-fn shape(o: &mut Writer, s: &Shape) {
+pub(super) fn shape(o: &mut Writer, s: &Shape) {
     o.int(s.bones.len());
     let mut all: Vec<Matrix> = Vec::new();
     for (name, parent, b) in &s.bones {
@@ -105,7 +109,8 @@ fn shape(o: &mut Writer, s: &Shape) {
         p: vec3(0.0, 0.0, 0.0),
         n: vec3(0.0, 0.0, 1.0),
         uv: [0.0; 2],
-        bone: 0,
+        bones: [0; 4],
+        parts: WHOLE,
     };
     let one = ([none], [0u32; 3]);
     let (corners, indices): (&[Corner], &[u32]) = if nothing {
@@ -117,8 +122,7 @@ fn shape(o: &mut Writer, s: &Shape) {
     o.int(s.sections.len());
     for c in corners {
         o.one(c.p).one(c.n).many(&c.uv);
-        o.many(&[c.bone, 0, 0, 0]);
-        o.many(&[1.0f32, 0.0, 0.0, 0.0]);
+        o.many(&c.bones).many(&c.parts);
     }
     for c in corners {
         // what only the materials of the other game ask for
@@ -166,17 +170,29 @@ fn sight(o: &mut Writer, s: &Sight) {
     o.int(0);
 }
 
+pub(super) fn heard(o: &mut Writer, s: &Heard) {
+    o.text(&s.name).int(1).many(&[s.gain, 0.0, 0.0, 0.0]);
+    o.int(s.versions.len());
+    for v in &s.versions {
+        o.int(2).int(48_000).list(v);
+    }
+}
+
+/// Materials without programs of their own.
+pub(super) fn paints(o: &mut Writer, textures: &[Texture], materials: &[Material]) {
+    write_materials(o, textures, materials);
+    o.int(materials.len());
+    for _ in materials {
+        o.int(0);
+    }
+}
+
 /// The file of a common weapon, which has arms, or of a skin.
 pub fn write_weapon(w: &WeaponFile) -> Vec<u8> {
     let mut o = Writer::default();
     let skin = w.arms.is_none();
     o.many(if skin { b"TRAt" } else { b"TRAm" });
-    write_materials(&mut o, &w.textures, &w.materials);
-    // none has a program of its own
-    o.int(w.materials.len());
-    for _ in &w.materials {
-        o.int(0);
-    }
+    paints(&mut o, &w.textures, &w.materials);
     // no portrait, or no reflection
     o.one(if skin { -1i32 } else { 0 });
     o.flag(!skin);
@@ -213,13 +229,7 @@ pub fn write_weapon(w: &WeaponFile) -> Vec<u8> {
     // by kills, by effects, by states, and the voice
     (0..4).for_each(|_| _ = o.int(0));
     o.int(w.sounds.len());
-    for s in &w.sounds {
-        o.text(&s.name).int(1).many(&[s.gain, 0.0, 0.0, 0.0]);
-        o.int(s.versions.len());
-        for v in &s.versions {
-            o.int(2).int(48_000).list(v);
-        }
-    }
+    w.sounds.iter().for_each(|s| heard(&mut o, s));
     if skin {
         // nothing joined, spinning, loose or added
         (0..4).for_each(|_| _ = o.int(0));

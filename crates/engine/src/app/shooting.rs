@@ -1,7 +1,9 @@
 //! The tactical shooter in the window: it gets the keys, the mouse and the picture, and everything else waits until it is closed.
 
 use super::*;
+use std::path::PathBuf;
 use crate::editor::shooter::Ask;
+use crate::shooter::pack::Work;
 use crate::shooter::{Start, Then};
 
 /// What AI tools can ask of it, besides a screenshot.
@@ -20,14 +22,18 @@ impl Engine {
             self.stop_play();
         }
         self.need_card()?;
-        let own = self.store.folder().map_or_else(|| self.doc.root.join(".railshot/player"), Into::into);
+        let own = self.shooter_folder();
         let r = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
         let mut start = start.clone();
         let mut notes = vec![];
         // Our own weapons, for everybody without ValEngine's folder.
         if start.folder.as_os_str().is_empty() && (start.ours || shooter::known_folder().is_none()) {
             start.ours = true;
-            start.folder = shooter::pack::folder(&own, &|m, size| r.material_picture(m, size))?;
+            let work = self.shooter_pack.take();
+            if let Some(w) = work.or_else(|| shooter::pack::ready(&own).is_none().then(|| Work::start(&own, &|m, size| r.material_picture(m, size)))) {
+                w.end()?;
+            }
+            start.folder = shooter::pack::ready(&own).ok_or("our own weapons are not there")?;
         }
         if start.map == shooter::SCENE {
             let (map, said) = shooter::own::level(&self.doc.scene, &self.doc.library, &|m, size| r.material_picture(m, size))?;
@@ -40,6 +46,7 @@ impl Engine {
         let window = (!self.hidden).then(|| self.window.clone());
         match Shooter::new(r, size, &start, &own, window, self.mute) {
             Ok(mut s) => {
+                self.editor.shooter.said = None;
                 s.set_focus(self.focused || self.hidden);
                 s.notes = notes;
                 self.shooter = Some(Box::new(s));
@@ -55,6 +62,30 @@ impl Engine {
         }
     }
 
+    /// Where the shooter keeps what it makes.
+    fn shooter_folder(&self) -> PathBuf {
+        self.store.folder().map_or_else(|| self.doc.root.join(".railshot/player"), Into::into)
+    }
+
+    /// The first time, our own weapons and bots are made, which takes a while. The window goes on meanwhile. True while there is something to wait for.
+    fn shooter_waits(&mut self, now: Instant) -> bool {
+        let Some(start) = &self.shooter_soon else { return false };
+        let ours = start.folder.as_os_str().is_empty() && (start.ours || shooter::known_folder().is_none());
+        if !ours || self.hidden || self.shooter_only {
+            return false;
+        }
+        if self.shooter_pack.is_none() {
+            let own = self.shooter_folder();
+            let Some(r) = self.renderer.as_ref().filter(|_| shooter::pack::ready(&own).is_none()) else { return false };
+            self.shooter_pack = Some(Work::start(&own, &|m, size| r.material_picture(m, size)));
+        }
+        let Some(w) = self.shooter_pack.as_ref().filter(|w| !w.is_finished()) else { return false };
+        let (done, all) = w.so_far();
+        self.editor.shooter.said = Some(Ok(format!("Making our weapons and bots, only this first time: {done} of {all}")));
+        self.paint_at = now;
+        true
+    }
+
     /// What the page Shooter asks for.
     pub(super) fn shooter_wish(&mut self, a: Ask) {
         self.editor.shooter.said = None;
@@ -65,7 +96,7 @@ impl Engine {
                     self.editor.shooter.forget();
                 }
             }
-            Ask::Ours => self.shooter_soon = Some(Start { map: shooter::SCENE.into(), ours: true, ..Start::default() }),
+            Ask::Ours(bots) => self.shooter_soon = Some(Start { map: shooter::SCENE.into(), ours: true, bots, ..Start::default() }),
             Ask::Open(map) => self.shooter_soon = Some(Start { map, ..Start::default() }),
         }
         self.paint_at = Instant::now();
@@ -117,6 +148,7 @@ impl Engine {
     /// True if the shooter has the window, and nothing else has to be drawn.
     pub(super) fn shooter_frame(&mut self, now: Instant) -> Result<bool, String> {
         if self.renderer.is_some()
+            && !self.shooter_waits(now)
             && let Some(start) = self.shooter_soon.take()
             && let Err(e) = self.open_shooter(&start)
         {

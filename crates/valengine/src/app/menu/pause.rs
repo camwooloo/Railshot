@@ -269,7 +269,7 @@ impl App {
     fn range_rows(&mut self, kit: &mut MenuKit) {
         kit.section("BOTS");
         let mut guns = vec!["Random"];
-        guns.extend(BotGun::ALL.iter().map(|g| g.name()));
+        guns.extend(BotGun::all().iter().map(|g| g.name()));
         let mut gun = (self.settings.bots_gun as i32 + 1) as usize;
         if kit.dropdown("Weapon", &mut gun, &guns, None, &[]) {
             self.settings.bots_gun = gun as f32 - 1.0;

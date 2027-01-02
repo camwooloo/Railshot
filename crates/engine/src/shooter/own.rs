@@ -11,6 +11,7 @@ use image::RgbaImage;
 use std::collections::HashMap;
 use valengine::assets::materials as val;
 use valengine::make::map::{Solid, picture, write_map};
+use valengine::make::pack::packed;
 use valengine::maps::file as map;
 use valengine::math::{Box3, Vec3 as V};
 use valengine::physics::collision::Blocks;
@@ -285,7 +286,7 @@ impl<'a> Maker<'a> {
     }
 
     fn add_picture(&mut self, p: &RgbaImage) -> i32 {
-        self.map.textures.push(picture(p.width(), p.height(), true, p));
+        self.map.textures.push(packed(picture(p.width(), p.height(), true, p)));
         self.map.textures.len() as i32 - 1
     }
 

@@ -154,7 +154,7 @@ const KEY_PREFIX: &str = "key.";
 
 impl Settings {
     /// Everything in the file with its name and limits, in its order.
-    fn fields(&mut self) -> [(&'static str, &mut f32, f32, f32); 45] {
+    pub(crate) fn fields(&mut self) -> [(&'static str, &mut f32, f32, f32); 45] {
         [
             ("sens", &mut self.sens, 0.001, 10.0),
             ("ads_sens", &mut self.ads_sens, 0.01, 10.0),

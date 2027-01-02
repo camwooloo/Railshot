@@ -1,5 +1,6 @@
 //! What somebody outside of the window can ask and do: for tests, and for tools that play without eyes and hands.
 use crate::app::{App, KNIFE};
+use crate::bots::walkable_points;
 use crate::math::{DEGREES, Vec3, dot, vec3};
 use crate::settings::keys::{ACTION_INFOS, is_wheel};
 use serde_json::{Value, json};
@@ -38,14 +39,40 @@ impl App {
             .map(|k| k as usize)
     }
 
+    /// Change a setting by its name in the settings file, until the place is closed.
+    pub fn set(&mut self, name: &str, value: f32) -> Result<(), String> {
+        let s = &mut self.settings;
+        match name {
+            "bots_near" => s.bots_near = value > 0.0,
+            "bots_mode" => s.bots_mode = value.clamp(0.0, 4.0),
+            _ => {
+                let f = s.fields().into_iter().find(|f| f.0 == name);
+                let (_, target, lo, hi) =
+                    f.ok_or(format!("there is no setting called '{name}'"))?;
+                *target = value.clamp(lo, hi);
+            }
+        }
+        Ok(())
+    }
+
     /// So many bots at the same time, from the beginning. 0: none.
     pub fn set_bots(&mut self, count: u32) {
         let s = &mut self.settings;
         s.bots_enabled = if count > 0 { 1.0 } else { 0.0 };
         if count > 0 {
             s.bots_count = count as f32;
+            self.find_places();
         }
         self.restart_bots();
+    }
+
+    /// On an open map the bots may come anywhere one can walk to. Looked up once.
+    fn find_places(&mut self) {
+        let b = &mut self.fight.bots;
+        if b.points() == 0 && b.fixed_spots.is_empty() {
+            let from = self.level.start.pos + vec3(0.0, 0.0, 2.0);
+            b.points = walkable_points(self.level.world(), from, 12000);
+        }
     }
 
     /// Degrees: all around, and up.

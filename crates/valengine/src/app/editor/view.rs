@@ -434,7 +434,7 @@ impl DrillEditor {
         let gun = if s.gun < 0 {
             "ANY".into()
         } else {
-            BotGun::ALL[s.gun as usize].name().to_ascii_uppercase()
+            BotGun::at(s.gun as usize).name().to_ascii_uppercase()
         };
         let stance = if s.crouched { "CROUCHED" } else { "STANDING" };
         if p.defense {
@@ -499,7 +499,10 @@ impl DrillEditor {
         art.rect(under, [WIDE - 2.0 * SIDES, 1.0], TEXT.faded(0.25));
         y = top + HEAD;
         if let Some(s) = s {
-            let name = (BotGun::ALL.get(s.gun as usize)).map(|g| format!("gun:{}", g.name()));
+            let name = usize::try_from(s.gun)
+                .ok()
+                .map(BotGun::at)
+                .map(|g| format!("gun:{}", g.name()));
             if let Some(gun) = name.and_then(|n| art.find(&n)) {
                 let k = ((WIDE - 2.0 * SIDES) / gun.w).min((GUN - 22.0) / gun.h);
                 let (w, h) = (gun.w * k, gun.h * k);

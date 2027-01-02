@@ -13,9 +13,11 @@ pub enum Ask {
     Folder,
     /// A map, or one of the rooms.
     Open(String),
-    /// The open scene with our own weapons, which needs no folder.
-    Ours,
+    /// The open scene with our own weapons and so many bots, which needs no folder.
+    Ours(u32),
 }
+
+const BOTS: f32 = 4.0;
 
 #[derive(Default)]
 pub struct Page {
@@ -23,6 +25,8 @@ pub struct Page {
     known: Option<(PathBuf, Vec<String>)>,
     looked: Option<f64>,
     pub said: Option<Result<String, String>>,
+    /// How many bots there are. None: as many as usual.
+    bots: Option<f32>,
 }
 
 impl Page {
@@ -58,9 +62,13 @@ impl Editor {
             w::about(ui, &c, "Precise movement, recoil, bots, drills with their own editor, skins with their animations, and every setting that such a game needs. It is ValEngine, rewritten in Rust inside Railshot.");
             ui.add_space(4.0);
             if w::wide(ui, &c, "Play the open scene", Some(icon::SCENE), if page.known.is_some() { Kind::Plain } else { Kind::Hot }) {
-                actions.push(Do::Shooter(Ask::Ours));
+                actions.push(Do::Shooter(Ask::Ours(page.bots.unwrap_or(BOTS) as u32)));
             }
-            w::about(ui, &c, "With the weapons of Railshot: ten guns and a knife. They belong to nobody else, so you can make your own games with them.");
+            w::about(ui, &c, "With the weapons of Railshot: ten guns and a knife, and bots to shoot at. They belong to nobody else, so you can make your own games with them.");
+            let mut bots = page.bots.unwrap_or(BOTS);
+            if w::slider(ui, &c, "Bots", "How many there are at the same time. They come back after a moment.", &mut bots, (0.0, 10.0), "", Some(BOTS)) {
+                page.bots = Some(bots.round());
+            }
             ui.add_space(4.0);
             if page.known.is_some() {
                 if w::wide(ui, &c, "Open its main menu", Some(icon::PLAY), Kind::Hot) {

@@ -1,6 +1,8 @@
 //! Our own weapons for the tactical shooter: their shapes from `arms`, and every movement that `ready/gun.luau` gives them, worked out
 //! once and written down as poses. So they look and move the same in both kinds of game.
 
+pub mod crowd;
+
 use super::own::{Painter, material_of, painted};
 use crate::arms::skin::{Key, Moment};
 use crate::assets::Model;
@@ -14,7 +16,8 @@ use std::f32::consts::{PI, TAU};
 use valengine::assets::materials as val;
 use valengine::assets::names;
 use valengine::make::map::picture;
-use valengine::make::weapon::{Clip, Corner, STILL, Shape, Sight, WeaponFile, write_weapon};
+use valengine::make::pack::packed;
+use valengine::make::weapon::{Clip, Corner, STILL, Shape, WHOLE, Sight, WeaponFile, write_weapon};
 use valengine::maps::file::Section;
 use valengine::math::Vec3 as V;
 use valengine::skeleton::{Bone, Quat as Q, quat};
@@ -27,7 +30,11 @@ const EYE: f32 = 167.35;
 const RATE: f32 = 60.0;
 /// The view of the hands is narrower there, so everything is held a little further away.
 const AWAY: Vec3 = vec3(0.0, -0.02, 0.12);
-const PICTURE: u32 = 256;
+pub const PICTURE: u32 = 256;
+/// Materials with a picture of their own. The others are only a colour.
+pub fn is_painted(m: Material) -> bool {
+    m != Material::Glowing && MATERIALS[m as usize][3] > 0.0
+}
 
 /// A weapon of ours and its name in the shooter, with how it fires.
 pub struct Gun {
@@ -385,7 +392,7 @@ struct Coat<'a> {
 
 impl Coat<'_> {
     fn add(&mut self, p: &image::RgbaImage, color: bool) -> i32 {
-        self.file.textures.push(picture(p.width(), p.height(), color, p));
+        self.file.textures.push(packed(picture(p.width(), p.height(), color, p)));
         self.file.textures.len() as i32 - 1
     }
     fn paint(&mut self, material: Material, color: [u8; 3]) -> i32 {
@@ -397,7 +404,7 @@ impl Coat<'_> {
         if material == Material::Glowing {
             // Its tint shines.
             (m.options, m.tint) = (64, (tint * 1.6).to_array());
-        } else if MATERIALS[material as usize][3] > 0.0 {
+        } else if is_painted(material) {
             let [c, n, mra] = match self.pictures.get(&material) {
                 Some(p) => *p,
                 None => {
@@ -437,7 +444,7 @@ impl Coat<'_> {
                 let p = Vec3::from(c.pos) * m.size + m.centre - from;
                 let at = rest.of(AXES * p * UNITS);
                 let n = rest.1 * (AXES * (n / m.size.max(Vec3::splat(1e-4))).normalize_or(Vec3::Y));
-                all.push(Corner { p: v(at), n: v(n), uv: [c.uv[0] * (t * m.size).length() / tile, -c.uv[1] * (Vec3::from(c.normal).cross(t) * m.size).length() / tile], bone });
+                all.push(Corner { p: v(at), n: v(n), uv: [c.uv[0] * (t * m.size).length() / tile, -c.uv[1] * (Vec3::from(c.normal).cross(t) * m.size).length() / tile], bones: [bone, 0, 0, 0], parts: WHOLE });
             }
         }
     }
@@ -450,11 +457,11 @@ struct Sorted(std::collections::BTreeMap<i32, Vec<Corner>>);
 impl Sorted {
     fn shape(self, bones: &[(&str, i32)], rest: Vec<Bone>) -> Shape {
         let mut s = Shape { bones: bones.iter().zip(rest).map(|((n, p), b)| ((*n).into(), *p, b)).collect(), ..Default::default() };
-        let mut known: HashMap<[u32; 9], u32> = HashMap::new();
+        let mut known: HashMap<[u32; 16], u32> = HashMap::new();
         for (material, all) in self.0 {
             s.sections.push(Section { material, start: s.indices.len() as i32, total: all.len() as i32 });
             for c in all {
-                let key = [c.p.x, c.p.y, c.p.z, c.n.x, c.n.y, c.n.z, c.uv[0], c.uv[1], f32::from(c.bone)].map(f32::to_bits);
+                let key = [c.p.x, c.p.y, c.p.z, c.n.x, c.n.y, c.n.z, c.uv[0], c.uv[1], f32::from(c.bones[0]), f32::from(c.bones[1]), f32::from(c.bones[2]), f32::from(c.bones[3]), c.parts[0], c.parts[1], c.parts[2], c.parts[3]].map(f32::to_bits);
                 let at = *known.entry(key).or_insert_with(|| {
                     s.corners.push(c);
                     s.corners.len() as u32 - 1
@@ -634,7 +641,7 @@ fn knife_numbers() -> Vec<(String, Vec<f32>)> {
 fn scope(paint: i32) -> Shape {
     let mut s = Sorted::default();
     let all = s.0.entry(paint).or_default();
-    let corner = |y: f32, z: f32| Corner { p: V { x: 0.0, y, z }, n: V { x: -1.0, y: 0.0, z: 0.0 }, uv: [0.0; 2], bone: 0 };
+    let corner = |y: f32, z: f32| Corner { p: V { x: 0.0, y, z }, n: V { x: -1.0, y: 0.0, z: 0.0 }, uv: [0.0; 2], bones: [0; 4], parts: WHOLE };
     let mut four = |a: [f32; 2], b: [f32; 2], c: [f32; 2], d: [f32; 2]| all.extend([a, b, c, a, c, d].map(|[y, z]| corner(y, z)));
     const ROUND: usize = 96;
     // As high as the picture, a little less.
@@ -666,9 +673,9 @@ fn casing(paint: i32, size: f32) -> Shape {
     let (r, half) = (0.45 * size, 1.3 * size);
     for k in 0..ROUND {
         let [a, b] = [k, k + 1].map(|k| (k as f32 / ROUND as f32 * TAU).sin_cos());
-        let at = |(s, c): (f32, f32), x: f32| Corner { p: V { x, y: c * r, z: s * r }, n: V { x: 0.0, y: c, z: s }, uv: [0.0; 2], bone: 0 };
+        let at = |(s, c): (f32, f32), x: f32| Corner { p: V { x, y: c * r, z: s * r }, n: V { x: 0.0, y: c, z: s }, uv: [0.0; 2], bones: [0; 4], parts: WHOLE };
         all.extend([at(a, -half), at(a, half), at(b, half), at(a, -half), at(b, half), at(b, -half)]);
-        let end = |(s, c): (f32, f32)| Corner { p: V { x: -half, y: c * r, z: s * r }, n: V { x: -1.0, y: 0.0, z: 0.0 }, uv: [0.0; 2], bone: 0 };
+        let end = |(s, c): (f32, f32)| Corner { p: V { x: -half, y: c * r, z: s * r }, n: V { x: -1.0, y: 0.0, z: 0.0 }, uv: [0.0; 2], bones: [0; 4], parts: WHOLE };
         all.extend([end((0.0, 0.0)), end(a), end(b)]);
     }
     s.shape(&[("Root", -1)], vec![STILL])

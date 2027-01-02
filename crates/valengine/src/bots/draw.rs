@@ -207,11 +207,11 @@ impl BotLook {
         let (mut textures, mat) = read_materials(l)?;
         let paints = read_paints(l, mat.len(), textures.len())?;
         let body = Model::read(l, &painting.kit, mat.len())?;
-        if l.int()? != BotGun::ALL.len() as i32 {
+        if l.int()? != BotGun::all().len() as i32 {
             return Err("bad number of weapons".into());
         }
         let mut guns = Vec::new();
-        for gun in BotGun::ALL {
+        for &gun in BotGun::all() {
             guns.push(read_gun(l, painting, mat.len(), gun, &mut s)?);
         }
         let n = l.count(8)?;
@@ -266,7 +266,7 @@ impl BotLook {
         let sounds: Vec<_> = read_events(l)?.into_iter().map(Arc::new).collect();
         let sounds = sounds.try_into().map_err(|_| "missing hit sounds")?;
         let mut shot = Vec::new();
-        for _ in BotGun::ALL {
+        for _ in BotGun::all() {
             if l.int()? != 1 {
                 return Err("missing shot sound".into());
             }

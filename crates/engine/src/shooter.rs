@@ -42,6 +42,8 @@ pub struct Start {
     /// The file made from the open scene, for `Scene`.
     pub scene: PathBuf,
     pub drill: Option<PathBuf>,
+    /// So many bots on an open map.
+    pub bots: u32,
     /// Its files were made by `pack`.
     pub ours: bool,
 }
@@ -297,6 +299,7 @@ impl Shooter {
             home,
             data,
             own_weapons: start.ours,
+            bots: start.bots,
             version: concat!("in Railshot ", env!("CARGO_PKG_VERSION")).into(),
             weapon: String::new(),
             agent: String::new(),
@@ -499,6 +502,9 @@ impl Shooter {
         self.app.close_menus();
         if let Some(w) = args["weapon"].as_str() {
             self.app.use_weapon(w, args["skin"].as_str().unwrap_or(""), true);
+        }
+        for (name, value) in args["settings"].as_object().into_iter().flatten() {
+            self.app.set(name, value.as_f64().ok_or("settings are numbers")? as f32)?;
         }
         if let Some(n) = args["bots"].as_u64() {
             self.app.set_bots(n.min(20) as u32);

@@ -106,6 +106,8 @@ pub struct Options {
     pub own_weapons: bool,
     /// A .map file, or a built-in room by its name.
     pub map: PathBuf,
+    /// So many bots on an open map, from the start.
+    pub bots: u32,
     /// Shown small in a corner.
     pub version: String,
     /// Instead of those of the last time.
