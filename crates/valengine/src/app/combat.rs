@@ -690,6 +690,7 @@ impl App {
                 name: "You".into(),
                 face: self.agent.clone(),
                 me: true,
+                side: None,
             };
         }
         let body = self.fight.look.as_ref().and_then(|l| l.agents.at(agent));
@@ -698,6 +699,7 @@ impl App {
                 name: self.name_of(&a.file),
                 face: a.file.clone(),
                 me: false,
+                side: None,
             },
             None => Fighter {
                 name: "Bot".into(),

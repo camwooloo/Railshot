@@ -27,7 +27,9 @@ function Until($what, $seconds, [scriptblock]$is) {
 function Version { (Get-ItemProperty HKCU:\Software\Railshot -ErrorAction Ignore).Version }
 # The title tells our window from the ones that a program keeps to itself.
 function Windows($title) { @(Get-Process Railshot*, railshot-start -ErrorAction Ignore | Sort-Object Id -Unique | Where-Object MainWindowTitle -eq $title) }
-function Leave { Windows "Railshot" | Stop-Process; Start-Sleep 1 }
+# What started the program goes first: for its first seconds it would say in a window that Railshot stopped.
+function Leave { Get-Process railshot-start -ErrorAction Ignore | Stop-Process; Windows "Railshot" | Stop-Process; Start-Sleep 1 }
+function Stops { @(Get-Content "$HOME\.railshot\start.log" -ErrorAction Ignore | Where-Object { $_ -match "Railshot stopped" }).Count }
 function Key($process, $keys) {
     $null = (New-Object -ComObject WScript.Shell).AppActivate($process.Id)
     Start-Sleep -Milliseconds 400
@@ -54,8 +56,29 @@ Until "a project with the examples" 30 { Test-Path "$HOME\Railshot\My game\.rail
 Start-Sleep 3; Picture "4-start"
 Leave
 
+Write-Host "--- a project with a double click"
+function Opened($folder) { @(Get-CimInstance Win32_Process -Filter "Name='railshot.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($folder) }).Count -gt 0 }
+if (-not $Short) {
+    Check "the first project has its file" (Test-Path "$HOME\Railshot\My game\My game.railshot")
+    $other = "$HOME\Railshot\Öther game"
+    New-Item -ItemType Directory -Force "$other\scenes" | Out-Null
+    '{"railshot":1,"name":"Öther game"}' | Set-Content "$other\Öther game.railshot" -Encoding utf8NoBOM
+    $stops = Stops
+    # As the Explorer does it: Windows finds the program by the ending.
+    Start-Process "$other\Öther game.railshot"
+    Until "it opens" 60 { (Opened $other) -and (Windows "Railshot") }
+    Start-Sleep 5; Picture "project-1"
+    # While a window is open, that one goes over to the other project.
+    Start-Process "$HOME\Railshot\My game\My game.railshot"
+    Until "the open window goes over to another one" 120 { (Opened "$HOME\Railshot\My game") -and -not (Opened $other) -and (Windows "Railshot") }
+    Check "in one window" (@(Windows "Railshot").Count -eq 1)
+    Start-Sleep 5; Picture "project-2"
+    Check "the one before closed without a mistake" ((Stops) -eq $stops)
+    Leave
+}
+
 Write-Host "--- every page, in one window"
-foreach ($page in $(if (-not $Short) { "scene", "land", "characters", "motions", "looks", "graphics", "blocks", "assets", "effects", "menus", "cutscenes", "music", "controls", "roblox", "unreal" })) {
+foreach ($page in $(if (-not $Short) { "scene", "map", "land", "characters", "motions", "looks", "graphics", "blocks", "assets", "effects", "menus", "cutscenes", "music", "controls", "scripts", "unreal" })) {
     Start-Process "$app\railshot.exe" "--program --mute --quality low --root `"$HOME\Railshot\My game`" --open $page"
     Until "the page $page opens" 90 { Windows "Railshot" }
     Check "in one window" (@(Windows "Railshot").Count -eq 1)
@@ -158,6 +181,7 @@ Start-Sleep 3; Picture "8-uninstall"
 Key (Windows "Railshot Setup")[0] "{ENTER}"
 Until "the programs are gone" 90 { -not (Test-Path $app) }
 Start-Sleep 3; Picture "9-removed"
+Check "projects no longer lead to a program that is gone" (-not (Test-Path HKCU:\Software\Classes\Railshot.Project) -and -not (Test-Path HKCU:\Software\Classes\.railshot))
 Check "nothing in Windows' list" (-not (Test-Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Railshot))
 $d = Get-Content "$desktop\claude_desktop_config.json" -Raw | ConvertFrom-Json
 Check "Claude has let go, and its other settings stay" (-not $d.mcpServers.railshot -and $d.mcpServers.other.command -eq "x")

@@ -441,6 +441,7 @@ pub fn character(c: &Character, project: &Path) -> Result<Model, String> {
         balls: balls(&bones, base.girth * want.build.bulk, want.build.legs),
         springs,
         hinges: vec![],
+        cloth: None,
         clips: super::moves::read(&made[moves].files[2], &bones).map_err(|e| damaged(&made[moves], &e))?,
     };
     let recipes = surfaces.iter().map(|s| Recipe { name: s.info.about.clone(), ..Default::default() }).collect();

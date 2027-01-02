@@ -80,8 +80,9 @@ function update(dt)
             going = false
             if alive then self:rest() end
             hide(false)
-            effect("magic-circle", base, { size = if giant then 2 else 1 })
-            if giant then send("tell", { words = "The boiler giant is awake", color = "#ffcf6a" }) end
+            local circle = effect("magic-circle", base, { size = if giant then 2 else 1 })
+            after(1.5, function() circle:stop() end)
+            if giant then send("tell", { words = string.upper(string.sub(u.name, 1, 1)) .. string.sub(u.name, 2) .. " is awake", color = "#ffcf6a" }) end
         end
         return
     end

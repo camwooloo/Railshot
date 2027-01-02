@@ -197,7 +197,15 @@ impl Doc {
     /// Load the models that these changes name. Returns with an error if one can't be found.
     pub fn load_for(&mut self, ops: &[Value]) -> Result<(), String> {
         let folder = self.root.join("models");
-        let names: Vec<String> = ops.iter().flat_map(|op| models_of(&crate::lanes::change::whole(&self.scene, op))).collect();
+        let whole: Vec<Value> = ops.iter().map(|op| crate::lanes::change::whole(&self.scene, op)).collect();
+        // A map seen from above has water, which is a surface.
+        let maps = whole.iter().flat_map(|op| [op, &op["map"]]).filter(|m| m["layout"] == "classic");
+        for s in maps.flat_map(|m| crate::lanes::ops(m).unwrap_or_default()).filter_map(|o| o["object"]["surface"].as_str().map(String::from)).collect::<std::collections::BTreeSet<_>>() {
+            if self.library.find_surface(&s).is_none() && Rc::make_mut(&mut self.library).need_surface(&self.root.join("materials"), &s)? {
+                self.assets_revision += 1;
+            }
+        }
+        let names: Vec<String> = whole.iter().flat_map(|op| if op["op"] == "plan" { crate::plan::models_of(&self.scene, op) } else { models_of(op) }).collect();
         self.make_blocks(names.iter().map(|n| n.as_str()));
         for name in names {
             if Rc::make_mut(&mut self.library).need(&folder, &name)? {
@@ -288,6 +296,10 @@ impl Doc {
         Ok(format!("scenes/{}.json", self.file))
     }
 
+    /// The open scene as its file has it, if it has one.
+    pub fn saved(&self) -> Option<&Scene> {
+        self.on_disk.as_ref().map(|_| &self.saved)
+    }
     pub fn unsaved(&self) -> bool {
         // The editor asks several times for every picture, and large scenes take a while to compare.
         let (known, answer) = self.differs.get();
@@ -422,6 +434,11 @@ impl Doc {
         if op["op"] == "match" && op["map"].is_object() {
             let mut map = op["map"].clone();
             map["op"] = json!("lanes");
+            // Both layouts have sceneries of their own.
+            let layout = crate::lanes::change::has(&self.scene).and_then(|id| self.scene.get(id)).map(|o| o.data.get("made").map_or(Value::Null, |m| m["from"]["layout"].clone()));
+            if let Some(layout) = layout.filter(|l| !l.is_null() && map["layout"].is_null()) {
+                map["layout"] = layout;
+            }
             op["map"] = self.resolve(&map)?;
         }
         if let Some(name) = op["style"].as_str() {
@@ -805,6 +822,13 @@ impl Doc {
         self.scene.environment = environment;
         self.revision += 1;
     }
+    pub fn edit_shooter(&mut self, rules: Option<Box<crate::shooter::Rules>>) {
+        if self.before.is_none() {
+            self.before = Some(self.scene.clone());
+        }
+        self.scene.shooter = rules;
+        self.revision += 1;
+    }
     pub fn edit_sound(&mut self, sound: crate::scene::SoundSettings) {
         if self.before.is_none() {
             self.before = Some(self.scene.clone());
@@ -884,6 +908,20 @@ impl Doc {
         }
     }
 
+    /// Take back what was changed since the last undo step, as if it had never been.
+    pub fn give_back(&mut self) {
+        if let Some(old) = self.before.take() {
+            self.scene = old;
+            self.after_undo();
+        }
+    }
+    /// The last undo step goes on: what follows belongs to it until the next `commit`.
+    pub fn go_on(&mut self) {
+        if self.before.is_none() {
+            self.before = self.undo.pop();
+        }
+    }
+
     pub fn undo(&mut self) -> bool {
         self.commit();
         let Some(old) = self.undo.pop() else { return false };
@@ -947,6 +985,7 @@ impl Doc {
                     finish: o.finish.map_or(0, |f| f.packed()),
                     seed: o.id,
                     face: figures.get(&o.id).and_then(|f| f.1.wanted).unwrap_or(0),
+                    shadow: o.shadow,
                 })
             })
             .collect()
@@ -1078,9 +1117,6 @@ pub fn models_of(op: &Value) -> Vec<String> {
     }
     if op["op"] == "weapons" {
         return crate::arms::models_of(op);
-    }
-    if op["op"] == "plan" {
-        return crate::plan::models_of(op);
     }
     if op["op"] == "enemy" && op["id"].is_null() {
         return vec![full_name(&crate::foes::block(op), op["variant"].as_u64().unwrap_or(1))];
@@ -1305,7 +1341,11 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
         "place" => {
             let at = spot_of(&op["at"], "at", scene)? + Vec3::Y * op["above"].as_f64().unwrap_or(0.0) as f32;
             let o = placed(op, &json!(at.to_array()), op["yaw"].as_f64().unwrap_or(0.0) as f32, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
-            Ok(json!({ "added": scene.add(o) }))
+            let id = scene.add(o);
+            if op["snap"] == true {
+                crate::snap::change(scene, &json!({ "id": id, "reach": op["reach"], "grid": op["grid"] }))?;
+            }
+            Ok(json!({ "added": id }))
         }
         "row" => {
             let (from, to) = (place_of(&op["from"], "from")?, place_of(&op["to"], "to")?);
@@ -1341,6 +1381,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
         "land" => crate::land::apply(scene, op),
         "enemy" => crate::foes::change(scene, op, library),
         "lanes" => crate::lanes::change(scene, op, library),
+        "snap" => crate::snap::change(scene, op),
         "match" => crate::lanes::change::change(scene, op, library),
         "weapons" => crate::arms::change(scene, op, library),
         "plan" => crate::plan::change(scene, op, library),

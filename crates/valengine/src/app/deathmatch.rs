@@ -177,6 +177,7 @@ impl App {
             return self.fighter(-1);
         };
         let mut f = self.fighter(agent.max(0));
+        f.side = (self.rounds()).map(|_| crate::rounds::side_of(who));
         // with fewer agents than bots, some of them look the same
         let all = &self.fight.bots.list;
         let twins = || all.iter().filter(|b| b.agent == agent);

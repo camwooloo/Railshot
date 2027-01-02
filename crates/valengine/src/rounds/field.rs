@@ -163,7 +163,10 @@ fn stands(ways: &Ways, all: &[i32], at: Stand) -> Vec<Stand> {
     if picked.is_empty() {
         picked.push(at.feet);
     }
+    // whoever plays gets the first one, with nobody in the way
     let yaw = at.yaw;
+    let before = |p: &Vec3| (p.x - at.feet.x) * yaw.cos() + (p.y - at.feet.y) * yaw.sin();
+    picked.sort_by(|a, b| before(b).total_cmp(&before(a)));
     picked.iter().map(|&feet| Stand { feet, yaw }).collect()
 }
 

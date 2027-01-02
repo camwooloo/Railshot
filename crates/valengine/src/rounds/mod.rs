@@ -307,7 +307,9 @@ impl Rounds {
         self.goes = self.rng.pick(100) < 25;
         self.gathers_for = self.rng.between(24.0, 42.0);
         let first = if self.attacks { 0 } else { TEAM };
-        self.carrier = Some(if self.attacks && self.rng.pick(100) < 40 {
+        // whoever plays has it first, and then whoever it falls to
+        let fresh = self.round == 1 || self.round == half + 1;
+        self.carrier = Some(if self.attacks && (fresh || self.rng.pick(100) < 40) {
             0
         } else {
             first.max(1) + self.rng.pick(TEAM - usize::from(self.attacks))

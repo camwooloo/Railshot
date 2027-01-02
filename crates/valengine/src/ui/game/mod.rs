@@ -13,7 +13,7 @@ pub mod top;
 use crate::math::{Vec3, remainder};
 use crate::ui::list::At;
 use art::{Face, HudArt, HudColor, color};
-use shapes::{BONE, GLASS, INK, MINT, ORANGE, RED, blend, bone, eased, ink};
+use shapes::{BONE, GLASS, INK, MINT, ORANGE, RED, SKY, blend, bone, eased, ink};
 
 const BLOOD: HudColor = color(0.5765, 0.0431, 0.0, 0.5);
 /// How far everything stays from the edges of the screen, and where it ends.
@@ -66,6 +66,8 @@ pub struct Fighter {
     /// File of the agent.
     pub face: String,
     pub me: bool,
+    /// 0 is that of whoever plays. None: each against all.
+    pub side: Option<usize>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -415,7 +417,13 @@ impl GameHud {
             let dark = if k.killer.me { INK } else { ink(0.6) };
             art.face(&k.killer.face, [x + H / 2.0, middle], r, dark, alpha);
             let mut at = x + H + 6.0;
-            art.line(Face::Medium, 11.5, at, middle, &names[0], tint);
+            let own = k.killer.me || k.victim.me;
+            let of = |f: &Fighter| match f.side.filter(|_| !own) {
+                Some(0) => MINT.faded(alpha),
+                Some(_) => SKY.faded(alpha),
+                None => tint,
+            };
+            art.line(Face::Medium, 11.5, at, middle, &names[0], of(&k.killer));
             at += wide[0] + 12.0;
             art.gun(&k.weapon, [at, top + 8.0], [84.0, 20.0], 0.0, tint);
             at += gun;
@@ -423,7 +431,14 @@ impl GameHud {
                 art.mirrored(name, [at + 5.0, middle - 10.0], [20.0, 20.0], tint, true);
                 at += 25.0;
             }
-            art.line(Face::Medium, 11.5, at + 12.0, middle, &names[1], tint);
+            art.line(
+                Face::Medium,
+                11.5,
+                at + 12.0,
+                middle,
+                &names[1],
+                of(&k.victim),
+            );
             art.face(&k.victim.face, [x + all - H / 2.0, middle], r, dark, alpha);
             if k.in_round >= 3 {
                 let text = format!("x{}", k.in_round);

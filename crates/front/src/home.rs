@@ -1,15 +1,25 @@
-//! The frame of the program: the rail at the left, the top, and the home page with its three dials.
-//! The engine puts its editors into the frame, so everything stays in one window.
+//! The frame of the program: the homepage, the page with the dials, and the bar with all tools, which lies below the
+//! homepage and folds up into the left side everywhere else. The engine puts its editors into the frame, so everything
+//! stays in one window.
+//!
+//! `frame.rs` has the bar, the top and how everything moves between the two layouts, `start.rs` the homepage, `make.rs`
+//! the dials, and `pops.rs` the small windows that lie over a page.
+
+mod frame;
+mod make;
+mod pops;
+mod reel;
+mod start;
 
 use crate::look::{self, HOT, Kind, ORANGE, Palette, icon};
 use crate::pc::{self, Light, Settings};
-use crate::themes::{self, FEELINGS, GAMES, JOBS, LOOKS, THEMES, TOOLS};
+use crate::themes::{self, GAMES, JOBS, LOOKS, THEMES, TOOLS};
 use crate::watch::{self, Test, Watcher};
 use crate::window::{Asks, View};
-use crate::{claude, notes, update};
+use crate::{claude, notes, project, update};
 use egui::{Align2, Color32, Id, Key, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
-use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
@@ -22,19 +32,11 @@ pub fn zoom(window: Vec2) -> f32 {
     crate::window::zoom(&crate::window::Shape { title: "", size: SIZE, flexible: true }, window)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Page {
-    /// What to ask an AI tool for.
-    Ask,
-    Games,
-    Scenes,
-    Settings,
-}
-
-/// The editors, in the order of the rail.
+/// Every page with an editor. `GROUPS` says how they stand together in the bar.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Desk {
     Scene,
+    Map,
     Land,
     Characters,
     Motions,
@@ -49,24 +51,55 @@ pub enum Desk {
     Cutscenes,
     Music,
     Controls,
-    Roblox,
+    /// The scripts of a game, also those for Roblox.
+    Scripts,
     Unreal,
-    Shooter,
 }
 
 impl Desk {
-    pub const ALL: [Self; 17] = [Self::Scene, Self::Land, Self::Characters, Self::Motions, Self::Looks, Self::Graphics, Self::Blocks, Self::Assets, Self::Effects, Self::Weapons, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox, Self::Unreal, Self::Shooter];
+    pub const ALL: [Self; 17] = [Self::Scene, Self::Map, Self::Land, Self::Characters, Self::Motions, Self::Looks, Self::Graphics, Self::Blocks, Self::Assets, Self::Effects, Self::Weapons, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Scripts, Self::Unreal];
     /// It only has buttons and no picture of a scene, so nothing moves by itself.
     pub fn flat(self) -> bool {
-        matches!(self, Self::Music | Self::Controls | Self::Roblox | Self::Unreal | Self::Shooter)
+        matches!(self, Self::Music | Self::Controls | Self::Scripts | Self::Unreal)
     }
     pub fn name(self) -> &'static str {
         self.tool().name
+    }
+    /// By the name of the page, or of the group in the bar that it opens with.
+    pub fn find(name: &str) -> Option<Self> {
+        let is = |n: &str| n.eq_ignore_ascii_case(name);
+        let own = Self::ALL.into_iter().find(|d| is(d.name()) || is(&format!("{d:?}")));
+        // Games for Roblox had a page of their own once.
+        own.or_else(|| is("roblox").then_some(Self::Scripts)).or_else(|| GROUPS.iter().find(|g| is(g.name)).map(|g| g.desks[0].0))
+    }
+    /// Its place in the bar.
+    fn group(self) -> usize {
+        GROUPS.iter().position(|g| g.desks.iter().any(|d| d.0 == self)).unwrap_or(0)
     }
     fn tool(self) -> &'static themes::Tool {
         &TOOLS[self as usize]
     }
 }
+
+/// What stands in the bar: one thing that people do, with one or more pages for it.
+pub struct Group {
+    pub name: &'static str,
+    pub icon: &'static str,
+    /// The pages, and what each is called in the row above it.
+    pub desks: &'static [(Desk, &'static str)],
+}
+
+pub const GROUPS: [Group; 9] = [
+    Group { name: "World", icon: icon::SCENE, desks: &[(Desk::Scene, "Build"), (Desk::Map, "Map"), (Desk::Land, "Land"), (Desk::Looks, "Look"), (Desk::Graphics, "Graphics"), (Desk::Scripts, "Scripts")] },
+    Group { name: "Characters", icon: icon::PEOPLE, desks: &[(Desk::Characters, "Characters")] },
+    Group { name: "Motions", icon: icon::MOTION, desks: &[(Desk::Motions, "Motions")] },
+    Group { name: "Assets", icon: icon::BOX, desks: &[(Desk::Blocks, "Building blocks"), (Desk::Assets, "Real objects"), (Desk::Weapons, "Weapons"), (Desk::Unreal, "From Unreal")] },
+    Group { name: "Effects", icon: icon::SPARK, desks: &[(Desk::Effects, "Effects")] },
+    Group { name: "UI", icon: icon::MENUS, desks: &[(Desk::Menus, "UI")] },
+    Group { name: "Cutscenes", icon: icon::FILM, desks: &[(Desk::Cutscenes, "Cutscenes")] },
+    Group { name: "Music", icon: icon::MUSIC, desks: &[(Desk::Music, "Music")] },
+    Group { name: "Controls", icon: icon::KEYS, desks: &[(Desk::Controls, "Controls")] },
+];
 
 /// What the engine has to do.
 #[derive(Clone, Debug, PartialEq)]
@@ -80,14 +113,21 @@ pub enum Want {
     Project(PathBuf),
     /// Try the open scene right away.
     Play,
-    /// Make a program of the project.
-    Export,
+    /// Make a program of the project, or a place for Roblox.
+    Export { roblox: bool },
+    /// Choose a recording of a movement.
+    BringMotion,
+    /// Choose a place from Roblox.
+    BringRoblox,
 }
 
 /// Everything that can be pressed and does more than change this window.
 #[derive(Clone, Debug, PartialEq)]
 enum Do {
-    Go(Page),
+    Home,
+    /// The page with the dials.
+    Make,
+    Pop(Pop),
     /// What is new, in the settings.
     Notes,
     Watch,
@@ -99,16 +139,47 @@ enum Do {
     Job(usize),
     Theme(usize),
     Connect,
+    /// One that is known already.
+    Project(PathBuf),
+    /// Choose the folder of a project.
     Folder,
+    /// Choose the file of a project.
+    File,
+    /// The list of the homepage with this number.
+    Shelf(usize),
+    /// A kind of game with a theme.
+    Idea(usize, usize),
+    WatchOne(u32),
+    /// Open the video of one, or throw it away.
+    Clip(PathBuf),
+    DeleteClip(PathBuf),
+    Update,
+}
+
+/// Small windows over a page. There is one at a time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pop {
+    Settings,
     Search,
+    Export,
+    Import,
+    Projects,
+    /// What AI tools are doing right now.
+    Work,
+    /// What AI tools have changed.
+    Clips,
+    /// Everything that a dial can point at.
+    Pick(usize),
 }
 
 enum News {
     Claude(claude::State, Option<Result<(), String>>),
-    Scenes(Vec<String>),
+    Scenes(Vec<(String, u64)>, Vec<project::Recent>),
+    Clips(Vec<crate::clips::Clip>),
     Update(Result<Option<String>, String>),
     Chosen(Option<PathBuf>),
-    Folder(Option<PathBuf>),
+    /// A folder, or the file of a project.
+    Project(Option<PathBuf>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -128,27 +199,70 @@ struct Note {
     until: f64,
 }
 
+/// A file that another thread writes. The program doesn't end before that is done.
+struct Writing(Option<std::thread::JoinHandle<()>>);
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        if let Some(t) = self.0.take() {
+            let _ = t.join();
+        }
+    }
+}
+
 pub struct Home {
     settings: Settings,
     /// AI tools may run scripts in Blender.
     scripts: bool,
     colours: Palette,
     project: PathBuf,
-    scenes: Vec<String>,
-    dials: [usize; 3],
+    /// By name, with the time each was saved last, the newest first.
+    scenes: Vec<(String, u64)>,
+    /// Projects that were open here, the last one first.
+    recent: Vec<project::Recent>,
+    /// What to make, a number in `JOBS`.
+    job: usize,
+    /// What the other dials point at, by their names, so that a theme stays while the job changes.
+    points: BTreeMap<&'static str, usize>,
     /// Where the pointers of the dials are, in steps. They turn on and never jump back.
-    turned: [f32; 3],
+    turned: BTreeMap<&'static str, f32>,
+    /// The dial that was turned last, and when.
+    changed: (usize, f64),
     /// The person's own words, once they have changed the sentence.
     own: Option<String>,
     copied: f64,
-    page: Page,
-    page_since: f64,
-    menu: bool,
+    /// The page with the dials is open.
+    making: bool,
+    pop: Option<Pop>,
+    /// The one that a press beside it has just closed. Its own button must not open it again with the same press.
+    shut: Option<Pop>,
+    pop_since: f64,
+    /// The list on the homepage, and how far it is moved.
+    shelf: usize,
+    slid: f32,
+    /// The page that was open last in each group of the bar.
+    last: [Option<Desk>; GROUPS.len()],
+    moves: frame::Moves,
+    /// Where light or dark stands on the homepage, left of everything else at the top.
+    moon: Option<f32>,
+    /// The buttons that small windows hang on.
+    under: HashMap<&'static str, Rect>,
+    /// A thread looks for projects that are opened from outside.
+    listens: bool,
+    /// What AI tools have changed, the newest first.
+    clips: Vec<crate::clips::Clip>,
+    reel: reel::Reel,
+    /// When somebody looked for more of them.
+    looked_for_clips: f64,
+    /// The file with the picture of a scene that was written last.
+    writing: Writing,
+    /// Pictures of scenes as they were left, once they have been looked for.
+    faces: HashMap<(PathBuf, String), Option<egui::TextureHandle>>,
     find: String,
     chosen: usize,
     /// A picture other than that of the theme.
     shows: Option<&'static str>,
-    pictures: [(&'static str, f64); 2],
+    pictures: [(frame::Shown, f64); 2],
     claude: claude::State,
     claude_known: bool,
     claude_busy: bool,
@@ -163,8 +277,10 @@ pub struct Home {
     pub desk: Option<Desk>,
     /// For the engine to do.
     pub wants: Vec<Want>,
-    /// The scene that is open, if there is an engine that can play it.
-    pub game: Option<String>,
+    /// The file name of the scene that is open, if there is an engine that can play it.
+    pub scene: Option<String>,
+    /// It is a game for Roblox.
+    pub roblox: bool,
     asking: bool,
     note: Option<Note>,
     /// The version before the update, while the window with what is new since then is open.
@@ -182,9 +298,10 @@ pub struct Home {
 }
 
 impl Home {
-    pub fn new() -> Result<Self, String> {
+    pub fn new(project: PathBuf) -> Result<Self, String> {
         let mut settings = Settings::load();
-        let project = pc::project(&mut settings)?;
+        settings.project = Some(project.clone());
+        pc::project(&mut settings)?;
         // Only in installed copies, and only if this version has notes.
         let updated = settings.seen.clone().filter(|old| pc::examples().is_some() && !notes::since(old).is_empty());
         Ok(Self { updated, ..Self::with(settings, project) })
@@ -203,17 +320,33 @@ impl Home {
             colours: look::LIGHT,
             project,
             scenes: vec![],
-            dials: [0; 3],
-            turned: [0.0; 3],
+            recent: vec![],
+            job: 0,
+            points: BTreeMap::new(),
+            turned: BTreeMap::new(),
+            changed: (0, -10.0),
             own: None,
             copied: -10.0,
-            page: Page::Ask,
-            page_since: -10.0,
-            menu: true,
+            making: false,
+            pop: None,
+            shut: None,
+            pop_since: -10.0,
+            shelf: 0,
+            slid: 0.0,
+            last: [None; GROUPS.len()],
+            moves: Default::default(),
+            moon: None,
+            under: HashMap::new(),
+            faces: HashMap::new(),
+            writing: Writing(None),
+            listens: false,
+            clips: vec![],
+            reel: Default::default(),
+            looked_for_clips: 0.0,
             find: String::new(),
             chosen: 0,
             shows: None,
-            pictures: [(THEMES[0].id, -10.0); 2],
+            pictures: [(frame::Shown::Nothing, -10.0), (frame::Shown::Nothing, -10.0)],
             claude: Default::default(),
             claude_known: false,
             claude_busy: false,
@@ -226,7 +359,8 @@ impl Home {
             watched: None,
             desk: None,
             wants: vec![],
-            game: None,
+            scene: None,
+            roblox: false,
             asking: false,
             note: None,
             updated: None,
@@ -244,35 +378,49 @@ impl Home {
     pub fn demo(scene: &str, dark: bool, project: PathBuf) -> Self {
         use claude::{Link, State};
         let settings = Settings { light: if dark { Light::Dark } else { Light::Light }, ..Default::default() };
-        let scenes = pc::scenes(&project);
-        let mut h = Self { demo: true, scenes, claude_known: true, claude: State { code: Link::On, desktop: Link::Missing }, ..Self::with(settings, project) };
+        let scenes = scenes_of(&project);
+        let now = project::now();
+        let recent = [("My game", "ember-ruins", 2), ("Copper street", "gaslight-lanes", 26), ("Long valley", "wild-valley", 100), ("Quiet moon", "moon-base", 200)];
+        let recent = recent.map(|(name, scene, hours)| project::Recent { folder: name.into(), scene: scene.into(), time: now - hours * 3600 });
+        let mut h = Self { demo: true, scenes, recent: recent.into(), scene: Some("ember-ruins".into()), claude_known: true, claude: State { code: Link::On, desktop: Link::Missing }, ..Self::with(settings, project) };
         for w in scene.split(',') {
             let (word, value) = w.split_once('=').unwrap_or((w, ""));
             let n = value.parse().unwrap_or(0);
             match word {
-                "job" => h.dials[0] = n % JOBS.len(),
-                "theme" => h.dials[1] = n % THEMES.len(),
-                "feeling" => h.dials[2] = n % FEELINGS.len(),
+                "job" => h.set_dial(0, n),
+                "theme" => h.set_dial(h.dials().iter().position(|d| d.name == "Theme").map_or(0, |i| i + 1), n),
+                "make" => h.making = true,
                 "desk" => h.desk = Some(Desk::ALL[n % Desk::ALL.len()]),
                 "asking" => h.asking = true,
-                "games" => h.page = Page::Games,
-                "scenes" => h.page = Page::Scenes,
-                "settings" => h.page = Page::Settings,
-                "closed" => h.menu = false,
-                "find" => h.find = value.into(),
+                "games" => h.shelf = 1,
+                "scenes" => {
+                    h.shelf = 2;
+                    h.scenes = ["ember-ruins", "red-moor", "neon-city", "landing-bay", "summer-road"].iter().enumerate().map(|(i, s)| (s.to_string(), now - 4000 * (1 + i as u64 * i as u64 * 9))).collect();
+                }
+                "settings" => h.pop = Some(Pop::Settings),
+                "export" => h.pop = Some(Pop::Export),
+                "clips" => h.clips = Self::some_clips(now),
+                "allclips" => h.pop = Some(Pop::Clips),
+                "import" => h.pop = Some(Pop::Import),
+                "projects" => h.pop = Some(Pop::Projects),
+                "work" => h.pop = Some(Pop::Work),
+                "pick" => (h.making, h.pop) = (true, Some(Pop::Pick(n))),
+                "find" => (h.pop, h.find) = (Some(Pop::Search), value.into()),
                 "watch" => h.watching = true,
+                "busy" => h.watcher = Some(Watcher::still(vec![
+                    Test { entry: watch::Entry { background: true, by: "Claude".into(), about: "the long jump".into(), worked: now * 1000, ..Default::default() }, doing: "walking over the roofs".into(), scene: "Rooftop run".into(), ..Default::default() },
+                    Test { entry: watch::Entry { background: true, by: "Claude".into(), about: "ways out of the map".into(), worked: now * 1000, ..Default::default() }, doing: "taking a picture".into(), scene: "Dungeon escape".into(), ..Default::default() },
+                ])),
                 "off" => h.claude = State { code: Link::Off, desktop: Link::Off },
                 "none" => h.claude = State::default(),
                 "card" => h.claude_card = true,
-                "notes" => (h.page, h.to_notes) = (Page::Settings, true),
+                "notes" => (h.pop, h.to_notes) = (Some(Pop::Settings), true),
                 "unfold" => h.unfolded = notes::all().iter().map(|n| n.version).collect(),
                 "updated" => h.updated = Some(value.into()),
                 "update" => h.newer = Newer::Ready("0.3.0".into()),
                 _ => {}
             }
         }
-        h.turned = h.dials.map(|d| d as f32);
-        h.pictures = [(THEMES[h.dials[1]].id, -10.0); 2];
         h
     }
 
@@ -300,9 +448,13 @@ impl Home {
     }
 
     fn look_around(&self, ctx: &egui::Context) {
+        if self.demo {
+            return;
+        }
         self.in_background(ctx, || News::Claude(claude::state(), None));
         let project = self.project.clone();
-        self.in_background(ctx, move || News::Scenes(pc::scenes(&project)));
+        self.in_background(ctx, move || News::Scenes(scenes_of(&project), project::recent()));
+        self.look_for_clips(ctx);
     }
 
     /// `asked` by the person, or by itself.
@@ -340,7 +492,8 @@ impl Home {
                         self.claude_said = Some(r);
                     }
                 }
-                News::Scenes(s) => self.scenes = s,
+                News::Scenes(s, r) => (self.scenes, self.recent) = (s, r),
+                News::Clips(all) => self.take_clips(all),
                 News::Update(r) => {
                     let asked = self.newer == Newer::Looking;
                     self.newer = match r {
@@ -358,26 +511,43 @@ impl Home {
                     self.wants.push(Want::Import(f));
                     self.open(Some(Desk::Scene));
                 }
-                News::Folder(Some(f)) => {
-                    let ready = std::fs::create_dir_all(f.join("scenes")).map_err(|e| e.to_string());
-                    self.settings.project = Some(f.clone());
-                    match ready.and_then(|_| self.settings.save()) {
-                        Ok(()) => self.wants.push(Want::Project(f)),
-                        Err(e) => self.say(&format!("That folder can't be used: {e}"), true, time),
-                    }
-                }
-                News::Chosen(None) | News::Folder(None) => {}
+                News::Project(Some(f)) => self.open_project(&f, time),
+                News::Chosen(None) | News::Project(None) => {}
             }
         }
+    }
+
+    /// `what` is a folder, or the file of a project in it.
+    fn open_project(&mut self, what: &Path, time: f64) {
+        let ready = project::folder(what).and_then(|f| {
+            std::fs::create_dir_all(f.join("scenes")).map_err(|e| e.to_string())?;
+            project::give_file(&f)?;
+            Ok(f)
+        });
+        match ready {
+            Ok(f) if f == self.project => self.say("This project is open already.", false, time),
+            Ok(f) => self.wants.push(Want::Project(f)),
+            Err(e) => self.say(&format!("That project can't be opened: {e}"), true, time),
+        }
+    }
+
+    /// The window goes over to another project now, which also opens the next time. Not before: whoever keeps unsaved
+    /// changes stays where they are.
+    pub fn gone_to(&mut self, folder: &Path) {
+        self.settings.project = Some(folder.into());
+        self.keep();
     }
 
     pub fn say(&mut self, words: &str, bad: bool, time: f64) {
         self.note = Some(Note { words: words.into(), bad, until: time + if bad { 9.0 } else { 5.0 } });
     }
 
-    /// Show an editor, or the home page.
+    /// Show an editor, or the homepage.
     pub fn open(&mut self, desk: Option<Desk>) {
-        (self.desk, self.watching, self.asking) = (desk, false, false);
+        (self.desk, self.watching, self.asking, self.making, self.pop) = (desk, false, false, false, None);
+        if let Some(d) = desk {
+            self.last[d.group()] = Some(d);
+        }
         self.find.clear();
     }
 
@@ -391,33 +561,50 @@ impl Home {
         self.desk.is_none_or(Desk::flat)
     }
 
-    fn sentence(&self) -> String {
-        self.own.clone().unwrap_or_else(|| themes::sentence(self.dials[0], self.dials[1], self.dials[2]))
-    }
-
     fn act(&mut self, ui: &Ui, what: Do) {
         let time = ui.input(|i| i.time);
         let ctx = ui.ctx().clone();
         match what {
-            Do::Go(p) => {
-                (self.watching, self.desk, self.asking) = (false, None, false);
-                self.find.clear();
-                self.menu = true;
-                if p == Page::Settings && !self.demo {
-                    self.scripts = pc::scripts_allowed();
-                }
-                if self.page != p {
-                    (self.page, self.page_since) = (p, time);
-                }
+            Do::Home => {
+                self.open(None);
+                self.faces.clear();
                 self.look_around(&ctx);
+            }
+            Do::Make => {
+                self.open(None);
+                self.making = true;
+            }
+            Do::Pop(p) => {
+                // A second press on its button closes it again.
+                if self.pop.take() != Some(p) && self.shut.take() != Some(p) {
+                    (self.pop, self.pop_since, self.claude_card, self.asking) = (Some(p), time, false, false);
+                    self.find.clear();
+                    match p {
+                        Pop::Settings if !self.demo => self.scripts = pc::scripts_allowed(),
+                        Pop::Search => ctx.memory_mut(|m| m.request_focus(Id::unique("find"))),
+                        Pop::Projects => self.look_around(&ctx),
+                        _ => {}
+                    }
+                }
             }
             Do::Notes => {
-                self.to_notes = true;
-                self.act(ui, Do::Go(Page::Settings));
+                (self.to_notes, self.pop, self.shut) = (true, None, None);
+                self.act(ui, Do::Pop(Pop::Settings));
             }
             Do::Watch => {
-                (self.watching, self.desk, self.asking) = (true, None, false);
+                self.open(None);
+                self.watching = true;
                 self.look_around(&ctx);
+            }
+            Do::Clip(f) => self.open_clip(&f, time),
+            Do::DeleteClip(f) => self.delete_clip(&f, time),
+            Do::WatchOne(pid) => {
+                self.act(ui, Do::Watch);
+                self.watched = Some(pid);
+            }
+            Do::Idea(kind, theme) => {
+                self.act(ui, Do::Make);
+                self.take_idea(kind, theme);
             }
             Do::Desk(d) => self.open(Some(d)),
             Do::Want(mut w) => {
@@ -426,28 +613,58 @@ impl Home {
                 }
                 self.open(match w {
                     Want::NewCharacter => Some(Desk::Characters),
+                    Want::BringMotion => Some(Desk::Motions),
+                    Want::Project(_) => self.desk,
+                    // They only open a window over the page.
+                    Want::Export { .. } if self.desk.is_some() => self.desk,
                     _ => Some(Desk::Scene),
                 });
                 self.wants.push(w);
             }
-            Do::Import => self.in_background(&ctx, || News::Chosen(pc::choose_model())),
-            Do::Folder => self.in_background(&ctx, || News::Folder(pc::choose_folder())),
+            // A window of Windows would hold up pictures and tests.
+            Do::Import | Do::Folder | Do::File if self.demo => self.pop = None,
+            Do::Import => {
+                self.pop = None;
+                self.in_background(&ctx, || News::Chosen(pc::choose_model()));
+            }
+            Do::Folder => {
+                self.pop = None;
+                self.in_background(&ctx, || News::Project(pc::choose_folder()));
+            }
+            Do::File => {
+                self.pop = None;
+                self.in_background(&ctx, || News::Project(pc::choose_project()));
+            }
+            Do::Project(f) if f == self.project || self.demo => self.open(Some(Desk::Scene)),
+            Do::Project(f) => {
+                self.pop = None;
+                self.open_project(&f, time);
+            }
+            Do::Shelf(i) => {
+                self.act(ui, Do::Home);
+                (self.shelf, self.slid) = (i, 0.0);
+            }
             Do::Sentence(s) => {
-                (self.own, self.watching, self.desk) = (Some(s), false, None);
-                self.find.clear();
+                self.act(ui, Do::Make);
+                self.own = Some(s);
             }
             Do::Look(id, name) => {
+                self.act(ui, Do::Make);
                 self.shows = Some(id);
                 self.own = Some(format!("Give my scene the {} look and keep everything where it is.", name.to_lowercase()));
-                self.find.clear();
             }
             Do::Job(i) => {
-                (self.dials[0], self.own) = (i, None);
-                self.find.clear();
+                self.act(ui, Do::Make);
+                self.set_dial(0, i);
             }
             Do::Theme(i) => {
-                (self.dials[1], self.own, self.shows, self.page) = (i, None, None, Page::Ask);
-                self.find.clear();
+                self.act(ui, Do::Make);
+                if !self.dials().iter().any(|d| d.name == "Theme") {
+                    self.set_dial(0, 0);
+                }
+                if let Some(d) = self.dials().iter().position(|d| d.name == "Theme") {
+                    self.set_dial(d + 1, i);
+                }
             }
             Do::Connect => {
                 self.claude_card = true;
@@ -460,12 +677,21 @@ impl Home {
                     News::Claude(s, Some(r))
                 });
             }
-            Do::Search => {
-                (self.menu, self.watching, self.desk) = (true, false, None);
-                ctx.memory_mut(|m| m.request_focus(Id::unique("find")));
+            Do::Update => {
+                if !self.demo && pc::examples().is_none() {
+                    self.say("This copy was built from the source, so it doesn't update itself.", false, time);
+                }
+                self.look_for_update(&ctx, true);
             }
         }
     }
+}
+
+/// The scenes of a project with the time each was saved, the newest first.
+fn scenes_of(folder: &Path) -> Vec<(String, u64)> {
+    let mut all: Vec<_> = pc::scenes(folder).into_iter().map(|s| (project::saved(folder, &s), s)).map(|(t, s)| (s, t)).collect();
+    all.sort_by_key(|s| std::cmp::Reverse(s.1));
+    all
 }
 
 /// Only the picture of a switch.
@@ -492,11 +718,12 @@ impl View for Home {
 }
 
 impl Home {
-    /// Paint the whole window. `editor` gets the place for the open editor, and beside our name for its own buttons.
+    /// Paint the whole window. `editor` gets the place for the open editor, and above it for its own buttons.
     pub fn show(&mut self, ui: &mut Ui, asks: &mut Asks, editor: &mut dyn FnMut(&mut Ui, Desk, Rect, Rect)) {
         let time = ui.input(|i| i.time);
         let ctx = ui.ctx().clone();
-        if !self.begun {
+        let first = !self.begun;
+        if first {
             self.begun = true;
             self.begin(&ctx);
         }
@@ -504,6 +731,7 @@ impl Home {
             self.look_for_update(&ctx, false);
         }
         self.hear(time);
+        self.keep_track(ui, time);
         let dark = match self.settings.light {
             Light::Auto => ctx.system_theme() == Some(egui::Theme::Dark),
             l => l == Light::Dark,
@@ -512,65 +740,124 @@ impl Home {
         let c = self.colours;
         look::recolour(&ctx, &c);
         if let Some(w) = &self.watcher {
-            w.look(self.watching && ui.input(|i| i.focused));
+            w.look((self.watching || self.pop == Some(Pop::Work)) && ui.input(|i| i.focused));
+        }
+        // A press beside the small window closes it, before anything else hears of that press.
+        if ui.input(|i| i.pointer.any_pressed()) {
+            self.shut = None;
         }
 
         let all = ui.max_rect();
         let p = ui.painter().clone();
-        look::ground(&p, &c, all, pos2(all.right(), all.top() + all.height() * 0.46), 560.0);
+        let m = self.step(ui, all, time, first);
+        look::ground(&p, &c, all, m.light(all), 560.0);
         // Under everything else, so buttons on it still work.
-        let strip = Rect::from_min_max(pos2(all.left() + RAIL, all.top()), pos2(all.right(), all.top() + 92.0));
+        let strip = Rect::from_min_max(pos2(all.left() + RAIL * m.across, all.top()), pos2(all.right(), all.top() + 92.0));
         let drag = ui.interact(strip, ui.scope_id().with("strip"), Sense::click_and_drag());
         asks.drag |= drag.drag_started();
         asks.maximise |= drag.double_clicked();
         if self.updated.is_some() {
             self.whats_new(ui);
         }
-        ui.input(|i| i.modifiers.command && i.key_pressed(Key::K)).then(|| self.act(ui, Do::Search));
+        ui.input(|i| i.modifiers.command && i.key_pressed(Key::K)).then(|| {
+            self.shut = None;
+            self.act(ui, Do::Pop(Pop::Search));
+        });
+        let escape = ui.input(|i| i.key_pressed(Key::Escape));
+        if ui.input(|i| i.pointer.any_pressed()) {
+            self.shut = None;
+        }
 
         let mut wish = None;
+        self.large_things(ui, all, &m, time, &mut wish);
+        let note;
         if let Some(d) = self.desk {
             let right = Rect::from_min_max(pos2(all.left() + RAIL + 20.0, all.top()), pos2(all.right() - 20.0, all.bottom()));
-            let end = self.top(ui, right, asks, &mut wish);
-            let head = Rect::from_min_max(pos2(right.left(), right.top() + 18.0), pos2(end, right.top() + 66.0));
-            let body = Rect::from_min_max(pos2(right.left(), head.bottom() + 14.0), pos2(right.right(), all.bottom() - 20.0));
-            ui.push_id(d as usize, |ui| editor(ui, d, body, head));
-            self.rail(ui, Rect::from_min_size(all.min, vec2(RAIL, all.height())), &mut wish);
-            self.note(ui, pos2(body.center().x, body.bottom() - 104.0), time);
-            if let Some(w) = wish {
-                self.act(ui, w);
-            }
-            return;
-        }
-        let open = ctx.animate_bool_with_time_and_easing(ui.scope_id().with("menu"), self.menu && !self.watching, 0.28, egui::emath::easing::cubic_in_out);
-        if open > 0.01 {
-            let r = Rect::from_min_size(pos2(all.left() + RAIL + 20.0 - (1.0 - open) * 560.0, all.top() + 34.0), vec2(520.0, all.height() - 68.0));
-            self.menu(ui, r, time, &mut wish);
-        }
-        let left = all.left() + RAIL + 20.0 + open * 560.0 + (1.0 - open) * 14.0;
-        let right = Rect::from_min_max(pos2(left, all.top()), pos2(all.right() - 34.0, all.bottom()));
-        if self.watching {
-            self.watch(ui, right, time, &mut wish);
+            let end = self.top(ui, right, all, &m, asks, &mut wish);
+            let start = self.modes(ui, right, d, &mut wish);
+            let head = Rect::from_min_max(pos2(start, right.top() + 18.0), pos2(end, right.top() + 66.0));
+            let body = frame::body(all);
+            ui.scope_builder(egui::UiBuilder::new().max_rect(all).id_salt(d as usize), |ui| {
+                ui.set_opacity(m.seen(frame::Spot::Desk));
+                editor(ui, d, body, head);
+            });
+            note = pos2(body.center().x, body.bottom() - 104.0);
         } else {
-            self.make(ui, right, time, &mut wish);
+            let right = Rect::from_min_max(pos2(all.left() + if self.watching { RAIL + 34.0 } else { 44.0 }, all.top()), pos2(all.right() - 34.0, all.bottom()));
+            if self.watching {
+                self.watch(ui, right, time, &mut wish);
+            }
+            self.top(ui, right, all, &m, asks, &mut wish);
+            note = pos2(all.center().x, all.bottom() - if m.spot == frame::Spot::Home { 140.0 } else { 26.0 });
         }
-        self.rail(ui, Rect::from_min_size(all.min, vec2(RAIL, all.height())), &mut wish);
-        self.top(ui, right, asks, &mut wish);
-        self.note(ui, pos2(right.center().x, all.bottom() - 26.0), time);
+        self.bar(ui, all, &m, &mut wish);
+        self.pops(ui, all, &m, time, &mut wish);
+        self.note(ui, note, time);
         if let Some(w) = wish {
             self.act(ui, w);
-        }
-        if ui.input(|i| i.key_pressed(Key::Escape)) {
-            if self.claude_card {
-                self.claude_card = false;
-            } else if !self.find.is_empty() {
-                self.find.clear();
-            } else if self.watching {
-                self.watching = false;
-            } else if self.page != Page::Ask {
-                self.act(ui, Do::Go(Page::Ask));
+        } else if escape {
+            if self.pop.is_some() || self.claude_card {
+                (self.pop, self.claude_card) = (None, false);
+            } else if self.desk.is_none() && (self.watching || self.making) {
+                self.act(ui, Do::Home);
             }
         }
+    }
+
+    /// Remember what is open, and hear whether another project should be.
+    fn keep_track(&mut self, ui: &Ui, time: f64) {
+        if self.demo || self.guest {
+            return;
+        }
+        let Some(s) = self.scene.clone() else { return };
+        if self.recent.first().is_none_or(|r| r.folder != self.project || r.scene != s) {
+            let now = project::Recent { folder: self.project.clone(), scene: s.clone(), time: project::now() };
+            self.recent.retain(|r| r.folder != self.project);
+            self.recent.insert(0, now);
+            project::remember(&self.project, &s);
+        }
+        let back = ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::WindowFocused(true))));
+        // There may be a new clip whenever somebody comes back, and now and then while AI works.
+        if self.desk.is_none() && !self.making && (back || time - self.looked_for_clips > 10.0) {
+            self.looked_for_clips = time;
+            self.look_for_clips(ui.ctx());
+        }
+        // A double click on a project while this window is open. Whether that brings the window to the front is up to
+        // Windows, so a thread looks for it. It costs the window nothing.
+        if !std::mem::replace(&mut self.listens, true) {
+            let (send, ctx) = (self.send.clone(), ui.ctx().clone());
+            std::thread::spawn(move || {
+                loop {
+                    std::thread::sleep(Duration::from_millis(700));
+                    if let Some(f) = project::asked_for() {
+                        if send.send(News::Project(Some(f))).is_err() {
+                            return;
+                        }
+                        ctx.request_repaint();
+                    }
+                }
+            });
+        }
+    }
+
+    /// The open scene as it looks right now, for the homepage.
+    pub fn keep_picture(&mut self, ctx: &egui::Context, scene: &str, width: u32, height: u32, rgba: Vec<u8>) {
+        let Some(i) = image::RgbaImage::from_raw(width, height, rgba) else { return };
+        let small = 1280.0 / (width.max(1280)) as f32;
+        let i = image::DynamicImage::from(image::imageops::thumbnail(&i, (width as f32 * small) as u32, (height as f32 * small) as u32)).to_rgb8();
+        self.faces.insert((self.project.clone(), scene.into()), Some(look::rgb_texture(ctx, scene, &i)));
+        if self.demo {
+            return;
+        }
+        let file = project::picture(&self.project, scene);
+        self.writing = Writing(Some(std::thread::spawn(move || {
+            let mut jpg = vec![];
+            let made = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, 86).encode_image(&i).map_err(|e| e.to_string());
+            let kept = made.and_then(|()| std::fs::create_dir_all(file.parent().unwrap_or(&file)).and_then(|()| std::fs::write(&file, jpg)).map_err(|e| e.to_string()));
+            if let Err(e) = kept {
+                pc::log(&e);
+            }
+        })));
     }
 
     /// What to ask an AI tool for in the open editor.
@@ -611,70 +898,6 @@ impl Home {
 }
 
 impl Home {
-    fn rail(&mut self, ui: &mut Ui, r: Rect, wish: &mut Option<Do>) {
-        let (p, c) = (ui.painter().clone(), self.colours);
-        p.rect_filled(r, 0.0, c.panel);
-        let x = r.center().x;
-        look::mark(&p, pos2(x, r.top() + 46.0), 44.0, c.ink);
-        let at = pos2(x, r.top() + 136.0);
-        look::glow(&p.with_clip_rect(r), at, 78.0, ORANGE, if c.dark { 0.5 } else { 0.42 });
-        p.circle_filled(at, 45.0, c.panel);
-        look::dashed_ring(&p, at, 45.0, Stroke::new(1.5, Color32::from_rgb(0x77, 0x77, 0x7c)));
-        let home = !self.watching && self.desk.is_none();
-        let open = self.menu && home;
-        let a = look::tap(ui, if !home { "Home" } else if open { "Close the menu" } else { "Open the menu" }, Rect::from_center_size(at, Vec2::splat(76.0)));
-        p.circle_filled(at, 38.0, look::mix(c.tile, Color32::from_gray(0x44), look::lit(ui, &a) * 0.5));
-        // The plus turns into an X.
-        let t = ui.ctx().animate_bool_with_time(ui.scope_id().with("cross"), open, 0.2) * std::f32::consts::FRAC_PI_4;
-        for q in [0.0, std::f32::consts::FRAC_PI_2] {
-            let d = Vec2::angled(t + q) * 10.0;
-            p.line_segment([at - d, at + d], Stroke::new(2.0, HOT));
-        }
-        look::focus(&p, &a, Rect::from_center_size(at, Vec2::splat(76.0)), 38.0);
-        if a.clicked() {
-            if !home {
-                *wish = Some(Do::Go(Page::Ask));
-            } else {
-                self.menu = !self.menu;
-            }
-        }
-        // They move closer together when there are many.
-        let first = r.top() + 198.0;
-        let step = ((r.bottom() - 76.0 - first) / TOOLS.len() as f32).min(76.0);
-        let up = ((66.0 - step) * 0.4).clamp(0.0, 3.0);
-        for (i, t) in TOOLS.iter().enumerate() {
-            let q = Rect::from_center_size(pos2(x, first + (i as f32 + 0.5) * step), vec2(108.0, step - 8.0));
-            let desk = Desk::ALL.get(i).copied();
-            let on = if desk.is_none() { self.watching } else { self.desk == desk };
-            let a = look::tap(ui, t.name, q);
-            let lit = look::lit(ui, &a);
-            p.rect_filled(q, look::round(18.0), if on { c.fill } else { c.fill.gamma_multiply(lit) });
-            let ink = if on { ORANGE } else { c.ink };
-            if step < 52.0 {
-                // In a low window the name stands beside its icon.
-                look::icon(&p, t.icon, pos2(q.left() + 15.0, q.center().y), 18.0, 1.7, ink);
-                look::short(&p, pos2(q.left() + 31.0, q.center().y), t.name, 13.5, 400.0, c.ink, q.width() - 33.0);
-            } else {
-                look::icon(&p, t.icon, pos2(x, q.center().y - 11.0 - up * 0.3), 22.0, 1.7, ink);
-                look::text(&p, pos2(x, q.center().y + 16.0 - up), Align2::CENTER_CENTER, t.name, 14.0, 400.0, c.ink);
-            }
-            look::focus(&p, &a, q, 18.0);
-            if a.clicked() {
-                *wish = Some(desk.map_or(Do::Watch, Do::Desk));
-            }
-        }
-        let y = r.bottom() - 42.0;
-        let (words, path) = if c.dark { ("Light colours", icon::SUN) } else { ("Dark colours", icon::MOON) };
-        if look::round_button(ui, &c, words, pos2(x - 26.0, y), 42.0, path, None).on_hover_text(words).clicked() {
-            self.settings.light = if c.dark { Light::Light } else { Light::Dark };
-            self.keep();
-        }
-        let on = self.page == Page::Settings && open;
-        if look::round_button(ui, &c, "Settings", pos2(x + 26.0, y), 42.0, icon::GEAR, on.then_some(c.fill)).on_hover_text("Settings").clicked() {
-            *wish = Some(Do::Go(Page::Settings));
-        }
-    }
-
     /// The person has unticked realistic materials for new games.
     pub fn plain(&self) -> bool {
         !self.settings.realistic
@@ -686,93 +909,6 @@ impl Home {
         {
             pc::log(&e);
         }
-    }
-
-    /// Gives back where the things at the right begin.
-    fn top(&mut self, ui: &mut Ui, r: Rect, asks: &mut Asks, wish: &mut Option<Do>) -> f32 {
-        let (p, c) = (ui.painter().clone(), self.colours);
-        // Editors need the room, so there it is a little higher and without our name.
-        let y = r.top() + if self.desk.is_some() { 42.0 } else { 56.0 };
-        let mut x = r.right() - 14.0;
-        for (name, path) in [("Close", icon::CLOSE), ("Larger or smaller", icon::MAXIMISE), ("Minimise", icon::MINIMISE)] {
-            if look::round_button(ui, &c, name, pos2(x, y), 34.0, path, None).clicked() {
-                match name {
-                    "Close" => asks.close = true,
-                    "Minimise" => asks.minimise = true,
-                    _ => asks.maximise = true,
-                }
-            }
-            x -= 38.0;
-        }
-        x -= 2.0;
-        let mut below = Rect::NOTHING;
-        if self.claude_known {
-            if self.claude.on() {
-                let words = if self.desk.is_some() { "Claude" } else { self.claude.words() };
-                let g = look::galley(&p, words, 15.0, 400.0, c.muted, f32::INFINITY);
-                let q = Rect::from_min_max(pos2(x - g.size().x - 46.0, y - 20.0), pos2(x, y + 20.0));
-                let a = look::tap(ui, "Claude", q);
-                p.rect_filled(q, look::round(20.0), c.ink.gamma_multiply(0.06 * look::lit(ui, &a)));
-                p.circle_filled(pos2(q.left() + 18.0, y), 4.0, if c.dark { Color32::from_rgb(0x3a, 0xc9, 0x7a) } else { look::GREEN });
-                p.galley(pos2(q.left() + 30.0, y - g.size().y * 0.5), g, c.muted);
-                look::focus(&p, &a, q, 20.0);
-                if a.clicked() {
-                    self.claude_card = !self.claude_card;
-                }
-                below = q;
-            } else {
-                let words = if self.claude_busy { "Connecting..." } else { "Connect to Claude" };
-                let (a, q) = look::pill(ui, &c, pos2(x, y - 21.0), true, 42.0, Kind::Hot, Some(icon::PLUG), words);
-                if a.clicked() {
-                    *wish = Some(Do::Connect);
-                }
-                below = q;
-            }
-            x = below.left() - 12.0;
-        }
-        if let Newer::Ready(v) = &self.newer {
-            let float = Palette { fill: c.panel, ..c };
-            let (a, q) = look::pill(ui, &float, pos2(x, y - 21.0), true, 42.0, if self.claude.on() { Kind::Hot } else { Kind::Plain }, Some(icon::DOWNLOAD), "Update");
-            let a = a.on_hover_text(format!("Railshot {v} is ready"));
-            if a.clicked() && !self.demo {
-                match update::open_screen() {
-                    Ok(()) => asks.close = true,
-                    Err(e) => self.say(&e, true, ui.input(|i| i.time)),
-                }
-            }
-            x = q.left() - 12.0;
-        }
-        if let Some(d) = self.desk {
-            let float = Palette { fill: c.panel, ..c };
-            let (a, q) = look::pill(ui, &float, pos2(x, y - 21.0), true, 42.0, Kind::Plain, Some(icon::SPARK), "Ask AI");
-            if a.on_hover_text("Sentences for your AI tool").clicked() {
-                self.asking = !self.asking;
-            }
-            x = q.left() - 12.0;
-            if self.asking {
-                self.ask_card(ui, d, pos2(q.right().max(r.left() + 440.0), q.bottom() + 12.0));
-            }
-        }
-        if let Some(g) = &self.game {
-            let float = Palette { fill: c.panel, ..c };
-            let (a, q) = look::pill(ui, &float, pos2(x, y - 21.0), true, 42.0, Kind::Plain, Some(icon::DOWNLOAD), "Export");
-            if a.on_hover_text("Make a program of your game, for friends or for Steam").clicked() {
-                *wish = Some(Do::Want(Want::Export));
-            }
-            let (a, q) = look::pill(ui, &c, pos2(q.left() - 8.0, y - 21.0), true, 42.0, Kind::Main, Some(icon::PLAY), "Play");
-            if a.on_hover_text(format!("Play {g} (F1)")).clicked() {
-                *wish = Some(Do::Want(Want::Play));
-            }
-            x = q.left() - 12.0;
-        }
-        // Our name gives way to buttons. The R stands at the left anyway.
-        if self.desk.is_none() && x - r.left() > 170.0 {
-            look::logo(&p, pos2(r.left(), y), 26.0, c.dark);
-        }
-        if self.claude_card && self.claude_known {
-            self.claude_details(ui, pos2(r.right(), below.bottom() + 12.0), wish);
-        }
-        x
     }
 
     /// What of Claude's is here, and what is connected.
@@ -888,33 +1024,8 @@ impl Home {
     }
 }
 
-// The menu.
+// What lies in the small windows.
 impl Home {
-    fn menu(&mut self, ui: &mut Ui, r: Rect, time: f64, wish: &mut Option<Do>) {
-        let (p, c) = (ui.painter().clone(), self.colours);
-        look::panel(&p, &c, r, 38.0);
-        let q = Rect::from_min_size(r.min + Vec2::splat(18.0), vec2(r.width() - 36.0, 62.0));
-        self.search_field(ui, q);
-        let inside = Rect::from_min_max(pos2(q.left(), q.bottom()), pos2(q.right(), r.bottom() - 18.0));
-        if !self.find.trim().is_empty() {
-            return self.results(ui, inside, wish);
-        }
-        let come = (((time - self.page_since) / 0.22) as f32).clamp(0.0, 1.0);
-        if come < 1.0 {
-            ui.ctx().request_repaint();
-        }
-        let inside = inside.translate(vec2((1.0 - come) * (1.0 - come) * 24.0, 0.0));
-        ui.scope_builder(egui::UiBuilder::new().max_rect(inside), |ui| {
-            ui.set_opacity(come);
-            match self.page {
-                Page::Ask => self.ask_page(ui, inside, wish),
-                Page::Games => self.games_page(ui, inside, wish),
-                Page::Scenes => self.scenes_page(ui, inside, wish),
-                Page::Settings => self.settings_page(ui, inside, wish),
-            }
-        });
-    }
-
     fn search_field(&mut self, ui: &mut Ui, r: Rect) {
         let (p, c) = (ui.painter().clone(), self.colours);
         p.rect_filled(r, look::round(24.0), c.fill);
@@ -943,13 +1054,23 @@ impl Home {
     }
 
     /// A row with a black tile, a name and a line about it.
-    fn row(&self, ui: &Ui, r: Rect, path: &str, name: &str, about: &str, on: bool) -> bool {
+    fn row(&mut self, ui: &Ui, r: Rect, path: &str, name: &str, about: &str, on: bool) -> bool {
+        self.row_with(ui, r, path, None, name, about, on)
+    }
+
+    /// The same with a picture instead of the icon.
+    #[allow(clippy::too_many_arguments)]
+    fn row_with(&mut self, ui: &Ui, r: Rect, path: &str, picture: Option<&frame::Shown>, name: &str, about: &str, on: bool) -> bool {
         let (p, c) = (ui.painter(), self.colours);
         let a = look::tap(ui, name, r);
         let lit = look::lit(ui, &a);
         p.rect_filled(r, look::round(20.0), if on { look::hover(&c, c.fill, lit) } else { c.fill.gamma_multiply(lit) });
         let side = (r.height() - 12.0).min(50.0);
-        look::tile(p, &c, Rect::from_center_size(pos2(r.left() + 12.0 + side * 0.5, r.center().y), Vec2::splat(side)), path, if on || lit > 0.5 { HOT } else { Color32::WHITE });
+        let tile = Rect::from_center_size(pos2(r.left() + 12.0 + side * 0.5, r.center().y), Vec2::splat(side));
+        match picture {
+            Some(s) => self.fill(ui, s, tile, side * 0.3, 1.0),
+            None => look::tile(p, &c, tile, path, if on || lit > 0.5 { HOT } else { Color32::WHITE }),
+        }
         let (x, room) = (r.left() + 28.0 + side, r.width() - side - 44.0);
         if about.is_empty() {
             look::short(p, pos2(x, r.center().y), name, 17.0, 500.0, c.ink, room);
@@ -959,33 +1080,6 @@ impl Home {
         }
         look::focus(p, &a, r, 20.0);
         a.clicked()
-    }
-
-    fn ask_page(&mut self, ui: &mut Ui, r: Rect, wish: &mut Option<Do>) {
-        let (p, c) = (ui.painter().clone(), self.colours);
-        look::text(&p, pos2(r.left() + 12.0, r.top() + 18.0), Align2::LEFT_TOP, "Ask your AI for", 15.0, 400.0, c.muted);
-        let (top, bottom) = (r.top() + 46.0, r.bottom() - 124.0 - 26.0);
-        let height = (bottom - top + 4.0) / JOBS.len() as f32;
-        for (i, j) in JOBS.iter().enumerate() {
-            let q = Rect::from_min_size(pos2(r.left(), top + i as f32 * height), vec2(r.width(), height - 4.0));
-            if self.row(ui, q, j.icon, j.name, j.about, i == self.dials[0] && self.own.is_none()) {
-                *wish = Some(Do::Job(i));
-            }
-        }
-        look::dashes(&p, pos2(r.left() + 12.0, bottom + 13.0), pos2(r.right() - 12.0, bottom + 13.0), Stroke::new(2.0, c.dots));
-        let tiles = [
-            ("Empty scene", icon::PLUS, game("blank", false)),
-            ("Starter games", icon::GAMES, Do::Go(Page::Games)),
-            ("Import a model", icon::IMPORT, Do::Import),
-            ("Open a scene", icon::FOLDER, Do::Go(Page::Scenes)),
-        ];
-        let width = (r.width() - 8.0) / 2.0;
-        for (i, (name, path, what)) in tiles.into_iter().enumerate() {
-            let q = Rect::from_min_size(pos2(r.left() + (i % 2) as f32 * (width + 8.0), r.bottom() - 124.0 + (i / 2) as f32 * 66.0), vec2(width, 58.0));
-            if self.small_tile(ui, q, path, name) {
-                *wish = Some(what);
-            }
-        }
     }
 
     fn small_tile(&self, ui: &Ui, q: Rect, path: &str, name: &str) -> bool {
@@ -998,147 +1092,8 @@ impl Home {
         a.clicked()
     }
 
-    /// The way back and the name of a page. Gives back where its content starts.
-    fn head(&self, ui: &Ui, r: Rect, name: &str, about: &str, wish: &mut Option<Do>) -> f32 {
-        let (p, c) = (ui.painter(), self.colours);
-        let y = r.top() + 40.0;
-        if look::round_button(ui, &c, "Back", pos2(r.left() + 24.0, y), 44.0, icon::LEFT, Some(c.panel)).clicked() {
-            *wish = Some(Do::Go(Page::Ask));
-        }
-        let t = look::text(p, pos2(r.left() + 62.0, y), Align2::LEFT_CENTER, name, 24.0, 600.0, c.ink);
-        if about.is_empty() {
-            return t.bottom() + 16.0;
-        }
-        look::lines(p, pos2(r.left() + 12.0, y + 34.0), Align2::LEFT_TOP, about, 15.0, 400.0, c.muted, r.width() - 24.0).bottom() + 14.0
-    }
-
     fn small_head(&self, ui: &Ui, r: Rect, y: f32, words: &str) -> f32 {
         look::text(ui.painter(), pos2(r.left() + 12.0, y), Align2::LEFT_TOP, words, 15.0, 400.0, self.colours.muted).bottom() + 8.0
-    }
-
-    /// Pictures with names, in columns. With `edit`, each has a second button for that.
-    fn cards(&self, ui: &mut Ui, r: Rect, all: &[(&'static str, &'static str)], columns: usize, press: impl Fn(&'static str, &'static str) -> Do, edit: Option<fn(&str) -> Do>, wish: &mut Option<Do>) {
-        let c = self.colours;
-        let gap = 10.0;
-        let width = (r.width() - gap * (columns - 1) as f32) / columns as f32;
-        let picture = width * 0.5625;
-        let line = if edit.is_some() { 46.0 } else { 34.0 };
-        ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                let rows = all.len().div_ceil(columns);
-                let (whole, _) = ui.allocate_exact_size(vec2(r.width(), rows as f32 * (picture + line)), Sense::hover());
-                for (i, (id, name)) in all.iter().enumerate() {
-                    let at = whole.min + vec2((i % columns) as f32 * (width + gap), (i / columns) as f32 * (picture + line));
-                    let q = Rect::from_min_size(at, vec2(width, picture));
-                    if !ui.is_rect_visible(q.expand(line)) {
-                        continue;
-                    }
-                    let a = look::tap(ui, name, q);
-                    let p = ui.painter();
-                    let lit = look::lit(ui, &a);
-                    p.rect_filled(q, look::round(18.0), c.fill);
-                    if let Some(t) = look::theme_picture(ui.ctx(), id) {
-                        look::picture(p, t, q, 18.0, Color32::WHITE);
-                    }
-                    let on = self.shows == Some(*id);
-                    if on || lit > 0.0 {
-                        p.rect_stroke(q, look::round(18.0), Stroke::new(3.0, ORANGE.gamma_multiply(if on { 1.0 } else { lit })), egui::StrokeKind::Inside);
-                    }
-                    look::focus(p, &a, q, 18.0);
-                    if edit.is_some() && lit > 0.0 {
-                        p.circle_filled(q.center(), 24.0, c.tile.gamma_multiply(0.85 * lit));
-                        look::icon(p, icon::PLAY, q.center() + vec2(1.0, 0.0), 22.0, 2.0, HOT.gamma_multiply(lit));
-                    }
-                    if a.clicked() {
-                        *wish = Some(press(id, name));
-                    }
-                    let y = q.bottom() + if edit.is_some() { 20.0 } else { 14.0 };
-                    look::short(p, pos2(q.left() + 6.0, y), name, if edit.is_some() { 16.0 } else { 14.0 }, 500.0, c.ink, width - if edit.is_some() { 74.0 } else { 6.0 });
-                    if let Some(edit) = edit {
-                        let e = Rect::from_min_size(pos2(q.right() - 60.0, y - 14.0), vec2(58.0, 28.0));
-                        let a = look::tap(ui, &format!("Edit {name}"), e);
-                        p.rect_filled(e, look::round(14.0), look::hover(&c, c.fill, look::lit(ui, &a)));
-                        look::text(p, e.center(), Align2::CENTER_CENTER, "Edit", 14.0, 500.0, c.ink);
-                        look::focus(p, &a, e, 14.0);
-                        if a.clicked() {
-                            *wish = Some(edit(id));
-                        }
-                    }
-                }
-            });
-        });
-    }
-
-    fn games_page(&mut self, ui: &mut Ui, r: Rect, wish: &mut Option<Do>) {
-        let y = self.head(ui, r, "Starter games", "Small games that already play. Press a picture to play it, or change it and make it yours.", wish);
-        let row = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), 50.0));
-        let (p, c) = (ui.painter().clone(), self.colours);
-        let a = look::tap(ui, "Realistic materials", row);
-        p.rect_filled(row, look::round(18.0), look::hover(&c, c.fill, look::lit(ui, &a)));
-        look::text(&p, pos2(row.left() + 18.0, row.center().y - 9.0), Align2::LEFT_CENTER, "Realistic materials (PBR)", 15.0, 500.0, c.ink);
-        look::short(&p, pos2(row.left() + 18.0, row.center().y + 10.0), "New games start with real roughness, metal and bumps", 13.0, 400.0, c.muted, row.width() - 90.0);
-        toggle(ui, &c, pos2(row.right() - 36.0, row.center().y), "realistic", self.settings.realistic);
-        look::focus(&p, &a, row, 18.0);
-        if a.clicked() {
-            self.settings.realistic = !self.settings.realistic;
-            self.keep();
-        }
-        let y = row.bottom() + 12.0;
-        let all: Vec<(&str, &str)> = GAMES.iter().map(|g| (g.id, g.name)).collect();
-        self.cards(ui, Rect::from_min_max(pos2(r.left(), y), r.max), &all, 2, |id, _| game(id, true), Some(|id| game(id, false)), wish);
-    }
-
-    fn scenes_page(&mut self, ui: &mut Ui, r: Rect, wish: &mut Option<Do>) {
-        let c = self.colours;
-        let y = self.head(ui, r, "Open a scene", "Press one to open it in the editor, or the triangle to play it.", wish);
-        let area = Rect::from_min_max(pos2(r.left(), y), r.max);
-        if self.scenes.is_empty() {
-            look::lines(ui.painter(), pos2(area.left() + 12.0, area.top()), Align2::LEFT_TOP, "There is no scene in this project yet. Start with an empty one or a starter game, and save it.", 16.0, 400.0, c.ink, area.width() - 24.0);
-            return;
-        }
-        ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
-            egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, 66.0 - ui.spacing().item_spacing.y, self.scenes.len(), |ui, range| {
-                let top = ui.max_rect().min;
-                for (n, i) in range.clone().enumerate() {
-                    let name = &self.scenes[i];
-                    let q = Rect::from_min_size(pos2(area.left(), top.y + n as f32 * 66.0), vec2(area.width() - 8.0, 60.0));
-                    let a = look::tap(ui, name, q);
-                    let p = ui.painter();
-                    p.rect_filled(q, look::round(18.0), look::hover(&c, c.fill, look::lit(ui, &a)));
-                    let t = Rect::from_min_size(q.min + vec2(8.0, 7.0), vec2(82.0, 46.0));
-                    let known = themes::SCENES.into_iter().find(|id| id == name);
-                    match known.and_then(|id| look::theme_picture(ui.ctx(), id)) {
-                        Some(i) => look::picture(p, i, t, 12.0, Color32::WHITE),
-                        None => {
-                            p.rect_filled(t, look::round(12.0), c.tile);
-                            look::icon(p, icon::SCENE, t.center(), 22.0, 1.7, Color32::WHITE);
-                        }
-                    }
-                    look::short(p, pos2(t.right() + 16.0, q.center().y), &pc::title(name), 17.0, 500.0, c.ink, q.width() - 180.0);
-                    look::focus(p, &a, q, 18.0);
-                    let play = look::round_button(ui, &c, &format!("Play {name}"), pos2(q.right() - 34.0, q.center().y), 42.0, icon::PLAY, Some(c.panel));
-                    if play.clicked() {
-                        *wish = Some(scene(name, true));
-                    } else if a.clicked() {
-                        *wish = Some(scene(name, false));
-                    }
-                }
-                ui.allocate_space(vec2(1.0, range.len() as f32 * 66.0));
-            });
-        });
-    }
-
-    fn settings_page(&mut self, ui: &mut Ui, r: Rect, wish: &mut Option<Do>) {
-        let y = self.head(ui, r, "Settings", "", wish);
-        let area = Rect::from_min_max(pos2(r.left(), y), r.max);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
-            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                // The bar for scrolling gets a little room at the right.
-                let r = Rect::from_min_size(ui.cursor().min, vec2(area.width() - 10.0, area.height()));
-                let end = self.settings_list(ui, r, wish);
-                ui.allocate_space(vec2(r.width(), end - r.top()));
-            });
-        });
     }
 
     /// Gives back where it ends.
@@ -1157,10 +1112,22 @@ impl Home {
                 p.rect_stroke(q, look::round(18.0), Stroke::new(2.0, ORANGE), egui::StrokeKind::Inside);
             }
         }
-        y = self.small_head(ui, r, y + 78.0, "Your project");
+        y = self.small_head(ui, r, y + 78.0, "New games");
+        let row = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), 54.0));
+        let a = look::tap(ui, "Realistic materials", row);
+        p.rect_filled(row, look::round(18.0), look::hover(&c, c.fill, look::lit(ui, &a)));
+        look::text(&p, pos2(row.left() + 18.0, row.center().y - 9.0), Align2::LEFT_CENTER, "Realistic materials (PBR)", 15.0, 500.0, c.ink);
+        look::short(&p, pos2(row.left() + 18.0, row.center().y + 10.0), "New games start with real roughness, metal and bumps", 13.0, 400.0, c.muted, row.width() - 90.0);
+        toggle(ui, &c, pos2(row.right() - 36.0, row.center().y), "realistic", self.settings.realistic);
+        look::focus(&p, &a, row, 18.0);
+        if a.clicked() {
+            self.settings.realistic = !self.settings.realistic;
+            self.keep();
+        }
+        y = self.small_head(ui, r, row.bottom() + 24.0, "Your project");
         let q = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), 118.0));
         p.rect_filled(q, look::round(20.0), c.fill);
-        let name = self.project.file_name().map_or_else(|| "Project".into(), |n| n.to_string_lossy().into_owned());
+        let name = project::name(&self.project);
         look::short(&p, pos2(q.left() + 18.0, q.top() + 24.0), &name, 17.0, 500.0, c.ink, q.width() - 36.0);
         look::short(&p, pos2(q.left() + 18.0, q.top() + 46.0), &self.project.display().to_string(), 14.0, 400.0, c.muted, q.width() - 36.0);
         let card = Palette { fill: c.panel, ..c };
@@ -1168,8 +1135,8 @@ impl Home {
         if a.clicked() {
             pc::show(&self.project.display().to_string());
         }
-        if look::pill(ui, &card, pos2(b.right() + 8.0, b.top()), false, 38.0, Kind::Plain, None, "Choose another one").0.clicked() {
-            *wish = Some(Do::Folder);
+        if look::pill(ui, &card, pos2(b.right() + 8.0, b.top()), false, 38.0, Kind::Plain, None, "Open another one").0.clicked() {
+            *wish = Some(Do::Pop(Pop::Projects));
         }
         y = self.small_head(ui, r, q.bottom() + 24.0, "Updates");
         let q = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), 126.0));
@@ -1208,6 +1175,26 @@ impl Home {
                 Ok(()) => self.scripts = on,
                 Err(e) => self.say(&e, true, ui.input(|i| i.time)),
             }
+        }
+        y = self.small_head(ui, r, q.bottom() + 24.0, "Clips of what AI changes");
+        let q = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), 144.0));
+        p.rect_filled(q, look::round(20.0), c.fill);
+        let words = "When AI has changed your game and saved it, Railshot films it: how it was, and how it is now. It waits while you play. The oldest clips make room for new ones.";
+        look::lines(&p, pos2(q.left() + 18.0, q.top() + 16.0), Align2::LEFT_TOP, words, 14.0, 400.0, c.muted, q.width() - 36.0);
+        let s = Rect::from_min_size(pos2(q.left() + 14.0, q.bottom() - 52.0), vec2(150.0, 38.0));
+        if switch(ui, &c, s, "Make clips of what AI changes", "Make clips", self.settings.clips) {
+            self.settings.clips = !self.settings.clips;
+            self.keep();
+        }
+        let mut x = s.right() + 20.0;
+        for (space, name) in [(200, "200 MB"), (500, "500 MB"), (2000, "2 GB")].into_iter().filter({ let on = self.settings.clips; move |_| on }) {
+            let on = self.settings.clips_space == space;
+            let (a, b) = look::pill(ui, &card, pos2(x, s.top()), false, 38.0, Kind::Plain, on.then_some(icon::CHECK), name);
+            if a.clicked() {
+                self.settings.clips_space = space;
+                self.keep();
+            }
+            x = b.right() + 8.0;
         }
         y = self.small_head(ui, r, q.bottom() + 24.0, "What is new");
         if std::mem::take(&mut self.to_notes) {
@@ -1324,28 +1311,31 @@ impl Home {
         for (i, t) in TOOLS.iter().enumerate() {
             add(t.icon, t.title, t.about, Desk::ALL.get(i).map_or(Do::Watch, |d| Do::Desk(*d)));
         }
+        add(icon::SPARK, "Create something new", "Turn the dials until they say what you want", Do::Make);
         add(icon::PLUS, "Empty scene", "A player and an open meadow", game("blank", false));
-        add(icon::GAMES, "Starter games", "Small games that already play", Do::Go(Page::Games));
-        add(icon::FOLDER, "Open a scene", "Yours, and the ones that come with Railshot", Do::Go(Page::Scenes));
+        add(icon::GAMES, "Starter games", "Small games that already play", Do::Shelf(1));
+        add(icon::FOLDER, "Open a scene", "Yours, and the ones that come with Railshot", Do::Shelf(2));
         add(icon::PLAY, "Play", "Try the open scene", Do::Want(Want::Play));
-        add(icon::DOWNLOAD, "Export your game", "A program with your name and icon, for friends or for Steam", Do::Want(Want::Export));
+        add(icon::DOWNLOAD, "Export your game", "A program with your name and icon, for friends or for Steam", Do::Want(Want::Export { roblox: false }));
+        add(icon::FOLDER, "Open a project", "A .railshot file, a folder, or one that was open before", Do::Pop(Pop::Projects));
         add(icon::IMPORT, "Import a model", "GLB, FBX, OBJ, STL or a 3D Builds export", Do::Import);
         add(icon::PEOPLE, "New character", "Choose the face, hair and clothes yourself", Do::Want(Want::NewCharacter));
-        add(icon::CUBE, "Roblox place", "Bring one in, make one of the open scene, or send it to Roblox", Do::Desk(Desk::Roblox));
+        add(icon::CUBE, "Roblox place", "Bring in an .rbxl or .rbxlx file", Do::Want(Want::BringRoblox));
+        add(icon::CUBE, "Export to Roblox", "Make a place of the open scene, or send it to Roblox", Do::Want(Want::Export { roblox: true }));
         add(icon::IMPORT, "Unreal Engine project", "Bring your own game over, or make its usmap", Do::Desk(Desk::Unreal));
         add(icon::MUSIC, "Music and sound studio", "Instruments, notes and a mixer", Do::Desk(Desk::Music));
         add(icon::SCENE, "Editor", "Build and change scenes by hand", Do::Desk(Desk::Scene));
         add(icon::EYE, "Watch AI work", "Live pictures of everything it tries", Do::Watch);
         add(icon::PLUG, "Connect to Claude", "So that it can build in Railshot", Do::Connect);
         add(icon::STAR, "What is new", "The patch notes of this version and all before it", Do::Notes);
-        add(icon::GEAR, "Settings", "Dark and light colours, project folder, updates, and AI with Blender", Do::Go(Page::Settings));
+        add(icon::GEAR, "Settings", "Dark and light colours, project folder, updates, and AI with Blender", Do::Pop(Pop::Settings));
         for (i, j) in JOBS.iter().enumerate() {
             add(j.icon, j.name, &format!("Ask your AI. {}", j.about), Do::Job(i));
         }
         for g in &GAMES {
             add(icon::GAMES, g.name, &format!("Play this starter game. {}", g.about), game(g.id, true));
         }
-        for s in &self.scenes {
+        for (s, _) in &self.scenes {
             add(icon::SCENE, &pc::title(s), "Open this scene", scene(s, false));
         }
         for (i, t) in THEMES.iter().enumerate() {
@@ -1378,8 +1368,10 @@ impl Home {
             .collect();
         all.sort_by_key(|e| e.0);
         let mut all: Vec<_> = all.into_iter().map(|e| e.1).take(9).collect();
-        let own = self.find.trim();
-        let own = upper(own);
+        let own = upper(self.find.trim());
+        if own.is_empty() {
+            return all;
+        }
         all.push((icon::SPARK, format!("\u{201c}{own}\u{201d}"), "Ask your AI for this in your own words".into(), Do::Sentence(own)));
         all
     }
@@ -1401,169 +1393,8 @@ impl Home {
     }
 }
 
-// The right side.
+// Watching AI tools.
 impl Home {
-    fn make(&mut self, ui: &mut Ui, r: Rect, time: f64, wish: &mut Option<Do>) {
-        let (p, c) = (ui.painter().clone(), self.colours);
-        let dials = r.bottom() - 280.0;
-        let q = Rect::from_min_max(pos2(r.left(), r.top() + 100.0), pos2(r.right(), dials - 148.0));
-
-        // The picture, which fades into the next one.
-        let want = self.shows.unwrap_or(THEMES[self.dials[1]].id);
-        if self.pictures[1].0 != want {
-            self.pictures = [self.pictures[1], (want, time)];
-        }
-        look::shadow(&p, &c, q, 38.0, 24, 60, 0.18);
-        p.rect_filled(q, look::round(38.0), c.tile);
-        let come = (((time - self.pictures[1].1) / 0.35) as f32).clamp(0.0, 1.0);
-        let under = if come < 1.0 { Some((self.pictures[0].0, 1.0)) } else { None };
-        for (id, seen) in under.into_iter().chain([(self.pictures[1].0, come)]) {
-            if let Some(t) = look::theme_picture(ui.ctx(), id) {
-                look::picture(&p, t, q, 38.0, Color32::WHITE.gamma_multiply(seen));
-            }
-        }
-        if come < 1.0 {
-            ui.ctx().request_repaint();
-        }
-
-        // The sentence on it.
-        let mut words = self.sentence();
-        let wide = (r.width() - 72.0).min(820.0);
-        let (inner, foot) = (wide - 52.0, dials - 24.0);
-        let ink = c.ink;
-        let size = if words.len() > 190 { 18.0 } else { 20.0 };
-        let mut lay = move |ui: &Ui, t: &dyn egui::TextBuffer, wrap: f32| ui.painter().layout_job(look::job(t.as_str(), size, 500.0, ink, wrap));
-        let tall = lay(ui, &words, inner).size().y.clamp(84.0, 150.0);
-        let card = Rect::from_min_max(pos2(r.center().x - wide * 0.5, foot - tall - 116.0), pos2(r.center().x + wide * 0.5, foot));
-        look::shadow(&p, &c, card, 32.0, 20, 60, 0.16);
-        p.rect_filled(card, look::round(32.0), c.panel);
-        let field = Rect::from_min_size(card.min + vec2(26.0, 24.0), vec2(inner, tall + 4.0));
-        let edited = ui
-            .scope_builder(egui::UiBuilder::new().max_rect(field), |ui| {
-                egui::ScrollArea::vertical().id_salt("sentence").auto_shrink(false).show(ui, |ui| {
-                    let edit = egui::TextEdit::multiline(&mut words).id(Id::unique("sentence")).frame(egui::Frame::NONE).margin(egui::Margin::ZERO).desired_width(inner).desired_rows(3).layouter(&mut lay);
-                    let a = ui.add(edit);
-                    a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "What to ask"));
-                    a.changed()
-                })
-            })
-            .inner
-            .inner;
-        if edited {
-            self.own = Some(words.clone());
-        }
-        let y = card.bottom() - 76.0;
-        let copied = time - self.copied < 3.0;
-        let (a, b) = look::pill(ui, &c, pos2(card.left() + 26.0, y), false, 52.0, Kind::Main, Some(if copied { icon::CHECK } else { icon::COPY }), if copied { "Copied, paste it" } else { "Copy for your AI" });
-        if a.clicked() {
-            ui.ctx().copy_text(words);
-            self.copied = time;
-            ui.ctx().request_repaint_after(Duration::from_secs_f64(3.05));
-        }
-        let (a, b) = look::pill(ui, &c, pos2(b.right() + 10.0, y), false, 52.0, Kind::Plain, Some(icon::PLAY), "Watch AI work");
-        if a.clicked() {
-            *wish = Some(Do::Watch);
-        }
-        if self.own.is_some() && look::round_button(ui, &c, "Back to the dials' words", pos2(b.right() + 38.0, y + 26.0), 46.0, icon::CLOSE, Some(c.fill)).on_hover_text("Back to the words of the dials").clicked() {
-            (self.own, self.shows) = (None, None);
-        }
-
-        // The dials.
-        let room = r.width().min(900.0);
-        for i in 0..3 {
-            let x = r.center().x + (i as f32 - 1.0) * (room - 214.0) * 0.5;
-            self.dial(ui, i, pos2(x, dials + 90.0));
-        }
-    }
-
-    fn turn(&mut self, i: usize, by: isize) {
-        let n = [JOBS.len(), THEMES.len(), FEELINGS.len()][i] as isize;
-        self.dials[i] = (self.dials[i] as isize + by).rem_euclid(n) as usize;
-        self.turned[i] += by as f32;
-        (self.own, self.shows) = (None, None);
-    }
-
-    fn dial(&mut self, ui: &mut Ui, i: usize, at: Pos2) {
-        let (p, c) = (ui.painter().clone(), self.colours);
-        let now = self.dials[i];
-        let (label, value, path, count) = match i {
-            0 => ("Make", JOBS[now].name, Some(JOBS[now].icon), JOBS.len()),
-            1 => ("Theme", THEMES[now].name, None, THEMES.len()),
-            _ => ("Feeling", FEELINGS[now].0, Some(FEELINGS[now].1), FEELINGS.len()),
-        };
-        // Whatever else has moved the dial, the pointer takes the short way there.
-        let off = (now as f32 - self.turned[i]).rem_euclid(count as f32);
-        self.turned[i] += if off > count as f32 * 0.5 { off - count as f32 } else { off };
-        let r = Rect::from_center_size(at, Vec2::splat(180.0));
-        look::shadow(&p, &c, r, 90.0, 12, 34, 0.16);
-        p.circle_filled(at, 90.0, c.panel);
-        let a = ui.interact(r, ui.scope_id().with(("dial", i)), Sense::click_and_drag());
-        a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, format!("{label}: {value}")));
-        if a.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-            // The wheel turns it too.
-            let wheel: f32 = ui.input(|i| i.events.iter().map(|e| if let egui::Event::MouseWheel { delta, .. } = e { delta.y } else { 0.0 }).sum());
-            if wheel != 0.0 {
-                self.turn(i, -wheel.signum() as isize);
-            }
-        }
-        // A press on a dot goes there, one in the middle goes on, and it can be turned with the mouse held down.
-        let angle = |m: Pos2| ((m - at).angle() / std::f32::consts::TAU + 0.25).rem_euclid(1.0) * count as f32;
-        if let Some(m) = a.interact_pointer_pos()
-            && (a.dragged() || a.clicked())
-        {
-            let far = (m - at).length();
-            if far > 62.0 || (a.dragged() && far > 18.0) {
-                let to = angle(m).round() as usize % count;
-                let by = (to as isize - now as isize).rem_euclid(count as isize);
-                let by = if by > count as isize / 2 { by - count as isize } else { by };
-                if by != 0 {
-                    self.turn(i, by);
-                }
-            } else if a.clicked() {
-                self.turn(i, 1);
-            }
-        }
-        if a.has_focus() {
-            let (on, back) = ui.input(|i| (i.key_pressed(Key::ArrowRight) || i.key_pressed(Key::ArrowUp), i.key_pressed(Key::ArrowLeft) || i.key_pressed(Key::ArrowDown)));
-            if on != back {
-                self.turn(i, if on { 1 } else { -1 });
-            }
-            look::focus(&p, &a, r, 90.0);
-        }
-        for d in 0..count {
-            let dir = Vec2::angled((d as f32 / count as f32 - 0.25) * std::f32::consts::TAU);
-            p.circle_filled(at + dir * 78.0, 3.5, if d == self.dials[i] { ORANGE } else { c.dots });
-        }
-        p.circle_filled(at, 64.0, c.tile);
-        match path {
-            Some(d) => look::icon(&p, d, at, 48.0, 1.5, HOT),
-            None => {
-                if let Some(t) = look::theme_picture(ui.ctx(), THEMES[self.dials[1]].id) {
-                    look::picture(&p, t, Rect::from_center_size(at, Vec2::splat(128.0)), 64.0, Color32::WHITE);
-                }
-            }
-        }
-        let turn = spring(ui.ctx(), ui.scope_id().with(("turn", i)), self.turned[i]) / count as f32;
-        let dir = Vec2::angled((turn - 0.25) * std::f32::consts::TAU);
-        for (width, color) in [(12.0, c.tile), (8.0, ORANGE)] {
-            let ends = [at + dir * 56.0, at + dir * 39.0];
-            p.line_segment(ends, Stroke::new(width, color));
-            for e in ends {
-                p.circle_filled(e, width * 0.5, color);
-            }
-        }
-
-        let y = at.y + 122.0;
-        for (name, path, side, by) in [("Back", icon::LEFT, -87.0, -1), ("Next", icon::RIGHT, 87.0, 1)] {
-            if look::round_button(ui, &c, &format!("{label}: {name}"), pos2(at.x + side, y), 40.0, path, Some(c.panel)).clicked() {
-                self.turn(i, by);
-            }
-        }
-        look::text(&p, pos2(at.x, y - 11.0), Align2::CENTER_CENTER, label, 14.0, 400.0, c.muted);
-        look::text(&p, pos2(at.x, y + 9.0), Align2::CENTER_CENTER, value, 18.0, 500.0, c.ink);
-    }
-
     fn watch(&mut self, ui: &mut Ui, r: Rect, time: f64, wish: &mut Option<Do>) {
         let c = self.colours;
         let tests = self.watcher.as_ref().map(Watcher::now).unwrap_or_default();
@@ -1670,7 +1501,7 @@ impl Home {
     /// Nothing is running, so this page says how to change that.
     fn nobody(&mut self, ui: &mut Ui, q: Rect, below: Rect, wish: &mut Option<Do>) {
         let (p, c) = (ui.painter().clone(), self.colours);
-        if let Some(t) = look::theme_picture(ui.ctx(), THEMES[self.dials[1]].id) {
+        if let Some(t) = look::theme_picture(ui.ctx(), "rainy-neon") {
             look::picture(&p, t, q, 38.0, Color32::from_gray(0x58));
         }
         let y = q.center().y;
@@ -1697,7 +1528,7 @@ impl Home {
                 match i {
                     0 if !on => *wish = Some(Do::Connect),
                     0 => self.claude_card = true,
-                    _ => *wish = Some(Do::Go(Page::Ask)),
+                    _ => *wish = Some(Do::Make),
                 }
             }
         }
@@ -1770,7 +1601,52 @@ mod tests {
     use super::*;
 
     fn home(find: &str) -> Home {
-        Home { find: find.into(), scenes: vec!["old-town".into()], ..Home::demo("", false, PathBuf::new()) }
+        Home { find: find.into(), scenes: vec![("old-town".into(), 0)], ..Home::demo("", false, PathBuf::new()) }
+    }
+
+    /// The program in a window that nobody sees.
+    struct Bench {
+        ctx: egui::Context,
+        home: Home,
+        time: f64,
+        /// The editor that was painted last, with its places.
+        editor: Option<(Desk, Rect, Rect)>,
+    }
+    impl Bench {
+        fn new(scene: &str) -> Self {
+            let ctx = egui::Context::default();
+            look::dress(&ctx);
+            let mut b = Self { ctx, home: Home::demo(scene, false, PathBuf::new()), time: 1.0, editor: None };
+            b.frame(vec![]);
+            b.frame(vec![]);
+            b
+        }
+        fn frame(&mut self, events: Vec<egui::Event>) {
+            self.time += 1.0 / 30.0;
+            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)), time: Some(self.time), events, focused: true, ..Default::default() };
+            self.editor = None;
+            // egui complains in debug builds when nobody takes its pictures.
+            self.ctx.run_ui(input, |ui| self.home.show(ui, &mut Asks::default(), &mut |_, d, body, head| self.editor = Some((d, body, head)))).textures_delta.clear();
+        }
+        fn wait(&mut self, seconds: f32) {
+            (0..(seconds * 30.0) as usize).for_each(|_| self.frame(vec![]));
+        }
+        fn press(&mut self, x: f32, y: f32) {
+            let at = pos2(x, y);
+            let button = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+            self.frame(vec![egui::Event::PointerMoved(at)]);
+            self.frame(vec![button(true)]);
+            self.frame(vec![button(false)]);
+            self.frame(vec![]);
+        }
+        fn key(&mut self, key: Key, modifiers: egui::Modifiers) {
+            self.frame(vec![egui::Event::ModifiersChanged(modifiers), egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }]);
+            self.frame(vec![egui::Event::ModifiersChanged(Default::default())]);
+            self.frame(vec![]);
+        }
+        fn places(&self) -> (bool, bool, Option<Desk>, Option<Pop>) {
+            (self.home.making, self.home.watching, self.home.desk, self.home.pop)
+        }
     }
 
     #[test]
@@ -1786,43 +1662,144 @@ mod tests {
             ("watch", "Watch AI work"),
             ("hair", "Make someone"),
             ("patch notes", "What is new"),
+            ("roblox", "Roblox place"),
+            ("unreal", "Unreal Engine project"),
+            (".railshot", "Open a project"),
         ] {
             assert_eq!(home(words).found()[0].1, first, "{words}");
         }
         // Anything else becomes a sentence, whatever the first letter is.
         assert_eq!(home("a flying whale").found()[0].3, Do::Sentence("A flying whale".into()));
         assert_eq!(home("élan").found()[0].1, "\u{201c}Élan\u{201d}");
+        assert!(!home("").found().is_empty());
+    }
+
+    #[test]
+    fn every_page_has_a_place_in_the_bar_and_a_name() {
+        for d in Desk::ALL {
+            assert_eq!(GROUPS.iter().flat_map(|g| g.desks).filter(|o| o.0 == d).count(), 1, "{d:?}");
+            assert_eq!(Desk::find(d.name()), Some(d));
+        }
+        // Names from before, and those of whole groups.
+        for (name, d) in [("menus", Desk::Menus), ("ui", Desk::Menus), ("world", Desk::Scene), ("Looks", Desk::Looks), ("assets", Desk::Assets), ("roblox", Desk::Scripts)] {
+            assert_eq!(Desk::find(name), Some(d), "{name}");
+        }
+        assert_eq!(Desk::find("nothing"), None);
+    }
+
+    #[test]
+    fn the_bar_leads_everywhere_and_the_r_home_again() {
+        let mut b = Bench::new("");
+        assert_eq!(b.places(), (false, false, None, None));
+        b.press(236.0 + 92.0, 832.0);
+        assert_eq!(b.places().2, Some(Desk::Characters));
+        // On the way there the editor is there already, at its final place, so that its picture is made only once.
+        let (_, body, head) = b.editor.unwrap();
+        b.wait(1.5);
+        assert_eq!(b.editor.unwrap().1, body);
+        assert!(head.left() >= RAIL && head.right() < 1100.0 && head.width() > 300.0, "{head:?}");
+        // The bar stands at the left now.
+        b.press(68.0, 233.0);
+        assert_eq!(b.places().2, Some(Desk::Scene));
+        b.press(68.0, 46.0);
+        b.wait(1.5);
+        assert_eq!(b.places(), (false, false, None, None));
+        b.press(720.0, 822.0);
+        b.wait(1.5);
+        assert!(b.home.making);
+        b.key(Key::Escape, Default::default());
+        assert!(!b.home.making);
+    }
+
+    #[test]
+    fn a_group_remembers_its_page_and_the_row_changes_it() {
+        let mut b = Bench::new("");
+        b.home.open(Some(Desk::Scene));
+        b.wait(1.5);
+        let before = b.editor.unwrap().2.left();
+        let (mut x, mut seen) = (RAIL + 30.0, BTreeSet::new());
+        while x < before {
+            b.press(x, 42.0);
+            seen.insert(format!("{:?}", b.home.desk.unwrap()));
+            x += 12.0;
+        }
+        assert_eq!(seen.into_iter().collect::<Vec<_>>(), ["Graphics", "Land", "Looks", "Map", "Scene", "Scripts"]);
+        b.home.open(Some(Desk::Land));
+        b.home.open(Some(Desk::Effects));
+        b.wait(0.2);
+        b.press(68.0, 233.0);
+        assert_eq!(b.home.desk, Some(Desk::Land));
+    }
+
+    #[test]
+    fn small_windows_open_and_close_with_their_button() {
+        let mut b = Bench::new("desk=0");
+        b.wait(0.2);
+        let at = b.home.under["export"].center();
+        b.press(at.x, at.y);
+        assert_eq!(b.home.pop, Some(Pop::Export));
+        b.press(at.x, at.y);
+        assert_eq!(b.home.pop, None, "the second press closes it and doesn't open it again");
+        b.press(at.x, at.y);
+        assert_eq!(b.home.pop, Some(Pop::Export));
+        b.press(700.0, 600.0);
+        assert_eq!(b.home.pop, None);
+        b.key(Key::K, egui::Modifiers::COMMAND);
+        assert_eq!(b.home.pop, Some(Pop::Search));
+        b.key(Key::Escape, Default::default());
+        assert_eq!((b.home.pop, b.home.desk), (None, Some(Desk::Scene)));
+    }
+
+    /// Everything on the homepage, on the page with the dials and in every small window. A lock taken twice would stop it here.
+    #[test]
+    fn every_button_of_the_homepage_can_be_pressed() {
+        for start in ["", "games", "scenes", "make", "make,job=1", "make,job=5", "settings", "find=", "export", "import", "projects", "busy,work", "clips", "clips,allclips", "pick=0", "pick=2", "watch", "off,card", "update", "none"] {
+            let mut pressed = BTreeSet::new();
+            for round in 0..140 {
+                let mut b = Bench::new(start);
+                b.home.scenes = vec![("red-moor".into(), 5), ("mine".into(), 3)];
+                b.wait(0.1);
+                let all: Vec<Pos2> = b.ctx.viewport(|v| {
+                    let all = v.prev_pass.widgets.layers().flat_map(|(_, w)| w.iter());
+                    all.filter(|w| w.sense.interactive() && w.enabled && w.interact_rect.is_positive() && w.interact_rect.area() < 300_000.0).map(|w| w.interact_rect.center()).collect()
+                });
+                let Some(at) = all.into_iter().find(|at| !pressed.contains(&(at.x as i32 / 5, at.y as i32 / 5))) else { break };
+                pressed.insert((at.x as i32 / 5, at.y as i32 / 5));
+                // Pages on the internet and folders stay closed.
+                if start == "none" || start == "settings" && round > 200 {
+                    continue;
+                }
+                b.press(at.x, at.y);
+                b.wait(0.1);
+            }
+            assert!(pressed.len() > 12, "'{start}' only has {} buttons", pressed.len());
+        }
     }
 
     #[test]
     fn whats_new_shows_once_and_goes_away() {
-        let ctx = egui::Context::default();
-        look::dress(&ctx);
-        let mut h = Home::demo("updated=0.2.0", false, PathBuf::new());
-        let frame = |h: &mut Home, keys: &[Key]| {
-            let events = keys.iter().map(|k| egui::Event::Key { key: *k, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }).collect();
-            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SIZE)), events, ..Default::default() };
-            // egui complains in debug builds when nobody takes its pictures.
-            ctx.run_ui(input, |ui| h.show(ui, &mut Asks::default(), &mut |_, _, _, _| {})).textures_delta.clear();
-        };
-        frame(&mut h, &[]);
-        assert!(h.updated.is_some());
+        let mut b = Bench::new("updated=0.2.0");
+        assert!(b.home.updated.is_some());
         // From now on the next start won't show it, however this one ends.
-        assert_eq!(h.settings.seen.as_deref(), Some(pc::VERSION));
-        h.page = Page::Settings;
-        frame(&mut h, &[Key::Escape]);
-        assert!(h.updated.is_none() && h.page == Page::Settings, "Escape closes only what is in front");
+        assert_eq!(b.home.settings.seen.as_deref(), Some(pc::VERSION));
+        b.home.making = true;
+        b.key(Key::Escape, Default::default());
+        assert!(b.home.updated.is_none() && b.home.making, "Escape closes only what is in front");
     }
 
     #[test]
     fn dials_turn_both_ways_and_change_the_sentence() {
         let mut h = home("");
-        h.turn(1, -1);
-        assert_eq!((h.dials[1], h.turned[1]), (15, -1.0));
-        assert!(h.sentence().contains("meadow"));
+        let theme = h.dials().iter().position(|d| d.name == "Theme").unwrap() + 1;
+        h.turn(theme, -1);
+        assert_eq!((h.points["Theme"], h.turned["Theme"]), (22, -1.0));
+        assert!(h.sentence().contains("a world of big pixels"));
         h.own = Some("Mine".into());
         assert_eq!(h.sentence(), "Mine");
-        h.turn(0, 1);
-        assert!(h.sentence().starts_with("Make a hero who fits my cartoon level"));
+        // Another job keeps the theme.
+        h.turn(0, 2);
+        assert!(h.sentence().starts_with("Make my scene look like a world of big pixels"));
+        h.turn(0, -3);
+        assert!(h.sentence().starts_with("Play it from start to end"));
     }
 }

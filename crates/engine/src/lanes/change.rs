@@ -205,6 +205,9 @@ fn remake(scene: &mut Scene, given: &Value, library: &Library) -> Result<Value, 
     let Some((mut op, made)) = scene.get(id).and_then(|o| super::made(scene, o)) else {
         return Err("this map wasn't made with the change lanes, so it can't be made anew. Start one with {\"op\": \"lanes\"}".into());
     };
+    if given.get("layout").is_some_and(|l| *l != op.get("layout").cloned().unwrap_or(json!("street"))) {
+        return Err("a map can't change from one layout to the other. Start a new scene for it".into());
+    }
     op = over(op, given.iter());
     if let Some(k) = ["heroes", "skill"].iter().find(|k| given.contains_key(**k)) {
         return Err(format!("'{k}' doesn't belong into 'map'. Change heroes with hero, add_hero and remove_hero"));
@@ -254,7 +257,7 @@ pub fn change(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value,
     if let Some(k) = all.keys().find(|k| !PARTS.contains(&k.as_str())) {
         return Err(format!("match has no part '{k}'. It has: {}. Read lanes_guide", PARTS[1..].join(", ")));
     }
-    let Some(id) = has(scene) else { return Err("this scene has no match yet. Make one with {\"op\": \"lanes\"}, or start the starter game gaslight-lanes".into()) };
+    let Some(id) = has(scene) else { return Err("this scene has no match yet. Make one with {\"op\": \"lanes\"}, or start one of the starter games gaslight-lanes and rune-vale".into()) };
     if all.len() < 2 {
         return Err(format!("say what to change: {}", PARTS[1..].join(", ")));
     }
@@ -272,7 +275,8 @@ pub fn change(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value,
             return Err("there can be at most 12 champions".into());
         }
         let (at, yaw) = home(scene, team);
-        let done = crate::doc::apply(scene, &json!({ "op": "place", "block": new["model"], "name": new["name"], "at": at.to_array(), "yaw": yaw, "object": { "script": "champion" } }), library)?;
+        let scale = if scene.player.kind == crate::scene::PlayerKind::None { super::above::CHAMPIONS } else { 1.0 };
+        let done = crate::doc::apply(scene, &json!({ "op": "place", "block": new["model"], "scale": scale, "name": new["name"], "at": at.to_array(), "yaw": yaw, "object": { "script": "champion" } }), library)?;
         let n = done["added"].as_u64().unwrap_or_default() as u32;
         if let Some(o) = scene.get_mut(n) {
             settle(o, &settings)?;
@@ -291,13 +295,14 @@ pub fn change(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value,
     if let Some(v) = all.get("hero") {
         let given = fields(v, "hero")?;
         let who = given.get("who").ok_or("'hero' needs 'who', the name or id of a champion")?;
+        let scale = if scene.player.kind == crate::scene::PlayerKind::None { super::above::CHAMPIONS } else { 1.0 };
         let o = hero(scene, who)?;
         settle(o, &without(given, &["who", "model"]))?;
         if let Some(m) = given.get("model") {
             let m = m.as_str().ok_or("'model' must be the name of a model or character, such as character/NAME")?;
             let model = &library.models[library.find(m).ok_or_else(|| format!("there is no model '{m}'"))?].1;
             let feet = o.position[1] - o.size[1] * 0.5;
-            (o.model, o.size) = (Some(m.into()), model.size.to_array());
+            (o.model, o.size) = (Some(m.into()), (model.size * scale).to_array());
             o.position[1] = feet + o.size[1] * 0.5;
         }
         told.insert("hero".into(), json!({ "id": o.id, "data": o.data }));
@@ -332,11 +337,13 @@ pub fn change(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value,
         told.insert("abilities".into(), json!(list));
     }
     if let Some(v) = all.get("play_as") {
+        let above = scene.player.kind == crate::scene::PlayerKind::None;
         let o = hero(scene, v)?;
         if o.data.get("team") == Some(&json!("enemy")) {
             return Err(format!("{} is on the other side. Set its team to player first", o.name));
         }
-        o.solid = false;
+        // Seen from above, all champions are the same kind of thing.
+        o.solid = above;
         let (n, feet) = (o.id, [o.position[0], o.position[1] - o.size[1] * 0.5 + 0.1, o.position[2]]);
         if let Some(old) = scene.player.body.replace(n).filter(|b| *b != n).and_then(|b| scene.get_mut(b)) {
             old.solid = true;

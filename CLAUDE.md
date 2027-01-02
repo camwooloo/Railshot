@@ -8,7 +8,7 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 
 ```powershell
 .\target\release\railshot.exe          # play (F1 editor, F11 full screen, Esc frees the mouse)
-.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, motions, looks, graphics, blocks, assets, effects, weapons, menus, cutscenes, music, controls, roblox, unreal or shooter starts there
+.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, map, land, characters, motions, looks, graphics, blocks, assets, effects, weapons, menus, cutscenes, music, controls, scripts or unreal starts there
 .\target\release\railshot.exe --edit   # start in the editor
 .\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
@@ -76,17 +76,19 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `ready.rs`, `ready/` | Ready-made scripts. A project script of the same name replaces one |
 | `kit.rs`, `kit/` | Building blocks and the walking figure, made in code. Never add weapons to them |
 | `menu/` | Menus and displays: `mod.rs` the format, `theme.rs`, `layout.rs`, `paint.rs`, `run.rs` in a running game, `photo.rs` pictures without a graphics card, `desk.rs` the open one, `guide.rs` and `tools.rs` for AI tools, `ready/` the ready-made ones, `badge.rs` and `badge/` animated badges. `app/menus.rs` joins them with keys, gamepad and settings |
-| `roblox.rs`, `roblox/` | Games for Roblox: `write.rs` the place file, `read.rs` bringing one in, `run.rs` and `world/` Roblox's own objects for trying a game out, `screen.rs` its screens, `ready/` ready-made scripts, `publish.rs` sending it, `guide.rs` and `tools.rs` for AI tools |
-| `shooter.rs`, `app/shooting.rs`, `editor/shooter.rs`, `crates/valengine` | The tactical shooter: ValEngine in Rust, with a renderer, physics and menus of its own. The first joins it with our window, keys, sound and AI tools, the last is the page to open it from |
+| `roblox.rs`, `roblox/` | Games for Roblox: `write.rs` the place file, `read.rs` bringing one in, `run.rs` and `world/` Roblox's own objects for trying a game out, `screen.rs` its screens, `ready/` ready-made scripts, `publish.rs` sending it, `moves.rs` motions for its characters, `studio.rs` checking a place in Roblox Studio, `guide.rs` and `tools.rs` for AI tools |
+| `shooter.rs`, `app/shooting.rs`, `editor/shooter.rs`, `crates/valengine` | The tactical shooter: ValEngine in Rust, with a renderer, physics and menus of its own. The first two join it with our window, keys, sound and AI tools, and hold what a scene sets for it (`Rules`). The third is its part in the settings of the scene |
 | `unreal.rs`, `unreal/` | Games from Unreal Engine: `packed.rs` a packaged game, `project.rs` and `export.py` a project through the person's own Unreal Editor, `inside.rs` looking into one and picking single things, `preview.rs` their small pictures, `moves.rs` animations for other bodies, `make.rs` turning all of it into models, materials and scenes, `tools.rs` for AI tools. The page is `editor/unreal.rs`, and an open game `editor/inside.rs` |
 | `crates/unreal` | Reads packaged Unreal games: the usmap from the program, archives, packages, models, pictures, materials, levels, animations, sounds and Blueprints. Knows nothing of Railshot |
 | `starters.rs` | The starter games. A test plays each of them to the end |
 | `sound.rs`, `audio.rs` | How the built-in sounds are made, and playing them |
 | `studio/` | Music and sound effects: `piece.rs` the format, `voice.rs` and `drums.rs` instruments, `effects.rs`, `mix.rs`, `measure.rs`, `presets.rs`, `maker.rs` for games, `live.rs` for listening, `panel.rs` and `board.rs` the editor, `guide.rs` and `tools.rs` for AI tools |
 | `vfx.rs`, `vfx/`, `shaders/vfx.wgsl` | Visual effects: the format, `show.rs` playing them, `draw.rs` the renderer's part, `ready/` the ready ones, `pictures.rs` the pictures in particles, `mini.rs` small moving pictures of effects, `tools.rs` for AI tools |
-| `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `land.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `assets.rs`, `effects.rs`, `weapons.rs`, `menus.rs`, `cutscenes.rs`, each around one picture of the renderer, `controls.rs` for buttons and saved games, and `roblox.rs` with its script editor. `widgets.rs` is every control, `curves.rs` curves and colour bars, `view.rs` the handles, `stage.rs` the turntable, `pull.rs` pulling at moving parts, `pictures.rs` portraits. Music is in `studio/panel.rs` |
+| `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `land.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `assets.rs`, `effects.rs`, `weapons.rs`, `menus.rs`, `cutscenes.rs`, each around one picture of the renderer, `controls.rs` for buttons and saved games, and `scripts.rs` for the scripts of every game. `roblox.rs` has the settings and the export of games for Roblox. `widgets.rs` is every control, `curves.rs` curves and colour bars, `view.rs` the handles, `stage.rs` the turntable, `pull.rs` pulling at moving parts, `pictures.rs` portraits. Music is in `studio/panel.rs` |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
 | `graphics.rs`, `editor/graphics.rs` | The list of all graphics options by their known names, with costs and presets, for the Graphics page and AI tools. Values live in `look.rs` (per scene), `detail.rs` (`graphics.json`, per project) or with the renderer |
+| `editor/builder.rs`, `snap.rs` | Building from inside a map: flying, taking, carrying and setting down, and how things find their neighbours |
+| `plan.rs`, `plan/`, `editor/map.rs` | Maps drawn as a plan: `plan.rs` the format and what it tells about a map, `draw.rs` strokes, mirroring and ready layouts, `build.rs` and `places.json` what each kind of place is built of. The page is `editor/map.rs`, under Map in World |
 | `dome.rs` | Pictures of a whole sky (HDRI) from the project's `skies` folder, which take the place of the painted sky |
 | `strew.rs` | Clutter on floors and broken edges on walls: small real shapes that are only drawn, placed by chance that is the same each time |
 | `materials.rs` | Ready materials with real roughness, metal and bumps, painted by code when a scene needs them |
@@ -96,9 +98,12 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
 | `rig/steps.rs`, `rig/hold.rs` | Starting and stopping by the metres that are left, and holding planted feet in place while one movement goes over into another |
 | `motion/` | The studio for movements: `library.rs` the 234 that come along, `read.rs` the body they are made for, `fit.rs` giving them to any figure, `make.rs` cutting, joining and changing them, `bring.rs` importing recordings, `give.rs` who has what, `usual.rs` what the anime characters have from it, `tools.rs` for AI tools. The page is `editor/motions.rs` |
+| `cloth.rs` | Cloth that hangs and moves by itself, such as the skirts of a gown: points joined by threads, worked out on threads of its own |
+| `shaders/cloth.wgsl` | Satin, brocade and thin silk, for every material with `fabric` in its `material.json` (`surface.rs`) |
 | `limbs.rs` | Finds the limbs of any skeleton, and sets feet on stairs and slopes |
 | `limp.rs` | Bodies that fall by physics, come to rest and get up |
 | `cutscene.rs` | Cutscenes: the format, playing them in a game and looking at any moment of one. `GUIDE` in it is what AI tools read |
+| `clips.rs`, `clips/`, `app/clips.rs` | Short clips of what AI has changed: what is different and where to look from, `words.rs` the words in the picture, `video.rs` the MP4 file, and the helper that films. Finished ones are read by `crates/front/src/clips.rs` |
 | `figures.rs`, `shaders/pose.wgsl` | Bends characters on the graphics card, only when their pose changes and only when they are seen |
 | `character.rs`, `character/` | Draws characters from the settings in `characters/`: face, eyes and hair in code, clothes and armour from the wardrobe |
 | `drawing.rs`, `drawn.rs`, `shaders/drawn.wgsl` | Drawn models: flat pictures in layers with bones, strands of hair, wind and light |
@@ -113,13 +118,18 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `runs.rs`, `pc.rs` | How several engines share the PC: the list of all, turns to draw and to measure, and giving way when the person needs it |
 | `remote.rs` | The local control link that the MCP server uses |
 | `crates/mcp` | The MCP server |
-| `crates/front` | The program's own style (`look.rs`: colours, type, icons, buttons), its home page (`home.rs`), connecting Claude (`claude.rs`), watching AI tools (`watch.rs`), updates (`update.rs`), the tray's window (`tray.rs`) and the installer's (`setup.rs`). It also builds on Linux |
+| `crates/front` | The program's own style (`look.rs`: colours, type, icons, buttons), its homepage and the frame around all pages (`home.rs`, `home/`), everything the dials know (`themes.rs`), project files (`project.rs`), clips of what AI changed (`clips.rs`), connecting Claude (`claude.rs`), watching AI tools (`watch.rs`), updates (`update.rs`), the tray's window (`tray.rs`) and the installer's (`setup.rs`). It also builds on Linux |
 | `crates/start` | What the shortcuts open: puts in a waiting update, then starts `railshot.exe --program`. Also the window of the installer |
 | `installer/` | The NSIS script behind that window, `build.ps1`, and `test.ps1`, which tries it all on GitHub's Windows |
 | `scenes/`, `scripts/`, `models/`, `materials/`, `sounds/`, `reports/` | Levels, game scripts, imported models, materials and sounds, benchmark reports |
 
 ## The program's pages
 
+- `GROUPS` in `crates/front/src/home.rs` says which page stands where: nine tools in the bar, and the pages of one tool as a row at the top. A new page joins a tool there, and the tools stay nine. Every page stands in it exactly once.
+- `home/frame.rs` is what moves between the homepage, the page with the dials and the editors: one bar that folds up into the sidebar, one large picture. `home/start.rs` is the homepage, `home/make.rs` the dials, `home/pops.rs` the small windows (export, import, projects, AI at work), `home/reel.rs` the clips.
+- A new theme, kind of game or hero is a line in `themes.rs` with its words and a picture of our own. The sentence, the grid and the homepage take it from there.
+- To see them without the program: `railshot-start --picture home:start --out a.png`, also `home:make`, `home:clips`, `home:busy,work`, `home:export`, `--dark`, and `--press 236,832 --seconds 0.3` for the middle of a movement.
+- A project is a folder with a file that ends in `.railshot`. It only holds the name: opening somebody else's may never run or reach anything that their game can't already. Make and read it in `project.rs` alone.
 - A new graphics option starts off, costs nothing while it is off (an `override` constant in the shaders drops its code), leaves existing scenes as they are, and gets a line in `graphics.rs`.
 - There is one window. A new tool becomes part of a page, drawn with `widgets.rs` and the colours of `look.rs`, light and dark. Never open a second window for it.
 - egui locks its data while a closure of `ui.input`, `ui.data` or `ui.data_mut` runs. Asking `ui` or a response anything inside one stops the whole program, so ask before.
@@ -154,6 +164,28 @@ Without a window the graphics card is only started for pictures: use `let_card_g
 - Scenes without land run the same shaders as before. Keep it that way: nothing for the land belongs in `fs` of `scene.wgsl`.
 - On computers without a graphics card, take screenshots with `"quick": true` over the control link, or bounced light takes minutes.
 
+## Maps
+
+The op `plan` in `change_scene` makes and changes a map drawn as a plan, one letter for each square of 4 m, and builds walls, stairs, doors, gates, lamps, enemies and coins from it.
+The page under Map in Scene does the same by hand. Read `plan_guide` first.
+- Start from a `layout` (`empty`, `rooms`, `arena`, `teams`, `maze`) or from `rows`, choose a `place` (`harbour`, `dungeon`, `station`, `forest`, `plain`), and change it with `paint`.
+  `mirror` keeps it fair for two teams. Every answer tells what can't be reached, how long the ways are and how far one can see.
+- The plan stands in the scene, in the data of the object `Plan`. Everything built from it is made anew where it differs, and only there: a stroke on a large map takes about 10 ms.
+  Objects that a person added or changed by hand stay as they are. Nothing of a plan runs in a game.
+- Every kind of square stands once, in `KINDS`: the page, the checks and `plan_guide` come from there. A new kind of place is data, in `places.json`.
+- `closed` puts a ceiling over everything and lamps below it. `names` gives places names. The page hides roofs and uses an even light, which change nothing in the scene.
+- It is for all kinds of games. What belongs to one kind, such as weapons or rules for rounds, stays outside and finds its places by the names of the objects (`spawn...`) and by the data of `Plan`.
+- After a change: `cargo test -p railshot plan::`, `DESK=Map cargo test -p railshot every_button`, and pictures of the page with `DESIGNER=folder cargo test -p railshot a_map_is_painted`.
+
+## Building from inside
+
+"Build inside" (B) on the pages Scene and Map fills the window with the place itself (`editor/builder.rs`): fly, take what you look at, carry, turn, copy and set it down, with keys and mouse or a gamepad.
+F1 plays from where you are, and goes back to building where the player stood. The list of keys is in `signs`, and what each does in `press`, where every device gets the same names.
+- `snap.rs` finds what one looks at, by the real triangles of a model, and where something fits: side against side, flush, or on the grid. AI tools have the same with the change `snap`, `"snap": true` in `place`, and `play` with `at`.
+- From taking to setting down is one undo step: nothing is committed while `carrying()`. `Doc::give_back` puts it back, and `Doc::go_on` lets a new piece and its way to its place be one step.
+- The ground, roofs and raised ground of a plan can't be taken (`is_ground`). Other pieces of a plan can, and stay where a person puts them until their square is painted again.
+- Everything here runs only while somebody builds. After a change: `cargo test -p railshot somebody_builds` and `snap::`.
+
 ## Fast movement
 
 - `agile` in the scene's `player` turns it on: `true`, or an object with what differs. Every number is in the table `agile!` in `scene.rs`, which also fills the editor and checks files. Without it a player moves exactly as before. Keep it that way.
@@ -179,11 +211,16 @@ Where the time goes until characters can be drawn: `cargo test --profile fast -p
 
 ## Games with lanes
 
-The op `lanes` in `change_scene` makes a whole map for two sides, as in a MOBA: `lanes` 1 to 4, `length`, `heroes` for each side or a list of them, `skill`, and `scenery`
+The op `lanes` in `change_scene` makes a whole map for two sides, as in a MOBA. From behind a champion: `lanes` 1 to 4, `length`, `heroes` for each side or a list of them, `skill`, and `scenery`
 (`gaslight`, `blossom`, `ruins`, `neon`, `winter`, or `none` to build your own place around the rules). It is in `lanes.rs`, which only puts simpler ops together, and the shelf Lanes of the editor uses the same.
 To change a match, read `lanes_guide` and use the op `match`: heroes, abilities, rules, sides, troops, towers, creatures, shops, and `map` to make it anew with everything else kept.
 People do the same in the editor: the button Change the match in the settings of the scene, and the settings of every champion, tower, creature, boon and shop (`editor/matches.rs`).
 Start a new game from the starter `gaslight-lanes`. The blocks are in `kit/gaslight.rs`, the heroes' looks and abilities in `lanes/`.
+- `{"op": "lanes", "layout": "classic"}` is the other kind, a traditional MOBA seen from above and played with the mouse, in the starter `rune-vale`. Its map is `lanes/above.rs` (ways, woods, bushes, camps), its places (`vale`, `frost`, `blossom`)
+  `lanes/places.json`, its ten heroes `lanes/classic.json`, its goods `lanes/wares.json`, and its blocks `kit/vale.rs`. The scene's player has the kind `none`, and its `body` is the champion, which takes orders in messages (`order`, `learn`).
+  `ready/above.luau` is the person's camera, mouse and rings, `ready/mind.luau` the computer. Both only give orders to `champion`, so that nobody can do more than another. What counts only there asks `M.view` or `A.on`.
+  Actions of games seen from above, with their keys, are `ABOVE` and `SWAPS` in `controls.rs`. A whole match in numbers: add `LANES_ABOVE=1` to the line below. It should be won between 12 and 18 minutes.
+  The test `the_map_is_open_where_it_should_be` finds ways that are blocked. The sun of its places stands high and behind the camera, or shadows and the river's glare hide the fight.
 - Every setting stands once, in the tables of `lanes/rules.rs`: the checks, `lanes_guide` and the editor come from there, and a test compares them with the scripts.
 - A scenery is data too: which blocks stand for the pieces of the map, the materials of ground and ways, and a graphics style. Add one in `lanes/scenery.json`, and the editor, the guide and a test that plays it have it at once.
 - `ready/lanes.luau` is the heart: waves, troops, shots, money, health bars, the small map, who wins. `tower`, `champion`, `camp`, `boon` and `market` talk to it in messages.
@@ -205,7 +242,7 @@ with their points and finishes. What each does stands at the top of `ready/gun.l
 the block `tac-target` with the script `target`. The starter game `target-town` shows all of it, made from the blocks of the theme `tactical`.
 - Maps for two teams: read `plan_guide` and use the op `plan` with `rows` of letters. Its answer has the running times of both sides, the ways into each goal and the longest
   view: change the rows until they fit, then look at pictures. The starter game `terracotta` is made this way. Never draw the layout of an existing game.
-- Play such a map with `open_shooter` and `{"map": "Scene", "own_weapons": true}`. `shooter/own.rs` leaves out triangles that nobody would miss, as the shooter has no simpler versions for far away.
+- Play such a map with `open_shooter`, which takes the open scene. `shooter/own.rs` leaves out triangles that nobody would miss, as the shooter has no simpler versions for far away.
 - Weapons are models `arms/NAME/FINISH`, in parts: `arms/NAME-body`, `-magazine`, `-action`, `-hands`, `-left`, `-arm` and `-left-arm`. The left hand moves by itself when loading, and scripts bend fingers with `o:bend`. They stay out of `kit`, out of menu icons and out of anything for making real objects.
 - The plain weapons are sculpted too: `tools/sculpt/field.py` has one function for each, in the exact measures of `arms/guns.rs`, where the grips, sights and muzzles are. Finishes colour them, and skins without a
   shape of their own wear them. Bake one with `python3 finish.py bake field:rifle FOLDER`, and change both files when a measure changes.
@@ -268,6 +305,10 @@ People make their own clothes in their own project: `clothes/NAME/` has `piece.g
 Scripts run only after the person switched it on in the settings (`pc::scripts_allowed`, off at first). No command or MCP tool may ever change that switch.
 Those scripts use `tools/blender/clothes.py` and `body.py`, which are compiled in and may need nothing but Blender and numpy. After a change there: `cargo test -p railshot -- --ignored makes_every_example` (needs Blender), and keep `blender/guide.txt` right.
 `outfit.crown` gives a crown, a mask, headphones, a headset or a helmet, `outfit.knee_pads` pads on trousers, `scarf: false` a high collar, and `torn` streaming rags. `thorn-queen` in the scene `crimson-hall` shows them.
+`outfit.gown` takes the place of all other clothes with a dress of real cloth (`kit/anime/gown.rs`): the skirts are cut and sewn to the waist, fall when the character is made, and then hang, swing and flare by themselves.
+- The points of a cloth are joints behind those of the bones, so the graphics card bends it like skin and nothing else has to know of it. Keep it that way. It is worked out on other threads for the next step, with the body where it will be by then, and sleeps when nobody is near.
+- What it costs: `cargo test --profile fast -p railshot cloth_costs -- --ignored --nocapture`. Silk and thin silk have pipelines of their own, made when the first such material is seen. Scenes without them pay nothing.
+- Thin silk (`sheer` in `fabric`) is drawn after everything solid and the sky. It gives no shadow and stands in no mirror.
 All characters of one height have the same box, so changing hair or clothes never stretches those already placed.
 
 `import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the
@@ -300,6 +341,17 @@ A motion is `motions/NAME.json`, put together from others, or `motions/NAME.moti
 - `o:fall(push)` and `o:get_up()` in scripts, or the ready-made script `topple`. Only for 3D characters with arms and legs; drawn figures have none.
 - Read `cutscene_guide`, make one with the `cutscene` change, and check it with `look_at_cutscene`. Cutscenes are part of the scene file.
   The scene `uninvited` shows all three. Pictures of a cutscene and the Cutscenes page run no scripts, so a body that a script lets fall only falls in the game.
+
+## Clips of what AI changes
+
+When an AI tool saves a scene that looks different, or makes or changes a character, Railshot films a few seconds of it: before, a wipe, after.
+They stand in `.railshot/clips/NAME/` with `clip.mp4`, small pictures (`000.jpg`...) and `clip.json`. People switch them off, and say how much room they may take, in the settings.
+- Give `save_scene` a `what_is_new` in a few words: it becomes the title. `make_clip` makes one right away and answers with the path and six moments of it. With `play` it shows the game being played.
+- The engine that saves only writes down an order. `railshot --film-clips --background`, which it starts, waits until nothing was saved for 45 seconds, nobody plays and nobody needs the PC, films, and closes. Never film in an engine that somebody uses.
+- Saves of one scene that wait together become one clip, from how it was before the first.
+- Windows' own encoder writes the video (Media Foundation), so nothing is downloaded and nothing of an encoder is in this repository. Elsewhere it is `ffmpeg`, if there is one. Clips have no sound.
+- Games that people export never film: no AI tool saves in them.
+- To see a video that the test writes: `CLIP_VIDEO=file.mp4 cargo test -p railshot a_video_is_written`.
 
 ## Painted heroes, for brawlers and lane games
 
@@ -394,7 +446,9 @@ People make them on the page Menus, under Badges at the top. All are our own des
 
 ## Games for Roblox
 
-Read `roblox_guide`, then `start_roblox_game`, `write_roblox_script`, `play`, `press_roblox` and `export_roblox`. People have the page Roblox for it.
+Read `roblox_guide`, then `start_roblox_game`, `write_roblox_script`, `play`, `press_roblox` and `export_roblox`. People have no page for it: a game for Roblox is made like any other.
+- Its scripts are on the page Scripts, where the scripts of all games are (`editor/scripts.rs`, one editor with a `Book` for each kind). Its settings in studs are in the settings of the scene, and the export window makes a place, opens it in Roblox Studio or sends it (`editor/roblox.rs`).
+  Any scene can be exported to Roblox. Without `roblox` only the map and the ready-made things come along, and the person is told so.
 - A scene with `roblox` set is a game for Roblox. Its scripts are `roblox/NAME.server.luau`, `.client.luau` or `.module.luau`, and use Roblox's own API in studs (3 to a metre), never ours.
   Ready-made ones find their things by tags and attributes, which stand in the `data` of an object.
 - `write.rs` makes one tree of Roblox objects, and both the file and the try-out come from it. Anything new belongs there, so that the two never differ.
@@ -402,19 +456,28 @@ Read `roblox_guide`, then `start_roblox_game`, `write_roblox_script`, `play`, `p
   What it can't do has to say so in the game's log, and stands in `guide.rs`.
 - Blocks become Roblox parts in `kit/solids.rs`, which works them out from their shape. Keep small things at a few parts.
 - The key for publishing lies in the person's own folder. It never goes into a project, an answer to AI tools or a log. `publish_roblox` only when the person asks for it. Tests send to a stand-in, never to Roblox.
-- To work on the page alone: `DESK=Roblox cargo test -p railshot every_button`, and pictures of it with `DESIGNER=folder cargo test -p railshot a_roblox_script`.
+- `motions` in the settings gives Roblox's characters motions from our library or the project, R15 and R6 alike: `Idle`, `Walk`, `Run`, `Jump` and others play by themselves, any other name by a script with the module `motions`.
+  `moves.rs` fits them and packs them as text into the place, with the notice of Ajian Motion beside them. Roblox's own joints are set in `PreSimulation`, and the try-out does the same.
+- `export_roblox` also answers with `check_in_studio`, steps and a script for Roblox's own Studio MCP server (`studio.rs`), so that AI can open the place there, play it and read the errors. Nothing is ever installed for that, the person switches it on.
+- Scripts in tests have much more time than in games (`LIMIT` in `run.rs`), so that a slow computer changes no result.
+- To work on the page alone: `DESK=Scripts cargo test -p railshot every_button`, and pictures of it with `DESIGNER=folder cargo test -p railshot a_roblox_script`.
 
 ## The tactical shooter
 
 `crates/valengine` is a conversion of ValEngine (C++, GPL-3.0) that behaves exactly like the original: keep its numbers, its order of steps and its look.
-- It needs nothing but Railshot: our own weapons, skins, sounds, bots, display and range. The page Shooter starts it on the open scene or on the range and never speaks of a folder.
+- It needs nothing but Railshot: our own weapons, skins, sounds, bots, display and range. It has no page of its own: a scene whose `shooter` is set is a tactical shooter, and Play, `play` and exported games open it. The starter game `terracotta` is one. `"plain": true` in `play` runs such a scene as a usual one.
 - A ValEngine data folder is only read when somebody gives one with `--shooter-data`. Nothing from such a folder may ever get into this repository, a project or an exported game.
 - It runs in place of a scene, in the same window and on the same graphics card. Until somebody opens it, nothing of it is loaded and it costs nothing. Keep it that way, and keep shooter things out of the core.
-- `shooter/own.rs` makes the open scene a map for it: the map `Scene`, or "Play the open scene" on its page. `crates/valengine/src/make` writes the files. Objects whose names begin with `spawn` are places to start from.
+- `shooter/own.rs` makes the open scene a map for it: the map `Scene`. `crates/valengine/src/make` writes the files. Objects whose names begin with `spawn` are places to start from.
 - The light in the shade of such a map is worked out once, when it is written: `shooter/air.rs` looks from cells of half a metre at the sky and at sunlit walls, and darkens hollows of small shapes. Its picture of all
   layers stands in every material, and `air_light` in the shooter's `scene.wgsl` reads it. The same goes beside the map as an `.air` file, for people and weapons. What is neither solid nor wide gives no shade there.
 - Without that folder, or with `own_weapons`, it has our own weapons: `shooter/arms.rs` turns those of `arms` into its files, with every movement taken once from `arms/motion.rs` by `shooter/arms/moves.rs`, hands and fingers included, and `shooter/pack.rs` keeps them in the player's folder. Raise `VERSION` there after any change to a shape, a movement or a number. Steps, sounds and marks of bullets, and what walls take from them are in `shooter/arms/hits.rs`. The bots for it are in `shooter/arms/crowd.rs`: the crew of `foes.rs` with a shared skeleton, all movements worked out from where hands and feet have to be, and falls by our physics.
-- Deathmatch is `"deathmatch": true` in `open_shooter`, with `"bots"` in `play_shooter`: the quickest way to see whether a map plays well. Abilities of our own are in `abilities/own.rs` and `own_view.rs` in `crates/valengine` (keys `ability1`, `ability2`, `signature`, `ultimate`), and their smoke in `render/puffs`.
+- What is played stands in the scene: `{"op": "scene", "shooter": {"mode": "rounds", "rounds": 5, "side": "chance", "rank": "Easy"}}`, or `mode` `deathmatch` (with `kills`) or `free` (with `bots`). `true` takes the usual ones, `null` takes it away.
+  People set the same under Tactical shooter in the settings of the scene, and players change it in the game's own menu. `open_shooter` takes the same names for one try.
+- Plant and defuse: two sides of five, who swap after half of the rounds, with money and a shop before each. Its rules are in `crates/valengine/src/rounds` (`field.rs` the rounds and the charge, `money.rs` what things cost and bring), apart from
+  everything that is seen or heard, which is `app/rounds.rs`, `ui/game/round.rs` and `menu/buy.rs`. Goals are those of a plan or objects called `goal A`, `goal B`... and the sides start at `spawn attackers` and `spawn defenders`, as the op `plan` makes them. They go beside the map as a `.sites` file.
+  Names, prices and the look of the shop are our own. To look at it: `play_shooter` with `"buy": "Rifle"`, `"hold": ["spike"]` to plant or defuse, and `"show": "match/0"` for the page where a match is set up.
+- Deathmatch is the quickest way to see whether a map plays well. Abilities of our own are in `abilities/own.rs` and `own_view.rs` in `crates/valengine` (keys `ability1`, `ability2`, `signature`, `ultimate`), and their smoke in `render/puffs`.
 - Heights in the op `plan` go from 0 to 7. `smooth` in `plan.rs` lays an even ground that nobody sees over raised places, or feet and bots catch on the gaps between stones.
 - Our skins play there too, with their own draw, look, load and fire. `shooter/pack.rs` turns a skin into a file the first time a weapon wears it, `shooter/arms/worn.rs` works out its shape in the hands and keeps the sight free, and `render/living.rs` in `crates/valengine` draws its moving patterns. `"skin"` in `open_shooter` and `play_shooter` chooses one.
 - Its display with our own weapons is `shooter/display.rs`: signs from `display/drawings.svg.txt`, pictures of weapons in their real colours and of the crew, and the font Onest (SIL Open Font License, its text beside it). Display and menus (`app/menu/kit.rs`, `rows.rs`, `ui/game` in `crates/valengine`) have a look of our own: never bring them closer to another game's.

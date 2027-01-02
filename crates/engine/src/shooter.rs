@@ -76,7 +76,6 @@ pub enum Mode {
 }
 
 impl Mode {
-    pub const ALL: [Self; 3] = [Self::Rounds, Self::Deathmatch, Self::Free];
     /// As an AI tool or a scene file says it.
     pub fn called(name: &str) -> Result<Self, String> {
         serde_json::from_value(json!(name.to_lowercase())).map_err(|_| format!("there is no mode '{name}'. There are: rounds, deathmatch, free"))
@@ -101,7 +100,6 @@ pub enum First {
 }
 
 impl First {
-    pub const ALL: [Self; 3] = [Self::Chance, Self::Attack, Self::Defend];
     pub fn called(name: &str) -> Result<Self, String> {
         serde_json::from_value(json!(name.to_lowercase())).map_err(|_| format!("there is no side '{name}'. There are: chance, attack, defend"))
     }
@@ -658,7 +656,7 @@ impl Shooter {
         }
         for k in 0..steps {
             // Effects grow older in the pictures, so one comes now and then. The rest would only cost time.
-            let each = if steps > 640 { 48 } else { 8 };
+            let each = if steps > 640 { 120 } else { 8 };
             self.app.blind = !orbs && k % each != 0 && k + 2 < steps;
             if let Some(head) = aims {
                 self.app.look_at_bot(head);

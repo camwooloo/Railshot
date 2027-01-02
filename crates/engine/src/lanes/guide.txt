@@ -7,6 +7,14 @@ START  start_game with gaslight-lanes, or in an empty scene change_scene with {"
   models, one or a list to take turns, with *1.3 for the size, and null leaves a piece out. Without lane-street, side-street and walkway set path, or the lanes can't be seen. Houses are 12 m wide and 9.6 m deep. Pieces: tenement, lane-street, side-street, walkway, gas-lamp, town-garden, saloon-car,
   news-stand, steam-pipes, picture-house, deco-tower, iron-viaduct, viaduct-stairs, tram-wires, hearth, watch-lamp, lamp-keeper, curio-shop, gutter-golem, boiler-giant, boon-ring, coat-runner, coat-bruiser, coat-mender.
 
+SEEN FROM ABOVE  A traditional MOBA is {"op": "lanes", "layout": "classic"}, or start_game with rune-vale: a square map with three lanes, woods with creatures, bushes to hide in, a river with a great golem, towers and two
+  bases, five champions on each side. It brings its player, camera and display, so the scene only has to be empty. Its fields are heroes, skill, scenery (vale a green valley, frost pines and snow, blossom cherry trees), seed,
+  blocks and the rules. More pieces for blocks: tree, bush, boulder, high-grass, light, sprig, pebble, ruin. lanes, length and the materials of the ground don't go with it, and a match can't change from one layout to the other.
+  The person orders with the mouse: right button walks and attacks, A then a click walks and fights on the way, Q W E R cast at the mouse, Ctrl with one of them or a click on the small cross learns it, S stops, B goes home, P opens the shop,
+  Y frees the camera, Space shows the champion, the wheel goes nearer. All of them are actions on the page Controls. Abilities cost mana (cost), only the last blow on a troop brings its gold (rewards), and each side sees as far as its own do (sight).
+  Three scripts belong to it: above (camera, mouse and rings, with distance, tilt, free, edge and pan in its data), mind (what the computer does, with role lane or jungle for each champion) and champion, which takes orders:
+  send("order", {object = id, kind = "move" | "attack" | "attack_move" | "cast" | "recall" | "stop", to = place, target = id, n = ability}). CHANGE below works the same for it.
+
 CHANGE  change_scene with {"op": "match", ..}. One change can hold any of these parts, null takes a setting back, and a mistake is explained and changes nothing:
   "hero": {"who": "Tallow", "name": "Ember", "model": "character/ember", "health": 620, "attack": {"damage": 18}}     what differs is enough
   "ability": {"who": "Ember", "slot": 2, "like": "Frost ring", "damage": 120}     a ready ability with changes, or an own one with name and does. Without like the old one is changed. "remove": true

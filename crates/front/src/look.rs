@@ -81,6 +81,7 @@ pub mod icon {
     pub const LOOK: &str = "M12 3a9 9 0 1 0 0 18c1.8 0 2-1.2 1.4-2.3-.8-1.5.1-2.7 1.8-2.7H18a3 3 0 0 0 3-3c0-5.5-4-10-9-10zM7.5 11h.01M11 7.5h.01M15.5 8.5h.01";
     pub const GRAPHICS: &str = "M3 4.500h18v12H3zM8.500 20.500h7M12 16.500v4M6.500 13.500l3.500-4.500 2.500 3 1.500-1.500 3.500 3M16 7.800a.8.8 0 1 0 .01 0";
     pub const BLOCKS: &str = "M4 4h7v7H4zM13 13h7v7h-7zM4 13h7v7H4zM13 7.5l3.5-3.5L20 7.5 16.5 11z";
+    pub const MAP: &str = "M3 6l6-2.500 6 2.500 6-2.500v14.500l-6 2.500-6-2.500-6 2.500zM9 3.500v14.500M15 6v14.500";
     pub const LAND: &str = "M2.500 18l5.500-9 3.500 5 3-4.500L21.500 18M2.500 21.500c4-2 6 1 10 0s5-1.500 9 0M8 9l1.500 4";
     pub const RAISE: &str = "M3 20c4 0 5-7 9-7s5 7 9 7M12 9V3M9 5.500L12 3l3 2.500";
     pub const LOWER: &str = "M3 13c4 0 5 7 9 7s5-7 9-7M12 3v7M9 7.500l3 2.500 3-2.500";
@@ -165,12 +166,12 @@ pub const MARK_BODY: &str = "M16.5,7.1h48c13.04,-0.18 24.48,8.66 27.59,21.33c0.7
 pub const MARK_CUT: &str = "M-7 60.4375L87 40.85L109 38.20L87 44.35L-7 62.36Z";
 
 /// The same for small sizes, where the cut needs to be wider.
-const SMALL_BODY: &str = "M16,7.2h48c13.04,-0.18 24.48,8.66 27.59,21.33c0.69,2.81 0.93,5.64 0.76,8.4l-24.7,4.94c1.46,-1.45 2.36,-3.45 2.36,-5.67c0,-4.42 -3.58,-8 -8,-8h-20v16h14l-40,8zM69,61.8l17,31h-30l-15,-28h-7v28h-26l0,-29.8l73.97,-14.79c-2.56,5.73 -7.04,10.6 -12.97,13.59z";
-const SMALL_CUT: &str = "M0 58.405L80 41.10L102 39.60L80 46.90L0 61.59Z";
+pub const SMALL_BODY: &str = "M16,7.2h48c13.04,-0.18 24.48,8.66 27.59,21.33c0.69,2.81 0.93,5.64 0.76,8.4l-24.7,4.94c1.46,-1.45 2.36,-3.45 2.36,-5.67c0,-4.42 -3.58,-8 -8,-8h-20v16h14l-40,8zM69,61.8l17,31h-30l-15,-28h-7v28h-26l0,-29.8l73.97,-14.79c-2.56,5.73 -7.04,10.6 -12.97,13.59z";
+pub const SMALL_CUT: &str = "M0 58.405L80 41.10L102 39.60L80 46.90L0 61.59Z";
 
 thread_local! {
     static DRAWN: RefCell<HashMap<(String, u32), TextureHandle>> = RefCell::default();
-    static PICTURES: RefCell<HashMap<&'static str, TextureHandle>> = RefCell::default();
+    static PICTURES: RefCell<HashMap<String, TextureHandle>> = RefCell::default();
 }
 
 /// Forget everything that was drawn, because the window and its graphics card are gone.
@@ -251,6 +252,13 @@ pub fn logo(p: &Painter, at: Pos2, height: f32, dark: bool) -> f32 {
     width
 }
 
+/// The whole name in a shape that may move and grow. It is drawn once, as wide as `most`.
+pub fn logo_in(p: &Painter, r: Rect, most: f32, dark: bool, seen: f32) {
+    let (key, text) = if dark { ("logo dark", include_str!("../art/logo-on-dark.svg")) } else { ("logo light", include_str!("../art/logo-on-light.svg")) };
+    let t = svg(p.ctx(), key.into(), || text.into(), most);
+    p.image(t.id(), r, ALL, Color32::WHITE.gamma_multiply(seen));
+}
+
 /// Words on a few lines at most. What doesn't fit ends in dots.
 #[allow(clippy::too_many_arguments)]
 pub fn clipped(p: &Painter, at: Pos2, text: &str, size: f32, weight: f32, color: Color32, wrap: f32, rows: usize) {
@@ -261,10 +269,16 @@ pub fn clipped(p: &Painter, at: Pos2, text: &str, size: f32, weight: f32, color:
 
 /// Fill a shape with a picture, cut to fit.
 pub fn picture(p: &Painter, t: (egui::TextureId, Vec2), r: Rect, corner: f32, tint: Color32) {
+    picture_round(p, t, r, round(corner), tint);
+}
+
+/// The same with each corner by itself.
+pub fn picture_round(p: &Painter, t: (egui::TextureId, Vec2), r: Rect, corner: CornerRadius, tint: Color32) {
     let (want, have) = (r.width() / r.height(), t.1.x / t.1.y);
     let cut = if have > want { vec2(want / have, 1.0) } else { vec2(1.0, have / want) };
-    let uv = Rect::from_center_size(pos2(0.5, 0.5), cut);
-    p.add(RectShape::filled(r, round(corner), tint).with_texture(t.0, uv));
+    // In a wide shape a little more of the upper part, where faces are.
+    let uv = Rect::from_center_size(pos2(0.5, if cut.y < 0.8 { cut.y * 0.5 + (1.0 - cut.y) * 0.2 } else { 0.5 }), cut);
+    p.add(RectShape::filled(r, corner, tint).with_texture(t.0, uv));
 }
 
 pub fn round(corner: f32) -> CornerRadius {
@@ -272,20 +286,101 @@ pub fn round(corner: f32) -> CornerRadius {
 }
 
 /// One of the pictures inside this program, by the name of its theme or game.
-pub fn theme_picture(ctx: &egui::Context, name: &'static str) -> Option<(egui::TextureId, Vec2)> {
+pub fn theme_picture(ctx: &egui::Context, name: &str) -> Option<(egui::TextureId, Vec2)> {
     theme_texture(ctx, name).map(|t| (t.id(), t.resolution_vec2()))
 }
-pub fn theme_texture(ctx: &egui::Context, name: &'static str) -> Option<egui::TextureHandle> {
+pub fn theme_texture(ctx: &egui::Context, name: &str) -> Option<egui::TextureHandle> {
     let jpg = crate::themes::jpg(name)?;
     PICTURES.with_borrow_mut(|all| {
         if !all.contains_key(name) {
             let i = image::load_from_memory(jpg).ok()?.to_rgb8();
             let i = egui::ColorImage::from_rgb([i.width() as usize, i.height() as usize], &i);
             let options = egui::TextureOptions { mipmap_mode: None, ..egui::TextureOptions::LINEAR };
-            all.insert(name, ctx.load_texture(name, i, options));
+            all.insert(name.into(), ctx.load_texture(name, i, options));
         }
         all.get(name).cloned()
     })
+}
+
+/// The same, small, for grids with many of them. While the others are still being read there is none: that takes a few
+/// milliseconds each, so only a few are read in a frame.
+pub fn small_picture(ctx: &egui::Context, name: &str) -> Option<(egui::TextureId, Vec2)> {
+    let key = format!("small {name}");
+    if let Some(t) = PICTURES.with_borrow(|all| all.get(key.as_str()).cloned()) {
+        return Some((t.id(), t.resolution_vec2()));
+    }
+    let jpg = crate::themes::jpg(name)?;
+    let (id, frame) = (egui::Id::unique("small pictures"), ctx.cumulative_frame_nr());
+    let (last, count): (u64, u32) = ctx.data(|d| d.get_temp(id)).unwrap_or_default();
+    let count = if last == frame { count } else { 0 };
+    if count >= 3 {
+        ctx.request_repaint();
+        return None;
+    }
+    ctx.data_mut(|d| d.insert_temp(id, (frame, count + 1)));
+    let i = image::load_from_memory(jpg).ok()?;
+    let i = image::imageops::thumbnail(&i.to_rgb8(), 576, (576 * i.height() / i.width()).max(1));
+    let t = rgb_texture(ctx, &key, &i);
+    let found = (t.id(), t.resolution_vec2());
+    PICTURES.with_borrow_mut(|all| all.insert(key, t));
+    Some(found)
+}
+
+pub fn rgb_texture(ctx: &egui::Context, name: &str, i: &image::RgbImage) -> TextureHandle {
+    let i = egui::ColorImage::from_rgb([i.width() as usize, i.height() as usize], i);
+    ctx.load_texture(name, i, egui::TextureOptions::LINEAR)
+}
+
+/// One of the ready characters, filling a shape.
+pub fn cast(p: &Painter, i: usize, r: Rect, corner: f32, tint: Color32) {
+    let t = PICTURES.with_borrow_mut(|all| {
+        if !all.contains_key("cast") {
+            // In rows, because not every graphics card takes pictures as wide as all of them together.
+            let long = image::load_from_memory(crate::themes::CAST).ok()?.to_rgb8();
+            let side = long.height();
+            let mut i = image::RgbImage::new(side * CAST_ACROSS, side * crate::themes::IN_CAST.div_ceil(CAST_ACROSS as usize) as u32);
+            for n in 0..crate::themes::IN_CAST as u32 {
+                let one = image::imageops::crop_imm(&long, n * side, 0, side, side).to_image();
+                image::imageops::replace(&mut i, &one, (n % CAST_ACROSS * side) as i64, (n / CAST_ACROSS * side) as i64);
+            }
+            all.insert("cast".into(), rgb_texture(p.ctx(), "cast", &i));
+        }
+        all.get("cast").cloned()
+    });
+    let Some(t) = t else { return };
+    let step = vec2(1.0 / CAST_ACROSS as f32, 1.0 / crate::themes::IN_CAST.div_ceil(CAST_ACROSS as usize) as f32);
+    let corner_at = vec2((i % CAST_ACROSS as usize) as f32, (i / CAST_ACROSS as usize) as f32) * step;
+    // The middle of a square, as far as the shape needs it.
+    let part = if r.width() > r.height() { vec2(1.0, r.height() / r.width()) } else { vec2(r.width() / r.height(), 1.0) };
+    let uv = Rect::from_center_size(corner_at.to_pos2() + vec2(0.5, part.y * 0.5) * step, part * 0.99 * step);
+    p.add(RectShape::filled(r, round(corner), tint).with_texture(t.id(), uv));
+}
+
+const CAST_ACROSS: u32 = 7;
+
+/// Darkness that grows from the middle of a picture to its lower edge, so that words on it can be read.
+pub fn shade(p: &Painter, r: Rect, corner: f32, strength: f32) {
+    let t = PICTURES.with_borrow_mut(|all| {
+        let make = || {
+            let rows = (0..64).map(|i| ((i as f32 / 63.0 - 0.3) / 0.7).max(0.0)).map(|t| Color32::from_black_alpha((t * 205.0) as u8));
+            p.ctx().load_texture("shade", egui::ColorImage::new([1, 64], rows.collect()), egui::TextureOptions::LINEAR)
+        };
+        all.entry("shade".into()).or_insert_with(make).clone()
+    });
+    p.add(RectShape::filled(r, round(corner), Color32::WHITE.gamma_multiply(strength)).with_texture(t.id(), Rect::from_min_max(pos2(0.0, 0.01), pos2(1.0, 0.99))));
+}
+
+/// Starts gently, goes fast and comes to rest softly, for large things that move. From 0 to 1.
+pub fn glide(t: f32) -> f32 {
+    // The curve of CSS with the points (.62, .02) and (.16, 1).
+    let curve = |a: f32, b: f32, s: f32| ((1.0 + 3.0 * a - 3.0 * b) * s + 3.0 * b - 6.0 * a) * s * s + 3.0 * a * s;
+    let t = t.clamp(0.0, 1.0);
+    let (mut low, mut high) = (0.0, 1.0);
+    for _ in 0..14 {
+        let s = (low + high) * 0.5;
+        if curve(0.62, 0.16, s) < t { low = s } else { high = s }
+    }
+    if t >= 1.0 { 1.0 } else { curve(0.02, 1.0, (low + high) * 0.5) }
 }
 
 pub fn dress(ctx: &egui::Context) {

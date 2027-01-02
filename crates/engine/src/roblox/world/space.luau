@@ -321,6 +321,74 @@ end
 for _, c in { "JointInstance", "WeldConstraint", "RigidConstraint" } do
 	AFTER[c] = { ["*"] = function() joined = true end }
 end
+-- Scripts can turn the joints of a body with Transform. The parts follow at the end of the step.
+local bent = {}
+GET.Motor6D = { Transform = function(_, s) return s.props.Transform or T.CFrame.identity end }
+AFTER.Motor6D = { Transform = function(i) bent[i] = true end }
+local bodies = {} -- Those that were bent in the last step.
+local function bend()
+	local now = {}
+	for j in bent do
+		local s = STATE[j]
+		local a = s.live and s.props.Part0
+		local m = a and STATE[a].parent
+		if m then
+			now[m] = true
+		end
+	end
+	table.clear(bent)
+	for m in bodies do
+		if not now[m] then
+			STATE[m].bent = nil
+		end
+	end
+	bodies = now
+	for m in now do
+		local hang = {}
+		W.each(m, function(j)
+			local s = STATE[j]
+			if s.class.name == "Motor6D" and s.props.Part0 and s.props.Part1 then
+				hang[s.props.Part0] = hang[s.props.Part0] or {}
+				table.insert(hang[s.props.Part0], j)
+			end
+		end)
+		STATE[m].bent = true
+		local todo = { W.child(m, "HumanoidRootPart") or STATE[m].props.PrimaryPart }
+		local seen_ = {}
+		while #todo > 0 do
+			local a = table.remove(todo)
+			if seen_[a] then
+				continue
+			end
+			seen_[a] = true
+			for _, j in hang[a] or {} do
+				local b = STATE[j].props.Part1
+				if not seen_[b] then
+					STATE[b].props.CFrame = (STATE[a].props.CFrame or T.CFrame.identity) * (get(j, "C0") or T.CFrame.identity) * get(j, "Transform") * (get(j, "C1") or T.CFrame.identity):Inverse()
+					pose(b, STATE[b])
+					table.insert(todo, b)
+				end
+			end
+		end
+	end
+	if W.character then
+		W.bent_player(STATE[W.character].bent == true)
+	end
+end
+-- Roblox's own animations put every joint of a body back before each step, wherever an Animator is.
+table.insert(W.early, function()
+	for m in bodies do
+		local human = m:FindFirstChildOfClass("Humanoid")
+		if human and human:FindFirstChildOfClass("Animator") then
+			W.each(m, function(j)
+				local s = STATE[j]
+				if s.class.name == "Motor6D" then
+					s.props.Transform = T.CFrame.identity
+				end
+			end)
+		end
+	end
+end)
 EVENTS.BasePart = { "Touched", "TouchEnded", "LocalSimulationTouched" }
 METHODS.BasePart = {
 	GetMass = function(i)
@@ -554,7 +622,10 @@ function W.flush()
 		end
 	end
 end
-table.insert(W.late, function() W.flush() end)
+table.insert(W.late, function()
+	bend()
+	W.flush()
+end)
 
 -- What moves by itself goes back into the instances.
 local function read_back()
@@ -1192,7 +1263,7 @@ local function walk(h, dt)
 	h.cycle += if way then speed * dt * 0.75 else 0
 	h.swing = (h.swing or 0) + ((if way then 1 else 0) - (h.swing or 0)) * math.min(1, dt * 10)
 	local torso = W.child(s.parent, "Torso")
-	if torso and (way or h.swing > 0.02) then
+	if torso and not STATE[s.parent].bent and (way or h.swing > 0.02) then
 		for _, j in STATE[torso].kids do
 			local side = swings[STATE[j].name]
 			local limb_ = side and STATE[j].props.Part1

@@ -249,6 +249,8 @@ pub struct Store {
     /// The game has somebody who moves fast.
     agile: Cell<bool>,
     champion: Cell<bool>,
+    /// The champion is played from above, with the mouse.
+    above: Cell<bool>,
     taste: Cell<Option<Taste>>,
     /// Goes up with every change of a setting or button.
     revision: Cell<u64>,
@@ -338,10 +340,18 @@ impl Store {
             self.set_usual(usual);
         }
     }
+    /// A scene begins that is played from above, with the mouse, or one that isn't.
+    pub fn above(&self, on: bool) {
+        if self.above.replace(on) != on {
+            let usual = self.usual.borrow().clone();
+            self.set_usual(usual.from_above(on));
+        }
+    }
     /// The list of the game has changed.
     pub fn set_usual(&self, usual: Controls) {
         let usual = if self.agile.get() { usual.with_agile() } else { usual };
         let usual = if self.champion.get() { usual.with_champion() } else { usual };
+        let usual = if self.above.get() { usual.from_above(true) } else { usual };
         let mut mixed = usual.clone();
         for (name, (keys, pad)) in &self.own.borrow().buttons {
             if let Some(a) = mixed.find_mut(name) {

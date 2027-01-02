@@ -104,7 +104,10 @@ impl GameHud {
         let title = art.measure(Face::Title, 20.0, &a.title, 0.0)[0];
         let name = art.measure(Face::Medium, 11.5, &a.name, 0.0)[0];
         let wide = TALL + 10.0 + title.max(name) + 30.0;
-        let at = [art.width() / 2.0 - wide / 2.0, 84.0 - 26.0 * (1.0 - comes)];
+        let at = [
+            art.width() / 2.0 - wide / 2.0,
+            if a.number == 0 { 104.0 } else { 84.0 } - 26.0 * (1.0 - comes),
+        ];
         art.panel(at, [wide, TALL], TALL / 2.0, back);
         let middle = at[1] + TALL / 2.0;
         let c = [at[0] + TALL / 2.0, middle];

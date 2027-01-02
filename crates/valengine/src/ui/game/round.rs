@@ -136,6 +136,16 @@ impl GameHud {
         }
     }
 
+    /// Over the charge, also through walls, with the metres to it.
+    pub fn draw_charge(&mut self, at: At, away: f32) {
+        let art = &mut self.art;
+        art.diamond(at, 15.0, ink(0.75), true);
+        art.diamond(at, 11.5, ORANGE, true);
+        let text = format!("{:.0} m", away / 100.0);
+        let c = [at[0], at[1] + 25.0];
+        art.edged(Face::Bold, 11.0, c, &text, BONE, ink(0.8), 1.2);
+    }
+
     /// Over the heads of the own side, also through walls: a name, where it is, how far in cm, and whether it has the charge.
     pub fn draw_tags(&mut self, tags: &[(String, At, f32, bool)]) {
         const FAR: f32 = 2500.0;

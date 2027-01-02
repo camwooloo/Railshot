@@ -462,8 +462,12 @@ impl App {
             since: (self.time - self.round.said_at) as f32,
         };
         let tags = self.name_tags();
+        let lies = self.charge_mark();
         let Some(h) = &mut self.hud else { return };
         h.draw_tags(&tags);
+        if let Some((at, away)) = lies {
+            h.draw_charge(at, away);
+        }
         h.draw_top(&top);
         h.draw_purse(money, round, charge && said.is_empty(), buys);
         if news.text.is_empty() {
@@ -484,9 +488,7 @@ impl App {
 
     /// The names of the own side over their heads, in units of the screen, and how far away they are.
     fn name_tags(&self) -> Vec<(String, [f32; 2], f32, bool)> {
-        let (w, h) = self.v.screen_size();
-        let m = camera_matrix(&self.camera, self.v.aspect());
-        let unit = h / 1080.0;
+        let on_screen = self.to_screen();
         let carrier = self.rounds().and_then(Rounds::carrier);
         let watched = self.watched();
         let alpha = self.fight.alpha;
@@ -495,6 +497,19 @@ impl App {
             let b = &self.fight.bots.list[k];
             let feet = b.ant.pos + (b.j.pos - b.ant.pos) * alpha;
             let p = feet + up(b.j.height + 26.0);
+            let (at, d) = on_screen(p)?;
+            let name = self.fighter_of(k + 1).name;
+            Some((name, at, d, carrier == Some(k + 1)))
+        })
+        .collect()
+    }
+
+    /// Where something is on the screen, in units of it, and how many cm ahead. None: behind the eyes.
+    fn to_screen(&self) -> impl Fn(Vec3) -> Option<([f32; 2], f32)> + use<> {
+        let (w, h) = self.v.screen_size();
+        let m = camera_matrix(&self.camera, self.v.aspect());
+        let unit = h / 1080.0;
+        move |p| {
             let of =
                 |k: usize| m[k * 4] * p.x + m[k * 4 + 1] * p.y + m[k * 4 + 2] * p.z + m[k * 4 + 3];
             let d = of(3);
@@ -502,10 +517,17 @@ impl App {
                 (1.0 + of(0) / d) * w / 2.0 / unit,
                 (1.0 - of(1) / d) * h / 2.0 / unit,
             ];
-            let name = self.fighter_of(k + 1).name;
-            (d > 30.0).then_some((name, at, d, carrier == Some(k + 1)))
-        })
-        .collect()
+            (d > 30.0).then_some((at, d))
+        }
+    }
+
+    /// The charge that lies somewhere or is at work, as long as it is for somebody to go there.
+    fn charge_mark(&self) -> Option<([f32; 2], f32)> {
+        let d = self.rounds()?;
+        let works = d.charge().filter(|s| s.state() == SpikeState::Planted);
+        let dropped = d.dropped().filter(|_| Drill::attacks(d));
+        let at = works.map(|s| s.pos()).or(dropped)?;
+        self.to_screen()(at + up(75.0))
     }
 
     pub(super) fn board_rounds(&mut self) {

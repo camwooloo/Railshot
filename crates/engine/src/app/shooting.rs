@@ -57,7 +57,6 @@ impl Engine {
         let window = (!self.hidden).then(|| self.window.clone());
         match Shooter::new(r, size, &start, &own, window, self.mute) {
             Ok(mut s) => {
-                self.editor.shooter.said = None;
                 s.set_focus(self.focused || self.hidden);
                 s.notes = notes;
                 self.shooter = Some(Box::new(s));
@@ -91,26 +90,25 @@ impl Engine {
         }
         let Some(w) = self.shooter_pack.as_ref().filter(|w| !w.is_finished()) else { return false };
         let (done, all) = w.so_far();
-        self.editor.shooter.said = Some(Ok(format!("Making our weapons and bots, only this first time: {done} of {all}")));
+        let said = format!("Making the weapons and the bots, only this first time: {done} of {all}");
+        self.editor.say(&self.ctx, &said);
         self.paint_at = now;
         true
     }
 
-    /// What the page Shooter asks for.
+    /// Play, as a person means it: a scene whose game is a tactical shooter opens there.
+    pub(super) fn play_scene(&mut self, way: &Way) {
+        match &self.doc.scene.shooter {
+            Some(rules) => self.shooter_soon = Some(rules.start(shooter::SCENE)),
+            None => self.start_play(way),
+        }
+    }
+
     pub(super) fn shooter_wish(&mut self, a: Ask) {
-        self.editor.shooter.said = None;
         match a {
-            Ask::Scene(with) => self.shooter_soon = Some(with.start(shooter::SCENE)),
-            Ask::Range(with) => self.shooter_soon = Some(with.start("Skins")),
-            Ask::Terracotta(with) => {
-                let here = self.doc.file.starts_with("terracotta");
-                if !here && self.doc.unsaved() {
-                    self.editor.shooter.said = Some(Err("the open scene has changes. Save it first, then open the map".into()));
-                } else if let Err(e) = if here { Ok(()) } else { self.doc.start_game("terracotta", None, None, None).map(|s| self.look_from(s)) } {
-                    self.editor.shooter.said = Some(Err(e));
-                } else {
-                    self.shooter_soon = Some(with.start(shooter::SCENE));
-                }
+            Ask::Range => {
+                let rules = self.doc.scene.shooter.as_deref().cloned().unwrap_or_default();
+                self.shooter_soon = Some(shooter::Rules { mode: shooter::Mode::Free, bots: 0, ..rules }.start("Skins"));
             }
         }
         self.paint_at = Instant::now();
@@ -169,7 +167,7 @@ impl Engine {
             if self.shooter_only {
                 return Err(e);
             }
-            self.editor.shooter.said = Some(Err(e));
+            self.editor.say(&self.ctx, &format!("The shooter did not open: {e}"));
             self.paint_at = now;
         }
         let Some(s) = &mut self.shooter else { return Ok(false) };
@@ -198,7 +196,7 @@ impl Engine {
             Then::Move => s.move_on(r, r.window_size()),
             Then::Leave => {
                 self.close_shooter();
-                self.quit = self.shooter_only;
+                self.quit = self.shooter_only || self.face.is_some();
             }
         }
         self.show_window();
@@ -223,7 +221,7 @@ impl Engine {
         Some(self.ask_shooter(command, args))
     }
 
-    fn ask_shooter(&mut self, command: &str, args: &Value) -> Result<Value, String> {
+    pub(super) fn ask_shooter(&mut self, command: &str, args: &Value) -> Result<Value, String> {
         const CLOSED: &str = "the shooter is not open. Use open_shooter first";
         match command {
             "open_shooter" => {

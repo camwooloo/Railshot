@@ -6,7 +6,9 @@ mod assets;
 mod audio;
 mod blender;
 mod character;
+mod cloth;
 mod clothes;
+mod clips;
 mod controls;
 mod discord;
 mod detail;
@@ -57,6 +59,7 @@ mod scene;
 mod script;
 mod ship;
 mod shooter;
+mod snap;
 mod solid;
 mod sound;
 mod starters;
@@ -78,8 +81,8 @@ const HELP: &str = "\
 railshot [options]
   --program           the program as people see it: its home page first, with everything else in the same window
   --edit              start in the editor (F1 switches at any time)
-  --open PART         with --program or --edit: start in scene, land, characters, motions, looks, graphics, blocks,
-                      assets, effects, weapons, menus, cutscenes, music, controls, roblox, unreal or shooter
+  --open PART         with --program or --edit: start in scene, map, land, characters, motions, looks, graphics, blocks,
+                      assets, effects, weapons, menus, cutscenes, music, controls, scripts or unreal
   --import FILE       with --edit: bring in a model and put it in the scene
   --from-unreal FILE  bring in your own game made with Unreal Engine, from its .uproject or its packaged .exe, and close
   --unreal-editor FILE  with --from-unreal and a .uproject: its UnrealEditor-Cmd.exe, if it isn't found
@@ -93,7 +96,7 @@ railshot [options]
   --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
                       dungeon-escape, top-down-forest, moon-base,
                       shrine-hill, ember-ruins, raider-keep, target-town, terracotta,
-                      wild-valley, rooftop-run, gaslight-lanes or blank
+                      wild-valley, rooftop-run, gaslight-lanes, rune-vale or blank
   --shooter MAP       open the tactical shooter: Scene for the open scene, or Skins for the shooting range
   --shooter-data FOLDER  another folder with maps and weapons for it
   --style NAME        the graphics style for --game, such as cartoon
@@ -112,6 +115,7 @@ railshot [options]
   --mute              no sound
   --export-sound NAME write a piece from the studio to reports/NAME.wav, with a picture and measurements, and close
   --background        no window and no sound, only one icon in the system tray for all engines
+  --film-clips        with --background: film the changes of AI tools that are waiting for it, and close. Engines start it themselves
   --test NAME         a name of its own, so that several can run in one project at the same time
   --about TEXT        what this test tries out, for the person who clicks the icon
   --as-player         play the project as its players will see it: from its first scene, without the editor
@@ -145,6 +149,8 @@ pub struct Args {
     pub mute: bool,
     pub no_focus: bool,
     pub background: bool,
+    /// Only here to film clips of what AI tools have changed.
+    pub films: bool,
     pub test: Option<String>,
     pub about: String,
     /// The AI tool that started it, and a mark that tells one of its sessions from another.
@@ -189,6 +195,7 @@ impl Args {
             mute: false,
             no_focus: false,
             background: false,
+            films: false,
             test: None,
             about: String::new(),
             by: String::new(),
@@ -218,7 +225,7 @@ fn args() -> Result<Args, String> {
             "--open" => {
                 use railshot_front::home::Desk;
                 let v = value()?;
-                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, land, characters, motions, looks, graphics, blocks, assets, effects, weapons, menus, cutscenes, music, controls, roblox, unreal or shooter"))?);
+                a.open = Some(Desk::find(&v).ok_or(format!("'{v}' is not scene, map, land, characters, motions, looks, graphics, blocks, assets, effects, weapons, menus, cutscenes, music, controls, scripts or unreal"))?);
             }
             "--program" => (a.program, a.edit) = (true, true),
             "--import" => a.import = Some(PathBuf::from(value()?)),
@@ -283,6 +290,7 @@ fn args() -> Result<Args, String> {
             "--block-pictures" => (a.block_pictures, a.edit, a.open) = (true, true, Some(railshot_front::home::Desk::Blocks)),
             "--as-player" => as_player = true,
             "--background" => a.background = true,
+            "--film-clips" => a.films = true,
             "--test" => a.test = Some(value()?),
             "--about" => a.about = value()?.chars().take(200).collect(),
             "--by" => a.by = value()?.chars().take(60).collect(),
@@ -301,6 +309,10 @@ fn args() -> Result<Args, String> {
         }
     }
     a.root = root.or_else(find_root).ok_or("the project folder was not found. Use --root")?;
+    if a.program && a.scene.is_none() {
+        // Where the person was the last time.
+        a.scene = railshot_front::project::last_scene(&a.root);
+    }
     if as_player {
         let mut project = ship::Project::of(&a.root, "", doc::START_SCENE)?;
         if let Some(scene) = a.scene.take() {

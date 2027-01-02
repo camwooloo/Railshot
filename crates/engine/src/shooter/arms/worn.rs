@@ -44,15 +44,19 @@ pub(super) fn timing(name: &str, moment: Option<&Moment>, usual: f32) -> (f32, f
 }
 
 /// Which moment of a skin belongs to an action.
-pub(super) fn moment_of(s: &Style, name: &str, gun: Option<&Gun>) -> Option<&'static str> {
-    let has = |n: &'static str| s.find(n).map(|_| n);
-    let sidearm = gun.is_some_and(|g| ["pistol", "heavy-pistol", "machine-pistol"].contains(&g.arm));
+pub(super) fn moment_of<'a>(s: &Style<'a>, name: &str, gun: Option<&Gun>) -> Option<&'a str> {
+    let moments = &s.skin?.moments;
+    let has = |n: &str| moments.get_key_value(n).map(|(n, _)| n.as_str());
+    // First what is for this weapon alone, then what is for its kind, then what is for all.
+    let of = |what: &str| {
+        let arm = gun.map_or("knife", |g| g.arm);
+        let kind = gun.map(|g| ["pistol", "heavy-pistol", "machine-pistol"].contains(&g.arm)).map_or("-blade", |small| if small { "-sidearm" } else { "" });
+        has(&format!("{what}-{arm}")).or_else(|| has(&format!("{what}{kind}"))).or_else(|| has(what))
+    };
     match name {
         names::EQUIP | names::FAST_EQUIP => has("draw"),
-        names::INSPECT if gun.is_none() => has("look-blade").or(has("look")),
-        names::INSPECT if sidearm => has("look-sidearm").or(has("look")),
-        names::INSPECT => has("look"),
-        names::RELOAD => has("reload"),
+        names::INSPECT => of("look"),
+        names::RELOAD => of("reload"),
         names::ATTACK2 => has("fire-2").or(has("fire")),
         names::ATTACK3 | names::ATTACK_ALT => has("fire-3").or(has("fire")),
         names::SHOOT | names::SHOOT_AIMING | names::ATTACK1 => has("fire"),
@@ -421,5 +425,28 @@ mod tests {
             }
         }
         assert!(dressed("Rifle", "nothing", Path::new("none"), &plain, &quiet).is_err());
+    }
+
+    #[test]
+    fn a_weapon_takes_its_own_moment_first() {
+        let moments = |all: &[&str]| {
+            let mut s = Skin::default();
+            s.moments = all.iter().map(|n| (n.to_string(), Moment::default())).collect();
+            s
+        };
+        let gun = |arm: &str| GUNS.iter().find(|g| g.arm == arm);
+        let skin = moments(&["reload", "reload-sidearm", "reload-shotgun", "look", "look-blade", "look-pistol", "look-sidearm"]);
+        let style = Style { skin: Some(&skin), ..Style::default() };
+        let of = |name: &str, arm: &str| moment_of(&style, name, gun(arm));
+        assert_eq!([of(names::RELOAD, "shotgun"), of(names::RELOAD, "heavy-pistol"), of(names::RELOAD, "rifle")], [Some("reload-shotgun"), Some("reload-sidearm"), Some("reload")]);
+        assert_eq!([of(names::INSPECT, "pistol"), of(names::INSPECT, "machine-pistol"), of(names::INSPECT, "rifle")], [Some("look-pistol"), Some("look-sidearm"), Some("look")]);
+        assert_eq!(moment_of(&style, names::INSPECT, None), Some("look-blade"));
+        // One for a single weapon says nothing about the others.
+        let skin = moments(&["reload-rifle"]);
+        let style = Style { skin: Some(&skin), ..Style::default() };
+        assert_eq!([moment_of(&style, names::RELOAD, gun("rifle")), moment_of(&style, names::RELOAD, gun("pistol"))], [Some("reload-rifle"), None]);
+        // The time stays that of the weapon, however long the skin's own takes.
+        let long = Moment { seconds: 4.0, ..Moment::default() };
+        assert_eq!(timing(names::RELOAD, Some(&long), 2.0), (2.0, 2.0));
     }
 }

@@ -585,7 +585,7 @@ impl BotRenderer {
                 fx.draw(v, pi, cam, &[], &mut |_, _, _| {});
             }
             let h = &self.highlight;
-            if b.alive && h.on && h.strength > 0.0 {
+            if b.alive && !bots.is_mate(b) && h.on && h.strength > 0.0 {
                 let [red, green, blue] = COLORS[h.color.min(2)];
                 let feet = b.ant.pos.z + (b.j.pos.z - b.ant.pos.z) * k;
                 q.mark[0] = [red, green, blue, h.strength];

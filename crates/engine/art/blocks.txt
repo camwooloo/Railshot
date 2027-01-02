@@ -89,6 +89,12 @@ coat-mender
 gutter-golem
 boiler-giant
 boon-ring
+rune-tower
+rune-keep
+rune-heart
+moss-golem
+elder-golem
+rune-stone
 person
 slime
 dungeon-wall
