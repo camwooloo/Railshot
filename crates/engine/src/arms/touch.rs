@@ -153,7 +153,9 @@ pub fn look(doc: &Doc, show: &mut Show, moment: &str, seconds: f32) -> Vec<(Hit,
     all.into_iter().map(|(h, from, to)| (Hit { at: from, ..h }, to)).collect()
 }
 
-/// The same in words.
+/// The same in words. A fingertip that brushes past while a hand opens or closes, for three pictures of a sixtieth of a second at most,
+/// is nothing that anybody can see.
 pub fn told(all: &[(Hit, f32)]) -> Vec<String> {
-    all.iter().map(|(h, to)| format!("from {:.2} to {to:.2} s the {} is up to {:.1} cm inside of the {}", h.at, h.what, h.deep, h.of)).collect()
+    let brief = |h: &Hit, to: f32| to - h.at < 0.04 && !h.what.ends_with("palm") && !h.what.ends_with("arm");
+    all.iter().filter(|(h, to)| !brief(h, *to)).map(|(h, to)| format!("from {:.2} to {to:.2} s the {} is up to {:.1} cm inside of the {}", h.at, h.what, h.deep, h.of)).collect()
 }

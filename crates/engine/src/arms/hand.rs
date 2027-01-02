@@ -51,7 +51,7 @@ pub const POSES: [(&str, &str, Pose); 9] = [
     ("flat", "a flat palm with the fingers together, for something that lies on it", pose([[4.0, 6.0, 4.0, 0.0], [4.0, 6.0, 4.0, 0.0], [5.0, 7.0, 4.0, 0.0], [7.0, 8.0, 5.0, 0.0]], [0.75, 0.62, 0.0], [0.6, -0.6, -0.5], 6.0, 4.0)),
     ("cup", "fingers curled a little, to catch something from below", pose([[34.0, 30.0, 18.0, 5.0], [36.0, 32.0, 20.0, 0.0], [38.0, 32.0, 20.0, -4.0], [40.0, 32.0, 20.0, -9.0]], [0.5, 0.62, -0.62], [0.4, -0.7, -0.3], 14.0, 12.0)),
     ("fist", "closed", pose([FIST; 4], OVER.0, OVER.1, 40.0, 45.0)),
-    ("hook", "the index finger stands out of the fist to the side of the palm, and something spins around it", pose([[86.0, 6.0, 4.0, 0.0], [82.0, 102.0, 62.0, 0.0], [84.0, 102.0, 62.0, 0.0], [84.0, 102.0, 62.0, 0.0]], [0.3, 0.1, -0.35], [0.3, -0.95, 0.1], 30.0, 30.0)),
+    ("hook", "the index finger stands out of the fist to the side of the palm, and something spins around it", pose([[86.0, 6.0, 4.0, 0.0], [82.0, 102.0, 62.0, 0.0], [84.0, 102.0, 62.0, 0.0], [84.0, 102.0, 62.0, 0.0]], [0.55, 0.8, 0.05], [0.6, -0.5, -0.5], 14.0, 10.0)),
     ("point", "the index finger is straight, the others are closed", pose([[2.0, 5.0, 4.0, 0.0], FIST, FIST, FIST], OVER.0, OVER.1, 40.0, 45.0)),
     ("pinch", "index finger and thumb meet, the others stand off", pose([[52.0, 48.0, 28.0, 0.0], [34.0, 34.0, 20.0, -2.0], [24.0, 30.0, 18.0, -6.0], [16.0, 26.0, 16.0, -12.0]], [0.72, 0.28, -0.63], [0.55, 0.0, 0.6], 8.0, 14.0)),
     ("two", "two fingers stretched, as a sign", pose([[0.0, 4.0, 3.0, 7.0], [0.0, 4.0, 3.0, -6.0], FIST, FIST], OVER.0, OVER.1, 40.0, 45.0)),
@@ -326,8 +326,9 @@ fn search<const N: usize>(starts: impl Iterator<Item = [f32; N]>, low: [f32; N],
     all.sort_by(|a, b| a.0.total_cmp(&b.0));
     all.truncate(3);
     for (best, at) in &mut all {
-        let mut step = step;
-        while step > 0.7 {
+        let (mut step, mut rounds) = (step, 0);
+        while step > 0.7 && rounds < 40 {
+            rounds += 1;
             let before = *best;
             for i in 0..N {
                 for way in [step, -step] {
@@ -339,7 +340,7 @@ fn search<const N: usize>(starts: impl Iterator<Item = [f32; N]>, low: [f32; N],
                     }
                 }
             }
-            if *best > before - 1e-4 {
+            if *best > before - 2e-3 {
                 step *= 0.5;
             }
         }
@@ -402,10 +403,12 @@ fn finger(near: &Near, digit: usize, wish: Wish) -> [f32; 4] {
     };
     // What goes right through costs the same everywhere, so only many starts find the ways around.
     let starts = [-15.0, 0.0, 15.0, 30.0, 50.0, 70.0].into_iter().flat_map(|a| [5.0, 25.0, 45.0, 65.0, 85.0, 103.0].into_iter().flat_map(move |b| [0.25, 0.6].into_iter().flat_map(move |c| [0.0, 9.0, -9.0].map(move |d| [a, b, b * c, usual + d]))));
+    // To open there are not as many ways.
+    let starts = starts.enumerate().filter(|(i, _)| !matches!(wish, Wish::Free(_)) || i / 6 % 2 == 0 && i % 6 < 3).map(|s| s.1);
     search(starts, [-20.0, 0.0, 0.0, -14.0], [88.0, 104.0, 64.0, 18.0], 12.0, cost)
 }
 
-fn thumb(near: &Near, to: Vec3, pad: Vec3, free: Option<Thumb>) -> (Vec3, Vec3, f32, f32) {
+fn thumb(near: &Near, to: Vec3, pad: Vec3, free: Option<(Thumb, &[f32], f32)>) -> (Vec3, Vec3, f32, f32) {
     let of = |x: &[f32; 4]| {
         let (a, b) = (x[0].to_radians(), x[1].to_radians());
         (vec3(a.cos() * b.cos(), a.sin() * b.cos(), -b.sin()), pad, x[2], x[3])
@@ -414,7 +417,7 @@ fn thumb(near: &Near, to: Vec3, pad: Vec3, free: Option<Thumb>) -> (Vec3, Vec3, 
         let mut p = HALF;
         p.thumb = of(x);
         let j = p.joints(4);
-        if let Some(from) = free {
+        if let Some((from, leaves, draws)) = free {
             let now = p.thumb;
             let on_the_way: f32 = [0.2, 0.45, 0.7].iter().map(|u| {
                 let mut p = HALF;
@@ -422,23 +425,25 @@ fn thumb(near: &Near, to: Vec3, pad: Vec3, free: Option<Thumb>) -> (Vec3, Vec3, 
                 let j = p.joints(4);
                 (0..3).map(|k| (if k == 0 { -0.4 } else { -GIVES } - near.gap(j[k], j[k + 1], (thick(4, k) + thick(4, k + 1)) * 0.5)).max(0.0).powi(2) * 40.0).sum::<f32>()
             }).sum();
-            let hit: f32 = LEAVES.iter().flat_map(|z| (0..3).map(move |k| (k, *z))).map(|(k, z)| (if k == 0 { -0.2 } else { 0.12 } - near.gap(j[k] + Vec3::Z * z, j[k + 1] + Vec3::Z * z, (thick(4, k) + thick(4, k + 1)) * 0.5)).max(0.0).powi(2) * 50.0).sum();
-            return hit + on_the_way + j[3].distance_squared(to) * 0.01 + ((x[2] - 8.0) / 60.0).powi(2) + ((x[3] - 8.0) / 60.0).powi(2);
+            let hit: f32 = leaves.iter().flat_map(|z| (0..3).map(move |k| (k, *z))).map(|(k, z)| (if k == 0 { -0.2 } else { 0.12 } - near.gap(j[k] + Vec3::Z * z, j[k + 1] + Vec3::Z * z, (thick(4, k) + thick(4, k + 1)) * 0.5)).max(0.0).powi(2) * 50.0).sum();
+            return hit + on_the_way + j[3].distance_squared(to) * draws + ((x[2] - 8.0) / 60.0).powi(2) + ((x[3] - 8.0) / 60.0).powi(2);
         }
         let hit: f32 = (0..3).map(|k| (-GIVES * 0.5 - near.gap(j[k], j[k + 1], (thick(4, k) + thick(4, k + 1)) * 0.5)).max(0.0).powi(2) * if k == 0 { 10.0 } else { 60.0 }).sum();
         let touch = near.gap(j[2], j[3], thick(4, 2)).clamp(0.0, 1.5).powi(2) * 0.5;
         hit + touch + j[3].distance_squared(to) * 0.4 + ((x[2] - 20.0) / 60.0).powi(2) * 0.3 + ((x[3] - 15.0) / 60.0).powi(2) * 0.3
     };
     let starts = [0.0, 20.0, 40.0, 60.0, 85.0].into_iter().flat_map(|a| [-20.0, 0.0, 25.0, 50.0, 75.0].into_iter().flat_map(move |b| [0.0, 30.0].map(move |c| [a, b, c, c])));
-    of(&search(starts, [-20.0, -30.0, -15.0, -10.0], [110.0, 85.0, 60.0, 75.0], 12.0, cost))
+    let few = [20.0, 60.0, 100.0, 130.0].into_iter().flat_map(|a| [-20.0, 10.0, 45.0].map(|b| [a, b, 5.0, 5.0]));
+    let starts: Vec<[f32; 4]> = if free.is_some() { few.collect() } else { starts.collect() };
+    of(&search(starts.into_iter(), [-20.0, -30.0, -15.0, -10.0], [if free.is_some() { 135.0 } else { 110.0 }, 85.0, 60.0, 75.0], 12.0, cost))
 }
 
 /// How both hands hold a weapon: poses called `grip`, and `ready` with the index finger along its side.
 pub struct Grip {
-    pub right: Option<(Seat, [(&'static str, Pose); 4], Room)>,
-    pub left: Option<(Seat, Pose, Pose, Room)>,
+    pub right: Option<(Seat, [(&'static str, Pose); 5], Room)>,
+    pub left: Option<(Seat, Pose, [Pose; 2], Room)>,
     /// The left hand at the magazine while loading.
-    pub magazine: Option<(Seat, Pose, Pose, Room)>,
+    pub magazine: Option<(Seat, Pose, [Pose; 2], Room)>,
 }
 type Room = (Vec3, f32);
 
@@ -478,7 +483,7 @@ fn settle(parts: &[&Model], seat: &Seat, others: &[(Vec3, Vec3, f32)]) -> Seat {
 }
 
 /// Open just as far as it takes to let go.
-fn loosen(parts: &[&Model], seat: &Seat, grip: &Pose, others: &[(Vec3, Vec3, f32)]) -> Pose {
+fn loosen(parts: &[&Model], seat: &Seat, grip: &Pose, others: &[(Vec3, Vec3, f32)]) -> [Pose; 2] {
     let near = Near::new(parts.iter().copied(), seat, others.to_vec());
     let mut p = HALF;
     std::thread::scope(|s| {
@@ -486,9 +491,41 @@ fn loosen(parts: &[&Model], seat: &Seat, grip: &Pose, others: &[(Vec3, Vec3, f32
         for (d, f) in p.fingers.iter_mut().enumerate() {
             s.spawn(move || *f = finger(near, d, Wish::Free(grip.fingers[d])));
         }
-        p.thumb = thumb(near, HALF.joints(4)[3] + vec3(0.0, 2.0, 0.5), vec3(0.5, -0.5, -0.5), Some(grip.thumb));
     });
-    p
+    // The thumb first swings out to the palm's side, and only then past the weapon.
+    let tip = grip.joints(4)[3];
+    let mut half = p;
+    for (f, g) in half.fingers.iter_mut().zip(&grip.fingers) {
+        *f = std::array::from_fn(|i| (f[i] + g[i]) * 0.5);
+    }
+    let mid = |a: &Thumb, b: &Thumb, u: f32| (a.0.lerp(b.0, u), a.1.lerp(b.1, u), a.2 + (b.2 - a.2) * u, a.3 + (b.3 - a.3) * u);
+    let inside = |t: Thumb| {
+        let j = Pose { thumb: t, ..HALF }.joints(4);
+        (0..3).map(|k| (-0.2 - near.gap(j[k], j[k + 1], (thick(4, k) + thick(4, k + 1)) * 0.5)).max(0.0)).sum::<f32>()
+    };
+    // There are several ways around, and the best touches nothing.
+    let ways = [vec3(0.0, 2.5, -1.6), vec3(-2.5, 4.0, -1.0), vec3(-5.5, 3.0, -1.2), vec3(-5.0, 4.5, 0.0), vec3(0.0, 0.5, -3.0)];
+    let aside = |from: Thumb| thumb(&near, HALF.joints(4)[3] + vec3(0.0, 2.0, 0.5), vec3(0.5, -0.5, -0.5), Some((from, &LEAVES, 0.01)));
+    let bad = |out: &Thumb, gone: &Thumb| (1..8).map(|i| i as f32 / 8.0).map(|u| inside(mid(&grip.thumb, out, u)) + inside(mid(out, gone, u))).sum::<f32>();
+    p.thumb = aside(HALF.thumb);
+    let found: Vec<(f32, Thumb)> = std::thread::scope(|s| {
+        let (near, bad, gone) = (&near, &bad, &p.thumb);
+        let jobs: Vec<_> = ways.iter().map(|w| s.spawn(move || {
+            let out = thumb(near, tip + *w, grip.thumb.1, Some((grip.thumb, &LEAVES[..1], 0.25)));
+            (bad(&out, gone), out)
+        })).collect();
+        jobs.into_iter().filter_map(|j| j.join().ok()).collect()
+    });
+    if let Some((worst, out)) = found.into_iter().min_by(|a, b| a.0.total_cmp(&b.0)) {
+        half.thumb = out;
+        if worst > 0.0 {
+            let other = aside(out);
+            if bad(&out, &other) < worst {
+                p.thumb = other;
+            }
+        }
+    }
+    [half, p]
 }
 
 /// Where the forearm can go from the wrist without touching anything: the middle of all those directions, seen from the weapon, and the
@@ -519,6 +556,38 @@ fn room(parts: &[&Model], seat: &Seat, likes: Vec3, widest: f32) -> (Vec3, f32) 
         (wide - 0.2 * d.angle_between(likes).to_degrees(), wide, *d)
     }).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or((0.0, 0.0, likes));
     (d, wide.max(0.0).to_radians().cos())
+}
+
+/// The middle of the hole for a finger near this place on the bench: the ring of a knife, or a trigger guard. And how wide it is.
+pub fn hole(parts: &[&Model], near: Vec3) -> Option<(Vec3, f32)> {
+    let to_bench = bench().inverse();
+    let (mut points, mut faces) = (vec![], vec![]);
+    for m in parts {
+        let at: Vec<Vec3> = m.mesh.vertices.iter().map(|v| to_bench.transform_point3(Vec3::from(v.pos) * m.size + m.centre)).collect();
+        for t in m.mesh.indices.as_chunks::<3>().0 {
+            let t = t.map(|i| at[i as usize]);
+            if t.iter().any(|p| p.distance(near) < 8.0) {
+                faces.push([0, 1, 2].map(|k| points.len() as u32 + k));
+                points.extend(t);
+            }
+        }
+    }
+    let mesh = TriMesh::new(points, faces).ok()?;
+    let far = |a: Vec3, b: Vec3| query::distance(&At::IDENTITY, &mesh, &At::IDENTITY, &Segment::new(a, b)).map_or(9.0, |d| d.distance);
+    let mut best: Option<(Vec3, f32)> = None;
+    for i in 0..29 * 29 {
+        let p = near + vec3((i % 29 - 14) as f32 * 0.25, (i / 29 - 14) as f32 * 0.25, 0.0);
+        let wide = far(p - Vec3::Z * 1.2, p + Vec3::Z * 1.2);
+        if wide < 0.45 || best.is_some_and(|b| b.1 >= wide) {
+            continue;
+        }
+        // Closed all around, or it is only the air beside it.
+        let closed = (0..12).all(|k| { let a = k as f32 * std::f32::consts::TAU / 12.0; far(p, p + vec3(a.cos(), a.sin(), 0.0) * 4.5) < 0.05 });
+        if closed {
+            best = Some((p, wide));
+        }
+    }
+    best
 }
 
 /// Close both hands around a weapon. `trigger` is measured on the bench, and there is none on blades.
@@ -587,7 +656,10 @@ pub fn hold(parts: &[&Model], right: Option<Seat>, left: Option<Seat>, magazine:
     };
     let likes = if trigger.is_none() { vec3(-0.15, 0.5, -0.85) } else { vec3(-0.34, -0.45, -1.0) }.normalize();
     let widest = if trigger.is_none() { 42.0 } else { 32.0 };
-    Grip { right: mine.map(|(s, [grip, ready, pull])| (s, [("grip", grip), ("ready", ready), ("pull", pull), ("loose", loosen(parts, &s, &grip, &[]))], room(parts, &s, likes, widest))), left: left.map(theirs), magazine: magazine.map(theirs) }
+    Grip { right: mine.map(|(s, [grip, ready, pull])| {
+        let [half, loose] = loosen(parts, &s, &grip, &[]);
+        (s, [("grip", grip), ("ready", ready), ("pull", pull), ("half loose", half), ("loose", loose)], room(parts, &s, likes, widest))
+    }), left: left.map(theirs), magazine: magazine.map(theirs) }
 }
 
 impl Grip {
@@ -606,13 +678,17 @@ impl Grip {
             let (y, x, z) = turned.to_euler(EulerRot::YXZ);
             json!({ "at": place(s), "turn": json!([x, y, z].map(|v| super::neat(v.to_degrees()))), "out": out(s), "arm": cone(room, turned) })
         });
-        let mut left = self.left.as_ref().map(|l| json!({ "grip": l.1.list(-1.0), "loose": l.2.list(-1.0) }));
+        let mut left = self.left.as_ref().map(|l| json!({ "grip": l.1.list(-1.0), "half loose": l.2[0].list(-1.0), "loose": l.2[1].list(-1.0) }));
         if let (Some(l), Some(m)) = (&mut left, &self.magazine) {
             l["magazine"] = m.1.list(-1.0);
-            l["magazine loose"] = m.2.list(-1.0);
+            l["half magazine loose"] = m.2[0].list(-1.0);
+            l["magazine loose"] = m.2[1].list(-1.0);
         }
+        let hook = POSES.iter().find(|p| p.0 == "hook").map(|p| p.2.joints(0)).unwrap_or_default();
+        let finger = self.right.as_ref().map(|r| json!(bench().transform_point3(r.0.matrix().transform_point3(hook[1].lerp(hook[3], 0.6))).to_array().map(super::neat)));
         json!({
             "take": take,
+            "finger": finger,
             "arm": { "right": self.right.as_ref().map(|r| cone(&r.2, Quat::IDENTITY)), "left": self.left.as_ref().map(|l| cone(&l.3, Quat::IDENTITY)) },
             "palm": { "right": plain[0].as_ref().map(place), "left": plain[1].as_ref().map(place) },
             "out": { "right": plain[0].as_ref().map(out), "left": plain[1].as_ref().map(out) },

@@ -136,6 +136,8 @@ pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, 
     // Knives are looked at in their own way, as in the game.
     let blade = super::ALL.iter().any(|a| Some(a.name) == args["weapon"].as_str() && a.blade());
     let moment = if moment == "look" && blade && s.moments.contains_key("look-blade") { "look-blade" } else { moment };
+    let sidearm = super::ALL.iter().any(|a| Some(a.name) == args["weapon"].as_str() && a.group == "sidearm");
+    let moment = if moment == "look" && sidearm && s.moments.contains_key("look-sidearm") { "look-sidearm" } else { moment };
     let long = skin::length(&s, moment);
     let times: Vec<f32> = match args["times"].as_array() {
         Some(t) => t.iter().filter_map(|t| Some(t.as_f64()? as f32)).filter(|t| (0.0..=15.0).contains(t)).take(12).collect(),
@@ -265,7 +267,7 @@ mod tests {
     fn ready_skins_stay_calm_and_move_in_their_own_way() {
         let all: Vec<(&str, Skin)> = Skin::ready().iter().map(|(n, t)| (*n, serde_json::from_str(t).unwrap())).collect();
         for (n, s) in &all {
-            for (m, k) in s.moments.iter().filter(|(m, _)| ["draw", "look", "look-blade", "reload", "last"].contains(&m.as_str())) {
+            for (m, k) in s.moments.iter().filter(|(m, _)| ["draw", "look", "look-blade", "look-sidearm", "reload", "last"].contains(&m.as_str())) {
                 let up = k.light.windows(2).filter(|w| w[1][1] > w[0][1] + 0.1).count();
                 let quick = k.light.windows(2).map(|w| (w[1][1] - w[0][1]).abs() / (w[1][0] - w[0][0])).fold(0.0, f32::max);
                 assert!(up <= 2 && quick <= 4.0 && k.light.iter().all(|l| l[1] <= 2.2), "{n} {m}: the light comes up {up} times, and by up to {quick} a second");
@@ -276,7 +278,7 @@ mod tests {
                 assert!(l.speed.abs() <= 0.5, "{n}: its wave runs too fast");
             }
             for (o, other) in &all {
-                for m in ["look", "look-blade"] {
+                for m in ["look", "look-blade", "look-sidearm"] {
                     if let (Some(a), Some(b)) = (s.moments.get(m), other.moments.get(m)) {
                         assert!(n == o || a.weapon != b.weapon, "{n} and {o} are looked at in the same way");
                     }
@@ -326,7 +328,11 @@ mod tests {
                         let mut show = Show::new(&mut doc, held, "draw", Back::Studio).unwrap();
                         let skin = doc.skins.get(n).unwrap();
                         let mut moments: Vec<&str> = MOMENTS.iter().map(|m| m.0).filter(|m| *m == "draw" || skin.moments.contains_key(*m)).collect();
-                        moments.retain(|m| if gun == "knife" { *m != "reload" && *m != "look" } else { *m != "look-blade" });
+                        moments.retain(|m| match gun {
+                            "knife" => !["reload", "look", "look-sidearm"].contains(m),
+                            "pistol" => *m != "look-blade" && (*m != "look" || !skin.moments.contains_key("look-sidearm")),
+                            _ => !["look-blade", "look-sidearm"].contains(m),
+                        });
                         for m in moments.into_iter().filter(|m| only("MOMENT").is_none_or(|o| o.split(',').any(|o| o == *m))) {
                             let hits = crate::arms::touch::look(&doc, &mut show, m, skin::length(&skin, m));
                             out.extend(crate::arms::touch::told(&hits).into_iter().map(|t| format!("{n} {gun} {m}: {t}")));

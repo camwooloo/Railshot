@@ -426,6 +426,11 @@ fn grips(arm: &Arm, finish: &str, skin: Option<&skin::Skin>, library: &crate::as
     // Shells and drums are not taken as a whole.
     let magazine = library.find(&format!("{PREFIX}{}-magazine/{finish}", arm.name)).filter(|_| !["shotgun", "heavy-pistol"].contains(&arm.name)).map(|i| hand::at_magazine(&library.models[i].1));
     let g = hand::hold(&parts, seats[0], seats[1], magazine, trigger).to_json(seats);
+    let ring = at["ring"].as_array().map(|v| [0, 1, 2].map(|i| v[i].as_f64().unwrap_or(0.0) as f32 * 100.0)).map(|v| vec3(v[2], v[1], -v[0])).filter(|r| r.x < 0.0);
+    let mut g = g;
+    if let Some((h, _)) = trigger.or(ring).and_then(|near| hand::hole(&parts, near)) {
+        g["hole"] = json!([-h.z, h.y, h.x].map(|v| neat(v * 0.01)));
+    }
     if let Ok(mut k) = KNOWN.lock() {
         k.insert(key, g.clone());
     }

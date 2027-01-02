@@ -56,6 +56,7 @@ for _, w in set.weapons or {} do
         if name ~= "parts" and name ~= "points" then k[name] = value end
     end
     k.parts, k.at, k.centre = {}, {}, {}
+    k.sidearm = w.name == "pistol" or w.name == "heavy-pistol" or w.name == "machine-pistol"
     for _, p in PARTS do
         local one = w.parts and w.parts[p]
         local o = one and get(one.id)
@@ -88,6 +89,7 @@ for _, w in set.weapons or {} do
     local g = w.grips or {}
     local palm, out, take = g.palm or {}, g.out or {}, g.take
     k.palm = { left = v3(palm.left) or k.at.support, right = v3(palm.right) or vec(0, 0, 0) }
+    k.finger, k.hole = v3(g.finger), v3(g.hole)
     k.out = { left = v3(out.left) or vec(0, -1, 0), right = v3(out.right) or vec(0, 0, -1) }
     if type(take) == "table" and k.palm.left then k.take = { at = v3(take.at), turn = v3(take.turn), out = v3(take.out), arm = cone(take.arm) } end
     k.arm = { right = cone(g.arm and g.arm.right), left = cone(g.arm and g.arm.left) }
@@ -192,7 +194,7 @@ end
 -- Skins can have a way of their own for knives, which turn in the fingers as no rifle does.
 local function how_to_look(k)
     local all = k.show.moments
-    return k.blade and all["look-blade"] or all.look or OWN[k.name] and OWN[k.name].look or if k.blade then BLADE_LOOK else LOOK
+    return k.blade and all["look-blade"] or k.sidearm and all["look-sidearm"] or all.look or OWN[k.name] and OWN[k.name].look or if k.blade then BLADE_LOOK else LOOK
 end
 -- Begin a moment. Those of the whole weapon take each other's place, and a shot goes on top of them.
 local function begin(name, m, long, there)
@@ -447,6 +449,12 @@ local function bend(k, side, keys, at, usual)
         b = if q then q.pose else a
         u = if q then soft(math.clamp((at - p.at) / (q.at - p.at), 0, 1)) else 0
         if at < p.at then u = 0 end
+        -- To let go, the thumb first swings out and then past the weapon.
+        local open = if string.find(a, "loose") then a elseif string.find(b, "loose") then b else nil
+        local half = open and "half " .. open
+        if half and a ~= b and k.grips[side][half] and (a == "grip" or b == "grip" or a == "magazine" or b == "magazine" or a == "ready" or b == "ready") then
+            if u < 0.5 then b, u = half, u * 2 else a, u = half, u * 2 - 1 end
+        end
     end
     local f = k.fingers[side]
     if f and f.a == a and f.b == b and math.abs(f.u - u) < 0.002 then return end
@@ -483,6 +491,12 @@ local function reach(k, side, hand, arm)
         local aside = d - n * cos
         aside = if vector.magnitude(aside) > 1e-4 then vector.normalize(aside) else vec(0, 1, 0)
         d = n * most + aside * math.sqrt(1 - most * most)
+    end
+    if side == "right" and k.spins > 0 then
+        -- What spins on the finger needs all the room on the palm's side.
+        local o = seen_at(wrist + k.out.right) - w
+        local short = 0.3 * k.spins + vector.dot(d, o) + (k.spins - 1) * 0.5
+        if short > 0 then d = vector.normalize(d - o * short) end
     end
     arm:hold(w, vec(math.deg(math.asin(math.clamp(d.y, -1, 1))), math.deg(math.atan2(-d.x, d.z)), 0), -k.centre[if side == "right" then "arm" else "left-arm"])
 end
@@ -528,6 +542,7 @@ local function pose(k, t, dt)
     local fingers, left_fingers, left_seen = nil, nil, not k.blade
     local carry, carry_at = nil, 0
     local whole_by, whole_turn, around = ZERO, ZERO, nil
+    k.spins = 0
     local own = {}
     for name, p in playing do
         local m, at = p.m, (now_time - p.from) * p.rate
@@ -561,7 +576,17 @@ local function pose(k, t, dt)
         end
         if m.body then
             local by, turn = add(m.body)
-            body_by, body_turn, around = body_by + by, body_turn + turn, k.at[m.around or "grip"]
+            body_by, body_turn, around = body_by + by, body_turn + turn, if m.on_finger and k.hole then k.hole else k.at[m.around or "grip"]
+        end
+        if m.on_finger and k.finger then
+            local u = line(m.on_finger, at, 0)
+            u = u * u * (3 - 2 * u) * much
+            local hole = k.hole or k.at[m.around or "grip"] or ZERO
+            local to = k.finger - hole
+            -- Without a hole for the finger it turns in the air beside the hand.
+            if not k.hole then to = vec(0, 0.14, 0.1) - k.out.right * 0.1 - hole end
+            around, k.spins = hole, u
+            body_by += vec(-to.x, to.y, to.z) * (100 * u)
         end
         if m.magazine then
             local by, turn, size = add(m.magazine)
@@ -571,7 +596,7 @@ local function pose(k, t, dt)
             local b, t = add(m.action)
             act_by, act_turn = act_by + b, act_turn + t
         end
-        if m.left and (not k.blade or name == "look") then
+        if m.left and (not k.blade or string.sub(name, 1, 4) == "look") then
             local b, t = add(m.left)
             left_by, left_turn = left_by + b, left_turn + t
             left_seen = true

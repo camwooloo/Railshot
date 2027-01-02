@@ -56,10 +56,11 @@ pub const SPOTS: [(&str, &str); 6] = [
     ("back", "behind the weapon, pointing back"),
 ];
 /// What a movement or an effect can belong to.
-pub const MOMENTS: [(&str, &str); 10] = [
+pub const MOMENTS: [(&str, &str); 11] = [
     ("draw", "taking it out. reveal goes from 0 to 1 while the skin appears from the grip to the muzzle"),
     ("look", "looking at it, with the key f or a click on the left stick"),
     ("look-blade", "the same with a knife in the hand, when it should differ from look"),
+    ("look-sidearm", "the same with a pistol in the hand, when it should differ from look"),
     ("reload", "loading. The time is stretched to how long the weapon takes"),
     ("fire", "every shot, and every swing of a knife"),
     ("fire-2", "the second shot or swing in a row, when it should differ"),
@@ -178,6 +179,10 @@ pub struct Moment {
     /// From when until when the left hand has the magazine. It gets there and back by itself.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub carry: Vec<[f32; 2]>,
+    /// How far what `around` names is from its place in the hand (0) to the stretched index finger (1), over time: a knife by its ring,
+    /// a pistol by its trigger guard.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub on_finger: Vec<[f32; 2]>,
     /// The parts that the skin adds, by their number from 0, or "all".
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub pieces: BTreeMap<String, Vec<Key>>,
@@ -198,7 +203,7 @@ fn zero(v: &f32) -> bool {
 }
 impl Default for Moment {
     fn default() -> Self {
-        Self { seconds: 1.0, weapon: vec![], body: vec![], around: String::new(), magazine: vec![], action: vec![], left: vec![], right: vec![], fingers: vec![], left_fingers: vec![], carry: vec![], pieces: BTreeMap::new(), stagger: 0.0, light: vec![], reveal: vec![], cues: vec![] }
+        Self { seconds: 1.0, weapon: vec![], body: vec![], around: String::new(), magazine: vec![], action: vec![], left: vec![], right: vec![], fingers: vec![], left_fingers: vec![], carry: vec![], on_finger: vec![], pieces: BTreeMap::new(), stagger: 0.0, light: vec![], reveal: vec![], cues: vec![] }
     }
 }
 
@@ -292,7 +297,7 @@ impl Kept for Skin {
             if !(0.05..=15.0).contains(&m.seconds) {
                 return Err(format!("{name}: seconds goes from 0.05 to 15"));
             }
-            let lists = [("weapon", &m.weapon), ("body", &m.body), ("magazine", &m.magazine), ("action", &m.action), ("left", &m.left)];
+            let lists = [("weapon", &m.weapon), ("body", &m.body), ("magazine", &m.magazine), ("action", &m.action), ("left", &m.left), ("right", &m.right)];
             for (what, list) in lists.into_iter().chain(m.pieces.iter().map(|(k, v)| (k.as_str(), v))) {
                 let sizes = list.iter().filter_map(|k| k.size);
                 if list.windows(2).any(|w| w[0].at >= w[1].at) || list.iter().any(|k| !(0.0..=m.seconds + 0.001).contains(&k.at)) {
@@ -302,12 +307,23 @@ impl Kept for Skin {
                     return Err(format!("{name}, {what}: size goes from 0 to 5, and turns up to 20000 degrees"));
                 }
             }
+            for (what, list) in [("fingers", &m.fingers), ("left_fingers", &m.left_fingers)] {
+                if list.windows(2).any(|w| w[0].at >= w[1].at) {
+                    return Err(format!("{name}, {what}: the times have to go up"));
+                }
+                if let Some(p) = list.iter().find(|h| !["grip", "ready", "pull", "loose"].contains(&h.pose.as_str()) && super::hand::POSES.iter().all(|p| p.0 != h.pose)) {
+                    return Err(format!("{name}, {what}: there is no pose '{}'. There are: grip, ready, pull, loose, {}", p.pose, super::hand::POSES.map(|p| p.0).join(", ")));
+                }
+            }
+            if m.carry.iter().any(|c| c[0] >= c[1]) || m.carry.windows(2).any(|w| w[0][1] >= w[1][0]) {
+                return Err(format!("{name}, carry: pairs of seconds, from when until when"));
+            }
             for k in m.pieces.keys() {
                 if k != "all" && k.parse::<usize>().ok().is_none_or(|i| i >= self.pieces.len()) {
                     return Err(format!("{name}: there is no piece '{k}'. They are numbered from 0, and \"all\" means every one"));
                 }
             }
-            for (what, list, high) in [("light", &m.light, 4.0), ("reveal", &m.reveal, 1.0)] {
+            for (what, list, high) in [("light", &m.light, 4.0), ("reveal", &m.reveal, 1.0), ("on_finger", &m.on_finger, 1.0)] {
                 if list.windows(2).any(|w| w[0][0] >= w[1][0]) || list.iter().any(|v| !(0.0..=15.0).contains(&v[0]) || !(0.0..=high).contains(&v[1])) {
                     return Err(format!("{name}, {what}: pairs of seconds, going up, and a strength from 0 to {high}"));
                 }
@@ -640,7 +656,7 @@ pub(super) fn stamp(skin: &Skin) -> u64 {
 pub fn length(skin: &Skin, moment: &str) -> f32 {
     let usual = match moment {
         "draw" => 0.8,
-        "look" | "look-blade" => 3.4,
+        "look" | "look-blade" | "look-sidearm" => 3.4,
         "reload" => 2.3,
         _ => 0.6,
     };
