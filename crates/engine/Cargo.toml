@@ -52,6 +52,8 @@ rbx_reflection_database = "3.0.2"
 [target.'cfg(windows)'.dependencies]
 rfd = { version = "0.18.0", default-features = false }
 gilrs = "0.11.2"
+# The same version as in wgpu. Only for the video encoder of Windows, which writes clips.
+windows = { version = "0.62.2", features = ["Win32_Media_MediaFoundation", "Win32_System_Com"] }
 tray-icon = { version = "0.29", default-features = false }
 
 # Only to look at the program and to test it while working on it. Railshot itself runs on Windows.

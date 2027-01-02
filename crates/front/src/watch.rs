@@ -25,6 +25,8 @@ pub struct Entry {
     pub playing: bool,
     /// Only here to measure speed, so it has no pictures.
     pub measures: bool,
+    /// Only here to film clips of what has changed. It gives no pictures while it does.
+    pub films: bool,
     pub waiting: Option<String>,
 }
 
@@ -93,7 +95,7 @@ fn look(tests: &Arc<Mutex<Vec<Test>>>, closely: bool, ctx: &egui::Context) {
         ctx.request_repaint();
     }
     // Each one by itself: the first picture of an engine takes a while, and that must not hold up the others.
-    for t in now.iter_mut().filter(|t| closely && !t.asked && t.entry.waiting.is_none()) {
+    for t in now.iter_mut().filter(|t| closely && !t.asked && t.entry.waiting.is_none() && !t.entry.films) {
         let Some(port) = t.entry.port else { continue };
         t.asked = true;
         let (pid, token, tests, ctx) = (t.entry.pid, t.entry.token.clone(), Arc::downgrade(tests), ctx.clone());

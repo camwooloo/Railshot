@@ -1207,6 +1207,26 @@ impl Home {
                 Err(e) => self.say(&e, true, ui.input(|i| i.time)),
             }
         }
+        y = self.small_head(ui, r, q.bottom() + 24.0, "Clips of what AI changes");
+        let q = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), 126.0));
+        p.rect_filled(q, look::round(20.0), c.fill);
+        let words = "When AI has changed your game and saved it, Railshot films it: how it was, and how it is now. It waits while you play. The oldest clips make room for new ones.";
+        look::lines(&p, pos2(q.left() + 18.0, q.top() + 16.0), Align2::LEFT_TOP, words, 14.0, 400.0, c.muted, q.width() - 36.0);
+        let s = Rect::from_min_size(pos2(q.left() + 14.0, q.bottom() - 52.0), vec2(150.0, 38.0));
+        if switch(ui, &c, s, "Make clips of what AI changes", "Make clips", self.settings.clips) {
+            self.settings.clips = !self.settings.clips;
+            self.keep();
+        }
+        let mut x = s.right() + 20.0;
+        for (space, name) in [(200, "200 MB"), (500, "500 MB"), (2000, "2 GB")].into_iter().filter({ let on = self.settings.clips; move |_| on }) {
+            let on = self.settings.clips_space == space;
+            let (a, b) = look::pill(ui, &card, pos2(x, s.top()), false, 38.0, Kind::Plain, on.then_some(icon::CHECK), name);
+            if a.clicked() {
+                self.settings.clips_space = space;
+                self.keep();
+            }
+            x = b.right() + 8.0;
+        }
         y = self.small_head(ui, r, q.bottom() + 24.0, "What is new");
         if std::mem::take(&mut self.to_notes) {
             ui.scroll_to_rect(Rect::from_min_size(pos2(r.left(), y - 34.0), vec2(r.width(), 1.0)), Some(egui::Align::Min));

@@ -109,22 +109,41 @@ pub fn run(mut args: Args) -> Result<(), String> {
     } else {
         None
     };
+    if args.films {
+        // One is enough for a project, and it looks for more when it is done.
+        args.test = Some("clips".into());
+        if remote::claim(&args.root, Some("clips")).is_err() {
+            return Ok(());
+        }
+    } else if args.bench.is_none() && !crate::clips::waiting(&args.root).is_empty() {
+        // Left over from when the person was busy, or the PC was turned off.
+        crate::clips::call(&args.root);
+    }
     let (name, _claim) = match args.bench {
         Some(_) => ("benchmark".into(), None),
         None => remote::claim(&args.root, args.test.as_deref()).map(|(n, l)| (n, Some(l)))?,
     };
     let about = runs::Entry {
         name: name.clone(), about: std::mem::take(&mut args.about), by: std::mem::take(&mut args.by), root: args.root.clone(),
-        background: args.background, open: !args.background, measures: args.bench.is_some(), ..Default::default()
+        background: args.background, open: !args.background, measures: args.bench.is_some(), films: args.films, ..Default::default()
     };
     // Without the list the engine still works, only not together with others.
     let mut run = Run::join(about).map_err(|e| eprintln!("this engine is not in the list of all: {e}")).ok();
     if args.background {
         pc::set_pace(Pace::Behind);
         tray::call();
-        if let (Some(r), None) = (&mut run, args.bench) {
+        if let (Some(r), None, false) = (&mut run, args.bench, args.films) {
             r.wait_for_room()?;
         }
+    }
+    if args.films {
+        // Before anything is loaded, so that waiting costs the PC nothing.
+        if !crate::clips::wait(&args.root, || run.as_ref().is_some_and(Run::told_to_stop)) {
+            return Ok(());
+        }
+        args.size = crate::clips::SIZE;
+        (args.edit, args.mute) = (true, true);
+        args.scene = crate::clips::next(&args.root).map(|(_, o)| o.scene).filter(|s| args.root.join("scenes").join(format!("{s}.json")).is_file());
     }
     let mut doc = Doc::open(&args.root, args.scene.as_deref())?;
     if let Some(game) = &args.game {
@@ -251,6 +270,10 @@ impl ApplicationHandler<Wake> for App {
     }
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         let Some(e) = &mut self.engine else { return };
+        if e.films {
+            e.film_clips(el);
+            return el.exit();
+        }
         if let Some(until) = e.wait_until() {
             el.set_control_flow(ControlFlow::WaitUntil(until));
             return;
@@ -294,6 +317,7 @@ struct Walk {
     reply: Reply,
 }
 
+mod clips;
 mod menus;
 
 struct Engine {
@@ -386,6 +410,10 @@ struct Engine {
     strewn: crate::strew::Strewn,
     overlay: Overlay,
     walk: Option<Walk>,
+    /// This is the helper that films clips of what has changed, and nothing else.
+    films: bool,
+    /// The scene as it was before an AI tool saved it last, and its file.
+    saved_before: Option<(String, Option<crate::scene::Scene>)>,
     /// Only there while a person plays in the window, and the project has an application id.
     discord: Option<Discord>,
     quit: bool,
@@ -485,6 +513,8 @@ impl Engine {
             strewn: Default::default(),
             overlay: Overlay::default(),
             walk: None,
+            films: args.films,
+            saved_before: None,
             discord: None,
             quit: false,
         };
@@ -1410,7 +1440,7 @@ impl Engine {
         if let Some(p) = &self.play {
             return r.set_effects(&p.effects());
         }
-        let time = (now - self.started).as_secs_f64();
+        let time = self.film_time.map_or_else(|| (now - self.started).as_secs_f64(), f64::from);
         let stage = self.editor.stage().filter(|_| self.bench.is_none());
         r.set_effects(&stage.map_or_else(|| self.doc.scene_effects(time), |s| s.effects.clone()));
     }
@@ -2270,6 +2300,9 @@ impl Engine {
             }
             return;
         }
+        if r.command == "make_clip" {
+            return self.make_clip(r);
+        }
         if r.command == "clothes_guide" {
             // Asking Blender for its version can take a few seconds.
             return drop(std::thread::spawn(move || r.reply.send(Ok(json!({ "blender": crate::blender::state(), "guide": crate::blender::guide() })))));
@@ -2445,7 +2478,15 @@ impl Engine {
                 };
                 Ok(json!({ "selected": self.doc.selected }))
             }
-            "save" => Ok(json!({ "saved": self.doc.save(args["name"].as_str())? })),
+            "save" => {
+                self.doc.commit();
+                let before = self.doc.saved().cloned();
+                let mut done = json!({ "saved": self.doc.save(args["name"].as_str())? });
+                if let Some(clip) = self.clip_of_save(before, args) {
+                    done["clip"] = clip;
+                }
+                Ok(done)
+            }
             "open" => self.answer_open(args),
             "game_settings" => self.game_settings(el, args),
             "open_game" => self.open_game(args),
@@ -2825,7 +2866,13 @@ impl Engine {
                 let how = Reading { scale: args["scale"].as_f64().unwrap_or(1.0) as f32, normals_down: args["directx_normals"] == true, most_triangles: args["most_triangles"].as_u64().map(|n| (n as usize).max(1000)), most_pixels: args["most_pixels"].as_u64().unwrap_or(1024).clamp(64, 8192) as u32, ..Default::default() };
                 self.doc.import_model(text("name")?, Path::new(text("path")?), how)
             }
-            "make_character" => self.doc.make_character(text("name")?, &args["settings"], args["start_from"].as_str()),
+            "make_character" => {
+                let name = text("name")?;
+                let old = crate::character::text(&self.doc.models(), &format!("{0}{1}", crate::character::PREFIX, name.strip_prefix(crate::character::PREFIX).unwrap_or(name))).ok();
+                let made = self.doc.make_character(name, &args["settings"], args["start_from"].as_str())?;
+                self.clip_of_character(name, old);
+                Ok(made)
+            }
             "list_clothes" => {
                 let root = &self.doc.root;
                 let mut v = json!({ "clothes": crate::clothes::names(root).iter().map(|n| crate::clothes::describe(root, n)).collect::<Vec<_>>() });
@@ -3028,6 +3075,7 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "press_menu" => "Pressed through a menu".into(),
         "make_character" => format!("Made the character {}", of("name")),
         "make_clothes" | "wear_clothes" => format!("Made {} to wear", of("name")),
+        "make_clip" => "Filmed a clip".into(),
         "look_at_cutscene" => format!("Looked at the cutscene {}", of("name")),
         "camera" => "Moved the view".into(),
         "quality" => "Changed the quality".into(),

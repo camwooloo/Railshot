@@ -7,6 +7,7 @@ mod audio;
 mod blender;
 mod character;
 mod clothes;
+mod clips;
 mod controls;
 mod discord;
 mod detail;
@@ -104,6 +105,7 @@ railshot [options]
   --mute              no sound
   --export-sound NAME write a piece from the studio to reports/NAME.wav, with a picture and measurements, and close
   --background        no window and no sound, only one icon in the system tray for all engines
+  --film-clips        with --background: film the changes of AI tools that are waiting for it, and close. Engines start it themselves
   --test NAME         a name of its own, so that several can run in one project at the same time
   --about TEXT        what this test tries out, for the person who clicks the icon
   --as-player         play the project as its players will see it: from its first scene, without the editor
@@ -137,6 +139,8 @@ pub struct Args {
     pub mute: bool,
     pub no_focus: bool,
     pub background: bool,
+    /// Only here to film clips of what AI tools have changed.
+    pub films: bool,
     pub test: Option<String>,
     pub about: String,
     /// The AI tool that started it, and a mark that tells one of its sessions from another.
@@ -179,6 +183,7 @@ impl Args {
             mute: false,
             no_focus: false,
             background: false,
+            films: false,
             test: None,
             about: String::new(),
             by: String::new(),
@@ -270,6 +275,7 @@ fn args() -> Result<Args, String> {
             "--block-pictures" => (a.block_pictures, a.edit, a.open) = (true, true, Some(railshot_front::home::Desk::Blocks)),
             "--as-player" => as_player = true,
             "--background" => a.background = true,
+            "--film-clips" => a.films = true,
             "--test" => a.test = Some(value()?),
             "--about" => a.about = value()?.chars().take(200).collect(),
             "--by" => a.by = value()?.chars().take(60).collect(),

@@ -210,7 +210,7 @@ impl Flyout {
         let a = look::tap(ui, "Open its window", seen);
         picture(&p, c, seen, 21.0, t);
         if t.picture.is_none() {
-            let words = t.entry.waiting.clone().or(t.trouble.clone()).unwrap_or_else(|| if t.entry.measures { "No picture while speed is measured" } else { "The picture is on its way" }.into());
+            let words = t.entry.waiting.clone().or(t.trouble.clone()).unwrap_or_else(|| if t.entry.measures { "No picture while speed is measured" } else if t.entry.films { "Films a clip of what has changed" } else { "The picture is on its way" }.into());
             look::text(&p, seen.center(), Align2::CENTER_CENTER, &words, 15.0, 450.0, Color32::from_gray(0xb8));
         } else {
             let live = Rect::from_min_size(seen.min + Vec2::splat(12.0), vec2(62.0, 28.0));
