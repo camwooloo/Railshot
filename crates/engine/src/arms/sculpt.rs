@@ -27,7 +27,10 @@ macro_rules! drawn {
 }
 type Files = [&'static [u8]; 4];
 #[rustfmt::skip]
-pub const READY: [(&str, Files); 21] = [
+pub const READY: [(&str, Files); 32] = [
+    ready!("field-pistol"), ready!("field-heavy-pistol"), ready!("field-machine-pistol"), ready!("field-smg"),
+    ready!("field-shotgun"), ready!("field-carbine"), ready!("field-rifle"), ready!("field-marksman-rifle"),
+    ready!("field-sniper-rifle"), ready!("field-machine-gun"), ready!("field-knife"),
     ready!("night-orrery-rifle"), ready!("night-orrery-pistol"), ready!("night-orrery-knife"),
     ready!("ember-vein-rifle"), ready!("ember-vein-pistol"), ready!("ember-vein-knife"),
     ready!("paper-crane-rifle"), ready!("paper-crane-pistol"), ready!("paper-crane-knife"),
@@ -36,6 +39,10 @@ pub const READY: [(&str, Files); 21] = [
     ready!("storm-coil-rifle"), ready!("storm-coil-pistol"), ready!("storm-coil-knife"),
     drawn!("first-print-rifle"), drawn!("first-print-pistol"), drawn!("first-print-knife"),
 ];
+/// The name of the sculpt that a weapon has without a skin.
+pub fn plain(arm: &str) -> Option<String> {
+    READY.iter().map(|r| r.0).find(|n| n.strip_prefix("field-") == Some(arm)).map(str::to_string)
+}
 /// What a corner is made of, after the six paints: leather, which keeps its own colour.
 const LEATHER: u32 = 6;
 /// Its usual colour.

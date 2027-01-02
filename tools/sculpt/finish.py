@@ -20,7 +20,7 @@ def seen(v, f, rays=64):
     import trimesh
     full = trimesh.Trimesh(np.concatenate([v, v * [1, 1, -1]]), np.concatenate([f, f[:, ::-1] + len(v)]), process=False); rng = np.random.default_rng(1)
     d = rng.normal(size=(rays, 3)); d /= np.linalg.norm(d, axis=1)[:, None]; t = v[f]; n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]; ok = np.zeros(len(f), bool)
-    for w in ((1 / 3, 1 / 3, 1 / 3), (.8, .1, .1), (.1, .8, .1), (.1, .1, .8)):
+    for w in ((1 / 3, 1 / 3, 1 / 3), (.8, .1, .1), (.1, .8, .1), (.1, .1, .8), (.48, .48, .04), (.04, .48, .48), (.48, .04, .48), (.6, .3, .1), (.1, .6, .3), (.3, .1, .6)):
         o = (t * np.array(w)[None, :, None]).sum(1) + n * .004
         for q in d:
             i = np.where(~ok & (n @ q > .02))[0]
@@ -90,7 +90,7 @@ def paint(name, look, art):
     at = n.new("ShaderNodeNewGeometry", 0); real = n.new("ShaderNodeNewGeometry", 1)
     sep = n.t.nodes.new("ShaderNodeSeparateXYZ"); n.t.links.new(at, sep.inputs[0]); x, y = sep.outputs[0], sep.outputs[2]
     uv = n.new("ShaderNodeCombineXYZ", i0=n.step2(x, LOW[0], HIGH[0]) if hasattr(n, "step2") else n.new("ShaderNodeMapRange", sets=dict(clamp=False), i0=x, i1=LOW[0], i2=HIGH[0]), i1=n.new("ShaderNodeMapRange", sets=dict(clamp=False), i0=y, i1=LOW[1], i2=HIGH[1]))
-    tex = n.t.nodes.new("ShaderNodeTexImage"); tex.image = art; tex.interpolation = "Cubic"; n.t.links.new(uv, tex.inputs[0])
+    tex = n.t.nodes.new("ShaderNodeTexImage"); tex.image = art; tex.interpolation = "Cubic"; tex.extension = "CLIP"; n.t.links.new(uv, tex.inputs[0])
     lines = n.t.nodes.new("ShaderNodeSeparateColor"); n.t.links.new(tex.outputs[0], lines.inputs[0]); inlay, cut, shine = lines.outputs
     if (look or {}).get("kind") in ("wrap", "steel"): shine = n.math("MULTIPLY", shine, 0.0)   # light runs through stone and shells, not over the handle
     # Edges that stick out are worn, and dirt lies in the corners.
@@ -123,6 +123,15 @@ def paint(name, look, art):
     elif kind == "ceramic": # smooth shells with a fine orange skin, chipped on their edges
         chip = n.step(n.math("ADD", edge, times(fine, 1.1)), 1.32, 1.42); tone = n.mix(patchy, (1.02, 1.02, 1.02, 1), (.93, .94, .96, 1)); streak = n.step(n.noise(along(2.6, .25, 2), 1.2, 4), .52, .75); tone = n.mix(times(streak, .18), tone, (.6, .58, .55, 1)); tone = n.mix(times(grime, .8), tone, (.34, .34, .36, 1))
         rough = n.blend(patchy, .22, .36); height = times(n.noise(at, 5.0, 1), .004); wear = times(chip, .9)
+    elif kind == "satin":   # coated metal: even and silky, rubbed bare on its edges, with a few fine scratches
+        spot = n.noise(at, 5.0, 2, .5); streak = n.step(n.noise(along(.5, 2.2, 2.2), 1.3, 5), .45, .75); tone = n.mix(patchy, (1.04, 1.04, 1.05, 1), (.90, .91, .93, 1)); tone = n.mix(times(streak, .25), tone, (.72, .72, .74, 1)); tone = n.mix(times(edge, .55), tone, (1.55, 1.55, 1.55, 1)); tone = n.mix(times(grime, .75), tone, (.34, .33, .33, 1))
+        rough = n.math("ADD", n.blend(patchy, .34, .46), times(n.math("SUBTRACT", spot, .5), .10)); height = times(scratch, -.006); wear = n.math("MAXIMUM", n.step(n.math("ADD", edge, times(fine, 1.0)), 1.28, 1.42), times(n.math("MULTIPLY", scratch, n.step(rough1, .52, .6)), .5))
+    elif kind == "poly":    # moulded polymer: a fine rough skin, paler where hands and walls touched it
+        skin = n.noise(at, 7.5, 2, .6); rub = n.step(n.noise(along(.8, 2, 2), 1.5, 5), .52, .72); tone = n.mix(patchy, (1.04, 1.03, 1.02, 1), (.88, .88, .89, 1)); tone = n.mix(times(rub, .22), tone, (1.35, 1.35, 1.36, 1)); tone = n.mix(times(edge, .6), tone, (1.5, 1.48, 1.46, 1)); tone = n.mix(times(grime, .8), tone, (.32, .30, .29, 1))
+        rough = n.blend(rub, n.blend(skin, .66, .78), .5); height = times(skin, .010); wear = times(wear, .0)
+    elif kind == "grip":    # rows of small points, as in the inlay of a handle
+        turn = lambda a, b: n.math("ABSOLUTE", n.math("SINE", n.math("ADD", times(x, a), times(y, b)))); point = n.math("MULTIPLY", turn(9.0, 5.2), turn(9.0, -5.2)); up = n.step(point, .08, .6); tone = n.mix(up, (.55, .55, .56, 1), (1.2, 1.2, 1.2, 1)); tone = n.mix(times(n.step(point, .7, .95), .5), tone, (1.9, 1.9, 1.9, 1)); tone = n.mix(times(grime, .5), tone, (.4, .4, .4, 1))
+        rough = n.blend(up, .85, .6); height = times(up, .05); wear = times(wear, .0)
     elif kind == "wrap":    # leather of any colour
         skin = n.step(cells(8.5, v=at), .0, .22); tone = n.mix(patchy, (1.1, 1.08, 1.05, 1), (.72, .70, .70, 1)); tone = n.mix(times(edge, .6), tone, (1.85, 1.75, 1.65, 1)); tone = n.mix(grime, tone, (.2, .2, .2, 1)); rough = n.blend(skin, .78, .46); height = n.math("ADD", times(skin, .016), times(fine, .02)); wear = times(wear, .0)
     elif kind == "ivory":   # ivory: silky, warmer and darker in its depth, with a fine grain and hairlines

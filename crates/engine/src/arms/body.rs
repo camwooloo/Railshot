@@ -178,6 +178,10 @@ pub struct Fit {
     to: [f32; 4],
 }
 impl Fit {
+    /// For what was drawn in the measures of its weapon.
+    pub fn same() -> Self {
+        Self { from: LIKE[0].1, to: LIKE[0].1 }
+    }
     /// `to` is where the back end, the magazine, the muzzle and the middle of the barrel are.
     pub fn new(like: &str, to: [f32; 4]) -> Self {
         Self { from: LIKE.iter().find(|l| l.0 == like).unwrap_or(&LIKE[0]).1, to }
@@ -198,6 +202,8 @@ impl Fit {
     }
 }
 
+/// The area for everything of a weapon.
+pub const ALL: &str = "all";
 /// What is left out, and where things are on this weapon.
 pub(super) struct Gone {
     pub areas: Vec<String>,
@@ -236,7 +242,7 @@ impl Gone {
                 }
             }
         };
-        self.areas.iter().any(|a| a == area)
+        self.areas.iter().any(|a| a == area || a == ALL)
     }
 }
 
