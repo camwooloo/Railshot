@@ -133,6 +133,9 @@ pub fn preview(doc: &mut Doc, r: &mut Renderer, args: &Value) -> Result<(Image, 
     if !MOMENTS.iter().any(|m| m.0 == moment) {
         return Err(format!("there is no moment '{moment}'. There are: {}", MOMENTS.map(|m| m.0).join(", ")));
     }
+    // Knives are looked at in their own way, as in the game.
+    let blade = super::ALL.iter().any(|a| Some(a.name) == args["weapon"].as_str() && a.blade());
+    let moment = if moment == "look" && blade && s.moments.contains_key("look-blade") { "look-blade" } else { moment };
     let long = skin::length(&s, moment);
     let times: Vec<f32> = match args["times"].as_array() {
         Some(t) => t.iter().filter_map(|t| Some(t.as_f64()? as f32)).filter(|t| (0.0..=15.0).contains(t)).take(12).collect(),
@@ -256,6 +259,31 @@ mod tests {
     }
 
     /// Every moment of every ready skin plays without a mistake, on weapons of different kinds.
+    /// Light that jumps looks like a fault, and two skins that are looked at in the same way like one.
+    #[test]
+    fn ready_skins_stay_calm_and_move_in_their_own_way() {
+        let all: Vec<(&str, Skin)> = Skin::ready().iter().map(|(n, t)| (*n, serde_json::from_str(t).unwrap())).collect();
+        for (n, s) in &all {
+            for (m, k) in s.moments.iter().filter(|(m, _)| ["draw", "look", "look-blade", "reload", "last"].contains(&m.as_str())) {
+                let up = k.light.windows(2).filter(|w| w[1][1] > w[0][1] + 0.1).count();
+                let quick = k.light.windows(2).map(|w| (w[1][1] - w[0][1]).abs() / (w[1][0] - w[0][0])).fold(0.0, f32::max);
+                assert!(up <= 2 && quick <= 4.0 && k.light.iter().all(|l| l[1] <= 2.2), "{n} {m}: the light comes up {up} times, and by up to {quick} a second");
+                let twice = k.cues.iter().enumerate().any(|(i, c)| k.cues[..i].contains(c));
+                assert!(!twice, "{n} {m}: a cue is there twice");
+            }
+            for l in s.layers.iter().filter(|l| l.kind == "wave" && l.glow > 0.0) {
+                assert!(l.speed.abs() <= 0.5, "{n}: its wave runs too fast");
+            }
+            for (o, other) in &all {
+                for m in ["look", "look-blade"] {
+                    if let (Some(a), Some(b)) = (s.moments.get(m), other.moments.get(m)) {
+                        assert!(n == o || a.weapon != b.weapon, "{n} and {o} are looked at in the same way");
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn every_moment_plays() {
         let f = Folder::new("moments");

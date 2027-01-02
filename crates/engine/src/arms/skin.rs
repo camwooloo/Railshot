@@ -56,9 +56,10 @@ pub const SPOTS: [(&str, &str); 6] = [
     ("back", "behind the weapon, pointing back"),
 ];
 /// What a movement or an effect can belong to.
-pub const MOMENTS: [(&str, &str); 9] = [
+pub const MOMENTS: [(&str, &str); 10] = [
     ("draw", "taking it out. reveal goes from 0 to 1 while the skin appears from the grip to the muzzle"),
     ("look", "looking at it, with the key f or a click on the left stick"),
+    ("look-blade", "the same with a knife in the hand, when it should differ from look"),
     ("reload", "loading. The time is stretched to how long the weapon takes"),
     ("fire", "every shot, and every swing of a knife"),
     ("fire-2", "the second shot or swing in a row, when it should differ"),
@@ -620,7 +621,7 @@ fn stamp(skin: &Skin) -> u64 {
 pub fn length(skin: &Skin, moment: &str) -> f32 {
     let usual = match moment {
         "draw" => 0.8,
-        "look" => 3.4,
+        "look" | "look-blade" => 3.4,
         "reload" => 2.3,
         _ => 0.6,
     };
@@ -672,6 +673,10 @@ ADVICE
   One clear idea, told by everything: the patterns, the parts, how they move, the effects and the banner. Calm at rest, rich in the moments.
   Good lengths: taking out 1 to 1.6 s, looking 3 to 6 s, loading as long as it takes, last 2.5 to 4 s. Something should happen about every half second.
   Dark surfaces with bright thin patterns read best. Keep glow below about 8, and parts out of the line of sight: on top they stay below 4 cm.
+  Calm light: light in draw, look, reload and last swells and fades over half a second or more, once or twice, to 2.2 at most. Quick jumps and patterns with a speed above 0.5
+  on large surfaces look like a fault. Only a shot or a hit may flash.
+  Every skin needs a way of its own to be looked at, which fits its idea: thrown and caught, slammed, wound from side to side, one part taken out. look-blade does it for knives,
+  where body with around \"ring\" turns them in the fingers.
   The look moment should show the side of the weapon: turn around [10, 62, 14]. Check that the ends of the arms stay out of the picture.
   Effects at the weapon are seen from 40 cm away, so size 0.2 to 0.6 is enough. The one for the last knock-out may be 2 to 4.
   Design something of your own. Never copy a skin of a game.",

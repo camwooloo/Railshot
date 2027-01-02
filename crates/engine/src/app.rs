@@ -1144,6 +1144,8 @@ impl Engine {
         let view = self.view();
         let exposure = self.exposure();
         let scene = self.play.is_some() || self.bench.is_some() || picture || self.editor.shows_scene();
+        // The game's own time, so that patterns and water stand still and move on together with everything else.
+        let time = self.time();
         let Some(renderer) = &mut self.renderer else {
             if let Some(c) = &mut self.card {
                 c.show()?;
@@ -1151,7 +1153,7 @@ impl Engine {
             }
             return Ok(());
         };
-        let drawn = if scene { renderer.render(&view, (now - self.started).as_secs_f32(), exposure)? } else { renderer.render_interface()? };
+        let drawn = if scene { renderer.render(&view, time as f32, exposure)? } else { renderer.render_interface()? };
         let waited = renderer.waited;
         // Without a graphics card one picture can take longer than it is kept, so this counts from its end.
         self.last_drawn = Instant::now();

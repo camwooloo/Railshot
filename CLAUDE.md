@@ -171,8 +171,9 @@ The player gets them with the op `weapons`: `{"op": "weapons", "list": ["rifle"]
   three weapons, named `ember:rifle`. Skins drawn in ink take no pictures: `finish.py shape comic:rifle FOLDER` is enough, and their lines belong into the shape. Add every ready one to `READY` in `sculpt.rs`.
 - `drawn` turns a skin into a drawing in ink, like the anime characters, with the same shader (`fs_toon`, `vs_ink`). `first-print` shows it. Patterns and the light of moments don't show on it.
   Each coloured edge draws the weapon's outline once more, so 3 outlines instead of 1, only for what wears it.
-- A skin has paints, up to four patterns (`layers`), added parts (`pieces`) and `moments`: `draw`, `look`, `reload`, `fire`, `fire-2`, `fire-3`, `hit`, `down` and `last`, each with keys over time,
+- A skin has paints, up to four patterns (`layers`), added parts (`pieces`) and `moments`: `draw`, `look`, `look-blade` for knives, `reload`, `fire`, `fire-2`, `fire-3`, `hit`, `down` and `last`, each with keys over time,
   light, a way to appear and cues for effects and sounds. What a skin leaves out stays as the weapon has it.
+  Each ready skin is looked at in its own way, and its light swells slowly: only shots and hits may flash. A test checks both.
 - `ready/gun.luau` plays them from `data`, where `skin::for_script` puts them. A scene made with an older version of a skin gets the new one when it is opened (`arms::is_old`).
 - Patterns cost nothing in games without them. Anything for them belongs in `living.wgsl`, never in `fs` of `scene.wgsl`. The tint of such an object is its moment: red how much has appeared, green how bright.
 - A banner is a family of animated badges: `NAME-1` to `NAME-5`, `NAME-head` and `NAME-last`. Missing ones fall back to the nearest, and the name of a single badge works too.

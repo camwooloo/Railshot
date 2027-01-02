@@ -2,7 +2,7 @@
   "about": "Glowing stones and embers that fly apart.",
   "height": 0,
   "seconds": 0.3,
-  "light": {"color": "#ff6a1a", "strength": 8, "range": 4, "height": 0},
+  "light": {"color": "#ff6a1a", "strength": 0.4, "range": 2, "height": 0, "fade": [[0, 0], [0.3, 1], [1, 0]]},
   "layers": [
     {"name": "Flash", "look": "flare", "burst": 1, "rate": 0, "life": 0.16, "life_mix": 0, "size": 0.7, "speed": 0, "colors": [{"at": 0, "color": "#ffd28a"}], "fade": [[0, 1], [1, 0]], "glow": 5, "soft": 0},
     {"name": "Ring", "look": "ring", "burst": 1, "rate": 0, "life": 0.4, "life_mix": 0, "size": 1, "speed": 0, "grow": [[0, 0.1], [0.4, 0.8], [1, 1]], "colors": [{"at": 0, "color": "#ffd28a"}, {"at": 1, "color": "#7a1400"}], "fade": [[0, 0.9], [1, 0]], "glow": 3, "soft": 0},
