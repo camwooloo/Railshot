@@ -92,7 +92,9 @@ on("hit", function(h)
             send("say", { words = "Bring troops: without them a tower hardly takes any harm", seconds = 2.5 })
         end
     end
-    u.health -= h.damage * (if backed then 1 else 0.12)
+    -- Late in a match they no longer hold as well.
+    local late = if M and M.crumble then math.max(0, M.time / 60 - M.crumble) * 0.25 else 0
+    u.health -= h.damage * (if backed then 1 + late else 0.12)
     u.hurt = time()
     if u.health <= 0 then fall(h) end
 end)

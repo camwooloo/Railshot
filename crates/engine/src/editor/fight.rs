@@ -62,7 +62,7 @@ impl Editor {
         if let Some(op) = piece.map() {
             // Champions are seen from behind and move fast. All else of the scene stays.
             let player = json!({ "op": "scene", "player": { "kind": "third_person", "agile": true, "walk_speed": 6.2, "run_speed": 8.2, "jump_height": 1.5, "gravity": 20.0, "jumps": 2, "camera_distance": 4.0 } });
-            let ops = [player, op];
+            let ops = [player, doc.resolve(&op)?];
             doc.load_for(&ops)?;
             doc.edit(|scene, library| ops.iter().try_for_each(|op| crate::doc::apply(scene, op, library).map(drop)))?;
             doc.selected = None;

@@ -126,6 +126,8 @@ pub struct Mover {
     pub motion: Motion,
     /// Metres a second along the ground, smoothed.
     pace: f32,
+    /// One of a crowd who is too far away for anybody to see its steps.
+    far: bool,
 }
 
 /// A sound to play now, by the name of a built-in one or of a file.
@@ -353,7 +355,7 @@ impl World {
         let o = &self.scene.objects[i];
         let at = (o.pos(), o.quat());
         let mut t = Thing { old: at, new: at, ..Default::default() };
-        t.mover = self.library.rig(o).filter(|r| !r.clips.is_empty()).map(|r| Box::new(Mover { rig: r.clone(), motion: Motion::default(), pace: 0.0 }));
+        t.mover = self.library.rig(o).filter(|r| !r.clips.is_empty()).map(|r| Box::new(Mover { rig: r.clone(), motion: Motion::default(), pace: 0.0, far: false }));
         // The object that shows the player follows them, and must not block them.
         if o.asleep || !o.solid || self.scene.player.body == Some(o.id) {
             return t;
@@ -896,7 +898,7 @@ impl World {
 
     /// Let everything with bones go on. `player` is how fast the player goes, and whether they stand on something.
     /// `stand` is where the figure of the player is, and `eye` about where somebody looks from.
-    pub fn animate(&mut self, player: (Vec3, bool, crate::player::Act, f32), stand: (Vec3, Quat), eye: Vec3) {
+    pub fn animate(&mut self, player: (Vec3, bool, crate::player::Act, f32, (u8, crate::player::Leap)), stand: (Vec3, Quat), eye: Vec3) {
         let (body, feet) = (self.scene.player.body.filter(|_| !self.acting), self.scene.feet);
         let physics = &self.physics;
         for (t, o) in self.things.iter_mut().zip(&self.scene.objects) {
@@ -904,8 +906,11 @@ impl World {
             let by = if body == Some(o.id) { player.0 } else { (t.new.0 - t.old.0) / STEP };
             let speed = Vec3::new(by.x, 0.0, by.z).length();
             m.pace += (speed - m.pace) * 0.12;
+            let far = o.scale().y * if m.far { 24.0 } else { 26.0 };
+            m.far = m.rig.crowd && t.new.0.distance_squared(eye) > far * far;
             let air = (body == Some(o.id) && !player.1).then_some(by.y);
-            let going = Going { speed: m.pace, air, scale: o.scale().y / m.rig.height.max(0.01), at: t.new.0, turn: t.new.1, seed: o.id, act: if body == Some(o.id) { player.2 } else { Default::default() }, seconds: if body == Some(o.id) { player.3 } else { 0.0 } };
+            let going = Going { speed: m.pace, way: by, air, scale: o.scale().y / m.rig.height.max(0.01), at: t.new.0, turn: t.new.1, seed: o.id, ..Default::default() };
+            let going = if body == Some(o.id) { Going { act: player.2, seconds: player.3, leapt: Some(player.4), ..going } } else { going };
             let going = if Some(o.id) == body && t.limp.is_none() { Going { at: stand.0, turn: stand.1, ..going } } else { going };
             let id = o.id as u128;
             let below = |from: Vec3, far: f32| {
@@ -920,7 +925,7 @@ impl World {
     /// Where the bones of everything visible are. `t` goes from the last step (0) to this one (1).
     pub fn figures(&self, t: f32) -> HashMap<u32, (Figure, Face)> {
         let all = self.things.iter().zip(&self.scene.objects).filter(|(_, o)| o.visible && !o.asleep);
-        all.filter_map(|(a, o)| Some((o.id, a.mover.as_ref()?))).map(|(id, m)| (id, (m.rig.figure(&m.motion.pose(&m.rig, t)), Face { shown: m.motion.shown_face(&m.rig.moods), wanted: m.motion.face }))).collect()
+        all.filter_map(|(a, o)| Some((o.id, a.mover.as_ref()?))).filter(|(_, m)| !m.far).map(|(id, m)| (id, (m.rig.figure(&m.motion.pose(&m.rig, t)), Face { shown: m.motion.shown_face(&m.rig.moods), wanted: m.motion.face }))).collect()
     }
 
     pub fn play(&mut self, sound: Sound) {

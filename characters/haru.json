@@ -1,0 +1,18 @@
+{
+  "about": "Spring wind with a temper",
+  "eyes": {
+    "color": "#70c060"
+  },
+  "hair": {
+    "color": "#4a7a58",
+    "length": 0.4,
+    "tips": "#a8d878"
+  },
+  "outfit": {
+    "accent": "#d8b050",
+    "cut": "coat",
+    "main": "#3a5a4a",
+    "scarf": "#a8d878",
+    "second": "#e8e0c8"
+  }
+}

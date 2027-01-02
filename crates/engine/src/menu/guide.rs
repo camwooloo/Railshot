@@ -60,6 +60,7 @@ LOOK       size, weight (400 to 700), align, wrap, outline (a dark edge, for wor
            of the theme's titles, or one of {fonts}, or a file from the project's fonts folder
            color (words, icons, the full part of a bar), fill, fade_to with turn (in degrees), line, line_width, shape (round, cut, slant,
            arrow, brush, oval), corner, shadow, glow, opacity. Leave them out where you can: the theme knows what fits together.
+           color_from: the name of a value with a colour such as "#ff8800", for teams and rarities. It stands in for color, line and fill where the part has them
            picture: a file in the project's pictures folder by its name, or "icon:NAME". fit: contain, cover, stretch
            moves: pulse, float, blink or shine. Use it for one thing on a screen at most
   Icons: {icons}

@@ -55,7 +55,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `player/agile.rs` | Fast movement: dashes, slides, walls to run along and jump off, ledges, dives, rolls, gliding, ropes, cables and stamina. Only for players whose settings have `agile` |
 | `nav.rs` | Finding a way around walls, walking, sight and cover, for scripts. Costs nothing in scenes where nobody uses it |
 | `foes.rs`, `ready/enemy.luau`, `ready/hero.luau` | Enemies: the change `enemy`, the look of each kind, what they do in the game, and how the player fights back |
-| `lanes.rs`, `lanes/`, `ready/lanes.luau` | Matches on lanes, as in a MOBA: the change `lanes`, the heroes, and the scripts that play them |
+| `lanes.rs`, `lanes/`, `ready/lanes.luau` | Matches on lanes, as in a MOBA: the change `lanes`, the heroes, and the scripts that play them. `rules.rs` has every setting, `change.rs` the change `match`, `scenery.json` the places, `abilities.json` the ready abilities |
 | `ship.rs`, `ship/` | Games as their own programs: `game.json`, which files go along, the icon and name in the exe (`program.rs`), and what players see around the game (`face.rs`). The window for it is `editor/export.rs` |
 | `script.rs` | Luau scripts. `GUIDE` in it is what AI tools read. `script/keep.rs` is what they save |
 | `controls.rs`, `pad.rs` | Actions by name with their keys and gamepad buttons, and reading gamepads on a thread of its own (Windows only, other systems get a stand-in) |
@@ -135,6 +135,8 @@ Without a window the graphics card is only started for pictures: use `let_card_g
 - `PlayerSettings::quicken` switches it on everywhere, and also sets speed, jumps, gravity and the camera to what fits, where they are still the usual ones.
 - Speed is what the moves are about. The ground slows everybody by a part of their speed each second (`grip`), slides and the air take less, and hills give some. Nothing else cuts it off, apart from a jump at the wrong moment of a dash.
 - In the air steering adds speed only up to `air_steer` in its own direction, so turning while steering to the side goes round corners. Gravity is the same up and down, and every jump is as high as the last, however long the key is held.
+- Moves flow into each other, and every such pair has a test: a climb into a slide, jump or dash, a dash into a slide or a long jump, landings into slides, and so on.
+  Buttons pressed a little early count when the move before ends. Keep that for every new move.
 - Each move has a test in `player/agile.rs` with its distance, speed and cost. The starter game `rooftop-run` uses all of them, and the test `the_rooftops_can_be_run` plays it to the end. Run both after every change to how players move.
 - Speeds, times and distances were tuned to how the best of these games feel, so change them only when asked, and the test with them. Code, files, names and animations are our own: take none from other games.
 - `wall_run`, `roll` and `glide` are off (0) unless a game wants them. Holding jump also climbs over ledges, and running along walls gets in the way of jumping off them. Whatever a move does to the fall, it does alone: `player.rs` leaves gravity out for it.
@@ -152,8 +154,12 @@ To see what a crowd costs: `cargo test --release -p railshot crowd -- --ignored 
 ## Games with lanes
 
 The op `lanes` in `change_scene` makes a whole map for two sides, as in a MOBA: `lanes` 1 to 4, `length`, `heroes` for each side or a list of them, `skill`, and `scenery`
-(`gaslight`, or `none` to build your own place around the rules). It is in `lanes.rs`, which only puts simpler ops together, and the shelf Lanes of the editor uses the same.
+(`gaslight`, `blossom`, `ruins`, `neon`, `winter`, or `none` to build your own place around the rules). It is in `lanes.rs`, which only puts simpler ops together, and the shelf Lanes of the editor uses the same.
+To change a match, read `lanes_guide` and use the op `match`: heroes, abilities, rules, sides, troops, towers, creatures, shops, and `map` to make it anew with everything else kept.
+People do the same in the editor: the button Change the match in the settings of the scene, and the settings of every champion, tower, creature, boon and shop (`editor/matches.rs`).
 Start a new game from the starter `gaslight-lanes`. The blocks are in `kit/gaslight.rs`, the heroes' looks and abilities in `lanes/`.
+- Every setting stands once, in the tables of `lanes/rules.rs`: the checks, `lanes_guide` and the editor come from there, and a test compares them with the scripts.
+- A scenery is data too: which blocks stand for the pieces of the map, the materials of ground and ways, and a graphics style. Add one in `lanes/scenery.json`, and the editor, the guide and a test that plays it have it at once.
 - `ready/lanes.luau` is the heart: waves, troops, shots, money, health bars, the small map, who wins. `tower`, `champion`, `camp`, `boon` and `market` talk to it in messages.
   Everybody who fights stands in `player.data.field.all`, the match in `player.data.lanes`. Both are saved, so never put a function in there.
 - `champion` plays the player's body and those of the computer with the same rules. A new ability is data, not code: `does` is bolt, blast, zone, dash, shield, heal or pull.
@@ -161,6 +167,8 @@ Start a new game from the starter `gaslight-lanes`. The blocks are in `kit/gasli
 - There is no multiplayer: everybody but the player is played by the computer.
 - To see a whole match in numbers in under a minute: `LANES_MINUTES=14 LANES_BOTS=1 cargo test --profile fast -p railshot a_match -- --ignored --nocapture`.
   `LANES_SCRIPTS=folder` tries changed scripts without building. An even match should be won between 12 and 20 minutes.
+- Champions shoot and cast with their arms while their legs walk on (`Motion.upper`, `aim`), and with `player.strafes` they walk sideways and backwards. Blows land when the arm is there, not when it starts.
+- Coats, golems and the giant have bones and clips from `kit/puppet.rs`. Those that belong to a crowd (`Rig.crowd`) stand still and are drawn together when far away. Keep that, it is what a full lane costs.
 - All names, figures and places are our own. Take nothing from other games.
 
 ## Saved games, keys and gamepads
@@ -183,7 +191,10 @@ Hard parts made with 3D Builds are in `kit/parts/`, read by `kit/parts.rs`, and 
 All characters of one height have the same box, so changing hair or clothes never stretches those already placed.
 
 `import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the
-same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, jump and fall play by themselves.
+same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, sprint, jump and fall play by themselves.
+`Stop`, `Land`, `LandRun`, `AirJump`, `DashJump`, `WallJump` and `SlideUp` lead from one thing into the next where a model has them (`Motion::lead` in `rig.rs`).
+How the anime characters move is made by `tools/motion/anime_moves.py`, which writes `kit/anime_moves.glb`: change the script, run it, and look at it with
+`preview.py` beside it. Every new animation goes on with the speed that the limbs had (`rig/heft.rs`), so nothing needs the same first picture.
 Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.
 Characters look towards +Z in their files. Changing faces (morph targets) are not supported yet.
 

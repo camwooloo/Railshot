@@ -4,7 +4,9 @@
 -- wave: seconds between two waves (28), first: seconds until the first one (8), size: how big waves are (1), grows: how much stronger troops get a minute (0.1).
 -- troops: {runner, bruiser, mender}, each with any of health, damage, rest, reach, speed, worth. sends: which sides send troops (["player", "enemy"]).
 -- teams: {player = {name, color}, enemy = {name, color}}. income: money a second for every champion (1.6). limit: minutes after which the better side wins (none).
+-- crumble: minutes after which towers take more harm with each minute, so that a match comes to an end (9).
 -- A troop looks like the hidden object "Troop KIND player" or "Troop KIND enemy" in the scene. Change their models to change all troops.
+-- Troops with animations walk by themselves, and play those that are called Shoot, Strike, Mend, Hurt and Defeat. Others glide and lean.
 -- Messages: "wave", "fallen" {id, name, kind, team, at, by, worth}, "tower_down", "match_over" {won, team}. send("surrender", team) ends it. player.data.lanes holds the state.
 local set = self.data
 local KINDS = {
@@ -23,6 +25,7 @@ local TEAMS = { "player", "enemy" }
 local wide = set.wide or 4
 local every_wave, grows = set.wave or 28, set.grows or 0.1
 local income, limit = set.income or 1.6, set.limit
+local crumble = set.crumble or 9
 local quiet = false                     -- while a cutscene plays
 
 -- Everything that fights stands in `all` by its id, and the state of the match is kept in `M`. Both go into saved games.
@@ -34,6 +37,7 @@ if not M then
     M = { time = 0, wave = 0, next = set.first or 8, troops = {}, free = {}, shots = {}, balls = {}, feed = {}, sides = {}, names = {} }
     player.data.lanes = M
 end
+M.crumble = crumble
 for _, team in TEAMS do
     local own = (set.teams or {})[team] or {}
     M.sides[team] = M.sides[team] or { kills = 0, towers = 0, lost = 0, strong = 0, strong_until = 0 }
@@ -172,7 +176,16 @@ local function spare(s)
     s.ball = nil
 end
 local hurt_troop
+-- What a champion has dealt in one go, for the number beside the middle of the view.
+local function dealt(who, much)
+    local by = all[who or -1]
+    if by and by.you then
+        if time() > (by.dealt_at or 0) + 0.9 then by.dealt = 0 end
+        by.dealt, by.dealt_at = (by.dealt or 0) + much, time()
+    end
+end
 local function strike(s, id, u, share)
+    if u.kind ~= "tower" and u.kind ~= "core" then dealt(s.who, s.damage * share) end
     if u.kind == "troop" then
         hurt_troop(u, s.damage * share * (s.troops or 1), s.who, s)
     else
@@ -190,10 +203,12 @@ local function land(s, id)
             end
         end
     else
-        if s.effect then effect(s.effect, at, { size = 0.6, color = s.color }) elseif s.big then burst(at, { count = 6, speed = 3, size = 0.05, color = s.color }) end
+        if s.effect then effect(s.effect, at, { size = 0.6, color = s.color }) elseif s.big then burst(at - (s.way or vec(0, 0, 0)) * 0.15, { count = 5, speed = 2.6, size = 0.035, color = s.color }) end
         if id and all[id] then strike(s, id, all[id], 1) end
     end
 end
+-- Shots are streaks that point to where they fly, and things that burst are round.
+local function along_way(way) return vec(-math.deg(math.asin(math.clamp(way.y, -1, 1))), math.deg(math.atan2(way.x, way.z)), 0) end
 local function fly(dt)
     local shots = M.shots
     for i = #shots, 1, -1 do
@@ -209,15 +224,17 @@ local function fly(dt)
             continue
         end
         if not s.ball then
-            s.key = `{s.color or "#ffd27a"} {s.size or 0.2}`
+            local w = s.size or 0.2
+            local long = if s.radius or s.pull then w else math.clamp(s.speed * 0.022, w * 2, 1.5)
+            s.key = `{s.color or "#ffd27a"} {w} {long}`
             M.balls[s.key] = M.balls[s.key] or {}
             local b = table.remove(M.balls[s.key])
             if not b or not b.exists then
-                local w = s.size or 0.2
-                b = spawn{ name = "Shot", shape = "sphere", material = "glowing", size = vec(w, w, w), position = s.at, tint = s.color or "#ffd27a", glow = 2.2, solid = false }
+                b = spawn{ name = "Shot", shape = "sphere", material = "glowing", size = vec(w * (if long > w then 0.45 else 1), w * (if long > w then 0.45 else 1), long), position = s.at, tint = s.color or "#ffd27a", glow = 0.45, solid = false }
             end
             s.ball, s.from, s.floor = b, s.at, s.at.y
             b:move_to(s.at)
+            if s.way then b.rotation = along_way(s.way) end
             if not s.to then
                 -- Walls stand still, so how far it can fly is known from the start. Those who fight don't count as walls.
                 local from, far = s.at, 0
@@ -249,6 +266,7 @@ local function fly(dt)
                     struck = s.to
                 else
                     s.at += to / gap * step
+                    s.ball.rotation = along_way(to / gap)
                 end
             end
         else
@@ -344,6 +362,22 @@ local function place_bars()
 end
 
 -- TROOPS
+-- What a troop can play, by the kind of its model: nothing is asked twice.
+local plays = {}
+local function play(t, name, how)
+    local key = `{t.type} {t.team}`
+    local can = plays[key]
+    if not can then
+        can = {}
+        for _, n in t.who.animations do can[n] = true end
+        plays[key] = can
+    end
+    if can[name] then
+        t.who:animate(name, how)
+        return true
+    end
+    return can.Walk == true
+end
 local patterns = {}
 local function pattern(kind, team)
     local key = `{kind} {team}`
@@ -378,18 +412,30 @@ local function send_troop(kind, team, lane, back, side)
     all[t.id] = t
     -- It stands with its middle half its height above its feet.
     t.lift = who.size.y * 0.5
+    t.alive = #who.animations > 0
+    if t.alive then who:rest() end
     who:move_to(at + vec(0, t.lift, 0))
 end
 
-local function gone(t, i)
-    all[t.id] = nil
+-- Whoever is beaten stays for a moment, and is used again after that.
+local function away(t)
     if t.who.exists then
         t.who:move_to(t.at - vec(0, 7, 0))
         local key = `{t.type} {t.team}`
         M.free[key] = M.free[key] or {}
         table.insert(M.free[key], t.who)
     end
+end
+local function gone(t, i)
+    all[t.id] = nil
     table.remove(M.troops, i)
+    local d = t.at - camera.position
+    if t.alive and t.who.exists and d.x * d.x + d.z * d.z < 2500 and play(t, "Defeat", { hold = true }) then
+        M.beaten = M.beaten or {}
+        table.insert(M.beaten, { who = t.who, type = t.type, team = t.team, at = t.at, till = M.time + 1.9 })
+    else
+        away(t)
+    end
 end
 
 function hurt_troop(t, much, by, how)
@@ -401,6 +447,10 @@ function hurt_troop(t, much, by, how)
     if by and all[by] then
         if all[by].kind == "champion" then all[by].seen_hit = t.id end
         t.angry, t.angry_until = by, M.time + 1.5
+        if all[by].kind == "champion" and t.alive and t.health > 0 and not t.blow and M.time > (t.flinched or 0) + 0.45 then
+            t.flinched = M.time
+            play(t, "Hurt")
+        end
     end
     if how and how.pull and how.from then
         local s = along(t.lane, how.from)
@@ -408,7 +458,7 @@ function hurt_troop(t, much, by, how)
     end
     if t.health <= 0 then
         local killer = by and all[by]
-        burst(t.at + vec(0, 1, 0), { count = 9, speed = 3, size = 0.06, color = M.sides[t.team].color })
+        burst(t.at + vec(0, 1, 0), { count = if t.alive then 5 else 9, speed = 2.4, size = 0.05, color = M.sides[t.team].color })
         if killer and killer.kind == "champion" then
             if killer.you then sound("coin", { volume = 0.5, pitch = 1 + math.random() * 0.15 }) end
             killer.last_hits = (killer.last_hits or 0) + 1
@@ -472,6 +522,20 @@ local function march(dt, count)
             continue
         end
         local K = KINDS[t.type]
+        if t.blow and now >= t.blow_at then
+            local id, foe = t.blow, all[t.blow]
+            t.blow = nil
+            if foe and (foe.health or 1) > 0 and (t.stun or 0) <= now then
+                local to = unit(place(foe) - t.at)
+                if foe.kind == "troop" then
+                    hurt_troop(foe, t.damage, t.id)
+                else
+                    send("hit", { object = id, damage = t.damage * (if foe.kind == "champion" then 0.6 else 1), from = t.at, by = t.team, who = t.id })
+                end
+                local d = t.at - eye
+                if d.x * d.x + d.z * d.z < 900 then burst(t.at + to * (t.wide + 0.7) + vec(0, t.tall * 0.6, 0), { count = 5, speed = 2.6, size = 0.04, color = "#ffe2b0" }) end
+            end
+        end
         t.think -= dt
         if t.think <= 0 then
             t.think = 0.2
@@ -499,19 +563,16 @@ local function march(dt, count)
                 end
             elseif now >= t.ready then
                 t.ready = now + K.rest * (0.9 + math.random() * 0.2)
-                if not (K.heals and mend(t, K)) then
+                if K.heals and mend(t, K) then
+                    play(t, "Mend")
+                elseif K.shoots then
+                    play(t, "Shoot")
                     t.lunge = now + 0.25
-                    if K.shoots then
-                        table.insert(M.shots, { at = t.at + vec(0, t.tall * 0.7, 0) + unit(to) * 0.5, speed = 22, to = t.target, team = t.team, who = t.id, damage = t.damage * (if foe.kind == "tower" or foe.kind == "core" then 0.8 elseif foe.kind == "champion" then 0.6 else 1), size = 0.14, color = M.sides[t.team].color })
-                    else
-                        local hurts, id = t.damage, t.target
-                        if foe.kind == "troop" then
-                            hurt_troop(foe, hurts, t.id)
-                        else
-                            send("hit", { object = id, damage = hurts * (if foe.kind == "champion" then 0.6 else 1), from = t.at, by = t.team, who = t.id })
-                        end
-                        burst(t.at + unit(to) * (t.wide + 0.6) + vec(0, t.tall * 0.6, 0), { count = 3, speed = 2, size = 0.05, color = M.sides[t.team].color })
-                    end
+                    table.insert(M.shots, { at = t.at + vec(0, t.tall * 0.68, 0) + unit(to) * 0.55, speed = 24, to = t.target, team = t.team, who = t.id, damage = t.damage * (if foe.kind == "tower" or foe.kind == "core" then 0.8 elseif foe.kind == "champion" then 0.6 else 1), size = 0.1, color = M.sides[t.team].color })
+                else
+                    -- The blow lands when the fist is there.
+                    play(t, "Strike")
+                    t.blow, t.blow_at, t.lunge = t.target, now + 0.32, now + 0.25
                 end
             end
         else
@@ -530,12 +591,22 @@ local function march(dt, count)
             local want = math.atan2(look.x, look.z)
             local turn = (want - t.turn + 3.14159) % 6.28318 - 3.14159
             t.turn += turn * math.min(dt * 9, 1)
+            if t.alive then
+                t.who.position = at + vec(0, t.lift, 0)
+                t.who.rotation = vec(0, math.deg(t.turn), 0)
+                continue
+            end
             local lean = if moving then 7 elseif (t.lunge or 0) > now then 16 else 0
             t.lean = (t.lean or 0) + (lean - (t.lean or 0)) * math.min(dt * 10, 1)
             t.who.position = at + vec(0, t.lift + math.sin(now * 3.4 + t.bob) * 0.06, 0)
             t.who.rotation = vec(t.lean, math.deg(t.turn), math.sin(now * 2.1 + t.bob) * 2.5)
         end
     end
+end
+
+local function clear_beaten()
+    local b = M.beaten
+    if b and b[1] and b[1].till < M.time then away(table.remove(b, 1)) end
 end
 
 local function wave()
@@ -647,7 +718,7 @@ function start()
         if first.ahead.z > 0.1 then flip = -1 end
     end
     if set.display ~= false then
-        menu.show("hud-lanes", { player_name = M.sides.player.name, enemy_name = M.sides.enemy.name, player_kills = 0, enemy_kills = 0, player_towers = 0, enemy_towers = 0, clock = "0:00", feed = {}, next_wave = "" })
+        menu.show("hud-lanes", { player_name = M.sides.player.name, enemy_name = M.sides.enemy.name, player_color = M.sides.player.color, enemy_color = M.sides.enemy.color, player_kills = 0, enemy_kills = 0, player_towers = 0, enemy_towers = 0, clock = "0:00", feed = {}, next_wave = "" })
         if set.map ~= false and #lanes > 0 then menu.show("hud-map", { marks = {} }) end
         every(0.25, display)
         every(0.34, draw_map)

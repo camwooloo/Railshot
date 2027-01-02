@@ -4,12 +4,14 @@
 //! and where every bone is at a moment.
 
 use crate::limbs::{Below, Feet, Limbs};
-use crate::player::Act;
+use crate::player::{Act, Leap};
 use crate::world::STEP;
 use bytemuck::{Pod, Zeroable};
-use glam::{Mat4, Quat, Vec3, Vec4};
+use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+
+mod heft;
 
 /// Animations are kept as this many poses a second, and blended in between.
 pub const RATE: f32 = 30.0;
@@ -195,6 +197,10 @@ pub struct Rig {
     pub limbs: Option<Limbs>,
     /// Faces that it makes by itself for a moment now and then. None: it only blinks.
     pub moods: Vec<u8>,
+    /// How heavy it moves, see `heft.rs`. 0 for figures that don't care, 1 for a big man.
+    pub heft: f32,
+    /// One of a crowd, who stands well at rest: seen from far away it isn't bent, and all of its kind are drawn at once.
+    pub crowd: bool,
 }
 
 /// Where each joint has moved the shape, as the rows of a matrix. For the graphics card.
@@ -215,12 +221,20 @@ pub struct Head {
     balls: Vec<Ball>,
 }
 
+/// The bones from the hips to the chest.
+#[derive(Clone, Copy, Debug)]
+pub struct Trunk {
+    hips: usize,
+    spine: usize,
+    chest: usize,
+}
+
 impl Rig {
     /// `base` goes from the measure of the file to metres around the middle of the model.
     pub fn new(raw: Raw, base: Mat4, shares: Vec<Share>) -> Self {
         let back = base.inverse();
         let joints = raw.joints.iter().map(|(b, m)| (*b, *m * back)).collect();
-        let mut rig = Self { moods: vec![], limbs: Limbs::find(&raw.bones).filter(|_| raw.skin), bones: raw.bones, rest: raw.rest, joints, base, shares, clips: vec![], reach: Vec3::splat(0.5), height: 1.0, springs: raw.springs, balls: raw.balls };
+        let mut rig = Self { moods: vec![], heft: 0.0, crowd: false, limbs: Limbs::find(&raw.bones).filter(|_| raw.skin), bones: raw.bones, rest: raw.rest, joints, base, shares, clips: vec![], reach: Vec3::splat(0.5), height: 1.0, springs: raw.springs, balls: raw.balls };
         for c in raw.clips {
             rig.add(c);
         }
@@ -229,7 +243,12 @@ impl Rig {
 
     /// Take in an animation for exactly these bones. One of the same name is replaced.
     pub fn add(&mut self, mut c: Clip) {
+        // Who made it may know its speed better than what can be seen.
+        let own = c.speed;
         c.speed = self.keep_in_place(&mut c);
+        if own > 0.0 {
+            c.speed = own;
+        }
         match self.clips.iter_mut().find(|o| o.name.eq_ignore_ascii_case(&c.name)) {
             Some(old) => *old = c,
             None => self.clips.push(c),
@@ -248,6 +267,36 @@ impl Rig {
     }
     fn frame<'a>(&self, c: &'a Clip, i: usize) -> &'a [Place] {
         &c.places[i * self.bones.len()..][..self.bones.len()]
+    }
+    /// Where a body can be turned in its middle.
+    pub fn trunk(&self) -> Option<Trunk> {
+        let l = self.limbs.as_ref()?;
+        // The first bone above the hips that leads to the chest.
+        let mut spine = l.chest;
+        while let Some(p) = self.bones[spine].parent.map(usize::from).filter(|p| *p != l.hips) {
+            spine = p;
+        }
+        (spine != l.hips && self.bones[spine].parent == Some(l.hips as u16)).then_some(Trunk { hips: l.hips, spine, chest: l.chest })
+    }
+    fn hangs_on(&self, bone: usize, on: usize) -> bool {
+        let mut at = Some(bone);
+        while let Some(i) = at.filter(|i| *i >= on) {
+            if i == on {
+                return true;
+            }
+            at = self.bones[i].parent.map(usize::from);
+        }
+        false
+    }
+    /// How everything above a bone is turned.
+    fn turn_above(&self, pose: &[Place], bone: usize) -> Quat {
+        let mut turn = Quat::IDENTITY;
+        let mut at = self.bones[bone].parent;
+        while let Some(i) = at {
+            turn = pose[i as usize].turned() * turn;
+            at = self.bones[i as usize].parent;
+        }
+        turn
     }
     /// What a bone hangs on, in metres around the middle of the model.
     pub fn above(&self, pose: &[Place], bone: usize) -> Mat4 {
@@ -367,6 +416,11 @@ impl Rig {
         words.iter().find_map(|w| (0..self.clips.len()).filter(|i| fits(&self.clips[*i], w)).min_by_key(|i| self.clips[*i].name.len()))
     }
 
+    /// Its fastest way to go, if it has one beside running.
+    fn sprint(&self) -> Option<usize> {
+        self.role(SPRINT).filter(|s| Some(*s) != self.role(RUN))
+    }
+
     /// How it stands before anything has happened, and in the editor.
     pub fn still(&self, wanted: Option<&str>) -> Figure {
         let clip = match wanted {
@@ -464,13 +518,15 @@ impl Rig {
         let joints: Vec<_> = h.joints.iter().map(|(b, m)| (*b, Mat4::from_cols_array(m))).collect();
         let fits = rest.is_empty() && shares.iter().all(|s| s.joints.iter().all(|j| (*j as usize) < joints.len()));
         let skin = shares.iter().any(|s| s.parts[1] > 0);
-        fits.then_some(Self { moods: vec![], limbs: Limbs::find(&h.bones).filter(|_| skin), bones: h.bones, rest: places, joints, base: Mat4::from_cols_array(&h.base), shares, clips, reach: h.reach.into(), height: h.height, springs: h.springs, balls: h.balls })
+        fits.then_some(Self { moods: vec![], heft: 0.0, crowd: false, limbs: Limbs::find(&h.bones).filter(|_| skin), bones: h.bones, rest: places, joints, base: Mat4::from_cols_array(&h.base), shares, clips, reach: h.reach.into(), height: h.height, springs: h.springs, balls: h.balls })
     }
 }
 
 const IDLE: &[&str] = &["idle", "stand", "breath", "wait"];
 const WALK: &[&str] = &["walk"];
 const RUN: &[&str] = &["run", "jog", "sprint", "gallop"];
+/// Faster than running, for models that have both.
+const SPRINT: &[&str] = &["sprint", "gallop"];
 const JUMP: &[&str] = &["jump", "leap"];
 const FALL: &[&str] = &["fall", "air", "jump"];
 /// What agile players do. Models without such an animation run, jump or fall instead.
@@ -499,6 +555,8 @@ pub struct Going {
     pub speed: f32,
     /// Up or down, only while in the air.
     pub air: Option<f32>,
+    /// The same with its direction, in the world.
+    pub way: Vec3,
     /// How large it is, compared with the model.
     pub scale: f32,
     /// Where its middle is and how it is turned.
@@ -509,6 +567,8 @@ pub struct Going {
     /// What an agile player does, and how many seconds that takes. 0 for as long as the animation is.
     pub act: Act,
     pub seconds: f32,
+    /// How many jumps a player has made, and which was the last. None for everybody else.
+    pub leapt: Option<(u8, Leap)>,
 }
 
 /// Everything about a figure that swings by itself, in the world.
@@ -602,6 +662,30 @@ impl Swing {
     }
 }
 
+/// An animation that leads from one thing into the next and is left out as soon as something else begins.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Lead {
+    clip: usize,
+    rate: f32,
+    air: bool,
+    /// Only while it is about so fast.
+    speeds: (f32, f32),
+}
+
+/// What somebody did a step ago.
+#[derive(Clone, Copy, Debug, Default)]
+struct Was {
+    act: Act,
+    air: Option<f32>,
+    /// How many seconds in the air, and whether that began with a move of its own, so that no second jump is shown.
+    aloft: f32,
+    off: bool,
+    leapt: u8,
+    /// How fast it went lately.
+    fast: f32,
+    known: bool,
+}
+
 /// What one figure is playing.
 #[derive(Clone, Debug, Default)]
 pub struct Motion {
@@ -616,12 +700,26 @@ pub struct Motion {
     /// The pose to come from, and how far that is done.
     from: Option<Vec<Place>>,
     fade: f32,
+    /// What is left of the movement before this one, which runs out while this one begins.
+    carry: Option<Box<heft::Carry>>,
+    lean: heft::Lean,
     /// Seconds that this takes. 0 is the usual time.
     slow: f32,
     /// End what a script has started after so many seconds, before its own end.
     until: Option<f32>,
     started: bool,
+    /// Something short in between, such as a landing, as far as the model has it.
+    lead: Option<Lead>,
+    was: Was,
+    /// That one begins right now.
+    fresh: bool,
     swing: Swing,
+    /// What the arms and the chest do while the legs go on by themselves.
+    upper: Option<Box<Upper>>,
+    /// Where the chest is turned for that: to the left and up, in radians, a step ago and now.
+    aim: [Vec2; 2],
+    towards: Option<Vec3>,
+    stride: Stride,
     /// Made when it first stands on uneven ground that it has to fit.
     feet: Option<Box<Feet>>,
     /// Where physics has put the bones of somebody who has fallen, a step ago and now.
@@ -640,7 +738,68 @@ pub struct Face {
     pub wanted: Option<u8>,
 }
 
+/// An animation for everything from the spine up.
+#[derive(Clone, Debug)]
+struct Upper {
+    clip: usize,
+    time: f32,
+    rate: f32,
+    /// How many seconds it goes on after its end, in its last pose.
+    hold: f32,
+    /// How much of it counts, a step ago and now.
+    much: [f32; 2],
+    /// What it did before, when it starts again in the middle, and how much of that is left.
+    from: Option<(Vec<Place>, f32)>,
+}
+
+/// Somebody who looks one way and goes another turns their hips to where they go, and steps backwards when that is behind them.
+#[derive(Clone, Copy, Debug, Default)]
+struct Stride {
+    back: bool,
+    /// How far the hips are turned to the left, a step ago and now.
+    turn: [f32; 2],
+}
+
+const MOST_STRIDE: f32 = 1.05;
+
+impl Stride {
+    /// Returns whether the hips turn.
+    fn step(&mut self, g: &Going) -> bool {
+        let way = g.turn.inverse() * g.way;
+        let free = g.act == Act::None && g.air.is_none() && g.speed > 0.6 * g.scale.sqrt() && way.x.hypot(way.z) > 0.3;
+        let mut to = 0.0;
+        if free {
+            let side = way.x.atan2(way.z);
+            self.back = side.abs() > if self.back { 1.45 } else { 1.85 };
+            to = if self.back { side - std::f32::consts::PI * side.signum() } else { side };
+            // Those who just turn round a corner lean into it instead.
+            to = if to.abs() < 0.2 { 0.0 } else { to.clamp(-MOST_STRIDE, MOST_STRIDE) };
+        } else if g.speed < 0.3 {
+            self.back = false;
+        }
+        let now = self.turn[1];
+        let next = now + (to - now) * (1.0 - (-STEP * 11.0).exp());
+        self.turn = [now, if (next - to).abs() < 1e-3 { to } else { next }];
+        self.turn[0] != self.turn[1]
+    }
+}
+
 impl Motion {
+    /// Play something with the arms and the chest alone. `hold` is how long its last pose stays. Returns how many seconds it takes.
+    pub fn play_upper(&mut self, rig: &Rig, name: &str, rate: f32, hold: f32) -> Result<f32, String> {
+        let clip = rig.find(name).ok_or_else(|| no_such(rig, name))?;
+        if rig.trunk().is_none() {
+            return self.play(rig, name, rate, false);
+        }
+        let rate = rate.clamp(0.05, 20.0);
+        let (much, from) = self.upper.take().map_or(([0.0; 2], None), |u| (u.much, Some((u.pose(rig, 0.0), 1.0))));
+        self.upper = Some(Box::new(Upper { clip, time: 0.0, rate, hold: hold.clamp(0.0, 600.0), much, from }));
+        Ok(rig.clips[clip].seconds / rate)
+    }
+    /// Turn what `play_upper` plays towards somewhere, as seen in the world.
+    pub fn aim(&mut self, way: Vec3) {
+        self.towards = way.try_normalize();
+    }
     /// Which face to show: the one that a script wants, or an open one that blinks now and then.
     /// Between two blinks it sometimes makes one of its `moods`, so that the change hides behind closed eyes.
     pub fn shown_face(&self, moods: &[u8]) -> u8 {
@@ -665,19 +824,39 @@ impl Motion {
     }
 
     fn start(&mut self, rig: &Rig, clip: Option<usize>) {
-        if self.started {
-            self.from = Some(self.plain(rig, 1.0));
+        self.start_at(rig, clip, 0.0);
+    }
+    fn start_at(&mut self, rig: &Rig, clip: Option<usize>, time: f32) {
+        let flows = self.started && clip.is_some();
+        let old = flows.then(|| [self.whole(rig, 0.0), self.whole(rig, 1.0)]);
+        self.carry = None;
+        if self.started && !flows {
+            self.from = Some(self.whole(rig, 1.0));
             self.fade = 0.0;
         }
+        if flows {
+            self.from = None;
+        }
         self.until = None;
-        (self.clip, self.time, self.rate, self.loops) = (clip, 0.0, 1.0, true);
+        (self.clip, self.time, self.rate, self.loops) = (clip, time, 1.0, true);
         (self.started, self.once, self.stay) = (true, false, false);
+        if let (Some([a, b]), Some(c)) = (old, clip) {
+            // What it did before runs out while this begins.
+            // Backwards it comes from the other side.
+            let ahead = if self.stride.back && self.lead.is_none() { time + rig.clips[c].seconds - STEP } else { time + STEP };
+            let new = [time, ahead % rig.clips[c].seconds.max(STEP)].map(|t| rig.sample(c, t));
+            self.carry = Some(Box::new(heft::Carry::new([&a, &b], [&new[0], &new[1]], 0.30)));
+        }
     }
 
     /// Play something to its end, and then go on as before. Returns how many seconds it takes.
     pub fn play(&mut self, rig: &Rig, name: &str, rate: f32, stay: bool) -> Result<f32, String> {
         let clip = rig.find(name).ok_or_else(|| no_such(rig, name))?;
         self.start(rig, Some(clip));
+        // The wind-up of a blow has to be seen.
+        if let Some(c) = &mut self.carry {
+            c.seconds(0.17);
+        }
         (self.once, self.loops, self.rate, self.stay) = (true, false, rate.clamp(0.05, 20.0), stay);
         Ok(rig.clips[clip].seconds / self.rate)
     }
@@ -699,7 +878,7 @@ impl Motion {
         self.limp = None;
         let knee = rig.find("Kneel");
         self.start(rig, knee.or_else(|| rig.role(IDLE)));
-        (self.from, self.fade, self.slow) = (Some(pose), 0.0, 0.7);
+        (self.from, self.fade, self.slow, self.carry) = (Some(pose), 0.0, 0.7, None);
         if knee.is_some() {
             (self.once, self.loops, self.until) = (true, false, Some(0.75));
         }
@@ -708,6 +887,9 @@ impl Motion {
     /// End what a script has started.
     pub fn stop(&mut self) {
         (self.once, self.stay) = (false, false);
+        if let Some(u) = &mut self.upper {
+            u.hold = f32::MIN;
+        }
     }
     /// It has begun to play something, or to stand.
     pub fn playing_any(&self) -> bool {
@@ -734,7 +916,26 @@ impl Motion {
         self.fit(rig);
         self.seed = going.seed;
         self.age += STEP;
+        let turns = rig.limbs.is_some() && !self.lies() && self.stride.step(&going);
         let mut moves = if self.lies() { false } else { self.go_on(rig, wanted, going) };
+        moves |= turns;
+        let aim = self.towards.map_or(Vec2::ZERO, |w| {
+            let w = going.turn.inverse() * w;
+            Vec2::new(w.x.atan2(w.z).clamp(-1.5, 1.5), w.y.clamp(-1.0, 1.0).asin().clamp(-1.0, 1.0))
+        });
+        self.aim = [if self.upper.as_ref().is_some_and(|u| u.much[1] > 0.0) { self.aim[1] } else { aim }, aim];
+        if let Some(u) = &mut self.upper {
+            moves = true;
+            if !u.step(rig.clips[u.clip].seconds) || self.limp.is_some() {
+                self.upper = None;
+            }
+        }
+        if rig.heft > 0.0 && !self.lies() {
+            // Moves such as a slide lean by themselves.
+            let busy = going.act != Act::None && going.act != Act::Crouch;
+            let free = Going { air: going.air.or(busy.then_some(0.0)), ..going };
+            moves |= self.lean.step(rig.heft, &free, rig.role(&["land"]).is_none());
+        }
         if let Some((eye, below)) = ground.filter(|_| rig.limbs.is_some() && !self.lies()) {
             let pose = self.plain(rig, 1.0);
             moves |= self.feet.get_or_insert_default().step(rig, &pose, &going, eye, below);
@@ -754,27 +955,35 @@ impl Motion {
     fn go_on(&mut self, rig: &Rig, wanted: Option<&str>, going: Going) -> bool {
         let over = self.clip.is_none_or(|c| self.time >= self.until.unwrap_or(f32::MAX).min(rig.clips[c].seconds));
         if !self.once || over && !self.stay {
+            let was = self.was.act;
             let (clip, rate) = match wanted {
                 Some("none") => (None, 1.0),
                 Some(name) => (rig.find(name), 1.0),
-                None => self.choose(rig, going),
+                None => self.lead(rig, going).unwrap_or_else(|| self.choose(rig, going)),
             };
-            if !self.started || self.once || clip != self.clip {
+            let again = wanted.is_none() && self.lead.is_some() && self.fresh;
+            if !self.started || self.once || clip != self.clip || again {
                 // From walking to running, the feet stay in step.
-                let step = |c: Option<usize>| c.is_some() && (c == rig.role(WALK) || c == rig.role(RUN));
+                let step = |c: Option<usize>| c.is_some() && (c == rig.role(WALK) || c == rig.role(RUN) || c == rig.sprint());
                 let part = self.clip.filter(|_| step(self.clip) && step(clip)).map(|c| self.time / rig.clips[c].seconds);
                 let rising = self.until.is_some();
-                self.start(rig, clip);
-                self.slow = if rising { 0.5 } else { 0.0 };
-                if let (Some(part), Some(c)) = (part, clip) {
-                    self.time = part.fract() * rig.clips[c].seconds;
+                let time = if let (Some(part), Some(c)) = (part, clip) { part.fract() * rig.clips[c].seconds } else { 0.0 };
+                let changed = was != going.act;
+                self.start_at(rig, clip, time);
+                if let Some(c) = &mut self.carry {
+                    c.seconds(if changed && matches!(was, Act::Dash | Act::Roll) && self.lead.is_some_and(|l| l.air) { 0.5 } else { length(going, self.lead, changed) });
                 }
-                self.loops = wanted.is_some() || going.air.is_none() || going.act != Act::None && going.seconds == 0.0;
+                self.slow = if rising { 0.5 } else { 0.0 };
+                self.loops = wanted.is_some() || self.lead.is_none() && (going.air.is_none() || clip == rig.role(&FALL[..1]) || going.act != Act::None && going.seconds == 0.0);
             }
             self.rate = rate;
         }
-        let fading = self.from.is_some();
-        if fading {
+        let carried = self.carry.is_some();
+        if self.carry.as_mut().is_some_and(|c| !c.step()) {
+            self.carry = None;
+        }
+        let fading = self.from.is_some() || carried;
+        if self.from.is_some() {
             self.fade += STEP / self.over();
             if self.fade >= 1.0 {
                 (self.from, self.slow) = (None, 0.0);
@@ -784,13 +993,59 @@ impl Motion {
         let seconds = rig.clips[c].seconds;
         let still = !self.loops && self.time >= seconds;
         self.time += STEP * self.rate;
-        self.time = if self.loops { self.time % seconds } else { self.time.min(seconds) };
+        self.time = if self.loops { self.time.rem_euclid(seconds) } else { self.time.clamp(0.0, seconds) };
         fading || !still
+    }
+
+    /// What comes between the last thing and the next: jumps of every kind, landings, getting up from a slide and stopping.
+    fn lead(&mut self, rig: &Rig, g: Going) -> Option<(Option<usize>, f32)> {
+        self.fresh = false;
+        let k = g.scale.max(1e-3);
+        let speed = g.speed / k.sqrt();
+        let old = self.was;
+        let now = &mut self.was;
+        (now.act, now.air, now.known) = (g.act, g.air, true);
+        now.fast = speed.max(old.fast - (old.fast + 4.0) * 3.0 * STEP);
+        now.aloft = if g.air.is_some() { old.aloft + STEP } else { 0.0 };
+        now.off = g.air.is_some() && (old.off || g.act != Act::None);
+        let jump = g.leapt.filter(|l| l.0 != old.leapt && old.known && g.air.is_some());
+        now.leapt = g.leapt.map_or(0, |l| l.0);
+        now.off |= jump.is_some();
+        let find = |name: &str, rate: f32, air: bool, speeds: (f32, f32)| rig.find(name).map(|clip| Lead { clip, rate, air, speeds });
+        let any = (0.0, f32::MAX);
+        let paced = (speed / 8.8).clamp(0.6, 1.4);
+        let new = if g.act != Act::None {
+            self.lead = None;
+            None
+        } else if let Some((_, kind)) = jump {
+            find(match kind { Leap::Ground => "Jump", Leap::Air => "AirJump", Leap::Dash => "DashJump", Leap::Wall => "WallJump" }, 1.0, true, any)
+        } else if let (None, Some(_)) = (g.air, old.air.filter(|f| *f < -2.5 * k.sqrt() && old.aloft > 0.2)) {
+            if speed > 3.0 { find("LandRun", paced, false, (2.0, f32::MAX)) } else { find("Land", 1.0, false, (0.0, 3.4)) }
+        } else if old.act == Act::Slide && g.air.is_none() && speed > 2.0 {
+            find("SlideUp", paced, false, (1.6, f32::MAX))
+        } else if g.air.is_none() && self.lead.is_none() && speed < 1.2 && old.fast > 4.0 && self.clip.is_some_and(|c| Some(c) == rig.role(WALK) || Some(c) == rig.role(RUN) || Some(c) == rig.sprint()) {
+            self.was.fast = speed;
+            find("Stop", 1.0, false, (0.0, 1.8))
+        } else {
+            None
+        };
+        // Nobody lands or stops ahead who goes backwards.
+        let new = new.filter(|l| l.air || !self.stride.back);
+        if let Some(l) = new {
+            (self.lead, self.fresh) = (Some(l), true);
+        }
+        let l = self.lead?;
+        let over = !self.fresh && (self.clip != Some(l.clip) || self.time >= rig.clips[l.clip].seconds);
+        if over || l.air != g.air.is_some() || speed < l.speeds.0 || speed > l.speeds.1 {
+            self.lead = None;
+            return None;
+        }
+        Some((Some(l.clip), l.rate))
     }
 
     /// Standing, walking, running and jumping, as far as the model can do them.
     fn choose(&self, rig: &Rig, g: Going) -> (Option<usize>, f32) {
-        let (idle, walk, run) = (rig.role(IDLE), rig.role(WALK), rig.role(RUN));
+        let (idle, walk, run, sprint) = (rig.role(IDLE), rig.role(WALK), rig.role(RUN), rig.sprint());
         if g.act != Act::None
             && let Some(c) = rig.role(words(g.act))
         {
@@ -799,7 +1054,7 @@ impl Motion {
             return (Some(c), rate);
         }
         if let Some(up) = g.air
-            && let Some(c) = if up > 0.0 { rig.role(JUMP) } else { rig.role(FALL) }
+            && let Some(c) = if up > 0.0 && !self.was.off { rig.role(JUMP) } else { rig.role(FALL) }
         {
             // The same jump goes on when it turns into a fall.
             let same = rig.role(JUMP).filter(|j| self.clip == Some(*j) && rig.role(&FALL[..2]).is_none());
@@ -809,10 +1064,17 @@ impl Motion {
         if g.speed > 0.15 * k.sqrt() && (walk.is_some() || run.is_some()) {
             let pace = |c: Option<usize>, usual: f32| c.map(|c| rig.clips[c].speed).filter(|s| *s > 0.0).unwrap_or(usual) * k;
             let (slow, fast) = (pace(walk, 1.5), pace(run, 4.0));
+            let back = if self.stride.back { -1.0 } else { 1.0 };
             // Not to and fro between the two at the border.
-            let border = (slow.max(0.1) * fast.max(0.1)).sqrt() * if self.clip == run { 0.9 } else { 1.1 };
+            let border = (slow.max(0.1) * fast.max(0.1)).sqrt() * if self.clip == run || self.clip == sprint { 0.9 } else { 1.1 };
+            if let Some(s) = sprint {
+                let full = pace(sprint, 8.0);
+                if g.speed > (fast * full).sqrt() * if self.clip == sprint { 0.93 } else { 1.04 } {
+                    return (Some(s), (g.speed / full).clamp(0.4, 2.5) * back);
+                }
+            }
             let (clip, own) = if walk.is_none() || run.is_some() && g.speed > border { (run, fast) } else { (walk, slow) };
-            return (clip, (g.speed / own).clamp(0.4, 2.5));
+            return (clip, (g.speed / own).clamp(0.4, 2.5) * back);
         }
         // A model with only one animation, such as a windmill, always plays it.
         (idle.or((rig.clips.len() == 1 && walk.is_none() && run.is_none()).then_some(0)), 1.0)
@@ -835,20 +1097,98 @@ impl Motion {
         if let Some(f) = &self.feet {
             f.apply(rig, &mut pose, t);
         }
+        if rig.heft > 0.0 {
+            self.lean.apply(rig, &mut pose, t);
+        }
         pose
     }
-    /// What the animation alone does.
+    /// What the animations do, with the legs towards where it goes and the chest towards where it looks.
     fn plain(&self, rig: &Rig, t: f32) -> Vec<Place> {
+        let mut pose = self.whole(rig, t);
+        let turn = self.stride.turn[0] + (self.stride.turn[1] - self.stride.turn[0]) * t;
+        let Some(trunk) = rig.trunk().filter(|_| turn != 0.0 || self.upper.is_some()) else { return pose };
+        let hips = &mut pose[trunk.hips];
+        hips.turn = (Quat::from_rotation_y(turn) * hips.turned()).normalize().to_array();
+        // The chest goes on looking ahead.
+        let spine = &mut pose[trunk.spine];
+        spine.turn = (Quat::from_rotation_y(-turn) * spine.turned()).normalize().to_array();
+        if let Some(u) = &self.upper {
+            let late = (1.0 - t) * STEP;
+            let much = u.much[0] + (u.much[1] - u.much[0]) * t;
+            u.apply(rig, trunk, &mut pose, late, much * much * (3.0 - 2.0 * much), self.aim[0].lerp(self.aim[1], t));
+        }
+        pose
+    }
+    /// What the animation of the whole body alone does.
+    fn whole(&self, rig: &Rig, t: f32) -> Vec<Place> {
         let late = (1.0 - t) * STEP;
-        let now = self.clip.map_or_else(|| rig.rest.clone(), |c| {
+        let mut now = self.clip.map_or_else(|| rig.rest.clone(), |c| {
             let seconds = rig.clips[c].seconds;
             let time = self.time - late * self.rate;
-            rig.sample(c, if time < 0.0 && self.loops { time + seconds } else { time })
+            rig.sample(c, if self.loops { time.rem_euclid(seconds.max(1e-3)) } else { time })
         });
+        if let Some(c) = &self.carry {
+            c.apply(&mut now, late);
+        }
         let Some(from) = &self.from else { return now };
         let k = (self.fade - late / self.over()).clamp(0.0, 1.0);
         let k = k * k * (3.0 - 2.0 * k);
         from.iter().zip(&now).map(|(a, b)| a.blend(b, k)).collect()
+    }
+}
+
+impl Upper {
+    /// Returns false when it is over and nothing of it is left.
+    fn step(&mut self, seconds: f32) -> bool {
+        self.time += STEP * self.rate;
+        let over = self.hold == f32::MIN || self.time > seconds + self.hold * self.rate;
+        let now = self.much[1];
+        self.much = [now, if over { (now - STEP / 0.26).max(0.0) } else { (now + STEP / 0.07).min(1.0) }];
+        if let Some(f) = &mut self.from {
+            f.1 -= STEP / 0.06;
+            if f.1 <= 0.0 {
+                self.from = None;
+            }
+        }
+        self.much != [0.0; 2]
+    }
+    fn pose(&self, rig: &Rig, late: f32) -> Vec<Place> {
+        let now = rig.sample(self.clip, (self.time - late * self.rate).clamp(0.0, rig.clips[self.clip].seconds));
+        match &self.from {
+            Some((from, left)) if from.len() == now.len() => now.iter().zip(from).map(|(a, b)| a.blend(b, left.clamp(0.0, 1.0))).collect(),
+            _ => now,
+        }
+    }
+    fn apply(&self, rig: &Rig, trunk: Trunk, pose: &mut [Place], late: f32, much: f32, aim: Vec2) {
+        let own = self.pose(rig, late);
+        let (below, own_below) = (rig.turn_above(pose, trunk.spine), rig.turn_above(&own, trunk.spine));
+        // How the spine and the chest are turned in the animation, and from there towards what is aimed at, half of it each.
+        let aimed = |part: f32| Quat::from_rotation_y(aim.x * part) * Quat::from_rotation_x(-aim.y * part);
+        let spine = own_below * own[trunk.spine].turned();
+        let chest = own[trunk.chest].turned();
+        for (i, o) in own.iter().enumerate() {
+            if rig.hangs_on(i, trunk.spine) {
+                let mut o = *o;
+                if i == trunk.spine {
+                    o.turn = (below.inverse() * aimed(0.5) * spine).normalize().to_array();
+                } else if i == trunk.chest {
+                    o.turn = ((aimed(0.5) * spine).inverse() * aimed(1.0) * spine * chest).normalize().to_array();
+                }
+                pose[i] = pose[i].blend(&o, much);
+            }
+        }
+    }
+}
+
+/// How many seconds it takes until nothing of the last movement is left. Quick moves have to be seen at once.
+fn length(g: Going, lead: Option<Lead>, changed: bool) -> f32 {
+    match (g.act, lead) {
+        (Act::Dash | Act::AirDash | Act::Climb | Act::Roll, _) => 0.20,
+        (Act::Slide, _) => 0.28,
+        (Act::None, Some(l)) => if l.air { 0.16 } else { 0.18 },
+        (Act::None, None) if !changed || g.air.is_some() => 0.30,
+        (Act::None, None) => 0.20,
+        _ => 0.26,
     }
 }
 
@@ -1028,6 +1368,44 @@ pub mod tests {
         }
     }
 
+    /// A whole run over the roofs: every move shows its own animation, and the limbs never jump on the way from one to the next.
+    #[test]
+    fn a_quick_player_flows_from_move_to_move() {
+        let rig = std::sync::Arc::unwrap_or_clone(crate::character::Character::read("{}").unwrap().make().unwrap().rig.unwrap());
+        let mut m = Motion::default();
+        let l = rig.limbs.clone().unwrap();
+        let (mut jumps, mut last, mut at) = (0u8, None::<Vec<Vec3>>, Vec3::Y);
+        // Steps, speed, up or down, move, its seconds, a jump, and what has to be seen at the end.
+        let (no, up, down) = (None, Some(4.0), Some(-6.0));
+        let way: &[(u32, f32, Option<f32>, Act, f32, Option<Leap>, &str)] = &[
+            (60, 0.0, no, Act::None, 0.0, None, "Idle"), (80, 8.8, no, Act::None, 0.0, None, "Sprint"), (30, 8.8, up, Act::None, 0.0, Some(Leap::Ground), "Jump"),
+            (20, 8.8, up, Act::None, 0.0, Some(Leap::Air), "AirJump"), (20, 9.0, up, Act::None, 0.0, Some(Leap::Air), "AirJump"), (80, 8.8, down, Act::None, 0.0, None, "Fall"), (20, 8.8, no, Act::None, 0.0, None, "LandRun"),
+            (81, 14.0, no, Act::Dash, 0.68, None, "Dash"), (40, 8.8, no, Act::None, 0.0, None, "Sprint"), (60, 14.0, no, Act::Slide, 0.0, None, "Slide"), (20, 9.0, no, Act::None, 0.0, None, "SlideUp"),
+            (40, 14.0, no, Act::Dash, 0.68, None, "Dash"), (40, 19.0, up, Act::None, 0.0, Some(Leap::Dash), "DashJump"), (56, 17.0, Some(0.0), Act::AirDash, 0.47, None, "AirDash"), (30, 2.0, down, Act::Wall, 0.0, None, "Wall"),
+            (30, 8.0, up, Act::None, 0.0, Some(Leap::Wall), "WallJump"), (50, 2.0, up, Act::Climb, 0.42, None, "Climb"), (60, 14.0, no, Act::Slide, 0.0, None, "Slide"), (90, 8.8, no, Act::None, 0.0, None, "Sprint"),
+            (25, 0.0, no, Act::None, 0.0, None, "Stop"), (80, 0.0, no, Act::None, 0.0, None, "Idle"), (40, 0.0, down, Act::None, 0.0, Some(Leap::Ground), "Jump"), (20, 0.0, no, Act::None, 0.0, None, "Land"), (40, 4.0, no, Act::None, 0.0, None, "Run"),
+        ];
+        let mut pace = 0.0f32;
+        for (k, (n, speed, air, act, seconds, leap, name)) in way.iter().enumerate() {
+            jumps += leap.is_some() as u8;
+            let mut most = 0.0f32;
+            for _ in 0..*n {
+                pace += (speed - pace) * 0.12;
+                at.z += pace * STEP;
+                m.step(&rig, None, Going { speed: pace, air: *air, act: *act, seconds: *seconds, leapt: Some((jumps, leap.unwrap_or_default())), scale: 1.0, at, ..Default::default() });
+                let pose = m.standing(&rig, 1.0);
+                let now: Vec<Vec3> = [l.hips, l.head, l.legs[0][2], l.legs[1][2], l.arms[0][2], l.arms[1][2]].map(|b| rig.at(&pose, b).w_axis.truncate()).to_vec();
+                if let Some(old) = &last {
+                    most = old.iter().zip(&now).fold(most, |m, (a, b)| m.max(a.distance(*b)));
+                }
+                last = Some(now);
+            }
+            println!("{k} {name}: {most:.3}");
+            assert_eq!(m.playing(&rig), Some(*name), "number {k}");
+            // A hand that is thrown ahead does up to 28 metres a second for a moment.
+            assert!(most < 0.24, "{name} jumps {most} m in a step");
+        }
+    }
     #[test]
     fn a_model_with_fewer_animations_can_take_over() {
         let r = rig();
