@@ -276,8 +276,9 @@ impl Shooter {
         let time = Arc::new(Time(Mutex::new((Duration::from_secs(1000), None))));
         time.run(!alone);
         let clock = time.clone();
-        // AI tools never start the reader of the installed game.
-        let home = if alone { PathBuf::new() } else { data.parent().unwrap_or(&data).to_path_buf() };
+        // The reader of the installed game is never started from here: it writes over files of the folder, which may be the
+        // only ones there are. Without a folder for it, the app says that it wasn't found.
+        let home = PathBuf::new();
         let usual = data.parent().unwrap_or(&data).to_path_buf();
         let options = Options {
             map: data.join(format!("{map}.map")),

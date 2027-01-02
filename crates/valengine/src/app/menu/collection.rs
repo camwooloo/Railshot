@@ -324,7 +324,9 @@ impl App {
                 self.carried.extracting = if begun { Reading::Now } else { Reading::Failed };
             }
             at[1] += size[1] + 10.0;
-            let (on, click) = (!self.request.reading, HudSound::MenuClick);
+            // without the reader they could not come back
+            let on = !self.request.reading && self.carried.extractor.available();
+            let click = HudSound::MenuClick;
             if kit.button_with("DELETE SKINS READ", at, size, Look::Plain, on, click) {
                 kit.ask("delete skins");
             }

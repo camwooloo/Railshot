@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 const INCOMPLETE: &str =
-    "incomplete skin in the data folder: choose it again to read it from the game";
+    "incomplete skin in the data folder. It can't be put together without the chunk";
 
 /// If it is a chunk list, gives the whole content instead. `file`: the path of the skin; the chunks are in ../chunks.
 pub fn join_chunks(b: Vec<u8>, file: &Path) -> Result<Vec<u8>> {
@@ -75,10 +75,9 @@ pub fn join_chunks(b: Vec<u8>, file: &Path) -> Result<Vec<u8>> {
         work();
     });
     if let Some(k) = broken.into_inner().unwrap() {
-        // the next time the skin is chosen it is read from the game again
-        let _ = std::fs::remove_file(place(&parts[k].0));
-        let _ = std::fs::remove_file(file);
-        return Err(INCOMPLETE.into());
+        // The original deletes both files here, to read them from the game again. This only says which one it is:
+        // the folder may hold things that nobody can read again.
+        return Err(format!("{INCOMPLETE} {}", parts[k].0));
     }
     drop(parts);
     Ok(whole)
@@ -157,5 +156,81 @@ mod packed {
         pub fn unpack(&self, _: &[u8], _: &mut [u8]) -> bool {
             false
         }
+    }
+}
+
+/// Chunks as the extractor packs them, put together again by Windows itself.
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use std::ffi::c_void;
+    use std::ptr::{null, null_mut};
+
+    #[link(name = "cabinet", kind = "raw-dylib")]
+    unsafe extern "system" {
+        fn CreateCompressor(algorithm: u32, allocation: *const c_void, to: *mut *mut c_void)
+        -> i32;
+        fn Compress(
+            handle: *mut c_void,
+            from: *const c_void,
+            size: usize,
+            to: *mut c_void,
+            room: usize,
+            gave: *mut usize,
+        ) -> i32;
+        fn CloseCompressor(handle: *mut c_void) -> i32;
+    }
+
+    fn pack(from: &[u8]) -> Vec<u8> {
+        let (mut h, mut gave, mut to) = (null_mut(), 0, vec![0; from.len() * 2 + 1024]);
+        // SAFETY: the sizes are those of the vectors, and the handle is closed once, at the end
+        unsafe {
+            assert_ne!(CreateCompressor(4, null(), &mut h), 0);
+            let (size, room) = (from.len(), to.len());
+            let good = Compress(
+                h,
+                from.as_ptr().cast(),
+                size,
+                to.as_mut_ptr().cast(),
+                room,
+                &mut gave,
+            );
+            assert_ne!(good, 0);
+            CloseCompressor(h);
+        }
+        to.truncate(gave);
+        to
+    }
+
+    #[test]
+    fn packed_chunks_come_back_and_nothing_is_deleted() {
+        let home = std::env::temp_dir().join(format!("valengine-chunks-{}", std::process::id()));
+        let parts: Vec<Vec<u8>> = (1..40u32)
+            .map(|k| (0..k * 3001).map(|i| (i * k / 7 % 251) as u8).collect())
+            .collect();
+        let mut list = b"TRAtJUNT".to_vec();
+        list.extend((parts.len() as i32).to_le_bytes());
+        let total = 4 + parts.iter().map(Vec::len).sum::<usize>();
+        list.extend((total as i64).to_le_bytes());
+        let name = |k: usize| format!("{k:02x}{}", "0".repeat(30));
+        for (k, p) in parts.iter().enumerate() {
+            list.push(k as u8);
+            list.extend([0; 15]);
+            list.extend((p.len() as i32).to_le_bytes());
+            let folder = home.join("chunks").join(&name(k)[..2]);
+            std::fs::create_dir_all(&folder).unwrap();
+            // some are stored as they are
+            let stored = if k % 5 == 0 { p.clone() } else { pack(p) };
+            std::fs::write(folder.join(name(k)), stored).unwrap();
+        }
+        let skin = home.join("skins/Red.weapon");
+        let whole = join_chunks(list.clone(), &skin).unwrap();
+        assert_eq!(whole, [b"TRAt".to_vec(), parts.concat()].concat());
+
+        let broken = home.join("chunks/01").join(name(1));
+        std::fs::write(&broken, b"no").unwrap();
+        assert!(join_chunks(list, &skin).unwrap_err().ends_with(&name(1)));
+        assert!(broken.exists());
+        std::fs::remove_dir_all(home).unwrap();
     }
 }
