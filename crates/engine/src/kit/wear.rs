@@ -6,16 +6,17 @@
 
 use super::brush::{Canvas, smooth};
 use glam::*;
+use std::borrow::Cow;
 
 /// A piece of clothing and its masks.
 pub struct Wear {
-    shape: &'static [u8],
-    masks: &'static [u8],
+    shape: Cow<'static, [u8]>,
+    masks: Cow<'static, [u8]>,
 }
 macro_rules! wear {
     ($name:literal) => { wear!($name, $name) };
     ($name:literal, $masks:literal) => {
-        Wear { shape: include_bytes!(concat!("wear/", $name, ".glb")), masks: include_bytes!(concat!("wear/", $masks, ".png")) }
+        Wear { shape: Cow::Borrowed(include_bytes!(concat!("wear/", $name, ".glb"))), masks: Cow::Borrowed(include_bytes!(concat!("wear/", $masks, ".png"))) }
     };
 }
 pub const TEE: Wear = wear!("street-tee");
@@ -41,8 +42,12 @@ pub struct Body {
 }
 
 impl Wear {
+    /// A piece of somebody's own, see `clothes.rs`.
+    pub fn own(shape: Vec<u8>, masks: Vec<u8>) -> Self {
+        Self { shape: Cow::Owned(shape), masks: Cow::Owned(masks) }
+    }
     pub fn read(&self) -> Result<Vec<Body>, String> {
-        let gltf::Gltf { document, blob } = gltf::Gltf::from_slice(self.shape).map_err(|e| format!("a piece of clothing can't be read: {e}"))?;
+        let gltf::Gltf { document, blob } = gltf::Gltf::from_slice(&self.shape).map_err(|e| format!("a piece of clothing can't be read: {e}"))?;
         let blob = blob.ok_or("a piece of clothing has no shapes in it")?;
         let bones: Vec<String> = document.skins().flat_map(|s| s.joints().map(|j| j.name().unwrap_or_default().to_string()).collect::<Vec<_>>()).collect();
         let mut all = vec![];
@@ -66,7 +71,7 @@ impl Wear {
 
     /// Its picture and the shade in its folds, in the colours for the cloth and the details. `own` may colour some places differently.
     pub fn paint(&self, main: Vec3, detail: Vec3, own: impl Fn(Vec2) -> Option<Vec3> + Sync) -> Result<(Canvas, Canvas), String> {
-        let masks = image::load_from_memory_with_format(self.masks, image::ImageFormat::Png).map_err(|e| format!("the masks of a piece of clothing can't be read: {e}"))?.to_rgb8();
+        let masks = image::load_from_memory_with_format(&self.masks, image::ImageFormat::Png).map_err(|e| format!("the masks of a piece of clothing can't be read: {e}"))?.to_rgb8();
         let (w, h) = masks.dimensions();
         let mask = |p: Vec2| masks.get_pixel(((p.x * w as f32) as u32).min(w - 1), ((p.y * h as f32) as u32).min(h - 1)).0.map(|v| v as f32 / 255.0);
         let mut color = Canvas::new(w as usize, main);

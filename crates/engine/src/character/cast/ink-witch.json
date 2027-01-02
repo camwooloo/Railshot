@@ -1,0 +1,8 @@
+{
+  "about": "Fantasy in the same ink: a long coat, a cape and a high crown",
+  "drawn": 1, "skin": "#f3d5c4", "height": 1.8, "head": 0.52, "stance": "graceful",
+  "eyes": { "color": "#6aa84f", "shape": "almond", "open": 0.45, "lashes": 0.7 },
+  "hair": { "style": "long", "color": "#2a2f3a", "tips": "#3f8f7a", "length": 0.8, "loose": 0.35, "pin": false },
+  "outfit": { "top": "wrap", "waist": "sash", "cut": "coat", "main": "#2f4a45", "second": "#e7dfcc", "accent": "#d2a54a", "lining": "#7a2f48", "scarf": false, "cape": true, "crown": "royal", "torn": 0.35 },
+  "armour": { "amount": "light", "style": "thorn", "metal": "#3a3a42" }
+}

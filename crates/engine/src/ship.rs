@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 /// The folders of a project that games can use. A feature with a folder of its own has to add it here.
-pub const FOLDERS: &[&str] = &["scenes", "scripts", "models", "materials", "sounds", "characters", "styles", "effects", "menus", "badges", "pictures", "fonts"];
+pub const FOLDERS: &[&str] = &["scenes", "scripts", "models", "materials", "sounds", "characters", "clothes", "styles", "effects", "menus", "badges", "pictures", "fonts"];
 /// Files beside them that always go along.
 const FILES: &[&str] = &[SETTINGS, "style.json", "discord.json", "controls.json", ICON];
 const SETTINGS: &str = "game.json";
@@ -296,7 +296,8 @@ fn walk(root: &Path, at: &str, files: &mut Vec<(String, u64)>) {
     for e in std::fs::read_dir(root.join(at)).into_iter().flatten().flatten() {
         let (Ok(kind), Some(name)) = (e.file_type(), e.file_name().to_str().map(String::from)) else { continue };
         let path = format!("{at}/{name}");
-        if name.starts_with('.') || name.ends_with(".tmp") {
+        if name.starts_with('.') || name.ends_with(".tmp") || at.starts_with("clothes/") && name.ends_with(".py") {
+            // Players don't need the script that made a piece of clothing.
             continue;
         }
         if kind.is_dir() {
@@ -498,7 +499,7 @@ fn missing(root: &Path, scenes: &[String], all: &[Item], notes: &mut Vec<String>
         }
         for name in scene.objects.iter().filter_map(|o| o.model.as_ref()) {
             let known = match name.strip_prefix(crate::character::PREFIX) {
-                Some(n) => has("characters", n) || crate::foes::look(name).is_some(),
+                Some(n) => has("characters", n) || crate::character::built_in(name).is_some(),
                 None => name.starts_with(crate::kit::PREFIX) || has("models", name),
             };
             if !known {

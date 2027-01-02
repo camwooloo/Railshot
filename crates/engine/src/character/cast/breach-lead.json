@@ -1,0 +1,9 @@
+{
+  "about": "For shooters: a vest with pouches, knee pads and a headset, drawn in ink",
+  "drawn": 1, "skin": "#d9a27c", "height": 1.78, "build": 0.58, "head": 0.58, "stance": "wary",
+  "face": { "brows": 0.65, "mood": 0.65 },
+  "eyes": { "color": "#d9a92f", "shape": "sharp", "open": 0.42 },
+  "hair": { "style": "short", "color": "#2a2a36", "tips": "#5d78b8", "length": 0.4, "loose": 0.45, "pin": false },
+  "outfit": { "top": "vest", "cut": "trousers", "main": "#4b5148", "second": "#2d3138", "accent": "#f07a2b", "scarf": false, "cape": false, "crown": "headset", "knee_pads": true, "gear": "#66705a", "shoes": "#3a3d40" },
+  "armour": { "amount": "none", "metal": "#4a4e52" }
+}

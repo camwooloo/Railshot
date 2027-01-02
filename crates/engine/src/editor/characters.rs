@@ -5,6 +5,7 @@ use super::widgets::{self as w, Kind, Palette, icon, look, spoken};
 use super::{Action, Editor, Facts};
 use crate::assets::Model;
 use crate::character::{self, Amount, Character, Crown, Cut, HairStyle, Maybe, PREFIX, Stance};
+use crate::clothes;
 use crate::doc::Doc;
 use crate::scene::Rgb;
 use egui::{Align2, Color32, Key, Rect, ScrollArea, Sense, Stroke, Ui, Vec2, pos2, vec2};
@@ -56,6 +57,10 @@ pub struct Page {
     photo: bool,
     /// Stand on the stage again with the camera where it belongs.
     fresh: bool,
+    /// Choose whom a new character begins as.
+    meeting: bool,
+    /// The project's own clothes. Read again when somebody else is opened, and when new ones were made.
+    wardrobe: Option<Vec<(String, clothes::Info)>>,
 }
 
 impl Default for Page {
@@ -73,6 +78,8 @@ impl Default for Page {
             rested: 0.0,
             photo: false,
             fresh: true,
+            meeting: false,
+            wardrobe: None,
         }
     }
 }
@@ -116,8 +123,11 @@ impl Editor {
         if !all.contains(&self.characters.open) {
             match all.first() {
                 Some(first) => self.characters.choose(first.clone()),
-                None => return self.nobody(ui, body, doc, actions),
+                None => return self.newcomers(ui, body, doc, true, actions),
             }
+        }
+        if self.characters.meeting {
+            return self.newcomers(ui, body, doc, false, actions);
         }
         if self.characters.fresh {
             let p = &mut self.characters;
@@ -208,10 +218,10 @@ impl Editor {
         let shown = p.known.get(&p.open).cloned().unwrap_or_else(|| p.kept.clone());
         if p.making.is_none() && shown != p.now {
             let (send, made) = channel();
-            let (now, ctx) = (p.now.clone(), ui.ctx().clone());
+            let (now, ctx, home) = (p.now.clone(), ui.ctx().clone(), doc.root.clone());
             p.making = Some((now.clone(), made));
             std::thread::spawn(move || {
-                let _ = send.send(now.make());
+                let _ = send.send(now.make_in(&home));
                 ctx.request_repaint();
             });
         }
@@ -230,14 +240,43 @@ impl Editor {
         }
     }
 
-    fn nobody(&mut self, ui: &mut Ui, body: Rect, doc: &mut Doc, actions: &mut Vec<Action>) {
+    /// Choose whom to begin as. `first` when nobody lives here yet.
+    fn newcomers(&mut self, ui: &mut Ui, body: Rect, doc: &mut Doc, first: bool, actions: &mut Vec<Action>) {
         let c = self.colours;
-        ui.painter().rect_filled(body, look::round(30.0), c.tile);
-        look::text(ui.painter(), body.center() - vec2(0.0, 50.0), Align2::CENTER_CENTER, "Nobody lives here yet", 26.0, 600.0, Color32::WHITE);
-        let (a, _) = look::pill(ui, &c, body.center() - vec2(92.0, 10.0), false, 50.0, Kind::Hot, Some(icon::PLUS), "Make someone");
-        if a.clicked() && let Err(e) = self.new_character(doc) {
+        let p = w::float(ui, &c, body.shrink(14.0), 30.0);
+        let all: Vec<Option<&str>> = character::CAST.iter().map(|x| Some(x.0)).chain([None]).collect();
+        // As large as fits in two rows.
+        let gap = 16.0;
+        let across = all.len().div_ceil(2);
+        let side = ((body.width() - 120.0) / across as f32 - gap).min((body.height() - 210.0) * 0.5 - gap - 24.0).clamp(60.0, 230.0);
+        let (wide, high) = (across as f32 * (side + gap) - gap, 2.0 * (side + 24.0) + gap);
+        let from = pos2(body.center().x - wide * 0.5, body.center().y - high * 0.5 + 32.0);
+        look::text(&p, pos2(body.center().x, from.y - 66.0), Align2::CENTER_CENTER, if first { "Nobody lives here yet. Who comes first?" } else { "Who is coming?" }, 24.0, 600.0, c.ink);
+        look::text(&p, pos2(body.center().x, from.y - 34.0), Align2::CENTER_CENTER, "Every face, colour and piece of clothing can be changed afterwards.", 14.0, 450.0, c.muted);
+        let mut chosen = None;
+        for (i, who) in all.iter().enumerate() {
+            let q = Rect::from_min_size(from + vec2((i % across) as f32 * (side + gap), (i / across) as f32 * (side + 24.0 + gap)), vec2(side, side + 24.0));
+            let picture = self.picture_of(ui, doc, &format!("{}{}", super::pictures::CAST, who.unwrap_or("plain")));
+            let a = w::card(ui, &c, q, &who.map_or("Painted".into(), spoken), picture, icon::PLUS, false, Sense::click());
+            let about = who.and_then(|n| character::CAST.iter().find(|x| x.0 == n)).and_then(|x| Character::read(x.1).ok()).map_or("In the painted look, in a jacket and torn skirts".into(), |x| x.about);
+            if a.on_hover_text(about).clicked() {
+                chosen = Some(*who);
+            }
+        }
+        if !first && w::tool(ui, &c, pos2(body.right() - 44.0, body.top() + 44.0), "Back", "Esc", icon::CLOSE, false) | ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.characters.meeting = false;
+        }
+        if let Some(who) = chosen && let Err(e) = self.new_character(doc, who) {
             actions.push(Action::Note(e));
         }
+    }
+    /// Choose whom a new character begins as.
+    pub fn meet(&mut self) {
+        self.characters.meeting = true;
+    }
+    /// Look for new clothes of the project.
+    pub fn forget_clothes(&mut self) {
+        self.characters.wardrobe = None;
     }
 
     /// Everyone in this project.
@@ -245,8 +284,8 @@ impl Editor {
         let c = self.colours;
         let p = w::float(ui, &c, r, 24.0);
         look::text(&p, r.min + vec2(18.0, 28.0), Align2::LEFT_CENTER, "Everyone", 17.0, 600.0, c.ink);
-        if w::tool(ui, &c, pos2(r.right() - 28.0, r.top() + 28.0), "A new character", "", icon::PLUS, false) && let Err(e) = self.new_character(doc) {
-            actions.push(Action::Note(e));
+        if w::tool(ui, &c, pos2(r.right() - 28.0, r.top() + 28.0), "A new character", "", icon::PLUS, false) {
+            self.characters.meeting = true;
         }
         if w::tool(ui, &c, pos2(r.right() - 64.0, r.top() + 28.0), "Another one like this", "", icon::COPY, false) {
             let from = self.characters.open.clone();
@@ -447,13 +486,18 @@ impl Editor {
         }
         let place = Rect::from_min_max(pos2(r.left() + 12.0, r.top() + 126.0), r.max - Vec2::splat(10.0));
         let tab = self.characters.tab;
-        let x = &mut self.characters.now;
+        let page = &mut self.characters;
+        let own = page.wardrobe.get_or_insert_with(|| clothes::names(&doc.root).into_iter().filter_map(|n| Some((clothes::info(&doc.root, &n).ok()?, n))).map(|(i, n)| (n, i)).collect());
+        let x = &mut page.now;
         w::column(ui, &format!("person {tab:?}"), place, |ui| match tab {
             Tab::Body => body(ui, &c, x),
             Tab::Face => face(ui, &c, x),
             Tab::Eyes => eyes(ui, &c, x),
             Tab::Hair => hair(ui, &c, x),
-            Tab::Clothes => clothes(ui, &c, x),
+            Tab::Clothes => {
+                dressed(ui, &c, x);
+                wardrobe(ui, &c, x, own);
+            }
             Tab::Armour => armour(ui, &c, x),
         });
     }
@@ -508,7 +552,7 @@ fn hair(ui: &mut Ui, c: &Palette, x: &mut Character) {
     w::switch(ui, c, "Curl on top", "One that stands up", &mut h.curl);
     w::switch(ui, c, "Feathered pin", "", &mut h.pin);
 }
-fn clothes(ui: &mut Ui, c: &Palette, x: &mut Character) {
+fn dressed(ui: &mut Ui, c: &Palette, x: &mut Character) {
     use character::{Top, Waist};
     let mut scarf = x.scarf();
     let o = &mut x.outfit;
@@ -534,6 +578,34 @@ fn clothes(ui: &mut Ui, c: &Palette, x: &mut Character) {
     w::switch(ui, c, "Cape", "", &mut o.cape);
     share(ui, c, "Torn", "How worn the cloth is", &mut o.torn);
     w::choice(ui, c, "On the head", &mut o.crown, &[(Crown::None, "Nothing"), (Crown::Crown, "Crown"), (Crown::Royal, "Royal crown"), (Crown::Mask, "Mask"), (Crown::Raven, "Raven mask"), (Crown::Headphones, "Headphones"), (Crown::Headset, "Headset"), (Crown::Helmet, "Helmet")]);
+}
+/// What was made for this project.
+fn wardrobe(ui: &mut Ui, c: &Palette, x: &mut Character, own: &[(String, clothes::Info)]) {
+    if x.look != character::Kind::Solid {
+        return;
+    }
+    w::title(ui, c, "Made for this project");
+    if own.is_empty() {
+        w::about(ui, c, "Nothing yet. Ask Claude for a piece, such as a hooded jumper. It makes new clothes with Blender, which is free.");
+    }
+    let pieces = &mut x.outfit.pieces;
+    for (name, info) in own {
+        let at = pieces.iter().position(|p| p.name == *name);
+        let (mut on, was) = (at.is_some(), at.is_some());
+        w::switch(ui, c, &spoken(name), &info.about, &mut on);
+        if on && !was {
+            // It takes the place of the one that was worn there.
+            pieces.retain(|p| info.replaces == clothes::Replaces::Nothing || own.iter().all(|o| o.0 != p.name || o.1.replaces != info.replaces));
+            pieces.push(clothes::Worn { name: name.clone(), color: None, detail: None });
+        } else if was && !on {
+            pieces.retain(|p| p.name != *name);
+        } else if let Some(p) = at.map(|i| &mut pieces[i]) {
+            ui.push_id(name, |ui| {
+                w::maybe(ui, c, "Colour", "", &mut p.color, info.color);
+                w::maybe(ui, c, "Details", "Prints, seams and edges", &mut p.detail, info.detail);
+            });
+        }
+    }
 }
 fn armour(ui: &mut Ui, c: &Palette, x: &mut Character) {
     use character::Style;

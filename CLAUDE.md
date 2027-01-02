@@ -153,8 +153,12 @@ Every setting has a good default. The code is in `character.rs` (settings, share
 `stance` sets how someone stands and walks, `build` and `head` the proportions, `outfit.top` a jacket, wrap, breastplate, shirt, tee or vest with pouches, `outfit.waist` a corset, belt or sash, `outfit.cut` skirts, a long coat, a robe or baggy trousers.
 Hard parts made with 3D Builds are in `kit/parts/`, read by `kit/parts.rs`, and take the colours of whoever wears them.
 Clothes with real folds (`kit/wear/`, read by `kit/wear.rs`) are made in Blender by the scripts in `tools/blender/`: `body.py` is the engine's own body,
-`trousers.py` and `tee.py` let the cloth fall, `finish.py` sews on pockets and writes a GLB with bones and a picture of masks. `gear.py` makes the vest, knee pads and helmet that lie on them. They need `pip install bpy numpy scipy pillow`.
+`trousers.py` and `tee.py` let the cloth fall, `finish.py` sews on pockets and writes a GLB with bones and a picture of masks. `gear.py` makes the vest, knee pads and helmet that lie on them. They need `pip install bpy numpy scipy pillow meshoptimizer`.
 `drawn` turns any character into a flat drawing with bold ink. The style `ink-pop` goes with it, and `color_edge` gives every look a line of pure colour beside things.
+`color_edge_uneven` lets those lines swell and break like ink. `hair.style` wild, `hair.loose` (thin strands) and `stance` casual belong to the drawn look too.
+Six ready characters in the drawn style are in `character/cast/` (`character::CAST`), for `start_from` and for the page that opens for a new character. Their pictures are `art/cast.jpg`, in the same order, with a plain one at the end.
+People make their own clothes in their own project: `clothes/NAME/` has `piece.glb`, `masks.png`, `piece.json` and the script `make.py`, and a character wears them with `outfit.pieces`. `clothes.rs` reads and checks them, `blender.rs` finds Blender and runs scripts without a window, and the AI tools are `clothes_guide`, `list_clothes` and `make_clothes`.
+Those scripts use `tools/blender/clothes.py` and `body.py`, which are compiled in and may need nothing but Blender and numpy. After a change there: `cargo test -p railshot -- --ignored makes_every_example` (needs Blender), and keep `blender/guide.txt` right.
 `outfit.crown` gives a crown, a mask, headphones, a headset or a helmet, `outfit.knee_pads` pads on trousers, `scarf: false` a high collar, and `torn` streaming rags. `thorn-queen` in the scene `crimson-hall` shows them.
 All characters of one height have the same box, so changing hair or clothes never stretches those already placed.
 

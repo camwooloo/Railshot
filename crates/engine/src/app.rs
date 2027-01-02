@@ -1854,7 +1854,11 @@ impl Engine {
             },
             // The editor has done these already.
             Next::Want(Want::Play | Want::Export) => {}
-            Next::Want(Want::NewCharacter) => note = self.editor.new_character(&mut self.doc).err(),
+            Next::Want(Want::NewCharacter) => note = {
+                self.editor.go_to(Desk::Characters);
+                self.editor.meet();
+                None
+            },
             Next::Want(Want::Import(path)) => note = Some(self.editor.bring_in(&mut self.doc, &path)),
             Next::Want(Want::Project(folder)) => {
                 let own = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -2120,6 +2124,27 @@ impl Engine {
                 Ok((file, to, _)) => drop(std::thread::spawn(move || r.reply.send(crate::roblox::publish::send(&file, &to, live)))),
                 Err(e) => drop(r.reply.send(Err(e))),
             }
+            return;
+        }
+        if r.command == "clothes_guide" {
+            // Asking Blender for its version can take a few seconds.
+            return drop(std::thread::spawn(move || r.reply.send(Ok(json!({ "blender": crate::blender::state(), "guide": crate::blender::guide() })))));
+        }
+        if r.command == "make_clothes" {
+            // Blender works beside everything else, and then this is asked again to put the piece on.
+            let (root, proxy, a) = (self.doc.root.clone(), self.proxy.clone(), r.args);
+            std::thread::spawn(move || {
+                let word = |k: &str| a[k].as_str();
+                let name = word("name").unwrap_or("");
+                let made = crate::blender::script(&root, name, word("script"), word("start_from")).and_then(|s| crate::blender::make(&root, name, &s, word("blender")));
+                match made {
+                    Ok(made) => {
+                        let args = json!({ "name": name, "on": a["wear_on"], "made": made });
+                        let _ = proxy.send_event(Wake::Request(Request { command: "wear_clothes".into(), args, reply: r.reply }));
+                    }
+                    Err(e) => drop(r.reply.send(Err(e))),
+                }
+            });
             return;
         }
         if r.command == "export_game" {
@@ -2561,6 +2586,29 @@ impl Engine {
                 self.doc.import_model(text("name")?, Path::new(text("path")?), how)
             }
             "make_character" => self.doc.make_character(text("name")?, &args["settings"], args["start_from"].as_str()),
+            "list_clothes" => {
+                let root = &self.doc.root;
+                let mut v = json!({ "clothes": crate::clothes::names(root).iter().map(|n| crate::clothes::describe(root, n)).collect::<Vec<_>>() });
+                if let Some(n) = args["script_of"].as_str() {
+                    v["script"] = json!(crate::blender::script(root, n, None, Some(n))?);
+                }
+                Ok(v)
+            }
+            // The second half of make_clothes.
+            "wear_clothes" => {
+                let on: Vec<String> = match &args["on"] {
+                    Value::Array(a) => a.iter().filter_map(|v| Some(v.as_str()?.to_string())).collect(),
+                    Value::String(s) => vec![s.clone()],
+                    _ => vec![],
+                };
+                let mut v = args["made"].clone();
+                match self.doc.wear(text("name")?, &on) {
+                    Ok(w) => v["worn_by"] = w,
+                    Err(e) => v["not_put_on"] = json!(e),
+                }
+                self.editor.forget_clothes();
+                Ok(v)
+            }
             "import_animations" => self.doc.import_animations(text("model")?, Path::new(text("path")?), args["name"].as_str()),
             "import_material" => {
                 self.doc.import_material(text("name")?, Path::new(text("folder")?), &args["settings"], args["directx_normals"] == true)
@@ -2686,6 +2734,7 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "preview_badge" => format!("Looked at the badge {}", of("name")),
         "press_menu" => "Pressed through a menu".into(),
         "make_character" => format!("Made the character {}", of("name")),
+        "make_clothes" | "wear_clothes" => format!("Made {} to wear", of("name")),
         "look_at_cutscene" => format!("Looked at the cutscene {}", of("name")),
         "camera" => "Moved the view".into(),
         "quality" => "Changed the quality".into(),

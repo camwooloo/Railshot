@@ -601,11 +601,16 @@ impl Editor {
         Ok(())
     }
 
-    /// Make an anime character. It is open on the page for characters then.
-    pub fn new_character(&mut self, doc: &mut Doc) -> Result<(), String> {
+    /// Make an anime character, as a copy of a ready one if there is one in `from`. It is open on the page for characters then.
+    pub fn new_character(&mut self, doc: &mut Doc, from: Option<&str>) -> Result<(), String> {
         let taken = doc.model_files();
-        let name = (1..).map(|n| format!("character-{n}")).find(|n| !taken.contains(&format!("{}{n}", character::PREFIX))).unwrap_or_default();
-        doc.make_character(&name, &serde_json::Value::Null, None)?;
+        let free = |n: &String| !taken.contains(&format!("{}{n}", character::PREFIX));
+        let name = match from {
+            Some(f) => std::iter::once(f.to_string()).chain((2..).map(|n| format!("{f}-{n}"))).find(free),
+            None => (1..).map(|n| format!("character-{n}")).find(free),
+        };
+        let name = name.unwrap_or_default();
+        doc.make_character(&name, &serde_json::Value::Null, from)?;
         self.characters.choose(format!("{}{name}", character::PREFIX));
         Ok(())
     }
@@ -935,6 +940,31 @@ mod tests {
         d.doc.make_character("twin", &serde_json::json!({ "height": 1.5 }), Some("aki")).unwrap();
         assert_eq!(d.doc.character("character/twin").unwrap(), Character { height: 1.5, ..c });
         assert!(d.doc.make_character("third", &serde_json::Value::Null, Some("nobody")).is_err());
+    }
+
+    #[test]
+    fn a_ready_character_moves_in_and_puts_on_new_clothes() {
+        use crate::clothes::{Info, Replaces, tests::put};
+        let mut d = Bench::new("cast");
+        // The page to choose somebody, without anybody and then with somebody.
+        for _ in 0..2 {
+            d.editor.home.as_mut().unwrap().open(Some(Desk::Characters));
+            d.editor.meet();
+            d.frame(vec![]);
+            d.editor.new_character(&mut d.doc, Some("night-owl")).unwrap();
+            d.frame(vec![]);
+        }
+        assert!(d.doc.model_files().iter().any(|m| m == "character/night-owl-2"));
+        for (name, replaces) in [("hood", Replaces::Top), ("coat", Replaces::Top), ("bag", Replaces::Nothing)] {
+            put(&d.doc.root, name, &Info { replaces, ..Default::default() });
+            d.doc.wear(name, &["night-owl".into()]).unwrap();
+        }
+        // The second top took the place of the first.
+        let worn: Vec<String> = d.doc.character("character/night-owl").unwrap().outfit.pieces.into_iter().map(|p| p.name).collect();
+        assert_eq!(worn, ["coat", "bag"]);
+        d.editor.forget_clothes();
+        d.frame(vec![]);
+        assert!(d.doc.wear("bag", &["nobody".into()]).is_err());
     }
 
     #[test]

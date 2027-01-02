@@ -3,7 +3,9 @@
 mod app;
 mod assets;
 mod audio;
+mod blender;
 mod character;
+mod clothes;
 mod controls;
 mod discord;
 mod dlss;

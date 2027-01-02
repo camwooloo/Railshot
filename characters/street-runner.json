@@ -1,34 +1,8 @@
 {
-  "about": "Somebody in plain clothes of today, drawn in ink. Suits the look ink-pop",
-  "drawn": 1,
-  "skin": "#f3d5c4",
-  "height": 1.72,
-  "head": 0.62,
-  "stance": "relaxed",
-  "eyes": {
-    "color": "#2fa39a",
-    "open": 0.4,
-    "tilt": 0.6
-  },
-  "hair": {
-    "style": "bob",
-    "color": "#f0603c",
-    "tips": "#ffd9a0",
-    "length": 0.35,
-    "fringe": 0.5,
-    "pin": false
-  },
-  "outfit": {
-    "top": "tee",
-    "cut": "trousers",
-    "main": "#45464e",
-    "second": "#f4f1ea",
-    "accent": "#18a9a4",
-    "scarf": false,
-    "cape": false,
-    "crown": "headphones"
-  },
-  "armour": {
-    "amount": "none"
-  }
+  "about": "Baggy clothes of today, wild hair and headphones, drawn in ink",
+  "drawn": 1, "skin": "#f3d5c4", "height": 1.72, "head": 0.62, "stance": "casual",
+  "eyes": { "color": "#2fa39a", "open": 0.4, "tilt": 0.6 },
+  "hair": { "style": "wild", "color": "#f0603c", "tips": "#ffd9a0", "length": 0.45, "loose": 0.5, "pin": false },
+  "outfit": { "top": "tee", "cut": "trousers", "main": "#45464e", "second": "#f4f1ea", "accent": "#18a9a4", "scarf": false, "cape": false, "crown": "headphones" },
+  "armour": { "amount": "none" }
 }
