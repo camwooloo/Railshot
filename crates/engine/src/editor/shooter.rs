@@ -13,6 +13,8 @@ pub enum Ask {
     Folder,
     /// A map, or one of the rooms.
     Open(String),
+    /// The open scene with our own weapons, which needs no folder.
+    Ours,
 }
 
 #[derive(Default)]
@@ -55,11 +57,16 @@ impl Editor {
             ui.painter().galley(q.min, g, c.ink);
             w::about(ui, &c, "Precise movement, recoil, bots, drills with their own editor, skins with their animations, and every setting that such a game needs. It is ValEngine, rewritten in Rust inside Railshot.");
             ui.add_space(4.0);
+            if w::wide(ui, &c, "Play the open scene", Some(icon::SCENE), if page.known.is_some() { Kind::Plain } else { Kind::Hot }) {
+                actions.push(Do::Shooter(Ask::Ours));
+            }
+            w::about(ui, &c, "With the weapons of Railshot: ten guns and a knife. They belong to nobody else, so you can make your own games with them.");
+            ui.add_space(4.0);
             if page.known.is_some() {
                 if w::wide(ui, &c, "Open its main menu", Some(icon::PLAY), Kind::Hot) {
                     actions.push(Do::Shooter(Ask::Open(shooter::MENU.into())));
                 }
-                if w::wide(ui, &c, "Play the open scene", Some(icon::SCENE), Kind::Plain) {
+                if w::wide(ui, &c, "The open scene with the folder's weapons", Some(icon::SCENE), Kind::Plain) {
                     actions.push(Do::Shooter(Ask::Open(shooter::SCENE.into())));
                 }
                 if w::wide(ui, &c, "Try skins on the range", Some(icon::LOOK), Kind::Plain) {
@@ -72,8 +79,8 @@ impl Editor {
                     actions.push(Do::Shooter(Ask::Folder));
                 }
             } else {
-                w::about(ui, &c, "Its maps, weapons and sounds are read from a folder on your PC. Show Railshot the folder that ValEngine is in, once.");
-                if w::wide(ui, &c, "Choose the folder of ValEngine", Some(icon::FOLDER), Kind::Hot) {
+                w::about(ui, &c, "If you have ValEngine, show Railshot the folder that it is in, once. Then its maps, weapons, skins and sounds can be played here too.");
+                if w::wide(ui, &c, "Choose the folder of ValEngine", Some(icon::FOLDER), Kind::Plain) {
                     actions.push(Do::Shooter(Ask::Folder));
                 }
             }

@@ -1,9 +1,9 @@
 //! How a bot looks at each instant: joins the third person clips of the game the way its animation program does (TP_Core_AnimGraph).
 //! The legs and the chest are animated apart, shots and hits are added on top, and the aim turns the chest over the legs. All of that
 //! leaves the hands a little off the weapon, more so in the body with narrower shoulders, so in the end both arms reach for it again.
+use crate::bots::BotGun;
 use crate::math::{Vec3, cross, dot, length, remainder, vec3};
 use crate::skeleton::{Bone, Matrix, Quat, quat, times};
-use crate::weapons::stats::catalog;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -266,7 +266,7 @@ impl BotPose {
             ("L_Hip_Twst3", "L_Hip", -0.3),
             ("L_Hip_Twst1", "L_Hip", -1.0),
         ];
-        let held = catalog().iter().map(|w| w.name).chain(["Defuser"]);
+        let held = BotGun::ALL.map(BotGun::name).into_iter().chain(["Defuser"]);
         let guns = held
             .map(|gun| {
                 // its own clip, or the one all weapons share

@@ -60,7 +60,7 @@ use crate::ui::painter::Painter;
 use crate::weapons::hands::{Agent, Hands};
 use crate::weapons::impacts::{ImpactFile, Impacts};
 use crate::weapons::skins::Skin;
-use crate::weapons::stats::{WeaponStats, find_weapon};
+use crate::weapons::stats::{WeaponStats, find_weapon, first_weapons, use_own_weapons};
 use crate::weapons::weapon::{Clock, Weapon};
 use combat::Fight;
 use editor::DrillEditor;
@@ -102,6 +102,8 @@ pub struct Options {
     pub home: PathBuf,
     /// What was read from the installed game. Empty: no weapons.
     pub data: PathBuf,
+    /// The weapons in it are those that Railshot makes itself.
+    pub own_weapons: bool,
     /// A .map file, or a built-in room by its name.
     pub map: PathBuf,
     /// Shown small in a corner.
@@ -353,6 +355,7 @@ impl App {
         speaker: Option<mixer::Player>,
         now: f64,
     ) -> Self {
+        use_own_weapons(options.own_weapons);
         let player_of_sounds = speaker.map(|p| Rc::new(RefCell::new(p)));
         let sound = match &player_of_sounds {
             Some(p) => Sound::new(p.clone()),
@@ -499,11 +502,11 @@ impl App {
             born: BTreeMap::new(),
             skin_in_use: BTreeMap::new(),
             request: Request::default(),
-            wanted_weapon: "Vandal".into(),
+            wanted_weapon: first_weapons()[0].into(),
             notice: String::new(),
             gpu_ms: 0.0,
             memory_mb: 0.0,
-            loadout: ["Vandal".into(), "Classic".into()],
+            loadout: first_weapons().map(Into::into),
             hand: 0,
             previous_hand: 0,
             last_hand: 1,

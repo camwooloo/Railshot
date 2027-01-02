@@ -216,7 +216,7 @@ pub fn list() -> Value {
 /// The script that lets the player hold them.
 pub const SCRIPT: &str = "gun";
 
-fn points() -> &'static Value {
+pub(crate) fn points() -> &'static Value {
     static ALL: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| serde_json::from_str(POINTS).unwrap_or_default());
     &ALL
 }

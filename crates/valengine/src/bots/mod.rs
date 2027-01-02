@@ -10,7 +10,7 @@ use crate::player::movement::{Command, MovementSettings, OtherBody, Player, Tag,
 use crate::random::Random;
 use crate::skeleton::{IDENTITY, Matrix, transform_point};
 use crate::weapons::penetration::BulletPath;
-use crate::weapons::stats::{Damage, KnifeSwing, WeaponStats, catalog, curve_or};
+use crate::weapons::stats::{Damage, KnifeSwing, WeaponStats, catalog, curve_or, find_weapon};
 use pose::{BotMotion, BotPose, BotSkeleton, DEFUSER, Region};
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -78,11 +78,12 @@ impl BotGun {
     ];
 
     pub fn name(self) -> &'static str {
-        catalog()[self as usize].name
+        let all = catalog();
+        all[self as usize % all.len()].name
     }
 
     pub fn is_sniper(self) -> bool {
-        matches!(self, BotGun::Marshal | BotGun::Outlaw | BotGun::Operator)
+        find_weapon(self.name()).is_some_and(|w| w.category == "Sniper Rifles")
     }
 }
 

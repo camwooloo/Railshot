@@ -21,7 +21,7 @@ const UNITS: f32 = 100.0;
 const PICTURE: u32 = 512;
 const WIDEST: u32 = 1024;
 /// How much brighter than its colour the pattern of something painted can be.
-const PEAK: f32 = 1.0 + 0.45 * 0.5;
+pub(super) const PEAK: f32 = 1.0 + 0.45 * 0.5;
 
 /// The numbers of a material that stays as its picture is: brightness, metal, what the light reaches, and how often a second layer repeats.
 const PLAIN: [f32; 20] = {
@@ -53,11 +53,22 @@ fn made_of(m: Material) -> u8 {
         _ => CONCRETE,
     }
 }
-fn material_of(code: u32) -> Material {
+pub(super) fn material_of(code: u32) -> Material {
     Material::ALL.get((code >> 24 & 15) as usize).copied().unwrap_or(Material::Plain)
 }
 fn leaf(code: u32) -> bool {
     code >> 31 == 1 && code & crate::kit::LEAF != 0
+}
+
+/// Only the pattern of a built-in material, for any colour: how much brighter and darker than that colour each place is.
+pub(super) fn painted(material: Material, color: &RgbaImage) -> RgbaImage {
+    let mut made = color.clone();
+    for c in made.pixels_mut() {
+        let bright = Rgb([c[0], c[1], c[2]]).linear().dot(vec3(0.2126, 0.7152, 0.0722)) / BRIGHTNESS[material as usize];
+        let [r, g, b] = Rgb::from_linear(Vec3::splat((1.0 - 0.45 + 0.45 * bright.clamp(0.3, 1.5)) / PEAK)).0;
+        c.0 = [r, g, b, 255];
+    }
+    made
 }
 
 /// What a stretch of a shape looks like.

@@ -1,7 +1,9 @@
 //! The tactical shooter: ValEngine in Rust, in the crate `valengine`, as a game in our window. Here is only what joins the two:
 //! the keys and the mouse, the sound, the time, and what AI tools ask of it. Nothing of it runs or is loaded until somebody opens it.
 
+pub mod arms;
 pub mod own;
+pub mod pack;
 
 use kira::backend::DefaultBackend;
 use kira::sound::{Sound, SoundData};
@@ -40,6 +42,8 @@ pub struct Start {
     /// The file made from the open scene, for `Scene`.
     pub scene: PathBuf,
     pub drill: Option<PathBuf>,
+    /// Its files were made by `pack`.
+    pub ours: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -292,6 +296,7 @@ impl Shooter {
             map: if map == SCENE { start.scene.clone() } else { data.join(format!("{map}.map")) },
             home,
             data,
+            own_weapons: start.ours,
             version: concat!("in Railshot ", env!("CARGO_PKG_VERSION")).into(),
             weapon: String::new(),
             agent: String::new(),

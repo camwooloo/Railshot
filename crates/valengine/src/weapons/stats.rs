@@ -3,6 +3,8 @@ use crate::assets::names;
 use crate::math::clamp;
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering::Relaxed;
 
 /// Name -> values, as the extractor saves them.
 pub type Table = BTreeMap<String, Vec<f32>>;
@@ -766,19 +768,65 @@ static CATALOG: [WeaponInfo; 20] = [
     },
 ];
 
+/// Not in the original: the weapons of Railshot's own, for games without the files of another one.
+static OWN: [WeaponInfo; 10] = [
+    info("Pistol", "Sidearms", 0),
+    info("Autopistol", "Sidearms", 500),
+    info("Revolver", "Sidearms", 800),
+    info("SMG", "SMGs", 1500),
+    info("Shotgun", "Shotguns", 1200),
+    info("Carbine", "Rifles", 2400),
+    info("Rifle", "Rifles", 2900),
+    WeaponInfo {
+        zoom_of: 0.5,
+        lens_at: 0.75,
+        ..info("Marksman", "Sniper Rifles", 2200)
+    },
+    WeaponInfo {
+        closes: true,
+        zoom_of: 0.8,
+        lens_at: 0.8,
+        ..info("Sniper", "Sniper Rifles", 4500)
+    },
+    info("Machinegun", "Machine Guns", 2600),
+];
+
+static USES_OWN: AtomicBool = AtomicBool::new(false);
+
+/// Which weapons there are, for everything opened from now on.
+pub fn use_own_weapons(own: bool) {
+    USES_OWN.store(own, Relaxed);
+}
+
 pub fn catalog() -> &'static [WeaponInfo] {
-    &CATALOG
+    if USES_OWN.load(Relaxed) {
+        &OWN
+    } else {
+        &CATALOG
+    }
+}
+
+/// What is in the two places at first: the large one and the small one.
+pub fn first_weapons() -> [&'static str; 2] {
+    if USES_OWN.load(Relaxed) {
+        ["Rifle", "Pistol"]
+    } else {
+        ["Vandal", "Classic"]
+    }
 }
 
 /// The ones of a category as the menus of the game show them: by price and, at the same price, the Warden first.
 pub fn weapons_of(category: &str) -> Vec<&'static WeaponInfo> {
-    let mut l: Vec<_> = CATALOG.iter().filter(|a| a.category == category).collect();
+    let mut l: Vec<_> = catalog()
+        .iter()
+        .filter(|a| a.category == category)
+        .collect();
     l.sort_by_key(|a| (a.price, a.name != "Warden"));
     l
 }
 
 pub fn find_weapon(name: &str) -> Option<&'static WeaponInfo> {
-    CATALOG.iter().find(|a| a.name == name)
+    catalog().iter().find(|a| a.name == name)
 }
 
 /// The table of the 20 weapons saved by the extractor. Empty if the file is missing or from another version.

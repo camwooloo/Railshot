@@ -24,6 +24,11 @@ impl Engine {
         let r = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
         let mut start = start.clone();
         let mut notes = vec![];
+        // Our own weapons, for everybody without ValEngine's folder.
+        if start.folder.as_os_str().is_empty() && (start.ours || shooter::known_folder().is_none()) {
+            start.ours = true;
+            start.folder = shooter::pack::folder(&own, &|m, size| r.material_picture(m, size))?;
+        }
         if start.map == shooter::SCENE {
             let (map, said) = shooter::own::level(&self.doc.scene, &self.doc.library, &|m, size| r.material_picture(m, size))?;
             start.scene = own.join("shooter").join(format!("{}.map", self.doc.file));
@@ -60,6 +65,7 @@ impl Engine {
                     self.editor.shooter.forget();
                 }
             }
+            Ask::Ours => self.shooter_soon = Some(Start { map: shooter::SCENE.into(), ours: true, ..Start::default() }),
             Ask::Open(map) => self.shooter_soon = Some(Start { map, ..Start::default() }),
         }
         self.paint_at = Instant::now();
@@ -177,7 +183,7 @@ impl Engine {
             "open_shooter" => {
                 let text = |k: &str| args[k].as_str().unwrap_or("").to_string();
                 let drill = args["drill"].as_str().map(|d| d.trim_end_matches(".drill").to_string());
-                let mut start = Start { folder: text("folder").into(), map: text("map"), ..Start::default() };
+                let mut start = Start { folder: text("folder").into(), map: text("map"), ours: args["own_weapons"].as_bool().unwrap_or(false), ..Start::default() };
                 if let Some(d) = drill {
                     let data = if start.folder.as_os_str().is_empty() { shooter::known_folder().ok_or("choose the folder of ValEngine first")? } else { start.folder.clone() };
                     start.drill = Some(shooter::drill_in(&data, &start.map, &d)?);
