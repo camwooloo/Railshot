@@ -530,11 +530,36 @@ impl Stage {
     pub fn figures(&self, doc: &Doc) -> HashMap<u32, (Figure, Face)> {
         let rig = self.trial.as_ref().map(|t| &t.rig).or_else(|| doc.library.find(&self.model).and_then(|i| doc.library.models[i].1.rig.as_ref()));
         let Some(rig) = rig.filter(|_| self.moving() || !self.bent.is_empty()) else { return HashMap::new() };
-        let mut pose = if self.trial.is_some() || self.motion.playing_any() { self.motion.pose(rig, self.late / STEP) } else { rig.rest.clone() };
+        // The animations may have changed since the last step, which begins anew then.
+        let mut pose = if self.motion.fits(rig) && (self.trial.is_some() || self.motion.playing_any()) { self.motion.pose(rig, self.late / STEP) } else { rig.rest.clone() };
         if self.bent.len() == rig.hinges.len() {
             rig.bend(&mut pose, &self.bent);
         }
         let face = Face { shown: self.motion.shown_face(&rig.moods), wanted: self.motion.face };
         HashMap::from([(1, (rig.figure(&pose), face))])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_figure_can_lose_animations_between_two_pictures() {
+        let root = std::env::temp_dir().join(format!("railshot-stage-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let mut doc = Doc::open(&root, None).unwrap();
+        let (mut stage, who) = (Stage::default(), format!("{}anime-heroine", crate::kit::PREFIX));
+        let made = give::make(&root, "trial", &crate::motion::make::Recipe::plain("Vault")).unwrap();
+        stage.show_motion(&mut doc, &who, &made, false).unwrap();
+        stage.step(0.05, &doc);
+        assert_eq!(stage.figures(&doc).len(), 1);
+        // The motion goes away before the next step, and with it the last animation.
+        stage.trial = None;
+        assert!(stage.motion.playing_any());
+        assert_eq!(stage.figures(&doc).len(), 1);
+        stage.step(0.05, &doc);
+        assert_eq!(stage.figures(&doc).len(), 1);
+        std::fs::remove_dir_all(&root).ok();
     }
 }
