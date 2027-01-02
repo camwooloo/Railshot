@@ -2,7 +2,7 @@
 //!
 //! It knows nothing about players or rules. Those are in `player.rs` and in scripts.
 
-use crate::assets::Library;
+use crate::assets::{Library, Model};
 use crate::limp::Limp;
 use crate::controls::Buttons;
 use crate::mesh::Mesh;
@@ -110,6 +110,8 @@ const MAX_SPARKS: usize = 1000;
 pub struct Thing {
     pub body: Option<RigidBodyHandle>,
     pub collider: Option<ColliderHandle>,
+    /// The solid side of each part that moves on a joint, by the number of its bone. The rest is in `collider`.
+    swinging: Vec<(usize, ColliderHandle)>,
     pub old: (Vec3, Quat),
     pub new: (Vec3, Quat),
     /// It isn't where the scene file puts it any more.
@@ -254,6 +256,53 @@ fn collider(o: &Object, library: &Library, bumps: &mut Bumps) -> Option<Collider
     })
 }
 
+/// The triangles of each part of a model that moves on joints, in its own size.
+fn hinged_shapes(model: &Model, rig: &Rig) -> Vec<(usize, SharedShape)> {
+    let mesh = &model.mesh;
+    mesh.bump_parts.get_or_init(|| {
+        // What no joint moves stays one shape, with the bone that it hangs on.
+        let mut moved = vec![None; rig.bones.len()];
+        for h in &rig.hinges {
+            moved[h.bone as usize] = Some(h.bone as usize);
+        }
+        for i in 0..rig.bones.len() {
+            moved[i] = moved[i].or(rig.bones[i].parent.and_then(|p| moved[p as usize]));
+        }
+        let mut all: HashMap<usize, Vec<[u32; 3]>> = HashMap::new();
+        for t in mesh.indices.chunks_exact(3) {
+            let bone = rig.bone_of(t[0] as usize);
+            all.entry(moved[bone].unwrap_or(usize::MAX)).or_default().push([t[0], t[1], t[2]]);
+        }
+        let mut out: Vec<(usize, SharedShape)> = all.into_iter().filter_map(|(bone, mut list)| {
+            let mut number: HashMap<u32, u32> = HashMap::new();
+            let mut points = vec![];
+            for i in list.iter_mut().flatten() {
+                *i = *number.entry(*i).or_insert_with(|| {
+                    points.push(Vec3::from(mesh.vertices[*i as usize].pos) * model.size);
+                    points.len() as u32 - 1
+                });
+            }
+            Some((bone, SharedShape::trimesh(points, list).ok()?))
+        }).collect();
+        out.sort_by_key(|o| o.0);
+        out
+    }).clone()
+}
+
+/// Put the solid parts of something with joints where its joints are.
+fn swing(physics: &mut PhysicsWorld, t: &Thing, o: &Object) {
+    let Some(m) = t.mover.as_deref().filter(|_| !t.swinging.is_empty()) else { return };
+    let pose = m.motion.standing(&m.rig, 1.0);
+    let (now, rest) = (m.rig.globals(&pose), m.rig.globals(&m.rig.rest));
+    let size = Vec3::splat(o.scale().y / m.rig.height.max(0.01));
+    for (bone, c) in &t.swinging {
+        let Some(c) = physics.colliders.get_mut(*c) else { continue };
+        let by = if *bone < now.len() { now[*bone] * rest[*bone].inverse() } else { Mat4::IDENTITY };
+        let (_, turn, at) = by.to_scale_rotation_translation();
+        c.set_position(Pose::from_parts(t.new.0 + t.new.1 * (at * size), (t.new.1 * turn).normalize()));
+    }
+}
+
 /// The space in which an object notices others: a little more than its own shape.
 /// An object without a shape notices everything in its size, so it works as a zone.
 pub fn reach(o: &Object) -> SharedShape {
@@ -280,8 +329,8 @@ fn far_off(o: &Object, at: Vec3, focus: Vec3, reach: f32, asleep: bool) -> bool 
 
 /// The lowest and highest corner of the physical side of something.
 fn space(physics: &PhysicsWorld, t: &Thing) -> Option<(Vec3, Vec3)> {
-    let b = physics.colliders.get(t.collider?)?.compute_aabb();
-    Some((b.mins, b.maxs))
+    let all = t.collider.iter().chain(t.swinging.iter().map(|s| &s.1)).filter_map(|c| physics.colliders.get(*c)).map(|c| c.compute_aabb());
+    all.map(|b| (b.mins, b.maxs)).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
 }
 
 impl Thing {
@@ -358,7 +407,7 @@ impl World {
         let o = &self.scene.objects[i];
         let at = (o.pos(), o.quat());
         let mut t = Thing { old: at, new: at, ..Default::default() };
-        t.mover = self.library.rig(o).filter(|r| !r.clips.is_empty()).map(|r| Box::new(Mover { rig: r.clone(), motion: Motion::default(), pace: 0.0, far: false }));
+        t.mover = self.library.rig(o).filter(|r| r.moves()).map(|r| Box::new(Mover { rig: r.clone(), motion: Motion::default(), pace: 0.0, far: false }));
         // The object that shows the player follows them, and must not block them.
         if o.asleep || !o.solid || self.scene.player.body == Some(o.id) {
             return t;
@@ -366,6 +415,20 @@ impl World {
         // A game that keeps making things of new sizes shouldn't keep them all.
         if self.bumps.len() > 5000 {
             self.bumps.clear();
+        }
+        if let Some(m) = t.mover.as_deref_mut().filter(|m| !m.rig.hinges.is_empty() && !o.dynamic) {
+            m.motion.reach(&m.rig, &o.joints);
+            let Some(model) = o.model.as_deref().and_then(|n| self.library.find(n)).map(|n| &self.library.models[n].1) else { return t };
+            let more = o.scale() / model.size;
+            for (bone, mut shape) in hinged_shapes(model, &m.rig) {
+                if let Some(t) = shape.as_trimesh().filter(|_| !more.abs_diff_eq(Vec3::ONE, 1e-4)) {
+                    shape = SharedShape::new(t.clone().scaled(more));
+                }
+                let c = ColliderBuilder::new(shape).user_data(o.id as u128).friction(0.8);
+                t.swinging.push((bone, self.physics.insert_collider(c, None)));
+            }
+            swing(&mut self.physics, &t, o);
+            return t;
         }
         let Some(c) = collider(o, &self.library, &mut self.bumps) else { return t };
         let c = c.user_data(o.id as u128);
@@ -626,6 +689,7 @@ impl World {
                 (None, Some(c)) => drop(self.physics.remove_collider(c)),
                 _ => {}
             }
+            t.swinging.iter().for_each(|s| drop(self.physics.remove_collider(s.1)));
             if let Some(l) = t.limp {
                 l.remove(&mut self.physics);
             }
@@ -644,6 +708,7 @@ impl World {
             (None, Some(c)) => drop(self.physics.remove_collider(c)),
             _ => {}
         }
+        old.swinging.iter().for_each(|s| drop(self.physics.remove_collider(s.1)));
         let mut new = self.make(i);
         (new.old, new.new, new.away) = (old.old, old.new, old.away);
         if let (Some(a), Some(b)) = (&mut new.mover, old.mover)
@@ -695,6 +760,7 @@ impl World {
         } else if let Some(c) = t.collider.and_then(|c| self.physics.colliders.get_mut(c)) {
             c.set_position(pose);
         }
+        swing(&mut self.physics, &self.things[i], &self.scene.objects[i]);
         self.nav.follow(id, || space(&self.physics, &self.things[i]));
         let o = &mut self.scene.objects[i];
         o.position = pos.to_array();
@@ -910,7 +976,8 @@ impl World {
         let physics = &self.physics;
         // Who goes where their movement takes them.
         let mut along = vec![];
-        for (t, o) in self.things.iter_mut().zip(&self.scene.objects) {
+        let mut swung = vec![];
+        for (i, (t, o)) in self.things.iter_mut().zip(&self.scene.objects).enumerate() {
             let Some(m) = t.mover.as_deref_mut().filter(|_| o.visible && !o.asleep) else { continue };
             let by = if body == Some(o.id) { player.0 } else { (t.new.0 - t.old.0) / STEP };
             let speed = Vec3::new(by.x, 0.0, by.z).length();
@@ -927,6 +994,10 @@ impl World {
                 let (_, hit) = physics.cast_ray_and_get_normal(&Ray::new(from, Vec3::NEG_Y), far, true, QueryFilter::default().predicate(&test))?;
                 Some((hit.time_of_impact, hit.normal))
             };
+            if m.motion.reach(&m.rig, &o.joints) {
+                self.moving = true;
+                swung.push(i);
+            }
             self.moving |= m.motion.step_on(&m.rig, o.animation.as_deref(), going, feet.then_some((eye, &below)));
             if let Some(by) = m.motion.gone.take() {
                 let way = t.new.1 * Vec3::new(by.x, 0.0, by.y) * going.scale;
@@ -935,6 +1006,12 @@ impl World {
         }
         for (id, at, turn) in along {
             self.set_pose(id, at, turn, false);
+        }
+        for i in swung {
+            let id = self.scene.objects[i].id;
+            self.nav.stir(id, self.time, || space(&self.physics, &self.things[i]));
+            swing(&mut self.physics, &self.things[i], &self.scene.objects[i]);
+            self.nav.follow(id, || space(&self.physics, &self.things[i]));
         }
     }
 

@@ -27,6 +27,8 @@ pub struct Mesh {
     pub solid: std::sync::OnceLock<Vec<crate::solid::Block>>,
     /// What things bump into, without leaves. None if nothing is left.
     pub bumps: std::sync::OnceLock<Option<rapier3d::prelude::SharedShape>>,
+    /// The same for each part of a model that moves on a joint, by the number of its bone.
+    pub bump_parts: std::sync::OnceLock<Vec<(usize, rapier3d::prelude::SharedShape)>>,
 }
 
 /// Draw order of the shapes in the shared buffers.

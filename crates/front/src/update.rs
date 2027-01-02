@@ -74,7 +74,7 @@ pub fn sha256(file: &Path) -> Result<String, String> {
 }
 
 /// Windows' own curl, by its full path, so nothing else can stand in for it.
-fn curl() -> PathBuf {
+pub fn curl() -> PathBuf {
     if cfg!(windows) {
         PathBuf::from(std::env::var_os("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32").join("curl.exe")
     } else {

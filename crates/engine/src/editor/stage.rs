@@ -7,8 +7,8 @@ use crate::motion::{give, make::Made};
 use crate::rig::{Face, Figure, Going, Motion, Rig};
 use crate::scene::{Light, Material, Object, Rgb, Scene, Shape};
 use crate::world::STEP;
-use glam::{Quat, Vec3, vec3};
-use std::collections::HashMap;
+use glam::{Mat4, Quat, Vec3, vec3};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 /// Revisions of the stage are never those of a scene.
@@ -50,6 +50,8 @@ pub struct Stage {
     pub sun: f32,
     /// Turn slowly by itself, until somebody takes hold of it.
     pub turning: bool,
+    /// Light from all sides, for what is looked at from behind too.
+    pub even: bool,
     size: Vec3,
     /// How far to the right of the middle the model is seen, as a part of the height of the picture.
     pub beside: f32,
@@ -59,6 +61,12 @@ pub struct Stage {
     framed: (f32, f32),
     now: Camera,
     goal: Camera,
+    /// Where the joints of the model should be. Left out, they are as it was made.
+    pub joints: BTreeMap<String, f32>,
+    /// Where they are, on their way there.
+    bent: Vec<f32>,
+    /// They have moved since the last picture.
+    stirred: bool,
     /// What plays on it right now.
     pub effects: Vec<crate::vfx::draw::Item>,
     pub trial: Option<Trial>,
@@ -127,12 +135,16 @@ impl Default for Stage {
             late: 0.0,
             sun: 40.0,
             turning: false,
+            even: false,
             size: Vec3::ONE,
             beside: 0.0,
             above: 0.0,
             framed: (0.0, 0.0),
             now: camera,
             goal: camera,
+            joints: BTreeMap::new(),
+            bent: vec![],
+            stirred: false,
             effects: vec![],
             trial: None,
         }
@@ -249,6 +261,8 @@ impl Stage {
         let size = doc.library.find(model).map(|i| doc.library.models[i].1.size).ok_or("the model is missing")?;
         if self.model != model {
             (self.motion, self.clip, self.face) = (Motion::default(), None, None);
+            self.joints.clear();
+            self.bent.clear();
         }
         (self.model, self.dark, self.assets, self.size) = (model.into(), dark, doc.assets_revision, size);
         self.effects.clear();
@@ -299,7 +313,8 @@ impl Stage {
             dust: 0.0,
             adapt: 0.0,
             weathering: 0.0,
-            ambient_strength: 0.0,
+            ambient: Rgb::hex(0xfff8f0),
+            ambient_strength: if self.even { if self.dark { 1.1 } else { 0.35 } } else { 0.0 },
             figure_light: if self.dark { 0.6 } else { 0.4 },
             tone: Tone::Neutral,
             vignette: if self.dark { 0.35 } else { 0.1 },
@@ -376,6 +391,13 @@ impl Stage {
     pub fn aim(&mut self, s: Shot) {
         self.goal = self.place(s);
     }
+    /// See the whole model from any side, in a part of the picture that is so wide and so tall, both measured in heights of the picture.
+    pub fn fit(&mut self, wide: f32, tall: f32) {
+        let round = 0.5 * self.size.x.hypot(self.size.z);
+        let need = (round / wide).max((self.size.y * 0.5 + round * 0.25) / tall);
+        self.goal.at = Vec3::Y * self.size.y * 0.46;
+        self.goal.far = need / (FOV.to_radians() * 0.5).tan() + round * 0.6;
+    }
     pub fn face_front(&mut self) {
         (self.goal.yaw, self.goal.pitch) = (0.35, self.down() - 0.01);
         // The short way round.
@@ -414,7 +436,37 @@ impl Stage {
     }
 
     pub fn moving(&self) -> bool {
-        self.motion.playing_any()
+        self.motion.playing_any() || self.stirred
+    }
+    /// Nothing but the studio.
+    pub fn clear(&mut self, dark: bool) {
+        if self.model == " " && self.dark == dark {
+            return;
+        }
+        (self.model, self.dark, self.size) = (" ".into(), dark, Vec3::ONE);
+        self.effects.clear();
+        self.joints.clear();
+        self.bent.clear();
+        self.build();
+        self.scene.objects.remove(0);
+    }
+    /// Where each joint is right now, in the order of the rig.
+    pub fn bent(&self) -> &[f32] {
+        &self.bent
+    }
+    /// Move the joints to their places at once.
+    pub fn settle(&mut self, doc: &Doc) {
+        if let Some(rig) = doc.library.find(&self.model).and_then(|i| doc.library.models[i].1.rig.as_ref()) {
+            self.bent = rig.joints(&self.joints);
+            self.stirred = true;
+        }
+    }
+    /// The bones of the model where they stand on the stage.
+    pub fn bones(&self, rig: &crate::rig::Rig) -> Vec<Mat4> {
+        let mut pose = rig.rest.clone();
+        rig.bend(&mut pose, &self.bent);
+        let up = Mat4::from_translation(Vec3::Y * self.size.y * 0.5);
+        rig.globals(&pose).into_iter().map(|m| up * m).collect()
     }
     pub fn step(&mut self, dt: f32, doc: &Doc) {
         if self.turning {
@@ -449,6 +501,22 @@ impl Stage {
             return self.follow();
         }
         let Some(rig) = doc.library.find(&self.model).and_then(|i| doc.library.models[i].1.rig.as_ref()) else { return };
+        self.stirred = false;
+        if !rig.hinges.is_empty() {
+            let goal = rig.joints(&self.joints);
+            if self.bent.len() != goal.len() {
+                (self.bent, self.stirred) = (rig.joints(&BTreeMap::new()), true);
+            }
+            // Quick enough to stay with the mouse, and soft enough to look like a thing with weight.
+            let k = 1.0 - (-dt * 22.0).exp();
+            for ((now, to), h) in self.bent.iter_mut().zip(goal).zip(&rig.hinges) {
+                if *now != to {
+                    let near = if h.slides { 2e-4 } else { 0.05 };
+                    *now = if (*now - to).abs() < near { to } else { *now + (to - *now) * k };
+                    self.stirred = true;
+                }
+            }
+        }
         self.motion.fit(rig);
         self.motion.face = self.face;
         self.late = (self.late + dt).min(0.1);
@@ -461,8 +529,12 @@ impl Stage {
     /// How the model stands at this moment.
     pub fn figures(&self, doc: &Doc) -> HashMap<u32, (Figure, Face)> {
         let rig = self.trial.as_ref().map(|t| &t.rig).or_else(|| doc.library.find(&self.model).and_then(|i| doc.library.models[i].1.rig.as_ref()));
-        let Some(rig) = rig.filter(|_| self.moving()) else { return HashMap::new() };
+        let Some(rig) = rig.filter(|_| self.moving() || !self.bent.is_empty()) else { return HashMap::new() };
+        let mut pose = if self.trial.is_some() || self.motion.playing_any() { self.motion.pose(rig, self.late / STEP) } else { rig.rest.clone() };
+        if self.bent.len() == rig.hinges.len() {
+            rig.bend(&mut pose, &self.bent);
+        }
         let face = Face { shown: self.motion.shown_face(&rig.moods), wanted: self.motion.face };
-        HashMap::from([(1, (rig.figure(&self.motion.pose(rig, self.late / STEP)), face))])
+        HashMap::from([(1, (rig.figure(&pose), face))])
     }
 }

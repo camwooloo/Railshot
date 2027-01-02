@@ -41,19 +41,22 @@ pub enum Desk {
     Looks,
     Graphics,
     Blocks,
+    /// NVIDIA's SimReady assets.
+    Assets,
     Effects,
     Menus,
     Cutscenes,
     Music,
     Controls,
     Roblox,
+    Unreal,
 }
 
 impl Desk {
-    pub const ALL: [Self; 13] = [Self::Scene, Self::Land, Self::Characters, Self::Motions, Self::Looks, Self::Graphics, Self::Blocks, Self::Effects, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox];
+    pub const ALL: [Self; 15] = [Self::Scene, Self::Land, Self::Characters, Self::Motions, Self::Looks, Self::Graphics, Self::Blocks, Self::Assets, Self::Effects, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox, Self::Unreal];
     /// It only has buttons and no picture of a scene, so nothing moves by itself.
     pub fn flat(self) -> bool {
-        matches!(self, Self::Music | Self::Controls | Self::Roblox)
+        matches!(self, Self::Music | Self::Controls | Self::Roblox | Self::Unreal)
     }
     pub fn name(self) -> &'static str {
         self.tool().name
@@ -639,7 +642,7 @@ impl Home {
             let lit = look::lit(ui, &a);
             p.rect_filled(q, look::round(18.0), if on { c.fill } else { c.fill.gamma_multiply(lit) });
             let ink = if on { ORANGE } else { c.ink };
-            if step < 52.0 {
+            if step < 50.0 {
                 // In a low window the name stands beside its icon.
                 look::icon(&p, t.icon, pos2(q.left() + 15.0, q.center().y), 18.0, 1.7, ink);
                 look::short(&p, pos2(q.left() + 31.0, q.center().y), t.name, 13.5, 400.0, c.ink, q.width() - 33.0);
@@ -1312,6 +1315,7 @@ impl Home {
         add(icon::IMPORT, "Import a model", "GLB, FBX, OBJ, STL or a 3D Builds export", Do::Import);
         add(icon::PEOPLE, "New character", "Choose the face, hair and clothes yourself", Do::Want(Want::NewCharacter));
         add(icon::CUBE, "Roblox place", "Bring one in, make one of the open scene, or send it to Roblox", Do::Desk(Desk::Roblox));
+        add(icon::IMPORT, "Unreal Engine project", "Bring your own game over, or make its usmap", Do::Desk(Desk::Unreal));
         add(icon::MUSIC, "Music and sound studio", "Instruments, notes and a mixer", Do::Desk(Desk::Music));
         add(icon::SCENE, "Editor", "Build and change scenes by hand", Do::Desk(Desk::Scene));
         add(icon::EYE, "Watch AI work", "Live pictures of everything it tries", Do::Watch);

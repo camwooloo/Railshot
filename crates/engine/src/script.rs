@@ -85,6 +85,9 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
                         for o:animate the movements Wave, Strike, Smash, Dodge, Hurt, Cast and Defeat (with {hold=true}),
                         and the poses Ready, Glance, Crossed and Kneel for o.animation
                         Without that they blink by themselves, and built-in characters change their mood for a moment now and then
+  o:move_joint("door", 90)   turns or slides a part of a model with joints there, in degrees or metres: doors, drawers, levers,
+                        robot arms. A third number is how many seconds it takes. It stops at its limits, and stays solid as it moves.
+  o:joint("door")       where it is now.   o.joints is a list of their names (list_models shows how far each goes)
   o:fall(push)          lets a 3D character go limp: physics moves the whole body, pushed by a vector in m/s, or nothing.
                         They lie where they fall (o.fallen is true, o.position follows) until o:get_up(), which returns
                         how many seconds it takes. o:move_to(v) puts them somewhere else, standing at once.
@@ -305,6 +308,11 @@ pub struct Scripts {
 
 type Shares = Rc<RefCell<Game>>;
 
+fn no_joint(rig: &crate::rig::Rig, name: &str) -> String {
+    let all: Vec<&str> = rig.hinges.iter().filter(|h| h.follows.is_none()).map(|h| h.name.as_str()).collect();
+    if all.is_empty() { format!("there is no joint '{name}', because this model has none") } else { format!("there is no joint '{name}'. This model has: {}", all.join(", ")) }
+}
+
 fn lua_error(e: impl std::fmt::Display) -> Error {
     Error::runtime(e.to_string())
 }
@@ -442,6 +450,7 @@ impl UserData for Handle {
             h.write(|o| o.animation = v)
         });
         f.add_field_method_get("animations", |_, h| Ok(h.mover(|m| m.rig.clips.iter().map(|c| c.name.clone()).collect::<Vec<_>>()).unwrap_or_default()));
+        f.add_field_method_get("joints", |_, h| Ok(h.mover(|m| m.rig.hinges.iter().filter(|j| j.follows.is_none()).map(|j| j.name.clone()).collect::<Vec<_>>()).unwrap_or_default()));
         f.add_field_method_get("playing", |_, h| h.mover(|m| m.motion.playing(&m.rig).map(str::to_string)));
         f.add_field_method_get("fallen", |_, h| Ok(h.game.borrow().world.has_fallen(h.id)));
         f.add_field_method_get("faces", |_, h| h.faces());
@@ -579,6 +588,28 @@ impl UserData for Handle {
         m.add_method("aim", |_, h, to: Option<Vector>| {
             let to = to.map_or(Ok(Vec3::ZERO), from_lua)?;
             h.mover(|m| m.motion.aim(to))
+        });
+        m.add_method("joint", |_, h, name: String| {
+            h.mover(|m| m.rig.hinge(&name).map(|i| m.motion.joint(&m.rig, i)).ok_or_else(|| no_joint(&m.rig, &name)))?.map_err(lua_error)
+        });
+        m.add_method("move_joint", |_, h, (name, to, seconds): (String, f32, Option<f32>)| {
+            let (to, seconds) = (finite(to)?, seconds.map(finite).transpose()?);
+            let (name, to) = h.mover(|m| {
+                let i = m.rig.hinge(&name).ok_or_else(|| no_joint(&m.rig, &name))?;
+                let j = &m.rig.hinges[i];
+                if j.follows.is_some() {
+                    return Err(format!("'{}' only goes along with another joint. Move that one", j.name));
+                }
+                let (name, to) = (j.name.clone(), j.within(to));
+                if let Some(s) = seconds {
+                    let rig = m.rig.clone();
+                    m.motion.take(&rig, i, to, s.clamp(0.0, 3600.0));
+                }
+                Ok((name, to))
+            })?.map_err(lua_error)?;
+            h.write(|o| {
+                o.joints.insert(name, to);
+            })
         });
         m.add_method("rest", |_, h, ()| h.mover(|m| m.motion.stop()));
         m.add_method("walk_to", |_, h, (to, how): (Value, Option<Table>)| {
