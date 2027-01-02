@@ -66,6 +66,10 @@ fn list(page: &mut Page, doc: &mut Doc, args: &Value) -> Result<Value, String> {
     if let Some(path) = wanted.filter(|p| page.open_game().is_none_or(|g| g.order.source != *p)) {
         // The second time, its own words say why it didn't open.
         if let Some(Err(e)) = page.said.take().filter(|_| page.source.as_ref() == Some(&path)) {
+            // The person still has to see where the key goes.
+            if super::packed::locked(&e) {
+                page.said = Some(Err(e.clone()));
+            }
             return Err(for_ai(e));
         }
         if !path.exists() {
