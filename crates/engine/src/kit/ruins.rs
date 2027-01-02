@@ -229,7 +229,7 @@ pub fn twigs(c: &'static [u32]) -> Surface {
         leaf_surface("Leaves on twigs", a, if c[2].y > c[2].x { [0.38, 0.52, 0.56] } else { [0.46, 0.36, 0.50] }, 0.06)
     })
 }
-fn quarter(m: &mut Maker) -> Vec2 {
+pub fn quarter(m: &mut Maker) -> Vec2 {
     let q = m.r(0.0, 4.0) as u32 % 4;
     vec2((q % 2) as f32, (q / 2) as f32) * 0.5
 }

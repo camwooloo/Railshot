@@ -110,6 +110,14 @@ pub const ALL: &[Starter] = &[
         build: keep,
     },
     Starter {
+        name: "target-town",
+        about: "First person with weapons. A small training town: five weapons to switch between, targets in windows, on roofs and on rails, and a crew to talk to. Knock all of them down and reach the far square, as fast as you can",
+        style: "realistic-day",
+        camera: ([3.2, 1.9, 9.0], [-3.4, 1.9, -6.0]),
+        floats: false,
+        build: town,
+    },
+    Starter {
         name: "blank",
         about: "Only a meadow, a sky and a player, for a game of your own",
         style: "realistic-day",
@@ -857,6 +865,105 @@ fn keep(b: &mut Build) {
     }
 }
 
+fn town(b: &mut Build) {
+    b.scene("Target town", [0.0, 0.1, 15.0], 0.0, json!({ "kind": "first_person", "walk_speed": 5.4, "run_speed": 7.4 }));
+    b.op(json!({ "op": "environment", "environment": { "sun_turn": 196.0, "sun_height": 44.0, "texture_detail": 0.8, "weathering": 0.45 } }));
+    b.op(json!({ "op": "add", "object": { "name": "Ground", "shape": "box", "material": "flagstone", "tint": "#c6b698", "size": [60, 1, 76], "position": [0, -0.5, -10], "locked": true } }));
+    b.slab("Country", "grass", [420.0, 1.0, 420.0], [0.0, -0.56, 0.0]);
+    b.op(json!({ "op": "weapons", "list": ["rifle", { "name": "smg", "finish": 4 }, { "name": "marksman-rifle", "finish": 2 }, { "name": "heavy-pistol", "finish": 2 }, "knife"] }));
+
+    // The yard where one begins: a roof over a low counter, and targets that stand up again.
+    for x in [-6.0, 6.0] {
+        b.put("tac-low-wall", 1, [x, 0.0, 12.0], 0.0);
+    }
+    for (i, z) in [12.0, 16.0].into_iter().enumerate() {
+        b.put(["tac-shutter", "tac-wall"][i], 1, [-12.0, 0.0, z], 90.0);
+        b.put(["tac-wall", "tac-window"][i], 2, [12.0, 0.0, z], -90.0);
+    }
+    for i in 0..6 {
+        b.put(if i == 2 { "tac-doorway" } else { "tac-wall" }, 1, [i as f32 * 4.0 - 10.0, 0.0, 18.2], 180.0);
+    }
+    b.put("tac-canopy", 1, [-11.8, 0.0, 15.0], 90.0);
+    for (v, x) in [(1, -9.6), (2, 9.6)] {
+        b.put("tac-planter", v, [x, 0.0, 12.2], 0.0);
+    }
+    for (i, (x, z)) in [(-7.4, 5.0), (-5.4, 4.0)].into_iter().enumerate() {
+        b.live(["tac-target", "tac-target-round"][i], 2, [x, 0.0, z], 0.0, true, "target", json!({ "again": 2.0 }));
+    }
+    // The crew. Talk to them for a hint.
+    for (who, at, yaw, lines) in [
+        ("trooper", [-3.1, 0.0, 10.6], 20.0, ["Left button fires, right button aims, R loads.", "Aim before you fire. Running makes every weapon wild."]),
+        ("medic", [3.3, 0.0, 10.2], -24.0, ["Number keys change your weapon, or Q for the next one.", "Every target in the town counts. Look up, too."]),
+        ("engineer", [7.6, 0.0, 9.4], -50.0, ["The ones on rails never stand still.", "I set the clock. Show me what you can do!"]),
+    ] {
+        b.live(&format!("character/crew-{who}"), 1, at, yaw, true, "talk", json!({ "who": who[..1].to_uppercase() + &who[1..], "lines": lines }));
+    }
+
+    // Two rows of fronts, and houses that look over them.
+    for (i, block) in ["tac-wall", "tac-window", "tac-doorway", "tac-wall", "tac-window", "tac-shutter", "tac-wall", "tac-window"].into_iter().enumerate() {
+        let z = 8.0 - i as f32 * 4.0;
+        b.put(block, 1 + i as u32 / 3, [-12.0, 0.0, z], 90.0);
+        b.put(["tac-window", "tac-wall", "tac-shutter", "tac-window", "tac-wall", "tac-doorway", "tac-window", "tac-wall"][i], 2 + i as u32 / 4, [12.0, 0.0, z], -90.0);
+    }
+    for i in 0..6 {
+        let x = -10.0 + i as f32 * 4.0;
+        b.put(if i % 2 == 0 { "tac-wall" } else { "tac-window" }, 3, [x, 0.0, -38.0], 0.0);
+    }
+    for (v, x, z, yaw) in [(1, -19.0, 2.0, 90.0), (3, -19.5, -12.0, 90.0), (2, 19.0, -2.0, -90.0), (4, 19.5, -16.0, -90.0), (2, -6.0, -45.0, 0.0), (1, 5.0, -45.5, 0.0)] {
+        b.put("tac-house", v, [x, 0.0, z], yaw);
+    }
+    for (x, z) in [(-12.0, 18.2), (12.0, 18.2), (-12.0, -22.0), (12.0, -22.0), (-12.0, -38.0), (12.0, -38.0)] {
+        b.put("tac-corner", 3, [x, 0.0, z], 0.0);
+    }
+    for (i, z) in [-26.0f32, -30.0, -34.0, -38.0].into_iter().enumerate() {
+        b.put("tac-wall", 3, [-12.0, 0.0, z + 2.0], 90.0);
+        b.put("tac-wall", 1 + i as u32 % 2, [12.0, 0.0, z + 2.0], -90.0);
+    }
+    // A gate across the middle parts the street from the far square.
+    b.put("tac-wall", 1, [-10.0, 0.0, -20.0], 0.0);
+    b.put("tac-wall", 1, [-6.0, 0.0, -20.0], 0.0);
+    for x in [-3.0, 3.0] {
+        b.put("tac-wall-half", 1, [x, 0.0, -20.0], 0.0);
+    }
+    b.put("tac-gateway", 1, [0.0, 0.0, -20.0], 0.0);
+    b.put("tac-wall", 1, [6.0, 0.0, -20.0], 0.0);
+    b.put("tac-wall", 1, [10.0, 0.0, -20.0], 0.0);
+
+    // Higher ground on the right, reached by stairs and a ramp.
+    for at in [[9.6, 0.0, -6.0], [9.6, 1.0, -6.0], [9.6, 0.0, -10.0]] {
+        b.put("tac-platform", 2, at, 0.0);
+    }
+    b.put("tac-stairs", 2, [9.6, 0.0, -2.0], 0.0);
+    b.put("tac-ramp", 2, [9.6, 0.0, -14.0], 180.0);
+    b.put("tac-railing", 2, [7.7, 2.0, -6.0], 90.0);
+
+    for (block, v, x, z, yaw) in [
+        ("tac-crate-stack", 1, -7.6, -3.6, 12.0), ("tac-crate-large", 2, 1.8, -5.4, -14.0), ("tac-crate", 3, 3.4, -4.6, 30.0), ("tac-barrel", 1, -2.9, 1.6, 0.0), ("tac-barrel", 4, -2.2, 1.0, 60.0),
+        ("tac-barrier", 1, -2.4, -10.2, 12.0), ("tac-barrier", 2, 3.6, -13.4, -8.0), ("tac-generator", 4, -10.0, -13.8, 90.0), ("tac-reel", 1, -7.4, -15.8, 0.0), ("tac-case", 2, 5.8, 1.4, 24.0),
+        ("tac-case", 1, -9.8, -7.6, 80.0), ("tac-low-wall", 3, 0.0, -29.0, 0.0), ("tac-crate-large", 1, -6.4, -27.0, 20.0), ("tac-crate-stack", 2, 5.4, 6.4, 200.0), ("tac-planter", 3, -4.6, 7.4, 90.0), ("tac-low-wall", 2, 0.6, -0.4, 0.0), ("tac-reel", 2, 10.3, 7.6, 0.0), ("tac-crate", 1, -10.4, 2.6, 40.0), ("tac-column", 2, -4.6, -7.6, 0.0), ("tac-barrel", 2, 6.0, -25.0, 0.0), ("tac-column", 1, -5.0, -33.0, 0.0), ("tac-column", 1, 5.0, -33.0, 0.0),
+    ] {
+        b.put(block, v, [x, 0.0, z], yaw);
+    }
+    for (block, v, at, yaw) in [
+        ("tac-sign", 1, [-5.6, 2.9, -19.78], 0.0), ("tac-lamp", 1, [-3.4, 3.0, -19.78], 0.0), ("tac-lamp", 1, [3.4, 3.0, -19.78], 0.0), ("tac-cooler", 1, [-11.78, 2.6, 8.0], 90.0), ("tac-pipes", 2, [-11.78, 0.0, -4.0], 90.0),
+        ("tac-sign", 2, [11.78, 2.9, 4.0], -90.0), ("tac-balcony", 1, [-11.8, 2.9, -8.0], 90.0),
+    ] {
+        b.op(json!({ "op": "place", "block": block, "variant": v, "at": at, "yaw": yaw, "object": { "solid": block == "tac-balcony" } }));
+    }
+
+    // What counts: on the ground, up high, half hidden, and on the move.
+    for (round, at, yaw, more) in [
+        (false, [0.4, 0.0, -2.2], 0.0, json!({})), (false, [-10.0, 0.0, -1.0], 30.0, json!({})), (true, [9.6, 2.0, -6.4], -20.0, json!({})), (false, [9.0, 1.0, -10.8], -14.0, json!({})),
+        (false, [-10.7, 2.9, -8.0], 50.0, json!({})), (true, [1.8, 2.0, -5.4], 0.0, json!({})), (false, [-5.0, 0.0, -12.6], 10.0, json!({ "slide": [4.6, 0, 0], "pace": 2.6 })), (true, [5.8, 0.0, -16.6], -8.0, json!({})),
+        (false, [-3.0, 0.0, -25.0], 0.0, json!({ "slide": [6.0, 0, 0], "pace": 2.2 })), (true, [-9.6, 0.0, -30.0], 30.0, json!({})), (false, [9.4, 0.0, -28.6], -30.0, json!({})), (false, [0.0, 0.0, -35.6], 0.0, json!({ "health": 90 })),
+    ] {
+        b.live(if round { "tac-target-round" } else { "tac-target" }, 1, at, yaw, true, "target", more);
+    }
+    b.op(json!({ "op": "place", "block": "tac-site", "variant": 1, "at": [0.0, 0.0, -32.0], "object": { "solid": false } }));
+    b.op(json!({ "op": "add", "object": { "name": "Finish", "shape": "none", "solid": false, "position": [0, 1.2, -32.0], "size": [4, 2.4, 4], "script": "goal", "data": { "needs_all": true, "words": "The town is clear!" } } }));
+    b.horizon(120.0, -1.2);
+}
+
 fn blank(b: &mut Build) {
     b.scene("New game", [0.0, 0.1, 4.0], 0.0, json!({ "kind": "third_person" }));
     b.slab("Meadow", "grass", [320.0, 1.0, 320.0], [0.0, -0.5, 0.0]);
@@ -927,6 +1034,10 @@ mod tests {
                 p.run("for id in player.data.field.all do send('hit', { object = id, damage = 9999, by = 'test' }) end").unwrap();
                 wait(&mut p, 0.2, Input::default());
             }
+            for o in scene.objects.iter().filter(|o| o.script.as_deref() == Some("target")) {
+                p.run(&format!("send('hit', {{ object = {}, damage = 9999, by = 'test' }})", o.id)).unwrap();
+            }
+            wait(&mut p, 0.1, Input::default());
             for script in ["key", "coin", "goal"] {
                 for o in scene.objects.iter().filter(|o| o.script.as_deref() == Some(script)) {
                     p.game_mut().player.place(o.pos() - glam::Vec3::Y * 0.8);

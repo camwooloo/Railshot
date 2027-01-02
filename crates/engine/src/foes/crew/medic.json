@@ -1,0 +1,41 @@
+{
+  "about": "Keeps the others standing: a pale coat with coral marks and a gentle face",
+  "height": 1.72,
+  "build": 0.4,
+  "stance": "relaxed",
+  "skin": "#c98f6c",
+  "face": {
+    "jaw": 0.3,
+    "mood": 0.15,
+    "mark": "freckles"
+  },
+  "eyes": {
+    "color": "#4f8a4a",
+    "shape": "round",
+    "open": 0.6
+  },
+  "hair": {
+    "style": "bun",
+    "color": "#7a3b28",
+    "pin": false
+  },
+  "outfit": {
+    "top": "jacket",
+    "length": 0.8,
+    "waist": "belt",
+    "cut": "coat",
+    "main": "#e6dfd0",
+    "second": "#2f3c5c",
+    "accent": "#ee6352",
+    "lining": "#2f3c5c",
+    "scarf": "#ee6352",
+    "cape": false,
+    "torn": 0
+  },
+  "armour": {
+    "amount": "light",
+    "style": "ranger",
+    "metal": "#8a92a0",
+    "accent": "#ee6352"
+  }
+}

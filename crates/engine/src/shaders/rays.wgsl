@@ -1,10 +1,10 @@
 // Ray tracing: exact shadows for every lamp, and reflections of things that are not in the picture.
-@group(2) @binding(4) var things: acceleration_structure;
-@group(2) @binding(5) var<storage, read> corners: array<f32>;       // 12 numbers for each corner of the shapes
-@group(2) @binding(6) var<storage, read> order: array<u32>;         // three corners for each triangle
-@group(2) @binding(7) var<storage, read> stretches: array<vec4<u32>>; // first in `order`, first corner, picture + 1, tile size
-@group(2) @binding(8) var<storage, read> owners: array<vec4<u32>>;  // for each object: first stretch, picture + 1, tile size
-@group(2) @binding(9) var pictures: binding_array<texture_2d<f32>>;
+@group(2) @binding(5) var things: acceleration_structure;
+@group(2) @binding(6) var<storage, read> corners: array<f32>;       // 12 numbers for each corner of the shapes
+@group(2) @binding(7) var<storage, read> order: array<u32>;         // three corners for each triangle
+@group(2) @binding(8) var<storage, read> stretches: array<vec4<u32>>; // first in `order`, first corner, picture + 1, tile size
+@group(2) @binding(9) var<storage, read> owners: array<vec4<u32>>;  // for each object: first stretch, picture + 1, tile size
+@group(2) @binding(10) var pictures: binding_array<texture_2d<f32>>;
 
 struct Hit { uv: vec2<f32>, normal: vec3<f32>, part: u32, picture: u32 };
 /// What is at a place on a triangle.

@@ -190,6 +190,48 @@ impl Default for Light {
     }
 }
 
+/// How the surface of one thing differs from its material. Nothing given leaves it as the material is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Finish {
+    /// 0 is a mirror, 1 is chalk.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub roughness: Option<f32>,
+    /// 0 is no metal, 1 is bare metal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub metal: Option<f32>,
+    /// A layer of clear lacquer on top, as on cars.
+    #[serde(skip_serializing_if = "is_none")]
+    pub clearcoat: f32,
+    /// Soft light along the edges, as on velvet.
+    #[serde(skip_serializing_if = "is_none")]
+    pub sheen: f32,
+    /// Light goes in and comes out again, as in wax, skin, jade and leaves.
+    #[serde(skip_serializing_if = "is_none")]
+    pub subsurface: f32,
+    /// Colours that change with the angle, as on soap bubbles and beetles.
+    #[serde(skip_serializing_if = "is_none")]
+    pub iridescence: f32,
+}
+
+fn is_none(v: &f32) -> bool {
+    *v == 0.0
+}
+
+impl Finish {
+    pub fn check(&self) -> Result<(), String> {
+        let all = [("roughness", self.roughness.unwrap_or(0.0)), ("metal", self.metal.unwrap_or(0.0)), ("clearcoat", self.clearcoat), ("sheen", self.sheen), ("subsurface", self.subsurface), ("iridescence", self.iridescence)];
+        all.iter().find(|(_, v)| !(0.0..=1.0).contains(v)).map_or(Ok(()), |(n, _)| Err(format!("{n} in finish must be from 0 to 1")))
+    }
+
+    /// In one number for the graphics card, above the two lowest bits. `finish_of` in `scene.wgsl` reads it.
+    pub fn packed(&self) -> u32 {
+        let part = |v: f32, most: f32| (v.clamp(0.0, 1.0) * most).round() as u32;
+        let own = |v: Option<f32>, most: f32| v.map_or(0, |v| 1 + part(v, most));
+        own(self.roughness, 126.0) << 2 | own(self.metal, 30.0) << 9 | part(self.clearcoat, 31.0) << 14 | part(self.sheen, 15.0) << 19 | part(self.subsurface, 31.0) << 23 | part(self.iridescence, 15.0) << 28
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Object {
@@ -212,6 +254,8 @@ pub struct Object {
     /// Recolours the material.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tint: Option<Rgb>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finish: Option<Finish>,
     /// Centre, in metres. Y is up.
     pub position: [f32; 3],
     /// Degrees around X, Y and Z, applied as yaw (Y), pitch (X), roll (Z).
@@ -281,6 +325,7 @@ impl Default for Object {
             material: Material::Steel,
             surface: None,
             tint: None,
+            finish: None,
             position: [0.0; 3],
             rotation: [0.0; 3],
             size: [1.0; 3],
@@ -635,6 +680,9 @@ pub fn check_object(o: &Object) -> Result<(), String> {
     }
     for name in [&o.script, &o.surface, &o.effect].into_iter().flatten() {
         plain_name(name)?;
+    }
+    if let Some(f) = &o.finish {
+        f.check().map_err(|e| format!("'{}': {e}", o.name))?;
     }
     if !(0.02..=50.0).contains(&o.effect_size) || !ok(&o.effect_up) {
         return Err(format!("'{}': effect_size must be from 0.02 to 50", o.name));

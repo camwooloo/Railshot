@@ -1,0 +1,82 @@
+{
+  "about": "Bright metal and a tone: a hit in the head",
+  "tempo": 60,
+  "loudness": -17,
+  "versions": 3,
+  "vary": 0.08,
+  "room": {
+    "size": 0.25,
+    "seconds": 0.4,
+    "bright": 0.5,
+    "before": 0.004
+  },
+  "tracks": [
+    {
+      "name": "Ping",
+      "instrument": {
+        "preset": "clang",
+        "ring": 0.35,
+        "bright": 0.85
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.35,
+          "notes": [
+            [0, "E5", 0.3, 0.9]
+          ]
+        }
+      },
+      "volume": 0,
+      "room": 0.14
+    },
+    {
+      "name": "Tone",
+      "instrument": {
+        "preset": "glass-pluck",
+        "decay": 0.3,
+        "fm": 1.6,
+        "release": 0.06
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.254,
+          "notes": [
+            [0.004, "B6", 0.2, 0.8],
+            [0.004, "E6", 0.2, 0.7]
+          ]
+        }
+      },
+      "volume": -5,
+      "room": 0.18
+    },
+    {
+      "name": "Crack",
+      "instrument": {
+        "preset": "air",
+        "filter": "high",
+        "cutoff": 3500,
+        "resonance": 0.1,
+        "follow": 0,
+        "attack": 0.0005,
+        "decay": 0.03,
+        "sustain": 0,
+        "release": 0.05,
+        "filter_env": 1.0,
+        "filter_decay": 0.015,
+        "drive": 0.4,
+        "voices": 2,
+        "spread": 0.5
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.08,
+          "notes": [
+            [0, "C5", 0.03, 0.8]
+          ]
+        }
+      },
+      "volume": -4,
+      "room": 0.05
+    }
+  ]
+}

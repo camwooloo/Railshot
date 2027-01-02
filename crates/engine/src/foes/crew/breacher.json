@@ -1,0 +1,42 @@
+{
+  "about": "Broad and calm behind heavy plates, for holding a door or opening one",
+  "height": 1.9,
+  "build": 0.95,
+  "stance": "proud",
+  "skin": "#8d5f45",
+  "face": {
+    "jaw": 0.9,
+    "chin": 0.35,
+    "brows": 0.85,
+    "mood": 0.7,
+    "mark": "scar"
+  },
+  "eyes": {
+    "color": "#e0a040",
+    "shape": "almond",
+    "size": 0.3,
+    "open": 0.3
+  },
+  "hair": {
+    "style": "short",
+    "color": "#1f1b1d",
+    "length": 0,
+    "pin": false
+  },
+  "outfit": {
+    "top": "breastplate",
+    "waist": "belt",
+    "main": "#2f3339",
+    "second": "#55493f",
+    "accent": "#e07a34",
+    "scarf": false,
+    "cape": false,
+    "torn": 0
+  },
+  "armour": {
+    "amount": "full",
+    "style": "knight",
+    "metal": "#6a6f78",
+    "accent": "#e07a34"
+  }
+}

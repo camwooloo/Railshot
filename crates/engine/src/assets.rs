@@ -573,6 +573,10 @@ impl Library {
             self.models.push((name.into(), crate::kit::make(name)?));
             return Ok(true);
         }
+        if crate::arms::is(name) {
+            self.models.push((name.into(), crate::arms::make(name)?));
+            return Ok(true);
+        }
         if name.starts_with(crate::character::PREFIX) {
             self.models.push((name.into(), crate::character::load(folder, name)?));
             return Ok(true);
@@ -713,7 +717,9 @@ impl Library {
         }
         let own = folder.join(plain_name(name)?);
         if !own.join("material.json").is_file() {
-            return Err(format!("there is no material called '{name}' in the materials folder"));
+            let ready = crate::materials::find(name).ok_or_else(|| format!("there is no material called '{name}'. list_materials has them all"))?;
+            self.surfaces.push((name.into(), ready.make()));
+            return Ok(true);
         }
         self.surfaces.push((name.into(), Surface::load(&own)?));
         Ok(true)

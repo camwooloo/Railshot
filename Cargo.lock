@@ -3041,7 +3041,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "railshot"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "ash",
  "base64 0.22.1",
@@ -3083,7 +3083,7 @@ dependencies = [
 
 [[package]]
 name = "railshot-front"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64 0.22.1",
  "egui",
@@ -3102,7 +3102,7 @@ dependencies = [
 
 [[package]]
 name = "railshot-mcp"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "rmcp",
  "serde_json",
@@ -3111,7 +3111,7 @@ dependencies = [
 
 [[package]]
 name = "railshot-start"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "egui",
  "railshot-front",
@@ -3120,7 +3120,7 @@ dependencies = [
 
 [[package]]
 name = "railshot-unreal"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "aes",
  "bcdec_rs",
