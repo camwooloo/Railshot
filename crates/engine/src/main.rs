@@ -26,6 +26,7 @@ mod look;
 mod meadow;
 mod menu;
 mod mesh;
+mod motion;
 mod nav;
 mod pad;
 mod pc;
