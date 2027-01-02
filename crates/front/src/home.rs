@@ -1208,7 +1208,7 @@ impl Home {
             }
         }
         y = self.small_head(ui, r, q.bottom() + 24.0, "Clips of what AI changes");
-        let q = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), 126.0));
+        let q = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), 144.0));
         p.rect_filled(q, look::round(20.0), c.fill);
         let words = "When AI has changed your game and saved it, Railshot films it: how it was, and how it is now. It waits while you play. The oldest clips make room for new ones.";
         look::lines(&p, pos2(q.left() + 18.0, q.top() + 16.0), Align2::LEFT_TOP, words, 14.0, 400.0, c.muted, q.width() - 36.0);

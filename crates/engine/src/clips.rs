@@ -383,10 +383,19 @@ fn place(spots: &[Spot], at: Vec3, around: f32, side: Vec3, world: &World) -> (V
     let front = spots.iter().filter_map(|s| s.front).sum::<Vec3>().with_y(0.0).normalize_or_zero();
     let few = spots.len().div_ceil(12);
     let mut best = (f32::MIN, at + Vec3::new(0.0, far * 0.4, far));
-    for pitch in [14.0f32, 27.0] {
+    // Large things are best seen from the ground, as a player would: that is where grass and mist are, and what makes them tall.
+    let large = around > 5.0;
+    for pitch in [0.0f32, 14.0, 27.0].into_iter().skip(!large as usize) {
         for i in 0..16 {
             let yaw = i as f32 / 16.0 * std::f32::consts::TAU;
-            let dir = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-pitch.to_radians()) * Vec3::Z;
+            let mut dir = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-pitch.to_radians()) * Vec3::Z;
+            let mut far = far;
+            if pitch == 0.0 {
+                let stand = at + dir * far * 0.8;
+                let Some(floor) = world.ray(stand, Vec3::NEG_Y, 100.0, |who| who == PLAYER || own.contains(&who)) else { continue };
+                let way = stand + Vec3::NEG_Y * (floor.distance - 2.2) - at;
+                (dir, far) = (way.normalize_or(dir), way.length());
+            }
             // Not through walls: nearer if something is in the way.
             let free = world.ray(at, dir, far + 0.4, |who| who == PLAYER || own.contains(&who)).map_or(far, |h| h.distance - 0.4);
             let eye = at + dir * free.max(0.5);
@@ -397,7 +406,7 @@ fn place(spots: &[Spot], at: Vec3, around: f32, side: Vec3, world: &World) -> (V
             });
             let seen = seen.count() as f32 / spots.iter().step_by(few).count() as f32;
             let flat = dir.with_y(0.0).normalize_or_zero();
-            let score = seen * 3.0 + (free / far).min(1.0) * 2.0 + flat.dot(side) * 0.3 + flat.dot(front) * 0.9 - if pitch > 20.0 { 0.1 } else { 0.0 };
+            let score = seen * 3.0 + (free / far).min(1.0) * 2.0 + flat.dot(side) * if large { 0.6 } else { 0.3 } + flat.dot(front) * 0.9 + if pitch == 0.0 { 0.5 } else if pitch > 20.0 { -0.1 } else { 0.0 };
             if score > best.0 {
                 best = (score, eye);
             }
@@ -500,6 +509,20 @@ mod tests {
             assert!(s.eye[2] < 2.9 && s.eye[1] > 0.3, "{s:?}");
             let way = Vec3::from(s.eye).distance(Vec3::new(0.0, 0.5, 0.0));
             assert!((1.5..8.0).contains(&way), "{way}");
+        }
+    }
+
+    #[test]
+    fn large_things_are_seen_from_the_ground() {
+        let old = scene(vec![]);
+        let mut new = old.clone();
+        new.objects.push(thing(1, 0.0, 16.0));
+        let mut world = World::new(&new, Default::default());
+        world.physics.step();
+        let cut = camera(&Order::default(), Some(&old), &new, &Library::default(), &world, LONG);
+        for s in &cut.camera {
+            assert!((0.9..3.5).contains(&s.eye[1]), "{s:?}");
+            assert!(Vec3::from(s.eye).with_y(0.0).length() > 14.0, "{s:?}");
         }
     }
 
