@@ -403,8 +403,8 @@ fn join(a: &Clip, b: &Clip, seconds: f32) -> Clip {
     })
 }
 
-/// A smooth way through keys with a time each.
-fn through(keys: &[[f32; 4]], t: f32, round: Option<f32>) -> Vec3 {
+/// A smooth way through keys with a time each. Steps that go round take as long as `round`.
+pub fn held(keys: &[[f32; 4]], t: f32, round: Option<f32>) -> Vec3 {
     let v = |k: &[f32; 4]| Vec3::new(k[1], k[2], k[3]);
     let Some(i) = keys.iter().rposition(|k| k[0] <= t) else {
         return match round {
@@ -609,7 +609,7 @@ fn edit(c: &mut Clip, e: &Edit, round: bool) -> Result<(), String> {
     keys.sort_by(|a, b| a[0].total_cmp(&b[0]));
     let (n, seconds) = (frames(c), c.seconds);
     for (i, pose) in c.places.chunks_exact_mut(JOINTS).enumerate() {
-        let v = through(&keys, i as f32 / (n - 1) as f32 * seconds, round.then_some(seconds)) * (PI / 180.0);
+        let v = held(&keys, i as f32 / (n - 1) as f32 * seconds, round.then_some(seconds)) * (PI / 180.0);
         let more = Quat::from_rotation_y(v.y) * Quat::from_rotation_x(v.x) * Quat::from_rotation_z(-v.z);
         // Seen from what it hangs on.
         pose[j].turn = (more * pose[j].turned()).normalize().to_array();

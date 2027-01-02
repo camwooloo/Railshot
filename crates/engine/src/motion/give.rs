@@ -67,6 +67,11 @@ fn own(root: &Path, name: &str) -> Result<Clip, String> {
     library::find(name).map(library::clip).ok_or_else(|| format!("there is no motion called '{name}'"))
 }
 
+/// How long a motion is for one that is made of it.
+pub fn seconds(root: &Path, name: &str) -> Result<f32, String> {
+    raw(root, name, 0).map(|c| c.seconds)
+}
+
 /// Whether a motion would be made of itself, over others.
 pub fn circles(root: &Path, name: &str, r: &Recipe) -> bool {
     let parts = |r: &Recipe| -> Vec<String> { std::iter::once(&r.motion).chain(r.then.iter().map(|n| &n.motion)).chain(r.over.iter().map(|o| &o.motion)).cloned().collect() };

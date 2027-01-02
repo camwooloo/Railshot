@@ -82,7 +82,7 @@ pub struct Tool {
     pub asks: [&'static str; 3],
 }
 
-pub const TOOLS: [Tool; 12] = [
+pub const TOOLS: [Tool; 13] = [
     Tool {
         name: "Scene",
         title: "Build a scene",
@@ -103,6 +103,13 @@ pub const TOOLS: [Tool; 12] = [
         about: "Faces, hair, outfits and moves, all made by the engine.",
         icon: icon::PEOPLE,
         asks: ["Make a tall knight with a scarred face and short silver hair.", "Give the hero a torn red cape that moves in the wind.", "Make a baker who gives me a quest."],
+    },
+    Tool {
+        name: "Motions",
+        title: "Animate somebody",
+        about: "Over 200 movements to choose, change, join and give to anyone with arms and legs.",
+        icon: icon::MOTION,
+        asks: ["Give my hero a heavier walk that leans ahead a little.", "Make a vault over low walls that goes on into a sprint.", "Let the guard look around and scratch their head while waiting."],
     },
     Tool {
         name: "Looks",

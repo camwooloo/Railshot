@@ -39,6 +39,8 @@ pub struct Doc {
     pub revision: u64,
     /// Goes up when models or style colours change.
     pub assets_revision: u64,
+    /// Goes up whenever a motion of the project or who has it changes.
+    pub motions_revision: u64,
     saved: Scene,
     /// The revision that `unsaved` last looked at, and what it found.
     differs: std::cell::Cell<(u64, bool)>,
@@ -79,6 +81,7 @@ impl Doc {
             selected: None,
             revision: 1,
             assets_revision: 1,
+            motions_revision: 0,
             undo: vec![],
             redo: vec![],
             before: None,

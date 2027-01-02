@@ -69,6 +69,11 @@ impl Body {
         Some(Self { feet: feet(&limbs, &at, floor), bones, rest, limbs, at, floor, leg })
     }
 
+    /// Where every joint is in a pose, with the ground at 0.
+    pub fn joints(&self, pose: &[Place]) -> Vec<Vec3> {
+        all(&self.bones, pose).iter().map(|m| place(m) - Vec3::Y * self.floor).collect()
+    }
+
     /// How high the sole of a foot is above the ground.
     pub fn sole(&self, pose: &[Place], foot: usize) -> f32 {
         let now = all(&self.bones, pose);

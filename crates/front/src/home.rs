@@ -37,6 +37,7 @@ pub enum Desk {
     Scene,
     Land,
     Characters,
+    Motions,
     Looks,
     Blocks,
     Effects,
@@ -48,7 +49,7 @@ pub enum Desk {
 }
 
 impl Desk {
-    pub const ALL: [Self; 11] = [Self::Scene, Self::Land, Self::Characters, Self::Looks, Self::Blocks, Self::Effects, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox];
+    pub const ALL: [Self; 12] = [Self::Scene, Self::Land, Self::Characters, Self::Motions, Self::Looks, Self::Blocks, Self::Effects, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox];
     /// It only has buttons and no picture of a scene, so nothing moves by itself.
     pub fn flat(self) -> bool {
         matches!(self, Self::Music | Self::Controls | Self::Roblox)
@@ -624,7 +625,7 @@ impl Home {
             let lit = look::lit(ui, &a);
             p.rect_filled(q, look::round(18.0), if on { c.fill } else { c.fill.gamma_multiply(lit) });
             let ink = if on { ORANGE } else { c.ink };
-            if step < 46.0 {
+            if step < 52.0 {
                 // In a low window the name stands beside its icon.
                 look::icon(&p, t.icon, pos2(q.left() + 15.0, q.center().y), 18.0, 1.7, ink);
                 look::short(&p, pos2(q.left() + 31.0, q.center().y), t.name, 13.5, 400.0, c.ink, q.width() - 33.0);

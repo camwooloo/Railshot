@@ -105,6 +105,7 @@ pub fn keep(doc: &mut Doc, name: &str, r: &Recipe) -> Result<Made, String> {
 /// Let every figure that is loaded learn what it has been given.
 pub fn learn(doc: &mut Doc) {
     let root = doc.root.clone();
+    doc.motions_revision += 1;
     if doc.learn_motions(&root) {
         doc.touch();
     }
@@ -192,6 +193,45 @@ pub fn delete(doc: &mut Doc, name: &str) -> Result<(), String> {
     if !gone {
         return Err(format!("the project has no motion '{name}'"));
     }
+    learn(doc);
+    Ok(())
+}
+
+/// Another name for a motion of the project. Whoever has it, and whatever is made of it, goes on having it.
+pub fn rename(doc: &mut Doc, old: &str, new: &str) -> Result<(), String> {
+    let (old, new) = (crate::assets::plain_name(old)?, crate::assets::plain_name(new)?);
+    let folder = doc.root.join(give::FOLDER);
+    let file = |n: &str, e: &str| folder.join(format!("{n}.{e}"));
+    if library::find(new).is_some() || ["json", "motion"].iter().any(|e| file(new, e).exists()) {
+        return Err(format!("there is already a motion called '{new}'"));
+    }
+    let follow = |n: &mut String| {
+        if n == old {
+            *n = new.to_string();
+        }
+    };
+    for (n, _) in own(&doc.root) {
+        if !file(&n, "json").is_file() {
+            continue;
+        }
+        let was = give::recipe(&doc.root, &n)?;
+        let mut r = was.clone();
+        // One that goes by the name of a recording is made from it, and the recording gets the new name too.
+        follow(&mut r.motion);
+        r.then.iter_mut().for_each(|x| follow(&mut x.motion));
+        r.over.iter_mut().for_each(|x| follow(&mut x.motion));
+        if r != was {
+            std::fs::write(file(&n, "json"), serde_json::to_string_pretty(&r).map_err(|e| e.to_string())?).map_err(|e| format!("{n} could not be changed: {e}"))?;
+        }
+    }
+    for e in ["json", "motion"] {
+        if file(old, e).is_file() {
+            std::fs::rename(file(old, e), file(new, e)).map_err(|e| format!("it could not get another name: {e}"))?;
+        }
+    }
+    let mut all = give::given(&doc.root);
+    all.values_mut().flat_map(|m| m.values_mut()).for_each(follow);
+    give::keep(&doc.root, &all)?;
     learn(doc);
     Ok(())
 }

@@ -173,6 +173,17 @@ fn choose_place(window: &Window) -> Option<std::path::PathBuf> {
 fn choose_place(_: &Window) -> Option<std::path::PathBuf> {
     None
 }
+#[cfg(windows)]
+fn choose_motion(window: &Window) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_parent(window).set_title("A recorded movement").add_filter("Movements", &["bvh", "fbx", "glb", "gltf", "json"]).pick_file()
+}
+#[cfg(not(windows))]
+fn choose_motion(_: &Window) -> Option<std::path::PathBuf> {
+    None
+}
+fn is_motion(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("bvh"))
+}
 fn is_place(p: &Path) -> bool {
     p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["rbxl", "rbxlx", "rbxm", "rbxmx"].iter().any(|r| e.eq_ignore_ascii_case(r)))
 }
@@ -1620,6 +1631,11 @@ impl Engine {
                 None
             }
             Action::Choose { folder } => choose(&self.window, folder).map(|path| self.editor.bring_in(&mut self.doc, &path)),
+            Action::ChooseMotion => choose_motion(&self.window).map(|p| self.editor.bring_motions(&mut self.doc, &[p])),
+            Action::BringIn(paths) if self.editor.desk() == Some(Desk::Motions) || paths.iter().all(|p| is_motion(p)) => {
+                self.editor.go_to(Desk::Motions);
+                Some(self.editor.bring_motions(&mut self.doc, &paths))
+            }
             Action::BringIn(paths) if paths.iter().any(|p| is_place(p)) => {
                 let said = paths.iter().find(|p| is_place(p)).map_or(Err("there is no place".into()), |p| self.bring_place(p));
                 self.editor.go_to(Desk::Roblox);
