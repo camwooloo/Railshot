@@ -108,7 +108,7 @@ ENEMIES  The ready-made script `enemy` does all of this: put it on a character, 
 
 LANES  A match between two sides as in a MOBA is ready-made: the change {"op": "lanes", "lanes": 3} in change_scene makes the map, and these scripts play it:
   `lanes` (waves, money, shots, who wins), `tower`, `champion` (the player's body and the computer's, four abilities each), `camp`, `boon` and `market`.
-  New champions and abilities need no code: change the `data` of a champion. Own rules listen to on("fallen", ..), on("tower_down", ..), on("wave", ..)
+  New champions, abilities, rules, shops and places need no code: read lanes_guide and use the change {"op": "match"}. Own rules listen to on("fallen", ..), on("tower_down", ..), on("wave", ..)
   and on("match_over", ..), and use send("hit", {object=id, damage=40, by="player", who=id, slow={0.4, 2}, stun=0.5}), send("heal", {object=id, amount=80}),
   send("earn", {object=id, amount=50}), send("ward", {object=id, amount=100, seconds=5}) and send("surrender", "enemy").
   player.data.field.all holds everybody who fights by id {kind, team, name, health, max, at, level, money}, player.data.lanes the match {time, wave, troops, sides, over}.

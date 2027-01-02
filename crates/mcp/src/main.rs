@@ -264,6 +264,7 @@ fn tools() -> Vec<Tool> {
                 "yaw": number("Turn to this direction first"), "pitch": number("Look up or down, -89 to 89"),
                 "run": flag("Run"), "jump": flag("Jump at the start"),
                 "keys": { "type": "array", "items": { "type": "string" }, "description": "Hold these actions, keys or gamepad buttons meanwhile, such as use, e or pad_x. Scripts read them, and with fast movement jump, crouch and dash move the player" },
+                "exact": flag("The game moves on by exactly these seconds and then stands still until the next walk, for pictures of one moment after another. Without it, it goes on by itself"),
             }), &[], false),
         tool("lanes_guide", "How to make a game with lanes, as in a MOBA, and how to change its heroes, abilities, rules, shops, towers and map without writing a script: every setting with its usual value, the ready abilities, and what the match in the open scene is made of now. Read it before the changes lanes and match.".into(), json!({}), &[], true),
         tool("script_guide", "How to write scripts for this engine: everything they can do, with an example. Read it before the first script.".into(), json!({}), &[], true),
