@@ -6,6 +6,7 @@ mod assets;
 mod audio;
 mod blender;
 mod character;
+mod cloth;
 mod clothes;
 mod controls;
 mod discord;

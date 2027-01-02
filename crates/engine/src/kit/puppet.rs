@@ -133,6 +133,7 @@ impl Puppet {
             skin: true,
             springs: self.springs,
             hinges: vec![],
+            cloth: None,
             balls: vec![],
         };
         let mut rig = Rig::new(raw, Mat4::from_translation(-model.centre), shares);
