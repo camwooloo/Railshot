@@ -501,7 +501,14 @@ impl Shooter {
         self.app.finish_opening(self.time.now().as_secs_f64());
         self.app.close_menus();
         if let Some(w) = args["weapon"].as_str() {
-            self.app.use_weapon(w, args["skin"].as_str().unwrap_or(""), true);
+            let skin = args["skin"].as_str().unwrap_or("");
+            // Ours go by their plain names.
+            let skin = if self.options.own_weapons && !skin.is_empty() && !skin.contains('/') { pack::skin_called(w, skin) } else { skin.into() };
+            if !skin.is_empty() && self.app.find_skin(w, &skin).is_none() {
+                let all: Vec<_> = self.app.skins_of(w).iter().map(|s| s.color.rsplit_once("--").map_or(&*s.color, |c| c.1).to_string()).collect();
+                return Err(format!("the {w} has no such skin. There are: {}", all.join(", ")));
+            }
+            self.app.use_weapon(w, &skin, true);
         }
         for (name, value) in args["settings"].as_object().into_iter().flatten() {
             self.app.set(name, value.as_f64().ok_or("settings are numbers")? as f32)?;

@@ -3,6 +3,7 @@
 
 pub mod crowd;
 pub mod hits;
+pub mod worn;
 
 use super::own::{Painter, material_of, painted};
 use crate::arms::skin::{Key, Moment};
@@ -18,7 +19,7 @@ use valengine::assets::materials as val;
 use valengine::assets::names;
 use valengine::make::map::picture;
 use valengine::make::pack::packed;
-use valengine::make::weapon::{Clip, Corner, STILL, Shape, WHOLE, Sight, WeaponFile, write_weapon};
+use valengine::make::weapon::{Clip, Corner, Lives, STILL, Shape, WHOLE, Sight, WeaponFile, Worn, write_weapon};
 use valengine::maps::file::Section;
 use valengine::math::Vec3 as V;
 use valengine::skeleton::{Bone, Quat as Q, quat};
@@ -202,6 +203,8 @@ struct Pose {
     action: At,
     /// Of the left hand, as it holds the weapon.
     left: At,
+    /// What a skin adds, from the body on.
+    pieces: Vec<(At, f32)>,
 }
 
 /// One moment of what somebody does with it.
@@ -224,6 +227,8 @@ struct Now<'a> {
 struct Held<'a> {
     at: &'a Value,
     blade: bool,
+    /// What a skin adds.
+    extras: Vec<worn::Extra>,
 }
 
 impl Held<'_> {
@@ -320,6 +325,7 @@ impl Held<'_> {
             magazine: (magazine, size.max(0.01)),
             action: drawn.then(part(ACTION, self.point("hinge").or(self.point("eject")).unwrap_or_default())),
             left: part(LEFT, self.point("support").unwrap_or_default()),
+            pieces: self.extras.iter().map(|e| e.pose(n, a)).collect(),
         }
     }
 }
@@ -379,7 +385,9 @@ fn arms_of(p: &Pose, held: &Held) -> Vec<Bone> {
 fn weapon_of(p: &Pose, held: &Held) -> Vec<Bone> {
     let point = |n: &str| At(AXES * held.point(n).unwrap_or_default() * UNITS, Quat::IDENTITY).bone(1.0);
     let muzzle = if held.blade { "tip" } else { "muzzle" };
-    vec![STILL, p.body.on_weapon().bone(1.0), p.magazine.0.on_weapon().bone(p.magazine.1), p.action.on_weapon().bone(1.0), point(muzzle), point("eject"), point("sight")]
+    let mut all = vec![STILL, p.body.on_weapon().bone(1.0), p.magazine.0.on_weapon().bone(p.magazine.1), p.action.on_weapon().bone(1.0), point(muzzle), point("eject"), point("sight")];
+    all.extend(p.pieces.iter().map(|(at, size)| at.on_weapon().bone(*size)));
+    all
 }
 
 /// The paints of one file.
@@ -389,6 +397,15 @@ struct Coat<'a> {
     known: HashMap<(Material, [u8; 3]), i32>,
     /// Colour, bumps, and how rough and metallic.
     pictures: HashMap<Material, [i32; 3]>,
+    /// Of skins: surfaces that live, and which of the paints have them.
+    lives: Lives,
+    living: HashMap<(i32, usize), i32>,
+}
+
+impl<'a> Coat<'a> {
+    fn new(painter: Painter<'a>, file: WeaponFile) -> Self {
+        Self { painter, file, known: HashMap::new(), pictures: HashMap::new(), lives: Lives::default(), living: HashMap::new() }
+    }
 }
 
 impl Coat<'_> {
@@ -453,18 +470,24 @@ impl Coat<'_> {
 
 /// Corners by the paint they have.
 #[derive(Default)]
-struct Sorted(std::collections::BTreeMap<i32, Vec<Corner>>);
+struct Sorted(std::collections::BTreeMap<i32, Vec<Corner>>, std::collections::BTreeMap<i32, Vec<Worn>>);
 
 impl Sorted {
     fn shape(self, bones: &[(&str, i32)], rest: Vec<Bone>) -> Shape {
         let mut s = Shape { bones: bones.iter().zip(rest).map(|((n, p), b)| ((*n).into(), *p, b)).collect(), ..Default::default() };
-        let mut known: HashMap<[u32; 16], u32> = HashMap::new();
+        let mut known: HashMap<[u32; 17], u32> = HashMap::new();
+        let wears = !self.1.is_empty();
         for (material, all) in self.0 {
             s.sections.push(Section { material, start: s.indices.len() as i32, total: all.len() as i32 });
-            for c in all {
-                let key = [c.p.x, c.p.y, c.p.z, c.n.x, c.n.y, c.n.z, c.uv[0], c.uv[1], f32::from(c.bones[0]), f32::from(c.bones[1]), f32::from(c.bones[2]), f32::from(c.bones[3]), c.parts[0], c.parts[1], c.parts[2], c.parts[3]].map(f32::to_bits);
+            let worn = self.1.get(&material);
+            for (i, c) in all.into_iter().enumerate() {
+                let w = worn.map_or(Worn::default(), |w| w[i]);
+                let key = [c.p.x, c.p.y, c.p.z, c.n.x, c.n.y, c.n.z, c.uv[0], c.uv[1], f32::from(c.bones[0]), f32::from(c.bones[1]), f32::from(c.bones[2]), f32::from(c.bones[3]), c.parts[0], c.parts[1], c.parts[2], c.parts[3], f32::from_bits(w.code)].map(f32::to_bits);
                 let at = *known.entry(key).or_insert_with(|| {
                     s.corners.push(c);
+                    if wears {
+                        s.worn.push(w);
+                    }
                     s.corners.len() as u32 - 1
                 });
                 s.indices.push(at);
@@ -619,7 +642,7 @@ fn points(arm: &str) -> &'static Value {
 }
 /// From the eye to the point that is looked at, in centimetres.
 fn distance(g: &Gun) -> f32 {
-    let held = Held { at: points(g.arm), blade: false };
+    let held = Held { at: points(g.arm), blade: false, extras: vec![] };
     if g.scope { 20.0 } else { ((held.point("sight").unwrap_or_default().z - held.eye().z) * 100.0 + 6.0).max(20.0) }
 }
 
@@ -682,6 +705,12 @@ fn casing(paint: i32, size: f32) -> Shape {
     s.shape(&[("Root", -1)], vec![STILL])
 }
 
+/// What flies out of a gun with every shot.
+fn falls_out(g: &Gun, held: &Held, paint: i32) -> Option<(String, V, Shape)> {
+    let size = if g.scope { 1.3 } else if held.long() > 0.35 { 1.0 } else { 0.7 };
+    (g.arm != "heavy-pistol").then(|| ("Eject".into(), V { x: -0.25, y: 1.0, z: 0.45 }, casing(paint, size)))
+}
+
 /// Which sounds a file has, by their places in its list.
 #[derive(Clone, Copy)]
 struct Sounds {
@@ -698,18 +727,22 @@ fn moment(text: &str) -> Moment {
 /// Works out a sound by its name, in some versions: the samples of both ears, 48,000 a second.
 pub type Listener<'a> = &'a dyn Fn(&str, u32) -> Result<Vec<Vec<i16>>, String>;
 
+/// A gun, or nothing for the knife, and the name of its shape.
+fn find(name: &str) -> Result<(Option<&'static Gun>, &'static str), String> {
+    match GUNS.iter().find(|g| g.name == name) {
+        Some(g) => Ok((Some(g), g.arm)),
+        None if name == KNIFE => Ok((None, "knife")),
+        None => Err(format!("there is no weapon '{name}'")),
+    }
+}
+
 /// The file of one weapon. `heard` works out a sound by its name, in some versions.
 pub fn weapon(name: &str, painter: Painter, heard: Listener) -> Result<Vec<u8>, String> {
-    let gun = GUNS.iter().find(|g| g.name == name);
-    let arm = match gun {
-        Some(g) => g.arm,
-        None if name == KNIFE => "knife",
-        None => return Err(format!("there is no weapon '{name}'")),
-    };
+    let (gun, arm) = find(name)?;
     let blade = gun.is_none();
-    let held = Held { at: points(arm), blade };
+    let held = Held { at: points(arm), blade, extras: vec![] };
     let rest = held.pose(&Now::default());
-    let mut coat = Coat { painter, file: WeaponFile::default(), known: HashMap::new(), pictures: HashMap::new() };
+    let mut coat = Coat::new(painter, WeaponFile::default());
     // Without a project: these are the plain ones, which are made in code.
     let part = |p: &str| crate::arms::make(&format!("arms/{arm}-{p}/1"), std::path::Path::new("")).ok();
 
@@ -738,45 +771,15 @@ pub fn weapon(name: &str, painter: Painter, heard: Listener) -> Result<Vec<u8>, 
     coat.file = f;
 
     let mut p = Player { held, clips: vec![] };
-    p.act(names::IDLE, 1.0 / RATE, [0.0; 2], &[], |_| Now::default());
-    let draw = gun.map_or(0.5, |g| g.draw);
-    for (name, lasts) in [(names::EQUIP, draw), (names::FAST_EQUIP, draw * 0.6)] {
-        p.act(name, lasts, [0.0, 0.1], &[(0.02, s.out)], |t| Now { comes: Some(t / lasts.min(0.45)), ..Default::default() });
-    }
-    let look = moment(if blade { BLADE_LOOK } else { LOOK });
-    p.act(names::INSPECT, look.seconds, [0.15, 0.2], &[], |t| Now { plays: Some((&look, t)), ..Default::default() });
+    worn::moves(&mut p, gun, &s, &worn::Style::default());
     if let Some(g) = gun {
-        p.act(names::AIM, 1.0 / RATE, [0.0; 2], &[], |_| Now { aim: 1.0, ..Default::default() });
-        let (out, into, bolt) = ((g.reload * 0.16, s.out), (g.reload * 0.62, s.into), (g.reload * 0.84, s.bolt));
-        p.act(names::RELOAD, g.reload, [0.08, 0.12], &[out, into, bolt], |t| Now { loads: Some(t / g.reload), ..Default::default() });
-        let lasts = if g.pump { (0.95 / g.rate).min(0.85) } else { 0.28 };
-        let worked = [(0.32, s.bolt)];
-        for (name, aim) in [(names::SHOOT, 0.0), (names::SHOOT_AIMING, 1.0)] {
-            p.act(name, lasts, [0.0, 0.08], if g.pump { &worked } else { &[] }, |t| {
-                let by_hand = if g.pump && (0.25..0.75).contains(&t) { ((t - 0.25) / 0.5 * PI).sin() } else { 0.0 };
-                // The blow comes at once, and the action goes back within one picture.
-                let blow = (0.35 + g.kick * 0.28).min(2.2) * (-11.0 * t).exp() * soft(t / 0.025);
-                Now { aim, kick: blow, back: if g.pump { by_hand } else { (1.0 - t * 14.0).clamp(0.0, 1.0) }, ..Default::default() }
-            });
-        }
         p.sways((p.held.long() / 0.5).clamp(0.6, 1.2));
         let dark = coat.paint(Material::Plain, [0, 0, 0]);
         coat.file.sights.push(Sight { bone: "Sight".into(), scope: g.scope.then(|| scope(dark)) });
         let brass = coat.paint(Material::Gold, [0xc8, 0x8f, 0x3c]);
-        if g.arm != "heavy-pistol" {
-            let size = if g.scope { 1.3 } else if p.held.long() > 0.35 { 1.0 } else { 0.7 };
-            coat.file.casing = Some(("Eject".into(), V { x: -0.25, y: 1.0, z: 0.45 }, casing(brass, size)));
-        }
-        if g.pump {
-            // It flies out when the action is drawn back.
-            p.clips.iter_mut().filter(|c| c.of == 1 && (c.name == names::SHOOT || c.name == names::SHOOT_AIMING)).for_each(|c| c.casings = vec![0.42]);
-        }
+        coat.file.casing = falls_out(g, &p.held, brass);
         coat.file.numbers = numbers(g);
     } else {
-        for (name, side) in [(names::ATTACK1, 1.0), (names::ATTACK2, -1.0), (names::ATTACK3, 1.0)] {
-            p.act(name, 0.45, [0.0, 0.1], &[(0.01, s.swing)], |t| Now { swing: Some((t / 0.4, side)), ..Default::default() });
-        }
-        p.act(names::ATTACK_ALT, 0.9, [0.0, 0.12], &[(0.2, s.swing)], |t| Now { swing: Some(((t - 0.15) / 0.55, 1.0)), ..Default::default() });
         p.sways(0.7);
         coat.file.numbers = knife_numbers();
     }

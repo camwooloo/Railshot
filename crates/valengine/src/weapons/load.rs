@@ -8,6 +8,7 @@ use crate::bots::pose::Additive;
 use crate::files::read_whole;
 use crate::math::{Vec3, dot, vec3};
 use crate::render::gpu;
+use crate::render::living::Living;
 use crate::render::model::{Coat, Model, Painting, read_bone};
 use crate::render::paint::{read_paints, smooth_gradients};
 use crate::skeleton::{Bone, Matrix, Quat, times};
@@ -521,6 +522,9 @@ fn reflection(l: &mut FileReader, painting: &Painting) -> Result<Option<TextureV
 impl Package {
     /// `base`: the common weapon, when this is the file of a skin.
     pub fn read(painting: &Painting, file: &Path, base: Option<&Package>) -> Result<Arc<Self>> {
+        if let Some(made) = crate::make::made(file) {
+            return Self::from_bytes(painting, &made?, base).map(Arc::new);
+        }
         let whole = read_whole(file).map_err(|_| "could not open the weapon file")?;
         let whole = join_chunks(whole, file)?;
         Self::from_bytes(painting, &whole, base).map(Arc::new)
@@ -598,6 +602,11 @@ impl Package {
             }
             Some(base) => p.of_skin(l, painting, materials, base.num.knife.exists, &mut fx)?,
         }
+        let mut living = None;
+        if base.is_some() && l.left() > 0 {
+            living = Some(Living::read(l, materials)?);
+            painting.living();
+        }
         {
             let arms = base.unwrap_or(&p).models[0].as_ref();
             let weapon = p.models[1].as_ref();
@@ -636,7 +645,8 @@ impl Package {
             }
         }
         smooth_gradients(&mut textures, &paints);
-        let coat = Coat::new(painting, mat, &textures, &paints);
+        let mut coat = Coat::new(painting, mat, &textures, &paints);
+        coat.living = living;
         for t in p.pieces.iter_mut().flat_map(|p| &mut p.traces) {
             if let (Some(paint), Some(Some(cpu))) = (coat.paint(t.mat), paints.get(t.mat)) {
                 t.look = paint.on_screen(&painting.kit, &cpu.ps.code);

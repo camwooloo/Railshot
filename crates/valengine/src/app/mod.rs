@@ -92,7 +92,7 @@ pub(super) fn slot_of(weapon: &str) -> usize {
 fn is_current(file: &Path, version: &[u8; 4]) -> bool {
     let mut m = [0; 4];
     let read = std::fs::File::open(file).and_then(|mut f| f.read_exact(&mut m));
-    read.is_ok() && m == *version
+    read.is_ok() && m == *version || crate::make::can_make(file)
 }
 
 /// What to open, and with what.

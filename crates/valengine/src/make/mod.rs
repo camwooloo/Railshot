@@ -5,6 +5,36 @@ pub mod map;
 pub mod pack;
 pub mod weapon;
 
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+/// Makes a file at the moment when it is read, so that large ones don't have to lie on the disk. `has` only asks whether it can.
+pub trait Maker: Send + Sync {
+    fn has(&self, file: &Path) -> bool;
+    fn make(&self, file: &Path) -> Result<Vec<u8>, String>;
+}
+
+static MAKER: Mutex<Option<Arc<dyn Maker>>> = Mutex::new(None);
+
+/// From now on, files that are not there come from here.
+pub fn use_maker(maker: Option<Arc<dyn Maker>>) {
+    *MAKER.lock().unwrap_or_else(|e| e.into_inner()) = maker;
+}
+
+fn maker(file: &Path) -> Option<Arc<dyn Maker>> {
+    let maker = MAKER.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    maker.filter(|m| m.has(file))
+}
+
+pub fn can_make(file: &Path) -> bool {
+    maker(file).is_some()
+}
+
+/// Nothing for files that lie on the disk.
+pub fn made(file: &Path) -> Option<Result<Vec<u8>, String>> {
+    Some(maker(file)?.make(file))
+}
+
 /// The other side of `assets::reader::FileReader`.
 #[derive(Default)]
 pub struct Writer(pub Vec<u8>);

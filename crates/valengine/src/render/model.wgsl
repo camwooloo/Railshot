@@ -59,8 +59,6 @@ fn corner(c: Corner) -> V {
     }
     var n = normalize(i.n);
     let v = normalize(q.eye.xyz - i.w);
-    let sun = q.sun;
-    let light = q.light;
     let tint = paint.tint;
     if (paint.uses.y > 0) {
         let g = textureSample(t_nor, s0, i.uv).xy * 2 - 1;
@@ -86,19 +84,26 @@ fn corner(c: Corner) -> V {
     if (tint.a > 0) {
         aem = textureSample(t_aem, s0, i.uv).rgb;
     }
+    let shines = t.rgb * aem.g * 2 + select(vec3f(0), tint.rgb * 1.5, tint.a < 0);
+    return lit(color, m, n, v, aem.r, shines, paint.uses.z > 1);
+}
+
+/// `m`: how metallic, how rough and how much it mirrors. `open`: how much light comes into its creases. `own`: it says how much it mirrors.
+fn lit(color: vec3f, m: vec3f, n: vec3f, v: vec3f, open: f32, shines: vec3f, own: bool) -> vec4f {
+    let sun = q.sun;
+    let light = q.light;
     let H = normalize(sun.xyz + v);
     let a2 = pow(clamp(m.g, 0.15, 1), 4);
     let nh = saturate(dot(n, H));
     let D = a2 / (3.14159 * pow(nh * nh * (a2 - 1) + 1, 2));
-    let F0 = mix(vec3f(select(0.04, 0.08 * m.b, paint.uses.z > 1)), color, m.r);
+    let F0 = mix(vec3f(select(0.04, 0.08 * m.b, own)), color, m.r);
     let sky = mix(vec3f(0.42, 0.36, 0.32), vec3f(0.62, 0.68, 0.82), n.z * 0.5 + 0.5);
     let solar = vec3f(1, 0.72, 0.42) * saturate(dot(n, sun.xyz)) * sun.w * light.x * 1.6;
     let bounce = reflect(-v, n);
     let amb = mix(vec3f(0.20, 0.17, 0.15), vec3f(0.75, 0.85, 1.05), smoothstep(-0.35, 0.55, bounce.z));
     let fr = pow(1 - saturate(dot(n, v)), 5) * (1 - m.g);
-    let c = color * (1 - m.r) * (sky * light.y * 1.1 * aem.r + solar) + F0 * min(D, 8) * 0.25 * solar
-        + (F0 * 0.65 + (1 - F0) * fr * 0.25) * mix(sky, amb, 1 - m.g) * light.y * aem.r + t.rgb * aem.g * 2
-        + select(vec3f(0), tint.rgb * 1.5, tint.a < 0);
+    let c = color * (1 - m.r) * (sky * light.y * 1.1 * open + solar) + F0 * min(D, 8) * 0.25 * solar
+        + (F0 * 0.65 + (1 - F0) * fr * 0.25) * mix(sky, amb, 1 - m.g) * light.y * open + shines;
     return vec4f(c * 1.1, 1);
 }
 

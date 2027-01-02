@@ -4,13 +4,14 @@ use crate::assets::reader::{FileReader, Result};
 use crate::maps::file::Section;
 use crate::math::*;
 use crate::render::gpu::{self, Look, Reads, WORLD, see};
+use crate::render::living::{self, Kind, Living, LivingLook};
 use crate::render::paint::{Kit, Paint, PaintCpu, Paints};
 use crate::render::renderer::Renderer;
 use crate::skeleton::{Bone, IDENTITY, MAX_BONES, Matrix, quat};
 use bytemuck::{Pod, Zeroable};
 use std::collections::BTreeMap;
 use std::num::NonZeroU64;
-use std::sync::{Arc, RwLock, RwLockReadGuard};
+use std::sync::{Arc, OnceLock, RwLock, RwLockReadGuard};
 use wgpu::*;
 
 /// Sizes of a corner: ours, and what the programs of the game want besides.
@@ -221,6 +222,8 @@ pub struct Coat {
     pub pin: Vec<Option<Paint>>,
     /// Textures of each material, for our paint.
     groups: RwLock<Vec<BindGroup>>,
+    /// Surfaces of our own skins.
+    pub living: Option<Living>,
 }
 
 impl Coat {
@@ -242,6 +245,7 @@ impl Coat {
             tex: RwLock::new(tex),
             pin,
             groups: RwLock::new(groups),
+            living: None,
         }
     }
 
@@ -285,6 +289,35 @@ pub struct ModelFrame {
 
 type Bones = [Matrix; MAX_BONES];
 
+/// How every model is drawn, for `make`, which changes what it wants.
+fn with_look<T>(d: &Device, groups: [&BindGroupLayout; 2], make: impl FnOnce(&Look) -> T) -> T {
+    let shader = gpu::shader(d, "model", include_str!("model.wgsl"));
+    let attributes = vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Uint8x4, 4 => Float32x4];
+    let corners = [VertexBufferLayout {
+        array_stride: CORNER as u64,
+        step_mode: VertexStepMode::Vertex,
+        attributes: &attributes,
+    }];
+    let mut writes = gpu::depth(true, CompareFunction::GreaterEqual);
+    if let Some(d) = &mut writes {
+        d.stencil = gpu::marks();
+    }
+    let look = Look {
+        name: "model",
+        shader: &shader,
+        vertex: "vs",
+        pixel: Some("ps"),
+        groups: &groups,
+        buffers: &corners,
+        targets: &[(WORLD, None)],
+        depth: writes,
+        strip: false,
+        cull: None,
+        unclipped: false,
+    };
+    make(&look)
+}
+
 /// What draws with our own paint, made once and shared by everybody who draws models.
 pub struct Painting {
     pub kit: Arc<Kit>,
@@ -296,12 +329,12 @@ pub struct Painting {
     highlight: RenderPipeline,
     marks: RenderPipeline,
     flash: RenderPipeline,
+    living: OnceLock<LivingLook>,
 }
 
 impl Painting {
     pub fn new(v: &Renderer) -> Arc<Self> {
         let d = &v.device;
-        let shader = gpu::shader(d, "model", include_str!("model.wgsl"));
         let numbers = gpu::layout(
             d,
             "model",
@@ -322,12 +355,6 @@ impl Painting {
                 Reads::Mixes,
             ],
         );
-        let attributes = vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Uint8x4, 4 => Float32x4];
-        let corners = [VertexBufferLayout {
-            array_stride: CORNER as u64,
-            step_mode: VertexStepMode::Vertex,
-            attributes: &attributes,
-        }];
         let add = |src_factor, dst_factor| {
             Some(BlendState {
                 color: BlendComponent {
@@ -338,59 +365,45 @@ impl Painting {
                 alpha: BlendComponent::REPLACE,
             })
         };
-        let mut writes = gpu::depth(true, CompareFunction::GreaterEqual);
-        if let Some(d) = &mut writes {
-            d.stencil = gpu::marks();
-        }
-        let look = Look {
-            name: "model",
-            shader: &shader,
-            vertex: "vs",
-            pixel: Some("ps"),
-            groups: &[&numbers, &textures],
-            buffers: &corners,
-            targets: &[(WORLD, None)],
-            depth: writes,
-            strip: false,
-            cull: None,
-            unclipped: false,
-        };
         let reads = gpu::depth(false, CompareFunction::GreaterEqual);
-        let models = gpu::pipeline(d, &look);
-        let highlight = gpu::pipeline(
-            d,
-            &Look {
-                name: "highlight",
-                vertex: "vs_highlight",
-                pixel: Some("ps_highlight"),
-                groups: &[&numbers],
-                targets: &[(WORLD, Some(gpu::ADDED))],
-                depth: reads.clone(),
-                ..look.clone()
-            },
-        );
-        let free = |name, vertex, pixel, blend| {
-            gpu::pipeline(
+        let (models, highlight, marks, flash) = with_look(d, [&numbers, &textures], |look| {
+            let models = gpu::pipeline(d, look);
+            let highlight = gpu::pipeline(
                 d,
                 &Look {
-                    name,
-                    vertex,
-                    pixel: Some(pixel),
+                    name: "highlight",
+                    vertex: "vs_highlight",
+                    pixel: Some("ps_highlight"),
                     groups: &[&numbers],
-                    buffers: &[],
-                    targets: &[(WORLD, blend)],
+                    targets: &[(WORLD, Some(gpu::ADDED))],
                     depth: reads.clone(),
                     ..look.clone()
                 },
-            )
-        };
-        let marks = free("shot marks", "vs_mark", "ps_mark", Some(gpu::OVER));
-        let flash = free(
-            "flash",
-            "vs_flash",
-            "ps_flash",
-            add(BlendFactor::One, BlendFactor::One),
-        );
+            );
+            let free = |name, vertex, pixel, blend| {
+                gpu::pipeline(
+                    d,
+                    &Look {
+                        name,
+                        vertex,
+                        pixel: Some(pixel),
+                        groups: &[&numbers],
+                        buffers: &[],
+                        targets: &[(WORLD, blend)],
+                        depth: reads.clone(),
+                        ..look.clone()
+                    },
+                )
+            };
+            let marks = free("shot marks", "vs_mark", "ps_mark", Some(gpu::OVER));
+            let flash = free(
+                "flash",
+                "vs_flash",
+                "ps_flash",
+                add(BlendFactor::One, BlendFactor::One),
+            );
+            (models, highlight, marks, flash)
+        });
         Arc::new(Self {
             kit: Kit::new(d, &v.queue),
             sampler: v.shared.game.clone(),
@@ -401,6 +414,18 @@ impl Painting {
             flash,
             numbers,
             textures,
+            living: OnceLock::new(),
+        })
+    }
+
+    /// Made when the first skin that lives is read, which happens on a thread of its own.
+    pub fn living(&self) -> &LivingLook {
+        self.living.get_or_init(|| {
+            let d = self.kit.device();
+            let extra = EXTRA as u64;
+            with_look(d, [&self.numbers, &self.textures], |base| {
+                LivingLook::new(d, base, [&self.numbers, &self.textures], extra)
+            })
         })
     }
 
@@ -432,6 +457,7 @@ pub struct Painter {
     pub painting: Arc<Painting>,
     pub originals: Paints,
     group: Option<BindGroup>,
+    living: Option<BindGroup>,
     frame_at: u32,
 }
 
@@ -451,6 +477,7 @@ impl Painter {
             painting: painting.clone(),
             originals: Paints::new(&painting.kit),
             group: None,
+            living: None,
             frame_at: 0,
         }
     }
@@ -476,6 +503,51 @@ impl Painter {
             ];
             gpu::group(&v.device, "model", &self.painting.numbers, &all)
         })
+    }
+
+    /// A surface of one of our own skins.
+    fn draw_living(
+        &mut self,
+        v: &mut Renderer,
+        m: &Model,
+        numbers: &living::Numbers,
+        kind: Kind,
+        (bones, paint): (u32, [[f32; 4]; 2]),
+        (textures, triangles): (&BindGroup, std::ops::Range<u32>),
+    ) {
+        let painting = self.painting.clone();
+        let look = painting.living();
+        let own = self.living.get_or_insert_with(|| {
+            let all = [BindingResource::Buffer(BufferBinding {
+                buffer: v.frame_numbers(),
+                offset: 0,
+                size: NonZeroU64::new(size_of::<living::Numbers>() as u64),
+            })];
+            gpu::group(&v.device, "living", &look.layout, &all)
+        });
+        let own = own.clone();
+        let own_at = v.put(numbers);
+        let group = self.group(v).clone();
+        let (width, height) = v.size();
+        let mut all = vec![];
+        if kind == Kind::Ink {
+            let line = |(color, wide)| (&look.line, [color, [wide, width, height, 0.0]]);
+            all.extend(living::lines(numbers).map(line));
+            all.push((&look.ink, paint));
+        } else {
+            all.push((&look.painted, paint));
+        }
+        for (look, paint) in all {
+            let at = [self.frame_at, bones, v.put(&paint)];
+            let pass = v.pass();
+            pass.set_pipeline(look);
+            pass.set_stencil_reference(self.originals.mark);
+            pass.set_bind_group(0, &group, &at);
+            pass.set_bind_group(1, textures, &[]);
+            pass.set_bind_group(2, &own, &[own_at]);
+            m.put(pass);
+            pass.draw_indexed(triangles.clone(), 0, 0..1);
+        }
     }
 
     fn put_bones(v: &mut Renderer, bones: &[Matrix]) -> u32 {
@@ -598,6 +670,13 @@ impl Painter {
                     [a.tint[0], a.tint[1], a.tint[2], glows],
                     [yes(a.color >= 0), yes(a.normal >= 0), mra, yes(a.mode == 2)],
                 ];
+                let living = (coat.living.as_ref()).and_then(|l| Some((l, l.of.get(k).copied()??)));
+                if let Some((l, (which, kind))) = living {
+                    let with = coat.groups.read().unwrap()[k].clone();
+                    let paint = (bones_at, numbers);
+                    self.draw_living(v, m, &l.now(which), kind, paint, (&with, triangles));
+                    continue;
+                }
                 let at = [self.frame_at, bones_at, v.put(&numbers)];
                 let group = self.group(v).clone();
                 let pass = v.pass();

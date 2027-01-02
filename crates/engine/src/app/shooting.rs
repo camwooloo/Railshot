@@ -34,6 +34,7 @@ impl Engine {
                 w.end()?;
             }
             start.folder = shooter::pack::ready(&own).ok_or("our own weapons are not there")?;
+            shooter::pack::lend_skins(&start.folder, &self.doc.root, &|m, size| r.material_picture(m, size))?;
         }
         if start.map == shooter::SCENE {
             let (map, said) = shooter::own::level(&self.doc.scene, &self.doc.library, &|m, size| r.material_picture(m, size))?;

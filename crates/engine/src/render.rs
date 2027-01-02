@@ -4144,6 +4144,7 @@ mod tests {
             ("land", "", &crate::ground::source()),
             ("living", "", &super::living_source(false)),
             ("living with rays", "", &super::living_source(true)),
+            ("living in the shooter", "", &valengine::render::living::source(include_str!("shaders/living.wgsl"))),
             ("effects", common, include_str!("shaders/effects.wgsl")),
             ("visual effects", "", crate::vfx::draw::SHADER),
             ("post", "", include_str!("shaders/post.wgsl")),

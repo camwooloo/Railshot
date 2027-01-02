@@ -457,7 +457,7 @@ fn aims(b: &Body) -> Clips {
 
 /// Everything of one weapon.
 fn of_gun(b: &Body, g: &Gun) -> Clips {
-    let held = Held { at: points(g.arm), blade: false };
+    let held = Held { at: points(g.arm), blade: false, extras: vec![] };
     let mut all: Clips = vec![];
     let long = held.long() > 0.35;
     for raised in [false, true] {
@@ -607,7 +607,7 @@ fn look(m: &Model) -> Result<(Vec<val::Texture>, Vec<val::Material>, Shape), Str
 
 /// A weapon as others see it: fewer triangles and plain paint.
 fn plain(coat: &mut Coat, g: &Gun) -> (Shape, BotClip) {
-    let held = Held { at: points(g.arm), blade: false };
+    let held = Held { at: points(g.arm), blade: false, extras: vec![] };
     let mut to = Sorted::default();
     for (k, p) in ["body", "magazine", "action"].into_iter().enumerate() {
         let Ok(m) = crate::arms::make(&format!("arms/{}-{p}/1", g.arm), std::path::Path::new("")) else { continue };
@@ -658,7 +658,7 @@ pub fn bots(painter: Painter, heard: Listener) -> Result<Vec<u8>, String> {
     let rig = first.rig.clone().ok_or("somebody without bones")?;
     let b = Body::of(&rig, first.centre, big(&first));
     let (textures, materials, body) = look(&first)?;
-    let mut coat = Coat { painter, file: WeaponFile { textures, materials, ..Default::default() }, known: HashMap::new(), pictures: HashMap::new() };
+    let mut coat = Coat::new(painter, WeaponFile { textures, materials, ..Default::default() });
     let (mut guns, mut clips) = (vec![], [legs(&b), extras(&b), falls(&b, &first)?].concat());
     let aims = aims(&b);
     for g in &GUNS {

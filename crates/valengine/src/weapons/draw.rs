@@ -428,7 +428,7 @@ impl Weapon {
         let seconds = now.as_secs_f32();
         let mut q: Box<ModelFrame> = bytemuck::zeroed_box();
         q.vp = camera_matrix(cam, v.aspect());
-        q.eye[..3].copy_from_slice(&[cam.eye.x, cam.eye.y, cam.eye.z]);
+        q.eye = [cam.eye.x, cam.eye.y, cam.eye.z, seconds];
         q.sun = [sun.x, sun.y, sun.z, sun_visible];
         q.light[..3].copy_from_slice(&[light.sun, light.ambient, light.exposure]);
         if !self.marks.is_empty() {
@@ -801,6 +801,14 @@ impl Weapon {
             interval: 1.0 / item.num().shot.fire_rate.max(0.5),
         };
         let mut fx = s.fx();
+        if let Some(l) = &s.coat.living {
+            let (shot, kill) = (self.t_shot, fx.t_kill);
+            l.step(&[
+                (self.action, self.t_action),
+                (self.shot_anim, shot),
+                (names::KILL, kill),
+            ]);
+        }
         if self.game.mvp && !fx.mvp {
             fx.t_crown = 0.0;
         }

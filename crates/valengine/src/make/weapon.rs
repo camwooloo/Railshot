@@ -5,6 +5,7 @@ use super::map::write_materials;
 use crate::assets::materials::{Material, Texture};
 use crate::maps::file::Section;
 use crate::math::{Vec3, vec3};
+use crate::render::living::{Glow, MARK, Numbers};
 use crate::skeleton::{Bone, IDENTITY, Matrix, quat, rigid_inverse, times};
 
 /// A corner that goes along with up to four bones, by parts that make 1 together.
@@ -28,6 +29,29 @@ pub struct Shape {
     pub corners: Vec<Corner>,
     pub indices: Vec<u32>,
     pub sections: Vec<Section>,
+    /// For surfaces that live: as many as there are corners, or none.
+    pub worn: Vec<Worn>,
+}
+
+/// What a surface that lives wants to know of a corner.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Worn {
+    /// Where it is on the thing itself: to its left, up and ahead, in metres.
+    pub place: [f32; 3],
+    /// A direction that all faces of the corner share, for lines around it.
+    pub shared: [f32; 3],
+    /// Its paint.
+    pub code: u32,
+}
+
+/// The surfaces that live, see `render::living`.
+#[derive(Clone, Debug, Default)]
+pub struct Lives {
+    pub numbers: Vec<Numbers>,
+    /// Of each material: which numbers, -1 for none, and 1 for ink.
+    pub of: Vec<[i32; 2]>,
+    /// By action.
+    pub glows: Vec<(String, Glow)>,
 }
 
 /// One action of the arms (0) or of the weapon (1).
@@ -80,6 +104,11 @@ pub struct WeaponFile {
     pub shot: Option<usize>,
     /// The numbers of the common weapon, by the names of `assets::names`.
     pub numbers: Vec<(String, Vec<f32>)>,
+    /// Skins: bones that turn around their Z axis by themselves, in degrees a second.
+    pub spins: Vec<(String, f32)>,
+    pub lives: Option<Lives>,
+    /// A skin of a knife.
+    pub blade: bool,
 }
 
 pub const STILL: Bone = Bone {
@@ -124,10 +153,13 @@ pub(super) fn shape(o: &mut Writer, s: &Shape) {
         o.one(c.p).one(c.n).many(&c.uv);
         o.many(&c.bones).many(&c.parts);
     }
-    for c in corners {
+    for (k, c) in corners.iter().enumerate() {
         // what only the materials of the other game ask for
         o.many(&[0.0f32; 3]).one(c.n).one(1.0f32).many(&c.uv);
-        o.many(&[0.0f32; 6]).many(&[255u8; 4]);
+        match s.worn.get(k) {
+            Some(w) => o.many(&w.place).many(&w.shared).one(w.code),
+            None => o.many(&[0.0f32; 6]).many(&[255u8; 4]),
+        };
     }
     o.many(indices).many(&s.sections);
 }
@@ -215,7 +247,13 @@ pub fn write_weapon(w: &WeaponFile) -> Vec<u8> {
     let by_shot = w.casing.is_some() && w.clips.iter().all(|c| c.casings.is_empty());
     o.int(0);
     (0..3).for_each(|_| _ = o.flag(by_shot));
-    o.int(0);
+    // what spins belongs to the layer of a skin, which moves nothing else
+    let layer = if w.spins.is_empty() {
+        0
+    } else {
+        w.weapon.bones.len()
+    };
+    o.list(&vec![0.0f32; layer]);
     // effects: no places, models, systems or beginnings of them, nothing replaced, and nothing that glows
     (0..6).for_each(|_| _ = o.int(0));
     if skin {
@@ -231,8 +269,25 @@ pub fn write_weapon(w: &WeaponFile) -> Vec<u8> {
     o.int(w.sounds.len());
     w.sounds.iter().for_each(|s| heard(&mut o, s));
     if skin {
-        // nothing joined, spinning, loose or added
-        (0..4).for_each(|_| _ = o.int(0));
+        // nothing joined, loose or added
+        o.int(0).int(w.spins.len());
+        for (bone, speed) in &w.spins {
+            o.text(bone).one(*speed);
+            o.many(&[1.0f32, 1.0, 0.0, 1.0, 0.0, 1.0]);
+        }
+        o.int(0).int(0);
+        if w.blade {
+            // three swings that take turns, no other weapons, and no second form
+            o.int(3);
+            (0..4).for_each(|_| _ = o.int(0));
+        }
+        if let Some(l) = &w.lives {
+            o.many(MARK).list(&l.numbers).list(&l.of);
+            o.int(l.glows.len());
+            for (action, g) in &l.glows {
+                o.text(action).list(&g.light).list(&g.reveal);
+            }
+        }
     } else {
         o.int(w.numbers.len());
         for (name, all) in &w.numbers {

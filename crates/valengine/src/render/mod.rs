@@ -4,6 +4,7 @@ pub mod ball_paint;
 pub mod dxbc;
 pub mod glass;
 pub mod gpu;
+pub mod living;
 pub mod model;
 pub mod occlusion;
 pub mod paint;
