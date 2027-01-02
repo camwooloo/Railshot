@@ -705,7 +705,7 @@ fn roof_vent(m: &mut Maker) {
     for (x, z) in [(-1.0, -0.5), (1.0, -0.5), (-1.0, 0.5), (1.0, 0.5f32)] {
         m.cube(vec3(x, 0.1, z), vec3(0.16, 0.2, 0.16));
     }
-    m.paint(Steel, 0xa4a8ac);
+    m.paint(Polymer, 0xb4b8bc);
     m.cube(vec3(0.0, 0.72, 0.0), vec3(2.4, 1.1, 1.3));
     m.paint(Iron, 0x24262a);
     for s in [-1.0, 1.0] {

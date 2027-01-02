@@ -139,3 +139,7 @@ stone-thorns
 thorn-pillar
 candles
 anime-heroine
+rooftop
+billboard
+roof-pipes
+roof-vent

@@ -79,9 +79,9 @@ them in one step.
 | **Low gravity** | **Third person, anime** | |
 | <img src="docs/games/moon-base.jpg" alt="Domes and a glowing reactor on a moon"> | <img src="docs/games/shrine-hill.jpg" alt="An anime heroine below a red gate and cherry trees"> | <img src="docs/games/ember-ruins.jpg" alt="An anime wanderer in a red cape on the road to a ruined castle"> |
 | `--game moon-base` | `--game shrine-hill` | `--game ember-ruins` |
-| **Open world** | **Fights** | |
-| <img src="docs/games/wild-valley.jpg" alt="A ruined tower in a green valley with autumn trees and mountains all around"> | <img src="docs/games/raider-keep.jpg" alt="Raiders surround an anime wanderer in the court of an old keep"> | |
-| `--game wild-valley` | `--game raider-keep` | |
+| **Open world** | **Fights** | **Fast movement** |
+| <img src="docs/games/wild-valley.jpg" alt="A ruined tower in a green valley with autumn trees and mountains all around"> | <img src="docs/games/raider-keep.jpg" alt="Raiders surround an anime wanderer in the court of an old keep"> | <img src="docs/games/rooftop-run.jpg" alt="An anime runner on a roof high above a city, with lit signs ahead"> |
+| `--game wild-valley` | `--game raider-keep` | `--game rooftop-run` |
 
 `--game blank` is a meadow and a player for a game of your own. A scene can also have no player at all, when a script does
 everything.
@@ -163,6 +163,9 @@ in your own words, then change any of its settings and save it as your own. Thes
   ![The Effects page](docs/effects.jpg)
 - **Movement that feels good from the start.** Forgiving jumps, quick starts and stops, soft cameras, and a walking, running and
   jumping character with eight outfits. All of it can be tuned or replaced.
+- **Fast movement at the flick of a switch.** Dashes on the ground and in the air, slides, jumps off walls, climbing over ledges,
+  dives and cables to ride, all tied together by stamina and by speed that carries over from one move to the next. Sixteen sliders
+  make it yours. Try it with `--game rooftop-run`.
 - **Enemies that think:** they patrol, see and hear, find their way around walls, call each other, take cover, surround you,
   search when they have lost you, and go home again. Four kinds, or any character of your own. AI tools place and test them too.
 - **Ready-made scripts** for coins, keys, doors, springs, moving and crumbling platforms, checkpoints, creatures, talking
@@ -310,6 +313,7 @@ cargo build --release
 | --- | --- |
 | Click, Esc | Catch and free the mouse |
 | WASD, Shift, Space | Walk, run, jump |
+| Q, Ctrl | Dash and slide, in games with fast movement. With a gamepad: RB and B |
 | F1 | Switch between playing and the editor |
 | Left stick, right stick, A | The same with a gamepad: walk, look around, jump |
 | F2 | In the editor: music and sound effects, and back to the scene |

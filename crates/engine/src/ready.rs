@@ -86,6 +86,35 @@ mod tests {
     }
 
     #[test]
+    fn fast_movement_has_words_and_bars_and_is_kept() {
+        let mut s = Scene { scripts: vec!["stamina".into()], ..Default::default() };
+        s.player.kind = PlayerKind::ThirdPerson;
+        s.player.agile = Some(Default::default());
+        s.add(Object { name: "Ground".into(), position: [0.0, -0.5, 0.0], size: [80.0, 1.0, 80.0], ..Default::default() });
+        s.add(Object {
+            name: "Words".into(), shape: Shape::None, solid: false, position: [0.0, 1.0, 0.0], size: [4.0, 3.0, 4.0], script: Some("hint".into()),
+            data: serde_json::from_value(json!({ "words": "[dash] to dash" })).unwrap(), ..Default::default()
+        });
+        let mut p = Play::new(&s, Rc::new(Library::default()), Path::new("no-scripts"));
+        go(&mut p, 1.5, Input::default());
+        assert_eq!(p.game().world.texts.get("hint").map(|t| t.text.as_str()), Some("Q to dash"));
+        assert_eq!(p.game().world.menus.get("stamina_used"), Some(json!(false)));
+        p.run("player.stamina = 1.5 player:dash()").unwrap();
+        go(&mut p, 0.1, Input::default());
+        assert_eq!(ask(&mut p, "player.action"), "dash");
+        assert_eq!(p.game().world.menus.get("stamina_used"), Some(json!(true)));
+        go(&mut p, 0.6, Input::default());
+        assert!((0.5..0.8).contains(&ask(&mut p, "player.stamina").as_f64().unwrap()) && p.game().world.texts.get("hint").is_none(), "one bar is gone, and the words stay behind");
+        // A saved game remembers what was left.
+        p.run("player.stamina = 0.5").unwrap();
+        let kept = p.snapshot(&s);
+        assert!((0.5..0.6).contains(&kept.player.stamina.unwrap()));
+        s.player.agile = None;
+        let mut plain = Play::new(&s, Rc::new(Library::default()), Path::new("no-scripts"));
+        assert!(plain.snapshot(&s).player.stamina.is_none(), "nothing is written for games without it");
+    }
+
+    #[test]
     fn an_enemy_guards_sees_goes_around_and_hurts() {
         // It looks away at first, and there is a wall in between.
         let mut p = field(&[([0.0, 1.5, -5.0], [8.0, 3.0, 0.4])], &[([0.0, 0.0, -9.0], 180.0, json!({}))], false);
