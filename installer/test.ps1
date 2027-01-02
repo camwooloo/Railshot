@@ -44,6 +44,8 @@ Until "it is installed" 60 { (Version) -and (Test-Path "$app\Uninstall.exe") }
 Start-Sleep 4; Picture "3-installed"
 foreach ($f in "railshot.exe", "railshot-mcp.exe", "railshot-start.exe", "examples\scenes\red-moor.json") { Check $f (Test-Path "$app\$f") }
 Check "shortcuts" ((Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Railshot.lnk") -and (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Railshot.lnk"))
+# The older release that runs with -Short has no such notice yet.
+if (-not $Short) { Check "the notice of Ajian Motion" ((Test-Path "$app\Ajian-Motion-MIT.txt") -and (Get-Content "$app\Ajian-Motion-MIT.txt" -Raw).Contains("Copyright (c)")) }
 $first = Version
 # The button comes when the R is full.
 Until "it opens Railshot" 60 { foreach ($w in Windows "Railshot Setup") { Key $w "{ENTER}" }; Windows "Railshot" }
@@ -53,7 +55,7 @@ Start-Sleep 3; Picture "4-start"
 Leave
 
 Write-Host "--- every page, in one window"
-foreach ($page in $(if (-not $Short) { "scene", "land", "characters", "looks", "graphics", "blocks", "assets", "effects", "menus", "cutscenes", "music", "controls", "roblox", "unreal" })) {
+foreach ($page in $(if (-not $Short) { "scene", "land", "characters", "motions", "looks", "graphics", "blocks", "assets", "effects", "menus", "cutscenes", "music", "controls", "roblox", "unreal" })) {
     Start-Process "$app\railshot.exe" "--program --mute --quality low --root `"$HOME\Railshot\My game`" --open $page"
     Until "the page $page opens" 90 { Windows "Railshot" }
     Check "in one window" (@(Windows "Railshot").Count -eq 1)
