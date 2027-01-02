@@ -308,6 +308,7 @@ pub struct Placed {
     pub gpu: GpuInstance,
     pub mesh: usize,
     pub skin: Option<usize>,
+    pub shadow: bool,
 }
 
 /// One stretch of a mesh with one material. No skin means the object decides.
@@ -372,6 +373,8 @@ pub struct DrawItem {
     pub face: u8,
     /// Its place in the list of poses, for models that move.
     pub pose: Option<usize>,
+    /// Whether it leaves a shadow.
+    pub shadow: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -542,6 +545,8 @@ pub struct Volume {
     least: (f32, f32),
     /// The same for how far a simpler shape may be off.
     allowed: (f32, f32),
+    /// It looks for what leaves a shadow.
+    shade: bool,
 }
 
 impl Volume {
@@ -553,7 +558,7 @@ impl Volume {
             // An endless view has no plane at the far end.
             if length > 1e-6 { p / length } else { Vec4::W }
         });
-        Self { planes, from, least, allowed }
+        Self { planes, from, least, allowed, shade: false }
     }
     /// `ball` is a middle and a radius.
     fn sees(&self, ball: Vec4) -> bool {
@@ -588,7 +593,7 @@ impl Shadow {
         let flat = self.info[1] == 0.0;
         // Things smaller than a dot of the map leave no shadow worth drawing.
         let dot = if flat { self.info[2] / texels as f32 } else { 0.0 };
-        Volume::new(&self.eye.view_proj, Vec3::ZERO, (dot * 0.75, 0.0), (dot * 0.5, 0.0))
+        Volume { shade: true, ..Volume::new(&self.eye.view_proj, Vec3::ZERO, (dot * 0.75, 0.0), (dot * 0.5, 0.0)) }
     }
 }
 
@@ -2631,6 +2636,7 @@ impl Renderer {
                 },
                 mesh: d.mesh,
                 skin: d.skin,
+                shadow: d.shadow,
             }
         }).collect();
         let ball = |p: &Placed| {
@@ -2662,6 +2668,9 @@ impl Renderer {
                     walls_moved = true;
                 }
                 self.changed.push(i as u32);
+                if !now.shadow {
+                    continue;
+                }
                 for (n, v) in volumes.iter().enumerate() {
                     if self.shadows[n].dirty || !balls.iter().any(|b| v.sees(*b)) {
                         continue;
@@ -2804,6 +2813,9 @@ impl Renderer {
             let mut from = list.len() as u32;
             for i in g.clone().filter(|i| v.sees(self.balls[*i as usize])) {
                 let p = &self.placed[i as usize];
+                if v.shade && !p.shadow {
+                    continue;
+                }
                 let scale = Vec3::from_slice(&p.gpu.scale_glow);
                 let mut ball = self.balls[i as usize];
                 if let Some((middle, half)) = place {

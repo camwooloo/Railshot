@@ -3749,7 +3749,7 @@ mod tests {
         hair(&mut d, look);
         clothes(&mut d, look);
         armour(&mut d, look);
-        stretch(&mut d, look);
+        let _ = stretch(&mut d, look);
         let round = |v: Vec3| [v.x, v.y, v.z].map(|v| (v * 1e4).round() / 1e4);
         let pieces: Vec<_> = d.pieces.iter().filter(|p| !p.pos.is_empty()).map(|p| serde_json::json!({
             "name": p.name, "at": p.pos.iter().map(|v| round(*v)).collect::<Vec<_>>(), "triangles": p.indices,

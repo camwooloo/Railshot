@@ -25,9 +25,9 @@ pub const BLOCKS: &[Block] = &[
     Block { name: "watch-lamp", theme: "gaslight", about: "Brass tower with a burning lens, 8 m, for the script tower. Variants: copper, mint", make: watch_lamp },
     Block { name: "lamp-keeper", theme: "gaslight", about: "Giant hooded figure of stone with a lantern, 12 m, for the script tower. Variants: copper, mint", make: lamp_keeper },
     Block { name: "hearth", theme: "gaslight", about: "The heart of a base: a burning crystal between brass rings, 12 m, for the script tower with core. Variants: copper, mint", make: hearth },
-    Block { name: "coat-runner", theme: "gaslight", about: "A coat and a hat with nobody in them, floating, 1.7 m. Troops that shoot, for the script lanes. Variants: copper, mint", make: coat_runner },
-    Block { name: "coat-bruiser", theme: "gaslight", about: "A wide floating coat with iron fists, 2.1 m. Troops that go ahead, for the script lanes. Variants: copper, mint", make: coat_bruiser },
-    Block { name: "coat-mender", theme: "gaslight", about: "A floating cloak with a lantern, 1.8 m. Heals its troop, for the script lanes. Variants: copper, mint", make: coat_mender },
+    Block { name: "coat-runner", theme: "gaslight", about: "A coat and a hat with nobody in them, floating, 1.7 m. Troops that shoot, for the script lanes. Variants: copper, mint, blue, red", make: coat_runner },
+    Block { name: "coat-bruiser", theme: "gaslight", about: "A wide floating coat with iron fists, 2.1 m. Troops that go ahead, for the script lanes. Variants: copper, mint, blue, red", make: coat_bruiser },
+    Block { name: "coat-mender", theme: "gaslight", about: "A floating cloak with a lantern, 1.8 m. Heals its troop, for the script lanes. Variants: copper, mint, blue, red", make: coat_mender },
     Block { name: "gutter-golem", theme: "gaslight", about: "Creature of bricks, pipes and a street lamp, 2 m. For the script camp", make: gutter_golem },
     Block { name: "boiler-giant", theme: "gaslight", about: "Walking boiler with a furnace for a mouth, 5 m. For the script camp, as the great one in the middle", make: boiler_giant },
     Block { name: "boon-ring", theme: "gaslight", about: "Round brass plate with a ring of light that holds a boon, 3 m wide. For the script boon", make: boon_ring },
@@ -50,6 +50,17 @@ const TEAMS: [Team; 2] = [
 ];
 fn team(m: &Maker) -> &'static Team {
     &TEAMS[(m.variant as usize - 1) % 2]
+}
+/// Coats in clear colours, which are told apart from far above.
+const BRIGHT: [Team; 2] = [
+    Team { metal: 0xe8d8a8, cloth: 0x2f74d8, trim: 0xe0c070, glow: 0x50b8ff },
+    Team { metal: 0xe8c8a0, cloth: 0xd03a2c, trim: 0xd8b070, glow: 0xff7040 },
+];
+fn coat(m: &Maker) -> &'static Team {
+    match (m.variant as usize - 1) % 4 {
+        v @ 0..2 => &TEAMS[v],
+        v => &BRIGHT[v - 2],
+    }
 }
 
 /// A pane with its frame, sill and lintel, set into a wall that looks along Z.
@@ -1768,7 +1779,7 @@ fn boots(m: &mut Maker, b: &Bones, apart: f32, size: f32, trim: u32) {
 }
 
 fn coat_runner(m: &mut Maker) {
-    let t = team(m);
+    let t = coat(m);
     let b = bones(m, 0.9, 1.0, 1.39, 1.53, vec3(0.2, 1.27, 0.0), vec3(0.3, 0.98, 0.07), 0.105);
     boots(m, &b, 0.105, 0.98, t.trim);
     m.on_cloth(&[(0.36, b.hem), (0.84, b.body), (1.12, b.chest)]);
@@ -1823,7 +1834,7 @@ fn coat_runner(m: &mut Maker) {
 }
 
 fn coat_bruiser(m: &mut Maker) {
-    let t = team(m);
+    let t = coat(m);
     let b = bones(m, 0.96, 1.08, 1.74, 1.94, vec3(0.46, 1.56, 0.0), vec3(0.655, 1.14, 0.12), 0.18);
     boots(m, &b, 0.18, 1.35, t.trim);
     m.on_cloth(&[(0.42, b.hem), (0.92, b.body), (1.2, b.chest)]);
@@ -1897,7 +1908,7 @@ fn coat_bruiser(m: &mut Maker) {
 }
 
 fn coat_mender(m: &mut Maker) {
-    let t = team(m);
+    let t = coat(m);
     let b = bones(m, 0.9, 1.0, 1.42, 1.5, vec3(0.17, 1.22, 0.02), vec3(0.27, 1.13, 0.13), 0.09);
     boots(m, &b, 0.09, 0.9, t.trim);
     m.on_cloth(&[(0.34, b.hem), (0.84, b.body), (1.12, b.chest)]);

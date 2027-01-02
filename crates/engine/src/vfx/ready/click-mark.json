@@ -1,0 +1,7 @@
+{
+  "about": "A small ring that closes on a place where somebody has clicked. Give it a colour: green for walking, red for attacking.",
+  "seconds": 0.45,
+  "layers": [
+    {"name": "Ring", "look": "ring", "facing": "flat", "life_mix": 0, "size_mix": 0, "color_mix": 0, "speed": 0, "raise": 0.1, "follow": true, "soft": 0, "colors": [{"at": 0, "color": "#ffffff"}], "burst": 1, "rate": 0, "life": 0.4, "size": 1.5, "grow": [[0, 1], [1, 0.15]], "fade": [[0, 0.3], [0.2, 1], [1, 0]], "glow": 2.2}
+  ]
+}

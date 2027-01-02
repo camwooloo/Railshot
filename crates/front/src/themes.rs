@@ -63,10 +63,11 @@ pub static THEMES: [Choice; 23] = [
     theme("retro-pixel", "Retro pixel", "a world of big pixels"),
 ];
 
-pub static KINDS: [Choice; 11] = [
+pub static KINDS: [Choice; 12] = [
     kind("wild-valley", "Open world", "an open world", "Let me see far, climb anything and find three secrets."),
     kind("target-town", "Tac shooter", "a tactical shooter", "Two sides, short rounds, and corners that reward good aim."),
-    kind("gaslight-lanes", "MOBA", "a MOBA", "Three lanes, towers, troops and five champions on each side."),
+    kind("rune-vale", "Classic MOBA", "a classic MOBA seen from above", "Three lanes, a jungle, last hits for gold and five champions on each side."),
+    kind("gaslight-lanes", "Street MOBA", "a MOBA played from behind the hero", "Three lanes, towers, troops and five champions on each side."),
     kind("rooftop-run", "Fast movement", "a fast movement game", "Dashes, slides and wall jumps that flow into each other."),
     kind("raider-keep", "Sword fights", "a game of hard sword fights", "Enemies read my moves, and one great foe waits at the end."),
     kind("village-quest", "Adventure", "an adventure", "Let me help three people who live there."),
@@ -375,7 +376,7 @@ pub struct Game {
     pub about: &'static str,
 }
 
-pub const GAMES: [Game; 18] = [
+pub const GAMES: [Game; 19] = [
     Game { id: "village-quest", name: "Village quest", about: "Third person" },
     Game { id: "neon-city", name: "Neon city", about: "First person" },
     Game { id: "side-platformer", name: "Side platformer", about: "Side view" },
@@ -389,6 +390,7 @@ pub const GAMES: [Game; 18] = [
     Game { id: "raider-keep", name: "Raider keep", about: "Fights" },
     Game { id: "rooftop-run", name: "Rooftop run", about: "Fast movement" },
     Game { id: "gaslight-lanes", name: "Gaslight lanes", about: "Lanes and champions" },
+    Game { id: "rune-vale", name: "Rune vale", about: "MOBA from above" },
     Game { id: "target-town", name: "Target town", about: "Weapons" },
     Game { id: "roblox-obby", name: "Obby", about: "For Roblox" },
     Game { id: "roblox-tycoon", name: "Tycoon", about: "For Roblox" },
@@ -442,7 +444,7 @@ pictures!(
     "roblox-obby", "roblox-tycoon", "roblox-falling-tiles", "roblox-coin-park",
     "red-moor", "rainy-neon", "anime", "crimson-hall", "winter", "retro-pixel", "horror", "space", "golden-hour", "summer-road", "hand-painted",
     "low-poly", "noir", "comic-ink", "dreamy-pastel", "cartoon", "realistic-day", "overcast", "moonlit-night", "dark-anime", "dark-hall",
-    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "rooftop-run", "target-town", "gaslight-lanes",
+    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "rooftop-run", "target-town", "gaslight-lanes", "rune-vale",
     "fallen-keep", "fallen-keep-red", "summer-road-dusk", "landing-bay", "gaslight", "ink-pop",
 );
 
@@ -485,7 +487,7 @@ mod tests {
     #[test]
     fn sentences_read_well() {
         let whole = |job: usize, chosen: &[usize]| sentence(&JOBS[job], chosen).iter().map(|p| p.1).collect::<String>();
-        assert_eq!(whole(0, &[2, 4, 7, 7]), "Make a MOBA in an old city under gas lamps. I play a painted lamplighter. Three lanes, towers, troops and five champions on each side. Make it feel epic.");
+        assert_eq!(whole(0, &[3, 4, 7, 7]), "Make a MOBA played from behind the hero in an old city under gas lamps. I play a painted lamplighter. Three lanes, towers, troops and five champions on each side. Make it feel epic.");
         assert_eq!(whole(5, &[0, 0, 1]), "Play it from start to end and tell me where you get stuck. It is an open world and should feel tense, so tell me where it doesn't.");
         for (i, j) in JOBS.iter().enumerate() {
             // The longest words that each dial has.

@@ -130,7 +130,15 @@ impl Doc {
     /// Load the models that these changes name. Returns with an error if one can't be found.
     pub fn load_for(&mut self, ops: &[Value]) -> Result<(), String> {
         let folder = self.root.join("models");
-        let names: Vec<String> = ops.iter().flat_map(|op| if op["op"] == "plan" { crate::plan::models_of(&self.scene, op) } else { models_of(&crate::lanes::change::whole(&self.scene, op)) }).collect();
+        let whole: Vec<Value> = ops.iter().map(|op| crate::lanes::change::whole(&self.scene, op)).collect();
+        // A map seen from above has water, which is a surface.
+        let maps = whole.iter().flat_map(|op| [op, &op["map"]]).filter(|m| m["layout"] == "classic");
+        for s in maps.flat_map(|m| crate::lanes::ops(m).unwrap_or_default()).filter_map(|o| o["object"]["surface"].as_str().map(String::from)).collect::<std::collections::BTreeSet<_>>() {
+            if self.library.find_surface(&s).is_none() && Rc::make_mut(&mut self.library).need_surface(&self.root.join("materials"), &s)? {
+                self.assets_revision += 1;
+            }
+        }
+        let names: Vec<String> = whole.iter().flat_map(|op| if op["op"] == "plan" { crate::plan::models_of(&self.scene, op) } else { models_of(op) }).collect();
         self.make_blocks(names.iter().map(|n| n.as_str()));
         for name in names {
             if Rc::make_mut(&mut self.library).need(&folder, &name)? {
@@ -359,6 +367,11 @@ impl Doc {
         if op["op"] == "match" && op["map"].is_object() {
             let mut map = op["map"].clone();
             map["op"] = json!("lanes");
+            // Both layouts have sceneries of their own.
+            let layout = crate::lanes::change::has(&self.scene).and_then(|id| self.scene.get(id)).map(|o| o.data.get("made").map_or(Value::Null, |m| m["from"]["layout"].clone()));
+            if let Some(layout) = layout.filter(|l| !l.is_null() && map["layout"].is_null()) {
+                map["layout"] = layout;
+            }
             op["map"] = self.resolve(&map)?;
         }
         if let Some(name) = op["style"].as_str() {
@@ -884,6 +897,7 @@ impl Doc {
                     finish: o.finish.map_or(0, |f| f.packed()),
                     seed: o.id,
                     face: figures.get(&o.id).and_then(|f| f.1.wanted).unwrap_or(0),
+                    shadow: o.shadow,
                 })
             })
             .collect()

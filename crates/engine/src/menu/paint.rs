@@ -646,7 +646,15 @@ impl Canvas<'_> {
                     let size = get("size", 12.0).clamp(1.0, 400.0) * self.scale;
                     let color = c.color(m["color"].as_str().and_then(Paint::parse).unwrap_or(ink));
                     let edge = Stroke::new((size * 0.14).max(1.0), Color32::from_black_alpha(150).gamma_multiply(c.alpha));
-                    if let Some(i) = m["icon"].as_str() {
+                    if let (Some(x), Some(y)) = (m["to_x"].as_f64(), m["to_y"].as_f64()) {
+                        // A line with round ends, for ways and rivers.
+                        let to = r.min + vec2(x as f32, y as f32).clamp(Vec2::ZERO, Vec2::splat(1.0)) * r.size();
+                        c.p.line_segment([at, to], Stroke::new(size, color));
+                        if size > 3.0 {
+                            c.p.circle_filled(at, size * 0.5, color);
+                            c.p.circle_filled(to, size * 0.5, color);
+                        }
+                    } else if let Some(i) = m["icon"].as_str() {
                         c.picture(&format!("icon:{i}"), Rect::from_center_size(at, Vec2::splat(size)), Fit::Contain, Shape::Round, 0.0, Some(color));
                     } else if let Some(turn) = m["turn"].as_f64() {
                         // An arrow: 0 is up, and it turns like the hands of a clock.
