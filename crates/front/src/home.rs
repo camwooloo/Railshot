@@ -246,6 +246,8 @@ pub struct Home {
     moon: Option<f32>,
     /// The buttons that small windows hang on.
     under: HashMap<&'static str, Rect>,
+    /// A thread looks for projects that are opened from outside.
+    listens: bool,
     /// What AI tools have changed, the newest first.
     clips: Vec<crate::clips::Clip>,
     reel: reel::Reel,
@@ -336,6 +338,7 @@ impl Home {
             under: HashMap::new(),
             faces: HashMap::new(),
             writing: Writing(None),
+            listens: false,
             clips: vec![],
             reel: Default::default(),
             looked_for_clips: 0.0,
@@ -815,10 +818,21 @@ impl Home {
             self.looked_for_clips = time;
             self.look_for_clips(ui.ctx());
         }
-        if back
-            && let Some(f) = project::asked_for().filter(|f| *f != self.project)
-        {
-            self.open_project(&f, time);
+        // A double click on a project while this window is open. Whether that brings the window to the front is up to
+        // Windows, so a thread looks for it. It costs the window nothing.
+        if !std::mem::replace(&mut self.listens, true) {
+            let (send, ctx) = (self.send.clone(), ui.ctx().clone());
+            std::thread::spawn(move || {
+                loop {
+                    std::thread::sleep(Duration::from_millis(700));
+                    if let Some(f) = project::asked_for() {
+                        if send.send(News::Project(Some(f))).is_err() {
+                            return;
+                        }
+                        ctx.request_repaint();
+                    }
+                }
+            });
         }
     }
 

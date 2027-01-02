@@ -155,7 +155,7 @@ pub fn ago(time: u64, now: u64) -> String {
     }
 }
 
-/// Another program asks the one that is open to open a project. It looks when it comes to the front.
+/// Another program asks the one that is open to open a project. It looks for this all the time it is open.
 fn wish() -> PathBuf {
     pc::home().join("open-project.txt")
 }

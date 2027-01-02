@@ -274,7 +274,8 @@ pub fn picture(p: &Painter, t: (egui::TextureId, Vec2), r: Rect, corner: f32, ti
 pub fn picture_round(p: &Painter, t: (egui::TextureId, Vec2), r: Rect, corner: CornerRadius, tint: Color32) {
     let (want, have) = (r.width() / r.height(), t.1.x / t.1.y);
     let cut = if have > want { vec2(want / have, 1.0) } else { vec2(1.0, have / want) };
-    let uv = Rect::from_center_size(pos2(0.5, 0.5), cut);
+    // In a wide shape a little more of the upper part, where faces are.
+    let uv = Rect::from_center_size(pos2(0.5, if cut.y < 0.8 { cut.y * 0.5 + (1.0 - cut.y) * 0.2 } else { 0.5 }), cut);
     p.add(RectShape::filled(r, corner, tint).with_texture(t.0, uv));
 }
 

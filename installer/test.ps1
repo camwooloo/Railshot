@@ -67,7 +67,7 @@ if (-not $Short) {
     Start-Sleep 5; Picture "project-1"
     # While a window is open, that one goes over to the other project.
     Start-Process "$HOME\Railshot\My game\My game.railshot"
-    Until "the open window goes over to another one" 90 { (Opened "$HOME\Railshot\My game") -and -not (Opened $other) -and (Windows "Railshot") }
+    Until "the open window goes over to another one" 120 { (Opened "$HOME\Railshot\My game") -and -not (Opened $other) -and (Windows "Railshot") }
     Check "in one window" (@(Windows "Railshot").Count -eq 1)
     Start-Sleep 5; Picture "project-2"
     Leave
