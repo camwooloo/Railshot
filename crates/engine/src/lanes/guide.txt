@@ -15,7 +15,7 @@ CHANGE  change_scene with {"op": "match", ..}. One change can hold any of these 
   "towers": {"which": "enemy", "damage": 20}, "creatures": {"which": "giant", "health": 4000}, "boons": {"gives": "haste"}
   "shops": {"good": {"name": "Cold iron", "price": 700, "icon": "snow", "about": "Shots hurt 20% more", "gives": {"damage": 0.2}}, "remove": "Warm broth"}
   "map": {"lanes": 2, "length": 200}     makes the map anew, and "scenery": "ruins" turns it into another place. Heroes, rules, goods, the looks of troops and everything added by hand stay, changes to single towers and creatures don't
-  New characters: make_character, then use it as "model": "character/NAME". Troops look like the hidden objects "Troop runner player" and so on: change their model with update.
+  New characters: make_character, then use it as "model": "character/NAME". Any figure with a move Strike or Cast fights with it, such as the painted heroes (start_from lamplighter, beekeeper, bellfounder, ratcatcher, tailor or kite-flyer). Troops look like the hidden objects "Troop runner player" and so on: change their model with update.
 
 A MAP OF YOUR OWN  {"op": "lanes", "scenery": "none"} gives the rules. Build around them, and move towers, shops and camps with update. The ways of the lanes are points in the data of the object
   Match: lanes [{"name", "color", "points": [[x, y, z], ..]}], from the person's base to the other. Troops follow them over hills and bridges. A tower needs its lane and order.

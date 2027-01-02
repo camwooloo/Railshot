@@ -72,12 +72,22 @@ local function play(names, how)
     return 0
 end
 
--- Figures of the character maker fight with their arms while their legs go on walking. Others play what they have with the whole body.
-local arms = moves.shootright ~= nil and moves.shootleft ~= nil
+-- Who has moves for it fights with the arms while the legs go on walking. Painted heroes strike and cast for what figures of the character
+-- maker have moves of their own for, so fast that the blow lands when the shot leaves. Others play what they have with the whole body.
+local own = moves.shootright ~= nil and moves.shootleft ~= nil
+local arms = own or moves.strike ~= nil
+local INSTEAD = { ShootRight = { "strike", 2.2 }, ShootLeft = { "strike", 2.2 }, Throw = { "strike", 2.2 }, CallDown = { "cast", 1.7 }, Ward = { "cast", 1.7 }, LiftUp = { "cast", 1.7 }, Flinch = { "hurt", 1.3 } }
+-- The move for this and how fast it goes, or nothing.
+local function move(name)
+    local has, other = moves[string.lower(name)], INSTEAD[name]
+    if has then return has, 1 end
+    return other and (moves[other[1]] or moves.strike), if other then other[2] else 1
+end
 local hand, aim_until, flinched = 1, 0, 0
 local function gesture(name, way, speed)
-    if not arms or u.hidden then return false end
-    body:animate(name, { upper = true, speed = speed or 1 })
+    local has, pace = move(name)
+    if not arms or u.hidden or not has then return false end
+    body:animate(has, { upper = true, speed = (speed or 1) * pace })
     if way then
         body:aim(way)
         aim_until = time() + 0.9
@@ -126,7 +136,8 @@ local function fire(way)
     clip -= 1
     hand = -hand
     if arms then
-        body:animate(if hand == 1 then moves.shootright else moves.shootleft, { upper = true, stays = 0.55 })
+        local has, pace = move(if own and hand == -1 then "ShootLeft" else "ShootRight")
+        body:animate(has, { upper = true, speed = pace, stays = if own then 0.55 else 0 })
         body:aim(way)
         aim_until = time() + 0.9
     end

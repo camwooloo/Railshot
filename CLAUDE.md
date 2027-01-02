@@ -181,6 +181,7 @@ Start a new game from the starter `gaslight-lanes`. The blocks are in `kit/gasli
 - To see a whole match in numbers in under a minute: `LANES_MINUTES=14 LANES_BOTS=1 cargo test --profile fast -p railshot a_match -- --ignored --nocapture`.
   `LANES_SCRIPTS=folder` tries changed scripts without building. An even match should be won between 12 and 20 minutes.
 - Champions shoot and cast with their arms while their legs walk on (`Motion.upper`, `aim`), and with `player.strafes` they walk sideways and backwards. Blows land when the arm is there, not when it starts.
+  Who has no `ShootRight`, such as the painted heroes, strikes and casts instead: the table `INSTEAD` in `ready/champion.luau`.
 - Coats, golems and the giant have bones and clips from `kit/puppet.rs`. Those that belong to a crowd (`Rig.crowd`) stand still and are drawn together when far away. Keep that, it is what a full lane costs.
 - All names, figures and places are our own. Take nothing from other games.
 
