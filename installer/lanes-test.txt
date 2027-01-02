@@ -1,27 +1,30 @@
-Railshot Lane Battle Test
+Railshot MOBA Test
 
-Start: open "START Lane Battle Test.cmd". It goes straight into a match.
+Start: open "START MOBA Test.cmd". It goes straight into a match.
 Windows may ask because the file is new: More info, then Run anyway.
 
-You are Tallow, on the copper side, with two allies against three enemies.
-All of them are played by the computer. Go along a lane with your troops, break
-the towers, then the keepers, then the core in the enemy base.
+You are Marlow, on the blue side in the lower left corner, with four allies against
+five enemies. All of them are played by the computer, there is no multiplayer yet.
+Go along a lane with your troops, break its three towers, then the heart in the
+enemy base. A match takes about 15 minutes.
 
-W A S D        move
-Mouse          look and aim
-Left mouse     shoot, hold it to keep shooting
-R              reload
-1              Lamp oil, a flask that bursts
-2              Rush, ahead through whoever stands there
-3              Warding light, a shield for five seconds
-4              Falling star, strikes a whole square. From level 5
-B              shop, when you stand at the one in your base
-Space          jump, again in the air for a second one, held to climb over an edge
-Q or mouse 4   dash, on the ground or in the air
-Ctrl           slide in the middle of a dash, twice in the air to dive
-Esc            menu, and frees the mouse
+Right mouse    walk, or attack what is there
+A, then click  walk and fight everybody on the way
+Q W E R        abilities, towards the mouse. Hold to see how far they reach, let go to cast
+Ctrl + Q W E R learn or improve one, when a point is free (or click the small plus)
+S              stand still
+B              go home, when nobody hurts you
+P              shop, when you are at home
+Space          look at your champion
+Y              the camera follows you, or stays and moves at the edges of the window
+Mouse wheel    nearer and further
+Small map      left click looks there, right click walks there
+Esc            menu
 F11            full screen
 F1             editor
+
+Gold comes from the last blow on a troop, from the creatures in the woods, from
+towers and from champions. High grass hides whoever stands in it.
 
 Too easy or too hard? In the editor (F1) pick a champion: its setting "skill" goes
 from 0, easy, to 1, hard. It is 0.45 for all of them now.
@@ -29,8 +32,8 @@ from 0, easy, to 1, hard. It is 0.45 for all of them now.
 Make it your own, in the editor (F1):
 - Press an empty spot so that nothing is selected, then "Change the match" on the right.
   There are the champions, the rules, the troops, the sides and the map.
-- Under The map, choose another Scenery: cherry blossoms, a fallen castle, a neon city
-  or a winter village. Press "Make the map anew". Champions and rules stay. Ctrl Z takes it back.
+- Under The map, choose another Scenery: a frozen pass or a blossom garden.
+  Press "Make the map anew". Champions and rules stay. Ctrl Z takes it back.
 - Press a champion to change its health, its shots and its four abilities, or start an
   ability from a ready one. Towers, creatures and shops have their settings too.
 - Ctrl S keeps it. F1 again plays it from the start.
