@@ -183,7 +183,9 @@ impl Moves {
             {
                 let bones = |i: u32| {
                     let s = &rig.shares[i as usize];
-                    (s.joints.map(|j| (first + usize::from(j)) as u8), s.parts.map(|p| f32::from(p) / 255.0))
+                    // They have to make 1 exactly: what is missing pulls a corner towards the middle of the map.
+                    let all = s.parts.iter().map(|p| f32::from(*p)).sum::<f32>().max(1.0);
+                    (s.joints.map(|j| (first + usize::from(j)) as u8), s.parts.map(|p| f32::from(p) / all))
                 };
                 coat.part(&mut to, m, &bones, self.hand(h, &self.idle, by).in_arms());
             }
@@ -304,6 +306,14 @@ fn shot_lasts(g: &Gun) -> f32 {
 mod tests {
     use super::*;
 
+    #[test]
+    fn every_corner_goes_along_whole() {
+        let held = Held { at: points("rifle"), blade: false, lift: 0.0 };
+        let m = Moves::of("rifle", "1", Path::new(""), &held).unwrap();
+        let shape = m.shape(&mut Coat::new(&|_, _| [image::RgbaImage::new(4, 4), image::RgbaImage::new(4, 4)], WeaponFile::default()));
+        let off = shape.corners.iter().filter(|c| (c.parts.iter().sum::<f32>() - 1.0).abs() > 1e-5).count();
+        assert_eq!(off, 0, "of {}", shape.corners.len());
+    }
     #[test]
     fn hands_come_along() {
         let held = Held { at: points("rifle"), blade: false, lift: 0.0 };
