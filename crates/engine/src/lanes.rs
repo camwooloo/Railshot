@@ -138,13 +138,13 @@ struct Plan {
 }
 
 /// What goes on into the settings of the match as it is.
-const SETTINGS: [&str; 11] = ["wave", "first", "size", "limit", "teams", "troops", "grows", "income", "wide", "map", "display"];
+const SETTINGS: [&str; 12] = ["wave", "first", "size", "limit", "crumble", "teams", "troops", "grows", "income", "wide", "map", "display"];
 /// The pieces of the map that `blocks` can replace.
 const PARTS: [&str; 24] = [
     "tenement", "lane-street", "side-street", "walkway", "gas-lamp", "town-garden", "saloon-car", "news-stand", "steam-pipes", "picture-house", "deco-tower", "iron-viaduct", "viaduct-stairs", "tram-wires",
     "hearth", "watch-lamp", "lamp-keeper", "curio-shop", "gutter-golem", "boiler-giant", "boon-ring", "coat-runner", "coat-bruiser", "coat-mender",
 ];
-const FIELDS: [&str; 24] = ["op", "lanes", "length", "heroes", "skill", "scenery", "seed", "blocks", "ground", "square", "path", "style", "environment", "troops", "grows", "income", "wide", "map", "display", "wave", "first", "size", "limit", "teams"];
+const FIELDS: [&str; 25] = ["op", "lanes", "length", "heroes", "skill", "scenery", "seed", "blocks", "ground", "square", "path", "style", "environment", "troops", "grows", "income", "wide", "map", "display", "wave", "first", "size", "limit", "crumble", "teams"];
 
 fn plan(op: &Value) -> Result<Plan, String> {
     let fields = op.as_object().ok_or("a change must be a set of fields")?;

@@ -4,6 +4,7 @@
 -- wave: seconds between two waves (28), first: seconds until the first one (8), size: how big waves are (1), grows: how much stronger troops get a minute (0.1).
 -- troops: {runner, bruiser, mender}, each with any of health, damage, rest, reach, speed, worth. sends: which sides send troops (["player", "enemy"]).
 -- teams: {player = {name, color}, enemy = {name, color}}. income: money a second for every champion (1.6). limit: minutes after which the better side wins (none).
+-- crumble: minutes after which towers take more harm with each minute, so that a match comes to an end (9).
 -- A troop looks like the hidden object "Troop KIND player" or "Troop KIND enemy" in the scene. Change their models to change all troops.
 -- Troops with animations walk by themselves, and play those that are called Shoot, Strike, Mend, Hurt and Defeat. Others glide and lean.
 -- Messages: "wave", "fallen" {id, name, kind, team, at, by, worth}, "tower_down", "match_over" {won, team}. send("surrender", team) ends it. player.data.lanes holds the state.
@@ -24,6 +25,7 @@ local TEAMS = { "player", "enemy" }
 local wide = set.wide or 4
 local every_wave, grows = set.wave or 28, set.grows or 0.1
 local income, limit = set.income or 1.6, set.limit
+local crumble = set.crumble or 9
 local quiet = false                     -- while a cutscene plays
 
 -- Everything that fights stands in `all` by its id, and the state of the match is kept in `M`. Both go into saved games.
@@ -35,6 +37,7 @@ if not M then
     M = { time = 0, wave = 0, next = set.first or 8, troops = {}, free = {}, shots = {}, balls = {}, feed = {}, sides = {}, names = {} }
     player.data.lanes = M
 end
+M.crumble = crumble
 for _, team in TEAMS do
     local own = (set.teams or {})[team] or {}
     M.sides[team] = M.sides[team] or { kills = 0, towers = 0, lost = 0, strong = 0, strong_until = 0 }
