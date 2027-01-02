@@ -16,13 +16,13 @@ const NOT_YET: &str = "the open scene is not a game for Roblox. Begin one with s
 
 /// Write the place down as `exports/NAME.rbxl`, or as text with the ending `.rbxlx`.
 pub fn export(doc: &mut Doc, text: bool, name: Option<&str>) -> Result<(PathBuf, Report), String> {
-    if doc.scene.roblox.is_none() {
-        return Err(NOT_YET.into());
-    }
     let name = name.map_or(Ok(doc.file.as_str()), crate::assets::plain_name)?;
     let (dom, mut report) = write::place(&doc.scene, &doc.library, &doc.root)?;
     if !report.mistakes.is_empty() {
         return Err(format!("these scripts have mistakes: {}", report.mistakes.join("; ")));
+    }
+    if doc.scene.roblox.is_none() {
+        report.notes.insert(0, "This scene is a game of Railshot's own, so Play doesn't try it out as Roblox would. For Roblox's own scripts make it a Roblox game first".into());
     }
     report.check = super::studio::check(&dom);
     let bytes = write::bytes(&dom, text)?;

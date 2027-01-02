@@ -19,6 +19,7 @@ pub mod menus;
 mod pictures;
 mod pull;
 pub mod roblox;
+pub mod scripts;
 pub mod unreal;
 mod scene;
 mod shelf;
@@ -68,7 +69,7 @@ pub enum Action {
     Portrait(String),
     /// Something for the window that exports a game.
     Ship(export::Ship),
-    /// Something for the page Roblox.
+    /// Something for games on Roblox.
     Roblox(roblox::Ask),
     Unreal(unreal::Ask),
     Do(Next),
@@ -145,6 +146,7 @@ pub struct Editor {
     cutscenes: cutscenes::Page,
     pub controls: controls::Page,
     pub roblox: roblox::Page,
+    pub scripts: scripts::Page,
     pub unreal: unreal::Page,
     stage: stage::Stage,
     pictures: pictures::Pictures,
@@ -188,6 +190,7 @@ impl Editor {
             cutscenes: Default::default(),
             controls: Default::default(),
             roblox: Default::default(),
+            scripts: Default::default(),
             unreal: Default::default(),
             stage: Default::default(),
             pictures: Default::default(),
@@ -374,14 +377,8 @@ impl Editor {
                     actions.push(Action::Play);
                     continue;
                 }
-                // A game for Roblox runs there, so it becomes a place and not a program.
-                Want::Export if doc.scene.roblox.is_some() => {
-                    self.roblox.show_sending();
-                    self.next_desk = Some(Desk::Roblox);
-                    continue;
-                }
                 Want::Export => {
-                    if let Err(e) = self.open_export(doc) {
+                    if let Err(e) = self.open_export(doc, doc.scene.roblox.is_some()) {
                         actions.push(Action::Note(format!("The game can't be exported: {e}")));
                     }
                     continue;
@@ -459,7 +456,7 @@ impl Editor {
             return self.controls_page(ui, body, head, doc, facts, actions);
         }
         if desk == Desk::Roblox {
-            return self.roblox_page(ui, body, head, doc, facts, actions);
+            return self.scripts_page(ui, body, head, doc, actions);
         }
         if desk == Desk::Unreal {
             return self.unreal_page(ui, body, head, doc, facts, actions);
@@ -1125,7 +1122,6 @@ mod tests {
                             s.roblox = (round % 48 != 0).then(Default::default);
                             Ok(())
                         }).unwrap();
-                        d.editor.roblox.turn_to(round / 12);
                     }
                     if desk == Desk::Unreal && round % 12 == 0 {
                         d.editor.unreal.show(&mut d.doc, round / 12);
@@ -1177,7 +1173,7 @@ mod tests {
                     }
                     d.mouse(next.1, next.1 + vec2(pull, 0.0));
                 }
-                assert!(pressed.len() > if desk == Desk::Unreal { 9 } else { 20 }, "{desk:?} only has {} buttons", pressed.len());
+                assert!(pressed.len() > if matches!(desk, Desk::Unreal | Desk::Roblox) { 9 } else { 20 }, "{desk:?} only has {} buttons", pressed.len());
                 d.key(egui::Key::Escape, egui::Modifiers::NONE);
             }
         }
@@ -1454,7 +1450,7 @@ mod tests {
         let name = crate::roblox::tools::beginning(crate::roblox::Side::Server);
         crate::roblox::save(&d.doc.root, "mine.server", name).unwrap();
         crate::roblox::tools::take(&mut d.doc, &["mine.server".into()], &[]).unwrap();
-        d.editor.roblox.open_script(&d.doc, "mine.server");
+        d.editor.scripts.open_script(&d.doc, "mine.server");
         d.frame(vec![]);
         d.frame(vec![]);
         let middle = pos2(d.size.x * 0.7, d.size.y * 0.5);
@@ -1464,26 +1460,35 @@ mod tests {
         d.frame(vec![]);
         let text = || crate::roblox::source(&d.doc.root, "mine.server").unwrap();
         assert!(text().ends_with("local = 3"), "{}", text());
-        let wrong = d.editor.roblox.mistake().expect("the mistake is seen");
+        let wrong = d.editor.scripts.mistake().expect("the mistake is seen");
         assert_eq!(wrong, text().lines().count());
         assert!(crate::roblox::tools::export(&mut d.doc, false, None).is_err_and(|e| e.contains("mine.server")));
 
         let Ok(folder) = std::env::var("DESIGNER") else { return };
         let perf = Perf::new(1.0);
-        d.editor.roblox.keep_log(&["Checkpoint 2".into(), "warning: no Sound with this id".into(), "error: mine.server:12: attempt to index nil".into()]);
-        for i in std::env::var("ONLY").ok().and_then(|n| n.parse().ok()).map_or(0..9, |n: usize| n..n + 1) {
-            let window = if i == 8 { vec2(1280.0, 720.0) } else { vec2(1600.0, 900.0) };
+        d.editor.scripts.keep_log(&["Checkpoint 2".into(), "warning: no Sound with this id".into(), "error: mine.server:12: attempt to index nil".into()]);
+        // Light and dark: the scripts of a Roblox game, those of any other, the export window before and after, the settings of the scene.
+        let game = d.doc.scene.roblox.clone();
+        for i in std::env::var("ONLY").ok().and_then(|n| n.parse().ok()).map_or(0..11, |n: usize| n..n + 1) {
+            let window = if i == 10 { vec2(1280.0, 720.0) } else { vec2(1600.0, 900.0) };
             let mut e = std::mem::replace(&mut d.editor, Editor::new());
             e.home = Some(Home::demo("roblox-obby", i % 2 == 1, d.doc.root.clone()));
-            e.home.as_mut().unwrap().open(Some(Desk::Roblox));
-            if i >= 6 && i < 8 {
-                d.doc.scene.roblox = None;
-            } else if i == 8 {
-                d.doc.scene.roblox = Some(Default::default());
-            }
-            e.roblox.turn_to(i / 2);
-            if i < 2 {
-                e.roblox.open_script(&d.doc, if i == 0 { "checkpoints.server" } else { "mine.server" });
+            e.home.as_mut().unwrap().open(Some(if i / 2 < 4 { Desk::Roblox } else { Desk::Scene }));
+            d.doc.scene.roblox = if matches!(i, 2 | 3 | 5) { None } else { game.clone() };
+            d.doc.selected = None;
+            (e.export, e.roblox.made) = (None, None);
+            match i {
+                0 => e.scripts.open_script(&d.doc, "checkpoints.server"),
+                1 => e.scripts.open_script(&d.doc, "mine.server"),
+                2 | 3 => e.scripts.open_script(&d.doc, "coin"),
+                4..8 => {
+                    e.open_export(&d.doc, true).unwrap();
+                    if i > 5 {
+                        e.roblox.said = Some(Ok("obby.rbxl is ready, with 212 parts and 6 scripts".into()));
+                        e.roblox.made = Some(("obby.rbxl".into(), vec!["Characters become simple Roblox bodies in their colours. Their hair, clothes and faces can't come along".into()]));
+                    }
+                }
+                _ => {}
             }
             let doc = &mut d.doc;
             let picture = crate::menu::photo::take((window.x as u32, window.y as u32), None, |ui| {
@@ -1529,7 +1534,7 @@ mod tests {
             let mut pressed = std::collections::HashSet::new();
             for round in 0..300 {
                 if d.editor.export.is_none() {
-                    d.editor.open_export(&d.doc).unwrap();
+                    d.editor.open_export(&d.doc, false).unwrap();
                     d.frame(vec![]);
                 }
                 d.frame(vec![]);
@@ -1542,15 +1547,17 @@ mod tests {
                 let to = at + vec2(pull, 0.0);
                 for e in [egui::Event::PointerMoved(at), button(at, true), egui::Event::PointerMoved(to), button(to, false)] {
                     for a in d.frame(vec![e]) {
-                        if let Action::Ship(s) = a {
-                            asked.insert(format!("{s:?}"));
+                        match a {
+                            Action::Ship(s) => drop(asked.insert(format!("{s:?}"))),
+                            Action::Roblox(r) => drop(asked.insert(format!("Roblox {r:?}"))),
+                            _ => {}
                         }
                     }
                 }
             }
             assert!(pressed.len() > 30, "only {} buttons", pressed.len());
         }
-        for what in ["Export", "Try", "ChooseIcon", "TakeIcon"] {
+        for what in ["Export", "Try", "ChooseIcon", "TakeIcon", "Roblox Export"] {
             assert!(asked.contains(what), "{what} can't be reached: {asked:?}");
         }
         assert!(!d.doc.root.join("exports").exists());
@@ -1558,7 +1565,7 @@ mod tests {
         let kept = crate::ship::Project::load(&d.doc.root).unwrap().unwrap();
         assert!(kept.check().is_ok());
         d.editor.export = None;
-        d.editor.open_export(&d.doc).unwrap();
+        d.editor.open_export(&d.doc, false).unwrap();
         assert_eq!(d.editor.before_export(&mut d.doc).unwrap(), kept);
     }
 

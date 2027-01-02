@@ -108,6 +108,22 @@ impl Place {
         within("lowest", self.lowest, -50_000.0, 0.0)
     }
 
+    /// For a scene that isn't made for Roblox: its player's pace in studs.
+    pub fn like(p: &crate::scene::PlayerSettings) -> Self {
+        let usual = Self::default();
+        if matches!(p.kind, crate::scene::PlayerKind::None) {
+            return usual;
+        }
+        Self {
+            // Roblox has one pace, and people on it mostly run.
+            walk_speed: (p.run_speed.max(p.walk_speed) * STUDS).clamp(0.0, 500.0),
+            jump_height: (p.jump_height * STUDS).clamp(0.0, 300.0),
+            gravity: (p.gravity * STUDS).clamp(1.0, 1000.0),
+            camera_far: if p.kind == crate::scene::PlayerKind::FirstPerson { 0.5 } else { usual.camera_far },
+            ..usual
+        }
+    }
+
     /// The player of this engine with the same pace, for trying the game out.
     pub fn player(&self) -> crate::scene::PlayerSettings {
         crate::scene::PlayerSettings {

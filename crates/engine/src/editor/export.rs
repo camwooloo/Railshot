@@ -1,4 +1,5 @@
-//! The window for turning a project into a game of its own: its name, its icon, how it opens, and what goes along.
+//! The window for turning a project into a game of its own: its name, its icon, how it opens, and what goes along. Its other side
+//! makes a place for Roblox, which is in `roblox.rs`.
 
 use super::widgets::{self as w, Kind, Palette, icon, look};
 use super::{Action, Editor};
@@ -29,6 +30,8 @@ pub enum Ship {
 pub type Work = (Arc<AtomicU32>, Receiver<Result<Made, String>>);
 
 pub(super) struct Card {
+    /// A place for Roblox instead of a program.
+    roblox: bool,
     project: Project,
     /// As it stands in the project.
     kept: Project,
@@ -70,10 +73,10 @@ pub fn start(c: &mut std::process::Command) -> Result<(), String> {
 }
 
 impl Editor {
-    pub fn open_export(&mut self, doc: &Doc) -> Result<(), String> {
+    pub fn open_export(&mut self, doc: &Doc, roblox: bool) -> Result<(), String> {
         let project = Project::of(&doc.root, &doc.scene.name, &doc.file)?;
         let scenes = doc.scenes().into_iter().map(|n| (w::spoken(&n), n)).collect();
-        let mut card = Card { kept: Project::load(&doc.root)?.unwrap_or_default(), project, picture: None, scenes, parts: Err(String::new()), work: None, made: None };
+        let mut card = Card { roblox, kept: Project::load(&doc.root)?.unwrap_or_default(), project, picture: None, scenes, parts: Err(String::new()), work: None, made: None };
         card.count(&doc.root);
         self.export = Some(card);
         Ok(())
@@ -122,7 +125,7 @@ impl Editor {
             ui.interact(r, ui.scope_id().with("card"), Sense::click_and_drag());
             look::shadow(&p, &c, r, 32.0, 30, 80, 0.3);
             p.rect_filled(r, look::round(32.0), c.panel);
-            stay = card.show(ui, &c, r.shrink2(vec2(28.0, 24.0)), doc, actions);
+            stay = card.show(ui, &c, r.shrink2(vec2(28.0, 24.0)), doc, &mut self.roblox, actions);
             stay &= !behind.clicked();
         });
         let menu = egui::Popup::is_any_open(ui.ctx());
@@ -141,17 +144,32 @@ impl Card {
         self.parts = ship::parts(root, &self.project);
     }
 
-    fn show(&mut self, ui: &mut Ui, c: &Palette, r: Rect, doc: &mut Doc, actions: &mut Vec<Action>) -> bool {
+    fn show(&mut self, ui: &mut Ui, c: &Palette, r: Rect, doc: &mut Doc, page: &mut super::roblox::Page, actions: &mut Vec<Action>) -> bool {
         let p = ui.painter().clone();
         look::tile(&p, c, Rect::from_min_size(r.min, Vec2::splat(40.0)), icon::GAMES, look::HOT);
         look::text(&p, r.min + vec2(54.0, 20.0), Align2::LEFT_CENTER, "Export your game", 21.0, 600.0, c.ink);
         let close = look::round_button(ui, c, "Close the export", pos2(r.right() - 17.0, r.top() + 20.0), 34.0, icon::CLOSE, None).clicked();
 
+        // What it becomes. Both are made of the same game.
+        let busy = self.work.is_some();
+        let q = Rect::from_min_size(pos2(r.right() - 48.0 - 290.0, r.top() + 2.0), vec2(290.0, 36.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(q).id_salt("export as"), |ui| {
+            if busy {
+                ui.disable();
+            }
+            w::choice(ui, c, "", &mut self.roblox, &[(false, "Windows program"), (true, "Roblox")]);
+        });
         let old = self.project.clone();
         let (top, bottom) = (r.top() + 60.0, r.bottom() - 66.0);
         let left = Rect::from_min_max(pos2(r.left(), top), pos2(r.left() + 250.0, bottom));
         let right = Rect::from_min_max(pos2(left.right() + 30.0, top), pos2(r.right(), bottom));
-        let busy = self.work.is_some();
+        if self.roblox {
+            page.follow(ui, doc);
+            w::column(ui, "roblox about", left, |ui| page.about(ui, c, doc, actions));
+            w::column(ui, "roblox sending", right, |ui| page.send(ui, c, doc, actions));
+            page.end(ui, c, Rect::from_min_max(pos2(r.left(), bottom + 16.0), r.max), doc, actions);
+            return !close;
+        }
         w::column(ui, "export icon", left, |ui| {
             if busy {
                 ui.disable();

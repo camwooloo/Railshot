@@ -13,6 +13,8 @@ use std::path::Path;
 
 /// The ready-made scripts that play them.
 pub const SCRIPTS: [&str; 2] = ["motions.module", "motions.client"];
+/// The motions that play by themselves, and when.
+pub const USUAL: [(&str, &str); 5] = [("Idle", "While somebody stands"), ("Walk", "While somebody is slow"), ("Run", "While somebody is fast. 16 studs a second is a run"), ("Jump", "On the way up, and in the air without a motion for falling"), ("Fall", "On the way down")];
 /// Motions in one game. Every player loads all of them.
 pub const MOST: usize = 60;
 /// Pictures a second. What lies between them is worked out while it plays.

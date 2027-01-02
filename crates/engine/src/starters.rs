@@ -1126,7 +1126,9 @@ mod tests {
     fn the_help_names_every_starter() {
         for s in ALL {
             assert!(crate::HELP.contains(s.name), "{} is missing in --help", s.name);
-            assert!(crate::look::built_in().iter().any(|l| l.name == s.style), "{}", s.style);
+        }
+        for s in ALL.iter().chain(roblox::ALL) {
+            assert!(crate::look::built_in().iter().any(|l| l.name == s.style), "{}: there is no style {}", s.name, s.style);
         }
     }
 

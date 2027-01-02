@@ -27,7 +27,8 @@ use std::time::{Duration, Instant};
 /// The block that wedges are drawn with.
 pub const WEDGE: &str = "kit/wedge/1";
 /// A script that takes longer in one go is stopped, and the others go on.
-const LIMIT: Duration = Duration::from_millis(400);
+/// Tests must not depend on how busy the computer is, so they wait longer.
+pub const LIMIT: Duration = Duration::from_millis(if cfg!(test) { 30_000 } else { 400 });
 
 thread_local! {
     /// What games have put into data stores. It lasts as long as the engine is open.

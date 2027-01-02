@@ -573,7 +573,7 @@ fn terrain(s: &Scene, report: &mut Report) -> Result<Option<(InstanceBuilder, Ma
 
 /// The whole place. Its scripts come from the folder of the project.
 pub fn place(scene: &Scene, library: &Library, root: &Path) -> Result<(WeakDom, Report), String> {
-    let settings = scene.roblox.as_deref().cloned().unwrap_or_default();
+    let settings = scene.roblox.as_deref().cloned().unwrap_or_else(|| super::Place::like(&scene.player));
     settings.check()?;
     let mut report = Report { scripts: settings.scripts.clone(), ..Default::default() };
     let mut things = vec![];

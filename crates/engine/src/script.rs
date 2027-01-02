@@ -1091,7 +1091,9 @@ impl Scripts {
 
     fn guard<R>(&self, i: usize, f: impl FnOnce() -> mlua::Result<R>) -> mlua::Result<R> {
         self.shared.now.set(i);
-        self.deadline.set(Some(Instant::now() + TIME_LIMIT));
+        // Games for Roblox have a little less for each script, and as long as that in tests.
+        let limit = if self.roblox.is_some() { TIME_LIMIT.max(crate::roblox::run::LIMIT) } else { TIME_LIMIT };
+        self.deadline.set(Some(Instant::now() + limit));
         let result = f();
         self.deadline.set(None);
         result
