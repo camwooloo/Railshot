@@ -12,6 +12,9 @@ pub const HALF: f32 = 70.0;
 const LAND: f32 = 192.0;
 const STEP: f32 = 0.5;
 const HEARTH: Vec2 = vec2(-54.0, 54.0);
+/// From above champions are larger and troops smaller than they are, so that nobody gets lost in a crowd.
+pub const CHAMPIONS: f32 = 1.2;
+const TROOPS_SIZE: f64 = 0.8;
 const SPAWN: Vec2 = vec2(-62.5, 62.5);
 const RIVER: [[f32; 2]; 5] = [[-52.0, -52.0], [-26.0, -20.0], [0.0, 0.0], [26.0, 20.0], [52.0, 52.0]];
 /// Camps on the own side of the river, left of the middle lane. The others are the same, mirrored.
@@ -208,6 +211,9 @@ pub(super) fn ops(p: &Plan, m: &mut Map2) {
         for (i, (kind, block)) in TROOPS.iter().enumerate() {
             let q = (SPAWN + vec2(i as f32 * 1.5, 3.0)) * [1.0, -1.0][t];
             m.with(block, t as u32 + 3, [q.x, 0.0, q.y], 0.0, &format!("Troop {kind} {team}"), json!({ "visible": false, "solid": false, "locked": true }));
+            if let Some(o) = m.ops.last_mut() {
+                o["scale"] = json!(o["scale"].as_f64().unwrap_or(1.0) * TROOPS_SIZE);
+            }
         }
     }
 
@@ -254,7 +260,7 @@ pub(super) fn ops(p: &Plan, m: &mut Map2) {
             let q = SPAWN + Vec2::from_angle(i as f32 * 1.2566 - 0.8) * if mine.len() > 1 { 2.6 } else { 0.0 };
             let name = data.get("name").and_then(Value::as_str).unwrap_or("Champion").to_string();
             let [x, _, z] = to(q.x, q.y);
-            m.ops.push(json!({ "op": "place", "block": model, "name": name, "at": [x, z], "yaw": turn, "object": { "script": "champion", "data": data } }));
+            m.ops.push(json!({ "op": "place", "block": model, "scale": CHAMPIONS, "name": name, "at": [x, z], "yaw": turn, "object": { "script": "champion", "data": data } }));
         }
     }
 
@@ -269,7 +275,7 @@ pub(super) fn ops(p: &Plan, m: &mut Map2) {
         }
     }
     for (i, s) in [1.0, -1.0].into_iter().enumerate() {
-        m.with("boiler-giant", 1 + i as u32, [PIT.x * s, 0.0, PIT.y * s], if i == 0 { 45.0 } else { -135.0 }, "Great golem", json!({ "script": "camp", "data": { "giant": true, "first": 180 + i * 90, "health": 3600, "damage": 70, "again": 240 } }));
+        m.with("boiler-giant", 1 + i as u32, [PIT.x * s, 0.0, PIT.y * s], if i == 0 { 45.0 } else { -135.0 }, "Great golem", json!({ "script": "camp", "data": { "giant": true, "name": "the elder golem", "first": 180 + i * 90, "health": 3600, "damage": 70, "again": 240 } }));
         m.with("boon-ring", 1, [-13.0 * s, 0.0, -10.0 * s], 0.0, "Boon", json!({ "script": "boon", "solid": false, "data": { "first": 60, "again": 90 } }));
     }
 

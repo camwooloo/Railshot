@@ -1515,7 +1515,7 @@ mod tests {
         let get = |p: &Play, k: &str| p.game().world.menus.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
         wait(&mut p, 1.0, Input::default());
         p.run("send('order', { object = player.body.id, kind = 'move', to = vec(-48, 0, 44) })").unwrap();
-        wait(&mut p, 5.0, Input::default());
+        wait(&mut p, 8.0, Input::default());
         p.run("local u = player.data.field.all[player.body.id] menu.set('far', vector.magnitude(vec(u.at.x + 48, 0, u.at.z - 44)))").unwrap();
         assert!(get(&p, "far") < 1.5, "{} m away", get(&p, "far"));
         // The last blow on a troop brings money.

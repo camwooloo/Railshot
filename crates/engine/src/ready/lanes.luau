@@ -439,7 +439,7 @@ local function send_troop(kind, team, lane, back, side)
     if M.time < M.sides[team].strong_until then much *= 1 + M.sides[team].strong end
     number += 1
     local t = {
-        who = who, id = who.id, kind = "troop", type = kind, team = team, name = kind, lane = lane, s = s, side = side, slot = side, at = at, tall = K.tall * (if much > 1.45 then 1.1 else 1), wide = K.wide,
+        who = who, id = who.id, kind = "troop", type = kind, team = team, name = kind, lane = lane, s = s, side = side, slot = side, at = at, tall = K.tall * (if above then 0.8 else 1) * (if much > 1.45 then 1.1 else 1), wide = K.wide,
         health = K.health * much, max = K.health * much, damage = K.damage * much, worth = math.floor(K.worth * (1 + grows * 0.5 * M.time / 60)), ready = 0, think = (number % 10) / 50, bob = number * 1.7 % 6.3, turn = 0,
     }
     table.insert(M.troops, t)
