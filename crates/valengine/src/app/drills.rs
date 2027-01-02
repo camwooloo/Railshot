@@ -1,17 +1,22 @@
 //! Going in and out of a drill of a map, and the sounds of its rounds.
 use crate::app::App;
+use crate::app::editor::{DrillEditor, Flight, FlyKeys};
 use crate::audio::Speaker;
 use crate::drills::Drill;
 use crate::drills::attack::AttackDrill;
 use crate::drills::defense::DefenseDrill;
 use crate::drills::plan::DrillPlan;
 use crate::maps::ways::Ways;
-use crate::math::up;
+use crate::math::{DEGREES, remainder, up};
 use crate::modes::game_mode::GameMode;
-use crate::player::movement::Player;
+use crate::player::movement::{Player, STEP};
+use crate::settings::keys::Action;
+use crate::ui::crosshair::degrees_per_count;
 use crate::ui::game::art::HudSound;
 use std::path::Path;
 use std::sync::Arc;
+
+const TURN: f32 = 6.283_185_5;
 
 impl App {
     /// Only in a map of the game.
@@ -82,6 +87,7 @@ impl App {
         } else {
             Box::new(AttackDrill::new(plan.clone(), world, ways))
         };
+        self.editor = None;
         self.fight.drill = Some(drill);
         self.change_match(Some(&plan));
         self.chat_drill();
@@ -90,8 +96,104 @@ impl App {
 
     pub fn leave_drill(&mut self) {
         self.menus.drill_file.clear();
+        self.editor = None;
         self.fight.drill = None;
         self.change_match(None);
+    }
+
+    /// Opens it in the editor, which stays where the player was looking from.
+    pub fn edit_drill(&mut self, file: &Path) -> bool {
+        let Some(plan) = DrillPlan::load(file) else {
+            return false;
+        };
+        let (eye, yaw, pitch) = (self.camera.eye, self.yaw, self.pitch);
+        self.menus.drill_file = file.into();
+        self.fight.drill = None;
+        let editor = DrillEditor::new(plan.clone(), file.into(), eye);
+        self.editor = Some(Box::new(editor));
+        self.change_match(Some(&plan));
+        (self.yaw, self.pitch) = (yaw, pitch);
+        (self.ui.menu_open, self.ui.shop_open) = (false, false);
+        true
+    }
+
+    /// The keys of the drills made here: from playing one to changing it and back.
+    pub(super) fn drill_keys(&mut self) {
+        const F6: usize = 0x75;
+        let down = self.keys.pressed[F6];
+        let changes = down && !std::mem::replace(&mut self.editor_key, down);
+        self.editor_key = down;
+        let file = self.menus.drill_file.clone();
+        if file.as_os_str().is_empty() || self.ui.shop_open {
+            return;
+        }
+        if self.editor.is_some() && (changes || self.keys.clicked[Action::Restart]) {
+            self.play_drill(&file);
+        } else if self.editor.is_none() && changes {
+            self.edit_drill(&file);
+        }
+    }
+
+    pub(super) fn editor_frame(&mut self, playing: bool) {
+        let Some(e) = &mut self.editor else { return };
+        if !playing {
+            return e.release();
+        }
+        let g = degrees_per_count(self.settings.sens, 1.0, 1.0) * DEGREES;
+        let (k, [x, y]) = (&self.keys, self.keys.mouse);
+        self.yaw = remainder(self.yaw + x as f32 * g, TURN);
+        self.pitch = (self.pitch - y as f32 * g).clamp(-1.553, 1.553);
+        let pair = |a, b| f32::from(i8::from(k.valid[a]) - i8::from(k.valid[b]));
+        let flight = Flight {
+            dt: self.dt,
+            yaw: self.yaw,
+            pitch: self.pitch,
+            forward: pair(Action::Forward, Action::Back),
+            side: pair(Action::Right, Action::Left),
+            up: pair(Action::Jump, Action::Crouch),
+            fast: k.valid[Action::Walk],
+            down: &k.pressed,
+        };
+        if let (None, Some(v)) = (&e.sites, &self.spike_view) {
+            e.sites = Some(v.look.sites(&e.plan.map));
+        }
+        let world = self.level.world();
+        e.update(&flight, world);
+        self.fight.bots.rules = e.rehearsal.rules();
+        // nobody sees who flies: for the bots the player is under the floor
+        let nobody = Player {
+            pos: e.plan.start - up(2000.0),
+            ..Default::default()
+        };
+        let active = self.bots_active();
+        self.step_time += f64::from(self.dt);
+        while self.step_time >= f64::from(STEP) {
+            self.step_time -= f64::from(STEP);
+            if let (true, Some(e)) = (active, &mut self.editor) {
+                let (world, pilot) = (self.level.world(), &mut e.rehearsal);
+                (self.fight.bots).step(world, &nobody, &self.movement, STEP, Some(pilot));
+            }
+        }
+        self.fight.bots.shots.clear();
+        if let Some(e) = &self.editor {
+            self.hear_steps(e.eye);
+        }
+    }
+
+    pub(super) fn hud_editor(&mut self, screen: [f32; 2]) {
+        let keys = FlyKeys {
+            play: self.key_of(Action::Restart),
+            fast: self.key_of(Action::Walk),
+            up: self.key_of(Action::Jump),
+            down: self.key_of(Action::Crouch),
+        };
+        let time = self.menus.kit.as_ref().map_or(0.0, |k| k.desk.time) + self.clock.gap;
+        if let (Some(e), Some(hud)) = (&self.editor, &mut self.hud)
+            && hud.art.ready()
+        {
+            hud.begin(screen, self.time);
+            e.draw(hud, &self.camera, self.v.aspect(), keys, time as f32);
+        }
     }
 
     /// The music of the end of a round. It goes on into the next one, unless the player started that one right away.

@@ -37,7 +37,10 @@ fn dagger_damage() -> Damage {
 impl App {
     /// Not with the main menu open.
     pub(super) fn uses_abilities(&self) -> bool {
-        self.abilities.is_some() && !self.level.is_menu && self.level.screen.is_none()
+        self.abilities.is_some()
+            && self.editor.is_none()
+            && !self.level.is_menu
+            && self.level.screen.is_none()
     }
 
     /// The weapon is away.

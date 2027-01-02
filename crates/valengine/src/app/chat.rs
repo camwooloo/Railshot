@@ -316,9 +316,11 @@ impl App {
         }
     }
 
-    /// Whether the chat has its place: over the game, but not over a menu.
+    /// Whether the chat has its place: over the game, but not over a menu or the editor of drills.
     pub(super) fn chat_shows(&self) -> bool {
-        self.hud.as_ref().is_some_and(|h| h.art.ready()) && !self.ui.menu_open
+        self.hud.as_ref().is_some_and(|h| h.art.ready())
+            && !self.ui.menu_open
+            && self.editor.is_none()
     }
 
     /// Whether new messages come up: as in the game, not without the HUD.

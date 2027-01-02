@@ -232,6 +232,15 @@ impl App {
             return;
         }
         self.fight.alpha = (self.step_time / f64::from(STEP)) as f32;
+        if let Some(e) = &self.editor {
+            self.camera = Camera {
+                eye: e.eye,
+                yaw: self.yaw,
+                tilt: self.pitch,
+                ..Default::default()
+            };
+            return;
+        }
         let recoil = if self.weapon.is_ready() {
             self.weapon.camera()
         } else {

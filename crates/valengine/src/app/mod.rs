@@ -5,6 +5,7 @@ mod chat;
 mod combat;
 mod drawing;
 mod drills;
+mod editor;
 mod hud;
 pub mod input;
 pub mod jobs;
@@ -55,6 +56,7 @@ use crate::weapons::skins::Skin;
 use crate::weapons::stats::{WeaponStats, find_weapon};
 use crate::weapons::weapon::{Clock, Weapon};
 use combat::Fight;
+use editor::DrillEditor;
 use input::{Capture, Input};
 use jobs::{Job, Later};
 use loadout::{Born, Request};
@@ -192,6 +194,9 @@ pub struct App {
 
     fight: Fight,
     skeleton: Option<Arc<BotSkeleton>>,
+    /// Instead of the drill, while it is being made.
+    editor: Option<Box<DrillEditor>>,
+    editor_key: bool,
     drill_title: String,
     /// Where one starts in the map without a drill.
     drill_home: Option<(Player, f32)>,
@@ -448,6 +453,8 @@ impl App {
             ways_loading: Later::default(),
             fight,
             skeleton: None,
+            editor: None,
+            editor_key: false,
             drill_title: String::new(),
             drill_home: None,
             drill_streak: 0,
@@ -760,6 +767,7 @@ impl App {
         // The menus change what is open during the frame; the decisions of this frame use what was open at its start.
         let playing = self.playing();
         self.read_keys(input);
+        self.drill_keys();
         if self.fight.drill.is_some() {
             if playing {
                 if self.keys.clicked[Action::Restart] {
@@ -772,19 +780,21 @@ impl App {
                 self.countdown.reset();
             }
         }
-        if playing && !self.fight.waits() {
+        if playing && self.editor.is_none() && !self.fight.waits() {
             self.match_time += f64::from(self.dt);
         }
         self.fight.weapon.replace_range(.., self.weapon.name());
         self.fight.skin = self.weapon.skin_color();
         // the game goes on behind the buy menu, as in a round of the game, and the player walks with it open
-        if playing {
+        if self.editor.is_some() {
+            self.editor_frame(playing);
+        } else if playing {
             self.simulate();
         } else {
             self.jump_requested = false;
         }
         self.place_camera();
-        if playing {
+        if playing && self.editor.is_none() {
             self.update_weapons();
         } else {
             self.trigger_released = false; // the click on "Resume" does not become a shot

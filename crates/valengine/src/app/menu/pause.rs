@@ -136,6 +136,9 @@ impl App {
             // it goes on while the place opens
             kit.say(HudSound::MapEntered);
         }
+        if let Some(e) = &mut self.editor {
+            e.save();
+        }
         self.next = Some(Next {
             map: map.into(),
             drill,
@@ -156,15 +159,17 @@ impl App {
 
     /// The column on the left: what is being played and the ways out of it.
     fn match_side(&mut self, kit: &mut MenuKit) {
-        let title = if self.fight.drill.is_some() {
+        let edits = self.editor.is_some();
+        let title = if edits || self.fight.drill.is_some() {
             &self.drill_title
         } else if self.level.is_skins_range {
             "Skins range"
         } else {
             &self.level.name
         };
-        kit.side_title("PLAYING", &upper(title));
-        if kit.side("RESTART") {
+        let what = if edits { "EDITING" } else { "PLAYING" };
+        kit.side_title(what, &upper(title));
+        if !edits && kit.side("RESTART") {
             self.restart_match();
         }
         if kit.side("CHANGE MODE") {

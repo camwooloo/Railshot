@@ -41,7 +41,7 @@ impl App {
             || self.reads.spike.reading
             || !self.errors.spike.is_empty()
             || !self.has_weapons
-            || self.spike_here().is_none()
+            || self.spike_here().is_none() && self.editor.is_none()
         {
             return;
         }
@@ -201,8 +201,11 @@ impl App {
             side: &side,
             dt: self.dt,
         };
+        let planned = self.editor.as_ref().and_then(|e| e.plan.spike);
         let spike = self.fight.drill.as_mut().and_then(|d| d.spike());
-        if let Some(v) = &mut self.spike_view {
+        if let (Some(v), Some(at)) = (&mut self.spike_view, &planned) {
+            v.show(at);
+        } else if let Some(v) = &mut self.spike_view {
             v.update(spike.as_deref(), runs, &mut self.sound, &ear);
         }
     }

@@ -90,7 +90,11 @@ impl App {
             s.draw(v, &frame);
         }
         let stands = f.bots.fallen.is_none();
-        let uses = self.abilities.is_some() && !self.level.is_menu && self.level.screen.is_none();
+        let edits = self.editor.is_some();
+        let uses = self.abilities.is_some()
+            && !edits
+            && !self.level.is_menu
+            && self.level.screen.is_none();
         let kit = self.abilities.as_ref().filter(|_| uses);
         if let (Some(k), Some(a)) = (kit, &mut self.ability_view) {
             a.draw(v, &frame, k.kit(), self.shown.pos);
@@ -98,9 +102,12 @@ impl App {
         frame.left_handed = self.settings.left_handed > 0.0;
         let hands = self.weapon.hands.clone();
         let in_hand = kit.filter(|k| k.takes_hands());
-        if let (Some(t), Some(h), Some(s), true) =
-            (self.defuse.since, &hands, &mut self.spike_view, stands)
-        {
+        if let (Some(t), Some(h), Some(s), true) = (
+            self.defuse.since,
+            &hands,
+            &mut self.spike_view,
+            stands && !edits,
+        ) {
             let spike = self.fight.drill.as_mut().and_then(|d| d.spike());
             let progress = spike.map_or(0.0, |s| s.progress());
             s.draw_hands(v, &frame, h, t, self.defuse.leaves, progress);
@@ -113,7 +120,7 @@ impl App {
                 on_ground: self.player.on_ground,
             };
             a.draw_hands(v, &frame, h, k.kit(), walks);
-        } else if stands && !self.level.is_menu {
+        } else if stands && !edits && !self.level.is_menu {
             let by = if self.hand == 2 {
                 &mut self.knife
             } else {
@@ -129,7 +136,7 @@ impl App {
         let v = &mut self.v;
         // Bloom is off, as on VALORANT's low graphics.
         v.close(window, light.exposure, Finish::Game, 0.0);
-        let shows = self.settings.kill_banner > 0.0 && !self.level.is_menu;
+        let shows = self.settings.kill_banner > 0.0 && !edits && !self.level.is_menu;
         if let (true, Some(b)) = (shows, &mut self.fight.banner) {
             b.draw(v, window, self.time);
         }

@@ -459,7 +459,13 @@ fn shop_damage(kit: &mut MenuKit, s: &Shot, at: At, title: &str) {
     kit.fit(doll.as_ref(), p, [50.0, 95.0], cream(1.0));
     let ring = kit.art.find("shop_doll_ring");
     let (p, size) = ([x + 78.0, middle], [125.0; 2]);
-    (kit.art).tilted(ring.as_ref(), p, size, -1.5708, cream(0.6));
+    (kit.art).tilted(
+        ring.as_ref(),
+        p,
+        size,
+        -std::f32::consts::FRAC_PI_2,
+        cream(0.6),
+    );
     let steps = s.damage.steps();
     let most = s.range.min(FAR);
     let bands = steps.iter().take_while(|d| **d < most).count();

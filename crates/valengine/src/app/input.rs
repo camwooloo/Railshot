@@ -151,7 +151,7 @@ impl App {
         }
         self.capture_key();
         if !menu && self.has_weapons && self.keys.clicked[Action::Shop] {
-            self.ui.shop_open = !shop;
+            self.ui.shop_open = !shop && self.editor.is_none();
         }
     }
 

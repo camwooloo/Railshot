@@ -56,6 +56,9 @@ impl App {
         self.dress_weapons();
         let (w, h) = self.v.screen_size();
         let ready = self.hud.as_ref().is_some_and(|h| h.art.ready());
+        if self.editor.is_some() {
+            return self.hud_editor([w, h]);
+        }
         if self.settings.show_crosshair > 0.0 && self.fight.bots.fallen.is_none() {
             self.hud_crosshair();
         }
