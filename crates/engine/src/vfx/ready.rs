@@ -3,7 +3,7 @@
 use super::Effect;
 use std::sync::{Arc, LazyLock};
 
-const FILES: [(&str, &str); 41] = [
+const FILES: [(&str, &str); 60] = [
     ("campfire", include_str!("ready/campfire.json")),
     ("torch", include_str!("ready/torch.json")),
     ("candle", include_str!("ready/candle.json")),
@@ -45,6 +45,25 @@ const FILES: [(&str, &str); 41] = [
     ("bullet-tracer", include_str!("ready/bullet-tracer.json")),
     ("smoke-screen", include_str!("ready/smoke-screen.json")),
     ("flash-burst", include_str!("ready/flash-burst.json")),
+    ("orrery-burst", include_str!("ready/orrery-burst.json")),
+    ("orrery-flash", include_str!("ready/orrery-flash.json")),
+    ("orrery-tracer", include_str!("ready/orrery-tracer.json")),
+    ("orrery-collapse", include_str!("ready/orrery-collapse.json")),
+    ("ember-vein-burst", include_str!("ready/ember-vein-burst.json")),
+    ("ember-vein-flash", include_str!("ready/ember-vein-flash.json")),
+    ("ember-vein-tracer", include_str!("ready/ember-vein-tracer.json")),
+    ("paper-crane-burst", include_str!("ready/paper-crane-burst.json")),
+    ("paper-crane-flash", include_str!("ready/paper-crane-flash.json")),
+    ("paper-crane-tracer", include_str!("ready/paper-crane-tracer.json")),
+    ("storm-coil-burst", include_str!("ready/storm-coil-burst.json")),
+    ("storm-coil-flash", include_str!("ready/storm-coil-flash.json")),
+    ("storm-coil-tracer", include_str!("ready/storm-coil-tracer.json")),
+    ("jade-serpent-burst", include_str!("ready/jade-serpent-burst.json")),
+    ("jade-serpent-flash", include_str!("ready/jade-serpent-flash.json")),
+    ("jade-serpent-tracer", include_str!("ready/jade-serpent-tracer.json")),
+    ("frost-bloom-burst", include_str!("ready/frost-bloom-burst.json")),
+    ("frost-bloom-flash", include_str!("ready/frost-bloom-flash.json")),
+    ("frost-bloom-tracer", include_str!("ready/frost-bloom-tracer.json")),
 ];
 
 static ALL: LazyLock<Vec<(&'static str, Arc<Effect>)>> = LazyLock::new(|| FILES.iter().filter_map(|(n, text)| Some((*n, Arc::new(Effect::read(text).ok()?)))).collect());

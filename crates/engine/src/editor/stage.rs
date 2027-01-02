@@ -59,6 +59,10 @@ pub struct Stage {
     goal: Camera,
     /// What plays on it right now.
     pub effects: Vec<crate::vfx::draw::Item>,
+    /// A weapon in the player's hands, in place of everything else.
+    pub hands: Option<crate::arms::show::Show>,
+    /// How much nearer that is than in a game.
+    pub near: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -101,6 +105,8 @@ impl Default for Stage {
             now: camera,
             goal: camera,
             effects: vec![],
+            hands: None,
+            near: 1.0,
         }
     }
 }
@@ -181,6 +187,13 @@ impl Stage {
         self.revision += 1;
     }
 
+    /// Show a weapon in the player's hands.
+    pub fn present(&mut self, show: crate::arms::show::Show) {
+        self.scene = show.scene().clone();
+        self.model.clear();
+        self.hands = Some(show);
+        self.revision += 1;
+    }
     /// What comes next gets a fresh view.
     pub fn anew(&mut self) {
         self.model.clear();
@@ -269,6 +282,9 @@ impl Stage {
         self.goal.at.y = (self.goal.at.y + up * self.goal.far).clamp(0.0, self.size.y);
     }
     pub fn view(&self) -> View {
+        if let Some(s) = &self.hands {
+            return s.view(self.beside, self.above, self.near);
+        }
         self.now.view(self.beside, self.above)
     }
     /// Flat things are seen from above, tall ones from the front.

@@ -40,6 +40,7 @@ pub enum Desk {
     Looks,
     Blocks,
     Effects,
+    Weapons,
     Menus,
     Cutscenes,
     Music,
@@ -48,7 +49,7 @@ pub enum Desk {
 }
 
 impl Desk {
-    pub const ALL: [Self; 11] = [Self::Scene, Self::Land, Self::Characters, Self::Looks, Self::Blocks, Self::Effects, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox];
+    pub const ALL: [Self; 12] = [Self::Scene, Self::Land, Self::Characters, Self::Looks, Self::Blocks, Self::Effects, Self::Weapons, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox];
     /// It only has buttons and no picture of a scene, so nothing moves by itself.
     pub fn flat(self) -> bool {
         matches!(self, Self::Music | Self::Controls | Self::Roblox)

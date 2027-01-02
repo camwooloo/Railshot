@@ -1,0 +1,6 @@
+{
+  "about": "A thin line of fire from a shot to where it lands. Needs `to`.",
+  "height": 0,
+  "seconds": 0.12,
+  "layers": [{"name": "Line", "form": "bolts", "burst": 1, "rate": 0, "life": 0.11, "life_mix": 0, "size": 0.016, "aim": [0, 0, 1], "spread": 0, "reach": 30, "stir": 0, "color_mix": 0, "size_mix": 0, "colors": [{"at": 0, "color": "#ffd28a"}, {"at": 1, "color": "#ff6a1a"}], "fade": [[0, 0.8], [1, 0]], "glow": 6, "soft": 0}]
+}

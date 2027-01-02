@@ -135,6 +135,8 @@ pub mod icon {
     pub const RIGHT: &str = "M9 5l7 7-7 7";
     pub const LEFT: &str = "M15 5l-7 7 7 7";
     pub const COPY: &str = "M9 9h11v11H9zM5 15H4V4h11v1";
+    /// A blade with its guard.
+    pub const WEAPONS: &str = "M20 3.500c-6 1-11 5.500-13 10.500l3 3C15 15 19.500 10 20.500 4zM5.500 12.500l6 6M7.500 16.500L3.500 20.500";
     pub const SPARK: &str = "M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z";
     pub const SUN: &str = "M12 8a4 4 0 1 0 .01 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5";
     pub const MOON: &str = "M20 14.5A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z";

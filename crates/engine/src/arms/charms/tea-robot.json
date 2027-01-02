@@ -1,0 +1,26 @@
+{
+  "about": "A robot with a teapot for a body and one glowing eye",
+  "cord": 1.3,
+  "paints": {
+    "main": {"color": "#5fb7a8", "material": "ceramic", "rough": 0.3},
+    "second": {"color": "#f4ead8", "material": "ceramic", "rough": 0.35},
+    "metal": {"color": "#a9b0b8", "material": "steel", "rough": 0.3},
+    "dark": {"color": "#1d2a30", "material": "ceramic", "rough": 0.1},
+    "accent": {"color": "#f08a4a", "material": "ceramic", "rough": 0.3},
+    "glow": {"color": "#7fffe6", "material": "glowing"}
+  },
+  "layers": [{"kind": "wave", "on": ["glow"], "color": "#40ffd8", "color2": "#e0fff8", "scale": 1, "speed": 1.2, "width": 0.9, "paint": 0.2, "glow": 3}],
+  "solids": [
+    {"shape": "box", "paint": "main", "at": [0, -0.72, 0], "size": [1.7, 1.25, 1.35]},
+    {"shape": "box", "paint": "dark", "at": [0, -0.72, 0.58], "size": [1.35, 0.8, 0.3]},
+    {"shape": "orb", "paint": "glow", "at": [0.0, -0.72, 0.72], "size": [0.46, 0.46, 0.2]},
+    {"shape": "tube", "paint": "accent", "at": [0.98, -0.72, 0], "size": [0.55, 0.28, 0.55], "turn": [0, 0, 90], "mirror": true},
+    {"shape": "tube", "paint": "metal", "at": [0, -1.5, 0], "size": [0.6, 0.4, 0.6]},
+    {"shape": "orb", "paint": "main", "at": [0, -2.45, 0], "size": [2.1, 1.8, 1.9]},
+    {"shape": "tube", "paint": "second", "at": [0, -2.45, 0], "size": [2.16, 0.36, 1.96]},
+    {"shape": "horn", "paint": "metal", "at": [1.35, -2.15, 0], "size": [0.8, 1.3, 0.8], "turn": [0, 180, -20]},
+    {"shape": "ring", "paint": "metal", "at": [-1.3, -2.4, 0], "size": [1.1, 0.24, 1.1], "turn": [90, 0, 0]},
+    {"shape": "box", "paint": "accent", "at": [0.5, -3.4, 0.1], "size": [0.62, 0.4, 0.85], "mirror": true},
+    {"shape": "orb", "paint": "accent", "at": [0, -2.05, 0.86], "size": [0.24, 0.24, 0.14]}
+  ]
+}

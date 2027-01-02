@@ -218,6 +218,8 @@ struct ScenePipelines {
     /// Depth only, drawn before, so that the costly light is only worked out for what is in front.
     first: wgpu::RenderPipeline,
     solid: Solid,
+    /// For surfaces that move, once there are some.
+    living: Option<wgpu::RenderPipeline>,
     /// Ink lines around things drawn as in an anime, whole ones and those with parts cut away.
     lines: Option<[wgpu::RenderPipeline; 2]>,
     sky: wgpu::RenderPipeline,
@@ -225,9 +227,11 @@ struct ScenePipelines {
 
 /// Pipelines for the kinds of surfaces: painted at the start, with pictures, with parts cut away, and the last three drawn as in an anime: whole, cut away, and leaves.
 type Solid = [wgpu::RenderPipeline; 6];
+/// The kind of surfaces that move and shine by themselves. Their pipeline is only made when one is there, and passes without it draw them as painted.
+const LIVING: usize = 6;
 /// Whether parts of this kind are cut away.
 fn is_cut(kind: usize) -> bool {
-    kind == 2 || kind >= 4
+    matches!(kind, 2 | 4 | 5)
 }
 
 /// A material made from pictures, on the graphics card.
@@ -239,12 +243,14 @@ pub struct Skin {
     leaf: bool,
     /// Has an ink line around it.
     line: bool,
+    /// Moves and shines by itself.
+    pub living: bool,
     color: wgpu::TextureView,
 }
 
 impl Skin {
     fn kind(&self) -> usize {
-        if self.leaf { 5 } else { 1 + self.cutout as usize + 2 * self.toon as usize }
+        if self.living { LIVING } else if self.leaf { 5 } else { 1 + self.cutout as usize + 2 * self.toon as usize }
     }
 }
 
@@ -403,7 +409,7 @@ impl Draws<'_> {
             }
         }
     }
-    fn draw(&self, pass: &mut wgpu::RenderPass, pipelines: &Solid, pictures: bool) {
+    fn draw(&self, pass: &mut wgpu::RenderPass, pipelines: &Solid, living: Option<&wgpu::RenderPipeline>, pictures: bool) {
         pass.set_vertex_buffer(0, self.vertices.slice(..));
         pass.set_vertex_buffer(1, self.order.slice(..));
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -422,7 +428,7 @@ impl Draws<'_> {
             let skin = b.skin.and_then(|i| Some((i, self.skins.get(i)?)));
             let kind = skin.map_or(0, |(_, s)| s.kind());
             if set.0 != kind {
-                pass.set_pipeline(&pipelines[kind]);
+                pass.set_pipeline(if kind == LIVING { living.unwrap_or(&pipelines[0]) } else { &pipelines[kind] });
                 set = (kind, usize::MAX);
             }
             if let Some((i, s)) = skin.filter(|s| (pictures || is_cut(kind)) && s.0 != set.1) {
@@ -881,6 +887,8 @@ pub struct Renderer {
     can_trace: bool,
     rays: Option<Rays>,
     ray_scene: Option<(wgpu::BindGroupLayout, wgpu::PipelineLayout, wgpu::ShaderModule)>,
+    /// The shader for surfaces that move, without and with rays. Made when the first one is there.
+    living: [Option<wgpu::ShaderModule>; 2],
     batches: Vec<Batch>,
     frame_buffer: wgpu::Buffer,
     eyes: wgpu::Buffer,
@@ -1123,6 +1131,7 @@ fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module:
             label: "scene", layout, module, vs: "vs", fs: Some(if kind > 2 && !capture { "fs_toon" } else { "fs" }), buffers: &[Some(VERTICES), Some(ORDER)], targets: &target, depth: Some(depth(true)),
             samples, topology, cull, front: if capture { wgpu::FrontFace::Cw } else { wgpu::FrontFace::Ccw },
         })),
+        living: None,
         lines: (!capture).then(|| [0.0, 1.0].map(|cut| {
             let constants: Vec<_> = constants.into_iter().chain([("PICTURES", 1.0), ("CUTOUT", cut)]).collect();
             pipeline(device, PipelineInfo {
@@ -1135,6 +1144,28 @@ fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module:
             depth: Some(depth(false)), samples, topology, cull: None, front: wgpu::FrontFace::Ccw, constants: &constants,
         }),
     }
+}
+
+/// The one for surfaces that move: the scene's own shader with `living.wgsl` at the end of its surface.
+fn living_pipeline(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module: &wgpu::ShaderModule, variant: Variant) -> wgpu::RenderPipeline {
+    let depth = wgpu::DepthStencilState { format: DEPTH, depth_write_enabled: Some(true), depth_compare: Some(wgpu::CompareFunction::GreaterEqual), stencil: Default::default(), bias: Default::default() };
+    pipeline(device, PipelineInfo {
+        constants: &variant.constants(false),
+        label: "living", layout, module, vs: "vs", fs: Some("fs"), buffers: &[Some(VERTICES), Some(ORDER)], targets: &[Some(HDR.into())], depth: Some(depth),
+        samples: variant.samples, topology: wgpu::PrimitiveTopology::TriangleList, cull: Some(wgpu::Face::Back), front: wgpu::FrontFace::Ccw,
+    })
+}
+
+fn living_source(rays: bool) -> String {
+    let own = include_str!("shaders/living.wgsl");
+    let (helpers, body) = own.split_once("//HELPERS").and_then(|o| o.1.split_once("//BODY")).unwrap_or_default();
+    let scene = if rays { RAY_SCENE.to_string() } else { [include_str!("shaders/common.wgsl"), include_str!("shaders/scene.wgsl"), include_str!("shaders/no_rays.wgsl")].concat() };
+    scene
+        .replace("    //@surface end", body)
+        .replace("//LIVE", &format!("live: array<vec4<f32>, {}>,", crate::living::SIZE))
+        // The colour of the object tells how much of it has appeared instead.
+        .replace("v.color = select(part, o.tag.w, part == 0u || o.tag.w != 0u);", "v.color = part;")
+        + helpers
 }
 
 const MEADOW: &str = concat!(include_str!("shaders/common.wgsl"), include_str!("shaders/scene.wgsl"), include_str!("shaders/no_rays.wgsl"), include_str!("shaders/meadow.wgsl"));
@@ -1747,7 +1778,7 @@ impl Renderer {
         Self {
             reflex: Timing::new(&device, options.reflex),
             surface: None, pane: None, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options, fine: false, in_passing: false,
-            still_meshes: meshes.len(), figures: None, shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, levels, solid: blocks, hidden: Hidden::default(), loose: vec![], figures_seen: vec![], pieces: vec![], skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
+            still_meshes: meshes.len(), figures: None, shapes, corner_count, can_trace, rays: None, ray_scene: None, living: [None, None], meshes, levels, solid: blocks, hidden: Hidden::default(), loose: vec![], figures_seen: vec![], pieces: vec![], skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
             old_instances, placed: vec![], moved: false,
             order, order_capacity: 1024, probe_order, groups: vec![], seen: vec![], balls: vec![],
             reach, keys: vec![], sorted: vec![], changed: vec![], move_pipelines, upscale_layout, upscale_buffer, upscale_pipeline, lines_pipeline, far_pipeline, far_group, dlss: None, dlss_coming: None, complete: false, brightness, fresh: true,
@@ -2368,7 +2399,7 @@ impl Renderer {
                 }
             }
             // Changing the kind of surface costs time. Things that are cut away go last.
-            let cut = |b: &Batch| b.skin.and_then(|i| self.skins.get(i)).map_or(0, |s| [0, 1, 3, 2, 4, 5][s.kind()]);
+            let cut = |b: &Batch| b.skin.and_then(|i| self.skins.get(i)).map_or(0, |s| [0, 1, 3, 2, 4, 5, 0][s.kind()]);
             self.batches.sort_by_key(cut);
             self.keys = keys;
         }
@@ -2988,6 +3019,15 @@ impl Renderer {
             };
             self.scenes.push(scene_pipelines(&self.device, layout, module, variant, false));
         }
+        // Only games that have such surfaces pay for them.
+        if self.skins.iter().any(|s| s.living) && let Some(scene) = self.scenes.iter_mut().find(|s| s.variant == variant && s.living.is_none()) {
+            let (layout, rays) = match &self.ray_scene {
+                Some((_, layout, _)) if trace => (layout, true),
+                _ => (&self.scene_layout, false),
+            };
+            let module = self.living[rays as usize].get_or_insert_with(|| shader(&self.device, "living", &living_source(rays)));
+            scene.living = Some(living_pipeline(&self.device, layout, module, variant));
+        }
     }
 
     fn post_data(&self, time: f32, exposure: f32) -> PostData {
@@ -3306,7 +3346,7 @@ impl Renderer {
                 ..Default::default()
             });
             pass.set_bind_group(0, &self.frame_group, &[offset as u32]);
-            Draws { seen: &seen[i], ..self.draws() }.draw(&mut pass, &self.shadow_pipelines, false);
+            Draws { seen: &seen[i], ..self.draws() }.draw(&mut pass, &self.shadow_pipelines, None, false);
             if let (Some(g), Some(list)) = (&self.ground, land.get(i)) {
                 g.draw_shadow(&mut pass, list);
             }
@@ -3358,7 +3398,7 @@ impl Renderer {
             pass.set_bind_group(0, frame, &[(eye as u64 * EYE_STRIDE) as u32]);
             pass.set_bind_group(1, material, &[]);
             pass.set_bind_group(2, blank, &[]);
-            Draws { seen: seen.get(i).map_or(draws.seen, |s| s), ..draws }.draw(pass, &capture.solid, true);
+            Draws { seen: seen.get(i).map_or(draws.seen, |s| s), ..draws }.draw(pass, &capture.solid, None, true);
             if let (Some(g), Some(list)) = (ground, land.get(i)) {
                 g.draw_capture(pass, list);
                 pass.set_bind_group(3, no_skin, &[]);
@@ -3394,7 +3434,7 @@ impl Renderer {
             });
             pass.set_bind_group(0, &self.frame_group, &[0]);
             let before = pre.motion.as_ref().map(|_| self.figures.as_ref().map_or(0, Figures::before));
-            Draws { before, ..self.draws() }.draw(&mut pass, if pre.motion.is_some() { &self.move_pipelines } else { &self.pre_pipelines }, false);
+            Draws { before, ..self.draws() }.draw(&mut pass, if pre.motion.is_some() { &self.move_pipelines } else { &self.pre_pipelines }, None, false);
             if let Some(g) = &self.ground {
                 g.draw_first(&mut pass, &self.ground_seen, pre.motion.is_some());
             }
@@ -3524,7 +3564,7 @@ impl Renderer {
             self.draws().draw_depth(&mut pass, &scene.first);
             land(&mut pass, true);
         }
-        self.draws().draw(&mut pass, &scene.solid, true);
+        self.draws().draw(&mut pass, &scene.solid, scene.living.as_ref(), true);
         land(&mut pass, false);
         // A style with lines of its own draws them around these too.
         if let Some(lines) = scene.lines.as_ref().filter(|_| self.look.outline == 0.0) {
@@ -3870,18 +3910,22 @@ impl Painter {
             glow: i.glow,
             kind: t.kind as u32 as f32,
             shade: [sr, sg, sb, t.edge],
-            line: [lr, lg, lb, t.line_width.max(0.0) * 0.001],
+            line: s.living.as_ref().map_or([lr, lg, lb, t.line_width.max(0.0) * 0.001], |l| l.front),
             shine: [t.shine, t.shine_place, t.soft.max(0.002), t.rim],
             faces: [t.faces.len() as f32, t.real.clamp(0.0, 1.0), t.threads.max(0.0), t.folds.max(0.0)],
         };
+        let mut bytes = bytemuck::bytes_of(&data).to_vec();
+        if let Some(l) = &s.living {
+            bytes.extend_from_slice(bytemuck::cast_slice(&l.data()));
+        }
         let info = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("material"),
-            contents: bytemuck::bytes_of(&data),
+            contents: &bytes,
             usage: wgpu::BufferUsages::UNIFORM,
         });
         use wgpu::BindingResource::{Sampler, TextureView};
         let group = bind(device, layout, vec![info.as_entire_binding(), TextureView(&color), TextureView(&fine), TextureView(&extra), Sampler(sampler)]);
-        Skin { group, cutout: i.cutout, tile: i.tile, toon: i.toon.is_some(), leaf: i.cutout && i.toon.as_ref().is_some_and(|t| t.kind == ToonKind::Leaf), line: i.toon.as_ref().is_some_and(|t| t.line_width > 0.0), color }
+        Skin { group, cutout: i.cutout, tile: i.tile, toon: i.toon.is_some(), leaf: i.cutout && i.toon.as_ref().is_some_and(|t| t.kind == ToonKind::Leaf), line: i.toon.as_ref().is_some_and(|t| t.line_width > 0.0), living: s.living.is_some(), color }
     }
 }
 
@@ -3985,6 +4029,8 @@ mod tests {
             ("drawn", common, include_str!("shaders/drawn.wgsl")),
             ("meadow", "", super::MEADOW),
             ("land", "", &crate::ground::source()),
+            ("living", "", &super::living_source(false)),
+            ("living with rays", "", &super::living_source(true)),
             ("effects", common, include_str!("shaders/effects.wgsl")),
             ("visual effects", "", crate::vfx::draw::SHADER),
             ("post", "", include_str!("shaders/post.wgsl")),

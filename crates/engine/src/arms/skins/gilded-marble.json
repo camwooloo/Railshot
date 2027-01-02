@@ -1,0 +1,29 @@
+{
+  "about": "White stone with golden veins that catch the light",
+  "banner": "rank-gold",
+  "paints": {
+    "main": {"color": "#eeeae2", "material": "ceramic", "rough": 0.14},
+    "second": {"color": "#2a2a30", "material": "ceramic", "rough": 0.16},
+    "metal": {"color": "#c9973a", "material": "gold", "rough": 0.2, "metal": 1},
+    "dark": {"color": "#17171b", "material": "polymer", "rough": 0.5},
+    "accent": {"color": "#e6b450", "material": "gold", "rough": 0.15, "metal": 1},
+    "glow": {"color": "#ffe2a0", "material": "glowing"}
+  },
+  "layers": [
+    {"kind": "marble", "on": ["main"], "color": "#c9973a", "color2": "#8d8578", "scale": 1.5, "speed": 0, "width": 0.3, "paint": 0.9, "glow": 0.05, "rough": 0.14},
+    {"kind": "marble", "on": ["second"], "color": "#e6b450", "color2": "#6a5a3a", "scale": 1.8, "speed": 0, "width": 0.25, "paint": 0.9, "glow": 0.05, "rough": 0.14},
+    {
+      "kind": "wave",
+      "on": ["metal", "accent"],
+      "color": "#ffe9b0",
+      "color2": "#ffffff",
+      "scale": 0.9,
+      "speed": 0.3,
+      "width": 0.16,
+      "paint": 0,
+      "glow": 0.5,
+      "rough": 0.2,
+      "wakes": 1
+    }
+  ]
+}

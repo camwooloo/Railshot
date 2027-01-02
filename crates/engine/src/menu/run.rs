@@ -134,6 +134,10 @@ struct Spot {
 }
 
 impl Menus {
+    /// Is there a badge of this name, in the project or ready-made?
+    pub fn has_badge(&self, name: &str) -> bool {
+        badge::READY.iter().any(|r| r.name == name) || crate::assets::plain_name(name).is_ok_and(|n| self.root.join("badges").join(format!("{n}.json")).is_file())
+    }
     pub fn new(root: &Path, theme: &str, pause: &str) -> Self {
         Self { root: root.into(), theme: theme.into(), pause: pause.into(), size: vec2(super::WIDE, super::HIGH), ..Default::default() }
     }

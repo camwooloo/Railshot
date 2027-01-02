@@ -1,0 +1,15 @@
+{
+  "about": "Everything around is drawn into a dark star, which bursts into rings of gold. For the last one who falls.",
+  "height": 0,
+  "seconds": 2.4,
+  "light": {"color": "#8f9cff", "strength": 40, "range": 9, "height": 0.3, "fade": [[0, 0], [0.37, 0.5], [0.42, 1], [0.92, 0]]},
+  "shake": 0.25,
+  "layers": [
+    {"name": "Streaks", "form": "trails", "rate": 70, "lasts": 0.8, "life": 0.75, "from": "shell", "wide": 4.2, "speed": 0, "swirl": 260, "pull": 2.4, "trail": 0.2, "size": 0.03, "follow": true, "colors": [{"at": 0, "color": "#6a5cff"}, {"at": 1, "color": "#ffe6b8"}], "fade": [[0, 0], [0.4, 0.9], [1, 0]], "glow": 8, "soft": 0},
+    {"name": "Dark", "look": "soft", "rate": 14, "lasts": 0.85, "life": 0.3, "life_mix": 0, "size": 0.9, "size_mix": 0, "speed": 0, "colors": [{"at": 0, "color": "#05040f"}], "fade": [[0, 0], [0.4, 0.95], [1, 0]], "glow": 0, "shine": 0, "color_mix": 0, "soft": 0},
+    {"name": "Rim", "look": "ring", "rate": 12, "lasts": 0.85, "life": 0.3, "life_mix": 0, "size": 1.05, "size_mix": 0.05, "speed": 0, "colors": [{"at": 0, "color": "#ffdc90"}], "fade": [[0, 0], [0.5, 0.5], [1, 0]], "glow": 4, "soft": 0},
+    {"name": "Flash", "look": "flare", "start": 0.95, "burst": 1, "rate": 0, "life": 0.3, "life_mix": 0, "size": 3.2, "speed": 0, "colors": [{"at": 0, "color": "#dfe8ff"}], "fade": [[0, 1], [1, 0]], "glow": 7, "soft": 0},
+    {"name": "Orbits", "look": "ring", "facing": "free", "start": 0.95, "burst": 5, "rate": 0, "life": 1.2, "life_mix": 0.2, "size": 3.4, "size_mix": 0.35, "speed": 0, "spin": 120, "grow": [[0, 0.05], [0.35, 0.8], [1, 1]], "colors": [{"at": 0, "color": "#fff0c4"}, {"at": 1, "color": "#d08a30"}], "fade": [[0, 1], [0.5, 0.6], [1, 0]], "glow": 4, "soft": 0},
+    {"name": "Stars", "look": "star", "start": 0.95, "burst": 70, "rate": 0, "life": 1.4, "life_mix": 0.5, "size": 0.11, "size_mix": 0.7, "speed": 5, "speed_mix": 0.7, "spread": 180, "drag": 2.5, "spin": 200, "colors": [{"at": 0, "color": "#ffffff"}, {"at": 0.4, "color": "#a9c6ff"}, {"at": 1, "color": "#5a3cff"}], "fade": [[0, 1], [0.6, 0.8], [1, 0]], "glow": 7, "soft": 0}
+  ]
+}

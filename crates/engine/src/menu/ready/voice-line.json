@@ -1,0 +1,11 @@
+{
+  "about": "What a voice says, used by voice() in scripts",
+  "enter": "fade",
+  "seconds": 0.15,
+  "examples": {"voice_who": "Pip", "voice_words": "That was everybody. I checked twice."},
+  "elements": [
+    {"id": "line", "kind": "box", "at": "bottom", "y": 64, "h": 58, "flow": "row", "gap": 14, "pad": 20, "fill": "#05070a/55", "corner": 12},
+    {"id": "who", "kind": "text", "in": "line", "at": "left", "text": "{voice_who}", "size": 26, "weight": 700, "color": "accent", "if": "voice_who"},
+    {"id": "words", "kind": "text", "in": "line", "at": "left", "text": "{voice_words}", "size": 26, "color": "#ffffff"}
+  ]
+}

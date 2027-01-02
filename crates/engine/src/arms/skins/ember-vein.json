@@ -1,0 +1,160 @@
+{
+  "about": "Volcanic glass over moving lava. Its shards break loose, float and close again",
+  "banner": "ember",
+  "paints": {
+    "main": {"color": "#14100f", "material": "ceramic", "rough": 0.22},
+    "second": {"color": "#1d1513", "material": "ceramic", "rough": 0.6},
+    "metal": {"color": "#3a2a26", "material": "steel", "rough": 0.4, "metal": 1},
+    "dark": {"color": "#0c0a0a", "material": "polymer", "rough": 0.7},
+    "accent": {"color": "#17110f", "material": "ceramic", "rough": 0.18},
+    "glow": {"color": "#ff7a1e", "material": "glowing"}
+  },
+  "layers": [
+    {
+      "kind": "veins",
+      "on": ["main", "second", "accent"],
+      "color": "#ff5a10",
+      "color2": "#ffd070",
+      "scale": 1.5,
+      "speed": 0.5,
+      "width": 0.55,
+      "paint": 0,
+      "glow": 7,
+      "rough": 0.3,
+      "wakes": 3
+    },
+    {"kind": "crystal", "on": ["main", "accent"], "color": "#2a1c18", "color2": "#5a3020", "scale": 2.2, "width": 0.4, "paint": 0.5, "glow": 0.2, "rough": 0.15},
+    {
+      "kind": "flow",
+      "on": ["metal"],
+      "color": "#c03006",
+      "color2": "#ff9a30",
+      "scale": 1.6,
+      "speed": 0.35,
+      "width": 0.6,
+      "paint": 0.8,
+      "glow": 2.2,
+      "rough": 0.5,
+      "wakes": 2
+    }
+  ],
+  "pieces": [
+    {"shape": "shard", "paint": "accent", "on": "top", "along": 0.62, "size": [1.3, 3.2, 1.1], "lean": 42, "copies": 4, "gap": 2.3, "shrink": 0.12, "kick": 0.5},
+    {"shape": "shard", "paint": "accent", "on": "side", "along": 0.3, "size": [1.6, 2.1, 1.2], "lean": 55, "copies": 3, "gap": 2.6, "shrink": 0.1, "kick": 0.4},
+    {"shape": "shard", "paint": "glow", "on": "top", "along": 0.55, "size": [0.7, 2, 0.7], "lean": 48, "copies": 3, "gap": 2.4, "shrink": 0.1},
+    {"shape": "horn", "paint": "accent", "on": "around", "along": 0.9, "size": [1.6, 3.4, 1.4], "copies": 5, "gap": 1.7, "lean": 28, "kick": 0.8}
+  ],
+  "effects": {"muzzle": "ember-vein-flash", "tracer": "ember-vein-tracer"},
+  "moments": {
+    "draw": {
+      "seconds": 1.5,
+      "stagger": 0.07,
+      "weapon": [
+        {"at": 0, "move": [6, -24, -6], "turn": [-50, 30, 30]},
+        {"at": 0.38, "move": [-5, 2, 2], "turn": [16, 24, 26]},
+        {"at": 1, "move": [-5, 3, 2], "turn": [12, 32, 20]},
+        {"at": 1.5}
+      ],
+      "pieces": {
+        "0": [{"at": 0.35, "size": 0, "move": [0, 9, 4], "turn": [0, 300, 0]}, {"at": 0.95, "size": 1.1}, {"at": 1.1, "size": 1}],
+        "1": [{"at": 0.45, "size": 0, "move": [0, 8, 0], "turn": [0, -300, 0]}, {"at": 1.05, "size": 1}],
+        "2": [{"at": 0.6, "size": 0}, {"at": 1.2, "size": 1}],
+        "3": [{"at": 0.5, "size": 0, "turn": [0, -400, 0]}, {"at": 1.2, "size": 1}]
+      },
+      "reveal": [[0.1, 0], [1, 1]],
+      "light": [[0, 0], [0.9, 3], [1.5, 0]],
+      "cues": [
+        {"at": 0.05, "sound": "reload-out", "volume": 0.35, "pitch": 0.8},
+        {"at": 0.5, "sound": "fire-burst", "volume": 0.35, "pitch": 1.3},
+        {"at": 1, "effect": "ember-vein-burst", "place": "muzzle", "size": 0.25}
+      ]
+    },
+    "look": {
+      "seconds": 4.8,
+      "stagger": 0.06,
+      "weapon": [
+        {"at": 0},
+        {"at": 0.6, "move": [-9, 7, 3], "turn": [10, 62, 14]},
+        {"at": 1.9, "move": [-9, 8, 3], "turn": [6, 70, 22]},
+        {"at": 2.7, "move": [-6, 6, 4], "turn": [20, 26, -14]},
+        {"at": 3.9, "move": [-7, 7, 4], "turn": [26, 20, -22]},
+        {"at": 4.8}
+      ],
+      "pieces": {
+        "0": [
+          {"at": 0.8},
+          {"at": 1.6, "move": [0, 2.6, 0], "turn": [0, 180, 0], "size": 1.15},
+          {"at": 3.3, "move": [0, 2.6, 0], "turn": [0, 540, 0], "size": 1.15},
+          {"at": 3.9, "turn": [0, 720, 0]}
+        ],
+        "1": [{"at": 1}, {"at": 1.8, "move": [0, 2.2, 0], "turn": [0, -180, 0]}, {"at": 3.3, "move": [0, 2.2, 0], "turn": [0, -540, 0]}, {"at": 3.9, "turn": [0, -720, 0]}],
+        "2": [{"at": 0.9}, {"at": 1.6, "move": [0, 1, 0], "size": 1.5}, {"at": 3.4, "move": [0, 1, 0], "size": 1.5}, {"at": 4}],
+        "3": [{"at": 0.9}, {"at": 1.7, "turn": [0, 200, 0], "size": 1.3}, {"at": 3.4, "turn": [0, 720, 0], "size": 1.3}, {"at": 4.1, "turn": [0, 720, 0]}]
+      },
+      "light": [[0.7, 0], [1.6, 2.6], [3.3, 2.6], [3.95, 4], [4.7, 0]],
+      "cues": [
+        {"at": 0.9, "sound": "fire-burst", "volume": 0.3, "pitch": 0.8},
+        {"at": 3.85, "sound": "bullet-metal", "volume": 0.5, "pitch": 0.7},
+        {"at": 3.9, "effect": "ember-vein-burst", "place": "sight", "size": 0.3}
+      ]
+    },
+    "reload": {
+      "seconds": 2.3,
+      "stagger": 0.05,
+      "weapon": [
+        {"at": 0},
+        {"at": 0.35, "move": [-4, 4, 2], "turn": [16, 20, 30]},
+        {"at": 1.7, "move": [-4, 4, 2], "turn": [18, 24, 34]},
+        {"at": 1.95, "move": [-3, 2, 0], "turn": [8, 10, 12]},
+        {"at": 2.3}
+      ],
+      "magazine": [
+        {"at": 0.3},
+        {"at": 0.8, "move": [0, -14, 2], "turn": [40, 120, 30], "size": 0.9},
+        {"at": 0.95, "move": [0, -16, 2], "turn": [60, 160, 40], "size": 0},
+        {"at": 1, "size": 0},
+        {"at": 1.35, "move": [0, -0.5, 0], "size": 1.12},
+        {"at": 1.6}
+      ],
+      "pieces": {"1": [{"at": 0.5}, {"at": 1, "move": [0, 1.8, 0]}, {"at": 1.5, "move": [0, 1.8, 0]}, {"at": 1.65}]},
+      "light": [[0.3, 0], [1.1, 3], [1.62, 4], [2.2, 0]],
+      "cues": [
+        {"at": 0.3, "sound": "reload-out", "volume": 0.6},
+        {"at": 0.92, "effect": "ember-vein-burst", "place": "magazine", "size": 0.3},
+        {"at": 1, "sound": "fire-burst", "volume": 0.35, "pitch": 1.5},
+        {"at": 1.58, "sound": "reload-in", "volume": 0.8, "pitch": 0.85},
+        {"at": 1.9, "sound": "reload-bolt", "volume": 0.6, "pitch": 0.9}
+      ]
+    },
+    "fire": {
+      "seconds": 0.3,
+      "pieces": {"3": [{"at": 0, "size": 1}, {"at": 0.05, "size": 1.2, "turn": [0, 40, 0]}, {"at": 0.3, "size": 1, "turn": [0, 72, 0]}]},
+      "light": [[0, 1.5], [0.3, 0]]
+    },
+    "down": {
+      "seconds": 0.9,
+      "light": [[0, 4], [0.9, 0]],
+      "cues": [{"at": 0, "effect": "ember-vein-burst", "place": "there", "size": 1.5}, {"at": 0, "sound": "fire-burst", "volume": 0.5}]
+    },
+    "last": {
+      "seconds": 3,
+      "stagger": 0.05,
+      "weapon": [{"at": 0.2}, {"at": 0.8, "move": [-8, 7, 3], "turn": [14, 52, 16]}, {"at": 2.3, "move": [-8, 8, 3], "turn": [8, 60, 22]}, {"at": 3}],
+      "pieces": {
+        "all": [
+          {"at": 0.5},
+          {"at": 1, "move": [0, 4, 0], "turn": [0, 360, 0], "size": 1.3},
+          {"at": 1.9, "move": [0, 4, 0], "turn": [0, 1080, 0], "size": 1.3},
+          {"at": 2.3, "turn": [0, 1080, 0]}
+        ]
+      },
+      "light": [[0, 1], [1, 4], [2.2, 4], [3, 0]],
+      "cues": [
+        {"at": 0, "effect": "ember-vein-burst", "place": "there", "size": 3},
+        {"at": 0, "sound": "explosion", "volume": 0.6, "pitch": 1.1},
+        {"at": 2.25, "effect": "ember-vein-burst", "place": "muzzle", "size": 0.5},
+        {"at": 2.25, "sound": "bullet-metal", "volume": 0.6, "pitch": 0.6}
+      ]
+    }
+  }
+}

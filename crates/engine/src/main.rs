@@ -16,10 +16,12 @@ mod figures;
 mod foes;
 mod hidden;
 mod import;
+mod kept;
 mod kit;
 mod ground;
 mod land;
 mod levels;
+mod living;
 mod cutscene;
 mod limbs;
 mod limp;
@@ -53,6 +55,7 @@ mod surface;
 mod surround;
 mod tray;
 mod vfx;
+mod voice;
 mod world;
 
 use std::path::PathBuf;
@@ -61,8 +64,8 @@ const HELP: &str = "\
 railshot [options]
   --program           the program as people see it: its home page first, with everything else in the same window
   --edit              start in the editor (F1 switches at any time)
-  --open PART         with --program or --edit: start in scene, land, characters, looks, blocks, effects, menus,
-                      cutscenes, music or controls
+  --open PART         with --program or --edit: start in scene, land, characters, looks, blocks, effects, weapons,
+                      menus, cutscenes, music, controls or roblox
   --import FILE       with --edit: bring in a model and put it in the scene
   --scene NAME        open scenes/NAME.json
   --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
@@ -170,7 +173,7 @@ fn args() -> Result<Args, String> {
             "--open" => {
                 use railshot_front::home::Desk;
                 let v = value()?;
-                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, land, characters, looks, blocks, effects, menus, cutscenes, music, controls or roblox"))?);
+                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, land, characters, looks, blocks, effects, weapons, menus, cutscenes, music, controls or roblox"))?);
             }
             "--program" => (a.program, a.edit) = (true, true),
             "--import" => a.import = Some(PathBuf::from(value()?)),

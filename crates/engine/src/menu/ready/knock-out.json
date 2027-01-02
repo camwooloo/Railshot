@@ -1,0 +1,10 @@
+{
+  "about": "The banner for knocking somebody out, used by the ready-made script gun: a badge that plays again with each one",
+  "enter": "fade",
+  "seconds": 0.12,
+  "values": {"banner": "tally-1", "banner_count": 1, "banner_head": false},
+  "examples": {"banner": "orrery-3", "banner_count": 3, "banner_head": false},
+  "elements": [
+    {"id": "badge", "kind": "badge", "at": "bottom", "y": 130, "w": 250, "h": 250, "picture": "{banner}", "value": "banner_count"}
+  ]
+}

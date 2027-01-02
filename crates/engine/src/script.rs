@@ -478,7 +478,8 @@ impl UserData for Handle {
             Ok(())
         });
         // In front of the camera: right, up and ahead in metres, turned by pitch, yaw and roll, with this point of it at that place.
-        m.add_method("hold", |_, h, (at, turn, point): (Option<Vector>, Option<Vector>, Option<Vector>)| {
+        // Instead of the point there can be a list of joints, {{at, turn}, ..}: each is measured from the one before, and the middle of the object sits in the last.
+        m.add_method("hold", |_, h, (at, turn, point): (Option<Vector>, Option<Vector>, Option<Value>)| {
             let g = &mut *h.game.borrow_mut();
             let Some(i) = g.world.at(h.id) else { return Err(h.gone()) };
             let Some(at) = at else {
@@ -489,10 +490,26 @@ impl UserData for Handle {
             if g.world.scene.objects[i].solid || g.world.things[i].body.is_some() {
                 return Err(lua_error("only objects with solid=false that aren't loose can be held"));
             }
-            let (at, turn, point) = (from_lua(at)?, turn.map_or(Ok(Vec3::ZERO), from_lua)? * (std::f32::consts::PI / 180.0), point.map_or(Ok(Vec3::ZERO), from_lua)?);
+            const DEGREES: f32 = std::f32::consts::PI / 180.0;
+            let (at, turn) = (from_lua(at)?, turn.map_or(Ok(Vec3::ZERO), from_lua)? * DEGREES);
             // Models look towards +Z, and the camera towards -Z.
             let rot = glam::Quat::from_euler(glam::EulerRot::YXZ, turn.y, turn.x, turn.z) * glam::Quat::from_rotation_y(std::f32::consts::PI);
-            let pose = (Vec3::new(at.x, at.y, -at.z) - rot * point, rot);
+            let mut pose = (Vec3::new(at.x, at.y, -at.z), rot);
+            match point {
+                None | Some(Value::Nil) => {}
+                Some(Value::Vector(p)) => pose.0 -= rot * from_lua(p)?,
+                Some(Value::Table(joints)) => {
+                    for j in joints.sequence_values::<Table>() {
+                        let j = j?;
+                        pose.0 += pose.1 * from_lua(j.get(1)?)?;
+                        if let Some(t) = j.get::<Option<Vector>>(2)? {
+                            let t = from_lua(t)? * DEGREES;
+                            pose.1 *= glam::Quat::from_euler(glam::EulerRot::YXZ, t.y, t.x, t.z);
+                        }
+                    }
+                }
+                Some(_) => return Err(lua_error("the third must be a place on the object, or a list of joints")),
+            }
             g.world.held.entry(h.id).or_insert([pose; 2])[1] = pose;
             let v = g.player.view(&g.world, 1.0);
             g.world.set_pose(h.id, v.eye + v.rot * pose.0, v.rot * pose.1, false);
@@ -1070,6 +1087,10 @@ impl Scripts {
         }
         self.timers(dt);
         self.touches();
+        {
+            let w = &mut self.game.borrow_mut().world;
+            w.talk.step(w.time, &mut w.menus);
+        }
         self.settle();
     }
 
@@ -1366,6 +1387,25 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
         Ok(())
     })?)?;
     let gm = game.clone();
+    g.set("voice", lua.create_function(move |lua, (name, moment, o): (String, String, Option<Table>)| {
+        let dice = lua.globals().get::<Table>("math")?.get::<Function>("random")?;
+        let dice = [dice.call::<f32>(())?, dice.call::<f32>(())?];
+        let (at, always) = o.map_or(Ok((None, false)), |o| mlua::Result::Ok((o.get::<Option<Vector>>("at")?.map(from_lua).transpose()?, o.get::<Option<bool>>("always")? == Some(true))))?;
+        let w = &mut gm.borrow_mut().world;
+        let Some(said) = w.talk.say(&name, &moment, w.time, dice, always).map_err(lua_error)? else { return Ok(None) };
+        if let Some((sound, volume, pitch)) = said.sound {
+            if crate::sound::info(&sound).is_none() && !w.own_sounds.contains(&sound) {
+                return Err(lua_error(format!("the voice '{name}' needs the sound '{sound}', which is not in the sounds folder")));
+            }
+            w.play(Sound { name: sound, volume, pitch, at, how: How::Once });
+        }
+        if !said.words.is_empty() {
+            let who = w.talk.who(&name);
+            crate::voice::Talk::show(&who, &said.words, &mut w.menus).map_err(lua_error)?;
+        }
+        Ok(Some(said.words))
+    })?)?;
+    let gm = game.clone();
     g.set("stop_sound", lua.create_function(move |_, name: String| {
         gm.borrow_mut().world.play(Sound { name, volume: 0.0, pitch: 1.0, at: None, how: How::Stop });
         Ok(())
@@ -1509,6 +1549,8 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
         }
         Ok(())
     })?)?;
+    let gm = game.clone();
+    menu.set("badge", lua.create_function(move |_, name: String| Ok(gm.borrow().world.menus.has_badge(&name)))?)?;
     let gm = game.clone();
     menu.set("showing", lua.create_function(move |_, name: Option<String>| {
         let m = &gm.borrow().world.menus;

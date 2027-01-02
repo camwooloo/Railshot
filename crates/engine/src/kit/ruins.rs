@@ -123,7 +123,7 @@ pub fn hewn_stone(name: &str, dark: u32, light: u32, warm: u32, overgrown: f32) 
             let n = vec3(slope.x, -slope.y, 1.0).normalize();
             *o = [0.5 + 0.5 * n.x, 0.5 + 0.5 * n.y, 0.92 - 0.10 * smooth(0.45, 0.8, at(x, y)), 1.0 - 0.55 * (crack(p) + 0.7 * pit(p)).min(1.0)];
         });
-        Surface { info: Info { about: "Hewn stone".into(), tile: 1.0, normal_strength: 1.0, ..Default::default() }, color: Some(c.picture()), fine: Some(f.picture()), extra: None }
+        Surface { info: Info { about: "Hewn stone".into(), tile: 1.0, normal_strength: 1.0, ..Default::default() }, color: Some(c.picture()), fine: Some(f.picture()), extra: None, living: None }
     })
 }
 fn weathered() -> Surface {
@@ -156,7 +156,7 @@ fn paving() -> Surface {
             let n = vec3(slope.x, -slope.y, 1.0).normalize();
             *o = [0.5 + 0.5 * n.x, 0.5 + 0.5 * n.y, 0.86, 1.0 - 0.5 * crack(p)];
         });
-        Surface { info: Info { about: "Paving".into(), tile: 1.0, normal_strength: 1.0, ..Default::default() }, color: Some(c.picture()), fine: Some(f.picture()), extra: None }
+        Surface { info: Info { about: "Paving".into(), tile: 1.0, normal_strength: 1.0, ..Default::default() }, color: Some(c.picture()), fine: Some(f.picture()), extra: None, living: None }
     })
 }
 fn stone_paint(m: &mut Maker) {
@@ -766,7 +766,7 @@ fn far_masonry() -> Surface {
             let n = vec3(slope.x.clamp(-1.0, 1.0), -slope.y.clamp(-1.0, 1.0), 1.0).normalize();
             *o = [0.5 + 0.5 * n.x, 0.5 + 0.5 * n.y, 0.94, 1.0 - 0.6 * block(p).1];
         });
-        Surface { info: Info { about: "Far masonry".into(), tile: 1.0, normal_strength: 1.0, ..Default::default() }, color: Some(c.picture()), fine: Some(f.picture()), extra: None }
+        Surface { info: Info { about: "Far masonry".into(), tile: 1.0, normal_strength: 1.0, ..Default::default() }, color: Some(c.picture()), fine: Some(f.picture()), extra: None, living: None }
     })
 }
 
@@ -1176,7 +1176,7 @@ fn cloth(kind: u32) -> Surface {
         let toon = Toon { shade: [0.46, 0.38, 0.52], edge: 0.02, soft: 0.06, line: [0.02, 0.012, 0.014], line_width: 0.0, rim: 0.2, shine: 0.0, real: 0.7, threads: 700.0, ..Default::default() };
         let mut fine = Canvas::new(8, vec3(0.5, 0.5, 0.95));
         fine.change(Vec2::ZERO, Vec2::ONE, |_, p| p[3] = 1.0);
-        Surface { info: Info { about: "Banner".into(), tile: 1.0, normal_strength: 0.0, cutout: true, toon: Some(toon), ..Default::default() }, color: Some(a.picture()), fine: Some(fine.picture()), extra: None }
+        Surface { info: Info { about: "Banner".into(), tile: 1.0, normal_strength: 0.0, cutout: true, toon: Some(toon), ..Default::default() }, color: Some(a.picture()), fine: Some(fine.picture()), extra: None, living: None }
     })
 }
 fn banner(m: &mut Maker) {

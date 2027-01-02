@@ -1,0 +1,6 @@
+{
+  "about": "A bolt of light from a shot to where it lands. Needs `to`.",
+  "height": 0,
+  "seconds": 0.12,
+  "layers": [{"name": "Line", "form": "bolts", "burst": 1, "rate": 0, "life": 0.11, "life_mix": 0, "size": 0.02, "aim": [0, 0, 1], "spread": 0, "reach": 30, "stir": 0.12, "color_mix": 0, "size_mix": 0, "colors": [{"at": 0, "color": "#eaffff"}, {"at": 1, "color": "#42e8ff"}], "fade": [[0, 0.8], [1, 0]], "glow": 6, "soft": 0}]
+}

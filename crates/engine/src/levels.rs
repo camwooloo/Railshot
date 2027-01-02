@@ -232,7 +232,7 @@ mod tests {
     fn triangles_of_shooters() {
         let names = crate::kit::all().filter(|b| b.theme == "tactical").map(|b| b.name.to_string());
         for name in names.chain(crate::arms::ALL.iter().map(|a| format!("arms/{}/1", a.name))) {
-            let m = if name.starts_with("arms") { crate::arms::make(&name) } else { crate::kit::make(&crate::kit::model_name(&name, 1)) }.unwrap();
+            let m = if name.starts_with("arms") { crate::arms::make(&name, std::path::Path::new("none")) } else { crate::kit::make(&crate::kit::model_name(&name, 1)) }.unwrap();
             let whole = 0..m.mesh.indices.len() as u32;
             let s = Simpler::of(&m.mesh, std::slice::from_ref(&whole), false);
             let list: Vec<String> = s.0.iter().flat_map(|c| c.lists.iter().zip(&c.off).map(|(l, o)| format!("{} ({:.1} cm)", l[0].len() / 3, o * 100.0))).collect();

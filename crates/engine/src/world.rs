@@ -52,6 +52,7 @@ pub struct World {
     pub heard: VecDeque<(f32, String)>,
     /// Names of the project's own sound files.
     pub own_sounds: HashSet<String>,
+    pub talk: crate::voice::Talk,
     /// A script asked for another scene.
     pub post: crate::cutscene::Post,
     /// The figure of the player is moved by something else than the player: by a cutscene.
@@ -317,6 +318,7 @@ impl World {
             sounds: vec![],
             heard: VecDeque::new(),
             own_sounds: HashSet::new(),
+            talk: Default::default(),
             post: Default::default(),
             acting: false,
             next_scene: None,

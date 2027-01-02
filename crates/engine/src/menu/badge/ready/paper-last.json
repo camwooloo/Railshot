@@ -1,0 +1,32 @@
+{
+ "about": "Crane that folds itself from sheets of paper in front of a red sun. For the last one",
+ "layers": [
+  {"id": "sun", "shape": "circle", "w": 150, "h": 150, "color": "#d8432e", "depth": 2, "edge": 0.4, "shadow": 0.25},
+  {"id": "petals", "shape": "leaf", "w": 15, "h": 26, "material": "rose", "depth": 3, "copies": 14, "around": 78, "spread": 360, "fold": 0.5},
+  {"id": "tail", "shape": "path", "w": 56.0, "h": 48.0, "color": "#d6dbe8", "path": "M 18 18 L 74 -18 L 34 30 Z", "depth": 2, "edge": 0.5, "fold": 0.25, "shadow": 0.3},
+  {"id": "far-wing", "shape": "path", "w": 36.0, "h": 94.0, "color": "#c3cadb", "path": "M -6 12 L 30 -74 L 30 20 Z", "depth": 2, "edge": 0.5, "fold": 0.25, "shadow": 0.3},
+  {"id": "near-wing", "shape": "path", "w": 66.0, "h": 92.0, "color": "#ffffff", "path": "M -2 14 L -44 -70 L 22 22 Z", "depth": 2, "edge": 0.5, "fold": 0.25, "shadow": 0.3},
+  {"id": "neck", "shape": "path", "w": 54.0, "h": 56.0, "color": "#e6eaf4", "path": "M -4 18 L -58 -26 L -14 30 Z", "depth": 2, "edge": 0.5, "fold": 0.25, "shadow": 0.3},
+  {"id": "beak", "shape": "path", "w": 28.0, "h": 14.0, "color": "#e0a52e", "path": "M -58 -26 L -78 -12 L -50 -17 Z", "depth": 2, "edge": 0.5, "fold": 0.25, "shadow": 0.3},
+  {"id": "body", "shape": "path", "w": 56.0, "h": 28.0, "color": "#f4f6fb", "path": "M -22 20 L 34 18 L 6 46 Z", "depth": 2, "edge": 0.5, "fold": 0.25, "shadow": 0.3},
+  {"id": "count", "shape": "triangle", "w": 15, "h": 14, "color": "#ffffff", "depth": 3, "copies": 5, "apart": 19, "y": 76, "fold": 0.5, "shadow": 0.4}
+ ],
+ "moves": [
+  {"layer": "sun", "do": "arrive", "at": 0, "for": 0.35, "size": 0.2, "ease": "end"},
+  {"layer": "petals", "do": "arrive", "at": 0.34, "for": 0.6, "size": 0.2, "turn": -120, "ease": "end"},
+  {"layer": "tail", "do": "arrive", "at": 0.1, "for": 0.28, "size": 0.1, "turn": -90, "ease": "bounce"},
+  {"layer": "far-wing", "do": "arrive", "at": 0.15, "for": 0.28, "size": 0.1, "turn": 90, "ease": "bounce"},
+  {"layer": "near-wing", "do": "arrive", "at": 0.2, "for": 0.28, "size": 0.1, "turn": -90, "ease": "bounce"},
+  {"layer": "neck", "do": "arrive", "at": 0.25, "for": 0.28, "size": 0.1, "turn": 90, "ease": "bounce"},
+  {"layer": "beak", "do": "arrive", "at": 0.3, "for": 0.28, "size": 0.1, "turn": -90, "ease": "bounce"},
+  {"layer": "body", "do": "arrive", "at": 0.35, "for": 0.28, "size": 0.1, "turn": 90, "ease": "bounce"},
+  {"layer": "count", "do": "arrive", "at": 0.42, "for": 0.3, "size": 0, "turn": 180, "ease": "bounce"},
+  {"do": "flash", "at": 0.4, "power": 1.6, "color": "#ffd9c8"},
+  {"do": "glow", "at": 0.4, "for": 1.6, "power": 1.45, "color": "#ffd9c8"},
+  {"do": "sparks", "at": 0.42000000000000004, "count": 21, "far": 75, "color": "#ffd9c8"},
+  {"do": "rings", "at": 0.4, "count": 3, "far": 50, "color": "#ffd9c8"},
+  {"do": "shake", "at": 0.4, "for": 0.35, "power": 1},
+  {"do": "shine", "at": 0.9500000000000001},
+  {"do": "sound", "at": 0.38, "sound": "ui-confirm"}
+ ]
+}

@@ -8,7 +8,11 @@
 mod forge;
 mod guns;
 mod parts;
+pub mod charm;
+pub mod show;
+pub mod skin;
 mod things;
+pub mod tools;
 
 use crate::assets::Model;
 use crate::kit::slab::{band, rounded};
@@ -31,6 +35,13 @@ pub struct Arm {
 
 const fn arm(name: &'static str, group: &'static str, about: &'static str, make: fn(&mut Bench)) -> Arm {
     Arm { name, group, about, make }
+}
+
+impl Arm {
+    /// Is it swung, and never loaded?
+    pub fn blade(&self) -> bool {
+        matches!(self.name, "knife" | "claw-knife" | "fold-knife" | "short-sword" | "hatchet")
+    }
 }
 
 impl PartialEq for Arm {
@@ -60,6 +71,10 @@ pub const ALL: &[Arm] = &[
     arm("sniper-rifle", "precision", "Heavy bolt-action rifle with a large scope", guns::sniper_rifle),
     arm("machine-gun", "heavy", "Machine gun with a drum, a carrying handle and a folded stand", guns::machine_gun),
     arm("knife", "close", "Curved knife with a ring at the end of its handle", things::knife),
+    arm("claw-knife", "close", "Short blade, bent like a claw, with its edge on the inside", things::claw_knife),
+    arm("fold-knife", "close", "Knife with a handle in two halves that swing around the blade", things::fold_knife),
+    arm("short-sword", "close", "Long straight blade with a round guard and a wrapped handle", things::short_sword),
+    arm("hatchet", "close", "Light axe with a broad edge and a point behind it", things::hatchet),
     arm("smoke", "gadget", "Canister that makes a wall of smoke", things::smoke),
     arm("flash", "gadget", "Small ball with a bright core that blinds", things::flash),
     arm("charge", "gadget", "The device that one side plants and the other one stops. Stands on the ground, 0.6 m high", things::charge),
@@ -95,20 +110,49 @@ pub fn full_name(name: &str, finish: u64) -> String {
     if name.matches('/').count() == 1 { format!("{name}/{finish}") } else { name.into() }
 }
 
-pub fn make(name: &str) -> Result<Model, String> {
-    let rest = name.strip_prefix(PREFIX).ok_or("not a weapon")?;
-    let (short, number) = rest.split_once('/').unwrap_or((rest, "1"));
-    let number: u32 = number.parse().ok().filter(|v| (1..=999).contains(v)).ok_or_else(|| format!("'{name}': the finish must be a number from 1 to 999"))?;
+/// `arms/rifle/2` in one of the finishes, or `arms/rifle/night-orrery` in a skin.
+pub fn make(name: &str, root: &std::path::Path) -> Result<Model, String> {
+    let (short, number) = split(name)?;
+    if let Some(i) = short.strip_prefix(PIECE) {
+        return crate::kept::load::<skin::Skin>(root, number)?.piece(i.parse().map_err(|_| format!("'{name}' is no part of a skin"))?);
+    }
+    if short == charm::MODEL {
+        return crate::kept::load::<charm::Charm>(root, number)?.make();
+    }
     let (arm, part) = find(short).ok_or_else(|| format!("there is no weapon called '{short}'. There are: {}", ALL.iter().map(|a| a.name).collect::<Vec<_>>().join(", ")))?;
-    let b = build(arm, part, number);
+    let skin = match number.parse::<u32>() {
+        Ok(1..=999) => None,
+        Ok(_) => return Err(format!("'{name}': the finish must be a number from 1 to 999, or the name of a skin")),
+        Err(_) => Some(crate::kept::load::<skin::Skin>(root, number)?),
+    };
+    let b = build(arm, part, number.parse().unwrap_or(1), skin.is_some());
     if b.m.tris.is_empty() {
         return Err(format!("'{}' has no part of its own called that", arm.name));
     }
-    finish(b.m, short)
+    match skin {
+        Some(s) => {
+            let at = &points()[arm.name];
+            let front = at["muzzle"][2].as_f64().or(at["tip"][2].as_f64()).unwrap_or(0.2) as f32;
+            skin::dress(b, short, &s, [-0.12 * (front / 0.2).min(2.0), front, -0.1, at["eye"][1].as_f64().unwrap_or(0.08) as f32], part == Some(Part::Hands))
+        }
+        None => finish(b.m, short),
+    }
 }
 
-fn build(arm: &Arm, part: Option<Part>, number: u32) -> Bench {
-    let mut b = Bench { m: Maker::new(arm.name.bytes().fold(7, |h: u32, c| h.wrapping_mul(31) ^ c as u32), number), f: Finish::of(number), want: part, now: Part::Body, points: vec![] };
+const PIECE: &str = "piece-";
+
+/// A weapon and its finish or skin.
+fn split(name: &str) -> Result<(&str, &str), String> {
+    let rest = name.strip_prefix(PREFIX).ok_or("not a weapon")?;
+    Ok(rest.split_once('/').unwrap_or((rest, "1")))
+}
+/// The skin that a model wears.
+pub fn skin_of(name: &str) -> Option<&str> {
+    split(name).ok().filter(|s| s.0 != charm::MODEL).map(|s| s.1).filter(|s| s.parse::<u32>().is_err())
+}
+
+fn build(arm: &Arm, part: Option<Part>, number: u32, bare: bool) -> Bench {
+    let mut b = Bench { m: Maker::new(arm.name.bytes().fold(7, |h: u32, c| h.wrapping_mul(31) ^ c as u32), number), f: if bare { skin::BARE } else { Finish::of(number) }, want: part, now: Part::Body, points: vec![] };
     (arm.make)(&mut b);
     b
 }
@@ -117,8 +161,8 @@ fn build(arm: &Arm, part: Option<Part>, number: u32) -> Bench {
 #[cfg(test)]
 pub fn table() -> Value {
     let all = ALL.iter().map(|a| {
-        let b = build(a, None, 1);
-        let parts: Vec<&str> = PARTS.iter().filter(|(_, p)| !build(a, Some(*p), 1).m.tris.is_empty()).map(|(n, _)| &n[1..]).collect();
+        let b = build(a, None, 1, false);
+        let parts: Vec<&str> = PARTS.iter().filter(|(_, p)| !build(a, Some(*p), 1, false).m.tris.is_empty()).map(|(n, _)| &n[1..]).collect();
         let mut one = json!({ "group": a.group, "about": a.about, "parts": parts });
         for (name, v) in b.points {
             one[name] = v;
@@ -138,6 +182,9 @@ pub fn list() -> Value {
             The variant is the finish. arms/rifle-body, -magazine, -action and -hands are its parts alone. Points are metres from the origin, with the muzzle towards +Z. \
             To let the player hold and fire them in first person: {\"op\": \"weapons\", \"list\": [\"rifle\", \"pistol\", \"knife\"], \"finish\": 1}. An entry may also be \
             {\"name\": \"rifle\", \"finish\": 3, \"damage\": 40} with the settings of the ready-made script gun. An empty list takes them away again. \
+            \
+            A skin gives it moving patterns, parts and its own movement and effects: \"skin\": \"night-orrery\", for all or in one entry. list_skins names them. \
+            \"charm\": \"little-ghost\" hangs something on it (list_skins with kind charm), \"banner\": \"tally\" shows badges for knock-outs (or none), and \"voice\": \"pocket-robot\" speaks (kind voice). \
             For something to shoot at, give the block tac-target or tac-target-round the script target, or add enemies",
     })
 }
@@ -151,7 +198,7 @@ fn points() -> &'static Value {
 }
 
 /// What the change `weapons` asks for: each name with its finish and settings.
-fn wanted(op: &Value) -> Result<Vec<(&'static Arm, u64, Value)>, String> {
+fn wanted(op: &Value) -> Result<Vec<(&'static Arm, String, Value)>, String> {
     let list = op["list"].as_array().ok_or("'list' must be a list of weapons, such as [\"rifle\", \"pistol\"]")?;
     if list.len() > 9 {
         return Err("the player can carry 9 weapons at most".into());
@@ -162,7 +209,9 @@ fn wanted(op: &Value) -> Result<Vec<(&'static Arm, u64, Value)>, String> {
         let arm = ALL.iter().find(|a| a.name == name && a.group != "gadget").ok_or_else(|| {
             format!("there is no weapon called '{name}' to hold. There are: {}", ALL.iter().filter(|a| a.group != "gadget").map(|a| a.name).collect::<Vec<_>>().join(", "))
         })?;
-        Ok((arm, w["finish"].as_u64().or(op["finish"].as_u64()).unwrap_or(1).clamp(1, 999), if w.is_object() { w.clone() } else { json!({}) }))
+        let number = w["finish"].as_u64().or(op["finish"].as_u64()).unwrap_or(1).clamp(1, 999).to_string();
+        let skin = if w["finish"].is_null() || w["skin"].is_string() { w.get("skin").unwrap_or(&op["skin"]).as_str() } else { None };
+        Ok((arm, skin.filter(|s| !s.is_empty()).map_or(number, str::to_string), if w.is_object() { w.clone() } else { json!({}) }))
     }).collect()
 }
 
@@ -172,7 +221,14 @@ fn parts_of(arm: &Arm) -> impl Iterator<Item = &'static str> {
 
 /// The models that the change `weapons` needs.
 pub fn models_of(op: &Value) -> Vec<String> {
-    wanted(op).unwrap_or_default().iter().flat_map(|(a, f, _)| parts_of(a).map(move |p| format!("{PREFIX}{}-{p}/{f}", a.name))).collect()
+    let charms = wanted(op).unwrap_or_default().into_iter().filter_map(|(_, _, w)| charm_of(op, &w));
+    let charms: Vec<String> = charms.map(|c| charm::model_name(&c)).collect();
+    wanted(op).unwrap_or_default().iter().flat_map(|(a, f, _)| parts_of(a).map(move |p| format!("{PREFIX}{}-{p}/{f}", a.name))).chain(charms).collect()
+}
+
+/// The charm that a weapon in the list carries, its own or the one for all.
+fn charm_of(op: &Value, weapon: &Value) -> Option<String> {
+    weapon.get("charm").unwrap_or(&op["charm"]).as_str().filter(|c| !c.is_empty()).map(str::to_string)
 }
 
 fn carried(scene: &Scene) -> impl Iterator<Item = &Value> {
@@ -184,16 +240,26 @@ pub fn held(scene: &Scene) -> Vec<String> {
     carried(scene).filter_map(|w| Some(w["name"].as_str()?.to_string())).collect()
 }
 
+/// What the change `weapons` adds to each.
+const MADE: [&str; 5] = ["parts", "points", "pieces", "show", "hanging"];
+
 /// The change `weapons` for what the player carries now with one more, or without one. All keep their settings.
 pub fn with(scene: &Scene, arm: &Arm, on: bool) -> Value {
-    let mut list: Vec<Value> = carried(scene).filter(|w| w["name"] != arm.name).cloned().collect();
-    for w in &mut list {
-        for made in ["parts", "points"] {
-            w.as_object_mut().unwrap().remove(made);
+    let mut op = again(scene);
+    if let Some(list) = op["list"].as_array_mut() {
+        list.retain(|w| w["name"] != arm.name);
+        if on {
+            list.push(json!({ "name": arm.name }));
         }
     }
-    if on {
-        list.push(json!({ "name": arm.name }));
+    op
+}
+
+/// The change `weapons` that gives the player what is carried now, with all settings.
+pub fn again(scene: &Scene) -> Value {
+    let mut list: Vec<Value> = carried(scene).cloned().collect();
+    for w in list.iter_mut().filter_map(Value::as_object_mut) {
+        MADE.iter().for_each(|made| drop(w.remove(*made)));
     }
     let mut op = json!({ "op": "weapons", "list": list });
     for o in scene.objects.iter().filter(|o| o.script.as_deref() == Some(SCRIPT)) {
@@ -204,11 +270,16 @@ pub fn with(scene: &Scene, arm: &Arm, on: bool) -> Value {
     op
 }
 
+/// Something carried was made with an older version of its skin.
+pub fn is_old(scene: &Scene, library: &crate::assets::Library) -> bool {
+    carried(scene).any(|w| library.skins.iter().find(|s| w["skin"] == s.0).is_some_and(|s| w["show"] != skin::for_script(&s.1)))
+}
+
 /// The change `weapons`: what the player holds. It takes the place of what was there before.
 pub fn change(scene: &mut Scene, op: &Value, library: &crate::assets::Library) -> Result<Value, String> {
     let wanted = wanted(op)?;
     let old: Vec<u32> = scene.objects.iter().filter(|o| o.script.as_deref() == Some(SCRIPT)).flat_map(|o| {
-        let parts = o.data.get("weapons").and_then(Value::as_array).into_iter().flatten().filter_map(|w| w["parts"].as_object()).flat_map(|p| p.values());
+        let parts = o.data.get("weapons").and_then(Value::as_array).into_iter().flatten().flat_map(|w| w["parts"].as_object().into_iter().flat_map(|p| p.values()).chain(w["pieces"].as_array().into_iter().flatten()).chain([&w["hanging"]]));
         parts.filter_map(|p| p["id"].as_u64()).map(|i| i as u32).chain([o.id]).collect::<Vec<_>>()
     }).collect();
     scene.objects.retain(|o| !old.contains(&o.id));
@@ -228,14 +299,44 @@ pub fn change(scene: &mut Scene, op: &Value, library: &crate::assets::Library) -
         }
         let mut one = settings.clone();
         one["name"] = json!(arm.name);
-        one["finish"] = json!(finish);
+        let skin = library.skins.iter().find(|s| s.0 == *finish).map(|s| &s.1);
+        one["finish"] = finish.parse::<u32>().map_or(Value::Null, |f| json!(f));
+        one["skin"] = skin.map_or(Value::Null, |_| json!(finish));
+        one.as_object_mut().unwrap().retain(|_, v| !v.is_null());
         one["parts"] = json!(parts);
         let places: serde_json::Map<String, Value> = points()[arm.name].as_object().into_iter().flatten().filter(|(_, v)| v.as_array().is_some_and(|l| l.len() == 3 && l[0].is_number())).map(|(k, v)| (k.clone(), v.clone())).collect();
+        let of = |n: &str| places.get(n).map(|v| Vec3::from([0, 1, 2].map(|i| v[i].as_f64().unwrap_or(0.0) as f32)));
+        let front = of("muzzle").or(of("tip")).unwrap_or(Vec3::Z * 0.2);
+        if let Some(s) = skin {
+            let m = &library.models[library.find(&format!("{PREFIX}{}-body/{finish}", arm.name)).ok_or("the weapon could not be made")?].1;
+            let (hull, back) = (skin::Hull::of(m), m.centre.z - m.size.z * 0.5);
+            let mut pieces = vec![];
+            for p in s.places(skin::fit(front.z)) {
+                let model = format!("{PREFIX}{PIECE}{}/{finish}", p.piece);
+                let m = &library.models[library.find(&model).ok_or_else(|| format!("'{model}' could not be made"))?].1;
+                let id = scene.add(Object { name: format!("{} part", arm.name), shape: Shape::Model, model: Some(model), size: (m.size * p.grown).max(Vec3::splat(0.005)).to_array(), position: at.to_array(), solid: false, visible: false, locked: true, glow: 1.0, ..Default::default() });
+                let mut seat = skin::seat(s, &p, &hull, m, front, back);
+                seat["id"] = json!(id);
+                pieces.push(seat);
+            }
+            one["pieces"] = json!(pieces);
+            one["show"] = skin::for_script(s);
+        }
+        if let Some(c) = charm_of(op, settings) {
+            let model = charm::model_name(&c);
+            let m = &library.models[library.find(&model).ok_or_else(|| format!("'{model}' could not be made"))?].1;
+            let body = &library.models[library.find(&format!("{PREFIX}{}-body/{finish}", arm.name)).ok_or("the weapon could not be made")?].1;
+            // On the left side, which the player sees, a little behind the front of the grip.
+            let (spot, _) = skin::Hull::of(body).spot("side", if arm.blade() { -0.045 } else { 0.03 + front.z * 0.08 }, 0.05, false);
+            let id = scene.add(Object { name: format!("{} charm", arm.name), shape: Shape::Model, model: Some(model), size: m.size.to_array(), position: at.to_array(), solid: false, visible: false, locked: true, ..Default::default() });
+            one["charm"] = json!(c);
+            one["hanging"] = json!({ "id": id, "at": [neat(-spot.z + 0.002), neat(spot.y), neat(spot.x)], "middle": m.centre.to_array().map(neat), "long": neat(m.size.y * 0.55) });
+        }
         one["points"] = json!(places);
         all.push(one);
     }
     let mut data: std::collections::BTreeMap<String, Value> = [("weapons".to_string(), json!(all))].into();
-    for k in ["endless", "spare", "reload_key", "next_key"] {
+    for k in ["endless", "spare", "reload_key", "next_key", "look_key", "banner", "voice"] {
         if !op[k].is_null() {
             data.insert(k.into(), op[k].clone());
         }
@@ -488,24 +589,25 @@ pub(crate) fn corners(line: &[(f32, f32, f32)]) -> Vec<Vec2> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     #[test]
     fn every_weapon_and_its_parts_can_be_made() {
         for a in ALL {
             let mut whole = 0;
             for n in 1..=5 {
-                let m = make(&format!("arms/{}/{n}", a.name)).unwrap();
+                let m = make(&format!("arms/{}/{n}", a.name), Path::new("none")).unwrap();
                 whole = m.mesh.indices.len() / 3;
                 assert!((200..60_000).contains(&whole), "{} has {whole} triangles", a.name);
                 assert!(m.size.max_element() < 1.45, "{} is {}", a.name, m.size);
             }
-            let count = |end: &str| make(&format!("arms/{}{end}/1", a.name)).map_or(0, |m| m.mesh.indices.len() / 3);
+            let count = |end: &str| make(&format!("arms/{}{end}/1", a.name), Path::new("none")).map_or(0, |m| m.mesh.indices.len() / 3);
             assert_eq!(count("-body") + count("-magazine") + count("-action"), whole, "{}", a.name);
             if a.group != "gadget" {
                 assert!(count("-hands") > 500, "{}", a.name);
             }
         }
-        assert!(make("arms/nothing/1").is_err() && make("arms/rifle/0").is_err() && make("arms/knife-magazine/1").is_err());
+        assert!(make("arms/nothing/1", Path::new("none")).is_err() && make("arms/rifle/0", Path::new("none")).is_err() && make("arms/knife-magazine/1", Path::new("none")).is_err());
     }
 
     #[test]
@@ -516,7 +618,7 @@ mod tests {
             return;
         }
         assert!(serde_json::from_str::<Value>(POINTS).unwrap() == now, "run this test once with WRITE_POINTS=1");
-        for a in ALL.iter().filter(|a| a.group != "gadget" && a.name != "knife") {
+        for a in ALL.iter().filter(|a| a.group != "gadget" && !a.blade()) {
             let at = |name: &str| { let v = &now[a.name][name]; v[2].as_f64().unwrap_or_else(|| panic!("{} has no {name}", a.name)) };
             assert!(at("muzzle") > at("trigger") && at("eye") < at("sight") && at("grip") == 0.0, "{}", a.name);
             assert!(now[a.name]["action_way"].is_array() && now[a.name]["magazine_way"].is_array() && now[a.name]["eject"].is_array(), "{}", a.name);

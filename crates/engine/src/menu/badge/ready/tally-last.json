@@ -1,0 +1,32 @@
+{
+ "about": "Shield with a chevron for each knock-out in a row. For the last one",
+ "layers": [
+  {"id": "rays", "shape": "sun", "w": 180, "h": 180, "material": "platinum", "points": 20, "inner": 0.7, "depth": 2, "solid": 0.8},
+  {"id": "plate", "shape": "shield", "w": 112, "h": 124, "material": "steel", "depth": 9, "fold": 0.5, "shadow": 0.6},
+  {"id": "frame", "shape": "shield", "w": 124, "h": 136, "material": "platinum", "hollow": 5, "depth": 3, "shadow": 0.4},
+  {"id": "mark-1", "shape": "chevron", "w": 62, "h": 22, "material": "gold", "y": 34, "depth": 5, "turn": 0, "shadow": 0.5},
+  {"id": "mark-2", "shape": "chevron", "w": 62, "h": 22, "material": "gold", "y": 18, "depth": 5, "turn": 0, "shadow": 0.5},
+  {"id": "mark-3", "shape": "chevron", "w": 62, "h": 22, "material": "gold", "y": 2, "depth": 5, "turn": 0, "shadow": 0.5},
+  {"id": "mark-4", "shape": "chevron", "w": 62, "h": 22, "material": "gold", "y": -14, "depth": 5, "turn": 0, "shadow": 0.5},
+  {"id": "mark-5", "shape": "chevron", "w": 62, "h": 22, "material": "gold", "y": -30, "depth": 5, "turn": 0, "shadow": 0.5},
+  {"id": "star", "shape": "star", "w": 40, "h": 40, "material": "gold", "points": 5, "inner": 0.45, "depth": 10, "y": -64, "shadow": 0.5}
+ ],
+ "moves": [
+  {"layer": "rays", "do": "arrive", "at": 0.3, "for": 0.7, "size": 0.5, "turn": -50, "ease": "end"},
+  {"layer": "plate", "do": "join", "at": 0.02, "for": 0.3, "cut": "halves", "far": 50, "before": 0.1},
+  {"layer": "frame", "do": "arrive", "at": 0.1, "for": 0.25, "size": 1.5, "ease": "end"},
+  {"layer": "mark-1", "do": "arrive", "at": 0.2, "for": 0.2, "y": 34, "size": 0.6, "ease": "end"},
+  {"layer": "mark-2", "do": "arrive", "at": 0.26, "for": 0.2, "y": 34, "size": 0.6, "ease": "end"},
+  {"layer": "mark-3", "do": "arrive", "at": 0.32, "for": 0.2, "y": 34, "size": 0.6, "ease": "end"},
+  {"layer": "mark-4", "do": "arrive", "at": 0.38, "for": 0.2, "y": 34, "size": 0.6, "ease": "end"},
+  {"layer": "mark-5", "do": "arrive", "at": 0.44, "for": 0.2, "y": 34, "size": 0.6, "ease": "end"},
+  {"layer": "star", "do": "arrive", "at": 0.5, "for": 0.3, "size": 0, "turn": -120, "ease": "bounce"},
+  {"do": "flash", "at": 0.32, "power": 1.6},
+  {"do": "glow", "at": 0.32, "for": 1.6, "power": 1.45},
+  {"do": "sparks", "at": 0.34, "count": 21, "far": 75},
+  {"do": "rings", "at": 0.32, "count": 3, "far": 50},
+  {"do": "shake", "at": 0.32, "for": 0.35, "power": 1},
+  {"do": "shine", "at": 0.8700000000000001},
+  {"do": "sound", "at": 0.3, "sound": "ui-confirm"}
+ ]
+}

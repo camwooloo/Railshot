@@ -81,6 +81,29 @@
       0.136
     ]
   },
+  "claw-knife": {
+    "about": "Short blade, bent like a claw, with its edge on the inside",
+    "grip": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "group": "close",
+    "parts": [
+      "body",
+      "hands"
+    ],
+    "ring": [
+      0.0,
+      0.0005,
+      -0.071
+    ],
+    "tip": [
+      0.0,
+      -0.095,
+      0.13
+    ]
+  },
   "flash": {
     "about": "Small ball with a bright core that blinds",
     "grip": [
@@ -91,6 +114,58 @@
     "group": "gadget",
     "parts": [
       "body"
+    ]
+  },
+  "fold-knife": {
+    "about": "Knife with a handle in two halves that swing around the blade",
+    "grip": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "group": "close",
+    "hinge": [
+      0.0,
+      0.0085,
+      0.0475
+    ],
+    "parts": [
+      "body",
+      "action",
+      "hands"
+    ],
+    "ring": [
+      0.0,
+      -0.0085,
+      0.0475
+    ],
+    "tip": [
+      0.0,
+      -0.001,
+      0.202
+    ]
+  },
+  "hatchet": {
+    "about": "Light axe with a broad edge and a point behind it",
+    "grip": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "group": "close",
+    "parts": [
+      "body",
+      "hands"
+    ],
+    "ring": [
+      0.0,
+      0.004,
+      0.08
+    ],
+    "tip": [
+      0.0,
+      -0.05,
+      0.21
     ]
   },
   "heavy-pistol": {
@@ -164,6 +239,11 @@
     "parts": [
       "body",
       "hands"
+    ],
+    "ring": [
+      0.0,
+      -0.001,
+      -0.074
     ],
     "tip": [
       0.0,
@@ -474,6 +554,29 @@
       0.0,
       0.01,
       0.041
+    ]
+  },
+  "short-sword": {
+    "about": "Long straight blade with a round guard and a wrapped handle",
+    "grip": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "group": "close",
+    "parts": [
+      "body",
+      "hands"
+    ],
+    "ring": [
+      0.0,
+      0.0,
+      0.05
+    ],
+    "tip": [
+      0.0,
+      0.033,
+      0.444
     ]
   },
   "shotgun": {

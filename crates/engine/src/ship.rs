@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 /// The folders of a project that games can use. A feature with a folder of its own has to add it here.
-pub const FOLDERS: &[&str] = &["scenes", "scripts", "models", "materials", "sounds", "characters", "styles", "effects", "menus", "badges", "pictures", "fonts"];
+pub const FOLDERS: &[&str] = &["scenes", "scripts", "models", "materials", "sounds", "characters", "styles", "effects", "menus", "badges", "pictures", "fonts", "skins", "charms", "voices"];
 /// Files beside them that always go along.
 const FILES: &[&str] = &[SETTINGS, "style.json", "discord.json", "controls.json", ICON];
 const SETTINGS: &str = "game.json";
@@ -346,6 +346,10 @@ impl Words {
             Value::Array(a) => a.iter().for_each(|v| self.json(v)),
             Value::Object(o) => o.iter().for_each(|(k, v)| {
                 self.whole.insert(k.clone());
+                // The banner of a skin has a badge for each knock-out in a row: NAME-1, NAME-2 and so on.
+                if let Some(b) = v.as_str().filter(|b| k == "banner" && !b.is_empty()) {
+                    self.begins.push(format!("{b}-"));
+                }
                 self.json(v);
             }),
             _ => {}
@@ -410,6 +414,12 @@ fn singular(folder: &str) -> &str {
     folder.strip_suffix('s').unwrap_or(folder)
 }
 
+/// The ready-made skins, charms and voices, with their text.
+fn worn() -> Vec<(&'static str, &'static str)> {
+    use crate::kept::Kept;
+    [crate::arms::skin::Skin::ready(), crate::arms::charm::Charm::ready(), crate::voice::Voice::ready()].concat()
+}
+
 /// Everything that the start scene leads to. A file belongs to a game when its name stands in something else that does.
 pub fn parts(root: &Path, p: &Project) -> Result<Parts, String> {
     let all = items(root);
@@ -424,6 +434,7 @@ pub fn parts(root: &Path, p: &Project) -> Result<Parts, String> {
     let mut read = vec![false; all.len()];
     // The ready-made scripts are in the program, but they can name things of the project.
     let mut ready: BTreeSet<&str> = crate::ready::ALL.iter().map(|r| r.name).collect();
+    let mut worn = worn();
     loop {
         for (i, t) in all.iter().zip(&mut taken) {
             let first = i.folder == "scenes" && i.name == p.start;
@@ -455,6 +466,13 @@ pub fn parts(root: &Path, p: &Project) -> Result<Parts, String> {
             if let Some(r) = crate::ready::find(r) {
                 words.script(r.source);
             }
+        }
+        // What weapons wear is in the program too, and can name effects, badges and sounds of the project.
+        let used: Vec<_> = worn.iter().copied().filter(|r| words.whole.contains(r.0)).collect();
+        worn.retain(|r| !words.whole.contains(r.0));
+        for (_, text) in used {
+            more = true;
+            words.json(&serde_json::from_str(text).unwrap_or_default());
         }
         if !more {
             break;
@@ -494,6 +512,17 @@ fn missing(root: &Path, scenes: &[String], all: &[Item], notes: &mut Vec<String>
         for name in scene.scripts.iter().chain(scene.objects.iter().filter_map(|o| o.script.as_ref())) {
             if !has("scripts", name) && crate::ready::find(name).is_none() {
                 gone.insert(format!("the script {name}"));
+            }
+        }
+        let worn = worn();
+        for o in scene.objects.iter().filter(|o| o.script.as_deref() == Some(crate::arms::SCRIPT)) {
+            let op = o.data.get("weapons").and_then(Value::as_array);
+            for (what, folder) in [("skin", "skins"), ("charm", "charms"), ("voice", "voices")] {
+                for name in op.into_iter().flatten().filter_map(|w| w[what].as_str()).chain(o.data.get(what).and_then(Value::as_str)) {
+                    if !name.is_empty() && !has(folder, name) && !worn.iter().any(|w| w.0 == name) {
+                        gone.insert(format!("the {what} {name}"));
+                    }
+                }
             }
         }
         for name in scene.objects.iter().filter_map(|o| o.model.as_ref()) {
@@ -882,6 +911,28 @@ mod tests {
         std::fs::remove_file(f.0.join("models/rock.json")).unwrap();
         assert!(parts(&f.0, &start()).unwrap().notes[0].contains("the model rock"));
         assert!(parts(&f.0, &Project { start: "nowhere".into(), ..start() }).is_err());
+    }
+
+    #[test]
+    fn what_weapons_wear_comes_along() {
+        let f = Folder::new("worn");
+        let gun = |skin: &str| format!(r#"{{"name": "one", "objects": [{{"id": 1, "name": "weapons", "script": "gun", "data": {{"weapons": [{{"name": "rifle", "skin": "{skin}", "charm": "my-cat"}}], "voice": "me"}}}}]}}"#);
+        f.write("scenes/one.json", &gun("mine"));
+        f.write("skins/mine.json", r#"{"banner": "sun", "moments": {"look": {"cues": [{"effect": "sparkle"}]}}}"#);
+        f.write("voices/me.json", r#"{"lines": {"look": [{"sound": "hello"}]}}"#);
+        for n in ["skins/other", "charms/my-cat", "charms/my-dog", "badges/sun-1", "badges/sun-last", "badges/moon-1", "badges/ember-1", "effects/sparkle", "effects/ember-vein-burst"] {
+            f.write(&format!("{n}.json"), "{}");
+        }
+        f.write("sounds/hello.wav", "sound");
+        let files = |p: Parts| p.files.into_iter().filter(|f| !f.starts_with("scenes")).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(" ");
+        let p = parts(&f.0, &start()).unwrap();
+        assert!(p.notes.is_empty(), "{:?}", p.notes);
+        assert_eq!(files(p), "badges/sun-1.json badges/sun-last.json charms/my-cat.json effects/sparkle.json skins/mine.json sounds/hello.wav voices/me.json");
+        // A ready skin names an effect that this project has its own way of.
+        f.write("scenes/one.json", &gun("ember-vein"));
+        assert_eq!(files(parts(&f.0, &start()).unwrap()), "badges/ember-1.json charms/my-cat.json effects/ember-vein-burst.json sounds/hello.wav voices/me.json");
+        f.write("scenes/one.json", &gun("gone"));
+        assert!(parts(&f.0, &start()).unwrap().notes[0].contains("the skin gone"));
     }
 
     #[test]

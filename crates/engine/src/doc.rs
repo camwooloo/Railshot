@@ -31,6 +31,12 @@ pub struct Doc {
     pub desk: crate::studio::desk::Desk,
     /// The project's visual effects.
     pub effects: crate::vfx::Store,
+    /// Skins of weapons, charms that hang on them, and voices.
+    pub skins: crate::kept::Store<crate::arms::skin::Skin>,
+    pub charms: crate::kept::Store<crate::arms::charm::Charm>,
+    pub voices: crate::kept::Store<crate::voice::Voice>,
+    /// The revisions of skins and charms that the models were made of.
+    gear: (u64, u64),
     /// The menu or display that is open in the designer.
     pub menu_desk: crate::menu::desk::Desk,
     /// The badge that is open there.
@@ -65,6 +71,10 @@ impl Doc {
             discord,
             desk: crate::studio::desk::Desk::new(root.join("sounds")),
             effects: crate::vfx::Store::open(crate::vfx::folder(root)),
+            skins: crate::kept::Store::open(root),
+            charms: crate::kept::Store::open(root),
+            voices: crate::kept::Store::open(root),
+            gear: (0, 0),
             menu_desk: crate::menu::desk::Desk::new(root.join("menus")),
             badge_desk: crate::menu::desk::Desk::new(root.join("badges")),
             root: root.into(),
@@ -110,7 +120,59 @@ impl Doc {
         (self.saved, self.scene, self.file) = (scene.clone(), scene, name.into());
         (self.undo, self.redo, self.before, self.selected) = (vec![], vec![], None, None);
         self.revision += 1;
+        if crate::arms::is_old(&self.scene, &self.library) {
+            self.carry_again().err().into_iter().for_each(|e| eprintln!("{e}"));
+        }
         Ok(warnings)
+    }
+
+    /// Bring models and the open scene in line with skins and charms that have changed.
+    pub fn gear_changed(&mut self) -> Result<(), String> {
+        let now = (self.skins.revision, self.charms.revision);
+        let old = std::mem::replace(&mut self.gear, now);
+        if old == now {
+            return Ok(());
+        }
+        let folder = self.models();
+        let changed: Vec<String> = self.library.skins.iter().filter(|(n, s)| self.skins.get(n).is_some_and(|new| new != *s)).map(|s| s.0.clone()).collect();
+        let charms = old.1 != now.1 && self.library.models.iter().any(|m| m.0.starts_with(&crate::arms::charm::model_name("")));
+        if changed.is_empty() && !charms {
+            return Ok(());
+        }
+        let library = Rc::make_mut(&mut self.library);
+        for name in &changed {
+            let new = self.skins.find(name)?;
+            // Only what it does is different, and not how it looks.
+            if let Some(s) = library.skins.iter_mut().find(|s| s.0 == *name && s.1.coat() == new.coat() && s.1.pieces == new.pieces) {
+                s.1 = new;
+                continue;
+            }
+            library.remake_gear(&folder, Some(name))?;
+        }
+        if charms {
+            library.remake_gear(&folder, None)?;
+        }
+        self.assets_revision += 1;
+        self.revision += 1;
+        if charms || crate::arms::is_old(&self.scene, &self.library) {
+            self.carry_again()?;
+        }
+        Ok(())
+    }
+    /// Give the player the same weapons again, made anew. It is no change that a person has to save or can take back.
+    fn carry_again(&mut self) -> Result<(), String> {
+        let op = crate::arms::again(&self.scene);
+        if op["list"].as_array().is_none_or(|l| l.is_empty()) {
+            return Ok(());
+        }
+        let same = !self.unsaved();
+        self.load_for(std::slice::from_ref(&op))?;
+        crate::arms::change(&mut self.scene, &op, &self.library)?;
+        if same {
+            self.saved = self.scene.clone();
+        }
+        self.revision += 1;
+        Ok(())
     }
 
     /// Begin a new scene under a name that isn't taken yet. The one that was open stays as it was saved.

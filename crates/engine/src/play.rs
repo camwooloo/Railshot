@@ -67,6 +67,7 @@ impl Play {
         // The sounds folder is next to the scripts.
         let sounds = folder.with_file_name("sounds");
         world.own_sounds = crate::audio::files(&sounds).into_iter().map(|f| f.0).chain(crate::studio::names(&sounds)).collect();
+        world.talk = crate::voice::Talk::new(folder.parent().unwrap_or(folder));
         world.show.store = crate::vfx::Store::open(crate::vfx::folder(folder.parent().unwrap_or(folder)));
         let player = Player::new(&mut world, scene);
         world.physics.step();
