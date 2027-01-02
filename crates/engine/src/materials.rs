@@ -94,7 +94,7 @@ impl Ready {
         }
         let picture = |v: Vec<u8>| RgbaImage::from_raw(side as u32, side as u32, v).map(Arc::new);
         let metal = dots.iter().any(|d| d.metal > 0.0);
-        Surface { info: self.info(), color: picture(color), fine: picture(fine), extra: if metal { picture(extra) } else { None } }
+        Surface { info: self.info(), color: picture(color), fine: picture(fine), extra: if metal { picture(extra) } else { None }, shared: None }
     }
 }
 

@@ -10,9 +10,12 @@ publish = false
 [features]
 # NVIDIA DLSS. Needs NVIDIA's DLSS SDK, which is not part of this project. See "DLSS" in the README.
 dlss = []
+# Opens archives of Unreal games that were packed with Oodle. Only for builds under the GPL: see `crates/unreal/Cargo.toml`.
+oodle = ["railshot-unreal/oodle"]
 
 [dependencies]
 railshot-front = { path = "../front" }
+railshot-unreal = { path = "../unreal" }
 wgpu = { version = "30.0.2", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "dx12"] }
 # The same version as in wgpu. Only for Reflex and DLSS.
 ash = "0.38"
@@ -30,9 +33,11 @@ meshopt = "0.7"
 png = "0.18"
 gltf = { version = "1.4.1", features = ["KHR_materials_emissive_strength", "KHR_materials_pbrSpecularGlossiness", "KHR_texture_transform", "KHR_materials_unlit", "allow_empty_texture", "guess_mime_type"] }
 ufbx = "0.11.8"
+openusd = "0.9"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "tga", "webp", "bmp", "ico", "tiff", "hdr"] }
 # Draws the SVG files of drawn characters.
 flate2 = "1"
+sha2 = "0.10"
 resvg = { version = "0.51", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
