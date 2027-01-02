@@ -14,6 +14,7 @@ use glam::*;
 use image::RgbaImage;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -503,10 +504,13 @@ fn paint(name: &str, files: [&[u8]; 3], palette: &[Vec3; AREAS.len()]) -> Result
     let size = (w * h) as usize;
     let (mut color, mut shape) = (Vec::with_capacity(size * 4), Vec::with_capacity(size * 4));
     let mut light = (name == "glow").then(|| Vec::with_capacity(size * 4));
+    // Every tone of a colour is mixed once.
+    let mixes: Vec<OnceCell<Vec<[Vec3; 3]>>> = vec![OnceCell::new(); AREAS.len()];
     for i in 0..size {
-        let a = palette[(area.as_raw()[i] as usize).min(AREAS.len() - 1)];
-        let out = mixed(a, tone[i] as f32 / 255.0, warm[i] as f32 / 255.0);
-        let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+        let n = (area.as_raw()[i] as usize).min(AREAS.len() - 1);
+        let tones = mixes[n].get_or_init(|| (0..=255).map(|t| toned(palette[n], t as f32 / 255.0)).collect());
+        let out = weathered(&tones[tone[i] as usize], warm[i] as f32 / 255.0);
+        let byte = |v: f32| (v * 255.0 + 0.5) as u8;
         color.extend([byte(out.x), byte(out.y), byte(out.z), 255]);
         // Only a part of the shade in gaps, because the paint already has the rest.
         shape.extend([right[i], up[i], rough[i], 255 - ((255 - gaps[i]) as f32 * 0.30) as u8]);
@@ -526,22 +530,24 @@ fn paint(name: &str, files: [&[u8]; 3], palette: &[Vec3; AREAS.len()]) -> Result
     Ok(Surface { info, color: picture(color), fine: picture(shape), extra: light.and_then(picture), shared: None })
 }
 
-/// A colour as a painter mixes it: shade turns cool and rich, light turns warm and pale, and `warm` above one half goes towards rust, below it towards slate.
-fn mixed(a: Vec3, tone: f32, warm: f32) -> Vec3 {
+/// A colour as a painter mixes it: shade turns cool and rich, light turns warm and pale. With it come slate and rust that are as light as it is.
+fn toned(a: Vec3, tone: f32) -> [Vec3; 3] {
     let t = (tone - 0.5) * 2.0;
-    let grey = a.dot(vec3(0.3, 0.6, 0.1));
+    let light = vec3(0.3, 0.6, 0.1);
     let c = if t < 0.0 {
-        let deep = (a * 0.30 + vec3(0.000, 0.006, 0.022)).lerp(Vec3::splat(grey) * 0.3, 0.10);
+        let deep = (a * 0.30 + vec3(0.000, 0.006, 0.022)).lerp(Vec3::splat(a.dot(light)) * 0.3, 0.10);
         a.lerp(deep, (-t).min(1.0))
     } else {
         a.lerp((a * 1.45 + vec3(0.17, 0.14, 0.09)).min(Vec3::ONE), t.min(1.0))
     };
+    let lum = c.dot(light);
+    let as_light = |way: Vec3| way * (lum / way.dot(light));
+    [c, as_light(vec3(0.30, 0.42, 0.44)), as_light(vec3(0.62, 0.27, 0.16))]
+}
+/// `warm` above one half goes towards rust, below it towards slate.
+fn weathered([c, slate, rust]: &[Vec3; 3], warm: f32) -> Vec3 {
     let w = (warm - 0.5) * 2.0;
-    let way = if w > 0.0 { vec3(0.62, 0.27, 0.16) } else { vec3(0.30, 0.42, 0.44) };
-    // As light as it was.
-    let lum = c.dot(vec3(0.3, 0.6, 0.1));
-    let way = way * (lum / way.dot(vec3(0.3, 0.6, 0.1)));
-    c.lerp(way, w.abs().min(1.0) * 0.8).clamp(Vec3::ZERO, Vec3::ONE)
+    c.lerp(if w > 0.0 { *rust } else { *slate }, w.abs().min(1.0) * 0.8).clamp(Vec3::ZERO, Vec3::ONE)
 }
 
 #[cfg(test)]
