@@ -118,7 +118,7 @@ impl App {
         }
     }
 
-    pub(super) fn worn(&self, weapon: &str) -> String {
+    pub fn worn(&self, weapon: &str) -> String {
         self.skin_in_use.get(weapon).cloned().unwrap_or_default()
     }
 

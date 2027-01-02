@@ -15,8 +15,8 @@ pub(super) struct Extra {
     seat: At,
     /// -1 on the other side, where everything is a mirror image.
     way: f32,
-    /// Gets out of the way of the sights.
-    folds: bool,
+    /// How much smaller it gets for somebody who aims.
+    folds: f32,
     kick: f32,
 }
 
@@ -29,9 +29,7 @@ impl Extra {
         {
             (by, turn, size) = sample(keys, t - self.copy * m.stagger);
         }
-        if self.folds {
-            size *= 1.0 - 0.5 * aims;
-        }
+        size *= 1.0 - self.folds * aims;
         let by = vec3(-by.x * self.way, by.y, by.z) * 0.01 + Vec3::Y * self.kick * n.kick;
         let turn = vec3(turn.x, turn.y * self.way, turn.z * self.way);
         (self.seat.then(At(by, turned(turn))), size.max(0.01))
@@ -273,15 +271,23 @@ pub fn dressed(name: &str, skin_name: &str, root: &Path, painter: Painter, heard
     let (gun, arm) = find(name)?;
     let skin: Arc<Skin> = crate::kept::load(root, skin_name)?;
     let part = |p: &str| crate::arms::make(&format!("arms/{arm}-{p}/{skin_name}"), root).ok();
-    let mut held = Held { at: points(arm), blade: gun.is_none(), extras: vec![] };
+    let mut held = Held { at: points(arm), blade: gun.is_none(), extras: vec![], lift: 0.0 };
     let mut coat = Coat::new(painter, WeaponFile::default());
     let mut shape = Sorted::default();
-    let body = part("body").ok_or_else(|| format!("the skin '{skin_name}' can't be made for the {arm}"))?;
-    coat.worn(&mut shape, &body, 1, 1.0);
-    for (k, p) in [(2, "magazine"), (3, "action")] {
-        if let Some(m) = part(p) {
-            coat.worn(&mut shape, &m, k, 1.0);
+    let mut body = part("body").ok_or_else(|| format!("the skin '{skin_name}' can't be made for the {arm}"))?;
+    let aims = gun.is_some_and(|g| !g.scope);
+    let mut all = vec![];
+    for (k, p) in [(1, ""), (2, "magazine"), (3, "action")] {
+        let mut other = part(p);
+        let Some(m) = (if k == 1 { Some(&mut body) } else { other.as_mut() }) else { continue };
+        if aims {
+            free_sight(m, held.from());
+            all.extend(faces(m));
         }
+        coat.worn(&mut shape, m, k, 1.0);
+    }
+    if aims {
+        held.lift = lifted(&all, held.from());
     }
 
     let front = held.point("muzzle").or(held.point("tip")).unwrap_or(Vec3::Z * 0.2);
@@ -304,7 +310,10 @@ pub fn dressed(name: &str, skin_name: &str, root: &Path, painter: Painter, heard
             // Seen in a mirror, everything turns the other way.
             spins.push((bones[bone].0.clone(), -number("spin") * way));
         }
-        held.extras.push(Extra { key: place.piece.to_string(), copy: place.copy as f32, seat: At(three("at"), turned(three("turn"))), way, folds: seat["folds"] == true, kick: number("kick") });
+        let at = At(three("at"), turned(three("turn")));
+        let blocks = aims && faces(m).iter().any(|t| in_the_way(&t.map(|p| at.of(p * place.grown)), held.from()));
+        let folds = if blocks { 0.99 } else if seat["folds"] == true { 0.5 } else { 0.0 };
+        held.extras.push(Extra { key: place.piece.to_string(), copy: place.copy as f32, seat: at, way, folds, kick: number("kick") });
     }
     let rest = weapon_of(&held.pose(&Now::default()), &held).into_iter().enumerate();
     // The corners of added parts are measured from their own foot.
@@ -345,4 +354,145 @@ pub fn dressed(name: &str, skin_name: &str, root: &Path, painter: Painter, heard
     let mut f = coat.file;
     (f.weapon, f.clips, f.shot, f.spins, f.lives, f.blade) = (shape, p.clips, shot, spins, Some(lives), gun.is_none());
     Ok(write_weapon(&f))
+}
+
+/// Lines from the eye that have to be free when a weapon is aimed: how far they go to the side and up on the way of one metre.
+const SEEN: [(f32, f32); 5] = [(0.0, 0.004), (0.005, 0.005), (-0.005, 0.005), (0.0, 0.008), (0.0, 0.012)];
+type Faces = Vec<[Vec3; 3]>;
+
+/// Where a model is on the weapon, in metres.
+pub(super) fn faces(m: &Model) -> Faces {
+    m.mesh.indices.as_chunks::<3>().0.iter().map(|t| t.map(|i| Vec3::from(m.mesh.vertices[i as usize].pos) * m.size + m.centre)).collect()
+}
+
+fn in_the_way(t: &[Vec3; 3], eye: Vec3) -> bool {
+    let (a, b) = (t[1] - t[0], t[2] - t[0]);
+    SEEN.iter().any(|(x, y)| {
+        let way = vec3(*x, *y, 1.0);
+        let p = way.cross(b);
+        let d = a.dot(p);
+        let from = (eye - t[0]) / if d.abs() < 1e-12 { f32::NAN } else { d };
+        let (u, q) = (from.dot(p), from.cross(a));
+        let w = way.dot(q);
+        u >= 0.0 && w >= 0.0 && u + w <= 1.0 && b.dot(q) > 0.02
+    })
+}
+
+/// How high a weapon is right before the eye, in metres. Some skins have a stock that reaches up to it.
+fn before(all: &Faces, eye: Vec3) -> f32 {
+    const PARTS: usize = 12;
+    let ahead = |p: &Vec3| (-0.01..0.1).contains(&(p.z - eye.z)) && p.x.abs() < 0.012;
+    all.iter()
+        .filter(|t| t.iter().any(|p| p.y > eye.y - 0.01) && t.iter().any(|p| p.z > eye.z - 0.01) && t.iter().any(|p| p.z < eye.z + 0.1))
+        .flat_map(|t| (0..=PARTS).flat_map(move |i| (0..=PARTS - i).map(move |j| (t[0] * i as f32 + t[1] * j as f32 + t[2] * (PARTS - i - j) as f32) / PARTS as f32)))
+        .filter(ahead)
+        .fold(f32::NEG_INFINITY, |h, p| h.max(p.y))
+}
+
+/// How much higher the eye has to be to see past a weapon, in metres. A skin can be higher than the weapon that it is on.
+pub(super) fn lifted(all: &Faces, eye: Vec3) -> f32 {
+    let near: Faces = all.iter().filter(|t| t.iter().any(|p| p.y > eye.y - 0.002) && t.iter().any(|p| p.z > eye.z)).copied().collect();
+    let free = |up: &f32| !near.iter().any(|t| in_the_way(t, eye + Vec3::Y * *up));
+    let least = (0..50).map(|k| k as f32 * 0.001).find(free).unwrap_or(0.0);
+    let high = before(all, eye) - eye.y;
+    if high < -0.004 {
+        return least;
+    }
+    // With some room over it, or it would fill half of the picture. Above that, the ring of a sight may begin.
+    [0.012, 0.009, 0.006, 0.003].into_iter().flat_map(|room| (0..3).map(move |k| high + room + k as f32 * 0.001)).filter(|up| *up >= least).find(free).unwrap_or(least)
+}
+
+/// Takes out small things that stand on their own right where the player looks along: a spike behind a ring, for example.
+fn free_sight(m: &mut Model, eye: Vec3) {
+    let all = faces(m);
+    let hit: Vec<usize> = all.iter().enumerate().filter(|(_, t)| in_the_way(t, eye)).map(|t| t.0).collect();
+    if hit.is_empty() {
+        return;
+    }
+    // Triangles with a corner at the same place belong together.
+    let mut ids: HashMap<[i32; 3], usize> = HashMap::new();
+    let corners: Vec<[usize; 3]> = all.iter().map(|t| t.map(|p| {
+        let next = ids.len();
+        *ids.entry((p * 20_000.0).round().as_ivec3().to_array()).or_insert(next)
+    })).collect();
+    let mut of: Vec<usize> = (0..ids.len()).collect();
+    fn top(of: &mut [usize], mut i: usize) -> usize {
+        while of[i] != i {
+            of[i] = of[of[i]];
+            i = of[i];
+        }
+        i
+    }
+    for t in &corners {
+        let a = top(&mut of, t[0]);
+        for k in &t[1..] {
+            let b = top(&mut of, *k);
+            of[b] = a;
+        }
+    }
+    let of: Vec<usize> = corners.iter().map(|c| top(&mut of, c[0])).collect();
+    let mut gone: Vec<usize> = hit.iter().map(|k| of[*k]).collect();
+    gone.sort_unstable();
+    gone.dedup();
+    gone.retain(|one| {
+        let places = || all.iter().zip(&of).filter(|(_, o)| *o == one).flat_map(|t| t.0);
+        let (low, high) = places().fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(l, h), p| (l.min(*p), h.max(*p)));
+        (high - low).max_element() < 0.1
+    });
+    if gone.is_empty() {
+        return;
+    }
+    let stays = |range: std::ops::Range<u32>| -> Vec<u32> { (range.start as usize / 3..range.end as usize / 3).filter(|k| !gone.contains(&of[*k])).flat_map(|k| m.mesh.indices[k * 3..k * 3 + 3].to_vec()).collect() };
+    let groups: Vec<_> = if m.mesh.groups.is_empty() { vec![(0..m.mesh.indices.len() as u32, 0)] } else { m.mesh.groups.clone() };
+    let (mut order, mut made) = (vec![], vec![]);
+    for (range, which) in groups {
+        let from = order.len() as u32;
+        order.extend(stays(range));
+        made.push((from..order.len() as u32, which));
+    }
+    m.mesh.indices = order;
+    if !m.mesh.groups.is_empty() {
+        m.mesh.groups = made;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::kept::Kept;
+
+    #[test]
+    fn every_sight_stays_free() {
+        let none = Path::new("none");
+        for g in GUNS.iter().filter(|g| !g.scope) {
+            for skin in std::iter::once("1").chain(Skin::ready().iter().map(|r| r.0)) {
+                let mut held = Held { at: points(g.arm), blade: false, extras: vec![], lift: 0.0 };
+                let mut all = vec![];
+                for p in ["body", "action"] {
+                    if let Ok(mut m) = crate::arms::make(&format!("arms/{}-{p}/{skin}", g.arm), none) {
+                        if skin != "1" {
+                            free_sight(&mut m, held.from());
+                        }
+                        all.extend(faces(&m));
+                    }
+                }
+                held.lift = lifted(&all, held.from());
+                assert!(held.lift < 0.036, "{} {skin}: {} cm", g.arm, held.lift * 100.0);
+                assert!(!all.iter().any(|t| in_the_way(t, held.from())), "{} {skin} is in the way", g.arm);
+            }
+        }
+    }
+
+    #[test]
+    fn a_skin_can_be_made_for_every_weapon() {
+        let plain = |_: Material, _: u32| [image::RgbaImage::new(4, 4), image::RgbaImage::new(4, 4)];
+        let quiet = |_: &str, n: u32| Ok(vec![vec![0; 64]; n as usize]);
+        for name in GUNS.iter().map(|g| g.name).chain([KNIFE]) {
+            for skin in ["night-orrery", "first-print"] {
+                let b = dressed(name, skin, Path::new("none"), &plain, &quiet).unwrap();
+                assert!(b.windows(4).any(|w| w == valengine::render::living::MARK), "{name} {skin}");
+            }
+        }
+        assert!(dressed("Rifle", "nothing", Path::new("none"), &plain, &quiet).is_err());
+    }
 }

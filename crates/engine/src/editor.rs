@@ -442,7 +442,8 @@ impl Editor {
             return self.roblox_page(ui, body, head, doc, facts, actions);
         }
         if desk == Desk::Shooter {
-            return self.shooter_page(ui, body, actions);
+            let skins = doc.skins.names();
+            return self.shooter_page(ui, body, &skins, actions);
         }
         let (whole, body) = (body, if desk == Desk::Cutscenes { cutscenes::screen(body, self.no_cutscenes(doc)) } else { body });
         self.view = body;

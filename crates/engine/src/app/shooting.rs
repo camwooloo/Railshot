@@ -2,7 +2,7 @@
 
 use super::*;
 use std::path::PathBuf;
-use crate::editor::shooter::Ask;
+use crate::editor::shooter::{Ask, With};
 use crate::shooter::pack::Work;
 use crate::shooter::{Start, Then};
 
@@ -97,15 +97,15 @@ impl Engine {
                     self.editor.shooter.forget();
                 }
             }
-            Ask::Ours(bots) => self.shooter_soon = Some(Start { map: shooter::SCENE.into(), ours: true, bots, ..Start::default() }),
-            Ask::Terracotta(bots) => {
+            Ask::Ours(With { bots, skin }) => self.shooter_soon = Some(Start { map: shooter::SCENE.into(), ours: true, bots, skin, ..Start::default() }),
+            Ask::Terracotta(With { bots, skin }) => {
                 let here = self.doc.file.starts_with("terracotta");
                 if !here && self.doc.unsaved() {
                     self.editor.shooter.said = Some(Err("the open scene has changes. Save it first, then open the map".into()));
                 } else if let Err(e) = if here { Ok(()) } else { self.doc.start_game("terracotta", None, None, None).map(|s| self.look_from(s)) } {
                     self.editor.shooter.said = Some(Err(e));
                 } else {
-                    self.shooter_soon = Some(Start { map: shooter::SCENE.into(), ours: true, bots, ..Start::default() });
+                    self.shooter_soon = Some(Start { map: shooter::SCENE.into(), ours: true, bots, skin, ..Start::default() });
                 }
             }
             Ask::Open(map) => self.shooter_soon = Some(Start { map, ..Start::default() }),
@@ -226,7 +226,7 @@ impl Engine {
             "open_shooter" => {
                 let text = |k: &str| args[k].as_str().unwrap_or("").to_string();
                 let drill = args["drill"].as_str().map(|d| d.trim_end_matches(".drill").to_string());
-                let mut start = Start { folder: text("folder").into(), map: text("map"), ours: args["own_weapons"].as_bool().unwrap_or(false), ..Start::default() };
+                let mut start = Start { folder: text("folder").into(), map: text("map"), ours: args["own_weapons"].as_bool().unwrap_or(false), skin: args["skin"].as_str().map(Into::into), ..Start::default() };
                 if let Some(d) = drill {
                     let data = if start.folder.as_os_str().is_empty() { shooter::known_folder().ok_or("choose the folder of ValEngine first")? } else { start.folder.clone() };
                     start.drill = Some(shooter::drill_in(&data, &start.map, &d)?);

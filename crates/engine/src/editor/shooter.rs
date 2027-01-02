@@ -13,10 +13,18 @@ pub enum Ask {
     Folder,
     /// A map, or one of the rooms.
     Open(String),
-    /// The open scene with our own weapons and so many bots, which needs no folder.
-    Ours(u32),
+    /// The open scene with our own weapons, which needs no folder.
+    Ours(With),
     /// Our own map, the same way.
-    Terracotta(u32),
+    Terracotta(With),
+}
+
+/// What the person chose for playing with our own weapons.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct With {
+    pub bots: u32,
+    /// For every weapon. None: what each wore the last time, and without letters none at all.
+    pub skin: Option<String>,
 }
 
 const BOTS: f32 = 4.0;
@@ -29,12 +37,16 @@ pub struct Page {
     pub said: Option<Result<String, String>>,
     /// How many bots there are. None: as many as usual.
     bots: Option<f32>,
+    skin: Option<String>,
 }
 
 impl Page {
     /// Look again at once.
     pub fn forget(&mut self) {
         self.looked = None;
+    }
+    fn with(&self) -> With {
+        With { bots: self.bots.unwrap_or(BOTS) as u32, skin: self.skin.clone() }
     }
     /// As if somebody had chosen a folder.
     #[cfg(test)]
@@ -45,7 +57,7 @@ impl Page {
 }
 
 impl Editor {
-    pub(super) fn shooter_page(&mut self, ui: &mut Ui, body: Rect, actions: &mut Vec<Do>) {
+    pub(super) fn shooter_page(&mut self, ui: &mut Ui, body: Rect, skins: &[String], actions: &mut Vec<Do>) {
         let (c, time) = (self.colours, self.time);
         let page = &mut self.shooter;
         if page.looked.is_none_or(|t| time - t > 5.0) {
@@ -64,12 +76,19 @@ impl Editor {
             w::about(ui, &c, "Precise movement, recoil, bots, drills with their own editor, skins with their animations, and every setting that such a game needs. It is ValEngine, rewritten in Rust inside Railshot.");
             ui.add_space(4.0);
             if w::wide(ui, &c, "Play the open scene", Some(icon::SCENE), if page.known.is_some() { Kind::Plain } else { Kind::Hot }) {
-                actions.push(Do::Shooter(Ask::Ours(page.bots.unwrap_or(BOTS) as u32)));
+                actions.push(Do::Shooter(Ask::Ours(page.with())));
             }
             w::about(ui, &c, "With the weapons of Railshot: ten guns and a knife, and bots to shoot at. They belong to nobody else, so you can make your own games with them.");
             let mut bots = page.bots.unwrap_or(BOTS);
             if w::slider(ui, &c, "Bots", "How many there are at the same time. They come back after a moment.", &mut bots, (0.0, 10.0), "", Some(BOTS)) {
                 page.bots = Some(bots.round());
+            }
+            let first = [("As the last time", None), ("None", Some(""))].map(|(n, k)| (n.to_string(), k.map(String::from)));
+            let all: Vec<_> = first.into_iter().chain(skins.iter().map(|s| (w::spoken(s), Some(s.clone())))).collect();
+            let now = all.iter().find(|a| a.1 == page.skin).map_or("", |a| &a.0);
+            let names: Vec<_> = all.iter().map(|a| (a.0.clone(), String::new())).collect();
+            if let Some(k) = w::list(ui, &c, "Skin", "For all guns and the knife, each with its own way to draw, load and look at them. In the shooter, the collection of its main menu gives every weapon one of its own.", now, &names) {
+                page.skin = all[k].1.clone();
             }
             ui.add_space(4.0);
             if page.known.is_some() {
@@ -118,7 +137,7 @@ impl Editor {
             }
             look::focus(ui.painter(), &a, q, 20.0);
             if w::wide(ui, &c, "Terracotta, a map of our own", Some(icon::PLAY), Kind::Plain) || a.clicked() {
-                actions.push(Do::Shooter(Ask::Terracotta(page.bots.unwrap_or(BOTS) as u32)));
+                actions.push(Do::Shooter(Ask::Terracotta(page.with())));
             }
             w::about(ui, &c, "Two goals, three ways into each, and a raised middle. It opens as a scene, so you can change everything about it. An AI can draw you another one from a few lines of text.");
             ui.add_space(4.0);

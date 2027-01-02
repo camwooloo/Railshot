@@ -163,7 +163,13 @@ impl App {
 
     pub(super) fn name_of(&self, file: &str) -> String {
         let a = self.agents.iter().find(|a| a.file == file);
-        a.map_or(file, |a| &a.name).into()
+        if let Some(a) = a {
+            return a.name.clone();
+        }
+        // a file of our own crew, which has no hands to choose from
+        let mut all = file.chars();
+        let first = all.next().into_iter().flat_map(char::to_uppercase);
+        first.chain(all).collect()
     }
 
     pub(super) fn life_and_armor(&self) -> (f32, f32) {

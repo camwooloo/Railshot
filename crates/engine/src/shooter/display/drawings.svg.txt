@@ -1,0 +1,61 @@
+# The symbols of the shooter's display, drawn for it. Each begins with its name, its width and its height in the units of a screen of 1080 lines.
+= outline 206 56
+<defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#05080c" stop-opacity="0"/><stop offset=".14" stop-color="#05080c" stop-opacity=".5"/><stop offset=".7" stop-color="#05080c" stop-opacity=".45"/><stop offset="1" stop-color="#05080c" stop-opacity=".25"/></linearGradient><linearGradient id="l" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".75"/></linearGradient></defs>
+<path d="M0 4H196L206 14V54H0Z" fill="url(#g)"/><rect y="53.6" width="200" height="1.4" fill="url(#l)"/><path d="M196 4L206 14V54.9H178V51H202V15.600L193.400 7Z" fill="#fff" fill-opacity=".85"/>
+= ammo 24 24
+<g fill="#fff"><path d="M4 9Q4 5 6 2.500Q8 5 8 9V17H4Z"/><path d="M10 9Q10 5 12 2.500Q14 5 14 9V17H10Z"/><path d="M16 9Q16 5 18 2.500Q20 5 20 9V17H16Z"/><path d="M4 18.500h4v2.500h-4zM10 18.500h4v2.500h-4zM16 18.500h4v2.500h-4z"/></g>
+= ornament 28 80
+<g fill="#fff"><path d="M7.100 2h1.300v26h-1.300zM7.100 48h1.300v26h-1.300z" fill-opacity=".55"/><path d="M4.500 0h6.500v1.800h-6.500zM4.500 74.200h6.500v1.800h-6.500z"/></g>
+= feed_point 8 34
+<path d="M0 0L8 17L0 34Z" fill="#fff"/>
+= feed_wall 24 24
+<g fill="#fff"><path d="M9.500 2h5v7l-1.800 1.400 2.300 1.700-2.300 1.900 1.800 1.200V22h-5v-6.300l-1.600-1.700 2-1.900-2-1.700 1.600-1.300z"/><path d="M1 10.900h6v2.200H1zM16.800 10.900h2.700V8.200L23.500 12l-4 3.800v-2.700h-2.700z"/></g>
+= feed_head 24 24
+<g fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="6.500"/><path d="M12 1.500v5M12 17.500v5M1.500 12h5M17.500 12h5"/></g><circle cx="12" cy="12" r="2.300" fill="#fff"/>
+= feed_me 24 24
+<path d="M8 4L18 12L8 20L11 12Z" fill="#fff"/>
+= attackers 20 20
+<g fill="#fff"><path d="M3 2.500L10 10L3 17.500H7.200L14 10L7.200 2.500Z"/><path d="M10 2.500L17 10L10 17.500H12.800L19.500 10L12.800 2.500Z" fill-opacity=".6"/></g>
+= defenders 20 20
+<path d="M10 1L17.500 3.800V10Q17.500 15.800 10 19Q2.500 15.800 2.500 10V3.800ZM10 3.800V16Q15 13.600 15 9.700V5.700Z" fill="#fff" fill-rule="evenodd"/>
+= armor 20 20
+<path d="M10 1L17.500 3.800V10Q17.500 15.800 10 19Q2.500 15.800 2.500 10V3.800Z" fill="#fff"/>
+= spike 64 64 down
+<g fill="#fff"><path d="M26 6h12l3 5v5H23v-5z"/><path d="M20 19h24l5 6v19l-5 6H20l-5-6V25zM32 26l-8 8.500 8 8.500 8-8.500z" fill-rule="evenodd"/><path d="M23 53h18v4l-4 3H27l-4-3z"/></g>
+= spike_planted 65 65
+<path d="M32.500 2L59 17.300V47.700L32.500 63L6 47.700V17.300Z" fill="#c22b2b" fill-opacity=".9"/><path d="M32.500 6L55.500 19.300V45.700L32.500 59L9.500 45.700V19.300Z" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.500"/><g fill="#fff"><path d="M29 15h7l2 3v3h-11v-3z"/><path d="M25 23h15l3 4v12l-3 4H25l-3-4V27zM32.500 27.500L27 33l5.500 5.500L38 33z" fill-rule="evenodd"/><path d="M27 45.500h11v3l-2 2h-7l-2-2z"/></g>
+= top_line 128 128
+<defs><linearGradient id="l" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity=".9"/></linearGradient></defs>
+<path d="M0 2.200H50L60 12.200V54L70 64H128V65.200H69.500L58.800 54.500V12.700L49.500 3.400H0Z" fill="url(#l)"/>
+= top_end 32 40
+<path d="M12 0H32V40H0V12Z" fill="#fff"/>
+= top_score 88 40
+<defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity=".25"/></linearGradient></defs><path d="M0 0H76L88 12V40H12L0 28Z" fill="url(#g)"/>
+= top_life 44 10
+<path d="M1 0H43L44 1V9L43 10H1L0 9V1Z" fill="#fff"/>
+= top_clock 32 64
+<path d="M32 9.750H14L4 19.750V44.250L14 54.250H32Z" fill="#fff"/>
+= ultimate 44 51
+<defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity=".15"/></linearGradient></defs><rect width="44" height="51" fill="url(#g)"/>
+= banner 256 28
+<defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".3" stop-color="#fff"/><stop offset=".7" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect width="256" height="28" fill="url(#g)"/>
+= caps 16 6
+<path d="M0 2.500H13L16 5V6H0Z" fill="#fff"/>
+= key 32 32
+<path d="M5 1H27Q31 1 31 5V27Q31 31 27 31H5Q1 31 1 27V5Q1 1 5 1Z" fill="#fff"/>
+= mouse 42 42
+<path d="M21 7Q30 7 30 16V26Q30 35 21 35Q12 35 12 26V16Q12 7 21 7ZM21 9Q14 9 14 16V26Q14 33 21 33Q28 33 28 26V16Q28 9 21 9Z" fill="#fff" fill-rule="evenodd"/><path d="M14 18.500h14v1.500h-14zM20.200 9h1.600v10h-1.600z" fill="#fff"/>
+= mouse_left 42 42
+<path d="M19.800 9.200V18H14.200V16Q14.200 9.800 19.800 9.200Z" fill="#fff"/>
+= mouse_right 42 42
+<path d="M22.200 9.200V18H27.800V16Q27.800 9.800 22.200 9.200Z" fill="#fff"/>
+= mouse_wheel 42 42
+<rect x="18.800" y="10.500" width="4.400" height="8" rx="2.200" fill="#fff"/>
+= chat_arrow 24 24
+<path d="M5 9L12 16L19 9L17 7L12 12L7 7Z" fill="#fff"/>
+= shop_frame 420 79
+<g fill="#fff"><path d="M24 24H300L304 28H28V60H24Z"/><path d="M310 24h40v2h-40z" fill-opacity=".6"/><path d="M32 32h8v8h-8z" fill-opacity=".8"/></g>
+= shop_doll 50 95
+<g fill="#fff"><path d="M25 1Q31.500 1 31.500 8.500Q31.500 16 25 17Q18.500 16 18.500 8.500Q18.500 1 25 1Z"/><path d="M15 20H35Q41 21 42 28L45 50L40.500 51L36 33V53H14V33L9.500 51L5 50L8 28Q9 21 15 20Z" fill-opacity=".8"/><path d="M14 55H24.300V94H17.500ZM25.700 55H36L32.500 94H25.700Z" fill-opacity=".55"/></g>
+= shop_doll_ring 125 125
+<g fill="none" stroke="#fff"><circle cx="62.500" cy="62.500" r="58" stroke-width="1.500" stroke-opacity=".5"/><circle cx="62.500" cy="62.500" r="52" stroke-width="4" stroke-opacity=".35" stroke-dasharray="1.500 6.670"/><path d="M62.500 4.500A58 58 0 0 1 112.700 33.500" stroke-width="3.500"/></g>

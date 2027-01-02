@@ -2,6 +2,7 @@
 //! the keys and the mouse, the sound, the time, and what AI tools ask of it. Nothing of it runs or is loaded until somebody opens it.
 
 pub mod arms;
+pub mod display;
 pub mod own;
 pub mod pack;
 
@@ -16,7 +17,7 @@ use std::time::{Duration, Instant};
 use valengine::app::host::Host;
 use valengine::app::input::Input;
 use valengine::app::jobs::Later;
-use valengine::app::menu::{Cursor, typing::Clipboard};
+use valengine::app::menu::{COLLECTION, Cursor, Shelf, typing::Clipboard};
 use valengine::app::{App, Options};
 use valengine::audio::mixer::{self, Output};
 use valengine::settings::Settings;
@@ -46,6 +47,8 @@ pub struct Start {
     pub bots: u32,
     /// Its files were made by `pack`.
     pub ours: bool,
+    /// One of our skins for all of our weapons. None: what each wore the last time.
+    pub skin: Option<String>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -327,6 +330,9 @@ impl Shooter {
         let app = open(r, size, &options, settings, &mut speakers, &time, window.as_ref());
         let mut s = Self { app, options, time, hands: Input::default(), let_go: vec![], rest: [0.0; 2], settings_file, speakers, window, alone, notes: vec![] };
         s.begin();
+        if let (true, Some(skin)) = (start.ours, &start.skin) {
+            s.wear(skin)?;
+        }
         Ok(s)
     }
 
@@ -334,6 +340,21 @@ impl Shooter {
         if self.app.place() == MENU {
             self.app.open_page(0, 0);
         }
+    }
+
+    /// Puts one of our skins on all of our weapons. Without letters: none.
+    fn wear(&mut self, skin: &str) -> Result<(), String> {
+        for w in arms::GUNS.iter().map(|g| g.name).chain([arms::KNIFE]) {
+            let color = if skin.is_empty() { String::new() } else { pack::skin_called(w, skin) };
+            if !skin.is_empty() && self.app.find_skin(w, &color).is_none() {
+                return Err(format!("there is no skin '{skin}'. There are: {}", self.skins_of(w).join(", ")));
+            }
+            self.app.use_weapon(w, &color, false);
+        }
+        Ok(())
+    }
+    fn skins_of(&mut self, weapon: &str) -> Vec<String> {
+        self.app.skins_of(weapon).iter().map(|s| s.color.rsplit_once("--").map_or(&*s.color, |c| c.1).to_string()).collect()
     }
 
     /// The place that was chosen in this one.
@@ -501,12 +522,12 @@ impl Shooter {
         self.app.finish_opening(self.time.now().as_secs_f64());
         self.app.close_menus();
         if let Some(w) = args["weapon"].as_str() {
-            let skin = args["skin"].as_str().unwrap_or("");
+            let before = self.app.worn(w);
+            let skin = args["skin"].as_str().unwrap_or(&before);
             // Ours go by their plain names.
             let skin = if self.options.own_weapons && !skin.is_empty() && !skin.contains('/') { pack::skin_called(w, skin) } else { skin.into() };
             if !skin.is_empty() && self.app.find_skin(w, &skin).is_none() {
-                let all: Vec<_> = self.app.skins_of(w).iter().map(|s| s.color.rsplit_once("--").map_or(&*s.color, |c| c.1).to_string()).collect();
-                return Err(format!("the {w} has no such skin. There are: {}", all.join(", ")));
+                return Err(format!("the {w} has no such skin. There are: {}", self.skins_of(w).join(", ")));
             }
             self.app.use_weapon(w, &skin, true);
         }
@@ -529,6 +550,16 @@ impl Shooter {
             Some(other) => return Err(format!("'aim' is head, body or orbs, not '{other}'")),
         };
         let orbs = args["aim"] == "orbs";
+        match args["show"].as_str() {
+            Some("buy") => self.app.ui.shop_open = true,
+            Some(s) if s == "collection" || s.starts_with("collection/") => {
+                let weapon = s.split_once('/').map_or("", |w| w.1).to_string();
+                self.app.open_page(COLLECTION, 0);
+                self.app.open_shelf(Shelf { color: self.app.worn(&weapon), weapon, ..Shelf::default() });
+            }
+            Some(other) => return Err(format!("'show' is buy, collection or collection/WEAPON, not '{other}'")),
+            None => {}
+        }
         let fire = self.app.key_for("fire").filter(|_| orbs);
         let steps = (number("seconds").unwrap_or(1.0).clamp(0.0, 30.0) / STEP.as_secs_f32()).ceil().max(1.0) as u32;
         self.time.run(false);

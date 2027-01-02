@@ -226,7 +226,8 @@ impl SkinPictures {
     /// `color`: the path of the color of the skin, empty for the common look. None while there is no picture.
     pub fn of(&mut self, weapon: &str, color: &str) -> Option<HudImage> {
         let file = self.folder.join(format!("{weapon}.icons"));
-        if !self.weapons.contains_key(weapon) {
+        // Ours are still being drawn the first time.
+        if !self.weapons.contains_key(weapon) && file.is_file() {
             let list = list_of(&file).unwrap_or_default();
             self.weapons.insert(weapon.into(), list);
         }

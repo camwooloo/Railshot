@@ -517,7 +517,12 @@ impl App {
             agents: Vec::new(),
             agents_used: Vec::new(),
             // the name Jett has in the files
-            agent: "Wushu".into(),
+            agent: if options.own_weapons {
+                "trooper"
+            } else {
+                "Wushu"
+            }
+            .into(),
             agent_loading: String::new(),
             hands_loading: Later::default(),
             reading_skull: false,

@@ -1,5 +1,6 @@
 //! Not in the original: writes the files that the game reads, so that places and things of one's own can be played with it.
 pub mod bot;
+pub mod display;
 pub mod hits;
 pub mod map;
 pub mod pack;

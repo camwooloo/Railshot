@@ -20,7 +20,7 @@ fn kinds() -> Vec<u8> {
 }
 
 /// A sound of the studio, or with a `:` in front one of those that every game has.
-fn taken(
+pub fn taken(
     name: &str,
     versions: u32,
     sound: &dyn Fn(&str, u32) -> Result<Vec<Vec<i16>>, String>,

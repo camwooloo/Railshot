@@ -193,7 +193,12 @@ fn square(
 impl App {
     pub(super) fn agent_name(&self) -> &str {
         let a = self.agents.iter().find(|a| a.file == self.agent);
-        a.map_or("Jett", |a| &a.name)
+        let none = if self.options.own_weapons {
+            "Trooper"
+        } else {
+            "Jett"
+        };
+        a.map_or(none, |a| &a.name)
     }
 
     /// Of the game, or the drawing of the weapon.
@@ -272,7 +277,9 @@ impl App {
         title(kit, "Agent", x + last / 2.0, 116.0);
         let (at, size) = ([x, 149.0], [last, 300.0]);
         let (hover, press) = (HudSound::GunHover, HudSound::GunSelect);
-        if kit.zone_with("agent", at, size, Some(hover), Some(press)) {
+        // our own weapons come with one pair of hands, and with all their skins
+        let own = self.options.own_weapons;
+        if !own && kit.zone_with("agent", at, size, Some(hover), Some(press)) {
             self.menus.shelf = Shelf {
                 agents: true,
                 agent: self.agent.clone(),
@@ -286,6 +293,9 @@ impl App {
             [size[0] - 40.0, size[1] - 70.0],
         );
         kit.fit(face.as_ref(), p, s, PLAIN);
+        if own {
+            return;
+        }
         title(kit, "Skins", x + last / 2.0, 497.0);
         self.collection_reading(kit, [x, 530.0], last);
     }

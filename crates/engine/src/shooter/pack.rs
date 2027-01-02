@@ -3,6 +3,7 @@
 
 use super::arms::worn::dressed;
 use super::arms::{GUNS, KNIFE, PICTURE, crowd, hits, is_painted, numbers, weapon};
+use super::display::{display, icons};
 use super::own::Painter;
 use crate::arms::skin::Skin;
 use crate::kept::Store;
@@ -12,16 +13,19 @@ use image::RgbaImage;
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::hash::{Hash, Hasher};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 /// Raise it when anything in these files changes, so that they are made again.
-const VERSION: u32 = 4;
+const VERSION: u32 = 5;
 /// It is written last: with it, everything is there.
 const LAST: &str = "WeaponStats.txt";
 /// The marks of bullets, and with them everything that is heard of a surface.
 const HITS: &str = "Impacts.fx";
+/// Everything that is drawn over the picture, with the sounds of the menus.
+const DISPLAY: &str = "Game.hud";
 
 /// A ready sound in some versions, as the shooter plays it.
 fn heard(folder: &Path, name: &str, versions: u32) -> Result<Vec<Vec<i16>>, String> {
@@ -109,9 +113,38 @@ pub fn lend_skins(data: &Path, root: &Path, painter: Painter) -> Result<(), Stri
             valengine::files::save(&file, list.as_bytes()).map_err(|e| format!("{}: {e}", file.display()))?;
         }
     }
+    draw_skins(data, root, all);
     valengine::render::living::use_patterns(include_str!("../shaders/living.wgsl"));
     valengine::make::use_maker(Some(Arc::new(Skins { root: root.into(), painted: all_painted(painter) })));
     Ok(())
+}
+
+/// The pictures of all skins for the collection, one weapon after the other on a thread of its own, as nobody has to wait for them. Only what changed.
+fn draw_skins(data: &Path, root: &Path, all: Vec<String>) {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    if BUSY.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let (folder, root) = (data.join("icons"), root.to_path_buf());
+    std::thread::spawn(move || {
+        let mut hash = std::hash::DefaultHasher::new();
+        for s in &all {
+            (s, std::fs::read(root.join("skins").join(format!("{s}.json"))).ok()).hash(&mut hash);
+        }
+        let now = format!("{:x}", hash.finish());
+        for (name, arm) in all_weapons() {
+            let stamp = folder.join(format!("{name}.txt"));
+            if std::fs::read_to_string(&stamp).is_ok_and(|t| t == now) {
+                continue;
+            }
+            let done = valengine::files::save(&folder.join(format!("{name}.icons")), &icons(name, arm, &all, &root)).and_then(|_| valengine::files::save(&stamp, now.as_bytes()));
+            if let Err(e) = done {
+                eprintln!("the pictures of the skins could not be written: {e}");
+                break;
+            }
+        }
+        BUSY.store(false, Ordering::Release);
+    });
 }
 
 /// The work of making the folder, on threads of its own.
@@ -129,11 +162,16 @@ pub fn ready(own: &Path) -> Option<PathBuf> {
     Some(place(own)).filter(|p| p.join(LAST).is_file())
 }
 
+/// Each with the name of its model.
+fn all_weapons() -> impl Iterator<Item = (&'static str, &'static str)> {
+    GUNS.iter().map(|g| (g.name, g.arm)).chain([(KNIFE, "knife")])
+}
+
 /// Every file with the name that it gets, apart from the last one.
 fn files() -> Vec<String> {
     let weapons = GUNS.iter().map(|g| g.name).chain([KNIFE]).map(|n| format!("{n}.weapon"));
     // What takes longest comes first.
-    ["Bot.bot".to_string()].into_iter().chain(crowd::CREW.iter().map(|c| format!("agents/{}.agent", c.1))).chain(weapons).chain([HITS.to_string()]).collect()
+    ["Bot.bot".to_string()].into_iter().chain(crowd::CREW.iter().map(|c| format!("agents/{}.agent", c.1))).chain(weapons).chain([DISPLAY.to_string(), HITS.to_string()]).collect()
 }
 
 impl Work {
@@ -162,7 +200,7 @@ fn make(own: &Path, painted: &Painted, done: &AtomicUsize) -> Result<(), String>
     for old in 1..VERSION {
         let _ = std::fs::remove_dir_all(own.join("shooter").join(format!("weapons-{old}")));
     }
-    for folder in ["agents", "surfaces"] {
+    for folder in ["agents", "surfaces", "icons"] {
         std::fs::create_dir_all(to.join(folder)).map_err(|e| format!("{}: {e}", to.display()))?;
     }
     let save = |name: &str, bytes: &[u8]| valengine::files::save(&to.join(name), bytes).map_err(|e| format!("{name} could not be written: {e}"));
@@ -188,6 +226,8 @@ fn make(own: &Path, painted: &Painted, done: &AtomicUsize) -> Result<(), String>
                 save(&format!("surfaces/{name}"), &bytes)?;
             }
             save(file, &hits::impacts())
+        } else if file == DISPLAY {
+            save(file, &display(&sound)?)
         } else if let Some(name) = file.strip_prefix("agents/").and_then(|f| f.strip_suffix(".agent")) {
             save(file, &crowd::agent(name)?)
         } else {

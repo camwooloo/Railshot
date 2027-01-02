@@ -229,6 +229,8 @@ struct Held<'a> {
     blade: bool,
     /// What a skin adds.
     extras: Vec<worn::Extra>,
+    /// How much higher one looks along it, in metres, where something would be in the way.
+    lift: f32,
 }
 
 impl Held<'_> {
@@ -241,7 +243,12 @@ impl Held<'_> {
     }
     /// From the eye to what is looked along. Short weapons are held further out.
     fn eye(&self) -> Vec3 {
-        self.point("eye").unwrap_or(vec3(0.0, 0.1, -0.2))
+        self.point("eye").unwrap_or(vec3(0.0, 0.1, -0.2)) + Vec3::Y * self.lift
+    }
+
+    /// Where the eye is when it aims.
+    fn from(&self) -> Vec3 {
+        self.eye() - Vec3::Z * 0.06
     }
 
     /// `pose` in `gun.luau`, for somebody who stands still.
@@ -642,7 +649,7 @@ fn points(arm: &str) -> &'static Value {
 }
 /// From the eye to the point that is looked at, in centimetres.
 fn distance(g: &Gun) -> f32 {
-    let held = Held { at: points(g.arm), blade: false, extras: vec![] };
+    let held = Held { at: points(g.arm), blade: false, extras: vec![], lift: 0.0 };
     if g.scope { 20.0 } else { ((held.point("sight").unwrap_or_default().z - held.eye().z) * 100.0 + 6.0).max(20.0) }
 }
 
@@ -740,18 +747,22 @@ fn find(name: &str) -> Result<(Option<&'static Gun>, &'static str), String> {
 pub fn weapon(name: &str, painter: Painter, heard: Listener) -> Result<Vec<u8>, String> {
     let (gun, arm) = find(name)?;
     let blade = gun.is_none();
-    let held = Held { at: points(arm), blade, extras: vec![] };
-    let rest = held.pose(&Now::default());
+    let mut held = Held { at: points(arm), blade, extras: vec![], lift: 0.0 };
     let mut coat = Coat::new(painter, WeaponFile::default());
     // Without a project: these are the plain ones, which are made in code.
     let part = |p: &str| crate::arms::make(&format!("arms/{arm}-{p}/1"), std::path::Path::new("")).ok();
 
-    let (mut body, mut hands) = (Sorted::default(), Sorted::default());
+    let (mut body, mut hands, mut all) = (Sorted::default(), Sorted::default(), vec![]);
     for (k, p) in ["body", "magazine", "action"].into_iter().enumerate() {
         if let Some(m) = part(p) {
             coat.part(&mut body, &m, k as u8 + 1, At::HERE, Vec3::ZERO);
+            all.extend(worn::faces(&m));
         }
     }
+    if gun.is_some_and(|g| !g.scope) {
+        held.lift = worn::lifted(&all, held.from());
+    }
+    let rest = held.pose(&Now::default());
     let whole = rest.whole.in_arms();
     for (p, bone) in [("hands", R_HAND), ("left", L_HAND)] {
         if let Some(m) = part(p) {

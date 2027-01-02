@@ -457,7 +457,7 @@ fn aims(b: &Body) -> Clips {
 
 /// Everything of one weapon.
 fn of_gun(b: &Body, g: &Gun) -> Clips {
-    let held = Held { at: points(g.arm), blade: false, extras: vec![] };
+    let held = Held { at: points(g.arm), blade: false, extras: vec![], lift: 0.0 };
     let mut all: Clips = vec![];
     let long = held.long() > 0.35;
     for raised in [false, true] {
@@ -555,6 +555,19 @@ fn boxes(b: &Body) -> Vec<Hitbox> {
     all
 }
 
+/// The colours of a surface. Of several faces in one picture it is the one that looks ready for a fight.
+pub fn face_of(s: &crate::surface::Surface) -> Option<std::sync::Arc<image::RgbaImage>> {
+    let p = s.color.as_ref()?;
+    let faces = s.info.toon.as_ref().map_or(&[][..], |t| &t.faces[..]);
+    if faces.len() < 2 {
+        return Some(p.clone());
+    }
+    let side = ((faces.len() as f32).sqrt().ceil() as u32).max(2);
+    let k = faces.iter().position(|f| f == "angry").unwrap_or(0) as u32;
+    let (w, h) = (p.width() / side, p.height() / side);
+    Some(std::sync::Arc::new(image::imageops::crop_imm(&**p, k % side * w, k / side * h, w, h).to_image()))
+}
+
 /// The paints and the shape of one of the crew.
 fn look(m: &Model) -> Result<(Vec<val::Texture>, Vec<val::Material>, Shape), String> {
     const WIDEST: u32 = 1024;
@@ -562,20 +575,9 @@ fn look(m: &Model) -> Result<(Vec<val::Texture>, Vec<val::Material>, Shape), Str
     let (mut textures, mut materials) = (vec![], vec![]);
     for s in &m.surfaces {
         let mut a = val::Material { name: s.info.about.clone(), mode: if s.info.cutout { 2 } else { 1 }, color: -1, normal: -1, mra: -1, tint: [1.0; 3], color2: -1, normal2: -1, mra2: -1, options: 0, tint2: [1.0; 3], ao: [0.0; 3], power: 1.0, glow: 0.0, x: val::USUAL_X };
-        match &s.color {
+        match face_of(s) {
             Some(p) => {
-                // Of several faces in one picture the one that looks ready for a fight.
-                let faces = s.info.toon.as_ref().map_or(&[][..], |t| &t.faces[..]);
-                let one;
-                let p: &image::RgbaImage = if faces.len() > 1 {
-                    let side = ((faces.len() as f32).sqrt().ceil() as u32).max(2);
-                    let k = faces.iter().position(|f| f == "angry").unwrap_or(0) as u32;
-                    let (w, h) = (p.width() / side, p.height() / side);
-                    one = image::imageops::crop_imm(&**p, k % side * w, k / side * h, w, h).to_image();
-                    &one
-                } else {
-                    p
-                };
+                let p = &*p;
                 let (w, h) = p.dimensions();
                 let most = w.max(h);
                 let p = if most > WIDEST { &image::imageops::resize(p, w * WIDEST / most, h * WIDEST / most, image::imageops::FilterType::Triangle) } else { p };
@@ -607,7 +609,7 @@ fn look(m: &Model) -> Result<(Vec<val::Texture>, Vec<val::Material>, Shape), Str
 
 /// A weapon as others see it: fewer triangles and plain paint.
 fn plain(coat: &mut Coat, g: &Gun) -> (Shape, BotClip) {
-    let held = Held { at: points(g.arm), blade: false, extras: vec![] };
+    let held = Held { at: points(g.arm), blade: false, extras: vec![], lift: 0.0 };
     let mut to = Sorted::default();
     for (k, p) in ["body", "magazine", "action"].into_iter().enumerate() {
         let Ok(m) = crate::arms::make(&format!("arms/{}-{p}/1", g.arm), std::path::Path::new("")) else { continue };
@@ -641,7 +643,7 @@ impl Coat<'_> {
 /// The names of everybody, with the file of each.
 pub const CREW: [(&str, &str); 5] = [("Trooper", "trooper"), ("Breacher", "breacher"), ("Recon", "recon"), ("Medic", "medic"), ("Engineer", "engineer")];
 
-fn someone(name: &str) -> Result<Model, String> {
+pub fn someone(name: &str) -> Result<Model, String> {
     let look = crate::foes::look(&format!("{}crew-{name}", crate::character::PREFIX)).ok_or("there is nobody of that name")?;
     serde_json::from_str::<crate::character::Character>(look).map_err(|e| e.to_string())?.make()
 }
