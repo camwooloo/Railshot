@@ -44,7 +44,7 @@ impl Editor {
     fn layers(&mut self, ui: &mut Ui, doc: &mut Doc) {
         let c = self.colours;
         ui.spacing_mut().item_spacing.y = 2.0;
-        let s = doc.menu_desk.screen.clone();
+        let s = doc.menu_desk.sheet.clone();
         if s.elements.is_empty() {
             return w::about(ui, &c, "Nothing is here yet. Pull something from above onto the screen, or ask your AI for a whole menu.");
         }
@@ -182,7 +182,7 @@ impl Editor {
                         continue;
                     }
                     let now = *name == doc.menu_desk.name;
-                    let s = if now { &doc.menu_desk.screen } else { s };
+                    let s = if now { &doc.menu_desk.sheet } else { s };
                     let a = w::card(ui, &c, q, &w::spoken(name), None, "", now, Sense::click());
                     let inside = Rect::from_min_max(q.min, q.max - vec2(0.0, 24.0)).shrink(3.0);
                     preview(ui.painter(), &c, inside, s, &theme, &root, &examples);
@@ -227,7 +227,7 @@ impl Editor {
 
     /// Where something that is let go here would lie: in what, where that is, and how it holds on.
     fn landing(&self, doc: &Doc, at: egui::Pos2) -> (String, Rect, (Anchor, Vec2)) {
-        let s = &doc.menu_desk.screen;
+        let s = &doc.menu_desk.sheet;
         let area = self.menus.area;
         let into = self.menus.placed.iter().rev().find(|q| {
             let e = &s.elements[q.e];

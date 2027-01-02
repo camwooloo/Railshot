@@ -1,0 +1,165 @@
+{
+ "about": "A cut emerald held by leaves.",
+ "layers": [
+  {
+   "id": "plate",
+   "shape": "circle",
+   "w": 150,
+   "h": 150,
+   "material": "smoke",
+   "finish": "glass",
+   "depth": 5,
+   "edge": 1.2,
+   "shadow": 0.4
+  },
+  {
+   "id": "leaves",
+   "shape": "leaf",
+   "w": 30,
+   "h": 58,
+   "material": "emerald",
+   "depth": 8,
+   "finish": "smooth",
+   "fold": 0.9,
+   "copies": 8,
+   "around": 52,
+   "shadow": 0.5
+  },
+  {
+   "id": "thorns",
+   "shape": "diamond",
+   "w": 9,
+   "h": 26,
+   "material": "gold",
+   "depth": 4,
+   "copies": 8,
+   "around": 73,
+   "turn": 0.0
+  },
+  {
+   "id": "ring",
+   "shape": "circle",
+   "w": 84,
+   "h": 84,
+   "material": "gold",
+   "depth": 3.5,
+   "hollow": 8,
+   "shadow": 0.5
+  },
+  {
+   "id": "gem",
+   "shape": "polygon",
+   "w": 66,
+   "h": 66,
+   "material": "emerald",
+   "points": 8,
+   "finish": "gem",
+   "depth": 7,
+   "glow": 0.4
+  },
+  {
+   "id": "core",
+   "shape": "spark",
+   "w": 30,
+   "h": 30,
+   "material": "white",
+   "finish": "flat",
+   "edge": 0,
+   "depth": 0,
+   "solid": 0.9,
+   "glow": 0.4
+  }
+ ],
+ "moves": [
+  {
+   "layer": "plate",
+   "do": "appear",
+   "at": 0,
+   "before": 0.3
+  },
+  {
+   "layer": "leaves",
+   "do": "arrive",
+   "at": 0.05,
+   "for": 0.6,
+   "size": 0.35,
+   "turn": -90,
+   "ease": "end",
+   "before": 0.3
+  },
+  {
+   "layer": "thorns",
+   "do": "arrive",
+   "at": 0.45,
+   "for": 0.4,
+   "size": 0.6
+  },
+  {
+   "layer": "ring",
+   "do": "join",
+   "at": 0.1,
+   "cut": "quarters",
+   "far": 20
+  },
+  {
+   "layer": "gem",
+   "do": "join",
+   "at": 0.15,
+   "cut": "quarters",
+   "far": 12
+  },
+  {
+   "layer": "core",
+   "do": "arrive",
+   "at": 0.7,
+   "for": 0.6,
+   "size": 0,
+   "turn": 90
+  },
+  {
+   "layer": "gem",
+   "do": "flash",
+   "at": 0.6
+  },
+  {
+   "do": "flash",
+   "at": 0.6,
+   "power": 0.8
+  },
+  {
+   "do": "glow",
+   "at": 0.6,
+   "for": 1.3,
+   "power": 1.1
+  },
+  {
+   "do": "rings",
+   "at": 0.6,
+   "count": 2
+  },
+  {
+   "do": "sparks",
+   "at": 0.62,
+   "count": 12,
+   "far": 52
+  },
+  {
+   "do": "trace",
+   "at": 0.85
+  },
+  {
+   "do": "shine",
+   "at": 1.35
+  },
+  {
+   "do": "sound",
+   "at": 0.58,
+   "sound": "ui-confirm"
+  },
+  {
+   "do": "shine",
+   "at": 5.1,
+   "again": 5
+  }
+ ]
+}

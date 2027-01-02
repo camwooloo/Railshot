@@ -7,11 +7,12 @@ use super::layout::{self, Ask as Places, Placed};
 use super::paint::{self, Canvas, Now};
 use super::theme::Skin;
 use super::values::{self, Known, Values, number, plain, truth};
-use super::{Do, Element, Kind, Nav, Screen};
+use super::{badge, Do, Element, Kind, Nav, Screen};
 use egui::{Painter, Pos2, Rect, Vec2, vec2};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// What a menu wants from the program around the game.
 #[derive(Clone, Debug, PartialEq)]
@@ -57,8 +58,21 @@ struct Open {
     lit: HashMap<String, f32>,
     /// What bars show, what follows behind, and how long that has waited.
     parts: HashMap<String, (f32, f32, f32)>,
+    /// What badges show and when they began to play.
+    badges: HashMap<String, Playing>,
     /// Where everything was in the last picture.
     placed: Vec<Placed>,
+}
+
+/// A badge that is on a screen.
+struct Playing {
+    name: String,
+    value: Option<Value>,
+    plays: bool,
+    /// Nothing until its pictures are there.
+    began: Option<f64>,
+    /// How far its sounds have come.
+    heard: f32,
 }
 
 impl Open {
@@ -95,6 +109,8 @@ pub struct Menus {
     pub dirty: bool,
     /// Something moves by itself.
     moving: bool,
+    /// When something begins to move again.
+    wake: Option<Instant>,
     /// Keys or a gamepad were used last, not the mouse.
     by_keys: bool,
     /// What the mouse holds down.
@@ -167,12 +183,13 @@ impl Menus {
     }
     /// When the next picture is wanted, if any.
     pub fn restless(&self) -> bool {
-        self.dirty || !self.open.is_empty() && self.moving
+        self.dirty || !self.open.is_empty() && (self.moving || self.wake.is_some_and(|w| w <= Instant::now()))
     }
 
     /// Files of screens have changed. What is open stays open.
     pub fn read_again(&mut self) {
         self.known.clear();
+        badge::play::forget();
         let folder = self.folder();
         for o in &mut self.open {
             if let Ok(s) = super::load(&folder, &o.name) {
@@ -208,7 +225,7 @@ impl Menus {
         if s.menu {
             (self.held, self.writing) = (None, None);
         }
-        self.open.insert(place, Open { name: name.into(), s, since: None, closing: None, focus: None, scroll: HashMap::new(), lit: HashMap::new(), parts: HashMap::new(), placed: vec![] });
+        self.open.insert(place, Open { name: name.into(), s, since: None, closing: None, focus: None, scroll: HashMap::new(), lit: HashMap::new(), parts: HashMap::new(), badges: HashMap::new(), placed: vec![] });
         self.dirty = true;
         Ok(())
     }
@@ -646,6 +663,7 @@ impl Menus {
         self.touch(hand, area);
         self.dirty = false;
         self.moving = false;
+        self.wake = None;
         let (size, scale) = layout::field(area.size());
         self.size = size;
         self.open.retain(|o| o.closing.is_none_or(|t| time - t < leaving(&o.s)));
@@ -659,7 +677,7 @@ impl Menus {
                 continue;
             }
             let skin = Skin::of(&o.s, &self.theme);
-            let mut o = std::mem::replace(&mut self.open[i], Open { name: String::new(), s: Screen::default(), since: None, closing: None, focus: None, scroll: HashMap::new(), lit: HashMap::new(), parts: HashMap::new(), placed: vec![] });
+            let mut o = std::mem::replace(&mut self.open[i], Open { name: String::new(), s: Screen::default(), since: None, closing: None, focus: None, scroll: HashMap::new(), lit: HashMap::new(), parts: HashMap::new(), badges: HashMap::new(), placed: vec![] });
             let since = *o.since.get_or_insert(time);
             let part = match o.closing {
                 Some(t) => 1.0 - ((time - t) / leaving(&o.s).max(0.001)) as f32,
@@ -671,12 +689,14 @@ impl Menus {
             let known = self.known(None);
             let measure = |e: &Element, t: &str, w: f32| paint::measure(p.ctx(), &root, &skin, e, t, w);
             o.placed = layout::place(&o.s, size, &Places { known, scroll: &o.scroll, force: &[], measure: &measure });
-            let mut canvas = Canvas { p: p.clone(), origin: area.min, scale, skin, alpha, root: &root, time: time - since };
+            let mut canvas = Canvas { p: p.clone(), origin: area.min, scale, skin, alpha, root: &root, time: time - since, wait: self.at_once };
             canvas.behind(&o.s, area);
             canvas.scale = scale * big;
             canvas.origin = area.min + away * scale + area.size() * (1.0 - big) * 0.5;
             let focus = if Some(i) == front { self.focus_now(&o) } else { None };
             let mut moving = false;
+            let mut wake: Option<f32> = None;
+            let mut heard = vec![];
             for q in &o.placed {
                 let e = &o.s.elements[q.e];
                 let known = Known { item: q.item.as_ref().map(|(v, n)| (v, *n)), ..known };
@@ -712,10 +732,41 @@ impl Menus {
                 } else if q.more > 0.0 {
                     now.part = o.scroll.get(&q.key).map_or(0.0, |s| s / q.more);
                 }
+                if e.kind == Kind::Badge && !self.at_once {
+                    let (name, value) = (known.words(&e.picture), known.get(&e.value).map(|v| v.into_owned()));
+                    let fresh = || Playing { name: String::new(), value: None, plays: false, began: None, heard: -1.0 };
+                    let first = !o.badges.contains_key(&q.key);
+                    let b = o.badges.entry(q.key.clone()).or_insert_with(fresh);
+                    if first || b.name != name || b.value != value {
+                        *b = Playing { plays: e.play == super::Plays::Shown || e.play == super::Plays::Change && !first, name, value, ..fresh() };
+                    }
+                    if let Some(found) = badge::play::find(p.ctx(), &root, &b.name) {
+                        let fine = canvas.scale * p.pixels_per_point() * q.rect.width().min(q.rect.height()) / (badge::play::FIELD * 2.0);
+                        if badge::play::pictures(p.ctx(), &found, fine, false).is_none() {
+                            // It starts once it can be seen.
+                            moving = true;
+                            continue;
+                        }
+                        if b.plays {
+                            let age = (time - *b.began.get_or_insert(time)) as f32;
+                            heard.extend(found.sounds(b.heard, age));
+                            b.heard = age;
+                            now.age = Some(age);
+                            moving |= found.busy(age);
+                            if let Some(next) = found.next(age) {
+                                wake = Some(wake.map_or(next, |w| w.min(next)));
+                            }
+                        }
+                    }
+                }
                 moving |= e.moves != super::Moves::No;
                 canvas.element(e, q, &known, &now);
             }
             self.moving |= moving;
+            self.sounds.append(&mut heard);
+            if let Some(w) = wake.map(|w| Instant::now() + Duration::from_secs_f32(w)) {
+                self.wake = Some(self.wake.map_or(w, |o| o.min(w)));
+            }
             self.open[i] = o;
         }
         self.dirty |= self.moving && self.open.iter().any(|o| o.closing.is_some());
@@ -826,7 +877,7 @@ pub fn still(p: &Painter, area: Rect, s: &Screen, theme: &str, root: &Path, keys
     let none = HashMap::new();
     let measure = |e: &Element, t: &str, w: f32| paint::measure(p.ctx(), root, &skin, e, t, w);
     let placed = layout::place(s, size, &Places { known, scroll: &none, force, measure: &measure });
-    let canvas = Canvas { p: p.clone(), origin: area.min, scale, skin, alpha: 1.0, root, time };
+    let canvas = Canvas { p: p.clone(), origin: area.min, scale, skin, alpha: 1.0, root, time, wait: true };
     canvas.behind(s, area);
     for q in &placed {
         let e = &s.elements[q.e];
