@@ -1,0 +1,105 @@
+{
+  "about": "A bolt or slide is pulled back and runs forward",
+  "tempo": 60,
+  "loudness": -18,
+  "versions": 3,
+  "vary": 0.15,
+  "room": {
+    "size": 0.25,
+    "seconds": 0.4,
+    "bright": 0.5,
+    "before": 0.004
+  },
+  "tracks": [
+    {
+      "name": "Back",
+      "instrument": {
+        "preset": "air",
+        "filter": "band",
+        "cutoff": 2200,
+        "resonance": 0.4,
+        "follow": 0,
+        "attack": 0.04,
+        "decay": 0.06,
+        "sustain": 0,
+        "release": 0.03,
+        "filter_env": 1.0,
+        "filter_decay": 0.06
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.14,
+          "notes": [
+            [0, "C5", 0.09, 0.7]
+          ]
+        }
+      },
+      "volume": -2,
+      "room": 0.06
+    },
+    {
+      "name": "Stops",
+      "instrument": {
+        "preset": "clang",
+        "ring": 0.08,
+        "bright": 0.75,
+        "tune": 0
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.312,
+          "notes": [
+            [0.085, "G4", 0.05, 0.8],
+            [0.2, "C5", 0.06, 1],
+            [0.212, "F#5", 0.05, 0.7]
+          ]
+        }
+      },
+      "volume": 2,
+      "room": 0.1
+    },
+    {
+      "name": "Runs",
+      "instrument": {
+        "preset": "air",
+        "filter": "band",
+        "cutoff": 3000,
+        "resonance": 0.4,
+        "follow": 0,
+        "attack": 0.015,
+        "decay": 0.05,
+        "sustain": 0,
+        "release": 0.03,
+        "filter_env": 1.0,
+        "filter_decay": 0.05
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.27,
+          "notes": [
+            [0.16, "C5", 0.06, 0.8]
+          ]
+        }
+      },
+      "volume": -2,
+      "room": 0.06
+    },
+    {
+      "name": "Body",
+      "instrument": {
+        "preset": "stone-hit",
+        "ring": 0.06
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.3,
+          "notes": [
+            [0.2, "A3", 0.05, 0.9]
+          ]
+        }
+      },
+      "volume": 3,
+      "room": 0.08
+    }
+  ]
+}

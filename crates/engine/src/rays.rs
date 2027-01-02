@@ -34,12 +34,12 @@ impl Rays {
             sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false,
         };
         vec![
-            entry(4, wgpu::BindingType::AccelerationStructure { vertex_return: false }, None),
-            entry(5, list, None),
+            entry(5, wgpu::BindingType::AccelerationStructure { vertex_return: false }, None),
             entry(6, list, None),
             entry(7, list, None),
             entry(8, list, None),
-            entry(9, picture, std::num::NonZeroU32::new(PICTURES)),
+            entry(9, list, None),
+            entry(10, picture, std::num::NonZeroU32::new(PICTURES)),
         ]
     }
 

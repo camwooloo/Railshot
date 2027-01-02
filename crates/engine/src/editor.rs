@@ -8,6 +8,7 @@ mod cutscenes;
 mod effects;
 pub mod export;
 mod fight;
+mod graphics;
 mod land;
 mod looks;
 pub mod menus;
@@ -48,6 +49,8 @@ pub enum Action {
     Reflex(Reflex),
     /// Ask for a model file, or for a folder with a model or pictures.
     Choose { folder: bool },
+    /// Ask for a picture of a sky and light the scene with it.
+    Sky,
     /// Files or folders dropped on the window.
     BringIn(Vec<PathBuf>),
     /// Play this sound once, this loud.
@@ -123,6 +126,7 @@ pub struct Editor {
     characters: characters::Page,
     land: land::Page,
     looks: looks::Page,
+    graphics: graphics::Page,
     blocks: blocks::Page,
     effects: effects::Page,
     pub menus: menus::Page,
@@ -162,6 +166,7 @@ impl Editor {
             characters: Default::default(),
             land: Default::default(),
             looks: Default::default(),
+            graphics: Default::default(),
             blocks: Default::default(),
             effects: Default::default(),
             menus: Default::default(),
@@ -448,6 +453,7 @@ impl Editor {
             Desk::Land => self.land_page(ui, body, head, doc, facts, actions),
             Desk::Characters => self.characters_page(ui, body, head, doc, facts, actions),
             Desk::Looks => self.looks_page(ui, body, head, doc, facts, actions),
+            Desk::Graphics => self.graphics_page(ui, body, head, doc, facts, actions),
             Desk::Blocks => self.blocks_page(ui, body, head, doc, facts, actions),
             Desk::Effects => self.effects_page(ui, body, head, doc, facts, actions),
             Desk::Cutscenes => self.cutscenes_page(ui, whole, head, doc, facts, actions),

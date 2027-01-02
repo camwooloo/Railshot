@@ -114,7 +114,7 @@ fn land_flat(id: u32, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, right: vec3<f
         a = vec4(mix(plain, a.rgb, detail), a.w);
         b = mix(calm, b, detail);
     }
-    let t = (b.xy * 2.0 - 1.0) * mat.w;
+    let t = (b.xy * 2.0 - 1.0) * mat.w * frame.finest.w;
     let bright = dot(a.rgb, vec3(0.2126, 0.7152, 0.0722)) * frame.detail[id].x;
     return Bit(a.rgb, b.z, right * t.x + up * t.y, b.w, mat.y, bright * 0.5 + b.w * 0.5);
 }

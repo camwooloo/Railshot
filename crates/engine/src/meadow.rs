@@ -42,7 +42,7 @@ pub struct Meadow {
     layout: wgpu::PipelineLayout,
     module: wgpu::ShaderModule,
     /// One for each number of samples and with or without shafts of light.
-    blades: Vec<((u32, bool), wgpu::RenderPipeline)>,
+    blades: Vec<((u32, bool, bool), wgpu::RenderPipeline)>,
     /// The middle of the map. Nothing while there is none.
     at: Option<Vec3>,
     most: u32,
@@ -192,8 +192,8 @@ impl Meadow {
     }
 
     /// Get ready for this way of drawing. The first time it takes a moment.
-    pub fn ready(&mut self, device: &wgpu::Device, samples: u32, shafts: bool) {
-        if self.blades.iter().any(|b| b.0 == (samples, shafts)) {
+    pub fn ready(&mut self, device: &wgpu::Device, samples: u32, shafts: bool, clouds: bool) {
+        if self.blades.iter().any(|b| b.0 == (samples, shafts, clouds)) {
             return;
         }
         let blades = pipeline(device, PipelineInfo {
@@ -201,14 +201,14 @@ impl Meadow {
             targets: &[Some(HDR.into())],
             depth: Some(wgpu::DepthStencilState { format: DEPTH, depth_write_enabled: Some(true), depth_compare: Some(wgpu::CompareFunction::GreaterEqual), stencil: Default::default(), bias: Default::default() }),
             samples, topology: wgpu::PrimitiveTopology::TriangleStrip, cull: None, front: wgpu::FrontFace::Ccw,
-            constants: &[("SHAFTS", shafts as u32 as f64), ("SHADOW_TAPS", 4.0)],
+            constants: &[("SHAFTS", shafts as u32 as f64), ("SHADOW_TAPS", 4.0), ("CLOUD_SHADE", clouds as u32 as f64)],
         });
-        self.blades.push(((samples, shafts), blades));
+        self.blades.push(((samples, shafts, clouds), blades));
     }
 
     /// The groups of the frame, the light and the screen are already in place.
-    pub fn draw(&self, pass: &mut wgpu::RenderPass, samples: u32, shafts: bool) {
-        let Some((_, blades)) = self.blades.iter().find(|b| b.0 == (samples, shafts)).filter(|_| self.at.is_some()) else { return };
+    pub fn draw(&self, pass: &mut wgpu::RenderPass, samples: u32, shafts: bool, clouds: bool) {
+        let Some((_, blades)) = self.blades.iter().find(|b| b.0 == (samples, shafts, clouds)).filter(|_| self.at.is_some()) else { return };
         pass.set_pipeline(blades);
         pass.set_bind_group(3, &self.group, &[]);
         for (i, count) in self.draws.iter().enumerate() {

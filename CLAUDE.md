@@ -54,6 +54,8 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `play.rs`, `player.rs`, `world.rs` | Physics at 120 steps a second, the kinds of players, the running game |
 | `nav.rs` | Finding a way around walls, walking, sight and cover, for scripts. Costs nothing in scenes where nobody uses it |
 | `foes.rs`, `ready/enemy.luau`, `ready/hero.luau` | Enemies: the change `enemy`, the look of each kind, what they do in the game, and how the player fights back |
+| `arms.rs`, `arms/`, `ready/gun.luau` | Weapons for shooters, apart from the kit: the shapes, `points.json` with every grip, muzzle and sight, the change `weapons`, and how they are held and fired |
+| `kit/tactical.rs` | Map pieces for shooters, without weapons |
 | `ship.rs`, `ship/` | Games as their own programs: `game.json`, which files go along, the icon and name in the exe (`program.rs`), and what players see around the game (`face.rs`). The window for it is `editor/export.rs` |
 | `script.rs` | Luau scripts. `GUIDE` in it is what AI tools read. `script/keep.rs` is what they save |
 | `controls.rs`, `pad.rs` | Actions by name with their keys and gamepad buttons, and reading gamepads on a thread of its own (Windows only, other systems get a stand-in) |
@@ -68,6 +70,10 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `vfx.rs`, `vfx/`, `shaders/vfx.wgsl` | Visual effects: the format, `show.rs` playing them, `draw.rs` the renderer's part, `ready/` the ready ones, `pictures.rs` the pictures in particles, `mini.rs` small moving pictures of effects, `tools.rs` for AI tools |
 | `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `land.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `effects.rs`, `menus.rs`, `cutscenes.rs`, each around one picture of the renderer, `controls.rs` for buttons and saved games, and `roblox.rs` with its script editor. `widgets.rs` is every control, `curves.rs` curves and colour bars, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
+| `graphics.rs`, `editor/graphics.rs` | The list of all graphics options by their known names, with costs and presets, for the Graphics page and AI tools. Values live in `look.rs` (per scene), `detail.rs` (`graphics.json`, per project) or with the renderer |
+| `dome.rs` | Pictures of a whole sky (HDRI) from the project's `skies` folder, which take the place of the painted sky |
+| `strew.rs` | Clutter on floors and broken edges on walls: small real shapes that are only drawn, placed by chance that is the same each time |
+| `materials.rs` | Ready materials with real roughness, metal and bumps, painted by code when a scene needs them |
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
 | `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
@@ -95,6 +101,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 
 ## The program's pages
 
+- A new graphics option starts off, costs nothing while it is off (an `override` constant in the shaders drops its code), leaves existing scenes as they are, and gets a line in `graphics.rs`.
 - There is one window. A new tool becomes part of a page, drawn with `widgets.rs` and the colours of `look.rs`, light and dark. Never open a second window for it.
 - egui locks its data while a closure of `ui.input`, `ui.data` or `ui.data_mut` runs. Asking `ui` or a response anything inside one stops the whole program, so ask before.
   The test `every_button_can_be_pressed_and_pulled` finds this. Run it after every change to a page.
@@ -108,6 +115,7 @@ The `railshot` server in `.mcp.json` gives the tools. Start with `start_engine`,
 For a new game, start from the closest one in `list_starter_games` with `start_game`. It already plays, sounds and looks right.
 For places, use `list_building_blocks` and the `place`, `row` and `scatter` changes instead of plain boxes.
 For a look, read `list_graphics_styles`, start from the closest style and change its settings to fit the person's words.
+For single graphics options (PBR, SSAO, SSGI, motion blur and so on), use `list_graphics_options` and `set_graphics_options`.
 For game rules, read `script_guide` first.
 The engine then runs without a window or sound, so it never interrupts the person at the computer. They can open
 it from the system tray icon, one for all engines. Never start it from the command line for your own checks without `--background`.
@@ -135,6 +143,17 @@ Check a level with `find_way`, play, and ask `list_enemies` what they do. The st
 In the editor they are on the shelf under Enemies, and every character has a part Fights in its settings. Their looks are in `foes/*.json`.
 Places to walk are looked at only where somebody walks, and a search goes on over several steps, so never ask for ways in a loop: `walk_to` does it.
 To see what a crowd costs: `cargo test --release -p railshot crowd -- --ignored --nocapture`.
+
+## Weapons and maps for shooters
+
+The op `weapons` in `change_scene` gives the player weapons to hold and fire in first person: `{"op": "weapons", "list": ["rifle", "knife"]}`. `list_weapons` names all
+with their points and finishes. What each does stands at the top of `ready/gun.luau`, and an entry in the list can change any of it. Things to shoot at are enemies, or
+the block `tac-target` with the script `target`. The starter game `target-town` shows all of it, made from the blocks of the theme `tactical`.
+- Weapons are models `arms/NAME/FINISH`, in parts: `arms/NAME-body`, `-magazine`, `-action` and `-hands`. They stay out of `kit`, out of menu icons and out of anything for making real objects.
+- After a change to a shape run `WRITE_POINTS=1 cargo test -p railshot the_table_of_points`, and keep every model under 60,000 triangles:
+  `cargo test -p railshot triangles_of_shooters -- --ignored --nocapture`.
+- `o:hold(place, turn, point)` in scripts keeps any object in the player's view. It follows the camera of the same frame, so it never lags behind.
+- All are original. Never copy those of existing games, or real ones.
 
 ## Saved games, keys and gamepads
 
