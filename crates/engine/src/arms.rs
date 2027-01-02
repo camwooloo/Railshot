@@ -423,7 +423,9 @@ fn grips(arm: &Arm, finish: &str, skin: Option<&skin::Skin>, library: &crate::as
     let parts: Vec<&Model> = ["body", "magazine", "action"].iter().filter_map(|p| library.find(&format!("{PREFIX}{}-{p}/{finish}", arm.name))).map(|i| &library.models[i].1).collect();
     let trigger = at["trigger"].as_array().filter(|_| !arm.blade()).map(|v| { let v = [0, 1, 2].map(|i| v[i].as_f64().unwrap_or(0.0) as f32 * 100.0); vec3(v[2], v[1], -v[0]) });
     let seats = [hand::Seat::read(&at["palm_right"], 1.0), hand::Seat::read(&at["palm_left"], -1.0)];
-    let g = hand::hold(&parts, seats[0], seats[1], trigger).to_json(seats);
+    // Shells and drums are not taken as a whole.
+    let magazine = library.find(&format!("{PREFIX}{}-magazine/{finish}", arm.name)).filter(|_| !["shotgun", "heavy-pistol"].contains(&arm.name)).map(|i| hand::at_magazine(&library.models[i].1));
+    let g = hand::hold(&parts, seats[0], seats[1], magazine, trigger).to_json(seats);
     if let Ok(mut k) = KNOWN.lock() {
         k.insert(key, g.clone());
     }

@@ -321,13 +321,13 @@ mod tests {
                 for n in names {
                     let f = Folder::new(&format!("touch-{n}"));
                     let mut doc = Doc::open(&f.0.join("project"), None).unwrap();
-                    for gun in ["rifle", "pistol", "knife"].into_iter().filter(|g| only("GUN").is_none_or(|o| o == *g)) {
+                    for gun in ["rifle", "pistol", "knife"].into_iter().filter(|g| only("GUN").is_none_or(|o| o.split(',').any(|o| o == *g))) {
                         let held = Held { weapon: gun.into(), skin: n.to_string(), charm: String::new() };
                         let mut show = Show::new(&mut doc, held, "draw", Back::Studio).unwrap();
                         let skin = doc.skins.get(n).unwrap();
                         let mut moments: Vec<&str> = MOMENTS.iter().map(|m| m.0).filter(|m| *m == "draw" || skin.moments.contains_key(*m)).collect();
                         moments.retain(|m| if gun == "knife" { *m != "reload" && *m != "look" } else { *m != "look-blade" });
-                        for m in moments.into_iter().filter(|m| only("MOMENT").is_none_or(|o| o == *m)) {
+                        for m in moments.into_iter().filter(|m| only("MOMENT").is_none_or(|o| o.split(',').any(|o| o == *m))) {
                             let hits = crate::arms::touch::look(&doc, &mut show, m, skin::length(&skin, m));
                             out.extend(crate::arms::touch::told(&hits).into_iter().map(|t| format!("{n} {gun} {m}: {t}")));
                             assert_eq!(show.problems(), Vec::<String>::new(), "{n} {gun} {m}");

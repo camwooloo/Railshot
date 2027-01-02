@@ -34,6 +34,8 @@ local hidden = false
 menu.show("hud-gun", { weapon = "", rounds = 0, spare = 0, aiming = false, scope = false, mark = 0 })
 
 local function v3(a) return if a then vec(a[1], a[2], a[3]) else nil end
+-- The directions in which there is room for an arm: the middle of them and the cosine of how far it may be from that.
+local function cone(a) return if type(a) == "table" then { way = v3(a.way), cos = a.cos } else nil end
 local function soft(t) return t * t * (3 - 2 * t) end
 local function ease(from, to, rate, dt) return from + (to - from) * (1 - math.exp(-rate * dt)) end
 
@@ -82,6 +84,13 @@ for _, w in set.weapons or {} do
     -- Where the hands sit on this one, measured from where their models have them.
     local moved = w.grips and w.grips.moved or {}
     k.moved = { hands = v3(moved.right) or vec(0, 0, 0), left = v3(moved.left) or vec(0, 0, 0) }
+    -- The palms as their models have them, the way out from under them, and how the left one takes a magazine.
+    local g = w.grips or {}
+    local palm, out, take = g.palm or {}, g.out or {}, g.take
+    k.palm = { left = v3(palm.left) or k.at.support, right = v3(palm.right) or vec(0, 0, 0) }
+    k.out = { left = v3(out.left) or vec(0, -1, 0), right = v3(out.right) or vec(0, 0, -1) }
+    if type(take) == "table" and k.palm.left then k.take = { at = v3(take.at), turn = v3(take.turn), out = v3(take.out), arm = cone(take.arm) } end
+    k.arm = { right = cone(g.arm and g.arm.right), left = cone(g.arm and g.arm.left) }
     k.left, k.more = k.rounds or 0, (k.rounds or 0) * (set.spare or 5)
     if k.parts.body then table.insert(list, k) end
 end
@@ -448,11 +457,16 @@ end
 -- The arm goes from the wrist to an elbow that stays near the body, however the hand is turned. But no wrist bends further than it can:
 -- then the elbow comes along.
 local ELBOW = { right = { vec(0.3, -0.4, -0.02), vec(0.15, -0.2, 0.3) }, left = { vec(-0.2, -0.44, 0.1), vec(0.0, -0.22, 0.5) } }
-local STRAIGHT = { right = vector.normalize(vec(0.34, 0.45, 1)), left = vector.normalize(vec(-0.62, 0.42, 1)) }
-local KNIFE = { right = vector.normalize(vec(0.15, -0.5, 0.85)), left = vector.normalize(vec(-0.15, -0.5, 0.85)) }
 local function reach(k, side, hand, arm)
     local wrist = k.at["wrist_" .. side]
-    if not hand or not arm or not wrist then return end
+    local room = k.arm[side]
+    if not hand or not arm or not wrist or not room then return end
+    local straight, most = room.way, room.cos
+    local u = k.with_magazine or 0
+    if side == "left" and u > 0 and k.take and k.take.arm then
+        straight = vector.normalize(straight + (k.take.arm.way - straight) * u)
+        most += (k.take.arm.cos - most) * u
+    end
     local way, right, up = axes()
     local centre = k.centre[if side == "right" then "hands" else "left"]
     local function seen_at(p)
@@ -462,8 +476,8 @@ local function reach(k, side, hand, arm)
     local w = seen_at(wrist)
     local e = ELBOW[side]
     local d = vector.normalize(w - (e[1] + (w - e[2]) * 0.35))
-    local n = vector.normalize(seen_at(wrist + (if k.blade then KNIFE else STRAIGHT)[side]) - w)
-    local cos, most = vector.dot(d, n), if k.blade then 0.7 else 0.85
+    local n = vector.normalize(seen_at(wrist - straight) - w)
+    local cos = vector.dot(d, n)
     if cos < most then
         -- As far from straight as it may be, in the direction of the elbow.
         local aside = d - n * cos
@@ -473,6 +487,38 @@ local function reach(k, side, hand, arm)
     arm:hold(w, vec(math.deg(math.asin(math.clamp(d.y, -1, 1))), math.deg(math.atan2(-d.x, d.z)), 0), -k.centre[if side == "right" then "arm" else "left-arm"])
 end
 
+-- A hand leaves straight away from what it holds, and only then goes where it wants to. Moves are in centimetres here.
+local AWAY = { { at = 0, pose = "grip" }, { at = 1, pose = "loose" }, { at = 4, pose = "loose" }, { at = 9, pose = "cup" } }
+local function leaving(rest, out, by)
+    local far = vector.magnitude(by)
+    local free = soft(math.clamp((far - 6) / 10, 0, 1))
+    return rest + out * (math.clamp(far - 1, 0, 6) * 0.01 * (1 - free)) + vec(-by.x, by.y, by.z) * (0.01 * free)
+end
+-- The left hand on its way to the magazine, with it, and back.
+local function carried(list, at, rest, rest_turn, rest_out, take, mag)
+    local w = 0
+    for _, c in list do
+        w = math.max(w, math.clamp((at - (c[1] - 0.3)) / 0.24, 0, 1) * (1 - math.clamp((at - (c[2] + 0.07)) / 0.3, 0, 1)))
+    end
+    if w <= 0 then return rest, rest_turn, 0 end
+    local u = soft(math.clamp((w - 0.2) / 0.6, 0, 1))
+    local from = rest + rest_out * (0.06 * soft(math.min(w * 3, 1)))
+    local to = take.at + mag + take.out * (0.06 * soft(math.min((1 - w) * 3, 1)))
+    return from + (to - from) * u, rest_turn + (take.turn - rest_turn) * u, u
+end
+local function carry_poses(k, list)
+    k.carry_poses = k.carry_poses or {}
+    local known = k.carry_poses[list]
+    if known then return known end
+    local out = {}
+    for _, c in list do
+        for _, one in { { -0.38, "grip" }, { -0.29, "loose" }, { -0.24, "loose" }, { -0.14, "magazine loose" }, { -0.07, "magazine loose" }, { 0.0, "magazine" } } do table.insert(out, { at = c[1] + one[1], pose = one[2] }) end
+        for _, one in { { 0, "magazine" }, { 0.08, "magazine loose" }, { 0.16, "magazine loose" }, { 0.28, "loose" }, { 0.37, "loose" }, { 0.46, "grip" } } do table.insert(out, { at = c[2] + one[1], pose = one[2] }) end
+    end
+    k.carry_poses = { [list] = out }
+    return out
+end
+
 -- Every part sits in the view, measured from the camera: right, up and ahead in metres.
 local function pose(k, t, dt)
     -- What moments add up to.
@@ -480,6 +526,7 @@ local function pose(k, t, dt)
     local body_by, body_turn, mag_by, mag_turn, mag_size, act_by, act_turn = ZERO, ZERO, ZERO, ZERO, 1, ZERO, ZERO
     local left_by, left_turn, right_by, right_turn = ZERO, ZERO, ZERO, ZERO
     local fingers, left_fingers, left_seen = nil, nil, not k.blade
+    local carry, carry_at = nil, 0
     local whole_by, whole_turn, around = ZERO, ZERO, nil
     local own = {}
     for name, p in playing do
@@ -524,7 +571,7 @@ local function pose(k, t, dt)
             local b, t = add(m.action)
             act_by, act_turn = act_by + b, act_turn + t
         end
-        if m.left then
+        if m.left and (not k.blade or name == "look") then
             local b, t = add(m.left)
             left_by, left_turn = left_by + b, left_turn + t
             left_seen = true
@@ -536,6 +583,7 @@ local function pose(k, t, dt)
         if not p.stopped then
             if m.fingers then fingers = { m.fingers, at } end
             if m.left_fingers then left_fingers = { m.left_fingers, at } end
+            if m.carry then carry, carry_at = m.carry, at end
         end
         if m.pieces then table.insert(own, { m = m, at = at, much = much, stopped = p.stopped }) end
         light = math.max(light, line(m.light, at, 0) * much)
@@ -575,15 +623,11 @@ local function pose(k, t, dt)
             place += vec(-0.05, 0.06, 0) * d
             tilt += vec(17, 26, -24) * d
         end
-        out = if m and m.magazine then 0 else soft(math.clamp((t - 0.16) / 0.16, 0, 1)) * (1 - soft(math.clamp((t - 0.44) / 0.18, 0, 1)))
-        if k.at.support and k.at.magazine and not (m and (m.left or m.magazine)) then
-            -- The left hand lets go, takes the magazine away, brings a new one and goes back to where it was.
-            local gone = soft(math.clamp(t / 0.14, 0, 1)) * (1 - soft(math.clamp((t - 0.64) / 0.14, 0, 1)))
-            local to = (k.at.magazine + vec(0, -0.075, 0.01) - k.at.support) * 100
-            local away = (k.at.magazine_way or ZERO) * out * 100
-            left_by += vec(-to.x - away.x, to.y + away.y, to.z + away.z) * gone + vec(-3, -1, 0) * (4 * gone * (1 - gone))
-            left_turn += vec(-16, -8, 0) * gone
+        if not (m and m.magazine) then
+            out = soft(math.clamp((t - 0.2) / 0.14, 0, 1)) * (1 - soft(math.clamp((t - 0.5) / 0.12, 0, 1)))
+            mag_by += vec(-4, -16, -5) * (soft(math.clamp((t - 0.3) / 0.1, 0, 1)) * (1 - soft(math.clamp((t - 0.44) / 0.12, 0, 1))))
         end
+        if not (m and (m.left or m.carry)) then carry, carry_at = { { 0.2 * k.reload, 0.63 * k.reload } }, t * k.reload end
         back = soft(math.clamp((t - 0.72) / 0.06, 0, 1)) * (1 - soft(math.clamp((t - 0.82) / 0.05, 0, 1)))
     end
     local since = time() - fired_at
@@ -634,9 +678,16 @@ local function pose(k, t, dt)
             o:hold(place, tilt, { joint, { hinge - pivot + vec(-act_by.x, act_by.y, act_by.z) * 0.01, act_turn }, { from - hinge } })
         elseif p == "hands" and (right_by ~= ZERO or right_turn ~= ZERO) then
             o:hold(place, tilt, { { vec(-right_by.x, right_by.y, right_by.z) * 0.01, right_turn }, { from } })
-        elseif p == "left" and (left_by ~= ZERO or left_turn ~= ZERO) then
-            local palm = k.at.support or from
-            o:hold(place, tilt, { { palm + vec(-left_by.x, left_by.y, left_by.z) * 0.01, left_turn }, { from - palm } })
+        elseif p == "left" and (left_by ~= ZERO or left_turn ~= ZERO or carry) then
+            local palm = k.palm.left or from
+            local at_rest = palm + k.moved.left
+            local spot, spun = leaving(at_rest, k.out.left, left_by), left_turn * soft(math.clamp((vector.magnitude(left_by) - 2) / 6, 0, 1))
+            if carry then
+                local mag = (k.at.magazine_way or ZERO) * out + vec(-mag_by.x, mag_by.y, mag_by.z) * 0.01
+                local take = k.take or { at = (k.at.magazine or palm) + vec(0, -0.14, 0), turn = ZERO, out = vec(0, -1, 0) }
+                spot, spun, k.with_magazine = carried(carry, carry_at, spot, spun, k.out.left, take, mag)
+            end
+            o:hold(place, tilt, { { spot, spun }, { from - k.moved.left - palm } })
         elseif p == "arm" or p == "left-arm" then
             -- They follow their hands, below.
         elseif turned and p ~= "hands" and p ~= "left" then
@@ -645,19 +696,21 @@ local function pose(k, t, dt)
             o:hold(place, tilt, -from)
         end
     end
+    if not carry then k.with_magazine = 0 end
     -- A knife leaves the left hand out of sight until it is needed.
     if k.second ~= left_seen and k.parts.left then
         k.second = left_seen
         k.parts.left.visible = left_seen
         if k.parts["left-arm"] then k.parts["left-arm"].visible = left_seen end
     end
-    -- Without anything else the left hand opens as it leaves, and closes when it is back.
-    local gone = math.min(vector.magnitude(left_by) / 4, 1)
+    -- Without anything else the left hand opens before it leaves, and closes when it is back.
     bend(k, "right", fingers and fingers[1], fingers and fingers[2], "grip")
-    if left_fingers or gone == 0 then
-        bend(k, "left", left_fingers and left_fingers[1], left_fingers and left_fingers[2], "grip")
+    if left_fingers then
+        bend(k, "left", left_fingers[1], left_fingers[2], "grip")
+    elseif carry then
+        bend(k, "left", carry_poses(k, carry), carry_at, "grip")
     else
-        bend(k, "left", { { at = 0, pose = "grip" }, { at = 1, pose = "cup" } }, gone)
+        bend(k, "left", AWAY, math.min(vector.magnitude(left_by) / 1.5, 9), "grip")
     end
     reach(k, "right", k.parts.hands, k.parts.arm)
     if left_seen then reach(k, "left", k.parts.left, k.parts["left-arm"]) end

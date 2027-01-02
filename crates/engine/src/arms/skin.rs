@@ -175,6 +175,9 @@ pub struct Moment {
     pub fingers: Vec<Hold>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub left_fingers: Vec<Hold>,
+    /// From when until when the left hand has the magazine. It gets there and back by itself.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub carry: Vec<[f32; 2]>,
     /// The parts that the skin adds, by their number from 0, or "all".
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub pieces: BTreeMap<String, Vec<Key>>,
@@ -195,7 +198,7 @@ fn zero(v: &f32) -> bool {
 }
 impl Default for Moment {
     fn default() -> Self {
-        Self { seconds: 1.0, weapon: vec![], body: vec![], around: String::new(), magazine: vec![], action: vec![], left: vec![], right: vec![], fingers: vec![], left_fingers: vec![], pieces: BTreeMap::new(), stagger: 0.0, light: vec![], reveal: vec![], cues: vec![] }
+        Self { seconds: 1.0, weapon: vec![], body: vec![], around: String::new(), magazine: vec![], action: vec![], left: vec![], right: vec![], fingers: vec![], left_fingers: vec![], carry: vec![], pieces: BTreeMap::new(), stagger: 0.0, light: vec![], reveal: vec![], cues: vec![] }
     }
 }
 
