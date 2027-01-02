@@ -536,12 +536,16 @@ impl Library {
     pub fn find(&self, name: &str) -> Option<usize> {
         self.models.iter().position(|(n, _)| n == name)
     }
-    /// Make the building blocks among these that aren't there yet, several at once. What can't be made is left to `need`, which says why.
-    /// Returns how many were added.
-    pub fn make_blocks<'a>(&mut self, names: impl Iterator<Item = &'a str>) -> usize {
+    /// Whether the engine makes this model in code, which several threads can do side by side.
+    pub fn is_made(name: &str) -> bool {
+        name.starts_with(crate::kit::PREFIX) || name.starts_with(crate::character::PREFIX) || crate::arms::is(name)
+    }
+    /// Make the building blocks among these that aren't there yet, several at once, and with the project's `models` folder also its characters
+    /// and weapons. What can't be made is left to `need`, which says why. Returns how many were added.
+    pub fn make_blocks<'a>(&mut self, folder: Option<&Path>, names: impl Iterator<Item = &'a str>) -> usize {
         let mut wanted: Vec<&str> = vec![];
         for n in names {
-            if n.starts_with(crate::kit::PREFIX) && self.find(n).is_none() && !wanted.contains(&n) {
+            if (n.starts_with(crate::kit::PREFIX) || folder.is_some() && Self::is_made(n)) && self.find(n).is_none() && !wanted.contains(&n) {
                 wanted.push(n);
             }
         }
@@ -554,7 +558,12 @@ impl Library {
                 loop {
                     let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     let Some(name) = wanted.get(i) else { return own };
-                    own.extend(crate::kit::make(name).ok().map(|m| (i, m)));
+                    let made = match folder {
+                        Some(f) if name.starts_with(crate::character::PREFIX) => crate::character::load(f, name),
+                        _ if crate::arms::is(name) => crate::arms::make(name),
+                        _ => crate::kit::make(name),
+                    };
+                    own.extend(made.ok().map(|m| (i, m)));
                 }
             })).collect();
             all.into_iter().flat_map(|t| t.join().unwrap_or_default()).collect()

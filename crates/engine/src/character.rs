@@ -439,6 +439,28 @@ mod tests {
         }
     }
 
+    /// Where the time goes until somebody can be drawn: cargo test --profile fast -p railshot time_to_load -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn time_to_load() {
+        use std::time::Instant;
+        let ms = |t: Instant| t.elapsed().as_secs_f32() * 1000.0;
+        for (name, _) in &CAST {
+            let t = Instant::now();
+            let m = Character::read(built_in(&format!("{PREFIX}{name}")).unwrap()).unwrap().make().unwrap();
+            let made = ms(t);
+            let t = Instant::now();
+            m.mesh.simpler.get_or_init(|| crate::levels::Simpler::of(&m.mesh, &m.mesh.groups.iter().map(|g| g.0.clone()).collect::<Vec<_>>(), true));
+            println!("{name}: made {made:.0} ms, simpler versions {:.0} ms, {} triangles", ms(t), m.mesh.indices.len() / 3);
+        }
+        for look in [Kind::Solid, Kind::Hero] {
+            let all: Vec<String> = CAST.iter().filter(|c| Character::read(c.1).unwrap().look == look).map(|c| format!("{PREFIX}{}", c.0)).collect();
+            let t = Instant::now();
+            assert_eq!(crate::assets::Library::default().make_blocks(Some(Path::new("none/models")), all.iter().map(|n| n.as_str())), all.len());
+            println!("{} of the look {look:?} at once: {:.0} ms", all.len(), ms(t));
+        }
+    }
+
     #[test]
     fn characters_follow_their_settings() {
         assert_eq!(Character::read("{}").unwrap(), Character::default());

@@ -157,9 +157,10 @@ impl Doc {
     }
 
     fn make_blocks<'a>(&mut self, names: impl Iterator<Item = &'a str> + Clone) {
-        if names.clone().any(|n| n.starts_with(crate::kit::PREFIX) && self.library.find(n).is_none()) {
+        if names.clone().any(|n| crate::assets::Library::is_made(n) && self.library.find(n).is_none()) {
+            let folder = self.models();
             let library = Rc::make_mut(&mut self.library);
-            let made = library.make_blocks(names);
+            let made = library.make_blocks(Some(&folder), names);
             let first = library.models.len() - made;
             for (name, model) in &mut library.models[first..] {
                 crate::motion::give::dress(&self.root, name, model);

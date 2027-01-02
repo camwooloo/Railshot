@@ -163,6 +163,7 @@ Check a level with `find_way`, play, and ask `list_enemies` what they do. The st
 In the editor they are on the shelf under Enemies, and every character has a part Fights in its settings. Their looks are in `foes/*.json`.
 Places to walk are looked at only where somebody walks, and a search goes on over several steps, so never ask for ways in a loop: `walk_to` does it.
 To see what a crowd costs: `cargo test --release -p railshot crowd -- --ignored --nocapture`.
+Where the time goes until characters can be drawn: `cargo test --profile fast -p railshot time_to_load -- --ignored --nocapture`. A scene makes its characters side by side.
 
 ## Games with lanes
 

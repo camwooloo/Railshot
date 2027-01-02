@@ -729,7 +729,7 @@ pub mod tests {
         let place = scene.roblox.get_or_insert_default();
         place.scripts.extend(scripts.iter().filter(|s| !s.0.ends_with(".module") || true).map(|s| s.0.to_string()));
         let mut library = Library::default();
-        library.make_blocks(scene.objects.iter().filter_map(|o| o.model.as_deref()).chain([WEDGE]));
+        library.make_blocks(None, scene.objects.iter().filter_map(|o| o.model.as_deref()).chain([WEDGE]));
         Play::new(&scene, Rc::new(library), &root.join("scripts"))
     }
     pub fn go(p: &mut Play, seconds: f32, walk: glam::Vec2) {
@@ -821,7 +821,7 @@ end)
         let st = crate::starters::find(name).unwrap();
         let ops = st.ops(None);
         let mut library = Library::default();
-        library.make_blocks(ops.iter().flat_map(crate::doc::models_of).collect::<Vec<_>>().iter().map(|n| n.as_str()).chain([WEDGE]));
+        library.make_blocks(None, ops.iter().flat_map(crate::doc::models_of).collect::<Vec<_>>().iter().map(|n| n.as_str()).chain([WEDGE]));
         // Graphics styles need a project, and light is not looked at here.
         let ops: Vec<_> = ops.into_iter().filter(|o| o["op"] != "environment").collect();
         let scene = st.scene(&ops, &library).unwrap_or_else(|e| panic!("{name}: {e}"));
