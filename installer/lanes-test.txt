@@ -1,0 +1,27 @@
+Railshot Lane Battle Test
+
+Start: open "START Lane Battle Test.cmd". It goes straight into a match.
+Windows may ask because the file is new: More info, then Run anyway.
+
+You are Tallow, on the copper side, with two allies against three enemies.
+All of them are played by the computer. Go along a lane with your troops, break
+the towers, then the keepers, then the core in the enemy base.
+
+W A S D        move
+Mouse          look and aim
+Left mouse     shoot, hold it to keep shooting
+R              reload
+1              Lamp oil, a flask that bursts
+2              Rush, ahead through whoever stands there
+3              Warding light, a shield for five seconds
+4              Falling star, strikes a whole square. From level 5
+B              shop, when you stand at the one in your base
+Space          jump, again in the air for a second one, held to climb over an edge
+Q or mouse 4   dash, on the ground or in the air
+Ctrl           slide in the middle of a dash, twice in the air to dive
+Esc            menu, and frees the mouse
+F11            full screen
+F1             editor
+
+Too easy or too hard? In the editor (F1) pick a champion: its setting "skill" goes
+from 0, easy, to 1, hard. It is 0.45 for all of them now.
