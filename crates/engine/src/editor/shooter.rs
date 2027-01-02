@@ -1,0 +1,104 @@
+//! The page for the tactical shooter: where its maps and weapons are, and which place to open. The game itself is in `app/shooting.rs`.
+
+use super::widgets::{self as w, Kind};
+use super::{Action as Do, Editor};
+use crate::shooter;
+use egui::{Rect, Sense, Ui, pos2, vec2};
+use railshot_front::look::{self, icon};
+use std::path::PathBuf;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Ask {
+    /// The person shows where ValEngine is.
+    Folder,
+    /// A map, or one of the rooms.
+    Open(String),
+}
+
+#[derive(Default)]
+pub struct Page {
+    /// The folder of ValEngine and the maps in it, and when that was looked at.
+    known: Option<(PathBuf, Vec<String>)>,
+    looked: Option<f64>,
+    pub said: Option<Result<String, String>>,
+}
+
+impl Page {
+    /// Look again at once.
+    pub fn forget(&mut self) {
+        self.looked = None;
+    }
+    /// As if somebody had chosen a folder.
+    #[cfg(test)]
+    pub fn example(&mut self) {
+        self.looked = Some(f64::INFINITY);
+        self.known = Some((PathBuf::from("Games/ValEngine"), ["Ascent", "Split", "Haven"].map(String::from).to_vec()));
+    }
+}
+
+impl Editor {
+    pub(super) fn shooter_page(&mut self, ui: &mut Ui, body: Rect, actions: &mut Vec<Do>) {
+        let (c, time) = (self.colours, self.time);
+        let page = &mut self.shooter;
+        if page.looked.is_none_or(|t| time - t > 5.0) {
+            page.looked = Some(time);
+            page.known = shooter::known_folder().and_then(|f| shooter::maps_of(&f).ok().map(|m| (f, m)));
+        }
+        let wide = (body.width() * 0.44).clamp(360.0, 560.0);
+        let left = Rect::from_min_size(body.min, vec2(wide, body.height()));
+        let right = Rect::from_min_max(pos2(left.right() + 14.0, body.top()), body.max);
+        w::float(ui, &c, left, 24.0);
+        w::column(ui, "shooter", left.shrink(24.0), |ui| {
+            ui.spacing_mut().item_spacing.y = 10.0;
+            let g = look::galley(ui.painter(), "A tactical shooter, ready to play", 27.0, 650.0, c.ink, ui.available_width());
+            let (q, _) = ui.allocate_exact_size(g.size(), Sense::hover());
+            ui.painter().galley(q.min, g, c.ink);
+            w::about(ui, &c, "Precise movement, recoil, bots, drills with their own editor, skins with their animations, and every setting that such a game needs. It is ValEngine, rewritten in Rust inside Railshot.");
+            ui.add_space(4.0);
+            if page.known.is_some() {
+                if w::wide(ui, &c, "Open its main menu", Some(icon::PLAY), Kind::Hot) {
+                    actions.push(Do::Shooter(Ask::Open(shooter::MENU.into())));
+                }
+                if w::wide(ui, &c, "Try skins on the range", Some(icon::LOOK), Kind::Plain) {
+                    actions.push(Do::Shooter(Ask::Open("Skins".into())));
+                }
+                if w::wide(ui, &c, "Use another folder", Some(icon::FOLDER), Kind::Plain) {
+                    actions.push(Do::Shooter(Ask::Folder));
+                }
+            } else {
+                w::about(ui, &c, "Its maps, weapons and sounds are read from a folder on your PC. Show Railshot the folder that ValEngine is in, once.");
+                if w::wide(ui, &c, "Choose the folder of ValEngine", Some(icon::FOLDER), Kind::Hot) {
+                    actions.push(Do::Shooter(Ask::Folder));
+                }
+            }
+            match &page.said {
+                Some(Err(e)) => w::about(ui, &c, &format!("That did not work: {e}.")),
+                Some(Ok(s)) => w::about(ui, &c, s),
+                None => {}
+            }
+            if let Some((f, _)) = &page.known {
+                ui.add_space(4.0);
+                w::label(ui, &c, "Folder");
+                w::about(ui, &c, &f.display().to_string());
+            }
+            ui.add_space(4.0);
+            w::about(ui, &c, "What is in that folder stays on your PC. Railshot never copies it into a project or an exported game.");
+        });
+        w::float(ui, &c, right, 24.0);
+        w::column(ui, "shooter maps", right.shrink(24.0), |ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
+            w::title(ui, &c, "Maps");
+            match page.known.as_ref().map(|k| &k.1[..]) {
+                None => w::about(ui, &c, "They show up here once the folder is chosen."),
+                Some([]) => w::about(ui, &c, "There is no map in this folder yet. The skins range works without one."),
+                Some(maps) => {
+                    for m in maps {
+                        if w::wide(ui, &c, &shooter::spoken(m), Some(icon::SCENE), Kind::Plain) {
+                            actions.push(Do::Shooter(Ask::Open(m.clone())));
+                        }
+                    }
+                }
+            }
+        });
+    }
+}

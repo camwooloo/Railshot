@@ -8,7 +8,7 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 
 ```powershell
 .\target\release\railshot.exe          # play (F1 editor, F11 full screen, Esc frees the mouse)
-.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, looks, blocks, effects, menus, cutscenes, music, controls or roblox starts there
+.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, looks, blocks, effects, menus, cutscenes, music, controls, roblox or shooter starts there
 .\target\release\railshot.exe --edit   # start in the editor
 .\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
@@ -62,6 +62,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `kit.rs`, `kit/` | Building blocks and the walking figure, made in code. Never add weapons to them |
 | `menu/` | Menus and displays: `mod.rs` the format, `theme.rs`, `layout.rs`, `paint.rs`, `run.rs` in a running game, `photo.rs` pictures without a graphics card, `desk.rs` the open one, `guide.rs` and `tools.rs` for AI tools, `ready/` the ready-made ones, `badge.rs` and `badge/` animated badges. `app/menus.rs` joins them with keys, gamepad and settings |
 | `roblox.rs`, `roblox/` | Games for Roblox: `write.rs` the place file, `read.rs` bringing one in, `run.rs` and `world/` Roblox's own objects for trying a game out, `screen.rs` its screens, `ready/` ready-made scripts, `publish.rs` sending it, `guide.rs` and `tools.rs` for AI tools |
+| `shooter.rs`, `app/shooting.rs`, `editor/shooter.rs`, `crates/valengine` | The tactical shooter: ValEngine in Rust, with a renderer, physics and menus of its own. The first joins it with our window, keys, sound and AI tools, the last is the page to open it from |
 | `starters.rs` | The starter games. A test plays each of them to the end |
 | `sound.rs`, `audio.rs` | How the built-in sounds are made, and playing them |
 | `studio/` | Music and sound effects: `piece.rs` the format, `voice.rs` and `drums.rs` instruments, `effects.rs`, `mix.rs`, `measure.rs`, `presets.rs`, `maker.rs` for games, `live.rs` for listening, `panel.rs` and `board.rs` the editor, `guide.rs` and `tools.rs` for AI tools |
@@ -257,6 +258,14 @@ Read `roblox_guide`, then `start_roblox_game`, `write_roblox_script`, `play`, `p
 - Blocks become Roblox parts in `kit/solids.rs`, which works them out from their shape. Keep small things at a few parts.
 - The key for publishing lies in the person's own folder. It never goes into a project, an answer to AI tools or a log. `publish_roblox` only when the person asks for it. Tests send to a stand-in, never to Roblox.
 - To work on the page alone: `DESK=Roblox cargo test -p railshot every_button`, and pictures of it with `DESIGNER=folder cargo test -p railshot a_roblox_script`.
+
+## The tactical shooter
+
+`crates/valengine` is a conversion of ValEngine (C++, GPL-3.0) that behaves exactly like the original: keep its numbers, its order of steps and its look.
+- Its maps, weapons, skins and sounds are read from a folder that the person chooses once, on the page Shooter or with `--shooter-data`. Nothing from such a folder may ever get into this repository, a project or an exported game.
+- It runs in place of a scene, in the same window and on the same graphics card. Until somebody opens it, nothing of it is loaded and it costs nothing. Keep it that way, and keep shooter things out of the core.
+- AI tools: `open_shooter`, `play_shooter` (time only goes on while it plays), `get_shooter`, `take_screenshot` and `close_shooter`. In it, Z is up.
+- To work on it: `cargo test -p valengine`, and `railshot --shooter MAP --shooter-data FOLDER`.
 
 ## Music and sound effects
 

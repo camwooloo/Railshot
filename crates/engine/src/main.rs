@@ -44,6 +44,7 @@ mod save;
 mod scene;
 mod script;
 mod ship;
+mod shooter;
 mod solid;
 mod sound;
 mod starters;
@@ -61,12 +62,14 @@ railshot [options]
   --program           the program as people see it: its home page first, with everything else in the same window
   --edit              start in the editor (F1 switches at any time)
   --open PART         with --program or --edit: start in scene, land, characters, looks, blocks, effects, menus,
-                      cutscenes, music or controls
+                      cutscenes, music, controls, roblox or shooter
   --import FILE       with --edit: bring in a model and put it in the scene
   --scene NAME        open scenes/NAME.json
   --game NAME         start a ready-made game: village-quest, neon-city, side-platformer, sky-islands,
                       dungeon-escape, top-down-forest, moon-base,
                       shrine-hill, ember-ruins, raider-keep, wild-valley or blank
+  --shooter MAP       open the tactical shooter: Menu, or the name of a map in its data folder
+  --shooter-data FOLDER  the folder of ValEngine for it, remembered for the next time
   --style NAME        the graphics style for --game, such as cartoon
   --size WxH          size of the picture, such as 2560x1440
   --fullscreen        fill the screen (F11 switches at any time)
@@ -123,6 +126,8 @@ pub struct Args {
     pub render: render::Options,
     /// A game for players, without anything of the editor: an exported one, or a try of how it will be.
     pub player: Option<ship::Shipped>,
+    /// Begin in the tactical shooter.
+    pub shooter: Option<shooter::Start>,
 }
 
 impl Args {
@@ -152,6 +157,7 @@ impl Args {
             place: None,
             render: render::Options::default(),
             player: None,
+            shooter: None,
         }
     }
 }
@@ -169,12 +175,14 @@ fn args() -> Result<Args, String> {
             "--open" => {
                 use railshot_front::home::Desk;
                 let v = value()?;
-                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, land, characters, looks, blocks, effects, menus, cutscenes, music, controls or roblox"))?);
+                a.open = Some(Desk::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&v)).ok_or(format!("'{v}' is not scene, land, characters, looks, blocks, effects, menus, cutscenes, music, controls, roblox or shooter"))?);
             }
             "--program" => (a.program, a.edit) = (true, true),
             "--import" => a.import = Some(PathBuf::from(value()?)),
             "--scene" => a.scene = Some(value()?),
             "--game" => a.game = Some(value()?),
+            "--shooter" => a.shooter.get_or_insert_default().map = value()?,
+            "--shooter-data" => a.shooter.get_or_insert_default().folder = PathBuf::from(value()?),
             "--style" => a.style = Some(value()?),
             "--size" => {
                 let v = value()?;

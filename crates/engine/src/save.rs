@@ -253,6 +253,10 @@ pub struct Store {
 }
 
 impl Store {
+    /// Of whoever plays.
+    pub fn folder(&self) -> Option<&Path> {
+        self.place.as_ref().map(Place::folder)
+    }
     pub fn new(place: Place, usual: Controls) -> Self {
         let file = place.0.join("settings.json");
         let own = match std::fs::read(&file) {

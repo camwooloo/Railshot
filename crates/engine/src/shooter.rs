@@ -1,0 +1,509 @@
+//! The tactical shooter: ValEngine in Rust, in the crate `valengine`, as a game in our window. Here is only what joins the two:
+//! the keys and the mouse, the sound, the time, and what AI tools ask of it. Nothing of it runs or is loaded until somebody opens it.
+
+use kira::backend::DefaultBackend;
+use kira::sound::{Sound, SoundData};
+use kira::{AudioManager, AudioManagerSettings, Frame, info::Info};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use valengine::app::input::Input;
+use valengine::app::menu::{Cursor, typing::Clipboard};
+use valengine::app::{App, Options};
+use valengine::audio::mixer::{self, Output};
+use valengine::settings::Settings;
+use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::window::CursorIcon;
+
+/// What its materials need from the graphics card, where there is one that has it.
+pub const WANTS: wgpu::Features = valengine::render::gpu::NEEDS.union(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM);
+/// The main menu, and the place without any map.
+pub const MENU: &str = "Menu";
+/// Steps of a try without a window.
+const STEP: Duration = Duration::from_micros(15_625);
+
+/// Where to begin, and with what.
+#[derive(Clone, Debug, Default)]
+pub struct Start {
+    /// The folder of ValEngine, or its `data` folder. Empty: the one of the last time.
+    pub folder: PathBuf,
+    /// The name of a map, or `Menu`, `Skins` or `Rhythm`.
+    pub map: String,
+    pub drill: Option<PathBuf>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Kept {
+    folder: PathBuf,
+}
+
+fn kept_in() -> Option<PathBuf> {
+    Some(crate::runs::home()?.join("shooter.json"))
+}
+
+/// The folder that was used the last time, if it is still there.
+pub fn known_folder() -> Option<PathBuf> {
+    let text = std::fs::read_to_string(kept_in()?).ok()?;
+    serde_json::from_str::<Kept>(&text).ok().map(|k| k.folder).filter(|f| f.is_dir())
+}
+
+/// The data folder in what somebody has chosen: itself, or the one inside.
+fn data_in(folder: &Path) -> Result<PathBuf, String> {
+    let has = |d: &Path| d.join("Game.hud").is_file() || d.join("WeaponStats.txt").is_file() || !App::maps_in(d).is_empty();
+    let inside = folder.join("data");
+    [inside, folder.into()].into_iter().find(|d| has(d)).ok_or(format!("{} is not a folder of ValEngine: it has no maps and no interface in it", folder.display()))
+}
+
+pub fn maps_of(folder: &Path) -> Result<Vec<String>, String> {
+    data_in(folder).map(|d| App::maps_in(&d))
+}
+/// The name of a map as people read it.
+pub fn spoken(map: &str) -> String {
+    let t = valengine::app::menu::map_title(map).to_lowercase();
+    let mut c = t.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+/// Remember the folder for the next time.
+pub fn keep_folder(folder: &Path) -> Result<PathBuf, String> {
+    let data = data_in(folder)?;
+    if let Some(f) = kept_in() {
+        let _ = f.parent().map(std::fs::create_dir_all);
+        crate::runs::write(&f, &Kept { folder: folder.into() })?;
+    }
+    Ok(data)
+}
+
+/// The file of a drill that was made in the editor.
+pub fn drill_in(folder: &Path, map: &str, name: &str) -> Result<PathBuf, String> {
+    let data = data_in(folder)?;
+    let all = [data.parent().unwrap_or(&data).join("drills")];
+    let find = |d: &PathBuf| [d.join(format!("{name}.drill")), d.join(map).join(format!("{name}.drill"))].into_iter().find(|f| f.is_file());
+    all.iter().find_map(find).ok_or(format!("there is no drill '{name}'"))
+}
+
+/// Time for the whole shooter. It stands still while nobody looks, and goes on in steps for AI tools.
+struct Time(Mutex<(Duration, Option<Instant>)>);
+
+impl Time {
+    fn now(&self) -> Duration {
+        let t = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        t.0 + t.1.map_or(Duration::ZERO, |s| s.elapsed())
+    }
+    fn run(&self, on: bool) {
+        let now = self.now();
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = (now, on.then(Instant::now));
+    }
+    fn add(&self, d: Duration) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).0 += d;
+    }
+}
+
+/// Everything that is heard, in one stream that never ends. The sound card may want another rate.
+struct Stream {
+    from: Output,
+    block: Vec<[f32; 2]>,
+    /// Between which two of them we are.
+    at: f64,
+    last: [f32; 2],
+}
+
+impl Stream {
+    fn next(&mut self, step: f64) -> Frame {
+        while self.at >= self.block.len() as f64 {
+            self.at -= self.block.len() as f64;
+            self.last = self.block.last().copied().unwrap_or_default();
+            self.block.resize(64, [0.0; 2]);
+            self.from.fill(&mut self.block);
+        }
+        let i = self.at as usize;
+        let (a, b) = (if i == 0 { self.last } else { self.block[i - 1] }, self.block[i]);
+        let part = (self.at - i as f64) as f32;
+        self.at += step;
+        Frame { left: a[0] + (b[0] - a[0]) * part, right: a[1] + (b[1] - a[1]) * part }
+    }
+}
+
+impl Sound for Stream {
+    fn process(&mut self, out: &mut [Frame], dt: f64, _: &Info) {
+        let step = dt * f64::from(mixer::RATE);
+        out.iter_mut().for_each(|f| *f = self.next(step));
+    }
+    fn finished(&self) -> bool {
+        false
+    }
+}
+
+impl SoundData for Stream {
+    type Error = std::convert::Infallible;
+    type Handle = ();
+    fn into_sound(self) -> Result<(Box<dyn Sound>, ()), Self::Error> {
+        Ok((Box::new(self), ()))
+    }
+}
+
+/// The clipboard of the computer, for the codes of crosshairs and drills.
+struct Shared(egui_winit::clipboard::Clipboard);
+
+impl Clipboard for Shared {
+    fn read(&mut self) -> Option<String> {
+        self.0.get()
+    }
+    fn write(&mut self, text: &str) {
+        self.0.set_text(text.into());
+    }
+}
+
+/// What has to happen after a frame.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Then {
+    GoOn,
+    /// Another place, which takes a moment to open.
+    Move,
+    Leave,
+}
+
+pub struct Shooter {
+    app: App,
+    options: Options,
+    time: Arc<Time>,
+    hands: Input,
+    /// Let go since the last frame. They count as held for one frame, however short the press was.
+    let_go: Vec<usize>,
+    /// Less than a count of the mouse.
+    rest: [f64; 2],
+    settings_file: PathBuf,
+    /// Silent without one.
+    speakers: Option<AudioManager<DefaultBackend>>,
+    alone: bool,
+}
+
+/// Letters as they are in Windows, or others that are free.
+fn font(names: &[&str]) -> Option<Arc<[u8]>> {
+    let folder = std::env::var_os("WINDIR").map_or("C:\\Windows".into(), PathBuf::from).join("Fonts");
+    names.iter().find_map(|n| std::fs::read(folder.join(n)).ok()).map(Into::into)
+}
+
+fn plain_font() -> Option<Arc<[u8]>> {
+    egui::FontDefinitions::default().font_data.get("Ubuntu-Light").map(|f| f.font.as_ref().as_ref().into())
+}
+
+fn open(r: &crate::render::Renderer, size: (u32, u32), options: &Options, settings: Settings, speakers: &mut Option<AudioManager<DefaultBackend>>, time: &Arc<Time>, clipboard: bool) -> App {
+    let (device, queue, format) = r.gear();
+    let player = speakers.as_mut().and_then(|m| {
+        let t = time.clone();
+        let (player, from) = mixer::mixer(Box::new(move || t.now().as_secs_f64()), 1);
+        m.play(Stream { from, block: vec![], at: 0.0, last: [0.0; 2] }).ok().map(|()| player)
+    });
+    let mut app = App::new(device, queue, format, size, options.clone(), settings, player, time.now().as_secs_f64());
+    if clipboard {
+        // SAFETY: it gets no handle that could go away.
+        app.set_clipboard(Box::new(Shared(unsafe { egui_winit::clipboard::Clipboard::new(None) })));
+    }
+    app
+}
+
+impl Shooter {
+    /// `own`: the folder of whoever plays. `alone`: without a window and sound, and the time goes on only when somebody asks.
+    pub fn new(r: &crate::render::Renderer, size: (u32, u32), start: &Start, own: &Path, alone: bool, mute: bool) -> Result<Self, String> {
+        if !r.gear().0.features().contains(valengine::render::gpu::NEEDS) {
+            return Err("this graphics card lacks something that the shooter draws with".into());
+        }
+        let folder = if start.folder.as_os_str().is_empty() { known_folder() } else { Some(start.folder.clone()) };
+        let folder = folder.ok_or("choose the folder of ValEngine first. Its data folder holds the maps, weapons and sounds")?;
+        let data = data_in(&folder)?;
+        let map = if start.map.is_empty() { MENU } else { &start.map };
+        if map != MENU && map != "Skins" && !data.join(format!("{map}.map")).is_file() {
+            return Err(format!("there is no map '{map}'. There are: {}", App::maps_in(&data).join(", ")));
+        }
+        let text = font(&["segoeui.ttf"]).or_else(plain_font).ok_or("there are no letters to write with")?;
+        let bold = font(&["segoeuib.ttf"]).unwrap_or_else(|| text.clone());
+        let symbols = ["seguisym.ttf", "YuGothM.ttc"].iter().filter_map(|n| font(&[n])).collect();
+        let time = Arc::new(Time(Mutex::new((Duration::from_secs(1000), None))));
+        time.run(!alone);
+        let clock = time.clone();
+        // AI tools never start the reader of the installed game.
+        let home = if alone { PathBuf::new() } else { data.parent().unwrap_or(&data).to_path_buf() };
+        let usual = data.parent().unwrap_or(&data).to_path_buf();
+        let options = Options {
+            map: data.join(format!("{map}.map")),
+            home,
+            data,
+            version: concat!("in Railshot ", env!("CARGO_PKG_VERSION")).into(),
+            weapon: String::new(),
+            agent: String::new(),
+            seed: None,
+            waits: alone,
+            clock: Some(Arc::new(move || clock.now())),
+            keeps: !alone,
+            font: text,
+            symbols,
+            bold,
+        };
+        let settings_file = own.join("shooter.ini");
+        let mut settings = Settings::default();
+        if !settings.load(&settings_file) {
+            // The first time, those of ValEngine itself.
+            for place in ["settings.ini", "play/settings.ini"] {
+                if settings.load(&usual.join(place)) {
+                    break;
+                }
+            }
+        }
+        let mut speakers = if alone || mute { None } else { AudioManager::new(AudioManagerSettings::default()).ok() };
+        let app = open(r, size, &options, settings, &mut speakers, &time, !alone);
+        let mut s = Self { app, options, time, hands: Input::default(), let_go: vec![], rest: [0.0; 2], settings_file, speakers, alone };
+        s.begin(start.drill.as_deref());
+        Ok(s)
+    }
+
+    fn begin(&mut self, drill: Option<&Path>) {
+        if self.app.place() == MENU {
+            self.app.open_page(0, 0);
+        }
+        if let Some(d) = drill {
+            self.app.play_drill(d);
+        }
+    }
+
+    /// The place that was chosen in this one.
+    pub fn move_on(&mut self, r: &crate::render::Renderer, size: (u32, u32)) {
+        let Some(next) = self.app.next.take() else { return };
+        self.options.map = self.options.data.join(format!("{}.map", next.map));
+        self.options.weapon.clear();
+        self.app.close();
+        let settings = self.app.settings.clone();
+        self.save();
+        // What is being read from the game goes on.
+        let mut app = open(r, size, &self.options, settings, &mut self.speakers, &self.time, !self.alone);
+        std::mem::swap(&mut app.carried, &mut self.app.carried);
+        app.dpi = self.app.dpi;
+        self.app = app;
+        self.begin(next.drill.as_deref());
+    }
+
+    fn save(&self) {
+        if self.alone {
+            return;
+        }
+        let _ = self.settings_file.parent().map(std::fs::create_dir_all);
+        if let Err(e) = self.app.settings.save(&self.settings_file) {
+            eprintln!("the settings of the shooter could not be saved: {e}");
+        }
+    }
+    /// Before it goes.
+    pub fn close(&mut self) {
+        self.app.close();
+        self.save();
+    }
+
+    pub fn resize(&mut self, w: u32, h: u32) {
+        if w > 0 && h > 0 {
+            self.app.resize(w, h);
+        }
+    }
+    /// Somebody opens or hides the window.
+    pub fn set_alone(&mut self, alone: bool) {
+        (self.alone, self.hands) = (alone, Input::default());
+        self.time.run(!alone);
+    }
+
+    fn hold(&mut self, key: usize, down: bool) {
+        if down {
+            self.let_go.retain(|k| *k != key);
+            self.hands.down[key] = true;
+        } else {
+            self.let_go.push(key);
+        }
+    }
+    fn key(&mut self, event: &KeyEvent) {
+        let down = event.state == ElementState::Pressed;
+        if let Some(key) = windows_key(event).filter(|_| !event.repeat || self.app.types()) {
+            self.hold(key, down);
+        }
+        // A key that was already held does not start a search.
+        if down && (!event.repeat || self.app.types()) {
+            self.hands.text.extend(event.text.iter().flat_map(|t| t.chars()).filter(|c| !c.is_control()));
+        }
+    }
+    pub fn event(&mut self, event: &WindowEvent, pixels_per_point: f32) {
+        self.app.dpi = pixels_per_point;
+        match event {
+            WindowEvent::KeyboardInput { event, .. } => self.key(event),
+            WindowEvent::CursorMoved { position, .. } => self.hands.pointer = Some([position.x as f32, position.y as f32]),
+            WindowEvent::CursorLeft { .. } => self.hands.pointer = None,
+            WindowEvent::MouseInput { state, button, .. } => {
+                let key = match button {
+                    MouseButton::Left => 1,
+                    MouseButton::Right => 2,
+                    MouseButton::Middle => 4,
+                    MouseButton::Back => 5,
+                    MouseButton::Forward => 6,
+                    MouseButton::Other(_) => return,
+                };
+                self.hold(key, *state == ElementState::Pressed);
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let turns = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => *y,
+                    MouseScrollDelta::PixelDelta(at) => at.y as f32 / 40.0,
+                };
+                if turns != 0.0 {
+                    self.hands.wheel[usize::from(turns < 0.0)] += turns.abs().ceil() as i32;
+                }
+            }
+            WindowEvent::Focused(on) => {
+                self.hands = Input { focused: *on, pointer: self.hands.pointer, ..Input::default() };
+                self.let_go.clear();
+            }
+            _ => {}
+        }
+    }
+    pub fn set_focus(&mut self, on: bool) {
+        self.hands.focused = on;
+    }
+    pub fn mouse(&mut self, x: f64, y: f64) {
+        for (i, d) in [x, y].into_iter().enumerate() {
+            self.rest[i] += d;
+            let whole = self.rest[i].trunc();
+            self.hands.mouse[i] += whole as i32;
+            self.rest[i] -= whole;
+        }
+    }
+
+    /// None: the game holds the mouse.
+    pub fn cursor(&self) -> Option<CursorIcon> {
+        self.app.cursor().map(|c| match c {
+            Cursor::Arrow => CursorIcon::Default,
+            Cursor::Text => CursorIcon::Text,
+            Cursor::Turn => CursorIcon::AllScroll,
+        })
+    }
+    /// The limit on frames that the player has chosen.
+    pub fn cap(&self) -> Option<f32> {
+        let s = &self.app.settings;
+        Some(if self.app.ui.menu_open { s.menu_fps } else { s.game_fps }).filter(|f| *f >= 1.0)
+    }
+    pub fn vsync(&self) -> bool {
+        self.app.settings.vsync > 0.0
+    }
+
+    pub fn frame(&mut self, window: &wgpu::TextureView) {
+        // Either one of a pair: Shift, Ctrl and Alt.
+        for (i, both) in [0xA0, 0xA2, 0xA4].into_iter().enumerate() {
+            self.hands.down[0x10 + i] = self.hands.down[both] || self.hands.down[both + 1];
+        }
+        self.app.frame(window, &self.hands, self.time.now().as_secs_f64());
+        for k in self.let_go.drain(..) {
+            self.hands.down[k] = false;
+        }
+        (self.hands.mouse, self.hands.wheel) = ([0; 2], [0; 2]);
+        self.hands.text.clear();
+    }
+    pub fn then(&mut self) -> Then {
+        if self.app.next.is_some() {
+            Then::Move
+        } else if self.app.quit {
+            Then::Leave
+        } else {
+            Then::GoOn
+        }
+    }
+
+    pub fn report(&self) -> Value {
+        self.app.report()
+    }
+    /// Play for a while without hands. `draw` gives every step its picture, which nobody looks at.
+    pub fn play(&mut self, args: &Value, mut draw: impl FnMut(&mut Self) -> Result<(), String>) -> Result<Value, String> {
+        let number = |k: &str| args[k].as_f64().map(|v| v as f32);
+        let mut keys = vec![];
+        for name in args["hold"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+            keys.push(self.app.key_for(name).ok_or(format!("'{name}' is nothing the player can do"))?);
+        }
+        self.app.close_menus();
+        if let Some(w) = args["weapon"].as_str() {
+            self.app.use_weapon(w, args["skin"].as_str().unwrap_or(""), true);
+        }
+        if let Some(n) = args["bots"].as_u64() {
+            self.app.set_bots(n.min(20) as u32);
+        }
+        self.app.look(number("yaw"), number("pitch"));
+        let aims = match args["aim"].as_str() {
+            Some("head") => Some(155.0),
+            Some("body") => Some(110.0),
+            None => None,
+            Some(other) => return Err(format!("'aim' is head or body, not '{other}'")),
+        };
+        let steps = (number("seconds").unwrap_or(1.0).clamp(0.0, 30.0) / STEP.as_secs_f32()).ceil().max(1.0) as u32;
+        self.time.run(false);
+        self.hands = Input::default();
+        for k in &keys {
+            self.hands.down[*k] = true;
+        }
+        for _ in 0..steps {
+            if let Some(up) = aims {
+                self.app.look_at_bot(up);
+            }
+            self.time.add(STEP);
+            draw(self)?;
+        }
+        self.hands = Input::default();
+        self.time.run(!self.alone);
+        Ok(self.report())
+    }
+    pub fn maps(&self) -> Value {
+        json!(App::maps_in(&self.options.data))
+    }
+}
+
+/// The number Windows gives a key, by the letter on it and not by its place.
+#[cfg(windows)]
+fn windows_key(event: &KeyEvent) -> Option<usize> {
+    use winit::platform::scancode::PhysicalKeyExtScancode;
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn MapVirtualKeyW(code: u32, kind: u32) -> u32;
+    }
+    const CODE_TO_KEY: u32 = 3;
+    let code = event.physical_key.to_scancode()?;
+    // SAFETY: it only looks a number up.
+    let key = unsafe { MapVirtualKeyW(code, CODE_TO_KEY) } as usize;
+    (1..256).contains(&key).then_some(key)
+}
+
+#[cfg(not(windows))]
+fn windows_key(event: &KeyEvent) -> Option<usize> {
+    use winit::keyboard::{KeyCode as K, PhysicalKey};
+    let PhysicalKey::Code(code) = event.physical_key else { return None };
+    let name = format!("{code:?}");
+    if let Some(l) = name.strip_prefix("Key").or(name.strip_prefix("Digit")).filter(|l| l.len() == 1) {
+        return Some(l.as_bytes()[0] as usize);
+    }
+    if let Some(n) = name.strip_prefix('F').and_then(|n| n.parse::<usize>().ok()) {
+        return Some(0x6F + n);
+    }
+    Some(match code {
+        K::Escape => 0x1B,
+        K::Space => 0x20,
+        K::Tab => 0x09,
+        K::Enter => 0x0D,
+        K::Backspace => 0x08,
+        K::Delete => 0x2E,
+        K::ShiftLeft => 0xA0,
+        K::ShiftRight => 0xA1,
+        K::ControlLeft => 0xA2,
+        K::ControlRight => 0xA3,
+        K::AltLeft => 0xA4,
+        K::AltRight => 0xA5,
+        K::ArrowLeft => 0x25,
+        K::ArrowUp => 0x26,
+        K::ArrowRight => 0x27,
+        K::ArrowDown => 0x28,
+        K::Home => 0x24,
+        K::End => 0x23,
+        _ => return None,
+    })
+}

@@ -24,6 +24,7 @@ use crate::runs::{self, Measuring, Run, Turn};
 use crate::scene::PlayerKind;
 use crate::editor::export::{self, Ship};
 use crate::ship::face::Face;
+use crate::shooter::{self, Shooter};
 use crate::ship::{self, Project};
 use crate::script;
 use crate::tray;
@@ -264,6 +265,7 @@ struct Walk {
 }
 
 mod menus;
+mod shooting;
 
 struct Engine {
     /// The name of this test.
@@ -351,6 +353,11 @@ struct Engine {
     walk: Option<Walk>,
     /// Only there while a person plays in the window, and the project has an application id.
     discord: Option<Discord>,
+    /// The tactical shooter has the window. Everything else waits behind it.
+    shooter: Option<Box<Shooter>>,
+    shooter_soon: Option<shooter::Start>,
+    /// The program was started for it alone, and ends with it.
+    shooter_only: bool,
     quit: bool,
 }
 
@@ -446,6 +453,9 @@ impl Engine {
             overlay: Overlay::default(),
             walk: None,
             discord: None,
+            shooter: None,
+            shooter_soon: args.shooter.clone(),
+            shooter_only: args.shooter.is_some() && !args.program,
             quit: false,
         };
         if engine.face.is_some() {
@@ -459,7 +469,7 @@ impl Engine {
         } else if args.player.is_some() {
             engine.play_soon = true;
             return Ok(engine);
-        } else if !args.edit {
+        } else if !args.edit && args.shooter.is_none() {
             engine.start_play();
         }
         let home = if args.program { Home::new()? } else { Home::guest(engine.doc.root.clone()) };
@@ -561,11 +571,11 @@ impl Engine {
             self.in_use = in_use;
             self.set_pace();
         }
-        let idle = self.hidden && self.bench.is_none() && self.queue.is_none() && self.walk.is_none();
+        let idle = self.hidden && self.shooter.is_none() && self.bench.is_none() && self.queue.is_none() && self.walk.is_none();
         if idle && now - self.last_drawn > if in_use { KEEP_CARD_IN_USE } else { KEEP_CARD } {
             self.let_card_go();
         }
-        if idle && now - self.last_asked > FORGOTTEN || self.run.as_ref().is_some_and(Run::told_to_stop) {
+        if (idle || self.hidden && self.shooter.is_some()) && now - self.last_asked > FORGOTTEN || self.run.as_ref().is_some_and(Run::told_to_stop) {
             self.keep_unsaved();
             self.quit = true;
         }
@@ -593,6 +603,9 @@ impl Engine {
             return Ok(());
         }
         self.hidden = hidden;
+        if let Some(s) = &mut self.shooter {
+            s.set_alone(hidden);
+        }
         self.editor.studio.silence();
         if hidden {
             self.capture(false);
@@ -810,6 +823,12 @@ impl Engine {
     }
 
     fn mouse(&mut self, x: f32, y: f32) {
+        if let Some(s) = &mut self.shooter {
+            if self.captured {
+                s.mouse(x.into(), y.into());
+            }
+            return;
+        }
         if !self.captured {
             return;
         }
@@ -834,6 +853,9 @@ impl Engine {
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, event: WindowEvent) {
+        if self.shooter_event(el, &event) {
+            return;
+        }
         let to_ui = !(self.captured && matches!(event, WindowEvent::CursorMoved { .. }));
         if to_ui && !self.captured && frame::pulled(&self.window, &self.ctx, &event) {
             return;
@@ -983,6 +1005,9 @@ impl Engine {
 
     /// The limit on frames right now, if there is one.
     fn cap(&self) -> Option<f32> {
+        if let Some(s) = self.shooter.as_ref().filter(|_| !self.hidden) {
+            return if self.focused { s.cap() } else { Some(BACKGROUND_FPS) };
+        }
         if self.queue.is_some() {
             return Some(10.0);
         }
@@ -1000,7 +1025,7 @@ impl Engine {
     }
     /// Nothing moves by itself, so the window is only painted when something happens.
     fn calm(&self) -> bool {
-        !self.hidden && self.play.is_none() && self.bench.is_none() && self.queue.is_none() && self.making.is_none() && self.face.is_none() && self.editor.calm()
+        !self.hidden && self.shooter.is_none() && self.shooter_soon.is_none() && self.play.is_none() && self.bench.is_none() && self.queue.is_none() && self.making.is_none() && self.face.is_none() && self.editor.calm()
     }
     fn wait_until(&self) -> Option<Instant> {
         if self.calm() {
@@ -1062,6 +1087,9 @@ impl Engine {
         self.look_around(now);
         self.move_up(now);
         self.join_card(false)?;
+        if self.shooter_frame(now)? {
+            return Ok(());
+        }
         if self.play_soon && self.renderer.is_some() {
             self.play_soon = false;
             self.start_play();
@@ -1636,6 +1664,10 @@ impl Engine {
             }
             Action::Ship(s) => self.ship(s).unwrap_or_else(|e| Some(format!("It could not be done: {e}"))),
             Action::Roblox(a) => self.roblox(a),
+            Action::Shooter(a) => {
+                self.shooter_wish(a);
+                None
+            }
             Action::Do(n) => self.go(n, el)?,
             Action::AskFirst(n) => {
                 if self.editor.ask_first(&mut self.doc, n.clone()) { None } else { self.go(n, el)? }
@@ -2138,6 +2170,9 @@ impl Engine {
             }
             return;
         }
+        if let Some(done) = self.answer_shooter(&r.command, &r.args) {
+            return drop(r.reply.send(done));
+        }
         // These two answer later.
         match r.command.as_str() {
             "benchmark" => {
@@ -2327,20 +2362,9 @@ impl Engine {
                     renderer.render(&view, time, exposure)?;
                 }
                 let ui = args["with_interface"].as_bool().unwrap_or(false);
-                let mut image = renderer.screenshot(ui)?;
+                let image = renderer.screenshot(ui)?;
                 self.end_turn(turn, began);
-                if args["full_size"] != true {
-                    while image.width > 1600 {
-                        image = image.half();
-                    }
-                }
-                let png = image.png()?;
-                if let Some(name) = args["save_as"].as_str() {
-                    let folder = self.doc.root.join("reports");
-                    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-                    std::fs::write(folder.join(format!("{}.png", crate::assets::plain_name(name)?)), &png).map_err(|e| e.to_string())?;
-                }
-                Ok(json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(png) }))
+                answer_picture(&self.doc.root, image, args)
             }
             "preview_effect" => {
                 if self.play.is_some() || self.bench.is_some() {
@@ -2705,6 +2729,21 @@ fn round(v: Vec3) -> [f32; 3] {
     v.to_array().map(|x| (x * 1000.0).round() / 1000.0)
 }
 
+/// A screenshot for AI tools.
+fn answer_picture(root: &Path, mut image: render::Image, args: &Value) -> Result<Value, String> {
+    if args["full_size"] != true {
+        while image.width > 1600 {
+            image = image.half();
+        }
+    }
+    let png = image.png()?;
+    if let Some(name) = args["save_as"].as_str() {
+        let folder = root.join("reports");
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        std::fs::write(folder.join(format!("{}.png", crate::assets::plain_name(name)?)), &png).map_err(|e| e.to_string())?;
+    }
+    Ok(json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(png) }))
+}
 fn merge(into: &mut Value, from: Value) {
     if let (Value::Object(a), Value::Object(b)) = (into, from) {
         a.extend(b);

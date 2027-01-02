@@ -82,7 +82,7 @@ pub struct Tool {
     pub asks: [&'static str; 3],
 }
 
-pub const TOOLS: [Tool; 12] = [
+pub const TOOLS: [Tool; 13] = [
     Tool {
         name: "Scene",
         title: "Build a scene",
@@ -159,6 +159,13 @@ pub const TOOLS: [Tool; 12] = [
         about: "Build the map and write the scripts here, try it out, and get a real Roblox place.",
         icon: icon::CUBE,
         asks: ["Make a Roblox obby with ten stages that get harder.", "Turn my open scene into a Roblox game with coins and a shop.", "Find out why my Roblox script doesn't open the door."],
+    },
+    Tool {
+        name: "Shooter",
+        title: "Play a tactical shooter",
+        about: "Aim, movement, bots, drills and skins, with maps from a folder on your PC.",
+        icon: icon::SPEED,
+        asks: ["Open the shooter and walk from one site to the other.", "Play the first drill and tell me how many bots I missed.", "Make a drill for the last map I played."],
     },
     Tool {
         name: "AI tests",

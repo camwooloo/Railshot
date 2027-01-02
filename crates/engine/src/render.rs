@@ -811,6 +811,8 @@ pub struct Renderer {
     config: wgpu::SurfaceConfiguration,
     /// Where frames go while there is no window to show them in.
     offscreen: Option<Offscreen>,
+    can_copy: bool,
+    uncapped: wgpu::PresentMode,
     pub adapter_name: String,
     pub backend: String,
     /// Seconds the last frame spent waiting for the graphics card and the screen.
@@ -1301,6 +1303,9 @@ pub struct Base {
     adapter_name: String,
     backend: String,
     can_trace: bool,
+    /// The window can be read, for glass that blurs what is behind it.
+    can_copy: bool,
+    uncapped: wgpu::PresentMode,
     options: Options,
 }
 
@@ -1338,6 +1343,8 @@ impl Card {
         // All corners are in one buffer. The usual limit is too small for many detailed characters.
         limits.max_buffer_size = adapter.limits().max_buffer_size;
         limits.max_storage_buffer_binding_size = adapter.limits().max_storage_buffer_binding_size;
+        // The tactical shooter reads materials with more pictures than ours have.
+        limits.max_sampled_textures_per_shader_stage = adapter.limits().max_sampled_textures_per_shader_stage.clamp(limits.max_sampled_textures_per_shader_stage, 48);
         if can_trace {
             limits = limits.using_acceleration_structure_values(adapter.limits());
             limits.max_binding_array_elements_per_shader_stage = crate::rays::PICTURES;
@@ -1345,7 +1352,7 @@ impl Card {
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("railshot"),
             // The light buffer is half the size of the usual format. Every desktop card can draw to it.
-            required_features: adapter.features() & (timing | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS) | wgpu::Features::RG11B10UFLOAT_RENDERABLE
+            required_features: adapter.features() & (timing | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS | crate::shooter::WANTS) | wgpu::Features::RG11B10UFLOAT_RENDERABLE
                 | if can_trace { crate::rays::FEATURES } else { wgpu::Features::empty() },
             required_limits: limits,
             // SAFETY: ray queries are the only experimental part in use, and only while the person turns ray tracing on.
@@ -1368,6 +1375,7 @@ impl Card {
             .get_default_config(&adapter, size.width.max(1), size.height.max(1))
             .ok_or("the graphics card can't draw to this window")?;
         config.format = format;
+        let can_copy = caps.usages.contains(wgpu::TextureUsages::COPY_SRC);
         config.present_mode = if options.vsync { wgpu::PresentMode::Fifo } else { uncapped };
         config.desired_maximum_frame_latency = options.latency;
         config.usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
@@ -1378,7 +1386,7 @@ impl Card {
             jobs: vec![],
             screen: egui_wgpu::ScreenDescriptor { size_in_pixels: [config.width, config.height], pixels_per_point: 1.0 },
         };
-        Ok(Self { surface, base: Base { device, queue, config, adapter_name, backend, can_trace, options }, ui })
+        Ok(Self { surface, base: Base { device, queue, config, adapter_name, backend, can_trace, can_copy, uncapped, options }, ui })
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -1464,7 +1472,7 @@ impl Renderer {
 
     /// The slow part: everything that needs no window. Runs on any thread.
     pub fn make(base: Base) -> Self {
-        let Base { device, queue, config, adapter_name, backend, can_trace, options } = base;
+        let Base { device, queue, config, adapter_name, backend, can_trace, can_copy, uncapped, options } = base;
         let format = config.format;
         let timing = wgpu::Features::TIMESTAMP_QUERY;
         // Shapes.
@@ -1746,7 +1754,7 @@ impl Renderer {
 
         Self {
             reflex: Timing::new(&device, options.reflex),
-            surface: None, pane: None, device, queue, config, offscreen: None, adapter_name, backend, waited: 0.0, options, fine: false, in_passing: false,
+            surface: None, pane: None, device, queue, config, offscreen: None, can_copy, uncapped, adapter_name, backend, waited: 0.0, options, fine: false, in_passing: false,
             still_meshes: meshes.len(), figures: None, shapes, corner_count, can_trace, rays: None, ray_scene: None, meshes, levels, solid: blocks, hidden: Hidden::default(), loose: vec![], figures_seen: vec![], pieces: vec![], skins: vec![], no_skin, skin_layout, painter, instances, instance_capacity, batches: vec![],
             old_instances, placed: vec![], moved: false,
             order, order_capacity: 1024, probe_order, groups: vec![], seen: vec![], balls: vec![],
@@ -1802,7 +1810,7 @@ impl Renderer {
         }
         self.pane.as_ref().map(|p| p.id)
     }
-    fn window_size(&self) -> (u32, u32) {
+    pub fn window_size(&self) -> (u32, u32) {
         (self.config.width, self.config.height)
     }
 
@@ -2274,6 +2282,64 @@ impl Renderer {
         if self.offscreen.is_some() { "Offscreen".into() } else { format!("{:?}", self.config.present_mode) }
     }
 
+    /// For a game with a renderer of its own, which draws into this window.
+    pub fn gear(&self) -> (&wgpu::Device, &wgpu::Queue, wgpu::TextureFormat) {
+        (&self.device, &self.queue, self.config.format)
+    }
+    /// Such a game reads the window back, and chooses whether it follows the screen. None: the window is ours again.
+    pub fn lend(&mut self, vsync: Option<bool>) -> Result<(), String> {
+        if vsync.is_some() && !self.can_copy {
+            return Err("this graphics card can't read its own window back, which the shooter needs".into());
+        }
+        let (usage, mode) = (self.config.usage, self.config.present_mode);
+        self.config.usage = wgpu::TextureUsages::RENDER_ATTACHMENT | if vsync.is_some() { wgpu::TextureUsages::COPY_SRC } else { wgpu::TextureUsages::empty() };
+        self.config.present_mode = if vsync.unwrap_or(self.options.vsync) { wgpu::PresentMode::Fifo } else { self.uncapped };
+        if let Some(s) = self.surface.as_ref().filter(|_| (usage, mode) != (self.config.usage, self.config.present_mode)) {
+            s.configure(&self.device, &self.config);
+        }
+        Ok(())
+    }
+    /// The same in a picture, as large as the window.
+    pub fn picture_of(&self, draw: impl FnOnce(&wgpu::TextureView)) -> Image {
+        let (width, height) = self.window_size();
+        let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
+        let t = texture_for(&self.device, "picture", (width, height), self.config.format, 1, usage);
+        draw(&t.create_view(&Default::default()));
+        let mut rgba = valengine::render::renderer::read_picture(&self.device, &self.queue, &t);
+        for p in rgba.chunks_exact_mut(4) {
+            if self.config.format == wgpu::TextureFormat::Bgra8Unorm {
+                p.swap(0, 2);
+            }
+            p[3] = 255;
+        }
+        Image { width, height, rgba }
+    }
+    /// Lets somebody else draw the whole window. False: it can't be drawn to right now.
+    pub fn with_window(&mut self, draw: impl FnOnce(&wgpu::TextureView)) -> Result<bool, String> {
+        use wgpu::CurrentSurfaceTexture as C;
+        if let Some(o) = &self.offscreen {
+            draw(&o.target);
+            self.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| e.to_string())?;
+            return Ok(true);
+        }
+        let Some(surface) = &self.surface else { return Ok(false) };
+        let before = Instant::now();
+        let next = surface.get_current_texture();
+        self.waited = before.elapsed().as_secs_f32();
+        let output = match next {
+            C::Success(t) | C::Suboptimal(t) => t,
+            C::Outdated | C::Lost => {
+                surface.configure(&self.device, &self.config);
+                return Ok(false);
+            }
+            C::Timeout | C::Occluded => return Ok(false),
+            C::Validation => return Err("the graphics card refused the frame".into()),
+        };
+        draw(&output.texture.create_view(&Default::default()));
+        self.queue.present(output);
+        Ok(true)
+    }
+
     pub fn offscreen(&self) -> bool {
         self.offscreen.is_some()
     }
@@ -2287,7 +2353,7 @@ impl Renderer {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: self.config.format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
             });
             Offscreen { target: target.create_view(&Default::default()), sent: VecDeque::new() }

@@ -13,6 +13,7 @@ mod loadout;
 mod map_parts;
 pub mod menu;
 mod narration;
+mod outside;
 mod simulation;
 pub mod sound;
 mod spike_play;

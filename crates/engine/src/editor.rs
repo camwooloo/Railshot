@@ -13,6 +13,7 @@ mod looks;
 pub mod menus;
 mod pictures;
 pub mod roblox;
+pub mod shooter;
 mod scene;
 pub mod stage;
 mod view;
@@ -58,6 +59,8 @@ pub enum Action {
     Ship(export::Ship),
     /// Something for the page Roblox.
     Roblox(roblox::Ask),
+    /// Something for the page Shooter.
+    Shooter(shooter::Ask),
     Do(Next),
     /// The same, once the person has decided about changes that aren't saved.
     AskFirst(Next),
@@ -129,6 +132,7 @@ pub struct Editor {
     cutscenes: cutscenes::Page,
     pub controls: controls::Page,
     pub roblox: roblox::Page,
+    pub shooter: shooter::Page,
     stage: stage::Stage,
     pictures: pictures::Pictures,
     export: Option<export::Card>,
@@ -168,6 +172,7 @@ impl Editor {
             cutscenes: Default::default(),
             controls: Default::default(),
             roblox: Default::default(),
+            shooter: Default::default(),
             stage: Default::default(),
             pictures: Default::default(),
             export: None,
@@ -428,6 +433,9 @@ impl Editor {
         if desk == Desk::Roblox {
             return self.roblox_page(ui, body, head, doc, facts, actions);
         }
+        if desk == Desk::Shooter {
+            return self.shooter_page(ui, body, actions);
+        }
         let (whole, body) = (body, if desk == Desk::Cutscenes { cutscenes::screen(body, self.no_cutscenes(doc)) } else { body });
         self.view = body;
         let p = ui.painter().clone();
@@ -451,7 +459,7 @@ impl Editor {
             Desk::Blocks => self.blocks_page(ui, body, head, doc, facts, actions),
             Desk::Effects => self.effects_page(ui, body, head, doc, facts, actions),
             Desk::Cutscenes => self.cutscenes_page(ui, whole, head, doc, facts, actions),
-            Desk::Music | Desk::Menus | Desk::Controls | Desk::Roblox => {}
+            Desk::Music | Desk::Menus | Desk::Controls | Desk::Roblox | Desk::Shooter => {}
         }
     }
 
@@ -1055,6 +1063,9 @@ mod tests {
                         }).unwrap();
                         d.editor.roblox.turn_to(round / 12);
                     }
+                    if desk == Desk::Shooter {
+                        d.editor.shooter.example();
+                    }
                     if desk == Desk::Cutscenes && round % 12 == 0 {
                         if d.doc.scene.cutscenes.is_empty() && round > 0 {
                             d.doc.scene.cutscenes = example(&d.doc);
@@ -1094,7 +1105,9 @@ mod tests {
                     }
                     d.mouse(next.1, next.1 + vec2(pull, 0.0));
                 }
-                assert!(pressed.len() > 20, "{desk:?} only has {} buttons", pressed.len());
+                // This one only opens something else.
+                let few = if desk == Desk::Shooter { 5 } else { 20 };
+                assert!(pressed.len() > few, "{desk:?} only has {} buttons", pressed.len());
                 d.key(egui::Key::Escape, egui::Modifiers::NONE);
             }
         }
