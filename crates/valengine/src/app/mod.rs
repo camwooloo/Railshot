@@ -18,6 +18,7 @@ mod map_parts;
 pub mod menu;
 mod narration;
 mod outside;
+mod passages;
 pub mod rhythm;
 mod simulation;
 pub mod sound;
@@ -28,6 +29,7 @@ use crate::abilities::{AbilityInput, AbilityKit};
 use crate::app::host::Host;
 use crate::app::hud_style::HudStyle;
 use crate::audio::Speaker;
+use crate::audio::ambience::Ambience;
 use crate::audio::mixer;
 use crate::audio::narrator::Narrator;
 use crate::audio::surfaces::SurfaceSounds;
@@ -36,9 +38,10 @@ use crate::bots::agents::AgentPool;
 use crate::bots::draw::{BotLook, BotRenderer};
 use crate::bots::pose::BotSkeleton;
 use crate::maps::level::Level;
+use crate::maps::map_use::MapUse;
 use crate::maps::parts::{MapParts, PartState};
 use crate::maps::ways::Ways;
-use crate::math::{Vec3, vec3};
+use crate::math::{Vec3, length, vec3};
 use crate::modes::game_mode::{FULL_LIFE, GameMode, RESPAWN_DELAY};
 use crate::modes::narration::Narration;
 use crate::modes::scoreboard::Scoreboard;
@@ -208,6 +211,10 @@ pub struct App {
     parts: MapParts,
     parts_drawn: Vec<PartState>,
     part_sounds: map_parts::Heard,
+    /// Those that sound and may go on, each with its part, which who hears them walks by.
+    parts_heard: Vec<(usize, usize)>,
+    ambience: Ambience,
+    passages: passages::Passages,
     ways: Option<Arc<Ways>>,
     ways_loading: Later<Ways>,
 
@@ -493,6 +500,9 @@ impl App {
             parts: MapParts::default(),
             parts_drawn: Vec::new(),
             part_sounds: Vec::new(),
+            parts_heard: Vec::new(),
+            ambience: Ambience::new(4),
+            passages: Default::default(),
             ways: None,
             ways_loading: Later::default(),
             fight,
@@ -634,12 +644,15 @@ impl App {
         }
         if self.level.map.is_some() {
             self.level.start_from_map();
-            let (world, start) = (self.level.world().clone(), self.level.start.pos);
-            self.ways_loading = Later::new(move || {
-                let mut r = Ways::default();
-                r.find(&world, &[start]);
-                r
-            });
+            if let Some(m) = &mut self.level.map {
+                self.passages = passages::Passages::of(m);
+                m.collision.ropes = Arc::new(std::mem::take(&mut m.ropes));
+            }
+            self.fight.bots.uses = Some(MapUse::new(self.passages.portals.all.clone()));
+            self.find_ways();
+            if let Some(file) = &self.level.file {
+                self.ambience.open(file.with_extension("amb"));
+            }
         }
         self.drop_drawn_map();
         let Some(m) = &mut self.level.map else { return };
@@ -648,6 +661,32 @@ impl App {
         let parts = Arc::new(std::mem::take(&mut m.parts));
         self.parts = MapParts::new(parts, self.level.world_mut());
         self.place_parts();
+    }
+
+    /// Walking the whole map takes a moment: it goes on behind, over a copy, since the pieces of the map move meanwhile. In it every door is
+    /// open and nothing that breaks is there: who gets to one opens it or breaks it (`MapUse`).
+    fn find_ways(&mut self) {
+        let (mut world, start) = (self.level.world().clone(), self.level.start.pos);
+        for (k, p) in self
+            .level
+            .map
+            .iter()
+            .flat_map(|m| m.parts.iter().enumerate())
+        {
+            let still = length(p.opens) <= 0.0;
+            world.move_part(
+                k as i32,
+                p.opens,
+                p.turns != 0.0 || (still && p.life > 0.0),
+                0.0,
+            );
+        }
+        let portals = self.passages.portals.all.clone();
+        self.ways_loading = Later::new(move || {
+            let mut r = Ways::default();
+            r.find_with(&world, &[start], &portals);
+            r
+        });
     }
 
     /// What the scene already has does not stay in memory twice.
@@ -810,6 +849,8 @@ impl App {
             self.narrate();
         }
         self.update_chat();
+        self.follow_parts();
+        self.hear_map(playing);
         if let Some(p) = &self.player_of_sounds {
             p.borrow_mut().update(self.settings.volume);
         }
@@ -846,6 +887,14 @@ impl App {
         }
         self.v.end(window);
         self.clock.sum.1 += begun.elapsed().as_secs_f64() * 1000.0;
+    }
+
+    fn hear_map(&mut self, playing: bool) {
+        let on = self.has_sound && self.level.map.is_some() && !self.level.is_backdrop;
+        let on = on && !self.level.is_menu && self.editor.is_none() && playing;
+        let (eye, yaw) = (self.camera.eye, self.yaw);
+        let side = |at| combat::side(yaw, at, eye);
+        (self.ambience).update(&mut self.sound, on, eye, side, self.time, self.dt);
     }
 
     /// Before the program closes.

@@ -1,11 +1,12 @@
 //! Sound, as the game mixes it.
+pub mod ambience;
 pub mod event;
 pub mod hit_sounds;
 pub mod mixer;
 pub mod narrator;
 pub mod surfaces;
 
-use event::{Curves, Muffle, SoundEvent};
+use event::{Curves, Muffle, SoundEvent, Variation};
 use std::sync::Arc;
 
 /// The sound of a song in memory: what both speakers share and what sets them apart.
@@ -56,6 +57,22 @@ pub trait Speaker {
         which: i32,
     );
     fn follow(&mut self, e: &Arc<SoundEvent>, curves: &Curves, dist: f32, side: f32, which: i32);
+    /// A long sound, placed anew on every frame: its volume and its side. `from`: where in it, 0 to 1. Gives the number to ask for it.
+    fn start_wave(
+        &mut self,
+        _wave: &Arc<Variation>,
+        _around: bool,
+        _from: f32,
+        _ratio: f32,
+        _at: [f32; 2],
+    ) -> u32 {
+        0
+    }
+    fn place_wave(&mut self, _id: u32, _gain: f32, _side: f32) {}
+    fn is_wave_over(&self, _id: u32) -> bool {
+        true
+    }
+    fn end_wave(&mut self, _id: u32) {}
     /// Stops everything.
     fn mute_all(&mut self);
 }

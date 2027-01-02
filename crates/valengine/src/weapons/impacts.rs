@@ -1050,6 +1050,11 @@ impl Impacts {
         }
     }
 
+    /// It is going on, or can't be shown at all.
+    pub fn has_of_part(&self, effect: &str) -> bool {
+        self.file.is_none() || self.fx.has(&format!("part.{effect}"))
+    }
+
     pub fn end_of_part(&mut self, effect: &str) {
         self.fx.turn_off(&format!("part.{effect}"));
     }

@@ -6,11 +6,13 @@ use crate::bots::{BotGun, capsule_radius};
 use crate::drills::attack::Rehearsal;
 use crate::drills::plan::{DrillPlan, DrillSpot, OpenWay};
 use crate::drills::walker::{blocked_at, watched};
+use crate::maps::file::Portal;
 use crate::math::{Vec3, dot, length, up, vec3};
 use crate::physics::collision::World;
 use crate::settings::keys::{KEYS, WHEEL_DOWN, WHEEL_UP};
 use crate::spike::{BombSite, SpikeSpot};
 use std::path::PathBuf;
+use std::sync::Arc;
 pub use view::FlyKeys;
 
 const FAR: f32 = 20000.0;
@@ -73,6 +75,7 @@ struct Checked {
 
 pub struct DrillEditor {
     pub plan: DrillPlan,
+    portals: Arc<Vec<Portal>>,
     file: PathBuf,
     pub rehearsal: Rehearsal,
     pub eye: Vec3,
@@ -101,10 +104,11 @@ pub struct DrillEditor {
 }
 
 impl DrillEditor {
-    pub fn new(plan: DrillPlan, file: PathBuf, eye: Vec3) -> Self {
+    pub fn new(plan: DrillPlan, file: PathBuf, eye: Vec3, portals: Arc<Vec<Portal>>) -> Self {
         Self {
             rehearsal: Rehearsal::new(plan.spots.clone(), plan.defense),
             plan,
+            portals,
             file,
             eye,
             failed: false,
@@ -219,7 +223,7 @@ impl DrillEditor {
             }
             self.rehearsal.watched[i] = watched(s, start, world);
             if !walked {
-                c.blocked = blocked_at(s, world);
+                c.blocked = blocked_at(s, world, &self.portals);
             }
             c.spot = s.clone();
             c.start = start;

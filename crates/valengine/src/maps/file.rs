@@ -3,12 +3,27 @@ use crate::assets::materials::{Material, Texture, read_materials};
 use crate::assets::reader::{FileReader, Result};
 use crate::audio::event::{Curves, SoundEvent, read_event};
 use crate::math::*;
-use crate::physics::collision::{Blocks, World};
+use crate::physics::collision::{Blocks, FallZone, World};
+use crate::physics::rope::{Rope, TurnedZone};
 use crate::skeleton::Matrix;
 use bytemuck::{Pod, Zeroable};
 use std::path::Path;
 
-pub const MAP_VERSION: &[u8; 4] = b"TRMa";
+/// The ones that are read, the oldest first. In the first one the fall zones are boxes that do not turn.
+pub const MAP_VERSIONS: [&[u8; 4]; 8] = [
+    b"TRMa", b"TRMb", b"TRMc", b"TRMd", b"TRMe", b"TRMf", b"TRMg", b"TRMh",
+];
+/// The newest.
+pub const MAP_VERSION: &[u8; 4] = MAP_VERSIONS[7];
+
+/// What came with each of them.
+const TURNED_ZONES: usize = 1;
+const ROPES: usize = 2;
+const STEPS: usize = 3;
+const BY_THEMSELVES: usize = 4;
+const PORTALS: usize = 5;
+const TURNING: usize = 6;
+const PAINTED: usize = 7;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
@@ -40,6 +55,22 @@ pub struct Mesh {
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
     pub sections: Vec<Section>,
+    /// Empty, or twelve for each corner: three more layers of coordinates, two empty and the tangent.
+    pub more: Vec<f32>,
+}
+
+/// What the game paints a material with (tools/extractor, SceneryPrograms): one of `MapFile::programs` with its own numbers and textures.
+#[derive(Clone, Debug, Default)]
+pub struct Painted {
+    pub program: usize,
+    pub numbers: Vec<f32>,
+    pub textures: Vec<u32>,
+    /// How each one repeats, as in `PaintCpu`.
+    pub samplers: Vec<i32>,
+    /// The number that takes the moment its part broke.
+    pub since: Option<usize>,
+    /// The numbers at each step of the life of its part, from broken to whole.
+    pub lives: Vec<Vec<f32>>,
 }
 
 #[derive(Clone, Debug)]
@@ -69,10 +100,46 @@ pub struct PartPiece {
     pub index: usize,
     /// Glows with the life left.
     pub shows_life: bool,
+    /// When it breaks.
+    pub stays: bool,
+    /// With `Painted::lives`.
+    pub paints: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Switch {
+    /// As in the pieces, one row for each axis and the place in the last.
+    pub at: Matrix,
+    pub place: Vec3,
+    /// Pieces of it.
+    pub lamp: Option<usize>,
+    pub lever: Option<usize>,
+    /// Of the lever, which turns by `lever_turn` (radians) in `lever_time`.
+    pub pivot: Vec3,
+    pub axis: Vec3,
+    pub lever_turn: f32,
+    pub lever_time: f32,
+    /// cm
+    pub reach: f32,
+    /// Says how long it still takes to work.
+    pub counts: bool,
+    /// Its lamp has its own color while it works.
+    pub gem: bool,
+}
+
+/// A door that opens by itself: with somebody in `watched`, until nobody is there for `stays` seconds nor between its leaves. It waits
+/// `rests` seconds to open again, and moves in `curve` seconds, the first ones of `open_time` and the last ones of `close_time`.
+#[derive(Clone, Copy, Debug)]
+pub struct ByItself {
+    pub watched: TurnedZone,
+    pub doorway: TurnedZone,
+    pub stays: f32,
+    pub rests: f32,
+    pub curve: f32,
 }
 
 /// What moves or breaks (tools/extractor, Map.Parts). In the file it is closed and whole.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Part {
     pub name: String,
     /// From closed to open; zero: it only breaks.
@@ -85,26 +152,27 @@ pub struct Part {
     /// Breaks when somebody goes through it.
     pub touch: bool,
     pub door: bool,
-    pub has_switch: bool,
-    /// Matrices as in the pieces, one row for each axis and the place in the last.
-    pub switch_at: Matrix,
-    /// Where its particles come out.
+    /// Any of them.
+    pub switches: Vec<Switch>,
+    pub by_itself: Option<ByItself>,
+    /// A door that turns around its hinge, always the same way: each use, by `turns` (radians) in `open_time`.
+    pub turns: f32,
+    pub hinge: Vec3,
+    /// How much of its movement was made, at each equal piece of its time. Empty: always as fast.
+    pub way: Vec<f32>,
+    /// The part that, when it breaks, closes this one until the next round.
+    pub closed_by: Option<usize>,
+    /// Whoever is under it.
+    pub crushes: bool,
+    /// Where its particles come out. As in the pieces.
     pub at: Matrix,
-    /// Of the switch.
-    pub place: Vec3,
-    /// Pieces of the switch.
-    pub lamp: Option<usize>,
-    pub lever: Option<usize>,
-    /// Of the lever, which turns by `lever_turn` (radians) in `lever_time`.
-    pub pivot: Vec3,
-    pub axis: Vec3,
-    pub lever_turn: f32,
-    pub lever_time: f32,
-    /// Particles and sounds.
+    /// Particles and sounds. `starts` and `ends`: of opening.
     pub effect: String,
     pub breaks: String,
     pub starts: String,
     pub ends: String,
+    pub closes: String,
+    pub closed: String,
     pub pieces: Vec<PartPiece>,
     pub bounds: Box3,
 }
@@ -114,6 +182,37 @@ pub struct PartSound {
     pub event: SoundEvent,
     /// Of each voice, by distance.
     pub curves: Curves,
+}
+
+/// Where whoever falls into the void hears the wind. `floor`: the height it counts from.
+#[derive(Clone, Copy, Debug)]
+pub struct Wind {
+    pub zone: TurnedZone,
+    pub floor: f32,
+}
+
+/// Takes whoever touches `zone`, a moment later, to the place it is tied to. Whoever comes out is as far from it as it was from the
+/// portal, only nearer, and goes on the same way.
+#[derive(Clone, Debug)]
+pub struct Portal {
+    pub zone: TurnedZone,
+    pub from: Vec3,
+    pub to: Vec3,
+    pub from_yaw: f32,
+    pub to_yaw: f32,
+    pub delay: f32,
+    /// Seconds until it takes the same one again.
+    pub rests: f32,
+    pub nearer: f32,
+    pub enter_at: Vec3,
+    pub arrive_at: Vec3,
+    /// Particles: here, in the room of arrival, on the player and on what was thrown.
+    pub enters: String,
+    pub arrives: String,
+    pub leaves: String,
+    pub throws_out: String,
+    /// Always there.
+    pub lights: Vec<(String, Matrix)>,
 }
 
 #[derive(Default)]
@@ -131,9 +230,22 @@ pub struct MapFile {
     pub colors: Vec<u32>,
     pub pieces: Vec<Piece>,
     pub collision: World,
-    pub fall_zones: Vec<Box3>,
+    /// What a step sounds like. Empty in an old file.
+    pub steps: World,
+    pub fall_zones: Vec<FallZone>,
     pub parts: Vec<Part>,
     pub part_sounds: Vec<PartSound>,
+    /// As the original writes them, in HLSL.
+    pub programs: Vec<String>,
+    /// Of each material.
+    pub painted: Vec<Option<Painted>>,
+    pub ropes: Vec<Rope>,
+    pub winds: Vec<Wind>,
+    /// Of the ropes and of the winds, by name.
+    pub rope_sounds: Vec<SoundEvent>,
+    pub portals: Vec<Portal>,
+    /// Of the player; of what was thrown, in and out.
+    pub portal_sounds: Vec<PartSound>,
 }
 
 impl MapFile {
@@ -144,9 +256,9 @@ impl MapFile {
 
     pub fn read(bytes: &[u8]) -> Result<Self> {
         let l = &mut FileReader::new(bytes);
-        if l.bytes(4)? != MAP_VERSION {
-            return Err("map file from another version; convert it again".into());
-        }
+        let mark = l.bytes(4)?;
+        let version = MAP_VERSIONS.iter().position(|v| *v == mark);
+        let version = version.ok_or("map file from another version; convert it again")?;
         let mut m = MapFile {
             sun: l.one()?,
             sun_color: l.one()?,
@@ -166,6 +278,10 @@ impl MapFile {
         for a in &mut m.materials {
             a.x = l.one()?;
         }
+        m.painted = vec![None; m.materials.len()];
+        if version >= PAINTED {
+            read_programs(l, &mut m)?;
+        }
         for _ in 0..l.count(16)? {
             let name = l.text()?;
             let count = |l: &mut FileReader| -> Result<usize> {
@@ -177,11 +293,19 @@ impl MapFile {
                 vertices: l.many(nv)?,
                 indices: l.many(ni)?,
                 sections: l.many(ns)?,
+                more: Vec::new(),
             };
             if mesh.sections.iter().any(|s| !s.fits(ni)) {
                 return Err("bad section".into());
             }
             m.meshes.push(mesh);
+        }
+        while let i = if version >= PAINTED { l.int()? } else { -1 }
+            && i != -1
+        {
+            let mesh = usize::try_from(i).ok().and_then(|i| m.meshes.get_mut(i));
+            let mesh = mesh.ok_or("bad mesh")?;
+            mesh.more = l.many(mesh.vertices.len() * 12)?;
         }
         m.colors = l.list()?;
         let textures = m.textures.len() as i32;
@@ -215,29 +339,182 @@ impl MapFile {
             }
             m.pieces.push(a);
         }
-        for who in [Blocks::Everything, Blocks::Player, Blocks::BulletsAndSight] {
+        let all = [
+            (Blocks::Everything, false),
+            (Blocks::Player, false),
+            (Blocks::BulletsAndSight, false),
+            (Blocks::Everything, true),
+        ];
+        for (who, steps) in all {
+            if steps && version < STEPS {
+                continue;
+            }
+            let to = if steps {
+                &mut m.steps
+            } else {
+                &mut m.collision
+            };
             let n = l.count(37)?;
             let triangles = l.many::<[Vec3; 3]>(n)?;
             let surfaces = l.bytes(n)?;
-            m.collision.expect(n);
+            to.expect(n);
             for (t, s) in triangles.iter().zip(surfaces) {
-                m.collision
-                    .add_triangle(t[0], t[1], t[2], who, i32::from(*s), -1);
+                to.add_triangle(t[0], t[1], t[2], who, i32::from(*s), -1);
             }
         }
-        for _ in 0..l.count(24)? {
-            m.fall_zones.push(Box3 {
-                min: l.one()?,
-                max: l.one()?,
-            });
+        if version >= TURNED_ZONES {
+            for _ in 0..l.count(52)? {
+                m.fall_zones.push(FallZone {
+                    axis: l.one()?,
+                    offset: l.one()?,
+                    min_z: l.float()?,
+                });
+            }
+        } else {
+            for _ in 0..l.count(24)? {
+                let (min, max) = (l.one()?, l.one()?);
+                m.fall_zones.push(FallZone::of(&Box3 { min, max }));
+            }
         }
-        read_parts(l, &mut m)?;
+        read_parts(l, &mut m, version)?;
+        if version >= ROPES {
+            read_ropes(l, &mut m)?;
+        }
+        if version >= PORTALS {
+            read_portals(l, &mut m)?;
+        }
         m.collision.prepare();
+        m.steps.prepare();
         Ok(m)
     }
 }
 
-fn read_parts(l: &mut FileReader, m: &mut MapFile) -> Result<()> {
+fn read_programs(l: &mut FileReader, m: &mut MapFile) -> Result<()> {
+    for _ in 0..l.count(8)? {
+        m.programs.push(l.text()?);
+        l.int()?; // whether it reads more than one layer: the meshes already bring them
+    }
+    for to in &mut m.painted {
+        let Ok(program) = usize::try_from(l.int()?) else {
+            continue;
+        };
+        let mut p = Painted {
+            program,
+            numbers: l.list()?,
+            textures: l.list()?,
+            samplers: l.list()?,
+            since: usize::try_from(l.int()?).ok(),
+            lives: Vec::new(),
+        };
+        let n = p.numbers.len();
+        for _ in 0..l.count(n * 4)? {
+            p.lives.push(l.many(n)?);
+        }
+        if p.since.is_some_and(|s| s >= n)
+            || program >= m.programs.len()
+            || p.textures.len() > 12
+            || p.samplers.len() > 8
+            || n % 4 != 0
+        {
+            return Err("bad program of a material".into());
+        }
+        if p.textures.iter().any(|t| *t as usize >= m.textures.len()) {
+            return Err("bad texture of a program".into());
+        }
+        *to = Some(p);
+    }
+    Ok(())
+}
+
+/// The events come with the volume of each voice after them, so they are read one by one.
+fn read_placed(l: &mut FileReader) -> Result<Vec<PartSound>> {
+    let one = |l: &mut FileReader| {
+        let event = read_event(l)?;
+        let curves = (0..event.voices.len())
+            .map(|_| l.many(41))
+            .collect::<Result<_>>()?;
+        Ok(PartSound { event, curves })
+    };
+    (0..l.count(8)?).map(|_| one(l)).collect()
+}
+
+fn zone_of(l: &mut FileReader) -> Result<TurnedZone> {
+    Ok(TurnedZone {
+        axis: l.one()?,
+        offset: l.one()?,
+    })
+}
+
+fn read_ropes(l: &mut FileReader, m: &mut MapFile) -> Result<()> {
+    for _ in 0..l.count(100)? {
+        let mut r = Rope {
+            points: l.list()?,
+            up: l.one()?,
+            plane: l.one()?,
+            run: l.float()?,
+            walk: l.float()?,
+            acceleration: l.float()?,
+            braking: l.float()?,
+            sideways: l.float()?,
+            holds_after: l.float()?,
+            leaves_after: l.float()?,
+            automatic: l.flag()?,
+            zone: zone_of(l)?,
+            piece: None,
+        };
+        r.piece = match l.int()? {
+            -1 => None,
+            i if i >= 0 && (i as usize) < m.pieces.len() => Some(i as usize),
+            _ => return Err("bad piece of a rope".into()),
+        };
+        if r.points.len() < 2 {
+            return Err("bad rope".into());
+        }
+        m.ropes.push(r);
+    }
+    for _ in 0..l.count(52)? {
+        m.winds.push(Wind {
+            zone: zone_of(l)?,
+            floor: l.float()?,
+        });
+    }
+    for _ in 0..l.count(8)? {
+        m.rope_sounds.push(read_event(l)?);
+    }
+    Ok(())
+}
+
+fn read_portals(l: &mut FileReader, m: &mut MapFile) -> Result<()> {
+    for _ in 0..l.count(100)? {
+        let zone = zone_of(l)?;
+        let (from, from_yaw) = (l.one()?, l.float()?);
+        let (to, to_yaw) = (l.one()?, l.float()?);
+        m.portals.push(Portal {
+            zone,
+            from,
+            to,
+            from_yaw,
+            to_yaw,
+            delay: l.float()?,
+            rests: l.float()?,
+            nearer: l.float()?,
+            enter_at: l.one()?,
+            arrive_at: l.one()?,
+            enters: l.text()?,
+            arrives: l.text()?,
+            leaves: l.text()?,
+            throws_out: l.text()?,
+            lights: (0..l.count(68)?)
+                .map(|_| Ok((l.text()?, l.one()?)))
+                .collect::<Result<_>>()?,
+        });
+    }
+    m.portal_sounds = read_placed(l)?;
+    Ok(())
+}
+
+fn read_parts(l: &mut FileReader, m: &mut MapFile, version: usize) -> Result<()> {
+    let (turning, by_themselves) = (version >= TURNING, version >= BY_THEMSELVES);
     let pieces = m.pieces.len();
     let piece_at = |i: i32| match usize::try_from(i) {
         Ok(i) if i < pieces => Ok(Some(i)),
@@ -246,37 +523,99 @@ fn read_parts(l: &mut FileReader, m: &mut MapFile) -> Result<()> {
     };
     let count = l.count(76)?;
     for k in 0..count {
+        let name = l.text()?;
+        let opens = l.one()?;
+        let [open_time, close_time, wait, life] = l.one::<[f32; 4]>()?;
+        let (touch, door) = (l.flag()?, l.flag()?);
+        // before, always one, even when there was none
+        let (has, n) = if turning {
+            (true, l.count(108)?)
+        } else {
+            (l.flag()?, 1)
+        };
+        let mut switches = Vec::new();
+        for _ in 0..n {
+            let at: Matrix = l.one()?;
+            let mut s = Switch {
+                at,
+                place: vec3(at[12], at[13], at[14]),
+                lamp: piece_at(l.int()?)?,
+                lever: piece_at(l.int()?)?,
+                pivot: l.one()?,
+                axis: l.one()?,
+                lever_turn: l.float()?,
+                lever_time: l.float()?,
+                reach: 200.0,
+                counts: true,
+                gem: false,
+            };
+            if turning {
+                (s.reach, s.counts, s.gem) = (l.float()?, l.flag()?, l.flag()?);
+            }
+            switches.push(s);
+        }
+        if !has {
+            switches.clear();
+        }
         let mut p = Part {
-            name: l.text()?,
-            opens: l.one()?,
-            open_time: l.float()?,
-            close_time: l.float()?,
-            wait: l.float()?,
-            life: l.float()?,
-            touch: l.flag()?,
-            door: l.flag()?,
-            has_switch: l.flag()?,
-            switch_at: l.one()?,
-            place: Vec3::default(),
-            lamp: piece_at(l.int()?)?,
-            lever: piece_at(l.int()?)?,
-            pivot: l.one()?,
-            axis: l.one()?,
-            lever_turn: l.float()?,
-            lever_time: l.float()?,
-            at: l.one()?,
-            effect: l.text()?,
-            breaks: l.text()?,
-            starts: l.text()?,
-            ends: l.text()?,
+            name,
+            opens,
+            open_time,
+            close_time,
+            wait,
+            life,
+            touch,
+            door,
+            switches,
+            by_itself: None,
+            turns: 0.0,
+            hinge: Vec3::default(),
+            way: Vec::new(),
+            closed_by: None,
+            crushes: false,
+            at: [0.0; 16],
+            effect: String::new(),
+            breaks: String::new(),
+            starts: String::new(),
+            ends: String::new(),
+            closes: String::new(),
+            closed: String::new(),
             pieces: Vec::new(),
             bounds: Box3::default(),
         };
-        p.place = vec3(p.switch_at[12], p.switch_at[13], p.switch_at[14]);
+        if turning {
+            (p.turns, p.hinge, p.way) = (l.float()?, l.one()?, l.list()?);
+            p.closed_by = usize::try_from(l.int()?).ok();
+            p.crushes = l.flag()?;
+            if p.closed_by.is_some_and(|c| c >= count) || p.way.len() == 1 {
+                return Err("bad movement of a part".into());
+            }
+        }
+        p.at = l.one()?;
+        (p.effect, p.breaks) = (l.text()?, l.text()?);
+        (p.starts, p.ends) = (l.text()?, l.text()?);
+        (p.closes, p.closed) = if by_themselves {
+            (l.text()?, l.text()?)
+        } else {
+            (p.starts.clone(), p.ends.clone())
+        };
+        if by_themselves && l.flag()? {
+            p.by_itself = Some(ByItself {
+                watched: zone_of(l)?,
+                doorway: zone_of(l)?,
+                stays: l.float()?,
+                rests: l.float()?,
+                curve: l.float()?,
+            });
+        }
         for _ in 0..l.count(8)? {
+            let index = piece_at(l.int()?)?.ok_or("bad piece of a part")?;
+            let follows = l.int()?;
             p.pieces.push(PartPiece {
-                index: piece_at(l.int()?)?.ok_or("bad piece of a part")?,
-                shows_life: l.flag()?,
+                index,
+                shows_life: follows & 1 != 0,
+                stays: follows & 2 != 0,
+                paints: follows & 4 != 0,
             });
         }
         let n = l.count(38)?;
@@ -289,6 +628,10 @@ fn read_parts(l: &mut FileReader, m: &mut MapFile) -> Result<()> {
             min: faces[0][0],
             max: faces[0][0],
         };
+        m.collision.part_reaches(k as i32, p.opens);
+        if p.turns != 0.0 {
+            m.collision.part_turns(k as i32, p.hinge);
+        }
         for (f, [who, surface]) in faces.iter().zip(kinds) {
             let who = match who {
                 1 => Blocks::Player,
@@ -306,13 +649,6 @@ fn read_parts(l: &mut FileReader, m: &mut MapFile) -> Result<()> {
         }
         m.parts.push(p);
     }
-    // the events come with the volume of each voice after them, so they are read one by one
-    for _ in 0..l.count(8)? {
-        let event = read_event(l)?;
-        let curves = (0..event.voices.len())
-            .map(|_| l.many(41))
-            .collect::<Result<_>>()?;
-        m.part_sounds.push(PartSound { event, curves });
-    }
+    m.part_sounds = read_placed(l)?;
     Ok(())
 }

@@ -82,7 +82,7 @@ impl Match {
         self.d.confine(&mut self.player);
         self.bots.rules.player_out = self.life <= 0.0;
         let (w, p) = (&self.world, &self.player);
-        self.bots.step(w, p, &mov, STEP, Some(&mut self.d));
+        self.bots.step(w, p, &mov, STEP, Some(&mut self.d), None);
         self.kills += std::mem::take(&mut self.bots.kills).len();
         if self.life > 0.0 && self.d.wait() <= 0.0 {
             *self.lives.last_mut().unwrap() += STEP;

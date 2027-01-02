@@ -55,7 +55,7 @@ struct PieceNumbers {
 /// glowing with another color.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Change {
-    pub up: f32,
+    pub by: Vec3,
     /// Radians around the axis that goes through the pivot.
     pub turn: f32,
     pub pivot: Vec3,
@@ -63,6 +63,15 @@ pub struct Change {
     pub gone: bool,
     pub glows: bool,
     pub glow: Vec3,
+}
+
+/// Of this piece, what is near the camera moves away from it, as the rope one holds does (Mat_BendingRope).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Bend {
+    pub piece: i32,
+    pub by: Vec3,
+    /// The way it goes.
+    pub up: Vec3,
 }
 
 /// All meshes are in one buffer: this is where one begins.
@@ -133,6 +142,8 @@ pub struct Scene {
     pub draws_hidden: bool,
     /// Cube with what shiny things reflect.
     pub reflection: Option<TextureView>,
+    pub bend: Bend,
+    lives: HashMap<usize, f32>,
     meshes: Vec<Mesh>,
     pieces: Vec<Piece>,
     moving: HashMap<usize, Moving>,
@@ -334,8 +345,8 @@ impl Scene {
                 .pieces
                 .iter()
                 .map(|i| i.index)
-                .chain(p.lamp)
-                .chain(p.lever)
+                .chain(p.switches.iter().flat_map(|w| w.lamp))
+                .chain(p.switches.iter().flat_map(|w| w.lever))
             {
                 moves[i] = true;
             }
@@ -612,6 +623,11 @@ impl Scene {
             most = vec3(most.x.max(i.pos.x), most.y.max(i.pos.y), 0.0);
         }
         Ok(Self {
+            bend: Bend {
+                piece: -1,
+                ..Default::default()
+            },
+            lives: HashMap::new(),
             visible_pieces: 0,
             calls: 0,
             study: 0.0,
@@ -670,7 +686,7 @@ impl Scene {
             return;
         };
         let before = m.now;
-        let stays = before.up == now.up && before.turn == now.turn && before.gone == now.gone;
+        let stays = before.by == now.by && before.turn == now.turn && before.gone == now.gone;
         if stays && before.glows == now.glows && before.glow == now.glow {
             return;
         }
@@ -688,7 +704,7 @@ impl Scene {
                 turned(p - now.pivot) + now.pivot
             } else {
                 p
-            }) + up(now.up)
+            }) + now.by
         };
         for k in 0..4 {
             let column = vec3(g.m[k], g.m[4 + k], g.m[8 + k]);
@@ -719,6 +735,11 @@ impl Scene {
         self.boxes[piece] = shape;
         self.visible.clear();
         self.shadow_ready = false;
+    }
+
+    /// From 0 to 1, of the part it belongs to.
+    pub fn paint_life(&mut self, piece: usize, life: f32) {
+        self.lives.insert(piece, life);
     }
 
     /// Which pieces the camera sees, and with them what each group draws. Nothing is done while the camera stands still.

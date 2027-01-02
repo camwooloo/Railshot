@@ -2,7 +2,7 @@
 //! thread that feeds the sound card. They only send each other notes, so neither ever waits for the other, and everything that was made
 //! for a sound is also released by the game.
 use crate::audio::Speaker;
-use crate::audio::event::{Curves, Muffle, SoundEvent};
+use crate::audio::event::{Curves, Muffle, SoundEvent, Variation};
 use crate::math::clamp;
 use crate::random::Random;
 use std::sync::Arc;
@@ -25,6 +25,7 @@ enum Pcm {
     Of(Arc<SoundEvent>, usize, usize),
     /// What the walls left of it.
     Own(Vec<i16>),
+    Wave(Arc<Variation>),
 }
 
 impl Pcm {
@@ -32,6 +33,7 @@ impl Pcm {
         match self {
             Pcm::Of(e, voice, variation) => &e.voices[*voice].variations[*variation].pcm,
             Pcm::Own(v) => v,
+            Pcm::Wave(v) => &v.pcm,
         }
     }
 }
@@ -348,6 +350,14 @@ impl Voice {
     }
 }
 
+/// A long one, which whoever started it places.
+struct Wave {
+    id: u32,
+    channels: usize,
+    gain: f32,
+    side: f32,
+}
+
 struct Lap {
     owner: Arc<SoundEvent>,
     part: usize,
@@ -395,6 +405,7 @@ pub struct Player {
     random: Random,
     voices: Vec<Voice>,
     laps: Vec<Lap>,
+    waves: Vec<Wave>,
     next: u32,
     peak: Arc<AtomicU32>,
 }
@@ -433,6 +444,7 @@ pub fn mixer(now: Seconds, seed: u32) -> (Player, Output) {
         random: Random::new(seed),
         voices: Vec::new(),
         laps: Vec::new(),
+        waves: Vec::new(),
         next: 0,
         peak: peak.clone(),
     };
@@ -610,6 +622,7 @@ impl Player {
             }
         }
         let ended: Vec<u32> = self.done.try_iter().map(|r| r.id).collect();
+        self.waves.retain(|w| !ended.contains(&w.id));
         let notes = &self.notes;
         self.voices.retain_mut(|v| {
             if ended.contains(&v.id) {
@@ -697,6 +710,65 @@ impl Speaker for Player {
                 let _ = self.notes.send(Note::Step(v.id, ratio));
             }
         }
+    }
+
+    fn start_wave(
+        &mut self,
+        wave: &Arc<Variation>,
+        around: bool,
+        from: f32,
+        ratio: f32,
+        at: [f32; 2],
+    ) -> u32 {
+        self.next = self.next.wrapping_add(1).max(1);
+        let long = (wave.pcm.len() / wave.channels) as f32;
+        let to = places(wave.channels, at[1]);
+        self.tell(Note::Start(Box::new(Running {
+            id: self.next,
+            pcm: Pcm::Wave(wave.clone()),
+            channels: wave.channels,
+            rate: wave.rate,
+            lacks: 0,
+            at: ((clamp(from, 0.0, 1.0) * long) as u64) << 32,
+            step: step_of(wave.rate, clamp(ratio, 0.5, 2.0)),
+            circles: around,
+            apart: false,
+            volume: at[0],
+            volume_to: at[0],
+            places: to,
+            places_to: to,
+            fresh: true,
+        })));
+        self.waves.push(Wave {
+            id: self.next,
+            channels: wave.channels,
+            gain: at[0],
+            side: at[1],
+        });
+        self.next
+    }
+
+    fn place_wave(&mut self, id: u32, gain: f32, side: f32) {
+        let Some(w) = self.waves.iter_mut().find(|w| w.id == id) else {
+            return;
+        };
+        if (w.gain - gain).abs() > 1e-4 {
+            w.gain = gain;
+            let _ = self.notes.send(Note::Volume(id, gain));
+        }
+        if (w.side - side).abs() > 0.01 {
+            w.side = side;
+            let _ = self.notes.send(Note::Places(id, places(w.channels, side)));
+        }
+    }
+
+    fn is_wave_over(&self, id: u32) -> bool {
+        !self.waves.iter().any(|w| w.id == id)
+    }
+
+    fn end_wave(&mut self, id: u32) {
+        self.waves.retain(|w| w.id != id);
+        self.tell(Note::End(id));
     }
 
     fn play_apart(&mut self, e: &Arc<SoundEvent>, volume: f32) {
@@ -797,6 +869,7 @@ impl Speaker for Player {
         self.tell(Note::EndAll);
         self.voices.clear();
         self.laps.clear();
+        self.waves.clear();
     }
 }
 

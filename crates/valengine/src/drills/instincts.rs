@@ -23,13 +23,13 @@ pub fn head_level(world: &World, eyes: Vec3, yaw: f32) -> f32 {
     let mut d = FROM;
     while d <= UNTIL {
         let over = eyes + way * d;
-        if world.raycast(eyes, over, false).found {
+        if !world.is_open(eyes, over) {
             break;
         }
         let ground = world.raycast(over, over - up(BELOW), false);
         if ground.found {
             let head = over + up(EYES - BELOW * ground.t);
-            if !world.raycast(eyes, head, false).found {
+            if world.is_open(eyes, head) {
                 pitch = (head.z - eyes.z).atan2(d);
             }
         }
@@ -42,7 +42,7 @@ pub fn head_level(world: &World, eyes: Vec3, yaw: f32) -> f32 {
 pub fn comes_out(world: &World, eyes: Vec3, heard: Vec3) -> Option<Vec3> {
     const EACH: f32 = 60.0;
     const TRIES: i32 = 8;
-    if !world.raycast(eyes, heard, false).found {
+    if world.is_open(eyes, heard) {
         return Some(heard);
     }
     let g = (heard.y - eyes.y).atan2(heard.x - eyes.x);
@@ -51,7 +51,7 @@ pub fn comes_out(world: &World, eyes: Vec3, heard: Vec3) -> Option<Vec3> {
         for side in [1.0, -1.0] {
             let p = heard + right * (k as f32 * EACH * side);
             // somewhere it can walk to from there, not on the other side of a wall
-            if !world.raycast(eyes, p, false).found && !world.raycast(heard, p, true).found {
+            if world.is_open(eyes, p) && !world.raycast(heard, p, true).found {
                 return Some(p);
             }
         }
@@ -177,9 +177,7 @@ impl Instincts {
         let apart = |a: f32, b: f32| remainder(a - b, TURN).abs();
         for i in ways.route(self.place, ways.nearest(eyes - up(EYES)), FAR) {
             let p = ways.at(i) + up(EYES);
-            if length(p - eyes) > 200.0
-                && apart(side(p), side(at)) < WIDE
-                && !world.raycast(eyes, p, false).found
+            if length(p - eyes) > 200.0 && apart(side(p), side(at)) < WIDE && world.is_open(eyes, p)
             {
                 return Some(p);
             }

@@ -216,7 +216,7 @@ impl AttackDrill {
         let mut routes = SpikeRoutes::default();
         if let Some(spike) = &plan.spike {
             let places: Vec<Vec3> = plan.spots.iter().map(|s| s.pos).collect();
-            routes.find(world, spike.pos, &places);
+            routes.find(world, spike.pos, &places, ways.as_ref());
         }
         Self {
             mind: Awareness::new(ways_for(&plan, world, ways)),
@@ -489,6 +489,9 @@ impl AttackDrill {
 
     /// With no spike it comes back to its place; from a place it holds near the spike, there. Otherwise it goes on from wherever it got to.
     fn react(&mut self, a: &mut Actor, b: &Bot, dt: f32, world: &World) {
+        if self.plan.still && self.spike.is_none() {
+            return;
+        }
         let waits = matches!(a.turn, Turn::Waits | Turn::Cannot);
         let posted = a.turn == Turn::Holds && a.run.there();
         let still = matches!(a.opener.state, OpenerState::Hidden | OpenerState::Out);
@@ -866,6 +869,14 @@ impl BotPilot for AttackDrill {
         let Some(a) = self.actors.get_mut(which) else {
             return Command::default();
         };
+        // at its mark, whatever it hears or sees
+        if self.plan.still && self.plan.spike.is_none() && a.is.opens.is_none() {
+            return Command {
+                yaw: b.yaw,
+                crouch: a.is.crouched,
+                ..Default::default()
+            };
+        }
         let goes_on = self.end == End::None;
         let fights = b.fights() && b.j.on_ground;
         if a.reaction.away() && goes_on {
@@ -927,6 +938,10 @@ impl BotPilot for AttackDrill {
 
     fn heard(&mut self, from: Vec3) {
         self.mind.shot(from);
+    }
+
+    fn noise(&mut self, at: Vec3) {
+        self.mind.noise(at);
     }
 }
 

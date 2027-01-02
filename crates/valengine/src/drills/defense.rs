@@ -107,7 +107,7 @@ impl DefenseDrill {
         let mut routes = SpikeRoutes::default();
         if let Some(spike) = &plan.spike {
             let ends: Vec<Vec3> = plan.spots.iter().map(|s| s.looks_from()).collect();
-            routes.find(world, spike.pos, &ends);
+            routes.find(world, spike.pos, &ends, ways.as_ref());
         }
         Self {
             mind: Awareness::new(ways_for(&plan, world, ways)),
@@ -301,7 +301,8 @@ impl DefenseDrill {
         b.zoomed = b.gun.is_sniper() && sees && speed < 60.0;
         b.dozes = !goes_on;
         b.holds_fire = !goes_on || speed > 60.0 || !b.j.on_ground;
-        let alone = a.walker.there && !b.sees_player && a.reaction.does() == Does::Nothing;
+        let alone =
+            a.walker.there && (!b.sees_player || b.barred) && a.reaction.does() == Does::Nothing;
         a.unseen = if alone { a.unseen + dt } else { 0.0 };
     }
 
@@ -467,7 +468,7 @@ impl BotPilot for DefenseDrill {
         self.last = Some(spot);
         self.gap = self.plan.gap * self.rng.between(0.6, 1.4);
         // one that starts next to it may come along
-        if !followed && self.rng.bits() % 100 < 50 {
+        if self.plan.at_once > 1 && !followed && self.rng.bits() % 100 < 50 {
             let spots = &self.plan.spots;
             let near: Vec<usize> = (0..spots.len())
                 .filter(|&i| i != spot && length(spots[i].pos - s.pos) < 600.0)
@@ -552,6 +553,10 @@ impl BotPilot for DefenseDrill {
 
     fn heard(&mut self, from: Vec3) {
         self.mind.shot(from);
+    }
+
+    fn noise(&mut self, at: Vec3) {
+        self.mind.noise(at);
     }
 }
 

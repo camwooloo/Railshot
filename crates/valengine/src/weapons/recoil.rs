@@ -11,6 +11,7 @@ pub struct ShotState {
     pub on_ground: bool,
     pub crouched: bool,
     pub aiming: bool,
+    pub on_rope: bool,
     pub sight: f32,
 }
 
@@ -21,6 +22,7 @@ impl Default for ShotState {
             on_ground: true,
             crouched: false,
             aiming: false,
+            on_rope: false,
             sight: 0.0,
         }
     }
@@ -33,11 +35,12 @@ pub struct Deviation {
     pub lateral: f32,
 }
 
-// EAresStabilityType: Walking, Running, Jumping, Crouching
+// EAresStabilityType: Walking, Running, Jumping, Crouching, OnAscender
 const WALKING: usize = 0;
 const RUNNING: usize = 1;
 const IN_AIR: usize = 2;
 const CROUCHED: usize = 3;
+const ON_ROPE: usize = 4;
 /// The original's choice: how long it takes to fade what the file says vanishes at once.
 const SMOOTH: f32 = 0.2;
 /// Whoever stopped running still counts as running for 40 ms.
@@ -151,7 +154,8 @@ fn way(kind: i32, x: f32) -> f32 {
 }
 
 fn movement_error(s: &Stability, e: &ShotState, i: usize) -> f32 {
-    curve_value(&s.movement[i], e.speed)
+    let on_rope = e.on_rope && !s.movement[ON_ROPE].is_empty();
+    curve_value(&s.movement[if on_rope { ON_ROPE } else { i }], e.speed)
 }
 
 /// Crouched and walking, the multiplier goes from the crouched one to the walking one.
@@ -243,7 +247,9 @@ impl Recoil {
     }
 
     fn state(&self, s: &Stability, e: &ShotState) -> usize {
-        if !e.on_ground {
+        if e.on_rope && !s.movement[ON_ROPE].is_empty() {
+            WALKING // the multipliers of both are the same
+        } else if !e.on_ground {
             IN_AIR
         } else if e.crouched {
             CROUCHED
@@ -596,7 +602,7 @@ impl Recoil {
         } else {
             self.since_ground + dt
         };
-        self.in_air = !e.on_ground;
+        self.in_air = !e.on_ground && !e.on_rope;
         let running = e.on_ground
             && !e.crouched
             && e.speed >= runs_from(&self.stats.released.movement[RUNNING]);

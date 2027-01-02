@@ -211,6 +211,64 @@ fn strafing_in_the_air() {
     }
 }
 
+/// Where a jump ahead ends, for who crouches this many steps after it.
+fn climbs(w: &World, when: i32) -> f32 {
+    let mut s = Walk::on(w);
+    s.steps(128, &forward(), w);
+    for i in -40..160 {
+        let c = Command {
+            jump: i == 0,
+            crouch: i >= when,
+            ..forward()
+        };
+        s.steps(1, &c, w);
+    }
+    s.j.pos.z
+}
+
+/// Steps on something over the ground, while falling along a wall.
+fn held_by(w: &World) -> i32 {
+    let mut s = Walk::on(w);
+    s.steps(128, &forward(), w);
+    let mut held = 0;
+    for i in 0..100 {
+        let c = Command {
+            jump: i == 0,
+            ..forward()
+        };
+        s.steps(1, &c, w);
+        held += i32::from(s.j.on_ground && s.j.pos.z > 5.0);
+    }
+    held
+}
+
+#[test]
+fn jumps_reach_as_high_as_in_the_game() {
+    // the box to the heaven of A, on Ascent: standing, or crouching a little before or after the jump
+    let heaven = world(&[solid([150.0, -500.0, 0.0], [1200.0, 500.0, 132.5])]);
+    for when in [-16, -8, 0, 8, 16, 24, 999] {
+        within("heaven", climbs(&heaven, when), 131.5, 133.5);
+    }
+    let high = world(&[solid([150.0, -500.0, 0.0], [1200.0, 500.0, 170.0])]);
+    for when in [-16, 0, 16, 999] {
+        within("too high", climbs(&high, when), -1.0, 1.0);
+    }
+}
+
+#[test]
+fn nothing_on_a_wall_holds_a_fall() {
+    let pieces = world(&[
+        solid([150.0, -500.0, 0.0], [1200.0, 500.0, 100.0]),
+        solid([150.0, -500.0, 100.0], [1200.0, 500.0, 400.0]),
+    ]);
+    assert_eq!(held_by(&pieces), 0, "where two pieces of a wall meet");
+    let trim = world(&[
+        solid([150.0, -500.0, 0.0], [1200.0, 500.0, 400.0]),
+        solid([149.95, -500.0, 80.0], [1200.0, 500.0, 87.0]),
+    ]);
+    assert_eq!(held_by(&trim), 0, "a trim that barely comes out of it");
+}
+
 #[test]
 fn steps_walls_and_boxes() {
     let stair = world(&[solid([200.0, -500.0, 0.0], [1200.0, 500.0, 40.0])]);
@@ -243,26 +301,8 @@ fn steps_walls_and_boxes() {
         200.1,
     );
     let tall = world(&[solid([150.0, -500.0, 0.0], [1200.0, 500.0, 130.0])]);
-    for (crouch, lo, hi) in [(false, -1.0, 1.0), (true, 129.0, 131.0)] {
-        let mut s = Walk::on(&tall);
-        s.steps(128, &forward(), &tall);
-        s.steps(
-            1,
-            &Command {
-                jump: true,
-                ..forward()
-            },
-            &tall,
-        );
-        s.steps(
-            128,
-            &Command {
-                crouch,
-                ..forward()
-            },
-            &tall,
-        );
-        within("only a crouched jump climbs a 130 box", s.j.pos.z, lo, hi);
+    for when in [1, 999] {
+        within("a jump climbs a 130 box", climbs(&tall, when), 129.0, 131.0);
     }
     let ceiling = world(&[solid([-500.0, -500.0, 160.0], [500.0, 500.0, 300.0])]);
     let open = world(&[]);

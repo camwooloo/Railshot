@@ -288,6 +288,32 @@ impl GameHud {
         art.centered_with(Face::Medium, 13.0, at, &points, PLAIN, NAME_EDGE, 0.0);
     }
 
+    /// Of a rope at hand (DefaultUsableHUDComponent): 40 units over the bottom of UsablesHUDElement.
+    pub fn draw_use_below(&mut self, key: i32, what: &str) {
+        const POINTS: f32 = 12.0;
+        const TOP: f32 = 820.0;
+        const TALL: f32 = 40.0;
+        const SIDES: f32 = 15.0;
+        const BAR: f32 = 24.0;
+        const TEXT: f32 = 10.0;
+        const BACK: HudColor = color(0.0048, 0.0097, 0.0168, 0.4);
+        const WORDS: HudColor = full(0.8388, 0.807, 0.7529);
+        const FAINT: HudColor = color(0.8388, 0.807, 0.7529, 0.4);
+        let art = &mut self.art;
+        let words = art.measure(Face::Medium, POINTS, what, 0.0);
+        let wide = 2.0 * SIDES + key_icon::HEIGHT + TEXT + words[0];
+        let x = (art.width() - wide) / 2.0;
+        art.rect([x, TOP], [wide, TALL], BACK);
+        for at in [x, x + wide - 2.0] {
+            art.rect([at, TOP + (TALL - BAR) / 2.0], [2.0, BAR], FAINT);
+        }
+        let down = TOP + (TALL - key_icon::HEIGHT) / 2.0;
+        key_icon::boxed(art, key, [x + SIDES, down], 1.0);
+        let right = x + SIDES + key_icon::HEIGHT + TEXT;
+        let to = [right, TOP + (TALL - words[1]) / 2.0];
+        art.text(Face::Medium, POINTS, to, what, WORDS);
+    }
+
     /// Of what is at hand (Widget_InWorldUsable). It is written flat, larger than it will be seen, and then taken to its place.
     /// `place`: where a point of the panel, in units from its center, is on the screen.
     pub fn draw_use(&mut self, key: i32, what: &str, ready: bool, place: impl Fn(At) -> At) {

@@ -71,6 +71,8 @@ pub struct DrillPlan {
     pub yaw: f32,
     /// The bots come to the player, without end; if not, the player goes to them.
     pub defense: bool,
+    /// Of an attack with no spike: who waits at a mark never leaves it, only turns, aims and shoots.
+    pub still: bool,
     /// Of a defense: bots alive at the same time.
     pub at_once: i32,
     /// Of a defense: seconds from one to the next, more or less.
@@ -96,6 +98,7 @@ impl Default for DrillPlan {
             start: Vec3::default(),
             yaw: 0.0,
             defense: false,
+            still: false,
             at_once: 3,
             gap: 2.0,
             seconds: 60,
@@ -241,6 +244,7 @@ impl DrillPlan {
                         (p.at_once, p.gap) = (at_once, gap);
                     }
                 }
+                "still" => p.still = v.next().unwrap_or(0) != 0,
                 "enemies" => p.enemies = v.next().unwrap_or(0),
                 "spike" => {
                     if let (Some(pos), Some(yaw), Some(seconds)) = (v.place(), v.next(), v.next()) {
@@ -314,6 +318,9 @@ impl DrillPlan {
         // writing to a text can't fail
         if p.defense {
             _ = writeln!(out, "defense {} {:.3}", p.at_once, p.gap);
+        }
+        if p.still {
+            _ = writeln!(out, "still 1");
         }
         _ = writeln!(out, "start {} {:.3}", place(p.start), p.yaw);
         if let Some(s) = &p.spike {

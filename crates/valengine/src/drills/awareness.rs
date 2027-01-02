@@ -230,6 +230,14 @@ impl Awareness {
         self.happened(Kind::Defuse, spike, 6100.0); // FogOfWarAudibleDistance
     }
 
+    /// A door that opened or a portal that took somebody.
+    pub fn noise(&mut self, at: Vec3) {
+        const REACH: f32 = 2200.0; // cm, as the steps
+        if self.nearest < REACH {
+            self.happened(Kind::Steps, at, REACH);
+        }
+    }
+
     /// Of an ally. Whoever killed it had it in sight. The shot says from where; without one, it was a knife.
     pub fn death(&mut self, feet: Vec3) {
         let from = if self.now - self.shot_at < 0.3 {
@@ -310,6 +318,12 @@ impl Awareness {
                 let then = from + flat(ways.at(k), ways.at(point)) / SPEED;
                 if then <= self.now {
                     self.add(k, then);
+                }
+            }
+            for l in ways.links(point) {
+                let then = from + l.cost / SPEED;
+                if then <= self.now {
+                    self.add(l.to, then);
                 }
             }
         }

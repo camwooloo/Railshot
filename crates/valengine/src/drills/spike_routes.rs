@@ -1,9 +1,10 @@
 //! The way to the spike from anywhere near it, for the bots who leave their places: nobody marks it. The floor around the spike is walked
 //! once, from it outwards, until it gets to every place a bot may leave from. The same floor says where to hold the spike from.
 use crate::heap::{Cells, Nearest, cell};
-use crate::maps::ways::{corners, stands};
+use crate::maps::ways::{Ways, corners, stands};
 use crate::math::*;
 use crate::physics::collision::World;
+use std::sync::Arc;
 
 const CLIMBS: f32 = 60.0; // cm: what a jump gets up to, and how far down it may let itself fall
 const DROPS: f32 = 450.0;
@@ -38,6 +39,8 @@ pub struct SpikeRoutes {
     points: Vec<Point>,
     posts: Vec<Post>,
     cells: Cells,
+    /// Those of the map, when a portal or a rope is in them.
+    ways: Option<Arc<Ways>>,
 }
 
 #[derive(Clone, Copy)]
@@ -90,7 +93,9 @@ impl SpikeRoutes {
         best
     }
 
-    pub fn find(&mut self, world: &World, spike: Vec3, wanted: &[Vec3]) {
+    /// `ways`: those of the map, for its portals and ropes.
+    pub fn find(&mut self, world: &World, spike: Vec3, wanted: &[Vec3], ways: Option<&Arc<Ways>>) {
+        self.ways = ways.filter(|w| w.linked()).cloned();
         self.spike = spike;
         self.walk(world, wanted);
         self.find_posts(world);
@@ -313,6 +318,11 @@ impl SpikeRoutes {
         }
         let there = self.chain(self.nearest(world, feet));
         let back = self.chain(self.nearest(world, place));
+        if there.is_empty() || back.is_empty() {
+            return self
+                .shorter(world, feet, place, None)
+                .map_or(Vec::new(), |w| w.0);
+        }
         let same = there
             .iter()
             .rev()
@@ -333,7 +343,33 @@ impl SpikeRoutes {
             }
             all.push(next);
         }
+        if self.ways.is_some() {
+            let first = all.first().map_or(0.0, |&a| flat(feet, a));
+            let by_foot = all.windows(2).fold(first, |sum, p| sum + flat(p[0], p[1]));
+            if let Some((other, _)) = self.shorter(world, feet, place, Some(by_foot)) {
+                return other;
+            }
+        }
         corners(world, &all, EACH)
+    }
+
+    /// By a portal or a rope, when it is worth it, and how long that is.
+    fn shorter(
+        &self,
+        world: &World,
+        feet: Vec3,
+        place: Vec3,
+        by_foot: Option<f32>,
+    ) -> Option<(Vec<Vec3>, f32)> {
+        const WORTH: f32 = 0.85; // of the way by foot
+        const MOST: f32 = 12000.0;
+        let ways = self.ways.as_ref()?;
+        let route = ways.route(ways.nearest(feet), ways.nearest(place), MOST);
+        let (far, links) = ways.length_of(&route);
+        if route.is_empty() || by_foot.is_some_and(|b| !links || far > b * WORTH) {
+            return None;
+        }
+        Some((ways.walk(world, feet, place, MOST), far))
     }
 
     /// The corners of the way to the spike, one after the other; empty when there is none.
@@ -341,12 +377,14 @@ impl SpikeRoutes {
         if self.points.is_empty() {
             return Vec::new();
         }
-        let all: Vec<Vec3> = self
-            .chain(self.nearest(world, feet))
-            .into_iter()
-            .map(|i| self.at(i))
-            .collect();
-        let mut r = corners(world, &all, EACH);
+        let i = self.nearest(world, feet);
+        let by_foot = (self.points.get(i as usize)).map(|p| p.left);
+        let mut r = if let Some((other, _)) = self.shorter(world, feet, self.spike, by_foot) {
+            other
+        } else {
+            let all: Vec<Vec3> = self.chain(i).into_iter().map(|i| self.at(i)).collect();
+            corners(world, &all, EACH)
+        };
         let before = if r.len() > 1 { r[r.len() - 2] } else { feet };
         if let Some(last) = r.last_mut() {
             *last = self.spike
@@ -362,9 +400,11 @@ impl SpikeRoutes {
         if self.points.is_empty() {
             return -1.0;
         }
-        match self.nearest(world, feet) {
-            i if i < 0 => -1.0,
-            i => self.points[i as usize].left,
+        let i = self.nearest(world, feet);
+        let by_foot = (self.points.get(i as usize)).map(|p| p.left);
+        match self.shorter(world, feet, self.spike, by_foot) {
+            Some((_, far)) => far,
+            None => by_foot.unwrap_or(-1.0),
         }
     }
 }

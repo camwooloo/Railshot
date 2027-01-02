@@ -1,6 +1,6 @@
 //! The one sound of the program, which the weapons, the bots and the interface share.
 use crate::audio::Speaker;
-use crate::audio::event::{Curves, Muffle, SoundEvent};
+use crate::audio::event::{Curves, Muffle, SoundEvent, Variation};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -61,6 +61,25 @@ impl Speaker for Sound {
     }
     fn follow(&mut self, e: &Arc<SoundEvent>, curves: &Curves, dist: f32, side: f32, which: i32) {
         self.0.borrow_mut().follow(e, curves, dist, side, which);
+    }
+    fn start_wave(
+        &mut self,
+        wave: &Arc<Variation>,
+        around: bool,
+        from: f32,
+        ratio: f32,
+        at: [f32; 2],
+    ) -> u32 {
+        (self.0.borrow_mut()).start_wave(wave, around, from, ratio, at)
+    }
+    fn place_wave(&mut self, id: u32, gain: f32, side: f32) {
+        self.0.borrow_mut().place_wave(id, gain, side);
+    }
+    fn is_wave_over(&self, id: u32) -> bool {
+        self.0.borrow().is_wave_over(id)
+    }
+    fn end_wave(&mut self, id: u32) {
+        self.0.borrow_mut().end_wave(id);
     }
     fn mute_all(&mut self) {
         self.0.borrow_mut().mute_all();

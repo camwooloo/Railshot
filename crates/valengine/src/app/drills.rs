@@ -118,7 +118,12 @@ impl App {
         let (eye, yaw, pitch) = (self.camera.eye, self.yaw, self.pitch);
         self.menus.drill_file = file.into();
         self.fight.drill = None;
-        let editor = DrillEditor::new(plan.clone(), file.into(), eye);
+        let editor = DrillEditor::new(
+            plan.clone(),
+            file.into(),
+            eye,
+            self.passages.portals.all.clone(),
+        );
         self.editor = Some(Box::new(editor));
         self.change_match(Some(&plan));
         (self.yaw, self.pitch) = (yaw, pitch);
@@ -180,7 +185,7 @@ impl App {
             self.step_time -= f64::from(STEP);
             if let (true, Some(e)) = (active, &mut self.editor) {
                 let (world, pilot) = (self.level.world(), &mut e.rehearsal);
-                (self.fight.bots).step(world, &nobody, &self.movement, STEP, Some(pilot));
+                (self.fight.bots).step(world, &nobody, &self.movement, STEP, Some(pilot), None);
             }
         }
         self.fight.bots.shots.clear();

@@ -8,7 +8,8 @@ use crate::math::*;
 use crate::spike::SpikeSpot;
 
 const TAG: &str = "VALDRILL";
-const VERSION: i32 = 1;
+/// 2: bots that stand still. What has none is still written as the first one, for older versions.
+const VERSION: i32 = 2;
 const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const COORDINATE: f32 = 10.0;
 const ANGLE: f32 = 1000.0;
@@ -18,6 +19,7 @@ const LONGEST_TITLE: usize = 63;
 const LONGEST_MAP: usize = 32;
 const DEFENSE: u64 = 1;
 const PLANTED: u64 = 2;
+const STILL: u64 = 4;
 /// Over the weapon.
 const CROUCHED: u8 = 32;
 const OPENS: u8 = 64;
@@ -134,6 +136,7 @@ fn read_plan(bytes: &[u8]) -> Option<DrillPlan> {
     p.start = r.place()?;
     p.yaw = r.number(ANGLE)?;
     p.defense = has & DEFENSE != 0;
+    p.still = has & STILL != 0;
     if p.defense {
         p.at_once = r.count(DrillPlan::MOST_AT_ONCE as u64)? as i32;
         p.gap = r.number(SECONDS)?;
@@ -172,7 +175,8 @@ fn read_plan(bytes: &[u8]) -> Option<DrillPlan> {
 
 pub fn write_drill_code(p: &DrillPlan) -> String {
     let mut w = Writer::default();
-    w.count(if p.defense { DEFENSE } else { 0 } | if p.spike.is_some() { PLANTED } else { 0 });
+    let has = |is: bool, bit: u64| if is { bit } else { 0 };
+    w.count(has(p.defense, DEFENSE) | has(p.spike.is_some(), PLANTED) | has(p.still, STILL));
     w.text(&p.map);
     w.text(&p.site);
     // not in the middle of a letter
@@ -220,7 +224,7 @@ pub fn write_drill_code(p: &DrillPlan) -> String {
     all.count(w.bytes.len() as u64);
     all.bytes.extend(sum_of(&w.bytes).to_le_bytes());
     all.bytes.extend(&w.bytes);
-    let mut code = format!("{TAG}{VERSION}-");
+    let mut code = format!("{TAG}{}-", if p.still { VERSION } else { 1 });
     let letter = |v: u32| LETTERS[(v & 63) as usize] as char;
     let (mut held, mut bits) = (0u32, 0);
     for &c in &all.bytes {

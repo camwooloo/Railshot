@@ -3,6 +3,8 @@ pub mod agents;
 pub mod draw;
 pub mod pose;
 
+use crate::maps::map_use::{Did, MapUse};
+use crate::maps::parts::MapParts;
 use crate::math::{DEGREES, Vec3, clamp, dot, length, turn_to, vec3};
 use crate::physics::collision::World;
 use crate::player::footsteps::{Foot, Footsteps};
@@ -265,6 +267,10 @@ pub struct Bot {
     pub lean: Option<f32>,
     /// To where, on the map.
     pub falls: Vec3,
+    /// On a rope, or waiting for a door.
+    pub busy: bool,
+    /// Seconds until it may shoot the door again.
+    t_breaks: f32,
     /// Moves between A and B; a peeking bot hides at A and shows up at B.
     pub trips: i32,
 }
@@ -332,6 +338,8 @@ impl Default for Bot {
             accuracy: 1.0,
             lean: None,
             falls: Vec3::default(),
+            busy: false,
+            t_breaks: 0.0,
             trips: 0,
         }
     }
@@ -401,6 +409,18 @@ pub struct BotShot {
     pub foe: i32,
     /// Another bot it hit: place, where, in which part, and whether that one died of it.
     pub struck: Option<Struck>,
+    /// A door of the map it shoots; below 0: none.
+    pub part: i32,
+}
+
+/// A bot went through a portal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Crossing {
+    /// Place in the portals of the map.
+    pub portal: usize,
+    /// Its feet, on the other side.
+    pub out: Vec3,
+    pub yaw: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -447,6 +467,8 @@ pub trait BotPilot {
     }
     /// A shot of the player, from there.
     fn heard(&mut self, _from: Vec3) {}
+    /// Of the map, which the player made: a door, a portal.
+    fn noise(&mut self, _at: Vec3) {}
 }
 
 /// Who moves the bots: `None`, and they move by the rules.
@@ -475,6 +497,10 @@ pub struct Bots {
     pub steps: Vec<BotStep>,
     /// The same for those who fell to one of the others.
     pub kills: Vec<BotKill>,
+    /// The same for those who went through a portal.
+    pub crossings: Vec<Crossing>,
+    /// What they do with the doors, the ropes and the portals of the map. `None`: nothing.
+    pub uses: Option<MapUse>,
     /// As in `Footsteps`.
     pub pace: f32,
     pub landing: f32,
@@ -511,6 +537,8 @@ impl Default for Bots {
             shots: Vec::new(),
             steps: Vec::new(),
             kills: Vec::new(),
+            crossings: Vec::new(),
+            uses: None,
             pace: 0.3,
             landing: 105.0,
             fixed_yaw: 0.0,
@@ -826,9 +854,7 @@ impl Bots {
         for w in [150.0, 250.0] {
             for s in [1.0, -1.0] {
                 let q = p + side * (w * s);
-                if !m.raycast(eye, q + high, false).found
-                    || !m.raycast(eye, q + middle, false).found
-                {
+                if m.is_open(eye, q + high) || m.is_open(eye, q + middle) {
                     continue;
                 }
                 if m.raycast(p + middle, q + middle, true).found
@@ -848,6 +874,9 @@ impl Bots {
             agent: self.list[which].agent,
             ..Default::default()
         };
+        if let Some(u) = &mut self.uses {
+            u.appeared(which);
+        }
         let last = self.list[which].agent;
         let body = usize::try_from(last).ok().and_then(|a| self.agents.get(a));
         match body {
@@ -1055,6 +1084,7 @@ impl Bots {
             blind: !b.sees_player,
             foe: b.foe,
             struck: None,
+            part: -1,
         };
         let body = |j: Player, who: i32| {
             let eye = j.pos + up(j.eye);
@@ -1213,6 +1243,41 @@ impl Bots {
         b.shooting = false;
         b.t_reload = 0.0;
         b.wait = self.reload_time(b.gun);
+    }
+
+    /// Shoots the door that is in its way. Who reads the shots takes the life of the door.
+    fn break_in(&mut self, b: &mut Bot, which: usize, did: &Did, dt: f32) {
+        b.t_breaks = (b.t_breaks - dt).max(0.0);
+        let Some(part) = did.breaks else { return };
+        let from = b.j.pos + up(self.head(b));
+        let d = did.at - from;
+        b.yaw += turn_to(b.yaw, d.y.atan2(d.x)).clamp(-9.0 * dt, 9.0 * dt);
+        if b.t_breaks > 0.0 || b.magazine <= 0 {
+            return;
+        }
+        let dist = length(d);
+        let w = &self.guns[b.gun as usize];
+        self.shots.push(BotShot {
+            from,
+            dist,
+            damage: w.shot.damage.at(dist, Region::Body as usize) * w.shot.pellets as f32,
+            region: Region::Body,
+            who: which,
+            agent: b.agent,
+            gun: b.gun,
+            dir: d * (1.0 / dist.max(1.0)),
+            wall: false,
+            blind: false,
+            foe: b.foe,
+            struck: None,
+            part,
+        });
+        b.t_flash = 0.0;
+        b.t_breaks = 1.0 / w.shot.fire_rate.max(0.1);
+        b.magazine -= 1;
+        if b.magazine <= 0 {
+            self.reload(b);
+        }
     }
 
     /// Whether it is worth shooting there: nothing between, or only walls that leave enough of the damage.
@@ -1670,6 +1735,7 @@ impl Bots {
         mov: &MovementSettings,
         dt: f32,
         mut pilot: Pilot,
+        mut parts: Option<&mut MapParts>,
     ) {
         let eye = player.pos + up(player.eye);
         self.you = *player;
@@ -1770,7 +1836,7 @@ impl Bots {
             }
             self.watch(&mut b, foe.pos + up(foe.eye), dt);
             self.aim(&mut b, which, m, &foe, dt, &mut pilot);
-            let c = if let Some(pilot) = &mut pilot {
+            let mut c = if let Some(pilot) = &mut pilot {
                 pilot.drive(which, &b, dt, m)
             } else {
                 let mut c = Command {
@@ -1780,6 +1846,25 @@ impl Bots {
                 self.walk(&mut b, m, eye, looks, dt, &mut c);
                 c
             };
+            if let Some(mut uses) = self.uses.take() {
+                let free = !b.fights();
+                let parts = parts.as_deref_mut();
+                let did = uses.step(which, (&mut b.j, &mut b.yaw), &mut c, m, parts, free, dt);
+                self.uses = Some(uses);
+                b.busy = did.busy;
+                if let Some(portal) = did.took {
+                    b.ant = b.j;
+                    b.gaze = b.yaw;
+                    (b.motion.look, b.motion.feet) = (b.yaw, b.yaw);
+                    b.before = b.motion;
+                    self.crossings.push(Crossing {
+                        portal,
+                        out: b.j.pos,
+                        yaw: b.yaw,
+                    });
+                }
+                self.break_in(&mut b, which, &did, dt);
+            }
             let mut others = self.bodies(Some(which));
             if !self.rules.player_out {
                 others.push(OtherBody {
@@ -1794,7 +1879,7 @@ impl Bots {
             step_movement(&mut b.j, &c, &own, m, dt, &others);
             b.feet.pace = self.pace;
             b.feet.landing = self.landing;
-            let foot = b.feet.step(&b.ant, &b.j, mov, dt);
+            let foot = b.feet.step(&b.ant, &b.j, &c, mov, dt);
             if foot != Foot::None {
                 self.steps.push(BotStep {
                     at: b.j.pos,

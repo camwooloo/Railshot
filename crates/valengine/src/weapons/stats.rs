@@ -157,7 +157,8 @@ pub struct Stability {
     pub lateral: Curve,
     pub recovery: Curve,
     pub descent: Curve,
-    pub movement: [Curve; 4],
+    /// The last one: on a rope.
+    pub movement: [Curve; 5],
     pub a_error: Fit4,
     pub a_vertical: Fit4,
     pub a_lateral: Fit4,
@@ -457,7 +458,7 @@ impl Reader<'_> {
         if !self.has(&name(names::STAT_ERROR)) {
             return Ok(Stability::default());
         }
-        let mut movement: [Curve; 4] = Default::default();
+        let mut movement: [Curve; 5] = Default::default();
         for (i, m) in movement.iter_mut().enumerate() {
             *m = self.curve(&format!("{p}{}{i}", names::STAT_MOVEMENT))?;
         }

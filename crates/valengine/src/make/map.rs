@@ -1,7 +1,7 @@
 //! Writes a map. What moves or breaks is left out.
 use super::Writer;
 use crate::assets::materials::{Material, Texture};
-use crate::maps::file::{MAP_VERSION, MapFile};
+use crate::maps::file::{MAP_VERSIONS, MapFile};
 use crate::math::Vec3;
 use crate::physics::collision::Blocks;
 
@@ -17,7 +17,7 @@ pub struct Solid {
 /// `m`: everything but its collision, parts and sounds, which are taken from `solids` or left out.
 pub fn write_map(m: &MapFile, solids: &[Solid]) -> Vec<u8> {
     let mut o = Writer::default();
-    o.many(MAP_VERSION);
+    o.many(MAP_VERSIONS[0]);
     o.one(m.sun).one(m.sun_color).one(m.indirect_light);
     o.one(m.fog);
     o.int(m.reflection.len());
@@ -50,6 +50,7 @@ pub fn write_map(m: &MapFile, solids: &[Solid]) -> Vec<u8> {
     }
     o.int(m.fall_zones.len());
     for z in &m.fall_zones {
+        let z = z.straight();
         o.one(z.min).one(z.max);
     }
     // no parts, no sounds of them
@@ -114,6 +115,7 @@ mod tests {
     use crate::assets::materials::USUAL_X;
     use crate::maps::file::{Mesh, Piece, Section, SpawnPoint, Vertex};
     use crate::math::{Box3, vec3};
+    use crate::physics::collision::FallZone;
 
     #[test]
     fn a_written_map_can_be_read() {
@@ -140,6 +142,10 @@ mod tests {
             glow: 0.0,
             x: USUAL_X,
         };
+        let zone = Box3 {
+            min: vec3(-1., -2., -3.),
+            max: vec3(1., 5., 4.),
+        };
         let m = MapFile {
             sun: vec3(0.0, 0.0, 1.0),
             sun_color: vec3(1.0, 1.0, 1.0),
@@ -150,6 +156,7 @@ mod tests {
             textures: vec![picture(4, 2, true, &[7; 32])],
             materials: vec![material],
             meshes: vec![Mesh {
+                more: Vec::new(),
                 name: "floor".into(),
                 vertices: vec![corner(0., 0.), corner(900., 0.), corner(0., 900.)],
                 indices: vec![0, 1, 2],
@@ -169,10 +176,7 @@ mod tests {
                 shadow: -1,
                 light_decal: [0.0; 20],
             }],
-            fall_zones: vec![Box3 {
-                min: vec3(-1., -1., -1.),
-                max: vec3(1., 1., 1.),
-            }],
+            fall_zones: vec![FallZone::of(&zone)],
             ..MapFile::default()
         };
         let solid = |who| Solid {
@@ -187,6 +191,8 @@ mod tests {
         assert_eq!(r.meshes[0].vertices, m.meshes[0].vertices);
         assert_eq!(r.spawn_points, m.spawn_points);
         assert_eq!((r.pieces.len(), r.fall_zones.len()), (1, 1));
+        let corner = r.fall_zones[0].straight().max - zone.max;
+        assert!(corner.x.abs() + corner.y.abs() + corner.z.abs() < 1e-4);
         assert!(r.parts.is_empty());
     }
 }

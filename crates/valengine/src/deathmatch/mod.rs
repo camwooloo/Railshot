@@ -888,6 +888,10 @@ impl BotPilot for Deathmatch {
         self.fired = true;
         self.make_noise(0, self.feet, Noise::SHOT);
     }
+
+    fn noise(&mut self, at: Vec3) {
+        self.make_noise(0, at, Noise::STEPS);
+    }
 }
 
 impl Drill for Deathmatch {

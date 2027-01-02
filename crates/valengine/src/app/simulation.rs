@@ -1,12 +1,16 @@
 //! Player movement, camera and weapon, once per frame.
 use crate::app::combat::look;
 use crate::app::{App, KNIFE};
-use crate::math::{DEGREES, Vec3, clamp, dot, remainder, up, vec3};
+use crate::bots::pose::Region;
+use crate::math::{DEGREES, Vec3, clamp, dot, length, remainder, up, vec3};
+use crate::physics::collision::UNTYPED;
 use crate::player::footsteps::Foot;
 use crate::player::movement::{Command, MovementSettings, STEP, step_movement};
 use crate::render::renderer::Camera;
 use crate::settings::keys::Action;
+use crate::ui::chat_log::Channel;
 use crate::ui::crosshair::degrees_per_count;
+use crate::ui::game::Kill;
 use crate::weapons::recoil::ShotState;
 use crate::weapons::weapon::WeaponButtons;
 
@@ -85,12 +89,13 @@ impl App {
     pub(super) fn simulate(&mut self) {
         let mut c = self.hands_command();
         self.fight.bots.rules = self.bot_rules(self.alive);
-        c.yaw = self.yaw;
+        (c.yaw, c.pitch) = (self.yaw, self.pitch);
         if let Some(d) = &self.fight.drill {
             c = d.steer(c);
         }
         self.step_time += f64::from(self.dt);
         self.ability_keys();
+        self.rope_key();
         let mut mov = self.movement.clone();
         if self.ability_in_hand() {
             mov.weapon_factor = self.abilities.as_ref().map_or(1.0, |a| a.weapon_factor());
@@ -114,6 +119,10 @@ impl App {
                 Vec::new()
             };
             self.hold_defuse(&mut c);
+            if self.passages.portals.holds() {
+                // Buff_TeleportSickness
+                (c.forward, c.side, c.jump) = (0.0, 0.0, false);
+            }
             let mut pushed = c;
             self.push_abilities(&mut pushed, STEP);
             let world = self.level.world();
@@ -122,7 +131,8 @@ impl App {
             if let Some(d) = &mut self.fight.drill {
                 d.confine(&mut self.player);
             }
-            self.play_steps(&mov);
+            self.play_steps(&c, &mov);
+            self.step_portals();
             if active {
                 let f = &mut self.fight;
                 (f.bots).step(
@@ -131,13 +141,17 @@ impl App {
                     &self.movement,
                     STEP,
                     super::combat::pilot(&mut f.drill),
+                    Some(&mut self.parts),
                 );
             }
         }
         self.feel_explosion();
         self.leave_fall_zones();
         self.step_parts();
+        self.light_portals();
+        self.show_crossings();
         self.look_ahead(c, &mov);
+        self.step_ropes();
     }
 
     /// The camera does not wait for the next step: it follows the player moved by the time that is still to simulate.
@@ -165,17 +179,34 @@ impl App {
 
     /// `otherwise`: when there is no ground below.
     pub(super) fn surface_under(&self, feet: Vec3, otherwise: i32) -> i32 {
+        // UFootstepsComponent::PlayFootstepSound: a line from above the feet, at the triangles of what stops a character
+        const ABOVE: f32 = 20.0;
+        const BELOW: f32 = 120.0;
+        // DefaultPhysMaterialName: the invisible floors of Icebox. Where a floor with a type is seen, that one: our choice.
+        const SNOW: i32 = 10;
+        let steps = self.level.map.as_ref().filter(|_| !self.level.is_backdrop);
+        if let Some(steps) = steps.map(|m| &m.steps).filter(|s| !s.is_empty()) {
+            let (top, bottom) = (feet + up(ABOVE), feet - up(BELOW));
+            let step = steps.step_under(top, bottom, UNTYPED);
+            let part = self.level.world().raycast(top, bottom, true);
+            if part.found && part.part >= 0 && (!step.found || part.t < step.t) {
+                return part.surface;
+            }
+            if !step.found {
+                return otherwise;
+            }
+            if step.surface != UNTYPED {
+                return step.surface;
+            }
+            let seen = self.level.world().raycast(top, bottom, false).surface;
+            return if seen != 0 { seen } else { SNOW };
+        }
         const FLESH: i32 = 9; // EAresSurfaceType: the food of the market, which has no step
         // what is drawn under the feet; where there is only an invisible floor, or food lying on it, that one
         let (from, until) = (feet + up(20.0), feet - up(60.0));
         let mut ground = self.level.world().raycast(from, until, false);
         if !ground.found || ground.surface == FLESH {
             ground = self.level.world().raycast(from, until, true);
-        }
-        let wet = self.level.puddles.raycast(from, until, false);
-        // water covers the ground it is over; under a floor nobody steps on it
-        if wet.found && (!ground.found || (wet.t - ground.t) * 80.0 < 1.0) {
-            return wet.surface;
         }
         if ground.found {
             ground.surface
@@ -184,8 +215,8 @@ impl App {
         }
     }
 
-    fn play_steps(&mut self, mov: &MovementSettings) {
-        let foot = (self.footsteps).step(&self.previous_player, &self.player, mov, STEP);
+    fn play_steps(&mut self, c: &Command, mov: &MovementSettings) {
+        let foot = (self.footsteps).step(&self.previous_player, &self.player, c, mov, STEP);
         if foot == Foot::None || !self.alive {
             return;
         }
@@ -200,22 +231,52 @@ impl App {
         }
     }
 
-    /// Fall zone of the map, or below all of them: back to the spawn.
+    /// A fall zone of the map kills (BP_PlayerKillVolume). Below all of them, out of the map: back to the spawn.
     fn leave_fall_zones(&mut self) {
         let p = self.player.pos;
         let mut fell = false;
         let mut bottom = self.level.start.pos.z - 2500.0;
         for q in self.level.map.iter().flat_map(|m| &m.fall_zones) {
-            bottom = bottom.min(q.min.z);
-            fell |= p.x > q.min.x
-                && p.x < q.max.x
-                && p.y > q.min.y
-                && p.y < q.max.y
-                && p.z < q.max.z
-                && p.z + self.player.height > q.min.z;
+            bottom = bottom.min(q.min_z);
+            fell |= q.touches(p, self.player.height);
         }
-        if fell || p.z < bottom {
+        if self.life <= 0.0 || (!fell && p.z >= bottom) {
+            return;
+        }
+        self.end_fall();
+        if fell {
+            self.die_of_map("Fall");
+        } else {
             self.back_to_start();
+        }
+    }
+
+    /// Of what the map does, and nobody else.
+    pub(super) fn die_of_map(&mut self, by: &str) {
+        self.life = 0.0;
+        if self.player.rope.is_some() {
+            self.player.let_go();
+        }
+        let (s, k) = self.yaw.sin_cos();
+        self.die(Region::Body, vec3(k, s, 0.0));
+        if self.narrates() {
+            let lines = self.narration.died();
+            self.fight.narrator.say(&mut self.sound, &lines);
+        }
+        let words = if by == "Fall" {
+            "Killed by the fall"
+        } else {
+            "Killed by the door"
+        };
+        self.say(Channel::Match, words);
+        let kill = Kill {
+            killer: self.fighter(-1),
+            victim: self.fighter(-1),
+            weapon: "Fall".into(),
+            ..Default::default()
+        };
+        if let Some(h) = &mut self.hud {
+            h.killed(kill, self.time);
         }
     }
 
@@ -341,13 +402,19 @@ impl App {
         let buttons = self.hands_buttons(fire);
         let m = &self.movement;
         let crouched = self.player.height < m.height - 1.0;
-        let speed = self.player.horizontal_speed();
+        let speed = if self.player.rope.is_some() {
+            length(self.player.vel)
+        } else {
+            self.player.horizontal_speed()
+        };
         let on_ground = self.player.on_ground;
+        let on_rope = self.player.rope.is_some();
         let max_speed = m.max_speed;
         let state = |weapon_speed: f32| ShotState {
             speed: speed / (max_speed * weapon_speed),
             on_ground,
             crouched,
+            on_rope,
             aiming: false,
             ..Default::default()
         };

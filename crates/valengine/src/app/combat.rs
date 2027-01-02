@@ -589,6 +589,9 @@ impl App {
             let muffle = (self.fight.surfaces).shot_muffle(self.detour_to(b.from, eye));
             self.sound.play_distant(e, curves, n, side, &muffle);
         }
+        if let Ok(part) = usize::try_from(b.part) {
+            return (self.parts).damage(self.level.world_mut(), part, b.damage);
+        }
         if !look.is_silenced(gun)
             && let Some(h) = &mut self.hud
         {

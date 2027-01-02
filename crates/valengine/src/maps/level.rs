@@ -2,8 +2,8 @@
 //! extractor or from code (the built-in rooms). To add a custom map, write one more builder and register it in `ROOMS`.
 use crate::drills::DrillPlace;
 use crate::maps::file::MapFile;
-use crate::maps::puddles::find_puddles;
-use crate::math::{Box3, Vec3, vec3};
+use crate::maps::panes::find_panes;
+use crate::math::{Box3, Vec3, up, vec3};
 use crate::physics::collision::{Blocks, Veil, World};
 use crate::player::movement::Player;
 use crate::render::air_light::AirLight;
@@ -46,8 +46,6 @@ pub struct Level {
     pub map: Option<MapFile>,
     /// Where the sun is without a map.
     pub sun: Vec3,
-    /// What is wet on the ground.
-    pub puddles: World,
     /// What lights weapons and people.
     pub air: AirLight,
     pub blocks: Vec<Block>,
@@ -82,7 +80,6 @@ impl Default for Level {
             file: None,
             map: None,
             sun: Vec3::default(),
-            puddles: World::default(),
             air: AirLight::default(),
             blocks: Vec::new(),
             glass: Vec::new(),
@@ -343,7 +340,8 @@ impl Level {
             if self.air.load(&file.with_extension("air")) {
                 self.air.scale = map.indirect_light;
             }
-            self.puddles = find_puddles(&map);
+            let panes = find_panes(&map);
+            map.collision.clear(&panes);
         }
         self.sun = map.sun;
         self.map = Some(map);
@@ -353,8 +351,16 @@ impl Level {
     /// The player spawns at the first spawn point of the map.
     pub fn start_from_map(&mut self) {
         if let Some(s) = self.map.as_ref().and_then(|m| m.spawn_points.first()) {
-            self.start.pos = s.pos;
-            self.start_yaw = s.yaw;
+            // they stand a little over the floor
+            const OVER: f32 = 50.0;
+            const UNDER: f32 = 300.0;
+            let (mut at, yaw) = (s.pos, s.yaw);
+            let floor = (self.world()).raycast(at + up(OVER), at - up(UNDER), true);
+            if floor.found {
+                at.z += OVER - (OVER + UNDER) * floor.t;
+            }
+            self.start.pos = at;
+            self.start_yaw = yaw;
         }
     }
 

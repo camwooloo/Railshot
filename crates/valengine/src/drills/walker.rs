@@ -2,9 +2,12 @@
 use crate::bots::Bot;
 use crate::drills::plan::{DrillSpot, OpenWay};
 use crate::drills::spike_routes::SpikeRoutes;
+use crate::maps::file::Portal;
+use crate::maps::map_use::MapUse;
 use crate::math::*;
 use crate::physics::collision::World;
 use crate::player::movement::{Command, MovementSettings, STEP, step_movement};
+use std::sync::Arc;
 
 /// Seconds of a jump.
 pub(crate) const AIR: f32 = 0.675;
@@ -90,6 +93,8 @@ pub struct Walker {
     since: f32,
     rest: f32,
     jumped: bool,
+    /// Where it was in the last step.
+    seen: Option<Vec3>,
 }
 
 impl Default for Walker {
@@ -102,6 +107,7 @@ impl Default for Walker {
             since: 0.0,
             rest: 0.0,
             jumped: false,
+            seen: None,
         }
     }
 }
@@ -157,26 +163,42 @@ impl Walker {
             c.crouch = s.crouched;
             return c;
         }
+        // a portal took it: on from there
+        const TAKEN: f32 = 300.0;
+        let at = b.j.pos;
+        if (self.seen.replace(at)).is_some_and(|before| length(at - before) > TAKEN) {
+            let off = |i: &usize| flat(s.path[*i], at) + (s.path[*i].z - at.z).abs();
+            let ahead = self.next..s.path.len().min(self.next + 3);
+            let near = ahead.min_by(|a, b| off(a).total_cmp(&off(b)));
+            self.next = near.unwrap_or(self.next);
+            (self.nearest, self.since) = (1e9, 0.0);
+        }
         let last = self.next + 1 == s.path.len();
         let jumps = last && s.way == OpenWay::Jump;
         let to = s.path[self.next];
         let left = flat(to, b.j.pos);
         let speed = b.j.horizontal_speed();
+        // cm: on another floor, where only a rope takes it
+        const HIGHER: f32 = 150.0;
+        const LOWER: f32 = 500.0;
+        let rises = to.z - b.j.pos.z;
+        let level = rises < HIGHER && (rises > -LOWER || !b.j.on_ground) && b.j.rope.is_none();
         const PASSES: f32 = 40.0; // cm: around a corner without stopping
         if jumps && self.jumped && b.j.on_ground {
             self.there = true;
-        } else if !last && left < PASSES {
+        } else if !last && left < PASSES && level {
             self.next += 1;
             self.nearest = 1e9;
             self.since = 0.0;
             return self.walk(s, b, dt);
-        } else if last && !jumps && left <= braking(speed) + 6.0 {
+        } else if last && !jumps && left <= braking(speed) + 6.0 && level {
             self.there = true;
         }
         if self.there {
             return c;
         }
 
+        c.to = Some(to);
         let way = (to.y - b.j.pos.y).atan2(to.x - b.j.pos.x);
         if !(self.jumped && left < 30.0) {
             c.forward = (way - b.yaw).cos();
@@ -196,7 +218,7 @@ impl Walker {
         const GIVES_UP: f32 = 3.5;
         const AGAIN: f32 = 0.9;
         self.rest = (self.rest - dt).max(0.0);
-        if left < self.nearest - 3.0 {
+        if left < self.nearest - 3.0 || b.busy {
             self.nearest = left;
             self.since = 0.0;
         } else {
@@ -215,7 +237,8 @@ impl Walker {
 }
 
 /// The point of the path nobody gets to on foot; `None` when all of it can be walked. It walks the path: not for every frame.
-pub fn blocked_at(spot: &DrillSpot, world: &World) -> Option<usize> {
+pub fn blocked_at(spot: &DrillSpot, world: &World, portals: &Arc<Vec<Portal>>) -> Option<usize> {
+    let mut uses = MapUse::new(portals.clone());
     let mut b = Bot::default();
     b.j.pos = spot.pos + up(2.0);
     let mut w = Walker::default();
@@ -228,7 +251,9 @@ pub fn blocked_at(spot: &DrillSpot, world: &World) -> Option<usize> {
     let mut t = 0.0;
     while t < 8.0 + length / 100.0 && !w.there {
         let before = b.j.pos.z;
-        let c = w.walk(spot, &b, STEP);
+        let mut c = w.walk(spot, &b, STEP);
+        let did = uses.step(0, (&mut b.j, &mut b.yaw), &mut c, world, None, true, STEP);
+        b.busy = did.busy;
         step_movement(&mut b.j, &c, &mov, world, STEP, &[]);
         if b.j.pos.z < before - 200.0 || b.j.pos.z < spot.pos.z - 5000.0 {
             return Some(w.next);

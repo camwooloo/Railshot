@@ -1,5 +1,5 @@
 //! When the player's feet make noise: a step at each pace of the run, the jump and the landing. Walking and crouching are silent.
-use super::movement::{MovementSettings, Player};
+use super::movement::{Command, MovementSettings, Player};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Foot {
@@ -31,16 +31,24 @@ impl Default for Footsteps {
 }
 
 impl Footsteps {
-    pub fn step(&mut self, before: &Player, now: &Player, a: &MovementSettings, dt: f32) -> Foot {
+    pub fn step(
+        &mut self,
+        before: &Player,
+        now: &Player,
+        c: &Command,
+        a: &MovementSettings,
+        dt: f32,
+    ) -> Foot {
         if before.on_ground != now.on_ground {
             self.bank = self.pace / 2.0;
+            let quiet = c.walk || c.crouch || before.height < (a.height + a.crouched_height) / 2.0;
             return if now.on_ground {
                 if now.peak_feet - now.pos.z >= self.landing {
                     Foot::Land
                 } else {
                     Foot::None
                 }
-            } else if now.vel.z > 0.0 {
+            } else if now.vel.z > 0.0 && !quiet {
                 Foot::Jump
             } else {
                 Foot::None
