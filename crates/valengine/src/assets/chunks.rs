@@ -143,18 +143,136 @@ mod packed {
     }
 }
 
-/// Elsewhere only what was stored as it is can be read.
+/// The same where there is no Windows to ask: [MS-XCA] 2.2, in the wrapping of the Compression API.
 #[cfg(not(windows))]
 mod packed {
+    const HEAD: usize = 24;
+    const SYMBOLS: usize = 512;
+    /// What one table of codes is good for.
+    const PIECE: usize = 65_536;
+    const LONGEST: usize = 15;
+
     pub struct Unpacker;
+
+    /// Takes bits from the top, and refills itself with two bytes at a time.
+    struct Bits<'a> {
+        from: &'a [u8],
+        at: usize,
+        next: u32,
+        extra: i32,
+    }
+
+    impl Bits<'_> {
+        fn bytes<const N: usize>(&mut self) -> Option<[u8; N]> {
+            let b = self.from.get(self.at..self.at + N)?.try_into().ok()?;
+            self.at += N;
+            Some(b)
+        }
+        /// After the end there are only zeros.
+        fn two(&mut self) -> u32 {
+            self.bytes().map_or(0, |b| u16::from_le_bytes(b).into())
+        }
+        fn start(&mut self) {
+            self.next = self.two() << 16;
+            self.next |= self.two();
+            self.extra = 16;
+        }
+        fn skip(&mut self, n: u32) {
+            self.next = self.next.checked_shl(n).unwrap_or(0);
+            self.extra -= n as i32;
+            if self.extra < 0 {
+                self.next |= self.two() << -self.extra;
+                self.extra += 16;
+            }
+        }
+    }
+
+    /// The symbol and the length of every code of 15 bits.
+    fn codes(lengths: &[u8]) -> Option<Vec<(u16, u8)>> {
+        let mut all = Vec::with_capacity(1 << LONGEST);
+        for length in 1..=LONGEST {
+            for symbol in 0..SYMBOLS {
+                let own = lengths[symbol / 2] >> (4 * (symbol % 2)) & 15;
+                if usize::from(own) == length {
+                    let n = all.len() + (1 << (LONGEST - length));
+                    all.resize(n, (symbol as u16, own));
+                }
+            }
+        }
+        (all.len() == 1 << LONGEST).then_some(all)
+    }
+
+    fn block(from: &[u8], to: &mut [u8]) -> Option<()> {
+        let mut b = Bits {
+            from,
+            at: 0,
+            next: 0,
+            extra: 0,
+        };
+        let mut n = 0;
+        while n < to.len() {
+            let codes = codes(&b.bytes::<{ SYMBOLS / 2 }>()?)?;
+            b.start();
+            let ends = (n + PIECE).min(to.len());
+            while n < ends {
+                let (symbol, length) = codes[(b.next >> (32 - LONGEST)) as usize];
+                b.skip(length.into());
+                if symbol < 256 {
+                    to[n] = symbol as u8;
+                    n += 1;
+                    continue;
+                }
+                let (mut long, far) = (usize::from(symbol & 15), u32::from(symbol - 256) >> 4);
+                if long == 15 {
+                    long += usize::from(b.bytes::<1>()?[0]);
+                    if long == 15 + 255 {
+                        long = b.two() as usize;
+                        if long == 0 {
+                            long = u32::from_le_bytes(b.bytes()?) as usize;
+                        }
+                    }
+                }
+                let back = (1usize << far) + (u64::from(b.next) >> (32 - far)) as usize;
+                b.skip(far);
+                let long = long + 3;
+                if back > n || long > to.len() - n {
+                    return None;
+                }
+                for k in n..n + long {
+                    to[k] = to[k - back];
+                }
+                n += long;
+            }
+        }
+        Some(())
+    }
 
     impl Unpacker {
         pub fn new() -> Option<Self> {
-            None
+            Some(Self)
         }
 
-        pub fn unpack(&self, _: &[u8], _: &mut [u8]) -> bool {
-            false
+        pub fn unpack(&self, from: &[u8], to: &mut [u8]) -> bool {
+            let mut all = || {
+                let size = |at| Some(u64::from_le_bytes(from.get(at..at + 8)?.try_into().ok()?));
+                let (whole, each) = (size(8)?, usize::try_from(size(16)?).ok()?);
+                if from[..4] != [0x0a, 0x51, 0xe5, 0xc0] || whole != to.len() as u64 || each == 0 {
+                    return None;
+                }
+                let mut rest = &from[HEAD..];
+                for part in to.chunks_mut(each) {
+                    let (n, then) = rest.split_first_chunk()?;
+                    let (now, then) = then.split_at_checked(u32::from_le_bytes(*n) as usize)?;
+                    if now.len() == part.len() {
+                        part.copy_from_slice(now);
+                    } else {
+                        block(now, part)?;
+                    }
+                    rest = then;
+                }
+                Some(())
+            };
+            all().is_some()
         }
     }
 }

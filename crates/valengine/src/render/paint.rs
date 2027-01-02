@@ -348,8 +348,24 @@ enum Corners {
 }
 
 impl Corners {
-    /// Buffer, place and format of an attribute.
+    /// Buffer, place and format of an attribute. A program that wants whole numbers where we have others gets their bits, as in Direct3D.
     fn find(self, at: u32, kind: Kind) -> Option<(usize, u64, VertexFormat)> {
+        use VertexFormat::{Float32x2, Float32x3, Float32x4};
+        use VertexFormat::{Sint32x2, Sint32x3, Sint32x4, Uint32x2, Uint32x3, Uint32x4};
+        let (buffer, offset, format) = self.place(at, kind)?;
+        let format = match (kind, format) {
+            (Kind::Uint, Float32x2) => Uint32x2,
+            (Kind::Uint, Float32x3) => Uint32x3,
+            (Kind::Uint, Float32x4) => Uint32x4,
+            (Kind::Int, Float32x2) => Sint32x2,
+            (Kind::Int, Float32x3) => Sint32x3,
+            (Kind::Int, Float32x4) => Sint32x4,
+            (_, format) => format,
+        };
+        Some((buffer, offset, format))
+    }
+
+    fn place(self, at: u32, kind: Kind) -> Option<(usize, u64, VertexFormat)> {
         use VertexFormat::{Float32x2 as F2, Float32x3 as F3, Float32x4 as F4, Sint32x4, Uint32x4};
         let nothing = match kind {
             Kind::Float => F4,
@@ -656,12 +672,19 @@ impl Paint {
                 .find(at, kind)
                 .ok_or("a program that wants corners we don't have")?;
             let have = match format {
-                VertexFormat::Uint8x4 | VertexFormat::Uint32x4 => Kind::Uint,
-                VertexFormat::Sint32x4 => Kind::Int,
+                VertexFormat::Uint8x4
+                | VertexFormat::Uint32x2
+                | VertexFormat::Uint32x3
+                | VertexFormat::Uint32x4 => Kind::Uint,
+                VertexFormat::Sint32x2 | VertexFormat::Sint32x3 | VertexFormat::Sint32x4 => {
+                    Kind::Int
+                }
                 _ => Kind::Float,
             };
             if have != kind {
-                return Err("a program that wants other kinds of corners".into());
+                return Err(format!(
+                    "a program that wants {kind:?} as corner {at} of {corners:?}, and has {format:?}"
+                ));
             }
         }
         // whole lines, at least one
