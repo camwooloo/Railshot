@@ -262,6 +262,20 @@ fn is_cut(kind: usize) -> bool {
     kind == 2 || kind >= 4
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum Threads {
+    #[default]
+    None,
+    Whole,
+    /// What is behind shows through. It gives no shadow and stands in no mirror.
+    Sheer,
+}
+/// What draws such cloth: whole, and the sides of sheer cloth that look away and towards the eye.
+struct ClothPipelines {
+    variant: Variant,
+    all: [wgpu::RenderPipeline; 3],
+}
+
 /// A material made from pictures, on the graphics card.
 #[derive(Clone)]
 pub struct Skin {
@@ -270,6 +284,8 @@ pub struct Skin {
     pub tile: f32,
     toon: bool,
     leaf: bool,
+    /// Threads with a light of their own, see `cloth.wgsl`.
+    fabric: Threads,
     /// Has an ink line around it.
     line: bool,
     color: wgpu::TextureView,
@@ -445,6 +461,26 @@ impl Draws<'_> {
         }
     }
     fn draw(&self, pass: &mut wgpu::RenderPass, pipelines: &Solid, pictures: bool) {
+        self.draw_but(pass, pipelines, pictures, Threads::Sheer);
+    }
+    fn threads(&self, b: &Batch) -> Threads {
+        b.skin.and_then(|i| self.skins.get(i)).map_or(Threads::None, |s| s.fabric)
+    }
+    /// All cloth of one kind.
+    fn draw_cloth(&self, pass: &mut wgpu::RenderPass, pipeline: &wgpu::RenderPipeline, which: Threads) {
+        pass.set_vertex_buffer(0, self.vertices.slice(..));
+        pass.set_vertex_buffer(1, self.order.slice(..));
+        pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+        pass.set_pipeline(pipeline);
+        for b in self.batches.iter().filter(|b| self.threads(b) == which && self.any(b)) {
+            if let Some(s) = b.skin.and_then(|i| self.skins.get(i)) {
+                pass.set_bind_group(3, &s.group, &[]);
+                self.draw_batch(pass, b);
+            }
+        }
+    }
+    /// Everything but sheer cloth, or but all of it when that has pipelines of its own.
+    fn draw_but(&self, pass: &mut wgpu::RenderPass, pipelines: &Solid, pictures: bool, least: Threads) {
         pass.set_vertex_buffer(0, self.vertices.slice(..));
         pass.set_vertex_buffer(1, self.order.slice(..));
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -454,7 +490,7 @@ impl Draws<'_> {
             // The pipelines ask for one, also where nothing reads it.
             pass.set_bind_group(3, &self.no_skin.group, &[]);
         }
-        for b in self.batches.iter().filter(|b| (self.minor || !b.minor) && self.any(b)) {
+        for b in self.batches.iter().filter(|b| (self.minor || !b.minor) && self.any(b) && (!b.threads || (self.threads(b) as u8) < least as u8)) {
             if let Some(before) = self.before.filter(|_| moving != Some(b.figure)) {
                 // Everything but figures keeps its shape.
                 pass.set_vertex_buffer(2, self.vertices.slice(if b.figure { before } else { 0 }..));
@@ -707,6 +743,8 @@ struct Batch {
     figure: bool,
     /// Too small for its number of triangles to matter for bounced light.
     minor: bool,
+    /// Of silk or the like.
+    threads: bool,
 }
 
 struct Targets {
@@ -964,6 +1002,9 @@ pub struct Renderer {
     post_layout: wgpu::BindGroupLayout,
 
     scene_shader: wgpu::ShaderModule,
+    /// Without rays and with them, once something is made of silk.
+    cloth_shaders: [Option<wgpu::ShaderModule>; 2],
+    cloths: Vec<ClothPipelines>,
     scene_layout: wgpu::PipelineLayout,
     scenes: Vec<ScenePipelines>,
     capture: ScenePipelines,
@@ -1255,6 +1296,11 @@ fn scene_pipelines(device: &wgpu::Device, layout: &wgpu::PipelineLayout, module:
 }
 
 const MEADOW: &str = concat!(include_str!("shaders/common.wgsl"), include_str!("shaders/scene.wgsl"), include_str!("shaders/no_rays.wgsl"), include_str!("shaders/meadow.wgsl"));
+const CLOTH: &str = concat!(include_str!("shaders/common.wgsl"), include_str!("shaders/scene.wgsl"), include_str!("shaders/no_rays.wgsl"), include_str!("shaders/cloth.wgsl"));
+const RAY_CLOTH: &str = concat!(
+    "enable wgpu_ray_query;\nenable wgpu_binding_array;\n",
+    include_str!("shaders/common.wgsl"), include_str!("shaders/scene.wgsl"), include_str!("shaders/rays.wgsl"), include_str!("shaders/cloth.wgsl"),
+);
 const RAY_SCENE: &str = concat!(
     "enable wgpu_ray_query;\nenable wgpu_binding_array;\n",
     include_str!("shaders/common.wgsl"), include_str!("shaders/scene.wgsl"), include_str!("shaders/rays.wgsl"),
@@ -1881,7 +1927,7 @@ impl Renderer {
             frame_buffer, eyes, frame_layout, frame_group, near_lights, material_layout, material_views, material_group, surface_sampler, compare, linear,
             screen_layout, effect_layout, blank, post_buffer, post_layout,
             drawn: None, meadow: None, drawn_shader, ground: None, ground_seen: vec![], lit_around: None, own_bounds: None,
-            scene_shader, scene_layout, scenes: vec![], capture, particle_pipelines, shadow_pipelines, pre_pipelines, effects,
+            scene_shader, cloth_shaders: [None, None], cloths: vec![], scene_layout, scenes: vec![], capture, particle_pipelines, shadow_pipelines, pre_pipelines, effects,
             bright_pipeline, down_pipeline, up_pipeline, focus_pipeline, paint_pipeline, final_pipeline, edges_pipeline, motion_pipeline, stray_pipelines, more_pipeline, uncapped, finished: false, drawn_at: Instant::now(),
             look: Environment::default(), asked: Environment::default(), folder: Default::default(), dome_view, dome_means: None, needs, bounds: (Vec3::NEG_ONE, Vec3::ONE), room: (Vec3::NEG_ONE, Vec3::ONE), spawn: Vec3::ZERO,
             lights: vec![], bounced_from: vec![], stray_light: false, vfx: None, effect_lights: 0, all_lights: vec![], lights_from: Vec3::ZERO, shadow_layers, shadows: vec![], sun: None, surround, targets, data, timer,
@@ -2551,7 +2597,7 @@ impl Renderer {
                 let figure = d.mesh >= self.still_meshes;
                 for piece in &self.levels[d.mesh].0 {
                     for (p, levels) in self.meshes[d.mesh].iter().zip(&piece.parts).filter(|(_, l)| !l[0].is_empty()) {
-                        self.batches.push(Batch { range: levels[0].clone(), levels: levels.clone(), base: p.base, skin: p.skin.or(d.skin), group: self.groups.len(), figure, minor: minor(d) });
+                        self.batches.push(Batch { range: levels[0].clone(), levels: levels.clone(), base: p.base, skin: p.skin.or(d.skin), group: self.groups.len(), figure, minor: minor(d), threads: p.skin.or(d.skin).and_then(|i| self.skins.get(i)).is_some_and(|s| s.fabric != Threads::None) });
                         self.triangles += count * levels[0].len() as u32 / 3;
                         self.draw_calls += 1;
                     }
@@ -2562,6 +2608,7 @@ impl Renderer {
             // Changing the kind of surface costs time. Things that are cut away go last.
             let cut = |b: &Batch| b.skin.and_then(|i| self.skins.get(i)).map_or(0, |s| [0, 1, 3, 2, 4, 5][s.kind()]);
             self.batches.sort_by_key(cut);
+            self.ready_cloth();
             self.keys = keys;
         }
         let finished = items.iter().any(|d| d.finish != 0);
@@ -3239,6 +3286,31 @@ impl Renderer {
             };
             self.scenes.push(scene_pipelines(&self.device, layout, module, variant, false));
         }
+        self.ready_cloth();
+    }
+
+    /// Make the pipelines for silk and the like, the first time that something is made of it.
+    fn ready_cloth(&mut self) {
+        let variant = self.needs.variant;
+        if !self.batches.iter().any(|b| b.threads) || self.cloths.iter().any(|c| c.variant == variant) {
+            return;
+        }
+        let rays = self.ray_scene.as_ref().filter(|_| variant.rays > 0);
+        let layout = rays.map_or(&self.scene_layout, |r| &r.1);
+        let module = self.cloth_shaders[rays.is_some() as usize].get_or_insert_with(|| shader(&self.device, "cloth", if rays.is_some() { RAY_CLOTH } else { CLOTH }));
+        let constants: Vec<_> = variant.constants(false).into_iter().chain([("PICTURES", 1.0)]).collect();
+        let over = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha, operation: wgpu::BlendOperation::Add };
+        let make = |fs, blend, cull| pipeline(&self.device, PipelineInfo {
+            label: "cloth", layout, module, vs: "vs", fs: Some(fs), buffers: &[Some(VERTICES), Some(ORDER)],
+            targets: &[Some(wgpu::ColorTargetState { format: HDR, blend, write_mask: wgpu::ColorWrites::ALL })],
+            depth: Some(wgpu::DepthStencilState { format: DEPTH, depth_write_enabled: Some(blend.is_none()), depth_compare: Some(wgpu::CompareFunction::GreaterEqual), stencil: Default::default(),
+                // Thin silk lies on other cloth, which may not show through it in spots: it counts as nearer by a 200th of the way.
+                bias: wgpu::DepthBiasState { constant: if blend.is_some() { 40_000 } else { 0 }, ..Default::default() } }),
+            samples: variant.samples, topology: wgpu::PrimitiveTopology::TriangleList, constants: &constants, cull, front: wgpu::FrontFace::Ccw,
+        });
+        let thin = Some(wgpu::BlendState { color: over, alpha: over });
+        let all = [make("fs_cloth", None, None), make("fs_sheer", thin, Some(wgpu::Face::Front)), make("fs_sheer", thin, Some(wgpu::Face::Back))];
+        self.cloths.push(ClothPipelines { variant, all });
     }
 
     fn post_data(&self, time: f32, exposure: f32) -> PostData {
@@ -3809,7 +3881,13 @@ impl Renderer {
             self.draws().draw_depth(&mut pass, &scene.first);
             land(&mut pass, true);
         }
-        self.draws().draw(&mut pass, &scene.solid, true);
+        let cloth = self.cloths.iter().find(|c| c.variant == self.needs.variant).filter(|_| self.batches.iter().any(|b| b.threads));
+        if let Some(c) = cloth {
+            self.draws().draw_but(&mut pass, &scene.solid, true, Threads::Whole);
+            self.draws().draw_cloth(&mut pass, &c.all[0], Threads::Whole);
+        } else {
+            self.draws().draw(&mut pass, &scene.solid, true);
+        }
         land(&mut pass, false);
         // A style with lines of its own draws them around these too.
         if let Some(lines) = scene.lines.as_ref().filter(|_| self.look.outline == 0.0) {
@@ -3825,6 +3903,13 @@ impl Renderer {
         }
         pass.set_pipeline(&scene.sky);
         pass.draw(0..3, 0..1);
+        if let Some(c) = cloth {
+            // First the sides that look away, then those on top of them.
+            for p in &c.all[1..] {
+                self.draws().draw_cloth(&mut pass, p, Threads::Sheer);
+            }
+            pass.set_bind_group(3, &self.no_skin.group, &[]);
+        }
         if let Some(d) = &self.drawn {
             d.draw(&mut pass, &self.material_group, self.needs.variant.samples <= 1);
         }
@@ -4163,6 +4248,16 @@ impl Painter {
             shine: [t.shine, t.shine_place, t.soft.max(0.002), t.rim],
             faces: [t.faces.len() as f32, t.real.clamp(0.0, 1.0), t.threads.max(0.0), t.folds.max(0.0)],
         };
+        // Cloth has other numbers in the same places, which only `cloth.wgsl` reads.
+        let data = i.fabric.as_ref().map_or(data, |f| SkinData {
+            kind: 0.0,
+            shade: [f.across, f.along, f.shine, f.sheen],
+            line: [f.second[0], f.second[1], f.second[2], f.sheer],
+            shine: [f.threads, f.sparkle, f.two, f.through],
+            faces: [0.0; 4],
+            ..data
+        });
+        let fabric = i.fabric.as_ref().map_or(Threads::None, |f| if f.sheer > 0.0 { Threads::Sheer } else { Threads::Whole });
         let info = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("material"),
             contents: bytemuck::bytes_of(&data),
@@ -4170,7 +4265,7 @@ impl Painter {
         });
         use wgpu::BindingResource::{Sampler, TextureView};
         let group = bind(device, layout, vec![info.as_entire_binding(), TextureView(&color), TextureView(&fine), TextureView(&extra), Sampler(sampler)]);
-        Skin { group, cutout: i.cutout, tile: i.tile, toon: i.toon.is_some(), leaf: i.cutout && i.toon.as_ref().is_some_and(|t| t.kind == ToonKind::Leaf), line: i.toon.as_ref().is_some_and(|t| t.line_width > 0.0), color }
+        Skin { group, cutout: i.cutout || fabric != Threads::None, fabric, tile: i.tile, toon: i.toon.is_some() && fabric == Threads::None, leaf: i.cutout && i.toon.as_ref().is_some_and(|t| t.kind == ToonKind::Leaf), line: fabric == Threads::None && i.toon.as_ref().is_some_and(|t| t.line_width > 0.0), color }
     }
 }
 
@@ -4270,6 +4365,8 @@ mod tests {
         for (name, common, own) in [
             ("scene", common, concat!(include_str!("shaders/scene.wgsl"), include_str!("shaders/no_rays.wgsl"))),
             ("scene with rays", "", super::RAY_SCENE),
+            ("cloth", "", super::CLOTH),
+            ("cloth with rays", "", super::RAY_CLOTH),
             ("particles", common, include_str!("shaders/particles.wgsl")),
             ("drawn", common, include_str!("shaders/drawn.wgsl")),
             ("meadow", "", super::MEADOW),

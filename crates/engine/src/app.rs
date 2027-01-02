@@ -7,6 +7,7 @@ use crate::audio::Audio;
 use crate::world::{How, PLAYER, Sound};
 use crate::controls::Controls;
 use crate::doc::{self, Doc};
+use crate::editor::builder::Mods;
 use crate::editor::{Action, Editor, Facts, Next};
 use crate::graphics;
 use crate::pad::{Held, Pad};
@@ -109,22 +110,41 @@ pub fn run(mut args: Args) -> Result<(), String> {
     } else {
         None
     };
+    if args.films {
+        // One is enough for a project, and it looks for more when it is done.
+        args.test = Some("clips".into());
+        if remote::claim(&args.root, Some("clips")).is_err() {
+            return Ok(());
+        }
+    } else if args.bench.is_none() && !crate::clips::waiting(&args.root).is_empty() {
+        // Left over from when the person was busy, or the PC was turned off.
+        crate::clips::call(&args.root);
+    }
     let (name, _claim) = match args.bench {
         Some(_) => ("benchmark".into(), None),
         None => remote::claim(&args.root, args.test.as_deref()).map(|(n, l)| (n, Some(l)))?,
     };
     let about = runs::Entry {
         name: name.clone(), about: std::mem::take(&mut args.about), by: std::mem::take(&mut args.by), root: args.root.clone(),
-        background: args.background, open: !args.background, measures: args.bench.is_some(), ..Default::default()
+        background: args.background, open: !args.background, measures: args.bench.is_some(), films: args.films, ..Default::default()
     };
     // Without the list the engine still works, only not together with others.
     let mut run = Run::join(about).map_err(|e| eprintln!("this engine is not in the list of all: {e}")).ok();
     if args.background {
         pc::set_pace(Pace::Behind);
         tray::call();
-        if let (Some(r), None) = (&mut run, args.bench) {
+        if let (Some(r), None, false) = (&mut run, args.bench, args.films) {
             r.wait_for_room()?;
         }
+    }
+    if args.films {
+        // Before anything is loaded, so that waiting costs the PC nothing.
+        if !crate::clips::wait(&args.root, || run.as_ref().is_some_and(Run::told_to_stop)) {
+            return Ok(());
+        }
+        args.size = crate::clips::SIZE;
+        (args.edit, args.mute) = (true, true);
+        args.scene = crate::clips::next(&args.root).map(|(_, o)| o.scene).filter(|s| args.root.join("scenes").join(format!("{s}.json")).is_file());
     }
     let mut doc = Doc::open(&args.root, args.scene.as_deref())?;
     if let Some(game) = &args.game {
@@ -251,6 +271,10 @@ impl ApplicationHandler<Wake> for App {
     }
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
         let Some(e) = &mut self.engine else { return };
+        if e.films {
+            e.film_clips(el);
+            return el.exit();
+        }
         if let Some(until) = e.wait_until() {
             el.set_control_flow(ControlFlow::WaitUntil(until));
             return;
@@ -294,6 +318,7 @@ struct Walk {
     reply: Reply,
 }
 
+mod clips;
 mod menus;
 
 struct Engine {
@@ -386,10 +411,16 @@ struct Engine {
     film_time: Option<f32>,
     /// Which moment of a cutscene the picture shows, and what lies over the running game.
     film_seen: u64,
+    /// How the page for maps showed the scene last: without roofs, and in an even light.
+    map_view: (bool, bool),
     /// What lies around by itself.
     strewn: crate::strew::Strewn,
     overlay: Overlay,
     walk: Option<Walk>,
+    /// This is the helper that films clips of what has changed, and nothing else.
+    films: bool,
+    /// The scene as it was before an AI tool saved it last, and its file.
+    saved_before: Option<(String, Option<crate::scene::Scene>)>,
     /// Only there while a person plays in the window, and the project has an application id.
     discord: Option<Discord>,
     quit: bool,
@@ -488,9 +519,12 @@ impl Engine {
             film: None,
             film_time: None,
             film_seen: 0,
+            map_view: (false, false),
             strewn: Default::default(),
             overlay: Overlay::default(),
             walk: None,
+            films: args.films,
+            saved_before: None,
             discord: None,
             quit: false,
         };
@@ -506,9 +540,9 @@ impl Engine {
             engine.play_soon = true;
             return Ok(engine);
         } else if !args.edit {
-            engine.start_play();
+            engine.start_play(&Way::default());
         }
-        let home = if args.program { Home::new()? } else { Home::guest(engine.doc.root.clone()) };
+        let home = if args.program { Home::new(engine.doc.root.clone())? } else { Home::guest(engine.doc.root.clone()) };
         engine.editor.move_in(home, args.open.or((!args.program).then_some(Desk::Scene)));
         if args.block_pictures {
             engine.editor.take_block_pictures();
@@ -674,11 +708,11 @@ impl Engine {
     }
 
     /// A new game from the start of the open scene.
-    fn start_play(&mut self) {
+    fn start_play(&mut self, way: &Way) {
         self.still = None;
         // It goes on with the same group of players.
         let discord = self.play.take().map(|p| std::mem::take(&mut p.game_mut().world.discord)).unwrap_or_default();
-        self.go_on(Before { discord, store: self.store.clone(), session: Session::default() }, None, &Way::default());
+        self.go_on(Before { discord, store: self.store.clone(), session: Session::default() }, None, way);
     }
     /// Play the open scene with what came before it, and as it was saved if it was.
     fn go_on(&mut self, before: Before, state: Option<(Snapshot, Option<Way>)>, way: &Way) {
@@ -802,9 +836,12 @@ impl Engine {
         if let Some(p) = &mut self.play {
             p.finish();
             let g = p.game();
-            if g.world.roblox.is_some() {
-                self.editor.roblox.keep_log(&g.log.lines.iter().map(|l| l.1.clone()).collect::<Vec<_>>());
+            if g.world.roblox.is_some() || g.log.errors > 0 {
+                self.editor.scripts.keep_log(&g.log.lines.iter().map(|l| l.1.clone()).collect::<Vec<_>>());
             }
+        }
+        if let Some(p) = &self.play {
+            self.editor.build_on(p.view());
         }
         self.play = None;
         self.store.flush();
@@ -950,6 +987,9 @@ impl Engine {
                     _ => 3,
                 };
                 let down = state == ElementState::Pressed;
+                if self.for_builder(&format!("mouse{number}"), down) {
+                    return;
+                }
                 if self.new_button(&format!("mouse{number}"), down) || self.heard(&format!("mouse{number}"), down) {
                     // It is the new one for an action.
                 } else if self.over_bar() || down && self.has_menu() {
@@ -965,6 +1005,14 @@ impl Engine {
                 if self.play.is_none() && button == MouseButton::Right && state == ElementState::Released {
                     self.editor.flying = false;
                 }
+            }
+            WindowEvent::MouseWheel { delta, .. } if self.play.is_none() && self.editor.building() => {
+                let lines = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => if y == 0.0 { x } else { y },
+                    MouseScrollDelta::PixelDelta(at) => at.y as f32 / 40.0,
+                };
+                let mods = self.mods();
+                self.editor.wheel(lines, mods, &mut self.doc);
             }
             WindowEvent::MouseWheel { delta, .. } if self.is_roblox() => {
                 let lines = match delta {
@@ -999,10 +1047,15 @@ impl Engine {
                 }
                 if event.state == ElementState::Released {
                     self.keys.remove(&key);
+                    self.for_builder(&key_name(key), false);
                     return;
                 }
                 self.keys.insert(key);
                 if event.repeat {
+                    return;
+                }
+                // The window's own keys work there too.
+                if !matches!(key, KeyCode::F1 | KeyCode::F5 | KeyCode::F11) && self.for_builder(&key_name(key), true) {
                     return;
                 }
                 match key {
@@ -1043,8 +1096,19 @@ impl Engine {
             self.paint_at = Instant::now();
             return;
         }
+        self.remember_last();
         self.keep_unsaved();
         el.exit();
+    }
+
+    /// The same as the program closes. Without a picture it closes all the same.
+    fn remember_last(&mut self) {
+        if self.editor.in_world()
+            && self.play.is_none()
+            && let Err(e) = self.remember(&self.doc.file.clone())
+        {
+            eprintln!("{e}");
+        }
     }
 
     /// Changes that were never saved go into a file of their own when the window closes.
@@ -1105,8 +1169,14 @@ impl Engine {
             hold(input, &self.held);
         } else if self.focused {
             for (name, down) in &news.presses {
-                self.heard(name, *down);
+                // The triggers are looked at with their strength.
+                if matches!(*name, "pad_lt" | "pad_rt") || !self.for_builder(name, *down) {
+                    self.heard(name, *down);
+                }
             }
+        }
+        if self.play.is_some() && self.editor.building() && news.presses.contains(&("pad_back", true)) {
+            self.stop_play();
         }
     }
 
@@ -1134,6 +1204,40 @@ impl Engine {
         self.keys.contains(&KeyCode::ShiftLeft)
     }
 
+    fn mods(&self) -> Mods {
+        let any = |a, b| self.keys.contains(&a) || self.keys.contains(&b);
+        Mods { shift: any(KeyCode::ShiftLeft, KeyCode::ShiftRight), ctrl: any(KeyCode::ControlLeft, KeyCode::ControlRight), alt: any(KeyCode::AltLeft, KeyCode::AltRight) }
+    }
+    /// Somebody builds from inside the map: fly with the keys or the sticks of a gamepad.
+    fn build(&mut self, dt: f32) {
+        let m = self.mods();
+        let on = |b: &str| self.held.buttons.contains(b) as u32 as f32;
+        let dead = |v: Vec2| if v.length() < 0.16 { Vec2::ZERO } else { v };
+        let (go, turn) = (dead(self.held.sticks[0]), dead(self.held.sticks[1]));
+        let keys = if m.ctrl { Vec3::ZERO } else {
+            // Q and E turn what is in the hand, and lead down and up without anything in it.
+            let (e, q) = if self.editor.carrying() { (0.0, 0.0) } else { (self.key(KeyCode::KeyE), self.key(KeyCode::KeyQ)) };
+            Vec3::new(self.key(KeyCode::KeyD) - self.key(KeyCode::KeyA), self.key(KeyCode::Space) + e - self.key(KeyCode::KeyC) - q, self.key(KeyCode::KeyS) - self.key(KeyCode::KeyW))
+        };
+        let wish = keys + Vec3::new(go.x, on("pad_rb") - on("pad_lb"), -go.y);
+        if turn != Vec2::ZERO && self.editor.takes_mouse() {
+            let t = self.store.taste();
+            let speed = turn * turn.length() * self.store.controls().stick_turn.to_radians() * t.stick_speed * dt;
+            self.editor.look(speed.x, if t.invert_look { speed.y } else { -speed.y } * 0.62);
+        }
+        self.editor.step_building(dt, wish, m.shift || on("pad_ls") > 0.0, self.held.triggers, &mut self.doc);
+    }
+    /// A button goes to whoever builds from inside the map. Says whether there is somebody.
+    fn for_builder(&mut self, name: &str, down: bool) -> bool {
+        let building = self.play.is_none() && self.editor.building();
+        if building {
+            let mods = self.mods();
+            self.editor.press(name, down, mods, &mut self.doc);
+            self.paint_at = Instant::now();
+        }
+        building
+    }
+
     /// `picture` asks for a drawn frame even when there is no window.
     fn frame(&mut self, picture: bool, el: &ActiveEventLoop) -> Result<(), String> {
         if let Some(r) = &self.renderer {
@@ -1147,7 +1251,8 @@ impl Engine {
         self.know_detail();
         if self.play_soon && self.renderer.is_some() {
             self.play_soon = false;
-            self.start_play();
+            let way = self.editor.start_here(&self.doc);
+            self.start_play(&way);
             self.capture(self.takes_mouse());
         }
         if self.calm() && !picture && now < self.paint_at {
@@ -1186,8 +1291,10 @@ impl Engine {
         if self.play.is_some() {
             self.advance(now, dt, if self.bench.is_some() { Input::default() } else { input }, el)?;
         } else {
-            self.capture(self.editor.flying);
-            if self.editor.flying {
+            self.capture(self.editor.flying || self.focused && self.editor.takes_mouse());
+            if self.editor.building() {
+                self.build(dt);
+            } else if self.editor.flying {
                 let up = self.key(KeyCode::KeyE) - self.key(KeyCode::KeyQ);
                 let fast = self.shift();
                 let (right, back) = (self.key(KeyCode::KeyD) - self.key(KeyCode::KeyA), self.key(KeyCode::KeyS) - self.key(KeyCode::KeyW));
@@ -1445,7 +1552,7 @@ impl Engine {
         if let Some(p) = &self.play {
             return r.set_effects(&p.effects());
         }
-        let time = (now - self.started).as_secs_f64();
+        let time = self.film_time.map_or_else(|| (now - self.started).as_secs_f64(), f64::from);
         let stage = self.editor.stage().filter(|_| self.bench.is_none());
         r.set_effects(&stage.map_or_else(|| self.doc.scene_effects(time), |s| s.effects.clone()));
     }
@@ -1489,6 +1596,10 @@ impl Engine {
             // Back to the scene as it is.
             self.seen.1 = 0;
         }
+        let map_view = if self.play.is_none() && self.bench.is_none() { self.editor.map_view() } else { (false, false) };
+        if std::mem::replace(&mut self.map_view, map_view) != map_view {
+            self.seen.1 = 0;
+        }
         let changed = self.seen.1 != revision;
         if changed {
             if rebuild
@@ -1500,7 +1611,8 @@ impl Engine {
             if let Some(renderer) = renderer {
                 let scene = stage.map_or(&self.doc.scene, |s| &s.scene);
                 renderer.folder.clone_from(&self.doc.root);
-                renderer.set_environment(&scene.environment, doc::room(scene), scene.spawn.into());
+                let even = map_view.1.then(|| crate::editor::even_light(&scene.environment));
+                renderer.set_environment(even.as_ref().unwrap_or(&scene.environment), doc::room(scene), scene.spawn.into());
             }
             if !self.program && self.face.is_none() {
                 let star = if self.doc.unsaved() { "*" } else { "" };
@@ -1549,7 +1661,10 @@ impl Engine {
                 renderer.set_lights(&doc.lights(&f.world.scene.objects, &poses));
             }
             (None, None) if changed => {
-                let (objects, still) = (&self.doc.scene.objects, Default::default());
+                let still = Default::default();
+                // Somebody who paints a map looks into it from above.
+                let open: Option<Vec<_>> = map_view.0.then(|| crate::plan::without_roofs(&self.doc.scene.objects)).flatten();
+                let objects = open.as_ref().unwrap_or(&self.doc.scene.objects);
                 let mut shown = vec![];
                 let mut items = self.doc.items(objects, &still, &Default::default(), &mut shown);
                 items.extend_from_slice(self.doc.strew(&mut self.strewn, &self.doc.scene));
@@ -1664,6 +1779,10 @@ impl Engine {
             self.egui.handle_platform_output(&self.window, out.platform_output);
         }
         let jobs = ctx.tessellate(out.shapes, out.pixels_per_point);
+        // Before the picture gets the size for the next page, as long as the scene is still in it.
+        if let Some(scene) = self.editor.left_scene.take() {
+            self.remember(&scene)?;
+        }
         if let Some(r) = &mut self.renderer {
             let pane = if playing { None } else { self.editor.pane(out.pixels_per_point) };
             self.editor.picture = r.set_pane(pane);
@@ -1741,7 +1860,7 @@ impl Engine {
             }
             Action::BringIn(paths) if paths.iter().any(|p| is_place(p)) => {
                 let said = paths.iter().find(|p| is_place(p)).map_or(Err("there is no place".into()), |p| self.bring_place(p));
-                self.editor.go_to(Desk::Roblox);
+                self.editor.go_to(Desk::Scene);
                 self.editor.roblox.said = Some(said.clone());
                 Some(said.unwrap_or_else(|e| format!("It didn't work: {e}")))
             }
@@ -1817,6 +1936,15 @@ impl Engine {
         r.screenshot(false).map(Some)
     }
 
+    /// Keep the last picture of this scene for the homepage.
+    fn remember(&mut self, scene: &str) -> Result<(), String> {
+        if let Some(r) = &mut self.renderer {
+            let i = r.screenshot(false)?;
+            self.editor.keep_scene(&self.ctx, scene, i);
+        }
+        Ok(())
+    }
+
     /// The icon of the game is what the editor shows.
     fn take_icon(&mut self) -> Result<(), String> {
         let i = self.still(self.view(), self.exposure())?.ok_or("the graphics card is not ready")?;
@@ -1857,7 +1985,7 @@ impl Engine {
         self.editor.unreal.choose(f, &self.doc.root, what).err().map(|e| format!("It didn't work: {e}"))
     }
 
-    /// What the page Roblox asks for.
+    /// What people ask for in the export window, on its side for Roblox.
     fn roblox(&mut self, a: crate::editor::roblox::Ask) -> Option<String> {
         use crate::editor::roblox::Ask;
         use crate::roblox::{publish, tools};
@@ -1987,6 +2115,7 @@ impl Engine {
                 Err(e) => note = Some(e),
             },
             Next::Close => {
+                self.remember_last();
                 self.quit = true;
                 el.exit();
             }
@@ -2014,7 +2143,7 @@ impl Engine {
                 Err(e) => note = Some(e),
             },
             // The editor has done these already.
-            Next::Want(Want::Play | Want::Export) => {}
+            Next::Want(Want::Play | Want::Export { .. } | Want::BringMotion | Want::BringRoblox) | Next::Map(_) => {}
             Next::Want(Want::NewCharacter) => note = {
                 self.editor.go_to(Desk::Characters);
                 self.editor.meet();
@@ -2023,8 +2152,9 @@ impl Engine {
             Next::Want(Want::Import(path)) => note = Some(self.editor.bring_in(&mut self.doc, &path)),
             Next::Want(Want::Project(folder)) => {
                 let own = std::env::current_exe().map_err(|e| e.to_string())?;
-                match std::process::Command::new(own).arg("--program").arg("--root").arg(folder).spawn() {
+                match std::process::Command::new(own).arg("--program").arg("--root").arg(&folder).spawn() {
                     Ok(_) => {
+                        self.editor.gone_to(&folder);
                         self.quit = true;
                         el.exit();
                     }
@@ -2077,7 +2207,7 @@ impl Engine {
             r.hurry();
         }
         let was_playing = self.play.is_some();
-        self.start_play();
+        self.start_play(&Way::default());
         if let Some(p) = &self.play {
             // A title screen would keep the game still.
             p.game_mut().world.menus.close();
@@ -2236,6 +2366,11 @@ impl Engine {
     fn request(&mut self, el: &ActiveEventLoop, r: Request) {
         if !matches!(r.command.as_str(), "glance" | "show" | "hide" | "quit") {
             self.last_asked = Instant::now();
+            if let Some(run) = &mut self.run {
+                // The homepage shows who is at work. That needs no file written for every single thing.
+                let now = crate::runs::clock();
+                run.change(|e| if now.saturating_sub(e.worked) > 20_000 { e.worked = now });
+            }
             if let Some(words) = in_words(&r.command, &r.args) {
                 self.recent.truncate(5);
                 self.recent.push_front((self.last_asked, words));
@@ -2306,6 +2441,9 @@ impl Engine {
             }
             return;
         }
+        if r.command == "make_clip" {
+            return self.make_clip(r);
+        }
         if r.command == "clothes_guide" {
             // Asking Blender for its version can take a few seconds.
             return drop(std::thread::spawn(move || r.reply.send(Ok(json!({ "blender": crate::blender::state(), "guide": crate::blender::guide() })))));
@@ -2358,7 +2496,7 @@ impl Engine {
                     return drop(r.reply.send(Err("the engine is busy with a walk or a benchmark".into())));
                 }
                 if self.play.is_none() {
-                    self.start_play();
+                    self.start_play(&Way::default());
                 }
                 if self.play.as_ref().is_some_and(|p| p.game().world.menus.pauses()) {
                     return drop(r.reply.send(Err("a menu is open, and the game stands still behind it. press_menu shows what can be pressed".into())));
@@ -2425,7 +2563,7 @@ impl Engine {
         }
         let warnings = self.doc.load(args["name"].as_str().ok_or("'name' is needed")?)?;
         if self.play.is_some() {
-            self.start_play();
+            self.start_play(&Way::default());
         }
         Ok(json!({ "opened": self.doc.file, "objects": self.doc.scene.objects.len(), "warnings": warnings }))
     }
@@ -2484,14 +2622,27 @@ impl Engine {
                 };
                 Ok(json!({ "selected": self.doc.selected }))
             }
-            "save" => Ok(json!({ "saved": self.doc.save(args["name"].as_str())? })),
+            "save" => {
+                self.doc.commit();
+                let before = self.doc.saved().cloned();
+                let mut done = json!({ "saved": self.doc.save(args["name"].as_str())? });
+                if let Some(clip) = self.clip_of_save(before, args) {
+                    done["clip"] = clip;
+                }
+                Ok(done)
+            }
             "open" => self.answer_open(args),
             "game_settings" => self.game_settings(el, args),
             "open_game" => self.open_game(args),
             "undo" => Ok(json!({ "undone": self.doc.undo() })),
             "redo" => Ok(json!({ "redone": self.doc.redo() })),
             "play" => {
-                self.start_play();
+                let way = Way {
+                    at: (!args["at"].is_null()).then(|| doc::spot_of(&args["at"], "at", &self.doc.scene)).transpose()?.map(|v| v.to_array()),
+                    yaw: args["yaw"].as_f64().map(|v| v as f32),
+                    ..Default::default()
+                };
+                self.start_play(&way);
                 Ok(self.status())
             }
             "stop" => {
@@ -2752,6 +2903,7 @@ impl Engine {
                 Ok(json!({ "cutscene": name, "seconds": cut.seconds, "moments": seen, "notes": cut.troubles(&self.doc.scene, &self.doc.library),
                     "width": sheet.width, "height": sheet.height, "png": base64::prelude::BASE64_STANDARD.encode(sheet.png()?) }))
             }
+            "plan_guide" => Ok(json!({ "guide": crate::plan::guide() })),
             "lanes_guide" => Ok(json!({ "guide": crate::lanes::rules::guide(), "match": crate::lanes::change::summary(&self.doc.scene) })),
             "script_guide" => Ok(json!({ "guide": script::guide() })),
             "read_script" => {
@@ -2788,7 +2940,7 @@ impl Engine {
             "enemies" => crate::foes::now(self.play.as_mut().ok_or("nothing is playing. Call play first")?),
             "find_way" => {
                 if self.play.is_none() {
-                    self.start_play();
+                    self.start_play(&Way::default());
                 }
                 crate::foes::way(self.play.as_mut().ok_or("the game did not start")?, args)
             }
@@ -2864,7 +3016,13 @@ impl Engine {
                 let how = Reading { scale: args["scale"].as_f64().unwrap_or(1.0) as f32, normals_down: args["directx_normals"] == true, most_triangles: args["most_triangles"].as_u64().map(|n| (n as usize).max(1000)), most_pixels: args["most_pixels"].as_u64().unwrap_or(1024).clamp(64, 8192) as u32, ..Default::default() };
                 self.doc.import_model(text("name")?, Path::new(text("path")?), how)
             }
-            "make_character" => self.doc.make_character(text("name")?, &args["settings"], args["start_from"].as_str()),
+            "make_character" => {
+                let name = text("name")?;
+                let old = crate::character::text(&self.doc.models(), &format!("{0}{1}", crate::character::PREFIX, name.strip_prefix(crate::character::PREFIX).unwrap_or(name))).ok();
+                let made = self.doc.make_character(name, &args["settings"], args["start_from"].as_str())?;
+                self.clip_of_character(name, old);
+                Ok(made)
+            }
             "list_clothes" => {
                 let root = &self.doc.root;
                 let mut v = json!({ "clothes": crate::clothes::names(root).iter().map(|n| crate::clothes::describe(root, n)).collect::<Vec<_>>() });
@@ -3067,6 +3225,7 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "press_menu" => "Pressed through a menu".into(),
         "make_character" => format!("Made the character {}", of("name")),
         "make_clothes" | "wear_clothes" => format!("Made {} to wear", of("name")),
+        "make_clip" => "Filmed a clip".into(),
         "look_at_cutscene" => format!("Looked at the cutscene {}", of("name")),
         "camera" => "Moved the view".into(),
         "quality" => "Changed the quality".into(),

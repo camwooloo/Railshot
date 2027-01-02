@@ -138,7 +138,7 @@ impl Doc {
                 self.assets_revision += 1;
             }
         }
-        let names: Vec<String> = whole.iter().flat_map(models_of).collect();
+        let names: Vec<String> = whole.iter().flat_map(|op| if op["op"] == "plan" { crate::plan::models_of(&self.scene, op) } else { models_of(op) }).collect();
         self.make_blocks(names.iter().map(|n| n.as_str()));
         for name in names {
             if Rc::make_mut(&mut self.library).need(&folder, &name)? {
@@ -229,6 +229,10 @@ impl Doc {
         Ok(format!("scenes/{}.json", self.file))
     }
 
+    /// The open scene as its file has it, if it has one.
+    pub fn saved(&self) -> Option<&Scene> {
+        self.on_disk.as_ref().map(|_| &self.saved)
+    }
     pub fn unsaved(&self) -> bool {
         // The editor asks several times for every picture, and large scenes take a while to compare.
         let (known, answer) = self.differs.get();
@@ -830,6 +834,20 @@ impl Doc {
         }
     }
 
+    /// Take back what was changed since the last undo step, as if it had never been.
+    pub fn give_back(&mut self) {
+        if let Some(old) = self.before.take() {
+            self.scene = old;
+            self.after_undo();
+        }
+    }
+    /// The last undo step goes on: what follows belongs to it until the next `commit`.
+    pub fn go_on(&mut self) {
+        if self.before.is_none() {
+            self.before = self.undo.pop();
+        }
+    }
+
     pub fn undo(&mut self) -> bool {
         self.commit();
         let Some(old) = self.undo.pop() else { return false };
@@ -1249,7 +1267,11 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
         "place" => {
             let at = spot_of(&op["at"], "at", scene)? + Vec3::Y * op["above"].as_f64().unwrap_or(0.0) as f32;
             let o = placed(op, &json!(at.to_array()), op["yaw"].as_f64().unwrap_or(0.0) as f32, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
-            Ok(json!({ "added": scene.add(o) }))
+            let id = scene.add(o);
+            if op["snap"] == true {
+                crate::snap::change(scene, &json!({ "id": id, "reach": op["reach"], "grid": op["grid"] }))?;
+            }
+            Ok(json!({ "added": id }))
         }
         "row" => {
             let (from, to) = (place_of(&op["from"], "from")?, place_of(&op["to"], "to")?);
@@ -1285,6 +1307,8 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
         "land" => crate::land::apply(scene, op),
         "enemy" => crate::foes::change(scene, op, library),
         "lanes" => crate::lanes::change(scene, op, library),
+        "plan" => crate::plan::change(scene, op, library),
+        "snap" => crate::snap::change(scene, op),
         "match" => crate::lanes::change::change(scene, op, library),
         "weapons" => crate::arms::change(scene, op, library),
         "delete" => {
@@ -1380,7 +1404,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             Ok(json!({ "scene": scene.name }))
         }
         "cutscene" => cutscene(scene, op, library),
-        other => Err(format!("unknown op '{other}'. Use add, place, row, scatter, land, enemy, update, delete, environment, scene or cutscene")),
+        other => Err(format!("unknown op '{other}'. Use add, place, row, scatter, plan, land, enemy, update, delete, environment, scene or cutscene")),
     }
 }
 

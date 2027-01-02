@@ -30,7 +30,7 @@ enum Shelf {
 
 /// What a card on the shelf puts into the scene.
 #[derive(Clone, PartialEq)]
-enum Thing {
+pub(super) enum Thing {
     Shape(Shape),
     Light(LightKind),
     Model(String),
@@ -184,6 +184,7 @@ impl Editor {
         self.room(ui, body, doc);
         self.tools(ui, pos2(middle.center().x, middle.top() + 24.0));
         speed(ui, &c, middle.min, facts, actions);
+        self.way_in(ui, pos2(middle.center().x, middle.top() + 74.0));
         if let Some(way) = view::compass(ui, &c, pos2(middle.right() - 42.0, middle.top() + 42.0), &self.view()) {
             // Around what is selected, or what is in front.
             let at = doc.selected.and_then(|id| doc.scene.get(id)).map_or(self.eye + self.view().rot * Vec3::NEG_Z * 8.0, |o| o.pos());
@@ -212,7 +213,7 @@ impl Editor {
         let float = Palette { fill: c.panel, ..c };
         let y = r.center().y;
         if let Some(name) = &mut self.scene.save_name {
-            let q = Rect::from_min_size(pos2(r.left(), y - 21.0), vec2(250.0, 42.0));
+            let q = Rect::from_min_size(pos2(r.left(), y - 21.0), vec2((r.width() - 196.0).clamp(90.0, 250.0), 42.0));
             ui.painter().rect_filled(q, look::round(21.0), c.panel);
             let a = w::field(ui, &float, q.shrink2(vec2(8.0, 2.0)), name, "Name of the new scene", None);
             let (ok, p) = look::pill(ui, &c, pos2(q.right() + 8.0, y - 21.0), false, 42.0, Kind::Hot, Some(icon::SAVE), "Save");
@@ -231,13 +232,17 @@ impl Editor {
             }
             return;
         }
-        let g = look::galley(ui.painter(), &doc.scene.name, 16.0, 600.0, c.ink, 260.0);
-        let q = Rect::from_min_size(pos2(r.left(), y - 23.0), vec2(g.size().x.max(90.0) + 84.0, 46.0));
-        let a = look::tap(ui, "Scene menu", q);
+        // As much of the name as there is room for beside undo and save.
+        let long = look::galley(ui.painter(), &doc.scene.name, 16.0, 600.0, c.ink, f32::INFINITY).size().x;
+        let room = long.min(260.0).min(r.width() - 84.0 - 140.0).max(0.0);
+        let q = Rect::from_min_size(pos2(r.left(), y - 23.0), vec2(room + 84.0, 46.0));
+        let a = look::tap(ui, "Scene menu", q).on_hover_text(&doc.scene.name);
         let p = ui.painter();
         p.rect_filled(q, look::round(23.0), look::hover(&c, c.panel, look::lit(ui, &a)));
         look::tile(p, &c, Rect::from_center_size(pos2(q.left() + 24.0, y), Vec2::splat(32.0)), icon::SCENE, look::HOT);
-        p.galley(pos2(q.left() + 48.0, y - g.size().y * 0.5), g, c.ink);
+        if room > 24.0 {
+            look::short(p, pos2(q.left() + 48.0, y), &doc.scene.name, 16.0, 600.0, c.ink, room + 2.0);
+        }
         look::icon(p, icon::DOWN, pos2(q.right() - 22.0, y), 13.0, 2.4, c.muted);
         look::focus(p, &a, q, 23.0);
         w::menu(&c, &a, 290.0, |ui| self.scene_menu(ui, doc, actions));
@@ -715,7 +720,7 @@ impl Editor {
         });
     }
 
-    fn put(&mut self, doc: &mut Doc, thing: &Thing, at: Option<Vec3>) -> Result<(), String> {
+    pub(super) fn put(&mut self, doc: &mut Doc, thing: &Thing, at: Option<Vec3>) -> Result<(), String> {
         match thing {
             Thing::Model(name) => self.add_model(doc, name.clone(), at),
             Thing::Enemy(i) => self.add_enemy(doc, &foes::KINDS[*i], at),
@@ -877,7 +882,11 @@ impl Editor {
             self.next_desk = Some(Desk::Looks);
         }
         self.match_button(ui, doc);
-        w::section(ui, &c, "Player", icon::GAMES, true, |ui| player(ui, &c, doc));
+        if doc.scene.roblox.is_some() {
+            w::section(ui, &c, "Roblox", icon::GAMES, true, |ui| super::roblox::settings(ui, &c, doc));
+        } else {
+            w::section(ui, &c, "Player", icon::GAMES, true, |ui| player(ui, &c, doc));
+        }
         w::section(ui, &c, "Sound", icon::MUSIC, false, |ui| sound(ui, &c, doc));
         w::section(ui, &c, "Discord", icon::PEOPLE, false, |ui| discord(ui, &c, doc, actions));
     }
@@ -887,7 +896,7 @@ fn sizes(s: [f32; 3]) -> String {
     format!("{} x {} x {} m", plain(s[0], 2), plain(s[1], 2), plain(s[2], 2))
 }
 
-fn shape_of(s: Shape) -> &'static str {
+pub(super) fn shape_of(s: Shape) -> &'static str {
     match s {
         Shape::None => icon::LAMP,
         Shape::Box => icon::CUBE,

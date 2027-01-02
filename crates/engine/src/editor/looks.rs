@@ -1,7 +1,7 @@
 //! The page for looks: the open scene large, all styles as pictures below it, and every setting of a look.
 
 use super::widgets::{self as w, Kind, icon, look, spoken};
-use super::{Action, Editor, Facts, history};
+use super::{Action, Editor, Facts};
 use crate::doc::Doc;
 use crate::look::{Environment, Knob, Tone};
 use egui::{Align2, Color32, Key, PointerButton, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};

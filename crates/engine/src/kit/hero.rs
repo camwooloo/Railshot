@@ -129,7 +129,7 @@ const NAMES: [&str; 18] = [
     "leather-fine.webp", "metal-area.webp", "metal-paint.webp", "metal-fine.webp", "glow-area.webp", "glow-paint.webp", "glow-fine.webp",
 ];
 /// The ones that come with the engine.
-pub const HEROES: [(&str, Files); 6] = [
+pub static HEROES: [(&str, Files); 6] = [
     ("lamplighter", files!("lamplighter")),
     ("beekeeper", files!("beekeeper")),
     ("bellfounder", files!("bellfounder")),
@@ -441,6 +441,7 @@ pub fn character(c: &Character, project: &Path) -> Result<Model, String> {
         balls: balls(&bones, base.girth * want.build.bulk, want.build.legs),
         springs,
         hinges: vec![],
+        cloth: None,
         clips: super::moves::read(&made[moves].files[2], &bones).map_err(|e| damaged(&made[moves], &e))?,
     };
     let recipes = surfaces.iter().map(|s| Recipe { name: s.info.about.clone(), ..Default::default() }).collect();

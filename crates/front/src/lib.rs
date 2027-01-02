@@ -5,10 +5,12 @@
 //! is the window of the installer and of updates.
 
 pub mod claude;
+pub mod clips;
 pub mod home;
 pub mod look;
 pub mod notes;
 pub mod pc;
+pub mod project;
 pub mod setup;
 pub mod themes;
 pub mod tray;

@@ -76,8 +76,12 @@ pub struct Entry {
     pub playing: bool,
     /// Only here to measure speed from the command line. It has a line of its own, so it takes no place.
     pub measures: bool,
+    /// Only here to film clips. It waits until the PC is free, so it takes no place either.
+    pub films: bool,
     /// What it waits for before it can start.
     pub waiting: Option<String>,
+    /// When an AI tool asked it for something the last time, to some seconds.
+    pub worked: u64,
 }
 
 /// This engine in the list of all. It leaves the list when this is dropped.
@@ -156,7 +160,7 @@ impl Drop for Run {
 }
 
 fn first_in_line(all: &[Entry], me: &Entry, most: usize) -> bool {
-    let others = || all.iter().filter(|e| e.background && !e.measures && e.pid != me.pid);
+    let others = || all.iter().filter(|e| e.background && !e.measures && !e.films && e.pid != me.pid);
     let running = others().filter(|e| e.waiting.is_none()).count();
     let before = others().filter(|e| e.waiting.is_some() && (e.started, e.pid) < (me.started, me.pid)).count();
     running + before < most
