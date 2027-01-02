@@ -226,7 +226,7 @@ settings! {
         panel_seams: f32 = 0.0, (0.0, 1.0), "Fine gaps between plates, with small bolts, on metal, plastic, ceramic and plain colours. For machines, ships and science fiction. They are drawn into the surface, not built";
         panel_size: f32 = 0.8, (0.1, 4.0), "Width of those plates in metres. Small things get smaller ones by themselves";
         silhouette: f32 = 0.0, (0.0, 1.0), "Breaks up the straight outlines of walls, blocks and pillars with real pieces along their edges: broken stone on stone, small plates on metal. Only on boxes and cylinders that stand still. Models keep the outline they were built with. Nothing bumps into the pieces";
-        clutter: f32 = 0.0, (0.0, 1.0), "Pebbles, chips and splinters strewn over floors and land, more of them along walls. They are real shapes with shadows, but nobody bumps into them. 0.3 is a used floor, 1 is rubble";
+        clutter: f32 = 0.0, (0.0, 1.0), "Pebbles, chips and splinters strewn over floors and land, more of them along walls. They are real shapes with shadows, but nobody bumps into them. 0.3 is a used floor, 1 is rubble. On very wide floors most of them lie around where the game begins";
         rough_shine: bool = false, ANY, "Rough metal keeps the light that bounces inside its tiny grooves (multiple scattering), so it is brighter and richer in colour";
         facets: bool = false, ANY, "Every triangle is one flat face, for a low-poly look. Best on rocks, crystals and models";
         rim_light: f32 = 0.0, (0.0, 3.0), "A bright edge around things, to lift them from the background";
