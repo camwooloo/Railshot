@@ -283,7 +283,7 @@ impl Home {
         let (p, c) = (ui.painter(), self.colours);
         let (chosen, ink) = if c.dark { (ORANGE, look::EMBER) } else { (c.tile, Color32::WHITE) };
         let all: Vec<_> = names.iter().enumerate().map(|(i, n)| look::galley(p, n, 15.0, 500.0, if i == on { ink } else { c.muted }, f32::INFINITY)).collect();
-        let side = if names.len() > 4 { 13.0 } else { 16.0 };
+        let side = if names.len() > 4 { 12.0 } else { 16.0 };
         let width = all.iter().map(|g| g.size().x + side * 2.0).sum::<f32>() + 8.0;
         let r = Rect::from_min_size(at, vec2(width, 42.0));
         p.rect_filled(r, look::round(21.0), c.panel);
@@ -336,7 +336,7 @@ impl Home {
                 }
                 below = q;
             } else {
-                let words = if self.claude_busy { "Connecting..." } else { "Connect to Claude" };
+                let words = if self.claude_busy { "Connecting..." } else if self.desk.is_some() { "Connect" } else { "Connect to Claude" };
                 let (a, q) = look::pill(ui, &c, pos2(x, y - 21.0), true, 42.0, Kind::Hot, Some(icon::PLUG), words);
                 if a.clicked() {
                     *wish = Some(Do::Connect);
@@ -392,8 +392,14 @@ impl Home {
             x = q.left() - 8.0;
         }
         if let Some(d) = self.desk {
-            let (a, q) = look::pill(ui, &float, pos2(x, y - 21.0), true, 42.0, Kind::Plain, Some(icon::SPARK), "Ask AI");
-            if a.on_hover_text("Sentences for your AI tool").clicked() {
+            // Without its words where a long row of pages needs the room.
+            let (a, q) = if GROUPS[d.group()].desks.len() > 4 {
+                let q = Rect::from_min_size(pos2(x - 42.0, y - 21.0), Vec2::splat(42.0));
+                (look::round_button(ui, &c, "Ask AI", q.center(), 42.0, icon::SPARK, Some(c.panel)), q)
+            } else {
+                look::pill(ui, &float, pos2(x, y - 21.0), true, 42.0, Kind::Plain, Some(icon::SPARK), "Ask AI")
+            };
+            if a.on_hover_text("Ask AI: sentences for your AI tool").clicked() {
                 (self.asking, self.pop) = (!self.asking, None);
             }
             x = q.left() - 8.0;

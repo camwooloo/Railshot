@@ -212,7 +212,7 @@ impl Editor {
         let float = Palette { fill: c.panel, ..c };
         let y = r.center().y;
         if let Some(name) = &mut self.scene.save_name {
-            let q = Rect::from_min_size(pos2(r.left(), y - 21.0), vec2(250.0, 42.0));
+            let q = Rect::from_min_size(pos2(r.left(), y - 21.0), vec2((r.width() - 196.0).clamp(90.0, 250.0), 42.0));
             ui.painter().rect_filled(q, look::round(21.0), c.panel);
             let a = w::field(ui, &float, q.shrink2(vec2(8.0, 2.0)), name, "Name of the new scene", None);
             let (ok, p) = look::pill(ui, &c, pos2(q.right() + 8.0, y - 21.0), false, 42.0, Kind::Hot, Some(icon::SAVE), "Save");
@@ -231,13 +231,17 @@ impl Editor {
             }
             return;
         }
-        let g = look::galley(ui.painter(), &doc.scene.name, 16.0, 600.0, c.ink, 260.0);
-        let q = Rect::from_min_size(pos2(r.left(), y - 23.0), vec2(g.size().x.max(90.0) + 84.0, 46.0));
-        let a = look::tap(ui, "Scene menu", q);
+        // As much of the name as there is room for beside undo and save.
+        let long = look::galley(ui.painter(), &doc.scene.name, 16.0, 600.0, c.ink, f32::INFINITY).size().x;
+        let room = long.min(260.0).min(r.width() - 84.0 - 140.0).max(0.0);
+        let q = Rect::from_min_size(pos2(r.left(), y - 23.0), vec2(room + 84.0, 46.0));
+        let a = look::tap(ui, "Scene menu", q).on_hover_text(&doc.scene.name);
         let p = ui.painter();
         p.rect_filled(q, look::round(23.0), look::hover(&c, c.panel, look::lit(ui, &a)));
         look::tile(p, &c, Rect::from_center_size(pos2(q.left() + 24.0, y), Vec2::splat(32.0)), icon::SCENE, look::HOT);
-        p.galley(pos2(q.left() + 48.0, y - g.size().y * 0.5), g, c.ink);
+        if room > 24.0 {
+            look::short(p, pos2(q.left() + 48.0, y), &doc.scene.name, 16.0, 600.0, c.ink, room + 2.0);
+        }
         look::icon(p, icon::DOWN, pos2(q.right() - 22.0, y), 13.0, 2.4, c.muted);
         look::focus(p, &a, q, 23.0);
         w::menu(&c, &a, 290.0, |ui| self.scene_menu(ui, doc, actions));

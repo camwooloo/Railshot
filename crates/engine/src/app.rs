@@ -1680,6 +1680,10 @@ impl Engine {
             self.egui.handle_platform_output(&self.window, out.platform_output);
         }
         let jobs = ctx.tessellate(out.shapes, out.pixels_per_point);
+        // Before the picture gets the size for the next page, as long as the scene is still in it.
+        if let Some(scene) = self.editor.left_scene.take() {
+            self.remember(&scene)?;
+        }
         if let Some(r) = &mut self.renderer {
             let pane = if playing { None } else { self.editor.pane(out.pixels_per_point) };
             self.editor.picture = r.set_pane(pane);
@@ -1786,11 +1790,6 @@ impl Engine {
                     self.editor.keep_portrait(&self.ctx, &self.doc, &name, i);
                     self.paint_at = now;
                 }
-                None
-            }
-            Action::Remember(scene) => {
-                // It is on the graphics card already.
-                self.remember(&scene)?;
                 None
             }
             Action::Ship(s) => self.ship(s).unwrap_or_else(|e| Some(format!("It could not be done: {e}"))),

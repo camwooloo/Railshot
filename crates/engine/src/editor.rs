@@ -69,8 +69,6 @@ pub enum Action {
     Hear(String, f32),
     /// Keep the picture on the stage for the card of this character.
     Portrait(String),
-    /// Keep the picture of this scene, as it was left, for the homepage.
-    Remember(String),
     /// Something for the window that exports a game.
     Ship(export::Ship),
     /// Something for games on Roblox.
@@ -130,6 +128,8 @@ pub struct Editor {
     /// Where music and sound effects are made.
     pub studio: crate::studio::panel::Studio,
     home: Option<Home>,
+    /// The person goes away from this scene, so its picture is kept for the homepage.
+    pub left_scene: Option<String>,
     colours: Palette,
     /// Where the scene shows in the window, in points. Empty while a page without one is open.
     view: Rect,
@@ -178,6 +178,7 @@ impl Editor {
             flying: false,
             studio: crate::studio::panel::Studio::new(),
             home: None,
+            left_scene: None,
             colours: look::LIGHT,
             view: Rect::NOTHING,
             picture: None,
@@ -388,7 +389,7 @@ impl Editor {
         let in_world = in_world(before);
         let leaves = before != home.desk || home.wants.iter().any(|w| matches!(w, Want::Scene { .. } | Want::Game { .. } | Want::Project(_)));
         if in_world && leaves {
-            actions.push(Action::Remember(doc.file.clone()));
+            self.left_scene = Some(doc.file.clone());
         }
         if before != home.desk {
             self.left(before, doc, facts);
