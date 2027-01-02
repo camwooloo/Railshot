@@ -2212,6 +2212,7 @@ impl Renderer {
             items[i].mesh = self.still_meshes + slot;
             if figures.pose(slot, pose, !moved || grown) {
                 bent[items[i].mesh] = true;
+                self.reach[items[i].mesh] = figures.reach(slot);
             }
         }
         if grown && self.rays.is_some() {
