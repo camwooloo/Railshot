@@ -1300,7 +1300,7 @@ fn skin_settings(ui: &mut Ui, c: &Palette, doc: &Doc, s: &mut Skin, _: &mut [Act
     about_field(ui, c, &mut s.about);
     paints(ui, c, &mut s.paints);
     layers(ui, c, &mut s.layers);
-    shape::settings(ui, c, s);
+    shape::settings(ui, c, s, &doc.folders(arms::sculpt::FOLDER, arms::sculpt::FILES[0]));
     let (mut gone, mut twice) = (None, None);
     for (i, p) in s.pieces.iter_mut().enumerate() {
         ui.push_id(("piece", i), |ui| {

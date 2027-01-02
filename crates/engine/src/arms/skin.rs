@@ -398,7 +398,7 @@ pub fn dress(b: Bench, name: &str, skin: &Skin, whole: [f32; 4], hands: bool) ->
         wear(&mut model, &coat, whole);
     }
     if let Some(net) = net {
-        net.join(&mut model, &coat, skin.leather.unwrap_or(Rgb::hex(0x46302d)), whole);
+        net.join(&mut model, &coat, skin.leather.unwrap_or(super::sculpt::HIDE), whole);
     }
     Ok(model)
 }
@@ -607,7 +607,7 @@ pub fn for_script(skin: &Skin) -> Value {
 }
 /// A number that stands for its shape, to see whether a scene was made with other ones.
 fn stamp(skin: &Skin) -> u64 {
-    serde_json::to_string(&(&skin.pieces, &skin.shells, &skin.bodies, skin.calm, &skin.drawn)).unwrap_or_default().bytes().fold(0xcbf2_9ce4, |h: u64, b| (h ^ b as u64).wrapping_mul(0x0100_0193) & 0xffff_ffff)
+    serde_json::to_string(&(&skin.pieces, &skin.shells, &skin.bodies, skin.calm, &skin.drawn, &skin.leather)).unwrap_or_default().bytes().fold(0xcbf2_9ce4, |h: u64, b| (h ^ b as u64).wrapping_mul(0x0100_0193) & 0xffff_ffff)
 }
 
 /// How long a moment lasts, also when the skin leaves it as it usually is.
@@ -631,7 +631,7 @@ player's hands. Look at that after every change. Start from the closest one in l
 To give it to the player: {{\"op\": \"weapons\", \"list\": [\"rifle\", {{\"name\": \"knife\", \"skin\": \"paper-crane\"}}], \"skin\": \"night-orrery\", \"charm\": \"little-ghost\"}}.
 A weapon to look at or pick up has the model arms/rifle/SKIN. A scene that uses a skin follows its changes by itself.
 
-  {{\"about\": \"..\", \"paints\": {{..}}, \"layers\": [..], \"bodies\": [..], \"shells\": [..], \"calm\": true, \"drawn\": {{..}}, \"pieces\": [..], \"moments\": {{..}}, \"effects\": {{\"muzzle\": \"..\", \"tracer\": \"..\", \"impact\": \"..\"}}, \"shot\": \"\", \"banner\": \"tally\"}}
+  {{\"about\": \"..\", \"paints\": {{..}}, \"layers\": [..], \"bodies\": [..], \"shells\": [..], \"calm\": true, \"drawn\": {{..}}, \"leather\": \"#32211a\", \"pieces\": [..], \"moments\": {{..}}, \"effects\": {{\"muzzle\": \"..\", \"tracer\": \"..\", \"impact\": \"..\"}}, \"shot\": \"\", \"banner\": \"tally\"}}
 {}
 
 {}

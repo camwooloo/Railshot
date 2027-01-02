@@ -57,6 +57,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `arms.rs`, `arms/`, `ready/gun.luau` | Weapons for shooters, apart from the kit: the shapes, `points.json` with every grip, muzzle and sight, the change `weapons`, and how they are held and fired |
 | `arms/body.rs`, `arms/shell.rs`, `arms/glove.rs` | Shapes that skins give a weapon: forms from outlines with bevels and ridges instead of parts of it, and plates that lie over it. And the hands, melted together from simple solids |
 | `arms/carve.rs`, `arms/ink.rs` | Seams, screws, vents, dials, signs and engraved drawings on those shapes. And skins that look like a drawing in ink |
+| `arms/sculpt.rs`, `arms/sculpts/`, `tools/sculpt` | Bodies sculpted in Blender for skins: a light model of the right half and three pictures with its depth, creases and wear. The colours stay those of the skin |
 | `arms/skin.rs`, `arms/skins/`, `arms/charm.rs`, `arms/charms/` | Skins that move, shine and bring effects, and small things that hang on a weapon. `arms/show.rs` plays them in the hands on a stage, `arms/tools.rs` is for AI tools |
 | `living.rs`, `shaders/living.wgsl` | Patterns that move and glow on a surface. They have a shader of their own, made only when one of them is in the game |
 | `voice.rs`, `voices/` | Who speaks, and what they say at which moment |
@@ -163,6 +164,9 @@ The player gets them with the op `weapons`: `{"op": "weapons", "list": ["rifle"]
 - New colours alone look cheap. A skin stands out by its own shape: `bodies` take parts of the plain weapon away and put sculpted `forms` in their place, drawn once for a rifle, a pistol or a knife and
   stretched to the others. `shells` are plates for weapons without one. Look at a skin from the side first: its outline has to be known at a glance, with about 40 % calm surface and one bright accent.
 - Shapes alone look unfinished. Give every large form `seams` where its slant ends, `bits` in groups (screws, vents, signs) and one or two a `drawing`, and look from as near as the player's eye is.
+- The finest skins are sculpted: a script in `tools/sculpt` (see `orrery_rifle.py`) makes the shape in layers, with blades next to smooth areas, and `finish.py` renders and bakes it.
+  `python3 finish.py look orrery_rifle out.png near 24 1400` shows it, `bake orrery_rifle FOLDER 2048 16` writes the four files for `arms/sculpts/NAME` or a project's `sculpts/NAME`.
+  It needs `pip install bpy numpy pillow scipy shapely mapbox_earcut trimesh xatlas embreex`. Keep both halves under 45,000 triangles, and check the result in the engine, from near and in the hands.
 - `drawn` turns a skin into a drawing in ink, like the anime characters, with the same shader (`fs_toon`, `vs_ink`). `first-print` shows it. Patterns and the light of moments don't show on it.
   Each coloured edge draws the weapon's outline once more, so 3 outlines instead of 1, only for what wears it.
 - A skin has paints, up to four patterns (`layers`), added parts (`pieces`) and `moments`: `draw`, `look`, `reload`, `fire`, `fire-2`, `fire-3`, `hit`, `down` and `last`, each with keys over time,

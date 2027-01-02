@@ -25,6 +25,8 @@ type Files = [&'static [u8]; 4];
 pub const READY: [(&str, Files); 1] = [ready!("night-orrery-rifle")];
 /// What a corner is made of, after the six paints: leather, which keeps its own colour.
 const LEATHER: u32 = 6;
+/// Its usual colour.
+pub const HIDE: Rgb = Rgb::hex(0x46302d);
 const MOST: usize = 60_000;
 
 type Picture = Arc<image::RgbaImage>;
@@ -165,5 +167,37 @@ impl Net {
         model.mesh.groups.push((from..from + count, model.surfaces.len()));
         let living = crate::living::Living::on(model.centre, coat, reach).sculpted();
         model.surfaces.push(Surface { color: Some(tint), fine: Some(fine), extra: Some(marks), living: Some(Arc::new(living)), ..Default::default() });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ready_sculpts_have_every_part_and_take_the_colours_of_a_skin() {
+        let none = Path::new("none");
+        for (name, _) in READY {
+            let s = load(none, name).unwrap();
+            assert!(s.parts.iter().any(|p| p.0 == Part::Body) && s.parts.iter().any(|p| p.0 == Part::Magazine), "{name}");
+            assert!(s.parts.iter().flat_map(|p| &p.1).all(|c| (0.0..=1.0).contains(&c.uv.x) && (0.0..=1.0).contains(&c.uv.y)), "{name}");
+        }
+        let m = crate::arms::make("arms/rifle/night-orrery", none).unwrap();
+        let s = m.surfaces.last().unwrap();
+        assert!(s.fine.is_some() && s.extra.is_some() && s.living.is_some());
+        // Both halves, and nothing outside of the box that the engine sees.
+        assert!(m.mesh.vertices.iter().all(|v| v.pos.iter().all(|p| p.abs() <= 0.501)));
+        assert!(load(none, "nothing").err().unwrap().contains("night-orrery-rifle"));
+        assert!(load(none, "../secret").is_err());
+    }
+
+    #[test]
+    fn damaged_files_are_refused() {
+        let good = READY[0].1;
+        for i in 0..4 {
+            let mut all = good;
+            all[i] = &good[i][..good[i].len() / 3];
+            assert!(Sculpt::read(all).is_err(), "{}", FILES[i]);
+        }
     }
 }

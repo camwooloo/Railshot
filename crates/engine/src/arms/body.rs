@@ -115,6 +115,9 @@ impl Body {
         if let Some(n) = self.without.iter().find(|n| !AREAS.iter().any(|a| a.0 == **n)) {
             return Err(format!("without: there is no '{n}'. There are: {}", names(&mut AREAS.iter().map(|a| a.0))));
         }
+        if !self.sculpt.is_empty() {
+            crate::assets::plain_name(&self.sculpt)?;
+        }
         for part in ["magazine", "action"] {
             if self.sculpt.is_empty() && self.without.iter().any(|w| w == part) && !self.forms.iter().any(|f| f.part == part) {
                 return Err(format!("without the {part} a form with \"part\": \"{part}\" has to take its place"));
@@ -534,9 +537,13 @@ pub fn guide() -> String {
     lines    thin lines on it: {{\"path\": [[0, 8], [14, 9]], \"paint\": \"glow\", \"wide\": 0.25}}
 {}
     part     body, magazine or action, for what moves when loading and firing
-    shells   in a body they count instead of those of the skin",
+    shells   in a body they count instead of those of the skin
+    sculpt   instead of forms, the name of a body that was sculpted in Blender, with depth, creases and wear in its pictures: the finest look of all. Ready ones: {}.
+             Use it with \"without\" for every part that it takes the place of, as night-orrery does. Its colours are the paints of the skin, and leather is a setting of the skin.
+             The project's own are folders sculpts/NAME with shape.glb, tint.webp, fine.webp and marks.webp. tools/sculpt in Railshot's source makes them",
         AREAS.iter().map(|(n, a)| format!("{n} ({a})")).collect::<Vec<_>>().join(", "),
-        carve::guide()
+        carve::guide(),
+        super::sculpt::READY.map(|r| r.0).join(", ")
     )
 }
 
@@ -570,7 +577,7 @@ mod tests {
     #[test]
     fn wrong_bodies_are_explained() {
         let form = Form { outline: vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [5.0, 5.0, 1.0]], ..Default::default() };
-        let good = Body { fits: vec!["rifle".into()], like: "rifle".into(), without: vec!["stock".into()], forms: vec![form.clone()], shells: vec![] };
+        let good = Body { fits: vec!["rifle".into()], like: "rifle".into(), without: vec!["stock".into()], forms: vec![form.clone()], sculpt: String::new(), shells: vec![] };
         good.check().unwrap();
         let with = |f: &dyn Fn(&mut Body)| { let mut b = good.clone(); f(&mut b); b.check().unwrap_err() };
         assert!(with(&|b| b.fits = vec!["spoon".into()]).contains("spoon"));

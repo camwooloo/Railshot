@@ -12,14 +12,14 @@ use crate::arms::shell::MAX_SHELLS as SHELLS;
 /// A shell counts along a weapon from -1 to 1. This draws it about as long as it is.
 const LONG: f32 = 42.0;
 
-pub(super) fn settings(ui: &mut Ui, c: &Palette, s: &mut Skin) {
+pub(super) fn settings(ui: &mut Ui, c: &Palette, s: &mut Skin, sculpts: &[String]) {
     let mut gone = None;
     for (i, b) in s.bodies.iter_mut().enumerate() {
         let name = b.fits.first().map_or("nothing yet".into(), |n| spoken(n));
         let more = if b.fits.len() > 1 { format!(" and {} more", b.fits.len() - 1) } else { String::new() };
         ui.push_id(("body", i), |ui| {
             w::section(ui, c, &format!("Shape: {name}{more}"), icon::GEM, false, |ui| {
-                body_settings(ui, c, b);
+                body_settings(ui, c, b, sculpts);
                 if w::wide(ui, c, "Take this shape away", Some(icon::TRASH), Kind::Plain) {
                     gone = Some(i);
                 }
@@ -34,6 +34,12 @@ pub(super) fn settings(ui: &mut Ui, c: &Palette, s: &mut Skin) {
         let free = arms::ALL.iter().map(|a| a.name).find(|n| like(n).is_some() && !s.bodies.iter().any(|b| b.fits.iter().any(|f| f == n)));
         let name = free.unwrap_or("rifle");
         s.bodies.push(Body { fits: vec![name.into()], like: like(name).unwrap_or("rifle").into(), forms: vec![fresh(like(name).unwrap_or("rifle"))], ..Default::default() });
+    }
+    if s.bodies.iter().any(|b| !b.sculpt.is_empty()) {
+        let mut leather = s.leather.unwrap_or(arms::sculpt::HIDE);
+        if w::color(ui, c, "Leather", "On sculpted bodies", &mut leather) {
+            s.leather = Some(leather);
+        }
     }
     drawn(ui, c, s);
     w::section(ui, c, "Plates over the plain weapon", icon::GEM, false, |ui| {
@@ -97,7 +103,7 @@ fn chosen(ui: &Ui, id: Id, count: usize) -> usize {
     ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0).min(count.saturating_sub(1))
 }
 
-fn body_settings(ui: &mut Ui, c: &Palette, b: &mut Body) {
+fn body_settings(ui: &mut Ui, c: &Palette, b: &mut Body, sculpts: &[String]) {
     let flip = |v: &mut Vec<String>, name: &str| match v.iter().position(|n| n == name) {
         Some(i) => { v.remove(i); }
         None => v.push(name.into()),
@@ -113,6 +119,15 @@ fn body_settings(ui: &mut Ui, c: &Palette, b: &mut Body) {
     });
     let all: Vec<(&str, &str)> = LIKE.iter().map(|l| (l.0, "On other weapons it is stretched to fit")).collect();
     named(ui, c, "Drawn for the", &all, &mut b.like);
+    let about = "Sculpted in Blender, with its depth and wear in pictures";
+    let mut all = vec![("None".to_string(), "Made of the forms below".to_string())];
+    all.extend(arms::sculpt::READY.iter().map(|r| r.0).filter(|r| !sculpts.iter().any(|s| s == r)).chain(sculpts.iter().map(|s| s.as_str())).map(|n| (n.to_string(), about.to_string())));
+    if let Some(i) = w::list(ui, c, "Sculpted body", "Its colours are those of the skin", if b.sculpt.is_empty() { "None" } else { &b.sculpt }, &all) {
+        b.sculpt = if i == 0 { String::new() } else { all[i].0.clone() };
+        if i > 0 {
+            b.without = AREAS.iter().map(|a| a.0.to_string()).collect();
+        }
+    }
     w::label(ui, c, "Leave out of the plain weapon");
     ui.push_id("without", |ui| ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::splat(5.0);
@@ -120,7 +135,7 @@ fn body_settings(ui: &mut Ui, c: &Palette, b: &mut Body) {
             if chip(ui, c, &spoken(name), b.without.iter().any(|n| n == name)) {
                 flip(&mut b.without, name);
                 // Something has to take the place of what moves.
-                if matches!(name, "magazine" | "action") && b.without.iter().any(|n| n == name) && !b.forms.iter().any(|f| f.part == name) && b.forms.len() < body::MAX_FORMS {
+                if b.sculpt.is_empty() && matches!(name, "magazine" | "action") && b.without.iter().any(|n| n == name) && !b.forms.iter().any(|f| f.part == name) && b.forms.len() < body::MAX_FORMS {
                     b.forms.push(Form { part: name.into(), ..fresh(&b.like) });
                 }
             }
@@ -165,8 +180,8 @@ fn body_settings(ui: &mut Ui, c: &Palette, b: &mut Body) {
     }
     ui.data_mut(|d| d.insert_temp(id, now));
     // Without its last form, a part comes back as it is on the plain weapon.
-    let forms = &b.forms;
-    b.without.retain(|n| !matches!(n.as_str(), "magazine" | "action") || forms.iter().any(|f| f.part == *n));
+    let (forms, sculpted) = (&b.forms, !b.sculpt.is_empty());
+    b.without.retain(|n| sculpted || !matches!(n.as_str(), "magazine" | "action") || forms.iter().any(|f| f.part == *n));
     if !b.shells.is_empty() {
         w::label(ui, c, "Plates on it");
         ui.push_id("plates", |ui| shells(ui, c, &mut b.shells));
@@ -251,7 +266,7 @@ fn bits(ui: &mut Ui, c: &Palette, f: &mut Form) {
             w::slider_to(ui, c, "Wide", "", &mut b.wide, (0.03, 3.0), (0.02, 10.0), " cm", Some(0.2));
         }
         w::slider(ui, c, "Turned", "", &mut b.turn, (-180.0, 180.0), "°", Some(0.0));
-        let mut whole = |ui: &mut Ui, name: &str, v: &mut u32, most: f32, usual: f32| {
+        let whole = |ui: &mut Ui, name: &str, v: &mut u32, most: f32, usual: f32| {
             let mut x = *v as f32;
             if w::slider(ui, c, name, "", &mut x, (1.0, most), "", Some(usual)) {
                 *v = x.round() as u32;
