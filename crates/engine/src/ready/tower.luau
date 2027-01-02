@@ -109,7 +109,7 @@ local function look()
                 local score = gap + (if id == last then -4 else 0)
                 if o.kind == "champion" then
                     -- They are safe behind their troops, until they hurt somebody of this side here.
-                    score += if (o.fights_until or 0) > time() then -40 else 40
+                    score += if (o.attacks_until or 0) > time() then -40 else 40
                 end
                 if score < most then best, most = id, score end
             end

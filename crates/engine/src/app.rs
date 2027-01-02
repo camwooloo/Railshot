@@ -375,6 +375,8 @@ struct Engine {
     /// The time of the picture while the game stands still between exact steps, for pictures of chosen moments.
     still: Option<f64>,
     last_hud: Option<Instant>,
+    /// The land whose picture lies under maps on displays.
+    charted: Option<(crate::menu::chart::Area, crate::land::Land)>,
     playing_since: Instant,
     note: Option<(String, Instant)>,
     bench: Option<Bench>,
@@ -479,6 +481,7 @@ impl Engine {
             last_frame: now,
             still: None,
             last_hud: None,
+            charted: None,
             playing_since: now,
             note: None,
             bench: None,
@@ -1558,6 +1561,7 @@ impl Engine {
     }
 
     fn interface(&mut self, now: Instant, el: &ActiveEventLoop) -> Result<(), String> {
+        self.mind_maps();
         let playing = self.play.is_some() || self.bench.is_some();
         // While playing, the counter is redrawn a few times a second. The picture of it is kept in between.
         let every = self.rest_of_interface();

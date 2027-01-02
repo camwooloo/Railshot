@@ -115,6 +115,18 @@ local function camp_for(u, all)
     return best
 end
 
+-- How many of the own side are after somebody already.
+local function hunters(id, u, foe)
+    local n = 0
+    for other, s in S do
+        if other ~= id and s.mode and s.order and s.order.target == foe and time() - s.told < 1.6 then
+            local o = player.data.field.all[other]
+            if o and o.team == u.team then n += 1 end
+        end
+    end
+    return n
+end
+
 local function think(id, u, s, all, M)
     if u.points > 0 then
         for _, n in { 4, s.first, 1, 2, 3 } do send("learn", { object = id, n = n }) end
@@ -158,12 +170,23 @@ local function think(id, u, s, all, M)
         local theirs = a.foe.health / a.foe.max
         local sheltered = a.tower and far(place(a.foe), a.tower.at) < 9.5 and a.company < 3
         local brave = part * a.friends * (1 + u.level * 0.06) > theirs * a.foes * (1 + (a.foe.level or 1) * 0.06) * (0.92 - skill * 0.2)
-        use(id, u, s, a, false)
-        if (brave and part > 0.35 or theirs < 0.2) and not sheltered and (a.gap < u.reach + 3.5 or theirs < 0.55) then
-            s.chase = s.chase or time()
-            if time() - s.chase < 6 then return order(id, s, { kind = "attack", target = a.foe_id }) end
-        else
-            s.chase = nil
+        -- They trade a few blows and go back to their troops for a while, unless it is about to be decided, a whole group fights, or they are struck themselves.
+        local now, bold = time(), M.boldness or 0.35
+        local struck = now - (u.struck_at or -9) < 1.5 and now > (s.rest or 0)
+        local decided = theirs < 0.18 + 0.2 * skill
+        local group_fight = M.time > group and a.friends >= 2 and a.foes >= 2
+        local crowd = hunters(id, u, a.foe_id) >= (if group_fight then 2 else 1)
+        local willing = decided or group_fight or struck or now > (s.calm or 0)
+        if willing and not (crowd and not decided and not struck) then
+            use(id, u, s, a, false)
+            if (brave and part > 0.35 or theirs < 0.2) and not sheltered and (a.gap < u.reach + (if decided or group_fight then 3.5 else 1)) then
+                s.chase = s.chase or now
+                if now - s.chase < (if decided or group_fight then 5 else 1.5 + 2 * bold) then return order(id, s, { kind = "attack", target = a.foe_id }) end
+            end
+        end
+        if s.chase and now - s.chase > 1.5 + 2 * bold then
+            s.chase, s.rest = nil, now + 4 - 3 * bold
+            s.calm = now + (16 - 13 * bold) * (0.7 + math.random() * 0.6) * (if u.level < 3 then 1.4 else 1)
         end
     else
         s.chase = nil

@@ -41,6 +41,8 @@ fn add_font(ctx: &egui::Context, name: &str, data: egui::FontData) {
 /// Every interface has its own pictures, because they live with its graphics card.
 #[derive(Default)]
 struct Kept {
+    /// Pictures that the engine has made itself, such as that of the land.
+    given: HashMap<String, TextureHandle>,
     icons: HashMap<(&'static str, u32), TextureHandle>,
     /// Nothing for a file that can't be read, so that it isn't tried in every picture.
     pictures: HashMap<String, Option<TextureHandle>>,
@@ -180,9 +182,21 @@ fn icon_texture(ctx: &egui::Context, name: &str, pixels: f32) -> Option<TextureH
 
 pub const PICTURE_FILES: &[&str] = &["png", "jpg", "jpeg", "webp", "svg"];
 
+/// A picture that no file has.
+pub fn give(ctx: &egui::Context, name: &str, image: egui::ColorImage) {
+    let t = ctx.load_texture(name, image, egui::TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..egui::TextureOptions::LINEAR });
+    kept(ctx).lock().unwrap().given.insert(name.into(), t);
+}
+pub fn take_back(ctx: &egui::Context, name: &str) {
+    kept(ctx).lock().unwrap().given.remove(name);
+}
+
 fn picture_texture(ctx: &egui::Context, root: &Path, name: &str) -> Option<TextureHandle> {
     let k = kept(ctx);
     let mut k = k.lock().unwrap();
+    if name.starts_with("map:") {
+        return k.given.get(name).cloned();
+    }
     if k.pictures.len() > 300 {
         k.pictures.clear();
     }
@@ -646,6 +660,12 @@ impl Canvas<'_> {
                     let size = get("size", 12.0).clamp(1.0, 400.0) * self.scale;
                     let color = c.color(m["color"].as_str().and_then(Paint::parse).unwrap_or(ink));
                     let edge = Stroke::new((size * 0.14).max(1.0), Color32::from_black_alpha(150).gamma_multiply(c.alpha));
+                    if let Some(points) = m["points"].as_array() {
+                        // A line through several places, as around what a camera shows.
+                        let place = |p: &serde_json::Value| Some(r.min + vec2(p[0].as_f64()? as f32, p[1].as_f64()? as f32).clamp(Vec2::ZERO, Vec2::splat(1.0)) * r.size());
+                        c.p.add(egui::Shape::line(points.iter().filter_map(place).collect(), Stroke::new(size.max(1.0), color)));
+                        continue;
+                    }
                     if let (Some(x), Some(y)) = (m["to_x"].as_f64(), m["to_y"].as_f64()) {
                         // A line with round ends, for ways and rivers.
                         let to = r.min + vec2(x as f32, y as f32).clamp(Vec2::ZERO, Vec2::splat(1.0)) * r.size();
@@ -662,7 +682,12 @@ impl Canvas<'_> {
                         let p = |x: f32, y: f32| at + vec2(x * k - y * s, x * s + y * k) * size * 0.5;
                         c.p.add(egui::Shape::convex_polygon(vec![p(0.0, -1.2), p(0.8, 0.9), p(0.0, 0.5), p(-0.8, 0.9)], color, edge));
                     } else {
+                        let edge = m["line"].as_str().and_then(Paint::parse).map_or(edge, |l| Stroke::new((size * 0.12).max(1.5), c.color(l)));
                         c.p.circle(at, size * 0.5, color, edge);
+                        if let Some(t) = m["text"].as_str() {
+                            let l = Letters { weight: 700.0, outline: 1.5 * self.scale, ..letters(&self.skin, e, size * 0.62, Color32::WHITE.gamma_multiply(c.alpha)) };
+                            c.words(Rect::from_center_size(at, Vec2::splat(size)), t, &l, Align::Center, false);
+                        }
                     }
                 }
             }

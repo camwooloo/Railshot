@@ -5,6 +5,7 @@
 //! and a display is only painted again when a value on it changes.
 
 pub mod badge;
+pub mod chart;
 pub mod desk;
 pub mod guide;
 pub mod layout;

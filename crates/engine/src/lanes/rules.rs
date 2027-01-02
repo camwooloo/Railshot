@@ -106,6 +106,7 @@ pub const MATCH: &[Field] = &[
     f("size", "Size of waves", Number(0.0, 6.0, ""), "1", "2 sends twice as many troops, 0 none"),
     f("grows", "Troops grow", Number(0.0, 2.0, ""), "0.1", "How much stronger troops get each minute. 0.1 is a tenth"),
     f("income", "Money each second", Number(0.0, 100.0, ""), "1.6", "For every champion, besides what they earn"),
+    f("boldness", "Boldness", Number(0.0, 1.0, ""), "0.35", "How eager champions of the computer are to attack others, seen from above. 0 keeps to the troops, 1 never rests"),
     f("crumble", "Towers crumble after", Number(0.0, 120.0, " min"), "9", "From then on they take a quarter more harm with each minute, so that a match comes to an end"),
     f("limit", "Ends after", Number(1.0, 120.0, " min"), "null", "The better side wins then. Without it the match goes on until a core falls"),
     f("wide", "Troops spread", Number(0.5, 20.0, " m"), "4", "How far to each side of the lane"),

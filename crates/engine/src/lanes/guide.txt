@@ -9,11 +9,13 @@ START  start_game with gaslight-lanes, or in an empty scene change_scene with {"
 
 SEEN FROM ABOVE  A traditional MOBA is {"op": "lanes", "layout": "classic"}, or start_game with rune-vale: a square map with three lanes, woods with creatures, bushes to hide in, a river with a great golem, towers and two
   bases, five champions on each side. It brings its player, camera and display, so the scene only has to be empty. Its fields are heroes, skill, scenery (vale a green valley, frost pines and snow, blossom cherry trees), seed,
-  blocks and the rules. More pieces for blocks: tree, bush, boulder, high-grass, light, sprig, pebble, ruin. lanes, length and the materials of the ground don't go with it, and a match can't change from one layout to the other.
+  blocks and the rules. More pieces for blocks: tree, bush, boulder, high-grass, light, sprig, pebble, ruin,
+  and ledge (the layered rock around woods), kerb, paving, seal (the floor under the heart and the start), brazier, guardian, shore, lilies, log and nest (around creatures). null leaves one out, which makes the map emptier and cheaper. lanes, length and the materials of the ground don't go with it, and a match can't change from one layout to the other.
   The person orders with the mouse: right button walks and attacks, A then a click walks and fights on the way, Q W E R cast at the mouse, Ctrl with one of them or a click on the small cross learns it, S stops, B goes home, P opens the shop,
   Y frees the camera, Space shows the champion, the wheel goes nearer. All of them are actions on the page Controls. Abilities cost mana (cost), only the last blow on a troop brings its gold (rewards), and each side sees as far as its own do (sight).
   Three scripts belong to it: above (camera, mouse and rings, with distance, tilt, free, edge and pan in its data), mind (what the computer does, with role lane or jungle for each champion) and champion, which takes orders:
   send("order", {object = id, kind = "move" | "attack" | "attack_move" | "cast" | "recall" | "stop", to = place, target = id, n = ability}). CHANGE below works the same for it.
+  boldness (0 to 1, usually 0.35) is how often champions of the computer go for other champions instead of troops and towers: 0.1 for a calm game, 0.8 for constant fights. Troops and towers only turn on a champion who hits one of theirs.
 
 CHANGE  change_scene with {"op": "match", ..}. One change can hold any of these parts, null takes a setting back, and a mistake is explained and changes nothing:
   "hero": {"who": "Tallow", "name": "Ember", "model": "character/ember", "health": 620, "attack": {"damage": 18}}     what differs is enough
