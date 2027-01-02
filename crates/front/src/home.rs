@@ -128,6 +128,8 @@ struct Note {
 
 pub struct Home {
     settings: Settings,
+    /// AI tools may run scripts in Blender.
+    scripts: bool,
     colours: Palette,
     project: PathBuf,
     scenes: Vec<String>,
@@ -195,6 +197,7 @@ impl Home {
         let (send, news) = channel();
         Self {
             settings,
+            scripts: false,
             colours: look::LIGHT,
             project,
             scenes: vec![],
@@ -398,6 +401,9 @@ impl Home {
                 (self.watching, self.desk, self.asking) = (false, None, false);
                 self.find.clear();
                 self.menu = true;
+                if p == Page::Settings && !self.demo {
+                    self.scripts = pc::scripts_allowed();
+                }
                 if self.page != p {
                     (self.page, self.page_since) = (p, time);
                 }
@@ -1183,13 +1189,22 @@ impl Home {
                 self.look_for_update(ui.ctx(), true);
             }
             let s = Rect::from_min_size(pos2(b.right() + 20.0, b.top()), vec2(170.0, 38.0));
-            let a = look::tap(ui, "Update by itself", s);
-            let way = toggle(ui, &c, pos2(s.left() + 22.0, s.center().y), "by itself", self.settings.updates);
-            look::text(&p, pos2(way.right() + 10.0, s.center().y), Align2::LEFT_CENTER, "By itself", 15.0, 400.0, c.ink);
-            look::focus(&p, &a, s, 12.0);
-            if a.clicked() {
+            if switch(ui, &c, s, "Update by itself", "By itself", self.settings.updates) {
                 self.settings.updates = !self.settings.updates;
                 self.keep();
+            }
+        }
+        y = self.small_head(ui, r, q.bottom() + 24.0, "AI and Blender");
+        let q = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), 126.0));
+        p.rect_filled(q, look::round(20.0), c.fill);
+        let words = "When this is on, scripts written by AI run in Blender, and they can open and change everything on this PC that you can.";
+        look::lines(&p, pos2(q.left() + 18.0, q.top() + 16.0), Align2::LEFT_TOP, words, 14.0, 400.0, c.muted, q.width() - 36.0);
+        let s = Rect::from_min_size(pos2(q.left() + 14.0, q.bottom() - 52.0), vec2(330.0_f32.min(q.width() - 28.0), 38.0));
+        if switch(ui, &c, s, "Let AI make clothes with Blender", "Let AI make clothes with Blender", self.scripts) {
+            let on = !self.scripts;
+            match if self.demo { Ok(()) } else { pc::allow_scripts(on) } {
+                Ok(()) => self.scripts = on,
+                Err(e) => self.say(&e, true, ui.input(|i| i.time)),
             }
         }
         y = self.small_head(ui, r, q.bottom() + 24.0, "What is new");
@@ -1321,7 +1336,7 @@ impl Home {
         add(icon::EYE, "Watch AI work", "Live pictures of everything it tries", Do::Watch);
         add(icon::PLUG, "Connect to Claude", "So that it can build in Railshot", Do::Connect);
         add(icon::STAR, "What is new", "The patch notes of this version and all before it", Do::Notes);
-        add(icon::GEAR, "Settings", "Dark and light colours, project folder and updates", Do::Go(Page::Settings));
+        add(icon::GEAR, "Settings", "Dark and light colours, project folder, updates, and AI with Blender", Do::Go(Page::Settings));
         for (i, j) in JOBS.iter().enumerate() {
             add(j.icon, j.name, &format!("Ask your AI. {}", j.about), Do::Job(i));
         }
@@ -1738,6 +1753,16 @@ fn spring(ctx: &egui::Context, id: Id, to: f32) -> f32 {
     at(from, goal, since)
 }
 
+/// A switch with its words at the right. True when it was pressed.
+fn switch(ui: &mut Ui, c: &Palette, r: Rect, name: &str, words: &str, on: bool) -> bool {
+    let p = ui.painter().clone();
+    let a = look::tap(ui, name, r);
+    let way = toggle(ui, c, pos2(r.left() + 22.0, r.center().y), name, on);
+    look::text(&p, pos2(way.right() + 10.0, r.center().y), Align2::LEFT_CENTER, words, 15.0, 400.0, c.ink);
+    look::focus(&p, &a, r, 12.0);
+    a.clicked()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1751,6 +1776,7 @@ mod tests {
         for (words, first) in [
             ("music", "Music and sound studio"),
             ("dark colours", "Settings"),
+            ("blender", "Settings"),
             ("old t", "Old town"),
             ("neon", "Neon city"),
             ("import", "Import a model"),

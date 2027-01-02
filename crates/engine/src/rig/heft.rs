@@ -139,15 +139,20 @@ impl Lean {
 mod tests {
     use super::super::*;
 
-    fn heavy() -> Rig {
-        let c = crate::character::Character::read(r#"{}"#).unwrap();
+    /// A hero, or an anime character.
+    fn heavy(hero: bool) -> Rig {
+        let c = crate::character::Character::read(if hero { r#"{"look":"hero","height":1.95}"# } else { "{}" }).unwrap();
         std::sync::Arc::unwrap_or_clone(c.make().unwrap().rig.unwrap())
     }
 
     /// Everything that a figure does in a game, without any jump from one step to the next.
     #[test]
     fn a_heavy_figure_never_jumps_to_another_pose() {
-        let rig = heavy();
+        for hero in [true, false] {
+            goes_through_everything(&heavy(hero), if hero { ["Strike", "Smash"] } else { ["Wave", "Cast"] });
+        }
+    }
+    fn goes_through_everything(rig: &Rig, blows: [&str; 2]) {
         assert!(rig.heft > 0.0);
         let mut m = Motion::default();
         let (mut at, mut speed, mut last) = (Vec3::Y, 0.0f32, None::<Vec<Vec3>>);
@@ -157,15 +162,15 @@ mod tests {
             speed += (goal - speed).clamp(-0.2, 0.1);
             at.z += speed * STEP;
             match i {
-                1000 => _ = m.play(&rig, "Wave", 1.0, false).unwrap(),
-                1060 => _ = m.play(&rig, "Cast", 1.0, false).unwrap(),
-                1300 => _ = m.play(&rig, "Hurt", 1.5, false).unwrap(),
+                1000 => _ = m.play(rig, blows[0], 1.0, false).unwrap(),
+                1060 => _ = m.play(rig, blows[1], 1.0, false).unwrap(),
+                1300 => _ = m.play(rig, "Hurt", 1.5, false).unwrap(),
                 _ => {}
             }
             let air = (1500..1560).contains(&i).then_some(3.0 - (i - 1500) as f32 * 0.1);
-            m.step(&rig, None, Going { speed, air, scale: 1.0, at, ..Default::default() });
+            m.step(rig, None, Going { speed, air, scale: 1.0, at, ..Default::default() });
             let l = rig.limbs.as_ref().unwrap();
-            let pose = m.standing(&rig, 1.0);
+            let pose = m.standing(rig, 1.0);
             let now: Vec<Vec3> = [l.hips, l.head, l.legs[0][2], l.legs[1][2], l.arms[0][2], l.arms[1][2]].map(|b| rig.at(&pose, b).w_axis.truncate()).to_vec();
             if let Some(old) = &last {
                 for (a, b) in old.iter().zip(&now) {
@@ -180,7 +185,7 @@ mod tests {
 
     #[test]
     fn leaning_keeps_the_feet_where_they_are() {
-        let rig = heavy();
+        let rig = heavy(true);
         let l = rig.limbs.clone().unwrap();
         let mut lean = super::Lean::default();
         let (mut at, mut v, mut deep) = (Vec3::ZERO, 0.0, 0.0f32);

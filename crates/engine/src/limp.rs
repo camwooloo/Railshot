@@ -172,7 +172,8 @@ impl Limp {
         self.age += STEP;
         let slow = 0.12 + (self.age - 2.0).clamp(0.0, 8.0) * 0.05;
         let quiet = self.parts.iter().filter_map(|p| physics.bodies.get(p.body)).all(|b| b.linvel().length() < slow && b.angvel().length() < slow * 8.0);
-        self.still = if quiet { self.still + STEP } else { 0.0 };
+        // One foot that jerks against the ground for a moment doesn't keep the whole body awake.
+        self.still = if quiet { self.still + STEP } else { (self.still - STEP * 4.0).max(0.0) };
         if self.still > 0.5 {
             for p in &self.parts {
                 if let Some(b) = physics.bodies.get_mut(p.body) {

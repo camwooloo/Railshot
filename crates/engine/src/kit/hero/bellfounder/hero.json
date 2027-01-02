@@ -1,0 +1,513 @@
+{
+ "palette": {
+  "main": "#6b2d22",
+  "second": "#22303c",
+  "lining": "#4a2a20",
+  "scarf": "#7b5a37",
+  "trousers": "#3b3a40",
+  "leather": "#4b3226",
+  "boots": "#2e2320",
+  "skin": "#b0765a",
+  "hair": "#6b3018",
+  "iron": "#3c444e",
+  "brass": "#8a6a30",
+  "eyes": "#7d8f4a",
+  "pupils": "#14161a",
+  "flame": "#ff7a18",
+  "lips": "#8a4438",
+  "core": "#ffe2b4"
+ },
+ "height": 2.06,
+ "heft": 1.45,
+ "girth": 1.45,
+ "slots": {
+  "head": [
+   "skull",
+   "eyes",
+   "hair",
+   "rings"
+  ],
+  "hat": [
+   "cap",
+   "shield"
+  ],
+  "back": [
+   "bell",
+   "clapper",
+   "heat",
+   "yoke",
+   "bands"
+  ]
+ },
+ "crown": {
+  "at": [
+   0,
+   1.903,
+   0.076
+  ],
+  "size": [
+   0.099,
+   0.113
+  ]
+ },
+ "rest": [
+  0,
+  1.3,
+  -0.262
+ ],
+ "room": [
+  [
+   -1.15,
+   0,
+   -0.95
+  ],
+  [
+   1.15,
+   2.45,
+   0.95
+  ]
+ ],
+ "bones": [
+  {
+   "name": "Hips",
+   "parent": null,
+   "at": [
+    0.0,
+    0.99,
+    -0.005
+   ]
+  },
+  {
+   "name": "Spine",
+   "parent": "Hips",
+   "at": [
+    0.0,
+    1.11,
+    0.005
+   ]
+  },
+  {
+   "name": "Chest",
+   "parent": "Spine",
+   "at": [
+    0.0,
+    1.3,
+    0.0
+   ]
+  },
+  {
+   "name": "Neck",
+   "parent": "Chest",
+   "at": [
+    0.0,
+    1.64,
+    -0.01
+   ]
+  },
+  {
+   "name": "Head",
+   "parent": "Neck",
+   "at": [
+    0.0,
+    1.74,
+    0.04
+   ]
+  },
+  {
+   "name": "LeftShoulder",
+   "parent": "Chest",
+   "at": [
+    0.07,
+    1.585,
+    -0.026
+   ]
+  },
+  {
+   "name": "LeftUpperArm",
+   "parent": "LeftShoulder",
+   "at": [
+    0.315,
+    1.585,
+    -0.03
+   ]
+  },
+  {
+   "name": "LeftLowerArm",
+   "parent": "LeftUpperArm",
+   "at": [
+    0.4957,
+    1.327,
+    -0.03
+   ]
+  },
+  {
+   "name": "LeftHand",
+   "parent": "LeftLowerArm",
+   "at": [
+    0.6592,
+    1.0935,
+    -0.03
+   ]
+  },
+  {
+   "name": "LeftFingers",
+   "parent": "LeftHand",
+   "at": [
+    0.7568,
+    0.9541,
+    -0.03
+   ]
+  },
+  {
+   "name": "LeftGrip",
+   "parent": "LeftFingers",
+   "at": [
+    0.7921,
+    0.9036,
+    -0.03
+   ]
+  },
+  {
+   "name": "LeftUpperLeg",
+   "parent": "Hips",
+   "at": [
+    0.15,
+    0.93,
+    -0.01
+   ]
+  },
+  {
+   "name": "LeftLowerLeg",
+   "parent": "LeftUpperLeg",
+   "at": [
+    0.166,
+    0.5,
+    0.006
+   ]
+  },
+  {
+   "name": "LeftFoot",
+   "parent": "LeftLowerLeg",
+   "at": [
+    0.172,
+    0.098,
+    -0.022
+   ]
+  },
+  {
+   "name": "LeftToes",
+   "parent": "LeftFoot",
+   "at": [
+    0.176,
+    0.03,
+    0.118
+   ]
+  },
+  {
+   "name": "RightShoulder",
+   "parent": "Chest",
+   "at": [
+    -0.07,
+    1.585,
+    -0.026
+   ]
+  },
+  {
+   "name": "RightUpperArm",
+   "parent": "RightShoulder",
+   "at": [
+    -0.315,
+    1.585,
+    -0.03
+   ]
+  },
+  {
+   "name": "RightLowerArm",
+   "parent": "RightUpperArm",
+   "at": [
+    -0.4957,
+    1.327,
+    -0.03
+   ]
+  },
+  {
+   "name": "RightHand",
+   "parent": "RightLowerArm",
+   "at": [
+    -0.6592,
+    1.0935,
+    -0.03
+   ]
+  },
+  {
+   "name": "RightFingers",
+   "parent": "RightHand",
+   "at": [
+    -0.7568,
+    0.9541,
+    -0.03
+   ]
+  },
+  {
+   "name": "RightGrip",
+   "parent": "RightFingers",
+   "at": [
+    -0.7921,
+    0.9036,
+    -0.03
+   ]
+  },
+  {
+   "name": "RightUpperLeg",
+   "parent": "Hips",
+   "at": [
+    -0.15,
+    0.93,
+    -0.01
+   ]
+  },
+  {
+   "name": "RightLowerLeg",
+   "parent": "RightUpperLeg",
+   "at": [
+    -0.166,
+    0.5,
+    0.006
+   ]
+  },
+  {
+   "name": "RightFoot",
+   "parent": "RightLowerLeg",
+   "at": [
+    -0.172,
+    0.098,
+    -0.022
+   ]
+  },
+  {
+   "name": "RightToes",
+   "parent": "RightFoot",
+   "at": [
+    -0.176,
+    0.03,
+    0.118
+   ]
+  },
+  {
+   "name": "ApronL1",
+   "parent": "Hips",
+   "at": [
+    0.1264,
+    0.95,
+    0.2622
+   ]
+  },
+  {
+   "name": "ApronL2",
+   "parent": "ApronL1",
+   "at": [
+    0.1366,
+    0.66,
+    0.2781
+   ]
+  },
+  {
+   "name": "ApronR1",
+   "parent": "Hips",
+   "at": [
+    -0.1264,
+    0.95,
+    0.2622
+   ]
+  },
+  {
+   "name": "ApronR2",
+   "parent": "ApronR1",
+   "at": [
+    -0.1366,
+    0.66,
+    0.2781
+   ]
+  },
+  {
+   "name": "ApronSideL1",
+   "parent": "Hips",
+   "at": [
+    0.2942,
+    0.95,
+    0.0919
+   ]
+  },
+  {
+   "name": "ApronSideL2",
+   "parent": "ApronSideL1",
+   "at": [
+    0.3179,
+    0.66,
+    0.0927
+   ]
+  },
+  {
+   "name": "ApronSideR1",
+   "parent": "Hips",
+   "at": [
+    -0.2942,
+    0.95,
+    0.0919
+   ]
+  },
+  {
+   "name": "ApronSideR2",
+   "parent": "ApronSideR1",
+   "at": [
+    -0.3179,
+    0.66,
+    0.0927
+   ]
+  },
+  {
+   "name": "Braid1",
+   "parent": "Head",
+   "at": [
+    0.128,
+    1.735,
+    -0.01
+   ]
+  },
+  {
+   "name": "Braid2",
+   "parent": "Braid1",
+   "at": [
+    0.19,
+    1.65,
+    0.105
+   ]
+  },
+  {
+   "name": "Braid3",
+   "parent": "Braid2",
+   "at": [
+    0.176,
+    1.52,
+    0.218
+   ]
+  },
+  {
+   "name": "Braid4",
+   "parent": "Braid3",
+   "at": [
+    0.16,
+    1.4,
+    0.262
+   ]
+  },
+  {
+   "name": "Clapper1",
+   "parent": "Chest",
+   "at": [
+    0.0,
+    1.66,
+    -0.452
+   ]
+  }
+ ],
+ "springs": [
+  {
+   "bones": [
+    "ApronL1",
+    "ApronL2"
+   ],
+   "tip": [
+    0.0143,
+    -0.31,
+    0.032
+   ],
+   "stiff": 34.0,
+   "drag": 8.0,
+   "gravity": 0.8,
+   "wind": 0.25,
+   "radius": 0.03
+  },
+  {
+   "bones": [
+    "ApronR1",
+    "ApronR2"
+   ],
+   "tip": [
+    -0.0143,
+    -0.31,
+    0.032
+   ],
+   "stiff": 34.0,
+   "drag": 8.0,
+   "gravity": 0.8,
+   "wind": 0.25,
+   "radius": 0.03
+  },
+  {
+   "bones": [
+    "ApronSideL1",
+    "ApronSideL2"
+   ],
+   "tip": [
+    0.0332,
+    -0.31,
+    0.011
+   ],
+   "stiff": 34.0,
+   "drag": 8.0,
+   "gravity": 0.8,
+   "wind": 0.25,
+   "radius": 0.03
+  },
+  {
+   "bones": [
+    "ApronSideR1",
+    "ApronSideR2"
+   ],
+   "tip": [
+    -0.0332,
+    -0.31,
+    0.011
+   ],
+   "stiff": 34.0,
+   "drag": 8.0,
+   "gravity": 0.8,
+   "wind": 0.25,
+   "radius": 0.03
+  },
+  {
+   "bones": [
+    "Braid1",
+    "Braid2",
+    "Braid3",
+    "Braid4"
+   ],
+   "tip": [
+    -0.01,
+    -0.13,
+    0.03
+   ],
+   "stiff": 40.0,
+   "drag": 8.0,
+   "gravity": 0.8,
+   "wind": 0.1,
+   "radius": 0.035
+  },
+  {
+   "bones": [
+    "Clapper1"
+   ],
+   "tip": [
+    0.0,
+    -0.51,
+    -0.093
+   ],
+   "stiff": 14.0,
+   "drag": 2.2,
+   "gravity": 1.0,
+   "wind": 0.0,
+   "radius": 0.0
+  }
+ ]
+}

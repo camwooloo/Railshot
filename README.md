@@ -107,6 +107,7 @@ Try it with `--scene summer-road` and `--scene summer-road-dusk`. All of its art
 ![The same road at dusk, lit by paper lanterns](docs/anime/summer-road-dusk.jpg)
 
 **Make your own characters from a few settings.** Choose the face, eyes, hair, clothes and armour on the Characters page, or let an AI tool do it.
+Begin with one of six ready characters in a bold ink style, or with a plain one. For clothes that nobody has yet, ask your AI tool: it makes them with [Blender](https://www.blender.org), which is free, and they become part of your own project. You switch that on once in the settings, and each script is kept beside its piece for you to read.
 The engine draws the character by itself, with bones and animations, and shows every change at once. No art, models or downloads are needed.
 
 ![Four characters side by side: a pale warden, a knight in dark armour, a mage in blue and a scout in green](docs/anime/characters.jpg)

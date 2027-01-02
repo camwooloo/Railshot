@@ -643,11 +643,16 @@ impl Editor {
         Ok(())
     }
 
-    /// Make an anime character. It is open on the page for characters then.
-    pub fn new_character(&mut self, doc: &mut Doc) -> Result<(), String> {
+    /// Make an anime character, as a copy of a ready one if there is one in `from`. It is open on the page for characters then.
+    pub fn new_character(&mut self, doc: &mut Doc, from: Option<&str>) -> Result<(), String> {
         let taken = doc.model_files();
-        let name = (1..).map(|n| format!("character-{n}")).find(|n| !taken.contains(&format!("{}{n}", character::PREFIX))).unwrap_or_default();
-        doc.make_character(&name, &serde_json::Value::Null, None)?;
+        let free = |n: &String| !taken.contains(&format!("{}{n}", character::PREFIX));
+        let name = match from {
+            Some(f) => std::iter::once(f.to_string()).chain((2..).map(|n| format!("{f}-{n}"))).find(free),
+            None => (1..).map(|n| format!("character-{n}")).find(free),
+        };
+        let name = name.unwrap_or_default();
+        doc.make_character(&name, &serde_json::Value::Null, from)?;
         self.characters.choose(format!("{}{name}", character::PREFIX));
         Ok(())
     }
@@ -980,6 +985,31 @@ mod tests {
     }
 
     #[test]
+    fn a_ready_character_moves_in_and_puts_on_new_clothes() {
+        use crate::clothes::{Info, Replaces, tests::put};
+        let mut d = Bench::new("cast");
+        // The page to choose somebody, without anybody and then with somebody.
+        for _ in 0..2 {
+            d.editor.home.as_mut().unwrap().open(Some(Desk::Characters));
+            d.editor.meet();
+            d.frame(vec![]);
+            d.editor.new_character(&mut d.doc, Some("night-owl")).unwrap();
+            d.frame(vec![]);
+        }
+        assert!(d.doc.model_files().iter().any(|m| m == "character/night-owl-2"));
+        for (name, replaces) in [("hood", Replaces::Top), ("coat", Replaces::Top), ("bag", Replaces::Nothing)] {
+            put(&d.doc.root, name, &Info { replaces, ..Default::default() });
+            d.doc.wear(name, &["night-owl".into()]).unwrap();
+        }
+        // The second top took the place of the first.
+        let worn: Vec<String> = d.doc.character("character/night-owl").unwrap().outfit.pieces.into_iter().map(|p| p.name).collect();
+        assert_eq!(worn, ["coat", "bag"]);
+        d.editor.forget_clothes();
+        d.frame(vec![]);
+        assert!(d.doc.wear("bag", &["nobody".into()]).is_err());
+    }
+
+    #[test]
     fn every_page_opens_and_nothing_is_lost_without_asking() {
         let mut d = Bench::new("pages");
         for desk in Desk::ALL {
@@ -1107,6 +1137,10 @@ mod tests {
                             d.frame(vec![]);
                         }
                         d.editor.cutscenes.choose_any(&d.doc, round / 12);
+                    }
+                    // Each way of drawing somebody has settings of its own.
+                    if desk == Desk::Characters && round % 12 == 0 {
+                        d.editor.characters.turn_to(round / 12);
                     }
                     // As if an asset had just arrived, every other time.
                     if desk == Desk::Assets && round % 12 == 0 {
@@ -1259,6 +1293,29 @@ mod tests {
             d.editor = e;
             picture.save(format!("{folder}/designer-{i}.png")).unwrap();
         }
+    }
+
+    /// A hero has parts, a build and colours. With DESIGNER=folder it makes pictures of them.
+    #[test]
+    fn heroes_have_settings_of_their_own() {
+        let mut d = Bench::new("heroes");
+        d.editor.home.as_mut().unwrap().open(Some(Desk::Characters));
+        d.editor.new_character(&mut d.doc, Some("beekeeper")).unwrap();
+        for (i, name) in ["parts", "build", "colours"].into_iter().enumerate() {
+            d.frame(vec![]);
+            d.editor.characters.turn_to(2 + 3 * i);
+            d.frame(vec![]);
+            let Ok(folder) = std::env::var("DESIGNER") else { continue };
+            let (perf, doc) = (Perf::new(1.0), &mut d.doc);
+            let mut e = std::mem::replace(&mut d.editor, Editor::new());
+            let picture = crate::menu::photo::take((1440, 900), None, |ui| {
+                let facts = Facts { store: &d.store, pad: &d.pad, perf: &perf, stats: Stats::default(), gpu: GpuTimes::default(), quality: Default::default(), upscale: Default::default(), dlss: None, rays: None, reflex: None, triangles: 0, draw_calls: 0, adapter: "", ready: true };
+                e.show(ui, doc, &facts, &mut Asks::default());
+            });
+            d.editor = e;
+            picture.save(format!("{folder}/hero-{name}.png")).unwrap();
+        }
+        assert_eq!(d.doc.character("character/beekeeper").unwrap().hero.name, "beekeeper");
     }
 
     /// A motion is changed on its page, becomes a copy of one's own, and is given to everybody. With DESIGNER=folder it also makes pictures of the page.

@@ -226,7 +226,7 @@ settings! {
         panel_seams: f32 = 0.0, (0.0, 1.0), "Fine gaps between plates, with small bolts, on metal, plastic, ceramic and plain colours. For machines, ships and science fiction. They are drawn into the surface, not built";
         panel_size: f32 = 0.8, (0.1, 4.0), "Width of those plates in metres. Small things get smaller ones by themselves";
         silhouette: f32 = 0.0, (0.0, 1.0), "Breaks up the straight outlines of walls, blocks and pillars with real pieces along their edges: broken stone on stone, small plates on metal. Only on boxes and cylinders that stand still. Models keep the outline they were built with. Nothing bumps into the pieces";
-        clutter: f32 = 0.0, (0.0, 1.0), "Pebbles, chips and splinters strewn over floors and land, more of them along walls. They are real shapes with shadows, but nobody bumps into them. 0.3 is a used floor, 1 is rubble";
+        clutter: f32 = 0.0, (0.0, 1.0), "Pebbles, chips and splinters strewn over floors and land, more of them along walls. They are real shapes with shadows, but nobody bumps into them. 0.3 is a used floor, 1 is rubble. On very wide floors most of them lie around where the game begins";
         rough_shine: bool = false, ANY, "Rough metal keeps the light that bounces inside its tiny grooves (multiple scattering), so it is brighter and richer in colour";
         facets: bool = false, ANY, "Every triangle is one flat face, for a low-poly look. Best on rocks, crystals and models";
         rim_light: f32 = 0.0, (0.0, 3.0), "A bright edge around things, to lift them from the background";
@@ -235,6 +235,10 @@ settings! {
         figure_light: f32 = 0.30, (0.0, 1.0), "For anime characters: how much they keep the same brightness in dark and bright places, so that faces stay clear. 0 leaves them to the light of the scene";
         outline: f32 = 0.0, (0.0, 10.0), "Width of the drawn lines around things, in pixels at 1080p. 2 is a comic, 5 is bold";
         outline_color: Rgb = Rgb::hex(0x0c0a10), ANY, "Colour of the lines. A dark tone of the scene's main colour is softer than black";
+        color_edge: f32 = 0.0, (0.0, 20.0), "Width of a line of pure colour beside whatever stands in front of something farther away, as in a print whose colours slipped, in pixels at 1080p. 3 is a hint, 7 is bold. It fades out beyond 10 metres. Suits characters that are drawn in ink";
+        color_edge_uneven: f32 = 0.7, (0.0, 1.0), "How much the width of that line changes along its way, as if a pen had drawn it. 0 is even, 1 breaks it here and there";
+        color_edge_left: Rgb = Rgb::hex(0x22b8e6), ANY, "Colour of that line on the left side of things";
+        color_edge_right: Rgb = Rgb::hex(0xf0323c), ANY, "Colour of that line on the right side of things";
         paint: f32 = 0.0, (0.0, 1.0), "Turns the picture into brush strokes. 0.4 is soft gouache, 1 is broad oil paint";
         pixel_size: f32 = 1.0, (1.0, 40.0), "Size of the pixels, for a retro look. 1 is off, 4 to 8 is pixel art";
         color_levels: f32 = 0.0, (0.0, 32.0), "Limits the number of steps for red, green and blue, with a dot pattern between them. 0 is off, 6 is a 16-bit console, 3 a very old one";
@@ -394,6 +398,10 @@ pub fn built_in() -> Vec<Style> {
             sun_strength: 2.2, sun_color: Rgb::hex(0xffc08a), sun_turn: -62.0, sun_height: 27.0, sun_softness: 1.5, wetness: 0.4, mist: Rgb::hex(0x5a6a6c), mist_density: 0.003, haze: 1.3,
             shafts: 1.0, dust: 0.2, bloom: 0.12, halo: 0.14, sharpness: 0.4, contrast: 1.06, saturation: 1.12, exposure: 1.4, bounce: 1.3, occlusion: 1.1, texture_detail: 0.6, weathering: 0.45,
             rim_light: 0.45, figure_light: 0.42, shadow_tint: Rgb::hex(0xdcecee), highlight_tint: Rgb::hex(0xfff2e0), vignette: 0.25, tone: Tone::Film, adapt: 0.0, ..day.clone()
+        }),
+        style("ink-pop", "Like a fashion drawing in ink on a pale page: flat clean tones, no haze, and a line of pure colour beside every figure. Made for characters with the setting drawn at 1, in plain clothes of today", Environment {
+            tone: Tone::None, adapt: 0.0, contrast: 1.0, saturation: 1.05, sky_top: Rgb::hex(0xe9ecf2), sky_horizon: Rgb::hex(0xf7f7f9), sky_ground: Rgb::hex(0xeceef4), clouds: 0.0, haze: 0.0, mist_density: 0.0, weathering: 0.0,
+            sun_strength: 2.4, sun_color: Rgb::hex(0xffffff), sun_turn: 165.0, sun_height: 42.0, sun_softness: 0.1, exposure: 1.15, ambient: Rgb::hex(0xc4cdea), ambient_strength: 0.45, bloom: 0.0, grain: 0.0, color_edge: 2.4, color_edge_uneven: 0.85, color_edge_left: Rgb::hex(0x3fb4cf), color_edge_right: Rgb::hex(0xc9303f), ..drawn.clone()
         }),
         style("comic-ink", "Black ink on paper: thick lines, hard shadows and few colours. For graphic novels", Environment {
             outline: 4.0, outline_color: Rgb::hex(0x050406), saturation: 0.55, contrast: 1.3, exposure: 1.15, sun_height: 32.0, sun_strength: 4.6, bounce: 1.1, occlusion: 1.2,

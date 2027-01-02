@@ -41,7 +41,7 @@ pub struct Job {
 pub const JOBS: [Job; 6] = [
     Job { name: "A whole game", about: "From one sentence to something you can play", icon: icon::GAMES },
     Job { name: "A character", about: "Face, hair, outfit and fight moves", icon: icon::PEOPLE },
-    Job { name: "A new look", about: "Any of 21 styles, or your own words", icon: icon::LOOK },
+    Job { name: "A new look", about: "Any of 23 styles, or your own words", icon: icon::LOOK },
     Job { name: "Music and sounds", about: "Every note written in the studio", icon: icon::MUSIC },
     Job { name: "Rules", about: "Doors, keys, enemies, spells", icon: icon::SCRIPT },
     Job { name: "A test run", about: "It plays your levels and reports back", icon: icon::TESTS },

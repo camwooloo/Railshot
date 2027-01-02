@@ -11,7 +11,9 @@ use glam::{Mat4, Quat, Vec2, Vec3, vec2, vec3};
 use std::f32::consts::{PI, TAU};
 
 pub mod anime;
+pub mod hero;
 pub mod moves;
+mod packed;
 pub(crate) mod brush;
 mod carved;
 mod city;
@@ -31,6 +33,7 @@ pub mod slab;
 pub mod solids;
 mod tactical;
 mod village;
+pub mod wear;
 
 pub const PREFIX: &str = "kit/";
 /// Metres that one picture of masonry covers.

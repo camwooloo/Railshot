@@ -1,0 +1,8 @@
+{
+  "about": "A dark oversized shirt and a loose bun, drawn in ink",
+  "drawn": 1, "skin": "#b97d57", "height": 1.7, "head": 0.62, "stance": "casual",
+  "eyes": { "color": "#8a5fd0", "shape": "soft", "open": 0.38, "lashes": 0.7 },
+  "hair": { "style": "bun", "color": "#3b3350", "tips": "#9a7fe0", "length": 0.5, "loose": 0.7, "pin": false },
+  "outfit": { "top": "tee", "cut": "trousers", "main": "#cfc8bb", "second": "#37324a", "accent": "#e8b84a", "scarf": false, "cape": false, "shoes": "#37324a" },
+  "armour": { "amount": "none" }
+}

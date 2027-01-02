@@ -209,9 +209,18 @@ the block `tac-target` with the script `target`. The starter game `target-town` 
 
 `make_character` makes an anime character from a few settings, kept in `characters/<name>.json`, and `character/<name>` is its model.
 Every setting has a good default. The code is in `character.rs` (settings, shared by every way of drawing) and `kit/anime.rs` (shape, pictures, bones, animations).
-`stance` sets how someone stands and walks, `build` and `head` the proportions, `outfit.top` a jacket, wrap, breastplate or shirt, `outfit.waist` a corset, belt or sash, `outfit.cut` skirts, a long coat or a robe.
+`stance` sets how someone stands and walks, `build` and `head` the proportions, `outfit.top` a jacket, wrap, breastplate, shirt, tee or vest with pouches, `outfit.waist` a corset, belt or sash, `outfit.cut` skirts, a long coat, a robe or baggy trousers.
 Hard parts made with 3D Builds are in `kit/parts/`, read by `kit/parts.rs`, and take the colours of whoever wears them.
-`outfit.crown` gives a crown or a mask, `scarf: false` a high collar, and `torn` streaming rags. `thorn-queen` in the scene `crimson-hall` shows them.
+Clothes with real folds (`kit/wear/`, read by `kit/wear.rs`) are made in Blender by the scripts in `tools/blender/`: `body.py` is the engine's own body,
+`trousers.py` and `tee.py` let the cloth fall, `finish.py` sews on pockets and writes a GLB with bones and a picture of masks. `gear.py` makes the vest, knee pads and helmet that lie on them. They need `pip install bpy numpy scipy pillow meshoptimizer`.
+`drawn` turns any character into a flat drawing with bold ink. The style `ink-pop` goes with it, and `color_edge` gives every look a line of pure colour beside things.
+`color_edge_uneven` lets those lines swell and break like ink. `hair.style` wild, `hair.loose` (thin strands) and `stance` casual belong to the drawn look too.
+Six ready characters in the drawn style are in `character/cast/` (`character::CAST`), for `start_from` and for the page that opens for a new character. Their pictures are `art/cast.jpg`, in the same order, with a plain one at the end.
+People make their own clothes in their own project: `clothes/NAME/` has `piece.glb`, `masks.png`, `piece.json` and the script `make.py`, and a character wears them with `outfit.pieces`. `clothes.rs` reads and checks them, `blender.rs` finds Blender and runs scripts without a window, and the AI tools are `clothes_guide`, `list_clothes` and `make_clothes`.
+`masks.png` holds ink, light, second colour and, turned around in its alpha, the third one (`trim`). `swing` in `piece.json` gives a piece rows of bones of its own (`Swing0_1`...), which become springs. Rows on a thigh keep a skirt or coat in front of the legs, and `tuck_in` presses wide trousers together below it.
+Scripts run only after the person switched it on in the settings (`pc::scripts_allowed`, off at first). No command or MCP tool may ever change that switch.
+Those scripts use `tools/blender/clothes.py` and `body.py`, which are compiled in and may need nothing but Blender and numpy. After a change there: `cargo test -p railshot -- --ignored makes_every_example` (needs Blender), and keep `blender/guide.txt` right.
+`outfit.crown` gives a crown, a mask, headphones, a headset or a helmet, `outfit.knee_pads` pads on trousers, `scarf: false` a high collar, and `torn` streaming rags. `thorn-queen` in the scene `crimson-hall` shows them.
 All characters of one height have the same box, so changing hair or clothes never stretches those already placed.
 
 `import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the
@@ -242,6 +251,18 @@ A motion is `motions/NAME.json`, put together from others, or `motions/NAME.moti
 - `o:fall(push)` and `o:get_up()` in scripts, or the ready-made script `topple`. Only for 3D characters with arms and legs; drawn figures have none.
 - Read `cutscene_guide`, make one with the `cutscene` change, and check it with `look_at_cutscene`. Cutscenes are part of the scene file.
   The scene `uninvited` shows all three. Pictures of a cutscene and the Cutscenes page run no scripts, so a body that a script lets fall only falls in the game.
+
+## Painted heroes, for brawlers and lane games
+
+`make_character` with `"look": "hero"`, or `start_from` `lamplighter`, `beekeeper`, `bellfounder` (huge), `ratcatcher` (small, hunched), `tailor` (a tall dummy without a face) or `kite-flyer` (young, paper wings). Only `height` and `hero` count then: `name` (whose body and clothes), `head`, `hat`, `back`, `moves`,
+`build` and `colors`. Any part goes with any body, and everybody else in a game should be such a mix in other colours. The page Characters has the same under Hero.
+- `kit/hero.rs` puts them together once, when the model loads: a mix costs a running game no more than a hero as it was made. Keep it that way.
+- Each is a folder in `kit/hero/` with `hero.json` (colours, bones, slots, springs), `shape.glb`, `moves.glb` and three pictures for each material: which colour belongs where, the paint, and the fine shape. `small.py` packs them all to a third of the size, which `kit/packed.rs` reads; quality below what it uses takes brush strokes away.
+  A project's own stand in `heroes/NAME`, with the same files.
+- They are sculpted in code, without Blender: `tools/heroes/` (`clay.py` shapes, `kiln.py` bakes, `wear.py` bones and paint), and their moves with `tools/motion/`. `python3 tools/heroes/beekeeper.py` makes one in about a minute and a half,
+  `ONLY=cloth` one material, `ROUGH=2` a quick look. `flesh.py` has bodies, faces, boots and the skeleton for new ones, and `show.py NAME all -o FILE` draws one in clay colours without baking, for shaping it. They need `pip install numpy numba scipy scikit-image fast-simplification xatlas meshoptimizer pillow`.
+- Each has 16 moves of its own, among them Strike, Smash, Cast, Dodge, Hurt and Defeat. Strike lands after 0.29 seconds, Smash after 0.72, Cast after 0.84. `heft` says how heavily somebody moves from one into the next (`rig/heft.rs`).
+- A new one goes into `HEROES`, `CAST`, `art/cast.jpg` and the description of `make_character`. All are our own: never copy those of a game.
 
 ## The 2D look of a character
 

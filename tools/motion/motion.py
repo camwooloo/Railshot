@@ -95,8 +95,8 @@ class Move:
 
 HEEL, BALL = -.072, .114
 class Body:
-    def __init__(s, bones, heel=HEEL, ball=BALL):
-        s.heel, s.ball = heel, ball
+    def __init__(s, bones, heel=HEEL, ball=BALL, toes=72):
+        s.heel, s.ball, s.toes = heel, ball, toes
         s.names = [b[0] for b in bones]; s.parent = [None if b[1] is None else s.names.index(b[1]) for b in bones]; s.at = np.array([b[2] for b in bones], float); s.i = {n: k for k, n in enumerate(s.names)}
         s.local = np.array([a - (s.at[p] if p is not None else 0) for a, p in zip(s.at, s.parent)])
     def trunk(s, hip, hr, ch):
@@ -124,7 +124,7 @@ class Body:
                 v = v / np.linalg.norm(v); side_ax = np.cross(u, ahead); W[n] = mul(frame(v, side_ax), inv(frame(r, np.cross(np.array([0, -1., 0]), np.array([0, 0, 1.])))))
             P[low], P[foot] = K, A; W[foot] = F; child(toes)
             # Toes stay on the ground while the heel is up.
-            flat = float(np.clip(-f[3], 0, 62)) * float(np.clip(1 - f[2] / .07, 0, 1)); W[toes] = mul(F, q((1, 0, 0), -flat - 8 * float(np.clip(f[3] / 25, 0, 1))))
+            flat = float(np.clip(-f[3], 0, s.toes)) * float(np.clip(1 - f[2] / .07, 0, 1)); W[toes] = mul(F, q((1, 0, 0), -flat - 8 * float(np.clip(f[3] / 25, 0, 1))))
             note["soles"][side].append((f.copy(), (A - s.ankle(side, f)[0])))
             # The arm
             sh, ua, la, hand, fin, grip = (side + n for n in ("Shoulder", "UpperArm", "LowerArm", "Hand", "Fingers", "Grip")); C = W["Chest"]
@@ -202,3 +202,18 @@ def foot_path(ph, v, T, d, front, width, yaw, strike, off, lift, when, tuck):
     e = math.log(.5) / math.log(when); h = lift * math.sin(math.pi * u ** e) ** 1.25
     a = -off * (1 - u) ** 1.2 * math.cos(min(u * 1.1, 1) * math.pi / 2) - tuck * math.sin(math.pi * min(u / .75, 1)) ** 2; b = strike * (max(u - .55, 0) / .45) ** 1.3
     return [width, s(u), h, a + b, yaw]
+
+def finish(folder, body, all):
+    """Plain into the file that was asked for, or packed beside the hero's shape, as `tools/heroes/small.py` does it."""
+    import sys
+    to = sys.argv[1] if len(sys.argv) > 1 else f"{folder}/moves.glb"; write(to, body, all)
+    if len(sys.argv) < 2:
+        import small
+        data = small.small(open(to, "rb").read()); open(to, "wb").write(data)
+
+def main(file, name, moves, speed):
+    """What every list of movements does when it is started: says what is wrong with each, and writes them all beside the hero's shape."""
+    import os, sys
+    folder = os.path.join(os.path.dirname(os.path.abspath(file)), "../../crates/engine/src/kit/hero", name); body = Body([(b["name"], b["parent"], b["at"]) for b in json.load(open(f"{folder}/hero.json"))["bones"]]); all = [m() for m in moves]
+    for m in all: print(f"{m.name:8}", "; ".join(check(body, m, speed.get(m.name, 0))))
+    finish(folder, body, all)

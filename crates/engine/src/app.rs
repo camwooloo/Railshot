@@ -378,6 +378,8 @@ struct Engine {
     bench: Option<Bench>,
     /// A moment of a cutscene that an AI tool wants a picture of.
     film: Option<Preview>,
+    /// While pictures of a cutscene are taken, clouds and water are where they are at that moment of it.
+    film_time: Option<f32>,
     /// Which moment of a cutscene the picture shows, and what lies over the running game.
     film_seen: u64,
     /// What lies around by itself.
@@ -478,6 +480,7 @@ impl Engine {
             note: None,
             bench: None,
             film: None,
+            film_time: None,
             film_seen: 0,
             strewn: Default::default(),
             overlay: Overlay::default(),
@@ -1251,7 +1254,7 @@ impl Engine {
 
     /// What moves by itself in a picture goes by this.
     fn time(&self) -> f64 {
-        self.still.filter(|_| self.play.is_some()).unwrap_or_else(|| self.started.elapsed().as_secs_f64())
+        self.film_time.map(f64::from).or(self.still.filter(|_| self.play.is_some())).unwrap_or_else(|| self.started.elapsed().as_secs_f64())
     }
 
     /// One frame of the running game.
@@ -1354,12 +1357,13 @@ impl Engine {
         for (i, t) in times.iter().enumerate() {
             let Some(f) = &mut self.film else { break };
             f.seek(*t);
+            self.film_time = Some(*t);
             if let Some(r) = &mut self.renderer {
                 r.hurry();
             }
             self.frame(true, el)?;
             self.frame(true, el)?;
-            let (view, time, exposure) = (self.view(), self.time() as f32, self.exposure());
+            let (view, time, exposure) = (self.view(), *t, self.exposure());
             let renderer = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
             for _ in 0..renderer.frames_to_settle() {
                 renderer.render(&view, time, exposure)?;
@@ -1425,8 +1429,8 @@ impl Engine {
         if self.play.is_some() && self.seen.1 != self.doc.revision {
             self.need_person();
         }
-        // Asked before new models reset it, or a change that brings some would never reach the running game.
-        let before = self.seen.1;
+        // A running game has to hear about a change, also when new models came with it.
+        let rebuild = self.seen.1 != 0 && self.seen.1 != self.doc.revision;
         let renderer = &mut self.renderer;
         if let Some(renderer) = renderer
             && (self.seen.0 != self.doc.assets_revision || renderer.pictures_wanted)
@@ -1452,8 +1456,7 @@ impl Engine {
         }
         let changed = self.seen.1 != revision;
         if changed {
-            if before != 0
-                && before != revision
+            if rebuild
                 && let Some(p) = &mut self.play
             {
                 p.rebuild(&self.doc.scene, self.doc.library.clone(), &self.doc.scripts());
@@ -1976,7 +1979,11 @@ impl Engine {
             },
             // The editor has done these already.
             Next::Want(Want::Play | Want::Export) => {}
-            Next::Want(Want::NewCharacter) => note = self.editor.new_character(&mut self.doc).err(),
+            Next::Want(Want::NewCharacter) => note = {
+                self.editor.go_to(Desk::Characters);
+                self.editor.meet();
+                None
+            },
             Next::Want(Want::Import(path)) => note = Some(self.editor.bring_in(&mut self.doc, &path)),
             Next::Want(Want::Project(folder)) => {
                 let own = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -2261,6 +2268,27 @@ impl Engine {
                 Ok((file, to, _)) => drop(std::thread::spawn(move || r.reply.send(crate::roblox::publish::send(&file, &to, live)))),
                 Err(e) => drop(r.reply.send(Err(e))),
             }
+            return;
+        }
+        if r.command == "clothes_guide" {
+            // Asking Blender for its version can take a few seconds.
+            return drop(std::thread::spawn(move || r.reply.send(Ok(json!({ "blender": crate::blender::state(), "guide": crate::blender::guide() })))));
+        }
+        if r.command == "make_clothes" {
+            // Blender works beside everything else, and then this is asked again to put the piece on.
+            let (root, proxy, a) = (self.doc.root.clone(), self.proxy.clone(), r.args);
+            std::thread::spawn(move || {
+                let word = |k: &str| a[k].as_str();
+                let name = word("name").unwrap_or("");
+                let made = crate::blender::script(&root, name, word("script"), word("start_from")).and_then(|s| crate::blender::make(&root, name, &s, word("blender")));
+                match made {
+                    Ok(made) => {
+                        let args = json!({ "name": name, "on": a["wear_on"], "made": made });
+                        let _ = proxy.send_event(Wake::Request(Request { command: "wear_clothes".into(), args, reply: r.reply }));
+                    }
+                    Err(e) => drop(r.reply.send(Err(e))),
+                }
+            });
             return;
         }
         if r.command == "export_game" {
@@ -2678,7 +2706,7 @@ impl Engine {
                 self.need_card()?;
                 self.film = Preview::new(&self.doc.scene, self.doc.library.clone(), name);
                 let sheet = self.moments(&times, el);
-                self.film = None;
+                (self.film, self.film_time) = (None, None);
                 self.seen.1 = 0;
                 self.end_turn(turn, began);
                 let (sheet, seen) = sheet?;
@@ -2798,6 +2826,29 @@ impl Engine {
                 self.doc.import_model(text("name")?, Path::new(text("path")?), how)
             }
             "make_character" => self.doc.make_character(text("name")?, &args["settings"], args["start_from"].as_str()),
+            "list_clothes" => {
+                let root = &self.doc.root;
+                let mut v = json!({ "clothes": crate::clothes::names(root).iter().map(|n| crate::clothes::describe(root, n)).collect::<Vec<_>>() });
+                if let Some(n) = args["script_of"].as_str() {
+                    v["script"] = json!(crate::blender::script(root, n, None, Some(n))?);
+                }
+                Ok(v)
+            }
+            // The second half of make_clothes.
+            "wear_clothes" => {
+                let on: Vec<String> = match &args["on"] {
+                    Value::Array(a) => a.iter().filter_map(|v| Some(v.as_str()?.to_string())).collect(),
+                    Value::String(s) => vec![s.clone()],
+                    _ => vec![],
+                };
+                let mut v = args["made"].clone();
+                match self.doc.wear(text("name")?, &on) {
+                    Ok(w) => v["worn_by"] = w,
+                    Err(e) => v["not_put_on"] = json!(e),
+                }
+                self.editor.forget_clothes();
+                Ok(v)
+            }
             "import_animations" => self.doc.import_animations(text("model")?, Path::new(text("path")?), args["name"].as_str()),
             "import_material" => {
                 self.doc.import_material(text("name")?, Path::new(text("folder")?), &args["settings"], args["directx_normals"] == true)
@@ -2976,6 +3027,7 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "preview_badge" => format!("Looked at the badge {}", of("name")),
         "press_menu" => "Pressed through a menu".into(),
         "make_character" => format!("Made the character {}", of("name")),
+        "make_clothes" | "wear_clothes" => format!("Made {} to wear", of("name")),
         "look_at_cutscene" => format!("Looked at the cutscene {}", of("name")),
         "camera" => "Moved the view".into(),
         "quality" => "Changed the quality".into(),

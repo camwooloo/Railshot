@@ -553,12 +553,42 @@ impl Doc {
         }
         let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
         let character = Character::read(&text)?;
-        let model = character.make()?;
+        let model = character.make_in(&self.root)?;
         std::fs::create_dir_all(path.parent().unwrap_or(&path)).and_then(|_| std::fs::write(&path, text)).map_err(|e| format!("the character could not be saved: {e}"))?;
         self.show_character(&full, model);
         let mut about = self.model_info(&full, false);
         about["settings"] = json!(character);
         Ok(about)
+    }
+
+    /// A piece of clothing is new or has changed: those who wear it get it on, and so does `on`.
+    pub fn wear(&mut self, piece: &str, on: &[String]) -> Result<Value, String> {
+        use crate::character::{PREFIX, file, text};
+        let full = |n: &String| format!("{PREFIX}{}", n.strip_prefix(PREFIX).unwrap_or(n));
+        let (models, info) = (self.models(), crate::clothes::info(&self.root, piece)?);
+        for name in on.iter().map(full) {
+            let mut c = crate::character::Character::read(&text(&models, &name)?)?;
+            if !c.outfit.pieces.iter().any(|p| p.name == piece) {
+                // It takes the place of what was worn there.
+                let root = self.root.clone();
+                c.outfit.pieces.retain(|p| info.replaces == crate::clothes::Replaces::Nothing || crate::clothes::info(&root, &p.name).is_ok_and(|i| i.replaces != info.replaces));
+                c.outfit.pieces.push(crate::clothes::Worn { name: piece.into(), color: None, detail: None, trim: None });
+            }
+            let model = c.make_in(&self.root)?;
+            let path = file(&models, &name)?;
+            std::fs::create_dir_all(path.parent().unwrap_or(&path)).map_err(|e| e.to_string())?;
+            self.keep_character(&name, &c)?;
+            self.show_character(&name, model);
+        }
+        let all = crate::clothes::wearers(&self.root, piece);
+        for name in &all {
+            if on.iter().any(|o| full(o) == *name) || self.library.find(name).is_none() {
+                continue;
+            }
+            let model = crate::character::load(&models, name)?;
+            self.show_character(name, model);
+        }
+        Ok(json!(all.iter().map(|n| &n[PREFIX.len()..]).collect::<Vec<_>>()))
     }
 
     fn library_has(&mut self, model: &str) -> Result<(), String> {

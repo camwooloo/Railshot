@@ -650,10 +650,8 @@ impl Editor {
                     && w::card(ui, &c, Rect::from_min_size(whole.min, vec2(wide, place.height())), name, None, path, false, Sense::click()).clicked()
                 {
                     if name == "New" {
-                        match self.new_character(doc) {
-                            Ok(()) => self.next_desk = Some(Desk::Characters),
-                            Err(e) => actions.push(Action::Note(e)),
-                        }
+                        self.meet();
+                        self.next_desk = Some(Desk::Characters);
                     } else {
                         actions.push(Action::Choose { folder: false });
                     }
