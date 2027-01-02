@@ -135,6 +135,8 @@ Without a window the graphics card is only started for pictures: use `let_card_g
 - `PlayerSettings::quicken` switches it on everywhere, and also sets speed, jumps, gravity and the camera to what fits, where they are still the usual ones.
 - Speed is what the moves are about. The ground slows everybody by a part of their speed each second (`grip`), slides and the air take less, and hills give some. Nothing else cuts it off, apart from a jump at the wrong moment of a dash.
 - In the air steering adds speed only up to `air_steer` in its own direction, so turning while steering to the side goes round corners. Gravity is the same up and down, and every jump is as high as the last, however long the key is held.
+- Moves flow into each other, and every such pair has a test: a climb into a slide, jump or dash, a dash into a slide or a long jump, landings into slides, and so on.
+  Buttons pressed a little early count when the move before ends. Keep that for every new move.
 - Each move has a test in `player/agile.rs` with its distance, speed and cost. The starter game `rooftop-run` uses all of them, and the test `the_rooftops_can_be_run` plays it to the end. Run both after every change to how players move.
 - Speeds, times and distances were tuned to how the best of these games feel, so change them only when asked, and the test with them. Code, files, names and animations are our own: take none from other games.
 - `wall_run`, `roll` and `glide` are off (0) unless a game wants them. Holding jump also climbs over ledges, and running along walls gets in the way of jumping off them. Whatever a move does to the fall, it does alone: `player.rs` leaves gravity out for it.
@@ -183,7 +185,10 @@ Hard parts made with 3D Builds are in `kit/parts/`, read by `kit/parts.rs`, and 
 All characters of one height have the same box, so changing hair or clothes never stretches those already placed.
 
 `import_model` keeps the skeleton and animations of GLB and FBX files. `import_animations` adds more from other files with the
-same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, jump and fall play by themselves.
+same bone names, one file or a whole folder. Animations whose names contain idle, walk, run, sprint, jump and fall play by themselves.
+`Stop`, `Land`, `LandRun`, `AirJump`, `DashJump`, `WallJump` and `SlideUp` lead from one thing into the next where a model has them (`Motion::lead` in `rig.rs`).
+How the anime characters move is made by `tools/motion/anime_moves.py`, which writes `kit/anime_moves.glb`: change the script, run it, and look at it with
+`preview.py` beside it. Every new animation goes on with the speed that the limbs had (`rig/heft.rs`), so nothing needs the same first picture.
 Scripts play the rest: see ANIMATION in `script_guide`. To play as a character, set the player's `body` to its object.
 Characters look towards +Z in their files. Changing faces (morph targets) are not supported yet.
 

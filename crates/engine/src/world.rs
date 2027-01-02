@@ -896,7 +896,7 @@ impl World {
 
     /// Let everything with bones go on. `player` is how fast the player goes, and whether they stand on something.
     /// `stand` is where the figure of the player is, and `eye` about where somebody looks from.
-    pub fn animate(&mut self, player: (Vec3, bool, crate::player::Act, f32), stand: (Vec3, Quat), eye: Vec3) {
+    pub fn animate(&mut self, player: (Vec3, bool, crate::player::Act, f32, (u8, crate::player::Leap)), stand: (Vec3, Quat), eye: Vec3) {
         let (body, feet) = (self.scene.player.body.filter(|_| !self.acting), self.scene.feet);
         let physics = &self.physics;
         for (t, o) in self.things.iter_mut().zip(&self.scene.objects) {
@@ -905,7 +905,8 @@ impl World {
             let speed = Vec3::new(by.x, 0.0, by.z).length();
             m.pace += (speed - m.pace) * 0.12;
             let air = (body == Some(o.id) && !player.1).then_some(by.y);
-            let going = Going { speed: m.pace, air, scale: o.scale().y / m.rig.height.max(0.01), at: t.new.0, turn: t.new.1, seed: o.id, act: if body == Some(o.id) { player.2 } else { Default::default() }, seconds: if body == Some(o.id) { player.3 } else { 0.0 } };
+            let going = Going { speed: m.pace, air, scale: o.scale().y / m.rig.height.max(0.01), at: t.new.0, turn: t.new.1, seed: o.id, ..Default::default() };
+            let going = if body == Some(o.id) { Going { act: player.2, seconds: player.3, leapt: Some(player.4), ..going } } else { going };
             let going = if Some(o.id) == body && t.limp.is_none() { Going { at: stand.0, turn: stand.1, ..going } } else { going };
             let id = o.id as u128;
             let below = |from: Vec3, far: f32| {

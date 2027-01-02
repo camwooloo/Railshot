@@ -167,8 +167,8 @@ in your own words, then change any of its settings and save it as your own. Thes
 - **Movement that feels good from the start.** Forgiving jumps, quick starts and stops, soft cameras, and a walking, running and
   jumping character with eight outfits. All of it can be tuned or replaced.
 - **Fast movement at the flick of a switch.** Dashes on the ground and in the air, long jumps out of them, slides, jumps
-  off walls, climbing over ledges, dives, a grappling hook and cables to ride, all tied together by stamina and by speed that carries over from one move to the next. Running
-  along walls, rolls and gliding can be switched on too, and 25 sliders make it yours. Try it with `--game rooftop-run`.
+  off walls, climbing over ledges and sliding on from them, dives, a grappling hook and cables to ride, all tied together by stamina and by speed that carries over from one move to the next. Running
+  along walls, rolls and gliding can be switched on too, and 26 sliders make it yours. Try it with `--game rooftop-run`.
 - **Enemies that think:** they patrol, see and hear, find their way around walls, call each other, take cover, surround you,
   search when they have lost you, and go home again. Four kinds, or any character of your own. AI tools place and test them too.
 - **Lanes, towers and champions.** One command, or one card on the shelf, makes a whole map for two sides, as in a MOBA: one to four

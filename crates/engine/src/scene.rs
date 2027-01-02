@@ -424,6 +424,7 @@ agile! {
     wall_slide 15.2 (0.0, 20.0, 100.0) " m/s" "Slides down walls" "How fast a player falls who pushes against a wall. 0 falls as usual";
     wall_run 0.0 (0.0, 5.0, 60.0) " s" "Runs along walls" "How long a player runs along a wall who comes beside it fast in the air. Once for each wall until the next landing. 0 for none";
     mantle 3.4 (0.0, 6.0, 20.0) " m" "Climbs ledges" "How far above the feet an edge can be that the player climbs over with jump held. 0 for none";
+    mantle_slide 13.97 (0.0, 30.0, 100.0) " m/s" "Slide off a ledge" "How fast a slide starts when crouch is held at the top of a climb, or pressed right after it. 0 for none";
     dive 12.7 (0.0, 60.0, 200.0) " m/s" "Dive" "How fast the player goes down after crouch was pressed twice in the air. 0 for none";
     roll 0.0 (0.0, 40.0, 200.0) " m/s" "Rolls from" "Whoever lands this fast with crouch held rolls, and turns the fall into speed. 0 for none";
     glide 0.0 (0.0, 10.0, 100.0) " m/s" "Glides" "How fast a player sinks who holds jump while falling. 0 for none";

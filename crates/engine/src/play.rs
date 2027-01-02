@@ -448,7 +448,7 @@ impl Play {
         }
         let film = g.cutscene.as_ref().and_then(|c| c.view(&g.world, 1.0)).map(|v| v.eye);
         let eye = film.or(g.camera.map(|c| c[1].0)).unwrap_or(g.player.feet());
-        g.world.animate((g.player.velocity, g.player.grounded(), g.player.act(), g.player.act_seconds()), stand, eye);
+        g.world.animate((g.player.velocity, g.player.grounded(), g.player.act(), g.player.act_seconds(), g.player.leapt()), stand, eye);
     }
 
     /// The land as the game has changed it.
