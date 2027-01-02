@@ -4,6 +4,7 @@
 -- wave: seconds between two waves (28), first: seconds until the first one (8), size: how big waves are (1), grows: how much stronger troops get a minute (0.1).
 -- troops: {runner, bruiser, mender}, each with any of health, damage, rest, reach, speed, worth. sends: which sides send troops (["player", "enemy"]).
 -- teams: {player = {name, color}, enemy = {name, color}}. income: money a second for every champion (1.6). limit: minutes after which the better side wins (none).
+-- boldness: how eager the champions of the computer are to attack others in a match seen from above, from 0 to 1 (0.35).
 -- crumble: minutes after which towers take more harm with each minute, so that a match comes to an end (9).
 -- view = "above": a match seen from above and played with the mouse, as in the oldest games of this kind. Everybody then walks by orders (see champion), troops follow the land,
 -- and bars stand over everybody. It needs the scripts above (the camera and the mouse) and mind (the champions of the computer) in the scene.
@@ -43,6 +44,7 @@ if not M then
     player.data.lanes = M
 end
 M.crumble = crumble
+M.boldness = set.boldness or 0.35
 M.view, M.bushes = set.view, set.bushes or {}
 local above = set.view == "above"
 local last_hit = set.rewards == "last_hit"
@@ -531,7 +533,12 @@ local function choose(t, K)
             local gap = dx * dx + dz * dz
             if gap < 400 then
                 gap = math.sqrt(gap) - (u.wide or 0.5) + (WISH[u.kind] or 4) + (if id == t.target then -2 else 0)
-                if id == t.angry and M.time < t.angry_until then gap -= 4 end
+                if above and u.kind == "champion" then
+                    -- From above they leave champions alone, until one attacks a champion of theirs or stands right in front of them with nobody else there.
+                    gap += if (u.attacks_until or 0) > time() then -1 else 3
+                elseif id == t.angry and M.time < t.angry_until then
+                    gap -= 4
+                end
                 if gap < most and math.abs(at.y - here.y) < 9 then
                     -- On roofs and around corners they can't get hold of anybody.
                     local clear = u.kind ~= "champion" or above and not u.unseen
@@ -713,7 +720,7 @@ local function on_map(p)
     if flip == -1 then x, y = 1 - x, 1 - y end
     return math.floor(x * 300 + 0.5) / 300, math.floor(y * 300 + 0.5) / 300
 end
--- What never changes on the map: the river, the ways and the lanes.
+-- What never changes on the map: the lanes, and the river and ways where there is no land to be seen under them.
 local drawn
 local function lines(marks, points, size, color)
     for i = 1, #points - 1 do
@@ -725,43 +732,48 @@ local function lines(marks, points, size, color)
 end
 local function ground_plan()
     drawn = {}
-    for _, w in set.ways or {} do lines(drawn, w, 11, "#6d7f58") end
-    if set.river then lines(drawn, set.river, 24, "#2f7d8c") end
-    for _, l in set.lanes or {} do
-        local flat = {}
-        for i, p in l.points do flat[i] = { p[1], p[3] } end
-        lines(drawn, flat, 17, "#a8946a")
-    end
-end
-local function draw_map()
-    if not corners or set.map == false then return end
-    local marks = {}
+    if above and land then return end
     if above then
-        if not drawn then ground_plan() end
-        marks = table.clone(drawn)
+        for _, w in set.ways or {} do lines(drawn, w, 11, "#6d7f58") end
+        if set.river then lines(drawn, set.river, 24, "#2f7d8c") end
+        for _, l in set.lanes or {} do
+            local flat = {}
+            for i, p in l.points do flat[i] = { p[1], p[3] } end
+            lines(drawn, flat, 17, "#a8946a")
+        end
+        return
     end
-    for i, l in if above then {} else lanes do
+    for i, l in lanes do
         for s = 4, l.length - 4, l.length / 26 do
             local x, y = on_map(spot(i, s, 0))
-            table.insert(marks, { x = x, y = y, size = 3, color = l.color })
+            table.insert(drawn, { x = x, y = y, size = 3, color = l.color })
         end
     end
-    for _, u in all do
+end
+-- Only who is on the map is decided here. The engine keeps every mark with an `object` where that is, in every picture of the display.
+local function draw_map()
+    if not corners or set.map == false then return end
+    if not drawn then
+        ground_plan()
+        menu.set("marks_area", { corners[1].x, corners[1].z, corners[2], flip })
+    end
+    local marks = table.clone(drawn)
+    local heads = {}
+    for id, u in all do
         if (u.health or 1) > 0 and not u.hidden and (M.sides[u.team] or above and not u.unseen) and not (u.unseen and u.team ~= "player") then
-            local x, y = on_map(place(u))
             if not M.sides[u.team] then
-                table.insert(marks, { x = x, y = y, size = if u.kind == "giant" then 17 else 7, color = "#e8c05a", icon = if u.kind == "giant" then "crown" else nil })
+                table.insert(marks, { object = id, size = if u.kind == "giant" then 18 else 8, color = "#f2c84f", icon = if u.kind == "giant" then "crown" else nil })
                 continue
             end
             local color = M.sides[u.team].color
             if u.kind == "troop" then
-                table.insert(marks, { x = x, y = y, size = 6, color = color })
+                table.insert(marks, { object = id, size = 6, color = color })
             elseif u.kind == "tower" then
-                table.insert(marks, { x = x, y = y, size = 20, color = color, icon = "shield" })
+                table.insert(marks, { object = id, size = 20, color = color, icon = "shield" })
             elseif u.kind == "core" then
-                table.insert(marks, { x = x, y = y, size = 30, color = color, icon = "gem" })
+                table.insert(marks, { object = id, size = 30, color = color, icon = "gem" })
             elseif u.kind == "champion" and (not u.you or above) then
-                table.insert(marks, { x = x, y = y, size = if u.you then 22 else 17, color = if u.you then "#ffffff" else color })
+                table.insert(heads, { object = id, size = if u.you then 27 else 23, color = color, line = if u.you then "#ffffff" else nil, text = if above then string.sub(u.name, 1, 1) else nil })
             end
         end
     end
@@ -771,18 +783,9 @@ local function draw_map()
             table.insert(marks, { x = x, y = y, size = 18, color = m.color, icon = m.icon })
         end
     end
-    if player.exists and not above then
-        local x, y = on_map(player.position)
-        table.insert(marks, { x = x, y = y, size = 20, color = "#ffffff", turn = (if flip == -1 then 180 else 0) - math.floor(player.yaw / 6) * 6 })
-    end
-    if above and M.frame then
-        -- What the camera shows.
-        local c = {}
-        for i, p in M.frame do
-            c[i] = { math.clamp(p[1], corners[1].x, corners[1].x + corners[2]), math.clamp(p[2], corners[1].z, corners[1].z + corners[2]) }
-        end
-        lines(marks, c, 2, "#ffffff")
-    end
+    -- Champions lie over everything else.
+    for _, h in heads do table.insert(marks, h) end
+    table.insert(marks, if above then { view = true, size = 2, color = "#ffffff" } else { player = true, size = 20, color = "#ffffff" })
     menu.set("marks", marks)
 end
 
@@ -891,6 +894,6 @@ function loaded(s)
         t.id = t.who.id
         all[t.id] = t
     end
-    shown = {}
+    shown, drawn = {}, nil
     M.feed_new = true
 end

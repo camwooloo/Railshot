@@ -33,6 +33,16 @@ const PIT: Vec2 = vec2(-22.0, -32.0);
 /// High grass to hide in: where and how large. The other half is the same, turned around the middle.
 const BUSHES: [[f32; 3]; 8] = [[-55.6, -2.0, 2.0], [-55.6, -32.0, 2.0], [-37.0, -33.0, 2.2], [-9.0, -14.0, 2.0], [-33.0, 10.5, 1.8], [-40.0, 6.0, 1.7], [-10.5, 33.0, 1.8], [-6.0, 41.0, 1.7]];
 
+/// Where the shops of the own side stand, and which way they look.
+const SHOPS: [(f32, f32, f32); 2] = [(-67.0, 54.0, 90.0), (-54.0, 67.0, 180.0)];
+
+/// Towers of the own side, for each lane: far out, half way, and at the gate of the base.
+const TOWERS: [[[f32; 2]; 3]; 3] = [
+    [[-64.3, -20.0], [-55.8, 10.0], [-64.3, 34.0]],
+    [[-12.5, 19.5], [-31.0, 24.5], [-37.5, 43.5]],
+    [[20.0, 64.3], [-10.0, 55.8], [-34.0, 64.3]],
+];
+
 fn across(p: Vec2) -> Vec2 {
     // To the other side of the middle lane.
     vec2(-p.y, -p.x)
@@ -150,6 +160,7 @@ pub(super) fn ops(p: &Plan, m: &mut Map2) {
         (h * 100.0).round() * 0.01
     }).collect()).collect();
     m.ops.push(json!({ "op": "land", "do": "grid", "heights": rows }));
+    let mut wear = vec![];
     let mut paint = |along: Value, radius: f32, layer: &str, amount: f32, soft: f32| {
         let one = along[0].is_number();
         m.ops.push(json!({ "op": "land", "do": "paint", if one { "at" } else { "along" }: along, "radius": radius, "layer": layer, "amount": amount, "soft": soft }));
@@ -172,6 +183,18 @@ pub(super) fn ops(p: &Plan, m: &mut Map2) {
     for l in &g.lanes {
         paint(json!(l), 4.3, "path", 1.0, 0.45);
     }
+    // Trodden, mossy and bare places, so that no ground is all the same.
+    for k in 0..520 {
+        let q = vec2(m.roll(1400) as f32, m.roll(1400) as f32) * 0.1 - HALF;
+        let lane = g.lanes.iter().map(|l| to_line(q, l)).fold(f32::MAX, f32::min);
+        let size = 0.9 + m.roll(18) as f32 * 0.1;
+        let (layer, amount) = if lane < 3.6 { ([1, 0, 1][k % 3], 0.34) } else if lane < 5.4 { (0, 0.6) } else { ([1, 3, 1][k % 3], 0.26) };
+        wear.push(json!({ "op": "land", "do": "paint", "at": at(q), "radius": size, "layer": layer, "amount": amount, "soft": 1.0 }));
+    }
+    m.ops.append(&mut wear);
+    let mut paint = |along: Value, radius: f32, layer: &str, amount: f32, soft: f32| {
+        m.ops.push(json!({ "op": "land", "do": "paint", "at": along, "radius": radius, "layer": layer, "amount": amount, "soft": soft }));
+    };
     for s in [1.0, -1.0] {
         paint(json!(at(HEARTH * s)), 15.0, "path", 1.0, 0.3);
         paint(json!(at(SPAWN * s)), 7.0, "path", 1.0, 0.4);
@@ -229,11 +252,7 @@ pub(super) fn ops(p: &Plan, m: &mut Map2) {
         m.ops.push(json!({ "op": "add", "object": { "name": "Edge of the heart", "shape": "cylinder", "size": [9.2, 3.0, 9.2], "position": [x, y + 1.5, z], "visible": false, "locked": true } }));
         m.with("hearth", v, to(HEARTH.x, HEARTH.y), turn, &format!("Heart {team}"), tower(json!({ "team": team, "core": true, "name": "the heart", "range": 9, "damage": 60, "health": 3200 })));
         // Each lane has three: far out, half way, and at the gate of the base.
-        let spots = [
-            [[-64.3, -20.0], [-55.8, 10.0], [-64.3, 34.0]],
-            [[-12.5, 19.5], [-31.0, 24.5], [-37.5, 43.5]],
-            [[20.0, 64.3], [-10.0, 55.8], [-34.0, 64.3]],
-        ];
+        let spots = TOWERS;
         for (i, all) in spots.iter().enumerate() {
             // Seen from the other base, its upper lane is the lower one.
             let lane = if t == 0 { i } else { 2 - i };
@@ -243,7 +262,7 @@ pub(super) fn ops(p: &Plan, m: &mut Map2) {
                 m.with(if k == 2 { "lamp-keeper" } else { "watch-lamp" }, v, to(q[0], q[1]), turn, &format!("Tower {} {} {team}", lane + 1, k + 1), tower(json!({ "team": team, "lane": lane + 1, "order": k + 1, "name": name, "health": health, "damage": damage, "range": 8.5, "worth": worth })));
             }
         }
-        for (x, z, yaw) in [(-67.0, 54.0, 90.0), (-54.0, 67.0, 180.0)] {
+        for (x, z, yaw) in SHOPS {
             m.with("curio-shop", v, to(x, z), yaw + 180.0 * t as f32, "Shop", json!({ "script": "market", "locked": true, "data": { "team": team, "near": 15, "title": "The travelling shop", "goods": goods() } }));
         }
         let mine: Vec<&Value> = p.heroes.iter().filter(|h| h["team"] == **team || t == 0 && h["team"].is_null()).collect();
@@ -279,6 +298,8 @@ pub(super) fn ops(p: &Plan, m: &mut Map2) {
         m.with("boon-ring", 1, [-13.0 * s, 0.0, -10.0 * s], 0.0, "Boon", json!({ "script": "boon", "solid": false, "data": { "first": 60, "again": 90 } }));
     }
 
+    dress(p, m, &g);
+
     // WHAT GROWS AND LIES AROUND. Nothing of it hides where somebody can walk.
     let loose = json!({ "solid": false, "locked": true });
     let put = |m: &mut Map2, piece: &str, v: u32, q: Vec2, yaw: f32, size: f32| {
@@ -307,7 +328,7 @@ pub(super) fn ops(p: &Plan, m: &mut Map2) {
         stands.extend(same.into_iter().map(|q| (q, room)));
     }
     // Small things at the foot of the walls and beside the ways, low enough to walk over.
-    for (piece, count, near, far) in [("sprig", 1500, -1.6, 0.0), ("pebble", 420, -1.3, 0.1)] {
+    for (piece, count, near, far) in [("sprig", 3800, -2.6, 0.0), ("pebble", 420, -1.3, 0.1)] {
         for _ in 0..count {
             let q = vec2(m.roll(1400) as f32, m.roll(1400) as f32) * 0.1 - HALF;
             let size = 0.7 + m.roll(60) as f32 * 0.01;
@@ -329,11 +350,181 @@ pub(super) fn ops(p: &Plan, m: &mut Map2) {
     // Lights along the lanes, where the edge is.
     for (x, z) in [(-65.3, -6.0), (-65.3, 20.0), (-65.3, -36.0), (-22.0, 13.5), (-45.5, 37.0), (4.0, 65.3), (30.0, 65.3), (-22.0, 65.3)] {
         for s in [1.0, -1.0] {
-            put(m, "light", 1, vec2(x, z) * s, 0.0, 1.0);
+            // Out of the rock, to where the ground is flat.
+            let mut q = vec2(x, z) * s;
+            for _ in 0..40 {
+                if g.off(q) < -0.55 {
+                    break;
+                }
+                q -= uphill(&g, q) * 0.15;
+            }
+            put(m, "light", 1, q, 0.0, 1.0);
         }
     }
     let spawn = vec2(SPAWN.x, SPAWN.y);
     m.ops.push(json!({ "op": "scene", "spawn": [spawn.x, 0.1, spawn.y], "spawn_yaw": 0.0, "player": { "kind": "none", "fov": 40.0 } }));
+}
+
+/// The direction away from where one can walk.
+fn uphill(g: &Ground, q: Vec2) -> Vec2 {
+    let d = |v: Vec2| g.off(q + v) - g.off(q - v);
+    vec2(d(vec2(0.3, 0.0)), d(vec2(0.0, 0.3))).normalize_or_zero()
+}
+
+/// What makes the map look lived in, and is only looked at: rock in front of the steep ground, stones along the lanes, the shore, the bases and the homes of creatures.
+fn dress(p: &Plan, m: &mut Map2, g: &Ground) {
+    let at = |p: Vec2| [p.x, p.y];
+    // Flat things leave no shadow that anybody could see.
+    let mut put = |m: &mut Map2, piece: &str, v: u32, q: [f32; 3], yaw: f32, size: f32, shadow: bool| {
+        let own = m.blocks.contains_key(piece);
+        if let Some((block, v, scale)) = if own { m.stands_in(piece, v) } else { Some((format!("vale-{piece}"), v, 1.0)) } {
+            m.ops.push(json!({ "op": "place", "block": block, "variant": v, "scale": scale * size, "at": q, "yaw": yaw, "object": { "solid": false, "locked": true, "shadow": shadow } }));
+        }
+    };
+    // Snow and ice are the variants from 5 on.
+    let more = if p.place["cold"] == true { 4 } else { 0 };
+    let way = |q: Vec2| uphill(g, q);
+
+    // ROCK along every wall that the camera can see.
+    let n = (2.0 * HALF / 0.4) as i32;
+    let mut stood: Vec<Vec2> = vec![];
+    for z in -4..n + 4 {
+        for x in -4..n + 4 {
+            let q = vec2(x as f32, z as f32) * 0.4 - HALF;
+            let d = g.off(q);
+            if !(0.3..0.75).contains(&d) {
+                continue;
+            }
+            // On to where the wall begins, looking away from it.
+            let up = way(q);
+            let q = q - up * (d - 0.35);
+            if up.y > 0.82 || up == Vec2::ZERO || stood.iter().rev().take(900).any(|o| o.distance_squared(q) < 1.45 * 1.45) {
+                continue;
+            }
+            stood.push(q);
+            let (v, size) = (1 + m.roll(4) + more, (g.height(q + up * 1.6) + 0.15).clamp(1.5, 3.3) / 2.6);
+            put(m, "ledge", v, [q.x, g.height(q - up * 0.5), q.y], (-up.x).atan2(-up.y).to_degrees(), size, true);
+        }
+    }
+
+    // THE LANES: stones at their edges, and old slabs in them.
+    let clear = |q: Vec2| to_line(q, &RIVER) > 7.5 && [q, -q].iter().all(|q| q.distance(HEARTH) > 15.5 && q.distance(SPAWN) > 7.5);
+    for (i, l) in g.lanes.iter().enumerate() {
+        for w in l.windows(2) {
+            let (a, b) = (Vec2::from(w[0]), Vec2::from(w[1]));
+            let along = (b - a).normalize();
+            let mut s = 0.95;
+            while s < a.distance(b) {
+                for side in [-1.0, 1.0] {
+                    let q = a + along * s + along.perp() * side * 3.75;
+                    let crossed = four(q).iter().any(|q| WAYS.iter().any(|w| to_line(*q, w) < 2.0));
+                    let inside = g.lanes.iter().enumerate().any(|(k, o)| k != i && to_line(q, o) < 4.3) || to_line(q, l) < 3.5;
+                    if clear(q) && !crossed && !inside && m.roll(9) > 0 {
+                        let (v, turn) = (1 + m.roll(4) + more, m.roll(7) as f32 - 3.0);
+                        put(m, "kerb", v, [q.x, 0.0, q.y], (-along.y).atan2(along.x).to_degrees() + if side > 0.0 { 180.0 } else { 0.0 } + turn, 1.0, false);
+                    }
+                }
+                s += 1.9;
+            }
+        }
+    }
+    let mut laid: Vec<Vec2> = vec![];
+    for _ in 0..1400 {
+        let q = vec2(m.roll(1400) as f32, m.roll(1400) as f32) * 0.1 - HALF;
+        if g.lanes.iter().any(|l| to_line(q, l) < 2.7) && clear(q) && laid.iter().all(|o| o.distance(q) > 3.9) {
+            laid.push(q);
+            let (v, yaw) = (1 + m.roll(6), m.roll(360) as f32);
+            put(m, "paving", v, [q.x, 0.0, q.y], yaw, 1.0, false);
+        }
+    }
+
+    // THE RIVER.
+    let ford = |q: Vec2| g.lanes.iter().any(|l| to_line(q, l) < 6.5);
+    for w in RIVER.windows(2) {
+        let (a, b) = (Vec2::from(w[0]), Vec2::from(w[1]));
+        let along = (b - a).normalize();
+        let mut s = 0.6;
+        while s < a.distance(b) {
+            for side in [-1.0, 1.0] {
+                let q = a + along * s + along.perp() * side * (4.5 + m.roll(8) as f32 * 0.1);
+                let pit = [q, -q].iter().any(|q| q.distance(PIT) < 7.0);
+                let crossed = four(q).iter().any(|q| WAYS.iter().any(|w| to_line(*q, w) < 2.2));
+                if !ford(q) && !pit && !crossed && m.roll(5) > 0 {
+                    let (v, size) = (1 + m.roll(4) + more, 0.75 + m.roll(50) as f32 * 0.01);
+                    put(m, "shore", v, [q.x, g.height(q), q.y], (-along.y).atan2(along.x).to_degrees(), size, true);
+                }
+                if m.roll(3) == 0 {
+                    let q = a + along * s + along.perp() * side * (1.8 + m.roll(16) as f32 * 0.1);
+                    if !ford(q) {
+                        let (v, yaw) = (1 + m.roll(4), m.roll(360) as f32);
+                        put(m, "lilies", v, [q.x, -0.325, q.y], yaw, 1.0, false);
+                    }
+                }
+            }
+            s += 2.5;
+        }
+    }
+
+    // THE BASES, each in the colour of its side.
+    for (t, s) in [1.0, -1.0].into_iter().enumerate() {
+        let v = t as u32 + 1;
+        let to = |q: Vec2| [q.x * s, 0.0, q.y * s];
+        put(m, "seal", v, to(HEARTH), 0.0, 1.0, false);
+        put(m, "seal", v, to(SPAWN), 0.0, 0.62, false);
+        for k in 0..9 {
+            let q = HEARTH + Vec2::from_angle(k as f32 / 9.0 * std::f32::consts::TAU + 0.35) * 11.4;
+            if g.lanes.iter().all(|l| to_line(q, l) > 3.2) && q.distance(SPAWN) > 7.5 && SHOPS.iter().all(|o| vec2(o.0, o.1).distance(q) > 4.5) {
+                put(m, "brazier", v, to(q), 0.0, 1.0, true);
+            }
+        }
+        // Two watch over each way out.
+        for l in &g.lanes {
+            let l: Vec<Vec2> = l.iter().map(|q| Vec2::from(*q) * s).collect();
+            let (a, b) = if t == 0 { (l[0], l[1]) } else { (l[l.len() - 1], l[l.len() - 2]) };
+            let along = (b - a).normalize();
+            let gate = (0..60).map(|k| a + along * k as f32 * 0.5).find(|q| q.distance(HEARTH) > 16.5).unwrap_or(b);
+            for side in [-1.0, 1.0] {
+                let q = gate + along.perp() * side * 4.9;
+                // Not where a tower stands already.
+                if TOWERS.iter().flatten().any(|o| Vec2::from(*o).distance(q) < 4.2) {
+                    continue;
+                }
+                put(m, "guardian", v, to(q), (along.x * s).atan2(along.y * s).to_degrees(), 0.95, true);
+            }
+        }
+    }
+
+    // THE WOODS: homes of the creatures, and trunks at the foot of the walls.
+    for (i, c) in CAMPS.iter().enumerate() {
+        for (k, q) in four(Vec2::from(*c)).into_iter().enumerate() {
+            put(m, "nest", 1 + (i as u32) % 3, [q.x, g.height(q), q.y], k as f32 * 90.0, 1.0, false);
+        }
+    }
+    for s in [1.0, -1.0] {
+        put(m, "nest", 2, [PIT.x * s, g.height(PIT), PIT.y * s], 20.0, 1.55, false);
+    }
+    let mut lie: Vec<Vec2> = vec![];
+    for _ in 0..2600 {
+        let q = vec2(m.roll(1300) as f32, m.roll(1300) as f32) * 0.1 - 65.0;
+        let d = g.off(q);
+        if (-1.15..-0.75).contains(&d) && g.lanes.iter().all(|l| to_line(q, l) > 8.0) && to_line(q, &RIVER) > 8.5 && lie.iter().all(|o| o.distance(q) > 8.5) && [q, -q].iter().all(|q| q.distance(HEARTH) > 19.0) {
+            lie.push(q);
+            let up = way(q);
+            let (v, yaw) = (1 + m.roll(4) + more, up.y.atan2(-up.x).to_degrees() + 90.0 + m.roll(30) as f32 - 15.0);
+            put(m, "log", v, [q.x, g.height(q), q.y], yaw, 0.9, true);
+        }
+    }
+
+    // WHAT MOVES in the air.
+    if let Some(all) = p.place["air"].as_object() {
+        for (effect, spots) in all {
+            for q in spots.as_array().into_iter().flatten().filter_map(|q| Some(vec2(q[0].as_f64()? as f32, q[1].as_f64()? as f32))) {
+                for s in [1.0, -1.0] {
+                    m.ops.push(json!({ "op": "add", "object": { "name": effect, "shape": "none", "solid": false, "locked": true, "effect": effect, "position": [at(q)[0] * s, g.height(q).max(0.0) + 0.6, at(q)[1] * s] } }));
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

@@ -89,6 +89,16 @@ coat-mender
 gutter-golem
 boiler-giant
 boon-ring
+vale-ledge
+vale-kerb
+vale-paving
+vale-seal
+vale-brazier
+vale-guardian
+vale-shore
+vale-lilies
+vale-log
+vale-nest
 rune-tower
 rune-keep
 rune-heart

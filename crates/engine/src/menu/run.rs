@@ -7,12 +7,15 @@ use super::layout::{self, Ask as Places, Placed};
 use super::paint::{self, Canvas, Now};
 use super::theme::Skin;
 use super::values::{self, Known, Values, number, plain, truth};
-use super::{badge, Do, Element, Kind, Nav, Screen};
+use super::{badge, chart, Do, Element, Kind, Nav, Screen};
 use egui::{Painter, Pos2, Rect, Vec2, vec2};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+
+/// How often maps follow what they show.
+const FOLLOW: Duration = Duration::from_millis(15);
 
 /// What a menu wants from the program around the game.
 #[derive(Clone, Debug, PartialEq)]
@@ -107,6 +110,10 @@ pub struct Menus {
     pub sounds: Vec<String>,
     /// The next picture is different.
     pub dirty: bool,
+    /// When marks on maps were last put in place. Nothing after a script has given new ones.
+    followed: Option<Instant>,
+    /// Marks move half as often as what the camera shows.
+    half: bool,
     /// Something moves by itself.
     moving: bool,
     /// When something begins to move again.
@@ -273,10 +280,32 @@ impl Menus {
             }
             None => {
                 if self.values.get(name) != Some(&v) {
+                    if v.is_array() && self.values.contains_key(&format!("{name}_area")) {
+                        self.followed = None;
+                    }
                     self.values.insert(name.into(), v);
                     // Nobody sees values that nothing shows.
                     self.dirty |= !self.open.is_empty();
                 }
+            }
+        }
+    }
+
+    /// The maps that are open and follow the world: the names of their lists, and what they show of it.
+    pub fn charts(&self) -> Vec<(String, chart::Area)> {
+        let maps = self.open.iter().filter(|o| o.live()).flat_map(|o| &o.s.elements).filter(|e| e.kind == Kind::Map);
+        maps.filter_map(|e| Some((e.value.clone(), chart::Area::read(self.values.get(&format!("{}_area", e.value))?)?))).collect()
+    }
+    /// Whether it is time to put the marks on maps in their places again.
+    pub fn follows(&self) -> bool {
+        !self.open.is_empty() && self.followed.is_none_or(|t| t.elapsed() >= FOLLOW)
+    }
+    pub fn follow(&mut self, charts: &[(String, chart::Area)], now: &chart::Now) {
+        let fresh = self.followed.replace(Instant::now()).is_none();
+        self.half = !self.half;
+        for (name, area) in charts {
+            if let Some(Value::Array(marks)) = self.values.get_mut(name) {
+                self.dirty |= chart::follow(marks, *area, now, fresh || self.half);
             }
         }
     }
@@ -1056,6 +1085,34 @@ mod tests {
         m.navigate(Nav::Up);
         m.navigate(Nav::Up);
         assert!(m.open[1].scroll["list"] < 1.0, "{:?} {:?}", m.open[1].scroll, m.open[1].focus);
+    }
+
+    /// What the display of a match seen from above costs each time it is painted: `cargo test --release -p railshot a_display_costs -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn a_display_costs() {
+        let ctx = egui::Context::default();
+        let mut m = Menus::new(Path::new("none"), "midnight", "");
+        ["hud-lanes", "hud-map", "hud-above"].iter().for_each(|n| m.show(n).unwrap());
+        m.set("marks_area", json!([-70, -70, 140]));
+        m.set("marks", (0..90).map(|i| json!({ "object": i, "size": 6, "color": "#4aa8ff" })).chain([json!({ "view": true })]).collect());
+        m.set("abilities", json!([{ "icon": "fire", "ready": true, "key": "Q", "cost": 45 }, { "icon": "water", "ready": true, "key": "W", "cost": 45 }, { "icon": "bolt", "ready": true, "key": "E", "cost": 45 }, { "icon": "star", "ready": true, "key": "R", "cost": 45 }]));
+        let (mut follow, mut paint, n) = (0.0, 0.0, 600);
+        for i in 0..n {
+            let t = i as f32 * 0.016;
+            let begun = Instant::now();
+            let charts = m.charts();
+            let find = |id: u32| Some(glam::Vec3::new((id as f32 + t).sin() * 60.0, 0.0, (id as f32 * 1.7 + t).cos() * 60.0));
+            m.follow(&charts, &chart::Now { find: &find, player: None, view: [glam::Vec2::new(t, 0.0); 4] });
+            follow += begun.elapsed().as_secs_f64();
+            let begun = Instant::now();
+            let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(2560.0, 1440.0))), ..Default::default() };
+            let out = ctx.run_ui(raw, |ui| m.draw(&ui.ctx().layer_painter(egui::LayerId::background()), Rect::from_min_size(Pos2::ZERO, vec2(2560.0, 1440.0)), t as f64, &Hand::default()));
+            let jobs = ctx.tessellate(out.shapes, 1.0);
+            paint += begun.elapsed().as_secs_f64();
+            assert!(!jobs.is_empty());
+        }
+        println!("marks {:.3} ms, painting {:.3} ms", follow / n as f64 * 1000.0, paint / n as f64 * 1000.0);
     }
 
     #[test]

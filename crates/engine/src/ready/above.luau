@@ -225,21 +225,10 @@ function start()
     focus = u.who.feet
     look(u, 1)
     input.keep_mouse(option("edge", true))
-    every(0.3, function()
-        -- What the camera shows, for the small map and the bars.
+    every(0.1, function()
+        -- Where the camera looks, for the bars.
         local M = player.data.lanes
-        if not M then return end
-        local _, _, wide = input.mouse()
-        local eye, f = camera.position, camera.direction
-        local right, tall = vec(1, 0, 0), math.tan(math.rad(camera.fov) * 0.5)
-        local up = vec(0, -f.z, f.y)
-        local c = {}
-        for i, k in { { -1, 1 }, { 1, 1 }, { 1, -1 }, { -1, -1 }, { -1, 1 } } do
-            local way = f + right * (k[1] * tall * math.max(wide, 0.5)) + up * (k[2] * tall)
-            local p = eye + way * (eye.y / math.max(-way.y, 0.1))
-            c[i] = { p.x, p.z }
-        end
-        M.frame, M.look = c, focus
+        if M then M.look = focus end
     end)
     if option("hints", true) then
         local function key(name) return input.label(name) end

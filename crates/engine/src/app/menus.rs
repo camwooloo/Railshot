@@ -1,7 +1,7 @@
 //! Brings the menus of a running game together with the window, the mouse, the keys and the sound.
 
 use super::*;
-use crate::menu::Nav;
+use crate::menu::{Nav, chart};
 use crate::menu::run::{Hand, Wish};
 use crate::menu::values::Values;
 use winit::event::KeyEvent;
@@ -25,6 +25,42 @@ impl Engine {
         let m = &p.game().world.menus;
         // With the mouse free there are buttons at the top, which have to follow it.
         if m.has_menu() && !self.hidden { QUICK } else if m.restless() || self.face.is_none() && !self.captured && self.pointer.y < 0.12 { SMOOTH } else { HUD_EVERY }
+    }
+
+    /// The marks on maps go along with what they stand for, and the land under them is painted once.
+    pub(super) fn mind_maps(&mut self) {
+        let Some(p) = &self.play else { return };
+        if !p.game().world.menus.follows() {
+            return;
+        }
+        let charts = p.game().world.menus.charts();
+        if charts.is_empty() {
+            return;
+        }
+        let (view, size) = (p.view(), self.window.inner_size());
+        let g = &mut *p.game_mut();
+        let w = &mut g.world;
+        if let (Some(l), area) = (&w.scene.land, charts[0].1)
+            && !self.charted.as_ref().is_some_and(|(a, old)| *a == area && old.same_ground(l))
+        {
+            crate::menu::paint::give(&self.ctx, chart::LAND, chart::paint(&w.scene, l, area));
+            self.charted = Some((area, l.clone()));
+            w.menus.dirty = true;
+        } else if w.scene.land.is_none() && self.charted.take().is_some() {
+            crate::menu::paint::take_back(&self.ctx, chart::LAND);
+        }
+        let feet = g.player.exists().then(|| (g.player.feet(), g.player.yaw.to_degrees()));
+        let ground = feet.map_or(0.0, |f| f.0.y);
+        let (tall, aspect) = ((view.fov * 0.5).tan(), size.width.max(1) as f32 / size.height.max(1) as f32);
+        let corner = |x: f32, y: f32| {
+            let way = view.rot * Vec3::new(x * tall * aspect, y * tall, -1.0);
+            let at = view.eye + way * ((view.eye.y - ground).max(0.0) / (-way.y).max(0.05));
+            Vec2::new(at.x, at.z)
+        };
+        let corners = [corner(-1.0, 1.0), corner(1.0, 1.0), corner(1.0, -1.0), corner(-1.0, -1.0)];
+        let mut menus = std::mem::take(&mut w.menus);
+        menus.follow(&charts, &chart::Now { find: &|id| w.where_is(id), player: feet, view: corners });
+        w.menus = menus;
     }
 
     /// Move through menus with keys or a gamepad. True if a menu has used it, and the game should not hear about it.

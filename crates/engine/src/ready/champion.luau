@@ -305,7 +305,8 @@ on("hit", function(h)
     if by and by.kind == "champion" then
         hurt_by[h.who] = time()
         by.seen_hit = self.id
-        by.fights_until = time() + 3
+        by.fights_until, by.attacks_until = time() + 3, time() + 1.5
+        u.struck_by, u.struck_at = h.who, time()
         if (by.gives or {}).drain then send("heal", { object = h.who, amount = much * by.gives.drain, quiet = true }) end
     end
     if u.shield > 0 and time() < u.shield_until then
@@ -543,7 +544,7 @@ function A.strike(id)
     body:watch(place(o))
     gesture(if own and hand == -1 then "ShootLeft" else "ShootRight", nil, if own then 1 else 0.55 / quick)
     hand = -hand
-    if o.kind == "champion" then u.fights_until = time() + 3 end
+    if o.kind == "champion" then u.fights_until, u.attacks_until = time() + 3, time() + 1.5 end
     after(wait, function()
         -- Whoever walks on before the blow falls hits nobody.
         if A.swing ~= mine or u.hidden or not all[id] or (all[id].health or 1) <= 0 then return end

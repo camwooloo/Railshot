@@ -577,6 +577,10 @@ impl World {
     fn place_of(things: &[Thing], index: &HashMap<u32, usize>, id: u32) -> Option<(Vec3, Quat)> {
         things.get(*index.get(&id)?).map(|t| t.new)
     }
+    /// Where something is right now. Nothing if it is gone.
+    pub fn where_is(&self, id: u32) -> Option<Vec3> {
+        self.place_for(id).map(|p| p.0)
+    }
     fn place_for(&self, id: u32) -> Option<(Vec3, Quat)> {
         if id == crate::vfx::show::PLAYER { Some(self.player_at) } else { Self::place_of(&self.things, &self.index, id) }
     }
