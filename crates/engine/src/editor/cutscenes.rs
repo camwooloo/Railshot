@@ -2,7 +2,7 @@
 
 use super::view::{self, Handle, Lens, Tool};
 use super::widgets::{self as w, Kind, Palette, icon, look, plain};
-use super::{Action, Editor, Facts, history};
+use super::{Action, Editor, Facts};
 use crate::cutscene::{Act, Actor, Cutscene, Event, Mood, Noise, Preview, Shot, Stand, Timed, Way, Words, path};
 use crate::doc::Doc;
 use crate::render::View;
@@ -270,7 +270,6 @@ impl Editor {
 
     #[allow(clippy::too_many_arguments)]
     pub(super) fn cutscenes_page(&mut self, ui: &mut Ui, body: Rect, head: Rect, doc: &mut Doc, _facts: &Facts, actions: &mut Vec<Action>) {
-        let c = self.colours;
         self.head(ui, head, doc, actions);
         if self.cutscenes.zoom < 1.0 {
             self.cutscenes.zoom = 1.0;

@@ -9,7 +9,7 @@ use crate::clothes;
 use crate::doc::Doc;
 use crate::kit::hero::{self, Hero};
 use crate::scene::Rgb;
-use egui::{Align2, Color32, Key, Rect, ScrollArea, Sense, Stroke, Ui, Vec2, pos2, vec2};
+use egui::{Align2, Key, Rect, ScrollArea, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use railshot_front::home::Desk;
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, channel};

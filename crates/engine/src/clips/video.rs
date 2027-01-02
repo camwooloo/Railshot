@@ -173,6 +173,37 @@ mod tests {
     }
 
     /// With Windows' own encoder on Windows. Set CLIP_VIDEO to keep the file and look at it.
+    #[cfg(not(windows))]
+    fn first_picture(file: &std::path::Path) -> Vec<u8> {
+        std::process::Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(file).args(["-frames:v", "1", "-pix_fmt", "nv12", "-f", "rawvideo", "-"]).output().unwrap().stdout
+    }
+
+    #[cfg(windows)]
+    fn first_picture(file: &std::path::Path) -> Vec<u8> {
+        use windows::Win32::Media::MediaFoundation::*;
+        let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+        // SAFETY: plain calls of Media Foundation, and the buffer is as long as it says.
+        unsafe {
+            let reader = MFCreateSourceReaderFromURL(&windows::core::HSTRING::from(file.as_os_str()), None).unwrap();
+            let kind = MFCreateMediaType().unwrap();
+            kind.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).unwrap();
+            kind.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12).unwrap();
+            reader.SetCurrentMediaType(stream, None, &kind).unwrap();
+            for _ in 0..50 {
+                let (mut flags, mut sample) = (0, None);
+                reader.ReadSample(stream, 0, None, Some(&mut flags), None, Some(&mut sample)).unwrap();
+                let Some(sample) = sample else { continue };
+                let buffer = sample.ConvertToContiguousBuffer().unwrap();
+                let (mut from, mut long) = (std::ptr::null_mut(), 0);
+                buffer.Lock(&mut from, None, Some(&mut long)).unwrap();
+                let all = std::slice::from_raw_parts(from, long as usize).to_vec();
+                buffer.Unlock().unwrap();
+                return all;
+            }
+        }
+        panic!("there is no picture in the video");
+    }
+
     #[test]
     fn a_video_is_written() {
         if cfg!(not(windows)) && std::process::Command::new("ffmpeg").arg("-version").output().is_err() {
@@ -183,8 +214,8 @@ mod tests {
         let (w, h) = (640, 360);
         let mut v = Video::new(&file, (w, h), 30).unwrap();
         for f in 0..45u32 {
-            // Red at the left, blue at the right, and a white bar that moves.
-            let rgba = (0..h).flat_map(|_| (0..w).flat_map(move |x| if x / 20 == f % 32 { [255; 4] } else if x < w / 2 { [200, 30, 30, 255] } else { [30, 30, 200, 255] })).collect();
+            // White above, red at the left, blue at the right, and a white bar that moves.
+            let rgba = (0..h).flat_map(|y| (0..w).flat_map(move |x| if y < 40 || x / 20 == f % 32 { [255; 4] } else if x < w / 2 { [200, 30, 30, 255] } else { [30, 30, 200, 255] })).collect();
             v.add(&Image { width: w, height: h, rgba }).unwrap();
         }
         v.finish().unwrap();
@@ -192,6 +223,18 @@ mod tests {
         assert!(bytes.len() > 2000 && &bytes[4..8] == b"ftyp", "{} bytes", bytes.len());
         let has = |what: &[u8]| bytes.windows(what.len()).any(|w| w == what);
         assert!(has(b"moov") && has(b"avc1") && has(b"mdat"));
+        // What a player would show: the right way up, in the right colours.
+        let first = first_picture(&file);
+        let (w, rows) = (w as usize, first.len() / w as usize * 2 / 3);
+        let near = |at: usize, v: i32| assert!((first[at] as i32 - v).abs() < 12, "{} instead of {v}, {rows} rows", first[at]);
+        for (x, y, light) in [(300, 16, 235), (300, 200, 73), (500, 200, 52), (300, 340, 73)] {
+            near(y * w + x, light);
+        }
+        let colours = (rows + 100) * w;
+        for (x, blue, red) in [(200, 111, 203), (500, 203, 121)] {
+            near(colours + x, blue);
+            near(colours + x + 1, red);
+        }
         if kept.is_none() {
             let _ = std::fs::remove_file(file);
         }

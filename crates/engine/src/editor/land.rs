@@ -2,7 +2,7 @@
 
 use super::view::Lens;
 use super::widgets::{self as w, Kind, Palette, icon, look, plain, spoken};
-use super::{Action, Editor, Facts, history};
+use super::{Action, Editor, Facts};
 use crate::doc::Doc;
 use crate::land::{Brush, LAYERS, Land, Plan, SHAPES, Work};
 use crate::scene::{Material, Rgb};
