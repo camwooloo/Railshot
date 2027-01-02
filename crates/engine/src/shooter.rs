@@ -239,6 +239,7 @@ impl Shooter {
             waits: alone,
             clock: Some(Arc::new(move || clock.now())),
             keeps: !alone,
+            drill: start.drill.clone(),
             font: text,
             symbols,
             bold,
@@ -256,16 +257,13 @@ impl Shooter {
         let mut speakers = if alone || mute { None } else { AudioManager::new(AudioManagerSettings::default()).ok() };
         let app = open(r, size, &options, settings, &mut speakers, &time, !alone);
         let mut s = Self { app, options, time, hands: Input::default(), let_go: vec![], rest: [0.0; 2], settings_file, speakers, alone };
-        s.begin(start.drill.as_deref());
+        s.begin();
         Ok(s)
     }
 
-    fn begin(&mut self, drill: Option<&Path>) {
+    fn begin(&mut self) {
         if self.app.place() == MENU {
             self.app.open_page(0, 0);
-        }
-        if let Some(d) = drill {
-            self.app.play_drill(d);
         }
     }
 
@@ -274,6 +272,7 @@ impl Shooter {
         let Some(next) = self.app.next.take() else { return };
         self.options.map = self.options.data.join(format!("{}.map", next.map));
         self.options.weapon.clear();
+        (self.options.drill, self.options.waits) = (next.drill, self.alone);
         self.app.close();
         let settings = self.app.settings.clone();
         self.save();
@@ -282,7 +281,7 @@ impl Shooter {
         std::mem::swap(&mut app.carried, &mut self.app.carried);
         app.dpi = self.app.dpi;
         self.app = app;
-        self.begin(next.drill.as_deref());
+        self.begin();
     }
 
     fn save(&self) {
@@ -385,7 +384,7 @@ impl Shooter {
     /// The limit on frames that the player has chosen.
     pub fn cap(&self) -> Option<f32> {
         let s = &self.app.settings;
-        Some(if self.app.ui.menu_open { s.menu_fps } else { s.game_fps }).filter(|f| *f >= 1.0)
+        Some(if self.app.ui.menu_open || self.app.is_opening() { s.menu_fps } else { s.game_fps }).filter(|f| *f >= 1.0)
     }
     pub fn vsync(&self) -> bool {
         self.app.settings.vsync > 0.0
@@ -423,6 +422,7 @@ impl Shooter {
         for name in args["hold"].as_array().into_iter().flatten().filter_map(Value::as_str) {
             keys.push(self.app.key_for(name).ok_or(format!("'{name}' is nothing the player can do"))?);
         }
+        self.app.finish_opening(self.time.now().as_secs_f64());
         self.app.close_menus();
         if let Some(w) = args["weapon"].as_str() {
             self.app.use_weapon(w, args["skin"].as_str().unwrap_or(""), true);

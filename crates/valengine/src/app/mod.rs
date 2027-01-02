@@ -9,6 +9,7 @@ mod editor;
 mod hud;
 pub mod input;
 pub mod jobs;
+mod loading;
 mod loadout;
 mod map_parts;
 pub mod menu;
@@ -60,6 +61,7 @@ use combat::Fight;
 use editor::DrillEditor;
 use input::{Capture, Input};
 use jobs::{Job, Later};
+use loading::Opening;
 use loadout::{Born, Request};
 use menu::showcase::Showcase;
 use menu::skin_pictures::SkinPictures;
@@ -110,6 +112,8 @@ pub struct Options {
     pub clock: Option<Clock>,
     /// The loadout and the chat are kept in the data folder.
     pub keeps: bool,
+    /// Played as soon as the map is open.
+    pub drill: Option<PathBuf>,
     /// The font of the interface, and others for the letters it lacks.
     pub font: Arc<[u8]>,
     pub symbols: Vec<Arc<[u8]>>,
@@ -286,6 +290,8 @@ pub struct App {
     chat: chat::Chat,
     /// What is in the three places, until something of it changes.
     inventory: Option<[Item; 3]>,
+    /// What is still missing of the place, and the picture over it.
+    opening: Opening,
 
     pub movement: MovementSettings,
     player: Player,
@@ -514,6 +520,7 @@ impl App {
             quit: false,
             chat: chat::Chat::default(),
             inventory: None,
+            opening: Opening::default(),
             movement: MovementSettings::default(),
             player: Player::default(),
             previous_player: Player::default(),
@@ -543,73 +550,11 @@ impl App {
             dt: 0.0,
             options,
         };
-        app.open(now);
+        app.start_opening();
+        if app.options.waits {
+            app.finish_opening(now);
+        }
         app
-    }
-
-    fn open(&mut self, now: f64) {
-        self.dress_menus();
-        self.load_hud();
-        let level = std::mem::take(&mut self.level);
-        let mut map = Later::new(move || {
-            let mut level = level;
-            let read = match &level.file {
-                Some(_) => level.load_file(),
-                None => Ok(()),
-            };
-            (level, read)
-        });
-        let (data, painting) = (self.options.data.clone(), self.painting.clone());
-        let mut bots = Later::new(move || {
-            let file = data.join("Bot.bot");
-            if !file.exists() {
-                return Err("no file".to_string());
-            }
-            BotLook::read(&painting, &file)
-        });
-        let (data, painting) = (self.options.data.clone(), self.painting.clone());
-        let mut impacts = Later::new(move || {
-            let file = data.join("Impacts.fx");
-            if !is_current(&file, loadout::IMPACTS) {
-                return None;
-            }
-            let bytes = crate::files::read_whole(&file).ok()?;
-            Some(ImpactFile::read(&painting, &bytes))
-        });
-        self.start_weapons();
-        self.start_knife();
-        self.start_hands();
-        match impacts.take(true).flatten() {
-            Some(Ok(f)) if self.has_weapons => self.connect_impacts(Arc::new(f)),
-            Some(Err(e)) => self.errors.impacts = e,
-            _ => {}
-        }
-        if let Some((level, read)) = map.take(true) {
-            self.level = level;
-            self.load_level(read);
-        }
-        self.mode = GameMode::of(&self.level);
-        self.back_to_start();
-        match bots.take(true) {
-            Some(Ok((look, skeleton))) if !self.level.is_menu => {
-                let folder = self.options.data.join("agents");
-                let seed = self.chance();
-                let pool = AgentPool::new(&self.painting, &folder, seed);
-                let look = BotRenderer::new(&self.painting, Arc::new(look), pool);
-                self.fight.look = Some(look);
-                self.skeleton = Some(Arc::new(skeleton));
-                self.start_bots();
-            }
-            Some(Err(e)) => self.errors.bots = e,
-            _ => {}
-        }
-        self.restart_bots();
-        self.start_readers();
-        self.fight.bots.rules = self.mode.bot_rules(&self.settings, true);
-        self.time = now;
-        (self.clock.start, self.clock.told_at) = (now, now);
-        self.previous_hand = self.hand;
-        self.start_chat();
     }
 
     fn load_level(&mut self, read: Result<(), String>) {
@@ -744,6 +689,9 @@ impl App {
 
     /// One frame: what happened until `now`, and its picture in `window`, which must be allowed to be copied from.
     pub fn frame(&mut self, window: &TextureView, input: &Input, now: f64) {
+        if self.opening.is_going() {
+            return self.draw_loading(window, now);
+        }
         let begun = std::time::Instant::now();
         self.cues.clear();
         self.read_window(input);
@@ -831,6 +779,8 @@ impl App {
             if let Some(k) = &self.menus.kit {
                 lists.extend(k.lists());
             }
+            let cover = self.opening.leave(h, self.dt);
+            lists.extend(cover.as_ref().map(|c| &c.list));
             (self.painter).draw(&mut self.v, window, &self.fonts, &lists);
         }
         self.v.end(window);

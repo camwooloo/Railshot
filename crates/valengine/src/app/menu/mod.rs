@@ -174,7 +174,7 @@ impl Menus {
     }
 }
 
-fn upper(t: &str) -> String {
+pub(super) fn upper(t: &str) -> String {
     t.to_ascii_uppercase()
 }
 
