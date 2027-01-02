@@ -7,6 +7,8 @@
 
 mod forge;
 mod glove;
+pub mod ink;
+pub mod sculpt;
 mod guns;
 mod parts;
 pub mod body;
@@ -142,8 +144,12 @@ pub fn make(name: &str, root: &std::path::Path) -> Result<Model, String> {
         // A part alone doesn't know how far back the whole reaches.
         let back = if part.is_none_or(|p| p == Part::Body) { b.back } else { build(arm, Some(Part::Body), 1, None, None).back };
         body::add(&mut b, own, body::Fit::new(&own.like, [back, of("magazine", 2).unwrap_or(0.0) * 100.0, front * 100.0, high * 100.0]));
+        if !own.sculpt.is_empty() {
+            let wanted = |p: Part| part.map_or(!matches!(p, Part::Hands | Part::Left), |w| w == p);
+            b.net = Some(sculpt::Net::new(sculpt::load(root, &own.sculpt)?, &body::Fit::new(&own.like, [back, of("magazine", 2).unwrap_or(0.0) * 100.0, front * 100.0, high * 100.0]), wanted)).filter(|n| !n.is_empty());
+        }
     }
-    if b.m.tris.is_empty() {
+    if b.m.tris.is_empty() && b.net.is_none() {
         return Err(format!("'{}' has no part of its own called that", arm.name));
     }
     match &skin {
@@ -176,7 +182,7 @@ pub fn skin_of(name: &str) -> Option<&str> {
 }
 
 fn build(arm: &Arm, part: Option<Part>, number: u32, bare: Option<bool>, gone: Option<body::Gone>) -> Bench {
-    let mut b = Bench { m: Maker::new(arm.name.bytes().fold(7, |h: u32, c| h.wrapping_mul(31) ^ c as u32), number), calm: bare == Some(true), gone, back: f32::INFINITY, f: if bare.is_some() { skin::BARE } else { Finish::of(number) }, want: part, now: Part::Body, points: vec![] };
+    let mut b = Bench { m: Maker::new(arm.name.bytes().fold(7, |h: u32, c| h.wrapping_mul(31) ^ c as u32), number), calm: bare == Some(true), gone, back: f32::INFINITY, f: if bare.is_some() { skin::BARE } else { Finish::of(number) }, want: part, now: Part::Body, points: vec![], net: None };
     (arm.make)(&mut b);
     b
 }
@@ -413,6 +419,8 @@ pub(crate) struct Bench {
     calm: bool,
     /// What a skin leaves out of the plain weapon.
     gone: Option<body::Gone>,
+    /// What was sculpted for it.
+    net: Option<sculpt::Net>,
     /// How far back it reaches.
     back: f32,
     want: Option<Part>,

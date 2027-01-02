@@ -56,6 +56,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `foes.rs`, `ready/enemy.luau`, `ready/hero.luau` | Enemies: the change `enemy`, the look of each kind, what they do in the game, and how the player fights back |
 | `arms.rs`, `arms/`, `ready/gun.luau` | Weapons for shooters, apart from the kit: the shapes, `points.json` with every grip, muzzle and sight, the change `weapons`, and how they are held and fired |
 | `arms/body.rs`, `arms/shell.rs`, `arms/glove.rs` | Shapes that skins give a weapon: forms from outlines with bevels and ridges instead of parts of it, and plates that lie over it. And the hands, melted together from simple solids |
+| `arms/carve.rs`, `arms/ink.rs` | Seams, screws, vents, dials, signs and engraved drawings on those shapes. And skins that look like a drawing in ink |
 | `arms/skin.rs`, `arms/skins/`, `arms/charm.rs`, `arms/charms/` | Skins that move, shine and bring effects, and small things that hang on a weapon. `arms/show.rs` plays them in the hands on a stage, `arms/tools.rs` is for AI tools |
 | `living.rs`, `shaders/living.wgsl` | Patterns that move and glow on a surface. They have a shader of their own, made only when one of them is in the game |
 | `voice.rs`, `voices/` | Who speaks, and what they say at which moment |
@@ -161,6 +162,9 @@ charms and voices), start from the closest in `list_skins`, use `change_skin` or
 The player gets them with the op `weapons`: `{"op": "weapons", "list": ["rifle"], "skin": "night-orrery", "charm": "tea-robot", "voice": "pocket-robot"}`. Each entry of the list can have its own.
 - New colours alone look cheap. A skin stands out by its own shape: `bodies` take parts of the plain weapon away and put sculpted `forms` in their place, drawn once for a rifle, a pistol or a knife and
   stretched to the others. `shells` are plates for weapons without one. Look at a skin from the side first: its outline has to be known at a glance, with about 40 % calm surface and one bright accent.
+- Shapes alone look unfinished. Give every large form `seams` where its slant ends, `bits` in groups (screws, vents, signs) and one or two a `drawing`, and look from as near as the player's eye is.
+- `drawn` turns a skin into a drawing in ink, like the anime characters, with the same shader (`fs_toon`, `vs_ink`). `first-print` shows it. Patterns and the light of moments don't show on it.
+  Each coloured edge draws the weapon's outline once more, so 3 outlines instead of 1, only for what wears it.
 - A skin has paints, up to four patterns (`layers`), added parts (`pieces`) and `moments`: `draw`, `look`, `reload`, `fire`, `fire-2`, `fire-3`, `hit`, `down` and `last`, each with keys over time,
   light, a way to appear and cues for effects and sounds. What a skin leaves out stays as the weapon has it.
 - `ready/gun.luau` plays them from `data`, where `skin::for_script` puts them. A scene made with an older version of a skin gets the new one when it is opened (`arms::is_old`).

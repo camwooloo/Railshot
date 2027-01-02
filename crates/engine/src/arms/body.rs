@@ -12,14 +12,16 @@ use serde::{Deserialize, Serialize};
 use super::carve::{self, Bit, Carver, Drawing, Seam};
 use std::collections::HashMap;
 
+pub const MAX_SEAMS: usize = 6;
 pub const MAX_BODIES: usize = 8;
 pub const MAX_FORMS: usize = 40;
 /// What a body can be drawn for: where its back end, its magazine, its muzzle or point and the middle of its barrel are, in centimetres.
 pub const LIKE: [(&str, [f32; 4]); 3] = [("rifle", [-29.2, 12.5, 56.0, 7.9]), ("pistol", [-6.2, -0.5, 14.3, 7.3]), ("knife", [-8.0, 0.0, 21.8, 3.5])];
-pub const AREAS: [(&str, &str); 11] = [
+pub const AREAS: [(&str, &str); 12] = [
     ("stock", "everything behind the receiver"),
     ("receiver", "the middle, with the well of the magazine"),
-    ("front", "the fore-end around the barrel, which stays"),
+    ("front", "the fore-end around the barrel"),
+    ("barrel", "the barrel, which stays otherwise"),
     ("rail", "the rail on top"),
     ("sight", "what one aims with"),
     ("muzzle", "the end of the barrel"),
@@ -39,6 +41,9 @@ pub struct Body {
     pub fits: Vec<String>,
     /// What the numbers were drawn for: rifle, pistol or knife.
     pub like: String,
+    /// The name of a body that was sculpted in Blender.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub sculpt: String,
     pub without: Vec<String>,
     pub forms: Vec<Form>,
     /// Instead of the shells of the skin.
@@ -111,7 +116,7 @@ impl Body {
             return Err(format!("without: there is no '{n}'. There are: {}", names(&mut AREAS.iter().map(|a| a.0))));
         }
         for part in ["magazine", "action"] {
-            if self.without.iter().any(|w| w == part) && !self.forms.iter().any(|f| f.part == part) {
+            if self.sculpt.is_empty() && self.without.iter().any(|w| w == part) && !self.forms.iter().any(|f| f.part == part) {
                 return Err(format!("without the {part} a form with \"part\": \"{part}\" has to take its place"));
             }
         }
@@ -154,8 +159,8 @@ impl Form {
         if self.lines.iter().any(|l| !(2..=16).contains(&l.path.len()) || !good(l.wide, 0.03, 3.0) || l.path.iter().flatten().any(|v| !good(*v, -110.0, 110.0))) {
             return Err("lines: a path has 2 to 16 points [ahead, up], and wide goes from 0.03 to 3 cm".into());
         }
-        if self.seams.len() > 6 || self.bits.len() > carve::MAX_BITS {
-            return Err(format!("6 seams and {} bits are the most", carve::MAX_BITS));
+        if self.seams.len() > MAX_SEAMS || self.bits.len() > carve::MAX_BITS {
+            return Err(format!("{MAX_SEAMS} seams and {} bits are the most", carve::MAX_BITS));
         }
         self.seams.iter().try_for_each(Seam::check)?;
         self.bits.iter().enumerate().try_for_each(|(i, b)| b.check().map_err(|e| format!("bit {i}: {e}")))?;
@@ -174,7 +179,7 @@ impl Fit {
     pub fn new(like: &str, to: [f32; 4]) -> Self {
         Self { from: LIKE.iter().find(|l| l.0 == like).unwrap_or(&LIKE[0]).1, to }
     }
-    fn at(&self, p: Vec2) -> Vec2 {
+    pub(super) fn at(&self, p: Vec2) -> Vec2 {
         let ([b, m, f, a], [tb, tm, tf, ta]) = (self.from, self.to);
         // Straight from one of these places to the next, with the grip at 0.
         let mut marks = vec![(b, tb), (0.0, 0.0)];
@@ -222,7 +227,7 @@ impl Gone {
                 } else if low.x > self.magazine.max(0.0) + 4.4 && !core {
                     "front"
                 } else if core && low.x > 4.0 {
-                    return false;
+                    "barrel"
                 } else {
                     "receiver"
                 }

@@ -1179,6 +1179,10 @@ fn paints(ui: &mut Ui, c: &Palette, v: &mut std::collections::BTreeMap<String, P
                     if w::slider(ui, c, "Dull", "0.05 is wet, 0.9 is chalk", &mut rough, (0.02, 1.0), "", None) {
                         p.rough = Some(rough);
                     }
+                    let mut fine = p.fine.unwrap_or(1.0);
+                    if w::slider_to(ui, c, "Fine grain", "How much smaller the grain of the material is. 6 to 12 suits something in the hand", &mut fine, (1.0, 30.0), (0.2, 200.0), "", Some(1.0)) {
+                        p.fine = (fine != 1.0).then_some(fine);
+                    }
                 }
             });
             if p != old {

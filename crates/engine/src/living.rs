@@ -228,13 +228,28 @@ pub struct Living {
     reach: [f32; 4],
     /// The colour of the line along which it appears, and nothing.
     pub front: [f32; 4],
+    /// Its depth and wear come from pictures, see `arms/sculpt.rs`.
+    sculpted: bool,
 }
 
 impl Living {
+    pub fn on(centre: Vec3, coat: &Arc<Coat>, reach: [f32; 4]) -> Self {
+        let front = coat.layers.iter().max_by(|a, b| a.glow.total_cmp(&b.glow)).map_or(Rgb::hex(0x9fe8ff), |l| l.color2).linear().extend(0.0).to_array();
+        Self { coat: coat.clone(), middle: Vec3::new(centre.z, centre.y, -centre.x), reach, front, sculpted: false }
+    }
+    pub fn sculpted(self) -> Self {
+        Self { sculpted: true, ..self }
+    }
     pub fn data(&self) -> [[f32; 4]; SIZE] {
         let mut d = [[0.0; 4]; SIZE];
         d[0] = self.middle.extend(self.coat.layers.len() as f32).to_array();
         d[1] = self.reach;
+        if self.sculpted {
+            d[0][3] = 100.0;
+            // The colours of what is laid into it, and of what shines in it.
+            d[8] = self.coat.color(4).linear().extend(0.0).to_array();
+            d[9] = self.coat.color(5).linear().extend(0.0).to_array();
+        }
         for slot in 0..PAINTS.len() {
             let p = self.coat.paint(slot);
             let (metal, rough) = (p.metal, p.rough);
@@ -259,9 +274,7 @@ impl Living {
 
 /// Let a model wear a coat. Its triangles carry the codes of `Coat::code` already. `reach` is that of the whole thing in metres on the bench: back, front, below, above.
 pub fn wear(model: &mut Model, coat: &Arc<Coat>, reach: [f32; 4]) {
-    let c = model.centre;
-    let front = coat.layers.iter().max_by(|a, b| a.glow.total_cmp(&b.glow)).map_or(Rgb::hex(0x9fe8ff), |l| l.color2).linear().extend(0.0).to_array();
-    let living = Living { coat: coat.clone(), middle: Vec3::new(c.z, c.y, -c.x), reach, front };
+    let living = Living::on(model.centre, coat, reach);
     model.mesh.groups = vec![(0..model.mesh.indices.len() as u32, 0)];
     model.surfaces = vec![crate::surface::Surface { living: Some(Arc::new(living)), ..Default::default() }];
 }

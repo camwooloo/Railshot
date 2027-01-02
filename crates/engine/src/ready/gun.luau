@@ -526,7 +526,7 @@ local function pose(k, t, dt)
     -- The patterns of a skin read how bright they are and how much of them has appeared from the colour.
     light = math.clamp(math.max(light, kick * 0.9), 0, 4)
     local seen_as = if reveal >= 1 and light < 0.02 then "" else string.format("#%02x%02x01", math.floor(reveal * 255), math.floor(light / 4 * 255))
-    local tint = if k.show.moments and k.skin then seen_as else ""
+    local tint = if k.show.moments and k.skin and not k.show.drawn then seen_as else ""
     local new_tint = tint ~= (k.tint or "")
     k.tint = tint
     for p, o in k.parts do

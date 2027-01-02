@@ -183,8 +183,25 @@ fn pattern_at(kind: i32, place: vec3<f32>, face: vec2<f32>, along: f32, high: f3
             on = smoothstep(0.02, -0.02, at);
             front = smoothstep(0.06, 0.0, abs(at));
         }
-        let own = skin.live[2 + slot];
-        if (slot != 7) {
+        if (skin.live[0].w > 50.0) {
+            // A sculpt: its depth, creases and wear come from pictures, its colours from the paints.
+            let tint = textureSampleBias(skin_color, skin_samp, v.uv, frame.shift.z);
+            let fine = textureSampleBias(skin_fine, skin_samp, v.uv, frame.shift.z);
+            let marks = textureSampleBias(skin_extra, skin_samp, v.uv, frame.shift.z);
+            albedo = unpack(v.color) * tint.rgb * 2.0;
+            // Ahead, up and to the right. The left half is the mirror image of the right one.
+            let d = fine.xyz * 2.0 - 1.0;
+            n = normalize(rotate(o.rot, vec3(-d.z * select(1.0, -1.0, place.z < 0.0), d.y, d.x)));
+            b = vec4(0.5, 0.5, fine.w, marks.w);
+            if (slot < 5) {
+                mat.y = mix(mat.y, skin.live[2 + slot].x, skin.live[2 + slot].w);
+                shine += skin.live[9].rgb * marks.b * 4.0 * (1.0 + flash);
+            }
+            albedo = mix(mix(albedo, vec3(0.50, 0.51, 0.53), marks.r), skin.live[8].rgb, marks.g);
+            mat.y = max(mat.y, max(marks.r, marks.g));
+            b.z = mix(mix(b.z, 0.32, marks.r), 0.26, marks.g);
+        } else if (slot < 6) {
+            let own = skin.live[2 + slot];
             mat.y = mix(mat.y, own.x, own.w);
             b.z = mix(b.z, own.y, own.w);
         }
