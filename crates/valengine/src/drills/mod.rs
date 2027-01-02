@@ -10,6 +10,7 @@ pub mod spike_routes;
 pub mod walker;
 
 use crate::bots::{BotPilot, BotRules};
+use crate::deathmatch::Deathmatch;
 use crate::math::*;
 use crate::player::movement::{Command, Player};
 use crate::spike::Spike;
@@ -78,4 +79,11 @@ pub trait Drill: BotPilot {
     fn wait(&self) -> f32;
     /// `None` in those without one.
     fn spike(&mut self) -> Option<&mut Spike>;
+    /// `None` in all the others.
+    fn deathmatch(&self) -> Option<&Deathmatch> {
+        None
+    }
+    fn deathmatch_mut(&mut self) -> Option<&mut Deathmatch> {
+        None
+    }
 }

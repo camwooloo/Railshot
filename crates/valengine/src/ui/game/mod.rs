@@ -3,6 +3,7 @@
 pub mod abilities;
 pub mod art;
 pub mod chat;
+pub mod free_for_all;
 pub mod key_icon;
 pub mod round;
 pub mod top;

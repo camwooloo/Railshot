@@ -412,7 +412,7 @@ impl DefenseDrill {
 }
 
 impl BotPilot for DefenseDrill {
-    fn tick(&mut self, dt: f32) {
+    fn tick(&mut self, dt: f32, _: &World) {
         if self.wait > 0.0 {
             self.wait = (self.wait - dt).max(0.0);
             return;

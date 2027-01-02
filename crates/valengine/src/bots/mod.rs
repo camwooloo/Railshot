@@ -137,6 +137,12 @@ pub struct BotRules {
     pub lifelike: bool,
     /// Seconds a dead one stays on the ground.
     pub corpse: f32,
+    /// Each one is against all the others, and not only against the player. Whoever comes back is the same agent.
+    pub everyone: bool,
+    /// The player is down: nobody looks for it, and nobody bumps into it.
+    pub player_out: bool,
+    /// Not in the original: seconds in which whoever just appeared notices nobody, when no pilot moves it.
+    pub grace: f32,
     /// Each one that appears rolls one of these; a pilot may give another.
     pub guns: Vec<BotGun>,
 }
@@ -163,6 +169,9 @@ impl Default for BotRules {
             knows_player: false,
             lifelike: false,
             corpse: 2.5,
+            everyone: false,
+            player_out: false,
+            grace: 0.0,
             guns: vec![BotGun::usual()],
         }
     }
@@ -189,6 +198,14 @@ pub struct Bot {
     pub agent: i32,
     /// Which body it moves.
     pub body: usize,
+    /// Who it fights: a place in `Bots::list`, `Bot::PLAYER` or `Bot::NOBODY`. What is told here of the player is told of that one.
+    pub foe: i32,
+    /// Seconds in which nothing hurts it.
+    pub safe: f32,
+    /// Sees it, but through something that stops the bullets.
+    pub barred: bool,
+    /// Seconds since it appeared.
+    pub age: f32,
     /// Noticed the player.
     pub aware: bool,
     /// Saw it for long enough to go on shooting at where it went.
@@ -270,6 +287,10 @@ impl Default for Bot {
             feet: Footsteps::default(),
             agent: -1,
             body: 0,
+            foe: Self::PLAYER,
+            safe: 0.0,
+            barred: false,
+            age: 0.0,
             aware: false,
             knew: false,
             guess: Vec3::default(),
@@ -317,8 +338,11 @@ impl Default for Bot {
 }
 
 impl Bot {
+    pub const PLAYER: i32 = -1;
+    pub const NOBODY: i32 = -2;
+
     pub fn fights(&self) -> bool {
-        self.aware && (self.sees_player || self.guesses > 0.0)
+        self.aware && ((self.sees_player && !self.barred) || self.guesses > 0.0)
     }
 }
 
@@ -373,6 +397,28 @@ pub struct BotShot {
     pub wall: bool,
     /// Shot at who it does not see.
     pub blind: bool,
+    /// At whom it aimed, as in `Bot`.
+    pub foe: i32,
+    /// Another bot it hit: place, where, in which part, and whether that one died of it.
+    pub struck: Option<Struck>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Struck {
+    pub who: usize,
+    pub at: Vec3,
+    pub region: Region,
+    pub killed: bool,
+}
+
+/// A bot killed another: places in `Bots::list`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BotKill {
+    pub by: usize,
+    pub who: usize,
+    pub gun: BotGun,
+    pub head: bool,
+    pub wall: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -386,7 +432,7 @@ pub struct BotStep {
 /// A mode that moves the bots its own way. `which`: position in `Bots::list`; `eye`: of the player; `world`: where all of it happens.
 pub trait BotPilot {
     /// Once per step.
-    fn tick(&mut self, dt: f32);
+    fn tick(&mut self, dt: f32, world: &World);
     /// `None`: not now.
     fn appear(&mut self, which: usize, list: &[Bot], eye: Vec3, world: &World) -> Option<Vec3>;
     /// Once per step, before it looks and shoots.
@@ -395,6 +441,10 @@ pub trait BotPilot {
     /// True: it vanishes, to appear somewhere else.
     fn arrived(&mut self, which: usize, b: &Bot) -> bool;
     fn died(&mut self, which: usize);
+    /// The same, and who did it: another one, or `Bot::PLAYER`.
+    fn slain(&mut self, which: usize, _by: i32) {
+        self.died(which);
+    }
     /// A shot of the player, from there.
     fn heard(&mut self, _from: Vec3) {}
 }
@@ -423,6 +473,8 @@ pub struct Bots {
     pub shots: Vec<BotShot>,
     /// The same for the feet that made noise.
     pub steps: Vec<BotStep>,
+    /// The same for those who fell to one of the others.
+    pub kills: Vec<BotKill>,
     /// As in `Footsteps`.
     pub pace: f32,
     pub landing: f32,
@@ -450,6 +502,7 @@ pub struct Bots {
     standing_head: f32,
     crouched_head: f32,
     step_count: u32,
+    you: Player,
 }
 
 impl Default for Bots {
@@ -457,6 +510,7 @@ impl Default for Bots {
         Self {
             shots: Vec::new(),
             steps: Vec::new(),
+            kills: Vec::new(),
             pace: 0.3,
             landing: 105.0,
             fixed_yaw: 0.0,
@@ -477,6 +531,7 @@ impl Default for Bots {
             standing_head: 155.0,
             crouched_head: 115.0,
             step_count: 0,
+            you: Player::default(),
         }
     }
 }
@@ -733,6 +788,7 @@ impl Bots {
         self.list.clear();
         self.shots.clear();
         self.steps.clear();
+        self.kills.clear();
         self.time = 0.0;
     }
 
@@ -742,10 +798,9 @@ impl Bots {
             .filter(|&i| self.agents[i as usize] >= 0)
             .collect();
         let taken = |i: i32| {
-            self.list
-                .iter()
-                .enumerate()
-                .any(|(k, o)| k != which && o.exists && o.agent == i)
+            let all = self.rules.everyone;
+            let mut others = self.list.iter().enumerate();
+            others.any(|(k, o)| k != which && (o.exists || all) && o.agent == i)
         };
         let free: Vec<i32> = all.iter().copied().filter(|&i| !taken(i)).collect();
         let from = if free.is_empty() { all } else { free };
@@ -793,7 +848,14 @@ impl Bots {
             agent: self.list[which].agent,
             ..Default::default()
         };
-        self.dress(which);
+        let last = self.list[which].agent;
+        let body = usize::try_from(last).ok().and_then(|a| self.agents.get(a));
+        match body {
+            Some(&body) if self.rules.everyone && body >= 0 => {
+                self.list[which].body = body as usize
+            }
+            _ => self.dress(which),
+        }
         let guns = &self.rules.guns;
         let gun = match guns.len() {
             0 => None,
@@ -807,6 +869,9 @@ impl Bots {
         b.life = if self.rules.armor { 150.0 } else { 100.0 };
         if let Some(gun) = gun {
             b.gun = gun;
+        }
+        if self.rules.everyone {
+            b.foe = Bot::NOBODY;
         }
         b.reaction = self.rules.reaction / self.rules.slower;
         b.accuracy = 0.8;
@@ -909,20 +974,74 @@ impl Bots {
         }
     }
 
-    /// One shot, straight along `dir`, with all its pellets. The body of the player is three capsules.
+    fn may_fight(&self, which: usize, who: i32) -> bool {
+        match usize::try_from(who) {
+            Ok(k) => k != which && self.list.get(k).is_some_and(|b| b.alive),
+            Err(_) => who == Bot::PLAYER && !self.rules.player_out,
+        }
+    }
+
+    /// Another bot, as the one who aims at it sees the player.
+    fn body_of(&self, who: i32) -> Player {
+        let Some(b) = usize::try_from(who).ok().and_then(|k| self.list.get(k)) else {
+            return self.you;
+        };
+        Player {
+            eye: self.head(b),
+            ..b.j
+        }
+    }
+
+    /// It stays with the one it is fighting while it sees them. Otherwise, the nearest one in front of it.
+    fn choose_foe(&self, b: &mut Bot, which: usize, m: &World) {
+        const VIEW: f32 = 55.0 * DEGREES;
+        let from = b.j.pos + up(self.head(b));
+        let gun = b.gun;
+        let seen = |who: i32| {
+            let j = self.body_of(who);
+            let eye = j.pos + up(j.eye);
+            let d = eye - from;
+            let away = length(d);
+            // nobody to fight behind a glass that stops the bullets
+            m.sees(from, eye) && (away < 1.0 || self.reaches(m, from, d * (1.0 / away), away, gun))
+        };
+        b.sees_player = self.may_fight(which, b.foe) && seen(b.foe);
+        if b.sees_player {
+            return;
+        }
+        let mut ahead = Vec::new();
+        for i in Bot::PLAYER..self.list.len() as i32 {
+            if i == b.foe || !self.may_fight(which, i) {
+                continue;
+            }
+            let d = self.body_of(i).pos - b.j.pos;
+            if turn_to(b.yaw, d.y.atan2(d.x)).abs() < VIEW {
+                ahead.push((dot(d, d), i));
+            }
+        }
+        ahead.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        let Some((_, who)) = ahead.into_iter().find(|a| seen(a.1)) else {
+            return;
+        };
+        b.foe = who;
+        b.sees_player = true;
+        (b.aware, b.knew) = (false, false);
+        (b.t_sees, b.guesses, b.t_lost, b.t_called) = (0.0, 0.0, 0.0, 0.0);
+    }
+
+    /// One shot, straight along `dir`, with all its pellets. The body of the player is three capsules, and so is that of another bot.
     fn fire(
         &mut self,
         b: &mut Bot,
         which: usize,
         m: &World,
-        player: &Player,
         from: Vec3,
         dir: Vec3,
         away: f32,
+        pilot: &mut Pilot,
     ) {
         let guns = self.guns.clone();
         let w = &guns[b.gun as usize];
-        let eye = player.pos + up(player.eye);
         let mut t = BotShot {
             from,
             dist: away,
@@ -934,22 +1053,41 @@ impl Bots {
             dir,
             wall: false,
             blind: !b.sees_player,
+            foe: b.foe,
+            struck: None,
         };
-        let capsules = [
-            (eye, eye, 13.0, Region::Head),
-            (
-                player.pos + up(player.height * 0.5),
-                eye - up(38.0),
-                19.0,
-                Region::Body,
-            ),
-            (
-                player.pos + up(14.0),
-                player.pos + up(player.height * 0.42),
-                14.0,
-                Region::Leg,
-            ),
-        ];
+        let body = |j: Player, who: i32| {
+            let eye = j.pos + up(j.eye);
+            [
+                (eye, eye, 13.0, Region::Head, who),
+                (
+                    j.pos + up(j.height * 0.5),
+                    eye - up(38.0),
+                    19.0,
+                    Region::Body,
+                    who,
+                ),
+                (
+                    j.pos + up(14.0),
+                    j.pos + up(j.height * 0.42),
+                    14.0,
+                    Region::Leg,
+                    who,
+                ),
+            ]
+        };
+        let mut capsules = Vec::new();
+        if self.rules.everyone {
+            for i in Bot::PLAYER..self.list.len() as i32 {
+                if self.may_fight(which, i) {
+                    capsules.extend(body(self.body_of(i), i));
+                }
+            }
+        } else {
+            capsules.extend(body(self.you, Bot::PLAYER));
+        }
+        // of the other bots: what each one takes, its worst pellet, and whether any came through a wall
+        let mut wounds: BTreeMap<usize, (f32, f32, Region, f32, bool)> = BTreeMap::new();
         let spread = if w.shot.pellets > 1 {
             curve_or(&w.released.error, 0.0, 3.0) * DEGREES
         } else {
@@ -969,10 +1107,10 @@ impl Bots {
             }
             let mut nearby = 1e9;
             let mut region = Region::Body;
-            for (a, b, r, reg) in capsules {
+            let mut who = Bot::PLAYER;
+            for &(a, b, r, reg, whose) in &capsules {
                 if let Some(d) = capsule_radius(from, way, a, b, r).filter(|&d| d < nearby) {
-                    nearby = d;
-                    region = reg;
+                    (nearby, region, who) = (d, reg, whose);
                 }
             }
             if nearby > 1e8 {
@@ -994,11 +1132,50 @@ impl Bots {
                 }
             }
             let damage = w.shot.damage.at(nearby, region as usize) * left;
+            if let Ok(k) = usize::try_from(who) {
+                let w = wounds
+                    .entry(k)
+                    .or_insert((0.0, 0.0, Region::Body, 0.0, false));
+                w.0 += damage;
+                w.4 |= left < 1.0;
+                if damage > w.1 {
+                    (w.1, w.2, w.3) = (damage, region, nearby);
+                }
+                continue;
+            }
             t.wall |= left < 1.0;
             t.damage += damage;
             if damage > most {
                 most = damage;
                 t.region = region;
+            }
+        }
+        for (who, (damage, _, region, dist, wall)) in wounds {
+            let mut h = Hit {
+                found: true,
+                region,
+                damage,
+                dist,
+                ..Default::default()
+            };
+            self.list[who]
+                .j
+                .tag(if wall { Tag::ThroughWall } else { Tag::Bullet });
+            self.hurt(who, &mut h, dir, which as i32, pilot);
+            t.struck = Some(Struck {
+                who,
+                at: from + dir * dist,
+                region,
+                killed: h.killed,
+            });
+            if h.killed {
+                self.kills.push(BotKill {
+                    by: which,
+                    who,
+                    gun: b.gun,
+                    head: region == Region::Head,
+                    wall,
+                });
             }
         }
         self.shots.push(t);
@@ -1101,7 +1278,15 @@ impl Bots {
 
     /// A sniper rifle: one shot after the reaction, that nearly always hits the chest; then the bolt, and another. Whoever moves is
     /// harder to hit.
-    fn snipe(&mut self, b: &mut Bot, which: usize, m: &World, player: &Player, dt: f32) {
+    fn snipe(
+        &mut self,
+        b: &mut Bot,
+        which: usize,
+        m: &World,
+        player: &Player,
+        dt: f32,
+        pilot: &mut Pilot,
+    ) {
         const MOVING: f32 = 0.8; // share of the accuracy against who runs
         const AIMS_AGAIN: f32 = 0.5; // seconds, when the rifle is faster than that
         b.wait = (b.wait - dt).max(0.0);
@@ -1130,10 +1315,10 @@ impl Bots {
             b,
             which,
             m,
-            player,
             from,
             vec3(g.cos() * h.cos(), g.sin() * h.cos(), h.sin()),
             away,
+            pilot,
         );
         b.wait = (1.0 / self.guns[b.gun as usize].shot.fire_rate).max(AIMS_AGAIN);
         b.magazine -= 1;
@@ -1143,13 +1328,21 @@ impl Bots {
     }
 
     /// The bot reacts after seeing the player, starts with the aim far off and closes in. Fires bursts, standing still.
-    fn aim(&mut self, b: &mut Bot, which: usize, m: &World, player: &Player, dt: f32) {
+    fn aim(
+        &mut self,
+        b: &mut Bot,
+        which: usize,
+        m: &World,
+        player: &Player,
+        dt: f32,
+        pilot: &mut Pilot,
+    ) {
         let eye = player.pos + up(player.eye);
         let from = b.j.pos + up(self.head(b));
         b.t_flash += dt;
         let sniper = b.gun.is_sniper();
         let blind = !b.sees_player && b.guesses > 0.0;
-        if (!b.sees_player && !blind)
+        if ((!b.sees_player || b.barred) && !blind)
             || !b.aware
             || !self.rules.shoot_back
             || (b.holds_fire && (!self.rules.lifelike || sniper))
@@ -1177,7 +1370,7 @@ impl Bots {
         }
         b.t_sees += dt;
         if sniper && !blind {
-            return self.snipe(b, which, m, player, dt);
+            return self.snipe(b, which, m, player, dt, pilot);
         }
         if !blind && b.t_sees < self.rules.reaction * b.ready {
             return;
@@ -1229,7 +1422,7 @@ impl Bots {
             b.shooting = false;
             return;
         }
-        self.fire(b, which, m, player, from, dir, away);
+        self.fire(b, which, m, from, dir, away, pilot);
         if blind && sniper {
             b.guesses = 0.0; // one is enough
         }
@@ -1479,6 +1672,7 @@ impl Bots {
         mut pilot: Pilot,
     ) {
         let eye = player.pos + up(player.eye);
+        self.you = *player;
         self.step_count = self.step_count.wrapping_add(1);
         let mut n = 0;
         self.time += dt;
@@ -1500,7 +1694,7 @@ impl Bots {
             self.fallen = Some(f);
         }
         if let Some(pilot) = &mut pilot {
-            pilot.tick(dt);
+            pilot.tick(dt, m);
         }
         for which in 0..self.list.len() {
             let mut b = std::mem::take(&mut self.list[which]);
@@ -1538,16 +1732,35 @@ impl Bots {
             let mut b = std::mem::take(&mut self.list[which]);
             let looks = self.step_count.wrapping_add(n).is_multiple_of(8);
             n += 1;
-            if looks {
-                b.sees_player = m.sees(b.j.pos + up(self.head(&b)), eye);
+            if self.rules.everyone {
+                b.safe = (b.safe - dt).max(0.0);
+                if !self.may_fight(which, b.foe) {
+                    b.foe = Bot::NOBODY;
+                    (b.aware, b.knew, b.sees_player) = (false, false, false);
+                    (b.guesses, b.t_called, b.t_sees) = (0.0, 0.0, 0.0);
+                }
+                if looks {
+                    self.choose_foe(&mut b, which, m);
+                }
+            } else if looks {
+                let from = b.j.pos + up(self.head(&b));
+                let d = eye - from;
+                let away = length(d);
+                b.sees_player = m.sees(from, eye);
+                b.barred = b.sees_player
+                    && away > 1.0
+                    && !self.reaches(m, from, d * (1.0 / away), away, b.gun);
             }
+            let foe = self.body_of(b.foe);
             b.ant = b.j;
             b.before = b.motion;
-            self.suspect(&mut b, m, player, dt);
+            b.age += dt;
+            self.suspect(&mut b, m, &foe, dt);
             if let Some(pilot) = &mut pilot {
                 pilot.prepare(which, &mut b, dt, m);
             } else {
                 b.zoomed = b.gun.is_sniper() && b.sees_player && b.aware;
+                b.dozes = b.age < self.rules.grace;
             }
             let w = &self.guns[b.gun as usize];
             let speed = w.speed;
@@ -1555,8 +1768,8 @@ impl Bots {
                 b.loaded = Some(b.gun);
                 b.magazine = w.magazine;
             }
-            self.watch(&mut b, eye, dt);
-            self.aim(&mut b, which, m, player, dt);
+            self.watch(&mut b, foe.pos + up(foe.eye), dt);
+            self.aim(&mut b, which, m, &foe, dt, &mut pilot);
             let c = if let Some(pilot) = &mut pilot {
                 pilot.drive(which, &b, dt, m)
             } else {
@@ -1568,10 +1781,12 @@ impl Bots {
                 c
             };
             let mut others = self.bodies(Some(which));
-            others.push(OtherBody {
-                pos: player.pos,
-                height: player.height,
-            });
+            if !self.rules.player_out {
+                others.push(OtherBody {
+                    pos: player.pos,
+                    height: player.height,
+                });
+            }
             let own = MovementSettings {
                 weapon_factor: speed,
                 ..mov.clone()
@@ -1708,10 +1923,14 @@ impl Bots {
         a
     }
 
-    fn hurt(&mut self, which: usize, a: &mut Hit, dir: Vec3, pilot: &mut Pilot) {
-        let time = self.time;
+    /// `by`: another one, or `Bot::PLAYER`.
+    fn hurt(&mut self, which: usize, a: &mut Hit, dir: Vec3, by: i32, pilot: &mut Pilot) {
+        let (time, everyone) = (self.time, self.rules.everyone);
         let target = &mut self.list[which];
         target.dissolves = false;
+        if target.safe > 0.0 {
+            a.damage = 0.0;
+        }
         a.agent = target.agent;
         a.who = which as i32;
         if target.t_first < 0.0 {
@@ -1722,13 +1941,19 @@ impl Bots {
             target.motion.hit = 0.0;
             target.motion.hit_clip = side_clip(&HITS, a.region, dir, target.motion.feet);
             target.t_called = 1.0;
+            // it turns to who hit it, unless it is already fighting another one
+            if everyone && target.foe != by && !(target.sees_player && target.aware) {
+                target.foe = by;
+                (target.sees_player, target.aware, target.knew) = (false, false, false);
+                (target.t_sees, target.guesses) = (0.0, 0.0);
+            }
             return;
         }
         a.killed = true;
         a.lasted = time - target.t_first;
         target.alive = false;
         if let Some(pilot) = pilot {
-            pilot.died(which);
+            pilot.slain(which, by);
         }
         target.t_death = 0.0;
         target.motion.death = 0.0;
@@ -1749,7 +1974,10 @@ impl Bots {
                 damage: b.life,
                 ..Default::default()
             };
-            self.hurt(which, &mut h, d, &mut pilot);
+            self.hurt(which, &mut h, d, Bot::PLAYER, &mut pilot);
+            if self.list[which].alive {
+                continue;
+            }
             self.list[which].dissolves = true;
             n.push(middle);
         }
@@ -1871,7 +2099,7 @@ impl Bots {
         let joined = (dir.x * target.yaw.cos() + dir.y * target.yaw.sin()) / n;
         a.backstab = joined > (g.angle * 0.008_726_646).cos();
         a.damage = if a.backstab { g.backstab } else { g.damage };
-        self.hurt(which, &mut a, dir, &mut pilot);
+        self.hurt(which, &mut a, dir, Bot::PLAYER, &mut pilot);
         (a, at)
     }
 
@@ -1916,7 +2144,7 @@ impl Bots {
             Tag::Bullet
         };
         self.list[which].j.tag(tag);
-        self.hurt(which, &mut a, dir, &mut pilot);
+        self.hurt(which, &mut a, dir, Bot::PLAYER, &mut pilot);
         a
     }
 }

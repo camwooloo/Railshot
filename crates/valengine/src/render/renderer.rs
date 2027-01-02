@@ -844,6 +844,11 @@ impl Renderer {
 
     pub fn draw(&mut self, blocks: &[Block], cam: &Camera, light: &Light) {
         self.targets();
+        self.draw_more(blocks, cam, light);
+    }
+
+    /// Blocks in a world that is already drawn.
+    pub fn draw_more(&mut self, blocks: &[Block], cam: &Camera, light: &Light) {
         let (_, group) = self.moving(size_of::<Numbers>() as u64);
         let pipeline = self.looks.block.clone();
         self.pass().set_pipeline(&pipeline);

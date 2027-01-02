@@ -29,6 +29,11 @@ impl App {
         if let Some(s) = &self.sign {
             s.draw(v, &view, light.exposure, self.time as f32);
         }
+        let marks = self.marks_of_deathmatch();
+        if !marks.is_empty() {
+            self.v.draw_more(&marks, &view, &light);
+        }
+        let v = &mut self.v;
         let sun = self.level.sun;
         let dt = if advance { self.dt } else { 0.0 };
         // the built-in rooms reflect what the weapons do

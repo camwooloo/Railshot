@@ -808,7 +808,7 @@ pub(crate) fn turn_at_once(b: &mut Bot, yaw: f32) {
 }
 
 impl BotPilot for AttackDrill {
-    fn tick(&mut self, dt: f32) {
+    fn tick(&mut self, dt: f32, _: &World) {
         self.step += 1;
         if self.wait > 0.0 {
             self.wait = (self.wait - dt).max(0.0);
@@ -1058,7 +1058,7 @@ impl Rehearsal {
 }
 
 impl BotPilot for Rehearsal {
-    fn tick(&mut self, _: f32) {
+    fn tick(&mut self, _: f32, _: &World) {
         self.openers.resize_with(self.spots.len(), Opener::default);
         self.walkers.resize_with(self.spots.len(), Going::default);
     }

@@ -9,7 +9,8 @@ use crate::audio::surfaces::SurfaceSounds;
 use crate::bots::agents::PLAYER;
 use crate::bots::draw::BotRenderer;
 use crate::bots::pose::Region;
-use crate::bots::{BotGun, BotPilot, BotShot, Bots, Hit};
+use crate::bots::{BotGun, BotPilot, BotRules, BotShot, Bots, Hit};
+use crate::deathmatch::starts;
 use crate::drills::Drill;
 use crate::math::{Vec3, dot, length, up, vec3};
 use crate::modes::game_mode::FULL_LIFE;
@@ -250,6 +251,22 @@ impl App {
         }
     }
 
+    /// On maps of our own the bots of a free game leave some time: they appear further away, and only then look around.
+    pub(super) fn bot_rules(&self, player_alive: bool) -> BotRules {
+        let mut r = self.mode.bot_rules(&self.settings, player_alive);
+        if self.is_sheltered_map() {
+            r.dist_min = r.dist_min.max(1400.0);
+            r.dist_max = r.dist_max.max(4500.0);
+            r.respawn = 2.5;
+            r.grace = 1.5;
+        }
+        r
+    }
+
+    fn is_sheltered_map(&self) -> bool {
+        self.options.own_weapons && self.level.map.is_some() && self.fight.drill.is_none()
+    }
+
     pub(super) fn bots_active(&self) -> bool {
         let living = self.fight.bots.rules.living as usize;
         (self.fight.look.as_ref()).is_some_and(|l| l.agents.ready(living))
@@ -261,6 +278,7 @@ impl App {
         self.life = FULL_LIFE;
         self.deaths = 0;
         self.match_time = 0.0;
+        self.stood_at = 0.0;
         self.fight.score = Scoreboard::default();
         if let Some(h) = &mut self.hud {
             h.clear();
@@ -271,10 +289,12 @@ impl App {
         self.reset_parts();
         let seed = self.chance();
         self.fight.bots.reset(seed);
+        self.set_up_deathmatch();
         let seed = self.chance();
         if let Some(d) = &mut self.fight.drill {
             d.reset(seed, self.level.world());
         }
+        self.stand_up();
     }
 
     /// Its own key: everything from the start, with the 3, 2, 1.
@@ -324,6 +344,8 @@ impl App {
 
     pub(super) fn respawn(&mut self) {
         self.back_to_start();
+        self.come_back_elsewhere();
+        self.stood_at = self.match_time;
         self.life = FULL_LIFE;
         self.reset_parts();
         let b = &mut self.fight.bots;
@@ -336,6 +358,23 @@ impl App {
         if self.weapon.is_ready() {
             self.weapon.reset();
         }
+    }
+
+    /// On maps of our own, whoever fell in a free game comes back at another sheltered place.
+    fn come_back_elsewhere(&mut self) {
+        if !self.is_sheltered_map() {
+            return;
+        }
+        if let (true, Some(w)) = (self.shelters.is_empty(), &self.ways) {
+            self.shelters = starts::find(self.level.world(), w, self.level.start.pos);
+        }
+        let which = self.chance() as usize % self.shelters.len().max(1);
+        let Some(s) = self.shelters.get(which) else {
+            return;
+        };
+        self.player.pos = s.feet + up(1.0);
+        self.yaw = s.yaws.first().copied().unwrap_or(0.0);
+        (self.previous_player, self.shown) = (self.player, self.player);
     }
 
     /// The kill sound, and what the skin says with it, belong to the banner: with the banner off the kill only counts.
@@ -406,6 +445,7 @@ impl App {
                         self.narrate_kill(hit, false, (kills.len() - 1 - i) as i32);
                     }
                     self.life = self.mode.life_after_kill(self.life);
+                    self.reward_kills(kills.len());
                 }
                 Done::Swing(g, which) => self.knife_swing(&g, which),
                 Done::Judged(Judgement::Perfect) => self.hit_sound(true),
@@ -452,6 +492,7 @@ impl App {
             self.feed_kill(&c, KNIFE, false);
             self.narrate_kill(&c, true, 0);
             self.life = self.mode.life_after_kill(self.life);
+            self.reward_kills(1);
         }
     }
 
@@ -568,7 +609,30 @@ impl App {
                 }
             }
         }
+        // the bullets that the others hit each other with are seen too
+        if let Some(s) = &b.struck
+            && length(s.at - eye) < 6000.0
+        {
+            let hit = Hit {
+                found: true,
+                killed: s.killed,
+                region: s.region,
+                dist: b.dist,
+                who: s.who as i32,
+                ..Default::default()
+            };
+            self.fight.hit_effect(&hit, s.at, b.dir, 1.0);
+        }
         if b.damage <= 0.0 || self.life <= 0.0 {
+            return;
+        }
+        const SHELTERED: f64 = 3.0; // seconds of each life on them
+        let fresh = self.match_time - self.stood_at < SHELTERED;
+        let safe = match self.deathmatch() {
+            Some(d) => d.is_safe(),
+            None => self.is_sheltered_map() && fresh,
+        };
+        if safe {
             return;
         }
         self.life -= b.damage;
@@ -589,6 +653,9 @@ impl App {
             self.fight.narrator.say(&mut self.sound, &lines);
         }
         if self.life <= 0.0 {
+            if let Some(d) = self.deathmatch_mut() {
+                d.killed_by(b.who);
+            }
             self.die(b.region, d * (-1.0 / n));
             self.chat_death(b);
             let kill = Kill {

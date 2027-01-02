@@ -289,6 +289,9 @@ impl App {
 
     /// The score of each mode: kills against deaths, or kills against who got to the center.
     fn hud_top(&mut self) {
+        if self.deathmatch().is_some() {
+            return self.hud_deathmatch();
+        }
         let drill = self.fight.drill.as_ref();
         let waits = drill.map_or(0.0, |d| d.wait());
         let mut top = Top {
@@ -369,6 +372,9 @@ impl App {
     }
 
     fn hud_board(&mut self) {
+        if self.deathmatch().is_some() {
+            return self.board_deathmatch();
+        }
         let s = &self.fight.score;
         let text = |n: i32| vec![n.to_string()];
         let mut board = Board {
@@ -380,6 +386,7 @@ impl App {
                 format!("[ {} ]", self.level.name)
             },
             alive: self.alive,
+            me: true,
             columns: Vec::new(),
         };
         if let Some(r) = self.fight.rhythm.as_ref().map(|r| r.standing()) {
@@ -430,7 +437,7 @@ impl App {
             c.width = each;
         }
         if let Some(h) = &mut self.hud {
-            h.draw_board(&board);
+            h.draw_board(std::slice::from_ref(&board));
         }
     }
 

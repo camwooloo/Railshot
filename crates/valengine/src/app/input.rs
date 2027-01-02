@@ -150,7 +150,8 @@ impl App {
             self.chat.open = !self.chat.open;
         }
         self.capture_key();
-        if !menu && self.has_weapons && self.keys.clicked[Action::Shop] {
+        if !menu && self.has_weapons && self.keys.clicked[Action::Shop] && (shop || self.may_buy())
+        {
             self.ui.shop_open = !shop && self.editor.is_none();
         }
     }

@@ -2,6 +2,7 @@
 use crate::app::App;
 use crate::app::editor::{DrillEditor, Flight, FlyKeys};
 use crate::audio::Speaker;
+use crate::deathmatch::Deathmatch;
 use crate::drills::Drill;
 use crate::drills::attack::AttackDrill;
 use crate::drills::defense::DefenseDrill;
@@ -27,7 +28,7 @@ impl App {
             && self.level.screen.is_none()
     }
 
-    fn wait_for_ways(&mut self) -> Option<Arc<Ways>> {
+    pub(super) fn wait_for_ways(&mut self) -> Option<Arc<Ways>> {
         if let Some(w) = self.ways_loading.take(true) {
             self.ways = Some(Arc::new(w));
         }
@@ -35,7 +36,7 @@ impl App {
     }
 
     /// The rules of the match change to those of what is open now: a drill, or the map as it was.
-    fn change_match(&mut self, plan: Option<&DrillPlan>) {
+    pub(super) fn change_match(&mut self, plan: Option<&DrillPlan>) {
         self.stop_round_sounds();
         let level = &mut self.level;
         let home = *self
@@ -54,7 +55,15 @@ impl App {
             level.start_yaw = p.yaw;
             self.drill_title = p.full_title();
         } else {
-            level.drill = None;
+            let free = self
+                .fight
+                .drill
+                .as_ref()
+                .is_some_and(|d| d.deathmatch().is_some());
+            level.drill = free.then(Deathmatch::place);
+            if free {
+                self.drill_title = "Deathmatch".into();
+            }
             (level.start, level.start_yaw) = home;
         }
         self.mode = GameMode::of(&self.level);
@@ -67,7 +76,7 @@ impl App {
             self.weapon.reset();
         }
         self.clear_kills();
-        self.fight.bots.rules = self.mode.bot_rules(&self.settings, true);
+        self.fight.bots.rules = self.bot_rules(true);
     }
 
     pub fn play_drill(&mut self, file: &Path) -> bool {

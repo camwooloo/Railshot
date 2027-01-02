@@ -8,6 +8,7 @@ const LOW: HudColor = full(0.8745, 0.1059, 0.0941);
 const BOARD: HudColor = color(0.013, 0.0168, 0.0212, 0.6);
 const ROW: HudColor = color(0.013, 0.0168, 0.0212, 0.4);
 const ALLY_ROW: HudColor = color(0.0931, 0.7305, 0.552, 0.702);
+const ENEMY_ROW: HudColor = color(0.8745, 0.1059, 0.0941, 0.55);
 const TEXT: HudColor = full(0.8469, 0.8469, 0.8469);
 const ME: HudColor = full(0.8148, 0.8469, 0.305);
 const CLOCK_SPACING: f32 = -2.0;
@@ -70,6 +71,8 @@ pub struct Board {
     pub name: String,
     pub place: String,
     pub alive: bool,
+    /// Whoever plays here.
+    pub me: bool,
     pub columns: Vec<Column>,
 }
 
@@ -165,92 +168,121 @@ impl GameHud {
             art.image("spike_planted", at, [SPIKE, SPIKE], PLAIN);
             return;
         }
+        self.draw_clock(top.clock);
+    }
+
+    pub fn draw_clock(&mut self, clock: f64) {
+        let art = &mut self.art;
+        let center = art.width() / 2.0;
         let glass = white(0.35);
         let end = [32.0, 64.0];
         art.piece("top_clock", [center - 62.0, 17.0], end, glass, false);
         art.rect([center - 30.0, 26.75], [60.0, 44.5], glass);
         art.piece("top_clock", [center + 30.0, 17.0], end, glass, true);
-        let seconds = top.clock.max(0.0) as i32;
-        let clock = format!("{}:{:02}", seconds / 60, seconds % 60);
+        let seconds = clock.max(0.0) as i32;
+        let text = format!("{}:{:02}", seconds / 60, seconds % 60);
         for (at, tint) in [
             ([center + 2.0, 51.0], color(0.0, 0.0, 0.0, 0.2)),
             ([center, 49.0], PLAIN),
         ] {
-            art.centered_with(Face::Regular, 28.0, at, &clock, tint, NONE, CLOCK_SPACING);
+            art.centered_with(Face::Regular, 28.0, at, &text, tint, NONE, CLOCK_SPACING);
         }
     }
 
-    /// scoreboardHeader, scoreboardPlayerCardAllyExtended3 and the line that closes the panel, with the player alone in it.
-    pub fn draw_board(&mut self, board: &Board) {
+    /// scoreboardHeader, scoreboardPlayerCardAllyExtended3 and the line that closes the panel: one row for each player.
+    pub fn draw_board(&mut self, rows: &[Board]) {
         const WIDTH: f32 = 776.0;
         const HEAD: f32 = 30.0;
         const CARD: f32 = 34.0;
         const FOOT: f32 = 20.0;
         const PORTRAIT: f32 = 71.0;
         const COLUMNS: f32 = 242.0;
-        let art = &mut self.art;
-        let left = art.width() / 2.0 - WIDTH / 2.0;
-        let top = 534.0 - (HEAD + CARD + FOOT) / 2.0;
-        let (row, foot) = (top + HEAD, top + HEAD + CARD);
-        art.rect([left, top], [WIDTH, HEAD], BOARD);
-        art.rect([left, row], [WIDTH, CARD], ROW);
-        let band = |x: f32, width: f32, alpha: f32| {
-            let alpha = if board.alive { alpha } else { alpha * 0.35 };
-            ([x, row], [width, CARD], ALLY_ROW.faded(alpha))
+        let Some(place) = rows.first().map(|r| &r.place) else {
+            return;
         };
-        let (at, size, tint) = band(left, PORTRAIT, 0.69);
-        art.rect(at, size, tint);
-        let (at, size, tint) = band(left + PORTRAIT, COLUMNS - PORTRAIT, 0.557);
-        art.rect(at, size, tint);
+        let art = &mut self.art;
+        let all = CARD * rows.len() as f32;
+        let left = art.width() / 2.0 - WIDTH / 2.0;
+        let top = 534.0 - (HEAD + all + FOOT) / 2.0;
+        let (first, foot) = (top + HEAD, top + HEAD + all);
+        let head = top + HEAD / 2.0;
+        // the colors of the game alone cannot be read over a bright map: a dark back under all of them
+        if rows.len() > 1 {
+            let back = color(0.013, 0.0168, 0.0212, 0.82);
+            art.rect([left, top], [WIDTH, HEAD + all + FOOT], back);
+        }
+        art.rect([left, top], [WIDTH, HEAD], BOARD);
+        art.rect([left, first], [WIDTH, all], ROW);
         art.rect([left, foot], [WIDTH, FOOT], BOARD);
-        for y in [row - 1.0, foot] {
+        let title = art.measure(Face::Medium, 9.0, "NAME", TITLE_SPACING);
+        let at = [left + 77.0 + title[0] / 2.0, head];
+        art.centered_with(Face::Medium, 9.0, at, "NAME", PLAIN, NONE, TITLE_SPACING);
+        for (r, board) in rows.iter().enumerate() {
+            let row = first + CARD * r as f32;
+            let middle = row + CARD / 2.0;
+            let shown = if board.alive { 1.0 } else { 0.5 };
+            let (team, mine) = if board.me {
+                (ALLY_ROW, ME)
+            } else {
+                (ENEMY_ROW, TEXT)
+            };
+            let (mine, text) = (mine.faded(shown), TEXT.faded(shown));
+            let band = |x: f32, width: f32, alpha: f32| {
+                let alpha = if board.alive { alpha } else { alpha * 0.35 };
+                ([x, row], [width, CARD], team.faded(alpha))
+            };
+            let (at, size, tint) = band(left, PORTRAIT, 0.69);
+            art.rect(at, size, tint);
+            let (at, size, tint) = band(left + PORTRAIT, COLUMNS - PORTRAIT, 0.557);
+            art.rect(at, size, tint);
+            let face = format!("face:{}", board.face);
+            art.image(&face, [left + 1.0, row], [CARD, CARD - 1.0], white(shown));
+            let name = art.measure(Face::Medium, 12.0, &board.name, 0.0);
+            let at = [left + 75.0 + name[0] / 2.0, middle];
+            art.centered(Face::Medium, 12.0, at, &board.name, mine);
+            let mut x = left + COLUMNS;
+            for (k, c) in board.columns.iter().enumerate() {
+                let (at, size, tint) = band(x, c.width, if k % 2 == 1 { 0.3 } else { 0.5 });
+                art.rect(at, size, tint);
+                if r == 0 {
+                    let at = [x + c.width / 2.0, head];
+                    art.centered_with(Face::Medium, 9.0, at, &c.title, PLAIN, NONE, TITLE_SPACING);
+                }
+                let each = c.width / c.values.len().max(1) as f32;
+                for (k, v) in c.values.iter().enumerate() {
+                    let at = [x + each * (k as f32 + 0.5), middle];
+                    art.centered(Face::Medium, 11.0, at, v, mine);
+                }
+                if let Some(gun) = art.find(&format!("gun:{}", c.weapon)) {
+                    // the weapon and, next to it, the shield
+                    let s = (108.8 / gun.w).min(28.0 / gun.h).min(1.0);
+                    let size = [gun.w * s, gun.h * s];
+                    let at = [x + (c.width - 30.0 - size[0]) / 2.0, middle - size[1] / 2.0];
+                    art.picture(Some(&gun), at, size, text, (false, false));
+                    let at = [x + c.width - 25.0, middle - 10.0];
+                    art.image("armor", at, [20.0, 20.0], text);
+                }
+                x += c.width;
+            }
+            if r > 0 {
+                art.rect([left, row], [WIDTH, 1.0], BOARD);
+            }
+        }
+        for y in [first - 1.0, foot] {
             art.rect([left, y], [WIDTH, 1.0], white(0.5));
             art.rect([left, y], [4.0, 1.0], PLAIN);
             art.rect([left + WIDTH - 4.0, y], [4.0, 1.0], PLAIN);
         }
-
-        let shown = if board.alive { 1.0 } else { 0.5 };
-        let middle = row + CARD / 2.0;
-        let (mine, text) = (ME.faded(shown), TEXT.faded(shown));
-        let face = format!("face:{}", board.face);
-        art.image(&face, [left + 1.0, row], [CARD, CARD - 1.0], white(shown));
-        let title = art.measure(Face::Medium, 9.0, "NAME", TITLE_SPACING);
-        let name = art.measure(Face::Medium, 12.0, &board.name, 0.0);
-        let head = top + HEAD / 2.0;
-        let at = [left + 77.0 + title[0] / 2.0, head];
-        art.centered_with(Face::Medium, 9.0, at, "NAME", PLAIN, NONE, TITLE_SPACING);
-        let at = [left + 75.0 + name[0] / 2.0, middle];
-        art.centered(Face::Medium, 12.0, at, &board.name, mine);
-        let mut x = left + COLUMNS;
-        for (k, c) in board.columns.iter().enumerate() {
-            let (at, size, tint) = band(x, c.width, if k % 2 == 1 { 0.3 } else { 0.5 });
-            art.rect(at, size, tint);
-            let at = [x + c.width / 2.0, head];
-            art.centered_with(Face::Medium, 9.0, at, &c.title, PLAIN, NONE, TITLE_SPACING);
-            let each = c.width / c.values.len().max(1) as f32;
-            for (k, v) in c.values.iter().enumerate() {
-                let at = [x + each * (k as f32 + 0.5), middle];
-                art.centered(Face::Medium, 11.0, at, v, mine);
+        for (r, _) in rows.iter().enumerate().filter(|(_, b)| b.me) {
+            let row = first + CARD * r as f32;
+            for y in [row, row + CARD - 1.0] {
+                art.rect([left, y], [WIDTH, 1.0], ME);
             }
-            if let Some(gun) = art.find(&format!("gun:{}", c.weapon)) {
-                // the weapon and, next to it, the shield
-                let s = (108.8 / gun.w).min(28.0 / gun.h).min(1.0);
-                let size = [gun.w * s, gun.h * s];
-                let at = [x + (c.width - 30.0 - size[0]) / 2.0, middle - size[1] / 2.0];
-                art.picture(Some(&gun), at, size, text, (false, false));
-                let at = [x + c.width - 25.0, middle - 10.0];
-                art.image("armor", at, [20.0, 20.0], text);
+            for x in [left, left + WIDTH - 1.0] {
+                art.rect([x, row], [1.0, CARD], ME);
             }
-            x += c.width;
-        }
-        for y in [row, foot - 1.0] {
-            art.rect([left, y], [WIDTH, 1.0], ME);
-        }
-        for x in [left, left + WIDTH - 1.0] {
-            art.rect([x, row], [1.0, CARD], ME);
         }
         let at = [left + WIDTH / 2.0, foot + FOOT / 2.0];
-        let place = &board.place;
         art.centered_with(Face::Regular, 9.0, at, place, PLAIN, NONE, TITLE_SPACING);
     }
 

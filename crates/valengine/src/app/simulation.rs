@@ -84,7 +84,7 @@ impl App {
 
     pub(super) fn simulate(&mut self) {
         let mut c = self.hands_command();
-        self.fight.bots.rules = self.mode.bot_rules(&self.settings, self.alive);
+        self.fight.bots.rules = self.bot_rules(self.alive);
         c.yaw = self.yaw;
         if let Some(d) = &self.fight.drill {
             c = d.steer(c);

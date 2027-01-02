@@ -55,8 +55,9 @@ impl GameMode {
             Self::Drill { bots, .. } => BotRules::clone(bots),
             _ => open_map(s),
         };
-        r.armor = s.bots_armor > 0.0;
-        r.shoot_back = s.bots_shoot > 0.0 && player_alive;
+        r.armor = s.bots_armor > 0.0 || r.everyone;
+        r.shoot_back = r.everyone || (s.bots_shoot > 0.0 && player_alive);
+        r.player_out = r.everyone && !player_alive;
         apply_rank(&mut r, s.bots_rank as usize);
         if matches!(self, Self::SkinsRange) {
             r.living = 5;
@@ -76,7 +77,7 @@ impl GameMode {
 
     pub fn endless_magazine(&self, s: &Settings) -> bool {
         match self {
-            Self::Drill { .. } => s.drill_ammo == 0.0,
+            Self::Drill { bots, .. } => s.drill_ammo == 0.0 && !bots.everyone,
             Self::Rhythm => true,
             _ => false,
         }
@@ -84,7 +85,7 @@ impl GameMode {
 
     pub fn endless_reserve(&self, s: &Settings) -> bool {
         match self {
-            Self::Drill { .. } => s.drill_ammo < 2.0,
+            Self::Drill { bots, .. } => s.drill_ammo < 2.0 && !bots.everyone,
             Self::Rhythm => false,
             _ => true,
         }

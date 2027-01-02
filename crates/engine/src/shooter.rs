@@ -20,6 +20,7 @@ use valengine::app::jobs::Later;
 use valengine::app::menu::{COLLECTION, Cursor, Shelf, typing::Clipboard};
 use valengine::app::{App, Options};
 use valengine::audio::mixer::{self, Output};
+use valengine::modes::ranks::RANKS;
 use valengine::settings::Settings;
 use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::window::{CursorIcon, Window};
@@ -45,10 +46,21 @@ pub struct Start {
     pub drill: Option<PathBuf>,
     /// So many bots on an open map.
     pub bots: u32,
+    /// Each against all, where the map has room for it. Otherwise a free game.
+    pub deathmatch: bool,
+    /// How good the bots are: 0 Iron to 8 Radiant. None: as the last time.
+    pub rank: Option<u32>,
+    /// Kills that win a deathmatch.
+    pub goal: Option<u32>,
     /// Its files were made by `pack`.
     pub ours: bool,
     /// One of our skins for all of our weapons. None: what each wore the last time.
     pub skin: Option<String>,
+}
+
+/// The names of the ranks, from the calmest bots to the best.
+pub fn ranks() -> impl Iterator<Item = &'static str> {
+    RANKS.iter().map(|r| r.name)
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -311,6 +323,7 @@ impl Shooter {
             clock: Some(Arc::new(move || clock.now())),
             keeps: !alone,
             drill: start.drill.clone(),
+            deathmatch: start.deathmatch,
             font: text,
             symbols,
             bold,
@@ -325,6 +338,12 @@ impl Shooter {
                     break;
                 }
             }
+        }
+        if let Some(r) = start.rank {
+            settings.bots_rank = r.min(RANKS.len() as u32 - 1) as f32;
+        }
+        if let Some(g) = start.goal {
+            settings.deathmatch_goal = g.clamp(5, 100) as f32;
         }
         let mut speakers = if alone || mute { None } else { AudioManager::new(AudioManagerSettings::default()).ok() };
         let app = open(r, size, &options, settings, &mut speakers, &time, window.as_ref());
@@ -365,6 +384,7 @@ impl Shooter {
         }
         self.options.weapon.clear();
         (self.options.drill, self.options.waits) = (next.drill, self.alone);
+        self.options.deathmatch = false;
         self.app.close();
         let settings = self.app.settings.clone();
         self.save();
@@ -571,7 +591,9 @@ impl Shooter {
         for k in &keys {
             self.hands.down[*k] = true;
         }
-        for _ in 0..steps {
+        for k in 0..steps {
+            // Effects grow older in the pictures, so one comes now and then. The rest would only cost time.
+            self.app.blind = !orbs && k % 8 != 0 && k + 2 < steps;
             if let Some(head) = aims {
                 self.app.look_at_bot(head);
             }
@@ -585,6 +607,10 @@ impl Shooter {
             draw(self)?;
         }
         self.hands = Input::default();
+        // The list of who is ahead stays for the picture after this.
+        if let Some(k) = self.app.key_for("scoreboard").filter(|k| self.alone && keys.contains(k)) {
+            self.hands.down[k] = true;
+        }
         self.time.run(!self.alone);
         Ok(self.report())
     }

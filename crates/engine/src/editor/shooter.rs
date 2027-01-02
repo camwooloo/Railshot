@@ -20,14 +20,30 @@ pub enum Ask {
 }
 
 /// What the person chose for playing with our own weapons.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct With {
+    /// Each against all, instead of a few bots in a free game.
+    pub deathmatch: bool,
     pub bots: u32,
+    /// How good the bots are, from 0.
+    pub rank: u32,
+    pub goal: u32,
     /// For every weapon. None: what each wore the last time, and without letters none at all.
     pub skin: Option<String>,
 }
 
+impl With {
+    /// The open scene, played this way.
+    pub fn start(self) -> shooter::Start {
+        let With { deathmatch, bots, rank, goal, skin } = self;
+        shooter::Start { map: shooter::SCENE.into(), ours: true, deathmatch, bots, rank: Some(rank), goal: Some(goal), skin, ..Default::default() }
+    }
+}
+
 const BOTS: f32 = 4.0;
+/// Bronze, who leaves somebody new some time to react.
+const RANK: u32 = 1;
+const KILLS: f32 = 40.0;
 
 #[derive(Default)]
 pub struct Page {
@@ -37,6 +53,10 @@ pub struct Page {
     pub said: Option<Result<String, String>>,
     /// How many bots there are. None: as many as usual.
     bots: Option<f32>,
+    /// A few bots and no match. Otherwise a deathmatch.
+    free: bool,
+    rank: Option<u32>,
+    kills: Option<f32>,
     skin: Option<String>,
 }
 
@@ -46,7 +66,13 @@ impl Page {
         self.looked = None;
     }
     fn with(&self) -> With {
-        With { bots: self.bots.unwrap_or(BOTS) as u32, skin: self.skin.clone() }
+        With {
+            deathmatch: !self.free,
+            bots: self.bots.unwrap_or(BOTS) as u32,
+            rank: self.rank.unwrap_or(RANK),
+            goal: self.kills.unwrap_or(KILLS) as u32,
+            skin: self.skin.clone(),
+        }
     }
     /// As if somebody had chosen a folder.
     #[cfg(test)]
@@ -79,9 +105,22 @@ impl Editor {
                 actions.push(Do::Shooter(Ask::Ours(page.with())));
             }
             w::about(ui, &c, "With the weapons of Railshot: ten guns and a knife, and bots to shoot at. They belong to nobody else, so you can make your own games with them.");
-            let mut bots = page.bots.unwrap_or(BOTS);
-            if w::slider(ui, &c, "Bots", "How many there are at the same time. They come back after a moment.", &mut bots, (0.0, 10.0), "", Some(BOTS)) {
-                page.bots = Some(bots.round());
+            w::choice(ui, &c, "Play", &mut page.free, &[(false, "Deathmatch"), (true, "Free")]);
+            if page.free {
+                let mut bots = page.bots.unwrap_or(BOTS);
+                if w::slider(ui, &c, "Bots", "How many there are at the same time. They come back after a moment.", &mut bots, (0.0, 10.0), "", Some(BOTS)) {
+                    page.bots = Some(bots.round());
+                }
+            } else {
+                let mut kills = page.kills.unwrap_or(KILLS);
+                if w::slider(ui, &c, "Kills to win", "You against thirteen bots, each against all. Nobody can hurt you in the first seconds of each life. Places too small for it are played freely.", &mut kills, (5.0, 100.0), "", Some(KILLS)) {
+                    page.kills = Some(kills.round());
+                }
+            }
+            let ranks: Vec<_> = shooter::ranks().map(|r| (r.to_string(), String::new())).collect();
+            let now = ranks.get(page.rank.unwrap_or(RANK) as usize).map_or("", |r| &r.0);
+            if let Some(k) = w::list(ui, &c, "Bots play like", "How fast they react and how well they aim, from Iron to Radiant.", now, &ranks) {
+                page.rank = Some(k as u32);
             }
             let first = [("As the last time", None), ("None", Some(""))].map(|(n, k)| (n.to_string(), k.map(String::from)));
             let all: Vec<_> = first.into_iter().chain(skins.iter().map(|s| (w::spoken(s), Some(s.clone())))).collect();

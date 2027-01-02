@@ -160,6 +160,7 @@ impl App {
             "menu_open": self.ui.menu_open,
             "buy_menu_open": self.ui.shop_open,
             "drill": self.fight.drill.as_ref().map(|_| self.drill_title.as_str()),
+            "deathmatch": self.report_deathmatch(),
             "rhythm": self.song_report(),
             "editing_a_drill": self.editor.is_some(),
             "seconds_played": tenth(self.match_time as f32),

@@ -3,6 +3,7 @@
 mod abilities;
 mod chat;
 mod combat;
+mod deathmatch;
 mod drawing;
 mod drills;
 mod editor;
@@ -123,6 +124,8 @@ pub struct Options {
     pub keeps: bool,
     /// Played as soon as the map is open.
     pub drill: Option<PathBuf>,
+    /// Each against all, as soon as the map is open. `bots` counts where there is no room for it.
+    pub deathmatch: bool,
     /// The font of the interface, and others for the letters it lacks.
     pub font: Arc<[u8]>,
     pub symbols: Vec<Arc<[u8]>>,
@@ -218,6 +221,10 @@ pub struct App {
     editor: Option<Box<DrillEditor>>,
     editor_key: bool,
     drill_title: String,
+    /// Of the deathmatch.
+    moment: deathmatch::Moment,
+    /// The next frames go on without a picture, which nobody would see.
+    pub blind: bool,
     /// Where one starts in the map without a drill.
     drill_home: Option<(Player, f32)>,
     /// The last one seen.
@@ -323,6 +330,8 @@ pub struct App {
     died_at: f64,
     /// Seconds played since the match began.
     match_time: f64,
+    /// The same, when this life of the player began.
+    stood_at: f64,
     trigger_released: bool,
     jump_requested: bool,
     keys: input::Hands,
@@ -492,6 +501,8 @@ impl App {
             editor: None,
             editor_key: false,
             drill_title: String::new(),
+            moment: deathmatch::Moment::default(),
+            blind: false,
             drill_home: None,
             drill_streak: 0,
             round_ended: false,
@@ -567,6 +578,7 @@ impl App {
             deaths: 0,
             died_at: 0.0,
             match_time: 0.0,
+            stood_at: 0.0,
             trigger_released: true,
             jump_requested: false,
             keys: input::Hands::default(),
@@ -740,11 +752,13 @@ impl App {
         self.poll_weapons();
         // in a drill, the end of the round is what brings the player back
         let back = match &self.fight.drill {
-            Some(d) => d.over(),
+            Some(d) => d.over() && d.deathmatch().is_none(),
             None => self.life <= 0.0 && self.time - self.died_at > RESPAWN_DELAY,
         };
         if self.playing() && back {
             self.respawn();
+        } else if self.playing() {
+            self.turn_deathmatch();
         }
         self.alive = self.life > 0.0;
         // The menus change what is open during the frame; the decisions of this frame use what was open at its start.
@@ -787,6 +801,7 @@ impl App {
         let runs = playing && self.fight.drill.is_some() && !self.fight.waits();
         self.see_spike(runs);
         self.rhythm_kills();
+        self.step_deathmatch();
         self.drill_kills();
         if playing && (self.fight.drill.is_some() || !self.ui.shop_open) {
             self.narrate();
@@ -812,6 +827,9 @@ impl App {
             r.build_canvas();
         }
         self.clock.sum.0 += begun.elapsed().as_secs_f64() * 1000.0;
+        if self.blind {
+            return;
+        }
         let begun = std::time::Instant::now();
         self.render_world(window, playing);
         if let Some(h) = &self.hud {

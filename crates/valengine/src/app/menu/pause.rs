@@ -201,7 +201,7 @@ impl App {
         }
         let drills = self.takes_drills();
         let names: &[&str] = if drills {
-            &["ATTACK", "DEFENSE", "OPTIONS", "SKIN TEST"]
+            &["ATTACK", "DEFENSE", "DEATHMATCH", "OPTIONS", "SKIN TEST"]
         } else if self.fight.rhythm.is_some() {
             &["SONGS", "SKIN TEST"]
         } else if self.level.is_skins_range {
@@ -217,6 +217,9 @@ impl App {
             return self.skin_test_rows(kit);
         }
         if sub == 2 {
+            return self.deathmatch_page(kit);
+        }
+        if sub == 3 {
             kit.begin_list("options", UNDER_SUBTABS);
             kit.section("DRILLS");
             self.drill_rows(kit);

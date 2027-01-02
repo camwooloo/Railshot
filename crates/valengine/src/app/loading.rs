@@ -244,7 +244,9 @@ impl App {
                 self.fight.bots.rules = self.mode.bot_rules(&self.settings, true);
             }
             // a drill needs to know how one walks through the map
-            6 if self.options.drill.is_some() && self.ways_loading.is_going() => {
+            6 if (self.options.drill.is_some() || self.options.deathmatch)
+                && self.ways_loading.is_going() =>
+            {
                 let Some(w) = self.ways_loading.take(waits) else {
                     return true;
                 };
@@ -257,6 +259,8 @@ impl App {
                 self.start_chat();
                 if let Some(d) = self.options.drill.take() {
                     self.play_drill(&d);
+                } else if self.options.deathmatch {
+                    self.play_deathmatch();
                 }
                 self.opening.going = false;
                 return false;

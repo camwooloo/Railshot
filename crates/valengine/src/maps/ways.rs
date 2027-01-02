@@ -80,6 +80,38 @@ impl Ways {
         &self.points[i as usize].to
     }
 
+    /// The points one can walk to from there and back again.
+    pub fn around_from(&self, start: i32) -> Vec<i32> {
+        let Ok(start) = usize::try_from(start) else {
+            return Vec::new();
+        };
+        let mut back: Vec<Vec<i32>> = vec![Vec::new(); self.points.len()];
+        for (i, p) in self.points.iter().enumerate() {
+            for &to in &p.to {
+                back[to as usize].push(i as i32);
+            }
+        }
+        let reached = |next: &dyn Fn(usize) -> Vec<i32>| {
+            let mut seen = vec![false; self.points.len()];
+            let mut all = vec![start];
+            seen[start] = true;
+            while let Some(i) = all.pop() {
+                for to in next(i) {
+                    if !std::mem::replace(&mut seen[to as usize], true) {
+                        all.push(to as usize);
+                    }
+                }
+            }
+            seen
+        };
+        let there = reached(&|i| self.points[i].to.clone());
+        let home = reached(&|i| back[i].clone());
+        (0..self.points.len())
+            .filter(|&i| there[i] && home[i])
+            .map(|i| i as i32)
+            .collect()
+    }
+
     fn known(&self, x: i32, y: i32, z: f32) -> i32 {
         let here = self.cells.get(&cell(x, y));
         here.into_iter()

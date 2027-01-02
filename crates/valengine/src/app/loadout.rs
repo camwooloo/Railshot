@@ -345,7 +345,12 @@ impl App {
             return;
         }
         self.agents_used.clear();
-        let used = f.bots.list.iter().filter(|b| b.exists).map(|b| b.agent);
+        let used = f
+            .bots
+            .list
+            .iter()
+            .filter(|b| b.exists || f.bots.rules.everyone)
+            .map(|b| b.agent);
         self.agents_used.extend(used);
         let living = f.bots.rules.living as usize;
         (l.agents).step(&self.agents_used, living, self.options.waits);

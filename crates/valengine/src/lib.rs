@@ -8,6 +8,7 @@ pub mod app;
 pub mod assets;
 pub mod audio;
 pub mod bots;
+pub mod deathmatch;
 pub mod drills;
 pub mod files;
 pub mod heap;
