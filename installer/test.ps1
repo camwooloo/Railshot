@@ -53,7 +53,7 @@ Start-Sleep 3; Picture "4-start"
 Leave
 
 Write-Host "--- every page, in one window"
-foreach ($page in $(if (-not $Short) { "scene", "land", "characters", "looks", "blocks", "effects", "menus", "cutscenes", "music", "controls" })) {
+foreach ($page in $(if (-not $Short) { "scene", "land", "characters", "looks", "graphics", "blocks", "assets", "effects", "menus", "cutscenes", "music", "controls", "roblox", "unreal" })) {
     Start-Process "$app\railshot.exe" "--program --mute --quality low --root `"$HOME\Railshot\My game`" --open $page"
     Until "the page $page opens" 90 { Windows "Railshot" }
     Check "in one window" (@(Windows "Railshot").Count -eq 1)

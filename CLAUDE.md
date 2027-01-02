@@ -8,7 +8,7 @@ The plan and the order of work are in `PLAN.md`. The engine has no look of its o
 
 ```powershell
 .\target\release\railshot.exe          # play (F1 editor, F11 full screen, Esc frees the mouse)
-.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, looks, blocks, assets, effects, menus, cutscenes, music, controls, roblox or unreal starts there
+.\target\release\railshot.exe --program  # the program as people see it, with all its pages. --open scene, land, characters, looks, graphics, blocks, assets, effects, menus, cutscenes, music, controls, roblox or unreal starts there
 .\target\release\railshot.exe --edit   # start in the editor
 .\target\release\railshot.exe --game village-quest   # a starter game
 .\target\release\railshot.exe --help   # all options
