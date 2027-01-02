@@ -834,6 +834,20 @@ impl Doc {
         }
     }
 
+    /// Take back what was changed since the last undo step, as if it had never been.
+    pub fn give_back(&mut self) {
+        if let Some(old) = self.before.take() {
+            self.scene = old;
+            self.after_undo();
+        }
+    }
+    /// The last undo step goes on: what follows belongs to it until the next `commit`.
+    pub fn go_on(&mut self) {
+        if self.before.is_none() {
+            self.before = self.undo.pop();
+        }
+    }
+
     pub fn undo(&mut self) -> bool {
         self.commit();
         let Some(old) = self.undo.pop() else { return false };
@@ -1253,7 +1267,11 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
         "place" => {
             let at = spot_of(&op["at"], "at", scene)? + Vec3::Y * op["above"].as_f64().unwrap_or(0.0) as f32;
             let o = placed(op, &json!(at.to_array()), op["yaw"].as_f64().unwrap_or(0.0) as f32, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
-            Ok(json!({ "added": scene.add(o) }))
+            let id = scene.add(o);
+            if op["snap"] == true {
+                crate::snap::change(scene, &json!({ "id": id, "reach": op["reach"], "grid": op["grid"] }))?;
+            }
+            Ok(json!({ "added": id }))
         }
         "row" => {
             let (from, to) = (place_of(&op["from"], "from")?, place_of(&op["to"], "to")?);
@@ -1290,6 +1308,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
         "enemy" => crate::foes::change(scene, op, library),
         "lanes" => crate::lanes::change(scene, op, library),
         "plan" => crate::plan::change(scene, op, library),
+        "snap" => crate::snap::change(scene, op),
         "match" => crate::lanes::change::change(scene, op, library),
         "weapons" => crate::arms::change(scene, op, library),
         "delete" => {

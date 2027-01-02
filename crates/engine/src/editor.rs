@@ -2,6 +2,7 @@
 
 mod assets;
 mod blocks;
+pub mod builder;
 mod characters;
 mod controls;
 mod curves;
@@ -158,6 +159,9 @@ pub struct Editor {
     stage: stage::Stage,
     pictures: pictures::Pictures,
     export: Option<export::Card>,
+    /// Somebody builds from inside the map.
+    builder: Option<builder::Builder>,
+    wants_in: bool,
 }
 
 struct Glide {
@@ -204,6 +208,8 @@ impl Editor {
             stage: Default::default(),
             pictures: Default::default(),
             export: None,
+            builder: None,
+            wants_in: false,
         }
     }
 
@@ -309,6 +315,9 @@ impl Editor {
         View { eye: self.eye, rot: Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch), fov: self.fov }
     }
     pub fn look(&mut self, right: f32, down: f32) {
+        if self.turn_held(right, down) {
+            return;
+        }
         self.yaw = (self.yaw - right).rem_euclid(std::f32::consts::TAU);
         self.pitch = (self.pitch - down).clamp(-1.55, 1.55);
     }
@@ -376,6 +385,14 @@ impl Editor {
         }
         (self.colours, self.view) = (home.colours(), Rect::NOTHING);
         let mut actions = vec![];
+        if self.builder.is_some() {
+            self.home = Some(home);
+            self.builder_view(ui, doc, facts.ready, &mut actions);
+            if !self.carrying() {
+                doc.commit();
+            }
+            return actions;
+        }
         if self.waiting.is_none() && self.export.is_none() {
             self.keys(ui, doc, home.desk, &mut actions);
         }
@@ -432,6 +449,9 @@ impl Editor {
             }
         }
         self.home = Some(home);
+        if std::mem::take(&mut self.wants_in) && self.waiting.is_none() {
+            self.build(doc);
+        }
         self.export_card(ui, doc, &mut actions);
         self.question(ui, doc, &mut actions);
         // Letting go of the mouse or a text field ends one undo step.
@@ -585,6 +605,9 @@ impl Editor {
         }
         if hit(Modifiers::COMMAND, Key::S) {
             actions.push(save(doc));
+        }
+        if matches!(desk, Some(Desk::Scene | Desk::Map)) && hit(Modifiers::NONE, Key::B) {
+            self.wants_in = true;
         }
         if desk == Some(Desk::Scene) {
             self.scene_keys(ui, doc);
@@ -917,6 +940,133 @@ mod tests {
         }
     }
 
+    /// Flies through a small place and builds there with keys, mouse and gamepad.
+    #[test]
+    fn somebody_builds_from_inside() {
+        use super::builder::Mods;
+        let mut d = Bench::new("inside");
+        d.doc.edit(|s, _| {
+            s.objects.clear();
+            s.scripts.clear();
+            s.add(Object { name: "Ground".into(), position: [0.0, -0.5, 0.0], size: [40.0, 1.0, 40.0], locked: true, ..Default::default() });
+            s.add(Object { name: "Wall".into(), position: [0.0, 1.5, -4.0], size: [12.0, 3.0, 0.5], ..Default::default() });
+            s.add(Object { name: "Crate".into(), position: [2.0, 0.5, 0.0], size: [1.0; 3], ..Default::default() });
+            Ok(())
+        }).unwrap();
+        let [wall, one] = ["Wall", "Crate"].map(|n| d.doc.scene.objects.iter().find(|o| o.name == n).unwrap().id);
+        d.key(egui::Key::B, Modifiers::NONE);
+        d.frame(vec![]);
+        assert!(d.editor.building() && d.editor.takes_mouse());
+        assert_eq!(d.editor.view.size(), d.size, "the whole window");
+        let none = Mods::default();
+        let tap = |d: &mut Bench, k: &str| [true, false].into_iter().for_each(|on| d.editor.press(k, on, none, &mut d.doc));
+        let wait = |d: &mut Bench| (0..30).for_each(|_| {
+            d.editor.step_building(1.0 / 30.0, Vec3::ZERO, false, [0.0; 2], &mut d.doc);
+            d.frame(vec![]);
+        });
+        let aim = |d: &mut Bench, eye: [f32; 3], at: [f32; 3]| {
+            d.editor.glide = None;
+            d.editor.eye = eye.into();
+            d.editor.look_at(at.into());
+            d.editor.step_building(0.001, Vec3::ZERO, false, [0.0; 2], &mut d.doc);
+        };
+        let at = |d: &Bench, id: u32| d.doc.scene.get(id).unwrap().pos();
+
+        // Nothing happens to the ground.
+        aim(&mut d, [2.0, 2.0, 6.0], [2.0, 0.0, 4.0]);
+        tap(&mut d, "mouse1");
+        assert_eq!(d.editor.in_hand(), None);
+        // Taken and set down at once, it is where it was.
+        aim(&mut d, [2.0, 2.0, 6.0], [2.0, 0.6, 0.5]);
+        tap(&mut d, "mouse1");
+        assert_eq!(d.editor.in_hand(), Some(one));
+        wait(&mut d);
+        tap(&mut d, "mouse1");
+        assert_eq!((d.editor.in_hand(), at(&d, one)), (None, Vec3::new(2.0, 0.5, 0.0)));
+        assert!(!d.doc.scene.get(one).unwrap().locked);
+        // Carried to the wall, it stands on the ground against it.
+        tap(&mut d, "mouse1");
+        d.editor.wheel(6.0, none, &mut d.doc);
+        d.editor.look_at(Vec3::new(-1.0, 0.1, -3.4));
+        wait(&mut d);
+        assert!((at(&d, one).z + 3.25).abs() < 0.01 && (at(&d, one).y - 0.5).abs() < 0.01, "{:?}", at(&d, one));
+        tap(&mut d, "e");
+        wait(&mut d);
+        assert!((d.doc.scene.get(one).unwrap().rotation[1].abs() - 45.0).abs() < 0.1);
+        tap(&mut d, "mouse1");
+        let set = at(&d, one);
+        let ctrl = Mods { ctrl: true, ..none };
+        d.editor.press("z", true, ctrl, &mut d.doc);
+        assert_eq!(at(&d, one), Vec3::new(2.0, 0.5, 0.0), "all of it is one undo step");
+        d.editor.press("y", true, ctrl, &mut d.doc);
+        assert_eq!(at(&d, one), set);
+        // Put back as if nothing had been.
+        aim(&mut d, [0.0, 2.0, 3.0], [-5.0, 2.0, -4.0]);
+        tap(&mut d, "mouse1");
+        assert_eq!(d.editor.in_hand(), Some(wall));
+        d.editor.look_at(Vec3::new(5.0, 2.0, 3.0));
+        wait(&mut d);
+        assert!(at(&d, wall).x > 1.0);
+        tap(&mut d, "escape");
+        assert_eq!((at(&d, wall), d.editor.building()), (Vec3::new(0.0, 1.5, -4.0), true));
+        // A new piece under its number, two copies of it in a row, and the last one taken away again.
+        let count = |d: &Bench| d.doc.scene.objects.len();
+        let before = count(&d);
+        aim(&mut d, [5.0, 2.0, 9.0], [5.0, 0.0, 5.0]);
+        tap(&mut d, "1");
+        wait(&mut d);
+        assert_eq!(count(&d), before + 1);
+        for x in [7.0, 9.0] {
+            tap(&mut d, "f");
+            d.editor.look_at(Vec3::new(x, 0.0, 5.0));
+            wait(&mut d);
+        }
+        assert_eq!(count(&d), before + 3);
+        tap(&mut d, "x");
+        assert_eq!((count(&d), d.editor.in_hand()), (before + 2, None));
+        d.editor.press("z", true, ctrl, &mut d.doc);
+        assert_eq!(count(&d), before + 1, "every piece is a step");
+        // With the trigger of a gamepad, and turned with the other one.
+        aim(&mut d, [5.0, 2.0, 9.0], [5.0, 0.6, 5.0]);
+        d.editor.step_building(0.01, Vec3::ZERO, false, [1.0, 0.0], &mut d.doc);
+        assert!(d.editor.in_hand().is_some());
+        let yaw = d.editor.yaw;
+        d.editor.look(0.5, 0.0);
+        assert_eq!(d.editor.yaw, yaw, "it turns, and the view doesn't");
+        d.editor.step_building(0.01, Vec3::ZERO, false, [0.0; 2], &mut d.doc);
+        assert!(d.editor.in_hand().is_none());
+        assert!(d.doc.scene.objects.last().unwrap().rotation[1].abs() > 10.0);
+        // Held up in the air and let down.
+        aim(&mut d, [-8.0, 4.0, 9.0], [-8.0, 5.0, 0.0]);
+        tap(&mut d, "1");
+        wait(&mut d);
+        let id = d.editor.in_hand().unwrap();
+        assert!(at(&d, id).y > 2.0);
+        tap(&mut d, "v");
+        assert!(d.editor.in_hand().is_none() && (at(&d, id).y - d.doc.scene.get(id).unwrap().size[1] * 0.5).abs() < 1e-3);
+        // All pieces: a press on a card puts it into the hand.
+        tap(&mut d, "tab");
+        assert!(!d.editor.takes_mouse());
+        for _ in 0..3 {
+            d.frame(vec![]);
+        }
+        let card = buttons(&d).into_iter().filter(|b| b.1.y > 200.0 && b.1.y < 300.0 && b.1.x < 800.0).map(|b| b.1).next().unwrap();
+        let before = count(&d);
+        d.mouse(card, card);
+        assert_eq!((count(&d), d.editor.in_hand().is_some(), d.editor.takes_mouse()), (before + 1, true, true));
+        // Played from here, and built on where the player stood.
+        tap(&mut d, "escape");
+        aim(&mut d, [-6.0, 4.0, 3.0], [-6.0, 4.0, -3.0]);
+        let way = d.editor.start_here(&d.doc);
+        assert!((Vec3::from(way.at.unwrap()) - Vec3::new(-6.0, 0.05, 3.0)).length() < 0.01, "{way:?}");
+        d.editor.build_on(View { eye: Vec3::new(1.0, 1.7, 8.0), rot: Quat::from_rotation_y(0.5), fov: 1.2 });
+        assert!((d.editor.eye.z, (d.editor.yaw - 0.5).abs() < 1e-3) == (8.0, true));
+        tap(&mut d, "escape");
+        d.frame(vec![]);
+        assert!(!d.editor.building() && !d.editor.takes_mouse());
+        assert!(d.editor.start_here(&d.doc).at.is_none());
+    }
+
     #[test]
     fn select_move_undo_and_delete_with_the_mouse() {
         let mut d = Bench::new("mouse");
@@ -1221,6 +1371,7 @@ mod tests {
                     }
                     // One of the buttons hides all others.
                     d.editor.scene.bare = false;
+                    d.editor.stop_building(&mut d.doc);
                     d.editor.land.show_panels();
                     d.editor.home.as_mut().unwrap().open(Some(desk));
                     d.frame(vec![]);

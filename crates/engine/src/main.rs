@@ -56,6 +56,7 @@ mod save;
 mod scene;
 mod script;
 mod ship;
+mod snap;
 mod solid;
 mod sound;
 mod starters;

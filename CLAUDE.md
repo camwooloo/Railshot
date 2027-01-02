@@ -75,6 +75,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `land.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `assets.rs`, `effects.rs`, `menus.rs`, `cutscenes.rs`, each around one picture of the renderer, `controls.rs` for buttons and saved games, and `scripts.rs` for the scripts of every game. `roblox.rs` has the settings and the export of games for Roblox. `widgets.rs` is every control, `curves.rs` curves and colour bars, `view.rs` the handles, `stage.rs` the turntable, `pull.rs` pulling at moving parts, `pictures.rs` portraits. Music is in `studio/panel.rs` |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
 | `graphics.rs`, `editor/graphics.rs` | The list of all graphics options by their known names, with costs and presets, for the Graphics page and AI tools. Values live in `look.rs` (per scene), `detail.rs` (`graphics.json`, per project) or with the renderer |
+| `editor/builder.rs`, `snap.rs` | Building from inside a map: flying, taking, carrying and setting down, and how things find their neighbours |
 | `plan.rs`, `plan/`, `editor/map.rs` | Maps drawn as a plan: `plan.rs` the format and what it tells about a map, `draw.rs` strokes, mirroring and ready layouts, `build.rs` and `places.json` what each kind of place is built of. The page is `editor/map.rs`, under Map in World |
 | `dome.rs` | Pictures of a whole sky (HDRI) from the project's `skies` folder, which take the place of the painted sky |
 | `strew.rs` | Clutter on floors and broken edges on walls: small real shapes that are only drawn, placed by chance that is the same each time |
@@ -163,6 +164,15 @@ The page under Map in Scene does the same by hand. Read `plan_guide` first.
 - `closed` puts a ceiling over everything and lamps below it. `names` gives places names. The page hides roofs and uses an even light, which change nothing in the scene.
 - It is for all kinds of games. What belongs to one kind, such as weapons or rules for rounds, stays outside and finds its places by the names of the objects (`spawn...`) and by the data of `Plan`.
 - After a change: `cargo test -p railshot plan::`, `DESK=Map cargo test -p railshot every_button`, and pictures of the page with `DESIGNER=folder cargo test -p railshot a_map_is_painted`.
+
+## Building from inside
+
+"Build inside" (B) on the pages Scene and Map fills the window with the place itself (`editor/builder.rs`): fly, take what you look at, carry, turn, copy and set it down, with keys and mouse or a gamepad.
+F1 plays from where you are, and goes back to building where the player stood. The list of keys is in `signs`, and what each does in `press`, where every device gets the same names.
+- `snap.rs` finds what one looks at, by the real triangles of a model, and where something fits: side against side, flush, or on the grid. AI tools have the same with the change `snap`, `"snap": true` in `place`, and `play` with `at`.
+- From taking to setting down is one undo step: nothing is committed while `carrying()`. `Doc::give_back` puts it back, and `Doc::go_on` lets a new piece and its way to its place be one step.
+- The ground, roofs and raised ground of a plan can't be taken (`is_ground`). Other pieces of a plan can, and stay where a person puts them until their square is painted again.
+- Everything here runs only while somebody builds. After a change: `cargo test -p railshot somebody_builds` and `snap::`.
 
 ## Fast movement
 

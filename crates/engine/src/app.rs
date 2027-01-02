@@ -7,6 +7,7 @@ use crate::audio::Audio;
 use crate::world::{How, PLAYER, Sound};
 use crate::controls::Controls;
 use crate::doc::{self, Doc};
+use crate::editor::builder::Mods;
 use crate::editor::{Action, Editor, Facts, Next};
 use crate::graphics;
 use crate::pad::{Held, Pad};
@@ -536,7 +537,7 @@ impl Engine {
             engine.play_soon = true;
             return Ok(engine);
         } else if !args.edit {
-            engine.start_play();
+            engine.start_play(&Way::default());
         }
         let home = if args.program { Home::new(engine.doc.root.clone())? } else { Home::guest(engine.doc.root.clone()) };
         engine.editor.move_in(home, args.open.or((!args.program).then_some(Desk::Scene)));
@@ -704,11 +705,11 @@ impl Engine {
     }
 
     /// A new game from the start of the open scene.
-    fn start_play(&mut self) {
+    fn start_play(&mut self, way: &Way) {
         self.still = None;
         // It goes on with the same group of players.
         let discord = self.play.take().map(|p| std::mem::take(&mut p.game_mut().world.discord)).unwrap_or_default();
-        self.go_on(Before { discord, store: self.store.clone(), session: Session::default() }, None, &Way::default());
+        self.go_on(Before { discord, store: self.store.clone(), session: Session::default() }, None, way);
     }
     /// Play the open scene with what came before it, and as it was saved if it was.
     fn go_on(&mut self, before: Before, state: Option<(Snapshot, Option<Way>)>, way: &Way) {
@@ -835,6 +836,9 @@ impl Engine {
             if g.world.roblox.is_some() || g.log.errors > 0 {
                 self.editor.scripts.keep_log(&g.log.lines.iter().map(|l| l.1.clone()).collect::<Vec<_>>());
             }
+        }
+        if let Some(p) = &self.play {
+            self.editor.build_on(p.view());
         }
         self.play = None;
         self.store.flush();
@@ -980,6 +984,9 @@ impl Engine {
                     _ => 3,
                 };
                 let down = state == ElementState::Pressed;
+                if self.for_builder(&format!("mouse{number}"), down) {
+                    return;
+                }
                 if self.new_button(&format!("mouse{number}"), down) || self.heard(&format!("mouse{number}"), down) {
                     // It is the new one for an action.
                 } else if self.over_bar() || down && self.has_menu() {
@@ -995,6 +1002,14 @@ impl Engine {
                 if self.play.is_none() && button == MouseButton::Right && state == ElementState::Released {
                     self.editor.flying = false;
                 }
+            }
+            WindowEvent::MouseWheel { delta, .. } if self.play.is_none() && self.editor.building() => {
+                let lines = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => if y == 0.0 { x } else { y },
+                    MouseScrollDelta::PixelDelta(at) => at.y as f32 / 40.0,
+                };
+                let mods = self.mods();
+                self.editor.wheel(lines, mods, &mut self.doc);
             }
             WindowEvent::MouseWheel { delta, .. } if self.is_roblox() => {
                 let lines = match delta {
@@ -1029,10 +1044,15 @@ impl Engine {
                 }
                 if event.state == ElementState::Released {
                     self.keys.remove(&key);
+                    self.for_builder(&key_name(key), false);
                     return;
                 }
                 self.keys.insert(key);
                 if event.repeat {
+                    return;
+                }
+                // The window's own keys work there too.
+                if !matches!(key, KeyCode::F1 | KeyCode::F5 | KeyCode::F11) && self.for_builder(&key_name(key), true) {
                     return;
                 }
                 match key {
@@ -1146,8 +1166,14 @@ impl Engine {
             hold(input, &self.held);
         } else if self.focused {
             for (name, down) in &news.presses {
-                self.heard(name, *down);
+                // The triggers are looked at with their strength.
+                if matches!(*name, "pad_lt" | "pad_rt") || !self.for_builder(name, *down) {
+                    self.heard(name, *down);
+                }
             }
+        }
+        if self.play.is_some() && self.editor.building() && news.presses.contains(&("pad_back", true)) {
+            self.stop_play();
         }
     }
 
@@ -1175,6 +1201,40 @@ impl Engine {
         self.keys.contains(&KeyCode::ShiftLeft)
     }
 
+    fn mods(&self) -> Mods {
+        let any = |a, b| self.keys.contains(&a) || self.keys.contains(&b);
+        Mods { shift: any(KeyCode::ShiftLeft, KeyCode::ShiftRight), ctrl: any(KeyCode::ControlLeft, KeyCode::ControlRight), alt: any(KeyCode::AltLeft, KeyCode::AltRight) }
+    }
+    /// Somebody builds from inside the map: fly with the keys or the sticks of a gamepad.
+    fn build(&mut self, dt: f32) {
+        let m = self.mods();
+        let on = |b: &str| self.held.buttons.contains(b) as u32 as f32;
+        let dead = |v: Vec2| if v.length() < 0.16 { Vec2::ZERO } else { v };
+        let (go, turn) = (dead(self.held.sticks[0]), dead(self.held.sticks[1]));
+        let keys = if m.ctrl { Vec3::ZERO } else {
+            // Q and E turn what is in the hand, and lead down and up without anything in it.
+            let (e, q) = if self.editor.carrying() { (0.0, 0.0) } else { (self.key(KeyCode::KeyE), self.key(KeyCode::KeyQ)) };
+            Vec3::new(self.key(KeyCode::KeyD) - self.key(KeyCode::KeyA), self.key(KeyCode::Space) + e - self.key(KeyCode::KeyC) - q, self.key(KeyCode::KeyS) - self.key(KeyCode::KeyW))
+        };
+        let wish = keys + Vec3::new(go.x, on("pad_rb") - on("pad_lb"), -go.y);
+        if turn != Vec2::ZERO && self.editor.takes_mouse() {
+            let t = self.store.taste();
+            let speed = turn * turn.length() * self.store.controls().stick_turn.to_radians() * t.stick_speed * dt;
+            self.editor.look(speed.x, if t.invert_look { speed.y } else { -speed.y } * 0.62);
+        }
+        self.editor.step_building(dt, wish, m.shift || on("pad_ls") > 0.0, self.held.triggers, &mut self.doc);
+    }
+    /// A button goes to whoever builds from inside the map. Says whether there is somebody.
+    fn for_builder(&mut self, name: &str, down: bool) -> bool {
+        let building = self.play.is_none() && self.editor.building();
+        if building {
+            let mods = self.mods();
+            self.editor.press(name, down, mods, &mut self.doc);
+            self.paint_at = Instant::now();
+        }
+        building
+    }
+
     /// `picture` asks for a drawn frame even when there is no window.
     fn frame(&mut self, picture: bool, el: &ActiveEventLoop) -> Result<(), String> {
         if let Some(r) = &self.renderer {
@@ -1188,7 +1248,8 @@ impl Engine {
         self.know_detail();
         if self.play_soon && self.renderer.is_some() {
             self.play_soon = false;
-            self.start_play();
+            let way = self.editor.start_here(&self.doc);
+            self.start_play(&way);
             self.capture(self.takes_mouse());
         }
         if self.calm() && !picture && now < self.paint_at {
@@ -1227,8 +1288,10 @@ impl Engine {
         if self.play.is_some() {
             self.advance(now, dt, if self.bench.is_some() { Input::default() } else { input }, el)?;
         } else {
-            self.capture(self.editor.flying);
-            if self.editor.flying {
+            self.capture(self.editor.flying || self.focused && self.editor.takes_mouse());
+            if self.editor.building() {
+                self.build(dt);
+            } else if self.editor.flying {
                 let up = self.key(KeyCode::KeyE) - self.key(KeyCode::KeyQ);
                 let fast = self.shift();
                 let (right, back) = (self.key(KeyCode::KeyD) - self.key(KeyCode::KeyA), self.key(KeyCode::KeyS) - self.key(KeyCode::KeyW));
@@ -2140,7 +2203,7 @@ impl Engine {
             r.hurry();
         }
         let was_playing = self.play.is_some();
-        self.start_play();
+        self.start_play(&Way::default());
         if let Some(p) = &self.play {
             // A title screen would keep the game still.
             p.game_mut().world.menus.close();
@@ -2429,7 +2492,7 @@ impl Engine {
                     return drop(r.reply.send(Err("the engine is busy with a walk or a benchmark".into())));
                 }
                 if self.play.is_none() {
-                    self.start_play();
+                    self.start_play(&Way::default());
                 }
                 if self.play.as_ref().is_some_and(|p| p.game().world.menus.pauses()) {
                     return drop(r.reply.send(Err("a menu is open, and the game stands still behind it. press_menu shows what can be pressed".into())));
@@ -2496,7 +2559,7 @@ impl Engine {
         }
         let warnings = self.doc.load(args["name"].as_str().ok_or("'name' is needed")?)?;
         if self.play.is_some() {
-            self.start_play();
+            self.start_play(&Way::default());
         }
         Ok(json!({ "opened": self.doc.file, "objects": self.doc.scene.objects.len(), "warnings": warnings }))
     }
@@ -2570,7 +2633,12 @@ impl Engine {
             "undo" => Ok(json!({ "undone": self.doc.undo() })),
             "redo" => Ok(json!({ "redone": self.doc.redo() })),
             "play" => {
-                self.start_play();
+                let way = Way {
+                    at: (!args["at"].is_null()).then(|| doc::spot_of(&args["at"], "at", &self.doc.scene)).transpose()?.map(|v| v.to_array()),
+                    yaw: args["yaw"].as_f64().map(|v| v as f32),
+                    ..Default::default()
+                };
+                self.start_play(&way);
                 Ok(self.status())
             }
             "stop" => {
@@ -2868,7 +2936,7 @@ impl Engine {
             "enemies" => crate::foes::now(self.play.as_mut().ok_or("nothing is playing. Call play first")?),
             "find_way" => {
                 if self.play.is_none() {
-                    self.start_play();
+                    self.start_play(&Way::default());
                 }
                 crate::foes::way(self.play.as_mut().ok_or("the game did not start")?, args)
             }
