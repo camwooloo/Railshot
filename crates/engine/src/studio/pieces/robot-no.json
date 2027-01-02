@@ -1,0 +1,102 @@
+{
+ "about": "A small robot warns",
+ "tempo": 60,
+ "loudness": -20,
+ "versions": 1,
+ "vary": 0,
+ "room": {
+  "size": 0.15,
+  "seconds": 0.4,
+  "bright": 0.5,
+  "before": 0.002
+ },
+ "tracks": [
+  {
+   "name": "Mouth",
+   "instrument": {
+    "wave": "square",
+    "width": 0.32,
+    "attack": 0.004,
+    "decay": 0.09,
+    "sustain": 0.55,
+    "release": 0.03,
+    "cutoff": 2600
+   },
+   "patterns": {
+    "a": {
+     "beats": 0.52,
+     "notes": [
+      [
+       0,
+       "A4",
+       0.07,
+       0.9
+      ],
+      [
+       0.1,
+       "F4",
+       0.07,
+       0.9
+      ],
+      [
+       0.22,
+       "A4",
+       0.07,
+       0.9
+      ],
+      [
+       0.32,
+       "E4",
+       0.13,
+       0.9
+      ]
+     ]
+    }
+   },
+   "volume": -4,
+   "room": 0.12
+  },
+  {
+   "name": "Glass",
+   "instrument": {
+    "preset": "glass-pluck",
+    "fm": 1.2,
+    "decay": 0.09,
+    "release": 0.05
+   },
+   "patterns": {
+    "a": {
+     "beats": 0.52,
+     "notes": [
+      [
+       0,
+       "A4",
+       0.07,
+       0.63
+      ],
+      [
+       0.1,
+       "F4",
+       0.07,
+       0.63
+      ],
+      [
+       0.22,
+       "A4",
+       0.07,
+       0.63
+      ],
+      [
+       0.32,
+       "E4",
+       0.13,
+       0.63
+      ]
+     ]
+    }
+   },
+   "volume": -7,
+   "room": 0.2
+  }
+ ]
+}

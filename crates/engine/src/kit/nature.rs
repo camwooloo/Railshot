@@ -194,7 +194,7 @@ fn white_bark() -> crate::surface::Surface {
         let mut f = Canvas::new(64, vec3(0.5, 0.5, 0.78));
         f.change(Vec2::ZERO, Vec2::ONE, |_, o| o[3] = 1.0);
         let info = crate::surface::Info { about: "Birch bark".into(), tile: 1.0, normal_strength: 0.0, ..Default::default() };
-        crate::surface::Surface { info, color: Some(c.picture()), fine: Some(f.picture()), extra: None }
+        crate::surface::Surface { info, color: Some(c.picture()), fine: Some(f.picture()), extra: None, living: None }
     })
 }
 

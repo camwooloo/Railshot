@@ -547,7 +547,7 @@ macro_rules! ready {
     ($($name:literal),* $(,)?) => { &[$(Ready { name: $name, source: include_str!(concat!("badge/ready/", $name, ".json")) }),*] };
 }
 /// Badges that come with the engine, the ranks from the lowest to the highest first.
-pub const READY: &[Ready] = ready!("rank-iron", "rank-bronze", "rank-silver", "rank-gold", "rank-emerald", "rank-sapphire", "rank-amethyst", "rank-ruby", "rank-diamond", "rank-legend", "medal", "level-star", "guardian", "first-win", "crowned");
+pub const READY: &[Ready] = ready!("rank-iron", "rank-bronze", "rank-silver", "rank-gold", "rank-emerald", "rank-sapphire", "rank-amethyst", "rank-ruby", "rank-diamond", "rank-legend", "medal", "level-star", "guardian", "first-win", "crowned", "tally-1", "tally-2", "tally-3", "tally-4", "tally-5", "tally-last", "tally-head", "orrery-1", "orrery-2", "orrery-3", "orrery-4", "orrery-5", "orrery-last", "orrery-head", "ember-1", "ember-2", "ember-3", "ember-4", "ember-5", "ember-last", "ember-head", "paper-1", "paper-2", "paper-3", "paper-4", "paper-5", "paper-last", "paper-head");
 
 impl Ready {
     pub fn badge(&self) -> Result<Badge, String> {

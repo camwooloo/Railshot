@@ -1,0 +1,42 @@
+{"about": "A small helper that beeps, with its words below. All of its sounds are made by the engine", "who": "Pip", "gap": 4, "chance": {"reload": 0.45, "knock-out": 0.7, "draw": 0.25, "look": 0.6},
+ "lines": {
+  "start": [
+    {"sound": "robot-hello", "words": "Good morning! Pip is awake."}
+  ],
+  "draw": [
+    {"sound": "robot-yes", "words": "Ready."},
+    {"sound": "robot-hello", "words": "Oh, this one. I like this one."}
+  ],
+  "look": [
+    {"sound": "robot-think", "words": "Shiny. I counted every screw."},
+    {"sound": "robot-hello", "words": "That is a good side of it."}
+  ],
+  "reload": [
+    {"sound": "robot-yes", "words": "Filling up."},
+    {"sound": "robot-think", "words": "Counting... all there."}
+  ],
+  "empty": [
+    {"sound": "robot-no", "words": "Empty! Empty!"},
+    {"sound": "robot-no", "words": "That was the last one."}
+  ],
+  "knock-out": [
+    {"sound": "robot-yes", "words": "One less."},
+    {"sound": "robot-happy", "words": "Got one!"},
+    {"sound": "robot-think", "words": "I wrote that down."}
+  ],
+  "streak": [
+    {"sound": "robot-happy", "words": "You are on a roll!"},
+    {"sound": "robot-happy", "words": "I need a longer list."}
+  ],
+  "last": [
+    {"sound": "robot-happy", "words": "All done! Time for oil."},
+    {"sound": "robot-happy", "words": "That was everybody. I checked twice."}
+  ],
+  "hurt": [
+    {"sound": "robot-no", "words": "Ow. That was not me, that was you."},
+    {"sound": "robot-no", "words": "Please stop catching those."}
+  ],
+  "down": [
+    {"sound": "robot-sad", "words": "Oh no. Oh no, oh no."}
+  ]
+ }}

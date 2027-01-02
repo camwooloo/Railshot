@@ -341,6 +341,8 @@ struct Engine {
     lit: u64,
     started: Instant,
     last_frame: Instant,
+    /// The time of the picture while the game stands still between exact steps, for pictures of chosen moments.
+    still: Option<f64>,
     last_hud: Option<Instant>,
     playing_since: Instant,
     note: Option<(String, Instant)>,
@@ -348,6 +350,8 @@ struct Engine {
     /// A moment of a cutscene that an AI tool wants a picture of.
     film: Option<Preview>,
     /// Which moment of a cutscene the picture shows, and what lies over the running game.
+    /// The state of the weapon on the stage that is drawn.
+    hands_seen: u64,
     film_seen: u64,
     overlay: Overlay,
     walk: Option<Walk>,
@@ -444,11 +448,13 @@ impl Engine {
             lit: 0,
             started: now,
             last_frame: now,
+            still: None,
             last_hud: None,
             playing_since: now,
             note: None,
             bench: None,
             film: None,
+            hands_seen: 0,
             film_seen: 0,
             overlay: Overlay::default(),
             walk: None,
@@ -633,6 +639,7 @@ impl Engine {
 
     /// A new game from the start of the open scene.
     fn start_play(&mut self) {
+        self.still = None;
         // It goes on with the same group of players.
         let discord = self.play.take().map(|p| std::mem::take(&mut p.game_mut().world.discord)).unwrap_or_default();
         self.go_on(Before { discord, store: self.store.clone(), session: Session::default() }, None, &Way::default());
@@ -1109,7 +1116,7 @@ impl Engine {
         }
         let real = (now - self.last_frame).as_secs_f32();
         self.last_frame = now;
-        let dt = real.min(0.1);
+        let dt = if self.still.is_some() && self.play.is_some() { 0.0 } else { real.min(0.1) };
 
         self.read_pad();
         let mut input = self.moves(dt);
@@ -1174,7 +1181,8 @@ impl Engine {
         };
         let drawn = if scene { renderer.render(&view, (now - self.started).as_secs_f32(), exposure)? } else { renderer.render_interface()? };
         let waited = renderer.waited;
-        self.last_drawn = now;
+        // Without a graphics card one picture can take longer than it is kept, so this counts from its end.
+        self.last_drawn = Instant::now();
         self.show_window();
         if !drawn {
             // Minimised or covered. Don't spin.
@@ -1220,6 +1228,11 @@ impl Engine {
         if let Some(d) = &mut self.discord {
             d.update(&mut p.game_mut().world.discord, settings, &self.doc.scene.name);
         }
+    }
+
+    /// What moves by itself in a picture goes by this.
+    fn time(&self) -> f64 {
+        self.still.filter(|_| self.play.is_some()).unwrap_or_else(|| self.started.elapsed().as_secs_f64())
     }
 
     /// One frame of the running game.
@@ -1327,7 +1340,7 @@ impl Engine {
             }
             self.frame(true, el)?;
             self.frame(true, el)?;
-            let (view, time, exposure) = (self.view(), self.started.elapsed().as_secs_f32(), self.exposure());
+            let (view, time, exposure) = (self.view(), self.time() as f32, self.exposure());
             let renderer = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
             for _ in 0..renderer.frames_to_settle() {
                 renderer.render(&view, time, exposure)?;
@@ -1448,6 +1461,14 @@ impl Engine {
                     });
                 }
             }
+            (None, Some(s)) if s.hands.is_some() => {
+                if let Some(show) = s.hands.as_ref().filter(|h| changed || std::mem::replace(&mut self.hands_seen, h.changes) != h.changes) {
+                    crate::arms::tools::draw(&self.doc, renderer, show);
+                    if changed {
+                        renderer.set_lights(&self.doc.lights(&show.scene().objects, &Default::default()));
+                    }
+                }
+            }
             (None, Some(s)) if changed || s.moving() => {
                 let mut shown = vec![];
                 let items = self.doc.items(&s.scene.objects, &Default::default(), &s.figures(&self.doc), &mut shown);
@@ -1505,14 +1526,15 @@ impl Engine {
         ctx.set_zoom_factor(if playing { 1.0 } else { railshot_front::home::zoom(points) });
         let out = if let Some(p) = &self.play {
             let game = p.game();
-            let hint = !self.in_menu && (!self.captured || self.playing_since.elapsed() < Duration::from_secs(8));
-            let counter = self.face.as_ref().is_none_or(|f| f.game.project.show_fps);
+            // Chosen moments are for pictures, where neither belongs.
+            let hint = self.still.is_none() && !self.in_menu && (!self.captured || self.playing_since.elapsed() < Duration::from_secs(8));
+            let counter = self.still.is_none() && self.face.as_ref().is_none_or(|f| f.game.project.show_fps);
             let (hint, makers) = (hint && game.cutscene.is_none() && self.face.is_none(), self.face.is_none());
             let filmed = game.cutscene.as_ref().is_some_and(|c| c.cut.films());
             let overlay = &self.overlay;
             let (stats, bench, captured, near) = (self.stats, self.bench.is_some(), self.captured, self.pointer.y < 0.12);
             drop(game);
-            let (elsewhere, mut first, time) = (captured || self.over_bar(), true, self.started.elapsed().as_secs_f64());
+            let (elsewhere, mut first, time) = (captured || self.over_bar(), true, self.time());
             ctx.run_ui(raw, |ui| {
                 asks = frame::Asks::default();
                 overlay.paint(&ui.ctx().layer_painter(egui::LayerId::background()), ui.ctx().content_rect(), 0);
@@ -1682,7 +1704,7 @@ impl Engine {
 
     /// A picture from here, in frames that nobody sees.
     fn still(&mut self, view: View, exposure: f32) -> Result<Option<crate::render::Image>, String> {
-        let time = self.started.elapsed().as_secs_f32();
+        let time = self.time() as f32;
         let Some(r) = &mut self.renderer else { return Ok(None) };
         let window = !r.offscreen();
         if window {
@@ -2198,7 +2220,7 @@ impl Engine {
                     let p = &mut p.game_mut().player;
                     p.turn(n("yaw").map_or(p.yaw, f32::to_radians), n("pitch").map_or(p.pitch, f32::to_radians));
                 }
-                let keys = r.args["keys"].as_array().map(|k| k.iter().filter_map(|k| Some(k.as_str()?.to_lowercase())).collect()).unwrap_or_default();
+                let keys: Vec<String> = r.args["keys"].as_array().map(|k| k.iter().filter_map(|k| Some(k.as_str()?.to_lowercase())).collect()).unwrap_or_default();
                 let input = Input {
                     walk: Vec2::new(n("right").unwrap_or(0.0), n("forward").unwrap_or(0.0)).clamp_length_max(1.0),
                     run: r.args["run"] == true,
@@ -2206,6 +2228,12 @@ impl Engine {
                     let_go: false,
                 };
                 let left = n("seconds").unwrap_or(1.0).clamp(0.0, 30.0);
+                if r.args["exact"] == true {
+                    let result = self.step_exactly(el, input, &keys, left);
+                    let _ = r.reply.send(result);
+                    return;
+                }
+                self.still = None;
                 self.walk = Some(Walk { input, left, keys, reply: r.reply });
                 return;
             }
@@ -2213,6 +2241,26 @@ impl Engine {
         }
         let result = self.answer(el, &r.command, &r.args);
         let _ = r.reply.send(result);
+    }
+
+    /// Moves the game on by exactly this time, and lets it stand still until it is asked again.
+    fn step_exactly(&mut self, el: &ActiveEventLoop, input: Input, keys: &[String], seconds: f32) -> Result<Value, String> {
+        let time = self.time();
+        self.still = Some(time + seconds as f64);
+        let press = |s: &Self, down: bool| {
+            if let Some(p) = &s.play {
+                keys.iter().for_each(|k| p.game_mut().world.input.press(k, down));
+            }
+        };
+        press(self, true);
+        let steps = (seconds * 60.0).ceil().max(1.0);
+        for i in 0..steps as usize {
+            self.advance(Instant::now(), seconds / steps, Input { jump: input.jump && i == 0, ..input }, el)?;
+        }
+        press(self, false);
+        let mut result = self.player();
+        merge(&mut result, self.log(20));
+        Ok(result)
     }
 
     fn answer_open(&mut self, args: &Value) -> Result<Value, String> {
@@ -2352,7 +2400,7 @@ impl Engine {
                 // Reflections use the picture before, so there has to be one.
                 self.frame(true, el)?;
                 // Upscaling needs several frames, during which nothing in the game may move.
-                let (view, time, exposure) = (self.view(), self.started.elapsed().as_secs_f32(), self.exposure());
+                let (view, time, exposure) = (self.view(), self.time() as f32, self.exposure());
                 let renderer = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
                 let frames = if args["as_is"] == true { 0 } else { renderer.frames_to_settle() };
                 // For checking upscaling: the camera slides to this place at so many metres a second, at 120 frames a second.
@@ -2366,7 +2414,7 @@ impl Engine {
                 self.end_turn(turn, began);
                 answer_picture(&self.doc.root, image, args)
             }
-            "preview_effect" => {
+            "preview_effect" | "preview_skin" => {
                 if self.play.is_some() || self.bench.is_some() {
                     return Err("stop playing first".into());
                 }
@@ -2378,7 +2426,13 @@ impl Engine {
                 let r = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
                 let window = !r.offscreen();
                 r.set_offscreen(true);
-                let made = crate::vfx::tools::preview(&mut self.doc, r, args);
+                let made = if command == "preview_effect" {
+                    crate::vfx::tools::preview(&mut self.doc, r, args)
+                } else {
+                    // Models that this loads are given to the renderer again with the next frame.
+                    self.seen.0 = 0;
+                    crate::arms::tools::preview(&mut self.doc, r, args)
+                };
                 if window {
                     r.set_offscreen(false);
                 }
@@ -2389,6 +2443,7 @@ impl Engine {
                 merge(&mut about, json!({ "width": image.width, "height": image.height, "png": base64::prelude::BASE64_STANDARD.encode(image.png()?) }));
                 Ok(about)
             }
+            command if crate::arms::tools::knows(command) => crate::arms::tools::answer(&mut self.doc, command, args),
             command if crate::vfx::tools::knows(command) => crate::vfx::tools::answer(&mut self.doc, command, args),
             "scripts" => {
                 let used = |name: &str| {
@@ -2447,6 +2502,7 @@ impl Engine {
                 }
                 Ok(json!(themes))
             }
+            "weapons" => Ok(crate::arms::list()),
             "starters" => Ok(json!(crate::starters::ALL.iter().map(|s| json!({ "game": s.name, "about": s.about, "style": s.style })).collect::<Vec<_>>())),
             "start_game" => {
                 if self.doc.unsaved() && args["discard_changes"] != true {
@@ -2705,6 +2761,9 @@ fn in_words(command: &str, args: &Value) -> Option<String> {
         "write_effect" | "change_effect" => format!("Worked on the effect {}", of("name")),
         "delete_effect" => format!("Deleted the effect {}", of("name")),
         "preview_effect" => "Looked at an effect".into(),
+        "write_skin" | "change_skin" => format!("Worked on the {} {}", args["kind"].as_str().unwrap_or("skin"), of("name")),
+        "delete_skin" => format!("Deleted the {} {}", args["kind"].as_str().unwrap_or("skin"), of("name")),
+        "preview_skin" => format!("Looked at the {} {}", args["kind"].as_str().unwrap_or("skin"), of("name")),
         "write_menu" | "change_menu" => format!("Worked on the menu {}", of("name")),
         "write_badge" | "change_badge" => format!("Worked on the badge {}", of("name")),
         "preview_badge" => format!("Looked at the badge {}", of("name")),

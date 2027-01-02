@@ -477,6 +477,8 @@ pub struct Library {
     pub models: Vec<(String, Model)>,
     /// Materials made from pictures. They are folders in the project's `materials` folder.
     pub surfaces: Vec<(String, Surface)>,
+    /// The skins that weapons among the models wear.
+    pub skins: Vec<(String, Arc<crate::arms::skin::Skin>)>,
 }
 
 /// Only plain names, so a name can never point outside its folder.
@@ -535,6 +537,22 @@ impl Library {
             self.models.push((name.into(), crate::kit::make(name)?));
             return Ok(true);
         }
+        if crate::arms::is(name) {
+            let root = folder.parent().unwrap_or(folder);
+            self.models.push((name.into(), crate::arms::make(name, root)?));
+            // The parts that a skin adds come along with the first weapon that wears it.
+            if let Some(skin) = crate::arms::skin_of(name).filter(|s| !self.skins.iter().any(|k| k.0 == **s)).map(str::to_string) {
+                let s = crate::kept::load::<crate::arms::skin::Skin>(root, &skin)?;
+                for i in 0..s.pieces.len() {
+                    let piece = format!("{}piece-{i}/{skin}", crate::arms::PREFIX);
+                    if self.find(&piece).is_none() {
+                        self.models.push((piece, s.piece(i)?));
+                    }
+                }
+                self.skins.push((skin, s));
+            }
+            return Ok(true);
+        }
         if name.starts_with(crate::character::PREFIX) {
             self.models.push((name.into(), crate::character::load(folder, name)?));
             return Ok(true);
@@ -554,6 +572,23 @@ impl Library {
             .find(|p| p.is_file())
             .ok_or_else(|| format!("there is no model called '{name}' in the models folder"))?;
         self.models.push((name.into(), Model::load(&path)?));
+        Ok(true)
+    }
+    /// Make everything again that wears this skin, or all charms. Gives back false if there was nothing.
+    pub fn remake_gear(&mut self, folder: &Path, skin: Option<&str>) -> Result<bool, String> {
+        let hit = |n: &str| match skin {
+            Some(s) => crate::arms::is(n) && crate::arms::skin_of(n) == Some(s),
+            None => n.starts_with(&crate::arms::charm::model_name("")),
+        };
+        let names: Vec<String> = self.models.iter().map(|m| m.0.clone()).filter(|n| hit(n)).collect();
+        if names.is_empty() {
+            return Ok(false);
+        }
+        self.models.retain(|m| !hit(&m.0));
+        self.skins.retain(|s| Some(s.0.as_str()) != skin);
+        for n in names.iter().filter(|n| !n.contains("/piece-")) {
+            self.need(folder, n)?;
+        }
         Ok(true)
     }
     /// Copy a file into the project and load it, replacing an older version of the same name.

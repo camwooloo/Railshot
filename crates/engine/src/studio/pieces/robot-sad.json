@@ -1,0 +1,90 @@
+{
+ "about": "A small robot is sorry",
+ "tempo": 60,
+ "loudness": -20,
+ "versions": 1,
+ "vary": 0,
+ "room": {
+  "size": 0.15,
+  "seconds": 0.4,
+  "bright": 0.5,
+  "before": 0.002
+ },
+ "tracks": [
+  {
+   "name": "Mouth",
+   "instrument": {
+    "wave": "square",
+    "width": 0.32,
+    "attack": 0.004,
+    "decay": 0.09,
+    "sustain": 0.55,
+    "release": 0.03,
+    "cutoff": 2600
+   },
+   "patterns": {
+    "a": {
+     "beats": 0.7,
+     "notes": [
+      [
+       0,
+       "G5",
+       0.12,
+       0.7
+      ],
+      [
+       0.16,
+       "E5",
+       0.12,
+       0.7
+      ],
+      [
+       0.34,
+       "C5",
+       0.26,
+       0.8
+      ]
+     ]
+    }
+   },
+   "volume": -4,
+   "room": 0.12
+  },
+  {
+   "name": "Glass",
+   "instrument": {
+    "preset": "glass-pluck",
+    "fm": 1.2,
+    "decay": 0.09,
+    "release": 0.05
+   },
+   "patterns": {
+    "a": {
+     "beats": 0.7,
+     "notes": [
+      [
+       0,
+       "G5",
+       0.12,
+       0.48999999999999994
+      ],
+      [
+       0.16,
+       "E5",
+       0.12,
+       0.48999999999999994
+      ],
+      [
+       0.34,
+       "C5",
+       0.26,
+       0.5599999999999999
+      ]
+     ]
+    }
+   },
+   "volume": -7,
+   "room": 0.2
+  }
+ ]
+}

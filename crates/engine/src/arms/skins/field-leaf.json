@@ -1,0 +1,12 @@
+{
+  "about": "Soft patches of green and sand, without any extras",
+  "paints": {
+    "main": {"color": "#5c6a42", "material": "polymer", "rough": 0.7},
+    "second": {"color": "#3f4a30", "material": "polymer", "rough": 0.75},
+    "metal": {"color": "#3c4044", "material": "steel", "rough": 0.45, "metal": 1},
+    "dark": {"color": "#1b1e1a", "material": "polymer", "rough": 0.7},
+    "accent": {"color": "#b08d57", "material": "polymer", "rough": 0.6},
+    "glow": {"color": "#ffb347", "material": "glowing"}
+  },
+  "layers": [{"kind": "camo", "on": ["main", "second"], "color": "#8a8254", "color2": "#2e3826", "scale": 1.6, "speed": 0, "width": 0.55, "paint": 1, "glow": 0, "rough": 0.75}]
+}

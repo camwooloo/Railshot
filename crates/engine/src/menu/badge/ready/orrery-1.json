@@ -1,0 +1,28 @@
+{
+ "about": "Golden dial of the night sky that gains a planet with each knock-out in a row. Number 1",
+ "layers": [
+  {"id": "night", "shape": "circle", "w": 136, "h": 136, "material": "ink", "finish": "glass", "depth": 4, "edge": 1.2, "shadow": 0.45},
+  {"id": "stars", "shape": "spark", "w": 7, "h": 7, "material": "white", "points": 4, "inner": 0.3, "depth": 2, "copies": 9, "around": 45, "spread": 360, "start": 12, "bright": 1.3},
+  {"id": "dial", "shape": "circle", "w": 150, "h": 150, "material": "gold", "hollow": 5, "depth": 3, "shadow": 0.5},
+  {"id": "marks", "shape": "bar", "w": 2.4, "h": 9, "material": "gold", "depth": 1.5, "copies": 24, "around": 66, "spread": 360, "solid": 0.9},
+  {"id": "orbit-1", "shape": "circle", "w": 172, "h": 62, "material": "gold", "hollow": 3.2, "depth": 2, "turn": 28, "shadow": 0.4},
+  {"id": "heart", "shape": "star", "w": 60, "h": 60, "material": "gold", "points": 8, "inner": 0.5, "depth": 12, "shadow": 0.6},
+  {"id": "core", "shape": "circle", "w": 22, "h": 22, "material": "diamond", "finish": "gem", "depth": 9, "glow": 0.8},
+  {"id": "planet-1", "shape": "circle", "w": 19, "h": 19, "material": "sapphire", "depth": 8, "copies": 1, "around": 75, "start": 180.0, "spread": 0, "shadow": 0.5, "glow": 0.3}
+ ],
+ "moves": [
+  {"layer": "night", "do": "appear", "at": 0, "before": 0.2, "for": 0.25},
+  {"layer": "stars", "do": "arrive", "at": 0.12, "for": 0.5, "size": 0, "turn": 90},
+  {"layer": "dial", "do": "arrive", "at": 0.04, "for": 0.34, "size": 1.6, "turn": 120, "ease": "end"},
+  {"layer": "marks", "do": "arrive", "at": 0.1, "for": 0.4, "size": 0.7, "turn": -60, "ease": "end"},
+  {"layer": "orbit-1", "do": "arrive", "at": 0.14, "for": 0.4, "size": 0.2, "turn": 84, "ease": "end"},
+  {"layer": "heart", "do": "arrive", "at": 0.24, "for": 0.28, "size": 0, "turn": -90, "ease": "bounce"},
+  {"layer": "core", "do": "arrive", "at": 0.3, "for": 0.2, "size": 0},
+  {"layer": "planet-1", "do": "arrive", "at": 0.34, "for": 0.3, "size": 0, "y": 40, "ease": "bounce"},
+  {"do": "flash", "at": 0.36, "power": 0.65, "color": "#bcd0ff"},
+  {"do": "glow", "at": 0.36, "for": 0.9, "power": 0.85, "color": "#bcd0ff"},
+  {"do": "sparks", "at": 0.38, "count": 9, "far": 51, "color": "#bcd0ff"},
+  {"do": "shine", "at": 0.91},
+  {"do": "sound", "at": 0.33999999999999997, "sound": "gem"}
+ ]
+}

@@ -23,6 +23,7 @@ struct Skin {
     line: vec4<f32>,   // colour of the ink line, w: width in metres
     shine: vec4<f32>,  // strength and place of the shine, softness of the shade, rim of light
     faces: vec4<f32>,  // how many faces the picture holds, how real it looks, threads across it, folds across it
+    //LIVE
 };
 @group(3) @binding(0) var<uniform> skin: Skin;
 @group(3) @binding(1) var skin_color: texture_2d<f32>;  // w: below one half is cut away

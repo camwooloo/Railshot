@@ -1,0 +1,11 @@
+{
+  "about": "A puff of paper bits from the muzzle.",
+  "height": 0,
+  "seconds": 0.1,
+  "light": {"color": "#ffb9a6", "strength": 6, "range": 5, "height": 0},
+  "layers": [
+    {"name": "Star", "look": "flare", "burst": 1, "rate": 0, "life": 0.06, "life_mix": 0, "size": 0.36, "size_mix": 0.2, "speed": 0, "colors": [{"at": 0, "color": "#ffffff"}], "fade": [[0, 1], [1, 0]], "glow": 7, "soft": 0},
+    {"name": "Tongue", "look": "flame", "facing": "flight", "burst": 3, "rate": 0, "life": 0.06, "life_mix": 0.3, "size": 0.13, "size_mix": 0.4, "speed": 3.6, "spread": 8, "stretch": 0.05, "colors": [{"at": 0, "color": "#ffffff"}, {"at": 1, "color": "#ffb9a6"}], "fade": [[0, 1], [1, 0]], "glow": 6, "soft": 0},
+    {"name": "Bits", "look": "petal", "burst": 4, "rate": 0, "life": 0.35, "life_mix": 0.5, "size": 0.04, "speed": 3.2, "speed_mix": 0.6, "spread": 30, "drag": 5, "spin": 300, "colors": [{"at": 0, "color": "#ffffff"}, {"at": 1, "color": "#d8432e"}], "fade": [[0, 1], [1, 0]], "glow": 1.5, "soft": 0}
+  ]
+}

@@ -1,0 +1,23 @@
+{
+ "about": "Shield with a chevron for each knock-out in a row. Number 3",
+ "layers": [
+  {"id": "plate", "shape": "shield", "w": 112, "h": 124, "material": "steel", "depth": 9, "fold": 0.5, "shadow": 0.6},
+  {"id": "frame", "shape": "shield", "w": 124, "h": 136, "material": "platinum", "hollow": 5, "depth": 3, "shadow": 0.4},
+  {"id": "mark-1", "shape": "chevron", "w": 62, "h": 22, "material": "topaz", "y": 34, "depth": 5, "turn": 0, "shadow": 0.5},
+  {"id": "mark-2", "shape": "chevron", "w": 62, "h": 22, "material": "topaz", "y": 18, "depth": 5, "turn": 0, "shadow": 0.5},
+  {"id": "mark-3", "shape": "chevron", "w": 62, "h": 22, "material": "topaz", "y": 2, "depth": 5, "turn": 0, "shadow": 0.5}
+ ],
+ "moves": [
+  {"layer": "plate", "do": "join", "at": 0.02, "for": 0.3, "cut": "halves", "far": 50, "before": 0.1},
+  {"layer": "frame", "do": "arrive", "at": 0.1, "for": 0.25, "size": 1.5, "ease": "end"},
+  {"layer": "mark-1", "do": "arrive", "at": 0.2, "for": 0.2, "y": 34, "size": 0.6, "ease": "end"},
+  {"layer": "mark-2", "do": "arrive", "at": 0.26, "for": 0.2, "y": 34, "size": 0.6, "ease": "end"},
+  {"layer": "mark-3", "do": "arrive", "at": 0.32, "for": 0.2, "y": 34, "size": 0.6, "ease": "end"},
+  {"do": "flash", "at": 0.32, "power": 0.95},
+  {"do": "glow", "at": 0.32, "for": 0.9, "power": 1.15},
+  {"do": "sparks", "at": 0.34, "count": 15, "far": 63},
+  {"do": "rings", "at": 0.32, "count": 2, "far": 50},
+  {"do": "shine", "at": 0.8700000000000001},
+  {"do": "sound", "at": 0.3, "sound": "ui-confirm"}
+ ]
+}

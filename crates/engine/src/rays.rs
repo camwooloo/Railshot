@@ -48,10 +48,11 @@ impl Rays {
         for parts in meshes {
             starts.push(stretches.len() as u32);
             let size: Vec<_> = parts.iter().map(|p| {
-                let skin = p.skin.and_then(|s| skins.get(s));
+                let own = p.skin.filter(|s| !skins.get(*s).is_some_and(|s| s.living));
+                let skin = own.and_then(|s| skins.get(s));
                 stretches.push([
                     p.range.start, p.base as u32,
-                    p.skin.filter(|s| *s < PICTURES as usize).map_or(0, |s| s as u32 + 1),
+                    own.filter(|s| *s < PICTURES as usize).map_or(0, |s| s as u32 + 1),
                     skin.map_or(1.0f32, |s| s.tile).to_bits(),
                 ]);
                 let solid = !skin.is_some_and(|s| s.cutout);

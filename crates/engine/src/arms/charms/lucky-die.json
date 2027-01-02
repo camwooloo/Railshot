@@ -1,0 +1,26 @@
+{
+  "about": "Two dice, one larger and one smaller, with golden dots",
+  "cord": 1.4,
+  "paints": {
+    "main": {"color": "#1d1a2e", "material": "ceramic", "rough": 0.12},
+    "second": {"color": "#f6efe2", "material": "ceramic", "rough": 0.2},
+    "metal": {"color": "#c9a25a", "material": "gold", "rough": 0.3},
+    "dark": {"color": "#1a1626", "material": "ceramic"},
+    "accent": {"color": "#ffcf5a", "material": "gold", "rough": 0.2},
+    "glow": {"color": "#ff5a7a", "material": "glowing"}
+  },
+  "layers": [{"kind": "shift", "on": ["main"], "color": "#3a1d8a", "color2": "#0f6f8a", "scale": 1, "speed": 0.2, "width": 0.6, "paint": 0.5, "glow": 0.15, "rough": 0.1}],
+  "solids": [
+    {"shape": "box", "paint": "main", "at": [0, -1.01, 0], "size": [1.9, 1.9, 1.9], "turn": [0, 25, 0]},
+    {"shape": "orb", "paint": "accent", "at": [-0.078, -0.49, 1.063], "size": [0.34, 0.34, 0.16], "turn": [0, 25, 0]},
+    {"shape": "orb", "paint": "accent", "at": [0.864, -0.49, 0.623], "size": [0.34, 0.34, 0.16], "turn": [0, 25, 0]},
+    {"shape": "orb", "paint": "accent", "at": [0.393, -1.01, 0.843], "size": [0.34, 0.34, 0.16], "turn": [0, 25, 0]},
+    {"shape": "orb", "paint": "accent", "at": [-0.078, -1.53, 1.063], "size": [0.34, 0.34, 0.16], "turn": [0, 25, 0]},
+    {"shape": "orb", "paint": "accent", "at": [0.864, -1.53, 0.623], "size": [0.34, 0.34, 0.16], "turn": [0, 25, 0]},
+    {"shape": "orb", "paint": "accent", "at": [-1.054, -0.51, -0.06], "size": [0.16, 0.34, 0.34], "turn": [0, 25, 0]},
+    {"shape": "orb", "paint": "accent", "at": [-0.843, -1.01, 0.393], "size": [0.16, 0.34, 0.34], "turn": [0, 25, 0]},
+    {"shape": "orb", "paint": "accent", "at": [-0.632, -1.51, 0.846], "size": [0.16, 0.34, 0.34], "turn": [0, 25, 0]},
+    {"shape": "box", "paint": "second", "at": [0.55, -2.61, 0.25], "size": [1.25, 1.25, 1.25], "turn": [14, -20, 12]},
+    {"shape": "orb", "paint": "glow", "at": [0.33, -2.61, 0.93], "size": [0.36, 0.36, 0.14], "turn": [14, -20, 12]}
+  ]
+}

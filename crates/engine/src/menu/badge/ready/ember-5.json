@@ -1,0 +1,29 @@
+{
+ "about": "Black rock that breaks open over fire, with more flames for each knock-out in a row. Number 5",
+ "layers": [
+  {"id": "flames", "shape": "drop", "w": 26, "h": 84, "material": "ember", "depth": 7, "copies": 9, "around": 54, "spread": 136, "start": 0, "bend": 0.2, "glow": 0.5},
+  {"id": "rock", "shape": "hexagon", "w": 128, "h": 128, "material": "obsidian", "depth": 10, "turn": 0, "shadow": 0.6},
+  {"id": "cracks", "shape": "path", "w": 112, "h": 112, "material": "ember", "path": "M -52 -14 L -22 -6 L -12 -30 L -4 -8 L 18 -20 L 34 -44 L 26 -14 L 54 -4 L 22 2 L 30 26 L 10 10 L 4 46 L -8 14 L -34 34 L -20 6 Z", "depth": 2, "glow": 1.1, "bright": 1.3},
+  {"id": "frame", "shape": "hexagon", "w": 140, "h": 140, "material": "copper", "hollow": 6, "depth": 3, "shadow": 0.5},
+  {"id": "anvil", "shape": "shield", "w": 58, "h": 64, "material": "steel", "depth": 8, "fold": 0.6, "shadow": 0.6},
+  {"id": "fire", "shape": "drop", "w": 30, "h": 42, "material": "ember", "depth": 9, "glow": 0.9, "finish": "gem"},
+  {"id": "rivets", "shape": "circle", "w": 9, "h": 9, "material": "copper", "depth": 4, "copies": 6, "around": 63, "start": 30, "spread": 360, "shadow": 0.4},
+  {"id": "count", "shape": "diamond", "w": 13, "h": 17, "material": "topaz", "depth": 6, "copies": 5, "apart": 17, "y": 82, "shadow": 0.5, "glow": 0.4}
+ ],
+ "moves": [
+  {"layer": "flames", "do": "arrive", "at": 0.26, "for": 0.45, "size": 0.15, "y": 40, "ease": "bounce"},
+  {"layer": "rock", "do": "join", "at": 0.02, "for": 0.32, "cut": "shards", "count": 7, "far": 55, "before": 0.1},
+  {"layer": "cracks", "do": "appear", "at": 0.34, "for": 0.15},
+  {"layer": "frame", "do": "arrive", "at": 0.08, "for": 0.3, "size": 1.7, "ease": "end"},
+  {"layer": "anvil", "do": "arrive", "at": 0.22, "for": 0.2, "size": 2.2, "ease": "end"},
+  {"layer": "fire", "do": "arrive", "at": 0.36, "for": 0.3, "size": 0, "y": 12, "ease": "bounce"},
+  {"layer": "rivets", "do": "appear", "at": 0.3},
+  {"layer": "count", "do": "arrive", "at": 0.44, "for": 0.3, "size": 0, "ease": "bounce"},
+  {"do": "flash", "at": 0.34, "power": 1.25, "color": "#ff9a3c"},
+  {"do": "glow", "at": 0.34, "for": 0.9, "power": 1.45, "color": "#ff9a3c"},
+  {"do": "sparks", "at": 0.36000000000000004, "count": 21, "far": 75, "color": "#ff9a3c"},
+  {"do": "rings", "at": 0.34, "count": 3, "far": 50, "color": "#ff9a3c"},
+  {"do": "shine", "at": 0.8900000000000001},
+  {"do": "sound", "at": 0.32, "sound": "ui-confirm"}
+ ]
+}

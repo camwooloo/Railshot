@@ -52,6 +52,7 @@ pub struct World {
     pub heard: VecDeque<(f32, String)>,
     /// Names of the project's own sound files.
     pub own_sounds: HashSet<String>,
+    pub talk: crate::voice::Talk,
     /// A script asked for another scene.
     pub post: crate::cutscene::Post,
     /// The figure of the player is moved by something else than the player: by a cutscene.
@@ -69,6 +70,8 @@ pub struct World {
     pub menus: crate::menu::run::Menus,
     /// Bright bits that fly for a moment.
     pub sparks: Vec<Spark>,
+    /// Things held in front of the camera, by object: where their middle is, measured from it, at the last step and at this one.
+    pub held: HashMap<u32, [(Vec3, Quat); 2]>,
     /// Visual effects from the project's files.
     pub show: crate::vfx::show::Show,
     /// The feet of the player, for effects that go along with them.
@@ -315,6 +318,7 @@ impl World {
             sounds: vec![],
             heard: VecDeque::new(),
             own_sounds: HashSet::new(),
+            talk: Default::default(),
             post: Default::default(),
             acting: false,
             next_scene: None,
@@ -325,6 +329,7 @@ impl World {
             discord: Default::default(),
             menus: Default::default(),
             sparks: vec![],
+            held: HashMap::new(),
             show: Default::default(),
             shakes: vec![],
             player_at: (Vec3::ZERO, Quat::IDENTITY),
@@ -605,6 +610,7 @@ impl World {
         }
         let doomed = std::mem::take(&mut self.doomed);
         for id in &doomed {
+            self.held.remove(id);
             let space = self.space_of(*id);
             self.nav.change(space);
             self.nav.gone(*id);
@@ -805,6 +811,9 @@ impl World {
         self.moving = false;
         for t in self.things.iter_mut().filter(|t| t.away) {
             t.old = t.new;
+        }
+        for h in self.held.values_mut() {
+            h[0] = h[1];
         }
     }
 

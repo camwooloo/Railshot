@@ -40,6 +40,7 @@ pub enum Desk {
     Looks,
     Blocks,
     Effects,
+    Weapons,
     Menus,
     Cutscenes,
     Music,
@@ -49,7 +50,7 @@ pub enum Desk {
 }
 
 impl Desk {
-    pub const ALL: [Self; 12] = [Self::Scene, Self::Land, Self::Characters, Self::Looks, Self::Blocks, Self::Effects, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox, Self::Shooter];
+    pub const ALL: [Self; 13] = [Self::Scene, Self::Land, Self::Characters, Self::Looks, Self::Blocks, Self::Effects, Self::Weapons, Self::Menus, Self::Cutscenes, Self::Music, Self::Controls, Self::Roblox, Self::Shooter];
     /// It only has buttons and no picture of a scene, so nothing moves by itself.
     pub fn flat(self) -> bool {
         matches!(self, Self::Music | Self::Controls | Self::Roblox | Self::Shooter)
@@ -1276,7 +1277,7 @@ impl Home {
             add(t.icon, t.title, t.about, Desk::ALL.get(i).map_or(Do::Watch, |d| Do::Desk(*d)));
         }
         add(icon::PLUS, "Empty scene", "A player and an open meadow", game("blank", false));
-        add(icon::GAMES, "Starter games", "Eleven small games that already play", Do::Go(Page::Games));
+        add(icon::GAMES, "Starter games", "Twelve small games that already play", Do::Go(Page::Games));
         add(icon::FOLDER, "Open a scene", "Yours, and the ones that come with Railshot", Do::Go(Page::Scenes));
         add(icon::PLAY, "Play", "Try the open scene", Do::Want(Want::Play));
         add(icon::DOWNLOAD, "Export your game", "A program with your name and icon, for friends or for Steam", Do::Want(Want::Export));

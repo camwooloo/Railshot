@@ -1,0 +1,20 @@
+{
+ "about": "Shield with a chevron for each knock-out in a row. For a hit to the head",
+ "layers": [
+  {"id": "plate", "shape": "shield", "w": 112, "h": 124, "material": "steel", "depth": 9, "fold": 0.5, "shadow": 0.6},
+  {"id": "frame", "shape": "shield", "w": 124, "h": 136, "material": "platinum", "hollow": 5, "depth": 3, "shadow": 0.4},
+  {"id": "mark-1", "shape": "chevron", "w": 62, "h": 22, "material": "topaz", "y": 34, "depth": 5, "turn": 0, "shadow": 0.5},
+  {"id": "aim", "shape": "bar", "w": 5, "h": 22, "material": "ruby", "depth": 2, "copies": 4, "around": 80, "spread": 360, "glow": 0.7}
+ ],
+ "moves": [
+  {"layer": "plate", "do": "join", "at": 0.02, "for": 0.3, "cut": "halves", "far": 50, "before": 0.1},
+  {"layer": "frame", "do": "arrive", "at": 0.1, "for": 0.25, "size": 1.5, "ease": "end"},
+  {"layer": "mark-1", "do": "arrive", "at": 0.2, "for": 0.2, "y": 34, "size": 0.6, "ease": "end"},
+  {"layer": "aim", "do": "arrive", "at": 0.24, "for": 0.2, "size": 1.6, "ease": "end"},
+  {"do": "flash", "at": 0.32, "power": 0.65},
+  {"do": "glow", "at": 0.32, "for": 0.9, "power": 0.85},
+  {"do": "sparks", "at": 0.34, "count": 9, "far": 51},
+  {"do": "shine", "at": 0.8700000000000001},
+  {"do": "sound", "at": 0.3, "sound": "ui-confirm"}
+ ]
+}

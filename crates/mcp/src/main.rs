@@ -40,6 +40,7 @@ Scripts ask for actions such as jump or use, never for keys, so that gamepads an
 save_game and load_game keep a running game and go on with it, which also brings you back to the same moment while testing. Let players save too: see SAVING in script_guide.
 Music and sound effects are made with the engine's own studio: read sound_guide, then write_sound. Every game needs them, and list_sounds has some that are ready.
 Fire, smoke, magic, weather, hits and explosions are visual effects: list_effects has many that are ready, and effect_guide tells how to design your own with write_effect. Look at each with preview_effect. Objects wear them with the field effect, and scripts start them with effect().
+Skins of weapons with their own movement and effects, charms and voices are made with write_skin and change_skin: read skin_guide first, start from one in list_skins, and look with preview_skin.
 Title screens, pause menus, health bars, inventories and shops are made with write_menu: read menu_guide first. list_menus has ready ones that fit every style.
 Animated ranks, medals and badges are made with write_badge and change_badge: read badge_guide first. list_badges has ten ranks and more that are ready.
 How a scene looks is a graphics style: turn the person's words into one with list_graphics_styles.
@@ -80,6 +81,7 @@ fn tools() -> Vec<Tool> {
     let text = |about: &str| json!({ "type": "string", "description": about });
     let number = |about: &str| json!({ "type": "number", "description": about });
     let flag = |about: &str| json!({ "type": "boolean", "description": about });
+    let kind = || json!({ "type": "string", "enum": ["skin", "charm", "voice"], "description": "skin if left out. A charm hangs on a weapon, and a voice is who speaks" });
     let id = || json!({ "type": "integer", "description": "The object's id" });
     vec![
         tool(
@@ -135,8 +137,14 @@ fn tools() -> Vec<Tool> {
                 "items": {
                     "type": "object",
                     "properties": {
-                        "op": { "type": "string", "enum": ["add", "place", "row", "scatter", "enemy", "update", "delete", "environment", "scene", "cutscene", "land"], "description": "land makes and sculpts hills, mountains and roads, one thing for each op, chosen with do; cutscene makes, changes or deletes a cutscene, see cutscene_guide; place puts one building block or model on a spot, row makes a line of them such as a fence, scatter spreads many over an area such as a forest, enemy puts somebody who fights on a spot, or makes the character with the id one" },
+                        "op": { "type": "string", "enum": ["add", "place", "row", "scatter", "enemy", "weapons", "update", "delete", "environment", "scene", "cutscene", "land"], "description": "land makes and sculpts hills, mountains and roads, one thing for each op, chosen with do; cutscene makes, changes or deletes a cutscene, see cutscene_guide; place puts one building block or model on a spot, row makes a line of them such as a fence, scatter spreads many over an area such as a forest, enemy puts somebody who fights on a spot, or makes the character with the id one, weapons lets the player hold and fire weapons in first person, see list_weapons" },
                         "block": { "type": "string", "description": "For place, row, scatter and enemy: a name from list_building_blocks, an imported model, or character/NAME. If left out, an enemy gets the look of its kind" },
+                        "list": { "type": "array", "items": {}, "description": "For weapons: what the player carries, up to 9, each a name from list_weapons or {name, finish, damage and other settings of the script gun}. An empty list takes them away" },
+                        "finish": { "type": "integer", "minimum": 1, "description": "For weapons: the colours of all that name none themselves" },
+                        "skin": { "type": "string", "description": "For weapons: a name from list_skins, for all that name none themselves" },
+                        "charm": { "type": "string", "description": "For weapons: a small thing that hangs on them, from list_skins with kind charm" },
+                        "banner": { "type": "string", "description": "For weapons: badges that are shown when the player knocks somebody out, NAME-1 to NAME-5, NAME-head and NAME-last, such as tally. none for no banner. A skin brings its own" },
+                        "voice": { "type": "string", "description": "For weapons: who speaks for the player, from list_skins with kind voice" },
                         "blocks": { "type": "array", "items": { "type": "string" }, "description": "For scatter: several to choose from. Name one twice to get more of it" },
                         "variant": { "type": "integer", "minimum": 1, "maximum": 999, "description": "Every number gives a different build or colour of the block. Row and scatter mix them if left out" },
                         "variants": { "type": "integer", "description": "For row and scatter: how many different ones to mix, 1 to 12" },
@@ -200,13 +208,29 @@ fn tools() -> Vec<Tool> {
         tool("list_starter_games", "Small complete games to start from, each with a detailed place, a player, sounds, rules and a goal.".into(), json!({}), &[], true),
         tool("start_game", "Make a new scene from a starter game in one step, in any graphics style. It is not saved until save_scene, and the scene that was open stays as it was saved. Refused while there are unsaved changes.".into(),
             json!({
-                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "blank"] },
+                "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "target-town", "wild-valley", "blank"] },
                 "style": text("A name from list_graphics_styles. The starter's own if left out"),
                 "name": text("Name of the scene file: letters, digits, _ and -"), "title": text("Title of the game"),
                 "discard_changes": flag("Go on even so. Only when the person agrees"),
             }), &["game"], false),
-        tool("list_building_blocks", "About 90 detailed ready-made things in real size, by theme: houses, trees, streets, dungeons, space stations, people, anime characters, shrines, painted plants, ruined castles, pickups, platforms. Each has many variants. Use them with the ops place, row and scatter of change_scene.".into(),
-            json!({ "theme": text("Only this theme: village, nature, city, people, dungeon, indoors, space, pickups, platforms, anime, shrine, painted or ruins") }), &[], true),
+        tool("list_building_blocks", "About 90 detailed ready-made things in real size, by theme: houses, trees, streets, dungeons, space stations, people, anime characters, shrines, painted plants, ruined castles, pieces for shooter maps, pickups, platforms. Each has many variants. Use them with the ops place, row and scatter of change_scene.".into(),
+            json!({ "theme": text("Only this theme: village, nature, city, people, dungeon, indoors, space, pickups, platforms, anime, shrine, painted, ruins or tactical") }), &[], true),
+        tool("list_weapons", "The ready-made weapons and gadgets for shooters, with their points (grip, muzzle, sight, magazine), finishes, and how to place them or let the player hold and fire them with the op weapons of change_scene.".into(), json!({}), &[], true),
+        tool("skin_guide", "How to design skins for weapons, with patterns that move and glow, added parts, and their own movement and effects for taking out, looking, loading, firing and knocking somebody out. With kind also charms that hang on a weapon, and voices. Read it before the first one.".into(), json!({ "kind": kind() }), &[], true),
+        tool("list_skins", "All skins that weapons can wear, the ready ones and the project's own. With kind the charms or the voices.".into(), json!({ "kind": kind() }), &[], true),
+        tool("read_skin", "A skin as it is written. Good examples: night-orrery, storm-coil, paper-crane. Charms: sleepy-cat, tea-robot. Voices: pocket-robot.".into(), json!({ "name": text("Its name"), "kind": kind() }), &["name"], true),
+        tool("write_skin", "Design a skin, charm or voice and save it in the project, in place of an older one with that name. Look at it with preview_skin afterwards. Give it to the player with the op weapons of change_scene. A scene that uses it follows at once.".into(),
+            json!({ "name": text("Letters, digits, _ and -"), "kind": kind(), "skin": { "type": "object", "description": "As in skin_guide for that kind" } }), &["name", "skin"], false),
+        tool("change_skin", "Change parts of a skin, charm or voice and save it. Also makes a changed copy of a ready one in the project, under the same name or with save_as under another.".into(),
+            json!({ "name": text("Its name"), "kind": kind(), "changes": { "type": "object", "description": "Only what is different. Things in a list are found by their number: {\"layers\": {\"0\": {\"speed\": 2}}}, \"+\" adds one, and null takes one away. A whole list replaces the old one" }, "save_as": text("Keep the old one and save the result under this name"), "undo": flag("Take the last change of it back instead") }), &["name"], false),
+        tool("delete_skin", "Delete one of the project's own skins, charms or voices. A changed copy of a ready one goes back to the original.".into(), json!({ "name": text("Its name"), "kind": kind() }), &["name"], false),
+        tool("preview_skin", "See a skin in the player's hands: one picture with several moments of what it does, on a stage without the scene around it. A charm is shown from two sides. Not while the game is playing.".into(),
+            json!({ "name": text("Its name"), "kind": { "type": "string", "enum": ["skin", "charm"] },
+                "moment": { "type": "string", "enum": ["draw", "look", "reload", "fire", "fire-2", "fire-3", "hit", "down", "last"], "description": "look if left out" },
+                "times": { "type": "array", "items": { "type": "number" }, "maxItems": 12, "description": "Seconds from its start. Six spread over all of it if left out" },
+                "weapon": text("rifle if left out. Skins fit every weapon, so look at a small one and a knife too"), "charm": text("Hang this charm on it"),
+                "background": { "type": "string", "enum": ["studio", "night", "day"] }, "closer": number("Above 1 is nearer, such as 2 for details"),
+                "quick": flag("Without bounced light, for computers without a graphics card") }), &["name"], true),
         tool("select_object", "Select an object in the editor, so the person sees which one is meant. No id clears the selection.".into(), json!({ "id": id() }), &[], false),
         tool("undo", "Take back the last change, or bring it back with redo.".into(), json!({ "redo": flag("Redo instead") }), &[], false),
         tool("save_scene", "Save the open scene.".into(), json!({ "name": text("Save under this name: letters, digits, _ and -. The open file if left out") }), &[], false),
@@ -258,6 +282,7 @@ fn tools() -> Vec<Tool> {
                 "yaw": number("Turn to this direction first"), "pitch": number("Look up or down, -89 to 89"),
                 "run": flag("Run"), "jump": flag("Jump at the start"),
                 "keys": { "type": "array", "items": { "type": "string" }, "description": "Hold these actions, keys or gamepad buttons meanwhile, for scripts that read them, such as use, e or pad_x" },
+                "exact": flag("The game moves on by exactly these seconds and then stands still until the next walk, for pictures of one moment after another. Without it, it goes on by itself"),
             }), &[], false),
         tool("script_guide", "How to write scripts for this engine: everything they can do, with an example. Read it before the first script.".into(), json!({}), &[], true),
         tool("write_script", "Save a script as scripts/NAME.luau. It is checked first, and nothing is saved if it has a mistake in its grammar. If the game is playing, all scripts start again with it. An older script with the same name is replaced.".into(),
@@ -693,7 +718,7 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "undo" => "undo",
         "save_scene" => "save",
         "open_scene" => "open",
-        "play" | "stop" | "walk" | "find_way" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "menu_guide" | "list_menus" | "read_menu" | "write_menu" | "change_menu" | "picture_of_menu" | "press_menu" | "open_menu_designer" | "badge_guide" | "list_badges" | "read_badge" | "write_badge" | "change_badge" | "preview_badge" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
+        "play" | "stop" | "walk" | "find_way" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "skin_guide" | "list_skins" | "read_skin" | "write_skin" | "change_skin" | "delete_skin" | "preview_skin" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "menu_guide" | "list_menus" | "read_menu" | "write_menu" | "change_menu" | "picture_of_menu" | "press_menu" | "open_menu_designer" | "badge_guide" | "list_badges" | "read_badge" | "write_badge" | "change_badge" | "preview_badge" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
         "list_enemies" => "enemies",
         "game_settings" | "export_game" | "open_game" => name,
         "roblox_guide" | "get_roblox_game" | "write_roblox_script" | "read_roblox_script" | "use_roblox_scripts" | "press_roblox" | "export_roblox" | "import_roblox" | "publish_roblox" => name,
@@ -704,6 +729,7 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "list_starter_games" => "starters",
         "start_game" => "start_game",
         "list_building_blocks" => "blocks",
+        "list_weapons" => "weapons",
         "read_log" => "log",
         "set_camera" => "camera",
         "take_screenshot" => "screenshot",

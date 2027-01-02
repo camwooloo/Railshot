@@ -62,6 +62,10 @@ OBJECTS  `self` is the object the script belongs to (nil in a scene script).
   o.data        a table to keep anything in. Other scripts can read and change it. It starts with the object's `data`
                 from change_scene, so one script can serve many objects with different settings
   o:move_to(v)  place it there at once. Setting o.position moves it smoothly, and carries a player who stands on it
+  o:point(v)    where a point of it is in the world, measured from its middle
+  o:hold(place, turn, point)  keeps it in front of the camera, such as a torch or a tool in the hand: place is right, up and ahead
+                in metres, turn is pitch, yaw and roll, point is what of it sits there (its middle without that). It needs solid=false.
+                Call it again to move it in the view. o:hold() lets go
   o:push(v)     a push in kg m/s, for loose objects    o:look_at(v)    o:destroy()
 
 ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by how they are moved and by the names of
@@ -119,6 +123,8 @@ SOUND    sound("coin") plays a built-in sound, or a wav, ogg, mp3 or flac file f
          sound("hit/metal", {at=self.position, volume=0.8, pitch=1.2}) comes from a place, and gets quieter with distance.
          sound("music", {loop=true, volume=0.4}) goes on until stop_sound("music").
          music("ember-ruins", {volume=0.8, fade=2}) changes the music over to a piece, music() ends it. Only one plays at a time.
+         voice("pocket-robot", "look") lets a voice say one of its lines for that moment, with its words on the screen, and gives back the words
+         or nil. {always=true} skips its chance and its pause, {at=...} lets it come from a place. Any name can be a moment. list_skins with kind voice.
          Pieces made in the studio play by their names, both as sounds and as music. sound_guide tells how to make them.
          Steps, jumps, landings, falling objects and the weather are heard without any script. The scene's `sound` settings
          are volume, movement, impacts, ambience ("auto", "none", or an endless sound such as "city"), music (the name of
@@ -174,6 +180,7 @@ MENUS    Title screens, pause menus, health bars, inventories and shops are scre
          menu.get("health") reads one. "setting:volume" and others are the player's own settings.
          menu.change("shop", "title", {text="Closed", color="bad"}) changes an element, with the fields of change_menu
          menu.show("rank-up", {badge="rank-gold", rank_title="Gold"}) plays an animated badge. badge_guide tells how to make more.
+         menu.badge("rank-gold") tells whether there is a badge with that name.
          on("press", function(p) ... end)     p.screen, p.id, p.value, and p.index and p.item for an entry of a list
          on("changed", function(c) ... end)   the player has moved a slider or switch: c.name, c.value
          A button with "do": ["send buy"] sends the message "buy" with its entry of the list: on("buy", function(item) ... end)
@@ -472,6 +479,49 @@ impl UserData for Handle {
         m.add_method("move_to", |_, h, v: Vector| {
             h.place(from_lua(v)?, h.pose()?.1, true);
             Ok(())
+        });
+        // In front of the camera: right, up and ahead in metres, turned by pitch, yaw and roll, with this point of it at that place.
+        // Instead of the point there can be a list of joints, {{at, turn}, ..}: each is measured from the one before, and the middle of the object sits in the last.
+        m.add_method("hold", |_, h, (at, turn, point): (Option<Vector>, Option<Vector>, Option<Value>)| {
+            let g = &mut *h.game.borrow_mut();
+            let Some(i) = g.world.at(h.id) else { return Err(h.gone()) };
+            let Some(at) = at else {
+                g.world.held.remove(&h.id);
+                g.world.changed = true;
+                return Ok(());
+            };
+            if g.world.scene.objects[i].solid || g.world.things[i].body.is_some() {
+                return Err(lua_error("only objects with solid=false that aren't loose can be held"));
+            }
+            const DEGREES: f32 = std::f32::consts::PI / 180.0;
+            let (at, turn) = (from_lua(at)?, turn.map_or(Ok(Vec3::ZERO), from_lua)? * DEGREES);
+            // Models look towards +Z, and the camera towards -Z.
+            let rot = glam::Quat::from_euler(glam::EulerRot::YXZ, turn.y, turn.x, turn.z) * glam::Quat::from_rotation_y(std::f32::consts::PI);
+            let mut pose = (Vec3::new(at.x, at.y, -at.z), rot);
+            match point {
+                None | Some(Value::Nil) => {}
+                Some(Value::Vector(p)) => pose.0 -= rot * from_lua(p)?,
+                Some(Value::Table(joints)) => {
+                    for j in joints.sequence_values::<Table>() {
+                        let j = j?;
+                        pose.0 += pose.1 * from_lua(j.get(1)?)?;
+                        if let Some(t) = j.get::<Option<Vector>>(2)? {
+                            let t = from_lua(t)? * DEGREES;
+                            pose.1 *= glam::Quat::from_euler(glam::EulerRot::YXZ, t.y, t.x, t.z);
+                        }
+                    }
+                }
+                Some(_) => return Err(lua_error("the third must be a place on the object, or a list of joints")),
+            }
+            g.world.held.entry(h.id).or_insert([pose; 2])[1] = pose;
+            let v = g.player.view(&g.world, 1.0);
+            g.world.set_pose(h.id, v.eye + v.rot * pose.0, v.rot * pose.1, false);
+            Ok(())
+        });
+        // Where a point of the object is in the world. With a second one, the first is measured from there and not from the middle.
+        m.add_method("point", |_, h, (at, from): (Vector, Option<Vector>)| {
+            let (pos, rot) = h.pose()?;
+            Ok(to_lua(pos + rot * (from_lua(at)? - from.map_or(Ok(Vec3::ZERO), from_lua)?)))
         });
         m.add_method("push", |_, h, v: Vector| {
             let v = from_lua(v)?;
@@ -1040,6 +1090,10 @@ impl Scripts {
         }
         self.timers(dt);
         self.touches();
+        {
+            let w = &mut self.game.borrow_mut().world;
+            w.talk.step(w.time, &mut w.menus);
+        }
         self.settle();
     }
 
@@ -1336,6 +1390,25 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
         Ok(())
     })?)?;
     let gm = game.clone();
+    g.set("voice", lua.create_function(move |lua, (name, moment, o): (String, String, Option<Table>)| {
+        let dice = lua.globals().get::<Table>("math")?.get::<Function>("random")?;
+        let dice = [dice.call::<f32>(())?, dice.call::<f32>(())?];
+        let (at, always) = o.map_or(Ok((None, false)), |o| mlua::Result::Ok((o.get::<Option<Vector>>("at")?.map(from_lua).transpose()?, o.get::<Option<bool>>("always")? == Some(true))))?;
+        let w = &mut gm.borrow_mut().world;
+        let Some(said) = w.talk.say(&name, &moment, w.time, dice, always).map_err(lua_error)? else { return Ok(None) };
+        if let Some((sound, volume, pitch)) = said.sound {
+            if crate::sound::info(&sound).is_none() && !w.own_sounds.contains(&sound) {
+                return Err(lua_error(format!("the voice '{name}' needs the sound '{sound}', which is not in the sounds folder")));
+            }
+            w.play(Sound { name: sound, volume, pitch, at, how: How::Once });
+        }
+        if !said.words.is_empty() {
+            let who = w.talk.who(&name);
+            crate::voice::Talk::show(&who, &said.words, &mut w.menus).map_err(lua_error)?;
+        }
+        Ok(Some(said.words))
+    })?)?;
+    let gm = game.clone();
     g.set("stop_sound", lua.create_function(move |_, name: String| {
         gm.borrow_mut().world.play(Sound { name, volume: 0.0, pitch: 1.0, at: None, how: How::Stop });
         Ok(())
@@ -1479,6 +1552,8 @@ fn prepare(game: &Shares, shared: &Rc<Shared>, deadline: &Rc<Cell<Option<Instant
         }
         Ok(())
     })?)?;
+    let gm = game.clone();
+    menu.set("badge", lua.create_function(move |_, name: String| Ok(gm.borrow().world.menus.has_badge(&name)))?)?;
     let gm = game.clone();
     menu.set("showing", lua.create_function(move |_, name: Option<String>| {
         let m = &gm.borrow().world.menus;

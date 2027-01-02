@@ -1,0 +1,79 @@
+{
+  "about": "The charge is stopped: its hum dies, and a calm tone answers",
+  "tempo": 60,
+  "loudness": -16,
+  "versions": 1,
+  "vary": 0,
+  "room": {
+    "size": 0.5,
+    "seconds": 0.9,
+    "bright": 0.45,
+    "before": 0.006
+  },
+  "tracks": [
+    {
+      "name": "Falls",
+      "instrument": {
+        "wave": "saw",
+        "cutoff": 900,
+        "filter_env": 1.2,
+        "filter_decay": 0.5,
+        "attack": 0.005,
+        "decay": 0.6,
+        "sustain": 0,
+        "release": 0.1,
+        "bend": 12,
+        "bend_time": 0.5
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.65,
+          "notes": [
+            [0, "D2", 0.6, 0.9]
+          ]
+        }
+      },
+      "volume": -4,
+      "room": 0.2
+    },
+    {
+      "name": "Lock",
+      "instrument": {
+        "preset": "clang",
+        "ring": 0.2,
+        "bright": 0.5,
+        "tune": 0
+      },
+      "patterns": {
+        "a": {
+          "beats": 0.22,
+          "notes": [
+            [0.02, "F4", 0.15, 0.9]
+          ]
+        }
+      },
+      "volume": 0,
+      "room": 0.2
+    },
+    {
+      "name": "Calm",
+      "instrument": {
+        "preset": "glass-pluck",
+        "decay": 0.7,
+        "fm": 0.9,
+        "release": 0.06
+      },
+      "patterns": {
+        "a": {
+          "beats": 1.15,
+          "notes": [
+            [0.35, "A5", 0.2, 0.8],
+            [0.5, "D6", 0.6, 1]
+          ]
+        }
+      },
+      "volume": -3,
+      "room": 0.35
+    }
+  ]
+}

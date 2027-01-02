@@ -21,7 +21,8 @@ opt-level = 3
 opt-level = 3
 lto = "fat"
 codegen-units = 1
-panic = "abort"
+# A mistake in a script comes back as an error that unwinds through mlua. With "abort" it would end the whole engine.
+panic = "unwind"
 debug = "line-tables-only"
 
 # Quick optimised build while working: cargo build --profile fast

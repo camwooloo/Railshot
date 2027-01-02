@@ -79,9 +79,9 @@ them in one step.
 | **Low gravity** | **Third person, anime** | |
 | <img src="docs/games/moon-base.jpg" alt="Domes and a glowing reactor on a moon"> | <img src="docs/games/shrine-hill.jpg" alt="An anime heroine below a red gate and cherry trees"> | <img src="docs/games/ember-ruins.jpg" alt="An anime wanderer in a red cape on the road to a ruined castle"> |
 | `--game moon-base` | `--game shrine-hill` | `--game ember-ruins` |
-| **Open world** | **Fights** | |
-| <img src="docs/games/wild-valley.jpg" alt="A ruined tower in a green valley with autumn trees and mountains all around"> | <img src="docs/games/raider-keep.jpg" alt="Raiders surround an anime wanderer in the court of an old keep"> | |
-| `--game wild-valley` | `--game raider-keep` | |
+| **Open world** | **Fights** | **First person, weapons** |
+| <img src="docs/games/wild-valley.jpg" alt="A ruined tower in a green valley with autumn trees and mountains all around"> | <img src="docs/games/raider-keep.jpg" alt="Raiders surround an anime wanderer in the court of an old keep"> | <img src="docs/games/target-town.jpg" alt="A rifle held in first person in a sunny training town with targets"> |
+| `--game wild-valley` | `--game raider-keep` | `--game target-town` |
 
 `--game blank` is a meadow and a player for a game of your own. A scene can also have no player at all, when a script does
 everything.
@@ -147,15 +147,18 @@ in your own words, then change any of its settings and save it as your own. Thes
 
 - **Open worlds.** Land up to 8 km wide: choose mountains, a valley, a canyon or dunes, then raise, smooth, flatten and paint it with
   brushes, lead roads through it and plant forests, by hand or with AI. Only what is near the player is drawn, solid and alive.
-- **Building blocks.** About 90 detailed pieces, from timber houses, trees and mountains to shop fronts, cars, dungeon walls and
+- **Building blocks.** About 130 detailed pieces, from timber houses, trees and mountains to shop fronts, cars, dungeon walls and
   space domes, in several variants. They fit every style. Place one, a row, or a thousand scattered ones in a single step.
+- **Everything for a shooter to start with.** Fifteen weapons and three gadgets in five finishes, gloved hands, and over 30 pieces for
+  maps, all original and made in code. Press one on the Weapons shelf and the player holds it: aiming, recoil, scopes, reloading,
+  switching, hits and the display are done, and every number can be changed. Your AI tool does the same with one change.
 - **A studio for music and sound effects.** Open the Music page, or press F2. Arrange clips, write notes with the mouse or the computer
   keyboard, choose from over 50 instruments, and mix with room, echo and effects. Everything is worked out by the engine, so there
   are no recordings and no licences to mind. Two tracks and 14 effects are ready to use and to change. Games play them by name, and
   music changes over smoothly. AI tools can write, measure and change every note too.
 - **Sound without any work.** 55 built-in sounds, made by the engine itself: steps that suit the ground, landings, impacts, doors, coins,
   rain, wind and echo indoors. Your own WAV, OGG, MP3 and FLAC files go in a `sounds` folder.
-- **Visual effects you design yourself.** 36 are ready: fire, explosions, lightning, portals, healing, weather and more. Open the
+- **Visual effects you design yourself.** 41 are ready: fire, explosions, lightning, portals, healing, weather and more. Open the
   Effects page to take one apart or start your own: layers on a timeline, curves and colours over a particle's life, trails and bolts,
   with light, sound and a shake of the view. Give one to an object, or start it from a script with one line. The graphics card works
   out every particle by itself, and your AI tool can design them too.
@@ -370,6 +373,19 @@ Fifteen badges are ready to change, and AI tools can make new ones. One line pla
 
 ```lua
 menu.show("rank-up", { badge = "rank-gold", rank_title = "Gold" })
+```
+
+### Skins for weapons
+
+![The Weapons page: skins on the left, a rifle of night glass in the player's hands, and a timeline with everything it does](docs/weapons.jpg)
+
+![A rifle with a starry skin is taken out and looked at, while rings with small planets turn around its muzzle](docs/moves/skin.gif)
+
+A skin is more than a colour. Its patterns move and glow, parts of it fly and turn, and it brings its own way of being taken out, looked at, loaded and fired, up to a finish for the last knock-out.
+Change all of it on a timeline on the Weapons page and see it in the player's hands, or let an AI tool make one. Small charms can hang on every weapon, animated banners count knock-outs, and voices speak up.
+
+```json
+{"op": "weapons", "list": ["rifle", "knife"], "skin": "night-orrery", "charm": "tea-robot", "voice": "pocket-robot"}
 ```
 
 ## Saved games, keys and gamepads

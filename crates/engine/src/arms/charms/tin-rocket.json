@@ -1,0 +1,25 @@
+{
+  "about": "A tin rocket with a round window and a flame that burns",
+  "cord": 1.3,
+  "paints": {
+    "main": {"color": "#eef1f4", "material": "ceramic", "rough": 0.25},
+    "second": {"color": "#e2453a", "material": "ceramic", "rough": 0.25},
+    "metal": {"color": "#b8c0c8", "material": "steel", "rough": 0.25},
+    "dark": {"color": "#1c2c48", "material": "ceramic", "rough": 0.08},
+    "accent": {"color": "#ffc23a", "material": "ceramic", "rough": 0.3},
+    "glow": {"color": "#ffb640", "material": "glowing"}
+  },
+  "layers": [{"kind": "fire", "on": ["glow"], "color": "#ff7a1a", "color2": "#fff0a0", "scale": 6, "speed": 1.2, "way": [0, -1, 0], "width": 1, "paint": 0.6, "glow": 3}],
+  "solids": [
+    {"shape": "drop", "paint": "main", "at": [0, -1.9, 0], "size": [1.9, 4.0, 1.9]},
+    {"shape": "cone", "paint": "second", "at": [0, -0.72, 0], "size": [1.05, 1.35, 1.05]},
+    {"shape": "tube", "paint": "accent", "at": [0, -3.28, 0], "size": [1.55, 0.2, 1.55]},
+    {"shape": "tube", "paint": "metal", "at": [0, -3.68, 0], "size": [1.05, 0.5, 1.05]},
+    {"shape": "ring", "paint": "metal", "at": [0, -1.75, 0.66], "size": [1.0, 0.26, 1.0], "turn": [78, 0, 0]},
+    {"shape": "orb", "paint": "dark", "at": [0, -1.75, 0.62], "size": [0.74, 0.74, 0.34]},
+    {"shape": "orb", "paint": "main", "at": [0.13, -1.6, 0.8], "size": [0.14, 0.14, 0.06]},
+    {"shape": "blade", "paint": "second", "at": [1.0, -3.0, 0], "size": [1.0, 1.5, 0.32], "turn": [0, 180, 160], "mirror": true},
+    {"shape": "blade", "paint": "second", "at": [0, -3.0, -0.95], "size": [1.0, 1.5, 0.32], "turn": [0, 90, 0]},
+    {"shape": "flame", "paint": "glow", "at": [0, -4.4, 0], "size": [0.85, 1.5, 0.85], "turn": [0, 0, 180]}
+  ]
+}

@@ -17,6 +17,7 @@ pub mod shooter;
 mod scene;
 pub mod stage;
 mod view;
+mod weapons;
 pub mod widgets;
 
 use crate::character;
@@ -128,6 +129,7 @@ pub struct Editor {
     looks: looks::Page,
     blocks: blocks::Page,
     effects: effects::Page,
+    pub weapons: weapons::Page,
     pub menus: menus::Page,
     cutscenes: cutscenes::Page,
     pub controls: controls::Page,
@@ -168,6 +170,7 @@ impl Editor {
             looks: Default::default(),
             blocks: Default::default(),
             effects: Default::default(),
+            weapons: Default::default(),
             menus: Default::default(),
             cutscenes: Default::default(),
             controls: Default::default(),
@@ -224,7 +227,7 @@ impl Editor {
     }
     /// What is shown instead of the open scene.
     pub fn stage(&self) -> Option<&stage::Stage> {
-        matches!(self.desk(), Some(Desk::Characters | Desk::Blocks | Desk::Effects)).then_some(&self.stage)
+        matches!(self.desk(), Some(Desk::Characters | Desk::Blocks | Desk::Effects | Desk::Weapons)).then_some(&self.stage)
     }
     /// Time goes on for what moves by itself.
     pub fn step(&mut self, dt: f32, doc: &Doc) {
@@ -240,6 +243,8 @@ impl Editor {
         }
         if self.desk() == Some(Desk::Effects) {
             self.effects_step(dt, doc);
+        } else if self.desk() == Some(Desk::Weapons) {
+            self.weapons_step(dt, doc);
         } else {
             (self.stage.above, self.stage.effects) = (0.0, vec![]);
         }
@@ -396,6 +401,9 @@ impl Editor {
         if page == Some(Desk::Music) {
             self.studio.silence();
         }
+        if page == Some(Desk::Weapons) {
+            self.leave_weapons(doc);
+        }
         if page == Some(Desk::Effects) {
             let _ = doc.effects.commit(&self.effects.name());
         }
@@ -458,6 +466,7 @@ impl Editor {
             Desk::Looks => self.looks_page(ui, body, head, doc, facts, actions),
             Desk::Blocks => self.blocks_page(ui, body, head, doc, facts, actions),
             Desk::Effects => self.effects_page(ui, body, head, doc, facts, actions),
+            Desk::Weapons => self.weapons_page(ui, body, head, doc, facts, actions),
             Desk::Cutscenes => self.cutscenes_page(ui, whole, head, doc, facts, actions),
             Desk::Music | Desk::Menus | Desk::Controls | Desk::Roblox | Desk::Shooter => {}
         }
@@ -485,6 +494,9 @@ impl Editor {
         }
         if desk == Some(Desk::Effects) {
             return self.effects_keys(ui, doc);
+        }
+        if desk == Some(Desk::Weapons) {
+            return self.weapons_keys(ui, doc);
         }
         if desk == Some(Desk::Menus) {
             return self.menu_keys(ui, doc, actions);
@@ -1073,6 +1085,9 @@ mod tests {
                             d.frame(vec![]);
                         }
                         d.editor.cutscenes.choose_any(&d.doc, round / 12);
+                    }
+                    if desk == Desk::Weapons && round % 12 == 0 {
+                        d.editor.weapons.choose_any(round / 12);
                     }
                     // Menus and badges share a page.
                     if desk == Desk::Menus && round % 12 == 0 {
