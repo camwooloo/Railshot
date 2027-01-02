@@ -28,6 +28,8 @@ pub struct SoundVoice {
     pub variations: Vec<Variation>,
     /// Seconds it takes to come in.
     pub enters: f32,
+    /// The game sends it through its HRTF when it is on.
+    pub hrtf: bool,
     /// The one that was played last.
     pub last: AtomicUsize,
 }
@@ -46,6 +48,7 @@ impl Default for SoundVoice {
             times: 1,
             variations: Vec::new(),
             enters: 0.0,
+            hrtf: false,
             last: AtomicUsize::new(usize::MAX),
         }
     }
@@ -71,6 +74,8 @@ pub struct SoundEvent {
     pub voices: Vec<SoundVoice>,
     /// Seconds it takes to go when it is stopped; 0: an instant.
     pub goes: f32,
+    /// How many voices at once, and the oldest leaves; 0: any.
+    pub most: usize,
 }
 
 /// Of each voice, its gain by distance, one point each 250 units.
@@ -98,6 +103,10 @@ pub fn read_event(l: &mut FileReader) -> Result<SoundEvent> {
             {
                 return Err("bad sound loop".into());
             }
+            n = l.int()?;
+        }
+        if n == -2 {
+            z.hrtf = true;
             n = l.int()?;
         }
         if !(0..=4096).contains(&n) {

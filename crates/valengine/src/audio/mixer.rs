@@ -489,6 +489,15 @@ impl Player {
         if n == 0 {
             return false;
         }
+        if e.most > 0 {
+            let mut own = (0..self.voices.len()).filter(|k| Arc::ptr_eq(&self.voices[*k].owner, e));
+            if let Some(oldest) = own.next()
+                && own.count() + 1 >= e.most
+            {
+                let old = self.voices.remove(oldest);
+                self.tell(Note::End(old.id));
+            }
+        }
         let mut i = self.random.pick(n);
         if n > 1 && i == v.last.load(Ordering::Relaxed) {
             i = (i + 1) % n;
@@ -890,6 +899,7 @@ mod tests {
                 ..Default::default()
             }],
             goes: 0.0,
+            most: 0,
         })
     }
 

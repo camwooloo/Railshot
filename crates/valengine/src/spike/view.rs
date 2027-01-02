@@ -356,6 +356,16 @@ pub struct SpikeView {
     long_beep: bool,
     /// The effect of the last one.
     beep: String,
+    /// Of this frame, in the world.
+    bones: Vec<Matrix>,
+    skin: Vec<Matrix>,
+    ground: Matrix,
+}
+
+fn scaled() -> Matrix {
+    let mut m = IDENTITY;
+    (m[0], m[5], m[10]) = (SCALE, SCALE, SCALE);
+    m
 }
 
 impl SpikeView {
@@ -368,6 +378,9 @@ impl SpikeView {
             fx,
             in_hands: Particles::default(),
             hands_pose: HandsPose::default(),
+            bones: Vec::new(),
+            skin: Vec::new(),
+            ground: IDENTITY,
             shown: false,
             sounding: false,
             red: false,
@@ -618,12 +631,12 @@ impl SpikeView {
         r
     }
 
-    pub fn draw(&mut self, v: &mut Renderer, f: &Frame) {
+    /// First, before the glass of the map.
+    pub fn draw_solid(&mut self, v: &mut Renderer, f: &Frame) {
         if !self.shown {
             return;
         }
         let look = self.look.clone();
-        let d = &*look;
         f.begin(v, &mut self.pi, f.cam, 0.0);
         self.pi.originals.mark = 0;
         self.idle += f.dt;
@@ -633,33 +646,64 @@ impl SpikeView {
         } else {
             self.since_end + f.dt
         };
-        let m = &d.planted;
+        let m = &look.planted;
         let (c, s, p) = (self.yaw.cos(), self.yaw.sin(), self.pos);
         #[rustfmt::skip]
         let ground = [c, s, 0.0, 0.0, -s, c, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, p.x, p.y, p.z, 1.0];
-        let mut grown = IDENTITY;
-        (grown[0], grown[5], grown[10]) = (SCALE, SCALE, SCALE);
-        let world = times(&grown, &ground);
+        self.ground = ground;
+        let world = times(&scaled(), &ground);
         let places = placed(m, &self.pose());
-        let g: Vec<Matrix> = places.iter().map(|g| times(g, &world)).collect();
-        let bones: Vec<Matrix> = m.inverse.iter().zip(&g).map(|(i, g)| times(i, g)).collect();
+        self.bones = places.iter().map(|g| times(g, &world)).collect();
+        self.skin = (m.inverse.iter().zip(&self.bones))
+            .map(|(i, g)| times(i, g))
+            .collect();
+        self.draw_model(v, &look, false);
+    }
+
+    fn draw_model(&mut self, v: &mut Renderer, d: &SpikeLook, translucent: bool) {
         // nothing is left of it after the explosion
-        let there = self.state != SpikeState::Exploded;
+        if self.state == SpikeState::Exploded {
+            return;
+        }
         let swap = match self.state {
             SpikeState::Defused => &d.looks[2],
             _ if self.red => &d.looks[1],
             _ => &d.looks[0],
         };
-        let parts = |translucent| Parts {
+        let parts = Parts {
             translucent,
             swap: Some(swap),
             ..Default::default()
         };
-        let pi = &mut self.pi;
-        if there {
-            pi.draw(v, m, &bones, &d.coat, &world, parts(false));
+        let world = times(&scaled(), &self.ground);
+        self.pi
+            .draw(v, &d.planted, &self.skin, &d.coat, &world, parts);
+        if !translucent {
+            return;
         }
+        for mark in [&d.cracks, &d.ring] {
+            if let Some(m) = &mark.model {
+                let at = times(&mark.at.matrix(), &self.ground);
+                let parts = Parts {
+                    translucent,
+                    ..Default::default()
+                };
+                self.pi.draw(v, m, &[at], &d.coat, &at, parts);
+            }
+        }
+    }
+
+    /// Then its lights and effects.
+    pub fn draw(&mut self, v: &mut Renderer, f: &Frame) {
+        if !self.shown || self.bones.is_empty() {
+            return;
+        }
+        let look = self.look.clone();
+        f.begin(v, &mut self.pi, f.cam, 0.0);
+        self.pi.originals.mark = 0;
+        let m = &look.planted;
         let eye = eye_of(f.cam);
+        let (ground, bones) = (self.ground, &self.bones);
         let find = |point: &str| {
             if point == "Eyes" {
                 return Some(times(&at_place(vec3(EYES, 0.0, 0.0)), &eye));
@@ -669,23 +713,12 @@ impl SpikeView {
             } else {
                 m.bone(point)
             };
-            Some(bone.map_or(ground, |b| g[b]))
+            Some(bone.map_or(ground, |b| bones[b]))
         };
         self.fx.step(f.dt, 0, &find, &eye);
-        show_behind(v, pi);
-        if there {
-            pi.draw(v, m, &bones, &d.coat, &world, parts(true));
-            for mark in [&d.cracks, &d.ring] {
-                if let Some(m) = &mark.model {
-                    let at = times(&mark.at.matrix(), &ground);
-                    let parts = Parts {
-                        translucent: true,
-                        ..Default::default()
-                    };
-                    pi.draw(v, m, &[at], &d.coat, &at, parts);
-                }
-            }
-        }
+        show_behind(v, &mut self.pi);
+        self.draw_model(v, &look, true);
+        let pi = &mut self.pi;
         self.fx.warm(v, pi);
         self.fx.draw(v, pi, f.cam, &[], &mut |_, _, _| {});
         hide_behind(pi);

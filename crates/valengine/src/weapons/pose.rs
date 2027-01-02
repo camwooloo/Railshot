@@ -660,7 +660,12 @@ impl Weapon {
         let lower = (curve - self.turns_off(12)).max(0.0) * lowers;
         // straight from the velocity, with no smoothing: what makes the weapon swing when changing sides
         let more = if vy >= 0.0 { 1.6 } else { 2.0 };
-        self.tilts = [vx * strength, vy * strength, vy * more * strength, lower];
+        // Only guns have it (GetProceduralMovementValues asks for Gun_C): with a knife, the hand left its effects behind.
+        self.tilts = if n.knife.exists {
+            [0.0; 4]
+        } else {
+            [vx * strength, vy * strength, vy * more * strength, lower]
+        };
         if self.in_air == on_ground {
             self.in_air = !on_ground;
             if self.in_air {

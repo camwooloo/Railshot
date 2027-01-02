@@ -123,10 +123,23 @@ fn read(file: &Path) -> Result<Event> {
     let b = read_whole(file).map_err(|e| e.to_string())?;
     let l = &mut FileReader::new(b.strip_prefix(VERSION).ok_or("another version")?);
     let which: Vec<i32> = l.list()?;
-    let sounds = read_heard(l)?;
+    let mut sounds = read_heard(l)?;
     let good = |w: &i32| (-1..sounds.len() as i32).contains(w);
     if !which.iter().all(good) {
         return Err("bad surface".into());
+    }
+    // the impacts of bullets: 25 at once in the game, fewer on metal and on snow
+    if file.to_string_lossy().contains("Bullet_Impact") {
+        for (s, w) in which.iter().enumerate() {
+            let sound = usize::try_from(*w).ok().map(|w| &mut sounds[w].0);
+            if let Some(sound) = sound.and_then(Arc::get_mut) {
+                sound.most = match s {
+                    5 => 6,
+                    10 => 8,
+                    _ => 25,
+                };
+            }
+        }
     }
     Ok(Event { which, sounds })
 }

@@ -173,7 +173,22 @@ pub(super) struct Alive {
     kept: bool,
 }
 
+/// Seconds: what ends this near to the end of the lap ends with it.
+const SAME_TIME: f32 = 1e-4;
+
 impl Alive {
+    /// Stops emitting; what is already in the air finishes.
+    fn stop(&mut self) {
+        if std::mem::replace(&mut self.off, true) {
+            return;
+        }
+        let file = self.file.clone();
+        let es = &file.systems[self.place().system].emitters;
+        for (v, e) in self.at.iter_mut().zip(es) {
+            v.cut(e);
+        }
+    }
+
     pub fn place(&self) -> &FxPlace {
         &self.file.places[self.which]
     }
@@ -297,6 +312,23 @@ impl Emitting {
             went: vec![false; e.bursts.len()],
             ..Default::default()
         }
+    }
+
+    /// How many the bursts whose moment has come give.
+    fn burst(&mut self, e: &FxEmitter, dice: &mut Dice) -> i32 {
+        let mut many = 0;
+        for (went, q) in self.went.iter_mut().zip(&e.bursts) {
+            if !*went && self.time >= q.t {
+                *went = true;
+                let a = if q.min >= 0 && q.min < q.n {
+                    q.min + (dice.luck() * (q.n - q.min + 1) as f32) as i32
+                } else {
+                    q.n
+                };
+                many += (a as f32 * dice.one(&e.burst_scale, self.time, 1.0)).ceil() as i32;
+            }
+        }
+        many
     }
 
     /// Nobody emits any more: what never dies goes, and in some emitters everything.
@@ -628,6 +660,8 @@ impl Particles {
             i.m = times(&i.place().local.matrix(), place);
             i.loose = true;
             i.just_once = !stays;
+            // also what it emits once and never dies (the surface of the portals)
+            i.kept = stays;
             i.rider = rider;
         }
     }
@@ -694,13 +728,14 @@ impl Particles {
     /// Stops emitting; what is already in the air finishes.
     pub fn turn_off(&mut self, action: &str) {
         for v in self.of(action) {
-            if !std::mem::replace(&mut v.off, true) {
-                let file = v.file.clone();
-                let es = &file.systems[v.place().system].emitters;
-                for (v, e) in v.at.iter_mut().zip(es) {
-                    v.cut(e);
-                }
-            }
+            v.stop();
+        }
+    }
+
+    /// The same for what was released on a body.
+    pub fn turn_off_rider(&mut self, rider: i32) {
+        for v in self.living.iter_mut().filter(|v| v.rider == rider) {
+            v.stop();
         }
     }
 
@@ -1031,17 +1066,7 @@ impl Stepping<'_> {
                 n += 1;
             }
         }
-        for (went, q) in v.went.iter_mut().zip(&e.bursts) {
-            if !*went && v.time >= q.t {
-                *went = true;
-                let a = if q.min >= 0 && q.min < q.n {
-                    q.min + (dice.luck() * (q.n - q.min + 1) as f32) as i32
-                } else {
-                    q.n
-                };
-                n += (a as f32 * dice.one(&e.burst_scale, v.time, 1.0)).ceil() as i32;
-            }
-        }
+        n += v.burst(e, dice);
         if before == 0.0 && !e.bursts.is_empty() {
             v.time = v.time.max(1e-5);
         }
@@ -1049,18 +1074,9 @@ impl Stepping<'_> {
             v.leftover -= 1.0;
             n += 1;
         }
-        for _ in 0..n.min(200) {
-            self.spawn(i, k, e, None);
-            let v = &mut i.at[k];
-            if !e.notifies.is_empty()
-                && let Some(p) = v.ps.last()
-            {
-                let pos = p.pos;
-                v.notify(e, &m, When::Spawns, pos, messages);
-            }
-        }
+        self.give(i, k, e, n, 0.0, messages);
         let v = &mut i.at[k];
-        if e.duration > 0.0 && v.time >= v.dur {
+        if e.duration > 0.0 && v.time >= v.dur - SAME_TIME {
             v.recovery += 1;
             let once = i.just_once || l.action.starts_with(names::SHOOT);
             let laps = if e.laps <= 0 && once { 1 } else { e.laps };
@@ -1082,6 +1098,41 @@ impl Stepping<'_> {
                     v.time = 0.0;
                 }
                 v.went.fill(false);
+                // The next lap starts in this same step, as in the game: what lives for exactly one lap would be gone for a frame between
+                // two of them.
+                if v.wait <= 0.0 && !e.bursts.is_empty() {
+                    v.time = v.time.max(0.0);
+                    v.ps.retain(|p| !(p.per_life > 0.0 && 1.0 - p.t < SAME_TIME * p.per_life));
+                    let (n, age) = (v.burst(e, self.dice), v.time);
+                    self.give(i, k, e, n, age, messages);
+                }
+            }
+        }
+    }
+
+    /// `age`: seconds that they already have.
+    fn give<'e>(
+        &mut self,
+        i: &mut Alive,
+        k: usize,
+        e: &'e FxEmitter,
+        many: i32,
+        age: f32,
+        messages: &mut Vec<Message<'e>>,
+    ) {
+        let m = i.m;
+        for _ in 0..many.min(200) {
+            let had = i.at[k].ps.len();
+            self.spawn(i, k, e, None);
+            let v = &mut i.at[k];
+            let grew = v.ps.len() > had;
+            let Some(p) = v.ps.last_mut() else { continue };
+            if grew {
+                p.t += age * p.per_life;
+            }
+            if !e.notifies.is_empty() {
+                let pos = p.pos;
+                v.notify(e, &m, When::Spawns, pos, messages);
             }
         }
     }

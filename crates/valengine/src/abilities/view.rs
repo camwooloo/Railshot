@@ -444,6 +444,25 @@ fn shape(d: &AbilityLook, sounding: &[Sounding], kit: &Kit, sound: &mut dyn Spea
     }
 }
 
+fn draw_flights(
+    pi: &mut Painter,
+    v: &mut Renderer,
+    d: &AbilityLook,
+    flights: &[Flight],
+    translucent: bool,
+) {
+    let Some(thing) = &d.thing else { return };
+    for n in flights.iter().filter(|n| n.launched) {
+        let way = n.to - n.from;
+        let at = facing(n.from + way * (n.t / TRIP).min(1.0), way);
+        let parts = Parts {
+            translucent,
+            ..Default::default()
+        };
+        pi.draw(v, thing, &[at], &d.coat, &at, parts);
+    }
+}
+
 impl AbilityView {
     /// Of one agent; another one has another.
     pub fn new(painting: &Arc<Painting>, look: Arc<AbilityLook>) -> Self {
@@ -633,17 +652,28 @@ impl AbilityView {
         }
     }
 
-    /// In the world.
-    pub fn draw(&mut self, v: &mut Renderer, f: &Frame, kit: &Kit, feet: Vec3) {
-        let look = self.look.clone();
-        let d = &*look;
-        let eye = eye_of(f.cam);
-        self.world.step(f.dt, 0, &|_| Some(at_place(feet)), &eye);
+    /// What flies in the world: first, before the glass of the map.
+    pub fn draw_solid(&mut self, v: &mut Renderer, f: &Frame) {
         for n in self.flights.iter_mut().filter(|n| n.launched) {
             n.t += f.dt;
         }
         self.flights
             .retain(|n| n.t <= if n.sticks { STAYS } else { TRIP });
+        if self.flights.is_empty() {
+            return;
+        }
+        let pi = &mut self.pi;
+        f.begin(v, pi, f.cam, 0.0);
+        pi.originals.mark = 0;
+        draw_flights(pi, v, &self.look, &self.flights, false);
+    }
+
+    /// The rest of what is in the world.
+    pub fn draw(&mut self, v: &mut Renderer, f: &Frame, kit: &Kit, feet: Vec3) {
+        let look = self.look.clone();
+        let d = &*look;
+        let eye = eye_of(f.cam);
+        self.world.step(f.dt, 0, &|_| Some(at_place(feet)), &eye);
         let fog = &mut self.fog;
         if self.world.count() == 0 && self.flights.is_empty() {
             hide_far(fog, v, f, kit);
@@ -653,18 +683,7 @@ impl AbilityView {
         f.begin(v, pi, f.cam, 0.0);
         pi.originals.mark = 0;
         show_behind(v, pi);
-        for translucent in [false, true] {
-            for n in self.flights.iter().filter(|n| n.launched) {
-                let Some(thing) = &d.thing else { continue };
-                let way = n.to - n.from;
-                let at = facing(n.from + way * (n.t / TRIP).min(1.0), way);
-                let parts = Parts {
-                    translucent,
-                    ..Default::default()
-                };
-                pi.draw(v, thing, &[at], &d.coat, &at, parts);
-            }
-        }
+        draw_flights(pi, v, d, &self.flights, true);
         self.world.warm(v, pi);
         // the opaque wall of the smoke fades with everything else that is far; what is translucent in it does not
         let mut faded = false;

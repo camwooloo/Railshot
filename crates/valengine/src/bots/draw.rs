@@ -10,8 +10,10 @@ use crate::math::*;
 use crate::physics::collision::World;
 use crate::render::air_light::{ABOVE_FEET, AirLight};
 use crate::render::model::{Coat, Model, ModelFrame, Painter, Painting, Parts, read_bone};
+use crate::render::occlusion::TurnedBox;
 use crate::render::paint::{PaintFrame, read_paints, smooth_gradients};
 use crate::render::renderer::{Camera, Light, Renderer, camera_matrix};
+use crate::render::scene::Scene;
 use crate::skeleton::{MAX_BONES, Matrix, times, transform_point};
 use crate::weapons::clip_pose::{eye_of, play};
 use crate::weapons::draw::sun_color;
@@ -417,11 +419,60 @@ pub struct Around<'a> {
     pub sun_way: Vec3,
     pub air: &'a AirLight,
     pub reflection: Option<&'a TextureView>,
+    /// The map, already drawn: who is behind its walls is left out. None: a place without them.
+    pub scene: Option<&'a Scene>,
     /// The device that defuses the spike, which comes from its own file; without it they keep the weapon in their hands.
     pub defuser: Option<(&'a Model, &'a Coat)>,
     /// Since the program started.
     pub now: f32,
     pub dt: f32,
+}
+
+/// Around all of a bot and of what it holds, standing or lying on the ground.
+fn box_of(b: &Bot) -> TurnedBox {
+    let (wide, high, middle) = if b.alive {
+        (160.0, 135.0, 95.0)
+    } else {
+        (270.0, 270.0, 30.0)
+    };
+    TurnedBox {
+        center: b.j.pos + up(middle),
+        half: [
+            vec3(wide, 0.0, 0.0),
+            vec3(0.0, wide, 0.0),
+            vec3(0.0, 0.0, high),
+        ],
+    }
+}
+
+/// What it has on goes on moving behind the walls, to come out of there as it would be.
+fn wear<'a>(
+    worn: &'a mut Option<Worn>,
+    agent: &Arc<AgentBody>,
+    alive: bool,
+    bones: &[String],
+    g: &[Matrix],
+    dt: f32,
+    eye: &Matrix,
+) -> &'a mut Particles {
+    if worn.as_ref().is_some_and(|w| !Arc::ptr_eq(&w.agent, agent)) {
+        *worn = None;
+    }
+    let fx = &mut worn
+        .get_or_insert_with(|| Worn {
+            agent: agent.clone(),
+            fx: Particles::default(),
+        })
+        .fx;
+    // the face goes out with the character
+    if !alive {
+        fx.clear();
+    } else if !fx.has(names::ALWAYS) {
+        fx.bind(&agent.fx, &agent.coat, names::ALWAYS, false, [0.0; 3]);
+    }
+    let bone = |point: &str| bones.iter().position(|b| b == point).map(|i| g[i]);
+    fx.step(dt, 0, &bone, eye);
+    fx
 }
 
 pub struct BotRenderer {
@@ -474,6 +525,16 @@ impl BotRenderer {
             if !b.exists || d.x * cy + d.y * sy < -250.0 {
                 continue; // behind the camera
             }
+            let agent = self.agents.at(b.agent);
+            let wears = agent.filter(|a| !a.fx.file.places.is_empty());
+            if which > 0 && a.scene.is_some_and(|s| s.hides(&box_of(b))) {
+                if let Some(agent) = wears {
+                    let g = bots.bones(b, k);
+                    let worn = &mut self.worn[which];
+                    wear(worn, agent, b.alive, &look.bones, &g, a.dt, &eye);
+                }
+                continue;
+            }
             let chest = b.j.pos + vec3(0.0, 0.0, 130.0);
             // looking for the sun through a whole map is slow: again only after some steps
             let moved = |s: &SunSeen| dot(chest - s.from, chest - s.from) > 25.0 * 25.0;
@@ -504,7 +565,6 @@ impl BotRenderer {
             #[rustfmt::skip]
             let feet = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, p.x, p.y, p.z, 1.0];
             let g = bots.bones(b, k);
-            let agent = self.agents.at(b.agent);
             let (body, coat, from) = agent.map_or((&look.body, &look.coat, &look.from), |a| {
                 (&a.model, &*a.coat, &a.from)
             });
@@ -519,23 +579,9 @@ impl BotRenderer {
             } else {
                 draw_gun(pi, v, &look.coat, gun, b, &hand);
             }
-            if let Some(agent) = agent.filter(|a| !a.fx.file.places.is_empty()) {
+            if let Some(agent) = wears {
                 let worn = &mut self.worn[which];
-                if worn.as_ref().is_none_or(|w| !Arc::ptr_eq(&w.agent, agent)) {
-                    *worn = Some(Worn {
-                        agent: agent.clone(),
-                        fx: Particles::default(),
-                    });
-                }
-                let fx = &mut worn.as_mut().unwrap().fx;
-                // the face goes out with the character
-                if !b.alive {
-                    fx.clear();
-                } else if !fx.has(names::ALWAYS) {
-                    fx.bind(&agent.fx, &agent.coat, names::ALWAYS, false, [0.0; 3]);
-                }
-                let bone = |point: &str| look.bones.iter().position(|b| b == point).map(|i| g[i]);
-                fx.step(a.dt, 0, &bone, &eye);
+                let fx = wear(worn, agent, b.alive, &look.bones, &g, a.dt, &eye);
                 fx.draw(v, pi, cam, &[], &mut |_, _, _| {});
             }
             let h = &self.highlight;

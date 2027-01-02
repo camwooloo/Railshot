@@ -964,6 +964,13 @@ impl Weapon {
         self.zero();
     }
 
+    /// It is not drawn: what the shots left does not wait.
+    pub fn unseen(&mut self) {
+        self.flights.clear();
+        self.asked_fx.clear();
+        self.eject.clear();
+    }
+
     /// Lets go of everything that was loaded.
     pub fn forget_all(&mut self) {
         if self.reading.is_some() {
@@ -973,7 +980,9 @@ impl Weapon {
         self.fx.forget();
         self.item = None;
         self.stored.clear();
+        // another one may be born in the place of one already released
         self.seen_of = 0;
+        self.of_others = 0;
     }
 
     pub(super) fn quiet(&mut self, sound: &mut dyn Speaker) {

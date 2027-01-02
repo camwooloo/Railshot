@@ -54,11 +54,37 @@ impl App {
                 sun_way: sun,
                 air: &self.level.air,
                 reflection: reflection.as_ref(),
+                scene: self.scene.as_ref(),
                 defuser: self.spike_view.as_ref().map(|s| s.look.defuser()),
                 now,
                 dt,
             };
             l.draw(v, &f.bots, f.alpha, &view, &around);
+        }
+        let air = self.level.air.at(view.eye - up(BELOW_EYES));
+        let mut frame = Frame {
+            cam: &view,
+            light: &light,
+            air,
+            sun_visible: self.sun_visible,
+            sun,
+            reflection: reflection.as_ref(),
+            now,
+            dt,
+            left_handed: false,
+        };
+        let stands = f.bots.fallen.is_none();
+        let edits = self.editor.is_some();
+        let uses = self.abilities.is_some()
+            && !edits
+            && !self.level.is_menu
+            && self.level.screen.is_none();
+        let kit = self.abilities.as_ref().filter(|_| uses);
+        if let Some(s) = &mut self.spike_view {
+            s.draw_solid(v, &frame);
+        }
+        if let (Some(_), Some(a)) = (kit, &mut self.ability_view) {
+            a.draw_solid(v, &frame);
         }
         // what one sees through goes over the solid things behind it
         if let Some(s) = &mut self.scene {
@@ -70,7 +96,6 @@ impl App {
                 s.draw(v, &view, light.exposure, self.time as f32);
             }
         }
-        let air = self.level.air.at(view.eye - up(BELOW_EYES));
         let around = Around {
             light: &light,
             air,
@@ -89,27 +114,9 @@ impl App {
             (bots.bones(b, alpha).get((rider % BONES) as usize)).copied()
         };
         f.impacts.draw(v, &view, &around, &carrier);
-        let mut frame = Frame {
-            cam: &view,
-            light: &light,
-            air,
-            sun_visible: self.sun_visible,
-            sun,
-            reflection: reflection.as_ref(),
-            now,
-            dt,
-            left_handed: false,
-        };
         if let Some(s) = &mut self.spike_view {
             s.draw(v, &frame);
         }
-        let stands = f.bots.fallen.is_none();
-        let edits = self.editor.is_some();
-        let uses = self.abilities.is_some()
-            && !edits
-            && !self.level.is_menu
-            && self.level.screen.is_none();
-        let kit = self.abilities.as_ref().filter(|_| uses);
         if let (Some(k), Some(a)) = (kit, &mut self.ability_view) {
             a.draw(v, &frame, k.kit(), self.shown.pos);
         }
@@ -141,6 +148,13 @@ impl App {
                 &mut self.weapon
             };
             by.draw(v, &view, &light, air, self.sun_visible, sun);
+        } else {
+            let by = if self.hand == 2 {
+                &mut self.knife
+            } else {
+                &mut self.weapon
+            };
+            by.unseen();
         }
         frame.left_handed = false;
         if let (Some(_), Some(a), true) = (kit, &mut self.ability_view, stands) {
