@@ -665,7 +665,12 @@ function A.take(o)
     if o.kind == "recall" then
         if A.order.kind == "recall" or far(u.at, home) < 6 then return end
         o.since = time()
-        effect("magic-circle", u.at, { size = 1, color = color })
+        -- The circle is there as long as it stands in it.
+        local circle = effect("magic-circle", u.at, { size = 1, color = color })
+        local function look()
+            if A.order == o and not u.hidden then after(0.1, look) else circle:stop() end
+        end
+        after(0.1, look)
         if you then sound("magic-charge", { volume = 0.5 }) end
     end
     A.swing += if o.kind == "move" or o.kind == "stop" then 1 else 0

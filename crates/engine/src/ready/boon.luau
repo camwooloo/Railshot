@@ -33,7 +33,8 @@ function start()
                 number += 1
                 gem.tint, gem.visible = kind().color, true
                 mark.on, mark.color = true, kind().color
-                effect("magic-circle", base, { size = 0.8, color = kind().color })
+                local circle = effect("magic-circle", base, { size = 0.8, color = kind().color })
+                after(1.5, function() circle:stop() end)
             end
             return
         end
