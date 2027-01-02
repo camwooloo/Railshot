@@ -7,6 +7,7 @@ use crate::assets::Model;
 use crate::character::{self, Amount, Character, Crown, Cut, HairStyle, Maybe, PREFIX, Stance};
 use crate::clothes;
 use crate::doc::Doc;
+use crate::kit::hero::{self, Hero};
 use crate::scene::Rgb;
 use egui::{Align2, Color32, Key, Rect, ScrollArea, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use railshot_front::home::Desk;
@@ -21,6 +22,8 @@ enum Tab {
     Hair,
     Clothes,
     Armour,
+    Parts,
+    Colours,
 }
 const TABS: [(Tab, &str, &str, Shot); 6] = [
     (Tab::Body, "Body", icon::BODY, OPEN),
@@ -31,10 +34,17 @@ const TABS: [(Tab, &str, &str, Shot); 6] = [
     (Tab::Armour, "Armour", icon::SHIELD, Shot { at: 0.6, tall: 0.9 }),
 ];
 
+/// A painted hero has a body, parts of several heroes, and colours.
+const HERO_TABS: [(Tab, &str, &str, Shot); 3] = [(Tab::Parts, "Parts", icon::SHIRT, OPEN), (Tab::Body, "Build", icon::BODY, OPEN), (Tab::Colours, "Colours", icon::BRUSH, OPEN)];
+fn tabs(k: character::Kind) -> &'static [(Tab, &'static str, &'static str, Shot)] {
+    if k == character::Kind::Hero { &HERO_TABS } else { &TABS }
+}
+
 /// For a portrait on a card.
 const PORTRAIT: Shot = Shot { at: 0.895, tall: 0.42 };
 
 type Made = Result<Model, String>;
+type Painted = std::collections::BTreeMap<String, Rgb>;
 
 pub struct Page {
     /// The full name of the open one.
@@ -61,6 +71,8 @@ pub struct Page {
     meeting: bool,
     /// The project's own clothes. Read again when somebody else is opened, and when new ones were made.
     wardrobe: Option<Vec<(String, clothes::Info)>>,
+    /// The heroes that parts can be taken from, each with its colours. Read again together with the clothes.
+    heroes: Option<Vec<(String, Painted)>>,
 }
 
 impl Default for Page {
@@ -80,11 +92,19 @@ impl Default for Page {
             fresh: true,
             meeting: false,
             wardrobe: None,
+            heroes: None,
         }
     }
 }
 
 impl Page {
+    /// Show one of the ways of drawing with one of its tabs, for tests.
+    #[cfg(test)]
+    pub fn turn_to(&mut self, n: usize) {
+        self.now.look = character::KINDS[n % character::KINDS.len()].0;
+        let tabs = tabs(self.now.look);
+        self.tab = tabs[n / character::KINDS.len() % tabs.len()].0;
+    }
     pub fn choose(&mut self, full: String) {
         let known = std::mem::take(&mut self.known);
         *self = Self { open: full, known, tab: self.tab, ..Default::default() };
@@ -178,13 +198,17 @@ impl Editor {
     }
 
     fn aim(&mut self) {
-        let shot = TABS.iter().find(|t| t.0 == self.characters.tab).map_or(OPEN, |t| t.3);
+        let shot = tabs(self.characters.now.look).iter().find(|t| t.0 == self.characters.tab).map_or(OPEN, |t| t.3);
         self.stage.aim(if shot == OPEN { shot } else { self.lower(shot) });
     }
     fn lower(&self, shot: Shot) -> Shot {
         let c = &self.characters.now;
         // The head of somebody small is large, and sits lower. Above those in 3D there is room for crowns and horns.
-        let low = (c.head - 0.5) * 0.05 + if c.look == character::Kind::Solid { shot.at * 0.1 } else { 0.0 };
+        let low = (c.head - 0.5) * 0.05 + match c.look {
+            character::Kind::Solid => shot.at * 0.1,
+            character::Kind::Hero => shot.at * 0.13,
+            character::Kind::Flat => 0.0,
+        };
         Shot { at: shot.at - low, ..shot }
     }
 
@@ -276,7 +300,7 @@ impl Editor {
     }
     /// Look for new clothes of the project.
     pub fn forget_clothes(&mut self) {
-        self.characters.wardrobe = None;
+        (self.characters.wardrobe, self.characters.heroes) = (None, None);
     }
 
     /// Everyone in this project.
@@ -441,7 +465,7 @@ impl Editor {
         let y = r.top() + 32.0;
         let bare = Palette { fill: c.panel, ..c };
         let mut name = self.characters.name.clone();
-        let a = w::field(ui, &bare, Rect::from_min_max(pos2(r.left() + 8.0, y - 20.0), pos2(r.right() - 116.0, y + 20.0)), &mut name, "Name", None);
+        let a = w::field(ui, &bare, Rect::from_min_max(pos2(r.left() + 8.0, y - 20.0), pos2(r.right() - 164.0, y + 20.0)), &mut name, "Name", None);
         if a.changed() {
             self.characters.name = name.clone();
         }
@@ -457,19 +481,28 @@ impl Editor {
         }
         let mut kind = self.characters.now.look;
         for (i, (k, n)) in character::KINDS.iter().enumerate() {
-            let q = Rect::from_min_size(pos2(r.right() - 108.0 + i as f32 * 48.0, y - 17.0), vec2(46.0, 34.0));
+            let q = Rect::from_min_size(pos2(r.right() - 156.0 + i as f32 * 48.0, y - 17.0), vec2(46.0, 34.0));
             let a = look::tap(ui, n, q);
             let on = kind == *k;
             ui.painter().rect_filled(q, look::round(17.0), if on { c.main } else { look::hover(&c, c.fill, look::lit(ui, &a)) });
             look::text(ui.painter(), q.center(), Align2::CENTER_CENTER, n, 13.5, 600.0, if on { c.on_main } else { c.ink });
-            if a.on_hover_text("For games in space, or drawn in layers for 2D games").clicked() {
+            if a.on_hover_text(match k {
+                character::Kind::Solid => "An anime character for games in space",
+                character::Kind::Flat => "Drawn in layers, for 2D games",
+                character::Kind::Hero => "A painted hero for brawlers and lane games, mixed from the parts of several",
+            }).clicked() {
                 kind = *k;
             }
         }
         self.characters.now.look = kind;
+        let tabs = tabs(kind);
+        if !tabs.iter().any(|t| t.0 == self.characters.tab) {
+            self.characters.tab = tabs[0].0;
+            self.aim();
+        }
 
-        let step = (r.width() - 24.0) / TABS.len() as f32;
-        for (i, (tab, name, path, _)) in TABS.iter().enumerate() {
+        let step = (r.width() - 24.0) / tabs.len() as f32;
+        for (i, (tab, name, path, _)) in tabs.iter().enumerate() {
             let q = Rect::from_min_size(pos2(r.left() + 12.0 + i as f32 * step, r.top() + 62.0), vec2(step - 4.0, 54.0));
             let a = look::tap(ui, name, q);
             let t = ui.ctx().animate_bool_with_time(a.id.with("on"), self.characters.tab == *tab, 0.14);
@@ -488,8 +521,12 @@ impl Editor {
         let tab = self.characters.tab;
         let page = &mut self.characters;
         let own = page.wardrobe.get_or_insert_with(|| clothes::names(&doc.root).into_iter().filter_map(|n| Some((clothes::info(&doc.root, &n).ok()?, n))).map(|(i, n)| (n, i)).collect());
+        let heroes = page.heroes.get_or_insert_with(|| hero::names(&doc.root).into_iter().map(|n| (n.clone(), hero::palette(&n, &doc.root))).collect());
         let x = &mut page.now;
         w::column(ui, &format!("person {tab:?}"), place, |ui| match tab {
+            Tab::Body if kind == character::Kind::Hero => build(ui, &c, x),
+            Tab::Parts => parts(ui, &c, &mut x.hero, heroes),
+            Tab::Colours => colours(ui, &c, &mut x.hero, heroes),
             Tab::Body => body(ui, &c, x),
             Tab::Face => face(ui, &c, x),
             Tab::Eyes => eyes(ui, &c, x),
@@ -500,6 +537,71 @@ impl Editor {
             }
             Tab::Armour => armour(ui, &c, x),
         });
+    }
+}
+
+/// Whose parts a hero wears.
+fn parts(ui: &mut Ui, c: &Palette, h: &mut Hero, all: &[(String, Painted)]) {
+    let names: Vec<String> = all.iter().map(|a| spoken(&a.0)).collect();
+    let heroes: Vec<(&str, &str)> = all.iter().zip(&names).map(|(a, n)| (a.0.as_str(), n.as_str())).collect();
+    let bare: Vec<(&str, &str)> = [("none", "Nothing")].into_iter().chain(heroes.iter().copied()).collect();
+    let was = h.name.clone();
+    let mut body = was.as_str();
+    if w::choice(ui, c, "Body and clothes", &mut body, &heroes) {
+        h.name = body.into();
+    }
+    let usual = h.name.clone();
+    for (name, v, all) in [("Head", &mut h.head, &heroes), ("Hat", &mut h.hat, &bare), ("On the back", &mut h.back, &bare), ("Moves and fights like", &mut h.moves, &heroes)] {
+        let now = v.clone().unwrap_or_else(|| usual.clone());
+        let mut one = now.as_str();
+        if w::choice(ui, c, name, &mut one, all) {
+            *v = (one != usual).then(|| one.into());
+        }
+    }
+    w::about(ui, c, "What you don't choose yourself comes with the body. Under Build and Colours you make them your own.");
+}
+fn build(ui: &mut Ui, c: &Palette, x: &mut Character) {
+    w::slider(ui, c, "Height", "", &mut x.height, (0.3, 3.0), " m", Some(1.9));
+    let b = &mut x.hero.build;
+    for (name, hint, v) in [
+        ("Legs", "How long they are. The height stays", &mut b.legs),
+        ("Arms", "How long they are", &mut b.arms),
+        ("Shoulders", "From narrow to broad", &mut b.shoulders),
+        ("Body", "From slim to stout", &mut b.bulk),
+        ("Head", "", &mut b.head),
+        ("Hands", "", &mut b.hands),
+    ] {
+        w::slider(ui, c, name, hint, v, (0.6, 1.6), "", Some(1.0));
+    }
+}
+/// What the parts of the palette are for people, and whether they belong to the head.
+const PAINTS: [(&str, &str, bool, &[u32]); 5] =
+    [("main", "Coat", false, &CLOTHES), ("second", "Second cloth", false, &CLOTHES), ("scarf", "Scarf and hat", false, &CLOTHES), ("hair", "Hair", true, &HAIRS), ("skin", "Skin", true, &SKINS)];
+const MORE_PAINTS: [(&str, &str, bool); 8] =
+    [("trousers", "Trousers", false), ("leather", "Leather", false), ("boots", "Boots", false), ("lining", "Lining", false), ("brass", "Brass", false), ("iron", "Iron", false), ("eyes", "Eyes", true), ("flame", "Glow", false)];
+fn colours(ui: &mut Ui, c: &Palette, h: &mut Hero, all: &[(String, Painted)]) {
+    let of = |name: &str, key: &str| all.iter().find(|a| a.0 == name).and_then(|a| a.1.get(key)).copied().unwrap_or(Rgb::hex(0x808080));
+    let (body, head) = (h.name.clone(), h.head.clone().unwrap_or_else(|| h.name.clone()));
+    for (key, name, high, some) in PAINTS {
+        let usual = of(if high { &head } else { &body }, key);
+        let mut v = h.colors.get(key).copied().unwrap_or(usual);
+        let old = v;
+        swatches(ui, c, name, &mut v, some);
+        if v != old {
+            h.colors.insert(key.into(), v);
+        }
+    }
+    for (key, name, high) in MORE_PAINTS {
+        let mut v = h.colors.get(key).copied();
+        if w::maybe(ui, c, name, "Another colour than it was painted in", &mut v, of(if high { &head } else { &body }, key)) {
+            match v {
+                Some(v) => h.colors.insert(key.into(), v),
+                None => h.colors.remove(key),
+            };
+        }
+    }
+    if !h.colors.is_empty() && w::wide(ui, c, "As they were painted", Some(icon::UNDO), Kind::Plain) {
+        h.colors.clear();
     }
 }
 
@@ -631,6 +733,18 @@ fn chance(seed: u32, old: &Character) -> Character {
         s
     };
     let mut x = old.clone();
+    if x.look == character::Kind::Hero {
+        // Parts of everybody, a clearly different build, and a few colours. Leather, metal and boots stay as they were painted.
+        let mut who = || hero::HEROES[next() as usize % hero::HEROES.len()].0.to_string();
+        let (name, head, hat, back) = (who(), who(), who(), who());
+        x.hero = Hero { moves: None, head: Some(head).filter(|h| *h != name), hat: Some(hat).filter(|h| *h != name), back: Some(back).filter(|h| *h != name), name, ..Default::default() };
+        let mut part = |least: f32, most: f32| ((least + (next() % 1000) as f32 / 1000.0 * (most - least)) * 100.0).round() / 100.0;
+        x.hero.build = hero::Build { legs: part(0.85, 1.15), arms: part(0.92, 1.1), shoulders: part(0.82, 1.25), bulk: part(0.82, 1.2), head: part(0.94, 1.1), hands: part(0.95, 1.2) };
+        for (key, all) in [("main", &CLOTHES[..]), ("second", &CLOTHES), ("scarf", &CLOTHES), ("hair", &HAIRS), ("skin", &SKINS)] {
+            x.hero.colors.insert(key.into(), Rgb::hex(all[next() as usize % all.len()]));
+        }
+        return x;
+    }
     let mut pick = |all: &[u32]| Rgb::hex(all[next() as usize % all.len()]);
     x.skin = pick(&SKINS);
     x.eyes.color = pick(&EYES);
@@ -668,15 +782,37 @@ fn chance(seed: u32, old: &Character) -> Character {
 fn avatar(ui: &Ui, r: Rect, x: &Character) {
     let p = ui.painter().with_clip_rect(r.shrink(2.0).intersect(ui.clip_rect()));
     let (at, s) = (r.center() - vec2(0.0, r.height() * 0.04), r.height());
-    let (hair, skin) = (w::paint(x.hair.color), w::paint(x.skin));
+    let (mut hair, mut skin, mut coat, mut eyes) = (x.hair.color, x.skin, x.outfit.main, x.eyes.color);
+    if x.look == character::Kind::Hero {
+        let own = hero::palette(&x.hero.name, std::path::Path::new(""));
+        let of = |key: &str, other: Rgb| x.hero.colors.get(key).or(own.get(key)).copied().unwrap_or(other);
+        (hair, skin, coat, eyes) = (of("hair", hair), of("skin", skin), of("main", coat), of("eyes", eyes));
+    }
+    let (hair, skin) = (w::paint(hair), w::paint(skin));
     let long = !matches!(x.hair.style, HairStyle::Short | HairStyle::Bob | HairStyle::Bun);
     p.rect_filled(Rect::from_center_size(at + vec2(0.0, s * if long { 0.14 } else { 0.0 }), vec2(s * 0.48, s * if long { 0.72 } else { 0.48 })), look::round(s * 0.22), hair);
-    p.rect_filled(Rect::from_min_max(at + vec2(-s * 0.3, s * 0.3), at + vec2(s * 0.3, s * 0.7)), look::round(s * 0.14), w::paint(x.outfit.main));
+    p.rect_filled(Rect::from_min_max(at + vec2(-s * 0.3, s * 0.3), at + vec2(s * 0.3, s * 0.7)), look::round(s * 0.14), w::paint(coat));
     p.rect_filled(Rect::from_center_size(at + vec2(0.0, s * 0.26), vec2(s * 0.13, s * 0.16)), look::round(s * 0.05), skin.gamma_multiply(0.9));
     p.rect_filled(Rect::from_center_size(at + vec2(0.0, s * 0.04), vec2(s * 0.34, s * 0.4)), look::round(s * 0.17), skin);
     p.rect_filled(Rect::from_center_size(at - vec2(0.0, s * 0.13), vec2(s * 0.4, s * 0.15)), look::round(s * 0.07), hair);
     for side in [-1.0, 1.0] {
-        p.rect_filled(Rect::from_center_size(at + vec2(side * s * 0.082, s * 0.055), vec2(s * 0.055, s * 0.075)), look::round(s * 0.027), w::paint(x.eyes.color));
+        p.rect_filled(Rect::from_center_size(at + vec2(side * s * 0.082, s * 0.055), vec2(s * 0.055, s * 0.075)), look::round(s * 0.027), w::paint(eyes));
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn heroes_by_chance_can_be_made_and_differ() {
+        let hero = Character { look: character::Kind::Hero, ..Default::default() };
+        let all: Vec<Character> = (1..40).map(|n| chance(n * 977, &hero)).collect();
+        assert!(all.iter().all(|x| x.check().is_ok() && x.look == hero.look && x.height == hero.height));
+        assert!(all.windows(2).all(|x| x[0] != x[1]) && hero::HEROES.iter().all(|h| all.iter().any(|x| x.hero.name == h.0)));
+        for x in &all[..3] {
+            x.make().unwrap();
+        }
+    }
+}

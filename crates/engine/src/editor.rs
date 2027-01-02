@@ -1093,6 +1093,10 @@ mod tests {
                         }
                         d.editor.cutscenes.choose_any(&d.doc, round / 12);
                     }
+                    // Each way of drawing somebody has settings of its own.
+                    if desk == Desk::Characters && round % 12 == 0 {
+                        d.editor.characters.turn_to(round / 12);
+                    }
                     // Menus and badges share a page.
                     if desk == Desk::Menus && round % 12 == 0 {
                         d.editor.menus.choose_any(&d.doc, round / 12);
@@ -1179,6 +1183,29 @@ mod tests {
             d.editor = e;
             picture.save(format!("{folder}/designer-{i}.png")).unwrap();
         }
+    }
+
+    /// A hero has parts, a build and colours. With DESIGNER=folder it makes pictures of them.
+    #[test]
+    fn heroes_have_settings_of_their_own() {
+        let mut d = Bench::new("heroes");
+        d.editor.home.as_mut().unwrap().open(Some(Desk::Characters));
+        d.editor.new_character(&mut d.doc, Some("beekeeper")).unwrap();
+        for (i, name) in ["parts", "build", "colours"].into_iter().enumerate() {
+            d.frame(vec![]);
+            d.editor.characters.turn_to(2 + 3 * i);
+            d.frame(vec![]);
+            let Ok(folder) = std::env::var("DESIGNER") else { continue };
+            let (perf, doc) = (Perf::new(1.0), &mut d.doc);
+            let mut e = std::mem::replace(&mut d.editor, Editor::new());
+            let picture = crate::menu::photo::take((1440, 900), None, |ui| {
+                let facts = Facts { store: &d.store, pad: &d.pad, perf: &perf, stats: Stats::default(), gpu: GpuTimes::default(), quality: Default::default(), upscale: Default::default(), dlss: None, rays: None, reflex: None, triangles: 0, draw_calls: 0, adapter: "", ready: true };
+                e.show(ui, doc, &facts, &mut Asks::default());
+            });
+            d.editor = e;
+            picture.save(format!("{folder}/hero-{name}.png")).unwrap();
+        }
+        assert_eq!(d.doc.character("character/beekeeper").unwrap().hero.name, "beekeeper");
     }
 
     /// A badge is built, moved on its timeline and saved. With DESIGNER=folder it also makes pictures of the page.

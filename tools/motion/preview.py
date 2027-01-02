@@ -1,4 +1,4 @@
-"""Pictures of a movement at several moments, without the engine: python preview.py lamplighter_moves walk strike:0,.15,.29,.5 [-o folder]"""
+"""Pictures of a movement at several moments, without the engine: python preview.py lamplighter_moves walk strike:0,.15,.29,.5 [-o folder]. HERO=name for another."""
 import sys,os,struct,json,math
 HERE=os.path.dirname(os.path.abspath(__file__)); sys.path[:0]=[HERE,os.path.join(HERE,'../heroes')]
 import numpy as np
@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 from numba import njit
 from look import _draw
 from motion import *
-D=os.path.join(HERE,'../../crates/engine/src/kit/hero/lamplighter/')
+D=os.path.join(HERE,'../../crates/engine/src/kit/hero/'+os.environ.get('HERO','lamplighter')+'/')
 def load():
     b=open(D+'shape.glb','rb').read(); n=struct.unpack_from('<I',b,12)[0]; j=json.loads(b[20:20+n]); bl=b[28+n:]
     def acc(i):

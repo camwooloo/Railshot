@@ -157,21 +157,11 @@ def straps(x, y, z):
 # Hands
 
 @njit(**fast)
-def glove(x, y, z):
-    u, v = arm_space(x, y); w = z - SZ
-    big = mix(1.0, 1.10, step(.50, .58, u)); u, v, w = .56 + (u - .56) / big, v / big, w / big
-    b = math.atan2(w, v)
-    # A wide cuff that stands off the sleeve.
-    r = math.sqrt((v / .94) ** 2 + (w / 1.04) ** 2)
-    R = .060 + .040 * step(.53, .385, u) + .003 * math.sin(b * 5) * step(.50, .40, u)
-    c = smax(abs(r - R) - .0055, max(.385 + .012 * math.cos(b) - u, u - .56), .005)
-    c = smin(c, smax(abs(r - R - .003) - .0070, abs(u - .397 - .012 * math.cos(b)) - .011, .004), .003)
-    wrist = smax(r - .056, abs(u - .550) - .035, .01)
-    # Wrinkles at the wrist.
-    wrist -= .0035 * (wave(u * 95 + math.sin(b * 2)) - .5)
+def hand(u, v, w, d):
+    """A gloved hand with its fingers a little bent, joined to what is around the wrist."""
     palm = brick(u - .628, v + .002, w - .002, .060, .0275, .056, .024)
     palm = smin(palm, egg(u - .600, v + .016, w - .034, .040, .024, .030), .02)
-    d = smin(smin(c, wrist, .010), palm, .030)
+    d = smin(d, palm, .030)
     for k in range(4):
         zz = .0435 - k * .0285; long = (.094, .103, .097, .078)[k]; rr = .0168 - .0010 * (k == 3)
         sp = (.16, .04, -.06, -.17)[k]; bend = .20 + .07 * k
@@ -190,6 +180,21 @@ def glove(x, y, z):
     t = smin(t, bone(u, v, w, .640, -.022, .074, .680, -.030, .084, .0190, .0172), .008)
     t = smin(t, bone(u, v, w, .680, -.030, .084, .706, -.035, .082, .0172, .0140), .006)
     return smin(d, t, .014)
+
+@njit(**fast)
+def glove(x, y, z):
+    u, v = arm_space(x, y); w = z - SZ
+    big = mix(1.0, 1.10, step(.50, .58, u)); u, v, w = .56 + (u - .56) / big, v / big, w / big
+    b = math.atan2(w, v)
+    # A wide cuff that stands off the sleeve.
+    r = math.sqrt((v / .94) ** 2 + (w / 1.04) ** 2)
+    R = .060 + .040 * step(.53, .385, u) + .003 * math.sin(b * 5) * step(.50, .40, u)
+    c = smax(abs(r - R) - .0055, max(.385 + .012 * math.cos(b) - u, u - .56), .005)
+    c = smin(c, smax(abs(r - R - .003) - .0070, abs(u - .397 - .012 * math.cos(b)) - .011, .004), .003)
+    wrist = smax(r - .056, abs(u - .550) - .035, .01)
+    # Wrinkles at the wrist.
+    wrist -= .0035 * (wave(u * 95 + math.sin(b * 2)) - .5)
+    return hand(u, v, w, smin(c, wrist, .010))
 
 @njit(**fast)
 def trousers(x, y, z):
@@ -284,8 +289,8 @@ def iron(x, y, z):
     return min(d, bone(x, y, z, LX, 2.115, LZ, LX, 2.00, LZ, .006, .006))
 
 @njit(**fast)
-def brass(x, y, z):
-    """The gas tank, pipes, buckles, buttons, plates on gloves and boots."""
+def tank(x, y, z):
+    """The gas tank with its valve, gauge and pipes."""
     px, py, pz = x - TX + .035, y - TY, z - TZ
     # Tank with domed ends and hoops.
     d = smin(can(px, py, pz, .083, .120, .03), egg(px, abs(py) - .100, pz, .080, .066, .080), .012)
@@ -301,6 +306,12 @@ def brass(x, y, z):
     d = min(d, can(gy, gx, gz, .032, .012, .005)); d = smax(d, -can(gy, gx + .013, gz, .0255, .005, .001), .002)
     # Pipe from the tank to the post.
     d = min(d, bone(x, y, z, .030, 1.44, -.330, .072, 1.475, -.336, .0095, .0095)); d = min(d, bone(x, y, z, .030, 1.19, -.335, .072, 1.16, -.344, .0115, .0115))
+    return d
+
+@njit(**fast)
+def brass(x, y, z):
+    """Buckles, buttons, plates on gloves and boots."""
+    d = 9.0
     # Belt buckle: a square frame with a flame.
     bz = z - table(TORSO, 2, 1.085) - .016
     b = max(brick(x + .004, y - 1.078, bz - .004, .046, .040, .0085, .005), -brick(x + .004, y - 1.078, bz, .033, .027, .03, .004))
@@ -341,7 +352,6 @@ def brass(x, y, z):
     hx, hy, hz = abs(x) - c, y - yy, z - zz
     hx, hz = spin(hx, hz, -.35)
     d = min(d, max(brick(hx, hy, hz, .027, .019, .006, .004), -brick(hx, hy, hz, .0195, .0115, .03, .002)))
-    # Badge on the cap: a small flame.
     return d
 
 @njit(**fast)

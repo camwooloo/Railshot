@@ -1360,6 +1360,8 @@ impl Engine {
         if self.play.is_some() && self.seen.1 != self.doc.revision {
             self.need_person();
         }
+        // A running game has to hear about a change, also when new models came with it.
+        let rebuild = self.seen.1 != 0 && self.seen.1 != self.doc.revision;
         let renderer = &mut self.renderer;
         if let Some(renderer) = renderer
             && (self.seen.0 != self.doc.assets_revision || renderer.pictures_wanted)
@@ -1385,7 +1387,7 @@ impl Engine {
         }
         let changed = self.seen.1 != revision;
         if changed {
-            if self.seen.1 != 0
+            if rebuild
                 && let Some(p) = &mut self.play
             {
                 p.rebuild(&self.doc.scene, self.doc.library.clone(), &self.doc.scripts());

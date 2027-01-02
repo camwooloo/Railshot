@@ -1,18 +1,17 @@
 """The lamplighter: python lamplighter.py [folder]. Our own design."""
 import sys, os
-from kiln import *
+from wear import *
+import wear as W
 import lamplighter_head as H, lamplighter_body as B
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../crates/engine/src/kit/hero/lamplighter")
 ROUGH = float(os.environ.get("ROUGH", 1))
-# The palette, in the order of `AREAS` in hero.rs.
-MAIN, SECOND, LINING, SCARF, TROUSERS, LEATHER, BOOTS, SKIN, HAIR, IRON, BRASS, EYE, PUPIL, FLAME, LIPS, CORE = range(16)
 
 def arm(s, far, out=0., z=B.SZ): return (s * (B.SX + B.AX * far - B.AY * out), B.SY + B.AY * far + B.AX * out, z)
 bones = [("Hips", None, (0, 1.0, 0)), ("Spine", "Hips", (0, 1.13, 0)), ("Chest", "Spine", (0, 1.28, -.005)), ("Neck", "Chest", (0, 1.545, -.025)), ("Head", "Neck", (0, 1.625, .010))]
-for s, side in ((1, "Left"), (-1, "Right")):
-    bones += [(side + "Shoulder", "Chest", (s * .06, 1.50, -.02)), (side + "UpperArm", side + "Shoulder", arm(s, 0)), (side + "LowerArm", side + "UpperArm", arm(s, B.UPPER)), (side + "Hand", side + "LowerArm", arm(s, .565)),
-              (side + "Fingers", side + "Hand", arm(s, .692)), (side + "Grip", side + "Fingers", arm(s, .738)),
-              (side + "UpperLeg", "Hips", (s * .100, .965, 0)), (side + "LowerLeg", side + "UpperLeg", (s * .114, .52, .004)), (side + "Foot", side + "LowerLeg", (s * .122, .085, -.014)), (side + "Toes", side + "Foot", (s * .130, .025, .100))]
+for s, hand in ((1, "Left"), (-1, "Right")):
+    bones += [(hand + "Shoulder", "Chest", (s * .06, 1.50, -.02)), (hand + "UpperArm", hand + "Shoulder", arm(s, 0)), (hand + "LowerArm", hand + "UpperArm", arm(s, B.UPPER)), (hand + "Hand", hand + "LowerArm", arm(s, .565)),
+              (hand + "Fingers", hand + "Hand", arm(s, .692)), (hand + "Grip", hand + "Fingers", arm(s, .738)),
+              (hand + "UpperLeg", "Hips", (s * .100, .965, 0)), (hand + "LowerLeg", hand + "UpperLeg", (s * .114, .52, .004)), (hand + "Foot", hand + "LowerLeg", (s * .122, .085, -.014)), (hand + "Toes", hand + "Foot", (s * .130, .025, .100))]
 springs = []; TAILS = []
 def chain(name, parent, points, **k):
     last = parent
@@ -26,16 +25,9 @@ chain("Lantern", "Chest", [(B.LX, 2.105, B.LZ), (B.LX, 1.905, B.LZ)], stiff=60.,
 
 # Bones
 
-def side(p): return p[:, 0] > 0
 def torso(y):
     c, h = ramp(1.20, 1.34, y), ramp(1.17, 1.05, y); return {"Chest": c, "Spine": (1 - c) * (1 - h), "Hips": (1 - c) * h}
-def both(k, left, w): return {"Left" + k: w * left, "Right" + k: w * ~left}
-def add(*all):
-    o = {}
-    for d in all:
-        for k, v in d.items(): o[k] = o.get(k, 0) + v
-    return o
-def limb(p): u, v = (np.abs(p[:, 0]) - B.SX) * B.AX + (p[:, 1] - B.SY) * B.AY, -(np.abs(p[:, 0]) - B.SX) * B.AY + (p[:, 1] - B.SY) * B.AX; return u, v
+def limb(p): return W.limb(B, p)
 def coat_who(p):
     u, v = limb(p); y = p[:, 1]
     a = ramp(-.045, .085, u) * ramp(.175, .245, np.abs(p[:, 0]) + .10 * ramp(1.44, 1.56, y)) * ramp(1.10, 1.16, y + ramp(.34, .40, np.abs(p[:, 0]))); low = ramp(B.UPPER - .05, B.UPPER + .05, u)
@@ -49,7 +41,6 @@ def capes_who(p):
     return add({k: v * (1 - a) for k, v in torso(np.maximum(p[:, 1], 1.30)).items()}, both("Shoulder", L, a * .35), both("UpperArm", L, a * .65))
 def neck_who(p): k = ramp(1.56, 1.66, p[:, 1]); return {"Chest": 1 - k, "Neck": k * .7, "Head": k * .3}
 def head_who(p): k = ramp(1.58, 1.665, p[:, 1]); c = ramp(1.56, 1.50, p[:, 1]); return {"Head": k, "Neck": (1 - k) * (1 - c), "Chest": (1 - k) * c}
-def only(b): return lambda p: {b: np.ones(len(p))}
 def scarf_who(p):
     e = ramp(1.50, 1.44, p[:, 1]) * (p[:, 2] > .08); l = ramp(1.40, 1.30, p[:, 1]); n = .5 * ramp(1.56, 1.64, p[:, 1])
     return {"Chest": (1 - e) * (1 - n), "Neck": (1 - e) * n, "ScarfEnd1": e * (1 - l), "ScarfEnd2": e * l}
@@ -71,15 +62,10 @@ def iron_who(p):
 def brass_who(p):
     x = np.abs(p[:, 0]); y = p[:, 1]; hand = (x > .42) & (y > .6); foot = y < .4; buckle = (y > .95) & (y < 1.125) & (p[:, 2] > 0) & ~hand; rest = ~(hand | foot | buckle)
     o = add({k: v * hand for k, v in hand_who(p, True).items()}, {k: v * foot for k, v in boots_who(p).items()}, {"Hips": buckle * 1.})
-    t = torso(np.where(p[:, 2] < -.1, 1.4, y)); return add(o, {k: v * rest for k, v in t.items()})
+    return add(o, {k: v * rest for k, v in torso(y).items()})
 
 # Paint: area, tone, warmth, roughness
 
-def plain(area):
-    def f(p, n, m): return np.full(len(p), area), m["tone"], m["warm"], m["rough"] - .18 * m["edge"]
-    return f
-def value(f, p): return sampler(f)[1](p)
-def line(x, wide): return ramp(wide, wide * .45, np.abs(x))
 def coat_paint(p, n, m):
     a = np.full(len(p), MAIN); t, w = m["tone"].copy(), m["warm"].copy(); ang = np.arctan2(p[:, 0], p[:, 2] + .02); y = p[:, 1]
     out = n[:, 0] * np.sin(ang) + n[:, 2] * np.cos(ang); u, v = limb(p); body = (np.abs(p[:, 0]) < .36) | (y < .95)
@@ -99,7 +85,6 @@ def capes_paint(p, n, m):
         a[hit & (b > .020) & (b < .0265)] = SECOND; t -= .22 * line(b - .012, .002) * hit * (np.sin(ang * 260) > -.1)
     a[(out_of(B.under, p, n) < -.2)] = LINING
     return a, t, w, m["rough"]
-def out_of(f, p, n): return (unit(slope(sampler(f)[1], p, .003)) * n).sum(1)
 def collar_paint(p, n, m):
     r = unit(np.stack([p[:, 0], 0 * p[:, 0], p[:, 2] + .024], 1)); inner = (r * n).sum(1) < -.35; a = np.where(inner, LINING, MAIN); edge = ramp(.20, .30, m["bend"]) * (p[:, 1] > 1.58); return np.where((edge > .6) & ~inner, SECOND, a), m["tone"], m["warm"], m["rough"]
 def scarf_paint(p, n, m):
@@ -130,15 +115,8 @@ def eyes_paint(p, n, m):
     x, y, z = np.abs(p[:, 0]) - .0335, p[:, 1] - H.HY - .002, p[:, 2] - H.HZ; d = np.hypot(x + .0015, y + .0005); a = np.full(len(p), HAIR); a[d < .0072] = EYE; a[(d < .0030) | ((d > .0064) & (d < .0075))] = PUPIL
     t = np.full(len(p), .50); t += .30 * (d < .0066) * ramp(.002, -.005, y); glint = np.hypot(p[:, 0] - np.where(p[:, 0] > 0, .0335, -.0335) - .0022, y - .0030) < .0016; a[glint] = HAIR; t[glint] = .95; t[(d > .0075)] = .36
     return a, t, np.full(len(p), .45), np.full(len(p), .25)
-def leather_paint(area, stitches=None):
-    def f(p, n, m):
-        t = m["tone"] + .06 * m["edge"]; scratch = ramp(.74, .80, clouds(p * [1, .25, 1], .006, 31)) * .10
-        return np.full(len(p), area), t + scratch, m["warm"] + .10 * m["edge"], m["rough"] - .15 * m["edge"] + .2 * m["gap"]
-    return f
 def boots_paint(p, n, m):
     a, t, w, r = leather_paint(BOOTS)(p, n, m); sole = p[:, 1] < .037; t = t - .10 * sole; mud = ramp(.10, .0, p[:, 1] + .05 * (clouds(p, .03, 9) - .5)); return a, t + .10 * mud, w + .22 * mud, r + .15 * mud
-def iron_paint(p, n, m):
-    rust = ramp(.60, .74, clouds(p, .030, 41)) * (1 - m["edge"]); return np.full(len(p), IRON), m["tone"] + .10 * m["edge"] + .06 * rust, m["warm"] + .38 * rust, .46 + .3 * rust - .12 * m["edge"]
 def brass_paint(p, n, m):
     a = np.full(len(p), BRASS); t, w, r = m["tone"] + .06 * m["edge"], m["warm"].copy(), .34 + .30 * m["gap"] + .12 * (m["chance"] - .5); old = ramp(.52, .72, clouds(p, .035, 51)) * (1 - m["edge"]) + .7 * m["gap"]; w -= .36 * old; t -= .10 * old; r += .18 * old
     # Dial of the gauge.
@@ -157,11 +135,13 @@ parts = [
     head(H.beard, (-.17, -.21, -.19), (.17, .1, .17), .0011, 15000, "skin", 1.1, beard_paint, only("Head"), rough=.75),
     Part(B.belt, (-.38, .9, -.32), (.38, 1.15, .32), .0020, 4500, "leather", 1.0, leather_paint(LEATHER), belt_who, rough=.55), Part(B.straps, (-.28, 1.05, -.40), (.28, 1.72, .40), .0018, 4000, "leather", 1.0, leather_paint(LEATHER), straps_who, rough=.55),
     Part(B.glove, (-.84, .75, -.17), (.84, 1.32, .16), .0018, 16000, "leather", 1.1, leather_paint(LEATHER), hand_who, rough=.55), Part(B.boots, (-.26, -.01, -.15), (.26, .38, .26), .0018, 9000, "leather", .9, boots_paint, boots_who, rough=.5),
-    Part(B.iron, (-.10, 1.05, -.4), (.52, 2.17, .13), .0018, 16000, "metal", 1.0, iron_paint, iron_who, rough=.5), Part(B.brass, (-.82, 0, -.45), (.82, 1.57, .29), .0021, 17000, "metal", 1.1, brass_paint, brass_who, rough=.35),
+    Part(B.iron, (-.10, 1.05, -.4), (.52, 2.17, .13), .0018, 16000, "metal", 1.0, iron_paint, iron_who, rough=.5), Part(B.brass, (-.82, 0, -.45), (.82, 1.57, .29), .0021, 12000, "metal", 1.1, brass_paint, brass_who, rough=.35),
+    Part(B.tank, (-.16, 1.05, -.45), (.11, 1.57, -.22), .0021, 6000, "metal", 1.1, brass_paint, only("Chest"), rough=.35),
     Part(B.flame, (.27, 1.8, -.13), (.4, 2.0, .0), .0015, 700, "glow", 1.0, flame_paint, only("Lantern1")),
 ]
 if __name__ == "__main__":
     fire("lamplighter", parts, bones, springs, dict(skin=2048, cloth=2048, leather=2048, metal=2048, glow=256), OUT, ROUGH, os.environ.get("ONLY", "").split() or None,
          palette=dict(main="#273c40", second="#86683a", lining="#582826", scarf="#85571f", trousers="#4a4546", leather="#523626", boots="#382a23", skin="#a86d53", hair="#857f74", iron="#2b3035", brass="#93722c", eyes="#5fc7bd",
                       pupils="#16181c", flame="#35d6c0", lips="#9c5548", core="#d8fff2"),
-         height=1.95, heft=1., room=[[-.90, 0, -.60], [.90, 2.20, .50]])
+         height=1.95, heft=1., girth=1., slots=dict(head=["skull", "eyes", "beard"], hat=["cap"], back=["iron", "tank", "flame"]),
+         crown=dict(at=[0, H.HY + .056, H.HZ + .002], size=[.092, .106]), rest=[0, 1.315, -.2355], room=[[-.90, 0, -.60], [.90, 2.20, .50]])

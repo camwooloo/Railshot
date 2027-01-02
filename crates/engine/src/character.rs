@@ -15,19 +15,21 @@ mod flat;
 pub const PREFIX: &str = "character/";
 
 /// Told to AI tools.
-pub const GUIDE: &str = "look: 3d, or 2d for drawn games. about: a note. skin: colour. height: metres, 0.3 to 10. build: 0 slim, 1 broad. head: 0 small as on a tall adult, 1 large as in drawn comedies. stance: how it stands and carries itself: relaxed, proud, wary, weary, graceful, bold or casual, with a hand in the pocket. drawn: 0 painted with soft light (the default), 1 a flat drawing with two clean tones and bold lines of ink, which suits plain clothes of today. face: width, length, jaw (0 slim, 1 strong), chin (0 round, 1 pointed), nose, mouth, brows (0 thin, 1 thick), mood (0 gentle, 1 stern), age (0 a young adult and the default, 1 old), mark (none, scar, freckles, paint or mole). \
+pub const GUIDE: &str = "look: 3d, 2d for drawn games, or hero. about: a note. With look hero: a painted figure, sculpted and painted by hand, for brawlers and lane games. Only height and hero count then, nothing of skin, face, hair and outfit below. hero: name (lamplighter, a burly old one in a caped coat, or beekeeper, a tall one in a quilted jacket and split skirt: whose body and clothes), head, hat, back (whose: the same names, and none for no hat or nothing on the back; left out, those of name), moves (who it moves and fights like), build (legs, arms, shoulders, bulk, head, hands, each from 0.6 to 1.6 where 1 is as made), colors (any of main, second, lining, scarf, trousers, leather, boots, skin, hair, iron, brass, eyes, pupils, flame, lips, core). To make somebody new, mix the parts of both, change build clearly and give at least main, second and hair other colours. skin: colour. height: metres, 0.3 to 10. build: 0 slim, 1 broad. head: 0 small as on a tall adult, 1 large as in drawn comedies. stance: how it stands and carries itself: relaxed, proud, wary, weary, graceful, bold or casual, with a hand in the pocket. drawn: 0 painted with soft light (the default), 1 a flat drawing with two clean tones and bold lines of ink, which suits plain clothes of today. face: width, length, jaw (0 slim, 1 strong), chin (0 round, 1 pointed), nose, mouth, brows (0 thin, 1 thick), mood (0 gentle, 1 stern), age (0 a young adult and the default, 1 old), mark (none, scar, freckles, paint or mole). \
 eyes: color, shape (almond, round, sharp or soft), size, tilt, open, lashes. hair: style (long, ponytail, short, bob, bun, braid, twin for two tails, or wild, cut in uneven layers that stand off), color, tips (colour of the ends), length, fringe, curl (true or false, one that stands up on top), loose (thin strands that stick out: 0 none, which is the default, 0.5 untidy, 1 very wild), lines (colour of the drawn lines), pin (true or false, a feathered pin). \
 outfit: top (jacket, open over a shirt, wrap with crossed panels and a wide sash, breastplate of the armour's metal, shirt with a harness, tee, an oversized T-shirt with a print over bare arms, in the second colour, or vest, a plate carrier with pouches and a radio over that T-shirt), length (of the jacket, 0 above the waist, 1 over the hips), waist (corset, belt, or sash with hanging ends), cut (skirts, coat for a long one that is open in front, robe, closed to the ground, or trousers, baggy ones with pockets, belt, chain and chunky shoes, in the main colour), main, second, accent, lining (colours), scarf (a colour, or false for a high collar with a stone), cape (true or false), crown (none, crown for a band of dark metal with long thorns, mask, which also covers one eye with glowing shards, royal for a high crown of braided thorns with arches and hanging lights, raven for a feathered mask around both eyes, headphones, headset for ones with a microphone, or helmet, a hard one with a headset), torn, shoes (a colour, worn with trousers), knee_pads (true or false, worn with trousers), gear (colour of the vest; the helmet and the knee pads are in the metal of the armour, and the vest too if this is left out), pieces (a list of clothes that were made for this project, by name or as {name, color, detail}: see list_clothes and clothes_guide). armour: amount (none, light or full), style (thorn, knight for broad, plain plates, or ranger, mostly of leather), metal, accent (colours). \
 Colours are written #rrggbb. All other settings are numbers from 0 to 1, where 0.5 is the usual look. Anything left out gets a good default.";
 
-/// Ready ones in the drawn style, to begin with and change: their names and settings.
-pub const CAST: [(&str, &str); 6] = [
+/// Ready ones in the drawn style and painted heroes, to begin with and change: their names and settings.
+pub const CAST: [(&str, &str); 8] = [
     ("street-runner", include_str!("character/cast/street-runner.json")),
     ("breach-lead", include_str!("character/cast/breach-lead.json")),
     ("point-guard", include_str!("character/cast/point-guard.json")),
     ("night-owl", include_str!("character/cast/night-owl.json")),
     ("storm-courier", include_str!("character/cast/storm-courier.json")),
     ("ink-witch", include_str!("character/cast/ink-witch.json")),
+    ("lamplighter", include_str!("character/cast/lamplighter.json")),
+    ("beekeeper", include_str!("character/cast/beekeeper.json")),
 ];
 /// The settings of a character that is in the engine: one of these, or an enemy.
 pub fn built_in(full: &str) -> Option<&'static str> {
@@ -47,7 +49,7 @@ pub enum Kind {
     Hero,
 }
 /// The ones to choose from, as people see them.
-pub const KINDS: &[(Kind, &str)] = &[(Kind::Solid, "3D"), (Kind::Flat, "2D")];
+pub const KINDS: &[(Kind, &str)] = &[(Kind::Solid, "3D"), (Kind::Flat, "2D"), (Kind::Hero, "Hero")];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -427,7 +429,7 @@ mod tests {
     fn ready_ones_can_be_made() {
         for (name, text) in CAST {
             let c = Character::read(text).unwrap_or_else(|e| panic!("{name}: {e}"));
-            assert!(c.drawn > 0.5 && !c.about.is_empty());
+            assert!((c.drawn > 0.5 || c.look == Kind::Hero) && !c.about.is_empty());
             c.make().unwrap();
             assert!(built_in(&format!("{PREFIX}{name}")).is_some());
         }

@@ -21,17 +21,32 @@ use std::sync::Arc;
 /// Parts of the palette, in the order of the pictures of areas.
 pub const AREAS: [&str; 16] = ["main", "second", "lining", "scarf", "trousers", "leather", "boots", "skin", "hair", "iron", "brass", "eyes", "pupils", "flame", "lips", "core"];
 
-/// Which hero, and the colours that differ from its own.
+/// Which hero, what it takes from others, how it is built, and the colours that differ from its own.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Hero {
+    /// Whose body and clothes.
     pub name: String,
+    /// Whose head. Left out, it is that of `name`, and so with the others.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    /// Whose hat, or `none`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hat: Option<String>,
+    /// What is carried on the back, or `none`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub back: Option<String>,
+    /// Who it moves like.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moves: Option<String>,
+    #[serde(skip_serializing_if = "Build::usual")]
+    pub build: Build,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub colors: BTreeMap<String, Rgb>,
 }
 impl Default for Hero {
     fn default() -> Self {
-        Self { name: HEROES[0].0.into(), colors: BTreeMap::new() }
+        Self { name: HEROES[0].0.into(), head: None, hat: None, back: None, moves: None, build: Build::default(), colors: BTreeMap::new() }
     }
 }
 impl Hero {
@@ -40,9 +55,60 @@ impl Hero {
     }
 }
 
+/// How the body differs from the way the hero was made: 1 is as made, 1.2 a fifth more. The height of the whole figure stays what was asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Build {
+    /// How long the legs are.
+    pub legs: f32,
+    /// How long the arms are.
+    pub arms: f32,
+    /// How broad the shoulders are.
+    pub shoulders: f32,
+    /// How stout the body and the limbs are.
+    pub bulk: f32,
+    pub head: f32,
+    pub hands: f32,
+}
+impl Default for Build {
+    fn default() -> Self {
+        Self { legs: 1.0, arms: 1.0, shoulders: 1.0, bulk: 1.0, head: 1.0, hands: 1.0 }
+    }
+}
+impl Build {
+    fn usual(&self) -> bool {
+        *self == Self::default()
+    }
+    pub fn all(&self) -> [(&'static str, f32); 6] {
+        [("legs", self.legs), ("arms", self.arms), ("shoulders", self.shoulders), ("bulk", self.bulk), ("head", self.head), ("hands", self.hands)]
+    }
+    /// How one bone stretches what hangs on it. `along` is the way the arm points.
+    fn stretch(&self, bone: &str, parent: Option<&str>, along: Vec3) -> Mat3 {
+        let plain = bone.trim_start_matches("Left").trim_start_matches("Right");
+        let wide = self.bulk * self.shoulders;
+        match plain {
+            "Hips" => Mat3::from_diagonal(vec3(self.bulk, 1.0, self.bulk)),
+            "Spine" => Mat3::from_diagonal(vec3(self.bulk * self.shoulders.sqrt(), 1.0, self.bulk)),
+            "Chest" | "Shoulder" => Mat3::from_diagonal(vec3(wide, 1.0, self.bulk)),
+            "Neck" => Mat3::from_diagonal(vec3(self.head, 1.0, self.head)),
+            "Head" => Mat3::from_diagonal(Vec3::splat(self.head)),
+            "UpperLeg" | "LowerLeg" => Mat3::from_diagonal(vec3(self.bulk, self.legs, self.bulk)),
+            "Foot" | "Toes" => Mat3::IDENTITY,
+            "UpperArm" | "LowerArm" => {
+                let d = along.normalize_or(Vec3::NEG_Y);
+                Mat3::from_diagonal(Vec3::splat(self.bulk)) + Mat3::from_cols(d * d.x, d * d.y, d * d.z) * (self.arms - self.bulk)
+            }
+            "Hand" | "Fingers" | "Grip" => Mat3::from_diagonal(Vec3::splat(self.hands)),
+            // Tails of coats and skirts go with the legs, the rest with what they hang on.
+            _ if parent == Some("Hips") => Mat3::from_diagonal(vec3(self.bulk, self.legs, self.bulk)),
+            _ => Mat3::ZERO,
+        }
+    }
+}
+
 /// The materials, each with its three pictures.
 const CLOTHS: [&str; 5] = ["skin", "cloth", "leather", "metal", "glow"];
-type Files = [&'static [u8]; 18];
+pub type Files = [&'static [u8]; 18];
 macro_rules! files {
     ($hero:literal) => { files!($hero, "skin", "cloth", "leather", "metal", "glow") };
     ($hero:literal, $a:literal, $b:literal, $c:literal, $d:literal, $e:literal) => {
@@ -62,9 +128,22 @@ const NAMES: [&str; 18] = [
     "leather-fine.jpg", "metal-area.png", "metal-paint.jpg", "metal-fine.jpg", "glow-area.png", "glow-paint.jpg", "glow-fine.jpg",
 ];
 /// The ones that come with the engine.
-const HEROES: [(&str, Files); 1] = [("lamplighter", files!("lamplighter"))];
+pub const HEROES: [(&str, Files); 2] = [("lamplighter", files!("lamplighter")), ("beekeeper", files!("beekeeper"))];
 /// Heroes of a project: a folder for each, with the same files. One with the name of a ready one takes its place.
 pub const FOLDER: &str = "heroes";
+
+/// Every hero there is for this project.
+pub fn names(project: &Path) -> Vec<String> {
+    let own = std::fs::read_dir(project.join(FOLDER)).into_iter().flatten().flatten().filter(|d| d.path().join(NAMES[0]).is_file()).filter_map(|d| d.file_name().into_string().ok());
+    let mut all: Vec<String> = HEROES.iter().map(|h| h.0.to_string()).chain(own).collect();
+    all.sort();
+    all.dedup();
+    all
+}
+/// The colours a hero was painted in.
+pub fn palette(name: &str, project: &Path) -> BTreeMap<String, Rgb> {
+    Made::read(name, project).map(|m| m.all.palette).unwrap_or_default()
+}
 
 /// What `hero.json` says.
 #[derive(Deserialize)]
@@ -79,6 +158,19 @@ struct Bones {
     room: [[f32; 3]; 2],
     bones: Vec<Joint>,
     springs: Vec<Sway>,
+    /// How thick the legs are beside those of the lamplighter, for what hangs around them.
+    girth: f32,
+    /// Which parts belong to the head, the hat and the back. All others are the body with its clothes.
+    slots: BTreeMap<String, Vec<String>>,
+    /// Where a hat sits: its middle, and half of the width and of the depth of the head there.
+    crown: Crown,
+    /// The place on the back where something carried begins.
+    rest: [f32; 3],
+}
+#[derive(Deserialize)]
+struct Crown {
+    at: [f32; 3],
+    size: [f32; 2],
 }
 #[derive(Deserialize)]
 struct Joint {
@@ -97,56 +189,202 @@ struct Sway {
     radius: f32,
 }
 
-pub fn character(c: &Character, project: &Path) -> Result<Model, String> {
-    let name = crate::assets::plain_name(&c.hero.name)?;
-    let wrong = |e: &dyn std::fmt::Display| format!("the hero {name} is damaged: {e}");
-    let own = project.join(FOLDER).join(name);
-    let files: Vec<Cow<[u8]>> = if own.join(NAMES[0]).is_file() {
-        NAMES.iter().map(|n| std::fs::read(own.join(n)).map(Cow::Owned).map_err(|e| wrong(&format!("{n}: {e}")))).collect::<Result<_, _>>()?
-    } else {
-        let made = HEROES.iter().find(|h| h.0 == name).ok_or_else(|| format!("there is no hero called '{name}'. There are: {}", HEROES.iter().map(|h| h.0).collect::<Vec<_>>().join(", ")))?;
-        made.1.iter().map(|f| Cow::Borrowed(*f)).collect()
-    };
-    let all: Bones = serde_json::from_slice(&files[0]).map_err(|e| wrong(&e))?;
-    let mut palette = [Vec3::splat(0.5); AREAS.len()];
-    for (name, color) in all.palette.iter().chain(&c.hero.colors) {
-        let i = AREAS.iter().position(|a| a == name).ok_or_else(|| format!("heroes have no colour called '{name}'. They are: {}", AREAS.join(", ")))?;
-        palette[i] = Vec3::from(color.0.map(|v| v as f32 / 255.0));
+/// One hero as it was made: its files, and what the first of them says.
+struct Made {
+    name: String,
+    files: Vec<Cow<'static, [u8]>>,
+    all: Bones,
+}
+impl Made {
+    fn read(name: &str, project: &Path) -> Result<Self, String> {
+        let name = crate::assets::plain_name(name)?.to_string();
+        let own = project.join(FOLDER).join(&name);
+        let files: Vec<Cow<[u8]>> = if own.join(NAMES[0]).is_file() {
+            NAMES.iter().map(|n| std::fs::read(own.join(n)).map(Cow::Owned).map_err(|e| format!("the hero {name} is damaged: {n}: {e}"))).collect::<Result<_, _>>()?
+        } else {
+            let made = HEROES.iter().find(|h| h.0 == name).ok_or_else(|| format!("there is no hero called '{name}'. There are: {}", HEROES.iter().map(|h| h.0).collect::<Vec<_>>().join(", ")))?;
+            made.1.iter().map(|f| Cow::Borrowed(*f)).collect()
+        };
+        let all = serde_json::from_slice(&files[0]).map_err(|e| format!("the hero {name} is damaged: {e}"))?;
+        Ok(Self { name, files, all })
     }
-    let find = |n: &str| all.bones.iter().position(|b| b.name == n).map(|i| i as u16).ok_or_else(|| wrong(&format!("no bone {n}")));
-    let mut bones: Vec<(String, Option<u16>, Vec3)> = vec![];
-    for b in &all.bones {
-        bones.push((b.name.clone(), b.parent.as_deref().map(find).transpose()?, Vec3::from(b.at)));
+    fn bone(&self, name: &str) -> Option<&Joint> {
+        self.all.bones.iter().find(|b| b.name == name)
     }
-    let mut springs = vec![];
-    for s in &all.springs {
-        let list = s.bones.iter().map(|n| find(n)).collect::<Result<_, _>>()?;
-        springs.push(Spring { bones: list, tip: s.tip, stiff: s.stiff, drag: s.drag, gravity: s.gravity, wind: s.wind, radius: s.radius, reach: if s.stiff < 25.0 { 0.7 } else { (16.0 / s.stiff).max(0.2) } });
+    fn at(&self, name: &str) -> Result<Vec3, String> {
+        self.bone(name).map(|b| Vec3::from(b.at)).ok_or_else(|| format!("the hero {} is damaged: no bone {name}", self.name))
     }
+}
 
-    let mut pieces: Vec<Piece> = vec![];
-    let gltf::Gltf { document, blob } = gltf::Gltf::from_slice(&files[1]).map_err(|e| wrong(&e))?;
-    let blob = blob.ok_or_else(|| wrong(&"no shapes"))?;
-    for p in document.meshes().flat_map(|m| m.primitives().collect::<Vec<_>>()) {
-        let name = p.material().name().unwrap_or_default().to_string();
-        let material = CLOTHS.iter().position(|c| name.split('/').next() == Some(*c)).ok_or_else(|| wrong(&name))?;
-        let r = p.reader(|b| (b.index() == 0).then_some(&blob[..]));
-        let none = || wrong(&format!("{name} lacks something"));
-        let shares = r.read_joints(0).ok_or_else(none)?.into_u16().zip(r.read_weights(0).ok_or_else(none)?.into_f32());
-        pieces.push(Piece {
-            pos: r.read_positions().ok_or_else(none)?.map(Vec3::from).collect(),
-            normal: r.read_normals().ok_or_else(none)?.map(Vec3::from).collect(),
-            tangent: r.read_tangents().ok_or_else(none)?.map(|t| (vec3(t[0], t[1], t[2]), t[3] < 0.0)).collect(),
-            uv: r.read_tex_coords(0).ok_or_else(none)?.into_f32().map(Vec2::from).collect(),
-            shares: shares.map(|(j, w)| Share::new(j.into_iter().zip(w).collect())).collect(),
-            indices: r.read_indices().ok_or_else(none)?.into_u32().collect(),
-            name,
-            material,
-        });
+/// How what hangs on one bone gets from where it was made to where it is worn.
+#[derive(Clone, Copy)]
+struct Fit {
+    bone: u16,
+    from: Vec3,
+    to: Vec3,
+    turn: Mat3,
+}
+impl Fit {
+    fn place(&self, p: Vec3) -> Vec3 {
+        self.to + self.turn * (p - self.from)
+    }
+}
+const SLOTS: [&str; 4] = ["body", "head", "hat", "back"];
+
+pub fn character(c: &Character, project: &Path) -> Result<Model, String> {
+    let want = &c.hero;
+    for (what, v) in want.build.all() {
+        if !(0.6..=1.6).contains(&v) {
+            return Err(format!("{what} in the build of a hero goes from 0.6 to 1.6, not {v}"));
+        }
+    }
+    // Everybody who gives something, each read once.
+    let mut made: Vec<Made> = vec![];
+    let mut who = |name: &str| -> Result<usize, String> {
+        if let Some(i) = made.iter().position(|m| m.name == name) {
+            return Ok(i);
+        }
+        made.push(Made::read(name, project)?);
+        Ok(made.len() - 1)
+    };
+    let other = |o: &Option<String>| o.as_deref().filter(|n| !n.is_empty()).unwrap_or(&want.name).to_string();
+    let (body, head, moves) = (who(&want.name)?, who(&other(&want.head))?, who(&other(&want.moves))?);
+    let mut maybe = |o: &Option<String>| match other(o).as_str() { "none" => Ok(None), n => who(n).map(Some) };
+    let givers = [Some(body), Some(head), maybe(&want.hat)?, maybe(&want.back)?];
+    let damaged = |m: &Made, e: &dyn std::fmt::Display| format!("the hero {} is damaged: {e}", m.name);
+
+    // The bones of the body, stretched as wanted.
+    let base = &made[body];
+    let along = base.at("LeftLowerArm")? - base.at("LeftUpperArm")?;
+    let mut bones: Vec<(String, Option<u16>, Vec3)> = vec![];
+    let mut turns: Vec<Mat3> = vec![];
+    for b in &base.all.bones {
+        let parent = match &b.parent {
+            Some(p) => Some(bones.iter().position(|o| o.0 == *p).ok_or_else(|| damaged(base, &format!("no bone {p}")))?),
+            None => None,
+        };
+        let at = parent.map_or(Vec3::from(b.at), |p| bones[p].2 + turns[p] * (Vec3::from(b.at) - Vec3::from(base.all.bones[p].at)));
+        let mut turn = want.build.stretch(&b.name, b.parent.as_deref(), if b.name.starts_with("Left") { along } else { along * vec3(-1.0, 1.0, 1.0) });
+        if turn == Mat3::ZERO {
+            turn = parent.map_or(Mat3::IDENTITY, |p| turns[p]);
+        }
+        bones.push((b.name.clone(), parent.map(|p| p as u16), at));
+        turns.push(turn);
+    }
+    // Longer legs lift everything else, the feet stay on the ground.
+    let find = |bones: &[(String, Option<u16>, Vec3)], n: &str| bones.iter().position(|b| b.0 == n);
+    let foot = find(&bones, "LeftFoot").ok_or_else(|| damaged(base, &"no feet"))?;
+    let up = base.all.bones[foot].at[1] - bones[foot].2.y;
+    bones.iter_mut().for_each(|b| b.2.y += up);
+    let (neck, chest) = (find(&bones, "Head").ok_or_else(|| damaged(base, &"no head"))?, find(&bones, "Chest").ok_or_else(|| damaged(base, &"no chest"))?);
+    let taller = bones[neck].2.y - base.all.bones[neck].at[1];
+
+    let (mut pieces, mut owners): (Vec<Piece>, Vec<(usize, usize)>) = (vec![], vec![]);
+    let mut springs = vec![];
+    for (slot, giver) in givers.iter().enumerate() {
+        let Some(giver) = *giver else { continue };
+        let m = &made[giver];
+        // How each bone of the giver becomes one of the wearer.
+        let whole = match SLOTS[slot] {
+            "hat" => {
+                let (theirs, mine, h) = (&m.all.crown, &made[head].all.crown, made[head].at("Head")?);
+                let (x, z) = (mine.size[0] / theirs.size[0], mine.size[1] / theirs.size[1]);
+                Some(Fit { bone: neck as u16, from: theirs.at.into(), to: bones[neck].2 + turns[neck] * (Vec3::from(mine.at) - h), turn: turns[neck] * Mat3::from_diagonal(vec3(x, (x + z) * 0.5, z)) })
+            }
+            "back" => Some(Fit { bone: chest as u16, from: m.all.rest.into(), to: bones[chest].2 + turns[chest] * (Vec3::from(base.all.rest) - Vec3::from(base.all.bones[chest].at)), turn: Mat3::IDENTITY }),
+            _ => None,
+        };
+        let mut fits: Vec<Option<Fit>> = vec![None; m.all.bones.len()];
+        let mut fit = |j: usize, bones: &mut Vec<(String, Option<u16>, Vec3)>| -> Result<Fit, String> {
+            // From the bone up to one that the wearer has, and down again.
+            let mut way = vec![j];
+            while fits[way[way.len() - 1]].is_none() {
+                let b = &m.all.bones[way[way.len() - 1]];
+                let known = bones.iter().position(|o| o.0 == b.name);
+                if let Some(i) = known {
+                    fits[way[way.len() - 1]] = Some(whole.map_or(Fit { bone: i as u16, from: b.at.into(), to: bones[i].2, turn: turns[i.min(turns.len() - 1)] }, |w| Fit { bone: i as u16, ..w }));
+                } else {
+                    let p = b.parent.as_ref().and_then(|p| m.all.bones.iter().position(|o| o.name == *p)).ok_or_else(|| damaged(m, &format!("no bone above {}", b.name)))?;
+                    way.push(p);
+                }
+            }
+            for k in (0..way.len() - 1).rev() {
+                let (above, b) = (fits[way[k + 1]].unwrap(), &m.all.bones[way[k]]);
+                bones.push((b.name.clone(), Some(above.bone), above.place(b.at.into())));
+                fits[way[k]] = Some(Fit { bone: bones.len() as u16 - 1, ..above });
+            }
+            Ok(fits[j].unwrap())
+        };
+        // Chains of the body are there already, and those that nothing hangs on any more go below.
+        let gltf::Gltf { document, blob } = gltf::Gltf::from_slice(&m.files[1]).map_err(|e| damaged(m, &e))?;
+        let blob = blob.ok_or_else(|| damaged(m, &"no shapes"))?;
+        let mut used = vec![false; m.all.bones.len()];
+        for p in document.meshes().flat_map(|m| m.primitives().collect::<Vec<_>>()) {
+            let name = p.material().name().unwrap_or_default().to_string();
+            let (cloth, part) = name.split_once('/').unwrap_or((&name, ""));
+            let mine = m.all.slots.iter().find(|(_, l)| l.iter().any(|n| n == part)).map_or("body", |(s, _)| s);
+            if mine != SLOTS[slot] {
+                continue;
+            }
+            let cloth = CLOTHS.iter().position(|c| cloth == *c).ok_or_else(|| damaged(m, &name))?;
+            let material = owners.iter().position(|o| *o == (giver, cloth)).unwrap_or_else(|| {
+                owners.push((giver, cloth));
+                owners.len() - 1
+            });
+            let r = p.reader(|b| (b.index() == 0).then_some(&blob[..]));
+            let none = || damaged(m, &format!("{name} lacks something"));
+            let (joints, weights) = (r.read_joints(0).ok_or_else(none)?.into_u16(), r.read_weights(0).ok_or_else(none)?.into_f32());
+            let (at, out, side) = (r.read_positions().ok_or_else(none)?, r.read_normals().ok_or_else(none)?, r.read_tangents().ok_or_else(none)?);
+            let mut piece = Piece {
+                pos: vec![], normal: vec![], tangent: vec![], shares: vec![],
+                uv: r.read_tex_coords(0).ok_or_else(none)?.into_f32().map(Vec2::from).collect(),
+                indices: r.read_indices().ok_or_else(none)?.into_u32().collect(),
+                name,
+                material,
+            };
+            for ((((p, n), t), j), w) in at.zip(out).zip(side).zip(joints).zip(weights) {
+                let (p, n, side, mut q, mut a, mut total, mut share) = (Vec3::from(p), Vec3::from(n), vec3(t[0], t[1], t[2]), Vec3::ZERO, Mat3::ZERO, 0.0, vec![]);
+                for (j, w) in j.into_iter().zip(w).filter(|(_, w)| *w > 0.0) {
+                    let j = j as usize;
+                    if j >= used.len() {
+                        return Err(damaged(m, &"a bone too many"));
+                    }
+                    used[j] = true;
+                    let f = fit(j, &mut bones)?;
+                    q += f.place(p) * w;
+                    a += f.turn * w;
+                    total += w;
+                    share.push((f.bone, w));
+                }
+                let a = a * (1.0 / total.max(1e-6));
+                let n = (a.inverse().transpose() * n).normalize_or(n);
+                let side = a * side;
+                piece.pos.push(q / total.max(1e-6));
+                piece.normal.push(n);
+                piece.tangent.push(((side - n * side.dot(n)).normalize_or(n.any_orthonormal_vector()), t[3] < 0.0));
+                piece.shares.push(Share::new(share));
+            }
+            pieces.push(piece);
+        }
+        for s in &m.all.springs {
+            let list: Vec<usize> = s.bones.iter().filter_map(|n| m.all.bones.iter().position(|b| b.name == *n)).collect();
+            if !list.iter().any(|j| used[*j]) {
+                continue;
+            }
+            let last = *list.last().unwrap_or(&0);
+            let tip = fit(last, &mut bones)?.turn * Vec3::from(s.tip);
+            let list = list.into_iter().map(|j| Ok(fit(j, &mut bones)?.bone)).collect::<Result<_, String>>()?;
+            springs.push(Spring { bones: list, tip: tip.into(), stiff: s.stiff, drag: s.drag, gravity: s.gravity, wind: s.wind, radius: s.radius, reach: if s.stiff < 25.0 { 0.7 } else { (16.0 / s.stiff).max(0.2) } });
+        }
     }
     // Objects keep the size of the model they show, so it is that of a box that holds every pose: a strip without any area from corner to corner.
-    let [low, high] = all.room.map(Vec3::from);
-    let p = pieces.first_mut().ok_or_else(|| wrong(&"no shapes"))?;
+    let (mut low, mut high) = (Vec3::MAX, Vec3::MIN);
+    for g in givers.iter().flatten() {
+        let [a, b] = made[*g].all.room.map(Vec3::from);
+        (low, high) = (low.min(a), high.max(b));
+    }
+    high.y += taller.max(0.0);
+    let p = pieces.first_mut().ok_or_else(|| damaged(&made[body], &"no shapes"))?;
     let n = p.pos.len() as u32;
     p.pos.extend([low, high, high]);
     p.normal.extend([Vec3::Y; 3]);
@@ -155,24 +393,38 @@ pub fn character(c: &Character, project: &Path) -> Result<Model, String> {
     p.shares.extend([(); 3].map(|_| Share::new(vec![(0, 1.0)])));
     p.indices.extend([n, n + 1, n + 2]);
 
+    // Each keeps the colours of whom it comes from, except for those that were asked for.
+    let mut palettes = vec![];
+    for m in &made {
+        let mut palette = [Vec3::splat(0.5); AREAS.len()];
+        for (name, color) in m.all.palette.iter().chain(&want.colors) {
+            let i = AREAS.iter().position(|a| a == name).ok_or_else(|| format!("heroes have no colour called '{name}'. They are: {}", AREAS.join(", ")))?;
+            palette[i] = Vec3::from(color.0.map(|v| v as f32 / 255.0));
+        }
+        palettes.push(palette);
+    }
     let surfaces: Vec<Surface> = std::thread::scope(|s| {
-        let work: Vec<_> = CLOTHS.iter().zip(files[3..].chunks_exact(3)).map(|(name, f)| s.spawn(move || paint(name, [&f[0], &f[1], &f[2]], &palette))).collect();
+        let work: Vec<_> = owners.iter().map(|&(g, cloth)| {
+            let (f, palette) = (&made[g].files[3 + cloth * 3..6 + cloth * 3], &palettes[g]);
+            s.spawn(move || paint(CLOTHS[cloth], [&f[0], &f[1], &f[2]], palette))
+        }).collect();
         work.into_iter().map(|w| w.join().unwrap_or_else(|_| Err("painting stopped".into()))).collect::<Result<_, _>>()
-    }).map_err(|e| wrong(&e))?;
+    })?;
+    let base = &made[body].all;
     let raw = Raw {
         rest: bones.iter().map(|(_, parent, at)| Place::new(*at - parent.map_or(Vec3::ZERO, |p| bones[p as usize].2), Quat::IDENTITY, Vec3::ONE)).collect(),
         joints: bones.iter().enumerate().map(|(i, b)| (i as u16, Mat4::from_translation(-b.2))).collect(),
         bones: bones.iter().map(|b| Bone { name: b.0.clone(), parent: b.1 }).collect(),
         skin: true,
-        balls: balls(&bones),
+        balls: balls(&bones, base.girth * want.build.bulk, want.build.legs),
         springs,
-        clips: super::moves::read(&files[2], &bones).map_err(|e| wrong(&e))?,
+        clips: super::moves::read(&made[moves].files[2], &bones).map_err(|e| damaged(&made[moves], &e))?,
     };
     let recipes = surfaces.iter().map(|s| Recipe { name: s.info.about.clone(), ..Default::default() }).collect();
-    let scale = c.height / all.height;
+    let scale = c.height / (base.height + taller);
     let (mut model, _) = build(pieces, recipes, raw, scale)?;
     if let Some(rig) = model.rig.as_mut().and_then(Arc::get_mut) {
-        rig.heft = all.heft;
+        rig.heft = made[moves].all.heft;
     }
     model.centre = low.midpoint(high) * scale;
     model.surfaces = surfaces;
@@ -180,12 +432,12 @@ pub fn character(c: &Character, project: &Path) -> Result<Model, String> {
 }
 
 /// What the tails of a coat stay outside of.
-fn balls(bones: &[(String, Option<u16>, Vec3)]) -> Vec<Ball> {
+fn balls(bones: &[(String, Option<u16>, Vec3)], girth: f32, legs: f32) -> Vec<Ball> {
     let mut all = vec![];
     for side in ["Left", "Right"] {
         for (bone, far, radius) in [("UpperLeg", 0.10, 0.118), ("UpperLeg", 0.22, 0.112), ("UpperLeg", 0.34, 0.105), ("LowerLeg", 0.02, 0.095), ("LowerLeg", 0.14, 0.085)] {
             if let Some(i) = bones.iter().position(|b| b.0 == format!("{side}{bone}")) {
-                all.push(Ball { bone: i as u16, at: [0.0, -far, 0.0], radius });
+                all.push(Ball { bone: i as u16, at: [0.0, -far * legs, 0.0], radius: radius * girth });
             }
         }
     }
@@ -262,8 +514,29 @@ mod tests {
                 assert!(rig.clips.iter().any(|c| c.name == clip), "{clip}");
             }
         }
-        for wrong in [r#"{"look":"hero","hero":{"name":"nobody"}}"#, r##"{"look":"hero","hero":{"colors":{"wings":"#ffffff"}}}"##] {
+        for wrong in [r#"{"look":"hero","hero":{"name":"nobody"}}"#, r#"{"look":"hero","hero":{"build":{"legs":9}}}"#, r##"{"look":"hero","hero":{"colors":{"wings":"#ffffff"}}}"##] {
             assert!(Character::read(wrong).and_then(|c| c.make()).is_err());
         }
+    }
+
+    #[test]
+    fn heroes_can_be_mixed_and_stretched() {
+        let make = |hero: &str| Character::read(&format!(r#"{{"look":"hero","height":1.9,"hero":{hero}}}"#)).unwrap().make().unwrap();
+        let at = |m: &Model, b: &str| {
+            let r = m.rig.as_ref().unwrap();
+            let pose = crate::rig::Motion::default().standing(r, 1.0);
+            r.at(&pose, r.bones.iter().position(|x| x.name == b).unwrap_or_else(|| panic!("{b}"))).w_axis.truncate()
+        };
+        let plain = make(r#"{"name":"lamplighter"}"#);
+        // The hat brings its veil along, and the hive its place on the back, without what was there before.
+        let mixed = make(r#"{"name":"lamplighter","head":"beekeeper","hat":"beekeeper","back":"beekeeper","moves":"beekeeper"}"#);
+        assert!(at(&mixed, "VeilBack1").y > at(&mixed, "Head").y && at(&mixed, "VeilBack1").z < -0.1);
+        let bare = make(r#"{"name":"beekeeper","hat":"none","back":"none"}"#);
+        assert!(bare.mesh.indices.len() < make(r#"{"name":"beekeeper"}"#).mesh.indices.len());
+        // Longer legs in the same height: the hips are higher, the feet are where they were.
+        let long = make(r#"{"name":"lamplighter","build":{"legs":1.2,"shoulders":0.85,"bulk":0.8}}"#);
+        assert!(at(&long, "Hips").y > at(&plain, "Hips").y + 0.02);
+        assert!((at(&long, "LeftFoot").y - at(&plain, "LeftFoot").y).abs() < 0.04);
+        assert!(at(&long, "LeftUpperArm").x < at(&plain, "LeftUpperArm").x - 0.01);
     }
 }
