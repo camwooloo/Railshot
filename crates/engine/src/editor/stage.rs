@@ -545,6 +545,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_motion_can_be_taken_back_while_its_figure_is_on_the_stage() {
+        let root = std::env::temp_dir().join(format!("railshot-take-back-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let mut doc = Doc::open(&root, None).unwrap();
+        let (mut stage, who) = (Stage::default(), format!("{}anime-heroine", crate::kit::PREFIX));
+        let made = give::make(&root, "trial", &crate::motion::make::Recipe::plain("Vault")).unwrap();
+        stage.show_motion(&mut doc, &who, &made, false).unwrap();
+        for has in [Some("Vault"), None, Some("Vault"), None] {
+            crate::motion::tools::hand(&mut doc, give::EVERYBODY, "Leapfrog", has).unwrap();
+            stage.show_motion(&mut doc, &who, &made, false).unwrap();
+            stage.figures(&doc);
+            stage.step(0.05, &doc);
+            assert_eq!(stage.figures(&doc).len(), 1);
+        }
+        std::fs::remove_dir_all(&root).ok();
+    }
+    #[test]
     fn a_figure_can_lose_animations_between_two_pictures() {
         let root = std::env::temp_dir().join(format!("railshot-stage-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
