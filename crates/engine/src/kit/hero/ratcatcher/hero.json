@@ -1,0 +1,514 @@
+{
+ "palette": {
+  "main": "#40344a",
+  "second": "#8b6b26",
+  "lining": "#6a2530",
+  "scarf": "#55663a",
+  "trousers": "#4b4335",
+  "leather": "#503a27",
+  "boots": "#2c2423",
+  "skin": "#b98e70",
+  "hair": "#85817a",
+  "iron": "#45474a",
+  "brass": "#86692f",
+  "eyes": "#c0a42a",
+  "pupils": "#15161a",
+  "flame": "#e6ff5c",
+  "lips": "#a2665c",
+  "core": "#f3e6c8"
+ },
+ "height": 1.5,
+ "heft": 0.25,
+ "girth": 0.62,
+ "slots": {
+  "head": [
+   "skull",
+   "eyes",
+   "hair",
+   "specs"
+  ],
+  "hat": [
+   "hat",
+   "ribbon",
+   "tenant",
+   "spark"
+  ],
+  "back": [
+   "cage",
+   "rats",
+   "straw",
+   "gleam"
+  ]
+ },
+ "crown": {
+  "at": [
+   0,
+   1.405,
+   0.161
+  ],
+  "size": [
+   0.084,
+   0.098
+  ]
+ },
+ "rest": [
+  0,
+  0.97,
+  -0.16
+ ],
+ "room": [
+  [
+   -0.85,
+   0,
+   -0.75
+  ],
+  [
+   0.85,
+   1.95,
+   0.75
+  ]
+ ],
+ "bones": [
+  {
+   "name": "Hips",
+   "parent": null,
+   "at": [
+    0.0,
+    0.735,
+    -0.008
+   ]
+  },
+  {
+   "name": "Spine",
+   "parent": "Hips",
+   "at": [
+    0.0,
+    0.815,
+    -0.006
+   ]
+  },
+  {
+   "name": "Chest",
+   "parent": "Spine",
+   "at": [
+    0.0,
+    0.945,
+    -0.014
+   ]
+  },
+  {
+   "name": "Neck",
+   "parent": "Chest",
+   "at": [
+    0.0,
+    1.185,
+    0.03
+   ]
+  },
+  {
+   "name": "Head",
+   "parent": "Neck",
+   "at": [
+    0.0,
+    1.262,
+    0.095
+   ]
+  },
+  {
+   "name": "LeftShoulder",
+   "parent": "Chest",
+   "at": [
+    0.04,
+    1.134,
+    0.004
+   ]
+  },
+  {
+   "name": "LeftUpperArm",
+   "parent": "LeftShoulder",
+   "at": [
+    0.165,
+    1.13,
+    0.004
+   ]
+  },
+  {
+   "name": "LeftLowerArm",
+   "parent": "LeftUpperArm",
+   "at": [
+    0.3199,
+    0.9088,
+    0.004
+   ]
+  },
+  {
+   "name": "LeftHand",
+   "parent": "LeftLowerArm",
+   "at": [
+    0.469,
+    0.6958,
+    0.004
+   ]
+  },
+  {
+   "name": "LeftFingers",
+   "parent": "LeftHand",
+   "at": [
+    0.5389,
+    0.5959,
+    0.004
+   ]
+  },
+  {
+   "name": "LeftGrip",
+   "parent": "LeftFingers",
+   "at": [
+    0.5643,
+    0.5598,
+    0.004
+   ]
+  },
+  {
+   "name": "LeftUpperLeg",
+   "parent": "Hips",
+   "at": [
+    0.078,
+    0.69,
+    -0.008
+   ]
+  },
+  {
+   "name": "LeftLowerLeg",
+   "parent": "LeftUpperLeg",
+   "at": [
+    0.096,
+    0.395,
+    0.034
+   ]
+  },
+  {
+   "name": "LeftFoot",
+   "parent": "LeftLowerLeg",
+   "at": [
+    0.104,
+    0.075,
+    -0.012
+   ]
+  },
+  {
+   "name": "LeftToes",
+   "parent": "LeftFoot",
+   "at": [
+    0.11,
+    0.026,
+    0.11
+   ]
+  },
+  {
+   "name": "RightShoulder",
+   "parent": "Chest",
+   "at": [
+    -0.04,
+    1.134,
+    0.004
+   ]
+  },
+  {
+   "name": "RightUpperArm",
+   "parent": "RightShoulder",
+   "at": [
+    -0.165,
+    1.13,
+    0.004
+   ]
+  },
+  {
+   "name": "RightLowerArm",
+   "parent": "RightUpperArm",
+   "at": [
+    -0.3199,
+    0.9088,
+    0.004
+   ]
+  },
+  {
+   "name": "RightHand",
+   "parent": "RightLowerArm",
+   "at": [
+    -0.469,
+    0.6958,
+    0.004
+   ]
+  },
+  {
+   "name": "RightFingers",
+   "parent": "RightHand",
+   "at": [
+    -0.5389,
+    0.5959,
+    0.004
+   ]
+  },
+  {
+   "name": "RightGrip",
+   "parent": "RightFingers",
+   "at": [
+    -0.5643,
+    0.5598,
+    0.004
+   ]
+  },
+  {
+   "name": "RightUpperLeg",
+   "parent": "Hips",
+   "at": [
+    -0.078,
+    0.69,
+    -0.008
+   ]
+  },
+  {
+   "name": "RightLowerLeg",
+   "parent": "RightUpperLeg",
+   "at": [
+    -0.096,
+    0.395,
+    0.034
+   ]
+  },
+  {
+   "name": "RightFoot",
+   "parent": "RightLowerLeg",
+   "at": [
+    -0.104,
+    0.075,
+    -0.012
+   ]
+  },
+  {
+   "name": "RightToes",
+   "parent": "RightFoot",
+   "at": [
+    -0.11,
+    0.026,
+    0.11
+   ]
+  },
+  {
+   "name": "TailL1",
+   "parent": "Hips",
+   "at": [
+    0.0937,
+    0.7,
+    -0.1312
+   ]
+  },
+  {
+   "name": "TailL2",
+   "parent": "TailL1",
+   "at": [
+    0.1199,
+    0.44,
+    -0.1837
+   ]
+  },
+  {
+   "name": "TailR1",
+   "parent": "Hips",
+   "at": [
+    -0.0937,
+    0.7,
+    -0.1312
+   ]
+  },
+  {
+   "name": "TailR2",
+   "parent": "TailR1",
+   "at": [
+    -0.1199,
+    0.44,
+    -0.1837
+   ]
+  },
+  {
+   "name": "SideL1",
+   "parent": "Hips",
+   "at": [
+    0.1653,
+    0.7,
+    -0.036
+   ]
+  },
+  {
+   "name": "SideL2",
+   "parent": "SideL1",
+   "at": [
+    0.2116,
+    0.44,
+    -0.0599
+   ]
+  },
+  {
+   "name": "SideR1",
+   "parent": "Hips",
+   "at": [
+    -0.1653,
+    0.7,
+    -0.036
+   ]
+  },
+  {
+   "name": "SideR2",
+   "parent": "SideR1",
+   "at": [
+    -0.2116,
+    0.44,
+    -0.0599
+   ]
+  },
+  {
+   "name": "Muffler1",
+   "parent": "Chest",
+   "at": [
+    -0.052,
+    1.155,
+    0.16
+   ]
+  },
+  {
+   "name": "Muffler2",
+   "parent": "Muffler1",
+   "at": [
+    -0.066,
+    1.0,
+    0.158
+   ]
+  },
+  {
+   "name": "RatTail1",
+   "parent": "Chest",
+   "at": [
+    -0.06,
+    0.8,
+    -0.395
+   ]
+  },
+  {
+   "name": "RatTail2",
+   "parent": "RatTail1",
+   "at": [
+    -0.072,
+    0.7,
+    -0.445
+   ]
+  },
+  {
+   "name": "RatTail3",
+   "parent": "RatTail2",
+   "at": [
+    -0.06,
+    0.59,
+    -0.452
+   ]
+  }
+ ],
+ "springs": [
+  {
+   "bones": [
+    "TailL1",
+    "TailL2"
+   ],
+   "tip": [
+    0.039,
+    -0.27,
+    -0.06
+   ],
+   "stiff": 24.0,
+   "drag": 6.0,
+   "gravity": 0.7,
+   "wind": 0.4,
+   "radius": 0.03
+  },
+  {
+   "bones": [
+    "TailR1",
+    "TailR2"
+   ],
+   "tip": [
+    -0.039,
+    -0.27,
+    -0.06
+   ],
+   "stiff": 24.0,
+   "drag": 6.0,
+   "gravity": 0.7,
+   "wind": 0.4,
+   "radius": 0.03
+  },
+  {
+   "bones": [
+    "SideL1",
+    "SideL2"
+   ],
+   "tip": [
+    0.0689,
+    -0.27,
+    -0.0176
+   ],
+   "stiff": 24.0,
+   "drag": 6.0,
+   "gravity": 0.7,
+   "wind": 0.4,
+   "radius": 0.03
+  },
+  {
+   "bones": [
+    "SideR1",
+    "SideR2"
+   ],
+   "tip": [
+    -0.0689,
+    -0.27,
+    -0.0176
+   ],
+   "stiff": 24.0,
+   "drag": 6.0,
+   "gravity": 0.7,
+   "wind": 0.4,
+   "radius": 0.03
+  },
+  {
+   "bones": [
+    "Muffler1",
+    "Muffler2"
+   ],
+   "tip": [
+    -0.002,
+    -0.155,
+    -0.01
+   ],
+   "stiff": 20.0,
+   "drag": 5.0,
+   "gravity": 0.6,
+   "wind": 0.5,
+   "radius": 0.02
+  },
+  {
+   "bones": [
+    "RatTail1",
+    "RatTail2",
+    "RatTail3"
+   ],
+   "tip": [
+    -0.015,
+    -0.1,
+    0.022
+   ],
+   "stiff": 9.0,
+   "drag": 3.0,
+   "gravity": 0.9,
+   "wind": 0.2,
+   "radius": 0.0
+  }
+ ]
+}

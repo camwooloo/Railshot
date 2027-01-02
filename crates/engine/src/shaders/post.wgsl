@@ -8,13 +8,21 @@ struct Post {
     focus: f32, blur: f32, paint: f32, fringe: f32,
     size: vec4<f32>,                                        // of the picture, z: how much to sharpen, w: 1 when lines are still to be drawn
     adapt: vec4<f32>,                                       // x: how much bright scenes are turned down, y: halo around pale things
+    edge_left: vec4<f32>,                                   // rgb as seen, w: width of the line of colour beside things
+    edge_right: vec4<f32>,
+    lens: vec4<f32>,                                        // flare, streaks, dirt, distortion
+    grade: vec4<f32>,                                       // local exposure, vibrance, one divided by gamma, where black begins
+    more: vec4<f32>,                                        // green tint, bars, how much of a frame's motion is smeared
 };
+/// The rarer things a lens and a colour grader do. Only pictures that ask for one of them pay for the code.
+override MORE: bool = false;
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var samp: sampler;
 @group(0) @binding(2) var bloom_tex: texture_2d<f32>;
 @group(0) @binding(3) var<uniform> post: Post;
 @group(0) @binding(4) var depth_tex: texture_depth_2d;
 @group(0) @binding(5) var pre_tex: texture_2d<f32>;
+@group(0) @binding(6) var stray_tex: texture_2d<f32>;
 
 struct V { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32>, @location(1) @interpolate(flat) level: f32 };
 @vertex fn vs(@builtin(vertex_index) i: u32) -> V { return corner(i); }
@@ -103,6 +111,67 @@ fn blur_of(z: f32, focus: f32) -> f32 { return clamp((1.0 - focus / z) * post.bl
     return vec4(sum / weight, 1.0);
 }
 
+/// Fast approximate smoothing of edges: where brightness jumps, the picture is blurred along the edge.
+@fragment fn fs_edges(v: V) -> @location(0) vec4<f32> {
+    let t = 1.0 / post.size.xy;
+    let mid = s(v.uv);
+    let l = vec4(tone_of(s(v.uv + t * vec2(-0.5, -0.5))), tone_of(s(v.uv + t * vec2(0.5, -0.5))), tone_of(s(v.uv + t * vec2(-0.5, 0.5))), tone_of(s(v.uv + t * vec2(0.5, 0.5))));
+    let m = tone_of(mid);
+    let low = min(m, min(min(l.x, l.y), min(l.z, l.w)));
+    let high = max(m, max(max(l.x, l.y), max(l.z, l.w)));
+    if (high - low < max(0.04, high * 0.10)) { return vec4(mid, 1.0); }
+    var dir = vec2(-((l.x + l.y) - (l.z + l.w)), (l.x + l.z) - (l.y + l.w));
+    let less = max((l.x + l.y + l.z + l.w) * 0.03, 0.008);
+    dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + less), vec2(-8.0), vec2(8.0)) * t;
+    let a = (even(s(v.uv - dir / 6.0)) + even(s(v.uv + dir / 6.0))) * 0.5;
+    let b = a * 0.5 + (even(s(v.uv - dir * 0.5)) + even(s(v.uv + dir * 0.5))) * 0.25;
+    let lb = dot(b, vec3(0.299, 0.587, 0.114));
+    return vec4(uneven(select(b, a, lb < low || lb > high)), 1.0);
+}
+// Very bright pixels must not win over all around them.
+fn even(c: vec3<f32>) -> vec3<f32> { let e = c * post.exposure; return e / (1.0 + max(e.r, max(e.g, e.b))); }
+fn uneven(c: vec3<f32>) -> vec3<f32> { return c / max(1.0 - max(c.r, max(c.g, c.b)), 0.002) / max(post.exposure, 0.001); }
+fn tone_of(c: vec3<f32>) -> f32 { return sqrt(dot(even(c), vec3(0.299, 0.587, 0.114))); }
+
+/// How far something has come since the last picture, as long as the shutter was open. `bloom_tex` holds the motion here.
+fn smear(uv: vec2<f32>) -> vec2<f32> {
+    let size = vec2<f32>(textureDimensions(bloom_tex));
+    let m = textureLoad(bloom_tex, vec2<i32>(clamp(uv * size, vec2(0.0), size - 1.0)), 0).xy * post.more.z * post.size.xy;
+    let long = length(m);
+    return m * min(1.0, post.size.y * 0.05 / max(long, 0.001));
+}
+@fragment fn fs_motion(v: V) -> @location(0) vec4<f32> {
+    let own = smear(v.uv);
+    // Something fast nearby smears over what stands still beside it.
+    var most = own;
+    for (var i = 0; i < 12; i++) {
+        let a = f32(i) * 2.39996;
+        let m = smear(v.uv + vec2(cos(a), sin(a)) * sqrt((f32(i) + 0.5) / 12.0) * post.size.y * 0.03 / post.size.xy);
+        if (dot(m, m) > dot(most, most)) { most = m; }
+    }
+    let long = length(most);
+    let mid = s(v.uv);
+    if (long < 0.7) { return vec4(mid, 1.0); }
+    let here = distance_at(v.pos.xy);
+    let own_long = length(own);
+    let shift = hash(v.pos.xy) - 0.5;
+    var sum = weigh(mid) * (1.0 / max(own_long, 1.0) + 0.05);
+    for (var i = 0; i < 14; i++) {
+        let k = (f32(i) + 0.5 + shift) / 14.0 - 0.5;
+        let off = most * k;
+        let uv = v.uv + off / post.size.xy;
+        let z = distance_at(uv * post.size.xy);
+        let there = length(smear(uv));
+        let d = abs(k) * long;
+        // What is in front smears over this place if it is fast enough, and what is behind shows if this place itself is.
+        let front = saturate((here - z) / (0.02 * here) + 0.5);
+        let w = front * saturate(1.0 - d / max(there, 0.5)) + (1.0 - front) * saturate(1.0 - d / max(own_long, 0.5))
+            + saturate(there - d) * saturate(own_long - d);
+        sum += weigh(s(uv)) * w / long;
+    }
+    return vec4(sum.rgb / sum.w, 1.0);
+}
+
 // Brush strokes: each pixel takes the average of the calmest of the four areas around it.
 @fragment fn fs_paint(v: V) -> @location(0) vec4<f32> {
     let radius = i32(round(clamp(post.paint * 5.0 * post.size.y / 1080.0, 1.0, 8.0)));
@@ -160,6 +229,102 @@ fn neutral(c0: vec3<f32>) -> vec3<f32> {
     return mix(c, vec3(top), g);
 }
 
+/// Where the picture is looked up, bent as by a lens.
+fn bent(uv: vec2<f32>) -> vec2<f32> {
+    let q = uv - 0.5;
+    let k = post.lens.w * 0.45;
+    return 0.5 + q * (1.0 + k * dot(q, q)) / max(1.0 + k * 0.5, 1.0);
+}
+/// Only what is really bright makes ghosts and streaks.
+@fragment fn fs_blaze(v: V) -> @location(0) vec4<f32> {
+    let t = 1.0 / vec2<f32>(textureDimensions(src));
+    var sum = vec4(0.0);
+    for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { sum += weigh(s(v.uv + vec2(f32(x), f32(y)) * t * 1.5)); } }
+    let c = sum.rgb / sum.w;
+    let l = max(c.r, max(c.g, c.b)) * post.exposure;
+    return vec4(min(c * smoothstep(1.2, 4.0, l), vec3(40.0)), 1.0);
+}
+fn blaze(uv: vec2<f32>) -> vec3<f32> {
+    if (any(uv < vec2(0.0)) || any(uv > vec2(1.0))) { return vec3(0.0); }
+    return s(uv);
+}
+/// A few looks around, so that ghosts are soft discs.
+fn soft_blaze(uv: vec2<f32>, size: f32) -> vec3<f32> {
+    var c = vec3(0.0);
+    for (var i = 0; i < 9; i++) {
+        let a = f32(i) * 2.39996;
+        c += blaze(uv + vec2(cos(a), sin(a) * post.size.x / post.size.y) * sqrt((f32(i) + 0.3) / 9.0) * size);
+    }
+    return c / 9.0;
+}
+fn smooth_noise(p: vec2<f32>) -> f32 {
+    let i = floor(p); let f = p - i;
+    let u = f * f * (3.0 - 2.0 * f);
+    let h = vec4(chance(i), chance(i + vec2(1.0, 0.0)), chance(i + vec2(0.0, 1.0)), chance(i + vec2(1.0, 1.0)));
+    return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
+}
+fn chance(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+/// Light that goes astray between the glasses of a lens.
+@fragment fn fs_astray(v: V) -> @location(0) vec4<f32> {
+    let uv = v.uv;
+    let wide = post.size.x / post.size.y;
+    var c = vec3(0.0);
+    if (post.lens.x > 0.0) {
+        let back = 1.0 - uv;
+        let way = 0.5 - back;
+        var tints = array<vec3<f32>, 5>(vec3(1.0, 0.75, 0.5), vec3(0.5, 0.8, 1.0), vec3(0.6, 1.0, 0.7), vec3(1.0, 0.6, 0.9), vec3(0.7, 0.8, 1.0));
+        var places = array<f32, 5>(0.35, 0.72, 1.28, 1.62, -0.55);
+        var sizes = array<f32, 5>(0.010, 0.024, 0.016, 0.034, 0.045);
+        for (var i = 0; i < 5; i++) {
+            let at = back + way * places[i];
+            c += soft_blaze(at, sizes[i]) * tints[i] * smoothstep(0.62, 0.1, distance(at, vec2(0.5))) * 0.06;
+        }
+        // A ring as far from the middle as the light is from the other side.
+        let round = normalize(way * vec2(wide, 1.0) + 1e-5) / vec2(wide, 1.0) * 0.42;
+        let halo = vec3(soft_blaze(back + round * 0.95, 0.012).r, soft_blaze(back + round, 0.012).g, soft_blaze(back + round * 1.05, 0.012).b);
+        c += halo * 0.05 * smoothstep(0.1, 0.4, length(way));
+        c *= post.lens.x;
+    }
+    if (post.lens.y > 0.0) {
+        var line = vec3(0.0); var sum = 0.0;
+        for (var i = -40; i <= 40; i++) {
+            let k = f32(i) / 40.0;
+            let w = exp(-abs(k) * 3.5) * (0.15 + abs(k));
+            line += blaze(uv + vec2(k * abs(k) * 0.45, 0.0)) * w; sum += w;
+        }
+        c += line / sum * vec3(0.25, 0.50, 1.25) * 0.7 * post.lens.y;
+    }
+    return vec4(c, 1.0);
+}
+/// Specks and smears on the front glass, lit by what is bright.
+fn dirt(uv: vec2<f32>) -> vec3<f32> {
+    let p = uv * vec2(post.size.x / post.size.y, 1.0);
+    let smears = smoothstep(0.52, 0.85, smooth_noise(p * vec2(5.0, 9.0) + smooth_noise(p * 3.0) * 2.0));
+    var specks = 0.0;
+    for (var i = 0; i < 2; i++) {
+        let g = p * (11.0 + 13.0 * f32(i)) + f32(i) * 17.0;
+        let cell = floor(g);
+        let r = chance(cell);
+        let d = distance(fract(g), vec2(0.25 + 0.5 * chance(cell + 7.0), 0.25 + 0.5 * chance(cell + 13.0)));
+        specks += step(0.62, r) * smoothstep(0.24 * r, 0.10 * r, d) * (r - 0.4);
+    }
+    return textureSampleLevel(bloom_tex, samp, uv, 0.0).rgb * (smears * 0.35 + specks * 0.9) * post.lens.z;
+}
+/// How bright it is around a place, on the scale of an eye.
+fn near_level(uv: vec2<f32>, own: f32, pixel: vec2<f32>) -> f32 {
+    var sum = own; var weights = 1.0;
+    let turn = hash(pixel) * 6.283;
+    for (var i = 0; i < 20; i++) {
+        let a = f32(i) * 2.39996 + turn;
+        let o = vec2(cos(a), sin(a)) * sqrt((f32(i) + 0.5) / 20.0) * post.size.y * 0.09 / post.size.xy;
+        let l = log2(max(dot(s(uv + o), vec3(0.2126, 0.7152, 0.0722)) * post.exposure, 0.0005));
+        // Across a strong edge there is other light, which would leave a halo.
+        let w = exp(-abs(l - own) * 0.45);
+        sum += l * w; weights += w;
+    }
+    return sum / weights;
+}
+
 /// 1 on the edge of a thing. Compares direction, object and distance of the pixels around.
 fn edge(at: vec2<i32>, wide: f32) -> f32 {
     let size = vec2<i32>(textureDimensions(pre_tex)) - 1;
@@ -187,6 +352,35 @@ fn edge(at: vec2<i32>, wide: f32) -> f32 {
     return max(e * smoothstep(140.0, 40.0, z), inner * smoothstep(24.0, 9.0, z));
 }
 
+/// How much of the line of colour lies here that something nearer throws to one side, as in a print whose colours slipped.
+fn slipped(at: vec2<f32>, z: f32, way: f32) -> f32 {
+    var sum = vec2(0.0);
+    for (var i = 0; i < 4; i++) {
+        // As far away as the line is wide, and halfway, so that thin things throw a whole one. Two looks half a pixel apart make its edge smooth.
+        let o = distance_at(at + vec2(f32(i >> 1u) * 0.7 - 0.35 - way * (1.0 - 0.5 * f32(i & 1)), 0.0));
+        sum[i & 1] += 0.5 * step(0.3 + 0.03 * o, z - o) * smoothstep(22.0, 9.0, o);
+    }
+    return max(sum.x, sum.y);
+}
+
+/// How hard a pen presses here. It changes slowly along the line, and sometimes the pen lifts.
+fn pressed(at: vec2<f32>, way: f32, other: f32) -> f32 {
+    let k = post.edge_right.w;
+    if (k <= 0.0) { return 1.0; }
+    // It hardly changes across the line, or dots would come loose from it. Finer where things are smaller, so that the pattern belongs to the thing and not to the screen.
+    var near = distance_at(at);
+    for (var i = 0; i < 4; i++) { near = min(near, distance_at(at + vec2(way * (f32(i >> 1u) + 0.5) * 1.05 * select(-1.0, 1.0, (i & 1) == 1), 0.0))); }
+    // In steps, because the smallest change of it would tear the line.
+    near = exp2(floor(log2(clamp(near, 0.5, 12.0)) * 1.5) / 1.5);
+    let p = (at / post.size.y) * near * vec2(1.2, 14.0) + other;
+    let n = 0.65 * wave(p) + 0.35 * wave(p * 2.7 + 9.0);
+    return mix(1.0, 1.45 * smoothstep(0.30, 0.78, n), k);
+}
+fn wave(p: vec2<f32>) -> f32 {
+    let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), u.x), u.y);
+}
+
 fn hash(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
 // Lines around things, drawn before the picture is made larger so that they turn out smooth.
@@ -203,8 +397,12 @@ fn hash(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2(0.067
         at = (floor(at / post.pixel) + 0.5) * post.pixel;
         uv = at / post.size.xy;
     }
+    if (MORE && post.more.y > 0.0 && abs(v.uv.y - 0.5) > 0.5 - post.more.y) { return vec4(0.0, 0.0, 0.0, 1.0); }
+    let curved = MORE && post.lens.w != 0.0;
+    if (curved) { uv = bent(uv); at = uv * post.size.xy; }
     var c = textureLoad(src, vec2<i32>(min(at, post.size.xy - 1.0)), 0).rgb;
-    if (post.size.z > 0.0) {
+    if (curved) { c = s(uv); }
+    if (post.size.z > 0.0 && !curved) {
         // Brings back a little of what is lost between small pixels, never beyond the pixels around.
         let p = vec2<i32>(v.pos.xy); let most = vec2<i32>(post.size.xy) - 1;
         let n = textureLoad(src, max(p - vec2(0, 1), vec2(0)), 0).rgb; let s1 = textureLoad(src, min(p + vec2(0, 1), most), 0).rgb;
@@ -225,15 +423,31 @@ fn hash(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2(0.067
     // The halo falls on what is darker, as through a soft lens, and leaves pale things clear. With one, the glow does so too.
     let own = dot(c, vec3(0.3, 0.6, 0.1)) * post.exposure;
     c += around * (post.bloom / (1.0 + min(post.adapt.y * 4.0, 1.0) * 4.0 * own) + post.adapt.y / (1.0 + 6.0 * own));
+    if (MORE) {
+        c += textureSampleLevel(stray_tex, samp, uv, 0.0).rgb;
+        if (post.lens.z > 0.0) { c += dirt(uv); }
+    }
     c *= post.exposure * v.level;
+    if (MORE && post.grade.x > 0.0) {
+        let own = log2(max(dot(s(uv), vec3(0.2126, 0.7152, 0.0722)) * post.exposure, 0.0005));
+        // Dark places are lifted and bright ones lowered towards a middle grey, as a whole, so that what is in them stays clear.
+        let away = clamp(near_level(uv, own, v.pos.xy) + 2.2, -5.0, 4.0);
+        c *= exp2(-away * 0.55 * post.grade.x);
+    }
     c *= 1.0 - post.vignette * smoothstep(0.12, 0.62, dot(q, q));
     c *= vec3(1.0 + 0.16 * post.warmth, 1.0, 1.0 - 0.16 * post.warmth);
+    if (MORE) { c *= vec3(1.0 - 0.07 * post.more.x, 1.0 + 0.10 * post.more.x, 1.0 - 0.07 * post.more.x); }
     let grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
     let bright = smoothstep(0.0, 0.7, grey / (grey + 0.25));
     c *= mix(post.dark_tint.rgb, post.light_tint.rgb, bright);
     // Contrast turns around a middle grey, so the picture doesn't get darker or lighter.
     c = 0.18 * pow(max(c, vec3(0.0)) / 0.18, vec3(post.contrast));
     c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, post.saturation), vec3(0.0));
+    if (MORE && post.grade.y != 0.0) {
+        let high = max(c.r, max(c.g, c.b));
+        let pale = 1.0 - (high - min(c.r, min(c.g, c.b))) / max(high, 1e-4);
+        c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.0 + post.grade.y * pale), vec3(0.0));
+    }
     var o: vec3<f32>;
     if (post.tone < 0.5) { o = saturate(c); }
     else if (post.tone < 1.5) {
@@ -244,6 +458,14 @@ fn hash(p: vec2<f32>) -> f32 { return fract(52.9829189 * fract(dot(p, vec2(0.067
     else if (post.tone < 2.5) { o = natural(c); }
     else { o = neutral(c); }
     o = select(1.055 * pow(o, vec3(1.0 / 2.4)) - 0.055, o * 12.92, o <= vec3(0.0031308));
+    if (MORE) { o = saturate(pow(max(o + post.grade.w * (1.0 - o), vec3(0.0)), vec3(post.grade.z))); }
+    if (post.edge_left.w > 0.0) {
+        let z = distance_at(at);
+        let way = max(post.edge_left.w * post.size.y / 1080.0, post.pixel);
+        // Each side swells and thins out by itself.
+        o = mix(o, post.edge_right.rgb, slipped(at, z, way * pressed(at, way, 0.0)));
+        o = mix(o, post.edge_left.rgb, slipped(at, z, -way * pressed(at, way, 47.0)));
+    }
     if (post.levels > 1.5) {
         // Few colours, with a pattern of dots in between.
         let p = vec2<u32>(floor(v.pos.xy / max(post.pixel, 1.0))) & vec2(3u);

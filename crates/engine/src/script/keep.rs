@@ -244,6 +244,16 @@ pub fn input(lua: &Lua, game: &Shares, input: &Table) -> mlua::Result<()> {
         Ok(if crate::controls::is_button(&name) { crate::controls::button_words(&name, i.maker) } else { i.words(&name) })
     })?)?;
     let gm = game.clone();
+    input.set("mouse", lua.create_function(move |_, ()| {
+        let i = &gm.borrow().world.input;
+        Ok((i.mouse.x, i.mouse.y, i.aspect))
+    })?)?;
+    let gm = game.clone();
+    input.set("keep_mouse", lua.create_function(move |_, on: Option<bool>| {
+        gm.borrow_mut().world.input.keep_mouse = on.unwrap_or(true);
+        Ok(())
+    })?)?;
+    let gm = game.clone();
     input.set("gamepad", lua.create_function(move |_, ()| Ok(gm.borrow().world.input.with_pad))?)?;
     let gm = game.clone();
     input.set("actions", lua.create_function(move |lua, ()| {

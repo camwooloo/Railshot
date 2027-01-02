@@ -14,3 +14,4 @@ nvsdk_ngx*
 # Private test model, not part of the project
 /models/server-rack.json
 /scenes/model-test.json
+__pycache__/

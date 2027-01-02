@@ -6,7 +6,7 @@ use glam::*;
 /// The animations of a file for these bones, found by their names. Bones that the file doesn't know stay as they are at rest, and how far the
 /// hips go follows from how high they are, so that a smaller figure takes smaller steps.
 pub fn read(file: &[u8], bones: &[(String, Option<u16>, Vec3)]) -> Result<Vec<Clip>, String> {
-    let gltf::Gltf { document, blob } = gltf::Gltf::from_slice(file).map_err(|e| format!("movements: {e}"))?;
+    let gltf::Gltf { document, blob } = super::packed::open(file).map_err(|e| format!("movements: {e}"))?;
     let blob = blob.ok_or("movements: nothing inside")?;
     let rest: Vec<Place> = bones.iter().map(|(_, parent, at)| Place::new(*at - parent.map_or(Vec3::ZERO, |p| bones[p as usize].2), Quat::IDENTITY, Vec3::ONE)).collect();
     let mut all = vec![];

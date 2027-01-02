@@ -1,20 +1,27 @@
 //! Everything for making a game by hand, in the frame of the program: the scene, characters, looks, blocks, effects, cutscenes and music.
 
+mod assets;
 mod blocks;
 mod characters;
 mod controls;
 mod curves;
 mod cutscenes;
 mod effects;
+mod motions;
 pub mod export;
 mod fight;
+mod graphics;
+pub mod inside;
 mod land;
 mod looks;
 mod matches;
 pub mod menus;
 mod pictures;
+mod pull;
 pub mod roblox;
+pub mod unreal;
 mod scene;
+mod shelf;
 pub mod stage;
 mod view;
 pub mod widgets;
@@ -49,6 +56,10 @@ pub enum Action {
     Reflex(Reflex),
     /// Ask for a model file, or for a folder with a model or pictures.
     Choose { folder: bool },
+    /// Ask for a recording of a movement.
+    ChooseMotion,
+    /// Ask for a picture of a sky and light the scene with it.
+    Sky,
     /// Files or folders dropped on the window.
     BringIn(Vec<PathBuf>),
     /// Play this sound once, this loud.
@@ -59,6 +70,7 @@ pub enum Action {
     Ship(export::Ship),
     /// Something for the page Roblox.
     Roblox(roblox::Ask),
+    Unreal(unreal::Ask),
     Do(Next),
     /// The same, once the person has decided about changes that aren't saved.
     AskFirst(Next),
@@ -124,12 +136,16 @@ pub struct Editor {
     characters: characters::Page,
     land: land::Page,
     looks: looks::Page,
+    graphics: graphics::Page,
     blocks: blocks::Page,
+    pub assets: assets::Page,
     effects: effects::Page,
+    motions: motions::Page,
     pub menus: menus::Page,
     cutscenes: cutscenes::Page,
     pub controls: controls::Page,
     pub roblox: roblox::Page,
+    pub unreal: unreal::Page,
     stage: stage::Stage,
     pictures: pictures::Pictures,
     export: Option<export::Card>,
@@ -163,12 +179,16 @@ impl Editor {
             characters: Default::default(),
             land: Default::default(),
             looks: Default::default(),
+            graphics: Default::default(),
             blocks: Default::default(),
+            assets: Default::default(),
             effects: Default::default(),
+            motions: Default::default(),
             menus: Default::default(),
             cutscenes: Default::default(),
             controls: Default::default(),
             roblox: Default::default(),
+            unreal: Default::default(),
             stage: Default::default(),
             pictures: Default::default(),
             export: None,
@@ -194,6 +214,7 @@ impl Editor {
         (self.picture, self.pictures) = (None, Default::default());
         self.land.forget_pictures();
         self.effects = Default::default();
+        self.motions = Default::default();
         self.new_icon();
         self.move_in(Home::guest(doc.root.clone()), desk);
     }
@@ -208,7 +229,7 @@ impl Editor {
 
     /// Whether the open page shows a scene, and not only an interface.
     pub fn shows_scene(&self) -> bool {
-        self.desk().is_some_and(|d| !d.flat())
+        self.desk().is_some_and(|d| !d.flat() || d == Desk::Unreal && self.inside_on_stage())
     }
     pub fn calm(&self) -> bool {
         !self.shows_scene()
@@ -220,7 +241,7 @@ impl Editor {
     }
     /// What is shown instead of the open scene.
     pub fn stage(&self) -> Option<&stage::Stage> {
-        matches!(self.desk(), Some(Desk::Characters | Desk::Blocks | Desk::Effects)).then_some(&self.stage)
+        matches!(self.desk(), Some(Desk::Characters | Desk::Motions | Desk::Blocks | Desk::Assets | Desk::Effects)).then_some(&self.stage).or_else(|| (self.desk() == Some(Desk::Unreal) && self.inside_on_stage()).then_some(&self.stage))
     }
     /// Time goes on for what moves by itself.
     pub fn step(&mut self, dt: f32, doc: &Doc) {
@@ -234,10 +255,14 @@ impl Editor {
                 self.glide = None;
             }
         }
+        self.stage.even = matches!(self.desk(), Some(Desk::Assets | Desk::Unreal));
         if self.desk() == Some(Desk::Effects) {
             self.effects_step(dt, doc);
         } else {
-            (self.stage.above, self.stage.effects) = (0.0, vec![]);
+            self.stage.effects = vec![];
+            if self.desk() != Some(Desk::Motions) {
+                self.stage.above = 0.0;
+            }
         }
         if self.stage().is_some() {
             self.stage.step(dt, doc);
@@ -392,6 +417,10 @@ impl Editor {
         if page == Some(Desk::Music) {
             self.studio.silence();
         }
+        if page == Some(Desk::Motions) {
+            self.motions.leave();
+            self.stage.end_motion();
+        }
         if page == Some(Desk::Effects) {
             let _ = doc.effects.commit(&self.effects.name());
         }
@@ -405,6 +434,9 @@ impl Editor {
 
     #[allow(clippy::too_many_arguments)]
     fn page(&mut self, ui: &mut Ui, desk: Desk, body: Rect, head: Rect, doc: &mut Doc, facts: &Facts, actions: &mut Vec<Action>) {
+        if desk != Desk::Unreal {
+            self.unreal.put_away(doc);
+        }
         if desk == Desk::Music {
             self.studio.show(ui, self.colours, body, head, doc, actions);
             match self.studio.wish.take() {
@@ -429,6 +461,9 @@ impl Editor {
         if desk == Desk::Roblox {
             return self.roblox_page(ui, body, head, doc, facts, actions);
         }
+        if desk == Desk::Unreal {
+            return self.unreal_page(ui, body, head, doc, facts, actions);
+        }
         let (whole, body) = (body, if desk == Desk::Cutscenes { cutscenes::screen(body, self.no_cutscenes(doc)) } else { body });
         self.view = body;
         let p = ui.painter().clone();
@@ -448,11 +483,14 @@ impl Editor {
             Desk::Scene => self.scene_page(ui, body, head, doc, facts, actions),
             Desk::Land => self.land_page(ui, body, head, doc, facts, actions),
             Desk::Characters => self.characters_page(ui, body, head, doc, facts, actions),
+            Desk::Motions => self.motions_page(ui, body, head, doc, facts, actions),
             Desk::Looks => self.looks_page(ui, body, head, doc, facts, actions),
+            Desk::Graphics => self.graphics_page(ui, body, head, doc, facts, actions),
             Desk::Blocks => self.blocks_page(ui, body, head, doc, facts, actions),
+            Desk::Assets => self.assets_page(ui, body, head, doc, facts, actions),
             Desk::Effects => self.effects_page(ui, body, head, doc, facts, actions),
             Desk::Cutscenes => self.cutscenes_page(ui, whole, head, doc, facts, actions),
-            Desk::Music | Desk::Menus | Desk::Controls | Desk::Roblox => {}
+            Desk::Music | Desk::Menus | Desk::Controls | Desk::Roblox | Desk::Unreal => {}
         }
     }
 
@@ -473,11 +511,14 @@ impl Editor {
             return;
         }
         let hit = |m: Modifiers, k: Key| ui.ctx().input_mut(|i| i.consume_key(m, k));
-        if desk.is_some_and(Desk::flat) && desk != Some(Desk::Roblox) {
+        if desk.is_some_and(Desk::flat) && !matches!(desk, Some(Desk::Roblox | Desk::Unreal)) {
             return;
         }
         if desk == Some(Desk::Effects) {
             return self.effects_keys(ui, doc);
+        }
+        if desk == Some(Desk::Motions) {
+            return self.motions_keys(ui, doc, actions);
         }
         if desk == Some(Desk::Menus) {
             return self.menu_keys(ui, doc, actions);
@@ -602,11 +643,16 @@ impl Editor {
         Ok(())
     }
 
-    /// Make an anime character. It is open on the page for characters then.
-    pub fn new_character(&mut self, doc: &mut Doc) -> Result<(), String> {
+    /// Make an anime character, as a copy of a ready one if there is one in `from`. It is open on the page for characters then.
+    pub fn new_character(&mut self, doc: &mut Doc, from: Option<&str>) -> Result<(), String> {
         let taken = doc.model_files();
-        let name = (1..).map(|n| format!("character-{n}")).find(|n| !taken.contains(&format!("{}{n}", character::PREFIX))).unwrap_or_default();
-        doc.make_character(&name, &serde_json::Value::Null, None)?;
+        let free = |n: &String| !taken.contains(&format!("{}{n}", character::PREFIX));
+        let name = match from {
+            Some(f) => std::iter::once(f.to_string()).chain((2..).map(|n| format!("{f}-{n}"))).find(free),
+            None => (1..).map(|n| format!("character-{n}")).find(free),
+        };
+        let name = name.unwrap_or_default();
+        doc.make_character(&name, &serde_json::Value::Null, from)?;
         self.characters.choose(format!("{}{name}", character::PREFIX));
         Ok(())
     }
@@ -939,6 +985,31 @@ mod tests {
     }
 
     #[test]
+    fn a_ready_character_moves_in_and_puts_on_new_clothes() {
+        use crate::clothes::{Info, Replaces, tests::put};
+        let mut d = Bench::new("cast");
+        // The page to choose somebody, without anybody and then with somebody.
+        for _ in 0..2 {
+            d.editor.home.as_mut().unwrap().open(Some(Desk::Characters));
+            d.editor.meet();
+            d.frame(vec![]);
+            d.editor.new_character(&mut d.doc, Some("night-owl")).unwrap();
+            d.frame(vec![]);
+        }
+        assert!(d.doc.model_files().iter().any(|m| m == "character/night-owl-2"));
+        for (name, replaces) in [("hood", Replaces::Top), ("coat", Replaces::Top), ("bag", Replaces::Nothing)] {
+            put(&d.doc.root, name, &Info { replaces, ..Default::default() });
+            d.doc.wear(name, &["night-owl".into()]).unwrap();
+        }
+        // The second top took the place of the first.
+        let worn: Vec<String> = d.doc.character("character/night-owl").unwrap().outfit.pieces.into_iter().map(|p| p.name).collect();
+        assert_eq!(worn, ["coat", "bag"]);
+        d.editor.forget_clothes();
+        d.frame(vec![]);
+        assert!(d.doc.wear("bag", &["nobody".into()]).is_err());
+    }
+
+    #[test]
     fn every_page_opens_and_nothing_is_lost_without_asking() {
         let mut d = Bench::new("pages");
         for desk in Desk::ALL {
@@ -1056,6 +1127,9 @@ mod tests {
                         }).unwrap();
                         d.editor.roblox.turn_to(round / 12);
                     }
+                    if desk == Desk::Unreal && round % 12 == 0 {
+                        d.editor.unreal.show(&mut d.doc, round / 12);
+                    }
                     if desk == Desk::Cutscenes && round % 12 == 0 {
                         if d.doc.scene.cutscenes.is_empty() && round > 0 {
                             d.doc.scene.cutscenes = example(&d.doc);
@@ -1063,6 +1137,14 @@ mod tests {
                             d.frame(vec![]);
                         }
                         d.editor.cutscenes.choose_any(&d.doc, round / 12);
+                    }
+                    // Each way of drawing somebody has settings of its own.
+                    if desk == Desk::Characters && round % 12 == 0 {
+                        d.editor.characters.turn_to(round / 12);
+                    }
+                    // As if an asset had just arrived, every other time.
+                    if desk == Desk::Assets && round % 12 == 0 {
+                        d.editor.assets.try_one(&mut d.doc, round % 24 == 0);
                     }
                     // Menus and badges share a page.
                     if desk == Desk::Menus && round % 12 == 0 {
@@ -1095,7 +1177,7 @@ mod tests {
                     }
                     d.mouse(next.1, next.1 + vec2(pull, 0.0));
                 }
-                assert!(pressed.len() > 20, "{desk:?} only has {} buttons", pressed.len());
+                assert!(pressed.len() > if desk == Desk::Unreal { 9 } else { 20 }, "{desk:?} only has {} buttons", pressed.len());
                 d.key(egui::Key::Escape, egui::Modifiers::NONE);
             }
         }
@@ -1213,6 +1295,102 @@ mod tests {
         }
     }
 
+    /// A hero has parts, a build and colours. With DESIGNER=folder it makes pictures of them.
+    #[test]
+    fn heroes_have_settings_of_their_own() {
+        let mut d = Bench::new("heroes");
+        d.editor.home.as_mut().unwrap().open(Some(Desk::Characters));
+        d.editor.new_character(&mut d.doc, Some("beekeeper")).unwrap();
+        for (i, name) in ["parts", "build", "colours"].into_iter().enumerate() {
+            d.frame(vec![]);
+            d.editor.characters.turn_to(2 + 3 * i);
+            d.frame(vec![]);
+            let Ok(folder) = std::env::var("DESIGNER") else { continue };
+            let (perf, doc) = (Perf::new(1.0), &mut d.doc);
+            let mut e = std::mem::replace(&mut d.editor, Editor::new());
+            let picture = crate::menu::photo::take((1440, 900), None, |ui| {
+                let facts = Facts { store: &d.store, pad: &d.pad, perf: &perf, stats: Stats::default(), gpu: GpuTimes::default(), quality: Default::default(), upscale: Default::default(), dlss: None, rays: None, reflex: None, triangles: 0, draw_calls: 0, adapter: "", ready: true };
+                e.show(ui, doc, &facts, &mut Asks::default());
+            });
+            d.editor = e;
+            picture.save(format!("{folder}/hero-{name}.png")).unwrap();
+        }
+        assert_eq!(d.doc.character("character/beekeeper").unwrap().hero.name, "beekeeper");
+    }
+
+    /// A motion is changed on its page, becomes a copy of one's own, and is given to everybody. With DESIGNER=folder it also makes pictures of the page.
+    #[test]
+    fn a_motion_is_changed_on_its_page() {
+        let mut d = Bench::new("motions");
+        d.editor.home.as_mut().unwrap().open(Some(Desk::Motions));
+        let wait = |d: &mut Bench| {
+            for _ in 0..600 {
+                d.frame(vec![]);
+                if d.editor.motion_ready() {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            panic!("the motion never came");
+        };
+        wait(&mut d);
+        d.editor.open_motion(&d.doc, "Vault").unwrap();
+        wait(&mut d);
+        let long = d.editor.stage.trial.as_ref().unwrap().seconds;
+        // Time goes on by itself, until somebody pauses it.
+        for _ in 0..30 {
+            d.frame(vec![]);
+        }
+        let time = |d: &Bench| d.editor.stage.trial.as_ref().unwrap().time;
+        assert!(time(&d) > 0.2);
+        d.key(Key::Space, Modifiers::NONE);
+        let at = time(&d);
+        d.frame(vec![]);
+        assert_eq!(time(&d), at);
+        // The end of the part that is used is pulled to the left. The library stays as it is.
+        let end = d.editor.motions.end_of_part;
+        d.mouse(end, end - vec2(150.0, 0.0));
+        wait(&mut d);
+        let file = d.doc.root.join("motions/my-vault.json");
+        assert!(file.is_file(), "it became an own one");
+        assert!(d.editor.stage.trial.as_ref().unwrap().seconds < long - 0.3);
+        d.key(Key::Z, Modifiers::COMMAND);
+        wait(&mut d);
+        assert!((d.editor.stage.trial.as_ref().unwrap().seconds - long).abs() < 0.02, "undo brings it back");
+        d.key(Key::Y, Modifiers::COMMAND);
+        wait(&mut d);
+        // Another name goes along with whoever has it.
+        crate::motion::tools::hand(&mut d.doc, "*", "Vault", Some("my-vault")).unwrap();
+        crate::motion::tools::rename(&mut d.doc, "my-vault", "over-it").unwrap();
+        assert_eq!(crate::motion::give::given(&d.doc.root)["*"]["Vault"], "over-it");
+        assert!(!file.exists() && d.editor.open_motion(&d.doc, "over-it").is_ok());
+
+        let Ok(folder) = std::env::var("DESIGNER") else { return };
+        let perf = Perf::new(1.0);
+        use crate::motion::tools;
+        let rich = serde_json::json!({ "motion": "Jog", "to": 2.4, "lean": 8, "then": [{ "motion": "Vault", "from": 1.2, "to": 3.0 }],
+            "over": [{ "motion": "Turn and wave", "part": "right_arm", "at": 0.4, "from": 1, "to": 2 }], "edits": [{ "joint": "Head", "keys": [[0.3, 0, 0, 0], [0.8, 0, 40, 0], [1.3, 0, 0, 0]] }] });
+        tools::keep(&mut d.doc, "run-and-vault", &tools::recipe(&rich).unwrap()).unwrap();
+        for (i, (name, dark, window)) in [("run-and-vault", true, vec2(1600.0, 900.0)), ("Jog", false, vec2(1600.0, 900.0)), ("run-and-vault", false, vec2(1280.0, 720.0))].into_iter().enumerate() {
+            d.editor.home = Some(Home::demo("village-quest", dark, d.doc.root.clone()));
+            d.editor.home.as_mut().unwrap().open(Some(Desk::Motions));
+            d.editor.open_motion(&d.doc, name).unwrap();
+            d.editor.motions.again();
+            let mut e = std::mem::replace(&mut d.editor, Editor::new());
+            let doc = &mut d.doc;
+            let picture = crate::menu::photo::take((window.x as u32, window.y as u32), None, |ui| {
+                let facts = Facts { store: &d.store, pad: &d.pad, perf: &perf, stats: Stats::default(), gpu: GpuTimes::default(), quality: Default::default(), upscale: Default::default(), dlss: None, rays: None, reflex: None, triangles: 0, draw_calls: 0, adapter: "", ready: true };
+                for _ in 0..40 {
+                    e.show(&mut ui.new_child(egui::UiBuilder::new().invisible()), doc, &facts, &mut Asks::default());
+                    std::thread::sleep(std::time::Duration::from_millis(30));
+                }
+                e.show(ui, doc, &facts, &mut Asks::default());
+            });
+            d.editor = e;
+            picture.save(format!("{folder}/motions-{i}.png")).unwrap();
+        }
+    }
+
     /// A badge is built, moved on its timeline and saved. With DESIGNER=folder it also makes pictures of the page.
     #[test]
     fn badges_are_made_on_their_page() {
@@ -1314,6 +1492,29 @@ mod tests {
             });
             d.editor = e;
             picture.save(format!("{folder}/roblox-{i}.png")).unwrap();
+        }
+    }
+
+    /// Pictures of the page for Unreal: `DESIGNER=folder cargo test -p railshot pictures_of_the_unreal_page`.
+    #[test]
+    fn pictures_of_the_unreal_page() {
+        let Ok(folder) = std::env::var("DESIGNER") else { return };
+        let mut d = Bench::new("unreal");
+        let perf = Perf::new(1.0);
+        for i in 0..20 {
+            let window = if i == 3 || i == 15 { vec2(1280.0, 720.0) } else { vec2(1600.0, 900.0) };
+            let mut e = std::mem::replace(&mut d.editor, Editor::new());
+            e.home = Some(Home::demo("closed", i % 2 == 1, d.doc.root.clone()));
+            e.home.as_mut().unwrap().open(Some(Desk::Unreal));
+            e.unreal.show(&mut d.doc, i);
+            e.unreal.source = (i > 0).then(|| "MyGame.exe".into());
+            let doc = &mut d.doc;
+            let picture = crate::menu::photo::take((window.x as u32, window.y as u32), None, |ui| {
+                let facts = Facts { store: &d.store, pad: &d.pad, perf: &perf, stats: Stats::default(), gpu: GpuTimes::default(), quality: Default::default(), upscale: Default::default(), dlss: None, rays: None, reflex: None, triangles: 0, draw_calls: 0, adapter: "", ready: true };
+                e.show(ui, doc, &facts, &mut Asks::default());
+            });
+            d.editor = e;
+            picture.save(format!("{folder}/unreal-{i}.png")).unwrap();
         }
     }
 

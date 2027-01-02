@@ -370,12 +370,12 @@ impl Model {
     }
 
     /// Write the engine's own copy of a model with pictures: a folder with the shape and its materials.
-    fn save(&self, folder: &Path) -> Result<(), String> {
+    pub fn save(&self, folder: &Path) -> Result<(), String> {
         let show = |e: std::io::Error| format!("the model could not be saved: {e}");
         std::fs::create_dir_all(folder).map_err(show)?;
         let names = self.surface_folders();
         let result: Vec<Result<(), String>> = std::thread::scope(|t| {
-            let all: Vec<_> = self.surfaces.iter().zip(&names).map(|(s, n)| t.spawn(move || s.save(&folder.join(n)))).collect();
+            let all: Vec<_> = self.surfaces.iter().zip(&names).filter(|(s, _)| s.shared.is_none()).map(|(s, n)| t.spawn(move || s.save(&folder.join(n)))).collect();
             all.into_iter().map(|h| h.join().unwrap_or(Err("the model could not be saved".into()))).collect()
         });
         result.into_iter().collect::<Result<(), _>>()?;
@@ -405,10 +405,14 @@ impl Model {
     }
 
     fn surface_folders(&self) -> Vec<String> {
-        self.surfaces.iter().enumerate().map(|(i, s)| format!("{i}-{}", tidy_name(&s.info.about))).collect()
+        self.surfaces.iter().enumerate().map(|(i, s)| match &s.shared {
+            Some(name) => format!("{SHARED}{name}"),
+            None => format!("{i}-{}", tidy_name(&s.info.about)),
+        }).collect()
     }
 
-    fn open(folder: &Path) -> Result<Self, String> {
+    /// `known` gives materials that other models have loaded already.
+    pub fn open(folder: &Path, known: impl Fn(&str) -> Option<Surface> + Sync) -> Result<Self, String> {
         let bytes = std::fs::read(folder.join(OWN_FILE)).map_err(|e| e.to_string())?;
         let damaged = || format!("{}: the model file is damaged. Import it again", folder.file_name().unwrap_or_default().to_string_lossy());
         let rest = bytes.strip_prefix(MAGIC).ok_or_else(damaged)?;
@@ -431,10 +435,14 @@ impl Model {
             return Err(damaged());
         }
         for name in &head.surfaces {
-            plain_name(name)?;
+            plain_name(name.strip_prefix(SHARED).unwrap_or(name))?;
         }
+        let known = &known;
         let surfaces: Vec<Result<Surface, String>> = std::thread::scope(|t| {
-            let all: Vec<_> = head.surfaces.iter().map(|n| t.spawn(move || Surface::load(&folder.join(n)))).collect();
+            let all: Vec<_> = head.surfaces.iter().map(|n| t.spawn(move || match n.strip_prefix(SHARED) {
+                Some(n) => known(n).map_or_else(|| load_shared(folder, n), Ok),
+                None => Surface::load(&folder.join(n)),
+            })).collect();
             all.into_iter().map(|h| h.join().unwrap_or(Err("a material could not be read".into()))).collect()
         });
         Ok(Self { mesh, size: head.size.into(), parts: head.parts, surfaces: surfaces.into_iter().collect::<Result<_, _>>()?, centre: Vec3::ZERO, lamps: vec![], rig, drawing: None })
@@ -442,6 +450,32 @@ impl Model {
 }
 
 const OWN_FILE: &str = "model.bin";
+/// Before the name of a material that isn't the model's own but one of the project.
+const SHARED: char = '@';
+
+/// A material of the project, for a model in this folder.
+fn load_shared(model: &Path, name: &str) -> Result<Surface, String> {
+    let project = model.parent().and_then(Path::parent).ok_or("the model isn't in a project")?;
+    let mut s = Surface::load(&project.join("materials").join(name))?;
+    s.shared = Some(name.into());
+    Ok(s)
+}
+
+/// The project's materials that a saved model uses, from the head of its file.
+pub fn shared_materials(model: &Path) -> Vec<String> {
+    let read = || -> Option<Vec<String>> {
+        use std::io::Read;
+        let mut file = std::fs::File::open(model.join(OWN_FILE)).ok()?;
+        let mut start = vec![0; MAGIC.len() + 4];
+        file.read_exact(&mut start).ok()?;
+        let length = u32::from_le_bytes(start.strip_prefix(MAGIC)?.try_into().ok()?);
+        let mut head = vec![];
+        file.take(length as u64).read_to_end(&mut head).ok()?;
+        let head: Head = serde_json::from_slice(&head).ok()?;
+        Some(head.surfaces.iter().filter_map(|n| n.strip_prefix(SHARED)).map(String::from).collect())
+    };
+    read().unwrap_or_default()
+}
 const MAGIC: &[u8] = b"railshot model 1\n";
 
 #[derive(Serialize, Deserialize)]
@@ -463,11 +497,15 @@ pub struct Reading {
     pub scale: f32,
     /// Bumps were made for DirectX, as in Unreal, where green points down.
     pub normals_down: bool,
+    /// Models with more triangles get simpler. Left out, this is only so for files of the kind USD, which are made for simulations and far too detailed for games.
+    pub most_triangles: Option<usize>,
+    /// The longest side of a picture, for files of the kind USD.
+    pub most_pixels: u32,
 }
 
 impl Default for Reading {
     fn default() -> Self {
-        Self { scale: 1.0, normals_down: false }
+        Self { scale: 1.0, normals_down: false, most_triangles: None, most_pixels: 1024 }
     }
 }
 
@@ -498,12 +536,16 @@ impl Library {
     pub fn find(&self, name: &str) -> Option<usize> {
         self.models.iter().position(|(n, _)| n == name)
     }
-    /// Make the building blocks among these that aren't there yet, several at once. What can't be made is left to `need`, which says why.
-    /// Returns how many were added.
-    pub fn make_blocks<'a>(&mut self, names: impl Iterator<Item = &'a str>) -> usize {
+    /// Whether the engine makes this model in code, which several threads can do side by side.
+    pub fn is_made(name: &str) -> bool {
+        name.starts_with(crate::kit::PREFIX) || name.starts_with(crate::character::PREFIX) || crate::arms::is(name)
+    }
+    /// Make the building blocks among these that aren't there yet, several at once, and with the project's `models` folder also its characters
+    /// and weapons. What can't be made is left to `need`, which says why. Returns how many were added.
+    pub fn make_blocks<'a>(&mut self, folder: Option<&Path>, names: impl Iterator<Item = &'a str>) -> usize {
         let mut wanted: Vec<&str> = vec![];
         for n in names {
-            if n.starts_with(crate::kit::PREFIX) && self.find(n).is_none() && !wanted.contains(&n) {
+            if (n.starts_with(crate::kit::PREFIX) || folder.is_some() && Self::is_made(n)) && self.find(n).is_none() && !wanted.contains(&n) {
                 wanted.push(n);
             }
         }
@@ -516,7 +558,12 @@ impl Library {
                 loop {
                     let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     let Some(name) = wanted.get(i) else { return own };
-                    own.extend(crate::kit::make(name).ok().map(|m| (i, m)));
+                    let made = match folder {
+                        Some(f) if name.starts_with(crate::character::PREFIX) => crate::character::load(f, name),
+                        _ if crate::arms::is(name) => crate::arms::make(name),
+                        _ => crate::kit::make(name),
+                    };
+                    own.extend(made.ok().map(|m| (i, m)));
                 }
             })).collect();
             all.into_iter().flat_map(|t| t.join().unwrap_or_default()).collect()
@@ -526,8 +573,15 @@ impl Library {
         self.models.extend(made.into_iter().map(|(i, m)| (wanted[i].to_string(), m)));
         count
     }
-    /// Load a model if it isn't loaded yet. Returns true if the list has changed.
+    /// Load a model if it isn't loaded yet, with the motions that it has been given. Returns true if the list has changed.
     pub fn need(&mut self, folder: &Path, name: &str) -> Result<bool, String> {
+        let new = self.load(folder, name)?;
+        if new && let (Some((_, model)), Some(root)) = (self.models.last_mut(), folder.parent()) {
+            crate::motion::give::dress(root, name, model);
+        }
+        Ok(new)
+    }
+    fn load(&mut self, folder: &Path, name: &str) -> Result<bool, String> {
         if self.find(name).is_some() {
             return Ok(false);
         }
@@ -535,13 +589,23 @@ impl Library {
             self.models.push((name.into(), crate::kit::make(name)?));
             return Ok(true);
         }
+        if crate::arms::is(name) {
+            self.models.push((name.into(), crate::arms::make(name)?));
+            return Ok(true);
+        }
         if name.starts_with(crate::character::PREFIX) {
             self.models.push((name.into(), crate::character::load(folder, name)?));
             return Ok(true);
         }
+        if name.starts_with(crate::simready::PREFIX) {
+            self.models.push((name.into(), crate::simready::open(name)?));
+            return Ok(true);
+        }
         plain_name(name)?;
         if folder.join(name).join(OWN_FILE).is_file() {
-            self.models.push((name.into(), Model::open(&folder.join(name))?));
+            let known = |n: &str| self.models.iter().flat_map(|m| &m.1.surfaces).find(|s| s.shared.as_deref() == Some(n)).cloned();
+            let model = Model::open(&folder.join(name), known)?;
+            self.models.push((name.into(), model));
             return Ok(true);
         }
         if folder.join(name).join(crate::drawing::FILE).is_file() {
@@ -555,6 +619,25 @@ impl Library {
             .ok_or_else(|| format!("there is no model called '{name}' in the models folder"))?;
         self.models.push((name.into(), Model::load(&path)?));
         Ok(true)
+    }
+    /// Load models again whose files have changed. Returns whether any of them was loaded.
+    pub fn renew(&mut self, folder: &Path, names: &[String]) -> bool {
+        let mine: Vec<usize> = (0..self.models.len()).filter(|i| names.contains(&self.models[*i].0)).collect();
+        // Their materials may be others now too, so the old ones must not be taken again.
+        for i in &mine {
+            self.models[*i].1.surfaces.clear();
+        }
+        for i in &mine {
+            // `need` doesn't find it under another name, and puts the new one at the end.
+            let name = std::mem::take(&mut self.models[*i].0);
+            let _ = self.need(folder, &name);
+            if self.models.last().is_some_and(|m| m.0 == name) {
+                self.models.swap_remove(*i);
+            } else {
+                self.models[*i].0 = name;
+            }
+        }
+        !mine.is_empty()
     }
     /// Copy a file into the project and load it, replacing an older version of the same name.
     /// Returns what the person should know about how it was read.
@@ -571,7 +654,7 @@ impl Library {
             if std::fs::metadata(source).map_err(|e| e.to_string())?.len() > MAX_FILE {
                 return Err("the file is larger than 600 MB".into());
             }
-            let i = import::read(source, how.scale, how.normals_down)?;
+            let i = import::read(source, how)?;
             let mut model = i.model;
             model.surfaces = std::thread::scope(|t| {
                 let all: Vec<_> = i.recipes.iter().map(|r| t.spawn(|| r.cook())).collect();
@@ -611,6 +694,8 @@ impl Library {
     pub fn import_motion(&mut self, folder: &Path, name: &str, source: &Path, call: Option<&str>) -> Result<Vec<String>, String> {
         let model = self.find(name).map(|i| &mut self.models[i].1).ok_or_else(|| format!("there is no model called '{name}'"))?;
         let old = model.rig.clone().ok_or_else(|| format!("'{name}' has no skeleton, so it can't take over animations"))?;
+        // What the project has given it stays in its own file.
+        let old = old.bare.clone().unwrap_or(old);
         if std::fs::metadata(source).map_err(|e| format!("{}: {e}", source.display()))?.len() > MAX_FILE {
             return Err("the file is larger than 600 MB".into());
         }
@@ -650,7 +735,9 @@ impl Library {
         }
         let own = folder.join(plain_name(name)?);
         if !own.join("material.json").is_file() {
-            return Err(format!("there is no material called '{name}' in the materials folder"));
+            let ready = crate::materials::find(name).ok_or_else(|| format!("there is no material called '{name}'. list_materials has them all"))?;
+            self.surfaces.push((name.into(), ready.make()));
+            return Ok(true);
         }
         self.surfaces.push((name.into(), Surface::load(&own)?));
         Ok(true)

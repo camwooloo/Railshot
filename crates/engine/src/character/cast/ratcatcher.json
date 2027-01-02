@@ -1,0 +1,6 @@
+{
+  "look": "hero",
+  "about": "A painted hero: a small, hunched ratcatcher in a crooked tall hat, a cage on his back, creeping and quick",
+  "height": 1.50,
+  "hero": { "name": "ratcatcher" }
+}

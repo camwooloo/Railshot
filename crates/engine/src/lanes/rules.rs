@@ -41,11 +41,14 @@ pub const CHAMPION: &[Field] = &[
     f("health", "Health", Number(50.0, 5000.0, ""), "560", "At level 1"),
     f("health_level", "Health each level", Number(0.0, 400.0, ""), "38", "More health with each level"),
     f("regen", "Health back", Number(0.0, 60.0, " /s"), "3", "Health that comes back each second"),
-    f("speed", "Speed", Number(1.0, 15.0, " m/s"), "6", "For champions of the computer. The person's own speed is in the player settings of the scene"),
+    f("speed", "Speed", Number(1.0, 15.0, " m/s"), "6", "For champions of the computer, and for all of them when seen from above, where 4.6 is usual. Otherwise the person's own speed is in the player settings of the scene"),
     f("lane", "Lane", Number(1.0, 4.0, ""), "1", "Where a champion of the computer starts"),
     f("skill", "Skill", Number(0.0, 1.0, ""), "0.5", "How well the computer plays it. 0 is easy, 1 is hard"),
     f("money", "Money at the start", Number(0.0, 20000.0, ""), "0", ""),
     f("color", "Colour", Colour, "null", "For shots and abilities that have none of their own"),
+    f("mana", "Mana", Number(0.0, 5000.0, ""), "300", "Only seen from above: what abilities cost is taken from it"),
+    f("mana_level", "Mana each level", Number(0.0, 500.0, ""), "45", "Only seen from above"),
+    f("role", "Role", One(&[("lane", "Lane"), ("jungle", "Woods")]), "\"lane\"", "Only seen from above: who plays in the woods lives on the creatures there and visits the lanes"),
 ];
 pub const ATTACK: &[Field] = &[
     f("damage", "Damage", Number(0.0, 500.0, ""), "12", "Of each shot"),
@@ -79,6 +82,7 @@ pub const ABILITY: &[Field] = &[
     f("damage", "Strength", Number(0.0, 3000.0, ""), "60", "The harm it does, what a shield takes, or the health it gives"),
     f("cooldown", "Ready again after", Number(0.5, 300.0, " s"), "10", ""),
     f("level", "From level", Number(1.0, 20.0, ""), "1", "The fourth usually needs level 5"),
+    f("cost", "Mana", Number(0.0, 1000.0, ""), "null", "Only seen from above. 50 if left out, 100 for the fourth"),
     a("range", "Reaches", Number(1.0, 120.0, " m"), "25", AIMED, ""),
     a("radius", "Radius", Number(0.5, 30.0, " m"), "null", &["bolt", "blast", "zone", "shield", "heal"], "How wide it strikes, or how near friends must be. Without it a bolt hits one, and a shield or heal is for the champion alone"),
     a("speed", "Speed", Number(5.0, 150.0, " m/s"), "36", FLIES, ""),
@@ -94,6 +98,9 @@ pub const ABILITY: &[Field] = &[
     f("animation", "Animation", Words, "\"\"", "The name of an animation of the figure. Left out, it throws, points down or lifts its hands as it fits"),
 ];
 pub const MATCH: &[Field] = &[
+    f("view", "Seen", One(&[("behind", "From behind"), ("above", "From above")]), "\"behind\"", "above is played with the mouse and needs the scripts above and mind, which the layout classic brings"),
+    f("rewards", "Money for", One(&[("shared", "Being near"), ("last_hit", "The last blow")]), "\"shared\"", "last_hit gives money only for the last blow, and experience to everybody near"),
+    f("sight", "Sight", Number(0.0, 100.0, " m"), "0", "How far each side sees. 0 for everything"),
     f("wave", "Time between waves", Number(4.0, 300.0, " s"), "28", ""),
     f("first", "First wave after", Number(0.0, 300.0, " s"), "8", ""),
     f("size", "Size of waves", Number(0.0, 6.0, ""), "1", "2 sends twice as many troops, 0 none"),
@@ -174,6 +181,9 @@ pub const GIVES: &[Field] = &[
     f("drain", "Heals from shots", Number(0.0, 1.0, ""), "0", "The part of the harm that comes back as health"),
     f("armor", "Less harm", Number(0.0, 0.6, ""), "0", "0.1 is a tenth"),
     f("range", "Shots fly further", Number(0.0, 3.0, ""), "0", "0.1 is a tenth"),
+    f("quick", "Strikes faster", Number(0.0, 3.0, ""), "0", "0.1 is a tenth. Only seen from above"),
+    f("mana", "Mana", Number(0.0, 5000.0, ""), "0", "Points. Only seen from above"),
+    f("flow", "Mana back", Number(0.0, 200.0, " /s"), "0", "Points a second. Only seen from above"),
 ];
 
 /// The settings of an object with this script.

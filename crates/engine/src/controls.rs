@@ -74,6 +74,23 @@ const CHAMPION: [(&str, &str, &[&str], &[&str]); 5] = [
     ("ability_4", "Great ability", &["4", "f4"], &["pad_up", "pad_down"]),
     ("market", "Market", &["b", "tab"], &["pad_down", "pad_back"]),
 ];
+/// Only where a champion is played from above, with the mouse.
+const ABOVE: [(&str, &str, &[&str], &[&str]); 7] = [
+    ("order", "Walk, or attack what is there", &["mouse2"], &["pad_a"]),
+    ("attack_move", "Attack on the way", &["a"], &["pad_x"]),
+    ("stop", "Stand still", &["s"], &["pad_b"]),
+    ("recall", "Go home", &["b"], &["pad_ls"]),
+    ("learn", "Learn, held with an ability", &["ctrl"], &["pad_lb"]),
+    ("center", "Look at your champion", &["space"], &["pad_rs"]),
+    ("follow", "Camera follows or stays", &["y"], &["pad_guide"]),
+];
+/// What other keys do there than elsewhere: the usual ones, and those for games seen from above, where walking is done with the mouse.
+type Swap = (&'static str, &'static [&'static str], &'static [&'static str]);
+const SWAPS: [Swap; 15] = [
+    ("move_forward", &["w"], &["up"]), ("move_back", &["s"], &["down"]), ("move_left", &["a"], &["left"]), ("move_right", &["d"], &["right"]),
+    ("jump", &["space"], &[]), ("run", &["shift"], &[]), ("use", &["e"], &[]), ("secondary", &["mouse2"], &[]), ("dash", &["q"], &[]), ("crouch", &["ctrl"], &[]),
+    ("ability_1", &["1"], &["q"]), ("ability_2", &["2"], &["w"]), ("ability_3", &["3"], &["e"]), ("ability_4", &["4"], &["r"]), ("market", &["b"], &["p"]),
+];
 /// How many of them are needed by the engine, so that they can't be taken away.
 pub const BUILT_IN: usize = 10;
 const MOST_ACTIONS: usize = 200;
@@ -114,14 +131,14 @@ const STICKS: [[&str; 4]; 2] = [
 ];
 const TRIGGERS: [&str; 2] = ["pad_lt", "pad_rt"];
 /// Keys with names of more than one letter, and the words for them.
-const KEYS: [(&str, &str); 70] = [
+const KEYS: [(&str, &str); 72] = [
     ("space", "Space"), ("shift", "Shift"), ("ctrl", "Ctrl"), ("alt", "Alt"), ("tab", "Tab"), ("enter", "Enter"), ("escape", "Esc"),
     ("up", "Up arrow"), ("down", "Down arrow"), ("left", "Left arrow"), ("right", "Right arrow"), ("backspace", "Backspace"),
     ("delete", "Delete"), ("insert", "Insert"), ("home", "Home"), ("end", "End"), ("pageup", "Page up"), ("pagedown", "Page down"),
     ("capslock", "Caps Lock"), ("minus", "-"), ("equal", "="), ("bracketleft", "["), ("bracketright", "]"), ("backslash", "\\"),
     ("semicolon", ";"), ("quote", "'"), ("backquote", "`"), ("comma", ","), ("period", "."), ("slash", "/"), ("intlbackslash", "<"),
     ("mouse1", "Left mouse button"), ("mouse2", "Right mouse button"), ("mouse3", "Middle mouse button"),
-    ("mouse4", "Back mouse button"), ("mouse5", "Forward mouse button"),
+    ("mouse4", "Back mouse button"), ("mouse5", "Forward mouse button"), ("wheel_up", "Wheel up"), ("wheel_down", "Wheel down"),
     ("numpad0", "Num 0"), ("numpad1", "Num 1"), ("numpad2", "Num 2"), ("numpad3", "Num 3"), ("numpad4", "Num 4"), ("numpad5", "Num 5"),
     ("numpad6", "Num 6"), ("numpad7", "Num 7"), ("numpad8", "Num 8"), ("numpad9", "Num 9"), ("numpadadd", "Num +"),
     ("numpadsubtract", "Num -"), ("numpadmultiply", "Num *"), ("numpaddivide", "Num /"), ("numpaddecimal", "Num ."), ("numpadenter", "Num Enter"),
@@ -184,6 +201,20 @@ impl Controls {
     /// The same list with the abilities of a champion.
     pub fn with_champion(self) -> Self {
         self.with(&CHAMPION)
+    }
+    /// The same list for a champion that is played from above, or back again. Keys that the game has chosen itself stay.
+    pub fn from_above(mut self, on: bool) -> Self {
+        for (name, usual, above) in SWAPS {
+            let (from, to) = if on { (usual, above) } else { (above, usual) };
+            if let Some(a) = self.find_mut(name).filter(|a| a.keys == from) {
+                a.keys = to.iter().map(|k| k.to_string()).collect();
+            }
+        }
+        if on {
+            return self.with(&ABOVE);
+        }
+        self.actions.retain(|a| !ABOVE.iter().any(|(name, _, keys, _)| a.name == *name && a.keys == *keys));
+        self
     }
     fn with(mut self, more: &[(&str, &str, &[&str], &[&str])]) -> Self {
         for &(name, label, keys, pad) in more {
@@ -343,6 +374,11 @@ pub struct Buttons {
     pressed: HashSet<String>,
     /// The line from the camera through the mouse pointer.
     pub pointer: (Vec3, Vec3),
+    /// Where the mouse is in the window, from 0 to 1, and how wide the window is for its height.
+    pub mouse: Vec2,
+    pub aspect: f32,
+    /// A script wants the mouse to stay in the window, for views that move at the edges.
+    pub keep_mouse: bool,
     /// The gamepad was used last, and not the keyboard or mouse.
     pub with_pad: bool,
     pub maker: Maker,

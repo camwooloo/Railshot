@@ -126,6 +126,22 @@ pub const ALL: &[Starter] = &[
         build: gaslight_lanes,
     },
     Starter {
+        name: "rune-vale",
+        about: "Seen from above and played with the mouse, as a traditional MOBA: five against five on three lanes with woods and a river between them. Click to walk and attack, aim abilities on Q W E R, strike the last blow on troops for gold, buy things at home and bring down the other side's heart. One player, the computer plays the other nine",
+        style: "realistic-day",
+        camera: ([-44.0, 15.0, 62.0], [-44.0, 0.0, 47.0]),
+        floats: false,
+        build: rune_vale,
+    },
+    Starter {
+        name: "target-town",
+        about: "First person with weapons. A small training town: five weapons to switch between, targets in windows, on roofs and on rails, and a crew to talk to. Knock all of them down and reach the far square, as fast as you can",
+        style: "realistic-day",
+        camera: ([3.2, 1.9, 9.0], [-3.4, 1.9, -6.0]),
+        floats: false,
+        build: town,
+    },
+    Starter {
         name: "blank",
         about: "Only a meadow, a sky and a player, for a game of your own",
         style: "realistic-day",
@@ -225,6 +241,17 @@ fn gaslight_lanes(b: &mut Build) {
     b.op(json!({ "op": "scene", "clear": true, "name": "Lanes by gaslight", "scripts": [],
         "player": { "kind": "third_person", "height": 1.8, "camera_distance": 4.0, "agile": true } }));
     b.op(json!({ "op": "lanes", "lanes": 3, "length": 200, "heroes": 3, "skill": 0.45 }));
+}
+
+/// The same change with another layout: the whole map, its champions and the camera above it.
+fn rune_vale(b: &mut Build) {
+    b.op(json!({ "op": "scene", "clear": true, "name": "Rune vale", "scripts": [] }));
+    let map = json!({ "op": "lanes", "layout": "classic", "skill": 0.45 });
+    // A high sun, so that no shadow hides what is seen from above.
+    if let Some((_, light)) = crate::lanes::style(&map) {
+        b.op(json!({ "op": "environment", "environment": light }));
+    }
+    b.op(map);
 }
 
 fn village(b: &mut Build) {
@@ -970,6 +997,105 @@ fn keep(b: &mut Build) {
     }
 }
 
+fn town(b: &mut Build) {
+    b.scene("Target town", [0.0, 0.1, 15.0], 0.0, json!({ "kind": "first_person", "walk_speed": 5.4, "run_speed": 7.4 }));
+    b.op(json!({ "op": "environment", "environment": { "sun_turn": 196.0, "sun_height": 44.0, "texture_detail": 0.8, "weathering": 0.45 } }));
+    b.op(json!({ "op": "add", "object": { "name": "Ground", "shape": "box", "material": "flagstone", "tint": "#c6b698", "size": [60, 1, 76], "position": [0, -0.5, -10], "locked": true } }));
+    b.slab("Country", "grass", [420.0, 1.0, 420.0], [0.0, -0.56, 0.0]);
+    b.op(json!({ "op": "weapons", "list": ["rifle", { "name": "smg", "finish": 4 }, { "name": "marksman-rifle", "finish": 2 }, { "name": "heavy-pistol", "finish": 2 }, "knife"] }));
+
+    // The yard where one begins: a roof over a low counter, and targets that stand up again.
+    for x in [-6.0, 6.0] {
+        b.put("tac-low-wall", 1, [x, 0.0, 12.0], 0.0);
+    }
+    for (i, z) in [12.0, 16.0].into_iter().enumerate() {
+        b.put(["tac-shutter", "tac-wall"][i], 1, [-12.0, 0.0, z], 90.0);
+        b.put(["tac-wall", "tac-window"][i], 2, [12.0, 0.0, z], -90.0);
+    }
+    for i in 0..6 {
+        b.put(if i == 2 { "tac-doorway" } else { "tac-wall" }, 1, [i as f32 * 4.0 - 10.0, 0.0, 18.2], 180.0);
+    }
+    b.put("tac-canopy", 1, [-11.8, 0.0, 15.0], 90.0);
+    for (v, x) in [(1, -9.6), (2, 9.6)] {
+        b.put("tac-planter", v, [x, 0.0, 12.2], 0.0);
+    }
+    for (i, (x, z)) in [(-7.4, 5.0), (-5.4, 4.0)].into_iter().enumerate() {
+        b.live(["tac-target", "tac-target-round"][i], 2, [x, 0.0, z], 0.0, true, "target", json!({ "again": 2.0 }));
+    }
+    // The crew. Talk to them for a hint.
+    for (who, at, yaw, lines) in [
+        ("trooper", [-3.1, 0.0, 10.6], 20.0, ["Left button fires, right button aims, R loads.", "Aim before you fire. Running makes every weapon wild."]),
+        ("medic", [3.3, 0.0, 10.2], -24.0, ["Number keys change your weapon, or Q for the next one.", "Every target in the town counts. Look up, too."]),
+        ("engineer", [7.6, 0.0, 9.4], -50.0, ["The ones on rails never stand still.", "I set the clock. Show me what you can do!"]),
+    ] {
+        b.live(&format!("character/crew-{who}"), 1, at, yaw, true, "talk", json!({ "who": who[..1].to_uppercase() + &who[1..], "lines": lines }));
+    }
+
+    // Two rows of fronts, and houses that look over them.
+    for (i, block) in ["tac-wall", "tac-window", "tac-doorway", "tac-wall", "tac-window", "tac-shutter", "tac-wall", "tac-window"].into_iter().enumerate() {
+        let z = 8.0 - i as f32 * 4.0;
+        b.put(block, 1 + i as u32 / 3, [-12.0, 0.0, z], 90.0);
+        b.put(["tac-window", "tac-wall", "tac-shutter", "tac-window", "tac-wall", "tac-doorway", "tac-window", "tac-wall"][i], 2 + i as u32 / 4, [12.0, 0.0, z], -90.0);
+    }
+    for i in 0..6 {
+        let x = -10.0 + i as f32 * 4.0;
+        b.put(if i % 2 == 0 { "tac-wall" } else { "tac-window" }, 3, [x, 0.0, -38.0], 0.0);
+    }
+    for (v, x, z, yaw) in [(1, -19.0, 2.0, 90.0), (3, -19.5, -12.0, 90.0), (2, 19.0, -2.0, -90.0), (4, 19.5, -16.0, -90.0), (2, -6.0, -45.0, 0.0), (1, 5.0, -45.5, 0.0)] {
+        b.put("tac-house", v, [x, 0.0, z], yaw);
+    }
+    for (x, z) in [(-12.0, 18.2), (12.0, 18.2), (-12.0, -22.0), (12.0, -22.0), (-12.0, -38.0), (12.0, -38.0)] {
+        b.put("tac-corner", 3, [x, 0.0, z], 0.0);
+    }
+    for (i, z) in [-26.0f32, -30.0, -34.0, -38.0].into_iter().enumerate() {
+        b.put("tac-wall", 3, [-12.0, 0.0, z + 2.0], 90.0);
+        b.put("tac-wall", 1 + i as u32 % 2, [12.0, 0.0, z + 2.0], -90.0);
+    }
+    // A gate across the middle parts the street from the far square.
+    b.put("tac-wall", 1, [-10.0, 0.0, -20.0], 0.0);
+    b.put("tac-wall", 1, [-6.0, 0.0, -20.0], 0.0);
+    for x in [-3.0, 3.0] {
+        b.put("tac-wall-half", 1, [x, 0.0, -20.0], 0.0);
+    }
+    b.put("tac-gateway", 1, [0.0, 0.0, -20.0], 0.0);
+    b.put("tac-wall", 1, [6.0, 0.0, -20.0], 0.0);
+    b.put("tac-wall", 1, [10.0, 0.0, -20.0], 0.0);
+
+    // Higher ground on the right, reached by stairs and a ramp.
+    for at in [[9.6, 0.0, -6.0], [9.6, 1.0, -6.0], [9.6, 0.0, -10.0]] {
+        b.put("tac-platform", 2, at, 0.0);
+    }
+    b.put("tac-stairs", 2, [9.6, 0.0, -2.0], 0.0);
+    b.put("tac-ramp", 2, [9.6, 0.0, -14.0], 180.0);
+    b.put("tac-railing", 2, [7.7, 2.0, -6.0], 90.0);
+
+    for (block, v, x, z, yaw) in [
+        ("tac-crate-stack", 1, -7.6, -3.6, 12.0), ("tac-crate-large", 2, 1.8, -5.4, -14.0), ("tac-crate", 3, 3.4, -4.6, 30.0), ("tac-barrel", 1, -2.9, 1.6, 0.0), ("tac-barrel", 4, -2.2, 1.0, 60.0),
+        ("tac-barrier", 1, -2.4, -10.2, 12.0), ("tac-barrier", 2, 3.6, -13.4, -8.0), ("tac-generator", 4, -10.0, -13.8, 90.0), ("tac-reel", 1, -7.4, -15.8, 0.0), ("tac-case", 2, 5.8, 1.4, 24.0),
+        ("tac-case", 1, -9.8, -7.6, 80.0), ("tac-low-wall", 3, 0.0, -29.0, 0.0), ("tac-crate-large", 1, -6.4, -27.0, 20.0), ("tac-crate-stack", 2, 5.4, 6.4, 200.0), ("tac-planter", 3, -4.6, 7.4, 90.0), ("tac-low-wall", 2, 0.6, -0.4, 0.0), ("tac-reel", 2, 10.3, 7.6, 0.0), ("tac-crate", 1, -10.4, 2.6, 40.0), ("tac-column", 2, -4.6, -7.6, 0.0), ("tac-barrel", 2, 6.0, -25.0, 0.0), ("tac-column", 1, -5.0, -33.0, 0.0), ("tac-column", 1, 5.0, -33.0, 0.0),
+    ] {
+        b.put(block, v, [x, 0.0, z], yaw);
+    }
+    for (block, v, at, yaw) in [
+        ("tac-sign", 1, [-5.6, 2.9, -19.78], 0.0), ("tac-lamp", 1, [-3.4, 3.0, -19.78], 0.0), ("tac-lamp", 1, [3.4, 3.0, -19.78], 0.0), ("tac-cooler", 1, [-11.78, 2.6, 8.0], 90.0), ("tac-pipes", 2, [-11.78, 0.0, -4.0], 90.0),
+        ("tac-sign", 2, [11.78, 2.9, 4.0], -90.0), ("tac-balcony", 1, [-11.8, 2.9, -8.0], 90.0),
+    ] {
+        b.op(json!({ "op": "place", "block": block, "variant": v, "at": at, "yaw": yaw, "object": { "solid": block == "tac-balcony" } }));
+    }
+
+    // What counts: on the ground, up high, half hidden, and on the move.
+    for (round, at, yaw, more) in [
+        (false, [0.4, 0.0, -2.2], 0.0, json!({})), (false, [-10.0, 0.0, -1.0], 30.0, json!({})), (true, [9.6, 2.0, -6.4], -20.0, json!({})), (false, [9.0, 1.0, -10.8], -14.0, json!({})),
+        (false, [-10.7, 2.9, -8.0], 50.0, json!({})), (true, [1.8, 2.0, -5.4], 0.0, json!({})), (false, [-5.0, 0.0, -12.6], 10.0, json!({ "slide": [4.6, 0, 0], "pace": 2.6 })), (true, [5.8, 0.0, -16.6], -8.0, json!({})),
+        (false, [-3.0, 0.0, -25.0], 0.0, json!({ "slide": [6.0, 0, 0], "pace": 2.2 })), (true, [-9.6, 0.0, -30.0], 30.0, json!({})), (false, [9.4, 0.0, -28.6], -30.0, json!({})), (false, [0.0, 0.0, -35.6], 0.0, json!({ "health": 90 })),
+    ] {
+        b.live(if round { "tac-target-round" } else { "tac-target" }, 1, at, yaw, true, "target", more);
+    }
+    b.op(json!({ "op": "place", "block": "tac-site", "variant": 1, "at": [0.0, 0.0, -32.0], "object": { "solid": false } }));
+    b.op(json!({ "op": "add", "object": { "name": "Finish", "shape": "none", "solid": false, "position": [0, 1.2, -32.0], "size": [4, 2.4, 4], "script": "goal", "data": { "needs_all": true, "words": "The town is clear!" } } }));
+    b.horizon(120.0, -1.2);
+}
+
 fn blank(b: &mut Build) {
     b.scene("New game", [0.0, 0.1, 4.0], 0.0, json!({ "kind": "third_person" }));
     b.slab("Meadow", "grass", [320.0, 1.0, 320.0], [0.0, -0.5, 0.0]);
@@ -1010,6 +1136,12 @@ mod tests {
             }
             let g = p.game();
             assert_eq!(g.log.errors, 0, "{}: {:?}", s.name, g.log.lines);
+            // Seen from above somebody else is the body, and there is nobody to stand here.
+            if let Some(o) = scene.player.body.filter(|_| scene.player.kind == crate::scene::PlayerKind::None) {
+                let at = glam::Vec3::from(scene.get(o).unwrap().position).distance(glam::Vec3::from(scene.spawn));
+                assert!(at < 4.0, "{}: {at} m from the start", s.name);
+                continue;
+            }
             assert!(g.player.grounded(), "{}: the player is at {:?}", s.name, g.player.feet());
             assert!((g.player.feet() - glam::Vec3::from(scene.spawn)).length() < 0.6, "{}: {:?}", s.name, g.player.feet());
         }
@@ -1029,10 +1161,49 @@ mod tests {
         }
     }
 
+    /// What figures cost where nobody does anything special: `cargo test --profile fast -p railshot figures_cost -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn figures_cost() {
+        for name in ["raider-keep", "ember-ruins"] {
+            let (scene, library) = made(ALL.iter().find(|s| s.name == name).unwrap());
+            let mut p = Play::new(&scene, library, Path::new("no-scripts"));
+            wait(&mut p, 2.0, Input::default());
+            let who: Vec<u32> = p.game().world.figures(1.0).keys().copied().collect();
+            let mut seen = std::collections::BTreeSet::new();
+            for o in scene.objects.iter().filter(|o| who.contains(&o.id)) {
+                let m = o.model.as_deref().unwrap();
+                if let Some(r) = scene_rig(&p, m).filter(|_| seen.insert(m.to_string())) {
+                    println!("  {m}: {} animations, reach {:.2}, {} bones", r.clips.len(), r.reach, r.bones.len());
+                }
+            }
+            let body = (glam::Vec3::ZERO, glam::Quat::IDENTITY);
+            let (mut steps, mut poses) = (vec![], vec![]);
+            for _ in 0..1200 {
+                wait(&mut p, 1.01 / 120.0, Input::default());
+                let mut g = p.game_mut();
+                let t = std::time::Instant::now();
+                g.world.animate((glam::Vec3::ZERO, true, Default::default(), 0.0, Default::default()), body, glam::Vec3::Y);
+                steps.push(t.elapsed().as_secs_f64() * 1e6);
+                let t = std::time::Instant::now();
+                std::hint::black_box(g.world.figures(0.5));
+                poses.push(t.elapsed().as_secs_f64() * 1e6);
+            }
+            steps.sort_by(f64::total_cmp);
+            poses.sort_by(f64::total_cmp);
+            println!("{name}, {} figures: a step {:.1} µs, a picture {:.1} µs", who.len(), steps[600], poses[600]);
+        }
+    }
+    fn scene_rig(p: &Play, name: &str) -> Option<std::sync::Arc<crate::rig::Rig>> {
+        let g = p.game();
+        let i = g.world.library.find(name)?;
+        g.world.library.models[i].1.rig.clone()
+    }
+
     /// Everything can be found, and the goal then ends the game.
     #[test]
     fn all_can_be_won() {
-        for s in ALL.iter().filter(|s| !["blank", "gaslight-lanes"].contains(&s.name)) {
+        for s in ALL.iter().filter(|s| !["blank", "gaslight-lanes", "rune-vale"].contains(&s.name)) {
             let (scene, library) = made(s);
             let mut p = Play::new(&scene, library, Path::new("no-scripts"));
             wait(&mut p, 0.2, Input::default());
@@ -1040,6 +1211,10 @@ mod tests {
                 p.run("for id in player.data.field.all do send('hit', { object = id, damage = 9999, by = 'test' }) end").unwrap();
                 wait(&mut p, 0.2, Input::default());
             }
+            for o in scene.objects.iter().filter(|o| o.script.as_deref() == Some("target")) {
+                p.run(&format!("send('hit', {{ object = {}, damage = 9999, by = 'test' }})", o.id)).unwrap();
+            }
+            wait(&mut p, 0.1, Input::default());
             // Checkpoints too, or whoever is far below the start is brought back. Those that save stay out.
             for script in ["key", "coin", "checkpoint", "goal"] {
                 for o in scene.objects.iter().filter(|o| o.script.as_deref() == Some(script) && !o.data.contains_key("saves")) {
@@ -1326,6 +1501,34 @@ mod tests {
         p.run("menu.set('towers', player.data.lanes.sides.player.towers)").unwrap();
         assert_eq!(p.game().world.menus.get("towers").and_then(|v| v.as_f64()), Some(2.0));
         strike(&mut p, "u.kind == 'core'");
+        wait(&mut p, 3.0, Input::default());
+        let g = p.game();
+        assert_eq!(g.log.errors, 0, "{:?}", g.log.lines);
+        assert_eq!(g.world.menus.get("result").and_then(|v| v.as_str().map(String::from)).as_deref(), Some("Victory"), "{:?}", g.world.menus.values);
+    }
+
+    /// The map seen from above is won in the same way, and its champion walks and strikes where it is told to.
+    #[test]
+    fn the_vale_can_be_won() {
+        let (scene, library) = made(find("rune-vale").unwrap());
+        let mut p = Play::new(&scene, library, Path::new("no-scripts"));
+        let get = |p: &Play, k: &str| p.game().world.menus.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
+        wait(&mut p, 1.0, Input::default());
+        p.run("send('order', { object = player.body.id, kind = 'move', to = vec(-48, 0, 44) })").unwrap();
+        wait(&mut p, 5.0, Input::default());
+        p.run("local u = player.data.field.all[player.body.id] menu.set('far', vector.magnitude(vec(u.at.x + 48, 0, u.at.z - 44)))").unwrap();
+        assert!(get(&p, "far") < 1.5, "{} m away", get(&p, "far"));
+        // The last blow on a troop brings money.
+        wait(&mut p, 12.0, Input::default());
+        p.run("local M = player.data.lanes for id, u in player.data.field.all do if u.kind == 'troop' and u.team == 'enemy' then
+            local me = player.data.field.all[player.body.id] menu.set('had', me.money) send('hit', { object = id, damage = 9999, by = 'test', who = player.body.id }) break end end").unwrap();
+        wait(&mut p, 0.2, Input::default());
+        p.run("local u = player.data.field.all[player.body.id] menu.set('got', u.money) menu.set('hits', u.last_hits or 0)").unwrap();
+        assert!(get(&p, "got") > get(&p, "had") + 10.0 && get(&p, "hits") == 1.0, "{} then {}", get(&p, "had"), get(&p, "got"));
+        for which in ["u.lane == 2 and u.order == 1", "u.lane == 2 and u.order == 2", "u.lane == 2 and u.order == 3", "u.kind == 'core'"] {
+            p.run(&format!("for id, u in player.data.field.all do if u.team == 'enemy' and {which} then send('hit', {{ object = id, damage = 99999, by = 'test', who = player.body.id }}) end end")).unwrap();
+            wait(&mut p, 0.5, Input::default());
+        }
         wait(&mut p, 3.0, Input::default());
         let g = p.game();
         assert_eq!(g.log.errors, 0, "{:?}", g.log.lines);

@@ -8,7 +8,7 @@ use crate::doc::Doc;
 use crate::{foes, lanes};
 use crate::reflex::Reflex;
 use crate::render::{Quality, Upscale};
-use crate::scene::{Light, LightKind, Material, Object, PlayerKind, Rgb, Shape};
+use crate::scene::{Finish, Light, LightKind, Material, Object, PlayerKind, Rgb, Shape};
 use egui::{Align2, Color32, CursorIcon, Key, Modifiers, PointerButton, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use glam::{Quat, Vec3};
 use railshot_front::home::{Desk, Want};
@@ -25,6 +25,7 @@ enum Shelf {
     Characters,
     Enemies,
     Lanes,
+    Weapons,
 }
 
 /// What a card on the shelf puts into the scene.
@@ -36,6 +37,7 @@ enum Thing {
     Enemy(usize),
     /// A piece of a game with lanes, or a whole map.
     Lane(usize),
+    Weapon(&'static crate::arms::Arm),
 }
 
 struct Drag {
@@ -252,7 +254,7 @@ impl Editor {
             self.scene.save_name = Some(format!("{}-2", doc.file));
         }
         if w::row(ui, &c, "New, empty scene", Some(icon::PLUS), "", "", false) {
-            self.replace(doc, Want::Game { id: "blank", play: false }, actions);
+            self.replace(doc, Want::Game { id: "blank", play: false, plain: self.home.as_ref().is_some_and(|h| h.plain()) }, actions);
         }
         if w::row(ui, &c, "Import a model", Some(icon::IMPORT), "", "GLB, glTF, FBX, OBJ, STL or a 3D Builds export. You can also drop files on the window", false) {
             actions.push(Action::Choose { folder: false });
@@ -573,7 +575,7 @@ impl Editor {
         let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(r));
         ui.set_clip_rect(r.intersect(ui.clip_rect()));
         let mut x = r.left() + 8.0;
-        for (tab, name) in [(Shelf::Blocks, "Blocks"), (Shelf::Shapes, "Shapes"), (Shelf::Lights, "Lights"), (Shelf::Models, "Models"), (Shelf::Characters, "Characters"), (Shelf::Enemies, "Enemies"), (Shelf::Lanes, "Lanes")] {
+        for (tab, name) in [(Shelf::Blocks, "Blocks"), (Shelf::Shapes, "Shapes"), (Shelf::Lights, "Lights"), (Shelf::Models, "Models"), (Shelf::Characters, "Characters"), (Shelf::Enemies, "Enemies"), (Shelf::Lanes, "Lanes"), (Shelf::Weapons, "Weapons")] {
             let on = self.scene.shelf == tab && self.scene.shelf_open;
             let g = look::galley(ui.painter(), name, 14.0, 550.0, c.ink, f32::INFINITY);
             let q = Rect::from_min_size(pos2(x, r.top() + 8.0), vec2(g.size().x + 26.0, 34.0));
@@ -596,7 +598,7 @@ impl Editor {
             return;
         }
         let find = Rect::from_min_max(pos2((r.right() - 170.0).max(x + 8.0), r.top() + 8.0), pos2(r.right() - 10.0, r.top() + 42.0));
-        if find.width() > 90.0 && !matches!(self.scene.shelf, Shelf::Shapes | Shelf::Lights | Shelf::Enemies | Shelf::Lanes) {
+        if find.width() > 90.0 && !matches!(self.scene.shelf, Shelf::Shapes | Shelf::Lights | Shelf::Enemies | Shelf::Lanes | Shelf::Weapons) {
             w::field(ui, &c, find, &mut self.scene.shelf_find, "Find", Some(icon::SEARCH));
         }
         let words = self.scene.shelf_find.trim().to_lowercase();
@@ -617,7 +619,9 @@ impl Editor {
             Shelf::Characters => doc.model_files().into_iter().filter(|m| m.starts_with(character::PREFIX) && fits(m)).map(|m| (Thing::Model(m.clone()), spoken(&m), icon::PEOPLE)).collect(),
             Shelf::Enemies => foes::KINDS.iter().enumerate().map(|(i, k)| (Thing::Enemy(i), k.label.to_string(), icon::PEOPLE)).collect(),
             Shelf::Lanes => lanes::PIECES.iter().enumerate().map(|(i, p)| (Thing::Lane(i), p.name.to_string(), if p.model.is_empty() { icon::ROAD } else { icon::SHIELD })).collect(),
+            Shelf::Weapons => crate::arms::ALL.iter().map(|a| (Thing::Weapon(a), spoken(a.name), icon::FRAME)).collect(),
         };
+        let held = if self.scene.shelf == Shelf::Weapons { crate::arms::held(&doc.scene) } else { vec![] };
         let first = match self.scene.shelf {
             Shelf::Models => Some(("Import", icon::IMPORT)),
             Shelf::Characters => Some(("New", icon::PLUS)),
@@ -646,10 +650,8 @@ impl Editor {
                     && w::card(ui, &c, Rect::from_min_size(whole.min, vec2(wide, place.height())), name, None, path, false, Sense::click()).clicked()
                 {
                     if name == "New" {
-                        match self.new_character(doc) {
-                            Ok(()) => self.next_desk = Some(Desk::Characters),
-                            Err(e) => actions.push(Action::Note(e)),
-                        }
+                        self.meet();
+                        self.next_desk = Some(Desk::Characters);
                     } else {
                         actions.push(Action::Choose { folder: false });
                     }
@@ -663,11 +665,17 @@ impl Editor {
                         Thing::Model(m) => self.picture_of(ui, doc, m),
                         Thing::Enemy(i) => self.picture_of(ui, doc, &foes::KINDS[*i].model()),
                         Thing::Lane(i) if !lanes::PIECES[*i].model.is_empty() => self.picture_of(ui, doc, lanes::PIECES[*i].model),
+                        Thing::Weapon(a) => self.picture_of(ui, doc, &a.model()),
                         _ => None,
                     };
-                    let a = w::card(ui, &c, q, name, picture, path, false, Sense::click_and_drag());
+                    let on = matches!(thing, Thing::Weapon(a) if held.iter().any(|h| h == a.name));
+                    let a = w::card(ui, &c, q, name, picture, path, on, Sense::click_and_drag());
                     if a.clicked() {
-                        if let Err(e) = self.put(doc, thing, None) {
+                        let done = match thing {
+                            Thing::Weapon(a) if a.can_be_held() => self.hold(doc, a, !on),
+                            _ => self.put(doc, thing, None),
+                        };
+                        if let Err(e) = done {
                             actions.push(Action::Note(e));
                         }
                     }
@@ -675,9 +683,12 @@ impl Editor {
                         self.scene.carry = Some((thing.clone(), name.clone()));
                     }
                     a.on_hover_text(match thing {
-                        Thing::Enemy(i) => foes::KINDS[*i].about,
-                        Thing::Lane(i) => lanes::PIECES[*i].about,
-                        _ => "Press to add it, or pull it into the view",
+                        Thing::Enemy(i) => foes::KINDS[*i].about.to_string(),
+                        Thing::Lane(i) => lanes::PIECES[*i].about.to_string(),
+                        Thing::Weapon(a) if on => format!("{}. The player carries it. Press to take it away", a.about),
+                        Thing::Weapon(a) if a.can_be_held() => format!("{}. Press to give it to the player, or pull it into the view to lay it down", a.about),
+                        Thing::Weapon(a) => format!("{}. Press to add it, or pull it into the view", a.about),
+                        _ => "Press to add it, or pull it into the view".into(),
                     });
                 }
                 if all.is_empty() && first.is_none() {
@@ -709,6 +720,7 @@ impl Editor {
             Thing::Model(name) => self.add_model(doc, name.clone(), at),
             Thing::Enemy(i) => self.add_enemy(doc, &foes::KINDS[*i], at),
             Thing::Lane(i) => self.add_lane_piece(doc, &lanes::PIECES[*i], at),
+            Thing::Weapon(a) => self.add_model(doc, a.model(), at),
             Thing::Shape(shape) => self.add(doc, Object { name: shape.label().into(), shape: *shape, ..Default::default() }, at),
             Thing::Light(kind) => {
                 let light = Light { kind: *kind, ..Default::default() };
@@ -716,6 +728,19 @@ impl Editor {
                 self.add(doc, Object { name: name.into(), shape: Shape::None, solid: false, size: [0.3; 3], light: Some(light), ..Default::default() }, at)
             }
         }
+    }
+
+    /// Give a weapon to the player, or take it away. They are held in first person.
+    pub(super) fn hold(&mut self, doc: &mut Doc, arm: &'static crate::arms::Arm, on: bool) -> Result<(), String> {
+        let op = crate::arms::with(&doc.scene, arm, on);
+        doc.load_for(std::slice::from_ref(&op))?;
+        doc.edit(|scene, library| {
+            crate::arms::change(scene, &op, library)?;
+            if on {
+                scene.player.kind = crate::scene::PlayerKind::FirstPerson;
+            }
+            Ok(())
+        })
     }
 
     /// Pull a card into the view and let it go there.
@@ -827,6 +852,7 @@ impl Editor {
                         w::switch(ui, &c, "Loose", "It can be pushed and falls", &mut o.dynamic);
                     }
                     w::switch(ui, &c, "Visible", "Turn it off for invisible walls and zones", &mut o.visible);
+                    w::switch(ui, &c, "Shadow", "Whether it leaves one", &mut o.shadow);
                     w::switch(ui, &c, "Locked", "Can't be picked by clicking in the view", &mut o.locked);
                     script(ui, &c, "Script", "What it does while playing. Scripts are files in the scripts folder", &mut o.script, doc);
                 });
@@ -898,8 +924,8 @@ fn object_look(ui: &mut Ui, c: &Palette, doc: &Doc, o: &mut Object) {
     } else {
         let all: Vec<(Shape, &str)> = Shape::ALL.into_iter().filter(|s| !matches!(s, Shape::None | Shape::Model)).map(|s| (s, s.label())).collect();
         w::choice(ui, c, "Shape", &mut o.shape, &all);
-        let own = doc.material_files();
-        let all: Vec<(String, String)> = Material::ALL.into_iter().map(|m| (m.label().to_string(), String::new())).chain(own.iter().map(|m| (m.clone(), "From the pictures of this project".into()))).collect();
+        let (own, mine) = (doc.all_materials(), doc.material_files().len());
+        let all: Vec<(String, String)> = Material::ALL.into_iter().map(|m| (m.label().to_string(), String::new())).chain(own.iter().enumerate().map(|(i, m)| (m.clone(), if i < mine { "From the pictures of this project".into() } else { crate::materials::find(m).map_or(String::new(), |r| r.about.into()) }))).collect();
         let now = o.surface.clone().unwrap_or(o.material.label().into());
         if let Some(i) = w::list(ui, c, "Material", "What it is made of", &now, &all) {
             match Material::ALL.get(i) {
@@ -908,7 +934,8 @@ fn object_look(ui: &mut Ui, c: &Palette, doc: &Doc, o: &mut Object) {
             }
         }
     }
-    if let Some(r) = doc.library.rig(o) {
+    // What only has joints has no animations to choose from.
+    if let Some(r) = doc.library.rig(o).filter(|r| !r.clips.is_empty() || r.hinges.is_empty()) {
         let mut all = vec![("By itself".to_string(), "Stands, walks, runs and jumps as it is moved".to_string()), ("None".into(), String::new())];
         all.extend(r.names().into_iter().map(|n| (n.to_string(), String::new())));
         let now = o.animation.clone().map_or("By itself".into(), |a| if a == "none" { "None".into() } else { a });
@@ -920,7 +947,12 @@ fn object_look(ui: &mut Ui, c: &Palette, doc: &Doc, o: &mut Object) {
             };
         }
     }
+    if let Some(r) = doc.library.rig(o).filter(|r| r.hinges.iter().any(super::pull::loose)) {
+        w::about(ui, c, "What moves on it. Scripts do it with o:move_joint");
+        super::pull::sliders(ui, c, r, &mut o.joints);
+    }
     w::maybe(ui, c, "Own colour", "Otherwise it has the colour of its material", &mut o.tint, Rgb::hex(0xb3b2b0));
+    finish(ui, c, &mut o.finish);
     if matches!(o.material, Material::EmberBasalt | Material::Glowing) && o.surface.is_none() && o.shape != Shape::Model {
         if o.material == Material::EmberBasalt {
             let all: Vec<(String, String)> = doc.style.elements.iter().map(|e| (e.name.clone(), String::new())).collect();
@@ -932,6 +964,29 @@ fn object_look(ui: &mut Ui, c: &Palette, doc: &Doc, o: &mut Object) {
     } else if o.shape == Shape::Model && o.glow > 0.0 || o.shape == Shape::Model && doc.library.rig(o).is_none() {
         w::slider(ui, c, "Glow", "How strongly its own lamps and glowing parts shine", &mut o.glow, (0.0, 3.0), "", Some(1.0));
     }
+}
+
+/// How shiny, metallic or soft one thing is, whatever it is made of.
+fn finish(ui: &mut Ui, c: &Palette, v: &mut Option<Finish>) {
+    let mut own = v.is_some();
+    w::switch(ui, c, "Own finish", "Make this one thing shinier, metallic, lacquered or soft, whatever its material is", &mut own);
+    if !own {
+        *v = None;
+        return;
+    }
+    let f = v.get_or_insert_with(|| Finish { roughness: Some(0.5), ..Default::default() });
+    let mut rough = f.roughness.unwrap_or(0.5);
+    if w::slider(ui, c, "Roughness", "0 is a mirror, 1 is chalk", &mut rough, (0.0, 1.0), "", Some(0.5)) {
+        f.roughness = Some(rough);
+    }
+    let mut metal = f.metal.unwrap_or(0.0);
+    if w::slider(ui, c, "Metal", "0 is no metal, 1 is bare metal in its own colour", &mut metal, (0.0, 1.0), "", Some(0.0)) {
+        f.metal = Some(metal);
+    }
+    w::slider(ui, c, "Clear coat", "A layer of clear lacquer, as on cars", &mut f.clearcoat, (0.0, 1.0), "", Some(0.0));
+    w::slider(ui, c, "Sheen", "Soft light along the edges, as on velvet", &mut f.sheen, (0.0, 1.0), "", Some(0.0));
+    w::slider(ui, c, "Subsurface scattering", "Light goes in and comes out again, as in wax, jade and leaves", &mut f.subsurface, (0.0, 1.0), "", Some(0.0));
+    w::slider(ui, c, "Iridescence", "Colours that change with the angle, as on soap bubbles and beetles", &mut f.iridescence, (0.0, 1.0), "", Some(0.0));
 }
 
 fn object_light(ui: &mut Ui, c: &Palette, doc: &Doc, o: &mut Object) {

@@ -5,6 +5,11 @@
 -- troops: {runner, bruiser, mender}, each with any of health, damage, rest, reach, speed, worth. sends: which sides send troops (["player", "enemy"]).
 -- teams: {player = {name, color}, enemy = {name, color}}. income: money a second for every champion (1.6). limit: minutes after which the better side wins (none).
 -- crumble: minutes after which towers take more harm with each minute, so that a match comes to an end (9).
+-- view = "above": a match seen from above and played with the mouse, as in the oldest games of this kind. Everybody then walks by orders (see champion), troops follow the land,
+-- and bars stand over everybody. It needs the scripts above (the camera and the mouse) and mind (the champions of the computer) in the scene.
+-- rewards: "shared" (friends nearby get their part) or "last_hit" (only the last blow brings money, and everybody nearby experience). sight: how far each side sees (m, 0 for everything).
+-- corners = [x, z, size]: the part of the world on the small map. bushes = [[x, z, radius], ..]: who stands in one can't be seen from outside.
+-- river and ways: lines for the small map, lists of [x, z].
 -- A troop looks like the hidden object "Troop KIND player" or "Troop KIND enemy" in the scene. Change their models to change all troops.
 -- Troops with animations walk by themselves, and play those that are called Shoot, Strike, Mend, Hurt and Defeat. Others glide and lean.
 -- Messages: "wave", "fallen" {id, name, kind, team, at, by, worth}, "tower_down", "match_over" {won, team}. send("surrender", team) ends it. player.data.lanes holds the state.
@@ -38,6 +43,10 @@ if not M then
     player.data.lanes = M
 end
 M.crumble = crumble
+M.view, M.bushes = set.view, set.bushes or {}
+local above = set.view == "above"
+local last_hit = set.rewards == "last_hit"
+local ground = land and land.height
 for _, team in TEAMS do
     local own = (set.teams or {})[team] or {}
     M.sides[team] = M.sides[team] or { kills = 0, towers = 0, lost = 0, strong = 0, strong_until = 0 }
@@ -94,12 +103,18 @@ local function tell(words, color)
     while #M.feed > 4 do table.remove(M.feed) end
     M.feed_new = true
 end
-local function earn(id, much)
-    if all[id] and much > 0 then send("earn", { object = id, amount = much }) end
+local function earn(id, much, xp)
+    if all[id] and (much > 0 or xp) then send("earn", { object = id, amount = much, xp = xp }) end
 end
 local function reward(f)
     local team = if f.team == "player" then "enemy" else "player"
     local by = all[f.by or -1]
+    local near = 0
+    if last_hit then
+        for _, u in all do
+            if u.kind == "champion" and u.team ~= f.team and (u.health or 0) > 0 and vector.magnitude(place(u) - f.at) < 17 then near += 1 end
+        end
+    end
     for id, u in all do
         if u.kind == "champion" and u.team ~= f.team then
             local share = 0
@@ -111,7 +126,14 @@ local function reward(f)
                 share = 0.5
             end
             if f.shared then share = math.max(share, 1) end
-            earn(id, math.floor(f.worth * share + 0.5))
+            if last_hit then
+                -- Everybody nearby learns from it, alone more than together. The money is for the last blow, and a part for those who helped with a champion.
+                local learns = if f.shared then 0.6 elseif share > 0 and (share < 1 or vector.magnitude(place(u) - f.at) < 17) then (1 + 0.25 * (near - 1)) / math.max(near, 1) else 0
+                if share < 1 and (f.kind ~= "champion" or share < 0.6) then share = 0 end
+                earn(id, math.floor(f.worth * share + 0.5), f.worth * learns)
+            else
+                earn(id, math.floor(f.worth * share + 0.5))
+            end
         end
     end
     if f.kind == "champion" then
@@ -174,6 +196,7 @@ local function spare(s)
         table.insert(M.balls[s.key], s.ball)
     end
     s.ball = nil
+    if s.tail then s.tail = s.tail:stop() end
 end
 local hurt_troop
 -- What a champion has dealt in one go, for the number beside the middle of the view.
@@ -218,7 +241,7 @@ local function fly(dt)
             continue
         end
         if s.unseen then
-            land(s)
+            land(s, s.to)
             shots[i] = shots[#shots]
             shots[#shots] = nil
             continue
@@ -235,7 +258,8 @@ local function fly(dt)
             s.ball, s.from, s.floor = b, s.at, s.at.y
             b:move_to(s.at)
             if s.way then b.rotation = along_way(s.way) end
-            if not s.to then
+            if s.trail then s.tail = effect("magic-missile-trail", b, { color = s.color, size = 0.8, sound = false }) end
+            if not s.to and not s.low then
                 -- Walls stand still, so how far it can fly is known from the start. Those who fight don't count as walls.
                 local from, far = s.at, 0
                 for _ = 1, 5 do
@@ -284,6 +308,8 @@ local function fly(dt)
                 end
             end
             s.at += s.way * step
+            -- Seen from above, everything flies over walls and at the height of a chest.
+            if s.low and ground then s.at = vec(s.at.x, (ground(s.at.x, s.at.z) or s.at.y - 1) + 1, s.at.z) end
             if s.drop then s.way = unit(s.way - vec(0, s.drop * dt, 0)) end
             over = s.left <= 0
         end
@@ -304,8 +330,8 @@ local function bar(i)
     if bars[i] and bars[i].back.exists then return bars[i] end
     local at = camera.position - vec(0, 3, 0)
     bars[i] = {
-        back = spawn{ name = "Bar", shape = "box", material = "plain", size = vec(1, 1, 1), position = at, tint = "#0c0e12", solid = false, visible = false },
-        front = spawn{ name = "Bar", shape = "box", material = "glowing", size = vec(1, 1, 1), position = at, tint = "#ffffff", glow = 0.25, solid = false, visible = false },
+        back = spawn{ name = "Bar", shape = "box", material = "plain", size = vec(1, 1, 1), position = at, tint = "#0c0e12", solid = false, shadow = false, visible = false },
+        front = spawn{ name = "Bar", shape = "box", material = "glowing", size = vec(1, 1, 1), position = at, tint = "#ffffff", glow = 0.25, solid = false, shadow = false, visible = false },
         color = "", long = 0, tall = 0, on = false,
     }
     return bars[i]
@@ -317,7 +343,10 @@ local function pick_bars()
     local mine = player.body and all[player.body.id]
     local seen = mine and mine.seen_hit
     for id, u in all do
-        if (u.health or 0) > 0 and u.max and not u.hidden and not u.you and #has_bar < 10 then
+        if above then
+            local d = place(u) - (M.look or eye)
+            if (u.health or 0) > 0 and u.max and not u.hidden and not (u.unseen and u.team ~= "player") and #has_bar < 48 and d.x * d.x + d.z * d.z < 400 and (u.kind ~= "camp" and u.kind ~= "giant" or u.health < u.max) then table.insert(has_bar, id) end
+        elseif (u.health or 0) > 0 and u.max and not u.hidden and not u.you and #has_bar < 10 then
             local far = vector.magnitude(place(u) - eye)
             local troop = u.kind == "troop"
             if far < (if troop then 30 else 55) and (if troop then id == seen or u.health < u.max and far < 16 else u.health < u.max or u.kind == "champion") then table.insert(has_bar, id) end
@@ -329,7 +358,11 @@ local function pick_bars()
             local b = bar(i)
             local long = if u.kind == "troop" then 0.8 elseif u.kind == "champion" then 1.3 else 3
             local tall = if u.kind == "troop" then 0.08 elseif u.kind == "champion" then 0.13 else 0.24
-            local color = if M.sides[u.team] then M.sides[u.team].color else "#ffd27a"
+            if above then
+                long = if u.kind == "troop" then 0.85 elseif u.kind == "champion" then 1.5 else 2.4
+                tall = if u.kind == "troop" then 0.09 elseif u.kind == "champion" then 0.19 else 0.24
+            end
+            local color = if u.you and above then "#8be85a" elseif M.sides[u.team] then M.sides[u.team].color else "#ffd27a"
             if b.long ~= long or b.tall ~= tall then
                 b.long, b.tall, b.share = long, tall, -1
                 b.back.size = vec(long + tall * 0.6, tall * 1.6, 0.02)
@@ -351,6 +384,7 @@ local function place_bars()
     local d = camera.direction
     local turn = vec(0, math.deg(math.atan2(-d.x, -d.z)), 0)
     local right = unit(vec(-d.z, 0, d.x))
+    if above then turn = vec(math.deg(math.asin(math.clamp(d.y, -1, 1))), turn.y, 0) end
     for i, id in has_bar do
         local u, b = all[id], bars[i]
         if u and b then
@@ -475,7 +509,7 @@ end)
 -- Five times a second: whom to fight. First whoever is near, towers only when nothing else is there.
 local WISH = { troop = 0, champion = 5, tower = 3, core = 3, camp = 99, giant = 99 }
 local function choose(t, K)
-    local best, most = nil, 15
+    local best, most = nil, if above then 9 else 15
     local here = t.at
     for id, u in all do
         if u.team ~= t.team and not u.hidden and (u.health or 1) > 0 then
@@ -487,7 +521,7 @@ local function choose(t, K)
                 if id == t.angry and M.time < t.angry_until then gap -= 4 end
                 if gap < most and math.abs(at.y - here.y) < 9 then
                     -- On roofs and around corners they can't get hold of anybody.
-                    local clear = u.kind ~= "champion"
+                    local clear = u.kind ~= "champion" or above and not u.unseen
                     if not clear then
                         local eye, to = here + vec(0, 1.3, 0), at + vec(0, 1.2, 0)
                         local hit = raycast(eye, unit(to - eye), vector.magnitude(to - eye) - 0.6)
@@ -583,6 +617,7 @@ local function march(dt, count)
         -- At the other end there is nothing left to do but to wait for somebody to fight.
         t.s = math.clamp(t.s, -14, lanes[t.lane].length + 14)
         local at, part = spot(t.lane, t.s, t.side)
+        if above and ground then at = vec(at.x, ground(at.x, at.z) or at.y, at.z) end
         t.at = at
         -- Far away a few steps less a second can't be seen.
         local dx, dz = at.x - eye.x, at.z - eye.z
@@ -639,6 +674,12 @@ local function show(name, v)
 end
 local corners = nil
 local function measure()
+    if set.corners then
+        local c = set.corners
+        corners = { vec(c[1], 0, c[2]), c[3] }
+        M.corners = c
+        return
+    end
     local low, high = vec(1e9, 0, 1e9), vec(-1e9, 0, -1e9)
     for i in lanes do
         for s = 0, lanes[i].length, 8 do
@@ -657,18 +698,46 @@ local function on_map(p)
     if flip == -1 then x, y = 1 - x, 1 - y end
     return math.floor(x * 300 + 0.5) / 300, math.floor(y * 300 + 0.5) / 300
 end
+-- What never changes on the map: the river, the ways and the lanes.
+local drawn
+local function lines(marks, points, size, color)
+    for i = 1, #points - 1 do
+        local a, b = points[i], points[i + 1]
+        local x, y = on_map(vec(a[1], 0, a[2]))
+        local to_x, to_y = on_map(vec(b[1], 0, b[2]))
+        table.insert(marks, { x = x, y = y, to_x = to_x, to_y = to_y, size = size, color = color })
+    end
+end
+local function ground_plan()
+    drawn = {}
+    for _, w in set.ways or {} do lines(drawn, w, 11, "#6d7f58") end
+    if set.river then lines(drawn, set.river, 24, "#2f7d8c") end
+    for _, l in set.lanes or {} do
+        local flat = {}
+        for i, p in l.points do flat[i] = { p[1], p[3] } end
+        lines(drawn, flat, 17, "#a8946a")
+    end
+end
 local function draw_map()
     if not corners or set.map == false then return end
     local marks = {}
-    for i, l in lanes do
+    if above then
+        if not drawn then ground_plan() end
+        marks = table.clone(drawn)
+    end
+    for i, l in if above then {} else lanes do
         for s = 4, l.length - 4, l.length / 26 do
             local x, y = on_map(spot(i, s, 0))
             table.insert(marks, { x = x, y = y, size = 3, color = l.color })
         end
     end
     for _, u in all do
-        if (u.health or 1) > 0 and not u.hidden and M.sides[u.team] then
+        if (u.health or 1) > 0 and not u.hidden and (M.sides[u.team] or above and not u.unseen) and not (u.unseen and u.team ~= "player") then
             local x, y = on_map(place(u))
+            if not M.sides[u.team] then
+                table.insert(marks, { x = x, y = y, size = if u.kind == "giant" then 17 else 7, color = "#e8c05a", icon = if u.kind == "giant" then "crown" else nil })
+                continue
+            end
             local color = M.sides[u.team].color
             if u.kind == "troop" then
                 table.insert(marks, { x = x, y = y, size = 6, color = color })
@@ -676,8 +745,8 @@ local function draw_map()
                 table.insert(marks, { x = x, y = y, size = 20, color = color, icon = "shield" })
             elseif u.kind == "core" then
                 table.insert(marks, { x = x, y = y, size = 30, color = color, icon = "gem" })
-            elseif u.kind == "champion" and not u.you then
-                table.insert(marks, { x = x, y = y, size = 15, color = color })
+            elseif u.kind == "champion" and (not u.you or above) then
+                table.insert(marks, { x = x, y = y, size = if u.you then 22 else 17, color = if u.you then "#ffffff" else color })
             end
         end
     end
@@ -687,11 +756,47 @@ local function draw_map()
             table.insert(marks, { x = x, y = y, size = 18, color = m.color, icon = m.icon })
         end
     end
-    if player.exists then
+    if player.exists and not above then
         local x, y = on_map(player.position)
         table.insert(marks, { x = x, y = y, size = 20, color = "#ffffff", turn = (if flip == -1 then 180 else 0) - math.floor(player.yaw / 6) * 6 })
     end
+    if above and M.frame then
+        -- What the camera shows.
+        local c = {}
+        for i, p in M.frame do
+            c[i] = { math.clamp(p[1], corners[1].x, corners[1].x + corners[2]), math.clamp(p[2], corners[1].z, corners[1].z + corners[2]) }
+        end
+        lines(marks, c, 2, "#ffffff")
+    end
     menu.set("marks", marks)
+end
+
+-- WHO SEES WHOM: champions, and troops on the map, are only seen where somebody of the other side is near.
+local sight = set.sight or 0
+local function bush_of(p)
+    for i, b in M.bushes do
+        local dx, dz = p.x - b[1], p.z - b[2]
+        if dx * dx + dz * dz < b[3] * b[3] then return i end
+    end
+end
+local function look_around()
+    local eyes = { player = {}, enemy = {} }
+    for _, u in all do
+        if eyes[u.team] and not u.hidden and (u.health or 1) > 0 then table.insert(eyes[u.team], place(u)) end
+    end
+    for _, u in all do
+        if (u.kind == "champion" or u.kind == "troop") and not u.hidden then
+            local at, seen = place(u), false
+            local bush = u.kind == "champion" and (u.fights_until or 0) < time() and bush_of(at)
+            for _, p in eyes[if u.team == "player" then "enemy" else "player"] do
+                local dx, dz = p.x - at.x, p.z - at.z
+                local gap = dx * dx + dz * dz
+                if gap < sight * sight and (not bush or gap < 6 or bush_of(p) == bush) then seen = true break end
+            end
+            u.unseen = not seen or nil
+            if u.kind == "champion" and u.team == "enemy" and not M.over and u.who.visible ~= seen then u.who.visible = seen end
+        end
+    end
 end
 
 local function display()
@@ -715,7 +820,7 @@ function start()
     if #lanes > 0 then
         measure()
         local _, first = spot(1, 0, 0)
-        if first.ahead.z > 0.1 then flip = -1 end
+        if first.ahead.z > 0.1 and not above then flip = -1 end
     end
     if set.display ~= false then
         menu.show("hud-lanes", { player_name = M.sides.player.name, enemy_name = M.sides.enemy.name, player_color = M.sides.player.color, enemy_color = M.sides.enemy.color, player_kills = 0, enemy_kills = 0, player_towers = 0, enemy_towers = 0, clock = "0:00", feed = {}, next_wave = "" })
@@ -724,6 +829,7 @@ function start()
         every(0.34, draw_map)
         every(0.15, pick_bars)
     end
+    if sight > 0 then every(0.2, look_around) end
     -- Money that comes by itself.
     every(1, function()
         if M.over or M.time < 1 then return end

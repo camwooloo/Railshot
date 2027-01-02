@@ -1,4 +1,4 @@
-"""Pictures of a movement at several moments, without the engine: python preview.py lamplighter_moves walk strike:0,.15,.29,.5 [-o folder]
+"""Pictures of a movement at several moments, without the engine: python preview.py lamplighter_moves walk strike:0,.15,.29,.5 [-o folder]. HERO=name for another.
 Another body: --shape file.json, made by the test `shape_for_movements` in crates/engine/src/kit/anime.rs."""
 import sys,os,struct,json,math
 HERE=os.path.dirname(os.path.abspath(__file__)); sys.path[:0]=[HERE,os.path.join(HERE,'../heroes')]
@@ -7,15 +7,13 @@ from PIL import Image, ImageDraw
 from numba import njit
 from look import _draw
 from motion import *
-D=os.path.join(HERE,'../../crates/engine/src/kit/hero/lamplighter/')
+D=os.path.join(HERE,'../../crates/engine/src/kit/hero/'+os.environ.get('HERO','lamplighter')+'/')
 def load():
-    b=open(D+'shape.glb','rb').read(); n=struct.unpack_from('<I',b,12)[0]; j=json.loads(b[20:20+n]); bl=b[28+n:]
-    def acc(i):
-        a=j['accessors'][i]; v=j['bufferViews'][a['bufferView']]; t={5126:np.float32,5121:np.uint8,5125:np.uint32}[a['componentType']]; c={'SCALAR':1,'VEC3':3,'VEC4':4,'VEC2':2}[a['type']]
-        return np.frombuffer(bl,t,a['count']*c,v['byteOffset']).reshape(-1,c)
+    import small
+    j,bl=small.plain(open(D+'shape.glb','rb').read()); acc=lambda i: small.column(j,bl,i)
     V,N,J,W,F,C=[],[],[],[],[],[]; o=0; cols=dict(skin=(.6,.38,.25),cloth=(.16,.28,.3),leather=(.34,.2,.12),metal=(.45,.38,.22),glow=(.4,1,.9))
     for p in j['meshes'][0]['primitives']:
-        a=p['attributes']; nm=j['materials'][p['material']]['name']; v=acc(a['POSITION']); V.append(v); N.append(acc(a['NORMAL'])); J.append(acc(a['JOINTS_0'])); W.append(acc(a['WEIGHTS_0'])/255.); F.append(acc(p['indices']).reshape(-1,3).astype(np.int64)+o); o+=len(v)
+        a=p['attributes']; nm=j['materials'][p['material']]['name']; v=acc(a['POSITION']); V.append(v); N.append(acc(a['NORMAL'])/32767.); J.append(acc(a['JOINTS_0'])); W.append(acc(a['WEIGHTS_0'])/255.); F.append(acc(p['indices']).reshape(-1,3).astype(np.int64)+o); o+=len(v)
         col=cols[nm.split('/')[0]]
         if 'trousers' in nm: col=(.32,.3,.31)
         if 'scarf' in nm: col=(.6,.36,.1)
@@ -43,7 +41,7 @@ def load_json(d):
         V.append(v); N.append(n/np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-12)); J.append(np.array(p['bones'],np.int64)); W.append(np.array(p['parts'],float)/255.); F.append(f+o); C.append(np.tile(cols.get(p['name'],(.5,.5,.5)),(len(v),1))); o+=len(v)
     return [np.concatenate(x) for x in (V,N,J,W,F,C)]
 if SHAPE:
-    _d=json.load(open(SHAPE)); M=load_json(_d); B=Body([(b['name'],b['parent'],b['at']) for b in _d['bones']],heel=-.055,ball=.094)
+    _d=json.load(open(SHAPE)); M=load_json(_d); B=Body([(b['name'],b['parent'],b['at']) for b in _d['bones']],heel=-.055,ball=.094,toes=62)
 else:
     B=Body([(b['name'],b['parent'],b['at']) for b in json.load(open(D+'hero.json'))['bones']]); M=load()
 def draw(turns,hips,view,size=(260,300),high=2.35,mid=(0,1.08,0),shift=(0,0,0)):

@@ -5,11 +5,17 @@
 -- {name, icon, about, does, damage, cooldown, range, radius, seconds, level, color, effect, animation, slow, stun, wait, speed}. level: from which level it can be used (5 for the fourth).
 -- does: bolt (flies ahead, bursts with a radius), blast (strikes the ground at a place after wait), zone (a place that hurts for some seconds), dash (rushes ahead and hurts on the way),
 -- shield (takes damage for some seconds, for friends nearby too with a radius), heal (the same with health), pull (drags somebody near).
+-- SEEN FROM ABOVE, in a match whose `view` is "above", everybody walks by orders: send("order", {object = id, kind, to, target, n}). kind is move (to a place), attack (target, an id),
+-- attack_move (to a place, fighting on the way), cast (ability n at the place `to`), recall (home after four seconds) or stop. The script `above` gives them for the player, `mind` for the computer.
+-- There an attack strikes whoever it is meant for (range in metres, 2 for fists), abilities cost mana (`cost`) and are learned with a point for each level: send("learn", {object = id, n = 1}).
+-- Settings only for that: mana (300) and mana_level (45).
 -- Keys: the actions primary, ability_1 to ability_4 and market. Other scripts can send("hit", ..), send("heal", {object, amount}) and send("earn", {object, amount}).
 local set = self.data
 local body = self
 local function is_you() return player.body ~= nil and player.body.id == body.id end
 local you = is_you()
+-- The player walks as this figure. Seen from above there is no such player, and the figure walks by orders.
+local steered = you and player.exists
 local team = set.team or (if you then "player" else "enemy")
 local skill = math.clamp(set.skill or 0.5, 0, 1)
 local SHOT = { damage = 12, rest = 0.2, clip = 20, reload = 1.7, range = 42, speed = 70, size = 0.13 }
@@ -33,14 +39,16 @@ local field = player.data.field or { all = {}, turns = {}, left = 0 }
 player.data.field = field
 local all = field.all
 local home, turned = self.feet, self.rotation.y
-if you then home = player.position end
+if steered then home = player.position end
 local u = {
     who = body, kind = "champion", team = team, name = set.name or body.name, you = you or nil, at = home, tall = body.tall, wide = 0.45, aim = 0.62,
     max = set.health or 560, money = set.money or 0, total = 0, level = 1, items = {}, gives = {}, kills = 0, deaths = 0, helped = 0,
-    ready = { 0, 0, 0, 0 }, shield = 0, shield_until = 0, back_at = 0,
+    xp = 0, ready = { 0, 0, 0, 0 }, ranks = { 0, 0, 0, 0 }, points = 1, max_mana = set.mana or 300, abilities = abilities, shield = 0, shield_until = 0, back_at = 0,
 }
-u.health = u.max
+u.health, u.mana = u.max, u.max_mana
 all[self.id] = u
+-- Everything for a match that is seen from above.
+local A = { on = false, order = { kind = "stop" }, swing = 0, next = 0, look_until = 0, speed = 4.6 }
 
 local now_slow, slow_until, stun_until, boon, boon_until = 0, 0, 0, nil, 0
 local clip, reload_until, shot_at, last_shot = SHOT.clip, 0, 0, 0
@@ -72,12 +80,22 @@ local function play(names, how)
     return 0
 end
 
--- Figures of the character maker fight with their arms while their legs go on walking. Others play what they have with the whole body.
-local arms = moves.shootright ~= nil and moves.shootleft ~= nil
+-- Who has moves for it fights with the arms while the legs go on walking. Painted heroes strike and cast for what figures of the character
+-- maker have moves of their own for, so fast that the blow lands when the shot leaves. Others play what they have with the whole body.
+local own = moves.shootright ~= nil and moves.shootleft ~= nil
+local arms = own or moves.strike ~= nil
+local INSTEAD = { ShootRight = { "strike", 2.2 }, ShootLeft = { "strike", 2.2 }, Throw = { "strike", 2.2 }, CallDown = { "cast", 1.7 }, Ward = { "cast", 1.7 }, LiftUp = { "cast", 1.7 }, Flinch = { "hurt", 1.3 } }
+-- The move for this and how fast it goes, or nothing.
+local function move(name)
+    local has, other = moves[string.lower(name)], INSTEAD[name]
+    if has then return has, 1 end
+    return other and (moves[other[1]] or moves.strike), if other then other[2] else 1
+end
 local hand, aim_until, flinched = 1, 0, 0
 local function gesture(name, way, speed)
-    if not arms or u.hidden then return false end
-    body:animate(name, { upper = true, speed = speed or 1 })
+    local has, pace = move(name)
+    if not arms or u.hidden or not has then return false end
+    body:animate(has, { upper = true, speed = (speed or 1) * pace })
     if way then
         body:aim(way)
         aim_until = time() + 0.9
@@ -126,7 +144,8 @@ local function fire(way)
     clip -= 1
     hand = -hand
     if arms then
-        body:animate(if hand == 1 then moves.shootright else moves.shootleft, { upper = true, stays = 0.55 })
+        local has, pace = move(if own and hand == -1 then "ShootLeft" else "ShootRight")
+        body:animate(has, { upper = true, speed = pace, stays = if own then 0.55 else 0 })
         body:aim(way)
         aim_until = time() + 0.9
     end
@@ -155,9 +174,16 @@ local function friends(radius, call)
 end
 local function cast(n, way, to)
     local a = abilities[n]
-    if not a or u.hidden or u.level < a.level or time() < u.ready[n] or time() < stun_until then return false end
+    if not a or u.hidden or time() < u.ready[n] or time() < stun_until then return false end
+    if A.on then
+        if u.ranks[n] < 1 or u.mana < a.cost then return false end
+        u.mana -= a.cost
+        u.fights_until = time() + 1
+    elseif u.level < a.level then
+        return false
+    end
     u.ready[n] = time() + a.cooldown * math.max(0.4, 1 - gives("haste"))
-    local much = a.damage * power() * (if you then 1 else 0.6 + skill * 0.4)
+    local much = a.damage * power() * (if you then 1 else 0.6 + skill * 0.4) * (if A.on then 0.7 + 0.3 * u.ranks[n] else 1)
     local slow = a.slow and { a.slow, a.slow_seconds or 2 }
     local kind = a.does
     local pose = if kind == "bolt" or kind == "pull" then "Throw" elseif kind == "blast" or kind == "zone" then "CallDown" elseif kind == "shield" then "Ward" elseif kind == "heal" then "LiftUp" else nil
@@ -171,8 +197,8 @@ local function cast(n, way, to)
         -- It flies when the hand lets go of it.
         local function throw()
             if u.hidden then return end
-            u.at = if you then player.position else body.feet
-            shoot{ at = palm(way, 1), way = way, speed = a.speed or 36, left = a.range, damage = much, radius = a.radius, size = a.size or 0.34, color = a.color, effect = a.effect, slow = slow, stun = a.stun, pull = if kind == "pull" then a.pull or 12 else nil, width = 0.35, big = true, towers = 0.5 }
+            u.at = if steered then player.position else body.feet
+            shoot{ at = palm(way, 1), way = way, speed = (a.speed or 36) * (if A.on then 0.55 else 1), left = a.range, low = A.on or nil, trail = A.on or nil, damage = much, radius = a.radius, size = (a.size or 0.34) * (if A.on then 1.5 else 1), color = a.color, effect = a.effect, slow = slow, stun = a.stun, pull = if kind == "pull" then a.pull or 12 else nil, width = 0.35, big = true, towers = 0.5 }
         end
         if arms then after(0.13, throw) else throw() end
     elseif kind == "blast" or kind == "zone" then
@@ -188,11 +214,12 @@ local function cast(n, way, to)
         sound("dash", { at = u.at, volume = 0.7 })
         effect("teleport", u.at, { size = 0.6, color = a.color })
         local seconds = 0.28
-        if you then
+        if steered then
             player.velocity = go * (a.range / seconds) * 0.75 + vec(0, 3.2, 0)
         else
             body:stop_walking()
-            body:shove(go * a.range * 3.4)
+            body:shove(go * a.range * (if A.on then 5 else 3.4))
+            A.look_until = time() + seconds
         end
         local done, stop = {}, nil
         stop = every(0.04, function()
@@ -234,13 +261,16 @@ local function down(h)
     hurt_by = {}
     send("fallen", { id = self.id, name = u.name, kind = "champion", team = team, at = u.at, by = h.who, helpers = helpers, worth = math.floor(110 + 0.06 * u.total) })
     local push = unit(flat(u.at - (h.from or u.at + vec(0, 0, 1)))) * 4 + vec(0, 2, 0)
-    if not you then body:stop_walking() end
+    if not steered then body:stop_walking() end
+    A.order, A.target = { kind = "stop" }, nil
     if not pcall(function() body:fall(push) end) then play({ "defeat", "death", "die", "fall" }, { hold = true }) end
     if you then
+        sound("lose", { volume = 0.5 })
+        camera.shake(if steered then 0.6 else 0.2)
+    end
+    if steered then
         player.enabled = false
         player.velocity = vec(0, 0, 0)
-        sound("lose", { volume = 0.5 })
-        camera.shake(0.6)
     else
         after(2.5, function()
             if u.hidden then
@@ -251,13 +281,13 @@ local function down(h)
     end
 end
 local function back()
-    u.hidden, u.health, u.at = false, u.max, home
+    u.hidden, u.health, u.mana, u.at = false, u.max, u.max_mana, home
     now_slow, stun_until = 0, 0
     clip, reload_until = SHOT.clip, 0
     body:rest()
     if body.fallen then body:get_up() end
-    body.visible, body.solid = true, not you
-    if you then
+    body.visible, body.solid = true, not steered
+    if steered then
         player.position = home
         player.velocity = vec(0, 0, 0)
         player.enabled = not still
@@ -297,14 +327,14 @@ on("hit", function(h)
         push = unit(to) * math.min(h.pull, vector.magnitude(to) - 1.5) * 2.6 + vec(0, 4, 0)
     end
     if push then
-        if you then player.velocity = push + vec(0, 1, 0) else body:shove(push) end
+        if steered then player.velocity = push + vec(0, 1, 0) else body:shove(if A.on then vec(push.x, math.min(push.y, 2.5), push.z) else push) end
     end
     if much > 14 and u.health > 0 and time() > flinched + 0.7 and time() - last_shot > 0.3 then
         flinched = time()
         gesture("Flinch")
     end
     if you and much > 4 then
-        camera.shake(math.clamp(much / 120, 0.08, 0.5))
+        if steered then camera.shake(math.clamp(much / 120, 0.08, 0.5)) end
         sound("punch", { volume = math.clamp(much / 60, 0.2, 0.8), pitch = 0.9 })
     end
     if u.health <= 0 then down(h) end
@@ -328,14 +358,17 @@ on("earn", function(e)
     if e.object ~= self.id then return end
     u.money += e.amount
     u.total += e.amount
-    local n = level_from(u.total)
+    u.xp += e.xp or 0
+    local n = if A.on then math.min(level_from(u.xp), 18) else level_from(u.total)
     if n > u.level then
         local more = (n - u.level) * (set.health_level or 38)
+        u.points += n - u.level
+        u.max_mana += (n - u.level) * (set.mana_level or 45)
         u.level = n
         u.max += more
         if not u.hidden then u.health += more end
         if you then
-            effect("level-gain", player)
+            effect("level-gain", if steered then player else body)
             send("say", { words = `Level {n}`, seconds = 1.6 })
         end
     end
@@ -349,7 +382,7 @@ end)
 on("match_over", function()
     still = true
     body:stop_walking()
-    if you then player.enabled = false end
+    if steered then player.enabled = false end
 end)
 
 -- THE PLAYER
@@ -368,21 +401,30 @@ local function display()
     show("level", u.level)
     show("money", math.floor(u.money))
     local a, b = if u.level == 1 then 0 else needed(u.level - 1), needed(u.level)
-    show("next_level", math.floor((u.total - a) / (b - a) * 40) / 40)
+    show("next_level", math.floor(math.clamp(((if A.on then u.xp else u.total) - a) / (b - a), 0, 1) * 40) / 40)
     show("rounds", if time() < reload_until then 0 else clip)
     show("reloading", time() < reload_until)
-    show("stamina", math.floor(player.stamina * 20) / 20)
-    show("max_stamina", player.max_stamina)
+    if steered then
+        show("stamina", math.floor(player.stamina * 20) / 20)
+        show("max_stamina", player.max_stamina)
+    end
     local rows, same = {}, {}
     for i, a in abilities do
         local wait = math.max(0, u.ready[i] - time())
         local long = a.cooldown * math.max(0.4, 1 - gives("haste"))
-        local open = u.level >= a.level
+        local open = if A.on then u.ranks[i] > 0 else u.level >= a.level
         rows[i] = {
             icon = a.icon, name = a.name, key = input.label(`ability_{i}`), part = if open then math.ceil(wait / long * 30) / 30 else 0,
-            left = if not open then `Lv {a.level}` elseif wait > 0 then tostring(math.ceil(wait)) else "", ready = open and wait <= 0, shut = not open or wait > 0,
+            left = if not open then (if A.on then "" else `Lv {a.level}`) elseif wait > 0 then tostring(math.ceil(wait)) else "", ready = open and wait <= 0, shut = not open or wait > 0,
         }
-        same[i] = `{rows[i].part}{rows[i].left}{rows[i].key}`
+        if A.on then
+            rows[i].learn, rows[i].cost, rows[i].about = A.can_learn(i), a.cost, a.about
+            rows[i].rank = string.rep("•", u.ranks[i])
+            rows[i].dry = open and u.mana < a.cost
+            rows[i].ready = rows[i].ready and not rows[i].dry
+            rows[i].shut = not rows[i].ready
+        end
+        same[i] = `{rows[i].part}{rows[i].left}{rows[i].key}{rows[i].learn}{rows[i].rank}{rows[i].dry}`
     end
     local key = table.concat(same, "|")
     if shown.abilities ~= key then
@@ -400,6 +442,7 @@ local function display()
     show("back_in", if u.hidden then math.ceil(u.back_at - time()) else 0)
     show("dealt", if time() - (u.dealt_at or -9) < 0.9 then math.floor((u.dealt or 0) + 0.5) else 0)
     show("boon", if time() < boon_until then boon else "")
+    if A.on then A.display() end
 end
 
 -- What the middle of the view is on: a place, and the way there from the chest.
@@ -471,6 +514,195 @@ local function steer()
         body:aim(camera.direction)
         aim_until = time() + 0.3
     end
+end
+
+-- SEEN FROM ABOVE
+function A.reach() return SHOT.range * (1 + gives("range")) end
+function A.pace() return (set.speed or A.speed) * (1 + gives("speed")) * (if boon == "haste" and time() < boon_until then 1.3 else 1) * (if time() < slow_until then 1 - now_slow else 1) end
+function A.rest() return SHOT.rest / (1 + gives("quick")) end
+function A.go(to, near) body:walk_to(to, { speed = A.pace(), near = near or 0.12, soon = true }) end
+function A.can_learn(n)
+    local a = abilities[n]
+    if not a or u.points < 1 then return false end
+    if n == 4 then return u.ranks[4] < 3 and u.level >= a.level + 5 * u.ranks[4] end
+    return u.ranks[n] < 5 and u.ranks[n] < math.ceil(u.level / 2)
+end
+function A.learn(n)
+    if not A.can_learn(n) then return false end
+    u.points -= 1
+    u.ranks[n] += 1
+    return true
+end
+function A.strike(id)
+    local o = all[id]
+    shot_at, last_shot = time() + A.rest(), time()
+    A.swing += 1
+    local mine, quick = A.swing, math.min(A.rest(), 1)
+    local wait = 0.24 * quick
+    body:stop_walking()
+    body:watch(place(o))
+    gesture(if own and hand == -1 then "ShootLeft" else "ShootRight", nil, if own then 1 else 0.55 / quick)
+    hand = -hand
+    if o.kind == "champion" then u.fights_until = time() + 3 end
+    after(wait, function()
+        -- Whoever walks on before the blow falls hits nobody.
+        if A.swing ~= mine or u.hidden or not all[id] or (all[id].health or 1) <= 0 then return end
+        local much = SHOT.damage * (1 + 0.05 * (u.level - 1)) * (1 + gives("damage")) * (if boon == "power" and time() < boon_until then 1.25 else 1) * (if you then 1 else 0.8 + skill * 0.2)
+        local way = unit(flat(place(o) - u.at))
+        if SHOT.range <= 3 then
+            shoot{ unseen = true, at = place(o) + vec(0, 0.9, 0), from = u.at, way = way, to = id, speed = 0, left = 0, damage = much, color = color, big = true, towers = 0.9 }
+            sound("punch", { at = u.at, volume = if you then 0.5 else 0.25, pitch = 1.1 + math.random() * 0.15 })
+        else
+            shoot{ at = palm(way, 1), way = way, to = id, speed = math.min(SHOT.speed, 24), left = 60, damage = much, size = math.max(SHOT.size, 0.2), color = color, big = true, towers = 0.9 }
+            sound("whoosh", { at = u.at, pitch = 1.7 + math.random() * 0.2, volume = if you then 0.5 else 0.25 })
+        end
+    end)
+end
+-- Who stands nearest, and can be fought.
+function A.nearest(far_off, wild)
+    local best, most = nil, far_off
+    for id, o in all do
+        if o.team ~= team and not o.hidden and not o.unseen and (o.health or 1) > 0 and (wild or o.kind ~= "camp" and o.kind ~= "giant") then
+            local gap = far(place(o), u.at) - (o.wide or 0.5)
+            if gap < most then best, most = id, gap end
+        end
+    end
+    return best
+end
+function A.fight(id)
+    local o = all[id]
+    if not o or o.hidden or o.unseen or (o.health or 1) <= 0 then return false end
+    local reach = A.reach() + (o.wide or 0.5)
+    if far(place(o), u.at) <= reach then
+        if time() >= shot_at then
+            A.strike(id)
+        elseif time() > last_shot + 0.3 then
+            body:stop_walking()
+            body:watch(place(o))
+        end
+    elseif time() > last_shot + 0.24 then
+        body:watch()
+        A.go(place(o), reach - 0.25)
+    end
+    return true
+end
+function A.obey()
+    A.next = time() + 0.05
+    u.reach = A.reach()
+    u.strikes = SHOT.damage * (1 + 0.05 * (u.level - 1)) * (1 + gives("damage"))
+    if time() < stun_until then
+        A.swing += 1
+        return body:stop_walking()
+    end
+    if time() < A.look_until then return end
+    local o = A.order
+    if o.kind == "move" then
+        A.target = nil
+        body:watch()
+        if far(o.to, u.at) < 0.3 or o.since and time() > o.since and body.walking ~= "walking" then
+            A.order = { kind = "stop" }
+        else
+            A.go(o.to)
+            -- It takes a moment until the walking begins.
+            o.since = o.since or time() + 0.4
+        end
+    elseif o.kind == "attack" then
+        if not A.fight(o.target) then A.order = { kind = "stop" } end
+    elseif o.kind == "attack_move" then
+        if time() > (A.looked or 0) or not A.target then
+            A.looked = time() + 0.25
+            A.target = A.nearest(A.reach() + 2.5, false)
+        end
+        if not A.target or not A.fight(A.target) then
+            A.target = nil
+            body:watch()
+            if far(o.to, u.at) < 0.4 then A.order = { kind = "stop" } else A.go(o.to) end
+        end
+    elseif o.kind == "recall" then
+        body:stop_walking()
+        if (u.hurt or -9) > o.since then
+            A.order = { kind = "stop" }
+        elseif time() > o.since + 4 then
+            effect("teleport", u.at, { color = color })
+            body:move_to(home + vec(0, body.size.y * 0.5, 0))
+            effect("teleport", home, { color = color })
+            A.order = { kind = "stop" }
+        end
+    else
+        -- Whoever stands around defends the place.
+        if A.target and not A.fight(A.target) then A.target = nil end
+        if not A.target and time() > (A.looked or 0) then
+            A.looked = time() + 0.25
+            A.target = A.nearest(A.reach(), false)
+            if not A.target then
+                body:stop_walking()
+                body:watch()
+            end
+        end
+    end
+end
+function A.take(o)
+    if u.hidden or still then return end
+    if o.kind == "cast" then
+        local a = abilities[o.n]
+        if not a or not o.to then return end
+        local way = unit(flat(o.to - u.at))
+        if cast(o.n, way, ground(a, o.to)) then
+            A.swing += 1
+            if a.does ~= "shield" and a.does ~= "heal" then
+                body:stop_walking()
+                body:watch(u.at + way * 3)
+                A.look_until = math.max(A.look_until, time() + 0.22)
+            end
+            if A.order.kind == "recall" then A.order = { kind = "stop" } end
+        elseif you then
+            sound("cancel", { volume = 0.4 })
+        end
+        return
+    end
+    -- The same again must not stop a blow that is on its way.
+    if o.kind == "attack" and A.order.kind == "attack" and A.order.target == o.target then return end
+    if o.kind == "recall" then
+        if A.order.kind == "recall" or far(u.at, home) < 6 then return end
+        o.since = time()
+        effect("magic-circle", u.at, { size = 1, color = color })
+        if you then sound("magic-charge", { volume = 0.5 }) end
+    end
+    A.swing += if o.kind == "move" or o.kind == "stop" then 1 else 0
+    A.order, A.target, A.looked = o, nil, 0
+    A.obey()
+end
+function A.display()
+    show("mana", math.floor(u.mana))
+    show("max_mana", math.floor(u.max_mana))
+    show("points", u.points)
+    show("last_hits", u.last_hits or 0)
+    show("kills", u.kills)
+    show("deaths", u.deaths)
+    show("helped", u.helped)
+    show("recall", if A.order.kind == "recall" then math.clamp(math.floor((time() - A.order.since) * 10) / 40, 0, 1) else 0)
+    if A.items ~= #u.items then
+        A.items = #u.items
+        menu.set("items", u.item_rows or {})
+    end
+end
+function A.begin()
+    A.on = true
+    u.reach = A.reach()
+    -- What was made for the street is brought down to what can be seen from above.
+    if not (set.attack and set.attack.range) then SHOT.range = 6 end
+    if not (set.attack and set.attack.rest) then SHOT.rest, SHOT.damage = 1, math.max(SHOT.damage, 24) end
+    for i, a in abilities do
+        a.cost = a.cost or (if i == 4 then 100 else 50)
+        if a.does == "bolt" or a.does == "pull" or a.does == "blast" or a.does == "zone" then a.range = math.min(a.range, 12) end
+        if a.does == "dash" then a.range = math.min(a.range, 6) end
+        if a.radius then a.radius = math.min(a.radius, 7) end
+    end
+    u.reach, u.home, u.skill, u.lane, u.role, u.pace = SHOT.range, home, skill, set.lane or 1, set.role, set.speed or A.speed
+    on("order", function(o) if o.object == self.id then A.take(o) end end)
+    on("learn", function(l)
+        if l.object == self.id and A.learn(l.n) and you then sound("power_up", { volume = 0.4, pitch = 1.4 }) end
+    end)
 end
 
 -- THE COMPUTER
@@ -670,13 +902,14 @@ local function shoot_at()
 end
 
 function start()
+    if lanes() and lanes().view == "above" then A.begin() end
     if lanes() == nil then print("champion: the scene has no object with the script lanes, so nothing can be shot") end
     if you then
-        turned = player.yaw
+        if steered then turned = player.yaw end
         player.data.safe_until = nil
-        menu.show("hud-champion", { hero = u.name, abilities = {}, health = u.health, max_health = u.max, shield = 0, level = 1, money = 0, next_level = 0, rounds = SHOT.clip, clip = SHOT.clip, say = "", hint = "", foe = "", back_in = 0, boon = "", reloading = false })
+        menu.show(if A.on then "hud-above" else "hud-champion", { hero = u.name, abilities = {}, health = u.health, max_health = u.max, shield = 0, level = 1, money = 0, next_level = 0, rounds = SHOT.clip, clip = SHOT.clip, say = "", hint = "", foe = "", back_in = 0, boon = "", reloading = false })
         every(0.06, display)
-    else
+    elseif not A.on then
         after(self.id % 12 / 60, function()
             every(0.2, think)
             every(0.5, function()
@@ -691,7 +924,11 @@ function start()
         if u.hidden or still then return end
         local more = regen + gives("regen") + u.level * 0.3
         if boon == "mending" and time() < boon_until then more += u.max * 0.02 end
-        if far(u.at, home) < 13 then more += u.max * 0.12 end
+        if far(u.at, home) < (if A.on then 7 else 13) then
+            more += u.max * 0.12
+            u.mana = math.min(u.max_mana, u.mana + u.max_mana * 0.03)
+        end
+        u.mana = math.min(u.max_mana, u.mana + (2.4 + u.level * 0.25 + gives("flow")) * 0.25)
         u.health = math.min(u.max, u.health + more * 0.25)
     end)
 end
@@ -706,7 +943,7 @@ if you then
         end)
     end)
     on("hint", function(h) menu.set("hint", h.words or "") end)
-    on("cutscene_end", function() if u.hidden or still then player.enabled = false end end)
+    on("cutscene_end", function() if steered and (u.hidden or still) then player.enabled = false end end)
     -- Scripts for enemies hurt the player with this.
     on("hurt", function(from) send("hit", { object = self.id, damage = 30, from = from, by = "wild" }) end)
 end
@@ -721,7 +958,10 @@ function update(dt)
         if time() >= u.back_at then back() end
         return
     end
-    if you then
+    if A.on then
+        u.at = body.feet
+        if time() >= A.next then A.obey() end
+    elseif you then
         steer()
         -- Whoever falls off the map starts again at home.
         if u.at.y < home.y - 30 then down{ from = u.at } end
@@ -732,7 +972,7 @@ function update(dt)
 end
 
 function saving()
-    return { entry = u, clip = clip, lane = lane, mode = mode, boon = boon, boon_until = boon_until, still = still }
+    return { entry = u, order = A.order, clip = clip, lane = lane, mode = mode, boon = boon, boon_until = boon_until, still = still }
 end
 function loaded(s)
     field = player.data.field
@@ -743,5 +983,7 @@ function loaded(s)
     all[self.id] = u
     clip, lane, mode, boon, boon_until, still = s.clip, s.lane, s.mode, s.boon, s.boon_until, s.still
     if u.hidden then u.back_at = time() + 1 end
+    abilities = u.abilities or abilities
+    A.order, A.items = s.order or A.order, nil
     shown = {}
 end

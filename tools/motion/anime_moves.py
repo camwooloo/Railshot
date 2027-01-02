@@ -13,7 +13,7 @@ def _bones():
               (n + "Fingers", n + "Hand", (s * .4444, .9800, -.0119)), (n + "Grip", n + "Fingers", (s * .4650, .9505, -.0119)), (n + "UpperLeg", "Hips", (s * .0743, 1.0320, -.0005)), (n + "LowerLeg", n + "UpperLeg", (s * .0802, .5485, .0033)),
               (n + "Foot", n + "LowerLeg", (s * .0831, .0850, -.0138)), (n + "Toes", n + "Foot", (s * .0880, .0250, .0804))]
     return b
-BODY = Body(_bones(), heel=-.055, ball=.094)
+BODY = Body(_bones(), heel=-.055, ball=.094, toes=62)
 REST = 1.0671
 
 C = lambda p, at=0., n=1: math.cos(2 * math.pi * n * (p - at))

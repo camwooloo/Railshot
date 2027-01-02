@@ -264,26 +264,31 @@ impl Editor {
         });
         if let Some(from) = o.data.get("made").map(|m| m["from"].clone()) {
             w::section(ui, &c, "The map", icon::ROAD, true, |ui| {
-                let places: Vec<(String, String, String)> = crate::lanes::sceneries().iter().map(|s| ["name", "label", "about"].map(|k| s[k].as_str().unwrap_or_default().to_string()).into())
-                    .chain([("none".into(), "None".into(), "Empty ground, for a place of your own".into())]).collect();
-                let is = places.iter().position(|p| p.0 == from["scenery"].as_str().unwrap_or("gaslight")).unwrap_or(0);
+                // Seen from above it is always the same square, with another place around it.
+                let classic = from["layout"] == "classic";
+                let places: Vec<(String, String, String)> = (if classic { crate::lanes::above::places() } else { crate::lanes::sceneries() }).iter().map(|s| ["name", "label", "about"].map(|k| s[k].as_str().unwrap_or_default().to_string()).into())
+                    .chain((!classic).then(|| ("none".into(), "None".into(), "Empty ground, for a place of your own".into()))).collect();
+                let is = places.iter().position(|p| p.0 == from["scenery"].as_str().unwrap_or(if classic { "vale" } else { "gaslight" })).unwrap_or(0);
                 let now = (from["lanes"].as_u64().unwrap_or(3) as u32, from["length"].as_f64().unwrap_or(200.0) as f32, is, from["seed"].as_f64().unwrap_or(1.0) as f32);
                 let mut new = self.scene.map.filter(|m| m.0 == o.id).map_or(now, |m| m.1);
-                w::choice(ui, &c, "Lanes", &mut new.0, &[(1, "1"), (2, "2"), (3, "3"), (4, "4")]);
-                w::slider(ui, &c, "Length", "From one base to the other, without the bases", &mut new.1, (150.0, 360.0), " m", Some(200.0));
+                if !classic {
+                    w::choice(ui, &c, "Lanes", &mut new.0, &[(1, "1"), (2, "2"), (3, "3"), (4, "4")]);
+                    w::slider(ui, &c, "Length", "From one base to the other, without the bases", &mut new.1, (150.0, 360.0), " m", Some(200.0));
+                }
                 let words: Vec<(String, String)> = places.iter().map(|p| (p.1.clone(), p.2.clone())).collect();
                 if let Some(i) = w::list(ui, &c, "Scenery", "What kind of place it is. Another one also brings its own light", &places[new.2].1, &words) {
                     new.2 = i;
                 }
                 if places[new.2].0 != "none" {
-                    w::slider(ui, &c, "Houses", "Another number puts other houses along the streets", &mut new.3, (1.0, 50.0), "", Some(1.0));
+                    let (words, about) = if classic { ("Woods", "Another number puts other trees and stones between the lanes") } else { ("Houses", "Another number puts other houses along the streets") };
+                    w::slider(ui, &c, words, about, &mut new.3, (1.0, 50.0), "", Some(1.0));
                     new.3 = new.3.round();
                 }
                 self.scene.map = (new != now).then_some((o.id, new));
                 if new != now {
                     w::about(ui, &c, "Champions, rules, goods and everything you have added stay. Changes to single towers and houses of the map are lost. Undo brings them back.");
                     if w::wide(ui, &c, "Make the map anew", Some(icon::AGAIN), Kind::Main) {
-                        let mut map = json!({ "lanes": new.0, "length": new.1.round(), "seed": new.3 });
+                        let mut map = if classic { json!({ "seed": new.3 }) } else { json!({ "lanes": new.0, "length": new.1.round(), "seed": new.3 }) };
                         // The light stays as it is as long as the place does.
                         if new.2 != is {
                             map["scenery"] = json!(places[new.2].0);

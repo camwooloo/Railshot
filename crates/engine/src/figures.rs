@@ -3,9 +3,9 @@
 
 use crate::assets::Model;
 use crate::mesh::Vertex;
-use crate::rig::Figure;
+use crate::rig::{Figure, Share};
 use bytemuck::{Pod, Zeroable};
-use glam::{Vec3, Vec4};
+use glam::{Mat4, Vec3, Vec4};
 use wgpu::util::DeviceExt;
 
 const EACH: u64 = size_of::<Vertex>() as u64;
@@ -34,6 +34,35 @@ struct Kind {
     size: Vec3,
     joints: usize,
     reach: Vec3,
+    /// For each joint the ball around all corners that follow it, in metres.
+    balls: Vec<Vec4>,
+}
+
+/// The ball around the corners of every joint.
+fn balls(m: &Model, shares: &[Share], joints: usize) -> Vec<Vec4> {
+    let mut boxes = vec![(Vec3::INFINITY, Vec3::NEG_INFINITY); joints];
+    let corners = || m.mesh.vertices.iter().zip(shares).flat_map(|(v, s)| s.joints.iter().zip(s.parts).filter(|(_, p)| *p > 0).map(|(j, _)| (*j as usize, Vec3::from(v.pos) * m.size)));
+    for (j, p) in corners() {
+        boxes[j] = (boxes[j].0.min(p), boxes[j].1.max(p));
+    }
+    let mut balls: Vec<Vec4> = boxes.iter().map(|(a, b)| if a.x <= b.x { ((a + b) * 0.5).extend(0.0) } else { Vec4::splat(-1.0) }).collect();
+    for (j, p) in corners() {
+        balls[j].w = balls[j].w.max(p.distance(balls[j].truncate()));
+    }
+    balls
+}
+/// How far a shape in this pose gets from its middle, in parts of its size. No corner can be outside of all the balls that it follows.
+fn reach(balls: &[Vec4], pose: &Figure, size: Vec3) -> Vec3 {
+    let mut far = Vec4::ZERO;
+    for (b, [x, y, z]) in balls.iter().zip(pose).filter(|(b, _)| b.w >= 0.0) {
+        // All three directions at once.
+        let m = Mat4::from_cols(*x, *y, *z, Vec4::ZERO).transpose();
+        let at = m.x_axis * b.x + m.y_axis * b.y + m.z_axis * b.z + m.w_axis;
+        let wide = m.x_axis * m.x_axis + m.y_axis * m.y_axis + m.z_axis * m.z_axis;
+        far = far.max(at.abs() + Vec4::from(wide.to_array().map(f32::sqrt)) * b.w);
+    }
+    // A little more, for lines of ink around it.
+    far.truncate() * 1.02 / size
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -57,6 +86,8 @@ struct Slot {
     state: State,
     /// It has moved since it was last bent, because nobody saw it.
     late: bool,
+    /// How far it gets from its middle as it is now. A smaller place for it means fewer shadows to draw again.
+    reach: Vec3,
 }
 
 pub struct Figures {
@@ -88,7 +119,7 @@ impl Figures {
             let Some(r) = m.rig.as_ref().filter(|_| m.drawing.is_none()) else { continue };
             kinds.push(Kind {
                 mesh: first + i, rest: bases[i], count: m.mesh.vertices.len() as u32, shares: shares.len() as u32, size: m.size,
-                joints: r.joint_count(), reach: r.reach,
+                joints: r.joint_count(), reach: r.reach, balls: balls(m, &r.shares, r.joint_count()),
             });
             shares.extend_from_slice(&r.shares);
         }
@@ -129,7 +160,7 @@ impl Figures {
     }
     /// The mesh, first corner and reach of every figure, in the order of their numbers.
     pub fn meshes(&self) -> impl Iterator<Item = (usize, u32, Vec3)> {
-        self.slots.iter().map(|s| (self.kinds[s.kind].mesh, s.now, self.kinds[s.kind].reach))
+        self.slots.iter().map(|s| (self.kinds[s.kind].mesh, s.now, s.reach))
     }
 
     /// Find a place for each of these. The figures of one model always get the same places, in the same order.
@@ -150,7 +181,7 @@ impl Figures {
                     break;
                 }
                 self.room += self.kinds[k].count;
-                self.slots.push(Slot { kind: k, now: 0, joints: 0, pose: vec![], drawn: vec![], state: State::Still, late: false });
+                self.slots.push(Slot { kind: k, now: 0, joints: 0, pose: vec![], drawn: vec![], state: State::Still, late: false, reach: self.kinds[k].reach });
                 grown = true;
             }
         }
@@ -225,7 +256,14 @@ impl Figures {
             s.state = State::Moved;
         }
         s.pose.clone_from(pose);
+        let k = &self.kinds[s.kind];
+        let far = reach(&k.balls, pose, k.size);
+        s.reach = if far.is_finite() { far } else { k.reach };
         true
+    }
+
+    pub fn reach(&self, slot: usize) -> Vec3 {
+        self.slots[slot].reach
     }
 
     /// Work out the shapes that have changed. Returns which these are.
@@ -296,8 +334,7 @@ impl Figures {
 mod tests {
     use super::*;
     use crate::mesh::Mesh;
-    use crate::rig::{Rig, Share, tests::pole};
-    use glam::Mat4;
+    use crate::rig::{Rig, tests::pole};
     use std::sync::Arc;
 
     fn read(device: &wgpu::Device, queue: &wgpu::Queue, from: &wgpu::Buffer) -> Vec<Vertex> {
@@ -308,6 +345,40 @@ mod tests {
         to.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
         device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
         bytemuck::pod_collect_to_vec(&to.slice(..).get_mapped_range().unwrap())
+    }
+
+    /// Whatever somebody does, all of them is inside the room that is kept for them, and that is smaller than room for everything they can do.
+    #[test]
+    fn nobody_gets_out_of_their_room() {
+        let m = crate::character::Character::read("{}").unwrap().make().unwrap();
+        let rig = m.rig.as_ref().unwrap();
+        let all = balls(&m, &rig.shares, rig.joint_count());
+        let step = m.mesh.vertices.len() / 3000 + 1;
+        let (mut sum, mut n) = (0.0, 0.0);
+        for name in rig.names() {
+            let mut motion = crate::rig::Motion::default();
+            motion.play(rig, name, 1.0, true).unwrap();
+            for _ in 0..3 {
+                for _ in 0..30 {
+                    motion.step(rig, None, crate::rig::Going { scale: 1.0, ..Default::default() });
+                }
+                let pose = rig.figure(&motion.pose(rig, 1.0));
+                let room = reach(&all, &pose, m.size);
+                for i in (0..m.mesh.vertices.len()).step_by(step) {
+                    let p = rig.moved(&pose, i, Vec3::from(m.mesh.vertices[i].pos) * m.size) / m.size;
+                    assert!(p.abs().cmple(room + 1e-4).all(), "{name}: {p} is outside of {room}");
+                }
+                sum += (room * m.size).length() / (rig.reach * m.size).length();
+                n += 1.0;
+            }
+        }
+        let (pose, began) = (rig.figure(&rig.rest), std::time::Instant::now());
+        for _ in 0..1000 {
+            std::hint::black_box(reach(&all, std::hint::black_box(&pose), m.size));
+        }
+        println!("{:.2} µs for a pose", began.elapsed().as_secs_f32() * 1000.0);
+        println!("{:.2} of the room for everything", sum / n);
+        assert!(sum / n < 0.8);
     }
 
     /// Runs on the processor, with the graphics card that Windows pretends to have.

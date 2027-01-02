@@ -41,7 +41,7 @@ pub struct Job {
 pub const JOBS: [Job; 6] = [
     Job { name: "A whole game", about: "From one sentence to something you can play", icon: icon::GAMES },
     Job { name: "A character", about: "Face, hair, outfit and fight moves", icon: icon::PEOPLE },
-    Job { name: "A new look", about: "Any of 21 styles, or your own words", icon: icon::LOOK },
+    Job { name: "A new look", about: "Any of 23 styles, or your own words", icon: icon::LOOK },
     Job { name: "Music and sounds", about: "Every note written in the studio", icon: icon::MUSIC },
     Job { name: "Rules", about: "Doors, keys, enemies, spells", icon: icon::SCRIPT },
     Job { name: "A test run", about: "It plays your levels and reports back", icon: icon::TESTS },
@@ -82,7 +82,7 @@ pub struct Tool {
     pub asks: [&'static str; 3],
 }
 
-pub const TOOLS: [Tool; 12] = [
+pub const TOOLS: [Tool; 16] = [
     Tool {
         name: "Scene",
         title: "Build a scene",
@@ -105,6 +105,13 @@ pub const TOOLS: [Tool; 12] = [
         asks: ["Make a tall knight with a scarred face and short silver hair.", "Give the hero a torn red cape that moves in the wind.", "Make a baker who gives me a quest."],
     },
     Tool {
+        name: "Motions",
+        title: "Animate somebody",
+        about: "Over 200 movements to choose, change, join and give to anyone with arms and legs.",
+        icon: icon::MOTION,
+        asks: ["Give my hero a heavier walk that leans ahead a little.", "Make a vault over low walls that goes on into a sprint.", "Let the guard look around and scratch their head while waiting."],
+    },
+    Tool {
         name: "Looks",
         title: "Change the look",
         about: "The same scene can be a film, a comic or a cartoon.",
@@ -112,11 +119,25 @@ pub const TOOLS: [Tool; 12] = [
         asks: ["Make this look like a cosy autumn evening.", "Make it night, with fog and one warm lamp.", "Try three looks and show me a picture of each."],
     },
     Tool {
+        name: "Graphics",
+        title: "Tune the graphics",
+        about: "Materials, light, shadows and lenses, as in high-end games.",
+        icon: icon::GRAPHICS,
+        asks: ["Give this scene the best graphics my PC can run.", "Turn on ambient occlusion, motion blur and lens flares.", "Use plain materials in this game, without PBR."],
+    },
+    Tool {
         name: "Blocks",
         title: "Use building blocks",
         about: "About 90 ready-made houses, trees, walls and lamps.",
         icon: icon::BLOCKS,
         asks: ["Build a tower with stairs inside, five floors high.", "Wall the village in, with one gate.", "Make a wooden bridge over the river."],
+    },
+    Tool {
+        name: "Assets",
+        title: "Find real things",
+        about: "Thousands of detailed objects from NVIDIA's SimReady collection, with doors, drawers and arms that move.",
+        icon: icon::BOX,
+        asks: ["Furnish my workshop with real tools and shelves.", "Find a robot arm and let it wave at the player.", "Put a cabinet here whose drawers I can open."],
     },
     Tool {
         name: "Effects",
@@ -161,6 +182,13 @@ pub const TOOLS: [Tool; 12] = [
         asks: ["Make a Roblox obby with ten stages that get harder.", "Turn my open scene into a Roblox game with coins and a shop.", "Find out why my Roblox script doesn't open the door."],
     },
     Tool {
+        name: "Unreal",
+        title: "Move from Unreal",
+        about: "Bring your own Unreal Engine game here, with its levels, models, materials and lights.",
+        icon: icon::IMPORT,
+        asks: ["Bring my Unreal game into this project and show me its first level.", "Read the code of my Unreal game and write its rules for Railshot.", "Make the light of this level look as it did in Unreal."],
+    },
+    Tool {
         name: "AI tests",
         title: "Have it tested",
         about: "AI plays your game in the background, while you watch or do something else.",
@@ -175,7 +203,7 @@ pub struct Game {
     pub about: &'static str,
 }
 
-pub const GAMES: [Game; 13] = [
+pub const GAMES: [Game; 15] = [
     Game { id: "village-quest", name: "Village quest", about: "Third person" },
     Game { id: "neon-city", name: "Neon city", about: "First person" },
     Game { id: "side-platformer", name: "Side platformer", about: "Side view" },
@@ -189,6 +217,8 @@ pub const GAMES: [Game; 13] = [
     Game { id: "raider-keep", name: "Raider keep", about: "Fights" },
     Game { id: "rooftop-run", name: "Rooftop run", about: "Fast movement" },
     Game { id: "gaslight-lanes", name: "Gaslight lanes", about: "Lanes and champions" },
+    Game { id: "rune-vale", name: "Rune vale", about: "MOBA from above" },
+    Game { id: "target-town", name: "Target town", about: "Weapons" },
 ];
 
 /// The graphics styles that have a picture.
@@ -229,7 +259,7 @@ macro_rules! pictures {
 pictures!(
     "red-moor", "rainy-neon", "anime", "crimson-hall", "winter", "retro-pixel", "horror", "space", "golden-hour", "summer-road", "hand-painted",
     "low-poly", "noir", "comic-ink", "dreamy-pastel", "cartoon", "realistic-day", "overcast", "moonlit-night", "dark-anime", "dark-hall",
-    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "rooftop-run", "gaslight-lanes",
+    "village-quest", "neon-city", "side-platformer", "top-down-forest", "sky-islands", "dungeon-escape", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "wild-valley", "rooftop-run", "target-town", "gaslight-lanes", "rune-vale",
     "fallen-keep", "fallen-keep-red", "summer-road-dusk", "landing-bay", "gaslight",
 );
 

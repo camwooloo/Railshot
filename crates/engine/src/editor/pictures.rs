@@ -21,6 +21,9 @@ const WHO: [(&str, &str); 6] = [
     ("character/sky-mage", include_str!("../../../../characters/sky-mage.json")),
     ("character/thorn-queen-2d", include_str!("../../../../characters/thorn-queen-2d.json")),
 ];
+/// Names that begin like this are the ready characters to begin with, in the order of `character::CAST`, and a plain one.
+pub const CAST: &str = "cast/";
+const READY: &[u8] = include_bytes!("../../art/cast.jpg");
 /// The width and height of each of them.
 const SIDE: u32 = 192;
 const ACROSS: u32 = 12;
@@ -54,6 +57,12 @@ fn known(doc: &Doc, name: &str) -> Option<image::RgbImage> {
     let same = crate::character::Character::read(WHO[i].1).ok()? == doc.character(name).ok()?;
     let all = same.then(|| image::load_from_memory(PEOPLE).ok())??.to_rgb8();
     Some(image::imageops::crop_imm(&all, i as u32 * OWN, 0, OWN, OWN).to_image())
+}
+
+fn ready(who: &str) -> Option<image::RgbImage> {
+    let i = crate::character::CAST.iter().position(|c| c.0 == who).unwrap_or(crate::character::CAST.len()) as u32;
+    let all = image::load_from_memory(READY).ok()?.to_rgb8();
+    (i * OWN + OWN <= all.width()).then(|| image::imageops::crop_imm(&all, i * OWN, 0, OWN, OWN).to_image())
 }
 
 impl Pictures {
@@ -92,10 +101,10 @@ impl Pictures {
 
     pub fn get(&mut self, ctx: &egui::Context, doc: &Doc, name: &str) -> Option<Texture> {
         if !self.all.contains_key(name) {
-            let t = match name.strip_prefix(crate::kit::PREFIX) {
+            let t = if let Some(who) = name.strip_prefix(CAST) { ready(who).map(|i| texture(ctx, name, &i)) } else { match name.strip_prefix(crate::kit::PREFIX) {
                 Some(block) => self.block(block.split('/').next().unwrap_or(block)).map(|i| texture(ctx, name, &i)),
                 None => image::open(file(doc, name)).ok().map(|i| i.to_rgb8()).or_else(|| known(doc, name)).map(|i| texture(ctx, name, &i)),
-            };
+            } };
             self.all.insert(name.into(), t);
         }
         self.all[name].as_ref().map(|t| (t.id(), t.resolution_vec2()))
@@ -129,6 +138,11 @@ mod tests {
         std::fs::write(root.join("characters/forest-scout.json"), serde_json::to_string(&c).unwrap()).unwrap();
         assert!(known(&doc, WHO[1].0).is_none());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn every_ready_character_has_a_picture() {
+        assert!(crate::character::CAST.iter().map(|c| c.0).chain(["plain"]).all(|n| ready(n).is_some()));
     }
 
     #[test]

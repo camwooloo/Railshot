@@ -1,0 +1,41 @@
+{
+  "about": "The one who goes in first: short field jacket, teal scarf and light plates",
+  "height": 1.79,
+  "build": 0.55,
+  "stance": "bold",
+  "skin": "#e6bd9f",
+  "face": {
+    "jaw": 0.6,
+    "brows": 0.65,
+    "mood": 0.75
+  },
+  "eyes": {
+    "color": "#3aa79b",
+    "shape": "sharp",
+    "size": 0.35,
+    "open": 0.35
+  },
+  "hair": {
+    "style": "short",
+    "color": "#4a382e",
+    "pin": false,
+    "fringe": 0.4
+  },
+  "outfit": {
+    "top": "jacket",
+    "length": 0.25,
+    "waist": "belt",
+    "main": "#3d4650",
+    "second": "#b9ab90",
+    "accent": "#2fb5a6",
+    "scarf": "#2a8f86",
+    "cape": false,
+    "torn": 0
+  },
+  "armour": {
+    "amount": "light",
+    "style": "ranger",
+    "metal": "#59616d",
+    "accent": "#2fb5a6"
+  }
+}

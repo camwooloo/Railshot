@@ -56,7 +56,7 @@ local function fall(h)
     all[self.id] = nil
     effect("explosion", at + vec(0, size.y * 0.35, 0), { size = math.clamp(size.y / 5, 1, 2.6) })
     effect("smoke-column", at, { size = 0.8 })
-    if vector.magnitude(player.position - at) < 60 then camera.shake(0.7) end
+    if vector.magnitude(camera.position - at) < 60 then camera.shake(0.7) end
     self.visible, self.solid, self.light = false, false, 0
     -- What is left of it keeps burning for a while.
     for i = 1, 7 do
@@ -128,7 +128,7 @@ local function look()
     local M = player.data.lanes
     if not M then return end
     table.insert(M.shots, { at = u.at + vec(0, up, 0), speed = 26, to = best, team = team, who = self.id, damage = damage * (if o.kind == "champion" then 0.9 + row * 0.25 else 1.5), size = 0.42, color = color, big = true })
-    if vector.magnitude(player.position - u.at) < 45 then sound("magic-blast", { at = u.at + vec(0, up, 0), volume = 0.35, pitch = 1.3 }) end
+    if vector.magnitude(camera.position - u.at) < 45 then sound("magic-blast", { at = u.at + vec(0, up, 0), volume = 0.35, pitch = 1.3 }) end
     if o.you and row == 1 then sound("warning", { volume = 0.4 }) end
 end
 

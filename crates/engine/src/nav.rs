@@ -82,7 +82,8 @@ impl Grid {
         let test = hard(soft);
         let filter = QueryFilter::default().predicate(&test);
         let far = STEP_UP + 0.05 + DROP + 0.5;
-        let f = match physics.cast_ray_and_get_normal(&Ray::new(middle, Vec3::NEG_Y), far, true, filter) {
+        // A hair beside the middle: a ray that runs down right along the edge between two triangles of the land can miss both.
+        let f = match physics.cast_ray_and_get_normal(&Ray::new(middle + Vec3::new(0.0037, 0.0, 0.0023), Vec3::NEG_Y), far, true, filter) {
             None => Floor { from, low: from - far, stand: false },
             // It begins inside of something.
             Some((_, h)) if h.time_of_impact <= 0.0 => Floor { from, low: from, stand: false },
@@ -363,6 +364,7 @@ pub struct Walker {
     pub goal: Option<Goal>,
     pub state: State,
     pub speed: f32,
+    soon: bool,
     /// How near is near enough.
     pub near: f32,
     /// What they keep facing. Otherwise they look where they go.
@@ -532,7 +534,7 @@ impl World {
             let space = self.space_of(id);
             self.nav.change(space);
             let new = Walker {
-                room, goal: None, state: State::Arrived, speed: 2.5, near: 0.3, watch: None, way: Way::default(), meant: Vec3::ZERO, searching: false, again: 0.0,
+                room, goal: None, state: State::Arrived, speed: 2.5, soon: false, near: 0.3, watch: None, way: Way::default(), meant: Vec3::ZERO, searching: false, again: 0.0,
                 velocity: Vec3::ZERO, push: Vec3::ZERO, fall: 0.0, blocked: 0.0, tries: 0, seen_changes: 0,
             };
             self.nav.walkers.insert(id, new);
@@ -540,10 +542,19 @@ impl World {
         self.nav.walkers.get_mut(&id)
     }
 
-    pub fn walk_to(&mut self, id: u32, goal: Goal, speed: f32, near: f32) {
+    /// `soon` is for those whom a person sends around: they set out at once, straight ahead while the way is still searched.
+    pub fn walk_to(&mut self, id: u32, goal: Goal, speed: f32, near: f32, soon: bool) {
         if let Some(w) = self.walker(id) {
-            (w.speed, w.near) = (speed, near);
+            (w.speed, w.near, w.soon) = (speed, near, soon);
             if w.goal != Some(goal) {
+                let moved = match (w.goal, goal) {
+                    (Some(Goal::Place(a)), Goal::Place(b)) => a.distance(b) > 0.6,
+                    _ => true,
+                };
+                if soon && moved {
+                    w.way.points.clear();
+                    w.again = 0.0;
+                }
                 // A new place asks for a new way soon, but not for a hundred of them.
                 (w.goal, w.state, w.tries, w.blocked) = (Some(goal), State::Walking, 0, 0.0);
                 w.again = w.again.min(0.08);
@@ -749,6 +760,10 @@ impl World {
             }
         }
 
+        if let Some(to) = to.filter(|_| w.soon && w.searching && w.way.points.is_empty() && w.state != State::Arrived) {
+            wish = flat(to - feet).normalize_or_zero() * w.speed;
+        }
+
         // Keep apart from each other, and go around whoever comes the other way.
         let mut aside = Vec3::ZERO;
         let ahead = wish.normalize_or_zero();
@@ -780,7 +795,7 @@ impl World {
             }
         }
         let want = (wish + aside).clamp_length_max(w.speed.max(2.5));
-        w.velocity += (want - w.velocity) * (1.0 - (-STEP * if want == Vec3::ZERO { 14.0 } else { 9.0 }).exp());
+        w.velocity += (want - w.velocity) * (1.0 - (-STEP * if want == Vec3::ZERO { 14.0 } else if w.soon { 22.0 } else { 9.0 }).exp());
         if w.velocity.length_squared() < 1e-5 {
             w.velocity = Vec3::ZERO;
         }
@@ -844,7 +859,7 @@ impl World {
         if let Some(d) = look.and_then(Vec3::try_normalize) {
             let f = front(o.shape);
             let to = Quat::from_rotation_y(d.x.atan2(d.z) - f.x.atan2(f.z));
-            new = if turn.dot(to).abs() > 0.999_99 { turn } else { turn.slerp(to, 1.0 - (-STEP * 10.0).exp()) };
+            new = if turn.dot(to).abs() > 0.999_99 { turn } else { turn.slerp(to, 1.0 - (-STEP * if w.soon { 16.0 } else { 10.0 }).exp()) };
         }
         let middle = at + Vec3::Y * o.size[1] * 0.5;
         if middle.distance_squared(old) > 1e-10 || new != turn {
@@ -892,6 +907,20 @@ mod tests {
     }
     const ROOM: Room = Room { radius: 0.3, height: 1.8 };
 
+    /// Squares whose middles lie right on the edges between the triangles of the land are ground like all others.
+    #[test]
+    fn the_land_has_no_gaps() {
+        let mut s = Scene::default();
+        s.objects.clear();
+        crate::land::apply(&mut s, &serde_json::json!({"op": "land", "do": "make", "shape": "flat", "size": 64, "step": 0.5})).unwrap();
+        let mut w = World::new(&s, Rc::default());
+        go(&mut w, 0.1);
+        for radius in [0.5, 0.6, 0.7] {
+            let way = w.find_way(Room { radius, height: 1.8 }, Vec3::new(-20.0, 0.0, 3.1), Vec3::new(20.0, 0.0, -3.0));
+            assert!(way.whole, "{radius}");
+        }
+    }
+
     #[test]
     fn goes_around_a_wall_and_through_a_door() {
         // A wall across everything, with a door far to the side.
@@ -901,7 +930,7 @@ mod tests {
         assert!(way.points.iter().any(|p| (-2.1..-0.9).contains(&p.x) && p.z.abs() < 1.5), "through the door: {way:?}");
         assert!(way.points.len() <= 6, "with few turns: {way:?}");
         let id = walker(&mut w, [5.0, 0.0, 4.0]);
-        w.walk_to(id, Goal::Place(Vec3::new(5.0, 0.0, -4.0)), 4.0, 0.3);
+        w.walk_to(id, Goal::Place(Vec3::new(5.0, 0.0, -4.0)), 4.0, 0.3, false);
         go(&mut w, 6.0);
         let at = w.feet_of(id).unwrap();
         assert!(at.distance(Vec3::new(5.0, 0.0, -4.0)) < 0.35 && w.nav.walkers[&id].state == State::Arrived, "{at}");
@@ -920,7 +949,7 @@ mod tests {
         let (a, b) = (on(&w, 0.0, 18.0), on(&w, 0.0, 0.0));
         assert!(b.y > a.y + 2.0, "{a} {b}");
         let id = walker(&mut w, a.to_array());
-        w.walk_to(id, Goal::Place(b), 4.0, 0.3);
+        w.walk_to(id, Goal::Place(b), 4.0, 0.3, false);
         go(&mut w, 7.0);
         let at = w.feet_of(id).unwrap();
         assert!(at.distance(b) < 0.5, "up the hill: {at}, not {b}");
@@ -932,7 +961,7 @@ mod tests {
         w.physics_step();
         assert!(!w.find_way(ROOM, b, far).whole);
         // Far away from the player they wait.
-        w.walk_to(id, Goal::Place(a), 4.0, 0.3);
+        w.walk_to(id, Goal::Place(a), 4.0, 0.3, false);
         w.scene.load_distance = 50.0;
         w.keep_near(Vec3::X * 1000.0);
         go(&mut w, 1.0);
@@ -964,7 +993,7 @@ mod tests {
         let (from, to) = (Vec3::new(0.0, 0.0, 4.0), Vec3::new(0.0, 0.0, -4.0));
         assert!(!w.find_way(ROOM, from, to).whole);
         let id = walker(&mut w, [0.0, 0.0, 4.0]);
-        w.walk_to(id, Goal::Place(to), 3.0, 0.3);
+        w.walk_to(id, Goal::Place(to), 3.0, 0.3, false);
         go(&mut w, 3.0);
         assert!(w.nav.walkers[&id].state == State::Stuck && w.feet_of(id).unwrap().z > 0.0);
         // Up it goes, in a second.
@@ -986,8 +1015,8 @@ mod tests {
     fn two_who_meet_in_a_hall_get_past_each_other() {
         let mut w = world(vec![block([0.0, 1.5, 1.6], [30.0, 3.0, 0.3]), block([0.0, 1.5, -1.6], [30.0, 3.0, 0.3])]);
         let (a, b) = (walker(&mut w, [-6.0, 0.0, 0.0]), walker(&mut w, [6.0, 0.0, 0.0]));
-        w.walk_to(a, Goal::Place(Vec3::new(6.0, 0.0, 0.0)), 3.0, 0.3);
-        w.walk_to(b, Goal::Place(Vec3::new(-6.0, 0.0, 0.0)), 3.0, 0.3);
+        w.walk_to(a, Goal::Place(Vec3::new(6.0, 0.0, 0.0)), 3.0, 0.3, false);
+        w.walk_to(b, Goal::Place(Vec3::new(-6.0, 0.0, 0.0)), 3.0, 0.3, false);
         let mut nearest = f32::MAX;
         for _ in 0..50 {
             go(&mut w, 0.13);
@@ -1019,7 +1048,7 @@ mod tests {
         let mut w = world(vec![block([0.0, 1.5, 0.0], [50.0, 3.0, 0.3])]);
         let ids: Vec<u32> = (0..12).map(|i| walker(&mut w, [i as f32 * 1.5 - 9.0, 0.0, 6.0])).collect();
         for id in &ids {
-            w.walk_to(*id, Goal::Place(Vec3::new(0.0, 0.0, -9.0)), 4.0, 2.5);
+            w.walk_to(*id, Goal::Place(Vec3::new(0.0, 0.0, -9.0)), 4.0, 2.5, false);
         }
         let began = std::time::Instant::now();
         go(&mut w, 20.0);

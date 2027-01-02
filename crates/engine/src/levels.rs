@@ -97,14 +97,17 @@ pub fn prepare(meshes: &[(&Mesh, Vec<Range<u32>>, bool)]) {
         for _ in 0..threads {
             s.spawn(|| while let Some((mesh, parts, whole)) = meshes.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
                 mesh.simpler.get_or_init(|| Simpler::of(mesh, parts, *whole));
-                mesh.solid.get_or_init(|| crate::solid::blocks(mesh));
+                // Figures bend, so nothing is ever hidden behind what was solid at rest.
+                if !whole {
+                    mesh.solid.get_or_init(|| crate::solid::blocks(mesh));
+                }
             });
         }
     });
 }
 
 impl Simpler {
-    fn of(mesh: &Mesh, parts: &[Range<u32>], whole: bool) -> Self {
+    pub(crate) fn of(mesh: &Mesh, parts: &[Range<u32>], whole: bool) -> Self {
         let count: usize = parts.iter().map(|p| p.len() / 3).sum();
         let bytes: &[u8] = bytemuck::cast_slice(&mesh.vertices);
         let Some(points) = VertexDataAdapter::new(bytes, size_of::<crate::mesh::Vertex>(), 0).ok().filter(|_| count >= WORTH) else { return Self(vec![Cut::default()]) };
@@ -224,6 +227,20 @@ mod tests {
         assert!(steps >= 2, "{:?}", levels.off);
         assert_eq!(pick(&levels.off, 0.0), 0);
         assert_eq!(pick(&levels.off, 1e9), steps);
+    }
+
+    /// What the pieces for shooters cost: `cargo test -p railshot triangles_of_shooters -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn triangles_of_shooters() {
+        let names = crate::kit::all().filter(|b| b.theme == "tactical").map(|b| b.name.to_string());
+        for name in names.chain(crate::arms::ALL.iter().map(|a| format!("arms/{}/1", a.name))) {
+            let m = if name.starts_with("arms") { crate::arms::make(&name) } else { crate::kit::make(&crate::kit::model_name(&name, 1)) }.unwrap();
+            let whole = 0..m.mesh.indices.len() as u32;
+            let s = Simpler::of(&m.mesh, std::slice::from_ref(&whole), false);
+            let list: Vec<String> = s.0.iter().flat_map(|c| c.lists.iter().zip(&c.off).map(|(l, o)| format!("{} ({:.1} cm)", l[0].len() / 3, o * 100.0))).collect();
+            println!("{name:28} {:6} triangles, simpler: {}", whole.end / 3, list.join(", "));
+        }
     }
 
     #[test]
