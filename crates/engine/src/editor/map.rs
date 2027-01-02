@@ -230,6 +230,9 @@ fn tapped(ui: &Ui, a: &egui::Response) -> bool {
 impl Editor {
     /// Whether the scene is shown without roofs, which would hide everything from above, and in an even light.
     pub fn map_view(&self) -> (bool, bool) {
+        if self.building() {
+            return (false, self.bright());
+        }
         let open = self.desk() == Some(super::Desk::Map);
         (open, open && self.map.even && self.map.known.is_some())
     }
@@ -336,6 +339,7 @@ impl Editor {
         self.palette(ui, Rect::from_min_max(pos2(paper.left() + 14.0, canvas.bottom() + 8.0), paper.max - vec2(14.0, 12.0)));
         self.from_above(ui, view, doc);
         super::scene::speed(ui, &c, view.min + Vec2::splat(14.0), facts, actions);
+        self.way_in(ui, pos2(view.center().x, view.bottom() - 62.0));
         let right = Rect::from_min_max(pos2(view.right() + 14.0, body.top()), body.max);
         w::float(ui, &c, right, 24.0);
         w::column(ui, "map settings", right.shrink(14.0), |ui| self.map_settings(ui, doc, actions));

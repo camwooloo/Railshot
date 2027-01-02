@@ -4,7 +4,7 @@
 //! output, and passes everything on to a running engine through the engine's control link.
 
 // The description of `change_scene` is one large json.
-#![recursion_limit = "256"]
+#![recursion_limit = "512"]
 
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, JsonObject, ListToolsResult,
@@ -144,10 +144,14 @@ fn tools() -> Vec<Tool> {
                 "items": {
                     "type": "object",
                     "properties": {
-                        "op": { "type": "string", "enum": ["add", "place", "row", "scatter", "enemy", "weapons", "update", "delete", "environment", "scene", "cutscene", "land", "lanes", "match", "plan"], "description": "plan draws a map from above as rows of letters, or changes the one that is there with a few strokes, and builds the whole place with walls, stairs, doors, cover, coins, keys and enemies, see plan_guide; match changes a game with lanes: its heroes, abilities, rules, towers, creatures, shops and map, see lanes_guide; lanes makes a whole map for a match between two sides as in a MOBA, with streets, towers, bases, creatures, shops, troops and champions, best in an empty scene with a third_person player who is agile, and the style gaslight; land makes and sculpts hills, mountains and roads, one thing for each op, chosen with do; cutscene makes, changes or deletes a cutscene, see cutscene_guide; place puts one building block or model on a spot, row makes a line of them such as a fence, scatter spreads many over an area such as a forest, enemy puts somebody who fights on a spot, or makes the character with the id one, weapons lets the player hold and fire weapons in first person, see list_weapons" },
+                        "op": { "type": "string", "enum": ["add", "place", "row", "scatter", "enemy", "weapons", "update", "delete", "environment", "scene", "cutscene", "land", "lanes", "match", "plan", "snap"], "description": "snap puts things against what is near them, side against side and standing on the ground, as people do by hand when they build: give id or ids after adding or moving something roughly to its place; plan draws a map from above as rows of letters, or changes the one that is there with a few strokes, and builds the whole place with walls, stairs, doors, cover, coins, keys and enemies, see plan_guide; match changes a game with lanes: its heroes, abilities, rules, towers, creatures, shops and map, see lanes_guide; lanes makes a whole map for a match between two sides as in a MOBA, with streets, towers, bases, creatures, shops, troops and champions, best in an empty scene with a third_person player who is agile, and the style gaslight; land makes and sculpts hills, mountains and roads, one thing for each op, chosen with do; cutscene makes, changes or deletes a cutscene, see cutscene_guide; place puts one building block or model on a spot, row makes a line of them such as a fence, scatter spreads many over an area such as a forest, enemy puts somebody who fights on a spot, or makes the character with the id one, weapons lets the player hold and fire weapons in first person, see list_weapons" },
                         "block": { "type": "string", "description": "For place, row, scatter and enemy: a name from list_building_blocks, an imported model, or character/NAME. If left out, an enemy gets the look of its kind" },
                         "list": { "type": "array", "items": {}, "description": "For weapons: what the player carries, up to 9, each a name from list_weapons or {name, finish, damage and other settings of the script gun}. An empty list takes them away" },
                         "finish": { "type": "integer", "minimum": 1, "description": "For weapons: the colours of all that name none themselves" },
+                        "ids": { "type": "array", "items": { "type": "integer" }, "description": "For snap: several objects, one after the other" },
+                        "reach": { "type": "number", "description": "For snap: how near two sides have to be to meet, 0.4 m if left out" },
+                        "grid": { "type": "number", "description": "For snap: what places are rounded to where nothing is near, 0.25 m if left out, 0 for not at all" },
+                        "snap": { "type": "boolean", "description": "For place: also put it against what is near, like the change snap" },
                         "blocks": { "type": "array", "items": { "type": "string" }, "description": "For scatter: several to choose from. Name one twice to get more of it" },
                         "variant": { "type": "integer", "minimum": 1, "maximum": 999, "description": "Every number gives a different build or colour of the block. Row and scatter mix them if left out" },
                         "variants": { "type": "integer", "description": "For row and scatter: how many different ones to mix, 1 to 12" },
@@ -263,7 +267,11 @@ fn tools() -> Vec<Tool> {
                 "as": { "type": "string", "enum": ["game", "editor", "exported"], "description": "game (default): play it as its players will. editor: the scene in Railshot's editor. exported: start the program that export_game has made" },
                 "scene": text("Load this scene first, and begin with it. The start of the game if left out"),
             }), &[], false),
-        tool("play", "Start playing from the scene's start point.".into(), json!({}), &[], false),
+        tool("play", "Start playing, from the scene's start point or from any place.".into(),
+            json!({
+                "at": { "type": "array", "items": { "type": "number" }, "description": "[x, y, z] of the player's feet, to try out one part of a map at once. On the land, [x, z] stands on it" },
+                "yaw": number("The direction to look in, in degrees. 0 looks towards -Z"),
+            }), &[], false),
         tool("get_controls", "The game's actions with their keys and gamepad buttons, the names of all gamepad buttons, and whether a gamepad is connected.".into(), json!({}), &[], true),
         tool("set_controls", "Add or change actions that the player can do, such as dodge or open_map, with their keys and gamepad buttons. Scripts ask for them by name: input.pressed(\"dodge\"). Players can change the buttons themselves. Kept in controls.json.".into(),
             json!({

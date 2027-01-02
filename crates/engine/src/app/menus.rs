@@ -265,7 +265,7 @@ impl Engine {
         {
             return self.complain(&e);
         }
-        self.start_play();
+        self.start_play(&crate::save::Way::default());
         if let Some(p) = &self.play {
             p.game_mut().world.menus.close();
         }

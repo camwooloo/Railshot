@@ -30,7 +30,7 @@ enum Shelf {
 
 /// What a card on the shelf puts into the scene.
 #[derive(Clone, PartialEq)]
-enum Thing {
+pub(super) enum Thing {
     Shape(Shape),
     Light(LightKind),
     Model(String),
@@ -184,6 +184,7 @@ impl Editor {
         self.room(ui, body, doc);
         self.tools(ui, pos2(middle.center().x, middle.top() + 24.0));
         speed(ui, &c, middle.min, facts, actions);
+        self.way_in(ui, pos2(middle.center().x, middle.top() + 74.0));
         if let Some(way) = view::compass(ui, &c, pos2(middle.right() - 42.0, middle.top() + 42.0), &self.view()) {
             // Around what is selected, or what is in front.
             let at = doc.selected.and_then(|id| doc.scene.get(id)).map_or(self.eye + self.view().rot * Vec3::NEG_Z * 8.0, |o| o.pos());
@@ -715,7 +716,7 @@ impl Editor {
         });
     }
 
-    fn put(&mut self, doc: &mut Doc, thing: &Thing, at: Option<Vec3>) -> Result<(), String> {
+    pub(super) fn put(&mut self, doc: &mut Doc, thing: &Thing, at: Option<Vec3>) -> Result<(), String> {
         match thing {
             Thing::Model(name) => self.add_model(doc, name.clone(), at),
             Thing::Enemy(i) => self.add_enemy(doc, &foes::KINDS[*i], at),
@@ -890,7 +891,7 @@ fn sizes(s: [f32; 3]) -> String {
     format!("{} x {} x {} m", plain(s[0], 2), plain(s[1], 2), plain(s[2], 2))
 }
 
-fn shape_of(s: Shape) -> &'static str {
+pub(super) fn shape_of(s: Shape) -> &'static str {
     match s {
         Shape::None => icon::LAMP,
         Shape::Box => icon::CUBE,

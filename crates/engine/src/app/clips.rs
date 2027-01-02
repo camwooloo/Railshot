@@ -240,7 +240,7 @@ impl Engine {
     /// The game itself, played by these steps, with its displays.
     fn film_play(&mut self, el: &ActiveEventLoop, o: &Order, scene: &Scene, reel: &mut Reel) -> Result<(), String> {
         self.doc.take_scene(scene.clone(), "clip")?;
-        self.start_play();
+        self.start_play(&crate::save::Way::default());
         self.still = Some(0.0);
         self.ready_to_film(el)?;
         let dt = 1.0 / RATE as f32;

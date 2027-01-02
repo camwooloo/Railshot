@@ -133,6 +133,20 @@ pub fn place(name: &str) -> Result<&'static Place, String> {
 }
 
 impl Place {
+    /// What people need most to add to it by hand: one of each kind.
+    pub fn favourites(&self) -> Vec<String> {
+        let thing = |k: char| self.things.get(&k).and_then(|t| t.first()).map(|p| match p {
+            Piece::Simple(b, ..) | Piece::Sized(b, ..) | Piece::Above(b, ..) => b,
+        });
+        let all = [self.wall.as_ref(), thing('x'), thing('X'), self.stairs.as_ref().or(thing('s')), self.lamp.as_ref().map(|l| &l.block), self.green.first(), self.door.as_ref(), thing('b'), thing('o'), self.floor.as_ref()];
+        let mut out = vec![];
+        for b in all.into_iter().flatten().filter(|b| has(b)) {
+            if !out.contains(b) {
+                out.push(b.clone());
+            }
+        }
+        out
+    }
     /// Every block that it may be built of.
     pub fn models(&self) -> Vec<String> {
         let one = [&self.wall, &self.upper, &self.corner, &self.vine, &self.door, &self.arch, &self.window, &self.bars, &self.floor, &self.raised, &self.stairs, &self.ramp, &self.goal, &self.sign, &self.around];
