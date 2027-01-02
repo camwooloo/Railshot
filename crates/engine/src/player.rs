@@ -125,6 +125,8 @@ pub struct Player {
     pub pitch: f32,
     /// Where the body faces.
     pub facing: f32,
+    /// Whether the body looks where the view does, however it walks. Scripts turn it on while somebody aims.
+    pub strafes: bool,
     old_facing: f32,
     old_feel: Feel,
     feel: Feel,
@@ -142,6 +144,8 @@ pub struct Player {
     shrunk: bool,
     /// Scripts can stop the player from moving, for example in a menu.
     pub enabled: bool,
+    /// How fast they walk and run, as a share of the settings.
+    pub pace: f32,
     /// Nobody sees the figure, such as while it waits to be back.
     pub hidden: bool,
     /// Below this height the player comes back to the start.
@@ -193,8 +197,10 @@ impl Player {
             yaw,
             pitch: if settings.kind == PlayerKind::ThirdPerson { -0.22 } else { 0.0 },
             facing: yaw,
+            strafes: false,
             old_facing: yaw,
             enabled: true,
+            pace: 1.0,
             hidden: false,
             lowest: scene.roblox.as_ref().map_or(-40.0, |r| r.lowest / crate::roblox::STUDS - 40.0),
             centred: scene.roblox.is_some(),
@@ -358,7 +364,7 @@ impl Player {
             _ => (self.yaw, input.walk),
         };
         let agile = self.agile();
-        let speed = if input.run { s.run_speed } else { s.walk_speed };
+        let speed = self.pace * if input.run { s.run_speed } else { s.walk_speed };
         let wish = Quat::from_rotation_y(turn) * Vec3::new(walk.x, 0.0, -walk.y).clamp_length_max(1.0) * speed;
         let led = (agile.is_some() || self.act() == Act::Ride) && self.led(world, &input);
         match &agile {
@@ -375,6 +381,7 @@ impl Player {
                     self.facing += short_way(self.facing, (-self.velocity.x).atan2(-self.velocity.z)) * soon(18.0);
                 }
             }
+            _ if self.strafes => self.facing += short_way(self.facing, self.yaw) * (1.0 - (-STEP * 18.0).exp()),
             _ if wish.length_squared() > 0.01 => {
                 let to = (-wish.x).atan2(-wish.z);
                 self.facing += short_way(self.facing, to) * (1.0 - (-STEP * 14.0).exp());

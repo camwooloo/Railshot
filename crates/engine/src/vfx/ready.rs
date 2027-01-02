@@ -3,7 +3,7 @@
 use super::Effect;
 use std::sync::{Arc, LazyLock};
 
-const FILES: [(&str, &str); 41] = [
+const FILES: [(&str, &str); 44] = [
     ("campfire", include_str!("ready/campfire.json")),
     ("torch", include_str!("ready/torch.json")),
     ("candle", include_str!("ready/candle.json")),
@@ -22,6 +22,8 @@ const FILES: [(&str, &str); 41] = [
     ("electric-arc", include_str!("ready/electric-arc.json")),
     ("beam", include_str!("ready/beam.json")),
     ("ice-burst", include_str!("ready/ice-burst.json")),
+    ("spell-mark", include_str!("ready/spell-mark.json")),
+    ("ward", include_str!("ready/ward.json")),
     ("poison-cloud", include_str!("ready/poison-cloud.json")),
     ("fireflies", include_str!("ready/fireflies.json")),
     ("falling-leaves", include_str!("ready/falling-leaves.json")),
@@ -31,6 +33,7 @@ const FILES: [(&str, &str); 41] = [
     ("splash", include_str!("ready/splash.json")),
     ("landing-dust", include_str!("ready/landing-dust.json")),
     ("coin-sparkle", include_str!("ready/coin-sparkle.json")),
+    ("level-gain", include_str!("ready/level-gain.json")),
     ("level-up", include_str!("ready/level-up.json")),
     ("teleport", include_str!("ready/teleport.json")),
     ("black-hole", include_str!("ready/black-hole.json")),

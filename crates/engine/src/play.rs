@@ -66,6 +66,9 @@ impl Play {
         if scene.player.agile.is_some() {
             before.store.agile();
         }
+        if scene.objects.iter().any(|o| o.script.as_deref() == Some("champion") && scene.player.body == Some(o.id)) {
+            before.store.champion();
+        }
         (world.discord, world.store, world.session) = (before.discord, before.store, before.session);
         // The sounds folder is next to the scripts.
         let sounds = folder.with_file_name("sounds");

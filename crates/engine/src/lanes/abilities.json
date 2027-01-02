@@ -1,0 +1,16 @@
+[
+  {"name": "Frost ring", "icon": "snow", "does": "blast", "about": "Ice breaks out of the ground and slows everybody", "damage": 90, "cooldown": 13, "range": 26, "radius": 5, "wait": 0.4, "slow": 0.5, "slow_seconds": 3, "effect": "ice-burst", "color": "#9fe0ff"},
+  {"name": "Long shot", "icon": "target", "does": "bolt", "about": "One strong shot across the whole lane", "damage": 170, "cooldown": 16, "range": 85, "speed": 110, "size": 0.2},
+  {"name": "Thunder call", "icon": "bolt", "does": "blast", "about": "Lightning strikes a place and stuns", "damage": 130, "cooldown": 18, "range": 30, "radius": 3, "wait": 0.7, "stun": 1, "effect": "lightning-strike", "color": "#b8c8ff"},
+  {"name": "Poison cloud", "icon": "drop", "does": "zone", "about": "A cloud that hurts whoever stays in it", "damage": 190, "cooldown": 15, "range": 24, "radius": 4.5, "seconds": 5, "effect": "poison-cloud", "color": "#9be36a"},
+  {"name": "Fire trail", "icon": "flame", "does": "dash", "about": "Burns whoever stands in the way", "damage": 95, "cooldown": 12, "range": 12, "color": "#ff8a3c"},
+  {"name": "Grappling hook", "icon": "down", "does": "pull", "about": "Drags somebody far away to you", "damage": 40, "cooldown": 18, "range": 32, "pull": 20, "speed": 55},
+  {"name": "Stone skin", "icon": "shield", "does": "shield", "about": "Takes a great deal of harm for a short time", "damage": 320, "cooldown": 24, "seconds": 3},
+  {"name": "Guardian dome", "icon": "shield", "does": "shield", "about": "Shields every friend around", "damage": 150, "cooldown": 26, "seconds": 6, "radius": 12},
+  {"name": "Second wind", "icon": "heart", "does": "heal", "about": "Gives a good part of the own health back", "damage": 180, "cooldown": 20},
+  {"name": "Spring rain", "icon": "heart", "does": "heal", "about": "Heals every friend around", "damage": 90, "cooldown": 10, "radius": 11, "color": "#8affa0"},
+  {"name": "Scatter bomb", "icon": "flame", "does": "bolt", "about": "Flies slowly and bursts wide", "damage": 120, "cooldown": 14, "range": 30, "radius": 5.5, "speed": 20, "size": 0.5, "effect": "explosion"},
+  {"name": "Net", "icon": "lock", "does": "bolt", "about": "Holds one for a moment", "damage": 30, "cooldown": 14, "range": 28, "speed": 45, "stun": 1.3},
+  {"name": "Meteor", "icon": "star", "does": "blast", "about": "For the fourth place: slow to fall, and nothing is left where it does", "damage": 420, "cooldown": 80, "range": 40, "radius": 8, "wait": 1.6, "stun": 0.5, "effect": "explosion", "level": 5},
+  {"name": "Black hole", "icon": "moon", "does": "zone", "about": "For the fourth place: holds everybody in a place that hurts", "damage": 360, "cooldown": 90, "range": 26, "radius": 6, "seconds": 3.5, "slow": 0.9, "slow_seconds": 1, "effect": "black-hole", "color": "#b07aff", "level": 5}
+]

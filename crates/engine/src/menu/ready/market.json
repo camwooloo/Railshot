@@ -1,0 +1,28 @@
+{
+  "about": "A shop with cards for a champion: what it costs, what it does, what one has already. The script market fills it and hears \"buy\"",
+  "menu": true,
+  "pauses": true,
+  "behind": "back/60",
+  "enter": "grow",
+  "seconds": 0.2,
+  "values": {"title": "Shop", "money": 0, "owned": 0},
+  "examples": {"title": "The curio shop", "money": 960, "owned": 2, "goods": [{"number": 1, "name": "Polished brass", "icon": "target", "price": 400, "about": "Shots hurt 12% more", "have": true, "free": false}, {"number": 2, "name": "Thick coat", "icon": "shield", "price": 400, "about": "90 more health", "have": false, "free": true}, {"number": 3, "name": "Quick soles", "icon": "bolt", "price": 400, "about": "9% faster on foot", "have": false, "free": true}, {"number": 4, "name": "Warm broth", "icon": "heart", "price": 400, "about": "Gives back 4 health a second", "have": true, "free": false}, {"number": 5, "name": "Spark plug", "icon": "spark", "price": 400, "about": "Abilities are 15% stronger", "have": false, "free": true}, {"number": 6, "name": "Pocket watch", "icon": "clock", "price": 500, "about": "Abilities are ready 10% sooner", "have": false, "free": true}, {"number": 7, "name": "Night dropper", "icon": "drop", "price": 900, "about": "A seventh of the harm your shots do heals you", "have": false, "free": true}, {"number": 8, "name": "Long lens", "icon": "eye", "price": 900, "about": "Shots fly 25% further and hurt 10% more", "have": false, "free": true}, {"number": 9, "name": "Riveted vest", "icon": "lock", "price": 1100, "about": "A tenth less harm, 120 more health", "have": false, "free": true}]},
+  "elements": [
+    {"id": "panel", "kind": "box", "at": "center", "w": 1380, "h": 900, "style": "main"},
+    {"id": "head", "kind": "text", "in": "panel", "x": 56, "y": 36, "text": "{title}", "size": 50, "font": "title"},
+    {"id": "sub", "kind": "text", "in": "panel", "x": 58, "y": 100, "text": "{owned} things carried", "size": 22, "color": "muted"},
+    {"id": "purse", "kind": "box", "in": "panel", "at": "top_right", "x": 56, "y": 42, "h": 60, "flow": "row", "gap": 10, "pad": 14, "fill": "field/80"},
+    {"id": "coin", "kind": "picture", "in": "purse", "at": "left", "w": 30, "picture": "icon:spark", "color": "accent"},
+    {"id": "money", "kind": "text", "in": "purse", "at": "left", "text": "{money:0}", "size": 32, "weight": 700},
+    {"id": "list", "kind": "box", "in": "panel", "x": 36, "y": 146, "w": 1308, "h": 640, "flow": "grid", "columns": 3, "gap": 14, "pad": 12, "scroll": true, "each": "goods"},
+    {"id": "ware", "kind": "button", "in": "list", "w": 418, "h": 146, "needs": "free and money >= price", "do": ["send buy"]},
+    {"id": "ware-icon", "kind": "picture", "in": "ware", "at": "left", "x": 24, "w": 56, "picture": "icon:{icon}", "color": "accent"},
+    {"id": "ware-name", "kind": "text", "in": "ware", "at": "top_left", "x": 100, "y": 16, "text": "{name}", "size": 27},
+    {"id": "ware-about", "kind": "text", "in": "ware", "at": "top_left", "x": 100, "y": 52, "w": 300, "h": 50, "wrap": true, "align": "left", "text": "{about}", "size": 19, "color": "muted"},
+    {"id": "ware-price", "kind": "box", "in": "ware", "at": "bottom_left", "x": 100, "y": 10, "h": 34, "flow": "row", "gap": 8, "if": "free"},
+    {"id": "ware-coin", "kind": "picture", "in": "ware-price", "at": "left", "w": 22, "picture": "icon:spark", "color": "accent"},
+    {"id": "ware-cost", "kind": "text", "in": "ware-price", "at": "left", "text": "{price}", "size": 26, "weight": 700},
+    {"id": "ware-have", "kind": "text", "in": "ware", "at": "bottom_left", "x": 100, "y": 14, "text": "Carried", "size": 22, "color": "good", "if": "have"},
+    {"id": "back", "kind": "button", "in": "panel", "at": "bottom_right", "x": 48, "y": 28, "w": 240, "h": 66, "text": "Done", "style": "main", "do": ["close"], "first": true}
+  ]
+}

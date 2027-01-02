@@ -82,9 +82,9 @@ them in one step.
 | **Open world** | **Fights** | **Fast movement** |
 | <img src="docs/games/wild-valley.jpg" alt="A ruined tower in a green valley with autumn trees and mountains all around"> | <img src="docs/games/raider-keep.jpg" alt="Raiders surround an anime wanderer in the court of an old keep"> | <img src="docs/games/rooftop-run.jpg" alt="An anime runner on a roof high above a city, with lit signs ahead"> |
 | `--game wild-valley` | `--game raider-keep` | `--game rooftop-run` |
-| **First person, weapons** | | |
-| <img src="docs/games/target-town.jpg" alt="A rifle held in first person in a sunny training town with targets"> | | |
-| `--game target-town` | | |
+| **Lanes and champions** | **First person, weapons** | |
+| <img src="docs/games/gaslight-lanes.jpg" alt="A lane between brick houses at dusk, with an iron railway above"> | <img src="docs/games/target-town.jpg" alt="A rifle held in first person in a sunny training town with targets"> | |
+| `--game gaslight-lanes` | `--game target-town` | |
 
 `--game blank` is a meadow and a player for a game of your own. A scene can also have no player at all, when a script does
 everything.
@@ -151,7 +151,7 @@ in your own words, then change any of its settings and save it as your own. Thes
 
 - **Open worlds.** Land up to 8 km wide: choose mountains, a valley, a canyon or dunes, then raise, smooth, flatten and paint it with
   brushes, lead roads through it and plant forests, by hand or with AI. Only what is near the player is drawn, solid and alive.
-- **Building blocks.** About 130 detailed pieces, from timber houses, trees and mountains to shop fronts, cars, dungeon walls and
+- **Building blocks.** About 150 detailed pieces, from timber houses, trees and mountains to shop fronts, cars, dungeon walls and
   space domes, in several variants. They fit every style. Place one, a row, or a thousand scattered ones in a single step.
 - **Everything for a shooter to start with.** Eleven weapons and three gadgets in five finishes, gloved hands, and over 30 pieces for
   maps, all original and made in code. Press one on the Weapons shelf and the player holds it: aiming, recoil, scopes, reloading,
@@ -162,7 +162,7 @@ in your own words, then change any of its settings and save it as your own. Thes
   music changes over smoothly. AI tools can write, measure and change every note too.
 - **Sound without any work.** 55 built-in sounds, made by the engine itself: steps that suit the ground, landings, impacts, doors, coins,
   rain, wind and echo indoors. Your own WAV, OGG, MP3 and FLAC files go in a `sounds` folder.
-- **Visual effects you design yourself.** 41 are ready: fire, explosions, lightning, portals, healing, weather and more. Open the
+- **Visual effects you design yourself.** 44 are ready: fire, explosions, lightning, portals, healing, weather and more. Open the
   Effects page to take one apart or start your own: layers on a timeline, curves and colours over a particle's life, trails and bolts,
   with light, sound and a shake of the view. Give one to an object, or start it from a script with one line. The graphics card works
   out every particle by itself, and your AI tool can design them too.
@@ -175,6 +175,9 @@ in your own words, then change any of its settings and save it as your own. Thes
   along walls, rolls and gliding can be switched on too, and 26 sliders make it yours. Try it with `--game rooftop-run`.
 - **Enemies that think:** they patrol, see and hear, find their way around walls, call each other, take cover, surround you,
   search when they have lost you, and go home again. Four kinds, or any character of your own. AI tools place and test them too.
+- **Lanes, towers and champions.** One command, or one card on the shelf, makes a whole map for two sides, as in a MOBA: one to four
+  lanes, bases, towers, troops in waves, creatures, a shop, a small map, and champions with four abilities each that you change without
+  code. You play one of them and the computer plays all others, on both sides. Try it with `--game gaslight-lanes`.
 - **Ready-made scripts** for coins, keys, doors, springs, moving and crumbling platforms, checkpoints, creatures, talking
   people and goals. Give one to an object and it works.
 - **Lifelike light.** Sun and sky, bounced light, soft shadows, reflections, light shafts, fog, rain and snow, and

@@ -62,6 +62,8 @@ OBJECTS  `self` is the object the script belongs to (nil in a scene script).
   o.data        a table to keep anything in. Other scripts can read and change it. It starts with the object's `data`
                 from change_scene, so one script can serve many objects with different settings
   o:move_to(v)  place it there at once. Setting o.position moves it smoothly, and carries a player who stands on it
+  o:copy{position=p}    another object like this one, with what differs. Keep a hidden one in the scene as the pattern for many.
+                Its own model has to stand in the scene, so this is the way to make more of an imported model or a building block
   o:point(v)    where a point of it is in the world, measured from its middle
   o:hold(place, turn, point)  keeps it in front of the camera, such as a torch or a tool in the hand: place is right, up and ahead
                 in metres, turn is pitch, yaw and roll, point is what of it sits there (its middle without that). It needs solid=false.
@@ -73,6 +75,8 @@ ANIMATION  Imported characters stand, walk, run, jump and fall by themselves, by
   a model has them. So move them with o.position, turn them with o:look_at, and that is enough.
   o:animate("Wave")     plays one to its end over that, and returns its seconds. For attacks, greetings and hits.
                         o:animate("Death", {hold=true}) stays in the last pose, {speed=1.5} plays it faster
+                        {upper=true} plays it only with the arms and the chest, while the legs go on walking, and {stays=0.5} keeps its last
+                        pose for so many seconds. o:aim(direction) turns the chest there meanwhile, up and down too
                         {go=true} takes the character along where the movement goes and turns, for given motions such as vaults and turns
   o.animation = "Sit"   plays one again and again until it is nil again. "none" keeps still
   o:rest()              ends what o:animate has started.   o.playing is the name of what plays now, o.animations a list
@@ -110,8 +114,17 @@ ENEMIES  The ready-made script `enemy` does all of this: put it on a character, 
   on("beaten", ...)  somebody was beaten   on("spotted", function(id) ... end)  an enemy has seen someone
   on("enemies_left", function(n) ... end)  how many of the enemies are left, whenever that changes. 0 opens a gate, or wins the game
 
+LANES  A match between two sides as in a MOBA is ready-made: the change {"op": "lanes", "lanes": 3} in change_scene makes the map, and these scripts play it:
+  `lanes` (waves, money, shots, who wins), `tower`, `champion` (the player's body and the computer's, four abilities each), `camp`, `boon` and `market`.
+  New champions, abilities, rules, shops and places need no code: read lanes_guide and use the change {"op": "match"}. Own rules listen to on("fallen", ..), on("tower_down", ..), on("wave", ..)
+  and on("match_over", ..), and use send("hit", {object=id, damage=40, by="player", who=id, slow={0.4, 2}, stun=0.5}), send("heal", {object=id, amount=80}),
+  send("earn", {object=id, amount=50}), send("ward", {object=id, amount=100, seconds=5}) and send("surrender", "enemy").
+  player.data.field.all holds everybody who fights by id {kind, team, name, health, max, at, level, money}, player.data.lanes the match {time, wave, troops, sides, over}.
+  Everybody but the player is played by the computer.
+
 PLAYER   player.position (feet) player.velocity player.yaw player.pitch player.on_ground player.enabled
-         player.facing (where the body looks, in degrees like yaw) player.body (the object that shows the player, or nil)
+         player.facing (where the body looks, in degrees like yaw) player.strafes (true: it looks where the view does and steps to the side, for aiming) player.body (the object that shows the player, or nil)
+         player.pace is how fast they walk and run as a share of the settings: 0.5 slows down, 1.3 speeds up, 1 is as usual.
          player.exists, player.data. Compare with other == player.
          FAST MOVEMENT is there when the scene's player settings have `agile`. Q or the right bumper dashes, and Ctrl or pad_b crouches, slides
          out of a dash or down a hill, and dives when pressed twice in the air. Jump in the middle of a dash goes far, too early or too late
@@ -496,6 +509,19 @@ impl UserData for Handle {
         f.add_field_method_get("data", |lua, h| data(lua, &h.shared, h.id as u128, || h.read(|o| o.data.clone()).unwrap_or_default()));
     }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
+        // Another one like it, with what is different. Its script doesn't come along.
+        m.add_method("copy", |lua, h, fields: Option<Table>| {
+            let fields = fields.map_or(Ok(serde_json::json!({})), |t| lua.from_value(Value::Table(t)))?;
+            let w = &mut h.game.borrow_mut().world;
+            let old = Object { script: None, ..w.object(h.id).cloned().ok_or_else(|| h.gone())? };
+            let o = patched(&old, &fields, &w.library).map_err(lua_error)?;
+            let scripted = o.script.is_some();
+            let id = w.spawn(o).map_err(lua_error)?;
+            if scripted {
+                h.shared.born.borrow_mut().push(id);
+            }
+            Ok(Handle { id, game: h.game.clone(), shared: h.shared.clone() })
+        });
         m.add_method("move_to", |_, h, v: Vector| {
             h.place(from_lua(v)?, h.pose()?.1, true);
             Ok(())
@@ -546,6 +572,10 @@ impl UserData for Handle {
             let speed = how.as_ref().and_then(|t| t.get::<Option<f32>>("speed").transpose()).transpose()?.unwrap_or(1.0);
             let hold = how.as_ref().and_then(|t| t.get::<Option<bool>>("hold").transpose()).transpose()?.unwrap_or(false);
             let speed = finite(speed)?;
+            if how.as_ref().and_then(|t| t.get::<Option<bool>>("upper").transpose()).transpose()?.unwrap_or(false) {
+                let stays = finite(how.as_ref().and_then(|t| t.get::<Option<f32>>("stays").transpose()).transpose()?.unwrap_or(0.0))?;
+                return h.mover(|m| m.motion.play_upper(&m.rig, &name, speed, stays))?.map_err(lua_error);
+            }
             let go = how.as_ref().and_then(|t| t.get::<Option<bool>>("go").transpose()).transpose()?.unwrap_or(false);
             h.mover(|m| {
                 let seconds = m.motion.play(&m.rig, &name, speed, hold)?;
@@ -554,6 +584,10 @@ impl UserData for Handle {
                 }
                 Ok(seconds)
             })?.map_err(lua_error)
+        });
+        m.add_method("aim", |_, h, to: Option<Vector>| {
+            let to = to.map_or(Ok(Vec3::ZERO), from_lua)?;
+            h.mover(|m| m.motion.aim(to))
         });
         m.add_method("joint", |_, h, name: String| {
             h.mover(|m| m.rig.hinge(&name).map(|i| m.motion.joint(&m.rig, i)).ok_or_else(|| no_joint(&m.rig, &name)))?.map_err(lua_error)
@@ -785,6 +819,11 @@ impl UserData for PlayerHandle {
             p.0.borrow_mut().player.face(finite(v)?.to_radians());
             Ok(())
         });
+        f.add_field_method_get("strafes", |_, p| Ok(p.0.borrow().player.strafes));
+        f.add_field_method_set("strafes", |_, p, on: bool| {
+            p.0.borrow_mut().player.strafes = on;
+            Ok(())
+        });
         // The object that shows the player.
         f.add_field_method_get("body", |_, p| {
             let g = p.0.borrow();
@@ -801,6 +840,12 @@ impl UserData for PlayerHandle {
         f.add_field_method_get("enabled", |_, p| Ok(p.0.borrow().player.enabled));
         f.add_field_method_set("enabled", |_, p, v: bool| {
             p.0.borrow_mut().player.enabled = v;
+            Ok(())
+        });
+        // How fast the player walks and runs, as a share of the settings. For things that slow down or speed up.
+        f.add_field_method_get("pace", |_, p| Ok(p.0.borrow().player.pace));
+        f.add_field_method_set("pace", |_, p, v: f32| {
+            p.0.borrow_mut().player.pace = finite(v)?.clamp(0.0, 10.0);
             Ok(())
         });
         f.add_field_method_get("data", |lua, p| data(lua, &p.1, PLAYER, BTreeMap::new));

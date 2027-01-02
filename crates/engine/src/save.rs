@@ -248,6 +248,7 @@ pub struct Store {
     controls: RefCell<Rc<Controls>>,
     /// The game has somebody who moves fast.
     agile: Cell<bool>,
+    champion: Cell<bool>,
     taste: Cell<Option<Taste>>,
     /// Goes up with every change of a setting or button.
     revision: Cell<u64>,
@@ -326,9 +327,17 @@ impl Store {
             self.set_usual(usual);
         }
     }
+    /// Somebody plays a champion, whose abilities need buttons.
+    pub fn champion(&self) {
+        if !self.champion.replace(true) {
+            let usual = self.usual.borrow().clone();
+            self.set_usual(usual);
+        }
+    }
     /// The list of the game has changed.
     pub fn set_usual(&self, usual: Controls) {
         let usual = if self.agile.get() { usual.with_agile() } else { usual };
+        let usual = if self.champion.get() { usual.with_champion() } else { usual };
         let mut mixed = usual.clone();
         for (name, (keys, pad)) in &self.own.borrow().buttons {
             if let Some(a) = mixed.find_mut(name) {

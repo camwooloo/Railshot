@@ -282,13 +282,13 @@ fn part(ui: &mut Ui, c: &Palette, e: &mut Element, s: &Screen, doc: &Doc, write:
         many_words(ui, c, if e.kind == Kind::Input { "Hint while it is empty" } else { "Words" }, &mut e.text, std::mem::take(write));
     }
     match e.kind {
-        Kind::Bar | Kind::Ring | Kind::Slider | Kind::Switch | Kind::Choice | Kind::Input => value(ui, c, e, s),
+        Kind::Bar | Kind::Ring | Kind::Slider | Kind::Switch | Kind::Choice | Kind::Input | Kind::Map => value(ui, c, e, s),
         Kind::Key => {
             words(ui, c, "Action", "The action of the game whose key it shows, such as use or jump", &mut e.action);
         }
         _ => {}
     }
-    if matches!(e.kind, Kind::Picture | Kind::Button | Kind::Bar | Kind::Ring) {
+    if matches!(e.kind, Kind::Picture | Kind::Button | Kind::Bar | Kind::Ring | Kind::Map) {
         picture(ui, c, if e.kind == Kind::Bar { "Made of" } else { "Picture" }, &mut e.picture, doc, true);
         if e.kind == Kind::Picture && !e.picture.starts_with("icon:") {
             w::choice(ui, c, "", &mut e.fit, Fit::ALL);

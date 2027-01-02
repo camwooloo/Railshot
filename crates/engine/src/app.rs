@@ -370,6 +370,8 @@ struct Engine {
     lit: u64,
     started: Instant,
     last_frame: Instant,
+    /// The time of the picture while the game stands still between exact steps, for pictures of chosen moments.
+    still: Option<f64>,
     last_hud: Option<Instant>,
     playing_since: Instant,
     note: Option<(String, Instant)>,
@@ -472,6 +474,7 @@ impl Engine {
             lit: 0,
             started: now,
             last_frame: now,
+            still: None,
             last_hud: None,
             playing_since: now,
             note: None,
@@ -666,6 +669,7 @@ impl Engine {
 
     /// A new game from the start of the open scene.
     fn start_play(&mut self) {
+        self.still = None;
         // It goes on with the same group of players.
         let discord = self.play.take().map(|p| std::mem::take(&mut p.game_mut().world.discord)).unwrap_or_default();
         self.go_on(Before { discord, store: self.store.clone(), session: Session::default() }, None, &Way::default());
@@ -1129,7 +1133,7 @@ impl Engine {
         }
         let real = (now - self.last_frame).as_secs_f32();
         self.last_frame = now;
-        let dt = real.min(0.1);
+        let dt = if self.still.is_some() && self.play.is_some() { 0.0 } else { real.min(0.1) };
 
         self.read_pad();
         let mut input = self.moves(dt);
@@ -1188,6 +1192,8 @@ impl Engine {
         let view = self.view();
         let exposure = self.exposure();
         let scene = self.play.is_some() || self.bench.is_some() || picture || self.editor.shows_scene();
+        // The game's own time, so that patterns and water stand still and move on together with everything else.
+        let time = self.time();
         let Some(renderer) = &mut self.renderer else {
             if let Some(c) = &mut self.card {
                 c.show()?;
@@ -1195,7 +1201,7 @@ impl Engine {
             }
             return Ok(());
         };
-        let drawn = if scene { renderer.render(&view, self.film_time.unwrap_or((now - self.started).as_secs_f32()), exposure)? } else { renderer.render_interface()? };
+        let drawn = if scene { renderer.render(&view, time as f32, exposure)? } else { renderer.render_interface()? };
         let waited = renderer.waited;
         // Without a graphics card one picture can take longer than it is kept, so this counts from its end.
         self.last_drawn = Instant::now();
@@ -1244,6 +1250,11 @@ impl Engine {
         if let Some(d) = &mut self.discord {
             d.update(&mut p.game_mut().world.discord, settings, &self.doc.scene.name);
         }
+    }
+
+    /// What moves by itself in a picture goes by this.
+    fn time(&self) -> f64 {
+        self.film_time.map(f64::from).or(self.still.filter(|_| self.play.is_some())).unwrap_or_else(|| self.started.elapsed().as_secs_f64())
     }
 
     /// One frame of the running game.
@@ -1545,14 +1556,15 @@ impl Engine {
         ctx.set_zoom_factor(if playing { 1.0 } else { railshot_front::home::zoom(points) });
         let out = if let Some(p) = &self.play {
             let game = p.game();
-            let hint = !self.in_menu && (!self.captured || self.playing_since.elapsed() < Duration::from_secs(8));
-            let counter = self.face.as_ref().is_none_or(|f| f.game.project.show_fps);
+            // Chosen moments are for pictures, where neither belongs.
+            let hint = self.still.is_none() && !self.in_menu && (!self.captured || self.playing_since.elapsed() < Duration::from_secs(8));
+            let counter = self.still.is_none() && self.face.as_ref().is_none_or(|f| f.game.project.show_fps);
             let (hint, makers) = (hint && game.cutscene.is_none() && self.face.is_none(), self.face.is_none());
             let filmed = game.cutscene.as_ref().is_some_and(|c| c.cut.films());
             let overlay = &self.overlay;
             let (stats, bench, captured, near) = (self.stats, self.bench.is_some(), self.captured, self.pointer.y < 0.12);
             drop(game);
-            let (elsewhere, mut first, time) = (captured || self.over_bar(), true, self.started.elapsed().as_secs_f64());
+            let (elsewhere, mut first, time) = (captured || self.over_bar(), true, self.time());
             ctx.run_ui(raw, |ui| {
                 asks = frame::Asks::default();
                 overlay.paint(&ui.ctx().layer_painter(egui::LayerId::background()), ui.ctx().content_rect(), 0);
@@ -1754,7 +1766,7 @@ impl Engine {
 
     /// A picture from here, in frames that nobody sees.
     fn still(&mut self, view: View, exposure: f32) -> Result<Option<crate::render::Image>, String> {
-        let time = self.started.elapsed().as_secs_f32();
+        let time = self.time() as f32;
         let Some(r) = &mut self.renderer else { return Ok(None) };
         let window = !r.offscreen();
         if window {
@@ -2320,7 +2332,7 @@ impl Engine {
                     let p = &mut p.game_mut().player;
                     p.turn(n("yaw").map_or(p.yaw, f32::to_radians), n("pitch").map_or(p.pitch, f32::to_radians));
                 }
-                let keys = r.args["keys"].as_array().map(|k| k.iter().filter_map(|k| Some(k.as_str()?.to_lowercase())).collect()).unwrap_or_default();
+                let keys: Vec<String> = r.args["keys"].as_array().map(|k| k.iter().filter_map(|k| Some(k.as_str()?.to_lowercase())).collect()).unwrap_or_default();
                 let input = Input {
                     walk: Vec2::new(n("right").unwrap_or(0.0), n("forward").unwrap_or(0.0)).clamp_length_max(1.0),
                     run: r.args["run"] == true,
@@ -2330,6 +2342,12 @@ impl Engine {
                     ..Default::default()
                 };
                 let left = n("seconds").unwrap_or(1.0).clamp(0.0, 30.0);
+                if r.args["exact"] == true {
+                    let result = self.step_exactly(el, input, &keys, left);
+                    let _ = r.reply.send(result);
+                    return;
+                }
+                self.still = None;
                 self.walk = Some(Walk { input, left, keys, reply: r.reply });
                 return;
             }
@@ -2337,6 +2355,29 @@ impl Engine {
         }
         let result = self.answer(el, &r.command, &r.args);
         let _ = r.reply.send(result);
+    }
+
+    /// Moves the game on by exactly this time, and lets it stand still until it is asked again.
+    fn step_exactly(&mut self, el: &ActiveEventLoop, input: Input, keys: &[String], seconds: f32) -> Result<Value, String> {
+        let time = self.time();
+        self.still = Some(time + seconds as f64);
+        let press = |s: &Self, down: bool| {
+            if let Some(p) = &s.play {
+                keys.iter().for_each(|k| p.game_mut().world.input.press(k, down));
+            }
+        };
+        press(self, true);
+        // What a tool holds down counts like the keys of a player.
+        let held = if keys.is_empty() { Input::default() } else { self.moves(0.0) };
+        let input = Input { jump: input.jump || held.jump, hold: input.hold || held.hold, crouch: held.crouch, dash: held.dash, ..input };
+        let steps = (seconds * 60.0).ceil().max(1.0);
+        for i in 0..steps as usize {
+            self.advance(Instant::now(), seconds / steps, Input { jump: input.jump && i == 0, dash: input.dash && i == 0, ..input }, el)?;
+        }
+        press(self, false);
+        let mut result = self.player();
+        merge(&mut result, self.log(20));
+        Ok(result)
     }
 
     fn answer_open(&mut self, args: &Value) -> Result<Value, String> {
@@ -2476,7 +2517,7 @@ impl Engine {
                 // Reflections use the picture before, so there has to be one.
                 self.frame(true, el)?;
                 // Upscaling needs several frames, during which nothing in the game may move.
-                let (view, time, exposure) = (self.view(), self.started.elapsed().as_secs_f32(), self.exposure());
+                let (view, time, exposure) = (self.view(), self.time() as f32, self.exposure());
                 let renderer = self.renderer.as_mut().ok_or("the graphics card is not ready")?;
                 let frames = if args["as_is"] == true { 0 } else { renderer.frames_to_settle() };
                 // For checking upscaling: the camera slides to this place at so many metres a second, at 120 frames a second.
@@ -2672,6 +2713,7 @@ impl Engine {
                 Ok(json!({ "cutscene": name, "seconds": cut.seconds, "moments": seen, "notes": cut.troubles(&self.doc.scene, &self.doc.library),
                     "width": sheet.width, "height": sheet.height, "png": base64::prelude::BASE64_STANDARD.encode(sheet.png()?) }))
             }
+            "lanes_guide" => Ok(json!({ "guide": crate::lanes::rules::guide(), "match": crate::lanes::change::summary(&self.doc.scene) })),
             "script_guide" => Ok(json!({ "guide": script::guide() })),
             "read_script" => {
                 let source = script::source(&self.doc.scripts(), text("name")?)?;

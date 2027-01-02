@@ -130,7 +130,7 @@ impl Doc {
     /// Load the models that these changes name. Returns with an error if one can't be found.
     pub fn load_for(&mut self, ops: &[Value]) -> Result<(), String> {
         let folder = self.root.join("models");
-        let names: Vec<String> = ops.iter().flat_map(models_of).collect();
+        let names: Vec<String> = ops.iter().flat_map(|op| models_of(&crate::lanes::change::whole(&self.scene, op))).collect();
         self.make_blocks(names.iter().map(|n| n.as_str()));
         for name in names {
             if Rc::make_mut(&mut self.library).need(&folder, &name)? {
@@ -348,6 +348,15 @@ impl Doc {
     /// Write out what a change means here: a style's name becomes its settings.
     pub fn resolve(&self, op: &Value) -> Result<Value, String> {
         let mut op = op.clone();
+        // A map of lanes brings the style of its scenery with it.
+        if let Some((name, own)) = crate::lanes::style(&op) {
+            (op["style"], op["environment"]) = (name, own);
+        }
+        if op["op"] == "match" && op["map"].is_object() {
+            let mut map = op["map"].clone();
+            map["op"] = json!("lanes");
+            op["map"] = self.resolve(&map)?;
+        }
         if let Some(name) = op["style"].as_str() {
             let Value::Object(mut all) = json!(self.graphics_style(name)?) else { return Err("internal error".into()) };
             if let Some(own) = op["environment"].as_object() {
@@ -1006,6 +1015,13 @@ pub fn models_of(op: &Value) -> Vec<String> {
     if op["op"] == "enemy" && op["id"].is_null() {
         return vec![full_name(&crate::foes::block(op), op["variant"].as_u64().unwrap_or(1))];
     }
+    if op["op"] == "lanes" {
+        let all: std::collections::BTreeSet<String> = crate::lanes::ops(op).unwrap_or_default().iter().flat_map(models_of).collect();
+        return all.into_iter().collect();
+    }
+    if op["op"] == "match" {
+        return crate::lanes::change::models(op);
+    }
     if !matches!(op["op"].as_str(), Some("place" | "row" | "scatter")) {
         return vec![];
     }
@@ -1254,6 +1270,8 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
         "scatter" => scatter(scene, op, library),
         "land" => crate::land::apply(scene, op),
         "enemy" => crate::foes::change(scene, op, library),
+        "lanes" => crate::lanes::change(scene, op, library),
+        "match" => crate::lanes::change::change(scene, op, library),
         "weapons" => crate::arms::change(scene, op, library),
         "delete" => {
             let id = id(op)?;

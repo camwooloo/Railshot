@@ -393,6 +393,12 @@ pub fn built_in() -> Vec<Style> {
             clouds: 0.15, haze: 3.5, mist: Rgb::hex(0x4c3e40), mist_density: 0.009, shafts: 0.5, saturation: 1.0, contrast: 1.20, exposure: 1.0, bloom: 0.30, halo: 0.48, sharpness: 0.4, figure_light: 0.45, embers: 0.35,
             shadow_tint: Rgb::hex(0xfdf6f4), highlight_tint: Rgb::hex(0xfff8f6), vignette: 0.40, ..drawn.clone()
         }),
+        style("gaslight", "A city at dusk after the rain, half painted: amber sky, teal shade, wet cobbles and hundreds of warm windows. For mysteries and for games with lanes, with the blocks of the theme gaslight", Environment {
+            stars: 0.25, clouds: 0.72, cloud_strokes: 0.5, sky_top: Rgb::hex(0x24506a), sky_horizon: Rgb::hex(0xc9a27c), sky_ground: Rgb::hex(0x3a3632), sky_strength: 1.3, ambient: Rgb::hex(0x9ab4bc), ambient_strength: 0.55,
+            sun_strength: 2.2, sun_color: Rgb::hex(0xffc08a), sun_turn: -62.0, sun_height: 27.0, sun_softness: 1.5, wetness: 0.4, mist: Rgb::hex(0x5a6a6c), mist_density: 0.003, haze: 1.3,
+            shafts: 1.0, dust: 0.2, bloom: 0.12, halo: 0.14, sharpness: 0.4, contrast: 1.06, saturation: 1.12, exposure: 1.4, bounce: 1.3, occlusion: 1.1, texture_detail: 0.6, weathering: 0.45,
+            rim_light: 0.45, figure_light: 0.42, shadow_tint: Rgb::hex(0xdcecee), highlight_tint: Rgb::hex(0xfff2e0), vignette: 0.25, tone: Tone::Film, adapt: 0.0, ..day.clone()
+        }),
         style("ink-pop", "Like a fashion drawing in ink on a pale page: flat clean tones, no haze, and a line of pure colour beside every figure. Made for characters with the setting drawn at 1, in plain clothes of today", Environment {
             tone: Tone::None, adapt: 0.0, contrast: 1.0, saturation: 1.05, sky_top: Rgb::hex(0xe9ecf2), sky_horizon: Rgb::hex(0xf7f7f9), sky_ground: Rgb::hex(0xeceef4), clouds: 0.0, haze: 0.0, mist_density: 0.0, weathering: 0.0,
             sun_strength: 2.4, sun_color: Rgb::hex(0xffffff), sun_turn: 165.0, sun_height: 42.0, sun_softness: 0.1, exposure: 1.15, ambient: Rgb::hex(0xc4cdea), ambient_strength: 0.45, bloom: 0.0, grain: 0.0, color_edge: 2.4, color_edge_uneven: 0.85, color_edge_left: Rgb::hex(0x3fb4cf), color_edge_right: Rgb::hex(0xc9303f), ..drawn.clone()

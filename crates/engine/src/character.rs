@@ -35,10 +35,10 @@ pub const CAST: [(&str, &str); 12] = [
     ("tailor", include_str!("character/cast/tailor.json")),
     ("kite-flyer", include_str!("character/cast/kite-flyer.json")),
 ];
-/// The settings of a character that is in the engine: one of these, or an enemy.
+/// The settings of a character that is in the engine: one of these, an enemy, or a champion of the lanes.
 pub fn built_in(full: &str) -> Option<&'static str> {
     let name = full.strip_prefix(PREFIX)?;
-    CAST.iter().find(|c| c.0 == name).map(|c| c.1).or_else(|| crate::foes::look(full))
+    CAST.iter().find(|c| c.0 == name).map(|c| c.1).or_else(|| crate::foes::look(full)).or_else(|| crate::lanes::look(full))
 }
 
 /// How a character is drawn.

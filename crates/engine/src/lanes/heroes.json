@@ -1,0 +1,38 @@
+[
+  {"name": "Tallow", "team": "player", "health": 560, "attack": {"damage": 12}, "abilities": [
+    {"name": "Lamp oil", "icon": "flame", "does": "bolt", "about": "A burning flask that bursts", "damage": 75, "cooldown": 8, "radius": 3.2, "speed": 32, "range": 34, "effect": "small-blast"},
+    {"name": "Rush", "icon": "bolt", "does": "dash", "about": "Rushes ahead and hurts whoever stands in the way", "damage": 50, "cooldown": 11, "range": 9},
+    {"name": "Warding light", "icon": "shield", "does": "shield", "about": "Takes harm for five seconds", "damage": 160, "cooldown": 18, "seconds": 5},
+    {"name": "Falling star", "icon": "star", "does": "blast", "about": "Strikes a whole square", "damage": 250, "cooldown": 60, "range": 34, "radius": 6.5, "wait": 0.9, "stun": 0.8, "effect": "explosion", "level": 5}
+  ]},
+  {"name": "Juniper", "team": "player", "health": 500, "attack": {"damage": 10, "rest": 0.2, "clip": 24}, "abilities": [
+    {"name": "Warm hands", "icon": "heart", "does": "heal", "about": "Heals friends nearby", "damage": 110, "cooldown": 13, "radius": 9},
+    {"name": "Cold snap", "icon": "snow", "does": "zone", "about": "A place that hurts and slows down", "damage": 110, "cooldown": 12, "range": 28, "radius": 3.6, "seconds": 3, "slow": 0.4, "effect": "ice-burst"},
+    {"name": "Lantern veil", "icon": "shield", "does": "shield", "about": "Takes harm, for friends nearby too", "damage": 110, "cooldown": 20, "seconds": 5, "radius": 9},
+    {"name": "Morning bell", "icon": "bell", "does": "heal", "about": "Heals everybody around by a lot", "damage": 340, "cooldown": 70, "radius": 14, "level": 5}
+  ]},
+  {"name": "Brandt", "team": "player", "health": 760, "attack": {"damage": 17, "rest": 0.34, "clip": 12, "range": 30}, "abilities": [
+    {"name": "House rules", "icon": "hourglass", "does": "pull", "about": "A chain that drags somebody near", "damage": 45, "cooldown": 14, "range": 24, "pull": 12, "stun": 0.4, "speed": 40},
+    {"name": "Shoulder in", "icon": "bolt", "does": "dash", "about": "Runs through a crowd", "damage": 70, "cooldown": 12, "range": 10, "stun": 0.5},
+    {"name": "Riveted", "icon": "shield", "does": "shield", "about": "Takes a lot of harm", "damage": 230, "cooldown": 18, "seconds": 5},
+    {"name": "Closing time", "icon": "bell", "does": "blast", "about": "Shakes the whole street around a place", "damage": 200, "cooldown": 65, "range": 10, "radius": 8, "wait": 0.5, "stun": 1.4, "effect": "shockwave", "level": 5}
+  ]},
+  {"name": "Vesper", "team": "enemy", "health": 500, "attack": {"damage": 13, "rest": 0.24, "clip": 16}, "abilities": [
+    {"name": "High note", "icon": "wave", "does": "bolt", "about": "A sharp wave that bursts", "damage": 85, "cooldown": 8, "radius": 2.8, "speed": 38, "range": 36, "effect": "ice-burst"},
+    {"name": "Hush", "icon": "snow", "does": "zone", "about": "A place that hurts and slows down", "damage": 120, "cooldown": 13, "range": 28, "radius": 4, "seconds": 3, "slow": 0.45, "effect": "ice-burst"},
+    {"name": "Curtain", "icon": "shield", "does": "shield", "about": "Takes harm for five seconds", "damage": 140, "cooldown": 19, "seconds": 5},
+    {"name": "Last aria", "icon": "moon", "does": "blast", "about": "A storm over a whole square", "damage": 260, "cooldown": 65, "range": 32, "radius": 6.5, "wait": 1, "effect": "lightning-strike", "level": 5}
+  ]},
+  {"name": "Moth", "team": "enemy", "health": 480, "attack": {"damage": 10, "rest": 0.15, "clip": 28}, "abilities": [
+    {"name": "Flit", "icon": "wave", "does": "dash", "about": "Rushes ahead and hurts whoever stands in the way", "damage": 55, "cooldown": 8, "range": 10},
+    {"name": "Dust", "icon": "spark", "does": "bolt", "about": "Glowing dust that slows down", "damage": 60, "cooldown": 9, "radius": 3, "speed": 30, "range": 30, "slow": 0.35},
+    {"name": "Borrowed glow", "icon": "heart", "does": "heal", "about": "Takes a little of the light back as health", "damage": 120, "cooldown": 16},
+    {"name": "Blackout", "icon": "eye", "does": "blast", "about": "Everybody in a square stands still for a moment", "damage": 170, "cooldown": 70, "range": 30, "radius": 6, "wait": 0.8, "stun": 1.5, "level": 5}
+  ]},
+  {"name": "Calder", "team": "enemy", "health": 780, "attack": {"damage": 17, "rest": 0.34, "clip": 12, "range": 30}, "abilities": [
+    {"name": "Anchor chain", "icon": "lock", "does": "pull", "about": "A chain that drags somebody near", "damage": 45, "cooldown": 14, "range": 24, "pull": 12, "stun": 0.4, "speed": 40},
+    {"name": "Ram", "icon": "bolt", "does": "dash", "about": "Runs through a crowd", "damage": 70, "cooldown": 12, "range": 10, "stun": 0.5},
+    {"name": "Cold iron", "icon": "shield", "does": "shield", "about": "Takes harm, for friends nearby too", "damage": 170, "cooldown": 20, "seconds": 5, "radius": 8},
+    {"name": "Tower falls", "icon": "bell", "does": "blast", "about": "Shakes the whole street around a place", "damage": 210, "cooldown": 65, "range": 12, "radius": 8, "wait": 0.6, "stun": 1.2, "effect": "shockwave", "level": 5}
+  ]}
+]

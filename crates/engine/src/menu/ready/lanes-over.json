@@ -1,0 +1,33 @@
+{
+  "about": "The end of a game with lanes: who has won, and what every champion did. The script lanes shows it",
+  "menu": true,
+  "pauses": false,
+  "behind": "back/70",
+  "enter": "rise",
+  "seconds": 0.5,
+  "back": [],
+  "values": {"result": "Victory", "winner": "", "took": "0:00", "won": true},
+  "examples": {"result": "Victory", "winner": "Copper wins", "took": "11:24", "won": true, "rows": [{"name": "Ash", "team": "Copper", "color": "#ff9a3c", "kills": 9, "deaths": 3, "helped": 4, "money": 4210}, {"name": "Juniper", "team": "Copper", "color": "#ff9a3c", "kills": 4, "deaths": 5, "helped": 8, "money": 3120}, {"name": "Brandt", "team": "Copper", "color": "#ff9a3c", "kills": 3, "deaths": 4, "helped": 6, "money": 2890}, {"name": "Vesper", "team": "Mint", "color": "#36f0c0", "kills": 6, "deaths": 6, "helped": 2, "money": 3380}, {"name": "Moth", "team": "Mint", "color": "#36f0c0", "kills": 4, "deaths": 5, "helped": 5, "money": 2740}, {"name": "Calder", "team": "Mint", "color": "#36f0c0", "kills": 2, "deaths": 5, "helped": 3, "money": 2300}]},
+  "elements": [
+    {"id": "result", "kind": "text", "at": "top", "y": 120, "text": "{result}", "size": 130, "font": "title", "outline": 3},
+    {"id": "winner", "kind": "text", "at": "top", "y": 282, "text": "{winner} after {took}", "size": 32, "color": "muted"},
+    {"id": "table", "kind": "box", "at": "center", "y": 40, "w": 1120, "h": 500, "style": "main", "flow": "column", "gap": 6, "pad": 30},
+    {"id": "titles", "kind": "box", "in": "table", "stretch": "width", "h": 40},
+    {"id": "t1", "kind": "text", "in": "titles", "at": "left", "x": 20, "text": "Champion", "size": 20, "color": "muted"},
+    {"id": "t2", "kind": "text", "in": "titles", "at": "right", "x": 480, "w": 110, "align": "center", "text": "Taken down", "size": 20, "color": "muted"},
+    {"id": "t3", "kind": "text", "in": "titles", "at": "right", "x": 340, "w": 110, "align": "center", "text": "Was out", "size": 20, "color": "muted"},
+    {"id": "t4", "kind": "text", "in": "titles", "at": "right", "x": 200, "w": 110, "align": "center", "text": "Helped", "size": 20, "color": "muted"},
+    {"id": "t5", "kind": "text", "in": "titles", "at": "right", "x": 40, "w": 130, "align": "center", "text": "Earned", "size": 20, "color": "muted"},
+    {"id": "rows", "kind": "box", "in": "table", "stretch": "width", "h": 390, "flow": "column", "gap": 6, "each": "rows"},
+    {"id": "row", "kind": "box", "in": "rows", "stretch": "width", "h": 58, "fill": "field/60"},
+    {"id": "r-name", "kind": "text", "in": "row", "at": "left", "x": 20, "text": "{name}", "size": 26, "weight": 700},
+    {"id": "r-team", "kind": "text", "in": "row", "at": "left", "x": 300, "text": "{team}", "size": 22, "color": "muted"},
+    {"id": "r2", "kind": "text", "in": "row", "at": "right", "x": 480, "w": 110, "align": "center", "text": "{kills}", "size": 26},
+    {"id": "r3", "kind": "text", "in": "row", "at": "right", "x": 340, "w": 110, "align": "center", "text": "{deaths}", "size": 26},
+    {"id": "r4", "kind": "text", "in": "row", "at": "right", "x": 200, "w": 110, "align": "center", "text": "{helped}", "size": 26},
+    {"id": "r5", "kind": "text", "in": "row", "at": "right", "x": 40, "w": 130, "align": "center", "text": "{money}", "size": 26, "color": "accent"},
+    {"id": "buttons", "kind": "box", "at": "bottom", "y": 70, "h": 76, "flow": "row", "gap": 20},
+    {"id": "again", "kind": "button", "in": "buttons", "w": 320, "h": 76, "text": "Play again", "style": "main", "do": ["restart"], "first": true},
+    {"id": "leave", "kind": "button", "in": "buttons", "w": 320, "h": 76, "text": "Leave", "do": ["quit"]}
+  ]
+}

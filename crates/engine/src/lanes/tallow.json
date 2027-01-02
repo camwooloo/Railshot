@@ -1,0 +1,12 @@
+{
+  "about": "A lamp keeper who throws burning oil",
+  "height": 1.8,
+  "build": 0.5,
+  "stance": "bold",
+  "skin": "#c98f6b",
+  "face": {"jaw": 0.6, "brows": 0.6, "mood": 0.6, "mark": "freckles"},
+  "eyes": {"color": "#ff9a3c", "open": 0.5, "tilt": 0.5},
+  "hair": {"style": "short", "color": "#8a3b1e", "tips": "#e0822e", "pin": false},
+  "outfit": {"top": "jacket", "waist": "belt", "cut": "coat", "main": "#6b3323", "second": "#2c2a30", "accent": "#d9a04e", "scarf": "#e0a23a", "cape": false, "torn": 0.15},
+  "armour": {"amount": "light", "style": "ranger", "metal": "#8a6238", "accent": "#d9a04e"}
+}

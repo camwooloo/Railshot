@@ -125,7 +125,7 @@ impl Motion {
             self.steps.now = Some(n);
             return Some((Some(n.clip), rate));
         }
-        let goes = self.clip.filter(|c| Some(*c) == rig.role(WALK) || Some(*c) == rig.role(RUN) || Some(*c) == rig.sprint());
+        let goes = self.clip.filter(|_| !self.stride.back).filter(|c| Some(*c) == rig.role(WALK) || Some(*c) == rig.role(RUN) || Some(*c) == rig.sprint());
         let stands = self.clip.is_some() && self.clip == rig.role(IDLE);
         let with_way = |name: &str| rig.find(name).filter(|c| rig.paths.get(c).is_some_and(|p| p.len() > 2));
         let begin = |clip: usize, setting_off: bool, metres: f32| (Now { clip, setting_off, begun: false, gone: metres, doubt: 0.0 }, moment(&rig.paths[&clip], metres, !setting_off) * rig.clips[clip].seconds);

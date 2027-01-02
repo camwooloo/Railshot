@@ -168,7 +168,10 @@ impl Figures {
     pub fn assign(&mut self, wanted: &[usize]) -> (Vec<Option<usize>>, bool) {
         let kinds: Vec<Option<usize>> = wanted.iter().map(|m| self.kinds.iter().position(|k| k.mesh == *m)).collect();
         let mut grown = false;
-        for k in 0..self.kinds.len() {
+        // Where not everybody fits, a crowd does without before the few who stand out.
+        let mut order: Vec<usize> = (0..self.kinds.len()).collect();
+        order.sort_by_cached_key(|k| kinds.iter().filter(|w| **w == Some(*k)).count() * self.kinds[*k].count as usize);
+        for k in order {
             let need = kinds.iter().filter(|w| **w == Some(k)).count();
             let have = self.slots.iter().filter(|s| s.kind == k).count();
             // A few more than needed, so that a growing crowd doesn't do this each time.

@@ -14,6 +14,7 @@ mod graphics;
 pub mod inside;
 mod land;
 mod looks;
+mod matches;
 pub mod menus;
 mod pictures;
 mod pull;
@@ -1178,6 +1179,67 @@ mod tests {
                 }
                 assert!(pressed.len() > if desk == Desk::Unreal { 9 } else { 20 }, "{desk:?} only has {} buttons", pressed.len());
                 d.key(egui::Key::Escape, egui::Modifiers::NONE);
+            }
+        }
+    }
+
+    /// The settings of a match: each thing that plays a part in one, with everything pressed and pulled. DESIGNER=folder makes pictures.
+    #[test]
+    fn a_match_can_be_changed_by_hand() {
+        let mut d = Bench::new("match");
+        let op = serde_json::json!({ "op": "lanes", "lanes": 2, "length": 150, "heroes": 2 });
+        d.doc.load_for(std::slice::from_ref(&op)).unwrap();
+        d.doc.edit(|s, l| crate::doc::apply(s, &op, l)).unwrap();
+        let first = d.doc.scene.clone();
+        let of = |s: &str| first.objects.iter().find(|o| o.script.as_deref() == Some(s)).unwrap_or_else(|| panic!("no {s}")).id;
+        d.size.y = 4200.0;
+        for part in ["lanes", "champion", "tower", "camp", "boon", "market"] {
+            if std::env::var("PART").is_ok_and(|p| p != part) {
+                continue;
+            }
+            let (mut pressed, mut changed) = (std::collections::HashSet::new(), 0);
+            for round in 0..500 {
+                // Every press starts from the same match, on this page.
+                d.editor.home.as_mut().unwrap().open(Some(Desk::Scene));
+                d.editor.scene.more.clear();
+                d.doc.scene = first.clone();
+                d.doc.revision += 1;
+                d.doc.selected = Some(of(part));
+                d.frame(vec![]);
+                d.frame(vec![]);
+                let mut all = buttons(&d);
+                all.sort_by_key(|(l, _)| std::cmp::Reverse(l.order));
+                all.retain(|(l, at)| (l.order > egui::Order::Background || at.x > 1230.0) && !pressed.contains(&(at.x as i32 / 6, at.y as i32 / 6)));
+                let front = all.iter().take_while(|(l, _)| l.order == all[0].0.order).count();
+                let Some(&(_, at)) = all.get(round * 7919 % front.max(1)) else { break };
+                if std::env::var("LOUD").is_ok() {
+                    eprintln!("{part} {round} {:?} {at:?}", all[0].0.order);
+                }
+                pressed.insert((at.x as i32 / 6, at.y as i32 / 6));
+                d.mouse(at, at + vec2(if round % 2 == 0 { 0.0 } else { 15.0 }, 0.0));
+                d.frame(vec![]);
+                d.doc.scene.check().unwrap_or_else(|e| panic!("{part}: {e}"));
+                changed += (d.doc.scene.objects != first.objects) as usize;
+            }
+            assert!(pressed.len() > 8 && changed > 2, "{part}: {} buttons, {changed} changes", pressed.len());
+        }
+        let Ok(folder) = std::env::var("DESIGNER") else { return };
+        let perf = Perf::new(1.0);
+        d.doc.scene = first.clone();
+        let doc_root = d.doc.root.clone();
+        for dark in [false, true] {
+            for part in ["lanes", "champion", "tower", "market", ""] {
+                d.doc.selected = (!part.is_empty()).then(|| of(part));
+                let mut e = std::mem::replace(&mut d.editor, Editor::new());
+                e.home = Some(Home::demo("village-quest", dark, doc_root.clone()));
+                e.home.as_mut().unwrap().open(Some(Desk::Scene));
+                let doc = &mut d.doc;
+                let picture = crate::menu::photo::take((1600, 1500), None, |ui| {
+                    let facts = Facts { store: &d.store, pad: &d.pad, perf: &perf, stats: Stats::default(), gpu: GpuTimes::default(), quality: Default::default(), upscale: Default::default(), dlss: None, rays: None, reflex: None, triangles: 0, draw_calls: 0, adapter: "", ready: true };
+                    e.show(ui, doc, &facts, &mut Asks::default());
+                });
+                d.editor = e;
+                picture.save(format!("{folder}/match-{part}{}.png", if dark { "-dark" } else { "" })).unwrap();
             }
         }
     }

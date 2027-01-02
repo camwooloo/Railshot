@@ -1,0 +1,12 @@
+{
+  "about": "A tower keeper in cold iron",
+  "height": 1.96,
+  "build": 0.9,
+  "stance": "weary",
+  "skin": "#b9a896",
+  "face": {"width": 0.7, "jaw": 0.9, "brows": 0.8, "mood": 0.9},
+  "eyes": {"color": "#9ae8d8", "size": 0.3, "open": 0.25},
+  "hair": {"style": "short", "color": "#2c3438", "pin": false},
+  "outfit": {"top": "breastplate", "main": "#22363a", "second": "#14201f", "accent": "#7fb0a0", "scarf": false, "cape": true, "crown": "mask", "torn": 0.5},
+  "armour": {"amount": "full", "style": "knight", "metal": "#566a6a", "accent": "#8fd0c0"}
+}
