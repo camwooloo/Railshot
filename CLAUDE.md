@@ -62,7 +62,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `save.rs` | Saved games, a player's settings and own buttons, and the folder they are in |
 | `ready.rs`, `ready/` | Ready-made scripts. A project script of the same name replaces one |
 | `kit.rs`, `kit/` | Building blocks and the walking figure, made in code. Never add weapons to them |
-| `menu/` | Menus and displays: `mod.rs` the format, `theme.rs`, `layout.rs`, `paint.rs`, `run.rs` in a running game, `photo.rs` pictures without a graphics card, `desk.rs` the open one, `guide.rs` and `tools.rs` for AI tools, `ready/` the ready-made ones. `app/menus.rs` joins them with keys, gamepad and settings |
+| `menu/` | Menus and displays: `mod.rs` the format, `theme.rs`, `layout.rs`, `paint.rs`, `run.rs` in a running game, `photo.rs` pictures without a graphics card, `desk.rs` the open one, `guide.rs` and `tools.rs` for AI tools, `ready/` the ready-made ones, `badge.rs` and `badge/` animated badges. `app/menus.rs` joins them with keys, gamepad and settings |
 | `roblox.rs`, `roblox/` | Games for Roblox: `write.rs` the place file, `read.rs` bringing one in, `run.rs` and `world/` Roblox's own objects for trying a game out, `screen.rs` its screens, `ready/` ready-made scripts, `publish.rs` sending it, `guide.rs` and `tools.rs` for AI tools |
 | `starters.rs` | The starter games. A test plays each of them to the end |
 | `sound.rs`, `audio.rs` | How the built-in sounds are made, and playing them |
@@ -70,6 +70,10 @@ To see the home page without opening it: `railshot-start --picture home:start --
 | `vfx.rs`, `vfx/`, `shaders/vfx.wgsl` | Visual effects: the format, `show.rs` playing them, `draw.rs` the renderer's part, `ready/` the ready ones, `pictures.rs` the pictures in particles, `mini.rs` small moving pictures of effects, `tools.rs` for AI tools |
 | `editor.rs`, `editor/` | The pages of the program: `scene.rs`, `land.rs`, `characters.rs`, `looks.rs`, `blocks.rs`, `effects.rs`, `menus.rs`, `cutscenes.rs`, each around one picture of the renderer, `controls.rs` for buttons and saved games, and `roblox.rs` with its script editor. `widgets.rs` is every control, `curves.rs` curves and colour bars, `view.rs` the handles, `stage.rs` the turntable, `pictures.rs` portraits. Music is in `studio/panel.rs` |
 | `doc.rs` | The open scene, undo, and every change that AI tools can make |
+| `graphics.rs`, `editor/graphics.rs` | The list of all graphics options by their known names, with costs and presets, for the Graphics page and AI tools. Values live in `look.rs` (per scene), `detail.rs` (`graphics.json`, per project) or with the renderer |
+| `dome.rs` | Pictures of a whole sky (HDRI) from the project's `skies` folder, which take the place of the painted sky |
+| `strew.rs` | Clutter on floors and broken edges on walls: small real shapes that are only drawn, placed by chance that is the same each time |
+| `materials.rs` | Ready materials with real roughness, metal and bumps, painted by code when a scene needs them |
 | `assets.rs` | The models and materials of a project, 3D Builds and STL import, style guide colours |
 | `import.rs`, `surface.rs` | GLB, glTF, FBX and OBJ import, and materials made of pictures |
 | `rig.rs` | Skeletons, animations, blending, and which animation fits how something moves |
@@ -97,6 +101,7 @@ To see the home page without opening it: `railshot-start --picture home:start --
 
 ## The program's pages
 
+- A new graphics option starts off, costs nothing while it is off (an `override` constant in the shaders drops its code), leaves existing scenes as they are, and gets a line in `graphics.rs`.
 - There is one window. A new tool becomes part of a page, drawn with `widgets.rs` and the colours of `look.rs`, light and dark. Never open a second window for it.
 - egui locks its data while a closure of `ui.input`, `ui.data` or `ui.data_mut` runs. Asking `ui` or a response anything inside one stops the whole program, so ask before.
   The test `every_button_can_be_pressed_and_pulled` finds this. Run it after every change to a page.
@@ -110,6 +115,7 @@ The `railshot` server in `.mcp.json` gives the tools. Start with `start_engine`,
 For a new game, start from the closest one in `list_starter_games` with `start_game`. It already plays, sounds and looks right.
 For places, use `list_building_blocks` and the `place`, `row` and `scatter` changes instead of plain boxes.
 For a look, read `list_graphics_styles`, start from the closest style and change its settings to fit the person's words.
+For single graphics options (PBR, SSAO, SSGI, motion blur and so on), use `list_graphics_options` and `set_graphics_options`.
 For game rules, read `script_guide` first.
 The engine then runs without a window or sound, so it never interrupts the person at the computer. They can open
 it from the system tray icon, one for all engines. Never start it from the command line for your own checks without `--background`.
@@ -248,6 +254,16 @@ Every screen works with mouse, keys and gamepad by itself. Colours are roles of 
 One code draws them in games, in the designer and in pictures. A display is only painted again when a value on it changes: keep it so, and never set values that nothing shows.
 To see the ready-made ones after a change: `MENU_PICTURES=folder cargo test -p railshot ready_screens`, and the designer with `DESIGNER=folder cargo test -p railshot the_designer`.
 Fonts in `menu/fonts` are under the SIL Open Font License, each with its text beside it. Icons are our own. Never add weapons to them.
+
+### Animated badges
+
+Ranks, medals, emblems and logos that build themselves up: `badges/NAME.json`, layers of shapes made of metal, gems or glass, and a timeline of `moves`.
+Read `badge_guide`, start from the closest one in `list_badges`, use `change_badge` or `write_badge`, and look at `preview_badge`, which shows several moments in one picture.
+A screen wears one with an element of the kind `badge`, or anywhere a picture goes as `badge:NAME`. The ready screen `rank-up` shows one in a game: `menu.show("rank-up", {badge="rank-gold", rank_title="Gold"})`.
+People make them on the page Menus, under Badges at the top. All are our own designs: never copy those of a game.
+- `badge/bake.rs` paints each layer once, on other threads in a game, and `badge/play.rs` only moves the finished pictures. Keep it that way: nothing is painted per frame.
+- A badge at rest costs nothing. `next` says when one that shines again every few seconds needs its next frame, so `again` is for rare things.
+- To see them after a change: `BADGE_PICTURES=folder BADGE_ONLY=rank-gold cargo test -p railshot ready_badges_can`, with `BADGE_CLIP=1` also every frame.
 
 ## Games for Roblox
 

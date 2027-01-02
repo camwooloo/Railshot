@@ -8,7 +8,7 @@ use crate::doc::Doc;
 use crate::foes;
 use crate::reflex::Reflex;
 use crate::render::{Quality, Upscale};
-use crate::scene::{Light, LightKind, Material, Object, PlayerKind, Rgb, Shape};
+use crate::scene::{Finish, Light, LightKind, Material, Object, PlayerKind, Rgb, Shape};
 use egui::{Align2, Color32, CursorIcon, Key, Modifiers, PointerButton, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 use glam::{Quat, Vec3};
 use railshot_front::home::{Desk, Want};
@@ -244,7 +244,7 @@ impl Editor {
             self.scene.save_name = Some(format!("{}-2", doc.file));
         }
         if w::row(ui, &c, "New, empty scene", Some(icon::PLUS), "", "", false) {
-            self.replace(doc, Want::Game { id: "blank", play: false }, actions);
+            self.replace(doc, Want::Game { id: "blank", play: false, plain: self.home.as_ref().is_some_and(|h| h.plain()) }, actions);
         }
         if w::row(ui, &c, "Import a model", Some(icon::IMPORT), "", "GLB, glTF, FBX, OBJ, STL or a 3D Builds export. You can also drop files on the window", false) {
             actions.push(Action::Choose { folder: false });
@@ -905,8 +905,8 @@ fn object_look(ui: &mut Ui, c: &Palette, doc: &Doc, o: &mut Object) {
     } else {
         let all: Vec<(Shape, &str)> = Shape::ALL.into_iter().filter(|s| !matches!(s, Shape::None | Shape::Model)).map(|s| (s, s.label())).collect();
         w::choice(ui, c, "Shape", &mut o.shape, &all);
-        let own = doc.material_files();
-        let all: Vec<(String, String)> = Material::ALL.into_iter().map(|m| (m.label().to_string(), String::new())).chain(own.iter().map(|m| (m.clone(), "From the pictures of this project".into()))).collect();
+        let (own, mine) = (doc.all_materials(), doc.material_files().len());
+        let all: Vec<(String, String)> = Material::ALL.into_iter().map(|m| (m.label().to_string(), String::new())).chain(own.iter().enumerate().map(|(i, m)| (m.clone(), if i < mine { "From the pictures of this project".into() } else { crate::materials::find(m).map_or(String::new(), |r| r.about.into()) }))).collect();
         let now = o.surface.clone().unwrap_or(o.material.label().into());
         if let Some(i) = w::list(ui, c, "Material", "What it is made of", &now, &all) {
             match Material::ALL.get(i) {
@@ -928,6 +928,7 @@ fn object_look(ui: &mut Ui, c: &Palette, doc: &Doc, o: &mut Object) {
         }
     }
     w::maybe(ui, c, "Own colour", "Otherwise it has the colour of its material", &mut o.tint, Rgb::hex(0xb3b2b0));
+    finish(ui, c, &mut o.finish);
     if matches!(o.material, Material::EmberBasalt | Material::Glowing) && o.surface.is_none() && o.shape != Shape::Model {
         if o.material == Material::EmberBasalt {
             let all: Vec<(String, String)> = doc.style.elements.iter().map(|e| (e.name.clone(), String::new())).collect();
@@ -939,6 +940,29 @@ fn object_look(ui: &mut Ui, c: &Palette, doc: &Doc, o: &mut Object) {
     } else if o.shape == Shape::Model && o.glow > 0.0 || o.shape == Shape::Model && doc.library.rig(o).is_none() {
         w::slider(ui, c, "Glow", "How strongly its own lamps and glowing parts shine", &mut o.glow, (0.0, 3.0), "", Some(1.0));
     }
+}
+
+/// How shiny, metallic or soft one thing is, whatever it is made of.
+fn finish(ui: &mut Ui, c: &Palette, v: &mut Option<Finish>) {
+    let mut own = v.is_some();
+    w::switch(ui, c, "Own finish", "Make this one thing shinier, metallic, lacquered or soft, whatever its material is", &mut own);
+    if !own {
+        *v = None;
+        return;
+    }
+    let f = v.get_or_insert_with(|| Finish { roughness: Some(0.5), ..Default::default() });
+    let mut rough = f.roughness.unwrap_or(0.5);
+    if w::slider(ui, c, "Roughness", "0 is a mirror, 1 is chalk", &mut rough, (0.0, 1.0), "", Some(0.5)) {
+        f.roughness = Some(rough);
+    }
+    let mut metal = f.metal.unwrap_or(0.0);
+    if w::slider(ui, c, "Metal", "0 is no metal, 1 is bare metal in its own colour", &mut metal, (0.0, 1.0), "", Some(0.0)) {
+        f.metal = Some(metal);
+    }
+    w::slider(ui, c, "Clear coat", "A layer of clear lacquer, as on cars", &mut f.clearcoat, (0.0, 1.0), "", Some(0.0));
+    w::slider(ui, c, "Sheen", "Soft light along the edges, as on velvet", &mut f.sheen, (0.0, 1.0), "", Some(0.0));
+    w::slider(ui, c, "Subsurface scattering", "Light goes in and comes out again, as in wax, jade and leaves", &mut f.subsurface, (0.0, 1.0), "", Some(0.0));
+    w::slider(ui, c, "Iridescence", "Colours that change with the angle, as on soap bubbles and beetles", &mut f.iridescence, (0.0, 1.0), "", Some(0.0));
 }
 
 fn object_light(ui: &mut Ui, c: &Palette, doc: &Doc, o: &mut Object) {

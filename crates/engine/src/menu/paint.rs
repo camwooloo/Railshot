@@ -3,7 +3,7 @@
 
 use super::theme::Skin;
 use super::values::{Known, number, plain};
-use super::{Align, Element, Enter, Fit, Kind, Moves, Paint, Role, Screen, Shape, Style, layout};
+use super::{badge, Align, Element, Enter, Fit, Kind, Moves, Paint, Role, Screen, Shape, Style, layout};
 use egui::epaint::text::VariationCoords;
 use egui::epaint::{Mesh, Vertex, WHITE_UV};
 use egui::text::LayoutJob;
@@ -372,6 +372,8 @@ pub struct Now {
     pub trail: f32,
     /// Being written in, or waiting for a new key.
     pub busy: bool,
+    /// For a badge: how long it has been playing. Nothing when it rests.
+    pub age: Option<f32>,
 }
 
 /// Where and how a screen is drawn.
@@ -384,6 +386,8 @@ pub struct Canvas<'a> {
     /// The folder of the project.
     pub root: &'a Path,
     pub time: f64,
+    /// Badges are there at once, as in pictures, instead of after a moment.
+    pub wait: bool,
 }
 
 /// The letters of a theme, in the designer's own lists.
@@ -532,6 +536,9 @@ impl Canvas<'_> {
 
     /// A picture or icon by its name.
     fn picture(&self, name: &str, r: Rect, fit: Fit, shape: Shape, corner: f32, tint: Option<Color32>) -> bool {
+        if let Some(n) = name.strip_prefix("badge:") {
+            return self.badge(n, r, None).is_some();
+        }
         let found = match name.strip_prefix("icon:") {
             Some(i) => icon_texture(self.p.ctx(), i, r.height().min(r.width()) * self.p.pixels_per_point()),
             None => picture_texture(self.p.ctx(), self.root, name),
@@ -540,6 +547,18 @@ impl Canvas<'_> {
         let plain = Color32::WHITE.gamma_multiply(self.alpha);
         self.texture(&t, r, fit, shape, corner, tint.unwrap_or(if name.starts_with("icon:") { self.role(Role::Ink) } else { plain }));
         true
+    }
+
+    /// A badge at a moment of its timeline. Nothing if there is no such badge, and false while its pictures are being made.
+    fn badge(&self, name: &str, r: Rect, age: Option<f32>) -> Option<bool> {
+        let b = badge::play::find(self.p.ctx(), self.root, name)?;
+        let scale = r.width().min(r.height()) / (badge::play::FIELD * 2.0);
+        let Some(pictures) = badge::play::pictures(self.p.ctx(), &b, scale * self.p.pixels_per_point(), self.wait) else {
+            self.p.ctx().request_repaint();
+            return Some(false);
+        };
+        badge::play::draw(&self.p, &b, &pictures, r.center(), scale, self.alpha, age);
+        Some(true)
     }
 
     /// The mark of what is chosen with keys or a gamepad.
@@ -604,6 +623,15 @@ impl Canvas<'_> {
                     c.p.rect_stroke(r, 0.0, s, egui::StrokeKind::Inside);
                     c.p.line_segment([r.left_top(), r.right_bottom()], s);
                     c.p.line_segment([r.right_top(), r.left_bottom()], s);
+                }
+            }
+            Kind::Badge => {
+                if c.badge(&picture, r, now.age).is_none() && !picture.is_empty() {
+                    let s = Stroke::new(1.5, c.role(Role::Muted).gamma_multiply(0.7));
+                    c.p.circle_stroke(r.center(), r.width().min(r.height()) * 0.4, s);
+                }
+                if !words.is_empty() {
+                    c.words(r, &words, &letters(&self.skin, e, size, c.color(ink)), Align::Center, false);
                 }
             }
             Kind::Button => {

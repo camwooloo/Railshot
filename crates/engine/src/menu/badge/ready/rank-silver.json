@@ -1,0 +1,176 @@
+{
+ "about": "Silver wings around a cold gem.",
+ "layers": [
+  {
+   "id": "wings",
+   "shape": "feather",
+   "w": 27,
+   "h": 62,
+   "material": "silver",
+   "depth": 6,
+   "fold": 0.8,
+   "x": 0,
+   "y": 8,
+   "copies": 4,
+   "around": 66,
+   "spread": 66,
+   "start": 74,
+   "mirror": true,
+   "shadow": 0.45
+  },
+  {
+   "id": "plate",
+   "shape": "hexagon",
+   "w": 124,
+   "h": 136,
+   "material": "smoke",
+   "finish": "glass",
+   "depth": 5,
+   "round": 10,
+   "edge": 1.2,
+   "shadow": 0.5
+  },
+  {
+   "id": "frame",
+   "shape": "hexagon",
+   "w": 104,
+   "h": 116,
+   "material": "silver",
+   "depth": 9,
+   "round": 6,
+   "fold": 0.7
+  },
+  {
+   "id": "inset",
+   "shape": "hexagon",
+   "w": 76,
+   "h": 86,
+   "material": "steel",
+   "depth": 5,
+   "round": 4,
+   "sunk": true,
+   "edge": 0.8
+  },
+  {
+   "id": "setting",
+   "shape": "diamond",
+   "w": 50,
+   "h": 66,
+   "material": "platinum",
+   "depth": 5,
+   "bend": -0.12,
+   "shadow": 0.6
+  },
+  {
+   "id": "gem",
+   "shape": "diamond",
+   "w": 34,
+   "h": 48,
+   "material": "sapphire",
+   "finish": "gem",
+   "depth": 5,
+   "glow": 0.35
+  },
+  {
+   "id": "pins",
+   "shape": "diamond",
+   "w": 9,
+   "h": 9,
+   "material": "white",
+   "depth": 3,
+   "copies": 6,
+   "around": 49,
+   "edge": 0
+  }
+ ],
+ "moves": [
+  {
+   "layer": "plate",
+   "do": "appear",
+   "at": 0,
+   "before": 0.3
+  },
+  {
+   "layer": "frame",
+   "do": "join",
+   "at": 0.1
+  },
+  {
+   "layer": "inset",
+   "do": "appear",
+   "at": 0.35
+  },
+  {
+   "layer": "wings",
+   "do": "arrive",
+   "at": 0.5,
+   "for": 0.6,
+   "size": 0.45,
+   "y": 14
+  },
+  {
+   "layer": "setting",
+   "do": "arrive",
+   "at": 0.6,
+   "turn": 90,
+   "size": 0.3
+  },
+  {
+   "layer": "gem",
+   "do": "arrive",
+   "at": 0.75,
+   "for": 0.45,
+   "size": 0
+  },
+  {
+   "layer": "gem",
+   "do": "flash",
+   "at": 0.95
+  },
+  {
+   "layer": "pins",
+   "do": "appear",
+   "at": 0.9
+  },
+  {
+   "do": "flash",
+   "at": 0.52,
+   "power": 0.7200000000000001
+  },
+  {
+   "do": "glow",
+   "at": 0.52,
+   "for": 1.3,
+   "power": 0.9900000000000001
+  },
+  {
+   "do": "rings",
+   "at": 0.52,
+   "count": 2
+  },
+  {
+   "do": "sparks",
+   "at": 0.54,
+   "count": 10,
+   "far": 50
+  },
+  {
+   "do": "trace",
+   "at": 0.77
+  },
+  {
+   "do": "shine",
+   "at": 1.27
+  },
+  {
+   "do": "sound",
+   "at": 0.5,
+   "sound": "ui-confirm"
+  },
+  {
+   "do": "shine",
+   "at": 5.02,
+   "again": 5
+  }
+ ]
+}

@@ -177,6 +177,7 @@ MENUS    Title screens, pause menus, health bars, inventories and shops are scre
            true or false, or a list of tables such as {{name="Rope", icon="bag", count=2}}. menu.set{a=1, b=2} sets several.
          menu.get("health") reads one. "setting:volume" and others are the player's own settings.
          menu.change("shop", "title", {text="Closed", color="bad"}) changes an element, with the fields of change_menu
+         menu.show("rank-up", {badge="rank-gold", rank_title="Gold"}) plays an animated badge. badge_guide tells how to make more.
          on("press", function(p) ... end)     p.screen, p.id, p.value, and p.index and p.item for an entry of a list
          on("changed", function(c) ... end)   the player has moved a slider or switch: c.name, c.value
          A button with "do": ["send buy"] sends the message "buy" with its entry of the list: on("buy", function(item) ... end)

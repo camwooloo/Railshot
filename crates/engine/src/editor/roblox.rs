@@ -722,7 +722,7 @@ fn games(ui: &mut Ui, c: &Palette, actions: &mut Vec<Do>) {
         p.galley(q.min + vec2(62.0, 32.0), g, c.muted);
         look::focus(p, &a, q, 16.0);
         if a.clicked() {
-            actions.push(Do::AskFirst(Next::Want(Want::Game { id: s.name, play: false })));
+            actions.push(Do::AskFirst(Next::Want(Want::Game { id: s.name, play: false, plain: !railshot_front::pc::Settings::load().realistic })));
         }
     }
 }

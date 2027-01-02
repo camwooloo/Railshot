@@ -40,6 +40,8 @@ ELEMENTS   {"id": "play", "kind": "button", "in": "list", "text": "Play", "do": 
   slider    value, min, max, step               switch    value, yes or no
   choice    value and options: ["easy=Easy", "hard=Hard"]                input     words that the player types, max is how many
   key       shows the key of an action: action "use". It follows the player's own keys, and the gamepad when that is in use
+  badge     a rank or medal that plays its own animation: "picture": "rank-gold", or "rank-{rank}" to play whenever that changes. value plays it
+            again too. play: shown, change or never. list_badges and badge_guide tell the rest
 
 PLACES     The screen is 1080 units high and at least 1920 wide. It grows with the window.
   at        top_left, top, top_right, left, center, right, bottom_left, bottom or bottom_right: what it holds on to, inside of what it lies in

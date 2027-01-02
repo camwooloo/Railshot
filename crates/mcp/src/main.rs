@@ -41,7 +41,11 @@ save_game and load_game keep a running game and go on with it, which also brings
 Music and sound effects are made with the engine's own studio: read sound_guide, then write_sound. Every game needs them, and list_sounds has some that are ready.
 Fire, smoke, magic, weather, hits and explosions are visual effects: list_effects has many that are ready, and effect_guide tells how to design your own with write_effect. Look at each with preview_effect. Objects wear them with the field effect, and scripts start them with effect().
 Title screens, pause menus, health bars, inventories and shops are made with write_menu: read menu_guide first. list_menus has ready ones that fit every style.
+Animated ranks, medals and badges are made with write_badge and change_badge: read badge_guide first. list_badges has ten ranks and more that are ready.
 How a scene looks is a graphics style: turn the person's words into one with list_graphics_styles.
+Every graphics option that high-end games have (PBR materials, SSAO, SSGI, motion blur, lens flares, shadow quality and so on) is in list_graphics_options, and set_graphics_options changes them or applies a preset. Each costs nothing while it is off, so only turn on what shows.
+It also knows the words artists use: surface imperfections, edge wear, decals, micro-bevels, panel seams, silhouette detail, procedural clutter, subsurface scattering, HDRI lighting (hdri is studio, or the path of an .hdr panorama). These work on everything in the scene at once. Good shapes still come from good models: use detailed building blocks, not options, where the form itself is too plain.
+Realistic materials (PBR) are on by default. When the person wants none, pass realistic_materials: false to start_game, or set real_materials to false.
 To turn the project into a program of its own, set its name and icon with game_settings, then use export_game. When the person wants to play or see a game themselves, use open_game.
 For a game on Roblox, begin with roblox_guide and start_roblox_game: the map is built here like any other, the scripts are Roblox's own, play tries it out, and export_roblox makes the place. publish_roblox only when the person asks for it.
 Look at the result with take_screenshot. Changes stay in memory until save_scene.
@@ -55,7 +59,8 @@ Fields of an object, all optional: name; shape: none, box, sphere, cylinder, cry
 model: the name of an imported model (sets the shape, and the model's real size unless size is given); \
 animation: for a model with animations, the one to play; leave it out, and characters stand, walk, run and jump by themselves; none keeps it still; \
 material: stone, flagstone, ember_basalt, steel, iron, gold, ceramic, walnut, polymer, plaster, cobblestone, bricks, roof_tiles, grass, plain (only a colour) or glowing (shines in its tint, for lamps and screens); \
-surface: the name of a material made from pictures, from list_materials, which replaces material on basic shapes, or null; \
+surface: a name from list_materials, which replaces material on basic shapes, or null. Ready ones: concrete, asphalt, oak_planks, old_planks, marble, granite, glazed_tiles, leather, linen, sand, mud, gravel, snow, rusty_metal, copper, brushed_aluminium, diamond_plate, carbon_fibre; \
+finish: null or how this one thing differs from its material, each from 0 to 1: {roughness (0 mirror, 1 chalk), metal, clearcoat (lacquer), sheen (velvet), subsurface (wax, jade), iridescence}; \
 tint: '#rrggbb' to recolour it, or null; position: [x,y,z]; rotation: [x,y,z] in degrees; size: [x,y,z]; \
 stand_on: a height, in place of position y; glow: strength of glowing and of the cracks in ember_basalt; \
 element: which style guide element glows, such as fire, lightning, void or ice; \
@@ -204,6 +209,7 @@ fn tools() -> Vec<Tool> {
                 "game": { "type": "string", "enum": ["village-quest", "neon-city", "side-platformer", "sky-islands", "dungeon-escape", "top-down-forest", "moon-base", "shrine-hill", "ember-ruins", "raider-keep", "target-town", "wild-valley", "blank"] },
                 "style": text("A name from list_graphics_styles. The starter's own if left out"),
                 "name": text("Name of the scene file: letters, digits, _ and -"), "title": text("Title of the game"),
+                "realistic_materials": flag("Physically based materials (PBR). As the person has it for new games if left out, which is on unless they unticked it. False gives plain, matt colours"),
                 "discard_changes": flag("Go on even so. Only when the person agrees"),
             }), &["game"], false),
         tool("list_building_blocks", "About 90 detailed ready-made things in real size, by theme: houses, trees, streets, dungeons, space stations, people, anime characters, shrines, painted plants, ruined castles, pieces for shooter maps, pickups, platforms. Each has many variants. Use them with the ops place, row and scatter of change_scene.".into(),
@@ -348,6 +354,16 @@ fn tools() -> Vec<Tool> {
                 "key": { "type": "string", "enum": ["up", "down", "left", "right", "accept", "back", "next", "previous", "pause"], "description": "Or: a key or button of the gamepad. pause opens the pause menu" } }), &[], false),
         tool("open_menu_designer", "Open the designer in the editor with a menu, for the person who looks at the window next. They can change it there.".into(),
             json!({ "name": text("The menu. The one that is open if left out") }), &[], false),
+        tool("badge_guide", "How to make animated badges, ranks, medals and emblems out of layers of metal, gems and glass with a timeline, and how games show them. Read it before the first one.".into(), json!({}), &[], true),
+        tool("list_badges", "All badges that the game can show: the project's own and the ready ones, such as ten ranks from rank-iron to rank-legend, with all shapes and materials.".into(), json!({}), &[], true),
+        tool("read_badge", "A badge as it is written. The ready ones are good examples: rank-gold, rank-legend, medal, guardian.".into(), json!({ "name": text("Its name") }), &["name"], true),
+        tool("write_badge", "Make a whole badge and save it as badges/NAME.json, in place of an older one with that name. Answers with a picture of several moments and what looks wrong. A running game shows it at once.".into(),
+            json!({ "name": text("Letters, digits, _ and -"), "badge": { "type": "object", "description": "As in badge_guide: {about, layers, moves}" }, "at": { "description": "Which moments the picture shows: seconds, a list of them, or \"rest\" for the finished badge, large" }, "picture": flag("false for a quicker answer without a picture") }), &["name", "badge"], false),
+        tool("change_badge", "Change parts of a badge, save it, and see its picture. With from it starts as a copy of another one under a new name.".into(),
+            json!({ "name": text("Its name"), "from": text("Start from this badge instead, such as rank-gold"), "changes": { "type": "array", "items": { "type": "object" }, "description": "Done in order, all or none: {op: update, id, set: {field: value, or null for the usual}}, {op: add, layer: {...}, before: id}, {op: delete, id}, {op: order, id, to: place from 0 at the back}, {op: recolor, from: gold, to: ruby}, {op: update_all, set: {...}}, {op: add_move, move: {...}}, {op: update_move, index, set}, {op: delete_move, index}, {op: moves, moves: [...]} for a whole new timeline, {op: animate, style: assemble, pop, grand or calm} for a ready one that fits the layers, and {op: about, about}" },
+                "at": { "description": "Which moments the picture shows: seconds, a list of them, or \"rest\"" }, "undo": flag("Take the last change of this badge back instead"), "picture": flag("false for a quicker answer without a picture") }), &["name"], false),
+        tool("preview_badge", "See a badge: one picture with several moments of it, or one moment large. Needs no graphics card.".into(),
+            json!({ "name": text("Its name"), "at": { "description": "Seconds, a list of them, or \"rest\" for the finished badge, large. Eight moments if left out" } }), &["name"], true),
         tool("set_camera", "Place the view. In play mode it places the player.".into(),
             json!({ "eye": point("Where to look from"), "target": point("What to look at"), "object": { "type": "integer", "description": "Or: the id of an object to show" } }), &[], false),
         tool("take_screenshot", "A picture of what the engine shows now.".into(),
@@ -367,7 +383,7 @@ fn tools() -> Vec<Tool> {
         tool("import_animations", "Give an imported character more animations from other files (.fbx, .glb, .gltf), such as those from Mixamo. The bones need the same names. Name them so that the engine finds them by itself: idle, walk, run, jump, fall. Anything else is played by scripts, see ANIMATION in script_guide. Characters from GLB and FBX files bring their own animations with import_model already.".into(),
             json!({ "model": text("The imported model"), "path": text("Full path of the file, or of a folder with one file for each animation"),
                 "name": text("What to call it, such as walk. The name in the file is used if left out") }), &["model", "path"], false),
-        tool("list_materials", "Materials made from pictures, such as scanned rock or bricks, with their settings. Use one on a basic shape with its surface field.".into(), json!({}), &[], true),
+        tool("list_materials", "Materials for basic shapes, with real roughness, metal and bumps: 18 ready ones that the engine paints itself, such as concrete, marble, leather and rusty_metal, and those imported from pictures. Use one with the surface field of an object.".into(), json!({}), &[], true),
         tool("import_material", "Make a material from a folder with pictures of one surface (colour, normal, roughness and so on, as Poly Haven, ambientCG or Fab offer them), found by their usual names. It repeats over basic shapes.".into(),
             json!({ "folder": text("Full path of the folder"), "name": text("A short name: letters, digits, _ and -"),
                 "settings": { "type": "object", "description": "Optional: about, source (where it comes from, and its licence), tile (metres that one picture covers, 2 if left out), normal_strength, glow" },
@@ -382,6 +398,11 @@ fn tools() -> Vec<Tool> {
                 "dlss": { "type": "boolean" },
                 "ray_tracing": { "type": "boolean" },
                 "reflex": { "type": "string", "enum": ["off", "on", "boost"], "description": "Lower input delay on NVIDIA cards. Only matters with an open window" } }), &[], false),
+        tool("list_graphics_options", "All graphics options that engines and games have, by the names people know (PBR, SSAO, SSGI, SSR, PCSS, TAA, MSAA, LOD, bloom, motion blur, depth of field, tone mapping, HDRI lighting, edge wear, decals, panel seams and about 80 more): what each does, its value now, its range, what it costs, and where it is kept. Use find for a part of them.".into(),
+            json!({ "find": text("Only options about this, such as ssao, shadows or lens") }), &[], true),
+        tool("set_graphics_options", "Change graphics options, all in one step: {\"contact_shadows\": 0.8, \"motion_blur\": 0.4, \"shadow_size\": 4096}. null brings back what is usual. A preset sets many at once, and options given with it win. Those of the scene's look are undone with undo; those of the project are kept in graphics.json and go into exported games.".into(),
+            json!({ "options": { "type": "object", "description": "Names from list_graphics_options with their new values" },
+                "preset": { "type": "string", "enum": ["fast", "balanced", "high_end", "film"], "description": "fast: the most frames. balanced: how the engine starts. high_end: the most real surfaces and light, for strong cards. film: like a film camera" } }), &[], false),
         tool("set_discord", "Connect the game to Discord: what friends see while someone plays, group size, join requests and invites. The person makes an application at discord.com/developers/applications and gives its application id. Scripts decide what is shown, see DISCORD in script_guide. Without arguments it returns the settings, the connection and what would be shown. Settings are kept in discord.json at once.".into(),
             json!({ "application_id": text("The long number of the application. Empty turns Discord off"),
                 "image": text("Name of a picture uploaded to the application under Rich Presence, Art Assets"), "image_text": text("Words when pointing at the picture"),
@@ -672,7 +693,7 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "undo" => "undo",
         "save_scene" => "save",
         "open_scene" => "open",
-        "play" | "stop" | "walk" | "find_way" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "menu_guide" | "list_menus" | "read_menu" | "write_menu" | "change_menu" | "picture_of_menu" | "press_menu" | "open_menu_designer" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
+        "play" | "stop" | "walk" | "find_way" | "sound_guide" | "effect_guide" | "list_effects" | "read_effect" | "write_effect" | "change_effect" | "delete_effect" | "preview_effect" | "cutscene_guide" | "look_at_cutscene" | "list_sounds" | "read_sound" | "write_sound" | "change_sound" | "check_sound" | "export_sound" | "open_studio" | "menu_guide" | "list_menus" | "read_menu" | "write_menu" | "change_menu" | "picture_of_menu" | "press_menu" | "open_menu_designer" | "badge_guide" | "list_badges" | "read_badge" | "write_badge" | "change_badge" | "preview_badge" | "import_model" | "make_character" | "import_animations" | "import_material" | "import_style" | "script_guide" | "write_script" | "read_script" | "run_code" => name,
         "list_enemies" => "enemies",
         "game_settings" | "export_game" | "open_game" => name,
         "roblox_guide" | "get_roblox_game" | "write_roblox_script" | "read_roblox_script" | "use_roblox_scripts" | "press_roblox" | "export_roblox" | "import_roblox" | "publish_roblox" => name,
@@ -692,6 +713,8 @@ fn command<'a>(name: &'a str, args: &Value) -> Option<&'a str> {
         "list_graphics_styles" => "styles",
         "save_graphics_style" => "save_style",
         "set_quality" => "quality",
+        "list_graphics_options" => "graphics_options",
+        "set_graphics_options" => "set_graphics",
         "set_discord" => "discord",
         _ => return None,
     })
