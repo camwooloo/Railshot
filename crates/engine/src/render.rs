@@ -263,6 +263,7 @@ fn is_cut(kind: usize) -> bool {
 }
 
 /// A material made from pictures, on the graphics card.
+#[derive(Clone)]
 pub struct Skin {
     group: wgpu::BindGroup,
     pub cutout: bool,
@@ -2141,7 +2142,17 @@ impl Renderer {
             m.surfaces.iter().take(m.mesh.groups.iter().map(|g| g.1 + 1).max().unwrap_or(0))
         }));
         let most = self.options.picture_size().min(self.device.limits().max_texture_dimension_2d);
-        self.skins = all.map(|s| self.painter.skin(&self.device, &self.queue, &self.skin_layout, &self.surface_sampler, s, most)).collect();
+        // Materials that several models share are only loaded once.
+        self.skins.clear();
+        let mut shared: std::collections::HashMap<&str, usize> = Default::default();
+        for s in all {
+            let known = s.shared.as_deref().and_then(|n| shared.get(n)).map(|i| self.skins[*i].clone());
+            if let (Some(n), None) = (s.shared.as_deref(), &known) {
+                shared.insert(n, self.skins.len());
+            }
+            let skin = known.unwrap_or_else(|| self.painter.skin(&self.device, &self.queue, &self.skin_layout, &self.surface_sampler, s, most));
+            self.skins.push(skin);
+        }
         self.pictures_wanted = false;
         self.batches.clear();
         self.groups.clear();

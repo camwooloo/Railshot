@@ -109,6 +109,7 @@ pub mod icon {
     pub const MAGNET: &str = "M5 4v8a7 7 0 0 0 14 0V4h-4.500v8a2.500 2.500 0 0 1-5 0V4zM5 8h4.500M14.500 8H19";
     pub const GLOBE: &str = "M12 3a9 9 0 1 0 .01 0M3 12h18M12 3c3 3 3.500 6 3.500 9s-.500 6-3.500 9c-3-3-3.500-6-3.500-9S9 6 12 3z";
     pub const CUBE: &str = "M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9";
+    pub const BOX: &str = "M3.500 8h17v11.500h-17zM3.500 8L6 4.500h12L20.500 8M9.500 8v4h5V8";
     pub const BALL: &str = "M12 3.500a8.500 8.500 0 1 0 .01 0M5 9.500c4 2.500 10 2.500 14 0";
     pub const TUBE: &str = "M5 6.500C5 4 19 4 19 6.500v11c0 2.500-14 2.500-14 0zM5 6.500C5 9 19 9 19 6.500";
     pub const GEM: &str = "M12 2.500l6 7-6 12-6-12zM6 9.500h12M12 2.500v19";
